@@ -566,6 +566,18 @@ function roadLaws(MM = createMessageManager, D = DOOR) {
   // an explicit row that names NOTHING inside the cut (2.1.322's leaf withdrawal: leafUuid null) is no heal: the cut stands
   const hx = MM('claude', 'cp-heal-x'); hx.convertHistory([...rows, REC.anchor({ leafUuid: U(2), rewound: true, cutUuid: U(3) }), REC.anchor({ leafUuid: null }), REC.said('more', U(6))]);
   if (struck(hx).length !== 2 || notices(hx).length !== 1) bad.push('reload:an-explicit-row-outside-the-cut-is-no-heal');
+  // THE UNCUT TIP IS OFTEN A TOOL RESULT's RECORD, which draws no card of its own (lane lg-vault-file, 2026-12-22): the heal that names it is a heal all the same, with a system
+  // record behind it too; one that names such a record from before the cut is none
+  const call = [{ type: 'assistant', uuid: U(51), message: { id: 'msg_cp_call', role: 'assistant', model: 'claude-sonnet-4-5', content: [{ type: 'tool_use', id: 'toolu_cp_tip', name: 'Bash', input: { command: 'ls' } }] } },
+    { type: 'user', uuid: U(52), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_cp_tip', content: 'a.txt' }] } }], cutTo3 = REC.anchor({ leafUuid: U(2), rewound: true, cutUuid: U(3) });
+  for (const [name, list, taken] of [['the-uncut-tip-is-a-tool-results-record', [...rows, ...call, cutTo3, REC.anchor({ leafUuid: U(52) }), REC.said('more', U(6))], 0],
+    ['…-and-a-system-record-stands-behind-it', [...rows, ...call, { type: 'system', subtype: 'turn_duration', uuid: U(53), durationMs: 5 }, cutTo3, REC.anchor({ leafUuid: U(52) }), REC.said('more', U(6))], 0],
+    ['…-and-the-file-ends-there', [...rows, ...call, cutTo3, REC.anchor({ leafUuid: U(52) })], 0],
+    ['a-helpers-record-behind-it-hides-nothing', [...rows, ...call, { ...REC.said('of a helper', U(54)), isSidechain: true, parent_tool_use_id: 'toolu_cp_helper' }, cutTo3, REC.anchor({ leafUuid: U(52) }), REC.said('more', U(6))], 0],
+    ['a-tool-results-record-before-the-cut-is-no-heal', [...rows.slice(0, 1), ...call, ...rows.slice(1), cutTo3, REC.anchor({ leafUuid: U(52) }), REC.said('more', U(6))], 2]]) {
+    const h = MM('claude', 'cp-heal-tip'); h.convertHistory(list);
+    if (struck(h).length !== taken || notices(h).length !== (taken ? 1 : 0)) bad.push(`reload:${name} (${struck(h).length}, ${notices(h).length})`);
+  }
   const h6 = MM('claude', 'cp-h6'); h6.convertHistory([...rows, REC.anchor({ leafUuid: U(4) })]);
   if (struck(h6).length || notices(h6).length || cards(h6).length || h6.messages.length !== 4) bad.push('reload:plain-last-prompt-is-no-card');
   // THE PERSON'S FENCE (主开发 20:05Z): while a rewind is out the person's send is refused by name — only inside the stated
@@ -775,6 +787,8 @@ say('— §8 red controls (U2)');
   const NM = [
     ['the normalizer does not read our answer', "    if (String(requestId).startsWith(REWIND_REQUEST_PREFIX)) return this._processRewindAnswer(raw.response, emit); // B-437e: ours\n", '', 'answer:cuts-the-plan'],
     ['last-prompt left ignored', "      case 'last-prompt': return this._processLastPrompt(raw, emit);", "      case 'last-prompt-x': return this._processLastPrompt(raw, emit);", 'reload:cuts-from-cutUuid'],
+    ['a heal that names a tool result\'s record is none', "    if (leafUuid === this._tipUuid || leafUuid === this._tipTurnUuid) return true;", '', 'reload:the-uncut-tip-is-a-tool-results-record'],
+    ['…where a record of no turn stands behind it', "if (leafUuid === this._tipUuid || leafUuid === this._tipTurnUuid) return true;", "if (leafUuid === this._tipUuid) return true;", 'reload:…-and-a-system-record-stands-behind-it'],
     ['the CLI\'s heal row not read', "    if (this._pendingRowCut && raw.explicit === true && raw.rewound !== true && this._namesThePendingCut(raw.leafUuid)) { this._pendingRowCut = null; return; }", '', 'reload:heal-row-cancels'],
     ['the stamp is not read', "      case 'frame_stamp': return this._processFrameStamp(raw, emit);", "      case 'frame_stamp-x': return this._processFrameStamp(raw, emit);", 'stamp:uuid-on-bubble'],
     ['the wrapper\'s record is not read', "      case 'rewind_out': if (typeof raw.request_id === 'string') this._rewindAsked = { id: raw.request_id, at: Number(raw.at) || 0, seenAt: Date.now(), lastId: (this.messages[this.messages.length - 1] || {}).id || null }; return;", '', 'door:a-hub-restart-reads-the-mark-back'],

@@ -1089,6 +1089,8 @@ class MessageManager extends MessageWindow {
     // (about 100 bytes a record: the uuid's 36-character string and the set's slot; dropped at the conversion's end, _finishHistory)
     if (!emit && this.recordsFromStart === false && raw && typeof raw.uuid === 'string') (this._fedUuids || (this._fedUuids = new Set())).add(raw.uuid);
     this._currentUuid = raw.uuid || null; // JSONL record uuid — needed for fork-from-here (--resume-session-at)
+    // the newest record of the conversation itself, a card or none, and the newest one of its turns: the uncut tip a heal row names (_namesThePendingCut)
+    if (typeof raw.uuid === 'string' && !raw.isSidechain && !raw.parent_tool_use_id) { this._tipUuid = raw.uuid; if (raw.type === 'user' || raw.type === 'assistant') this._tipTurnUuid = raw.uuid; }
     this._currentRk = MessageManager.recordKey(raw);
     this._routeMessage(raw, emit);
     // AFTER routing (design-unknown-records §3): a KNOWN record carrying fields
@@ -1295,6 +1297,7 @@ class MessageManager extends MessageWindow {
   // fork hand-off — name none of it)
   _namesThePendingCut(leafUuid) {
     if (typeof leafUuid !== 'string' || !leafUuid) return false;
+    if (leafUuid === this._tipUuid || leafUuid === this._tipTurnUuid) return true;   // the tip itself, often a tool result's record, which draws no card: whatever the cut takes, it takes
     const c = cutOf(this._cutCards({ ...this._pendingRowCut, alsoUuid: leafUuid }), this._pendingRowCut);   // under a pass's ledger the heal's leaf may be a row: named, so its uuid is read
     // E4 stage 2a follow (主开发 r9364 (5)): a resident whose records do not reach the start holds no anchor older than it — every card it
     // holds lies inside such a cut, so a heal naming one of them is a heal (else the resident would strike what the CLI kept)

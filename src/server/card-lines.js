@@ -128,6 +128,8 @@ const REKEY_HOLDERS = [
   row('mm', '_lastInitPrint', 'cannot', 'the init frame\'s print'),
   row('mm', '_currentRk', 'cannot', 'the record key of the record being converted: set inside one record\'s conversion only'),
   row('mm', '_currentUuid', 'cannot', 'the uuid of the record being converted'),
+  row('mm', '_tipUuid', 'cannot', 'the uuid of the newest record of the conversation, a card or none'),
+  row('mm', '_tipTurnUuid', 'cannot', 'the uuid of its newest record of a turn'),
   row('mm', '_currentLine', 'cannot', 'the file line of the record being converted'),
   row('mm', '_currentTs', 'cannot', 'the time of the record being converted'),
   row('mm', '_stampTs', 'cannot', 'the time of the last record that carried one'),

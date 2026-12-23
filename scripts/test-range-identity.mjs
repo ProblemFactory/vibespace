@@ -147,10 +147,10 @@ function convE() {   // E «the inputs»: an empty hook's card (drawn only with 
 }
 // ── STAGE 2a's stand-ins (主开发 r9280; the stage-2 ten lines' point 9) ──
 function convCut(kind) {   // each cut kind just past a range's end: 24 turns (every third with a call), the kind's record(s), three turns
-  const c = maker(), tag = { cut: '1', leafnull: '2', twin: '3', tomb: '4', heal: '5' }[kind], h2 = (i) => i.toString(16).padStart(2, '0');
+  const c = maker(), tag = { cut: '1', leafnull: '2', twin: '3', tomb: '4', heal: '5', healresult: '7' }[kind], h2 = (i) => i.toString(16).padStart(2, '0');
   for (let i = 0; i < 24; i++) {
     c.person(`${kind} ask ${i}`, `p${i}`);
-    if (kind === 'twin' && i === 23) { const tid = `toolu_e4f${tag}00000${h2(i)}`; c.said(`msg_e4f${tag}0000${h2(i)}1`, call(tid, `echo ${i}`), `r${i}`); c.result(tid, `${i}`); continue; }   // the twin's last turn: one call, answered — no card streams at its row (a streaming one keeps the range feeding past its end, to the row's flush)
+    if ((kind === 'twin' || kind === 'healresult') && i === 23) { const tid = `toolu_e4f${tag}00000${h2(i)}`; c.said(`msg_e4f${tag}0000${h2(i)}1`, call(tid, `echo ${i}`), `r${i}`); c.result(tid, `${i}`, 'tip'); continue; }   // the twin's last turn: one call, answered — no card streams at its row (a streaming one keeps the range feeding past its end, to the row's flush)
     c.said(`msg_e4f${tag}0000${h2(i)}0`, text(`${kind} answer ${i} ${'.'.repeat(30)}`), `r${i}`);
     if (i % 3 === 0) { const tid = `toolu_e4f${tag}00000${h2(i)}`; c.said(`msg_e4f${tag}0000${h2(i)}1`, call(tid, `echo ${i}`)); c.result(tid, `${i}`); }
   }
@@ -160,7 +160,7 @@ function convCut(kind) {   // each cut kind just past a range's end: 24 turns (e
   else if (kind === 'leafnull') row({ leafUuid: null, rewound: true }, 'cut');                // nothing kept: every card goes
   else if (kind === 'twin') row({ leafUuid: u('p23'), rewound: true }, 'cut');                 // the leaf road with no turn after it: its card goes, no notice
   else if (kind === 'tomb') c.raw({ type: 'tombstone', message: { type: 'assistant', uuid: u('r20'), message: { id: `msg_e4f${tag}0000${h2(20)}0` } }, uuid: U(7001), timestamp: iso(7001), sessionId: SID }, 'cut');
-  else { row({ leafUuid: u('r4'), rewound: true, cutUuid: u('p5') }, 'cut'); row({ leafUuid: u('r9') }, 'heal'); }   // the CLI healed: no cut
+  else { row({ leafUuid: u('r4'), rewound: true, cutUuid: u('p5') }, 'cut'); row({ leafUuid: u(kind === 'heal' ? 'r9' : 'tip') }, 'heal'); }   // the CLI healed: no cut (healresult: the uncut tip is the last call's result, a record without a card)
   for (let i = 0; i < 3; i++) { c.person(`${kind} after ${i}`); c.said(`msg_e4f${tag}0001${h2(i)}0`, text(`${kind} after answer ${i}`)); }
   return c;
 }
@@ -1041,7 +1041,7 @@ const turnRanges = (S, prefix, n, end) => { const out = []; for (let i = 0; i < 
 
 console.log('§22 STAGE 2a — THE CUTS PAST A RANGE\'s END (主开发 r9280 (3)): every range before a cut\'s record carries the whole\'s marks, each cut kind, both windows — RED: stage 1\'s copy');
 {
-  const CUTS = ['cut', 'leafnull', 'twin', 'tomb', 'heal'].map((k) => { const S = written(`g-${k}`, convCut(k)); S.kind = k; S.W = wholeOf(S.L); return S; });
+  const CUTS = ['cut', 'leafnull', 'twin', 'tomb', 'heal', 'healresult'].map((k) => { const S = written(`g-${k}`, convCut(k)); S.kind = k; S.W = wholeOf(S.L); return S; });
   const judge = (S, win, HP) => {
     const pw = passWith(HP, S.L, win), size = fs.statSync(S.fp).size;
     const rs = [...turnRanges(S, 'p', 24, S.mark.cut), ...[9, 5, 3].flatMap((div) => rangesAt(S.L, runStarts(S.L), Math.ceil(size / div)).filter(([, b]) => b <= S.mark.cut))];
@@ -1054,7 +1054,8 @@ console.log('§22 STAGE 2a — THE CUTS PAST A RANGE\'s END (主开发 r9280 (3)
     for (const win of [0, 16]) {
       const now = judge(S, win, PASS), old = judge(S, win, S1), oldMarks = old.diffs.filter((x) => x.kind === 'field' && x.field === 'rewound').length;
       const at = `${S.kind}, ${win ? `a window of ${win} cards (${now.rows} of them the ledger's rows)` : 'the window as shipped'}`;
-      if (S.kind === 'heal') {
+      if (S.kind === 'healresult') ok(wm.length === 0 && now.recorded === 0 && now.n >= 10 && now.diffs.length === 0, `${at}: a heal that names the last call's result marks nothing in the whole (${wm.length}) and the pass records no mark (${now.recorded}); its ${now.n} ranges equal the whole's`, now.diffs.slice(0, 4));
+      else if (S.kind === 'heal') {
         // the heal names the uncut tip's ask-9 answer, INSIDE the cut: with a window of 16 it left as a row before the heal's row came
         const nh = win ? judge(S, win, NOHEAL) : null;
         ok(wm.length === 0 && now.recorded === 0 && now.n >= 10 && now.diffs.length === 0 && old.diffs.length === 0 && (!win || nh.recorded > 0),
@@ -1068,12 +1069,19 @@ console.log('§22 STAGE 2a — THE CUTS PAST A RANGE\'s END (主开发 r9280 (3)
   // its checkpoint alone, and it is its own row's line (`compare` holds neither the time nor the line). A window of two cards: a line the pass still holds full is answered as the pass's
   // own copy (its time right whatever the checkpoint says), so the pass must have let this one go before the range is asked
   const NOSTAMP = copyOfSrc('src/history-pass.js', anchored(read('src/history-pass.js'), 'if (WIRING.has(k) || LET_GO.has(k) || GLOBAL.has(k)) continue;', "if (k === '_stampTs' || WIRING.has(k) || LET_GO.has(k) || GLOBAL.has(k)) continue;", '§22 a checkpoint without the last stamp'));
+  const fromRow = (S, HP, win) => { const at = S.mark.cut, E = entriesOf(S.L), P = HP.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID, every: 1, ...(win ? { window: win } : {}) }).feed(E.filter(Boolean)).finish(); return { starts: P.checkpoints.some((c) => c.line === at), held: P.mm.messages.filter((m) => m.noticeKind === 'rewound').length, cards: cardsOf(HP, { E, P }, at, S.L.length) }; };
   for (const S of CUTS.filter((x) => x.kind === 'cut' || x.kind === 'leafnull')) {
     const at = S.mark.cut, stamp = Date.parse(S.L.slice(0, at).map((l) => JSON.parse(l).timestamp).filter(Boolean).pop()), rewinds = (cards) => cards.filter((m) => m.noticeKind === 'rewound').map((m) => [m.id, m.ts]);
-    const drawn = (HP) => { const E = entriesOf(S.L), P = HP.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID, every: 1, window: 2 }).feed(E.filter(Boolean)).finish(); return { starts: P.checkpoints.some((c) => c.line === at), held: rewinds(P.mm.messages).length, cards: cardsOf(HP, { E, P }, at, S.L.length) }; };
-    const whole = rewinds(S.W.cards), now = drawn(PASS), bad = drawn(NOSTAMP), old = rewinds(bad.cards), got = rewinds(now.cards);
+    const whole = rewinds(S.W.cards), now = fromRow(S, PASS, 2), bad = fromRow(S, NOSTAMP, 2), old = rewinds(bad.cards), got = rewinds(now.cards);
     ok(now.starts && now.held === 0 && bad.held === 0 && whole.length === 1 && whole[0][1] === stamp && J(got) === J(whole) && now.cards.find((m) => m.noticeKind === 'rewound').srcLine === at && old.length === 1 && old[0][0] === whole[0][0] && old[0][1] > stamp + 60000,
       `${S.kind}: a range that starts at the rewind's row (line ${at}), its line let go by the pass, draws that line with the whole's id and time, the last stamped record's above it, and as its own line — RED (a checkpoint that leaves the last stamp out): the time of the reading`, { whole, got, old, starts: now.starts, held: [now.held, bad.held], stamp });
+  }
+  {
+    // the heal that names the last call's result, read by a range that starts AT the rewind's row: the tip comes with its checkpoint
+    const S = CUTS.find((x) => x.kind === 'healresult'), lines = (cards) => cards.filter((m) => m.noticeKind === 'rewound').length;
+    const NOTIP = copyOfSrc('src/history-pass.js', anchored(read('src/history-pass.js'), 'if (WIRING.has(k) || LET_GO.has(k) || GLOBAL.has(k)) continue;', "if (k === '_tipUuid' || k === '_tipTurnUuid' || WIRING.has(k) || LET_GO.has(k) || GLOBAL.has(k)) continue;", '§22 a checkpoint without the tip'));
+    const now = fromRow(S, PASS), old = fromRow(S, NOTIP);
+    ok(now.starts && lines(S.W.cards) === 0 && lines(now.cards) === 0 && lines(old.cards) === 1, `healresult: a range that starts at the healed row draws no rewind's line, as the whole — RED (a checkpoint that leaves the tip out): ${lines(old.cards)} line`, { now: lines(now.cards), whole: lines(S.W.cards) });
   }
 }
 

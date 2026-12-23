@@ -1110,6 +1110,7 @@
 - (2026-12-21) A CODEX CONVERSATION FORKED INSIDE A TASK GROUP WAS IN NO GROUP (主开发 r15201): the birth bind waited on the raw fork flag, which a Codex and an ACP fork keep for life. 不变量 = «is this id still its source's» is liveForkPending's answer, never `_forkRequested` ⇒ essay at the end
 - (2026-12-22) TWO INSTALLS OF ONE PLUGIN COULD CUT EACH OTHER'S DOWNLOAD, AND A PROGRAM WAS COPIED OVER THE ONE THAT RAN (B-574d, 主开发 r15537). 不变量 = an install unpacks in a folder of its own, one at a time; all programs ready first, then one rename each (kb-bugfix-invariants)
 - (2026-12-22) A JOB THAT NEVER HEARD A STOP WAS KILLED «BECAUSE IT DID NOT END ON SIGTERM» (主开发 r15427; read from the code, formed by legs): the list was silent at the signal, the clock ran. 不变量 = a clock starts at a signal SENT; one not sent is owed, said, tried again (kb-bugfix-invariants)
+- (2026-12-22) A REWIND THE CLI REFUSED WAS DRAWN AS MADE where the newest record is a tool's result (主开发 r15866; read in the code). 不变量 = a record is looked for among the records, never among the cards: a card is a view of some of them (`_tipUuid`) ⇒ «REFUSED WAS DRAWN AS MADE»
 - (2026-12-22) A CARD AND A REWIND CHANGED PLACES IN A REBUILD (主开发 r15689; read in the code). 不变量 = a record that says no time is placed by the act that caused it, never by the record after it (`pressesAmong`, src/rewind-cut.js) ⇒ «CHANGED PLACES IN A REBUILD»
 - (2026-12-22) A MESSAGE DELIVERED INTO A CLAUDE CONVERSATION WORE THE RECORD BEFORE IT (主开发 r15664; read in the code). 不变量 = a card drawn outside any record leaves the record first: key, uuid and line together (`_leaveRecord`) ⇒ «WORE THE RECORD BEFORE IT»
 - (2026-12-22) OPENING A LONG OPENCODE CHAT PARSED ITS KEPT HISTORY IN ONE TURN OF THE HUB (主开发 r15604 / r15617): the slices' clock began anew at each page. 不变量 = one read, one clock, whatever its text is cut into; a read nobody wants ends at its next turn ⇒ «ONE READ, ONE CLOCK»
@@ -12558,6 +12559,15 @@ Gate: scripts/test-fork-flag.mjs ③ (the door's refusal and its passes, RED the
 - WHAT COULD HAPPEN, 2. Both plugins COPIED the new program over the one in `bin/`. Linux refuses that while the program runs (ETXTBSY), so an install over a running client failed after its download; and tailscale has two programs, so the first could be new and the second old.
 - THE CURE. src/plugins/program-land.js: a stage of the install's own, every program looked for, executable and synced before the first one moves, one rename each (a running program keeps its own bytes); one install a folder at a time, the second press gets the first one's answer; the requests carry an end, so nobody joins an install that hangs.
 - 不变量 = a downloaded program reaches its name by a rename out of its own install's folder, never by a copy over what stands there. Legs, each with its red: scripts/test-program-land.mjs §1 (two presses), §2 (two hubs of one home), §3 (a program that runs), §4 (both or neither).
+
+## A REWIND THE CLI REFUSED WAS DRAWN AS MADE (主开发 r15866, lane lg-vault-file, 2026-12-22)
+
+- WHAT A PERSON COULD MEET (read in the code, not reported by anyone): a rewind the CLI refused at its last check, in a conversation whose newest record is a tool's result (a turn that was stopped there): after the history was built anew, the messages the CLI had kept were drawn as taken back, with the line that says so.
+- WHY: the CLI writes the rewind's row, then checks, then writes a second row that names the uncut tip. That second row was known by a CARD with the tip's id inside the cut, and a tool result's record draws no card: its words go into the call's card, which wears no id.
+- THE CURE: the normalizer keeps the id of the newest record it was fed, a card or none, and of the newest one of a user or an assistant (src/message-manager.js `_tipUuid`, `_tipTurnUuid`). Both ride a pass's checkpoints, so an older page that starts at the row says the same.
+- LIMIT: a tip that is neither (a record of no turn, with another such record behind it) is known only by its card.
+- INVARIANT: a record is looked for among the records, not among the cards: a card is a view of some of them.
+- GATE: test-checkpoints «reload:the-uncut-tip-is-a-tool-results-record» and its neighbours; test-range-identity §22, the kind healresult.
 
 ## A CARD AND A REWIND CHANGED PLACES IN A REBUILD (主开发 r15689, lane lg-vault-file, 2026-12-22)
 
