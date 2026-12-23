@@ -13,7 +13,7 @@
 //   §8 THE SEARCH finds such a card, and the jump to its hit shows it
 //   §9 WHAT CHANGES AFTER THE LOAD: a message cleared, a proposal told, a file written again, a browser record that came late
 //   §10 WHO MAY SEE THEM, WHAT A PAGE READS, and a look that failed is said
-//   §11 RED COPIES: each part of the cure taken out, its section's cell turns
+//   §11 RED COPIES of the parts whose wrong form was met or is near; the others are held by the exact comparison of their own sections
 import { anchored } from './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
 import os from 'node:os';
@@ -27,7 +27,7 @@ const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const mod = (rel) => require(path.join(REPO, rel));
 const { ok, report } = checker();
-const J = (x) => JSON.stringify(x);
+const J = (x) => JSON.stringify(x), clock2 = () => performance.now();
 const HOME = os.homedir(), CWD = path.join(HOME, 'work', 'harbour');
 const CX = mod('src/adapters/codex.js'), SS = mod('src/session-store.js'), N = mod('src/normalizers.js'), GC = mod('src/group-card.js'), NR = mod('src/notice-ring.js'), AF = mod('src/artifacts.js'), RT = mod('src/routes/sessions.js');
 const { slabCardsToDraw, holdNames, notPlacedWords } = await import(pathToFileURL(path.join(REPO, 'src/lib/history-causes.js')).href);
@@ -192,28 +192,36 @@ try {
      *  whether they stand in the whole load's order (`of`: the cards that order is asked of) */
     const over = async (times, moments, of = () => true) => {
       const recs = chat(times), st = (s) => moments.forEach((t, i) => { KINDS[group](s, t - GC.PLACE_SLACK_MS, `word ${i}`); KINDS['a browser session\'s start'](s, t, `look ${i}`); KINDS['a deliverable'](s, t, `file ${i}`); });
-      const w = await world(recs, { from: FROM, stores: st }), W = await world(recs, { stores: st, live: false }), off = [], order = [];
+      const w = await world(recs, { from: FROM, stores: st }), W = await world(recs, { stores: st, live: false }), off = [], order = [], astray = []; let laid = 0;
       for (let c = 1; c < FROM; c++) {
         const on = c % 2 === 0, pages = await upward(w, [FROM - c], on), cards = [...pages.flatMap((r) => r.messages || []), ...w.list()], n = {};
         for (const m of cards) if (kindOf(m)) { const k = J([kindOf(m), m.content]); n[k] = (n[k] || 0) + 1; }
         const twice = Object.entries(n).filter(([, v]) => v !== 1).length;
         if (twice || Object.keys(n).length !== 3 * moments.length) off.push({ c, on, seen: Object.keys(n).length, of: 3 * moments.length, twice });
         if (J(sigs(w, cards.filter(of))) !== J(sigs(W, W.list().filter(of)))) order.push(c);
+        // THE PLACE BY THE TIMES AROUND IT, for the files where the whole load is no measure: on the pages the record above a card is older than it, the one below is not
+        const file = pages.flatMap((r) => r.messages || []), timeOf = (m) => (kindOf(m) ? null : times[lineOf(w, m)]), placeOf = (m) => m.ts + (kindOf(m) === group ? GC.PLACE_SLACK_MS : m.noticeKind === 'artifact' ? 1 : 0);
+        file.forEach((m, i) => { if (!kindOf(m)) return; laid++; const up = file.slice(0, i).findLast((x) => Number.isFinite(timeOf(x))), down = file.slice(i + 1).find((x) => Number.isFinite(timeOf(x))); if ((up && timeOf(up) >= placeOf(m)) || (down && timeOf(down) < placeOf(m))) astray.push([c, kindOf(m), up ? lineOf(w, up) : null, down ? lineOf(w, down) : null]); });
       }
-      return { off, order };
+      return { off, order, astray, laid };
     };
     const mid = Array.from({ length: N_LINES }, (_, i) => when(i) + 30000);
     const plain = await over(minutes(N_LINES), mid);
-    ok(plain.off.length === 0 && plain.order.length === 0, 'a card between any two records: once, on one of the two pages or in the list, in the whole load\'s order', plain);
+    ok(plain.off.length === 0 && plain.order.length === 0 && plain.astray.length === 0 && plain.laid > 300, 'a card between any two records: once, on one of the two pages or in the list, in the whole load\'s order', plain);
     const same = await over(minutes(N_LINES), minutes(N_LINES));
-    ok(same.off.length === 0 && same.order.length === 0, 'a card of the very moment of a record: once, on the side of it the whole load gives it', same);
+    ok(same.off.length === 0 && same.order.length === 0 && same.astray.length === 0, 'a card of the very moment of a record: once, on the side of it the whole load gives it', same);
     const bare = minutes(N_LINES).map((t, i) => ([3, 4, 5, 9, 11].includes(i) ? null : t)), none = await over(bare, mid, (m) => m.noticeKind !== 'artifact');   // the whole load itself lays a deliverable above a record of no time, whose card wears the time of the reading (AF.timeSlot)
-    ok(none.off.length === 0 && none.order.length === 0, 'records that say no time, at a page\'s edge too: once, before the next record that says one', none);
+    ok(none.off.length === 0 && none.order.length === 0 && none.astray.length === 0, 'records that say no time, at a page\'s edge too: once, before the next record that says one', none);
     // a resume after a clock was set back: the times fall by an hour in the middle and climb again
     const back = minutes(N_LINES).map((t, i) => (i >= 6 ? t - 60 * MIN : t)), fell = await over(back, [...mid, ...mid.map((t) => t - 60 * MIN)]);
-    ok(fell.off.length === 0, 'a file whose times go back: each card stands once, on one page or in the list', fell.off);
-    const head = await over([null, null, ...minutes(N_LINES).slice(2)], [when(-3), when(0), when(1) + 1000]);
-    ok(head.off.length === 0, 'a card older than the file\'s first time stands once, on the page of the file\'s head', head.off);
+    ok(fell.off.length === 0 && fell.astray.length === 0 && fell.laid > 100, 'a file whose times go back: each card stands once, on one page or in the list, and on the pages between a record older than it and one that is not', { off: fell.off, astray: fell.astray.slice(0, 4), laid: fell.laid });
+    // …its order is not the whole load's, and need not be: that one lays a card at the FIRST record of its time or later, and after a fall the first is the file's top, an hour of lines above its neighbours in time
+    ok(fell.order.length > 0, 'a premise: there the whole load itself lays them elsewhere, so the times around each card are the measure');
+    const head = await over([null, null, ...minutes(N_LINES).slice(2)], [when(-3), when(0), when(1) + 1000], (m) => m.noticeKind !== 'artifact');   // the whole load draws no card for a deliverable older than the file (the leg after the next)
+    ok(head.off.length === 0 && head.order.length === 0 && head.astray.length === 0, 'a card older than the file\'s first time stands once, on the page of the file\'s head, in the whole load\'s order', head);
+    // the load's own edge: its first record says a later time than its second, and a card's moment lies between the two
+    const edge = await over(minutes(N_LINES).map((t, i) => (i === FROM ? when(FROM + 1) + 30000 : t)), [when(FROM - 1) + 30000, when(FROM + 1) + 15000, when(FROM + 1) + 45000]);
+    ok(edge.off.length === 0 && edge.order.length === 0 && edge.astray.length === 0, 'a load whose first record is later than its second, a card between the two times: once, right above the loaded part, in the whole load\'s order', edge);
     // A DELIVERABLE OF A TIME BEFORE THE FILE's FIRST RECORD: a whole load draws no card for it (src/artifacts.js cardPlacement, older than these pages: the chip
     // is its home). The first page draws it, and the card is the right one of the two (主开发 r16263)
     const early = chat(minutes(N_LINES)), made = (s) => KINDS['a deliverable'](s, when(-5), 'an old chart'), files = (cards) => (cards || []).filter((m) => kindOf(m) === 'a deliverable').length;
@@ -265,7 +273,10 @@ try {
     // an offer with its button is the ring's own word for «waits»: read there, never guessed here
     const ring = NR.addNotice(null, { card: { fromName: 'VibeSpace', text: 'a reset is on offer', kind: 'notification', resetCredit: offer }, at: when(3), msg: null }).ring, open = NR.isWaiting(ring.list[0]);
     const o = await world(recs, { from: 8, stores: (s) => { s._noticeCards = ring; } }), inList = o.list().some((m) => m.ownNotice), inPage = (await upward(o, 8, true)).flatMap((r) => r.messages || []).some((m) => m.ownNotice);
-    ok(inList === open && inPage === !open, `an offer stands in the list while its button waits, else on its page (it waits: ${open})`, { inList, inPage, open });
+    ok(open === true && inList && !inPage, 'an offer whose button waits (the ring\'s own word) stands in the list, and on no page', { inList, inPage, open });
+    const ASLEEP = MUT.load('src/normalizers.js', changed('src/normalizers.js', [["c.type === 'vs-notice' && NR.isWaiting(c.entry)", 'false']], 'no-offer-waits'), 'no-offer-waits');
+    const z = await world(recs, { from: 8, by: ASLEEP, stores: (s) => { s._noticeCards = NR.addNotice(null, { card: { fromName: 'VibeSpace', text: 'a reset is on offer', kind: 'notification', resetCredit: offer }, at: when(3), msg: null }).ring; } });
+    ok(!z.list().some((m) => m.ownNotice), 'RED (a waiting notice not asked): the offer and its button leave the list', z.list().filter((m) => m.ownNotice).length);
     // a message of the person's that was never delivered is drawn from the handed records at the head of the load: it stays, and the load's own
     // first moment is still its first record's, so what lies between the two is the older pages'
     const handed = { type: 'user', webui_copy: true, _fromWebui: true, msgId: 'w-9', undelivered: true, timestamp: new Date(when(1)).toISOString(), message: { role: 'user', content: 'bring the ladder' } };
@@ -355,6 +366,15 @@ try {
     const stand = laid([rec(9), said3('p:1', when(9)), said3('p:2', when(9) + 2000), rec(10)], [rec(9), said3('S:h:1', when(9), none0), b0, said3('S:h:2', when(9) + 2000, none0), rec(10)]);
     ok(J(stand) === J([[2, b0.id]]), 'a card between two messages that wear the CLI\'s stand-in uuid stands between them', stand);
     ok(J(laid([rec(9)], [a0, b0], { head: true })) === J([[1, a0.id], [1, b0.id]]) && laid([rec(9)], [a0, b0]).length === 0, 'a list of no record\'s card is laid at the end of the page its lines begin on, and on no other', laid([rec(9)], [a0, b0], { head: true }));
+    // WHAT A PAGE COSTS THERE (主开发 r16333): the table's rules are asked of the list's stretch round the page alone, and the answer is the whole walk's. A list of nine
+    // thousand cards, a third of them of no record or under another id than the page's; `read` = the cards of it whose words were looked at
+    const read = new Set(), long = Array.from({ length: 9000 }, (_, i) => { const c = i % 9 === 4 ? { ...a0, id: `o:${i}` } : i % 9 === 7 ? back(`s:${i}`, when(9)) : i % 9 === 8 ? { ...b0, id: `o:${i}` } : { ...rec(9), id: `r:${i}`, uuid: `uuid-${i}` }, words = c.content; Object.defineProperty(c, 'content', { get() { read.add(i); return words; }, enumerable: true }); return c; });
+    const WALK = require(MUT.write('src/card-homes.js', changed('src/card-homes.js', [['  let from = first, to = end;\n  if (first < 0) {', '  let from = 0, to = list.length - 1;\n  if (first < 0) {'], ['    while (from > 0 && !named(from - 1)) from--;\n    while (to < list.length - 1 && !named(++to));\n', ''], ['const last = first >= 0 && to > end && named(to) ? to : end;', 'const last = list.findLastIndex((m, n) => named(n));']], 'whole-walk'), 'whole-walk', { esm: false }));
+    const pageOf = (a, b, cut = () => true) => long.slice(a, b).flatMap((m, j) => { const i = a + j; return /^r:/.test(m.id) ? (cut(i) ? [{ ...m }] : []) : /^s:/.test(m.id) ? [back(`p:${i}`, when(9))] : []; }), pages = [[0, 40], [4000, 4060], [4003, 4004], [4004, 4005], [4007, 4031], [8960, 9000], [4000, 4060, (i) => i % 5 > 0], [2, 9]].map((x) => pageOf(...x));
+    const cost = [], differ = [];
+    for (const [k, cards] of pages.entries()) for (const head of [false, true]) { read.clear(); const t0 = clock2(), here = HOMES.layHeld(cards, long, { head }).map(([i, c]) => [i, c.id]); cost.push([read.size, clock2() - t0]); if (J(here) !== J(WALK.layHeld(cards, long, { head }).map(([i, c]) => [i, c.id]))) differ.push([k, head, here.length]); }
+    read.clear(); WALK.layHeld(pages[1], long, {});
+    ok(differ.length === 0 && Math.max(...cost.map((c) => c[0])) < 80 && read.size === 9000, `a page that reaches into a list of ${long.length} cards looks at ${Math.max(...cost.map((c) => c[0]))} of them at most, and lays what the walk over all of them lays (that walk, the first form: ${read.size}); measured, not judged: ${Math.max(...cost.map((c) => c[1])).toFixed(2)} ms at most`, { differ, cost: cost.map((c) => c[0]) });
     // …and one drawn from a turn's result, the only word the stream says of it: the result's uuid is no line's, so the card wears none
     mm.processLive({ type: 'result', subtype: 'success', is_error: false, uuid: hex(77), timestamp: when(29), origin: { kind: 'peer', from: 'uds:/tmp/cc/7.sock', name: 'bob', msg_id: 'pm-77', body: 'a word from another window' } });
     const fromResult = w.list().find((m) => m.originKind === 'peer-message' && m.content[0].text === 'a word from another window'), behindIt = fromResult ? laid([rec(9)], [rec(9), fromResult, b0]) : null;
@@ -460,14 +480,17 @@ try {
     // a page reads memory: with every store's reader broken it is the same page
     const ring0 = J(w.session._noticeCards), boom = () => { throw new Error('a store was read for a page'); };
     N.setBrowserCardSource(boom); N.setProposalCardSource(boom); N.setWritesLostSource(boom);
-    const mute = await ROADS.older(w, 0, 12, true, { door: shipped });
+    const mute = await ROADS.older(w, 0, 12, true);   // the patient door: this page must hold every card, however loaded the machine
     N.setBrowserCardSource(listOf(BROWSER)); N.setProposalCardSource(listOf(PROPOSALS)); N.setWritesLostSource(listOf(LOST));
     ok(own(mute).length === names.length && !mute.ownCards, 'a page asks no store: the cards were kept at the load', own(mute).map(kindOf));
     ok(J(w.session._noticeCards) === ring0 && w.list().length === 12, 'what goes out is a copy: the ring of the notices and the list are as they were', w.list().length);
     // the look for the lines fails, or is late: the page says so, and the next one has them
     const real = CX.transcriptFoldsAsync, w0 = console.warn, x = await world(recs, { from: 12, stores: fill }), said = [];
-    CX.transcriptFoldsAsync = (fp, b, q, ...r) => (q.kind === 'momentsAt' ? Promise.reject(Object.assign(new Error('no'), { code: 'EIO' })) : real(fp, b, q, ...r)); console.warn = (...a) => said.push(String(a[0]));
-    let bad, found; try { bad = await ROADS.older(x, 0, 12, true); found = await ask(x, { search: 'long ago', page: '1' }); } finally { CX.transcriptFoldsAsync = real; console.warn = w0; }
+    CX.transcriptFoldsAsync = (fp, b, q, ...r) => (q.kind === 'momentsAt' ? Promise.reject(Object.assign(new Error('no'), { code: 'EIO' })) : real(fp, b, q, ...r)); console.warn = (...a) => { if (String(a[0]).includes('own cards were not placed')) said.push(String(a[0])); };
+    // the journal says it once a minute a cause, however many pages a person asks, and the next line counts them (主开发 r16333)
+    const clock = performance.now.bind(performance); let bad, found, inMinute;
+    try { bad = await ROADS.older(x, 0, 12, true); found = await ask(x, { search: 'long ago', page: '1' }); for (let i = 0; i < 3; i++) await ROADS.older(x, 0, 12, true); inMinute = said.length; Object.defineProperty(performance, 'now', { value: () => clock() + 61000, configurable: true, writable: true }); await ROADS.older(x, 0, 12, true); } finally { delete performance.now; CX.transcriptFoldsAsync = real; console.warn = w0; }
+    ok(inMinute === 1 && said.length === 2 && said[1].includes('so were 4 after the last such line'), 'four pages and a search within a minute that could not learn the lines are one line in the journal; the next minute\'s line counts the ones between', said);
     const good = await ROADS.older(x, 0, 12, true);
     ok(bad.status === 200 && bad.messages.length === 12 && bad.ownCards === 'unread' && said.some((l) => l.includes('own cards were not placed (EIO)')) && !!notPlacedWords(bad.ownCards) && notPlacedWords(undefined) === null, 'the lines could not be read: the page comes with the file\'s cards and says that the hub\'s own are missing', { said, own: bad.ownCards, n: (bad.messages || []).length });
     ok((found.notSearched || []).some((s) => s.why === 'hub-cards'), '…and a search says that it did not read them', found.notSearched);
@@ -485,6 +508,22 @@ try {
     const bare = await world(recs, { from: 12 }); LIVE.delete(x.sid); LIVE.delete(bare.sid);
     const after = [await ROADS.older(x, 0, 12, true), await ROADS.older(bare, 0, 12, true)];
     ok(after.every((r) => (r.messages || []).length === 12) && after[0].ownCards === 'unread' && !after[1].ownCards, 'an older page asked after the session ended says that these cards are missing, where there were any', after.map((r) => [(r.messages || []).length, r.ownCards || null, r.refused || null]));
+    // THE SESSION TOOK ANOTHER CONVERSATION while a window still asks for the one it had (主开发 r16333): what that load kept is gone from there, and the page and the
+    // search say so, also once that session ended. A session that kept no card aside says nothing
+    const moved = await world(recs, { from: 12, stores: fill }), theirs = await world(chat(minutes(24)), { from: 12 }); moved.session.claudeSessionId = moved.session.backendSessionId = sess();
+    const seen = async (door) => { const r = await ROADS.older(moved, 0, 12, true, { door }); return [(r.messages || []).length, own(r).length, r.ownCards || null]; };
+    const foreign = await ask(w, { at: '1', endLine: '12', count: '12', sid: theirs.sid }), sought = [await ask(moved, { search: 'long ago', page: '1' }), await ask(x, { search: 'long ago', page: '1' }), await ask(w, { search: 'long ago', page: '1', sid: theirs.sid })].map((r) => (r.notSearched || []).filter((s) => s.why === 'hub-cards').length);
+    ok(J(await seen(handle)) === J([12, 0, 'unread']) && (foreign.messages || []).length === 12 && own(foreign).length === 0 && !foreign.ownCards && J(sought) === J([1, 1, 0]), 'a page asked under a session that has taken another conversation since says that these cards are missing, and so does its search; one asked under a session that kept none says nothing', { moved: await seen(handle), foreign: [own(foreign).length, foreign.ownCards || null], sought });
+    LIVE.delete(moved.sid); ok(J(await seen(handle)) === J([12, 0, 'unread']), '…also once that session ended: its conversation\'s id had changed under one list, as a fork\'s does', await seen(handle)); LIVE.set(moved.sid, moved.session);
+    // a search whose own read of the list could not be had says it already: once is enough
+    const one = { hits: [], notSearched: [{ from: null, to: null, why: 'hub-cards' }] }; LINES.findOwn(null, one, 'long', { first: true, gone: x.sid }); const cx = { hits: [], notSearched: [] }; LINES.findOwn({ olderDues: null }, cx, 'long', { first: true, backend: 'codex', session: { _rebuildQueue: [] } });
+    ok(one.notSearched.length === 1 && cx.notSearched.length === 0, 'the word stands once in an answer; an agent whose cards carry no record\'s id has nothing kept aside, and its search does not say so', [one.notSearched, cx.notSearched]);
+    const ENDED = doorWith('ended-alone', { route: [['session: null, gone: req.query.sid });', "session: null, gone: activeSessions.has(req.query.sid) ? '' : req.query.sid });"]] });
+    ok(J(await seen(ENDED)) === J([12, 0, null]), 'RED (an ended session alone says it): that page is short of its cards and says nothing', await seen(ENDED));
+    // the hub remembers the last loads that kept cards aside, and no more of them than its bound
+    const FEW = MUT.load('src/normalizers.js', changed('src/normalizers.js', [['ASIDE_MAX = 512', 'ASIDE_MAX = 2']], 'few-aside'), 'few-aside'), three = [];
+    for (let i = 0; i < 3; i++) three.push(await world(recs, { from: 12, by: FEW, stores: fill, live: false }));
+    ok(J(three.map((t) => FEW.keptAside(t.sid))) === J([false, true, true]) && !FEW.keptAside(''), 'the set of such loads is bounded: the oldest is forgotten, the newest two are known', three.map((t) => FEW.keptAside(t.sid)));
     // an agent whose cards carry no record's id: its list's cards could not be told from the page's, so the page is the file's
     const other2 = N.createMessageManager('codex', sess(), {}); KINDS['a group\'s message'](x.session, when(20), 'a word'); N.placeGroupCard(other2, x.session._groupCards.at(-1).card);
     const got = LINES.ownCards(other2, [{ id: 'c1', role: 'user', srcLine: 11 }], { from: 11, to: 14, end: 12, backend: 'codex' });

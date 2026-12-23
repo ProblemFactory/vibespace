@@ -261,10 +261,15 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
         cur.sent.add(m.id);
       }
       cur.from = posOf(walk.from);
-      // 主开发 r16001: what the older pages lay is no card of the list, and still this conversation's words: sent once the load is whole, and again when their number moved
-      if (mm.olderDues && !session._rebuildQueue && cur.aside !== mm.olderDues.size) {
-        cur.aside = mm.olderDues.size;
-        for (const { card } of require('../normalizers.js').drawDues(mm, [...mm.olderDues.values()], session.backend || undefined)) { const body = M.textOf(card); if (body) { outCards.push(card); out.push(rowOf(card, body)); } }
+      // 主开发 r16001: what the older pages lay is no card of the list, and still this conversation's words: sent once the load is whole, then the ones that joined or changed since
+      // (主开发 r16333). Their rows are taken out first: the index keeps the row it has of a card's id, and a kept card may say something new under its own (a notice's
+      // counts from one again with each start of the hub)
+      const dues = mm.olderDues && !session._rebuildQueue ? [...mm.olderDues.values()].filter((d) => d.rev > (cur.aside || 0)) : [];
+      if (dues.length) {
+        cur.aside = mm.olderDues.rev;
+        const said = require('../normalizers.js').drawDues(mm, dues, session.backend || undefined).flatMap(({ card }) => { const body = M.textOf(card); return body ? [[card, rowOf(card, body)]] : []; });
+        if (said.length) call('dropMessages', { sid, host: session.host || '', mids: said.map(([c]) => c.id) }).catch(() => { cur.aside = -1; });
+        for (const [c, row] of said) { outCards.push(c); out.push(row); }
       }
       if (!out.length) { heal(); return; }
       if (liveQueued + out.length > LIVE_QUEUE_MAX) {
@@ -348,7 +353,8 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     const key = (session.host || '') + '|' + sidOf(session);
     const now_ = (session._normalizer && session._normalizer.messages) || [];
     const index = session._normalizer && session._normalizer.messageIndex;   // r12758 (a): the list's OWN index of ids (MessageWindow keeps it with the list) — never a set of the whole list built at every refusal
-    const gone = index && typeof index.has === 'function' ? outCards.map((c) => c.id).filter((id) => !index.has(id)) : [];   // t2: cards that left the list — no walk meets them
+    const dues = session._normalizer && session._normalizer.olderDues;   // a card kept for the older pages is in no list, and is sent again by `aside`: not one that left
+    const gone = index && typeof index.has === 'function' ? outCards.map((c) => c.id).filter((id) => !index.has(id) && !(dues && dues.has(id))) : [];   // t2: cards that left the list — no walk meets them
     if (liveCur(session, cur) !== cur) { if (gone.length) keepFor(key, gone); return; }   // a cursor replaced since: its first walk passes every card its rebuilt list holds
     cur.liveRefusals = (cur.liveRefusals || 0) + 1;
     if (cur.liveRefusals > LIVE_TRIES) {

@@ -533,6 +533,47 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
   ok(held.flying && held.kept && Array.isArray(held.afterRead) && held.afterRead.length === 0 && held.handedAtRead === 0 && Array.isArray(held.rows) && held.rows.length === 2 && held.handed === 2
     && (!REDS || (lostHeld.flying && lostHeld.kept && Array.isArray(lostHeld.rows) && lostHeld.rows.length === 0 && lostHeld.handed === 0)),
     `r12758 THE LAW: a conversation KEPT while the backfill's read of it flew (a live read, held) keeps its mark after that read (found ${J(held.afterRead)}, ${held.handedAtRead} handed back) — the NEXT walk reads it whole and hands the kept cards back: FOUND (${J(held.rows)}; ${held.handed} handed back) — RED (the tip's line, any parsed read takes the mark; REDS only, as leg (3)'s): ${!REDS ? 'not run here (test-global-search-reds)' : `found ${J(lostHeld.rows)}, ${lostHeld.handed} handed back`}`, { held, lostHeld });
+  // 主开发 r16333: THE CARDS KEPT FOR THE OLDER PAGES (src/normalizers.js olderDues) are in no list, so no walk meets them: sent at a load's first flush, and
+  // then the ones that joined or changed, told by the kept cards' own counter: their number is the same when a kept card's words change (a group's message cleared),
+  // and the index keeps the row it has of a card's id, so that row goes first: also a notice's of an earlier start of the hub, whose ids count from one again.
+  // A refused batch is owed: sent again. REDS (the heavy twin): judged by their number; the row left in place; the mark not put back at a refusal
+  const N = require(path.join(REPO, 'src/normalizers.js')), NR = require(path.join(REPO, 'src/notice-ring.js')), GC = require(path.join(REPO, 'src/group-card.js')), SSM = require(path.join(REPO, 'src/session-store.js')).SessionMessages;
+  const keptAside = async (Mod, tag, whole = true) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), `gs-dues-${tag}-`)), sid = `0f5e1a00-0000-4000-8000-0000000d0e5${tag}`, T = Date.UTC(2026, 11, 22, 6);
+    const fresh = () => ({ backend: 'claude', backendSessionId: sid, claudeSessionId: sid, host: '', clients: new Map(), _normEpoch: 1, _normalizer: createMessageManager('claude', 'w-dues') }), s = fresh();
+    for (const n of [1, 2]) { const group = { id: `g-0000000${n}`, name: 'the shed', at: T + n * 1000, from: 'Ada' }; GC.ringAdd(s._groupCards || (s._groupCards = []), { k: GC.cardKey(group), at: T + n * 1000, card: { fromName: 'Ada', text: `the ${WORD} of shelf ${n}`, group, shownAt: T + n * 1000 } }); }
+    const keys = s._groupCards.map((c) => c.k), recs = [0, 1].map((i) => ({ type: 'user', uuid: `dues-${tag}-${i}`, timestamp: new Date(T + (i + 1) * 3600000).toISOString(), message: { role: 'user', content: `a newer question ${i}` } }));
+    const load = (t) => N.rebuildHistory(t, 'w-dues', SSM.prototype.raw.call({ _whole() { }, _residentStart: { ino: 1, dev: 1, byte: 4096, skipped: 0, runCut: null, held: false }, _all: recs }), { fromStart: false });
+    await load(s);
+    const x = Mod.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 10, workerFile: HOLDS }), refuse = path.join(SI.indexDirFor(d, home).dir, 'f2-refuse');
+    const NEW = 'wombatcleared', found = async (q) => ((await x.search({ q })).hits || []).filter((h) => h.sid === sid).length;
+    /** one flush asked, made and answered: → how many rows it wrote, how many cards are found by their first words, how many by the ones a clear put in their place */
+    const flush = async (t = s, words = [WORD, NEW]) => {
+      const f0 = (t._searchIx && t._searchIx.flushes) || 0, r0 = x.stats().appended || 0; x.noteLive(t);
+      const made = await until(() => !!t._searchIx && t._searchIx.flushes > f0, 3000) && await until(() => x.stats().liveQueued === 0, 3000);
+      await x.call('status', {}); return [made, (x.stats().appended || 0) - r0, await found(words[0]), await found(words[1])];
+    };
+    try {
+      x.start(); await x.call('status', {});
+      const out = { kept: s._normalizer.olderDues ? s._normalizer.olderDues.size : 0, inList: s._normalizer.messages.length, first: await flush(), second: await flush() };
+      N.redactGroupCards(s, [keys[0]], NEW); out.cleared = await flush(); if (!whole) return out;
+      fs.writeFileSync(refuse, '1'); N.redactGroupCards(s, [keys[1]], NEW); x.noteLive(s);
+      out.refused = await until(() => (x.stats().liveRefused || 0) > 0, 3000);
+      fs.rmSync(refuse, { force: true }); await until(() => x.stats().liveQueued === 0, 3000); out.again = (await flush()).slice(2);
+      // two starts of the hub, each with its first notice of its own: one id
+      const start = async (text) => { const t = fresh(); t._noticeCards = NR.addNotice(null, { card: { fromName: 'VibeSpace', text, kind: 'notification' }, at: T + 1000, msg: null }).ring; await load(t); return (await flush(t, ['giraffegate', 'herongate'])).slice(2); };
+      out.starts = [await start('the giraffegate is open'), await start('the herongate is open')];
+      return out;
+    } finally { try { fs.rmSync(refuse, { force: true }); } catch { } await x.close({ final: true }); }
+  };
+  const dues = await keptAside(SI, '1');
+  const byNumber = !REDS ? null : await keptAside(MUT.load('src/server/search-index.js', editAnchor(O1, '.filter((d) => d.rev > (cur.aside || 0)) : [];', '.filter(() => cur.aside !== mm.olderDues.rev && cur.many !== mm.olderDues.size) : []; if (dues.length) cur.many = dues.length;', 'src/server/search-index.js'), 'dues-by-number'), '2', false);
+  const doubled = !REDS ? null : await keptAside(MUT.load('src/server/search-index.js', editAnchor(O1, "if (said.length) call('dropMessages',", "if (false) call('dropMessages',", 'src/server/search-index.js'), 'dues-row-left'), '4');
+  const unowed = !REDS ? null : await keptAside(MUT.load('src/server/search-index.js', editAnchor(O1, "    cur.aside = -1;   // the older pages' own cards may have been among them\n", '', 'src/server/search-index.js'), 'dues-unowed'), '3');
+  ok(dues.kept === 2 && dues.inList === 2 && dues.first[0] && dues.first[2] === 2 && J(dues.second) === J([true, 0, 2, 0]) && J(dues.cleared) === J([true, 1, 1, 1]) && dues.refused && J(dues.again) === J([0, 2]) && J(dues.starts) === J([[1, 0], [0, 1]]),
+    'the two cards a load kept for its older pages are found by their words; a second flush sends nothing; one whose words were cleared is sent again, alone, and found by the new ones only, and so is one whose batch the worker refused; a notice is found by its words, and the next start\'s first notice, of the same id, by its own (the reds: the heavy twin test-global-search-reds)', dues);
+  if (REDS) ok(J(byNumber.cleared.slice(2)) === J([2, 0]) && J(doubled.cleared.slice(2)) === J([2, 0]) && J(doubled.starts) === J([[1, 0], [1, 0]]) && J(unowed.cleared.slice(2)) === J([1, 1]) && unowed.refused && J(unowed.again) === J([0, 1]),
+    'REDS: sent again only when their number moves, or with its row left standing, the cleared words are still found and the new ones not, and the older notice for the newer; the mark not put back at a refusal, the second card is found by nothing', { byNumber, doubled, unowed });
 }
 
 console.log('§6c row B-8685 (lane bl-chat-a, 主开发 r11211): one message is one row of the index — a typed message\'s hash row goes where its record\'s row stands');

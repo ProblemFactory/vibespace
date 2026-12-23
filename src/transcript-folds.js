@@ -703,7 +703,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
       if (own.has(k)) return own.get(k);
       if (pageSpent()) throw more(ent.offsets[k], ent.size);
       const len = (k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size) - ent.offsets[k];
-      const text = len > _seam.line || (_page && len > longBound()) ? null : lineText(fd, ent, k, null, 0);
+      const text = len > _seam.line || len > longBound() ? null : lineText(fd, ent, k, null, 0);   // the bound of a line holds with a page and without: one answer
       let at = 0;
       if (text && text.includes('"timestamp"')) { try { at = Date.parse(JSON.parse(text.trim()).timestamp) || 0; } catch { at = 0; } }
       own.set(k, at);

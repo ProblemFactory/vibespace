@@ -623,6 +623,15 @@ async function oneLook(fp, over, go) {
   LOOKS.set(fp, run.then(() => { }, () => { }).then(() => { LOOKS.delete(fp); }));
   return run;
 }
+/** A LOOK THAT FAILS IS SAID IN EVERY ANSWER (a page, a search), and in the journal once a minute a cause (主开发 r16333): a person who scrolls asks page
+ *  after page. The next line counts the answers since the last one */
+const TOLD = new Map();   // what is said and its cause → { at, more }
+function onceAMinute(words, why) {
+  const key = `${words} (${why})`, was = TOLD.get(key), now = steadyNow();
+  if (was && now - was.at < 60000) { was.more++; return; }
+  TOLD.set(key, { at: now, more: 0 });
+  console.warn(`[transcript] ${key} — said in the answer${was && was.more ? `; so were ${was.more} after the last such line` : ''}`);
+}
 async function takenBack({ fp, backend = 'claude', from = 0, to = 0, cards = [] } = {}, { waitMs = CUTS_WAIT_MS } = {}) {
   if (!fp || !cards.length || !cardUuidOf(backend)) return { cards, said: null };
   let timer = null, over = false, why = 'late';
@@ -632,7 +641,7 @@ async function takenBack({ fp, backend = 'claude', from = 0, to = 0, cards = [] 
     if (facts && facts.rows.length * cards.length > STRIKE_MAX) why = 'too-many-rows';
     else if (facts) return { cards: facts.rows.length ? strikeBy(facts, from, to, cards) : cards, said: facts.doubt ? 'unread' : null };
   } catch (e) { why = (e && e.code) || 'failed'; } finally { clearTimeout(timer); }
-  console.warn(`[transcript] an older page was not checked for messages taken back later (${why}) — said on the page`);
+  onceAMinute('an older page was not checked for messages taken back later', why);
   return { cards, said: 'unread' };
 }
 /** what the file says of its cuts → { rows: the ones that can touch the page, in the file's order, a rewind's with `heal` (none: nothing from line
@@ -763,8 +772,9 @@ function strikeBy({ rows, lines, bare }, from, to, cards) {
  *    the cards that stand before a line past `from` and up to `to`; the file's first page also those above its first line.
  *  A line not known in time, or a look that failed → `ownCards: 'unread'`, which the page shows a person in words. So does a page asked by a window
  *  whose session ended (`gone`: the id it names, held no more) when that load kept cards aside: they went with it; and a page asked while the
- *  conversation is being loaded, or could not be (`loading`): which cards are whose is not known yet. An agent whose cards carry no
- *  record's id gets nothing here: its list's cards could not be told apart from the page's */
+ *  conversation is being loaded, or could not be (`loading`): which cards are whose is not known yet; and one asked under a session that has taken
+ *  another conversation since (主开发 r16333). An agent whose cards carry no record's id gets nothing here, neither cards nor the word: its list's
+ *  cards could not be told apart from the page's */
 const loading = (s) => !!s && (!!s._rebuildQueue || !!s._historyNotLoaded || !s._normalizer);
 async function dueLines(mm, { fp, backend = 'claude', end } = {}, { waitMs = CUTS_WAIT_MS } = {}) {
   const dues = mm && mm.olderDues ? [...mm.olderDues.values()].filter((d) => d.end !== end) : [];
@@ -778,28 +788,32 @@ async function dueLines(mm, { fp, backend = 'claude', end } = {}, { waitMs = CUT
     left.forEach((d, i) => { d.pos = ans.lines[i]; d.end = end; });   // a look that was late still says them to the next page
   };
   try { if (await Promise.race([oneLook(`${fp} moments`, () => over, look), late]) !== 'late') return; } catch (e) { why = (e && e.code) || 'failed'; } finally { clearTimeout(timer); }
-  console.warn(`[transcript] an older page's own cards were not placed (${why}) — said on the page`);
+  onceAMinute("an older page's own cards were not placed", why);
 }
 const duesAt = (mm, end, on) => (mm && mm.olderDues ? [...mm.olderDues.values()].filter((d) => d.end === end && on(d.pos)) : []);
 const duesUnread = (mm, end) => !!(mm && mm.olderDues) && [...mm.olderDues.values()].some((d) => d.end !== end);
+const wentAway = (gone) => !!gone && require('../normalizers.js').keptAside(gone);
 function ownCards(mm, cards, { from = 0, to = 0, end = 0, backend = 'claude', gone = '', session = null } = {}) {
   if (loading(session) && Array.isArray(cards) && cardUuidOf(backend)) return { messages: cards, ownCards: 'unread' };
-  if (!mm) return { messages: cards, ...(gone && require('../normalizers.js').keptAside(gone) ? { ownCards: 'unread' } : {}) };   // whatever the page's lines: the load's own start went with it
+  if (!mm) return { messages: cards, ...(wentAway(gone) ? { ownCards: 'unread' } : {}) };   // whatever the page's lines: the load's own start went with it
   if (!Array.isArray(cards) || !mm.constructor.CARD_UUID) return { messages: cards };
   const due = require('../normalizers.js').drawDues(mm, duesAt(mm, end, (pos) => pos <= to && (pos > from || (pos === 0 && from === 0))), backend);
   const pairs = [...HOMES.layIn(cards, due, { presses: mm._rewindPresses || [], person: isPersonPrompt }), ...(to > end ? HOMES.layHeld(cards, mm.messages, { head: from <= end }) : [])];
   return { messages: HOMES.putIn(cards, pairs), ...(duesUnread(mm, end) && from < end ? { ownCards: 'unread' } : {}) };
 }
 /** THE SEARCH reads them too (`page`: one page of its answer, changed in place): a hit under the last line above the card, so that the jump to it
- *  reads the page that lays the card, and no `index`, for the list does not hold it. Each on the page of the answer that covers its line */
-function findOwn(mm, page, q, { end = 0, first = false, backend = 'claude' } = {}) {
+ *  reads the page that lays the card, and no `index`, for the list does not hold it. Each on the page of the answer that covers its line; where a
+ *  page would say that they are missing (above), the search says that it did not read them */
+function findOwn(mm, page, q, { end = 0, first = false, backend = 'claude', gone = '', session = null } = {}) {
+  const unread = () => { const said = page.notSearched || []; if (!said.some((s) => s.why === 'hub-cards')) page.notSearched = [...said, { from: null, to: null, why: 'hub-cards' }]; };   // once, whoever says it (the search of the list may have)
+  if (first && Array.isArray(page.hits) && cardUuidOf(backend) && (mm ? loading(session) : wentAway(gone))) unread();
   if (!mm || !mm.olderDues || !Array.isArray(page.hits) || !(page.covered || first)) return page;
   const lineOf = (pos) => Math.max(0, pos - 1), [a, b] = page.covered || [0, Infinity], word = String(q).toLowerCase(), hits = [];
   for (const { card, pos } of require('../normalizers.js').drawDues(mm, duesAt(mm, end, (p) => lineOf(p) >= a && lineOf(p) < b), backend)) {
     const text = String(mm._extractText(card) || ''), i = text.toLowerCase().indexOf(word);
     if (word && i >= 0) hits.push({ id: card.id, line: lineOf(pos), ts: Number(card.ts) || 0, role: card.role, preview: require('../card-search-text.js').previewAt(text, i, word.length, 160), hubOnly: true });
   }
-  if (first && duesUnread(mm, end)) page.notSearched.push({ from: null, to: null, why: 'hub-cards' });
+  if (first && !loading(session) && duesUnread(mm, end)) unread();
   page.hits = [...hits.sort((x, y) => y.ts - x.ts), ...page.hits].sort((x, y) => y.line - x.line);
   return page;
 }

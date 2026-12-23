@@ -592,7 +592,7 @@ try {
     let good, failed, late, doubt, below;
     try {
       good = await slabOf();
-      failed = await withReader(() => Promise.reject(new Error('the reader was ended')), () => slabOf());
+      failed = await withReader(() => Promise.reject(Object.assign(new Error('the reader was ended'), { code: 'reader-ended' })), () => slabOf());   // a cause of its own: the journal says each once a minute
       late = await withReader(() => new Promise(() => { }), () => slabOf(LATE.door));
       doubt = await withReader(async (go) => ({ ...(await go()), unjudged: { lines: [12] } }), () => slabOf());
       below = await withReader(async (go) => ({ ...(await go()), unjudged: { lines: [2] } }), () => slabOf());
@@ -629,8 +629,8 @@ try {
           return { late, before, said: (await Promise.all([first, ...rest])).map((r) => [r.said, hit(r)]), n, top };
         }));
       };
-      const one = await five(CL), each = await five(linesOnly('each-its-own', [['  while (LOOKS.has(fp)) {', '  while (false) {']]));
-      ok(J(one.r) === J({ late: ['unread', 'unread'], before: 1, said: [[null, 3], [null, 3], [null, 3]], n: 3, top: 1 }) && J(one.said) === J(['late', 'late']), 'five pages of one file while its storage does not answer: one look is out, two pages say they were not checked and ask for nothing later, the two that waited are checked, one after another', one);
+      const one = await five(linesOnly('five-alone', [PATIENT])), each = await five(linesOnly('each-its-own', [['  while (LOOKS.has(fp)) {', '  while (false) {']]));
+      ok(J(one.r) === J({ late: ['unread', 'unread'], before: 1, said: [[null, 3], [null, 3], [null, 3]], n: 3, top: 1 }) && J(one.said) === J(['late']), 'five pages of one file while its storage does not answer: one look is out, two pages say they were not checked and ask for nothing later (the journal says it once a minute), the two that waited are checked, one after another', one);
       ok(each.r.before === 5 && each.r.top === 5, 'RED (each page its own look): five at once on the storage that does not answer', each.r);
     }
     const range = await withReader(() => Promise.reject(new Error('not asked')), () => ROADS['jump, range'](w, 4, 10));

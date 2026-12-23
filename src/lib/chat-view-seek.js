@@ -119,14 +119,15 @@ export function installChatSeek(ChatView) {
       const msgs = data?.messages || [];
       if (Number.isFinite(data?.totalLines) && this._gapBounds) this._gapBounds.totalLines = data.totalLines;
       if (!msgs.length && this._atRoadEnded && data && data.gap === null) { this._gapDownIdleUntil = Infinity; this._trace?.('gapDown:ended', {}); this._atEndedRow(); return; }   // 主开发 r10462 (1)
-      if (!msgs.length) { this._gapDownIdleUntil = Date.now() + 3000; this._trace?.('gapDown:end', { cursor: this._gapCursorDown }); return; } // reached file end (for now)
+      if (this._gapDownSaid) { this._gapDownSaid.remove(); this._gapDownSaid = null; }   // what was said of a page of no card: its lines are asked again, and this answer speaks for them
+      if (!msgs.length) { if (Number(data?.toLine) > this._gapCursorDown) this._gapDownSaid = this._sayNotChecked?.(data, null, 'below', true) || null; this._gapDownIdleUntil = Date.now() + 3000; this._trace?.('gapDown:end', { cursor: this._gapCursorDown }); return; } // reached file end (for now)
       const appended = [], held = new Set([...this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')].map((g) => g.dataset.gapId));
       for (const msg of msgs) {
         if (msg.aside && held.has(String(msg.id))) continue;   // 主开发 r16001: two pages that meet beside a card of no record both bring it (src/card-homes.js layHeld)
         const el = this._renderGapMsg(msg);
         if (el) { this._messageList.appendChild(el); appended.push(el); } // below viewport — no compensation
       }
-      if (appended.length) this._sayNotChecked?.(data, appended[0], 'below');   // before this page's first card
+      this._sayNotChecked?.(data, appended[0] || null, 'below', !appended.length);   // before this page's first card
       this._reserveFreshHeights?.(appended);   // measured heights (see _loadEarlierGap)
       this._applyWheelCarry?.('down', 'gapDown:carry');
       this._gapCursorDown = Number.isFinite(data.toLine) ? data.toLine : this._gapCursorDown;
@@ -601,7 +602,7 @@ export function installChatSeek(ChatView) {
       const scrollTopBefore = this._messageList.scrollTop;
       // Element-anchored viewport preservation (same estimate-vs-real
       // content-visibility flaw as _extendTop — see _withViewportAnchor).
-      let firstInserted = null;
+      let firstInserted = null, said = null;
       const inserted = [];
       const reader = this._gapReaderCard();   // (1) the card a person is reading, and its offset from the top edge
       const anchoredOk = this._withViewportAnchor(() => {
@@ -673,10 +674,10 @@ export function installChatSeek(ChatView) {
           const inner = document.createElement('div'); inner.className = 'chat-system'; inner.textContent = words; note.appendChild(inner);
           this._messageList.insertBefore(note, insRef);
         }
-        if (inserted.length || replacedIds.size) this._sayNotChecked?.(data, insRef, 'above');   // 主开发 r15902: at this page's own edge, where a reader going up meets it first
+        said = this._sayNotChecked?.(data, insRef, 'above', !inserted.length && !replacedIds.size) || null;   // 主开发 r15902: at this page's own edge, where a reader going up meets it first
       });
       // Next (older) slab inserts above the one we just added
-      if (firstInserted) markerEl._gapAnchor = firstInserted;
+      if (firstInserted || said) markerEl._gapAnchor = firstInserted || said;   // a page of no new card: the older ones go above its sentence
       if (Number.isFinite(data?.fromLine)) {
         markerEl._gapCursor = data.fromLine;
         markerEl._gapRetryAt = 0;
@@ -998,12 +999,15 @@ export function installChatSeek(ChatView) {
 
     /** 主开发 r15902: THE PAGE COULD NOT BE CHECKED FOR MESSAGES TAKEN BACK LATER (the hub's word `takenBack`, src/routes/sessions.js) — a person reads it on
      *  that page, on each of the three roads that draw one by file line. `of`: where the cards it speaks of stand — a trim that takes the last
-     *  of them takes the sentence too (_trimGapDom); a jump's stands among its cards and names no side. → the row, or null */
-    _sayNotChecked(data, before, of = '') {
-      const words = [notCheckedWords(data && data.takenBack), notPlacedWords(data && data.ownCards)].filter(Boolean).join(' ');
+     *  of them takes the sentence too (_trimGapDom); a jump's stands among its cards and names no side. `bare`: the page brought no card this window
+     *  did not hold (主开发 r16333): nothing to doubt then, but the hub's own cards are missing all the same, and that is said; beside
+     *  such a page's row no sentence stands twice (two pages of cards each keep their own). → the row, or null */
+    _sayNotChecked(data, before, of = '', bare = false) {
+      const beside = before ? [before, before.previousElementSibling] : [this._messageList.lastElementChild], stands = (w) => beside.some((el) => el && el.dataset.rangeNote === 'taken-back' && (bare || el.dataset.bare) && String(el.textContent).includes(w));
+      const words = [bare ? null : notCheckedWords(data && data.takenBack), notPlacedWords(data && data.ownCards)].filter((w) => w && !stands(w)).join(' ');
       if (!words) return null;
       const row = document.createElement('div'), inner = document.createElement('div');
-      row.className = 'chat-msg chat-msg-system chat-gap-msg chat-range-note'; row.dataset.rangeNote = 'taken-back'; if (of) row.dataset.noteOf = of;
+      row.className = 'chat-msg chat-msg-system chat-gap-msg chat-range-note'; row.dataset.rangeNote = 'taken-back'; if (of) row.dataset.noteOf = of; if (bare) row.dataset.bare = '1';
       inner.className = 'chat-system'; inner.textContent = words; row.appendChild(inner);
       this._messageList.insertBefore(row, before);
       return row;

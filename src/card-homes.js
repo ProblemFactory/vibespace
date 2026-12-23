@@ -189,23 +189,36 @@ const turnAt = (prev, next) => (prev ? prev.turnIndex || 0 : next ? Math.max(0, 
  *  the page's cards the list does not know, of the same row, is taken for it (not where fewer of that row stand there, up to a card the list knows,
  *  than the list still has: one of them is drawn as another kind), and where the page ends without one the card behind it waits for the page of the next record the list can name. With none to come it is laid all the same: a card is
  *  never on no page. `head`: the list's lines begin on this page: a list that holds no record's card at all is laid at its end. The copies say
- *  whose they are (`aside: 'list'`): by it, and by nothing else, a page read downward leaves out one it has already (an agent may use a call's id twice) */
+ *  whose they are (`aside: 'list'`): by it, and by nothing else, a page read downward leaves out one it has already (an agent may use a call's id twice).
+ *  WHAT IT COSTS (主开发 r16333): one look by id at each card of the list, and the table's rules for THE STRETCH ROUND THE PAGE alone: from the first record
+ *  above the page's own cards to the first one below them (what stands past those is another page's), however long the list; a page with none of the list's cards asks them up to its first record */
 function layHeld(cards, list, { head = false } = {}) {
-  const at = new Map(cards.map((c, i) => [c.id, i])), held = new Set(list.map((m) => m.id)), rows = list.map((m) => rowOf(m)), pairs = [];
+  const at = new Map(cards.map((c, i) => [c.id, i])), held = new Set(), rows = [], pairs = [];   // held: the page's cards the list has · rows: read at need
+  let first = -1, end = -1;
+  list.forEach((m, n) => { if (at.has(m.id)) { held.add(m.id); if (first < 0) first = n; end = n; } });
+  const rowAt = (n) => rows[n] || (rows[n] = rowOf(list[n]));
   const copy = (m) => ({ ...m, aside: 'list' }), strange = (c) => !!c && !held.has(c.id), ts = (c) => Number(c.ts) || 0;
   const recorded = (m) => typeof m.uuid === 'string' && !/^$|-0{11,}1?$/.test(m.uuid);   // the CLI's stand-in uuid names no record (MessageManager.recordKey)
-  const named = (m, n) => at.has(m.id) || (rows[n].home === 'file' && (rows[n].id === 'own' || (recorded(m) && (rows[n].kind === 'message' || (rows[n].kind === 'peer' && keyOf(m) === 'u:' + m.uuid)))));
-  const last = list.findLastIndex(named);
+  const named = (n) => { const m = list[n]; if (at.has(m.id)) return true; const row = rowAt(n); return row.home === 'file' && (row.id === 'own' || (recorded(m) && (row.kind === 'message' || (row.kind === 'peer' && keyOf(m) === 'u:' + m.uuid)))); };
+  let from = first, to = end;
+  if (first < 0) {   // none of the list's cards is on the page
+    if (!head || list.some((m, n) => named(n))) return pairs;
+    from = 0; to = list.length - 1;
+  } else {
+    while (from > 0 && !named(from - 1)) from--;
+    while (to < list.length - 1 && !named(++to));
+  }
+  const last = first >= 0 && to > end && named(to) ? to : end;   // the last record's card of the stretch
   const seek = (i, step, row) => { let q = i; while (strange(cards[q]) && rowOf(cards[q]) !== row) q += step; return q; };   // from `i` over the page's cards the list does not know, to one of that row
   const room = (i, row) => { let q = i, c = 0; for (; strange(cards[q]); q++) if (rowOf(cards[q]) === row) c++; return q < cards.length ? c : Infinity; };   // how many of that row stand there, up to a card the list knows (the page ends first: the rest are the next page's)
-  const more = (n, row) => { let c = 0; for (let q = n + 1; q < list.length && !named(list[q], q); q++) if (rows[q] === row) c++; return c; };   // the list's own of that row that still come, below this one
+  const more = (n, row) => { let c = 0; for (let q = n + 1; q < list.length && !named(q); q++) if (rowAt(q) === row) c++; return c; };   // the list's own of that row that still come, below this one
   let i = null, wait = [];
-  list.forEach((m, n) => {
-    const row = rows[n], k = at.get(m.id);
+  list.slice(from, to + 1).forEach((m, j) => {
+    const n = from + j, row = rowAt(n), k = at.get(m.id);
     if (k !== undefined) {
       if (i === null) { let up = k; pairs.push(...wait.reverse().flatMap((w) => { if (w.m) return [[up, copy(w.m)]]; const q = seek(up - 1, -1, w.row); if (strange(cards[q])) up = q; return []; }).reverse()); }
       wait = []; i = k + 1;
-    } else if (named(m, n)) { i = null; wait = []; }
+    } else if (named(n)) { i = null; wait = []; }
     else if (row.home === 'file') {
       const q = i === null ? 0 : seek(i, 1, row);
       if (i === null) wait.push({ row });
@@ -218,7 +231,7 @@ function layHeld(cards, list, { head = false } = {}) {
       pairs.push([i, copy(m)]);
     }
   });
-  if (head && last < 0) for (const w of wait) if (w.m) pairs.push([cards.length, copy(w.m)]);
+  if (first < 0) for (const w of wait) if (w.m) pairs.push([cards.length, copy(w.m)]);
   return pairs;
 }
 /** …and the page with them in it: cards of one place in the order they are handed */

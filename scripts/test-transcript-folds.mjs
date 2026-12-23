@@ -11,6 +11,7 @@
 //   F10 LEAST RECENTLY USED (law 2)   F11 THE BOUND (law 5)   F12 THE DEVICE ROAD (law 4)   F13 THE OLDER AGENT
 //   F14 «fold_more» REACHES NO CALLER (r7106 (1))   F15 A SHORT READ IS NEVER TAKEN FOR THE WHOLE (r7299 (1))   F16 THE CURE ROUND (r7410)
 //   F17 THE ID COLUMN (E4, lane lg-rewind; 主开发 r8146 / r8154: a uuid's own lines, every candidate verified by its top-level uuid)
+//   F18 THE LINES A MOMENT STANDS BEFORE (momentsAt, the older pages' own cards; 主开发 r16001 / r16333): paged and not, one answer
 //   The real pool's legs (F7 the honest long pass, F8 the hung page, F9 the shown read, F10's
 //   one worker a file) are scripts/test-transcript-folds-pools.mjs (heavy: worker threads and placed holds, seconds each)
 import fs from 'node:fs';
@@ -755,6 +756,32 @@ console.log('F17 the id column (E4)');
   fs.writeFileSync(fp, claudeText(100, 3));
   ok(J(st.idLines(fp, uid(50))) === '[]' && J(st.idLines(fp, uid(1000))) === J(topOf(fp).get(uid(1000))),
     'F17 a file replaced under its name: the column is built again (an old uuid answers nothing, a new one its line)');
+}
+
+// ── F18 THE LINES A MOMENT STANDS BEFORE ──
+console.log('F18 the lines a moment stands before');
+{
+  // records a minute apart; the first two and twelve in a row say no time, and line 40 is longer than a page parses: each has the time of the nearest one above that says one
+  const MIN = 60000, END = 60, mute = new Set([0, 1, ...Array.from({ length: 12 }, (_, k) => 20 + k)]), LONGER = 40;
+  const recs = Array.from({ length: 64 }, (_, i) => ({ type: 'user', uuid: uid(9000 + i), ...(mute.has(i) ? {} : { timestamp: iso(i * MIN) }), message: { role: 'user', content: i === LONGER ? 'w'.repeat(6 * KiB) : `step ${i}` } }));
+  const fp = fileOf(recs.map((r) => J(r) + '\n').join('')), moments = Array.from({ length: 140 }, (_, k) => T0 + (k - 4) * MIN / 2), times = [];
+  for (let i = 0; i < END; i++) times.push(mute.has(i) || i === LONGER ? (i ? times[i - 1] : -1) : T0 + i * MIN);
+  const want = moments.map((at) => { const i = times.findIndex((t) => t >= at); return i < 0 ? END : i; });
+  const asked = (M, page) => {
+    M._setForTest({ long: 4 * KiB });
+    try {
+      const store = M.create(); let pages = 0;
+      for (let g = 0; g < 1500; g++) { const r = M.paged(store, { page }, () => ({ result: store.momentsAt(fp, { moments, end: END }) })).result; if (r && r.__foldMore) { pages++; continue; } return { lines: r.lines, pages, whole: store.momentsAt(fp, { moments, end: END }).lines }; }
+      return { lines: null, pages };
+    } finally { M._setForTest({ long: null }); }
+  };
+  const PG = { bytes: 96, chunk: 96, ms: 60000 }, tiny = asked(FOLDS, PG), one = asked(FOLDS, { bytes: 1 << 20, ms: 60000 });
+  ok(J(tiny.lines) === J(want) && J(tiny.whole) === J(want) && J(one.lines) === J(want) && one.pages === 0 && tiny.pages > 60,
+    `F18 a hundred and forty moments over ${END} lines, a run of no times and an over-long line among them: under a page of 96 bytes (${tiny.pages} pages), in one page and with no page at all, one answer`, { tiny: tiny.lines && tiny.lines.map((l, i) => (l === want[i] ? null : [i, l, want[i]])).filter(Boolean).slice(0, 5), pages: [tiny.pages, one.pages] });
+  const FORGETS = loadAt(FOLDS_PATH, anchored(FOLDS_SRC, 'const own = s.momentsPass || (s.momentsPass = new Map()), fd', 'const own = new Map(), fd', 'the times read forgotten between two pages'));
+  ok(asked(FORGETS, PG).lines === null, 'F18 RED CONTROL — the times read forgotten between two pages: each page reads the same lines again, and the ask never ends');
+  const APART = loadAt(FOLDS_PATH, anchored(FOLDS_SRC, 'len > _seam.line || len > longBound() ? null', 'len > _seam.line || (_page && len > longBound()) ? null', 'the long bound judged under a page alone')), two = asked(APART, PG);   // stale-pins: kept — the red copy's own text
+  ok(J(two.lines) === J(want) && J(two.whole) !== J(want), 'F18 RED CONTROL — the bound of a line judged under a page alone: two askers have two answers for the moments beside it');
 }
 
 console.log(fail ? `✗ ${fail} failed, ${pass} passed` : `ALL PASS (${pass})`);

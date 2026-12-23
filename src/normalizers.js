@@ -297,7 +297,7 @@ function clearGroupCards(mm, keys, text) {
   for (const k of (Array.isArray(keys) ? keys : [keys]).filter(Boolean)) {
     const id = `${mm.sessionId || 'view'}:gm:${k}`, msg = mm.messageIndex.get(id), due = mm.olderDues ? mm.olderDues.get(id) : null;
     if (!(due && !due.c.cleared) && !(msg && !msg.peerCleared)) continue;
-    if (due) due.c = { ...due.c, text: words, cleared: true };
+    if (due) mm.olderDues.retell(due, { ...due.c, text: words, cleared: true });
     if (msg) { msg.content = content; msg.peerCleared = true; }
     if (typeof mm._emit === 'function') mm._emit({ op: 'edit', id, fields: { content, peerCleared: true, status: 'complete' } });
   }
@@ -620,6 +620,13 @@ function noticeDues(session) {
 // (src/history-seam.js seamOfAsk: a live conversation of this machine that knows the byte its load begins at); every other load has no
 // `olderDues` and keeps the heap. WHAT STILL WAITS for a person stays in the list whatever its age: a proposal that is open, that runs, or that
 // failed (its buttons are live), a passkey asked for, an offer with its button.
+/** The cards kept for the older pages. `rev` MOVES WITH EACH THAT JOINS OR SAYS SOMETHING NEW (主开发 r16333), and the card wears it: so the search index
+ *  knows which it has not been sent (their number alone says nothing of a card that changed) */
+class Dues extends Map {
+  constructor() { super(); this.rev = 0; }
+  set(id, due) { due.rev = ++this.rev; return super.set(id, due); }
+  retell(due, c) { due.c = c; due.rev = ++this.rev; }
+}
 const dueWaits = (c) => (isProposalBlock(c) ? ['open', 'approved', 'failed'].includes(c.state) : c.type === 'vs-notice' && NR.isWaiting(c.entry));
 const dueId = (mm, c) => (GC.isGroupCard(c) ? GC.cardId(mm.sessionId, c.group) : isArtifactBlock(c) ? artifactCardId(mm, c.key)
   : `${mm.sessionId}:${isProposalBlock(c) ? `bp:${c.id}` : isWritesLostCard(c) ? `u:${c.record.uuid}` : c.type === 'vs-notice' ? `n:${c.entry.seq}` : c.type === 'vs-notices-dropped' ? 'n:dropped' : `bs:${c.session}:${c.phase}`}`);
@@ -641,11 +648,12 @@ function leavePages(mm, id, tell) { if (mm.olderDues && mm.olderDues.delete(id) 
 function retellDue(mm, id, c, tell = true) {
   const due = mm.olderDues ? mm.olderDues.get(id) : null, { autoOpen, ...next } = c;
   if (!due || JSON.stringify(due.c) === JSON.stringify(next)) return;
-  due.c = next;
+  mm.olderDues.retell(due, next);
   if (tell) mm._emit({ op: 'edit', id, fields: { content: [{ ...next }] } });
 }
-/** THE LOADS OF THIS HUB'S RUN THAT KEPT CARDS ASIDE, by their session's id, newest last: a window stays open when its session ends, and an older page
- *  it asks then can lay none of them: that is said (src/server/card-lines.js ownCards) */
+/** THE LOADS OF THIS HUB'S RUN THAT KEPT CARDS ASIDE, by their session's id, newest last: a window stays open when its session ends or takes another
+ *  conversation, and an older page it asks then can lay none of them: that is said (src/server/card-lines.js ownCards). By the session alone: its
+ *  conversation's id may change under the same list (a fork gets its own at its first record) */
 const ASIDE = new Set(), ASIDE_MAX = 512;
 function noteAside(sid) { ASIDE.delete(sid); ASIDE.add(sid); if (ASIDE.size > ASIDE_MAX) ASIDE.delete(ASIDE.values().next().value); }
 const keptAside = (sid) => ASIDE.has(String(sid || ''));
@@ -903,7 +911,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
   session._normalizer = mm;
   session._normEpoch = Math.max(Date.now(), (Number(session._normEpoch) || 0) + 1);   // r8028: it MOVES at every rebuild — two in one millisecond never share one (a resume by seq would keep the first's slab)
   mm.artifactSlab = slabOf(inFile); // lane artifacts-settle-position: a rebuild's deliverable card lands inside THIS slab or nowhere (or on its older page: leftToPages)
-  if (paged && mm.artifactSlab.slabFirstAt) mm.olderDues = new Map();
+  if (paged && mm.artifactSlab.slabFirstAt) mm.olderDues = new Dues();
   // …and the op ring dies with the epoch (perf lane chunk D): its frames carry
   // the OLD normalizer's ids; a client resuming by seq names the old epoch and
   // takes the full attach. seq itself stays monotonic (a reset never reuses one).

@@ -6,7 +6,9 @@
 // set on the loop, no wait for the whole set at a boot, the schema step that drops the index, every release user row as a peer
 // card, no card-key branch, the live door that drops the card's group, every row of no group judged whole; and §6b's five (E7 step
 // four unit A's follow, lane bl-chat-a, 主开发 r11151 T8: no move handed, the moves thrown with the cursor, the fallback left out, no
-// ceiling, only the captured key out of «sent» — each a whole scene over its own index worker). The fast row keeps every law's green leg.
+// ceiling, only the captured key out of «sent» — each a whole scene over its own index worker), and its three of the cards kept for the older
+// pages (lane lg-vault-file, 主开发 r16333: sent again by their number, their row left in place, the mark not put back at a refusal). The
+// fast row keeps every law's green leg.
 import './scratch.mjs';
 process.env.GLOBAL_SEARCH_REDS = '1';
 await import('./test-global-search.mjs');
