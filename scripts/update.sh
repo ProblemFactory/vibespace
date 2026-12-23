@@ -183,6 +183,8 @@ elif [ "${VIBESPACE_SUPERVISED:-}" = "1" ]; then
        echo "  Stop that server process yourself and its supervisor starts it again (agent sessions survive; a container's own restart ends them)." ;;
   esac
 else
-  echo "✓ Updated. No systemd service found — restart your server process manually,"
-  echo "  or install the service: ./scripts/install-service.sh"
+  # B-55ac: no service of the system's, and no launcher that says it starts the server again: it is NOT stopped here (nobody
+  # would bring it back). The page reads «still runs the version before»: keep those words.
+  echo "✓ Updated. Nothing here is known to start the server again once it ends, so it was not stopped: it still runs the version before."
+  echo "  Restart your server process yourself (agent sessions survive), or install the service: ./scripts/install-service.sh"
 fi

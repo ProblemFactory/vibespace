@@ -100,7 +100,8 @@ app.post('/api/self-update', (req, res) => {
       'if git fetch origin master --quiet 2>/dev/null && git show origin/master:scripts/update.sh > data/.update-latest.sh 2>/dev/null && [ -s data/.update-latest.sh ]; then UP=data/.update-latest.sh; fi; ' +
       'bash "$UP"; echo "__UPDATE_EXIT:$?"'], {
       cwd: rootDir, detached: true, stdio: ['ignore', fd, fd],
-      env: { ...process.env, VIBESPACE_SUPERVISED: process.env.VIBESPACE_SUPERVISED || '1' },
+      // B-55ac: whether something starts this server again is said by its own start (run.sh and the container's entrypoint set the mark), never supposed here
+      env: { ...process.env, VIBESPACE_SUPERVISED: process.env.VIBESPACE_SUPERVISED || '' },
     });
     // ckpt61: its error listener at once — a start that fails (a full file table, no bash) queues an 'error' for the next tick, and
     // with no listener that is an uncaught exception: the hub ended. The update did not start: said in the journal, its mark cleared
