@@ -287,9 +287,10 @@ try {
   // ⑥d 主开发 r16059: a start that ended on a refused sign-in — the sentence, its button, and the program's own line in «Details» under them
   console.log('⑥d r16059: a start that ended on a refused sign-in — its sentence, Re-authorize, the program\'s own line under them');
   const SAY = { en: OVER_ROW.words, zh: label('src/lib/i18n-zh.js', OVER_ROW.words), ja: label('src/lib/i18n-ja.js', OVER_ROW.words) };
+  // A closed fold's text still ANSWERS a height (its box is laid out when it is asked for, never drawn): shut is judged by «seen» and by what the fold takes under its own head
   const foldNow = () => evalJs(`(() => { const r = [...document.querySelectorAll('.mounts-row[data-mount-name]')].find((x) => x.dataset.mountName === 'OneDrive'), e = r && r.querySelector('.mounts-errline'), f = e && e.nextElementSibling, p = f && f.querySelector('pre'), b = e && e.querySelector('.mounts-reauth-btn');
     if (!f || !p) return { line: e ? e.textContent : null, fold: false }; const R = r.getBoundingClientRect(), Q = p.getBoundingClientRect();
-    return { line: e.textContent, btn: b ? b.textContent : null, fold: f.matches('details.mounts-errline-details'), open: f.open, text: p.textContent, tall: Math.round(Q.height), inside: Q.left >= R.left && Q.right <= R.right + 1 && p.scrollWidth <= p.clientWidth + 1, asked: r.style.opacity }; })()`);
+    return { line: e.textContent, btn: b ? b.textContent : null, fold: f.matches('details.mounts-errline-details'), open: f.open, text: p.textContent, tall: Math.round(Q.height), seen: p.checkVisibility(), under: Math.round(f.getBoundingClientRect().height - f.querySelector('summary').getBoundingClientRect().height), inside: Q.left >= R.left && Q.right <= R.right + 1 && p.scrollWidth <= p.clientWidth + 1, asked: r.style.opacity }; })()`);
   for (const lang of ['en', 'zh', 'ja']) {
     for (const [form, size] of [['desktop', desk], ['phone', phone]]) {
       await size();
@@ -298,12 +299,12 @@ try {
       ok(await openRemote(), `⑥d ${tag}: the Remote column opens with the planted row`);
       const shut = await foldNow();
       await shot(`6d-sign-in-over.${tag}.png`);
-      ok(!!SAY[lang] && !!shut && String(shut.line).includes(SAY[lang]) && !!shut.btn && shut.btn.includes('OneDrive') && shut.fold && shut.open === false && shut.tall === 0,
+      ok(!!SAY[lang] && !!shut && String(shut.line).includes(SAY[lang]) && !!shut.btn && shut.btn.includes('OneDrive') && shut.fold && shut.open === false && shut.seen === false && shut.under === 0,
         `⑥d ${tag}: the row says the one sentence with its button «${shut && shut.btn}», the program's own line folded under them — «${shut && shut.line}»`, shut);
       await evalJs(`(() => { const s = [...document.querySelectorAll('.mounts-row[data-mount-name] > details.mounts-errline-details > summary')][0]; if (s) s.click(); return !!s; })()`); await sleep(300);
       const open = await foldNow();
       await shot(`6d-sign-in-over-open.${tag}.png`);
-      ok(!!open && open.open === true && open.text === OVER_ROW.said && open.tall > 0 && open.inside === true && !open.asked,
+      ok(!!open && open.open === true && open.text === OVER_ROW.said && open.tall > 0 && open.seen === true && open.under >= open.tall && open.inside === true && !open.asked,
         `⑥d ${tag}: opened, the program's own line is drawn whole inside the row (${open && open.tall} px tall), and the press asked for no connect`, open);
       await evalJs(`(() => { const r = document.querySelector('.mounts-row[data-mount-name]'); if (r) r.dataset.vsOld = '1'; app.sidebar._renderMounts(); return true; })()`);
       const fresh = await until(`(() => { const r = document.querySelector('.mounts-row[data-mount-name]'); return !!r && !r.dataset.vsOld; })()`, { timeout: 10000 }), again = await foldNow();
