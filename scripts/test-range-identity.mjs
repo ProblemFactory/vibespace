@@ -535,11 +535,11 @@ console.log('§10b THE SEED CARRIES THE MERGE MAPS (主开发 r9555 / r9612): th
   };
   const ModuleS = require('module'), loadHP = (src) => { const file = path.join(REPO, 'src/history-pass.js'); const m = new ModuleS(file, null); m.filename = file; m.paths = ModuleS._nodeModulePaths(path.dirname(file)); m._compile(src, file); return m.exports; };
   const swap1 = (src, a, b) => { if (src.split(a).length !== 2) throw new Error(`§10b red copy: the anchor is not there once: ${a.slice(0, 80)}`); return src.replace(a, b); };
-  const HPs0 = read('src/history-pass.js'), seamG = seamOf(PASS), seamR = seamOf(loadHP(swap1(HPs0, '  const folding = !useCeil || seededBelow === true;\n', '  const folding = false;\n')));
-  // the red loses words in every kind the tree's own pages do not already draw whole (on the release all four; beside stage 2a's live
-  // copies, which draw the carried cards' final state, the drift card alone — it is found by its shape, never by its id)
+  const HPs0 = read('src/history-pass.js'), seamG = seamOf(PASS), seamR = seamOf(loadHP(swap1(swap1(HPs0, '  const folding = !useCeil || seededBelow === true;\n', '  const folding = false;\n'), 'const live = atSeam.has(m.id) ? null : pass.mm.messageIndex.get(m.id); return live &&', 'const live = null; return live &&')));
+  // the red is this unit's first form, with no fold and none of stage 2a's live copies, which draw a carried card's final state. Beside them the drift
+  // card alone lost its words, while the pass named it by its notice's id; its names are counted right now (§6b), so with them on nothing is lost here
   ok(seamG.bad === 0 && seamG.stamps >= 40 && seamR.bad > 0 && (seamR.by['unknown-fields'] || 0) > 0 && P.foldBytes() > 0,
-    `A SEAM LOSES NO WORDS AND DRAWS NOTHING TWICE: at each of ${seamG.stamps} stamps of M the page above and the seeded resident draw what the whole draws (${seamG.bad} stamps differ) — the hook's and the stop's later record taken past the page's end (the pass keeps their lines: ${P.foldBytes()} B, counted in its bound), the code-change and drift cards drawn as the whole leaves them — RED (the first form, no fold past a page): ${seamR.bad} stamps lose words, by kind ${J(seamR.by)}`, { seamG, seamR });
+    `A SEAM LOSES NO WORDS AND DRAWS NOTHING TWICE: at each of ${seamG.stamps} stamps of M the page above and the seeded resident draw what the whole draws (${seamG.bad} stamps differ) — the hook's and the stop's later record taken past the page's end (the pass keeps their lines: ${P.foldBytes()} B, counted in its bound), the code-change and drift cards drawn as the whole leaves them — RED (the first form, no fold past a page and no live copy): ${seamR.bad} stamps lose words, by kind ${J(seamR.by)}`, { seamG, seamR });
   // THE LAW: every map the converter carries is in the table, each with its word and its reason; namedIds reads the table and nothing else
   const HPs = read('src/history-pass.js'), named = HPs.slice(HPs.indexOf('function namedIds(mm) {'), HPs.indexOf('\n}\n', HPs.indexOf('function namedIds(mm) {')));
   const words = PASS.CARRIED.map((x) => x.word), seedRows = PASS.CARRIED.filter((x) => x.word === 'seed').map((x) => x.name);
@@ -611,6 +611,25 @@ console.log('§6 a COLLISION in the compact counts (src/history-pass.js MintTabl
   } finally { PASS._setHashBitsForTest(null); }
   ok(bad.length === 0 && shifted > 0 && ranges >= 6,
     `a collision costs only a card's number: over ${ranges} ranges, ${cards} cards — every card there, in order, with the whole's words; ${shifted} of them carry their run's number one higher (the plant formed)`, bad.slice(0, 6));
+}
+
+console.log('§6b THE COUNT OF A NAME: a message that speaks, calls and speaks again is two cards, the second «.1», whatever its name hashes to');
+{
+  // the stand-ins above hold one message that speaks again behind other lines, and its name has a hash without the top bit: the table was right for it by chance
+  const c = maker(), again = [], N = 24, mid = (i) => `msg_e4f00000${String(i).padStart(2, '0')}`, fnv32 = (s) => { let h = 0x811c9dc5; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0; return h; };
+  for (let i = 0; i < N; i++) { c.person(`ask ${i}`); c.said(mid(i), text(`I look ${i}.`)); c.said(mid(i), call(`toolu_${mid(i)}`, `echo ${i}`)); c.result(`toolu_${mid(i)}`, `${i}`); again.push(c.said(mid(i), text(`It says ${i}.`))); }
+  const L = c.recs.map(J), E = entriesOf(L), W = wholeOf(L), whole = again.map((l) => wholeIn(W, l, l + 1).map((m) => m.id).join()), top = again.map((l, i) => i).filter((i) => fnv32(`m:${mid(i)}`) >= 2 ** 31), all = again.map((l, i) => i);
+  const read1 = (HP) => {
+    const p = HP.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID, every: 1 }).feed(E).finish(), at = (k) => E[k] || null, own = new Set(p.mm.messages.map((m) => m.id));
+    return { pass: all.filter((i) => !own.has(whole[i])), range: all.filter((i) => HP.rangeAt(p, at, again[i], again[i] + 1).messages.map((m) => m.id).join() !== whole[i]), seed: all.filter((i) => J(HP.seedAt(p, at, again[i], again[i] + 1).counts) !== J([[`m:${mid(i)}`, 1]])) };
+  };
+  const Mod6 = require('module'), file6 = path.join(REPO, 'src/history-pass.js'), signed = new Mod6(file6, null); signed.filename = file6; signed.paths = Mod6._nodeModulePaths(path.dirname(file6));
+  signed._compile(anchored(read('src/history-pass.js'), '(fnv(k, 0x811c9dc5) & HASH_MASK) >>> 0', 'fnv(k, 0x811c9dc5) & HASH_MASK', '§6b the mask\'s signed number'), file6);   // stale-pins: kept — the red copy's own text
+  const g = read1(PASS), r = read1(signed.exports), lost = J({ pass: top, range: top, seed: top });
+  ok(whole.every((id, i) => id === `${PREFIX}:m:${mid(i)}.1`) && top.length > 5 && top.length < N - 5 && J(g) === J({ pass: [], range: [], seed: [] }),
+    `${N} such messages, ${top.length} with the top bit in their hash: the pass, a range that begins at the second card and the seed of a list that begins there all name it as the whole does`, g);
+  ok(J(r) === lost, `RED (the mask's signed number, as released): each of those ${top.length} is counted 0 on all three, so its second card takes the first one's name`, r);
+  ok(PASS.keptParse(require('node:v8').serialize({ v: 1 })).bad === 'version', 'a state kept on disk with the older counts is dropped: the file is walked anew once');
 }
 
 console.log('§5 the replicated slab is E1\'s own (src/transcript-service.js gapSlabAt, its lines pinned)');

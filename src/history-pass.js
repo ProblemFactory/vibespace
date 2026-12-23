@@ -57,7 +57,8 @@ const GLOBAL = new Set(['_rkCounts', '_ledger']);
 // id) can one of that key's cards meet a neighbour's id: drawn twice, or dropped by the page as already held, until the next load.
 let HASH_MASK = 0xffffffff;   // tests only (_setHashBitsForTest): a narrow hash plants collisions
 const fnv = (s, h) => { for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; };
-const hashPair = (k) => [fnv(k, 0x811c9dc5) & HASH_MASK, HASH_MASK === 0xffffffff ? (fnv(k, 0x9e3779b1) | 1) >>> 0 : 1];
+// (`>>> 0`: a mask makes the number signed, the column keeps it unsigned, and a name whose hash has the top bit, one in two, was never found again: counted 0)
+const hashPair = (k) => [(fnv(k, 0x811c9dc5) & HASH_MASK) >>> 0, HASH_MASK === 0xffffffff ? (fnv(k, 0x9e3779b1) | 1) >>> 0 : 1];
 class MintTable {
   /** `wide`: always the full 64-bit pair (an id set that must never drop a new id to a narrow test hash) */
   constructor({ wide = false } = {}) { this._alloc(1 << 12); this.n = 0; this.multi = new Map(); this.hash = wide ? (k) => [fnv(k, 0x811c9dc5), (fnv(k, 0x9e3779b1) | 1) >>> 0] : hashPair; }
@@ -458,13 +459,13 @@ function rangeIn(pass, entryAt, a, b, { ceil = null, seededBelow = false } = {})
   // left as a ledger row (a task closed, then more than the window's cards after it) keeps the range's copy: stage 2b's edit log
   // — never a card this range closed at the seam (its live copy holds the resident's words: r9089 (4), no words twice)
   // — and only THE SAME CARD: its mint order the range card's (the gate at 010ab004a: a key-less record's notice and its drift card counted
-  // as one key — the pass's index named the drift card by the notice's id)
+  // as one key — the pass's index named the drift card by the notice's id: a name in two was never counted, hashPair)
   const messages = minted.map((m) => { const live = atSeam.has(m.id) ? null : pass.mm.messageIndex.get(m.id); return live && Number.isFinite(m.__ord) && live.__ord === m.__ord ? structuredCloneRec(live) : m; });
   if (folding) for (const m of messages) {
     if (m.noticeKind === 'code-change-published') { const live = pass.mm.messageIndex.get(m.id); if (live && live !== m && live.noticeKind === m.noticeKind && Array.isArray(live.content)) m.content = structuredCloneRec(live.content); continue; }
     if (m.noticeKind !== 'unknown-fields' || !m.content || !m.content[0]) continue;
     // the DRIFT card from the pass's own window (kept whole there: its map names it) — found by kind, shape and the fields this page's
-    // copy holds, never by id (the pass's index may name a drift card by its notice's id: stage 2a's gate at 010ab004a)
+    // copy holds, never by id (the pass's index named a drift card by its notice's id: stage 2a's gate at 010ab004a, hashPair)
     const b0 = m.content[0], has = Array.isArray(b0.fields) ? b0.fields : [];
     const live = pass.mm.messages.find((x) => x !== m && x.noticeKind === 'unknown-fields' && Array.isArray(x.content) && x.content[0] && x.content[0].shape === b0.shape && has.every((f) => (x.content[0].fields || []).includes(f)));
     if (live) m.content = structuredCloneRec(live.content);
@@ -515,7 +516,7 @@ function passable(backend) {
 // another hub wrote is dropped, never restored into another shape — r10160 (b)); the file it names; the pass's LAST checkpoint (a run
 // start: a checkpoint is never taken mid-run) with the digest of the file's bytes before it; the mint table's columns (read as of the
 // checkpoint's line, as a range reads them). No ledger: the leg compares a kept seed with the whole's (test-range-identity §27).
-const KEPT_V = 1;
+const KEPT_V = 2;   // 2: a table written before counted one name in two as minted once at most (hashPair)
 const KEPT_CP = ['line', 'start', 'blob', 'peers', 'stamps', 'ord', 'hashAt'], KEPT_MINTS = ['cap', 'n', 'hi', 'lo', 'line', 'multi'];
 /** 主开发 r10299 (2): THE SHAPE MARK — what a kept state's blob depends on, COMPUTED, never kept by hand: the format version, the
  *  converter's field tables (each carried field with its word, every other map by name, the named locals, the run state, wiring,
