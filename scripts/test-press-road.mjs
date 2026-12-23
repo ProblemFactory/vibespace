@@ -265,6 +265,13 @@ console.log('— ⑬ a rewind: now or not at all, and once —');
   const dead = await silent(), alone = await silent(door('  rewindWritten(session);\n', '', 'not-looked-after'));
   ok(dead.lines === LINE && dead.heals === 1 && dead.again === 0, 'nothing comes back from a bridge that had spoken: it is opened again, and the rewind is not written a second time', dead);
   ok(alone.heals === 0, 'RED (the bridge that took it not looked after): it stays dead for the next message too', alone);
+  // the files' press of the same confirm (src/server/rewind-files-door.js) goes by the same two
+  const FILES = 'src/server/rewind-files-door.js', { filesRequestOf } = require(path.join(REPO, 'src/rewind-files.js'));
+  const files = async (mod, more, over) => { const x = await talked(more); if (over) x.on(bridge({ prog: x.prog })); const asked = mod.askCli(x.s, filesRequestOf(uuid(1)), { timeoutMs: 20000 });
+    if (!over) { await until(() => spawned.length > 0, 600); spawned[0]?.connect(); await sleep(HEAL_MS); } const got = { lines: x.prog.lines.join(), heals: spawned.length, again: (spawned[0]?.written || []).length, said: (await asked).why }; x.done(); return got; };
+  const back = await files(require(path.join(REPO, FILES))), backAlone = await files(M.load(FILES, anchored(read(FILES), '  rewindWritten(session);\n', '', 'files-not-looked-after'), 'files-not-looked-after')), nowhere = await files(require(path.join(REPO, FILES)), {}, true);
+  ok(back.lines === 'rewind_files' && back.heals === 1 && back.again === 0 && back.said === 'no-answer' && nowhere.lines === '' && nowhere.said === 'not-connected', 'the files\' press: nothing comes back from a bridge that had spoken ⇒ opened again, the line not written a second time; on one that never spoke nothing is written, and it is said', { back, nowhere });
+  ok(backAlone.lines === 'rewind_files' && backAlone.heals === 0, 'RED (the bridge that took the files\' press not looked after): it stays dead for the next message too', backAlone);
   // no bridge that forwards it
   const refused = async (set, ofDoor) => { const x = await talked(), b = set(x) || x.s.pty, got = [ask(x, true, ofDoor), ask(x, false, ofDoor), b ? b.written.length : 0, !!x.s._rewindOut].join(); return { x, b, got }; };
   const never = await refused((x) => x.on(bridge({ prog: x.prog }))); never.b.connect(); const then = [ask(never.x), never.x.prog.lines.join()].join(); never.x.done();
@@ -273,6 +280,12 @@ console.log('— ⑬ a rewind: now or not at all, and once —');
   ok(cut.got === 'ok,ok,1,true' && cut.x.prog.lines.length === 0, 'RED (the road not asked): written into the bridge that forwards nothing, and the page waits for its answer', { got: cut.got, lines: cut.x.prog.lines });
   const between = await refused((x) => { x.s.pty = null; x.s._ladder = { tries: 1 }; }), behind = await refused((x) => { x.s._bridgeHeldInputs = { pty: x.s.pty, replaying: true, lines: ['x'] }; }), over = await refused((x) => { x.s.pty = null; x.s._ladder = { stopped: 'the process is gone' }; }), ended = await refused((x) => { x.s.pty = null; x.s._endState = 'not-proven-gone'; });
   for (const x of [between, behind, over, ended]) x.x.done();
+  // another machine's conversation whose link is down by the wrapper's own word: it would hold the line and send it at the reconnect, whenever that is
+  const link = await refused((x) => { x.s._remoteState = { state: 'reconnecting', attempts: 2, at: 1 }; }), road = { activeSessions: new Map(), ptyQuietSince: () => false };
+  const asked = [REAL, copyOf('link-unread', { [ROAD]: [["  if (session._remoteState) return 'not-connected';\n", '']] })].map((K) => K.IR.closedNow(link.x.s, road)); link.x.s._remoteState = null;
+  const back2 = [ask(link.x), link.x.prog.lines.join()].join(); link.x.done();
+  ok(link.got === between.got && back2 === `ok,${LINE}`, 'the link to its machine is down: «not connected», nothing written for the wrapper to send later; once it stands the next press goes', { got: link.got, back2 });
+  ok(asked[0] === 'not-connected' && asked[1] === null, 'RED (the link\'s state not read): the press is written, held by the wrapper, and cuts at the reconnect', asked);
   ok(between.got === 'not-connected,not-connected,0,false' && behind.got === between.got && over.got === 'stopped,stopped,0,false' && ended.got === over.got, 'between two tries of the re-attach, and while typed lines still go through a bridge just opened: «not connected»; a re-attach given up, an ended conversation: «stopped»', [between.got, behind.got, over.got, ended.got]);
 }
 giveConsoleBack();

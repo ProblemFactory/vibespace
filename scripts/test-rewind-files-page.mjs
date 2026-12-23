@@ -91,6 +91,13 @@ console.log('— ① the words');
   const none = W.filesOutcomeWords({ ok: true, results: { files: { ok: false, reason: 'checkpoints-off' } }, outcome: { failed: 'files', maybePartial: false } });
   const moved = W.filesOutcomeWords({ ok: false, reason: 'changed-since' });
   const afterKeep = W.filesOutcomeWords({ ok: false, reason: 'door-failed', results: { kept: { files: 1 } }, outcome: { failed: 'files', maybePartial: true } });
+  const KEY = 'VibeSpace is not connected to this conversation right now, so nothing was sent. Try again in a moment.', NOT = t(KEY);
+  const road = [W.filesOutcomeWords({ ok: false, reason: 'not-connected' }), W.filesOutcomeWords({ ok: true, results: { files: { ok: false, reason: 'not-connected', sent: false } }, outcome: { failed: 'files', maybePartial: false } })];
+  ok(road.every((x) => x === NOT) && fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8').includes(`r === 'not-connected' ? t('${KEY}')`), '① NO CONNECTION at the press, or none any more once the copies were made: the sentence of the conversation\'s own press, word for word', road);
+  const went = (reason) => W.filesOutcomeWords({ ok: true, results: { files: { ok: false, reason, sent: false } }, outcome: { failed: 'files', maybePartial: false } }), after = ['turn-running', 'queued', 'compacting', 'stopped'].map(went);
+  ok(after[0] === t('The conversation went on before the files were put back, so nothing was put back. Try again when the agent is done.') && after[1] === after[0] && after[2] === after[0]
+    && after[3] === t('The conversation ended before the files were put back, so nothing was put back.') && W.pressRefusalWords('stopped') === null,
+    '① THE CONVERSATION WENT ON, or ended, while the copies were made: said as it is; before the copies those two are the conversation\'s own refusals', after);
   ok(ok1 === t('Files put back or removed: {n}.', { n: 2 }) && /may have been put back/.test(part) && none === t('Nothing was put back.') && /changed since this was opened/.test(moved) && /may have been put back/.test(afterKeep),
     '① THE OUTCOME of the files step, on its own: put back or removed (a count), some may have been put back, nothing put back, a refusal by name; a press that failed AFTER its keep says what is known (r2245 (7))', { ok1, part, none, moved, afterKeep });
   const fmt = (ms) => `D${ms}`;
@@ -249,8 +256,8 @@ const dryAnswer = (q) => q.match({ type: 'rewind-result', sessionId: 'sess-1', r
   dryAnswer(tierOne(s.reqs)); fq2.match({ type: 'rewind-files-result', sessionId: 'sess-1', reqId: fq2.msg.reqId, ...FILES() }); await tick(); await tick(); await tick();
   const press = s.reqs.find((q) => q.msg.type === 'rewind-files' && !q.msg.dryRun);
   const bound = press && s.v._rewindBound && s.v._rewindBound.has(door.REWIND_REQUEST_PREFIX + press.msg.reqId);
-  ok(!!press && press.msg.choice === 'both' && JSON.stringify(press.msg.drawn) === JSON.stringify(W.drawnOf(FILES())) && press.msg.expectTaken === 3 && press.msg.lastSeenUuid === U(34) && bound && s.v._rewindLive === door.REWIND_REQUEST_PREFIX + press.msg.reqId,
-    '② THE PRESS («both»): one frame with its choice, `drawn` (what the confirm drew), the page\'s newest uuid and the count; the conversation step BOUND before it is sent, under the CLI\'s own id (tier one\'s rule)', press && press.msg);
+  ok(!!press && press.msg.choice === 'both' && JSON.stringify(press.msg.drawn) === JSON.stringify(W.drawnOf(FILES())) && press.msg.expectTaken === 3 && press.msg.expectTurns === 2 && press.msg.lastSeenUuid === U(34) && bound && s.v._rewindLive === door.REWIND_REQUEST_PREFIX + press.msg.reqId,
+    '② THE PRESS («both»): one frame with its choice, `drawn` (what the confirm drew), the page\'s newest uuid and the two numbers it said, the cards and the turns; the conversation step BOUND before it is sent, under the CLI\'s own id (tier one\'s rule)', press && press.msg);
   said.length = 0;
   const before = clock.timers.length;
   press.match({ type: 'rewind-files-result', sessionId: 'sess-1', reqId: press.msg.reqId, ok: true, steps: ['files', 'conversation'], results: { files: { ok: true }, kept: { press: 'kp-mwq6g800-0000aaaa', files: 2 }, conversation: { ok: true, asked: true } }, outcome: { done: ['files', 'conversation'] } });
@@ -272,6 +279,14 @@ const dryAnswer = (q) => q.match({ type: 'rewind-result', sessionId: 'sess-1', r
   pc.press.match({ type: 'rewind-files-result', sessionId: 'sess-1', reqId: pc.press.msg.reqId, ok: false, reason: 'changed-since', cls: 'moved', step: 'conversation' });
   ok(said.some((x) => x[0] === 'refusal' && x[1] === 'changed-since') && !said.some((x) => x[0] === W.pressRefusalWords('changed-since')) && pc.s.v._rewindInFlight === false,
     '② «BOTH» REFUSED BY THE CONVERSATION (r2245 (10)): said in tier one\'s words (the conversation moved), never «the files changed since this was opened»', said);
+  // «both»: the files are back and the link went before the conversation's line. «Nothing was sent» would unsay the line before it
+  const half = async (V1) => { const x = await pressThrough(V1); said.length = 0;
+    x.press.match({ type: 'rewind-files-result', sessionId: 'sess-1', reqId: x.press.msg.reqId, ok: true, steps: ['files', 'conversation'], results: { files: { ok: true }, kept: { press: 'kp-mwq6g800-0000aaaa', files: 2 }, conversation: { ok: false, reason: 'not-connected', cls: 'busy' } }, outcome: { done: ['files'], failed: 'conversation' } });
+    return { said: said.map((q) => q[0]), free: x.s.v._rewindInFlight === false }; };
+  const h1 = await half(V), HALF = [t('Files put back or removed: {n}.', { n: 2 }), t('The conversation was not rewound: VibeSpace is not connected to it right now. Try again in a moment.')];
+  ok(JSON.stringify(h1.said) === JSON.stringify(HALF) && h1.free, '② «BOTH», THE FILES BACK AND THE CONVERSATION OUT OF REACH: each step said as it is, never «nothing was sent» under files that were put back', h1);
+  const h2 = await half(liftView(anchored(VSRC, "if (conv && conv.reason === 'not-connected') showToast(", 'if (conv && false) showToast(', 'page: the half done press in the other words')));
+  ok(h2.said[1] === 'refusal', 'RED (the conversation press\'s own words there): the page says that nothing was sent', h2);
   // THE KEPT LINES, from the SERVER's own frames through the view's live meta (r2245 (1): no door fed by hand)
   const T = Date.now();
   const kOne = await serverFrames('0000abab', { now: T - 1000, msgAt: T - 3600e3 });

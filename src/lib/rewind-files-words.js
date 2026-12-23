@@ -118,6 +118,7 @@ const PRESS_REFUSALS = () => ({
   'no-checkpoint': t('There is no file checkpoint at this message — nothing was put back.'),
   'not-a-choice': t('That choice is not offered here — nothing was sent.'),
   pending: t('Another rewind is still out — try again once it answers.'),
+  'not-connected': t('VibeSpace is not connected to this conversation right now, so nothing was sent. Try again in a moment.'),   // the conversation's own press says the same sentence (chat-view)
   'not-the-person': t('Only a press on this page can put files back.'),
   'door-failed': t('VibeSpace could not do this — nothing was sent.'),
   'not-started': t('This conversation has not started yet — its files can be kept once its first message is sent. Nothing was kept or put back.'),
@@ -125,6 +126,11 @@ const PRESS_REFUSALS = () => ({
   'before-switch': t('This message was sent before this run of the conversation started with file copies — nothing was put back. Only the conversation can be rewound here.'),   // row B-437e U1: checkpoints exist only from THIS RUN's start with the switch on (r5839 (4))
 });
 export const pressRefusalWords = (reason) => PRESS_REFUSALS()[reason] || null;
+/** …and the conversation's own reasons once the copies stand: the line was not written, nothing was put back */
+const AFTER_KEEP = () => {
+  const on = t('The conversation went on before the files were put back, so nothing was put back. Try again when the agent is done.');
+  return { 'turn-running': on, queued: on, compacting: on, stopped: t('The conversation ended before the files were put back, so nothing was put back.') };
+};
 
 /** THE PRESS's OUTCOME for its files step → one sentence (the conversation step's answer is said as tier one says it) */
 export function filesOutcomeWords(r) {
@@ -137,7 +143,7 @@ export function filesOutcomeWords(r) {
     return n ? t('Files put back or removed: {n}.', { n }) : t('The files were put back or removed.');
   }
   if (o.maybePartial) return partial();
-  return t('Nothing was put back.');
+  return (f && f.sent === false && (AFTER_KEEP()[f.reason] || pressRefusalWords(f.reason))) || t('Nothing was put back.');   // the link went while the copies were made
 }
 
 /** A KEPT LINE (src/server/rewind-kept-door.js linesRead — told live in the same form) → {words, door: bool}. It names WHICH rewind

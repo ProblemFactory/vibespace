@@ -2610,7 +2610,7 @@ class ChatView {
       this._rewindLive = ourId;
     }
     this.ws.request(
-      { type: 'rewind-files', sessionId: this.sessionId, msgId: msg.id, reqId, choice, drawn: drawnOf(facts), ...this._shownNow(row), expectTaken: said.taken },
+      { type: 'rewind-files', sessionId: this.sessionId, msgId: msg.id, reqId, choice, drawn: drawnOf(facts), ...this._shownNow(row), expectTaken: said.taken, expectTurns: said.turns },
       (m) => {
         if (!m || m.type !== 'rewind-files-result' || m.sessionId !== this.sessionId || m.reqId !== reqId) return false;
         if (!m.ok) {
@@ -2625,7 +2625,13 @@ class ChatView {
         if (choice !== 'conversation') showToast(filesOutcomeWords(m), { type: m.results && m.results.files && m.results.files.ok ? 'info' : 'error' });
         const conv = m.results && m.results.conversation;
         if (!withConversation) { settle(); return true; }
-        if (!conv || conv.ok === false) { unbind(); settle(); if (conv) this._sayRewindRefusal(conv.reason, conv.cls); return true; }
+        if (!conv || conv.ok === false) {
+          unbind(); settle();
+          // the files WERE put back: «nothing was sent» would unsay it
+          if (conv && conv.reason === 'not-connected') showToast(t('The conversation was not rewound: VibeSpace is not connected to it right now. Try again in a moment.'), { type: 'error' });
+          else if (conv) this._sayRewindRefusal(conv.reason, conv.cls);
+          return true;
+        }
         clearTimeout(this._rewindAnswerTimer);   // the conversation step was ASKED: tier one's minute, from now
         this._rewindAnswerTimer = setTimeout(() => {
           if (this._disposed || this._rewindLive !== ourId) return;

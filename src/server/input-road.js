@@ -95,9 +95,11 @@ const replaying = (session, pty) => { const held = session._bridgeHeldInputs; re
 const connected = (session, { ptyQuietSince }) => !!session.pty && !session._ladder && (!session.socketPath || !ptyQuietSince(session, Number(session._ptyOpenedAt) || 0));
 /** May a line that is written NOW OR NOT AT ALL be written (a rewind, row B-437e)? null: yes. 'stopped': nothing will take it. 'not-connected': no
  *  bridge that spoke stands this moment, or typed lines given before it still go through one. Nothing waits for the next one here: a rewind is
- *  judged by the conversation the person saw at the press, and a waiting one would cut another. */
+ *  judged by the conversation the person saw at the press, and a waiting one would cut another. So too while the wrapper says that its link to
+ *  another machine is down (`_remoteState`): it reads the line, says so, and sends it at the reconnect, whenever that is. */
 function closedNow(session, road) {
   if (unreachable(session, road)) return 'stopped';
+  if (session._remoteState) return 'not-connected';
   return connected(session, road) && !replaying(session, session.pty) ? null : 'not-connected';
 }
 

@@ -17,6 +17,10 @@
 //   not answer in PRESS_MS is said «some may have been put back», and the mark HOLDS until its late answer (journalled) or
 //   PRESS_HOLD_MS. The files' request id is minted HERE (never the page's: a retry can never be answered by an older press); the
 //   conversation step keeps tier one's rule (the page's own id, bound before it sends).
+//   ITS LINES GO BY THE CONVERSATION PRESS'S ROAD (src/server/press-road.js rewindClosed / rewindWritten): now or not at all, and once. The dry run and
+//   the press ask first whether a bridge that forwards stands: none ⇒ refused by name, nothing written — and asked once more right before the keep, so
+//   no copy is made for a press that cannot go. The copies take their time and the person's fence may end in it: right before the line the CONVERSATION
+//   is judged again too, and one that went on since gets no press. The bridge that took a line is looked after; the line is never written a second time.
 //   THE RECORDS: whole only where they reach back to the conversation's start (rewind-files.js `whole`, r1247): a conversation
 //   born in this hub (src/ws-create.js) or a history rebuilt from a transcript read from its first byte (the store's span —
 //   a transcript past the tail bound loads its tail only: every file «could not be checked»). The CLI's version is its init's
@@ -45,7 +49,8 @@ const { REWIND_REFUSALS } = require('../rewind-door.js');
 const { capsOf } = require('../backend-caps.js');
 const { rewindFilesRoad } = require('../harnesses/index.js');
 const { cliVersionOf } = require('../cli-caps.js');
-const { rewindStateOf, rewindOut, conversationOut, setFilesOut, filesOutOf, requestRewind } = require('./rewind-requests.js');
+const { rewindStateOf, outWhy, conversationOut, setFilesOut, filesOutOf, requestRewind } = require('./rewind-requests.js');
+const { rewindClosed, rewindWritten } = require('./press-road.js');   // is there a bridge that takes the line now?
 const KD = require('./rewind-kept-door.js');
 
 const DRY_MS = 15000;          // one dry run of the CLI
@@ -80,12 +85,15 @@ async function askCli(session, body, { timeoutMs = DRY_MS, id = null, onLate = n
   const road = rewindFilesRoad(session && session.backend);
   if (!road || !body) return { sent: false, answer: null, why: 'not-offered' };
   if (!hear(session)) return { sent: false, answer: null, why: 'stopped' };
+  const closed = rewindClosed(session);
+  if (closed) return { sent: false, answer: null, why: closed };
   let out;
   try { out = road(body, { id }); } catch { return { sent: false, answer: null, why: 'no-target-id' }; }
   const w = WAITS.get(session) || new Map();
   WAITS.set(session, w);
   const answered = new Promise((resolve) => { w.set(out.requestId, resolve); });
   try { session.pty.write(out.line + '\n'); } catch { w.delete(out.requestId); return { sent: false, answer: null, why: 'stopped' }; }
+  rewindWritten(session);
   let timer = null;
   const late = new Promise((resolve) => { timer = setTimeout(() => resolve(undefined), timeoutMs); });
   const answer = await Promise.race([answered, late]);
@@ -172,7 +180,7 @@ async function filesConfirmOf({ session, msgId, by, hosts = null, stat = null, d
   if (session._fileCheckpoints !== true) return plain;   // the switch off, or the CLI started without it (B-437e U1): no files choice is ever drawn
   const v = F.filesVerdict(f.row, f.msg, { ...rewindStateOf(session), fileCheckpoints: session._fileCheckpoints === true }, 'conversation');
   if (!v.ok) return v;
-  if (rewindOut(session, now)) return { ok: false, reason: 'pending', cls: REWIND_REFUSALS.pending };   // a rewind of either kind out
+  const out = outWhy(session, now); if (out) return { ok: false, reason: out, cls: REWIND_REFUSALS[out] };   // a rewind of either kind out
   // B-437e U1 (r5725): a message sent BEFORE the CLI started with file checkpoints — the conversation only, said by name, the CLI not asked
   const ff = FC.factsHeldOf(session); if (F.beforeSwitch(f.msg, ff)) return { ...plain, said: F.spansRestarts(ff) ? 'before-chain' : 'before-switch', from: F.filesFrom(ff) };   // U1b: the span is filesFrom's, never wider
   const j = await judgeOf(session, f, { hosts, stat, dryMs });
@@ -187,31 +195,35 @@ async function filesConfirmOf({ session, msgId, by, hosts = null, stat = null, d
 /** THE PRESS with a choice → {ok, steps, outcome, results} | a refusal. «both» = tier one's dry run first (nothing written when
  *  the conversation step would be refused), the files, then the conversation; the files step asks the dry run again and refuses
  *  `changed-since` when it is not what the confirm drew (`drawn`) */
-async function pressFiles({ session, msgId, by, choice, drawn = null, lastSeenUuid = null, shownTo = null, expectTaken = null, reqId = null, conv = null, keepOpts = {}, hosts = null, stat = null, dryMs = DRY_MS, pressMs = PRESS_MS, holdMs = PRESS_HOLD_MS } = {}) {
+async function pressFiles({ session, msgId, by, choice, drawn = null, lastSeenUuid = null, shownTo = null, expectTaken = null, expectTurns = null, reqId = null, conv = null, keepOpts = {}, hosts = null, stat = null, dryMs = DRY_MS, pressMs = PRESS_MS, holdMs = PRESS_HOLD_MS } = {}) {
   const f = factsOf(session, msgId, by);
   if (f.ok === false) return f;
   if (typeof choice !== 'string' || !Object.prototype.hasOwnProperty.call(F.STEPS, choice)) return { ok: false, reason: 'not-a-choice', cls: F.FILES_REFUSALS['not-a-choice'] };
+  const moved = (c) => (Number.isFinite(expectTaken) && expectTaken !== c.taken) || (Number.isFinite(expectTurns) && expectTurns !== c.turns);   // the two numbers the confirm said
   if (choice === 'conversation') {   // the conversation only: tier one's own door, as it is
-    const r = requestRewind({ session, msgId, lastSeenUuid, shownTo, by, expectTaken, reqId, now: Date.now() });
+    const r = requestRewind({ session, msgId, lastSeenUuid, shownTo, by, expectTaken, expectTurns, reqId, now: Date.now() });
     return r.ok ? { ok: true, steps: F.STEPS.conversation, results: { conversation: { ...r, asked: true } }, outcome: F.outcomeOf(F.STEPS.conversation, { conversation: r }) } : { ...r, step: 'conversation' };   // r2245 (10): tier one's refusal, said in its words
   }
   if (session._fileCheckpoints !== true) return { ok: false, reason: 'files-off', cls: F.FILES_REFUSALS['files-off'] };   // the switch off (or the CLI started without it)
   const ff = FC.factsHeldOf(session); if (F.beforeSwitch(f.msg, ff)) { const why = F.spansRestarts(ff) ? 'before-chain' : 'before-switch'; return { ok: false, reason: why, cls: F.FILES_REFUSALS[why], from: F.filesFrom(ff) }; }   // judged again at the press (U1b, r6144 (c))   // B-437e U1: judged here, nothing asked of the CLI
   if (conv == null) return { ok: false, reason: 'not-started', cls: 'cannot' };   // r4423: no addressable id yet (a pending fork) — nothing kept, nothing put back
-  if (rewindOut(session, Date.now())) return { ok: false, reason: 'pending', cls: REWIND_REFUSALS.pending };
+  const out = outWhy(session); if (out) return { ok: false, reason: out, cls: REWIND_REFUSALS[out] };
   if (F.STEPS[choice].includes('conversation')) {   // «both»: the conversation's whole verdict BEFORE anything is written
     const c = requestRewind({ session, msgId, lastSeenUuid, shownTo, by, dryRun: true, now: Date.now() });
     if (!c.ok) return { ...c, step: 'conversation' };   // r2245 (10): the CONVERSATION's refusal — the page says it in tier one's words
-    if (Number.isFinite(expectTaken) && expectTaken !== c.taken) return { ok: false, reason: 'changed-since', cls: REWIND_REFUSALS['changed-since'] || F.FILES_REFUSALS['changed-since'], step: 'conversation' };
+    if (moved(c)) return { ok: false, reason: 'changed-since', cls: REWIND_REFUSALS['changed-since'] || F.FILES_REFUSALS['changed-since'], step: 'conversation' };
   }
-  const mark = { id: null, at: Date.now(), files: true, pty: session.pty || null };   // tied to the CLI process it waits on
+  const mark = { id: null, at: Date.now(), files: true };
   setFilesOut(session, mark);   // ONE REWIND AT A TIME: from here to the press's answer, every other rewind and the person's send wait
   let held = false;
   const release = () => { if (filesOutOf(session) === mark) setFilesOut(session, null); };
   try {
     const j = await judgeOf(session, f, { hosts, stat, dryMs });
     if (j.ok === false) return { ok: false, reason: j.reason, cls: j.cls };
-    const v = F.filesVerdict(f.row, f.msg, { ...rewindStateOf(session), fileCheckpoints: session._fileCheckpoints === true }, choice, j.dry);
+    const closed = rewindClosed(session);   // the judge took its seconds: a link that went meanwhile refuses here, by its own name, before a copy is made
+    if (closed) return { ok: false, reason: closed, cls: REWIND_REFUSALS[closed] || 'cannot' };
+    const verdict = () => F.filesVerdict(f.row, f.msg, { ...rewindStateOf(session), fileCheckpoints: session._fileCheckpoints === true }, choice, j.dry);
+    const v = verdict(), turn = Number(session._turnOpenedAt) || 0;
     if (!v.ok) return v;
     if (conversationOut(session, Date.now())) return { ok: false, reason: 'pending', cls: REWIND_REFUSALS.pending };   // one out while the dry run ran
     const now2 = { files: j.dry.files, judged: j.judged, plus: j.dry.plus, minus: j.dry.minus };
@@ -221,9 +233,9 @@ async function pressFiles({ session, msgId, by, choice, drawn = null, lastSeenUu
       const c2 = requestRewind({ session, msgId, lastSeenUuid, shownTo, by, dryRun: true, now: Date.now() });
       setFilesOut(session, mark);
       if (!c2.ok) return { ...c2, step: 'conversation' };
-      if (Number.isFinite(expectTaken) && expectTaken !== c2.taken) return { ok: false, reason: 'changed-since', cls: REWIND_REFUSALS['changed-since'] || F.FILES_REFUSALS['changed-since'], step: 'conversation' };
+      if (moved(c2)) return { ok: false, reason: 'changed-since', cls: REWIND_REFUSALS['changed-since'] || F.FILES_REFUSALS['changed-since'], step: 'conversation' };
     }
-    mark.at = Date.now();   // the person's fence counts from the press itself (the dry run and the stats came before it)
+    mark.at = Date.now();   // the person's fence counts from here for the copies (the dry run and the stats came before), and once more from the line itself
     const results = {};
     // THE LAW (r1247 (2)): every listed file KEPT and read back before anything is put back — else nothing is sent
     const kept = await KD.keepFor({ session, conv, files: j.dry.files, hosts, by, ...keepOpts });
@@ -236,7 +248,10 @@ async function pressFiles({ session, msgId, by, choice, drawn = null, lastSeenUu
         release();
       };
       let hold = null;
-      const ask = await askCli(session, F.filesRequestOf(f.msg.uuid), { timeoutMs: pressMs, onLate });
+      // the copies are made: did the conversation go on meanwhile? A turn runs or is due, or one began and ended: no press, the files are not as they were judged. A link that went is `askCli`'s to name
+      const still = verdict(), went = rewindClosed(session) ? null : !still.ok ? still.reason : (Number(session._turnOpenedAt) || 0) !== turn ? 'changed-since' : null;
+      mark.at = Date.now();   // from the line itself: what is typed waits for the CLI, not for the copies
+      const ask = went ? { sent: false, answer: null, why: went } : await askCli(session, F.filesRequestOf(f.msg.uuid), { timeoutMs: pressMs, onLate });
       mark.id = ask.requestId || null;
       if (ask.sent && !ask.answered) {   // not answered in its bound: the CLI may still be writing — the mark HOLDS (bounded)
         held = true;
@@ -247,7 +262,7 @@ async function pressFiles({ session, msgId, by, choice, drawn = null, lastSeenUu
       results.files = { ...a, sent: ask.sent };
       if (v.steps.includes('conversation') && results.files.ok) {
         release();   // the files are back: the conversation step is tier one's own press (its own mark, its own checks)
-        const r = requestRewind({ session, msgId, lastSeenUuid, shownTo, by, expectTaken, reqId, now: Date.now() });   // the page's own id (tier one's: bound before it sends)
+        const r = requestRewind({ session, msgId, lastSeenUuid, shownTo, by, expectTaken, expectTurns, reqId, now: Date.now() });   // the page's own id (tier one's: bound before it sends)
         results.conversation = r.ok ? { ...r, asked: true } : r;
       }
       return { ok: true, steps: v.steps, results, outcome: F.outcomeOf(v.steps, results, { cli: cliOf(session) }) };

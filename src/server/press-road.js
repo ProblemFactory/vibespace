@@ -177,7 +177,8 @@ function pressWish(session, sessionId, kind, line, { picked = false } = {}) {
 }
 
 /**
- * A REWIND (row B-437e; src/server/rewind-requests.js writes its line). It goes now or not at all, and ONCE: read twice it would cut twice. So it waits for no
+ * A REWIND (row B-437e; src/server/rewind-requests.js writes the conversation's line, rewind-files-door.js the files').
+ * It goes now or not at all, and ONCE: read twice it would cut twice. So it waits for no
  * bridge: `rewindClosed` is asked before its plan is drawn, for the confirm and for the press, and `rewindWritten` looks after the bridge that took the
  * line: one that says nothing within the detector's seconds is healed for what comes next, the line is not written again, and the page's own
  * minute says that no answer came.

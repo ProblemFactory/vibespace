@@ -16,6 +16,9 @@
 //   ⑥ WHOLE RECORDS (r1247): records that do not reach back to the start ⇒ every file could not be checked; born here (ws-create)
 //      or rebuilt from the transcript's first byte (the store's span → rebuildHistory `fromStart`); the listener rides a REAL
 //      rebuild; «No files were restored» read only from the program measured (the init's version)
+//   ⑦ THE ROAD (src/server/press-road.js): no bridge that forwards ⇒ refused by name before a line or a copy; a link that goes during the judge or
+//      the keep; a conversation that went on while the copies were made; the fence counted from the line; the mark of a press stands while its
+//      bridge is opened again, and past its minute it is named so; the turns the confirm said are compared too
 //   RED CONTROLS (anchored copies): the press without its re-check, the door without its dark check, the press without both dark
 //   gates, «both» without the conversation's dry run (first and right before the files), a files press tier one cannot see
 import path from 'node:path';
@@ -31,6 +34,7 @@ const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js'));
 const D = require(path.join(REPO, 'src/server/rewind-files-door.js'));
 const RQ = require(path.join(REPO, 'src/server/rewind-requests.js'));
+const { REWIND_LIFE_MS } = require(path.join(REPO, 'src/rewind-door.js'));
 const { rebuildHistory } = require(path.join(REPO, 'src/normalizers.js'));
 const { createUserInputSender } = require(path.join(REPO, 'src/server/user-input.js'));
 const senderOf = (mod, id, session) => mod.createUserInputSender({ activeSessions: new Map([[id, session]]), adapterRegistry: { get: () => null }, BUFFERS_DIR: os.tmpdir(), broadcastToSession() { }, feedLive() { }, autoResume: null, reattachLocalPty: () => false, ptyQuietSince: () => null, log() { } });
@@ -217,18 +221,17 @@ console.log('— ④ the press');
   console.log(`    (the door's refusals: ${cases.map(([n, , r]) => `${n} → ${r.reason}`).join(' · ')} · a press whose write failed → ${JSON.stringify(rb.results && rb.results.files)})`);
   ok(cases.every(([, c, r]) => r.ok === false && pressed(c) === 0 && !r.results) && rb.ok && rb.results.files.sent === false && rb.results.files.ok === false && rb.outcome.maybePartial === false && pressed(broken) === 0,
     '④ «SENT FALSE» ON EVERY REFUSAL THE DOOR MAKES (r1307): dark, a page behind, changed since, not a choice, a rewind out — refused with nothing pressed; a press whose write failed carries sent: false, and the outcome says «nothing put back»');
-  // ITS READER's round (the second follow): an agent's dispatch held while a FILES press is out; the mark tied to its CLI process
+  // ITS READER's round (the second follow): an agent's dispatch held while a FILES press is out
   const fd = conv();
   const typing = senderOf({ createUserInputSender }, 'rf-fence', fd.session);
   const before = typing.send('rf-fence', '/compact', { origin: 'dispatch' });
-  RQ.setFilesOut(fd.session, { id: 'vsf-x', at: Date.now(), files: true, pty: fd.session.pty });
+  RQ.setFilesOut(fd.session, { id: 'vsf-x', at: Date.now(), files: true });
   const during = typing.send('rf-fence', '/compact', { origin: 'dispatch' });
-  fd.session.pty = { write: () => { } };   // a new CLI process (a respawn)
-  const respawned = RQ.filesOutOf(fd.session), afterRespawn = typing.send('rf-fence', '/compact', { origin: 'dispatch' });
   RQ.setFilesOut(fd.session, null);
-  console.log(`    (dispatch: before ${before.code || 'past the fence'} · during a files press ${during.code} · after a respawn ${afterRespawn.code || 'past the fence'})`);
-  ok(before.code !== 'rewind_out' && during.ok === false && during.code === 'rewind_out' && respawned === null && afterRespawn.code !== 'rewind_out',
-    '④ AN AGENT\'s DISPATCH (a compaction) WAITS while a files press is out — it would leave «both» half done; the mark is TIED to its CLI process: a respawn leaves none behind');
+  const after = typing.send('rf-fence', '/compact', { origin: 'dispatch' });
+  console.log(`    (dispatch: before ${before.code || 'past the fence'} · during a files press ${during.code} · once it is answered ${after.code || 'past the fence'})`);
+  ok(before.code !== 'rewind_out' && during.ok === false && during.code === 'rewind_out' && after.code !== 'rewind_out',
+    '④ AN AGENT\'s DISPATCH (a compaction) WAITS while a files press is out — it would leave «both» half done — and goes once the press is answered');
   // «both» asks the conversation AGAIN right before the files: a person message that arrived during the judge refuses here
   let open2 = null, reached2 = null;
   const gate2 = new Promise((r) => { open2 = r; }), atStat2 = new Promise((r) => { reached2 = r; });
@@ -404,7 +407,7 @@ console.log('— red controls');
     'RED CONTROL («both» without the conversation\'s dry run — neither first nor right before the files): a page behind the conversation has its files put back, then the conversation step is refused — the half-done press MAJOR 2 named');
   const USRC = read('src/server/user-input.js');
   const unfenced = M.load('src/server/user-input.js', anchored(USRC, "    const fence = origin !== 'dispatch' ? RQF.rewindFenceLeft(session) : RQF.filesOutOf(session) ? RQF.rewindFenceLeft(session) : 0;", "    const fence = origin !== 'dispatch' ? RQF.rewindFenceLeft(session) : 0;", 'dispatch unfenced'), 'dispatch-unfenced');
-  const ud = conv(); RQ.setFilesOut(ud.session, { id: 'vsf-y', at: Date.now(), files: true, pty: ud.session.pty });
+  const ud = conv(); RQ.setFilesOut(ud.session, { id: 'vsf-y', at: Date.now(), files: true });
   const passed = senderOf(unfenced, 'rf-unf', ud.session).send('rf-unf', '/compact', { origin: 'dispatch' }); RQ.setFilesOut(ud.session, null);
   ok(passed.code !== 'rewind_out', 'RED CONTROL (an agent\'s dispatch unfenced): a compaction goes out while a files press puts files back');
   const noRecheck = M.load('src/server/rewind-files-door.js', anchored(SRC, "      if (!c2.ok) return { ...c2, step: 'conversation' };", '', 'no re-check before the press'), 'no-recheck');
@@ -453,6 +456,87 @@ console.log('— U1b (主开发 r6228): the chain\'s span at the door — the CL
   const c4 = conv({ answers: [DRY()] }), ts4 = chainOn(c4, { first: -3600e3, spoken: 'c0nv-00002' });
   const r4 = await D.filesConfirmOf({ session: c4.session, msgId: c4.pid, by: HUMAN, ...KA, stat: stat(MT) });
   ok(r4.ok && r4.said === 'before-switch' && r4.from === ts4 + 20e3 && c4.sent().length === 0, 'U1b: the session now speaks for another conversation (a fork\'s id adopted): the chain does not hold — U1\'s «before-switch» at this run\'s start, nothing asked', r4);
+}
+
+console.log('— ⑦ the road: now or not at all, and once');
+{
+  // the hub's own road (src/server/press-road.js) with one conversation on it. «Deaf» = a bridge just opened through which typed lines still go
+  // (input-road.js replaying): what is written into it now goes behind them, so nothing is written
+  const PR = require(path.join(REPO, 'src/server/press-road.js')), DOOR_AT = 'src/server/rewind-files-door.js', REQ_AT = 'src/server/rewind-requests.js';
+  const PRESS = { canRewind: true, skippedLinks: 0 }, NOT = 'not-connected';
+  const drawn = { files: ['/w/a.js'], judged: [{ path: '/w/a.js', state: 'same', why: null }], plus: 2, minus: 1 };
+  const deaf = (c) => { c.session._bridgeHeldInputs = { pty: c.session.pty, replaying: true, lines: [] }; };
+  const kinds = (c) => c.sent().map((q) => (q.request && q.request.subtype === 'rewind_files' ? (q.request.dry_run ? 'dry' : 'press') : 'conversation')).join();
+  const copies = (root) => { try { return fs.readdirSync(root, { recursive: true }).filter((x) => String(x).endsWith('.vibespace-rewind-kept')).length; } catch { return 0; } };
+  const on = async (c, f) => { PR.install({ road: { activeSessions: new Map([['rf-road', c.session]]), reattachLocalPty: () => false, ptyQuietSince: () => false } }); try { return await f(); } finally { PR.install(null); } };
+  const run = async (door, { when = null, what = deaf, choice = 'files', more = {} } = {}) => {
+    const root = fs.mkdtempSync(path.join(KEEP_ROOT, 'road-')), c = conv({ answers: [DRY(), PRESS] }), w0 = c.session.pty.write;
+    let copied = 0, fence = null;   // the last copy's end; is the press's own mark, as its line goes, no older than that
+    c.session.pty.write = (l) => { if (/"rewind_files"/.test(l) && !/"dry_run"/.test(l)) fence = RQ.filesOutOf(c.session).at >= copied; return w0(l); };
+    if (when === 'before') what(c);
+    const call = async (op, payload) => { const r = await keepCall(op, payload); await new Promise((go) => setTimeout(go, 5)); if (when === 'keeping') what(c); copied = Date.now(); return r; };
+    const at0 = async (p) => { if (when === 'judging') what(c); return MT[p] ?? null; };
+    const r = await on(c, () => door.pressFiles({ session: c.session, msgId: c.pid, by: HUMAN, conv: 'rf-road', keepOpts: { dataRoot: root, call }, choice, drawn, lastSeenUuid: U(1), stat: at0, pressMs: 200, ...more }));
+    return { r, c, fence, wrote: kinds(c), copies: copies(root), said: !r.ok ? r.reason : !r.results.files ? '-' : `files:${r.results.files.ok ? 'ok' : r.results.files.reason}`, free: RQ.filesOutOf(c.session) === null };
+  };
+  const line = (x) => `${x.said}|${x.wrote}|${x.copies}|${x.free}`;
+  const heard = await run(D);
+  ok(line(heard) === 'files:ok|dry,press|1|true', '⑦ a bridge that takes the lines: the dry run, one copy, the press, once', line(heard));
+  const byKeep = await run(M.load(DOOR_AT, anchored(SRC, '      mark.at = Date.now();   // from the line itself: what is typed waits for the CLI, not for the copies\n', '', 'the fence from the keep'), 'fence-from-the-keep'));
+  ok(heard.fence === true, '⑦ what is typed waits from the line itself on, not from before the copies', heard.fence);
+  ok(byKeep.fence === false, 'RED (the fence counted from before the copies): long copies leave the press without one', byKeep.fence);
+  const c0 = conv({ answers: [DRY()] }); deaf(c0);
+  const confirm = await on(c0, () => D.filesConfirmOf({ session: c0.session, msgId: c0.pid, by: HUMAN, ...KA, stat: stat(MT) }));
+  const before = await run(D, { when: 'before' }), judging = await run(D, { when: 'judging' }), keeping = await run(D, { when: 'keeping' });
+  ok(confirm.ok && confirm.said === NOT && JSON.stringify(confirm.choices) === '["conversation"]' && c0.written.length === 0 && line(before) === `${NOT}||0|true` && before.r.cls === 'busy',
+    '⑦ no bridge that forwards: the confirm asks nothing and says why, the press is refused by name; nothing written, no copy made, the mark free', { confirm, before: line(before) });
+  const tries = await run(D, { when: 'judging', what: (c) => { c.session.pty = null; c.session._ladder = { tries: 1 }; } });
+  ok([judging, tries].every((x) => line(x) === `${NOT}|dry|0|true` && x.r.cls === 'busy'), '⑦ the link went while the files were judged, or its bridge is between two tries: refused by that name before a copy is made', [line(judging), line(tries)]);
+  ok(line(keeping) === `files:${NOT}|dry|1|true` && keeping.r.results.files.sent === false && keeping.r.outcome.maybePartial === false && keeping.r.outcome.failed === 'files',
+    '⑦ the link went while the copies were made: the press is not written, and the outcome is «nothing put back»', { line: line(keeping), files: keeping.r.results && keeping.r.results.files });
+  // the conversation went on while the copies were made: a turn that runs, one that began and ended, its machine's link down by the wrapper's own word
+  const runs = (c) => { c.session._isStreaming = true; }, ran = (c) => { c.session._turnOpenedAt = 7; }, link = (c) => { c.session._remoteState = { state: 'reconnecting', attempts: 1, at: Date.now() }; }, between = (c) => { c.session.pty = null; c.session._ladder = { tries: 1 }; };
+  const wentOn = async (door) => { const out = []; for (const what of [runs, ran, link, between]) { const x = await run(door, { when: 'keeping', what }); out.push(`${line(x)}|${!!(x.r.results && x.r.results.files.sent)}|${!!(x.r.outcome && x.r.outcome.maybePartial)}`); } return out; };
+  const on3 = await wentOn(D), blind = await wentOn(M.load(DOOR_AT, anchored(SRC, "went = rewindClosed(session) ? null : !still.ok ? still.reason : (Number(session._turnOpenedAt) || 0) !== turn ? 'changed-since' : null;", 'went = null;', 'not judged after the copies'), 'not-judged-after-the-copies'));
+  ok(on3.join(' ') === `files:turn-running|dry|1|true|false|false files:changed-since|dry|1|true|false|false files:${NOT}|dry|1|true|false|false files:${NOT}|dry|1|true|false|false`,
+    '⑦ the conversation went on while the copies were made (a turn runs; one began and ended), its machine is out of reach, or its bridge is between two tries: the press is not written, and nothing was put back', on3);
+  ok(blind[0].startsWith('files:ok|dry,press') && blind[1].startsWith('files:ok|dry,press'), 'RED (not judged again after the copies): the files are put back under a running turn', blind);
+  const unasked = M.load(DOOR_AT, anchored(SRC, '  if (closed) return { sent: false, answer: null, why: closed };\n', '', 'the road unasked'), 'road-unasked');
+  const late = M.load(DOOR_AT, anchored(SRC, "    if (closed) return { ok: false, reason: closed, cls: REWIND_REFUSALS[closed] || 'cannot' };\n", '', 'not asked before the keep'), 'asked-late');
+  const r1 = await run(unasked, { when: 'keeping' }), r2 = await run(late, { when: 'judging' });
+  ok(r1.wrote === 'dry,press', 'RED (the road not asked): the press is written into a bridge that has typed lines before it', line(r1));
+  ok(r2.copies === 1 && r2.said === `files:${NOT}`, 'RED (not asked again before the keep): a copy is made for a press that cannot go', line(r2));
+
+  // the bridge is opened again while the press is out: the program is the same one, and may still be putting files back
+  const reopened = async (reqs) => {
+    const c = conv({ answers: [] }), mark = { id: 'vsf-road', at: Date.now(), files: true };
+    reqs.setFilesOut(c.session, mark); const first = reqs.filesOutOf(c.session) === mark;
+    c.session.pty = null; const between = reqs.filesOutOf(c.session) === mark;
+    c.session.pty = { write: () => { } }; const after = reqs.filesOutOf(c.session) === mark, again = reqs.requestRewind({ session: c.session, msgId: c.pid, lastSeenUuid: U(1), by: HUMAN });
+    return `${first} ${between} ${after} ${again.ok ? 'goes' : again.reason}`;
+  };
+  const byBridge = M.load(REQ_AT, anchored(read(REQ_AT), 'function filesOutOf(session) { return (session && FILES_OUT.get(session)) || null; }',
+    'function filesOutOf(session) { const m = (session && FILES_OUT.get(session)) || null; if (m && (m.seen ||= session.pty) !== session.pty) { FILES_OUT.delete(session); return null; } return m; }', 'a mark that ends with the bridge'), 'mark-by-bridge');
+  const stands = await reopened(RQ), gone = await reopened(byBridge);
+  ok(stands === 'true true true pending', '⑦ the bridge opened again while a files press is out: its mark stands, and another rewind waits', stands);
+  ok(gone === 'true false false goes', 'RED (a mark that ends with the bridge): another rewind goes while the files may still be written', gone);
+
+  // one that stays without an answer: past its minute it is named so, and those words say the way out
+  const waits = async (door, age) => { const c = conv({ answers: [] }); RQ.setFilesOut(c.session, { id: 'vsf-old', at: Date.now() - age, files: true }); const a = { session: c.session, msgId: c.pid, by: HUMAN, ...KA, stat: stat(MT) };
+    const said = [(await door.pressFiles({ ...a, choice: 'files', drawn })).reason, (await door.filesConfirmOf(a)).reason].join(); RQ.setFilesOut(c.session, null); return `${said},${c.written.length}`; };
+  const young = await waits(D, 0), old = await waits(D, REWIND_LIFE_MS + 1000), unnamed = await waits(M.load(DOOR_AT, anchored(SRC, 'const out = outWhy(session); if (out)', "const out = outWhy(session) && 'pending'; if (out)", 'its age not named'), 'age-not-named'), REWIND_LIFE_MS + 1000);
+  ok(young === 'pending,pending,0' && old === 'pending-long,pending-long,0', '⑦ a files press that stays without an answer: another waits, and past the minute it is told by the name whose words say the way out', { young, old });
+  ok(unnamed === 'pending,pending-long,0', 'RED (its age not named at the press): «try again once it answers», for minutes', unnamed);
+
+  // the numbers the confirm said: the turns too
+  const n = (() => { const c = conv(); return RQ.requestRewind({ session: c.session, msgId: c.pid, lastSeenUuid: U(1), by: HUMAN, dryRun: true }); })();
+  const turns = async (door, choice, expectTurns) => { const x = await run(door, { choice, more: { expectTaken: n.taken, expectTurns } }); return `${x.r.ok ? 'goes' : `${x.r.reason}:${x.r.step || '-'}`}|${x.wrote}`; };
+  const same = [await turns(D, 'conversation', n.turns), await turns(D, 'both', n.turns)], other = [await turns(D, 'conversation', n.turns + 1), await turns(D, 'both', n.turns + 1)];
+  ok(n.ok && n.turns === 1 && same.join(' ') === 'goes|conversation goes|dry,press,conversation' && other.join(' ') === 'changed-since:conversation| changed-since:conversation|',
+    '⑦ the press carries the turns its confirm said beside the cards: another number is refused, nothing written', { n, same, other });
+  const cardsAlone = M.load(DOOR_AT, anchored(SRC, ' || (Number.isFinite(expectTurns) && expectTurns !== c.turns);', ';', 'the cards alone'), 'cards-alone');
+  const r3 = await turns(cardsAlone, 'both', n.turns + 1);
+  ok(r3 === 'goes|dry,press', 'RED (the cards alone compared): the files are put back, and the conversation is refused after them', r3);
 }
 
 report();

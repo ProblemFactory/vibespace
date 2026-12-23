@@ -2108,7 +2108,7 @@ say('— §10 the person\'s goal press behind the same fence (r2682)');
   const press = (caseFn, data, { out = null } = {}) => {
     const typed = [], sent = [], told = [];
     const session = { mode: 'chat', backend: 'claude', _goal: 'the old goal', _prevGoal: 'an older goal', pty: { write: (l) => typed.push(l) } };
-    if (out) RQG.setFilesOut(session, { id: 'vsf-goal', at: out, files: true, pty: session.pty });
+    if (out) RQG.setFilesOut(session, { id: 'vsf-goal', at: out, files: true });
     caseFn({ type: 'set-goal', sessionId: 'cp-goal', ...data }, { send: (x) => sent.push(JSON.parse(x)) }, new Map([['cp-goal', session]]), (sx, id, f) => told.push(f), async () => true, () => ({}), srcRequire);
     return { typed, sent, told, goal: session._goal };
   };

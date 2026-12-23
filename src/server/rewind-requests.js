@@ -50,13 +50,13 @@ function conversationOut(session, now = Date.now()) {
 // fence see it exactly as a conversation rewind out. Held in the hub's memory only: a hub restart forgets it (said in the kb).
 const FILES_OUT = new WeakMap();   // conversation → {id, at, files: true}
 function setFilesOut(session, mark) { if (!session) return; if (mark) FILES_OUT.set(session, mark); else FILES_OUT.delete(session); }
-// tied to the CLI process it waits on (its reader): a new process (a respawn, a CLI that died) leaves no mark behind
-function filesOutOf(session) {
-  const m = session ? FILES_OUT.get(session) : null;
-  if (m && m.pty && session.pty !== m.pty) { FILES_OUT.delete(session); return null; }
-  return m || null;
-}
+// Kept by the conversation's row of the live list: every new wrapper is a new row (src/ws-create.js, src/server/boot-restore.js). A bridge opened
+// again to the same one (a heal, the re-attach ladder) keeps the mark: its files press may still run. So does a program started anew under the
+// same wrapper (a jump that ends the old one): there the mark ends by its own bound
+function filesOutOf(session) { return (session && FILES_OUT.get(session)) || null; }
 function rewindOut(session, now = Date.now()) { return filesOutOf(session) || conversationOut(session, now); }
+/** why another rewind waits for the one that is out, by name: past its minute the words name the way out → null: none is out */
+function outWhy(session, now = Date.now()) { const o = rewindOut(session, now); return !o ? null : now - outAt(session, o) >= REWIND_LIFE_MS ? 'pending-long' : 'pending'; }
 
 /** WHEN THE REQUEST WENT OUT, by the hub's clock: the press's own mark when it is this request; else the wrapper's stamp,
  *  never later than when the hub read it (`seenAt`). */
@@ -107,8 +107,8 @@ function requestRewind({ session, msgId, lastSeenUuid, shownTo = null, by, dryRu
   if (session._rebuildPromise) return no('rebuilding');  // the history is being rebuilt: the array is not whole yet
   const off = rewindOffOf(session);
   if (off !== null) return no(off || 'kind-unsaid');
-  const out0 = rewindOut(session, now);                 // one rewind at a time — past the minute the words name the Stop door
-  if (out0) return no(now - outAt(session, out0) >= REWIND_LIFE_MS ? 'pending-long' : 'pending');
+  const out0 = outWhy(session, now);                    // one rewind at a time — past the minute the words name the Stop door
+  if (out0) return no(out0);
   const closed = rewindClosed(session);                 // no bridge that forwards it: said now, at the confirm and at the press — never written into one and never kept for the next
   if (closed) return no(closed);
   // the page names the newest message IT shows: a conversation that moved past it is refused, never cut unseen
@@ -132,4 +132,4 @@ function requestRewind({ session, msgId, lastSeenUuid, shownTo = null, by, dryRu
   return { ok: true, requestId: out.requestId, ...said };
 }
 
-module.exports = { rewindStateOf, requestRewind, rewindOffOf, personOfUpgrade, rewindOut, conversationOut, setFilesOut, filesOutOf, rewindFenceLeft, goalFenceOf };
+module.exports = { rewindStateOf, requestRewind, rewindOffOf, personOfUpgrade, rewindOut, outWhy, conversationOut, setFilesOut, filesOutOf, rewindFenceLeft, goalFenceOf };
