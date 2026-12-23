@@ -379,7 +379,9 @@ console.log('⑰ 主开发 r15237 (4): a walk whose append does not answer says 
   const UH_EACH = M.load('src/usage-history.js', cut(small, 'const t = this._walkWaitSaid ? null : setTimeout(() => { if (this._walkWaitSaid) return; this._walkWaitSaid = true;', 'const t = setTimeout(() => {', 'said at each wait'), 'each-wait').UsageHistory;
   const UH_TWO = M.load('src/usage-history.js', cut(small, '    if (this._scanning) return { skipped: true };\n', '', 'no guard of the walk in flight'), 'two-walks').UsageHistory;
   const run = async (UH) => {
-    const sc = scene(); plant(sc, 1, N); const h = open(sc, UH), BOUND = 30, W0 = console.warn, said = []; h.walkWaitMs = BOUND;
+    const sc = scene(); plant(sc, 1, N); const h = open(sc, UH), BOUND = 30, W0 = console.warn, said = [];
+    // the bound is short for a shard's append alone (主开发 r16052 (b)): the walk's own calls and the commit's mark wait by the same word, and one of them slow would be said first
+    const ww = h._walkWait; h._walkWait = function (what, ...a) { this.walkWaitMs = /^events-/.test(what) ? BOUND : 60e3; return ww.call(this, what, ...a); };
     let walks = 0, n = 0; const real = h._walkAndAppend; h._walkAndAppend = function () { walks++; return real.call(this); };
     const mk = () => { let go; const p = new Promise((r) => { go = r; }); return { p, go }; }, held = [mk(), mk()], come = [mk(), mk()];
     const past = () => new Promise((r) => setTimeout(r, 3 * BOUND));   // set after the walk's own clock was started, and longer: it ends after it

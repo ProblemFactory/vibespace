@@ -1082,6 +1082,33 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
   }
 }
 
+// B-54e3 (主开发 r15941 (1)): THE 30-SECOND PASS AND A USAGE WALK THAT STANDS. The walk's disk calls are off the hub's loop, so the timer goes on
+// while a disk does not answer: ONE pass waits for the walk, for its bound, and then decides by the ledger as of the last walk that ended.
+// RED (no bound): no pool is judged while the walk stands. RED (every tick waits): three ticks, three passes behind one walk
+{
+  const { UsageHistory } = require(path.join(REPO, 'src/usage-history.js'));
+  const standing = async (E, waitMs) => {
+    let scans = 0, judged = 0;
+    const uh = { _cost: () => 0, ingestRemoteEvents() { }, scan() { scans++; return { skipped: true }; }, _scanPromise: new Promise(() => { }), scanSettled: UsageHistory.prototype.scanSettled, passWalkMs: 800 };   // the three ticks' sweeps read their files off the loop, one after another: all three stand before the wait while the first one's bound runs
+    const w = world({ D: LIVE, Q: LIVE }, undefined, E, AccountManager, { getUsageHistory: () => uh }), alive = setInterval(() => { }, 1000);   // the bound's timer holds no process
+    await quiet(async () => {
+      const ticks = [1, 2, 3].map(() => w.eng._poolPass()), get0 = w.am.get;
+      w.am.get = function (id, ...a) { if (id === w.P && /maybePoolAutoSwitchForPool/.test(new Error().stack)) judged++; return get0.call(this, id, ...a); };   // from here on: what the wait holds back
+      for (const end = Date.now() + waitMs; !judged && Date.now() < end;) await new Promise((r) => setTimeout(r, 5));
+      if (judged) await Promise.all(ticks);
+      w.am.get = get0;
+    });
+    clearInterval(alive);
+    return { scans, judged: judged > 0 };
+  };
+  const g = await standing(engMod, 5000);
+  ck(`B-54e3 three ticks behind a usage walk that never ends: ONE pass waited for it (${g.scans}), and past its bound the pools were judged`, g.scans === 1 && g.judged, g);
+  const all3 = await standing(M.load(ENG_REL, anchored(engText, '    if (passWaits) return;\n', '', 'every tick waits'), 'pass-every-tick'), 5000);
+  ck(`B-54e3 RED (every tick waits): ${all3.scans} passes behind one walk`, all3.scans === 3 && all3.judged, all3);
+  const never = await standing(M.load(ENG_REL, anchored(engText, 'usageHistory.scanSettled(usageHistory.passWalkMs || POOL_PASS_WALK_MS)', 'usageHistory.scanSettled()', 'a wait with no bound'), 'pass-no-bound'), 950);
+  ck('B-54e3 RED (a wait with no bound): no pool judged while the walk stands', never.scans === 1 && !never.judged, never);
+}
+
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 1, label: 'never-bill-engine: ' })) ck(r.name, r.pass);
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

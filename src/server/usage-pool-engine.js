@@ -9907,6 +9907,7 @@ function armWorkflowUsageWatcher(session, sessionId, runId) {
 // unchanged). §ban-safety: local reads only — the ledger scan mines the CLI's
 // own transcripts (self-throttled), the decision reads cache files; no
 // network anywhere.
+const POOL_PASS_WALK_MS = 10e3; let passWaits = false;   // the wait for the usage walk below: its bound, and whether a pass is in it
 async function poolPass() {   // B-ca30 unit 1 (r9431 must 3): named — the 30-second pass a leg drives
   // THE STALE-LINK SWEEP first, for EVERY pool (2026-09-28): a member the pool no
   // longer lists stops serving on this tick whatever the placement mode
@@ -9925,7 +9926,12 @@ async function poolPass() {   // B-ca30 unit 1 (r9431 must 3): named — the 30-
     // only once the walk has SETTLED: the scan yields every MiB (perf ⑥), and
     // an odometer read mid-walk would decide on a ledger missing its newest
     // bytes (or re-decide on the one a scan in flight is about to commit)
-    try { usageHistory.scan(); await usageHistory.scanSettled(); } catch { }
+    // — for POOL_PASS_WALK_MS at most, and ONE pass at a time (B-54e3, 主开发 r15941 (1)): the walk's disk calls are off the loop, so a disk that
+    // stands no longer stops this timer. Every tick parked behind the walk would judge every pool in the one turn after it answers, and no
+    // pool would be judged until then: past the bound it decides by the ledger as of the last walk that ended
+    if (passWaits) return;
+    passWaits = true;
+    try { usageHistory.scan(); await usageHistory.scanSettled(usageHistory.passWalkMs || POOL_PASS_WALK_MS); } catch { } finally { passWaits = false; }
     await poolRound(() => { for (const a of pools) { try { maybePoolAutoSwitchForPool(a.id, { rosters }); } catch { } } });
   } catch { }
   // 30s (was 60s): the 2026-08-09 #2 exhaustion burned HALF the Fable bucket

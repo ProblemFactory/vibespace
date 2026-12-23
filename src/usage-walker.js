@@ -46,7 +46,7 @@
  * to separate.
  */
 const fs = require('fs');
-const { readWholeSync, readExactSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
+const { readWholeSync, readExactSync, readWhole, readExact } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const { LINE_BOUND, lineCarry } = require('./line-bound.js');   // row B-54e3: the one line bound and its carry (data/bin/vibespace-usage-scan mirrors both)
 let walkLineBound = LINE_BOUND;   // tests only (_setWalkLineBoundForTest)
 const zlib = require('zlib');
@@ -151,23 +151,25 @@ const CWD_WINDOW_BYTES = 128 * 1024;
 // bytes — a walk over unchanged transcripts read no byte, so it statted every file ever written in ONE turn (11.8 s held)
 const WALK_OPS = 256;
 const encodeCwd = (c) => String(c).replace(/[/._]/g, '-');
-function makeProjectCwdReader() {
+const LEFT = Object.freeze({ left: true });   // thrown by the reader below when its walk leaves the folder: no answer, never «no cwd»
+function makeProjectCwdReader(leave = null) {
   const winMemo = new Map();   // fp|tail → [cwd…]
   const dirMemo = new Map();   // pdAbs → cwd|null  (the sibling fallback)
   const sidMemo = new Map();   // pdAbs|sid → cwd|null
   /** Ordered distinct cwds stated inside one bounded window of a transcript. */
-  function readCwds(fp, tail) {
+  function* readCwds(fp, tail) {
     const key = fp + (tail ? '|t' : '|h');
     if (winMemo.has(key)) return winMemo.get(key);
+    if (leave && leave(path.dirname(fp))) throw LEFT;
     const out = [];
     let fd = null;
     try {
-      fd = fs.openSync(fp, 'r');
-      const size = fs.fstatSync(fd).size;
+      fd = yield* disk('open', fp);
+      const size = yield* disk('size', fd);
       const len = Math.min(CWD_WINDOW_BYTES, size);
       const pos = tail ? size - len : 0;
       const buf = Buffer.alloc(len);
-      const n = readWholeSync(fd, buf, 0, len, pos);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD into this try's catch)
+      const n = yield* disk('window', fd, buf, len, pos);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD into this try's catch)
       const lines = buf.subarray(0, Math.max(0, n)).toString('utf8').split('\n');
       if (tail && pos > 0) lines.shift(); // a tail window opens mid-line
       for (const line of lines) {
@@ -175,33 +177,95 @@ function makeProjectCwdReader() {
         let r; try { r = JSON.parse(line); } catch { continue; } // a cut line never parses
         if (r && typeof r.cwd === 'string' && r.cwd && !out.includes(r.cwd)) out.push(r.cwd);
       }
-    } catch { } finally { if (fd != null) { try { fs.closeSync(fd); } catch { } } }
+    } catch { } finally { if (fd != null) { try { yield* disk('close', fd); } catch { } } }
     winMemo.set(key, out);
     return out;
   }
   /** @param mains sorted absolute paths of the dir's top-level transcripts */
-  return function projectCwdFor(pdAbs, pdName, sid, mains) {
+  function* cwdSteps(pdAbs, pdName, sid, mains) {
     const sk = pdAbs + '|' + sid;
     if (sidMemo.has(sk)) return sidMemo.get(sk);
     const match = (list) => list.find((c) => encodeCwd(c) === pdName) || null;
     const own = path.join(pdAbs, sid + '.jsonl');
-    let out = match(readCwds(own, false));
+    let out = match(yield* readCwds(own, false));
     if (!out) {
-      const t = readCwds(own, true);
+      const t = yield* readCwds(own, true);
       out = match(t) || t[t.length - 1] || null;   // the conversation's most recent cwd
     }
-    if (!out) out = readCwds(own, false)[0] || null;
+    if (!out) out = (yield* readCwds(own, false))[0] || null;
     if (!out) {
       if (!dirMemo.has(pdAbs)) {
         let sib = null;
-        for (const m of mains) { const c = readCwds(m, false); sib = match(c) || c[0] || null; if (sib) break; }
+        for (const m of mains) { const c = yield* readCwds(m, false); sib = match(c) || c[0] || null; if (sib) break; }
         dirMemo.set(pdAbs, sib);
       }
       out = dirMemo.get(pdAbs);
     }
     sidMemo.set(sk, out);
     return out;
-  };
+  }
+  /** the synchronous form (the origin backfill, a migration's step); the walk drives `.steps`, whose reads its own driver answers */
+  const projectCwdFor = (pdAbs, pdName, sid, mains) => driveSync(cwdSteps(pdAbs, pdName, sid, mains));
+  projectCwdFor.steps = cwdSteps;
+  return projectCwdFor;
+}
+
+// ── EVERY CALL ON THE DISK IS A STEP (B-54e3, the hub that stood still with its disk; 主开发 r15710, H1) ──
+// The walk asks for a call by its name (`yield* disk('stat', fp)`) and whoever drives it answers. In a hub (the hooked form) the call is
+// made OFF the loop, one at a time: a transcript folder whose storage stands holds the walk, never the hub. In a child, a suite, the
+// backfill (no hook) it is made here and now, as it always was. A call that fails is thrown INTO the walk at the step that asked it, so
+// each site keeps its own catch; the order of the calls, the cursors and the events are the one walk's in both forms.
+// BEFORE EACH LISTING, STAT, OPEN AND READ THE HUB'S OWN WORD IS ASKED (`leave`, 主开发 r15941 (2)): a storage its liveness sweep has blocked
+// meanwhile is left there and then — a Map walk, no disk in it. Asked at the budget points alone, a walk went on for up to 255 calls.
+function* disk(verb, ...args) { return yield { verb, args }; }
+const HERE = Object.freeze({
+  list: (dir) => fs.readdirSync(dir),
+  tree: (dir) => fs.readdirSync(dir, { recursive: true }),
+  stat: (fp) => fs.statSync(fp),
+  whole: (fp) => fs.readFileSync(fp),
+  open: (fp) => fs.openSync(fp, 'r'),
+  size: (fd) => fs.fstatSync(fd).size,
+  read: (fd, buf, len, pos) => readExactSync(fd, buf, 0, len, pos),     // r7700: the counted reader — the walk moves by the count
+  window: (fd, buf, len, pos) => readWholeSync(fd, buf, 0, len, pos),
+  close: (fd) => fs.closeSync(fd),
+});
+const OFF_THE_LOOP = Object.freeze({
+  list: (dir) => fs.promises.readdir(dir),
+  tree: (dir) => treeOff(dir),
+  stat: (fp) => fs.promises.stat(fp),
+  whole: (fp) => fs.promises.readFile(fp),
+  open: (fp) => fs.promises.open(fp, 'r'),
+  size: async (fh) => (await fh.stat()).size,
+  read: (fh, buf, len, pos) => readExact(fh, buf, 0, len, pos),
+  window: (fh, buf, len, pos) => readWhole(fh, buf, 0, len, pos),
+  close: (fh) => fh.close(),
+});
+/** `readdirSync(dir, { recursive: true })` off the loop, in ITS order (folder by folder, each folder's names before the next one's) and by
+ *  its rule for a link (followed). Node's own async form tells another order and asks each name's kind by a synchronous stat */
+async function treeOff(root) {
+  const out = [], dirs = [''], ask = () => { if (DOOR.blocked(root)) throw DOOR.refusal(root); };   // blocked meanwhile: no rollout this pass, as for a folder that cannot be listed
+  for (let i = 0; i < dirs.length; i++) {
+    ask();
+    for (const e of await fs.promises.readdir(path.join(root, dirs[i]), { withFileTypes: true })) {
+      const rel = path.join(dirs[i], e.name);
+      out.push(rel);
+      const kind = e.isFile() || e.isDirectory() ? e : (ask(), await fs.promises.stat(path.join(root, rel)).catch(() => null));
+      if (kind && kind.isDirectory()) dirs.push(rel);
+    }
+  }
+  return out;
+}
+/** the walk driven here and now: each call made by HERE, a budget point passed straight through */
+function driveSync(steps) {
+  let r = steps.next();
+  while (!r.done) {
+    const ask = r.value;
+    if (!ask) { r = steps.next(); continue; }
+    let v, failed = null;
+    try { v = HERE[ask.verb](...ask.args); } catch (e) { failed = { e }; }
+    r = failed ? steps.throw(failed.e) : steps.next(v);
+  }
+  return r.value;
 }
 
 /** Walk ~/.claude/projects incrementally. Returns
@@ -231,19 +295,28 @@ function runUsageWalk(opts = {}) {
   const hooked = typeof opts.onBudget === 'function';
   const budget = hooked && Number(opts.budgetBytes) > 0 ? Number(opts.budgetBytes) : Infinity;
   const steps = walkSteps(opts, { spent: 0, budget, ops: 0, opsBudget: hooked ? (Number(opts.budgetOps) > 0 ? Number(opts.budgetOps) : WALK_OPS) : Infinity });
-  if (!hooked) { let r; do { r = steps.next(); } while (!r.done); return r.value; }
-  return driveYielding(steps, opts.onBudget);
+  if (!hooked) return driveSync(steps);
+  return driveYielding(steps, opts.onBudget, typeof opts.aroundCall === 'function' ? opts.aroundCall : null);
 }
-async function driveYielding(steps, onBudget) {
+// `around` (verb, call): the hub's word for a call that does not answer (UsageHistory._walkWait); it answers what the call answers
+async function driveYielding(steps, onBudget, around = null) {
+  // one step answered: a call on the disk off the loop (its failure thrown into the walk at that step), a budget point by the hook
+  const answer = async (ask, atBudget) => {
+    if (!ask) { await atBudget(); return steps.next(); }
+    let v, failed = null;
+    const call = () => OFF_THE_LOOP[ask.verb](...ask.args);
+    try { v = await (around ? around(ask.verb, call) : call()); } catch (e) { failed = { e }; }
+    return failed ? steps.throw(failed.e) : steps.next(v);
+  };
   let r = { done: false };
   try {
     r = steps.next();
-    while (!r.done) { await onBudget(); r = steps.next(); }
+    while (!r.done) r = await answer(r.value, onBudget);
     return r.value;
   } finally {
     // a rejected hook leaves the walk suspended mid-file: run its finally
-    // blocks (the open fd closes) — never a leaked descriptor per failed scan
-    if (!r.done) { try { steps.return(); } catch { } }
+    // blocks (the open file closes, off the loop too) — never a leaked descriptor per failed scan
+    if (!r.done) { try { let x = steps.return(); while (!x.done) x = await answer(x.value, () => { }); } catch { } }
   }
 }
 function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
@@ -255,14 +328,16 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
   projectsDir = null, codexSessionsDir = null, cursors: injectedCursors = null, onEvent = null,
   maxOutBytes = Infinity, maxMs = Infinity, now = Date.now, prune = false, clock = 'start', needEvent = false } = {}, meter) {
   const PROJECTS = projectsDir || path.join(home, '.claude', 'projects');
-  // a directory read or a stat: counted, a yield every opsBudget — and after a yield the folder's mount is asked again (a
+  // a directory read or a stat: counted, a yield every opsBudget — and the folder's mount is asked before each one (a
   // mount that stopped answering meanwhile is never read: the walk leaves that folder, said once) → true = leave it
-  const op = function* (dir) {
-    if (++meter.ops < meter.opsBudget) return false;
-    meter.ops = 0; yield;
+  const leave = (dir) => {
     if (!dir || !DOOR.blocked(dir)) return false;
     if (!_saidBlocked.has(dir)) { _saidBlocked.add(dir); console.warn(`[usage] walk left ${dir}: its storage stopped answering mid-walk`); }
     return true;
+  };
+  const op = function* (dir) {
+    if (++meter.ops >= meter.opsBudget) { meter.ops = 0; yield; }
+    return leave(dir);
   };
   // B-6ded: THE WALK'S CURSORS ARE ITS OWN until its caller commits them. A map handed in (the hub's live store) is never
   // written, nor any entry of it — the walk advances copies and RETURNS them — so a walk stopped at a budget point (the
@@ -270,7 +345,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
   // (the ledger's id filter refuses what it already holds). The release advanced the hub's own entries in place: the
   // rows of the bytes a stopped walk had consumed were never appended, and never read again.
   let cursors = injectedCursors ? Object.assign({}, injectedCursors) : null;
-  if (!cursors) { try { cursors = JSON.parse(fs.readFileSync(cursorFile, 'utf-8')) || {}; } catch { cursors = {}; } }
+  if (!cursors) { try { cursors = JSON.parse((yield* disk('whole', cursorFile)).toString('utf-8')) || {}; } catch { cursors = {}; } }
   const out = [];
   let filesTouched = 0;
   // B-5278 (L1 / L3): the run's bound and the event's bound (see the module's head)
@@ -287,7 +362,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
     : ((ev) => { run.events++; const line = JSON.stringify(ev); run.out += Buffer.byteLength(line, 'utf8') + 1; out.push(line); });
   const emit = (ev) => { if (!boundedEvent(ev)) { run.oversize++; return; } put(ev); };
 
-  const projectCwdFor = makeProjectCwdReader();
+  const projectCwdFor = makeProjectCwdReader(leave);
 
   function handleLine(line, cur, info) {
     if (line.indexOf('"usage"') < 0) return;
@@ -324,19 +399,21 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
     });
   }
 
-  function* scanFileWith(fp, cur, size, onLine) {
+  // `dir`: the folder the walk is in. Left between two reads: the cursor stands after the last whole line, the next walk reads on from it
+  function* scanFileWith(dir, fp, cur, size, onLine) {
     let fd;
-    try { fd = fs.openSync(fp, 'r'); } catch { return; }
+    if (leave(dir)) return;
+    try { fd = yield* disk('open', fp); } catch { return; }
     try {
       let pos = cur.offset;
       // row B-54e3 (主开发 r9237): the lines come through the line bound's carry — one past the bound is never held whole or decoded:
       // the cursor moves past its bytes once its end is read, and it is counted then (run.notRead), once
       const carry = lineCarry({ bound: walkLineBound });
       const CHUNK = 8 * 1024 * 1024;
-      while (pos < size) {
+      while (pos < size && !leave(dir)) {
         const want = Math.min(CHUNK, size - pos);
         const buf = Buffer.alloc(want);
-        const n = readExactSync(fd, buf, 0, want, pos);   // r7700: the counted reader — the walk moves by the count
+        const n = yield* disk('read', fd, buf, want, pos);   // r7700: the counted reader — the walk moves by the count
         if (n <= 0) break;
         const facts = carry.push(buf.subarray(0, n), pos);
         pos += n;
@@ -362,11 +439,11 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
         }
       }
       // incomplete trailing line stays unconsumed (offset not advanced past it) — one past the bound too: read again, said once ended
-    } finally { try { fs.closeSync(fd); } catch { } }
+    } finally { try { yield* disk('close', fd); } catch { } }
   }
 
   let projDirs = [];
-  if (!DOOR.blocked(PROJECTS)) { try { projDirs = fs.readdirSync(PROJECTS); } catch { } }
+  if (!DOOR.blocked(PROJECTS)) { try { projDirs = yield* disk('list', PROJECTS); } catch { } }
   const projKeys = keysUnder(cursors, PROJECTS);   // B-5278 (L2): this map's entries, by their project folder
   for (const pd of projDirs) {
     if (spent()) break; // B-5278 (L1) the run's bound: the folders after it keep their cursors
@@ -377,7 +454,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
     _saidBlocked.delete(pdAbs);
     let entries = [];
     if (yield* op(pdAbs)) continue;
-    try { entries = fs.readdirSync(pdAbs); } catch { continue; }
+    try { entries = yield* disk('list', pdAbs); } catch { continue; }
     // Top-level transcripts PLUS subagent/workflow agent transcripts (the
     // 2.265.0 walk — workflow agents' usage exists ONLY there); events
     // attribute to the PARENT session id, and carry WHICH kind of file they
@@ -390,15 +467,15 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
       if (!/^[0-9a-f-]{36}$/i.test(fn)) continue; // session dirs only
       const subDir = path.join(pdAbs, fn, 'subagents');
       if (yield* op(pdAbs)) { left = true; break collect; }
-      let subs = []; try { subs = fs.readdirSync(subDir); } catch { continue; }
+      let subs = []; try { subs = yield* disk('list', subDir); } catch { continue; }
       for (const sf of subs) {
         if (sf.endsWith('.jsonl')) { files.push({ fp: path.join(subDir, sf), sid: fn, origin: 'subagent', agent: sf.replace(/\.jsonl$/, '') }); continue; }
         if (sf !== 'workflows') continue;
         if (yield* op(pdAbs)) { left = true; break collect; }
-        let wfs = []; try { wfs = fs.readdirSync(path.join(subDir, 'workflows')); } catch { continue; }
+        let wfs = []; try { wfs = yield* disk('list', path.join(subDir, 'workflows')); } catch { continue; }
         for (const wf of wfs) {
           if (yield* op(pdAbs)) { left = true; break collect; }
-          let afs = []; try { afs = fs.readdirSync(path.join(subDir, 'workflows', wf)); } catch { continue; }
+          let afs = []; try { afs = yield* disk('list', path.join(subDir, 'workflows', wf)); } catch { continue; }
           for (const af of afs) if (af.startsWith('agent-') && af.endsWith('.jsonl')) files.push({ fp: path.join(subDir, 'workflows', wf, af), sid: fn, origin: 'workflow', wf, agent: af.replace(/\.jsonl$/, '') });
         }
       }
@@ -410,7 +487,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
       if (spent()) { whole = false; break; } // B-5278 (L1) the run's bound: the files after it keep their cursors
       if (isFixtureSid(sid)) continue; // synthetic conversation id — no request ever happened
       if (yield* op(pdAbs)) { whole = false; break; }
-      let st; try { st = fs.statSync(fp); } catch { continue; }
+      let st; try { st = yield* disk('stat', fp); } catch { continue; }
       if (!st.isFile()) continue;
       const cur = Object.assign({}, cursors[fp] || { offset: 0, lastRid: null }); // a copy: never the caller's entry (B-6ded)
       if (st.size < cur.offset) { cur.offset = 0; cur.lastRid = null; } // rotated/truncated
@@ -422,8 +499,10 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
       // The parent project's cwd is resolved only for the files that need it
       // (an agent transcript with new bytes) — never for a main transcript,
       // whose own record already carries the authoritative value.
-      const info = { origin, wf, agent, pcwd: origin === 'main' ? null : projectCwdFor(pdAbs, pd, sid, mains) };
-      yield* scanFileWith(fp, cur, st.size, (line) => handleLine(line, cur, info));
+      let pcwd = null;
+      if (origin !== 'main') { try { pcwd = yield* projectCwdFor.steps(pdAbs, pd, sid, mains); } catch (e) { if (e !== LEFT) throw e; whole = false; break; } }
+      const info = { origin, wf, agent, pcwd };
+      yield* scanFileWith(pdAbs, fp, cur, st.size, (line) => handleLine(line, cur, info));
       delete cur.sid;
       cursors[fp] = cur;
     }
@@ -444,7 +523,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
   // difference; rollouts report no cache-write counts (cw 0).
   const codexDir = codexSessionsDir || path.join(process.env.CODEX_HOME || path.join(home, '.codex'), 'sessions');
   let rollouts = [], codexRead = false;
-  try { rollouts = fs.readdirSync(codexDir, { recursive: true }); codexRead = true; } catch { }
+  if (!leave(codexDir)) { _saidBlocked.delete(codexDir); try { rollouts = yield* disk('tree', codexDir); codexRead = true; } catch { leave(codexDir); } }   // left in the middle of the listing: said as every folder left
   if (prune && codexRead) {   // B-5278 (L2): by the proof (a runtime whose listing does not go deeper lists no rollout: nothing dropped)
     const listed = new Set(rollouts.map((rel) => path.join(codexDir, String(rel))));
     for (const k of goneKeys([].concat(...keysUnder(cursors, codexDir).values()), listed)) { delete cursors[k]; run.pruned++; }
@@ -456,7 +535,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
     if (isFixtureSid(m[1])) continue; // synthetic thread id — same rule, both harnesses
     const fp = path.join(codexDir, String(rel));
     if (yield* op(codexDir)) break;
-    let st; try { st = fs.statSync(fp); } catch { continue; }
+    let st; try { st = yield* disk('stat', fp); } catch { continue; }
     if (!st.isFile()) continue;
     const zst = !!m[2];
     if (zst && !ZSTD_OK) continue; // this runtime cannot read compressed rollouts
@@ -466,8 +545,9 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
     const sid = m[1].toLowerCase();
     filesTouched++;
     const scanRollout = function* (onLine) {
-      if (!zst) { yield* scanFileWith(fp, cur, st.size, onLine); return; }
-      let plain; try { plain = zstdPlain(fs.readFileSync(fp)); } catch { return; }
+      if (!zst) { yield* scanFileWith(codexDir, fp, cur, st.size, onLine); return; }
+      if (leave(codexDir)) return;
+      let plain; try { plain = zstdPlain(yield* disk('whole', fp)); } catch { return; }
       if (plain.length < cur.offset) { cur.offset = 0; cur.lastRid = null; }
       const wholeRead = yield* scanBufferSteps(plain, cur, onLine, meter, () => { run.readAny = true; return spent(); }, passedOver);
       cur.zsize = st.size;

@@ -308,11 +308,10 @@ app.get('/api/usage-stats', async (req, res) => {
 // attribution (aname frozen at scan time; pool = billed THROUGH it).
 app.get('/api/usage-stats/rid-info', async (req, res) => {
   try {
-    let ev = req.query.rid ? await usageHistory.eventForRid(String(req.query.rid)) : null;
     // live stdout records carry NO requestId — message.id is the join field
     // both transports share (the 2.267.3 rule), so the popup can attribute
     // EVERY reply, not just history-rebuilt ones.
-    if (!ev && req.query.mid) ev = await usageHistory.eventForMid(String(req.query.mid));
+    const ev = await usageHistory.eventForMessage({ rid: req.query.rid ? String(req.query.rid) : null, mid: req.query.mid ? String(req.query.mid) : null });
     if (!ev) return res.json({ found: false });
     let poolName = null;
     try { poolName = ev.pool ? (accounts.get(ev.pool)?.name || null) : null; } catch { }

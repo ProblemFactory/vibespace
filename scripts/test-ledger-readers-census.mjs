@@ -27,7 +27,8 @@ const require = createRequire(import.meta.url);
 let pass = 0, fail = 0;
 const ok = (c, n, d) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (d === undefined ? '' : ' — ' + JSON.stringify(d))); } };
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
-const hasFn = (src, fn) => new RegExp(`(?:function\\s*\\*?\\s*${fn}\\s*\\(|(?:^|[\\s{;])(?:async\\s+)?${fn}\\s*\\([^)]*\\)\\s*\\{|${fn}\\s*[:=]\\s*(?:async\\s*)?(?:\\([^)]*\\)|[a-z]+)\\s*=>)`, 'm').test(src);
+const ARGS = '\\((?:[^()]|\\([^()]*\\))*\\)';   // a parameter's default may be a call: `(rid, until = this._askUntil())`
+const hasFn = (src, fn) => new RegExp(`(?:function\\s*\\*?\\s*${fn}\\s*\\(|(?:^|[\\s{;])(?:async\\s+)?${fn}\\s*${ARGS}\\s*\\{|${fn}\\s*[:=]\\s*(?:async\\s*)?(?:${ARGS}|[a-z]+)\\s*=>)`, 'm').test(src);
 const judge = (r, sites = SITES, cache = CACHE) => {
   const want = new Map(sites.map(([k, c]) => [k, c])), red = [];
   for (const [k, c] of r.sites) if (!want.has(k)) red.push(`unrowed ${k} (${c})`); else if (want.get(k) !== c) red.push(`moved ${k}: ${want.get(k)} → ${c}`);
@@ -146,7 +147,7 @@ console.log('⑤ red controls (patched sources — never the tree)');
   const cacheFile = "'use strict';\nmodule.exports = (uh) => uh._evCache.events.length;\n";
   const c = judge(scan(REPO, { patch: { 'src/zz-cache-peek.js': cacheFile } }));
   ok(verdictOf(c.some((x) => x === 'unlisted cache reader src/zz-cache-peek.js')), `a new file reaching into the cache's internals is red until it is a row (${c[0]})`);
-  ok(!hasFn("function other() {}\n", 'aggregateAsync') && gateOf(hasFn('  async aggregateAsync(opts = {}) {', 'aggregateAsync')) && verdictOf(hasFn('function* dedupSteps(file) {', 'dedupSteps')), 'a reader row whose function is gone is red (the presence check finds a method, an async method, a function, a generator)');
+  ok(!hasFn("function other() {}\n", 'aggregateAsync') && gateOf(hasFn('  async aggregateAsync(opts = {}) {', 'aggregateAsync')) && gateOf(hasFn('  async eventForRid(rid, until = this._askUntil()) {', 'eventForRid')) && verdictOf(hasFn('function* dedupSteps(file) {', 'dedupSteps')), 'a reader row whose function is gone is red (the presence check finds a method, an async method, one whose parameter has a call for its default, a function, a generator)');
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

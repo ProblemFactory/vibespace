@@ -69,6 +69,7 @@ const TAIL_DEDUP_MIN = 256 * 1024, TAIL_DEDUP_MAX = 4 * 1024 * 1024;
 // and COMMIT_MARK keeps, before the first slice, each shard's size and inode since the cursors last landed (_walkAndAppend)
 const COMMIT_SLICE_BYTES = 1024 * 1024, COMMIT_MARK = 'commit-unlanded.json', COMMIT_MARK_V = 1;
 const WALK_WAIT_MS = 60e3;   // a walk still waiting for the disk past this says so once (`_walkWait`, 主开发 r15237 (4))
+const WALK_ASK_MS = 5e3;     // a message's cost waits for the walk in flight this long, then answers from the ledger as it stands (B-54e3, 主开发 r15941 (3))
 const { readExact } = require('./read-exact.js');
 const DEFAULT_PRICING = {
   // Fable 5 — $10/$50 (2× Opus; Mythos-class). NOTE: Fable uses a newer tokenizer
@@ -817,18 +818,29 @@ class UsageHistory {
   }
 
   /** 主开发 r15237 (4): A WALK THAT WAITS FOR THE DISK SAYS SO — `work` (the commit's mark, or one append with its turn in the shard's lane)
-   *  still out after WALK_WAIT_MS ⇒ ONE journal line a walk, by its code word `walk-waits`. The walk waits on, its rows in hand and its cursors
+   *  still out after WALK_WAIT_MS ⇒ ONE journal line a walk, by its code word `walk-waits` — and (B-54e3, r15941 (3)) each call the walk itself
+   *  makes on the conversations' own folders (`where`), which holds the walk, not the hub. The walk waits on, its rows in hand and its cursors
    *  unmoved; `_scanning` stands while it does, so scan() starts no second walk beside it. → what `work` answers */
-  async _walkWait(what, work) {
+  async _walkWait(what, work, where = 'the data folder') {
     const ms = this.walkWaitMs || WALK_WAIT_MS;
-    const t = this._walkWaitSaid ? null : setTimeout(() => { if (this._walkWaitSaid) return; this._walkWaitSaid = true; console.warn(`[usage-history] walk-waits: the usage walk has waited ${Math.round(ms / 1000)} s for the disk of the data folder (${what}) — it waits on with its rows in hand, and no other walk starts beside it (said once a walk)`); }, ms);
+    const t = this._walkWaitSaid ? null : setTimeout(() => { if (this._walkWaitSaid) return; this._walkWaitSaid = true; console.warn(`[usage-history] walk-waits: the usage walk has waited ${Math.round(ms / 1000)} s for the disk of ${where} (${what}) — it waits on with its rows in hand, and no other walk starts beside it (said once a walk)`); }, ms);
     t?.unref?.();
     try { return await work(); } finally { clearTimeout(t); }
   }
 
   /** The promise of the scan in flight, or of the last one (a reader awaits it
-   *  before answering from the ledger — never a half-walked answer). */
-  scanSettled() { return this._scanPromise || Promise.resolve({ added: 0, filesTouched: 0 }); }
+   *  before answering from the ledger — never a half-walked answer). `within` ms (B-54e3, 主开发 r15941): a decision on a clock, or a person who
+   *  asked one message's cost, waits no longer than that — `{ walking: true }`, and it reads the ledger as of the last walk that ENDED (a
+   *  walk's rows appear at its end, whole). With no bound: until the walk ends, however long its disk takes. */
+  scanSettled(within = 0) {
+    const settled = this._scanPromise || Promise.resolve({ added: 0, filesTouched: 0 });
+    if (!(within > 0)) return settled;
+    let t = null;
+    return Promise.race([settled, new Promise((r) => { t = setTimeout(() => r({ walking: true }), within); t.unref?.(); })]).finally(() => clearTimeout(t));
+  }
+  /** a person's look-up waits for the walk until `until` (performance.now's clock) at the latest; that moment gone, it reads the ledger as it is */
+  async _walkUntil(until) { const left = until - performance.now(); if (left > 0) await this.scanSettled(left); }
+  _askUntil() { return performance.now() + (this.askWalkMs || WALK_ASK_MS); }
   _pausedNow() { try { return !!this._paused([this.projectsDir, this.codexSessionsDir, this.dir]); } catch { return false; } }
 
   async _walkAndAppend() {
@@ -840,7 +852,6 @@ class UsageHistory {
       this._accountsHeldSaid = false;
       const meta = await this._metaMapAsync();
       this._lastMetaMap = meta; // reused by aggregate() for session-name labels
-      const attrib = this._attribMap();
       const shardBuffers = {}, shardRids = {}; // shardPath → [lines] · their request ids, kept as each row is built (r10634 (9): the commit never parses a row again)
       const push = (ev) => {
         const shard = this._shardFor(ev.ts);
@@ -868,7 +879,13 @@ class UsageHistory {
         // the per-tick byte budget: the walk hands the loop back every MiB
         budgetBytes: this._scanBudgetBytes,
         onBudget: async () => { await this._scanYield(); if (!this._scanForced && this._pausedNow()) throw Object.assign(new Error('paused'), { paused: true }); },
+        aroundCall: (verb, call) => this._walkWait(verb, call, 'the conversations\' folders'),
         onEvent: (ev) => {
+          // THE ATTRIBUTION IS ASKED AT THE EVENT (B-54e3, 主开发 r15941), never once before the walk: the hub lives on while a call of the walk
+          // stands, so a pool may move a conversation, and it may spend on the new account, before the walk reads those lines. Booked by the
+          // map of the walk's start they stay on the old account for good (the re-bake runs once a ledger). Kept in memory: read again only
+          // when it was dropped
+          const attrib = this._attribMap();
           const minfo = meta[ev.sid] || {};
           // A per-request identity override, when one is wired (see
           // setTruthLookup — nothing is, since 2026-09-07). The WALK is the
@@ -2413,10 +2430,10 @@ class UsageHistory {
   // Which ledger event carries this requestId — the per-message meta popup's
   // "which account handled this?" (2.266.1, user request). Backwards search:
   // the asked-about message is almost always recent.
-  async eventForRid(rid) {
+  async eventForRid(rid, until = this._askUntil()) {
     if (!rid) return null;
     try { this.scan(); } catch { } // throttled incremental — freshens just-streamed messages
-    await this.scanSettled(); // the walk yields (perf ⑥): answer from the SETTLED ledger
+    await this._walkUntil(until); // the walk yields (perf ⑥): answer from the SETTLED ledger — past the bound from the last one (the popup's «not in the ledger yet»)
     await this._waitBigWarm(); // lane ledger-dedup-law: a big warm in flight is waited for, never taken over
     const evs = this._loadEvents();
     for (let i = evs.length - 1; i >= 0; i--) if (evs[i].rid === rid) return evs[i];
@@ -2439,10 +2456,10 @@ class UsageHistory {
    *  billing lookup joins here: ev.mid (baked since 2.267.3), or ev.rid
    *  when the walker fell back to msg.id (records without requestId), or a
    *  host-namespaced rid ending in the mid. */
-  async eventForMid(mid) {
+  async eventForMid(mid, until = this._askUntil()) {
     if (!mid) return null;
     try { this.scan(); } catch { }
-    await this.scanSettled();
+    await this._walkUntil(until);
     await this._waitBigWarm();
     const evs = this._loadEvents();
     const suf = ':' + mid;
@@ -2452,6 +2469,12 @@ class UsageHistory {
       if (typeof ev.rid === 'string' && ev.rid.startsWith('h:') && ev.rid.endsWith(suf)) return ev;
     }
     return this._coldFind(mid, (ev) => ev.mid === mid || ev.rid === mid || (typeof ev.rid === 'string' && ev.rid.startsWith('h:') && ev.rid.endsWith(suf)));
+  }
+
+  /** One message's row by either of its ids: `rid`, else `mid` — ONE press, so ONE bound on the walk for the two look-ups (主开发 r16052 (a)) */
+  async eventForMessage({ rid = null, mid = null } = {}) {
+    const until = this._askUntil();
+    return (await this.eventForRid(rid, until)) || this.eventForMid(mid, until);
   }
 
   /** Time-sorted view of the cache (rebuilt lazily when the event count

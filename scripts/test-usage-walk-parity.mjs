@@ -700,7 +700,7 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
     try { r0 = uhB.scan(true); } catch (e) { threw = e; }
     ok(!threw && gateOf(r0) && typeof r0.then === 'function' && typeof uhB.scanSettled === 'function', 'UsageHistory.scan() runs the yielding walk (a promise) and exposes scanSettled()');
     if (r0 && typeof r0.then === 'function' && typeof uhB.scanSettled === 'function') {
-      await new Promise(setImmediate);
+      for (const end = Date.now() + 15000; !gates.length && Date.now() < end;) await new Promise(setImmediate);   // 主开发 r15710: the walk's disk answers off the loop, so its first point is waited for, never one turn counted
       ok(gates.length === 1, `the walk is parked at its first budget point (${gates.length} gate)`);
       const again = uhB.scan(true);
       ok(gateOf(again) && again.skipped === true && typeof again.then !== 'function', 'a scan while one is in flight keeps the SYNC {skipped} answer (single-flight)');
@@ -1114,19 +1114,19 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
   const opsBetween = async (walkFn, n) => {
     const { h, cursors, noCx } = homeOf(n);
     let ops = 0, max = 0, yields = 0;
-    const st0 = fs.statSync, rd0 = fs.readdirSync;
-    fs.statSync = function (...a) { ops++; return st0.apply(this, a); };
-    fs.readdirSync = function (...a) { ops++; return rd0.apply(this, a); };
+    const P = fs.promises, st0 = P.stat, rd0 = P.readdir;   // r15710 H1: the hooked walk's calls are made off the loop — counted there
+    P.stat = function (...a) { ops++; return st0.apply(this, a); };
+    P.readdir = function (...a) { ops++; return rd0.apply(this, a); };
     let w;
     try { w = await walkFn({ home: h, codexSessionsDir: noCx, cursors: JSON.parse(JSON.stringify(cursors)), budgetBytes: 1 << 20, onBudget: () => { yields++; max = Math.max(max, ops); ops = 0; return new Promise(setImmediate); } }); }
-    finally { fs.statSync = st0; fs.readdirSync = rd0; }
+    finally { P.stat = st0; P.readdir = rd0; }
     max = Math.max(max, ops);
     const s = walkU({ home: h, codexSessionsDir: noCx, cursors: JSON.parse(JSON.stringify(cursors)) });
     return { n, max, yields, same: w.events.length === 0 && JSON.stringify(w.cursors) === JSON.stringify(s.cursors) && w.filesTouched === s.filesTouched };
   };
   for (const n of [1000, 10000]) {
     const r = await opsBetween(walkU, n);
-    ok(r.max <= 256 + 2 && r.yields >= Math.floor(n / 256) && verdictOf(r.same), `U2 ${n} unchanged transcripts: at most ${r.max} directory reads + stats between two yields (${r.yields} yields), the cursors = the sync walk's`);
+    ok(r.max > 0 && r.max <= 256 + 2 && r.yields >= Math.floor(n / 256) && verdictOf(r.same), `U2 ${n} unchanged transcripts: at most ${r.max} directory reads + stats between two yields (${r.yields} yields), the cursors = the sync walk's`);
   }
   { // the op yields among CHANGED files too (a small budget): the same events and cursors as the sync walk
     const h = path.join(uRoot, 'changed'), d = path.join(h, '.claude', 'projects', '-srv-work-c'); fs.mkdirSync(d, { recursive: true });
@@ -1134,16 +1134,15 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
     let y = 0; const w = await walkU({ home: h, codexSessionsDir: path.join(h, 'no-codex'), cursors: {}, budgetBytes: 1 << 20, budgetOps: 3, onBudget: () => { y++; return new Promise(setImmediate); } });
     const sw = walkU({ home: h, codexSessionsDir: path.join(h, 'no-codex'), cursors: {} });
     ok(y >= 6 && w.events.length === 20 && JSON.stringify(w.events) === JSON.stringify(sw.events) && JSON.stringify(w.cursors) === JSON.stringify(sw.cursors), `U2 among 20 changed transcripts a 3-op budget yields ${y} times: the same 20 events and cursors as the sync walk`);
-    // after a yield the folder's mount is asked again: blocked meanwhile ⇒ the walk leaves it (no read into it)
-    const DOOR = require(path.join(REPO, 'src/mount-door.js')), b0 = DOOR.blocked; let asked = 0, blockAt = 2;
-    DOOR.blocked = (p0) => { if (String(p0) === d) { asked++; return asked >= blockAt; } return b0(p0); };
-    let rd = 0; const rd0 = fs.readdirSync, st0 = fs.statSync;
-    fs.statSync = function (p0, ...a) { if (String(p0).startsWith(d + path.sep)) rd++; return st0.call(this, p0, ...a); };
-    let wb; try { wb = await walkU({ home: h, codexSessionsDir: path.join(h, 'no-codex'), cursors: {}, budgetBytes: 1 << 20, budgetOps: 3, onBudget: () => new Promise(setImmediate) }); } finally { DOOR.blocked = b0; fs.statSync = st0; }
-    ok(gateOf(wb) && wb.events.length < 20 && rd < 20, `U2 a folder whose mount is blocked mid-walk is left after the yield: ${rd} of its 20 files statted, ${wb && wb.events.length} events (the next walk reads on from the cursors)`);
+    // the folder's mount is asked again before each call: blocked meanwhile ⇒ the walk leaves it (no read into it)
+    const DOOR = require(path.join(REPO, 'src/mount-door.js')), b0 = DOOR.blocked; let rd = 0; const P = fs.promises, st0 = P.stat;
+    DOOR.blocked = (p0) => (String(p0) === d ? rd >= 3 : b0(p0));
+    P.stat = function (p0, ...a) { if (String(p0).startsWith(d + path.sep)) rd++; return st0.call(this, p0, ...a); };
+    let wb; try { wb = await walkU({ home: h, codexSessionsDir: path.join(h, 'no-codex'), cursors: {}, budgetBytes: 1 << 20, budgetOps: 3, onBudget: () => new Promise(setImmediate) }); } finally { DOOR.blocked = b0; P.stat = st0; }
+    ok(gateOf(wb) && wb.events.length === 2 && rd === 3, `U2 a folder whose mount is blocked mid-walk is left there and then: ${rd} of its 20 files statted, ${wb && wb.events.length} events (the next walk reads on from the cursors)`);
   }
   const uSrc = fs.readFileSync(path.join(REPO, 'src/usage-walker.js'), 'utf-8');
-  const byteOnly = editAnchor(uSrc, 'if (++meter.ops < meter.opsBudget) return false;\n    meter.ops = 0; yield;', 'if (true) return false;\n    meter.ops = 0; yield;', "src/usage-walker.js");
+  const byteOnly = editAnchor(uSrc, 'if (++meter.ops >= meter.opsBudget) { meter.ops = 0; yield; }', 'if (++meter.ops < 0) { meter.ops = 0; yield; }', "src/usage-walker.js");
   const { runUsageWalk: walkBytes } = mutantCopies('walkpar-ops', REPO).load('src/usage-walker.js', byteOnly, 'byte-only');
   const rc = await opsBetween(walkBytes, 1000);
   ok(byteOnly !== uSrc && rc.max > 1000 && rc.yields === 0, `control (the release's byte-only yield): ${rc.max} directory reads + stats in ONE turn, ${rc.yields} yields ⇒ RED`);
@@ -1161,6 +1160,235 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
   ok(runSync === 1000, `control (the sync map, the release's scan road): ${runSync} metas parsed in one run ⇒ RED`);
   ok(verdictOf(/const meta = await this\._metaMapAsync\(\);/.test(fs.readFileSync(path.join(REPO, 'src/usage-history.js'), 'utf8'))), 'U2 the scan (_walkAndAppend) takes the metas on their own road');
   fs.rmSync(uRoot, { recursive: true, force: true });
+}
+
+// B-54e3 (主开发 r15710, H1 — the hub that stood still with its disk): THE HOOKED WALK MAKES NO CALL ON THE DISK ON THE LOOP. Every list, stat,
+// open, read and close is a step the walk asks by name; a hub's driver answers it off the loop, a child's here and now. One tree of every
+// kind of file (a transcript, a subagent's whose project is read from its parent, a workflow agent's whose parent is gone, rollouts in
+// several day folders, one behind a link): the hooked walk ≡ the sync walk, no synchronous call — RED (answered as the child's); a storage
+// that stands holds the walk, never the loop; an open that is refused leaves that file as the sync walk does; a hook that rejects mid-file
+// closes the file it had open — RED; the rollouts' folders in the sync listing's order — RED
+{
+  const { runUsageWalk: walkO } = require(path.join(REPO, 'src/usage-walker.js'));
+  const h = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-walkpar-off-')), d = path.join(h, '.claude', 'projects', '-srv-work-off'), cx = path.join(h, 'sessions'), J = JSON.stringify;
+  const sidO = (k) => `4f0e0d0c-1b2a-4c3d-8e4f-5a6b7c8d9e0${k}`, tidO = (k) => `0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1b0${k}`, at0 = '2026-12-22T00:00:00.000Z';
+  const recO = (k, cwd) => J({ type: 'assistant', requestId: 'req_off' + k, timestamp: at0, cwd, message: { id: 'msg_off' + k, model: 'claude-fable-5-1', usage: { input_tokens: 10 + k, output_tokens: 3 } } }) + '\n';
+  const main1 = path.join(d, sidO(1) + '.jsonl');
+  write(main1, recO(1, '/srv/work/off') + recO(4, '/srv/work/off'));
+  write(path.join(d, sidO(1), 'subagents', 'agent-o1.jsonl'), recO(2, '/srv/else'));
+  write(path.join(d, sidO(2), 'subagents', 'workflows', 'wf_o', 'agent-o2.jsonl'), recO(3, '/srv/else'));
+  const rollO = (k) => J({ timestamp: at0, type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { input_tokens: 100, cached_input_tokens: 0, output_tokens: 10, total_tokens: 110 }, total_token_usage: { total_tokens: 110 * k } } } }) + '\n';
+  for (const [k, day] of [[1, '2026/11/30'], [2, '2026/12/01'], [3, '2026/12/02'], [4, 'other/01']]) write(path.join(cx, day, `rollout-2026-12-01T00-00-0${k}-${tidO(k)}.jsonl`), rollO(k));
+  fs.symlinkSync(path.join(cx, 'other'), path.join(cx, '2026', '13'));
+  const optsO = (o = {}) => ({ home: h, codexSessionsDir: cx, cursors: {}, budgetBytes: 1 << 20, onBudget: () => new Promise(setImmediate), ...o });
+  const syncOf = () => walkO({ home: h, codexSessionsDir: cx, cursors: {} }), said = (w) => J({ e: w.events, c: w.cursors, n: w.filesTouched });
+  // every synchronous call under the tree — by its path, or by a descriptor (主开发 r15941 (5): a read put back on the loop names none) — and
+  // every file opened off the loop, while a walk runs. `place(verb, path)` runs before each call of either form: it refuses it (a throw), or
+  // does to the tree what another process would. `calls`: the walk's own calls off the loop, in order
+  const mineO = (p) => typeof p === 'string' && p.startsWith(h), refusal = (code) => Object.assign(new Error(`${code}: placed by the suite`), { code });
+  const watched = async (walkFn, o = {}, place = null) => {
+    const sync = [], calls = [], P = fs.promises, real = {}, P0 = { open: P.open, stat: P.stat, readdir: P.readdir, readFile: P.readFile }, handles = [], ofFd = new Map();
+    const at = (verb, p, off) => { if (!mineO(p)) return; if (off) calls.push(verb); if (place) place(verb, p, off); };
+    const verbOf = (n, a) => ({ openSync: 'open', statSync: 'stat', readdirSync: a[0] && a[0].recursive ? 'tree' : 'list', readSync: 'read' })[n] || n;
+    for (const n of Object.keys(fs).filter((k) => k.endsWith('Sync') && typeof fs[k] === 'function')) { real[n] = fs[n]; fs[n] = Object.assign(function (p, ...a) {
+      const fd = typeof p === 'number'; if (mineO(p)) sync.push(n); else if (fd) sync.push(n + ' by descriptor');
+      raw(() => at(verbOf(n, a), fd ? ofFd.get(p) : p, false));
+      const r = real[n].call(this, p, ...a); if (n === 'openSync') ofFd.set(r, p); return r; }, real[n]); }
+    const kept = {}; for (const n of Object.keys(real)) kept[n] = fs[n];
+    const raw = (fn) => { Object.assign(fs, real); try { return fn(); } finally { Object.assign(fs, kept); } };   // `place` acts by the real calls
+    P.open = async function (p, ...a) { raw(() => at('open', p, true)); const fh = await P0.open.call(P, p, ...a); if (mineO(p)) { const x = { closed: 0 }, c = fh.close.bind(fh), rd = fh.read.bind(fh), st = fh.stat.bind(fh); fh.close = () => { x.closed++; return c(); }; fh.read = async (...q) => { raw(() => at('read', p, true)); return rd(...q); }; fh.stat = async (...q) => { raw(() => at('size', p, true)); return st(...q); }; x.end = c; handles.push(x); } return fh; };
+    P.stat = async function (p, ...a) { raw(() => at('stat', p, true)); return P0.stat.call(P, p, ...a); };
+    P.readdir = async function (p, ...a) { raw(() => at('list', p, true)); return P0.readdir.call(P, p, ...a); };
+    P.readFile = async function (p, ...a) { raw(() => at('whole', p, true)); return P0.readFile.call(P, p, ...a); };
+    let w = null, err = null;
+    try { w = await walkFn(optsO(o)); } catch (e) { err = e; } finally { for (const n of Object.keys(real)) fs[n] = real[n]; Object.assign(P, P0); }
+    const left = handles.filter((x) => x.closed !== 1).length; for (const x of handles) if (!x.closed) await x.end();
+    return { w, err, sync, calls, opened: handles.length, left };
+  };
+  const base = syncOf(), M = mutantCopies('walkpar-off', REPO), srcO = fs.readFileSync(path.join(REPO, 'src/usage-walker.js'), 'utf-8');
+  const redO = (from, to, tag) => M.load('src/usage-walker.js', editAnchor(srcO, from, to, 'src/usage-walker.js'), tag).runUsageWalk;
+  const evs = base.events.map((l) => JSON.parse(l));
+  ok(evs.length === 9 && evs.filter((e) => e.be === 'codex').length === 5 && evs.filter((e) => e.origin !== 'main').length === 2 && evs.filter((e) => e.origin !== 'main').every((e) => e.cwd === '/srv/work/off'), `H1 the tree is read whole by the sync walk (${evs.length} events: both agents' project by their parent's or a sibling's record, one rollout again through the link)`);
+  const o1 = await watched(walkO);
+  ok(gateOf(o1.w) && said(o1.w) === said(base) && o1.sync.length === 0 && o1.opened > 0 && o1.left === 0, `H1 the hooked walk ≡ the sync walk, ${o1.sync.length} synchronous calls on the tree, ${o1.opened} files opened off the loop, each closed once`, o1.err);
+  const r1 = await watched(redO('const call = () => OFF_THE_LOOP[ask.verb](...ask.args);', 'const call = () => HERE[ask.verb](...ask.args);', 'answered-on-the-loop'));
+  ok(gateOf(r1.w) && said(r1.w) === said(base) && r1.sync.length > 10, `RED (the hub's walk answered as the child's): the same events, ${r1.sync.length} synchronous calls`);
+  const r1b = await watched(redO('  read: (fh, buf, len, pos) => readExact(fh, buf, 0, len, pos),', '  read: (fh, buf, len, pos) => readExactSync(fh.fd, buf, 0, len, pos),', 'reads-in-place'));
+  ok(gateOf(r1b.w) && said(r1b.w) === said(base) && r1b.sync.length > 0 && r1b.sync.every((n) => n === 'readSync by descriptor'), `RED (the reads alone made in place, by a descriptor that names no path): the same events, ${r1b.sync.length} synchronous reads seen`);
+  // a storage that stands: one file's stat does not answer
+  {
+    const P = fs.promises, st0 = P.stat; let go = null, asked = false, ended = false, turns = 0; const gate = new Promise((r) => { go = r; });
+    P.stat = async function (p, ...a) { if (p === main1) { asked = true; await gate; } return st0.call(P, p, ...a); };
+    let w = null;
+    try {
+      const flying = walkO(optsO()).then((x) => { ended = true; return x; });
+      for (let i = 0; i < 4000 && turns < 50; i++) { await new Promise((r) => setTimeout(r, 1)); if (asked) turns++; }
+      const stood = asked && turns === 50 && !ended; go(); w = await flying;
+      ok(stood && said(w) === said(base), 'H1 a storage that stands holds the walk, never the loop: 50 turns of it went by while one file\'s stat did not answer; answered, the walk ends as the sync one');
+    } finally { go(); P.stat = st0; }
+  }
+  // an open that is refused: the failure reaches the walk at its own step, in both forms
+  {
+    const refuse = (verb, at, code = 'EACCES') => (v, p) => { if (v === verb && p === at) throw refusal(code); };
+    const both = async (place) => ({ off: await watched(walkO, {}, place), here: await watched(async (o) => { const { onBudget, budgetBytes, ...rest } = o; return walkO(rest); }, {}, place) });
+    const { off, here } = await both(refuse('open', main1));
+    ok(gateOf(off.w) && gateOf(here.w) && said(off.w) === said(here.w) && off.w.events.length === 7, `H1 a transcript that cannot be opened: left where its cursor stood, the rest counted, as by the sync walk (${off.w && off.w.events.length} events)`, off.err || here.err);
+    // 主开发 r15941 (5): every other call refused, each at its own step, in both forms
+    const flowDir = path.join(d, sidO(2), 'subagents', 'workflows'), rows = [
+      ['the project folder\'s listing', refuse('list', d), 5], ['a conversation\'s agents\' listing', refuse('list', path.join(d, sidO(1), 'subagents')), 8],
+      ['a workflow\'s listing', refuse('list', path.join(flowDir, 'wf_o')), 8], ['a transcript\'s stat', refuse('stat', main1), 7],
+      ['the rollouts\' folder', (v, p) => { if ((v === 'tree' || v === 'list') && p === cx) throw refusal('EIO'); }, 4]];
+    for (const [what, place, n] of rows) { const x = await both(place); ok(gateOf(x.off.w) && gateOf(x.here.w) && said(x.off.w) === said(x.here.w) && x.off.w.events.length === n && x.off.left === 0, `H1 ${what} refused: the same ${n} events and cursors from both forms`, { off: x.off.err && x.off.err.message, here: x.here.err && x.here.err.message, n: x.off.w && x.off.w.events.length }); }
+    const io = await both(refuse('read', main1, 'EIO'));
+    ok(io.off.err && io.here.err && io.off.err.code === 'EIO' && io.here.err.code === 'EIO' && io.off.left === 0, 'H1 a read that fails in the middle of a file ends the walk by the disk\'s own word in both forms (its caller keeps the older cursors), the open file closed first', { off: io.off.err && io.off.err.message, here: io.here.err && io.here.err.message, left: io.off.left });
+    // a day folder that goes away while the rollouts are being listed: no rollout this pass, as when the folder cannot be listed; the next walk reads them all
+    const day = path.join(cx, '2026', '12', '02'), aside = path.join(h, 'aside'); let moved = false;
+    const gone = await watched(walkO, {}, (v, p) => { if (v === 'list' && !moved && p === day) { moved = true; fs.renameSync(day, aside); } });
+    fs.renameSync(aside, day); const next = walkO({ home: h, codexSessionsDir: cx, cursors: gone.w ? gone.w.cursors : {} });
+    ok(moved && gateOf(gone.w) && gone.w.events.length === 4 && next.events.length === 5 && J([...gone.w.events, ...next.events].sort()) === J([...base.events].sort()), `H1 a day folder gone in the middle of the listing: ${gone.w && gone.w.events.length} events now, the rollouts' ${next.events.length} at the next walk, none twice`, gone.err);
+  }
+  // 主开发 r15941 (5): WHO RUNS BETWEEN TWO CALLS — a transcript cut, or replaced by a longer one, between its stat and its open (the call before
+  // it no longer holds the hub): what is read ends at the size the stat gave, and two walks tell each request of the file once
+  for (const [what, body, want] of [['cut', recO(1, '/srv/work/off'), ['req_off1']], ['replaced by a longer one', [5, 6, 7].map((k) => recO(k, '/srv/work/off')).join(''), ['req_off5', 'req_off6', 'req_off7']]]) {
+    const was = fs.readFileSync(main1); let done = false, asked = false;   // its agent's project is read from it first: that open is not the one
+    const w1 = await watched(walkO, {}, (v, p) => { if (v === 'stat' && p === main1) asked = true; if (v === 'open' && p === main1 && asked && !done) { done = true; fs.writeFileSync(main1, body); } });
+    const w2 = walkO({ home: h, codexSessionsDir: cx, cursors: w1.w ? w1.w.cursors : {} }), rids = (w) => (w ? w.events : []).map((l) => JSON.parse(l)).filter((e) => e.sid === sidO(1) && e.origin === 'main').map((e) => e.rid);
+    ok(done && w1.err === null && J([...rids(w1.w), ...rids(w2)]) === J(want), `H1 a transcript ${what} between its stat and its open: ${rids(w1.w).length} of its requests in this walk, ${rids(w2).length} in the next, each once`, { one: rids(w1.w), two: rids(w2) });
+    fs.writeFileSync(main1, was);
+  }
+  // 主开发 r15941 (5): the rollouts' listing over a link that ends nowhere and a link to its own ancestor (the system's own bound on links ends it)
+  {
+    const cl = path.join(h, 'linked'); write(path.join(cl, '2026', '12', '01', `rollout-2026-12-01T00-00-05-${tidO(5)}.jsonl`), rollO(5));
+    fs.symlinkSync(path.join(cl, 'nowhere'), path.join(cl, '2026', 'dead')); fs.symlinkSync(cl, path.join(cl, '2026', 'up'));
+    const o = await watched(walkO, { codexSessionsDir: cl }), s = walkO({ home: h, codexSessionsDir: cl, cursors: {} });
+    ok(gateOf(o.w) && said(o.w) === said(s) && s.events.filter((l) => l.includes('"codex"')).length > 5, `H1 a dead link and a link to an ancestor among the rollouts: both forms list the same ${s.events.length} rows and end`, o.err);
+    fs.rmSync(cl, { recursive: true, force: true });
+  }
+  // 主开发 r15941 (5): a whole read (a cursor file; a compressed rollout, where the runtime can) is asked off the loop too — the older budget leg
+  // above compares a compressed rollout's events, this one counts the calls
+  {
+    const { ZSTD_OK: zOK } = require(path.join(REPO, 'src/usage-walker.js'));
+    const curFile = path.join(h, 'cursors.json'), cz = path.join(h, 'packed');
+    write(curFile, J(base.cursors)); fs.mkdirSync(cz, { recursive: true });
+    if (zOK) write(path.join(cz, `rollout-2026-12-01T00-00-06-${tidO(6)}.jsonl.zst`), require('node:zlib').zstdCompressSync(Buffer.from(rollO(6))));
+    const o = await watched(walkO, { cursors: null, cursorFile: curFile, codexSessionsDir: cz }), n = zOK ? 1 : 0, r = await watched(redO('  whole: (fp) => fs.promises.readFile(fp),', '  whole: (fp) => fs.readFileSync(fp),', 'whole-in-place'), { cursors: null, cursorFile: curFile, codexSessionsDir: cz });
+    const inPlace = r.sync.filter((c) => c === 'readFileSync').length;   // the runtime's whole read asks its own open, reads and close through the same table: the whole reads are counted, not their parts
+    ok(gateOf(o.w) && o.sync.length === 0 && o.calls.filter((c) => c === 'whole').length === 1 + n && o.w.events.length === n && gateOf(r.w) && inPlace === 1 + n, `H1 a whole read (the cursor file${zOK ? ', a compressed rollout' : ''}) is made off the loop, ${o.w && o.w.events.length} events from the kept cursors — RED (made in place): ${inPlace} synchronous`, o.err || r.err);
+  }
+  // 主开发 r15941 (2): A STORAGE THE HUB ALREADY KNOWS IS DEAD IS LEFT AT ONCE — the hub's word («blocked») falls while the walk's k-th call is
+  // out, for every k: after it no listing, no stat, no open, no whole read and no further chunk is asked (only what closes the one file
+  // open then), the walk ends with its answer, and it and the next walk tell every request once
+  {
+    const DOOR = require(path.join(REPO, 'src/mount-door.js')), b0 = DOOR.blocked, warn0 = console.warn;
+    const blockedAt = async (walkFn, k) => {
+      let n = 0, on = false, at = -1; const seen = [];
+      DOOR.blocked = (p) => (on && mineO(p) ? h : false); console.warn = () => { };
+      let x; try { x = await watched(walkFn, {}, (v) => { n++; seen.push(v); if (n === k) { on = true; at = seen.length; } }); } finally { DOOR.blocked = b0; console.warn = warn0; }
+      const after = at < 0 ? [] : seen.slice(at), next = x.w ? walkO({ home: h, codexSessionsDir: cx, cursors: x.w.cursors }) : null;
+      const mayFollow = { open: ['', 'size read'], size: ['read'] }[seen[at - 1]] || [''];   // the one window of a project's folder, once its file is open
+      return { reached: at > 0, call: seen[at - 1], after, asked: !mayFollow.includes(after.join(' ')), whole: !!next && J([...x.w.events, ...next.events].sort()) === J([...base.events].sort()), left: x.left, err: x.err };
+    };
+    const every = async (walkFn, first = false) => { const bad = []; let k = 1; for (; k < 400 && !(first && bad.length); k++) { const x = await blockedAt(walkFn, k); if (!x.reached) break; if (x.asked || !x.whole || x.left || x.err) bad.push({ k, call: x.call, asked: x.asked, after: x.after.join(' ').slice(0, 60), whole: x.whole, left: x.left, err: x.err && x.err.message }); } return { calls: k - 1, bad }; };
+    const good = await every(walkO);
+    ok(good.calls > 20 && good.bad.length === 0, `H1 a storage blocked while any one of the walk's ${good.calls} calls is out: nothing more is asked of it, and with the next walk every request is told once`, good.bad.slice(0, 4));
+    // 主开发 r16052 (c): left in the middle of the rollouts' listing it says so, as at every other place — RED: the refusal swallowed
+    const midList = async (walkFn) => {
+      let on = false; const says = []; DOOR.blocked = (p) => (on && mineO(p) ? h : false); console.warn = (l) => { says.push(String(l)); };
+      let x; try { x = await watched(walkFn, {}, (v, p) => { if (v === 'list' && p.startsWith(cx)) on = true; }); } finally { DOOR.blocked = b0; console.warn = warn0; }
+      return { on, err: x.err, lines: says.filter((l) => l.includes('walk left ' + cx)).length };
+    };
+    const ml = await midList(walkO), mr = await midList(redO('codexRead = true; } catch { leave(codexDir); } }', 'codexRead = true; } catch { } }', 'left-unsaid'));
+    ok(ml.on && ml.err === null && ml.lines === 1, 'H1 a storage blocked while the rollouts are listed: the walk says once that it left them', ml);
+    ok(mr.on && mr.err === null && mr.lines === 0, 'RED (the listing\'s refusal swallowed): left, and no line says so', mr);
+    for (const [i, [tag, from, to]] of [
+      ['asked at the budget points alone', '    if (++meter.ops >= meter.opsBudget) { meter.ops = 0; yield; }\n    return leave(dir);\n', '    if (++meter.ops < meter.opsBudget) return false;\n    meter.ops = 0; yield;\n    return leave(dir);\n'],
+      ['not asked before an open', '    if (leave(dir)) return;\n    try { fd = ', '    try { fd = '],
+      ['not asked by the reader of the project folder', 'makeProjectCwdReader(leave);', 'makeProjectCwdReader();'],
+      ['not asked while the rollouts are listed', '{ if (DOOR.blocked(root)) throw DOOR.refusal(root); };', '{ };']].entries()) {
+      const r = await every(redO(from, to, 'unasked-' + i), true); ok(r.bad.length === 1 && r.bad[0].asked, `RED (the hub's word ${tag}): blocked at call ${r.calls} (${r.bad[0] && r.bad[0].call}), it went on with «${r.bad[0] && r.bad[0].after}»`, r);
+    }
+    // …and between two chunks of one long file: the walk stops after the last whole line it holds, and reads on from there next time
+    const hl = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-walkpar-long-')), long = path.join(hl, '.claude', 'projects', '-srv-work-off', sidO(1) + '.jsonl'), pad = J({ type: 'user', pad: 'x'.repeat(1 << 20) }) + '\n';
+    write(long, recO(1, '/srv/work/off') + pad.repeat(9) + recO(2, '/srv/work/off'));
+    const twoReads = async (walkFn) => {
+      const P = fs.promises, open0 = P.open; let reads = 0; DOOR.blocked = (p) => (reads > 0 && String(p).startsWith(hl) ? hl : false); console.warn = () => { };
+      P.open = async (p, ...a) => { const fh = await open0.call(P, p, ...a); if (p === long) { const rd = fh.read.bind(fh); fh.read = (...q) => { reads++; return rd(...q); }; } return fh; };
+      let w; try { w = await walkFn({ home: hl, codexSessionsDir: path.join(hl, 'none'), cursors: {}, budgetBytes: 1 << 20, onBudget: () => new Promise(setImmediate) }); } finally { P.open = open0; DOOR.blocked = b0; console.warn = warn0; }
+      return { reads, first: w.events.length, next: walkO({ home: hl, codexSessionsDir: path.join(hl, 'none'), cursors: w.cursors }).events.length };
+    };
+    const lg = await twoReads(walkO), rl = await twoReads(redO('while (pos < size && !leave(dir)) {', 'while (pos < size) {', 'chunks-unasked'));
+    ok(lg.reads === 1 && lg.first === 1 && lg.next === 1 && rl.reads > 1 && rl.first === 2, `H1 a storage blocked between two chunks of one file: ${lg.reads} read, its first request now and its last at the next walk — RED (not asked between chunks): ${rl.reads} reads`, { lg, rl });
+    fs.rmSync(hl, { recursive: true, force: true });
+  }
+  // a hook that rejects at the first line of an open file (a scan paused): that file is closed
+  {
+    const stop = { budgetBytes: 1, onBudget: () => Promise.reject(new Error('paused')) };
+    const p = await watched(walkO, stop), rp = await watched(redO('let x = steps.return(); while (!x.done) x = await answer(x.value, () => { });', 'steps.return();', 'left-open'), stop);
+    ok(p.err && p.err.message === 'paused' && p.opened > 0 && p.left === 0, `H1 a hook that rejects mid-file: the walk ends with its word, each of its ${p.opened} opened files closed`);
+    ok(rp.err && rp.err.message === 'paused' && rp.left === 1, `RED (the walk's last steps not driven): ${rp.left} file left open`);
+  }
+  const ro = await watched(redO('if (kind && kind.isDirectory()) dirs.push(rel);', 'if (kind && kind.isDirectory()) dirs.splice(i + 1, 0, rel);', 'deep-first'));
+  ok(gateOf(ro.w) && ro.w.events.length === base.events.length && said(ro.w) !== said(base), 'RED (the rollouts\' folders walked deep first): the same requests in another order — the parity above sees it');
+  fs.rmSync(h, { recursive: true, force: true });
+}
+
+// B-54e3 (主开发 r15941, round 510's must): THE ACCOUNT OF A REQUEST IS ASKED WHEN ITS LINE IS READ. The hub lives on while a call of the walk stands:
+// a pool moves a conversation, the conversation spends on the new account, the call answers and the walk reads those lines. A move told to the
+// ledger while the first stat is out (a conversation with an entry before, and one with none), then the same by a log REWRITTEN meanwhile (a
+// repair's: the map is read again) — RED: the map taken once before the walk books the second scene's requests on the account before, for good
+// (the first scene record 4747 closes too, by its push into the kept map). And while the walk stands: its wait is said once, by the call it
+// waits for; one message's cost waits for its bound and answers «not there yet»
+{
+  const J = JSON.stringify, T = Date.parse('2026-12-22T00:00:00.000Z'), sidM = (k) => `5f0e0d0c-1b2a-4c3d-8e4f-5a6b7c8d9e0${k}`;
+  const recM = (k, n, at) => J({ type: 'assistant', requestId: `req_mv${k}_${n}`, timestamp: new Date(at).toISOString(), cwd: '/srv/work/moved', message: { id: `msg_mv${k}_${n}`, model: 'claude-fable-5-1', usage: { input_tokens: 10, output_tokens: 3 } } }) + '\n';
+  const moved = async (UH, rewritten) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-walkpar-moved-')), file = (k) => path.join(root, '.claude', 'projects', '-srv-work-moved', sidM(k) + '.jsonl');
+    write(file(1), recM(1, 1, T + 1000)); write(file(2), recM(2, 1, T + 1000)); write(file(3), J({ type: 'user', cwd: '/srv/work/moved' }) + '\n');
+    const u = new UH({ dataDir: path.join(root, 'data'), homeDir: root }); u.ledgerWindowMs = u.ledgerHotMaxBytes = 1e15; u.codexSessionsDir = path.join(root, 'none'); u.walkWaitMs = 20; u.askWalkMs = 20;
+    const old = [1, 2].map((k) => J({ sid: sidM(k), acct: 'acc-old', pool: null, ts: T }) + '\n').join(''), after = [2, 3].map((k) => ({ sid: sidM(k), acct: 'acc-new', pool: 'pool-1', ts: T + 10e3 })); write(u.attribFile, old);
+    const P = fs.promises, st0 = P.stat, warn0 = console.warn, lines = []; let go = null, held = null, cost, stands; const gate = new Promise((r) => { go = r; });
+    P.stat = async function (p, ...a) { if (!held && String(p).startsWith(root) && String(p).endsWith('.jsonl')) { held = p; await gate; } return st0.call(P, p, ...a); };
+    console.warn = (...a) => { lines.push(a.join(' ')); };
+    const alive = setInterval(() => { }, 1000);   // the waits' timers hold no process
+    try {
+      u.scan(true);
+      for (const end = Date.now() + 10000; !(held && lines.some((l) => /walk-waits/.test(l))) && Date.now() < end;) await new Promise((r) => setTimeout(r, 5));
+      if (rewritten) { fs.writeFileSync(u.attribFile, old + after.map((e) => J(e) + '\n').join('')); u._attribQueue().changed(); } else for (const e of after) u.recordAttribution(e);
+      for (const k of [2, 3]) fs.appendFileSync(file(k), recM(k, 2, T + 20e3));
+      cost = await u.eventForRid('req_mv1_1');
+      stands = await Promise.race([u.scanSettled().then(() => false), new Promise((r) => setTimeout(() => r(true), 40))]);
+      go(); await u.scanSettled();
+    } finally { go(); clearInterval(alive); P.stat = st0; console.warn = warn0; }
+    const l = u._loadEvents(), rows = l && l.events || l || [], by = Object.fromEntries(rows.map((e) => [e.rid.slice(6), `${e.acct}/${e.pool || '-'}`])), found = !!(await u.eventForRid('req_mv1_1'));
+    await u._attribQueue().whenWritten(); u.flushCursors(); fs.rmSync(root, { recursive: true, force: true });
+    return { first: held === file(1), by, waits: lines.filter((x) => /walk-waits/.test(x)), cost, stands, found };
+  };
+  const want = J({ '1_1': 'acc-old/-', '2_1': 'acc-old/-', '2_2': 'acc-new/pool-1', '3_2': 'acc-new/pool-1' }), inOrder = (o) => J(Object.fromEntries(Object.entries(o).sort((a, b) => (a[0] < b[0] ? -1 : 1))));
+  const m1 = await moved(LedgerOf, false), m2 = await moved(LedgerOf, true);
+  ok(m1.first && inOrder(m1.by) === want, 'r15941 a conversation moved while one stat stands: its requests after the move are the new account\'s, a conversation with no entry before gets its account and pool', m1);
+  ok(m2.first && inOrder(m2.by) === want, 'r15941 the log of the moves rewritten while one stat stands: the lines read after it are booked by the log as it is', m2);
+  ok(m1.waits.length === 1 && /\((?:list|tree|stat)\)/.test(m1.waits[0]) && m1.waits[0].includes('the conversations\' folders'), 'r15941 the walk\'s wait for the conversations\' own disk is said once, by the call it waits for', m1.waits);
+  ok(m1.stands === true && !m1.cost && m1.found, 'r15941 one message\'s cost asked while the walk stands answers past its bound («not there yet»), and is found once the walk ended', { stands: m1.stands, cost: m1.cost, found: m1.found });
+  const uhSrc = fs.readFileSync(path.join(REPO, 'src/usage-history.js'), 'utf8'), M2 = mutantCopies('walkpar-moved', REPO);
+  const once = editAnchor(editAnchor(uhSrc, "      this._lastMetaMap = meta; // reused by aggregate() for session-name labels\n", "      this._lastMetaMap = meta; const attribAtStart = this._attribMap();\n", 'src/usage-history.js'), "          const attrib = this._attribMap();\n          const minfo", "          const attrib = attribAtStart;\n          const minfo", 'src/usage-history.js');
+  const r = await moved(M2.load('src/usage-history.js', once, 'map-at-the-start').UsageHistory, true);
+  // 主开发 r16052 (a): ONE PRESS, ONE BOUND — the popup asks by both ids; behind a walk that does not end the two look-ups together wait what one
+  // may (what each asked of the wait is counted, no clock is judged) — RED: the second look-up given a bound of its own
+  const press = async (UH) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-walkpar-press-')), u = new UH({ dataDir: path.join(root, 'data'), homeDir: root }), asked = [], ASK = 60, settled = u.scanSettled, handlers = {};
+    u.askWalkMs = ASK; u.scan = () => ({ skipped: true }); u._scanPromise = new Promise(() => { }); u.scanSettled = function (ms) { asked.push(ms); return settled.call(this, ms); };
+    const app = new Proxy({}, { get: (_t, verb) => (p, ...fns) => { handlers[String(verb).toUpperCase() + ' ' + p] = fns[fns.length - 1]; } });
+    require(path.join(REPO, 'src/server/account-usage-routes.js')).create({ app, rootDir: REPO, engine: {}, serverSetting: () => undefined, getUsageHistory: () => u,
+      getAccounts: () => ({}), getHosts: () => ({}), getMounts: () => ({}), getTelemetry: () => ({}), getLoginExpiryWatch: () => null });
+    const alive = setInterval(() => { }, 1000); let said = null;
+    try { await handlers['GET /api/usage-stats/rid-info']({ query: { rid: 'req_none', mid: 'msg_none' } }, { json: (b) => { said = b; }, status() { return this; } }); } finally { clearInterval(alive); }
+    fs.rmSync(root, { recursive: true, force: true });
+    return { said: J(said), waits: asked.length, all: asked.reduce((n, ms) => n + ms, 0), ASK };
+  };
+  const p1 = await press(LedgerOf), p2 = await press(M2.load('src/usage-history.js', editAnchor(uhSrc, 'this.eventForMid(mid, until);', 'this.eventForMid(mid);', 'src/usage-history.js'), 'a-bound-each').UsageHistory);
+  ok(p1.said === J({ found: false }) && p1.waits >= 1 && p1.all <= p1.ASK + 5, `r16052 one message asked by both its ids behind a walk that does not end: both look-ups together wait one bound (${Math.round(p1.all)} of ${p1.ASK} ms), then «not there yet»`, p1);
+  ok(p2.said === J({ found: false }) && p2.waits === 2 && p2.all > p2.ASK + 5, `RED (a bound for each look-up): ${Math.round(p2.all)} ms asked for one press`, p2);
+  ok(r.first && r.by['2_2'] === 'acc-old/-' && r.by['3_2'] === 'null/-', `RED (the map taken once before the walk): the moved conversation's request stays on ${r.by['2_2']}, the new one's on ${r.by['3_2']}`, r);
 }
 
 // row B-54e3 (主开发 r9237 (b)): THE MIRROR's COPY OF THE LINE BOUND — the shipped scanner requires nothing of the tree, so it carries the

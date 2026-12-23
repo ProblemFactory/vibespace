@@ -95,7 +95,10 @@ fs.readSync = function (fd, ...a) { const got = S0.readSync.call(fs, fd, ...a); 
 fs.closeSync = function (fd) { fds.delete(fd); return S0.closeSync.call(fs, fd); };
 fs.statSync = function (p, ...a) { if (under(p)) { N.stat++; nap(DELAY.stat); } return S0.statSync.call(fs, p, ...a); };
 fs.readdirSync = function (p, ...a) { if (under(p)) { N.readdir++; nap(DELAY.readdir); } return S0.readdirSync.call(fs, p, ...a); };
-const P = fs.promises, P0 = { open: P.open };
+const P = fs.promises, P0 = { open: P.open, stat: P.stat, readdir: P.readdir };
+// B-54e3 (主开发 r15941 (5)): the hub's walk stats and lists off the loop — counted and delayed there too (the delay is the call's own, never the loop's)
+P.stat = async function (p, ...a) { if (under(p)) { N.stat++; await sleep(DELAY.stat); } return P0.stat.call(P, p, ...a); };
+P.readdir = async function (p, ...a) { if (under(p)) { N.readdir++; await sleep(DELAY.readdir); } return P0.readdir.call(P, p, ...a); };
 P.open = async function (p, fl, ...a) {
   const fh = await P0.open.call(P, p, fl, ...a);
   if (under(p) && reading(fl)) {
