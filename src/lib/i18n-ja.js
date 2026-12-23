@@ -89,6 +89,7 @@ export default {
   "{n} jobs no longer exist": "{n} 件のジョブはもう存在しません",
   "{n} jobs belong to another conversation now — not written": "{n} 件のジョブは今は別の会話のものです — 書き込みませんでした",
   "{n} jobs refused — not written": "{n} 件のジョブは拒否されました — 書き込みませんでした",
+  "{n} jobs kept the wake choice of this press — it could not be put back; check them in the Jobs panel": "{n} 件のジョブは今回の選択のままです — 元に戻せませんでした。ジョブパネルで確認してください",
   "The agent could not be told — tell it in chat.": "エージェントに伝えられませんでした — チャットで伝えてください。",
   "The agent will read it at its next turn.": "エージェントは次のターンで読みます。",
   "answered by you": "あなたが回答",
@@ -4020,6 +4021,7 @@ export default {
   "Not started: the conversation’s record could not be saved within {s} s because the disk is slow. Nothing is running — start it again in a moment.": "開始していません：ディスクが遅く、{s} 秒以内にこの会話の記録を保存できませんでした。何も動いていません。少し待ってからもう一度開始してください。",
   "Not started: the conversation’s record could not be saved ({why}). Nothing is running.": "開始していません：この会話の記録を保存できませんでした（{why}）。何も動いていません。",
   "Saving the conversation’s record before starting. The disk is slow: this can take up to {s} s.": "開始する前に、この会話の記録を保存しています。ディスクが遅いため、最大 {s} 秒かかることがあります。",
+  "An earlier Terminate of this conversation still waits for {name} to answer — this can take up to {s} s.": "この会話に対する先ほどの終了操作が {name} の応答を待っています — 最大 {s} 秒かかることがあります。",
   "Creating the session is taking unusually long — it may still be in progress; reloading the tab abandons it": "セッションの作成に時間がかかっています——まだ進行中の可能性があります。タブを再読み込みすると中断されます",
   "Custom OAuth client id (optional)": "カスタム OAuth client id(任意)",
   "Dial-out removed — \"{name}\" is a plain ssh machine again": "発信接続を削除しました——「{name}」は通常の ssh マシンに戻りました",
@@ -13383,6 +13385,7 @@ export default {
   "The calling conversation is not running any more — nothing to do": "呼び出した会話はもう動いていません——対応は不要です", // lane vault-key-row-compact
   "Nobody answered its card in 60 s — answer the card next time, or grant the key in the Vault window": "カードに 60 秒以内の回答がありませんでした——次回はカードに答えるか、保管庫ウィンドウでこのキーを許可してください", // lane vault-key-row-compact
   "{target} still has open For-you asks — answer its cards, or let the caller pass --resolve-asks": "{target} にはまだ未回答の「あなた宛て」の質問があります——先にそのカードに答えるか、呼び出し側に --resolve-asks を付けさせてください", // lane vault-key-row-compact
+  "{target} is ended, but not archived: one of its For-you cards is still open — answer it, and the next archive goes through": "{target} は終了しましたが、まだアーカイブされていません：「あなた宛て」のカードが 1 件残っています — 回答すると、次のアーカイブで完了します",
   "{target} would come back in the permission mode “{mode}”, which the key does not allow — tick it with Edit… on the key's row in the Vault window, or resume the conversation from its own window": "{target} は権限モード「{mode}」で再開されますが、このキーはそのモードを許可していません——保管庫ウィンドウのキーの行の「編集…」で選ぶか、その会話のウィンドウから再開してください", // lane bl-design (r16227)
   "{target} cannot come back in a permission mode the key allows — resume the conversation from its own window": "このキーが許可する権限モードでは {target} を再開できません——その会話のウィンドウから再開してください", // lane bl-design (r16227)
   "The key did not open {target} and its grant reaches only what it opened — widen the reach on the key's row in the Vault window (这些岗位的会话 / 整个 VibeSpace)": "このキーは {target} を開いておらず、許可の対象範囲は自分が開いた会話だけです——保管庫ウィンドウのキーの行で対象範囲を広げてください（这些岗位的会话 / 整个 VibeSpace）", // lane vault-key-row-compact

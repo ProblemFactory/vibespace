@@ -1741,6 +1741,11 @@ console.log('㉓ THE VAULT\'S TWO PRODUCERS (lane vault-window-v2, design q-047 
     const band = VI.bandItemsOf(m.snapshot().open);
     ok(band.total === 5 && band.items.map((i) => i.id).sort().join() === [a.id, b2.id, b3.id, d.id, e.id].sort().join() && verdictOfGuard(band.items.every((i) => i.origin === 'vault')), 'the window\'s 「需要你」 = exactly these open vault items (the band is the store\'s list, filtered)');
     ok(H.createVaultAttention({ userTodos: null }).useFailed({ entry: 'apikey:x', code: 'vault_locked', verb: 'conversations.open' }) === null, 'no store (a suite, a tool) ⇒ files nothing, throws nothing');
+    // row B-ce17 (主开发 r16715 (b) 1): AN ARCHIVE THAT ENDED ITS CONVERSATION AND COULD NOT ARCHIVE IT — the person's sentence is this notice's cause: ended, not archived, and the next press finishes it
+    const arch = (key, o) => att.useFailed({ entry: 'apikey:' + key, name: 'cleaner', who: 'Release helper', verb: 'conversations.archive', target: 'lane a', ...o }).i18n.detail[0];
+    const lines = [arch('ak-7', { code: 'asks_open', ended: true }), arch('ak-8', { code: 'asks_not_dismissed', ended: true }), arch('ak-9', { code: 'asks_open' })];
+    ok(JSON.stringify(lines.map((l) => l.key)) === JSON.stringify([VI.USE_FAIL_LINES.asks_not_dismissed, VI.USE_FAIL_LINES.asks_not_dismissed, VI.USE_FAIL_LINES.asks_open]) && lines[0].params.target === 'lane a' && gateOf(/^\{target\} is ended, but not archived: .+ still open — answer it, and the next archive goes through$/.test(lines[0].key)),
+      'an archive that ended its conversation and met an open card (filed meanwhile, or one that could not be dismissed): the notice says it is ended, why it is not archived, and what finishes it; an archive refused before anything was ended keeps its own line', lines);
     // THE REAL ENGINE: a use refused while the vault is locked files the card (src/server/automation-engine.js done()) — the verb named
     const AE = require(path.join(ROOT, 'src/server/automation-engine.js'));
     const att2 = H.createVaultAttention({ userTodos: m, now: () => clock, log: { warn() {} } });

@@ -247,7 +247,7 @@ console.log('\n— ⑦ an end that waits carries the mark: its own terminal\'s e
   ok(shaped(ox, OWED) && ox.every((e) => same(e.answers, [GONE, GONE]) && same(e.said, [])), '⑦ RED (nothing said where no row is left): that its program may still run there is told to nobody', ox);
   // a chat's end is never owed: its link lost, or no answer in time; an agent that never answers a stop (an older one) is no doubt, as ever
   const SILENT = [null, { ok: null, why: 'no-answer' }, { ok: null }], chats = async (tag, ws) => { const out = []; for (const [i, answer] of SILENT.entries()) out.push(await chatGone(`${tag}-${i}`, ws, answer)); return out; };
-  const SAYS = '        if (!heldSid && asker && pre.host && rowGone() && ', c1 = await chats('silent'), cx = await chats('silent-red', wsCopy([[SAYS, '        if (false && ']], 'chat-unsaid')), cy = await chats('silent-red-twice', wsCopy([[SAYS, '        if (!heldSid && pre.host && rowGone() && ']], 'chat-by-each'));
+  const SAYS = 'if (asker) notifyKillUnconfirmed(where, ', c1 = await chats('silent'), cx = await chats('silent-red', wsCopy([[SAYS, 'if (false) notifyKillUnconfirmed(where, ']], 'chat-unsaid')), cy = await chats('silent-red-twice', wsCopy([[SAYS, 'notifyKillUnconfirmed(where, ']], 'chat-by-each'));
   const chatSaid = (list, said) => list.every((e) => e.asks === 1 && same(e.answers, [GONE, GONE])) && same(list.map((e) => e.said), said);
   ok(chatSaid(c1, [UNSURE, UNSURE, []]), '⑦ …a chat there that went while its agent gave no answer: the person hears once that its end is not confirmed', c1);
   ok(chatSaid(cx, [[], [], []]) && chatSaid(cy, [[...UNSURE, ...UNSURE], [...UNSURE, ...UNSURE], []]), '⑦ RED (not said where no row is left; said by each frame of a press): nobody hears it, or twice', [cx, cy]);
@@ -264,7 +264,7 @@ console.log('\n— ⑦ an end that waits carries the mark: its own terminal\'s e
     return out;
   };
   const opsRed = (edit, tag) => wsCopy([["const ConversationOps = require('./server/conversation-ops.js');", `const ConversationOps = require(${JSON.stringify(opsCopy([edit], tag))});`]], `${tag}-ws`), named = REFUSES.map(([code]) => [code, true, true]);
-  const KEY = { kind: 'automation', key: 'k-made-up' }, a1 = await refusedTo('key', KEY), ax = await refusedTo('key-red', KEY, opsRed([' : endRefusedOf(a, hit.id) || refusal(', ' : refusal('], 'unnamed'));
+  const KEY = { kind: 'automation', key: 'k-made-up' }, a1 = await refusedTo('key', KEY), ax = await refusedTo('key-red', KEY, opsRed([' : endRefusedOf(a, hit.id) || ', ' : '], 'unnamed'));
   ok(same(a1, named), '⑦ an end the machine refuses (no birth on record, not read, not confirmed and not to be written as owed) is told to an automation key by that name; the row stands', a1);
   ok(same(ax, REFUSES.map(() => ['not_found', false, true])), '⑦ RED (not named): «no live conversation by that id» of one that is there', ax);
   // …and to a person's press on a For-you proposal (主开发 r16690): its card reads the answer (scripts/test-end-proposal.mjs), and no answer reads as ended

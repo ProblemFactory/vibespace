@@ -294,7 +294,7 @@ function wireVaultHooks({ vault, auth = null, wss = null, hostTokens = null, plu
 
 // THE VAULT WINDOW'S 「需要你」 (lane vault-window-v2, design q-047 §3.4) — the band at the window's top is the For-you list's
 // own items of origin 'vault' (filtered — never a second queue). Two producers file them here:
-//   · useFailed({ entry, name, code, who, verb, target, why, reach, missing }) — a use door refused a caller by a cause the owner can act on
+//   · useFailed({ entry, name, code, who, verb, target, why, reach, missing, ended }) — a use door refused a caller by a cause the owner can act on
 //     (locked / not granted / expired / the target's open asks / a resume's permission mode — PURE useFailVerdict): ONE notice per key × VERB × REASON per
 //     hour (lane conversations-archive-verb: the notice says which verb, on what, why, and where to fix it); while it is open
 //     each later failure of the hour updates its count; once answered, the hour's later failures are counted, never re-filed
@@ -313,8 +313,9 @@ function createVaultAttention({ userTodos = null, now = () => Date.now(), log = 
     text: words.english || fillKey(words.text), detail: words.detail.map(fillKey).join('\n'), i18n: { text: words.text, detail: words.detail }, action,   // lane vault-key-row-compact: a use failure's dedupe text = its head + its cause
   });
   /** → the item filed / updated, or null (no cause the owner is told about, a merged failure, no store). */
-  function useFailed({ entry = null, name = null, code, who = null, verb = null, target = null, why = null, reach = null, missing = null } = {}) {   // `why` = the door's own words (audited; the card says the owner's); `reach` = the grant's reach a refusal names (lane key-instance-scope); `missing` = { mode, label }, the permission mode a resume lacked, in the words of the form that offers it (label null: it offers none, so the notice names no tick)
+  function useFailed({ entry = null, name = null, code: refusedAs, who = null, verb = null, target = null, why = null, reach = null, missing = null, ended = false } = {}) {   // `why` = the door's own words (audited; the card says the owner's); `reach` = the grant's reach a refusal names (lane key-instance-scope); `missing` = { mode, label }, the permission mode a resume lacked, in the words of the form that offers it (label null: it offers none, so the notice names no tick)
     if (!userTodos) return null;
+    const code = ended && refusedAs === 'asks_open' ? 'asks_not_dismissed' : refusedAs;   // row B-ce17: an archive that ENDED its conversation and met an open ask of it: the notice says it is ended (one hour with an ask that could not be dismissed)
     const entryKey = String(entry || 'apikey:*').slice(0, 200), mode = missing && missing.mode && missing.label ? String(missing.mode).slice(0, 80) : null;
     const key = `${entryKey}|${String(verb || 'use').slice(0, 40)}|${String(code || '').slice(0, 40)}${mode ? `|${mode}` : ''}`;   // (another mode is another reason: each is a tick of its own)
     const prev = hours.get(key) || null;

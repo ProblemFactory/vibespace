@@ -8598,7 +8598,11 @@ class JobManager {
    *     memory, the wake's judge and the disk agree; every changed row answers `not_now` BY NAME — nothing was changed.
    *   INSIDE THE WAITING WINDOW the judge (wakeGrantOf) reads a SET as not yet made and a WITHDRAW as made: no wake is ever allowed
    *     on a grant that is then restored, and a grant being withdrawn wakes nothing (its words wait, as for any refused wake).
-   *  → { ok, code?, why?, rows: [{ id, ok, changed, code?, error?, [GRANT_FIELD], wakeGrantBy }] } */
+   *  A GIVE-BACK (row B-ce17: the END card's ticks over an end its machine refused) is a change too: `back` = { before, wrote }, the row an
+   *  earlier act answered: what stood before that act stands again, WHO SET IT too (a key's grant never becomes the person's), and only
+   *  while the job still holds what that act wrote: one changed by somebody else since stays as it is (`moved`). Only this process's own
+   *  code can name one (the routes and the verb build their changes from a grant alone).
+   *  → { ok, code?, why?, rows: [{ id, ok, changed, code?, error?, [GRANT_FIELD], wakeGrantBy, before?, moved? }] } (`before`: { on, by }, on a changed row) */
   async changeWakeGrants(changes, { by = null, timeoutMs = WAKE_GRANT_LAND_MS } = {}) {
     if (this.readOnly || !this.ready) { const error = this.lockHeldWords() || (this.initError ? `jobs engine down: ${this.initError}` : 'jobs engine not ready — retry shortly'); return { ok: false, code: 'not_ready', error, rows: [] }; }   // as its sibling writers
     if (!by || (by.kind !== 'person' && by.kind !== 'key')) return { ok: false, code: 'wake_grant_person_only', error: DW.GRANT_REFUSAL, rows: [] };
@@ -8610,12 +8614,14 @@ class JobManager {
     const refuse = (job, code, error, extra = null) => rows.push({ id: job.id, ok: false, changed: false, code, error, ...(extra || {}), [G]: job[G] === true, wakeGrantBy: job.wakeGrantBy || null });
     const refusedCode = () => { const r = rows.find((x) => !x.ok); return r ? { code: r.code, why: r.error, ...(r.behind ? { behind: true } : {}) } : {}; };
     const release = () => { for (const a of acted) { const m = this._grantActs.get(a.job.id); if (m && m.act === act) this._grantActs.delete(a.job.id); } };
+    const restore = (j, was) => { if (was.on) { j[G] = true; j.wakeGrantBy = was.by; } else { delete j[G]; delete j.wakeGrantBy; } };
+    const sameSetter = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);   // its time is in it: no two presses are one
     // ONE TRUTH: exactly what this act applied goes back (ordered acts: nothing else moved it meanwhile)
     const putBack = (what) => {
       for (const a of acted) {
         const j = a.job;
         if ((j[G] === true) !== a.after.on || (j.wakeGrantBy || null) !== a.after.by) continue;
-        if (a.before.on) { j[G] = true; j.wakeGrantBy = a.before.by; } else { delete j[G]; delete j.wakeGrantBy; }
+        restore(j, a.before);
         this._touch(j, { what: `${what} — ${a.before.on ? 'it may wake' : 'it does not wake'} its conversation after that conversation is ended on purpose, unless the storage takes the change late (the next read shows what holds)` });
         try { this.d.broadcast('jobs-updated', { id: j.id }); } catch { }
       }
@@ -8634,14 +8640,16 @@ class JobManager {
         // THE STORAGE BEHIND — above the no-op (主开发 10:05Z): while the writer reports the file behind, the value in memory may be a
         // put-back that has not landed, so not even «already as asked» is said from it
         if (behind) { refuse(job, 'not_now', WAKE_GRANT_BEHIND, { behind: true }); continue; }
-        const on = c.grant === true;
+        const back = c.back && c.back.before && c.back.wrote ? c.back : null, on = back ? back.before.on === true : c.grant === true;
+        if (back && ((job[G] === true) !== (back.wrote.on === true) || !sameSetter(job.wakeGrantBy, back.wrote.by))) { rows.push({ id: job.id, ok: true, changed: false, moved: true, [G]: job[G] === true, wakeGrantBy: job.wakeGrantBy || null }); continue; }   // somebody set it since: theirs stands
         if ((job[G] === true) === on) { rows.push({ id: job.id, ok: true, changed: false, [G]: on, wakeGrantBy: job.wakeGrantBy || null }); continue; }   // (no act waits on it and the writer is not behind: the value is the last verdict's)
         const before = { on: job[G] === true, by: job.wakeGrantBy || null };
-        this._applyWakeGrant(job, on, by);
+        if (back) { restore(job, back.before); this._touch(job, { what: `${on ? 'may wake' : 'does not wake'} its conversation after that conversation is ended on purpose, as before: the end this was changed for did not happen` }); }
+        else this._applyWakeGrant(job, on, by);
         const after = { on, by: job.wakeGrantBy || null };
         this._grantActs.set(job.id, { act, on });   // THE MARK IS THIS ACT'S: the judge reads a SET in it as not yet made; only this act lets it go
         acted.push({ job, before, after });
-        rows.push({ id: job.id, ok: true, changed: true, [G]: on, wakeGrantBy: after.by });
+        rows.push({ id: job.id, ok: true, changed: true, [G]: on, wakeGrantBy: after.by, before });
       }
       if (!acted.length) return { ok: rows.every((r) => r.ok), ...refusedCode(), rows };
       this._save();

@@ -89,6 +89,7 @@ export default {
   "{n} jobs no longer exist": "{n} 个任务已不存在",
   "{n} jobs belong to another conversation now — not written": "{n} 个任务现在属于另一个对话——没有写入",
   "{n} jobs refused — not written": "{n} 个任务被拒绝——没有写入",
+  "{n} jobs kept the wake choice of this press — it could not be put back; check them in the Jobs panel": "{n} 个任务仍保留这次勾选的唤醒设置——没能恢复原样；请在任务面板里检查",
   "The agent could not be told — tell it in chat.": "无法通知 agent——请在对话中告诉它。",
   "The agent will read it at its next turn.": "agent 会在下一轮看到。",
   "answered by you": "已由你回应",
@@ -4020,6 +4021,7 @@ export default {
   "Not started: the conversation’s record could not be saved within {s} s because the disk is slow. Nothing is running — start it again in a moment.": "未启动：磁盘太慢，{s} 秒内没能保存这个对话的记录。没有任何东西在运行 —— 稍后再启动。",
   "Not started: the conversation’s record could not be saved ({why}). Nothing is running.": "未启动：没能保存这个对话的记录（{why}）。没有任何东西在运行。",
   "Saving the conversation’s record before starting. The disk is slow: this can take up to {s} s.": "启动前正在保存这个对话的记录。磁盘较慢：最多可能需要 {s} 秒。",
+  "An earlier Terminate of this conversation still waits for {name} to answer — this can take up to {s} s.": "这个对话之前的终止请求还在等 {name} 回应 — 最多可能需要 {s} 秒。",
   "Creating the session is taking unusually long — it may still be in progress; reloading the tab abandons it": "创建会话耗时异常——它可能仍在进行中；刷新此标签页会放弃它",
   "Custom OAuth client id (optional)": "自定义 OAuth client id(可选)",
   "Dial-out removed — \"{name}\" is a plain ssh machine again": "已移除拨出连接——“{name}”恢复为普通 ssh 机器",
@@ -13384,6 +13386,7 @@ export default {
   "The calling conversation is not running any more — nothing to do": "发起的会话已经不在运行——无需处理", // lane vault-key-row-compact
   "Nobody answered its card in 60 s — answer the card next time, or grant the key in the Vault window": "卡片 60 秒内没人回答——下次回答卡片，或在保险库窗口授权这把 key", // lane vault-key-row-compact
   "{target} still has open For-you asks — answer its cards, or let the caller pass --resolve-asks": "{target} 还有未处理的「待你处理」提问——先回答它的卡片，或让调用方加 --resolve-asks", // lane vault-key-row-compact
+  "{target} is ended, but not archived: one of its For-you cards is still open — answer it, and the next archive goes through": "{target} 已结束，但还没有归档：它还有一张「待你处理」卡片没有答复 — 答复之后，再次归档就能完成",
   "{target} would come back in the permission mode “{mode}”, which the key does not allow — tick it with Edit… on the key's row in the Vault window, or resume the conversation from its own window": "{target} 会以「{mode}」权限模式恢复，而这把 key 不允许这种模式——在保险库窗口该 key 的行里用「编辑…」勾选它，或从这个会话自己的窗口恢复", // lane bl-design (r16227)
   "{target} cannot come back in a permission mode the key allows — resume the conversation from its own window": "这把 key 允许的权限模式里，没有一种能让 {target} 恢复——从这个会话自己的窗口恢复", // lane bl-design (r16227)
   "The key did not open {target} and its grant reaches only what it opened — widen the reach on the key's row in the Vault window (这些岗位的会话 / 整个 VibeSpace)": "这把 key 没有开过 {target}，而授权只触及它开的会话——在保险库窗口该 key 的行里扩大作用范围（这些岗位的会话 / 整个 VibeSpace）", // lane vault-key-row-compact

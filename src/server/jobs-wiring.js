@@ -554,8 +554,8 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
 
   /** THE GRANT'S IN-PROCESS DOOR for the cards (piece 7 — the proposals' card on the person's press, the END card's ticks): ONE ACT
    *  for the whole list through THE ONE DOOR (src/jobs.js changeWakeGrants — one landing, off the loop; not landed ⇒ every changed
-   *  row back as it was, `not_now`). `changes` = [{ id, grant }], `by` = { kind: 'person' | 'key', by: the actor, name? } */
-  const setWakeGrants = (changes, by) => jm.changeWakeGrants((Array.isArray(changes) ? changes : []).map((c) => ({ id: String((c && c.id) || ''), grant: !!(c && c.grant === true) })), { by });
+   *  row back as it was, `not_now`). `changes` = [{ id, grant, back? }] (`back`: a change given back, src/jobs.js), `by` = { kind: 'person' | 'key', by: the actor, name? } */
+  const setWakeGrants = (changes, by) => jm.changeWakeGrants((Array.isArray(changes) ? changes : []).map((c) => ({ id: String((c && c.id) || ''), grant: !!(c && c.grant === true), ...(c && c.back ? { back: c.back } : {}) })), { by });
   return {
     jm,
     setWakeGrants,

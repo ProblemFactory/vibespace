@@ -109,7 +109,7 @@ function cardSig(card) {
 
 /** The answer the proposer reads at its next turn (agent-facing English, the tree's rule for verb answers) — EVERY outcome with
  *  its true reason (law 5): an end that FAILED is a failure with its code, never «something started in it». */
-function answerText({ terminated = [], kept = [], changed = [], failed = [], ended = [], granted = [], withdrawn = [] } = {}) {
+function answerText({ terminated = [], kept = [], changed = [], failed = [], ended = [], granted = [], withdrawn = [], notBack = [] } = {}) {
   const list = (a) => a.map((r) => `${r.name || r.key} (${r.key})`).join(', ');
   const jobs = (a) => a.map((r) => `${r.name || r.id} (${r.id})`).join(', ');
   const parts = [];
@@ -117,9 +117,10 @@ function answerText({ terminated = [], kept = [], changed = [], failed = [], end
   if (kept.length) parts.push(`kept: ${list(kept)}`);
   if (changed.length) parts.push(`not ended — something started in it after the card was drawn: ${list(changed)}`);
   if (failed.length) parts.push(`not ended — the end failed: ${failed.map((r) => `${r.name || r.key} (${r.key}; ${r.failed || 'failed'}${r.why ? `: ${r.why}` : ''})`).join(', ')}`);   // B-f276 (r5074 (2)): a held engine's own words
-  if (ended.length) parts.push(`already ended: ${list(ended)}`);
+  if (ended.length) parts.push(`already ended: ${ended.map((r) => `${r.name || r.key} (${r.key}${r.why ? `; ${r.why}` : ''})`).join(', ')}`);   // row B-ce17 (d): `why` = that its program is gone was not confirmed
   if (granted.length) parts.push(`its jobs that may now wake it after the end: ${jobs(granted)}`);
   if (withdrawn.length) parts.push(`its jobs that may no longer wake it: ${jobs(withdrawn)}`);
+  if (notBack.length) parts.push(`not ended, and what the person ticked for its jobs could not be put back: ${notBack.map((r) => `${r.name || r.id} (${r.id}; it ${r.grant ? 'may' : 'may not'} wake it after an end; ${r.why || 'failed'})`).join(', ')}`);   // row B-ce17 (a)
   return `The person answered your proposal to end conversations — ${parts.join('; ') || 'nothing to do'}.`;
 }
 

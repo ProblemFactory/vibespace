@@ -79,19 +79,20 @@ const world = (opts = {}, mutate = null) => {
   const deliver = { stashed: [], wakes: 0, failStash: false, stashFor(cid, env) { if (this.failStash) return { stored: false }; if (env && (env.wake || /wake/i.test(String(env.kind || '')))) this.wakes++; this.stashed.push({ cid, ...env }); return { stored: true }; }, deliverToConversation() { this.wakes++; return { ok: true }; }, parkEndedWake() { this.wakes++; } };
   const ended = [];
   const endConversation = async (target, by) => { ended.push({ target, by }); if (opts.onEnd) await opts.onEnd(target, by); return opts.endResult ? opts.endResult(target, by) : { ok: true }; };
-  const wrote = [];
+  const wrote = [], said = [];   // `said`: this store's own journal lines
   const owners = new Map(Object.entries(opts.owners || {}));   // jobId → the conversation key it wakes
+  const grants = new Map();   // jobId → who set the grant that stands
   // THE ONE DOOR's shape (src/jobs.js changeWakeGrants through jobs-wiring setWakeGrants — lane lg-store-writes): ONE act for a list of
   // { id, grant } → { ok, code?, rows: [{ id, ok, changed, code?, error? }] }
-  const setWs = opts.setWakeGrants || (async (changes, by) => { if (!by || (by.kind !== 'person' && by.kind !== 'key')) return { ok: false, code: 'wake_grant_person_only', error: GRANT_REFUSAL, rows: [] }; const rows = (changes || []).map((c) => { if (!owners.has(c.id)) return { id: c.id, ok: false, changed: false, code: 'not_found', error: 'no such job' }; wrote.push({ id: c.id, yes: c.grant === true, by }); return { id: c.id, ok: true, changed: true }; }); return { ok: rows.every((r) => r.ok), rows }; });
+  const setWs = opts.setWakeGrants || (async (changes, by) => { if (!by || (by.kind !== 'person' && by.kind !== 'key')) return { ok: false, code: 'wake_grant_person_only', error: GRANT_REFUSAL, rows: [] }; const rows = (changes || []).map((c) => { if (!owners.has(c.id)) return { id: c.id, ok: false, changed: false, code: 'not_found', error: 'no such job' }; const on = c.back ? c.back.before.on === true : c.grant === true, before = { on: grants.has(c.id), by: grants.get(c.id) || null }; if (before.on === on) return { id: c.id, ok: true, changed: false }; wrote.push({ id: c.id, yes: on, by }); if (on) grants.set(c.id, c.back ? c.back.before.by : by); else grants.delete(c.id); return { id: c.id, ok: true, changed: true, before, wakeGrantBy: grants.get(c.id) || null }; }); return { ok: rows.every((r) => r.ok), rows }; });
   let create = require(path.join(REPO, 'src/server/end-proposals.js')).create;
   if (mutate) create = loadMutated('src/server/end-proposals.js', mutate).create;
   const store = create({ userTodos: todos, deliver, listFacts, endConversation,
     liveKeys: () => [...rows.values()].filter((r) => r.key && r.state !== 'ended').map((r) => r.key),
     endedKeys: async () => [...rows.values()].filter((r) => r.key && r.state === 'ended').map((r) => r.key),   // THE FACT: a stopped record
     jobOwnerOf: (id) => (owners.has(id) ? { key: owners.get(id), cid: owners.get(id).slice(owners.get(id).indexOf(':') + 1) } : null),
-    ...(opts.wake === false ? {} : { setWakeGrants: setWs, storeWakeTicks: async (ticks, by) => { const r = await setWs(ticks, by); if (!r || !r.ok) { const bad = (r && r.rows || []).find((x) => !x.ok) || r || {}; throw Object.assign(new Error(bad.error || bad.why || 'the ticks were not stored'), { code: bad.code || 'failed' }); } } }) });   // (the hub's storeWakeTicks, mounts-plugins-wiring — pinned below)
-  return { todos, rows, owners, store, deliver, ended, wrote, stop: () => { try { todos.stop(); } catch { } } };
+    ...(opts.wake === false ? {} : { setWakeGrants: setWs, storeWakeTicks: async (ticks, by) => { const r = await setWs(ticks, by); if (!r || !r.ok) { const bad = (r && r.rows || []).find((x) => !x.ok) || r || {}; throw Object.assign(new Error(bad.error || bad.why || 'the ticks were not stored'), { code: bad.code || 'failed', rows: (r && r.rows) || [] }); } return r.rows; } }), log: (m) => said.push(m) });   // (the hub's storeWakeTicks, mounts-plugins-wiring — pinned below)
+  return { todos, rows, owners, store, deliver, ended, wrote, said, stop: () => { try { todos.stop(); } catch { } } };
 };
 const CALLER = { conversationId: 'p0p0', sessionKey: 'claude:p0p0', name: 'Manager' };
 const HUMAN = { kind: 'human', actBy: 'human:local' };
@@ -215,7 +216,8 @@ console.log('③ THE STORE — one card per proposer (a second proposal ADDS); a
   const t2 = await ticked({ endResult: () => ({ ok: false, code: 'subject_busy' }) });
   ok(t2.r.failed.length === 1 && t2.r.failed[0].failed === 'subject_busy' && t2.r.changed.length === 0 && t2.w.wrote.map((x) => `${x.id}:${x.yes}`).join() === 'job-a:true,job-a:false' && /the end failed: Conv aaaa \(claude:aaaa; subject_busy\)/.test(t2.w.deliver.stashed.at(-1).text) && !/something started/.test(t2.w.deliver.stashed.at(-1).text),
     'AN END THAT FAILED is said as a failure with its code (never «something started in it») — and its job ticks go back (only rows really ended keep theirs) — law 5', { r: t2.r, wrote: t2.w.wrote, said: t2.w.deliver.stashed.at(-1).text });
-  const t2r = await ticked({ endResult: () => ({ ok: false, code: 'subject_busy' }) }, (src) => src.replace("        if (mine.length) { try { await storeWakeTicks(mine.map((x) => ({ id: x.id, grant: !x.grant })), personBy(by)); } catch { /* said below: the end failed */ } }   // not ended ⇒ its ticks go back\n", ''));
+  const BACK_A = "        out.notBack.push(...await ticksBack(stored, by));   // not ended ⇒ its jobs' ticks go back to what stood before this press\n";
+  const t2r = await ticked({ endResult: () => ({ ok: false, code: 'subject_busy' }) }, (src) => anchored(src, BACK_A, '', 'no give-back'));
   ok(t2r.w.wrote.length === 1 && t2r.w.wrote[0].yes === true, 'RED CONTROL: without the give-back a row that was NOT ended keeps a grant its press wrote', t2r.w.wrote);
   for (const x of [t1.w, t1r.w, t2.w, t2r.w]) x.stop();
   // 主开发 r16690 — AN END ITS MACHINE REFUSED IS NO END: the REAL end verb (src/server/conversation-ops.js) over an end body that answers as
@@ -238,6 +240,23 @@ console.log('③ THE STORE — one card per proposer (a second proposal ADDS); a
     'AN END THE CONVERSATION\'S MACHINE REFUSED (no birth on record, not read, not confirmed): the card stays open with that name on its row, nothing counts as terminated, its job ticks go back, and the proposer reads the name', f1);
   ok(JSON.stringify(fx) === JSON.stringify(REFUSED.map(() => ['', 1, false, null, 'job-a:true', 1, null, true])),
     'RED CONTROL: without that reading the press counts it as terminated: the card closes, the grant stays and the proposer is told it ended, of a conversation that runs on', fx);
+  // row B-ce17 (d) — ITS CONVERSATION HAD ENDED BY ITSELF as the end was asked (scripts/test-end-not-confirmed.mjs drives the real end body into both
+  // answers): «already ended», with that its program is not confirmed gone where so; its ticks stand, as of any ended row
+  const gonePresses = async (ops) => {
+    const out = [];
+    for (const unconfirmed of [false, true]) {
+      const door = ops.forDeps({ activeSessions: new Map([['sess-aaaa', { backend: 'claude', backendSessionId: 'aaaa' }]]),
+        endSession: async (d, o) => { o.reply({ type: 'killed', sessionId: d.sessionId, resolvedId: d.sessionId, ok: false, reason: 'not-found', ...(unconfirmed ? { unconfirmed } : {}) }); } });
+      const { w, r } = await ticked({ endResult: (target, by) => door.endConversation(target, by) }), said = w.deliver.stashed.at(-1).text;
+      out.push([r.terminated.length, r.ended.map((x) => x.key).join(), r.failed.length, r.open, w.wrote.map((x) => `${x.id}:${x.yes}`).join(), r.granted.length, /— terminated: /.test(said), /— already ended: Conv aaaa \(claude:aaaa\)/.test(said), /— already ended: Conv aaaa \(claude:aaaa; it had ended by itself before this end was done, and its machine did not confirm that its program is gone/.test(said)]);
+      w.stop();
+    }
+    return out;
+  };
+  const g1 = await gonePresses(require(path.join(REPO, OPS))), gx = await gonePresses(loadMutated(OPS, (src) => anchored(src, 'endRefusedOf(a, eid) || endGoneOf(a, eid);', 'endRefusedOf(a, eid);', OPS)));   // stale-pins: kept — the RED
+  ok(JSON.stringify(g1) === JSON.stringify([[0, 'claude:aaaa', 0, false, 'job-a:true', 1, false, true, false], [0, 'claude:aaaa', 0, false, 'job-a:true', 1, false, false, true]]),
+    'A CONVERSATION THAT ENDED BY ITSELF as its end was asked is said as already ended, never as terminated; where its machine did not confirm that its program is gone, the proposer reads that too', g1);
+  ok(JSON.stringify(gx) === JSON.stringify([0, 1].map(() => [1, '', 0, false, 'job-a:true', 1, true, false, false])), 'RED CONTROL (that answer not read, in a copy): «terminated» of a conversation this press did not end, whose program may still run', gx);
 }
 {
   const w = world();
@@ -434,11 +453,11 @@ console.log('④b THE BOUND DOOR — piece 7\'s REAL jobs engine (scratch): its 
   const mk = (name) => { const r = hush(() => jm.create({ kind: 'cron', name, schedule: { at: Date.now() + 3600e3 }, action: { type: 'notify', text: name }, owner: OWN, access: { view: 'session', control: 'session' } }, OWNER)); if (!r.job) throw new Error('create: ' + JSON.stringify(r)); return jm.jobs.get(r.job.id); };
   const A = mk('morning digest'), B = mk('night report');
   // THE WIRING, as the hub binds it (both lines pinned below): jobs-wiring's in-process person door + setProposalDoor ⇐ proposeWakeGrant
-  const wiringDoor = (changes, by) => jm.changeWakeGrants((Array.isArray(changes) ? changes : []).map((c) => ({ id: String((c && c.id) || ''), grant: !!(c && c.grant === true) })), { by });   // = jobs-wiring setWakeGrants (pinned below)
+  const wiringDoor = (changes, by) => jm.changeWakeGrants((Array.isArray(changes) ? changes : []).map((c) => ({ id: String((c && c.id) || ''), grant: !!(c && c.grant === true), ...(c && c.back ? { back: c.back } : {}) })), { by });   // = jobs-wiring setWakeGrants (pinned below)
   // THE REAL READER the hub binds (end-proposals jobOwnerReader, pinned below) over this engine — no stub of the owner (主开发 23:06Z)
   const wiringOwner = require(path.join(REPO, 'src/server/end-proposals.js')).jobOwnerReader({ getJobs: () => jm, sessions: () => [], addressableId: require(path.join(REPO, 'src/claude-lock-capture.js')).addressableId });
   const jw = read('src/server/jobs-wiring.js'), mp = read('src/server/mounts-plugins-wiring.js'), ar = read('src/agent-routes.js');
-  ok(/const setWakeGrants = \(changes, by\) => jm\.changeWakeGrants\(\(Array\.isArray\(changes\) \? changes : \[\]\)\.map\(\(c\) => \(\{ id: String\(\(c && c\.id\) \|\| ''\), grant: !!\(c && c\.grant === true\) \}\)\), \{ by \}\);/.test(jw) && /setProposalDoor: \(fn\) => \{ jm\.proposeWakeDoor = typeof fn === 'function' \? fn : null; \}/.test(jw)
+  ok(/const setWakeGrants = \(changes, by\) => jm\.changeWakeGrants\(\(Array\.isArray\(changes\) \? changes : \[\]\)\.map\(\(c\) => \(\{ id: String\(\(c && c\.id\) \|\| ''\), grant: !!\(c && c\.grant === true\), \.\.\.\(c && c\.back \? \{ back: c\.back \} : \{\}\) \}\)\), \{ by \}\);/.test(jw) && /setProposalDoor: \(fn\) => \{ jm\.proposeWakeDoor = typeof fn === 'function' \? fn : null; \}/.test(jw)
     && /jobsWiring\.setProposalDoor\(\(caller, a\) => endProposals\.proposeWakeGrant\(caller, a\)\)/.test(mp) && /jobsWiring\.setWakeGrants\(changes, by\)/.test(mp)
     && /wakeRowsNow: require\('\.\/end-proposals\.js'\)\.wakeRowsReader\(\{ getJobs: \(\) => \(jobsWiring && typeof jobsWiring\.getJobs === 'function' \? jobsWiring\.getJobs\(\) : null\) \}\),/.test(mp)
     && /jobOwnerOf: require\('\.\/end-proposals\.js'\)\.jobOwnerReader\(\{ getJobs: \(\) => \(jobsWiring && typeof jobsWiring\.getJobs === 'function' \? jobsWiring\.getJobs\(\) : null\), sessions: \(\) => activeSessions\.values\(\), addressableId: require\('\.\.\/claude-lock-capture\.js'\)\.addressableId \}\),/.test(mp)
@@ -591,9 +610,52 @@ console.log('④b THE BOUND DOOR — piece 7\'s REAL jobs engine (scratch): its 
     const es = await endRun(null, true), ewd = await endRun(null, false);
     ok(es.ended === 0 && es.held === false && es.r.failed.some((x) => x.failed === 'ticks_not_stored') && ewd.ended === 0 && ewd.held === true && ewd.r.failed.some((x) => x.failed === 'ticks_not_stored'),
       'THE END CARD\'S TICKS through the one door: not landed ⇒ the conversation is NOT ended, the row failed by name, the job\'s grant as it was — a set and a withdrawal', { es: { ended: es.ended, failed: es.r.failed }, ewd: { ended: ewd.ended, held: ewd.held } });
-    const END_A = "        try { await storeWakeTicks(mine, personBy(by)); } catch (e) { out.failed.push({ ...d, failed: 'ticks_not_stored' }); still.push({ ...EP.drawnRow(nowRow), failed: 'ticks_not_stored' }); continue; }";
-    const ex = await endRun((s0) => anchored(s0, END_A, "        try { await storeWakeTicks(mine, personBy(by)); } catch (e) { }   /* MUTANT: the refusal swallowed */", 'end-ticks-swallowed'), true);
+    const END_A = "        try { stored = await storeWakeTicks(mine, personBy(by)); } catch (e) { out.notBack.push(...await ticksBack(e && e.rows, by)); out.failed.push({ ...d, failed: 'ticks_not_stored' }); still.push({ ...EP.drawnRow(nowRow), failed: 'ticks_not_stored' }); continue; }";
+    const ex = await endRun((s0) => anchored(s0, END_A, "        try { stored = await storeWakeTicks(mine, personBy(by)); } catch (e) { }   /* MUTANT: the refusal swallowed */", 'end-ticks-swallowed'), true);
     ok(ex.ended === 1, 'RED CONTROL (the END card\'s ticks refusal swallowed, in a copy): the conversation is ENDED over ticks that did not land', { ended: ex.ended });
+    // (5b) THE GIVE-BACK (row B-ce17 (a), 主开发 r16715), over the real engine: an end that did not happen leaves each job's grant as it STOOD
+    // BEFORE the press and by whoever had set it — never the opposite of the tick. `had`: a key had granted it before · `grant`: the press's tick ·
+    // `during`: what passes while the end is asked · `busy`: another act waits on that job, so the ticks are stored in part and nothing is ended
+    {
+      const REFUSED_END = { ok: false, code: 'not_confirmed', why: 'made-up words of a machine' }, EPS = 'src/server/end-proposals.js';
+      const backRun = async (name, { had = false, grant, during = null, busy = false } = {}, mutate = null, engine = jm) => {
+        const mkB = engine === jm ? mk : (n) => { const r = hush(() => engine.create({ kind: 'cron', name: n, schedule: { at: Date.now() + 3600e3 }, action: { type: 'notify', text: n }, owner: OWN, access: { view: 'session', control: 'session' } }, OWNER)); return engine.jobs.get(r.job.id); };
+        const J1 = mkB(`back ${name}`), J2 = busy ? mkB(`back busy ${name}`) : null, tell = (o) => ({ on: o[G] === true, by: o.wakeGrantBy ? o.wakeGrantBy.name || o.wakeGrantBy.kind : null });
+        if (had) await engine.changeWakeGrants([{ job: J1, grant: true }], { by: KEYBY });
+        const before = JSON.stringify([J1[G] === true, J1.wakeGrantBy || null]), door = (changes, by) => engine.changeWakeGrants((changes || []).map((c) => ({ id: c.id, grant: c.grant === true, ...(c.back ? { back: c.back } : {}) })), { by });
+        const bw = world({ owners: { [J1.id]: 'claude:aaaa', ...(J2 ? { [J2.id]: 'claude:aaaa' } : {}) }, setWakeGrants: door, onEnd: during ? () => during(J1, engine) : null, endResult: () => REFUSED_END }, mutate);
+        bw.rows.set('claude:aaaa', raw('claude:aaaa')); await bw.store.propose({ targets: 'claude:aaaa', why: 'idle' }, { caller: CALLER, reach });
+        if (J2) engine._grantActs.set(J2.id, { act: {}, on: true });
+        const r = await press(bw, openProps(bw)[0], { terminate: ['claude:aaaa'], wakeTicks: [{ id: J1.id, grant }, ...(J2 ? [{ id: J2.id, grant: true }] : [])] });
+        st.landing = true; if (J2) engine._grantActs.delete(J2.id);
+        const out = { same: JSON.stringify([J1[G] === true, J1.wakeGrantBy || null]) === before, now: tell(J1), notBack: (r.notBack || []).map((x) => [x.id === J1.id, x.grant, /not saved|not now|nothing was changed/i.test(x.why)]), failed: r.failed.map((x) => x.failed).join(), ended: bw.ended.length, open: r.open, told: bw.deliver.stashed.at(-1).text, journal: bw.said.filter((m) => m.includes(J1.id)).length };
+        bw.stop(); return out;
+      };
+      const OLD = (s0) => anchored(s0, BACK_A2, "        if (mine.length) { try { await storeWakeTicks(mine.map((x) => ({ id: x.id, grant: !x.grant })), personBy(by)); } catch { } }   /* MUTANT: the opposite of the tick */\n", 'the-opposite');
+      const BACK_A2 = "        out.notBack.push(...await ticksBack(stored, by));   // not ended ⇒ its jobs' ticks go back to what stood before this press\n";
+      const FOUR = [['kept', { had: true, grant: true }], ['left', { had: false, grant: false }], ['withdrawn', { had: true, grant: false }], ['set', { had: false, grant: true }]];
+      const four = [], fourR = []; for (const [n, o] of FOUR) { four.push(await backRun(n, o)); fourR.push(await backRun(`${n} red`, o, OLD)); }
+      ok(four.every((x) => x.same && x.ended === 1 && x.failed === 'not_confirmed' && x.open && !x.notBack.length && !/put back/.test(x.told)),
+        'AN END THAT WAS REFUSED leaves each job\'s wake grant as it stood before the press, by whoever had set it: one a key had given and the press kept, one nobody had given, one the press withdrew (the key\'s again, not the person\'s), one the press set', four);
+      ok(JSON.stringify(fourR.map((x) => [x.same, x.now.on])) === JSON.stringify([[false, false], [false, true], [false, true], [true, false]]) && fourR[2].now.by === 'person',
+        'RED CONTROL (the opposite of the tick given back, in a copy): a grant a key had given is taken away; one NOBODY gave is made; a key\'s becomes the person\'s', fourR.map((x) => x.now));
+      // somebody else sets it while the end is asked: theirs stands
+      const OTHER = { kind: 'key', by: 'automation:k2', name: 'another key' }, meanwhile = async (J1, eng) => { await eng.changeWakeGrants([{ job: J1, grant: false }], { by: OTHER }); await eng.changeWakeGrants([{ job: J1, grant: true }], { by: OTHER }); };
+      const JBACK = loadMutated('src/jobs.js', (s0) => anchored(s0, "if (back && ((job[G] === true) !== (back.wrote.on === true) || !sameSetter(job.wakeGrantBy, back.wrote.by))) {", 'if (false) {', 'back-over-another'));
+      const jb = new JBACK.JobManager({ dataDir: fs.mkdtempSync(path.join(scratch, 'jobs-back-')), broadcast() { }, log() { }, notifyUser() { return { ok: true }; }, deliverToConversation: async () => ({ ok: true }), groupNotifyFor: () => null, notifyGlobal: () => true, peerReachable: () => true });
+      hush(() => jb.init()); for (const t of jb._timers || []) clearInterval(t);
+      standIn(jb);
+      const mv = await backRun('moved', { grant: true, during: meanwhile }), mvR = await backRun('moved red', { grant: true, during: meanwhile }, null, jb);
+      ok(mv.now.on && mv.now.by === 'another key' && !mv.notBack.length && !mvR.now.on, '…and one somebody else set while the end was asked stays theirs; RED (not looked at, in a copy of the engine): it is taken away', { mv: mv.now, red: mvR.now });
+      try { jb.shutdown(); } catch { }
+      // a give-back that does not land is SAID: to the person (the press\'s answer), to the proposer, in the journal
+      const stuck = () => { st.landing = false; }, nb = await backRun('stuck', { grant: true, during: stuck }), nbR = await backRun('stuck red', { grant: true, during: stuck }, OLD);
+      ok(JSON.stringify(nb.notBack) === '[[true,true,true]]' && nb.now.on && nb.journal === 1 && /not ended, and what the person ticked for its jobs could not be put back: \S+ \(\S+; it may wake it after an end; /.test(nb.told) && nbR.now.on && !nbR.notBack.length && nbR.journal === 0 && !/put back/.test(nbR.told),
+        'A GIVE-BACK THAT DOES NOT LAND is said: to the person with the job\'s name, to the proposer, in the journal; RED (the same copy): the grant stands and nobody hears of it', { nb, red: { now: nbR.now, notBack: nbR.notBack } });
+      // the ticks stored in part (another act waits on one of the jobs): nothing is ended, and the one that landed goes back
+      const PART_A = 'out.notBack.push(...await ticksBack(e && e.rows, by)); ', part = await backRun('part', { grant: true, busy: true }), partR = await backRun('part red', { grant: true, busy: true }, (s0) => anchored(s0, PART_A, '', 'part-kept'));
+      ok(part.same && part.ended === 0 && part.failed === 'ticks_not_stored' && !part.notBack.length && partR.ended === 0 && partR.now.on, '…ticks that were stored in part end nothing, and the one that landed goes back; RED (a copy): it stays, over a conversation that was not ended', { part, red: partR.now });
+    }
     // the hub's storeWakeTicks (mounts-plugins-wiring) throws BY NAME on an act that did not land — the leg above drives its mirror
     ok(/storeWakeTicks: async \(ticks, by\) => \{ const r = await wakeDoor\(ticks, by\); if \(!r \|\| !r\.ok\) \{/.test(read('src/server/mounts-plugins-wiring.js')), 'the hub\'s storeWakeTicks hands the ticks to the one door as ONE act and throws by name when it did not land (the mirror the leg drives; a pin)');
     // (6) THE ORDER (主开发's must, 2026-11-20 08:50Z, round wpmw57sta): ACTS ON ONE JOB'S GRANT ARE ONE AT A TIME — a second act on a
@@ -759,7 +821,7 @@ console.log('④b THE BOUND DOOR — piece 7\'s REAL jobs engine (scratch): its 
     const fieldWrites = (files) => { const out = []; for (const [f, t] of files) t.split('\n').forEach((l, i) => { if (FIELD_W.test(l)) out.push(`${f}:${l.trim().slice(0, 90)}`); }); return out; };
     const TREE = require('node:child_process').execFileSync('git', ['ls-files', 'src', 'server.js'], { cwd: REPO, encoding: 'utf8' }).split('\n').filter((x) => /\.(c?js|mjs)$/.test(x)).map((f) => [f, read(f)]);
     const fw = fieldWrites(TREE);
-    const ALLOWED = ['src/jobs.js:if (a.before.on) { j[G] = true; j.wakeGrantBy = a.before.by; } else { delete j[G]; delete j.wakeGrantBy; }', 'src/jobs.js:if (on) { job[DW.GRANT_FIELD] = true; job.wakeGrantBy = { by: String(by.by || by.kind), at: now(), kind: by.kind', 'src/jobs.js:else { delete job[DW.GRANT_FIELD]; delete job.wakeGrantBy; }'];
+    const ALLOWED = ['src/jobs.js:const restore = (j, was) => { if (was.on) { j[G] = true; j.wakeGrantBy = was.by; } else { delete j[G]; delete j.wakeGrantBy; } };', 'src/jobs.js:if (on) { job[DW.GRANT_FIELD] = true; job.wakeGrantBy = { by: String(by.by || by.kind), at: now(), kind: by.kind', 'src/jobs.js:else { delete job[DW.GRANT_FIELD]; delete job.wakeGrantBy; }'];
     const fwPlant = fieldWrites([...TREE, ['src/a-new-import.js', '  job.wakesEndedOwner = true;']]);
     ok(fw.length === 3 && fw.every((x) => ALLOWED.some((a0) => a0.startsWith(x.slice(0, 60)) || x.startsWith(a0.slice(0, 60)))) && fwPlant.length === 4 && fwPlant.some((x) => x.startsWith('src/a-new-import.js')),
       'THE FIELD\'S WRITES: the grant and its stamp are written only by the door\'s apply and its put-back (3 lines of src/jobs.js); CONTROL (planted): a direct write in another file is found by name', { fw, plant: fwPlant.filter((x) => !fw.includes(x)) });

@@ -157,6 +157,19 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
     finally { inFlight.delete(id); done(); }
   }
 
+  /** THE TICKS GO BACK over an end that did not happen (row B-ce17 (a)): each job's grant as it STOOD BEFORE this press, by whoever had set it,
+   *  through the one door — never the opposite of the tick: one the job already had changed nothing, and nothing of it is taken away. A grant
+   *  somebody set since stays theirs. → those that could NOT be put back [{ id, name, grant: what this press left standing, why }], said to the person and the proposer */
+  async function ticksBack(stored, by) {
+    const moved = (Array.isArray(stored) ? stored : []).filter((r) => r && r.ok && r.changed && r.before);
+    if (!moved.length) return [];
+    let a = null; try { a = await setWakeGrants(moved.map((r) => ({ id: r.id, grant: r.before.on === true, back: { before: r.before, wrote: { on: r.before.on !== true, by: r.wakeGrantBy || null } } })), personBy(by)); } catch (e) { a = { error: (e && e.message) || 'failed' }; }
+    const rows = (a && a.rows) || [], of = (id) => rows.find((x) => x && x.id === id) || null;
+    const left = moved.filter((m) => { const x = of(m.id); return !(x && (x.ok || x.code === 'not_found')); }).map((m) => { const x = of(m.id) || a || {}; return { id: m.id, name: m.id, grant: m.before.on !== true, why: String(x.error || x.why || x.code || 'failed') }; });   // a job gone meanwhile holds no grant
+    if (left.length) log(`the wake grant of ${left.map((x) => x.id).join(', ')} could not be put back after an end that did not happen: ${left[0].why}`);
+    return left;
+  }
+
   async function answerEnd(it, terminate, wakeTicks, by) {
     const card = it.card || {};
     const rows = Array.isArray(card.rows) ? card.rows.filter((d) => d && d.key) : [];
@@ -165,7 +178,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
     const now = Array.isArray(snap && snap.conversations) ? snap.conversations : [];
     const ticks = Array.isArray(wakeTicks) ? wakeTicks : [];
     const proposer = (it.action && it.action.proposer) || it.sessionKey;
-    const out = { terminated: [], kept: [], changed: [], failed: [], ended: [], granted: [], withdrawn: [], keptRows: [] };
+    const out = { terminated: [], kept: [], changed: [], failed: [], ended: [], granted: [], withdrawn: [], notBack: [], keptRows: [] };
     const still = [];
     for (const d of rows) {
       const nowRow = now.find((r) => r && r.key && r.key === d.key) || null;
@@ -178,17 +191,21 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
       { const h = typeof jobOwnerOf === 'function' && ticks.length ? ticks.map((x) => x && typeof x.id === 'string' ? jobOwnerOf(x.id) : null).find((o) => o && o.held) : null;
         if (h) { out.failed.push({ ...d, failed: 'jobs_unread', why: String(h.held) }); still.push({ ...EP.drawnRow(nowRow), failed: 'jobs_unread' }); continue; } }
       const mine = ticks.filter((x) => x && typeof x.id === 'string' && typeof jobOwnerOf === 'function' && ownId(jobOwnerOf(x.id)) === idOf(d.key)).map((x) => ({ id: x.id, grant: x.grant === true }));
+      let stored = null;   // what each of those ticks changed, and what stood before it (the one door's rows)
       if (mine.length) {
         if (typeof storeWakeTicks !== 'function') { out.failed.push({ ...d, failed: 'jobs_not_wired' }); still.push({ ...EP.drawnRow(nowRow), failed: 'jobs_not_wired' }); continue; }
-        try { await storeWakeTicks(mine, personBy(by)); } catch (e) { out.failed.push({ ...d, failed: 'ticks_not_stored' }); still.push({ ...EP.drawnRow(nowRow), failed: 'ticks_not_stored' }); continue; }
+        try { stored = await storeWakeTicks(mine, personBy(by)); } catch (e) { out.notBack.push(...await ticksBack(e && e.rows, by)); out.failed.push({ ...d, failed: 'ticks_not_stored' }); still.push({ ...EP.drawnRow(nowRow), failed: 'ticks_not_stored' }); continue; }
       }
       const cid = d.key.slice(d.key.indexOf(':') + 1);
       const r = await endConversation({ sessionId: nowRow.id, backendSessionId: cid }, { ...(by || {}), proposedBy: { key: proposer, name: (card.proposer && card.proposer.name) || null } });   // law 12: the record names the proposer
-      if (r && r.ok === false) {
-        if (mine.length) { try { await storeWakeTicks(mine.map((x) => ({ id: x.id, grant: !x.grant })), personBy(by)); } catch { /* said below: the end failed */ } }   // not ended ⇒ its ticks go back
+      // it had ended by itself before this end was done (row B-ce17 (d)): «already ended», with the end verb's own words where that its program is gone was
+      // not confirmed — never «terminated». Its ticks stand: the conversation is ended
+      const went = !!(r && r.ok === false && r.code === 'not_found');
+      if (r && r.ok === false && !went) {
+        out.notBack.push(...await ticksBack(stored, by));   // not ended ⇒ its jobs' ticks go back to what stood before this press
         out.failed.push({ ...d, failed: r.code || 'failed', ...(r.why ? { why: String(r.why) } : {}) }); still.push({ ...EP.drawnRow(nowRow), failed: r.code || 'failed' }); continue;   // 主开发 r9058 (3): the end's own words (end_broke) ride the answer
       }
-      out.terminated.push(d);
+      if (went) out.ended.push({ ...d, ...(r.unconfirmed ? { why: String(r.why) } : {}) }); else out.terminated.push(d);
       for (const x of mine) (x.grant ? out.granted : out.withdrawn).push({ id: x.id, name: x.id });
     }
     let open = still.length > 0;

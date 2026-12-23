@@ -596,6 +596,7 @@ function registerWsHandler(wss, ctx) {
     // (the teardown, and the unconfirmed words); an older agent (no kill-result) answers nothing — the teardown as before
     let machineGone = false;   // B-fb3d: a held terminal's machine is in the list no more
     let askSettle = null;   // …and the settle of the promise this press makes at its ask, for the answer below that finds no conversation
+    let unsure = false;   // row B-ce17 (d): …and whether that its program is gone was not confirmed: the answer below says so beside «not found»
     {
       const pre = activeSessions.get(data.sessionId);
       let h0 = null;
@@ -619,17 +620,17 @@ function registerWsHandler(wss, ctx) {
       if (heldSid) askSettle = pre._endSettle;
       if (heldSid && (hostsHeld || machineGone) && !(await holds.owe(heldSid, pre._dialDeviceId, machineGone ? 'its machine was removed from this hub' : 'its Terminate met machines that could not be read', { by: actBy }))) {
         notifyKillUnconfirmed(pre.hostName || pre.host, { host: pre.host });
-        const refusal = { type: 'killed', resolvedId: data.sessionId, ok: false, reason: rowGone() ? 'not-found' : 'not-confirmed' };
+        const refusal = { type: 'killed', resolvedId: data.sessionId, ok: false, reason: rowGone() ? 'not-found' : 'not-confirmed', ...(rowGone() ? { unconfirmed: true } : {}) };
         pre._endSettle?.(refusal); pre._ending = null; pre._endSettle = null;   // a new Terminate is a new end
         try { reply({ ...refusal, sessionId: requestedKillId }); } catch { }
         return;
       }
-      const heldAsk = async () => {
+      const heldAsk = () => holds.ending(heldSid, async () => {   // …and a Resume that finds its program meanwhile waits for all of this (row B-ce17)
         const a = await holds.stop(pre.host, heldSid, { by: actBy || undefined });
         if (a && (a.answer === 'NOBIRTH' || a.answer === 'UNREAD') && !a.left) return { ok: false, why: a.answer === 'NOBIRTH' ? 'unprovable' : 'unread', pid: a.pid, held: a };
         if (require('./spawn/dial-hold.js').stopped(a)) return { ok: true, held: a };
         return { ok: false, why: (await holds.owe(heldSid, pre._dialDeviceId, a ? a.left ? `pid ${a.pid} was left there with no terminal` : `pid ${a.pid} still ran after the last signal` : 'its machine did not answer the Terminate', { by: actBy })) ? 'owed' : 'unrecorded', held: a };
-      };
+      });
       // the hub's OWN local agent road too (a local pipe conversation: device(null)) — the same question, the same words
       let askDm = null, where = '';
       if (h0 && h0.transport === 'dial') { askDm = () => hosts.deviceBounded(pre.host, 8000); where = h0.name; }
@@ -654,21 +655,21 @@ function registerWsHandler(wss, ctx) {
           else if (ans.why === 'unprovable') notifyKillNoBirth(nm, where, ids);
           else if (ans.why === 'unrecorded') notifyKillUnconfirmed(where, { host: pre.host });
           else { const w = ans.differs ? PI.differsWords(nm, where, ans.pid) : PI.notReadWords(nm, where); try { ctx.serverNotice?.(`kill-not-read:${ids.host}:${ids.conv}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } }
-          const refusal = { type: 'killed', resolvedId: data.sessionId, ok: false, reason: rowGone() ? 'not-found' : ans.why === 'unprovable' ? 'no-birth' : ans.why === 'unrecorded' ? 'not-confirmed' : 'not-read' };
+          const refusal = { type: 'killed', resolvedId: data.sessionId, ok: false, reason: rowGone() ? 'not-found' : ans.why === 'unprovable' ? 'no-birth' : ans.why === 'unrecorded' ? 'not-confirmed' : 'not-read', ...(rowGone() ? { unconfirmed: true } : {}) };
           if (heldSid) { pre._endSettle?.(refusal); pre._ending = null; pre._endSettle = null; }   // a new Terminate is a new end
           try { reply({ ...refusal, sessionId: requestedKillId }); } catch { }
           return;
         }
         if (ans) pre._killAnswered = ans;   // the remote stop below reads this answer, never asks twice
-        // …and where the row went by itself meanwhile, no row is left for that stop to say it of: a chat's end that was not confirmed is said here, by its asker
-        if (!heldSid && asker && pre.host && rowGone() && (!ans || PI.killAnswerOutcome(ans) === 'unconfirmed')) notifyKillUnconfirmed(where, { host: pre.host });
+        // …and where the row went by itself meanwhile, no row is left for that stop to say it of: a chat's end that was not confirmed is said here, by its asker (row B-ce17 (e): one this machine's own agent holds too)
+        if (!heldSid && rowGone() && (!ans || PI.killAnswerOutcome(ans) === 'unconfirmed')) { unsure = true; if (asker) notifyKillUnconfirmed(where, { host: pre.host || 'local' }); }
         // 主开发 r15881 (6): THE MARK IS LOOKED AT AGAIN — the two frames of one press wait on the one ask; the first to go on marked the end
         // meanwhile (it waits for its files), and the second joins it as a later press does, never a second teardown. Never a held terminal's:
         // its mark was made at this very ask (above), so it would wait for itself; its second frame joined at the body's head
         if (!heldSid && pre._ending && activeSessions.get(data.sessionId) === pre) return endSessionBody({ ...data, sessionId: requestedKillId }, { reply, actBy, endTree, keepFiles });
       }
       // …a held terminal's end that is not confirmed (owed) too
-      if (heldSid && rowGone() && !pre._killAnswered?.ok) notifyKillUnconfirmed(pre.hostName || pre.host, { host: pre.host });
+      if (heldSid && rowGone() && !pre._killAnswered?.ok) { unsure = true; notifyKillUnconfirmed(pre.hostName || pre.host, { host: pre.host }); }
     }
     { const ks = activeSessions.get(data.sessionId); if (ks && ks._bridgePort) { try { dialBridge?.close(data.sessionId); } catch { } if (ks._dialDeviceId && ks._dialReversePort) { hosts.device(ks.host).then((dm) => dm.reverseUnforward(ks._dialReversePort)).catch(() => {}); } } }
     const session = activeSessions.get(data.sessionId);
@@ -677,10 +678,11 @@ function registerWsHandler(wss, ctx) {
     // (or already-gone) session had no acknowledgement — and the client
     // now re-sends an unacknowledged kill across reconnects (a kill
     // written to a socket the server later terminated was simply lost).
-    if (!session) { try { reply({ type: 'killed', sessionId: requestedKillId, resolvedId: data.sessionId, ok: false, reason: 'not-found' }); } catch {} }
+    const doubt = unsure ? { unconfirmed: true } : {};
+    if (!session) { try { reply({ type: 'killed', sessionId: requestedKillId, resolvedId: data.sessionId, ok: false, reason: 'not-found', ...doubt }); } catch {} }
     // 主开发 r16687 (c): a held terminal whose own end was waiting for its wrapper's record as it was pressed took its row away while its machine was
     // asked (session-stdout finishTeardown): who joined that ask (the press's second frame, another page) hears the same answer, never a wait with no end
-    if (!session && askSettle) askSettle({ type: 'killed', resolvedId: data.sessionId, ok: false, reason: 'not-found' });
+    if (!session && askSettle) askSettle({ type: 'killed', resolvedId: data.sessionId, ok: false, reason: 'not-found', ...doubt });   // no `sessionId`: each joiner is answered under the id it asked by
     if (session) {
       console.log(`[session] killed ${data.sessionId} mode=${session.mode} backend=${session.backend || 'claude'}`);
       global.__vsEvent?.('session-killed', `${session.mode}/${session.backend || 'claude'}`);
@@ -913,7 +915,8 @@ function registerWsHandler(wss, ctx) {
                 else if (!stoppedNow) notifyKillUnconfirmed(h.name, { host: session.host, outcome: a ? a.answer.toLowerCase() : 'no-answer' });
               };
               if (holds && session._killAnswered) told(session._killAnswered.held, session._killAnswered.ok === true);
-              else if (holds) holds.stop(session.host, String(session.keeperSid), { by: actBy || undefined }).then(async (a) => {
+              else if (holds) holds.ending(String(session.keeperSid), async () => {
+                const a = await holds.stop(session.host, String(session.keeperSid), { by: actBy || undefined });
                 const ended = require('./spawn/dial-hold.js').stopped(a);
                 if (ended) await holds.forget(String(session.keeperSid), session._dialDeviceId); else await holds.owe(String(session.keeperSid), session._dialDeviceId, 'its stop was not confirmed', { by: actBy });
                 told(a, ended);
@@ -965,8 +968,11 @@ function registerWsHandler(wss, ctx) {
       } else remoteStop();
       // R6: a LOCAL daemon pipe session has no dtach socket — kill the
       // daemon-side child explicitly (mirrors the dial branch's shape)
+      // row B-ce17 (e): its end not confirmed ⇒ said, as of a chat another machine's agent holds
+      const ownAnswer = (a) => { if (PI.killAnswerOutcome(a) === 'unconfirmed') notifyKillUnconfirmed('this machine', { host: 'local' }); };
+      if (!session.host && session.agentdSession && session.keeperSid && session._killAnswered) ownAnswer(session._killAnswered);
       if (!session.host && session.agentdSession && session.keeperSid && !session._killAnswered) {   // B-0bd4 U1: asked first above ⇒ never twice
-        try { hosts.device(null).then((dm) => dm.killPipeSession(session.keeperSid)).catch(() => { }); } catch { }
+        try { hosts.device(null).then((dm) => dm.killPipeSession(session.keeperSid)).then(ownAnswer, () => ownAnswer({ ok: null, why: 'no-answer' })); } catch { ownAnswer({ ok: null, why: 'no-answer' }); }
       }
       // B-574d (主开发 r15711, WAY A): THE WORD TO THE PAGE WAITS FOR THOSE TWO TO BE GONE, two seconds at most — and only that word: the stop of
       // what runs elsewhere was asked above (主开发 r15881 (1): a hub stopped inside this wait would have left it running, asked by nobody). A hub

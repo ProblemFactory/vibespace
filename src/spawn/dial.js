@@ -248,7 +248,10 @@ function dialLadder(c) {
               // hub holds and resumes the conversation; of a CLI with neither, one this hub still owes an end is ended there
               let heldSid = null;
               if (data.resume && data.resumeId && !data.fork && dialBridge.holds && /^[\w-]+$/.test(data.resumeId)) {
-                const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, account: data.accountId || null });
+                // an end of that program is still out (a Terminate whose window went by itself meanwhile): waited for, and the window that waits says so (row B-ce17)
+                let told = false; const wait = (o) => { try { ws.send(JSON.stringify({ type: 'create-waiting', reqId: data.reqId, what: 'end', waitsFor: h.name, ...o })); } catch { } };
+                const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, account: data.accountId || null, onWait: (ms) => { told = true; wait({ ms }); } });
+                if (told) wait({ done: true });
                 const no = (m) => ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...m }));
                 if (k && k.refused) { no(k.refused); return; }   // refused by name for good (no shell on that Windows machine): its own words, never «retry in a moment»
                 if (k && k.window) { no({ code: 'resume-already-live', ...k.window, message: 'This conversation is already running in a live session — opening that instead of starting a second copy.' }); return; }

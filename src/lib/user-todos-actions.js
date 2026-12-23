@@ -584,6 +584,7 @@ export function inboxModel(app) {
       [r && r.failed, '{n} could not be terminated'], [r && r.ended, '{n} had already ended'], [r && r.granted, '{n} jobs may now wake their conversation'],
       [r && r.withdrawn, '{n} jobs may no longer wake their conversation'], [r && r.unchanged, '{n} jobs kept as they are'], [r && r.gone, '{n} jobs no longer exist'],
       [r && r.moved, '{n} jobs belong to another conversation now — not written'], [r && r.refused, '{n} jobs refused — not written'],
+      [r && r.notBack, '{n} jobs kept the wake choice of this press — it could not be put back; check them in the Jobs panel'],
     ].filter(([a]) => n(a)).map(([a, k]) => t(k, { n: n(a) }));
     if (!(r && (r.ok || said.length))) { showToast(t('Could not answer the proposal: {why}', { why: (r && (r.why || r.error)) || t('server unreachable') }), { type: 'error', duration: 9000 }); return false; }
     const tail = r.told === false ? t('The agent could not be told — tell it in chat.') : t('The agent will read it at its next turn.');

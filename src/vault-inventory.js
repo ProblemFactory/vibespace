@@ -451,6 +451,7 @@ const USE_FAIL_CAUSES = Object.freeze({
   vault_locked: 'locked', not_granted: 'not-granted', verb_not_in_scope: 'not-granted', once_spent: 'not-granted', key_revoked: 'not-granted',
   subject_ended: 'expired', ask_expired: 'expired',
   asks_open: 'asks-open',   // lane conversations-archive-verb: an archive refused by the target's open For-you asks — the owner answers them
+  asks_not_dismissed: 'asks-open',   // row B-ce17: ended, and not archived: an ask of it stays open that only the owner closes
   permission_not_allowed: 'mode-not-allowed',   // round 567 (主开发 r16227 (1)): a RESUME the key's permission modes refuse (USE_FAIL_ONLY)
 });
 /** A cause the owner is told of for ONE verb alone: an opening outside the limits is its caller's own ask, and files nothing; a conversation that cannot be
@@ -489,6 +490,7 @@ const USE_FAIL_LINES = Object.freeze({
   subject_ended: i18nKey('The calling conversation is not running any more — nothing to do'),
   ask_expired: i18nKey('Nobody answered its card in 60 s — answer the card next time, or grant the key in the Vault window'),
   asks_open: i18nKey('{target} still has open For-you asks — answer its cards, or let the caller pass --resolve-asks'),
+  asks_not_dismissed: i18nKey('{target} is ended, but not archived: one of its For-you cards is still open — answer it, and the next archive goes through'),
   permission_not_allowed: i18nKey('{target} would come back in the permission mode “{mode}”, which the key does not allow — tick it with Edit… on the key\'s row in the Vault window, or resume the conversation from its own window'),
 });
 /** …and one no tick cures (which mode it ran in is not known, or a sandbox was picked for it by hand) */

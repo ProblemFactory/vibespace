@@ -1715,7 +1715,7 @@ console.log('⑮ THE ARCHIVE VERB (lane conversations-archive-verb) — the row,
   ok(gateOf(row.args({ target: 'c-1' }).ok) && !('force' in row.args({ target: 'c-1' }).args) && row.args({ target: 'c-1', force: true, resolveAsks: 'yes' }).args.force === true && row.args({ target: 'c-1', resolveAsks: 'yes' }).args.resolveAsks === true && gateOf(row.args({ target: 'c-1', force: 'no' }).ok) && !('force' in row.args({ target: 'c-1', force: 'no' }).args),
     'args: target required; force / resolveAsks yes-or-no (absent / no ⇒ not set)');
   ok(row.args({}).code === 'bad_args' && row.args({ target: 'c-1', force: 'maybe' }).code === 'bad_args' && gateOf(/yes or no/.test(row.args({ target: 'c-1', force: 'maybe' }).why)) && row.args({ target: 'c-1', wake: true }).code === 'bad_args', 'no target / a force that is not yes-or-no / an unknown field ⇒ bad_args by name');
-  ok(A.CODES.subject_busy === 409 && A.CODES.asks_open === 409 && A.CODES.already_archived === 409, 'the three answers an archive adds: subject_busy · asks_open · already_archived (409)');
+  ok(A.CODES.subject_busy === 409 && A.CODES.asks_open === 409 && A.CODES.asks_not_dismissed === 409 && A.CODES.already_archived === 409, 'the four answers an archive adds: subject_busy · asks_open · asks_not_dismissed · already_archived (409)');
   ok(JSON.stringify(A.argsSummary('conversations.archive', { target: 'c-1', force: true, resolveAsks: true })) === '{"target":"c-1","force":"true","resolveAsks":"true"}', 'the audit line keeps the flags');
   const CLI = R('data/bin/vibespace-api');
   const t1 = CLI.typed(['conversations', 'archive', 'c-1']), t2 = CLI.typed(['conversations', 'archive', 'c-1', '--force', '--resolve-asks']), t3 = CLI.typed(['conversations', 'archive', 'c-1', '--force', 'yes']), t4 = CLI.typed(['conversations', 'archive', '--force', 'c-1', '--force']);
@@ -2769,11 +2769,11 @@ console.log('\nB-119d THE OWNER\'S NOTICE OF A REFUSED VERB NAMES THE TARGET —
   const ESRC = fs.readFileSync(path.join(ROOT, 'src/server/automation-engine.js'), 'utf8');
   const oNeedle = 'noticeName: s.name || target || null';
   const eNeedle = 'target: (extra.noticeName != null ? String(extra.noticeName) : null) || (r.target != null ? String(r.target) : null)';
-  const kNeedle = "['bucket', 'retryAfter', 'field', 'reach'].filter";
+  const kNeedle = "['bucket', 'retryAfter', 'field', 'reach', 'ended'].filter";
   ok(OSRC.split(oNeedle).length === 2 && ESRC.split(eNeedle).length === 2 && ESRC.split(kNeedle).length === 2, 'ANCHOR: reached()\'s noticeName, the notice\'s target and a refusal\'s kept fields are each spelled once');
   const OPS_REL = M.load('src/server/conversation-ops.js', editAnchor(OSRC, oNeedle, 'target: s.name || target || null', 'src/server/conversation-ops.js'), 'b119d-release-ops');   // the release: the name in `target`, which the engine's rebuilt refusal drops (stale-pins: kept — the release's own text, written into a copy)
   const ENG_REL = M.load('src/server/automation-engine.js', editAnchor(ESRC, eNeedle, 'target: (r.target != null ? String(r.target) : null)', 'src/server/automation-engine.js'), 'b119d-release-engine');   // …and the notice reading the rebuilt refusal (stale-pins: kept — the release's own text, written into a copy)
-  const ENG_LEAK = M.load('src/server/automation-engine.js', editAnchor(ESRC, kNeedle, "['bucket', 'retryAfter', 'field', 'reach', 'noticeName'].filter", 'src/server/automation-engine.js'), 'b119d-answers-name');   // a copy that ANSWERS the name
+  const ENG_LEAK = M.load('src/server/automation-engine.js', editAnchor(ESRC, kNeedle, "['bucket', 'retryAfter', 'field', 'reach', 'ended', 'noticeName'].filter", 'src/server/automation-engine.js'), 'b119d-answers-name');   // a copy that ANSWERS the name
   const run = async (O, E, tag) => {
     const notes = [];
     const w = await mkWorld('b119d-' + tag);
@@ -3005,6 +3005,16 @@ console.log('㉓ B-2083 unit A — conversations.pin: the person\'s pin road for
   const px = [];
   for (let i = 0; i < 3; i++) px.push(await nx2.en.use({ caller: CP(), verb: PIN, args: { target: 'worker-p', member: 'sub-00000000010d' } }));
   ok(gateOf(px.every((r) => r.code === 'paid_member')) && notices(nx2.wn).length === 1, 'RED CONTROL (paid_member counted as a cause — in a copy of the rule): the money refusals file an owner notice — the «none more» leg above tells the two apart', { n: notices(nx2.wn).length, codes: px.map((r) => r.code) });
+  // row B-ce17 (主开发 r16715 (b) 1): AN ARCHIVE THAT ENDED ITS CONVERSATION AND DID NOT ARCHIVE IT — the caller's answer keeps `ended`, and the owner's notice is that sentence
+  const AEF = 'src/server/automation-engine.js', ARCH = 'conversations.archive', endedNot = async (E, tag) => {
+    const wn = await mkWorld(tag, { verbs }), en = E.create({ dataDir: wn.dir, vault: wn.vault, userTodos: wn.userTodos, now: wn.now, verbs: { [ARCH]: async () => ({ ok: false, code: 'asks_open', why: 'the conversation is ended, but not archived', ended: true, noticeName: 'lane a' }) }, attention: VH.createVaultAttention({ userTodos: wn.userTodos, now: wn.now }) });
+    en.grant(en.mint({ name: 'cleaner', scopes: [ARCH], by: 'user' }).key.id, ['session:coord-p'], { by: 'user' });
+    const r = await en.use({ caller: CP(), verb: ARCH, args: { target: 'worker-p' } }), n = notices(wn);
+    return [r.code, r.ended === true, n.length, n[0] && n[0].i18n.detail[0].key];
+  };
+  const LINES = R('src/vault-inventory.js').USE_FAIL_LINES, eNow = await endedNot(ENG, 'ended-not-archived'), eRed = await endedNot(M.load(AEF, editAnchor(fs.readFileSync(path.join(ROOT, AEF), 'utf8'), ', ended: r.ended === true });', ' });', AEF), 'ended-not-told'), 'ended-not-archived-x');
+  ok(JSON.stringify(eNow) === JSON.stringify(['asks_open', true, 1, LINES.asks_not_dismissed]), 'an archive that ended its conversation and met an open card: the caller hears `ended`, and the owner\'s notice says ended, not archived, and what finishes it', eNow);
+  ok(JSON.stringify(eRed) === JSON.stringify(['asks_open', true, 1, LINES.asks_open]), 'RED CONTROL (the notice not told, in a copy): the owner reads an ordinary refusal and does not learn that the conversation is ended', eRed);
   OPS.provide(null); OPS.provide(before);
   // THE CLI's typed verb and its usage lines (vibespace-api ships alone: by hand)
   const CLI = R('data/bin/vibespace-api');

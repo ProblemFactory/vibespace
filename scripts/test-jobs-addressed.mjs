@@ -420,6 +420,7 @@ const CLASS = {
   '_startAskedAtStop#1': 'alarm',   // B-cac2 (cure r1): a start asked during a stop that cannot be done — said in its events and to its owner
   '_applyWakeGrant#1': 'event',   // the manager design's piece 7: the grant set / cleared (by the person or a key) — a fact on the job's own journal (the one door's apply, lane lg-store-writes)
   'changeWakeGrants#1': 'event',   // the one door's ONE TRUTH: a change that did not land, restored — said on the job's own journal
+  'changeWakeGrants#2': 'event',   // row B-ce17: a change GIVEN BACK because the end it was made for did not happen — what stood before stands again, said on the job's own journal
   '_hubMainRefusal#1': 'event',   // B-2c5c (THE MAIN DOOR): a stop, a time limit or an until-marker REFUSED because the job's main is this hub — said on the row, once a run and a road
   // lane lg-store-writes (the U4/U5 cure and cure 2, met at the move): a start REFUSED because its run could not be recorded on disk
   // (the alarm the refusal raises), and a one-shot schedule whose fire was refused for that (parked failed, said)
@@ -578,6 +579,7 @@ const DRIVERS = {
   'setMemory#1': async () => { const j = task('drv-memory'); jm.setMemory(j, '2G', { byUser: true }); return j; },
   '_applyWakeGrant#1': async () => { const j = task('drv-wake-grant'); await jm.changeWakeGrants([{ job: j, grant: true }], { by: { kind: 'person', by: 'person' } }); return j; },
   'changeWakeGrants#1': async () => { const j = task('drv-wake-grant-not-landed'); const realW = jm._writer(); const un = stub(jm, { _writer: () => Object.assign(Object.create(realW), { durable: () => Promise.resolve(false) }) }); try { await jm.changeWakeGrants([{ job: j, grant: true }], { by: { kind: 'person', by: 'person' } }); } finally { un(); } return j; },
+  'changeWakeGrants#2': async () => { const j = task('drv-wake-grant-given-back'), by = { kind: 'person', by: 'person' }; const made = (await jm.changeWakeGrants([{ job: j, grant: true }], { by })).rows[0]; await jm.changeWakeGrants([{ job: j, back: { before: made.before, wrote: { on: true, by: made.wakeGrantBy } } }], { by }); return j; },
   // B-574d family (4) (主开发 r11620): the producers a start that waits on nothing has — each driven directly (the engine here never spawns)
   '_takenBack#1': async () => { const j = task('drv-start-taken-back'); j.state = 'starting'; const run = { startedAt: Date.now(), trigger: 'manual', ask: 'asked', diskWait: true, _stateBefore: 'done' }; j.runs = [run]; jm._takenBack(j, run, 'its run could not be recorded on disk first (the hub is stopping)'); return j; },
   '_atBound#1': async () => { const j = task('drv-start-at-bound'); j.state = 'starting'; const run = { startedAt: Date.now(), trigger: 'manual', ask: 'asked', diskWait: true }; j.runs = [run]; jm._runAnswer(j, run, 60000); jm._atBound(j, run); run.cancelled = true; return j; },   // «waiting for the disk» at its bound — its landing cancelled here (no process in this census)

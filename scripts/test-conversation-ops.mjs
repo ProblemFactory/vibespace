@@ -406,7 +406,7 @@ console.log('⑥ THE WIRED AUTOMATION VERBS (automationVerbs — the engine\'s `
   ok(busy.code === 'subject_busy' && gateOf(busy.busy.some((b) => b.code === 'turn')) && gateOf(asks.has('claude:dd44')) && !dismissed.length, 'a running turn ⇒ subject_busy — the ONE end gate, judged before the asks are dismissed (a refusal changes nothing)', busy);
   const done = await V2['conversations.archive']({ target: 'dd44', resolveAsks: true, force: true }, { ...any, reach: () => ({ ok: true, by: 'opener' }) });   // force: only for a conversation this key opened (the ONE gate)
   ok(gateOf(done.ok) && done.ended === true && done.archived === true && done.already === false && done.sessionKey === 'claude:dd44' && JSON.stringify(done.resolvedAsks) === '["ut-1","ut-2"]' && dismissed[0][1] === 'automation:ak-000000000001' && W.ends.at(-1).d.sessionId === 'sess-0-8' && W.ends.at(-1).actBy === 'agent:claude:c0ffee' && verdictOf(archived.includes('claude:dd44')),
-    'archive --resolve-asks --force: the asks dismissed by the key, the conversation ended (its teardown names the caller), then archived — the sidebar\'s own store write, once', done);
+    'archive --resolve-asks --force: the conversation ended (its teardown names the caller), its asks dismissed by the key, then archived — the sidebar\'s own store write, once', done);
   W.activeSessions.delete('sess-0-8');
   const again = await V2['conversations.archive']({ target: 'claude:dd44' }, any);
   ok(again.code === 'already_archived' && archived.filter((k) => k === 'claude:dd44').length === 1, 'a second archive (the conversation gone, its key already listed) ⇒ already_archived', again);
@@ -418,6 +418,60 @@ console.log('⑥ THE WIRED AUTOMATION VERBS (automationVerbs — the engine\'s `
     'unknown ⇒ not_found; the ONE rule is asked with the dead conversation\'s id and Task Groups (no webui id) — out of reach ⇒ not_granted', reachSeen);
   const noArch = OPS.automationVerbs({ activeSessions: W.activeSessions, ops: opsW });
   ok((await noArch['conversations.archive']({ target: 'c0ffee' }, any)).code === 'not_ready', 'no archive seam wired ⇒ not_ready');
+  // ⑥c row B-ce17 (b) (主开发 r16715), THE ARCHIVE'S ORDER: the gates, the end, the open asks read AGAIN, their dismissal, the archived list. The real verb over
+  // the real endConversation; the machine's answer, the For-you store and the archived list stand in, and what they hold outlives a hub (`st`)
+  {
+    const CO = 'src/server/conversation-ops.js', KEY = 'claude:aa11', LIST_FULL = 'the list was not taken';
+    const copyOf = (tag, edits) => { const f = path.join(scratch('convops-order-' + tag), 'conversation-ops.js'); let t = read(CO); for (const [from, to] of edits) t = editAnchor(t, from, to, CO);
+      fs.writeFileSync(f, t.replace(/require\('(\.\.?\/[^']+)'\)/g, (m, p) => `require(${JSON.stringify(path.join(ROOT, 'src/server', p))})`)); return require(f); };
+    const store = (o = {}) => ({ asks: [], cards: [], archived: [], log: [], unread: false, listUnread: false, stuck: false, full: false, ended: false, ...o });
+    /** a hub over that store; `atEnd(st)` runs while the machine is asked and says what the machine answered (nothing: the end is done) */
+    const hubOf = (st, { M = OPS, atEnd = () => null, dies = false } = {}) => {
+      const live = new Map(st.ended ? [] : [['sess-r', { name: 'worker', backend: 'claude', backendSessionId: 'aa11', claudeSessionId: 'aa11', mode: 'chat', clients: new Map() }]]);
+      const ops = M.forDeps({ activeSessions: live, endSession: async (d, { reply }) => { st.log.push('end'); const a = atEnd(st); if (!a || a.reason === 'not-found') { live.delete('sess-r'); st.ended = true; } reply({ type: 'killed', sessionId: d.sessionId, resolvedId: d.sessionId, ok: !a, ...a }); } });
+      const V = M.automationVerbs({ activeSessions: live, ops, groupsOf: () => [], turnOf: () => 'idle', listFacts,
+        isArchived: () => (st.listUnread ? null : st.archived.includes(KEY)), archive: (k) => { st.log.push('archive'); if (st.full) return { ok: false, why: LIST_FULL }; const already = st.archived.includes(k); if (!already) st.archived.push(k); return { ok: true, already }; },
+        asksOf: () => { if (dies && st.ended) throw new Error('THE HUB ENDED HERE'); if (st.unread) throw Object.assign(new Error('the For you list could not be read'), { code: 'todos-unread' }); return st.asks.map((id) => ({ id })); },
+        resolveAsks: (ids) => { st.log.push('dismiss ' + ids.join('+')); if (st.stuck) throw new Error('the For you list was not taken'); const changed = ids.filter((i) => !st.cards.includes(i)); st.asks = st.asks.filter((i) => !changed.includes(i)); return { changed, unknown: [], decisions: ids.filter((i) => st.cards.includes(i)) }; },
+        deadOf: () => ({ conversationId: 'aa11', sessionKey: KEY, name: 'worker', groups: [] }) });
+      return async (args = {}) => { try { return await V['conversations.archive']({ target: 'aa11', ...args }, any); } catch (e) { return { thrown: e.message }; } };
+    };
+    const all = { resolveAsks: true }, told = (r) => (r.thrown ? `thrown: ${r.thrown}` : `${r.ok ? 'archived' : r.code}${r.ended === true ? ' · ended' : ''}${(r.asks || []).length ? ` · ${r.asks.join('+')}` : ''}`), row = (r, st) => [told(r), st.log.join(', '), st.asks.join('+'), st.archived.length].join(' | ');
+    const once = async (o, st, args = {}) => { const r = await hubOf(st, o)(args); return { r, row: row(r, st) }; };
+    // (1) the machine refuses the end: nothing was dismissed, nothing archived
+    const no = () => ({ reason: 'not-confirmed' }), s1 = await once({ atEnd: no }, store({ asks: ['ut-1'] }), all);
+    const s1x = await once({ M: copyOf('old-order', [['      let ended = false, went = false, unsure = false;\n', '      if (open.length) resolveAsks(idsOf(open), by);\n      let ended = false, went = false, unsure = false;\n']]), atEnd: no }, store({ asks: ['ut-1'] }), all);
+    ok(s1.row === 'not_confirmed | end | ut-1 | 0', 'an end the machine refuses: refused by its name, not said as ended; the open ask stands and nothing is archived', s1.row);
+    ok(s1x.row === 'not_confirmed | dismiss ut-1, end |  | 0', 'RED CONTROL (the old order, in a copy): the ask is dismissed, then the end is refused: the owner lost a card of a conversation that runs on', s1x.row);
+    // (2) the three names of «ended, not archived», each with the same call again finishing it
+    const files = (...ids) => (st) => { st.asks.push(...ids); return null; }, twice = async (o, st, args, mend) => { const a = await once(o, st, args); st.log = []; mend(st); const b = await once({}, st, args); return [a.row, b.row, a.r.why || '']; };
+    const unread = await twice({ atEnd: (st) => { st.unread = true; return null; } }, store({ asks: ['ut-1'] }), all, (st) => { st.unread = false; });
+    ok(unread[0] === 'todos-unread · ended | end | ut-1 | 0' && unread[1] === 'archived | dismiss ut-1, archive |  | 1' && gateOf(/^the conversation is ended, but not archived: the For you list could not be read$/.test(unread[2])), 'THE LIST OF ASKS CANNOT BE READ once it is ended: said as ended and not archived, nothing dismissed; the same call again archives it', unread);
+    const late = await twice({ atEnd: files('ut-9') }, store(), {}, (st) => { st.asks = []; });
+    ok(late[0] === 'asks_open · ended · ut-9 | end | ut-9 | 0' && late[1] === 'archived | archive |  | 1' && gateOf(/^the conversation is ended, but not archived: 1 open For-you ask of that conversation \(ut-9\), filed while it was ended — /.test(late[2])), 'AN ASK FILED WHILE THE MACHINE WAS ASKED, without the word to dismiss: ended and not archived, the ask named; answered, the same call archives it', late);
+    const lateAll = await once({ atEnd: files('ut-9') }, store({ asks: ['ut-1'] }), all);
+    ok(lateAll.row === 'archived · ended | end, dismiss ut-1+ut-9, archive |  | 1' && lateAll.r.resolvedAsks.join() === 'ut-1,ut-9', '…with that word it is dismissed with the rest', [lateAll.row, lateAll.r.resolvedAsks]);
+    const stuck = await twice({ atEnd: (st) => { st.stuck = true; return null; } }, store({ asks: ['ut-1'] }), all, (st) => { st.stuck = false; });
+    ok(stuck[0] === 'asks_not_dismissed · ended · ut-1 | end, dismiss ut-1 | ut-1 | 0' && stuck[1] === 'archived | dismiss ut-1, archive |  | 1' && gateOf(/could not be dismissed: the For you list was not taken; ask again once it is closed$/.test(stuck[2])), 'THE DISMISSAL FAILS: ended and not archived, by its own name; the same call again archives it', stuck);
+    const card = await twice({}, store({ asks: ['ut-1', 'dc-1'], cards: ['dc-1'] }), all, (st) => { st.asks = []; });
+    ok(card[0] === 'asks_not_dismissed · ended · dc-1 | end, dismiss ut-1+dc-1 | dc-1 | 0' && card[1] === 'archived | archive |  | 1' && gateOf(/\(dc-1\) could not be dismissed — a decision closes by the owner's own answer alone; ask again/.test(card[2])), 'a decision card is left (the owner\'s own answer alone closes it): ended and not archived over it; once answered, the same call archives it', card);
+    const reds = [];
+    for (const [tag, from, to, o, st, args] of [
+      ['asks-read-once', "        try { open = openAsks(); } catch (e) { if (e && e.code === 'todos-unread') return notYet('todos-unread', e.message); throw e; }\n", '', { atEnd: files('ut-9') }, store(), {}],
+      ['left-not-judged', "        if (left.length) return notYet('asks_not_dismissed'", "        if (false) return notYet('asks_not_dismissed'", {}, store({ asks: ['dc-1'], cards: ['dc-1'] }), all],
+      ['end-not-said', 'why, ...(f.s ? { ended: true } : {}), ...extra', 'why, ...extra', { atEnd: files('ut-9') }, store(), {}],
+    ]) reds.push((await once({ ...o, M: copyOf(tag, [[from, to]]) }, st, args)).row);
+    ok(JSON.stringify(reds) === JSON.stringify(['archived · ended | end, archive | ut-9 | 1', 'archived · ended | end, dismiss dc-1, archive | dc-1 | 1', 'asks_open · ut-9 | end | ut-9 | 0']), 'RED CONTROLS (the asks read once; what is left not judged; the end not said): archived over an open ask, archived over an open card, and a refusal that hides that the conversation is ended', reds);
+    // (3) the archived list: not readable once it is ended, or not written
+    const held = await twice({ atEnd: (st) => { st.listUnread = true; return null; } }, store({ asks: ['ut-1'] }), all, (st) => { st.listUnread = false; }), full = await twice({}, store({ full: true }), {}, (st) => { st.full = false; });
+    ok(held[0] === 'store_unread · ended | end | ut-1 | 0' && held[1] === 'archived | dismiss ut-1, archive |  | 1' && full[0] === 'failed · ended | end, archive |  | 0' && full[1] === 'archived | archive |  | 1' && full[2] === `the conversation is ended, but not archived: ${LIST_FULL}`, 'the archived list cannot be read, or does not take the row: ended and not archived, no ask dismissed for a list that cannot follow; the same call again finishes it', { held, full });
+    // (4) the hub ends between the end and the dismissal: nothing else was written, and the next hub's same call finishes it
+    const st4 = store({ asks: ['ut-1'] }), cut = await once({ dies: true }, st4, all); st4.log = []; const next = await once({}, st4, all), more = await once({}, st4, all);
+    ok(cut.row === 'thrown: THE HUB ENDED HERE | end | ut-1 | 0' && next.row === 'archived | dismiss ut-1, archive |  | 1' && more.r.code === 'already_archived', 'THE HUB ENDS between the end and the dismissal: the ask still open, nothing archived; the same call to the next hub dismisses and archives, once', [cut.row, next.row, more.r.code]);
+    // (5) it ended by itself as it was asked: archived as an ended one, and where its machine did not confirm its program is gone, that is told
+    const gone = await once({ atEnd: () => ({ reason: 'not-found' }) }, store({ asks: ['ut-1'] }), all), goneU = await once({ atEnd: () => ({ reason: 'not-found', unconfirmed: true }) }, store(), {});
+    ok(gone.row === 'archived | end, dismiss ut-1, archive |  | 1' && gone.r.ended === false && gone.r.unconfirmed === undefined && goneU.row === 'archived | end, archive |  | 1' && goneU.r.unconfirmed === true, 'a conversation that ended by itself as its archive was asked is archived (not said as ended by this call); a program not confirmed gone is said', [gone, goneU]);
+  }
   OPS.provide(null);
   const W3 = world({ guard: 'refuse' });
   const V3 = OPS.automationVerbs({ activeSessions: W3.activeSessions, ops: W3.ops });

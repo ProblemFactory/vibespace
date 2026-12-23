@@ -335,9 +335,10 @@ export function installSessionLifecycle(App, ctx = {}) {
         waitsUntil = Date.now() + (Number(msg.ms) > 0 ? Math.min(Number(msg.ms), 600000) : 45000);   // EVERY frame moves it (a re-sent create waits again); at most 10 min (a timer past 2^31 ms fires at once)
         if (spoke || movedTimer) movedWatchdog();   // …and the watchdog watches the new wait: a hub that dies in it is still said (the 15 s timer fires once)
         const s = Math.max(1, Math.round((waitsUntil - Date.now()) / 1000)), record = msg.what === 'record';   // 主开发 r15710 (3): the hub saves the conversation's record before it starts anything, and the disk is slow
-        const words = record ? t('Saving the conversation’s record before starting. The disk is slow: this can take up to {s} s.', { s }) : t('Waiting for {name} to come up before starting — this can take up to {s} s.', { name: msg.waitsFor || msg.cwd || '', s });
+        const end = msg.what === 'end';   // row B-ce17 (c): the program found there is one whose end was asked for and not answered yet
+        const words = record ? t('Saving the conversation’s record before starting. The disk is slow: this can take up to {s} s.', { s }) : end ? t('An earlier Terminate of this conversation still waits for {name} to answer — this can take up to {s} s.', { name: msg.waitsFor || '', s }) : t('Waiting for {name} to come up before starting — this can take up to {s} s.', { name: msg.waitsFor || msg.cwd || '', s });
         try { pending.set(words); } catch { }   // the window's own line says it for the whole wait (a toast is gone in seconds)
-        if (!waitSaid && !record) { waitSaid = true; showToast(words, { type: 'info' }); }   // a slow disk is one wait for every start: the window's own line, no toast each
+        if (!waitSaid && !record && !end) { waitSaid = true; showToast(words, { type: 'info' }); }   // a slow disk is one wait for every start: the window's own line, no toast each (nor of an end: it is that window's own)
         return false;
       }
       // an error that names NO request (ws-create's «Failed to spawn session» / «Unknown host»): it may be this create's end — the
