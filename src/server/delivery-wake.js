@@ -176,7 +176,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // the stores chain's two roads (主开发 02:59Z): a wake refused ONLY because the re-adoption of the machines' left-running conversations
     // has not settled STAYS OWED (outcome 'waits'): the park keeps it and runs it once the re-adoption settles — never ended, never on a timer
     if (r && r.ok === false && r.code === 'readopt-pending') { await unmark(r); sh.releaseWake(cid, claim); return { ok: false, outcome: 'waits', code: 'readopt-pending', why: 'it runs on a paired machine and waits for VibeSpace to re-adopt the conversations left running there (its record of the paired machines could not be read until now) — it goes by itself then' }; }
-    if (!r || !r.ok) { await unmark(r); sh.releaseWake(cid, claim); return { ok: false, outcome: 'failed', why: (r && r.why) || 'the conversation did not start' }; }
+    if (!r || !r.ok) { await unmark(r); sh.releaseWake(cid, claim); return { ok: false, outcome: 'failed', ...(r && r.code === 'held-running' ? { code: r.code } : {}), why: (r && r.why) || 'the conversation did not start' }; }   // (held-running: B-fb3d — its terminal still runs on its paired machine; the waiting row says that)
     // MUST 3 (主开发 12:46Z): it was ALREADY running (a page resumed it under another id) — no hand-over, no «had been ended»
     // sentence into a live agent, no resumed mark: the claim goes back and the words ride the live roads
     if (r.already === true) { await unmark(r); sh.releaseWake(cid, claim); return { ok: true, outcome: 'running', sessionId: r.sessionId, already: true, why: 'it was already running — the words ride its next turn' }; }

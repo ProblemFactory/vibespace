@@ -5,7 +5,7 @@ import { backendFeatureCaps, terminalOnly, worktreePick, uiRow, billingRow, acco
 import { oatDeadFor, oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE verdict + ONE last day (the server's)
 import { track, metric } from './telemetry-client.js';
 import { t } from './i18n.js';
-import { unknownRowOf } from './resume-pacer.js'; // B-f64b cure: a row still being checked is never started unasked
+import { unknownRowOf, wayBackOn } from './resume-pacer.js'; // B-f64b cure: a row still being checked is never started unasked; B-fb3d: a program its machine still holds is gone back into
 import { stampAt as when, durationMark } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { settingsDoor } from './need-line.js'; // lane ui-needs-a-button pick 5: the billing menu's setting row
 import { registerWindowType, replayOpenSpec as replayOpenSpecViaRegistry, svgIcon16 } from './window-types.js';
@@ -1523,6 +1523,9 @@ export function installSessionLifecycle(App, ctx = {}) {
       if (!stay && !unattended) { pend._joinedByPress = true; this.wm.revealWindow?.(pend.id, {}); showToast(t('Still resuming this conversation — its window is waiting for the session to start')); } // the join is SAID (r4 N2)
       return { row: pend.id, desk: pend._desktopId || null, pending: true };
     }
+    // B-fb3d (主开发 r16717): A CONVERSATION WHOSE TERMINAL STILL RUNS ON ITS PAIRED MACHINE IS GONE BACK INTO, from every door (the history window's Resume, «Resume all»,
+    // a kept row): the mode and the account a door names are a start's, and nothing starts. A restart ended its own run first (`excludeWebuiId`)
+    if (!heldSid && !excludeWebuiId && hostId) heldSid = wayBackOn(this.sidebar?._remoteHostState?.(hostId), backend, targetBackendId) || undefined;
     // B-f64b cure (主开发 11:47Z, as if a must): A ROW WHOSE LIVENESS IS NOT KNOWN YET IS NEVER STARTED UNASKED — a codex the person
     // runs in another terminal may be it (a second CLI on one transcript). Unattended or bulk (`stay`): nothing starts; a person's
     // own press: «still checking» is said first, and only a yes starts it
@@ -1701,6 +1704,7 @@ export function installSessionLifecycle(App, ctx = {}) {
   // accounts list (login-expiry's loginState), the usage route's logins (login-state's `since`), the host's verdicts — so
   // a pinned account that cannot serve is said IN THE RESUME BAR with its two doors, not by a create failing into a toast.
   _resumeAccountVerdict({ backend = 'claude', backendSessionId, hostId } = {}) {
+    if (hostId && wayBackOn(this.sidebar?._remoteHostState?.(hostId), backend, backendSessionId)) return { ok: true };   // B-fb3d: the press goes back into a running program, which no account is chosen for
     const acc = this._accounts || {};
     // no list yet (a fresh page) or a harness with no roster: no claim — the create stays the judge
     if (!backendFeatureCaps(backend).accounts || !backendSessionId || !(acc.accounts || []).length) return { ok: true };

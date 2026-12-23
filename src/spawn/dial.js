@@ -210,6 +210,15 @@ function dialLadder(c) {
                 }
                 return true;
               };
+              // A LOOK FOR A LIVING HOLDER (B-fb3d; dial-holds.js `find`) that lets nothing start, by its own words → true: the socket is answered
+              const heldSays = (k) => {
+                const no = (m) => { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...m })); return true; };
+                if (k && k.window) { return no({ code: 'resume-already-live', ...k.window, message: 'This conversation is already running in a live session — opening that instead of starting a second copy.' }); }
+                if (k && k.coming) { return no({ code: 'resume-in-flight', message: 'This conversation is already being resumed — its window opens when that finishes.' }); }
+                if (k && k.mayWrite) { return no(sweepBlock({ unproven: [k.mayWrite] }, h.name)); }
+                if (k && k.dark) { return no(holdDark(h.name)); }   // the machine answered; what this hub owes there, or a record it kept, could not be read
+                return k ? false : no({ code: 'keeper-probe-failed', message: `${h.name} isn’t responding — couldn’t verify whether this conversation is still running there. Retry in a moment.` });
+              };
   async function terminal() {
             // TERMINAL-on-dial (B-0d70): the device runs claude/codex in a
             // node-pty via the daemon's open-session, proxied through the
@@ -253,19 +262,13 @@ function dialLadder(c) {
                 // an end of that program is still out (a Terminate whose window went by itself meanwhile): waited for, and the window that waits says so (row B-ce17)
                 const wait = (o) => { try { ws.send(JSON.stringify({ type: 'create-waiting', reqId: data.reqId, what: 'end', waitsFor: h.name, ...o })); } catch { } };
                 const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, account: data.accountId || null, back, onWait: (ms) => wait(ms ? { ms } : { done: true }) });
-                const no = (m) => ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...m }));
-                if (k && k.refused) { no(k.refused); return; }   // refused by name for good (no shell on that Windows machine): its own words, never «retry in a moment»
-                if (k && k.window) { no({ code: 'resume-already-live', ...k.window, message: 'This conversation is already running in a live session — opening that instead of starting a second copy.' }); return; }
-                if (k && k.coming) { no({ code: 'resume-in-flight', message: 'This conversation is already being resumed — its window opens when that finishes.' }); return; }
-                if (k && k.mayWrite) { no(sweepBlock({ unproven: [k.mayWrite] }, h.name)); return; }
-                if (k && k.dark) { no(holdDark(h.name)); return; }   // the machine answered; what this hub owes there, or a record it kept, could not be read
-                if (!k) {
-                  ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, code: 'keeper-probe-failed',
-                    message: `${h.name} isn’t responding — couldn’t verify whether this conversation is still running there. Retry in a moment.` }));
-                  return;
-                }
+                if (k && k.refused) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...k.refused })); return; }   // refused by name for good (no shell on that Windows machine): its own words, never «retry in a moment»
+                if (heldSays(k)) return;
                 if (k.sid) { heldSid = k.sid; console.log(`[dial] the held terminal ${k.sid} runs ${data.resumeId.slice(0, 8)} — attaching, nothing started`); }
-                if (k.sid && back) { session._accountId = k.account; session._billingHow = null; session._authAtSpawn = null; }   // the program's own, as this hub has it on record, or not known: never this start's
+                if (k.sid && back) {   // the program's own account, as this hub has it on record, or not known; what else it runs with nobody has read: never this start's
+                  session._accountId = k.account; session._billingHow = null; session._authAtSpawn = null; session._valuesNotKnown = true;
+                  session._permissionMode = null; session._effort = null; session._modelOrigin = null; session._effortOrigin = null;
+                }
               }
               if (back && !heldSid) {
                 console.log(`[dial] no program there runs ${String(data.resumeId).slice(0, 8)} any more — the way back is refused, nothing started`);
@@ -398,6 +401,13 @@ function dialLadder(c) {
                   if (no) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...no })); return; }
                   if (k?.sid) { dialKeeperSid = k.sid; console.log(`[dial] live pipe session ${k.sid} holds ${data.resumeId.slice(0, 8)} — attaching instead of spawning a second writer`); }
                 } catch { }
+              }
+              // A TERMINAL OF THIS CONVERSATION THAT STILL RUNS THERE (B-fb3d) is not started beside, and the sweep below would END it: a chat that anybody asks for (the
+              // history window's Resume, a reply in For you, «Resume all», a wake) is refused by name. One whose end is owed is the sweep's, as before
+              if (!dialKeeperSid && data.resume && data.resumeId && !data.fork && dialBridge?.holds && /^[\w-]+$/.test(data.resumeId)) {
+                const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, look: true });
+                if (!(k && k.refused) && heldSays(k)) return;   // (no shell on that Windows machine: it holds no terminal either)
+                if (k && k.sid) { console.log(`[dial] the held terminal ${k.sid} runs ${data.resumeId.slice(0, 8)} — a chat beside it is refused, nothing started`); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...HOLD.heldRuns(h) })); return; }
               }
               if (!dialKeeperSid && (await sweepBeforeResume()) === null) return;   // never for a pipe-ATTACH (above, beside its text)
               try {

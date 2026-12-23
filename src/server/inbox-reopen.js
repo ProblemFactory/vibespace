@@ -17,6 +17,7 @@
  * a second device) waits for the first's answer and lands in the same session.
  */
 const { reopenCreate, conversationOfKey } = require('../inbox-reopen.js');
+const { HELD_RUNS } = require('../spawn/dial-hold.js');
 
 const WS_OPEN = 1;
 
@@ -122,6 +123,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
       return { ok: true, sessionId: err.existingId, already: true, conversation: spec.conversation };
     }
     const why = err ? String(err.unnamed || err.message || err.code || 'the create was refused') : 'the conversation did not start (no answer from the create)';
+    if (err && err.code === HELD_RUNS) { log(`[inbox-reopen] ${key}: not resumed — it still runs in a terminal on its paired machine`); return { ok: false, code: HELD_RUNS, why, i18n: err.i18n }; }   // B-fb3d (主开发 r16737): its code goes along, so that the asker says it in its own words
     log(`[inbox-reopen] ${key}: the resume failed — ${why.slice(0, 300)}`);
     if (err && err.code === require('../resume-line.js').STILL_RUNS) return { ok: false, code: err.code, why };   // (an automation's own start: a person's goes on with that program)
     return { ok: false, why, ...(err && err.i18n && err.i18n.key ? { i18n: err.i18n } : {}) };   // B-a5a4 follow-up r2: a sentence with a name keeps its key + params

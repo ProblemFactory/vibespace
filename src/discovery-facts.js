@@ -939,7 +939,7 @@ function heldProgramsOf(home, { sockDir = '/tmp', uid = typeof process.getuid ==
   let names = []; try { names = fs.readdirSync(root).filter((n) => HELD_SID.test(n)); } catch (e) { return e && e.code === 'ENOENT' ? { holds: [], left: 0 } : null; }
   const left = Math.max(0, names.length - HELD_MARKS_MAX);
   if (left) names = names.map((n) => [n, changed(n)]).sort((a, b) => b[1] - a[1]).slice(0, HELD_MARKS_MAX).map((x) => x[0]);
-  const linesOf = (f) => { let fd = null; try { fd = fs.openSync(f, 'r'); const b = Buffer.alloc(HELD_FILE_MAX); return b.toString('utf-8', 0, readExactSync(fd, b, 0, HELD_FILE_MAX, 0)).split('\n'); } catch { return []; } finally { if (fd !== null) fs.closeSync(fd); } };
+  const linesOf = (f) => { let fd = null; try { fd = fs.openSync(f, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0)); if (!fs.fstatSync(fd).isFile()) return []; const b = Buffer.alloc(HELD_FILE_MAX); return b.toString('utf-8', 0, readExactSync(fd, b, 0, HELD_FILE_MAX, 0)).split('\n'); } catch { return []; } finally { if (fd !== null) fs.closeSync(fd); } };
   const holds = [];
   for (const sid of names) {
     try {
@@ -1118,7 +1118,7 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
       matchedLocks.add(w.lock);
       // pid rides to the card so Terminate can reach killRemotePid (2.191.0
       // — without it the EXTERNAL card's confirm ended in a silent no-op)
-      sessions.push({ sessionId: jid, cwd: w.lock.cwd, status: 'remote-running', host: hostId, hostName: hostName, mtime: jm.mtime, pid: Number(w.lock.pid) || undefined, pidStart: lockStart(w.lock, startOf) || undefined, keeperSid: (keeperBySession.get(jid) || keeperBySession.get(w.lock.sessionId))?.sid, ...heldOf(w.lock) });
+      sessions.push({ sessionId: jid, cwd: w.lock.cwd, status: 'remote-running', host: hostId, hostName: hostName, mtime: jm.mtime, pid: Number(w.lock.pid) || undefined, pidStart: lockStart(w.lock, startOf) || undefined, keeperSid: (keeperBySession.get(jid) || keeperBySession.get(w.lock.sessionId))?.sid, ...(w.lock.sessionId === jid ? heldOf(w.lock) : {}) });   // …a lock matched by its transcript's end or time names another id: the press asks the machine for THIS one, and would hear of none
     }
     // Locks with no JSONL yet (brand-new session, nothing flushed): list by
     // the lock's own sessionId instead of dropping them (or, before this fix,

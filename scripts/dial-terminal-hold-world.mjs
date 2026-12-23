@@ -1,6 +1,6 @@
-// dial-terminal-hold-world.mjs — THE ONE SETUP of row B-fb3d's two fast suites (a fast row's ten seconds, 主开发 r15333; lane bl-paired-term, 2026-12-22):
+// dial-terminal-hold-world.mjs — THE ONE SETUP of row B-fb3d's three fast suites (a fast row's ten seconds, 主开发 r15333; lane bl-paired-term, 2026-12-22):
 // test-dial-terminal-hold (①–③: the holder's texts, the attach, the wrapper) and test-dial-terminal-owed (④–⑥: what is owed, a Resume's ladder,
-// Terminate) import it. Every line below is test-dial-terminal-hold's own setup, moved word for word, and the attach's `key` and `size` since; the folder and the copies carry the running
+// Terminate) import it, and since 主开发 r16737 test-dial-terminal-back (⑦, ⑧: the way back, no start beside a running program). Every line below is test-dial-terminal-hold's own setup, moved word for word, and the attach's `key` and `size` since; the folder and the copies carry the running
 // suite's own name. Each suite builds its own, in its own process. NOT a test-*.mjs on purpose: the tier census would demand a tier.
 import { scratchDir } from './scratch.mjs';   // FIRST (§113): the re-home before any of this suite's code
 import fs from 'node:fs';

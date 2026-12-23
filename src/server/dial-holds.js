@@ -25,8 +25,9 @@
  * its way, a record or a folder that cannot be read) is no such ask: it keeps the quick pace for as long as it lasts, for the other ends owed
  * there too. A PROGRAM NOBODY CAN JUDGE (it answers UNREAD or NOBIRTH: which process it is cannot be made sure, so no signal is ever sent;
  * 主开发 r16712 / r16717): after QUICK_TRIES such answers in a row, over the time the clock takes for them, the person is told ONCE a program, by a
- * notice in For you, that only a person can end it there; the clock stops asking after SLOW_TRIES asks more at the slow pace, and a dial-in, an unlock or a
- * new end owed there asks again; what is owed for longer than KEEP_GONE_MS goes, said in the journal (a Resume beside it stays refused by
+ * notice in For you, that only a person can end it there; the clock stops asking after SLOW_TRIES asks more at the slow pace (never before that
+ * program's own QUICK_TRIES: the machine's asks may have been another answer's), and a dial-in, an unlock or a
+ * new end owed there asks again; what is owed for longer than KEEP_GONE_MS goes, said to the person if it was not yet, and in the journal (a Resume beside it stays refused by
  * the look itself). IT GOES on the machine's own answer, and when a window holds that program again (`take`: owed again where that window did not open).
  * A MACHINE REMOVED from this hub is not asked and has no clock; what it is owed stays, and what a window leaves there is owed as anywhere: its
  * device id is the name a person typed, so paired again under that name it is the same machine, with the same program on it (another machine given
@@ -253,7 +254,7 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
     if (had.length) taken.set(String(sid), back);
     if (!(await forget(sid, deviceId))) { await back(); return null; }
     if (had.length) { const h = machineOf(deviceId); if (h) noticeOver(h.id); }
-    if (had.length) { const t = setTimeout(() => { if (!windowOf(sid)) back(); else if (taken.get(String(sid)) === back) taken.delete(String(sid)); }, retryMs); t.unref?.(); }
+    if (had.length) { const t = setTimeout(() => { if (!windowOf(sid)) back(); else if (taken.get(String(sid)) === back) { taken.delete(String(sid)); untell(String(sid)); } }, retryMs); t.unref?.(); }
     return back;
   }
 
@@ -300,29 +301,31 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
 
   const unjudged = new Map();   // holder → a program nobody can judge: { n: such answers in a row, at: the first one's time, hostId, still: the clock asks no more for it }
   const INBOX_KEY = 'machines', itemOf = (sid) => `held-unjudged:${sid}`;   // the tray's jump lands on Manage Agents → Machines, as a machine's other notices
-  /** said ONCE a program: the tray's own list knows whether it was ever filed (a person's ✕ stays final, a hub restart changes nothing) */
+  /** said ONCE a program: the tray's own list knows whether it was ever filed (a person's ✕ stays final, a hub restart changes nothing) → is it said now */
   function tell(sid, h, pid) {
-    const t = userTodos; if (!t || typeof t.add !== 'function') return;
-    if (t.isHeldUnread?.()) { t.whenRead?.(() => { if (unjudged.has(sid)) tell(sid, h, pid); }, 'a program on a paired machine that cannot be judged'); return; }
-    if (t.filedEver(INBOX_KEY, itemOf(sid))) return;
+    const t = userTodos; if (!t || typeof t.add !== 'function') return true;
+    if (t.isHeldUnread?.()) { t.whenRead?.(() => { if (unjudged.has(sid)) tell(sid, h, pid); }, 'a program on a paired machine that cannot be judged'); return false; }
+    if (t.filedEver(INBOX_KEY, itemOf(sid))) return true;
     const name = nameOf(sid), text = name && name !== PLAIN_NAME ? { key: UNJUDGED_KEY, params: { name: String(name), machine: h.name } } : { key: UNJUDGED_PLAIN_KEY, params: { machine: h.name } };
     const detail = [{ key: UNJUDGED_WHY_KEY }, ...(pid ? [{ key: UNJUDGED_PID_KEY, params: { pid: String(pid) } }] : [])];
     const fill = (w) => w.key.replace(/\{(\w+)\}/g, (m, k) => (w.params && w.params[k] !== undefined ? w.params[k] : m));
-    try { t.add(INBOX_KEY, { origin: 'machines', kind: 'notice', urgency: 'normal', by: 'agent', sessionName: 'Machines', text: fill(text), detail: detail.map(fill).join('\n'), i18n: { text, detail }, itemKey: itemOf(sid) }); log(`${sid}: nobody can judge its program on ${h.id} — said in For you, once`); }
-    catch (e) { log(`${sid}: that nobody can judge its program could not be said in For you: ${(e && (e.code || e.name)) || 'error'}`); }
+    try { t.add(INBOX_KEY, { origin: 'machines', kind: 'notice', urgency: 'normal', by: 'agent', sessionName: 'Machines', text: fill(text), detail: detail.map(fill).join('\n'), i18n: { text, detail }, itemKey: itemOf(sid) }); log(`${sid}: nobody can judge its program on ${h.id} — said in For you, once`); return true; }
+    catch (e) { log(`${sid}: that nobody can judge its program could not be said in For you: ${(e && (e.code || e.name)) || 'error'}`); return false; }
   }
-  /** it is over there: the notice is settled */
+  /** it is over there, or a window holds it again, or it is kept for a Resume: the notice is settled */
   function untell(sid) {
     unjudged.delete(sid);
-    const t = userTodos; if (!t || typeof t.forSession !== 'function' || t.isHeldUnread?.()) return;
+    const t = userTodos; if (!t || typeof t.forSession !== 'function') return;
+    if (t.isHeldUnread?.()) { t.whenRead?.(() => { if (!unjudged.has(sid)) untell(sid); }, 'the notice of a program on a paired machine that is settled'); return; }
     try { for (const i of t.forSession([INBOX_KEY]) || []) if (i && i.itemKey === itemOf(sid) && i.status === 'open') t.setStatus(i.id, 'done', 'agent'); } catch (e) { log(`${sid}: its notice was not settled: ${(e && (e.code || e.name)) || 'error'}`); }
   }
   /** one more answer that judges nothing → is this end let go now: owed for longer than KEEP_GONE_MS (an age that could not be read keeps it) */
   async function notJudged(row, h, a) {
     const u = unjudged.get(row.sid) || { n: 0, at: Date.now(), hostId: h.id, still: false }; unjudged.set(row.sid, u); u.n++;
     if (u.n >= QUICK_TRIES && Date.now() - u.at >= (QUICK_TRIES - 1.5) * retryMs) tell(row.sid, h, a.pid);   // half a pace less: a clock may ring a moment early
-    if ((tries.get(h.id) || 0) >= QUICK_TRIES + SLOW_TRIES && !u.still) { u.still = true; log(`${row.sid}: nobody can judge its program on ${h.id} — the clock asks no more; the next dial-in does`); }
+    if (u.n >= QUICK_TRIES && (tries.get(h.id) || 0) >= QUICK_TRIES + SLOW_TRIES && !u.still) { u.still = true; log(`${row.sid}: nobody can judge its program on ${h.id} — the clock asks no more; the next dial-in does`); }
     const at = await row.since(); if (!(at && Date.now() - at > KEEP_GONE_MS)) return false;
+    if (!tell(row.sid, h, a.pid)) return false;   // never let go unsaid: a machine that was away for the thirty days answers for the first time now
     await row.done(); unjudged.delete(row.sid); log(`${row.sid}: its end was owed for 30 days and nobody can judge its program on ${h.id} — let go`);
     return true;
   }
@@ -365,7 +368,7 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
       if (barred.get(hostId)?.has(refusedEnd(row.sid, row.by))) continue;   // refused there already: this look is another end's, and an ask is one more refusal on the notice
       if (unjudged.get(row.sid)?.still) continue;   // its asks by the clock are used up: this look is another end's
       const { a, refused, again } = await askStop(hostId, row.sid, { connectMs: 15000, by: row.by, unfound: row.unfound });
-      if (HOLD.stopped(a) || (a && a.answer === 'KEPT')) { await row.done(a.answer === 'KEPT'); log(`${row.sid}: its owed end is done on ${hostId} (${a.answer})`); continue; }
+      if (HOLD.stopped(a) || (a && a.answer === 'KEPT')) { await row.done(a.answer === 'KEPT'); if (a.answer === 'KEPT') untell(row.sid); log(`${row.sid}: its owed end is done on ${hostId} (${a.answer})`); continue; }
       log(`${row.sid}: still owed on ${hostId} (${a ? a.answer : 'no answer'})`);
       if (a && UNJUDGED.includes(a.answer)) { if (await notJudged(row, h, a)) continue; } else if (a) unjudged.delete(row.sid);   // judged now: a later doubt is counted anew
       if (again && !unjudged.get(row.sid)?.still) later(hostId);
@@ -506,9 +509,11 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
    * `back` (主开发 r16717): THE WAY BACK, a press on the card of that very program, which named its holder. Nothing is ended for it and nothing may be
    * started after it: a living holder of this conversation is met whatever account it runs on, and whatever end was owed it (a person goes back
    * to it: `take` lets that end go); {} says that there is none any more.
+   * `look`: THE CHAT'S QUESTION before its writer sweep, which would end such a program: { sid } a living one that a window could be opened on and whose end
+   * nobody asked for, whatever account it runs on (the chat is refused); {} none, or one that is to end: the sweep's. Nothing is ended for it.
    */
-  async function find(hostId, conversationId, { by = 'system:spawn', backend = 'claude', account = null, back = null, waited = false, onWait = null, settled = false } = {}) {
-    const again = (more) => find(hostId, conversationId, { by, backend, account, back, waited, onWait, settled, ...more });
+  async function find(hostId, conversationId, { by = 'system:spawn', backend = 'claude', account = null, back = null, look = false, waited = false, onWait = null, settled = false } = {}) {
+    const again = (more) => find(hostId, conversationId, { by, backend, account, back, look, waited, onWait, settled, ...more });
     try {
       const h = hosts.get(hostId);
       for (const w of bridge?.goneNow?.(h.deviceId) || []) await oweGone(w);
@@ -543,7 +548,8 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
       // what cannot be read just now may name them: the folder of owed ends any of them (none is met again either), a kept record its own holder — as one on
       // this account, as one of this hub. One no client can reach is ended all the same
       const found = [...r.live, ...r.noid.filter((sid) => !windowOf(sid))], notKnown = (sids) => { const sid = sids.find((x) => r.pids[x]); return sid ? { mayWrite: r.pids[sid] } : { dark: true }; };
-      if (due.unread && found.length) return notKnown(found);
+      const near = look ? [...r.live, ...r.lost] : found; if (due.unread && near.length) return notKnown(near);
+      if (look) { const sid = r.live.find((x) => !over(x)), lost = r.lost.find((x) => !over(x)); return sid ? { sid } : lost ? mayWrite(lost) : {}; }
       const met = back ? r.live.find((sid) => sid === back) || r.live[0] : r.live.find((sid) => !over(sid) && runsOnIt(sid));
       if (met) return { sid: met, ...(back ? { account: ranOn.has(met) ? ranOn.get(met).account : (left.find(({ m }) => m.keeperSid === met) || { m: {} }).m.accountId || null } : {}) };
       if (back) return r.lost.length ? mayWrite(r.lost[0]) : {};   // it lives there and no client can reach it: said as that

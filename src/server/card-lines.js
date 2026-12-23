@@ -508,6 +508,7 @@ const SESSION_NO_CARD = [
   ["_typedModel", "a model word and a count of turns"],
   ["_undeliveredActs", "a yes or no"],
   ["_userInputAt", "a time in ms"],
+  ["_valuesNotKnown", "a yes or no"],
   ["_vaultWait", "a time in ms"],
   ["_vcs", "a vcs kind, branch, path and time"],
   ["_wallProbeTimer", "a timer handle"],

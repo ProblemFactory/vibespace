@@ -407,6 +407,7 @@ function sessionFromMeta(meta, transportFacts) {
     _modelOrigin: meta.modelOrigin || null, _effortOrigin: meta.effortOrigin || null, // B-6b6d: the spawn's model/effort ORIGIN survives a restart (else the panel's honest row degrades to a guess)
     _savedAtStart: meta.savedAtStart && typeof meta.savedAtStart === 'object' ? meta.savedAtStart : null, // 主开发 r15096: what was saved with the conversation as this run began (its restart compares; a record from before: not known)
     _startedByKey: typeof meta.startedByKey === 'boolean' ? meta.startedByKey : null, // 主开发 r16359: did an automation key start this run (a record from before: not known)
+    _valuesNotKnown: meta.valuesNotKnown === true, // B-fb3d: this window went back into a program that ran already: what it runs with is not known (its restart takes what is saved)
     _picks: meta.picks && typeof meta.picks === 'object' ? meta.picks : { saved: true }, // 主开发 r15027: the stated picks it still owes, or that none are owed; a record from before that rule owes nothing (r15159: what it was born with may be a default, and a default is never saved)
     _outputStyle: meta.outputStyle || null, // 2.369.58: the chip must not report "default" for a session really running a style
     // B-437e U1: the files switch AS THE RUNNING CLI STARTED WITH IT (its start's facts, kept in the meta) — kept as stored and read

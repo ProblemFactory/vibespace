@@ -308,6 +308,27 @@ console.log('⑨ the wake\'s hand-over carries the wait for a session on a paire
   I.srv.close();
 }
 
+console.log('⑨b a wake whose conversation still runs in a terminal of its machine: refused by that name, once, its words kept');
+{
+  // row B-fb3d (主开发 r16737 (3)): the create refuses a chat beside that terminal (test-dial-terminal-back), and the reopen hands the refusal's code on. Here the REAL start (src/server/delivery-wake.js) over the
+  // real park and the real line: the wake ends by that name, the words wait, the row can say why, and no clock asks again
+  const WK = require(path.join(REPO, 'src/server/delivery-wake.js')), RL = require(path.join(REPO, 'src/server/resume-line.js')), no = require(path.join(REPO, 'src/spawn/dial-hold.js')).heldRuns({ id: 'h-1', name: 'box-p', deviceId: 'd-1' });
+  const run = async (tag, X, mod = WK) => {
+    const R = rig(tag); let reopens = 0;
+    const orch = mod.create({ resumeLine: RL.createResumeLine({ start: (e) => e.payload.run(e), log: () => { } }), getStashHandover: () => R.view, now: () => R.c.now,
+      seams: { keyOf: (cid) => ({ sessionKey: `claude:${cid}` }), factsOf: async () => ({ goal: 'none', timerMark: null, queue: 0, mode: 'chat', cwd: '/w', hostId: 'h-1', kept: true, stopReason: 'dead-socket-at-boot', stoppedAt: R.c.now - 60e3, endedBy: null, accountId: null }),
+        heldAccountOf: () => null, configAccountOf: () => null, isArchived: () => false, rowOf: () => ({ headless: true, resumeContinues: 'goal' }), reopen: async () => { reopens++; return { ok: false, code: no.code, why: no.message }; }, sessionStands: () => false, noteResumed() { }, markPosting() { }, markResumed() { }, inboxOf: () => ({ open: false }), noteLateWake() { } },
+      spendGuard: { authorize: () => ({ ok: true }) }, identityOf: () => ({ key: 'slot-1', name: 'Personal' }), quotaVerdictFor: () => ({ usable: true }), usageCacheKeyFor: () => 'k-1', jobGrantOf: () => ({ granted: false, by: null }), sleep: async () => { }, log: (...a) => R.logs.push(a.join(' ')) });
+    R.deliver.registerEndedWake((cid, e) => orch.onEndedWake(cid, e)); await R.result(X, 'nightly report finished');
+    for (let i = 0; i < 4; i++) { await R.fire(); R.c.now += 3600e3; }
+    return { reopens, owed: R.deliver.endedEntries(X).length, stash: R.deliver.stashCount(X), posts: R.posts, charged: R.spend.note, ends: R.wakes.filter((w) => w.cid === X).map((w) => [w.outcome, w.code]), row: (R.view.waitingAll()[X] || {}).code, said: R.logs.some((l) => l.includes(no.message)) };
+  };
+  const g = await run('held-running', CID(34)), WSRC = fs.readFileSync(path.join(REPO, 'src/server/delivery-wake.js'), 'utf8');
+  ok(g.reopens === 1 && g.owed === 0 && g.stash >= 1 && g.posts === 1 && g.charged === 0 && JSON.stringify(g.ends) === '[["failed","held-running"]]' && g.row === 'held-running' && g.said, 'one try, also hours later; nothing charged; the words wait, the row names the reason and the journal has the sentence', g);
+  const x = await run('held-running-red', CID(35), mutantCopies('peer-state-held-mute', REPO).load('src/server/delivery-wake.js', anchored(WSRC, "...(r && r.code === 'held-running' ? { code: r.code } : {}), ", '', 'held-mute'), 'held-mute'));
+  ok(x.reopens === 1 && JSON.stringify(x.ends) === '[["failed",null]]' && x.row !== 'held-running', '⑨b RED CONTROL (the name dropped, a copy): the row can only say that the resume failed', x);
+}
+
 console.log('⑩ the device agent runs THESE bodies; an unreadable registry is unknown, never «nothing lives» (round w00h341sv)');
 {
   const ASRC = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8');

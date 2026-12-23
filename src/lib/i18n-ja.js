@@ -19430,4 +19430,7 @@ export default {
   "The program of a closed terminal may still run on {machine}, and VibeSpace cannot end it": "閉じたターミナルのプログラムが {machine} でまだ動いている可能性がありますが、VibeSpace からは終了できません",
   "VibeSpace cannot make sure which process it is, so it does not end it. Only you can end it there.": "どのプロセスか確かめられないため、VibeSpace は終了させません。そのマシン上で終了できるのはあなただけです。",
   "It was started as process {pid}; check that this is still that program before you end it.": "起動時のプロセス番号は {pid} です。終了する前に、その番号が今もそのプログラムのものか確かめてください。",
+  "This conversation still runs in a terminal on {machine}, so nothing was started. Go back into it with “Resume in Terminal” on its card, or terminate it there first.": "{machine} のターミナルでこの会話がまだ動いているため、何も起動していません。カードの「ターミナルで再開」でそのターミナルに戻るか、先にそこで終了してください。",   // row B-fb3d (主开发 r16737): a chat beside it is refused (src/spawn/dial-hold.js)
+  "This conversation still runs in a terminal on another machine, so nothing was started. Go back into it with “Resume in Terminal” on its card, or terminate it there first.": "別のマシンのターミナルでこの会話がまだ動いているため、何も起動していません。カードの「ターミナルで再開」でそのターミナルに戻るか、先にそこで終了してください。",
+  "it still runs in a terminal on its machine — the words wait until somebody goes back into it": "自分のマシンのターミナルでまだ動いています——誰かがそのターミナルに戻るまで、言葉は待っています",
 };

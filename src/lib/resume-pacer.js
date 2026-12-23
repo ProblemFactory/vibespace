@@ -25,6 +25,10 @@ export const unknownRowOf = (rows, backend, id) => (rows || []).find((s) => live
  *  still holds, else null. A press then goes back into that program (resumeSession `heldSid`): it attaches, starts nothing and names no account */
 export const wayBackOf = (s) => (s && s.status === 'external' && s.host && typeof s.heldSid === 'string' && s.heldSid) || null;
 
+/** …for a door that holds a conversation's id and no row (the history window's Resume, «Resume all», a kept row): `host` = that machine's list as this page last
+ *  read it. Every resume goes the way back where that list names a holder: a start beside it is refused by the hub */
+export const wayBackOn = (host, backend, id) => { const s = ((host && host.sessions) || []).find((x) => x && x.status === 'remote-running' && typeof x.heldSid === 'string' && x.heldSid && (x.backend || 'claude') === (backend || 'claude') && (x.backendSessionId || x.sessionId) === id); return s ? s.heldSid : null; };
+
 /** ENTER ON A ROW OF THE Ctrl+K PALETTE, by what the row is (主开发 r16717). A RUNNING PROGRAM IS NEVER STARTED BESIDE: that start's writer sweep would end
  *  it. A session of this hub or a tmux pane is opened; a program that its paired machine still holds is gone back to; one that runs elsewhere, or
  *  whose machine did not tell (an older agent), is said and nothing starts; only a stopped one is resumed */

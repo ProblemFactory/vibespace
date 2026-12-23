@@ -775,6 +775,26 @@ console.log('§8b the ROUTE with a reopen dep');
   ok(r3.status === 409 && r3.json.code === 'not_chat' && r3.json.reopened === true && r3.json.sessionId === 'reo-term' && H.userTodos.get(it3.id).status === 'open', 'reopened but the SENDER refused ⇒ its code + reopened:true + sessionId (the page opens it), the item still open', r3.json);
   H.userTodos.stop(); H.userTodos.flush();
 }
+{
+  // row B-fb3d (主开发 r16737 (2)): A REPLY TO A CONVERSATION WHOSE TERMINAL STILL RUNS ON A PAIRED MACHINE. The hub's create refuses the chat by name (its own legs: test-dial-terminal-back); here that very
+  // refusal through the REAL reopen, the REAL route, the REAL list and the page's REAL send: the item stays open and unanswered, the words stay in the box, the sentence stands where the person pressed
+  const no = require(path.join(REPO, 'src/spawn/dial-hold.js')).heldRuns({ id: 'dial-m1', name: 'desk', deviceId: 'dev-1' }), OPS = require(path.join(REPO, 'src/server/conversation-ops.js')), active = new Map(); let asked = 0;
+  const ops = OPS.forDeps({ handleCreate: async (ws, data) => { asked++; ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...no })); }, activeSessions: active });
+  const road = require(path.join(REPO, 'src/server/inbox-reopen.js')).create({ getOpenConversation: () => (spec, by, o) => ops.openConversation(spec, by, o), activeSessions: active, discover: async () => ({ cwd: '/srv/u', host: 'dial-m1', name: 'x' }), keptOf: async () => null, log() { } });
+  const H = harness(undefined, { reopen: (item, o) => road.reopen(item, o) }), item = H.userTodos.add('claude:ended-12', { origin: 'agent', text: 'Ship it?' }), WORDS = 'yes — ship after the tests\nand tell me when';
+  const press = async (src) => {
+    const i = src.indexOf('  const postReply = async ('), code = src.slice(i, src.indexOf('\n  };', i) + 5), drafts = new Map([[item.id, WORDS]]), failures = new Map(), said = [];
+    const send = new Function('app', 'fetchJson', 'replyFailures', 'drafts', 'pictures', 'pressed', 'openReopened', 'dropSentPictures', 'refusedMoved', 'movedWords', 'pictureRefusalText', 'i18nParams', 't', 'showToast', `${code}\nreturn postReply;`)(
+      {}, async (url, o) => (await H.callAsync(item.id, JSON.parse(o.body))).json, failures, drafts, new Map(), () => { }, () => { throw new Error('no window to open'); }, () => { }, () => { }, () => '', () => '', (x) => x.params, (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && p[k] !== undefined ? p[k] : m)), (m) => said.push(m));
+    const sent = await send(item.id, WORDS), now = H.userTodos.get(item.id);
+    return { sent, box: drafts.get(item.id) || null, note: failures.get(item.id) || null, said, status: now.status, reply: now.reply || null };
+  };
+  const UA = read('src/lib/user-todos-actions.js'), r = await press(UA), red = await press(anchored(UA, "    replyFailures.set(id, { code: (r && r.code) || 'unreachable', why });\n", "    replyFailures.set(id, { code: (r && r.code) || 'unreachable', why }); drafts.delete(id);\n", 'the words dropped at a refusal'));
+  ok(asked === 2 && r.sent === false && r.box === WORDS && r.status === 'open' && r.reply === null, 'A REPLY REFUSED BECAUSE THE TERMINAL STILL RUNS THERE: read back after the refusal, the words are in the box, every one; the item is open and unanswered', r);
+  ok(r.note && r.note.code === 'resume_failed' && r.note.why === no.message && r.said.length === 1 && r.said[0].endsWith(no.message), '…and the sentence stands at the box it was pressed in, and once as a toast: where it runs, and the way back', { note: r.note, said: r.said });
+  ok(red.sent === false && red.box === null, 'RED (the box emptied at a refusal, a copy of the page\'s send): the words are gone', red);
+  H.userTodos.stop(); H.userTodos.flush();
+}
 console.log('§8c the ORCH reopener over a recording create');
 {
   const IR = require(path.join(REPO, 'src/server/inbox-reopen.js'));

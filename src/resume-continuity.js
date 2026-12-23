@@ -195,9 +195,9 @@ function savedByHub(note, id, config) {
   return next;
 }
 
-/** What a live session runs with, as the hub holds it now → the note, or null (no session; a record the hub could not read). */
+/** What a live session runs with, as the hub holds it now → the note, or null (no session; a record the hub could not read; a run whose values it never knew). */
 function runValuesOf(s) {
-  if (!s || typeof s !== 'object' || s._metaUnread) return null;
+  if (!s || typeof s !== 'object' || s._metaUnread || s._valuesNotKnown === true) return null;   // (B-fb3d: it went back into a program that ran already, and nobody has read what that one runs with)
   const word = (v) => (typeof v === 'string' && v ? v : null);
   return {
     backend: word(s.backend) || 'claude', ids: [s.claudeSessionId, s.backendSessionId].filter((x) => word(x)),
@@ -220,6 +220,7 @@ function keptRunValues(meta, { id = '', at = 0 } = {}) {
   if (meta.webuiSessionId !== id) return no('the record kept is another run\'s');
   const made = Number(meta.createdAt) || 0, minted = Number((/^sess-\d+-(\d+)$/.exec(id) || [])[1]) || 0;
   if (at ? made !== at : !minted || made < minted) return no('the record kept has another start');
+  if (meta.valuesNotKnown === true) return no('it had gone back into a program that ran already, and nobody read what that one ran with');   // B-fb3d
   if (!('permissionMode' in meta)) return no('its record does not say what it ran with');   // (an older one, or of a run whose own record could not be read)
   return { run: runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _permissionMode: meta.permissionMode, _effort: meta.effort, _effortOrigin: meta.effortOrigin,
     _accountId: meta.accountId, name: meta.name, _nameExplicit: meta.nameExplicit === true, _savedAtStart: meta.savedAtStart, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _openedMode: meta.openedMode }) };

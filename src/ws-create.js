@@ -2358,6 +2358,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             effort: session._effort || null,
             modelOrigin: session._modelOrigin || null, // B-6b6d: which fact the spawn's model/effort came from — a restart must not turn an honest
             effortOrigin: session._effortOrigin || null, // "this conversation's own value" row into a guess
+            valuesNotKnown: session._valuesNotKnown === true || undefined, // B-fb3d: …or that nobody has read what it runs with (the way back into a running program)
             startedByKey: typeof session._startedByKey === 'boolean' ? session._startedByKey : undefined, // r16359: …and whether a key started it
             savedAtStart: session._savedAtStart || null, // r15096: …kept in the record, so a hub restart in between knows it (boot-restore)
             picks: session._picks,   // 主开发 r15027: what the conversation still owes of its stated picks, or that none are owed (a restart of the hub asks again)
@@ -2514,6 +2515,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 effort: session._effort || null,
                 modelOrigin: session._modelOrigin || null,
                 effortOrigin: session._effortOrigin || null,
+                valuesNotKnown: session._valuesNotKnown === true || undefined,
                 startedByKey: typeof session._startedByKey === 'boolean' ? session._startedByKey : undefined,
                 savedAtStart: session._savedAtStart || null,
                 outputStyle: session._outputStyle || null,

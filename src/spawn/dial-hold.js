@@ -398,6 +398,13 @@ function parseFind(stdout) {
 
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 const HELD_GONE_KEY = i18nKey('No program on {machine} runs this conversation any more; nothing was started. Resume it again to start it.');
+const HELD_RUNS_KEY = i18nKey('This conversation still runs in a terminal on {machine}, so nothing was started. Go back into it with “Resume in Terminal” on its card, or terminate it there first.');
+const HELD_RUNS_UNNAMED_KEY = i18nKey('This conversation still runs in a terminal on another machine, so nothing was started. Go back into it with “Resume in Terminal” on its card, or terminate it there first.');
+/** a chat asked for beside the terminal of the same conversation that still runs there: its writer sweep would end that program */
+const HELD_RUNS = 'held-running';
+const heldRuns = (h) => { const n = givenName(h); return n ? { code: HELD_RUNS, message: HELD_RUNS_KEY.replace(/\{machine\}/g, () => n), i18n: { key: HELD_RUNS_KEY, params: { machine: n } } } : { code: HELD_RUNS, message: HELD_RUNS_UNNAMED_KEY, i18n: { key: HELD_RUNS_UNNAMED_KEY, params: {} } }; };
+/** a machine's name where it is one a person gave → else null: a record made without a name wears the pairing's own id, and no sentence says an id */
+const givenName = (h) => { const n = h && typeof h.name === 'string' ? h.name.trim() : ''; return n && n !== h.id && n !== `host-dial-${h.deviceId}` && !(n === h.deviceId && /^grad-/.test(n)) ? n : null; };
 /** THE WAY BACK (主开发 r16712 / r16717): a create that names a holder (`heldSid`: the press on the card of a terminal that still runs on its paired
  *  machine) only attaches. → null: no such create · { sid } · { sid: null }: it is no resume of a terminal on a paired machine, or names no
  *  holder — refused as heldGone, never taken for a plain start */
@@ -406,4 +413,4 @@ const wayBackOf = (data, { dial = false } = {}) => (!data || data.heldSid == nul
 /** …and its refusal where no program of that conversation is met there any more */
 const heldGone = (machine) => ({ code: 'held-gone', message: HELD_GONE_KEY.replace(/\{machine\}/g, () => String(machine)), i18n: { key: HELD_GONE_KEY, params: { machine: String(machine) } } });
 
-module.exports = { wayBackOf, heldGone, startSpec, againSpec, stopSpec, stopOf, findSpec, parseStop, parseFind, stopped, sidOk, WORDS, HELD_WORD, UNREAD_WORD, EXIT_ENDED, EXIT_CLIENT_LOST, EXIT_NO_ROAD, OVER, overOf, _texts: { LAUNCH, START, AGAIN, STOP, FIND, INNER } };
+module.exports = { wayBackOf, heldGone, heldRuns, givenName, HELD_RUNS, startSpec, againSpec, stopSpec, stopOf, findSpec, parseStop, parseFind, stopped, sidOk, WORDS, HELD_WORD, UNREAD_WORD, EXIT_ENDED, EXIT_CLIENT_LOST, EXIT_NO_ROAD, OVER, overOf, _texts: { LAUNCH, START, AGAIN, STOP, FIND, INNER } };
