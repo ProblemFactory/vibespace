@@ -20,7 +20,7 @@
 //      every hello (one installed later is seen at the next link); an old agent's hub-side probe judges the same way; the
 //      Files refusals travel as CODES the client words (zh / ja); du's bound and a cross-drive move say what is left where.
 import { endDaemonsAndWait, scratchDir } from './scratch.mjs';
-import { PI } from './lib/ends-by-identity.mjs';   // B-a2fc slice A3: an agent's own birth record, read as the process it names
+import { agentBirth, PI } from './lib/ends-by-identity.mjs';   // B-a2fc slice A3: an agent's own birth record, read as the process it names
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -527,8 +527,7 @@ else {
 console.log('§8 every agent this suite started ends with it');
 {
   const roots = fs.readdirSync(SCR).filter((n) => n.startsWith('root-')).map((n) => path.join(SCR, n, 'state'));
-  const bornOf = (st) => { try { const b = JSON.parse(fs.readFileSync(path.join(st, 'agentd.birth'), 'utf8')); return PI.identityFromToken(Number(b.pid), String(b.start || ''), String(b.boot || '')); } catch { return null; } };
-  const born = roots.map(bornOf).filter(Boolean), old = roots.filter((st) => !bornOf(st) && fs.existsSync(path.join(st, 'agentd.pid'))).map((st) => Number(fs.readFileSync(path.join(st, 'agentd.pid'), 'utf8')));
+  const born = roots.map(agentBirth).filter(Boolean), old = roots.filter((st) => !agentBirth(st) && fs.existsSync(path.join(st, 'agentd.pid'))).map((st) => Number(fs.readFileSync(path.join(st, 'agentd.pid'), 'utf8')));
   const standing = born.filter((id) => PI.aliveIdentity(id) === true);
   ok(standing.length > 0, `RED CONTROL: before the end, ${standing.length} of the ${born.length} agents the roots' birth records name still run`);
   const end = endDaemonsAndWait(SCR), left = born.filter((id) => PI.aliveIdentity(id) === true).length, oldMissed = old.filter((n) => !end.pids.includes(n));

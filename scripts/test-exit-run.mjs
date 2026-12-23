@@ -51,7 +51,7 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { judgeInChild } from './work-meter.mjs';
 import { scratch, stampScratchRun, anchored, endDaemonsAndWait } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { PI } from './lib/ends-by-identity.mjs';   // B-a2fc slice A3: an agent's own birth record, read as the process it names
+import { agentBirth, PI } from './lib/ends-by-identity.mjs';   // B-a2fc slice A3: an agent's own birth record, read as the process it names
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const XS = require(path.join(REPO, 'src/exit-shell.js'));
@@ -1728,7 +1728,7 @@ await section('§9c lane win-run-hide-console: the device\'s decoding and its ch
 });
 
 await section('§12 every agent this suite started ends with it (B-a2fc slice A3): each judged by its OWN birth record (<root>/state/agentd.birth: number, start, boot)', async () => {
-  const born = fs.readdirSync(SCR).filter((n) => n.startsWith('root-')).map((n) => { try { const b = JSON.parse(fs.readFileSync(path.join(SCR, n, 'state', 'agentd.birth'), 'utf8')); return PI.identityFromToken(Number(b.pid), String(b.start || ''), String(b.boot || '')); } catch { return null; } }).filter(Boolean);
+  const born = fs.readdirSync(SCR).filter((n) => n.startsWith('root-')).map((n) => agentBirth(path.join(SCR, n, 'state'))).filter(Boolean);
   const stand = () => born.filter((id) => PI.aliveIdentity(id) === true), before = stand();
   ok(before.length > 0, `RED CONTROL: before the end, ${before.length} of the ${born.length} agents the roots' birth records name still run (each leg's stop() closed a link, never an agent)`);
   const end = endDaemonsAndWait(SCR);

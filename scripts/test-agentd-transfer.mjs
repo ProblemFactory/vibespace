@@ -23,7 +23,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, stampScratchRun, endDaemonsAndWait } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { PI } from './lib/ends-by-identity.mjs';   // B-a2fc slice A3: the agent's own birth record, read as the process it names
+import { agentBirth, PI } from './lib/ends-by-identity.mjs';   // B-a2fc slice A3: the agent's own birth record, read as the process it names
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const E = require(path.join(REPO, 'src/exit-reach.js'));
@@ -211,7 +211,7 @@ await section('⑥ never a shell: the agent spawned nothing during any transfer'
 try { dm.stop(); } catch { }
 // THE AGENT ENDS WITH THE SUITE (B-a2fc slice A3): judged by its OWN birth record (<root>/state/agentd.birth: its number, its start, its boot)
 {
-  const agent = (() => { try { const b = JSON.parse(fs.readFileSync(path.join(root, 'state', 'agentd.birth'), 'utf8')); return PI.identityFromToken(Number(b.pid), String(b.start || ''), String(b.boot || '')); } catch { return null; } })();
+  const agent = agentBirth(path.join(root, 'state'));
   const stands = () => !!agent && PI.aliveIdentity(agent) === true;
   ok(stands(), 'RED CONTROL: after dm.stop() the agent its root\'s birth record names still runs (stop closes the link, never the agent)');
   const end = endDaemonsAndWait(SCR);

@@ -392,7 +392,7 @@
   },
   "scripts/test-pair-dialog-ui.mjs": {
    "kind": "not-a-start",
-   "why": "its root-handed start runs the agent once in its one-shot --write-policy mode (spawnSync, line 610), which writes the list and returns"
+   "why": "its root-handed start runs the agent once in its one-shot --write-policy mode (spawnSync), which writes the list and returns"
   },
   "scripts/test-path-field-chrome.mjs": {
    "kind": "meets",
@@ -425,7 +425,7 @@
   },
   "scripts/test-scratch-reaper.mjs": {
    "kind": "not-a-start",
-   "why": "its root-handed start is a stand-in process the reaper legs plant (line 910), never the agent"
+   "why": "its root-handed start is a stand-in process the reaper legs plant, never the agent"
   },
   "scripts/test-sealed-orders.mjs": {
    "kind": "meets",

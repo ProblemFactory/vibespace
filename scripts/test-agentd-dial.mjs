@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { scratchDir, endDaemonsAndWait, anchored } from './scratch.mjs';
 import { agentdBundle } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { endAgent, PI } from './lib/ends-by-identity.mjs';   // B-a2fc slice A5: an agent ended by its own birth record
+import { agentBirth, endAgent, PI } from './lib/ends-by-identity.mjs';   // B-a2fc slice A5: an agent ended by its own birth record
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.join(dir, '..');
 // B-a2fc slice A5 (主开发 r15090, slice A1's form): the root is minted by scratchDir and STAMPED with this run's record; ONE end, armed
@@ -217,10 +217,9 @@ const lockPidOf = (st) => { try { return Number(String(fs.readFileSync(path.join
 // signalled (a gone lock reads 0, and a signal to 0 goes to this suite's own process group: the B9 leg found it, the suite ended itself
 // with 143 after its first daemon had exited and unlinked its lock)
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-const birthOf = (st) => { try { const b = JSON.parse(fs.readFileSync(path.join(st, 'agentd.birth'), 'utf8')); return PI.identityFromToken(Number(b.pid), String(b.start || ''), String(b.boot || '')); } catch { return null; } };
 const stands = (id) => !!id && PI.aliveIdentity(id) === true;
 const stopAgent = (st) => {
-  const id = birthOf(st), r = endAgent(st, 'SIGTERM');
+  const id = agentBirth(st), r = endAgent(st, 'SIGTERM');
   if (!r.ok && (stands(id) || (!id && lockPidOf(st) > 1 && alive(lockPidOf(st))))) check(`END NOT SENT: SIGTERM to the agent of ${path.basename(path.dirname(st))} — ${r.why}`, false);
   return r;
 };
@@ -806,7 +805,7 @@ console.log('— the end: every agent under the scratch root by its own birth re
   check('an end over a state folder with no birth record sends nothing and says so by name; its lock file\'s number is never the target', none.ok === false && none.why === 'no-birth-record', JSON.stringify(none));
   fs.rmSync(path.dirname(bare), { recursive: true, force: true });
   // the first agent (its links closed long ago) and the 120-byte root's still run: a closed link ends no agent (the red of an end left out)
-  const before = [...new Set(agentStates)].map((st) => ({ root: path.basename(path.dirname(st)).slice(0, 24), id: birthOf(st) })).filter((x) => stands(x.id));
+  const before = [...new Set(agentStates)].map((st) => ({ root: path.basename(path.dirname(st)).slice(0, 24), id: agentBirth(st) })).filter((x) => stands(x.id));
   check(`before the end ${before.length} agent(s) their birth records name still run (${before.map((x) => x.root).join(', ')}) — a closed link ends no agent`, before.length >= 2, JSON.stringify(before));
   const end = endAll();
   check(`the end took each of them by its birth record (${end.pids.length} in all) and they are gone, with no hard end`, before.every((x) => end.pids.includes(x.id.pid)) && before.every((x) => !stands(x.id)) && end.gone === true && end.killed === false, JSON.stringify({ end, before }));

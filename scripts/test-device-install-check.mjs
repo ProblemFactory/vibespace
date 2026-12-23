@@ -30,7 +30,7 @@ import { createRequire } from 'node:module';
 import { scratchDir, endDaemonsAndWait, deadPort } from './scratch.mjs';  // r5404: + the harness's own end-and-wait
 import { agentdBundle } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { endChild, endId, endIds, idOf, PI } from './lib/ends-by-identity.mjs';   // 主开发 r14719, row B-a2fc slice B: an END through the handle; slice A3: an agent's by its own record
+import { agentBirth, endChild, endId, endIds, idOf, PI } from './lib/ends-by-identity.mjs';   // 主开发 r14719, row B-a2fc slice B: an END through the handle; slice A3: an agent's by its own record
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const T0 = Date.now();
@@ -71,7 +71,7 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process
 // The lock file's number is only looked at (a probe with signal 0), never signalled
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const stands = (id) => !!id && PI.aliveIdentity(id) === true;
-const birthOf = (root) => { try { const b = JSON.parse(fs.readFileSync(path.join(root, 'state', 'agentd.birth'), 'utf8')); return PI.identityFromToken(Number(b.pid), String(b.start || ''), String(b.boot || '')); } catch { return null; } };
+const birthOf = (root) => agentBirth(path.join(root, 'state'));
 const lockOf = (root) => { try { return Number(String(fs.readFileSync(path.join(root, 'state', 'agentd.lock'), 'utf8')).trim()) || 0; } catch { return 0; } };
 const endUnread = (r, id, lock) => !r.ok && (stands(id) || (!id && lock > 1 && alive(lock)));   // nothing was sent, and something of that root still stands
 const endAgentOf = (root, id = birthOf(root)) => { const r = id ? endId(id, 'SIGTERM') : { ok: false, why: 'no-birth-record' }; if (endUnread(r, id, lockOf(root))) ok(false, `END NOT SENT: SIGTERM to the agent of ${path.basename(root)} — ${r.why}`, r); return r; };

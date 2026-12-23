@@ -24,7 +24,7 @@ import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): the answer of an end is read
-import { PI, endChild, idOf, endId, endIds, procIds, holdGroup, endGroup, signalGroup } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its own processes ended SIGTERM first, by their handles
+import { PI, endChild, idOf, endId, procIds, holdGroup, endGroup, signalGroup } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its own processes ended SIGTERM first, by their handles
 // B-1279 (主开发 r9624): a temp folder of the run's OWN for every start through the one scrub — under the start's own root,
 // private, removed with the suite (never the machine's shared temp folder)
 const ownTmp = (r) => { const d = path.join(String(r), 'run-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; };
@@ -75,8 +75,8 @@ const recs = new Map();
 const term = (c) => { const g = recs.get(c); if (g) signalGroup(g, 'SIGTERM'); else { try { c.kill('SIGTERM'); } catch { } } };
 // xpra's own Xvfb outlives a killed xpra: every process whose argv names this scratch dir is ours by evidence
 // (B-a2fc, 主开发 r16009: its start read before the judgment and after it, and again at the signal)
-const sweep = () => endIds(procIds((pid) => fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(S + '/')));
-const { endKnown, endRest } = heldEnds((name, answer) => ok(false, name, answer));
+const { endKnown, endRest } = heldEnds((name, answer) => { ok(false, name, answer); process.exitCode = 1; });   // the exit code too: the sweep runs on the exit's road, where the count is already printed
+const sweep = () => { for (const id of procIds((pid) => fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(S + '/'))) endKnown(id, 'a process whose arguments name this run\'s folder'); };
 const cleanup = () => { for (const c of kids) { const g = recs.get(c); if (g) endGroup(g, 'SIGKILL'); else { try { c.kill('SIGKILL'); } catch { } } } sweep(); };
 process.on('exit', cleanup); for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { cleanup(); process.exit(1); });
 fs.mkdirSync(path.join(S, 'xpra'), { recursive: true });
@@ -437,9 +437,9 @@ if (CHROME) {
 term(pc);
 for (const id of memberIds) endKnown(id, `the companion's ${comm(id.pid)}`, 'SIGTERM');
 await sleep(1500);
-const alive = memberIds.filter((id) => PI.aliveIdentity(id)).map((id) => id.pid);
+const alive = memberIds.filter((id) => PI.aliveIdentity(id)).map((id) => id.pid), portalIds = memberIds.filter((id) => portalPids.includes(id.pid));   // the list that is counted holds the portal and its backend too, or nothing was judged
 const um = await D.unmountUnder(path.join(S, 'app1', 'portal'));
-ok(alive.length === 0, `③ the companion dies with its session (${memberIds.length} pids, ${alive.length} alive; FUSE mounts unmounted: ${um.length})`, alive.map((p) => `${p}:${comm(p)}`));
+ok(alive.length === 0 && portalIds.length >= 2, `③ the companion dies with its session (${memberIds.length} of its ${members.length} read by number and start, the portal's ${portalIds.length} among them, ${alive.length} alive; FUSE mounts unmounted: ${um.length})`, alive.map((p) => `${p}:${comm(p)}`));
 term(f1.c);
 // r7304 / r7311 (lane bl-windows — the dead display sockets): its own processes end SIGTERM first (xpra ends its own Xvfb, which then
 // removes its socket and lock), a bounded wait, the hard end only after — the exit hook's cleanup stays the last resort; then xpra's

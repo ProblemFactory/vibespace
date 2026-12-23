@@ -29,6 +29,11 @@ export function endId(id, signal = 'SIGKILL', { group = false } = {}) {
   if (!id || !Number.isInteger(Number(id.pid))) return { ok: false, why: 'unknown-identity' };
   return PI.signalIdentity({ ...id, pid: Number(id.pid) }, signal, { group });
 }
+/** The birth record a device agent writes at its start (`<state>/agentd.birth`: {pid, start, boot}) → the identity it names, or null: no
+ *  record, or one that cannot be read whole. A record with no start names an identity nothing is ever signalled by (主开发 r16474) */
+export function agentBirth(stateDir) {
+  try { const b = JSON.parse(fs.readFileSync(String(stateDir) + '/agentd.birth', 'utf8')); return PI.identityFromToken(Number(b.pid), String(b.start || ''), String(b.boot || '')); } catch { return null; }
+}
 /** B-0bd4 U1 (主开发 r6740): a device agent ended by its OWN birth record — `<state>/agentd.birth` ({pid, start, boot}, written by the
  *  agent itself at its start beside its bare pid file) — never by the pid file's number. No record, or a record with no birth ⇒ NOTHING
  *  signalled (it is left to the gate's reaper), said in the answer's why. → {ok, target?, why?} */

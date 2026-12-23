@@ -13,7 +13,10 @@
 //   · endLed(identity, what, by)      — a process this suite did not spawn itself AND what it leads: its group ('pgid') or its session
 //                                       ('sid'). Listed only while the leader is still the recorded one (a number that came back may lead
 //                                       another's), the leader ends FIRST, then each member by its own identity; a cut listing is said
-// Each returns the answer it read (endLed: the leader's). SIGKILL where no signal is named.
+//   · stopAgent(root, signal)         — a device agent this suite had started, by the birth record the agent itself wrote under that root
+//                                       (<root>/state/agentd.birth), never by a number in its lock file; no record is a red. What was read
+//                                       goes into `agents`, [[identity, what], …]: the list endRest takes at the suite's end
+// Each returns the answer it read (endLed: the leader's). SIGKILL where no signal is named (stopAgent: SIGTERM).
 //   · await endRest([[held, what], …]) — a scene's or a suite's END (r16009): each a child's handle or an identity; what still runs is said by
 //                                       name, ended and read again → { ok, held, stood, left }, for one row of the suite's own check. LEFT
 //                                       is what runs on OR could not be proved over: a birth with no start is never signalled, and never read as over
@@ -31,7 +34,7 @@
 // Test: scripts/test-pid-identity.mjs (every unsent end red by name; the control: a copy that keeps the answer to itself).
 import fs from 'node:fs';
 import path from 'node:path';
-import { PI, endGroup, endChild, endId } from './ends-by-identity.mjs';
+import { PI, agentBirth, endGroup, endChild, endId } from './ends-by-identity.mjs';
 
 /** `into`: the file as a word of the shell text, quoted by the caller. No program is started, no argument of the text is touched */
 export const shBirth = (into) => `{ read -r vsb < /proc/$$/stat && ( set -- \${vsb##*) }; echo "$$ \${20}" ) || echo "$$ -"; } >> ${into} 2>/dev/null`;
@@ -74,7 +77,14 @@ export function heldEnds(red) {
   if (typeof red !== 'function') throw new TypeError(`heldEnds(red): the suite's own check is a ${typeof red}, not a function (name, answer) — an unsent end would have nowhere to be said`);
   const unsent = (signal, whom, r) => { if (leaving && !process.exitCode) process.exitCode = 1; red(`END NOT SENT: ${signal} to ${whom} — ${r.why}`, r); return r; };
   const endKnown = (id, what, signal = 'SIGKILL') => { const r = endId(id, signal); return r.ok || r.why === 'gone' || r.why === 'pid-recycled' ? r : unsent(signal, `${what} (${id && (id.line ? unread(id) : id.pid)})`, r); };
+  const agents = [];
   return {
+    agents,
+    stopAgent(root, signal = 'SIGTERM') {
+      const id = agentBirth(path.join(String(root), 'state')), what = `the agent under ${path.basename(String(root))}`;
+      if (id) agents.push([id, what]);
+      return endKnown(id, what, signal);
+    },
     endHeld(rec, what, signal = 'SIGKILL') { const r = endGroup(rec, signal); return r.ok ? r : unsent(signal, `the group of ${what}`, r); },
     endOwn(child, what, signal = 'SIGKILL') {
       if (!child) return unsent(signal, what, { ok: false, why: 'no handle' });

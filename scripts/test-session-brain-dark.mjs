@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { PI } from './lib/ends-by-identity.mjs';   // B-a2fc slice A2: the agent's own birth record, read as the process it names
+import { agentBirth, PI } from './lib/ends-by-identity.mjs';   // B-a2fc slice A2: the agent's own birth record, read as the process it names
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 
@@ -126,7 +126,7 @@ try { await dm.stop?.(); } catch { }
 // THE AGENT ENDS WITH THE SUITE (B-a2fc slice A2, 主开发 r15040): judged by the agent's OWN birth record (<root>/state/agentd.birth: its
 // number, its start, its boot) — that very process, never a number alone
 {
-  const agent = (() => { try { const b = JSON.parse(fs.readFileSync(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state', 'agentd.birth'), 'utf8')); return PI.identityFromToken(Number(b.pid), String(b.start || ''), String(b.boot || '')); } catch { return null; } })();
+  const agent = agentBirth(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state'));
   const stands = () => !!agent && PI.aliveIdentity(agent) === true;
   const stood = stands();
   ok(verdictOf(stood), 'RED CONTROL: after stop() of both managers — the whole end this suite had — the agent its root\'s birth record names still runs (stop closes the link, never the agent)');

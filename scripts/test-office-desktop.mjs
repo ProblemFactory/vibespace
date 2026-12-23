@@ -188,9 +188,8 @@ const cleanup = () => {
   try { chrome?.kill('SIGKILL'); } catch {}
   try { srv?.kill('SIGKILL'); } catch {}
   for (const id of recordedIds()) endKnown(id, 'a recorded app\'s part');
-  const swept = markerHits();
-  for (const id of swept) endKnown(id, 'a process still carrying this run\'s marker');
-  if (swept.length) console.log(`  (exit sweep reaped ${swept.length} process(es) still carrying this run's marker: ${swept.map((id) => id.pid).join(', ')})`);
+  const swept = markerHits(), sent = swept.filter((id) => endKnown(id, 'a process still carrying this run\'s marker').ok);
+  if (swept.length) console.log(`  (exit sweep: ${swept.length} process(es) still carried this run's marker, the end was sent to ${sent.length}: ${sent.map((id) => id.pid).join(', ') || 'none'})`);
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
   for (const d of [home, docs, chromeDir, nolo]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
 };

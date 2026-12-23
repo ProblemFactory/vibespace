@@ -106,6 +106,7 @@ import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endIdsGraced, idOf } from './lib/ends-by-identity.mjs';
 import { heldEnds, shBirth, birthsIn } from './lib/held-ends.mjs';   // 主开发 r14719 / r16009, row B-a2fc: an END through the handle, or by the number AND the start
 const require = createRequire(import.meta.url);
 
@@ -138,7 +139,9 @@ fs.mkdirSync(dir, { recursive: true });
 const children = new Set();
 const cleanup = () => {
   for (const c of children) { try { c.kill('SIGCONT'); } catch { /* gone */ } }   // B-7baf: a fixture this suite has stopped takes no SIGTERM until it goes on
+  const held = [...children].filter(running).map((c) => idOf(c.pid)).filter(Boolean);   // read while each handle is unreaped
   for (const c of children) endOwn(c, nameOf(c), 'SIGTERM');   // the exit's road (a throw): soft, an X server then takes its own socket and lock away; the plain road ended and read them before
+  endIdsGraced(held);   // … waited for, and what stays is ended hard (主开发 r16474)
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch { }
 };
 process.on('exit', cleanup);

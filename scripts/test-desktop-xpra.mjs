@@ -135,9 +135,8 @@ const cleanup = () => {
   for (const g of clipHolders.splice(0)) endHeld(g, 'a clipboard holder');
   if (srv) endOwn(srv, 'the hub');
   for (const id of recordedIds()) if (id.starttime != null || D.pidAlive(id.pid)) endKnown(id, 'a process of a recorded session');
-  const swept = markerHits();
-  for (const id of swept) endKnown(id, "a process with this run's marker");
-  if (swept.length) console.log(`  (exit sweep reaped ${swept.length} process(es) still carrying this run's marker: ${swept.map((id) => id.pid).join(', ')})`);
+  const swept = markerHits(), sent = swept.filter((id) => endKnown(id, "a process with this run's marker").ok);
+  if (swept.length) console.log(`  (exit sweep: ${swept.length} process(es) still carried this run's marker, the end was sent to ${sent.length}: ${sent.map((id) => id.pid).join(', ') || 'none'})`);
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
   try { fs.rmSync(home, { recursive: true, force: true }); } catch {}
 };

@@ -44,7 +44,6 @@ import { bootWorld, CHROME, sleep, rectCensusJs, labelRowCensusJs, LABEL_FIX_REV
 import { mutantCopies } from './mutant-copy.mjs';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { PI } from './lib/ends-by-identity.mjs';
 import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 const DF = createRequire(import.meta.url)(path.join(REPO, 'src/dial-facts.js'));
 
@@ -54,14 +53,7 @@ let pass = 0, fail = 0;
 const ok = (c, n, d) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (d !== undefined ? '\n    ' + (typeof d === 'string' ? d : JSON.stringify(d)) : '')); } };
 // B-a2fc (主开发 r16009): an agent this suite stops goes by ITS OWN birth record (<root>/state/agentd.birth: its number, its start, its
 // boot), never by the number in its lock file; an end that was not sent is a red, and at the suite's end each is read again
-const { endKnown, endRest } = heldEnds((name, answer) => ok(false, name, answer));
-const stopped = [];
-const stopAgent = (root) => {
-  let b = null; try { b = JSON.parse(fs.readFileSync(path.join(root, 'state', 'agentd.birth'), 'utf8')); } catch { }
-  const id = b && PI.identityFromToken(Number(b.pid), String(b.start || ''), String(b.boot || '')), what = `the agent under ${path.basename(root)}`;
-  if (id) stopped.push([id, what]);
-  return endKnown(id, what, 'SIGTERM');
-};
+const { stopAgent, agents, endRest } = heldEnds((name, answer) => ok(false, name, answer));
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -679,6 +671,6 @@ try {
 } catch (e) {
   fail++; console.error('  ✗ threw:', e.stack || e.message);
 }
-{ const rest = await endRest(stopped); ok(rest.ok, `B-a2fc: the ${rest.held} agents this suite stopped are over, each read by its number and its start`, rest); }
+{ const rest = await endRest(agents); ok(rest.ok && rest.held > 0, `B-a2fc: the ${rest.held} agents this suite stopped are over, each read by its number and its start`, rest); }
 console.log(fail ? `\n${fail} FAILED (${pass} passed) · ${((Date.now() - T0) / 1000).toFixed(1)} s` : `\nALL PASS (${pass}) · ${((Date.now() - T0) / 1000).toFixed(1)} s`);
 process.exit(fail ? 1 : 0);

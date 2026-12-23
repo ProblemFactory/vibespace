@@ -774,6 +774,19 @@ console.log('— r12296: the group end (holdGroup / endGroup) and the GROUP clas
     } finally { for (const c of runs) E.endChild(c); for (const d of places) for (const id of FA.startedIn(d)) endKnown(id, 'a browser the hang-up left'); }
     ok(redsF.length === 0, 'the browsers the red copies left are ended by the births their logs carry');
   }
+  // REAL (主开发 r16474): an agent a suite stops goes by the record it wrote under its root; a record whose number came back, or none, ends nobody
+  {
+    const HE = await import('./lib/held-ends.mjs'), redsA = [], okA = (c, n, d) => ok(c, c ? n : `${n} — ${JSON.stringify(d)}`), h = HE.heldEnds((name) => redsA.push(name));
+    const kids = [spawn('sleep', ['30'], { stdio: 'ignore' }), spawn('sleep', ['30'], { stdio: 'ignore' })], [mine, other] = kids, over = (c) => c.exitCode !== null || c.signalCode !== null;
+    const rootOf = (name, rec) => { const r = path.join(tmp, name); fs.mkdirSync(path.join(r, 'state'), { recursive: true }); fs.writeFileSync(path.join(r, 'state', 'agentd.lock'), String(other.pid)); if (rec) fs.writeFileSync(path.join(r, 'state', 'agentd.birth'), JSON.stringify(rec)); return r; };
+    try {
+      const token = (c) => PI.startToken(c.pid), boot = PI.bootToken();
+      const r1 = h.stopAgent(rootOf('agent-one', { pid: mine.pid, start: token(mine), boot })), gone = await until(() => over(mine), 3000), rest = await h.endRest(h.agents);
+      okA(r1.ok === true && verdictOf(gone) && mine.signalCode === 'SIGTERM' && h.agents.length === 1 && h.agents[0][0].pid === mine.pid && h.agents[0][1] === 'the agent under agent-one' && rest.ok === true && rest.held === 1 && redsA.length === 0, 'REAL (r16474): stopAgent ends the agent its root\'s birth record names, softly, and keeps what it read for the suite\'s close', { r1, rest, redsA, sig: mine.signalCode });
+      const r2 = h.stopAgent(rootOf('agent-two', { pid: other.pid, start: 'l1', boot })), after = redsA.length, r3 = h.stopAgent(rootOf('agent-three', null));
+      okA(r2.ok === false && r2.why === 'pid-recycled' && after === 0 && r3.ok === false && redsA.length === 1 && redsA[0].startsWith('END NOT SENT: SIGTERM to the agent under agent-three') && h.agents.length === 2 && !over(other) && E.idOf(other.pid) !== null, 'REAL (r16474): a record whose number another process carries now needs no end; no record is a red by name; the process their lock file names lives on', { r2, r3, redsA });
+    } finally { for (const c of kids) E.endChild(c); }
+  }
   // r12366 (5): a REAL leg with NO record: a shell that leads no session of its own (not spawned detached) gets no record, said; it is
   // ended by its own handle and is gone
   {
