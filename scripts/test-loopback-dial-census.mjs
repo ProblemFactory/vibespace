@@ -72,15 +72,25 @@ const RUNS = /require\.main === module|\bparentPort\b|\bworkerData\b(?!\s*:)|pro
 const codeOf = (t) => t.split('\n').filter((l) => !/^\s*(?:\/\/|\*|\/\*|#)/.test(l)).join('\n');
 const noTail = (t) => t.replace(/(?<=\s)\/\/.*/g, (m) => ' '.repeat(m.length));   // a file named in a comment behind code is not loaded; each place stays where it is
 
+/** one text read once, whichever tree holds it: a control changes one file of a thousand */
+const READ = new Map();
+const readText = (text) => {
+  let r = READ.get(text);
+  if (!r) {
+    const code = codeOf(text);
+    r = { code, may: MAY.test(code), runs: RUNS.test(code), names: [...noTail(code).matchAll(NAMES)].map((m) => ({ pos: m.index, spec: m[1] || m[2] || m[3] || [...m[4].matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1]).join('/') })) };
+    READ.set(text, r);
+  }
+  return r;
+};
 export function readTree(texts) {
-  const files = Object.keys(texts), has = new Set(files), code = {}, names = {}, named = new Set();
+  const files = Object.keys(texts), has = new Set(files), code = {}, names = {}, named = new Set(), of = Object.fromEntries(files.map((f) => [f, readText(texts[f])]));
   const at = (from, spec) => { const b = path.posix.normalize(path.posix.join(path.posix.dirname(from), spec)); return [b, b + '.js', b + '.mjs', b + '.cjs', b + '/index.js'].find((x) => has.has(x)) || null; };
-  const namesIn = (f, text) => [...noTail(text).matchAll(NAMES)].map((m) => ({ pos: m.index, file: at(f, m[1] || m[2] || m[3] || [...m[4].matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1]).join('/')) })).filter((n) => n.file && n.file !== f);
-  for (const f of files) { code[f] = codeOf(texts[f]); names[f] = namesIn(f, code[f]); for (const n of names[f]) named.add(n.file); }
-  const may = new Set(files.filter((f) => f !== MODULE && MAY.test(code[f])));   // the module itself loads net to wrap it
+  for (const f of files) { code[f] = of[f].code; names[f] = of[f].names.map((n) => ({ pos: n.pos, file: at(f, n.spec) })).filter((n) => n.file && n.file !== f); for (const n of names[f]) named.add(n.file); }
+  const may = new Set(files.filter((f) => f !== MODULE && of[f].may));   // the module itself loads net to wrap it
   const loads = (f) => { const seen = new Set([f]), stack = [f]; while (stack.length) for (const n of names[stack.pop()]) if (!seen.has(n.file)) { seen.add(n.file); stack.push(n.file); } return seen; };
   const dialers = (f) => [...loads(f)].filter((x) => may.has(x)).sort();
-  const programs = files.filter((f) => f.startsWith('data/bin/') || !named.has(f) || RUNS.test(code[f]));
+  const programs = files.filter((f) => f.startsWith('data/bin/') || !named.has(f) || of[f].runs);
   return { files, code, names, may, programs, dialers };
 }
 /** PURE: the tree's text + the rows → { need (program → what of it can dial), problems (each by the file's name) } */
