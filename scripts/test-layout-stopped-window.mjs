@@ -79,6 +79,7 @@ import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { scratchDir, scratchHome, landingWriter, anchored } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { markTimedOut } from './lib/timed-out.mjs';
 import { NONE_FAKE } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -494,10 +495,18 @@ await section('§3 A DEAD LOCAL SESSION IS A STOPPED SESSION — the real boot-r
     const CL = require(path.join(REPO, 'src/harnesses')).get('claude');
     const locate0 = CL.store.locate; let mainLocates = 0;
     CL.store.locate = (...a) => { mainLocates++; return locate0(...a); };
-    const api = BRm.create({ rootDir: d, PORT: 0, BUFFERS_DIR: BUF, META_DIR: META, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
+    const deps = { rootDir: d, PORT: 0, BUFFERS_DIR: BUF, META_DIR: META, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
       activeSessions: new Map(), sessionCounterRef: { value: 0 }, attachToDtach: () => {}, setupSessionPty: () => {},
       readSessionMeta: meta, writeSessionMeta: (s, m) => fs.writeFileSync(path.join(META, s + '.json'), J(m)), deleteSessionMeta: (s) => { deleted.push(s); try { fs.unlinkSync(path.join(META, s + '.json')); } catch {} },
-      broadcastToSession: () => {}, broadcastActiveSessions: () => {}, refreshWebuiPids: () => {}, sbNoteServerOp: () => {}, getHosts: () => null, getDialBridge: () => null, note: () => {} });
+      broadcastToSession: () => {}, broadcastActiveSessions: () => {}, refreshWebuiPids: () => {}, sbNoteServerOp: () => {}, getHosts: () => null, getDialBridge: () => null, note: () => {} };
+    const api = BRm.create(deps);
+    // THE FACT of a copy that goes (r16653): a «no transcript» can be answered while the copy's own write is still on the writer's thread; the removal
+    // then forgets it there, and the writer lets that write land and removes the file AGAIN — after every answer below is in. Gone = both hold
+    const wentAway = async (file, ms, SW = require(path.join(REPO, 'src/store-writer.js')).storeWriter()) => {
+      const gone = () => !SW.stats().some((r) => r.file === file) && !fs.existsSync(file);
+      for (const t0 = Date.now(); !gone() && Date.now() - t0 < ms;) await tick(5);
+      return gone() || markTimedOut(false, ms, `the stopped copy ${path.basename(file)} is gone and the store writer holds nothing of it`);
+    };
     console.log = (...a) => lines.push(a.join(' ')); console.warn = (...a) => lines.push(a.join(' '));
     let syncLocates = -1, early = null;
     try {
@@ -506,6 +515,7 @@ await section('§3 A DEAD LOCAL SESSION IS A STOPPED SESSION — the real boot-r
       syncLocates = mainLocates; { const cp = path.join(META, noT + '.json.stopped'); early = fs.existsSync(cp) || require(path.join(REPO, 'src/store-writer.js')).storeWriter().pending(cp); }   // r12750 s2: the writer's own read of «owed or in flight» — never its owed() door, which a kept copy's producer (it keeps memory) is not run by
       await api.stoppedSettled?.(); // the kept metas' transcript answers (off the loop)
     } finally { console.log = REAL.log; console.warn = REAL.warn; CL.store.locate = locate0; }
+    const noTWent = await wentAway(path.join(META, noT + '.json.stopped'), 10000);   // running out is said by name; the judge of that copy below reads it
     ok(syncLocates === 0 && mainLocates === 0, `§3 ③ the boot walks NO transcript store on its loop — 0 harness locates on the main thread (77dc65619: ${2} — one sync projects scan / rollout walk per dead socket; here ${mainLocates})`);
     ok(gateOf(deleted.includes(withT)) && gateOf(deleted.includes(noT)) && !fs.readdirSync(META).some((f) => f.endsWith('.tmp')), '§3 ④ a kept meta\'s live .json goes through the ONE delete road (deleteSessionMeta — its tombstone stops a straggler writer resurrecting it), the stopped copy written by the store writer (no .tmp left)', { deleted, files: fs.readdirSync(META) });
     ok(early === true, '§3 ③ a conversation\'s meta is kept FIRST — the «no transcript» answer, not the boot\'s loop, deletes it', { early });
@@ -513,7 +523,7 @@ await section('§3 A DEAD LOCAL SESSION IS A STOPPED SESSION — the real boot-r
     const k = fs.existsSync(kept) ? JSON.parse(fs.readFileSync(kept, 'utf8')) : null;
     ok(lines.filter((l) => /✗ Dead socket: cw-/.test(l)).length === 3 && verdictOf([withT, noT, shell].every((s) => !fs.existsSync(path.join(SOCK, s)))), '§3 the three dead sockets are retired (the Dead line, the socket gone)', lines.filter((l) => /Dead|meta/.test(l)));
     ok(gateOf(k) && k.name === 'Ledger' && k.claudeSessionId === CID(0) && k.accountId === 'acct-x' && J(k.taskIds) === J(['T-1']) && typeof k.stoppedAt === 'number' && !fs.existsSync(path.join(META, withT + '.json')), '§3 a claude session whose transcript exists KEEPS its meta as STOPPED (<sock>.json.stopped, stoppedAt; its name, account, groups kept) — out of every live reader\'s *.json scan (2.369.363 deleted it)', { k, json: fs.existsSync(path.join(META, withT + '.json')) });
-    ok(!fs.existsSync(path.join(META, noT + '.json')) && !fs.existsSync(path.join(META, noT + '.json.stopped')) && !fs.existsSync(path.join(META, shell + '.json')) && !fs.existsSync(path.join(META, shell + '.json.stopped')), '§3 one with NO transcript (once its harness answered, off the loop), and a shell (at once), are deleted as before', fs.readdirSync(META));
+    ok(noTWent && !fs.existsSync(path.join(META, noT + '.json')) && !fs.existsSync(path.join(META, noT + '.json.stopped')) && !fs.existsSync(path.join(META, shell + '.json')) && !fs.existsSync(path.join(META, shell + '.json.stopped')), '§3 one with NO transcript (once its harness answered, off the loop), and a shell (at once), are deleted as before', fs.readdirSync(META));
     ok(gateOf(lines.some((l) => /local session meta kept as stopped \(claude c0ffee00…: its transcript is looked for off the loop\)/.test(l))) && verdictOf(lines.some((l) => new RegExp(noT + ': no transcript — its stopped meta deleted').test(l))), '§3 the journal says which meta was kept, and which one its answer deleted', lines.filter((l) => /↳/.test(l)));
     // what the SIDEBAR shows: the claude store's discovery lists the conversation from its TRANSCRIPT — the meta is not read
     const H = require(path.join(REPO, 'src/harnesses')).get('claude');
@@ -521,6 +531,35 @@ await section('§3 A DEAD LOCAL SESSION IS A STOPPED SESSION — the real boot-r
     const row = (rows || []).find((s) => (s.backendSessionId || s.sessionId) === CID(0));
     ok(gateOf(row) && row.status !== 'live', `§3 the sidebar's row for it is the transcript's — a STOPPED row (status ${row && row.status}), the same with the meta kept or deleted; the resume-all offer lists it from the layout + this row`, row && { status: row.status, cwd: row.cwd });
     console.log('    §3 sidebar row: ' + J(row && { status: row.status, name: row.name || row.summary || null, cwd: row.cwd }));
+    // THE MOMENT ITSELF, STAGED (r16653): «no transcript» is answered while the copy's write is on the writer's thread (a large record makes that moment long
+    // enough to be met; where it was not, one more conversation), and the boot's own unlink meets no file yet: what lands then is the writer's to take away again
+    const CX = require(path.join(REPO, 'src/adapters/codex.js')), ask0 = CX.transcriptWorkerCall, unlink0 = fs.unlink; let n = 4;
+    const staged = async (BR, SW, ms) => {
+      let t = null;
+      for (let i = 0; i < 5 && !(t && t.flew); i++) {
+        const sock = add(n++, { name: 'Ghost', cwd, backend: 'claude', mode: 'chat', claudeSessionId: CID(1), pad: 'x'.repeat(2e6) }), file = path.join(META, sock + '.json.stopped'), said = [], held = () => SW.stats().some((r) => r.file === file); let flew = false;
+        CX.transcriptWorkerCall = async (op, ...a) => {
+          if (op !== 'locate') return ask0(op, ...a);
+          for (const t0 = Date.now(); !flew && !fs.existsSync(file) && Date.now() - t0 < 10000;) { await new Promise((r) => setImmediate(r)); flew = SW.stats().some((r) => r.file === file && r.inflight); }
+          return false;
+        };
+        fs.unlink = (f, cb) => (flew && f === file ? setImmediate(cb, Object.assign(new Error('no such file yet'), { code: 'ENOENT' })) : unlink0(f, cb));
+        console.log = (...a) => said.push(a.join(' ')); console.warn = (...a) => said.push(a.join(' '));
+        try { const b = BR.create(deps); await b.probeSockets(); await b.restoreSessions(); await b.stoppedSettled(); } finally { console.log = REAL.log; console.warn = REAL.warn; CX.transcriptWorkerCall = ask0; fs.unlink = unlink0; }
+        for (const t0 = Date.now(); held() && Date.now() - t0 < 10000;) await tick(5);   // the writer has let go of it, whatever it left
+        t = { flew, went: await wentAway(file, ms, SW), stands: fs.existsSync(file), said: said.filter((l) => /↳/.test(l)) };
+      }
+      return t;
+    };
+    const MC = (await import('./mutant-copy.mjs')).mutantCopies('lsw-b3', REPO), BRF = 'src/server/boot-restore.js', SWF = 'src/store-writer.js', theWriter = require(path.join(REPO, SWF)).storeWriter();
+    const met = await staged(BRm, theWriter, 10000);
+    ok(met.flew && met.went && !met.stands, '§3 the answer that comes while the copy is still being written: that write lands, and the writer takes the file away again', met);
+    const none = await staged(MC.load(BRF, anchored(read(BRF), '    await new Promise((r) => unlinkKept(sockFile, file, r));\n', '', 'an answer that removes nothing'), 'b3'), theWriter, 60);
+    ok(none.flew && !none.went && none.stands && none.said.some((l) => /: no transcript — /.test(l)), '§3 RED: a boot whose «no transcript» removes nothing leaves the copy standing, and the wait for its going runs out', none);
+    const leaves = MC.write(SWF, anchored(read(SWF), '    if (s && s.forgotten && !m.err && !f.append) { postUnlink(l, s); return; }', '', 'a forgotten write that lands and stays'), 'b3');
+    const left = await staged(MC.load(BRF, anchored(read(BRF), "const storeWriter = () => require('../store-writer.js').storeWriter();", `const storeWriter = () => require(${JSON.stringify(leaves)}).storeWriter();`, 'over that writer'), 'b3w'), require(leaves).storeWriter(), 60);
+    require(path.join(REPO, 'src/store-reads.js')).listen((f) => theWriter.noteRead(f));   // the one listener is the process's writer again
+    ok(left.flew && !left.went && left.stands, '§3 RED: a writer that lets a forgotten write land and does not take it away again leaves the copy standing', left);
   } finally { process.env.PATH = env0.PATH; process.env.HOME = env0.HOME; fs.rmSync(d, { recursive: true, force: true }); fs.rmSync(home, { recursive: true, force: true }); }
 });
 

@@ -794,19 +794,28 @@ console.log('⑭ A SLOW DOOR NAMES ITSELF (lane vault-slow-load): one line above
     mod.registerVaultRoutes(a, { vault: vS, activeSessions, log: (l) => lines.push(String(l)), ...opts });
     const s = await new Promise((r) => { const x = a.listen(0, '127.0.0.1', () => r(x)); });
     const port = s.address().port, page = { cookie: COOKIE, 'sec-fetch-site': 'same-origin', origin: `http://127.0.0.1:${port}` };
-    const st = {};
+    const st = {}, took = {};   // took: each door's answer as the caller read it, never less than the door's own ms
+    const asked = async (method, door, o) => { const t0 = performance.now(), r = await hit(door, { method, port, ...o }); took[`${method} ${door}`] = performance.now() - t0; return r.status; };
     if (vS.state() === 'not_set_up') st.setup = (await hit('/api/vault/setup', { port, headers: page, body: { password: PW } })).status;
-    st.lock = (await hit('/api/vault/lock', { port, headers: page })).status;
-    st.unlock = (await hit('/api/vault/unlock', { port, headers: page, body: { password: PW } })).status;
-    st.state = (await hit('/api/vault/state', { method: 'GET', port, headers: page })).status;
-    st.agent = (await hit('/api/agent/vault/state', { method: 'GET', port, headers: { authorization: 'Bearer ' + SESSION_TOKEN } })).status;
+    lines.length = 0;   // r16660: the setup goes through the same timed door; under load it names itself too, and that line is not this leg's
+    st.lock = await asked('POST', '/api/vault/lock', { headers: page });
+    st.unlock = await asked('POST', '/api/vault/unlock', { headers: page, body: { password: PW } });
+    st.state = await asked('GET', '/api/vault/state', { headers: page });
+    st.agent = await asked('GET', '/api/agent/vault/state', { headers: { authorization: 'Bearer ' + SESSION_TOKEN } });
     await new Promise((r) => setTimeout(r, 50));
     s.close();
-    return { lines, st };
+    return { lines, st, took };
   };
+  const UNLOCK = /^\[vault\] POST \/api\/vault\/unlock answered in (\d{3,}) ms$/;
+  /** a door that answered in time says nothing: every line beside the unlock's names over the bound, once a door, and its caller waited that long too (a loaded machine) */
+  const quickSilent = (t) => { const m = t.lines.filter((l) => !UNLOCK.test(l)).map((l) => /^\[vault\] (\S+ \S+) answered in (\d+) ms$/.exec(l));
+    return m.every((x) => !!x && Number(x[2]) >= R.VAULT_SLOW_MS && t.took[x[1]] > R.VAULT_SLOW_MS) && new Set(m.map((x) => x[1])).size === m.length; };
   const d = await drive(R);
   ok(d.st.lock === 200 && d.st.unlock === 200 && d.st.state === 200 && d.st.agent === 200, 'the doors answered (lock, a 320 ms unlock, the state, the agent state)', d.st);
-  ok(d.lines.length === 1 && gateOf(/^\[vault\] POST \/api\/vault\/unlock answered in \d{3,} ms$/.test(d.lines[0])) && Number(d.lines[0].match(/(\d+) ms$/)[1]) >= 320, 'the slow unlock is ONE line: the method, the route, the ms — and the fast doors say nothing', d.lines);
+  const own = d.lines.filter((l) => UNLOCK.test(l));
+  ok(own.length === 1 && Number(UNLOCK.exec(own[0])[1]) >= 320 && quickSilent(d), 'the slow unlock is ONE line: the method, the route, the ms — and the fast doors say nothing', d);
+  const says = (ms, took, times = 1) => quickSilent({ lines: Array(times).fill(`[vault] GET /api/vault/state answered in ${ms} ms`), took: { 'GET /api/vault/state': took } });
+  ok(says(300, 320) && !says(12, 14) && !says(12, 320) && !says(300, 320, 2), 'RED: a line of a door that answered in time, or a second one of a slow door, is one too many; one of a door that took its time is true');
   ok(!d.lines.join('\n').includes(PW), 'the line carries no password');
   const all = await drive(R, { slowMs: -1 });
   ok(gateOf(all.lines.some((l) => /^\[vault\] GET \/api\/vault\/state answered in \d+ ms$/.test(l))) && gateOf(all.lines.some((l) => /^\[vault\] GET \/api\/agent\/vault\/state answered in \d+ ms$/.test(l))) && all.lines.length === 4, 'every vault door is timed — the person doors and the agent doors (a threshold below 0 names each)', all.lines);

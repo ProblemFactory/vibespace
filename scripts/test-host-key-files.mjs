@@ -7,7 +7,8 @@
 //   §2 a machine refused after its key landed leaves no file · §3 an import whose key k of N fails leaves the folder and the
 //      list exactly as they were · §4 a STOP between the keys and the list, read as a restart reads it: the landing's note takes
 //      the keys no record names, never one younger than a landing in flight, never one a record names
-//   §5 a list that was LOST takes no key; a data folder that MOVED (its records spell the older path) loses none; the sweep's own guards
+//   §5 a list that was LOST takes no key; a data folder that MOVED (its records spell the older path) loses none; the sweep's own guards;
+//      one asked before the kept copies of a torn list are read takes nothing and asks again by itself
 //   §6 a key never lands over a file a record names · §7 a removal: by the record, not by
 //      the name; a machine an import brought back, and a storage row that logs in with the key, keep it
 //   §8 VibeSpace's own key: two presses, one key; a private key without its public half is refused, never asked about; a maker ended leaves none
@@ -50,6 +51,8 @@ const modeOf = (f) => (fs.statSync(f).mode & 0o777).toString(8);
 const textOf = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
 const tick = () => new Promise((r) => setImmediate(r));
 const until = async (is, ms = 10000) => { for (const t0 = Date.now(); !is() && Date.now() - t0 < ms;) await new Promise((r) => setTimeout(r, 5)); return is(); };
+/** a sweep, asked once the kept copies beside hosts.json are read: until then any machine may be named there, and a key that should go waits for the next sweep (§5's early ask) */
+const swept = async (hm) => { if (!(await until(() => hm.copiesRead()))) ok(false, 'the kept copies beside hosts.json were read within ten seconds of the start (the sweep below is asked without them)'); return hm.sweepKeyFiles(); };
 /** the landings' notes of a world, older than any landing in flight */
 const age = (w) => { for (const f of ls(w.ssh)) if (f.endsWith('.landing')) { const t = new Date(Date.now() - KF.NOTE_YOUNG_MS - 1000); fs.utimesSync(path.join(w.ssh, f), t, t); } };
 /** hosts.js over a changed key module and / or changed itself → its HostManager */
@@ -151,9 +154,9 @@ console.log('§4 a stop between the keys and the list, read as a restart reads i
   const stopped = async (HM, tag) => {
     const w0 = world(HM, tag, (d) => [rec(d, 'host-old', 'old', { key: keyText(40) })]);
     await w0.hm.landBundle(b(w0.dir));   // …and the hub stops here: nothing of it is on the list
-    const w1 = start(HM, w0.dir), at = ls(w1.ssh).length, young = await w1.hm.sweepKeyFiles(), kept = ls(w1.ssh).length;
+    const w1 = start(HM, w0.dir), at = ls(w1.ssh).length, young = await swept(w1.hm), kept = ls(w1.ssh).length;
     age(w1);
-    const w2 = start(HM, w0.dir), old = await w2.hm.sweepKeyFiles();
+    const w2 = start(HM, w0.dir), old = await swept(w2.hm);
     return { at, young, kept, old, left: ls(w2.ssh), list: w2.hm.list().map((h) => h.id).join(), key: textOf(w2.hm.get('host-old').keyPath) === keyText(40) };
   };
   const t = await stopped(HostManager, '4-tip');
@@ -167,7 +170,7 @@ console.log('§4 a stop between the keys and the list, read as a restart reads i
   SEEN.note = noteText;
   await w0.hm.importBundle(b(w0.dir), l).after;
   fs.writeFileSync(path.join(w0.ssh, note), noteText, { mode: 0o600 }); age(w0);
-  const w1 = start(HostManager, w0.dir), s = await w1.hm.sweepKeyFiles(), keys = w1.hm.list().map((h) => textOf(h.keyPath));
+  const w1 = start(HostManager, w0.dir), s = await swept(w1.hm), keys = w1.hm.list().map((h) => textOf(h.keyPath));
   ok(s.gone === 0 && s.owed === 0 && keys.length === 2 && keys[0] === keyText(41) && keys[1] === keyText(42) && ls(w1.ssh).every((f) => f.endsWith('.key')), 'stopped after the list landed: every key its record names stays, only the note goes', { s, left: ls(w1.ssh) });
   // …and hosts.json that does not reach the disk at all: the note stands until it does, and a stop before that leaves no key behind
   const owing = async (HM, tag) => {
@@ -176,8 +179,8 @@ console.log('§4 a stop between the keys and the list, read as a restart reads i
     await until(() => w0.hm._keySweepT || !ls(w0.ssh).some((f) => f.endsWith('.landing')));
     const note2 = ls(w0.ssh).filter((f) => f.endsWith('.landing')).length, asked = !!w0.hm._keySweepT; clearTimeout(w0.hm._keySweepT); w0.hm._keySweepT = null; age(w0);
     const cut = path.join(SCR, `${tag}-cut`); fs.cpSync(w0.dir, cut, { recursive: true, preserveTimestamps: true });   // the hub stops here…
-    const w2 = start(HM, cut), stop = await w2.hm.sweepKeyFiles();
-    w0.hm._storeWriter = landingWriter(); w0.hm._save(); const on = await w0.hm.sweepKeyFiles();   // …or runs on, and the list lands
+    const w2 = start(HM, cut), stop = await swept(w2.hm);
+    w0.hm._storeWriter = landingWriter(); w0.hm._save(); const on = await swept(w0.hm);   // …or runs on, and the list lands
     return { note: note2, asked, stop, stopLeft: ls(w2.ssh).length, on, left: ls(w0.ssh).length, key: textOf(w0.hm.get(id).keyPath) === keyText(43) };
   };
   const o = await owing(HostManager, '4-owed'), or = await owing(hostsWith('4-owed-red', { hs: (x) => anchored(x, 'if (on) await l.settle(); else { l.leave(); this._sweepKeysLater(); }', 'await l.settle();', '4-owed-red') }), '4-owed-red');
@@ -190,7 +193,7 @@ console.log('§5 a list that was lost takes no key; what a person removed, or an
   const lost = async (HM, tag) => {
     const w0 = world(HM, tag, (d) => [rec(d, 'host-a', 'a', { key: keyText(51) }), rec(d, 'host-b', 'b', { key: keyText(52) })]);
     fs.unlinkSync(path.join(w0.dir, 'hosts.json'));
-    const w = start(HM, w0.dir), s = await w.hm.sweepKeyFiles();
+    const w = start(HM, w0.dir), s = await swept(w.hm);
     return { s, left: ls(w.ssh).join() };
   };
   const t = await lost(HostManager, '5-tip');
@@ -203,7 +206,7 @@ console.log('§5 a list that was lost takes no key; what a person removed, or an
   fs.writeFileSync(path.join(w.ssh, 'id_ed25519'), 'own'); fs.writeFileSync(path.join(w.ssh, 'notes.key'), 'a person\'s file');
   w.hm._noteRemoved('host-a'); w.hm._noteRemoved('host-r'); w.hm._save();
   w.hm.keyNamedElsewhere = (f) => f.endsWith('/host-r.key');   // a storage row logs in with this one
-  const s = await w.hm.sweepKeyFiles();
+  const s = await swept(w.hm);
   ok(s.gone === 3 && ls(w.ssh).join() === 'host-r.key,k0123456789ab.host-b.key,notes.key' && textOf(path.join(w.ssh, 'id_ed25519')) === 'own',
     'the key of a machine a person removed goes, and the one an import replaced, and that of a machine listed with none; one a storage row logs in with stays, and so does every file that is not a machine\'s key by its name', { s, left: ls(w.ssh) });
 
@@ -214,7 +217,7 @@ console.log('§5 a list that was lost takes no key; what a person removed, or an
     for (const id of ['host-r', 'host-q']) { fs.writeFileSync(path.join(w0.ssh, `${id}.key`), keyText(58), { mode: 0o600 }); w0.hm._noteRemoved(id); }
     w0.hm._save(); fs.renameSync(w0.dir, now); if (link) fs.symlinkSync(now, w0.dir);
     const w1 = start(HM, now); w1.hm.keyNamedElsewhere = byRow(names, path.join(w0.ssh, 'host-r.key'));   // a storage made from the removed machine host-r, by the older spelling
-    const s1 = await w1.hm.sweepKeyFiles();
+    const s1 = await swept(w1.hm);
     return { s: s1, left: ls(w1.ssh).join(), dial: textOf(w1.hm.get('host-a').keyPath) === keyText(56) && textOf(w1.hm.get('host-b').keyPath) === keyText(57) };
   };
   const KEPT3 = 'host-a.key,host-r.key,k0123456789ab.host-b.key', mv = await moved(HostManager, '5-moved'), bare = await moved(HostManager, '5-bare', { link: false });
@@ -227,6 +230,25 @@ console.log('§5 a list that was lost takes no key; what a person removed, or an
   const rowRed = await moved(HostManager, '5-row-red', { names: M.load('src/mounts.js', anchored(read('src/mounts.js'), 'path.basename(m.keyPath) === name', 'm.keyPath === file', '5-row-red'), '5-row-red').MountManager.prototype.namesKeyFile });
   ok(!rowRed.left.includes('host-r.key'), 'RED: a storage row compared letter by letter loses the key it logs in with', rowRed.left);
 
+  // ASKED BEFORE THE KEPT COPIES OF A TORN LIST ARE READ: any machine may be named there, so nothing goes — and the hub asks again BY ITSELF (its own
+  // clock, ten minutes, made short here), so an early ask leaves no key for good. Their first read is held; the folder is one no start has read
+  const early = async (HM, tag) => {
+    const w0 = world(HM, tag); await w0.hm.landBundle(bundleOf(w0.dir, [['host-a', 'a', keyText(50)]])); age(w0);
+    const at = path.join(SCR, `${tag}-at`); fs.cpSync(w0.dir, at, { recursive: true, preserveTimestamps: true });   // the hub stopped there, before its list
+    const real = fs.promises.readdir, wait = KF.NOTE_YOUNG_MS; let free = null, w = null; const held = new Promise((r) => { free = r; });
+    fs.promises.readdir = async function (d, ...a) { if (String(d) === at) await held; return real.call(fs.promises, d, ...a); };
+    try {
+      w = start(HM, at); KF.NOTE_YOUNG_MS = -990;   // the next ask comes 10 ms on (the note is old by the module's own bound, which this does not move)
+      const unread = !w.hm.copiesRead(), first = await w.hm.sweepKeyFiles(), again = !!w.hm._keySweepT, stood = ls(w.ssh).length;
+      free(); const copies = await until(() => w.hm.copiesRead());
+      if (again) await until(() => !ls(w.ssh).length);   // no one asks here: the hub's own next ask takes them
+      return { unread, first, again, stood, copies, left: ls(w.ssh).length };
+    } finally { free(); fs.promises.readdir = real; KF.NOTE_YOUNG_MS = wait; if (w) clearTimeout(w.hm._keySweepT); }
+  };
+  const e = await early(HostManager, '5-early'), er = await early(hostsWith('5-early-red', { hs: (x) => anchored(x, '      if (r.owed) this._sweepKeysLater();\n', '', '5-early-red') }), '5-early-red');
+  ok(e.unread && e.first.gone === 0 && e.first.owed === 1 && e.stood === 2 && e.again && e.copies && e.left === 0, 'asked before the kept copies were read, a sweep takes nothing and asks again by itself: once they are read, the key of a machine nobody has goes, and its note, with no one asking', e);
+  ok(er.unread && er.first.gone === 0 && er.stood === 2 && !er.again && er.copies && er.left === 2, 'RED: a sweep that asks for no later one after an early ask leaves that key for good', er);
+
   // THE SWEEP's OWN GUARDS: a list that is held, a landing in flight here, a kept copy of a torn list, a storage list that cannot tell
   const guard = async (HM, tag, how) => {
     const w = world(HM, tag, (d) => [rec(d, 'host-old', 'old', { key: keyText(59) })]), l = await w.hm.landBundle(bundleOf(w.dir, [['host-a', 'a', keyText(59)]])); age(w);
@@ -234,9 +256,9 @@ console.log('§5 a list that was lost takes no key; what a person removed, or an
     if (how === 'held') Object.defineProperty(hm, '_unread', { get: () => ({ code: 'EIO', at: 0 }), configurable: true });
     if (how === 'copy') hm.namedByCopy = (id) => (id === 'host-a' ? { id } : null);
     if (how === 'tell') hm.keyNamedElsewhere = () => null;
-    const s1 = await hm.sweepKeyFiles(), left = ls(at.ssh).length;
+    const s1 = await swept(hm), left = ls(at.ssh).length;
     delete hm._unread; delete hm.namedByCopy; hm.keyNamedElsewhere = () => false; if (how === 'flight') l.leave();
-    const s2 = await hm.sweepKeyFiles(); clearTimeout(hm._keySweepT);
+    const s2 = await swept(hm); clearTimeout(hm._keySweepT);
     return { gone: s1 && s1.gone, left, then: s2.gone, end: ls(at.ssh).join() };
   };
   const reds = {
@@ -358,7 +380,7 @@ console.log('§10 in a running hub not one of these files is written on the loop
       await w.hm.pinHostKeys('host-p', [HK.fingerprintOf(KA)]); await w.hm.unpinHostKeys('host-p');
       const b = JSON.parse(JSON.stringify(w.hm.exportBundle())); b.keys[id] = keyText(101); b.hosts[0].hostKeys = pinOf(KA);
       await w.hm.importBundle(b, await w.hm.landBundle(b)).after;
-      await w.hm.remove(id); await w.hm.sweepKeyFiles();
+      await w.hm.remove(id); await swept(w.hm);
       return { seen, left: ls(w.ssh), pinned: fs.existsSync(HK.pinFileOf(w.ssh, 'host-p')) };
     } finally { for (const n of names) fs[n] = real[n]; }
   };
