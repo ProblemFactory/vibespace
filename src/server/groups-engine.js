@@ -1117,7 +1117,7 @@ function create({
     const single = f.n === 1 && !f.others.length;
     const singleMay = may === 1;
     const title = single
-      ? (singleMay ? { key: i18nKey('{member} may have been woken in {group}: the server stopped while the wake was on its way'), params: { member: name, group }, english: `${name} may have been woken in ${group}: the server stopped while the wake was on its way` } : { key: i18nKey('{member} was not woken in {group}: {why}'), params: { member: name, group, why: { key: causeKey(outcome) } }, english: `${name} was not woken in ${group}: ${causeKey(outcome)}` })
+      ? (singleMay ? { key: i18nKey('{member} may have been woken in {group}: the wake was on its way and no answer came back'), params: { member: name, group }, english: `${name} may have been woken in ${group}: the wake was on its way and no answer came back` } : { key: i18nKey('{member} was not woken in {group}: {why}'), params: { member: name, group, why: { key: causeKey(outcome) } }, english: `${name} was not woken in ${group}: ${causeKey(outcome)}` })
       : may && sure ? { key: i18nKey('{may} of your wakes in {group} may have been woken, {sure} not sent: {members}'), params: { may, sure, group: f.group, members }, english: `${may} of your wakes in ${f.group} may have been woken, ${sure} not sent: ${members}` }
         : may ? { key: i18nKey('{n} of your wakes in {group} may have been woken: {members}'), params: { n: may, group: f.group, members }, english: `${may} of your wakes in ${f.group} may have been woken: ${members}` }
           : { key: i18nKey('{n} of your wakes in {group} were not sent: {members}'), params: { n: f.n, group: f.group, members }, english: `${f.n} of your wakes in ${f.group} were not sent: ${members}` };

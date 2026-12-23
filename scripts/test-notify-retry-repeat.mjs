@@ -9,7 +9,8 @@
 //   ② THE WORDS: the next frame says it may be a repeat — of the whole message where it goes alone, of the lines it is true for in a frame of
 //     several, whose card says it too; a prompt's list marks the line; a try that never connected says nothing. RED: the release's frame
 //   ③ A HAND-OVER that carried the parked notice and got no verdict: the park's next try says it. RED: the park not told
-//   ④ THE FALL: a notice that may have been read falls as one, into the list and into the jobs' own; what was counted stays counted. REDS
+//   ④ THE FALL: a notice that may have been read falls as one, into the list and into the jobs' own; what was counted stays counted. A wake the
+//     pace held whose try got no verdict: its sender hears «may have been woken», never «NOT sent … send again» — on both roads of a fall. REDS
 //   ⑤ the jobs' cap: a copy that may have been read and gives way is not journaled as «never delivered»
 // Run: node scripts/test-notify-retry-repeat.mjs
 import './scratch.mjs';
@@ -24,7 +25,7 @@ import { rig, ownerRig, NOTIFY } from './lib/notify-retry-rigs.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
-const AR = require(path.join(REPO, 'src/agent-routes.js'));
+const AR = require(path.join(REPO, 'src/agent-routes.js')), G = require(path.join(REPO, 'src/channel-groups.js'));
 const DP = 'src/server/conversation-deliver.js', SP = 'src/server/stash-handover.js', JP = 'src/jobs.js';
 const M = mutantCopies('ntrrepeat', REPO);
 /** a copy of a product file with ONE edit, its anchor judged by name */
@@ -111,7 +112,7 @@ async function handed(HandOver) {
   return { mid, text: R.calls.at(-1), frames: R.calls.length, units: R.ledger.length, left: R.deliver.retryCount(R.cid) };
 }
 { const r = await handed();
-  ok(r.mid.ok === false && r.mid.code === 'unreachable' && r.mid.frames === 2 && r.mid.units === 1 && r.mid.parked === 1, 'the person hands the notices over, the frame goes and nobody answers: the hand-over\'s own unit is counted, the notice stays parked', JSON.stringify(r.mid));
+  ok(r.mid.ok === false && r.mid.code === 'unreachable' && r.mid.frames === 2 && r.mid.units === 1 && r.mid.parked === 1, 'the person hands the notices over, the frame goes and nobody answers: the gate is told of that frame once, the notice stays parked', JSON.stringify(r.mid));
   ok(r.frames === 3 && REPEAT.test(r.text) && r.units === 2 && r.left === 0, '…the park\'s own next try says that it may be a repeat', r.text);
   const x = await handed(copyOf(SP, 'd.noteRetryUnanswered(cid, shownParked);', 'void 0;', 'the park not told of the hand-over'));
   ok(x.frames === 3 && !REPEAT.test(x.text), 'RED: the park is not told — the same words come a second time as news', x.text); }
@@ -123,7 +124,7 @@ async function falls(end, Deliver) {
   const e = R.deliver.stashEntries(R.cid)[0] || {}, held = e.held || {};
   return { kind: held.kind || null, may: held.maybeDelivered === true, unanswered: held.unanswered === true, units: R.ledger.length, back: R.releases.length, line: AR.renderMsgStash([e]).text.includes(LINE), left: R.deliver.retryCount(R.cid) };
 }
-{ const w = await falls(WENT), m = await falls(MISS), x = await falls(WENT, copyOf(DP, "    if (!isOwed(e) && !detail.maybeDelivered) detail = { ...detail, ...readMark(e) };", '    ', 'the fall that forgets it'));
+{ const w = await falls(WENT), m = await falls(MISS), x = await falls(WENT, copyOf(DP, "    if (!detail.maybeDelivered) detail = { ...detail, ...readMark(e) };", '    ', 'the fall that forgets it'));
   ok(w.kind === 'not-running' && w.may && w.unanswered && w.line && w.units === 1 && w.back === 0 && w.left === 0, 'its first post went, then the conversation ended: it waits in the list as one that may have been read, and its line says so; the unit stays counted', JSON.stringify(w));
   ok(m.kind === 'not-running' && !m.may && !m.line && m.units === 0 && m.back === 1, 'one that never connected: as before — nobody read it, its hold goes back', JSON.stringify(m));
   ok(x.kind === 'not-running' && !x.may && !x.line, 'RED: the fall forgets it — the next prompt brings it as news', JSON.stringify(x)); }
@@ -136,6 +137,39 @@ async function jobFalls(end, Jobs) {
 { const w = await jobFalls(WENT), m = await jobFalls(MISS), x = await jobFalls(WENT, copyOf(JP, '...(extra.unanswered === true ? { unanswered: true } : {})', '', 'the cause of the mark lost').JobManager);
   ok(w.kind === 'not-running' && w.may && w.unanswered && w.says && !m.may && !m.says, 'a job\'s notice falls into the jobs\' own list the same way, and the next prompt\'s digest says it', JSON.stringify({ went: w, miss: m }));
   ok(x.may && !x.unanswered, 'RED: the jobs\' copy without its cause — the panel would name a server that stopped', JSON.stringify(x)); }
+
+/** a paced wake of two senders, parked; every try of it ends as `end`; its fall is told as a group's is */
+const S1 = 'ffffffff-0000-4000-8000-0000000000e1', S2 = 'ffffffff-0000-4000-8000-0000000000e2';
+function wakeRig(end, Deliver) {
+  const R = rig('wake-' + (++roads), Deliver ? { Deliver } : {});
+  R.deliver.registerOwedWake('repeat', { render: () => ({ text: 'a made-up wake', kind: 'peer', fromName: 'Tester' }),
+    fell: (cid, e, extra) => ({ taken: true, notice: { to: e.senders, why: 'paced-out', outcome: G.owedOutcome(extra), name: 'Made-up worker', reaches: true, command: e.key, where: 'group "made-up"', said: extra.reason } }) });
+  R.setAnswer(end); for (const s of [S1, S2]) R.deliver.parkOwedWake(R.cid, { producer: 'repeat', key: 'k', retryInMs: 1000, sender: s, reason: 'paced' });
+  R.told = (s) => R.deliver.stashEntries(s).map((x) => x.text).join(' | ');
+  return R;
+}
+/** one try, then its fall by its producer (the whole entry, or one sender's part of it) → what each sender's list says */
+async function wakeFalls(end, part, Deliver) {
+  const R = wakeRig(end, Deliver); await nextTry(R); const e = R.deliver.owedEntries(R.cid, 'repeat')[0]; if (!e || e.attempts.length !== 2) throw new Error('NOT FORMED: the wake was not tried once: ' + JSON.stringify(e));
+  if (part) R.deliver.fellOwedPart(R.cid, e, [S1], 'made-up cause', { why: 'mode-changed' }); else R.deliver.fellOwed(R.cid, e, 'made-up cause', { why: 'mode-changed' });
+  return { one: R.told(S1), two: R.told(S2), units: R.ledger.length };
+}
+{ const MAY = /^Your wake of Made-up worker in group "made-up" may have been woken already \(may-have-landed\).*Waking them again may start a second turn\./, NOT = /was NOT sent \(mode-changed\).*or send again/;
+  const w = await wakeFalls(WENT, false), p = await wakeFalls(WENT, true), m = await wakeFalls(MISS, false), x = await wakeFalls(WENT, false, copyOf(DP, 'if (!detail.maybeDelivered) detail = { ...detail, ...readMark(e) };', '', 'the wake that falls as never sent')), y = await wakeFalls(WENT, true, copyOf(DP, 'busy: null, ...detail, ...readMark(e) };', 'busy: null, ...detail };', 'the part that falls as never sent'));
+  ok(MAY.test(w.one) && MAY.test(w.two) && !/send again|NOT sent/.test(w.one) && w.units === 1, 'a paced wake whose try got no verdict falls: each sender hears that it may have been woken, and no invitation to a second turn', JSON.stringify(w));
+  ok(MAY.test(p.one) && p.two === '', '…and so where one sender\'s part of it falls; the other\'s wake goes on', JSON.stringify(p));
+  ok(NOT.test(m.one) && m.units === 0, 'one that never connected: NOT sent, as before', JSON.stringify(m));
+  ok(NOT.test(x.one) && NOT.test(y.one), 'RED (the release): «NOT sent … send again», of a wake that may have started a turn — both roads', JSON.stringify([x.one, y.one])); }
+
+/** …and by its hour: every try ends as `end` until the park gives up → what the sender reads */
+async function wakeSpent(end, Deliver) {
+  const R = wakeRig(end, Deliver); let n = 0; while (R.deliver.owedEntries(R.cid, 'repeat').length) { if (++n > 40) throw new Error('NOT FORMED: the wake never falls'); await nextTry(R); }
+  return { n, units: R.ledger.length, says: R.told(S1) };
+}
+{ const w = await wakeSpent(WENT), m = await wakeSpent(MISS), x = await wakeSpent(WENT, copyOf(DP, '`${mayHaveRead(e) ? `${what} was not confirmed` : `the agent did not accept ${what}`} in', '`the agent did not accept ${what} in', 'the bound that knows what nobody knows'));
+  ok(w.n > 2 && /may have been woken already \(may-have-landed\): paced-out — the message was not confirmed in \d+ attempts over \d+ min\. Waking them again/.test(w.says) && !/did not accept/.test(w.says) && w.units === 1, 'tried for its whole hour with no verdict: «not confirmed», never «did not accept», and one unit for all of its tries', JSON.stringify(w));
+  ok(/NOT sent \(paced-out\): paced-out — the agent did not accept the message in \d+ attempts/.test(m.says) && m.units === 0, 'never connected for its whole hour: the words of before', JSON.stringify(m));
+  ok(/may have been woken already.*did not accept/.test(x.says), 'RED: a line that says both', x.says); }
 
 console.log('⑤ the jobs\' cap');
 { const line = (may, Jobs) => { const R = ownerRig('cap', Jobs ? { Jobs } : {}); for (let i = 0; i <= 30; i++) R.jm._stashNotif(R.cid, R.job, { what: 'n' + i, at: Date.now() }, 'x', { held: { kind: 'not-reachable', ...(may && i === 3 ? { maybeDelivered: true, unanswered: true } : {}) } }); return R.logs.filter((l) => /fell off the/.test(l)); };

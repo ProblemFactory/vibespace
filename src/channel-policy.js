@@ -1661,7 +1661,7 @@ function fateLine(f, { t = defaultT, stamp = (ms) => new Date(Number(ms)).toISOS
       return f.woke ? t('Handed to {agent} at {time} — it was woken for it', { agent, time: stamp(f.at) }) : t('Handed to {agent} at {time}', { agent, time: stamp(f.at) });
     case 'waiting':
       // lane paced-wake-retry: the decider's wake the pace holds, and its fall (D6): the card says where the wake stands
-      if (f.wakeFell === 'may-have-landed') return t('Waiting for {agent}\'s next message — the wake may have reached it (the server stopped while it was on its way)', { agent });
+      if (f.wakeFell === 'may-have-landed') return t('Waiting for {agent}\'s next message — the wake may have reached it (it was on its way and no answer came back)', { agent });
       if (f.wakeFell === 'paced-out') return t('Waiting for {agent}\'s next message — the wake could not land within its hour', { agent });
       if (f.wakeFell === 'not-running') return t('Waiting for {agent}\'s next message — its conversation is not running, so it was not woken', { agent });
       if (f.wakeFell === 'spend-cap') return t('Waiting for {agent}\'s next message — the spend ceiling refused the wake', { agent });

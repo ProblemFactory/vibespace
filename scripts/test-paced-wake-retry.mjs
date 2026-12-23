@@ -835,7 +835,7 @@ await leg(29, async () => {
     ok(o.refusals === 0 && o.asked === 0, '(x) CONTROL: an owed wake dropped without asking the guard files no refusal: the owner-facing pin is red there', o);
   }
   { // a report cut to a line in a shared frame
-    const CDm = Ms.load(cdPath, swap(cdSrc, '...(isOwed(e) ? { whole: true } : {}), _retry: e', '_retry: e'), 'line-cut');
+    const CDm = Ms.load(cdPath, swap(cdSrc, '...(isOwed(e) ? { whole: true } : {}), ...(mayHaveRead(e)', '...(mayHaveRead(e)'), 'line-cut');
     const R = rig('c11', { DELIVER: CDm });
     const out = await twoLongReports(R);
     ok(!out.finals, '(xi) CONTROL: rendered as a stash line the reports lose their final instructions', out);

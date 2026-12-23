@@ -347,6 +347,11 @@ const AGENT_UPDATE_PRESS_WORDS = Object.freeze({
 // list is not kept by hand: test-needs-doors ⑩ reads every producer's stored words in this tree and in the last release (git) — a
 // release-stored sentence keeps its rows or is named here.
 const STORED_WORDS_LEGACY = Object.freeze({
+  // B-574d (主开发 r16356): a wake that may have gone out took one sentence for both ways to it, a server that stopped and a post nobody answered;
+  // the three of before, stored on the items a hub up to 2.369.456 filed, stay drawable
+  'wake-may-group': Object.freeze({ left: '2.369.456', filedBy: 'src/server/groups-engine.js', key: '{member} may have been woken in {group}: the server stopped while the wake was on its way' }),
+  'wake-may-receipt': Object.freeze({ left: '2.369.456', filedBy: 'src/server/channels-outbound.js', key: '{agent} may have been woken about {title}: the server stopped while the wake was on its way' }),
+  'wake-may-cause': Object.freeze({ left: '2.369.456', filedBy: 'src/server/groups-engine.js', key: 'the server stopped while the wake was on its way' }),
   // B-574d (主开发 r16128): the item of the notices that wait for a conversation took new words (one that was sent and got no answer is not sent
   // again by itself); the line stored on the items a hub up to 2.369.454 filed stays drawable, its zh / ja rows kept
   'stash-kept-hands-over': Object.freeze({ left: '2.369.456', filedBy: 'src/server/jobs-wiring.js', key: 'VibeSpace hands them to the agent as soon as the conversation runs again — or open the conversation and send anything: they ride your message. The Background Work panel lists them.' }),

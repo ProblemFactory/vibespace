@@ -1486,6 +1486,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  the one condition), or a hand-over's frame that carried it did (noteRetryUnanswered) */
   function mayHaveRead(e) { return !!e && (e.unanswered === true || (Array.isArray(e.attempts) && e.attempts.some((a) => sentUnanswered(a)))); }
   const readMark = (e) => (mayHaveRead(e) ? { maybeDelivered: true, unanswered: true } : {});
+  /** the bound's own words: «did not accept» is a thing nobody knows once a try got no verdict */
+  const boundWords = (e, what, n) => `${mayHaveRead(e) ? `${what} was not confirmed` : `the agent did not accept ${what}`} in ${n} attempts`;
   function noteRetryUnanswered(cid, entries) { for (const x of Array.isArray(entries) ? entries : []) { const e = x && x._retry ? x._retry : x; if (e && retry[cid] && retry[cid].includes(e)) e.unanswered = true; } }   // written with that hand-over's release of its claim, which follows at once
   /** A TURN THAT MAY HAVE RUN IS COUNTED (主开发 r16352, r16356): one notice, one hold — the FIRST try that got no verdict books it (`counted`, on
    *  disk with that try), and the frame that lands later asks the gate for a unit of its own: two possible turns, two units. A later try with no
@@ -2187,7 +2189,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       const who = whoOf(f.names, f.more);
       parts.push(`${sure} of your wakes ${sure === 1 ? 'was' : 'were'} NOT sent (${reasons})${who ? `: ${who}` : ''}.`);
     }
-    if (may) { const who = whoOf(f.mayNames, f.mayMore); parts.push(`${may} of your wakes may have been woken already (the server stopped while the wake was on its way)${who ? `: ${who}` : ''}. Waking them again may start a second turn.`); }
+    if (may) { const who = whoOf(f.mayNames, f.mayMore); parts.push(`${may} of your wakes may have been woken already (the wake was on its way and no answer came back)${who ? `: ${who}` : ''}. Waking them again may start a second turn.`); }
     if (f.newest) parts.push(f.commands.length > 1 ? `They came from ${f.commands.length} of your messages, the newest in ${f.newest}.` : `They came from your message in ${f.newest}.`);
     const fate = !f.noReach ? 'The messages are in their groups and reach them on their next turn (free)' : !f.reach ? 'The messages stay in their groups, they will not reach them' : `The messages are in their groups: ${f.reach} reach them on their next turn (free), ${f.noReach} will not reach them`;
     const helps = Object.keys(f.counts).filter((c) => c !== 'may-have-landed').some((c) => RESEND_HELPS.includes(c));
@@ -2258,7 +2260,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const state = fallCause(e, kind);
     if (state) { kind = state.cause; reason = state.why; }
     if (isOwed(e) && detail.expired) { reason = `paced-out — ${reason}`; detail = { ...detail, why: 'paced-out' }; }   // law 3: the schedule ran out on a wake the pace held
-    if (!isOwed(e) && !detail.maybeDelivered) detail = { ...detail, ...readMark(e) };   // a notice the agent may have read falls as one: its next hand-over says so, and no look posts it again by itself
+    if (!detail.maybeDelivered) detail = { ...detail, ...readMark(e) };   // what the agent may have read falls as that: a notice's next hand-over says so and no look posts it again by itself; a wake's sender is told «may have been woken», never «NOT sent»
     releaseHoldOf(e);
     removeRetry(e); handing.add(e);   // the moved2 cure 2's hunt (2): its file copy leaves once its taker's store landed (below)
     const extra = { kind, reason, attempts: e.attempts.length, phase: (e.attempts[e.attempts.length - 1] || {}).phase || null, busy: (e.attempts[e.attempts.length - 1] || {}).busy ?? null, ...detail };
@@ -2291,7 +2293,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (!e || !isOwed(e) || !who.length || !(retry[cid] && retry[cid].includes(e))) return 0;
     e.senders = e.senders.filter((s) => !who.includes(s));
     handRetry();
-    const extra = { kind: 'not-reachable', reason, attempts: e.attempts.length, phase: 'render', busy: null, ...detail };
+    const extra = { kind: 'not-reachable', reason, attempts: e.attempts.length, phase: 'render', busy: null, ...detail, ...readMark(e) };
     log(`[deliver] ${cid}: ${e.id}: ${who.length} of its senders fall, the frame does not carry their messages — ${reason}`);
     sayOwedFall({ ...e, senders: who, meta: { ...(e.meta || {}), vids: [] } }, extra);
     return who.length;
@@ -2339,7 +2341,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     repairClock();   // a future stamp never holds the bound off (verify r2)
     for (const e of (retry[cid] || []).filter((x) => x && !x.inflight && !x.ho && !aside(x) && !isOwed(x) && !x.waitsReadopt && clock.now() - Number(x.firstAt || 0) > RETRY_MAX_MS)) fellRetry(e, 'not-reachable', `the retry schedule's ${RETRY_MAX_MS / 60000} min bound passed ${Math.round((clock.now() - Number(e.firstAt || 0)) / 60000)} min after the first miss (${e.attempts.length} attempt${e.attempts.length === 1 ? '' : 's'})`, { expired: true });
     // the second judge: the attempts themselves (a turn end attempts regardless of the backoff; a clock that lies cannot run them for ever)
-    for (const e of (retry[cid] || []).filter((x) => x && !x.inflight && !x.ho && !aside(x) && !isOwed(x) && x.attempts.length >= RETRY_MAX_ATTEMPTS)) fellRetry(e, 'not-reachable', `the agent did not accept the message in ${e.attempts.length} attempts (the schedule's ${RETRY_MAX_ATTEMPTS}-attempt bound) over ${Math.round((clock.now() - Number(e.firstAt || 0)) / 60000)} min`, { expired: true });
+    for (const e of (retry[cid] || []).filter((x) => x && !x.inflight && !x.ho && !aside(x) && !isOwed(x) && x.attempts.length >= RETRY_MAX_ATTEMPTS)) fellRetry(e, 'not-reachable', `${boundWords(e, 'the message', e.attempts.length)} (the schedule's ${RETRY_MAX_ATTEMPTS}-attempt bound) over ${Math.round((clock.now() - Number(e.firstAt || 0)) / 60000)} min`, { expired: true });
     foldOwedTwins(cid);
     let all = (retry[cid] || []).filter((e) => e && !isEnded(e) && !e.inflight && !e.ho && !aside(e) && !unready(e));
     if (tk === null) {   // the list HELD: a previous run's entry is not posted before the list is read against it (the floor again)
@@ -2464,7 +2466,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       for (const e of shown) {
         e.attempts.push({ ...attempt });
         const st = RETRY_STEPS_MS[Math.min(Math.max(0, postAttempts(e) - 1), RETRY_STEPS_MS.length - 1)];
-        if (owedSpent(e, st)) { fellRetry(e, 'not-reachable', `the agent did not accept the wake in ${postAttempts(e)} attempts over ${Math.round((clock.now() - e.firstAt) / 60000)} min`, { expired: true }); continue; }
+        if (owedSpent(e, st)) { fellRetry(e, 'not-reachable', `${boundWords(e, 'the wake', postAttempts(e))} over ${Math.round((clock.now() - e.firstAt) / 60000)} min`, { expired: true }); continue; }
         step = Math.min(step, owedStep(e, st)); keep.push(e);
       }
       foldOwedTwins(cid);
@@ -2556,7 +2558,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       if (gone && !isOwed(e)) continue;   // fell above
       const st0 = RETRY_STEPS_MS[Math.min(Math.max(0, postAttempts(e) - 1), RETRY_STEPS_MS.length - 1)];   // a pace refusal is no post: the backoff counts posts (a transient entry's attempts are all posts)
       const st = isOwed(e) ? owedStep(e, st0) : st0;   // an owed wake's last attempt is AT its bound
-      if (isOwed(e) ? owedSpent(e, st0) : clock.now() + st - e.firstAt > RETRY_MAX_MS || e.attempts.length >= RETRY_MAX_ATTEMPTS) { fellRetry(e, 'not-reachable', `the agent did not accept the message in ${e.attempts.length} attempts over ${Math.round((clock.now() - e.firstAt) / 60000)} min${e.attempts.length >= RETRY_MAX_ATTEMPTS ? ` (the schedule's ${RETRY_MAX_ATTEMPTS}-attempt bound)` : ''}`, { expired: true }); continue; }
+      if (isOwed(e) ? owedSpent(e, st0) : clock.now() + st - e.firstAt > RETRY_MAX_MS || e.attempts.length >= RETRY_MAX_ATTEMPTS) { fellRetry(e, 'not-reachable', `${boundWords(e, 'the message', e.attempts.length)} over ${Math.round((clock.now() - e.firstAt) / 60000)} min${e.attempts.length >= RETRY_MAX_ATTEMPTS ? ` (the schedule's ${RETRY_MAX_ATTEMPTS}-attempt bound)` : ''}`, { expired: true }); continue; }
       step = Math.min(step, st); keep.push(e);
     }
     foldOwedTwins(cid);

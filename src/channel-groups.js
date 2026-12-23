@@ -1131,7 +1131,7 @@ const FALL_WHY = Object.freeze({
   'paced-out': i18nKey('it could not land within its hour'),
   'mode-changed': i18nKey('its notify mode no longer asks for a wake'),
   left: i18nKey('it left the group'),
-  'may-have-landed': i18nKey('the server stopped while the wake was on its way'),
+  'may-have-landed': i18nKey('the wake was on its way and no answer came back'),   // the server stopped in between, or the post got no verdict (主开发 r16356): true of both
   'not-running': i18nKey('its conversation is not running'),
   'no-mid-session': i18nKey('it is running, but takes no message mid-session'),
   terminal: i18nKey('it is running in a terminal, where it takes no message mid-session'),
