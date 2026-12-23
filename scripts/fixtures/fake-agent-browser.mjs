@@ -11,6 +11,9 @@ import { endId } from '../lib/ends-by-identity.mjs';
  *  number alone (a daemon it started AGAIN for another client version stands in launches.log too) */
 export const startedIn = (stateDir) => { try { return fs.readFileSync(path.join(stateDir, 'launches.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.pid).map((l) => ({ pid: l.pid, starttime: l.start })); } catch { return []; } };
 
+/** B-a2fc: the probes that hang or wait, each by the pid AND start it wrote itself */
+export const hungIn = (stateDir) => { try { return fs.readFileSync(path.join(stateDir, 'hung-pids'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((l) => ({ pid: l.pid, starttime: l.start })); } catch { return []; } };
+
 /** Write the fake into `binDir` (as `agent-browser`) and a fake CloakBrowser `chrome` beside it; returns readers over
  *  the logs the fake writes into `stateDir` (launches / opens / closes).
  *  `launchIdentity` (row B-4112, 主开发 r15062: OPT-IN — some fourteen scripts share this fake, and one that does not ask gets the fake as
@@ -41,14 +44,14 @@ const [a, b] = argv;
 const cfgOf = () => { const p = process.env.AGENT_BROWSER_CONFIG; if (!p) return null; try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return { unreadable: p }; } };
 // B-0b8c (lane browser-probe-transient): a --version that does not answer. <state>/version-hang = how many probes HANG (a
 // count, decremented per probe) or 'always' — ended by the caller's timeout, like the .268 boot's (each hung pid is named in
-// <state>/hung-pids for the suite's reaper); version-fail = how many exit 1 at once with no version ('always' too);
+// <state>/hung-pids with its start, for the suite's reaper: hungIn below); version-fail = how many exit 1 at once with no version ('always' too);
 // version-hold = every probe WAITS (polling) until <state>/version-release exists, then answers
 const once = (name) => { let h = null; try { h = fs.readFileSync(path.join(st, name), 'utf8').trim(); } catch { } if (h === 'always') return true; if (Number(h) > 0) { fs.writeFileSync(path.join(st, name), String(Number(h) - 1)); return true; } return false; };
 if (a === '--version') {
   const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-  if (once('version-hang')) { fs.appendFileSync(path.join(st, 'hung-pids'), process.pid + '\\n'); nap(); }
+  if (once('version-hang')) { fs.appendFileSync(path.join(st, 'hung-pids'), JSON.stringify({ pid: process.pid, start: startOf(process.pid) }) + '\\n'); nap(); }
   if (once('version-fail')) { process.stderr.write('fake: no version today\\n'); process.exit(1); }
-  if (fs.existsSync(path.join(st, 'version-hold'))) { fs.appendFileSync(path.join(st, 'hung-pids'), process.pid + '\\n'); fs.appendFileSync(path.join(st, 'held.log'), process.pid + '\\n'); while (!fs.existsSync(path.join(st, 'version-release'))) nap(10); }
+  if (fs.existsSync(path.join(st, 'version-hold'))) { fs.appendFileSync(path.join(st, 'hung-pids'), JSON.stringify({ pid: process.pid, start: startOf(process.pid) }) + '\\n'); fs.appendFileSync(path.join(st, 'held.log'), process.pid + '\\n'); while (!fs.existsSync(path.join(st, 'version-release'))) nap(10); }
   console.log('agent-browser ' + MYV); process.exit(0);
 }
 if (a === 'session' && b === 'info' && once('info-refused-' + ns)) { process.stderr.write('fake: the session did not answer\\n'); process.exit(1); }   // row B-4112: a suite may leave a namespace's «is one running?» unanswered (a count, by the state file)

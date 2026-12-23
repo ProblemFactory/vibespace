@@ -33,6 +33,7 @@ import { pathToFileURL } from 'node:url';
 import { scratch, scratchHome, endRootedProcesses, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { suiteBirths } from './lib/suite-births.mjs';   // B-a2fc (主开发 r16016): what the stand-in below starts is held by its own birth, pid AND start, and ended by it
 const require = createRequire(import.meta.url);
 const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { } };   // lane lg-store-writes U5b: browser-profiles.json is the store writer's — a read or a fixture write of the FILE lands what the writer owes first (the release's order)
 const D = require('../src/browser-display.js');
@@ -58,26 +59,22 @@ const ROOT = scratch('browser-display');
 fs.rmSync(ROOT, { recursive: true, force: true });
 fs.mkdirSync(ROOT, { recursive: true });
 const fakeHome = scratchHome('browser-display-home', fs, ['.agent-browser', '.vibespace']);
-const kids = [];
+const BORN = suiteBirths(ROOT, ok);   // the stand-in writes the birth of what it starts there; each part's end reads them all
 const servers = [];
 let srv = null;
 function cleanup() {
-  for (const c of kids) { try { process.kill(c, 'SIGKILL'); } catch { /* gone */ } }
-  // the fake's daemons (real `sleep`s) — BEFORE the scratch dir holding their pid log goes (the fast-tier reaper found two)
-  try { for (const l of fs.readFileSync(path.join(ROOT, 'ab-state', 'pids.log'), 'utf8').trim().split('\n').filter(Boolean)) { try { process.kill(JSON.parse(l).pid, 'SIGKILL'); } catch { /* gone */ } } } catch { /* none */ }
   for (const d of [ROOT, fakeHome]) { try { endRootedProcesses(d); } catch { /* */ } }
   for (const s of servers) { try { s.close(); } catch { /* */ } }
   try { srv?.close(); } catch { /* */ }
   for (const d of [ROOT, fakeHome]) fs.rmSync(d, { recursive: true, force: true });
 }
-process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(130); });
+BORN.arm(cleanup);   // on every road out (an exit, a throw, a signal: 130): what still runs is ended by its birth first, then the folders go
 
 const listenAt = (p) => new Promise((resolve, reject) => { const s = net.createServer((c) => c.destroy()); s.once('error', reject); s.listen(p, () => { servers.push(s); resolve(s); }); });
 /** A socket FILE whose server is gone (a compositor that died): a child listens, then is SIGKILLed — the file stays. */
 const staleSocketAt = (p) => new Promise((resolve) => {
   const c = spawn(process.execPath, ['-e', `require('net').createServer().listen(${JSON.stringify(p)}, () => console.log('L'))`], { stdio: ['ignore', 'pipe', 'ignore'] });
-  kids.push(c.pid);
+  BORN.add(c.pid, 'the server of a socket meant to be left behind');
   c.stdout.once('data', () => { c.kill('SIGKILL'); c.once('exit', () => resolve()); });
 });
 
@@ -386,6 +383,7 @@ const PATH_ENV = `${BIN}:${SYSBIN}`;
 // page command / cdp-url / stream status whose view differs from its daemon's RESTARTS it (logged), like 0.38.1
 fs.writeFileSync(path.join(BIN, 'agent-browser'), `#!${process.execPath}
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+${BORN.src}
 const st = process.env.FAKE_AB_STATE; const ns = process.env.AGENT_BROWSER_NAMESPACE || 'default'; const sess = process.env.AGENT_BROWSER_SESSION || ns;
 const f = path.join(st, (ns + '__' + sess).replace(/[^\\w.-]/g, '_') + '.json');
 const writeState = (s) => { const t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(s)); fs.renameSync(t, f); };   // the fake's state by a temp file of its own process and a rename: no verb's read meets a torn file when two of its processes run at once (lane bl-loop-b, 主开发 r5152)
@@ -416,20 +414,20 @@ function launch(by) {
   logTo('launches.log', { ns, sess, by, headed, args, config: cfgFile, wayland: process.env.WAYLAND_DISPLAY || null, idle: process.env.AGENT_BROWSER_IDLE_TIMEOUT_MS || null, display: D0 === undefined ? null : D0, xvfb: ownXvfb });
   if (headed && plat === 'wayland' && !wok) { out({ success: false, error: 'Chrome exited early (exit code: 1) without writing DevToolsActivePort\\nChrome stderr:\\n  ERROR:ui/ozone/platform/wayland/host/wayland_connection.cc:206] Failed to connect to Wayland display: No such file or directory (2)\\n  ERROR:ui/aura/env.cc:246] The platform failed to initialize.  Exiting.' }); process.exit(1); }
   if (headed && plat === 'x11' && !ownXvfb) { out({ success: false, error: 'Chrome exited early (exit code: 1)\\n  ERROR:ui/ozone/platform/x11/ozone_platform_x11.cc:257] Missing X server or $DISPLAY' }); process.exit(1); }
-  const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref();
-  const s = { pid: c.pid, view }; writeState(s); logTo('pids.log', { pid: c.pid });
+  const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); born(c.pid, 'the browser of ' + sess);
+  const s = { pid: c.pid, view }; writeState(s);
   return s;
 }
 function ensure(by) {
   if (cdp) return { pid: null };
   let s = read();
-  if (s && alive(s.pid) && s.view !== view) { logTo('restarts.log', { ns, sess, by, from: s.view, to: view }); try { process.kill(s.pid, 'SIGKILL'); } catch { } try { fs.unlinkSync(f); } catch { } s = null; }
+  if (s && alive(s.pid) && s.view !== view) { logTo('restarts.log', { ns, sess, by, from: s.view, to: view }); signalBorn(s.pid, 'SIGKILL'); try { fs.unlinkSync(f); } catch { } s = null; }
   if (!(s && alive(s.pid))) s = launch(by);
   return s;
 }
 if (a === '--version') { console.log('agent-browser 0.38.1'); process.exit(0); }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: sess, socketDir: path.join(st, 'run') } }); process.exit(0); }
-if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); } catch { } } try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1 } }); process.exit(0); }
+if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid)) signalBorn(s.pid, 'SIGKILL'); try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1 } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { const s = ensure('cdp-url'); out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:9/devtools/browser/fake-' + ns } }); process.exit(0); }
 if (a === 'stream' && b === 'status') { ensure('stream'); out({ success: true, data: { enabled: true, connected: false, port: 20001, screencasting: false } }); process.exit(0); }
 if (a === 'eval') { const s = ensure('eval'); const v = JSON.parse((read() || {}).view || '{}'); out({ success: true, data: { result: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ' + (v.headed ? 'Chrome' : 'HeadlessChrome') + '/154.0.0.0 Safari/537.36' } }); process.exit(0); }
@@ -781,6 +779,7 @@ const KEY_N = 'bk-0000d001', KEY_D = 'bk-0000d002', KEY_W = 'bk-0000d003', KEY_C
   for (const r of copiesCensus(MK.files, MK.dir, REPO, { label: 'keeper controls: ' })) ok(verdictOf(r.pass), r.name, r.detail);
   Rt.setup({ keeper: k, activeSessions: sessions, browserEnv: () => null, adoptRoots: { homeDir: fakeHome, dataDir: DATA }, tasksForSession: () => [] });
 }
+BORN.sceneEnd('③ the keeper, the routes and the CLI');
 
 // ═══ ④ the owner's surfaces: the words + the wiring ═════════════════════
 console.log('— ④ the words every surface says it with, and where they are drawn');
@@ -1106,6 +1105,7 @@ console.log('— B-bcf8 (r4256): a still picture of the live view is told to the
   for (const r of copiesCensus(MPB.files, MPB.dir, REPO, { label: 'B-bcf8 control: ' })) ok(verdictOf(r.pass), r.name, r.detail);
   }
 }
+BORN.sceneEnd('④ the words and the wiring', { last: true });
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

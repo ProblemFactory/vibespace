@@ -41,6 +41,7 @@ import { createRequire } from 'node:module';
 import { scratch } from './scratch.mjs';
 import { wired, unwired, FIXTURE_ID, FIXTURE_INTEGRATION } from './fixtures/browser-switcher-views.mjs'; // the dialog's worlds over the synthetic in-place row, one spelling shared with the switch dialog's fixtures
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { suiteBirths } from './lib/suite-births.mjs';   // B-a2fc (主开发 r16016): what the stand-ins below start is held by its own birth, pid AND start, and ended by it
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname;
 const B = require('../src/browser-profiles.js');
@@ -64,6 +65,7 @@ const HOME = path.join(ROOT, 'home'); fs.mkdirSync(path.join(HOME, '.agent-brows
 const DATA = path.join(ROOT, 'data'); fs.mkdirSync(DATA, { recursive: true });
 const BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN, { recursive: true });
 const AB_STATE = path.join(ROOT, 'ab-state'); fs.mkdirSync(AB_STATE, { recursive: true });
+const BORN = suiteBirths(ROOT, (c, n, d) => ok(c, n, d && JSON.stringify(d)));   // each section's end reads the births the fake below writes
 const NODE_DIR = path.dirname(process.execPath);
 const PATH_ENV = `${BIN}:${NODE_DIR}:${process.env.PATH || '/usr/bin:/bin'}`;
 process.env.PATH = PATH_ENV;
@@ -89,6 +91,7 @@ const f = path.join(st, ns + '.json');
 const writeState = (s) => { const t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(s)); fs.renameSync(t, f); };   // the fake's state by a temp file of its own process and a rename: no verb's read meets a torn file when two of its processes run at once (lane bl-loop-b, 主开发 r5152)
 const read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+${BORN.src}
 const out = (o) => { process.stdout.write(JSON.stringify(o) + '\\n'); };
 const raw = process.argv.slice(2);
 const prefix = { exe: null, args: null, provider: null, pinTab: raw.includes('--pin-tab') };
@@ -121,7 +124,7 @@ if (a === 'open' || tabNew) {
   if (!(s && alive(s.pid))) {
     if (fs.existsSync(path.join(st, 'fail-license'))) { process.stderr.write('fake: license validation failed — concurrent session limit reached for this key\\n'); process.exit(1); }
     if (fs.existsSync(path.join(st, process.env.BROWSERBASE_API_KEY ? 'fail-fixture' : 'fail-plain'))) { process.stderr.write('fake: segmentation fault on start\\n'); process.exit(1); } // the rebuilt dialog: a launch that fails for no licence reason
-    const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref();
+    const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); born(c.pid, 'the browser of ' + ns);
     s = { pid: c.pid, profile: process.env.AGENT_BROWSER_PROFILE || null, idle: process.env.AGENT_BROWSER_IDLE_TIMEOUT_MS || null, ...prefix, vendor, session: process.env.AGENT_BROWSER_SESSION || null };
     writeState(s);
     fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, ...s }) + '\\n');
@@ -132,7 +135,7 @@ if (a === 'open' || tabNew) {
   out({ success: true, data: { url, targetId } }); process.exit(0);
 }
 if (a === 'get' && b === 'cdp-url') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } if (process.env.AGENT_BROWSER_SESSION === s.session) noteRelaunch(s, 'get cdp-url'); out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:' + (process.env.FAKE_AB_CDP_PORT || '19222') + '/devtools/browser/fake-' + ns } }); process.exit(0); }
-if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); closed = 1; } catch { } } try { fs.unlinkSync(f); } catch { } fs.appendFileSync(path.join(st, 'closes.log'), JSON.stringify({ ns, session: process.env.AGENT_BROWSER_SESSION || null, closed }) + '\\n'); out({ success: true, data: { closed, failed: [], sessions: [] } }); process.exit(0); }
+if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (s && alive(s.pid) && signalBorn(s.pid, 'SIGKILL')) closed = 1; try { fs.unlinkSync(f); } catch { } fs.appendFileSync(path.join(st, 'closes.log'), JSON.stringify({ ns, session: process.env.AGENT_BROWSER_SESSION || null, closed }) + '\\n'); out({ success: true, data: { closed, failed: [], sessions: [] } }); process.exit(0); }
 out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.slice(2).join(' ') }); process.exit(1);
 `, { mode: 0o755 });
 const readLog = (name) => { try { return fs.readFileSync(path.join(AB_STATE, name), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
@@ -142,12 +145,10 @@ const opens = () => readLog('opens.log');
 const closes = () => readLog('closes.log');
 const servers = new Set();
 function cleanup() {
-  for (const l of launches()) if (l.pid) { try { process.kill(l.pid, 'SIGKILL'); } catch { /* gone */ } }
   for (const s of servers) { try { s.close(); } catch { /* gone */ } }
   fs.rmSync(ROOT, { recursive: true, force: true });
 }
-process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { cleanup(); process.exit(130); });
+BORN.arm(cleanup);   // every road out (an exit, a throw, a signal): what still runs is ended by its birth first, then the folder goes
 
 // a fake /json/version so a launch reads its Chromium MAJOR back (the ladder's input)
 let cdpBrowser = 'Chrome/146.0.7000.1';
@@ -461,6 +462,7 @@ const seenWriting = (kk, major = 146) => kk.reshapeStore((reg) => { reg.majors[F
   ok(k.blockedFor({}).length === 0, 'a dead conversation\'s blocked claims go with it at boot');
   await k.stop(p.id, { why: 'user' }).catch(() => {});
   delete fakeEnv[CLUSTER_KEY];
+  BORN.sceneEnd('③ the keeper');
 }
 
 // ═══ ③b the rebuilt switch dialog's server half ════════════════════════════════
@@ -549,6 +551,7 @@ console.log('— ③b the rebuilt dialog: ROW_STATES / rowState / switchChoices 
   await kb.stop(pb.id, { why: 'user' }).catch(() => {});
   await kf.stop(pf.id, { why: 'user' }).catch(() => {});
   delete fakeEnv[CLUSTER_KEY];
+  BORN.sceneEnd('③b the switch dialog');
 }
 
 // ═══ ④ routes + the shipped CLI ═════════════════════════════════════════════
@@ -633,6 +636,7 @@ console.log('— ④ the routes and the CLI: switcher, switch, backend, blocked,
   const bl2 = await cli(['blocked']);
   ok(bl2.status === 2 && verdictOf(/usage: vibespace-browser blocked --url/.test(bl2.stderr)), 'blocked without --url prints usage');
   await kR.stop(pr.id, { why: 'user' }).catch(() => {});
+  BORN.sceneEnd('④ the routes and the CLI', { last: true });
 }
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);

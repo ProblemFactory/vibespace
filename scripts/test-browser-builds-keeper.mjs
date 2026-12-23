@@ -35,7 +35,8 @@ import { fileURLToPath } from 'node:url';
 import { scratch, deadPort, anchored } from './scratch.mjs';   // r3834 (THE ORDER, r1857): scratch.mjs is the first import after node's own
 import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { mutantCopies, keeperWithInstalls } from './mutant-copy.mjs';
-import { writeFakeAgentBrowser } from './fixtures/fake-agent-browser.mjs';
+import { writeFakeAgentBrowser, startedIn } from './fixtures/fake-agent-browser.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16016): each stand-in browser is ended by the number AND the start its log carries
 import { verdictOf, gateOf } from './lib/check.mjs';
 const DEAD_CDP = await deadPort(); // the stub's cdp-url: a port the kernel just released, never a fixed one (§81)
 const require = createRequire(import.meta.url);
@@ -62,9 +63,12 @@ fs.mkdirSync(ROOT, { recursive: true });
 const HOME = path.join(ROOT, 'home');
 const BROWSERS = path.join(HOME, '.agent-browser', 'browsers');
 const mkBuild = (v, { exec = true, chrome = true } = {}) => { const d = path.join(BROWSERS, 'chrome-' + v); fs.mkdirSync(d, { recursive: true }); if (chrome) fs.writeFileSync(path.join(d, 'chrome'), '#!/bin/sh\nexit 0\n', { mode: exec ? 0o755 : 0o644 }); return path.join(d, 'chrome'); };
-const fake = writeFakeAgentBrowser(path.join(ROOT, 'bin'), path.join(ROOT, 'ab-state'));
+const { endKnown, endRest } = heldEnds((name, r) => ok(false, name, r));   // an end that was not sent is a red of this suite, by name
+const STATES = [path.join(ROOT, 'ab-state')];   // every state folder a stand-in of this suite writes its log in
+const endIn = (st) => { for (const id of startedIn(st)) endKnown(id, 'a stand-in browser'); };
+const fake = writeFakeAgentBrowser(path.join(ROOT, 'bin'), STATES[0]);
 const servers = new Set();
-process.on('exit', () => { fake.reap(); for (const s of servers) { try { s.close(); } catch { } } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
+process.on('exit', () => { STATES.forEach(endIn); for (const s of servers) { try { s.close(); } catch { } } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130));
 
 // ═══ the machine's builds — what ① of test-browser-builds lays down before ② (its two setup lines, verbatim; its checks stay there) ═══
@@ -215,7 +219,7 @@ let kk;
  *  (`browserLost`, the record of a browser gone while its daemon lives) — then THE TICK decides. `failBack` = the old build
  *  does not start either; `aged` = the loss is seen past the settle window. → events, todos, choice, launches, reopens. */
 async function fallBackLeg(KK, { failBack = false, aged = false } = {}) {
-  const st = path.join(ROOT, 'ab-b5-' + Math.random().toString(36).slice(2, 7)); fs.mkdirSync(st, { recursive: true });
+  const st = path.join(ROOT, 'ab-b5-' + Math.random().toString(36).slice(2, 7)); fs.mkdirSync(st, { recursive: true }); STATES.push(st);
   const dd = path.join(ROOT, 'data-b5-' + Math.random().toString(36).slice(2, 7)); fs.mkdirSync(dd, { recursive: true });
   mkBuild('156.0.1.1'); mkBuild('157.0.1.1'); // newer than every build an earlier leg left the shared CDP answer naming (no downgrade refusal)
   const todos5 = []; let clock = Date.now();
@@ -234,7 +238,7 @@ async function fallBackLeg(KK, { failBack = false, aged = false } = {}) {
   const readLog = (n) => { try { return fs.readFileSync(path.join(st, n), 'utf8').trim().split('\n').filter(Boolean).map((x) => JSON.parse(x)); } catch { return []; } };
   const out = { change: r.restarted, events, todos: todos5.map((x) => x.text), choice: (k5.profile(p5.id).browser || { kind: 'default' }).version || 'default', launches: readLog('launches.log').map((l) => (l.exe ? path.basename(path.dirname(l.exe)) : 'default')), reopens: readLog('opens.log').filter((o) => o.session === 'vs-' + KEY_A && o.verb === 'tab new').length, live: !!(k5.list().browsers[p5.id] && k5.list().browsers[p5.id].state === 'ready'), leases: k5.leasesOn(p5.id).length };
   try { fs.rmSync(path.join(st, 'fail-cloak'), { force: true }); await k5.stop(p5.id, { why: 'user' }); } catch { /* none */ }
-  for (const l of readLog('launches.log')) { try { process.kill(l.pid, 'SIGKILL'); } catch { /* gone */ } }
+  endIn(st);
   return out;
 }
 /** verify r2 (H2): Change build… to `to` on a running, leased profile; a takeover is raced in the moment the restart's stop
@@ -254,7 +258,7 @@ async function raceLeg(k, pid, to) {
 async function relaunchOutcomeLeg(KK) {
   const out = {};
   for (const name of ['restored', 'down']) {
-    const st = path.join(ROOT, 'ab-f9-' + name + '-' + Math.random().toString(36).slice(2, 7)); fs.mkdirSync(st, { recursive: true });
+    const st = path.join(ROOT, 'ab-f9-' + name + '-' + Math.random().toString(36).slice(2, 7)); fs.mkdirSync(st, { recursive: true }); STATES.push(st);
     const dd = path.join(ROOT, 'data-f9-' + name + '-' + Math.random().toString(36).slice(2, 7)); fs.mkdirSync(dd, { recursive: true });
     const k9 = KK.create({ ...socketPlaces(), dataDir: dd, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: st, FAKE_AB_CDP_PORT: String(CDP_PORT) }), serverSetting: () => undefined, liveKeys: () => new Set([KEY_A]), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
     const p9 = k9.createProfile({ label: 'Work' });
@@ -268,7 +272,7 @@ async function relaunchOutcomeLeg(KK) {
     const rec = k9.list().browsers[p9.id];
     out[name] = { err: err && { code: err.code, restored: err.restored }, live: !!(rec && rec.state === 'ready'), choice: (k9.profile(p9.id).browser || { kind: 'default' }).kind, leases: k9.leasesOn(p9.id).length, events };
     try { fs.rmSync(path.join(st, 'fail-plain'), { force: true }); await k9.stop(p9.id, { why: 'user' }); } catch { /* none */ }
-    try { for (const l of fs.readFileSync(path.join(st, 'launches.log'), 'utf8').trim().split('\n').filter(Boolean).map((x) => JSON.parse(x))) { try { process.kill(l.pid, 'SIGKILL'); } catch { /* gone */ } } } catch { /* none */ } // the fake's own reap, over this leg's state
+    endIn(st); // the fake's own reap, over this leg's state
   }
   return out;
 }
@@ -3360,5 +3364,7 @@ console.log('— ⑧ lane engine-distribution: kernel.json, the download over a 
   ok(r0.atLoad === '' && r0.open.split(',').length === 2, 'CONTROL (B-0645 cure 2): a keeper that does not take them back leaves both open after a restart — the first one ends only by its Restart press (RED for the leg above)', r0);
 }
 
+{ const rest = await endRest(STATES.flatMap((st) => startedIn(st)).map((id) => [id, 'a stand-in browser']));   // what still runs is said by name, ended and read again
+  ok(rest.ok, `the end: no stand-in browser of this suite runs on (${rest.held} held by number and start)`, rest); }
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

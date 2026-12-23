@@ -73,9 +73,10 @@ const ROOT = scratch('browser-share-model');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 const spawned = new Set();   // r6936 (a) THE KILL LAW: the suite's children as their HANDLES — each ended by its own handle, only while it has not exited
 const procStart = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return s.slice(s.lastIndexOf(')') + 2).split(' ')[19]; } catch { return null; } };
-const { endOwn, endKnown } = heldEnds((name, r) => ok(false, name, r));   // an end that was not sent is a red of this suite, by name
+const { endOwn, endKnown, endRest } = heldEnds((name, r) => ok(false, name, r));   // an end that was not sent is a red of this suite, by name
 /** every process the fake browser logged under `names`, by the number AND the start it logged (B-a2fc, r15612): never a number alone */
-const endLogged = (...names) => { for (const n of names) { let ls = []; try { ls = fs.readFileSync(path.join(ROOT, 'ab', n), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { continue; } for (const l of ls) endKnown({ pid: l.pid, starttime: l.start }, 'a browser of the stand-in'); } };
+const loggedIn = (...names) => names.flatMap((n) => { let ls = []; try { ls = fs.readFileSync(path.join(ROOT, 'ab', n), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } return ls.map((l) => ({ pid: l.pid, starttime: l.start })); });
+const endLogged = (...names) => { for (const id of loggedIn(...names)) endKnown(id, 'a browser of the stand-in'); };
 let ended = false;
 function cleanup() {
   if (ended) return; ended = true;
@@ -95,7 +96,7 @@ const BIN = path.join(ROOT, 'bin'), AB = path.join(ROOT, 'ab'), HOME = path.join
 for (const d of [BIN, AB, path.join(HOME, '.agent-browser'), DATA, XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
 process.on('exit', () => { try { fs.rmSync(XDG, { recursive: true, force: true }); } catch { } });
 fs.writeFileSync(path.join(BIN, 'agent-browser'), `#!${process.execPath}
-const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+const fs = require('fs'), path = require('path'), { spawn } = require('child_process'), PI = require(${JSON.stringify(require.resolve('../src/proc-identity.js'))});   // B-a2fc: its own close goes by the number AND the start it wrote
 const st = process.env.FAKE_AB_STATE; const ns = process.env.AGENT_BROWSER_NAMESPACE || 'default'; const sess = process.env.AGENT_BROWSER_SESSION || ns;
 // the profile a launch opens: AGENT_BROWSER_PROFILE, else the config file's \`profile\` (rung D's generated config — how a
 // pre-ruling pin handed a conversation the directory)
@@ -126,7 +127,7 @@ const daemon = (by) => {
 if (a === '--version') { console.log('agent-browser 0.38.1'); process.exit(0); }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: sess, socketDir: path.join(st, ns, 'run') } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { const s0 = read(); if (!(s0 && alive(s0.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-' + ns } }); process.exit(0); }
-if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid) && startOf(s.pid) === s.start) { try { process.kill(s.pid, 'SIGKILL'); } catch { } } try { fs.unlinkSync(f); } catch { } if (s && s.profile) { try { fs.unlinkSync(path.join(s.profile, 'SingletonLock.fake')); } catch { } } out({ success: true, data: { closed: 1 } }); process.exit(0); }
+if (a === 'close' && b === '--all') { const s = read(); if (s) PI.signalIdentity({ pid: s.pid, starttime: s.start }, 'SIGKILL'); try { fs.unlinkSync(f); } catch { } if (s && s.profile) { try { fs.unlinkSync(path.join(s.profile, 'SingletonLock.fake')); } catch { } } out({ success: true, data: { closed: 1 } }); process.exit(0); }
 if (a === 'close' && b !== '--all') { log('closes.log', { verb: 'close', ns, sess, cdp }); out({ success: true, data: { closed: 1 } }); process.exit(0); }
 if (a === 'tab' && /^[0-9A-F]{32}$/.test(String(b || ''))) { if (fs.existsSync(path.join(st, 'refuse-bind'))) { out({ success: false, error: 'fake: no such tab' }); process.exit(1); } const s = daemon('tab'); if (s.refused) { out({ success: false, error: s.refused }); process.exit(1); } log('binds.log', { ns, sess, cdp, targetId: b }); out({ success: true, data: { targetId: b } }); process.exit(0); }
 if (a === 'tab' && (b === 'close' || b === 'new')) { log('closes.log', { verb: 'tab ' + b, ns, sess, cdp }); out({ success: true, data: { closed: 1 } }); process.exit(0); }
@@ -2828,6 +2829,8 @@ for (const x of copiesCensus(M.files, M.dir, REPO, { minCopies: 44 })) ok(verdic
 try { for (const p of k.list().profiles) await k.stop(p.id).catch(() => { }); } catch { /* none */ }
 k.shutdown();
 srv.close();
+{ const rest = await endRest([...[...spawned].map((c) => [c, 'a child of this suite']), ...loggedIn('launches.log', 'connects.log').map((id) => [id, 'a browser of the stand-in'])]);   // B-a2fc (r16009): what still runs is said by name, ended and read again
+  ok(rest.ok, `the end: nothing this suite started runs on (${rest.held} held by number and start)`, rest); }
 cleanup();   // before the count: an end that was not sent is counted
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

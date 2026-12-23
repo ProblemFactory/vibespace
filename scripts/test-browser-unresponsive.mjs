@@ -17,6 +17,8 @@ import { createRequire } from 'node:module';
 import { scratch, deadPort } from './scratch.mjs';
 import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endId, idOf } from './lib/ends-by-identity.mjs';
+import { suiteBirths } from './lib/suite-births.mjs';   // B-a2fc (主开发 r16016): what the stand-ins below start is held by its own birth, pid AND start, and ended by it
 const require = createRequire(import.meta.url);
 const BS = require('../src/browser-stuck.js');
 const TBS = require('../src/browser-tabs.js');
@@ -130,6 +132,7 @@ fs.rmSync(ROOT, { recursive: true, force: true });
 const HOME = path.join(ROOT, 'home'); fs.mkdirSync(path.join(HOME, '.agent-browser'), { recursive: true });
 const BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN, { recursive: true });
 const AB_STATE = path.join(ROOT, 'ab-state'); fs.mkdirSync(AB_STATE, { recursive: true });
+const BORN = suiteBirths(ROOT, ok);   // B-a2fc (主开发 r16016): whatever a stand-in below starts writes its own birth there, pid AND start; every end goes by it, each leg's and each section's end reads them all
 const PATH_ENV = `${BIN}:${path.dirname(process.execPath)}:${process.env.PATH || '/usr/bin:/bin'}`;
 process.env.PATH = PATH_ENV;
 // The fake agent-browser (the takeover suite's: a daemon that is a real `sleep`).
@@ -143,26 +146,26 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
 const out = (o) => { process.stdout.write(JSON.stringify(o) + '\\n'); };
 const argv = process.argv.slice(2).filter((x) => x !== '--pin-tab');
 const [a, b] = argv;
+${BORN.src}
 if (a === '--version') { console.log('agent-browser 0.38.0'); process.exit(0); }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: path.join(st, ns, 'run'), version: act ? '0.38.0' : null } }); process.exit(0); }
 // mirror-green-220: FAKE_CLOSER — the daemon is a real process whose chrome (a child holding the profile's lock) closes (the leg ends it between ticks); \`get cdp-url\` relaunches it in that daemon (0.38.1's heal) and names a port nobody listens on
-if (process.env.FAKE_CLOSER === '1' && a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn(process.execPath, ['-e', process.env.FAKE_DAEMON_SRC], { detached: true, stdio: 'ignore', env: process.env }); c.unref(); s = { pid: c.pid, profile: process.env.AGENT_BROWSER_PROFILE || null }; writeState(s); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, ...s }) + '\\n'); } out({ success: true, data: {} }); process.exit(0); }
-if (process.env.FAKE_CLOSER === '1' && a === 'get' && b === 'cdp-url') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } try { process.kill(s.pid, 'SIGUSR2'); } catch { } Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 120); out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:' + process.env.FAKE_CDP_PORT + '/devtools/browser/fake-' + ns } }); process.exit(0); }
-if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, profile: process.env.AGENT_BROWSER_PROFILE || null }; writeState(s); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, ...s }) + '\\n'); } out({ success: true, data: { url: b } }); process.exit(0); }
+if (process.env.FAKE_CLOSER === '1' && a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn(process.execPath, ['-e', process.env.FAKE_DAEMON_SRC], { detached: true, stdio: 'ignore', env: process.env }); c.unref(); born(c.pid, 'the closing daemon of ' + ns); s = { pid: c.pid, profile: process.env.AGENT_BROWSER_PROFILE || null }; writeState(s); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, ...s }) + '\\n'); } out({ success: true, data: {} }); process.exit(0); }
+if (process.env.FAKE_CLOSER === '1' && a === 'get' && b === 'cdp-url') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } signalBorn(s.pid, 'SIGUSR2'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 120); out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:' + process.env.FAKE_CDP_PORT + '/devtools/browser/fake-' + ns } }); process.exit(0); }
+if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); born(c.pid, 'the browser of ' + ns); s = { pid: c.pid, profile: process.env.AGENT_BROWSER_PROFILE || null }; writeState(s); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, ...s }) + '\\n'); } out({ success: true, data: { url: b } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:' + process.env.FAKE_CDP_PORT + '/devtools/browser/fake-' + ns } }); process.exit(0); }
 if (a === 'get' && b === 'box') { out({ success: true, data: { x: 10, y: 20, width: 100, height: 30 } }); process.exit(0); }
 if (a === 'record') { fs.appendFileSync(path.join(st, 'records.log'), JSON.stringify({ argv, ns, session: process.env.AGENT_BROWSER_SESSION || null }) + '\\n'); out({ success: true, data: {} }); process.exit(0); }
-if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); closed = 1; } catch { } } try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed, failed: [], sessions: [] } }); process.exit(0); }
+if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (s && alive(s.pid) && signalBorn(s.pid, 'SIGKILL')) closed = 1; try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed, failed: [], sessions: [] } }); process.exit(0); }
 out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.slice(2).join(' ') }); process.exit(1);
 `, { mode: 0o755 });
 let hung = true; const socks = new Set();
 const srv = net.createServer((s) => { socks.add(s); s.on('close', () => socks.delete(s)); s.on('error', () => { }); if (!hung) s.once('data', () => { const b = JSON.stringify({ Browser: 'Chrome/154.0.0.0' }); s.end(`HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${b.length}\r\nConnection: close\r\n\r\n${b}`); }); });
 await new Promise((r) => srv.listen(0, '127.0.0.1', r));
 const PORT = srv.address().port;
-const launches = () => { try { return fs.readFileSync(path.join(AB_STATE, 'launches.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 let keeper = null;
-function cleanup() { try { keeper?.shutdown?.(); } catch { } for (const l of launches()) { try { process.kill(l.pid, 'SIGKILL'); } catch { } } try { srv.close(); for (const s of socks) s.destroy(); } catch { } fs.rmSync(ROOT, { recursive: true, force: true }); }
-process.on('exit', cleanup);
+function cleanup() { try { keeper?.shutdown?.(); } catch { } try { srv.close(); for (const s of socks) s.destroy(); } catch { } fs.rmSync(ROOT, { recursive: true, force: true }); }
+BORN.arm(cleanup);   // every road out (an exit, a throw, a signal): what still runs is ended by its birth first, then the folder goes
 let clock = Date.now(); const now = () => clock;
 const probed = []; // lane browser-stderr-pipe: the pids the keeper asked /proc about
 const lines = []; const quiet = { log: (m) => lines.push(String(m)), warn: (m) => lines.push(String(m)), error: (m) => lines.push(String(m)) };
@@ -202,6 +205,8 @@ let ra = null; try { await keeper.restartProfile(p.id, { by: 'agent', browserKey
 ok(gateOf(ra) && ra.code === 'browser_answering', 'an agent restart of a browser that answers is refused browser_answering', ra && ra.code);
 await sleep(600);
 ok(!keeper.browserOf(p.id).unresponsive && todos.length === 1, 'answering: no verdict, no second item');
+await keeper.stop(p.id).catch(() => { }); keeper.shutdown(); keeper = null;   // no section below uses this keeper: its browser ends with its own section
+BORN.sceneEnd('④ the real tick');
 
 // ═══ ⑤ PATCHED-COPY CONTROLS (the suite's judges fail on the shipped bug shapes) ═══
 console.log('— ⑤ patched-copy controls');
@@ -232,7 +237,7 @@ ok(gateOf(ungated) && admission(ungated).agentAnswering === false && admission(u
 // — each gone and reaped — before each tick; a tick where it does not hold within its bound is a NAMED SKIP, never judged.
 console.log('— ⑥ a closed-again browser inside its relaunch loop (fake clock, 14 ticks)');
 const CHROME_SRC = "const fs=require('fs'),path=require('path'),os=require('os');const d=(process.argv.find((x)=>x.startsWith('--user-data-dir='))||'').slice(16);fs.mkdirSync(d,{recursive:true});const L=path.join(d,'SingletonLock');try{fs.unlinkSync(L)}catch{}fs.symlinkSync(os.hostname()+'-'+process.pid,L);fs.writeFileSync(path.join(d,'DevToolsActivePort'),'1\\n/devtools/browser/x\\n');setInterval(()=>{},1e9);";
-const DAEMON_SRC = "const {spawn}=require('child_process'),fs=require('fs'),path=require('path');let cur=null;const d=process.env.AGENT_BROWSER_PROFILE;const H=process.env.FAKE_LOG_HOLD||'';const go=()=>{cur=spawn(process.execPath,['-e',process.env.FAKE_CHROME_SRC,'--','--user-data-dir='+d],{stdio:'ignore',env:{}});const pid=cur.pid;const w=()=>{if(H&&fs.existsSync(H))return setTimeout(w,5);fs.appendFileSync(path.join(process.env.FAKE_AB_STATE,'chromes.log'),pid+'\\n');};w();};process.on('SIGUSR2',()=>{if(!cur||cur.exitCode!==null||cur.signalCode!==null)go();});go();setInterval(()=>{},1e9);";
+const DAEMON_SRC = BORN.src + "const {spawn}=require('child_process'),fs=require('fs'),path=require('path');let cur=null;const d=process.env.AGENT_BROWSER_PROFILE;const H=process.env.FAKE_LOG_HOLD||'';const go=()=>{cur=spawn(process.execPath,['-e',process.env.FAKE_CHROME_SRC,'--','--user-data-dir='+d],{stdio:'ignore',env:{}});const pid=cur.pid;born(pid,'a chrome of the closing daemon '+process.pid);const w=()=>{if(H&&fs.existsSync(H))return setTimeout(w,5);fs.appendFileSync(path.join(process.env.FAKE_AB_STATE,'chromes.log'),pid+'\\n');};w();};process.on('SIGUSR2',()=>{if(!cur||cur.exitCode!==null||cur.signalCode!==null)go();});go();setInterval(()=>{},1e9);";
 const DEAD_PORT = await deadPort();   // 主开发 r14070: the helper's pick (scratch.mjs: the band, claimed for this process's life)
 const KEY_C = 'bk-0000000c';
 const goneSoon = async (pid) => { for (let i = 0; i < 100 && fs.existsSync('/proc/' + pid); i++) await sleep(10); }; // dead AND reaped by its daemon
@@ -250,11 +255,9 @@ const envOf = (pid) => { try { return fs.readFileSync(`/proc/${pid}/environ`, 'u
 const ownDaemon = (pid, st) => Number.isInteger(pid) && pid > 1 && fs.existsSync('/proc/' + pid) && !zombieP(pid) && (envOf(pid) || []).includes('FAKE_AB_STATE=' + st);
 const daemonsIn = (st) => { let t = ''; try { t = fs.readFileSync(path.join(st, 'launches.log'), 'utf8'); } catch { return []; } return t.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l).pid).filter((d) => ownDaemon(d, st)); };
 const ownRunning = (st) => daemonsIn(st).flatMap(runningKids);
-const endOwnSync = (st, pid) => { if (!ownRunning(st).includes(pid)) return false; try { process.kill(pid, 'SIGKILL'); return true; } catch { return false; } };
-const closerStates = new Set();   // every leg's state folder: at the suite's exit, what is still its own is ended by the same law
-process.on('exit', () => { for (const st of closerStates) { try { for (const x of ownRunning(st)) endOwnSync(st, x); for (const d of daemonsIn(st)) { try { process.kill(d, 'SIGKILL'); } catch { /* gone */ } } } catch { /* best effort at exit */ } } });
+const endOwnSync = (st, pid) => { const id = idOf(pid); return !!id && ownRunning(st).includes(pid) && endId(id, 'SIGKILL').ok === true; };   // B-a2fc: its start read BEFORE it is asked whose child it is, compared again at the signal
 async function closerLeg(Kmod, tag, ticks = 14, { killBy = 'running', lagAt = -1 } = {}) {
-  const st = path.join(ROOT, 'closer-' + tag); fs.mkdirSync(st, { recursive: true }); closerStates.add(st);
+  const st = path.join(ROOT, 'closer-' + tag); fs.mkdirSync(st, { recursive: true });
   const HOLD = path.join(st, 'log-hold');   // B-1217: the PLACED lag — while it exists the daemon does not log the pid it spawned
   const env = { ...rtEnv, FAKE_AB_STATE: st, FAKE_CLOSER: '1', FAKE_CDP_PORT: String(DEAD_PORT), FAKE_CHROME_SRC: CHROME_SRC, FAKE_DAEMON_SRC: DAEMON_SRC, FAKE_LOG_HOLD: HOLD };
   let c = Date.now(); const items = [], jl = [];
@@ -296,9 +299,9 @@ async function closerLeg(Kmod, tag, ticks = 14, { killBy = 'running', lagAt = -1
   } catch (e) { r.threw = String(e && e.stack); try { r.endSweep = await endAllRunning(5); } catch { /* the exit's own sweep follows */ } }
   kk.shutdown();
   try { fs.unlinkSync(HOLD); } catch { /* lifted */ }
-  // the daemon is the product's stop's to end; one that still carries this leg's identity after it is ended here (and said)
+  // the daemon is the product's stop's to end; one that still carries this leg's identity after it is said, and ended by the leg's end
   r.daemonsLeft = daemonsIn(st);
-  for (const d of r.daemonsLeft) { try { process.kill(d, 'SIGKILL'); } catch { /* gone */ } await goneSoon(d); }
+  BORN.legEnd('⑥ ' + tag);
   return r;
 }
 const cl = await closerLeg(K, 'fixed');
@@ -328,6 +331,7 @@ if (kSrc.includes(G_FROM)) {
   sayLeft(cm); if (cm.skips) console.log(`  SKIP (named, counted): ⑥ CONTROL ${cm.skips} of ${cm.skips + cm.judged} ticks — the browser was not closed before the tick; the control ticked the other ${cm.judged}`);
   ok(!cm.threw && cm.verdicts > 0 && cm.notices.length >= 1 && verdictOf(/has not answered since/.test(cm.notices[0])), `⑥ CONTROL: a keeper copy without the guard judges the closing-again browser unresponsive (${cm.verdicts} verdict ticks) and files "${cm.notices && cm.notices[0]}" — the leg above can go red`, cm);
 } else ok(false, '⑥ CONTROL: the guarded verdict call was not found in src/server/browser-keeper.js');
+BORN.sceneEnd('⑥ the closing-again browser');
 
 // ═══ ⑦ lane browser-daemon-survives-update: THE REAL KEEPER — a restart judges the page's answers ═══
 console.log('— ⑦ a restart judges the page\'s answers (a stub browser: its endpoint answers, its pages do not)');
@@ -365,7 +369,7 @@ console.log('— ⑦ a restart judges the page\'s answers (a stub browser: its e
       await kk.stop(q.id).catch(() => { });
     } catch (e) { r.threw = String(e && e.stack); }
     kk.shutdown();
-    let t = ''; try { t = fs.readFileSync(path.join(st, 'launches.log'), 'utf8'); } catch { } for (const l of t.trim().split('\n').filter(Boolean)) { try { process.kill(JSON.parse(l).pid, 'SIGKILL'); } catch { } }
+    BORN.legEnd('⑦ ' + tag);
     return r;
   }
   const [A1, B2] = PAGES.map((x) => x.id);
@@ -391,8 +395,8 @@ console.log('— ⑦ a restart judges the page\'s answers (a stub browser: its e
   } else ok(false, '⑦ CONTROL: the page ask was not found in src/server/browser-keeper.js');
   for (const x of socks) { try { x.terminate(); } catch { } }
   await new Promise((r) => stub.close(r));
+  BORN.sceneEnd('⑦ the page\'s answers', { last: true });
 }
 
 console.log(`\n${fail ? '✗' : '✓'} test-browser-unresponsive: ${pass} passed, ${fail} failed`);
-keeper.shutdown(); keeper = null;
 process.exit(fail ? 1 : 0);

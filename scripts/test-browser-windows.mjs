@@ -27,6 +27,7 @@ import { createRequire } from 'node:module';
 import { scratch, freePort, deadPort } from './scratch.mjs';
 import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
+import { suiteBirths } from './lib/suite-births.mjs';   // B-a2fc (主开发 r16016): what the stand-in below starts is held by its own birth, pid AND start, and ended by it
 import { verdictOf, gateOf } from './lib/check.mjs';
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const require = createRequire(import.meta.url);
@@ -51,8 +52,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (pred, ms, every = 20) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await pred()) return true; await sleep(every); } return !!(await pred()); };
 const ROOT = scratch('bwin');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
-const cleanups = [];
-process.on('exit', () => { for (const f of cleanups) { try { f(); } catch { } } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
+const BORN = suiteBirths(ROOT, (c, n, d) => ok(c, n, d && JSON.stringify(d)));   // the stand-in of ④ writes the birth of what it starts there; the suite's end reads them all
+BORN.arm(() => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });   // on every road out (an exit, a throw, a signal: 130): what still runs is ended by its birth first, then the folder goes
 const M = mutantCopies('browser-windows', REPO);
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 function jpegOf(w, h, tag = '') {
@@ -582,6 +583,7 @@ console.log('— ④ verify r2 T1: the opener rule\'s own table — the real kee
   const { spawn } = require('child_process');
   fs.writeFileSync(path.join(BIN, 'agent-browser'), `#!${process.execPath}
   const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+  ${BORN.src}
   const st = process.env.FAKE_AB_STATE; const ns = process.env.AGENT_BROWSER_NAMESPACE || 'default'; const sess = process.env.AGENT_BROWSER_SESSION || ns;
   const f = path.join(st, ns + '.json');
   const read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
@@ -604,12 +606,12 @@ console.log('— ④ verify r2 T1: the opener rule\'s own table — the real kee
   const live = !!(s && alive(s.pid));
   if (a === 'session' && b === 'info') { out({ success: true, data: { active: live, namespace: ns, pid: live ? s.pid : null, session: sess, socketDir: path.join(st, 'run') } }); process.exit(0); }
   if (a === 'get' && b === 'cdp-url') { if (!live) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-' + ns } }); process.exit(0); }
-  if (a === 'close' && b === '--all') { if (live) { try { process.kill(s.pid, 'SIGKILL'); } catch { } } try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1 } }); process.exit(0); }
+  if (a === 'close' && b === '--all') { if (live) signalBorn(s.pid, 'SIGKILL'); try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1 } }); process.exit(0); }
   if (a === 'close') { out({ success: true, data: { closed: 1 } }); process.exit(0); }
   const newTab = (url, label, opener) => { s.n = (s.n || 0) + 1; const t = { tabId: 't' + s.n, targetId: (s.n.toString(16).toUpperCase().padStart(4, '0') + 'F'.repeat(28)), url: url || 'about:blank', title: 'Page ' + String(url || 'blank').replace(/^https?:\\/\\//, ''), label: label || null, opener: opener || null }; s.tabs.push(t); return t; };
   if (!live) {
     if (process.env.AGENT_BROWSER_CDP) { out({ success: false, error: 'fake: nothing at that CDP url' }); process.exit(1); }
-    const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); fs.appendFileSync(path.join(st, 'pids'), c.pid + '\\n');
+    const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); born(c.pid, 'the browser of ' + ns);
     s = { pid: c.pid, n: 0, tabs: [], sessions: {} };
   }
   // a session's FIRST command binds a new tab of its own (measured: never an existing one)
@@ -632,7 +634,6 @@ console.log('— ④ verify r2 T1: the opener rule\'s own table — the real kee
   done({ success: true, data: { ok: true } });
   `, { mode: 0o755 });
   
-  cleanups.push(() => { try { for (const l of fs.readFileSync(path.join(AB, 'pids'), 'utf8').split('\n')) { const p = Number(l); if (p > 1) try { process.kill(p, 'SIGKILL'); } catch { } } } catch { } });
   const env = { PATH: `${BIN}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME, FAKE_AB_STATE: AB, XDG_RUNTIME_DIR: XDG };
   const KA = 'bk-00000a01', KB = 'bk-00000b02';
   const live = new Set([KA, KB]);
@@ -1211,5 +1212,6 @@ console.log('— ④ verify r2 T1: the opener rule\'s own table — the real kee
 }
 
 for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 1, label: 'browser-windows controls: ' })) ok(verdictOf(c.pass), c.name, c.detail);
+BORN.sceneEnd('the windows\' browsers', { last: true });
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
