@@ -360,24 +360,42 @@ try {
   }
   {
     // A REWIND TO THE CONVERSATION's VERY START (its row names no message), on a page that begins behind the person's message: the slab took the row for a twin.
-    // Three files: the row once, the row twice, and behind a rewind to the second message; each page from line 1 on against the whole file's reading
-    const talk = [...older(3), typed('strike the tent'), said('msg_v1', 'Struck.')], row = () => cutRow({ leafUuid: null, rewound: true }), four = older(2, 'before');
+    // Each file below, each page from line 1 on, against the whole file's reading: the marks, the notices, what each notice says, no time of the reading
+    const talk = [...older(3), typed('strike the tent'), said('msg_v1', 'Struck.')], row = () => cutRow({ leafUuid: null, rewound: true }), four = older(2, 'before'), bareLine = () => ({ type: 'mode', mode: 'normal', sessionId: 'x' });
     const one = world([...talk, row(), ...older(5, 'after')], { from: 16 }), two = world([...talk, row(), row(), ...older(5, 'after')], { from: 16 }), behind = world([...four, cutRow({ leafUuid: four[1].uuid, rewound: true, cutUuid: four[2].uuid }), row(), ...older(5, 'after')], { from: 13 });
+    // …and, by the lines that draw no card: one above the first message; one between the row and its twin; a row that names the last message kept, one behind it; two named rewinds in a row
+    const headless = world([bareLine(), ...older(1, 'first'), row(), ...older(5, 'after')], { from: 12 }), apart = world([...older(1, 'first'), row(), bareLine(), row(), ...older(5, 'after')], { from: 13 });
+    const k = older(3, 'kept'), kept = world([...k.slice(0, 2), bareLine(), ...k.slice(2), cutRow({ leafUuid: k[1].uuid, rewound: true }), bareLine(), cutRow({ leafUuid: k[1].uuid, rewound: true }), ...older(5, 'after')], { from: 18 });
+    const t = older(3, 'twice'), named = world([...t, cutRow({ leafUuid: t[3].uuid, rewound: true, cutUuid: t[4].uuid }), cutRow({ leafUuid: t[1].uuid, rewound: true, cutUuid: t[2].uuid }), ...older(5, 'after')], { from: 16 });
     /** a page's cards by their lines, each with its mark; a notice with the count and the place its words say, and «now» where it wears no time of the page's */
     const says = async (M, w, a, b) => {
       const mm = createMessageManager('claude', 'gap'); mm.convertHistory(await CX.readJsonlLineRangeAsync(w.fp, a, b)); const { cards } = await M.takenBack({ fp: w.fp, from: a, to: b, cards: mm.messages }, LONG);
       const words = (m) => { const d = m.content[0].rewindData; return `notice ${m.srcLine} of ${d.taken} ${d.placed !== false ? 'here' : d.before ? 'before' : 'not here'}${/^gap:h:/.test(m.id) ? '' : ` ${m.id}`}${cards.some((c) => c.noticeKind !== 'rewound' && c.ts === m.ts) ? '' : ' now'}`; };
       return cards.map((m) => (m.noticeKind === 'rewound' ? words(m) : `${m.srcLine}${m.rewound ? ' gone' : ''}`));
     };
-    const g = await says(CL, one, 7, 11), all = await says(CL, one, 6, 11), edge = await says(CL, one, 8, 11), twin = await says(CL, two, 7, 12), LAY = 'if (said < 0 && here && r.notice && head.length) {';
+    const g = await says(CL, one, 7, 11), all = await says(CL, one, 6, 11), edge = await says(CL, one, 8, 11), twin = await says(CL, two, 7, 12), LAY = 'laid = said < 0 && here && !!r.notice;';
     ok(J(g) === J(['7 gone', 'notice 8 of 1 before', '9', '10']) && J(all) === J(['6 gone', '7 gone', 'notice 8 of 2 before', '9', '10']) && J(edge) === J(['notice 8 of 0 not here', '9', '10']) && J(twin) === J(['7 gone', 'notice 8 of 1 before', '10', '11']), 'a rewind to the very start, on a page that begins behind the person\'s message, or at the row: the answer is struck and the notice stands under it, once, though the row is written twice, says that what it took back began above, and wears the time of its place', { g, all, edge, twin });
-    const bare = (l, from = 0) => l.map((x) => x.replace(/ of \d+ (?:here|before|not here)$/, '')).filter((x) => Number(x.replace('notice ', '').split(' ')[0]) >= from), wrong = [];
-    for (const [name, w] of Object.entries({ one, two, behind })) { const whole = await says(CL, w, 0, 12); for (let a = 1; a < 11; a++) { const page = await says(CL, w, a, 12); if (J(bare(page)) !== J(bare(whole, a))) wrong.push([name, a, page, whole]); } }
-    ok(wrong.length === 0, 'each page of the three files, from every line on: the marks and the notices are the whole file\'s, and no notice wears the time of the reading', wrong.slice(0, 3));
+    /** what a page from line `a` on owes, by the whole file's reading: each notice took the last cards above it that no notice before it took */
+    const owes = (whole, a) => {
+      const free = whole.filter((x) => / gone$/.test(x)).map((x) => parseInt(x, 10));
+      return whole.map((x) => {
+        const m = /^notice (\d+) of (\d+) here$/.exec(x), own = m ? free.filter((y) => y < Number(m[1])).slice(-Number(m[2])) : [], on = own.filter((y) => y >= a).length;
+        for (const y of own) free.splice(free.indexOf(y), 1);
+        return m ? `notice ${m[1]} of ${on} ${!on ? 'not here' : on === own.length ? 'here' : 'before'}` : x;
+      }).filter((x) => parseInt(x.replace('notice ', ''), 10) >= a);
+    };
+    const wrong = [], count = {};
+    for (const [name, w] of Object.entries({ one, two, behind, headless, apart, kept, named })) {
+      const whole = await says(CL, w, 0, 12); count[name] = whole.filter((x) => /^notice \d+ of [1-9]\d* here$/.test(x)).length;
+      for (let a = 1; a < 11; a++) { const page = await says(CL, w, a, 12), due = owes(whole, a); if (J(page) !== J(due)) wrong.push([name, a, page, due]); }
+    }
+    ok(wrong.length === 0 && J(count) === J({ one: 1, two: 1, behind: 2, headless: 1, apart: 1, kept: 1, named: 2 }), 'each page of the seven files, from every line on: the marks and the notices are the whole file\'s, each says how many it took back here and whether that began above, and none wears the time of the reading', { count, wrong: wrong.slice(0, 3) });
     const red = async (tag, from, to, w, a) => says(linesOnly(tag, [[from, to]]), w, a, 11);
-    const mute = await red('no-word', LAY, 'if (false) {', one, 7), struckOnly = await red('no-word-at-the-row', LAY, 'if (said < 0 && here && r.notice && ids.length) {', one, 8), now = await red('laid-now', 'ts: by.ts, ', '', one, 7), first = await red('first-now', 'if (said === 0 && r.line === from && list[1])', 'if (false)', behind, 4);
+    const mute = await red('no-word', LAY, 'laid = false;', one, 7), struckOnly = await red('no-word-at-the-row', LAY, 'laid = said < 0 && here && !!r.notice && n > 0;', one, 8), now = await red('laid-now', 'ts: by.ts, ', '', one, 7), first = await red('first-now', 'if (out[i].ts > out[first].ts)', 'if (false)', named, 6);
     ok(J(mute) === J(['7 gone', '9', '10']), 'RED (as the slab reads its own lines): the answer is struck and nothing says why', mute);
-    ok(J(struckOnly) === J(['9', '10']) && J(now) === J(['7 gone', 'notice 8 of 1 before now', '9', '10']) && first[0] === 'notice 4 of 0 not here now', 'REDS (a page that begins at the row; the laid notice\'s time; the time of a notice that is the page\'s first record): no word, and the time of the reading twice', { struckOnly, now, first });
+    ok(J(struckOnly) === J(['9', '10']) && J(now) === J(['7 gone', 'notice 8 of 1 before now', '9', '10']) && J(first.slice(0, 2)) === J(['notice 6 of 0 not here now', 'notice 7 of 0 not here now']), 'REDS (a page that begins at the row; the laid notice\'s time; the time of the notices at a page\'s head): no word, and the time of the reading', { struckOnly, now, first });
+    const guess = linesOnly('a-line-is-a-turn', [['turns.some((l) => l >= start && l < r.line && !taken(l))', 'start < Math.min(from, r.line)']]), told = async (w, a) => (await says(guess, w, a, 11)).filter((x) => x.startsWith('notice')), G = [await told(headless, 1), await told(apart, 4), await told(kept, 3)];
+    ok(J(G) === J([['notice 3 of 2 before'], ['notice 4 of 0 not here'], ['notice 7 of 4 before']]), 'RED (any line above the page taken for a turn): two notices send a person above the page for a message that is on it, and a row\'s twin gets a notice of its own', G);
   }
   {
     // A NAME ALREADY BEING ASKED IS WAITED FOR. The last message kept (line 3) is named by a rewind and, in the same look, by the plain row behind
