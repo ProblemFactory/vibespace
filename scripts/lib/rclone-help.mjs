@@ -11,3 +11,17 @@ export const commandsOfHelp = (help) => {
   return out.length ? out : null;
 };
 export const commandsOfHelpOld = (help) => (String(help || '').match(/^\s{2}([a-z0-9]+)\s/gm) || []).map((x) => x.trim());
+/** r16166 (lane bl-storage): THE FLAGS A HELP TEXT LISTS, READ in cmd/help.go's template at v1.76.1: the line «Flags:» and under it the command's own; then,
+ *  under each line that ends «(flag group <name>):», rclone's own (`rclone help flags` alone shows them all, a storage's among them). A flag is a line that
+ *  begins with one (`  -x, --name type   words`), so one named in a line's words, or in the text above «Flags:», is none.
+ *  → { own, global }, or null for a text with neither line: a RED of what is held to it, never «nothing new». */
+export const flagsOfHelp = (help) => {
+  const out = { own: [], global: [] }; let at = null;
+  for (const l of String(help || '').split('\n')) {
+    if (/^Flags:\s*$/.test(l)) { at = 'own'; continue; }
+    if (/ \(flag group [^)]+\):\s*$/.test(l)) { at = 'global'; continue; }
+    const m = at && /^\s+(?:-\w, )?--([a-z0-9][a-z0-9-]*)/.exec(l);
+    if (m && !out[at].includes(m[1])) out[at].push(m[1]);
+  }
+  return at ? out : null;
+};

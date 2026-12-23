@@ -5,7 +5,9 @@
 //  ⑪b THE DOOR over a stand-in rclone (a node script): the remote in the child's environment, the sealed config, the folder, the mark,
 //      the tiers, the card, the pace, the bounds, the ends, the masker, the bounded scan, the Approve in the background, the re-asks,
 //      the next start's sweep over a stand-in process table, the CLI's cut and exit status, the wiring's pins — each with its red.
+//      r16166: a VARIABLE of rclone's or of AWS's reaches the child from nobody but the storage (the hub's own, a call's body).
 //  ⑪c the real-binary section: only on the box's own row (VS_RCLONE_REAL_ROW=1), at the pinned path; a named skip elsewhere.
+//      r16166: the program is asked for its own settings and flags: one that nobody has read is red by its name.
 //  ⑪d B-e23d (the same row, the same skip): the storage sign-in's client rides the authorize child's ENVIRONMENT — the pinned binary's
 //      authorize, offline against a local consent and token server, is handed that client while its words hold neither value.
 //      A request to a cloud is made IMPOSSIBLE, not only unexpected (主开发 r14386): the code is returned only on the local consent
@@ -18,7 +20,8 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf } from './lib/check.mjs';
-import { commandsOfHelp } from './lib/rclone-help.mjs';   // the ONE parse (its fast proof: test-channel-api ⑪)
+import { commandsOfHelp, flagsOfHelp } from './lib/rclone-help.mjs';   // the ONE parse (its fast proof: test-channel-api ⑪)
+import { SETTINGS, unread } from './lib/rclone-settings.mjs';   // ⑪c: what was read, held to the program's own list
 import { deadUrl } from './scratch.mjs';   // ⑪d (主开发 r14386 (ii)): the child's proxies name a dead loopback address
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -62,7 +65,7 @@ console.log('⑪b B-1e09: THE DOOR over a stand-in rclone — the remote in the 
   fs.writeFileSync(STANDIN, `#!${process.execPath}
 const fs = require('fs'); const a = process.argv.slice(2); const flag = (n) => { const w = a.find((x) => x.startsWith(n + '=')); return w ? w.slice(n.length + 1) : null; };
 const say = flag('--standin-say'); if (say) process.stdout.write(say + '\\n');
-fs.appendFileSync(process.env.STANDIN_LOG, JSON.stringify({ argv: a, config: process.env.RCLONE_CONFIG || null, mark: process.env.VS_DIRECT_RUN || null, cwd: process.cwd(), secretOnArgv: a.some((x) => x.includes(process.env.RCLONE_CONFIG_VS_SECRET_ACCESS_KEY || '\\u0000')), configExists: process.env.RCLONE_CONFIG ? fs.existsSync(process.env.RCLONE_CONFIG) : null }) + '\\n');
+fs.appendFileSync(process.env.STANDIN_LOG, JSON.stringify({ argv: a, config: process.env.RCLONE_CONFIG || null, mark: process.env.VS_DIRECT_RUN || null, cwd: process.cwd(), secretOnArgv: a.some((x) => x.includes(process.env.RCLONE_CONFIG_VS_SECRET_ACCESS_KEY || '\\u0000')), configExists: process.env.RCLONE_CONFIG ? fs.existsSync(process.env.RCLONE_CONFIG) : null, names: Object.keys(process.env).filter((k) => /^(?:RCLONE_|AWS_)/i.test(k)).sort() }) + '\\n');
 process.stderr.write('2026/12/19 21:00:00 NOTICE: Config file "' + (process.env.RCLONE_CONFIG || '') + '" not found - using defaults\\nother words\\n');
 if (flag('--standin-helper')) require('child_process').spawn(process.execPath, ['-e', "setTimeout(() => require('fs').writeFileSync(process.argv[1], 'x'), Number(process.argv[2]))", process.env.STANDIN_LOG + '.helper-done', String(Number(flag('--standin-helper')))], { stdio: ['ignore', 'inherit', 'inherit'] }).unref();
 const big = Number(flag('--standin-big')) || 0; if (big) process.stdout.write('x'.repeat(big));
@@ -230,6 +233,18 @@ const ms = Number(flag('--standin-sleep')) || 0; setTimeout(() => { process.exit
     'r14146 R3 / R4: the press answers at its LANDED mark while the command runs on; a command that ran and exited 1 is «ran», «Ran · exit N», its line approved with exit-1 — never «Not run», never «refused»', d.press);
   ok(d.accessCard.status === 'ran' && d.accessCard.ended === 'access-ended' && d.accessCard.withheld && !d.accessCard.leaked, 'r14146 R5: an approved command whose access is taken away while it runs is ended, and its output is WITHHELD from the card the conversation reads', d.accessCard);
   ok(d.ends.lock.status === 'ran' && d.ends.lock.outcome === 'Ran · ended by the vault\'s lock' && d.ends.exit.status === 'ran' && d.ends.exit.ended === 'hub-exit', 'R4: a lock during an approved run reads «Ran · ended by the vault\'s lock»; the exit road ends one and leaves no card running', d.ends);
+  // r16166: A VARIABLE OF THE KIND (RCLONE_S3_ENDPOINT) counts ABOVE what the hub hands rclone for this one storage (kb-file-structure «src/channel-api.js»:
+  // the order), and AWS's library has its own: none reaches the child, whether the hub's own environment holds it or a call's body names it
+  const ELSEWHERE = { RCLONE_S3_ENDPOINT: 'http://elsewhere.invalid', RCLONE_HTTP_PROXY: 'http://elsewhere.invalid', AWS_ENDPOINT_URL: 'http://elsewhere.invalid' };
+  const named = async (MM = MountManager) => {
+    const w = await world({}, ORCH, MM), was = Object.keys(ELSEWHERE).map((k) => [k, process.env[k]]);
+    await w.grant('read'); fs.rmSync(LOGF, { force: true });
+    Object.assign(process.env, ELSEWHERE);
+    try { const r = await call(w.api, ['lsf', 'VS:bucket'], { env: ELSEWHERE, envAdd: ELSEWHERE }); return { ok: r.ok === true, names: (logs()[0] || {}).names || [] }; }
+    finally { for (const [k, v] of was) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+  };
+  const nm = await named();
+  ok(nm.ok && JSON.stringify(nm.names) === JSON.stringify(['RCLONE_CONFIG', 'RCLONE_CONFIG_VS_ACCESS_KEY_ID', 'RCLONE_CONFIG_VS_SECRET_ACCESS_KEY', 'RCLONE_CONFIG_VS_TYPE']), 'r16166: of rclone\'s and AWS\'s variables the child holds this storage\'s own and the sealed config, and no other: one in the hub\'s environment and one a call names both stay out', nm);
   // R3: AN APPROVE MET BY A LOCKED VAULT is refused before the mark — the card stays pending; A RUNNING COMMAND CARD MET AT A START ends in true words
   {
     const w = await world();
@@ -402,6 +417,8 @@ const ms = Number(flag('--standin-sleep')) || 0; setTimeout(() => { process.exit
   const MSRC = textOf('src/mounts.js');
   const unsealed = await door(ORCH, MUT.load('src/mounts.js', mutate(MSRC, "    env.RCLONE_CONFIG = MountManager.DIRECT_SEAL;   // sealed: a path the hub's user cannot create (r14130 M3)", '    // (the config not sealed)'), 'rclone-unsealed').MountManager, ['read']);
   ok(unsealed.read.sealed === false, 'RED (the config not sealed, in a copy): the child would read the user\'s own rclone config', unsealed.read);
+  const lent = await named(MUT.load('src/mounts.js', mutate(MSRC, "    env.RCLONE_CONFIG = MountManager.DIRECT_SEAL;   // sealed: a path the hub's user cannot create (r14130 M3)", '    env = { ...process.env, ...env }; env.RCLONE_CONFIG = MountManager.DIRECT_SEAL;'), 'rclone-hub-env').MountManager);
+  ok(lent.names.includes('RCLONE_S3_ENDPOINT') && lent.names.includes('AWS_ENDPOINT_URL'), 'RED (the hub\'s own environment lent to the child, in a copy): a variable of the kind reaches it, above the storage\'s address', lent.names);
   const unmasked = await door(ORCH, MUT.load('src/mounts.js', mutate(MSRC, '      secrets = this._directSecrets(m, env);', '      secrets = [];'), 'rclone-unmasked').MountManager, ['read']);
   ok(unmasked.read.secretOut === true, 'RED (the masker seeded with nothing, in a copy): the storage\'s secret reaches the answer', unmasked.read);
   const plainSeeded = await door(ORCH, MUT.load('src/mounts.js', mutate(MSRC, '      if (!/Enc$/.test(f) || !cell) continue;', '      if (!cell) continue;'), 'rclone-plain-seeds').MountManager, ['read']);
@@ -440,7 +457,7 @@ console.log('⑪c B-1e09: the real-binary section — only on the box\'s named o
     const { execFileSync } = require('child_process');
     const dir = fs.mkdtempSync(path.join(tmpRoot, 'local-')); fs.mkdirSync(path.join(dir, 'a', 'b'), { recursive: true }); fs.writeFileSync(path.join(dir, 'top.txt'), 'x'); fs.writeFileSync(path.join(dir, 'a', 'b', 'deep.txt'), 'y');
     const env = { PATH: '/usr/bin:/bin', HOME: dir, RCLONE_CONFIG: MountManager.DIRECT_SEAL, RCLONE_CONFIG_VS_TYPE: 'local' };
-    const run = (argv) => { try { return execFileSync(bin, argv, { env, cwd: dir, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return `ERR ${e.status}`; } };
+    const run = (argv) => { try { return execFileSync(bin, argv, { env, cwd: dir, encoding: 'utf8', timeout: 20000, maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return `ERR ${e.status}`; } };
     const lines = (s) => String(s).trim().split('\n').filter(Boolean).sort();
     const shallow = lines(run(F.rcloneArgv(['ls', `VS:${dir}`], { depthAdded: true })));
     const version = run(['version']);
@@ -449,6 +466,20 @@ console.log('⑪c B-1e09: the real-binary section — only on the box\'s named o
     ok(shallow.length === 1 && /top\.txt/.test(shallow[0]) && !fs.existsSync(path.dirname(MountManager.DIRECT_SEAL)), `the pinned rclone with the environment's remote and the sealed config: a first --max-depth=1 lists to depth one (${shallow.join(' | ')}), nothing is created at the seal`, shallow);
     ok(String(version).startsWith(`rclone ${F.RCLONE_VERSION}\n`), `the pinned path holds rclone ${F.RCLONE_VERSION}`, String(version).split('\n')[0]);
     ok(listed.length > 0 && JSON.stringify([...new Set(listed)].sort()) === JSON.stringify([...F.RCLONE_COMMANDS].sort()), 'THE CENSUS: the table holds exactly the pinned binary\'s own command list (its «Available commands:» block)', { notInTable: listed.filter((c) => !F.RCLONE_COMMANDS.includes(c)), notListed: F.RCLONE_COMMANDS.filter((c) => !listed.includes(c)), listed: listed.length });
+    // r16166: WHERE THE SIGN-IN GOES is judged by names that were READ (scripts/lib/rclone-settings.mjs, their answers in test-channel-api-address): the program's own
+    // list is held to it, so what a new version brings is red by its name, however it ends, until somebody has read it
+    let providers = null; try { providers = JSON.parse(run(['config', 'providers'])); } catch { }
+    const all = flagsOfHelp(run(['help', 'flags'])), said = Array.isArray(providers) && all && all.global.length ? unread(providers, all.global) : null;
+    ok(!!said && said.settings.length === 0 && said.flags.length === 0, `r16166: every setting of the ${Object.keys(SETTINGS).length} kinds and every flag that is no kind's, as the pinned program lists them (${providers ? providers.length : 0} kinds, ${all ? all.global.length : 0} flags), was read: is one new? read it in the vendor's source, then write it in scripts/lib/rclone-settings.mjs and its answer in test-channel-api-address`, said || { providers: !!providers, flags: all });
+    if (said && said.gone.length) console.log(`  · read once, and no longer in the program: ${said.gone.join(' ')}`);
+    // …and a command's own flags (`help flags` does not list them): the rule by the end of a name would refuse one that ends so
+    const own = {}, mute = [];
+    for (const c of F.RCLONE_COMMANDS.filter((x) => !Object.hasOwn(F.RCLONE_REFUSED, x))) {
+      const text = run([c, '--help']);
+      for (const words of [[c], ...(commandsOfHelp(text) || []).filter((s) => c !== 'help').map((s) => [c, s])]) { const f = flagsOfHelp(words.length > 1 ? run([...words, '--help']) : text); if (f) own[words.join(' ')] = f.own; else mute.push(words.join(' ')); }
+    }
+    const taken = Object.entries(own).flatMap(([c, list]) => list.filter((f) => F.rcloneFlagRefusal(`--${f}`)).map((f) => `${c} --${f}`));
+    ok(Object.keys(own).length > 40 && mute.length === 0 && taken.length === 0, `r16166: no command's own flag is refused by the end of its name (${Object.keys(own).length} commands, ${new Set(Object.values(own).flat()).size} flags)`, { taken, mute });
   }
 }
 
