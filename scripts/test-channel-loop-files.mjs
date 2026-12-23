@@ -125,7 +125,11 @@ console.log('② two conversations whose disk does not answer, and a third that 
     const out = {}, held = [];
     try {
       // a message each first: a batch's first one since the start counts the log, and that count is over
-      for (const c of [SLOW, SLOW2]) await readOver(w, w.file[c].log, () => w.push(c, msg(c, 'n0', 20, 'ada', 'before')));
+      // (the copy that counts in the loop's own turns opens nothing awaited: there the row says that its count is over)
+      for (const c of [SLOW, SLOW2]) {
+        const first = () => w.push(c, msg(c, 'n0', 20, 'ada', 'before'));
+        if (upTo !== 'open') await readOver(w, w.file[c].log, first); else { await first(); await until(() => w.row(c).unread === UNREAD + 1); }
+      }
       out.before = w.row(SLOW).unread === UNREAD + 1 && w.row(SLOW2).unread === UNREAD + 1;
       for (const c of [SLOW, SLOW2]) held.push(gate(w.file[c].log), gate(w.file[c].side));
       w.on = true;

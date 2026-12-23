@@ -335,7 +335,7 @@ console.log('④ «could not be read» is not «not there»');
     const out = { reads: await until(() => (seam.opens.get(log) || 0) >= 1), first: await hand(w, rx('rx-5', `${ROOM}-new`, conv)), waits: !put.ended };
     h.go(); out.stored = await until(() => put.ended) && !put.code; out.again = await hand(w, rx('rx-5', `${ROOM}-new`, conv)); await w.end(); return out;
   };
-  const ALONE = M.load(ENG_REL, anchored(ENG_SRC, 'const beingSaved = (adapterId, convId = null) => store.appending(', 'const beingSaved = (adapterId, convId = null) => false && store.appending(', 'no look at who writes'), 'nobody-writes');
+  const ALONE = M.load(ENG_REL, anchored(ENG_SRC, 'const beingSaved = (adapterId, convId = null) => store.appending(adapterId, convId) || [...landing].some(', 'const beingSaved = (adapterId, convId = null) => false && [...landing].some(', 'no look at who writes'), 'nobody-writes');
   const [bs, bsr] = await Promise.all([[ENG, 'beside'], [ALONE, 'beside-red']].map(([E, tag]) => Promise.all([ROOM, null].map((conv, i) => beside(E, `${tag}-${i}`, conv)))));
   ok(bs.every((x) => x.reads && x.waits && x.first === UNREAD && x.stored && x.again === 'kept'), 'a reaction pushed while its own message is being saved is not acknowledged; sent again, it is kept (its event names the conversation, or none)', bs);
   ok(bsr.every((x) => x.reads && x.waits && x.first !== UNREAD && x.stored && x.again !== 'kept'), 'RED, nobody asks who writes: acknowledged as one on a message nobody stored, and gone', bsr);
