@@ -33,10 +33,10 @@ GAP, HOLD, HOLD_SECRET, GUARD = (OPT[k] / 1000.0 for k in ("gap", "hold", "holdS
 
 
 def say(o):
+    """One write, no buffered stdout: a stop signal that comes in the middle of an answer says `bye` from its handler too."""
     try:
-        sys.stdout.write(json.dumps(o) + "\n")
-        sys.stdout.flush()
-    except (OSError, ValueError):
+        os.write(1, (json.dumps(o) + "\n").encode())
+    except OSError:
         pass  # nobody listens any more: stdin says so too
 
 

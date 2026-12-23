@@ -110,7 +110,7 @@ function sweep({ xenv, python }) {
  * Open one text on `xenv`'s display: its first batch is BOUND when this answers. → `{ok: true, upto, next, end}`: `upto` = how
  * many characters (code points, from the text's start) may be typed now; `next()`, called once they were typed, answers the
  * same for the following batch; `end()` answers `{ok, moved}`. ONE QUESTION AT A TIME: the next one is asked when the last one answered.
- * `{ok: false, why, end}` = nothing is bound (no python3, no libX11, no empty key, or a helper that died: what it had bound is
+ * `{ok: false, why, end}` = nothing is bound (no python3, no libX11, no empty key, or a fresh helper that died: what it had bound is
  * given back BEFORE this answers, or the caller's own typing would read keys that are about to be blanked): the caller types
  * by the road it had. `end()` is owed after BOTH, on every path (after a cancel's release pass too).
  * `{ok: false, cancelled: true}` / `{ok: false, late: true}` = `signal` fired, or `within` ms went by, while it waited: nothing

@@ -173,7 +173,7 @@ console.log('— §6c every kill door is declared: an actor marked before the ki
     'src/codex-reset-helper.js': [2, 'not a conversation: the bounded codex app-server child of a reset-credit press (lane reset-path), its own process group, ended at its deadline'],
     'src/vnc.js': [2, 'not a conversation: VNC (lane desktop-apps-safety B-956d added the held-display retry\'s end — composed at the 2.369.202 integration)'],
     'src/window-targets.js': [2, 'not a conversation: X helpers'],
-    'src/window-typist.js': [1, 'not a conversation: the keyboard helper that did not answer in 5 s, by its own spawn handle (B-7baf)'],
+    'src/window-typist.js': [2, 'not a conversation: the keyboard helper that did not answer in 5 s, and a sweep that did not end in 5 s, each by its own spawn handle (B-7baf)'],
     // the 2.369.204 integration — usage-index-shadow (on the .202 base) re-raises the server's OWN exit: at process exit the index worker is joined; past its 2 s bound the server ends itself (SIGTERM, then SIGKILL if ignored) — never a conversation
     // lane usage-fold-worker-exit-hook (.284): both index owners re-raise through THE exit hook, and so do the usage ledger's fold workers
     'src/server/exit-hook.js': [2, "not a conversation: the server's own exit, re-raised past a worker's join bound — the index owners' close and the usage ledger's fold workers (usage-fold-worker-exit-hook)"],

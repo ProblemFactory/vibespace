@@ -638,7 +638,7 @@ const TEXT_WITHIN_MS = 50000, TEXT_SLACK_MS = 5000;
  * character. `t` = `r` (the last run's result; `idle` = a cancel while nothing ran) · `keys` = null (plain, or nothing bound) |
  * 'bound-first' | 'one-by-one' (this machine cannot bind first, `why` says what it lacks: xdotool's own way) · `of` characters in
  * all, `at` of them typed by runs that ended well, `sure` of them with their keys seen unchanged after, `upto` = where the last run
- * that was started would have come, `units` = its length · `broke` = the text did
+ * that was started would have come, `units` = how many characters it was given · `broke` = the text did
  * not land as typed though its runs ended well: the helper's own answer (`moved`: the map was changed meanwhile; `gone`: the
  * helper died; else no empty key for a later batch), or the text would pass TEXT_WITHIN_MS.
  */
@@ -658,7 +658,7 @@ async function typeOut({ s, xenv, python, delay, secret = false, signal = null, 
       if (signal && signal.aborted) { out.r = CANCELLED; break; }
       const part = chars.slice(out.at, b.upto).join('');
       if (left() < (b.upto - out.at) * delay) { out.broke = LATE; break; }
-      out.upto = b.upto; out.units = part.length;
+      out.upto = b.upto; out.units = b.upto - out.at;
       out.r = await run(part, out.at === 0, left() + TEXT_SLACK_MS);
       if (out.r.err) break;
       out.sure = out.at;
