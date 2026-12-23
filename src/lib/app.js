@@ -1788,9 +1788,11 @@ class App {
       // an account that the page KNOWS cannot be used holds the press here, the form open with everything typed (the hub would refuse the start by name, with the form
       // gone): asked before a folder is made, and once more when it is there. The row is drawn again first, and what it was judged on is asked anew: the machine, however young
       // its last answer is (`_hostAcctWarmAt`), or for this computer the accounts (a push may have been missed). A sign-in made meanwhile lets the press through that comes after that
-      // answer. While the hub holds its accounts unread nothing is drawn and no machine is asked (_nsFollowAccounts): the row stands, and the hub would refuse any start then
-      const held = () => { if (!this._acctRefused()) return false; if (!hostId) this.refreshAccounts(); else if (this._hostAcctWarmAt) this._hostAcctWarmAt[hostId] = 0; this._nsFollowAccounts?.();
-        const why = this._acctRefused(); if (!why) return false; const asked = !!hostId && this._hostAcctWarmState?.[hostId] === 'pending';
+      // answer. While the hub holds its accounts unread nothing is drawn and no machine is asked (_nsFollowAccounts): the row stands, and the hub would refuse any start then.
+      // «Default» naming an account that runs on this machine only (the option's `here`) is no word of the machine's: the accounts are read again, never the machine named
+      const here = () => !!hostId && !!document.getElementById('input-account')?.selectedOptions[0]?.dataset.here;
+      const held = () => { if (!this._acctRefused()) return false; if (!hostId || here()) this.refreshAccounts(); else if (this._hostAcctWarmAt) this._hostAcctWarmAt[hostId] = 0; this._nsFollowAccounts?.();
+        const why = this._acctRefused(); if (!why) return false; const asked = !!hostId && !here() && this._hostAcctWarmState?.[hostId] === 'pending';
         showToast(asked ? t('Cannot create yet: {why}. {host} is being asked again — press Create again in a moment', { why, host: this._hostLabel(hostId) }) : t('Cannot create yet: {why}', { why }), { type: 'error' }); this._nsReveal?.('account'); return true; };
       if (held()) return idle();
       // A typo'd/nonexistent cwd used to fail opaquely at spawn time (pty chdir
@@ -2080,9 +2082,11 @@ class App {
 
   /** The account picked stands though the page KNOWS that it cannot be used — signed out, removed, not signed in on the machine picked, … — in its row's words
    *  («Work — signed out»); else ''. A machine that has not answered yet or whose newest ask failed, and a list the hub itself cannot read, are no answer: that press goes, as in the release (while a machine is
-   *  asked anew, what it said before stands). */
+   *  asked anew, what it said before stands). A «Default» that cannot run on the machine picked says its own sentence; a row not shown (a harness without accounts)
+   *  still holds the options of the harness before, and says nothing. */
   _acctRefused() {
-    const o = document.getElementById('input-account')?.selectedOptions[0]; if (!o?.dataset.refused) return '';
+    if (document.getElementById('row-account')?.style.display === 'none') return '';
+    const o = document.getElementById('input-account')?.selectedOptions[0]; if (o?.dataset.here) return o.dataset.here; if (!o?.dataset.refused) return '';
     const [name, ...why] = o.textContent.split(' — ');
     return [name.slice(0, 32), ...why].join(' — ');
   }

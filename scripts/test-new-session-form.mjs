@@ -420,5 +420,24 @@ console.log('⑥ what Create sends — the v3 choices give the v2 form\'s bytes 
   ok(none({ error: 'not reached' }) === '- ["a1"]' && none(null) === '- ["a1"]' && none(back) === 'done []' && none({ error: 'not reached' }, taken) === 'done []', '⑦ a machine that Manage agents could not reach is not written down as read; RED (the reply taken all the same): «done», with nothing known of it', [none({ error: 'not reached' }), none(null), none(back), none({ error: 'not reached' }, taken)]);
 }
 
+// ⑧ «DEFAULT» NAMES AN ACCOUNT THAT RUNS ON THIS MACHINE ONLY, ANOTHER MACHINE PICKED (lane bl-ci): the press is held on that option's own sentence, the accounts read again and the machine not
+// named as asked — nothing it says changes that. The options outlive a switch to a harness without accounts (its row hidden): they hold nothing then. The product's own two pieces, run as they stand
+{
+  const app = rd('src/lib/app.js'), cut = (a, b) => { const i = app.indexOf(a), j = i < 0 ? -1 : app.indexOf(b, i); return i < 0 || j < 0 || app.indexOf(a, i + 1) >= 0 ? '' : app.slice(i, j); };
+  const REF = cut('  _acctRefused() {\n', '\n  }\n').replace('  _acctRefused() {\n', ''), HELD = cut('      const here = () => !!hostId &&', '      if (held()) return idle();\n');
+  const say = (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v && v[k] != null ? v[k] : '')), HERE = '“Work” runs on this machine only.';
+  const press = (dataset, { hostId = 'h1', hidden = false, ref = REF, held = HELD, text = 'Default (Work) — this machine only' } = {}) => { const said = [], did = [];
+    const els = { 'input-account': { selectedOptions: [{ textContent: text, dataset }] }, 'row-account': { style: { display: hidden ? 'none' : '' } } }, document = { getElementById: (id) => els[id] || null };
+    const self = { _hostAcctWarmAt: { h1: 7 }, _hostAcctWarmState: { h1: 'pending' }, _hostLabel: () => 'Box', refreshAccounts() { did.push('accounts'); }, _nsFollowAccounts() { did.push(self._hostAcctWarmAt.h1 ? 'follow' : 'machine'); }, _nsReveal(r) { did.push(r); } };
+    self._acctRefused = new Function('document', ref).bind(self, document);
+    const no = new Function('document', 'hostId', 'showToast', 't', held + '\n    return held();').call(self, document, hostId, (w) => said.push(w), say); return [no, said.join(), did.join()].join(' | '); };
+  const DEF = { refused: '1', here: HERE }, ASKED = '. Box is being asked again — press Create again in a moment', got = [press(DEF), press({ refused: '1' }, { text: 'Work — not logged in on Box' }), press(DEF, { hidden: true }), press({})];
+  ok(!!REF && !!HELD && eq(got, ['true | Cannot create yet: ' + HERE + ' | accounts,follow,account', 'true | Cannot create yet: Work — not logged in on Box' + ASKED + ' | machine,account', 'false |  | ', 'false |  | ']),
+    '⑧ such a Default holds the press on its own sentence, the accounts read again and no machine asked; an account its machine refused has that machine asked anew, as before; a harness without accounts is held by nothing left in the hidden row', got);
+  const red = [press(DEF, { ref: anchored(REF, ' if (o?.dataset.here) return o.dataset.here;', '', 'the option\'s own sentence') }), press(DEF, { held: anchored(HELD, '!!hostId && !here() &&', '!!hostId &&', 'the machine that is not asked') }),
+    press(DEF, { hidden: true, ref: anchored(REF, "    if (document.getElementById('row-account')?.style.display === 'none') return '';\n", '', 'the row not shown') })];
+  ok(red[0].startsWith('true | Cannot create yet: Default (Work) — this machine only |') && red[1].includes(ASKED) && red[2].startsWith('true | '), '⑧ RED each of the three taken out: the mark alone is said, the machine is said to be asked, a harness without accounts is held', red);
+}
+
 console.log(`\n${fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`}`);
 process.exit(fail ? 1 : 0);
