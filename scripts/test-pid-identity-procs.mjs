@@ -701,23 +701,46 @@ const endDaemon = (B) => { E.endId(PI.identityFromToken(Number(B.born.childPid),
     ok(!nU.ok && wU.length === 1 && /no birth under that number$/.test(wU[0].n) && isAlive(unborn.pid), 'a number no stand-in wrote a birth for is a red by name and never signalled');
     // RED: a copy whose end signals nothing — what the end reads AGAIN is what judges, never what it sent
     const url = (n) => JSON.stringify(pathToFileURL(path.join(LIB, n)).href), bd = path.join(BR, 'planted'); fs.mkdirSync(bd);
-    const SRC = fs.readFileSync(path.join(LIB, 'suite-births.mjs'), 'utf8'), copy = path.join(bd, 'suite-births.mjs');
-    fs.writeFileSync(copy, anchored(anchored(SRC, 'endHeld(held); const left = held.standing();', 'const left = held.standing();   // PLANTED: nothing is signalled', 'the births copy that ends nothing'), "resolve('../../src/proc-identity.js')", `resolve(${JSON.stringify(path.join(REPO, 'src', 'proc-identity.js'))})`, 'the births copy\'s own path').replace("'./ends-by-identity.mjs'", () => url('ends-by-identity.mjs')).replace("'./keeper-record-ends.mjs'", () => url('keeper-record-ends.mjs')));
-    const BP = (await import(pathToFileURL(copy).href)).suiteBirths(bd, chk); [stray] = startBy(standIn(bd, BP.src), 'the one that stays');
+    const SRC = fs.readFileSync(path.join(LIB, 'suite-births.mjs'), 'utf8');
+    /** a copy of the helper with one text changed, beside nothing of the tree: its own imports by their places → its address */
+    const planted = (name, from, to) => { const f = path.join(bd, `${name}.mjs`); fs.writeFileSync(f, anchored(anchored(SRC, from, to, `the births copy: ${name}`), "resolve('../../src/proc-identity.js')", `resolve(${JSON.stringify(path.join(REPO, 'src', 'proc-identity.js'))})`, 'the births copy\'s own path').replace("'./ends-by-identity.mjs'", () => url('ends-by-identity.mjs')).replace("'./keeper-record-ends.mjs'", () => url('keeper-record-ends.mjs'))); return pathToFileURL(f).href; };
+    const BP = (await import(planted('ends-nothing', 'endHeld(held); const left = held.standing();', 'const left = held.standing();   // PLANTED: nothing is signalled'))).suiteBirths(bd, chk); [stray] = startBy(standIn(bd, BP.src), 'the one that stays');
     const idS = E.idOf(stray), rP = BP.sceneEnd('the planted section'), wP = take();
     ok(!!idS && rP.left.length === 1 && isAlive(stray) && wP.length === 1 && wP[0].c === false && wP[0].d.left[0].startsWith(`the one that stays, pid ${stray} (`), 'RED (planted copy, an end that signals nothing): the one that stays is a red by its name, pid and section');
-    // THE OTHER ROADS OUT, in a suite of its own: a signal, and the last end, which takes a child that wrote no birth
+    // NOTHING STARTED (a suite that skipped its whole body): a line, no row; and a stand-in that asks before any birth is written is answered
+    const nd = path.join(BR, 'nothing'); fs.mkdirSync(nd); const BN = SB.suiteBirths(nd, chk); BN.sceneEnd('a body that was skipped'); const wN = take();
+    const askIn = (url_, dir) => { const f = path.join(dir, 'ask.cjs'); fs.writeFileSync(f, `${url_.src}\nprocess.stdout.write(String(signalBorn(4242, 'SIGKILL')));\n`); return spawnSync(process.execPath, [f], { encoding: 'utf8', timeout: 15000 }); };
+    const noFile = askIn(BN, nd), gd = path.join(BR, 'no-guard'); fs.mkdirSync(gd);
+    const noFileR = askIn((await import(planted('no-guard', "catch (e) { if (e.code !== 'ENOENT') throw e; }   // no birth was written yet", 'catch (e) { throw e; }   // PLANTED: no birth was written yet'))).suiteBirths(gd, chk), gd);
+    ok(wN.length === 0 && noFile.status === 0 && noFile.stdout === 'false' && noFileR.status !== 0, `nothing started: no row is counted (${wN.length}), and a stand-in that asks for a number before any birth is written is told «no» (${noFile.stdout}); RED (planted copy, no guard): it dies of the missing file (${noFileR.status})`);
+    write({ what: 'counted', pid: other.pid, starttime: 1 }); const r0 = B.sceneEnd('the words'); const w0 = take();
+    ok(r0.left.length === 0 && w0.length === 1 && w0[0].c === true && /^the end of «the words»: nothing its stand-ins started runs on \(/.test(w0[0].n), 'a section\'s row speaks of what the stand-ins started, and of no more');
+    // THE OTHER ROADS OUT, in a suite of its own: a signal, and the last end, which takes a child that wrote no birth; a hub of the suite's own
+    // that calls a stand-in while it ends; a birth with no start on the way out
     const suite = path.join(BR, 'suite.mjs');
-    fs.writeFileSync(suite, `import fs from 'node:fs'; import { spawn, spawnSync } from 'node:child_process'; import { suiteBirths } from ${url('suite-births.mjs')};
-const dir = process.argv[2], B = suiteBirths(dir, (c, n) => { process.stdout.write((c ? 'green ' : 'red ') + n + '\\n'); }); B.arm(() => process.stdout.write('cleaned\\n'));
+    fs.writeFileSync(suite, `import fs from 'node:fs'; import { spawn, spawnSync } from 'node:child_process';
+const { suiteBirths } = await import(process.argv[4]), dir = process.argv[2], B = suiteBirths(dir, (c, n) => { process.stdout.write((c ? 'green ' : 'red ') + n + '\\n'); }); B.arm(() => process.stdout.write('cleaned\\n'));
 fs.writeFileSync(dir + '/one.cjs', "const c = require('child_process').spawn('sleep', ['300'], { detached: true, stdio: 'ignore' }); c.unref(); " + B.src + " born(c.pid, 'a browser'); process.stdout.write(String(c.pid));");
 const pid = spawnSync(process.execPath, [dir + '/one.cjs'], { encoding: 'utf8' }).stdout;
+if (process.argv[3].startsWith('bare')) { fs.appendFileSync(B.file, JSON.stringify({ what: 'a browser with no start', pid: 4242 }) + '\\n'); process.stdout.write('pids ' + pid + ' 0\\n'); process.exit(0); }
+if (process.argv[3].startsWith('hub')) {
+  fs.writeFileSync(dir + '/hub.cjs', "const fs = require('fs'); " + B.src + " process.on('SIGTERM', () => { const c = require('child_process').spawn('sleep', ['300'], { detached: true, stdio: 'ignore' }); c.unref(); born(c.pid, 'started by a hub that was ending'); fs.writeFileSync(" + JSON.stringify(dir + '/late') + ", String(c.pid)); process.exit(0); }); require(" + JSON.stringify(dir + '/births.cjs') + "); process.stdout.write('up'); setInterval(() => {}, 1000);");
+  const h = spawn(process.execPath, [dir + '/hub.cjs'], { stdio: ['ignore', 'pipe', 'inherit'] }); await new Promise((r) => h.stdout.once('data', r));
+  process.stdout.write('pids ' + pid + ' ' + h.pid + '\\n'); process.exit(0);
+}
 if (process.argv[3] === 'last') { const c = spawn('sleep', ['300'], { stdio: 'ignore' }); process.stdout.write('pids ' + pid + ' ' + c.pid + '\\n'); B.sceneEnd('the whole suite', { last: true }); process.exit(0); }
 process.stdout.write('pids ' + pid + ' 0\\n'); setInterval(() => {}, 1000);\n`);
-    const runSuite = (tag) => new Promise((res) => { const dir = path.join(BR, tag); fs.mkdirSync(dir); const c = spawn(process.execPath, [suite, dir, tag], { stdio: ['ignore', 'pipe', 'inherit'] }); let out = '', asked = false; const t = setTimeout(() => c.kill('SIGKILL'), 20000); c.stdout.on('data', (d) => { out += d; if (tag === 'signal' && !asked && /^pids \d+ 0$/m.test(out)) { asked = true; c.kill('SIGTERM'); } }); c.on('close', (code) => { clearTimeout(t); const m = /^pids (\d+) (\d+)$/m.exec(out) || []; res({ code, out, pids: [Number(m[1]), Number(m[2])].filter((x) => x > 1) }); }); });
-    const [sg, la] = await Promise.all([runSuite('signal'), runSuite('last')]);
+    const runSuite = (tag, from = JSON.parse(url('suite-births.mjs'))) => new Promise((res) => { const dir = path.join(BR, tag); fs.mkdirSync(dir); const c = spawn(process.execPath, [suite, dir, tag, from], { stdio: ['ignore', 'pipe', 'inherit'] }); let out = '', asked = false; const t = setTimeout(() => c.kill('SIGKILL'), 20000); c.stdout.on('data', (d) => { out += d; if (tag === 'signal' && !asked && /^pids \d+ 0$/m.test(out)) { asked = true; c.kill('SIGTERM'); } }); c.on('close', (code) => { clearTimeout(t); const m = /^pids (\d+) (\d+)$/m.exec(out) || []; res({ code, out, pids: [Number(m[1]), Number(m[2])].filter((x) => x > 1) }); }); });
+    const [sg, la, hu, huR, ba, baR] = await Promise.all([runSuite('signal'), runSuite('last'), runSuite('hub'), runSuite('hub-red', planted('one-reading', 'i < 4; i++', 'i < 1; i++')),
+      runSuite('bare'), runSuite('bare-red', planted('exit-as-it-was', 'if (!process.exitCode) process.exitCode = 1;', ''))]);
+    /** the one a hub started while it was ending: by the birth it wrote itself */
+    const late = (tag) => { let p = 0; try { p = Number(fs.readFileSync(path.join(BR, tag, 'late'), 'utf8')); } catch { } const b = fs.readFileSync(path.join(BR, tag, 'births.log'), 'utf8').split('\n').slice(0, -1).map((l) => JSON.parse(l)).find((x) => x.pid === p); return { formed: p > 1 && !!b, lives: !!b && PI.judge(b).verdict === 'same', birth: b }; };
+    const l1 = late('hub'), l2 = late('hub-red'); if (l2.birth) E.endId(l2.birth);
+    ok(hu.code === 0 && l1.formed && !l1.lives && hu.pids.length === 2 && hu.pids.every((p) => !isAlive(p)), `a run cut short whose hub calls a stand-in while it ends: the hub is ended with the rest, the births are read again after it, and nobody stays (exit ${hu.code}, ${JSON.stringify({ formed: l1.formed, lives: l1.lives })})`);
+    ok(l2.formed && l2.lives, `RED (planted copy, one reading): what the ending hub started runs on (exit ${huR.code}, ${JSON.stringify({ formed: l2.formed, lives: l2.lives })})`);
+    ok(ba.code === 1 && /^  ✗ the end on the way out: .*born with no start, not signalled: a browser with no start, pid 4242$/m.test(ba.out) && /^cleaned$/m.test(ba.out) && baR.code === 0, `an end on the way out that is not clean reddens the exit, by its name (exit ${ba.code}); RED (planted copy): the answer is dropped (exit ${baR.code})`);
     ok(sg.code === 130 && sg.pids.length === 1 && !isAlive(sg.pids[0]) && /^the end on SIGTERM: 1 held; still running: none$/m.test(sg.out) && /^cleaned$/m.test(sg.out), `a suite ended by a signal ends what its stand-in started, says so and cleans up after (exit ${sg.code})`);
-    ok(la.code === 0 && la.pids.length === 2 && la.pids.every((p) => !isAlive(p)) && /a child of this suite that wrote no birth, pid \d+ \(the whole suite\)/.test(la.out) && /^green the end of «the whole suite»/m.test(la.out), 'the last end takes the suite\'s own child too, and names the birth it never had');
+    ok(la.code === 0 && la.pids.length === 2 && la.pids.every((p) => !isAlive(p)) && /a child of this suite that wrote no birth, pid \d+ \(the whole suite\)/.test(la.out) && /^green the end of «the whole suite»: nothing this suite started runs on \(/m.test(la.out), 'the last end takes the suite\'s own child too, and names the birth it never had');
     let wrong = null; try { SB.suiteBirths(BR); } catch (e) { wrong = e; }
     ok(wrong instanceof TypeError && /the suite's own check is a undefined/.test(wrong.message), 'a helper handed no check of its suite refuses by name: a red would have nowhere to be said');
     const still = E.idOf(stray); if (still && idS && still.starttime === idS.starttime) E.endId(idS);
