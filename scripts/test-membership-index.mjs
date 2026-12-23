@@ -436,7 +436,8 @@ for (const [tag, [, , leg, what]] of Object.entries(PATCHES)) {
   const handsMachine = (f) => /\bhostId\b/.test(f) && !/\bhostId\s*:\s*(?:null|undefined)\s*[,}]/.test(f + '}');
   // THE STORE'S OWN RE-ENTRY (B-55dc): inside src/task-groups.js a door that calls another door with its own facts parameter
   // (`this.groupsForSession(args)`) hands what ITS caller handed — that caller is a row of this census; only there, only `this.`
-  // with a bare name: anywhere else the same shape is UNSEEN (a red — the control below)
+  // with a bare name: anywhere else the same shape is UNSEEN (a red — the control below). The fifth (row B-96a4, `_readingNow`) hands no
+  // caller's parameter: it asks again with the ask KEPT while a folder was being read, so the line that keeps it has to hand the machine
   let reentries = 0;
   const reentry = (t, file, m, a) => file === 'src/task-groups.js' && t.slice(Math.max(0, m.index - 5), m.index) === 'this.' && /^[A-Za-z_$][\w$]*$/.test(argsOf(a)[0] || '');
   // THE SEAM'S HELPER (2.369.411 × .412): src/server/mounts-plugins-wiring.js `const grantMemberIds = (tasks, a, …) =>` hands its
@@ -470,7 +471,7 @@ for (const [tag, [, , leg, what]] of Object.entries(PATCHES)) {
   const bad = [];
   let calls = 0, viaVar = 0;
   for (const f of files) { const t = fs.readFileSync(path.join(REPO, f), 'utf8'); let m; CALLS.lastIndex = 0; while ((m = CALLS.exec(t))) { const a = argOf(t, m.index + m[0].length - 1); const x = a != null && factsOf(t, m[1], a, m.index); if (x && x.facts) { calls++; if (x.via) viaVar++; } } for (const x of missing(t, f)) bad.push(`${f}: ${x}`); }
-  ok(calls >= 26 && viaVar >= 2 && bad.length === 0 && reentries === 4 && passes === 3 && waits === 1, `B-df5f: every call handing the store a conversation's cwd hands its machine (hostId) — ${calls} calls in src/ + server.js (groupsForSession, B-55dc's deciding doors and the create's Task-Group facts; the store's own ${reentries} re-entries pass their caller's facts — 2.369.411's groupIdsForGrant among them; the seam's ONE helper grantMemberIds passes 1 and the roster's groupIdsFor 2 (${passes} in all), their callers rows here; the keeper's waiting cap re-stamps ${waits} time (retryWaitingCaps) with the facts its own first call was handed), ${viaVar} of them through a variable read at its object literal${bad.length ? ' · MISSING: ' + bad.join(' | ') : ''}`);
+  ok(calls >= 26 && viaVar >= 2 && bad.length === 0 && reentries === 5 && passes === 3 && waits === 1, `B-df5f: every call handing the store a conversation's cwd hands its machine (hostId) — ${calls} calls in src/ + server.js (groupsForSession, B-55dc's deciding doors and the create's Task-Group facts; the store's own ${reentries} re-entries pass their caller's facts — 2.369.411's groupIdsForGrant among them; the seam's ONE helper grantMemberIds passes 1 and the roster's groupIdsFor 2 (${passes} in all), their callers rows here; the keeper's waiting cap re-stamps ${waits} time (retryWaitingCaps) with the facts its own first call was handed), ${viaVar} of them through a variable read at its object literal${bad.length ? ' · MISSING: ' + bad.join(' | ') : ''}`);
   { const before = waits, KPF = path.join('src', 'server', 'browser-keeper.js'), SEEN = "  function retryWaitingCaps() { for (const [k, f] of [...capWaiting]) stampGroupCap(k, f); }\n  function stampGroupCap(browserKey, facts = {}) { capWaiting.set(bk, facts || {}); }";
     ok(missing(SEEN, KPF).length === 0 && gateOf(/UNSEEN/.test(missing(SEEN, 'src/server/other.js').join(''))) && verdictOf(/UNSEEN/.test(missing("  const later = () => { for (const [k, f] of [...capWaiting]) stampGroupCap(k, f); };\n  function stampGroupCap(browserKey, facts = {}) { capWaiting.set(bk, facts || {}); }", KPF).join(''))),
       'CONTROL (the keeper\'s waiting cap): its re-stamp with the facts the first call handed passes ONLY on the line of retryWaitingCaps in the keeper (another file, another line: UNSEEN, a red)');
@@ -497,6 +498,10 @@ for (const [tag, [, , leg, what]] of Object.entries(PATCHES)) {
     ok(gateOf(/UNSEEN/.test(missing("function f(a) { return this.membershipRead(a); }", 'src/server/other.js').join(''))) && missing("x = tasks.membershipRead({ sessionKey: k, cwd: s.cwd });").length === 1 && missing("function f(a) { return this.groupsForSession(a); }", 'src/task-groups.js').length === 0,
       'CONTROL: a `this.` re-entry with a bare parameter passes ONLY in the store itself (another file: UNSEEN, a red); a deciding door handed a cwd without its machine is caught');
     reentries = before; }
+  { const kept = (t) => { const all = [...t.matchAll(/\bm\.set\(c, (\{[^{}]*\})\);/g)].map((m) => m[1]); return all.length === 1 && /\bcwd: a\.cwd\b/.test(all[0]) ? all[0] : null; };
+    const AT = ', hostId: a.hostId, initialGroupId: a.initialGroupId,', lit = kept(TG), cut = kept(TG.replace(AT, ', initialGroupId: a.initialGroupId,'));
+    ok(gateOf(TG.split(AT).length === 2) && gateOf(!!lit) && gateOf(!!cut) && handsMachine(lit) && verdictOf(!handsMachine(cut)),
+      'row B-96a4: the ask the store keeps while a folder is being read, and asks again with, holds the conversation\'s machine beside its cwd (RED: the same line without it does not)', { lit, cut }); }
   ok(missing("function g() { const facts = { cwd, hostId: h }; } function f(s) { const facts = { cwd: s.cwd }; return kc.taskGroupDefaultFor(facts); }").length === 1, 'CONTROL: the NEAREST declaration before the call judges it (another function\'s literal of the same name does not cover it)');
   ok(gateOf(/spread/.test(missing("x = tasks.groupsForSession({ ...facts, sessionKey: k });").join(''))) && missing("x = tasks.groupsForSession({ sessionKey: k, cwd: s.cwd, hostId: null });").length === 1, 'CONTROL: a spread in the facts is UNSEEN; a literal `hostId: null` hands no machine');
 }
