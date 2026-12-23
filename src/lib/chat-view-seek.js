@@ -1207,7 +1207,8 @@ export function installChatSeek(ChatView) {
     // Small slab (~600 lines) centered on the target: fewer messages render far
     // faster and — critically — settle their real heights almost instantly, so
     // the scroll lands in one shot. Scrolling up seek-loads more on demand.
-    let start = Math.max(0, line - 300), r = null, keep = '';
+    let start = Math.max(0, line - 300), r = null;
+    let keep = '';   // 主开发 r16099: the word that keeps a message begun above the page (below)
     // E7 STEP FOUR UNIT C (主开发 r11663): a HELD card's line — the slab read never draws a line the hub holds (its range stops at the
     // resident's start), so this jump reads the AT road's older page ENDING PAST the line (at=1&endLine: the route's own parameter, no new
     // route) — it reaches into the resident, its cards named by the ids the conversation holds (card-lines asHeld). An older page like any

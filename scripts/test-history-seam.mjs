@@ -305,7 +305,7 @@ console.log('§3b a call\'s result between two parts of one message (主开发 r
   const TOUCH = MB.write('src/history-seam.js', anchored(read('src/history-seam.js'), ': !key && (list[i]?.payload || isAsked(list[i]))) break;', ': true) break;', 'a message is the records that touch'), 'touching');
   const touching = require(MB.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), "require('./history-seam.js')", `require(${JSON.stringify(TOUCH)})`, 'the pages\' rule'), 'touching-pages')).createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
   // RED: the rule's first form, «that message alone» asked of its parts only, so a load that ended with a call's result handed the whole message up
-  const ALONE = require(MB.write('src/history-seam.js', anchored(read('src/history-seam.js'), 'whole: n > 0 && open && !list.slice(n).some(isAsked)', 'whole: n > 0 && n === list.length', 'the exit only where the last record is a part'), 'parts-only'));
+  const ALONE = require(MB.write('src/history-seam.js', anchored(read('src/history-seam.js'), 'whole: n > 0 && open && !list.slice(n).some(isAsked)', 'whole: n > 0 && n === list.length', 'the exit only where the last record is a part'), 'parts-only'));   // stale-pins: kept — the red copy's own text
   const was = {}, ended = {}; let told = [];
   for (const [name, recs] of FILES) {
     const fp = writeT(recs), n = recs.length, w = convert('S', fileRecs(fp)), whole = w.map(says), it = { fp, n, whole };
