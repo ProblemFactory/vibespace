@@ -187,6 +187,9 @@ console.log('── ⑤ RED control: the old path (no verdict) ⇒ the toast sha
   const wsCreate = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
   const line = wsCreate.split('\n').find((l) => l.includes("message: 'Account error: ' + e.message")) || '';
   ok('the last-resort toast (ws-create) now names both doors: Manage agents + Session Properties', gateOf(/log it in again in Manage agents/.test(line)) && verdictOf(/another account in Session Properties/.test(line)), line.trim().slice(0, 200));
+  // a NEW conversation has no Session Properties: its words lead to the form it is made in; a create no page made (`_headless`: an automation's) keeps the line above, with the id its caller named
+  const fresh = wsCreate.split('\n').find((l) => l.includes('if (!data.resumeId && !ws._headless) {')) || '';
+  ok('…a new conversation\'s names the New Session form instead, no Session Properties — and only where a page asked', gateOf(fresh !== '') && verdictOf(/another account in the New Session form/.test(fresh) && !/Session Properties/.test(fresh)) && wsCreate.indexOf(fresh) < wsCreate.indexOf(line), fresh.trim().slice(0, 200));
   // the press census: chat-view's _resumeAndClose asks resumeAccountCheck BEFORE it calls resumeSession
   const pressAsks = (src) => {
     const i = src.indexOf('  _resumeAndClose(');

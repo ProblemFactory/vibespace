@@ -419,7 +419,7 @@ class App {
         // key added, a key replaced, a provider re-keyed: the next draw reads the new tail, never the old one. ONE ask a tails
         // generation: the push carries its word; the roster's refresh below takes this read (B-ee0a smalls)
         const laid = this._accounts, rows = accountRowsOf(msg);   // laid anew from the push's own rows, and only while they stand: a read or a push that came since lays its own (an end no longer known is no end)
-        askTails(msg.tailsGen).then(() => { if (this._accounts === laid) this._accounts = { ...laid, accounts: withTails({ accounts: rows }).accounts }; try { this._agentsRefreshHook?.(); } catch {} try { this._usageNow?.(); } catch {} });   // B-ee0a: the usage tips redraw with the read too // every harness's default field (agent-meta) + the providers' rows (lane lg-providers U5)
+        askTails(msg.tailsGen).then(() => { if (this._accounts === laid) this._accounts = { ...laid, accounts: withTails({ accounts: rows }).accounts }; try { this._agentsRefreshHook?.(); } catch {} try { this._usageNow?.(); } catch {} this._nsFollowAccounts?.(); });   // B-ee0a: the usage tips redraw with the read too, and an open New Session form (a replaced key's new end) // every harness's default field (agent-meta) + the providers' rows (lane lg-providers U5)
         // Live-re-render an OPEN Manage Agents surface — without this the
         // roster only updated on the next manual reopen, so adding an account
         // (esp. one never logged in) left the page unchanged (inc-msl890ua).
@@ -1785,6 +1785,12 @@ class App {
       if (over()) return idle();
       if (!picked) { idle(); this._nsPaintFoot?.(); this._nsReveal?.('cwd'); return; }
       const cwd = String(picked.path || '').trim();
+      // an account that the page KNOWS cannot be used holds the press here, the form open with everything typed (the hub would refuse the start by name, with the form
+      // gone): asked before a folder is made, and once more when it is there. The row is drawn again first, and its machine asked anew however young its last answer
+      // is (`_hostAcctWarmAt`): somebody who signed in there a moment ago is let through at the next press
+      const held = () => { if (!this._acctRefused()) return false; if (hostId && this._hostAcctWarmAt) this._hostAcctWarmAt[hostId] = 0; this._nsFollowAccounts?.();
+        const why = this._acctRefused(); if (!why) return false; showToast(t('Cannot create yet: {why}', { why }), { type: 'error' }); this._nsReveal?.('account'); return true; };
+      if (held()) return idle();
       // A typo'd/nonexistent cwd used to fail opaquely at spawn time (pty chdir
       // error → instant "terminated"; remote silently fell back to $HOME).
       // Stat it first and offer to create the folder; on cancel the dialog
@@ -1796,9 +1802,10 @@ class App {
         // the one this press was for — the folder and the machine were read then. The other rows (account, model, effort, name, …) are read below, now: what the
         // field shows when the start leaves is what goes, a change the person made while the folder was being prepared with it — so only these two are compared.
         // The form never changes an account picked by itself meanwhile: it stands through every push of the accounts (updateAcctRow `same`), signed out or
-        // removed too, and the hub answers for it by name. «Default» is whatever account the hub holds as the default when the start arrives, as in the release
+        // removed too, and then holds this press. «Default» is whatever account the hub holds as the default when the start arrives, as in the release
         if (over()) return;
         if (formNow() !== pressed) { showToast(t('The agent or the machine was changed while the folder was being prepared — press Create again'), { type: 'error' }); return; }
+        if (held()) return;
       }
       // lane new-session-layout-v3-build: WHAT CREATE SENDS is PURE (new-session-model createPlan — the v2 payload, meaning
       // unchanged): the header's Terminal = a login shell (openShellTerminal handles host + defaults); Agent = the harness,
@@ -2036,7 +2043,7 @@ class App {
       this._nsPaintFoot?.(); // «still being read» where another provider's rows stand
       const ans = await fetchJson(`/api/available-models?backend=${encodeURIComponent(be)}&account=${encodeURIComponent(id)}${hostId ? `&host=${encodeURIComponent(hostId)}` : ''}`, { signal: AbortSignal.timeout?.(15000) }); // an ask that hangs ends as «no answer», so that the next press asks again
       if (ask !== this._modelAsk) return; // a newer ask
-      if (!ans || !Array.isArray(ans.models) || (document.getElementById('input-backend')?.value || 'claude') !== ans.backend) { ask.failed = true; ask.gone = ans?.code === 'unknown'; this._nsPaintFoot?.(); return; } // no answer, or an older server: the rows that stood stay (`gone`: the hub holds no such account — ITS word, after it read its list; never the page's empty copy of a list held unread)
+      if (!ans || !Array.isArray(ans.models) || (document.getElementById('input-backend')?.value || 'claude') !== ans.backend) { ask.failed = true; ask.gone = ans?.code === 'unknown'; if (ask.gone && this._accounts?.accounts?.some((a) => a.id === id)) this.refreshAccounts(); this._nsPaintFoot?.(); return; } // no answer, or an older server: the rows that stood stay (`gone`: the hub holds no such account — ITS word, after it read its list; never the page's empty copy of a list held unread. A page that lists it still has missed the push: it reads them again, and the row says «account removed»)
       this._modelMenuAns = ans;
       this._modelDrawnFor = key;
       // an answer that changes no row never rebuilds the field (the person may be holding it open): its line only
@@ -2058,7 +2065,7 @@ class App {
   }
 
   /** May Create send the model the field holds? (new-session-model modelsState) — read off the form as it stands. Accounts that a press asked for again and
-   *  that could not be read once more (`_acctPressed`) hold no press: it goes as in the release, and the hub starts on ITS default or says why not. */
+   *  that could not be read once more (`_acctPressed`: pressed once, for the page's life) hold no press: it goes as in the release, and the hub starts on ITS default or says why not. */
   _modelsState() {
     const be = document.getElementById('input-backend')?.value || 'claude';
     if (terminalOnly(be)) return 'ok';
@@ -2067,6 +2074,14 @@ class App {
     return modelsState({ ofThis: this._modelDrawnFor === key, ofProvider: String(document.getElementById('input-model')?.dataset.list || '').startsWith('provider '),
       own: !id || (!!row?.type && row.type !== 'provider' && !row.providerId), gone: !!ask?.gone, failed: !!ask?.failed,
       accounts: picked || !backendFeatureCaps(be).accounts || acc.answered === true ? 'ok' : acc.answered !== false ? 'reading' : this._acctPressed ? 'ok' : 'unread' });
+  }
+
+  /** The account picked stands though the page KNOWS that it cannot be used — signed out, removed, not signed in on the machine picked, … — in its row's words
+   *  («Work — signed out»); else ''. A machine still being asked or not reached (an answer it gave before is none then), and a list the hub itself cannot read, are no answer: that press goes, as in the release. */
+  _acctRefused() {
+    const o = document.getElementById('input-account')?.selectedOptions[0]; if (!o?.dataset.refused) return '';
+    const [name, ...why] = o.textContent.split(' — ');
+    return [name.slice(0, 32), ...why].join(' — ');
   }
 
   /** Create pressed without this account's list: an ask on its way is left alone, one that got no answer or was for another choice is asked anew — the
@@ -2079,7 +2094,7 @@ class App {
 
   /** The page's accounts landed or changed — its own read, an act on another page, a machine's answer about them, a kept form shown again — with the form
    *  open: its account row, the models of whom «Default» names now, and its footer follow. THE PICK NEVER MOVES HERE (updateAcctRow `same`): one signed out,
-   *  removed or refused by its machine stands, and the hub answers for it by name — a press already under way, or made as the row is redrawn, would start on
+   *  removed or refused by its machine stands, says so and holds Create (_acctRefused) — a press already under way, or made as the row is redrawn, would start on
    *  another login. A list the hub holds unread redraws no row. */
   _nsFollowAccounts() {
     const dlg = document.getElementById('dialog-new-session'), sel = document.getElementById('input-account'), acc = this._accounts || {};
@@ -2417,7 +2432,8 @@ class App {
       const unknownLabel = acctWarm === 'error'
         ? t('availability on {host} unknown — machine unreachable', { host: hostName })
         : t('checking {host}…', { host: hostName });
-      const uncertainIds = new Set(); // disabled only because the probe hasn't answered
+      const refusedThere = verdictsCold || (onHost && !!this._hostAcctWarmErr?.[hostId]) ? 'asked' : true;   // what the machine says holds Create; the newest ask failed (its words are the ones before) = no answer
+      const uncertainIds = new Set(); // disabled only because the probe hasn't answered (its row's third value is 'asked'; `true` = refused, and known: _acctRefused)
       for (const a of list) {
         // a THIRD-PARTY provider (lane lg-providers U5 r1): its own words; on another machine it is not offered as usable
         // (its spawn road runs on this machine only — the create would refuse it)
@@ -2443,7 +2459,7 @@ class App {
             else if (bill.longLivedToken && a.oat) opts.push(oatExpiredBy(a)   // B-8703 follow: the server's last day
               ? [a.id, a.name + ' — ' + t('long-lived token expired'), true]
               : [a.id, a.name + ' ' + t('· long-lived token')]);
-            else if (same && a.id === prev) opts.push([a.id, a.loggedIn || unread ? a.name : a.name + ' — ' + t('signed out'), true]);   // offered no more, yet picked: it stands, and says why
+            else if (same && a.id === prev) opts.push([a.id, a.name + ' — ' + (a.loggedIn || unread ? t('this machine only') : t('signed out')), true]);   // offered no more, yet picked: it stands, and says why (signed in here, picked for another machine: its login is not sent there)
             continue;
           }
           const v = vOf(a);
@@ -2453,8 +2469,8 @@ class App {
           else if (held) opts.push([a.id, a.name + ' ' + t('· own login held on {host}', { host: hostName })]);
           else if ((v ? (v.usable && v.how === 'oat') : !!a.oat) && !oatExpiredBy(a)) opts.push([a.id, a.name + ' ' + t('· via long-lived token')]);
           // B-8703 follow (主开发 r976): the billing menu's ONE verdict — a signed-in account the verdict lets through is not refused here
-          else if (oatDeadFor(a, v)) opts.push([a.id, a.name + ' — ' + t('long-lived token expired'), true]);
-          else if (v && v.reason === 'held-identity-mismatch') opts.push([a.id, a.name + ' — ' + t('host login belongs to {email}', { email: v.dirEmail || '?' }), true]);
+          else if (oatDeadFor(a, v)) opts.push([a.id, a.name + ' — ' + t('long-lived token expired'), refusedThere]);
+          else if (v && v.reason === 'held-identity-mismatch') opts.push([a.id, a.name + ' — ' + t('host login belongs to {email}', { email: v.dirEmail || '?' }), refusedThere]);
           // !a.localOnly: macOS Keychain-backed logins never ship (PR #23) —
           // the verdict path already blocks via reason 'local-only-mac'
           else if (unread && allowSubRemote && !a.localOnly && hostRec?.transport !== 'dial') opts.push([a.id, a.name + ' — ' + unread]);
@@ -2464,17 +2480,19 @@ class App {
           // Uncertain ⇒ say uncertain, never "not logged in".
           else {
             if (verdictsCold) uncertainIds.add(a.id);
-            opts.push([a.id, a.name + ' — ' + (verdictsCold ? unknownLabel : t('not logged in on {host}', { host: hostName })), true]);
+            opts.push([a.id, a.name + ' — ' + (verdictsCold ? unknownLabel : t('not logged in on {host}', { host: hostName })), refusedThere]);
           }
         } else opts.push([a.id, a.tail ? t('{name} — API key …{tail}', { name: a.name, tail: a.tail }) : a.name]);   // B-ba7d: no tail known yet (the person's read not answered) ⇒ the name alone
       }
-      if (removed) opts.push([prev, (names[prev] || prev) + (this._accounts?.providersUnread && prev.startsWith('pv-') ? '' : ' — ' + t('account removed')), true]);   // picked, and removed elsewhere (a provider whose own list the hub cannot read: not said)
+      const unsure = !!this._accounts?.providersUnread && prev.startsWith('pv-');   // a provider whose own list the hub cannot read: nobody knows, and the hub answers at the press
+      if (removed) opts.push([prev, (names[prev] || prev) + (unsure ? '' : ' — ' + t('account removed')), unsure ? 'asked' : true]);   // picked, and removed elsewhere
       const drawn = JSON.stringify(opts); if (same && acctSel._drawn === drawn) return;   // the same rows: the person may be holding the field open
       acctSel._drawn = drawn; acctSel.innerHTML = '';
       for (const [v, label, disabled] of opts) {
         const o = document.createElement('option');
         o.value = v; o.textContent = label;
         if (disabled) o.disabled = true;
+        if (disabled === true) o.dataset.refused = '1';
         acctSel.appendChild(o);
       }
       const keep = [...acctSel.options].find(o => o.value === prev && (same || !o.disabled));
@@ -2877,7 +2895,7 @@ class App {
       this._nsFollowAccounts?.();
       return this._accounts;
     };
-    return fetchJson('/api/accounts').then((d0) => {
+    return fetchJson('/api/accounts', { signal: AbortSignal.timeout?.(30000) }).then((d0) => {   // the 15 s above free the form; a list that takes longer still lands
       if (d0?.hostNames) this._hostNamesKnown = d0.hostNames; // id→name for chips (2.244.1)
       if (!d0 || d0.error || !Array.isArray(d0.accounts)) return none();   // r11214 P1: an answer with an error and no list is no answer (oat-door's «answered», r4586)
       clearTimeout(late);

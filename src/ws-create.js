@@ -1106,6 +1106,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 // the last resort (lane resume-account-door): a refusal the resume bar's verdict did not foresee names the doors too
                 // a THIRD-PARTY provider's refusal says itself, with its code (an unlock door for vault_locked — lane lg-providers r1)
                 if (/^(provider-|providers_|vault_|key-unreadable|no-key)/.test(String(e && e.code || ''))) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: e.code, message: e.message })); return; }
+                // a NEW conversation has no Session Properties, and an account that is gone has no name here (only its id): the form is where another is picked. A create
+                // no page made (an automation's: `_headless`) has no form, and the id is what its caller named: the words below
+                if (!data.resumeId && !ws._headless) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: 'Account error: ' + (/^unknown account: /.test(String(e.message)) ? `the ${data.accountId ? 'picked' : 'default'} account was removed — pick another account in the New Session form.` : e.message + ' — log it in again in Manage agents, or pick another account in the New Session form.') })); return; }
                 ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: 'Account error: ' + e.message + ' — log it in again in Manage agents, or pick another account in Session Properties.' }));
                 return;
               }

@@ -431,12 +431,12 @@ export function installNewSessionForm(App) {
   // ── FOOTER ──────────────────────────────────────────────────────────────────
   App.prototype._nsRefusal = function () {
     const be = $('input-backend')?.value || 'claude';
-    return createRefusal({ cwd: this._ns?.cwd || this._cwdField?.verdict?.() || null, modelsNone: !!document.querySelector('#row-model .ns-models-none:not(.hidden)'), models: this._modelsState?.() || 'ok', noAgent: terminalOnly(be) });
+    return createRefusal({ cwd: this._ns?.cwd || this._cwdField?.verdict?.() || null, modelsNone: !!document.querySelector('#row-model .ns-models-none:not(.hidden)'), models: this._modelsState?.() || 'ok', account: this._acctRefused?.() || '', noAgent: terminalOnly(be) });
   };
   App.prototype._nsPaintFoot = function () {
     const box = $('ns-foot-info'); if (!box || !this._ns) return;
     const no = this._nsRefusal();
-    if (no) { box.innerHTML = `<span class="ns-refuse" role="status">✕ ${escHtml(t('Cannot create yet: {why}', { why: no.text || t(no.key) }))}</span>`; box.dataset.refused = no.row; return; }
+    if (no) { box.innerHTML = `<span class="ns-refuse" role="status">✕ ${escHtml(t('Cannot create yet: {why}', { why: no.text || t(no.key) }))}</span>${no.row === 'account' && no.text ? `<button type="button" class="ns-chip" data-chip="account">${escHtml(t('Change this'))}</button>` : ''}`; box.dataset.refused = no.row; return; }   // an account that cannot be used: the way to its row
     box.dataset.refused = '';
     const be = $('input-backend')?.value || 'claude';
     const shell = terminalOnly(be);

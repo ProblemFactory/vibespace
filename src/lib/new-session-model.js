@@ -72,11 +72,13 @@ export function footerChips(v = {}, folded = []) {
   return out;
 }
 
-/** WHY CREATE CANNOT RUN YET — the first reason, as a key the form words (the cwd field's own sentence first). */
-export function createRefusal({ cwd = null, modelsNone = false, models = 'ok', noAgent = false } = {}) {
+/** WHY CREATE CANNOT RUN YET — the first reason, as a key the form words (the cwd field's own sentence first; `account` = the words of a picked account's row that
+ *  cannot be used, '' = none). */
+export function createRefusal({ cwd = null, modelsNone = false, models = 'ok', account = '', noAgent = false } = {}) {
   const st = cwd && cwd.status;
   if (st === 'empty') return { row: 'cwd', key: 'Choose a folder first' };
   if (st === 'unresolved' || st === 'searching' || st === 'pending' || st === 'unanswered' || st === 'unreachable') return { row: 'cwd', text: String(cwd.text || ''), key: cwd.text ? null : 'The working directory is not chosen yet' };   // (B-ckpt61: «unanswered» — the machine did not answer — says the line's words too)
+  if (account && !noAgent) return { row: 'account', text: String(account), key: null };   // before the models: whose they would be is settled first
   if (models === 'accounts-unread' && !noAgent) return { row: 'account', key: 'Your accounts could not be read — Create asks for them again' };
   if (models === 'accounts-reading' && !noAgent) return { row: 'account', key: 'Your accounts are still being read' };
   if (models === 'unread' && !noAgent) return { row: 'model', key: 'This account’s models could not be read — Create asks for them again' };
@@ -88,7 +90,8 @@ export function createRefusal({ cwd = null, modelsNone = false, models = 'ok', n
 /** WHOSE MODELS STAND IN THE FIELD (lane bl-ci) — it keeps the rows of the account before until the picked account's list is drawn, and for good when
  *  none came: Create then sent one provider's model to another's login. `ofThis` = the rows were drawn for this very account and machine;
  *  `ofProvider` = they are a third party's list; `own` = the account signs in to the harness's own service (an account the page does not know: no); `gone` = the hub answered that
- *  it holds no such account (removed elsewhere with the form open): the press goes, the hub refuses it by name; `failed` = this account's ask got no answer;
+ *  it holds no such account (removed elsewhere, and this page has not heard): no list will come, so none is waited for — the page reads its accounts again, and the account's own
+ *  row holds the press (createRefusal `account`); `failed` = this account's ask got no answer;
  *  `accounts` = 'reading' | 'unread' where nothing is picked and the page has no accounts list yet: «Default» may name anybody's login, so no rows are its own (→ 'accounts-reading' |
  *  'accounts-unread': it is the accounts that were not read, and the words say that). → 'ok' (these rows, or a list of the harness's own on its own service, as before: a slow or failing menu stops no such start) |
  *  'reading' | 'unread': Create says so and starts nothing (createRefusal `models`). Nothing waits: what stands in the form is what is sent. */

@@ -202,33 +202,36 @@ console.log('⑤b the accounts\' own read');
   ok('app.js\'s _accountsUnread body and its push of the accounts are found', !!UNREAD && !!PUSHED);
   const LIST = (gen, ...ids) => ({ accounts: ids.map((id) => ({ id, type: 'api', name: id })), tailsGen: gen });
   const page = (body, push = PUSHED ? PUSHED[1] : '') => {
-    const lists = [], tails = [], timers = []; let last = {};   // `last`: the ends the page read last, as account-tails.js keeps them (a refused ask leaves none)
-    const app = new Function('fetchJson', 'accountDefaultsOf', 'accountRowsOf', 'askTails', 'withTails', 'setTimeout', 'clearTimeout', `return { refreshAccounts() {\n${body}\n}, _accountsUnread() {\n${UNREAD ? UNREAD[1] : ''}\n}, push(msg) {\n${push}\n} };`)(
-      () => new Promise((r) => lists.push(r)), AM.accountDefaultsOf, AM.accountRowsOf, () => new Promise((r) => tails.push(r)), (d, tl) => ATL.withTails(d, tl || last),
-      (f, ms) => timers.push({ f, ms, on: true }), (id) => { if (timers[id - 1]) timers[id - 1].on = false; });
+    const lists = [], tails = [], timers = [], asks = [], drawn = []; let last = {};   // `last`: the ends the page read last, as account-tails.js keeps them (a refused ask leaves none)
+    const app = new Function('fetchJson', 'accountDefaultsOf', 'accountRowsOf', 'askTails', 'withTails', 'setTimeout', 'clearTimeout', 'AbortSignal', `return { refreshAccounts() {\n${body}\n}, _accountsUnread() {\n${UNREAD ? UNREAD[1] : ''}\n}, push(msg) {\n${push}\n} };`)(
+      (u, o) => { asks.push(o?.signal?.ms || 0); return new Promise((r) => lists.push(r)); }, AM.accountDefaultsOf, AM.accountRowsOf, () => new Promise((r) => tails.push(r)), (d, tl) => ATL.withTails(d, tl || last),
+      (f, ms) => timers.push({ f, ms, on: true }), (id) => { if (timers[id - 1]) timers[id - 1].on = false; }, { timeout: (ms) => ({ ms }) });
     const turn = () => new Promise((r) => setImmediate(r));
-    return { app, timers, list: async (i, d) => { lists[i](d); await turn(); }, tails: async (i, d) => { last = { accounts: d }; tails[i](last); await turn(); }, due: (i) => { const x = timers[i]; if (x && x.on) { x.on = false; x.f(); } },
-      now: () => [String(app._accounts?.answered), (app._accounts?.accounts || []).map((a) => a.id + (a.tail ? ' …' + a.tail : '')).join('+')].join(' ') };
+    const now = () => [String(app._accounts?.answered), (app._accounts?.accounts || []).map((a) => a.id + (a.tail ? ' …' + a.tail : '')).join('+')].join(' ');
+    app._nsFollowAccounts = () => drawn.push(now());   // an open New Session form, drawn from what stands then
+    return { app, timers, asks, drawn, now, list: async (i, d) => { lists[i](d); await turn(); }, tails: async (i, d) => { last = { accounts: d }; tails[i](last); await turn(); }, due: (i) => { const x = timers[i]; if (x && x.on) { x.on = false; x.f(); } } };
   };
   const reads = async (body) => {
     const out = {};
     { const p = page(body); p.app.refreshAccounts(); await p.list(0, LIST('g1', 'a')); out.hang = p.now(); p.due(0); out.hangLate = p.now(); await p.tails(0, { a: 'Wm3k' }); out.tails = p.now(); }
-    { const p = page(body); p.app.refreshAccounts(); p.app.refreshAccounts(); p.due(0); out.older = p.now(); await p.list(0, null); out.olderFails = p.now(); p.due(1); out.newest = p.now(); await p.list(1, LIST('g1', 'a')); out.lands = p.now(); out.bound = p.timers.map((x) => x.ms).join(); }
+    { const p = page(body); p.app.refreshAccounts(); p.app.refreshAccounts(); p.due(0); out.older = p.now(); await p.list(0, null); out.olderFails = p.now(); p.due(1); out.newest = p.now(); await p.list(1, LIST('g1', 'a')); out.lands = p.now(); out.bound = p.timers.map((x) => x.ms).join(); out.asks = p.asks.join(); }
     { const p = page(body); p.app.refreshAccounts(); await p.list(0, LIST('g1', 'a', 'b')); await p.tails(0, {}); p.app.refreshAccounts(); await p.list(1, { error: 'the suite: not now' }); out.error = p.now(); p.app.refreshAccounts(); await p.list(2, { hostNames: {} }); out.noList = p.now(); }
     { const p = page(body); p.app.refreshAccounts(); await p.list(0, { error: 'the suite: not now' }); out.firstError = p.now(); }
     { const p = page(body); p.app.refreshAccounts(); await p.list(0, LIST('g1', 'a')); p.app._accounts = { ...p.app._accounts, accounts: [{ id: 'pushed' }] }; await p.tails(0, { a: 'Wm3k' }); out.pushed = p.now(); }
     return out;
   };
   // a key replaced elsewhere: its push asks for the ends, a read of the list lands meanwhile (with one account more), and the asks are refused — the old end goes, the newer list stays
-  const rekeyed = async (push) => { const p = page(BODY, push), out = {}; p.app.refreshAccounts(); await p.list(0, LIST('g1', 'a')); await p.tails(0, { a: 'Wm3k' }); p.app.push(LIST('g2', 'a')); out.push = p.now(); await p.tails(1, {}); out.refused = p.now();
+  const rekeyed = async (push) => { const p = page(BODY, push), out = {}; p.app.refreshAccounts(); await p.list(0, LIST('g1', 'a')); await p.tails(0, { a: 'Wm3k' }); p.app.push(LIST('g2', 'a')); out.push = p.now(); await p.tails(1, {}); out.refused = p.now(); out.form = p.drawn.at(-1);
     p.app.push(LIST('g3', 'a')); p.app.refreshAccounts(); await p.list(1, LIST('g3', 'a', 'b')); await p.tails(2, {}); await p.tails(3, {}); out.newer = p.now(); return out; };
   const BODY = RA ? RA[1] : '', is = await reads(BODY);
   ok('the list stands as soon as it answers, while the ask behind it hangs — nothing is «not read» then, at its time either; the ends are laid on when they come', is.hang === 'true a' && is.hangLate === 'true a' && is.tails === 'true a …Wm3k', is);
-  ok('two reads on their way: the older one\'s time, or its failure, says nothing; the newest one\'s time does (15 s each); a list that lands after all is taken', is.older === 'undefined ' && is.olderFails === 'undefined ' && is.newest === 'false ' && is.lands === 'true a' && is.bound === '15000,15000', is);
+  ok('two reads on their way: the older one\'s time, or its failure, says nothing; the newest one\'s time does (15 s each); a list that lands after all is taken, and is waited for 30 s', is.older === 'undefined ' && is.olderFails === 'undefined ' && is.newest === 'false ' && is.lands === 'true a' && is.bound === '15000,15000' && is.asks === '30000,30000', is);
   ok('an answer that carries an error, or no list, leaves the list read before; with none read before the accounts are «not read»', is.error === 'true a+b' && is.noList === 'true a+b' && is.firstError === 'false ', is);
   ok('a push that came while the ends were asked stands (it asks for its own)', is.pushed === 'true pushed', is);
   const key = await rekeyed(), keyR = await rekeyed(anchored(PUSHED ? PUSHED[1] : '', 'if (this._accounts === laid) this._accounts = { ...laid, accounts: withTails({ accounts: rows }).accounts };', 'if (this._accounts && Array.isArray(this._accounts.accounts)) this._accounts = { ...this._accounts, accounts: withTails({ accounts: this._accounts.accounts }).accounts };', 'the push that lays on whatever stands'));
   ok('a push lays the ends read last at once and its own answer behind it: refused, the end goes; a list read since stands. RED the release\'s line keeps the end of the key replaced', key.push === 'true a …Wm3k' && key.refused === 'true a' && key.newer === 'true a+b' && keyR.refused === 'true a …Wm3k', { key, keyR });
+  const formR = await rekeyed(anchored(PUSHED ? PUSHED[1] : '', ' this._nsFollowAccounts?.(); });', ' });', 'the push that does not tell the form'));
+  ok('…and the open New Session form is drawn from it; RED a push that does not tell the form: it keeps the end of the key replaced', key.form === 'true a' && formR.form === 'true a …Wm3k', { key, formR });
   const red = async (from, to, what) => reads(anchored(BODY, from, to, what));
   const waits = await red("      const laid = lay(withTails(d0));\n      return askTails(d0.tailsGen).then((tl) => (this._accounts === laid ? lay(withTails(d0, tl)) : this._accounts));", "      return askTails(d0.tailsGen).then((tl) => lay(withTails(d0, tl)));", 'the list that waits for the ask behind it');
   ok('RED (the list laid only once the second ask answered): one that hangs, and the page has no accounts', waits.hang === 'undefined ' && waits.pushed === 'true a …Wm3k', waits);
