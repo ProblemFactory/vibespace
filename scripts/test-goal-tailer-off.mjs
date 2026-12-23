@@ -6,9 +6,10 @@
 //   ① THE TURN: one call at a time whoever asks, call by call; a refused call ends its turn; a place that does not answer is said once
 //   ② WHERE THE TRANSCRIPT IS: the same answers as the lookup on the loop; the path found before is asked ahead of the walk — RED
 //   ③ THE GOAL CHECK: no synchronous call; on a disk that stands the loop goes on, one look is out a conversation and one call in the hub
-//     — RED; what was written after the read is taken by the look asked meanwhile — RED
-//   ④ WHAT MOVED WHILE THE FILE WAS READ: a goal set, set again or resumed, another conversation, a session that ended — RED each
-//   ⑤ THE TAILER: no synchronous call; one look out, once more for what came meanwhile — RED; a long file a step at a time — RED; a line
+//     — RED; what was written after the read is taken by the look asked meanwhile — RED, also when the first read is refused — RED
+//   ④ WHAT MOVED WHILE THE FILE WAS READ: a goal set, set again or resumed, another conversation, a session that ended — RED each; what a
+//     press outranked is not taken by the look after it, nor another goal's record while a goal stands by a press alone — RED each
+//   ⑤ THE TAILER: no synchronous call; one look out, once more for what came meanwhile — RED; the pool told after each look — RED; a long file a step at a time — RED; a line
 //     longer than a step; a conversation that ended takes nothing more — RED; it is not idle while its look is out — RED
 import fs from 'node:fs';
 import path from 'node:path';
@@ -158,6 +159,14 @@ console.log('③ the goal check');
   ok(hosts.n === 1 && far.s._goal === null, 'a paired machine\'s conversation: its transcript is asked for once in thirty seconds, as before, the copy that is here is read', { asked: hosts.n, ...facts(far) });
   const bad = conv('A', met(41)), u = syncOf(); u.d.refuse = (word) => word.startsWith('read '); await u.check(bad); const unread = facts(bad); u.d.refuse = null; await u.check(bad);
   ok(unread.goal === 'A' && unread.wrote === 0 && bad.s._goal === null, 'a transcript that could not be read decides nothing; the next check reads it', { unread, then: facts(bad) });
+  const refused = async (mod) => {
+    const k = conv('A', met(42)), v = syncOf(mod), g = v.d.hold('open '), p = v.check(k); await until(g.there);
+    const q = v.check(k); let n = 0; v.d.refuse = (word) => word.startsWith('read ') && n++ === 0; g.go(); await Promise.all([p, q]);
+    return { reads: v.d.did('read '), ...facts(k) };
+  };
+  const f1 = await refused(G), f2 = await refused(red(GOAL, 'try { await look(session, id, L); } catch {}', 'await look(session, id, L).catch((e) => { L.again = false; });', 'the-first-ends-all'));
+  ok(f1.goal === null && f1.reads === 2, 'the first look\'s read is refused with the re-check folded into it: the re-check looks all the same, the goal is seen met', f1);
+  ok(f2.goal === 'A' && f2.reads === 1, 'RED (a look that failed ends what was asked meanwhile): a goal that is met stays «active»', f2);
 }
 
 console.log('④ what moved while the file was read');
@@ -168,7 +177,9 @@ console.log('④ what moved while the file was read');
     return { ...facts(c), told: x.told.length, c, x };
   };
   const brief = ({ goal, status, wrote, told }) => ({ goal, status, wrote, told });
-  const CURSOR = 'session._lastGoalStatusUuid !== cursor || session._goal !== goal', NOCHECK = red(GOAL, `  if (${CURSOR}) return;\n`, '', 'answer-of-before');
+  const CURSOR = 'session._lastGoalStatusUuid !== cursor || session._goal !== goal', OUTRANKED = `  if (${CURSOR}) { if (others) L.old = latest.uuid; return; }   // outranked by a press\n`,
+    BEFORES = "  if (L.byPress && session._goal && others && (a.met || words(a.condition) === words(session._prevGoal))) return;   // the goal before's\n", OLD = ' || latest.uuid === L.old',
+    NOCHECK = M.load(GOAL, anchored(anchored(text(GOAL), OUTRANKED, '', 'answer-of-before'), BEFORES, '', 'answer-of-before'), 'answer-of-before');
   const b1 = await during(G, (c) => press(c, 'B')), b2 = await during(NOCHECK, (c) => press(c, 'B'));
   ok(b1.goal === 'B' && b1.status === 'active' && b1.wrote === 0 && b1.told === 0, 'the person sets another goal while the file is read: «met» of the goal before clears nothing', brief(b1));
   ok(b2.goal === null && b2.wrote === 1, 'RED (the answer taken as it comes): the goal just set is cleared, in the CLI too', brief(b2));
@@ -177,6 +188,34 @@ console.log('④ what moved while the file was read');
   const same = (c) => press(c, 'A'), a1 = await during(G, same), a2 = await during(red(GOAL, '  if (session._lastGoalStatusUuid == null) session._lastGoalStatusUuid = `look-${++marks}`;\n', '', 'no-mark'), same);
   ok(a1.goal === 'A' && a1.wrote === 0, 'the SAME words set again meanwhile: a new goal all the same', brief(a1));
   ok(a2.goal === null && a2.wrote === 1, 'RED (no mark left where no record was taken yet): the press is not seen', brief(a2));
+  // 主开发 r16036 (round 529): THE LOOK ASKED AGAIN reads the same tail before the CLI has written the new goal's own record
+  const again = async (mod, body, goal) => {
+    const c = conv('A', body), x = syncOf(mod), g = x.d.hold('close '), p = x.check(c);
+    await until(g.there); press(c, goal); const q = x.check(c); g.go(); await Promise.all([p, q]);   // the file was read, the person sets the goal, the two-second check folds in
+    return { ...facts(c), reads: x.d.did('read '), told: x.told.length, c, x };
+  };
+  const TODAY = M.load(GOAL, anchored(anchored(text(GOAL), OLD, '', 'today'), BEFORES, '', 'today'), 'today');
+  const r1 = await again(G, met(53), 'B'), r2 = await again(TODAY, met(53), 'B');
+  ok(r1.goal === 'B' && r1.wrote === 0 && r1.told === 0 && r1.reads === 2, 'a press while the first look is out, the re-check looking again at once: «met» of the goal before clears nothing', brief(r1));
+  ok(r2.goal === null && r2.wrote === 1, 'RED (what a press outranked is not remembered): the second look clears the goal just set, in the CLI too', brief(r2));
+  r1.c.add(goalLine(54, { condition: 'B ', sentinel: true })); await r1.x.check(r1.c); r1.c.add(met(55, 'B ')); await r1.x.check(r1.c);
+  ok(r1.c.s._goal === null && /Goal met: B/.test(r1.x.told[r1.x.told.length - 1].statusMsg), 'the new goal\'s own records are taken as they come', facts(r1.c));
+  const going = goalLine(56, { condition: 'A', sentinel: true });
+  const n1 = await again(G, going, null), n2 = await again(red(GOAL, OLD, '', 'outranked-not-kept'), going, null);
+  ok(n1.goal === null && n1.told === 0, 'the person clears the goal while its record is read: the look after it does not bring it back', brief(n1));
+  ok(n2.goal === 'A', 'RED (the outranked record not kept by its id): the goal is back on the page', brief(n2));
+  // … and with no look out: the check two seconds after the turn that met A, the goal set in between
+  const late = async (mod, body, goal = 'B') => { const c = conv('A', body), x = syncOf(mod); press(c, goal); await x.check(c); return { ...facts(c), told: x.told.length, c, x }; };
+  const NOBEFORE = red(GOAL, BEFORES, '', 'the-goal-befores');
+  const t1 = await late(G, met(57)), t2 = await late(NOBEFORE, met(57)), t3 = await late(G, going), t4 = await late(NOBEFORE, going);
+  ok(t1.goal === 'B' && t1.wrote === 0 && t3.goal === 'B' && t3.told === 0, 'a goal stands by a press, its own record not written yet: neither «met» nor «active» of the goal before is about it', { met: brief(t1), active: brief(t3) });
+  ok(t2.goal === null && t2.wrote === 1 && t4.goal === 'A', 'RED (taken as the newest record): the goal just set is cleared; or the one before is back', { met: brief(t2), active: brief(t4) });
+  t1.c.add(goalLine(58, { condition: 'C', sentinel: true })); await t1.x.check(t1.c); const native = t1.c.s._goal; t1.c.add(met(59, 'D')); await t1.x.check(t1.c);
+  ok(native === 'C' && t1.c.s._goal === null, 'a goal set in the CLI itself is taken over the pressed one, and from then on the newest record decides, whatever its words', { native, then: facts(t1.c) });
+  const twice = async (mod) => { const c = conv('A', met(60)), x = syncOf(mod); await x.check(c); const first = c.s._goal; press(c, 'A'); await x.check(c); return { first, ...facts(c) }; };
+  const w1 = await twice(G), w2 = await twice(red(GOAL, OLD, '', 'taken-not-kept'));
+  ok(w1.first === null && w1.goal === 'A' && w1.wrote === 1, 'a goal that was met, the same words set again: the record taken before is not taken a second time', w1);
+  ok(w2.goal === null && w2.wrote === 2, 'RED (the record taken not kept past the press): the goal is cleared again', w2);
   const c1 = await during(G, (c) => press(c, null)); ok(c1.goal === null && c1.status === null && c1.told === 0, 'the person clears the goal meanwhile: not told «met» for it', brief(c1));
   const STANDS = red(GOAL, '!stands(session, id) || session.claudeSessionId !== conv', 'false', 'nobody-asked');
   const gone = (c, x) => { x.live.delete(c.id); }, other = (c) => { c.s.claudeSessionId = uuid(888); }, taken = (c, x) => { x.live.set(c.id, { ...c.s }); };
@@ -208,6 +247,22 @@ console.log('⑤ the workflow tailer');
   const n1 = await meanwhile('while'), n2 = await meanwhile('while-red', red(TAILER, 'if (st.out) st.again = true; else st.out = pass();', 'if (!st.out) st.out = pass();', 'no-look-again'));
   ok(n1.out === 1 && n1.most === 1 && n1.looks === 2 && n1.noted === 'r1,r2,r3', 'a disk that stands under a look: one call is out however often it is asked; once it answers, one more look takes what came meanwhile', n1);
   ok(n2.looks === 1 && n2.noted === 'r1,r2', 'RED (what asks meanwhile is dropped): it waits for the next change or the poll', n2);
+
+  // 主开发 r16036 (b): a run that keeps writing on a slow disk keeps the looks going — the pool is told after each that took something
+  const busy = async (name, mod) => {
+    const dir = run(name, usage(1)), x = tailerOf(dir, {}, mod); await armed(x); await x.t.drain();
+    const from = x.drains.length, told = []; let g = x.d.hold('readdir'), p = x.t.drain();
+    for (let i = 0; i < 3; i++) {
+      await until(g.there); told.push(x.drains.length - from);
+      fs.appendFileSync(path.join(dir, 'agent-a.jsonl'), usage(10 + i)); if (i < 2) x.t.drain();   // asked again while this look is out
+      const held = g; g = i < 2 ? x.d.hold('readdir') : null; held.go();
+    }
+    await p; x.t.stop(); return { told, end: x.drains.length - from, noted: x.noted.join() };
+  };
+  const AT_THE_END = M.load(TAILER, anchored(anchored(text(TAILER), /      if \(n\) \{ try \{ onDrain\(n\); \} catch \{ \} \}[^\n]*\n/, '', 'told-at-the-end'), '    return noted;\n  };\n  const drain', '    if (noted) { try { onDrain(noted); } catch { } }\n    return noted;\n  };\n  const drain', 'told-at-the-end'), 'told-at-the-end');
+  const y1 = await busy('busy'), y2 = await busy('busy-red', AT_THE_END);
+  ok(y1.told.join() === '0,1,2' && y1.end === 3 && y1.noted === 'r1,r10,r11,r12', 'three looks in one chain, each asked for during the one before: the pool is told after the first, not after the last', y1);
+  ok(y2.told.join() === '0,0,0' && y2.end === 1, 'RED (told when the chain ends): nothing is said while the run keeps writing', y2);
 
   const body = Array.from({ length: 30 }, (_, i) => usage(100 + i, 100000)).join('');   // 3 MB
   const l1 = tailerOf(run('long', body)); await armed(l1); await l1.t.drain(); l1.t.stop();

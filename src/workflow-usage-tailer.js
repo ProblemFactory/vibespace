@@ -106,9 +106,12 @@ function createWorkflowTailer({
 
   const pass = async () => {
     let noted = 0;
-    do { st.again = false; noted += await look(); } while (st.again && !st.stopped);
+    do {
+      st.again = false;
+      const n = await look(); noted += n;
+      if (n) { try { onDrain(n); } catch { } }   // after EACH look: a run that keeps writing on a slow disk keeps the looks going, and the pool is asked meanwhile
+    } while (st.again && !st.stopped);
     st.out = null;   // in the turn the last look ended: what asks after it begins a new one
-    if (noted) { try { onDrain(noted); } catch { } }
     return noted;
   };
   const drain = () => {

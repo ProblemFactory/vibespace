@@ -9,11 +9,16 @@
 // once more when it ends (the record may have been written after the read).
 // WHAT MAY MOVE WHILE THE FILE IS READ is asked again when the answer lands: a goal the person set, cleared or resumed, another conversation
 // under the session, a session that ended. An answer about what was is dropped: «goal met» of the goal before would clear the one just set.
+// AND WHAT A PRESS OUTRANKED STAYS SO (主开发 r16036, round 529): the look asked again reads the same tail before the CLI has written the new
+// goal's own record, so the record that was dropped (or taken) before the press is known by its id and never taken again; and while a goal
+// stands by a press alone (no record taken since), another goal's «met», or a record of the goal it replaced, is not about it.
 const fs = require('fs');
 const { readWhole } = require('../read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const { claudeProjects } = require('../disk-turn.js');
 
 const TAIL = 65536;
+
+const words = (goal) => String(goal || '').replace(/\s+/g, ' ').trim();   // a goal's words: the CLI trims what was typed
 
 /** the newest goal_status record a transcript's text holds, or null */
 function latestIn(content) {
@@ -30,7 +35,9 @@ function latestIn(content) {
 
 /** `findPath(claudeSessionId, cwd, {call, known})` → a promise of the transcript's path | null (src/session-store.js findSessionJsonlPathAsync) */
 function create({ hosts, broadcastToSession, findPath, activeSessions, call = claudeProjects, fsp = fs.promises }) {
-const looks = new WeakMap();   // session → { out: the look under way, again: asked meanwhile, key, fp: where its transcript was found }
+// session → { out: the look under way, again: asked meanwhile, key, fp: where its transcript was found, old: the id of the record last taken
+// or outranked by a press, byPress: the goal stands by a press, no record taken since }
+const looks = new WeakMap();
 let marks = 0;
 
 /** a file's last TAIL bytes from their first whole line, or the whole of a shorter one; a short count is thrown (r7717) */
@@ -66,12 +73,14 @@ function checkClaudeGoalStatus(session, id) {
     }
   }
   let L = looks.get(session);
-  if (!L) looks.set(session, L = { out: null, again: false, key: null, fp: null });
+  if (!L) looks.set(session, L = { out: null, again: false, key: null, fp: null, old: null, byPress: false });
   if (L.out) { L.again = true; return L.out; }
   L.out = (async () => {
-    try { do { L.again = false; await look(session, id, L); } while (L.again && stands(session, id)); }
-    catch {}   // not read: nothing is decided, the re-check or the next turn's end asks again
-    finally { L.out = null; }
+    do {
+      L.again = false;
+      try { await look(session, id, L); } catch {}   // not read: nothing is decided — what was asked meanwhile looks again all the same, else the next turn's end
+    } while (L.again && stands(session, id));
+    L.out = null;
   })();
   return L.out;
 }
@@ -80,6 +89,7 @@ const stands = (session, id) => activeSessions.get(id) === session;
 async function look(session, id, L) {
   // A press nulls the cursor (ws-handler's set-goal and resume). Where no record was taken yet it is null already, so the look leaves a mark
   // of its own there: whatever stood in the cursor at the ask and stands there at the answer says «no press between»
+  if (session._lastGoalStatusUuid === null) L.byPress = true;
   if (session._lastGoalStatusUuid == null) session._lastGoalStatusUuid = `look-${++marks}`;
   const cursor = session._lastGoalStatusUuid, goal = session._goal, conv = session.claudeSessionId, key = `${conv}\n${session.cwd || ''}`;
   if (L.key !== key) { L.key = key; L.fp = null; }
@@ -87,10 +97,11 @@ async function look(session, id, L) {
   if (!fp) return;
   const latest = latestIn(await tailOf(fp));   // Newest goal_status record wins
   if (!latest || !stands(session, id) || session.claudeSessionId !== conv) return;
-  if (session._lastGoalStatusUuid !== cursor || session._goal !== goal) return;
-  if (latest.uuid === cursor) return;
-  session._lastGoalStatusUuid = latest.uuid;
-  const a = latest.attachment;
+  const a = latest.attachment, others = words(a.condition) !== words(session._goal);
+  if (session._lastGoalStatusUuid !== cursor || session._goal !== goal) { if (others) L.old = latest.uuid; return; }   // outranked by a press
+  if (latest.uuid === cursor || latest.uuid === L.old) return;
+  if (L.byPress && session._goal && others && (a.met || words(a.condition) === words(session._prevGoal))) return;   // the goal before's
+  session._lastGoalStatusUuid = L.old = latest.uuid; L.byPress = false;
   const prevGoal = session._goal;
   if (a.durationMs) session._goalElapsed = a.durationMs;
   if (a.tokens) session._goalTokensUsed = a.tokens;
