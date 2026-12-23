@@ -13,13 +13,13 @@
 //   ⑨ a removal refused is told to the person — by the disk's code when it is one, else in our own words — at the end and at the later look
 // ⑤ ⑥ ⑧ — a disk that stands, a stop, a hard kill, another machine asked first: test-conversation-end-stands
 import './scratch.mjs';
-import { D, DAY_MS, LINK_ON_LOOP, ON_LOOP, SS, WFmod, actsOf, activeSessions, cleared, conv, copies, doorOf, end, held, hub, quietly, require, sleep, start, there, threadless, until, watched, withStand, withWriter } from './lib/conversation-end-hub.mjs';   // FIRST: it counts this thread's calls
+import { D, DAY_MS, KEYS, LINK_ON_LOOP, ON_LOOP, SS, WFmod, actsOf, activeSessions, cleared, conv, copies, doorOf, end, held, hub, quietly, require, sleep, start, there, threadless, until, watched, withStand, withWriter } from './lib/conversation-end-hub.mjs';   // FIRST: it counts this thread's calls
 import fs from 'node:fs';
 import path from 'node:path';
 import { checker } from './lib/check.mjs';
 import { noProcessPid } from './lib/no-process.mjs';
 
-const { ok, report } = checker(), { opsCopy, ssCopy, wfCopy, wsCopy } = copies('conversation-end');
+const { ok, report } = checker(), { keysCopy, opsCopy, ssCopy, wfCopy, wsCopy } = copies('conversation-end');
 
 const KEPT = 3000;
 console.log(`\n— ① the premise: one conversation ends beside ${KEPT} kept tails`);
@@ -215,19 +215,42 @@ console.log('\n— ⑦ an end that waits carries the mark: its own terminal\'s e
 
   // IT IS ENDING BY ITSELF AS IT IS PRESSED (主开发 r16687 (c)): its terminal is gone and its teardown reads the wrapper's record again, half written;
   // both frames of a press come in that very turn, and the record is whole once the machine is asked. That teardown takes the row away meanwhile
-  const ending = async (tag, ws, ms = 5000) => {
-    const h = hub(tag, 0), d = doorOf(h, ws), c = conv(h, { heldThere: true, own: true }), back = quietly(h), side = path.join(h.root, 'buffers', `${c.id}.json`); let stood = null;
-    d.far.gate = () => { stood = activeSessions.get(c.id) === c.session; fs.writeFileSync(side, JSON.stringify({ pid: noProcessPid(3), childExitCode: 0 })); return until(() => !activeSessions.has(c.id), 5000); };
+  const saidOf = (h) => h.notices.map((n) => n.key.split(':')[0]).filter((k) => k.startsWith('kill-'));   // what the person was told, by its code
+  const ending = async (tag, ws, ms = 5000, far = {}) => {
+    const h = hub(tag, 0), d = doorOf(h, ws, { far: { ...far } }), c = conv(h, { heldThere: true, own: true }), back = quietly(h), side = path.join(h.root, 'buffers', `${c.id}.json`); let stood = null;
+    d.far[far.unread ? 'owing' : 'gate'] = () => { stood = activeSessions.get(c.id) === c.session; fs.writeFileSync(side, JSON.stringify({ pid: noProcessPid(3), childExitCode: 0 })); return until(() => !activeSessions.has(c.id), 5000); };
     try {
       fs.writeFileSync(side, '{"pid":'); c.exit(); for (let i = 0; i < 2; i++) d.press(c.id, { press: 'abcd1234' });
       await until(() => d.all(c.id, 'killed').length > 0, 5000); await until(() => d.all(c.id, 'killed').length > 1, ms);
-      return { stood, answers: d.all(c.id, 'killed').map((k) => [k.m.ok, k.m.reason]), exited: d.all(c.id, 'exited').length, asks: d.far.asks, row: activeSessions.has(c.id) };
+      return { stood, answers: d.all(c.id, 'killed').map((k) => [k.m.ok, k.m.reason]), exited: d.all(c.id, 'exited').length, said: saidOf(h), asks: d.far.asks, owed: d.far.owed, row: activeSessions.has(c.id) };
     } finally { activeSessions.delete(c.id); back(); }
   };
-  const GONE = [false, 'not-found'], same = (a, b) => JSON.stringify(a) === JSON.stringify(b), formed = (e) => e.stood === true && e.exited === 1 && e.asks === 1 && !e.row;
+  const GONE = [false, 'not-found'], same = (a, b) => JSON.stringify(a) === JSON.stringify(b), formed = (e, asks = 1) => e.stood === true && e.exited === 1 && e.asks === asks && !e.row;
   const e1 = await ending('ending'), ex = await ending('ending-red', wsCopy([['    if (!session && askSettle) askSettle(', '    if (false) askSettle(']], 'nobody-settles'), 400);
   ok(formed(e1) && same(e1.answers, [GONE, GONE]), '⑦ a held terminal that is ending by itself as it is pressed: its own end takes the row while its machine is asked, and BOTH frames hear that it is no more', e1);
   ok(formed(ex) && same(ex.answers, [GONE]), '⑦ RED (the promise of that ask settled by nobody): the frame that joined it waits for good', ex);
+  // …and that machine may refuse the very ask, say nothing, or not be known now (its end owed, or no room to write that): what was not done is said to
+  // the person as ever, and nobody is told that the conversation stands. A chat there (nothing is marked while its agent is asked) neither
+  const chatGone = async (tag, ws, answer = { ok: false, why: 'unprovable' }) => {
+    const h = hub(tag, 0), d = doorOf(h, ws, { far: { answer } }), c = conv(h, { far: true }), back = quietly(h);
+    d.far.gate = async () => { await sleep(20); activeSessions.delete(c.id); };   // the last thing its own teardown does to the row
+    try { for (let i = 0; i < 2; i++) d.press(c.id, { press: 'abcd1234' }); await until(() => d.all(c.id, 'killed').length > 1, 5000); return { answers: d.all(c.id, 'killed').map((k) => [k.m.ok, k.m.reason]), said: saidOf(h), asks: d.far.asks }; } finally { activeSessions.delete(c.id); back(); }
+  };
+  const REFUSING = [{ answer: { answer: 'NOBIRTH', pid: noProcessPid(5) } }, { answer: null, owe: false }, { unread: true, owe: false }], OWED = [{ answer: null }, { unread: true }];
+  const each = async (tag, ws, fars) => { const out = []; for (const [i, far] of fars.entries()) out.push(await ending(`${tag}-${i}`, ws, 5000, far)); return out; }, shaped = (list, fars) => list.every((e, i) => formed(e, fars[i].unread ? 0 : 1));
+  const g1 = await each('over', undefined, REFUSING), gc = await chatGone('over-chat'), STANDS = wsCopy([["reason: rowGone() ? 'not-found' : 'not-confirmed'", "reason: 'not-confirmed'"], ["reason: rowGone() ? 'not-found' : ans.why", 'reason: ans.why']], 'it-stands'), gx = await each('over-red', STANDS, REFUSING), gy = await chatGone('over-red-chat', STANDS);
+  const NOBIRTH = ['kill-no-birth'], UNSURE = ['kill-unconfirmed'], twice = (why) => [[false, why], [false, why]];
+  ok(shaped(g1, REFUSING) && gc.asks === 1 && [...g1, gc].every((e) => same(e.answers, [GONE, GONE])) && same([...g1, gc].map((e) => e.said), [NOBIRTH, UNSURE, UNSURE, NOBIRTH]), '⑦ …and where its machine refuses that ask, or it cannot even be written that its end is owed (a chat that went while its agent refused too): both frames hear that it is no more, and the person hears once what was not done there', [...g1, gc]);
+  ok(shaped(gx, REFUSING) && gy.asks === 1 && same([...gx, gy].map((e) => e.answers), ['no-birth', 'not-confirmed', 'not-confirmed', 'no-birth'].map(twice)), '⑦ RED (the row not looked at again): a refusal is told of a conversation that is gone', [...gx, gy]);
+  const o1 = await each('owed', undefined, OWED), ox = await each('owed-red', wsCopy([['      if (heldSid && rowGone() && !pre._killAnswered?.ok) ', '      if (false) ']], 'unsaid'), OWED);
+  ok(shaped(o1, OWED) && o1.every((e) => same(e.answers, [GONE, GONE]) && same(e.said, UNSURE) && e.owed === 1) && same(e1.said, []), '⑦ …and where its end there is owed: the person hears once that it is not confirmed (of one its machine ended: nothing)', [o1, e1.said]);
+  ok(shaped(ox, OWED) && ox.every((e) => same(e.answers, [GONE, GONE]) && same(e.said, [])), '⑦ RED (nothing said where no row is left): that its program may still run there is told to nobody', ox);
+  // a chat's end is never owed: its link lost, or no answer in time; an agent that never answers a stop (an older one) is no doubt, as ever
+  const SILENT = [null, { ok: null, why: 'no-answer' }, { ok: null }], chats = async (tag, ws) => { const out = []; for (const [i, answer] of SILENT.entries()) out.push(await chatGone(`${tag}-${i}`, ws, answer)); return out; };
+  const SAYS = '        if (!heldSid && asker && pre.host && rowGone() && ', c1 = await chats('silent'), cx = await chats('silent-red', wsCopy([[SAYS, '        if (false && ']], 'chat-unsaid')), cy = await chats('silent-red-twice', wsCopy([[SAYS, '        if (!heldSid && pre.host && rowGone() && ']], 'chat-by-each'));
+  const chatSaid = (list, said) => list.every((e) => e.asks === 1 && same(e.answers, [GONE, GONE])) && same(list.map((e) => e.said), said);
+  ok(chatSaid(c1, [UNSURE, UNSURE, []]), '⑦ …a chat there that went while its agent gave no answer: the person hears once that its end is not confirmed', c1);
+  ok(chatSaid(cx, [[], [], []]) && chatSaid(cy, [[...UNSURE, ...UNSURE], [...UNSURE, ...UNSURE], []]), '⑦ RED (not said where no row is left; said by each frame of a press): nobody hears it, or twice', [cx, cy]);
 
   // AN END ITS MACHINE REFUSES (主开发 r16687 (d)), a held terminal's and a chat's there: the conversation stands, and who asked hears that, by its name
   const no = noProcessPid(5), REFUSES = [['no_birth', { heldThere: true }, { answer: { answer: 'NOBIRTH', pid: no } }], ['not_read', { heldThere: true }, { answer: { answer: 'UNREAD', pid: no } }], ['not_confirmed', { heldThere: true }, { answer: null, owe: false }],
@@ -248,6 +271,9 @@ console.log('\n— ⑦ an end that waits carries the mark: its own terminal\'s e
   const PRESS = { kind: 'human', proposedBy: { key: 'claude:p0p0', name: 'Manager' } }, p1 = await refusedTo('press', PRESS), px = await refusedTo('press-red', PRESS, opsRed(['    return refused || r;', '    return r;'], 'unread'));
   ok(same(p1, named), '⑦ …and to the press of a For-you proposal, by the same name', p1);
   ok(same(px, REFUSES.map(() => [null, false, true])), '⑦ RED (the refusal not read): the press hears nothing of it, which its card counts as ended', px);
+  const statuses = (mod) => REFUSES.map(([code]) => require(mod).CODES[code] || null);   // the door's own table (src/routes/automation.js): a code it does not hold is a 400, «the call is wrong»
+  ok(statuses(KEYS).every((s) => s === 409), '⑦ the automation door answers each of these names as a conflict (409)', statuses(KEYS));
+  const sx = statuses(keysCopy([['  no_birth: 409, not_read: 409, not_confirmed: 409,\n', '']], 'no-status')); ok(sx.every((s) => s === null), '⑦ RED (the names not in the door\'s table): none has a status of its own', sx);
 }
 
 console.log('\n— ⑨ a removal the disk refuses: the conversation is ended and the person is told what may come back');

@@ -45,11 +45,11 @@ export function watchLoop() {
   return () => { look(); clearInterval(t); return Math.max(0, Math.round(worst)); };
 }
 
-export const SS_REL = 'src/server/session-stdout.js', WS_REL = 'src/ws-handler.js', WF_REL = 'src/server/wrapper-files.js', OPS_REL = 'src/server/conversation-ops.js', SS = path.join(REPO, SS_REL);
+export const SS_REL = 'src/server/session-stdout.js', WS_REL = 'src/ws-handler.js', WF_REL = 'src/server/wrapper-files.js', OPS_REL = 'src/server/conversation-ops.js', KEYS_REL = 'src/automation-keys.js', SS = path.join(REPO, SS_REL), KEYS = path.join(REPO, KEYS_REL);
 const SSTXT = read(SS_REL), WSTXT = read(WS_REL), WFTXT = read(WF_REL), OPSTXT = read(OPS_REL);
 export const copies = (suite) => {
   const M = mutantCopies(suite, REPO), of = (rel, text) => (edits, tag) => M.write(rel, edits.reduce((t, [a, b]) => anchored(t, a, b, tag), text), tag);
-  return { ssCopy: (from, to, tag) => of(SS_REL, SSTXT)([[from, to]], tag), wsCopy: of(WS_REL, WSTXT), wfCopy: of(WF_REL, WFTXT), opsCopy: of(OPS_REL, OPSTXT) };
+  return { ssCopy: (from, to, tag) => of(SS_REL, SSTXT)([[from, to]], tag), wsCopy: of(WS_REL, WSTXT), wfCopy: of(WF_REL, WFTXT), opsCopy: of(OPS_REL, OPSTXT), keysCopy: of(KEYS_REL, read(KEYS_REL)) };
 };
 
 export const activeSessions = new Map();
@@ -121,14 +121,15 @@ export function conv(h, { own = false, pooled = false, cfg = false, far = false,
 }
 /** the hub's page door: a press, and every word the page or the conversation's pages heard — with what stood on the disk at that word. `far`: the
  *  machine a remote chat runs on: `asks` = its agent asked to stop it, `clears` = what the hub's stop of it runs there after; `answer` = its word
- *  (null: none) · `gate()`: a held terminal's machine answers after it · `owe` false: that an end is owed cannot be written ·
+ *  (null: none) · `gate()`: it answers after it · `owe` false: that an end is owed cannot be written (`owed` = how often it was to be, each after
+ *  `owing()`) · `unread`: the hub cannot read its machines now ·
  *  `ssh`: it is reached by ssh, and this is the folder of the `ssh` the hub finds (`asks` = its command lines built) */
 export function doorOf(h, mod = path.join(REPO, WS_REL), { far = {} } = {}) {
   h.say = (id, m) => { const c = h.convs.get(id); h.heard.push({ id, type: m && m.type, m, at: performance.now(), sock: !!c && there(c.sockFile), record: !!c && there(c.record) }); };
-  Object.assign(far, { asks: 0, clears: 0 });
-  const agent = { killPipeSession: async () => { far.asks++; if (far.gate) await far.gate; return far.answer || null; }, runCmd: async () => { far.clears++; return {}; } };
-  const dialBridge = { close() { }, holds: { stop: async () => { far.asks++; await (typeof far.gate === 'function' ? far.gate() : sleep(20)); return far.answer === undefined ? { answer: 'ENDED', pid: null } : far.answer; }, owe: async () => far.owe !== false } };   // `heldThere`: the machine's word on the program it kept
-  const hosts = { get: () => ({ name: 'Far machine', transport: far.ssh ? 'ssh' : 'dial' }), sshArgs: () => { far.asks++; return ['far-machine']; }, sshEnv: () => ({ PATH: far.ssh }), held: () => false, deviceBounded: async () => agent, device: async () => agent, invalidateDiscovery() { } };
+  Object.assign(far, { asks: 0, clears: 0, owed: 0 });
+  const agent = { killPipeSession: async () => { far.asks++; await (typeof far.gate === 'function' ? far.gate() : far.gate); return far.answer || null; }, runCmd: async () => { far.clears++; return {}; } };
+  const dialBridge = { close() { }, holds: { stop: async () => { far.asks++; await (typeof far.gate === 'function' ? far.gate() : sleep(20)); return far.answer === undefined ? { answer: 'ENDED', pid: null } : far.answer; }, owe: async () => { far.owed++; await far.owing?.(); return far.owe !== false; } } };   // `heldThere`: the machine's word on the program it kept
+  const hosts = { get: () => ({ name: 'Far machine', transport: far.ssh ? 'ssh' : 'dial' }), sshArgs: () => { far.asks++; return ['far-machine']; }, sshEnv: () => ({ PATH: far.ssh }), held: () => !!far.unread, deviceBounded: async () => agent, device: async () => agent, invalidateDiscovery() { } };
   const accounts = Object.assign(Object.create(AccountManager.prototype), { dataDir: path.join(h.root, 'data'), _state: { accounts: [{ id: POOL, type: 'pooled' }] }, _save() { } });
   const ctx = new Proxy({ activeSessions, WS_OPEN: 1, BUFFERS_DIR: path.join(h.root, 'buffers'), SOCKETS_DIR: path.join(h.root, 'sockets'), DTACH_CMD: 'dtach', NODE_CMD: process.execPath, fs, path, os, telemetry: { record() { } }, hosts, dialBridge, accounts,
     serverNotice: (key, text, o) => { h.notices.push({ key, text, o }); return 1; }, activeSessionsPayload: () => [], broadcastActiveSessions() { h.lists++; }, refreshWebuiPids() { }, broadcastToSession: (s, id, m) => h.say(id, m), readLayouts: () => ({}), writeLayouts() { },

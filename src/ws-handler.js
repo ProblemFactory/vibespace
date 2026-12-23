@@ -599,6 +599,9 @@ function registerWsHandler(wss, ctx) {
     {
       const pre = activeSessions.get(data.sessionId);
       let h0 = null;
+      // its own end, begun before this press (a window's exit waits for its wrapper's record, a chat's comes at any time), may take the row while the
+      // machine is asked (session-stdout finishTeardown): what was not done there is said as ever, and the answer is «not found», never that it stands
+      const rowGone = () => activeSessions.get(data.sessionId) !== pre;
       // B-fb3d (主开发 r15048): A HELD TERMINAL's TERMINATE TOO — dtach on that machine holds its program (src/spawn/dial-hold.js), so the end
       // of its window ends nothing there: the machine is asked first, by the recorded pid and birth (src/server/dial-holds.js stop). Its
       // refusals are the chat's (the row stays, said by name); an answer that does not come, or a program still running after the last
@@ -616,7 +619,7 @@ function registerWsHandler(wss, ctx) {
       if (heldSid) askSettle = pre._endSettle;
       if (heldSid && (hostsHeld || machineGone) && !(await holds.owe(heldSid, pre._dialDeviceId, machineGone ? 'its machine was removed from this hub' : 'its Terminate met machines that could not be read', { by: actBy }))) {
         notifyKillUnconfirmed(pre.hostName || pre.host, { host: pre.host });
-        const refusal = { type: 'killed', resolvedId: data.sessionId, ok: false, reason: 'not-confirmed' };
+        const refusal = { type: 'killed', resolvedId: data.sessionId, ok: false, reason: rowGone() ? 'not-found' : 'not-confirmed' };
         pre._endSettle?.(refusal); pre._ending = null; pre._endSettle = null;   // a new Terminate is a new end
         try { reply({ ...refusal, sessionId: requestedKillId }); } catch { }
         return;
@@ -646,22 +649,26 @@ function registerWsHandler(wss, ctx) {
         if (ans && ans.ok === false && (ans.why === 'unprovable' || ans.why === 'unread' || ans.why === 'unrecorded')) {
           const nm = pre.name || sidSafe;
           const ids = { host: pre.host || 'local', conv: data.sessionId };   // B-ae8c (主开发 r12084): the notice's CODE names the machine by its registry id and the conversation by its id (its words keep the names)
-          if (asker) console.warn(`[session] terminate ${data.sessionId} on ${pre.host || 'this machine'}: REFUSED by the agent (${ans.why}${ans.differs ? ', its start read and differing' : ''}${ans.pid ? ', pid ' + ans.pid : ''}) — nothing signalled, the conversation stays listed`);
+          if (asker) console.warn(`[session] terminate ${data.sessionId} on ${pre.host || 'this machine'}: REFUSED by the agent (${ans.why}${ans.differs ? ', its start read and differing' : ''}${ans.pid ? ', pid ' + ans.pid : ''}) — nothing signalled${rowGone() ? '' : ', the conversation stays listed'}`);
           if (!asker) { /* the same press's second frame: answered below, said once by its asker */ }
           else if (ans.why === 'unprovable') notifyKillNoBirth(nm, where, ids);
           else if (ans.why === 'unrecorded') notifyKillUnconfirmed(where, { host: pre.host });
           else { const w = ans.differs ? PI.differsWords(nm, where, ans.pid) : PI.notReadWords(nm, where); try { ctx.serverNotice?.(`kill-not-read:${ids.host}:${ids.conv}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } }
-          const refusal = { type: 'killed', resolvedId: data.sessionId, ok: false, reason: ans.why === 'unprovable' ? 'no-birth' : ans.why === 'unrecorded' ? 'not-confirmed' : 'not-read' };
+          const refusal = { type: 'killed', resolvedId: data.sessionId, ok: false, reason: rowGone() ? 'not-found' : ans.why === 'unprovable' ? 'no-birth' : ans.why === 'unrecorded' ? 'not-confirmed' : 'not-read' };
           if (heldSid) { pre._endSettle?.(refusal); pre._ending = null; pre._endSettle = null; }   // a new Terminate is a new end
           try { reply({ ...refusal, sessionId: requestedKillId }); } catch { }
           return;
         }
         if (ans) pre._killAnswered = ans;   // the remote stop below reads this answer, never asks twice
+        // …and where the row went by itself meanwhile, no row is left for that stop to say it of: a chat's end that was not confirmed is said here, by its asker
+        if (!heldSid && asker && pre.host && rowGone() && (!ans || PI.killAnswerOutcome(ans) === 'unconfirmed')) notifyKillUnconfirmed(where, { host: pre.host });
         // 主开发 r15881 (6): THE MARK IS LOOKED AT AGAIN — the two frames of one press wait on the one ask; the first to go on marked the end
         // meanwhile (it waits for its files), and the second joins it as a later press does, never a second teardown. Never a held terminal's:
         // its mark was made at this very ask (above), so it would wait for itself; its second frame joined at the body's head
         if (!heldSid && pre._ending && activeSessions.get(data.sessionId) === pre) return endSessionBody({ ...data, sessionId: requestedKillId }, { reply, actBy, endTree, keepFiles });
       }
+      // …a held terminal's end that is not confirmed (owed) too
+      if (heldSid && rowGone() && !pre._killAnswered?.ok) notifyKillUnconfirmed(pre.hostName || pre.host, { host: pre.host });
     }
     { const ks = activeSessions.get(data.sessionId); if (ks && ks._bridgePort) { try { dialBridge?.close(data.sessionId); } catch { } if (ks._dialDeviceId && ks._dialReversePort) { hosts.device(ks.host).then((dm) => dm.reverseUnforward(ks._dialReversePort)).catch(() => {}); } } }
     const session = activeSessions.get(data.sessionId);

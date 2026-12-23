@@ -532,12 +532,12 @@ function opsOver(getDeps) {
     let facts = null; try { facts = typeof D().endFactsBefore === 'function' ? await D().endFactsBefore(s, id) : null; } catch { facts = null; }
     return { id, sock: s.sockName, meta: keptMetaOf(s, id), facts };
   };
-  // 主开发 r16687 (d): AN END THAT WAS REFUSED — the conversation's machine sent no stop, or did not confirm one and that it is owed could not be
-  // written (ws-handler endSessionBody's three reasons). The row stands and its program may run on: said by that name, never «no live conversation»
+  // 主开发 r16687 (d): AN END THAT WAS REFUSED — the conversation's machine sent no stop, or did not confirm one (or could not be asked) and that it is
+  // owed could not be written (ws-handler endSessionBody's three reasons). The row stands and its program may run on: said by that name, never «no live conversation»
   const END_REFUSED = {
     'no-birth': ['no_birth', 'its machine holds no record of when that process started, so no stop was sent — it may still run there; a person can end it on that machine'],
     'not-read': ['not_read', 'its machine could not prove that the process there is this conversation\'s, so no stop was sent — it may still run; end it again, or a person can end it on that machine'],
-    'not-confirmed': ['not_confirmed', 'its machine did not confirm the end, and that it is still owed could not be written on this hub — it may still run there; end it again'],
+    'not-confirmed': ['not_confirmed', 'its machine did not confirm the end or could not be asked, and that it is still owed could not be written on this hub — it may still run there; end it again'],
   };
   const endRefusedOf = (a, id) => { const r = a && a.ok === false ? END_REFUSED[a.reason] : null; return r ? { ...refusal(r[0], r[1]), sessionId: a.resolvedId || id } : null; };
   // B-c134 cure: `endTree` — the end also ends what the conversation left running in the background (a person's Terminate, an
