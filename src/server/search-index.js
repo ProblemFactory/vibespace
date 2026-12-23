@@ -68,6 +68,8 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
   const calls = new Map();
   const ctl = new Int32Array(new SharedArrayBuffer(8));
   const counts = { appended: 0, dropped: 0, liveQueued: 0, artifacts: 0, walked: 0, failed: 0 };
+  /** a heal's answer: the person's own doubles, and what another wrote, each by its name (主开发 r16561) */
+  const countHealed = (r) => { const sent = (r && r.sent) || 0; counts.typedHealed = (counts.typedHealed || 0) + ((r && r.healed) || 0) - sent; counts.sentHealed = (counts.sentHealed || 0) + sent; };
   const progress = { done: 0, total: 0, running: false, startedAt: 0, finishedAt: 0, rows: 0, bytes: 0, ms: 0 };
   const names = new Map(); // `${host}|${sid}` → {name, backend, cwd} from the last listing
   let droppedSaidAt = 0, movesSaidAt = 0, typedSwept = false, liveSaidAt = 0;
@@ -234,7 +236,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       }
       const healNow = cur.heal === true;
       cur.heal = false;
-      const heal = () => { if (healNow) call('healTypedRows', { sid, host: session.host || '', keep: typedHeld(mm) }).then((r) => { counts.typedHealed = (counts.typedHealed || 0) + ((r && r.healed) || 0); }, () => { cur.heal = true; }); };
+      const heal = () => { if (healNow) call('healTypedRows', { sid, host: session.host || '', keep: typedHeld(mm) }).then(countHealed, () => { cur.heal = true; }); };
       cur.flushes = (cur.flushes || 0) + 1;   // r11211 W3: the ceiling's own count
       const msgs = mm.messages || [];
       const out = [], outCards = [];
@@ -472,7 +474,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
         let r = null;
         try { r = await call('healTypedAll', { live: liveKeys() }); } catch { r = null; }
         if (!r) break;
-        counts.typedHealed = (counts.typedHealed || 0) + (r.healed || 0);
+        countHealed(r);
         if (r.done) typedSwept = true;
         if (r.waits) break;   // only live conversations are owed: the next walk asks again
         for (let j = 0; j < 20 && (await lagMs()) > 50; j++) await sleep(250);

@@ -651,6 +651,10 @@ console.log('§6d a card of no record is named by the list it stands in (主开�
       const healed = async (...keep) => (await x.call('healTypedRows', { sid, host: '', keep })).healed, kites = async (q = 'kitegate') => ((await x.search({ q })).hits || []).map((h) => `${h.uuid[0]} ${Math.round((h.ts - T) / H * 10) / 10}`).sort().join(' + ');
       await put(`w-bare:u:${row(45.1, '').uuid}`, 45.1, line(kite.text)); out.pair = [await healed(`${second.id} ${second.ts}`), await healed(), await kites(), await healed(), await kites()];
       await put('w-bare:s900', 45, kite.text); out.pair.push(await healed(), await kites());
+      // …AND FROM THE FIRST HEAL ON (主开发 r16561): its card stood when its record was met; later a message of the same words comes, never recorded and nearer to that record, and then no card stands
+      const egret = { text: 'the egretgate is up', peer: true }, first = list(said, [{ ...egret, h: 50 }]), stood = first._normalizer.messages.at(-1); await flushed(first); live.clear();
+      await put(`w-bare:u:${row(50.3, '').uuid}`, 50.3, line(egret.text)); out.early = [await healed(`${stood.id} ${stood.ts}`)];
+      await put('w-bare:s960', 50.4, egret.text); out.early.push(await healed(), await kites('egretgate'));
       // …AND ONE THAT CAN HAVE NO RECORD, told between a delivery and its record (which comes when the turn it waited in ends): the nearest in time, and no record's. The row an older hub wrote of such a card has the word once it is drawn again
       const crane = { text: 'the cranegate is up', peer: true }, shut = 'the cranegate is shut'; await flushed(list(said, [{ ...crane, h: 46 }, { ...crane, h: 47, parked: true }])); live.clear();
       await put(`w-bare:u:${row(47.1, '').uuid}`, 47.1, line(crane.text)); out.alone = [await healed(), await kites('cranegate'), await healed()];
@@ -680,12 +684,33 @@ console.log('§6d a card of no record is named by the list it stands in (主开�
   ok(R.live.oriolegate === 'no card + right' && R.live.puffingate === 'no card + right + right' && R.live.robingate === 'no card + right + right', 'a message another session sent, and a notice the hub delivered, whose records are read while their cards stand: the cards\' own rows stay', R.live);
   ok(is(R.ended, { giraffegate: 's', herongate: 'n + x', ibisgate: 'u', lamplight: 'u', oriolegate: 'u', puffingate: 's + u + u', robingate: 's + u + u' }), 'the conversation ended and its file read: each is found once, by its record; one told here alone is found still, its words quoted in two records of others, or said by the hub too', R.ended);
   ok(J(R.pair) === J([0, 1, 's 44 + u 45.1', 0, 's 44 + u 45.1', 1, 's 44 + u 45.1']), 'of two messages of the same words, one of them recorded, the record takes the row nearest in time, once: none while its card stands, none at the next heal, and that card\'s own when a list draws it again; the one told here alone keeps its row', R.pair);
+  ok(J(R.early) === J([0, 1, 's 50.4 + u 50.3']), 'a record met while its card stands is that card\'s from then on: a later message of the same words, nearer to it and never recorded, keeps its row when no card stands', R.early);
   ok(J(R.alone) === J([1, 's 47 + u 47.1', 0, 0]), 'a message parked for the next turn, told between another of the same words and its record, is no record\'s: the record takes the older one, and the parked one is found by its own words', R.alone);
   const healText = (() => { const s = read('src/search-index-worker.js'), i = s.indexOf('function healSent('); return s.slice(i, s.indexOf('\n}\n', i)); })();
   ok(healText.length > 400 && healText.includes('S.sentRecords.iterate(') && !/\.all\(|body:/.test(healText), 'its rows are walked one at a time, and no words of theirs are kept meanwhile (held on the text)', healText.slice(0, 200));
   ok(J(R.restart) === J(['right', 'right']) && J(R.held) === '[0,1]', 'a message drawn at its delivery is found once after the hub\'s next start, by its record, in the CLI\'s own envelope, or in a group\'s report on one line; a card that stands keeps its row by its name and its moment, and no other card of the name does', { restart: R.restart, held: R.held });
   ok(J(R.drawn) === J(['right', 'right']) && R.redrawn === 'right', 'a card drawn twice, or a minute after it came, says one moment: one hit each, over two histories made anew', { drawn: R.drawn, redrawn: R.redrawn });
   ok(R.fts === 'ok', `the full-text table passes its own check after the rows set aside, merged and taken out (${R.fts})`, R.fts);
+  // AN INDEX OF THE NUMBER THE RELEASE WRITES, with rows and without the two columns (主开发 r16561): added where it is opened, no row read again for them, and the release's own statement writes to the table still
+  {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-three-')), dir = SI.indexDirFor(d, home).dir, sid = 'three', text = 'the plovergate is up', { DatabaseSync } = require('node:sqlite'), open = () => new DatabaseSync(path.join(dir, 'search.db')), TOK = "tokenize = 'unicode61 remove_diacritics 2'";
+    const put = (db, mid, h, body) => { const r = db.prepare('INSERT OR IGNORE INTO msg (sid, host, backend, mid, ts, role, body, grp, who) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(sid, '', 'claude', mid, T + h * H, 'user', body, null, 'peer'); db.prepare('INSERT INTO msg_fts (rowid, body) VALUES (?, ?)').run(r.lastInsertRowid, M.segment(body)); };
+    fs.mkdirSync(dir, { recursive: true });
+    const was = open();
+    for (const q of ["CREATE TABLE msg (id INTEGER PRIMARY KEY, sid TEXT NOT NULL, host TEXT NOT NULL DEFAULT '', backend TEXT, mid TEXT NOT NULL, ts INTEGER, role TEXT, body TEXT NOT NULL, grp TEXT, who TEXT, UNIQUE (host, sid, mid))", 'CREATE INDEX msg_grp ON msg (grp) WHERE grp IS NOT NULL',
+      `CREATE VIRTUAL TABLE msg_fts USING fts5 (body, content = 'msg', content_rowid = 'id', ${TOK}, detail = full)`, "CREATE TABLE art (id INTEGER PRIMARY KEY, sessionId TEXT, host TEXT NOT NULL DEFAULT '', path TEXT NOT NULL, mtime INTEGER, kind TEXT, skipped TEXT, body TEXT NOT NULL DEFAULT '', UNIQUE (host, path))",
+      `CREATE VIRTUAL TABLE art_fts USING fts5 (body, content = 'art', content_rowid = 'id', ${TOK}, detail = full)`, 'CREATE TABLE cursor (file TEXT PRIMARY KEY, sid TEXT, host TEXT, size INTEGER, mtime INTEGER, lines INTEGER, state TEXT)', 'CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT)', 'PRAGMA user_version = 3']) was.exec(q);   // the release's schema 3, letter for letter
+    put(was, 's5', 60, text); put(was, 'u:f3000000-0000-4000-8000-000000000601', 60.1, line(text)); was.close();
+    const opened = async () => {
+      const x = SI.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, activeSessions: () => new Map(), listConversations: async () => [{ sid, backend: 'claude', cwd: '/w/proj' }] });
+      try { x.start(); await x.call('status', {}); const { ready } = x.stats(), r = await x.call('healTypedRows', { sid, host: '', keep: [] }); return [!!ready, !!(ready && (ready.migrated || ready.rebuilt)), r.healed, r.sent, ((await x.search({ q: 'plovergate' })).hits || []).length]; } finally { await x.close({ final: true }); }
+    };
+    const one = await opened(), db = open(), number = db.prepare('PRAGMA user_version').get().user_version;
+    put(db, 's6', 70, text); const rows = db.prepare('SELECT mid, took, alone FROM msg ORDER BY ts').all().map((r) => [r.mid[0], r.took === null ? null : (r.took - T) / H, r.alone]); db.close();
+    const two = await opened();
+    ok(number === 3 && J([one, two]) === J([[true, false, 1, 1, 1], [true, false, 0, 0, 2]]) && J(rows) === J([['u', 60, null], ['s', null, null]]),
+      'an index of the number the release writes, with rows and without the two columns: opened as it is (not made anew, not migrated), its double taken; the release\'s own statement writes to it still, and that row, told here alone, stays at the next open', { number, one, two, rows });
+  }
   // the reds run in the heavy twin
   if (REDS) {
     const W = 'src/search-index-worker.js', O = 'src/server/search-index.js', NZ = 'src/normalizers.js', worker = (from, to, t) => MUT.write(W, editAnchor(read(W), from, to, W), t);
@@ -693,14 +718,14 @@ console.log('§6d a card of no record is named by the list it stands in (主开�
     const kept = await lists(SI, '2', worker(aside, '}\n', 'bare-kept'));
     const lost = await lists(SI, '3', worker(aside, 'dropRow(was.id); }\n', 'bare-lost'));
     const twice = await lists(SI, '4', worker('own = same.filter((r) => r.mid !== mid && r.sum === sum);', 'own = [];', 'bare-twice'));
-    const doubled = await lists(SI, '5', worker("healed: n + healSent(sid, host || '', held),", 'healed: n,', 'bare-doubled'));
+    const doubled = await lists(SI, '5', worker("const sent = healSent(sid, host || '', held);", 'const sent = 0;', 'bare-doubled'));
     const anywhere = await lists(SI, '6', worker('for (const words of deliveredForms(u.body))', "for (const words of [...deliveredForms(u.body), ...u.body.split('\\n\\n')])", 'bare-anywhere'));
     const anyone = await lists(SI, '7', worker('const k = key(r.who, r.body),', "const k = key('notice', r.body),", 'bare-anyone'));
     const unheld = await lists(MUT.load(O, editAnchor(read(O), "if (M.bareMid(name)) { if (m.role !== 'user') continue;", 'if (M.bareMid(name)) { continue;', O), 'bare-unheld'), '8');
     const nameless = await lists(SI, '9', worker('stands: held.has(M.heldName(r.mid, r.ts)),', "stands: [...held].some((h) => h.split(' ')[0] === r.mid),", 'bare-nameless'));
     const moments = MUT.load(NZ, editAnchor(editAnchor(editAnchor(read(NZ), 'card = { ...card, cameAt: Date.now() };', '', NZ), 'asOwn({ ...e.card, cameAt: e.at })', 'asOwn(e.card)', NZ), 'replayCard(mm, { ...e.card, cameAt: e.at }, ctx)', 'replayCard(mm, e.card, ctx)', NZ), 'bare-moments');   // stale-pins: kept — the red copy's own text
     const later = await lists(SI, '10', null, moments), spaced = await lists(SI, '11', worker('by.get(key(u.who, words))', "by.get(sumOf(u.who + '\\n' + words))", 'bare-spaced'));
-    const unspent = await lists(SI, '12', worker('S.setTook.run(r.ts, r.of);', '', 'bare-unspent')), others = await lists(SI, '13', worker('if (r.of === null &&', 'if (!r.stands && r.of === null &&', 'bare-others')), farthest = await lists(SI, '14', worker('Math.abs(r.ts - u.ts) < Math.abs(its.ts - u.ts)', 'Math.abs(r.ts - u.ts) > Math.abs(its.ts - u.ts)', 'bare-farthest')), unmarked = await lists(SI, '15', worker('if (r.who && !r.alone && ', 'if (r.who && ', 'bare-unmarked'));
+    const unspent = await lists(SI, '12', worker('S.setTook.run(ts, id);', '', 'bare-unspent')), others = await lists(SI, '13', worker('if (r.of === null &&', 'if (!r.stands && r.of === null &&', 'bare-others')), farthest = await lists(SI, '14', worker('Math.abs(r.ts - u.ts) < Math.abs(its.ts - u.ts)', 'Math.abs(r.ts - u.ts) > Math.abs(its.ts - u.ts)', 'bare-farthest')), unmarked = await lists(SI, '15', worker('if (r.who && !r.alone && ', 'if (r.who && ', 'bare-unmarked')), untold = await lists(SI, '16', worker('if (u.took === null) took.push(', 'if (u.took === null && !its.stands) took.push(', 'bare-untold'));
     /** what another wrote has no bound: only the person's own doubles past theirs leave a conversation owed. A copy whose bound is three; one double of the person's, three of others' */
     const bounded = async (tag, edit) => {
       const d = fs.mkdtempSync(path.join(os.tmpdir(), `gs-${tag}-`)), few = editAnchor(read(W), 'const TYPED_HEAL_MAX = 2000;', 'const TYPED_HEAL_MAX = 3;', W), workerFile = MUT.write(W, edit ? edit(few) : few, tag);
@@ -708,13 +733,14 @@ console.log('§6d a card of no record is named by the list it stands in (主开�
       const msg = (mid, text, who) => ({ mid: `w:${mid}`, ts: T, role: 'user', who, content: [{ type: 'text', text }] }), three = ['one', 'two', 'three'];
       try { x.start(); await x.call('status', {}); await x.call('appendMessages', { sid: 'few', host: '', backend: 'claude', msgs: [msg('h:0a', 'typed', null), msg('u:0a', 'typed', null), ...three.flatMap((w, i) => [msg(`s${i}`, w, 'peer'), msg(`u:${i}`, w, 'peer')])] }); const r = await x.call('healTypedAll', { live: [] }); return [r.healed, r.done]; } finally { await x.close({ final: true }); }
     };
-    const few = [await bounded('bare-few'), await bounded('bare-owed', (src) => editAnchor(src, "return { healed: n + healSent(sid, host || '', held), more: n >= TYPED_HEAL_MAX };", "n += healSent(sid, host || '', held); return { healed: n, more: n >= TYPED_HEAL_MAX };", W))];
+    const few = [await bounded('bare-few'), await bounded('bare-owed', (src) => editAnchor(src, 'sent, more: n >= TYPED_HEAL_MAX };', 'sent, more: n + sent >= TYPED_HEAL_MAX };', W))];
     ok(kept.next.giraffegate === 'another card' && !kept.next.herongate && !lost.next.giraffegate && twice.moved.herongate === 'no card + right' && twice.back.giraffegate === 'no card + right' && twice.kept.herongate === 'n + s + x + x' && doubled.ended.oriolegate === 's + u' && J(doubled.restart) === J(['no card + right', 'no card + right']),
       'REDS: the older notice found on the newer one\'s card, the newer by nothing; the older one\'s words lost; one notice found twice, once with nowhere to land; a message found twice after its file was read, and after a start',
       { kept: kept.next, lost: lost.next, twice: [twice.moved, twice.back, twice.kept], doubled: [doubled.ended, doubled.restart] });
     ok(unheld.live.oriolegate === 'no card' && anywhere.ended.puffingate === 'u + u' && anyone.ended.robingate === 'u + u' && J(nameless.held) === '[0,0]' && J(later.drawn) === J(['no card + right', 'right']) && later.redrawn === 'no card + right' && spaced.restart[1] === 'right' && spaced.restart[0] === 'no card + right',
       'REDS: the row of a card that stands gone when its file is read; a message lost to one that quotes it, and to the hub\'s own of the same words; a card no list holds kept for its name; a card drawn again a minute later found twice; the spaces of a record\'s words not folded, a message of two paragraphs found twice',
       { unheld: unheld.live, anywhere: anywhere.ended, anyone: anyone.ended, nameless: nameless.held, later: [later.drawn, later.redrawn], spaced: spaced.restart });
+    ok(J(untold.early) === J([0, 1, 's 50 + u 50.3']), 'RED (the moment kept only where a row goes): the later message, told here alone, loses its row to the older one\'s record', untold.early);
     ok(J(unmarked.alone) === J([1, 's 46 + u 47.1', 0, 1]), 'RED (the word «no record» unread): the parked message\'s row goes for the other\'s record, and the other is found twice for good', unmarked.alone);
     ok(unspent.pair[3] === 1 && unspent.pair[4] === 'u 45.1' && others.pair[0] === 1 && farthest.pair[2] === 's 45 + u 45.1' && J(few) === J([[4, true], [4, false]]),
       'REDS: of two messages of the same words the one told here alone gone at the next heal, or while the other\'s card stands, or in its place; a conversation left owed for what others wrote',

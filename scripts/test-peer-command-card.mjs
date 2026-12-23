@@ -73,7 +73,7 @@ const turn = () => new Promise((r) => setTimeout(r, 0));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-peer-cmd-'));
 process.env.HOME = tmp;
 const { cwdToProjectDir } = require(path.join(REPO, 'src/session-store.js'));
-const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js'));
+const { createMessageManager, feedPeerCard, rebuildHistory } = require(path.join(REPO, 'src/normalizers.js'));
 const consumerSrc = read('src/server/stdout/claude-stream-json.js');
 const consumer = require(path.join(REPO, 'src/server/stdout/claude-stream-json.js'));
 
@@ -256,11 +256,25 @@ console.log('— NEGATIVE CONTROLS: the lookup renders nothing for the shapes th
   s3._normalizer.injectPeerCard({ fromName: 'A', text: 'same body twice is legitimate' });
   ok('msg_id-less injections (server-posted cards) are never containment-deduped (the 2.362.2 review lesson)', cards(s3).length === 2);
 }
+{
+  // 主开发 r16561: a record with a body and NO msg_id. The card says it was recorded: no notice of the hub's own (which the search index takes for a card without a record), and a history made anew draws the record alone
+  const { s, p, jsonl } = mkSession('w-no-id');
+  const U = '13131313-0000-4000-8000-000000000001', rec = peerRecord(U, undefined);
+  fs.writeFileSync(jsonl, J(rec));
+  p.data(J(started(U)));
+  await lookupDone(s, U, 'a record with no msg_id');
+  const now = cards(s).map((m) => m.ownNotice === true);
+  await rebuildHistory(s, 'w-no-id', [JSON.parse(JSON.stringify(rec))], {});
+  const { s: bare } = mkSession('w-no-word');
+  feedPeerCard(bare, { fromName: 'Sender Session', text: BODY, msgId: null, kind: 'peer' }); const taken = cards(bare).map((m) => m.ownNotice === true);
+  await rebuildHistory(bare, 'w-no-word', [JSON.parse(JSON.stringify(rec))], {});
+  ok('a record with a body and no msg_id: one card at the turn\'s start, no notice of the hub\'s own, and one after the history is made anew; CONTROL (the same card without the word «recorded»): taken for a notice, and drawn twice then', JSON.stringify([now, cards(s).length, taken, cards(bare).length]) === '[[false],1,[true],2]', JSON.stringify([now, cards(s).length, taken, cards(bare).length]));
+}
 
 console.log('— wiring pins (the unstaged-wiring class)');
 {
   ok('the consumer calls the lookup on command_lifecycle started, local sessions only', verdictOf(/msg\.type === 'command_lifecycle' && msg\.state === 'started' && typeof msg\.command_uuid === 'string' && msg\.command_uuid && !session\.host\) peerCommandCard\(msg\.command_uuid\);/.test(consumerSrc)));
-  ok('…through the rebuild-gated peer-card writer (feedPeerCard), never processLive', gateOf(/const po = peerOriginOf\(o, text\);[^\n]*\n\s*feedPeerCard\(session, \{ fromName: po\.name, text: o\.body, msgId: o\.msg_id \|\| null, kind: po\.via \}\);/.test(consumerSrc)) && !/_normalizer\.injectPeerCard/.test(consumerSrc));
+  ok('…through the rebuild-gated peer-card writer (feedPeerCard), never processLive', gateOf(/const po = peerOriginOf\(o, text\);[^\n]*\n\s*feedPeerCard\(session, \{ fromName: po\.name, text: o\.body, msgId: o\.msg_id \|\| null, kind: po\.via, \.\.\.\(o\.msg_id \? \{\} : \{ recorded: text \}\) \}\);/.test(consumerSrc)) && !/_normalizer\.injectPeerCard/.test(consumerSrc));
   ok('…bounded: a ≤512 KB tail read and a finite retry ladder', gateOf(/512 \* 1024/.test(consumerSrc)) && verdictOf(/const PEER_CMD_RETRY_MS = \[0, 150, 600, 2000\];/.test(consumerSrc)));
   const sv = read('server.js');
   ok('server.js lists command_lifecycle as a HANDLED stream type (the breadcrumb must not cry unhandled for a handled type)', verdictOf(/'command_lifecycle',/.test(sv)));

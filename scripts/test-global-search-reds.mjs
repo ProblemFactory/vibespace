@@ -8,10 +8,11 @@
 // four unit A's follow, lane bl-chat-a, 主开发 r11151 T8: no move handed, the moves thrown with the cursor, the fallback left out, no
 // ceiling, only the captured key out of «sent» — each a whole scene over its own index worker), and its four of the cards kept for the older
 // pages (lane lg-vault-file, 主开发 r16333: sent again by their number, their row left in place, the mark not put back at a refusal; r16354:
-// a notice's row taken out too); and §6d's fifteen (r16354: a card of no record's row kept under its name, dropped, written twice, doubled by its
+// a notice's row taken out too); and §6d's sixteen (r16354: a card of no record's row kept under its name, dropped, written twice, doubled by its
 // record's, taken while its card stands, by a record that quotes it, by one of another kind of sender, kept for a card's name alone, a
 // card's moment told anew at each drawing, the spaces of a record's words left; r16533: a record that takes a row at every heal, one that takes
-// another's while its own card stands, the farthest row taken, a parked message's taken, and what others wrote counted under the bound of the typed). The fast row keeps every law's green leg.
+// another's while its own card stands, the farthest row taken, a parked message's taken, and what others wrote counted under the bound of the typed; r16561: a
+// record's card not kept while it stands). The fast row keeps every law's green leg.
 import './scratch.mjs';
 process.env.GLOBAL_SEARCH_REDS = '1';
 await import('./test-global-search.mjs');

@@ -763,7 +763,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           const c = rec.message?.content;
           const text = typeof c === 'string' ? c : (Array.isArray(c) ? c.map((b) => b?.text || '').join('\n') : '');
           const po = peerOriginOf(o, text); // the name AND the path its words took (S3 verify F3: a registered peer's origin.name is 'peer', never a notice)
-          feedPeerCard(session, { fromName: po.name, text: o.body, msgId: o.msg_id || null, kind: po.via });
+          feedPeerCard(session, { fromName: po.name, text: o.body, msgId: o.msg_id || null, kind: po.via, ...(o.msg_id ? {} : { recorded: text }) });   // no id of the CLI's: the record it was read from is its twin (never taken for a notice of the hub's own, 主开发 r16561)
         })().catch(() => schedule());
       };
       schedule();
