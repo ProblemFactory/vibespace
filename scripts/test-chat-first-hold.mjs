@@ -145,7 +145,7 @@ const HELD_SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100
 const SLAB = { on: false, id: null, url: null, paused: 0 };   // §4i: the gap slab's answer held at the network (its scene arms it)
 function onPaused(p) {
   const url = String(p.request?.url || '');
-  if (SLAB.on && url.includes('session-history-gap') && /[?&]endLine=/.test(url) && !SLAB.id) { SLAB.id = p.requestId; SLAB.url = url; SLAB.paused++; return; }   // §4i: the slab's answer, held
+  if (SLAB.on && url.includes('session-history-gap') && /[?&](endLine|before)=/.test(url) && !SLAB.id) { SLAB.id = p.requestId; SLAB.url = url; SLAB.paused++; return; }   // §4i, §4j: the slab's answer, held (asked by its line, or by the id of the window's first card)
   if (!url.includes('vs-bc22-held')) { cdp('Fetch.continueRequest', { requestId: p.requestId }); return; }
   HELD.id = p.requestId; HELD.url = p.request.url;
   evaljs('(() => { const R = window.__ral; if (R) { R.paused = (R.paused || 0) + 1; R.askedAt = R.t0 ? Math.round(performance.now() - R.t0) : -1; } return 1; })()').catch(() => 0);
@@ -1536,6 +1536,84 @@ if (LONG) {   // THE LONG ROW (r9740 (2)): §4i
     const runsSaid = o.runsMove ? `; the runs pass's own restore after the landing moved it ${o.runsMove} px more (the 27 px: its own unit, after this one)` : '';
     check(`§4i THE NOTCH AND THE LANDING (${order}), FORMED in «${want}»${o.attempt ? ` at attempt ${o.attempt}` : ''}: ${words} — the card read before the first notch moved ${o.noteMoved} px of the ${o.want} (± ${NOTCH_TOL_PX})${order === 'Nc' ? '' : '; no notch lost'}${o.self ? ` (the page scrolled the notch itself ${o.self} time(s))` : ''}${runsSaid}`,
       Math.abs(o.noteMoved - o.want) <= NOTCH_TOL_PX, JSON.stringify({ phase: o.phase, marks: o.marks, moved: o.moved, runs: o.runs, wheels: o.wheels, samples: o.samples, ring: o.ring }));
+  }
+}
+
+// ── 4j. THE WHEEL HELD AT THE TOP WHILE AN OLDER PAGE IS ON ITS WAY, history.rangeCards OFF AND ON (E8 unit 8, 主开发 r9345 / r16750:
+// the hosted run of the candidate .436 read it, the switch on, twice: five notches of 300 px sent before the first older page came moved
+// the card being read 650 px, not 1500). WHY: the wheel's px are kept for the landing, but never more than one viewport of them, a bound
+// made for the window's own pages; the range's first page takes longer than the slab the hub draws by itself, so more notches wait for it
+// and the rest was dropped. THE LAW: an older page that lands by line gives back every px the wheel asked while it was on its way, up to
+// CARRY_VIEWPORTS_WANT viewports; a longer hold stops there. The answer is HELD at the network (as §4i's), so the count of notches that
+// wait for it is placed, never raced; one hold more runs with nothing held, for the time a page takes. The switch is on in this section
+// alone, by the settings' own road, and off again at its end
+const CARRY_VIEWPORTS_WANT = 4;
+const RANGE_SETTING = (v) => `fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'history.rangeCards': ${JSON.stringify(v)} }) }).then((r) => r.ok).catch(() => false)`;
+const GAP_ANSWERS = `(() => { if (window.__gapAnswers) return; window.__gapAnswers = []; const f0 = window.fetch; window.fetch = function (...a) { const t0 = performance.now(), p = f0.apply(this, a); try { const u = String((a[0] && a[0].url) || a[0]); if (/session-history-gap/.test(u) && /[?&](endLine|before)=/.test(u)) p.then((r) => r.clone().json()).then((d) => window.__gapAnswers.push({ at: /[?&]at=1/.test(u) ? 1 : 0, cards: d.cards || null, refused: d.refused || d.anchor || null, n: (d.messages || []).length, ms: Math.round(performance.now() - t0) })).catch(() => 0); } catch {} return p; }; })()`;
+parsePageSources({ RANGE_SETTING: RANGE_SETTING(true), GAP_ANSWERS }, 'before §4j');
+/** `notches` of the hold's own cadence sent at the top, the first older page's answer held until the page took them all (`held`), or not held */
+const heldAtTop = async (label, { on, notches, held = true, blind = null }) => {
+  const said = await evaljs(RANGE_SETTING(on));
+  if (said !== true) return { label, why: 'the setting was not taken' };
+  if (!(await pageReady(PORT, 'held at the top, ' + label))) return { label, why: 'no page' };
+  await bootRestored('held at the top, ' + label);
+  await evaljs(GAP_ANSWERS);
+  SLAB.on = held; SLAB.id = null; SLAB.paused = 0;
+  if (held) await cdp('Fetch.enable', { patterns: [{ urlPattern: '*session-history-gap*', requestStage: 'Response' }] });
+  const release = async () => { const id = SLAB.id; SLAB.id = null; if (id) await cdp('Fetch.continueRequest', { requestId: id }); return !!id; };
+  try {
+    const opened = await evaljs(OPEN_HUGE(SID3, CWD, 'huge test held ' + label));
+    if (!opened?.ok) return { label, why: 'the page did not open' };
+    quietSaid(`[held ${label}] the open`, opened.quietMs); gatesSaid(`[held ${label}] the open`, opened);
+    await evaljs(JUMP_TOP_SRC); quietSaid(`[held ${label}] the jump`, await evaljs(`(${VIEW_QUIET})(window.__v, window.__list, ${VIEW_QUIET_BOUND_MS})`));
+    if (blind) await evaljs(blind);
+    const rect = opened.rect, NOTCH = CADENCE.hold.deltaY;
+    const pt = (await evaljs(WHEEL_POINT_SOURCE('up', notches * NOTCH))) || { x: Math.round(rect.x + rect.w / 2), y: Math.round(rect.y + rect.h / 2) };
+    const mark = await evaljs(MARK_SRC), ringOf = (tags) => evaljs(RING_OF(mark, tags)), count = async (tag) => (await ringOf(tag)).length;
+    const before = await evaljs(BEFORE_SRC);
+    if (!before) return { label, why: 'no card at the reading line' };
+    const waitFor = async (fn, ms) => { const t = Date.now() + ms; while (Date.now() < t) { if (await fn()) return true; await sleep(20); } return !!(await fn()); };
+    const room = await evaljs('Math.round(window.__list.scrollTop)');
+    for (let i = 0; i < notches; i++) {
+      const took = held ? await count('wheelTop') : 0;
+      await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: pt.x, y: pt.y, deltaX: 0, deltaY: -NOTCH });
+      if (!held) { await sleep(CADENCE.hold.gap); continue; }
+      if (!(await waitFor(async () => (await count('wheelTop')) > took, 4000))) return { label, why: `the page did not take notch ${i + 1} at the top`, ring: await ringOf('wheelTop|gapUp|wheelCarry|gapSkip') };
+    }
+    const first = held ? await waitFor(() => !!SLAB.id, 10000) : true, url = SLAB.url;
+    if (!first) return { label, why: 'the older page was never asked (no answer held)', ring: await ringOf('wheelTop|gapUp|wheelCarry|gapSkip') };
+    const landedBefore = await count('gapUp:done');
+    if (held) await release();
+    const landed = await waitFor(async () => (await count('gapUp:done')) > 0, 15000);
+    await sleep(CADENCE.hold.settle);
+    const end = await evaljs(END_SRC);
+    const ring = await ringOf('wheelTop|wheelCarry|wheelSelf|gapUp:reader|gapUp:done|gapUp:settle|atUp|gapSkip');
+    const runsMove = (await ringOf('runsRestore')).reduce((n, r) => n + (Number.isFinite(r.from) && Number.isFinite(r.to) ? r.from - r.to : 0), 0);
+    const o = { label, on, notches, asked: notches * NOTCH, ch: opened.ch, room, at: held ? (/[?&]at=1/.test(url || '') ? 1 : 0) : null, landedBefore, landed, moved: end ? end.off - before.off - runsMove : null, runsMove,
+      waited: ring.filter((e) => e.tag === 'wheelTop').length, carried: ring.filter((e) => e.tag === 'wheelCarry').map((e) => e.px), answers: await evaljs('window.__gapAnswers || []') };
+    if (!end || !landed) o.why = `the scene did not run whole (landed ${landed}, end ${JSON.stringify(end)})`;
+    console.log(`  [held at the top, ${label}] ${JSON.stringify(o)}`);
+    return { ...o, ring };
+  } finally {
+    SLAB.on = false; if (SLAB.id) await release().catch(() => 0);
+    if (held) await cdp('Fetch.disable');
+  }
+};
+if (!LONG) {   // THE SHORT ROW
+  console.log(`§4j the wheel held at the top while an older page is on its way: every px asked is given back at its landing, up to ${CARRY_VIEWPORTS_WANT} viewports, with the older pages drawn as the whole conversation does and without`);
+  try {
+    // the first older page asked with the switch on finds no read of the whole conversation yet (its answer says «unseeded»: a page drawn by itself) and leaves one: the run that holds nothing takes it
+    const off = await heldAtTop('the switch off, five notches', { on: false, notches: 5 }), free = await heldAtTop('the switch on, nothing held', { on: true, notches: 5, held: false });
+    const on = await heldAtTop('the switch on, five notches', { on: true, notches: 5 }), long = await heldAtTop('the switch on, twelve notches', { on: true, notches: 12 });
+    const lawOf = (o) => { const want = Math.min(o.asked - (o.room || 0), CARRY_VIEWPORTS_WANT * (o.ch || 0)) + (o.room || 0); return { want, ok: !o.why && Math.abs(o.moved - want) <= NOTCH_TOL_PX }; };
+    check(`§4j THE PREMISE: the switch off draws its older page by itself, the switch on from one read of the whole conversation (${JSON.stringify([off, on, long].map((o) => (o.answers || [])[0] || null))}); nothing landed before the notches were in`,
+      !off.why && !on.why && !long.why && !!off.answers[0] && off.answers[0].cards == null && [on, long].every((o) => o.answers[0]?.cards === 'range') && [off, on, long].every((o) => o.landedBefore === 0), JSON.stringify([off, on, long].map((o) => ({ why: o.why, at: o.at, answers: o.answers, landedBefore: o.landedBefore }))));
+    for (const o of [off, on]) check(`§4j ${o.label} (${o.asked} px) sent before the older page came: the card being read moved ${o.moved} px of the ${lawOf(o).want} (± ${NOTCH_TOL_PX}); no px of the wheel is lost`, lawOf(o).ok, JSON.stringify(o));
+    check(`§4j ${long.label} (${long.asked} px): the landing gives back ${CARRY_VIEWPORTS_WANT} viewports and no more — ${long.moved} px of the ${lawOf(long).want} (± ${NOTCH_TOL_PX})`, lawOf(long).ok, JSON.stringify(long));
+    check(`§4j ${free.label}: ${free.waited} of its notches came before the page (its answer took ${(free.answers || [])[0]?.ms} ms, «${(free.answers || [])[0]?.cards}»), and the card moved ${free.moved} px of the ${free.asked} (± ${NOTCH_TOL_PX})`, !free.why && Math.abs(free.moved - free.asked) <= NOTCH_TOL_PX, JSON.stringify(free));
+  } finally {
+    const back = await evaljs(RANGE_SETTING(false)).catch(() => false);
+    if (back !== true) check('§4j history.rangeCards put back to off', false, String(back));
   }
 }
 
