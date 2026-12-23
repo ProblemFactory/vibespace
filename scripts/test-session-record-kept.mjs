@@ -291,7 +291,7 @@ console.log('⑧ WHO ELSE WRITES THESE FILES — every product file that names t
     'src/usage-history.js': 'reads', 'src/usage-routes.js': 'reads', 'src/weekly-lanes-unfold.js': 'reads',
     'src/server/browser-bindings.js': 'reads, in a child', 'src/server/browser-env.js': 'reads', 'src/server/channels-wiring.js': 'reads',
     'src/server/chat-attachments.js': 'reads', 'src/server/handed-sweep.js': 'reads', 'src/server/mounts-plugins-wiring.js': 'hands the folder to a reader',
-    'src/server/dial-holds.js': 'reads a listed window\'s record and the `.orphan` copies; removes an `.orphan` whose held program is paid',
+    'src/server/dial-holds.js': 'reads a listed window\'s record and the `.orphan` copies; removes a plain shell\'s `.orphan` once its held program\'s end is paid (a CLI\'s stays for its Resume)',
     'src/lib/sidebar-rail.js': 'a word', 'src/session-schema.js': 'a word', 'src/timed-sync.js': 'a word', 'src/vault.js': 'a word',
   };
   // each change made on a path of the folder: [file, how it begins, how many (null: any), why]
@@ -303,7 +303,7 @@ console.log('⑧ WHO ELSE WRITES THESE FILES — every product file that names t
     ['src/server/boot-restore.js', 'keepCopy(', null, 'the `.stopped` copy'], ['src/server/boot-restore.js', "dirty(file, { name: 'kept-copy.write'", 1, 'the `.stopped` copy'],
     ['src/server/boot-restore.js', 'forget(file', null, 'the `.stopped` copy'], ['src/server/boot-restore.js', 'unlink(file, ', 1, 'the `.stopped` copy'],
     ['src/server/boot-restore.js', 'unlink(path.join(META_DIR, f)', 2, 'a `.stopped` and an `.orphan` of a listing'], ['src/server/boot-restore.js', 'unlinkSync(path.join(META_DIR, f)', 1, 'an `.orphan` of a listing'],
-    ['src/server/dial-holds.js', 'unlink(path.join(metaDir, f)', 1, 'an `.orphan` of a paired machine\'s terminal, the held program\'s end paid'],
+    ['src/server/dial-holds.js', 'unlink(path.join(metaDir, f)', 1, 'a plain shell\'s `.orphan`, its held program\'s end on a paired machine paid'],
     ['src/incident.js', 'copyFileSync(src, dest', 1, 'out of the folder'],
   ];
   const FOLDER = /\bMETA_DIR\b|\bmetaDir\b|['"/]session-meta['"/]/, CHANGE = /\b(?:rename|renameSync|unlink|unlinkSync|rm|rmSync|writeFile|writeFileSync|copyFile|copyFileSync|appendFile|appendFileSync|truncate|truncateSync|open|openSync|link|linkSync|symlink|symlinkSync|renameSynced|writeJsonAtomic|writeJsonAtomicSync|dirty|keepCopy|forget|removeOffLoop)\(([^()]*(?:\([^()]*\))?[^()]*)/g;
