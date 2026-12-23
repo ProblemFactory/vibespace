@@ -286,6 +286,7 @@ try {
     'the helper\'s command: its builder, the new subscription\'s form, and the one act that signs a named account in on a machine',
   );
   const lifecycleSource = fs.readFileSync(path.join(process.cwd(), 'src/lib/session-lifecycle.js'), 'utf8');
+  const appSource = fs.readFileSync(path.join(process.cwd(), 'src/lib/app.js'), 'utf8');
   assert.match(manageAgentsSource, /\n  _loginOnHostAs\(\{ hostId, hostLabel, id, name, backend = 'claude' \}\) \{\n[^\n]*: remoteClaudeSubscriptionLoginCommand\(id\);\n[^\n]*\n    this\.openSignInTerminal\(undefined, \{ hostId, initialCommand: login\.command \}\);\n/, 'the one act types the helper\'s command into that machine\'s terminal');
   assert.match(manageAgentsSource, /async _addSubscription\([\s\S]{0,6000}?const login = remoteClaudeSubscriptionLoginCommand\(created\.id\);/, 'a new subscription on a machine: the same command');
   for (const [src, door, what] of [
@@ -293,8 +294,9 @@ try {
     [manageAgentsSource, /if \(isSub && selectedHost && !a\?\.pooled\)[^\n]*this\._loginOnHostAs\(\{ hostId: selectedHost, hostLabel, id, name: a\?\.name \|\| '' \}\)/g, 'a Claude row\'s menu'],
     [manageAgentsSource, /this\._loginOnHostAs\(\{ hostId: selectedHost, hostLabel, id, name: a\?\.name \|\| '', backend: 'codex' \}\)/g, 'a ChatGPT row\'s menu'],
     [lifecycleSource, /const heldDoor = held \? \{[^\n]*run: \(\) => this\._loginOnHostAs\(\{ hostId: held\.hostId,/g, 'the button on a refused start'],
+    [appSource, /this\._loginOnHostAs\(\{ hostId, hostLabel: host, id, name, backend \}\)/g, 'New Session\'s press held on that sign-in'],
   ]) assert.equal((src.match(door) || []).length, 1, `${what} goes through the one act`);
-  assert.equal([manageAgentsSource, lifecycleSource].reduce((n, s) => n + (s.match(/\b_loginOnHostAs\(\{ hostId: /g) || []).length, 0), 4, 'four doors, and no fifth unnamed here');
+  assert.equal([manageAgentsSource, lifecycleSource, appSource].reduce((n, s) => n + (s.match(/\bthis\._loginOnHostAs\(\{ hostId/g) || []).length, 0), 5, 'five doors, and no sixth unnamed here');
   assert.doesNotMatch(manageAgentsSource, /CLAUDE_SECURESTORAGE_CONFIG_DIR=.*claude (?:auth login|\/login)/);
   assert.match(manageAgentsSource, /loginStatus\.attempt !== loginAttempt/);
   assert.match(manageAgentsSource, /loginStatus\.state === 'success'\) complete\(false\)/);

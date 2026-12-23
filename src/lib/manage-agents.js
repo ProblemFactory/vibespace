@@ -2263,8 +2263,8 @@ export function installManageAgents(App, ctx = {}) {
   },
 
   /** SIGN IN ON {host} AS ONE NAMED ACCOUNT, into its own folder there — the machine's «+ Add account…» item, a Claude row's ⋯ and a ChatGPT
-   *  row's ⋯ on that machine, and the button on a start refused because that folder holds another account's sign-in (row B-9f45): one act for
-   *  all four. For Claude it is `claude auth login` with CLAUDE_CONFIG_DIR set to that folder (the helper), so it writes the login AND the
+   *  row's ⋯ on that machine, and the button on a start refused because that folder holds another account's sign-in (row B-9f45), New Session's
+   *  held press included: one act for all five. For Claude it is `claude auth login` with CLAUDE_CONFIG_DIR set to that folder (the helper), so it writes the login AND the
    *  settings file that names its account — not a `/login` inside a conversation, which writes the login alone */
   _loginOnHostAs({ hostId, hostLabel, id, name, backend = 'claude' }) {
     const home = getBackendMeta(backend)?.hostSignIn || null, login = home ? remoteHomeLoginCommand(home, id) : remoteClaudeSubscriptionLoginCommand(id);
