@@ -1,7 +1,8 @@
-// THE TAILSCALE CARD'S SCRATCH BOX (B-55ac, 主开发 r16088 / r16251, lane bl-tests-a): the REAL plugin manager and the REAL plugin over a scratch
+// THE TAILSCALE CARD'S SCRATCH BOX (B-55ac, 主开发 r16088 / r16251 / r16446, lane bl-tests-a): the REAL plugin manager and the REAL plugin over a scratch
 // HOME and stand-ins of tailscaled, tailscale, sudo, pgrep, which and cut, first on the suite's own PATH — the real ones are never run.
-// Two suites share it: test-tailscale-stop (what a Stop ends, and what it says) and test-tailscale-orders (two orders at once, what
-// the folder's socket answers, a changed setting).
+// Five suites share it: test-tailscale-stop (what a Stop ends, and what it says), test-tailscale-orders (two orders at once, what the
+// folder's socket answers, a changed setting), test-tailscale-wish (who wished it on), test-tailscale-lacks (a setting this machine cannot
+// meet) and test-tailscale-sudo (what sudo answers about a start with the full tunnel).
 // A LIMIT, BY NAME: the kept number of a start through sudo is sudo's own, and the stand-in sudo hands the soft signal on to what it
 // started and outlives it, as sudo's manual says of the real one. One that did not would have the end judged by the wrong number.
 import fs from 'node:fs';
@@ -37,20 +38,22 @@ fs.appendFileSync(L + '/daemon.log', process.argv.slice(2).join(' ') + '\\n'); b
 if (on('serves')) { const at = process.argv.find((a) => a.startsWith('--socket=')).slice(9); fs.rmSync(at, { force: true }); require('net').createServer((c) => c.end()).listen(at); }\n`);
   exe(path.join(TSDIR, 'bin', 'tailscale'), `#!/bin/sh\ncase "$*" in *status*) echo '{"BackendState":"Running","Self":{"DNSName":"pod-a.tail1a2b.ts.net.","TailscaleIPs":["100.64.0.2"]}}';; esac\nexit 0\n`);
   exe(path.join(FAKEBIN, 'pgrep'), `#!/bin/sh\n[ -f "${LOG}/pgrep.out" ] && cat "${LOG}/pgrep.out" && exit 0\nexit 1\n`);
-  // the lookup of a program on PATH: written down, slower where a leg asks (what two starts do meanwhile is then no matter of luck), or held
-  // until the leg takes the flag away (five seconds at most)
-  exe(path.join(FAKEBIN, 'which'), `#!/bin/sh\necho "$1" >> "${LOG}/which.log"\n[ -f "${LOG}/slow-which" ] && sleep 0.4\nn=0; while [ -f "${LOG}/which-holds" ] && [ $n -lt 100 ]; do sleep 0.05; n=$((n+1)); done\ncommand -v "$1"\n`);
+  // the lookup of a program on PATH: written down, slower where a leg asks (what two starts do meanwhile is then no matter of luck), held
+  // until the leg takes the flag away (five seconds at most), or `which-none`: it finds nothing, whatever this machine has
+  exe(path.join(FAKEBIN, 'which'), `#!/bin/sh\necho "$1" >> "${LOG}/which.log"\n[ -f "${LOG}/slow-which" ] && sleep 0.4\nn=0; while [ -f "${LOG}/which-holds" ] && [ $n -lt 100 ]; do sleep 0.05; n=$((n+1)); done\n[ -f "${LOG}/which-none" ] && exit 1\ncommand -v "$1"\n`);
   // one of the small programs the act with the highest rights calls, planted first on the hub's PATH: it says that it was run
   exe(path.join(FAKEBIN, 'cut'), `#!/bin/sh\n[ -f "${LOG}/planted" ] && echo cut >> "${LOG}/foreign.log"\nPATH=/usr/bin:/bin; export PATH\nexec cut "$@"\n`);
   // sudo: it stays the parent of what it starts and hands a TERM on (as the real one does); -n or it says no; a flag file makes it refuse;
-  // `handed-on` = the number was given to another process between the hub's proof and this call: the start it is handed names nobody now
+  // `sudo-asks` = it would ask for a password, whatever is asked of it; `sudo-narrow` = its rule allows tailscaled and nothing else; `handed-on` = the number was given to another process between the hub's proof and this call: the start it is handed names nobody now
   exe(path.join(FAKEBIN, 'sudo'), `${HEAD}const a = process.argv.slice(2);
 fs.appendFileSync(L + '/sudo.log', JSON.stringify(a) + '\\n');
 if (a[0] !== '-n') { console.error('the stand-in sudo: it would ask a person'); process.exit(9); }
+if (on('sudo-asks') || (on('sudo-narrow') && !/\\/tailscaled$/.test(a[1]))) { console.error('sudo: a password is required'); process.exit(1); }
 if (a[1] === 'true') process.exit(0);
 if (on('sudo-refuses')) { console.error('sudo: a password is required'); process.exit(1); }
 const act = !/tailscale/.test(a[1]);
 if (act && on('handed-on')) a[a.length - 1] = 'l1';
+if (a[2] === '--version') process.exit(0);   // the plugin's question whether this program may be started so
 if (/tailscaled$/.test(a[1])) born('sudo');
 const c = require('child_process').spawn(a[1], a.slice(2), { stdio: 'inherit' });
 process.on('SIGTERM', () => c.kill('SIGTERM')); c.on('exit', (code) => process.exit(code === null ? 1 : code));\n`);
@@ -81,10 +84,27 @@ process.on('SIGTERM', () => c.kill('SIGTERM')); c.on('exit', (code) => process.e
   };
   const startWas = PI.startTokenOf, signalWas = PI.signalIdentity, connectWas = net.connect;
   const seen = () => { NOT_OURS.clear(); HIDDEN.clear(); PLANTED.clear(); PI.startTokenOf = startWas; PI.signalIdentity = signalWas; net.connect = connectWas; };   // every process is itself again: the suite's own reads and ends
-  const uidWas = process.getuid, accessWas = fs.accessSync;
+  const uidWas = process.getuid, accessWas = fs.accessSync, existsWas = fs.existsSync;
   /** a machine that has the kernel's tunnel device, and the hub's user there: 1000 = the plugin's start goes through sudo (which asks
-   *  nobody), 0 = it needs none; null = this machine as it is. `onTun` is called when the device is asked for */
-  const box = (uid, onTun = () => { }) => { process.getuid = uid === null ? uidWas : () => uid; fs.accessSync = uid === null ? accessWas : (f, ...r) => (f === '/dev/net/tun' ? void onTun() : accessWas(f, ...r)); };
+   *  nobody), 0 = it needs none; null = this machine as it is. `onTun` is called when the device is asked for; where it answers false,
+   *  the machine has none at that look, and 'closed' = it has one this user may not open */
+  const box = (uid, onTun = () => { }) => {
+    process.getuid = uid === null ? uidWas : () => uid; let there = true;
+    fs.accessSync = uid === null ? accessWas : (f, ...r) => { if (f !== '/dev/net/tun') return accessWas(f, ...r); const is = onTun(); there = is !== false; if (!there || is === 'closed') throw Object.assign(new Error(`${there ? 'EACCES: permission denied' : 'ENOENT: no such file or directory'}, access '/dev/net/tun'`), { code: there ? 'EACCES' : 'ENOENT' }); };
+    fs.existsSync = uid === null ? existsWas : (f) => (f === '/dev/net/tun' ? there : existsWas(f));
+  };
+  /** THE ACT WITH THE HIGHEST RIGHTS GIVES NO ANSWER, as the hub's starter tells it, with no real five seconds: `done` = it did its work and
+   *  its bound ran out before it said so, `not-done` = its bound ran out before it did any, `lost` = the starter itself was lost; null = it
+   *  answers. `look` = it is the question whether a start may go through sudo that gets none */
+  const ST = require(path.join(REPO, 'src/server/child-starter.js')).childStarter(), startRunWas = ST.run; let unanswered = null;
+  ST.run = async (cmd, args, o) => {
+    const look = args[1] === 'true' || args[2] === '--version';
+    if (cmd === 'sudo' && look && unanswered !== 'look') return startRunWas(cmd, args, { ...o, timeoutMs: 20000 });   // a stand-in that is only slow is no silence: that one is a leg's to ask for
+    if (!unanswered || cmd !== 'sudo' || (unanswered === 'look' ? !look : args[1] !== '/bin/sh')) return startRunWas(cmd, args, o);
+    if (unanswered === 'done') await startRunWas(cmd, args, o);
+    return unanswered === 'lost' ? { unknown: true, why: 'lost' } : { started: true, timedOut: true, code: null, signal: 'SIGKILL', stdout: '', stderr: '' };
+  };
+  const noAnswer = (how) => { unanswered = how; };
   /** the programs stand in this folder (as the plugin's own install leaves them), or on PATH alone (as a package leaves them) */
   const onPath = (on) => { for (const n of ['tailscaled', 'tailscale']) { const own = path.join(TSDIR, 'bin', n), there = path.join(FAKEBIN, n); if (fs.existsSync(on ? own : there)) fs.renameSync(on ? own : there, on ? there : own); } };
 
@@ -110,7 +130,7 @@ process.on('SIGTERM', () => c.kill('SIGTERM')); c.on('exit', (code) => process.e
   const SRC = readWas(path.join(REPO, REL), 'utf8'), COPIES = mutantCopies(name, REPO);
   const swap = (src, from, to, n = 1) => { const got = src.split(from).length - 1; if (got !== n) throw new Error(`a red control's anchor stands ${got} times, not ${n}: ${from}`); return src.split(from).join(to); };
   const copy = (tag, ...edits) => COPIES.load(REL, edits.reduce((s, [from, to, n]) => swap(s, from, to, n), SRC), tag);
-  const modeKey = PS.rowPath('tailscale', PS.PLUGIN_SETTINGS.tailscale.rows.find((r) => r.key === 'mode'));
+  const keyOf = (key) => PS.rowPath('tailscale', PS.PLUGIN_SETTINGS.tailscale.rows.find((r) => r.key === key)), modeKey = keyOf('mode');
   // how long Stop waits: long where it must succeed (a slow runner is no refusal), short only in the legs of one that does not end
   const LONG = 8000, SHORT = 350, OPTS = new WeakMap();
   const manager = (def, { mode = 'userspace', dataDir = fs.mkdtempSync(path.join(tmp, 'data-')), rec = null, endMs = LONG } = {}) => {
@@ -121,8 +141,8 @@ process.on('SIGTERM', () => c.kill('SIGTERM')); c.on('exit', (code) => process.e
     const pm = new PluginManager(opts); OPTS.set(pm, { S, own }); return pm;
   };
   const waits = (pm, ms) => { OPTS.get(pm).own.opts.tunnelEndMs = ms; };
-  /** the networking mode is changed as a person changes it: written, then the settings' own write hook */
-  const change = (pm, mode) => { const { S } = OPTS.get(pm), prev = { ...S }; S[modeKey] = mode; pm.onSettingsWrite({ ...S }, prev); };
+  /** the networking mode (or the row `key` names) is changed as a person changes it: written, then the settings' own write hook */
+  const change = (pm, value, key = 'mode') => { const { S } = OPTS.get(pm), prev = { ...S }; S[keyOf(key)] = value; pm.onSettingsWrite({ ...S }, prev); };
   const recOf = (pm) => JSON.parse(JSON.stringify(pm._rec('tailscale') || {}));
   /** what a call answered, or how it refused */
   const said = async (fn) => { try { return { out: await fn() }; } catch (e) { return { code: e.code || '(no code)', words: String(e.message) }; } };
@@ -130,8 +150,8 @@ process.on('SIGTERM', () => c.kill('SIGTERM')); c.on('exit', (code) => process.e
   const quiet = async (fn) => { console.log = console.warn = (...a) => { journal.push(a.join(' ')); }; try { return await fn(); } finally { console.log = logWas; console.warn = warnWas; } };
   /** one leg on an empty box: its own facts, then everything it started is over (what stays reddens, by name) */
   async function leg(which, fn) {
-    for (const f of ['serves', 'deaf', 'holds', 'slower', 'slow-which', 'which-holds', 'which.log', 'planted', 'sudo-refuses', 'handed-on', 'pgrep.out', 'foreign.log', 'terms.log', 'sudo.log', 'daemon.log', 'births.log']) flag(f, false);
-    onPath(false);
+    for (const f of ['serves', 'deaf', 'holds', 'slower', 'slow-which', 'which-holds', 'which-none', 'which.log', 'planted', 'sudo-asks', 'sudo-narrow', 'sudo-refuses', 'handed-on', 'pgrep.out', 'foreign.log', 'terms.log', 'sudo.log', 'daemon.log', 'births.log']) flag(f, false);
+    onPath(false); noAnswer(null);
     fs.rmSync(PIDFILE, { force: true }); fs.rmSync(SOCK, { force: true }); asked.length = 0; strangers.length = 0; spawned.length = 0; journal.length = 0;
     let r; try { r = await quiet(fn); } catch (e) { r = { threw: String((e && e.stack) || e).slice(0, 600) }; }
     box(null); const left = await endAll();
@@ -153,5 +173,5 @@ process.on('SIGTERM', () => c.kill('SIGTERM')); c.on('exit', (code) => process.e
   const stranger = (...words) => { const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1e6)', ...words], { stdio: 'ignore' }); const id = idOf(c.pid); strangers.push(id); return id; };
   const notInForce = () => journal.filter((l) => l.includes('are not in force yet'));
   const running = async (pm) => { const st = await pm.refreshStatus('tailscale').catch((e) => ({ threw: e.message })); return st.running === true; };
-  return { REPO, REAL, tmp, TSDIR, PIDFILE, SOCK, LOG, FAKEBIN, LONG, SHORT, modeKey, OPTS, linesOf, births, daemons, runs, acts, flag, pidNow, NOT_OURS, HIDDEN, PLANTED, asked, seen, box, onPath, copy, manager, waits, change, recOf, said, journal, notInForce, leg, started, tally, born, stranger, running, signalWas, startWas, connectWas, uidWas };
+  return { REPO, REAL, tmp, TSDIR, PIDFILE, SOCK, LOG, FAKEBIN, LONG, SHORT, modeKey, OPTS, linesOf, births, daemons, runs, acts, flag, pidNow, NOT_OURS, HIDDEN, PLANTED, asked, seen, box, noAnswer, onPath, copy, manager, waits, change, recOf, said, journal, notInForce, leg, started, tally, born, stranger, running, signalWas, startWas, connectWas, uidWas };
 }

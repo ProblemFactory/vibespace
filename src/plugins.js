@@ -340,7 +340,7 @@ class PluginManager {
     let timer = null;
     // round 2: the bound ABORTS the ask (its signal) — an abandoned ask starts nothing more (each step checks the signal, the
     // child it holds is killed) and writes nothing, so a later ask never runs beside it (tailscale's worst case: which 5 +
-    // pgrep 5 + sudo -n 3 + sudo -n 3 + which 5 + status --json 5 = 26 s, over the 20 s bound — the abort is what holds)
+    // pgrep 5 + sudo -n 3 + which 5 + status --json 5 = 23 s, over the 20 s bound — the abort is what holds)
     const ac = new AbortController();
     const tok = {}; this._freshTok.set(id, tok); const mine = () => this._freshTok.get(id) === tok; // superseded by an act ⇒ writes and says nothing
     const bound = new Promise((resolve, reject) => { timer = setTimeout(() => { const e = new Error(`its status took over ${ms} ms`); ac.abort(e); reject(e); }, ms); if (timer.unref) timer.unref(); });

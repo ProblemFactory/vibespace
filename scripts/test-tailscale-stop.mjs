@@ -6,7 +6,8 @@
 // answered «stopped» while the tunnel stood, and the next start put a second one beside it.
 //   ① another process under the old number, its words holding the name: untouched, and it is not «running»
 //   ② started through sudo: reads as running; Stop asks the highest rights once, with a number and its start, and both are over
-//   ③ sudo refuses: not «stopped», nothing forgotten; a program NOT started through sudo: sudo is never asked at all
+//   ③ sudo refuses: not «stopped», nothing forgotten; a program NOT started through sudo: sudo is never asked at all; sudo gives no answer
+//     in its own bound: nobody refused, the end is waited for, and one that stays is said by its own word (r16446)
 //   ④ a program an older build started (a number alone): ended by its own socket, taken into the record once
 //   ⑤ its file lost: found by the listing, no second one started beside it, and the boot's line names the socket only where it answered
 //   ⑥ one that does not end: one soft signal, said, nothing forgotten; the next press ends it
@@ -17,7 +18,8 @@
 //   ⑨ its start could not be read just then: nothing is signalled, said by its own word
 //   ⑩ ours behind another's in the listing; what is ours by its arguments, and what is not; a damaged number file
 //   ⑪ the route's answer; ⑫ the page's words
-// Two orders at once, what this folder's socket may answer, a changed setting: test-tailscale-orders.
+// Two orders at once, what this folder's socket may answer, a changed setting: test-tailscale-orders; who wished it on: test-tailscale-wish;
+// what the machine lacks: test-tailscale-lacks and test-tailscale-sudo.
 // THE REAL sudo, tailscale, tailscaled AND pgrep ARE NEVER RUN: stand-ins stand first on the suite's own PATH (scripts/lib/tailscale-box.mjs), and ⓪ shows it.
 // Run: node scripts/test-tailscale-stop.mjs   (in-process: a scratch HOME, stand-in programs, no network)
 import fs from 'node:fs';
@@ -32,7 +34,7 @@ const ok = (name, cond, detail) => {
   if (typeof cond !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof cond}, not a boolean`);
   if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}${detail !== undefined ? ' — ' + JSON.stringify(detail) : ''}`); }
 };
-const { REPO, REAL, tmp, TSDIR, PIDFILE, SOCK, LOG, FAKEBIN, LONG, SHORT, linesOf, daemons, runs, acts, flag, pidNow, NOT_OURS, HIDDEN, PLANTED, asked, seen, box, onPath, copy, manager, waits, change, recOf, said, journal, notInForce, leg, started, stranger, running, signalWas, startWas } = tailscaleBox({ name: 'tailscale-stop', ok });
+const { REPO, REAL, tmp, TSDIR, PIDFILE, SOCK, LOG, FAKEBIN, LONG, SHORT, linesOf, daemons, runs, acts, flag, pidNow, NOT_OURS, HIDDEN, PLANTED, asked, seen, box, noAnswer, onPath, copy, manager, waits, change, recOf, said, journal, notInForce, leg, started, stranger, running, signalWas, startWas } = tailscaleBox({ name: 'tailscale-stop', ok });
 
 // ── the legs, each over the plugin it is handed (a control hands a copy) ──
 const strangerLeg = (def) => leg('①', async () => {
@@ -44,15 +46,15 @@ const strangerLeg = (def) => leg('①', async () => {
   await sleep(120);
   return { untouched: runs(id), reads, card, stop, acts: acts().length };
 });
-const sudoLeg = (def, { refuses = false, handedOn = false, elsewhere = false, endMs = LONG } = {}) => leg('②', async () => {
+const sudoLeg = (def, { refuses = false, handedOn = false, elsewhere = false, silent = null, endMs = LONG } = {}) => leg('②', async () => {
   box(1000); const pm = manager(def, { mode: 'kernel', endMs }), s = await started(pm);
   if (s.sudo) NOT_OURS.add(s.sudo.pid); NOT_OURS.add(s.daemon.pid);
-  const card = await running(pm); flag('sudo-refuses', refuses); flag('handed-on', handedOn); flag('planted', true);
-  const stop = await said(() => pm.stop('tailscale')); flag('planted', false);
-  if (!refuses && !handedOn && !elsewhere) await until(() => !runs(s.daemon));
+  const card = await running(pm); flag('sudo-refuses', refuses); flag('handed-on', handedOn); flag('planted', true); noAnswer(silent);
+  const stop = await said(() => pm.stop('tailscale')); flag('planted', false); noAnswer(null);
+  if (!refuses && !handedOn && !elsewhere && (!silent || silent === 'done')) await until(() => !runs(s.daemon));
   const r = { mode: s.out && s.out.mode, wrapper: !!s.sudo, card, stop, over: !runs(s.daemon) && !(s.sudo && runs(s.sudo)), acts: acts(), plain: asked.slice(), planted: linesOf('foreign.log').length, terms: linesOf('terms.log').length, number: s.sudo && s.sudo.pid, start: s.sudo && 'l' + s.sudo.starttime,
     file: pidNow(), wanted: recOf(pm).desiredUp, cardAfter: await running(pm) };
-  if (refuses) { flag('sudo-refuses', false); r.again = await said(() => pm.stop('tailscale')); r.overThen = !runs(s.daemon); }
+  if (refuses || (silent && !r.over)) { flag('sudo-refuses', false); r.row = (pm.status('tailscale') || {}).notEnded || null; waits(pm, LONG); r.again = await said(() => pm.stop('tailscale')); r.overThen = !runs(s.daemon); }
   return r;
 });
 const notSudoLeg = (def) => leg('③', async () => {
@@ -149,6 +151,16 @@ console.log('③ the highest rights refused, or never this start\'s');
   ok('… said by name, nothing forgotten', !n.stop.out && n.stop.code === 'tunnel_not_allowed' && n.file === true && n.wanted === true, n);
   const c = await notSudoLeg(copy('sudo-for-all', [" && rec.sudo && Number", " && Number"]));
   ok('RED CONTROL: a copy that does not look at how it was started asks sudo for it', c.acts === 1, c);
+
+  const d = await sudoLeg(REAL, { silent: 'done' });
+  ok('sudo did it and gave no answer in its own bound: the end is waited for, Stop says stopped', d.over === true && !!d.stop.out && d.stop.out.stopped === true && d.file === 0 && d.wanted === false && d.acts.length === 1, d);
+  for (const [silent, when] of [['not-done', 'its bound ran out before it did anything'], ['lost', 'the hub\'s starter was lost']]) {
+    const q = await sudoLeg(REAL, { silent, endMs: SHORT });
+    ok(`${when}: refused by its own word (never «this machine did not let VibeSpace end it»), nothing forgotten, on the row`, !q.stop.out && q.stop.code === 'tunnel_end_unanswered' && q.terms === 0 && q.file === q.number && q.wanted === true && q.cardAfter === true && !!q.row && q.row.code === 'tunnel_end_unanswered' && q.row.pid === q.number, q);
+    ok('… and the next press, answered, ends it', !!q.again && !!q.again.out && q.overThen === true, q.again);
+  }
+  const cq = await sudoLeg(copy('late-unread', ['late = r.late;', 'late = false;']), { silent: 'not-done', endMs: SHORT });
+  ok('RED CONTROL: a copy that takes no answer for a «no» blames the machine\'s rights', cq.stop.code === 'tunnel_not_allowed', cq.stop);
 }
 
 console.log('④ a program an older build started: a number alone');
@@ -300,12 +312,26 @@ console.log('⑫ the page\'s words');
 {
   const ui = fs.readFileSync(path.join(REPO, 'src/lib/plugins-ui.js'), 'utf8');
   const dict = (lang) => fs.readFileSync(path.join(REPO, `src/lib/i18n-${lang}.js`), 'utf8');
-  const keys = ['tunnel_not_allowed', 'tunnel_still_running', 'tunnel_birth_unknown', 'tunnel_hidden'].map((c) => { const m = new RegExp(`c === '${c}' \\? t\\('((?:[^'\\\\]|\\\\.)*)'`).exec(ui); return m ? m[1].replace(/\\'/g, "'") : null; });
-  ok('the four refusals are worded by their code on the page', verdictOf(keys.every(Boolean)), keys);
+  const CODES = ['tunnel_not_allowed', 'tunnel_still_running', 'tunnel_birth_unknown', 'tunnel_hidden', 'tunnel_end_unanswered', 'tunnel_no_device', 'tunnel_no_program'], P = fs.readFileSync(path.join(REPO, 'src/plugins/tailscale.js'), 'utf8');
+  ok('every code this plugin refuses with is read here: the five of a Stop, the two of what the machine lacks', JSON.stringify([...new Set(P.match(/\btunnel_[a-z_]+/g))].sort()) === JSON.stringify([...CODES].sort()), P.match(/\btunnel_[a-z_]+/g));
+  const keys = CODES.map((c) => { const m = new RegExp(`c === '${c}' \\? t\\('((?:[^'\\\\]|\\\\.)*)'`).exec(ui); return m ? m[1].replace(/\\'/g, "'") : null; });
+  ok('… and worded by its code on the page', verdictOf(keys.every(Boolean)), keys);
+  // the row's two facts, their own statements run over a stand-in of the page: what a card draws for a refusal and for a lack
+  const iA = ui.indexOf('if (isTunnel && p.notEnded) {'), iZ = ui.indexOf('// 主开发 r15540: the last install was refused', iA), draw = (p, isTunnel = true, text = ui.slice(iA, iZ)) => {
+    const el = () => ({ dataset: {}, append(...k) { this.kids = k; } });
+    const r = new Function('p', 'isTunnel', 'document', 'relayRefusalWords', `let tone = '', fact = null; ${text}; return { tone, fact };`)(p, isTunnel, { createElement: el }, (x) => `words of ${x.code}`);
+    const flat = (f) => (!f ? [] : f.kids ? f.kids.flatMap(flat) : [[f.textContent, f.dataset.notEnded || '', f.dataset.notInForce || '']]); return { tone: r.tone, says: flat(r.fact) };
+  };
+  const N = { notEnded: { code: 'a', pid: 7 } }, U = { notInForce: { code: 'b' } }, drawn = iA > 0 && iZ > iA ? [draw(N), draw(U), draw({ ...N, ...U }), draw({}), draw({ ...N, ...U }, false)] : [];
+  ok('the row draws a refused Stop, a lack, and both, each in its words; nothing where there is none, and nothing on another card', JSON.stringify(drawn) === JSON.stringify([{ tone: 'warn', says: [['words of a', 'a', '']] }, { tone: 'warn', says: [['words of b', '', 'b']] }, { tone: 'warn', says: [['words of a', 'a', ''], ['words of b', '', 'b']] }, { tone: '', says: [] }, { tone: '', says: [] }]), drawn);
   ok('… in Chinese and in Japanese', verdictOf(['zh', 'ja'].every((l) => { const d = dict(l); return keys.every((k) => !!k && d.includes(JSON.stringify(k) + ':')); })));
-  const said3 = [keys[3] || '', ...['zh', 'ja'].map((l) => (dict(l).split('\n').find((x) => x.includes(JSON.stringify(keys[3]) + ':')) || '').split('": "')[1] || '')], tail = 'plugins/tailscale/tailscaled.sock';
-  ok('a hidden one\'s words name the listing that prints the arguments on Linux and on a Mac, and the socket that tells ours from the system\'s own', SOCK.endsWith(tail) && verdictOf(said3.every((w) => w.includes('ps axww -o pid,args') && w.includes(tail) && w.includes('sudo kill') && !w.includes('pgrep'))), said3);
-  ok('… and the way on where that listing shows none: the leftover file is to be deleted, in each language', verdictOf(said3.every((w) => w.split('tailscaled.sock').length === 3)), said3);
+  const said3 = [keys[3] || '', ...['zh', 'ja'].map((l) => ((dict(l).split('\n').find((x) => x.includes(JSON.stringify(keys[3]) + ':')) || '').split('": "')[1] || '').replace(/\\"/g, '"'))];
+  ok('a hidden one\'s words name the listing that prints the arguments on Linux and on a Mac, and how to end the one it shows', verdictOf(said3.every((w) => w.includes('ps axww -o pid,args') && w.includes('sudo kill') && !w.includes('pgrep'))), said3);
+  // the command as a person copies it, its search run over three lines of such a listing: ours, the system's own, and the search itself
+  const LINES = [`4242 /opt/x/tailscaled --statedir=/s --socket=${SOCK} --tun=tailscale0`, '77 /usr/sbin/tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/run/tailscale/tailscaled.sock'];
+  const shows = said3.map((w) => { const m = /grep "([^"]+)"/.exec(w); if (!m) return null; return [...LINES, `78 grep ${m[1]}`].map((l) => new RegExp(m[1]).test(l)); });
+  ok('… its search shows the line of ours, and neither the system\'s own nor the search\'s own line (r16446)', JSON.stringify(shows) === JSON.stringify([[true, false, false], [true, false, false], [true, false, false]]), shows);
+  ok('… and the way on only where the command ran and its list shows none (one that failed shows no list): the leftover file is to be deleted, in each language', verdictOf(said3.every((w, i) => w.split('tailscaled.sock').length === 3 && w.includes(['ran without an error and the list shows none', '没有报错、列表里也没有', 'エラーなく終わり、一覧に'][i]))), said3);
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

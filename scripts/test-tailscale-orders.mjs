@@ -8,7 +8,8 @@
 //   ③ what the socket answers: only «no such file» and «refused» mean nobody
 //   ④ a changed setting that a refusal meets, and one that lands; a foreign Tailscale beside ours refuses only a new start
 // Every «while» below is held open by a flag the leg itself takes away, never by a time.
-// What a Stop ends and what it says: test-tailscale-stop. The box, its stand-ins and its limit by name: scripts/lib/tailscale-box.mjs.
+// What a Stop ends and what it says: test-tailscale-stop; who wished it on: test-tailscale-wish; what the machine lacks: test-tailscale-lacks
+// and test-tailscale-sudo. The box, its stand-ins and its limit by name: scripts/lib/tailscale-box.mjs.
 // Run: node scripts/test-tailscale-orders.mjs   (in-process: a scratch HOME, stand-in programs, no network)
 import fs from 'node:fs';
 import net from 'node:net';
@@ -28,10 +29,11 @@ const ending = () => until(() => linesOf('terms.log').length > 0), looking = () 
 /** a press while another is held open, then the hold taken away: → its answer, and how many programs had been started by then (`starts`). A copy
  *  that waits for nobody (`red`) answers before that; ours waits, whatever the moment */
 const pressIn = async (pm, verb, hold, red) => { let told = false; const p = said(() => pm[verb]('tailscale')).then((r) => { told = true; return { ...r, starts: tally().starts }; }); if (red) await until(() => told); else await sleep(50); flag(hold, false); return p; };
-/** the program stands on PATH alone; a second setting is changed while the first one's Stop waits for the end. `n` = the starts this one makes */
-const twoChangesLeg = (def, n = 2) => leg('①', async () => {
+/** the program stands on PATH alone; a second setting is changed while the first one's Stop waits for the end. `n` = the starts this one makes;
+ *  `both` = this one's second order waits for nobody: the hold is taken away once its own Stop waits for the same end */
+const twoChangesLeg = (def, n = 2, both = false) => leg('①', async () => {
   onPath(true); flag('holds', true); flag('slow-which', true); box(0); const pm = manager(def, { mode: 'auto' }), s = await started(pm), first = tally();
-  change(pm, 'kernel'); await ending(); change(pm, 'userspace'); await sleep(50); flag('holds', false);
+  change(pm, 'kernel'); await ending(); change(pm, 'userspace'); await (both ? until(() => linesOf('terms.log').length > 1) : sleep(50)); flag('holds', false);
   await (n === 2 ? born(2) : until(() => tally().starts >= n)); const after = await said(() => pm.start('tailscale'));   // it stands behind both: answered, they are done
   return { first, terms: linesOf('terms.log').length, ...tally(), over: !runs(s.daemon), wanted: recOf(pm).desiredUp, after };
 });
@@ -107,9 +109,9 @@ console.log('① two orders at once');
   ok('two changed settings during one Stop: one soft signal, EXACTLY ONE new start, after the first was over', r.terms === 1 && !!r.after && !!r.after.out && r.after.out.running === true && r.starts === 2 && r.beside === 0 && r.over === true && r.run.length === 1 && r.number === r.run[0], r);
   ok('… in the newest setting, and still wished on', !r.first.last.includes('--tun=userspace-networking') && r.last.includes('--tun=userspace-networking') && r.wanted === true, r);
   const NO_LINE = copy('no-line', ['if (before) await before.catch(() => { }); ', '']);   // no order waits for the one before it
-  const c = await twoChangesLeg(NO_LINE, 3);
+  const c = await twoChangesLeg(NO_LINE, 3, true);
   ok('RED CONTROL: a copy whose orders wait for nobody starts two, one beside the other', c.starts === 3 && c.run.length === 2, c);
-  const ct = await twoChangesLeg(copy('changed-twice', ['spawnedAt >= n || ', '']), 3);
+  const ct = await twoChangesLeg(copy('changed-twice', ['if (spawnedAt >= n) return;', '']), 3);
   ok('RED CONTROL: a copy that does not know that the running one already has the newest setting ends it and starts a third', ct.starts === 3 && ct.beside === 0, ct);
 
   const s = await startInStopLeg(REAL);
@@ -126,7 +128,7 @@ console.log('① two orders at once');
 
   const n = await newestLeg(REAL);
   ok('the mode changed while a Start asks for the tunnel device: it goes out in the new one', n.asks > 0 && n.mode === 'userspace' && n.starts === 1 && n.last.includes('--tun=userspace-networking'), n);
-  const cn = await newestLeg(copy('mode-read-once', ['while (pref !== wanted());', 'while (false);']));
+  const cn = await newestLeg(copy('mode-read-once', ['while (mode.pref !== wanted());', 'while (false);']));
   ok('RED CONTROL: a copy that reads the mode once goes out in the old one', cn.mode === 'kernel', cn);
 }
 
@@ -134,7 +136,7 @@ console.log('② the last press has the last word');
 {
   const r = await offInChangeLeg(REAL);
   ok('a person\'s Off while a changed setting is stopping it: answered, and the setting starts nothing over it', !!r.stop.out && r.stop.out.stopped === true && r.over === true && r.starts === 1 && r.run.length === 0 && r.wanted === false && r.card === false, r);
-  const c = await offInChangeLeg(copy('off-forgotten', ['if (pressed <= n) await act.start(', 'await act.start(']));
+  const c = await offInChangeLeg(copy('off-forgotten', ['if (off) off = 0; else await act.start(', 'await act.start(']));
   ok('RED CONTROL: a copy that does not look for the person\'s Stop starts it once more', c.starts > 1, c);
 
   const OFF = ['stop', 'start', 'stop'], ON = ['start', 'stop', 'start'];

@@ -28,7 +28,10 @@ export function relayRefusalWords(x) {
     : c === 'tunnel_not_allowed' ? t('Tailscale still runs (pid {pid}): this machine did not let VibeSpace end it, and nothing else was tried. On this machine, «ps -p {pid} -o args» shows what it is and «sudo kill {pid}» ends it.', { pid: x.pid })   // B-55ac (主开发 r16088): Stop's refusals, never «stopped» while it runs
     : c === 'tunnel_still_running' ? t('Tailscale was asked to end and still runs (pid {pid}); nothing harder was tried. Turn it off again in a minute; if it stays, end it on this machine: «ps -p {pid} -o args» shows what it is.', { pid: x.pid })
     : c === 'tunnel_birth_unknown' ? t('Tailscale still runs (pid {pid}): this machine did not show when it started just then, so nothing was signalled. Turn it off again; if this stays, «ps -p {pid} -o args» on this machine shows what it is.', { pid: x.pid })
-    : c === 'tunnel_hidden' ? t('Tailscale still answers for this VibeSpace, but this machine does not show which process it is, so nothing was ended. On this machine, «sudo ps axww -o pid,args | grep plugins/tailscale/tailscaled.sock» lists it: the line of tailscaled that names the socket in this VibeSpace\'s own folder is the one, and «sudo kill» with its number ends it. If no line names it, nothing runs: delete that leftover tailscaled.sock.')
+    : c === 'tunnel_end_unanswered' ? t('Tailscale still runs (pid {pid}): this machine gave no answer in time when VibeSpace asked, with administrator rights, to end it. Turn it off again; if this stays, «sudo kill {pid}» on this machine ends it.', { pid: x.pid })   // r16446: nobody refused
+    : c === 'tunnel_no_device' ? t('This machine gave Tailscale no tunnel device (/dev/net/tun, and the right to use it), so the Kernel networking is not in force. Choose Auto or Userspace in its settings.')
+    : c === 'tunnel_no_program' ? t('The Tailscale program was not found on this machine when it was to be started, so nothing new was started. If its row shows an Install button, press that first; then turn Tailscale off and on again.')
+    : c === 'tunnel_hidden' ? t('Tailscale may still run for this VibeSpace: this machine does not show which process holds its socket, so nothing was ended. On this machine, «sudo ps axww -o pid,args | grep "[p]lugins/tailscale/tailscaled.sock"» lists it: the line of tailscaled that names the socket in this VibeSpace\'s own folder is the one, and «sudo kill» with its number ends it. If that command ran without an error and the list shows none, nothing runs: delete that leftover tailscaled.sock.')
     : c === 'relay_revoked' ? t('This instance’s relay token was revoked — mint a new one in Plugins › Public URLs and send its registration line to the relay admin')
     : programRefusalWords(x) || String((x && (heldWordsOf(x) || x.error)) || '');   // a held plugins.json: worded by its code (2.369.417)
 }
@@ -360,6 +363,11 @@ export function installPluginsUI(App) {
             const on = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: relayRefusalWords(p.notEnded) }); on.dataset.notEnded = p.notEnded.code;
             if (fact) { const both = document.createElement('div'); both.append(fact, on); fact = both; } else fact = on;
           }
+          if (isTunnel && p.notInForce) {   // B-55ac (r16446): a start or a changed setting this machine lacks something for — true of one that runs on as it was, and of one that is off
+            if (!tone) tone = 'warn';
+            const un = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: relayRefusalWords(p.notInForce) }); un.dataset.notInForce = p.notInForce.code;
+            if (fact) { const both = document.createElement('div'); both.append(fact, un); fact = both; } else fact = un;
+          }
           // 主开发 r15540: the last install was refused (a press, or the hub's own start with nobody at the page): why, on the row, while it is not installed
           if (p.installRefused && !p.installed && programRefusalWords(p.installRefused)) {
             if (!tone) tone = 'warn';
@@ -379,7 +387,7 @@ export function installPluginsUI(App) {
                 danger: true,
               });
               if (!ok) { cb.checked = true; return; }
-              return act(async () => { await api('enabled', { body: JSON.stringify({ enabled: false }) }); if (running) await api('stop'); });
+              return act(async () => { await api('enabled', { body: JSON.stringify({ enabled: false }) }); if (running || isTunnel) await api('stop'); });   // Tailscale's Stop also where the row does not say «running» yet: a start on its way is ended behind it (r16446)
             }
             return act(async () => { await api('enabled', { body: JSON.stringify({ enabled: true }) }); if (!running) await api('start'); });
           };
