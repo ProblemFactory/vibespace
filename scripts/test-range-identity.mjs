@@ -1064,6 +1064,17 @@ console.log('§22 STAGE 2a — THE CUTS PAST A RANGE\'s END (主开发 r9280 (3)
         `${at}: the whole marks ${wm.length} card(s) before the cut's record (${[...new Set(wm.map((m) => m.rewound))].join(', ')}); its ${now.n} ranges ending before it carry them (${now.marks} marked cards drawn), every card the whole's — RED (stage 1's copy): ${oldMarks} card(s) drawn unmarked`, now.diffs.slice(0, 4));
     }
   }
+  // 主开发 r15689: THE REWIND's LINE ON THIS ROAD. Its row says no time: the line wears the time of the last stamped record above it, which a range that starts AT the row knows from
+  // its checkpoint alone, and it is its own row's line (`compare` holds neither the time nor the line). A window of two cards: a line the pass still holds full is answered as the pass's
+  // own copy (its time right whatever the checkpoint says), so the pass must have let this one go before the range is asked
+  const NOSTAMP = copyOfSrc('src/history-pass.js', anchored(read('src/history-pass.js'), 'if (WIRING.has(k) || LET_GO.has(k) || GLOBAL.has(k)) continue;', "if (k === '_stampTs' || WIRING.has(k) || LET_GO.has(k) || GLOBAL.has(k)) continue;", '§22 a checkpoint without the last stamp'));
+  for (const S of CUTS.filter((x) => x.kind === 'cut' || x.kind === 'leafnull')) {
+    const at = S.mark.cut, stamp = Date.parse(S.L.slice(0, at).map((l) => JSON.parse(l).timestamp).filter(Boolean).pop()), rewinds = (cards) => cards.filter((m) => m.noticeKind === 'rewound').map((m) => [m.id, m.ts]);
+    const drawn = (HP) => { const E = entriesOf(S.L), P = HP.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID, every: 1, window: 2 }).feed(E.filter(Boolean)).finish(); return { starts: P.checkpoints.some((c) => c.line === at), held: rewinds(P.mm.messages).length, cards: cardsOf(HP, { E, P }, at, S.L.length) }; };
+    const whole = rewinds(S.W.cards), now = drawn(PASS), bad = drawn(NOSTAMP), old = rewinds(bad.cards), got = rewinds(now.cards);
+    ok(now.starts && now.held === 0 && bad.held === 0 && whole.length === 1 && whole[0][1] === stamp && J(got) === J(whole) && now.cards.find((m) => m.noticeKind === 'rewound').srcLine === at && old.length === 1 && old[0][0] === whole[0][0] && old[0][1] > stamp + 60000,
+      `${S.kind}: a range that starts at the rewind's row (line ${at}), its line let go by the pass, draws that line with the whole's id and time, the last stamped record's above it, and as its own line — RED (a checkpoint that leaves the last stamp out): the time of the reading`, { whole, got, old, starts: now.starts, held: [now.held, bad.held], stamp });
+  }
 }
 
 console.log('§23 STAGE 2a — THE CARDS THE CONVERTER CARRIES (主开发 r9280 (4)): a background task launched in one range and closed thirty ranges later; the repeated call\'s card — RED: stage 1\'s copy');

@@ -10,8 +10,8 @@
 //     file's real end — never at a page's end, never at b (the plan check's census, work note e4-stage1-fields finding 3).
 //   · A record's LINE rides as a NON-ENUMERABLE `__line`: the converter reads it (a card's srcLine) and its record key's hash of a
 //     key-less record (`h:` — JSON of the record) never sees it, so a range mints the ids the whole mints.
-//   · NO CHECKPOINT while a rewind's row waits (`_pendingRowCut`: it is flushed at the NEXT record's start with the previous record's
-//     id stem, time, line and uuid — finding 2): the checkpoint moves to the next run start where none waits.
+//   · NO CHECKPOINT while a rewind's row waits (`_pendingRowCut`: it is flushed at the NEXT record's start under its own row's id stem,
+//     time and line — finding 2): the checkpoint moves to the next run start where none waits.
 //   · PEER_RECORDED (a Symbol on a group-report peer card, read by the 12-card look) is carried beside the clone and put back.
 // STAGE 1, FIRST FORM (this file): each checkpoint is the manager's whole data, serialized in ONE call (shared cards stay shared).
 // Its bound is the next step: the cumulative tables GLOBAL with their lines, read «as of» a checkpoint (the design note's

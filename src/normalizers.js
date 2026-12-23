@@ -393,7 +393,7 @@ function artifactKeyHash(s) { let h = 5381; for (const ch of String(s)) h = (Mat
 const artifactCardId = (mm, key) => `${mm.sessionId || 'view'}:af:${artifactKeyHash(key)}`;
 /** `rebuilt` = a REBUILD places it (settle, a queued card): by its time against the slab `rebuildHistory` stamped on the
  *  normalizer (`artifactSlab`); a mid-list card is placed silently (a live `create` op is appended at the client's tail). */
-function placeArtifactCard(mm, block, { emit = false, rebuilt = false } = {}) {
+function placeArtifactCard(mm, block, { emit = false, rebuilt = false, marks = undefined } = {}) {
   if (!mm || !Array.isArray(mm.messages) || !mm.messageIndex || !isArtifactBlock(block)) return null;
   const id = artifactCardId(mm, block.key);
   if (mm.messageIndex.has(id)) return null;
@@ -402,6 +402,7 @@ function placeArtifactCard(mm, block, { emit = false, rebuilt = false } = {}) {
   const msg = { id, role: 'system', status: 'complete', content: [{ ...block }], ts: Number(block.firstAt) || Date.now(), srcLine: null, uuid: null, turnIndex: mm.turnIndex || 0,
     toolCallId: null, toolName: null, toolStatus: null, permission: null, usage: null, taskInfo: null, meta: null, noticeKind: 'artifact' };
   const slot = where === 'at' ? Math.min(AF.timeSlot(mm.messages, msg.ts), mm.messages.length - floatCount(mm)) : mm.messages.length;
+  if (rebuilt && typeof mm.tookBack === 'function' && mm.tookBack(msg.ts, slot, marks)) msg.rewound = 'rollback';   // r15689: laid after the conversion, so no cut met it
   if (slot < mm.messages.length - floatCount(mm)) mm.messages.splice(slot, 0, msg);
   else placeIn(mm, msg);
   mm.messageIndex.set(id, msg);
@@ -497,10 +498,11 @@ function artifactStoreRows(session, sessionId) {
  *  lives only in the persisted rows) — patched, or (a card the slab's derivation did not draw) placed at its own instant
  *  inside the loaded slab, NEVER appended for a write older than the slab (lane artifacts-settle-position). */
 function settleArtifactCards(mm, rows) {
+  let marks;   // where the rewinds' messages stand: read once for all the cards of this settle
   for (const row of Object.values(rows || {})) {
     if (!AF.cardWorthy(row)) continue;
     const b = AF.cardBlock(row);
-    if (!patchArtifactCard(mm, b, { emit: false })) placeArtifactCard(mm, b, { rebuilt: true });
+    if (!patchArtifactCard(mm, b, { emit: false })) placeArtifactCard(mm, b, { rebuilt: true, marks: marks || (marks = typeof mm.pressMarks === 'function' ? mm.pressMarks() : []) });
   }
 }
 /** THE ONE writer of a browser-session card into a normalizer (any harness: every normalizer keeps `messages`,
@@ -610,14 +612,23 @@ async function convertWithCards(mm, records, cards, opts = {}) {
   const { artifacts = null, ...rest } = opts || {};
   const derive = artifacts && typeof artifacts.artifactsOf === 'function' ? artifactDeriver(mm, artifacts) : null;
   const due = (cards || []).filter((c) => GC.isGroupCard(c) || isNoticeDue(c) || isProposalBlock(c) || isWritesLostCard(c) || browserCardBlock(c)).slice().sort((a, b) => cardPlaceAt(a) - cardPlaceAt(b));
+  const cuts = typeof mm.readPresses === 'function' ? mm.readPresses(records) : [];
   if (!due.length && !derive) return mm.convertHistoryAsync(records, rest);
-  let i = 0;
-  const placeDue = (raw) => { const at = recordAt(raw); if (!at) return; while (i < due.length && cardPlaceAt(due[i]) <= at) placeAnyCard(mm, due[i++]); };
+  // 主开发 r15689: A CARD AND A REWIND, IN THE ORDER THEY CAME. The CLI's row of a rewind says no time, its press does (rewind-cut.js pressesAmong): every
+  // card that came before the press is laid before the row is read, so its cut takes them; the rest stand behind it, and wait for it: a machine whose
+  // clock is ahead has records of a later time above its row (r15835). No press known: as before
+  const cameAt = (c) => (GC.isGroupCard(c) ? Number(c.shownAt) || 0 : cardPlaceAt(c));   // its own moment: a group's card is LAID a little later (GC.placeAt)
+  const placeDue = (raw) => {
+    const press = typeof mm.rewindMoment === 'function' ? mm.rewindMoment(raw) : null, at = recordAt(raw);
+    if (cuts.length && cuts[0].record === raw) cuts.shift();
+    if (press) { for (const c of due.filter((x) => cameAt(x) <= press.at)) { due.splice(due.indexOf(c), 1); placeAnyCard(mm, c); } return; }
+    while (at && due.length && cardPlaceAt(due[0]) <= at && !(cuts.length && cameAt(due[0]) > cuts[0].at)) placeAnyCard(mm, due.shift());
+  };
   const beforeRecord = (raw) => { const p = derive ? derive.before(raw) : null; if (p) return p.then(() => placeDue(raw), (e) => { placeDue(raw); throw e; }); placeDue(raw); return null; }; // a paced fold first, the due cards after it (a fold that failed too)
   if (derive) await derive.prefetch(records);
   await mm.convertHistoryAsync(records, { ...rest, beforeRecord });
   if (derive) mm.derivedArtifacts = await derive.end();
-  while (i < due.length) placeAnyCard(mm, due[i++]);
+  while (due.length) placeAnyCard(mm, due.shift());
   return mm.messages;
 }
 /** The live card (the recorder's `onSession`; `late`: its act waited for the record's first read): through the same gate as every live writer — held in the rebuild's
@@ -829,6 +840,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
   if (seed && session._residentStart && Number(seed.byte) === session._residentStart.byte && String(seed.ino) === String(session._residentStart.ino)) { mm.applySeed(seed); session._residentStart = { ...session._residentStart, seeded: true, ...(seed.kept ? { kept: seed.kept } : {}) }; }   // a kept seed's marks: the walk confirms it (r9606 b)
   for (const h of opHandlers) mm.onOp(h);
   if (carriedCost && typeof mm.seedCost === 'function') mm.seedCost(carriedCost, { seek: true });
+  if (typeof mm.takePresses === 'function') mm.takePresses(session._normalizer);   // r15689: when each rewind was pressed, from one manager to the next
   if (typeof mm.setHelperAskedAt === 'function') mm.setHelperAskedAt(session._helperAskedAt || null); // verify r3: a rebuilt ask keeps its real arrival (the 60 s inbox clock survives the restart)
   session._normalizer = mm;
   session._normEpoch = Math.max(Date.now(), (Number(session._normEpoch) || 0) + 1);   // r8028: it MOVES at every rebuild — two in one millisecond never share one (a resume by seq would keep the first's slab)

@@ -116,7 +116,7 @@ function requestRewind({ session, msgId, lastSeenUuid, by, dryRun = false, expec
   try { out = road.request(plan, { id: typeof reqId === 'string' ? reqId : null }); } catch { return no('no-target-id'); } // the page's own id: it binds it before it sends
   try { session.pty.write(out.line + '\n'); } catch { return no('stopped'); }
   session._rewindOut = { id: out.requestId, at: now }; // one rewind at a time (rewindOut)
-  try { session._normalizer.noteRewindPressed?.({ id: out.requestId, lastId: (messages[messages.length - 1] || {}).id || null }); } catch { } // the late answer's bound
+  try { session._normalizer.noteRewindPressed?.({ id: out.requestId, at: now, lastId: (messages[messages.length - 1] || {}).id || null }); } catch { } // the late answer's bound, and the moment
   return { ok: true, requestId: out.requestId, ...said };
 }
 

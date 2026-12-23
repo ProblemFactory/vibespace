@@ -14,7 +14,7 @@
  */
 
 const { rewoundByRecord, applyRewound, rewoundOp } = require('./rewind-ops.js');
-const { cutOf, isPersonPrompt, REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX } = require('./rewind-cut.js'); // B-437e: the person's rewind, in record order (the cut only — the device bundles this file)
+const { cutOf, withPress, pressesAmong, isPersonPrompt, REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX } = require('./rewind-cut.js'); // B-437e: the person's rewind, in record order (the cut only — the device bundles this file)
 const { workflowNameFromAck, shortWorkflowName } = require('./workflow-name.js');
 const { markRefusal, refusalBy } = require('./model-refusal.js'); // B-e243: the vendor refused the conversation's model — the card's mark
 const { VIBESPACE_NOTICE_HEAD } = require('./notification-senders.js'); // PURE: the head our notifications open with (S3 verify F3: a peer record's PATH, peerOriginOf)
@@ -938,6 +938,7 @@ class MessageManager extends MessageWindow {
    *  rewind's row stands (its pending cut flushed — the async road left it unmarked), then any trailing streaming text */
   _finishHistory() {
     if (this._pendingRowCut) this._flushRowCut(false); // the transcript ended on a rewind's row: it stands
+    this._rewindMoments = null;   // r15689: the records' presses live only while a conversion runs
     this._fedUuids = null; this._farCuts = null;   // r9410 / r9424: the fed records' ids and the far cuts made live only while a conversion runs (after its last flush)
     this._finalizeStreaming(false);
   }
@@ -1081,7 +1082,7 @@ class MessageManager extends MessageWindow {
     // a rewind's transcript row waits for the record after it: the CLI's heal row cancels it (_processLastPrompt)
     if (this._pendingRowCut && raw && raw.type !== 'last-prompt') this._flushRowCut(emit);
     // Extract timestamp from raw message for _create
-    this._currentTs = raw.timestamp ? new Date(raw.timestamp).getTime() : Date.now();
+    this._currentTs = this._recordTs(raw, emit);
     this._currentLine = Number.isFinite(raw.__line) ? raw.__line : null; // source file line (gap loads only)
     // 主开发 r9410: THE RECORDS THIS VIEW WAS FED — a tail resident's conversion (recordsFromStart false, no op said) keeps the ids of the
     // records it feeds while it runs, so a cut's anchor on a record IN this view that makes no card is never taken for one before it
@@ -1231,6 +1232,37 @@ class MessageManager extends MessageWindow {
     if (emit) this._emit({ op: 'edit', id: m.id, fields: { uuid } });
   }
 
+  /** r15689: when each rewind was pressed ⇒ kb-file-structure «A CARD AND A REWIND, IN THE ORDER THEY CAME»: from the manager a rebuild replaces… */
+  takePresses(from) { if (from && from._rewindPresses) this._rewindPresses = from._rewindPresses; }
+  /** …and from the records of this conversion, before the first is drawn (rewind-cut.js pressesAmong); the moments are dropped at its end. → the cuts to come */
+  readPresses(records) { const r = pressesAmong(records, this._rewindPresses, { tail: this.recordsFromStart === false }); this._rewindPresses = r.presses; this._rewindMoments = r.moments; return r.cuts; }
+  rewindMoment(raw) { return (this._rewindMoments && this._rewindMoments.get(raw)) || null; }
+  /** a record's own time. A rewind's row and the CLI's answer say none: their press's, else (a history) the last stamped record's, never the time of the reading */
+  _recordTs(raw, emit) {
+    if (raw.timestamp) return (this._stampTs = new Date(raw.timestamp).getTime());
+    const press = this.rewindMoment(raw), rewinds = raw.type === 'last-prompt' || (raw.type === 'control_response' && String(raw.response && raw.response.request_id).startsWith(REWIND_REQUEST_PREFIX));
+    return (press ? press.at : rewinds && !emit ? this._stampTs : 0) || Date.now();
+  }
+  /** where the presses' messages stand, one look over the cards for a whole settle: {at, slot = the place of the message taken back (Infinity: none that was)}; one
+   *  that lies before this view is at -1, where the rewind's own line says so */
+  pressMarks() {
+    const marks = (this._rewindPresses || []).map((p) => ({ at: p.at, target: p.target, slot: null, far: false }));
+    if (marks.length) this.messages.forEach((m, i) => {
+      if (!m || !(m.uuid || m.noticeKind === 'rewound')) return;
+      for (const p of marks) {
+        if (p.slot === null && m.uuid === p.target) p.slot = m.rewound ? i : Infinity;
+        else if (m.noticeKind === 'rewound' && m.ts === p.at && m.content[0].rewindData.before) p.far = true;
+      }
+    });
+    return marks.map((p) => ({ at: p.at, slot: p.slot === null ? (p.far ? -1 : Infinity) : p.slot }));
+  }
+  /** a card of the moment `at`, laid at `slot` after the conversion (a deliverable's): did a rewind pressed later take back what stands there? The marks move with it */
+  tookBack(at, slot, marks = this.pressMarks()) {
+    const took = marks.some((p) => p.at >= at && p.slot < slot);
+    for (const p of marks) if (p.slot >= slot) p.slot++;
+    return took;
+  }
+
   // B-437e: the CLI's answer to OUR request (vsr-): the cut at its echo when held, ONE rewind-answer with the reply as it came ⇒ kb-file-structure «rewind-door.js»
   _processRewindAnswer(resp, emit) {
     const requestId = String((resp && resp.request_id) || '');
@@ -1238,6 +1270,7 @@ class MessageManager extends MessageWindow {
     this._rewindAnswers = [...(this._rewindAnswers || []).slice(-15), requestId];
     const echo = body && body.rewound === true ? body.targetMessageUuid : null;
     const asked = [this._rewindPressed, this._rewindAsked].find((a) => a && a.id === requestId) || null;
+    if (echo) this._rewindPresses = withPress(this._rewindPresses, asked, body);   // r15689: when it was pressed ⇒ kb-file-structure «rewind-door.js»
     const cut = echo && this.messages.some((m) => m && m.uuid === echo) ? this._processRewindCut({ targetUuid: echo, untilId: asked && asked.lastId }, emit) : null;
     if (emit) this._emit({ op: 'meta', subtype: 'rewind-answer', data: { requestId, answer: body, taken: cut ? cut.taken : 0, already: !!(cut && cut.already) } });
   }
@@ -1253,7 +1286,10 @@ class MessageManager extends MessageWindow {
   _processLastPrompt(raw, emit) {
     if (this._pendingRowCut && raw.explicit === true && raw.rewound !== true && this._namesThePendingCut(raw.leafUuid)) { this._pendingRowCut = null; return; } // the CLI healed: no cut was made
     if (this._pendingRowCut) this._flushRowCut(emit);
-    if (raw.rewound === true) this._pendingRowCut = { targetUuid: typeof raw.cutUuid === 'string' ? raw.cutUuid : null, leafUuid: 'leafUuid' in raw ? raw.leafUuid : undefined };
+    if (raw.rewound !== true) return;
+    const press = this.rewindMoment(raw), made = !!press && this.messages.some((m) => m && m.uuid === press.target && m.rewound);   // the CLI's answer made this cut: the row is its twin, on its own road from that message on (madeUuid)
+    this._pendingRowCut = { targetUuid: typeof raw.cutUuid === 'string' ? raw.cutUuid : (press && !made && press.target) || null, leafUuid: 'leafUuid' in raw ? raw.leafUuid : undefined, madeUuid: made ? press.target : null, rk: this._currentRk, line: this._currentLine, ts: this._currentTs };
+    if (press) this._flushRowCut(emit);   // r15689: its press is known, so the CLI granted it: no heal follows, and a card that came after the press stands
   }
   // B-437e: the heal row names the uncut tip — a message INSIDE the pending cut (other explicit rows — a leaf withdrawal, a
   // fork hand-off — name none of it)
@@ -1271,16 +1307,21 @@ class MessageManager extends MessageWindow {
   _cutCards(cut = null) { return this._ledger ? this._ledger.withCards(this.messages, cut) : this.messages; }
   /** a card by id — or, under a pass's ledger, that row */
   _cardById(id) { return this.messageIndex.get(id) || (this._ledger ? this._ledger.rowById(id) : undefined); }
+  // said late, and still the ROW's: its notice wears that row's key, line and time, whatever was drawn since; the record being read keeps its own
   _flushRowCut(emit) {
     const c = this._pendingRowCut;
     this._pendingRowCut = null;
-    if (c) this._processRewindCut(c, emit);
+    if (!c) return;
+    const rk = this._currentRk, uuid = this._currentUuid, line = this._currentLine, ts = this._currentTs;
+    this._leaveRecord(c.rk); this._currentLine = c.line; this._currentTs = c.ts;
+    this._processRewindCut(c, emit);
+    this._currentRk = rk; this._currentUuid = uuid; this._currentLine = line; this._currentTs = ts;
   }
 
   // B-437e: the cut — struck in place (rollback), ONE notice; a twin record cuts nothing; an unheld anchor is said ⇒ kb-file-structure «rewind-door.js»
-  _processRewindCut({ targetUuid = null, leafUuid = undefined, untilId = null } = {}, emit) {
+  _processRewindCut({ targetUuid = null, leafUuid = undefined, untilId = null, madeUuid = null } = {}, emit) {
     const list = this._cutCards({ targetUuid, leafUuid });
-    const c = cutOf(list, { targetUuid, leafUuid, untilId });
+    const c = cutOf(list, { targetUuid, leafUuid, untilId, madeUuid });
     if (c.already) { // a twin: its leftovers (a card drawn after the cut) join the cut it has — no second notice
       const left = c.ids.length ? applyRewound(list, c.ids, 'rollback') : [];
       if (this._ledger && this._ledger.noteMarked) this._ledger.noteMarked(list, left);   // E4 stage 2a: a pass records the marks it set

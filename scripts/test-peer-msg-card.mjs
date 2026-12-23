@@ -492,8 +492,11 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
   const byUuid = (mm, n) => mm.messages.find((m) => m.uuid === U(n) && m.originKind !== 'peer-message') || {};
   const driftOf = (mm) => mm.messages.find((m) => m.noticeKind === 'unknown-fields') || null;
 
-  const laws = async (over = {}) => {
-    const M = { MessageManager, CodexMessageManager, AcpMessageManager, NZ, ...over }, bad = [];
+  /** `fn` with the claude manager given: a rebuild makes its manager from the table of the registry's (src/normalizers.js NORMALIZERS) */
+  const withManager = async (M, fn) => { const table = M.NZ.NORMALIZERS, was = table.claude; table.claude = M.MessageManager; try { return await fn(); } finally { table.claude = was; } };
+  const laws = (over = {}) => { const M = { MessageManager, CodexMessageManager, AcpMessageManager, NZ, ...over }; return withManager(M, () => lawsOf(M)); };
+  const lawsOf = async (M) => {
+    const bad = [];
     const want = (name, c, e) => { if (!c) bad.push(e ? `${name} (${e})` : name); };
     {
       // the message delivered into a conversation read from its file
@@ -530,13 +533,17 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
       }
     }
     {
-      // A CARD LAID BETWEEN A REWIND's ROW AND THE NEXT RECORD: of no record; the rewind says itself once, in a line that is of no record either
+      // A CARD LAID BETWEEN A REWIND's ROW AND THE NEXT RECORD: of no record; the rewind says itself once, late, in a line that is its row's
       const s = { claudeSessionId: 'c-nr', backend: 'claude', mode: 'chat', _normalizer: createMessageManager('claude', 'nr9'), _noticeCards: NR.addNotice(null, { card: { ...NOTICE }, at: TN + 4.5 * 60000, msg: null }).ring };
       await M.NZ.rebuildHistory(s, 'nr9', [...two(), row({ rewound: true, leafUuid: U(2), cutUuid: U(3), __line: 5 }), { ...person(5, 'third ask'), __line: 6 }]);
       const all = s._normalizer.messages, d = all.find((m) => /Taken over/.test(JSON.stringify(m.content))), said1 = all.filter((m) => m.noticeKind === 'rewound');
       want('rewind-row:a-card-behind-it-is-of-no-record', ofNone(d) && /^nr9:s\d+$/.test(d.id), worn(d));
-      want('rewind-row:the-rewind-is-said-once-and-of-no-record', said1.length === 1 && ofNone(said1[0]) && /^nr9:s\d+$/.test(said1[0].id), said1.map(worn).join('; '));
+      want('rewind-row:the-rewind-is-said-once-and-is-its-rows', said1.length === 1 && !said1[0].uuid && said1[0].srcLine === 5 && /^nr9:h:/.test(said1[0].id), said1.map(worn).join('; '));
       want('rewind-row:the-next-record-wears-its-own', byUuid(s._normalizer, 5).srcLine === 6 && !byUuid(s._normalizer, 5).rewound, worn(byUuid(s._normalizer, 5)));
+      // TWO ROWS SIDE BY SIDE: each line is its own row's, and the same with a card laid behind them and without one
+      const pair = async (cards) => { const p = { claudeSessionId: 'c-nr', backend: 'claude', mode: 'chat', _normalizer: createMessageManager('claude', 'nr9'), ...cards }; await M.NZ.rebuildHistory(p, 'nr9', [...two(), row({ rewound: true, leafUuid: U(2), cutUuid: U(3), __line: 5 }), row({ rewound: true, leafUuid: null, cutUuid: U(1), __line: 6 }), { ...person(5, 'third ask'), __line: 7 }]); return p._normalizer.messages.filter((m) => m.noticeKind === 'rewound').map((m) => `${m.id} line ${m.srcLine}`); };
+      const bare = await pair({}), laid = await pair({ _noticeCards: s._noticeCards });
+      want('rewind-row:two-side-by-side-each-its-own', bare.length === 2 && /^nr9:h:.* line 5$/.test(bare[0]) && /^nr9:h:.* line 6$/.test(bare[1]) && bare[0].split(' ')[0] !== bare[1].split(' ')[0] && JSON.stringify(laid) === JSON.stringify(bare), `${bare.join('; ')} | with a card: ${laid.join('; ')}`);
     }
     {
       // A CARD IN THE MIDDLE OF ONE REPLY THAT COMES IN SEVERAL RECORDS: no part of the reply changes for it
@@ -607,9 +614,8 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
       }
       return { found, methods: all.size, from: from.length, seen: seen.size };
     };
-    const ROWS_OWN = '_processRewindCut';   // a rewind's row is a record: its notice, said when the next record or the end comes, is that row's
     for (const [f, t] of files.slice(0, 3)) {
-      const o = outside(t), wrong = o.found.filter((w) => !w.endsWith(' > ' + ROWS_OWN));
+      const o = outside(t), wrong = o.found;
       check(`${f}: every card made outside a record leaves the record first (${o.seen} methods reached from ${o.from} public ones)`, wrong.length === 0 && o.methods >= 80 && o.from >= 20, wrong.join('; '));
     }
     const planted = outside(editAnchor(files[0][1], '\n  _raiseOutcomeDrift(head, emit) {', "\n  sayHello() { return this._greet(); }\n  _greet() { return this._create({ role: 'system' }); }\n  _raiseOutcomeDrift(head, emit) {", files[0][0])).found;
@@ -635,11 +641,250 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
       ['the counted line is made in the record before it', { NZ: copy('src/normalizers.js', "    if (typeof mm._leaveRecord === 'function') mm._leaveRecord();", '', 'line-in-a-record') }, CHATS.map((h) => `${h.id}:the-counted-line-is-of-no-record`)],
       ['the drift card is made in the last record read', copy('src/message-manager.js', "    if (!emit) this._leaveRecord(MessageWindow.hashKey('outcome:' + head));", '', 'drift-in-a-record'), ['rebuild:the-drift-card-is-of-no-record', 'rebuild:the-drift-card-keeps-its-id']],
       ['the row that names only the last message kept takes the notice with it', copy('src/message-manager.js', "require('./rewind-cut.js')", `require(${JSON.stringify(cut)})`, 'leaf-cut'), ['rewind:names-only-the-last-one-kept', 'rewind:names-only-the-last-one-kept-and-its-answer']],
+      ['a rewind said late wears what the card before it left', copy('src/message-manager.js', '    this._leaveRecord(c.rk); this._currentLine = c.line; this._currentTs = c.ts;\n', '', 'late-in-a-cards-place'), ['rewind-row:the-rewind-is-said-once-and-is-its-rows']],
+      ['a rewind said late leaves the record being read under its own row', copy('src/message-manager.js', '    this._currentRk = rk; this._currentUuid = uuid; this._currentLine = line; this._currentTs = ts;\n', '', 'late-and-not-given-back'), ['rewind-row:two-side-by-side-each-its-own']],
     ];
     for (const [name, over, names] of REDS) {
       const bad = await laws(over), missed = names.filter((n) => !bad.some((b) => b === n || b.startsWith(n + ' (')));
       check(`RED ${name}: ${names.join(', ')}`, missed.length === 0, `not red: ${missed.join(', ')} | red: ${bad.join(' | ')}`);
     }
+  }
+
+  // ── A CARD AND A REWIND, IN THE ORDER THEY CAME (主开发 r15689) ──
+  // A card of VibeSpace's own is in no file: a rebuild lays it by its time. The CLI's row of a rewind says no time, so a card that came before
+  // the press and one that came after it were laid on the same side of the cut. The press says the time: the hub's mark, the wrapper's record.
+  // The day: 1 to 4 (each at its minute), card A a second before THE PRESS at minute 5 (3 and 4 taken back), card B, 6, card C
+  console.log('A CARD OF NO RECORD ④ a card and a rewind, in the order they came: the day as it was lived, and every rebuild of it');
+  const SS = require('../src/session-store.js'), RC = require('../src/rewind-cut.js'), RR = require('../src/server/rewind-requests.js'), AF = require('../src/artifacts.js');
+  const min = (n) => TN + n * 60000, TP = min(5), DAY = [['a', TP - 1000], ['b', min(5.5)], ['c', min(6.5)]];
+  const groupCard = (k, t) => ({ fromName: 'Lantern desk', text: 'card ' + k, group: { id: 'g-0a1b2c3d', name: 'Lanterns', at: t, from: 'Lantern desk', via: 'report' }, shownAt: t });
+  const browserCard = (k, t) => ({ session: 'bs-0000000' + k, phase: 'end', at: t }), proposal = (k, t) => ({ type: 'browser_proposal', id: 'bl-0000000' + k, at: t });
+  const lost = (k, t) => ({ type: 'writes_lost', at: t, record: { type: 'system', subtype: 'session_writes_lost', uuid: U(k), error_code: 'ENOSPC', lost: ['transcript'] } });
+  const pageRow = (k, t) => AF.apply({}, { op: 'publish', kind: 'page', path: '/nr/card ' + k, url: '/p/pg-' + k, state: 'published', at: t }).row;
+  const designRow = (k, t) => AF.apply({}, AF.designOp({ id: 'ds-' + k, dir: '/nr/design-' + k, title: 'card ' + k, openedAt: t })).row, serviceRow = (k, t) => AF.serviceRow({ id: 'jb-nr' + k, state: 'up', listen: { port: 4000, at: t, firstAt: t } }, { now: t, labelOf: () => 'card ' + k });
+  const deliverable = (rowOf, field) => ({ live: (nz, mm, k, t) => nz.placeArtifactCard(mm, AF.cardBlock(rowOf(k, t)), { emit: true }), kept: (cards) => ({ [field]: Object.fromEntries(cards.map((c) => rowOf(...c)).map((r) => [r.key, r])) }) });
+  // every kind of card laid by its time: how it is drawn live, and what a rebuild finds of it (a deliverable's is laid after the conversion)
+  const KINDS = {
+    notice: { live: (nz, mm, k, t) => mm.injectPeerCard({ ...NOTICE, text: 'card ' + k, at: t }), kept: (cards) => ({ _noticeCards: cards.reduce((r, [k, t]) => NR.addNotice(r, { card: { ...NOTICE, text: 'card ' + k }, at: t, msg: null }).ring, null) }) },
+    group: { live: (nz, mm, k, t) => nz.placeGroupCard(mm, groupCard(k, t), { emit: true }), kept: (cards) => ({ _groupCards: cards.map(([k, t]) => ({ k, at: t, card: groupCard(k, t) })) }) },
+    browser: { live: (nz, mm, k, t) => nz.placeBrowserCard(mm, browserCard(k, t), { emit: true }), kept: (cards) => ({ nrBrowser: cards.map((c) => browserCard(...c)) }) },
+    proposal: { live: (nz, mm, k, t) => nz.placeProposalCard(mm, proposal(k, t), { emit: true }), kept: (cards) => ({ nrProposals: cards.map((c) => proposal(...c)) }) },
+    lost: { live: (nz, mm, k, t) => mm.processLive(lost(k, t).record), kept: (cards) => ({ nrLost: cards.map((c) => lost(...c)) }) },
+    start: { live: (nz, mm, k, t) => nz.placeBrowserCard(mm, { ...browserCard(k, t), phase: 'start' }, { emit: true }), kept: (cards) => ({ nrBrowser: cards.map((c) => ({ ...browserCard(...c), phase: 'start' })) }) },
+    page: deliverable(pageRow, '_artifacts'), design: deliverable(designRow, '_artifacts'), service: deliverable(serviceRow, 'nrServices'),
+  };
+  const LATE = ['page', 'design', 'service'];
+  const slotOf = (m) => (/"card ([abc])"/.exec(JSON.stringify(m.content)) || /:b[sp]:b[sl]-0000000([abc])/.exec(m.id) || /^0000000([abc])-/.exec(m.uuid || '') || [])[1];
+  /** the cards in their order: a record by its number, T = a tool's, A B C, `cut` = the rewind's line and its minute in the day (none = the time of the run); ~ = taken back */
+  const shape = (mm) => mm.messages.map((m) => (m.noticeKind === 'rewound' ? 'cut' + (m.ts > TN && m.ts < min(60) ? (m.ts - TN) / 60000 : '') : m.noticeKind === 'notices-dropped' ? 'L' : m.toolCallId ? 'T' : (slotOf(m) || String(Number(String(m.uuid).slice(0, 8)))).toUpperCase()) + (m.rewound ? '~' : '')).join(' ');
+  const out = (id, at) => ({ type: 'rewind_out', request_id: id, at });
+  const answered = (id, response) => ({ type: 'control_response', response: { subtype: 'success', request_id: id, response } });
+  const granted = (id, target) => answered(id, { rewound: true, targetMessageUuid: target, prefillText: 'x', precedingAssistantUuid: U(2) }), refused = (id) => answered(id, { rewound: false, reason: 'persist_failed' });
+  const cutRow = (n = 3, keep = U(2)) => row({ rewound: true, leafUuid: keep, cutUuid: U(n) }), leafRow = (keep = U(2)) => row({ rewound: true, leafUuid: keep }), heal = (n) => row({ leafUuid: U(n) });
+  const file = (r = cutRow(), ...then) => [...two(), r, ...then, person(6, 'third ask')];
+  // A HUB's RESTART, through the reader's own merge of the file and the wrapper's buffer
+  const mergeOf = (n, inFile, inBuffer) => {
+    const os = require('node:os'), cwd = '/tmp/nr-moment', id = `ca4d0000-0000-4000-8000-0000000000d${n}`, dir = path.join(os.homedir(), '.claude', 'projects', SS.cwdToProjectDir(cwd));
+    const lines = (list) => list.map(({ __line, ...r }) => JSON.stringify({ sessionId: id, ...r })).join('\n') + '\n';
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, id + '.jsonl'), lines(inFile));
+    return new SS.SessionMessages({ cwd, backend: 'claude', mode: 'chat', buffer: lines(inBuffer), backendSessionId: id, claudeSessionId: id }, 'nr20', {}).raw();
+  };
+  const result = { type: 'result', subtype: 'success', is_error: false, num_turns: 1 }, typed = (n, text) => ({ type: 'user', message: { role: 'user', content: text }, _fromWebui: true, msgId: 'w-' + n, timestamp: at(n) });
+  const press = (when = TP) => [out('vsr-day', when), granted('vsr-day', U(3))];
+  const day = (when, ...turn) => [typed(1, 'first ask'), said(2, 'reply one'), result, typed(3, 'second ask'), ...turn, result, ...press(when), typed(6, 'third ask')];
+  const merged = mergeOf(5, file(), day(TP, said(4, 'reply two'))), behind = mergeOf(6, file(), day(min(7), said(4, 'reply two'))), late = mergeOf(8, file(), day(min(5.75), said(4, 'reply two'))), ahead = mergeOf('a', file(), day(min(3), said(4, 'reply two'))), unasked = merged.filter((r) => r.type !== 'rewind_out');
+  const resumed = mergeOf(7, [...file(), said(7, 'reply three')], [...press(), typed(6, 'third ask'), said(7, 'reply three')]);   // a new process whose first act is the rewind
+  const NO_REPLY = [...two().slice(0, 3), cutRow(), person(6, 'third ask')], unanswered = mergeOf(9, NO_REPLY, day());   // taken back before a word of its answer came
+  const kindsOf = (list) => list.map((r) => r.type).join(' ');
+  { const got = [merged, resumed, unanswered].map(kindsOf); check('the merge puts the press before the file\'s row, behind the record after it (a new process whose first act is the rewind), or before the message taken back (it had no reply yet)', JSON.stringify(got) === JSON.stringify(['user assistant result user assistant result rewind_out control_response last-prompt user', 'user assistant user assistant last-prompt user rewind_out control_response assistant', 'user assistant result result rewind_out control_response user last-prompt user']), got.join(' | ')); }
+
+  const KEPT = '1 2 3~ 4~ A~ cut5 B 6 C', NONE = '1 2 3~ 4~ cut4 A B 6 C';
+  const moments = (over = {}, kinds = Object.keys(KINDS)) => { const M = { MessageManager, NZ, RR, ...over }; return withManager(M, () => momentsOf(M, kinds)); };
+  const momentsOf = async (M, kinds) => {
+    const bad = [], want = (name, got, wanted) => { if (got !== wanted) bad.push(`${name} (${got})`); };
+    M.NZ.setBrowserCardSource((q) => (q.session && q.session.nrBrowser) || []); M.NZ.setProposalCardSource((q) => (q.session && q.session.nrProposals) || []); M.NZ.setWritesLostSource((q) => (q.session && q.session.nrLost) || []); M.NZ.setArtifactServiceSource((s) => (s && s.nrServices) || {});
+    const session = () => ({ claudeSessionId: 'c-nr', backend: 'claude', mode: 'chat', _normalizer: M.NZ.createMessageManager('claude', 'nr20'), _isStreaming: false, _turnState: 'idle' });
+    /** the day as it was lived: the press through the hub's own door; the wrapper's stamp is later than the press, and than card B */
+    const lived = (kind, { early = false } = {}) => {
+      const s = session(), mm = s._normalizer, draw = ([k, t]) => KINDS[kind].live(M.NZ, mm, k, t);
+      s.pty = { write() {} };
+      for (const r of two()) mm.processLive(r);
+      draw(DAY[0]);
+      const press = M.RR.requestRewind({ session: s, msgId: byUuid(mm, 3).id, lastSeenUuid: U(3), by: { kind: 'human' }, now: TP });
+      if (!press.ok) throw new Error('the press was refused: ' + press.reason);
+      mm.processLive(out(press.requestId, TP + 45000));
+      if (early) draw(DAY[1]);
+      mm.processLive(granted(press.requestId, U(3)));
+      if (!early) draw(DAY[1]);
+      mm.processLive(person(6, 'third ask'));
+      draw(DAY[2]);
+      return s;
+    };
+    const again = async (s, kind, records, cards = DAY) => { Object.assign(s, KINDS[kind].kept(cards)); await M.NZ.rebuildHistory(s, 'nr20', records, { fromStart: records[0].uuid === U(1) }); return shape(s._normalizer); };   // a list with the first message is the whole file
+    /** a day fed live record by record (the hub's own mark at each press), then rebuilt from the file */
+    const fed = (kind, live, records, cards) => { const s = session(); for (const r of live) { if (r.type === 'rewind_out') s._normalizer.noteRewindPressed({ id: r.request_id, at: r.at }); s._normalizer.processLive(r); } return again(s, kind, records, cards); };
+    for (const kind of kinds) {
+      const after = LATE.includes(kind);
+      want(`${kind}:lived`, shape(lived(kind)._normalizer), '1 2 3~ 4~ A~ cut B 6 C');
+      want(`${kind}:lived-a-card-before-the-answer`, shape(lived(kind, { early: true })._normalizer), '1 2 3~ 4~ A~ B cut 6 C');
+      want(`${kind}:the-file-alone`, await again(lived(kind, { early: true }), kind, file()), KEPT);
+      // a page's card later than the file's last stamped record goes to the end (as at every rebuild): marked all the same
+      want(`${kind}:the-file-ends-at-the-row`, await again(lived(kind), kind, file().slice(0, -1), DAY.slice(0, 2)), after ? '1 2 3~ 4~ cut5 A~ B' : '1 2 3~ 4~ A~ cut5 B');
+      want(`${kind}:the-row-names-only-the-last-one-kept`, await again(lived(kind), kind, file(leafRow())), KEPT);
+      want(`${kind}:refused-and-healed`, await again(session(), kind, file(cutRow(), heal(4))), '1 2 3 4 A B 6 C');
+      const s = session();
+      want(`${kind}:a-restart`, await again(s, kind, merged), KEPT);
+      want(`${kind}:a-restart-then-the-file-alone`, await again(s, kind, file()), KEPT);
+      want(`${kind}:…-and-once-more`, await again(s, kind, file()), KEPT);
+      want(`${kind}:the-press-stands-behind-the-row`, await again(session(), kind, resumed), KEPT + ' 7');
+      want(`${kind}:the-press-stands-before-the-message-it-took-back`, await again(session(), kind, unanswered), '1 2 3~ A~ cut5 B 6 C');
+      want(`${kind}:the-answer-in-the-buffer-and-no-row-in-the-file`, await again(session(), kind, merged.filter((r) => r.type !== 'last-prompt')), KEPT);
+      want(`${kind}:the-hubs-mark-is-believed-before-the-wrappers-stamp`, await fed(kind, [...two(), ...press()], late, DAY), KEPT);
+      // A PAIRED MACHINE: its records are on its own clock; the press and the cards are on this hub's, before a restart (the hub's mark) and after it (the wrapper runs beside
+      // the hub). Two minutes behind (a deliverable's card, later than that machine's last record, goes to the end); the row may be the file's last record
+      const far = () => Object.assign(session(), { host: 'nr-far' }), BEHIND = [['a', min(7) - 1000], ['b', min(7.5)]], BEHIND_SHAPE = after ? '1 2 3~ 4~ cut7 6 A~ B' : '1 2 3~ 4~ A~ cut7 6 B';
+      want(`${kind}:a-machine-behind-the-hub`, await fed(kind, [...two(), ...press(min(7))], file(), BEHIND), BEHIND_SHAPE);
+      want(`${kind}:…-and-the-hub-started-again`, await again(far(), kind, behind, BEHIND), BEHIND_SHAPE);
+      want(`${kind}:…-and-the-file-ends-at-the-row`, await again(far(), kind, behind.slice(0, -1), BEHIND), after ? '1 2 3~ 4~ cut7 A~ B' : '1 2 3~ 4~ A~ cut7 B');
+      // THE LIMIT there: card A came before message 3 (minute 5 by the hub), and no record of that machine reaches its time: it goes with the cut
+      want(`${kind}:LIMIT-a-machine-behind-the-hub-and-a-card-from-before-the-message`, await fed(kind, [...two(), ...press(min(7))], file(), [['a', min(4.5)], ['b', min(6.5)], ['c', min(7.5)]]), after ? '1 2 3~ 4~ A~ cut7 6 B~ C' : '1 2 3~ 4~ A~ B~ cut7 6 C');
+      // …two minutes ahead of it (主开发 r15835 (1)): card B came after the press and before the time its records say of message 4: it waits for the cut. THE MIRROR IS A
+      // LIMIT: card A came behind message 4, and stands before 3, whose time is later than its own
+      const AHEAD = [['a', min(2.5)], ['b', min(3.5)], DAY[2]], AHEAD_SHAPE = after ? '1 2 A 3~ B 4~ cut3 6 C' : '1 2 A 3~ 4~ cut3 B 6 C';
+      want(`${kind}:a-machine-ahead-of-the-hub`, await fed(kind, [...two(), ...press(min(3))], file(), AHEAD), AHEAD_SHAPE);
+      want(`${kind}:…-and-the-buffer-still-holds-the-answer`, await fed(kind, [...two(), ...press(min(3))], ahead, AHEAD), AHEAD_SHAPE);
+      want(`${kind}:…-and-the-hub-started-again-there`, await again(far(), kind, ahead, AHEAD), AHEAD_SHAPE);
+      want(`${kind}:…-and-the-row-names-only-the-last-one-kept`, await fed(kind, [...two(), ...press(min(3))], [...two(), ...press(min(3)), leafRow(), person(6, 'third ask')], AHEAD), AHEAD_SHAPE);
+      // THE ROW THAT NAMES ONLY THE LAST ONE KEPT, the CLI's answer before it (主开发 r15870): a card from after the press waits for the row, not for the answer: a record of the
+      // file between the two may say a later time than the card, and the row takes what stands above it. And the row takes nothing from before the message taken back
+      const hook = { ...said(5, 'a hook card'), timestamp: at(5.2) }, FIRST = [out('vsr-day', TP), granted('vsr-day', U(1))];
+      want(`${kind}:…-and-a-record-of-the-file-stands-before-that-row`, await fed(kind, [...two(), ...press(min(3))], [...two(), ...press(min(3)), hook, leafRow(), person(6, 'third ask')], AHEAD), after ? '1 2 A 3~ B 4~ cut3 5~ 6 C' : '1 2 A 3~ 4~ cut3 5~ B 6 C');
+      want(`${kind}:the-row-keeps-nothing-and-a-card-stood-above-the-first-message`, await fed(kind, [...two(), ...FIRST], [...two(), ...FIRST, leafRow(null), person(6, 'third ask')], [['a', min(0.5)], DAY[1], DAY[2]]), after ? '1~ 2~ 3~ 4~ cut5 B 6 C' : 'A 1~ 2~ 3~ 4~ cut5 B 6 C');   // a deliverable from before the records loaded has no place among them (cardPlacement)
+      const TOOL = [person(1, 'first ask'), { ...said(2, ''), message: { ...said(2, '').message, content: [{ type: 'tool_use', id: 'toolu_nr', name: 'Bash', input: { command: 'ls' } }] } }, { type: 'user', uuid: U(8), timestamp: at(2.1), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_nr', content: 'a.txt' }] } }, ...two().slice(2)];
+      want(`${kind}:the-last-one-kept-is-a-tools-result-and-draws-no-card`, await fed(kind, [...TOOL, ...press()], [...TOOL, ...press(), leafRow(U(8)), person(6, 'third ask')], DAY), '1 T 3~ 4~ A~ cut5 B 6 C');
+      want(`${kind}:the-view-begins-behind-the-last-one-kept`, await fed(kind, [...two(), ...press()], [...two().slice(2), ...press(), leafRow(), person(6, 'third ask')], [['a', min(2.5)], DAY[1], DAY[2]]), after ? '3~ 4~ cut5 B 6 C' : 'A 3~ 4~ cut5 B 6 C');
+      // the file holds the same row twice: the first makes the cut, at the press's time; the other takes nothing
+      want(`${kind}:the-same-row-twice-in-the-file`, await fed(kind, [...two(), ...press()], [...two(), cutRow(), person(6, 'third ask'), cutRow()], DAY), KEPT);
+      // a card of the file's own between the CLI's answer and a row that names only the last one kept goes with the cut, as with no press known (test-checkpoints cp-h3c)
+      want(`${kind}:a-card-of-the-file-before-the-twin-row`, await fed(kind, [...two(), ...press()], [...two(), ...press(), { ...said(5, 'a hook card'), timestamp: at(5.2) }, leafRow(), person(6, 'third ask')], DAY), '1 2 3~ 4~ A~ cut5 5~ B 6 C');
+      // a card at the very millisecond of the press came before it, on both roads (between the records, after them)
+      want(`${kind}:at-the-very-time-of-the-press`, await fed(kind, [...two(), ...press()], file(), [['a', TP], DAY[1], DAY[2]]), after ? '1 2 3~ 4~ cut5 A~ B 6 C' : KEPT);
+      want(`${kind}:several-laid-above-the-message-taken-back`, await fed(kind, [...two(), ...press()], file(), [['a', min(1.5)], ['b', min(2.5)], DAY[2]]), '1 A 2 B 3~ 4~ cut5 6 C');
+      want(`${kind}:the-file-ends-at-the-row-after-a-restart`, await again(session(), kind, merged.slice(0, -1), DAY.slice(0, 2)), after ? '1 2 3~ 4~ cut5 A~ B' : '1 2 3~ 4~ A~ cut5 B');
+      // a plain row right behind the rewind's that names a message the cut does not take is no heal: the press is the row's (主开发 r15835 (3))
+      want(`${kind}:a-plain-row-behind-it-that-heals-nothing`, await fed(kind, [...two(), ...press()], file(cutRow(), heal(1)), DAY), KEPT);
+      // the last part of a long conversation: the message taken back is before it
+      want(`${kind}:the-rewind-went-back-before-the-view`, await fed(kind, [...two(), out('vsr-day', TP), granted('vsr-day', U(1))], file(cutRow(1, null)).slice(2), DAY), '3~ 4~ A~ cut5 B 6 C');
+      want(`${kind}:the-last-one-kept-is-before-the-view`, await fed(kind, [...two(), ...press()], file(leafRow()).slice(2), DAY), '3~ 4~ A~ cut5 B 6 C');
+      // THE LIMIT, said here: a hub that started again and finds no press in the wrapper's buffer knows no moment, and lays the cards as before
+      want(`${kind}:LIMIT-no-press-known`, await again(session(), kind, file()), kind === 'lost' || after ? NONE : '1 2 3~ 4~ A~ B~ cut4 6 C');
+      want(`${kind}:LIMIT-no-press-known-and-the-file-ends-at-the-row`, await again(session(), kind, file().slice(0, -1), DAY.slice(0, 2)), '1 2 3~ 4~ cut4 A B');
+      want(`${kind}:LIMIT-only-the-answer-known`, await again(session(), kind, unasked), NONE);
+      want(`${kind}:LIMIT-a-card-between-the-press-and-the-wrappers-stamp`, await again(session(), kind, late), '1 2 3~ 4~ A~ B~ cut5.75 6 C');
+      // TWO REWINDS IN ONE DAY, the second to message 6: each row finds its own press, whether it names the message or only the last one kept
+      const cards = [DAY[0], DAY[1], ['c', min(7.5)]], more = [person(6, 'third ask'), said(7, 'reply three')], end = person(9, 'fourth ask');
+      const first = [out('vsr-1', TP), granted('vsr-1', U(3))], second = (n) => [out('vsr-2', min(8)), granted('vsr-2', U(n))], TWO = '1 2 3~ 4~ A~ cut5 B 6~ 7~ C~ cut8 9';
+      want(`${kind}:two-rewinds`, await fed(kind, [...two(), ...first, ...more, ...second(6), end], [...two(), cutRow(), ...more, cutRow(6), end], cards), TWO);
+      want(`${kind}:two-rewinds-that-name-only-the-last-one-kept`, await fed(kind, [...two(), ...first, ...more, ...second(6), end], [...two(), leafRow(), ...more, leafRow(), end], cards), TWO);
+      want(`${kind}:…-and-only-the-second-is-known`, await fed(kind, [...two(), ...more, ...second(6), end], [...two(), leafRow(), ...more, leafRow(), end], cards), kind === 'lost' || after ? '1 2 3~ 4~ cut4 A B 6~ 7~ C~ cut8 9' : '1 2 3~ 4~ A~ B~ cut4 6~ 7~ C~ cut8 9');
+      // the machine is two and a half minutes behind the hub: the FIRST press's time lies between the SECOND row's neighbours. That row took back 6 and 7, never 3: a press is
+      // found by the place of its message, not by its time (主开发 r15835 (2))
+      { const slow = [out('vsr-1', min(7.5)), granted('vsr-1', U(3))], slow2 = [out('vsr-2', min(10.5)), granted('vsr-2', U(6))];
+        want(`${kind}:two-leaf-rows-on-a-machine-behind-the-hub`, await fed(kind, [...two(), ...slow, ...more, ...slow2, end], [...two(), leafRow(), ...more, leafRow(), end], []), '1 2 3~ 4~ cut7.5 6~ 7~ cut10.5 9'); }
+      want(`${kind}:two-rewinds-the-second-further-back`, await fed(kind, [...two(), ...first, ...more, ...second(1), end], [...two(), cutRow(), ...more, cutRow(1, null), end], cards), '1~ 2~ 3~ 4~ A~ cut5 B~ 6~ 7~ C~ cut8 9');
+      // REFUSED AND HEALED, THEN GRANTED TO THE SAME MESSAGE: the press is the second row's, and never the healed row's (the file read a moment before the CLI wrote the second)
+      want(`${kind}:refused-and-healed-then-granted`, await fed(kind, [...two(), out('vsr-0', TP), refused('vsr-0'), ...more, ...second(3), end], [...two(), cutRow(), heal(4), ...more, cutRow(), end], [DAY[0], DAY[1], ['c', min(8.5)]]), '1 2 3~ 4~ A~ B~ 6~ 7~ cut8 C 9');
+      want(`${kind}:a-healed-row-and-a-grant-the-file-does-not-hold-yet`, await fed(kind, [...two(), out('vsr-0', TP), refused('vsr-0'), ...more, ...second(3)], [...two(), cutRow(), heal(4), ...more, ...second(3)], cards), after ? '1 2 3~ 4~ A~ B~ 6~ 7~ cut8 C~' : '1 2 3~ 4~ A~ B~ 6~ 7~ C~ cut8');
+    }
+    // THE COUNTED LINE OF THE DROPPED NOTICES, before the press and after it; and the records' presses end with the conversion, the presses stay
+    for (const [name, t, wanted] of [['before', TP - 1000, '1 2 3~ 4~ L~ cut5 6'], ['after', min(5.5), '1 2 3~ 4~ cut5 L 6']]) {
+      const s = session(); s._normalizer.noteRewindPressed({ id: 'vsr-day', at: TP });
+      for (const r of [...two(), ...press()]) s._normalizer.processLive(r);
+      s._noticeCards = { list: [], dropped: 3, bytes: 0, droppedAt: t, droppedSeq: 0, seq: 0 };
+      await M.NZ.rebuildHistory(s, 'nr20', file());
+      want(`counted:the-line-${name}-the-press`, shape(s._normalizer), wanted);
+      want('counted:the-moments-end-with-the-conversion', `${s._normalizer._rewindMoments} ${(s._normalizer._rewindPresses || []).length}`, 'null 1');
+    }
+    { const mm = M.NZ.createMessageManager('claude', 'nr20'); await mm.convertHistoryAsync(file()); want('group:an-older-page-of-the-file-says-the-time-before-the-row', shape(mm), '1 2 3~ 4~ cut4 6'); }
+    M.NZ.setBrowserCardSource(null); M.NZ.setProposalCardSource(null); M.NZ.setWritesLostSource(null); M.NZ.setArtifactServiceSource(null);
+    return bad;
+  };
+  let walk = null;
+  { const bad = await moments(); check(`for each of the ${Object.keys(KINDS).length} kinds of card laid by its time: what came before the press is taken back with it, what came after stands, the rewind's line wears the press's time; the limits as said (${bad.length} broken)`, bad.length === 0, bad.join(' | ')); }
+  {
+    // the presses kept, and which record speaks of which
+    const p = (id, n, target) => [{ id, at: min(n) }, granted(id, target).response.response], all = (...list) => list.reduce((l, [a, b]) => RC.withPress(l, a, b), []);
+    const none = [RC.withPress(null, null, granted('x', U(3)).response.response), RC.withPress(null, { id: 'x', at: 5 }, { rewound: false, targetMessageUuid: U(3) }), RC.withPress(null, { id: 'x', at: 5 }, { rewound: true })], once = all(p('vsr-1', 5, U(3)), p('vsr-1', 7, U(3)));
+    const many = all(...Array.from({ length: 70 }, (_, i) => p('vsr-' + i, i + 1, 'u' + i)));
+    check('an answer that took nothing back, or a press nobody saw, is no entry; the first word on a press stands; the newest 64 are kept', none.every((l) => l.length === 0) && once.length === 1 && once[0].at === min(5) && many.length === 64 && many[0].id === 'vsr-6' && many[63].id === 'vsr-69', JSON.stringify([none, once, many.length]));
+    /** the minute of the press each rewind record of `list` speaks of, 0 = none */
+    const read = (list, known) => { const { moments: m } = RC.pressesAmong(list, known); return list.filter((r) => r && !r.uuid).map((r) => (m.has(r) ? (m.get(r).at - TN) / 60000 : 0)).join(' '); };
+    const hub = (n, target) => all(p('h', n, target));
+    const got = [read(file(leafRow(), leafRow()), all(p('v', 5, U(3)))), read(file(leafRow()), all(p('v', 5, U(3)), p('w', 5.2, U(4)))), read(file(leafRow()), all(p('v', 7, U(3)))), read(file(cutRow(9)), all(p('v', 5, U(3)))), read(file(), all(p('v', 1, U(3)))), read(file(), all(p('v', 9, U(3)))), read(file(), hub(9, U(3))), read(file(cutRow(), heal(4)), hub(5, U(3))), read([cutRow()], null), read([null, ...file(), null], undefined)];
+    check('a row that names only the last message kept has a press when it is the only one whose message lies inside its cut, whatever the two clocks say; a healed row has none', JSON.stringify(got) === JSON.stringify(['5 0', '0', '7', '0', '1', '9', '9', '0 0', '0', '0']), JSON.stringify(got));
+    // THE MESSAGE TAKEN BACK LIES INSIDE THE ROW's CUT: a foreign press whose time fits (an earlier run, another file), one before the last message kept, one behind the row, one taken
+    // back by the row before; and a second rewind further back than the first is no stranger. THE HEAL names a message inside the cut, and nothing a row before it took
+    const more = [person(6, 'third ask'), said(7, 'reply three')], end = person(9, 'fourth ask'), pair = (r2, ...then) => [...two(), leafRow(), ...more, r2, ...then, end];
+    const placed = [read(file(leafRow()), hub(5, U(8))), read(file(leafRow()), hub(5, U(1))), read(file(leafRow()), hub(5, U(6))), read(pair(leafRow()), hub(8, U(3))), read(pair(leafRow(null)), hub(8, U(1))),
+      read(file(cutRow(), heal(2)), hub(5, U(3))), read(file(cutRow(), heal(8)), hub(5, U(3))), read(pair(cutRow(6), heal(4)), hub(8, U(6))), read(pair(cutRow(6), heal(7)), hub(8, U(6)))];
+    check('…inside its cut: never a press of another run, nor one whose message was kept, came later or was gone already (that one is the row\'s before it); a plain row that names no message of the cut heals nothing', JSON.stringify(placed) === JSON.stringify(['0', '0', '0', '8 0', '0 8', '5 0', '5 0', '0 8 0', '0 0 0']), JSON.stringify(placed));
+    // THE WALK: 75 000 records and 40 rewinds in one call: two looks over the list, no record's time asked, no file touched
+    const LONG = 75000, long = Array.from({ length: LONG }, (_, i) => ({ type: i % 2 ? 'assistant' : 'user', uuid: 'n' + i, timestamp: at(i / 1000) }));
+    for (let k = 40; k > 0; k--) long.splice(k * 1800, 0, out('vsr-l' + k, min(k * 1.8)), granted('vsr-l' + k, 'n' + (k * 1800 - 10)), row({ rewound: true, leafUuid: 'n' + (k * 1800 - 11), cutUuid: 'n' + (k * 1800 - 10) }));
+    walk = (cut) => {
+      const was = {}, touched = [];
+      for (const k of Object.keys(fs)) if (typeof fs[k] === 'function' && /^[a-z]/.test(k)) { was[k] = fs[k]; fs[k] = (...a) => { touched.push(k); return was[k](...a); }; }
+      try { const r = cut.pressesAmong(long, null); return { cuts: r.cuts.length, moments: r.moments.size, touched: touched.length }; } finally { Object.assign(fs, was); }
+    };
+    const w = walk(RC);
+    check(`the walk for the presses of ${LONG} records and 40 rewinds finds them all and touches no file`, w.cuts === 40 && w.moments === 120 && w.touched === 0, JSON.stringify(w));
+  }
+
+  console.log('A CARD OF NO RECORD ⑤ CONTROLS of ④ (scratch copies)');
+  {
+    const MUT = mutantCopies('card-and-a-rewind', REPO), MM = 'src/message-manager.js', NZF = 'src/normalizers.js', CUT = 'src/rewind-cut.js';
+    const copy = (f, from, to, tag) => require(MUT.write(f, editAnchor(read(f), from, to, f), tag));
+    const cutBy = (from, to, tag) => copy(MM, "require('./rewind-cut.js')", `require(${JSON.stringify(MUT.write(CUT, editAnchor(read(CUT), from, to, CUT), tag))})`, 'mm-' + tag);
+    const REDS = [
+      ['a card that came before the press waits for the next record', { NZ: copy(NZF, 'if (press) {', 'if (false) {', 'row-without-a-time') }, ['notice:the-file-alone', 'group:the-file-alone', 'lost:the-file-alone', 'browser:two-rewinds']],
+      ['the cut waits for the next record, and takes the card that came after the press', copy(MM, '    if (press) this._flushRowCut(emit);', '', 'cut-waits'), ['notice:the-file-alone', 'group:the-file-alone', 'browser:the-file-alone', 'proposal:a-restart-then-the-file-alone']],
+      ['a rebuild forgets the presses', { NZ: copy(NZF, 'mm.takePresses(session._normalizer);', ';', 'no-carry') }, ['group:the-file-alone', 'group:a-restart-then-the-file-alone', 'page:the-file-alone', 'lost:two-rewinds']],
+      ['a rebuild reads no press in its records', { NZ: copy(NZF, 'mm.readPresses(records)', '[]', 'none-read') }, ['group:a-restart', 'page:the-press-stands-behind-the-row', 'page:the-file-alone']],
+      ['the manager keeps no press', copy(MM, 'if (echo) this._rewindPresses = withPress(this._rewindPresses, asked, body);', '', 'keeps-none'), ['group:the-file-alone', 'page:the-file-alone', 'notice:two-rewinds']],
+      ['the hub\'s mark says no time', { RR: copy('src/server/rewind-requests.js', 'noteRewindPressed?.({ id: out.requestId, at: now, ', 'noteRewindPressed?.({ id: out.requestId, ', 'mark-without-a-time') }, ['group:the-file-alone', 'group:the-row-names-only-the-last-one-kept']],
+      ['a row that names only the last one kept finds no press', cutBy('if (own.filter(([, [q]]) => q === p).length === 1) w.press = p;', ';', 'no-leaf'), ['group:the-row-names-only-the-last-one-kept', 'notice:two-rewinds-that-name-only-the-last-one-kept']],
+      ['…finds one, and cuts by the last one kept', copy(MM, '(press && !made && press.target) || null', 'null', 'no-target'), ['group:two-rewinds-that-name-only-the-last-one-kept']],
+      ['a healed row takes the press granted later', cutBy('if (!inside(w, place(w.heal))) cutting.push(w);', 'cutting.push(w);', 'healed-row'), ['group:a-healed-row-and-a-grant-the-file-does-not-hold-yet']],
+      ['the wrapper\'s record speaks before the message it took back is read', cutBy('if (k < 0 || k > a.i) continue;', 'if (k < 0) continue;', 'too-early'), ['group:the-press-stands-before-the-message-it-took-back']],
+      ['the rewind\'s line wears the rebuild\'s time, its press known', copy(MM, 'press ? press.at : rewinds', 'press ? 0 : rewinds', 'line-now'), ['group:the-file-alone', 'group:a-restart']],
+      ['…its press not known', copy(MM, 'rewinds && !emit ? this._stampTs : 0', '0', 'line-now-2'), ['page:LIMIT-no-press-known', 'group:an-older-page-of-the-file-says-the-time-before-the-row']],
+      ['a group\'s card is asked for the time it is laid at, not its own', { NZ: copy(NZF, 'cameAt(x) <= press.at', 'cardPlaceAt(x) <= press.at', 'laid-at') }, ['group:the-file-alone', 'group:a-restart']],
+      ['a page\'s card laid after the conversion wears no mark', { NZ: copy(NZF, "if (rebuilt && typeof mm.tookBack === 'function' && mm.tookBack(msg.ts, slot, marks)) msg.rewound = 'rollback';", '', 'page-unmarked') }, ['page:the-file-alone', 'page:two-rewinds', 'page:the-file-ends-at-the-row']],
+      ['…wears none where the message taken back is before the view', copy(MM, "m.noticeKind === 'rewound' && m.ts === p.at && m.content[0].rewindData.before", 'false', 'page-far'), ['page:the-rewind-went-back-before-the-view']],
+      ['…wears it wherever a later press took something back', copy(MM, 'p.at >= at && p.slot < slot', 'p.at >= at && p.slot < Infinity', 'page-marked-always'), ['page:two-rewinds']],
+      ['a card later than a press to come is laid before its row', { NZ: copy(NZF, ' && !(cuts.length && cameAt(due[0]) > cuts[0].at)', '', 'sweep-past') }, ['notice:a-machine-ahead-of-the-hub', 'group:a-machine-ahead-of-the-hub', 'lost:…-and-the-buffer-still-holds-the-answer']],
+      ['…and waits for ever behind the row', { NZ: copy(NZF, 'if (cuts.length && cuts[0].record === raw) cuts.shift();', '', 'never-free') }, ['notice:the-file-alone', 'browser:a-machine-ahead-of-the-hub']],
+      ['a press fits a row that names only the last one kept wherever its message stands', cutBy('=> inside(w, place(p.target));', '=> true;', 'anywhere'), ['notice:two-leaf-rows-on-a-machine-behind-the-hub', 'group:two-rewinds-that-name-only-the-last-one-kept']],
+      ['the CLI\'s answer in the buffer says no moment', cutBy('for (const r of a.said) moments.set(r, p);', '', 'answer-mute'), ['notice:the-answer-in-the-buffer-and-no-row-in-the-file', 'page:the-answer-in-the-buffer-and-no-row-in-the-file']],
+      ['a twin row that names only the last one kept cuts by the message already gone', copy(MM, '(press && !made && press.target) || null', '(press && press.target) || null', 'twin-target'), ['notice:a-card-of-the-file-before-the-twin-row']],   // stale-pins: kept — the red copy writes the older line back
+      ['a card from after the press waits for the CLI\'s answer only', cutBy('if (!makes.has(x.press) || (x.row && !makes.get(x.press).row)) makes.set(x.press, x);', 'if (!makes.has(x.press)) makes.set(x.press, x);', 'first-told'), ['notice:…-and-a-record-of-the-file-stands-before-that-row', 'group:…-and-a-record-of-the-file-stands-before-that-row']],
+      ['the twin row takes what stood before the message taken back', cutBy('  if (madeUuid) from = Math.max(from, list.findIndex((m) => m && m.uuid === madeUuid));\n', '', 'no-floor'), ['notice:the-row-keeps-nothing-and-a-card-stood-above-the-first-message', 'group:the-last-one-kept-is-a-tools-result-and-draws-no-card', 'browser:the-view-begins-behind-the-last-one-kept', 'lost:…-and-the-row-names-only-the-last-one-kept']],
+      ['of two rows that name one message the last has the press', cutBy('for (const w of cutting.filter((x) => x.r.cutUuid === p.target)) w.press = p;', 'for (const w of cutting.filter((x) => x.r.cutUuid === p.target).slice(-1)) w.press = p;', 'last-copy'), ['notice:the-same-row-twice-in-the-file', 'group:the-same-row-twice-in-the-file']],
+      ['the wrapper\'s stamp is moved between the times of the records around it, as if it were the machine\'s', cutBy('{ id, at: out && out.at }', "{ id, at: out && ((t) => Math.min(Math.max(out.at, t(-1)), t(1) || Infinity))((step) => { let k = i + step; while (list[k] && !(list[k].uuid && list[k].timestamp)) k += step; return list[k] ? Date.parse(list[k].timestamp) : 0; }) }", 'stamp-moved'), ['notice:…-and-the-hub-started-again', 'group:…-and-the-hub-started-again', 'group:…-and-the-hub-started-again-there', 'page:…-and-the-hub-started-again']],
+      ['any plain row behind a rewind\'s heals it', cutBy('if (!inside(w, place(w.heal))) cutting.push(w);', 'if (!w.heal) cutting.push(w);', 'any-heal'), ['group:a-plain-row-behind-it-that-heals-nothing']],
+      ['a view that does not reach the start takes an anchor it does not hold for none', copy(MM, 'tail: this.recordsFromStart === false', 'tail: false', 'no-tail'), ['notice:the-last-one-kept-is-before-the-view', 'page:the-last-one-kept-is-before-the-view']],
+      ['a card at the very time of the press came after it', { NZ: copy(NZF, 'cameAt(x) <= press.at', 'cameAt(x) < press.at', 'tie') }, ['notice:at-the-very-time-of-the-press', 'start:at-the-very-time-of-the-press']],
+      ['…on the road of the deliverables', copy(MM, 'marks.some((p) => p.at >= at', 'marks.some((p) => p.at > at', 'tie-page'), ['page:at-the-very-time-of-the-press', 'service:at-the-very-time-of-the-press']],
+      ['the presses\' places do not move with the cards laid', copy(MM, 'for (const p of marks) if (p.slot >= slot) p.slot++;', '', 'marks-still'), ['design:several-laid-above-the-message-taken-back']],
+      ['the moments outlive the conversion', copy(MM, "    this._rewindMoments = null;   // r15689: the records' presses live only while a conversion runs\n", '', 'moments-stay'), ['counted:the-moments-end-with-the-conversion']],
+    ];
+    for (const [name, over, names] of REDS) {
+      const bad = await moments(over, [...new Set(names.map((n) => n.split(':')[0]))].filter((k) => KINDS[k])), missed = names.filter((n) => !bad.some((b) => b.startsWith(n + ' (')));
+      check(`RED ${name}: ${names.join(', ')}`, missed.length === 0, `not red: ${missed.join(', ')} | red: ${bad.join(' | ')}`);
+    }
+    const reads = walk(require(MUT.write(CUT, editAnchor(read(CUT), 'if (!r) return;\n    const id', "if (!r) return;\n    require('fs').existsSync('/nr');\n    const id", CUT), 'walk-reads')));
+    check('RED a walk that asks the disk at every record is seen', reads.touched > 75000 && reads.cuts === 40, JSON.stringify(reads));
   }
 }
 

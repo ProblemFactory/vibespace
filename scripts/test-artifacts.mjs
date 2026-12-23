@@ -301,9 +301,9 @@ const ids2 = cardsOf(s8r).map((m) => m.id);
 ok(ids1.join() === ids2.join() && new Set(ids2).size === ids2.length && !cardsOf(s8r).some((m) => [oldDocKey, pgOldKey, svcKey].includes(keyOfCard(m))), 'a second refresh: the same cards (idempotent by id), still none for the old rows', { ids1: ids1.length, ids2: ids2.length });
 // patched-copy controls: the old push-at-tail in settle; the store rows placed without the range check
 const nsrc8 = (await import('node:fs')).readFileSync(path.join(REPO, 'src/normalizers.js'), 'utf8');
-const settleCall = 'if (!patchArtifactCard(mm, b, { emit: false })) placeArtifactCard(mm, b, { rebuilt: true });';
+const settleCall = 'if (!patchArtifactCard(mm, b, { emit: false })) placeArtifactCard(mm, b, { rebuilt: true, marks:';
 ok(verdictOf(nsrc8.includes(settleCall)), 'control anchor: settle places a REBUILT card');
-const MT = M.load('src/normalizers.js', editAnchor(nsrc8, settleCall, 'if (!patchArtifactCard(mm, b, { emit: false })) placeArtifactCard(mm, b);', "src/normalizers.js"), 'tailsettle');
+const MT = M.load('src/normalizers.js', editAnchor(nsrc8, settleCall, 'if (!patchArtifactCard(mm, b, { emit: false })) placeArtifactCard(mm, b, { marks:', "src/normalizers.js"), 'tailsettle');
 MT.setArtifactStoreSource(REG.storeRowsOf); MT.setArtifactServiceSource((s) => (s && s.svcFixture ? SVC : {}));
 const s9 = { backend: 'claude', cwd: CWD, host: '', svcFixture: true, _artifacts: { ...persisted8 }, _normalizer: null };
 await MT.rebuildHistory(s9, 's8', SLAB_RECS);

@@ -38,9 +38,11 @@ function ofNoRecord(m) {
  *  else `leafUuid` = the last message KEPT (everything after it; null = nothing kept) — what VibeSpace drew right behind
  *  that one stood before the message taken back and stands on, as on the first road. `placed: false` = an anchor this
  *  view does not hold (mark nothing, say it); `already: true` = this rewind is cut already (its twin record).
+ *  `madeUuid` = the message the CLI's answer took back already, on the twin row that names only its leaf: that road never begins
+ *  before it (主开发 r15870): what stood above that message stands, whatever the leaf says or wherever it is.
  *  ITS TWIN: `cutOver` in src/history-rows.js, the same cut over cards that left the list — a rule changed here is changed there
  *  (test-history-rows judges the two against each other). */
-function cutOf(messages, { targetUuid = null, leafUuid = undefined, untilId = null } = {}) {
+function cutOf(messages, { targetUuid = null, leafUuid = undefined, untilId = null, madeUuid = null } = {}) {
   const list = Array.isArray(messages) ? messages : [];
   const notice = (m) => !!m && m.noticeKind === 'rewound';     // a rewind's own notice: never taken back, never an anchor
   let from = -1;
@@ -53,6 +55,7 @@ function cutOf(messages, { targetUuid = null, leafUuid = undefined, untilId = nu
     for (let i = list.length - 1; i >= 0; i--) if (list[i] && list[i].uuid === leafUuid) { from = i + 1; break; }
     while (from > 0 && ofNoRecord(list[from])) from++;
   }
+  if (madeUuid) from = Math.max(from, list.findIndex((m) => m && m.uuid === madeUuid));
   if (from < 0) return { ids: [], placed: false, already: false };
   // what stood when the request went out (untilId) bounds the cut: a message sent after it ran AFTER the rewind
   const u = untilId ? list.findIndex((m) => m && m.id === untilId) : -1, end = u >= 0 ? u + 1 : list.length;
@@ -63,4 +66,75 @@ function cutOf(messages, { targetUuid = null, leafUuid = undefined, untilId = nu
   return { ids: take.map((m) => m.id), placed: true, already: false };
 }
 
-module.exports = { REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX, REWIND_LIFE_MS, isPersonPrompt, startsATurn, ofNoRecord, cutOf };
+/** WHEN A REWIND WAS PRESSED (主开发 r15689). The CLI's row in the transcript says no time; the press does. One entry a press the
+ *  CLI granted: {id, at, target = the message taken back}. `asked` = the press ({id, at}): this hub's own mark, else the wrapper's
+ *  stamp; `answer` = the CLI's own words. BOTH ARE THE HUB's CLOCK, the one the cards are stamped with: the wrapper runs beside the hub
+ *  for a paired machine's conversation too (src/ws-create.js: «always local, even for remote sessions»); only the records are the
+ *  machine's. The first word on a press stands; the newest PRESSES_KEPT are kept. */
+const PRESSES_KEPT = 64;
+function withPress(presses, asked, answer) {
+  const list = Array.isArray(presses) ? presses : [], at = Number(asked && asked.at) || 0, a = answer || {};
+  if (!at || a.rewound !== true || typeof a.targetMessageUuid !== 'string' || list.some((p) => p.id === asked.id)) return list;
+  return [...list, { id: asked.id, at, target: a.targetMessageUuid }].slice(-PRESSES_KEPT);
+}
+/** WHICH PRESS EACH RECORD OF A REWIND SPEAKS OF, read over a conversion's records before the first is drawn: the wrapper's buffer may
+ *  stand before the transcript's row or behind it. → {presses = `known` and the ones these records tell, moments: record → its press,
+ *  cuts = [{record, at}], one a known press, in their order: the record a card from after the press waits for. It is the press's row
+ *  where it has one (a row that names only the last message kept takes what stands above it, though the CLI's answer made the cut
+ *  before it: 主开发 r15870), else the answer}.
+ *  BY THE RECORDS' PLACES, never by a time: a press is on the hub's clock, a record on its machine's.
+ *  WHAT A ROW TAKES BACK: from the message it names (else from right behind the last one kept) up to the row, less what a row before it
+ *  took (`tail`: these records do not reach the file's start, so an anchor that is not among them lies before them). THE HEAL right
+ *  behind a row (the CLI wrote the row, then refused) is a plain explicit row that names a record INSIDE that cut, the manager's own
+ *  rule (`_namesThePendingCut`); any other explicit row heals nothing.
+ *  ONE PRESS IS ONE ROW's, never a healed row's: the row that names its message (written twice, the first makes the cut and the other
+ *  is its twin); a row that names only the last message kept has the
+ *  press whose message lies inside its cut, when it is the only one. The wrapper's record and the CLI's answer speak only behind the
+ *  message they took back. */
+function pressesAmong(records, known, { tail = false } = {}) {
+  const list = Array.isArray(records) ? records : [], asked = new Map(), answers = [], rows = [], moments = new Map();
+  let presses = Array.isArray(known) ? known : [];
+  const text = (u) => typeof u === 'string' && u !== '';
+  list.forEach((r, i) => {
+    if (!r) return;
+    const id = r.type === 'control_response' && r.response ? String(r.response.request_id) : '';
+    if (r.type === 'rewind_out') asked.set(r.request_id, r);
+    else if (r.type === 'last-prompt' && r.rewound === true) {
+      const n = list[i + 1];
+      rows.push({ r, i, heal: n && n.type === 'last-prompt' && n.explicit === true && n.rewound !== true ? n.leafUuid : null, press: null });
+    } else if (id.startsWith(REWIND_REQUEST_PREFIX)) {
+      const out = asked.get(id);
+      presses = withPress(presses, { id, at: out && out.at }, r.response.response);
+      answers.push({ id, i, said: out ? [out, r] : [r] });
+    }
+  });
+  if (!rows.length && !answers.length) return { presses, moments, cuts: [] };
+  // the place of every record a row, a heal or a press names: one more look over the list, only where there is a rewind
+  const names = new Set([...rows.flatMap((w) => [w.r.cutUuid, w.r.leafUuid, w.heal]), ...presses.map((p) => p.target)].filter(text)), where = new Map();
+  list.forEach((r, i) => { if (r && names.has(r.uuid) && !where.has(r.uuid)) where.set(r.uuid, i); });
+  const place = (u) => (where.has(u) ? where.get(u) : -1), cutting = [];
+  const inside = (w, k) => k >= 0 && k < w.i && (w.start >= 0 ? k >= w.start : tail) && !cutting.some((x) => x.i < w.i && (x.start >= 0 ? k >= x.start && k < x.i : tail && k < x.i));
+  for (const w of rows) {
+    const kept = text(w.r.leafUuid) ? place(w.r.leafUuid) : -1;
+    w.start = text(w.r.cutUuid) ? place(w.r.cutUuid) : w.r.leafUuid === null ? 0 : kept < 0 ? -1 : kept + 1;
+    if (!inside(w, place(w.heal))) cutting.push(w);
+  }
+  for (const p of presses) for (const w of cutting.filter((x) => x.r.cutUuid === p.target)) w.press = p;
+  const free = presses.filter((p) => !cutting.some((w) => w.press === p)), fits = (w, p) => inside(w, place(p.target));
+  const own = cutting.filter((w) => !text(w.r.cutUuid)).map((w) => [w, free.filter((p) => fits(w, p))]).filter(([, l]) => l.length === 1);
+  for (const [w, [p]] of own) if (own.filter(([, [q]]) => q === p).length === 1) w.press = p;
+  const told = cutting.filter((w) => w.press).map((w) => ({ i: w.i, record: w.r, press: w.press, row: true }));
+  for (const { record, press } of told) moments.set(record, press);
+  for (const a of answers) {
+    const p = presses.find((x) => x.id === a.id), k = p ? place(p.target) : -1;
+    if (k < 0 || k > a.i) continue;
+    for (const r of a.said) moments.set(r, p);
+    told.push({ i: a.i, record: a.said[a.said.length - 1], press: p });
+  }
+  told.sort((a, b) => a.i - b.i);
+  const makes = new Map();
+  for (const x of told) if (!makes.has(x.press) || (x.row && !makes.get(x.press).row)) makes.set(x.press, x);
+  return { presses, moments, cuts: [...makes.values()].sort((a, b) => a.i - b.i).map((x) => ({ record: x.record, at: x.press.at })) };
+}
+
+module.exports = { REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX, REWIND_LIFE_MS, isPersonPrompt, startsATurn, ofNoRecord, cutOf, withPress, pressesAmong };
