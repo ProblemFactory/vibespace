@@ -220,36 +220,28 @@ function normalizeChatInput(rawText) {
 // only network egress from the sandboxed process is opened, and only when
 // the VibeSpace integration is on (VIBESPACE_API set by the spawner).
 const NET_OPEN = !!process.env.VIBESPACE_API;
+// WHAT EACH PERMISSION MODE IS: src/codex-permission-table.js, the ONE table (主开发 r16113, lane bl-design): what this wrapper sends is what a chat
+// conversation runs under, and the adapter and the page say it from the same rows. A tree without the file starts at the strictest row, never at a guess,
+// and says so in the chat once, at the start (round 617 C1: the mode a person picked still stands on the page, and nothing else would tell why no file changes).
+let noModeTable = '';
+let CP = null; try { CP = require(path.join(__dirname, '..', '..', 'src', 'codex-permission-table.js')); } catch (e) { CP = null; noModeTable = (e && e.code) || 'an error'; log(`the table of the permission modes could not be loaded (${(e && e.code) || 'an error'}): this conversation runs read-only and asks nothing, whatever its mode says`); }
+function permissionRow(approvalPolicy, sandbox) {
+  return { approvalPolicy, sandbox, sandboxPolicy: CP ? CP.codexPolicyOf(sandbox, CP.codexNetworkOf(sandbox, { hubTools: NET_OPEN })) : { type: 'readOnly', networkAccess: NET_OPEN } };
+}
 function resolvePermissionMode(mode) {
-  switch (mode) {
-    case 'read-only':
-      return { approvalPolicy: 'never', sandbox: 'read-only', sandboxPolicy: { type: 'readOnly', networkAccess: NET_OPEN } };
-    case 'safe-yolo':
-      return { approvalPolicy: 'on-failure', sandbox: 'workspace-write', sandboxPolicy: { type: 'workspaceWrite', networkAccess: NET_OPEN } };
-    case 'yolo':
-      return { approvalPolicy: 'never', sandbox: 'danger-full-access', sandboxPolicy: { type: 'dangerFullAccess' } };
-    default:
-      return { approvalPolicy: 'on-request', sandbox: 'workspace-write', sandboxPolicy: { type: 'workspaceWrite', networkAccess: NET_OPEN } };
-  }
+  const row = CP ? CP.codexPermissionOf(mode) : { approval: 'never', sandbox: 'read-only' };
+  return permissionRow(row.approval, row.sandbox);
 }
 
 // THE 「可用工具」 PICK (lane new-session-form): the New Session form's codex sandbox / approval over the mode's default
 // (CODEX_WEBUI_TOOLS_PICK, one JSON row) — judged by the server (src/backend-caps.js toolAllowlistArgs) and re-checked
 // here against the same closed words; anything else leaves the mode's own answer. A live permission change later
 // (setPermissionMode) re-resolves from the mode alone: the user's newer choice wins.
-const PICK_SANDBOX_POLICY = { 'read-only': 'readOnly', 'workspace-write': 'workspaceWrite', 'danger-full-access': 'dangerFullAccess' };
-const PICK_APPROVALS = ['untrusted', 'on-request', 'on-failure', 'never'];
 function withToolsPick(perm, raw) {
   let p = null;
   try { p = raw ? JSON.parse(raw) : null; } catch { p = null; }
-  if (!p || typeof p !== 'object' || Array.isArray(p)) return perm;
-  const out = { ...perm };
-  if (PICK_APPROVALS.includes(p.approval)) out.approvalPolicy = p.approval;
-  if (PICK_SANDBOX_POLICY[p.sandbox]) {
-    out.sandbox = p.sandbox;
-    out.sandboxPolicy = p.sandbox === 'danger-full-access' ? { type: 'dangerFullAccess' } : { type: PICK_SANDBOX_POLICY[p.sandbox], networkAccess: NET_OPEN };
-  }
-  return out;
+  if (!CP || !p || typeof p !== 'object' || Array.isArray(p)) return perm;
+  return permissionRow(CP.CODEX_APPROVALS.includes(p.approval) ? p.approval : perm.approvalPolicy, CP.codexPolicyOf(p.sandbox) ? p.sandbox : perm.sandbox);
 }
 
 function formatToolName(name) {
@@ -380,10 +372,10 @@ const QUEUE_VERBS_SERVED = ['remove', 'steer', 'steer-all', 'reorder', 'edit', '
 
 // THE PERMISSION-BEARING CONFIG KEYS this wrapper reports for the READ-ONLY
 // "where does this rule come from" view (owner ruling 10). Mirrors
-// CODEX_PERMISSION_KEYS in src/permission-rules.js — the wrapper is a SHIPPED
-// SINGLE FILE (it runs on hosts with no checkout, so it cannot require the
-// pure module), which is exactly how the usage scanner drifted twice; the
-// parity is pinned by scripts/test-codex-p2-wrapper.mjs.
+// CODEX_PERMISSION_KEYS in src/permission-rules.js — a list of its own
+// here (written when this file had to run with no checkout beside it), which
+// is exactly how the usage scanner drifted twice; the parity is pinned by
+// scripts/test-codex-p2-wrapper.mjs.
 // WHY THE SESSION'S OWN WRAPPER AND NOT A FRESH CHILD: `config/read` resolves
 // a `sessionFlags` LAYER — the `-c` overrides this session was spawned with.
 // A bounded `codex app-server` child started later cannot see them, so it
@@ -4869,6 +4861,7 @@ async function boot() {
   { const m = /^[^\s\/]+\/(\d+\.\d+\.\d+)(?=[\s(]|$)/.exec(String((init && (init.userAgent || init.user_agent)) || '')); cliVersion = m ? m[1] : null; }
   notify('initialized');
   await startThread();
+  if (noModeTable) emitTaskEvent('mode_table_missing', { why: noModeTable });
   readAccountLimits(false); // surface reset-credit count without user action (fire-and-forget)
   // Baseline queue publish: a RESUMED thread can come back with items already
   // queued, and an empty queue still has to be stated once so a reconnecting

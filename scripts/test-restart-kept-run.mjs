@@ -97,6 +97,12 @@ say('— ① THE KEPT RECORD OF AN END says what the live run said; a page\'s re
   const n = await scene(ASKED, WIDE, 'acceptEdits'), nr = await scene(ASKED, WIDE, 'acceptEdits', memoryOnly);
   ok(n.out.permission === 'acceptEdits', 'a run narrowed while it ran, «allow all» saved from before it began, the hub restarted in between: the mode it was on', n.out);
   ok(nr.out.permission === 'bypassPermissions', 'RED, a hub that asks its memory alone: it comes back WIDER than it ran', nr.out);
+  // WHAT ITS CONVERSATION WAS OPENED WITH goes on from the run the restart names (the page starts anew as the run ends, its record on the way to the disk still: here that record says nothing of it)
+  const LATE = 'return (k && k.meta && k.meta.openedMode) || null;', CARRIED = '(carry && carry.opened) || await openedModeOf(', late = anchored(WC, LATE, 'return null;', 'the record has not landed'), OPENED = { named: '', is: 'plan' };
+  const opened = async (creatorMod) => { const hub = hubOn(folders(), { creatorMod }), x = await start(hub); x.session._permissionMode = 'plan'; x.session._openedMode = OPENED; const y = await over(x, hub, hub); return [y.out.permission, y.session && y.session._openedMode]; };
+  const o1 = await opened(M.load('src/ws-create.js', late, 'record-late')), oRed = await opened(M.load('src/ws-create.js', anchored(late, CARRIED, 'await openedModeOf(', 'the run it names is not asked'), 'record-late-alone'));
+  ok(same(o1, ['plan', OPENED]), 'a conversation opened with no mode named, in the word its program has for that: its restart names that word, and it stays what it was opened with (a key\'s resume is judged by it)', o1);
+  ok(same(oRed, ['plan', { named: 'plan', is: null }]), 'RED, the kept record alone is asked: the word the restart carries passes for a mode somebody named, and the key that opened it is refused', oRed);
 }
 
 say('— ② TAKEN FOR THAT RUN ALONE; anything else is the narrower road, said in the journal');
@@ -289,6 +295,20 @@ say('— ⑤ THE PURE ROWS');
   red('!minted || made < minted)', 'made < minted)', 'no-mint-taken', 'no start named, an id that says none');
   red("  if (!('permissionMode' in meta)) return no('its record does not say what it ran with');", '', 'older-taken', 'one that does not say what it ran with');
   ok(same(RC.keptRunFacts({ ...run, _metaUnread: { sock: 'cw-1' } }), {}), 'a run whose own record the hub could not read: its end keeps no value of it');
+  // …AND NO FIELD OF IT AT ALL, NEVER AN EMPTY ONE (主开发 r16630 (5), r16636 (a)): the unit of a key's resume wrote the same fact as one field that is always there. With both lines, a run whose own
+  // record could not be read keeps it at null, and each reader of a kept record takes «none was named» for «not known»: the restart nobody pressed, and the resume by a key
+  const BREL = 'src/server/boot-restore.js', LREL = 'src/server/resume-line.js', SPREAD = "    ...require('../resume-continuity.js').keptRunFacts(s),";
+  const ended = { backend: 'claude', claudeSessionId: 'c-1', backendSessionId: 'c-1', mode: 'chat', createdAt: OF.at }, unread = { ...ended, _metaUnread: { sock: 'cw-7-1000' } };
+  const told = (s, B = BR, L = RL) => { const meta = B.keptMetaOfSession(s, OF.id), k = RC.keptRunValues(meta, OF); return { field: 'permissionMode' in meta, restart: k.run ? k.run.permission : k.why, resume: L.keptFacts({ meta }).permission }; };
+  const alwaysThere = M.load(BREL, anchored(read(BREL), SPREAD, `    permissionMode: s._permissionMode || null,\n${SPREAD}`, 'one field always there'), 'field-always'), NOT_SAID = 'its record does not say what it ran with';
+  ok(same([told(unread), told(unread, alwaysThere)], [{ field: false, restart: NOT_SAID, resume: null }, { field: true, restart: null, resume: '' }]),
+    'its record has no field for the mode, and each reader of a kept record says «not known»: a restart\'s, and the one a key\'s resume is judged by. RED, one field always there beside what a run that was read gives: both take it that none was named', [told(unread), told(unread, alwaysThere)]);
+  // THE SAME RECORD, TWO QUESTIONS (主开发 r16636 (b)): a run that brought its conversation back with no mode named, and ended before its program said one. A restart asks what that START named: none, and it names
+  // none again, so the program does what it did for that run. A key's resume must be able to say which mode it will run in: nobody read it, so that is not known, never «none was named»
+  const back = { ...ended, _openedMode: { named: null, is: null, unsaid: true } }, first = { ...ended, _openedMode: { named: '', is: null } }, UNSAID = ' && !(m.openedMode && m.openedMode.unsaid)';
+  const oneWord = M.load(LREL, anchored(read(LREL), UNSAID, '', 'unsaid read as none'), 'unsaid-is-none');
+  ok(same([told(back), told(first)].map((t) => [t.restart, t.resume]), [[null, null], [null, '']]) && told(back, BR, oneWord).resume === '',
+    'a run brought back with no mode named whose program had not said one: a restart names none again, a key\'s resume says «not known»; an opening that named none is «none» for both. RED, a reader that takes the first for the second: the key\'s judge would read a mode nobody read', [told(back), told(first), told(back, BR, oneWord)]);
   const SAID = (ask, o = {}, d = {}) => { const c = RC.restartCarry({ backend: 'claude', resumeId: 'c-1', restartOf: { run: 'w-1', states: ['account'], alone: true, ...ask }, ...d }, null, { accounts: true, ...o }); return `${c.loginSaid} ${c.data.accountId || '-'}`; };
   ok(same([SAID({}), SAID({}, {}, { accountId: 'sub-a1' }), SAID({ alone: undefined }), SAID({ states: [] }), SAID({}, { bound: true }), SAID({}, { accounts: false })], ['true subscription', 'false -', 'false -', 'false -', 'false -', 'false -']),
     'this machine\'s own login is laid, and said to be nobody\'s pick, only where nobody pressed, the account is stated and none is named; never for a conversation that lives in one account\'s store, never where the harness has no accounts');

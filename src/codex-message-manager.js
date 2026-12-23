@@ -2433,6 +2433,13 @@ class CodexMessageManager extends MessageWindow {
     if (type === 'queue_changed') return this._processQueueChanged(event, emit);
     if (type === 'queue_op_result') return this._processQueueOpResult(event, emit);
     if (type === 'queue_dropped') return this._processQueueDropped(event, emit); // lane stop-refills-composer: Stop's put-back (the base's one method)
+    // round 617 C1 (lane bl-design): the wrapper could not load the table of permission modes, so what runs is read-only and asks nothing, whatever mode the page
+    // shows. ONE notice at the conversation's start, its words the page's (src/lib/chat-renderers.js modeTableMissingWords, three languages)
+    if (type === 'mode_table_missing') {
+      const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'harness-informational', content: [{ type: 'harness_informational', text: 'This conversation runs read-only, whatever permission mode is shown: VibeSpace could not load its list of Codex permission modes where this conversation runs. Codex asks for nothing and cannot change files. Update or reinstall VibeSpace there, then restart this conversation.', level: 'warning', say: 'mode-table-missing', params: { why: /^[A-Z][A-Z0-9_]{1,39}$/.test(String(event.why)) ? event.why : '' } }] });
+      if (emit) this._emit({ op: 'create', message: msg });
+      return;
+    }
     if (type === 'compact_started') this._refusedTurn = null;   // 主开发 r13556: a compaction is a new attempt (the refusal this card was built for was MET AT ONE)
     if (type === 'queued_input' || type === 'compact_started' || type === 'context_compacted' || type === 'command_applied') {
       const text = type === 'queued_input' ? 'Queued — runs after the current turn'

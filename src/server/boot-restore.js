@@ -157,6 +157,7 @@ const storeWriter = () => require('../store-writer.js').storeWriter();
 function keptMetaOfSession(s, id) {
   return { webuiSessionId: id, backend: s.backend || 'claude', backendSessionId: s.backendSessionId || s.claudeSessionId || null,
     claudeSessionId: s.claudeSessionId || null, name: s.name || '', cwd: s.cwd || '', mode: s.mode || 'terminal', accountId: s._accountId || null,
+    openedMode: s._openedMode || null,   // …beside what it was opened with (r16227 (4): src/resume-line.js openedAs)
     createdAt: s.createdAt || null, host: s.host || null, ...(s._nameExplicit === true ? { nameExplicit: true } : {}),   // THE NAME LADDER: the record says whether its name was GIVEN
     ...require('../resume-continuity.js').keptRunFacts(s),   // 主开发 r16359: what a restart of this very run reads, where this hub is gone by then
     ...forkFactsOf(s) };
@@ -400,6 +401,8 @@ function sessionFromMeta(meta, transportFacts) {
     // Permission mode isn't recoverable from the JSONL (init records are
     // stdout-only) — restore what the session was launched with
     _permissionMode: meta.permissionMode || null,
+    // what it was opened with (src/resume-line.js openedAs); a question still open is closed here: what its program said while the hub was down was heard by nobody
+    _openedMode: meta.openedMode && typeof meta.openedMode === 'object' ? (meta.openedMode.named === '' && typeof meta.openedMode.is !== 'string' ? { ...meta.openedMode, is: '' } : meta.openedMode) : null,
     _effort: meta.effort || null,
     _modelOrigin: meta.modelOrigin || null, _effortOrigin: meta.effortOrigin || null, // B-6b6d: the spawn's model/effort ORIGIN survives a restart (else the panel's honest row degrades to a guess)
     _savedAtStart: meta.savedAtStart && typeof meta.savedAtStart === 'object' ? meta.savedAtStart : null, // 主开发 r15096: what was saved with the conversation as this run began (its restart compares; a record from before: not known)

@@ -172,10 +172,14 @@ answer's `note` says so).
     adds it (Edit… on the key's row in the Vault window; a notice in For you tells the user the same). A mode that window does
     not offer is refused without that way. Or which mode it ran in is not
     known: its record does not say, and its folder's own setting cannot be read, or its harness has none that can be named. Or
-    a sandbox or an approval was picked for it by hand, which goes over every mode (refused even where the pick is the
-    stricter one). The user can always resume it from its window.
-    An OpenCode conversation reports the mode `build` once it runs: a key that allows only the CLI's own setting can open one,
-    and cannot resume it until the user ticks `build`.
+    a sandbox or an approval was picked for it by hand (it goes over every mode) and may be looser than that mode; a stricter
+    one stays with it. The user can always resume it from its window.
+    An OpenCode conversation reports the mode `build` once it runs. Opened with no mode named and still in that mode, it comes
+    back for a key that allows the CLI's own setting; moved to another mode since, or opened by an older VibeSpace, it is
+    judged by the mode it ran in.
+    An Antigravity conversation says its mode only once a turn of it starts. Opened with no mode named, ended, brought back
+    and ended again before it took a turn, it is refused when it is asked for once more: its record does not say what it was
+    opened with. A person can resume it.
   - `store_unread`: the conversation list, or the settings saved for it, did not answer. Ask again in a moment.
   - `resume_failed`: the start itself failed; the answer gives the reason (a signed-out account, no transcript here, …).
   - After each of these refusals a person can still resume it from its window.

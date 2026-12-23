@@ -292,7 +292,7 @@ const CODEX_CHECKPOINTS = Object.freeze({ conversation: true, files: false, gran
 //                  Bash(vibespace-…:*) allow rules every reporting CLI rides (src/agent-tool-rules.js) — those rules
 //                  are kept, and the chip says so.
 //   kind 'sandbox' (codex) — `sandbox` / `approval` = the closed vocabularies of `--sandbox` / `--ask-for-approval`.
-//                  The default is what the permission mode maps to (src/adapters/codex.js resolveCodexPermissionMode);
+//                  The default is what the permission mode maps to (src/codex-permission-table.js codexPermissionOf);
 //                  a pick overrides that half only.
 const CLAUDE_TOOL_ALLOWLIST = Object.freeze({ kind: 'tools', allow: '--allowedTools', deny: '--disallowedTools', tools: Object.freeze(['Read', 'Edit', 'Write', 'Bash', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'NotebookEdit']), keep: Object.freeze(['Bash']) });
 const CODEX_TOOL_ALLOWLIST = Object.freeze({ kind: 'sandbox', sandboxFlag: '--sandbox', approvalFlag: '--ask-for-approval', sandbox: Object.freeze(['read-only', 'workspace-write', 'danger-full-access']), approval: Object.freeze(['untrusted', 'on-request', 'on-failure', 'never']) });

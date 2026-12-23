@@ -19367,4 +19367,5 @@ export default {
   "This window was ended before its program had started; nothing was started.": "这个窗口在程序启动之前就被结束了；没有启动任何程序。",
   "The connection to the machine was lost, and VibeSpace could not make sure that the program in this window ended: it may still run there. Nothing was started again. A conversation still running there is listed in the sidebar: end it there, then resume it.": "与机器的连接中断了，VibeSpace 无法确认这个窗口里的程序是否已经结束：它可能仍在那台机器上运行。没有重新启动任何程序。仍在那里运行的对话会列在侧边栏中：请先在侧边栏中结束它，再恢复。",
   "This window cannot reach its program on the machine any more. A conversation still running there is listed in the sidebar: end it there, then resume it. Anything else left there is ended.": "这个窗口无法再连到那台机器上的程序。仍在那里运行的对话会列在侧边栏中：请先在侧边栏中结束它，再恢复。留在那里的其他程序会被结束。",
+  "This conversation runs read-only, whatever permission mode is shown: VibeSpace could not load its list of Codex permission modes where this conversation runs. Codex asks for nothing and cannot change files. Update or reinstall VibeSpace there, then restart this conversation.": "无论显示的是哪种权限模式，这个对话都以只读方式运行：在它运行的机器上，VibeSpace 没能加载 Codex 的权限模式表。Codex 不会询问，也不能改动文件。请在那台机器上更新或重新安装 VibeSpace，然后重启这个对话。",
 };

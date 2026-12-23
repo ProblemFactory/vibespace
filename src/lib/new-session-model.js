@@ -7,7 +7,7 @@
 //       is the header's Agent | Terminal switch now — always shown, so "terminal used lately" unfolds nothing.)
 //   footerChips(facts) — the run's values as footer chips (each names the row it opens; a folded row's chip is dashed)
 //   createRefusal(facts) — why Create cannot run yet, as a key the form words (null = it can)
-//   toolStates / toolCycle / toolPickOf / codexPreset — the 「可用工具」 row over the harness's own toolAllowlist row
+//   toolStates / toolCycle / toolPickOf — the 「可用工具」 row over the harness's own toolAllowlist row
 //   accountRows(adapters, grains, taskIds, excepts, names) — 「频道」's ticks (judged by THE channel door's rowNames, handed in) (lane new-session-layout-v3-build: the separate
 //       「账号 · 以你的身份」 card is merged into the 频道 row): the channel accounts, ONE list, with what the picked Task
 //       Groups already grant (a group or everyone row ⇒ granted, locked, its 「除了」 drawn); the rest are the ticks a
@@ -122,15 +122,6 @@ export function toolPickOf(row, states = {}) {
   if (states.approval && row.approval.includes(states.approval)) out.approval = states.approval;
   return Object.keys(out).length ? out : null;
 }
-/** What codex's permission mode maps to — the mirror of src/adapters/codex.js resolveCodexPermissionMode (sandbox
- *  available), test-harness-contract compares the two for every mode the form offers. */
-const CODEX_PRESETS = Object.freeze({
-  'read-only': Object.freeze({ sandbox: 'read-only', approval: 'never' }),
-  'safe-yolo': Object.freeze({ sandbox: 'workspace-write', approval: 'on-failure' }),
-  yolo: Object.freeze({ sandbox: 'danger-full-access', approval: 'never' }),
-});
-const CODEX_DEFAULT = Object.freeze({ sandbox: 'workspace-write', approval: 'on-request' });
-export function codexPreset(mode) { return CODEX_PRESETS[mode] || CODEX_DEFAULT; }
 /** The short words a footer chip shows for a pick (`✓Read ✓Edit ✗WebFetch` / `read-only · never`). */
 export function toolChipText(row, pick) {
   if (!row || !pick) return '';

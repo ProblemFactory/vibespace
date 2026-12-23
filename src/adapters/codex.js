@@ -21,6 +21,7 @@ const { turnPreviewOf } = require('../assistant-note.js'); // PURE (B-40f8): THE
 const { userRecordOf, applyPeerOrigin } = require('../message-manager.js'); // lane minimap-person-rows r2 (LAW A′): THE message a claude user record makes — the scan never keeps a ladder of its own
 const { userItemOf } = require('../codex-message-manager.js'); // …and THE message a codex user item makes
 const { capsOf, toolAllowlistArgs } = require('../backend-caps');   // responseStyle enum — the ONE list, never a second copy here; the 「可用工具」 pick's PURE rule
+const { codexModeOf, codexPermissionOf, codexNetworkOf, codexPolicyOf, codexBareModeOf } = require('../codex-permission-table.js');   // PURE: what each permission mode is — the chat wrapper and the page read the same
 const { codexWindowTokens } = require('../harness-settings.js');   // B-e670: THE one reader of codex.contextWindow's stored string (a number of tokens, or null)
 
 const CODEX_SESSIONS_DIR = path.join(os.homedir(), '.codex', 'sessions');
@@ -43,59 +44,30 @@ function pushCodexConfigOverride(args, key, value) {
 /** THE 「可用工具」 PICK OVER THE MODE (lane new-session-form): `pick` = toolAllowlistArgs' answer for codex — its sandbox
  *  and/or approval replace the mode's own (the rest of the resolved row stands). A DEGRADED row (no codex-linux-sandbox
  *  here) keeps its forced danger-full-access: a sandbox pick there would promise what the machine cannot enforce. */
-const PICK_SANDBOX_POLICY = Object.freeze({ 'read-only': 'readOnly', 'workspace-write': 'workspaceWrite', 'danger-full-access': 'dangerFullAccess' });
 function withCodexToolPick(resolved, pick) {
   if (!pick || !pick.dirty) return resolved;
   const out = { ...resolved };
   if (pick.approval) out.approvalPolicy = pick.approval;
-  if (pick.sandbox && !resolved.degraded) { out.sandbox = pick.sandbox; out.sandboxPolicy = { type: PICK_SANDBOX_POLICY[pick.sandbox] }; }
+  if (pick.sandbox && !resolved.degraded) { out.sandbox = pick.sandbox; out.sandboxPolicy = codexPolicyOf(pick.sandbox); }
   out.toolPick = { ...(pick.approval ? { approval: pick.approval } : {}), ...(pick.sandbox && !resolved.degraded ? { sandbox: pick.sandbox } : {}) };
   return out;
 }
 
 function resolveCodexPermissionMode(mode = 'default', { sandboxSupported = true } = {}) {
-  if (!sandboxSupported && mode !== 'yolo') {
+  const { approval, sandbox } = codexPermissionOf(mode);
+  if (!sandboxSupported && mode !== 'yolo') {   // this machine has no codex-linux-sandbox: a terminal runs without a fence, and asks (a read-only word cannot be kept)
+    const kept = codexBareModeOf(mode);
     return {
-      permissionMode: mode === 'read-only' ? 'default' : mode,
+      permissionMode: kept,
       requestedPermissionMode: mode,
-      approvalPolicy: mode === 'safe-yolo' ? 'on-failure' : 'on-request',
+      approvalPolicy: codexPermissionOf(kept).approval,
       sandbox: 'danger-full-access',
-      sandboxPolicy: { type: 'dangerFullAccess' },
+      sandboxPolicy: codexPolicyOf('danger-full-access'),
       degraded: true,
       degradedReason: 'codex-linux-sandbox executable not found',
     };
   }
-
-  switch (mode) {
-    case 'read-only':
-      return {
-        permissionMode: 'read-only',
-        approvalPolicy: 'never',
-        sandbox: 'read-only',
-        sandboxPolicy: { type: 'readOnly' },
-      };
-    case 'safe-yolo':
-      return {
-        permissionMode: 'safe-yolo',
-        approvalPolicy: 'on-failure',
-        sandbox: 'workspace-write',
-        sandboxPolicy: { type: 'workspaceWrite' },
-      };
-    case 'yolo':
-      return {
-        permissionMode: 'yolo',
-        approvalPolicy: 'never',
-        sandbox: 'danger-full-access',
-        sandboxPolicy: { type: 'dangerFullAccess' },
-      };
-    default:
-      return {
-        permissionMode: 'default',
-        approvalPolicy: 'on-request',
-        sandbox: 'workspace-write',
-        sandboxPolicy: { type: 'workspaceWrite' },
-      };
-  }
+  return { permissionMode: codexModeOf(mode), approvalPolicy: approval, sandbox, sandboxPolicy: codexPolicyOf(sandbox) };
 }
 
 function _walkJsonlFiles(rootDir) {
@@ -2919,7 +2891,7 @@ class CodexAdapter extends BackendAdapter {
     // Terminal twin of the chat wrapper's networkAccess (2.369.17): the
     // vibespace-* tools on PATH POST to loopback, which codex's sandbox
     // blocks by default. Filesystem policy stays workspace-write.
-    if (resolvedPermission.sandbox === 'workspace-write') commonArgs.push('-c', 'sandbox_workspace_write.network_access=true'); // bare TOML boolean — the quoted form is a string
+    if (resolvedPermission.sandbox !== 'danger-full-access' && codexNetworkOf(resolvedPermission.sandbox, { terminal: true })) commonArgs.push('-c', 'sandbox_workspace_write.network_access=true'); // bare TOML boolean — the quoted form is a string
     commonArgs.push(...windowArgs);
     if (extraArgs.length) commonArgs.push(...extraArgs);
 

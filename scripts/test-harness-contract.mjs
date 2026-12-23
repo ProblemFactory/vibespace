@@ -766,7 +766,6 @@ console.log('— toolAllowlist caps (the New Session form\'s 可用工具 row)')
 {
   const { toolAllowlistCaps, toolAllowlistArgs } = require(path.join(REPO, 'src/backend-caps.js'));
   const { toolAllowlistFor, toolAllowlistArgs: clientToolArgs } = await import(path.join(REPO, 'src/lib/agent-meta.js'));
-  const NSM = await import(path.join(REPO, 'src/lib/new-session-model.js'));
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const shapeOk = (r) => r === null || (!!r && (r.kind === 'tools'
     ? Array.isArray(r.tools) && r.tools.length > 0 && Array.isArray(r.keep) && r.keep.every((k) => r.tools.includes(k)) && /^--/.test(r.allow) && /^--/.test(r.deny)
@@ -824,12 +823,12 @@ console.log('— toolAllowlist caps (the New Session form\'s 可用工具 row)')
   ok(degraded.args[degraded.args.indexOf('--sandbox') + 1] === 'danger-full-access' && degraded.args[degraded.args.indexOf('--ask-for-approval') + 1] === 'never', 'a machine without codex-linux-sandbox keeps its forced danger-full-access (a sandbox pick there would promise what it cannot enforce); the approval half still applies');
   const wrap = fs.readFileSync(path.join(REPO, 'data/bin/codex-chat-wrapper.js'), 'utf8');
   ok(gateOf(/let currentPermission = withToolsPick\(resolvePermissionMode\(permissionMode\), process\.env\.CODEX_WEBUI_TOOLS_PICK \|\| ''\);/.test(wrap))
-    && gateOf(/const PICK_APPROVALS = \['untrusted', 'on-request', 'on-failure', 'never'\];/.test(wrap)) && verdictOf(same(capsOf('codex').toolAllowlist.approval, ['untrusted', 'on-request', 'on-failure', 'never'])),
+    && gateOf(/CP\.CODEX_APPROVALS\.includes\(p\.approval\)/.test(wrap)) && verdictOf(same(capsOf('codex').toolAllowlist.approval, require(path.join(REPO, 'src/codex-permission-table.js')).CODEX_APPROVALS)),
     'the codex chat wrapper applies the pick at start, re-checked against the row\'s own approval words');
-  // the form's preset mirror = what the adapter really resolves for every mode the dialog offers
+  // what the form draws as a mode's own (the one table, src/codex-permission-table.js) = what the adapter really resolves for every mode the dialog offers
   for (const mode of ['', 'read-only', 'safe-yolo', 'yolo']) {
     const p = codex.buildSessionArgs({ cwd: '/tmp', mode: 'terminal', permissionMode: mode, settings: {} }).permission;
-    ok(verdictOf(same(NSM.codexPreset(mode), { sandbox: p.sandbox, approval: p.approvalPolicy })), `the form's codex default for mode «${mode || 'default'}» is resolveCodexPermissionMode's (${p.sandbox} · ${p.approvalPolicy})`);
+    ok(verdictOf(same(require(path.join(REPO, 'src/codex-permission-table.js')).codexPermissionOf(mode), { approval: p.approvalPolicy, sandbox: p.sandbox })), `the form's codex default for mode «${mode || 'default'}» is resolveCodexPermissionMode's (${p.sandbox} · ${p.approvalPolicy})`);
   }
   // the client row gates on the CAPS ROW, never an id
   const formSrc = fs.readFileSync(path.join(REPO, 'src/lib/new-session-form.js'), 'utf8');

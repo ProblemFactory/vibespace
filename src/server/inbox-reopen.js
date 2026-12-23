@@ -98,9 +98,10 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     // A KEY'S RESUME (主开发 r16199 M1) starts in the mode the key's limits judged — never the gear's or the instance's setting — and without the instance's extra
     // arguments: a «skip every question» flag among them goes before any mode, and no opening of a key carries them. A person's reopen has no `judged`
     if (judged) {
-      // …and a sandbox or an approval a person picked by hand for it goes over EVERY mode (Codex): the mode judged is then not what runs, so it is refused, never dropped
+      // …and a sandbox or an approval a person picked by hand for it goes over EVERY mode (Codex, the one harness of that kind): it rides where it keeps within the mode judged
+      // (r16227 (3)); a looser one would run in place of what was judged, so it is refused, never dropped
       const tp = require('../backend-caps.js').toolAllowlistArgs({ backend: conv.backend, pick: spec.data.tools });
-      if (tp.kind === 'sandbox' && tp.dirty) return { ok: false, code: 'permission_not_allowed', why: `its sandbox or its approvals were picked by hand (${[tp.sandbox, tp.approval].filter(Boolean).join(', ')}), and that goes over any permission mode` };
+      if (tp.kind === 'sandbox' && tp.dirty && !require('../codex-permission-table.js').codexPickWithin(judged.permission, tp)) return { ok: false, code: 'permission_not_allowed', why: `its sandbox or its approvals were picked by hand (${[tp.sandbox, tp.approval].filter(Boolean).join(', ')}), and that may be looser than the permission mode ${judged.permission || 'default'} it would come back in` };
       spec.data.permissionMode = judged.permission || undefined; spec.data.extraArgs = undefined;
     }
     const sock = headlessCreator(by, byKey);

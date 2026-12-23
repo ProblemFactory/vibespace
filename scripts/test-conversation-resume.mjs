@@ -28,6 +28,7 @@
 //   ⑥ the wiring: the line's road and boot gate, the harness rows, the scope row (not billed), the CLI verb, and no spend in the verb's road
 import path from 'node:path';
 import fs from 'node:fs';
+import os from 'node:os';
 import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
@@ -427,6 +428,28 @@ console.log('— ⑦ THE RECORD OF THE LAST END, READ (a real boot-restore; the 
     const v = require(path.join(REPO, 'src/resume-line.js')).resumeVerdict({ ...F, archived: false }, harnessRowOf(capsOf('codex')));
     ok(facts.goalStated === true && !!rec && rec.meta.endFacts.goalStatus === 'active' && F.goal === 'active' && !v.ok && v.code === 'goal_active',
       '⑦ THE SHARED LEG: a sidecar holding a goal and no status ⇒ piece 3\'s writer keeps goalStatus active ⇒ this reader reads ACTIVE ⇒ refused goal_active on codex', { facts, endFacts: rec && rec.meta.endFacts, F: F.goal, v });
+  }
+  // WHAT IT WAS OPENED WITH (主开发 r16227 (4)): the real record writer and reader, a restart's rebuild, and the create's own look
+  {
+    const d = path.join(DIR, 'opened'), META = path.join(d, 'meta'), BUF = path.join(d, 'buffers'), SOCK = path.join(d, 'sockets'); for (const x of [META, BUF, SOCK]) fs.mkdirSync(x, { recursive: true });
+    const br = BRm.create({ rootDir: d, PORT: 0, BUFFERS_DIR: BUF, META_DIR: META, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '', activeSessions: new Map(), sessionCounterRef: { value: 0 }, attachToDtach: () => { }, setupSessionPty: () => { },
+      readSessionMeta: () => ({}), writeSessionMeta: () => { }, deleteSessionMeta: () => { }, broadcastToSession: () => { }, broadcastActiveSessions: () => { }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => { } });
+    const FACT = { named: '', is: 'build' }, WSF = 'src/ws-create.js', wsSrc = fs.readFileSync(path.join(REPO, WSF), 'utf8'), OLD = '(k && k.meta && k.meta.openedMode) || null', wsRed = wsSrc.split(OLD);
+    const live = (id, fact) => ({ backend: 'codex', backendSessionId: id, mode: 'chat', cwd: '/w/proj', host: null, _permissionMode: 'build', _openedMode: fact });
+    const keep = (n, id, fact) => quietly(() => br.keepEnded(`cw-${n}-1793700000000`, BRm.keptMetaOfSession(live(id, fact), `sess-${n}-1793700000000`), { kind: 'person', actorId: null, name: null }, null));
+    plantTranscript('codex', 'thr-opened'); plantTranscript('codex', 'thr-older'); await keep(8, 'thr-opened', FACT); await keep(9, 'thr-older', undefined);
+    const asked = async (mod) => { const one = (id, sessions = []) => mod.openedModeOf({ backend: 'codex', id, activeSessions: new Map(sessions.map((s, i) => [`s-${i}`, s])) }); return JSON.stringify([await one('thr-opened'), await one('thr-older'), await one('thr-nobody'), await one('thr-opened', [live('thr-opened', { named: 'plan', is: null })]), await one('thr-opened', [live('thr-else', { named: 'plan', is: null })])]); };
+    const now = await asked(require(path.join(REPO, WSF))), red = wsRed.length === 2 ? await asked(mutantCopies('conv-opened', REPO).load(WSF, wsRed.join('null'), 'record-unread')) : 'NO ANCHOR';
+    const facts = ['thr-opened', 'thr-older'].map(async (id) => RL.keptFacts(await br.keptRecordOf(`codex:${id}`), null).openedIn), kf2 = await Promise.all(facts), kfMoved = RL.keptFacts({ sockFile: 'cw-1-1', meta: { permissionMode: 'plan', openedMode: FACT } }, null).openedIn;
+    ok(now === JSON.stringify([FACT, null, null, { named: 'plan', is: null }, FACT]) && red === JSON.stringify([null, null, null, { named: 'plan', is: null }, null]), '⑦ what a conversation was opened with: from its live session, else from its ended record as the real writer kept it; an older record and an unknown id say nothing (RED: the record unread, a resume after its end knows no opening)', { now, red });
+    // a restart while the question was open: opened with none named, switched, the hub down before it heard either, and only then the start's own record
+    const P = require(path.join(REPO, 'src/resume-line.js')), BRF = 'src/server/boot-restore.js', brSrc = fs.readFileSync(path.join(REPO, BRF), 'utf8'), lift = (src) => { const m = /\nfunction sessionFromMeta\(meta, transportFacts\) \{[\s\S]*?\n\}\n/.exec(src); return m ? new Function('os', 'poolPinFromMeta', 'restoreMarks', 'BUILD_VERSION', 'restoredForkSource', `${m[0]}\nreturn sessionFromMeta;`)(os, () => null, () => ({}), '0', () => null) : null; };
+    const back = (make, fact) => (make ? make({ backend: 'antigravity', openedMode: fact }, {})._openedMode : 'NO FUNCTION'), after = (make) => { const f = P.openedSaid(back(make, { named: '', is: null }), 'bypassPermissions', true); return P.openedIn(f, 'bypassPermissions'); };
+    const CLOSED = "typeof meta.openedMode.is !== 'string' ? { ...meta.openedMode, is: '' } :", brRed = brSrc.split(CLOSED), was = lift(brSrc), kept5 = [FACT, { named: 'plan', is: null }, { named: null, is: null, unsaid: true }, null].map((f) => JSON.stringify(back(was, f)) === JSON.stringify(f)), restRed = brRed.length === 2 ? after(lift(brRed.join('false ? null :'))) : 'NO ANCHOR';
+    ok(after(was) === '' && kept5.every(Boolean) && restRed === 'bypassPermissions', '⑦ a restart closes a question still open, and changes no other opening (RED: a mode picked while the hub was down passes for the opening\'s own word)', { now: after(was), kept5, restRed });
+    const dumb = P.openedSaid({ named: '', is: 'build', unsaid: true }, '', false), said = P.openedSaid({ named: '', is: 'build', unsaid: true }, 'build', false);
+    ok(dumb.unsaid === true && said.unsaid === undefined && said.is === 'build', '⑦ a change that names no mode does not say which one it is in', { dumb, said });
+    ok(JSON.stringify([kf2, kfMoved]) === '[["build",""],""]', '⑦ the kept facts say the opening\'s own word only where the record names the opening and the mode is still that one', { kf2, kfMoved });
   }
   // a RESTART's record: the wrapper's sidecar states its queue only with the read's mark (queueReadAt)
   const R = readerWorld();

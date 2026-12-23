@@ -983,16 +983,18 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
    *  next start (`saved`: their own resume starts in it; no time is kept with the pick, so any pick counts), else the mode it RAN in, as its kept record says it
    *  (`ranIn`), else its folder's own setting, read anew. → { ok: true, mode } (null: another harness's own) | a named refusal: a mode outside the list
    *  (`missing`: that mode; ticking it cures the refusal), or one nobody can tell (no record, a folder on another machine). The start names it, so what is judged is what runs.
-   *  `ranIn`: '' = the record says it ran with none named; null = the record says nothing of it. `builtIn`: the harness's word for its own mode, null = it has none;
+   *  `ranIn`: '' = the record says it ran with none named; null = the record says nothing of it. `openedIn`: its program's own word for «none named» at its opening, where nobody
+   *  moved it since: it is judged as that opening was, so a key that may open one may bring it back. `builtIn`: the harness's word for its own mode, null = it has none;
    *  `builtInAlso`: its program's other word for it. `offered(mode)`: does the limits form offer it (one it does not is named, and no tick is promised). `folderLate`: the conversation list did not answer, so the folder is not known YET */
-  async function reopenMode(k, { backend = 'claude', ranIn = null, saved = null, builtIn = null, builtInAlso = null, offered = () => true, cwd = null, hostId = null, folderLate = false } = {}) {
+  async function reopenMode(k, { backend = 'claude', ranIn = null, saved = null, builtIn = null, builtInAlso = null, offered = () => true, openedIn = '', cwd = null, hostId = null, folderLate = false } = {}) {
     const L = A.limitsOf(k.limits) || A.limitsOf(A.DEFAULT_LIMITS), allows = `this key allows ${L.permissionModes.join(', ') || 'none'}`;
     const no = (why, missing = null, said = `; ${allows}`) => named(A.LIMIT_CODES.permissionModes, `${why}${said}. ${missing && offered(missing) ? `The owner adds ${missing} with Edit… on the key's row in the Vault window, or a` : 'A'} person can resume it from its window`,
       { field: 'permissionModes', ...(missing ? { missing } : {}) });
     const word = (v) => { const m = typeof v === 'string' ? v.trim().slice(0, 80) : ''; return m && builtIn && m === builtInAlso ? builtIn : m; };
-    const pick = word(saved), ran = word(ranIn);
-    if (pick) return L.permissionModes.includes(pick) ? { ok: true, mode: pick } : no(`a person picked the permission mode ${pick} for its next start`, pick);
-    if (ran) return L.permissionModes.includes(ran) ? { ok: true, mode: ran } : no(`it ran in the permission mode ${ran}`, ran);
+    const pick = word(saved), ran = word(ranIn) || openedIn;
+    if (pick) return L.permissionModes.includes(pick) || (pick === openedIn && L.permissionModes.includes(A.HARNESS_DEFAULT)) ? { ok: true, mode: pick } : no(`a person picked the permission mode ${pick} for its next start`, pick);
+    // (still as opened: the start names the opening's own word all the same, for OpenCode would bring it back in the mode of its last MESSAGE, which may be another)
+    if (ran) return L.permissionModes.includes(ran) || (openedIn && L.permissionModes.includes(A.HARNESS_DEFAULT)) ? { ok: true, mode: ran } : openedIn ? no('it runs in its harness\'s own permission mode', A.HARNESS_DEFAULT) : no(`it ran in the permission mode ${ran}`, ran);
     if (typeof openFacts.permissionDefault !== 'function') return no('the permission mode it ran in is not known');
     const here = !!cwd && !hostId, own = await folderMode(k, here ? String(cwd) : '', backend);
     const unsaid = 'its record does not say which permission mode it ran in';

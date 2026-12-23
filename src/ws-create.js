@@ -31,7 +31,7 @@ const { clientCaps } = require('./server/session-broadcast.js');   // C3 (r8894)
 const SPRI = require('./server/spawn-priority.js'); // B-460d: the start's CPU priority — a local conversation starts below the hub (nice +5 on the line itself)
 const { pipePtyShim } = require('./pty-duck'); // B-ae4b: the R6 pipe duck holds a listener SET (the liveness stamp + the consumer)
 const { writerSweepOpts, forkChainEnvAsync } = require('./resume-store'); // descriptor store hooks (writerSweep / forkChain), no id branch
-const { lockCaptureWanted, captureLockId, captureForkProof, armLockCapture, adoptCapturedId, forkSourceOf, liveForkPending } = require('./claude-lock-capture'); // the ONE local lock capture (create + boot re-arm; a terminal fork included; the witness is the wrapper's pid, 2026-09-25)
+const { lockCaptureWanted, captureLockId, captureForkProof, armLockCapture, adoptCapturedId, forkSourceOf, liveForkPending, addressableId } = require('./claude-lock-capture'); // the ONE local lock capture (create + boot re-arm; a terminal fork included; the witness is the wrapper's pid, 2026-09-25)
 const { readPpid } = require('./cli-identity');
 const { resumeSpawnPick, applyOriginHint, continuityLogLine } = require('./resume-continuity');
 const { restartCarry, restartLine, savedAtStart } = require('./resume-continuity');   // 主开发 r15027: what a restart carries of the run it ended (r15096: what was saved with the conversation as a run began)
@@ -528,6 +528,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               if (Array.isArray(hs) && hs.length === 0) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-holder-unknown', resumeId: data.resumeId, pool: boundResume, i18n: { key: i18nKey("No account's store on this machine holds this conversation — it is not resumed on another account.") }, message: 'no account\'s store on this machine holds this conversation — it is not resumed on another account' })); break; }
             }
           }
+          const openedBefore = data.resume && data.resumeId ? (carry && carry.opened) || await openedModeOf({ backend, id: data.resumeId, activeSessions }) : null;   // …a restart: as the run it names has it, whose record may be on its way to the disk still
           if (data.resume && data.resumeId && !data.hostId && !data.accountId && !data.fork) {
             let held = null;
             try { held = await require('./routes/sessions').heldAccountOfNow(backend, data.resumeId, { accounts }); } catch { held = null; }   // B-a5a4 (3): before the first sweep too
@@ -1466,6 +1467,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // are stdout-only) — remember what this session was started with
             // so attach can restore the status bar immediately
             _permissionMode: data.permissionMode || null,
+            _openedMode: require('./resume-line.js').openedAs({ named: data.permissionMode, again: !!(data.resume && data.resumeId), prior: openedBefore }),   // …beside what its conversation was OPENED with (r16227 (4)): a key's resume is judged as that opening was
             // Effort is never reported back by claude — remember the commanded
             // value (spawn flag now, set-effort later) for the status bar
             _effort: data.effort || null,
@@ -2328,6 +2330,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             agentNickname: session.agentNickname,
             parentThreadId: session.parentThreadId,
             permissionMode: session._permissionMode || null,
+            openedMode: session._openedMode || null,
             effort: session._effort || null,
             modelOrigin: session._modelOrigin || null, // B-6b6d: which fact the spawn's model/effort came from — a restart must not turn an honest
             effortOrigin: session._effortOrigin || null, // "this conversation's own value" row into a guess
@@ -2482,6 +2485,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 forkedFrom: session.forkedFrom || null,
                 copiedFrom: session.copiedFrom || null,   // row B-98ea unit 3 M3 (src/copied-from.js)
                 permissionMode: session._permissionMode || null,
+                openedMode: session._openedMode || null,
                 effort: session._effort || null,
                 modelOrigin: session._modelOrigin || null,
                 effortOrigin: session._effortOrigin || null,
@@ -2660,6 +2664,12 @@ function sandboxFactNow(hosts, hostId) {
 // durable (a resume that starts later reads that row at the account seam and is refused by name), so no resume and no move overlap
 let liveInFlight = null;
 function resumeInFlight(backend, id, hostId = '') { return !!liveInFlight && liveInFlight.has(`${backend}|${hostId || ''}|${id}`); }
+/** WHAT THE CONVERSATION A START RESUMES OR FORKS WAS OPENED WITH (r16227 (4), src/resume-line.js openedAs): its live session's fact (a fork's source may run), else its kept
+ *  record's (it stands until the resumed one ended a turn well); null = not known */
+async function openedModeOf({ backend, id, activeSessions }) {
+  for (const s of activeSessions.values()) if (s && (s.backend || 'claude') === backend && addressableId(s) === id) return s._openedMode || null;
+  try { const k = await require('./server/boot-restore.js').keptRecordOf(`${backend}:${id}`); return (k && k.meta && k.meta.openedMode) || null; } catch { return null; }
+}
 // 主开发 r13426 / r13429 (lane lg-providers): WHO MINTS THIS REQUEST's FORK, as the hub reads it — forkMinterOf over this hub's caps
 // row, the mode as the create reads it (chat, else terminal) and the request's machine; the store's mint only where the harness's
 // descriptor states the function. Reads the caps rows and the harness registry: 'adapter' | 'store' | null
@@ -2689,4 +2699,4 @@ function forkRefusalOf(data, backend, machine = null) {
   return said(i18nKey('This {agent} conversation cannot be forked here.'), { agent });
 }
 
-module.exports = { createWsCreateHandler, resumePoolPin, sandboxFactNow, resumeInFlight, forkRefusalOf, forkMinterHere };
+module.exports = { createWsCreateHandler, resumePoolPin, sandboxFactNow, resumeInFlight, forkRefusalOf, forkMinterHere, openedModeOf };

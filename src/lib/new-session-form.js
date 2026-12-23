@@ -44,8 +44,9 @@ import { archivedNamed } from './task-delete-words.js'; // row B-96a4: an archiv
 import * as GM from '../grant-model.js'; // THE grant model (admits) — the key ticks never judge membership by themselves
 import { openVaultWindow } from './vault-window.js';
 import { withCreateAccess } from '../new-session-spec.js';
+import { codexPermissionOf } from '../codex-permission-table.js'; // PURE: what each Codex mode is, as the adapter and the chat wrapper read it
 import { pendingBindVerdict } from './fork-groups.js'; // PURE: the task binds' rule — the session's OWN id, once announced
-import { FOLD_ROWS, unfoldReasons, foldPlan, footerChips, createRefusal, toolCycle, toolPickOf, codexPreset, toolChipText, accountRows, unknownSplit, chanCardShape, keyRows, keyTicksToWrite, lineageOf, liveGroupIds, vanishedTicks, toggleGroup, groupReach, resourceSummary, nameHint, folderOnOpen, folderOnGroups, folderOnEdit, folderOnCommit, folderOnLeave, folderShows } from './new-session-model.js';
+import { FOLD_ROWS, unfoldReasons, foldPlan, footerChips, createRefusal, toolCycle, toolPickOf, toolChipText, accountRows, unknownSplit, chanCardShape, keyRows, keyTicksToWrite, lineageOf, liveGroupIds, vanishedTicks, toggleGroup, groupReach, resourceSummary, nameHint, folderOnOpen, folderOnGroups, folderOnEdit, folderOnCommit, folderOnLeave, folderShows } from './new-session-model.js';
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
 
 const FOLD_KEY = 'vs.newSession.moreOpen';   // a per-device UI pref: '1' = the fold is open
@@ -343,7 +344,7 @@ export function installNewSessionForm(App) {
         ${warn.map((w) => `<div class="ns-tool-warn">${escHtml(w)}</div>`).join('')}`;
       return;
     }
-    const preset = codexPreset(perm);
+    const preset = codexPermissionOf(perm);
     const sb = st.sandbox || preset.sandbox, ap = st.approval || preset.approval;
     const seg2 = (k, vals, cur, def) => `<span class="ns-seg ns-small" role="group" aria-label="${escHtml(k === 'sandbox' ? t('Sandbox') : t('Approval'))}">${vals.map((v) => `<button type="button" class="${v === cur ? 'on' : ''}" data-codex="${k}" data-v="${escHtml(v)}" aria-pressed="${v === cur}" title="${v === def ? escHtml(t('the permission mode’s default')) : ''}">${escHtml(v)}${v === def ? `<i>${escHtml(t('·default'))}</i>` : ''}</button>`).join('')}</span>`;
     const full = toolAllowlistArgs({ backend: be, pick: { sandbox: sb, approval: ap } });
@@ -366,7 +367,7 @@ export function installNewSessionForm(App) {
     const cx = e.target.closest('[data-codex]');
     if (cx) {
       const k = cx.dataset.codex, v = cx.dataset.v;
-      const preset = codexPreset($('input-permission')?.value || '');
+      const preset = codexPermissionOf($('input-permission')?.value || '');
       if (v === preset[k]) delete this._ns.tools[k]; else this._ns.tools[k] = v;   // the mode's own value is no pick
       this._nsRender();
     }

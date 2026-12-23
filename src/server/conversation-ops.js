@@ -123,6 +123,7 @@ function renameSession(deps, data) {
       agentNickname: session.agentNickname || '',
       parentThreadId: session.parentThreadId || null,
       permissionMode: session._permissionMode || null,
+      openedMode: session._openedMode || null,
       effort: session._effort || null,
       ...(PICKS.owes(session) ? { picks: session._picks } : {}),   // 主开发 r15027: the name the conversation owes itself is in its record too (one that landed is marked there by its own writer, below)
       createdAt: session.createdAt,
@@ -967,7 +968,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       if (!at.cwd) { try { const l = await listedRow(d.sessionKey); folderLate = !l || l.answered !== true; if (l && l.row) at = { cwd: l.row.cwd || null, hostId: at.hostId || l.row.hostId || l.row.host || null }; else if (!folderLate && facts && facts.kept === false) return { ok: false, code: 'not_found', why: NO_SUCH, noticeName: args.target || null }; } catch { folderLate = true; } }   // (no record and no row: deadOf answers for any id, a mistyped one too — nothing the owner could do about its mode)
       let saved = null; try { saved = savedModeOf(d.sessionKey) || null; } catch (e) { return { ok: false, code: 'store_unread', why: `the settings a person saved for it could not be read (${String((e && e.message) || e).slice(0, 160)}); ask again once they are`, noticeName: label }; }
       const own = specTables().byBackend[backend] || {};
-      const mode = typeof ctx.reopenMode === 'function' ? await ctx.reopenMode({ backend, ranIn: facts && typeof facts.permission === 'string' ? facts.permission : null, saved, builtIn: own.permissionBuiltIn || null, builtInAlso: own.permissionBuiltInAlso || null, offered: (m) => modeLabelOf(m) !== null, folderLate, ...at }) : { ok: false, code: 'not_ready', why: 'this key\'s limits cannot be judged here' };
+      const mode = typeof ctx.reopenMode === 'function' ? await ctx.reopenMode({ backend, ranIn: facts && typeof facts.permission === 'string' ? facts.permission : null, openedIn: (facts && facts.openedIn) || '', saved, builtIn: own.permissionBuiltIn || null, builtInAlso: own.permissionBuiltInAlso || null, offered: (m) => modeLabelOf(m) !== null, folderLate, ...at }) : { ok: false, code: 'not_ready', why: 'this key\'s limits cannot be judged here' };
       if (!mode || !mode.ok) return { ok: false, code: (mode && mode.code) || 'permission_not_allowed', why: (mode && mode.why) || 'its permission mode could not be judged', ...(mode && mode.field ? { field: mode.field } : {}), ...(mode && mode.missing ? { missing: { mode: mode.missing, label: modeLabelOf(mode.missing) } } : {}), noticeName: label };
       const q = resumeLine.submit({ target: d.sessionKey, by: ctx.keyId, payload: { cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || null, actBy: `automation:${ctx.keyId}`, judged: { permission: mode.mode || null }, byKey: true } });
       if (!q.ok) return { ok: false, code: q.code, why: `${q.count} of this key's resumes wait their turn — ask again once one of them has started (conversations status names it live)`, count: q.count, noticeName: label };

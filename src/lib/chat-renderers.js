@@ -189,6 +189,12 @@ function writesLostWords(p) {
   return { text: what + ' ' + door, title: t('Harness message · {level}', { level: 'warning' }) + (code ? ' · ' + code : '') + (lost.length ? ' · ' + lost.join(', ') : '') };
 }
 
+/** Round 617 C1 (lane bl-design): Codex's chat wrapper could not load the table of permission modes (src/codex-permission-table.js): what really runs, and the
+ *  door, in our words; the error's code rides the hover. */
+function modeTableMissingWords(p) {
+  return { text: t('This conversation runs read-only, whatever permission mode is shown: VibeSpace could not load its list of Codex permission modes where this conversation runs. Codex asks for nothing and cannot change files. Update or reinstall VibeSpace there, then restart this conversation.'), title: String(p.why || '') };
+}
+
 function memoryBase(fp) {
   return fp && isAgentMemoryPath(fp) ? fp.split('/').pop() : null;
 }
@@ -2287,7 +2293,7 @@ class ChatRenderers {
         : b.say === 'per-turn-effort-off' ? escHtml(t('The API stopped taking the effort per turn — from now on, changing the effort rewrites the prompt cache (its next request pays the full cache write)'))
         : b.say === 'record-not-read' ? escHtml(t('A record of {mib} MiB is not shown here: it is too large to read. The messages before and after it are shown.', { mib: p.mib == null ? '?' : String(p.mib) }))
         : b.say === 'earlier-not-here' ? escHtml(earlierNotHereWords(p)) : null;   // B-8dcf ① · 主开发 r9142 (2): a record past the line bound
-      const auto = b.say === 'bypass-auto-allow' ? bypassLineWords(p) : b.say === 'attachments-missing' ? attachmentsMissingWords(p) : b.say === 'writes-lost' ? writesLostWords(p) : null; // lane bypass-no-prompts · lane record-oracle-2-1-296 · lane cli-2-1-319-records
+      const auto = b.say === 'bypass-auto-allow' ? bypassLineWords(p) : b.say === 'attachments-missing' ? attachmentsMissingWords(p) : b.say === 'writes-lost' ? writesLostWords(p) : b.say === 'mode-table-missing' ? modeTableMissingWords(p) : null; // lane bypass-no-prompts · lane record-oracle-2-1-296 · lane cli-2-1-319-records
       el.innerHTML = `<span class="chat-system-text" title="${escHtml(auto ? auto.title : t('Harness message · {level}', { level: lv }))}">${lv === 'warning' ? UI_ICONS.alert : UI_ICONS.info || ''} ${ours ?? (auto ? escHtml(auto.text) : escHtml(b.text || ''))}</span>`;
       return { el, sideEffect: null };
     }

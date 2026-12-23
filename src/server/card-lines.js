@@ -393,6 +393,7 @@ const SESSION_NO_CARD = [
   ["_oatRoad", "a road word"],
   ["_olderPageEpoch", "an epoch number: the history epoch at which an older page touched the conversation (src/server/old-page.js mark)"],
   ["_opencodePtyId", "an OpenCode serve pty id"],
+  ["_openedMode", "the permission mode words of the opening"],
   ["_outputStyle", "a style name"],
   ["_ownWrapper", "the conversation's wrapper birth {pid, start, boot}, read once from its own sidecar (B-7e2d F8)"],
   ["_peekStamp", "a function"],

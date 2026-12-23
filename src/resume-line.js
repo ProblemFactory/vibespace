@@ -110,4 +110,27 @@ function rowDesktopOf(layouts, sessionKey) {
   return null;
 }
 
-module.exports = { MAX_STARTS, PER_ASKER_MAX, START_BOUND_MS, emptyLine, enqueue, takeStartable, finished, positionOf, resumeVerdict, harnessRowOf, rowDesktopOf };
+/** WHAT A CONVERSATION WAS OPENED WITH (主开发 r16227 (4)): `{ named, is }` — the permission mode its opening named ('' = none), and the mode its program then said it was in. A
+ *  program may have a word of its own for «none named» (OpenCode: «build»), and brings a conversation back in the mode of its last message. So the fact is the OPENING's and
+ *  every later start carries it on, a person's too: read off the last start alone, a mode a person switched to before it would pass for the opening's own.
+ *  `is`: null = its start has not said yet; '' = it said no word, or was moved before it said one, and the question is closed for good (Antigravity writes its start's record
+ *  late, and once more after a switch: a mode picked meanwhile is no word of the opening's; a restart of the hub closes it too, src/server/boot-restore.js). `named` null = the opening is not known. `unsaid: true` = this start brought it
+ *  back with none named and its program has not said the mode since: it may be in one nobody wrote down.
+ *  `named`: what this start names; `again`: it resumes or forks a conversation, whose fact is `prior`. A start that names a mode is a new beginning, except where it names the
+ *  opening's own word (a key's resume does) */
+function openedAs({ named = null, again = false, prior = null } = {}) {
+  const was = again && prior && prior.named === '' && typeof prior.is === 'string' && prior.is ? { named: '', is: prior.is } : null;
+  if (typeof named === 'string' && named) return was && was.is === named ? was : { named, is: null };
+  return again ? { ...(was || { named: null, is: null }), unsaid: true } : { named: '', is: null };
+}
+/** …its program says which mode it is in (`atStart`: in its start's own record, not at a later change) → the fact after that; the same one where that says nothing new */
+function openedSaid(fact, mode, atStart) {
+  if (!fact || typeof mode !== 'string') return fact;
+  const { unsaid, ...f } = fact;
+  if (f.named === '' && f.is === null && (atStart || mode)) return { ...f, is: atStart ? mode : '' };
+  return unsaid && (atStart || mode) ? f : fact;
+}
+/** …the opening's own word, where it is in that mode still or nobody said another (`mode`: the one it was last known in, null = none), else '' */
+const openedIn = (fact, mode) => (fact && fact.named === '' && typeof fact.is === 'string' && (!mode || mode === fact.is) ? fact.is : '');
+
+module.exports = { MAX_STARTS, PER_ASKER_MAX, START_BOUND_MS, emptyLine, enqueue, takeStartable, finished, positionOf, resumeVerdict, harnessRowOf, rowDesktopOf, openedAs, openedSaid, openedIn };
