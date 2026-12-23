@@ -9,7 +9,7 @@
  * HANDLES the press, so one that comes later reads a blank key (the character is gone) or the next one's (a wrong
  * character), and the typing answers ok.
  *
- * THE CURE: the characters are bound BEFORE xdotool starts, each to its own empty key. xdotool then finds them on the map and
+ * THE CURE: the characters off ASCII are bound BEFORE xdotool starts, each to its own empty key. xdotool then finds them on the map and
  * presses plain keys; nothing is bound or blanked between two presses. A text with more such characters than empty keys goes in
  * BATCHES: a key moves to another character only GAP_MS after its last use (src/lib/xpra-client.js keeps the same 150 ms for the
  * text a person composes in the viewer).
@@ -109,7 +109,7 @@ function sweep({ xenv, python }) {
 /**
  * Open one text on `xenv`'s display: its first batch is BOUND when this answers. → `{ok: true, upto, next, end}`: `upto` = how
  * many characters (code points, from the text's start) may be typed now; `next()`, called once they were typed, answers the
- * same for the following batch; `end()` answers `{ok, moved}`.
+ * same for the following batch; `end()` answers `{ok, moved}`. ONE QUESTION AT A TIME: the next one is asked when the last one answered.
  * `{ok: false, why, end}` = nothing is bound (no python3, no libX11, no empty key, or a helper that died: what it had bound is
  * given back BEFORE this answers, or the caller's own typing would read keys that are about to be blanked): the caller types
  * by the road it had. `end()` is owed after BOTH, on every path (after a cancel's release pass too).
@@ -135,7 +135,7 @@ async function open({ text, xenv, python = 'python3', secret = false, signal = n
     for (let i = 0; ; i++) {
       w = await waited(SWEEPS.get(key));
       if (w) return no(w);
-      let h = HELPERS.get(key);
+      let h = HELPERS.get(key); const old = !!h;
       if (!h) { h = start({ xenv, python, key }); if (!h.gone) HELPERS.set(key, h); }
       h.used = true;
       const r = await ask(h, { text: String(text ?? ''), secret: !!secret });
@@ -144,7 +144,7 @@ async function open({ text, xenv, python = 'python3', secret = false, signal = n
         let ended = null;
         return { ok: true, upto: r.upto, next: () => ask(h, { next: true }), end: () => (ended = ended || ask(h, { end: true }).then((v) => { h.typing = false; h.sweepOwed(); free(); return v; })) };
       }
-      if (r.gone && h.bye && i < 2) continue;   // it had just given its keys back and ended: ask a fresh one
+      if (r.gone && (h.bye || old) && i < 2) continue;   // it had just given its keys back and ended, or was killed in its hold: ask a fresh one
       w = await waited(SWEEPS.get(key));
       if (w) return no(w);
       return { ok: false, why: r.why || 'the keyboard helper did not answer', end: async () => { free(); } };

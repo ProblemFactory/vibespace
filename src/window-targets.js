@@ -637,7 +637,8 @@ const TEXT_WITHIN_MS = 50000, TEXT_SLACK_MS = 5000;
  * this gives THE BORROWED KEYS BACK ONLY AFTER IT: a killed run's release pass is in it, and that finds a held key by its
  * character. `t` = `r` (the last run's result; `idle` = a cancel while nothing ran) · `keys` = null (plain, or nothing bound) |
  * 'bound-first' | 'one-by-one' (this machine cannot bind first, `why` says what it lacks: xdotool's own way) · `of` characters in
- * all, `at` of them typed by runs that ended well, `sure` of them with their keys seen unchanged after · `broke` = the text did
+ * all, `at` of them typed by runs that ended well, `sure` of them with their keys seen unchanged after, `upto` = where the last run
+ * that was started would have come, `units` = its length · `broke` = the text did
  * not land as typed though its runs ended well: the helper's own answer (`moved`: the map was changed meanwhile; `gone`: the
  * helper died; else no empty key for a later batch), or the text would pass TEXT_WITHIN_MS.
  */
@@ -655,9 +656,10 @@ async function typeOut({ s, xenv, python, delay, secret = false, signal = null, 
     if (!job.ok) out.why = job.why;
     for (let b = job.ok ? job : { ok: true, upto: chars.length }; b.ok;) {
       if (signal && signal.aborted) { out.r = CANCELLED; break; }
-      const part = chars.slice(out.at, b.upto);
-      if (left() < part.length * delay) { out.broke = LATE; break; }
-      out.r = await run(part.join(''), out.at === 0, left() + TEXT_SLACK_MS);
+      const part = chars.slice(out.at, b.upto).join('');
+      if (left() < (b.upto - out.at) * delay) { out.broke = LATE; break; }
+      out.upto = b.upto; out.units = part.length;
+      out.r = await run(part, out.at === 0, left() + TEXT_SLACK_MS);
       if (out.r.err) break;
       out.sure = out.at;
       out.at = b.upto;
@@ -672,14 +674,15 @@ async function typeOut({ s, xenv, python, delay, secret = false, signal = null, 
 /** What of a text is in the window, in characters (r16084 (2)): an agent completes or clears it, it never types all of it again
  *  blind. For an agent's own text only: a vault value's answer names no length. */
 const span = (a, b, what) => (b < a ? [] : [`${a === b ? `character ${a}` : `characters ${a} to ${b}`} ${what}`]);
+const parts = (sure, sent, of) => [...span(1, sure, 'went in before that'), ...span(sure + 1, sent, 'may be missing or wrong'), ...span(sent + 1, of, 'not sent')].join('; ');
 /** …when its keys went away under it, or its time was over */
 function brokeWords({ broke, sure, at, of }) {
   const kept = broke.moved || broke.gone ? sure : at;   // no empty key for a later batch, or no time: what was typed before that is in no doubt
   const why = broke.moved ? 'the display\'s keyboard map was changed while the text was typed (a viewer opened, or somebody composed text there)' : `the text could not be typed to its end: ${broke.why}`;
-  return `${why} — ${[...span(1, kept, 'went in before that'), ...span(kept + 1, at, 'may be missing or wrong'), ...span(at + 1, of, 'not sent')].join('; ')}.${at ? ' Read the field before you type any of it again' : ''}`;
+  return `${why} — ${parts(kept, at, of)}${at ? '. Read the field before you type any of it again' : '.'}`;
 }
-/** …when a run of a later batch was killed or failed: the batches before it are in */
-const wentIn = ({ at }) => span(1, at, 'went in before that').map((w) => `; ${w}`).join('');
+/** …when one run of a text that goes in several was cancelled, killed or failed (`sent` = how far it can have come) */
+const cutWords = ({ at, upto = 0, of }, sent = upto) => (sent && (at || sent < of) ? `; ${parts(at, sent, of)}` : '');
 /** B-f18a ③: the stderr lines a refusal may quote — xdotool's own messages, measured 2026-10-03 on xdotool 3 (no display,
  *  a C locale under a multi-byte text). Anything else is withheld and counted: a tracing wrapper (`set -x`) or a binary
  *  posing as xdotool on PATH can print its argv — the typed text — back, and the refusal is not where the text goes. */
@@ -719,12 +722,13 @@ async function injectType({ bins, xenv, text, replace = false, focus = null, win
   return typeOut({ s, xenv, python, delay: d, signal, run }, async (t) => {
     const r = t.r;
     // a cancel while nothing ran: nothing is held, and a release pass could let go of a key another text presses on that display
-    if (r.idle) return refuse('inject_failed', t.at ? `the typing was cancelled${wentIn(t)}` : 'the typing was cancelled before it began — nothing was typed', { cancelled: true, partial: t.at > 0 });
-    if (r.killed) { const k = await afterKill(r, { what: `typing ${s.length} character(s)`, timeout: bound, bins, xenv, keysyms: keysymsOfText(s, { replace }), python }); return { ...k, why: k.why + wentIn(t) }; }
+    if (r.idle) return refuse('inject_failed', t.at ? `the typing was cancelled${cutWords(t)}` : 'the typing was cancelled before it began — nothing was typed', { cancelled: true, partial: t.at > 0 });
+    if (r.killed) { const k = await afterKill(r, { what: `typing ${t.units || s.length} character(s)`, timeout: bound, bins, xenv, keysyms: keysymsOfText(s, { replace }), python }); return { ...k, why: k.why + cutWords(t) }; }
     // a type xdotool gave up on AFTER it started may have typed what came before the failure (`partial`); its own message
     // is the why — never the command line, which holds the text (the audit records a length, never the text)
-    if (r.err) return refuse('inject_failed', `xdotool type failed${r.spawnFailed ? ` to start: ${String(r.err.code || r.err.message).split('\n')[0]}` : ` (exit ${r.err.code}): ${xdoStderr(r.stderr).slice(0, 200)} — what it typed before the failure may already be in the window`}${wentIn(t)}`, r.spawnFailed && !t.at ? {} : { partial: true });
-    if (t.broke) return refuse('inject_failed', brokeWords(t), t.at ? { partial: true } : {});
+    if (r.err) return refuse('inject_failed', `xdotool type failed${r.spawnFailed ? ` to start: ${String(r.err.code || r.err.message).split('\n')[0]}` : ` (exit ${r.err.code}): ${xdoStderr(r.stderr).slice(0, 200)} — what it typed before the failure may already be in the window`}${cutWords(t, r.spawnFailed ? t.at : t.upto)}`, r.spawnFailed && !t.at ? {} : { partial: true });
+    // cancelled while the helper was asked: the holder lost the window, and the engine says that first
+    if (t.broke) return refuse('inject_failed', brokeWords(t), signal && signal.aborted ? { cancelled: true, partial: t.at > 0 } : t.at ? { partial: true } : {});
     return { ok: true, did: { verb: 'type', by: 'inject', chars: s.length, backend: 'xtest', ...(t.keys ? { keys: t.keys } : {}) }, ...(t.keys === 'one-by-one' ? { note: `characters this keyboard map lacks were typed one key at a time (${t.why}): a slow window can lose one of them — read the field back` } : {}) };
   });
 }
@@ -752,17 +756,18 @@ async function injectTypeStdin({ bins, xenv, text, focus = null, window = null, 
     const r = t.r;
     // a cancel while nothing ran: no release pass (it could let go of a key another text presses), and the same words all the same:
     // «before it began» would say that the value waited for a turn, so that it holds a character off the map
-    if (r.idle) return { ...refuse('inject_failed', 'the typing was cancelled part-way — whatever it had pressed was released'), partial: true, cancelled: true };
+    if (r.idle || (t.broke && signal && signal.aborted)) return { ...refuse('inject_failed', 'the typing was cancelled part-way — whatever it had pressed was released'), partial: true, cancelled: true };
     if (r.killed) {
       await afterKill(r, { what: 'typing a value', timeout: bound, bins, xenv, keysyms: keysymsOfText(s, { replace: false }), python, argvModsOnly: true });   // the release pass SETTLES before the answer
       // r6256 (3): a killed typing's answer carries NOTHING derived from the value — not its bound (it grows with the length), not
       // the release's count (the value's own keys), not afterKill's words: one fixed refusal, the same however long the value
       return { ...refuse('inject_failed', r.cancelled ? 'the typing was cancelled part-way — whatever it had pressed was released' : 'the typing was stopped part-way — whatever it had pressed was released'), partial: true, ...(r.cancelled ? { cancelled: true } : {}) };
     }
-    // B-7baf, the same law: a value whose keys went away under it, or whose time was over, answers the same fixed words, wherever it
+    // B-7baf, the same law: a value whose keys went away under it, whose time was over, or a LATER run of which failed (it would say that
+    // the value went in several: it holds more than a few characters off the map), answers the same fixed words, wherever it
     // stood, and `keys` (which road) is not told at all
-    if (t.broke) return { ...refuse('inject_failed', 'the typing was stopped part-way — whatever it had pressed was released'), partial: true };
-    if (r.err) return { ...refuse('inject_failed', `xdotool type failed${r.spawnFailed ? ' to start' : ` (exit ${r.err.code}): ${xdoStderr(r.stderr).slice(0, 200)}`}`), partial: !r.spawnFailed || t.at > 0 };
+    if (t.broke || (r.err && t.at)) return { ...refuse('inject_failed', 'the typing was stopped part-way — whatever it had pressed was released'), partial: true };
+    if (r.err) return { ...refuse('inject_failed', `xdotool type failed${r.spawnFailed ? ' to start' : ` (exit ${r.err.code}): ${xdoStderr(r.stderr).slice(0, 200)}`}`), partial: !r.spawnFailed };
     return { ok: true, did: { verb: 'type', by: 'inject', backend: 'xtest', road: 'stdin' } };
   });
 }

@@ -374,8 +374,9 @@ name what else can go wrong: a **note** that they «were typed one key at a time
 **`inject_failed`** with «the display's keyboard map was changed while the text was
 typed» (somebody opened a viewer or composed text there) or «the text could not be
 typed to its end» (one text may take 50 s, its wait for another one on that display
-included). Both say which characters went in before that, which may be missing or
-wrong, and which were not sent: read the field before you type any of it again.
+included). `inject_failed` says which characters went in before that, which may be
+missing or wrong, and which were not sent, for a text that went in several parts
+also when a part was cut off: read the field before you type any of it again.
 
 ### `key` and `click --at` — injection, and the honest rule
 

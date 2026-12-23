@@ -131,13 +131,14 @@ def adopt():
     t, f, n, left, p = L(), I(), L(), L(), D()
     x.XGetWindowProperty(dpy, root, PROP, 0, 64, 0, CARDINAL, C.byref(t), C.byref(f), C.byref(n), C.byref(left), C.byref(p))
     if p.value and f.value == 32:
-        r, v = rows(), C.cast(p, P(L))
+        r, v, found = rows(), C.cast(p, P(L)), {}
         for i in range(0, int(n.value) - 1, 2):
             kc, k = int(v[i]), int(v[i + 1])
             if k and r.get(kc, (0,))[0] == k:
-                mine[kc] = (k, r[kc][:2])
-                dirty = True
-                last = time.monotonic()  # whoever was typed on it may be late too: it moves after the gap, as our own
+                found[kc] = (k, r[kc][:2])
+        if found:
+            dirty, last = True, time.monotonic()  # whoever was typed on them may be late too: they move after the gap, as our own
+            mine.update(found)  # in one step: a stop signal gives back all of them, or leaves the note for the next helper
     if p.value:
         x.XFree(p)
         if not mine:
@@ -210,6 +211,7 @@ def bind(text, at, secret):
         x.XSync(dpy, 0)
         r = rows()
         mine.update({kc: (k, r[kc][:2]) for kc, k in ours.items()})
+        mark(ours.items())  # the old holders are blank now: a key of somebody else is not named any longer
         wide = {keysym(ch) for ch in text[at:n] if ord(ch) > 0x9F}
         return {(kc, j, k) for kc, row in r.items() for j, k in enumerate(row) if k in wide}, n
 
