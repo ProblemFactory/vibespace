@@ -266,7 +266,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const DFILE = require('./durable-file.js');   // B-93e7: THE device's one door for its own files — a name only after ONE sync of its temp
-const { extractTailIds, pidLooksClaude, lockStart, interpretDiscoveryLines, synthesizeDiscoveryLines, titleLinesOf, TITLE_HEAD_BYTES, TITLE_TAIL_BYTES, pickLockFiles, DISCOVERY_LOCK_FILE_MAX, DISCOVERY_CODEX_OPEN_MAX, DISCOVERY_CHILD_MAX_BYTES } = require('./../discovery-facts.js');
+const { extractTailIds, pidLooksClaude, interpretDiscoveryLines, synthesizeDiscoveryLines, titleLinesOf, TITLE_HEAD_BYTES, TITLE_TAIL_BYTES, pickLockFiles, DISCOVERY_LOCK_FILE_MAX, DISCOVERY_CODEX_OPEN_MAX, DISCOVERY_CHILD_MAX_BYTES } = require('./../discovery-facts.js');
 const machineProbes = require('./../machine-probes.js');
 const PI = require('./../proc-identity.js'); // B-1cc6: a pid is never an identity
 const STDIN = require('./stdin-held.js').createStdinHold({ log });   // 主开发 r10041 line 8, r12140: a child's stdin holds its error — a broken pipe the child's exit, any other said once by code and road
@@ -380,8 +380,9 @@ function computeDiscoverySnapshot() {
       if (text == null) { locksLeft++; continue; }
       try {
         const lock = { pid: e.pid, ...JSON.parse(text) };
-        // B-55ac: a lock that states no start of its own (a Mac's; an old CLI's) — read here, on the machine that can (discovery-facts lockStart)
-        if (!lockStart(lock) && process.platform !== 'win32') { const tok = PI.startToken(e.pid); if (tok) lock.startTok = tok; }
+        // B-55ac: the start of the process its number names NOW, read here, on the machine that can: the row's where the lock states none
+        // (discovery-facts lockStart), and the proof that a lock a dead CLI left names another process (lockOutlived)
+        const tok = process.platform !== 'win32' ? PI.startToken(e.pid) : ''; if (tok) lock.startTok = tok;
         locks.push(lock);
       } catch { }
     }

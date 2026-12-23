@@ -145,7 +145,7 @@ await section('§ 3 where a start comes from', async () => {
   ok(at(0) === T && at(4000) === T && at(5000) === T && at(6000) === null && at(3600e3) === null && at(-60000) === T, 'the lock\'s margin: a start up to five seconds later than the lock is its own, a later one is another process\'s', [at(0), at(5000), at(6000)]);
   ok(at(6000, { procStart: '77' }) === 'l77' && at(0, { procStart: 77 }) === 'l77', 'a lock that states its start is asked nothing else');
   ok(at(0, { startTok: 'l1; true' }) === null && at(0, { startTok: 'pTue Dec 15 23:01:05 2026' }) === null && at(0, { startTok: undefined }) === null && DF.lockStart({ pid: 41, startedAt: born }, new Map([[41, T], [42, 'l9']])) === T, 'a start of another form is none; one the listing read for that number counts');
-  const wide = M.load('src/discovery-facts.js', anchored(read('src/discovery-facts.js'), 'Number(lock.startedAt) + 5000 ? null : now', 'Infinity ? null : now', 'no margin'), 'no-margin');
+  const wide = M.load('src/discovery-facts.js', anchored(read('src/discovery-facts.js'), 'Number(lock.startedAt) + 5000;', 'Infinity;', 'no margin'), 'no-margin');
   ok(wide.lockStart({ pid: 41, startedAt: born - 3600e3, startTok: T }) === T, 'RED (a copy with no margin): an hour-old lock takes the start of the process that has its number now');
 
   // A HUB WITH NO PROCESS FOLDER (a Mac): one listing for every lock that states no start, never a program a lock. The two locks name this
@@ -184,9 +184,29 @@ await section('§ 4 a lock whose number another process has now', async () => {
     ['no start stated (a Mac\'s), a process as old as the lock: it runs', {}, U, `remote-running 41 ${U}${BESIDE}`],
     ['…a process born more than five seconds after the lock: another one', old, U, ENDED],
     ['a start stated, ps\'s text read: the same rule by the lock\'s time', { ...own, ...old }, U, ENDED],
+    ['a lock whose time is none proves nothing: it stays, its row with no start', { startedAt: null }, U, `remote-running 41 -${BESIDE}`],
+    ['…nor one in seconds', { startedAt: born / 1000 }, U, `remote-running 41 -${BESIDE}`],
+    ['…nor one that has no such field', { startedAt: undefined }, U, `remote-running 41 ${U}${BESIDE}`],
+    ['the agent\'s own word beside the lock counts as that line does', { ...own, startTok: 'l99' }, null, ENDED],
   ];
   const got = want.map(([what, more, now, said]) => [what, list(DF, more, now), said]);
   for (const [what, is, said] of got) ok(is === said, `a paired machine's list: ${what}`, is);
+  const FACTS = 'src/discovery-facts.js', byNumber = M.load(FACTS, anchored(read(FACTS), 'return !!own && now !== own;', 'return false;', 'the number alone'), 'the-number-alone');
+  ok(list(byNumber, own, 'l99') === `remote-running 41 l77${BESIDE}`, 'RED (a copy that does not compare the two ticks): the conversation that has ended is listed as running, at every reading', list(byNumber, own, 'l99'));
+  const seconds = M.load(FACTS, anchored(read(FACTS), 'Number(lock.startedAt) >= 1e12 && bornAfterLock(lock, now)', 'bornAfterLock(lock, now)', 'any time'), 'any-time');
+  ok(list(seconds, { startedAt: born / 1000 }, U) === ENDED, 'RED (a copy that takes any time): a lock that tells its time in seconds loses its living conversation', list(seconds, { startedAt: born / 1000 }, U));
+  // more folders, each with the dead conversation's transcript alone: a new conversation there has written nothing yet; the dead one was
+  // resumed and keeps its id; and one resumed under a new id, as an older CLI does: the file keeps its name, its tail names who writes it
+  const folder = (Mod, tail, ...locks) => Mod.interpretDiscoveryLines([...locks, file('dead'), `T /home/u/.claude/projects/-w-listed/dead.jsonl\tdead,${tail}`, ''].join('\n'), { hostId: 'h1', hostName: 'far-one', claimJsonls }).map((s) => `${s.sessionId} ${s.status} ${s.pid || '-'} ${s.pidStart || '-'}`).sort().join(' and ');
+  const left = [lock({ pid: 41, sessionId: 'dead', ...own }), 'LT 41 l99'], fresh = lock({ pid: 43, sessionId: 'fresh', procStart: '79' }), resumed = lock({ pid: 43, sessionId: 'dead', procStart: '79' }), next = lock({ pid: 43, sessionId: 'next', procStart: '79' });
+  const beside = folder(DF, '', ...left, fresh), again = folder(DF, '', ...left, resumed), renamed = folder(DF, 'next,', ...left, next);
+  ok(beside === 'dead remote-stopped - - and fresh remote-running 43 l79', 'a new conversation with no transcript yet is listed as itself, never under the dead one\'s name', beside);
+  ok(again === 'dead remote-running 43 l79', 'the dead conversation resumed: one row, running, with the number and start of the process that runs it', again);
+  ok(renamed === 'dead remote-running 43 l79', '…resumed under a new id: that file is being written, so it is no stopped conversation to resume a second time', renamed);
+  const forgets = M.load(FACTS, anchored(read(FACTS), 'for (const lock of locks) dirGroup', 'for (const lock of locks.filter((l) => !dead.has(l))) dirGroup', 'left out'), 'left-out');
+  ok(folder(forgets, '', ...left, fresh) === 'dead remote-running 43 l79', 'RED (a copy that leaves the dead lock out of the match): the new process stands under the dead conversation\'s name, and its Terminate would end the new one', folder(forgets, '', ...left, fresh));
+  const takes = M.load(FACTS, anchored(read(FACTS), 'dead.has(l) ? null : l.sessionId || null', 'l.sessionId || null', 'takes its own'), 'takes-its-own');
+  ok(folder(takes, 'next,', ...left, next) === 'dead remote-running 41 l77 and next remote-running 43 l79', 'RED (a copy whose dead lock takes its own transcript): the dead number runs again, and the file\'s writer stands beside it under another name', folder(takes, 'next,', ...left, next));
   // and the ssh road asks: the listing's script reads the start of EVERY live lock's process, one that states its own included
   const HS = read(HOSTS), at = HS.indexOf('kill -0 "$pid" 2>/dev/null && { echo "LOCK $(cat "$f")"'), line = HS.slice(at, HS.indexOf('\n', at));
   ok(at > 0 && /; vs_st=\$\(vs_start_tok "\$pid"\); \[ -n "\$vs_st" \] && echo "LT \$pid \$vs_st"; \}$/.test(line) && !/procStart/.test(line), 'the ssh listing reads that start for every live lock, one that states its own included', line.slice(-160));

@@ -1940,7 +1940,7 @@ if (fs.existsSync('/proc/self')) {
     { file: 'src/proc-identity.js', needle: `vs_sp_old=$(ps -p "$1" -o lstart= 2>/dev/null`,
       why: 'START-TIME READ (vs_same_proc, B-0bd4 U1 / r6855): the sh twin of legacyLstartOf — an earlier release\'s p birth read again in this shell\'s own locale and zone; equal ⇒ same, else unknown.' },
     { file: 'src/proc-identity.js', needle: `vs_st_t=$(LC_ALL=C LANG=C TZ=UTC0 ps -p "$1" -o lstart= 2>/dev/null`,
-      why: 'START-TIME READ (vs_start_tok, B-55ac — the ssh listing\'s reader of a live lock\'s start, no-/proc rung): a VALUE a row carries to its Terminate; an unanswerable `ps` yields no start, and an end with no start is refused by name.' },
+      why: 'START-TIME READ (vs_start_tok, B-55ac — the ssh listing\'s reader of a live lock\'s start, no-/proc rung): a VALUE a row carries to its Terminate, and the value the lock\'s own is compared with; an unanswerable `ps` yields no start: an end with no start is refused by name, and a lock is never called a dead one\'s for it.' },
     { file: 'data/bin/vibespace-opencode-op', needle: `spawnSync('ps', ['-p', String(pid), '-o', 'lstart=']`,
       why: 'START-TIME READ (B-0bd4 U2 part H, 主开发 r8599): the OpenCode op\'s copy of startToken\'s no-procfs rung — the op ships to a host as one file. It asks for a VALUE, the process\'s start, compared with the recorded birth BEFORE a signal; an empty answer yields no token, which never proves the process ours (never a signal), and ps finding no such pid reads gone. Never an existence test.' },
     { file: 'data/bin/vibespace-remote-keeper', needle: `spawnSync('ps', ['-p', String(pid), '-o', 'lstart=']`,

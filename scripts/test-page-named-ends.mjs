@@ -8,8 +8,8 @@
 //   § 1  Terminate on a conversation of this machine   POST /api/kill-pid {pid, start}              (the shipped handler)
 //   § 2  Terminate on a paired machine                 POST /api/kill-pid {pid, start, host}        (its script run by the real shells)
 //   § 3  the Kill of an orphaned listener              PortForwardManager.killOrphan(pid, start)
-//   § 4  every list hands the page that start: this machine's locks, the ssh listing's script, a device's snapshot; and a lock whose
-//        number another process has now is no running conversation on any of them (主开发 r16353)
+//   § 4  every list hands the page that start: this machine's locks, the ssh listing's script, a device's snapshot; and a lock that
+//        states its start is no running conversation on any of them once another process has its number (主开发 r16353)
 // What the page does with it, and what needs no process, is scripts/test-page-named-ends-pins.mjs (quick: a lane's own gate runs it).
 // An older page's press (a number alone), a row with no start and a start that is no start are refused by name at each door.
 // Every stand-in is this suite's own child, ended by its handle; what still runs at the end is said by name.
@@ -131,10 +131,12 @@ far = await door('a paired machine', { host: 'h1' });
 ok(!!far.none.body && !!far.none.body.i18n && far.none.body.i18n.params?.machine === 'far-one' && /when this process started on far-one.*The list is being read again/.test(far.none.body.error), 'a paired machine: a row with no start is told what to do, with the machine\'s name', far.none);
 });
 
+// the shells of this machine a login may have: both far scripts are read by each (§ 2 and § 4)
+const shells = [['sh'], ['bash'], ['zsh'], ['dash']].filter(([s]) => spawnSync('sh', ['-c', `command -v ${s}`]).status === 0 || console.log(`  · SKIP ${s}: not here`));
+const bb = ['/usr/bin/busybox', '/bin/busybox'].find((p) => fs.existsSync(p));
+if (bb) shells.push([bb, 'sh']); else console.log('  · SKIP busybox\'s shell: not here');
+
 await section('§ 2 the script itself', async () => {
-  const shells = [['sh'], ['bash'], ['zsh'], ['dash']].filter(([s]) => spawnSync('sh', ['-c', `command -v ${s}`]).status === 0 || console.log(`  · SKIP ${s}: not here`));
-  const bb = ['/usr/bin/busybox', '/bin/busybox'].find((p) => fs.existsSync(p));
-  if (bb) shells.push([bb, 'sh']); else console.log('  · SKIP busybox\'s shell: not here');
   const B = far.B, stranger = here.B.start, said = [], took = [];
   for (const sh of shells) said.push([sh.join(' '), runHere(sh, killPidShell(B.pid, stranger)).trim()]);
   ok(shells.length >= 2 && said.every(([, o]) => o === 'VS_MOVED') && await lives(B), `the script in every shell here (${shells.length}): another process's start ⇒ VS_MOVED, B lives`, said);
@@ -211,30 +213,47 @@ await section('§ 4 the lists hand the page the start', async () => {
   lock(A, 'conv-a', { procStart: A.start.slice(1) });   // Linux: the CLI states its start itself
   lock(B, 'conv-b', {});                                // a lock that states none (a Mac's)
   const C = await claude('listed C'); lock(C, 'conv-c', { startedAt: Date.now() - 3600e3 });   // …and one an hour older than the process that holds its number now
-  // …and one a killed CLI left: it states its own start, and its number belongs to a program that is no agent. Its conversation stands on disk
-  const D = await stand('a program that has a dead conversation\'s number', READER), DEAD = path.join(HOME, '.claude', 'projects', '-w-ended', 'conv-d.jsonl');
-  lock(D, 'conv-d', { cwd: '/w/ended', procStart: String(Number(D.start.slice(1)) - 1), startedAt: Date.now() - 3600e3 });
-  fs.mkdirSync(path.dirname(DEAD), { recursive: true });
-  fs.writeFileSync(DEAD, JSON.stringify({ type: 'user', sessionId: 'conv-d', cwd: '/w/ended', message: { role: 'user', content: 'a question' } }) + '\n');
-  const runs = (rows, sid) => { const s = of(rows, sid); return s.pid !== undefined || s.pidStart !== undefined || /running|external|tmux/.test(String(s.status)); };
+  // …and two that killed CLIs left: each states its own start, and its number belongs to another process now — D is a program that is no
+  // agent, E another claude whose own lock is not in this folder. Both conversations stand on disk
+  const D = await stand('a program that has a dead conversation\'s number', READER), E = await claude('a claude that has another\'s number'), DEAD = path.join(HOME, '.claude', 'projects', '-w-ended');
+  fs.mkdirSync(DEAD, { recursive: true });
+  for (const [c, sid] of [[D, 'conv-d'], [E, 'conv-e']]) {
+    lock(c, sid, { cwd: '/w/ended', procStart: String(Number(c.start.slice(1)) - 1), startedAt: Date.now() - 3600e3 });
+    fs.writeFileSync(path.join(DEAD, `${sid}.jsonl`), JSON.stringify({ type: 'user', sessionId: sid, cwd: '/w/ended', message: { role: 'user', content: 'a question' } }) + '\n');
+  }
+  const runs = (rows, sid) => { const s = of(rows, sid); return (s.pid ?? null) !== null || (s.pidStart ?? null) !== null || /running|external|tmux/.test(String(s.status)); };
   const SS = require('../src/session-store.js'); SS.setTmuxPanes([]);
   const local = await SS.discoverClaudeSessions({ activeSessions: new Map(), webuiPids: new Set() }), of = (rows, sid) => rows.find((s) => s.sessionId === sid) || {};
   ok(of(local, 'conv-a').pid === A.pid && of(local, 'conv-a').pidStart === A.start && of(local, 'conv-b').pid === B.pid && of(local, 'conv-b').pidStart === B.start, 'this machine\'s list: both rows carry number and start (the lock\'s own, else read there)', local);
   hm._ssh = async (h, script) => runHere(['sh'], script);   // the ssh road: the real script, over this suite's home
   const ssh = await hm.discoverSessions('h2', { ttlMs: 0 });
   ok(of(ssh, 'conv-a').pidStart === A.start && of(ssh, 'conv-b').pidStart === B.start, 'the ssh list: the same two rows, the same starts', ssh);
-  ok(!runs(local, 'conv-d') && !over(D), 'a lock whose number another program has now: no running conversation in this machine\'s list', of(local, 'conv-d'));
-  ok(of(ssh, 'conv-d').status === 'remote-stopped' && !runs(ssh, 'conv-d') && !over(D), '…nor in the ssh list: the conversation stands there as one that has ended, to be resumed', of(ssh, 'conv-d'));
+  const both = (rows) => [of(rows, 'conv-d'), of(rows, 'conv-e')], ends = (rows, status) => both(rows).every((s) => s.status === status) && !runs(rows, 'conv-d') && !runs(rows, 'conv-e') && !over(D) && !over(E);
+  ok(ends(local, 'stopped'), 'two locks whose numbers other processes have now, a program and another claude: no running conversation in this machine\'s list', both(local));
+  ok(ends(ssh, 'remote-stopped'), '…nor in the ssh list: they stand there as conversations that have ended, to be resumed', both(ssh));
   ok(of(ssh, 'conv-c').pid === C.pid, '…while a lock that states no start, on a machine whose starts are ticks, compares with nothing and stays (the ssh list\'s limit)', of(ssh, 'conv-c'));
+  const EVERY = 'vs_st=$(vs_start_tok "$pid"); [ -n "$vs_st" ] && echo "LT $pid $vs_st"; }', HMn = mutantCopies('page-named-ends-number', REPO).load('src/hosts.js', anchored(read('src/hosts.js'), EVERY, `grep -Eq '"procStart": *"?[0-9]' "$f" 2>/dev/null || { ${EVERY}; }`, 'the number alone'), 'the-number-alone').HostManager;
+  const hmn = new HMn({ dataDir: fs.mkdirSync(path.join(ROOT, 'hmn'), { recursive: true }) }); hmn._state.hosts = hm._state.hosts; hmn._ssh = hm._ssh;
+  const byNumber = await hmn.discoverSessions('h2', { ttlMs: 0 });
+  ok(of(byNumber, 'conv-d').status === 'remote-running' && of(byNumber, 'conv-d').pid === D.pid && of(byNumber, 'conv-b').pidStart === B.start, 'RED (a copy whose listing reads that start only where the lock states none): the dead conversation is listed as running under the other program\'s number', of(byNumber, 'conv-d'));
+  // the login shell of that machine reads the script: in every shell here a living one keeps its row and its start, a dead one has none —
+  // with a process folder, and without one
+  const byShell = [];
+  for (const sh of shells) for (const gone of [false, true]) {
+    hm._ssh = async (h, script) => runHere(sh, gone ? script.split('/proc/').join(`${ROOT}/no-proc/`) : script);
+    const rows = await hm.discoverSessions('h2', { ttlMs: 0 }), b = of(rows, 'conv-b');
+    byShell.push([`${sh.join(' ')}${gone ? ', no process folder' : ''}`, of(rows, 'conv-a').pid === A.pid && of(rows, 'conv-a').pidStart === A.start && b.pid === B.pid && (gone ? /^u[A-Z]/.test(String(b.pidStart)) : b.pidStart === B.start) && !runs(rows, 'conv-d') && !runs(rows, 'conv-e')]);
+  }
+  ok(byShell.length >= 4 && byShell.every(([, right]) => right), `the listing's script in every shell here (${shells.length}), with a process folder and without one`, byShell);
   hm._ssh = async (h, script) => runHere(['sh'], script.split('/proc/').join(`${ROOT}/no-proc/`));   // …and a machine with no process folder
   const mac = await hm.discoverSessions('h2', { ttlMs: 0 });
   ok(/^u[A-Z]/.test(String(of(mac, 'conv-b').pidStart)) && PI.shownStart(of(mac, 'conv-b').pidStart) !== null, 'the ssh list of a machine with no process folder: ps\'s start, in the one form', of(mac, 'conv-b'));
-  ok(!runs(mac, 'conv-c') && !runs(mac, 'conv-d') && of(mac, 'conv-d').status === 'remote-stopped' && !over(C), '…and a lock older than the process that holds its number now: that process did not write it, so no conversation runs there', { c: of(mac, 'conv-c'), d: of(mac, 'conv-d') });
+  ok(!runs(mac, 'conv-c') && ends(mac, 'remote-stopped') && !over(C), '…and a lock older than the process that holds its number now: that process did not write it, so no conversation runs there', { c: of(mac, 'conv-c'), ended: both(mac) });
   const snap = spawnSync(process.execPath, [path.join(REPO, 'src/agentd/agentd.js'), '--discovery-snapshot-child'], { encoding: 'utf8', timeout: 60000, env: { PATH: process.env.PATH, HOME } });
   let facts = null; try { facts = JSON.parse(snap.stdout); } catch { }
   const DF = require('../src/discovery-facts.js'), dev = facts ? DF.interpretDiscoveryLines(DF.synthesizeDiscoveryLines(facts), { hostId: 'h1', hostName: 'far-one', claimJsonls: SS.claimJsonls }) : [];
   ok(of(dev, 'conv-a').pidStart === A.start && of(dev, 'conv-b').pidStart === B.start, 'a device\'s own snapshot: the same two rows, the same starts', { dev, err: String(snap.stderr).slice(0, 300) });
-  ok(of(dev, 'conv-d').status === 'remote-stopped' && !runs(dev, 'conv-d'), '…and the dead conversation is no running one there either', of(dev, 'conv-d'));
+  ok(ends(dev, 'remote-stopped'), '…and the two dead conversations are no running ones there either, the one whose number a claude has included', both(dev));
   const older = facts ? DF.interpretDiscoveryLines(DF.synthesizeDiscoveryLines({ ...facts, locks: facts.locks.map(({ startTok, ...l }) => l) }), { hostId: 'h1', hostName: 'far-one', claimJsonls: SS.claimJsonls }) : [];
   ok(of(older, 'conv-a').pidStart === A.start && of(older, 'conv-b').pid === B.pid && of(older, 'conv-b').pidStart === undefined, 'an older device agent\'s snapshot: the lock\'s own start still counts; a lock that states none gives a row with no start (its end is refused by name)', older);
   // the hub's own road to a paired machine: an agent whose finished cards carry the start is asked for them; an OLDER one says

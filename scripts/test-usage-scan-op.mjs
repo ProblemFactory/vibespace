@@ -177,21 +177,23 @@ ok(verdictOf(snapChild.jsonls[0].tailIds?.includes(SID)), 'tail-id enrichment su
 }
 
 // ── B-55ac (主开发 r16325): A FINISHED CARD SAYS WHEN ITS PROCESS STARTED, over the wire. The page's Terminate hands number AND start back,
-// so a card without one can end nothing. Two living locks: one states no start (a Mac's: the agent reads it), one states its own ──
+// so a card without one can end nothing. Two living locks: one states no start (a Mac's: the agent reads it), one states its own;
+// and one that a CLI which has ended left, its number another claude's by now ──
 {
   const PI = require(REPO + '/src/proc-identity.js'), { isCliProcess } = require(REPO + '/src/cli-identity.js');
   const { endOwn } = heldEnds((name) => ok(false, name));
   const cli = path.join(home, 'node_modules', '@anthropic-ai', 'claude-code', 'cli.js');   // an npm-installed claude, as the identity reads it
   write(cli, 'setTimeout(() => {}, 120000);\n');
-  const stand = [0, 1].map(() => spawn(process.execPath, [cli], { cwd: home, stdio: 'ignore' }));
+  const stand = [0, 1, 2].map(() => spawn(process.execPath, [cli], { cwd: home, stdio: 'ignore' }));
   const endBoth = () => { for (const c of stand) endOwn(c, 'a living lock\'s stand-in'); };
   process.on('exit', endBoth);
   for (const end = Date.now() + 15000; Date.now() < end && !stand.every((c) => isCliProcess(c.pid, 'claude'));) await new Promise((r) => setTimeout(r, 20));
   const starts = stand.map((c) => PI.startToken(c.pid)), lock = (c, sid, more) => write(path.join(home, '.claude', 'sessions', `${c.pid}.json`), JSON.stringify({ pid: c.pid, sessionId: sid, cwd: '/w/listed', startedAt: Date.now(), ...more }));
-  const own = Number(starts[1].slice(1)) + 1;   // what the lock states is not what the agent would read: the card tells which of the two it carries
-  lock(stand[0], 'conv-bare', {}); lock(stand[1], 'conv-own', { procStart: String(own) });
+  lock(stand[0], 'conv-bare', {}); lock(stand[1], 'conv-own', { procStart: starts[1].slice(1) });
+  lock(stand[2], 'conv-left', { procStart: String(Number(starts[2].slice(1)) - 1) });   // …and one a CLI that has ended left: its number is another claude's now
   const cards = (await dm.discoveryClaims({ hostId: 'host-t', hostName: 'BoxT' })).sessions, of = (sid) => cards.find((s) => s.sessionId === sid) || {};
-  ok(/^l\d+$/.test(starts[0]) && of('conv-bare').pid === stand[0].pid && of('conv-bare').pidStart === starts[0] && of('conv-own').pid === stand[1].pid && of('conv-own').pidStart === `l${own}`, 'each finished card carries its process\'s number and start: the lock\'s own, else the one the agent read');
+  ok(/^l\d+$/.test(starts[0]) && of('conv-bare').pid === stand[0].pid && of('conv-bare').pidStart === starts[0] && of('conv-own').pid === stand[1].pid && of('conv-own').pidStart === starts[1], 'each finished card carries its process\'s number and start, whether the lock states one or not');
+  ok(of('conv-left').pid === undefined && !cards.some((s) => s.pid === stand[2].pid), 'a lock that states another start than the process under its number: no card of a running conversation');
   ok((await dm.connect()).info.capabilities.includes('discovery-pid-start'), 'the agent says so in its hello (discovery-pid-start): a hub asks an older one for its snapshot');
   endBoth();
   for (const c of stand) if (c.exitCode === null && c.signalCode === null) await new Promise((r) => c.once('exit', r));

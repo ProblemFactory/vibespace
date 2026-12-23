@@ -4579,12 +4579,12 @@ class HostManager {
       # none where the host has no timeout: an unbounded cd into a dead mount would hold the whole list)
       vs_t0=$(date +%s); vs_seen='|'; command -v timeout >/dev/null 2>&1 && vs_to=1 || vs_to=
       vs_real() { [ -n "$1" ] && [ -n "$vs_to" ] || return 0; case "$vs_seen" in *"|$1|"*) return 0 ;; esac; vs_seen="$vs_seen$1|"; [ $(( $(date +%s) - vs_t0 )) -lt 4 ] || return 0; case "$1" in /*) ;; *) return 0 ;; esac; case "$1" in *[[:cntrl:]]*|*\\\\*) return 0 ;; esac; vs_r=$(timeout -k 1 2 sh -c 'cd -P -- "$1" 2>/dev/null && pwd -P' _ "$1" </dev/null 2>/dev/null); case "$vs_r" in ''|*[[:cntrl:]]*) return 0 ;; esac; printf 'R %s\\t%s\\n' "$1" "$vs_r"; return 0; }
-      # LT = B-55ac: the start of a live lock's process, read HERE, where the lock states none itself (a Mac's): the row's Terminate
-      # hands number and start back (discovery-facts lockStart)
+      # LT = B-55ac: the start of the process a lock's number names NOW, read HERE for every live lock: a lock that states another one was
+      # left by a CLI that has ended (discovery-facts lockOutlived); where it states none (a Mac's) the row's Terminate hands it back (lockStart)
       ${PI.startTokShellFn()}
       find "$HOME"/.claude/sessions -maxdepth 1 -name '*.json' 2>/dev/null | while read -r f; do
         pid=$(basename "$f" .json)
-        kill -0 "$pid" 2>/dev/null && { echo "LOCK $(cat "$f")"; vs_real "$(grep -o '"cwd":"[^"]*"' "$f" 2>/dev/null | head -n 1 | cut -d'"' -f4)"; grep -Eq '"procStart": *"?[0-9]' "$f" 2>/dev/null || { vs_st=$(vs_start_tok "$pid"); [ -n "$vs_st" ] && echo "LT $pid $vs_st"; }; }
+        kill -0 "$pid" 2>/dev/null && { echo "LOCK $(cat "$f")"; vs_real "$(grep -o '"cwd":"[^"]*"' "$f" 2>/dev/null | head -n 1 | cut -d'"' -f4)"; vs_st=$(vs_start_tok "$pid"); [ -n "$vs_st" ] && echo "LT $pid $vs_st"; }
       done
       # -printf is GNU-only — on macOS/BSD ssh hosts it errored into the
       # 2>/dev/null and the WHOLE remote history silently vanished (audit

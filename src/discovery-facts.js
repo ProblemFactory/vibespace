@@ -899,10 +899,23 @@ function pidLooksClaude(pid) {
  *  A start read NOW is that of whatever holds the number now: one born AFTER the lock was written (`startedAt`; ps's text only — a tick
  *  is no clock time) did not write it, and the row gets none. The margin: ps's whole seconds. */
 function lockStart(lock, startOf = null) {
-  const own = lock && lock.procStart != null ? String(lock.procStart) : '';
-  if (/^\d{1,20}$/.test(own)) return 'l' + own;
-  const now = PI.shownStart(lock && lock.startTok) || PI.shownStart(startOf && startOf.get(Number(lock && lock.pid))) || null;
-  return now && now[0] === 'u' && Date.parse(now.slice(1) + ' UTC') > Number(lock.startedAt) + 5000 ? null : now;
+  const own = lockOwnStart(lock), now = own ? null : lockNowStart(lock, startOf);
+  return own || (now && bornAfterLock(lock, now) ? null : now);
+}
+/** …the two starts it chooses from: the lock's own word, and what the machine that listed it read of the process under that number */
+const lockOwnStart = (lock) => { const own = lock && lock.procStart != null ? String(lock.procStart) : ''; return /^\d{1,20}$/.test(own) ? 'l' + own : null; };
+const lockNowStart = (lock, startOf) => PI.shownStart(lock && lock.startTok) || PI.shownStart(startOf && startOf.get(Number(lock && lock.pid))) || null;
+const bornAfterLock = (lock, now) => now[0] === 'u' && Date.parse(now.slice(1) + ' UTC') > Number(lock.startedAt) + 5000;
+
+/** B-55ac (主开发 r16353): THE NUMBER THIS LOCK NAMES IS ANOTHER PROCESS'S NOW, by the start `now` that machine read under it: it is not the
+ *  one the lock states (both in ticks), or ps's text says that process was born after the lock was written. Such a lock was left by a CLI
+ *  that was killed or whose machine restarted: no conversation runs there, though somebody answers under its number. PROOF ONLY: a start
+ *  nobody could read, two that compare with nothing (a lock that states none where ticks are read) or a lock whose time is no
+ *  millisecond of a clock (none, or seconds: it would read as 1970) is false, and the lock stands. */
+function lockOutlived(lock, now) {
+  const own = lockOwnStart(lock); if (!now) return false;
+  if (now[0] === 'l') return !!own && now !== own;
+  return Number(lock.startedAt) >= 1e12 && bornAfterLock(lock, now);
 }
 
 
@@ -929,7 +942,7 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
   const codexOpen = new Set(); // thread ids held open by a codex process (S3: CO lines)
   const codexAgent = new Map(); // rollout path -> SC tokens (sub-agent classification, 2026-09-24)
   const tailIds = new Map(); // jsonl path -> [sessionIds in tail, last = current writer]
-  const startOf = new Map(); // B-55ac: a live lock's pid -> the start THAT machine read (LT lines: a lock that carries none itself)
+  const startOf = new Map(); // B-55ac: a live lock's pid -> the start THAT machine read of the process under it (LT lines)
   const realOf = new Map(); // B-16d7: a listed cwd -> the real path THAT machine resolved (R lines; only when they differ)
   for (const line of out.split('\n')) {
     if (line.startsWith('K ')) {
@@ -1029,6 +1042,9 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
     return byDir.get(d);
   };
   for (const j of jsonls) dirGroup(path.basename(path.dirname(j.path))).jsonls.push(j);
+  // B-55ac: a lock a dead CLI left names no running conversation. It COUNTS in the match below and takes nothing: left out, a folder with
+  // its transcript and one new conversation would be «one lock, one transcript», and the new one would be given the old one's unread
+  const dead = new Set(locks.filter((l) => lockOutlived(l, lockNowStart(l, startOf))));
   for (const lock of locks) dirGroup(encode(lock.cwd)).locks.push(lock);
   const claimed = new Set(); // jsonl paths
   const runningIds = new Set();
@@ -1037,7 +1053,7 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
     if (!g.locks.length) continue;
     const jmetas = g.jsonls.map(j => ({ id: path.basename(j.path, '.jsonl'), mtime: j.mtime, path: j.path }));
     const claims = claimJsonls(
-      g.locks.map(l => ({ sessionId: l.sessionId || null, exactOnly: false, lock: l })),
+      g.locks.map(l => ({ sessionId: dead.has(l) ? null : l.sessionId || null, exactOnly: dead.has(l), lock: l })),
       jmetas,
       (j) => tailIds.get(j.path) || null,
     );
@@ -1055,7 +1071,7 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
     // the lock's own sessionId instead of dropping them (or, before this fix,
     // stealing another session's transcript) — parity with local Step 3.
     for (const l of g.locks) {
-      if (matchedLocks.has(l) || !l.sessionId || runningIds.has(l.sessionId)) continue;
+      if (dead.has(l) || matchedLocks.has(l) || !l.sessionId || runningIds.has(l.sessionId)) continue;
       runningIds.add(l.sessionId);
       sessions.push({ sessionId: l.sessionId, cwd: l.cwd || null, status: 'remote-running', host: hostId, hostName: hostName, mtime: l.startedAt || Date.now(), pid: Number(l.pid) || undefined, pidStart: lockStart(l, startOf) || undefined, keeperSid: keeperBySession.get(l.sessionId)?.sid });
     }
