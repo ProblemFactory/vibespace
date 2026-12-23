@@ -144,8 +144,8 @@ const makes = (T, title, times) => { const { tg } = world({ T }), out = []; for 
   ];
   const bad = READERS.filter(([f, re, form]) => !read(f).includes(re) || !new RegExp(re.slice(1, -1)).test(form(long))).map(([f, , , what]) => `${f}: ${what}`);
   ok(long.length === 42 && bad.length === 0, `the longest id (42 characters) is read by each of the ${READERS.length} checks of its form, as they stand in the source`, { long, bad });
-  const four = Array.from({ length: 4 }, () => long).join(' ').length, cut = /slice\('group:'\.length\)\)\.slice\(0, (\d+)\)\.join\(' '\)/.exec(read('src/server/automation-engine.js'));
-  ok(!!cut && cut[1] === '4' && four <= 200, 'a key\'s question carries whole ids: as many as its field of 200 characters holds', { cut: cut && cut[1], four });
+  const four = Array.from({ length: 4 }, () => long).join(' ').length, cut = /groups: \[\.\.\.q\.groups\.slice\(0, (\d+)\)\.map\(\(g\) => g\.slice\('group:'\.length\)\), \.\.\.\(q\.groups\.length > \1 \? \[`\+\$\{q\.groups\.length - \1\}`\] : \[\]\)\]\.join\(' '\)/.exec(read('src/server/automation-engine.js'));
+  ok(!!cut && cut[1] === '4' && four + ' +9999'.length <= 200, 'a key\'s question carries whole ids: as many as its field of 200 characters holds, and how many more there are', { cut: cut && cut[1], four });
 }
 
 // ── a hub's worth of rows: group A (deleted below) and group B side by side at every door ──

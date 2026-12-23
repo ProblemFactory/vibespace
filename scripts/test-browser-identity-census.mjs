@@ -911,7 +911,8 @@ console.log('— ⑦ A TASK GROUP CHANGE (r4): a conversation removed from the T
   const nk = "      if (!row || ![...row.to, ...row.except].some((e) => e.kind === 'group')) continue;";   // lane grants-unify: the walk's filter reads the store's row
   ok(ksrc.split(nk).length === 2, '⑦ control setup: the walk\'s one filter line is found once');
   const Km = M.load('src/server/browser-keeper.js', editAnchor(ksrc, nk, "      if (true) continue;", "src/server/browser-keeper.js"), 'no-task-walk');
-  groupsOf.set(KT, ['T-G']); r = await j('POST', '/api/agent/browser/use', { profile: 'p-group-med' }, as(sT)); ok(r.status === 200, '⑦ T re-admitted for the control');
+  storeOf(DATA).set('browser-profile', pg.id, rowOfOwner({ kind: 'only', who: [{ kind: 'task', id: 'T-G' }] }), 'fixture');   // row B-96a4: the deleted group's row went with it above; the control starts from the group's grant again
+  groupsOf.set(KT, ['T-G']); r = await j('POST', '/api/agent/browser/use', { profile: 'p-group-med' }, as(sT)); ok(r.status === 200, '⑦ T re-admitted for the control', r.json);
   const km = Km.create({ ...taskDeps, dataDir: DATA, homeDir: HOME, env: () => env, serverSetting: () => undefined, liveKeys: () => live, remoteKeys, runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), log: { log() { }, warn() { }, error() { } }, install: false, now: () => clock, conversationFacts: (bk) => facts[bk] || { turn: null, name: null } });
   groupsOf.set(KT, []);
   const rjm = km.rejudgeAll('task-groups-changed');

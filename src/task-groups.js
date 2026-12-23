@@ -1766,7 +1766,7 @@ class TaskGroupManager {
       if (sel.mineTotal > LIMIT) out.push(`- … +${sel.mineTotal - LIMIT} more claimed by you`);
       out.push(...highLine());
       const others = sel.othersCount;
-      out.push(`(group backlog holds ${open.length} open parked item${open.length > 1 ? 's' : ''}${others ? ` incl. ${others} not claimed by you` : ''} — \`vibespace-task ${gid}backlog\` lists them)`);
+      out.push(`(group backlog holds ${open.length} open parked item${open.length > 1 ? 's' : ''}${others ? ` incl. ${others} not claimed by you` : ''} — \`backlog\` lists them)`);   // the short verb, as `backlog-unclaim` above: the heading of this block said the whole command. Row B-96a4: an id is nine characters longer, told five times a group in a many-group text — this mention pays them back
     } else {
       out.push(`Group backlog: ${open.length} open parked item${open.length > 1 ? 's' : ''} (deferred decisions / future work — NOT immediate tasks; never start one unasked). \`vibespace-task ${gid}backlog\` lists them; \`backlog-claim <id>\` takes ownership of one.`);
       out.push(...highLine());

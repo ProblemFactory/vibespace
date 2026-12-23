@@ -1648,6 +1648,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/server/search-index.js", "{ hits: r.hits, groups: r.groups, total: r.total, ", 1, "other"],
           ["src/server/spend-guard.js", "{ ok: false, why: list.length ? (nmU ? 'no-member'", 1, "other"],
           ["src/server/spend-guard.js", "{ reason, groups: [...byKey.values()], state, limi", 2, "other"],
+          ["src/server/task-groups-wiring.js", "{ resources: [], groups: new Set() }", 1, "named"],   // row B-96a4: a delete's batch for one signal — the DELETED groups' ids beside the resources they left, never a caller
           ["src/server/usage-pool-engine.js", "{ at: 0, groups: null }", 1, "other"],
           ["src/server/usage-pool-engine.js", "{ accounts: () => accounts, todos: () => getUserTo", 1, "other"],
           ["src/server/window-targets-engine.js", "{ sessionKeys: [], groupIds: [] }", 1, "narrows"],
