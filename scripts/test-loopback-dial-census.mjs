@@ -58,6 +58,7 @@ const ROWS = {
   'src/claude-oat-probe.js': { not: 'a measurement\'s own child: it asks the listener it opened itself, and ends' },
   'src/search-index-worker.js': { not: THREAD }, 'src/sessions-sweep-worker.js': { not: THREAD }, 'src/transcript-worker.js': { not: THREAD }, 'src/server/incident-freeze-worker.js': { not: THREAD },
   'src/telemetry-summary-worker.js': { not: 'a thread that reads files: what can dial comes with src/telemetry.js and is not used there' },
+  'src/usage-cold-worker.js': { not: 'a thread that reads files: what can dial comes with the attribution log\'s queue of src/usage-history.js (src/device-audit.js), and neither of its two jobs asks that queue' },
 
   'src/channels/gmail.js': { in: 'server.js', why: CHANNEL }, 'src/channels/lark.js': { in: 'server.js', why: CHANNEL }, 'src/channels/slack.js': { in: 'server.js', why: CHANNEL },
   'src/transcript-search.js': { in: 'src/transcript-worker.js', why: 'the Codex rows load it by a path they build, in the transcript thread: it reads what it is handed' },

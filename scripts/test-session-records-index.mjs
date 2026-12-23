@@ -321,6 +321,7 @@ console.log('⑤ the wiring, and who still walks the folder');
     'src/incident.js': 'a report a person presses for', 'src/server/home-rename.js': 'a start, before the door is made',
     'src/server/boot-restore.js': 'the names of the `.orphan` copies, once after a start',
     'src/server/session-stdout.js': 'the door itself (knownOnDisk): a first record written before the fill\'s list is in, on the loop, once a process',
+    'src/server/migrations.js': 'the repair of the groups\' member lists (row B-34bd): the names listed once after an update, `.orphan` records too, which the index does not hold; each record is read off the loop',
   };
   const FOLDER = /\bMETA_DIR\b|\bmetaDir\b|['"]session-meta['"]/;
   // …the folder by its name, by a variable made of it, or handed to a function whose parameter is listed

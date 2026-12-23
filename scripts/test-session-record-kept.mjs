@@ -288,7 +288,7 @@ console.log('⑧ WHO ELSE WRITES THESE FILES — every product file that names t
     'src/server/home-rename.js': 'rewrites the records at a start, before the door is made',
     'src/incident.js': 'copies records out, for a report',
     'src/accounts.js': 'looks whether a record is there', 'src/pool-pin-record.js': 'a record\'s time', 'src/reading-repair.js': 'reads',
-    'src/usage-history.js': 'reads', 'src/usage-routes.js': 'reads', 'src/weekly-lanes-unfold.js': 'reads',
+    'src/usage-history.js': 'reads', 'src/usage-routes.js': 'reads', 'src/weekly-lanes-unfold.js': 'reads', 'src/server/migrations.js': 'reads, for the repair of the groups\' member lists',
     'src/server/browser-bindings.js': 'reads, in a child', 'src/server/browser-env.js': 'reads', 'src/server/channels-wiring.js': 'reads',
     'src/server/chat-attachments.js': 'reads', 'src/server/handed-sweep.js': 'reads', 'src/server/mounts-plugins-wiring.js': 'hands the folder to a reader',
     'src/server/dial-holds.js': 'reads a listed window\'s record and the `.orphan` copies; removes a plain shell\'s `.orphan` once its held program\'s end is paid (a CLI\'s stays for its Resume)',
