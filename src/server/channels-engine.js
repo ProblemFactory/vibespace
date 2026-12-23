@@ -1125,7 +1125,7 @@ function create(deps = {}) {
       const adapterDeps = { fetch: fetchFn, log, tokens: tokensFor(rec), state: stateFor(rec), people: { read: () => store.peopleRead(rec.id), write: (m) => peopleWriteOf(rec, m, () => e), held: () => !!(store.peopleHeld && store.peopleHeld(rec.id)), onLift: (fn) => { const off = store.onPeopleLift ? store.onPeopleLift(rec.id, (m) => (peopleJudged(rec) ? undefined : fn(m))) : () => { }; const l = liftOffs.get(rec.id) || []; l.push(off); liftOffs.set(rec.id, l); return off; } }, oauth: flows, consent: consentDepsOf(rec.kind), onAuthDone: (adapterId, r) => onAuthDone(adapterId, r), deliver, liveSessions, credentialKey: rec.credentialKey || null, meter: (units) => { const x = live.get(rec.id) || paceCarry.get(rec.id); if (x) charge(x, units); }, pace: (units) => paceWait(rec.id, units, rec), named: (convId) => { const en = store.index.entry(rec.id, String(convId), { create: false }); if (en) return en.named === true; const cd = coldOf(); return !!(cd && cd.namedCold(rec, String(convId))); },   /* B-f37d C3 (a): a hot row answers by its own mark; only a key with none asks the archive */ held: (convId) => !!store.index.entry(rec.id, String(convId), { create: false }),   /* B-2f6c: the row exists (a lost cursor reads it once) */
         // lane webhook-l1-server: the account's OWN data directory (data/channels/<id>/), the channels secret-box, a stored
         // record by its vendor id, an instance setting — handed to every adapter, read by the ones that need them
-        ownDir: path.join(dataDir, 'channels', String(rec.id)), secrets: { seal: (v) => box.enc(v), open: (v) => box.dec(v) }, findRecord: async (convId, vendorId) => (store.index.entry(rec.id, String(convId), { create: false }) ? await findStored(rec.id, String(convId), String(vendorId)) : null), setting: (key) => { try { return serverSetting(key); } catch { return undefined; } },
+        ownDir: path.join(dataDir, 'channels', String(rec.id)), secrets: { seal: (v) => box.enc(v), open: (v) => box.dec(v) }, findRecord: async (convId, vendorId) => { const r = await savedMessage(rec.id, String(convId), vendorId); if (r.unread) throw Object.assign(new Error(`the saved messages could not be read just now (${r.unread})`), { code: 'saved-messages-unread' }); return r.record; }, setting: (key) => { try { return serverSetting(key); } catch { return undefined; } },
         // lane lark-refresh-stall r2: the hub's witness of a stall — what loop-blame timed over that window ('disk' or null);
         // r3: over the HOLD's own windows (the request's live clock measured them), none ⇒ null
         loopWitness: (heldMs, windows) => { const ws = (Array.isArray(windows) ? windows : []).filter((w) => w && Number.isFinite(w.from) && Number.isFinite(w.to)); return ws.length ? caps.stallWitnessOf(LoopBlame.blame(Math.min(...ws.map((w) => w.from)), Math.max(...ws.map((w) => w.to)), { k: LoopBlame.KEPT }), { heldMs: Number(heldMs) || 0, windows: ws }) : null; } };
@@ -10771,7 +10771,9 @@ function create(deps = {}) {
     if (!offer.offered) return { ok: false, code: 'react-not-available', error: `reactions cannot be added here (${offer.why})`, why: offer.why };
     if (!(await keyAllowed(rec, e, String(key || '')))) return { ok: false, code: 'bad-emoji', error: 'that emoji is not one this channel allows' };
     const id = String(msg || '');
-    if (!id || !(await findStored(adapterId, convId, id))) return { ok: false, code: 'not-found', error: 'no such message in this conversation' };
+    const at = id ? await savedMessage(adapterId, convId, id) : { record: null };
+    if (at.unread) return savedUnread(at.unread, 'nothing was changed');   // B-54e3 (主开发 r16209 D): «could not be read» is not «no such message»
+    if (!at.record) return { ok: false, code: 'not-found', error: 'no such message in this conversation' };
     if (inBackoff(e)) return backoffRefusal(rec, e);
     if (!affordable(rec, e)) return budgetRefusal(rec, e);
     let r;
@@ -10799,7 +10801,9 @@ function create(deps = {}) {
     if (!offer.offered) return { ok: false, code: 'react-not-available', error: `reactions cannot be removed here (${offer.why})`, why: offer.why };
     if (!Rx.reactionKeyOf(String(key || ''))) return { ok: false, code: 'bad-emoji', error: 'that is not a reaction' };
     const id = String(msg || '');
-    if (!id || !(await findStored(adapterId, convId, id))) return { ok: false, code: 'not-found', error: 'no such message in this conversation' };
+    const at = id ? await savedMessage(adapterId, convId, id) : { record: null };
+    if (at.unread) return savedUnread(at.unread, 'nothing was changed');   // B-54e3 (主开发 r16209 D): «could not be read» is not «no such message»
+    if (!at.record) return { ok: false, code: 'not-found', error: 'no such message in this conversation' };
     if (inBackoff(e)) return backoffRefusal(rec, e);
     if (!affordable(rec, e)) return budgetRefusal(rec, e);
     const ck = `${adapterId}/${convId}`;
@@ -10851,7 +10855,8 @@ function create(deps = {}) {
     if (offer && !offer.offered) return { ok: false, code: 'recall-not-available', why: offer.why, error: `a message cannot be taken back here (${offer.why})` };
     const id = String(msg || '');
     const recalledAt = () => Rev.recalledAtOf(store.readSide(adapterId, convId, { msgs: new Set([id]) }).filter((x) => x && x.k === 'fx'));
-    const recalledRec = id ? await findStored(adapterId, convId, id) : null;   // the chain follow (r6748 (4)): awaited — a message at any depth
+    const { record: recalledRec, unread } = id ? await savedMessage(adapterId, convId, id) : { record: null };   // the chain follow (r6748 (4)): awaited — a message at any depth
+    if (unread) return savedUnread(unread, 'nothing was taken back');   // B-54e3 (主开发 r16209 D)
     const v = P.recallVerdict({ record: recalledRec, row, recalledAt: id ? recalledAt() : null, now: now() });
     if (!v.ok) return v;
     if (inBackoff(e)) return backoffRefusal(rec, e);
@@ -13777,7 +13782,7 @@ function create(deps = {}) {
     previewRule, membersNow, wakeAdmitOf, expireWatchRequests, withdrawWatchRequest, reconcileAsks, completeGrainActs, groupDeleted, healGrainRows, grainActsOwedNow, agentWatchCount, wakeHeldAt, grainReadAt, grainReadLive, heldRead, resurfacePointers, openAccessPointers, holdAside,
   } = Object.assign(engineCtx, ChannelsAccess.create(engineCtx));
   const {
-    honestyLineFor, proposalsFor, stashAbout, stashGate, outboxView, sendStartsTurn, outboxAttachment, filesSweep, propose, proposeReaction, proposeRecall, compose, composeEach,
+    savedMessage, savedUnread, honestyLineFor, proposalsFor, stashAbout, stashGate, outboxView, sendStartsTurn, outboxAttachment, filesSweep, propose, proposeReaction, proposeRecall, compose, composeEach,
     approve, reject, onProposal, withdrawProposal, resendRest, replaceProposal, noteReceiptStash, noteReceiptWakeFell, reconcileReceiptFates, reconcile, sweepSending, sweepReplaces,
     receipt, expireSweep, pointerSync, learnSentFiles, filesOfferFor, releaseHeld, stopHeld, collectReceipt, stopCollect,
   } = Object.assign(engineCtx, ChannelsOutbound.create(engineCtx));

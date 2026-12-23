@@ -63,7 +63,7 @@ const TRANSITIONS = Object.freeze({
   draft: Object.freeze({ proposed: ['agent', 'user'] }),
   proposed: Object.freeze({ sending: ['policy'], 'awaiting-approval': ['policy'], withdrawn: ['agent'] }),
   'awaiting-approval': Object.freeze({ sending: ['user'], rejected: ['user'], expired: ['ttl'], failed: ['recheck'], withdrawn: ['agent'] }),
-  sending: Object.freeze({ sent: ['adapter'], failed: ['adapter'], unknown: ['adapter', 'boot'] }),
+  sending: Object.freeze({ sent: ['adapter'], failed: ['adapter'], unknown: ['adapter', 'boot'], 'awaiting-approval': ['unread'] }),   // `unread` (B-54e3): the message it answers could not be read — nothing left, it waits again
   unknown: Object.freeze({ sent: ['reconcile'], failed: ['reconcile'] }),
   sent: Object.freeze({}),
   failed: Object.freeze({}),
@@ -1338,6 +1338,8 @@ function outcomeOf(p) {
       const h = q.held && typeof q.held === 'object' ? q.held : null;
       return h && Number(h.until) > 0 ? { kind: 'held', code: 'rate-limited', detail: null, userReason: null, until: Number(h.until), vendor: h.vendor ? String(h.vendor) : null } : null;
     }
+    // B-54e3: an approved send whose answered message could not be read came back to its card — nothing left this computer
+    case 'awaiting-approval': return f.code === 'saved-messages-unread' ? { kind: 'unread', code: f.code, detail: null, userReason: null } : null;
     default: return null;
   }
 }
@@ -1362,6 +1364,7 @@ function outcomeText(o, { t = defaultT, errorCodeText = (c) => String(c || ''), 
     case 'refused': return o.detail ? t('Refused by the channel ({code}): {detail}', { code: code || o.code || '', detail: o.detail }) : t('Refused by the channel ({code}).', { code: code || o.code || '' });
     case 'expired': return t('Expired: not approved within 24 h.');
     case 'held': return t('{vendor} asked to slow down — sends at {time}', { vendor: o.vendor ? t(o.vendor) : t('The platform'), time: clockTime(o.until) });
+    case 'unread': return t('Not sent: the saved messages of this conversation could not be read just then. Approve it again in a moment.');
     case 'rejected': return o.userReason ? t('Rejected: {reason}', { reason: o.userReason }) : t('Rejected.');
     case 'withdrawn':
       if (o.who && o.userReason) return t('Withdrawn by {who} · {reason}', { who: o.who, reason: o.userReason });

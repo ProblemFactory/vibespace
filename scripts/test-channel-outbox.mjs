@@ -39,6 +39,7 @@ console.log('§1 channel-policy (PURE)');
     ['draft', 'proposed', 'agent'], ['proposed', 'sending', 'policy'], ['proposed', 'awaiting-approval', 'policy'],
     ['awaiting-approval', 'sending', 'user'], ['awaiting-approval', 'rejected', 'user'], ['awaiting-approval', 'expired', 'ttl'], ['awaiting-approval', 'failed', 'recheck'],
     ['sending', 'sent', 'adapter'], ['sending', 'failed', 'adapter'], ['sending', 'unknown', 'adapter'],
+    ['sending', 'awaiting-approval', 'unread'],   // B-54e3 (主开发 r16209 D): the answered message could not be read — nothing was handed to the adapter
     ['unknown', 'sent', 'reconcile'], ['unknown', 'failed', 'reconcile'],
   ];
   ok(allowed.every(([f, to, by]) => P.canTransition(f, to, by).ok), 'every transition of §9.1 is allowed for its actor');
@@ -46,6 +47,7 @@ console.log('§1 channel-policy (PURE)');
     ['sent', 'sending', 'user'], ['rejected', 'sending', 'user'], ['expired', 'sending', 'user'], ['failed', 'sending', 'user'],
     ['proposed', 'sent', 'adapter'], ['awaiting-approval', 'sent', 'user'], ['unknown', 'sending', 'user'], ['unknown', 'sending', 'adapter'],
     ['awaiting-approval', 'sending', 'agent'], ['awaiting-approval', 'rejected', 'agent'], ['sending', 'sent', 'user'], ['proposed', 'rejected', 'user'],
+    ['sending', 'awaiting-approval', 'user'], ['sending', 'awaiting-approval', 'adapter'], ['sending', 'awaiting-approval', 'boot'], ['unknown', 'awaiting-approval', 'unread'],
   ];
   ok(forbidden.every(([f, to, by]) => !P.canTransition(f, to, by).ok), 'every forbidden move is refused (terminal states, an agent deciding, a user sending, unknown retried)');
   ok(/never retried/.test(P.canTransition('unknown', 'sending', 'user').why), '`unknown` refuses with the §9.4 reason (a lost outcome is never retried by the machine)');

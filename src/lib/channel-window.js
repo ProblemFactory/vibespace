@@ -1051,11 +1051,13 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
         const r2 = await fetchJson(`/api/channels/${encodeURIComponent(adapterId)}/${encodeURIComponent(convId)}/${direct ? 'send' : 'propose'}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, expectWakes: wakes, ...(files.length ? { attachments: files } : {}), ...(q ? { replyTo: q.vid, placement: 'quote' } : {}), ...(allBox && allBox.checked ? { replyAll: true } : {}) }) });
         sendBtn.disabled = false;
         if (!r2 || r2.error) { showToast(routeErrorText(r2), { type: 'error' }); return; }
+        const st = r2.proposal && r2.proposal.state;
+        // B-54e3 (主开发 r16209 D): refused after its row stood: the words, the files and the quote stay too, as in a thread's box
+        if (st === 'failed') { showToast(t('The channel refused the send: {error}', { error: (r2.proposal && r2.proposal.reason) || '' }), { type: 'error' }); return; }
         ta.value = '';
         ta._autosize.fit();
         heldDraft = '';
         if (q && quoteTarget === q) { quoteTarget = null; drawQuote(); }
-        const st = r2.proposal && r2.proposal.state;
         if (files.length) {
           // lane owner-composer-attach: the receipt names what landed — in the window (the line above the box) AND as a toast
           cf.clear();
@@ -1064,8 +1066,7 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
           if (said) { if (!rl) { rl = el('div', 'chanwin-compose-receipt'); comp.prepend(rl); } const partly = composeMissed(r2.proposal).length > 0; rl.textContent = said; rl.classList.toggle('chan-warn', partly); rl.dataset.channelReceipt = partly ? 'partly' : 'sent'; showToast(said, { type: partly ? 'warn' : 'success' }); return; }
         }
         // the policy's reasons are an ENUM — worded through the card's own `reasonLabel` (a3 i18n)
-        if (st === 'failed') showToast(t('The channel refused the send: {error}', { error: (r2.proposal && r2.proposal.reason) || '' }), { type: 'error' });
-        else if (st === 'unknown') showToast(t('The send left but its answer was lost — check the conversation on the platform'), { type: 'warn' });
+        if (st === 'unknown') showToast(t('The send left but its answer was lost — check the conversation on the platform'), { type: 'warn' });
         else if (st === 'sending' && r2.proposal.held) showToast(P.outcomeText(P.outcomeOf(r2.proposal), { t }), { type: 'info' });   // lane lark-send-hold: it waits the vendor's reset
         else if (st === 'sent' && allBox && allBox.checked && r2.proposal.replyEnvelope) showToast(t('Sent to {to}', { to: [r2.proposal.replyEnvelope.to, r2.proposal.replyEnvelope.cc].filter(Boolean).join(', ') }));
         else showToast(st === 'sent' ? t('Sent') : st === 'awaiting-approval' ? t('Held in the outbox for your approval ({why})', { why: ((r2.decision && r2.decision.reasons) || []).map(reasonLabel).join('; ') }) : t('Proposal {state}', { state: st || '?' }));

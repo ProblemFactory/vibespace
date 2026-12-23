@@ -520,9 +520,9 @@ function create(record = {}, deps = {}) {
     async composeCaps() { return { sendAs: ['user'], why: null, at: clock() }; },
     /** WHO the reply goes to — the answered record's author caller (explicit `--to`), or the path's one caller when the
      *  engine chose the newest record itself (`implicit`); several ⇒ `ambiguous-caller` (nothing proposed). */
-    async replyEnvelope(convId, { anchorId, implicit = false } = {}) {
+    async replyEnvelope(convId, { anchorId, implicit = false, stored = null } = {}) {
       const st = need();
-      const anchor = anchorId ? await findRecord(convId, anchorId) : null;   // row B-5ab4 chain follow: the engine's awaiting lookup
+      const anchor = stored || (anchorId ? await findRecord(convId, anchorId) : null);   // the message the engine has just read (B-54e3: one read a road); row B-5ab4 chain follow: else its awaiting lookup
       const r = RP.replyTarget({ anchor, anchorId, convId, callers: st.callersRaw(convId), implicit: implicit === true });
       if (!r.ok) throw refusal(r);
       // the anchor names its own caller only on an explicit --to; an implicit reply answers the one caller's newest call
@@ -537,7 +537,7 @@ function create(record = {}, deps = {}) {
       return { ...base, notifies: r.callers.map((c) => c.name), recipients: r.callers.map((c) => c.id), skipped: r.skipped.map((c) => c.id) };
     },
     /** THE SEND — the caller is RE-READ now (revoked ⇒ not-found; rotated ⇒ its new key signs). */
-    async send(convId, { text, idemKey, envelope = null, budgetMs = null } = {}) {
+    async send(convId, { text, idemKey, envelope = null, replyAnchor = null, budgetMs = null } = {}) {
       // r3145: held — the send waits (retryable, the hold's words), never «no longer a caller» of a caller the unread list holds
       // r3223 (2): nothing re-sends a refused reply (the outbox keeps it failed), so its reason says so plainly — never as if it will go
       if (S && S.held()) return { ok: false, code: 'transport', retryable: true, detail: { why: 'callers-unread', reason: NOT_SENT_WHILE_HELD } };
@@ -550,7 +550,7 @@ function create(record = {}, deps = {}) {
       // is this same id, so X-In-Reply-To → record.replyTo and reply-to-sent still correlate)
       const replyId = `${c.id}:${hmacHex(st.keyOf(c) || c.id, `reply:${String(idemKey || clock())}`).slice(0, 16)}`;
       let inReplyTo = null;
-      if (envelope && envelope.inReplyTo) { const key = st.keyOf(c); const anchor = await findRecord(convId, envelope.inReplyTo); if (key && anchor && anchor.id) inReplyTo = hmacHex(key, anchor.id).slice(0, 16); }
+      if (envelope && envelope.inReplyTo) { const key = st.keyOf(c), read = replyAnchor && replyAnchor.id && String(replyAnchor.vendorId) === String(envelope.inReplyTo) ? replyAnchor : null; const anchor = read || await findRecord(convId, envelope.inReplyTo); if (key && anchor && anchor.id) inReplyTo = hmacHex(key, anchor.id).slice(0, 16); }
       return deliverTo(convId, c, { text: String(text == null ? '' : text), replyId, inReplyTo, budgetMs });
     },
     /** A composed message (no anchor): `to` = [callerId], `convId` = the path. */

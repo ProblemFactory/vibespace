@@ -241,6 +241,7 @@ async function engineLeg(EngMod, name) {
   await eng.setAccess(A, { kind: 'conversation', convId: C }, [{ principal: AGP, authority: 'draft' }]);
   const R = { A, C, calls, logged: recs.every((r) => !!eng.store.findRecord(A, C, r.vendorId)) };
   R.defaults = {};
+  await eng.messagesAsync(A, C, { limit: 50 });   // a window has drawn the room: its index stands (with none standing: test-channel-send-reads)
   for (const [id] of TABLE) { const p = await eng.propose(AG, A, C, { text: 'r ' + id, replyTo: id }); R.defaults[id] = p.ok ? `${p.proposal.placement}:${p.proposal.placementDefaulted}` : `refused:${p.code}:${p.why || ''}`; }
   const qt = await eng.propose(AG, A, C, { text: 'quote a topic reply', replyTo: 'om_t1', placement: 'quote' });
   R.quoteOfTopic = qt.ok ? 'ok' : `${qt.code}:${qt.why}`;
@@ -272,7 +273,7 @@ ok(E.walkQuote.code === 'not-a-thread' && E.walkQuote.agent === 'not-a-thread' &
   const eng = engineSource(REPO);   // lane dc-channels-seams: the engine + its three family files
   const words = read('src/lib/channel-words.js');
   const rx = read('src/routes/channels.js'), ag = read('src/agent-routes.js');
-  ok(gateOf(eng.includes("parentKey = Thr.placeKindOf(String(v.proposal.replyTo), ix).topic;")) && gateOf(eng.includes('const tk = topicKeyOf(ix, id);')) && verdictOf(/function topicKeyOf\(ix, id\) \{\n    const c = Thr\.placeKindOf\(id, ix\);/.test(eng)), 'WIRING: the engine\'s placement parent fact, its thread read and its walk all ask Thr.placeKindOf (one classifier)');
+  ok(gateOf(eng.includes('if (ix && ix.byId.has(id) && (!named || ix.byId.has(key))) return { topic: Thr.placeKindOf(id, ix).topic };')) && gateOf(eng.includes('return { topic: Thr.placeKindOf(id, Thr.threadIndex(near, { convId })).topic };')) && gateOf(eng.includes('const tk = topicKeyOf(ix, id);')) && verdictOf(/function topicKeyOf\(ix, id\) \{\n    const c = Thr\.placeKindOf\(id, ix\);/.test(eng)), 'WIRING: the engine\'s placement parent fact, its thread read and its walk all ask Thr.placeKindOf (one classifier)');
   ok(gateOf(/'not-a-thread': 409/.test(rx)) && gateOf(/'not-a-thread': 409/.test(ag)) && verdictOf(words.includes("case 'not-a-thread': return t(")), 'WIRING: not-a-thread is a named 409 on both routes and worded for the window');
   const win = read('src/lib/channel-window.js');
   ok(gateOf(win.includes('quoteLine(rec.place,')) && gateOf(win.includes('inThreadTag(rec.place,')) && verdictOf(win.includes('threadChip(rec.place,')), 'WIRING: the window\'s rows draw the strip / tag / chip from the server\'s place (the classifier\'s kind)');
@@ -376,9 +377,9 @@ console.log('⑤ patched-copy controls');
   ok(gateOf(layerPane.every((r) => !r.d.tag && !r.d.chip)) && verdictOf(layerModel.every((r) => !r.d.tag && !r.d.chip)), 'each layer alone holds: the REAL pane under the lying placeOf draws no tag / chip on a quote (it reads the kind), and the pre-fix pane under the REAL placeOf draws none either (no thread fact)');
   // (c) the ENGINE's parent fact on its own rule (the index entry, a chain counted): --to on a quote defaults INTO a thread
   const engSrc = engineSource(REPO);
-  const C_LINE = '        parentKey = Thr.placeKindOf(String(v.proposal.replyTo), ix).topic;';
+  const C_LINE = '    if (ix && ix.byId.has(id) && (!named || ix.byId.has(key))) return { topic: Thr.placeKindOf(id, ix).topic };';
   ok(engSrc.split(C_LINE).length === 2, 'CONTROL (c) setup: the engine\'s parent fact is one line');
-  const Ec = M.load('src/server/channels-engine.js', engSrc.replace(C_LINE, "        parentKey = ix.byRecord.get(String(v.proposal.replyTo)) || null; if (parentKey && ix.threads.get(parentKey).kind === 'conversation') parentKey = null;"), 'own-parent-rule');
+  const Ec = M.load('src/server/channels-engine.js', engSrc.replace(C_LINE, "    if (ix && ix.byId.has(id)) { const own = ix.byRecord.get(id) || null; return { topic: own && ix.threads.get(own).kind !== 'conversation' ? own : null }; }"), 'own-parent-rule');
   const Rc = await engineLeg(Ec, 'ctl-c');
   ok(verdictOf(['om_q', 'om_q2', 'om_p'].every((id) => /^thread:parent-in-thread/.test(Rc.defaults[id]))), `CONTROL (c): an engine judging the parent by its own rule files --to on a QUOTE into a thread (${['om_q', 'om_q2', 'om_p'].map((id) => `${id} ${Rc.defaults[id]}`).join(', ')}) — the card would say "in thread" for Lark's plain reply`, J(Rc.defaults));
   // (d) the walk without its refusal: a quote's "thread" is handed to the vendor (Lark would answer a message id with an error — a wasted metered call)

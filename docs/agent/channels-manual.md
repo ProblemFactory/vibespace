@@ -460,6 +460,9 @@ once proposed the eleven characters `--body-file` as the message. A text that be
   `send-scope-not-granted` until the user re-authorizes it) `reply`
   answers `send-not-available` with the reason and creates NO proposal —
   do not draft again until the user changes that.
+- `saved-messages-unread` = the hub could not read the message you answer just
+  now (a slow or failing disk): nothing was created and nothing was sent. Run
+  the same command again in a moment.
 - When the platform asks to slow down (a Lark 429 on a send), the account's
   NEXT sends wait for the time it named: such a proposal stays `sending` —
   `held: Lark asked to slow down … it goes out by itself after <time>` — and

@@ -3344,22 +3344,25 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  message, however far back (lanes nl-mounts' kept attachments and lg-providers' walk build on it). findRecord's walk through a
    *  FileHandle: windows of TAIL_BYTES from the end, a raw-bytes search for the id in each, only the matching line parsed; a yield
    *  between windows. ITS COST: the bytes between the log's end and the message, read in 2 MiB windows off the loop — one window for a
-   *  message in the newest 2 MiB, the whole log for its first. → the record (patched) | null */
+   *  message in the newest 2 MiB, the whole log for its first. → { record, unread }: THREE ANSWERS (B-54e3, 主开发 r16209 D) — the record
+   *  (patched); `record: null`, not there after a whole walk of the file that stands; `unread` = why it could not be read (a record found
+   *  while its patches could not be read comes as it was written, with `unread` beside it). `findRecordAsync` = its record alone. */
   /** the chain's last commit (主开发 r7024, the follow's round's should): THE RECORD FROM THE FILE THAT STANDS — a walk whose log a clear
    *  or a fold renamed in under it (sameFile, asked while its handle is open), or that came back short (ECHANGED), is walked ONCE more;
-   *  after two walks the answer is the second's (not found, as before) — the moved callers never get the words from before a clear */
-  async function findRecordAsync(adapterId, convId, vendorId) {
-    for (let i = 0; i < 2; i++) { const out = { again: false }; const r = await findRecordOnce(adapterId, convId, vendorId, out); if (!out.again) return r; }
-    return null;
+   *  after two such walks no whole walk was made: `unread` — the moved callers never get the words from before a clear */
+  async function lookUpRecord(adapterId, convId, vendorId) {
+    for (let i = 0; i < 2; i++) { const r = await lookUpOnce(adapterId, convId, vendorId); if (!r.again) return r; }
+    return { record: null, unread: 'ECHANGED' };
   }
-  async function findRecordOnce(adapterId, convId, vendorId, out) {
-    const id = String(vendorId || '');
-    if (!id) return null;
+  async function findRecordAsync(adapterId, convId, vendorId) { return (await lookUpRecord(adapterId, convId, vendorId)).record; }
+  async function lookUpOnce(adapterId, convId, vendorId) {
+    const id = String(vendorId || ''), none = (unread = null) => ({ record: null, unread }), again = { record: null, again: true };
+    if (!id) return none();
     const needle = Buffer.from(`"vendorId":${JSON.stringify(id)}`, 'utf-8');
     const pl = await placesFirst(adapterId, convId);
     let fh;
     const fp = logPath(adapterId, convId);
-    try { fh = await fs.promises.open(fp, 'r'); } catch { return null; }
+    try { fh = await fs.promises.open(fp, 'r'); } catch (e) { return none(e && e.code === 'ENOENT' ? null : (e && e.code) || 'error'); }   // no log: it holds no message
     try {
       let end = (await fh.stat()).size, carry = Buffer.alloc(0);
       while (end > 0) {
@@ -3373,7 +3376,10 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           const ls = chunk.lastIndexOf(0x0a, at) + 1;
           let le = chunk.indexOf(0x0a, at); if (le < 0) le = chunk.length;
           let r = null; try { r = JSON.parse(chunk.subarray(ls, le).toString('utf-8')); } catch { r = null; }
-          if (r && String(r.vendorId) === id) { if (!(await sameFile(fh, fp))) { out.again = true; return null; } return patchedAfter(adapterId, convId, [r], pl)[0]; }   // r7024: the file it read is the file that stands
+          if (r && String(r.vendorId) === id) {
+            if (!(await sameFile(fh, fp))) return again;   // r7024: the file it read is the file that stands
+            return { record: patchedAfter(adapterId, convId, [r], pl)[0], unread: placeCache.has(`${adapterId}/${convId}`) ? null : pl.unread || null };
+          }
           at = ls > 0 ? chunk.lastIndexOf(needle, ls - 1) : -1;
         }
         end = start;
@@ -3381,9 +3387,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       }
       // r7092 (c): a walk that found NOTHING asks too whether it read the file that stands — a prepend or a fold that renamed in a
       // file holding the id meanwhile would else answer a false «not found»; the caller walks once more (at most two walks)
-      if (!(await sameFile(fh, fp))) out.again = true;
-    } catch (e) { if (e && e.code === 'ECHANGED') out.again = true; return null; } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }   // r7024: a short read walks once more
-    return null;
+      return (await sameFile(fh, fp)) ? none() : again;
+    } catch (e) { return e && e.code === 'ECHANGED' ? again : none((e && e.code) || 'error'); } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }   // r7024: a short read walks once more
   }
 
   /** row B-5ab4 unit 2c (主开发 r6567 (6)): the vendorIds a stored line names (each `"vendorId":"…"` in it, read as a JSON string) —
@@ -6004,7 +6009,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // B-f276: fn({ file, state: 'loaded' | 'reads-again', q }) after a held family read again (the engine's words + start passes)
     onHeldRead: (fn) => { if (typeof fn === 'function') heldHooks.push(fn); },
     startDamagedEmpty,   // B-f276 1b: the damaged family's one door (a person's choice — the engine's route asks it)
-    appendRecords, readTail: toldRead(readTail), readTailAsync, readPageAsync, countSince: toldRead(countSince), prependRecordsAsync, findRecordAsync, findRecordsAsync, findRecordsBounded: toldRead(findRecordsBounded), trim, audit, auditLater, auditTail, close,
+    appendRecords, readTail: toldRead(readTail), readTailAsync, readPageAsync, countSince: toldRead(countSince), prependRecordsAsync, findRecordAsync, lookUpRecord, findRecordsAsync, findRecordsBounded: toldRead(findRecordsBounded), trim, audit, auditLater, auditTail, close,
     dedupCensus,   // row B-5ab4 (主开发 r7288 (1)): the dedup sets' census row (server.js's owners' line)
     keptTextGet, keptTextSet, keptTextCensus, readHeadAsync,   // B-dbe2 r9003: the kept-body texts' memo, its census row (server.js's owners' line), a kept file's head
     // 2026-09-26 (the aggregated IM): backfill, search, attachments

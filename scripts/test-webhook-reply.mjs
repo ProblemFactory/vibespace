@@ -53,12 +53,20 @@ try {
   ok(env.to === a.caller.id && env.inReplyTo === 'v-a', 'replyEnvelope(--to v-a) ⇒ to alpha (the record\'s author)');
   let err = null; try { await ad.replyEnvelope('ci', { anchorId: 'v-a', implicit: true }); } catch (e) { err = e; }
   ok(gateOf(err) && gateOf(err.detail) && err.detail.why === 'ambiguous-caller' && err.detail.named === true && err.detail.callers.length === 2, 'replyEnvelope(implicit) on two callers ⇒ a NAMED ambiguous-caller refusal the engine passes through by name');
+  // B-54e3 (主开发 r16209 D): the engine hands over the message it has just read; the adapter's own look is for a caller that hands none
+  const blind = WH.create({ id: 'webhook' }, { ownDir: dir, secrets, findRecord: () => { throw Object.assign(new Error('not read'), { code: 'saved-messages-unread' }); } });
+  const envH = await blind.replyEnvelope('ci', { anchorId: 'v-a', stored: store.get('v-a') });
+  let errH = null; try { await blind.replyEnvelope('ci', { anchorId: 'v-a' }); } catch (e) { errH = e; }
+  ok(J(envH) === J(env) && gateOf(errH) && errH.code === 'saved-messages-unread', 'the answered message handed over ⇒ the same envelope, nothing looked up; CONTROL: not handed, and its look not answered ⇒ said, never «that record is not a call»', { envH, code: errH && errH.code });
   const pr = await ad.prepareSend('ci', { text: 'hi', recipients: 'all' });
   ok(J(pr.recipients.sort()) === J([a.caller.id, b.caller.id].sort()) && pr.notifies.length === 2, 'prepareSend(recipients: all) ⇒ both callers, by id');
   const s1 = await ad.send('ci', { text: 'first', idemKey: 'p-1', envelope: env });
   ok(gateOf(s1.ok) && gateOf(s1.vendorMessageId.startsWith(`${a.caller.id}:`)) && gateOf(/^c-[0-9a-f]{8}:[0-9a-f]{16}$/.test(s1.vendorMessageId)) && !s1.vendorMessageId.includes('p-1') && s1.lane === 'poll', 'send ⇒ queued for alpha\'s poll — `sent`, vendorMessageId = replyId (<callerId>:<HMAC(key, reply:<proposalId>)[:16]> — int248 r2, verify r1 #0: no outbox counter)');
   const q = WH.pollAnswer(st, 'ci', st.caller('ci', a.caller.id), '', Date.now());
   ok(q.replies.length === 1 && q.replies[0].text === 'first' && q.replies[0].from.name === 'VibeSpace' && gateOf(/^[0-9a-f]{16}$/.test(q.replies[0].inReplyTo)) && J(Object.keys(q)) === J(['ok', 'replies', 'cursor', 'dropped']), 'alpha\'s poll: its reply, from the path\'s replyName, inReplyTo = alpha\'s OWN receipt id (16 hex), nothing internal');
+  const sH = await blind.send('ci', { text: 'handed', idemKey: 'p-1h', envelope: env, replyAnchor: { vendorId: 'v-a', convId: 'ci', raw: null, id: 'webhook:ci:v-a' } });
+  const qH = WH.pollAnswer(st, 'ci', st.caller('ci', a.caller.id), q.cursor, Date.now());
+  ok(gateOf(sH.ok) && qH.replies.length === 1 && qH.replies[0].text === 'handed' && qH.replies[0].inReplyTo === q.replies[0].inReplyTo, 'a reply whose message is handed over names the call it answers, by the same id, and looks nothing up', qH.replies);
   ok(WH.pollAnswer(st, 'ci', st.caller('ci', b.caller.id), '', Date.now()).replies.length === 0 && WH.pollAnswer(st, 'ci', st.caller('ci', b.caller.id), q.cursor, Date.now()) === null, 'beta sees none of alpha\'s replies, and alpha\'s cursor is not beta\'s (refused)');
   await st.rotate('ci', a.caller.id);
   const s2 = await ad.send('ci', { text: 'after rotate', idemKey: 'p-2', envelope: env });

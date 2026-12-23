@@ -114,14 +114,14 @@ const newestIn = (eng, conv, n = 1) => eng.store.readTail(A, conv, { limit: n })
   eng.stop();
   // CONTROLS (patched copies in scratch, never src/)
   const PROP = '    if (!ra.ok) return ra.answer;\n';
-  const RECHK = '  async function replyRecheck(p, rec) {\n';   // row B-5ab4's chain follow (主开发 r6748 (4)): the re-judge awaits the stored anchor
+  const RECHK = '  async function replyRecheck(p, rec, road) {\n';   // row B-5ab4's chain follow (主开发 r6748 (4)): the re-judge awaits the stored anchor
   ok(ESRC_R6.split(PROP).length === 2 && ESRC_R6.split(RECHK).length === 2, 'the propose-time gate and the re-judge are each present once (the controls remove exactly them)');
   const E1 = MR6.load('src/server/channels-engine.js', ESRC_R6.replace(PROP, '    // (control) no propose-time gate\n'), 'no-anchor-gate');
   const c1 = spyRegistryR6(); const W1 = mkEngine({ name: 'r6-f1-ctl1', registry: c1.registry, engine: E1 }); await prime(W1.eng);
   const cr1 = await W1.eng.propose(AGENT, A, C, { text: 'looks good to me', replyTo: 'om_ANOTHER_CHAT_msg_0001' });
   W1.eng.stop();
   ok(cr1.ok && cr1.proposal.state === 'awaiting-approval', 'CONTROL: the engine without the propose-time gate files the P1a proposal (a card for chat A whose reply lands in chat B) — the leg above would go red');
-  const E2 = MR6.load('src/server/channels-engine.js', ESRC_R6.replace(RECHK, RECHK + '    return null; // (control) no re-judge\n'), 'no-recheck');
+  const E2 = MR6.load('src/server/channels-engine.js', ESRC_R6.replace(RECHK, RECHK + '    return { why: null, facts: null }; // (control) no re-judge\n'), 'no-recheck');
   const c2 = spyRegistryR6(); const W2 = mkEngine({ name: 'r6-f1-ctl2', registry: c2.registry, engine: E2 }); await prime(W2.eng);
   const own2 = W2.eng.store.readTail(A, C, { limit: 3 })[0];
   const p3 = await W2.eng.propose(AGENT, A, C, { text: 'answering again', replyTo: own2.vendorId });

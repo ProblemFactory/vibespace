@@ -135,7 +135,7 @@ console.log('§A file ownership: a store\'s data file is named by its owner modu
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════
 // §B THE GROUP LOG (append-only): every store read is folded, the clear's own, or gated off the groups adapter
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-const LOG_READ_RE = /\bstore\.(readTail|findRecord|findRecordAsync|countSince|search|oldestRecord|oldestRecordAsync)\s*\(/;   // row B-5ab4 chain follow (r6748): + the awaiting lookup by id; B-5ab4 step 3A U1's cure (r7111 (3)): + the oldest record read off the loop
+const LOG_READ_RE = /\bstore\.(readTail|findRecord|findRecordAsync|lookUpRecord|countSince|search|oldestRecord|oldestRecordAsync)\s*\(/;   // row B-5ab4 chain follow (r6748): + the awaiting lookup by id; B-5ab4 step 3A U1's cure (r7111 (3)): + the oldest record read off the loop
 // lane dc-channels-seams: the engine's three family files (moved VERBATIM out of its create() — access, outbound, auth)
 // answer to the engine's rows: one owner, four files
 const ENGINE_FAMILY = new Set(['src/server/channels-access.js', 'src/server/channels-outbound.js', 'src/server/channels-auth.js']);
@@ -169,7 +169,7 @@ const CHANNELS_GATES = {
   readAroundFor: 'ACL.canSee(',                         // design 010: the agent's --around — reach before the instant's look-up
   ownerRecordOf: { callers: ['attachment'] },           // a helper: every call site sits inside a gated function (attachment: known( before the call)
   // row B-5ab4 chain follow (主开发 r6748 (4)): THE AWAITING LOOKUP by id — a helper; each of its call sites sits inside a gated reader
-  findStored: { callers: ['adapterFor', 'onPushEvent', 'ownerRecordOf', 'agentAttachmentAnswer', 'attachment', 'storedOf', 'react', 'unreact', 'recallMessage'] },
+  findStored: { callers: ['onPushEvent', 'ownerRecordOf', 'agentAttachmentAnswer', 'attachment', 'storedOf'] },   // a reaction, a taking back and an adapter's own look ask storedRecord (its own gate: an index row)
   attachment: 'known(',                                 // reads through ownerRecordOf (and, for an agent, the named message's record) after it
   agentAttachmentAnswer: 'stillSees(',                  // lane channel-attach-read: the agent's attachment answer — reach re-asked before the named message is read
   storedOf: { callers: ['messageFacts'] },              // lane message-facts: a helper — its one call site sits inside messageFacts, after known(

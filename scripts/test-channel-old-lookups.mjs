@@ -3,7 +3,7 @@
 // synchronous findRecord is bounded to a log's newest 64 MiB (unit 2a), and a log can pass that even at the release's bounds (a record
 // may hold 64 Ki characters of text, its blocks, 8 KiB of raw); so every caller whose miss is a loss a person meets — a picture that
 // «does not exist», a reply's parent not found, a reaction or a recall refused, a message's details not found — AWAITS the store's
-// findRecordAsync. FAST, a source census over the engine and its family (no hub, no vendor): each moved caller awaits the awaiting
+// findRecordAsync (a send's road: its lookUpRecord, the same walk with «could not be read» as an answer of its own). FAST, a source census over the engine and its family (no hub, no vendor): each moved caller awaits the awaiting
 // lookup and reads no synchronous one; the synchronous lookups LEFT are named, each with why its miss is not such a loss; a planted
 // revert of one caller is red by name.
 // Run: node scripts/test-channel-old-lookups.mjs
@@ -25,9 +25,9 @@ const bodyOf = (text, name) => {
 const SYNC = /\bstore\.findRecord\s*\(/;
 // THE MOVED CALLERS: file → function → the awaited lookup it must hold
 const MOVED = {
-  'src/server/channels-engine.js': { onPushEvent: /await findStored\(/, ownerRecordOf: /await findStored\(/, agentAttachmentAnswer: /await findStored\(/, attachment: /await findStored\(/, storedOf: /await findStored\(/, react: /await findStored\(/, unreact: /await findStored\(/, recallMessage: /await findStored\(/, adapterFor: /findRecord: async \(convId, vendorId\) => \(store\.index\.entry\(rec\.id, String\(convId\), \{ create: false \}\) \? await findStored\(/ },
+  'src/server/channels-engine.js': { onPushEvent: /await findStored\(/, ownerRecordOf: /await findStored\(/, agentAttachmentAnswer: /await findStored\(/, attachment: /await findStored\(/, storedOf: /await findStored\(/, react: /await savedMessage\(/, unreact: /await savedMessage\(/, recallMessage: /await savedMessage\(/, adapterFor: /findRecord: async \(convId, vendorId\) => \{ const r = await savedMessage\(/ },
   'src/server/channels-access.js': { readAroundFor: /await store\.findRecordAsync\(/ },
-  'src/server/channels-outbound.js': { storedRecord: /await store\.findRecordAsync\(/, replyTargetFor: /await storedRecord\(/, replyRecheck: /await storedRecord\(/, anchorFactsOf: /await storedRecord\(/, propose: /await storedRecord\(/, proposeReaction: /await storedRecord\(/, proposeRecall: /await storedRecord\(/ },
+  'src/server/channels-outbound.js': { storedRecord: /await road\(\(\) => store\.lookUpRecord\(/, replyTargetFor: /await storedRecord\(/, replyRecheck: /await storedRecord\(/, topicOfAnswered: /await storedRecord\(/, propose: /await replyTargetFor\(/, proposeReaction: /await storedRecord\(/, proposeRecall: /await storedRecord\(/ },
 };
 // THE SYNCHRONOUS LOOKUPS LEFT, each with why a miss past the bound is not a loss a person meets
 const LEFT = {
@@ -37,7 +37,6 @@ const LEFT = {
     vendorSearch: "the `storedAt` hint the adapter calls synchronously per item: past the bound it costs that hit one metadata read, nothing lost (awaiting would walk the log once per hit)",
   },
   'src/server/channels-access.js': { readAroundFor: 'the fallback for a store with no awaiting form only' },
-  'src/server/channels-outbound.js': { storedRecord: 'the fallback for a store with no awaiting form only' },
 };
 function census(texts) {
   const missing = [], stale = [], unnamed = [];
@@ -71,7 +70,7 @@ ok((wb.match(/await findRecord\(convId, /g) || []).length === 2, "the webhook ad
 const ge = read('src/server/groups-engine.js'), oo = bodyOf(ge, 'originalsOf');
 ok(!!oo && /store\.findRecordsBounded\(/.test(oo) && /if \(c\.partial\) return \{ keep: true \};/.test(ge), "groups' originalsOf stays bounded: a set it leaves partial withholds the stashed wake and asks one refill (unit 2c's C1 / C2)");
 // RED: one caller reverted to the synchronous lookup is named
-const red = { ...texts, 'src/server/channels-engine.js': texts['src/server/channels-engine.js'].replace("    if (!id || !(await findStored(adapterId, convId, id))) return { ok: false, code: 'not-found', error: 'no such message in this conversation' };", "    if (!id || !store.findRecord(adapterId, convId, id)) return { ok: false, code: 'not-found', error: 'no such message in this conversation' };") };
+const red = { ...texts, 'src/server/channels-engine.js': texts['src/server/channels-engine.js'].replace("    const at = id ? await savedMessage(adapterId, convId, id) : { record: null };", "    const at = id ? { record: store.findRecord(adapterId, convId, id) } : { record: null };") };
 const rc = census(red);
 ok(red['src/server/channels-engine.js'] !== texts['src/server/channels-engine.js'] && rc.missing.some((x) => /\breact\b/.test(x)) && rc.unnamed.some((x) => /\breact\b/.test(x)), 'RED CONTROL: a react reverted to the bounded synchronous lookup is named by the census — the legs above are red on it', rc);
 report();

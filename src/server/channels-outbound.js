@@ -36,7 +36,7 @@ function create(engineCtx) {
   const {
     agentTitle, agentId, agentEnvelope, INBOX_KEY, i18nKey, INBOX_SOURCE, RESOLVED_BY, serverSetting, registry, now, log, liveSessions, broadcast,
     userTodos, deliver, store, agentsWanted, live, BOOT_ID, adapterRecords, adapterFor, affordable, vendor, effectiveConvCaps, humanNameOf,
-    accountsBrief, conversationName, notify, kick, budgetRefusal, outlived, reactionsPerMin, places, vocabularyOf, reactionsFor, offerNow,
+    accountsBrief, conversationName, notify, kick, budgetRefusal, outlived, reactionsPerMin, places, vocabularyOf, reactionsFor, offerNow, readWithin,
     threadRefresh, rxBackedOff, rxBackoffRefusal, notePages, noteRxRateLimit, appendSides, react, unreact, refreshConvCaps, track, policyFor,
     policyRequiresReview, authorityCapsFor, healP2, effectiveFor, billedWake, reachFor, groupsOfSession, inheritedOfSession, ownNow = null, convFor, stillSees, effectiveForAccount,
     accountScopeGrants, recallMessage, collectWindowMs, CG,
@@ -520,17 +520,59 @@ function create(engineCtx) {
   // and again at approval / send. An adapter whose reply's RECIPIENTS follow from the message it answers
   // (`caps.replyEnvelope` — Gmail) resolves them NOW, for the anchor the engine picked (the one named, else the
   // conversation's newest STORED message) — never at send time from whatever the thread's newest message is then.
-  async function storedRecord(adapterId, convId, vendorId) {
-    if (!store.index.live()[`${adapterId}/${convId}`]) return null;   // the .197 integration: a KNOWN conversation's log only (the clear census)
-    if (vendorId === null || vendorId === undefined || vendorId === '') return null;
-    try { return typeof store.findRecordAsync === 'function' ? await store.findRecordAsync(adapterId, convId, String(vendorId)) : (typeof store.findRecord === 'function' ? store.findRecord(adapterId, convId, String(vendorId)) : null); } catch { return null; }   // the chain follow (r6748 (4)): awaited — at any depth
+  //
+  // B-54e3 (主开发 r16209 C + D): A SEND READS THE SAVED MESSAGES OFF THE LOOP, AND ALL ITS READS TOGETHER HAVE ONE BUDGET
+  // (places.LIMITS.sendMs, spent by the reads alone: a vendor's slow answer on the road is no slow disk). Past it, or where
+  // the files cannot be read, the answer is `saved-messages-unread`: nothing is created, nothing is handed to the adapter,
+  // the card still waits — and a read that comes back late is dropped, never continued into a send.
+  function savedRoad(adapterId, convId) {
+    let left = places.LIMITS.sendMs;
+    return async (start) => {
+      if (left <= 0) throw Object.assign(new Error('the reads of this road took their whole time'), { code: 'ETIMEDOUT' });
+      const t0 = performance.now();
+      try { return await readWithin(`message ${adapterId}/${convId}`, start, left, left); } finally { left -= performance.now() - t0; }
+    };
   }
-  async function newestStored(adapterId, convId) {
-    if (!store.index.live()[`${adapterId}/${convId}`]) return null;   // the .197 integration: a KNOWN conversation's log only (the clear census)
-    try { const { records } = await store.readTailSettled(adapterId, convId, { limit: 1 }); return (records || []).at(-1) || null; } catch { return null; }   // B-54e3 (主开发 r16209 A): off the loop
+  const savedUnread = (why, nothing = 'nothing was created') => ({ ok: false, code: 'saved-messages-unread', why, retryAfterSec: Math.ceil(places.LIMITS.sendMs / 1000), error: `the saved messages of this conversation could not be read just now (${why}) — ${nothing}; try again in a moment` });
+  /** A STORED MESSAGE BY ITS ID, THREE ANSWERS: { record } · { record: null } = this conversation holds none of that id · { record: null,
+   *  unread } = its files could not be read. `road` = the budget of the whole road (savedRoad). */
+  async function storedRecord(adapterId, convId, vendorId, road) {
+    if (!store.index.live()[`${adapterId}/${convId}`]) return { record: null };   // the .197 integration: a KNOWN conversation's log only (the clear census)
+    if (vendorId === null || vendorId === undefined || vendorId === '') return { record: null };
+    try { const r = await road(() => store.lookUpRecord(adapterId, convId, String(vendorId))); return r.unread ? { record: null, unread: r.unread } : { record: r.record }; }   // the chain follow (r6748 (4)): awaited — at any depth
+    catch (e) { return { record: null, unread: (e && e.code) || 'error' }; }
   }
-  /** `{ok:true, anchor, envelope}` (both null for a plain message) or `{ok:false, answer}` — the refusal as propose returns it. */
-  async function replyTargetFor(rec, adapterId, convId, replyTo, { all = false, cc = null } = {}) {
+  /** …asked by an act on ONE message (a reaction, a taking back), whose road is this one read. */
+  const savedMessage = (adapterId, convId, vendorId) => storedRecord(adapterId, convId, vendorId, savedRoad(adapterId, convId));
+  /** …and the conversation's newest one, in the same three answers. */
+  async function newestStored(adapterId, convId, road) {
+    if (!store.index.live()[`${adapterId}/${convId}`]) return { record: null };   // the .197 integration: a KNOWN conversation's log only (the clear census)
+    try {
+      const r = await road(() => store.readTailSettled(adapterId, convId, { limit: 1 })), unread = r.stale ? 'ECHANGED' : r.sidesUnread;
+      return unread ? { record: null, unread } : { record: (r.records || []).at(-1) || null };
+    } catch (e) { return { record: null, unread: (e && e.code) || 'error' }; }
+  }
+  /** THE TOPIC THE ANSWERED MESSAGE SITS IN: { topic: its key | null } | { unread }. A SEND WAITS FOR NO BUILD: the index where its entry stands
+   *  and holds the message, and the message its thread is named by where it is named by one (Slack: a thread is known by its root's own
+   *  record; a root older than the entry stands in none); else the message's own record through the one classifier, that root beside it. The
+   *  price: a message that heads a topic only through its children reads as outside one — the vendor's own answer puts the thread right
+   *  after the send (`observed.threadKey`). */
+  async function topicOfAnswered(rec, convId, record, road) {
+    if (!record || threadsRow(registry.capsOf(rec.kind)).read === 'none') return { topic: null };
+    const id = String(record.vendorId), { ix } = await places.placesFor(rec.id, convId, { by: 'send', standing: true, waitMs: places.LIMITS.ixMs });
+    const key = record.threadKey ? String(record.threadKey) : null, named = !!key && key !== id && [record.root, record.replyTo].some((x) => x && String(x) === key);
+    if (ix && ix.byId.has(id) && (!named || ix.byId.has(key))) return { topic: Thr.placeKindOf(id, ix).topic };
+    const near = [record];
+    if (named) {
+      const r = await storedRecord(rec.id, convId, key, road);
+      if (r.unread) return { unread: r.unread };
+      if (r.record) near.push(r.record);
+    }
+    return { topic: Thr.placeKindOf(id, Thr.threadIndex(near, { convId })).topic };
+  }
+  /** `{ok:true, anchor, envelope, record}` (null for a plain message; `record` = the answered message as it is stored) or
+   *  `{ok:false, answer}` — the refusal as propose returns it. */
+  async function replyTargetFor(rec, adapterId, convId, replyTo, { all = false, cc = null, road } = {}) {
     const c = registry.capsOf(rec.kind);
     const wantsEnvelope = c.replyEnvelope === true;
     // B-a085: reply-all / an added Cc exist only where a reply's recipients follow from the message it answers (mail)
@@ -538,19 +580,23 @@ function create(engineCtx) {
     if ((all === true || addCc) && !wantsEnvelope) return { ok: false, answer: { ok: false, code: 'bad-proposal', why: all === true ? 'replyAll' : 'cc', error: `${all === true ? 'reply-all' : 'an added Cc'} is offered only on mail (a channel whose reply goes to the people on the message it answers) — nothing was created` } };
     let record = null;
     if (replyTo !== null && replyTo !== undefined) {
-      record = await storedRecord(adapterId, convId, replyTo);
+      const got = await storedRecord(adapterId, convId, replyTo, road);
+      if (got.unread) return { ok: false, answer: savedUnread(got.unread) };
+      record = got.record;
       const av = P.replyAnchorVerdict({ replyTo, convId, record });
       if (!av.ok) return { ok: false, answer: { ok: false, code: 'bad-proposal', why: av.code, error: av.why } };
     } else if (wantsEnvelope) {
-      record = await newestStored(adapterId, convId);
+      const got = await newestStored(adapterId, convId, road);
+      if (got.unread) return { ok: false, answer: savedUnread(got.unread) };
+      record = got.record;
       if (!record) return { ok: false, answer: { ok: false, code: 'bad-proposal', why: 'reply-anchor', error: 'this conversation holds no stored message to reply to yet — refresh it, then propose again' } };
     }
-    if (!record) return { ok: true, anchor: null, envelope: null };
+    if (!record) return { ok: true, anchor: null, envelope: null, record: null };
     const anchor = P.anchorView(record);
-    if (!wantsEnvelope) return { ok: true, anchor, envelope: null };
+    if (!wantsEnvelope) return { ok: true, anchor, envelope: null, record };
     let env = null;
     // lane webhook-l1-server: `implicit` = no --to (the engine chose the newest record) — a path of several callers refuses it
-    try { env = await adapterFor(rec).adapter.replyEnvelope(convId, { anchorId: String(record.vendorId), ...(all === true ? { all: true } : {}), ...(replyTo === null || replyTo === undefined ? { implicit: true } : {}) }); }
+    try { env = await adapterFor(rec).adapter.replyEnvelope(convId, { anchorId: String(record.vendorId), stored: record, ...(all === true ? { all: true } : {}), ...(replyTo === null || replyTo === undefined ? { implicit: true } : {}) }); }
     catch (err) {
       const why = (err && err.detail && err.detail.why) || (err && err.code) || 'unknown';
       // lane webhook-l1-server: a refusal the adapter NAMES (`detail.named`: ambiguous-caller, caller-revoked, …) is said by its name
@@ -562,24 +608,21 @@ function create(engineCtx) {
     // the drafter's added Cc joins the envelope the card shows (and the header bound is judged again over it)
     if (ev.ok && addCc) ev = P.envelopeVerdict(P.withAddedCc(ev.envelope, addCc), String(record.vendorId), { all: all === true });
     if (!ev.ok) return { ok: false, answer: { ok: false, code: 'send-not-available', why: 'reply-envelope', error: `${ev.why} — nothing was created` } };
-    return { ok: true, anchor, envelope: ev.envelope };
+    return { ok: true, anchor, envelope: ev.envelope, record };
   }
-  /** The approval / send re-judge of a reply's target: null = still what the card showed, else the refusal's why. */
-  async function replyRecheck(p, rec) {
-    if (!p || p.compose || !p.convId) return null;
+  /** THE REPLY'S TARGET AS IT STANDS NOW (at an approval, at a send, at a lost send's check), ONE read: { why: null, facts } — still what the
+   *  card showed, and what the adapter is handed about it: the STORED record's facts, its own `raw` and id (null: it answers no message) ·
+   *  { why } — no longer that · { unread } — not to be read: nothing is handed to anybody. */
+  async function replyRecheck(p, rec, road) {
+    if (!p || p.compose || !p.convId) return { why: null, facts: null };
     const c = rec ? registry.capsOf(rec.kind) : {};
-    if (c.replyEnvelope === true && !(p.replyEnvelope && p.replyEnvelope.to && (p.replyEnvelope.anchorId || p.replyEnvelope.pinned === true))) return 'reply-envelope-missing';
+    if (c.replyEnvelope === true && !(p.replyEnvelope && p.replyEnvelope.to && (p.replyEnvelope.anchorId || p.replyEnvelope.pinned === true))) return { why: 'reply-envelope-missing', facts: null };
     const anchorId = p.replyTo || (p.replyEnvelope && p.replyEnvelope.anchorId) || null;
-    if (!anchorId) return null;
-    const record = await storedRecord(p.adapterId, p.convId, anchorId);
-    return P.replyAnchorVerdict({ replyTo: anchorId, convId: p.convId, record }).ok ? null : 'reply-anchor-gone';
-  }
-  /** What the adapter is handed about the message a reply answers: the STORED record's facts (its own `raw`). */
-  async function anchorFactsOf(p) {
-    const anchorId = p && (p.replyTo || (p.replyEnvelope && p.replyEnvelope.anchorId));
-    if (!anchorId || !p.convId) return null;
-    const r = await storedRecord(p.adapterId, p.convId, anchorId);
-    return r ? { vendorId: String(r.vendorId), convId: String(r.convId || p.convId), raw: r.raw || null } : null;
+    if (!anchorId) return { why: null, facts: null };
+    const { record, unread } = await storedRecord(p.adapterId, p.convId, anchorId, road);
+    if (unread) return { why: null, facts: null, unread };
+    if (!P.replyAnchorVerdict({ replyTo: anchorId, convId: p.convId, record }).ok) return { why: 'reply-anchor-gone', facts: null };
+    return { why: null, facts: { vendorId: String(record.vendorId), convId: String(record.convId || p.convId), raw: record.raw || null, id: record.id || null } };
   }
 
   /**
@@ -653,7 +696,7 @@ function create(engineCtx) {
   async function propose(ctx, adapterId, convId, input, guards = {}) {
     const { en, rec } = convFor(adapterId, convId);
     if (!en || !rec) return ACL.notFound();
-    const t = now();
+    const t = now(), road = savedRoad(adapterId, convId);
     if (ctx && ctx.kind === 'agent' && !ACL.canSee(reachFor(ctx, rec, en).level)) return ACL.notFound();
     if (rec.enabled === false) return { ok: false, code: 'send-not-available', error: `${rec.label || rec.id} is disabled` };
     let who = sendIdentityFor(rec, en, t);
@@ -703,12 +746,12 @@ function create(engineCtx) {
       try { pr = await adapterFor(rec).adapter.prepareSend(convId, { text: v.proposal.text, recipients: [pin] }); }
       catch (err) { const why = (err && err.detail && err.detail.why) || (err && err.code) || 'unknown'; return { ok: false, code: err && err.code === 'not-found' ? 'not-found' : 'send-not-available', why, error: `${(err && err.message) || why} — nothing was created` }; }
       if (!(pr && Array.isArray(pr.recipients) && pr.recipients.length === 1 && pr.recipients[0] === pin)) return { ok: false, code: 'send-not-available', why: 'recipient', error: `${pin.slice(0, 40)} cannot receive from here — nothing was created` };
-      ra = { ok: true, anchor: null, envelope: { anchorId: '', to: pin, cc: null, subject: '', inReplyTo: null, references: null, pinned: true } };
-    } else ra = await replyTargetFor(rec, adapterId, convId, v.proposal.replyTo, { all: v.proposal.replyAll === true, cc: v.proposal.cc || null });
+      ra = { ok: true, anchor: null, record: null, envelope: { anchorId: '', to: pin, cc: null, subject: '', inReplyTo: null, references: null, pinned: true } };
+    } else ra = await replyTargetFor(rec, adapterId, convId, v.proposal.replyTo, { all: v.proposal.replyAll === true, cc: v.proposal.cc || null, road });
     if (!ra.ok) return ra.answer;
     // THE PLACEMENT (2026-09-28, the owner: "the boolean is Lark-shaped") — decided HERE, before anything exists:
     // the PURE verdict over the adapter's DECLARED placements (its `threads` cap row) and ONE fact about the message
-    // answered — does it sit in a VENDOR thread (the thread index, local, no vendor call) — so `--to` alone follows the
+    // answered — does it sit in a VENDOR thread (topicOfAnswered, local, no vendor call) — so `--to` alone follows the
     // vendor's norm (in a thread ⇒ thread; outside one ⇒ the row's `rootReply`) and an undeclared placement is
     // `placement-not-offered`, worded, with nothing created. A reply INTO a thread (`thread` / `thread+chat`) then
     // needs `thread-reply` offered on THIS conversation (spec §5.2): the group refused it (230071 remembered) ⇒
@@ -716,15 +759,13 @@ function create(engineCtx) {
     const c0 = registry.capsOf(rec.kind);
     let parentKey = null, parentFacts = null;
     if (v.proposal.replyTo) {
-      try {
-        const { ix } = await places.placesFor(adapterId, convId, { by: 'send' });
-        if (!ix) throw new Error('where the answered message stands is not known');
-        // quote-vs-topic (2026-09-28): "is the parent inside a thread" is THE classifier's answer (a reply chain — a
-        // quote — is not a thread) — the window's tag reads the same one, so the card's placement and the list's tag
-        // can never disagree; a thread reply to a message outside any topic records no key (the vendor mints it)
-        parentKey = Thr.placeKindOf(String(v.proposal.replyTo), ix).topic;
-        parentFacts = { inThread: parentKey !== null };
-      } catch { parentKey = null; parentFacts = null; }
+      // quote-vs-topic (2026-09-28): "is the parent inside a thread" is THE classifier's answer (a reply chain — a
+      // quote — is not a thread) — the window's tag reads the same one, so the card's placement and the list's tag
+      // can never disagree; a thread reply to a message outside any topic records no key (the vendor mints it)
+      const at = await topicOfAnswered(rec, convId, ra.record, road);
+      if (at.unread) return savedUnread(at.unread);
+      parentKey = at.topic;
+      parentFacts = { inThread: parentKey !== null };
     }
     const pv = P.placementVerdict({ requested: v.proposal.placement || null, replyTo: v.proposal.replyTo, caps: c0, parent: parentFacts, alias: !!v.proposal.placementAlias, files: att.files.length });   // B-09d2: with its files
     if (!pv.ok) return { ok: false, code: pv.code, why: pv.why, error: pv.error, ...(pv.placement !== undefined ? { placement: pv.placement } : {}), ...(pv.offered ? { offered: pv.offered } : {}) };
@@ -738,15 +779,16 @@ function create(engineCtx) {
     }
     // the card's "Reply in thread — under {author}: "{quote}"" / "Quoted reply — to {author}: …" (spec §5.2): the
     // answered message's own text, one line, ≤ 120 (`threadQuote` kept beside it for a thread reply — the alias)
-    let replyQuote = null;
-    if (placement !== 'chat') { try { const par = await storedRecord(adapterId, convId, v.proposal.replyTo); replyQuote = par ? P.reactionQuote(par) : null; } catch { replyQuote = null; } }
+    const replyQuote = placement !== 'chat' && ra.record ? P.reactionQuote(ra.record) : null;   // the record in hand
     // design 012 (Slack S1, D21): WHAT THIS TEXT WILL DO, decided ONCE — an adapter that declares `prepareSend` resolves
     // each @Name to the vendor's id NOW (two people answering one name ⇒ refused, nothing created; a name nobody answers
     // stays words and notifies nobody); stored on the proposal, shown on the card, handed to the send verbatim. And WHO
     // WILL SEE it (`convCaps.audience`, D20), as the card's line
     let prepared = null;
     if (c0.prepareSend === true) {
-      try { prepared = await adapterFor(rec).adapter.prepareSend(convId, { text: v.proposal.text, known: await knownPeopleOf(adapterId, convId) }); }   // B-82c2: the conversation's own people first
+      const kp = await knownPeopleOf(adapterId, convId, road);
+      if (kp.unread) return savedUnread(kp.unread);
+      try { prepared = await adapterFor(rec).adapter.prepareSend(convId, { text: v.proposal.text, known: kp.people }); }   // B-82c2: the conversation's own people first
       catch (err) { return { ok: false, code: 'send-not-available', why: 'prepare-send', error: `who this message would notify could not be resolved (${(err && err.code) || 'unknown'}) — nothing was created; propose it again` }; }
       if (prepared.tooLong) return { ok: false, code: 'bad-proposal', why: 'too-long', error: `this message is longer than ${prepared.sendMax || 4000} characters — nothing was created; split it` };
       if (prepared.unresolved.length) return { ok: false, code: 'bad-proposal', why: 'mention-ambiguous', ambiguous: prepared.unresolved.slice(0, 10), error: `${sharedNameWords(prepared.unresolved)} — nothing was created` };
@@ -773,6 +815,13 @@ function create(engineCtx) {
       const authC = effC && effC.access.some((x) => F.rowNames(x.row, ctx) && F.effectiveAuthority(x.row, capsC).authority === 'send') ? 'send' : 'draft';
       const dC = P.decideOutbound({ channelPolicy: policyFor(rec, null), guards: guardsFromSettings(), proposal: { ...v.proposal, authority: authC }, now: t });
       if (dC.mode !== 'direct') decision = dC;
+    }
+    // B-54e3 (主开发 r16209 D): A SEND THAT GOES OUT NOW HAS ITS TARGET JUDGED AGAIN HERE, the last thing it waits for before its row
+    // exists — sendNow is handed what this read said. Not to be read: refused with nothing created, and the words stay where they were typed
+    let target = null;
+    if (decision.mode === 'direct') {
+      target = await replyRecheck({ adapterId, convId, replyTo: v.proposal.replyTo, replyEnvelope: ra.envelope }, rec, road);
+      if (target.unread) return savedUnread(target.unread);
     }
     // verify r2 (IDENTITY): the convCaps lookup above was an await — an agent whose access was removed meanwhile
     // drafts NOTHING (the uniform not-found, before any wake slot is taken)
@@ -820,7 +869,7 @@ function create(engineCtx) {
       await markCollect(created.id, guards, decision);   // lane channel-direct-send-sync: a DIRECT send whose caller waits to read the receipt inline (a review proposal is never held)
       if (decision.mode === 'direct') {
         await transition(created.id, 'sending', 'policy', (p) => { p.approvedBy = 'policy'; });
-        await sendNow(created.id, { pressed: input && input.pressed, deadline: commandDeadline(ctx, guards, decision, t) });   // r2: the owner's own send carries its door's press
+        await sendNow(created.id, { pressed: input && input.pressed, deadline: commandDeadline(ctx, guards, decision, t), target });   // r2: the owner's own send carries its door's press
         wakeRefundIfUnsent(gate, guards, convId, created.id);
       }
     } catch (err) {
@@ -893,7 +942,8 @@ function create(engineCtx) {
     if (!set && e.rxSetFlight) { try { await e.rxSetFlight; } catch { } set = e.rxSet && e.rxSet.set; }
     const v = P.validateReaction({ ...input, op }, set || { keys: [] });
     if (!v.ok) return { ok: false, code: v.code, why: v.why, error: v.error };
-    const target = await storedRecord(adapterId, convId, v.proposal.msg);
+    const { record: target, unread } = await storedRecord(adapterId, convId, v.proposal.msg, savedRoad(adapterId, convId));
+    if (unread) return savedUnread(unread, 'nothing was proposed');
     if (!target) return { ok: false, code: 'not-found', error: 'no such message in this conversation (read it first — the id is the one `read` prints)' };
     const now0 = (reactionsFor(rec, convId, [v.proposal.msg], { e }).get(v.proposal.msg) || []).find((x) => x.key === v.proposal.key);
     if (op === 'add' && now0 && now0.mine) return { ok: false, code: 'already-reacted', error: 'the account owner already reacted with that' };
@@ -965,7 +1015,8 @@ function create(engineCtx) {
     const row = caps.recallRowOf(registry.capsOf(rec.kind));
     if (!row) return { ok: false, code: 'unsupported', error: `${rec.label || rec.id} cannot take a message back (its channel declares no recall) — nothing was proposed` };
     const msg = String((input && input.msg) || '').slice(0, 512);
-    const target = msg ? await storedRecord(adapterId, convId, msg) : null;
+    const { record: target, unread } = await storedRecord(adapterId, convId, msg, savedRoad(adapterId, convId));
+    if (unread) return savedUnread(unread, 'nothing was proposed');
     const recalledAt = target ? Rev.recalledAtOf(store.readSide(adapterId, convId, { msgs: new Set([msg]) }).filter((x) => x && x.k === 'fx')) : null;
     const v = P.recallVerdict({ record: target, row, recalledAt, now: now() });
     if (!v.ok) return { ...v, error: `${v.error} — nothing was proposed` };
@@ -1179,27 +1230,30 @@ function create(engineCtx) {
     // (rule B: said on the card, with the read's reason), the at-words past the bounds (said), the proposal's member read's key
     ...(Array.isArray(d.places) && d.places.length ? { places: d.places.slice() } : {}), ...(Array.isArray(d.unchecked) && d.unchecked.length ? { unchecked: d.unchecked.slice(), ...(d.uncheckedWhy ? { uncheckedWhy: d.uncheckedWhy } : {}) } : {}),
     ...(Number.isInteger(d.unread) && d.unread > 0 ? { unread: d.unread } : {}), ...(typeof d.readKey === 'string' ? { readKey: d.readKey } : {}), at: d.at });
-  async function knownPeopleOf(adapterId, convId) {
+  /** → { people } | { unread }: who a message notifies is never decided without them (a name only they answer would notify nobody, unsaid). */
+  async function knownPeopleOf(adapterId, convId, road) {
     let recs = [];
-    try { recs = (await store.readTailSettled(adapterId, convId, { limit: LOOK_BACK_PEOPLE, cold: true })).records; } catch { recs = []; }   // B-54e3 (主开发 r16209 A): off the loop; no place is asked
+    try { recs = (await road(() => store.readTailSettled(adapterId, convId, { limit: LOOK_BACK_PEOPLE, cold: true }))).records; } catch (e) { return { unread: (e && e.code) || 'error' }; }   // B-54e3 (主开发 r16209 A): off the loop; no place is asked
     const byId = new Map();
     for (const r of Array.isArray(recs) ? recs : []) {
       const a = r && r.author;
       if (a && typeof a.id === 'string' && a.id && !a.isBot && typeof a.name === 'string' && a.name) byId.set(a.id, a.name);
       for (const m of Array.isArray(r && r.mentions) ? r.mentions : []) if (m && typeof m.id === 'string' && m.id && m.kind !== 'broadcast' && typeof m.name === 'string' && m.name) byId.set(m.id, m.name);
     }
-    return [...byId].map(([id, name]) => ({ id, name }));
+    return { people: [...byId].map(([id, name]) => ({ id, name })) };
   }
   /** THE EDIT'S DECISION (round wn462wr7s): the edited text decided FRESH by the adapter's one decision, kept as it comes — the
    *  edit keeps NOTHING of the earlier decision by itself. The earlier decision's mentions join the people the records hold as
    *  name+id pairs (`known`; an adapter that reads its own directory, as Slack does, may ignore them), so a name decided before
    *  is decided again only where the edited text still names it and nothing after it could continue a longer name. */
   const pairsOf = (pr) => (pr && Array.isArray(pr.mentions) ? pr.mentions : []).filter((m) => m && !m.raw && typeof m.id === 'string' && m.id !== 'all' && typeof m.name === 'string' && m.name).slice(0, 50).map((m) => ({ id: m.id, name: m.name }));
-  async function prepareEdit(p0, text) {
+  async function prepareEdit(p0, text, road) {
     const rec = adapterRecords().adapters.find((r) => r.id === p0.adapterId) || null;
     if (!rec) return { ok: true, prepared: null };   // the approval's recheck refuses it by name
     let fresh;
-    try { fresh = await adapterFor(rec).adapter.prepareSend(p0.convId, { text, known: [...pairsOf(p0.prepared), ...await knownPeopleOf(p0.adapterId, p0.convId)], ...(p0.prepared && typeof p0.prepared.readKey === 'string' ? { readKey: p0.prepared.readKey } : {}) }); }   // B-82c2: the edit decides as the proposal did (its one member read kept)
+    const kp = await knownPeopleOf(p0.adapterId, p0.convId, road);
+    if (kp.unread) return savedUnread(kp.unread, 'nothing was sent');
+    try { fresh = await adapterFor(rec).adapter.prepareSend(p0.convId, { text, known: [...pairsOf(p0.prepared), ...kp.people], ...(p0.prepared && typeof p0.prepared.readKey === 'string' ? { readKey: p0.prepared.readKey } : {}) }); }   // B-82c2: the edit decides as the proposal did (its one member read kept)
     catch (err) { return { ok: false, code: 'send-not-available', why: 'prepare-send', error: `who the edited message would notify could not be resolved (${(err && err.code) || 'unknown'}) — nothing was sent; approve it again` }; }
     if (fresh.tooLong) return { ok: false, code: 'bad-proposal', why: 'too-long', error: 'the edited message is longer than one message may be here — nothing was sent; shorten it' };
     if (fresh.unresolved.length) return { ok: false, code: 'bad-proposal', why: 'mention-ambiguous', ambiguous: fresh.unresolved.slice(0, 10), error: `${sharedNameWords(fresh.unresolved)} — nothing was sent` };
@@ -1209,6 +1263,7 @@ function create(engineCtx) {
     const p0 = store.outbox.snapshot().proposals[id];
     if (!p0) return { ok: false, code: 'not-found', error: 'no such proposal' };
     if (p0.state !== 'awaiting-approval') return { ok: false, code: 'bad-state', error: `proposal is ${p0.state}, not awaiting approval`, state: p0.state };
+    const road = savedRoad(p0.adapterId, p0.convId);
     // r6 verify F6: the approval names WHAT THE CARD SHOWED (`shown` = the PURE digest of the record it was drawn
     // from); a proposal that no longer is that record — the text, the conversation, the answered message, the
     // recipients, the identity, the sender line — is refused by name, nothing moves and nothing is sent
@@ -1232,7 +1287,6 @@ function create(engineCtx) {
     const rch = receiptChoiceFor(p0, deliver);
     const echo = wakeGate(p0.convId, wakeN + rch.n, { consent });
     if (!echo.ok) return { ...echo, proposal: proposalView(p0) };
-    const receiptChoice = receiptPaceFor(p0, rch, mayWake);
     const edited = !reactionKind && typeof text === 'string' && text.trim() && text !== p0.text;
     if (edited) {
       // verify r1 (C1): the STORED files are records (their bytes on disk, bound by sha256) — the edit re-judges the text
@@ -1250,7 +1304,7 @@ function create(engineCtx) {
     let prepared = null;
     const recD = !p0.compose && !reactionKind && p0.kind !== 'recall' ? (adapterRecords().adapters.find((r) => r.id === p0.adapterId) || null) : null;
     if (recD && (registry.capsOf(recD.kind) || {}).prepareSend === true && (edited || !p0.prepared)) {
-      const pe = await prepareEdit(p0, edited ? text : p0.text);
+      const pe = await prepareEdit(p0, edited ? text : p0.text, road);
       if (!pe.ok) return { ...pe, proposal: proposalView(p0) };
       prepared = pe.prepared;
       if (prepared && P.decisionSummary(prepared) !== P.decisionSummary(p0.prepared)) {
@@ -1280,9 +1334,13 @@ function create(engineCtx) {
         : !!(rec && en && cc && c && caps.offers(c, cc, p0.sendAs === 'bot' ? 'send-as-bot' : 'send-as-user', t).offered);
     // r6 verify F1 / F3: the reply's target re-judged — the answered message must still be a STORED message of this
     // conversation, and an envelope adapter's recipients must be the ones resolved (and shown) at propose
-    const targetWhy = stillOffered && !composing ? await replyRecheck(p0, rec) : null;
+    // B-54e3 (主开发 r16209 D): not to be read = not judged — the card waits as it is; and what this read says is what the send hands on
+    const target = stillOffered && !composing ? await replyRecheck(p0, rec, road) : null;
+    if (target && target.unread) return { ...savedUnread(target.unread, 'nothing was sent'), proposal: proposalView(store.outbox.snapshot().proposals[id]) };
+    const targetWhy = target ? target.why : null;
     if (!stillOffered || targetWhy) {
       const why = targetWhy || (!rec ? 'adapter no longer exists' : ccErr ? `convCaps could not be resolved (${ccErr})` : (cc && cc.why) || 'not-offered');
+      const receiptChoice = receiptPaceFor(p0, rch, mayWake);
       await transition(id, 'failed', 'recheck', (p) => {
         p.approvedBy = by; if (edited) { p.text = text; p.edited = true; } if (prepared) p.prepared = prepared; delete p.decisionChanged;
         stampReceiptChoice(p, receiptChoice);
@@ -1312,22 +1370,24 @@ function create(engineCtx) {
     // spends no slot); a floored approve leaves the proposal AWAITING
     const gate = wakeGate(p0.convId, wakeN, { mayWake });
     if (!gate.ok) return { ...gate, proposal: proposalView(store.outbox.snapshot().proposals[id]) };
+    const receiptChoice = receiptPaceFor(p0, rch, mayWake);   // the drafter's own pace too: only once the decision is made (B-54e3: a file that could not be read refused above, and its press again was paced)
     // r4: a THROW after the grant (the transition's or the send's store
     // write refused) gives the slot back unless the request may have left
     try {
       // round wke4s5jp9 (4) — THE PRESS THAT WAITS: this press checked p0 (its text, its decision) before the awaits above; an edit
       // from another device that landed meanwhile changed the record — the step that moves it to sending refuses, nothing is sent
-      const tr = await transition(id, 'sending', by, (p) => { if (leftOut) p.filesLeftOut = leftOut; p.approvedBy = by; if (edited) { p.text = text; p.edited = true; } if (prepared) p.prepared = prepared; delete p.decisionChanged; stampReceiptChoice(p, receiptChoice); },
+      const tr = await transition(id, 'sending', by, (p) => { if (leftOut) p.filesLeftOut = leftOut; p.approvedBy = by; if (edited) { p.text = text; p.edited = true; } if (prepared) p.prepared = prepared; delete p.decisionChanged; if (p.failure) { p.failure = null; p.reason = null; } stampReceiptChoice(p, receiptChoice); },
         { unless: (p) => p.text !== p0.text || P.decisionSummary(p.prepared) !== P.decisionSummary(p0.prepared), unlessWhy: 'this proposal changed while the press waited — nothing was sent; read it again, then decide' });
       if (!tr.ok) { wakeRefundIfUnsent(gate, { mayWake }, p0.convId, id); return tr.changed ? { ok: false, code: 'changed-since-shown', error: tr.why, proposal: proposalView(store.outbox.snapshot().proposals[id]) } : { ok: false, code: 'bad-state', error: tr.why }; }
       await auditOutbox(store.outbox.snapshot().proposals[id], 'approve');
-      await sendNow(id, { pressed });
+      await sendNow(id, { pressed, target });
     } catch (err) {
       wakeRefundIfUnsent(gate, { mayWake }, p0.convId, id, { threw: true });
       throw err;
     }
     wakeRefundIfUnsent(gate, { mayWake }, p0.convId, id);
     const fresh = store.outbox.snapshot().proposals[id];
+    if (fresh.state === 'awaiting-approval' && fresh.failure && fresh.failure.code === 'saved-messages-unread') return { ...savedUnread(fresh.failure.why, 'nothing was sent'), proposal: proposalView(fresh) };   // B-54e3: it waits for the person again (backToAwaiting)
     // lane lark-send-hold: a send HELD for the vendor's reset is an approval that landed — its wait is the answer, never an error
     const went = fresh.state === 'sent' || (fresh.state === 'sending' && !!fresh.held);
     return { ok: went, code: went ? null : fresh.state, error: went ? null : (fresh.reason || fresh.state), ...(fresh.held && fresh.state === 'sending' ? { held: true } : {}), proposal: proposalView(fresh) };
@@ -1620,13 +1680,17 @@ function create(engineCtx) {
    * sent". A typed refusal is `failed`; a LOST result (the adapter threw
    * mid-flight — the registry marks it `detail.threw`) is `unknown`, which
    * this engine NEVER retries by itself.
+   * `target` = the reply's target as its caller has just read it (propose's direct send, Approve: before their row moved); a
+   * held send at its release reads it here, before the attempt is stamped.
    */
-  async function sendNow(id, { pressed = null, deadline = null } = {}) {
+  async function sendNow(id, { pressed = null, deadline = null, target = null } = {}) {
     const p = store.outbox.snapshot().proposals[id];
     if (!p || p.state !== 'sending') return { ok: false, why: p ? `state ${p.state}` : 'no such proposal' };
     if (p.kind === 'reaction') return sendReactionNow(id, p);
     if (p.kind === 'recall') return sendRecallNow(id, p);   // lane channels-proposals-recall
     const rec = adapterRecords().adapters.find((r) => r.id === p.adapterId) || null;
+    if (!target) target = rec ? await replyRecheck(p, rec, savedRoad(p.adapterId, p.convId)) : { why: null, facts: null };
+    if (target.unread) return backToAwaiting(id, target.unread);
     // THE WIRE TEXT (§9.5): the approved text — plus the sender honesty line
     // ONLY when the channel's switch is on AND the drafter is an agent. The
     // proposal's own `text` stays what the user approved; the wire form and
@@ -1649,8 +1713,7 @@ function create(engineCtx) {
       const onHandle = async (h) => { await store.outbox.update((ob) => { const q = ob.proposals[id]; if (q) q.sendHandle = h; }); };
       // r6 verify F1 (the belt at the send itself): a reply whose answered message is not a stored message of
       // this conversation any more is refused here too, before the adapter is called
-      const targetWhy = p.compose ? null : await replyRecheck(p, rec);
-      const anchor = p.compose ? null : await anchorFactsOf(p);
+      const targetWhy = target.why, anchor = target.facts;
       // B-6acc: a COMPOSED message starts a NEW conversation through the
       // adapter's declared `compose` (the same idempotency key, the same
       // handle / lost-answer rules as a reply)
@@ -1741,6 +1804,19 @@ function create(engineCtx) {
     sendLeft.delete(id);
     return { ok: to === 'sent', state: to };
   }
+  /** AN APPROVED ACT WHOSE MESSAGE COULD NOT BE READ (B-54e3, 主开发 r16209 D — a held send at its release, a reaction, a taking back): nothing
+   *  is handed to the adapter, never with a missing anchor, and nothing failed — the card waits for the person again and says why. What the
+   *  approval had decided goes with it («send without the file» too): the next press decides anew. */
+  async function backToAwaiting(id, why) {
+    const said = savedUnread(why, 'nothing was sent');
+    await transition(id, 'awaiting-approval', 'unread', (q, t) => { delete q.held; delete q.filesLeftOut; q.approvedBy = null; q.reason = `the saved messages of this conversation could not be read just now (${why}) — nothing was sent; it waits for approval again`; q.failure = { code: said.code, why, at: t }; });
+    const p = store.outbox.snapshot().proposals[id];
+    await auditOutbox(p, 'back-to-awaiting', { code: said.code, why });
+    await pointerSync(p.key);
+    notifyOutbox([id]); notify([p.convId]);
+    log.log(`[channels] outbox ${id} → ${p.adapterId}/${p.convId}: not sent, it waits for approval again — the saved messages could not be read (${why})`);
+    return { ok: false, state: p.state };
+  }
   // ── lane lark-send-hold (B-efa0): A HELD SEND WAITS THE VENDOR'S RESET, NEVER FAILS ──────────────────────────────
   // An adapter whose vendor answered a send 429 holds the ACCOUNT's later sends (Lark: src/channels/lark.js `sendHold`)
   // and refuses each one before any request with `rate-limited` + `held: true` + `heldUntil`. Here that refusal is no
@@ -1805,8 +1881,15 @@ function create(engineCtx) {
       return n;
     })();
     heldReleasing.set(k, run);
-    run.then(() => heldReleasing.delete(k), () => heldReleasing.delete(k));
+    run.then(() => { heldReleasing.delete(k); rearmHeld(k, 1000); }, () => { heldReleasing.delete(k); rearmHeld(k, 60e3); });
     return run;
+  }
+  /** A send held AGAIN while a release ran: its own timer may have fallen inside that run (it joined the run and did nothing). Whatever the
+   *  account still holds has a timer when a release ends — after one that threw, a minute later. */
+  function rearmHeld(k, restMs) {
+    if (engineCtx.stopped || heldTimers.has(k)) return;
+    const next = Math.min(...proposalsFor().filter((p) => p.adapterId === k && p.state === 'sending' && p.held).map((p) => Number(p.held.until) || 0));
+    if (Number.isFinite(next)) armHeld(k, Math.max(next, now() + restMs));
   }
   /** The engine stops: no release timer outlives it (the stamps stay — the next boot re-arms them). */
   function stopHeld() { for (const w of heldTimers.values()) clearTimeout(w.timer); heldTimers.clear(); }
@@ -1825,6 +1908,7 @@ function create(engineCtx) {
     let r;
     try { r = x.op === 'remove' ? await unreact(p.adapterId, p.convId, x.msg, x.key, { by: 'agent' }) : await react(p.adapterId, p.convId, x.msg, x.key, { by: 'agent' }); }
     catch (err) { r = { ok: false, code: 'vendor-error', error: String((err && err.message) || err), lost: true }; }
+    if (r && r.code === 'saved-messages-unread') return backToAwaiting(id, r.why);
     const t = now();
     let to, patch;
     if (r && r.ok) {
@@ -1861,6 +1945,7 @@ function create(engineCtx) {
     let r;
     try { r = await recallMessage(p.adapterId, p.convId, x.msg, { by: p.draftedBy && p.draftedBy.kind === 'agent' ? 'agent' : 'user' }); }
     catch (err) { r = { ok: false, code: 'vendor-error', error: String((err && err.message) || err), lost: true }; }
+    if (r && r.code === 'saved-messages-unread') return backToAwaiting(id, r.why);
     const t = now();
     let to, patch;
     if (r && r.ok) {
@@ -2144,12 +2229,14 @@ function create(engineCtx) {
       notifyOutbox([id]);
       return { ok: false, code: 'reconcile-not-available', error: can.why, proposal: proposalView(p0) };
     }
+    // B-54e3 (主开发 r16209 D): a check that may send again (Lark's own uuid) never goes without the message it answers
+    const { facts: anchorR, unread } = await replyRecheck(p, rec, savedRoad(p.adapterId, p.convId));
+    if (unread) return { ...savedUnread(unread, 'nothing was asked'), proposal: proposalView(p) };
     const n = ((p.reconcile && p.reconcile.n) || 0) + 1;
     await auditOutbox(p, 'reconcile-attempt', { by, n });
     let answer;
     try {
       const e = adapterFor(rec);
-      const anchorR = p.compose ? null : await anchorFactsOf(p);
       answer = await e.adapter.reconcile(p.convId, { idemKey: p.id, sentAt: p.attemptAt || p.updatedAt || p.at, text: (p.wire && p.wire.text) || p.text, replyTo: p.replyTo, as: p.sendAs, handle: p.sendHandle || null, ...(p.compose ? { compose: p.compose } : {}), ...(anchorR ? { replyAnchor: anchorR } : {}), ...(p.replyEnvelope ? { envelope: p.replyEnvelope } : {}), ...(p.inThread ? { inThread: true, threadKey: p.threadKey || null } : {}), ...(p.prepared ? { prepared: p.prepared } : {}) });   // B-82c2 round wwb543hm7: the decided mentions ride the reconcile (its re-issue, its scan)
     } catch (err) {
       // verify r3: a RATE refusal inside the reconcile is thrown by the adapter now (never an `unknown` that invited the next
@@ -2609,6 +2696,7 @@ function create(engineCtx) {
 
   return {
     honestyLineFor, sendIdentityFor, proposalsFor, agentProposalView, stashAbout, stashGate, outboxView, notifyOutbox, sendStartsTurn,
+    savedMessage, savedUnread,   // B-54e3: a reaction, a taking back and an adapter's own look read the message they act on by the same rule
     outboxAttachment, filesSweep, propose, proposeReaction, proposeRecall, compose, composeEach, approve, reject, onProposal, withdrawProposal, resendRest, replaceProposal,
     noteReceiptStash, noteReceiptWakeFell, reconcileReceiptFates, reconcile, sweepSending, sweepReplaces, receipt, expireSweep, pointerSync, learnSentFiles,
     filesOfferFor,   // lane owner-composer-attach: the owner's composer judges its chips by the same offer the send reads

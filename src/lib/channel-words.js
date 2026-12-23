@@ -177,6 +177,7 @@ export function routeErrorText(r, { fallback = null, ruleLabel = (k) => k } = {}
     // a full disk is this computer's, by name
     case 'page-unreadable': return t('Older messages could not be read just now — scroll up again to try once more');
     case 'mark-unreadable': return t('This conversation could not be marked as read — its saved messages could not be read just now');   // B-54e3
+    case 'saved-messages-unread': return r.proposal && r.proposal.state === 'unknown' ? t('The saved messages of this conversation could not be read just now, so nothing was checked — whether this was sent is still unknown; try again in {s} s', { s: Number(r.retryAfterSec) || 5 }) : t('The saved messages of this conversation could not be read just now, so nothing was sent — try again in {s} s', { s: Number(r.retryAfterSec) || 5 });   // B-54e3
     case 'disk-full': return t('This computer\'s disk is full — no message was deleted; fetching waits until there is room');
     case 'older-not-saved': if (r.why === 'log-rewritten') return t('Older messages came from the platform, but this conversation\'s saved copy was rewritten here while they were being saved (cleared or tidied) — nothing was kept; try again');
       if (r.why === 'log-short') return t('Older messages came from the platform, but this conversation\'s saved copy could not be read whole just now — nothing was kept; try again');   // r7390 (2): a read that came back short, its own words   // r7092 (b): the abandoned prepend's why, said

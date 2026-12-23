@@ -380,7 +380,7 @@ console.log('⑩ the lookup by id reads from the file that stands (the chain\'s 
   };
   const l = await look(S);
   ok(l.fired && l.text === 'CLEARED', `⑩ a clear renamed in between two windows of one lookup by id (the walk held the old file): the record comes back as the file that stands has it (${l.text}) — never the words from before the clear`, l);
-  const NOASKF = MB.load('src/channel-store.js', anchored(SRC, "if (r && String(r.vendorId) === id) { if (!(await sameFile(fh, fp))) { out.again = true; return null; } return patchedAfter(adapterId, convId, [r], pl)[0]; }", "if (r && String(r.vendorId) === id) { return patchedAfter(adapterId, convId, [r], pl)[0]; }", 'a lookup that asks nothing after its walk'), 'lookup-asks-nothing');
+  const NOASKF = MB.load('src/channel-store.js', anchored(SRC, "            if (!(await sameFile(fh, fp))) return again;   // r7024: the file it read is the file that stands\n", '', 'a lookup that asks nothing after its walk'), 'lookup-asks-nothing');
   const lr = await look(NOASKF);
   ok(lr.fired && /tok60z/.test(lr.text || ''), `RED CONTROL: a lookup that asks nothing after its walk answers the words from before the clear (${lr.text}) — the leg above is red on it`, lr);
   // ⑩b r7092 (c): A MISS ASKS TOO — the walk finds nothing in the file it holds while a file that holds the id is renamed in (a PLANT: the log's copy with the id at its head):
@@ -403,7 +403,7 @@ console.log('⑩ the lookup by id reads from the file that stands (the chain\'s 
   };
   const mi = await miss(S);
   ok(mi.fired && mi.found, `⑩b r7092 (c): a walk that found NOTHING while a file holding the id was renamed in is walked once more — found (${mi.found})`, mi);
-  const NOMISS = MB.load('src/channel-store.js', anchored(SRC, "      if (!(await sameFile(fh, fp))) out.again = true;\n", '', 'a lookup that asks only when it found the id'), 'nomissask');
+  const NOMISS = MB.load('src/channel-store.js', anchored(SRC, "      return (await sameFile(fh, fp)) ? none() : again;\n", "      return none();\n", 'a lookup that asks only when it found the id'), 'nomissask');
   const mr = await miss(NOMISS);
   ok(mr.fired && !mr.found, `RED CONTROL: a lookup that asks «is it the file that stands» only when it FOUND the id answers a false «not found» (${mr.found}) — the leg above is red on it`, mr);
 }

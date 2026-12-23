@@ -1,0 +1,318 @@
+#!/usr/bin/env node
+// WHAT A REPLY READS OF THE SAVED MESSAGES, AND WHAT IT DOES WHEN THEY CANNOT BE READ (fast; B-54e3, 主开发 r16209 C / D / E). A reply answers a
+// stored message: who wrote it, whether it stands in a thread, what the service is handed about it. All of it is read off the loop, the reads of
+// one reply have ONE bound together, and «this message is not there» is never said where the truth is «the file did not answer». The REAL engine
+// and the REAL store over a real folder (scripts/channel-files-world.mjs), a scripted service.
+//   ① WHERE THE REPLY GOES with nothing in memory: on Lark and on Slack the place, the thread's own id and the rule are what an index gives; a
+//      channel that has no threads asks none; no send begins an index. RED: the place left empty; Slack's root not read; the index waited for.
+//      THE SAID PRICE: a message that heads a thread through its children alone is read as outside it. A thread whose root is older than the
+//      index holds is told from the root's own record. RED: the index trusted without it.
+//   ② AN INDEX THAT NEVER GETS READY holds no reply, a person's or an agent's. RED the index waited for.
+//   ③ A READ THAT NEVER COMES BACK: refused at the bound by its name, nothing created; who asks again is told at once, with no second read; the
+//      late read sends nothing; then the next reply goes. ONE bound for all the reads of a reply. RED: no bound (it goes out late); a bound a read.
+//   ④ «COULD NOT BE READ» IS NOT «NOT THERE», for each that asks: a reply, a mail's newest message, Approve, a send let go after a wait, a lost
+//      send's check, a reaction, a recall, the people a message names; and the SECOND read of an approved reaction or recall. Nothing is handed
+//      to the service, and the card still waits, with nothing of the refused press kept. The red is cut in the STORE: its release form, which
+//      answers a failed read as a message that is not there. A send held again while a release runs still goes. RED: its timer lost in that run.
+//   ⑤ THE WORDS STAY IN THE BOX, refused before the row stood or after it. RED the box emptied.
+// In process: made-up messages; no vendor is asked; no clock is judged.
+import { anchored } from './scratch.mjs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { checker } from './lib/check.mjs';
+import {
+  REPO, require, ENG, ENG_SRC, ST_SRC, ENG_REL, read, CH, M, A, ROOM, NOW, sleep, until, gate, counted, msg, talk, byLine, AGP, AG, world, look, overStore, engineWith,
+} from './channel-files-world.mjs';   // the one world of this suite and test-channel-loop-files
+
+const { ok, report } = checker();
+const P = require(path.join(REPO, 'src/channel-policy.js')), LC = require(path.join(REPO, 'src/server/loop-counts.js'));
+
+// ── the services: each one's own row of what a thread is there ──
+const REG = CH.createChannelRegistry(), threadsOf = (kind) => { const { filePlacements, ...row } = REG.capsOf(kind).threads; void filePlacements; return row; };
+const LARK = { caps: { threads: threadsOf('lark') } }, SLACK = { caps: { threads: threadsOf('slack') } };
+const HANDED = [];   // what a mail's service was handed as the message it answers
+const MAIL = { caps: { threads: threadsOf('gmail'), replyEnvelope: true }, verbs: () => ({ threadHistory: undefined, replyEnvelope: async (c, { anchorId, stored }) => { HANDED.push(stored ? stored.vendorId : null); return { anchorId, to: 'reader@example.test', subject: 'made up' }; } }) };
+const CHAN = 'chan', HEAD = 'headed';
+/** Slack's way: a thread is named by its root's own id; the root of the second declares nothing */
+const slackTalk = (c) => talk(c).map((r, i) => (i === 1 ? { ...r, threadKey: `${c}-m1` } : i === 2 ? { ...r, threadKey: `${c}-m1`, root: `${c}-m1`, replyTo: `${c}-m1` } : i === 6 ? { ...r, threadKey: `${c}-m5`, root: `${c}-m5`, replyTo: `${c}-m5` } : r));
+/** a plain message that a later one names as its thread's root */
+const headed = (c) => talk(c).map((r, i) => (i === 6 ? { ...r, threadKey: `${c}-late`, root: `${c}-m5`, replyTo: `${c}-m5` } : r));
+const MADE = { [ROOM]: ['room', [[ROOM, talk(ROOM), byLine(ROOM)]]], [CHAN]: ['chan', [[CHAN, slackTalk(CHAN), byLine(CHAN)]]], [HEAD]: ['headed', [[HEAD, headed(HEAD), byLine(HEAD)]]] };
+
+const proposals = (w) => Object.values(w.eng.store.outbox.snapshot().proposals || {});
+const said = (p) => (p ? { placement: p.placement, key: p.threadKey == null ? null : p.threadKey, rule: p.placementDefaulted || null, quote: !!(p.replyQuote && p.replyQuote.text) } : null);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const UNREAD = 'saved-messages-unread';
+
+// ── copies ──
+const ASKS = "{ by: 'send', standing: true, waitMs: places.LIMITS.ixMs }", NO_THREADS = "    if (!record || threadsRow(registry.capsOf(rec.kind)).read === 'none') return { topic: null };\n";
+const WAITS = M.load(ENG_REL, anchored(anchored(ENG_SRC, ASKS, "{ by: 'send' }", 'the index waited for'), NO_THREADS, '', 'by every kind'), 'waits-for-the-index');
+/** the store as it was released: a read that failed answers as a message that is not there, and as an empty log */
+const NOT_THERE = overStore(anchored(anchored(ST_SRC,
+  '  async function lookUpRecord(adapterId, convId, vendorId) {\n', '  async function lookUpRecord(...a) { return { record: (await lookUpTold(...a)).record, unread: null }; }\n  async function lookUpTold(adapterId, convId, vendorId) {\n', 'the finder of the release'),
+  '  async function readTailSettled(adapterId, convId, opts = {}) {\n', '  async function readTailSettled(...a) { try { return await readTailTold(...a); } catch { return { records: [], whole: true }; } }\n  async function readTailTold(adapterId, convId, opts = {}) {\n', 'a failed read taken for an empty log'), 'not-there');
+
+// (started here, judged in ④: it waits for the engine's own timers, beside every other scene)
+const heldAgain = async (E, tag) => {
+  let free = () => {}; const stands = new Promise((r) => { free = r; });
+  const w = await world(E, tag, MADE[ROOM], { ...LARK, verbs: (x) => ({ send: async (c, o) => {
+    x.sent.push(o.text); const n = x.sent.filter((t) => t === o.text).length;
+    if (n === 1 || (n === 2 && o.text === 'first')) return { ok: false, code: 'rate-limited', retryable: true, detail: { held: true, heldUntil: x.now || NOW, vendor: 'the service' } };
+    if (o.text === 'second') await stands;
+    return { ok: true, vendorMessageId: `sent-${x.sent.length}`, at: NOW, sentAs: 'user', observed: {} };
+  } }) });
+  for (const text of ['first', 'second']) { await w.send(ROOM, { text }); w.now = (w.now || NOW) + 1; }
+  w.now = NOW + 60e3; const run = w.eng.releaseHeld(A);
+  await until(() => w.sent.length === 4); await sleep(1500);   // the first is held again, and its timer fires while the second stands in the same release
+  w.now = NOW + 120e3; free(); await run; const st = () => proposals(w).map((p) => `${p.text} ${p.state}`).sort().join(', ');
+  const out = { atEnd: st() }; await until(() => proposals(w).every((p) => p.state === 'sent'), 400); out.then = st(); await w.end(); return out;
+};
+const HELD_AGAIN = [heldAgain(ENG, 'held-again'), heldAgain(engineWith('held-again-red', ' rearmHeld(k, 1000); }', ' }'), 'held-again-red')];
+
+console.log('① where the reply goes, with nothing in memory');
+{
+  const place = async (E, tag, conv, kind, input, stand = false) => {
+    const w = await world(E, tag, MADE[conv], kind);
+    if (stand) await w.eng.messagesAsync(A, conv, { limit: 50 });
+    const c = await counted(w, () => w.send(conv, input));
+    const out = { ...said(c.r && c.r.proposal), sent: w.sent.length, on: w.sent[0] && w.sent[0].replyAnchor ? w.sent[0].replyAnchor.vendorId : null, reads: c.reads, of: c.of };
+    await w.end(); return out;
+  };
+  const T = (placement, key, rule) => ({ placement, key, rule, quote: true });
+  const CASES = [
+    ['Lark, a thread asked for, a reply inside a topic', ROOM, LARK, { replyTo: `${ROOM}-m2`, placement: 'thread' }, T('thread', `${ROOM}-top`, null)],
+    ['Lark, only the message named, inside a topic', ROOM, LARK, { replyTo: `${ROOM}-m2` }, T('thread', `${ROOM}-top`, 'parent-in-thread')],
+    ['Lark, a thread the side log alone names', ROOM, LARK, { replyTo: `${ROOM}-m9` }, T('thread', `${ROOM}-by-line`, 'parent-in-thread')],
+    ['Lark, a plain message', ROOM, LARK, { replyTo: `${ROOM}-m3` }, T('quote', null, 'root')],
+    ['Slack, only the message named, a reply in a thread', CHAN, SLACK, { replyTo: `${CHAN}-m2` }, T('thread', `${CHAN}-m1`, 'parent-in-thread')],
+    ['Slack, the root of a thread', CHAN, SLACK, { replyTo: `${CHAN}-m1` }, T('thread', `${CHAN}-m1`, 'parent-in-thread')],
+    ['Slack, a reply whose root declares nothing', CHAN, SLACK, { replyTo: `${CHAN}-m6` }, T('thread', null, 'root')],
+    ['Slack, a plain message', CHAN, SLACK, { replyTo: `${CHAN}-m3` }, T('thread', null, 'root')],
+    ['a mail', ROOM, MAIL, { replyTo: `${ROOM}-m2` }, T('quote', null, 'root')],
+  ];
+  const before = LC.peek().threadIndexes.by.send;
+  const got = await Promise.all(CASES.map(async ([what, conv, kind, input, want], i) => {
+    const [cold, stands] = await Promise.all([place(ENG, `cold-${i}`, conv, kind, input), place(ENG, `stands-${i}`, conv, kind, input, true)]);
+    const f = (x) => ({ placement: x.placement, key: x.key, rule: x.rule, quote: x.quote });
+    return { what, good: same(f(cold), want) && same(f(stands), want) && cold.sent === 1 && cold.on === input.replyTo, reads: cold.reads + stands.reads, cold, stands, want };
+  }));
+  const begun = LC.peek().threadIndexes.by.send - before;
+  ok(got.every((x) => x.good), `${got.length} replies: the place, the thread's id, the rule and the quoted words are the same whether an index stands or not, and the service is handed the message`, got.filter((x) => !x.good));
+  ok(HANDED.length === 2 && HANDED.every((x) => x === `${ROOM}-m2`), 'a mail\'s service is handed the message that was read: no second look of its own', HANDED);
+  ok(got.every((x) => x.reads === 0) && begun === 0, 'none of them reads a file on the loop, and none begins an index', { begun, on: got.filter((x) => x.reads) });
+
+  const b0 = LC.peek().threadIndexes.by.send;
+  const mail = await place(WAITS, 'mail-waits', ROOM, MAIL, { replyTo: `${ROOM}-m2` });
+  ok(mail.sent === 1 && LC.peek().threadIndexes.by.send === b0 + 1, 'RED, the index waited for by every kind, as released: a mail\'s answer makes one', { mail, b0 });
+  const [empty, rootless] = await Promise.all([
+    place(engineWith('left-empty', '    const near = [record];\n', '    if (!ix) return { topic: null };\n    const near = [record];\n'), 'left-empty', ROOM, LARK, { replyTo: `${ROOM}-m2` }),
+    place(engineWith('no-root', '      if (r.record) near.push(r.record);\n', ''), 'no-root', CHAN, SLACK, { replyTo: `${CHAN}-m2` }),
+  ]);
+  ok(empty.placement === 'quote' && empty.key === null, 'RED, no index and nothing in its place: an answer inside a topic goes out as a quote beside it', empty);
+  ok(rootless.key === null && rootless.rule === 'root', 'RED, Slack\'s root not read: the reply does not know its thread', rootless);
+  // the index holds the answered message and not the root its thread is named by: ten records of twelve, the root the second oldest
+  const OLD = { ...SLACK, limits: { records: 10 } }, TRUSTED = engineWith('index-trusted', ' && (!named || ix.byId.has(key))', '');
+  const [older, trusted] = await Promise.all([place(ENG, 'old-root', CHAN, OLD, { replyTo: `${CHAN}-m2` }, true), place(TRUSTED, 'old-root-red', CHAN, OLD, { replyTo: `${CHAN}-m2` }, true)]);
+  ok(older.placement === 'thread' && older.key === `${CHAN}-m1` && older.rule === 'parent-in-thread', 'a thread whose root is older than the index holds: the same place as with no index at all', older);
+  ok(trusted.key === null && trusted.rule === 'root', 'RED, the index trusted without the root: one and the same reply goes elsewhere once a page was read', trusted);
+  const [price, known] = await Promise.all([place(ENG, 'price', HEAD, LARK, { replyTo: `${HEAD}-m5` }), place(ENG, 'price-stands', HEAD, LARK, { replyTo: `${HEAD}-m5` }, true)]);
+  ok(price.placement === 'quote' && price.key === null && known.placement === 'thread' && known.key === `${HEAD}-late`, 'THE SAID PRICE: a message that heads a thread only through its children is read as outside it while no index stands', { price, known });
+}
+
+/** an agent that may send by itself here */
+async function direct(w, conv) {
+  const s = await w.eng.setReach(A, conv, { principal: AGP, level: 'visible' });
+  const a = await w.eng.setAccess(A, { kind: 'conversation', convId: conv }, [{ principal: AGP, authority: 'send' }]), p = await w.eng.setPolicy(A, conv, 'direct');
+  if (!(s && s.ok && a && a.ok && p && p.ok)) throw new Error(`SETUP: the agent may not send by itself: ${JSON.stringify([s, a, p])}`);
+}
+const ON = { 'channels.guardOffHours': false };
+const asPerson = (w, conv, more) => w.send(conv, more), asAgent = (w, conv, more) => w.eng.propose(AG, A, conv, { text: 'made-up words', ...more });
+
+console.log('② an index that never gets ready');
+{
+  const run = async (E, tag, ask) => {
+    const w = await world(E, tag, MADE[ROOM], { ...LARK, settings: ON, limits: { pageMs: 40, waitMs: 60000 } });
+    await direct(w, ROOM);
+    const h = gate(w.file[ROOM].log, { skip: 1, only: true });   // the page's own read comes back; the index's stands; every read after it comes back
+    const page = await w.eng.messagesAsync(A, ROOM, { limit: 50 });
+    const p = look(ask(w, ROOM, { replyTo: `${ROOM}-m2` }));
+    await until(() => p.ended, 80);
+    const out = { later: page.places || null, ended: p.ended, sent: w.sent.length, ...said(p.value && p.value.proposal) };
+    h.go(); await until(() => p.ended); await sleep(20); out.then = w.sent.length;
+    await w.end(); return out;
+  };
+  const [me, agent, waits] = await Promise.all([run(ENG, 'no-end-person', asPerson), run(ENG, 'no-end-agent', asAgent), run(WAITS, 'no-end-red', asAgent)]);
+  for (const [who, x] of [['a person', me], ['an agent', agent]]) ok(x.later === 'later' && x.ended && x.sent === 1 && x.then === 1 && x.placement === 'thread' && x.key === `${ROOM}-top`, `${who}'s reply goes while the index stands on its read, into its thread, once`, x);
+  ok(waits.later === 'later' && !waits.ended && waits.sent === 0 && waits.then === 1, 'RED, the index waited for: the reply stands as long as that read does', waits);
+}
+
+console.log('③ a read that never comes back');
+{
+  const run = async (E, tag, ask) => {
+    const w = await world(E, tag, MADE[ROOM], { ...LARK, settings: ON, limits: { sendMs: 80 } });
+    await direct(w, ROOM);
+    const h = gate(w.file[ROOM].log), first = look(ask(w, ROOM, { replyTo: `${ROOM}-m2` }));
+    await until(() => first.ended, 120);
+    const out = { ended: first.ended, code: (first.value && first.value.code) || null, why: (first.value && first.value.why) || null, retry: (first.value && first.value.retryAfterSec) || null, rows: proposals(w).length, opens: w.opens(ROOM) };
+    if (first.ended) { const again = await ask(w, ROOM, { replyTo: `${ROOM}-m2` }); out.again = again.code || null; out.opens2 = w.opens(ROOM); }
+    h.go(); await until(() => first.ended); await sleep(60);
+    out.late = w.sent.length; out.lateRows = proposals(w).length;
+    if (out.code) { const next = await ask(w, ROOM, { replyTo: `${ROOM}-m2` }); out.next = !!(next && next.ok); out.sent = w.sent.length; }
+    await w.end(); return out;
+  };
+  const BOUND = 'try { return await readWithin(`message ${adapterId}/${convId}`, start, left, left); } finally { left -= performance.now() - t0; }';
+  const [me, agent, open] = await Promise.all([run(ENG, 'never-person', asPerson), run(ENG, 'never-agent', asAgent), run(engineWith('no-bound', BOUND, 'void t0; return await start();'), 'never-red', asAgent)]);
+  for (const [who, x] of [['a person', me], ['an agent', agent]]) {
+    ok(x.ended && x.code === UNREAD && x.why === 'ETIMEDOUT' && x.retry === 1 && x.rows === 0, `${who} is told by name at the bound, with when to try again, and no row is made`, x);
+    ok(x.again === UNREAD && x.opens2 === x.opens && x.late === 0 && x.lateRows === 0, '…asked again: told at once, no second read; the read that comes back late sends nothing', x);
+    ok(x.next && x.sent === 1, '…and then the next reply goes, once', x);
+  }
+  ok(!open.ended && open.late === 1, 'RED, no bound on the road, as released: the reply stands, and goes out whenever the disk comes back', open);
+
+  // one bound for all the reads of a reply: what each is given is what the ones before it left
+  const given = async (tag, spent) => {
+    const w = await world(engineWith(tag, BOUND, `(globalThis.sendReadsGiven = globalThis.sendReadsGiven || []).push(left); ${spent ? BOUND : BOUND.replace('finally { left -= performance.now() - t0; }', 'finally { void t0; }')}`), tag, MADE[CHAN], SLACK);
+    globalThis.sendReadsGiven = []; const r = await w.send(CHAN, { replyTo: `${CHAN}-m2` }), list = globalThis.sendReadsGiven; await w.end();
+    return { ok: !!(r && r.ok), n: list.length, falls: list.every((x, i) => i === 0 || x < list[i - 1]) };
+  };
+  const one = await given('one-bound', true), each = await given('a-bound-each', false);
+  ok(one.ok && one.n === 3 && one.falls, 'the message, its thread\'s root, and the look right before the row: three reads, one bound between them', one);
+  ok(each.n === 3 && !each.falls, 'RED, a bound for each: three times the wait', each);
+}
+
+console.log('④ «could not be read» is not «not there»');
+{
+  const RX = {
+    caps: { threads: threadsOf('lark'), reactions: { read: 'events', add: true, remove: 'own', vocabulary: 'names', custom: 'none', perMessageMax: null }, revisions: { recall: true, edit: true, how: 'byid' }, canRecall: { windowSec: null } },
+    verbs: (w) => ({
+      react: async () => ({ ok: true }), unreact: async () => ({ ok: true }), reactionSet: async () => ({ keys: [{ key: 'THUMBSUP', glyph: '+', label: 'up' }], quick: ['THUMBSUP'] }), revisionOf: async () => ({ state: 'same' }), recall: async () => ({ ok: true }),
+      convCaps: async () => ({ read: 'yes', sendAs: ['user'], why: null, at: NOW, threads: { replyInto: true, mode: 'thread', why: null }, reactions: { read: true, add: true, why: null } }), ...(w.verbs || {}),
+    }),
+  };
+  const NAMES = { caps: { threads: threadsOf('lark'), prepareSend: true }, verbs: () => ({ prepareSend: async (c, { text }) => ({ text, mentions: [], notifies: [], plain: [], unresolved: [], tooLong: false }) }) };
+  const cut = (w, c) => gate(w.file[c].log, { held: false, code: 'EIO' });
+  /** one ask under a log that says no, from a world with nothing in memory */
+  const asked = async (E, tag, kind, ask, before = null) => {
+    const w = await world(E, tag, MADE[ROOM], kind); if (before) await before(w);
+    const h = cut(w, ROOM), r = await ask(w), out = { code: r.code || null, why: r.why || null, ok: r.ok === true, rows: proposals(w).length, sent: w.sent.length };
+    h.go(); await w.end(); return out;
+  };
+  const seen = (w) => w.eng.setReach(A, ROOM, { principal: AGP, level: 'visible' });
+  const ASK = [
+    ['a person\'s reply', LARK, (w) => w.send(ROOM, { replyTo: `${ROOM}-m2` })],
+    ['an agent\'s reply', LARK, (w) => asAgent(w, ROOM, { replyTo: `${ROOM}-m2` }), seen],
+    ['a mail that names no message', MAIL, (w) => w.send(ROOM)],
+    ['a reaction', RX, (w) => w.eng.proposeReaction(AG, A, ROOM, { msg: `${ROOM}-m2`, key: 'THUMBSUP' }), async (w) => { await seen(w); await w.eng.proposeReaction(AG, A, ROOM, { msg: 'no-such', key: 'THUMBSUP' }); await sleep(20); }],
+    ['a recall', RX, (w) => w.eng.proposeRecall(AG, A, ROOM, { msg: `${ROOM}-m2` }), seen],
+    ['the people a message may name', NAMES, (w) => w.send(ROOM, { text: 'a word for Ada' })],
+  ];
+  const [g, r] = await Promise.all([ENG, NOT_THERE].map((E, k) => Promise.all(ASK.map(([, kind, ask, before], i) => asked(E, `unread-${k ? 'red-' : ''}${i}`, kind, ask, before)))));
+  ASK.forEach(([what], i) => {
+    ok(g[i].code === UNREAD && g[i].why === 'EIO' && g[i].rows === 0 && g[i].sent === 0, `${what}: told by name that the saved messages could not be read, nothing made, nothing sent`, g[i]);
+    ok(r[i].code !== UNREAD && (i === 5 ? r[i].ok && r[i].sent === 1 : !r[i].ok), i === 5 ? 'RED, the store\'s release form: it goes out as if nobody were known here' : `RED, the store's release form: «${r[i].code}»`, r[i]);
+  });
+
+  // Approve: the card waits; the disk well again, the same press sends it
+  const approve = async (E, tag) => {
+    const w = await world(E, tag, MADE[ROOM], LARK); await seen(w);
+    const made = await asAgent(w, ROOM, { replyTo: `${ROOM}-m2` }), id = made.proposal && made.proposal.id;
+    const h = cut(w, ROOM), a = await w.eng.approve(id), out = { was: made.proposal && made.proposal.state, code: a.code, state: proposals(w)[0].state, sent: w.sent.length };
+    h.go(); const b = await w.eng.approve(id); out.then = b.ok === true; out.after = w.sent.length; out.on = (w.sent[0] && w.sent[0].replyAnchor && w.sent[0].replyAnchor.vendorId) || null;
+    await w.end(); return out;
+  };
+  const [ap, apr] = await Promise.all([approve(ENG, 'approve'), approve(NOT_THERE, 'approve-red')]);
+  ok(ap.was === 'awaiting-approval' && ap.code === UNREAD && ap.state === 'awaiting-approval' && ap.sent === 0 && ap.then && ap.after === 1 && ap.on === `${ROOM}-m2`, 'Approve: the card still waits; pressed again when the disk is well, it goes with its message', ap);
+  ok(apr.state === 'failed' && !apr.then, 'RED: the card fails for a message that is there', apr);
+
+  // …and a refused press takes none of the agent's own pace: the press again wakes the agent as it was asked to
+  const paced = async (E, tag) => {
+    const w = await world(E, tag, MADE[ROOM], LARK); await seen(w);
+    let asks = 0; const mayWake = Object.assign(() => { asks++; return true; }, { refund() {} });
+    const made = await asAgent(w, ROOM, { replyTo: `${ROOM}-m2` }), id = made.proposal && made.proposal.id;
+    const h = cut(w, ROOM), a = await w.eng.approve(id, { deliver: 'wake-now', mayWake, consent: true }), out = { code: a.code, asks };
+    h.go(); await w.eng.approve(id, { deliver: 'wake-now', mayWake, consent: true }); out.then = asks; out.state = proposals(w)[0].state; await w.end(); return out;
+  };
+  const EDITED = '    const edited = !reactionKind && typeof text';
+  const [pc, pcr] = await Promise.all([paced(ENG, 'paced'), paced(engineWith('paced-first', EDITED, `    receiptPaceFor(p0, rch, mayWake);\n${EDITED}`), 'paced-red')]);
+  ok(pc.code === UNREAD && pc.asks === 0 && pc.then === 1 && pc.state === 'sent', 'the agent\'s pace is asked once the decision is made, never by a press that was refused', pc);
+  ok(pcr.code === UNREAD && pcr.asks === 1, 'RED, asked before the reads: the refused press has taken it', pcr);
+
+  // an approved reaction and an approved recall read their message once more as they go: the first look answers, the second does not
+  const ACTS = { ...RX, verbs: (x) => ({ ...RX.verbs(x), react: async () => { x.acts.push('react'); return { ok: true }; }, recall: async () => { x.acts.push('recall'); return { ok: true, at: NOW }; } }) };
+  const act = async (E, tag, ask) => {
+    const w = await world(E, tag, MADE[ROOM], ACTS); w.acts = []; await seen(w); await w.eng.store.appendRecords(A, ROOM, [msg(ROOM, 'own', 13, 'own', 'my own words')]);
+    await w.eng.proposeReaction(AG, A, ROOM, { msg: 'no-such', key: 'THUMBSUP' }); await sleep(20);   // the service's set of emoji is asked
+    const made = await ask(w), id = made.proposal && made.proposal.id, out = { was: made.proposal && made.proposal.state, made: made.code || null };
+    const h = gate(w.file[ROOM].log, { skip: 1, held: false, code: 'EIO' }), a = await w.eng.approve(id); out.code = a.code; out.state = proposals(w)[0].state; out.acts = w.acts.length;
+    h.go(); if (out.state === 'awaiting-approval') { const b = await w.eng.approve(id); out.then = b.ok === true; out.after = w.acts.join(); } await w.end(); return out;
+  };
+  const DO = [['a reaction', 'react', (w) => w.eng.proposeReaction(AG, A, ROOM, { msg: `${ROOM}-m2`, key: 'THUMBSUP' })], ['a recall', 'recall', (w) => w.eng.proposeRecall(AG, A, ROOM, { msg: `${ROOM}-own` })]];
+  const [ag, ar] = await Promise.all([ENG, NOT_THERE].map((E, k) => Promise.all(DO.map(([, name, ask]) => act(E, `act-${name}${k ? '-red' : ''}`, ask)))));
+  DO.forEach(([what, name], i) => {
+    ok(ag[i].was === 'awaiting-approval' && ag[i].code === UNREAD && ag[i].state === 'awaiting-approval' && ag[i].acts === 0 && ag[i].then && ag[i].after === name, `${what} approved, its message not to be read as it goes: the card waits again, and the next press does it once`, ag[i]);
+    ok(ar[i].was === 'awaiting-approval' && ar[i].state === 'failed', `RED: ${what} fails for a message that is there`, ar[i]);
+  });
+  const click = async (E, tag) => { const w = await world(E, tag, MADE[ROOM], ACTS); w.acts = []; const h = cut(w, ROOM), r = await w.eng.react(A, ROOM, `${ROOM}-m2`, 'THUMBSUP'); h.go(); await w.end(); return { code: r.code || null, acts: w.acts.length }; };
+  const [ck, ckr] = await Promise.all([click(ENG, 'click'), click(NOT_THERE, 'click-red')]);
+  ok(ck.code === UNREAD && ck.acts === 0 && ckr.code === 'not-found', 'a person\'s own reaction is told the same way; RED: «no such message»', { ck, ckr });
+
+  // a send the service asked to wait: at its release the message it answers is read again
+  const held = async (E, tag) => {
+    const w = await world(E, tag, MADE[ROOM], { ...LARK, verbs: (x) => ({ send: async (convId, o) => { x.sent.push({ convId, ...o }); return x.sent.length === 1 ? { ok: false, code: 'rate-limited', retryable: true, detail: { held: true, heldUntil: NOW + 1000, vendor: 'the service' } } : { ok: true, vendorMessageId: `sent-${x.sent.length}`, at: NOW, sentAs: 'user', observed: {} }; } }) });
+    const made = await w.send(ROOM, { replyTo: `${ROOM}-m2` }), id = made.proposal && made.proposal.id;
+    await w.eng.store.outbox.update((ob) => { ob.proposals[id].filesLeftOut = { at: NOW, why: 'owner', requiredScopes: [] }; });   // the press said «send without the file»
+    const out = { waits: made.proposal && made.proposal.state === 'sending' && !!made.proposal.held }, h = cut(w, ROOM); w.now = NOW + 5000;
+    await until(() => proposals(w)[0].state !== 'sending', 800);
+    const q = proposals(w)[0]; out.state = q.state; out.handed = w.sent.length; out.held = !!q.held; out.leftOut = !!q.filesLeftOut; out.reason = q.reason; out.says = String(P.outcomeText(P.outcomeOf(q)) || '');
+    h.go(); if (q.state === 'awaiting-approval') { const b = await w.eng.approve(id); out.then = b.ok === true; const last = w.sent.at(-1); out.on = (last && last.replyAnchor && last.replyAnchor.vendorId) || null; out.failure = proposals(w)[0].failure || null; }
+    out.after = w.sent.length; await w.end(); return out;
+  };
+  const [hd, hdr, hdk] = await Promise.all([held(ENG, 'held'), held(NOT_THERE, 'held-red'), held(engineWith('left-out-kept', ' delete q.filesLeftOut;', ''), 'held-red-files')]);
+  ok(hd.waits && hd.state === 'awaiting-approval' && !hd.held && hd.handed === 1 && /saved messages/.test(hd.says), 'a send let go after its wait: nothing is handed over, the card waits for a person again and says why', hd);
+  ok(!hd.leftOut && /waits for approval again/.test(hd.reason) && !/try again/.test(hd.reason) && hdk.state === 'awaiting-approval' && hdk.leftOut, '…with nothing left of the press before it («send without the file»), and its words send nobody to write it again; RED: the files stay left out', { hd, kept: hdk.leftOut });
+  ok(hd.then && hd.after === 2 && hd.on === `${ROOM}-m2` && hd.failure === null, '…approved when the disk is well: it goes with the message it answers', hd);
+  ok(hdr.waits && hdr.state === 'failed', 'RED: it fails for a message that is there', hdr);
+
+  // a lost send's check may send again: never without the message it answers
+  const lost = async (E, tag) => {
+    const checks = [];
+    const w = await world(E, tag, MADE[ROOM], { ...LARK, verbs: () => ({ send: async () => { throw new Error('socket hang up'); }, reconcile: async (c, o) => { checks.push(o); return { unknown: true }; } }) });
+    const made = await w.send(ROOM, { replyTo: `${ROOM}-m2` }), id = made.proposal && made.proposal.id, h = cut(w, ROOM), a = await w.eng.reconcile(id);
+    const out = { was: made.proposal && made.proposal.state, code: a.code || null, shown: (a.proposal && a.proposal.state) || null, state: proposals(w)[0].state, checks: checks.length, bare: checks.some((o) => !o.replyAnchor) };
+    h.go(); await w.eng.reconcile(id); out.then = checks.length; out.on = (checks.at(-1).replyAnchor || {}).vendorId || null; await w.end(); return out;
+  };
+  const [lo, lor] = await Promise.all([lost(ENG, 'lost-send'), lost(NOT_THERE, 'lost-send-red')]);
+  ok(lo.was === 'unknown' && lo.code === UNREAD && lo.state === 'unknown' && lo.checks === 0 && lo.then === 1 && lo.on === `${ROOM}-m2`, 'a lost send\'s check: the service is not asked until the message it answers can be read', lo);
+  const { routeErrorText } = await import(pathToFileURL(path.join(REPO, 'src/lib/channel-words.js')).href);
+  const says = (state) => routeErrorText({ code: UNREAD, retryAfterSec: 5, error: 'the hub\'s words', ...(state ? { proposal: { state } } : {}) });
+  ok(lo.shown === 'unknown' && /still unknown/.test(says(lo.shown)) && !/nothing was sent/.test(says(lo.shown)) && /nothing was sent/.test(says('awaiting-approval')) && /nothing was sent/.test(says(null)), 'the page says of that check that the outcome is still unknown, never that nothing was sent', { shown: lo.shown, says: says(lo.shown) });
+  ok(lor.checks === 1 && lor.bare, 'RED: the service is asked without it', lor);
+}
+
+{
+  const [g, r] = await Promise.all(HELD_AGAIN);
+  ok(g.atEnd === 'first sending, second sent' && g.then === 'first sent, second sent', 'a send held again while a release runs, whose own timer falls inside that run: it still goes when the run is over', g);
+  ok(r.atEnd === g.atEnd && r.then === r.atEnd, 'RED, no look at the end of a release: it stands until the hub starts again', r);
+}
+
+console.log('⑤ the words stay in the box');
+{
+  // the REAL handler of the window's Send, over a box that is no element
+  const WIN = read('src/lib/channel-window.js'), OPEN = '      sendBtn.onclick = async () => {\n', at = WIN.indexOf(OPEN), end = WIN.indexOf('\n      };\n', at);
+  const KEPT = "        if (st === 'failed') { showToast(t('The channel refused the send: {error}', { error: (r2.proposal && r2.proposal.reason) || '' }), { type: 'error' }); return; }\n";
+  const press = async (src, answer) => {
+    const S = { ta: { value: 'made-up words', _autosize: { fit() {} } }, cf: null, sendBtn: {}, quoteTarget: { vid: 'q1' }, heldDraft: 'made-up words', toasts: [], comp: { querySelector: () => null, prepend() {} }, allBox: null, adapterId: A, convId: ROOM, direct: true, wakes: false, P,
+      t: (s) => s, fetchJson: async () => answer, routeErrorText: (r) => String((r && r.error) || ''), drawQuote() {}, reasonLabel: String, composeReceiptText: () => '', composeMissed: () => [] };
+    S.showToast = (s) => S.toasts.push(String(s));
+    const scope = new Proxy(S, { has: () => true, get: (o, k) => (k === Symbol.unscopables ? undefined : k in o ? o[k] : globalThis[k]), set: (o, k, v) => { o[k] = v; return true; } });
+    await new Function('scope', `with (scope) { return (async () => {${src.slice(at + OPEN.length, end)}\n})(); }`)(scope);
+    return { words: S.ta.value, quote: !!S.quoteTarget, toasts: S.toasts.length };
+  };
+  const ANSWERS = { refused: { error: 'could not be read', code: UNREAD }, failed: { proposal: { state: 'failed', reason: 'refused' } }, sent: { proposal: { state: 'sent' } } };
+  const g = Object.fromEntries(await Promise.all(Object.entries(ANSWERS).map(async ([k, x]) => [k, await press(WIN, x)])));
+  ok(at > 0 && end > at && g.sent.words === '' && !g.sent.quote, 'CONTROL: a reply that went empties the box', g.sent);
+  ok(g.refused.words === 'made-up words' && g.refused.quote && g.refused.toasts === 1 && g.failed.words === 'made-up words' && g.failed.quote && g.failed.toasts === 1, 'refused with nothing made, or refused after its row stood: the words and the quote stay, and the reason is said', g);
+  const red = await press(anchored(WIN, KEPT, '', 'the box emptied'), ANSWERS.failed);
+  ok(red.words === '', 'RED, as released: a reply that failed after its row stood takes the words with it', red);
+}
+report();

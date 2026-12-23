@@ -2420,7 +2420,7 @@ const chanAnswer = (res, r) => {
   const code = (r && r.code) || 'error';
   if (r && r.badSpec) return res.status(400).json({ ...r, error: r.error || 'refused', code });   // lane agent-watch-parity: a watch row the dialog's validators refuse (src/channel-watch-spec.js) — a request to fix, never a retry
   // row B-5ab4 unit one follow (r6617): a boundary the log does not hold is a 404 (before-not-found); «unreadable» keeps the default (this line's 503 codes are the refresh's retry-able set — test-channels-agent-cli's census)
-  const status = code === 'not-found' ? 404 : code === 'before-not-found' ? 404 : code === 'store-blocked' ? 503 : code === 'not-yours' ? 403 : code === 'send-not-available' || code === 'account-changed' || code === 'compose-not-available' || code === 'not-withdrawable' || code === 'rest-not-sent' || code === 'rest-already' || code === 'rest-nothing-left' || code === 'rest-files-gone' ? 409 : code === 'refresh-queue-full' || code === 'rate-floor' || code === 'refresh-floor' || code === 'vendor-budget' || code === 'backoff' ? 429 : code === 'bad-proposal' || code === 'bad-request' || code === 'bad-filter' ? 400 : code === 'stopped' ? 503 : code === 'no-access' || code === 'excepted' ? 403 : code === 'except_conflicts' || code === 'except_unnamed' ? 409 : code === 'not-watching' ? 404 : code === 'watcher-needs-access' ? 400 : code === 'cold-pending' || code === 'archive-unreadable' ? 503 : code === 'archive-over-ceiling' ? 507 : code === 'cold-gone' || code === 'older-place-moved' ? 410 : 500;   // r5: the request set's cap is a 429 with its wait; an account changed mid-wait a 409; the engine stopping a 503; R4: an adapter that cannot start a conversation a 409; 2026-09-27: somebody else's proposal a 403, one past withdrawing a 409
+  const status = code === 'not-found' ? 404 : code === 'before-not-found' ? 404 : code === 'store-blocked' ? 503 : code === 'not-yours' ? 403 : code === 'send-not-available' || code === 'account-changed' || code === 'compose-not-available' || code === 'not-withdrawable' || code === 'rest-not-sent' || code === 'rest-already' || code === 'rest-nothing-left' || code === 'rest-files-gone' ? 409 : code === 'refresh-queue-full' || code === 'rate-floor' || code === 'refresh-floor' || code === 'vendor-budget' || code === 'backoff' ? 429 : code === 'bad-proposal' || code === 'bad-request' || code === 'bad-filter' ? 400 : code === 'stopped' || code === 'saved-messages-unread' ? 503 : code === 'no-access' || code === 'excepted' ? 403 : code === 'except_conflicts' || code === 'except_unnamed' ? 409 : code === 'not-watching' ? 404 : code === 'watcher-needs-access' ? 400 : code === 'cold-pending' || code === 'archive-unreadable' ? 503 : code === 'archive-over-ceiling' ? 507 : code === 'cold-gone' || code === 'older-place-moved' ? 410 : 500;   // r5: the request set's cap is a 429 with its wait; an account changed mid-wait a 409; the engine stopping a 503; R4: an adapter that cannot start a conversation a 409; 2026-09-27: somebody else's proposal a 403, one past withdrawing a 409
   if (r && r.retryAfterSec) res.setHeader('Retry-After', String(r.retryAfterSec));
   return res.status(status).json({ ...(r || {}), error: (r && r.error) || 'refused', code });
 };
@@ -2485,6 +2485,7 @@ app.get('/api/agent/channels/read', async (req, res) => {
     : await eng.readForAsync(channelPrincipal(s, id), key.adapterId, key.convId, { limit: Number(req.query.limit) || 50, since: Number.isFinite(since) ? since : null, before: req.query.before !== undefined && req.query.before !== '' ? String(req.query.before).slice(0, 512) : null, beforeAt: req.query.beforeAt !== undefined && req.query.beforeAt !== '' ? String(req.query.beforeAt).slice(0, 32) : null, signal: gone.signal });
   } catch (e) { return chanFail(res, e); }
   if (r && r.ok) touchChannel(id, [{ op: 'read', adapterId: key.adapterId, convId: key.convId, title: r.conversation && r.conversation.title, count: (r.records || []).length }]);
+  if (r && r.code === 'places-unread') return rxAnswer(res, r);   // B-54e3: a thread's read, not a refresh — its own status table
   chanAnswer(res, r);
 });
 // lane channel-attach-read (B-d6b9, design 005 §2.A — the owner expected the coordinator to SEE a screenshot a peer sent
@@ -2637,7 +2638,7 @@ app.post('/api/agent/channels/reply', async (req, res) => {
 });
 // lane channel-threads (spec §9): the reaction + thread verbs' OWN status table (chanAnswer's is the refresh
 // census's — test-channels-agent-cli derives the CLI's refused set from it and it stays unchanged)
-const RX_AGENT_STATUS = { 'not-found': 404, 'thread-not-loaded': 404, 'react-not-available': 409, 'already-reacted': 409, 'reaction-not-mine': 409, 'topic-forbidden': 409, 'placement-not-offered': 409, 'not-a-thread': 409, 'bad-member': 409, 'account-changed': 409, 'bad-emoji': 400, 'bad-proposal': 400, 'bad-request': 400, 'thread-floor': 429, 'vendor-budget': 429, 'backoff': 429, 'not-supported': 501, 'stopped': 503, 'places-unread': 503 };
+const RX_AGENT_STATUS = { 'not-found': 404, 'thread-not-loaded': 404, 'react-not-available': 409, 'already-reacted': 409, 'reaction-not-mine': 409, 'topic-forbidden': 409, 'placement-not-offered': 409, 'not-a-thread': 409, 'bad-member': 409, 'account-changed': 409, 'bad-emoji': 400, 'bad-proposal': 400, 'bad-request': 400, 'thread-floor': 429, 'vendor-budget': 429, 'backoff': 429, 'not-supported': 501, 'stopped': 503, 'places-unread': 503, 'saved-messages-unread': 503 };
 const rxAnswer = (res, r) => {
   if (r && r.ok) return res.json(r);
   const code = (r && r.code) || 'error';
@@ -2844,7 +2845,7 @@ app.get('/api/agent/channels/proposals', (req, res) => {
 // back through the adapter's `recall` and the record shows it recalled. Refused BY NAME, nothing created: `not-visible`
 // (the uniform answer, naming the user's reach door), `unsupported`, `recall-not-available`, `not-found`, `not-yours`,
 // `already-recalled`, `window-passed`. Its OWN status table (chanAnswer's is the refresh census's source).
-const RECALL_STATUS = Object.freeze({ 'not-visible': 404, 'not-found': 404, unsupported: 409, 'recall-not-available': 409, 'not-yours': 409, 'already-recalled': 409, 'window-passed': 409, 'bad-member': 409 });
+const RECALL_STATUS = Object.freeze({ 'not-visible': 404, 'not-found': 404, unsupported: 409, 'recall-not-available': 409, 'not-yours': 409, 'already-recalled': 409, 'window-passed': 409, 'bad-member': 409, 'saved-messages-unread': 503 });
 app.post('/api/agent/channels/recall', async (req, res) => {
   const hit = agentSession(req, res);
   if (!hit) return;
@@ -2865,6 +2866,7 @@ app.post('/api/agent/channels/recall', async (req, res) => {
     if (r && r.ok && r.proposal) touchChannel(id, [{ op: 'recall', adapterId: key.adapterId, convId: key.convId, title: r.proposal.title, account: r.proposal.adapterLabel, proposalId: r.proposal.id }]);
     if (r && r.ok) return res.json(r);
     const code = (r && r.code) || 'error';
+    if (r && r.retryAfterSec) res.setHeader('Retry-After', String(r.retryAfterSec));
     return res.status(RECALL_STATUS[code] || 500).json({ ...(r || {}), error: (r && r.error) || 'refused', code });
   } catch (e) { chanFail(res, e); }
 });

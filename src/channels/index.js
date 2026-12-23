@@ -346,8 +346,8 @@ const METHOD_GATES = Object.freeze({
   composeCaps: (c) => c.compose === true && (c.sendAs || []).length > 0,
   // r6 verify F3 (2026-09-28): a reply whose RECIPIENTS follow from the message
   // it answers (Gmail: To = the anchor's Reply-To / From) — `caps.replyEnvelope
-  // === true` declares `replyEnvelope(convId, {anchorId})`, which the engine
-  // asks when the reply is PROPOSED (stored, shown on the card, handed back
+  // === true` declares `replyEnvelope(convId, {anchorId, stored})` (`stored` =
+  // that message as the engine has just read it), which the engine asks when the reply is PROPOSED (stored, shown on the card, handed back
   // verbatim to `send` as `envelope`) — never decided at send time
   replyEnvelope: (c) => c.replyEnvelope === true && (c.sendAs || []).length > 0,
   // design 012 (Slack S1): what a proposal's text WILL DO, decided when it is proposed — `caps.prepareSend === true`

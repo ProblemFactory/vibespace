@@ -44,6 +44,8 @@ const LIMITS = Object.freeze({
   waitMs: 20000,   // who waits: the house's person bound
   agentMs: 10000,  // …an agent's read, whose command ends at 15 s (src/cli-call.js BUDGETS.read): «could not be read just now» is said while it listens
   pageMs: 5000,    // …a window's page, whose own rows are in hand by then
+  sendMs: 5000,    // …a send: every read of the saved messages on its road together (src/server/channels-outbound.js)
+  ixMs: 1000,      // …and its ask of an index whose entry stands
   small: 200,      // a list this short is walked in one stretch, without a turn of its own
   gone: 4096,      // conversations whose entry went, and why (the hour's line)
 });
@@ -242,14 +244,16 @@ function createChannelPlaces({ store, standing, viewer, note = () => {}, landed 
   }
 
   /** THE ONE QUESTION: where the messages of this conversation stand → { ix } | { unknown: 'late' | 'unread' | 'moved' | 'stopped' }.
-   *  After it the asker looks again at whatever its answer hangs on (the row, the account, the grants): it has waited. */
-  async function placesFor(adapterId, convId, { by = 'other', own = null, waitMs = L.waitMs, person = true } = {}) {
+   *  After it the asker looks again at whatever its answer hangs on (the row, the account, the grants): it has waited.
+   *  `standing: true` = only where the entry stands (a send: it never waits for a read of the log): else { unknown: 'none' }, nothing begun. */
+  async function placesFor(adapterId, convId, { by = 'other', own = null, waitMs = L.waitMs, person = true, standing: only = false } = {}) {
     const k = keyOf(adapterId, convId), until = clock() + waitMs, mine = (own || []).filter((r) => r && r.vendorId);
     for (let built = 0; ;) {
       if (stopped) return { unknown: 'stopped' };
       const at = standing(adapterId, convId), e = at ? usable(k, at) : null;
       let r;
       if (at && !e) {
+        if (only) return { unknown: 'none' };
         if (built === 2) return { unknown: 'moved' };
         if (isOut(k)) { LC.inc('threadLate'); return { unknown: 'late' }; }   // its read has not come back: nobody waits for it again
         const b = builds.get(k) || begin(k, adapterId, convId, by);

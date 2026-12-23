@@ -1296,7 +1296,9 @@ repaints without a fetch. Never one per message.
 
 **P3 — outbox · policy · reach (design §8, §9):** every answer is typed;
 `answer3` maps `not-found` → 404, `send-not-available` / `bad-state` / `reconcile-not-available` → 409,
-malformed input → 400, `failed` / `unknown` → 502.
+malformed input → 400, `failed` / `unknown` → 502, `saved-messages-unread` → 503 with
+`Retry-After` (B-54e3: a proposal, an Approve, a reaction, a recall or a lost send's check whose
+answered message could not be read — nothing was created or sent; an Approve's card still waits).
   - `GET /api/channels/outbox[?conv=<adapterId>/<convId>&limit=]` — the
     proposals (newest first, ≤ 500) + `awaitingTotal` / `unknownTotal`; each
     proposal is `proposalView`: `{id, adapterId, convId, key, title, text,
@@ -1306,7 +1308,7 @@ malformed input → 400, `failed` / `unknown` → 502.
     awaitingSince, edited, approvedBy, reason, result:{vendorMessageId, at,
     sentAs, lane}, receipt, receiptDelivery, history, canDecide}`.
     **a3 i18n (2026-09-18): STRUCTURE beside every sentence.** `proposalView`
-    also carries `outcome` (`{kind: boot|threw|lost|send-not-available|not-landed|refused|expired|rejected, code, detail, userReason}`,
+    also carries `outcome` (`{kind: boot|threw|lost|send-not-available|not-landed|refused|expired|rejected|unread, code, detail, userReason}`,
     PURE `channel-policy.outcomeOf`) and `reconcileWhyCode` — `reason` stays
     the English contract string agents read; the card words `outcome`. The
     digest's conversation row carries `adapterLabel` and
