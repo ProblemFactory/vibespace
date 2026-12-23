@@ -1,14 +1,17 @@
 // THE TAILSCALE CARD'S SCRATCH BOX (B-55ac, 主开发 r16088 / r16251 / r16446 / r16499, lane bl-tests-a): the REAL plugin manager and the REAL plugin over a scratch
 // HOME and stand-ins of tailscaled, tailscale, sudo, pgrep, which and cut, first on the suite's own PATH — the real ones are never run.
-// Six suites share it: test-tailscale-stop (what a Stop ends, and what it says), test-tailscale-orders (two orders at once, what the
+// Nine suites share it: test-tailscale-stop (what a Stop ends, and what it says), test-tailscale-orders (two orders at once, what the
 // folder's socket answers), test-tailscale-wish (who wished it on, an end that is no failed start), test-tailscale-lacks (a setting this machine
-// cannot meet, one that a refusal meets), test-tailscale-sudo (what sudo answers about a start with the full tunnel) and test-tailscale-first-seconds (a start that ends at once).
+// cannot meet, one that a refusal meets), test-tailscale-sudo (what sudo answers about a start with the full tunnel), test-tailscale-first-seconds (a start that ends at once)
+// test-tailscale-late (an end that comes after its wait), test-tailscale-others (another VibeSpace of this home, or one of the system, meanwhile)
+// and test-tailscale-behind (a start right behind an end, a DNS word behind an older one).
 // A LIMIT, BY NAME: the kept number of a start through sudo is sudo's own, and the stand-in sudo hands the soft signal on to what it
 // started and outlives it, as sudo's manual says of the real one. One that did not would have the end judged by the wrong number.
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -44,7 +47,7 @@ const ends = on(process.argv.some((a) => a.startsWith('--tun=')) ? 'ends-proxy' 
 fs.appendFileSync(L + '/daemon.log', process.argv.slice(2).join(' ') + '\\n'); born('tailscaled', { beside: earlier.filter((b) => b.what === 'tailscaled' && PI.judge(b).verdict === 'same').map((b) => b.pid) }); setInterval(() => {}, 1e6);
 const quits = () => { if (on('ends-later')) return setTimeout(quits, 20); console.error('the engine is made\\nthe tunnel \\x1b[31mcould not\\x1b[0m be made: operation not permitted'); process.exit(1); }; if (ends) quits();
 if (on('serves')) { const at = process.argv.find((a) => a.startsWith('--socket=')).slice(9); fs.rmSync(at, { force: true }); require('net').createServer((c) => c.end()).listen(at); }\n`);
-  exe(path.join(TSDIR, 'bin', 'tailscale'), `#!/bin/sh\ncase "$*" in *status*) echo '{"BackendState":"Running","Self":{"DNSName":"pod-a.tail1a2b.ts.net.","TailscaleIPs":["100.64.0.2"]}}';; esac\nexit 0\n`);
+  exe(path.join(TSDIR, 'bin', 'tailscale'), `#!/bin/sh\ncase "$*" in *status*) echo '{"BackendState":"Running","Self":{"DNSName":"pod-a.tail1a2b.ts.net.","TailscaleIPs":["100.64.0.2"]}}';; esac\n# the DNS word: held until the leg takes the flag away (300 short sleeps at most); set-fails = it is not taken\ncase "$*" in *' set '*) n=0; while [ -f "${LOG}/set-holds" ] && [ $n -lt 300 ]; do sleep 0.05; n=$((n+1)); done; [ -f "${LOG}/set-fails" ] && exit 1;; esac\nexit 0\n`);
   exe(path.join(FAKEBIN, 'pgrep'), `#!/bin/sh\n[ -f "${LOG}/pgrep.out" ] && cat "${LOG}/pgrep.out" && exit 0\nexit 1\n`);
   // the lookup of a program on PATH: written down, slower where a leg asks (what two starts do meanwhile is then no matter of luck), held
   // until the leg takes the flag away (300 short sleeps at most), or `which-none`: it finds nothing, whatever this machine has
@@ -86,15 +89,19 @@ c.on('exit', (code) => process.exit(code === null ? 1 : code));\n`);
   };
   // a machine that hides other users' processes (`hidepid`): the entries of the numbers a leg names are not there for this process;
   // PLANTED = the arguments a leg gives to a number
-  const HIDDEN = new Set(), PLANTED = new Map(), readWas = fs.readFileSync;
+  // STATS = the state a number's entry shows, as a leg has it: (the line that stands there, null where none does) => the line read, null = no such entry
+  const HIDDEN = new Set(), PLANTED = new Map(), STATS = new Map(), readWas = fs.readFileSync;
   fs.readFileSync = (f, ...r) => {
     const m = /^\/proc\/(\d+)\//.exec(String(f));
     if (m && HIDDEN.has(Number(m[1]))) throw Object.assign(new Error(`ENOENT: no such file or directory, open '${f}'`), { code: 'ENOENT' });
     if (m && PLANTED.has(Number(m[1])) && String(f).endsWith('/cmdline')) return PLANTED.get(Number(m[1])).map((a) => a + '\0').join('');
+    if (m && STATS.has(Number(m[1])) && String(f).endsWith('/stat')) { let is = null; try { is = String(readWas(f, ...r)); } catch { } const line = STATS.get(Number(m[1]))(is); if (line === null) throw Object.assign(new Error(`ENOENT: no such file or directory, open '${f}'`), { code: 'ENOENT' }); return line; }
     return readWas(f, ...r);
   };
+  /** … of a program whose first thread is dead: the same line, its state a dead one's */
+  const asDead = (is) => is && `${is.slice(0, is.lastIndexOf(')'))}) Z${is.slice(is.lastIndexOf(')') + 3)}`;
   const startWas = PI.startTokenOf, signalWas = PI.signalIdentity, connectWas = net.connect;
-  const seen = () => { NOT_OURS.clear(); HIDDEN.clear(); PLANTED.clear(); PI.startTokenOf = startWas; PI.signalIdentity = signalWas; net.connect = connectWas; };   // every process is itself again: the suite's own reads and ends
+  const seen = () => { NOT_OURS.clear(); HIDDEN.clear(); PLANTED.clear(); STATS.clear(); PI.startTokenOf = startWas; PI.signalIdentity = signalWas; net.connect = connectWas; };   // every process is itself again: the suite's own reads and ends
   const uidWas = process.getuid, accessWas = fs.accessSync, existsWas = fs.existsSync;
   /** a machine that has the kernel's tunnel device, and the hub's user there: 1000 = the plugin's start goes through sudo (which asks
    *  nobody), 0 = it needs none; null = this machine as it is. `onTun` is called when the device is asked for; where it answers false,
@@ -121,20 +128,31 @@ c.on('exit', (code) => process.exit(code === null ? 1 : code));\n`);
   const onPath = (on) => { for (const n of ['tailscaled', 'tailscale']) { const own = path.join(TSDIR, 'bin', n), there = path.join(FAKEBIN, n); if (fs.existsSync(on ? own : there)) fs.renameSync(on ? own : there, on ? there : own); } };
 
   // every program the plugin starts is written down at its start, by number and start: one that ended before it wrote its own birth is known too
-  // `exits` = how each of them ended, written in the turn in which the plugin hears it
+  // `exits` = how each of them ended, written in the turn in which the plugin hears it (`heard`)
   const CP = require('child_process'), spawnWas = CP.spawn, spawned = [], strangers = [], exits = [];
-  CP.spawn = (cmd, ...r) => { const c = spawnWas(cmd, ...r); if (c.pid && /\/tailscaled$|^sudo$/.test(String(cmd))) { spawned.push({ what: 'a start', ...idOf(c.pid) }); c.once('exit', (code, signal) => exits.push({ pid: c.pid, code, signal })); } return c; };
+  CP.spawn = (cmd, ...r) => { const c = spawnWas(cmd, ...r); if (c.pid && /\/tailscaled$|^sudo$/.test(String(cmd))) { const one = { what: 'a start', ...idOf(c.pid), heard: false }; spawned.push(one); c.once('exit', (code, signal) => { one.heard = true; exits.push({ pid: c.pid, code, signal }); }); } return c; };
   const known = () => [...births(), ...spawned, ...strangers].filter((b) => b.starttime != null);
-  /** every stand-in still running is ended by its birth, read again; what stays is named */
+  /** every stand-in still running is ended by its birth, read again; what stays is named. Each end is heard too: it is, a turn or more after the program reads as over, and one
+   *  heard in the next leg stood there for the end that leg waited for */
   async function endAll() {
     seen();
     const all = known();
     for (const id of all) endId(id, 'SIGKILL');
-    await until(() => !all.some(runs), 3000);
-    return all.filter(runs).map((id) => `${id.what || 'a stranger'} ${id.pid}`);
+    await until(() => !all.some(runs) && spawned.every((s) => s.heard), 3000);
+    const left = all.filter(runs);
+    return [...left.map((id) => `${id.what || 'a stranger'} ${id.pid}`), ...spawned.filter((s) => !s.heard && !left.includes(s)).map((s) => `${s.what} whose end was not heard ${s.pid}`)];
   }
   process.on('exit', () => { seen(); for (const id of known()) endId(id, 'SIGKILL'); fs.rmSync(tmp, { recursive: true, force: true }); });
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => process.exit(130));
+
+  /** every DNS word the plugin tells its program (`tailscale set`), in order: `words`, `to` = the number that ran then, `over` = the plugin has heard the answer
+   *  and done what it does with it. None of them is a silence: a held one ends by its flag */
+  const execWas = CP.execFile, sets = [];
+  CP.execFile = Object.assign((cmd, args, o, cb) => {
+    if (!Array.isArray(args) || !args.includes('set')) return execWas(cmd, args, o, cb);
+    const one = { words: args.slice(args.indexOf('set') + 1).join(' '), to: pidNow(), over: false }; sets.push(one);
+    return execWas(cmd, args, { ...o, timeout: 20000 }, (...r) => { try { cb(...r); } finally { one.over = true; } });
+  }, { [promisify.custom]: execWas[promisify.custom] });
 
   const { PluginManager } = require(path.join(REPO, 'src/plugins.js'));
   const PS = require(path.join(REPO, 'src/plugin-settings.js'));
@@ -147,13 +165,16 @@ c.on('exit', (code) => process.exit(code === null ? 1 : code));\n`);
   // how long Stop waits: long where it must succeed (a slow runner is no refusal), short only in the legs of one that does not end
   // `firstMs` = a start's first seconds: none, unless a leg asks for them (null = the plugin's own), for a program that a leg's own end takes away
   // would be a start that failed there, and the form before it would be started into the next leg
+  // `lateMs` = how often an end that an order did not get is looked for: never, unless a leg asks (it would be done in the next leg)
+  // `lastMs` = how long the last threads of a killed program are waited for: as the plugin has it, unless a leg says so
+  // `tries` = how often a DNS word that is not taken is told again: as the plugin has it, unless a leg says so
   // `made` = the managers of the leg that runs, `inLine` = what was asked of them and is not answered yet
   const LONG = 8000, SHORT = 350, OPTS = new WeakMap(), made = [], inLine = new Set();
-  const manager = (def, { mode = 'userspace', dataDir = fs.mkdtempSync(path.join(tmp, 'data-')), rec = null, endMs = LONG, firstMs = 0 } = {}) => {
+  const manager = (def, { mode = 'userspace', dataDir = fs.mkdtempSync(path.join(tmp, 'data-')), rec = null, endMs = LONG, firstMs = 0, lateMs = 0, lastMs = 0, tries = 0 } = {}) => {
     if (rec) fs.writeFileSync(path.join(dataDir, 'plugins.json'), JSON.stringify({ plugins: { tailscale: rec } }));
     // the manager hands the plugin a copy of its options: the plugin's own handle is kept, so that `waits` reaches what Stop reads (r16272)
     let own = null, turn = null; const held = { ...def, create: (h) => { own = h; const v = def.create(h); for (const k of ['start', 'stop', 'applySettings', 'bootReplay']) { const was = v[k]; v[k] = (...a) => { const run = was(...a), over = () => { inLine.delete(run); }; inLine.add(run); if (k === 'start' || k === 'stop') run.then(over, over); else run.finally(over); if (k === 'applySettings') turn = run; return run; }; } return v; } };
-    const S = { [modeKey]: mode }, opts = { dataDir, plugins: [held], tunnelEndMs: endMs, ...(firstMs === null ? {} : { tunnelFirstMs: firstMs }), resolvConf: path.join(tmp, 'none.conf'), resolvBackup: path.join(tmp, 'none.backup'), settings: { read: () => S, patch: (p) => Object.assign(S, p) } };
+    const S = { [modeKey]: mode }, opts = { dataDir, plugins: [held], tunnelEndMs: endMs, ...(firstMs === null ? {} : { tunnelFirstMs: firstMs }), tunnelLateMs: lateMs, ...(lastMs ? { tunnelLastMs: lastMs } : {}), ...(tries ? { dnsTries: tries } : {}), resolvConf: path.join(tmp, 'none.conf'), resolvBackup: path.join(tmp, 'none.backup'), settings: { read: () => S, patch: (p) => Object.assign(S, p) } };
     const pm = new PluginManager(opts); OPTS.set(pm, { S, own, turn: () => turn }); made.push(pm); return pm;
   };
   const waits = (pm, ms) => { OPTS.get(pm).own.opts.tunnelEndMs = ms; };
@@ -166,13 +187,13 @@ c.on('exit', (code) => process.exit(code === null ? 1 : code));\n`);
   const said = async (fn) => { try { return { out: await fn() }; } catch (e) { return { code: e.code || '(no code)', words: String(e.message) }; } };
   const journal = [], logWas = console.log, warnWas = console.warn;
   const quiet = async (fn) => { console.log = console.warn = (...a) => { journal.push(a.join(' ')); }; try { return await fn(); } finally { console.log = logWas; console.warn = warnWas; } };
-  const HOLDS = ['deaf', 'holds', 'slower', 'slow-which', 'which-holds'];
+  const HOLDS = ['deaf', 'holds', 'slower', 'slow-which', 'which-holds', 'set-holds'];
   /** the leg is over: its managers ask nothing more of this machine (each start tells its page once more, 1.5 s behind it, and each press reads the state
    *  anew), and an order still in line (a wait of the leg's own ran out), or a start still watched in its first seconds and not stopped, whose end here
-   *  would bring the form before it back, is let go, with a Stop behind it, and answered: its program would be started into the next leg */
+   *  would bring the form before it back, or one behind an end that comes late, is let go, with a Stop behind it, and answered: its program would be started into the next leg */
   async function endOrders() {
-    const pms = made.splice(0), quiets = () => { for (const pm of pms) pm._supersede('tailscale'); }; for (const pm of pms) OPTS.get(pm).own.notify = () => { };
-    quiets(); if (!inLine.size && !pms.some((pm) => OPTS.get(pm).own.opts.tunnelFirstMs !== 0 && recOf(pm).desiredUp === true)) return 0;
+    const pms = made.splice(0), quiets = () => { for (const pm of pms) pm._supersede('tailscale'); }, mayStart = (pm) => { const { opts } = OPTS.get(pm).own; return opts.tunnelFirstMs !== 0 || opts.tunnelLateMs > 0; }, watched = pms.filter(mayStart); for (const pm of pms) { const { own } = OPTS.get(pm); own.notify = () => { }; own.opts.tunnelLateMs = 0; }
+    quiets(); if (!inLine.size && !watched.some((pm) => recOf(pm).desiredUp === true)) return 0;
     seen(); noAnswer(null); for (const f of HOLDS) flag(f, false);
     for (const pm of pms) { waits(pm, LONG); pm._verb('tailscale', 'stop')().catch(() => { }); }
     const end = Date.now() + 20000; while (inLine.size && Date.now() < end) await sleep(20);
@@ -182,14 +203,14 @@ c.on('exit', (code) => process.exit(code === null ? 1 : code));\n`);
   const spent = [];
   async function leg(which, fn) {
     const at = Date.now();
-    for (const f of ['serves', 'deaf', 'holds', 'slower', 'slow-which', 'which-holds', 'which-none', 'which.log', 'planted', 'sudo-asks', 'sudo-narrow', 'sudo-fixed', 'sudo-refuses', 'ends-full', 'ends-proxy', 'ends-later', 'handed-on', 'pgrep.out', 'foreign.log', 'terms.log', 'sudo.log', 'daemon.log', 'births.log']) flag(f, false);
+    for (const f of ['serves', 'deaf', 'holds', 'slower', 'slow-which', 'which-holds', 'set-holds', 'set-fails', 'which-none', 'which.log', 'planted', 'sudo-asks', 'sudo-narrow', 'sudo-fixed', 'sudo-refuses', 'ends-full', 'ends-proxy', 'ends-later', 'handed-on', 'pgrep.out', 'foreign.log', 'terms.log', 'sudo.log', 'daemon.log', 'births.log']) flag(f, false);
     onPath(false); noAnswer(null);
-    fs.rmSync(PIDFILE, { force: true }); fs.rmSync(SOCK, { force: true }); asked.length = 0; strangers.length = 0; spawned.length = 0; exits.length = 0; journal.length = 0;
+    fs.rmSync(PIDFILE, { force: true }); fs.rmSync(SOCK, { force: true }); asked.length = 0; strangers.length = 0; spawned.length = 0; exits.length = 0; sets.length = 0; journal.length = 0;
     let r; try { r = await quiet(fn); } catch (e) { r = { threw: String((e && e.stack) || e).slice(0, 600) }; }
     const open = await quiet(endOrders); if (open) ok(`${which}: what the leg asked for is answered`, false, open);
     // a lookup still out is over too: the next leg's hold would catch that program, and its start would join that lookup and be held by it (two legs of
     // the orders took ten seconds that way, or none, as it fell: the lookup's own bound of five seconds, then five more in which nothing is asked)
-    for (const f of ['slow-which', 'which-holds']) flag(f, false); while (looks.size) { await Promise.allSettled([...looks]); await sleep(0); }
+    for (const f of ['slow-which', 'which-holds', 'set-holds']) flag(f, false); await until(() => sets.every((s) => s.over), 20000); while (looks.size) { await Promise.allSettled([...looks]); await sleep(0); }
     box(null); const left = await endAll();
     if (left.length) ok(`${which}: what the leg started is over`, false, left);
     spent.push(`${which} ${Date.now() - at}`); return r;
@@ -229,5 +250,20 @@ c.on('exit', (code) => process.exit(code === null ? 1 : code));\n`);
     const met = { ...tally(), row: rowOf(pm), wanted: recOf(pm).desiredUp, setting: OPTS.get(pm).S[modeKey], told: notInForce().length, ended: ended(), terms: linesOf('terms.log').length, card: await running(pm) }, all = await closed(pm);
     return { ...met, all, full: !tally().last.includes(PROXY) };
   };
-  return { REPO, REAL, tmp, TSDIR, PIDFILE, SOCK, LOG, FAKEBIN, LONG, SHORT, modeKey, OPTS, linesOf, births, daemons, runs, acts, flag, pidNow, NOT_OURS, HIDDEN, PLANTED, asked, seen, box, noAnswer, onPath, copy, manager, waits, change, settled, exits, recOf, said, journal, notInForce, leg, times, started, tally, born, stranger, running, PROXY, WORDS, rowOf, ended, up, closed, after, signalWas, startWas, connectWas, uidWas };
+  // an end that an order did not get (test-tailscale-late, test-tailscale-others)
+  /** what the hub says once it has done what that end was asked for: its own word, behind the last thing it did → '' where it never looked */
+  const word = () => (journal.find((l) => l.includes('is over now')) || '').split('): ')[1] || '';
+  /** what this machine's listing names from now on */
+  const listing = (...pids) => fs.writeFileSync(path.join(LOG, 'pgrep.out'), pids.map((p) => `${p}\n`).join(''));
+  /** a program whose end is refused: it needs longer than the wait (`hand`: the system does not let this hub signal it), asked for by a changed setting, or by a person's Off;
+   *  `presses` = what is pressed besides, `ahead` = what stands in the line before it (a refusal that needs no wait is given in the turn of its press, unless one does), both awaited
+   *  with it. Every later wait is a long one */
+  async function refused(def, { by = 'setting', hand = false, lateMs = 20, ahead = () => null, presses = () => null, ...o } = {}) {
+    flag('holds', true); box(0); const pm = manager(def, { endMs: 60, lateMs, ...o }), s = await started(pm);
+    if (hand) NOT_OURS.add(s.daemon.pid);
+    const led = ahead(pm); let first; if (by === 'setting') { change(pm, 'kernel'); first = settled(pm); } else first = said(() => pm.stop('tailscale'));
+    const pressed = presses(pm); await first; const code = (pm.status('tailscale').notEnded || {}).code;
+    await led; return { pm, s, code, pressed: await pressed, over: async () => { waits(pm, LONG); flag('holds', false); if (hand) { NOT_OURS.clear(); endId(s.daemon, 'SIGKILL'); } await until(() => exits.length > 0); } };
+  }
+  return { REPO, REAL, tmp, TSDIR, PIDFILE, SOCK, LOG, FAKEBIN, LONG, SHORT, modeKey, OPTS, linesOf, births, daemons, runs, acts, flag, pidNow, NOT_OURS, HIDDEN, PLANTED, STATS, asDead, sets, asked, seen, box, noAnswer, onPath, copy, manager, waits, change, settled, exits, recOf, said, journal, notInForce, leg, times, started, tally, born, stranger, running, PROXY, WORDS, rowOf, ended, up, closed, after, word, listing, refused, signalWas, startWas, connectWas, uidWas };
 }

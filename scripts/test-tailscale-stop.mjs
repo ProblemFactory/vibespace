@@ -257,7 +257,7 @@ console.log('⑧ a machine that hides root\'s processes');
   ok('the hub starts again there: its boot\'s replay and a person\'s Start put NO second one beside it, «running» is the answer, the wish to have it on is kept', b.starts === 1 && !!b.start && !!b.start.out && b.start.out.running === true && b.up === true && b.said === true, b);
   ok('… the file and the record name the same process as before', b.file === true && b.record === true, b);
   ok('… and a changed networking setting is not in force there: said on the row, and once in the journal by its code', !!b.row && b.row.code === 'tunnel_hidden' && !!b.told && b.told.length === 1 && b.told[0].includes('tunnel_hidden') && !b.told[0].includes(tmp), b);
-  const c = await hiddenLeg(copy('unasked', ['await stillAnswers()', 'false', 5]));   // Start, a changed setting, Stop, the card's reading, the sign-in
+  const c = await hiddenLeg(copy('unasked', ['await stillAnswers()', 'false', 5], ['await stillAnswers(signal)', 'false']));   // Start, a changed setting, Stop, an end that comes late, the card's reading, the sign-in
   ok('RED CONTROL: a copy that does not ask the socket shows it off and says stopped while it runs', c.card === false && !!c.stop.out && c.stop.out.stopped === true && c.lived === true, c);
   const d = (await hiddenLeg(copy('start-unasked', ['if (ours || await stillAnswers()) {', 'if (ours) {']))).boot || {};
   ok('RED CONTROL: a copy whose Start does not ask puts a second one beside it at the hub\'s start, over the kept number', d.starts > 1 && d.file === false, d);

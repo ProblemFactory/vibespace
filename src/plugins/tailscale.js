@@ -114,7 +114,7 @@ module.exports = {
     /** WHICH process that is: its start read first, then its arguments — a number handed on between the two pairs the old start with the
      *  new words, and no signal goes by that pair → { pid, start, bootId } | null (not ours, over, or its start not read) */
     const oursAt = (pid) => { const b = PI.hasProc() ? PI.startTokenOf(pid) : { token: '' }; return b.token && isOurArgv(pidArgv(pid)) ? { pid, start: b.token, bootId: PI.bootToken() } : null; };
-    const writePid = (pid) => fs.writeFileSync(tsPidFile(), String(pid));
+    const writePid = (pid) => fs.writeFileSync(tsPidFile(), String(pid)), dropPid = () => { try { fs.unlinkSync(tsPidFile()); } catch { } };
     /** a program of ours that runs with no record of its run (an older build started it), or with its file lost: into the record ONCE */
     const take = (id) => {
       if (tsOurDaemonPid() !== id.pid) writePid(id.pid);
@@ -129,7 +129,7 @@ module.exports = {
      *  (`hidepid`) a program of root's stands in no listing, and «not found» is no «ended». Only two answers say nobody (r16251): no such
      *  file, and refused (a socket file nobody serves refuses at once); any other failed ask may stand before a living one. A path no
      *  socket can have is served by nobody */
-    const stillAnswers = () => new Promise((resolve) => {
+    const socketTaken = () => new Promise((resolve) => {
       if (!sockFits().fits) return resolve(false);
       let s = null;
       const end = (v) => { clearTimeout(t); if (s) s.destroy(); resolve(v); };
@@ -138,6 +138,12 @@ module.exports = {
       s.once('connect', () => end(true));
       s.once('error', (e) => end(!(e && (e.code === 'ENOENT' || e.code === 'ECONNREFUSED'))));
     });
+    /** A KILLED PROGRAM IS DEAD BY ITS ENTRY as soon as its first thread is, and its arguments read as nothing; until its last thread has ended they hold this
+     *  folder's socket (r16706). So the socket is asked behind that: what answers then is another one. Three seconds at most: one that stays is somebody.
+     *  `signal` = the card's reading was given up: it waits no more, and asks nothing */
+    const threadsOf = (pid) => { try { return fs.readdirSync(`/proc/${pid}/task`).length; } catch { return 0; } };
+    const dying = () => { const run = h.peek().run; return PI.hasProc() && !!run && !!run.start && PI.judge(PI.identityFromToken(run.pid, run.start, run.bootId)).verdict === 'zombie' && threadsOf(run.pid) > 1; };
+    const stillAnswers = async (signal) => { const gone = () => !!signal && signal.aborted, until = Date.now() + (Number(h.opts.tunnelLastMs) > 0 ? Number(h.opts.tunnelLastMs) : 3000); while (dying() && !gone() && Date.now() < until) await new Promise((res) => setTimeout(res, 50)); return !gone() && socketTaken(); };
     let notEnded = null; // the last Stop that did not end it → {code, pid}: said on the row while that program runs
     let heldSetting; // the number of the program that a changed setting's Stop did not end: that setting is not in force while it runs (null = one this machine hides)
     let unmet = null; // what the last start, or the last changed setting, lacked on this machine, or that it ended at once or could not be made → {code, said, why, back}: said on the row until one can be met, or a Stop
@@ -150,11 +156,29 @@ module.exports = {
       const up = !!tsOurDaemonPid() || !!(kept && kept.unread), { back, ...lack } = unmet;
       return up && !back && !LACKS[lack.code] ? {} : { notInForce: { ...lack, ...(up && back ? { back } : {}) } };
     };
+    let later = null; // the program that an order did not end, while its end is still looked for → {pid, start, bootId, sent, form}: `sent` = it was signalled, `form` = what a changed setting's start brings back where it ends at once
+    /** IT DID NOT END FOR THE ORDER, AND IS OVER LATER: it needed longer than the wait, or a person ended it by hand, as the row says. What its end was
+     *  asked for is done then, in the line of orders (`act.late`): before, none ran, still wished on, and the row said nothing. One small read of
+     *  its own entry a second, until it is over or an order has ended it. This hub's own memory: a restart forgets it */
+    const watchEnd = (id, over, sent) => {
+      const same = later && later.pid === id.pid && later.start === id.start ? later : {}, gap = () => (Number(h.opts.tunnelLateMs) >= 0 ? Number(h.opts.tunnelLateMs) : 1000);   // 0 = never looked for
+      const mine = later = { ...id, sent: sent || !!same.sent, form: same.form || null };
+      let dead = false;   // found over once before: a Stop pressed in another VibeSpace of this home waits for the same end, looks ten times a second and takes the number file away; it goes first
+      const look = () => { if (gap()) setTimeout(() => {
+        if (later !== mine || !gap()) return;
+        if (!over()) return look();
+        if (!dead) { dead = true; return look(); }
+        later = null;
+        const told = (what) => console.log(`[plugins] tailscale: the program that was to end is over now (pid ${mine.pid}): ${what}`);
+        order('late', (n) => act.late(n, mine)).then(told, (e) => told(`the start behind it was refused: ${(e && e.code) || 'no code'}${e && e.why ? ' ' + e.why : ''}`)).then(() => h.notify());
+      }, gap()).unref(); };
+      look();
+    };
     const refuseEnd = (code, pid) => { notEnded = { code, pid }; return Object.assign(new Error(NOT_ENDED[code](pid)), notEnded); };
     /** ends it: ONE soft signal by its identity, then waits until it is over — throws by name, and the caller forgets nothing */
     const endOurs = async (id, rec) => {
       const who = PI.identityFromToken(id.pid, id.start, id.bootId);
-      const over = () => ['gone', 'zombie', 'pid-recycled'].includes(PI.judge(who).verdict);
+      const over = () => { const { verdict } = PI.judge(who); return verdict === 'gone' || verdict === 'pid-recycled' || (verdict === 'zombie' && threadsOf(id.pid) <= 1); };   // a start right behind the end would find its socket taken
       const mine = newest || {}; mine.asked = true;   // its end is this order's: no start that failed (r16499). By no number: one program a folder, and the listing may name the child of the sudo that was started
       let sent = PI.signalIdentity(who, 'SIGTERM', { what: 'tailscaled' }), late = false;
       if (!sent.ok && sent.why === 'not-ours' && rec.sudo && Number.isInteger(id.pid) && /^l\d+$/.test(id.start)) {
@@ -163,12 +187,13 @@ module.exports = {
         sent = { ok: r.code === 0 || late, why: r.code === WITHHELD ? 'withheld' : 'not-ours' };
       }
       if (!sent.ok && !over()) mine.asked = false;
-      if (!sent.ok && !over()) throw refuseEnd(sent.why === 'not-ours' ? 'tunnel_not_allowed' : 'tunnel_birth_unknown', id.pid);   // refused by the system, or withheld here
+      if (!sent.ok && sent.why !== 'gone' && !over()) { watchEnd(id, over, false); throw refuseEnd(sent.why === 'not-ours' ? 'tunnel_not_allowed' : 'tunnel_birth_unknown', id.pid); }   // refused by the system, or withheld here; one that is dying already ('gone', its last thread not over) is waited for
       const until = Date.now() + (Number(h.opts.tunnelEndMs) > 0 ? Number(h.opts.tunnelEndMs) : END_WAIT_MS);
       while (!over()) {
-        if (Date.now() >= until) throw refuseEnd(late ? 'tunnel_end_unanswered' : 'tunnel_still_running', id.pid);
+        if (Date.now() >= until) { watchEnd(id, over, true); throw refuseEnd(late ? 'tunnel_end_unanswered' : 'tunnel_still_running', id.pid); }
         await new Promise((res) => setTimeout(res, 100));
       }
+      later = null;
     };
     // ONE ORDER AT A TIME, in the order they were asked, and the last press has the last word (r16251, r16272). A press takes the answer of the
     // one before it only where that one is of its own kind and nothing was asked in between: one signal, one program. Every other one waits
@@ -195,6 +220,7 @@ module.exports = {
       let mine = null, foreign = null;   // the whole listing is read: ours may stand behind another's (r16251)
       for (const pid of r.out.trim().split('\n').filter(Boolean)) {
         const cmd = pidCmdline(Number(pid));
+        if (!cmd && PI.hasProc()) { const st = PI.statOf(Number(pid)); if (st === null || (st && st[0] === 'Z')) continue; }   // over since it was listed, or dead and collected by nobody: no Tailscale that runs, whoever's it was. One that could not be read is counted
         if (cmd.includes(ours) || cmd.includes(ourDir)) { mine = mine || oursAt(Number(pid)); continue; } // our parent/child
         foreign = foreign || Number(pid); // genuinely foreign (default socket, dev machine)
       }
@@ -280,13 +306,16 @@ module.exports = {
       const argv = [`--socket=${tsSock()}`, ...args];
       return h.peek().mode === 'kernel' && process.getuid?.() !== 0 ? ['sudo', ['-n', cli, ...argv]] : [cli, argv];
     };
-    let dnsRun = null; // the one apply in flight
+    let dnsRun = null, dnsAsks = 0; // the one apply in flight, and how often one was asked for
     /** the verdict onto OUR running daemon: ONE `tailscale set --accept-dns=<v>` (retried while its socket comes up);
-     *  a heal (Tailscale's header in resolv.conf, verdict false) is logged once → { ok, verdict, healed, error } */
-    const applyDns = (why, { tries = 20, gapMs = 500 } = {}) => {
+     *  a heal (Tailscale's header in resolv.conf, verdict false) is logged once → { ok, verdict, healed, error }.
+     *  One asked for while another is on its way takes that one's answer, and that one is over only once the verdict was read behind the
+     *  last ask: where it is another one by then, the program that runs is told anew (r16499 (g)); one that ended keeps the word it took in its state */
+    const applyDns = (why, { tries = Number(h.opts.dnsTries) || 20, gapMs = 500 } = {}) => {
+      dnsAsks++;
       if (dnsRun) return dnsRun;
-      let v, run;   // read again at each try: the one that runs NOW is asked, and the form before may have come back meanwhile (r16499)
-      const read = () => { v = dnsVerdict(); run = ourCli(['set', DNS.acceptDnsArg(v)]); return !!run; };
+      let v, run, seen;   // read again at each try: the one that runs NOW is asked, and the form before may have come back meanwhile (r16499)
+      const read = () => { seen = dnsAsks; v = dnsVerdict(); run = ourCli(['set', DNS.acceptDnsArg(v)]); return !!run; };
       const none = () => ({ ok: false, verdict: v, healed: false, error: 'the tailscale CLI is not installed' });
       if (!read()) return Promise.resolve(none());
       dnsRun = new Promise((resolve) => {
@@ -294,9 +323,10 @@ module.exports = {
           if (!err) {
             if (v.heal) console.log(`[tailscale] ${why}: /etc/resolv.conf carried Tailscale's header — set ${DNS.acceptDnsArg(v)} (${v.why}); tailscaled restores the resolver it saved`);
             names.at = 0; // the daemon answers: the name table is read at the next lookup
+            if (seen !== dnsAsks) { const was = String(run); if (!read()) return resolve(none()); if (String(run) !== was) return attempt(tries); }
             return resolve({ ok: true, verdict: v, healed: v.heal });
           }
-          if (left > 1 && tsOurDaemonPid()) return setTimeout(() => (read() ? attempt(left - 1) : resolve(none())), gapMs);
+          if ((left > 1 || seen !== dnsAsks) && tsOurDaemonPid()) return setTimeout(() => { const from = seen !== dnsAsks ? tries : left - 1; return read() ? attempt(from) : resolve(none()); }, gapMs);
           const error = (String(errOut || '').trim() || err.message || '').split('\n').pop().slice(0, 200);
           console.warn(`[tailscale] ${why}: set ${DNS.acceptDnsArg(v)} failed — ${error}`);
           resolve({ ok: false, verdict: v, healed: false, error });
@@ -480,7 +510,7 @@ module.exports = {
         else if (tsOurDaemonPid()) throw refuseEnd('tunnel_birth_unknown', pid);   // ours, and its start could not be read now: no signal goes by a number alone
         else if (await stillAnswers()) throw refuseEnd('tunnel_hidden', null);
         notEnded = unmet = null; heldSetting = undefined;
-        try { fs.unlinkSync(tsPidFile()); } catch { }
+        dropPid();
         const rec = h.rec();
         delete rec.run;
         rec.desiredUp = anew && !off;
@@ -509,7 +539,7 @@ module.exports = {
         unmet = null;   // this one can be met, or nothing is to start
         const young = newest && newest.form && newest.pid === (tsOurDaemonPid() || newest.pid) && Date.now() < newest.until;
         const form = young ? { ...newest.form, beside: ran } : ran ? { kernel: runsFull(), only: !!(h.peek().run || {}).only, beside: true } : null;   // one still in its own first seconds has not shown that it stays: the form before it goes on
-        try { await act.stop({ anew: true }); } catch (e) { heldSetting = e.pid; throw e; }
+        try { await act.stop({ anew: true }); } catch (e) { heldSetting = e.pid; if (later) later.form = form; throw e; }
         const was = newest;
         try { if (off) off = 0; else await act.start({ beside: ran, back: form }); } catch (e) {   // that Off is done: its program is over, ended here or by itself
           // nothing was started for the setting, and the one that ran is over (sudo gives its answer only now, the device went away, the folder
@@ -525,6 +555,32 @@ module.exports = {
         if (!wished()) return;
         lack.back = true; let r = {};   // written before the start: a reading made just after the spawn finds it said (`lackNow` shows it with one that runs alone)
         try { r = await act.start({ beside: form.beside, wished, form }); } finally { lack.back = !!r.starting; h.notify(); }
+      },
+      /** the program that an order did not end (`mine`) is over now. A person's Off that still stands is done: nothing is signalled for it, for one that
+       *  runs by now is another VibeSpace's. Else, where it is still wished on, one is started in the setting that stands now: the changed one it was to
+       *  end for, or the same after «Keep it on». Only while the number file still names it: a Stop that ended it, in another VibeSpace of this home,
+       *  took the file away → what was done, for the journal */
+      async late(n, mine) {
+        const left = () => { try { return Number(fs.readFileSync(tsPidFile(), 'utf-8').trim()) === mine.pid; } catch { return false; } };
+        const one = !!tsOurDaemonPid() || await stillAnswers(), run = h.peek().run, its = !!run && run.pid === mine.pid && run.start === mine.start;
+        if (notEnded && notEnded.pid === mine.pid) notEnded = null;
+        if (off || (its && run.off)) {
+          const rec = h.rec();
+          if (its) delete rec.run;
+          rec.desiredUp = false; h.save();
+          if (left()) dropPid();
+          unmet = null; heldSetting = undefined; if (off < n) off = 0;   // an Off pressed behind this one has its own turn
+          return one ? 'it is off here, and another one runs' : 'it is off';
+        }
+        const wished = () => { const rec = h.peek(); return !off && !!rec.desiredUp && rec.enabled !== false && left(); };
+        if (one || !wished()) return one ? 'another one runs already' : 'none is started';
+        const was = newest, lack = unmet, beside = !!names.system, form = mine.form && { ...mine.form, beside };   // `beside`: one of the system ran beside ours at the last reading; one that came since refuses, as at every new start
+        try { const r = await act.start({ beside, wished, back: form }); return r.starting ? 'one is started again' : r.running ? 'another one runs already' : 'none is started'; } catch (e) {
+          const own = unmet !== lack && unmet;   // what an older setting lacked is no word of this start
+          if (form && own && newest === was) await act.back(was, own, form).catch(notBack);   // no start was made: the form before comes back, as in `again`
+          if (own && own.back) return `the start behind it was refused (${e.code || 'no code'}), and what ran before is started again`;
+          throw e;
+        }
       },
       /** the hub's own start: its wish is read again in its turn, and just before the spawn — an Off asked while the hub was still looking has
        *  the last word (r16446), and so has one that was refused before this hub was started (`run.off`), its program over since */
@@ -563,7 +619,8 @@ module.exports = {
        *  changed setting's Stop was refused with is not, whichever of the two came first: that setting is still not in force */
       start() {
         const taken = !!off, run = h.peek().run; if (run && run.off) { delete run.off; h.save(); }   // at the press: a restart of the hub before its turn finds the last press too
-        return order('start', () => act.start().then((r) => { if (taken && r.running && notEnded) { if (notEnded.pid !== heldSetting) notEnded = null; h.notify(); } return r; }).catch((e) => { if (e && e.code && unmet) { h.rec().desiredUp = true; h.save(); h.notify(); } throw e; }));
+        return order('start', () => act.start().then((r) => { if (r.running && later && !later.sent && later.pid !== heldSetting) later = null;   // nothing was signalled, and no setting waits for its end: there is nothing to do behind it any more
+          if (taken && r.running && notEnded) { if (notEnded.pid !== heldSetting) notEnded = null; h.notify(); } return r; }).catch((e) => { if (e && e.code && unmet) { h.rec().desiredUp = true; h.save(); h.notify(); } throw e; }));
       },
 
       // boot: enabled + desiredUp ⇒ start (the manager's default rule); a daemon of OURS that outlived the server (a
@@ -670,7 +727,7 @@ module.exports = {
           out = { ...base, running: true, mode: 'system', ...(cli ? (await probe(null)) || {} : {}) };
         } else {
           const pid = tsOurDaemonPid();
-          const unread = !pid && await stillAnswers(); live();   // ours by its socket, its process hidden from this hub
+          const unread = !pid && await stillAnswers(signal); live();   // ours by its socket, its process hidden from this hub
           if (!pid && !unread) out = { ...base, running: false, mode: rec.mode || null };
           else {
             const v = dnsVerdict(); // whose resolver this instance uses — the row's DNS line
