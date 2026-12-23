@@ -1151,6 +1151,7 @@
 - (2026-12-22) A RESET REQUEST GIVEN ITS GO AND NEVER HEARD OF WAS CALLED «NEVER SENT» (主开发 r15736; money, by reading). 不变量 = silence before the go is «never sent», after it «it may have gone out»: one account's credit held until a reading ⇒ «THE GO» (kb-bugfix-invariants)
 - (2026-12-22) TAKE OVER DROVE A BLANK TAB WHILE THE AGENT WAITED ON ITS OWN PAGE (row B-b134, 主开发 r15565 / r15595). 不变量 = the opening AND the press go once to the page the ask names, never under a person's hand; not reached = said, not taken over; card and view name one page ⇒ «DROVE A BLANK TAB»
 - (2026-12-23) A KEY FOR THE BUILT-IN MODE OPENED A CONVERSATION THAT SKIPS EVERY QUESTION (lane bl-design, by reading): the folder's mode stood behind 200 rules and was cut with them. 不变量 = a bound on what a page draws never cuts what a verdict reads; not read is not «nothing» ⇒ «BEHIND 200 RULES»
+- (2026-12-23) A BROWSER THAT CAME UP LATE HELD ITS PROFILE'S FOLDER, AND NO PRESS ENDED IT (主开发 r15352 to r16149). 不变量 = a driver is proven by the folder AND the moment of its record's own open, else by its launch file; what neither proves is left and named (kb-bugfix-invariants)
 
 ## A HAND-OVER TOLD AGAIN WHAT AN ANSWER WAS ALREADY CARRYING (主开发 r15703, lane bl-fleet — found by a reading of the take-back's follow, row B-0ec4)
 - **WHAT WAS THERE (read in the code, in the release).** A hook answer tells the agent what waits and CLAIMS it (`ho: 'carry'`) until the hook confirms: seconds, five minutes at most. src/turn-carry.js names the law («a hand-over passes them by»); the typed turn's own drains kept it, the park's reader too, the hand-over's own list did not. So a press, the hand-over armed at that very turn's end, or the wake of a conversation that ended before its confirm posted the same words once more, as a frame of their own: read twice, one more billed turn. Its mark stood over the answer's: a refusal then freed words that were on their way, and the sender who took them back was told «not read».
@@ -12250,7 +12251,8 @@ INVARIANTS:
   fact (`standingBy`: every process that answers and that nothing proves its own, by number and start; one whose file names another VibeSpace's
   data folder is told apart, also where its age alone left it or that path could not be read: it may be that one's living browser, and the act is another
   one), the toast and the row word it (`standsText`, three languages), and the row keeps its Stop
-  while something a Stop named still stands. THE SENTENCE ASKS A PERSON TO END A PROCESS BY ITS NUMBER, so it names that process or none: each is
+  and its sentence while something a Stop named still stands, whoever stops it next (r16149: a Stop that no person pressed names anew what answers
+  it, and keeps the name of what does not; it took the sentence away and left the Stop). THE SENTENCE ASKS A PERSON TO END A PROCESS BY ITS NUMBER, so it names that process or none: each is
   read again by number and start at the load and at every tick (`standingNow`; the tick goes on while a row names one). One that is gone leaves the
   refusal's English too, which an agent reads (it is not handed the fact). A NAME GOES, NOTHING ELSE: another process can stand in that folder by
   then, and where a machine reads no starts every number goes at a load while its process stands; so with the last name gone the row does not say

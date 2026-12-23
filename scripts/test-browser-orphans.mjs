@@ -251,6 +251,24 @@ async function otherHalf(Kmod, tag) {
   ok(gateOf(ctl) && !ctl.ended.some((x) => /^910[123]:/.test(x)), '⑤ CONTROL: the pre-fix verdict (no other half) keeps both — the wedged Chrome under a lease and the daemon whose browser is gone — the legs above can go red', ctl && ctl.ended);
 }
 
+// r16149 (d): WHAT IS IN NO VIEW, by a call of the views (a source pin alone held it): what a start keeps aside of a refused Stop (`standingWas`) reaches neither
+// the page nor an agent; the process a row asks the person to end (`standingBy`: numbers, another VibeSpace's folder) reaches the page and no agent
+function viewsOf(Kmod, tag) {
+  const dataDir = path.join(ROOT, 'views-' + tag, 'data'), id = 'bp-000000e7', key = 'bk-000000e7'; fs.mkdirSync(dataDir, { recursive: true });
+  (landedU5b(), fs).writeFileSync(path.join(dataDir, 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: [{ id, label: 'Seen', dir: path.join(ROOT, 'prof-e7'), createdAt: NOW - 9 * H }], leases: [{ profileId: id, browserKey: key, at: NOW - H }],
+    browsers: { [id]: { profileId: id, ns: `vs-${id}`, pid: null, starttime: null, state: 'failed', endedAt: NOW - H, lastError: 'the browser did not start', standing: true, standingBy: { what: 'elsewhere', folder: '/srv/other/data', procs: [{ pid: process.pid, starttime: F.procStart(process.pid) }] }, standingWas: { standingText: 'its browser survived' }, hostId: null, external: false } } }));
+  const kk = Kmod.create({ dataDir, homeDir: ROOT, env: () => ({ PATH: path.join(ROOT, 'nobin'), HOME: ROOT }), liveKeys: () => new Set([key]), install: false, log: { log() { }, warn() { }, error() { } }, now: () => NOW, tickMs: 3600e3, daemonTable: async () => [] });
+  const page = (kk.list().browsers || {})[id] || null, agent = (((kk.statusFor(key) || {}).leases || []).find((l) => l.profileId === id) || {}).browser || null, says = (v) => (v ? { by: v.standingBy !== undefined, folder: JSON.stringify(v).includes('/srv/other/data'), aside: v.standingWas !== undefined } : null);
+  const r = { kept: 'standingWas' in ((kk._reg().browsers || {})[id] || {}), page: says(page), agent: says(agent) }; kk.shutdown(); return r;
+}
+{
+  const v = viewsOf(K, 'v'), want = JSON.stringify({ kept: true, page: { by: true, folder: true, aside: false }, agent: { by: false, folder: false, aside: false } });
+  ok(JSON.stringify(v) === want, '⑤ r16149 (d) a row over a refused Stop: the page is handed the process to end, an agent is not, and what a start keeps aside of that Stop is in no view', v);
+  const KVa = keeperCopy('view-hands-the-aside', [[', standingWas: undefined /*', ' /* RED */ /*']]), KVb = keeperCopy('agent-is-handed-the-number', [['    delete rest.standingBy;', '    /* RED */']]), va = KVa ? viewsOf(KVa, 'va') : null, vb = KVb ? viewsOf(KVb, 'vb') : null;
+  ok(!!va && va.page.aside === true && va.agent.aside === true, '⑤ r16149 (d) RED CONTROL (not taken out of the view): the page and an agent are handed the start\'s own note', va);
+  ok(!!vb && vb.agent.by === true && vb.agent.folder === true, '⑤ r16149 (d) RED CONTROL (not taken out of the agent\'s view): an agent is handed the numbers and the other folder', vb);
+}
+
 // ═══ ⑥ lane browser-daemon-survives-update: A SERVER RESTART RE-OWNS OR ENDS (never leaves) ═══
 console.log('— ⑥ a server restart re-owns the daemons whose page answers and ends the rest');
 const [PJ, PK, PL, PM] = await deadPorts(4); // never answered: the page asks are the seam's (§81: no literal endpoint)
@@ -1345,7 +1363,7 @@ async function stopLeg(Kmod, tag, { kind = 'ready-dead', foreign = false, why = 
 }
 /** the boot over a record whose daemon the table shows: `scene` 'silent' (the recorded process, its session info runs out, its page
  *  answers — adoption), 'replaced' (another daemon under the record's mark: proven or `foreign`) */
-async function bootScene(Kmod, tag, { scene = 'silent', foreign = false, silentReplaced = false, bornBefore = false, ticks = false, proof = true, recordState = 'ready', late = false, noMoment = false } = {}) {
+async function bootScene(Kmod, tag, { scene = 'silent', foreign = false, silentReplaced = false, bornBefore = false, ticks = false, proof = true, recordState = 'ready', late = false, noMoment = false, cut = false } = {}) {
   const base = path.join(ROOT, 'boot9-' + tag), dataDir = path.join(base, 'data'), cfg = path.join(dataDir, 'browser-env'), run = path.join(base, 'ns', 'run');
   fs.mkdirSync(cfg, { recursive: true }); fs.mkdirSync(run, { recursive: true });
   const pid0 = 'bp-00000092', ns = `vs-${pid0}`, [PX] = await deadPorts(1);
@@ -1357,7 +1375,7 @@ async function bootScene(Kmod, tag, { scene = 'silent', foreign = false, silentR
   const url = `ws://127.0.0.1:${PX}/devtools/browser/aaaaaaaa-9999-xxxx`;
   const recd = scene === 'silent' ? { pid: old.pid, starttime: ost, state: 'ready', cdpUrl: url } : { pid: old.pid, starttime: ost, state: recordState, cdpUrl: url, ...(recordState === 'stopped' ? { endedAt: Date.now() - H } : {}) };   // the keeper of this scene runs on the real clock
   (landedU5b(), fs).writeFileSync(path.join(dataDir, 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: [{ id: pid0, label: 'Boot ' + tag, dir: path.join(base, 'prof'), createdAt: NOW - 9 * H }], leases: [],
-    browsers: { [pid0]: { profileId: pid0, ns, socketDir: run, hostId: null, external: false, webmcpOff: true, ...recd, ...(noMoment ? { pid: null, starttime: null, state: 'failed', endedAt: NOW - MIN, lastError: 'the browser did not start', standing: true, standingBy: { what: 'unproven', procs: [{ pid: d.pid, starttime: dst }] }, standingWas: { standingText: 'its browser survived' } } : {}), ...(late ? { openUnresolved: true, openLeft: { what: 'silent', kind: 'named', at: 1 } } : {}) } } }));   // row B-4112: the recorded process was launched with the WebMCP pair; late: a failed start's mark (r15352); noMoment: a failed start's record as an older version could write it, the folder and no moment (r15745), a Stop refused over it (r15769)
+    browsers: { [pid0]: { profileId: pid0, ns, socketDir: run, hostId: null, external: false, webmcpOff: true, ...recd, ...(noMoment ? { pid: null, starttime: null, state: 'failed', endedAt: NOW - MIN, lastError: 'the browser did not start', standing: true, standingBy: { what: 'unproven', procs: [{ pid: d.pid, starttime: dst }] }, standingWas: { standingText: 'its browser survived' } } : {}), ...(late ? { openUnresolved: true, openLeft: { what: 'silent', kind: 'named', at: 1 } } : {}), ...(cut ? { state: 'starting', standingWas: { standingText: 'its browser survived' } } : {}) } } }));   // row B-4112: the recorded process was launched with the WebMCP pair; late: a failed start's mark (r15352); noMoment: a failed start's record as an older version could write it, the folder and no moment (r15745), a Stop refused over it (r15769); cut: VibeSpace ended while that start was out, over a row with a refused Stop (r16149 (d))
   const live = scene === 'silent' ? old : d;
   const rt0 = F.createBrowserRuntime({ env: { PATH: path.join(ROOT, 'nobin') } });
   const runtime = Object.assign(Object.create(rt0), { info: async () => (scene === 'silent' || silentReplaced ? { ok: false, active: false, pid: null, raw: { code: 1, error: 'timeout', killed: true } } : { ok: true, active: true, pid: d.pid, socketDir: foreign ? path.join(base, 'other', 'run') : run, raw: { code: 0 } }) });
@@ -1415,6 +1433,9 @@ async function bootScene(Kmod, tag, { scene = 'silent', foreign = false, silentR
   ok(nm.liveStands && nm.state === 'ready' && nm.pid === nm.livePid && nm.sameFolder && !nm.late && !nm.stands && !nm.aside && !nm.lines.some((l) => /ENDED-BY-SEAM/.test(l)), '⑨ r15769: a record with the folder and no moment: the daemon started with this profile\'s own launch file is taken back at a hub start: its Stop works again, and what an earlier Stop said of it goes', nm);
   ok(gateOf(nmr) && nmr.liveStands && nmr.state === 'failed' && nmr.stands && new RegExp(`a live browser daemon \\(pid ${nmr.livePid}\\) still holds this profile`).test(nmr.note), '⑨ r15769 RED CONTROL (a missing moment refuses it): REPORTED and left, the row stays failed over a browser that holds the folder', nmr);
   const KNa = keeperCopy('re-own-keeps-it-aside', [[' delete rec.standingOf; delete rec.standingWas;', ' delete rec.standingOf;']]), nma = KNa ? await bootScene(KNa, 'nma-red', { scene: 'replaced', noMoment: true }) : null;
+  const ct = await bootScene(K, 'ct', { cut: true }), KCt = keeperCopy('adopted-keeps-it-aside', [["      if (v.state === 'ready') delete rec.standingWas;", '      /* RED: it stays on the record of a start that came up */']]), ctr = KCt ? await bootScene(KCt, 'ct-red', { cut: true }) : null;
+  ok(ct.state === 'ready' && ct.liveStands && ct.pid === ct.livePid && !ct.aside, '⑨ r16149 (d): a start that VibeSpace\'s own end cut had come up: a hub start takes its browser over, and what it kept aside of a refused Stop goes', ct);
+  ok(gateOf(ctr) && ctr.state === 'ready' && ctr.aside, '⑨ r16149 (d) RED CONTROL (it stays on the adopted record): a later start over this browser would say it again', ctr);
   ok(gateOf(nma) && nma.state === 'ready' && !nma.stands && nma.aside, '⑨ r15769 RED CONTROL (what a cut start kept of that Stop stays): a later start over this browser would say it again', nma);
   const i = await bootScene(K, 'i', { scene: 'replaced', foreign: true });
   ok(i.liveStands && i.state !== 'ready' && new RegExp(`a live browser daemon \\(pid ${i.livePid}\\) still holds this profile`).test(i.note) && !i.lines.some((l) => /ENDED-BY-SEAM/.test(l)), '⑨(f\') NOT proven (its socket folder is another namespace\'s): REPORTED and LEFT running — the row names its pid, nothing ended', i);

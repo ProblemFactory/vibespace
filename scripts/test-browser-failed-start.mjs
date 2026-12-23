@@ -32,7 +32,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
@@ -637,10 +637,10 @@ ok(mwStay.asks === 3 && whole(mwStay.kept) && whole(mwStay.after) && mwStay.row 
 // moment would let the Stop prove whatever answers there, a session older than that open included
 const atBirth = async (Kmod, tag) => {
   fresh(); setMode('version', '0.38.2'); setMode('open', 'fail-after-daemon'); setMode('info', 'refuse');
-  let table = [], ups = 0; const gone = spawnSync('true').pid, was = { exe: ATL.chromeExecutable, spawn: ATL.spawnChrome }, base = path.join(ROOT, 's'); fs.mkdirSync(base, { recursive: true });
+  let table = [], ups = 0; const gone = 2 ** 22 + 1 /* above the kernel's highest number: no process of this machine can ever stand there */, was = { exe: ATL.chromeExecutable, spawn: ATL.spawnChrome }, base = path.join(ROOT, 's'); fs.mkdirSync(base, { recursive: true });
   const displaySessions = { facts: async () => ({ bins: new Proxy({}, { get: (_, name) => `/usr/bin/${String(name)}` }) }) /* a stand-in's word: this machine has whatever program is asked for; nothing here starts one */, launchDisplay: async () => (ups++ ? { id: 'da-' + tag, state: 'ready', display: ':91' } : { id: null, state: 'failed', lastError: 'a stand-in: it did not come up' }), stop: async () => null, liveRecords: () => [] };
   try {
-    ATL.chromeExecutable = () => path.join(BIN, 'a-stand-in'); ATL.spawnChrome = async () => ({ ok: true, pid: gone, port: 9, wsPath: '/devtools/browser/planted', child: { kill() { } } });   // nothing is started: a number whose process has ended
+    ATL.chromeExecutable = () => path.join(BIN, 'a-stand-in'); ATL.spawnChrome = async () => ({ ok: true, pid: gone, port: 9, wsPath: '/devtools/browser/planted', child: { kill() { } } });   // nothing is started: a number no process has
     const kk = mk(Kmod, tag, { daemonTable: async () => table, displaySessions, attachSocketBase: base }); await kk._facts.probeVersion();
     const p = kk.createProfile({ label: 'Birth ' + tag }, { owner: { kind: 'instance', id: null } }), sess = `vs-${p.id}`, talk = 'vs-bk-0000feed', tk = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); tk.unref(); hold(tk.pid);
     await sleep(50);   // that session is older than the open, by more than a tick of the start clock
@@ -691,11 +691,11 @@ ok(cutRed.formed && cutRed.written && cutRed.folder && cutRed.moment === null &&
 // told what was not ended, why, and the one act that makes Stop work. The process named is that one or none: its number is read with its start
 const registryOnDisk = (tag) => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { /* read below */ } return registryOf(tag); };
 const onDisk = (tag, fn) => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { /* read below */ } const f = path.join(ROOT, 'data-' + tag, 'browser-profiles.json'), j = JSON.parse(fs.readFileSync(f, 'utf8')); fn(j.browsers); fs.writeFileSync(f, JSON.stringify(j)); };
-const olderRecord = async (Kmod, tag, { starts = false, fails = false, more = null, both = false } = {}) => {   // starts: the next start, no press; fails: that start fails too, its driver still silent; more: the number read again, at a load ('load'), at a tick too ('tick'), after the act it names ('over'), and after a start that fails over that record ('start'); both: a copy that runs the two slow scenes of a cut start too
+const olderRecord = async (Kmod, tag, { starts = false, fails = false, more = null, both = false, shared = false } = {}) => {   // shared: every conversation reaches that profile through VibeSpace; starts: the next start, no press; fails: that start fails too, its driver still silent; more: the number read again, at a load ('load'), at a tick too ('tick'), after the act it names ('over'), and after a start that fails over that record ('start'); both: a copy that runs the two slow scenes of a cut start too
   fresh(); setMode('open', 'fail-after-daemon'); setMode('info', 'refuse');
   let table = []; const has = (x) => mk(Kmod, tag, { daemonTable: async () => table, ...x });
   const kk = has(); await kk._facts.probeVersion();
-  const p = kk.createProfile({ label: 'Older ' + tag }, { owner: { kind: 'instance', id: null } }), sess = `vs-${p.id}`, bk = 'vs-bk-0000cafe', talk = besideIt(sess), lease = besideIt(sess, bk);
+  const p = kk.createProfile({ label: 'Older ' + tag }, { owner: { kind: 'instance', id: null } }), sess = `vs-${p.id}`, bk = 'vs-bk-0000cafe', talk = besideIt(sess), lease = besideIt(sess, bk); if (shared) kk.profile(p.id).sharing = 'instance';
   const n0 = launches().length, r1 = await start(kk, p.id), first = launches().slice(n0)[0] || null;
   if (first) { hold(first.pid); talk.answers(first.runDir); lease.answers(first.runDir); table = [driverRow(first, sess, tag, { own: true }), driverRow(lease, bk, tag, { ns: sess })]; }   // `talk` stands in no table: nothing read of it says who started it
   kk.shutdown(); onDisk(tag, (b) => { const r = b[p.id]; r.state = 'failed'; r.starttime = null; delete r.openUnresolved; delete r.openLeft; });
@@ -712,11 +712,27 @@ const olderRecord = async (Kmod, tag, { starts = false, fails = false, more = nu
   }
   const told = (k) => { const b = (k.list().browsers || {})[p.id] || {}; return { state: b.state, by: b.standingBy || null, toast: TV.stopToastOf({ browser: b }, 'Older').text, said: String(b.lastError || ''), offered: !!b.standing }; };   // as the page reads it
   const press = async (k) => { try { await k.stop(p.id, { why: 'user' }); } catch { /* read below */ } return told(k); };
-  out.told = await press(k2); out.gone = first ? await over(first.pid) : null; out.leaseGone = await over(lease.pid); out.talkStands = stands(talk.pid); out.said = String((recOf(k2, p.id) || {}).lastError || '');
+  out.told = await press(k2); out.gone = first ? await over(first.pid) : null; out.leaseGone = shared ? !stands(lease.pid) : await over(lease.pid); out.talkStands = stands(talk.pid); out.said = String((recOf(k2, p.id) || {}).lastError || '');
   if (Kmod !== K && !more) out.again = await press(k2);
   k2.shutdown();
   if (more) {
     let whole = null; const again = (fn) => onDisk(tag, (b) => { if (whole) b[p.id] = structuredClone(whole); else whole = structuredClone(b[p.id]); fn(b[p.id]); });   // each life below begins at the record that Stop wrote
+    if (Kmod === K || more === 'hand') {   // r16149 (a): a Stop that no person pressed comes over that row
+      again(() => { }); const kh = has(), rows = table, hand = async () => { try { await kh.stop(p.id, { why: 'manager' }); } catch { /* read below */ } return told(kh); }; await kh._facts.probeVersion();
+      out.hand = await hand(); setMode('info', 'refuse'); table = [driverRow(talk, 'vs-bk-0000feed', tag, { ns: sess })]; out.handSilent = await hand(); setMode('info', null); table = rows; kh.shutdown();   // …and once more, its process silent this time: the table alone says that it stands
+      if (more === 'hand') return out;
+    }
+    if (Kmod === K || more === 'same') {   // …a start in the very life of a refused Stop, which comes up; its browser is stopped by no person, and the start after that one fails
+      again(() => { }); const ks = has(); await ks._facts.probeVersion(); const before = await press(ks); setMode('open', 'ok'); const r8 = await start(ks, p.id), up = { ...(recOf(ks, p.id) || {}) };
+      try { await ks.stop(p.id, { why: 'manager' }); } catch { /* read below */ } setMode('open', 'fail-after-daemon'); const r9 = await start(ks, p.id);
+      out.same = { before: before.toast, r: r8.thrown ? r8.thrown.code : r8.st.state, aside: 'standingWas' in up, then: r9.thrown && r9.thrown.code, ...told(ks) }; ks.shutdown();
+      if (more === 'same') return out;
+    }
+    if (Kmod === K || more === 'blind') {   // …and a press on a machine that reads no process's start
+      again(() => { }); const kb = has(), was = { procStart: BF.procStart, startsReadable: BF.startsReadable }; await kb._facts.probeVersion();
+      BF.procStart = () => null; BF.startsReadable = () => false; try { out.blind = await press(kb); } finally { Object.assign(BF, was); } kb.shutdown();
+      if (more === 'blind') return out;
+    }
     again((r) => { if (r.standingBy) r.standingBy.procs = r.standingBy.procs.map((x) => ({ ...x, starttime: '1' })); });   // that number is another process by now
     const k3 = has(); await k3._facts.probeVersion(); out.other = told(k3); k3.shutdown();
     if (Kmod === K) {   // a machine that reads no starts: the number says nothing over a start of VibeSpace, and that process stands
@@ -779,12 +795,22 @@ const noTick = await olderRecord(copyOf('names-keep-no-tick', [["const standingN
 const notStarted = await olderRecord(copyOf('tick-not-started', [[" startTimer(); }\n    }\n    log.warn?.(", " }\n    }\n    log.warn?.(", 'the tick starts with the sentence']]), 'rns', { more: 'tick' });
 const laterMoment = await olderRecord(copyOf('a-later-moment', [['rec.starttime = bare ? null : earlier != null', 'rec.starttime = earlier != null', 'a record with no moment stays one']]), 'rlm', { fails: true });   // stale-pins: kept — the red's planted form is the line r15769 replaced
 const noMark = await olderRecord(copyOf('an-older-record-unmarked', [["isEph(x))) { rec.openUnresolved = true; dirty = true; }", "isEph(x))) { /* RED: an older record is not marked */ }", 'an older record is an open nobody saw the end of']]), 'rom', { starts: true });
+const byHand = await olderRecord(copyOf('a-hand-takes-the-words', [["    if (rec.standing && rec.state === 'failed') {   // r16149 (a)", "    if (why === 'user') {   /* RED: only a person's press names what stands */   // r16149 (a)", 'the sentence stays while the row stands']]), 'rha', { more: 'hand' });
+const onlyAnswers = await olderRecord(copyOf('silent-is-named-no-more', [["      if (!say.length && why !== 'user' && by) { rec.standingBy = by; standingNow(rec); }", '      /* RED: only what answers is named */', 'what does not answer this time keeps its name']]), 'rhs', { more: 'hand' });
+const saidAgain = await olderRecord(copyOf('a-start-that-came-up-keeps-it', [['if (r0 && r0.standingWas) { delete r0.standingWas; commit(); }', '/* RED: it stays on the record of the start that came up */', 'a start that came up leaves it behind, in the same life']]), 'rsl', { more: 'same' });
+const blindMute = await olderRecord(copyOf('no-start-no-name', [['(d.starttime != null || !F.startsReadable())', '(d.starttime != null) /* RED: also where no start can be read */', 'a machine that reads no starts']]), 'rbl', { more: 'blind' });
+const OLh = await olderRecord(K, 'olh', { shared: true }), olhRed = await olderRecord(never, 'rolh', { shared: true });
 const OLT = `Older — Something still runs on this profile (process ${OL.talk}) and was not ended, because VibeSpace cannot prove that it started it — end it on the machine VibeSpace runs on, then press Stop again`, AGAIN = 'Older — This browser is not marked as stopped yet — press Stop again, and VibeSpace checks whether anything still runs on this profile';
 const asksAgain = (o) => o.state === 'failed' && !!o.by && o.by.procs.length === 0 && o.toast === AGAIN && /NOT stopped yet: /.test(o.said) && !o.said.includes(String(OL.talk));
 ok(OL.r1 === 'launch_failed' && OL.state === 'failed' && OL.folder && OL.moment === null && OL.gone === true && OL.leaseGone === true && OL.talkStands === true && /this record keeps no moment of its own open, and nothing read of that process says that VibeSpace started it: not proven, left/.test(OL.said), 'r15769: a record of an older version, its folder with no moment: a person\'s Stop ends what this data folder\'s own launch file started there (the driver, and a conversation\'s session), and leaves the process that nothing proves, named', OL);
 ok(OL.told.state === 'failed' && !!OL.told.by && OL.told.by.what === 'unproven' && OL.told.by.procs.map((x) => x.pid).join() === String(OL.talk) && OL.told.toast === OLT, '…the refusal tells the person in one sentence what was not ended, why, and the one act', OL.told);
 ok(OL.said.includes(`pid ${OL.talk} (`) && asksAgain(OL.other), '…a number that is another process by the next start of VibeSpace is named no more, in the row\'s words nor in the English an agent reads: the row asks for the press that looks again', OL.other);
 ok(asksAgain(OL.noStart) && OL.noStartAgain.state === 'failed' && !!OL.noStartAgain.by && OL.noStartAgain.by.procs.map((x) => x.pid).join() === String(OL.talk), '…where a machine reads no starts the number goes at that start too, and the row does not say stopped over the process, which stands: the next press names it again', { noStart: OL.noStart, again: OL.noStartAgain });
+const sentence = (o, talk = OL.talk) => o.state === 'failed' && o.offered && !!o.by && o.by.procs.map((x) => x.pid).join() === String(talk) && o.toast === OLT.replace(String(OL.talk), String(talk));
+ok(sentence(OL.hand) && sentence(OL.handSilent), 'r16149 (a): a Stop that no person pressed comes over that row: it stands, so it says the same sentence and keeps its Stop, whether the process answers that Stop or not', { hand: OL.hand, silent: OL.handSilent });
+ok(OL.same.before === OLT && OL.same.r === 'ready' && !OL.same.aside && OL.same.then === 'launch_failed' && OL.same.by === null && !OL.same.offered, '…a start that comes up in the very life of the refused Stop leaves what it said behind: a later start that fails does not say it again', OL.same);
+ok(sentence(OL.blind) && OL.blind.by.procs[0].starttime === null, '…and a machine that reads no process\'s start names the process all the same, by its number alone', OL.blind);
+ok(OLh.r1 === 'launch_failed' && OLh.folder && OLh.moment === null && OLh.gone === true && OLh.leaseGone === false && OLh.talkStands === true && OLh.told.by === null, 'r16149 (d): such a record of a SHARED profile: a person\'s Stop ends the one driver by its launch file, and no conversation\'s session beside it', OLh);
 ok(OL.failedOver.r === 'launch_failed' && OL.failedOver.state === 'failed' && !!OL.failedOver.by && OL.failedOver.by.procs.map((x) => x.pid).join() === String(OL.talk) && OL.failedOver.toast === OLT && OL.failedOver.folder && OL.failedNext.state === 'failed' && OL.failedNext.toast === OLT, '…and a start that fails over that record takes no way on away: its row says the same sentence, and its Stop finds the same process', { over: OL.failedOver, next: OL.failedNext });
 ok(OL.noName.over.r === 'launch_failed' && OL.noName.over.state === 'failed' && !!OL.noName.over.by && OL.noName.over.by.procs.length === 0 && OL.noName.over.toast === AGAIN && OL.noName.over.offered && OL.noName.over.folder && OL.noName.next.state === 'failed' && OL.noName.next.toast === OLT, '…also where no name was left on it: the row still asks for the press that looks again, and that press names the process, which stands', OL.noName);
 ok(OL.survivor.over.r === 'launch_failed' && OL.survivor.over.offered && OL.survivor.over.by === null && OL.survivor.over.said.endsWith(`; its browser pid ${OL.talk} survived SIGKILL`) && OL.survivor.next.state === 'failed', '…and the clause of a browser that outlived its Stop goes on with the new record while that process stands, and the row keeps its Stop', OL.survivor);
@@ -806,6 +832,11 @@ ok(OLs.r2 === 'ready' && OLs.gone === true && !!OLs.second && OLs.leaseStands ==
 ok(noWay.gone === false && noWay.told.state === 'failed' && noWay.again.state === 'failed', 'RED (no moment, no proof at all): the driver VibeSpace started stands, press after press', noWay);
 ok(byFolderOnly.gone === true && byFolderOnly.talkStands === false, 'RED (the folder alone taken for a proof): the process that nothing proves is ended', byFolderOnly);
 ok(noWord.told.state === 'failed' && noWord.told.by === null && !/cannot prove/.test(noWord.told.toast), 'RED (the fact not kept): the person is told that it is not stopped, and neither why nor what to do', noWord.told);
+ok(byHand.told.toast === OLT.replace(String(OL.talk), String(byHand.talk)) && byHand.hand.state === 'failed' && byHand.hand.offered && byHand.hand.by === null && byHand.handSilent.by === null, 'RED (only a person\'s press names what stands): after a Stop by another hand the row has its Stop and no sentence', { hand: byHand.hand, silent: byHand.handSilent });
+ok(sentence(onlyAnswers.hand, onlyAnswers.talk) && onlyAnswers.handSilent.state === 'failed' && onlyAnswers.handSilent.by === null, 'RED (only what answers is named): the process stands, silent, and the row has lost its name', onlyAnswers.handSilent);
+ok(saidAgain.same.r === 'ready' && saidAgain.same.aside && saidAgain.same.then === 'launch_failed' && saidAgain.same.offered && !!saidAgain.same.by, 'RED (it stays on the start that came up): the next failure says of a former life\'s Stop what nobody asked since', saidAgain.same);
+ok(blindMute.blind.state === 'failed' && blindMute.blind.by === null, 'RED (no name where no start is read): the person is told that it is not stopped, and neither why nor what to do', blindMute.blind);
+ok(olhRed.r1 === 'launch_failed' && olhRed.gone === false, 'RED (a shared profile left out): no Stop ends that driver', olhRed);
 ok(!!oldNumber.other.by && oldNumber.other.toast.includes(`(process ${oldNumber.talk})`), 'RED (the number not read again): the person is asked to end a process that is another one by now', oldNumber.other);
 ok(byItself.ended.state === 'stopped' && byItself.cameStands === true, 'RED (the last name gone is taken for nothing stands): the row says stopped over a process that stands', { ended: byItself.ended, came: byItself.came });
 ok(wayGone.failedOver.r === 'launch_failed' && wayGone.failedOver.state === 'failed' && wayGone.failedOver.by === null && wayGone.failedNext.by === null && !wayGone.survivor.over.offered && !wayGone.survivor.over.said.includes('survived SIGKILL'), 'RED (the failed start\'s record says nothing of it): the sentence and the Stop are gone while the process stands, and a Stop asked all the same looks nowhere', { over: wayGone.failedOver, next: wayGone.failedNext, survivor: wayGone.survivor });
@@ -822,6 +853,25 @@ ok(noMark.r2 === 'ready' && noMark.gone === false && noMark.second === null && n
 ok(noTick.kept.by !== null && noTick.armed === false && noTick.goesOn === false, 'RED (what a row names keeps no tick): after a start of VibeSpace nothing reads that number again', { armed: noTick.armed, goesOn: noTick.goesOn });
 ok(notStarted.quiet === true && notStarted.pressed === false, 'RED (the Stop starts no tick): the same after a press', { quiet: notStarted.quiet, pressed: notStarted.pressed });
 ok(laterMoment.r2 === 'launch_failed' && laterMoment.moment2 !== null && laterMoment.gone === false && /it was born before this record/.test(laterMoment.said), 'RED (the failed start writes its own moment over it): the driver is older than its record, and no Stop ends it', laterMoment);
+// r16149 (b): THE DOOR IS NAMED AT THE ACT. The sweep looks once more before its first signal; where a hold has reached the record by then nothing is
+// signalled, and nothing is noted: the journal said of a browser that ended later which door had acted on it last, and named an act that was not done
+const SLG = require('../src/server/signal-ledger.js');
+const lastLook = async (Kmod, tag) => {
+  fresh(); setMode('open', 'fail-after-daemon'); setMode('info', 'refuse');
+  let table = []; const kk = mk(Kmod, tag, { daemonTable: async () => table }); await kk._facts.probeVersion();
+  const p = kk.createProfile({ label: 'Look ' + tag }, { owner: { kind: 'instance', id: null } }), n0 = launches().length, r1 = await start(kk, p.id), first = launches().slice(n0)[0] || null;
+  if (first) { hold(first.pid); table = [driverRow(first, `vs-${p.id}`, tag)]; } setMode('info', null);
+  const rec = recOf(kk, p.id) || {}, door = () => (kk._doorOf(p.id) || {}).name || null, press = async () => { try { await kk.stop(p.id, { why: 'user' }); } catch { /* read below */ } }, was = { alive: BF.pidAlive, note: SLG.noteSignal }, out = { r1: r1.thrown && r1.thrown.code, before: door(), landed: false, atSignal: null };
+  BF.pidAlive = (pid) => { if (first && pid === first.pid && !out.landed) { out.landed = true; rec.held = { why: 'a scene\'s hold', whose: 'another', at: Date.now() }; } return was.alive(pid); };   // the hold lands as that last look begins
+  try { await press(); } finally { BF.pidAlive = was.alive; }
+  out.after = door(); out.stands = !!first && stands(first.pid); delete rec.held;
+  SLG.noteSignal = (pid, ...a) => { if (first && pid === first.pid && out.atSignal === null) out.atSignal = door(); return was.note(pid, ...a); };   // the hold lifted: the same press acts, and what is noted by its first signal is read there
+  try { await press(); } finally { SLG.noteSignal = was.note; }
+  out.gone = first ? await waitGone(first.pid) : null; kk.shutdown(); return out;
+};
+const LAST = await lastLook(K, 'lk'), lastRed = await lastLook(copyOf('named-before-the-look', [['first: () => noteDoor(', 'first: /* RED: noted as the sweep comes to it */ noteDoor(', 'the door named at the act']]), 'rlk');
+ok(LAST.r1 === 'launch_failed' && LAST.landed && LAST.stands && LAST.after === LAST.before && /^the stop \(user\): its namespace's session /.test(String(LAST.atSignal)) && LAST.gone === true, 'r16149 (b): a hold lands as a Stop looks once more: nothing is signalled and no act is noted; once it is lifted the same press ends that driver, its door noted before the signal', LAST);
+ok(lastRed.landed && lastRed.stands && lastRed.after !== lastRed.before && /its namespace's session/.test(String(lastRed.after)), 'RED (noted before the look): the note names an act that was not done', lastRed);
 // …and WHOSE IT IS by every answer its launch file can give: another path to this data folder (ours), a path that cannot be read (left, and read again at
 // the next press), another VibeSpace's (left, and told as that also where it is left for its age: its browser had run long before this record's open)
 const whose = async (Kmod, tag, { road, twice = false }) => {
