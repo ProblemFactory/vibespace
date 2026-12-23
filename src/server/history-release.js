@@ -238,7 +238,7 @@ function factsOf(s) {
     parsed = SS.ringParsedChars(s);
   } catch { }
   return { hold: holdOf(s, live), live, flagged: said && turn === false, unsaid: said && turn === null, label, lines: !!mm.constructor && mm.constructor.CARD_UUID === true, paired: !!s.host,
-    oldPage: yes(() => require('./old-page.js').holds(s)), rewind: yes(() => require('./rewind-requests.js').rewindOut(s)), afloat: Array.isArray(mm._afloat) && mm._afloat.length > 0,
+    oldPage: yes(() => require('./old-page.js').holds(s)), wordlessAt: (() => { try { return require('./history-floor.js').wordlessSince(s, now()); } catch { return null; } })(), rewind: yes(() => require('./rewind-requests.js').rewindOut(s)), afloat: Array.isArray(mm._afloat) && mm._afloat.length > 0,
     away: !SHOWN.shownNow(s), tail, parsed };
 }
 /** what a card's id says of a file line (src/server/card-lines.js, the one reader of the ids): 'hub' (no record's) | 'typed' (its line comes

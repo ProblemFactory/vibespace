@@ -358,8 +358,9 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     const key = (session.host || '') + '|' + sidOf(session);
     const now_ = (session._normalizer && session._normalizer.messages) || [];
     const index = session._normalizer && session._normalizer.messageIndex;   // r12758 (a): the list's OWN index of ids (MessageWindow keeps it with the list) — never a set of the whole list built at every refusal
-    const dues = session._normalizer && session._normalizer.olderDues;   // a card kept for the older pages is in no list, and is sent again by `aside`: not one that left
-    const gone = index && typeof index.has === 'function' ? outCards.map((c) => c.id).filter((id) => !index.has(id) && !(dues && dues.has(id))) : [];   // t2: cards that left the list — no walk meets them
+    const dues = session._normalizer && session._normalizer.olderDues;   // a card kept for the older pages is in no list, and is sent again by `aside`: not one that left. By the CARD's id: a notice's due goes by its store's
+    const aside = new Set(dues && dues.size ? [...dues.values()].map((d) => d.id) : []);
+    const gone = index && typeof index.has === 'function' ? outCards.map((c) => c.id).filter((id) => !index.has(id) && !aside.has(id)) : [];   // t2: cards that left the list — no walk meets them
     if (liveCur(session, cur) !== cur) { if (gone.length) keepFor(key, gone); return; }   // a cursor replaced since: its first walk passes every card its rebuilt list holds
     cur.liveRefusals = (cur.liveRefusals || 0) + 1;
     if (cur.liveRefusals > LIVE_TRIES) {

@@ -68,7 +68,7 @@ function askOf(m) {
   const rk = keyPartOf(m.id);
   if (rk.startsWith('m:')) { const b = blockOf(m); return b ? { k: 'm', v: rk.slice(2), b } : null; }
   if (rk.startsWith('u:')) return { k: 'u', v: rk.slice(2) };
-  if (rk.startsWith('t:')) return { k: 't', v: rk.slice(2) };
+  if (rk.startsWith('t:')) return { k: 't', v: String(m.toolCallId || rk.slice(2)) };   // the call's own id: one that ends in a point and a number is no second card's name
   return { k: 'u', v: m.uuid, rekey: true };   // h: with its record's uuid (kindOf said so)
 }
 /** THE CALL's CARD MAY LEARN ITS LINE WHILE A PERSON OWES ITS ANSWER (主开发 r15902): its id is the call's own, `t:<tool id>`, and never moves, so a
@@ -309,6 +309,7 @@ const SESSION_NO_CARD = [
   ["_forkSourceId", "the parent conversation own id"],
   ["_gateDeferred", "a reason word and a tick"],
   ["_goOnKey", "a one-use random word"],
+  ["_floorWordless", "an epoch number and a time in ms: a page without the floor's word (src/server/history-floor.js)"],
   ["_goal", "objective text"],
   ["_goalElapsed", "seconds used"],
   ["_goalJsonlFetchAt", "a time in ms"],
@@ -336,6 +337,7 @@ const SESSION_NO_CARD = [
   ["_helperAskedAt", "request ids to times in ms"],
   ["_helperAskedAtKey", "JSON of request ids to times"],
   ["_helperRearm", "tool_use ids to counts and raw record uuids"],
+  ["_historyFloor", "the place, the file line and the file's opaque mark the list begins at (src/server/history-floor.js)"],
   ["_historyLoaded", "a yes or no"],
   ["_historyNotLoaded", "a refusal code"],
   ["_historyNotLoadedInfo", "storage words and a retry time"],
@@ -1046,3 +1048,4 @@ async function askAtNeed(session, ids, { now = steadyNow, floorMs = AT_NEED_FLOO
 }
 
 module.exports = { askAtNeed, AT_NEED_FLOOR_MS, place, placeNamed, turnEnded, startLine, wire, rekeyOn, rekeyMay, asHeld, hitsApart, takenBack, dueLines, ownCards, findOwn, CUTS_WAIT_MS, askOf, kindOf, keyPartOf, blockOf, rekeyCard, owedIds, REKEY_HOLDERS, SESSION_NO_CARD, KEYS_MAX, HEAD };
+module.exports.bornHere = bornHere;   // the step that sets a floor stamps such a list itself (src/server/history-floor.js)

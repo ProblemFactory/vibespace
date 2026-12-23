@@ -43,6 +43,7 @@ export const NON_SESSION = [
   { recv: 'data', why: 'the ws CREATE payload (spawn-time hints: _placementModelHint, _effOutputStyle) — it is consumed at spawn and never stored on the session' },
   { recv: 'spawnAccount', why: 'the resolved ACCOUNT record for one spawn (_hostSubReady), not a session' },
   { recv: 'this', files: ['src/codex-session-store.js'], why: 'a class instance\'s OWN field (src/codex-session-store.js: its transcript reader and wrapper-meta classes) — a live session is a plain object, never `this`' },
+  { recv: 'mm', files: ['src/server/history-floor.js'], why: 'the conversation\'s LIST (a MessageManager) at its floor\'s cut: its _headCut, the count of the cards that left its front, is a row of the list\'s own fields (src/server/card-lines.js), never a session\'s' },
   { recv: 'fresh', why: 'the helper viewer\'s VIEW being built from disk (a MessageManager, src/ws-handler.js): its _heldIds, the ids it read, goes with the view (the helper watch, 主开发 r7440), not a session' },
 ];
 

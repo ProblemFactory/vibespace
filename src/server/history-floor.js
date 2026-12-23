@@ -1,0 +1,177 @@
+'use strict';
+/**
+ * history-floor.js — A FLOOR, THE HUB's HALF (E8 cut (ii), unit 11; 主开发 r16195 / r16307; lane lg-vault-file) ⇒ kb-file-structure «A FLOOR».
+ *
+ * The hub may one day let the oldest cards of a long conversation go (unit 14, src/server/history-trim.js). The place where its list then
+ * begins is THE FLOOR. This file holds the ONE STEP that sets one, and the mark of the pages that could not read about it. NO PRODUCT CODE CALLS
+ * THE STEP TODAY: scripts/test-history-floor.mjs holds its callers, and the writers of what it writes, to an empty list.
+ *
+ * `cutHead(session, { id, line, byte, ino, dev })` — `id` names the floor by ITS CARD (the first that stays); `line`, `byte`, `ino`, `dev` are that card's
+ * record in its file, as the reader of the file found them. One step of the loop, no wait inside. → `{ ok: true, at, gone }` (the floor's position, how
+ * many cards left; `untold`: a listener threw at the op, and those behind it did not hear it) or `{ refused: '<word>', card? }` (`card`: the first card that made it so). THREE PARTS, IN THIS ORDER: every verdict is read; all that
+ * will be written is made; then plain assignments alone. No write stands before a refusal, and nothing that can throw between the first write and the last.
+ * A cut can let go only what something else gives back WHOLE: the conversation's file (a card that knows its own line, and wears no word the file may not have), or the
+ * store of a card of the hub's own. WHAT NOTHING HERE CAN CHECK is the byte: the offsets live with the reader of the file (and, for a list born here that no load
+ * stamped, which file that is). Unit 14 takes both from the answer that says the line.
+ */
+const { HISTORY_FLOOR, anchorable } = require('../history-at.js');
+const HOMES = require('../card-homes.js');
+const { owedOf } = require('../history-census.js');
+const { CARRIED } = require('../history-pass.js');
+const { Dues, duesFor, dueWaits, noteAside } = require('../normalizers.js');
+const { rewindOut } = require('./rewind-requests.js');
+const { bornHere, owedIds, kindOf, keyPartOf } = require('./card-lines.js');
+
+/** THE CARDS THAT STAY, AT LEAST. The largest newest-page ask of a bundle in use is fifty cards, counted from the PAGE's own count, which may be behind the
+ *  list's: fifty for the page, fifty for its lag */
+const STAY_MIN = 100;
+
+/** WHO HOLDS A CARD's ID, AND WHAT THE CUT DOES THERE. A card above a list's start is a case the tree has a table for already: CARRIED (src/history-pass.js), what a
+ *  list that begins inside a file is handed. Its two words are the cut's: «seed» = the key STAYS, as a seeded list has it (a later record of a card that left draws
+ *  nothing: the older page has that card) · «window» = the leaving id goes. Here the holders that table does not name, each with its word; the suite holds every
+ *  holder of the re-key's census (src/server/card-lines.js REKEY_HOLDERS) to one of the two lists */
+const BESIDE = Object.freeze([
+  ['messageIndex', 'window', 'the cards by id'],
+  ['_floatFacts', 'window', 'the facts of messages not read yet, and the card each rides before'],
+  ['_floatSeq', 'window', 'the order messages went afloat'],
+  ['_landedFloats', 'window', 'the messages that took their place'],
+  ['_openedBy', 'window', 'the card that opened a turn, and the cards it landed'],
+  ['_rewindPressed', 'window', 'a rewind pressed: the last card of its cut'],
+  ['_rcOffers', 'window', 'the offers of a credit (one still open never leaves)'],
+  ['_cliUserUuids', 'seed', 'a record\'s uuid → its card: the wrapper\'s late copy of a message already drawn draws no second bubble'],
+]);
+const wordOf = (name) => { const c = CARRIED.find((x) => x.name === name); if (c) return c.word; const b = BESIDE.find((x) => x[0] === name); return b ? b[1] : null; };
+const LEAVES = Object.freeze([...CARRIED.map((c) => c.name), ...BESIDE.map((b) => b[0])].filter((n) => wordOf(n) === 'window'));
+
+const idOf = (x) => (typeof x === 'string' ? x : x && typeof x === 'object' ? x.id || x.msgId || null : null);
+/** a holder's value without the ids that leave: a new one, or the very same when it held none (PURE) */
+function without(v, gone) {
+  const goes = (x) => gone.has(idOf(x));
+  const pointsAt = (x) => { const f = x && typeof x === 'object' ? ['lastId', 'rideBefore'].find((k) => gone.has(x[k])) : null; return f ? { ...x, [f]: null } : x; };
+  if (v instanceof Map) { const kept = [...v].filter(([k, x]) => !gone.has(k) && !goes(x)).map(([k, x]) => [k, pointsAt(x)]); return kept.length === v.size && kept.every(([k, x]) => v.get(k) === x) ? v : new Map(kept); }
+  if (v instanceof Set) { const kept = [...v].filter((x) => !goes(x)); return kept.length === v.size ? v : new Set(kept); }
+  if (Array.isArray(v)) { const kept = v.filter((x) => !goes(x)); return kept.length === v.length ? v : kept; }
+  if (goes(v)) return null;
+  if (v && typeof v === 'object' && Array.isArray(v.landed)) { const landed = without(v.landed, gone); return landed === v.landed ? v : { ...v, landed }; }
+  return pointsAt(v);
+}
+
+const lineOf = (m) => (m && Number.isInteger(m.srcLine) ? m.srcLine : null);
+const text = (v) => String(v == null ? '' : v);
+/** what a card shares with the others of its record, its message and its batch. The stream's stand-in uuid is every live card's, and `<synthetic>` every message's the CLI writes itself (MessageManager.recordKey): they name no record */
+const tiesOf = (m) => [m.meta && m.meta.msgId && m.meta.msgId !== '<synthetic>' ? `m:${m.meta.msgId}` : null, anchorable(m.uuid) ? `u:${m.uuid}` : null, m.batchOf ? `u:${m.batchOf}` : null].filter(Boolean);
+/** may a list begin at this card? It is a record's, the first of its name, and no record, message or batch has cards on both sides of it: the list may stand
+ *  between two cards of ONE message without being either (a hook's, a typed message's). Told by the cards' own fields */
+function recordStart(card, above, stay, runCut) {
+  const key = keyPartOf(card.id), msg = card.meta && card.meta.msgId;
+  if (kindOf(card) !== 'file' || HOMES.rowOf(card).home !== 'file') return false;
+  const own = text(card.id).slice(text(card.id).indexOf(':') + 1);   // the whole of its name: `key` is told without its number
+  if (own.startsWith('t:') ? own !== `t:${card.toolCallId}` : own !== key) return false;   // a number: not the first of its name. A call's id is its agent's own, whatever it ends with
+  if (runCut && (key === runCut || (msg && `m:${msg}` === runCut))) return false;
+  const left = new Set(above.flatMap(tiesOf));
+  return !stay.some((m) => tiesOf(m).some((t) => left.has(t)));
+}
+/** A message of another agent stands where the stream told it: a moment after its turn began (src/server/stdout/claude-stream-json.js peerCommandCard) or at the turn's end, with
+ *  the result (src/message-manager.js _processResult), while its record OPENED the turn. It knows no line, so it may stay only where its turn BEGAN behind the floor: its
+ *  record is below the floor's then. The turn's mark (`turnStart`) stands on its first card of a person's, an agent's or a hook's kind; a line of the system's own (the
+ *  model changed, a safety stop) may stand before that one and be the turn's first, so the turn is taken to begin at the first of those right before the mark. No mark
+ *  above the message (the first turn after a load made between two turns wears none) = where it began is not known */
+function openedAbove(stay, m) {
+  if (m.uuid != null || lineOf(m) !== null || HOMES.rowOf(m).kind !== 'peer') return false;
+  let n = stay.indexOf(m);
+  while (n > 0 && stay[n].turnStart !== true) n--;
+  while (n > 0 && stay[n - 1].role === 'system') n--;
+  return n < 1;
+}
+
+/** THE STEP (above). Its verdicts, in the order they are read */
+function cutHead(session, { id, line, byte, ino, dev } = {}) {
+  const no = (refused, card = null) => ({ refused, ...(card ? { card: card.id } : {}) });
+  const mm = session && session._normalizer;
+  if (session && (session._rebuildPromise || session._rebuildQueue)) return no('rebuilding');
+  if (!mm || session._historyLoaded !== true || !Array.isArray(mm.messages) || !mm.messages.length) return no('no-list');
+  if (session.host) return no('other-machine');
+  if (rewindOut(session)) return no('rewind-out');   // its answer strikes the cards of this list, from the message it names on: with that one gone it would strike none
+  if (mm.constructor.CARD_UUID !== true) return no('no-record-ids');
+  const born = bornHere(session), was = session._residentStart;
+  const stamp = born ? { ino, dev, byte: 0, runCut: null, seeded: true } : was && Number.isFinite(was.byte) && was.ino != null ? was : null;
+  if (!stamp) return no('no-stamp');
+  if (ino == null || text(ino) !== text(stamp.ino) || text(dev) !== text(stamp.dev)) return no('other-file');
+  if (!(Number.isInteger(byte) && byte >= stamp.byte)) return no('below-load');   // a card the output ring put in front of the load's first record has its true record there
+  const list = mm.messages, card = mm.messageIndex.get(id), n = card ? list.indexOf(card) : -1;
+  if (n < 0) return no('not-held');
+  const unread = (mm._afloat || []).find((m) => list.indexOf(m) <= n);
+  if (unread) return no('unread-block', unread);
+  const last = session._historyFloor || null;
+  if (n === 0 || (last && !(line > last.line))) return no('not-past-the-last');
+  const above = list.slice(0, n), stay = list.slice(n);
+  if (!recordStart(card, above, stay, stamp.runCut)) return no('not-a-record-start', card);
+  if (lineOf(card) === null) return no('floor-no-line', card);
+  if (lineOf(card) !== line) return no('other-line', card);
+  // the page above draws every record before the floor's line: a card of one that stays would stand twice. A message handed to a running turn is laid behind cards of
+  // later records; till its line is known, nothing says on which side of the floor its record is
+  const landed = mm._landedFloats || new Set(), lower = stay.find((m) => (lineOf(m) !== null ? lineOf(m) < line : (landed.has(m.id) && HOMES.rowOf(m).home === 'file') || openedAbove(stay, m)));
+  if (lower) return no('other-line', lower);
+  if (stay.length < STAY_MIN) return no('too-few');
+  const owed = owedIds(mm), calls = new Set([...(mm.pendingToolCalls || new Map()).values()].map((v) => v && v.msgId));
+  const dues = duesFor(session, above.filter((m) => HOMES.rowOf(m).home === 'kept'));
+  for (const m of above) {
+    const row = HOMES.rowOf(m), due = dues.get(m) || null, owes = owedOf(m);   // `queue`: a message whose fate is not said is no waiting work, its home speaks for it
+    // an answer is written into only while its card is the list's last (src/message-manager.js, where a text record is drawn), and the floor's own stands behind every
+    // card here: one still marked `streaming` is whole. Its closing step stops at the first card of a person's kind, and a notice or a group's message is one
+    const waits = owes === 'open' && m.status === 'streaming' ? null : owes;
+    if (owed.has(m.id) || calls.has(m.id) || (waits && waits !== 'queue') || (due && dueWaits(due.c))) return no('still-open', m);
+    if (m.rewound) return no('taken-back', m);   // the mark is no word of its own record's, and that the file has one was not seen: a page would draw it as if it stood
+    if (row.home === 'file' && (row.unproved || lineOf(m) === null || lineOf(m) >= line)) return no('not-in-file', m);
+    if (row.home === 'stays' || (row.home === 'kept' && (row.unproved || !due))) return no('homeless', m);
+  }
+
+  // what will be written, made whole before the first write
+  const gone = new Set(above.map((m) => m.id)), at = mm.posOf(n), conv = session.claudeSessionId || session.backendSessionId;
+  const older = new Dues(mm.olderDues);
+  for (const d of dues.values()) older.set(d.key, { id: d.id, c: d.c, at: d.at, came: d.came });   // each moves the pile's count: the search index sends it once more, under the same id
+  const border = mm.artifactSlab || {};   // of what the pages lay: a store's card that just left is below it, whatever its clock said, and it never moves down (a clock set back), or what the pages hold already would be drawn in the list too
+  const slab = { slabFirstAt: Math.max(Number(border.slabFirstAt) || 0, Number(card.ts) || 0, ...[...dues.values()].map((d) => d.at)), slabLastAt: border.slabLastAt || 0 };
+  const holders = LEAVES.filter((name) => mm[name] != null).map((name) => [name, without(mm[name], gone)]).filter(([name, v]) => v !== mm[name]).map(([name, v]) => [name, name === '_askIds' && v && !v.size ? null : v]);   // an empty set of asks reads «nothing waits» while a helper's may stand with no card
+  const start = { ...stamp, byte, skipped: 0, runCut: null, held: false, ...(stamp.byte === 0 ? { seeded: true } : {}) };   // the rest as it was: `kept`, `ahead` (nothing here proves it may go)
+  const floor = Object.freeze({ at, line, file: require('../transcript-service.js').fileMark(conv, start.dev, start.ino) });
+
+  mm.messages = stay;
+  mm._headCut = at;
+  for (const [name, v] of holders) mm[name] = v;
+  mm.olderDues = older;
+  mm.artifactSlab = slab;
+  if (dues.size) noteAside(mm.sessionId);
+  session._residentStart = start;
+  session._historyFloor = floor;
+  let untold = null;   // the list is cut by now, whatever a listener does: its throw is the caller's to say, and no refusal
+  try { mm._emit({ op: 'historyFloor', historyFloor: floor }); } catch (e) { untold = String((e && e.message) || e); }
+  return { ok: true, at, gone: n, ...(untold === null ? {} : { untold }) };
+}
+
+// ── THE PAGES THAT COULD NOT READ ABOUT A FLOOR ──
+// The word is the caps' `history-floor` (src/history-at.js), said by no page before unit 12. An attach or a create WITHOUT it marks the conversation, by the rule of
+// src/server/old-page.js for its own word (why the mark outlives the socket, and why it is the conversation's and not a tab's: there), on a field of its
+// own: { epoch, at (when this epoch's first one came) }. It ends when the epoch moves. No journal line: it is told with the let-go's figures.
+const epochOf = (session) => Number(session && session._normEpoch) || 0;
+const says = (caps) => Array.isArray(caps) && caps.includes(HISTORY_FLOOR);
+/** is there a page here without the word (`but`: the one that is asking does not count)? A headless creator and a page that only looks on are none */
+const heldBy = (session, but = null) => { const cl = session && session.clients; return !!cl && typeof cl.entries === 'function' && [...cl.entries()].some(([ws, c]) => ws !== but && !(ws && ws._headless === true) && !(c && c.viewerOnly === true) && !says(c && c.caps)); };
+/** at the attach's answer and at the create (`ws`: a headless creator's sink is no page) → true when marked. Where another page without the word stayed over the epoch's end, the
+ *  new mark goes on from the old one's moment */
+function markWordless(session, caps, ws = null, now = Date.now()) {
+  if (!session || typeof session !== 'object' || (ws && ws._headless === true) || says(caps)) return false;
+  const was = session._floorWordless, epoch = epochOf(session);
+  if (!was || was.epoch !== epoch) session._floorWordless = { epoch, at: was && heldBy(session, ws) ? was.at : now };
+  return true;
+}
+/** Since when does a page without the word hold the conversation → a moment | null. The mark of this epoch, OR any page's entry without the word, one that
+ *  still waits for its attach's answer among them: no cut may run between an attach's arrival and its answer. A page that stayed over an epoch's end is no new one:
+ *  its mark's moment goes on (a page that comes while an older epoch's mark still stands is told by that one until its own answer marks it) */
+function wordlessSince(session, now = Date.now()) {
+  const mark = session && session._floorWordless;
+  if (mark && mark.epoch === epochOf(session)) return mark.at;
+  return heldBy(session) ? (mark ? mark.at : now) : null;
+}
+
+module.exports = { cutHead, markWordless, wordlessSince, STAY_MIN, BESIDE, LEAVES };

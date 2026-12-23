@@ -281,16 +281,21 @@ console.log('§5b EVERY ASK CARRIES ITS OWN RECORD (主开发 r10016 (a); every 
 
 console.log('§6 E8 CUT (i) (主开发 r14499): THE TRIMMED COUNT IN EVERY POSITION; THE FORK\'S PLACE ABSENT BY NAME');
 {
-  // a real claude manager over 12 turns, and its twin with the head trimmed BY HAND at a turn edge (no code trims yet: cut (ii)) and its
-  // count set: every position the twin says is the one the whole says — total, the offset of a page, a turn row's start, a search hit, a
+  // a real claude manager over 40 turns, and its twin cut at a turn edge by THE STEP (src/server/history-floor.js cutHead; no product code
+  // calls it yet: cut (ii), unit 14): every position the twin says is the one the whole says — total, the offset of a page, a turn row's start, a search hit, a
   // create's `at`, a move's `from`/`to`, a pending ask's msgIndex (claude's own list and the generic road codex and ACP take). RED: the
   // same twin in the release's form (positions as list indices, the total the list's length) — each position moves back
-  const recs8 = []; for (let i = 0; i < 12; i++) recs8.push(...turn(200 + i));
-  const mkMM = () => { const mm = createMessageManager('claude', PREFIX, { threadId: SID }); mm.convertHistory(recs8.map((r) => JSON.parse(JSON.stringify(r)))); mm._live = true; return mm; };
+  const recs8 = []; for (let i = 0; i < 40; i++) recs8.push(...turn(200 + i));
+  const lineOf8 = (m) => recs8.findIndex((r) => r.uuid === m.uuid || (Array.isArray(r.message.content) && r.message.content.some((b) => b.type === 'tool_use' && b.id === m.toolCallId)));
+  const mkMM = () => { const mm = createMessageManager('claude', PREFIX, { threadId: SID }); mm.convertHistory(recs8.map((r) => JSON.parse(JSON.stringify(r)))); mm._live = true; for (const m of mm.messages) m.srcLine = lineOf8(m); return mm; };
+  const FLOOR8 = require(path.join(REPO, 'src/server/history-floor.js'));
   const full = mkMM();
   const K = full.messages.findIndex((m, i) => i >= 5 && (m.turnIndex ?? 0) !== (full.messages[i - 1].turnIndex ?? 0));
   const trimmed = (releaseForm) => {
-    const mm = mkMM(); mm.messages.splice(0, K); mm._headCut = K;
+    const mm = mkMM(), at = mm.messages[K], fid = { ino: 7, dev: 7 };
+    const r = FLOOR8.cutHead({ backend: 'claude', claudeSessionId: SID, cwd: ROOT, clients: new Map(), _normalizer: mm, _historyLoaded: true, _residentStart: { ...fid, byte: 0, skipped: 0, runCut: null, held: false } },
+      { id: at.id, line: at.srcLine, byte: recs8.slice(0, at.srcLine).reduce((n, x) => n + Buffer.byteLength(JSON.stringify(x)) + 1, 0), ...fid });
+    if (!r.ok || r.gone !== K) throw new Error(`NOT FORMED: the step refused the cut of this scene (${J(r)})`);
     if (releaseForm) { mm.posOf = (i) => i; mm.idxOf = (p) => p; Object.defineProperty(mm, 'total', { get() { return this.messages.length; } }); }
     return mm;
   };
@@ -315,7 +320,7 @@ console.log('§6 E8 CUT (i) (主开发 r14499): THE TRIMMED COUNT IN EVERY POSIT
   const moved = Object.keys(PF).filter((k) => PF[k] !== PR[k]);
   const below = trimmed(false), belowPage = below.slice(0, K).length, edgePage = ids(below.slice(K - 2, 5)) === ids(full.slice(K, 3));
   ok(K > 4 && Object.values(same).every(Boolean) && belowPage === 0 && edgePage && moved.length === Object.keys(PF).length,
-    `E8 cut (i): a head trimmed by hand at a turn edge (${K} cards) — every position the trimmed manager says equals the whole's (${J(same)}); a page wholly in the trimmed part is empty, one across its edge starts at the first card held; RED (the release's form): every position moves back (${moved.join(', ')})`,
+    `E8 cut (i): a head let go at a turn edge (${K} cards) — every position the trimmed manager says equals the whole's (${J(same)}); a page wholly in the trimmed part is empty, one across its edge starts at the first card held; RED (the release's form): every position moves back (${moved.join(', ')})`,
     J({ K, PF, PT, PR }));
 
   // THE FORK's READ (transcript-service page, untilUuid) over a live conversation's manager: found — the fifty up to its card, `total` its

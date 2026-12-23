@@ -3608,6 +3608,31 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
       return { hiddenModel, shownModel, cause: qa.historyNotLoaded || null, kept: S.session._historyNotLoaded, infoKept: S.session._historyNotLoadedInfo === info, ringRaws: S.cnt.ringRaws };
     };
     try {
+      // E8 CUT (ii), UNIT 11 (主开发 r16307; the step: test-history-floor): A PAGE THAT CANNOT READ ABOUT A FLOOR, by the real attach. The conversation is
+      // held from the page's arrival on (its answer still waits for the read: no mark yet), marked at the answer; a page that says the word marks
+      // nothing. And the floor stands in the answer, the whole one and the one that replays; with none set the answer names none
+      {
+        const FLOOR = require(path.join(REPO, 'src/server/history-floor.js')), WORD = require(path.join(REPO, 'src/history-at.js')).HISTORY_FLOOR;
+        LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
+        const R = rigS(WSH, 'floor'), A = R.connect(), g = R.gateRead(), o = {};
+        const a1 = R.attach(A), entered = await until(() => g.entered), S = R.session;
+        o.waiting = [entered, !!R.answer(A, a1), !!S._floorWordless, FLOOR.wordlessSince(S) !== null];
+        g.open(); await until(() => !!R.answer(A, a1)); await R.settled();
+        const f1 = R.answer(A, a1) || {};
+        o.marked = [!!S._floorWordless && S._floorWordless.epoch === S._normEpoch, 'historyFloor' in f1];
+        S.clients.delete(A.sock); o.gone = FLOOR.wordlessSince(S) !== null;   // the page is closed: what it holds in its memory may come back in this epoch
+        const floor = { at: 1, line: 2, file: 'a-mark' }; S._historyFloor = floor;   // as the step writes it
+        const a2 = R.attach(A); await until(() => !!R.answer(A, a2)); const f2 = R.answer(A, a2) || {};
+        R.say(seamRec(1));
+        const a3 = R.attach(A, { since: { seq: f2.opSeq, epoch: f2.normEpoch } }); await until(() => !!R.answer(A, a3)); const f3 = R.answer(A, a3) || {};
+        o.floor = [f2.slab || null, f2.historyFloor || null, f3.slab || null, f3.historyFloor || null];
+        const R2 = rigS(WSH, 'floor-word'), B = R2.connect();
+        B.h.message(JSON.stringify({ type: 'attach', sessionId: R2.sid, attachId: 900, caps: [...SHOW_CAPS, WORD] })); await until(() => !!R2.answer(B, 900)); await R2.settled();
+        o.word = [!!R2.answer(B, 900), !!R2.session._floorWordless, FLOOR.wordlessSince(R2.session)];
+        ok(JSON.stringify(o.waiting) === '[true,false,false,true]' && o.marked[0] && o.gone, 'E8 cut (ii) unit 11, the real attach: a page without the word holds the conversation while its answer still waits, marks it at the answer, and the mark outlives its socket', JSON.stringify(o));
+        ok(JSON.stringify(o.word) === '[true,false,null]', '…a page that says the word marks nothing and holds nothing', JSON.stringify(o.word));
+        ok(o.marked[1] === false && JSON.stringify(o.floor) === JSON.stringify([null, floor, 'held', floor]), '…the answer names the floor where one stands, the whole one and the one that replays, and names none where none was set', JSON.stringify([o.marked, o.floor]));
+      }
       const g1 = await m1(WSH, 'm1'), r1 = await m1(a3f, 'm1-a3f');
       ok(g1.cOk && g1.formed && g1.joins >= 1 && !g1.bDuring && g1.done && g1.first.cause === null && g1.first.n === g1.whole && g1.ready && g1.shown && g1.second.held && g1.page.cause === null && g1.same && g1.page.twice === 0 && g1.whole > 10,
         `STAGE B M1 (two pages, a full rebuild HELD in the chain): the hidden attach of page B JOINED it (${g1.joins} join) and was answered from the settled history (${g1.first.n} of ${g1.whole} messages, no cause); B's later show (its ask, then its re-attach by seq) holds the whole history, once, in order`, JSON.stringify(g1));

@@ -1210,6 +1210,13 @@ console.log('— ⑥ RED CONTROLS');
   const bars = { withCaps: barOf(withCaps), without: barOf(without), headless: barOf(headless), capsKept: withCaps.session ? [...withCaps.session.clients.values()].map((e) => e.caps) : null };
   ok(bars.withCaps === null && bars.without === 'old-page' && bars.headless === null && JSON.stringify(bars.capsKept) === JSON.stringify([LET]),
     `C3 follow (r8975 (8)): a REAL create with the page's caps keeps them on the creator's entry and its conversation may be let go; without them it is an older page's («old-page»); through a headless sink, no page holds it — ${JSON.stringify(bars)}`);
+  // E8 CUT (ii), UNIT 11 (主开发 r16307, src/server/history-floor.js): the same create, asked for the word about a floor. A creating page without it
+  // marks its conversation from its birth; one that says it, and a sink that is no page, mark nothing and hold nothing
+  const FLOOR = require(path.join(REPO, 'src/server/history-floor.js')), WORD = require(path.join(REPO, 'src/history-at.js')).HISTORY_FLOOR;
+  const holds = (x) => { const s = x && x.session; return s ? [!!s._floorWordless && s._floorWordless.epoch === (Number(s._normEpoch) || 0), FLOOR.wordlessSince(s) !== null] : 'no-session'; };
+  const floors = { without: holds(await drive(wsCreate, { caps: LET })), withWord: holds(await drive(wsCreate, { caps: [...LET, WORD] })), headless: holds(await makeCreate(wsCreate).create({}, { ws: { _headless: true, readyState: 1, send() { } } })) };
+  ok(JSON.stringify(floors) === JSON.stringify({ without: [true, true], withWord: [false, false], headless: [false, false] }),
+    `E8 cut (ii) unit 11: a REAL create by a page that cannot read about a floor marks its conversation; by one that can, and through a headless sink, it does not — ${JSON.stringify(floors)}`);
 }
 process.env.HOME = home0;
 if (cfg0 !== undefined) process.env.CLAUDE_CONFIG_DIR = cfg0;

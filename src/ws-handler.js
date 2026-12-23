@@ -2566,6 +2566,7 @@ function registerWsHandler(wss, ctx) {
               // the reader's one rule (finalWordFor). A VIEW carries it too
               if (ws.readyState !== WS_OPEN) break;   // r6974 belt: a socket gone meanwhile gets no answer text built
               if (attachId != null && ws.__attachLatest && ws.__attachLatest.get(data.sessionId) > attachId) break;   // r4686: AGAIN after the waits above — a newer attach that came meanwhile answers; this one builds and sends nothing
+              try { require('./server/history-floor.js').markWordless(session, clientCaps(data), ws); } catch { }   // E8 cut (ii) unit 11: a page that cannot read about a floor marks the conversation, so none is set under it
               try { require('./server/old-page.js').atAttach({ ws, data, session, rangeCards: serverSetting('history.rangeCards'), harnessOf }); } catch { }   // 主开发 r11220 (ii) / r11414: an older page's attach marks the conversation (its epoch) and is said once a conversation a run
               const livePayload = { type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), name: session.name, cwd: session.cwd, mode: 'chat', historyAt: historyAtFor(data, session, serverSetting), ...require('./codex-session-store.js').finalWordFor(sm, session), historyNotLoaded: settleSaid || (session._historyLoaded ? null : (session._historyNotLoaded || null)), historyNotLoadedInfo: settleSaid ? { readerCause: 'busy' } : session._historyLoaded ? null : withRetryIn(session._historyNotLoadedInfo),   // row B-422c: the page says the history waits on the reader
                 totalCount, chatStatus, isStreaming, streamingLabel, streamingKind: isStreaming ? (session._streamingKind || null) : null, autoResume: autoResume?.statusFor?.(data.sessionId) || null, outputStyle: session._outputStyle || null, worktree: !!session._worktree, worktreePath: session._worktreePath || null, spawnOrigin: { model: session._modelOrigin || null, effort: session._effortOrigin || null }, taskState: sm.taskState(), pendingPermissions: pendingPerms,
@@ -2619,6 +2620,7 @@ function registerWsHandler(wss, ctx) {
                 rewindOff: require('./server/rewind-requests.js').rewindOffOf(session) || null,   // B-437e unit 3: why this one conversation cannot be rewound (null: it can, or it is not known yet)
                 fileCheckpoints: session._fileCheckpoints === true,   // B-437e U3: the conversation's own files fact (U1 sets it) — the page asks the files confirm only then
                 ...takenAnswerOf(session, data.awaiting),   // 主开发 r11504: the page's doubtful sends, answered — which of them this hub took, and how far back it knows
+                ...(session._historyFloor ? { historyFloor: session._historyFloor } : {}),   // E8 cut (ii) unit 11: where the hub's list begins, on the slab and on the replay alike; absent while none was set
                 shownWord: true,   // C2: this hub reads the page's `view-shown` frames (an older hub never says so: the page sends none)
               };
               // + `opSeq` on both rungs (the capability advert: the last seq this

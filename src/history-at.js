@@ -17,6 +17,9 @@
  *    (found twice), or only a line it could not judge — said by name (`anchor-unplaced`, its cause), and that ONE ask goes by index.
  */
 const HISTORY_AT = 'history-at';
+/** THE SECOND WORD (E8 cut (ii), unit 11; 主开发 r16307): the page reads that the hub's list may begin at a FLOOR, a card past the conversation's first
+ *  (src/server/history-floor.js). Said by no page before unit 12: until then every conversation a page opens is marked as held by one that does not */
+const HISTORY_FLOOR = 'history-floor';
 const UUID_SHAPE = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;   // transcript-folds.js's own shape
 const isPlaceholder = (u) => /-0{11,}1?$/.test(String(u || ''));   // the stdout placeholder (message-manager.js keyOf excludes it too)
 
@@ -90,4 +93,4 @@ function backRoad({ windowStart = 0, tailStartLine = null, later = false, cursor
  *  gets the plain sentence (null). Every other code is its own. */
 const rowCode = (code, why = null) => (code !== 'range-not-ready' ? code : why === 'late' ? code : why === 'over-budget' ? 'over-budget' : null);
 
-module.exports = { HISTORY_AT, rangeCardsOn, closedWhy, anchorable, anchorOf, placeOf, olderLines, backRoad, rowCode };
+module.exports = { HISTORY_AT, HISTORY_FLOOR, rangeCardsOn, closedWhy, anchorable, anchorOf, placeOf, olderLines, backRoad, rowCode };

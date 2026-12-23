@@ -308,7 +308,9 @@ const SCENES = {
   eight(K) {
     const w = world(K), o = {};
     feed(w, use('toolu_main', 'WebFetch', { url: 'https://example.com/a', prompt: 'the title' }), ask('req-main', { agent: null, call: 'toolu_main' }), callRec(), started(), ask('req-help'));
-    const gone = (call) => {   // what the history window's cut will do to a card: out of the list, the positions kept
+    // BY HAND, and it stays so: the step that lets a list's oldest cards go (src/server/history-floor.js) refuses a card whose question still waits, which is
+    // this very scene. What is held here is the answer's own road, whatever took the card away
+    const gone = (call) => {   // out of the list, the positions kept
       const mm = w.s._normalizer, i = mm.messages.findIndex((m) => m.toolCallId === call), m = mm.messages[i];
       mm.messages.splice(i, 1); mm.messageIndex.delete(m.id); mm._headCut++;
     };

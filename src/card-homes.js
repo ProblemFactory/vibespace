@@ -2,8 +2,8 @@
 // WHERE A CARD IS READ BACK FROM (E8 cut (ii), the pure half of unit 10; 主开发 r15561; the design's judge, musts 6 and 14, rulings A and B;
 // row B-54e3). A hub that lets the older cards of a long conversation go may let go only what something else gives back. This file is the
 // CLOSED TABLE of that: every kind of card has ONE home. PURE: no clock, no I/O, imports nothing. Its readers: the page of the older
-// history, which lays the cards of no record among its own (layIn, layHeld below), and the trim to come (unit 14); scripts/test-card-homes.mjs
-// holds every place that makes a card to a row here.
+// history, which lays the cards of no record among its own (layIn, layHeld below), and the step that sets a floor, which asks a card's home before
+// what this very card knows (src/server/history-floor.js); scripts/test-card-homes.mjs holds every place that makes a card to a row here.
 //
 //   'file'   the conversation's transcript holds the card's own record: the older page draws it again. `from` = the records' shapes in the
 //            transcript (src/record-shape.js); `id` = 'own': under the card's own id, when the CLI gives its two carriers one uuid (the

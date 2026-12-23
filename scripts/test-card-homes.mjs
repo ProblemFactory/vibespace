@@ -7,7 +7,7 @@
 //      (acorn), is claimed by one row of PLACES and names rows of the table; a place with no row, a row with no place, a kind no place
 //      makes are each red by name (CONTROLS: a planted maker, a row taken out, a row left behind). The other agents' makers: the card each
 //      literal writes has a row; their class stamps no record's id, so (§6) none of it is the file's
-//   §2 WHO READS THE TABLE: the page of the older history alone (src/server/card-lines.js)
+//   §2 WHO READS THE TABLE: the page of the older history (src/server/card-lines.js) and the step that sets a floor (src/server/history-floor.js)
 //   §3 «THE FILE GIVES IT BACK», one leg a kind and a carrier: the real maker draws the card from the live record, the list drops it, the
 //      older page's own reader (src/transcript-service.js gapSlabAt) draws it again: the same words but what the row says is less
 //   §4 «A NAMED STORE GIVES IT BACK», one leg a kind: fed live, the list dropped by a rebuild, back from its store with the same words;
@@ -215,7 +215,7 @@ console.log('— §2 who reads the table');
 {
   const loads = (t) => t.split('\n').some((l) => /\b(?:require|import|from)\b/.test(l) && /\/card-homes(?:\.js)?['"`)]/.test(l));
   const users = PRODUCT.filter((f) => f !== 'src/card-homes.js' && loads(src(f)));
-  ok(J(users) === J(['src/server/card-lines.js']) && loads("const H = require('./card-homes.js');") && loads("import H from '../src/card-homes.js'"), `one file of the product loads src/card-homes.js, the page of the older history (src/server/card-lines.js; ${PRODUCT.length} files read; the two spellings of a load are caught by the same reading)`, users);
+  ok(J(users) === J(['src/server/card-lines.js', 'src/server/history-floor.js']) && loads("const H = require('./card-homes.js');") && loads("import H from '../src/card-homes.js'"), `two files of the product load src/card-homes.js, the page of the older history (src/server/card-lines.js) and the step that sets a floor (src/server/history-floor.js; ${PRODUCT.length} files read; the two spellings of a load are caught by the same reading)`, users);
 }
 
 // ═══ §3 THE FILE GIVES IT BACK ═══

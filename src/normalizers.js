@@ -624,7 +624,7 @@ function noticeDues(session) {
 /** The cards kept for the older pages. `rev` MOVES WITH EACH THAT JOINS OR SAYS SOMETHING NEW (主开发 r16333), and the card wears it: so the search index
  *  knows which it has not been sent (their number alone says nothing of a card that changed) */
 class Dues extends Map {
-  constructor() { super(); this.rev = 0; }
+  constructor(from = null) { super(); this.rev = 0; if (from) { for (const [id, due] of from) super.set(id, due); this.rev = from.rev; } }   // `from`: a pile made anew of another, its count going on
   set(id, due) { due.rev = ++this.rev; return super.set(id, due); }
   retell(due, c) { due.c = c; due.rev = ++this.rev; }
 }
@@ -668,6 +668,25 @@ function drawDues(mm, dues, backend = 'claude') {
     const card = made.messages[n];
     return card ? [{ card: Object.assign(card, { id, aside: 'pages' }), pos, at, came }] : [];
   });
+}
+/** WHAT THE STORES SAY OF THESE CARDS OF THE LIST (a floor lets them leave: src/server/history-floor.js): each one's due, from the lists a rebuild hands its
+ *  conversion (rebuildHistory) and the deliverables' rows, and only where its maker draws it again. A store has a bound: one it let go has none here.
+ *  A notice's card wears no id of its store's (its ring's entry points at it) and the counted line none at all. → Map(card → { key (what the older pages'
+ *  dues go by), id (the card's own), c, at, came }) */
+function duesFor(session, cards) {
+  const mm = session._normalizer, out = new Map();
+  if (!cards.length) return out;
+  const byId = new Map(cards.map((m) => [m.id, m])), line = cards.find((m) => m.noticeKind === 'notices-dropped');
+  const rows = [...Object.values(session._artifacts || {}), ...Object.values(artifactServiceRows(session))].filter(AF.cardWorthy).map(AF.cardBlock);
+  const held = (m) => (m && byId.get(m.id) === m ? m : null);   // a notice's entry may still point at its card of a list before this one, whose name (a count of that list's own) another card wears now
+  for (const c of [...browserCardsFor({ session }), ...GC.ringCards(session._groupCards), ...noticeDues(session), ...rows]) {
+    if (!(GC.isGroupCard(c) || isNoticeDue(c) || isProposalBlock(c) || isWritesLostCard(c) || (isArtifactBlock(c) && Number(c.firstAt) > 0) || browserCardBlock(c))) continue;   // a deliverable with no moment has no page (placeArtifactCard)
+    const key = dueId(mm, c), card = c.type === 'vs-notice' ? held(c.entry.msg) : c.type === 'vs-notices-dropped' ? line : byId.get(key);
+    if (card && !out.has(card)) out.set(card, { key, id: card.id, c, at: cardPlaceAt(c), came: cameAt(c) });
+  }
+  const drawn = new Set(drawDues(mm, [...out.values()], session.backend || 'claude').map((d) => d.card.id));
+  for (const card of [...out.keys()]) if (!drawn.has(card.id)) out.delete(card);
+  return out;
 }
 const placeAnyCard = (mm, c) => (leftToPages(mm, c) ? null : GC.isGroupCard(c) ? placeGroupCard(mm, c) : isNoticeDue(c) ? placeNoticeDue(mm, c) : isProposalBlock(c) ? placeProposalCard(mm, c) : isWritesLostCard(c) ? placeWritesLostCard(mm, c) : placeBrowserCard(mm, c));
 // lane artifacts-model: `opts.artifacts` = {artifactsOf, cwd, host} (src/server/artifact-registry.js deriveOpts) derives
@@ -898,6 +917,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
   const mm = createMessageManager(session.backend || 'claude', sessionId, { threadId: session.backendSessionId || session.claudeSessionId || null }); // the rendered conversation's id = the codex ledger-key DEFAULT (file-tagged records key by their own file; wrapper_meta re-points it; null before a fresh thread is adopted)
   mm.recordsFromStart = fromStart === true; // B-437e files tier (r1247): the caller's word that `records` reach the transcript's start
   session._residentStart = require('./session-store').residentStartOf(records);   // E1 (主开发 r7081 (1), ONE line): the load's stamp, re-taken at every rebuild
+  session._historyFloor = null;   // …and a floor ends where its list does (src/server/history-floor.js)
   // E4 stage 1 (主开发 r8937 / r8938 / r9089): a SEED taken for THIS stamp (the whole's numbers there) numbers the resident as the whole
   // does. NO ROAD PASSES ONE IN THIS STAGE (r9089: no act of its own ever seeds a resident; a seed may ride only a rebuild made for its
   // own reason — the one such is C3's redraw, the shown attach's whole load after a let-go: stage 2's question)
@@ -980,3 +1000,4 @@ module.exports = { createMessageManager, NORMALIZERS, feedLive, feedPeerCard, re
   setProposalCardSource, placeProposalCard, patchProposalCard, feedProposalCard, setWritesLostSource,
   drawDues, keptAside, placeArtifactCard, patchArtifactCard, feedArtifactCard, artifactCardId, artifactDeriveOpts, setArtifactStoreSource, setArtifactHelperSource, artifactStoreRows, setArtifactServiceSource, setArtifactPersistSink, setArtifactQuoteSource, // lane artifacts-model: the deliverable card // lane browser-propose: the proposal card
   setGroupCardPersist, feedGroupCard, placeGroupCard, upgradeWakeCards, redactGroupCards, resolveOffersOf };
+Object.assign(module.exports, { Dues, duesFor, dueWaits, noteAside });   // the step that sets a floor (src/server/history-floor.js)
