@@ -412,12 +412,18 @@ console.log('— a start of VibeSpace leaves a paired machine\'s browser as it i
   // …and that is no use of it (r15032, the keeper's own relaunch): thirty hours unused before that start, the lease holds it no more after it either
   const longUnused = (m, rec, k, id) => { const at = Date.now() - 30 * 3600e3, reg = k._reg(); moved(m, rec, k, id); Object.assign(reg.profiles.find((x) => x.id === id), { agentUsedAt: at, lastUsedAt: at }); for (const l of reg.leases) if (l.profileId === id) l.since = at; rec.startedAt = m.startedWas = at; };
   const heldBy = async (m, k, id) => ({ leases: k._reg().leases.filter((x) => x.profileId === id).length, holders: k._idleHoldersOf(id).length, again: k._reg().browsers[id].startedAt > m.startedWas });
-  const [wu, wur] = await Promise.all([
+  // …and an agent's use AFTER that start counts as ever (round 618): the clock that goes on is the start's alone
+  const usedSince = async (m, k, id) => { const before = k._idleHoldersOf(id).length; k.audit({ browserKey: k._reg().leases.find((x) => x.profileId === id).browserKey, profileId: id, verb: 'snapshot' }); return { ...await heldBy(m, k, id), before }; };
+  const [wn, wnr, wu, wur] = await Promise.all([
+    scene([[K, agentWas], [K, agentWas]], longUnused, {}, usedSince),
+    scene([[K, agentWas], [MA.load(KF, editAnchor(kText, 'return healed ? Math.max(at, Number(healed.at) || 0) : at;', 'return healed ? Number(healed.at) || 0 : at;', KF), 'the-old-clock-for-good'), agentWas]], longUnused, {}, usedSince),
     scene([[K, agentWas], [K, agentWas]], longUnused, {}, heldBy),
     scene([[K, agentWas], [MA.load(KF, editAnchor(kText, 'if (used !== null) rec.healedClock = ', 'if (false) rec.healedClock = ', KF), 'a-start-of-ours-is-a-use'), agentWas]], longUnused, {}, heldBy),
   ]);
   ok(wu.restarts === 1 && wu.after.again && wu.after.leases === 1 && wu.after.holders === 0, 'r15032 on this road: a browser that nobody used for thirty hours, replaced by a start of VibeSpace: its clock goes on, and the lease does not hold it', wu.after);
   ok(wur.restarts === 1 && wur.after.again && wur.after.leases === 1 && wur.after.holders === 1, 'RED (that start read as a use, a copy): the lease holds it for another day, at every start of VibeSpace', wur.after);
+  ok(wn.restarts === 1 && wn.after.again && wn.after.before === 0 && wn.after.holders === 1, 'an agent\'s command after that start of VibeSpace: the browser is in use again, and the lease holds it', wn.after);
+  ok(wnr.restarts === 1 && wnr.after.before === 0 && wnr.after.holders === 0, 'RED (the clock that went on is kept over a later use, a copy): the lease does not hold a browser that an agent has just used', wnr.after);
   // 主开发 r15396 (a): …the same over a record that VibeSpace's own end cut in its start: no address yet, only the mark of the browser before it
   const cutOver = (other) => (m, rec, k, id) => { const l = k._reg().leases.find((x) => x.profileId === id), at = Number(rec.startedAt); if (l) l.windowIn = String(at); cutStart(false)(m, rec); rec.runWas = { id: `/devtools/browser/${other ? 'the-one-before' : m.daemon.id}`, at }; rec.startedAt = at + 1; };
   const [co, cs, cor] = await Promise.all([

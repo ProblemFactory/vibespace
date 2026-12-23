@@ -863,6 +863,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   // the record reads ready again. A start that waited for the first one alone, awake in the same turn, was told «ready» of the browser the next ask closes; one
   // beside a Delete that had joined a stop opened a browser for the profile being removed. So whoever waits by `stopsNow` waits for these too; a stop that
   // joins reads `stopsIn` alone: two that joined one never wait for each other
+  // On THIS computer a second Stop neither waits nor stands here: it is answered at once by what the record says, and only starts wait. A NAMED LIMIT (round 618):
+  // for the one turn before a stop that joined a refused one asks again, no stop runs; a third Stop pressed in that turn is the running one then, and the first
+  // joins it. A machine that goes on refusing is asked once for each caller, one after the other
   const stopsIn = new Map(), stopsJoined = new Map();
   const stopsNow = { has: (id) => stopsIn.has(id) || stopsJoined.has(id), get: (id) => stopsIn.get(id) || [...(stopsJoined.get(id) || [])][0] };
   const stopJoins = (id) => { let done; const mine = new Promise((r) => { done = r; }), all = stopsJoined.get(id) || new Set(); stopsJoined.set(id, all.add(mine)); return () => setImmediate(() => { all.delete(mine); if (!all.size) stopsJoined.delete(id); done(); }); };   // a turn later, as below
