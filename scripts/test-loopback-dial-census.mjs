@@ -8,14 +8,17 @@
 // program of a conversation on a dialled-in machine did not, and its connection stands for as long as the conversation.
 //
 // DERIVED, never listed by hand: a file CAN DIAL when it loads net, tls, http, https, http2, ws or undici, or names fetch, WebSocket or
-// EventSource as its own call. A PROGRAM is every file of data/bin, every file no other names in a require or an import, and every
-// file that runs as a child or a thread (require.main, parentPort). A program with a file that can dial among what it loads is a ROW:
+// EventSource as its own call. A PROGRAM is every file of data/bin, every file no other names in a require or an import (a name inside
+// require.resolve hands a file to a child: it is no such naming), and every file that reads as a child or a thread (require.main,
+// parentPort, workerData, process.send, a listener on process «message»). A program with a file that can dial among what it loads is a ROW:
 //   on    it puts the module on: once, before the first dial of its own text; a module that can dial and is named earlier is in `before`
 //   not   it does not, and says why
-//   in    no program: a module another one loads by a path it builds; `in` = whose wrap it stands under
-// WHAT IT DOES NOT SEE: whether a file that can dial does (a row may say «not used there»), a module's name built at run time, a trailing
-// comment told from code (it errs towards a row). NOT READ: src/lib (the pages' code), scripts/, tools/ and deploy/ (no part of a
-// running hub).
+//   in    no program: a module another one loads by a path it builds; `in` = the program whose row answers for it
+// WHAT IT DOES NOT SEE: whether a file that can dial does (a row may say «not used there»); a module's name built at run time; fetch
+// handed on by its bare name; a package of node_modules that dials by itself; a program that is a TEXT of ours, written to disk or handed
+// to node -e at run time (the vibespace-status tool and the editor script of src/server/agent-tool-generators.js, a plugin's shims: short
+// asks of the hub). NOT READ: src/lib (the pages' code), src/*.py, tools/ and deploy/ (no part of a running hub), and scripts/, of which the
+// hub starts three: the runtime check, the dump of the installed CLI, the update; no text of theirs names a loopback address.
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,11 +30,11 @@ const { ok, report } = checker({ whole: true });
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const INSTALL = "loopback-share.js').install()", MODULE = 'src/loopback-share.js';
 
-const WRAPPER = 'a chat\'s wrapper, shipped alone to other machines: one short ask of the hub a turn, each with its own bound (10 s at most)';
-const TOOL = 'a command line tool, shipped as a loose file: it ends with its one ask of the hub (a question put to a person: as long as that waits)';
+const WRAPPER = 'a chat\'s wrapper: up to three short asks of the hub a turn, each with its own bound (10 s at most); nothing of it stands';
+const TOOL = 'a command line tool, shipped to other machines as a loose file: its asks of the hub end with it (the longest: a vault run, a question put to a person)';
 const THREAD = 'a thread that reads files: what can dial comes with the harness rows and is not used there';
 const CHANNEL = 'the channel registry loads it by the adapter\'s name, in the hub';
-const FILES_ONLY = 'named in the branches that read files and end (a child of the agent, a sweep): what can dial comes with the harness rows and is not used there';
+const FILES_ONLY = 'named in a function the standing agent calls for a transcript, after its line has run; what can dial comes with the harness rows';
 const ROWS = {
   'server.js': { on: true, before: {
     'src/server/runtime-boot.js': 'a newer node takes this process\'s place; its module asks other machines, when a person has it fetched',
@@ -64,14 +67,15 @@ const ROWS = {
 const MODS = 'https?|net|tls|http2|ws|undici';
 const MAY = new RegExp(`(?:require|import)\\(\\s*['"](?:node:)?(?:${MODS})['"]\\s*\\)|from\\s+['"](?:node:)?(?:${MODS})['"]|(?<![\\w.'"-])fetch\\(|globalThis\\.fetch\\b|(?<![\\w.'"-])new (?:WebSocket|EventSource)\\(`);
 const CALL = /\b(?:net|tls|https?|http2)\.(?:connect|createConnection|get|request)\(|require\('(?:node:)?(?:net|tls|https?|http2)'\)\.(?:connect|createConnection|get|request)\(|(?<![\w.'"-])fetch\(|(?<![\w.'"-])new (?:WebSocket|EventSource)\(/;
-const NAMES = /(?:require(?:\.resolve)?|import)\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)|from\s+['"](\.{1,2}\/[^'"]+)['"]|import\s+['"](\.{1,2}\/[^'"]+)['"]|require\(\s*path\.join\(__dirname,\s*((?:['"][^'"]+['"]\s*,?\s*)+)\)\s*\)/g;
-const RUNS = /require\.main === module|\bparentPort\b/;
+const NAMES = /(?:require|import)\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)|from\s+['"](\.{1,2}\/[^'"]+)['"]|import\s+['"](\.{1,2}\/[^'"]+)['"]|require\(\s*path\.join\(__dirname,\s*((?:['"][^'"]+['"]\s*,?\s*)+)\)\s*\)/g;
+const RUNS = /require\.main === module|\bparentPort\b|\bworkerData\b(?!\s*:)|process\.on\('message'|process\.send\b/;   // `workerData: …` is the starter's side
 const codeOf = (t) => t.split('\n').filter((l) => !/^\s*(?:\/\/|\*|\/\*|#)/.test(l)).join('\n');
+const noTail = (t) => t.replace(/(?<=\s)\/\/.*/g, (m) => ' '.repeat(m.length));   // a file named in a comment behind code is not loaded; each place stays where it is
 
 export function readTree(texts) {
   const files = Object.keys(texts), has = new Set(files), code = {}, names = {}, named = new Set();
   const at = (from, spec) => { const b = path.posix.normalize(path.posix.join(path.posix.dirname(from), spec)); return [b, b + '.js', b + '.mjs', b + '.cjs', b + '/index.js'].find((x) => has.has(x)) || null; };
-  const namesIn = (f, text) => [...text.matchAll(NAMES)].map((m) => ({ pos: m.index, file: at(f, m[1] || m[2] || m[3] || [...m[4].matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1]).join('/')) })).filter((n) => n.file && n.file !== f);
+  const namesIn = (f, text) => [...noTail(text).matchAll(NAMES)].map((m) => ({ pos: m.index, file: at(f, m[1] || m[2] || m[3] || [...m[4].matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1]).join('/')) })).filter((n) => n.file && n.file !== f);
   for (const f of files) { code[f] = codeOf(texts[f]); names[f] = namesIn(f, code[f]); for (const n of names[f]) named.add(n.file); }
   const may = new Set(files.filter((f) => f !== MODULE && MAY.test(code[f])));   // the module itself loads net to wrap it
   const loads = (f) => { const seen = new Set([f]), stack = [f]; while (stack.length) for (const n of names[stack.pop()]) if (!seen.has(n.file)) { seen.add(n.file); stack.push(n.file); } return seen; };
@@ -89,7 +93,7 @@ export function judge(texts, rows) {
     const c = T.code[f], n = c.split(INSTALL).length - 1;
     if (!r.on && n) problems.push(`${f}: its row says it does not put the module on, and it does`);
     if (!r.on && !(typeof (r.not || r.why) === 'string' && (r.not || r.why).length > 20)) problems.push(`${f}: its row says no reason`);
-    if (r.in && !need[r.in]) problems.push(`${f}: its row stands under ${r.in}, which is no such program`);
+    if (r.in && !(need[r.in] && rows[r.in] && !rows[r.in].in)) problems.push(`${f}: its row names ${r.in}, which has no row of its own to answer for it`);
     if (!r.on) continue;
     if (n !== 1) { problems.push(`${f}: it puts the module on ${n} times (once, at its start)`); continue; }
     const at = c.indexOf(INSTALL), first = CALL.exec(c.slice(0, at));
@@ -115,17 +119,21 @@ console.log('  on: ' + Object.keys(ROWS).filter((f) => ROWS[f].on).join(' · '))
 console.log('② a shell script that asks the hub, by its text');
 {
   const sh = trackedFiles(REPO, '*.sh').filter((f) => !/^(?:scripts|deploy|tools)\//.test(f));
-  const asks = sh.filter((f) => codeOf(fs.readFileSync(path.join(REPO, f), 'utf8')).split('\n').some((l) => /^\s*(?:curl|wget|nc)\s.*(?:localhost|127\.0\.0\.1)/.test(l)));
+  const asksHub = (text) => codeOf(text).split('\n').some((l) => /(?:^|[\s;&|(!`])(?:curl|wget|nc)\s.*(?:localhost|127\.0\.0\.1)/.test(l));
+  const asks = sh.filter((f) => asksHub(fs.readFileSync(path.join(REPO, f), 'utf8')));
   ok(sh.length >= 3 && JSON.stringify(asks) === JSON.stringify(['editor-helper.sh']), 'one: editor-helper.sh, one short ask by the system\'s own curl, and it ends', { sh, asks });
+  ok(asksHub('if ! curl -sf "http://localhost:1/x"; then') && asksHub('  A=$(curl -s http://127.0.0.1:1/)') && !asksHub('echo "open http://localhost:1"') && !asksHub('# curl http://localhost:1'), 'CONTROL: such an ask is read inside a condition and inside $( ) too; a sentence and a comment are none');
 }
 
 console.log('③ controls: each red by the file\'s name');
 {
   /** the tree with one file's text changed, or a new one put in it → the problems that name `who` (and only those there may be) */
-  const red = (change, who, words, rows = ROWS) => { const p = judge({ ...texts, ...change }, rows).problems; return { p, hit: p.length > 0 && p.every((x) => x.startsWith(who + ':')) && p.some((x) => words.test(x)) }; };
+  const red = (change, who, words, rows = ROWS) => { const p = judge({ ...texts, ...change }, rows).problems; return { p, hit: p.length > 0 && p.every((x) => x.startsWith(who.endsWith('-') ? who : who + ':')) && p.some((x) => words.test(x)) }; };
   const AT = 'src/agentd/attach-cli.js', AG = 'src/agentd/agentd.js', LINE = "require('../loopback-share.js').install();";
   const planted = {
     'a new thread that dials': red({ 'src/planted-worker.js': "const { parentPort } = require('worker_threads');\nconst net = require('net');\nparentPort.on('message', (p) => net.connect(p, '127.0.0.1'));\n" }, 'src/planted-worker.js', /has no row/),
+    'a new child started by its path alone': red({ 'src/planted-child.js': "const net = require('net');\nnet.connect(Number(process.argv[2]), '127.0.0.1');\n", 'src/planted-starter.js': "require('child_process').spawn(process.execPath, [require.resolve('./planted-child.js')]);   // never require('./planted-child.js')\n" }, 'src/planted-child.js', /has no row/),
+    'a new child that only answers messages, named by a require too': red({ 'src/planted-child.js': "const net = require('net');\nprocess.on('message', (p) => net.connect(p, '127.0.0.1'));\n", 'src/planted-starter.js': "module.exports = () => require('./planted-child.js');\nrequire('child_process').fork(require.resolve('./planted-child.js'));\n" }, 'src/planted-', /src\/planted-child\.js: a program that can dial/),
     'a new tool that dials through what it loads': red({ 'data/bin/vibespace-planted': "#!/usr/bin/env node\nconst C = require('../../src/cli-call.js');\n" }, 'data/bin/vibespace-planted', /can dial \(src\/cli-call\.js\) and has no row/),
     'the attach program without its line (as it was before the round)': red({ [AT]: anchored(texts[AT], LINE, '', 'attach-without') }, AT, /puts the module on 0 times/),
     'the agent\'s line moved to its end': red({ [AG]: anchored(texts[AG], LINE, '', 'agent-moved') + '\n' + LINE + '\n' }, AG, /before the module is on/),

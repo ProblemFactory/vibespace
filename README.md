@@ -147,7 +147,7 @@ Example: `PORT=8080 HOST=127.0.0.1 npm start`
 
 ### Keeping the storage sign-in port free (Linux, optional)
 
-Connecting Google Drive, OneDrive, Dropbox and the other storage kinds that sign in uses `rclone`, which waits for the answer at port `53682` of the machine VibeSpace runs on. The port is fixed in `rclone`. Linux may give the same number to any program's outgoing connection, and a sign-in then says that the port is in use. The connections VibeSpace itself keeps open on its machine do not stand in the way: the hub's, its device agent's, and the one that carries a conversation on a machine that dials in. Those of the programs it starts can (the browsers it drives, the storage program, `ssh`, the agents, its short command line tools), and so can any other program's.
+Connecting Google Drive, OneDrive, Dropbox and the other storage kinds that sign in uses `rclone`, which waits for the answer at port `53682` of the machine VibeSpace runs on. The port is fixed in `rclone`. Linux may give the same number to any program's outgoing connection, and a sign-in then says that the port is in use. The connections VibeSpace itself keeps open on its machine do not stand in the way: the hub's, its device agent's, and the one that carries a conversation on a paired machine. Those of the programs it starts can (among them the browsers it drives, the storage program, the relay client of a shared address, `ssh`, the agents and its short command line tools), so can a device agent on this same machine that was paired with the hub as `localhost`, and so can any other program's.
 
 If that happens often, tell the system to leave the number out of the ones it gives away:
 

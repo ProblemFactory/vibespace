@@ -122,8 +122,12 @@ console.log('③ a dial by name is kept in sight, and given back by a reset');
   ok((!LINUX || during === 'EADDRINUSE') && n === 1 && gateOf(await opens(N) === null) && LS.giveBack(N) === 0, 'the connection by name has the number until it is asked for; then it is reset, the number is open at once and nothing is kept of it', { during, n });
   if (LINUX) {   // the loopback under another address is dialled from 127.0.0.1 too: kept in sight as a name is
     const out = {};
-    for (const host of ['0.0.0.0', '::ffff:127.0.0.1']) { const c = await connected(net.connect(EP, host)), at = c.localPort; c.on('error', () => { }); const held = await opens(at), n = LS.giveBack(at); await closed(c); out[host] = [held, n, await opens(at)]; }
-    ok(Object.values(out).every(([held, n, after]) => held === 'EADDRINUSE' && n === 1 && after === null), 'a dial to 0.0.0.0 and one to the mapped form of 127.0.0.1 are kept in sight too, and given back', out);
+    for (const host of ['0.0.0.0', '::ffff:127.0.0.1']) {
+      const c = await connected(net.connect(EP, host)).catch((e) => ({ none: e.code || String(e) })); if (c.none) { out[host] = c; continue; }
+      const at = c.localPort; c.on('error', () => { }); const held = await opens(at), n = LS.giveBack(at); await closed(c); out[host] = { held, n, after: await opens(at) };
+    }
+    const zero = out['0.0.0.0'], mapped = out['::ffff:127.0.0.1'];   // `held` of the mapped form is said, not judged: whether an IPv6 socket's number refuses an IPv4 listener is the kernel's own, and a machine without IPv6 has no such road
+    ok(zero.held === 'EADDRINUSE' && zero.n === 1 && zero.after === null && (!!mapped.none || (mapped.n === 1 && mapped.after === null)), 'a dial to 0.0.0.0 and one to the mapped form of 127.0.0.1 are kept in sight too, and given back', out);
   }
   const K = LS.kindOf;
   ok(K({ host: '127.0.0.1', port: 1 }) === 'share' && K({ host: '127.0.1.1' }) === 'share' && K({ host: 'localhost' }) === 'name' && K({}) === 'name' && K({ host: '0.0.0.0' }) === 'name' && K({ host: '::ffff:127.0.0.1' }) === 'name' && K({ host: '::ffff:7f00:1' }) === 'name' && K({ host: '::ffff:192.0.2.7' }) === null
@@ -166,23 +170,26 @@ ${refusedAlways ? "s.emit('error', { code: 'EADDRINUSE' }); //" : ''}s.listen({ 
   /** the stand-in was refused its port at least once in this press (its own words are in the sign-in's buffer) → `then` */
   const onceRefused = (mm, S, then, n = 1) => { const t = setInterval(() => { const st = mm._driveAuth; if (st && S.starts() >= n && /address already in use/.test(st.buf)) { clearInterval(t); then(mm); } }, 5); t.unref(); };
   /** one press at the real door, the program's port at `port` → what the person gets */
-  const press = async (Cls, port, tag, { waitMs = 500, urlWaitMs = 6000, during = null, afterStarts = 1, refusedAlways = false, then = null } = {}) => {
+  const press = async (Cls, port, tag, { waitMs = 500, urlWaitMs = 60000, during = null, afterStarts = 1, inWait = null, refusedAlways = false, then = null } = {}) => {
     const keep = { p: Cls.AUTH_PORT, w: Cls.AUTH_PORT_WAIT_MS, u: Cls.AUTH_URL_WAIT_MS };
     Cls.AUTH_PORT = port; Cls.AUTH_PORT_WAIT_MS = waitMs; Cls.AUTH_URL_WAIT_MS = urlWaitMs;
     const dataDir = path.join(ROOT, 'data-' + tag); fs.mkdirSync(dataDir, { recursive: true });
     const mm = new Cls({ dataDir }), S = standin(port, tag, { refusedAlways });
-    mm.rcloneBin = () => S.bin; mm._killOrphanAuthorize = async () => [];
+    let begun = 0; mm.rcloneBin = () => { begun++; return S.bin; }; mm._killOrphanAuthorize = async () => [];   // asked once a start, at the start itself
+    // each wait of the door for the number in this press, and how it ended (the door asks this very module); `inWait` acts once the first one stands
+    const realOpenFor = LS.openFor, waits = [];
+    LS.openFor = (...a) => { const p = realOpenFor(...a), w = {}; waits.push(w); p.then((v) => Object.assign(w, { open: v.open, stopped: !!v.stopped }), () => { }); if (inWait) { const act = inWait; inWait = null; act(mm); } return p; };
     let r = null, err = null, back = null;
     try {
       const p = mm.startDriveAuth({ backend: 'drive' }); if (during) onceRefused(mm, S, during, afterStarts);
       try { r = await p; } catch (e) { err = e; }
       if (r && r.url) back = await mm.forwardDriveCallback(`http://127.0.0.1:${port}/?state=s&code=c`).catch((e) => ({ error: e.message }));
-      if (then) await then(mm);
+      if (then) await then(waits);
       const st = mm._driveAuth, child = st && st.child;
       mm.cancelDriveAuth();
       if (child && child.exitCode === null && child.signalCode === null) await new Promise((res) => { const t = setTimeout(res, 4000); child.once('close', () => { clearTimeout(t); res(); }); });
-      return { url: r && r.url, error: r && r.error, code: err && err.code, words: err && String(err.message), params: err && err.params, token: back && back.token, starts: S.starts(), left: !!(err && st) };
-    } finally { Cls.AUTH_PORT = keep.p; Cls.AUTH_PORT_WAIT_MS = keep.w; Cls.AUTH_URL_WAIT_MS = keep.u; }
+      return { url: r && r.url, error: r && r.error, code: err && err.code, words: err && String(err.message), params: err && err.params, token: back && back.token, starts: S.starts(), begun, waits, left: !!st && !(r && r.url) };
+    } finally { LS.openFor = realOpenFor; Cls.AUTH_PORT = keep.p; Cls.AUTH_PORT_WAIT_MS = keep.w; Cls.AUTH_URL_WAIT_MS = keep.u; }
   };
   const said = (r) => ({ ...r, words: r.words && r.words.slice(0, 120) });
   const src = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8');
@@ -231,23 +238,23 @@ else { const c = net.connect(Number(process.argv[3]), '127.0.0.1', () => console
   if (LINUX) {
     const x = await other('dial');
     const stays = await press(MountManager, x.port, 'other-stays');
-    x.say('alive'); for (let i = 0; !/echo alive/.test(x.heard()) && i < 200; i++) await nap(10);
+    x.say('alive'); for (let i = 0; !/echo alive/.test(x.heard()) && i < 1000; i++) await nap(10);
     ok(!stays.url && stays.code === 'sign_in_port_connection' && stays.params.peer === `127.0.0.1:${EP}` && stays.params.port === x.port && stays.starts === 1 && !stays.left && gateOf(/connection of another process there \(to 127\.0\.0\.1:\d+\)/.test(stays.words)) && gateOf(/echo alive/.test(x.heard())),
       'ANOTHER program\'s connection on the number: said as what it is, with its far end — never «another sign-in»; nothing of the sign-in is left and that connection is not touched', said(stays));
-    const off = await press(MountManager, x.port, 'cancelled', { waitMs: 60000, during: (mm) => mm.cancelDriveAuth() });
-    ok(!off.url && !off.code && /cancelled or started again/.test(String(off.error)) && off.starts === 1 && !off.left, 'a Cancel while the press waits for the number: that press is answered at once, and nothing is started after it', said(off));
+    const off = await press(MountManager, x.port, 'cancelled', { waitMs: 60000, inWait: (mm) => mm.cancelDriveAuth() });
+    ok(!off.url && !off.code && /cancelled or started again/.test(String(off.error)) && off.waits.length === 1 && off.waits[0].stopped === true && off.begun === 1 && !off.left, 'a Cancel while the press waits for the number: the wait is stopped, never sat out, that press is answered, and nothing is started after it', said(off));
     const y = await other('dial'); let second = null, two = null;
     const first = await press(MountManager, y.port, 'pressed-twice', { waitMs: 60000,
-      during: (mm) => { second = mm.startDriveAuth({ backend: 'drive' }).then((r) => ({ url: r.url, error: r.error }), (e) => ({ code: e.code })); },
-      then: async () => { y.say('reset'); two = await second; } });   // the first is answered while that connection still stands; the second then gets its address
-    ok(!first.url && !first.code && /cancelled or started again/.test(String(first.error)) && !!two && !!two.url && first.starts <= 3, 'a second press while the first waits: the first is answered at once and starts nothing more, the second goes on to its address', { first: said(first), two });
+      inWait: (mm) => { second = mm.startDriveAuth({ backend: 'drive' }).then((r) => ({ url: r.url, error: r.error }), (e) => ({ code: e.code })); },
+      then: async (waits) => { for (let i = 0; waits.length < 2 && i < 3000; i++) await nap(10); y.say('reset'); two = await second; } });   // the first is answered while that connection stands; it ends once the second waits too
+    ok(!first.url && !first.code && /cancelled or started again/.test(String(first.error)) && first.waits.length === 2 && first.waits[0].stopped === true && first.waits[1].open === true && !!two && !!two.url && first.begun === 3, 'a second press while the first waits: the first is answered at once and starts nothing more, the second goes on to its address', { first: said(first), two });
     await y.end();
-    const goes = await press(MountManager, x.port, 'other-goes', { waitMs: 60000, during: () => x.say('reset') });
+    const goes = await press(MountManager, x.port, 'other-goes', { waitMs: 60000, inWait: () => x.say('reset') });
     ok(!!goes.url && goes.starts === 2 && !!goes.token, '…and when it ends while the press waits, the sign-in goes on by itself', said(goes));
     await x.end();
 
     const e = await other('dial'); e.say('end');
-    for (let i = 0; i < 200; i++) { if (LS.holdersOf(fs.readFileSync('/proc/net/tcp', 'utf8'), e.port).ended) break; await nap(10); }
+    for (let i = 0; i < 1000; i++) { if (LS.holdersOf(fs.readFileSync('/proc/net/tcp', 'utf8'), e.port).ended) break; await nap(10); }
     const ending = await press(MountManager, e.port, 'other-ended');
     ok(!ending.url && ending.code === 'sign_in_port_ending' && gateOf(/just ended keeps that number for up to a minute/.test(ending.words)), 'a connection that has just ended still has the number: said so, with the minute it takes', said(ending));
     await e.end();
