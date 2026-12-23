@@ -63,13 +63,13 @@ const BORN = suiteBirths(ROOT, (c, n, d) => ok(c, n, d && JSON.stringify(d)));  
 const fakeHome = scratchHome('pb-chip-home', fs);
 const procs = new Set(); const worktrees = new Set();
 function cleanup() {
-  endsOf([ROOT, fakeHome]);   // B-1279 (r12768, slice K6): the roots first — what the hub started, by identity
+  endsOf([ROOT, fakeHome]);   // B-1279 (r12768, slice K6): what the hub started, by identity — on a road cut short what BORN.arm left of it
   for (const p of procs) { try { p.kill('SIGKILL'); } catch { } }
   for (const wt of worktrees) { try { execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', wt], { stdio: 'ignore' }); } catch { } }
   fs.rmSync(ROOT, { recursive: true, force: true });
   fs.rmSync(fakeHome, { recursive: true, force: true });
 }
-BORN.arm(cleanup);   // every road out (an exit, a throw, a signal: 130): the stand-in's own ended by their births first, then the ends above as they were
+BORN.arm(cleanup);   // every road out (an exit, a throw, a signal: 130): the stand-in's own and this suite's children (the hub, its Chrome, what runs under them) are ended first, by number and start; the ends above run after it, over what is left
 const done = () => { console.log(fail ? `\n${fail} FAILED (${pass} passed${skipped ? ', ' + skipped + ' skipped' : ''})` : `\nALL PASS (${pass}${skipped ? ', ' + skipped + ' skipped' : ''})`); process.exit(fail ? 1 : 0); };
 
 console.log('— §3.8 layer ③: the status-bar Browser chip (heavy, a MUTATION on a real server)');

@@ -1026,7 +1026,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
   // THE TABLE: pid → { start, state, ppid, kids, dies (the signal it ends on), next (the start its number is handed to at the soft signal) }
   const T = new Map(), RUN0 = 5000, SELF = NEVER + 999;
   const put = (pid, start, more = {}) => { T.set(pid, { start: String(start), state: 'S', ppid: 1, kids: [], dies: 'SIGTERM', ...more }); return { pid, starttime: String(start) }; };
-  const tab = { idOf: (pid) => (T.has(Number(pid)) ? { pid: Number(pid), starttime: T.get(Number(pid)).start } : null), state: (pid) => (T.has(Number(pid)) ? T.get(Number(pid)).state : null), ppid: (pid) => (T.get(Number(pid)) || {}).ppid || 0, children: (pid) => (T.get(Number(pid)) || {}).kids || [], runStart: () => RUN0, bootId: () => 'boot-this', self: () => SELF };
+  const tab = { idOf: (pid) => (T.has(Number(pid)) ? { pid: Number(pid), starttime: T.get(Number(pid)).start } : null), kin: (pid) => { const r = T.get(Number(pid)); return r ? { ppid: r.ppid, id: { pid: Number(pid), starttime: r.start } } : null; }, state: (pid) => (T.has(Number(pid)) ? T.get(Number(pid)).state : null), ppid: (pid) => (T.get(Number(pid)) || {}).ppid || 0, children: (pid) => (T.get(Number(pid)) || {}).kids || [], runStart: () => RUN0, bootId: () => 'boot-this', self: () => SELF };
   const acts = [];
   const signal = (id, sig) => {   // the leg's own act: it reaches the row only while the row is still that identity
     acts.push(`${sig}:${id.pid}`); const r = T.get(id.pid);
@@ -1076,7 +1076,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const ended = put(n(1), 100100), handed = put(n(2), 100200, { next: 9 }), nostart = put(n(3), 100300), outside = put(n(4), 100400);
     const paired = put(n(7), 100700), deaf = put(n(8), 100800, { dies: 'SIGKILL' }), late = put(n(9), 100900, { dies: 'none' });
     const br = put(n(10), 101000), brKid = put(n(11), 101100);   // a recorded browser and its own child (the crash handler's shape)
-    T.get(br.pid).kids = [brKid.pid];
+    T.get(br.pid).kids = [brKid.pid]; T.get(brKid.pid).ppid = br.pid;
     const bnost = put(n(12), 101200);
     reg({
       ended: rec(ended.pid, ended.starttime, path.join(SOCK, 'a'), { [R.browser]: { pid: br.pid, starttime: br.starttime } }),
@@ -1131,11 +1131,29 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
 
     // ── LAW 6 + THE RAW DOORS (r8285 (e)): children read while the parent lives; this process never held
     const par = put(n(20), 102000), kid = put(n(21), 102100), gone = put(n(22), 102200, { state: 'Z' });
-    T.get(par.pid).kids = [kid.pid]; T.get(gone.pid).kids = [kid.pid];
+    T.get(par.pid).kids = [kid.pid]; T.get(gone.pid).kids = [kid.pid]; T.get(kid.pid).ppid = par.pid;
     const hc = held();
     const nPar = hc.addTree(par, 'a parent', 'the leg'), nGone = hc.addTree(gone, 'a parent gone', 'the leg');
     ok(nPar === 1 && hc.ids.has(kid.pid) && nGone === 0 && !hc.add({ pid: SELF, starttime: '1' }, 'this process', 'the leg') && !hc.add({ pid: n(23), starttime: null }, 'no start', 'the leg') && hc.addTree({ pid: SELF, starttime: '1' }, 'this process', 'the leg') === 0,
       'law 6 + r8285 (e): a parent\'s own children are held while it lives; a parent gone holds nothing; the raw doors never take this process (nor its tree) nor an identity with no start');
+    // 主开发 r16278: THE LISTING NAMES A NUMBER, AND THE READING ANSWERS WHO HOLDS IT NOW — a child reaped in between, its number handed to a
+    // process of another parent; the parent itself over in between; a child of such a one
+    const walk = (H) => {
+      const top = put(n(24), 102400), mine = put(n(25), 102500, { ppid: n(24) }), under = put(n(26), 102600, { ppid: n(25) }), other = put(n(27), 102700, { ppid: 77 }), otherKid = put(n(28), 102800, { ppid: n(27) });
+      T.get(top.pid).kids = [mine.pid, other.pid]; T.get(mine.pid).kids = [under.pid]; T.get(other.pid).kids = [otherKid.pid];
+      const h = H.createHeld(q), took = h.addTree(top, 'a parent', 'the leg');
+      const quick = put(n(29), 102900), last = put(n(30), 103000, { ppid: n(29) }); T.get(quick.pid).kids = [last.pid];
+      const over = { ...tab, kin: (pid) => { const r = tab.kin(pid); if (Number(pid) === last.pid) T.get(quick.pid).start = '9'; return r; } };   // the parent's number names another process once its child was read
+      const ho = H.createHeld({ ...q, proc: over }), tookOver = ho.addTree(quick, 'a parent', 'the leg');
+      for (let i = 24; i <= 30; i++) T.delete(n(i));   // these rows are this leg's own
+      return { took, held: [...h.ids.keys()].sort(), group: [...h.ids.values()].some((x) => x.group), tookOver, mine: [mine.pid, under.pid].sort() };
+    };
+    const w1 = walk(K);
+    ok(w1.took === 2 && JSON.stringify(w1.held) === JSON.stringify(w1.mine), 'law 10 (r16278): a listed number that a process of another parent holds by now is not held, nor anything under it; the parent\'s own child and grandchild are', w1);
+    ok(w1.tookOver === 0, '… and nothing is held of a parent whose own number changed hands before the reading was judged', w1);
+    ok(w1.group === false, '… and no entry of a tree is held as a process GROUP: its end reaches that one process', w1);
+    { const KTREE = await import(pathToFileURL(plant('tree-by-number', 'const k = proc.kin(c); if (!k || k.ppid !== x.pid || !sameIn(proc, x)) continue;', 'const k = proc.kin(c); if (!k) continue;   // PLANTED: the listed number is taken for the child')).href), w2 = walk(KTREE);
+      ok(w2.held.length === 4 && w2.tookOver === 1, 'RED (planted copy, today\'s walk before r16278: the listed number is taken for the child): the other parent\'s process and its child are held', w2); }
 
     // ── THE THREE NEW READERS: the desktop keeper's, the VNC keeper's, a conversation's meta (K7) and THE SESSION's KEEPER (K7b, r8285 (d))
     const dx = put(n(30), 103000), vx = put(n(31), 103100), wr = put(n(32), 103200), ch = put(n(33), 103300), keep = put(n(34), 103400), oldKeep = put(n(35), 1), wr2 = put(n(36), 103600);

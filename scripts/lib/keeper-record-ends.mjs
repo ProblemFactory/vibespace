@@ -29,9 +29,10 @@
 //      a command line); a parent older than this run is left and said (a reparented wrapper's subreaper, init).
 //  (10) THE RAW DOORS (r8285 (e)): a held set's add(id) and addTree(id) take ONLY an identity of the run's own — a record this
 //      helper read, or a child's own handle (a ChildProcess) read while node reports it running — never a number found elsewhere.
-//      addTree reads a parent's children only while that parent is still the identity handed.
+//      addTree reads a parent's children only while that parent is still the identity handed, and holds a listed number only where ONE
+//      reading of it gives that parent and its start, the parent's own start read again after it (主开发 r16278).
 //  (11) THE PROCESS TABLE is a seam (r8285 (a)): REAL_PROC (this machine's /proc) by default; a suite's fast legs hand a stand-in
-//      table ({ idOf, state, ppid, children, runStart, bootId, self }) and judge every law above in-process.
+//      table ({ idOf, kin, state, ppid, children, runStart, bootId, self }) and judge every law above in-process.
 //  (12) THE FENCE's FAMILIES (主开发 r8537), one line here for every suite: withoutSession (the seven session names a program is
 //      never handed), boundedStop (an awaited product stop with the suite's own 30 s, said when it runs out), ownProcesses (THE ONE
 //      READ-ONLY READER of a leg's measure: command lines and stat only, the run's own paths or lineage, no start in its rows, paced),
@@ -122,6 +123,8 @@ export const REAL_PROC = Object.freeze({
   idOf: (pid) => idOf(pid),
   state: (pid) => { const f = statFields(pid); return f ? f[0] : null; },
   ppid: (pid) => { const f = statFields(pid); return f ? Number(f[1]) || 0 : 0; },
+  /** its parent and its start, from ONE reading of its own stat → { ppid, id } | null */
+  kin: (pid) => { const f = statFields(pid); return f && f[19] ? { ppid: Number(f[1]) || 0, id: { pid: Number(pid), starttime: f[19] } } : null; },
   children: (pid) => childrenOf(pid),
   runStart: () => RUN_START,
   bootId: () => BOOT_ID,
@@ -171,11 +174,20 @@ export function createHeld({ say = sayDefault, proc = REAL_PROC, shared } = {}) 
     const k = ids.get(Number(id.pid)); if (k && String(k.starttime) === String(id.starttime)) return false;
     ids.set(Number(id.pid), { pid: Number(id.pid), starttime: String(id.starttime), kind, from, group: !!group }); return true;
   };
-  /** the parent's own children (recursively), each read NOW with its start, while the parent lives → how many newly held */
+  /** the parent's own children (recursively), each read NOW with its start, while the parent lives → how many newly held. A child its parent
+   *  reaped between the listing and the reading leaves a number that may be handed out again (主开发 r16278): held only where the reading that
+   *  gives its start gives this parent too, and the parent is still itself after it; only a held child's own children are walked */
   const addTree = (parent, kind, from) => {
     if (!sameIn(proc, parent) || Number(parent.pid) === Number(proc.self())) return 0;   // never this process's own tree
-    let n = 0; const q = [Number(parent.pid)], seen = new Set();
-    while (q.length) { const x = q.shift(); if (seen.has(x)) continue; seen.add(x); for (const c of proc.children(x)) { const id = proc.idOf(c); if (id && add(id, `${kind}'s child`, from)) n++; q.push(c); } }
+    let n = 0; const q = [{ pid: Number(parent.pid), starttime: parent.starttime }], seen = new Set();
+    while (q.length) {
+      const x = q.shift(); if (seen.has(x.pid)) continue; seen.add(x.pid);
+      for (const c of proc.children(x.pid)) {
+        const k = proc.kin(c); if (!k || k.ppid !== x.pid || !sameIn(proc, x)) continue;
+        if (add(k.id, `${kind}'s child`, from)) n++;
+        const h = ids.get(k.id.pid); if (h && h.starttime === String(k.id.starttime)) q.push(k.id);
+      }
+    }
     return n;
   };
   // 主开发 r9806 (2): the shared folder is read for the REAL process table (the machine's own folder); a stand-in table reads only a

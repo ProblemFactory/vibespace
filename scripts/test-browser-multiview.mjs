@@ -62,13 +62,13 @@ const procs = new Set(); const worktrees = new Set(); let fakeHome = null;
 // standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with no lineage to the run)
 const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 function cleanup() {
-  endsOf([ROOT, fakeHome]);   // first, while the hub lives (a crash or a signal's road: the judged end below has run on the plain one)
+  endsOf([ROOT, fakeHome]);   // on a road cut short BORN.arm has ended the hub and what ran under it by now: what is left is found by its socket and its record (on the plain road the judged end below has run)
   for (const p of procs) { try { p.kill('SIGKILL'); } catch { } }
   for (const wt of worktrees) { try { execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', wt], { stdio: 'ignore' }); } catch { } }
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
   if (fakeHome) { try { fs.rmSync(fakeHome, { recursive: true, force: true }); } catch { } }
 }
-BORN.arm(cleanup);   // every road out (an exit, a throw, a signal: 130): the stand-in's own ended by their births first, then the ends above as they were
+BORN.arm(cleanup);   // every road out (an exit, a throw, a signal: 130): the stand-in's own and this suite's children (the hub, its Chrome, what runs under them) are ended first, by number and start; the ends above run after it, over what is left
 const done = () => { console.log(fail ? `\n${fail} FAILED (${pass} passed${skipped ? ', ' + skipped + ' skipped' : ''})` : `\nALL PASS (${pass}${skipped ? ', ' + skipped + ' skipped' : ''})`); process.exit(fail ? 1 : 0); };
 
 /** A fake stream server per profile: status + tabs on connect, frames at `fps`; counts every connection. */

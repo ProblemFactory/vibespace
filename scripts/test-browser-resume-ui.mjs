@@ -82,16 +82,17 @@ const procs = new Set(); const worktrees = new Set(); let fakeHome = null;
 // what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
 // endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
 // a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with
-// no lineage to the run). The exit's cleanup ends the roots first too (a crash's or a signal's road); every end it had stays.
+// no lineage to the run). On a crash's or a signal's road BORN.arm has ended the hub, with what ran under it, before the exit's
+// cleanup: that one ends over the roots what is left; every end it had stays.
 const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 function cleanup() {
-  endsOf([ROOT, fakeHome]);   // first: the roots' own (the worktree, the fake binaries, the fake browser's state and Chrome's profile lie under ROOT)
+  endsOf([ROOT, fakeHome]);   // the roots' own, what BORN.arm left of them (the worktree, the fake binaries, the fake browser's state and Chrome's profile lie under ROOT)
   for (const p of procs) { try { p.kill('SIGKILL'); } catch { } }
   for (const wt of worktrees) { try { execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', wt], { stdio: 'ignore' }); } catch { } }
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
   if (fakeHome) { try { fs.rmSync(fakeHome, { recursive: true, force: true }); } catch { } }
 }
-BORN.arm(cleanup);   // every road out (an exit, a throw, a signal: 130): the stand-in's own ended by their births first, then the ends above as they were
+BORN.arm(cleanup);   // every road out (an exit, a throw, a signal: 130): the stand-in's own and this suite's children (the hub, its Chrome, what runs under them) are ended first, by number and start; the ends above run after it, over what is left
 const done = () => { console.log(fail ? `\n${fail} FAILED (${pass} passed${skipped ? ', ' + skipped + ' skipped' : ''})` : `\nALL PASS (${pass}${skipped ? ', ' + skipped + ' skipped' : ''})`); process.exit(fail ? 1 : 0); };
 
 /** The fake agent-browser: a daemon is a real `sleep`; the tabs live in <state>/<ns>.json (0.38.1's shapes: `open` and
