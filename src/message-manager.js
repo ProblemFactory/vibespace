@@ -1048,12 +1048,19 @@ class MessageManager extends MessageWindow {
 
   _finalizeStreaming(emit) {
     if (this._streamAbove) this._streamAbove = false;   // E4: the card above a seeded resident's stamp is closed by this step too
+    const close = (m) => {
+      if (m.status !== 'streaming') return;
+      m.status = 'complete';
+      if (emit) this._emit({ op: 'edit', id: m.id, fields: { status: 'complete' } });
+    };
+    // B-4fba: THE OPEN TEXT, BY NAME. This manager opens one text card at a time (its one maker below, right after this step). A card
+    // laid behind it between two records (another session's message, a notice of VibeSpace's own, a group's message) is of a person's role
+    // and begins no turn, yet the walk below stops there: the text stood «streaming» for good and the page never drew its pictures. The walk below is the belt beside it
+    const open = this._openText; this._openText = null;
+    if (open && this.messageIndex.get(open.id) === open) close(open);
     for (let i = this.messages.length - 1; i >= 0; i--) {
       const m = this.messages[i];
-      if (m.status === 'streaming') {
-        m.status = 'complete';
-        if (emit) this._emit({ op: 'edit', id: m.id, fields: { status: 'complete' } });
-      }
+      close(m);
       // Don't break early — stale streaming messages can exist anywhere
       // after pty re-attach incidents. Scan all recent messages.
       // Stop at user messages (streaming never crosses turn boundaries) — never at an AFLOAT one (lane midturn-order r2 M2:
@@ -2755,7 +2762,7 @@ class MessageManager extends MessageWindow {
           // whole writes this text INTO that card (above: an older page's), so nothing is drawn here
         } else {
           this._finalizeStreaming(emit);
-          const msg = this._create({ role: 'assistant', status: 'streaming', content: [{ type: 'text', text: block.text || '' }], meta: recMeta });
+          const msg = this._openText = this._create({ role: 'assistant', status: 'streaming', content: [{ type: 'text', text: block.text || '' }], meta: recMeta });
           if (emit) this._emit({ op: 'create', message: msg });
         }
 

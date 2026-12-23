@@ -235,8 +235,12 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
     'a notice': (mm) => mm.injectPeerCard(NOTICE),
     'a group\'s message': (mm) => NZ.placeGroupCard(mm, { fromName: 'scout-7', text: 'found it', group: { id: 'g-1a2b3c4d', name: 'Lane crew', from: 'scout-7', via: 'wake', at: Date.now() } }, { emit: true }),
     'two of them': (mm) => mm.injectPeerCard(NOTICE) && mm.injectPeerCard({ fromName: 'scout-7', text: 'found it', kind: 'peer' }),
+    // the file's own lines that draw a card of that role and begin no turn
+    'a message typed into the running turn': (mm) => { const n = mm.messages.length; mm.processLive({ type: 'attachment', uuid: 'b4fba000-0000-4000-8000-00000000000a', timestamp: stamp(3), attachment: { type: 'queued_command', prompt: 'and the second one?' } }); return mm.messages.length > n; },
+    'a slash command of the terminal': (mm) => { const n = mm.messages.length; mm.processLive({ type: 'system', subtype: 'local_command', uuid: 'b4fba000-0000-4000-8000-00000000000b', timestamp: stamp(3), content: '<command-name>/cost</command-name>' }); return mm.messages.length > n; },
   };
-  const NEXT = { 'a tool\'s call': tool, 'more text': more, 'the turn\'s end': { ...RESULT, origin: undefined, uuid: 'b4fba000-0000-4000-8000-000000000009' } };
+  const NEXT = { 'a tool\'s call': tool, 'more text': more, 'a person\'s message': { type: 'user', uuid: 'b4fba000-0000-4000-8000-000000000008', promptSource: 'sdk', timestamp: stamp(5), message: { role: 'user', content: [{ type: 'text', text: 'thank you' }] } },
+    'the turn\'s end': { ...RESULT, origin: undefined, uuid: 'b4fba000-0000-4000-8000-000000000009' } };
   const closes = async (M) => {
     const bad = [];
     for (const [card, lay] of Object.entries(LAID)) for (const [then, rec] of Object.entries(NEXT)) {

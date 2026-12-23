@@ -181,7 +181,7 @@ function searchStep({ backend = 'claude', q = {}, ent, whole, lineBound, read, n
     // THE FEED: the converter's own per-record step, in file order, under the conversion's inputs — the records before L, then L (the
     // cards it MINTED or CHANGED: `touched`), then the records after it until those cards are FROZEN as the whole leaves them (a text
     // record of the same message writes INTO a streaming card — src/message-manager.js, the stream rule: its text REPLACED — until a
-    // person's card stands after it: src/history-pass.js rangeIn's own test), then the results of the calls it made
+    // person's card stands after it: its WORDS are whole then, and a search reads no more; that it is closed later is src/history-pass.js rangeIn's matter), then the results of the calls it made
     const mm = createMessageManager(backend, q.prefix || 'gap', q.threadId ? { threadId: q.threadId } : undefined);
     mm._live = false;
     const form = CT.formOf(mm), textOf = (m) => { try { return CT.cardSearchText(m, form); } catch { return ''; } };

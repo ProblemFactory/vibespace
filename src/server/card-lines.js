@@ -127,6 +127,7 @@ const REKEY_HOLDERS = [
   row('mm', '_shapeDrift', 'cannot', 'a record shape → its DRIFT card ({msgId}: a system card)'),
   row('mm', '_lastHookCard', 'cannot', 'the last HOOK card ({msgId}: a system card)'),
   row('mm', '_openSafetyStop', 'cannot', 'the open SAFETY STOP card ({id}: a system card)'),
+  row('mm', '_openText', 'cannot', 'the text card of an answer still open, the card itself: never a typed message\'s'),
   row('mm', '_initMsgId', 'cannot', 'the INIT card\'s id'),
   row('mm', '_rcOffers', 'cannot', 'the open reset-credit offers: the hub\'s own cards'),
   row('mm', '_lookBack', 'cannot', 'a seed\'s look-back cards: file records above the stamp, keyed by their own records'),

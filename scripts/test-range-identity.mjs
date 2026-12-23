@@ -1075,6 +1075,17 @@ console.log('§22 STAGE 2a — THE CUTS PAST A RANGE\'s END (主开发 r9280 (3)
         `${at}: the whole marks ${wm.length} card(s) before the cut's record (${[...new Set(wm.map((m) => m.rewound))].join(', ')}); its ${now.n} ranges ending before it carry them (${now.marks} marked cards drawn), every card the whole's — RED (stage 1's copy): ${oldMarks} card(s) drawn unmarked`, now.diffs.slice(0, 4));
     }
   }
+  // B-4fba: A PAGE THAT ENDS AT AN OPEN TEXT, a card of a person's role right behind it (a message typed into the running turn): the whole closes that text at the next call, so the page
+  // reads on to it. The pass's own copy hides nothing here: twenty turns on, its window of sixteen cards has let the text go
+  {
+    const c = maker(); c.person('show me the page'); c.said('msg_e4p0000001', text('Here it is: ![the page](shots/page.png)'), 'pic'); c.queued('and the second one?', null, 'midTurn');
+    c.said('msg_e4p0000002', call('toolu_e4p0000001', 'ls shots')); c.result('toolu_e4p0000001', 'page.png'); c.said('msg_e4p0000003', text('There is no second one.'));
+    for (let i = 0; i < 20; i++) { c.person(`later ask ${i}`); c.said(`msg_e4p00001${String(i).padStart(2, '0')}`, text(`later answer ${i}`)); }
+    const L = c.recs.map((r) => J(r)), W = wholeOf(L), end = c.mark.midTurn, OLDSTOP = copyOfSrc('src/history-pass.js', anchored(read('src/history-pass.js'),
+      "  const frozen = () => !mm.messages.some((m) => inRange.has(m.id) && m.status === 'streaming');\n", '  const frozen = () => {\n    const ms = mm.messages; let last = -1;\n    for (let i = ms.length - 1; i >= 0; i--) if (inRange.has(ms[i].id)) { last = i; break; }\n    if (last < 0 || !ms.some((m) => inRange.has(m.id) && m.status === \'streaming\')) return true;\n    for (let i = last + 1; i < ms.length; i++) if (ms[i].role === \'user\' && !(mm._afloat || []).includes(ms[i])) return true;\n    return false;\n  };\n', '§22 the stop at a card of a person\'s role'));   // stale-pins: kept — the red copy's own text
+    const page = (HP) => { const pw = passWith(HP, L, 16), got = cardsOf(HP, pw, 0, end); return { left: !pw.P.mm.messages.some((m) => m.content[0] && String(m.content[0].text).startsWith('Here it is')), open: got.filter((m) => m.role === 'assistant').map((m) => m.status), diffs: compare(wholeIn(W, 0, end), got) }; }, now = page(PASS), old = page(OLDSTOP);
+    ok(end === 2 && now.left && old.left && now.diffs.length === 0 && J(now.open) === J(['complete']) && J(old.open) === J(['streaming']), `a page that ends at an answer's text, a message typed into the turn right behind it: the text is whole and closed, as the whole's — RED (the stop at that message): ${old.open.join(', ')}`, { now, old: old.diffs.slice(0, 2) });
+  }
   // 主开发 r15689: THE REWIND's LINE ON THIS ROAD. Its row says no time: the line wears the time of the last stamped record above it, which a range that starts AT the row knows from
   // its checkpoint alone, and it is its own row's line (`compare` holds neither the time nor the line). A window of two cards: a line the pass still holds full is answered as the pass's
   // own copy (its time right whatever the checkpoint says), so the pass must have let this one go before the range is asked

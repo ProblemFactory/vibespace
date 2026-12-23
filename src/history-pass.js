@@ -414,17 +414,11 @@ function rangeIn(pass, entryAt, a, b, { ceil = null, seededBelow = false } = {})
   const before = new Set(mm.messageIndex.keys());
   for (let k = a; k < b; k++) { const r = fresh(entryAt(k)); if (r) feedS(mm, r); }
   const inRange = new Set([...mm.messageIndex.keys()].filter((id) => !before.has(id)));
-  // THE STEPS AFTER b, as the whole takes them: a range's card stays OPEN to the records after it while it streams and no person's card
-  // stands after it — the next text record may write into it (the stream), a later close may finish it (_finalizeStreaming scans back
-  // to the first person's card). Those records are fed, their own cards not answered, until the range's cards are FROZEN as the whole
+  // THE STEPS AFTER b, as the whole takes them: a range's card stays OPEN to the records after it while it streams: the next text record
+  // may write into it (the stream), and the next text, call or message closes it, whatever card was laid behind it (B-4fba: _openText, src/message-manager.js).
+  // Those records are fed, their own cards not answered, until the range's cards are FROZEN as the whole
   // leaves them; at the file's real end the whole's one end runs. Nothing else past b is read here (a call's far result: below).
-  const frozen = () => {
-    const ms = mm.messages; let last = -1;
-    for (let i = ms.length - 1; i >= 0; i--) if (inRange.has(ms[i].id)) { last = i; break; }
-    if (last < 0 || !ms.some((m) => inRange.has(m.id) && m.status === 'streaming')) return true;
-    for (let i = last + 1; i < ms.length; i++) if (ms[i].role === 'user' && !(mm._afloat || []).includes(ms[i])) return true;
-    return false;
-  };
+  const frozen = () => !mm.messages.some((m) => inRange.has(m.id) && m.status === 'streaming');
   let k = b;
   // 主开发 r9225 (the round's must): the ceiling holds ONLY for a range ending AT or BEFORE it — the page directly above the resident.
   // A jump read past it (the minimap's, a search's, the pages read downward after it: whole=1) feeds on until its cards freeze, as the
