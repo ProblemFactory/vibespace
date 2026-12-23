@@ -108,7 +108,7 @@ console.log('① where the reply goes, with nothing in memory');
   ok(got.every((x) => x.reads === 0) && begun === 0, 'none of them reads a file on the loop, and none begins an index', { begun, on: got.filter((x) => x.reads) });
 
   const b0 = LC.peek().threadIndexes.by.send;
-  const mail = await place(WAITS, 'mail-waits', ROOM, MAIL, { replyTo: `${ROOM}-m2` });
+  const mail = await place(WAITS, 'mail-waits', ROOM, MAIL, { replyTo: `${ROOM}-m3` });   // a plain message: one inside a topic is refused by that copy, for a mail has none
   ok(mail.sent === 1 && LC.peek().threadIndexes.by.send === b0 + 1, 'RED, the index waited for by every kind, as released: a mail\'s answer makes one', { mail, b0 });
   const [empty, rootless] = await Promise.all([
     place(engineWith('left-empty', '    const near = [record];\n', '    if (!ix) return { topic: null };\n    const near = [record];\n'), 'left-empty', ROOM, LARK, { replyTo: `${ROOM}-m2` }),
@@ -128,7 +128,7 @@ console.log('① where the reply goes, with nothing in memory');
 /** an agent that may send by itself here */
 async function direct(w, conv) {
   const s = await w.eng.setReach(A, conv, { principal: AGP, level: 'visible' });
-  const a = await w.eng.setAccess(A, { kind: 'conversation', convId: conv }, [{ principal: AGP, authority: 'send' }]), p = await w.eng.setPolicy(A, conv, 'direct');
+  const p = await w.eng.setPolicy(A, conv, 'direct'), a = await w.eng.setAccess(A, { kind: 'conversation', convId: conv }, [{ principal: AGP, authority: 'send' }]);   // first the mode: under review no agent is given «send»
   if (!(s && s.ok && a && a.ok && p && p.ok)) throw new Error(`SETUP: the agent may not send by itself: ${JSON.stringify([s, a, p])}`);
 }
 const ON = { 'channels.guardOffHours': false };

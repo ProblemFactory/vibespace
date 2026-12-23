@@ -10305,7 +10305,8 @@ function create(deps = {}) {
     const e = adapterFor(rec);
     const sh = agentShareRefusal(rec, e);
     if (sh) return sh;
-    const r = await threadRefresh(adapterId, convId, msg, { by: 'agent', sees: () => stillSees(ctx, adapterId, convId) });
+    const sees = () => stillSees(ctx, adapterId, convId);   // asked inside the walk too, once its waits are over
+    const r = await threadRefresh(adapterId, convId, msg, { by: 'agent', sees });
     // verify r2 (IDENTITY): REACH RE-ASKED after the walk's await — a revoke that landed while the vendor answered
     // leaves the agent the uniform not-found, never the walk's count and the conversation's title
     if (!stillSees(ctx, adapterId, convId)) return ACL.notFound();
