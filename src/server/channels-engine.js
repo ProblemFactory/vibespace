@@ -3629,6 +3629,7 @@ function create(deps = {}) {
   const COUNT_RECORDS = 8000, COUNT_BYTES = 8 * 1024 * 1024;
   const countEars = new Map();   // conversation → the lists of those whose read is out
   const heardCounted = (key, fresh) => { for (const l of countEars.get(key) || []) l.push(...fresh); };
+  const heardMark = (key, at) => { for (const l of countEars.get(key) || []) l.mark = at; };   // a person's mark was written: by `markRead` alone — a listing and a walk set a row's instant too, and are no mark
   const COUNTED_IDS = 20000, logCounted = new Map();   // conversation → the ids of its last count of the log; so many ids in all, the oldest count's out first
   function countedNow(key, ids) {
     logCounted.delete(key);
@@ -3648,8 +3649,9 @@ function create(deps = {}) {
   const unreadPast = (recs, sinceAt, self) => unreadOf(recs, sinceAt, self).length;
   /** The row's count made anew of these records of its log: their number, and their ids kept (`logCounted`). */
   const countOf = (key, recs, sinceAt, self) => { const u = unreadOf(recs, sinceAt, self); countedNow(key, new Set(u.map((r) => String(r.vendorId)))); return u.length; };
-  /** The newest `limit` records of a log, read while the row is listened to: `write(records, meanwhile)` writes them into the row —
-   *  `meanwhile()`, asked in that very step, = those counted since. A log that cannot be read throws «mark-unreadable»: nothing is written. */
+  /** The newest `limit` records of a log, read while the row is listened to: `write(records, meanwhile, marked)` writes them into the row —
+   *  `meanwhile()`, asked in that very step, = those counted since, and `marked()` = the last mark a person's press wrote since (0: none).
+   *  A log that cannot be read throws «mark-unreadable»: nothing is written. */
   async function withCountedTail(adapterId, convId, limit, write) {
     const key = `${adapterId}/${convId}`, heard = [], ears = countEars.get(key) || new Set();
     countEars.set(key, ears.add(heard));
@@ -3666,7 +3668,7 @@ function create(deps = {}) {
       for (const l of ears) if (l !== heard) l.push(...t.records);   // two reads of one log: the one that began first may answer last, without what the other found
       const has = new Set(t.records.map((r) => String(r.vendorId)));
       const others = (list) => { const seen = new Set(has); return list.filter((r) => r && !seen.has(String(r.vendorId)) && seen.add(String(r.vendorId))); };
-      await write(t.records, () => others(heard));
+      await write(t.records, () => others(heard), () => heard.mark || 0);
     } finally { ears.delete(heard); if (!ears.size) countEars.delete(key); }
   }
   /** The row counts again what its log holds past its mark: the account's own message came by push (older ones were read elsewhere), or it is owed.
@@ -3743,6 +3745,7 @@ function create(deps = {}) {
         if (!en) return;
         if (Array.isArray(en.authors)) en.authors = Av.stampSelf(en.authors, self);
         const t = selfAtOf(recs, self);
+        heardCounted(en.key, recs);   // a mark whose read is out may not have met that message
         if (t > (Number(en.readAt) || 0)) { en.readAt = t; en.unread = unreadSince(adapterId, convId, t); }
         const ay = FO.keepAtYou(en.atYouAts, recs, self);
         if (ay.length) { en.atYouAts = ay; en.atYouLast = atYouLastOf(en.atYouLast, recs, self); }
@@ -11980,23 +11983,23 @@ function create(deps = {}) {
   async function markRead(adapterId, convId, at = null) {
     if (!known(adapterId, convId)) return false;
     let changed = false, found = false;
-    const upTo = Number.isFinite(at) ? at : null, stood = Number((store.index.live()[`${adapterId}/${convId}`] || {}).readAt) || 0;
+    const upTo = Number.isFinite(at) ? at : null;
     // B-54e3: the log is read off the loop first — its newest record, or, for a mark up to an instant, the newest that are counted past it
-    await withCountedTail(adapterId, convId, upTo === null ? 1 : COUNT_RECORDS, async (records, meanwhile) => {
+    await withCountedTail(adapterId, convId, upTo === null ? 1 : COUNT_RECORDS, async (records, meanwhile, marked) => {
       const self = selfIdOf({ id: adapterId }), newest = records[records.length - 1];
       await store.index.update(() => {
         const en = store.index.entry(adapterId, convId, { create: false });
         if (!en) return;
         found = true;
         const heard = meanwhile();
-        // the newest record's own instant, also where the mark stood later (a row is born read up to its listing: what was written before that
-        // and is brought after this press is unread) — never back behind a mark written while this one read
-        const stands = Number(en.readAt) || 0, least = newest && stands === stood ? 0 : stands;
-        const stamp = upTo !== null ? upTo : Math.max(newest ? (Number(newest.at) || 0) : 0, least, selfAtOf(heard, self));
+        // the newest record's own instant, also where the mark stood later (a row is born read up to an instant that may be later than all it holds: what
+        // comes from between the two and is brought after this press is unread) — never back behind the last mark another press wrote while this one read, nor an own message sent meanwhile
+        const stamp = upTo !== null ? upTo : Math.max(newest ? (Number(newest.at) || 0) : (Number(en.readAt) || 0), marked(), selfAtOf(heard, self));
         const unread = countOf(en.key, upTo === null ? heard : [...records, ...heard], stamp, self);   // a plain mark: all that was read is read; what came meanwhile is not
         changed = en.readAt !== stamp || en.unread !== unread;
         en.readAt = stamp;
         en.unread = unread;
+        heardMark(en.key, stamp);
       }, { durable: true });
     });
     if (!found) return false;

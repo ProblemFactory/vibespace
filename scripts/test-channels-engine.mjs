@@ -442,7 +442,7 @@ function dayStartClock() {
 {
   const esrc = engineSource(REPO);
   const PRE = anchored(anchored(esrc,
-    "Math.max(newest ? (Number(newest.at) || 0) : 0, least, selfAtOf(heard, self));\n        const unread = countOf(en.key, upTo === null ? heard : [...records, ...heard], stamp, self);",
+    "Math.max(newest ? (Number(newest.at) || 0) : (Number(en.readAt) || 0), marked(), selfAtOf(heard, self));\n        const unread = countOf(en.key, upTo === null ? heard : [...records, ...heard], stamp, self);",
     "now();\n        const unread = unreadPast(store.readTail(adapterId, convId, { limit: COUNT_RECORDS }), stamp, self);", 'the mark of the loop: now(), and the log counted from its tail'),
     "    if (changed) notify([`${adapterId}/${convId}`]);", "    notify([`${adapterId}/${convId}`]);", 'the mark of the loop: told every time');   // B-f32b: the broadcast names the key
   ok(PRE !== esrc && gateOf(/: now\(\);\n\s+const unread = unreadPast\(store\.readTail/.test(PRE)) && verdictOf(/\n    notify\(\[`\$\{adapterId\}\/\$\{convId\}`\]\);/.test(PRE)),
@@ -720,7 +720,7 @@ function dayStartClock() {
 
   // ⑦b NEGATIVE CONTROL — the r2 spelling `Math.max(now(), newest.at)`.
   const esrc = engineSource(REPO);
-  const PRE = esrc.replace("Math.max(newest ? (Number(newest.at) || 0) : 0, least, selfAtOf(heard, self));", "Math.max(now(), Number(newest && newest.at) || 0);");
+  const PRE = esrc.replace("Math.max(newest ? (Number(newest.at) || 0) : (Number(en.readAt) || 0), marked(), selfAtOf(heard, self));", "Math.max(now(), Number(newest && newest.at) || 0);");
   ok(PRE !== esrc, 'NEGATIVE CONTROL setup: the r2 stamp was reconstructed from the shipped bytes');
   const engCopy = patchPath('src/server', 'channels-engine');
   writeCopy(engCopy, PRE);

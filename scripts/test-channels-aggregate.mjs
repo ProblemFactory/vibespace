@@ -838,8 +838,8 @@ async function underQueue(ENGmod, label, event, { n = 12, atMs = 150, delay = nu
   const cached = fs.existsSync(attDir) ? fs.readdirSync(attDir, { recursive: true }).map(String).filter((f) => /^pw/.test(f)) : [];
   ok(ra.ok === false && ra.code === 'account-changed' && cached.length === 0, `remove() under an in-flight attachment fetch: answered '${ra.code}', ${cached.length} cache files under the removed account (r3: five)`, JSON.stringify({ ra, cached }));
   ea.stop();
-  // CONTROL (driven): the r3 ingest writes the page that came back after the remove (its second look, right after the write,
-  // is taken out too: it leaves where the account's record is gone)
+  // CONTROL (driven): the r3 ingest writes the page that came back after the remove. TESTED AS A PAIR: its second look, right after the
+  // write, is taken out too — it leaves where the account's record is gone, so either look alone keeps the row from coming back
   const Mw = mutantCopies('chan-agg-outlive', REPO);
   const cww = closedWorld(Mw, 'pre-r4-write', { engine: [["      if (outlived(rec, e)) { if (freshRecs.length && !removedUnder(rec)) { cut = { ended: true }; complete = false; break; } return { appended, duplicates, anchorMoved: false, complete: false, why: 'account-changed' }; }\n", ''], ["      if (removedUnder(rec, w)) return { appended, duplicates, anchorMoved: false, complete: false, why: 'account-changed' };\n", '']] });
   ok(verdictOf(cww.setup), 'CONTROL setup: the r3 build\'s ingest (no outlived guard) is reconstructed', cww.missing);
