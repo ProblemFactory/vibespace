@@ -35,6 +35,7 @@
 //   THE WRAPPER ASKS AFTER A FAILED READ TOO (2026-12-23, 主开发 r15989): its yes and the silence after it (⑲), a closed attempt (㉓), a yes not saved (㉕);
 //   ㉕c the yes is given once; ㉘ the verb unread, «never sent», a second press: one yes; ㉙ the hub away: nothing sent, told to the next page and in the dialog;
 //   ㉚ (round 563) a restart between two presses: the first wrapper wakes after the second press went out, by either account record: one yes
+//   ㉛ (r16210) a restart, then the limit resets by itself: the wrapper wakes past it and its read fails: no yes
 // In-process: the real engine over a scratch data/, a stub conversation whose wrapper takes the verb (nothing reaches a vendor).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1110,7 +1111,7 @@ ok(h29.judged.judged === 'not-landed' && h29.judged.open && h29.judged.goes === 
 const KEPT = "  _pressWords.push({ key, text, i18n });\n";
 const x29t = await awayRun(MUT.load(ENG, anchored(ESRC, KEPT, '', 'told once, to whoever is there'), 'rct-29-nobody'));
 ok(x29t.told === 0, 'RED CONTROL (told once, to whoever is there): nobody was, and the person never hears — red', x29t);
-const x29r = await awayRun(MUT.load(ENG, anchored(ESRC, '  try { if (asks) reopenRevivedReadFirst(session, payload.idempotencyKey); answerReadBeforePress(', '  try { answerReadBeforePress(', 'the guess stands'), 'rct-29-guess'), { within: true });
+const x29r = await awayRun(MUT.load(ENG, anchored(ESRC, '  try { if (asks) reopenRevivedReadFirst(session, payload.idempotencyKey, { readFailed: true }); answerReadBeforePress(', '  try { answerReadBeforePress(', 'the guess stands'), 'rct-29-guess'), { within: true });
 ok(x29r.goes === '' && !x29r.open, 'RED CONTROL (the start\'s guess stands over the ask): the wrapper is not answered though the hub is there — red', x29r);
 // round 563: «it may have been spent» waits for a page as well — three presses with nobody there, one listener, a bound
 const wordsRun = async (engine) => {
@@ -1171,5 +1172,28 @@ ok(x30.behind.kept && x30.behind.goes === 'true,true' && x30.twin.kept && x30.tw
 const engRecord = MUT.load(ENG, anchored(ESRC, NEWER, NEWER.replace('resetCreditTryFor(t.key)', '_resetCreditTries.get(t.key)'), 'asked of the account record alone'), 'rct-30-record');
 const x30r = { behind: await newerRun(engRecord), twin: await newerRun(engRecord, { twin: true }) };
 ok(x30r.behind.goes === 'true' && x30r.twin.goes === 'true,true', 'RED CONTROL (asked of the account record alone, not of the sign-in): two yes again under the second record — red', x30r);
+
+console.log('㉛ (r16210, money) A RESTART, THEN THE LIMIT RESETS BY ITSELF: the wrapper wakes after that and its read fails — no yes for a limit nobody saw');
+/** as ㉚, with NO second press: the first press lies unread, the hub restarts inside the wait, and nothing reads the account. `late` = the wrapper wakes past the limit its press was made
+ *  for; `read` = its read succeeds then, and states the next limit */
+const pastRun = async (engine, { late = true, read = false } = {}) => {
+  const R = Math.floor(Date.now() / 1000) + 660, w = world({ engine, session: true }), H = inHand(), out = {};
+  try {
+    door(w, w.session, R).read(); H.go(1000); await w.call('POST', PRESS); const [key] = keysOf(w);
+    H.go(20_000); const v = world({ engine, root: w.root, session: true }), t = v.eng._resetCreditTries.get(v.A), D = door(v, v.session, late ? R + 7 * 86400 : R);
+    out.back = [t.outcome, t.goAt || 0, t.resetsAtSec === R].join(); H.go(late ? 13 * 60_000 : 5 * 60_000); out.past = Date.now() >= R * 1000;
+    const n = v.notices.length; if (read) D.push(key); else D.ask(key);
+    out.goes = goesOf(v).join(); if (!out.goes) D.answer(key, nothingSent('no-verdict'));
+    out.end = t.outcome; out.why = t.skipWhy || null; out.told = v.notices.slice(n).filter((x) => /^Reset credit/.test(x)).map((x) => (/the limit this dialog showed has moved since it opened/.test(x) ? 'moved' : /did not answer the conversation in time, so nothing was sent and no credit was used/.test(x) ? 'not answered' : x)).join('|');
+    return out;
+  } finally { H.off(); }
+};
+const p31 = { late: await pastRun(engMod), read: await pastRun(engMod, { read: true }), inside: await pastRun(engMod, { late: false }) };
+console.log(`    facts: ${JSON.stringify(p31)}`);
+ok(p31.late.back === 'unknown,0,true' && p31.late.past && p31.late.goes === '' && p31.late.end === 'skipped' && p31.late.told === 'not answered', 'the limit that press was made for has reset by itself, the wrapper\'s read fails and it asks: NO yes — its own «no verdict» ends the press, and the person reads that nothing was sent', p31.late);
+ok(p31.read.past && p31.read.goes === 'false' && p31.read.why === 'window-moved' && p31.read.told === 'moved', '…a read that succeeds there is judged by the table as before: no, and the person reads that the limit has moved', p31.read);
+ok(!p31.inside.past && p31.inside.goes === 'true', '…and before that limit resets, a failed read still gets its yes', p31.inside);
+const x31 = await pastRun(MUT.load(ENG, anchored(ESRC, '  if (readFailed && Number(t.resetsAtSec) > 0 && Date.now() >= Number(t.resetsAtSec) * 1000) {', '  if (false) {', 'the limit not asked for'), 'rct-31-limit'));
+ok(x31.past && x31.goes === 'true', 'RED CONTROL (the limit not asked for, as before): a credit goes out on the next limit, which nobody was shown — red', x31);
 
 report();

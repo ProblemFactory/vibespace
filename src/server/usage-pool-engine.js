@@ -8366,7 +8366,7 @@ function silentReadFirst(t) { return !!(t && t.outcome === 'unknown' && t.sentGu
  *  the ack window would else admit a second press over a consume about to go out: reproduced), the boot's charge stands (the
  *  ledger never under-counts; a later send charges nothing twice), the outcome comes from the wrapper (sent / skipped) within
  *  the ack window re-armed here. Only the attempt's own conversation (the key's wrapper) re-opens it. → t | null */
-function reopenRevivedReadFirst(session, idemKey) {
+function reopenRevivedReadFirst(session, idemKey, { readFailed = false } = {}) {
   const t = resetCreditTryByAnswer({ idempotencyKey: idemKey }, null, null);
   if (!revivedReadFirstWaiting(t)) return null;
   const sid = (session && session._webuiId) || '?';
@@ -8379,6 +8379,9 @@ function reopenRevivedReadFirst(session, idemKey) {
   // and the account was free for the newer one; the old record stays on file behind it, or beside it under a second account record of the same
   // login. Re-opened for a wrapper that woke late it got a yes too: two requests for one limit. A reading alone, with no newer press, refuses nothing
   if (resetCreditTryFor(t.key) !== t) { console.log(`[reset-credit] ${sid}: a read before the consume for the press revived unknown at the restart (key ${String(idemKey).slice(0, 8)}…) came after a newer press on this sign-in — not re-opened, no go`); return null; }
+  // (r16210 — money) ITS LIMIT HAS GONE BY, and its read FAILED: a credit never goes on a limit the person did not see. A read that succeeds still opens it:
+  // the table sees the window it states and says that it moved. A failed one sees nothing, and the table would let it go on the count the dialog showed
+  if (readFailed && Number(t.resetsAtSec) > 0 && Date.now() >= Number(t.resetsAtSec) * 1000) { console.log(`[reset-credit] ${sid}: the read before the consume for the press revived unknown at the restart (key ${String(idemKey).slice(0, 8)}…) failed, and the limit that press was made for has reset since — not re-opened, no go`); return null; }
   const now = Date.now();
   t.pressedAt = t.pressedAt || t.at; t.at = now; t.reopenedAt = now;
   t.outcome = null; t.outcomeAt = 0; t.sentAt = 0; t.settled = null;
@@ -8470,7 +8473,8 @@ function answerReadBeforePress(session, idemKey, snap, readError = null, asks = 
   const given = !!t && (Number(t.goAt) > 0 || !!t.sentAt), other = !!(t && t.sid && session && t.sid !== session._webuiId);
   if (!t || t.sentAt || t.outcome || given || other) {
     // …said to whoever asks — but for a press a restart revived and nothing re-opened: its go is on file (the last life may not have handed it
-    // over), or a newer press stands (round 563). The wrapper's own «no verdict» then ends it, where «answered» would hold it (reopenRevivedReadFirst)
+    // over), a newer press stands (round 563), or its read failed past its own limit (r16210). The wrapper's own «no verdict» then ends it, where
+    // «answered» would hold it (reopenRevivedReadFirst)
     const told = asks && !(t && !other && t.revivedAt && t.outcome === 'unknown');
     const why = given || other ? 'answered' : 'closed';
     console.log(`[reset-credit] ${sid}: a read before the consume for an attempt that is ${!t ? 'not tracked' : other ? `another conversation's (${t.sid})` : t.sentAt ? 'sent already' : t.outcome ? 'already ' + t.outcome : 'told to go already'} (key ${String(idemKey).slice(0, 8)}…) — ${told ? `told not to consume (${why})` : 'no verdict written'}`);
@@ -9113,7 +9117,7 @@ function recordCodexQuotaSignal(session, payload, rec = null, { asOf = null } = 
       // press a restart revived; an older one goes on to its consume on the count shown (within its own minute, r15968); SAID here
       if (payload.beforeReset === true && typeof payload.idempotencyKey === 'string' && payload.idempotencyKey) {
         const asks = payload.asks === true;
-        try { if (asks) reopenRevivedReadFirst(session, payload.idempotencyKey); answerReadBeforePress(session, payload.idempotencyKey, null, String(payload.error || 'no rateLimits in the read before the consume'), asks); } catch (e) { console.warn(`[reset-credit] ${session._webuiId}: the failed read before the consume could not be answered (${(e && e.code) || 'threw'}) — its wrapper waits for no word and sends nothing`); }
+        try { if (asks) reopenRevivedReadFirst(session, payload.idempotencyKey, { readFailed: true }); answerReadBeforePress(session, payload.idempotencyKey, null, String(payload.error || 'no rateLimits in the read before the consume'), asks); } catch (e) { console.warn(`[reset-credit] ${session._webuiId}: the failed read before the consume could not be answered (${(e && e.code) || 'threw'}) — its wrapper waits for no word and sends nothing`); }
       }
       // …and a hold waiting on THIS session's post-reset re-read hears that it
       // FAILED (r4) — not merely that it is late: the pool keeps the account on
