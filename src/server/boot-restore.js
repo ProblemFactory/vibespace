@@ -556,8 +556,8 @@ function idRecapture() {
 }
 const recaptureIds = idRecapture();
 // B-7e2d's follow (主开发 r15077): THE THREAD OF A PROGRAM THAT ENDED IS LET GO. A Codex terminal on a paired machine adopts its thread A
-// from its device; this hub restarts (or the attach's loopback dies with a code of its own), the device ends that CLI, and the wrapper
-// attaches again with the same config: the device opens its command anew under the same conversation. THE COMMAND ITSELF TELLS whose thread the new program can be: a
+// from its device; its program ends, and the device opens a command anew under the same conversation (never a terminal that comes back: since
+// B-fb3d it attaches to the program its machine holds, answered `existing`). THE COMMAND ITSELF TELLS whose thread the new program can be: a
 // terminal started as a resume names A in it and keeps A; any other starts a thread of its own at its first prompt, and A is not it —
 // kept, the hub showed A for a terminal that ran B, a resume of A opened this terminal, and B stood as an outside row. No count of opens
 // and no saved field: a conversation that adopted before this rule, or whose hub ended between the open and the write, is judged the

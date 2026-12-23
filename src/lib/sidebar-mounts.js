@@ -20,7 +20,7 @@ import { dialAddressPicker, dialStateText, dialHistoryText, dialStateShort, gene
 import { openExitAccessDialog, exitSummaryText, exitGranted, lastRunText, agentUpgradeText, unitCureSteps } from './exit-access-dialog.js'; // lane-pairing ⑥: "Who can use it" 
 import { openExitRunsDialog } from './exit-runs-dialog.js'; // lane exit-see-whole: the machine's command list, ONE click from its row (the icon + the last-run line)
 import { UI_ICONS } from './icons.js';
-import { pushRowState, driveFateText, remountToastText, remountRefusalText } from './mount-page-verdicts.js'; // B-1754's follow (r5954 (a)): a push row's state, PURE
+import { pushRowState, driveFateText, awayTerminalsText, terminalsEndText, askingText, unpairedText, remountToastText, remountRefusalText } from './mount-page-verdicts.js'; // B-1754's follow (r5954 (a)): a push row's state, PURE
 import { needLine, needDoorButton, pairDoor, settingsDoor } from './need-line.js'; // lane ui-needs-a-button: a need sentence carries its door on its line // lane host-stale-dialer: the second-dialer line's warning glyph
 import { keyFileWords } from './key-file-words.js'; // lane key-file-law-stores: .mounts-key cannot open a row's secret ⇒ the row says restore
 import { platformLabel } from '../exit-shell.js'; // lane-exit-run-output E1: the device's stated platform on its row (its shell follows it: Windows ⇒ cmd.exe)
@@ -202,6 +202,18 @@ function secondDialerLine(dh) {
     copy.onclick = (e) => { e.stopPropagation(); copyText(dh.recipe); showToast(tr('Copied — run it on that machine')); };
     line.appendChild(copy);
   }
+  return line;
+}
+
+/** B-fb3d (主开发 r15441 3 b): a paired machine that cannot keep a terminal's program when its link drops says so on its row, with the command for
+ *  THAT system to copy where its package manager is one this hub knows (`d` = the /api/hosts row's `terminalsEnd`: the hub's own words, src/dtach-fact.js).
+ *  The person runs it there: VibeSpace installs no program of another maker on a person's machine. null = nothing to say */
+function terminalsEndLine(d) {
+  const words = terminalsEndText(d, tr);
+  if (!words) return null;
+  const copy = async () => { const ok = await copyText(d.command); showToast(ok === false ? tr('Could not copy — select the commands and copy them') : tr('Copied — run it on that machine'), ok === false ? { type: 'error' } : undefined); };
+  const line = needLine({ words, tone: 'info', cls: 'mounts-path mounts-terminals-end', doors: d.command ? [{ label: tr('Copy the command'), kind: 'secondary', door: 'dtach-copy', title: d.command, run: copy }] : [] });
+  if (d.command) { const c = document.createElement('code'); c.className = 'agents-mach-runtime-line'; c.textContent = d.command; line.querySelector('.need-words').append(' ', c); }
   return line;
 }
 
@@ -1524,13 +1536,15 @@ export function installSidebarMounts(Sidebar) {
           // B-dfaf's cure round (r6092 (e)): the unpair removes this hub's drives on a Windows machine (net use /delete /y closes the files open there) — said before
           const winDrives = (this._machineMountsData || []).filter((x) => x.hostId === h.id && x.dir === 'push' && x.method === 'net-use' && /^[A-Z]:$/.test(String(x.mountpoint || ''))).map((x) => x.mountpoint);
           const ok = await showConfirmDialog(isDial
-            ? { title: tr('Unpair "{id}"?', { id: h.name }), message: tr('Its dial token is revoked; re-pairing mints a new one. Its mounted folders here are unmounted. An agent of this release then removes its own start and stops, with what it runs.') + (winDrives.length ? ' ' + tr('The drives this hub mapped on it ({drives}) are removed there only where that machine still names this hub’s exact address for them — any file open on them is closed; any other drive is left, and the toast after the Unpair says so.', { drives: winDrives.join(', ') }) : ''), confirmText: tr('Unpair'), danger: true }
+            ? { title: tr('Unpair "{id}"?', { id: h.name }), message: [tr('Its dial token is revoked; re-pairing mints a new one. Its mounted folders here are unmounted. An agent of this release then removes its own start and stops, with what it runs.'), awayTerminalsText(h, tr), winDrives.length ? tr('The drives this hub mapped on it ({drives}) are removed there only where that machine still names this hub’s exact address for them — any file open on them is closed; any other drive is left, and the toast after the Unpair says so.', { drives: winDrives.join(', ') }) : ''].filter(Boolean).join(' '), confirmText: tr('Unpair'), danger: true }
             : { title: `Remove "${h.name}"?`, message: 'Only the registry entry goes away — nothing on the remote machine is touched.', confirmText: 'Remove', danger: true });
           // verify-r6 U1: a refused / failed removal is SAID (the api() throw was unguarded — the click did nothing, silently)
           if (ok) {
+            const words = isDial ? askingText(h, tr) : '', asking = words ? showToast(words, { pinned: true }) : null;   // r15243: the asking alone may take 15 s; it goes when the answer is here
             // B-dfaf's cure round (its fresh read's S3): each mount's machine side that was not plain is said (the answer's machineSides)
-            try { const gone = await api(`/api/hosts/${h.id}`, { method: 'DELETE' }); if (isDial) { const fates = ((gone && gone.machineSides) || []).map((x) => driveFateText(x.side, x.drive, tr)).filter(Boolean); showToast(fates.length ? `${tr('Unpaired.')} ${fates.join(' ')}` : tr('Unpaired')); } }
+            try { const gone = await api(`/api/hosts/${h.id}`, { method: 'DELETE' }); if (isDial) { const fates = ((gone && gone.machineSides) || []).map((x) => driveFateText(x.side, x.drive, tr)).filter(Boolean); showToast(unpairedText(gone, h.name, fates, tr)); } }
             catch (e) { showToast(tr('Could not remove "{name}" — {why}', { name: h.name, why: e && e.code === 'hosts-unread' ? hostsHeldWords() : e && e.code === 'tokens_unread' ? thrownText(e) : (e && e.message) || tr('server unreachable') }), { type: 'error' }); }   // 主开发 01:20Z (5); B-f276 family unit 1: the folder links held, worded by code
+            finally { asking?.remove(); }
           }
         }, 'mounts-icon-danger'),
       );
@@ -1593,6 +1607,7 @@ export function installSidebarMounts(Sidebar) {
         // B-43ba road (i) (r10421 (5)(a)): the unit's steps one press away, in the house fold (plain-words techFold, «Details»)
         { const cs = unitCureSteps(h); const more = cs ? techFold(cs.split('\n'), { summary: 'details', mono: true }) : null; if (more) row.appendChild(more); }
         if (h.dialHealth) row.appendChild(secondDialerLine(h.dialHealth)); // lane host-stale-dialer (B-6136)
+        { const te = terminalsEndLine(h.terminalsEnd); if (te) row.appendChild(te); }   // B-fb3d: what its agent said of dtach there, kept while it is away
       }
       // Surface a FAILED probe in the row itself (real report: red dot with
       // no visible reason — the error lived only in the dot's hover tooltip,

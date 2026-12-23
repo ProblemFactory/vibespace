@@ -9,6 +9,8 @@
 //   `--setup ffmpeg`          the agent's own lookup; none passes ⇒ the pinned row fetched now (unelevated); then looked at again
 //   `--setup mac[,sharing]`   the screen helper read (its Screen Recording row added), the Settings panes opened for the person's
 //                             switch (+ Sharing when asked; the Command Line Tools' installer when there is no helper)
+//   `--setup terminals`       can this machine keep a terminal's program when its link drops (row B-fb3d: dtach, src/dtach-fact.js): one line
+//                             where it cannot, with the command a person may run; nothing at all where it can. IT INSTALLS NOTHING
 // One line per need, met (✓) or not (✗ + where its door is). Exit 0 = all met, 4 = some not — the installer says it and the
 // pairing STAYS done (law 3: a «no» never fails the pairing), 2 = a word it does not know, 3 = no plan for this machine.
 const fs = require('fs');
@@ -47,7 +49,7 @@ function setupNeeds(argv) {
     const lines = []; let unmet = 0;
     // the installer's own marks: a Windows console decodes a child's bytes in its OEM code page, so ASCII there (OK / x / ->)
     const W = process.platform === 'win32', OK = W ? 'OK' : '✓', NO = W ? 'x' : '✗', GO = W ? '->' : '→';
-    if (!want.length || want.some((w) => !['ffmpeg', 'mac', 'sharing'].includes(w))) { fs.writeSync(2, '✗ --setup: ffmpeg, mac, sharing\n'); process.exit(2); }
+    if (!want.length || want.some((w) => !['ffmpeg', 'mac', 'sharing', 'terminals'].includes(w))) { fs.writeSync(2, '✗ --setup: ffmpeg, mac, sharing, terminals\n'); process.exit(2); }
     // this machine's own screen source (its platform = createScreen's default, this process's) — a one-shot, never the daemon's
     const screen = () => require('./stream-screen.js').createScreen({ spawn: cpS.spawn, execFile: cpS.execFile });
     if (want.includes('ffmpeg')) {
@@ -66,6 +68,10 @@ function setupNeeds(argv) {
         }
       }
     }
+    if (want.includes('terminals')) {
+      const words = require('../dtach-fact.js').installerLine(await require('../machine-probes.js').dtachFact());
+      if (words) { lines.push(`${GO} terminals: ${words}`); unmet++; }
+    }
     if (want.includes('mac') || want.includes('sharing')) {
       if (process.platform !== 'darwin') { lines.push('✗ the Mac setup is a Mac\'s'); unmet++; }
       else {
@@ -80,7 +86,7 @@ function setupNeeds(argv) {
         if (want.includes('sharing')) { await open('sharing', 'General › Sharing (turn on Screen Sharing; it listens on the local network)'); unmet++; }
       }
     }
-    fs.writeSync(1, lines.join('\n') + '\n');
+    if (lines.length) fs.writeSync(1, lines.join('\n') + '\n');
     process.exit(unmet ? 4 : 0);
   })().catch((e) => { fs.writeSync(2, `✗ the setup stopped: ${e.message} — the pairing is done; each need has its door in the machine's windows\n`); process.exit(4); });
 }

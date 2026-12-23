@@ -14,9 +14,10 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { execFileSync, execSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { endDaemonsAndWait, scratchDir } from './scratch.mjs';
+import { endDaemonsAndWait, scratchDir, REHOMED, anchored } from './scratch.mjs';
 import { endAgent, endId, idOf, PI } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
 import { agentdBundle, buildPlan, stampPlugin } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -161,6 +162,176 @@ console.log('— daemon death fires onExit on open session handles (attach self-
   while (!exited && Date.now() - t0 < 5000) await sleep(100);
   check('mux death fired onExit on the pty handle (reattach path can heal)', verdictOf(exited), '');
   dm3.stop();
+}
+
+// ── A PAIRED MACHINE'S TERMINAL OUTLIVES ITS LINK (row B-fb3d, 主开发 r15048): the product's own holder texts (src/spawn/dial-hold.js)
+// through a REAL agent, its real pty and the REAL dtach — what scripts/test-dial-terminal-hold.mjs proves over a stand-in holder. One start;
+// the connection dropped, then the agent itself killed and a new one started: the same program, by pid and birth; what is typed after
+// reaches it, Ctrl+\ and Ctrl+Z included (-E -z: neither key is dtach's); the start line sent a second time attaches; the end asked for by
+// its record ends it. AND THE THREAD (B-7e2d met, 主开发 r15109): in the window that started it the agent finds the held CLI's own thread
+// below its pty, through the holder; a way back goes out without the conversation's id, and the agent says «not held», never «none».
+// AND THE AGENT'S OWN UPDATE, its real update on the local road (主开发 r15437; the dialled road's signed verdict is not walked here): the bundle streamed and landed, the successor started, the old agent's exit
+console.log('— B-fb3d: a held terminal outlives the link and the agent; its start line ran once; its end is asked by record —');
+{
+  const hasDtach = (() => { try { execSync('command -v dtach', { stdio: 'ignore' }); return true; } catch { return false; } })();
+  check('the scene: dtach is on this machine (a machine without it runs the line unheld — the fast suite\'s leg)', hasDtach);
+  if (hasDtach) {
+    const HOLD = require('../src/spawn/dial-hold.js'), PI = require('../src/proc-identity.js');
+    const sid = `heldterm-${process.pid}`, HOME = path.join(tmp, 'held-home'), S = `/tmp/vs-${sid}`, mark = path.join(HOME, '.vibespace/hold', sid), ran = path.join(HOME, 'ran');
+    fs.mkdirSync(HOME, { recursive: true });
+    // a run that ends between a start and its end (a throw; a stop, where this suite makes it its exit) leaves no held program: at the exit, before this root goes,
+    // each one on record there is ended by its own birth (its holder ends with it) and its socket taken away — every id of these scenes carries this run's pid
+    process.prependListener('exit', () => { const at = path.join(HOME, '.vibespace/hold'); let ids = []; try { ids = fs.readdirSync(at); } catch { return; }
+      for (const s of ids.filter((x) => x.endsWith(`-${process.pid}`))) { try { const [pid, birth, boot] = fs.readFileSync(path.join(at, s, 'p'), 'utf8').split('\n'); endId(PI.identityFromToken(Number(pid), birth, boot), 'SIGKILL'); fs.rmSync(`/tmp/vs-${s}`, { force: true }); } catch { } } });
+    // the held program: a raw terminal that says what it is given, by its bytes — this node under a codex's name (never a real one), holding
+    // a planted rollout open below the agent's own home, as that CLI does
+    if (!REHOMED && !['/tmp/', '/var/tmp/'].some((t) => os.homedir().startsWith(t))) throw new Error('this suite was not re-homed — nothing is planted in a person\'s home');
+    const conv = `heldconv-${process.pid}`, TID = 'fb3d0000-0000-4000-8000-000000000001', day = path.join(os.homedir(), '.codex/sessions/2026/12/21'), roll = path.join(day, `rollout-2026-12-21T09-00-01-${TID}.jsonl`);
+    fs.mkdirSync(day, { recursive: true }); fs.writeFileSync(roll, JSON.stringify({ type: 'session_meta', payload: { id: TID, cwd: HOME, timestamp: '2026-12-21T09:00:00Z', source: 'cli' } }) + '\n');
+    const bin = path.join(tmp, 'held-bin'), codex = path.join(bin, 'codex'); fs.mkdirSync(bin); fs.symlinkSync(process.execPath, codex);
+    const prog = path.join(tmp, 'held.cjs');
+    fs.writeFileSync(prog, `require('fs').openSync(${JSON.stringify(roll)}, 'r'); require('fs').appendFileSync(${JSON.stringify(ran)}, process.pid + '\\n'); process.stdin.setRawMode(true); console.log('HELD_UP'); process.stdin.on('data', (d) => console.log('GOT_' + d.toString('hex')));`);
+    const command = `exec '${codex}' '${prog}'`, by = { by: 'system:test' };
+    const until = async (f, looks = 120) => { for (let i = 0; i < looks; i++) { if (f()) return true; await sleep(50); } return !!f(); };
+    const ranOf = () => { try { return fs.readFileSync(ran, 'utf8').trim().split('\n'); } catch { return []; } };
+    const open = async (m, spec) => { const h = await m.openSession({ ...spec, sid: conv, cols: 80, rows: 24, cwd: HOME, env: { HOME } }), o = { h, out: '', code: null }; h.onData = (b) => { o.out += b.toString('utf-8'); }; o.ready = await h.ready; h.onExit = (c) => { o.code = c; }; return o; };
+    /** a key typed until the program says it has it: what is typed before the holder's client took the terminal reaches nobody */
+    const typed = (o, key, hex) => until(() => { if (new RegExp(`GOT_[0-9a-f]*${hex}`).test(o.out)) return true; o.h.write(key); return false; });
+    const dmA = new DeviceManager({ dataDir, bundlePath: bundle, version, log: () => {} });
+    const a = await open(dmA, HOLD.startSpec({ sid, conversationId: '', command }));
+    const up = await until(() => a.out.includes('HELD_UP') && fs.existsSync(path.join(mark, 'p')));
+    const pid = Number(ranOf()[0]) || 0, id0 = pid ? PI.identityOf(pid) : null;
+    check('one start: the program is up, its own pid on record', up && !!id0 && fs.readFileSync(path.join(mark, 'p'), 'utf8').split('\n')[0] === String(pid), JSON.stringify({ out: a.out.slice(-200), pid }));
+    // beside it the REAL dtach's master, which alone tells a living socket from one whose holder died: by pid and birth
+    const rec = (() => { try { return fs.readFileSync(path.join(mark, 'p'), 'utf8').split('\n'); } catch { return []; } })(), master = Number(rec[3]) || 0, masterLine = (() => { try { return fs.readFileSync(`/proc/${master}/cmdline`, 'latin1').split('\0'); } catch { return []; } })();
+    check('and its holder\'s: the fourth and fifth line are the real dtach master\'s pid and birth, the program\'s own parent', master > 1 && /(^|\/)dtach$/.test(masterLine[0] || '') && masterLine.includes(S) && rec[4] === PI.startTokenOf(master).token, JSON.stringify({ rec: rec.slice(0, 5), masterLine: masterLine.slice(0, 4) }));
+    const own = await dmA.codexOwnThread(conv);
+    check('the held CLI\'s own thread is found below the pty that started it, through the holder (B-7e2d\'s question, by the conversation\'s id alone)', !!own && own.state === 'own' && own.threadId === TID && a.ready.existing === undefined, JSON.stringify(own));
+    const beside = PI.identityOf(a.ready.pid); dmA.stop(); await until(() => PI.aliveIdentity(beside) !== true);   // the agent ended what ran on that pty: the shell beside the holder's client
+    const afterDrop = !!id0 && PI.aliveIdentity(id0) === true;
+    const agent = endAgent(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state'), 'SIGKILL'); await until(() => !fs.existsSync(`/proc/${agent.target}`));   // the agent's own end (an update, its service's restart): by its birth record
+    check('the connection dropped, then the agent itself ended: the same program lives, by pid and birth', afterDrop && !!beside && agent.ok === true && !!id0 && PI.aliveIdentity(id0) === true);
+    const dmB = new DeviceManager({ dataDir, bundlePath: bundle, version, log: () => {} });
+    const b = await open(dmB, { ...HOLD.againSpec({ sid }), kept: HOLD.HELD_WORD });
+    const keys = await typed(b, 'a', '61') && await typed(b, '\x1c', '1c') && await typed(b, '\x1a', '1a'), later = await dmB.codexOwnThread(conv);
+    check('the way back answers `existing` at the holder\'s own word, and the agent holds nothing under the conversation\'s id for it: «not held», never «none»', b.ready.existing === true && !!later && later.state === 'not-held', JSON.stringify({ ready: b.ready, later }));
+    const c = await open(dmB, HOLD.startSpec({ sid, conversationId: '', command }));
+    const second = await typed(c, 'b', '62');
+    check('a new agent, the way back: what is typed reaches it, Ctrl+\\ and Ctrl+Z too, and the start line sent a second time attaches — the program was started ONCE', keys && second && ranOf().length === 1 && b.code === null, JSON.stringify({ b: b.out.slice(-200), c: c.out.slice(-200), ran: ranOf() }));
+    const st = HOLD.stopSpec({ sid }), r = await dmB.runCmd(st.cmd, [...st.args], { timeoutMs: 20000, env: { HOME }, ...by }), ans = HOLD.parseStop(r && r.stdout);
+    const ended = await until(() => !!id0 && PI.aliveIdentity(id0) !== true && b.code !== null && c.code !== null);
+    check('the end asked for by its record: ENDED, the program gone, both windows over by the holder\'s own word (75), its mark and its socket gone', !!ans && ans.answer === 'ENDED' && ended && b.code === HOLD.EXIT_ENDED && c.code === HOLD.EXIT_ENDED && !fs.existsSync(mark) && !fs.existsSync(S), JSON.stringify({ ans, stdout: String(r && r.stdout).slice(-200), b: b.code, c: c.code }));
+    const gone = await dmB.openSession({ ...HOLD.againSpec({ sid }), kept: HOLD.HELD_WORD, sid: conv, cols: 80, rows: 24, cwd: HOME, env: { HOME } }), why = await gone.ready.then((r) => ({ answered: r }), (e) => ({ code: e.code, word: e.word }));
+    check('a way back whose holder is gone is never answered `existing`: it ends by name, with the holder\'s own word (75), and starts nothing', why.code === 'holder-gone' && why.word === HOLD.EXIT_ENDED && ranOf().length === 1, JSON.stringify(why));
+    dmB.stop();
+
+    // THE AGENT'S REAL UPDATE ON THE LOCAL ROAD, no kill in it: an OLDER agent on a root of its own holds the window; this hub's client meets another version,
+    // streams its bundle, and the agent lands it, lets its address go, starts its successor and exits (src/agentd/reexec.js handOver).
+    // THE RED COPY stands beside it on the same agent: the very same program by the start of before the hold (the line run in the agent's
+    // own pty, no holder) — asked the same question after the same update, it is gone
+    const rootWas = process.env.VIBESPACE_AGENTD_ROOT, rootU = path.join(tmp, 'held-update'), dataU = path.join(tmp, 'data-update'), OLDER = '2.369.1', olderBundle = path.join(tmp, 'agentd-older.js');
+    const sidU = `heldup-${process.pid}`, markU = path.join(HOME, '.vibespace/hold', sidU), inState = (f) => { try { return fs.readFileSync(path.join(rootU, 'state', f), 'utf8'); } catch { return ''; } };
+    const agentId = () => { try { const b = JSON.parse(inState('agentd.birth')); return PI.identityFromToken(Number(b.pid), String(b.start), String(b.boot || '')); } catch { return null; } };
+    await agentdBundle({ version: OLDER, outfile: olderBundle }); fs.mkdirSync(dataU);
+    process.env.VIBESPACE_AGENTD_ROOT = rootU;
+    let dmOld = null, dmNew = null, heldId = null, unheldId = null;   // ended below on every road, a throw's too
+    try {
+      dmOld = new DeviceManager({ dataDir: dataU, bundlePath: olderBundle, version: OLDER, log: () => {} });
+      const d = await open(dmOld, HOLD.startSpec({ sid: sidU, conversationId: '', command })), upU = await until(() => d.out.includes('HELD_UP') && ranOf().length === 2 && fs.existsSync(path.join(markU, 'p')));
+      const unheld = await open(dmOld, { cmd: 'sh', args: ['-lc', command] }), upR = await until(() => unheld.out.includes('HELD_UP') && ranOf().length === 3);
+      heldId = upU ? PI.identityOf(Number(ranOf()[1])) : null; unheldId = upR ? PI.identityOf(Number(ranOf()[2])) : null;
+      const before = agentId(), lives = (id) => !!id && PI.aliveIdentity(id) === true;
+      check('the scene: an older agent runs, one held program and the same one unheld under it', lives(heldId) && lives(unheldId) && lives(before), JSON.stringify({ out: d.out.slice(-200), ran: ranOf() }));
+      dmNew = new DeviceManager({ dataDir: dataU, bundlePath: bundle, version, log: () => {} });   // the older one is not stopped before this link stands: a stop would end both windows itself
+      const link = await dmNew.connect(), after = agentId(), log = inState('agentd.log');
+      const oldGone = await until(() => !!before && PI.aliveIdentity(before) !== true);
+      check('the agent\'s real update on the local road: landed, its successor started, another process at the shipped version, the old one gone', link.info.daemonVersion === version && verdictOf(/upgrade to [\d.]+ landed — re-exec/.test(log)) && verdictOf(/starting the successor/.test(log)) && !!after && !!before && String(after.pid) !== String(before.pid) && lives(after) && oldGone, log.split('\n').filter((l) => /upgrade|hand-over|starting/.test(l)).join('\n    '));
+      const cut = await until(() => d.code !== null && unheld.code !== null && !lives(unheldId));
+      check('RED CONTROL: started without the holder, as before this row, the same program is gone after that very update', cut && !!unheldId && !lives(unheldId), JSON.stringify({ code: unheld.code, unheld: unheldId }));
+      check('over it the held program lives, the same pid and birth, though its window\'s link was cut', d.code !== null && lives(heldId), JSON.stringify({ code: d.code, held: heldId }));
+      const e = await open(dmNew, { ...HOLD.againSpec({ sid: sidU }), kept: HOLD.HELD_WORD }), reached = await typed(e, 'k', '6b');
+      check('the way back through the updated agent: `existing`, what is typed reaches the program, and its start line ran once', e.ready.existing === true && reached && ranOf().length === 3, JSON.stringify({ ready: e.ready, out: e.out.slice(-200), ran: ranOf() }));
+      const su = HOLD.stopSpec({ sid: sidU }), ru = await dmNew.runCmd(su.cmd, [...su.args], { timeoutMs: 20000, env: { HOME }, ...by }), au = HOLD.parseStop(ru && ru.stdout);
+      check('and its end asked for by its record through the updated agent: ENDED', !!au && au.answer === 'ENDED' && await until(() => !!heldId && !lives(heldId)), JSON.stringify(au));
+    } finally {
+      for (const m of [dmOld, dmNew]) { try { m?.stop(); } catch { } }
+      endAgent(path.join(rootU, 'state'), 'SIGTERM'); for (const id of [heldId, unheldId]) endId(id, 'SIGKILL');   // by birth: what has ended is not signalled; the holder ends with its program
+      process.env.VIBESPACE_AGENTD_ROOT = rootWas;
+    }
+
+    // WHAT AN AGENT LEAVES OPEN (主开发 r15737). node-pty's end of a terminal carries no close-on-exec: what the agent starts after it keeps that
+    // terminal open, so an agent that went without ending its terminals left the window's client on one nobody reads (docs/kb-bugfix-invariants.md,
+    // the dead bridge). Four scenes and beside each its red copy, judged by what lives:
+    // (a) the agent's update ends its terminals, held clients and unheld programs alike; (b) a drop while the window reads nothing ends the
+    // client too, though a later window keeps its terminal open; (c) an agent KILLED could end nothing: the way back ends the client it left, by its birth; (v) a successor that does not
+    // start: nothing is ended, the agent stays and its windows go on
+    console.log('— B-fb3d: an agent that leaves ends the terminals it holds; what a killed one left, the way back ends —');
+    const talk = path.join(tmp, 'talk.cjs'), rd = (f) => { try { return fs.readFileSync(f, 'latin1'); } catch { return ''; } }, n = (f) => Number(rd(f + '.n')) || 0, lives = (id) => !!id && PI.aliveIdentity(id) === true;
+    fs.writeFileSync(talk, `const fs = require('fs'), f = process.argv[2]; fs.writeFileSync(f + '.pid', String(process.pid)); let n = 0; process.stdin.setRawMode(true); fs.writeSync(1, 'HELD_UP\\n');
+process.stdin.on('data', (d) => { fs.writeSync(1, 'GOT_' + d.toString('hex') + '\\n'); if (d.includes(66)) setInterval(() => { for (let i = 0; i < 40; i++) fs.writeSync(1, 'L' + (++n) + ' ' + '.'.repeat(200) + '\\n'); fs.writeFileSync(f + '.t', String(n)); fs.renameSync(f + '.t', f + '.n'); }, 5); });`);
+    const clientOf = (pid) => { const kid = rd(`/proc/${pid}/task/${pid}/children`).trim().split(/\s+/).find((p) => rd(`/proc/${p}/comm`).trim() === 'dtach'); return kid ? PI.identityOf(Number(kid)) : null; };
+    const older = fs.readFileSync(olderBundle, 'utf8'), copyOf = (name, text) => { const f = path.join(tmp, name + '.js'); fs.writeFileSync(f, text); return f; };
+    let rooms = 0;
+    /** one agent on a root of its own: `fn` gets its hub and a way to make another; every process found is ended by its birth */
+    const room = async (first, v, fn) => { const tag = 'left-' + (++rooms), root = path.join(tmp, tag), data = path.join(tmp, tag + '-data'), hubs = [], found = []; fs.mkdirSync(data); process.env.VIBESPACE_AGENTD_ROOT = root;
+      const hub = (b, ver) => { const m = new DeviceManager({ dataDir: data, bundlePath: b, version: ver, log: () => {} }); hubs.push(m); return m; };
+      const win = async (m, spec) => { const h = await m.openSession({ ...spec, cols: 80, rows: 24, cwd: HOME, env: { HOME } }), w = { h, out: '', last: 0, code: null, reads: true };
+        h.onData = (b) => { const t = b.toString('utf8'); w.out = (w.out + t).slice(-4000); for (const x of t.matchAll(/L(\d+) /g)) w.last = Math.max(w.last, Number(x[1])); if (spec.manualCredit && w.reads) h.credit(b.length); }; w.ready = await h.ready; h.onExit = (c) => { w.code = c; }; return w; };
+      const up = async (m, k, unheld, more) => { const f = path.join(HOME, tag + k), sid = `${tag}${k}-${process.pid}`, line = `exec '${process.execPath}' '${talk}' '${f}'`, w = await win(m, { ...(unheld ? { cmd: 'sh', args: ['-lc', line] } : HOLD.startSpec({ sid, conversationId: '', command: line })), ...more });
+        w.f = f; w.sid = sid; await until(() => w.out.includes('HELD_UP') && (unheld || (fs.existsSync(path.join(HOME, '.vibespace/hold', w.sid, 'p')) && !!clientOf(w.ready.pid)))); w.prog = PI.identityOf(Number(rd(f + '.pid')) || 0); w.client = unheld ? null : clientOf(w.ready.pid); found.push(w.prog, w.client); return w; };
+      const busy = (w) => { w.h.write('B'); return until(() => w.last > 400); };
+      const agent = () => { try { const b = JSON.parse(rd(path.join(root, 'state/agentd.birth'))); return PI.identityFromToken(Number(b.pid), String(b.start), String(b.boot || '')); } catch { return null; } };
+      /** the way back, and whether it shows what the program writes from here on */
+      const back = async (m, w, spec = HOLD.againSpec({ sid: w.sid })) => { const at = n(w.f), e = await win(m, { ...spec, kept: HOLD.HELD_WORD }); e.shows = await until(() => e.last > at + 400); found.push(clientOf(e.ready.pid)); return e; };
+      try { return await fn({ root, hub, m: hub(first, v), up, busy, agent, back }); }
+      finally { for (const m of hubs) { try { m.stop(); } catch { } } endAgent(path.join(root, 'state'), 'SIGTERM'); for (const id of found) endId(id, 'SIGKILL'); process.env.VIBESPACE_AGENTD_ROOT = rootWas; } };
+
+    const update = (first) => room(first, OLDER, async ({ hub, m, up, busy, agent, back }) => {
+      const p = await up(m, 'p'), u = await up(m, 'u', true), was = agent(), scene = await busy(p) && lives(p.client) && lives(u.prog) && lives(was), next = hub(bundle, version), link = await next.connect();
+      const updated = link.info.daemonVersion === version && await until(() => !lives(was)), client = await until(() => !lives(p.client), 40) ? 'gone' : 'left', unheld = await until(() => !lives(u.prog), 40) ? 'gone' : 'left', at = n(p.f), writes = await until(() => n(p.f) > at + 2000);
+      await until(() => p.code !== null && u.code !== null, 40); return { scene, updated, held: lives(p.prog), client, unheld, writes, codes: [p.code, u.code], shows: (await back(next, p)).shows }; });
+    const a1 = await update(olderBundle);
+    check('(a) the agent\'s update, a held program writing and an unheld one beside it: the old window\'s client is gone and so is the unheld program, the held one writes on with no window, and the way back shows it', a1.scene && a1.updated && a1.held && a1.client === 'gone' && a1.unheld === 'gone' && a1.writes && a1.shows, JSON.stringify(a1));
+    const a0 = await update(copyOf('agentd-older-leaves', anchored(older, /TERMS\d*\.endAll\(\)/, 'null', 'an exit that ends no terminal', { count: 2 })));
+    check('RED (an agent that leaves without ending its terminals, a copy): after the same update the client and the unheld program are left', a0.scene && a0.updated && a0.client === 'left' && a0.unheld === 'left', JSON.stringify(a0));
+    // …and neither end is told as a program's own: each window meets a lost link (-1) and asks the way back what became of it
+    check('(a) both windows meet a lost link, no exit of a program', a1.codes.join() === '-1,-1', JSON.stringify(a1.codes));
+    const a2 = await update(copyOf('agentd-older-tells', anchored(anchored(older, /if \(!TERMS\d*\.leaving\)(?=\s*mux\d*\.control\(\{ op: ["']session-exit["'])/, '', 'an exit told by an agent that leaves'), /\bwaitMs = 400\b/, 'waitMs = 8000', 'time enough to hear it')));
+    check('RED (a leaving agent that tells it, a copy): a window reads its program as over', a2.scene && a2.updated && a2.codes.some((c) => c !== -1 && c !== null), JSON.stringify(a2));
+
+    const drop = (first) => room(first, version, async ({ hub, m, up, busy, back }) => {
+      const p = await up(m, 'p', false, { manualCredit: true }), q = await up(m, 'q'), scene = await busy(p) && lives(p.client) && lives(q.client); p.reads = false; let last = -1, same = 0; const full = await until(() => { const now = n(p.f); same = now === last ? same + 1 : 0; last = now; return same >= 10; });
+      m.stop(); const client = await until(() => !lives(p.client), 40) ? 'gone' : 'left', at = n(p.f), writes = await until(() => n(p.f) > at + 2000);
+      return { scene, full, held: lives(p.prog), client, writes, shows: (await back(hub(bundle, version), p)).shows }; });
+    const b1 = await drop(bundle);
+    check('(b) the link drops while the window reads nothing (its terminal paused): the client is gone, the held program writes on, and the way back shows it', b1.scene && b1.full && b1.held && b1.client === 'gone' && b1.writes && b1.shows, JSON.stringify(b1));
+
+    const b0 = await drop(copyOf('agentd-drop-unread', anchored(fs.readFileSync(bundle, 'utf8'), /\bs\d*\.out\.end\(\);/, '', 'a paused terminal not read on as it is ended')));
+    check('RED (not read on as it is ended, a copy): the client is left, in a write that nobody takes', b0.scene && b0.full && b0.client === 'left', JSON.stringify(b0));
+
+    const killed = (spec) => room(bundle, version, async ({ root, hub, m, up, busy, agent, back }) => {
+      const p = await up(m, 'p'), q = await up(m, 'q'), was = agent(), scene = await busy(p) && lives(q.client); endAgent(path.join(root, 'state'), 'SIGKILL'); const over = await until(() => !lives(was)); m.stop(); await sleep(500);
+      const left = lives(p.client), e = await back(hub(bundle, version), p, spec && spec(p.sid)); return { scene, over, left, held: lives(p.prog), client: lives(p.client) ? 'left' : 'gone', shows: e.shows, existing: e.ready.existing === true }; });
+    const c1 = await killed();
+    check('(c) an agent KILLED with a later window open leaves the first one\'s client: the way back ends it, by its birth, and shows what the program writes', c1.scene && c1.over && c1.left && c1.held && c1.client === 'gone' && c1.shows && c1.existing, JSON.stringify(c1));
+    const c0 = await killed((sid) => { const s = HOLD.againSpec({ sid }); return { ...s, args: s.args.map((x) => (x === HOLD._texts.AGAIN ? anchored(x, 'vs_hold_left; vs_hold_state; ', 'LU=; ', 'a way back that ends no client') : x)) }; });
+    check('RED (a way back that ends no client, a copy): the client is still there', c0.scene && c0.over && c0.left && c0.client === 'left', JSON.stringify(c0));
+
+    // (v) the agent runs from a node of its own, taken away before the update: its successor cannot start
+    const stayNode = path.join(tmp, 'stay-node'); fs.copyFileSync(fs.realpathSync(process.execPath), stayNode); fs.chmodSync(stayNode, 0o755);
+    const stays = (first) => room(first, OLDER, async ({ root, hub, m, up, agent }) => {
+      const { spawn } = await import('node:child_process'), own = root + '-node'; fs.linkSync(stayNode, own); m._ensureLocalToken();
+      spawn(own, [first], { detached: true, stdio: 'ignore', env: { ...process.env, VIBESPACE_AGENTD_ROOT: root } }).unref(); await until(() => fs.existsSync(path.join(root, 'state/agentd.sock')) && !!agent());
+      const p = await up(m, 'p'), u = await up(m, 'u', true), was = agent(), scene = lives(p.client) && lives(u.prog) && lives(was); fs.unlinkSync(own);
+      const next = hub(bundle, version); next.connect().catch(() => {}); const said = await until(() => rd(path.join(root, 'state/agentd.log')).includes('upgrade hand-over: the successor did not start') || !lives(was), 200);
+      const typedIn = async (w) => { w.out = ''; w.h.write('k'); return until(() => w.out.includes('GOT_6b'), 40); };
+      const agentLeft = await until(() => !lives(was), 20);   // a leaving agent has 400 ms for its terminals
+      return { scene, said, agent: !agentLeft, client: lives(p.client), unheld: lives(u.prog), codes: [p.code, u.code], typed: lives(was) ? [await typedIn(p), await typedIn(u)] : null }; });
+    const v1 = await stays(olderBundle);
+    check('(v) an update whose successor does not start: the same agent stays, nothing is ended, and what is typed reaches the held program and the unheld one in their own windows', v1.scene && v1.said && v1.agent && v1.client && v1.unheld && v1.codes.every((x) => x === null) && !!v1.typed && v1.typed.every(Boolean), JSON.stringify(v1));
+    const v0 = await stays(copyOf('agentd-older-early', anchored(older, /(\n\s*)let started = false;(\s*try \{\s*started = spawnNext\(\) !== false;)/, '$1exit(0); return;$1let started = false;$2', 'an exit before the start is asked')));
+    check('RED (an agent that leaves before it asks for the start, a copy): that agent and the unheld program are gone', v0.scene && !v0.agent && !v0.unheld, JSON.stringify(v0));
+  }
 }
 
 // ── THE DAEMON IS A SECOND HOLDER OF THE SERVER ENV (2026-09-14, the P0b

@@ -165,7 +165,7 @@ All of this is about Linux. macOS was not measured; no such failure is known the
 
 ### Updating
 
-In VibeSpace, press **⚙ → Update VibeSpace…**: it pulls, installs and builds the new version, and restarts the server where something starts it again: the systemd user unit, `./run.sh`, the Kubernetes pod. A server you started by hand (`npm start`) is left running, and you restart it yourself. Agent sessions survive the restart (dtach), and the page reconnects. A restart on its own never updates VibeSpace (since 2.369.397).
+In VibeSpace, press **⚙ → Update VibeSpace…**: it pulls, installs and builds the new version, and restarts the server where something starts it again: the systemd user unit, `./run.sh`, the Kubernetes pod. A server you started by hand (`npm start`) is left running, and you restart it yourself. Sessions keep running through the restart (dtach), except terminals on a paired machine that were started without dtach, and the page reconnects. A restart on its own never updates VibeSpace (since 2.369.397).
 
 Or re-run the install command, or update by hand:
 ```bash

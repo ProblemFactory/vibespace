@@ -70,6 +70,24 @@ let spawnedAt = 0;
 // longest rung (30 s) until the hub answers anything else. Only the attach's 7 — an ssh child's code is the remote's own.
 const VAULT_WAIT_EXIT = 7;
 const ATTACH_CHILD = [cmd, ...args].some((a) => /vibespace-agentd-attach/.test(String(a)));
+// THE PAIRED MACHINE'S WAITS (B-fb3d, 主开发 r15048): on that machine dtach holds the terminal's program (src/spawn/dial-hold.js), so a lost
+// link, a machine not dialed in, a hub that does not answer and an attach that ended any other way are waited out — 1, 2, 5, 10, 30 s,
+// never counted, as the chat's wrapper does: the program lives there. What stays counted: the hub refusing this session's sign-in (6), an
+// ssh child's any code. 0 is the window's end.
+const HUB_REFUSED_EXIT = 6;
+const NO_ROAD_WORDS = 'this window has no connection to its program';
+const ATTACH_WAITS = {
+  5: 'VibeSpace is not answering',
+  8: 'the connection to the machine was lost',
+  9: 'the machine is not connected — waiting for it',
+};
+// WHETHER THE START WAS SENT: the attach's codes that say nothing reached the machine (src/agentd/attach-cli.js PTY_EXIT; 4 = its hello was
+// refused; 255 = this wrapper's own word that it could not start the attach). Any other end, a signal's too, counts as sent — and a start
+// that was sent is never sent again (a turn nobody typed)
+const NOTHING_SENT = [4, 5, 6, 7, 9, 255];
+let startSent = false;
+let lastWaitLine = '';   // the same words again are not written again: a wait of days leaves a few lines, not thousands
+if (REMOTE_RETRY) delete process.env.VIBESPACE_REMOTE_ATTEMPT;   // this window's own count alone: one inherited from the hub's environment is another's
 
 // Spawn child with PTY
 let child;
@@ -116,6 +134,7 @@ function onChildData(data) {
   // stderr diagnostics are pty data; the reset lives in onChildExit, gated on
   // the child having LIVED (uptime), which bytes can't fake.
   try { process.stdout.write(data); } catch {}
+  lastWaitLine = '';
   buffer = (buffer + data).slice(-MAX_BUFFER);
   if (!writeTimer) writeTimer = setTimeout(persistBuffer, 2000);
 }
@@ -136,8 +155,9 @@ process.on('SIGWINCH', () => {
 
 // Child exit → persist final buffer and exit. Remote terminals with a
 // NON-zero exit (ssh dropped / network died) respawn instead — the remote
-// dtach -A reattaches the surviving CLI. Clean exit 0 = the session really
-// ended (user exited the shell/CLI remotely).
+// dtach -A reattaches the surviving CLI (a paired machine: the attach's own
+// road back, `dtach -a`). Clean exit 0 = the session really ended (user
+// exited the shell/CLI remotely).
 // node-pty's onExit carries {exitCode, signal}: a signal death is exitCode 0
 // + signal N (a NUMBER, 0 = none) — reading only exitCode made a killed CLI
 // look like a clean exit (B-3052). The name is what the meta records.
@@ -153,19 +173,27 @@ function onChildExit({ exitCode, signal }) {
   childExit = { code: exitCode ?? null, signal: sigName };
   log(`Child exited with code ${exitCode} signal ${sigName}`);
   const vaultWait = REMOTE_RETRY && ATTACH_CHILD && exitCode === VAULT_WAIT_EXIT;
-  if (REMOTE_RETRY && exitCode !== 0 && (vaultWait || totalAttempts < 120)) {
+  const attachKilled = ATTACH_CHILD && !!sigName;   // a signal's end reads exitCode 0: the attach died, not the program it reached
+  const nothingSent = ATTACH_CHILD && !attachKilled && NOTHING_SENT.includes(exitCode);
+  const roadWait = REMOTE_RETRY && ATTACH_CHILD && !vaultWait && (attachKilled || (exitCode !== 0 && exitCode !== HUB_REFUSED_EXIT)) ? (!attachKilled && ATTACH_WAITS[exitCode]) || NO_ROAD_WORDS : '';
+  if (ATTACH_CHILD && !nothingSent) startSent = true;
+  if (REMOTE_RETRY && (exitCode !== 0 || attachKilled) && (vaultWait || roadWait || totalAttempts < 120)) {
     // a child that survived a while = the link genuinely worked — restart the
-    // DELAY ladder (but never the monotonic attempt cap)
-    if (Date.now() - spawnedAt > 30000) retries = 0;
+    // DELAY ladder (but never the monotonic attempt cap). An attach that never
+    // reached its machine proves nothing by its age: the hub's own connect may take most of a minute
+    if (Date.now() - spawnedAt > 30000 && !(roadWait && nothingSent)) retries = 0;
     if (vaultWait) retries = Math.max(retries, 5);   // parked at the 30 s rung; NOT counted (a wait, not a failure)
+    else if (roadWait) retries++;                    // climbs; NOT counted
     else { retries++; totalAttempts++; }
-    // Mark the respawned child as a RECONNECT: a dial-terminal's device pty is
-    // LIVE (killed with the link — not the dtach reattach shape), so the
-    // respawn opens a brand-new CLI; attach-cli reads this to print an honest
-    // new-session marker instead of silently impersonating a continuation.
-    process.env.VIBESPACE_REMOTE_ATTEMPT = String(retries);
+    // What the respawned attach may send (attach-cli.js, THE START LINE IS SENT ONCE): «0» = nothing was sent yet, it may start;
+    // anything else = it only attaches to the program its machine still holds
+    process.env.VIBESPACE_REMOTE_ATTEMPT = ATTACH_CHILD && !startSent ? '0' : String(retries);
     const delay = [1000, 2000, 5000, 10000, 30000][Math.min(4, retries - 1)];
-    try { process.stdout.write(vaultWait ? `\r\n\x1b[33m[vibespace] waiting for the vault to be unlocked — retrying in ${Math.round(delay / 1000)}s… (the owner has been told: For you names what is waiting on it; Unlock… at the top of this instance's page)\x1b[0m\r\n` : `\r\n\x1b[33m[vibespace] connection lost — reconnecting in ${Math.round(delay / 1000)}s (attempt ${retries})…\x1b[0m\r\n`); } catch {}
+    if (roadWait) {
+      const line = `${roadWait}, ${delay >= 30000 ? 'trying again every 30s' : `next try in ${Math.round(delay / 1000)}s`}…`;
+      if (line !== lastWaitLine) { try { process.stdout.write(`\r\n\x1b[33m[vibespace] ${line}\x1b[0m\r\n`); } catch {} }
+      lastWaitLine = line;
+    } else try { process.stdout.write(vaultWait ? `\r\n\x1b[33m[vibespace] waiting for the vault to be unlocked — retrying in ${Math.round(delay / 1000)}s… (the owner has been told: For you names what is waiting on it; Unlock… at the top of this instance's page)\x1b[0m\r\n` : `\r\n\x1b[33m[vibespace] connection lost — reconnecting in ${Math.round(delay / 1000)}s (attempt ${retries})…\x1b[0m\r\n`); } catch {}
     setTimeout(() => {
       try { spawnChild(); } catch (err) {
         log(`respawn failed: ${err.message}`);

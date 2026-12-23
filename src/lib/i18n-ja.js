@@ -2984,7 +2984,7 @@ export default {
   "Install {name}": "{name} をインストール",
   "Log in to {name}": "{name} にログイン",
   "Starting update…": "更新を開始しています…",
-  "Sessions keep running (dtach) — the page reloads by itself when the new version is up.": "セッションは継続します（dtach）——新バージョンが起動するとページは自動的にリロードされます。",
+  "Sessions keep running, except terminals on a paired machine that were started without dtach — the page reloads by itself when the new version is up.": "セッションは継続します（ペアリング済みマシンで dtach なしに開始したターミナルを除く）——新バージョンが起動するとページは自動的にリロードされます。",
   "Updated to v{v} — reloading…": "v{v} に更新しました——リロード中…",
   "Update failed (exit {code}) — see the log below": "更新に失敗しました（exit {code}）——下のログを確認",
   "Already up to date (v{v})": "すでに最新です（v{v}）",
@@ -3651,6 +3651,10 @@ export default {
   "Mounted again.": "再マウントしました。",
   "Unmounted here.": "ここでマウントを解除しました。",
   "This hub does not hold the removed mount’s tunnel on that machine now, so another mount may use its address; nothing was removed on drive {drive} there. If it is the removed mount’s, its link no longer opens anything: remove it there (net use {drive} /delete).": "この hub は今、外したマウントのそのマシン上のトンネルを持っていないため、別のマウントがそのアドレスを使っているかもしれません。ドライブ {drive} では何も外していません。外したマウントのものなら、そのリンクではもう何も開けません。マシン側で外してください（net use {drive} /delete）。",
+  "This machine is not connected now: a program in a terminal there may still run.": "このマシンは現在接続されていません。ターミナルで実行中のプログラムは動き続けている可能性があります。",
+  "\"{name}\" was paired again while its old pairing was being removed: the new pairing stays.": "「{name}」の古いペアリングを解除している間に、もう一度ペアリングされました。新しいペアリングはそのまま残ります。",
+  "Asking {name} to end its programs…": "{name} にプログラムの終了を求めています…",
+  "Not every program in a terminal there was confirmed ended: some may still run on that machine.": "そのマシンのターミナルに、終了を確認できなかったプログラムがあります。まだ動いている可能性があります。",
   "Unpaired.": "ペアリングを解除しました。",
   "The drives this hub mapped on it ({drives}) are removed there only where that machine still names this hub’s exact address for them — any file open on them is closed; any other drive is left, and the toast after the Unpair says so.": "この hub がそこに割り当てたドライブ（{drives}）は、そのマシンがまだこの hub の正確なアドレスを示している場合にだけ、そこで外されます。そのドライブで開いているファイルはすべて閉じられます。それ以外のドライブは残り、ペアリング解除後の通知でそう伝えます。",
   "a drive whose letter is not known here": "ここではドライブ文字が分からないドライブ",
@@ -15246,6 +15250,9 @@ export default {
   "Usage of {machine} is not being recorded — its Hub automation asks first": "{machine} の使用量は記録されていません — Hub 自動化が先に確認を求めています",
   "The device agent on {machine} waits for an update — its Hub automation asks first": "{machine} のデバイスエージェントは更新を待っています — Hub 自動化が先に確認を求めています",
   "Asked by {by} — its last act: {summary}. Refused {count} time(s), the last at {last}. Nothing waits on it — each later act is refused at once and counted here, never a new card.": "依頼元 {by} — 最後の操作：{summary}。{count} 回拒否、最後は {last}。待っている操作はありません — 以後の操作はすぐに拒否されてここで数えられ、新しいカードは出ません。",
+  "A program from a closed terminal may still be running on {machine}. VibeSpace wants to end it; this machine's Hub automation asks first.": "閉じたターミナルのプログラムが {machine} でまだ動いている可能性があります。VibeSpace はそれを終了しようとしていますが、このマシンの Hub 自動化が先に確認を求めています。", // row B-fb3d: the end of a program a closed terminal left on a paired machine
+  "Asked by {by} — its last act: {summary}. Refused {count} time(s), the last at {last}. The program's end waits for your answer — each later act is refused at once and counted here, never a new card.": "依頼元 {by} — 最後の操作：{summary}。{count} 回拒否、最後は {last}。このプログラムの終了はあなたの返答を待っています — 以後の操作はすぐに拒否されてここで数えられ、新しいカードは出ません。",
+  "The last one asked about ran in the terminal {name}.": "最後に確認を求めたプログラムは、ターミナル {name} で動いていました。",
   "To let {by} act on {machine}, set its Hub automation to Always allow (open this notice: Machines → {machine} → Who can use it). Until then each of its acts is refused at once and counted here; ✓ hides this for a day.": "{by} に {machine} で操作させるには、Hub 自動化を常に許可にしてください（この通知を開く：マシン → {machine} → 使える会話）。それまでは操作のたびにすぐ拒否され、ここで数えられます。✓ で 1 日非表示になります。",
   "Usage of {machine} for {month} is held — the usage ledger file {shard} is out of shape": "{machine} の {month} の使用量は保留中です — 使用量台帳ファイル {shard} が異常です",
   "What happens now: VibeSpace is removing the repeated rows in the background (the first copy of each is kept — the Usage window's totals do not change). If that brings the file back in shape, recording resumes and this notice closes; if not, this notice says what happened.": "これから：VibeSpace がバックグラウンドで重複行を削除しています（各行の最初のコピーを保持 — 使用量ウィンドウの合計は変わりません）。それでファイルが正常に戻れば記録は再開し、この通知は閉じます。戻らなければ、何が起きたかをこの通知でお知らせします。",
@@ -18113,7 +18120,7 @@ export default {
   "What must be done after": "あとでやること",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
   "One thing that may happen by itself": "自動で起きるかもしれないこと",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
   "Every running conversation stops. A reply being written at that moment is cut off where it is. Everything already written stays in its history.": "実行中の会話はすべて止まります。その瞬間に書かれている返信はそこで切れます。すでに書かれた内容は履歴に残ります。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
-  "Terminals close for good. A terminal cannot be resumed and its earlier output is not shown again; a new one must be opened.": "ターミナルは完全に閉じます。ターミナルは再開できず、以前の出力も再び表示されません。新しく開く必要があります。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "Terminals on this pod close for good. A terminal cannot be resumed and its earlier output is not shown again; a new one must be opened.": "この pod のターミナルは完全に閉じます。ターミナルは再開できず、以前の出力も再び表示されません。新しく開く必要があります。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
   "Background tasks running at that moment end and are marked interrupted. They are not run again by themselves.": "その瞬間に実行中のバックグラウンドタスクは終了し、中断として記録されます。自動で再実行されることはありません。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
   "A one-time schedule whose time falls inside the restart is reported as missed. It is not run.": "再起動中に時刻が来る一回限りの予定は、見送りとして報告されます。実行はされません。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
   "A conversation set to auto-continue when a usage limit resets loses that setting.": "使用量の上限がリセットされたら自動で続けるよう設定した会話は、その設定を失います。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
@@ -18124,7 +18131,8 @@ export default {
   "Every file in the home folder, every conversation's history, settings, layouts, and what the vault holds.": "ホームフォルダーのすべてのファイル、すべての会話の履歴、設定、レイアウト、そして保管庫の中身。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
   "VibeSpace's own version: an update made with “Update VibeSpace…” stays.": "VibeSpace 自体のバージョン：「VibeSpace を更新…」で行った更新は残ります。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
   "The sign-in to this page.": "このページへのサインイン。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
-  "A conversation running on a paired machine keeps running there. After the restart it shows as stopped; Resume joins the same running conversation.": "ペアリング済みのマシンで実行中の会話は、そこで実行を続けます。再起動後は停止中と表示されます。「再開」で同じ実行中の会話につながります。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "A chat running on a paired machine keeps running there. After the restart it shows as stopped; Resume joins the same running chat.": "ペアリング済みのマシンで実行中のチャットは、そこで実行を続けます。再起動後は停止中と表示されます。「再開」で同じ実行中のチャットにつながります。",   // row B-fb3d (主开发 r15441): the pod update's cost dialog
+  "A terminal on a paired machine is kept where that machine has dtach and the terminal runs Claude Code or a resumed conversation. Any other terminal there is lost.": "ペアリング済みのマシンのターミナルは、そのマシンに dtach があり、ターミナルで Claude Code または再開した会話が動いている場合に残ります。そこにあるその他のターミナルは失われます。",   // row B-fb3d (主开发 r15441): the pod update's cost dialog
   "An agent browser's sign-ins stay: its profile is kept in the home folder. A browser set not to keep its state starts empty.": "エージェントブラウザーのサインインは残ります。プロファイルはホームフォルダーに保存されています。状態を残さない設定のブラウザーは空の状態で始まります。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
   "Services set to stay up start again. One that needs the vault waits for the unlock.": "起動し続ける設定のサービスは再び起動します。保管庫が必要なものはロック解除を待ちます。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
   "Scheduled jobs run at their next time.": "予定されたジョブは次の時刻に実行されます。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
@@ -18165,7 +18173,7 @@ export default {
   "the hub started less than two hours ago": "ハブの起動から 2 時間たっていません",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
   "This pod's update is due. It restarts by itself the first time nothing has run and nobody has used it for 2 hours. It is not quiet now: {why}.": "この pod の更新は期限を過ぎています。何も実行されず、誰も使っていない状態が 2 時間続いた最初の時点で、自動的に再起動します。いまは静かではありません：{why}。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r8207 (2) / (9))
   "it has been watched for less than two hours": "見守りを始めてから 2 時間たっていません",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r8207 (2) / (9))
-  "This pod's update is due. It waits while {name} is open on its own terminal screen, where its work cannot be seen. End that conversation, or update now.": "この pod の更新は期限を過ぎています。{name} が自分のターミナル画面で開いていて、その作業が見えないため、更新は待機しています。その会話を終了するか、今すぐ更新してください。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r8242)
+  "This pod's update is due. It waits while {name} is open on its own terminal screen, where its work cannot be seen. End it, or update now.": "この pod の更新は期限を過ぎています。{name} が自分のターミナル画面で開いていて、その作業が見えないため、更新は待機しています。それを終了するか、今すぐ更新してください。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r8242)
   "Update now…": "今すぐ更新…",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r8242)
   "a conversation is open on its own terminal screen": "会話が自分のターミナル画面で開いています",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r8242)
   "This pod's update is due. It waits while a program runs in the terminal {name}. Let it finish, or update now.": "この pod の更新は期限を過ぎています。ターミナル {name} でプログラムが実行中のため、更新は待機しています。終わるのを待つか、今すぐ更新してください。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r8259)
@@ -18193,6 +18201,7 @@ export default {
   "VibeSpace is restarting for the update. This page reconnects by itself when the restart is over, usually in about {m} minutes. A restart already on its way cannot be called back.": "VibeSpace は更新のために再起動しています。再起動が終わると、このページは自動で再接続します。通常は約 {m} 分です。すでに始まった再起動は取り消せません。",   // row B-079b K6 (lane card-door-in-chat; U4's round, 主开发 r7114 (3)): the «gone» and the road's words, true in each variant
   "The restart may be starting. If it does, this page reconnects by itself when it is over.": "再起動が始まっているかもしれません。始まった場合、終わるとこのページは自動で再接続します。",   // row B-079b K6 (lane card-door-in-chat; U4's round, 主开发 r7114 (3)): the «gone» and the road's words, true in each variant
   "The choice could not be confirmed. It may still take effect.": "この選択を確認できませんでした。まだ反映される可能性があります。",   // row B-079b K6 (lane card-door-in-chat; K6's cure, 主开发 r7137): a strip press with no answer in its bound
+  "This server could not read or clear its own record of a terminal on {machine}. The cause is this server’s disk, not {machine}: nothing was opened or ended there. Retry in a moment.": "このサーバーは、{machine} のターミナルについての自分の記録を読み取れないか、消せませんでした。原因はこのサーバーのディスクで、{machine} ではありません。そこでは何も開かれず、何も終了していません。しばらくしてからもう一度お試しください。",
   "Not resumed: pid {pid} on {machine} may still be writing this conversation — on {machine}, «ps -p {pid} -o args» shows what it is, and if it is this conversation's agent CLI, «kill {pid}» ends it. Then press Resume again. If it is another program, leave it: Resume is admitted once that pid is gone.": "再開していません：{machine} の pid {pid} がまだこの会話を書き込んでいる可能性があります — {machine} で «ps -p {pid} -o args» を実行すると正体がわかります。この会話のエージェント CLI なら «kill {pid}» で終了します。その後、もう一度「再開」を押してください。別のプログラムなら、そのままにしてください：その pid がなくなれば「再開」は受け付けられます。",   // B-0bd4 U1 (lane bl-chat-c, r6722 (i)): the writer sweep refuses a resume beside an unproven writer
   'No stop was sent to «{name}» on {machine}: its start could not be read — if it still runs there, end it on that machine.': '{machine} の「{name}」に停止は送られていません：起動を読み取れませんでした — まだそこで動いているなら、そのマシンで終了してください。',   // B-0bd4 U1 (lane bl-chat-c): a stop refused — its birth not read
   "No stop was sent to «{name}» on {machine}: the start of pid {pid} differs from the recorded one (it may be another program now) — if it still runs there, end it on that machine.": '{machine} の「{name}」に停止は送られていません：pid {pid} の起動が記録と異なります（いまは別のプログラムかもしれません） — まだそこで動いているなら、そのマシンで終了してください。',   // B-0bd4 U1 follow (lane bl-chat-c, r7364 / r7511): a stop refused — the start of that pid read and differing
@@ -19298,4 +19307,6 @@ export default {
   "Nothing was ended: the list did not say yet when this process started on {machine}, so it cannot be told from another program that has its number now. The list is being read again, which can take a minute: try again then. If this still comes back, end it on that machine.": "何も終了していません：{machine} でこのプロセスが始まった時刻がまだ一覧になく、その番号を今持っている別のプログラムと区別できません。一覧を読み直しています（1分ほどかかることがあります）。その後でもう一度お試しください。それでも同じ表示が出る場合は、そのマシンで終了してください。",
   "Nothing was ended: the VibeSpace agent on {machine} is too old to say when a process started. Update the agent, then try again.": "何も終了していません：{machine} の VibeSpace エージェントは古すぎてプロセスの開始時刻を伝えません。エージェントを更新してから、もう一度お試しください。",
   "It had already ended": "すでに終了していました",
+  "Terminals on this machine end when its connection drops. Once dtach is installed there, new terminals keep running.": "このマシンの接続が切れると、そこのターミナルは終了します。そのマシンに dtach をインストールすると、その後に開いたターミナルは接続が切れても動き続けます。",   // row B-fb3d (主开发 r15465): a machine without dtach says so on its row
+  "Terminals on a Windows machine end when its connection drops.": "Windows マシンのターミナルは、接続が切れると終了します。",   // row B-fb3d (主开发 r15465)
 };

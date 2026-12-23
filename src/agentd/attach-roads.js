@@ -8,6 +8,7 @@
  * process; these keep it to about one window plus one chunk.
  *   heldSender  — a sender that PAUSES its source on a false answer and RESUMES it on the channel's writable (the attach CLI's
  *                 stdin road; the device's terminal road, where the source is the pty).
+ *   terminals   — every terminal the device agent holds, ended when the agent leaves by itself (B-fb3d).
  *   attachRoads — the attach CLI's two roads: the device's bytes to stdout, the device credited ONLY in the write's callback
  *                 (what the reader truly took — the pattern client.js uses for forwards); stdin → the link through heldSender.
  *   pumpPass    — one pass of the device's pipe-session pump: read the buffer file and send while the link takes it; a false
@@ -18,18 +19,43 @@
  *                 writable after EVERY flushed send, and a wake inside a pass would read the same bytes twice.
  */
 
-/** send(buf) → the link's answer; pause() / resume() — the source's. → { send(buf) → bool, writable(), held } */
+/** send(buf) → the link's answer; pause() / resume() — the source's. → { send(buf) → bool, writable(), end(), held }. `end()`: its source is
+ *  about to be ended — what it still writes is read and dropped, never paused again (B-fb3d: a client whose terminal nobody reads cannot leave it) */
 function heldSender({ send, pause, resume }) {
-  let held = false;
+  let held = false, over = false;
   return {
     send(buf) {
+      if (over) return true;
       let ok = true;
       try { ok = send(buf) !== false; } catch { ok = true; }   // a dead link answers by its own death, never by a stall here
       if (!ok && !held) { held = true; try { pause(); } catch { } }   // a source without pause (an older node-pty): the release's road — queued, never a stall
       return ok;
     },
     writable() { if (!held) return; held = false; try { resume(); } catch { } },
+    end() { over = true; if (!held) return; held = false; try { resume(); } catch { } },
     get held() { return held; },
+  };
+}
+
+/**
+ * THE TERMINALS A DEVICE AGENT HOLDS, over every link (B-fb3d, 主开发 r15737): an exit of the agent's own — an update landed and its successor
+ * started, a stop, a hand-back — ends them as a link's drop does. node-pty's end of a terminal carries no close-on-exec, so the successor and
+ * every program started after it keep that terminal open: nothing hangs it up, and the client on it stays for good (docs/kb-bugfix-invariants.md,
+ * the dead bridge). A session = { proc: node-pty's, out: heldSender's }; each is ended once, by its own handle.
+ *   add(s) / gone(s)  — opened / its own exit heard
+ *   end(s)            — this one (a link's drop, the hub's word): read on, then hung up
+ *   endAll()          — every one: null when there is none, else a promise that settles once each exit is heard, or after `waitMs`
+ *   leaving           — endAll was asked: this agent opens nothing more and says no exit (its hub hears its link go, as from any agent that left)
+ */
+function terminals({ waitMs = 400, later = setTimeout } = {}) {
+  const live = new Set(); let told = null, leaving = false;
+  const end = (s) => { if (s.over) return; s.over = true; try { s.out.end(); } catch { } try { s.proc.kill(); } catch { } };
+  return {
+    add(s) { live.add(s); },
+    gone(s) { live.delete(s); if (!live.size && told) told(); },
+    end,
+    get leaving() { return leaving; },
+    endAll() { leaving = true; for (const s of live) end(s); return live.size ? new Promise((res) => { told = res; later(res, waitMs); }) : null; },
   };
 }
 
@@ -120,4 +146,4 @@ function endOf({ file, fs }) {
   }
 }
 
-module.exports = { heldSender, attachRoads, pumpPass, heldPump, fileTail, endOf, readAt };
+module.exports = { heldSender, terminals, attachRoads, pumpPass, heldPump, fileTail, endOf, readAt };

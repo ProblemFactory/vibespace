@@ -478,7 +478,7 @@ async function twoDaemons({ tag, bundleA, bundleB, run, DPmod = require('../src/
   // EVERY BROADCAST LABELLED BY ITS WRITER (主开发 2026-11-20, list line 144's cure): a hosts note that answers «changed» names the
   // cast that follows it (dial-pairing.js broadcasts synchronously right after its note); the server's own accept / close name theirs
   const castLog = []; let castWhy = null;
-  const CAST_WORDS = { noteDial: (a) => `the dial row: ${a[1]}`, noteRuntime: () => 'the runtime first said', notePolicy: () => 'the policy first said', noteElevated: () => 'the elevation first said',
+  const CAST_WORDS = { noteDial: (a) => `the dial row: ${a[1]}`, noteRuntime: () => 'the runtime first said', notePolicy: () => 'the policy first said', noteElevated: () => 'the elevation first said', noteDtach: () => 'the dtach fact first said',
     noteDeviceKey: (a) => (a[1] === 'learned' ? 'the device identity first pinned' : `the device identity ${a[1]}`) };
   for (const [m, words] of Object.entries(CAST_WORDS)) { const fn = HD[m]; if (typeof fn === 'function') HD[m] = (...a) => { castWhy = null; const r = fn.apply(HD, a); if (r) { castWhy = words(a); queueMicrotask(() => { castWhy = null; }); } return r; }; }   // a label lives to the end of its synchronous turn: a note with no cast after it names nothing later
   const DPD = DPmod.create({ rootDir: path.join(tmp, `server-${tag}`), AGENTD_DIR: path.join(dataD, 'agentd'), agentdHostToken: () => HOST_D,
@@ -522,7 +522,7 @@ async function twoDaemons({ tag, bundleA, bundleB, run, DPmod = require('../src/
     d.unref(); agentStates.push(st); roots[name] = st;
     return st;
   };
-  const facts = () => ({ accepts, closes, casts: castLog.length, castLog: castLog.slice(), row: HD.list().find((h) => h.deviceId === 'mac'), rs: DF9.dialRowState(HD.list().find((h) => h.deviceId === 'mac')), linked: DPD.agentdDials.has('mac') });
+  const facts = () => ({ accepts, closes, casts: castLog.length, castLog: castLog.slice(), row: HD.list().find((h) => h.deviceId === 'mac'), rs: DF9.dialRowState(HD.list().find((h) => h.deviceId === 'mac')), dtachSaid: !!(HD.findByDeviceId('mac') || {}).deviceDtach, linked: DPD.agentdDials.has('mac') });
   const logOf = (name) => { try { return fs.readFileSync(path.join(roots[name], 'agentd.log'), 'utf8'); } catch { return ''; } };
   const statusOf = (name) => { try { return JSON.parse(fs.readFileSync(path.join(roots[name], 'dial-status.json'), 'utf8')); } catch { return null; } };
   const kill = (name) => stopAgent(roots[name]);
@@ -534,14 +534,14 @@ async function twoDaemons({ tag, bundleA, bundleB, run, DPmod = require('../src/
   // THE BROADCAST LAW (主开发 2026-11-20): a broadcast is a change a person sees. A's first hello casts only NAMED once-per-record
   // repaints, each at most once (an unnamed one is red); in the copy's window a refused dial casts ONLY when it changes what a person
   // sees: exactly ONE (the duplicate note turning on), then ZERO for every refused dial after it (the copy's streak ≥ 2 proves more)
-  const ONCE = ['the accept', 'the dial row: accepted', 'the policy first said', 'the runtime first said', 'the device identity first pinned', 'the elevation first said'];
+  const ONCE = ['the accept', 'the dial row: accepted', 'the policy first said', 'the runtime first said', 'the device identity first pinned', 'the elevation first said', 'the dtach fact first said'];   // the last one only from a machine without dtach (B-fb3d): the row draws nothing for one that has it
   const onceBad = (list) => { const bad = [], seen = new Map(); for (const w of list) seen.set(w, (seen.get(w) || 0) + 1); for (const [w, n] of seen) { if (!ONCE.includes(w)) bad.push(`an unnamed cast: ${w}`); else if (n > 1) bad.push(`${w} ×${n}`); } return bad; };
   const copyBad = (list, streak) => [
     ...(list[0] === 'the dial row: duplicate' ? [] : [`the copy's first cast is not the duplicate note turning on (${list[0] || 'none'})`]),
     ...(list.length > 1 ? [`${list.length - 1} more after it: ${list.slice(1).join(' · ')}`] : []),
     ...(streak >= 2 ? [] : [`the copy's streak is ${streak} (no refused dial after its first)`])];
   check('B9 CONTROL (A\'s window judge): an unnamed cast and a repeat are each RED by name; the named once-per-record list holds', onceBad(['the accept', 'a stray cast']).join() === 'an unnamed cast: a stray cast' && onceBad(['the accept', 'the runtime first said', 'the runtime first said']).join() === 'the runtime first said ×2' && onceBad(ONCE).length === 0);
-  const settledOf = (facts) => waitFor(() => { const r = facts().row; return r && r.deviceKey && r.deviceRuntime ? true : null; }, 20000);   // A's hello settled: its key pinned, its runtime said
+  const settledOf = (facts) => waitFor(() => { const r = facts().row; return r && r.deviceKey && r.deviceRuntime && facts().dtachSaid ? true : null; }, 20000);   // A's hello settled: its key pinned, its runtime said, its dtach answered (asked at the link's start; its cast belongs to A's window, never to the copy's)
   await twoDaemons({ tag: 'dup', bundleA: bsrc, bundleB: bsrc, run: async ({ spawnOne, facts, logOf, statusOf, kill }) => {
     spawnOne('a', bsrc);
     await sleep(3000);

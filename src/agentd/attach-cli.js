@@ -55,17 +55,42 @@ function askLinkToken() {
       res.on('end', () => {
         let j = null; try { j = JSON.parse(b); } catch { }
         if (res.statusCode === 200 && j && typeof j.token === 'string' && j.token) resolve({ ok: true, token: j.token, hubPub: typeof j.hubPub === 'string' ? j.hubPub : null });
-        else resolve({ ok: false, code: (j && j.code) || `http-${res.statusCode}`, why: (j && j.error) || `the hub answered ${res.statusCode}` });
+        else resolve({ ok: false, status: res.statusCode, code: (j && j.code) || `http-${res.statusCode}`, why: (j && j.error) || `the hub answered ${res.statusCode}` });
       });
     });
     req.on('timeout', () => req.destroy(new Error('timed out')));
     req.on('error', (e) => resolve({ ok: false, code: 'hub-unreachable', why: e.message }));
   });
 }
-askLinkToken().then((r) => {
+// ── A TERMINAL (cfg.pty): THE START LINE IS SENT ONCE (B-fb3d, 主开发 r15048): on the machine dtach holds the program (src/spawn/dial-hold.js), so a respawned
+// attach comes BACK to it and never starts it again — a repeated start line is a turn nobody typed. `cfg.pty` is the start; `cfg.again`
+// only attaches and holds no start command. The wrapper's word decides: VIBESPACE_REMOTE_ATTEMPT unset = this window's first child,
+// «0» = a respawn before anything was sent; ANY other value = the start may have been sent. A config with no `again` was written
+// before this update: its program ran unheld and ended with its link — said, and nothing is asked of anyone.
+// THE EXIT CODES the wrapper reads: 0 the window is over · 1 the way to the program was lost while the program lives (its client ended, the
+// machine could not attach just now; a crash of this process reads 1 too) · 4 the hub answers and gives this window no road just now (its
+// bridge does not listen, or another process does; its key does not read; or its hello was refused) · 5 the hub does not answer · 6 the hub
+// refuses this session's sign-in · 7 the vault is locked · 8 the link was lost after the open was sent · 9 the machine is not connected. On 4, 5, 6, 7 and 9
+// NOTHING WAS SENT to the machine; on any other the start may have been. ──
+const PTY_EXIT = { NOT_ATTACHED: 1, NO_ROAD: 4, HUB_AWAY: 5, HUB_REFUSED: 6, VAULT: 7, LINK_LOST: 8, MACHINE_AWAY: 9 };
+const HOLD_OVER = [75, 77];   // = dial-hold.js EXIT_ENDED, EXIT_NO_ROAD: the holder's own words that this window is over (pinned there too)
+const ENDED_WORDS = 'the program in this window ended while its machine was not connected; nothing was started again. A conversation can be resumed from the sidebar.';   // = dial-hold.js WORDS.ended (pinned: test-dial-terminal-hold)
+// print once, then exit 0. The message must FLUSH before exit (a pipe write + immediate exit can truncate), so print then exit on
+// the write callback
+const bail = (text, logMsg) => { log(logMsg); try { process.stdout.write('\r\n[vibespace] ' + text + '\r\n', () => process.exit(0)); } catch { process.exit(0); } setTimeout(() => process.exit(0), 200); };
+let ptySent = false;   // the open left for the hub's bridge: from then on no end of this process may read «nothing was sent»
+// a terminal's stderr IS its window: a wait the wrapper words by its code is not said a second time here
+const waitLog = (m) => { if (!cfg.pty) log(m); };
+const attempt = String(process.env.VIBESPACE_REMOTE_ATTEMPT || '0');
+const spec = attempt === '0' ? cfg.pty : cfg.again;
+if (cfg.pty && !spec) bail(ENDED_WORDS, 'a respawn with no way back in its config (opened before the holder): nothing asked, nothing started');
+else askLinkToken().then((r) => {
   // 7 = THE VAULT WAIT (data/bin/pty-wrapper.js never counts it toward its cap; the chat-wrapper retries every 30 s anyway)
   // B-f276 (r4721's round): a link token HELD unread (the hub reads its file again by itself) waits as the locked vault does
-  if (!r.ok) { log(`no link token (${r.code}): ${r.why}`); process.exit(r.code === 'vault_locked' || r.code === 'link_token_unread' ? 7 : 5); }
+  // B-fb3d (主开发 r15048, Q1): a terminal's 5 is a hub that does not answer (waited for, never counted); the hub REFUSING this session's
+  // own sign-in is 6, which its wrapper counts. A chat's wrapper counts neither: its code stays 5
+  const refusedHere = !!cfg.pty && !r.ok && (r.code === 'no-hub' || (r.status >= 400 && r.status < 500));   // by the hub's status, never by the word in its answer (a 5xx names a code too)
+  if (!r.ok) { (r.code === 'hub-unreachable' ? waitLog : log)(`no link token (${r.code}): ${r.why}`); process.exit(r.code === 'vault_locked' || r.code === 'link_token_unread' ? 7 : refusedHere ? PTY_EXIT.HUB_REFUSED : 5); }
   main(r.token, r.hubPub);
 });
 
@@ -110,7 +135,9 @@ let stream, onTransportReady;
 if (cfg.tcp && cfg.tcp.port) {
   const net = require('net');
   const sock = net.connect(Number(cfg.tcp.port), '127.0.0.1');
-  sock.on('error', (e) => { log('bridge connect failed: ' + e.message); process.exit(5); });
+  // a reset of the open loopback (the hub gone) arrives here too. Before the open is sent a terminal's is «no road», not «the hub is away»: this
+  // hub answered a moment ago, and who holds that port now is not known
+  sock.on('error', (e) => { waitLog('bridge connect failed: ' + e.message); process.exit(ptySent ? PTY_EXIT.LINK_LOST : cfg.pty ? PTY_EXIT.NO_ROAD : PTY_EXIT.HUB_AWAY); });
   stream = {
     write: (d) => { try { return sock.write(d); } catch { return false; } },
     on: (ev, fn) => {
@@ -150,7 +177,8 @@ let tail = Buffer.alloc(0); // sentinel scan window
 // this) — mirroring `ssh -t`: we make OUR controlling tty raw (so claude's TUI
 // bytes pass through unmangled, both directions) and forward SIGWINCH resize.
 // A pty stream is LIVE (no byte offset / replay) — pty-wrapper's REMOTE_RETRY
-// respawns us on transport death (fresh session). ──
+// respawns us on transport death; what a respawn may send is decided above (THE
+// START LINE IS SENT ONCE). ──
 if (cfg.pty) {
   // full-raw the controlling tty (OPOST off too — setRawMode is input-only).
   try { require('child_process').execFileSync('stty', ['raw', '-echo'], { stdio: ['inherit', 'inherit', 'ignore'] }); } catch { }
@@ -160,39 +188,37 @@ if (cfg.pty) {
   const mux = new Mux(stream, {
     onControl(msg) {
       if (msg.op === 'hello-ack') {
-        afterProof(mux, msg, () => { const s = size(); mux.control({ op: 'open-session', chan: CHAN, cmd: cfg.pty.cmd, args: cfg.pty.args, cwd: cfg.pty.cwd, env: cfg.pty.env, cols: s.cols, rows: s.rows }); });
+        afterProof(mux, msg, () => {
+          const s = size(); ptySent = true;
+          mux.control({ op: 'open-session', chan: CHAN, cmd: spec.cmd, args: spec.args, cwd: spec.cwd, env: spec.env, cols: s.cols, rows: s.rows,
+            ...(cfg.hold ? { hold: { sid: cfg.hold.sid, resumable: cfg.hold.resumable, again: attempt !== '0' || cfg.hold.kept === true } } : {}) });
+        });
         return;
       }
-      if (msg.op === 'session-open') {
-        opened = true; log(`pty session open pid=${msg.pid}`);
-        // HONEST RECONNECT MARKER (audit #12): the device pty is LIVE — the
-        // dropped link KILLED the previous CLI (daemon onDead), and this
-        // respawned attach (pty-wrapper REMOTE_RETRY sets the env) just opened
-        // a brand-new one under the old window title. Say so — the transcript
-        // survives on the device, so the old conversation stays resumable.
-        if (process.env.VIBESPACE_REMOTE_ATTEMPT) {
-          try { process.stdout.write('\r\n\x1b[33m[vibespace] reconnected — the previous CLI on the device ended with the dropped link; this is a NEW session (resume the old conversation from the sidebar).\x1b[0m\r\n'); } catch { }
-        }
-        return;
-      }
+      if (msg.op === 'session-open') { opened = true; log(`pty session open pid=${msg.pid}${msg.existing ? ' (attached to the program the machine held)' : ''}`); return; }
       // A device-session END (clean OR crash) means the terminal is OVER —
       // exit 0 so pty-wrapper FINALIZES instead of respawning. pty-wrapper's
       // REMOTE_RETRY respawns on ANY nonzero exit, which turned a claude that
       // exited (missing binary → sh 127, user `exit 1`, crash) into a 120×
       // reconnect loop that never showed the real cause (review finding).
-      // Only a TRANSPORT death (onDead) exits nonzero → a real reconnect.
-      if (msg.op === 'session-exit') { log('pty session exit code=' + msg.code); process.exit(0); }
-      // Permanent failures likewise must NOT loop — print once, exit 0. The
-      // message must FLUSH before exit (a pipe write + immediate exit can
-      // truncate), so print then exit on the write callback.
-      const bail = (text, logMsg) => { log(logMsg); try { process.stdout.write('\r\n[vibespace] ' + text + '\r\n', () => process.exit(0)); } catch { process.exit(0); } setTimeout(() => process.exit(0), 200); };
+      // Only a TRANSPORT death (onDead) exits nonzero → a real reconnect — and,
+      // where the machine HOLDS the program (cfg.hold), every end that is not
+      // the holder's own word (HOLD_OVER): its client ended, a signal's end
+      // reads 0 there, the program lives or its fate is asked — attach again.
+      if (msg.op === 'session-exit') { log('pty session exit code=' + msg.code); process.exit(!cfg.hold || HOLD_OVER.includes(msg.code) ? 0 : PTY_EXIT.NOT_ATTACHED); }
+      // Permanent failures likewise must NOT loop — print once, exit 0 (`bail`).
       if (msg.op === 'auth-fail') { return bail('device auth failed (re-pair the device).', 'auth failed — host token mismatch'); }
       if (msg.op === 'proto-mismatch') { return bail('device/server version mismatch — update the device daemon.', 'protocol mismatch'); }
+      // THE BRIDGE SAYS WHICH FAILURE IS A WAIT (dial-session-bridge.js, THE TERMINAL ROAD): the wrapper waits and comes back
+      // (the hello's own answer on a locked vault carries no `wait`: its code says it)
+      if (msg.op === 'session-error' && (msg.wait || msg.code === 'vault_locked')) {
+        process.exit(msg.code === 'vault_locked' ? PTY_EXIT.VAULT : msg.code === 'link-lost' ? PTY_EXIT.LINK_LOST : msg.code === 'not-attached' ? PTY_EXIT.NOT_ATTACHED : msg.code === 'not-linked' ? PTY_EXIT.NO_ROAD : PTY_EXIT.MACHINE_AWAY);
+      }
       if (msg.op === 'session-error') { return bail(msg.error || 'session error', 'session error: ' + msg.error); }
     },
     onData(chan, buf) { if (chan !== CHAN) return; roads.out(buf); },   // B-beaf: credited when the terminal took it
     onWritable(chan) { if (roads) roads.writable(chan); },              // B-beaf: the link took the queued input — read stdin again
-    onDead(reason) { log('transport dead: ' + reason); process.exit(opened ? 1 : 5); },
+    onDead() { process.exit(ptySent ? PTY_EXIT.LINK_LOST : PTY_EXIT.NO_ROAD); },
   });
   roads = AR.attachRoads({ mux, chan: CHAN, stdin: process.stdin, stdout: process.stdout });
   onTransportReady(() => mux.control(helloOf()));

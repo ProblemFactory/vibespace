@@ -183,6 +183,13 @@ best-effort installs with the npm belonging to the same node. No npm ⇒ chat,
 files and mounts still work; only terminals are unavailable, and the installer
 says so.
 
+With `dtach` on the machine a terminal's program outlives a dropped link, a
+restart of the hub and an update of the agent: the window waits and comes back to
+the same program. Without `dtach` (and on Windows) the program ends with its
+link; the window says so and nothing is started again. The installer does not
+install `dtach`: use the system's package (`apt install dtach`,
+`brew install dtach`).
+
 ## 互挂云盘 — mount folders across machines
 
 With the device agent in place, **mounts work in both directions**. The

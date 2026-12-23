@@ -17,19 +17,23 @@
 //      int316: the device's own allow list judged BEFORE the ask (no card for an act the device refuses) + 2 CONTROLs
 //   ⑤ the routes: the answer is the user's (a bearer ⇒ human_only), settled / unknown by name; the dialog's GET carries the
 //      list as it applies; the PATCH writes the third list alone; a list change re-judges the cards that are up
+//      ⑤ b (row B-fb3d) THE END OF A PROGRAM A CLOSED TERMINAL LEFT on a paired machine, the real holds, list writer and asker: words of its own
+//      that say its end waits, with the terminal's name; refused, it stays refused until the machine's list (or the setting) changes, and is
+//      asked then at once, once; what waits is said until nothing does; its count moves with an ask alone; a red copy each
 //   ⑥ the card in the For-you row (renderRow in node): its words above Allow once / Always on this machine / Deny
 //   ⑦ the census: both remote device clients carry the gate, this machine's own daemon never; the gate sits at the send point
-import './scratch.mjs';
+import { anchored } from './scratch.mjs';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-hub-act-ask-'));
-process.setMaxListeners(64); // a For-you store per world (each hooks the process exit)
+process.setMaxListeners(160); // a For-you store per world (each hooks the process exit)
 const P = require('../src/hub-act-policy.js');
 const E = require('../src/exit-reach.js');
 const DA = require('../src/device-acts.js');
@@ -742,6 +746,139 @@ console.log('— ⑤ the routes');
     const pn = await fetch(`${base}/api/hosts/${hid}/exit-access`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ use: { mode: 'nobody' }, run: { mode: 'nobody' } }) });
     ok(pn.status === 200 && E.exitAccessOf(hosts.get(hid)).hub.mode === 'everyone', 'saving the two other lists keeps the third');
   } finally { server.close(); userTodos.stop?.(); }
+}
+
+console.log('— ⑤ b the end of a program a closed terminal left (row B-fb3d)');
+{
+  const HOLD = require('../src/spawn/dial-hold.js'), DH = require('../src/server/dial-holds.js'), GS = require('../src/server/grants-store.js'), { ExitProxyManager } = require('../src/exit-proxy.js');
+  const J = JSON.stringify, M = mutantCopies('hub-act-ask', REPO), TITLE = "A program from a closed terminal may still be running on mac1. VibeSpace wants to end it; this machine's Hub automation asks first.", WAITS = "The program's end waits for your answer", NONE = 'Nothing waits on it';
+  // the words: this subject alone; every other keeps its own
+  const left = P.standingOf({ by: P.BY_LEFT, machine: 'mac1', kind: 'run', count: 2, summary: 'x', left: { name: `Bu${String.fromCharCode(0x202e)}ild` } }), bare = P.standingOf({ by: P.BY_LEFT, machine: 'mac1', kind: 'run' });
+  const others = [...P.KINDS.flatMap((kind) => ['system:usage-harvest', 'system:hosts', 'system:session-end', 'job:jb-1'].map((by) => [by, kind])), ...P.KINDS.filter((k) => k !== 'run').map((kind) => [P.BY_LEFT, kind])].map(([by, kind]) => P.standingOf({ by, kind, machine: 'mac1' }));
+  ok(left.consequence === 'left' && left.text === TITLE && left.detail.startsWith('The last one asked about ran in the terminal Bu ild.\n') && left.detail.includes(WAITS) && !left.detail.includes(NONE) && left.i18n.detail.length === 3 && bare.text === TITLE && bare.i18n.detail.length === 2 && !bare.detail.includes('terminal {'),
+    'the hub\'s own end of a closed terminal\'s program has words of its own: what may run on, that its end WAITS, the terminal by name where it is known (hidden characters folded)', { left, bare });
+  ok(others.length === 34 && others.every((w) => w.text !== TITLE && w.detail.includes(NONE) && !w.detail.includes(WAITS) && !w.detail.includes('Build')), 'every other background subject keeps its sentence, this one\'s other kinds of act too', others.filter((w) => !w.detail.includes(NONE)).map((w) => w.text));
+  // …but WAITS is said of the act, not of who asks: an automation's own Terminate that a cluster refused is owed as well, under that automation's name
+  const HAP = read('src/hub-act-policy.js'), AUTO = { by: 'system:automation-k1', machine: 'mac1', kind: 'run', left: { name: 'Build' } }, auto = P.standingOf(AUTO), autoR = M.load('src/hub-act-policy.js', anchored(HAP, "waits = c === 'left' || !!left,", "waits = c === 'left',", 'an end that waits, whoever asked'), 'hub-act-whoasks').standingOf(AUTO);
+  ok(auto.consequence === 'other' && auto.text === 'system:automation-k1 wants to run a command on mac1' && auto.detail.startsWith('The last one asked about ran in the terminal Build.\n') && auto.detail.includes(WAITS) && !auto.detail.includes(NONE) && autoR.detail.includes(NONE), 'an automation\'s Terminate keeps its own title and says that the program\'s end waits; RED CONTROL (the words by who asks alone): nothing waits, it says', { auto, autoR: autoR.detail });
+  const PR = M.load('src/hub-act-policy.js', anchored(read('src/hub-act-policy.js'), "by === BY_LEFT && kind === 'run' ? 'left' : ", '', 'the end of a left program has its own words'), 'hub-act-noleft'), red = PR.standingOf({ by: P.BY_LEFT, machine: 'mac1', kind: 'run' });
+  ok(red.text === `${P.BY_LEFT} wants to run a command on mac1` && red.detail.includes(NONE), 'RED CONTROL: without that consequence the notice is «… wants to run a command», and says nothing waits', red);
+  const zh = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)).default, ja = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href)).default;
+  const told = [P.STANDING_TITLE.left, P.STANDING_DETAIL_LEFT, P.STANDING_DETAIL_LEFT_NAME], vars = (s) => (String(s || '').match(/\{\w+\}/g) || []).sort().join();
+  ok(told.every((k) => typeof k === 'string' && [zh, ja].every((d) => d[k] && d[k] !== k && vars(d[k]) === vars(k))), 'its three sentences in Chinese and Japanese, each with its own names in place', told.map((k) => [k, zh[k], ja[k]]));
+
+  // the road: the real holds, the real list writer, the real asker and For-you store, over one stand-in link
+  const until = async (f, n = 400) => { for (let i = 0; i < n && !f(); i++) await new Promise((r) => setTimeout(r, 2)); return !!f(); };
+  const scene = async (tag, { Exit = ExitProxyManager, Ask = ASK, Holds = DH, v = 'auto', retryMs = 1e6, still = false } = {}) => {
+    const dir = path.join(tmp, `left-${tag}`); fs.mkdirSync(dir, { recursive: true });
+    const hosts = new HostManager({ dataDir: dir }); hosts.setDialToken('mac1', 'x'.repeat(64)); const hid = hosts.findByDeviceId('mac1').id;
+    const userTodos = new UserTodoManager({ dataDir: dir, expirySweepMs: 3600e3 }), set = { v }, timers = [];
+    const exitProxy = new Exit({ hosts, grants: GS.create({ dataDir: dir }), dataDir: dir, userTodos, log: () => { } });
+    const asker = Ask.create({ hosts, userTodos, instanceKind: 'cluster', settingOf: () => set.v, leftOf: (p) => hosts.leftOf(p), timers: { set: (fn) => { const h = { fn, live: true }; timers.push(h); return h; }, clear: (h) => { if (h) h.live = false; } } });
+    hosts.hubActs = asker;
+    const s = { paid: 0, looks: 0, checks: 0, closed: [], between: null }, { endsSaid, nothingWaits, check } = asker;   // the looks for a notice to close, the acts judged, each close's answer; `between`: done once after the look's read
+    asker.endsSaid = (id) => { s.looks++; const r = endsSaid(id), f = s.between; s.between = null; f?.(); return r; }; asker.nothingWaits = (...z) => { const r = nothingWaits(...z); s.closed.push(r); return r; }; asker.check = (...z) => { s.checks++; return check(...z); };
+    const link = fakeDm(hosts.actGateFor(hid)), was = link.conn.mux.control;
+    link.conn.mux.control = (m) => { if (!HOLD.stopOf(m)) return was(m); link.sent.push(m); setImmediate(() => { const r = link.conn.pending.get(m.id); link.conn.pending.delete(m.id); r({ id: m.id, code: 0, stdout: 'VS-HOLD-STOP ENDED\n', stderr: '' }); }); };
+    hosts.deviceBounded = async () => link.dm; hosts.dialOnline = () => true;
+    const sessions = new Map([['w-1', { mode: 'terminal', keeperSid: 'h-1', _dialDeviceId: 'mac1', backend: 'plain', name: 'Build' }]]);
+    const X = Holds.create({ rootDir: dir, hosts, activeSessions: sessions, bridge: {}, terminalOnly: (b) => b === 'plain', locksOf: () => '', retryMs, log: () => { } });
+    const pay = hosts.payOwed; hosts.payOwed = (id) => { s.paid++; return pay(id); };
+    const notice = () => (userTodos.snapshot().open || []).filter((i) => i.action && i.action.type === ASK.STANDING_TYPE), owed = () => { try { return fs.readdirSync(path.join(dir, 'data/agentd/hold-owed')).sort().join(); } catch { return ''; } };
+    X.holdOf('w-1'); sessions.clear();   // its window is seen, and is gone for good
+    const went = X.windowGone({ sid: 'w-1', deviceId: 'mac1', hold: { sid: 'h-1', resumable: false }, seen: true });
+    let over = false; went.then(() => { over = true; }); await until(() => over || notice().length === 1); const card = notice()[0] || { action: {} }, held = asker.list().length === 1 && link.sent.length === 0;
+    const fire = () => { for (const h of timers.splice(0)) if (h.live) { h.live = false; h.fn(); } };
+    if (!still) { fire(); await went; }
+    const out = { card, held, refused: [owed(), link.sent.length, notice().length] };
+    const count = () => (asker.standingList()[0] || {}).count;
+    return { s, set, hid, dir, went, sessions, X, link, asker, exitProxy, userTodos, notice, owed, out, count, fire, hosts, listed: (o) => exitProxy.setAccess(hid, o, { by: 'user' }), gone: (n) => until(() => owed() === '' && link.sent.length === 1, n) };
+  };
+  const a = await scene('real'), OWED = 'h-1@mac1';
+  ok(a.out.held && a.out.card.text === TITLE && a.out.card.kind === 'notice' && a.out.card.action.by === P.BY_LEFT && a.out.card.detail.startsWith('The last one asked about ran in the terminal Build.') && a.out.card.detail.includes(WAITS) && !a.out.card.detail.includes(NONE), 'a terminal\'s window is gone for good on a machine that asks first: one standing notice names what may run on, its terminal and that its end waits; nothing is sent', a.out.card);
+  ok(J(a.out.refused) === J([OWED, 0, 1]), 'unanswered, it is refused: nothing is sent, the end is owed on disk, the notice stands', a.out.refused);
+  await a.listed({ use: { mode: 'everyone' } }); const paid0 = a.s.paid;
+  await a.listed({ hub: { mode: 'ask' } }); const asked = await until(() => a.count() === 2 && a.notice().length === 1);
+  ok(paid0 === 0 && a.s.paid === 1 && asked && a.link.sent.length === 0 && a.owed() === OWED, 'another list of that machine changed asks nothing; its Hub automation changed asks at once, and what the new list refuses stays refused and owed', { paid0, paid: a.s.paid, count: a.count(), owed: a.owed() });
+  await a.listed({ hub: { mode: 'everyone' } }); const sent = await a.gone(); const m = a.link.sent[0] || {};
+  ok(sent && HOLD.stopOf(m) === 'h-1' && m.by === P.BY_LEFT && !JSON.stringify(m).includes('Build') && a.notice().length === 0 && a.userTodos.get(a.out.card.id).status === 'done', 'ALWAYS ALLOW: the owed end goes AT ONCE, with no dial-in between; the notice closes; the terminal\'s name never leaves this hub', { sent: a.link.sent.map((x) => [x.op, x.by]), owed: a.owed(), notices: a.notice().length });
+  const XR = M.load('src/exit-proxy.js', anchored(read('src/exit-proxy.js'), 'if (v.changed.hub) { try { this.hosts.payOwed?.(hostId); } catch { } }', '', 'a changed list asks for what is owed'), 'hub-act-listdeaf').ExitProxyManager, b = await scene('red', { Exit: XR });
+  await b.listed({ hub: { mode: 'everyone' } }); const late = await b.gone(30);
+  ok(b.out.held && !late && b.link.sent.length === 0 && b.owed() === OWED && b.notice().length === 0, 'RED CONTROL: a list writer that tells nobody closes the notice and the program runs on until the machine happens to dial in again', { owed: b.owed(), sent: b.link.sent.length });
+  const AR = M.load('src/server/hub-act-ask.js', anchored(read('src/server/hub-act-ask.js'), 'try { hosts.payRefused?.(mayAsk); } catch { }', '', 'the setting asks for what is owed'), 'hub-act-settingdeaf');
+  const bySetting = async (tag, o, n) => { const c = await scene(tag, o), notices = c.out.refused[2]; c.set.v = 'everyone'; const closed = c.asker.reevaluate(); return [notices, closed, await c.gone(n), c.owed()]; };
+  const [st, stR, nv, nvR] = [await bySetting('setting', {}), await bySetting('setting-red', { Ask: AR }, 30), await bySetting('never', { v: 'nobody' }), await bySetting('never-red', { v: 'nobody', Holds: M.load('src/server/dial-holds.js', anchored(read('src/server/dial-holds.js'), '      if (POLICY_REFUSALS.includes(code)) barred.set(hostId, (barred.get(hostId) || new Set()).add(refusedEnd(sid, by)));\n', '', 'an end a machine refused is remembered'), 'dial-holds-forgetful') }, 30)];
+  ok(J(st) === J([1, 1, true, '']) && J(stR) === J([1, 1, false, OWED]), 'the instance-wide setting allows it: the next re-judge asks for it too; RED CONTROL (a copy that only closes the notice): it stays owed', { st, stR });
+  ok(J(nv) === J([0, 0, true, '']) && J(nvR) === J([0, 0, false, OWED]), 'the setting was Never (a refusal with no notice at all) and allows it now: asked for as well; RED CONTROL (a copy that remembers no refusal): it stays owed', { nv, nvR });
+  // Never, then Ask first, within the quiet minutes of the refusal: the person chose to be asked
+  const again = async (tag, o, n) => { const c = await scene(tag, o); await c.listed({ hub: { mode: 'nobody' } }); const shut = c.notice().length; await c.listed({ hub: { mode: 'ask' } }); const up = await until(() => c.asker.list().length === 1, n); return [shut, up, c.notice().length, c.link.sent.length, c.owed()]; };
+  const [ag, agR] = [await again('again', {}), await again('again-red', { Ask: M.load('src/server/hub-act-ask.js', anchored(read('src/server/hub-act-ask.js'), "    for (const dk of [...recent.keys()]) if (dk.startsWith(`${String(hostId)}\\n`)) recent.delete(dk);", '', 'the old list\'s quiet minutes end with it'), 'hub-act-quietkept') }, 30)];
+  ok(J(ag) === J([0, true, 1, 0, OWED]) && J(agR) === J([0, false, 0, 0, OWED]), 'NEVER, THEN ASK FIRST: the person is asked at once; RED CONTROL (a copy that keeps the refusal\'s quiet minutes): refused in silence, no notice and no later ask', { ag, agR });
+  // the program is taken up again (a Resume), and nothing of the hub's own is owed there any more
+  const taken = async (tag, o, n) => { const c = await scene(tag, o); await c.X.owe('h-2', 'mac1', 'x', { gone: true }); await c.X.take('h-1', 'mac1'); await until(() => c.notice().length === 0, 30); const one = c.notice().length; await c.X.take('h-2', 'mac1'); await until(() => c.notice().length === 0, n); return [one, c.notice().length, c.owed()]; };
+  const [tk, tkR] = [await taken('taken', {}), await taken('taken-red', { Holds: M.load('src/server/dial-holds.js', anchored(read('src/server/dial-holds.js'), '    if (had.length) { const h = machineOf(deviceId); if (h) noticeOver(h.id); }\n', '', 'a notice whose end is taken up'), 'dial-holds-noticekept') }, 30)];
+  ok(J(tk) === J([1, 0, '']) && J(tkR) === J([1, 1, '']), 'A PROGRAM TAKEN UP AGAIN waits for no answer: the notice goes with the last end owed there, and stands while another is; RED CONTROL (a copy that never looks): «The program\'s end waits for your answer», with nothing owed', { tk, tkR });
+  const HAA = read('src/server/hub-act-ask.js'), DHS = read('src/server/dial-holds.js'), askRed = (a, to, tag) => ({ Ask: M.load('src/server/hub-act-ask.js', anchored(HAA, a, to, tag), `hub-act-${tag}`) }), holdRed = (a, to, tag) => ({ Holds: M.load('src/server/dial-holds.js', anchored(DHS, a, to, tag), `dial-holds-${tag}`) });
+  // an automation's own Terminate, as the server's road gives it (src/ws-handler.js: the holds' stop, then what was refused is owed under that name). Its notice counts that
+  // asker's other acts too; a Resume then takes the program up
+  const BY = 'system:automation-k1', LS = (c) => codeOf(c.link.dm.runCmd('ls', [], { by: BY }));
+  const auto2 = async (tag, o, n) => {
+    const c = await scene(tag, o), of = () => (c.notice().find((i) => i.action.by === BY) || { detail: '' }).detail, says = () => [of().includes(WAITS), of().includes(NONE), of().startsWith('The last one asked about')], r = [];
+    const p = c.X.stop(c.hid, 'h-3', { by: BY }); await until(() => c.asker.list().length === 1); c.fire(); const answer = await p; await c.X.owe('h-3', 'mac1', 'its machine did not answer the Terminate', { by: BY }); r.push(answer, says());
+    r.push(await LS(c)); c.fire(); r.push(says());   // its next refused act is another command
+    r.push((o.Ask || ASK).create({ hosts: c.hosts, userTodos: c.userTodos }).endsSaid(c.hid).map((e) => e.by).sort());   // the next start's asker reads the stored notices
+    await c.X.take('h-3', 'mac1'); await until(() => says()[1], n); await LS(c); c.fire(); r.push(says(), c.notice().length, c.owed(), c.link.sent.length); return r;
+  };
+  const OWN = 'st.by === P.BY_LEFT || st.left)).map(', BOTH = [BY, P.BY_LEFT].sort();
+  const [au, auR, auL] = [await auto2('auto', {}), await auto2('auto-red', askRed(OWN, 'st.by === P.BY_LEFT)).map(', 'ownalone'), 30), await auto2('auto-last', askRed('st.left = left(payload) || (st.left ? { name: null } : null);', 'st.left = left(payload);', 'lastact'), 30)];
+  ok(J(au) === J([null, [true, false, false], 'ask_standing', [true, false, false], BOTH, [false, true, false], 2, OWED, 0]) && J(auR) === J([null, [true, false, false], 'ask_standing', [true, false, false], [P.BY_LEFT], [true, false, false], 2, OWED, 0]), 'AN AUTOMATION\'S TERMINATE, refused and owed, whose program is taken up again: its notice stays and says that nothing waits on it (known to the next start too); the hub\'s own, with an end still owed, stands as it was; RED CONTROL (a copy that looks at the hub\'s own alone): «The program\'s end waits for your answer», with nothing of its owed', { au, auR });
+  ok(J(auL.slice(1, 5)) === J([[true, false, false], 'ask_standing', [false, true, false], [P.BY_LEFT]]), 'SAID ONCE, IT STAYS until nothing of that asker\'s waits: its next refused act, another command, leaves «The program\'s end waits» standing; RED CONTROL (a copy whose sentence follows the last act alone): «Nothing waits on it», with that end still owed', { au: au.slice(1, 5), auL });
+  // the terminal's name stands on it as long as the last act asked about was such an end
+  const c3 = await scene('named'); c3.sessions.set('w-3', { mode: 'terminal', keeperSid: 'h-3', _dialDeviceId: 'mac1', backend: 'plain', name: 'Logs' }); c3.X.holdOf('w-3'); c3.sessions.clear();
+  const p3 = c3.X.stop(c3.hid, 'h-3', { by: BY }); await until(() => c3.asker.list().length === 1); const of3 = () => c3.notice().find((i) => i.action.by === BY).detail, d1 = of3(); c3.fire(); await p3; await LS(c3); c3.fire(); const d2 = of3();
+  ok(d1.startsWith('The last one asked about ran in the terminal Logs.\n') && d1.includes(WAITS) && !d2.includes('Logs') && d2.includes(WAITS), 'the terminal\'s name is said of the last act asked about: another command takes the name off, not the wait', { d1, d2 });
+
+  // A COUNT MOVES WITH AN ASK ALONE: another end's look comes by the clock (its window is still on its way), and the refused one is not asked with it
+  const SKIP = holdRed("      if (barred.get(hostId)?.has(refusedEnd(row.sid, row.by))) continue;", '', 'askedalong');
+  const climbs = async (tag, o) => {
+    const c = await scene(tag, { ...o, retryMs: 4 }), n0 = c.count(), meta = path.join(c.dir, 'data/session-meta'); fs.mkdirSync(meta, { recursive: true });
+    fs.writeFileSync(path.join(meta, 'cw-h-9.json'), J({ mode: 'terminal', dialDeviceId: 'mac1', webuiSessionId: 'h-9', keeperSid: 'h-9' })); c.sessions.set('cw-h-9', { mode: 'terminal', _metaUnread: { sock: 'cw-h-9', id: 'h-9', why: 'files' } });
+    await c.X.owe('h-9', 'mac1', 'x', { gone: true }); const l0 = c.s.looks, looked = await until(() => c.s.looks >= l0 + 3), up = c.count() - n0; c.sessions.clear(); await until(() => c.X._waiting() === 0); return { looked, up, sent: c.link.sent.length, owed: c.owed() };
+  };
+  const [cl, clR] = [await climbs('climbs', {}), await climbs('climbs-red', SKIP)], TWO = 'h-1@mac1,h-9@mac1';
+  ok(J(cl) === J({ looked: true, up: 0, sent: 0, owed: TWO }) && clR.looked && clR.up >= 2 && clR.owed === TWO, 'TWO ENDS ON ONE MACHINE, one refused, the other\'s window still on its way: three looks for that one, and «Refused N times» stands where it stood; RED CONTROL (a copy that asks for both): it climbs, and nobody did anything', { cl, clR });
+
+  // THE SETTING, from Never to Ask first: it has no event, so the ten-minute look asks, once; then the notice stands. A Deny is one
+  const look = async (c, n) => { c.asker.reevaluate(); const up = await until(() => c.asker.list().length === 1, n); c.fire(); await c.X.settle(c.hid); return up; };
+  const looks = async (tag, o, deny = false) => { const c = await scene(tag, { v: 'nobody', ...o }), r = [c.notice().length]; c.set.v = 'ask'; r.push(await look(c, o.none ? 20 : 400)); if (deny) await c.asker.answer(c.asker.standingList()[0].askId, { answer: 'deny', by: 'user' }); await look(c, 8); await look(c, 8); return [...r, c.count() || 0, c.notice().length, c.link.sent.length, c.owed()]; };
+  const ONE = "&& !standing.has(P.subjectKey(hostId, 'run', by))", ASKS = "(pol === 'ask' && P.background(";
+  const [lk, lkD, lkR, lkN] = [await looks('looks', {}), await looks('looks-deny', {}, true), await looks('looks-red', askRed(ONE, '', 'askedagain')), await looks('looks-none', { ...askRed(ASKS, "(pol === 'never' && P.background(", 'neverasked'), none: true })];
+  ok(J(lk) === J([0, true, 1, 1, 0, OWED]) && J(lkD) === J([0, true, 1, 0, 0, OWED]) && J(lkR) === J([0, true, 3, 1, 0, OWED]) && J(lkN) === J([0, false, 0, 0, 0, OWED]), 'THE INSTANCE-WIDE SETTING, NEVER, THEN ASK FIRST: the next ten-minute look asks, once; the two after it ask nothing, a Deny standing there or the notice; RED CONTROLS: a copy that asks whatever stands there asks at each look; one that asks only where it is allowed never does', { lk, lkD, lkR, lkN });
+  const agentAsk = async (by) => { const c = await scene(`who-${by.slice(0, 5)}`, { v: 'nobody' }); await c.X.stop(c.hid, 'h-4', { by }); await c.X.owe('h-4', 'mac1', 'x', { by }); await c.X.forget('h-1', 'mac1'); c.set.v = 'ask'; return [await look(c, 20), c.owed()]; };
+  const [agA, agS] = [await agentAsk('agent:claude:c1'), await agentAsk('system:automation-k1')];
+  ok(J(agA) === J([false, 'h-4@mac1']) && J(agS) === J([true, 'h-4@mac1']), 'an agent\'s ask is a card of a minute: no look puts it up again; an automation\'s is asked so', { agA, agS });
+
+  // a stricter change with a notice standing: one pass, nothing sent, and no look asks again
+  const strict = async (tag, o) => { const c = await scene(tag, o), k0 = c.s.checks, l0 = c.s.looks; await c.listed({ hub: { mode: 'nobody' } }); await until(() => c.s.looks > l0); const once = [c.s.looks - l0, c.s.checks - k0]; for (let i = 0; i < 2; i++) { c.asker.reevaluate(); await c.X.settle(c.hid); } return [...once, c.s.checks - k0, c.link.sent.length, c.notice().length, c.owed()]; };
+  const [sr, srR] = [await strict('strict', {}), await strict('strict-red', SKIP)];
+  ok(J(sr) === J([1, 1, 1, 0, 0, OWED]) && J(srR) === J([1, 1, 3, 0, 0, OWED]), 'ASK FIRST, THEN NEVER, a notice standing: it closes, what is owed is asked in one pass, refused, nothing sent, and later looks ask nothing; RED CONTROL (a copy that remembers no refusal at its looks): asked at each of them', { sr, srR });
+
+  // WHAT MAY NOT CLOSE A NOTICE: something came between the look's read and its close
+  const STOP8 = HOLD.stopSpec({ sid: 'h-8' }), GUARD = (g, tag) => askRed("if (!st || st.state === 'denied' || st.count !== count || byKey.has(st.dk)) return false;", `if (!st || ${g}) return false;`, tag);
+  const refusedSince = (c) => { c.link.dm.runCmd(STOP8.cmd, STOP8.args, { by: P.BY_LEFT }).catch(() => { }); }, deniedSince = (c) => { c.asker.answer(c.out.card.action.askId, { answer: 'deny', by: 'user' }).catch(() => { }); };
+  const since = async (tag, o, between) => { const c = await scene(tag, { ...o, still: !between }); if (between) c.s.between = () => between(c); await c.X.take('h-1', 'mac1'); await until(() => c.s.closed.length > 0); const r = [c.s.closed[0], c.notice().length, (c.asker.standingList()[0] || {}).state || null]; c.fire(); await c.went; return r; };
+  const gd = [await since('g-count', {}, refusedSince), await since('g-deny', {}, deniedSince), await since('g-card', {})], gdR = [await since('g-count-red', GUARD("st.state === 'denied' || byKey.has(st.dk)", 'nocount'), refusedSince), await since('g-deny-red', GUARD('st.count !== count || byKey.has(st.dk)', 'nodeny'), deniedSince), await since('g-card-red', GUARD("st.state === 'denied' || st.count !== count", 'nocard'))];
+  ok(J(gd) === J([[false, 1, 'open'], [false, 0, 'denied'], [false, 1, 'open']]) && J(gdR) === J(Array(3).fill([true, 0, null])), 'A NOTICE IS NOT CLOSED BY WHAT WAS READ BEFORE: one more refusal since, a Deny since (it holds), a card that is up; RED, each a copy without that guard: the new refusal has no notice, the Deny is forgotten, the card goes under the person\'s hand', { gd, gdR });
+  // the look at the end of a pass: a person's own Terminate ends the last program there while the list still asks
+  const own1 = async (tag, o) => { const c = await scene(tag, o); await c.X.owe('h-1', 'mac1', 'its machine did not answer the Terminate', { by: 'human:local' }); await c.X.settle(c.hid); return [c.link.sent.map((m) => m.by).join(), c.owed(), c.notice().length, c.asker.policyFor(c.hid).policy]; };
+  const [ow, owR] = [await own1('own', {}), await own1('own-red', holdRed('await pass(hostId); await noticeOver(hostId); }', 'await pass(hostId); }', 'nolook'))];
+  ok(J(ow) === J(['human:local', '', 0, 'ask']) && J(owR) === J(['human:local', '', 1, 'ask']), 'A PERSON\'S OWN TERMINATE ends the last program there while the list still asks: the notice goes with it; RED CONTROL (a copy with no look after its pass): it says that an end waits', { ow, owR });
+  // what could not be read may still be owed: the notice stands
+  const dark = async (tag, o, how) => { const c = await scene(tag, o); await c.X.forget('h-1', 'mac1'); how(c); const l0 = c.s.looks; await c.X.settle(c.hid); return [c.s.looks - l0, c.notice().length]; };
+  const heldNow = (c) => { c.hosts.held = () => true; }, shut = (c) => { const d = path.join(c.dir, 'data/agentd/hold-owed'); fs.rmSync(d, { recursive: true, force: true }); fs.writeFileSync(d, ''); };
+  const dk = [await dark('d-held', {}, heldNow), await dark('d-shut', {}, shut), await dark('d-read', {}, () => { })], dkR = [await dark('d-held-red', holdRed('if (!said.length || hosts.held?.()) return;', 'if (!said.length) return;', 'heldclosed'), heldNow), await dark('d-shut-red', holdRed('if (!lookAgain) for (const n of said)', 'for (const n of said)', 'shutclosed'), shut)];
+  ok(J(dk) === J([[1, 1], [1, 1], [1, 0]]) && J(dkR) === J([[1, 0], [1, 0]]), 'IT STANDS while the machines list is held, and while the folder of what is owed cannot be read; read and empty, it goes; RED, each a copy without that condition: closed on what nobody read', { dk, dkR });
+  ok(gateOf(/\n    leftOf: \(payload\) => hosts\.leftOf\?\.\(payload\) \|\| null,/.test(read('src/server/hub-act-ask.js'))) && verdictOf((read('src/ws-handler.js').match(/holds\.stop\([^\n]*\{ by: actBy \|\| undefined \}\)/g) || []).length === 2), 'the wiring: the server\'s asker reads the terminal\'s name from the holds; a Terminate no person pressed ends a held program under the same name (the holds\' own default)');
 }
 
 console.log('— ⑥ the card in the For-you row');

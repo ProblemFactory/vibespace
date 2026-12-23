@@ -208,7 +208,7 @@ function viewOf(facts) {
       quiet: q ? q.quiet === true : false,
       since: q && msOk(q.since) ? q.since : null,
       why: q && QUIET_WHY[q.why] ? q.why : null,
-      heldBy: q && (q.why === 'screen' || q.why === 'terminal' || q.why === 'work') && typeof q.heldBy === 'string' ? q.heldBy.slice(0, 80) : null,   // r8242 / r8259: what holds it back, by name (the pod's own page only)
+      heldBy: q && (q.why === 'screen' || q.why === 'terminal' || q.why === 'work') && typeof q.heldBy === 'string' ? q.heldBy.slice(0, 150) : null,   // r8242 / r8259: what holds it back, by name (the pod's own page only)
       laterUntil: msOk(facts.laterUntil) && Number.isSafeInteger(facts.now) && facts.laterUntil > facts.now ? facts.laterUntil : null,
       announceUntil: n.state === 'announced' && isObj(a) && msOk(a.until) ? a.until : null,
       byItself: (n.variant === null || n.variant === 'quiet') && facts.road === 'call',   // not paused, not past the service's end, a road at all

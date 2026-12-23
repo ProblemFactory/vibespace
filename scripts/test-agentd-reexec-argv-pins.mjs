@@ -86,6 +86,16 @@ console.log('(g) B-43ba (主开发 r10388 (2a)): a supervised agent hands over b
   const RS = fs.readFileSync(path.join(repo, 'src/agentd/reexec.js'), 'utf-8');
   const BRANCH = /    if \(supervised\) \{\n[\s\S]*?      exit\(0\); return;\n    \}\n/;
   const RED = M.load('src/agentd/reexec.js', anchored(RS, (RS.match(BRANCH) || [''])[0], '', 'the supervised branch taken away'), 'release-form');
+  // B-fb3d (主开发 r15737 (v)): NOTHING OF A PERSON'S IS ENDED BEFORE THE SUCCESSOR IS KNOWN TO HAVE STARTED: the terminals this agent holds go
+  // in its exit alone, and a hand-over whose successor did not start never exits. The real one: scripts/test-agentd-session.mjs
+  const AR = req(path.join(repo, 'src/agentd/attach-roads.js')), AGENT = fs.readFileSync(path.join(repo, 'src/agentd/agentd.js'), 'utf-8');
+  const hand = (H, starts, supervised = false) => { const order = [], T = AR.terminals({ later: (f) => f() }); T.add({ out: { end() { } }, proc: { kill: () => order.push('terminal ended') } });
+    H({ supervised, server: { close: (cb) => cb() }, spawnNext: () => { order.push('successor asked'); return starts; }, stay: () => order.push('stays'), exit: () => { T.endAll(); order.push('exit'); }, log: () => {}, timers: { setTimeout: () => 0, clearTimeout: () => {} } });
+    return order.join(', '); };
+  const EARLY = M.load('src/agentd/reexec.js', anchored(RS, '    let started = false;\n', '    exit(0);\n    let started = false;\n', 'an exit before the start is asked'), 'early');
+  check('an update ends this agent\'s terminals only after its successor started; one that does not start ends none, and the agent stays with them; under a supervisor its exit is the hand-over', hand(R.handOver, true) === 'successor asked, terminal ended, exit' && hand(R.handOver, false) === 'successor asked, stays' && hand(R.handOver, true, true) === 'terminal ended, exit', JSON.stringify([hand(R.handOver, true), hand(R.handOver, false), hand(R.handOver, true, true)]));
+  check('RED (an exit before the start is asked, a copy): a successor that does not start still ends them', hand(EARLY.handOver, false).startsWith('terminal ended, exit'), hand(EARLY.handOver, false));
+  check('agentd.js: the terminals are ended in its exit (exitDaemon, and the process\'s own exit event), at a link\'s drop and at the hub\'s word — nowhere else', AGENT.split('TERMS.endAll()').length === 3 && AGENT.split('TERMS.end(').length === 3 && AGENT.includes('  const going = TERMS.endAll();\n  if (going) going.then(() => leaveNow(code)); else leaveNow(code);\n') && AGENT.includes("process.on('exit', () => { TERMS.endAll(); });"));
   const red = run(RED.handOver, true);
   check('RED (the release\'s hand-over): told it is supervised, it still starts a detached successor and exits — the successor then meets its supervisor\'s restarts at the lock', red.spawned === 1 && red.released === 0);
   // r10606 (3): THE LINE THAT DECIDES THE SUPERVISED ROAD (agentd.js, the update's start): the agent's own cgroup line read, the supervisor's

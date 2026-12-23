@@ -676,6 +676,7 @@ const GRAD_ARGS = '--bundle-url "http://hub.example:3456/vibespace-device.js" --
     { file: 'scripts/vibespace-agentd-install.sh', re: /"vsht_"\+require\("crypto"\)\.randomBytes\(24\)/, why: 'a STANDALONE install (no pairing) mints its own device key ON the device; it never leaves the machine' },
     { file: 'src/agentd/client.js', re: /this\._tokens\.local !== sha/, why: 'the hub\'s own record of device #0\'s hash: "changed ⇒ rewrite the file", not an authentication' },
     { file: 'src/hosts.js', re: /if \(h\.dialTokenHash && h\.dialTokenHash !== String\(sha256Hash\) && \(h\.deviceKey/, why: 'lane lg-remote-hardening (D3): a NEW pairing command forgets the device key its record pinned — the record\'s hash against the one just minted: "changed ⇒ forget the pin", not an authentication' },
+    { file: 'src/hosts.js', re: /if \(h\.dialTokenHash && h\.dialTokenHash !== String\(sha256Hash\)\) delete h\.deviceDtach;/, why: 'B-fb3d: a NEW pairing command forgets what the last machine said of its dtach — the record\'s hash against the one just minted: "changed ⇒ forget the fact", not an authentication' },
     // lane exit-transfer: the sha256 of a FILE's bytes (pull / push: each end hashes what it sent / received) — never a token
     { file: 'src/agentd/agentd.js', re: /const hash = msg\.sha256 \? require\('crypto'\)\.createHash\('sha256'\) : null;/, why: 'a pull window\'s content hash (read-range `sha256: true`) — the bytes of a file, not a token' },
     { file: 'src/agentd/agentd.js', re: /received: 0, hash: require\('crypto'\)\.createHash\('sha256'\), buf: \[\]/, why: 'a push\'s content hash (write-stream) — the bytes of a file, not a token' },
@@ -687,6 +688,8 @@ const GRAD_ARGS = '--bundle-url "http://hub.example:3456/vibespace-device.js" --
     { file: 'src/agentd/agentd.js', re: /function headSum\(buf, bytes\) \{ return require\('crypto'\)\.createHash\('sha256'\)\.update\(buf\.subarray\(0, bytes\)\)/, why: 'the pool report\'s head digest (B-5278, r1155): the bytes of the report a hub\'s ack names — never a token' },
     // B-c632 cure (batch 71's reader): the fold key of a REFUSED device act — a digest of the act's whole argv, never a pairing token
     { file: 'src/agentd/client.js', re: /const argvIdOf = \(p\) => \(p && \(p\.cmd != null \|\| p\.shell != null\) \? crypto\.createHash\('sha256'\)/, why: 'a refused act fold key (B-c632): a digest of the act argv (cmd + args or the shell line, + cwd) that tells two long commands apart — the words of a command, not a token' },
+    // B-fb3d (主开发 r15172 (7)): exit-routes.js names a pairing's hash since a removal under way is kept by it — read, never made or compared there
+    { file: 'src/server/exit-routes.js', re: /local = crypto\.createHash\('sha256'\)\.update\(fs\.readFileSync\(path\.join\(toolDir, n\)\)\)\.digest\('hex'\);/, why: 'the agent tools of a machine: the digest of each tool FILE beside the one on the machine («current»), older than this row — not a token' },
   ];
   const exempt = (file, line) => EXEMPT.some((x) => x.file === file && x.re.test(line));
   function doorCensus(files) {

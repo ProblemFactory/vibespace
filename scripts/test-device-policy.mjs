@@ -29,7 +29,7 @@ import path from 'node:path';
 import net from 'node:net';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { endDaemonsAndWait, scratchDir } from './scratch.mjs';
+import { anchored, endDaemonsAndWait, scratchDir } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -267,6 +267,25 @@ console.log('— ⑤b the greeting is judged before it is believed (lane lg-remo
   const Mut = mutantCopies('device-policy-hello', REPO).load('src/agentd/client.js', SRC.replace(anchor, '            if (false) {'), 'no-shape');
   const r3 = await connectWith(Mut.DeviceManager, huge);
   ok(r3.out === 'connected' && gateOf(r3.info) && gateOf(Array.isArray(r3.info.capabilities)) && r3.info.capabilities.length === 300, 'RED CONTROL: a copy without the verdict opens the link on that greeting and keeps all 300 capabilities as the link\'s info — the leg above refuses that', r3.out instanceof Error ? r3.out.message : r3.out);
+  // B-fb3d (主开发 r15048 Q2): a paired machine that speaks another protocol version is refused by its code after ONE try; the judge is
+  // the count of tries (the stream asked for a second time), never a clock
+  const mismatchWith = async (DM) => {
+    let hellos = 0, tries = 0, again; const retried = new Promise((r) => { again = r; });
+    const srv = net.createServer((sock) => { sock.on('error', () => { }); const mux = new Mux(sock, { onControl: (m) => { if (m.op === 'hello') { hellos++; mux.control({ op: 'proto-mismatch', protoVersion: PROTO_VERSION + 1 }); } }, onDead: () => { } }); });
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const s = await new Promise((res, rej) => { const c = net.connect(srv.address().port, '127.0.0.1'); c.on('connect', () => res(c)); c.on('error', rej); });
+    const dm = new DM({ dataDir: tmp, bundlePath: path.join(tmp, 'no-bundle-here.js'), version: '1.1.1', log: () => { }, transport: { kind: 'stream', hostToken: 'vsht_x', getStream: () => { if (++tries > 1) again('asked again'); return s; } } });
+    const out = await Promise.race([dm.connect().then(() => 'connected', (e) => e), retried]);
+    try { dm.stop(); } catch { } try { s.destroy(); } catch { } srv.close();
+    return { out, hellos, tries };
+  };
+  const p1 = await mismatchWith(DeviceManager);
+  ok(gateOf(p1.out instanceof Error) && p1.out.code === 'proto_mismatch' && p1.hellos === 1 && p1.tries === 1, 'a paired machine that speaks another protocol version: refused BY NAME (proto_mismatch) after ONE try — no retry on that road', p1.out instanceof Error ? `${p1.out.code}: ${p1.out.message}, ${p1.tries} tries` : p1.out);
+  const thrown = " || lastErr.code === 'proto_mismatch')) throw lastErr;";
+  ok(verdictOf(SRC.split(thrown).length === 2), 'control: the connect loop names the mismatch once (the anchor)', thrown);
+  const MutP = mutantCopies('device-policy-proto', REPO).load('src/agentd/client.js', anchored(SRC, thrown, ')) throw lastErr;', 'proto-retried'), 'proto-retried');
+  const p2 = await mismatchWith(MutP.DeviceManager);
+  ok(p2.out === 'asked again' && p2.hellos === 1, 'RED CONTROL: a copy without that line asks for the stream a second time — the leg above counts one try', p2.out instanceof Error ? p2.out.message : p2.out);
 }
 
 console.log('— ⑥ the DEVICE (a REAL local daemon)');

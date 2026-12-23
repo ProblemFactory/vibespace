@@ -1245,6 +1245,12 @@ console.log('\nstore: every declared field is read outside src/harnesses; a fake
     ok(mut !== rsSrc, 'PATCHED-COPY CONTROL: the sweep lookup is one identifiable line');
     const mutSo = require(MUTH.write('src/resume-store.js', mut, 'idbranch')).writerSweepOpts('acme-store', live, null);
     ok(mutSo.sweep !== acmeSweep, '…and with the id branch back the fake harness gets claude\'s legs, not its own — RED for the proof above');
+    // B-fb3d (主开发 r15172): a window that met a held program again (a paired machine's terminal) has one born under an EARLIER window's id —
+    // both names are protected, else the sweep of another Resume ends the program that window holds
+    const twoIds = new Map([['s-new', { backend: 'acme-store', host: 'h1', keeperSid: 's-earlier' }], ['s-own', { backend: 'acme-store', host: 'h1', keeperSid: 's-own' }], ['s-else', { backend: 'acme-store', host: null, keeperSid: 's-k' }]]);
+    const protectedOf = (lib) => lib.writerSweepOpts('acme-store', twoIds, 'h1').protectSids.join();
+    const ownOnly = protectedOf(require(MUTH.write('src/resume-store.js', editAnchor(rsSrc, '[eid, String(es.keeperSid)]', '[eid]', 'src/resume-store.js'), 'keepersid')));
+    ok(protectedOf({ writerSweepOpts }) === 's-new,s-earlier,s-own' && ownOnly === 's-new,s-own', 'the sweep protects a held program under its holder\'s id as well as its window\'s, each once, on the target machine only; RED (the holder\'s id left out, a copy): it is not protected', { is: protectedOf({ writerSweepOpts }), red: ownOnly });
   } finally { harnesses.unregister('acme-store'); }
   // the claude home-rename hook + chat transport args: harness-owned, read generically
   const claude = harnessOf('claude');

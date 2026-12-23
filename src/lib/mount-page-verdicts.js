@@ -9,6 +9,11 @@
 //   driveFateText — B-dfaf's cure round (主开发 r6092 (b)–(d)): what became of a Windows push row's drive when its mount was removed (an
 //                  Unmount, or a re-mount's undo), each fate as it is — kept, another's, not known, failed to go; '' when nothing is to say
 //                  (`t` is the page's translator: every sentence has its zh and ja rows)
+//                  and of a terminal's programs on a paired machine whose end was not confirmed at its Unpair (B-fb3d)
+//   awayTerminalsText — the Unpair dialog's sentence for a machine that is not connected: nobody can ask it, so a terminal's program may
+//                  still run there ('' for a connected one: it is asked before its link is cut)
+//   terminalsEndText — a paired machine's row (`terminalsEnd` of GET /api/hosts, src/dtach-fact.js rowOf): it cannot keep a terminal's program when
+//                  its link drops, and what cures it ('' for one that can, and while that is not known)
 //   remountToastText — a re-mount's toast: the new mount's own sentence (or «Mounted») AND the removed mount's drive, never one for the other
 export const answerFailed = (res, d) => !res || !res.ok || !!(d && d.error);
 export const pushRowState = (m, { down = false } = {}) => (m && m.unconfirmed ? 'unconfirmed' : down ? 'down' : m && m.remoteMounted === false ? 'gone' : 'up');
@@ -22,9 +27,18 @@ export const driveFateText = (side, drive, t) => {
     : side === 'drive-port' ? t('This hub does not hold the removed mount’s tunnel on that machine now, so another mount may use its address; nothing was removed on drive {drive} there. If it is the removed mount’s, its link no longer opens anything: remove it there (net use {drive} /delete).', p)
     : side === 'drive-not-said' ? t('That machine did not say what drive {drive} holds, so nothing was removed there. If it is the removed mount’s, its link no longer opens anything: remove it there (net use {drive} /delete).', p)
     : side === 'drive-left' ? t('Removing drive {drive} on that machine failed, so it stays mapped; its link no longer opens anything. Remove it there (net use {drive} /delete).', p)
+    : side === 'terminals-left' ? t('Not every program in a terminal there was confirmed ended: some may still run on that machine.')
     : side === 'not-reached' ? t('That machine did not answer, so the removed mount may still be mounted there; its link no longer opens anything.')
     : '');
 };
+/** The toast after an Unpair (`gone` = its answer, `fates` = what became of the drives and programs there). Paired again under its name meanwhile: it stays, and is not said to be unpaired */
+export const unpairedText = (gone, name, fates, t) => (gone && gone.pairedAgain ? [t('"{name}" was paired again while its old pairing was being removed: the new pairing stays.', { name }), ...fates].join(' ')
+  : fates.length ? `${t('Unpaired.')} ${fates.join(' ')}` : t('Unpaired'));
+/** …and the words that stand from the press to the answer where it is connected: its programs are asked first, up to 15 s ('' for one that is away: nobody is asked) */
+export const askingText = (h, t) => (h && h.online ? t('Asking {name} to end its programs…', { name: h.name }) : '');
+export const awayTerminalsText = (h, t) => (h && h.online ? '' : t('This machine is not connected now: a program in a terminal there may still run.'));
+export const terminalsEndText = (d, t) => (d && d.state === 'no' ? t('Terminals on this machine end when its connection drops. Once dtach is installed there, new terminals keep running.')
+  : d && d.state === 'windows' ? t('Terminals on a Windows machine end when its connection drops.') : '');
 /** 主开发 r12770 (d): a re-mount's REFUSAL after its undo (it goes on, or it was lost) says what the undo left on the machine — the old drive's
  *  fate, by the answer's params (undoSide / undoDrive) — as its success toast does; any other refusal is its words alone */
 export const remountRefusalText = (err, { t }) => {

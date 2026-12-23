@@ -26,9 +26,12 @@
 //   whether the pod is there never holds it back);
 //   an in-place update the hub started (its child alive); stated working hours (the channels' own guard: none stated, or the guard
 //   switched off ⇒ held);
-//   a conversation or a terminal on a PAIRED MACHINE runs there: the pod's restart does not end it, so its turn, its CLI's work and
-//   its screen do not break quiet; a prompt held for it or a hand-over toward it lives in THIS hub's memory and does; a person's
-//   input there does (the stamps).
+//   a CHAT on another machine runs there: the pod's restart does not end it, so its turn and its CLI's work do not break quiet; nor
+//   does an ssh machine's terminal (its own dtach there outlives the pod); a prompt held for it or a hand-over toward it lives in
+//   THIS hub's memory and does; a person's input there does (the stamps);
+//   a TERMINAL on a PAIRED machine (row B-fb3d) ⇒ UNKNOWN while it is open, and named, as an agent's own screen on the pod: a restart
+//   can cost its program — a machine with no dtach ends it with the link (whether it has one is not known here); a plain shell, or a
+//   CLI whose conversation nobody can name, is met by no Resume, so the hub ends it, or asks first (src/server/dial-holds.js).
 // NAMED GAPS (no fact in memory): an update script started outside the hub writes only its disk lock (it runs in a terminal or as
 // a process: both seen); a press inside a desktop app window or a live browser view may not reach the page's ping; a program that
 // only sleeps or waits (no CPU), outside every shell's tree.
@@ -57,6 +60,10 @@ function declaresLoginShell(backend) {
 }
 /** a SHELL terminal of this pod (its harness declares a login shell; not a paired machine's, not a tmux view): judged by its children */
 const isShellTerminal = (s) => !!s && !s.isTmuxView && !s.host && (s.mode || 'terminal') !== 'chat' && declaresLoginShell(s.backend) === true;
+/** a TERMINAL on a paired machine (the header): its device is on the session (src/spawn/dial.js; a restored one's from its record). Not
+ *  the one a SIGN-IN there opened once no page shows it: no list names it (src/lib/sidebar.js), so nobody could end what holds the pod;
+ *  its input and its bytes break quiet as any session's */
+const isPairedTerminal = (s) => !!s && !!s._dialDeviceId && (s.mode || 'terminal') !== 'chat' && !(s._purpose === 'sign-in' && !(s.clients && s.clients.size > 0));
 /** a pid's direct children by procfs, off the loop → [pids] | null (unreadable) */
 async function childrenOf(pid) {
   try { return (await fs.promises.readFile(`/proc/${pid}/task/${pid}/children`, 'utf8')).split(/\s+/).filter(Boolean).map(Number); } catch { return null; }
@@ -139,9 +146,17 @@ const MACHINE = Object.freeze({ kick: (sessions) => refreshMachine(sessions), se
 
 const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
 const nameOf = (r, s) => String((r && r.name) || (s && s.name) || '').slice(0, 80);
+/** a paired machine's terminal by name: every plain shell is called «Terminal», so its machine's name stands behind it — read from the
+ *  machine's record by its id, the session's kept copy for a machine this hub no longer has (主开发 r15465) */
+function thereName(r, s, machineName) {
+  const n = nameOf(r, s); if (declaresLoginShell(s.backend) !== true) return n;
+  let m = null; try { m = typeof machineName === 'function' ? machineName(s.host) : null; } catch { m = null; }
+  m = String(m || s.hostName || '').slice(0, 60);
+  return n && m ? `${n} (${m})` : n || m;
+}
 /** the facts of one moment → {look: {fact: true|false|null}, stamps: {person, terminal, dav}, named: {shell, screen, work, shellUnknown}}
  *  — each handle optional (absent ⇒ unknown). `named` goes to the pod's own page only (the engine's verdict, its read and push). */
-function gather({ sessions = null, rowOf = null, jobs = null, transfersRunning = null, davActAt = null, selfUpdating = null, offHours = null, hoursVerdict = null, terminals = MACHINE, now = Date.now() } = {}) {
+function gather({ sessions = null, rowOf = null, jobs = null, transfersRunning = null, davActAt = null, selfUpdating = null, offHours = null, hoursVerdict = null, terminals = MACHINE, machineName = null, now = Date.now() } = {}) {
   const look = { waiting: true, turn: true, queue: true, cli: true, task: true, schedule: true, terminal: true, browser: true, transfer: null, updating: null, hours: true, work: null };
   const stamps = { person: 0, terminal: 0, dav: 0 };
   const named = { shell: [], screen: [], work: [], shellUnknown: 0 };
@@ -157,14 +172,15 @@ function gather({ sessions = null, rowOf = null, jobs = null, transfersRunning =
       stamps.terminal = Math.max(stamps.terminal, num(s._lastPtyDataAt));                 // any byte of any session
       let r = null;
       try { r = rowOf(id); } catch { r = null; }
-      const paired = !!(s.host || (r && r.host));
-      if (!r) { if (!paired) unknown('turn'); continue; }
+      const paired = !!(s.host || (r && r.host)), there = isPairedTerminal(s);
+      if (!r) { if (there) { unknown('terminal'); named.screen.push(thereName(r, s, machineName)); } else if (!paired) unknown('turn'); continue; }
       const b = r.browser;   // r8207 (8): any conversation's agent browser — terminal mode too
       if (b && (b.drivenBy === 'person' || b.personBrowsing === true || num(b.viewers) > 0)) no('browser');
       else if (b === undefined || (b && b.known === false)) unknown('browser');   // null = no browser (the row maker's own word)
       // a prompt held for it, a hand-over toward it: THIS hub's memory, cut by its restart — a paired machine's too (r8259's should)
       if (num(r.heldPrompts) > 0 || r.handover === true) no('queue'); else if (r.mode === 'chat' && (r.heldPrompts == null || r.handover == null)) unknown('queue');
-      if (paired) continue;   // a PAIRED machine's turn, work and screen run there (the header)
+      if (there) { unknown('terminal'); named.screen.push(thereName(r, s, machineName)); continue; }   // B-fb3d: a restart can cost its program
+      if (paired) continue;   // another machine's chat, an ssh machine's terminal: they run on there (the header)
       if (r.mode !== 'chat') {
         if (isShellTerminal(s)) {
           const t = terminals && typeof terminals.seen === 'function' ? terminals.seen(id) : null;
@@ -209,12 +225,12 @@ function gather({ sessions = null, rowOf = null, jobs = null, transfersRunning =
 
 /** THE WIRING's SOURCE (mounts-plugins-wiring registers it): the handles it holds → ONE function that gathers at each call — the
  *  clock and the stated hours are read AT EACH CALL, never once (a leg calls it twice with two clocks) */
-function sourceOf({ sessions, rowOf, jobs, files = () => null, channels = () => null, dav = () => null, selfUpdating, setting = () => undefined, hoursVerdict, now = Date.now }) {
+function sourceOf({ sessions, rowOf, jobs, files = () => null, channels = () => null, dav = () => null, selfUpdating, setting = () => undefined, hoursVerdict, machineName = null, now = Date.now }) {
   return () => {
     const r = (k) => { try { return setting(k); } catch { return undefined; } };
     const tz = r('channels.offHoursTz');
     return gather({
-      sessions, rowOf, jobs, selfUpdating, hoursVerdict, now: now(),
+      sessions, rowOf, jobs, selfUpdating, hoursVerdict, machineName, now: now(),
       // a transfer in flight of every kind: the explorer's ops, uploads and downloads (files.js), the DAV door (src/webdav.js), a
       // channel attachment's fetch and a walk of earlier messages (the channels engine; none on this instance ⇒ nothing fetches)
       transfersRunning: () => {

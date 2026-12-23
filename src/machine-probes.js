@@ -26,11 +26,12 @@ const { execFile } = require('child_process');
 const crypto = require('crypto'); // lane cli-self-measure: the CLI binary's sha256 (cliBinary)
 const { cliVersionOf } = require('./cli-caps.js'); // PURE: the one version spelling the long-lived-token gate reads
 const { helperFactOfText, SETTINGS_READ_MAX, combinedFact, startFilesOf, nodeAt } = require('./helper-fact.js'); // PURE: a settings file's key-helper fact — the hub's own rule (B-bc9f)
+const DTACH = require('./dtach-fact.js'); // PURE: can this machine keep a terminal (B-fb3d) — the search a terminal's own start runs too
 
 // windowsHide (lane win-run-hide-console): `claude --version` on a Windows device is a console program the console-less
 // daemon starts — without it, a console window per probe
-const exec = (cmd, args, timeout = 5000) => new Promise((resolve) => {
-  try { const c = execFile(cmd, args, { encoding: 'utf-8', timeout, windowsHide: true }, (err, stdout) => resolve(err ? null : String(stdout || ''))); try { if (c.stdin) { c.stdin.on('error', () => { }); c.stdin.end(); } } catch { } }   // stdin closed (listened: a child gone first is no EPIPE): nothing a probe runs waits on it (B-77ed: a login profile reading stdin)
+const exec = (cmd, args, timeout = 5000, env = null) => new Promise((resolve) => {
+  try { const c = execFile(cmd, args, { encoding: 'utf-8', timeout, windowsHide: true, env: env || process.env }, (err, stdout) => resolve(err ? null : String(stdout || ''))); try { if (c.stdin) { c.stdin.on('error', () => { }); c.stdin.end(); } } catch { } }   // stdin closed (listened: a child gone first is no EPIPE): nothing a probe runs waits on it (B-77ed: a login profile reading stdin)
   catch { resolve(null); }
 });
 
@@ -291,6 +292,15 @@ async function cliFacts({ claudeCmd = 'claude', codexCmd = 'codex', helper = nul
   if (level === true) out.claude.level = await cliLevel(claudeCmd, { version: typeof version === 'string' && /^\d{1,4}\.\d{1,4}\.\d{1,6}$/.test(version) ? version : null });   // B-24e2: the CONVERSATION's build (asked only above the hub's span)
   out.codex.loggedIn = fs.existsSync(path.join(os.homedir(), '.codex', 'auth.json'));
   return out;
+}
+
+/** B-fb3d (主开发 r15441 3 a): can THIS machine keep a terminal's program when its link drops — dtach found the way a terminal's own start finds
+ *  it (src/dtach-fact.js: one sh text, and `env` = the environment the agent starts a terminal with, so the same PATH) → the fact { state,
+ *  manager, root }, or null: this machine did not answer (never «no»). A Windows machine with no sh has nothing that could look, and none to
+ *  find; one whose sh was there and did not answer this time (`hadSh`) cannot be read */
+async function dtachFact({ platform = process.platform, hasSh = startsUnderSh, hadSh = () => shSaidOnce, env = null, run = exec } = {}) {
+  if (platform === 'win32' && !hasSh()) return hadSh() ? null : DTACH.factOf({ state: 'windows' });
+  return DTACH.factFromOut(await run('sh', ['-c', DTACH.PROBE], 8000, env));
 }
 
 /**
@@ -571,4 +581,4 @@ function runNested(bin, argv, ms) {
 /** Suites only: forget the machine's fact, its pause and the arm (a «restart» of a process nobody armed). */
 function _nestedProcReset() { _nestedProc = null; _nestedSettled = null; _nestedPaused = null; _sandboxArmed = false; }
 
-module.exports = { nestedProcFact, nestedProcPeek, nestedProcVerdict, armSandboxCheck, sandboxArmFor, nextSandboxPause, SANDBOX_RETRY_MS, SANDBOX_RETRY_MAX_MS, NESTED_PROC_ARGV, _nestedProcReset, useStarter, settingsMergeOp, sweepMergedSettings, SETTINGS_KEEP_MS, SUBS_MAX, EMAIL_MAX, cliFacts, credsFacts, classifyInstall, which, cliVersion, cliBinary, cliBinaryIdentity, cliLevel, _levelReset, _levelInFlight, realCliRefusal, sayNotRun, startHelperFact, forgetLoginDir, useShellsSaid };
+module.exports = { nestedProcFact, nestedProcPeek, nestedProcVerdict, armSandboxCheck, sandboxArmFor, nextSandboxPause, SANDBOX_RETRY_MS, SANDBOX_RETRY_MAX_MS, NESTED_PROC_ARGV, _nestedProcReset, useStarter, settingsMergeOp, sweepMergedSettings, SETTINGS_KEEP_MS, SUBS_MAX, EMAIL_MAX, cliFacts, dtachFact, credsFacts, classifyInstall, which, cliVersion, cliBinary, cliBinaryIdentity, cliLevel, _levelReset, _levelInFlight, realCliRefusal, sayNotRun, startHelperFact, forgetLoginDir, useShellsSaid };

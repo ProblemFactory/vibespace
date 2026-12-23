@@ -63,7 +63,7 @@ const Q = Object.freeze({
   overdue: "This pod's update is due. It restarts by itself the first time nothing has run and nobody has used it for 2 hours.",
   overdueNot: "This pod's update is due. It restarts by itself the first time nothing has run and nobody has used it for 2 hours. It has not been quiet since {date}: {why}.",
   overdueNow: "This pod's update is due. It restarts by itself the first time nothing has run and nobody has used it for 2 hours. It is not quiet now: {why}.",
-  overdueScreen: "This pod's update is due. It waits while {name} is open on its own terminal screen, where its work cannot be seen. End that conversation, or update now.",
+  overdueScreen: "This pod's update is due. It waits while {name} is open on its own terminal screen, where its work cannot be seen. End it, or update now.",
   overdueShell: "This pod's update is due. It waits while a program runs in the terminal {name}. Let it finish, or update now.",
   overdueWork: "This pod's update is due. It waits while a program is working on this pod: {name}. Let it finish, or update now.",
   updateNow: 'Update now…',
@@ -295,7 +295,7 @@ async function restartNow() { return stripPress('consent'); }
 const COST = Object.freeze([
   ['What stops', [
     'Every running conversation stops. A reply being written at that moment is cut off where it is. Everything already written stays in its history.',
-    'Terminals close for good. A terminal cannot be resumed and its earlier output is not shown again; a new one must be opened.',
+    'Terminals on this pod close for good. A terminal cannot be resumed and its earlier output is not shown again; a new one must be opened.',
     'Background tasks running at that moment end and are marked interrupted. They are not run again by themselves.',
     'A one-time schedule whose time falls inside the restart is reported as missed. It is not run.',
     'A conversation set to auto-continue when a usage limit resets loses that setting.',
@@ -308,7 +308,8 @@ const COST = Object.freeze([
     'Every file in the home folder, every conversation\'s history, settings, layouts, and what the vault holds.',
     'VibeSpace\'s own version: an update made with “Update VibeSpace…” stays.',
     'The sign-in to this page.',
-    'A conversation running on a paired machine keeps running there. After the restart it shows as stopped; Resume joins the same running conversation.',
+    'A chat running on a paired machine keeps running there. After the restart it shows as stopped; Resume joins the same running chat.',
+    'A terminal on a paired machine is kept where that machine has dtach and the terminal runs Claude Code or a resumed conversation. Any other terminal there is lost.',   // B-fb3d (主开发 r15441)
     'An agent browser\'s sign-ins stay: its profile is kept in the home folder. A browser set not to keep its state starts empty.',
   ]],
   ['What comes back by itself', [

@@ -289,6 +289,14 @@
    "kind": "not-a-start",
    "why": "stream :54, :800, :826."
   },
+  "scripts/test-dial-terminal-hold.mjs": {
+   "kind": "not-a-start",
+   "why": "row B-fb3d: a stream-transport manager over a stand-in machine in this process (the real client's word about a held program) — no agent file is run; the suite's own children (the holder's texts under sh with a stand-in holder program, the attach, the wrapper) are ended by its stop file and by their handles."
+  },
+  "scripts/test-dial-terminal-owed.mjs": {
+   "kind": "not-a-start",
+   "why": "row B-fb3d: a stream-transport manager with no stream behind it, its link planted (an Unpair in the middle of the agent's update push) — the bundle it names is this suite's own one-line text, pushed to nobody; no agent file is run."
+  },
   "scripts/test-dial-token-sinks.mjs": {
    "kind": "meets",
    "ender": "endDaemonsAndWait",
@@ -376,7 +384,7 @@
   },
   "scripts/test-machine-setup.mjs": {
    "kind": "not-a-start",
-   "why": "spawnSync --setup / --setup-plan (:43-44). One-shot (agentd.js:901)."
+   "why": "spawnSync --setup / --setup-plan (its two `run` helpers, ② and ⑥). One-shot (agentd.js:901)."
   },
   "scripts/test-page-named-ends.mjs": {
    "kind": "not-a-start",

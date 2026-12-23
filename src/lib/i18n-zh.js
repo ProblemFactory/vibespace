@@ -2983,7 +2983,7 @@ export default {
   "Install {name}": "安装 {name}",
   "Log in to {name}": "登录 {name}",
   "Starting update…": "正在启动更新…",
-  "Sessions keep running (dtach) — the page reloads by itself when the new version is up.": "会话不受影响（dtach 常驻）——新版本就绪后页面会自动刷新。",
+  "Sessions keep running, except terminals on a paired machine that were started without dtach — the page reloads by itself when the new version is up.": "会话不受影响（已配对机器上启动时没有 dtach 的终端除外）——新版本就绪后页面会自动刷新。",
   "Updated to v{v} — reloading…": "已更新到 v{v}——正在刷新…",
   "Update failed (exit {code}) — see the log below": "更新失败（exit {code}）——详见下方日志",
   "Already up to date (v{v})": "已是最新版本（v{v}）",
@@ -3651,6 +3651,10 @@ export default {
   "Mounted again.": "已重新挂载。",
   "Unmounted here.": "已在这里卸载。",
   "This hub does not hold the removed mount’s tunnel on that machine now, so another mount may use its address; nothing was removed on drive {drive} there. If it is the removed mount’s, its link no longer opens anything: remove it there (net use {drive} /delete).": "这个 hub 现在没有持有被移除挂载在那台机器上的隧道，所以别的挂载可能正在使用它的地址；驱动器 {drive} 上没有移除任何东西。如果它属于被移除的挂载，它的链接已不再能打开任何东西：请在那台机器上移除它（net use {drive} /delete）。",
+  "This machine is not connected now: a program in a terminal there may still run.": "这台机器现在没有连接：它上面终端里的程序可能仍在运行。",
+  "\"{name}\" was paired again while its old pairing was being removed: the new pairing stays.": "解除“{name}”的旧配对期间，它又重新配对了：新的配对保留。",
+  "Asking {name} to end its programs…": "正在请 {name} 结束它的程序…",
+  "Not every program in a terminal there was confirmed ended: some may still run on that machine.": "那台机器的终端里有程序未能确认已结束，可能仍在运行。",
   "Unpaired.": "已解除配对。",
   "The drives this hub mapped on it ({drives}) are removed there only where that machine still names this hub’s exact address for them — any file open on them is closed; any other drive is left, and the toast after the Unpair says so.": "这个 hub 在它上面映射的驱动器（{drives}）只有在那台机器仍为它们指出这个 hub 的确切地址时，才会在那里被移除——其上打开的文件都会被关闭；其他驱动器会保留，解除配对后的提示会说明。",
   "a drive whose letter is not known here": "一个盘符在这里未知的驱动器",
@@ -15247,6 +15251,9 @@ export default {
   "Usage of {machine} is not being recorded — its Hub automation asks first": "{machine} 的用量没有被记录——它的 Hub 自动化要求先询问",
   "The device agent on {machine} waits for an update — its Hub automation asks first": "{machine} 上的设备代理在等待更新——它的 Hub 自动化要求先询问",
   "Asked by {by} — its last act: {summary}. Refused {count} time(s), the last at {last}. Nothing waits on it — each later act is refused at once and counted here, never a new card.": "由 {by} 发起——它最近的操作：{summary}。已被拒绝 {count} 次，最近一次在 {last}。没有操作在等它——之后每次都会立刻被拒绝并在这里计数，不会再弹出新卡片。",
+  "A program from a closed terminal may still be running on {machine}. VibeSpace wants to end it; this machine's Hub automation asks first.": "一个已关闭的终端里的程序可能还在 {machine} 上运行。VibeSpace 想结束它；这台机器的 Hub 自动化要求先询问。", // row B-fb3d: the end of a program a closed terminal left on a paired machine
+  "Asked by {by} — its last act: {summary}. Refused {count} time(s), the last at {last}. The program's end waits for your answer — each later act is refused at once and counted here, never a new card.": "由 {by} 发起——它最近的操作：{summary}。已被拒绝 {count} 次，最近一次在 {last}。结束这个程序要等你的答复——之后每次都会立刻被拒绝并在这里计数，不会再弹出新卡片。",
+  "The last one asked about ran in the terminal {name}.": "最近一次问到的程序原先在终端 {name} 里运行。",
   "To let {by} act on {machine}, set its Hub automation to Always allow (open this notice: Machines → {machine} → Who can use it). Until then each of its acts is refused at once and counted here; ✓ hides this for a day.": "要让 {by} 在 {machine} 上操作，请把它的 Hub 自动化设为一直允许（打开这条通知：机器 → {machine} → 谁能使用）。在那之前它的每次操作都会立刻被拒绝并在这里计数；✓ 会把它隐藏一天。",
   "Usage of {machine} for {month} is held — the usage ledger file {shard} is out of shape": "{machine} 在 {month} 的用量被暂存——用量账本文件 {shard} 异常",
   "What happens now: VibeSpace is removing the repeated rows in the background (the first copy of each is kept — the Usage window's totals do not change). If that brings the file back in shape, recording resumes and this notice closes; if not, this notice says what happened.": "现在：VibeSpace 正在后台删除重复的记录（每条只保留第一份——用量窗口的合计不变）。如果这样能让文件恢复正常，记录会恢复，这条通知也会关闭；如果不能，这条通知会说明发生了什么。",
@@ -18114,7 +18121,7 @@ export default {
   "What must be done after": "之后需要做的",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
   "One thing that may happen by itself": "可能自己发生的一件事",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
   "Every running conversation stops. A reply being written at that moment is cut off where it is. Everything already written stays in its history.": "所有正在运行的对话都会停下。那一刻正在写的回复会在原处被截断。已经写好的内容都会留在历史里。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
-  "Terminals close for good. A terminal cannot be resumed and its earlier output is not shown again; a new one must be opened.": "终端会彻底关闭。终端无法恢复，之前的输出也不会再显示；需要打开一个新的。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "Terminals on this pod close for good. A terminal cannot be resumed and its earlier output is not shown again; a new one must be opened.": "这个 pod 上的终端会彻底关闭。终端无法恢复，之前的输出也不会再显示；需要打开一个新的。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
   "Background tasks running at that moment end and are marked interrupted. They are not run again by themselves.": "那一刻正在运行的后台任务会结束并标记为已中断。它们不会自己重新运行。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
   "A one-time schedule whose time falls inside the restart is reported as missed. It is not run.": "时间落在重启期间的一次性计划会被报告为已错过，不会运行。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
   "A conversation set to auto-continue when a usage limit resets loses that setting.": "设为在用量额度重置时自动继续的对话会失去这个设置。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
@@ -18125,7 +18132,8 @@ export default {
   "Every file in the home folder, every conversation's history, settings, layouts, and what the vault holds.": "主文件夹里的每个文件、每个对话的历史、设置、布局，以及保险库里保存的内容。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
   "VibeSpace's own version: an update made with “Update VibeSpace…” stays.": "VibeSpace 自身的版本：用「更新 VibeSpace…」做的更新会保留。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
   "The sign-in to this page.": "这个页面的登录状态。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
-  "A conversation running on a paired machine keeps running there. After the restart it shows as stopped; Resume joins the same running conversation.": "在已配对机器上运行的对话会在那边继续运行。重启后它显示为已停止；点「恢复」会接上同一个正在运行的对话。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "A chat running on a paired machine keeps running there. After the restart it shows as stopped; Resume joins the same running chat.": "在已配对机器上运行的聊天会在那边继续运行。重启后它显示为已停止；点「恢复」会接上同一个正在运行的聊天。",   // row B-fb3d (主开发 r15441): the pod update's cost dialog
+  "A terminal on a paired machine is kept where that machine has dtach and the terminal runs Claude Code or a resumed conversation. Any other terminal there is lost.": "已配对机器上的终端，在那台机器装有 dtach、且终端里运行的是 Claude Code 或恢复的对话时会保留。那里的其他终端会丢失。",   // row B-fb3d (主开发 r15441): the pod update's cost dialog
   "An agent browser's sign-ins stay: its profile is kept in the home folder. A browser set not to keep its state starts empty.": "Agent 浏览器的登录状态会保留：它的配置保存在主文件夹里。设为不保留状态的浏览器会以空白状态启动。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
   "Services set to stay up start again. One that needs the vault waits for the unlock.": "设为保持运行的服务会重新启动。需要保险库的服务会等待解锁。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
   "Scheduled jobs run at their next time.": "计划任务会在下一次的时间运行。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
@@ -18166,7 +18174,7 @@ export default {
   "the hub started less than two hours ago": "hub 启动还不到两小时",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r7872 / r7875)
   "This pod's update is due. It restarts by itself the first time nothing has run and nobody has used it for 2 hours. It is not quiet now: {why}.": "这个 pod 的更新已到期。它会在第一次连续 2 小时没有任何运行、也没有人使用时自行重启。现在不空闲：{why}。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r8207 (2) / (9))
   "it has been watched for less than two hours": "观察还不到两小时",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r8207 (2) / (9))
-  "This pod's update is due. It waits while {name} is open on its own terminal screen, where its work cannot be seen. End that conversation, or update now.": "这个 pod 的更新已到期。{name} 正在它自己的终端屏幕中打开，无法看到它的工作，因此更新会等待。结束那个对话，或立即更新。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r8242)
+  "This pod's update is due. It waits while {name} is open on its own terminal screen, where its work cannot be seen. End it, or update now.": "这个 pod 的更新已到期。{name} 正在它自己的终端屏幕中打开，无法看到它的工作，因此更新会等待。结束它，或立即更新。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r8242)
   "Update now…": "立即更新…",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r8242)
   "a conversation is open on its own terminal screen": "有一个对话在它自己的终端屏幕中打开",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r8242)
   "This pod's update is due. It waits while a program runs in the terminal {name}. Let it finish, or update now.": "这个 pod 的更新已到期。终端 {name} 中有程序正在运行，因此更新会等待。让它运行完，或立即更新。",   // row B-079b U7 (lane card-door-in-chat): the quiet road's words (主开发 r8259)
@@ -18194,6 +18202,7 @@ export default {
   "VibeSpace is restarting for the update. This page reconnects by itself when the restart is over, usually in about {m} minutes. A restart already on its way cannot be called back.": "VibeSpace 正在为更新重启。重启结束后，这个页面会自己重新连接，通常大约 {m} 分钟。已经开始的重启无法撤回。",   // row B-079b K6 (lane card-door-in-chat; U4's round, 主开发 r7114 (3)): the «gone» and the road's words, true in each variant
   "The restart may be starting. If it does, this page reconnects by itself when it is over.": "重启可能正在开始。如果开始了，结束后这个页面会自己重新连接。",   // row B-079b K6 (lane card-door-in-chat; U4's round, 主开发 r7114 (3)): the «gone» and the road's words, true in each variant
   "The choice could not be confirmed. It may still take effect.": "无法确认这个选择。它可能仍会生效。",   // row B-079b K6 (lane card-door-in-chat; K6's cure, 主开发 r7137): a strip press with no answer in its bound
+  "This server could not read or clear its own record of a terminal on {machine}. The cause is this server’s disk, not {machine}: nothing was opened or ended there. Retry in a moment.": "这台服务器读不到或清不掉它自己保存的记录：{machine} 上某个终端的那一条。原因在这台服务器的磁盘，不在 {machine}：那边没有打开也没有结束任何程序。请稍后重试。",
   "Not resumed: pid {pid} on {machine} may still be writing this conversation — on {machine}, «ps -p {pid} -o args» shows what it is, and if it is this conversation's agent CLI, «kill {pid}» ends it. Then press Resume again. If it is another program, leave it: Resume is admitted once that pid is gone.": "未恢复：{machine} 上的进程 {pid} 可能仍在写入这个对话——在 {machine} 上，«ps -p {pid} -o args» 会显示它是什么；如果它是这个对话的智能体 CLI，«kill {pid}» 会结束它。然后再按“恢复”。如果是别的程序，请不要动它：那个进程不在了以后，“恢复”就会被接受。",   // B-0bd4 U1 (lane bl-chat-c, r6722 (i)): the writer sweep refuses a resume beside an unproven writer
   'No stop was sent to «{name}» on {machine}: its start could not be read — if it still runs there, end it on that machine.': '没有向 {machine} 上的「{name}」发送停止：它的启动无法读取——如果它仍在那里运行，请在那台机器上结束它。',   // B-0bd4 U1 (lane bl-chat-c): a stop refused — its birth not read
   "No stop was sent to «{name}» on {machine}: the start of pid {pid} differs from the recorded one (it may be another program now) — if it still runs there, end it on that machine.": '没有向 {machine} 上的「{name}」发送停止：pid {pid} 的启动与记录的不同（它现在可能是另一个程序）——如果它仍在那里运行，请在那台机器上结束它。',   // B-0bd4 U1 follow (lane bl-chat-c, r7364 / r7511): a stop refused — the start of that pid read and differing
@@ -19299,4 +19308,6 @@ export default {
   "Nothing was ended: the list did not say yet when this process started on {machine}, so it cannot be told from another program that has its number now. The list is being read again, which can take a minute: try again then. If this still comes back, end it on that machine.": "没有结束任何进程：列表里还没有这个进程在 {machine} 上的启动时间，无法确认它的编号现在是不是属于别的程序。列表正在重新读取，可能需要一分钟，请到时再试。如果仍然出现这句话，请在那台机器上结束它。",
   "Nothing was ended: the VibeSpace agent on {machine} is too old to say when a process started. Update the agent, then try again.": "没有结束任何进程：{machine} 上的 VibeSpace agent 版本太旧，不会说明进程的启动时间。请更新它，然后再试。",
   "It had already ended": "它已经自行结束了",
+  "Terminals on this machine end when its connection drops. Once dtach is installed there, new terminals keep running.": "这台机器的连接一断，上面的终端就会结束。在那里装上 dtach 之后，新开的终端就能继续运行。",   // row B-fb3d (主开发 r15465): a machine without dtach says so on its row
+  "Terminals on a Windows machine end when its connection drops.": "Windows 机器的连接一断，上面的终端就会结束。",   // row B-fb3d (主开发 r15465)
 };

@@ -183,7 +183,7 @@ same() {
 if systemctl --user is-enabled vibespace >/dev/null 2>&1; then
   echo "== restarting vibespace.service"
   systemctl --user restart vibespace
-  echo "✓ Updated and restarted. Agent sessions survive (dtach); the UI reconnects momentarily."
+  echo "✓ Updated and restarted. Sessions keep running, except terminals on a paired machine that were started without dtach; the UI reconnects momentarily."
 elif [ "${VIBESPACE_SUPERVISED:-}" = "1" ]; then
   # Container / run.sh path: a supervisor loop respawns the server when it
   # exits — ask it to stop and it comes back on the new code. dtach agent

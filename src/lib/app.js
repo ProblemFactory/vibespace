@@ -1454,7 +1454,7 @@ class App {
     body.innerHTML = `
       <div class="selfupd-phase"><span class="upload-active-spinner" aria-hidden="true"></span><span class="su-msg">${escHtml(t('Starting update…'))}</span></div>
       <pre class="selfupd-log"></pre>
-      <div class="mounts-field-hint">${escHtml(t('Sessions keep running (dtach) — the page reloads by itself when the new version is up.'))}</div>
+      <div class="mounts-field-hint">${escHtml(t('Sessions keep running, except terminals on a paired machine that were started without dtach — the page reloads by itself when the new version is up.'))}</div>
       <div class="dialog-actions"><button type="button" class="mounts-btn su-reload" style="display:none">${escHtml(t('Reload now'))}</button></div>`;
     const phaseEl = body.querySelector('.su-msg');
     const spinEl = body.querySelector('.upload-active-spinner');

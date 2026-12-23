@@ -115,6 +115,10 @@ export const ROWS = [
   // B-b2d3 step 2 (主开发 r5028 / r5032, lane nl-starts): the duplicate retire's row of kind `scan` (a `pgrep -f <socket path>`, SIGTERM to every
   // pid it named) LEFT WITH THE SEARCH — the retire now signals only its held records through proc-identity's signalIdentity (its own row)
   ['src/server/boot-restore.js', '[ -n "$P" ] && kill -0 "$P" 2>/dev/null || exit 4', 'probe', 'a remote liveness read', 'nothing'],
+  // B-fb3d (lane bl-paired-term, 主开发 r15172): a paired machine's held terminal — texts run by THAT machine's sh over the mark the held program's own first sh wrote
+  ['src/spawn/dial-hold.js', 'unknown-identity) if kill -0 "$P" 2>/dev/null; then ST=nobirth; else ST=dead; fi;;', 'probe', 'a mark with no birth to compare: does its number still answer? (it is LEFT then and said, «no birth», never signalled)', 'nothing'],
+  ['src/spawn/dial-hold.js', 'kill -$g "$P" 2>/dev/null', 'identity', 'vs_same_proc "\\$P" "\\$T" "\\$B" \\|\\| break', 'STOP: the held program by its recorded start and boot, proven again on the line above each of its three signals (hangup, stop, force)', 1],
+  ['src/spawn/dial-hold.js', 'vs_hold_end() { vs_same_proc "$1" "$2" "$CB" && kill -$3 "$1" 2>/dev/null; }', 'identity', 'vs_same_proc "\\$1" "\\$2" "\\$CB" && kill', 'a window\'s client left behind by an agent that is proven gone (主开发 r15737): its shell (hangup), then itself (force; a program with no holder: a hangup first) — each by its own recorded start and boot, read in the same line as the signal', 0],
   ['src/server/bridge-watch.js', 'kill = (pid, sig) => process.kill(pid, sig)', 'scan', 'procRoot', 'listOrphans: cmdline+stat read in the same pass', 2],
   ['src/server/browser-cli-install.js', "process.kill(-child.pid, 'SIGTERM')", 'handle', '-child.pid', 'its own installer'],
   ['src/server/browser-installs.js', "if (group) { try { process.kill(-pid, 'SIGTERM')", 'starttime', 'F\\.sameProcess\\(pid, starttime\\)', 'a stalled install step (pid+starttime)', 3],
@@ -178,6 +182,8 @@ export const RECORDS = [
   ['remote keeper meta childPid/keeperPid', RK, 'keeperStart: startToken(process.pid), childStart, bootId', 'start token + bootId (a birth-less meta: never signalled, never re-recorded — B-0bd4 U2)'],
   ['opencode serve record', 'src/opencode-serve.js', 'start: state.start, bootId: state.bootId', 'start token + bootId (B-0bd4 U1: a birth-less record is never signalled, «not stopped»)'],
   ['opencode serve record on a paired machine (the op)', OP, "start: born.token || null, bootId: boot || null", 'start token + bootId at its spawn (B-0bd4 U2 H: a birth-less record or a start not read now is refused, never signalled)'],
+  ['a paired machine\'s held terminal, ~/.vibespace/hold/<sid>/p', 'src/spawn/dial-hold.js', '"$$" "$vs_hi_t" "$vs_hi_b"', 'the program\'s pid, start and boot id written by itself before its start line runs (B-fb3d); no start read: never signalled, said'],
+  ['a paired terminal\'s client, ~/.vibespace/hold/<sid>/w.<pid>', 'src/spawn/dial-hold.js', '"$CP" "$CT" "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)" "$$" "$YT" "$PPID" "$AB"', 'the client\'s pid, start and boot id, then its shell\'s and its agent\'s pid and start, written before the client runs (B-fb3d, 主开发 r15737); a start that is not the kernel\'s own ticks proves nothing: never signalled, said'],
   ['chat-wrapper meta childPid (the interrupt)', 'data/bin/chat-wrapper.js', 'meta.childStart = ', 'start token + bootId (B-0bd4 U1: no birth — the second step withheld, said once; an unread one said in the meta, childBirth)'],
 ];
 

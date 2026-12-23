@@ -346,7 +346,7 @@ app.post('/api/hosts', async (req, res) => {
       b.user = v.user; b.port = v.port; if (v.viaConfig) { b.viaConfig = true; b.sshConfig = v.sshConfig; }
     }
     const id = await hosts.addWithKey({ ...b, replaces: old ? old.id : null });
-    if (old) { try { await removeHost(old); } catch (e) { console.warn('[hosts] the replaced machine stays — its removal failed:', e && e.message); } }   // the add stands
+    if (old) { try { await removeHost(old, { by: DAU.byOfReq(req) }); } catch (e) { console.warn('[hosts] the replaced machine stays — its removal failed:', e && e.message); } }   // the add stands
     bcastAll({ type: 'hosts-updated' });
     if (await notDurable(res)) return;   // B-48a4 cure
     res.json({ success: true, id, key: key && { type: key.type, fingerprint: key.fingerprint, wasEncrypted: key.wasEncrypted } });
@@ -444,7 +444,15 @@ app.get('/api/hosts/:id/sessions', async (req, res) => {
 });
 /** ONE removal of a machine record — DELETE /api/hosts/:id, and a replaced machine once its new record is saved (POST /api/hosts
  *  `replaces`, verifier #3). */
-async function removeHost(h) {
+/** → { machineSides, again: paired again under its name meanwhile, so it stays }. It takes seconds: a second press (another tab, a row drawn again)
+ *  gets the first one's answer; one on a machine paired again meanwhile is its own removal, of that pairing */
+const removals = new Map();   // machine id and which pairing of it → its removal under way
+function removeHost(h, o) {
+  const key = `${h.id} ${(h.transport === 'dial' && hosts.dialTokenHash?.(h.deviceId)) || ''}`;
+  if (!removals.has(key)) removals.set(key, removeOnce(h, o).finally(() => removals.delete(key)));
+  return removals.get(key);
+}
+async function removeOnce(h, { by = null } = {}) {
   // dial machine: removing the record IS the unpair (token hash lives on
   // it) — tear down mounts / token file / live stream first (B-f3e8).
   // ssh machines keep the OLD preserve-as-orphan semantics (review finding:
@@ -452,15 +460,20 @@ async function removeHost(h) {
   // confirm dialog promises nothing on the remote is touched — the orphan
   // rows remain manageable/unmountable).
   let machineSides = [];   // B-dfaf's cure round: a dial machine's mounts' machine sides that were not plain — said by the answer
-  if (h.transport === 'dial') machineSides = ((await unpairDialDevice(h.deviceId)) || {}).machineSides || [];
+  if (h.transport === 'dial') {
+    const r = (await unpairDialDevice(h.deviceId, { by })) || {}; machineSides = r.machineSides || [];   // `by`: who removes it — its held programs end as that person's act
+    if (r.again) return { machineSides, again: true };   // the record is the new pairing's
+  }
   // port-forwards are pure local plumbing (unlike mounts, which keep their
   // preserve-as-orphan semantics for ssh) — with the host record gone their
   // records become invisible, undeletable orphans (review finding)
   else { try { await portForwards.onMachineUnpaired(h.id, { now: true }); } catch { } }   // r5036: a person's removal lands at once (port-forwards.json held: at its lift, on the writer); S-ports: awaited, never the loop held
   try { require('../routes/account-tails.js').forgetHostCliTail(h.id); } catch { }   // B-ee0a's take: its CLI key's kept tail leaves with it
-  try { exitProxy.onMachineUnpaired(h.id); } catch { }
-  hosts.remove(h.id);
-  return machineSides;
+  try {
+    try { exitProxy.onMachineUnpaired(h.id); } catch { }
+    hosts.remove(h.id);
+  } catch (e) { if (!e || e.code !== 'host_not_found') throw e; }   // its record went meanwhile (an import): removed all the same
+  return { machineSides, again: false };
 }
 // THE MACHINE RENAME (主开发 r11346 U2): ONE door, the person's — an agent / job / automation token is refused (human_only), as the
 // exit-access PATCH. A held list refuses BEFORE anything (hosts-unread). hosts.renameMachine is the store's one act (the same for an ssh
@@ -484,11 +497,11 @@ app.patch('/api/hosts/:id', async (req, res) => {
 });
 app.delete('/api/hosts/:id', async (req, res) => {
   if (hosts.unreadWords && hosts.unreadWords()) return res.status(503).json({ error: `removing a machine: ${hosts.unreadWords()}`, code: 'hosts-unread' });   // remainder of B-f276: refused BEFORE its teardown
-  try {
-    const machineSides = await removeHost(hosts.get(req.params.id));
+  try { if (isAnyBearer(req)) return res.status(403).json({ error: 'only the user removes a machine — an agent token may not', code: 'human_only' });   // 主开发 r15243: this press ends programs there in the person's name
+    const { machineSides, again } = await removeHost(hosts.get(req.params.id), { by: DAU.byOfReq(req) });
     bcastAll({ type: 'hosts-updated' });
     if (await notDurable(res)) return;   // B-48a4 cure
-    res.json({ success: true, ...(machineSides && machineSides.length ? { machineSides } : {}) });
+    res.json({ success: true, ...(machineSides.length ? { machineSides } : {}), ...(again ? { pairedAgain: true } : {}) });
   }
   catch (e) { res.status(e && e.status === 503 ? 503 : 400).json({ error: e.message, ...(e && (e.code === 'mounts-unread' || e.code === 'tokens_unread') ? { code: e.code } : {}) }); }   // the B-f276 remainder: a held store's refusal keeps its status (B-f276 family unit 1: the folder links' too)
 });

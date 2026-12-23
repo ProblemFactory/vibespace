@@ -61,7 +61,7 @@ ok(cr.bad.length > 0 && cr.ones === false && cr.partial === false && sr === fals
 console.log('③ the wiring in agentd.js (a text pin)');
 const src = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf-8');
 ok(/const \{ ptyInput \} = require\('\.\/pty-input\.js'\);/.test(src)
-  && /sessions\.set\(chan, \{ proc, out, input: ptyInput\(\(s\) => proc\.write\(s\)\) \}\);/.test(src)   // restacked over B-beaf: the session also keeps its held sender (`out`)
+  && /const term = \{ proc, out, input: ptyInput\(\(s\) => proc\.write\(s\)\) \};/.test(src) && /\n +sessions\.set\(chan, term\); TERMS\.add\(term\);\n/.test(src)   // restacked over B-beaf: the session also keeps its held sender (`out`); B-fb3d: the agent's own list of terminals holds the same one
   && /if \(sx\) \{ try \{ sx\.input\(buf\); \} catch \{ \} mux\.credit\(chan, buf\.length\); return; \}/.test(src)
   && !/sx\.proc\.write\(buf\.toString\(/.test(src),   // stale-pins: kept — an absence check (the release's per-frame decode is gone)
   'agentd.js makes ONE ptyInput per pty session and its onData writes through it; no per-frame decode of session input is left');

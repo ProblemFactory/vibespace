@@ -410,6 +410,8 @@ const I_RECORD_KINDS = new Set([...RC.RECORD_KINDS, 'carrier']);
 const I_RECV = {
   // 主开发 r13008 (2) (3) / r13010, lane bl-accounts: a thrown error on the usage-cache writer's roads — its CODE, else its class NAME, else «error»
   // (the house form); never its message, which quotes the reading file's path (the key's file spelling)
+  'src/dial-session-bridge.js|e': ['error', 'B-fb3d (lane bl-paired-term): a caught Error in the journal (the word of a new program, a port taken, a window\'s going) by its CODE, else its class NAME — never its message'],
+  'src/server/dial-holds.js|e': ['error', 'B-fb3d (lane bl-paired-term): the held terminals\' journal — what could not be read, asked or recorded, by the error\'s CODE, else its class NAME; never its message'],
   'src/rate-limit-capture.js|e': ['error', 'r13008 (2): the capture\'s catch — its error field, which the engine\'s lane and demotion lines and the weekly-lanes unfold\'s report print'],
   'src/server/after-turn-read.js|e': ['error', 'r13008 (3): the after-turn read\'s «failed» journal line'],
   'src/server/stream-wall.js|e': ['error', 'r13008 (3): the wall re-check\'s «failed» journal line'],
@@ -433,7 +435,7 @@ const I_RECV = {
   'src/server/sent-record.js|err': ['error', 'B-ae8c, the first cut of an error\'s message (主开发 r13006): a caught Error in the journal by its CODE, else its class NAME (SyntaxError, Error …) — never its message (a parse error\'s message quotes the text it could not parse)'],
   'src/server/session-stdout.js|e': ['error', 'B-ae8c, the first cut of an error\'s message (主开发 r13006): a caught Error in the journal by its CODE, else its class NAME (SyntaxError, Error …) — never its message (a parse error\'s message quotes the text it could not parse)'],
   'src/zst-plain.js|e': ['error', 'B-574d (lane bl-accounts, 主开发 r15547): a step of the unpacked copy that failed (a close, a tidying, a removal) — its journal line names the error by its CODE, else its class NAME, never its message'],
-  'src/ws-handler.js|e': ['error', 'B-574d (lane bl-accounts, 主开发 r15547): why a paired machine shows nothing of a conversation was not learned — its journal line names the error by its CODE, else its class NAME, never its message'],
+  'src/ws-handler.js|e': ['error', 'B-574d (lane bl-accounts, 主开发 r15547): why a paired machine shows nothing of a conversation was not learned — its journal line names the error by its CODE, else its class NAME, never its message; B-fb3d (lane bl-paired-term): a Terminate\'s stop that broke, said the same way'],
   'src/server/wrapper-files.js|e': ['error', 'B-574d (lane bl-accounts, 主开发 r15711): a removal of an ended conversation\'s file that failed — its journal line names the error by its CODE, else its class NAME, else «error», never its message (a message names the file)'],
   'src/server/vault-use-grants.js|e': ['error', 'B-ae8c, the first cut of an error\'s message (主开发 r13006): a caught Error in the journal by its CODE, else its class NAME (SyntaxError, Error …) — never its message (a parse error\'s message quotes the text it could not parse)'],
   'src/weekly-lanes-unfold.js|e': ['error', 'an Error in the migration\'s report: the archive that failed (r13010), by its CODE, else its class NAME (B-ae8c\'s first cut of an error\'s message, 主开发 r13006: a parse error\'s message quotes the text it could not parse). It classes EVERY read of e in this file as an Error\'s and guards no line against its message: the cache folder that could not be read is told with one. ONE row for both: a key written twice keeps its last row alone'],
@@ -509,6 +511,7 @@ const I_RECV = {
   'src/lib/remoteapp-card.js|m': ['host', 'lane remoteapp-r1b: the paired machine\'s own name (its GET /api/desktop/machines row) in the RemoteApp settings card\'s title, sentences and toasts — a machine name, never a record\'s words'],
   'src/exit-proxy.js|h': ['host', 'a machine name'], 'src/hosts.js|h': ['host', 'a machine name'],   // B-ae8c (lane nl-mounts, r11934 / r11953): src/exit-proxy.js's journal names the conversation by its id, so its receiver row session went (h stays: the run ask's For-you item keeps the machine's name)
   
+  'src/hosts.js|err': ['error', 'B-fb3d (主开发 r15510): the save of what a paired machine said of its dtach failed — the caught Error in the journal by its CODE, else its class NAME; never its message'],
   'src/hosts.js|w0': ['words', 'the hosts store\'s wait LET GO past its bound (主开发 01:20Z (4), 04:33Z (3) — the stores chain): the wait\'s own label (`what`) on the hub journal line, as each caller of hosts.whenRead hands it — SEVEN callers in the tree, every one the hub\'s own fixed words: the re-adoption of remote sessions left running (server.js), the dial-token migration twice (hosts.js — its own file\'s name, dial-tokens.json), the pull mounts\' pair check (machine-mounts.js), the token-copy sweep of an account twice (account-usage-routes.js — the hub-minted id, checked /^(acct|sub|cxs)-[a-f0-9]+$/ first), the remote stop of a conversation (ws-handler.js — a live session\'s hub-minted id); no machine name a person gave, no path, no typed word — never a record\'s words'],
   'src/lib/app.js|BACKEND_META[h.id]': ['harness', 'a harness label'], 'src/lib/app.js|BACKEND_META[msg.backend]': ['harness', 'a harness label'],
   'src/lib/app.js|lost': ['account', 'an account'], 'src/lib/app.js|msg': ['frame', 'a server-notice / backend-status frame\'s text (its producer is judged at the `notice` sink)'],
@@ -795,7 +798,7 @@ const I_RECV = {
   // ── lane host-stale-dialer (B-6136) ──
   'src/server/device-alerts.js|w': ['host', 'the three urgent device items\' words (itemOf, lane device-act-audit) — a machine name, an address, a sign-in handle, two agent versions: the machine\'s own record and the hub\'s own facts, never a record\'s text'],
   // ── lane hub-act-ask (design q-042 D4) ──
-  'src/server/hub-act-ask.js|w': ['host', 'the held hub act\'s card words (P.cardOf) — who asked (a conversation\'s name or a `by`), a machine name, the act\'s summary the hub built itself (device-acts summaryOf, bounded and redacted): the hub\'s own act, never a record\'s text'],
+  'src/server/hub-act-ask.js|w': ['host', 'the held hub act\'s card words (P.cardOf) — who asked (a conversation\'s name or a `by`), a machine name, the closed terminal\'s name on a standing notice (P.standingOf: folded, 80 characters; one\'s own window\'s), the act\'s summary the hub built itself (device-acts summaryOf, bounded and redacted): the hub\'s own act, never a record\'s text'],
   'src/server/hub-act-ask.js|v': ['host', 'the verdict\'s reason / kind (PURE hub-act-policy askVerdict: a closed word) in the refusal sentence — the machine\'s own list'],
   // ── design q-046 (lane automation-keys-core) ──
   'src/lib/vault-automation.js|key': ['host', 'an automation key\'s NAME (the owner\'s own words, typed in 铸造…) in a dialog\'s title — the key\'s own record, never a record\'s text'],

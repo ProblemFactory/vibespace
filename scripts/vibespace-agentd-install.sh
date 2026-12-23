@@ -1083,3 +1083,11 @@ if [ -n "${SETUP:-}" ]; then
     if printf '%s' "$SETUP_LINES" | grep -q '^✗'; then echo "  → the pairing is done; a need not met keeps its button in the machine's windows"; fi
   fi
 fi
+
+# CAN IT KEEP A TERMINAL WHEN ITS CONNECTION DROPS (row B-fb3d, 主开发 r15441 3): without dtach a terminal's program here ends with the link. Said once,
+# last, with this system's own command; NOTHING IS INSTALLED (VibeSpace puts no program of another maker on a person's machine by itself). The look
+# and the words are the agent's own (its bundle, src/dtach-fact.js), never a copy here; a bundle that does not carry the question is not started for it
+if grep -q VS-DTACH "$ROOT/current/vibespace-device.js" 2>/dev/null; then
+  TERMS=$(env VIBESPACE_DEVICE_ROOT="$ROOT" VIBESPACE_AGENTD_ROOT="$ROOT" "$NODE_BIN" "$ROOT/current/vibespace-device.js" --setup terminals 2>/dev/null </dev/null) || true # it answers 4 where it cannot: the pairing stays done
+  if [ -n "$TERMS" ]; then printf '%s\n' "$TERMS"; fi
+fi

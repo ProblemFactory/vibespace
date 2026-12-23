@@ -165,7 +165,7 @@ class DeviceManager {
    *  version      release version (= daemonVersion expected)
    *  log          logger fn
    */
-  constructor({ dataDir, bundlePath, version, nodeModules, transport, log = console.log, upgradeLedger = null, helloKey = null, onUpgradeStuck = null, onVersionMatch = null, onUpgradeBegin = null, onUnitCure = null, onAnswer = null, onAct = null, onUpgradeRefused = null, onUpgradeTrusted = null, onPolicy = null, onElevated = null, onRuntime = null, machine = null, actGate = null, hub = '', devicePin = null, onDeviceKey = null, hubIdentity = null, deviceProofRequired = null, deviceJudged = null, upgradeBounds = null, upgradeMarks = null, upgradeClock = null, journal = null } = {}) {
+  constructor({ dataDir, bundlePath, version, nodeModules, transport, log = console.log, upgradeLedger = null, helloKey = null, onUpgradeStuck = null, onVersionMatch = null, onUpgradeBegin = null, onUnitCure = null, onAnswer = null, onAct = null, onUpgradeRefused = null, onUpgradeTrusted = null, onPolicy = null, onElevated = null, onRuntime = null, onDtach = null, machine = null, actGate = null, hub = '', devicePin = null, onDeviceKey = null, hubIdentity = null, deviceProofRequired = null, deviceJudged = null, upgradeBounds = null, upgradeMarks = null, upgradeClock = null, journal = null } = {}) {
     // lane lg-remote-hardening (D3 half b): THIS hub's identity (→ {privateKeyPem, publicKey}; throws `vault_locked` /
     // `hub_identity_lost` by name) — its public half rides every hello, its signature answers a device's nonce
     this._hubIdentity = typeof hubIdentity === 'function' ? hubIdentity : null;
@@ -237,6 +237,8 @@ class DeviceManager {
     // keeps it on the machine's record (the Machines card shows it); `machine` names the machine in a refusal's re-run sentence
     this._onPolicy = typeof onPolicy === 'function' ? onPolicy : null;
     this._onElevated = typeof onElevated === 'function' ? onElevated : null; // lane win-input-elevated: the daemon's OWN token elevation (hello-ack)
+    this._onDtach = typeof onDtach === 'function' ? onDtach : null; // B-fb3d: can it keep a terminal's program (askDtach) — the dialled road alone asks
+    this._dtachAsk = null;
     this._onRuntime = typeof onRuntime === 'function' ? onRuntime : null; // lane device-node-version: the node the daemon runs on (hello-ack — src/device-runtime.js runtimeOf)
     this._machine = machine;
     // lane hub-act-ask: THE ASK's door — a REMOTE machine's client (hosts.js ssh, dial-pairing.js dial; never this machine's
@@ -719,7 +721,9 @@ class DeviceManager {
       }
       // lane-pairing ③: a DIALED device that refused OUR host key (its state/token came from another command) is not
       // helped by retrying the same key for a minute — say it now, so the machine row reads `auth-fail`
-      if (this._transport.kind === 'stream' && lastErr && /auth failed/.test(String(lastErr.message))) throw lastErr;
+      // (B-fb3d, 主开发 r15048 Q2: …nor is one that speaks another protocol version — a paired terminal's window ends on it by name. The local
+      // and the ssh road ask on, as before)
+      if (this._transport.kind === 'stream' && lastErr && (/auth failed/.test(String(lastErr.message)) || lastErr.code === 'proto_mismatch')) throw lastErr;
       // lane lg-remote-hardening: a refusal BY NAME of what the device said is not helped by a retry on any road — said now (a
       // retry over the dead stream waited out the handshake timer 14 times and lost the name: «cannot reach the local daemon»)
       if (lastErr && TERMINAL_REFUSALS.has(lastErr.code)) throw lastErr;
@@ -956,6 +960,7 @@ class DeviceManager {
               };
               resolve(this._conn);
               try { this.probeSandbox(); } catch { }   // lane lg-providers (主开发 r6246 (B)): the machine's command-sandbox fact is asked when its link comes up, never at a create
+              try { this.askDtach(); } catch { }   // B-fb3d: …and whether it can keep a terminal
               if (held === 'ask') this._askUpgrade(msg.daemonVersion, { mux, sock, platform: msg.platform }); // lane hub-act-ask
               // self-heal reverse forwards: re-own each registered device port
               for (const [port] of this._reverseForwards) {
@@ -1035,7 +1040,7 @@ class DeviceManager {
             }
             fail(Object.assign(new Error('agentd auth failed — token mismatch'), { code: 'auth_failed' }));
           }
-          if (msg.op === 'proto-mismatch') fail(new Error('agentd protocol mismatch'));
+          if (msg.op === 'proto-mismatch') fail(Object.assign(new Error('agentd protocol mismatch'), { code: 'proto_mismatch' }));
         },
         onDead: () => fail(new Error('connection died during handshake')),
       });
@@ -1119,7 +1124,15 @@ class DeviceManager {
    * with {pid} on session-open or rejects on session-error. An exit that
    * arrives before onExit is set is KEPT and handed over once it is set.
    */
-  async openSession({ cmd, args, cols, rows, cwd, env, manualCredit = false, sid = undefined }) {   // sid (B-7e2d r14696): the conversation's id, recorded by the agent at the open
+  async openSession({ cmd, args, cols, rows, cwd, env, manualCredit = false, sid = undefined, kept = '' }) {   // sid (B-7e2d r14696): the conversation's id, recorded by the agent at the open
+    // `kept` (B-fb3d, 主开发 r15109 / r15117): this open goes back to a program the machine holds (src/spawn/dial-hold.js AGAIN: no start
+    // command in it, so it can start nothing), and `kept` is the word that text writes once the program is judged alive. THE ANSWER SAYS
+    // `existing` — a pipe session's own word — and it is said here, AT THAT WORD: an agent answers a terminal's open with a pid alone, and a
+    // pid is the way back's own shell, never the program. A way back that ends before it found none: `ready` rejects by name (`holder-gone`,
+    // with its exit code) — never `existing`, never an open. And it goes out WITHOUT the conversation's id: the agent records what runs BELOW
+    // this pty as that conversation's own, and the held program does not (its holder is its parent) — asked for its thread it would answer
+    // «none» for good; with no record it answers «not-held», which the hub counts and leaves for the picker (src/codex-session-store.js
+    // deviceOwnThreadAsk)
     const conn = await this.connect();
     const noShell = posixShellRefusal(conn.info, cmd); if (noShell) throw noShell; // lane windows-device-fs: THE DOOR
     const noFlag = this._policyError(conn, { op: 'open-session' }, true); if (noFlag) throw noFlag; // lane device-allow-flags
@@ -1143,24 +1156,31 @@ class DeviceManager {
       resolveReady = (v) => { readySettled = true; res(v); };
       rejectReady = (e) => { readySettled = true; rej(e); };
     });
+    let heard = kept ? '' : null;   // what a way back wrote so far, for its holder's word (it may come in two reads); null = nothing is waited for
+    const listen = (buf) => {
+      heard += buf.toString('latin1');
+      if (heard.includes(kept)) { heard = null; resolveReady({ pid: handle.pid, existing: true }); } else heard = heard.slice(-kept.length);
+    };
+    const endedUnopened = (code) => (kept && handle.pid !== undefined && code !== -1
+      ? Object.assign(new Error('the machine holds no program for this window'), { code: 'holder-gone', word: code }) : new Error('device link lost before session opened'));
     conn.sessions.set(chan, {
       // MANUAL CREDIT (opt-in — the dial bridge, 主开发 2026-11-17): the caller credits the device with handle.credit(n) as
       // its consumer truly takes the bytes, so a stalled reader leaves them on the device's side instead of in the hub
       manualCredit: manualCredit === true,
       onWritable: () => handle.onWritable?.(),
-      onOpen: (m) => { handle.pid = m.pid; resolveReady({ pid: m.pid }); },
+      onOpen: (m) => { handle.pid = m.pid; if (!kept) resolveReady({ pid: m.pid }); },
       onError: (e) => rejectReady(new Error(e)),
-      onData: (buf) => handle.onData?.(buf),
+      onData: (buf) => { if (heard !== null) listen(buf); handle.onData?.(buf); },
       // Pre-ready link death (2.271.0 T1-6): reject `ready` so a terminal-on-
       // dial open that races a link drop fails visibly instead of hanging.
-      onExit: (code) => { if (!readySettled) rejectReady(new Error('device link lost before session opened')); else if (exitFn) exitFn(code); else keptExit = { code }; },
+      onExit: (code) => { if (!readySettled) rejectReady(endedUnopened(code)); else if (exitFn) exitFn(code); else keptExit = { code }; },
       onClose: () => { if (!readySettled) rejectReady(new Error('device link lost before session opened')); },
     });
     handle.write = (b) => conn.mux.data(chan, Buffer.isBuffer(b) ? b : Buffer.from(String(b), 'utf-8'));   // text or bytes; false = queued for the device's credit (onWritable follows)
     handle.credit = (n) => conn.mux.credit(chan, n);
     handle.resize = (c, r) => conn.mux.control({ op: 'resize-session', chan, cols: c, rows: r });
     handle.kill = () => conn.mux.control({ op: 'kill-session', chan });
-    conn.mux.control({ op: 'open-session', chan, cmd, args, cols, rows, cwd, env, ...(typeof sid === 'string' ? { sid } : {}) });
+    conn.mux.control({ op: 'open-session', chan, cmd, args, cols, rows, cwd, env, ...(typeof sid === 'string' && !kept ? { sid } : {}) });
     return handle;
   }
 
@@ -1815,7 +1835,22 @@ class DeviceManager {
   /** R1 machine facts (shared src/machine-probes.js runs daemon-side).
    *  Old daemons don't know these ops — callers bound with a timeout and
    *  fall back to the legacy ssh scripts. */
-  probeCli(helper = null, { level = false, version = null } = {}) { return this._request({ op: 'probe-cli', timeoutMs: 9000, ...(helper ? { helper } : {}), ...(level ? { level: true, ...(version ? { version } : {}) } : {}) }); }   // B-77ed: a start's cwd and own file; B-24e2: `level` — an older agent ignores it (no new op)
+  probeCli(helper = null, { level = false, version = null, dtach = false } = {}) { return this._request({ op: 'probe-cli', timeoutMs: 9000, ...(helper ? { helper } : {}), ...(level ? { level: true, ...(version ? { version } : {}) } : {}), ...(dtach ? { dtach: true } : {}) }); }   // B-77ed: a start's cwd and own file; B-24e2: `level` — an older agent ignores it (no new op)
+  /** B-fb3d (主开发 r15441 3): can the machine keep a terminal's program when its link drops → its fact (src/dtach-fact.js), handed to the record's
+   *  door (`onDtach`) as well, or null: an agent without the word (never asked), or no answer — what was known stands. Asked when its link comes
+   *  up, when a terminal starts there and by the row's Test, one ask in flight: a person who installs dtach sees the row change */
+  askDtach() {
+    const info = this.helloInfo();
+    if (!this._onDtach || !info || !Array.isArray(info.capabilities) || !info.capabilities.includes('dtach-fact')) return Promise.resolve(null);
+    if (this._dtachAsk) return this._dtachAsk;
+    const p = this.probeCli(null, { dtach: true }).then((r) => {
+      const f = require('../dtach-fact.js').factOf(r && r.facts && r.facts.dtach);
+      if (f) { try { this._onDtach(f); } catch { } }
+      return f;
+    }, () => null).finally(() => { if (this._dtachAsk === p) this._dtachAsk = null; });
+    this._dtachAsk = p;
+    return p;
+  }
   /** lane lg-providers (主开发 r5751 / r6246 (B)(C)): the paired machine's command-sandbox fact — the same check the hub runs for its
    *  own machine. Asked when its link comes up (never at a create), and ONLY of an agent whose hello advertises it (an unknown op
    *  hangs to its timeout). An answer that names a state of the machine is kept for the link's life; no answer, or «unknown», is

@@ -395,9 +395,9 @@ console.log('— ⑤ B-460d\'s remainder: a PAIRED machine\'s conversation start
     'the paired spec\'s builder: none ⇒ the release\'s spec byte for byte (its keys in their order); a priority ⇒ `<its nice> -n 5 sh -lc …` (priorityArgv\'s words); a bare name refused by name', { plainSpec, lowSpec, badW });
   const DIAL = read('src/spawn/dial.js'), WSC = read('src/ws-create.js'), cnt = (s, x) => s.split(x).length - 1;
   ok(cnt(DIAL, 'SPRI.devicePriorityFor({ serverSetting, hello: await deviceHello(), machine: h })') === 2 && cnt(DIAL, 'const devPri = dialKeeperSid ? null : SPRI.devicePriorityFor(') === 1
-    && cnt(DIAL, "pty: { ...withPriority({ cmd: 'sh', args: ['-lc', shellCmd] }, devPri.priority), cwd,") === 1
+    && cnt(DIAL, 'const devPri = heldSid ? null : SPRI.devicePriorityFor(') === 1 && cnt(DIAL, 'pty: heldSid ? again : { ...withPriority(HOLD.startSpec({ sid: id,') === 1 && cnt(DIAL, 'command: shellCmd }), devPri.priority), ...screen },') === 1
     && cnt(DIAL, "spawn: { ...withPriority({ cmd: 'sh', args: ['-lc', shellCmd] }, devPri.priority), cwd } }") === 1
-    && cnt(DIAL, "{ cmd: 'sh', args: ['-lc', shellCmd]") === 2 && cnt(DIAL, 'session._cpuNice = devPri.fact;') === 1 && cnt(DIAL, 'session._cpuNice = dialKeeperSid ? null : devPri.fact;') === 1 && gateOf(DIAL.includes('hosts.connectedDevice(h.id)'))
+    && cnt(DIAL, "{ cmd: 'sh', args: ['-lc', shellCmd]") === 1 && cnt(DIAL, 'session._cpuNice = heldSid ? null : devPri.fact;') === 1 && cnt(DIAL, 'session._cpuNice = dialKeeperSid ? null : devPri.fact;') === 1 && gateOf(DIAL.includes('hosts.connectedDevice(h.id)'))
     && verdictOf(WSC.includes('session._cpuNice = ocPty ? ocServeFact() : (session.host && session._cpuNice !== undefined ? (session._cpuNice || SPRI.factOf((readSessionMeta(sockName) || {}).cpuNice)) : r6Pri.fact);')),
     'THE WIRING: both dial branches (the terminal\'s pty, the chat\'s pipe session) ask the device\'s verdict from a link already up and build their spec with the builder — no spec left without it; each fresh start keeps ITS machine\'s fact (ws-create keeps a paired start\'s own)');
   // THE LADDER ITSELF (the round's S2): src/spawn/dial.js's terminal and chat, driven with a stand-in device — Integration off, no
@@ -418,14 +418,16 @@ console.log('— ⑤ B-460d\'s remainder: a PAIRED machine\'s conversation start
   };
   const upH = { connectedDevice: () => helloDm };
   const cT = await drive5('terminal', { hosts: upH }), cC = await drive5('chat', { hosts: upH });
-  const lowCfg = (x) => !!x && x.cmd === '/usr/bin/nice' && JSON.stringify(x.args.slice(0, 4)) === '["-n","5","sh","-lc"]';
-  const relCfg = (x, keys) => !!x && x.cmd === 'sh' && x.args[0] === '-lc' && JSON.stringify(Object.keys(x)) === JSON.stringify(keys);
-  ok(gateOf(lowCfg(cT.cfg && cT.cfg.pty)) && JSON.stringify(Object.keys(cT.cfg.pty)) === '["cmd","args","cwd","env","cols","rows"]' && gateOf(lowCfg(cC.cfg && cC.cfg.spawn)) && cT.session._cpuNice?.by === 5 && cC.session._cpuNice?.by === 5 && !cT.sent.length && !cC.sent.length,
-    'THE LADDER (src/spawn/dial.js, a stand-in device whose hello names its nice): the terminal\'s pty spec and the chat\'s pipe-session spec start with THAT nice -n 5 sh -lc …; each start\'s fact {by: 5}', { pty: cT.cfg && cT.cfg.pty, spawn: cC.cfg && cC.cfg.spawn, sent: [...cT.sent, ...cC.sent] });
+  const lowCfg = (x, c = '-lc') => !!x && x.cmd === '/usr/bin/nice' && JSON.stringify(x.args.slice(0, 4)) === JSON.stringify(['-n', '5', 'sh', c]);
+  const relCfg = (x, keys, c = '-lc') => !!x && x.cmd === 'sh' && x.args[0] === c && JSON.stringify(Object.keys(x)) === JSON.stringify(keys);
+  // B-fb3d: a terminal's one start is the holder's text (src/spawn/dial-hold.js: sh -c START sh <sid> …) — the same words in front of it
+  const heldStart = (x, n) => !!x && JSON.stringify(x.args.slice(-4, -3)) === JSON.stringify([n]) && x.args[x.args.length - 1].includes('claude');
+  ok(gateOf(lowCfg(cT.cfg && cT.cfg.pty, '-c')) && gateOf(heldStart(cT.cfg.pty, 'd5-terminal-1')) && cT.cfg.again.cmd === 'sh' && cT.cfg.hold.sid === 'd5-terminal-1' && cT.session.keeperSid === 'd5-terminal-1' && JSON.stringify(Object.keys(cT.cfg.pty)) === '["cmd","args","cwd","env","cols","rows"]' && gateOf(lowCfg(cC.cfg && cC.cfg.spawn)) && cT.session._cpuNice?.by === 5 && cC.session._cpuNice?.by === 5 && !cT.sent.length && !cC.sent.length,
+    'THE LADDER (src/spawn/dial.js, a stand-in device whose hello names its nice): the terminal\'s one start (nice -n 5 sh -c <the holder\'s text>) and the chat\'s pipe-session spec (nice -n 5 sh -lc …) start with THAT nice; each start\'s fact {by: 5}', { pty: cT.cfg && cT.cfg.pty, spawn: cC.cfg && cC.cfg.spawn, sent: [...cT.sent, ...cC.sent] });
   const reD = await drive5('chat', { hosts: { connectedDevice: () => null, device: async () => helloDm } });
   ok(gateOf(lowCfg(reD.cfg && reD.cfg.spawn)) && reD.session._cpuNice?.by === 5, 'a cached handle a re-dial left behind (connectedDevice: none): the create asks the dial road itself and still lowers');
   const noneC = await drive5('chat', { hosts: {} }), noneT = await drive5('terminal', { hosts: {} }), offC = await drive5('chat', { hosts: upH, setting: OFFS }), adopt = await drive5('chat', { hosts: upH, data: { keeperSid: 'k-live-1' } });
-  ok(gateOf(relCfg(noneC.cfg && noneC.cfg.spawn, ['cmd', 'args', 'cwd'])) && gateOf(relCfg(noneT.cfg && noneT.cfg.pty, ['cmd', 'args', 'cwd', 'env', 'cols', 'rows'])) && noneC.session._cpuNice?.why === 'remote' && noneT.session._cpuNice?.why === 'remote'
+  ok(gateOf(relCfg(noneC.cfg && noneC.cfg.spawn, ['cmd', 'args', 'cwd'])) && gateOf(relCfg(noneT.cfg && noneT.cfg.pty, ['cmd', 'args', 'cwd', 'env', 'cols', 'rows'], '-c')) && noneC.session._cpuNice?.why === 'remote' && noneT.session._cpuNice?.why === 'remote'
     && gateOf(relCfg(offC.cfg && offC.cfg.spawn, ['cmd', 'args', 'cwd'])) && offC.session._cpuNice?.why === 'off' && !!adopt.cfg && !adopt.cfg.spawn && adopt.session._cpuNice === null
     && !lowCfg(noneC.cfg && noneC.cfg.spawn) && !lowCfg(offC.cfg && offC.cfg.spawn),
     'the release\'s spec, its keys in their order: no hello (an older agent, no handle) — both branches — with the fact «set by its own machine», and the setting off with «off in Settings»; an ADOPTED start sends no spec and states NO fact (no row: its child keeps the priority it started with); the judge reads each of them NOT lowered (the control)', { noneC: noneC.cfg, offC: offC.cfg, adopt: adopt.cfg, adoptFact: adopt.session._cpuNice });
@@ -451,7 +453,7 @@ console.log('— ⑤ B-460d\'s remainder: a PAIRED machine\'s conversation start
   await looksFirst('src/spawn/dial.js', (hosts, data, DLm) => drive5('chat', { hosts: { ...upH, ...hosts }, data, DLm }), (src, tag) => MD.load('src/spawn/dial.js', src, tag));
   const C = await import(path.join(REPO, 'scripts/spawn-env-census.mjs'));
   const FILES = C.filesOf(REPO), rdp = (patch) => (f) => (f in patch ? patch[f] : (() => { try { return read(f); } catch { return ''; } })());
-  const cutPty = C.priorityJudge(rdp({ 'src/spawn/dial.js': DIAL.replace("pty: { ...withPriority({ cmd: 'sh', args: ['-lc', shellCmd] }, devPri.priority), cwd,", "pty: { cmd: 'sh', args: ['-lc', shellCmd], cwd,") }), FILES);   // stale-pins: kept (the red control rebuilds the release's pty spec on purpose)
+  const cutPty = C.priorityJudge(rdp({ 'src/spawn/dial.js': anchored(DIAL, 'pty: heldSid ? again : { ...withPriority(HOLD.startSpec({ sid: id,', 'pty: heldSid ? again : { ...(HOLD.startSpec({ sid: id,', 'the terminal\'s start without the builder') }), FILES);
   const cutHello = C.priorityJudge(rdp({ 'src/agentd/agentd.js': AG.replace('nicePath: niceProgram(),', '') }), FILES);
   ok(!C.priorityJudge(rdp({}), FILES).length && gateOf(cutPty.some((r) => /PRIORITY ROAD src\/spawn\/dial\.js/.test(r))) && verdictOf(cutHello.some((r) => /PRIORITY ROAD src\/agentd\/agentd\.js/.test(r))),
     'THE SPAWN CENSUS holds the paired machine\'s places: RED for a dial spec built without the builder, and for an agent whose hello says no nice program', { cutPty, cutHello });

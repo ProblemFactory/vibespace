@@ -59,6 +59,10 @@ simply the production local configuration.
    daemon (SIGHUP → CLI death — the VS Code Remote weakness). Daemon restart/upgrade =
    re-attach; sessions never die. Zero WAN (and zero cross-process hops) inside the pty
    pipeline itself.
+   *As built for a paired machine (B-fb3d, 2026-12-22): dtach on the device holds the CLI
+   and the daemon's pty holds a dtach client; pty-wrapper stays on the hub. The daemon is
+   unchanged — the server sends the holder's texts (src/spawn/dial-hold.js) in the ops it
+   already has.*
 3. **Lifecycle: VS Code model, NO systemd** ("学习vscode类似的方案 … ssh上去主动启动 …
    也可以用户手动在remote上安装后反向连回"). On-demand flock-singleton, setsid-detached,
    spawned from a versioned install dir on first connect; persists after ssh exits; host
@@ -157,6 +161,9 @@ spawn SPECS are still assembled server-side: adapters/settings/billing are seman
 attaches via node-pty, relays bytes; resize = control message; multi-client min-size
 arbitration stays server-side. Scrollback buffers written by pty-wrapper on the device;
 reconnect replay identical to today's local restore.
+*Not built that way for a paired machine (B-fb3d): pty-wrapper and its buffer stay on the
+hub, so what the program printed while the link was away is not replayed; the attach asks
+the program to redraw.*
 
 **Transcript access**: seek/line-index/streaming-search primitives (readJsonlBounded,
 getJsonlLineIndex, searchJsonlFullStream — already mechanical, shared modules) run

@@ -377,3 +377,14 @@ if ($setupLines.Count) {
   $setupLines | ForEach-Object { Write-Host "  $_" }
   if (@($setupLines | Where-Object { $_ -match '^(x|!) ' }).Count) { Write-Host '  -> the pairing is done; a need not met keeps its button in the machine''s desktop window (VibeSpace -> Desktop -> this machine)' }
 }
+
+# row B-fb3d: can this machine keep a terminal when its connection drops - the agent's own look and words, one last line; nothing is installed.
+# Continue: under Stop a warning the agent writes on stderr is thrown, and the line would be lost
+$eapWas = $ErrorActionPreference; $codeWas = $global:LASTEXITCODE; $ErrorActionPreference = 'Continue'
+try {
+  if (Select-String -Path "$current\vibespace-device.js" -SimpleMatch 'VS-DTACH' -Quiet) {
+    $terms = @(& $nodeExe "$current\vibespace-device.js" --setup terminals 2>$null)
+    foreach ($t in $terms) { if ($t) { Write-Host "$t" } }
+  }
+} catch { }
+finally { $ErrorActionPreference = $eapWas; $global:LASTEXITCODE = $codeWas } # it answers 4 where it cannot: no failure of the pairing

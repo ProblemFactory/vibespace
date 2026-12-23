@@ -21,12 +21,16 @@ const storeOf = (backend) => { try { return require('./harnesses').get(backend).
 /** Does this harness declare a pre-resume writer sweep? (the local-sweep gate) */
 function hasWriterSweep(backend) { return typeof storeOf(backend).writerSweep === 'function'; }
 
+/** The folder, below a home, of this harness's OWN lock files (`<pid>.json` naming the pid's conversation: `store.scene.locks`), '' = it writes none */
+function locksOf(backend) { const s = storeOf(backend).scene; return (s && typeof s.locks === 'string' && s.locks) || ''; }
+
 /** → { sweep, protectSids } spread into sweepWriters(); `activeSessions` = the server's Map. */
 function writerSweepOpts(backend, activeSessions, hostId) {
   const sweep = storeOf(backend).writerSweep;
   const protectSids = [...(activeSessions || [])]
     .filter(([, es]) => (es.backend || 'claude') === backend && (es.host || null) === (hostId || null))
-    .map(([eid]) => eid);
+    // B-fb3d: a window that met a held program again (src/spawn/dial-hold.js) has one born under an earlier window's id
+    .flatMap(([eid, es]) => (es.keeperSid && es.keeperSid !== eid ? [eid, String(es.keeperSid)] : [eid]));
   return { sweep, protectSids };
 }
 
@@ -49,4 +53,4 @@ async function forkChainEnvAsync(backend, resumeId) {
   return { [st.forkChainEnv]: chain.join(',') };
 }
 
-module.exports = { hasWriterSweep, writerSweepOpts, forkChainEnv, forkChainEnvAsync };
+module.exports = { hasWriterSweep, locksOf, writerSweepOpts, forkChainEnv, forkChainEnvAsync };

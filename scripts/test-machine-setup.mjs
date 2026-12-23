@@ -13,6 +13,9 @@
 //      runs; ffmpeg through the agent; TightVNC in the agent's ONE administrator window (visible then, a child of it — its exit is
 //      never the task's), inline when already administrator, alone with -NoElevate (Q2); its result read off port 5900; the
 //      summary LAST
+//   ⑥ CAN IT KEEP A TERMINAL (row B-fb3d, 主开发 r15441 3): the agent's own look and words as the installers' ONE last line — nothing is
+//      installed, a machine that can keep them is told nothing, a bundle that cannot be asked is not started; it never ends the pairing
+//      (RED: its guard cut)
 import './scratch.mjs';   // B-ba47: a suite runs on a home of its own, decided at import — a NEW one takes the import first
 import fs from 'node:fs';
 import os from 'node:os';
@@ -53,7 +56,7 @@ console.log('③ THE MAC / LINUX INSTALLER, its setup block in a real bash');
   const sh = read('scripts/vibespace-agentd-install.sh');
   const i = sh.indexOf('# WHAT THIS MACHINE WILL BE USED FOR (lane machine-needs-at-pairing pick 3');
   const block = i >= 0 ? sh.slice(i) : '';
-  ok(gateOf(block) && gateOf(/--setup\) SETUP="\$2"; shift 2;;/.test(sh)) && sh.indexOf(block) > sh.indexOf('retire_siblings\n'), 'the setup block is the installer\'s LAST part — after the agent runs and the older installs are retired (the pairing is done first)');
+  ok(gateOf(block) && gateOf(/--setup\) SETUP="\$2"; shift 2;;/.test(sh)) && sh.indexOf(block) > sh.indexOf('retire_siblings\n'), 'the setup block opens the installer\'s LAST part — after the agent runs and the older installs are retired (the pairing is done first)');
   const T = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-setup-sh-'));
   fs.mkdirSync(path.join(T, 'root/current'), { recursive: true });
   // the installer reads sudo's password from /dev/tty (curl | bash has no stdin); a suite has no terminal, so its copy reads /dev/null —
@@ -81,7 +84,7 @@ console.log('④ THE WINDOWS INSTALLER (read)');
   ok(gateOf(/if \(\$vncCmds\) \{ powershell\.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand \(VsEnc \$vncCmds\) \}/.test(ps)) && verdictOf(/if \(\$NoElevate -and \$vncCmds\) \{/.test(ps)), 'already administrator: TightVNC inline in that console; -NoElevate: TightVNC alone asks ONE prompt (Q2)');
   ok(gateOf(/TightVNC's result is what listens now/.test(ps)) && verdictOf(/Get-NetTCPConnection -LocalPort 5900 -State Listen/.test(ps)), 'TightVNC\'s result is what listens on 5900 afterwards — never the window\'s exit');
   const iSummary = ps.lastIndexOf("Write-Host 'What this machine will be used for:'");
-  ok(iSummary > ps.indexOf('function Get-VsDial') && !/exit \d/.test(ps.slice(iSummary)), 'the summary is the LAST lines (after the older installs are retired) and ends nothing: the pairing stays done');
+  ok(iSummary > ps.indexOf('function Get-VsDial') && !/exit \d/.test(ps.slice(iSummary)), 'the summary comes after the older installs are retired, with only the one line about terminals (⑥) below it, and ends nothing: the pairing stays done');
 }
 
 
@@ -118,6 +121,42 @@ console.log('⑤ THE READER\'S LIST ON PICK 3 (主开发 15:15Z — pick 3d)');
   const zhD = read('src/lib/i18n-zh.js'), jaD = read('src/lib/i18n-ja.js');
   ok(gateOf(/tr\('Paired as "\{id\}"\. Put it on the device in four steps:'/.test(sm)) && !/in three steps/.test(sm) && gateOf(zhD.includes('分四步装到设备上')) && verdictOf(jaD.includes('次の 4 ステップ')), 'the sheet\'s intro says FOUR steps (system, what for, copy, run) — en / zh / ja');
   ok(gateOf(M.XPRA_APT_PACKAGES.every((p) => new RegExp(`\\b${p}\\b`).test(xRow))) && gateOf(/stays an apt source/.test(xRow)) && gateOf(new RegExp(`held at ${M.XPRA_PIN_MAJOR}\\.x`).test(xRow)) && gateOf(/one sudo/.test(xRow)) && verdictOf(/SHA-256/.test(xRow)), 'step ② (Linux): the xpra row names every package the plan installs (XPRA_APT_PACKAGES), that xpra.org stays an apt source, the 6.x hold, the key file\'s SHA-256, and the one sudo', xRow.slice(0, 200));
+}
+
+console.log('⑥ CAN THIS MACHINE KEEP A TERMINAL: the installers\' one last line (B-fb3d)');
+{
+  const DT = require(path.join(REPO, 'src/dtach-fact.js'));
+  const T = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-setup-term-')), H = path.join(T, 'home');
+  // THE AGENT'S MODE, run on this box over a home of its own: a dtach there ⇒ exit 0 and not a word; and the same words for every answer (the look itself:
+  // scripts/test-dtach-fact.mjs)
+  const put = (f, t) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, `#!/bin/sh\n${t}\n`, { mode: 0o755 }); };
+  put(path.join(H, '.local/bin/dtach'), 'echo RAN >> "$HOME/asked"');
+  const run = (...a) => { const r = spawnSync(process.execPath, [path.join(REPO, 'src/agentd/agentd.js'), ...a], { encoding: 'utf8', timeout: 60000, env: { ...process.env, HOME: H, VIBESPACE_AGENTD_ROOT: path.join(T, 'root'), VIBESPACE_DEVICE_ROOT: path.join(T, 'root') } }); return { rc: r.status, out: r.stdout || '', err: r.stderr || '' }; };
+  const can = run('--setup', 'terminals');
+  ok(process.platform === 'win32' || (can.rc === 0 && can.out === '' && !fs.existsSync(path.join(H, 'asked'))), 'the agent\'s mode where dtach is: exit 0, not a word, and it is only looked for, never run', can);
+  // …and where it cannot, or did not answer: the REAL mode in a process of its own, only the machine's answer handed in (true on a machine that has dtach too)
+  const mode = (fact) => { const f = path.join(T, 'mode.cjs'); fs.writeFileSync(f, `require(${JSON.stringify(path.join(REPO, 'src/machine-probes.js'))}).dtachFact = async () => (${JSON.stringify(fact)});\nrequire(${JSON.stringify(path.join(REPO, 'src/agentd/setup-mode.js'))}).main([process.execPath, 'agent', '--setup', 'terminals']);\n`); const r = spawnSync(process.execPath, [f], { encoding: 'utf8', timeout: 60000, env: { ...process.env, HOME: H } }); return { rc: r.status, out: r.stdout || '', err: r.stderr || '' }; };
+  const APT = { state: 'no', manager: 'apt-get', root: false }, m = { no: mode(APT), win: mode({ state: 'windows' }), yes: mode({ state: 'yes' }), none: mode(null) }, go = process.platform === 'win32' ? '->' : '→';
+  ok(m.no.rc === 4 && m.no.out === `${go} terminals: ${DT.installerLine(APT)}\n` && m.win.rc === 4 && m.win.out === `${go} terminals: ${DT.installerLine({ state: 'windows' })}\n`, 'the agent\'s mode where dtach is not, and on Windows: exit 4 and one line, the shared words', m);
+  ok(m.yes.rc === 0 && m.yes.out === '' && m.none.rc === 0 && m.none.out === '', '…and not a word where it is, nor where the machine did not answer', m);
+  // THE LAST LINE of the Mac / Linux installer: the block from its own comment to the end, in a real bash with a stand-in agent
+  const sh = read('scripts/vibespace-agentd-install.sh'), i = sh.indexOf('# CAN IT KEEP A TERMINAL WHEN ITS CONNECTION DROPS (row B-fb3d'), block = i >= 0 ? sh.slice(i) : '';
+  ok(gateOf(block) && i > sh.indexOf('What this machine will be used for:') && !/sudo|apt-get|brew /.test(block), 'the line comes last, below what the machine will be used for, and its block runs no package manager and no sudo');
+  const root = path.join(T, 'r'), bundle = path.join(root, 'current/vibespace-device.js'), agent = path.join(T, 'agent'); fs.mkdirSync(path.dirname(bundle), { recursive: true });
+  const bash = (text) => { const f = path.join(T, 'block.sh'); fs.writeFileSync(f, text); fs.rmSync(path.join(T, 'calls'), { force: true }); const r = spawnSync('bash', ['-c', `set -euo pipefail; ROOT=${root}; NODE_BIN=${agent}; source ${f}; echo SCRIPT-WENT-ON`], { encoding: 'utf8', timeout: 20000 }); return { rc: r.status, out: r.stdout, calls: fs.existsSync(path.join(T, 'calls')) ? fs.readFileSync(path.join(T, 'calls'), 'utf8') : '' }; };
+  const words = `→ terminals: ${DT.installerLine(APT)}`, says = (t, rc) => put(agent, `echo "$*" >> ${T}/calls; echo '(node:4242) Warning: a stand-in warning' >&2; ${t ? `echo '${t}'; ` : ''}exit ${rc}`);
+  fs.writeFileSync(bundle, 'a bundle that carries VS-DTACH'); says(words, 4); const cannot = bash(block), red = bash(block.split('\n').map((l) => l.replace(/\) \|\| true # it answers 4[^\n]*/, ')')).join('\n'));
+  says('', 0); const keeps = bash(block);
+  fs.writeFileSync(bundle, 'an older bundle'); says(words, 4); const older = bash(block); fs.rmSync(bundle); const none = bash(block);
+  ok(cannot.rc === 0 && cannot.out === `${words}\nSCRIPT-WENT-ON\n` && cannot.calls === `${bundle} --setup terminals\n` && words.endsWith(': sudo apt-get install -y dtach'), 'a machine that cannot keep them: ONE line in the agent\'s own words, its command last (a person copies it), a warning on stderr not shown, and the script goes on', cannot);
+  ok(keeps.rc === 0 && keeps.out === 'SCRIPT-WENT-ON\n' && keeps.calls !== '' && older.rc === 0 && older.out === 'SCRIPT-WENT-ON\n' && older.calls === '' && none.rc === 0 && none.out === 'SCRIPT-WENT-ON\n' && none.calls === '', 'a machine that can: no line; a bundle without the question, or none there: not started for it, no line', { keeps, older, none });
+  ok(red.rc !== 0 && !/SCRIPT-WENT-ON/.test(red.out), 'RED CONTROL: without its guard the agent\'s «it cannot» (exit 4) ends the script under set -e', red);
+  // Windows (read — no PowerShell here): the same mode, last, under Continue inside try, and its bytes ASCII
+  const ps = read('scripts/vibespace-agentd-install.ps1'), iP = ps.lastIndexOf('# row B-fb3d: can this machine keep a terminal'), last = iP >= 0 ? ps.slice(iP) : '';
+  const order = ["$ErrorActionPreference = 'Continue'", '\ntry {', "-SimpleMatch 'VS-DTACH' -Quiet", '--setup terminals 2>$null', '} catch { }', 'finally { $ErrorActionPreference = $eapWas; $global:LASTEXITCODE = $codeWas }'].map((x) => last.indexOf(x));
+  ok(gateOf(last) && order.every((x, n) => x > 0 && (n === 0 || x > order[n - 1])) && /^[\x00-\x7f]*$/.test(last) && !/exit \d|Install-|winget|choco/i.test(last), 'Windows: the same question asked last, under ErrorActionPreference Continue inside try (a warning on stderr never loses the line), installing nothing, ending nothing, and leaving the exit code it found', order);
+  ok(['yes', 'no', 'windows'].every((s) => /^[\x20-\x7e]*$/.test(DT.installerLine({ state: s, manager: 'brew', root: false }))), 'the installers\' words are ASCII: a Windows console decodes a child\'s bytes in its own code page');
+  fs.rmSync(T, { recursive: true, force: true });
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

@@ -412,7 +412,9 @@ console.log('⑥ the gatherer itself: every fact both ways, every unknown, each 
     ['a person drives the agent browser', { browser: { drivenBy: 'person', viewers: 0, personBrowsing: false } }, {}, 'browser', false], ['a person watches it', { browser: { drivenBy: null, viewers: 1, personBrowsing: false } }, {}, 'browser', false],
     ['a person browses in its profile', { browser: { drivenBy: null, viewers: 0, personBrowsing: true } }, {}, 'browser', false], ['the browser unknown', { browser: { known: false } }, {}, 'browser', null],
     ['r8207 (8): a TERMINAL-mode conversation\'s browser driven by a person', { mode: 'terminal', browser: { drivenBy: 'person', viewers: 0, personBrowsing: false } }, { mode: 'terminal' }, 'browser', false],
-    ['a paired machine\'s running turn (the restart does not end it)', { turn: 'running', host: 'box' }, { host: 'box' }, 'turn', true],
+    ['another machine\'s running turn (the restart does not end it)', { turn: 'running', host: 'box' }, { host: 'box' }, 'turn', true],
+    ['a paired machine\'s running turn, a chat (its agent holds it)', { turn: 'running', host: 'dial-lap' }, { host: 'dial-lap', _dialDeviceId: 'lap' }, 'turn', true],
+    ['a paired machine\'s chat is no terminal', { host: 'dial-lap' }, { host: 'dial-lap', _dialDeviceId: 'lap' }, 'terminal', true],
   ];
   const bad = CASES.map(([n, rp, sp, k, want]) => [n, lookOf({ ...CHAT, ...rp }, sp)[k], want]).filter(([, got, want]) => got !== want);
   ok(bad.length === 0, `${CASES.length} cases of a conversation's row, each fact both ways and every absent value UNKNOWN (r8207 (6))`, bad);
@@ -420,8 +422,67 @@ console.log('⑥ the gatherer itself: every fact both ways, every unknown, each 
   const term = (seen, sess = SH) => lookOf(TROW, sess, { terminals: { kick() {}, seen: () => seen } }).terminal;
   const tb = [['a program running under the shell', term({ busy: true, at: N }), false], ['the shell idle (read this look)', term({ busy: false, at: N }), true],
     ['a read older than two looks', term({ busy: false, at: N - QF.TERM_KEEP_MS - 1 }), null], ['a read that could not be made', term({ busy: null, at: N }), null], ['never read yet', term(null), null],
-    ['an agent\'s own terminal screen (its background work cannot be read)', term(null, { backend: 'claude', mode: 'terminal' }), null], ['a paired machine\'s shell', term({ busy: true, at: N }, { ...SH, host: 'box' }), true]].filter(([, got, want]) => got !== want);
-  ok(tb.length === 0, 'r8207 (4): a SHELL TERMINAL with a program running under it is NOT quiet; unreadable or stale is unknown; an agent\'s terminal screen unknown; a paired machine\'s does not count', tb);
+    ['an agent\'s own terminal screen (its background work cannot be read)', term(null, { backend: 'claude', mode: 'terminal' }), null], ['a session listed with its record unread (its machine and its kind not known)', term(null, { backend: undefined, mode: undefined, _metaUnread: { sock: 'cw-x' } }), null], ['an ssh machine\'s shell (its own dtach there outlives the pod)', term({ busy: true, at: N }, { ...SH, host: 'box' }), true]].filter(([, got, want]) => got !== want);
+  ok(tb.length === 0, 'r8207 (4): a SHELL TERMINAL with a program running under it is NOT quiet; unreadable or stale is unknown; an agent\'s terminal screen unknown; an ssh machine\'s does not count', tb);
+  // row B-fb3d: A TERMINAL ON A PAIRED MACHINE. A restart can cost its program (no dtach there, a plain shell, a conversation nobody can name)
+  const PAIR = { host: 'dial-lap', _dialDeviceId: 'lap', mode: 'terminal' }, QUIETJOBS = { jobs: { jobs: new Map() }, transfersRunning: () => false, selfUpdating: () => false, terminals: NOTERM, now: N };
+  const there = (backend, { G = QF, sess = {}, row = { ...TROW, host: 'dial-lap', name: 'Home server' } } = {}) => G.gather({ sessions: new Map([['p', { ...PAIR, backend, ...sess }]]), rowOf: () => row, machineName: (id) => (id === 'dial-lap' ? 'Lab box' : null), ...QUIETJOBS });
+  const pt = [['shell', there('shell')], ['claude', there('claude')], ['codex', there('codex')], ['opencode', there('opencode')], ['antigravity', there('antigravity')]];
+  ok(pt.every(([k, g]) => g.look.terminal === null && JSON.stringify(g.named.screen) === (k === 'shell' ? '["Home server (Lab box)"]' : '["Home server"]') && g.named.shellUnknown === 0 && HELD.every((k) => k === 'terminal' || g.look[k] === true)),
+    'B-fb3d: a terminal on a PAIRED machine, a shell or an agent\'s, is UNKNOWN while it is open and named (a plain shell with its machine\'s name behind: every one is called «Terminal»), and it is the only fact that is not held', pt);
+  const nameAt = (machineName, sess = {}) => QF.gather({ sessions: new Map([['p', { ...PAIR, backend: 'shell', hostName: 'Old name', ...sess }]]), rowOf: () => ({ ...TROW, host: 'dial-lap', name: 'Terminal' }), ...QUIETJOBS, machineName }).named.screen[0];
+  const names = [nameAt(() => 'New name'), nameAt(() => null), nameAt(() => { throw new Error('held'); }), nameAt(null), nameAt(() => null, { hostName: null })];
+  ok(JSON.stringify(names) === '["Terminal (New name)","Terminal (Old name)","Terminal (Old name)","Terminal (Old name)","Terminal"]', 'B-fb3d (r15465): the machine\'s name is its record\'s, a renamed one\'s new name; the kept copy where the record does not answer; none known: the terminal\'s own name alone', names);
+  const norow = there('shell', { row: null, sess: { name: 'Home server' } });
+  ok(norow.look.terminal === null && norow.look.turn === true && JSON.stringify(norow.named.screen) === '["Home server (Lab box)"]', 'B-fb3d: such a terminal with no row of its own is unknown and named too, never passed over', norow);
+  const driven = there('claude', { row: { ...TROW, host: 'dial-lap', name: 'Home server', heldPrompts: 1, browser: { drivenBy: 'person', viewers: 0, personBrowsing: false } } }).look;
+  ok(driven.queue === false && driven.browser === false && driven.terminal === null, 'B-fb3d: what lives in THIS hub breaks quiet for it as before: a prompt held for it, its agent browser driven by a person', driven);
+  const signIn = { sess: { _purpose: 'sign-in', _userInputAt: N - 60000 } }, si = there('shell', signIn);
+  ok(si.look.terminal === true && si.named.screen.length === 0 && si.stamps.person === N - 60000, 'B-fb3d: the terminal a SIGN-IN on that machine opened holds no pod once no page shows it (no list names it: nobody could end it); the person\'s input there still counts', si);
+  const shown = there('shell', { sess: { _purpose: 'sign-in', clients: new Map([[{}, {}]]) } });
+  ok(shown.look.terminal === null && shown.named.screen.length === 1, 'B-fb3d: while a page shows it, it is a terminal like any other: unknown and named', shown);
+  {   // …and a page that CLOSES leaves that set (主开发 r15471): the hub's own close handler (src/ws-handler.js), run over this session with stand-ins
+    const WSH = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8'), head = "    ws.on('close', () => {\n", at = WSH.indexOf(head), end = WSH.indexOf('\n    });\n', at), DEL = '          session.clients.delete(ws);\n';
+    const body = at > 0 && end > at ? WSH.slice(at + head.length, end) : '';
+    const closed = (text) => {
+      const ws = {}, s = { ...PAIR, backend: 'shell', _purpose: 'sign-in', clients: new Map([[ws, {}]]) }, sessions = new Map([['p', s]]), look = () => QF.gather({ sessions, rowOf: () => ({ ...TROW, host: 'dial-lap', name: 'Terminal' }), ...QUIETJOBS }).look.terminal, before = look();
+      new Function('ws', 'attachedSessions', 'activeSessions', 'SHOWN', 'LOAD_LINE', 'getDesign', 'resizeSessionToMin', 'require', text)(ws, new Set(['p']), sessions, { noteGone() { } }, { dropSocket() { } }, null, () => { }, () => ({ socketClosed() { }, dropJsonlViews() { } }));
+      return [before, look()];
+    };
+    const g = closed(body), red = closed(body.split(DEL).length === 2 ? body.replace(DEL, '') : 'throw new Error("the removal is not there once");');
+    ok(WSH.split(head).length === 2 && g[0] === null && g[1] === true, 'B-fb3d: the page that shows a sign-in\'s terminal CLOSES: the hub\'s own close handler takes it out of the session\'s pages, and the terminal holds the pod no longer', g);
+    ok(red[0] === null && red[1] === null, 'RED CONTROL: a close that leaves the page in that set keeps the pod held by a terminal nobody can see', red);
+  }
+  const QC = M.load(QF_REL, anchored(QF_SRC, "!!s._dialDeviceId && (s.mode || 'terminal') !== 'chat' && ", '!!s._dialDeviceId && ', 'B-fb3d a paired chat is no terminal'), 'puq-gather-chat');
+  ok(lookOf({ ...CHAT, host: 'dial-lap' }, { host: 'dial-lap', _dialDeviceId: 'lap' }, {}, QC).terminal === null, 'RED CONTROL: a gatherer that does not look at the mode holds the pod for a CHAT on a paired machine, which its agent holds');
+  const QS = M.load(QF_REL, anchored(QF_SRC, " && !(s._purpose === 'sign-in' && !(s.clients && s.clients.size > 0));", ';', 'B-fb3d the sign-in terminal'), 'puq-gather-signin');
+  ok(there('shell', { ...signIn, G: QS }).look.terminal === null, 'RED CONTROL: without that exception a sign-in\'s left-over terminal holds the pod, on no list and on no page');
+  const QP = M.load(QF_REL, anchored(QF_SRC, "      if (there) { unknown('terminal'); named.screen.push(thereName(r, s, machineName)); continue; }   // B-fb3d: a restart can cost its program\n", '', 'B-fb3d the paired terminal'), 'puq-gather-paired');
+  ok(there('shell', { G: QP }).look.terminal === true, 'RED CONTROL: a gatherer that takes a paired terminal for a chat there reads it as quiet');
+  const QN = M.load(QF_REL, anchored(QF_SRC, "if (there) { unknown('terminal'); named.screen.push(thereName(r, s, machineName)); } else if (!paired) unknown('turn');", "if (!paired) unknown('turn');", 'B-fb3d the terminal with no row'), 'puq-gather-norow');
+  ok(there('shell', { G: QN, row: null }).look.terminal === true, 'RED CONTROL: one that passes a rowless paired terminal over reads it as quiet');
+  // what the POD does with it: the real gatherer's answer under the real engine, the road open and nothing else in the way
+  for (const [label, G] of [['the gatherer', QF], ['RED', QP]]) {
+    const svc = await serviceOf({ state: 'held' });
+    const facts = { now: there('shell', { G }) }, s = await serve({ road: svc.road, facts });
+    openRoad(s);
+    const said = () => s.pushes.some((p) => p.state === 'announced'), n0 = s.looks.n;
+    await until(() => (label === 'RED' ? said() : s.looks.n >= n0 + 3), 3000);
+    const v = s.view();
+    if (label === 'RED') ok(said(), 'RED CONTROL: with that gatherer the pod ANNOUNCES its restart over the open paired terminal', v);
+    else ok(!said() && s.looks.n >= n0 + 3 && v.state === 'overdue' && v.quietRoad.quiet === false && v.quietRoad.why === 'screen' && v.quietRoad.heldBy === 'Home server (Lab box)' && v.quietRoad.since === null, 'B-fb3d: a pod with a paired terminal open announces nothing and says which one holds it (its name and its machine\'s, on the pod\'s own page)', v);
+    if (label !== 'RED') {   // …and beside another terminal (主开发 r15471): what the page names, on the same pod
+      const two = (other, row, seen, { first = true, machineName = () => 'Lab box' } = {}) => QF.gather({ sessions: new Map([...(first ? [['p', { ...PAIR, backend: 'shell' }]] : []), ['q', other]]), rowOf: (id) => (id === 'p' ? { ...TROW, host: 'dial-lap', name: 'Terminal' } : row), machineName, ...QUIETJOBS, terminals: { ...NOTERM, seen: (id) => (id === 'q' ? seen : null) } });
+      const saw = async (g) => { facts.now = g; const n = s.looks.n; await until(() => s.looks.n >= n + 3, 3000); return { ...s.view().quietRoad, screen: g.named.screen, shell: g.named.shell }; };
+      const data = [{ ...PAIR, backend: 'claude' }, { ...TROW, host: 'dial-lap', name: 'Data pipeline' }, null], N80 = 'N'.repeat(80), M60 = 'M'.repeat(60);
+      const busy = await saw(two({ ...SH }, { ...TROW, name: 'Build' }, { busy: true, at: N })), pair = await saw(two(...data)), lone = await saw(two(...data, { first: false }));
+      const long = await saw(two({ ...PAIR, backend: 'shell' }, { ...TROW, host: 'dial-lap', name: N80 }, null, { first: false, machineName: () => M60 }));
+      ok(busy.why === 'terminal' && busy.heldBy === 'Build' && JSON.stringify(busy.screen) === '["Terminal (Lab box)"]', 'B-fb3d: beside a BUSY SHELL of the pod the page names the busy shell (its program is the one that would be cut)', busy);
+      ok(pair.why === 'screen' && pair.heldBy === 'Terminal (Lab box)' && JSON.stringify(pair.screen) === '["Terminal (Lab box)","Data pipeline"]' && lone.why === 'screen' && lone.heldBy === 'Data pipeline' && !said(), 'B-fb3d: beside a SECOND paired terminal it names the first; the other is named once that one is gone', { pair, lone });
+      ok(long.heldBy === `${N80} (${M60})`, 'B-fb3d: the longest name and the longest machine\'s name reach the page whole', long);
+    }
+    await s.close();
+  }
   const scr = QF.gather({ sessions: new Map([['a', { backend: 'claude', mode: 'terminal' }], ['b', { ...SH }]]), rowOf: (id) => (id === 'a' ? { ...TROW, name: 'Data pipeline' } : TROW), terminals: { kick() {}, seen: (id) => (id === 'b' ? { busy: null, at: N } : null) }, now: N });
   ok(scr.look.terminal === null && JSON.stringify(scr.named.screen) === '["Data pipeline"]' && scr.named.shellUnknown === 1, 'r8242: an agent\'s own terminal screen left open is unknown AND named (its conversation\'s name, for the pod\'s own page); a shell read as unknown is never named as one', scr);
   const QR = M.load(QF_REL, anchored(QF_SRC, "          else if (t.busy === true) { no('terminal'); named.shell.push(nameOf(r, s)); }   // r8259: a busy shell named (the pod's own page)\n", '', 'r8207 (4) the busy shell'), 'puq-gather-busy');
@@ -456,6 +517,11 @@ console.log('⑥ the gatherer itself: every fact both ways, every unknown, each 
   const SESSF = { _userInputAt: ['src/server/user-input.js', 'src/ws-handler.js'], _draftEditAt: ['src/ws-handler.js'], _lastPtyDataAt: ['src/server/session-stdout.js'], _streamingKind: ['src/server/stdout/claude-stream-json.js'], _childPid: ['src/server/webui-pids.js'], isTmuxView: ['src/ws-handler.js'] };
   const sessBad = Object.entries(SESSF).filter(([f, files]) => !files.some((x) => new RegExp(`(?:\\.${f}\\s*=[^=]|[{,]\\s*${f}\\s*:)`).test(fs.readFileSync(path.join(REPO, x), 'utf8'))));
   ok(sessBad.length === 0, 'and the session fields: each set by its maker (the input, the draft, the pty bytes, the stream\'s kind, the pid pass, the tmux view)', sessBad);
+  const WSC = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8'), DIAL = fs.readFileSync(path.join(REPO, 'src/spawn/dial.js'), 'utf8'), iT = DIAL.indexOf('async function terminal()'), iC = DIAL.indexOf('async function chat()');   // the TERMINAL's own start: the chat's sets the same field
+  const DEVF = [['a start (src/spawn/dial.js terminal)', iT > 0 && iC > iT ? DIAL.slice(iT, iC) : '', /\bsession\._dialDeviceId\s*=\s*h\.deviceId/], ['a hub restart (src/server/boot-restore.js)', fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8'), /\b_dialDeviceId:\s*meta\.dialDeviceId/],
+    ['its record (src/ws-create.js)', WSC, /\bdialDeviceId:\s*session\._dialDeviceId/], ['a sign-in\'s start', WSC, /\b_purpose:\s*data\.purpose === DAY_ONE\.SIGN_IN/], ['a sign-in after a hub restart', fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8'), /\b_purpose:\s*meta\.purpose === 'sign-in'/], ['the pages that show it', WSC, /\bclients:\s*new Map\(/],
+    ['a restored one, shown by no page yet', (/\nfunction sessionFromMeta\(meta, transportFacts\) \{[\s\S]*?\n\}\n/.exec(fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8')) || [''])[0], /\bclients: new Map\(\),/]].filter(([, src, re]) => !re.test(src)).map(([n]) => n);
+  ok(DEVF.length === 0, 'B-fb3d: the paired device\'s field is set by BOTH its makers, a start and a hub restart, over its record; the sign-in\'s mark and the pages by theirs (one renamed would read as no paired terminal)', DEVF);
   // the wiring's source: the clock and the stated hours read AT EACH LOOK (inside the registered function), the transfers of every kind
   // THE WIRING's SOURCE, behaviourally (r8259): called twice with two clocks and two settings — each call reads its own; every
   // transfer kind and the DAV door's stamp reach the facts (sessions null: no pass is started, nothing of the machine is read)
@@ -470,6 +536,7 @@ console.log('⑥ the gatherer itself: every fact both ways, every unknown, each 
   const WIRE = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
   ok(/register\(require\('\.\/pod-update-quiet-facts\.js'\)\.sourceOf\(\{[\s\S]{0,900}files: \(\) => require\('\.\.\/routes\/files\.js'\)[\s\S]{0,200}channels: [\s\S]{0,200}dav: \(\) => require\('\.\.\/webdav\.js'\)\.davState\(\)[\s\S]{0,300}setting: \(k\) => serverSetting\(k\)/.test(WIRE),
     'and the hub\'s wiring registers exactly that source with its real handles (files, the channels engine, the DAV door, the settings)');
+  ok(/register\(require\('\.\/pod-update-quiet-facts\.js'\)\.sourceOf\(\{[\s\S]{0,1400}machineName: \(id\) => hosts\.nameOf\(id\),\n\}\)\)/.test(WIRE), '…and the machine\'s name from its record by id');
   // WORK ON THE MACHINE (r8259 (A)): a PURE verdict over MADE-UP tables — no leg burns CPU to form it, no leg reads the machine's /proc
   const ST = (pid, comm, ut, st, start, cut = 0, cst = 0) => `${pid} (${comm}) S 1 1 1 0 -1 4194560 100 0 0 0 ${ut} ${st} ${cut} ${cst} 20 0 1 0 ${start} 1000 10 18446744073709551615`;
   const ps = QF.parseStat(ST(4242, 'my (odd) prog', 300, 50, 777)), garbled = QF.parseStat('garbage');
@@ -559,6 +626,18 @@ console.log('⑤ the strip after a restart nobody pressed; the doors are a perso
   const m = /const QUIET_WHY_WORDS = Object\.freeze\(\{([\s\S]*?)\}\);/.exec(page);
   const pairs = m ? Object.fromEntries([...m[1].matchAll(/(\w+): '([^']*)'/g)].map((x) => [x[1], x[2]])) : null;
   ok(!!pairs && JSON.stringify(Object.keys(pairs).sort()) === JSON.stringify(Object.keys(POD.QUIET_WHY).sort()) && Object.entries(pairs).every(([k, v]) => POD.QUIET_WHY[k] === v), 'the page\'s closed «why» words EQUAL the model\'s (copied, never required)', pairs);
+  // THE COST DIALOG's PROMISES ABOUT TERMINALS (主开发 r15471), word for word in three languages: a changed promise is read again by who changes it
+  const ZH = (await import(path.join(REPO, 'src/lib/i18n-zh.js'))).default, JA = (await import(path.join(REPO, 'src/lib/i18n-ja.js'))).default;
+  const COST = (/const COST = Object\.freeze\(\[([\s\S]*?)\n\]\);/.exec(page) || ['', ''])[1], group = (name) => { const i = COST.indexOf(`['${name}', [`); return i < 0 ? '' : COST.slice(i, COST.indexOf('\n  ]],', i)); };
+  const PROMISES = [
+    ['What stops', 'Terminals on this pod close for good. A terminal cannot be resumed and its earlier output is not shown again; a new one must be opened.', '这个 pod 上的终端会彻底关闭。终端无法恢复，之前的输出也不会再显示；需要打开一个新的。', 'この pod のターミナルは完全に閉じます。ターミナルは再開できず、以前の出力も再び表示されません。新しく開く必要があります。'],
+    ['What is kept', 'A chat running on a paired machine keeps running there. After the restart it shows as stopped; Resume joins the same running chat.', '在已配对机器上运行的聊天会在那边继续运行。重启后它显示为已停止；点「恢复」会接上同一个正在运行的聊天。', 'ペアリング済みのマシンで実行中のチャットは、そこで実行を続けます。再起動後は停止中と表示されます。「再開」で同じ実行中のチャットにつながります。'],
+    ['What is kept', 'A terminal on a paired machine is kept where that machine has dtach and the terminal runs Claude Code or a resumed conversation. Any other terminal there is lost.', '已配对机器上的终端，在那台机器装有 dtach、且终端里运行的是 Claude Code 或恢复的对话时会保留。那里的其他终端会丢失。', 'ペアリング済みのマシンのターミナルは、そのマシンに dtach があり、ターミナルで Claude Code または再開した会話が動いている場合に残ります。そこにあるその他のターミナルは失われます。'],
+  ];
+  const broken = PROMISES.filter(([g, en, zh, ja]) => !group(g).includes(`'${en}'`) || ZH[en] !== zh || JA[en] !== ja).map(([g, en]) => [g, en.slice(0, 60), ZH[en], JA[en]]);
+  ok(broken.length === 0, 'the cost dialog\'s three sentences about terminals and chats on machines, each in its group, English, Chinese and Japanese', broken);
+  const screen = /overdueScreen: "([^"]*)"/.exec(page), sEn = screen ? screen[1] : '';
+  ok(sEn.endsWith('End it, or update now.') && String(ZH[sEn] || '').endsWith('结束它，或立即更新。') && String(JA[sEn] || '').endsWith('それを終了するか、今すぐ更新してください。'), 'the strip\'s sentence for an open terminal screen says «End it»: a plain shell is no conversation', { sEn, zh: ZH[sEn], ja: JA[sEn] });
   const code = ENG_SRC.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/(^|\s)\/\/.*$/, '$1')).join('\n');
   ok(!/require\(['"][^'"]*(deliver|conversation-deliver|user-input|wake|turn)[^'"]*['"]\)/.test(code) && !/\bdeliver\w*\(|startTurn|wake\w*\(/.test(code), 'the road delivers to no conversation, wakes no agent and starts no turn (the engine\'s code holds no such door)');
 }

@@ -68,7 +68,7 @@ const standingIdOf = (dk) => crypto.createHash('sha256').update('hub-act-standin
 
 function namedError(code, message, extra = {}) { return Object.assign(new Error(message), { code, ...extra }); }
 
-function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(), instanceKind = 'local', settingOf = () => undefined, setHubPolicy = null, nameOf = () => null, aboutOf = () => null,
+function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(), instanceKind = 'local', settingOf = () => undefined, setHubPolicy = null, nameOf = () => null, aboutOf = () => null, leftOf = () => null,
   timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h) } } = {}) {
   const asks = new Map();    // askId → {askId, key, hostId, machine, kind, by, name, summary, askedAt, waiters, todoId, timer}
   const byKey = new Map();   // subject key (machine × kind × who asks — hub-act-policy subjectKey) → askId
@@ -82,6 +82,10 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
   const kindNow = () => { let k = instanceKind; try { if (typeof k === 'function') k = k(); } catch { k = 'local'; } return P.INSTANCE_KINDS.includes(k) ? k : 'local'; };
   let writingFor = null; // the machine whose list an "always" answer is writing (its cards settle with who answered)
 
+  /** row B-fb3d: does this act end a program a closed terminal left → { name: that terminal's, or null }, else null */
+  const left = (payload) => { try { return leftOf(payload) || null; } catch { return null; } };
+  /** …and its subject's notice says that an end waits: said once it stays until `nothingWaits`, whatever that asker's next act is; the terminal's name goes with an act of another kind */
+  const noteLeft = (st, payload) => { st.left = left(payload) || (st.left ? { name: null } : null); };
   const rawOf = (hostId) => { try { return hosts.get(hostId); } catch { return null; } };
   const machineOf = (hostId) => { const h = rawOf(hostId); return (h && (h.name || h.id)) || String(hostId); };   // the For-you items' and refusals' words — the JOURNAL names the machine by its registry id, hostId (B-ae8c, 主开发 r11948 W2)
   /** The machine's stored 「Hub 自动化」 list: a mode, null (not set — the default applies) or 'unknown' (unreadable). */
@@ -150,7 +154,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
       // lane ledger-dedup-law F3: the subject's ONE standing item — filed now (no end), the act held the usual 60 s
       let st = standing.get(v.dk);
       if (!st) { st = { askId: standingIdOf(v.dk), dk: v.dk, hostId, machine, kind: v.kind, by, consequence: P.consequenceOf(by, v.kind), cure: !!(payload && payload.cure), count: 0, firstAt: askedAt, lastAt: askedAt, todoId: null, state: 'open', seenAt: 0, answeredBy: null, writtenAt: 0, timer: null, summary }; standing.set(v.dk, st); }
-      st.state = 'open'; st.summary = summary;
+      st.state = 'open'; st.summary = summary; noteLeft(st, payload);
       k.askId = st.askId; k.standing = st;
       asks.set(k.askId, k); byKey.set(v.dk, k.askId);
       const wrote = writeStanding(st, { force: true, held: true });
@@ -303,7 +307,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
     const dk = P.subjectKey(a.hostId, a.kind, a.by);
     if (standing.has(dk)) return standing.get(dk);
     const denied = deniedItem(it);
-    const st = { askId: a.askId, dk, hostId: a.hostId, machine: a.machine || a.hostId, kind: a.kind, by: a.by, consequence: a.consequence || null, count: Number(a.count) || 1, firstAt: Number(a.firstAt) || now(), lastAt: Number(a.lastAt) || now(), todoId: it.id, state: denied ? 'denied' : 'open', seenAt: 0, answeredBy: denied ? it.resolvedFact.by || null : null, writtenAt: now(), timer: null, summary: '' };
+    const st = { askId: a.askId, dk, hostId: a.hostId, machine: a.machine || a.hostId, kind: a.kind, by: a.by, consequence: a.consequence || null, count: Number(a.count) || 1, firstAt: Number(a.firstAt) || now(), lastAt: Number(a.lastAt) || now(), todoId: it.id, state: denied ? 'denied' : 'open', seenAt: 0, answeredBy: denied ? it.resolvedFact.by || null : null, writtenAt: now(), timer: null, summary: '', left: a.left === true ? {} : null };
     standing.set(dk, st);
     return st;
   }
@@ -370,7 +374,14 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
       if (pol === 'nobody') { endStanding(st, 'denied', `${st.machine}'s Hub automation refuses it now`); n++; continue; }
       if (now() - (Number(st.lastAt) || 0) >= STANDING_SILENT_MS) { endStanding(st, 'no-longer-asked', `no act for ${Math.round(STANDING_SILENT_MS / 86400e3)} days — no longer asked`); n++; }
     }
+    try { hosts.payRefused?.(mayAsk); } catch { }   // B-fb3d: an end refused before is asked now (a machine's own list: src/exit-proxy.js setAccess)
     return n;
+  }
+  /** row B-fb3d: may an end this machine refused `by` be asked now → its list or the setting allows it, or asks first and no notice of that subject stands (a Deny
+   *  is one): one ask, then the notice stands and nothing asks again. An agent's ask is a card of a minute: no look puts it up again */
+  function mayAsk(hostId, by) {
+    const pol = policyFor(hostId).policy;
+    return pol === 'everyone' || (pol === 'ask' && P.background(P.byKindOf(by)) && !standing.has(P.subjectKey(hostId, 'run', by)));
   }
   /** r2: a standing subject is over — its item closed (`outcome` = the item's resolvedBy) and the subject forgotten (its
    *  next act asks afresh); one line says why. */
@@ -380,6 +391,17 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
     standing.delete(st.dk);
     recent.delete(st.dk);
     log(`${st.hostId}: ${st.by}'s standing ${st.kind} item closed — ${why}`);
+  }
+  /** row B-fb3d: this machine's notices that say the end of a closed terminal's program WAITS → [{ by, count }]: the hub's own, and any other
+   *  background asker's whose last act was such an end, an automation's Terminate (a Deny is no notice: it holds) */
+  function endsSaid(hostId) { return [...standing.values()].filter((st) => st.hostId === hostId && st.kind === 'run' && st.state !== 'denied' && (st.by === P.BY_LEFT || st.left)).map((st) => ({ by: st.by, count: st.count })); }
+  /** …and no end `by` asked for waits any more (`count`: as it was when that was read — one refused since stands; a hold in flight settles first):
+   *  the hub's own notice goes; another asker's counts its other acts too, so it stays and says that nothing waits on it → was it one of these? */
+  function nothingWaits(hostId, by, count) {
+    const st = standing.get(P.subjectKey(hostId, 'run', by));
+    if (!st || st.state === 'denied' || st.count !== count || byKey.has(st.dk)) return false;
+    if (by === P.BY_LEFT) endStanding(st, 'ask-over', 'nothing waits on it any more'); else { st.left = null; writeStanding(st, { force: true }); }
+    return true;
   }
   function selfClose(id, outcome) { selfClosing = true; try { userTodos.setStatus(id, 'done', outcome); } catch { } finally { selfClosing = false; } }
   /** A machine unpaired: its cards settle (nothing left to act on). */
@@ -395,6 +417,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
     for (const k of [...asks.values()]) if (k.hostId === hostId) settle(k, pol === 'everyone' ? 'always' : 'denied', { why: 'policy' });
     // r3: a Never keeps a subject the owner denied denied (its Deny holds until the owner allows it)
     for (const st of [...standing.values()]) if (st.hostId === hostId && !(pol === 'nobody' && st.state === 'denied')) { closeStanding(st, pol === 'everyone' ? 'always' : 'denied'); standing.delete(st.dk); }
+    for (const dk of [...recent.keys()]) if (dk.startsWith(`${String(hostId)}\n`)) recent.delete(dk);   // the quiet minutes after a refusal were the old list's: a later «Ask first» asks
   }
   // ── lane ledger-dedup-law F3: the standing item's own doors ──
   /** One more refusal of a standing subject: counted (exactly, here), re-worded on its item at most every STANDING_WRITE_MS;
@@ -402,6 +425,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
   function bump(st, payload) {
     st.count++; st.lastAt = now();
     try { st.summary = DA.summaryOf(payload); } catch { }
+    noteLeft(st, payload);
     if (payload && payload.cure) st.cure = true;   // B-43ba road (i): a Linux agent's update — its card says the hub fixes the setting first
     if (st.state === 'seen' && now() - st.seenAt >= STANDING_REMIND_MS) { st.state = 'open'; writeStanding(st, { force: true }); return; }
     if (st.state === 'open') writeStanding(st);
@@ -416,12 +440,12 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
       return true;
     }
     if (st.timer) { try { timers.clear(st.timer); } catch { } st.timer = null; }
-    const w = P.standingOf({ by: st.by, machine: st.machine, kind: st.kind, count: held ? Math.max(1, st.count + 1) : Math.max(1, st.count), lastAt: st.lastAt, consequence: st.consequence, summary: st.summary || '', cure: !!st.cure });
+    const w = P.standingOf({ by: st.by, machine: st.machine, kind: st.kind, count: held ? Math.max(1, st.count + 1) : Math.max(1, st.count), lastAt: st.lastAt, consequence: st.consequence, summary: st.summary || '', cure: !!st.cure, left: st.left || null });
     st.consequence = w.consequence;
     try {
       const it = userTodos.add(INBOX_KEY, {
         origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'high', kind: 'notice', by: 'agent', sessionName: 'Machines', // r9: a notice (no answers drawn)
-        action: { type: STANDING_TYPE, askId: st.askId, hostId: String(st.hostId).slice(0, 160), machine: String(st.machine).slice(0, 80), kind: st.kind, standing: true, by: String(st.by).slice(0, 160), consequence: st.consequence, count: st.count, firstAt: st.firstAt, lastAt: st.lastAt },
+        action: { type: STANDING_TYPE, askId: st.askId, hostId: String(st.hostId).slice(0, 160), machine: String(st.machine).slice(0, 80), kind: st.kind, standing: true, by: String(st.by).slice(0, 160), consequence: st.consequence, count: st.count, firstAt: st.firstAt, lastAt: st.lastAt, ...(st.left ? { left: true } : {}) },
       });
       st.todoId = (it && it.id) || st.todoId; st.writtenAt = t; st.fileError = null;
       if (it && it.decided) return 'decided'; // r5: the store never reopens a decided item — the Deny stands
@@ -447,7 +471,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
   function list() { return [...asks.values()].map((k) => ({ askId: k.askId, hostId: k.hostId, machine: k.machine, kind: k.kind, by: k.by, summary: k.summary, waiting: k.waiters.length, askedAt: k.askedAt, expiresAt: k.askedAt + P.ASK_TTL_MS })); }
   // r5: the stored decisions are readable BEFORE the first act — never only 3 s later, at the boot reconcile
   try { restoreStanding(); } catch (e) { log(`hub-act asks could not read the stored decisions: ${e.message}`); }
-  return { check, verdict, answer, reconcile, reevaluate, onMachineGone, onPolicyChanged, policyFor, list, standingList, get instanceKind() { return kindNow(); }, ACTION_TYPE, STANDING_TYPE, INBOX_KEY };
+  return { check, verdict, answer, reconcile, reevaluate, endsSaid, nothingWaits, onMachineGone, onPolicyChanged, policyFor, list, standingList, get instanceKind() { return kindNow(); }, ACTION_TYPE, STANDING_TYPE, INBOX_KEY };
 }
 
 /**
@@ -466,6 +490,7 @@ function wire({ hosts, userTodos, exitProxy, settingOf, activeSessions, env = pr
       for (const [id, s] of activeSessions) { try { if (R.callerKeys(s, id).includes(key)) return s.name || s.webuiName || null; } catch { } }
       return null;
     },
+    leftOf: (payload) => hosts.leftOf?.(payload) || null,   // B-fb3d: src/server/dial-holds.js knows the closed terminal
     // r3: the asking conversation's For-you key — the spelling the vault's doors file under (`<backend>:<conversation id>`), else
     // its `webui:<id>` (a conversation with no id yet); its chat draws the card
     aboutOf: (by) => {

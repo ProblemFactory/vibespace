@@ -174,7 +174,7 @@ console.log('\n— ⑦ an end that waits carries the mark: its own terminal\'s e
       return { mid, answers: d.all(c.id, 'killed').map((x) => x.m.ok), exited: d.all(c.id, 'exited').length, tomb: there(h.tombs, `${c.id}.meta.json`), record: there(c.record) };
     } finally { back(); }
   });
-  const r = await own('own'), x = await own('own-red', wsCopy([['        if (!session._ending) markEnding();\n', '']], 'unmarked'));
+  const r = await own('own'), x = await own('own-red', wsCopy([['        if (session._endState !== \'ending\') markEnding();   // by the word: a held terminal\'s promise is older than its word\n', '']], 'unmarked'));
   ok(r.mid.exits === 1 && r.mid.word === 'ending' && r.mid.told === 0 && r.answers.length === 2 && r.answers.every((a) => a === true) && r.exited === 1 && !r.tomb && !r.record, '⑦ a conversation with no socket (a pipe, a remote one\'s local half): one «exited», both presses answered the same when its record is gone', r);
   ok(r.mid.ending === 1 && r.mid.lists >= 1, '⑦ …its pages hear «ending» once and every list is sent again while it waits', r.mid);
   ok(x.exited > 1 || x.tomb || x.answers.includes(false), '⑦ RED (no mark): its terminal\'s own exit runs a second teardown meanwhile', x);
@@ -188,7 +188,7 @@ console.log('\n— ⑦ an end that waits carries the mark: its own terminal\'s e
       return { answers: d.all(c.id, 'killed').map((k) => k.m.ok), exited: d.all(c.id, 'exited').length, ending: d.all(c.id, 'session-ending').length, clears: d.far.clears, asks: d.far.asks };
     } finally { back(); }
   };
-  const f = await frames('frames'), fx = await frames('frames-red', wsCopy([['        if (pre._ending && activeSessions.get(data.sessionId) === pre) return endSessionBody(', '        if (false) return endSessionBody(']], 'not-looked-again'));
+  const f = await frames('frames'), fx = await frames('frames-red', wsCopy([['        if (!heldSid && pre._ending && activeSessions.get(data.sessionId) === pre) return endSessionBody(', '        if (false) return endSessionBody(']], 'not-looked-again'));
   ok(f.answers.length === 2 && f.answers.every((a) => a === true) && f.exited === 1 && f.ending === 1 && f.clears === 1, '⑦ the second frame joins the first one\'s end: one «ending», one «exited», both answered, the other machine cleared once', f);
   ok(fx.exited === 2 && fx.clears === 2, '⑦ RED (the mark not looked at again after the ask): two teardowns side by side', fx);
 }

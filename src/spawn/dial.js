@@ -18,6 +18,11 @@ const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1:
 const { S0_SH } = require('../login-shell'); // the login-shell ladder, spelled once (lane cli-shell-truth)
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder: a paired machine's start, the hub's SAME verdict
 const { withPriority } = require('./line.js'); // …and the SAME words in front of the device's spec (PURE)
+const HOLD = require('./dial-hold.js'); // B-fb3d: dtach on the machine holds a terminal's program; its start line runs once
+const { hasWriterSweep } = require('../resume-store'); // B-fb3d: a terminal's harness may declare no sweep of its own
+const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
+const HOLD_DARK_KEY = i18nKey('This server could not read or clear its own record of a terminal on {machine}. The cause is this server’s disk, not {machine}: nothing was opened or ended there. Retry in a moment.');
+const holdDark = (machine) => ({ code: 'hold-records-unread', message: HOLD_DARK_KEY.replace(/\{machine\}/g, () => machine), i18n: { key: HOLD_DARK_KEY, params: { machine } } });   // B-fb3d (主开发 r15214): never «isn’t responding» for this hub's own fault
 
 function dialLadder(c) {
   const { ctx, execFileAsync, ws, data, id, backend, SP, sessionMode, session, cwd, spawnAccount, integrationOn,
@@ -173,6 +178,37 @@ function dialLadder(c) {
           // misleading "shipping not implemented" error). Empty otherwise.
           const dialAcctAssign = (spawnAccount?._hostSubReady && spawnAccount.remoteCreds)
             ? acctFolderAssign(spawnAccount.remoteCreds.envVar, `$HOME/.vibespace/${spawnAccount.remoteCreds.dirName}`) : '';
+              // Pre-resume writer sweep over the DEVICE LINK (both roads: a chat's, and since B-fb3d a terminal's) — the ssh-only
+              // cleanScript never ran for dial, so a pod-recreation-orphaned
+              // pipe-session claude (setsid-detached, survives everything the
+              // daemon does) raced every later resume as a second JSONL writer.
+              // Never runs for an ATTACH to what still runs there (we adopt, not respawn: the callers' own gate) and
+              // NEVER for a FORK (2.284.4, real incident: forking a LIVE
+              // conversation SIGTERMed the parent's claude mid-turn — a fork
+              // only READS the parent transcript and writes a NEW id's JSONL,
+              // so a live parent writer is legitimate, not a corruption risk;
+              // the resume-already-live guard exempts forks for the same
+              // reason, which voids the "can only reach external writers"
+              // assumption these sweeps were written under).
+              // → null: refused, the socket is answered; else true
+              const sweepBeforeResume = async () => {
+                let sweepRefused = null;   // B-0bd4 U1 (r6722 (i)): an unproven writer there ⇒ the resume is refused by name (a later Resume sweeps again)
+                if (data.resume && data.resumeId && !data.fork && /^[\w-]+$/.test(data.resumeId)) {
+                  try {
+                    const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, ...sweepOpts(h.id) });
+                    if (r.swept.length) session._resumeSwept = { host: h.name, pids: r.swept };
+                    sweepRefused = sweepBlock(r, h.name);
+                    // 主开发 r7941 (4): ADMITTED — a kept may-run record of this conversation goes now (never past an admitted Resume)
+                    if (!sweepRefused) require('../server/boot-restore.js').dropMayRunNow((session && session.backend) || 'claude', data.resumeId).catch(() => { });
+                    hosts.invalidateDiscovery(h.id);
+                  } catch (e) {
+                    console.warn('[dial] pre-resume cleanup failed (continuing):', e.message);
+                    session._resumeWarning = `Couldn’t verify no other process is writing this conversation on ${h.name} — if it was still running there, the transcript may double-write. Watch for duplicated messages.`;
+                  }
+                  if (sweepRefused) { console.warn(`[dial] resume of ${data.resumeId} refused: ${sweepRefused.message}`); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...sweepRefused })); return null; }
+                }
+                return true;
+              };
   async function terminal() {
             // TERMINAL-on-dial (B-0d70): the device runs claude/codex in a
             // node-pty via the daemon's open-session, proxied through the
@@ -180,6 +216,9 @@ function dialLadder(c) {
             // vibespace-agentd-attach (pty/raw mode) — the exact `ssh -t`
             // shape, but over the dialed link. Live pty (no offset/replay);
             // pty-wrapper's REMOTE_RETRY respawns the attach on a link drop.
+            // THE PROGRAM IS HELD BY dtach ON THE MACHINE (B-fb3d, 主开发 r15048; src/spawn/dial-hold.js): the config carries two specs —
+            // `pty`, the one start, and `again`, the way back to the living holder, with no start command in it. A respawned attach
+            // sends only the second (src/agentd/attach-cli.js), so no drop, hub restart or agent update starts the line again.
               if (!dialBridge || !agentdRemote) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, message: 'dial sessions not wired on this server' })); return; }
               // lane vault-e2e-password-fix-r2: the device's link token is the vault's — LOCKED ⇒ refused BY NAME before anything
               // is set up on the device (the page opens the vault's door on `vault_locked`)
@@ -197,6 +236,32 @@ function dialLadder(c) {
                   : 'the selected account is a subscription login — shipping it to a device is disabled (§ban-safety). Use an API-key account, or log in on the device itself.' }));
                 return;
               }
+              // A RESUME FINDS THE LIVING HOLDER AND ATTACHES (B-fb3d), as a chat's finds its pipe session (chat() below): a held program
+              // outlives its window, so a second one beside it would write the same conversation. Refused, nothing started, each by its own
+              // words: the look not answered (the chat's); a live window of this hub holds it, or its window is still on its way back at this
+              // start (the live guard's own two, src/ws-create.js: the page opens that window); a program there that may write it and could
+              // not be judged or ended (the writer sweep's). None ⇒ the chat's writer sweep. AN ACCOUNT, picked or SAVED with the
+              // conversation (the page sends both the same way), starts anew, as a chat's does: the held program that is found is ended
+              // first, by its record — unless this hub's own record says it runs on that very account. THE LIMIT: a NEW conversation of a CLI
+              // with no lock file of its own is on no record — a codex one meets the sweep, which ends a held program no live window of this
+              // hub holds and resumes the conversation; of a CLI with neither, one this hub still owes an end is ended there
+              let heldSid = null;
+              if (data.resume && data.resumeId && !data.fork && dialBridge.holds && /^[\w-]+$/.test(data.resumeId)) {
+                const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, account: data.accountId || null });
+                const no = (m) => ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...m }));
+                if (k && k.refused) { no(k.refused); return; }   // refused by name for good (no shell on that Windows machine): its own words, never «retry in a moment»
+                if (k && k.window) { no({ code: 'resume-already-live', ...k.window, message: 'This conversation is already running in a live session — opening that instead of starting a second copy.' }); return; }
+                if (k && k.coming) { no({ code: 'resume-in-flight', message: 'This conversation is already being resumed — its window opens when that finishes.' }); return; }
+                if (k && k.mayWrite) { no(sweepBlock({ unproven: [k.mayWrite] }, h.name)); return; }
+                if (k && k.dark) { no(holdDark(h.name)); return; }   // the machine answered; what this hub owes there, or a record it kept, could not be read
+                if (!k) {
+                  ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, code: 'keeper-probe-failed',
+                    message: `${h.name} isn’t responding — couldn’t verify whether this conversation is still running there. Retry in a moment.` }));
+                  return;
+                }
+                if (k.sid) { heldSid = k.sid; console.log(`[dial] the held terminal ${k.sid} runs ${data.resumeId.slice(0, 8)} — attaching, nothing started`); }
+              }
+              if (!heldSid && hasWriterSweep(backend) && (await sweepBeforeResume()) === null) return;
               // shell terminal: run the DEVICE user's own login shell, not the
               // basename of OUR spawn command (the pod's $SHELL is bash — a Mac
               // zsh user got bash + Apple's chsh nag, real report). $SHELL may
@@ -209,18 +274,19 @@ function dialLadder(c) {
               // THE LADDER is spelled ONCE (src/login-shell.js S0_SH — the hub's own CLI ask reads the same rungs; test-cli-env
               // runs this string under sh against pickLoginShell on the same inputs).
               const shellResolve = SP.loginShell ? S0_SH : '';
+              let oweBack = null;   // what owes the held program's end again, once this window took it
               try {
-                const bridgePort = await dialBridge.ensure({ sid: id, deviceId: h.deviceId });
                 // A tool/tunnel setup error degrades to bare env, EXCEPT when
                 // an API key must be placed — a swallowed failure would run the
                 // session on the device's own login = wrong billing (review).
-                const da = await deviceAgentSetup(h, id).catch((e) => {
+                // Skipped whole where a held program is met again: it keeps the environment it started with (as a chat's pipe-ATTACH)
+                const da = heldSid ? { envPairs: [], tokenAssign: '' } : await deviceAgentSetup(h, id).catch((e) => {
                   if ((spawnAccount?.secret && !spawnAccount._hostSubReady) || needsClaudeLoginHelper) throw e; // held billing rides dialAcctAssign — only a real key placement failure (or the required login helper, PR #23) is fatal
                   console.warn('[dial] agent setup degraded:', e.message); return { envPairs: [], tokenAssign: '' };
                 });
                 // B-460d's remainder: it starts below ITS machine's agent — the hub's SAME verdict with that machine's own nice
                 // program (its hello's nicePath); an older agent, none there, the setting off ⇒ the release's spec and today's fact
-                const devPri = SPRI.devicePriorityFor({ serverSetting, hello: await deviceHello(), machine: h });
+                const devPri = heldSid ? null : SPRI.devicePriorityFor({ serverSetting, hello: await deviceHello(), machine: h });
                 // tools PATH only while integrated — leftover tools from an
                 // earlier ON spawn must not be name-resolvable in a pristine one
                 const shellCmd = buildRemoteExec({
@@ -232,12 +298,19 @@ function dialLadder(c) {
                 });
                 // lane vault-e2e-password-fix-r2: NO TOKEN in this file — the attach asks the hub for its link token at every
                 // (re)start (src/agentd/attach-cli.js askLinkToken; `hub` = where), holding it in memory only
+                const holdSid = heldSid || id, screen = { cwd, env: { TERM: 'xterm-256color', COLORTERM: 'truecolor' }, cols: 120, rows: 30 };
+                const again = { ...HOLD.againSpec({ sid: holdSid }), ...screen };
+                const bridgePort = await dialBridge.ensure({ sid: id, deviceId: h.deviceId });   // after the setup: a bridge whose window is not live within minutes is given up
+                // this window holds it now: no owed end may meet it. Not cleared on disk ⇒ nothing is opened (the program would be ended under it); a start that fails below owes it again. An id made just now can owe nothing
+                if (heldSid && dialBridge.holds && !(oweBack = await dialBridge.holds.take(holdSid, h.deviceId))) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...holdDark(h.name) })); return; }
                 const cfg = {
                   tcp: { port: bridgePort },
                   hub: { port: PORT },
                   sid: id,
                   version: require('../../package.json').version,
-                  pty: { ...withPriority({ cmd: 'sh', args: ['-lc', shellCmd] }, devPri.priority), cwd, env: { TERM: 'xterm-256color', COLORTERM: 'truecolor' }, cols: 120, rows: 30 },
+                  hold: { sid: holdSid, resumable: dialBridge.holds ? dialBridge.holds.resumableOf(backend) : !SP.loginShell, kept: !!heldSid },   // who can find it again once its window is gone for good (src/server/dial-holds.js); kept: the program was there before this window
+                  pty: heldSid ? again : { ...withPriority(HOLD.startSpec({ sid: id, conversationId: data.resume && !data.fork ? data.resumeId : '', command: shellCmd }), devPri.priority), ...screen },
+                  again,
                 };
                 ensureDir(agentdRemote.agentdDir);
                 const cfgFile = path.join(agentdRemote.agentdDir, 'session-' + id + '.json');
@@ -252,8 +325,11 @@ function dialLadder(c) {
                 session._dialDeviceId = h.deviceId;
                 session._bridgePort = bridgePort;
                 session._agentdCfgFile = cfgFile;
-                session._cpuNice = devPri.fact;   // B-460d's remainder: THIS machine's fact — ws-create keeps a paired start's own
+                session._cpuNice = heldSid ? null : devPri.fact;   // B-460d's remainder: THIS machine's fact — ws-create keeps a paired start's own; a held program met again states none, as an adopted chat
+                session.keeperSid = holdSid;   // the holder's id on the machine: what a Terminate asks it to end
+                if (!heldSid) hosts.askDtach?.(h.id);   // what its start is about to look for there is read anew for the machine's row; nothing waits for it
               } catch (e) {
+                if (oweBack) await oweBack();
                 ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, message: `dial terminal failed: ${e.message} (is the device online?)` })); return;
               }
               // fall through to the shared pty-wrapper/dtach spawn tail
@@ -309,33 +385,7 @@ function dialLadder(c) {
                   if (k?.sid) { dialKeeperSid = k.sid; console.log(`[dial] live pipe session ${k.sid} holds ${data.resumeId.slice(0, 8)} — attaching instead of spawning a second writer`); }
                 } catch { }
               }
-              // Pre-resume writer sweep over the DEVICE LINK — the ssh-only
-              // cleanScript never ran for dial, so a pod-recreation-orphaned
-              // pipe-session claude (setsid-detached, survives everything the
-              // daemon does) raced every later resume as a second JSONL writer.
-              // Never runs for pipe-ATTACH (we adopt, not respawn) and
-              // NEVER for a FORK (2.284.4, real incident: forking a LIVE
-              // conversation SIGTERMed the parent's claude mid-turn — a fork
-              // only READS the parent transcript and writes a NEW id's JSONL,
-              // so a live parent writer is legitimate, not a corruption risk;
-              // the resume-already-live guard exempts forks for the same
-              // reason, which voids the "can only reach external writers"
-              // assumption these sweeps were written under).
-              let sweepRefused = null;   // B-0bd4 U1 (r6722 (i)): an unproven writer there ⇒ the resume is refused by name (a later Resume sweeps again)
-              if (data.resume && data.resumeId && !data.fork && !dialKeeperSid && /^[\w-]+$/.test(data.resumeId)) {
-                try {
-                  const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, ...sweepOpts(h.id) });
-                  if (r.swept.length) session._resumeSwept = { host: h.name, pids: r.swept };
-                  sweepRefused = sweepBlock(r, h.name);
-                  // 主开发 r7941 (4): ADMITTED — a kept may-run record of this conversation goes now (never past an admitted Resume)
-                  if (!sweepRefused) require('../server/boot-restore.js').dropMayRunNow((session && session.backend) || 'claude', data.resumeId).catch(() => { });
-                  hosts.invalidateDiscovery(h.id);
-                } catch (e) {
-                  console.warn('[dial] pre-resume cleanup failed (continuing):', e.message);
-                  session._resumeWarning = `Couldn’t verify no other process is writing this conversation on ${h.name} — if it was still running there, the transcript may double-write. Watch for duplicated messages.`;
-                }
-              if (sweepRefused) { console.warn(`[dial] resume of ${data.resumeId} refused: ${sweepRefused.message}`); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...sweepRefused })); return; }
-              }
+              if (!dialKeeperSid && (await sweepBeforeResume()) === null) return;   // never for a pipe-ATTACH (above, beside its text)
               try {
                 const bridgePort = await dialBridge.ensure({ sid: id, deviceId: h.deviceId });
                 // Tool/token/tunnel setup degrades to bare env on error (session

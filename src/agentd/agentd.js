@@ -740,8 +740,17 @@ function dirCollectorOf() {
   });
   return dirCollector;
 }
-// the daemon's own exits (the self-upgrade's re-exec, SIGTERM): one no fs worker blocked in the kernel can hold (verify r1)
+// the daemon's own exits (the self-upgrade's re-exec, SIGTERM): one no fs worker blocked in the kernel can hold (verify r1). FIRST THE
+// TERMINALS IT HOLDS (B-fb3d, 主开发 r15737; attach-roads.js terminals): ended as a link's drop ends them, and read on while they go, at most
+// 400 ms. An update comes here only once its successor has STARTED (reexec.js handOver; under a supervisor this exit IS the hand-over): one
+// that did not start ends nothing. With no terminal it leaves in this very turn
+const TERMS = AR.terminals();
+process.on('exit', () => { TERMS.endAll(); });   // an exit that did not come through the line below (a listening server's error, a throw nobody caught)
 function exitDaemon(code) {
+  const going = TERMS.endAll();
+  if (going) going.then(() => leaveNow(code)); else leaveNow(code);
+}
+function leaveNow(code) {
   // a thread blocked in the kernel in EITHER pool would hold process.exit (it joins every thread): the folder field's own pool's SIGKILL
   // road first when IT holds one (r2752), then the person's pool's own exit (its SIGKILL road, else process.exit)
   if (dirPool && dirPool.stats().stuck) dirPool.exit(code);
@@ -2512,7 +2521,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
           // per-op capability gating (three-tier design): consumers check the
           // capability, NEVER parse daemonVersion — unknown ops on an old
           // daemon get no reply and hang the request until its timeout
-          capabilities: ['probe', 'transcript-op', 'transcript-picture', 'pipe-detach' /* B-beaf: a CLOSE on a pipe session's channel ends its tail */, 'pipe-attach-end' /* B-5a4d: attach-pipe-session's offset 'end' = its file's end at the attach (a hub that read the history from the wrapper's own file) */, 'device-key', 'hub-key', 'answer-bounds' /* lane lg-remote-hardening (q-042 D8): an over-long answer or push is refused by name, the link kept */, 'producer-bounds' /* B-5278 unit 2: each producer bounded by construction — the hub lowers its caps for this agent (answer-caps BOUNDED_CAPS) */, 'probe-sandbox' /* lane lg-providers (r5751): this machine's command-sandbox fact */, 'kill-result' /* B-0bd4 U0: kill-pipe-session asked with an id answers its outcome — a kill refused (no birth) is said where the person pressed */, 'usage-scan', 'usage-scan-hub-cursor', 'discovery-claims', 'discovery-pid-start' /* B-55ac: a card discovery-claims finishes HERE carries its process's start (pidStart) — the hub asks for finished cards only then; without it, for the snapshot, and reads the lock's own start itself */, 'place-secret', 'quota-refresh', 'quota-refresh-bearer-law' /* B-5e0d: this agent's quota-refresh never sends a long-lived token */, 'settings-reveal' /* B-cef0 U1: settings-open's `reveal: 'helper'` — a Finder window with the Mac's screen helper selected beside the pane */, 'usage-events', 'pool-orders', 'sysinfo', 'dir-collect' /* r1636: the folder field's facts collected HERE (src/dir-collect.js; the hub plans and shapes) — an agent without it is asked nothing (the hub keeps the sh road) */, 'design-fs', 'session-events', 'proc-list', 'left-behind' /* B-69a7: a READ of what a stopped turn's tool left (pid, name, start only) */, 'left-behind-end' /* B-69a7 (b): a person's press on that line, ended HERE (each row re-proven) */, 'settings-merge' /* B-e7c0: a subscription pick's merge of the person's own settings file, made HERE */, 'peer-post', 'opencode-serve', 'browser-serve', 'browser-builds', 'browser-remove', 'browser-end-daemon', 'browser-stop-facts' /* B-e799: the stop answers its outcome in fields */, 'browser-owner' /* row B-456e: a profile's folder names the VibeSpace that started it; another one is refused by name, and a person's press takes it over */, 'desktop-serve', 'window-track', 'window-pin', 'dial-status', 'run-shell', 'app-install', 'fs-portable', 'fs-write-stream', 'read-range-counted' /* r7308 (lane card-door-in-chat): read-range sends a short read SHORT — never zeros padded and hashed as the file's bytes; the hub trusts such a read by its count (an agent without it: re-stated) */, 'desktop-apps-list', 'display-facts', 'remoteapp-facts', 'codex-own-thread' /* B-7e2d (主开发 r14696 / r14710): a terminal this agent opened under a conversation's id answers the thread its own CLI holds */, 'run-stream-end' /* r10878 (2): the hub ends ONE run-stream it started, by its channel on this link — the one program it started, nothing that program started (src/agentd/stream-end.js) — an agent without it is never asked: an unknown op HANGS; placed before cli-level (the run from cli-level to stream-offer is pinned whole) */, 'cli-level' /* B-24e2: probe-cli answers `level` for the build a conversation runs (an agent without it is asked nothing) — placed before the stream run: suites pin the list's head, its last twelve and its tail */, 'transcript-folds' /* E3 (lane lg-store-writes, 主开发 r7106): transcript-op 'folds' — an agent without the word is never asked it */, 'gap-snap' /* E1 (主开发 r8097 / r8119): this agent's gap info and slabs keep the ONE cut rule (its unstamped ceiling snapped on the file, its slab run-snapped when the hub asks `snap`) — a hub asks an agent's gap ONLY when it names this; else its own road on its own copy */, 'gap-results' /* THE SLAB's RESULTS (主开发 r10681, lane lg-rewind): this agent's slab draws the calls it leaves open WITH their results when the hub asks `results` (inside the page's wait it hands down, `waitMs`), and says every cause BY NAME as its answer ({ refused }) — a hub asks it so ONLY when it names this; else the old slab, the older agent's road */, 'gap-parts' /* 主开发 r16099: the ONE cut rule reads a message whose parts do not touch (src/history-seam.js): a hub asks an agent's gap ONLY when it names this too, for two rules cut one file at two lines */, 'peer-state' /* B-95fc U1: is a conversation running here and its inbox open (an agent without it is asked nothing) */, 'folder-secret' /* r15982: serve-folder's `secret` is asked of every request to that folder's port */, 'peer-post-wait' /* B-95fc U2: peer-post's waitMs — the machine waits for its own registry record, then posts */, 'sent-rows' /* B-9a2e: a transcript op's params may carry {id: rows} — what VibeSpace sent, held for that op's reads */, 'stream-offer', 'input-events', 'stream-facts', 'stream-screen', 'stream-mac', 'stream-window', 'stream-windows', 'settings-open', 'desktop-grab', 'desktop-input', 'stream-mic', 'stream-audio'],
+          capabilities: ['probe', 'transcript-op', 'transcript-picture', 'pipe-detach' /* B-beaf: a CLOSE on a pipe session's channel ends its tail */, 'pipe-attach-end' /* B-5a4d: attach-pipe-session's offset 'end' = its file's end at the attach (a hub that read the history from the wrapper's own file) */, 'device-key', 'hub-key', 'answer-bounds' /* lane lg-remote-hardening (q-042 D8): an over-long answer or push is refused by name, the link kept */, 'producer-bounds' /* B-5278 unit 2: each producer bounded by construction — the hub lowers its caps for this agent (answer-caps BOUNDED_CAPS) */, 'probe-sandbox' /* lane lg-providers (r5751): this machine's command-sandbox fact */, 'kill-result' /* B-0bd4 U0: kill-pipe-session asked with an id answers its outcome — a kill refused (no birth) is said where the person pressed */, 'usage-scan', 'usage-scan-hub-cursor', 'discovery-claims', 'discovery-pid-start' /* B-55ac: a card discovery-claims finishes HERE carries its process's start (pidStart) — the hub asks for finished cards only then; without it, for the snapshot, and reads the lock's own start itself */, 'place-secret', 'quota-refresh', 'quota-refresh-bearer-law' /* B-5e0d: this agent's quota-refresh never sends a long-lived token */, 'settings-reveal' /* B-cef0 U1: settings-open's `reveal: 'helper'` — a Finder window with the Mac's screen helper selected beside the pane */, 'usage-events', 'pool-orders', 'sysinfo', 'dir-collect' /* r1636: the folder field's facts collected HERE (src/dir-collect.js; the hub plans and shapes) — an agent without it is asked nothing (the hub keeps the sh road) */, 'design-fs', 'session-events', 'proc-list', 'left-behind' /* B-69a7: a READ of what a stopped turn's tool left (pid, name, start only) */, 'left-behind-end' /* B-69a7 (b): a person's press on that line, ended HERE (each row re-proven) */, 'settings-merge' /* B-e7c0: a subscription pick's merge of the person's own settings file, made HERE */, 'peer-post', 'opencode-serve', 'browser-serve', 'browser-builds', 'browser-remove', 'browser-end-daemon', 'browser-stop-facts' /* B-e799: the stop answers its outcome in fields */, 'browser-owner' /* row B-456e: a profile's folder names the VibeSpace that started it; another one is refused by name, and a person's press takes it over */, 'desktop-serve', 'window-track', 'window-pin', 'dial-status', 'run-shell', 'app-install', 'fs-portable', 'fs-write-stream', 'read-range-counted' /* r7308 (lane card-door-in-chat): read-range sends a short read SHORT — never zeros padded and hashed as the file's bytes; the hub trusts such a read by its count (an agent without it: re-stated) */, 'desktop-apps-list', 'display-facts', 'remoteapp-facts', 'codex-own-thread' /* B-7e2d (主开发 r14696 / r14710): a terminal this agent opened under a conversation's id answers the thread its own CLI holds */, 'run-stream-end' /* r10878 (2): the hub ends ONE run-stream it started, by its channel on this link — the one program it started, nothing that program started (src/agentd/stream-end.js) — an agent without it is never asked: an unknown op HANGS; placed before cli-level (the run from cli-level to stream-offer is pinned whole) */, 'cli-level' /* B-24e2: probe-cli answers `level` for the build a conversation runs (an agent without it is asked nothing) — placed before the stream run: suites pin the list's head, its last twelve and its tail */, 'dtach-fact' /* B-fb3d (主开发 r15441 3): probe-cli with `dtach` answers whether this machine can keep a terminal's program (src/dtach-fact.js); an agent without the word is never asked it */, 'transcript-folds' /* E3 (lane lg-store-writes, 主开发 r7106): transcript-op 'folds' — an agent without the word is never asked it */, 'gap-snap' /* E1 (主开发 r8097 / r8119): this agent's gap info and slabs keep the ONE cut rule (its unstamped ceiling snapped on the file, its slab run-snapped when the hub asks `snap`) — a hub asks an agent's gap ONLY when it names this; else its own road on its own copy */, 'gap-results' /* THE SLAB's RESULTS (主开发 r10681, lane lg-rewind): this agent's slab draws the calls it leaves open WITH their results when the hub asks `results` (inside the page's wait it hands down, `waitMs`), and says every cause BY NAME as its answer ({ refused }) — a hub asks it so ONLY when it names this; else the old slab, the older agent's road */, 'gap-parts' /* 主开发 r16099: the ONE cut rule reads a message whose parts do not touch (src/history-seam.js): a hub asks an agent's gap ONLY when it names this too, for two rules cut one file at two lines */, 'peer-state' /* B-95fc U1: is a conversation running here and its inbox open (an agent without it is asked nothing) */, 'folder-secret' /* r15982: serve-folder's `secret` is asked of every request to that folder's port */, 'peer-post-wait' /* B-95fc U2: peer-post's waitMs — the machine waits for its own registry record, then posts */, 'sent-rows' /* B-9a2e: a transcript op's params may carry {id: rows} — what VibeSpace sent, held for that op's reads */, 'stream-offer', 'input-events', 'stream-facts', 'stream-screen', 'stream-mac', 'stream-window', 'stream-windows', 'settings-open', 'desktop-grab', 'desktop-input', 'stream-mic', 'stream-audio'],
         }));
         return;
       }
@@ -3380,7 +3389,8 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
         return;
       }
       if (msg.op === 'probe-cli') {
-        (msg.level === true   // B-24e2: asked for the background signal of its own binary (an older hub never sends the flag)
+        (msg.dtach === true ? machineProbes.dtachFact({ env: spawnEnv() }).then((dtach) => ({ dtach }))   // B-fb3d: asked for that one fact, with the PATH open-session starts a terminal with (a hub asks it only of an agent with the word 'dtach-fact')
+          : msg.level === true   // B-24e2: asked for the background signal of its own binary (an older hub never sends the flag)
           ? machineProbes.cliFacts({ helper: msg.helper && typeof msg.helper === 'object' ? { cwd: msg.helper.cwd, ownFile: msg.helper.ownFile } : null, level: true, version: typeof msg.version === 'string' ? msg.version : null })
           : machineProbes.cliFacts({ helper: msg.helper && typeof msg.helper === 'object' ? { cwd: msg.helper.cwd, ownFile: msg.helper.ownFile } : null })).then(   // B-77ed: a start's files
           (facts) => mux.control({ op: 'probe-result', id: msg.id, facts }),
@@ -3558,6 +3568,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
         return;
       }
       if (msg.op === 'open-session') {
+        if (TERMS.leaving) return;   // on its way out: nothing starts under it, and the hub hears its link go, as for an open that met an agent gone
         try {
           const { chan, cmd, args, cols, rows, cwd, env, sid } = msg;
           if (!chan || chan < 1) throw new Error('bad session channel');
@@ -3573,15 +3584,16 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
           // B-beaf: the terminal road under credit — a held link PAUSES the pty (the child blocks on its own output), the
           // channel's writable resumes it; never a queue without bound in this daemon
           const out = AR.heldSender({ send: (b) => mux.data(chan, b), pause: () => proc.pause(), resume: () => proc.resume() });
-          sessions.set(chan, { proc, out, input: ptyInput((s) => proc.write(s)) });   // B-5019: the session's input, decoded as ONE stream
+          const term = { proc, out, input: ptyInput((s) => proc.write(s)) };   // B-5019: the session's input, decoded as ONE stream
+          sessions.set(chan, term); TERMS.add(term);
           proc.onData((d) => { out.send(Buffer.from(d, 'utf-8')); });
           // B-7e2d (主开发 r14696): THE TERMINAL's ROOT UNDER ITS CONVERSATION's ID — what this device records at the open, for
           // codex-own-thread alone: its number, and its start and boot read OFF the loop (discovery-facts rootBirthAsync); dropped at its exit
           const own = typeof sid === 'string' && OWN_SID_RE.test(sid) ? OWN_ROOTS.open({ sid, pid: proc.pid, hub: linkHub, birth: require('./../discovery-facts.js').rootBirthAsync(proc.pid) }) : null;
           proc.onExit(({ exitCode }) => {
-            sessions.delete(chan);
+            sessions.delete(chan); TERMS.gone(term);
             OWN_ROOTS.exit(own);   // ITS record only: a newer open under the same id keeps its own
-            mux.control({ op: 'session-exit', chan, code: exitCode });
+            if (!TERMS.leaving) mux.control({ op: 'session-exit', chan, code: exitCode });   // one it ended as it left is a lost link to its window, no program's end
           });
           mux.control({ op: 'session-open', chan, pid: proc.pid });
         } catch (e) {
@@ -3596,7 +3608,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
       }
       if (msg.op === 'kill-session') {
         const sx = sessions.get(msg.chan);
-        if (sx) { try { sx.proc.kill(); } catch { } sessions.delete(msg.chan); }
+        if (sx) { TERMS.end(sx); sessions.delete(msg.chan); }
         return;
       }
       log('unknown control op: ' + msg.op);
@@ -3637,7 +3649,8 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
       // attach does NOT kill the dtach session (invariant #1: session survives
       // server/daemon death). So we DETACH (kill the attach proc) but the
       // underlying dtach session keeps running for the next connect.
-      for (const { proc } of sessions.values()) { try { proc.kill(); } catch { } }
+      // Read on while it goes (B-fb3d): a terminal the link had paused kept its client in a write nobody would ever take.
+      for (const sx of sessions.values()) TERMS.end(sx);
       sessions.clear();
       for (const t of [...tcpChans.values()]) t._vsTunnel.left(false);
       tcpChans.clear();
@@ -3826,5 +3839,5 @@ const DIAL_FILE = path.join(STATE, 'dial.json');
   dial();
 })();
 
-process.on('SIGTERM', () => { log('SIGTERM — exiting (sessions unaffected by design)'); exitDaemon(0); });
+process.on('SIGTERM', () => { log('SIGTERM — exiting (pipe sessions and held terminals live on)'); exitDaemon(0); });
 } // end !--stdio / !--dial-check daemon body

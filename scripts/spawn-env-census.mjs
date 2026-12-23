@@ -565,7 +565,8 @@ export const PRIORITY_ROADS = Object.freeze([
   ['src/server/vault-run-door.js', '…which is the door\'s default (a suite hands its own)', 'lowerImpl = lowerRun,', 1],
   ['src/server/mounts-plugins-wiring.js', 'the vault run door is handed the start\'s priority (the setting read per run)', "spawnPriority: () => require('./spawn-priority.js').priorityFor({ serverSetting, local: true, log: console }),", 1],
   ['src/spawn/dial.js', 'B-460d\'s remainder: a PAIRED machine\'s start (the chat\'s pipe session, the terminal\'s pty) asks the SAME verdict with ITS machine\'s nice program, from its agent\'s hello', 'SPRI.devicePriorityFor({ serverSetting, hello: await deviceHello(), machine: h })', 2],
-  ['src/spawn/dial.js', '…and both specs are built with the SAME words in front (src/spawn/line.js withPriority)', "withPriority({ cmd: 'sh', args: ['-lc', shellCmd] }, devPri.priority)", 2],
+  ['src/spawn/dial.js', '…and both specs are built with the SAME words in front (src/spawn/line.js withPriority): the chat\'s', "withPriority({ cmd: 'sh', args: ['-lc', shellCmd] }, devPri.priority)", 1],
+  ['src/spawn/dial.js', '…and the terminal\'s one start (B-fb3d: src/spawn/dial-hold.js — the holder and the program below it both start lowered; the way back, `again`, starts nothing and takes none)', 'withPriority(HOLD.startSpec({ sid: id,', 1],
   ['src/agentd/agentd.js', '…the machine\'s agent says its own nice program in its hello (the shared look the hub\'s starts use)', 'nicePath: niceProgram(),', 1],
   // B-460d's remainder, its ssh half (lane login-request-card, 主开发 r1362 (3)): an ssh-ONLY machine's fresh start asks the SAME verdict,
   // fed by its agent's hello on a link already up and taken as a CHOICE among the hub's own list (src/nice-program.js listedNicePath)

@@ -52,6 +52,7 @@ const FILE_EXEMPT = [
 const SITE_EXEMPT = [
   { file: 'src/agentd/agentd.js', needle: 'pty().spawn(', why: 'node-pty\'s ConPTY: a pseudo console, never a window (node-pty takes no windowsHide)' },
   { file: 'src/session-store.js', needle: "execFile(cmd, args, { encoding: 'utf-8', ...opts }", why: 'execFileP: its two callers name `tmux` and `ps` — POSIX tools, ENOENT on Windows' },
+  { file: 'src/machine-probes.js', needle: "run('sh', ['-c', DTACH.PROBE], 8000, env)", why: 'dtachFact (B-fb3d): `run` is this file\'s own `exec` unless a suite hands a stand-in, and that function\'s one execFile is hidden (a site of its own here)' },
 ];
 
 // ── the tokens ──

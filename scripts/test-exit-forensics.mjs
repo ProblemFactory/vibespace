@@ -857,12 +857,22 @@ global.setTimeout = function (fn, ms, ...a) {
   ok(r.code === 99 && gateOf(r.v) && gateOf(r.v.alive) && r.v.virtualMs >= 2 * 3600e3 && r.waits >= 230 && r.lost === 0,
     `a driven 423 for 2 h of virtual time: the wrapper is ALIVE (${r.waits} respawns, each a WAIT on the 30 s rung, 0 counted toward the cap)`, r);
   const src = read(REL.pty);
-  const counted = src.replace('const vaultWait = REMOTE_RETRY && ATTACH_CHILD && exitCode === VAULT_WAIT_EXIT;', 'const vaultWait = false;');
+  // counted = waited for by neither rule: the vault's own, nor a paired terminal's roads (B-fb3d), which would take the 7 as a wait too
+  const counted = editAnchor(editAnchor(src, 'const vaultWait = REMOTE_RETRY && ATTACH_CHILD && exitCode === VAULT_WAIT_EXIT;', 'const vaultWait = false;', REL.pty), 'exitCode !== HUB_REFUSED_EXIT))', 'exitCode !== HUB_REFUSED_EXIT && exitCode !== VAULT_WAIT_EXIT))', REL.pty);
   ok(counted !== src, 'mutant (a 423 counted like a failure): the patch applies');
   const m = await ladder(M.write(REL.pty, counted, 'count423'), ATTACH_7, 'mut');
   ok(m.code === 7 && !m.v && m.lost === 120 && m.waits === 0, `MUTANT that counts the 423 ⇒ the wrapper gives up after 120 attempts (exit ${m.code}) — the ~58-minute death the fix removes`, m);
   const s = await ladder(PTYW, ['/bin/sh', '-c', 'exit 7'], 'ssh');
   ok(s.code === 7 && !s.v && s.lost === 120 && s.waits === 0, 'an ssh child\'s OWN exit 7 (not the attach) is still counted — the cap still ends real failures after 120', s);
+  // B-fb3d (主开发 r15048): THE PAIRED TERMINAL's OTHER WAITS — its machine not connected (9), a hub that does not answer (5), a link lost (8):
+  // two hours of each leave the window alive, none counted. An ssh child's own 9 is counted as before; the hub REFUSING the sign-in (6) too
+  const waitsOf = async (code, w) => { const x = await ladder(PTYW, ['/bin/sh', '-c', `exit ${code}`, 'vibespace-agentd-attach'], w); return x.code === 99 && !!x.v && x.v.alive === true && x.v.virtualMs >= 2 * 3600e3 && x.lost === 0; };
+  const alive3 = await Promise.all([waitsOf(9, 'away'), waitsOf(5, 'hub'), waitsOf(8, 'link')]);
+  const [ssh9, att6] = await Promise.all([ladder(PTYW, ['/bin/sh', '-c', 'exit 9'], 'ssh9'), ladder(PTYW, ['/bin/sh', '-c', 'exit 6', 'vibespace-agentd-attach'], 'signin')]);
+  ok(alive3.every(Boolean) && ssh9.code === 9 && ssh9.lost === 120 && att6.code === 6 && att6.lost === 120, 'a paired terminal\'s machine away, its hub not answering, its link lost: two hours of virtual time each, alive, nothing counted; an ssh child\'s own 9 and a refused sign-in (6) still end after 120', { alive3, ssh9, att6 });
+  const waitCut = editAnchor(src, '(attachKilled || (exitCode !== 0 && exitCode !== HUB_REFUSED_EXIT))', 'false', REL.pty);
+  const w9 = await ladder(M.write(REL.pty, waitCut, 'waitscounted'), ['/bin/sh', '-c', 'exit 9', 'vibespace-agentd-attach'], 'mut9');
+  ok(w9.code === 9 && !w9.v && w9.lost === 120, `MUTANT that counts those waits ⇒ the window is given up after 120 attempts (exit ${w9.code}) — a machine away for an hour ended its terminals`, w9);
   const chat = read(REL.chat);
   ok(!/VAULT_WAIT|vaultWait/.test(chat) && gateOf(/const delay = \[1000, 2000, 5000, 10000, 30000\]\[Math\.min\(4, reconnectAttempts - 1\)\];/.test(chat)) && !/totalAttempts/.test(chat),
     'the chat wrapper is unchanged: no cap, its ladder parks at 30 s for any transport exit (a vault wait included)');

@@ -554,6 +554,7 @@ class ExitProxyManager {
     if (!w.ok) throw namedError(w.code, w.error || w.code);
     this.hosts.setExitAccess(hostId, E.storedExit(v.access));
     try { this.hosts.hubActs?.onPolicyChanged?.(hostId); } catch { } // lane hub-act-ask: the cards of this machine re-judged by its list
+    if (v.changed.hub) { try { this.hosts.payOwed?.(hostId); } catch { } }   // B-fb3d: an end refused there waits for this list; it is asked now (src/server/dial-holds.js)
     const now = this.access(hostId);
     this.audit({ hostId, machine: h.name || h.id, verb: 'access-changed', by, ok: true, changed: v.changed, summary: E.summaryOf(now) });
     this.log(`machine ${h.id}: who can use it changed by ${by} — network ${now.use.mode}${now.use.mode === 'only' ? ` (${now.use.who.length})` : ''}, commands ${now.run.mode}${now.run.mode === 'only' ? ` (${now.run.who.length})` : ''}${now.run.ask ? ' (ask)' : ''}`);

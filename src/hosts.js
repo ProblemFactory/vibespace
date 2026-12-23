@@ -567,8 +567,10 @@ class HostManager {
     const dh = (h) => { const v = h.deviceId ? this.dialHealthOf?.(h) : null; return v ? { dialHealth: v } : {}; };
     // lane device-node-version: `runtime` = the node its agent runs on, judged against the floor table (src/device-runtime.js)
     const DR = require('./device-runtime.js');
+    // B-fb3d (主开发 r15441 3): `terminalsEnd` = null, or why a terminal there ends with its link: { state: 'no' | 'windows', command } (src/dtach-fact.js rowOf)
+    const DT = require('./dtach-fact.js');
     const out = this._state.hosts.map(h => (h.transport === 'dial'
-      ? { ...h, dialTokenHash: undefined, online: !!this.dialOnline?.(h.deviceId), ...up(h), ...dh(h), runtime: DR.runtimeRow(h) }
+      ? { ...h, dialTokenHash: undefined, online: !!this.dialOnline?.(h.deviceId), ...up(h), ...dh(h), runtime: DR.runtimeRow(h), terminalsEnd: DT.rowOf(h.deviceDtach) }
       // graduated ssh machine (B-6640): expose the upgrade + live-dial state
       // (hash stays redacted like pure-dial records)
       : { ...h, dialTokenHash: undefined, ...(h.deviceId ? { graduated: true, dialLive: !!this.dialOnline?.(h.deviceId), agentConversations: Number(this.agentConversationsOf?.(h.deviceId)) || 0 } : {}), ...up(h), ...dh(h), runtime: DR.runtimeRow(h), ...HK.pinView(h) }));
@@ -721,6 +723,7 @@ class HostManager {
     // lane lg-remote-hardening (D3): a NEW pairing command is the person re-trusting this machine — the device key its
     // record pinned is forgotten with the old token (the next hello pins the key the paired agent proves)
     if (h.dialTokenHash && h.dialTokenHash !== String(sha256Hash) && (h.deviceKey || h.deviceKeyRefused || h.deviceKeyForgotAt || h.deviceKeyUnprovenAt || h.hubPinned || h.hubPinClearedAt)) { delete h.deviceKey; delete h.deviceKeyRefused; delete h.deviceKeyForgotAt; delete h.deviceKeyForgotFp; delete h.deviceKeyUnprovenAt; delete h.hubPinned; delete h.hubPinClearedAt; try { this.onHostKeyPinned?.(h, 'device', { notice: true }); } catch { } } // the device's hub pin is voided by the new token too
+    if (h.dialTokenHash && h.dialTokenHash !== String(sha256Hash)) delete h.deviceDtach;   // B-fb3d: a new pairing command may be run on another machine — what the last one said of its dtach is not this one's
     h.dialTokenHash = String(sha256Hash);
     this._save();
     return h.id;
@@ -994,6 +997,19 @@ class HostManager {
     try { this._save(); } catch (err) { console.warn('[hosts] save failed:', err.message); }
     return true;
   }
+  /** B-fb3d (主开发 r15441 3): what a paired machine's agent says of dtach there (src/dtach-fact.js), kept on its record as `deviceDtach` with the
+   *  instant it moved; the row reads it offline too. An answer that is no fact changes nothing: not known never hides what was known. → true = the
+   *  machine's row says something else now (a first «it can» is kept, and no page is told: the row draws nothing for it) */
+  noteDtach(hostId, fact) {
+    const DT = require('./dtach-fact.js'), f = DT.factOf(fact);
+    let h = null; try { h = this.get(hostId); } catch { return false; }
+    if (!f || !h || h.transport !== 'dial' || (h.deviceDtach && DT.same(h.deviceDtach, f))) return false;
+    const said = JSON.stringify(DT.rowOf(h.deviceDtach)); h.deviceDtach = { ...f, at: Date.now() };
+    try { this._save(); } catch (err) { console.warn('[hosts] save failed:', err.code || err.name); }
+    return JSON.stringify(DT.rowOf(f)) !== said;
+  }
+  /** …asked now of a machine whose link is up (a terminal starts there; the row's Test) — its answer comes by the same door; never a connect, never a throw */
+  async askDtach(hostId) { try { return (await this.connectedDevice(hostId)?.askDtach?.()) || null; } catch { return null; } }
   /** lane hub-act-ask: THE ASK's door of a REMOTE machine's device client (src/agentd/client.js `actGate`) — the asker
    *  server.js puts on `hubActs` (src/server/hub-act-ask.js); none wired (a suite, a tool) ⇒ every act goes (the audit still
    *  names who asked). `hostIdOf` = the row's id, or a function (a dial device's row is looked up at the act). */
@@ -1846,7 +1862,9 @@ class HostManager {
         tools = {};
         for (const m of String(r.stdout || '').matchAll(/(\w+)=(yes|no)/g)) tools[m[1]] = m[2] === 'yes';
       } catch { tools = null; } // Windows daemon: no sh — identity still proves the link
-      return { ok: true, latencyMs: Date.now() - t0, dial: true, tools, info: st.info || null };
+      const latencyMs = Date.now() - t0;
+      this.askDtach(id);   // B-fb3d: the row says it anew (a person who just installed dtach there presses Test) — by its own broadcast: nothing waits for it, and it never throws
+      return { ok: true, latencyMs, dial: true, tools, info: st.info || null };
     }
     const probe = REMOTE_PRELUDE + 'echo VS-OK; for c in dtach node claude codex; do command -v $c >/dev/null 2>&1 && printf "%s=yes " $c || printf "%s=no " $c; done; echo; uname -sm';
     const t0 = Date.now();

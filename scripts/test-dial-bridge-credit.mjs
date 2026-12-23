@@ -445,6 +445,26 @@ console.log('§9 the device\'s pipe-session tail (B-beaf 2) over a REAL mux pair
   const hs = AR.heldSender({ send: (b) => { terms.push(b.length); return tAns; }, pause: () => pty.p++, resume: () => pty.r++ });
   hs.send(Buffer.alloc(3)); tAns = false; hs.send(Buffer.alloc(3)); hs.send(Buffer.alloc(3)); hs.writable(); hs.writable();
   ok('the terminal road\'s heldSender: a held link pauses the pty ONCE, the writable resumes it ONCE (every byte still handed to the link)', pty.p === 1 && pty.r === 1 && terms.length === 3, { pty, terms });
+  // B-fb3d (主开发 r15737): THE END OF A TERMINAL the link had paused — read on and dropped, never paused again; and every terminal of an agent
+  // that leaves by itself, each once, its exits waited for (bounded)
+  const world = (A) => {
+    const log = []; let answer = false;
+    const term = (n) => { const t = { out: A.heldSender({ send: (b) => { log.push(`${n} sent ${b.length}`); return answer; }, pause: () => log.push(`${n} paused`), resume: () => log.push(`${n} read on`) }), proc: { kill: () => log.push(`${n} ended`) } }; return t; };
+    return { log, term };
+  };
+  const endOf1 = (A) => { const w = world(A), t = w.term('a'), T = A.terminals({ later: () => 0 }); T.add(t); t.out.send(Buffer.alloc(5)); T.end(t); const taken = t.out.send(Buffer.alloc(9)); T.end(t); return { log: w.log.join(', '), taken }; };
+  const e1 = endOf1(AR), arSrc = fs.readFileSync(path.join(REPO, 'src/agentd/attach-roads.js'), 'utf8');
+  const NOREAD = MUT.load('src/agentd/attach-roads.js', editAnchor(arSrc, 'try { s.out.end(); } catch { } ', '', 'src/agentd/attach-roads.js'), 'noread'), e1R = endOf1(NOREAD);
+  ok('THE END OF A PAUSED TERMINAL: it is read on first, then ended, once; what it still writes is dropped and never pauses it again', e1.log === 'a sent 5, a paused, a read on, a ended' && e1.taken === true, e1);
+  ok('RED (not read on, a copy): it is ended while nobody reads it — a client in the middle of a write stays there', e1R.log === 'a sent 5, a paused, a ended, a sent 9' && e1R.taken === false, e1R);
+  const allOf = async (A) => {
+    const w = world(A), T = A.terminals({ later: (f) => { late = f; } }), stays = T.leaving, none = T.endAll(), a = w.term('a'), b = w.term('b'); let late = null, over = false;
+    T.add(a); T.add(b); const p = Promise.resolve(T.endAll()); p.then(() => { over = true; }); await sleep(0); const asked = over; T.gone(a); await sleep(0); const half = over; T.gone(b); await p;
+    const c = w.term('c'); T.add(c); let bound = false; const q = Promise.resolve(T.endAll()); q.then(() => { bound = true; }); await sleep(0); const waits = bound; late?.(); await q;
+    return { none, log: w.log.join(', '), asked, half, waits, leaves: !stays && T.leaving };
+  };
+  const all = await allOf(AR), allR = await allOf(MUT.load('src/agentd/attach-roads.js', editAnchor(arSrc, 'return live.size ? new Promise', 'return false ? new Promise', 'src/agentd/attach-roads.js'), 'nowait'));
+  ok('AN AGENT THAT LEAVES ends every terminal it holds and waits for their exits, a bound past; with none it waits for nothing; RED (no wait, a copy): it is gone before one of them is', all.none === null && all.log === 'a ended, b ended, c ended' && !all.asked && !all.half && !all.waits && all.leaves && allR.asked && allR.waits, { all, allR });
   // the daemon's file road, for real: fileTail over a TEMP FILE (the fd, readSync at positions, the close) and a REAL mux pair
   const tf = path.join(tmp, 'session.out'); fs.writeFileSync(tf, FILE);
   const [fdEnd, fhEnd] = pair();
@@ -472,6 +492,7 @@ console.log('§9 the device\'s pipe-session tail (B-beaf 2) over a REAL mux pair
     /const tail = AR\.fileTail\(\{ file: P2\.out, offset, fs, send: \(b\) => mux\.data\(chan, b\) \}\);/.test(agentd) && /wake: tail\.wake, close: tail\.close/.test(agentd) && /clearInterval\(t\.timer\); t\.close\(\);/.test(agentd)
     && /const out = AR\.heldSender\(\{ send: \(b\) => mux\.data\(chan, b\), pause: \(\) => proc\.pause\(\), resume: \(\) => proc\.resume\(\) \}\);/.test(agentd) && /proc\.onData\(\(d\) => \{ out\.send\(Buffer\.from\(d, 'utf-8'\)\); \}\);/.test(agentd)
     && /onWritable\(chan\) \{\n\s*try \{ pipeSessions\.writable\(mux, chan\); \} catch \{ \}[^\n]*\n\s*try \{ sessions\.get\(chan\)\?\.out\?\.writable\(\); \} catch \{ \}/.test(agentd)
+    && agentd.includes('for (const sx of sessions.values()) TERMS.end(sx);') && agentd.includes('if (sx) { TERMS.end(sx); sessions.delete(msg.chan); }') && agentd.includes('sessions.set(chan, term); TERMS.add(term);') && agentd.includes('sessions.delete(chan); TERMS.gone(term);') && agentd.includes("if (msg.op === 'open-session') {\n        if (TERMS.leaving) return;") && agentd.includes("if (!TERMS.leaving) mux.control({ op: 'session-exit', chan, code: exitCode });") && !/for \(const \{ proc \} of sessions\.values\(\)\)/.test(agentd)
     && /onClose\(chan\) \{[\s\S]{0,400}if \(pipeSessions\.detach\(mux, chan\)\) return;/.test(agentd) && /capabilities: \['probe', 'transcript-op', 'transcript-picture', 'pipe-detach'/.test(agentd)
     && /handle\.canDetach = \(\) => !!conn\.info\?\.capabilities\?\.includes\?\.\('pipe-detach'\);/.test(client) && /if \(!handle\.canDetach\(\)\) return false;/.test(client) && /if \(!readySettled\) \{ handle\.ready\.catch\(\(\) => \{ \}\); rejectReady\(/.test(client) && !/mux\.data\(chan, b\.subarray\(0, n\)\);/.test(agentd));   // stale-pins: kept — an absence check: the release's unanswered pipe-tail send is gone from agentd.js
 }

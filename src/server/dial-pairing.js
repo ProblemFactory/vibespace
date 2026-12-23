@@ -401,7 +401,7 @@ function spare(deviceId, stream, f) {
 /** Full unpair of a dial machine (DELETE /api/hosts/:id on a dial record):
  *  mounts torn down, vsht_ token file gone, live stream destroyed. The token
  *  hash dies with the host record itself. */
-async function unpairDialDevice(deviceId) {
+async function unpairDialDevice(deviceId, { by = null } = {}) {
   if (hosts.held && hosts.held()) throw Object.assign(new Error(`un-pairing a device: ${hosts.unreadWords()}`), { code: 'hosts-unread', status: 503 });   // the B-f276 remainder's belt: no half teardown over a held list
   // the B-f276 remainder, machine-mounts.json's read r1 (M3): while the mounts store is HELD its records are unknown — removing the
   // machine now would revoke none of its push tokens (a /dav credential outliving its machine): refused BEFORE any side effect
@@ -417,16 +417,29 @@ async function unpairDialDevice(deviceId) {
   let proofKey = null;
   try { if (!hostTokenLocked('dial-' + deviceId)) proofKey = PT.tokenHash(agentdHostToken('dial-' + deviceId)); } catch { }
   try { hosts.noteRetiredDial?.(deviceId, hosts.dialTokenHash(deviceId), proofKey); } catch { }
+  // B-fb3d (主开发 r15172 (7)): past every refusal, and while its link is still there, the machine is asked to end each terminal's program it holds
+  // for this hub, as the act of who removes it — bounded (src/server/dial-holds.js leave). THAT TAKES SECONDS, and so do the mounts below: a
+  // pairing made again under this name meanwhile rotates THIS record's token and is the newest word — nothing more is asked to end, and the
+  // record, its token and its link are not this Unpair's to remove (`again`: the caller keeps the record; the old token's tombstone above stands:
+  // an agent that still dials with it is told «retired», where an ordinary rotation tells it only that the token does not match). A record that is gone meanwhile (an import) is no pairing: the rest goes on
+  const pairing = hosts.dialTokenHash?.(deviceId), pairedAgain = () => { const now = hosts.dialTokenHash?.(deviceId); return !!now && now !== pairing; };
+  const asks = typeof hosts.endHeld === 'function'; let held = null; try { held = await hosts.endHeld?.(deviceId, { ...(by ? { by } : {}), still: () => !pairedAgain() }); } catch { }
+  if (pairedAgain()) return { machineSides: [], again: true };
   // r5156 / r5225: a person's removal lands both stores at once under ONE bound — EMPTY here: the first landing STARTS it (after the
   // mounts' awaited teardown, which waits off the loop: an offline machine's push unmounts) and the second reuses it
   const removalBound = {};
   let machineSides = [];   // B-dfaf's cure round: each mount's machine side that was not plain — the Unpair's answer says them
   try { machineSides = (await machineMounts.onMachineUnpaired(hosts.findByDeviceId(deviceId)?.id, { now: true, bound: removalBound })) || []; } catch { }   // r5156: one landing
   try { await portForwards.onMachineUnpaired(hosts.findByDeviceId(deviceId)?.id, { now: true, bound: removalBound }); } catch { }   // r5036: a person's removal lands at once (port-forwards.json held: at its lift, on the writer); S-ports: awaited — what is left of the one bound, never the loop held
+  if (pairedAgain()) return { machineSides, again: true };
+  // NOTHING WAITS FROM HERE to the record's removal (exit-routes.js removeOnce goes on in this very turn): no pairing can come in between
+  let left = asks; try { if (held) left = held.cut(); } catch { }   // what was not confirmed ended is owed on disk, and said; an asking or an order that failed is no «nothing runs there»
+  if (left) machineSides.push({ side: 'terminals-left' });
   try { exitProxy.onMachineUnpaired(hosts.findByDeviceId(deviceId)?.id); } catch { }
   try { dropHostToken('dial-' + deviceId); } catch { }   // lane vault-e2e-password-fix-r2: the file before the vault, its entry after
   const live = agentdDials.get(deviceId);
   if (live) { try { live.destroy(); } catch { } agentdDials.delete(deviceId); }
+  { const dm = agentdDialDevices.get(deviceId); if (dm) { dm._onUpgradeStuck = null; try { dm.stop?.(); } catch { } } }   // an update on its way there ends NOW, its timers with it (主开发 r15358), and files no item for a machine that is gone: the stop itself is that try's «link lost»
   agentdDialDevices.delete(deviceId);
   authFailedStreams.delete(deviceId); refusedStreams.delete(deviceId); // unit 4's cure r2: nothing of the unpaired stream is kept
   { const pb = probation.get(deviceId); probation.delete(deviceId); if (pb) { try { pb.heldBack.destroy(); } catch { } } dropSpares(deviceId); admitted.delete(deviceId); refusedBoots.delete(deviceId); } // nor its probation or spares
@@ -557,6 +570,8 @@ async function deviceForDial(deviceId, _retried = false, { probe = false } = {})
       onElevated: (e) => { const h = hosts.findByDeviceId(deviceId); if (h && hosts.noteElevated?.(h.id, e)) { try { bcastAll({ type: 'hosts-updated' }); } catch { } } },
       // lane device-node-version: the node the agent runs on (its hello-ack) → its record, the card repainted when it moved
       onRuntime: (rt) => { const h = hosts.findByDeviceId(deviceId); if (h && hosts.noteRuntime?.(h.id, rt)) { try { bcastAll({ type: 'hosts-updated' }); } catch { } } },
+      // B-fb3d: can that machine keep a terminal's program (asked of an agent that has the word) → its record, the row repainted when it moved
+      onDtach: (f) => { const h = hosts.findByDeviceId(deviceId); if (h && hosts.noteDtach?.(h.id, f)) { try { bcastAll({ type: 'hosts-updated' }); } catch { } } },
       machine: () => { const h = hosts.findByDeviceId(deviceId); return (h && h.name) || deviceId; },
       // lane hub-act-ask: an act nobody clicked follows the machine's Hub automation list (asks on a cluster instance)
       actGate: hosts.actGateFor(() => { const h = hosts.findByDeviceId(deviceId); return h ? h.id : 'host-dial-' + deviceId; }),

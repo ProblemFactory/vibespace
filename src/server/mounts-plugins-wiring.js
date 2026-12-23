@@ -518,7 +518,7 @@ require('./pod-update-quiet-facts.js').register(require('./pod-update-quiet-fact
   sessions: activeSessions, rowOf: (id) => listFacts.rowOf(id), jobs: () => (getJobs ? getJobs() : null),
   files: () => require('../routes/files.js'), channels: () => { try { return getChannels(); } catch { return undefined; } }, dav: () => require('../webdav.js').davState(),
   selfUpdating: () => require('./ops-routes.js').selfUpdatingNow(), setting: (k) => serverSetting(k),
-  hoursVerdict: (g, at) => require('../channel-policy.js').offHoursVerdict(g, at),
+  hoursVerdict: (g, at) => require('../channel-policy.js').offHoursVerdict(g, at), machineName: (id) => hosts.nameOf(id),
 }));
 const endProposals = require('./end-proposals.js').create({ userTodos, deliver, listFacts, endConversation: (target, by) => require('./conversation-ops.js').endConversation(target, by),
   lineageOf: (ids) => { const tk = getTasks && getTasks(); if (!tk) throw new Error('the Task Group store is not ready'); return tk.grantGroupsOf(ids).inherited; },   // lane lg-group-parents (restack 415): the rows' ancestors — no store ⇒ unknown, never «no parents»
@@ -1014,7 +1014,9 @@ const dialBridge = new DialSessionBridge({
   hostTokenFor: (deviceId) => agentdHostToken('dial-' + deviceId),
   log: (m) => console.log(`[dial-bridge] ${m}`),
   onProgram: dialProgramOpened,   // B-7e2d's follow (r15077): boot-restore's own — a Codex terminal's new program lets its old thread id go
+  paired: (deviceId) => (hosts.held?.() ? true : !!hosts.findByDeviceId(deviceId)), holdOf: (sid) => (dialBridge.holds ? dialBridge.holds.holdOf(sid) : 'coming'),   // B-fb3d: a removed machine is not waited for; a window gone for good is seen
 });
+dialBridge.holds = require('./dial-holds.js').create({ rootDir, hosts, activeSessions, bridge: dialBridge, openRoads, whenRoadsKnown, onVaultUnlock: (fn) => vault.onUnlock(fn) });   // B-fb3d: the machine's half of a held terminal, asked and owed
 // Standalone device install: serve the agentd bundle + installer (public — the
 // bundle is not secret; auth is the per-device dial/host token at connect).
 // Canonical names since the vibespace-device rename (2.154.x): /agentd.js and
