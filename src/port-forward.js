@@ -98,6 +98,7 @@ class PortForwardManager {
     this.broadcast = broadcast || (() => {});
     this.log = log || (() => {});
     this._live = new Map(); // id → { server, sockets:Set, rec }
+    this._followed = new WeakMap(); this._met = 0;   // the hub's own connections whose close is heard (`followCaller`); how many connections the listeners have met
     // r3009 (B-f276 family, lane bl-machines-a): THE STORE-READ LAW. The release read ANY failure as «no forwards», and the next
     // write — a person's Forward, a published service's forward, the heal sweep, a protocol change — wrote over the file: every forward,
     // label and protocol override and the kept public subdomain and port gone (the public URLs change). HELD: no forward is listed (the
@@ -726,9 +727,11 @@ class PortForwardManager {
       // hosts.device() returns the cached live dm, so this costs nothing.
       openUpstream = async () => { const dm = await this.hosts.deviceBounded(rec.hostId, 8000); return dm.tcpForward(rec.remotePort, rec.targetHost || undefined, { by: 'system:port-forward' }); };
     }
-    const sockets = new Set();
+    const sockets = new Set(), unmet = new Map();   // unmet: callers' ports whose connection stands and has not come to this listener yet (`followCaller`) → null, or how its close was said meanwhile
     const server = net.createServer({ allowHalfOpen: true }, async (sock) => {
-      sockets.add(sock); sock._vsCaller = sock.remotePort;   // read now: a closed connection no longer says it (`callerClosed`)
+      const port = sock.remotePort, over = unmet.get(port); unmet.delete(port);
+      if (port === undefined) { sock.on('error', () => { /* dead */ }); sock.destroy(); return; }   // its caller reset it before this: nobody is there, and no word can name it
+      sockets.add(sock); sock._vsCaller = port; sock._vsNo = ++this._met;   // read now: a closed connection no longer says it (`callerClosed`)
       let h, seen = 0, still = 0, look = null;
       // ITS CALLER IS GONE (told by word), looked at each `leftMs`. Whole = its end is read and the other end's socket has TAKEN all of it; that one may hold
       // the last piece in its own memory, so it is closed at the first look that finds it whole and nothing moved since the look before. While something is
@@ -737,11 +740,12 @@ class PortForwardManager {
       sock._vsGone = (stands) => {
         if (sock.destroyed) return;
         const atOnce = () => { if (whole()) sock.destroy(); };
-        if (!stands) { sock.once('end', atOnce); atOnce(); }   // closed by now: its request was answered or cut. Heard also of one that was told of while it stood
+        if (!stands) { sock.once('end', atOnce); atOnce(); }   // closed by now: its request was answered, cut or left. Heard also of one that was told of while it stood
         if (look || sock.destroyed) return;
         seen = taken(); look = setInterval(() => { const n = taken(); if (n !== seen) { seen = n; still = 0; return; } still += this._leftMs; if (!whole() && still < this._stillMs) return; if (!whole()) this.log(`[ports] what a page that is gone had sent over the forward ${forwardWord(rec)} was given up: the service took nothing of it for ten minutes, and its end is lost`); sock.destroy(); }, this._leftMs); if (look.unref) look.unref();
       };
       sock.on('close', () => { sockets.delete(sock); clearInterval(look); });
+      if (over) { sock._vsCaller = null; sock._vsGone(over.looks); }
       sock.on('error', () => { try { sock.destroy(); } catch {} });
       try { h = await openUpstream(); } catch { try { sock.destroy(); } catch {} return; }
       if (sock.destroyed) { try { h.close(); } catch {} return; } // browser aborted while the upstream opened
@@ -758,7 +762,7 @@ class PortForwardManager {
     // nothing — no listener outlives its row; its press is told so by name
     if (!this._state.forwards.includes(rec) || rec.forwardGone) { try { server.close(); } catch { } throw forwardGone(); }
     rec.error = null;
-    this._live.set(rec.id, { server, sockets, rec: { ...rec, localPort } });
+    this._live.set(rec.id, { server, sockets, unmet, rec: { ...rec, localPort } });
     this.log(`port-forward ${forwardWord(rec)}: 127.0.0.1:${localPort} → ${lanTarget ? 'a LAN target' : rec.hostId}:${rec.remotePort}`);   // B-ae8c (r12053): never the typed address
     return { ...rec, localPort };
   }
@@ -906,12 +910,34 @@ class PortForwardManager {
    *  listener lets a caller end its writing side and read on (curl does), so it reads a closed one's end as that; and behind an end it has read nothing
    *  more is heard, not even a reset (the loop no longer watches that socket): the program on the other machine was held for good. What the caller had
    *  handed on whole may still be on its way: it is let out first (`_vsGone`). `to` = this listener's port, `port` = the caller's.
-   *  `stands` = said BEFORE the close, of a caller that has ended its side: its last bytes may still stand on its own side of this listener. → true: this
+   *  `stands` = said BEFORE the close, of a caller that has ended its side: its last bytes may still stand on its own side of this listener. `looks` = said
+   *  behind it, of one that sent an upload and never said `stands`: closed by the looks, for the last piece of it (`whole`, above). → true: this
    *  listener holds that connection and will close it, which its caller hears; false: none here (a service of this machine has no listener) */
-  callerClosed(id, to, port, { stands = false } = {}) {
+  callerClosed(id, to, port, { stands = false, looks = false } = {}) {
     const l = this._live.get(id), those = l && l.rec.localPort === to ? [...l.sockets].filter((s) => s._vsCaller === port) : [];
-    for (const s of those) { if (!stands) s._vsCaller = null; s._vsGone(stands); }   // a port that is free again may be the next caller's
+    for (const s of those) { if (!stands) s._vsCaller = null; s._vsGone(stands || looks); }   // a port that is free again may be the next caller's
     return those.length > 0;
+  }
+  /** …and a caller of the hub's own that knows only the address it asked (the Web view, src/server/proxy-pass.js): `sock`, its connection, `body` = an
+   *  upload is its last request. Where it has reached a forward's listener its close is said the same way. The listeners stand on 127.0.0.1 alone:
+   *  another machine's port of that number is none of theirs, nor is a row whose service listens on this machine itself. One of several made at once
+   *  may be closed before its listener has met it: its close is kept for that moment (`unmet`), for the time between two looks: one that never
+   *  comes leaves nothing behind for the next caller at that port */
+  followCaller(sock, body = false) {
+    const known = this._followed.get(sock);
+    if (known) { known.body = body; return; }   // a connection kept for the next request is handed here again
+    const it = { at: null, l: null, body }, since = sock.connecting ? this._met : -1; this._followed.set(sock, it);
+    const met = () => {   // read while it stands: a closed connection no longer says them
+      const { remoteAddress: ip, remotePort: to, localPort: port } = sock;
+      if (/^(::ffff:)?127\.0\.0\.1$/.test(ip || '')) for (const [id, l] of this._live) if (l.server && l.rec.localPort === to) { it.at = [id, to, port]; it.l = l; }
+      if (it.l && ![...it.l.sockets].some((s) => s._vsCaller === port && s._vsNo > since)) it.l.unmet.set(port, null);   // (one met before this was even being made is an older caller's, whose port the machine gave out again)
+    };
+    if (sock.connecting) sock.once('connect', met); else met();
+    sock.once('close', () => {
+      if (!it.at) return;
+      const { l, at: [, , port] } = it, word = { looks: it.body }; this.callerClosed(...it.at, word);
+      if (l.unmet.has(port)) { l.unmet.set(port, word); const t = setTimeout(() => { if (l.unmet.get(port) === word) l.unmet.delete(port); }, this._leftMs); if (t.unref) t.unref(); }
+    });
   }
 
   /** Re-establish a restored forward's public URL at its CURRENT localPort,

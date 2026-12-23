@@ -567,7 +567,7 @@ const unblocker = require('./src/server/proxy-pass.js').answered(Unblocker, {   
     },
     require('./src/server/tailnet-door.js').dropSignInCookies,   // B-9d93 U2: a site's cookie bearing a sign-in name never lands on the hub
   ],
-}, { langOf: require('./src/landing-lang.js').landingLang });
+}, { langOf: require('./src/landing-lang.js').landingLang, reached: (sock, body) => portForwards.followCaller(sock, body) });   // the own road alone reaches a forward's port: the sealed one asks public addresses
 app.use('/proxy/', require('./src/write-origin.js').proxyArrivalDoor(require('./src/landing-lang.js').landingLang)); // B-9d93 (主开发 r11764 F3): a proxied address is never a TOP-LEVEL document of the hub
 // B-9d93 half one, P1 (主开发 r11771): A PUBLIC TARGET IS SERVED SEALED, only under a pass (/sealed/<pass>/, a door of src/door.js);
 // the cookie road /proxy/ serves the person's OWN machines only (src/server/proxy-pass.js)

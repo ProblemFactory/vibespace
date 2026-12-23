@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import net from 'node:net';
+import { EventEmitter } from 'node:events';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -125,6 +126,16 @@ authed = true;
 //           ends; RED: the release's lines
 //   console another protocol's caller that ends its writing side and reads on is served to its end, asked by its own method; RED: taken for a WebSocket's
 //   polite  a service that says a last word and its own end to a WebSocket's: the hub's connection to it closes then; RED: it stands till the close
+//   view    the hub's own Web view of a forward's port (/proxy/http://127.0.0.1:<port>/): its page gone from an event stream or a WebSocket, or its connection
+//           closed idle: the service on the other machine is told; RED: the view tells nobody. A page that is gone in the very turn its request is made: the
+//           forward's listener keeps nothing, a WebSocket's too; RED: the connection dropped before it stood. An upload's is closed at a look, for its last
+//           piece; RED: at once.
+//           Whose close is said, off stand-in connections
+//   never   its site's connection never comes to stand: it ends a second behind the page; RED: it is waited for without end
+//   unmet   a close said before the listener has met the connection, as of one of several made in one turn: kept for that moment; RED: lost, and it is held.
+//           An upload's closes it at a look; RED: at once. An older caller of the same port, still there with words nobody took, is not taken for it; RED: it is
+//           One said of a connection met and over touches nobody, nor one whose connection never comes once a look is over: the next caller at that port
+//           stands; RED: kept for whoever comes; never let go. One its caller reset before it was met is dropped
 //   press   behind the hub's compressor: an event stream's piece comes at once, and what came of an answer that ended or broke is shown; RED: each line taken out
 //   json    a JSON body through the hub's body rule (server.js OWN_BODY_RE) reaches the service, a DELETE's too; RED: the rule without /svc/; its length dropped
 {
@@ -353,6 +364,35 @@ authed = true;
       if (breaks) c.sock.resetAndDestroy(); else c.sock.destroy(); const left = await until(() => at.gone === 1);
       return { got, left, one: mine.length, closed: await until(() => mine.every((s) => s.destroyed), stay(mod)) };
     },
+    /** the page asks the hub's own Web view (`web` = its module, or a copy) for that port. `tells` = the view is handed the forward's ear; `kind` = what is asked. shut = the hub's own connection is over: only then is the service's looked at */
+    view: async (web, kind, { to = fPort, tells = true, ms = WAIT } = {}) => {
+      const k = key(), own = [], far = heldPorts.get(to), of = far ? far.pf : pf, l = of._live.get(far ? far.id : rec.id), r = { got: false, stood: false, met: false }; l.server.once('connection', () => { r.met = true; });
+      const v = web.answered(require(path.join(REPO, 'node_modules/unblocker')), { prefix: '/proxy/' }, { boundMs: 60, reached: (s, body) => { own.push(s); if (tells) of.followCaller(s, body); } });
+      const a = express(); a.use((req, res, next) => { v(req, res, next); if (kind === 'gone') req.socket.destroy(); });   // gone: its line closes in the turn the hub asks the service
+      const srv3 = http.createServer(a), UP = 'Connection: Upgrade\r\nUpgrade: websocket\r\n'; srv3.on('upgrade', (req, s, head) => { v.onUpgrade(req, s, head); if (kind === 'wsgone') s.destroy(); });
+      const c = page({ port: await listening(srv3) }, `${kind === 'hold' ? 'POST' : 'GET'} /proxy/http://127.0.0.1:${to}/${{ gone: 'events', wsgone: 'ws' }[kind] || kind}?k=${k} HTTP/1.1\r\nHost: t\r\n${{ ws: UP, wsgone: UP, hold: 'Content-Length: 5\r\n' }[kind] || ''}\r\n${kind === 'hold' ? 'whole' : ''}`);
+      r.got = await until(() => ({ events: c.got.includes('data: one'), ws: c.got.includes('101 '), take: c.got.includes('taken'), hold: holds.has(k), gone: c.closed, wsgone: c.closed })[kind]); r.stood = held.has(k);
+      if (kind === 'take') own[0].destroy(); else c.sock.destroy();   // (take: answered whole, its connection kept for the next request; the pool closes an idle one so)
+      r.shut = await until(() => own.length === 1 && own[0].destroyed); r.ended = await until(() => (far ? r.met && !l.sockets.size : !held.has(k)), ms); c.sock.destroy(); return r;
+    },
+    // …and a site whose connection never comes to stand (its agent hands over one that is being made for good), the page gone in the turn it asks
+    never: async (web, ms = WAIT) => {
+      const own = [], httpAgent = Object.assign(new http.Agent(), { createConnection: () => Object.assign(new net.Socket(), { connecting: true }) }), v = web.answered(require(path.join(REPO, 'node_modules/unblocker')), { prefix: '/proxy/', httpAgent }, { boundMs: 60, reached: (s) => { own.push(s); } });
+      const a = express(); a.use((req, res, next) => { v(req, res, next); req.socket.destroy(); }); const c = page({ port: await listening(http.createServer(a)) }, `GET /proxy/http://127.0.0.1:${fPort}/events HTTP/1.1\r\nHost: t\r\n\r\n`);
+      const made = await until(() => own.length === 1 && c.closed), over = await until(() => own[0]?.destroyed, ms); own[0]?.destroy(); return { made, over };
+    },
+    /** `older` = a caller of that port that ended its side and is gone, its last words not yet taken: its connection stands at the listener as the followed one is made. `body` = the followed one's last request was an upload. `first` = a connection from that port met before it, reset and over by the time its close is said; `late` = the next one comes so long behind the word. The one followed is a stand-in; the one the listener meets is real and ends its side, no more */
+    unmet: async (link, { first = false, older = false, body = false, late = 0, ms = WAIT } = {}) => {
+      const l = link.pf._live.get(link.id), port = await freePort(), sock = Object.assign(new EventEmitter(), { connecting: older, remoteAddress: '127.0.0.1', remotePort: link.port, localPort: port }), r = { before: true, met: 0, no: '' }; let old = null;
+      l.server.on('connection', () => { r.met++; }); const comes = () => { const c = net.connect({ host: '127.0.0.1', port: link.port, localPort: port, allowHalfOpen: true }); c.on('error', (e) => { r.no = e.code; }); return c; };
+      if (first) { const c = comes(); r.before = await until(() => l.sockets.size === 1); link.pf.followCaller(sock); c.resetAndDestroy(); r.before &&= await until(() => !l.sockets.size); } else if (!older) link.pf.followCaller(sock, body);
+      else {
+        const c = comes(); r.before = await until(() => l.sockets.size === 1); [old] = l.sockets; old.pause(); c.end('its last words'); r.before &&= await until(() => old._readableState.ended);
+        await new Promise((done) => { c.once('close', done); c.resetAndDestroy(); }); r.before &&= !old.destroyed && !old.readableEnded; link.pf.followCaller(sock, body); sock.connecting = false; sock.emit('connect');
+      }
+      sock.emit('close'); if (late) await sleep(late); const n = r.met, c = comes(); c.end(`GET /events?k=${key()} HTTP/1.1\r\nHost: t\r\n\r\n`);
+      r.came = await until(() => r.met === n + 1); r.ended = await until(() => r.came && ![...l.sockets].some((s) => s !== old), ms); c.destroy(); old?.destroy(); return r;
+    },
     // asked as a browser asks: a pressed answer, unpacked as far as it came
     press: async (mod, p) => {
       const at = await door(mod, sPort, { before: [require(path.join(REPO, 'node_modules/compression'))()] }), r = { text: '', head: false, pressed: null, closed: false, whole: null }, parts = [], zlib = require('node:zlib');
@@ -471,6 +511,48 @@ authed = true;
     ok(halfRed.closed && halfRed.text === '', 'RED (destroyed at once, a copy): nothing of it is shown', JSON.stringify(halfRed));
     ok(torn.pressed === 'gzip' && torn.text === '0123456789' && torn.closed && torn.whole === false, 'the same for one whose service ends by a reset', JSON.stringify(torn));
     ok(tornRed.closed && tornRed.text === '', 'RED (the page cut at the connection\'s error, a copy): nothing of it is shown', JSON.stringify(tornRed));
+    const PP = 'src/server/proxy-pass.js', web = require(path.join(REPO, PP)), ppText = fs.readFileSync(path.join(REPO, PP), 'utf8'), ppCopy = (from, to, tag) => MUT.load(PP, anchored(ppText, from, to, tag), tag), dropped = ppCopy('if (!reached || !s || !s.connecting) return asked.destroy();', 'return asked.destroy();', 'dropped');
+    const LOST = pfCopy('if (over) { sock._vsCaller = null; sock._vsGone(over.looks); }', '', 'word-lost'), [vGone, vGoneRed, vUp, vUpLook, vUpRed, vUnmet, vUnmetRed, vNext, vNextRed, vNever, vNeverRed] = await Promise.all([['view-gone', pfNow], ['view-gone-red', pfNow], ['view-up', pfNow], ['view-up-look', pfNow, { leftMs: 60 }], ['view-up-red', pfCopy('s._vsGone(stands || looks);', 's._vsGone(stands);', 'view-at-once')], ['view-unmet', pfNow], ['view-unmet-red', LOST], ['view-next', pfNow], ['view-next-red', pfCopy('if (l.unmet.has(port)) { l.unmet.set(port, word);', '{ l.unmet.set(port, word);', 'for-anyone')], ['view-never', pfNow, { leftMs: 60 }], ['view-never-red', pfCopy('if (l.unmet.get(port) === word) l.unmet.delete(port);', '', 'never-let-go'), { leftMs: 60 }]].map(([k, m, o = slowLook]) => heldBy(k, m, {}, () => overLink, o)));
+    const [vi, viWs, viKept, viRed, viWsRed, viKeptRed, go, goRed, ul, ulLook, ulRed, um, umRed, nx, nxRed, nv, nvRed] = await Promise.all([S('view', web, 'events'), S('view', web, 'ws'), S('view', web, 'take'), ...['events', 'ws', 'take'].map((x) => S('view', web, x, { tells: false, ms: LOOK })),
+      S('view', web, 'gone', { to: vGone.port }), S('view', dropped, 'gone', { to: vGoneRed.port, ms: LOOK }), S('view', web, 'hold', { to: vUp.port, ms: LOOK }), S('view', web, 'hold', { to: vUpLook.port }), S('view', web, 'hold', { to: vUpRed.port }), S('unmet', vUnmet), S('unmet', vUnmetRed, { ms: LOOK }), S('unmet', vNext, { first: true, ms: LOOK }), S('unmet', vNextRed, { first: true }), S('unmet', vNever, { late: 3 * LOOK, ms: LOOK }), S('unmet', vNeverRed, { late: 3 * LOOK })]);
+    const [vWsGone, vWsGoneRed, vUpUnmet, vUpUnmetRed, vOlder, vOlderRed] = await Promise.all([['view-ws-gone', pfNow], ['view-ws-gone-red', pfNow], ['view-up-unmet', pfNow], ['view-up-unmet-red', pfCopy('sock._vsGone(over.looks);', 'sock._vsGone(false);', 'unmet-at-once')], ['view-older', pfNow], ['view-older-red', pfCopy('s._vsNo > since)', '!s.readableEnded)', 'older-taken')]].map(([k, m]) => heldBy(k, m, {}, () => overLink, slowLook)));
+    const [wg, wgRed, ne, neRed, uu, uuRed, od, odRed] = await Promise.all([S('view', web, 'wsgone', { to: vWsGone.port }), S('view', ppCopy('cutAsk(asked); socket.destroy();', 'asked.destroy(); socket.destroy();', 'socket-dropped'), 'wsgone', { to: vWsGoneRed.port, ms: LOOK }), S('never', web), S('never', ppCopy('t = setTimeout(() => setImmediate(go), CUT_WAIT_MS);', 't = null;', 'waits-for-good'), 1000 + LOOK),
+      S('unmet', vUpUnmet, { body: true, ms: LOOK }), S('unmet', vUpUnmetRed, { body: true }), S('unmet', vOlder, { older: true }), S('unmet', vOlderRed, { older: true, ms: LOOK })]);
+    ok(wg.got && wg.met && wg.shut && wg.ended, 'a page that is gone in the turn its WebSocket is asked for: the listener keeps nothing of it', JSON.stringify(wg));
+    ok(wgRed.got && wgRed.met && wgRed.shut && !wgRed.ended, 'RED (that road drops it before it stood, a copy): it is held', JSON.stringify(wgRed));
+    ok(ne.made && ne.over, 'a site whose connection never comes to stand: it is let go of a second behind the page', JSON.stringify(ne));
+    ok(neRed.made && !neRed.over, 'RED (no bound, a copy): the hub waits for it as long as the machine does', JSON.stringify(neRed));
+    ok(uu.came && !uu.ended, 'an upload\'s close said before the listener has met it: it is closed at a look, not as it comes', JSON.stringify(uu));
+    ok(uuRed.came && uuRed.ended, 'RED (closed as it comes, a copy): its last piece would fall', JSON.stringify(uuRed));
+    ok(od.before && od.came && od.ended, 'an older caller of the same port, gone, whose last words the listener still holds, is not taken for the one whose close is said: that one is closed as it comes', JSON.stringify(od));
+    ok(odRed.before && odRed.came && !odRed.ended, 'RED (taken for it while its end is not read, a copy): the word goes to the older one, and this one is held', JSON.stringify(odRed));
+    ok([vi, viWs, viKept].every((x) => x.got && x.stood && x.shut && x.ended), 'a page of the hub\'s own Web view that leaves a forward\'s port, its event stream or its WebSocket, and a connection kept for its next request and closed idle: the service on the other machine is told', JSON.stringify([vi, viWs, viKept]));
+    ok([viRed, viWsRed, viKeptRed].every((x) => x.got && x.stood && x.shut && !x.ended), 'RED (the view tells nobody): the service holds all three, the hub\'s own connection long over', JSON.stringify([viRed, viWsRed, viKeptRed]));
+    ok(go.got && go.met && go.shut && go.ended, 'a page that is gone in the turn its request is made, the connection to the forward still being made: the listener keeps nothing of it', JSON.stringify(go));
+    ok(goRed.got && goRed.met && goRed.shut && !goRed.ended, 'RED (dropped before it stood, a copy): the listener meets a connection that only ended its side, nobody says its close, and it is held', JSON.stringify(goRed));
+    ok(ul.got && ul.met && ul.shut && !ul.ended && ulLook.got && ulLook.shut && ulLook.ended, 'an upload whose page leaves before its answer: its connection is not closed at the word (its looks come once a minute here) but at a look (sixteen a second there), for the last piece of it', JSON.stringify([ul, ulLook]));
+    ok(ulRed.got && ulRed.met && ulRed.shut && ulRed.ended, 'RED (closed at the word, a copy): what the other machine\'s end still holds of it would fall', JSON.stringify(ulRed));
+    ok(um.came && um.ended, 'a close said before the listener has met the connection: it is kept, and closes it as it comes', JSON.stringify(um));
+    ok(umRed.came && !umRed.ended, 'RED (the word not kept, a copy): it is held', JSON.stringify(umRed));
+    ok(nx.before && nx.came && !nx.ended, 'a close said of a connection that was met and is over: the next caller at that port, which has ended its side and reads on, stands', JSON.stringify(nx));
+    ok(nxRed.before && nxRed.came && nxRed.ended, 'RED (kept whether or not one is to come, a copy): it is cut', JSON.stringify(nxRed));
+    ok(nv.came && !nv.ended, 'a close said of a connection that never comes to the listener is let go of behind a look: the next caller at that port stands', JSON.stringify(nv));
+    ok(nvRed.came && nvRed.ended, 'RED (never let go of, a copy): it is cut', JSON.stringify(nvRed));
+    const meets = async (mod, k) => { const l = (await heldBy(k, mod, {}, () => overLink, slowLook)), live = l.pf._live.get(l.id), dead = new net.Socket(); live.server.emit('connection', dead); await sleep(20); const r = [dead.destroyed, live.sockets.size]; dead.destroy(); return JSON.stringify(r); };   // a socket with no peer to name, as one is whose caller reset it before
+    const deadNow = await meets(pfNow, 'view-dead'), deadRed = await meets(pfCopy("if (port === undefined) { sock.on('error', () => { /* dead */ }); sock.destroy(); return; }", '', 'dead-kept'), 'view-dead-red');
+    ok(deadNow === '[true,0]' && deadRed === '[false,1]', 'a connection its caller reset before the listener met it, which no word can name, is dropped (RED: kept, a copy)', deadNow + deadRed);
+    // whose close is said: stand-ins for the connection, a manager with one listener on port 7 and a service of this machine at the same number behind it
+    const follows = (mod, { addr = '127.0.0.1', port: to = 7, late = false, bodies = [false] } = {}) => {
+      const told = [], sock = new EventEmitter(), it = { _followed: new WeakMap(), _live: new Map([['pf-x', { server: {}, sockets: new Set(), unmet: new Map(), rec: { localPort: 7 } }], ['pf-here', { server: null, sockets: new Set(), unmet: new Map(), rec: { localPort: 7 } }]]), callerClosed: (id, p, from, { looks }) => told.push(`${id} ${p} ${from}${looks ? ' looks' : ''}`) }, stand = () => Object.assign(sock, { connecting: false, remoteAddress: addr, remotePort: to, localPort: 9 });
+      if (late) sock.connecting = true; else stand(); for (const body of bodies) mod.PortForwardManager.prototype.followCaller.call(it, sock, body); if (late) { stand(); sock.emit('connect'); }
+      for (const x of ['remoteAddress', 'remotePort', 'localPort']) delete sock[x]; sock.emit('close'); return told.join(', ');   // (a closed one no longer says them)
+    };
+    const whose = (mod) => [follows(mod), follows(mod, { late: true }), follows(mod, { addr: '::ffff:127.0.0.1' }), follows(mod, { bodies: [false, false, true] }), follows(mod, { port: 8 }), follows(mod, { addr: LAN })], real = whose(pfNow);
+    ok(JSON.stringify(real) === JSON.stringify(['pf-x 7 9', 'pf-x 7 9', 'pf-x 7 9', 'pf-x 7 9 looks', '', '']), 'the close is said of a connection that reached a forward\'s listener on this machine, once however often it is handed over, by the looks where its last request was an upload; of another port, or of that number at another machine, nothing is said', JSON.stringify(real));
+    ok(whose(pfCopy("if (/^(::ffff:)?127\\.0\\.0\\.1$/.test(ip || '')) ", '', 'any-machine'))[5] === 'pf-x 7 9', 'RED (the address not asked, a copy): a site at that port of another machine is taken for the forward');
+    ok(whose(pfCopy('if (l.server && l.rec.localPort === to)', 'if (l.rec.localPort === to)', 'any-row'))[0] === 'pf-here 7 9', 'RED (any row of that number, a copy): the word goes to a service of this machine, which has no listener to hear it');
+    ok(whose(pfCopy('if (known) { known.body = body; return; }', '', 'each-time'))[3].split(', ').length === 3, 'RED (each request heard, a copy): the close of a kept connection is said once for each');
+    ok(fs.readFileSync(path.join(REPO, 'server.js'), 'utf8').split('reached: (sock, body) => portForwards.followCaller(sock, body) });').length === 2, 'the hub hands its Web view that ear (server.js)');
     const was = new RegExp(OWN.source.replace('svc\\/|', '')), js = await S('json', OWN), jsRed = await S('json', was);
     ok(js === 7 && was.source !== OWN.source, 'a JSON upload to a mounted service arrives (server.js leaves its body unread)', String(js));
     ok(jsRed !== 7, 'RED (the release\'s rule): the hub reads the body itself, and none of it arrives', String(jsRed));

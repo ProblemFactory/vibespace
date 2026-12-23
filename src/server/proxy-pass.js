@@ -61,6 +61,7 @@ const SEAL = `sandbox ${SEALED_SANDBOX}`;
 const LOOKUP_MS = 5000;
 /** r12346 W3: a page's socket the site has not answered is ended plainly after this, on both roads */
 const SOCKET_ANSWER_MS = 30000;
+const CUT_WAIT_MS = 1000;   // how long a connection still being made is waited for once its browser is gone (`cutAsk`)
 /** r12346 W2: the package's socket road prints a failed upstream's WHOLE error to the journal (lib/websockets.js onError): the site's
  *  name, its address and port in it. A dialling agent's error reaches the package reduced to its CODE (the roads read nothing else) */
 const codeOnly = (e) => {   // its code, and its own frames (r12108 reads them for a failure with no code); never its message
@@ -472,8 +473,9 @@ function siteAnswer(data, { res, steps, fitting, lang, say, tell, boundMs }) {
   return api;
 }
 const ANSWERED = Object.freeze({ headersSent: true });   // what the package finds in the place of the browser's answer once siteAnswer writes it: nothing is left for it to do
-/** AN INSTANCE OF THE PACKAGE whose answers are written by siteAnswer → the package's own middleware form, its socket road (both socket doors catch what that throws) */
-function answered(Unblocker, config, { langOf = () => 'en', log = console, now = Date.now, say = faultSayer({ log, now }), tell = failureSayer({ log, now }), boundMs = ANSWER_BOUND_MS, socketMs = SOCKET_ANSWER_MS } = {}) {
+/** AN INSTANCE OF THE PACKAGE whose answers are written by siteAnswer → the package's own middleware form, its socket road (both socket doors catch what that throws).
+ *  `reached(connection, body)` = told of each one a site is asked on, `body` = an upload goes over it: a port forward's listener cannot hear that one is closed (src/port-forward.js followCaller) */
+function answered(Unblocker, config, { langOf = () => 'en', log = console, now = Date.now, say = faultSayer({ log, now }), tell = failureSayer({ log, now }), boundMs = ANSWER_BOUND_MS, socketMs = SOCKET_ANSWER_MS, reached = null } = {}) {
   const own = { ...config }, asks = new WeakMap();   // the browser's answer, or its socket → its ask
   const inst = new Unblocker(own), steps = require('./proxy-text.js').quickSteps(own.responseMiddleware || [], own);   // the package's three text steps: the hub's own (row B-9d93)
   const cookies = Unblocker.cookies({ prefix: own.prefix, processContentTypes: [] }).handleResponse;   // the package's own cookie step, on one line alone
@@ -486,22 +488,33 @@ function answered(Unblocker, config, { langOf = () => 'en', log = console, now =
     data.clientResponse = ANSWERED;   // only now: a step may answer the browser itself, by the answer it finds here
     return undefined;
   }];
+  /** THE BROWSER LEFT and no answer has begun: the site's request ends. Where its connection is followed (`reached`) and still being made it is let stand
+   *  first, a second at the most: one dropped before it stood has no address to say, and a forward's listener meets it all the same, as one that only
+   *  ended its side. What the request had to say goes out then, as it would have a moment later. (The bound is asked behind a turn of the loop: after a
+   *  hold of the hub its clock is over before the connection is heard) */
+  const cutAsk = (asked) => {
+    const s = asked.socket;
+    if (!reached || !s || !s.connecting) return asked.destroy();
+    const go = () => asked.destroy(), t = setTimeout(() => setImmediate(go), CUT_WAIT_MS);
+    asked.once('close', () => clearTimeout(t)); return s.once('connect', go);
+  };
   const proxied = function proxied(req, res, next) {
     if (res.destroyed && String(req.url || '').startsWith(own.prefix)) return undefined;   // the browser left before the door asked (its name was being looked up); any other ask is the package's to hand on: the hub's own instance stands before every later route
-    const ask = { data: null, answer: null, gone: false, failed: false };
+    const ask = { data: null, answer: null, gone: false, failed: false }, body = Number(req.headers['content-length']) > 0 || req.headers['transfer-encoding'] !== undefined;
     asks.set(res, ask);
     res.once('close', () => {   // the browser's answer is over, or the browser left: before the site's answer, its request ends here (nobody else ended it)
       ask.gone = true;
       if (ask.answer) ask.answer.release();
       const asked = ask.data && ask.data.remoteRequest, line = req.socket;
       if (!asked || asked.destroyed || (ask.answer && asked.writableFinished)) return;
-      const end = () => asked.destroy();
+      const end = () => cutAsk(asked);
       if (!ask.answer || !line || line.destroyed) return end();
       line.once('close', end); asked.once('close', () => line.removeListener('close', end));   // answered whole before the browser's upload was over: the upload runs on, and a browser that leaves inside it ends the site's request (Node says nothing more to an ask whose answer is over)
     });
     const failure = (...a) => { if (ask.answer) return ask.answer.siteFailed(a[0]); if (ask.gone || ask.failed) return undefined; ask.failed = true; return next(...a); };   // said to the door once
     try { inst(req, res, failure); } catch (err) { return failure(err); }   // a throw while the request is made: the door's own reply (the own road's door is async: Express never sees its throw)
     const asked = ask.data && ask.data.remoteRequest;   // a connection that closes with neither an answer nor an error (a site that answers 101 to a request for no socket): Node says nothing of it, and the browser would wait without an end · what the browser still uploads is read to its end by nobody: left unread, it would stand on its connection
+    if (asked && reached) asked.once('socket', (s) => reached(s, body));
     if (asked) asked.once('close', () => { req.unpipe(asked); req.resume(); if (!ask.answer) failure(Object.assign(new Error('the site closed with no answer'), { code: 'ECONNRESET' })); });
     return undefined;
   };
@@ -521,6 +534,7 @@ function answered(Unblocker, config, { langOf = () => 'en', log = console, now =
     }
     const asked = ask.data && ask.data.remoteRequest;
     if (!asked) return overAfter(socket, boundMs);   // an address that names no site: the package has answered
+    if (reached) asked.once('socket', (s) => reached(s, false));
     asked.once('upgrade', (site, line) => {
       let late = null, open = 2;
       const other = () => { if (late) return; late = setTimeout(() => { socket.destroy(); line.destroy(); }, boundMs); if (late.unref) late.unref(); };
@@ -529,7 +543,7 @@ function answered(Unblocker, config, { langOf = () => 'en', log = console, now =
     });
     let over = false;
     const first = () => { if (over) return false; over = true; clearTimeout(bound); for (const e of ['end', 'close']) socket.removeListener(e, left); return true; };
-    const left = () => { if (first()) { asked.destroy(); socket.destroy(); } };
+    const left = () => { if (first()) { cutAsk(asked); socket.destroy(); } };
     const failed = (err) => { if (first()) { asked.destroy(); endSocketPlainly(socket, err, tell, boundMs); } };
     const unanswered = () => failed(Object.assign(new Error('no handshake'), { code: 'ECONNRESET' }));
     const bound = setTimeout(unanswered, socketMs); if (bound.unref) bound.unref();
