@@ -121,7 +121,7 @@ const facts = (r) => ({ state: r.state, cause: r.cause, words: r.words, told: r.
 
 console.log('§1 THE RUN WAS NOT JUDGED WHEN THE HUB WENT: its end is the stop\'s');
 {
-  const NO_JUDGE = without([['    const kw = ends ? this._killWas(run) : null;\n', '    const kw = null;   /* RED: the record not asked */\n', 'the start\'s judge without the record']], 'no-judge');
+  const NO_JUDGE = without([['    const kw = ends ? this._killWas(run) : null, ranOn', '    const kw = null /* RED: the record not asked */, ranOn', 'the start\'s judge without the record']], 'no-judge');
   const w = await first(); w.force(); await w.answered(); w.die();
   const facts0 = { ended: !!w.run.endedAt, wrapper: M.has(w.W), left: M.has(w.U) };
   const r = await restart(w), red = await restart(w, { JM: NO_JUDGE });
@@ -240,11 +240,12 @@ console.log('§2 THE RUN WAS JUDGED: its row says what stands now');
 
 {
   // on the scope rung the reap of an ended run's scope follows the look: what it clears leaves the row
-  class Scoped extends REAL { _runScope() { return { unit: 'vibespace-made-up.scope', dir: '/nowhere/made-up.scope' }; } _reapScope() { return Promise.resolve(true); } }
+  let clear = null; const cleared = new Promise((res) => { clear = () => res(true); });
+  class Scoped extends REAL { _runScope() { return { unit: 'vibespace-made-up.scope', dir: '/nowhere/made-up.scope' }; } _reapOnce() { return cleared; } }
   const w = await first(); w.force(); await w.answered(); w.die();
   const r = await restart(w, { JM: Scoped, edit: (run) => { run.killRec.cut = true; } }), before = r.words;
   ok(/seen when VibeSpace started again$/.test(before) && /not all of it was looked at: more may be left\. This look ended nothing \(the scope of an ended run is cleared after it, as ever\)/.test(r.log()), 'its scope still to be cleared: the look says what stands, and that the clearing comes after it; a list read in part says so', { before, log: r.log().slice(-500) });
-  M.delete(w.U); r.jm._reapSaid(r.job, r.run, r.jm._runScope(), 'killed');
+  M.delete(w.U); clear(); await until(() => r.run.forced !== before, 2000);
   ok(/^stopped by force: its owner forced its stop/.test(r.run.forced) && !/left running/.test(r.run.forced), 'ITS SCOPE CLEARED: the row no longer says that anything is left', { forced: r.run.forced });
   bye(w, r);
 }
@@ -334,7 +335,12 @@ console.log('§4 THE START\'s LOOK');
   const r2 = await restart(r, { passes: 1 });
   ok(r2.words === r.words && r2.told.length === 0 && r2.lines() === 1 && r2.signals.length === 0, 'A SECOND START, it still stands: nothing judged or told again', { ...facts(r2), lines: r2.lines() });
   const was = BOOT; BOOT = 'boot-made-up-2'; const r3 = await restart(r2); BOOT = was;
-  ok(r3.cause === 'interrupted' && r3.told.length === 1 && !START_AGAIN.test(r3.told[0].text) && !/still runs|stop it again/.test(r3.words) && r3.rec === undefined, 'A THIRD, it is gone with the machine: its owner\'s stop, never «start it again», and no word that it runs', facts(r3));
+  ok(r3.cause === 'env-restart' && r3.told.length === 1 && /the machine restarted while it ran\) — its owner had forced its stop before that, and it had run on: leave it stopped unless its owner asks for it/.test(r3.told[0].text) && !/start it again/.test(r3.told[0].text) && !r3.words && r3.rec === undefined, 'A THIRD, it is gone with the machine: it had run on, so the machine ended it — and nobody is asked to start it again', facts(r3));
+  // it ran on and this life ends it, by its time limit: this life's word, not the old stop's
+  const lim = await restart(r); lim.job._timedOut = true;
+  fs.writeFileSync(path.join(lim.dd, 'job-logs', w.id, String(w.at), 'exit.json'), JSON.stringify({ endedAt: Date.now(), memory: null, code: 143, signal: null, stop: 'engine' }));
+  const W0 = row(w.W); M.delete(w.W); await until(async () => { if (!lim.run.endedAt) await lim.jm._sweep(); return !!lim.run.endedAt; }); M.set(w.W, W0);
+  ok(lim.run.cause === 'timeout' && !lim.run.forced, 'IT RAN ON TO ITS TIME LIMIT: a time limit\'s end, never the old stop\'s', { cause: lim.run.cause, forced: lim.run.forced });
   // its own end, by its own record: judged as it ended, the start's word gone
   fs.writeFileSync(path.join(r.dd, 'job-logs', w.id, String(w.at), 'exit.json'), JSON.stringify({ endedAt: Date.now(), memory: null, code: 0, signal: null }));
   const own = await restart({ ...r, dead: null }, { edit: () => { M.delete(w.W); } });
@@ -343,7 +349,7 @@ console.log('§4 THE START\'s LOOK');
   const f = await first(), hf = heldWriter(); f.jm.d.writer = hf.W; f.force(); await until(() => /"killRec"/.test(fs.readFileSync(path.join(f.dd, 'jobs.json'), 'utf8'))); f.die();
   const red = await restart(f, { JM: FLAGS, passes: 3 }); await until(() => sent.some((s) => s.sig === 'SIGKILL' && s.pid === f.W), 2000);
   ok(sent.some((s) => s.sig === 'SIGKILL' && s.pid === f.W), 'RED (the stop\'s flags put back by the start, in a copy): its next pass kills — a second kill nobody pressed', { signals: sent.slice(-4) });
-  h.answer(true); hf.answer(true); bye(w, r, r2, r3, own, f, red);
+  h.answer(true); hf.answer(true); bye(w, r, r2, r3, lim, own, f, red);
 }
 {
   // the kill went and the wrapper stands all the same (in uninterruptible sleep): adopted, not killed again; its end is that kill's, whichever start meets it
@@ -359,6 +365,14 @@ console.log('§4 THE START\'s LOOK');
   ok(later.cause === 'interrupted' && /^stopped by force: its owner forced its stop/.test(later.words) && !later.told.some((t) => START_AGAIN.test(t.text)), 'ITS END MET BY THE START AFTER: that stop\'s too', facts(later));
   ok(red.cause === 'env-restart' && red.told.some((t) => START_AGAIN.test(t.text)) && /stop it again if it stays/.test(red.words), 'RED (its record taken away while it stands, in a copy): «start it again» at the second start, and «stop it again» on an ended run for good', facts(red));
   bye(w, r, red1, later, red);
+  // …its time limit passes while it stands, and the ladder kills it too: the end stays its owner's, whose kill went first
+  const o = await first(); row(o.W).stays = true; o.force(); await o.answered(); o.die();
+  const l = await restart(o); l.job._timedOut = true; l.jm._escalate(l.job, null, 'it did not end on SIGTERM in 10 s', l.run); await until(() => !!(l.job._killAct && l.job._killAct.done)); await new Promise((x) => l.jm.persisted(x));
+  const kept = l.run.killRec && l.run.killRec.by; M.delete(o.W); M.delete(o.A); M.delete(o.U);
+  const l2 = await restart(l);
+  await until(async () => { if (!l.run.endedAt) await l.jm._sweep(); return !!l.run.endedAt; });
+  ok(kept === 'force' && l.run.cause === 'interrupted' && l2.cause === 'interrupted', 'A TIME LIMIT\'s KILL AFTER IT, in the next life: the end is its owner\'s stop all the same, in that life and at the start after', { kept, cause: l.run.cause, after: facts(l2) });
+  bye(o, l, l2);
 }
 {
   const w = await first({ kid: true }); w.force(); await w.answered(); await w.judged(); w.die();
