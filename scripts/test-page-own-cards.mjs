@@ -363,8 +363,8 @@ try {
         const p = (await upward(w, 14, on)).flatMap((r) => r.messages || []), g = sigs(w, told(p)), want = sigs(W, told(segment(W, 0, 14)));
         ok(J(g) === J(want) && want.some((x) => x.includes('rollback')), `a rewind on an older page, ${said2}: each card on its side of the press, with the mark or without, as the whole load has it (${on ? 'the range\'s cards' : 'the old slab'})`, { more: g.filter((x) => !want.includes(x)).slice(0, 4), missing: want.filter((x) => !g.includes(x)).slice(0, 4) });
       }
-      // the row lies below the page: its cards were taken back all the same
-      const low = await ROADS.older(w, 5, 7, false), mark = (l) => l.filter((m) => kindOf(m)).map((m) => m.rewound || null);
+      // the row lies below the page: its cards were taken back all the same (from line 4 on: a page that begins at an answer leaves it to the page above)
+      const low = await ROADS.older(w, 4, 7, false), mark = (l) => l.filter((m) => kindOf(m)).map((m) => m.rewound || null);
       ok(J(mark(low.messages || [])) === J(['rollback', 'rollback', 'rollback']), `a page inside what was taken back, ${said2}: a card between two such messages wears the mark`, mark(low.messages || []));
     }
     // WHICH PRESS IS A NOTICE's where none of what it took back stands on the page: by its place among the presses of the time around it
