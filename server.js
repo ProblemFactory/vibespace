@@ -401,7 +401,7 @@ const { setupSessionPty, attachToDtach, readSessionMeta, writeSessionMeta, patch
   readSessionMetaOff, owedMeta, metaSeqOf, deleteSessionMeta, sessionMetaOwnerConflict, _metaTombstones, keptMetaCensus,
   applyTaskToolUpdate, emitTaskListTodos, updateSessionTodos, reattachLocalPty, ptyQuietSince, writeSessionInput,
 } = require('./src/server/session-stdout.js').create({
-  rootDir: __dirname, BUFFERS_DIR, META_DIR, DTACH_CMD, USAGE_SCANNER_PATH,
+  rootDir: __dirname, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD, USAGE_SCANNER_PATH,
   CLAUDE_STREAM_TYPES, _seenStreamTypes, activeSessions,
   engine: { _vsuPending, armWorkflowUsageWatcher, kickPoolEval, markLimitBanner, // EVERY name the registered consumers destructure from `engine` must be here — test-fable-cap-pool-storm §10 derives that set from their own `const {…} = engine;` and fails THIS literal (r3: two were missing and every claude chat record became raw output)
     noteModelRequest, // the conversation's last model request — the claude parse's stamp writer (lane cache-warmth-tiles)

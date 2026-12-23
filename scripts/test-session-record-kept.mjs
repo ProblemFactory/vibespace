@@ -287,7 +287,7 @@ console.log('⑧ WHO ELSE WRITES THESE FILES — every product file that names t
   };
   // each change made on a path of the folder: [file, how it begins, how many (null: any), why]
   const CHANGES = [
-    ['src/server/session-stdout.js', "dirty(fp, { name: 'session-meta.write'", 4, 'the store writer: metaWritten keeps what landed'],
+    ['src/server/session-stdout.js', "dirty(fp, { name: 'session-meta.write'", 5, 'the store writer: metaWritten keeps what landed (a start\'s first record among them, landed before the start)'],
     ['src/server/session-stdout.js', 'renameSynced(tmp, fp, text', 1, 'a first record: kept beside it'],
     ['src/server/session-stdout.js', 'forget(fp', 1, 'the delete'], ['src/server/session-stdout.js', 'unlinkSync(fp', 1, 'the delete'],
     ['src/server/boot-restore.js', "renameSync(op, op + '.orphan'", 1, 'a dead remote conversation: right after its `sync` write (④)'],

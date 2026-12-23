@@ -328,6 +328,9 @@ function sshLadder(c) {
     if (!ra0 || !ra0.tokName) return;
     try { await execFileAsync('ssh', [...hosts.sshArgs(h), '--', RC.remoteCommand(`${RC.decodeArg('t', 1)}; rm -f "$HOME/.vibespace/bin/$t"`, [ra0.tokName])], { env: hosts.sshEnv(), timeout: 15000 }); } catch { }
   };
+  // 主开发 r15710 (3): the create is refused AFTER this ladder (its record did not land, or the spawn failed) — what was laid for this start goes:
+  // its token file there, the attach's own file here
+  const takeBack = async (ra0) => { if (session._agentdCfgFile) fs.promises.unlink(session._agentdCfgFile).catch(() => { }); await dropShipped(ra0); };
   const refuseLate = async (e, ra0, script, again, base, inner0) => { if (!e || e.code !== 'remote_command_too_long') throw e; sayTooLong(e.bytes, script, again, base, inner0); await dropShipped(ra0); };
   async function terminal() {
             // locally-resolved binary paths mean nothing on the remote
@@ -357,7 +360,7 @@ function sshLadder(c) {
             spawnCwd = os.homedir(); // remote cwd rides inside the ssh command
             session.host = h.id;
             session.hostName = h.name;
-    return answer();
+    return { ...answer(), takeBack: () => takeBack(ra) };
   }
   async function chat() {
             // the keeper road's inner — ONE composition for the dry pass and the real one (as the terminal's tInner)
@@ -532,7 +535,7 @@ function sshLadder(c) {
               session.hostName = h.name;
               session._cpuNice = keeperSid ? null : (cPri ? SPRI.sshFactOf(cPri.fact) : null);   // B-460d's remainder: the keeper road's fresh start — below the ssh login (the keeper starts under it), not the agent
             }
-    return answer();
+    return { ...answer(), takeBack: () => takeBack(ra) };
   }
   return { terminal, chat };
 }

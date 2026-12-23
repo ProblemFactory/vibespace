@@ -25,13 +25,14 @@ const inputRoad = require('./input-road.js'); // B-54e3: the answers no bridge h
 const FENCE_WAIT_MS = 3000, FENCE_HELD_MAX = 4 * 1024 * 1024;   // B-cd4b: the fence's bounds (a wrapper answers within its next stdin read)
 const FENCE_WAIT_TURNS = 12;   // B-54e3: that wait in turns of this loop (setupSessionPty waitTurn): the hub's own hold is never taken for a wrapper's silence
 const FIRST_SYNC_WINDOW_MS = 5000;   // 主开发 r6682: the hub's own burst window for a conversation's first record (why 5 s: at writeSessionMeta)
+const FIRST_LAND_MS = 30 * 1000;   // 主开发 r15710 (3): how long a start waits for its record's landing (landFirstRecord); past it the start is refused by name
 const path = require('path');
 const pty = require('node-pty');
 const { spawn } = require('child_process');
 
 const { mk } = require('./lazy.js');
 
-function create({ rootDir, BUFFERS_DIR, META_DIR, DTACH_CMD, USAGE_SCANNER_PATH,
+function create({ rootDir, BUFFERS_DIR, META_DIR, SOCKETS_DIR = null, DTACH_CMD, USAGE_SCANNER_PATH,
   CLAUDE_STREAM_TYPES, _seenStreamTypes, activeSessions, engine,
   checkClaudeGoalStatus, broadcastToSession, broadcastActiveSessions,
   noteModelSeen, noteHarnessModels, recordUsageAttribution, daemonPtyShim, sbSeenFirst, getDeviceMgr,
@@ -41,11 +42,13 @@ function create({ rootDir, BUFFERS_DIR, META_DIR, DTACH_CMD, USAGE_SCANNER_PATH,
   serverNotice = null, // r3749: the person's one notice when an owed change's own tries end without a landing (server.js hands its serverNotice)
   patchClock = null, // r3302: a suite's clock for the patch chain ({ linkMs, againMs }); the hub's own: the 10 s bound and the tries below
   firstSyncWindowMs = null,   // 主开发 r6682: a suite's window for the hub's own burst rule (the hub's: FIRST_SYNC_WINDOW_MS, 5 s)
+  firstLandMs = null,   // 主开发 r15710 (3): a suite's bound for a first record's landing (the hub's: FIRST_LAND_MS, 30 s)
   getSyncStore = () => null }) {   // lane stop-refills-composer: the drafts store, read at record time (server.js builds it later); every other create() caller relies on the null default
   const hosts = mk(getHosts);
   // r6682: the hub's burst window (a suite names its own) and its clock, at create()'s head — writeSessionMeta is create()'s own, and a
   // declaration further down sits in its dead zone until the body reaches it
   let firstSyncWindow = Number.isFinite(firstSyncWindowMs) && firstSyncWindowMs >= 0 ? firstSyncWindowMs : FIRST_SYNC_WINDOW_MS, firstSyncedAt = -Infinity;
+  const startingHere = new Set();   // r15710 (3): the starts this process is making (landFirstRecord; takeAwayUnstarted judges none of them) — here for the same reason
   const exitProxyRef = mk(getExitProxy);                // verify-r2 A3-r2 / ask-a: a dead conversation's exit pairs + waiting asks end with it
   const usageHistory = mk(getUsageHistory);
   const telemetry = mk(getTelemetry);
@@ -831,7 +834,7 @@ function keptMetaCensus() {
 const recordIndex = require('./session-records.js').serve(META_DIR, {
   texts: () => [...pendingMeta, ...[...keptMeta].filter(([fp]) => !pendingMeta.has(fp))],
   has: (sock) => { const fp = path.join(META_DIR, sock + '.json'); return pendingMeta.has(fp) || keptMeta.has(fp); },
-  readOff: (sock) => readSessionMetaOff(sock),
+  readOff: (sock) => readSessionMetaOff(sock).then(async (r) => { if (r && r.m && r.m.starting) await takeAwayUnstarted(sock, r.m); return r; }),   // r15710 (3): a start the last hub did not live to make
   listed: (names) => { listedMetaDirs.add(META_DIR); for (const n of names) if (!_metaTombstones.has(n.slice(0, -5))) knownMeta.add(path.join(META_DIR, n)); },
 });
 const storeWriter = () => require('../store-writer.js').storeWriter();
@@ -1161,8 +1164,51 @@ const keptNoteJoin = (key, sid) => { try { require('./browser-kept-note.js').joi
  *  any road a later change adds. WHY 5 s: on a data folder where one sync takes about a second, the loop then spends at most a fifth of
  *  its time on first-record syncs in the worst burst, and a person's own single starts are seconds apart (each its own press). A client's
  *  bulk word is a hint that can only make a create bulk, never single. A power loss between a bulk record's first write and the writer's
- *  synced copy loses no more than the release (its write was unsynced too). FIRST_SYNC_WINDOW_MS stands at the module's head; the window
+ *  synced copy loses no more than the release (its write was unsynced too). SINCE 主开发 r15710 (3) a create's record takes neither road: it
+ *  lands off the loop before the start (landFirstRecord, below); this law holds what still writes a first record here. FIRST_SYNC_WINDOW_MS stands at the module's head; the window
  *  and its clock at create()'s head. */
+/** THE RECORD LANDS BEFORE ANYTHING OF THE CONVERSATION RUNS (B-54e3, the hub that stood still with its disk; 主开发 r15710 (3)): «nothing is
+ *  spawned before the record has landed; the start waits for the landing with a bound; a start whose record does not land in the bound is
+ *  refused by name to the person and leaves nothing behind». The release started the process and then wrote its first record HERE, synced, in
+ *  the same turn: a data folder that stood for a minute held the whole hub for that minute. Now the create (src/ws-create.js) hands the record
+ *  it knows to the store writer and waits for the disk's answer, off the loop; the process is started after it; what the start then adds is
+ *  an ordinary paced write (the file is known on the disk: that write never syncs here).
+ *  `starting` marks the record until that write: a hub that dies between the landing and the start leaves a record with nothing running, and
+ *  the next hub takes it away (takeAwayUnstarted). NOT DONE at the landing: the usage attribution and the browser key's binding (the write
+ *  after the start does both), so a refused start has bound nothing.
+ *  → { ok: true } | { ok: false, slow, code }: not in the bound (slow), or the write failed (its code); its record is taken back either way */
+async function landFirstRecord(sockName, meta) {
+  const fp = path.join(META_DIR, sockName + '.json'), W = storeWriter(), held = pendingMeta.get(fp) || keptMeta.get(fp);
+  startingHere.add(sockName);
+  sessionMetaOwnerConflict(sockName, meta, held ? JSON.parse(held) : {});   // from memory (no read on the loop)
+  pendingMeta.set(fp, JSON.stringify({ ...meta, bufferOwner: meta.bufferOwner || 'server', starting: Date.now() }));
+  metaSeq.set(fp, (metaSeq.get(fp) || 0) + 1);
+  W.dirty(fp, { name: 'session-meta.write', debounceMs: 0, rank: 0, makeDir: true, produce: (o) => metaBytes(fp, o), onWritten: (ok) => metaWritten(fp, ok) });
+  if (await W.durable(fp, { timeoutMs: landFirstRecord.boundMs })) return { ok: true, slow: false, code: null };
+  const why = W.whyNotDurable(fp) || {};
+  dropFirstRecord(sockName);
+  return { ok: false, slow: why.why === 'queued', code: why.code || null };   // r16145 (b): the writer's word — a code, else the error's name (else «an error»: its thread hands no name); never its message (the journal and the person's sentence say it)
+}
+/** a start that was refused, or failed, after its record was handed over: the record goes, its file unlinked on the writer's thread (a
+ *  write in flight lands first). An unlink the storage refuses is said, and the next hub takes the record away */
+function dropFirstRecord(sockName) {
+  startingHere.delete(sockName);
+  deleteSessionMetaNow(sockName, { off: true }).then((r) => { if (!r.removed && r.why !== 'absent') console.warn(`[session] ${sockName}: the record of a start that did not happen was not removed (${r.why}): the next start of VibeSpace takes it away`); });
+}
+/** read by the fill after the start (the index's readOff): a record still marked `starting` whose hub died before it started anything. Its
+ *  socket AND its wrapper's own files must be ABSENT by name (any other answer keeps it: something may run), no conversation holds it, and a
+ *  daemon's pipe session (no socket by nature) is left to its own road */
+async function takeAwayUnstarted(sockName, meta) {
+  const id = meta.webuiSessionId, absent = (p) => fs.promises.lstat(p).then(() => false, (e) => !!e && e.code === 'ENOENT');
+  const ours = () => startingHere.has(sockName) || [...activeSessions.values()].some((s) => s && s.sockName === sockName);
+  if (!SOCKETS_DIR || !id || meta.agentdPipe || ours()) return;
+  for (const p of [path.join(SOCKETS_DIR, sockName), path.join(BUFFERS_DIR, id + '.buf'), path.join(BUFFERS_DIR, id + '.json')]) if (!(await absent(p))) return;
+  if (ours()) return;
+  console.warn(`[session] ${sockName}: the last run of VibeSpace ended before this conversation was started: its record is taken away`);
+  dropFirstRecord(sockName);
+}
+landFirstRecord.boundMs = Number.isFinite(firstLandMs) && firstLandMs > 0 ? firstLandMs : FIRST_LAND_MS;   // the create says it to the person too
+writeSessionMeta.first = landFirstRecord; writeSessionMeta.dropFirst = dropFirstRecord;   // the create's two doors, properties: the ws ctx contract hands writeSessionMeta alone (as writeLayouts.note)
 function writeSessionMeta(sockName, meta, { durable = false, sync = false, prev = undefined, flagOnly = false, whole = false, bulk = false } = {}) {
   if (_metaTombstones.has(sockName)) return Promise.resolve(true);
   if (!durable && durablePatches.size && durablePatches.has(path.join(META_DIR, sockName + '.json'))) durable = true;   // r10118: a durable patch's write (patchSessionMeta's mark)
@@ -1184,6 +1230,8 @@ function writeSessionMeta(sockName, meta, { durable = false, sync = false, prev 
     if (!SMV.isMarked(sockName)) { const w = waitingMeta.get(fpw); waitingMeta.delete(fpw); return patchSessionMeta(sockName, w || {}); }   // r3199: it read meanwhile — the change is PATCHED off the loop (no second synchronous read)
     return Promise.resolve(false);
   }
+  if (startingHere.size) startingHere.delete(sockName);
+  if (meta && meta.starting) { meta = { ...meta }; delete meta.starting; }   // r15710 (3): the mark of a record landed before its start leaves with the first write after it
   sessionMetaOwnerConflict(sockName, meta, prev);
   // SESSION-BRAIN step 1 (design §session-brain campaign): the buffer's OWNER
   // is EXPLICIT in every session record. Today the server writes
@@ -1206,9 +1254,10 @@ function writeSessionMeta(sockName, meta, { durable = false, sync = false, prev 
   if (firstVersion) {   // its FIRST version (a socket being born — never a live socket without its meta after a kill): here, now   // only where THIS thread writes (a paced write — a file known on disk — makes no sync call)
     // B-574d (lane lg-store-writes, 主开发 r6516 / r6559): THE SYNCED REPLACE (src/fd-close.js renameSynced) — here and now as before (its
     // order and its moment unchanged: a start never loses its record). A PERSON's (or an agent's) single start: its temp SYNCED before its
-    // rename, so a power loss never leaves a born conversation with an empty or torn record held as damaged. A BULK moment — the hub's own
-    // window (r6682: a second first record inside FIRST_SYNC_WINDOW_MS, whatever road it came by: a preset, a group's start, a burst), or a
-    // client's bulk hint (a paced resume-all's create; the boot's readopt of orphans, one orphan alone too): the same door with NO sync on the
+    // rename, so a power loss never leaves a born conversation with an empty or torn record held as damaged. (主开发 r15710 (3): the CREATE's first
+    // record no longer comes here: it landed through the store writer before anything was started — landFirstRecord.) A BULK moment — the hub's own
+    // window (r6682: a second first record inside FIRST_SYNC_WINDOW_MS, whatever road it came by), or a
+    // caller's bulk word (the boot's readopt of orphans, one orphan alone too): the same door with NO sync on the
     // loop, and its synced copy enqueued on the store writer at once (written at the writer's next turn, off the loop). A write, sync or rename that fails throws as the
     // release's write did (the temp removed); a sync the file system does not do at all lands, said once (renameSynced's own law)
     const t0 = performance.now(), viaWriter = bulk || t0 - firstSyncedAt < firstSyncWindow;   // r6682: the hub's own burst rule (a client's bulk only adds)
@@ -1257,12 +1306,13 @@ function deleteSessionMeta(sockName) {
   if (SMV.isMarked(sockName)) { metaDeleteOwed.add(sockName); _metaTombstones.set(sockName, Date.now()); const f = SMV.factsOf(sockName); if (f) f.removalOwed = true; console.warn(`[session] ${sockName}: its record could not be read — kept now; its removal is done when it reads in this run (a restart before then finds it again)`); return false; }
   return deleteSessionMetaNow(sockName);
 }
-function deleteSessionMetaNow(sockName) {
+function deleteSessionMetaNow(sockName, { off = false } = {}) {   // off (r15710 (3)): the file goes on the writer's thread, never on this loop → its answer
   _metaTombstones.set(sockName, Date.now());
   if (_metaTombstones.size > 4096) _metaTombstones.delete(_metaTombstones.keys().next().value);
   const fp = path.join(META_DIR, sockName + '.json');
   recordIndex.gone(fp); pendingMeta.delete(fp); keptMeta.delete(fp); knownMeta.delete(fp); leavingMeta.delete(fp); metaSeq.set(fp, (metaSeq.get(fp) || 0) + 1 /* r10208: bumped, never reset to 0: a record read in hand before a delete never matches again */); owedPatch.delete(fp); doneOwing(fp); stalledMeta.delete(fp);   // (the patch's counter, owed keys, own tries, word and stall fact go with the file)
   try { storeWriter().forget(fp); } catch {}   // its pending write dropped; one in flight lands BEFORE the unlink, never after
+  if (off) return storeWriter().removeAfter(fp);
   try { fs.unlinkSync(fp); } catch {}
 }
 

@@ -25,6 +25,17 @@ function dialLadder(c) {
   const { hosts, path, fs, os, AGENT_BIN_DIR, EDITOR_CMD, PORT, ownerWriteRefusal, rootFactsNow, cliConfigPlanB64, serverSetting, ensureDir, NODE_CMD, agentdRemote, dialBridge } = ctx;
   let { spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd } = c;
   const answer = () => ({ spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd });
+  // 主开发 r15710 (3): the create is refused AFTER this ladder (its record did not land, or the spawn failed) — what was laid for this start goes:
+  // its bridge and the attach's own file here, its back-tunnel and its token file on the device (its link bounded, as a Terminate's)
+  const takeBack = async () => {
+    try { dialBridge.close(id); } catch { }
+    if (session._agentdCfgFile) fs.promises.unlink(session._agentdCfgFile).catch(() => { });
+    try {
+      const dm = await hosts.deviceBounded(session.host, 8000);
+      if (session._dialReversePort) await dm.reverseUnforward(session._dialReversePort);
+      await dm.runCmd('sh', ['-c', 'rm -f "$HOME/.vibespace/bin/.tok-$1"', 'sh', String(id).replace(/[^\w-]/g, '')], { timeoutMs: 10000, by: 'system:session-end' });
+    } catch (e) { console.warn(`[dial] ${id}: the start was refused and its files on machine ${session.host} were not all taken back (${(e && e.code) || 'error'})`); }
+  };
   // B-460d's remainder: the device's OWN hello — from the link that is up (connectedDevice: memory only); a cached handle a re-dial
   // left behind (the agent's self-upgrade re-exec, the moment nicePath first appears) is not linked, so the create asks the dial
   // road itself, as a session-establishing path does (deviceForDial rebuilds a stale handle, fails fast when the device is
@@ -246,7 +257,7 @@ function dialLadder(c) {
                 ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, message: `dial terminal failed: ${e.message} (is the device online?)` })); return;
               }
               // fall through to the shared pty-wrapper/dtach spawn tail
-    return answer();
+    return { ...answer(), takeBack };
   }
   async function chat() {
               // Graduation B.2/B.3: the session runs as a persistent PIPE
@@ -378,7 +389,7 @@ function dialLadder(c) {
               } catch (e) {
                 ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: `dial session failed: ${e.message} (is the device online?)` })); return;
               }
-    return answer();
+    return { ...answer(), takeBack };
   }
   return { terminal, chat };
 }

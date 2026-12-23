@@ -3960,6 +3960,9 @@ export default {
   "Not started: its folder is on {name}, which is not connected right now — start it again once it is back.": "未启动：它的文件夹在 {name} 上，而它现在没有连接 —— 等它恢复后再启动。",
   "Not started: its folder is on {name}, which is being connected right now — start it again in a moment.": "未启动：它的文件夹在 {name} 上，正在连接中 —— 稍后再启动。", // 主开发 r8170 (10) (lane nl-mounts)
   "Waiting for {name} to come up before starting — this can take up to {s} s.": "正在等待 {name} 就绪后再启动 — 最多可能需要 {s} 秒。",
+  "Not started: the conversation’s record could not be saved within {s} s because the disk is slow. Nothing is running — start it again in a moment.": "未启动：磁盘太慢，{s} 秒内没能保存这个对话的记录。没有任何东西在运行 —— 稍后再启动。",
+  "Not started: the conversation’s record could not be saved ({why}). Nothing is running.": "未启动：没能保存这个对话的记录（{why}）。没有任何东西在运行。",
+  "Saving the conversation’s record before starting. The disk is slow: this can take up to {s} s.": "启动前正在保存这个对话的记录。磁盘较慢：最多可能需要 {s} 秒。",
   "Creating the session is taking unusually long — it may still be in progress; reloading the tab abandons it": "创建会话耗时异常——它可能仍在进行中；刷新此标签页会放弃它",
   "Custom OAuth client id (optional)": "自定义 OAuth client id(可选)",
   "Dial-out removed — \"{name}\" is a plain ssh machine again": "已移除拨出连接——“{name}”恢复为普通 ssh 机器",
@@ -16735,6 +16738,7 @@ export default {
   "the server refused it without a reason": "服务器拒绝了，但没有说明原因",
   "its folder waits for the vault": "它的文件夹在等保险库",
   "its folder is on a mount that is not up": "它的文件夹所在的挂载没有就绪",
+  "the disk is slow: its record was not saved": "磁盘太慢，没能保存它的记录",
   "{w} of {n} conversations wait for the vault — while this page is open, each resumes by itself once you unlock it.": "{n} 个对话中有 {w} 个在等保险库——只要这个页面开着，解锁后它们会各自恢复。",
   "it could not be started on this page": "无法在此页面上启动",
   "it was not resumed": "没有恢复",

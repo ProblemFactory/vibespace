@@ -1809,7 +1809,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             }
             const sp = await spawnFor(h).terminal(ladderCtx({ h, shq, ...(rcmdT ? { rcmd: rcmdT } : {}) }));
             if (!sp) return; // the ladder answered the socket
-            ({ spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd } = sp);
+            ({ spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd } = sp); held.takeBack = sp.takeBack || null;
           } else if (data.hostId && hosts && sessionMode === 'chat') {
             // 2.139.0 (B-0588): codex remote chat rides the SAME keeper —
             // it's a content-agnostic byte pipe, so app-server JSON-RPC
@@ -1858,7 +1858,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             for (const fl of ta) { if (!rargs.includes(fl[0])) rargs.push(...fl); }
             const sp = await spawnFor(h).chat(ladderCtx({ h, shq, rcmd: rcmdR, rargs }));
             if (!sp) return; // the ladder answered the socket
-            ({ spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd } = sp);
+            ({ spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd } = sp); held.takeBack = sp.takeBack || null;
           }
           // SPAWN-TIME RE-RESOLVE (B-a18e) + THE CLI LOCATION LAW (lane cli-shell-truth): the pty terminal, the chat
           // wrapper and the daemon pipe all run THIS command — checked here, ONCE, for a new session AND a resume. The
@@ -1876,6 +1876,42 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             }
             cliShellPath = cliCmds.spawnPath?.(backend) || null; // the shell found it ⇒ its PATH is the spawn's base
           }
+          // 2.368.0: what this session was spawned with / prefers. undefined on
+          // _autoResume means "follow the global default" — the tri-state is
+          // deliberate so a per-session OFF survives the default being ON.
+          // the EFFECTIVE style (client pick OR the instance default): the chip
+          // must report what the session actually runs with, not just what the
+          // client asked for (a default-sourced Concise showed as "默认")
+          if (data._effOutputStyle) session._outputStyle = data._effOutputStyle;
+          if (data._ckptFacts) { session._fileCheckpointsFacts = data._ckptFacts; session._fileCheckpoints = data._ckptFacts.on === true; }   // B-437e U1: the files switch as this start set it
+          if (data.worktree) session._worktree = true;   // owner ruling 9: the tick is a per-session fact (badge + Session Properties + resume carry)
+          { const tp = toolAllowlistArgs({ backend, pick: data.tools }); if (tp.dirty) session._toolPick = tp.pick; }   // lane new-session-form: the 「可用工具」 pick as the spawn judged it (meta + resume carry)
+          if (data.autoResume !== undefined && data.autoResume !== null) session._autoResume = !!data.autoResume;
+          session._cwdRecreated = cwdRecreated; // B-7812: prompt-context tells the agent once
+          // THE RECORD LANDS BEFORE ANYTHING STARTS (主开发 r15710 (3), the hub that stood still with its disk): the record
+          // is handed to the store writer and its landing waited for, off the loop and bounded (landFirstRecord,
+          // src/server/session-stdout.js). It stands after the paired machine's ladder (whose host, bridge and tunnel it names) and before this
+          // machine's (whose writer sweep ends a process): no process of this conversation, dtach's, the daemon's or the OpenCode serve's, is
+          // started before it. Not landed ⇒ refused by name, and what this start had laid goes (handleCreate's finally: `held`)
+          const r6Wanted = !data.hostId && sessionMode === 'chat' && !!SP.localPipe
+            && serverSetting?.('agentd.localPipeSessions') === true;
+          const land = writeSessionMeta.first;   // absent in a rig whose record writer is a stub
+          if (typeof land === 'function') {
+            // said after 3 s of waiting: the page's line and its reply watchdog wait as long as the hub does (the create-waiting frame)
+            const waitSaid = (o) => { try { ws.send(JSON.stringify({ type: 'create-waiting', reqId: data.reqId, cwd, what: 'record', ...o })); } catch { } };   // from a timer: a socket that left is no crash
+            let told = false; const sayAt = setTimeout(() => { told = true; waitSaid({ ms: land.boundMs - 3000 }); }, 3000);
+            let got; try { got = await land(sockName, recordOf({ pipe: r6Wanted })); } finally { clearTimeout(sayAt); }
+            if (told) waitSaid({ done: true });
+            if (!got.ok) {
+              const key = got.slow ? i18nKey('Not started: the conversation’s record could not be saved within {s} s because the disk is slow. Nothing is running — start it again in a moment.') : i18nKey('Not started: the conversation’s record could not be saved ({why}). Nothing is running.');
+              const params = got.slow ? { s: Math.round(land.boundMs / 1000) } : { why: got.code || 'write failed' };
+              console.warn(`[session] ${id}: not started — its record did not land (${got.slow ? `${params.s} s` : params.why})`);
+              global.__vsEvent?.('spawn-record-not-saved', got.slow ? 'slow' : params.why);
+              ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'record-not-saved', slow: !!got.slow, message: key.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m)), i18n: { key, params } }));
+              return;
+            }
+            held.unstarted = () => writeSessionMeta.dropFirst(sockName);   // until something runs, a refusal below takes the record away again
+          }
           const usageEnvPairs = [];
           if (!data.hostId) await X_ENV?.ready?.();   // 主开发 r7303: a LOCAL start awaits the hub's FIRST display probe (src/x-env.js) — at most its one deadline after the hub's start, nothing once it has landed
           if (!data.hostId) {   // B-0bd4 U1: the local ladder too answers nothing once it has answered the socket (a resume refused by name)
@@ -1891,8 +1927,6 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // on their dtach path forever; only NEW creates route here, and any
           // failure falls through to the dtach spawn below (never worse).
           let r6Handle = null;
-          const r6Wanted = !session.host && sessionMode === 'chat' && !!SP.localPipe
-            && serverSetting?.('agentd.localPipeSessions') === true;
           // OPENCODE SERVE TERMINAL (S9 remainder piece (c), B-eac2): a shell
           // the OpenCode SERVE owns, bridged onto the normal ws terminal path.
           // `data.opencodePty` = "open a terminal in this OpenCode session" —
@@ -1915,6 +1949,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             }
             try {
               ocPty = await openOpencodePty({ cwd: spawnCwd, title: data.name || null });
+              // 主开发 r16145 (c): the serve's shell is open, and no window has it yet — a later step of this start that throws closes it there, and its record goes
+              const record = held.unstarted; held.unstarted = () => { try { ocPty.shim.kill(); } catch { } record?.(); };
             } catch (e) {
               // reqId is what un-hangs the client's `ws.request` — an error
               // without it leaves the window spinning with nothing to read, and
@@ -2041,12 +2077,13 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 const dm = await hosts.device(null);
                 r6Handle = await dm.openPipeSession({ sid: id, cmd: r6Argv[0], args: r6Argv.slice(1), cwd: spawnCwd, env: r6Env });
                 // kill/terminate + the step-2/3 device streams key on the daemon sid
-                session.agentdSession = true; session.keeperSid = id;
+                session.agentdSession = true; session.keeperSid = id; held.unstarted = held.takeBack = null;
               } catch (e) { console.warn('[r6] device session.open failed — dtach fallback:', e.message); r6Handle = null; }
             }
             if (!r6Handle && !ocPty) createPty = pty.spawn(DTACH_CMD, ['-c', socketPath, '-E', '-r', 'none', ...r6Argv], {
               name: 'xterm-256color', cols: data.cols || 120, rows: data.rows || 30, cwd: spawnCwd, env: r6Env,
             });
+            if (!ocPty) held.unstarted = held.takeBack = null;   // it runs: its record stays (the serve's shell: once the session holds it, below)
             // B-318f (主开发 r8919 / r8920): the HOLDER's identity, read in the spawn's own turn (its pid and start, while the hub's own child
             // is surely that process) — the end signals it FIRST by this record (src/ws-handler.js endSessionBody), never by its number alone
             if (createPty) { try { session._holderId = require('./proc-identity').identityOf(createPty.pid); } catch { session._holderId = null; } }
@@ -2081,8 +2118,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             setupSessionPty(session, id, pipePtyShim(r6Handle), { newWrapper: true });
           } else setupSessionPty(session, id, createPty, { newWrapper: true });   // (f) r6410: each spawn is a NEW wrapper process
 
-          session._cwdRecreated = cwdRecreated; // B-7812: prompt-context tells the agent once
           activeSessions.set(id, session);
+          held.unstarted = null;
           if (sessionMode === 'chat') require('./shown-clock.js').noteCreator(session, ws, Date.now());   // C2 (stage C): the creating page shows the window it opened
           // the B-f276 remainder, its read r3 (M4): a pin this create OWED may have been judged while it was still spawning (the read
           // landed in its awaits: the keeper's hook found no session holding the key) — the session takes the keeper's answer now and
@@ -2156,17 +2193,6 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               if (on === true && serverNotice && serverNotice(said.key, said.text, { level: 1, i18n: { key: said.words, params: said.params } }) > 0) helperSaidKeys.add(said.key);
             }).catch(() => { }); } catch { }   // a notice never ends a registered start (a line comment: suites strip block comments across the file)
           }
-          // 2.368.0: what this session was spawned with / prefers. undefined on
-          // _autoResume means "follow the global default" — the tri-state is
-          // deliberate so a per-session OFF survives the default being ON.
-          // the EFFECTIVE style (client pick OR the instance default): the chip
-          // must report what the session actually runs with, not just what the
-          // client asked for (a default-sourced Concise showed as "默认")
-          if (data._effOutputStyle) session._outputStyle = data._effOutputStyle;
-          if (data._ckptFacts) { session._fileCheckpointsFacts = data._ckptFacts; session._fileCheckpoints = data._ckptFacts.on === true; }   // B-437e U1: the files switch as this start set it
-          if (data.worktree) session._worktree = true;   // owner ruling 9: the tick is a per-session fact (badge + Session Properties + resume carry)
-          { const tp = toolAllowlistArgs({ backend, pick: data.tools }); if (tp.dirty) session._toolPick = tp.pick; }   // lane new-session-form: the 「可用工具」 pick as the spawn judged it (meta + resume carry)
-          if (data.autoResume !== undefined && data.autoResume !== null) session._autoResume = !!data.autoResume;
           session._spawnModel = data.model || null; // model ladder's floor (plan C) // per-session pool link key (plan C) — the id the session is registered under
           attachedSessions.add(id);
           console.log(`[session] created ${id} mode=${sessionMode} backend=${backend}${data.hostId ? ' host=' + data.hostId : ''}${session._accountId ? ' account=' + session._accountId : ''}${data.resumeId ? ' resume=' + data.resumeId : ''}`);
@@ -2201,7 +2227,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           }
 
           if (!session.host) ensureGitIdentity().catch(() => {});   // lane door-day-one-landing: a local agent's first commit has an identity (once; never over git's own)
-          writeSessionMeta(sockName, {
+          // the record as the start left it (an ordinary paced write: the file is on the disk). A DECLARATION, called above too: the landing hands
+          // the same record, before the start, less what only the start gives (its daemon's pipe, its CPU priority, an owed pin's answer)
+          function recordOf({ pipe = false } = {}) { return {
             name: session.name,
             nameExplicit: session._nameExplicit || undefined, // lane peer-card-sender: restored by boot-restore
             purpose: session._purpose || undefined, // lane door-day-one-landing: a sign-in terminal stays one after a restart
@@ -2209,7 +2237,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             spawnModel: data.model || null, // plan C model ladder's floor — survives restarts
             cpuNice: session._cpuNice || undefined, // B-460d: the CPU priority this start got — a restored session still says it
             autoResume: data.autoResume !== undefined && data.autoResume !== null ? !!data.autoResume : undefined, // lane auto-resume-bulk: the carried choice survives a restart (boot-restore reads it)
-            agentdPipe: r6Handle ? true : undefined, // R6: daemon-owned pipe session (restore re-opens it, no dtach socket exists)
+            agentdPipe: pipe ? true : undefined, // R6: daemon-owned pipe session (restore re-opens it, no dtach socket exists)
             host: session.host || null,
             hostName: session.hostName || null,
             keeperSid: session.keeperSid || null,
@@ -2328,7 +2356,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // r4099 / r4145 (4): a key handed past the kept reconcile's bound is NOT KEPT — in no record (no binding: the conversation's place
             // stays empty), and its environment pairs go with it (a restart restores no half of that browser)
             ...(spawnKeyNotKept ? { browserKey: undefined, browserKeyFor: undefined, browserEnv: undefined } : {}),
-          }, { bulk: !!(data.resume && data.bulk === true) });   // 主开发 r6559: a PACED BULK RESUME's create (src/lib/resume-pacer.js: bulk) — its first record unsynced here, its synced copy by the store writer
+          }; }
+          writeSessionMeta(sockName, recordOf({ pipe: !!r6Handle }));
 
           // Capture claudeSessionId from lock file for new (non-resume) Claude sessions.
           // LOCAL sessions only (2.156.2, trace finding): a REMOTE session's
@@ -2578,9 +2607,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
   // the resume-in-flight hold is released however the create ends (created, refused, thrown)
   return Object.assign(async function handleCreate(ws, data, attachedSessions) {
     try { require('./server/loop-counts.js').inc(data && (data.resumeId || data.resume) ? 'resumes' : 'creates'); } catch { }   // loop-day-report M5
-    const held = { release: null };
+    const held = { release: null, unstarted: null, takeBack: null };
     if (data && typeof data === 'object') { data._contextRefused = null; data._effortSaid = null; data._effortJudged = null; }   // the hub's own fields (B-6c55's block, the effort verdict write them): a client's create frame never sets them
-    try { return await createBody(ws, data, attachedSessions, held); } finally { try { held.release?.(); } catch { } try { if (data && data._startProofId) markProofStartBind?.(null, { startProofId: data._startProofId, end: true }); } catch { } }   // 主开发 r8899 (3): a reservation this create made and never bound is dropped
+    try { return await createBody(ws, data, attachedSessions, held); } finally { try { held.release?.(); } catch { } try { held.unstarted?.(); } catch { } if (held.takeBack) Promise.resolve().then(held.takeBack).catch(() => { }); try { if (data && data._startProofId) markProofStartBind?.(null, { startProofId: data._startProofId, end: true }); } catch { } }   // 主开发 r8899 (3): a reservation this create made and never bound is dropped
   }, { onClientConnected });
 }
 

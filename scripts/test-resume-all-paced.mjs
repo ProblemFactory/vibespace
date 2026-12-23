@@ -61,6 +61,7 @@ function page(install, { LM, answer = (i, m) => ({ type: 'created', sessionId: '
 }
 const progOf = (t0) => toasts(t0).filter((e) => e.dataset && e.dataset.progress === 'resume-all');
 const saidOf = (t0) => toasts(t0).filter((e) => !(e.dataset && e.dataset.progress === 'resume-all')).map(toastText);
+const LIFE = () => (globalThis.__lifeToasts ||= []);   // the lifecycle's own toasts, as the rig's stub records them
 const stopOf = (el) => ((el && el.children) || []).find((c) => /global-toast-action/.test(String(c.className || '')));
 
 const install = await loadLifecycle();
@@ -182,6 +183,20 @@ console.log('— ⑨ M4: EVERY WORD A PERSON READS IS THE PERSON\'S — an end w
   await P.lm._resumeAll(stoppedOf(3)); await tick(5);
   const line = saidOf(t0).find((x) => /could not be resumed/.test(x)) || '';
   ok(line === '2 of 3 conversations could not be resumed: Conv 1 (the server refused it without a reason), Conv 2 (it could not be started on this page)', 'a refusal with only a code, and a page error, read as sentences of ours — never «spawn_failed», «threw» or the exception\'s text', line);
+  // 主开发 r16145 (a): a refusal that names its sentence is said in the reader's words, never as the hub's English one cut at 60 characters:
+  // a record that did not reach the disk has two short sentences of its own, any other rides its key
+  const REFUSED = [{ code: 'record-not-saved', slow: true, message: 'RAW the disk is slow' }, { code: 'record-not-saved', slow: false, message: 'RAW the write failed' }, { code: 'tools-held', message: 'RAW the tools', i18n: { key: 'its folder waits for the vault', params: {} } }];
+  const named = async ({ resumePaced }) => { const at = made.length, Q = page(install, { delay: 5, answer: (i, m) => ({ type: 'error', reqId: m.reqId, ...REFUSED[i] }) }); const l0 = LIFE().length; await resumePaced(Q.app, stoppedOf(3), { extra: {} }); await tick(5); named.own = LIFE().slice(l0).map(String); return saidOf(at).find((x) => /could not be resumed/.test(x)) || ''; };
+  const OWN = ['the disk is slow: its record was not saved', 'its record could not be saved'], PS9 = fs.readFileSync(PACER, 'utf8');
+  const CUT = PS9.split('\n').filter((l) => /r\.msg\.code === 'record-not-saved'|return t\(r\.msg\.i18n\.key/.test(l)).map((l) => l + '\n');
+  const g9 = await named(await import(pathToFileURL(PACER).href)), own9 = named.own;
+  const r9 = await named(await import(pathToFileURL(M.write('src/lib/resume-pacer.js', CUT.reduce((x, l) => editAnchor(x, l, '', 'src/lib/resume-pacer.js'), PS9), 'rap-raw-words', { esm: true })).href));
+  ok(CUT.length === 2 && g9 === `3 of 3 conversations could not be resumed: Conv 1 (${OWN[0]}), Conv 2 (${OWN[1]}), Conv 3 (its folder waits for the vault)` && ['zh', 'ja'].every((l) => { const D9 = read(`src/lib/i18n-${l}.js`); return OWN.every((k) => D9.includes(`${JSON.stringify(k)}: "`)); }), 'a record that was not saved: a short sentence of its own for a slow disk and one for a write that failed, both in zh and ja; any other refusal by its own sentence\'s key', { g9, cut: CUT.length });
+  ok((r9.match(/RAW/g) || []).length === 3, 'RED (a copy without the two lines): the hub\'s own English stands in the line', r9);
+  // …and the bulk hands each one over as one of many (nothing here is `stay`, whose rows are quiet of themselves: the group button's first member
+  // is such a one): a burst of one kind is told once beside the line, another kind is never hidden by it
+  await named(await import(pathToFileURL(M.write('src/lib/resume-pacer.js', editAnchor(PS9, '  extra = { ...extra, amongMany: true };\n', '', 'src/lib/resume-pacer.js'), 'rap-not-many', { esm: true })).href)); const own9r = named.own;
+  ok(J(own9) === J([REFUSED[0].message, REFUSED[2].i18n.key]) && J(own9r) === J([REFUSED[0].message, REFUSED[1].message, REFUSED[2].i18n.key]), 'three refused in one bulk: one toast a kind beside the closing line; RED (the pace does not say «one of many»): each one again', { own9, own9r });
 }
 
 console.log('— ⑩ S1 + S2: STOP IS ANSWERED AT ONCE; THE STOPPED LINE ADDS UP');
@@ -275,6 +290,17 @@ console.log('— ⑫ B-864f: A FOLDER THAT WAITS FOR THE VAULT — never «gone�
     ok(!quotes(LS.replace("appendSystem(typed ? t('Not resumed \\u2014 this conversation was archived while it waited for the vault. The message you wrote was not sent: «{text}»', { text: typed }) : ", "appendSystem((")), 'RED control: cure 2\'s line (the message dropped unsaid) ⇒ the pin is red'); }
   const r1 = await waitsLeg(await lifeOf((x) => x.replace('        if (msg.resumesAtUnlock) {\n', '        if (false) {\n')));
   ok(r1.after === 3, 'RED control: the window that waits taken out (the .407 shape) ⇒ nothing resumes after the unlock', r1);
+  // 主开发 r16145 (a): two resumes a PERSON pressed wait for the vault, and at the unlock both are refused for the disk: each one is told
+  const NOT = 'made-up words: the record was not saved', refusedAtUnlock = async (inst) => {
+    vf.clear(); globalThis.__rapFacts = { state: 'locked' }; const l0 = LIFE().length, asked = new Set();
+    const P = page(inst, { delay: 5, answer: (i, m) => (asked.has(m.resumeId) ? { type: 'error', reqId: m.reqId, code: 'record-not-saved', message: NOT } : (asked.add(m.resumeId), locked(i, m))) });
+    for (const d of stoppedOf(2)) P.app.resumeSession(d.sessionId, d.cwd, d.name, d.opts);
+    for (let k = 0; k < 60 && P.answered < 2; k++) await tick(10); await tick(5); facts({ state: 'unlocked' });
+    for (let k = 0; k < 120 && P.answered < 4; k++) await tick(10); await tick(10);
+    return { creates: P.creates.length, told: LIFE().slice(l0).filter((x) => String(x) === NOT).length };
+  };
+  const u2 = await refusedAtUnlock(await lifeOf()), ur = await refusedAtUnlock(await lifeOf((x) => x.replace('!(quiet || amongMany)', '!(quiet || amongMany || onCreateEnd)')));
+  ok(u2.creates === 4 && u2.told === 2 && ur.creates === 4 && ur.told === 1, `two pressed resumes that waited for the vault, both refused at the unlock: each is told (${u2.told}); RED (whoever hears the create's end counts as told): ${ur.told}`, { u2, ur });
   const flood = (x) => x.replace('const turnOf = (fn) => inTurn(fn);', 'const turnOf = (fn) => fn();');
   const r2 = await waitsLeg(await lifeOf(flood));
   ok(r2.after === 6 && r2.max >= 2, 'RED control: the waits outside the lane ⇒ the unlock fires every create at once', r2);

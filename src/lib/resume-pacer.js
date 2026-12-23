@@ -13,6 +13,7 @@
 // The person sees it as it goes («Resuming 12 of 68…») and can stop it; a refusal or a failure of one is said and the rest go on.
 import { showToast } from './utils.js';
 import { t } from './i18n.js';
+import { i18nParams } from './stopped-why.js';
 
 /** B-f64b cure (主开发 11:47Z, as if a must): a row whose LIVENESS is not known yet (codex: the liveness walk has not answered —
  *  a codex the person runs in another terminal may be it) is NEVER started by anything automatic (the paced resume, the boot's
@@ -45,10 +46,12 @@ export function inTurn(fn) {
   return run;
 }
 
-/** One resume through the app's ONE door, and its create's END → Promise<{how, msg, row}>. `how`: 'created' | 'refused' |
+/** One resume of a bulk through the app's ONE door (`amongMany`: the closing line below says what was refused), and its create's END →
+ *  Promise<{how, msg, row}>. `how`: 'created' | 'refused' |
  *  'error' | 'lost' | 'closed' (createSession's onCreateEnd), 'none' (no create was sent: the conversation runs live and its
  *  row was attached, it was focused, or another resume of it is in flight), 'threw'. */
 export function resumeAndWait(app, d, extra = {}) {
+  extra = { ...extra, amongMany: true };
   return new Promise((resolve) => {
     let done = false;
     const end = (how, msg = null, row = null) => { if (!done) { done = true; resolve({ how, msg, row }); } };
@@ -72,6 +75,9 @@ function whyNotResumed(r) {
   // B-864f: a folder on a mount that waits — the page's words (the hub's sentence is long, and a person's tray is no log)
   if (r.how === 'refused' && r.msg && r.msg.code === 'vault_locked' && r.msg.cwd) return t('its folder waits for the vault');
   if (r.how === 'refused' && r.msg && r.msg.code === 'mount_down') return t('its folder is on a mount that is not up');
+  // 主开发 r16145 (a): its record did not reach the disk (src/ws-create.js) — short, for the line is cut at 60 characters
+  if (r.how === 'refused' && r.msg && r.msg.code === 'record-not-saved') return r.msg.slow ? t('the disk is slow: its record was not saved') : t('its record could not be saved');
+  if (r.how === 'refused' && r.msg && r.msg.i18n && r.msg.i18n.key) return t(r.msg.i18n.key, i18nParams(r.msg.i18n));   // any other refusal that names its sentence: in the reader's language, as its own window says it
   const hub = r.how !== 'threw' && r.msg && (r.msg.error || r.msg.message);
   if (hub) return String(hub);
   switch (r.how) {

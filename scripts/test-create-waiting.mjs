@@ -19,6 +19,13 @@
 //      mount_down refusal carries its DOOR — «Show in Remote» opens the sidebar through its one show door (`_railShow`) and asks for
 //      the mount's row until the panel has drawn it (RED: no door); the frame-before-wait order's check goes red on a copy with the
 //      order swapped
+//   ⑤ THE RECORD's WAIT (主开发 r15710 (3)): the same frame with `what: 'record'` (the hub saves the conversation's record before it starts
+//      anything, and the disk is slow) ⇒ the window's own line says that, no toast (a slow disk holds every start), and the done frame puts
+//      the line back (RED: the word not read ⇒ «Waiting for <its folder>» and a toast); two starts refused «record-not-saved» in one burst ⇒
+//      ONE toast (RED: one each). A PERSON'S PRESS IS ALWAYS ANSWERED (主开发 r16145 (a)): two chat resumes refused one after the other ⇒ one toast
+//      each (their windows turn into history; RED: the burst's clock over them ⇒ one), the bulk resume's two ⇒ one (its own line names them),
+//      two nobody pressed ⇒ one, a press that JOINS the bulk's create in flight ⇒ told (RED: the join not marked ⇒ one in all),
+//      and a start refused right behind one of another kind is said too (RED: one clock for every kind ⇒ not said)
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this suite runs on a temp home of its own before any of its code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -180,5 +187,33 @@ console.log('② the page says what the create waits for, and the watchdog waits
   ok(FOCUS.includes(MROAD) && f1 === true && mRow.seen === 1 && mRow.marks.has('need-focus') && f2 === true && hRow.seen === 1 && f3 === true && hRow2.seen === 1 && f4 === false && f2r === false,
     `the row ask: the mount's row shown and marked (${f1}), the machine's by its name (${f2}) or its host (${f3}), nothing drawn yet ⇒ ${f4} (asked again); RED (no machine road): ${f2r}`);
   ok(SBM.split("      row.dataset.mountName = m.name || '';").length === 2, 'PIN: every mount row carries its name (the door brings THAT row into view)');
+}
+
+console.log('⑤ the record\'s wait: the window\'s own line, no toast; a burst of refused starts says it once');
+{
+  const SAVING = /^Saving the conversation’s record before starting/, NOT = 'Not started: the conversation’s record could not be saved within 30 s because the disk is slow. Nothing is running — start it again in a moment.';
+  const WORD = "record = msg.what === 'record';", ONCE = " || msg.code === 'record-not-saved'";
+  const wait = async (inst) => { const t0 = life().length, P = page(inst); P.app.resumeSession('fade0000-0000-4000-8000-0000000ce655', '/made/up', 'Conv', { backend: 'claude', backendSessionId: 'fade0000-0000-4000-8000-0000000ce655' }); await tick(20); const c = P.creates[0], first = P.lines[0], fr = { type: 'create-waiting', reqId: c.m.reqId, cwd: c.m.cwd, what: 'record' };
+    c.cb({ ...fr, ms: 27000 }); const mid = String(P.lines[P.lines.length - 1]); c.o.onTimeout(); await tick(10); const toasts = said(t0); c.cb({ ...fr, done: true }); const last = P.lines[P.lines.length - 1];
+    c.cb({ type: 'created', sessionId: 'new-r15710', cwd: c.m.cwd, mode: 'chat', reqId: c.m.reqId }); return { first, mid, last, toasts }; };
+  const burst = async (inst) => { const t0 = life().length, P = page(inst); for (const n of ['Sh 1', 'Sh 2']) P.app.createSession({ cwd: '/made/up', name: n, mode: 'terminal', backend: 'shell' }); await tick(20); for (const c of P.creates) c.cb({ type: 'error', reqId: c.m.reqId, code: 'record-not-saved', message: NOT }); await tick(10); return { creates: P.creates.length, toasts: said(t0).filter((x) => x === NOT).length }; };
+  const g = await wait(install), r = await wait(await loadLifecycle(anchored(SRC, WORD, 'record = false;', 'r15710-no-word')));
+  ok(SAVING.test(g.mid) && g.toasts.length === 0 && g.last === g.first && WAITING.test(r.mid) && r.toasts.length === 1, `the line: «${g.mid.slice(0, 48)}…» with ${g.toasts.length} toasts, back to «${g.last}» at the hub's done; the 15 s watchdog inside it says nothing; RED (the word not read): «${r.mid.slice(0, 20)}…» and ${r.toasts.length} toast`, { g, r });
+  const b = await burst(install), br = await burst(await loadLifecycle(anchored(SRC, ONCE, '', 'r15710-one-each')));
+  ok(b.creates === 2 && b.toasts === 1 && br.creates === 2 && br.toasts === 2, `two new starts refused in one burst: said once (${b.toasts}); RED: one each (${br.toasts})`, { b, br });
+  // 主开发 r16145 (a): a refusal of a person's press always reaches that person
+  const refuse = async (P, code, message) => { await tick(20); const c = P.creates[P.creates.length - 1]; c.cb({ type: 'error', reqId: c.m.reqId, code, message }); await tick(10); };
+  const resumes = async (inst, more = () => ({})) => { const t0 = life().length, P = page(inst); for (const n of [6, 7]) { const id = `fade0000-0000-4000-8000-0000000ce65${n}`; P.app.resumeSession(id, '/made/up', `Conv ${n}`, { backend: 'claude', backendSessionId: id, ...more() }); await refuse(P, 'record-not-saved', NOT); } return { creates: P.creates.length, toasts: said(t0).filter((x) => x === NOT).length }; };
+  const kinds = async (inst) => { const t0 = life().length, P = page(inst); for (const [code, words] of [['tools-held', 'made-up words of the tools'], ['record-not-saved', NOT]]) { P.app.createSession({ cwd: '/made/up', name: code, mode: 'terminal', backend: 'shell' }); await refuse(P, code, words); } return said(t0).filter((x) => x === NOT || /^made-up words/.test(x)).length; };
+  const PRESS = '(!!winInfo?._joinedByPress || !(quiet || amongMany))', JOIN = 'pend._joinedByPress = true; ', CLOCK = 'at = (this._burstToastAt ??= {}), last = at[msg.code],', KEEP = 'at[msg.code] = now;';
+  const p2 = await resumes(install), pp = await resumes(install, () => ({ amongMany: true })), pu = await resumes(install, () => ({ unattended: true })), pr = await resumes(await loadLifecycle(anchored(SRC, PRESS, 'false', 'r16145-burst-over-presses')));
+  ok(p2.creates === 2 && p2.toasts === 2 && pp.creates === 2 && pp.toasts === 1 && pu.creates === 2 && pu.toasts === 1 && pr.creates === 2 && pr.toasts === 1, `two chat resumes a person pressed, refused one after the other: one toast each (${p2.toasts}); the bulk resume's: one (${pp.toasts}); two nobody pressed: one (${pu.toasts}); RED (the burst's clock over a press): ${pr.toasts}`, { p2, pp, pu, pr });
+  // the bulk resume's second is in flight when a person presses that very conversation: the press joins its create, and the refusal is that person's
+  const joined = async (inst) => { const t0 = life().length, P = page(inst), ask = (n, more = {}) => { const id = `fade0000-0000-4000-8000-0000000ce65${n}`; P.app.resumeSession(id, '/made/up', `Conv ${n}`, { backend: 'claude', backendSessionId: id, ...more }); };
+    ask(8, { amongMany: true, stay: true }); await refuse(P, 'record-not-saved', NOT); ask(9, { amongMany: true, stay: true }); await tick(20); ask(9); await refuse(P, 'record-not-saved', NOT); return { creates: P.creates.length, toasts: said(t0).filter((x) => x === NOT).length }; };
+  const j2 = await joined(install), jr = await joined(await loadLifecycle(anchored(SRC, JOIN, '', 'r16145-join-unmarked')));
+  ok(j2.creates === 2 && j2.toasts === 2 && jr.creates === 2 && jr.toasts === 1, `a press that joins the bulk resume's create in flight: its refusal is told (${j2.toasts}); RED (the join not marked): ${jr.toasts}`, { j2, jr });
+  const k2 = await kinds(install), kr = await kinds(await loadLifecycle(anchored(anchored(SRC, CLOCK, CLOCK.replace('at[msg.code]', 'at.one'), 'r16145-one-clock-read'), KEEP, 'at.one = now;', 'r16145-one-clock-kept')));
+  ok(k2 === 2 && kr === 1, `a start refused right behind one of another kind: both said (${k2}); RED (one clock for every kind): ${kr}`, { k2, kr });
 }
 report();

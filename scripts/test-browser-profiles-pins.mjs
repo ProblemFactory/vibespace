@@ -167,7 +167,10 @@ console.log('\n⑳ r5: the floor notice latches on DELIVERY · the conversation 
   // A census reads CODE: whole-line comments are blanked first (the origin
   // write's own comments spell parentheses and semicolons), and each site is
   // judged on ITS OWN argument text — up to the call's `);` — never on a
-  // fixed window that would bleed into the next producer's spread.
+  // fixed window that would bleed into the next producer's spread. A record MADE BY A FUNCTION OF THE SAME FILE (主开发 r15710 (3): the create's,
+  // landed before its start and written after it) is judged on that function's own body; a spread that only adds or drops fields of its
+  // own making (`...(x ? { … } : { … })`) carries no earlier record.
+  const OWN_FIELDS = /\.\.\.\([^()?]+\? \{[^{}]*\} : \{[^{}]*\}\)/g;
   const classifySites = (raw, file) => {
     const src = raw.replace(/^[ \t]*(\/\/|\*).*$/gm, (m) => ' '.repeat(m.length));
     const out = []; let i = 0;
@@ -177,7 +180,9 @@ console.log('\n⑳ r5: the floor notice latches on DELIVERY · the conversation 
       const at = i; i += 'writeSessionMeta('.length;
       if (/function writeSessionMeta\(/.test(line)) continue;
       const end = src.indexOf(');', at);
-      const arg = src.slice(at, end < 0 ? at + 6000 : Math.min(end + 2, at + 6000));
+      let arg = src.slice(at, end < 0 ? at + 6000 : Math.min(end + 2, at + 6000));
+      const by = /^writeSessionMeta\([\w.]+,\s*(\w+)\(/.exec(arg), def = by ? src.indexOf(`function ${by[1]}(`) : -1;
+      if (def >= 0) { const ind = /[ \t]*$/.exec(src.slice(0, def))[0], close = src.indexOf(`\n${ind}}`, def); arg = src.slice(def, close < 0 ? src.length : close).replace(OWN_FIELDS, ''); }
       out.push({ file, line: src.slice(0, at).split('\n').length, spreads: /\.\.\./.test(arg), origin: /forkSourceId:/.test(arg) });
     }
     return out;
@@ -192,6 +197,9 @@ console.log('\n⑳ r5: the floor notice latches on DELIVERY · the conversation 
   const synth = "writeSessionMeta(sock, { name: 'x', cwd: '/y' });\nwriteSessionMeta(sock, { ...(readSessionMeta(sock) || {}), name: 'x' });\n// writeSessionMeta(sock, {})\n";
   const cs = classifySites(synth, 'synthetic.js');
   ok(cs.length === 2 && cs[0].spreads === false && cs[1].spreads === true, 'the census can SEE a non-spreading writer and ignores a commented one (its own positive control)');
+  const made = (body) => classifySites(`  function recordOf(o) { return {\n    forkSourceId: 'p',\n    ${body},\n  }; }\n  const later = { ...prev };\n  writeSessionMeta(sock, recordOf({ pipe: true }));\n`, 'synthetic.js');
+  const own = made("...(gone ? { browserKey: undefined } : {})"), carries = made('...(readSessionMeta(sock) || {})');
+  ok(own.length === 1 && !own[0].spreads && own[0].origin && carries.length === 1 && carries[0].spreads, 'a record made by a function of the same file is judged on that function: fields of its own making are no earlier record, a spread of one is seen');
 }
 {
   const arSrc = read('src/agent-routes.js');

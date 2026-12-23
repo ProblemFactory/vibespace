@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // test-session-meta-synced — B-574d (主开发 r6516, lane lg-store-writes). A CONVERSATION's FIRST RECORD BY THE SYNCED REPLACE. When a
 // conversation is born, src/server/session-stdout.js writeSessionMeta writes its first record (data/session-meta/<socket>.json) here and
-// now, before the socket lives. The release wrote it by its own temp + rename with NO sync: after a power loss the record could come back
+// now, before the socket lives (主开发 r15710 (3): the CREATE's first record lands through the store writer before anything is started,
+// scripts/test-first-record-lands.mjs — this road is the boot's readopt's, and any other first write's). The release wrote it by its own temp + rename with NO sync: after a power loss the record could come back
 // empty or torn and be held as damaged (the conversation listed without its name, model or bindings until a person acts). It now writes
 // by THE SYNCED REPLACE (src/fd-close.js renameSynced): its temp synced once before its rename, at the same moment and in the same order.
 // Every later version was already the store writer's (synced on its thread).
@@ -12,10 +13,10 @@
 //   S2 a first record whose sync FAILS (EIO at the temp's fsync): a failed write, thrown as the release's own failures were; no record took
 //      the name, no temp left. RED: the release's write (no sync asked: the record takes the name)
 //   S3 a sync the file system does not do at all (ENOTSUP): the record lands, said once (renameSynced's own law)
-//   S4 (主开发 r6559) a BULK moment's first record (a paced resume-all's create, the boot's readopt of orphans): written here and now with
+//   S4 (主开发 r6559) a BULK moment's first record (the boot's readopt of orphans): written here and now with
 //      NO sync on the loop, its synced copy handed to the store writer at once. RED: the bulk not told apart (a sync on the loop)
 //   S5 THE HUB's OWN RULE by its text (主开发 r6682): one synced first record a 5 s window, a client's bulk word only adds; the roads that
-//      start many named (the paced resume says bulk; the boot's readopt; a saved preset's loop says nothing — the window folds it)
+//      start many named (the boot's readopt says bulk; a paced resume's and a saved preset's creates land their records before they start)
 //   S6 five first records in ONE turn: one sync on the loop, four synced copies handed to the store writer (RED: d31541c4d's rule)
 //   S7 five 15 ms apart inside the window: one sync. S8 a single start after a quiet time: synced at its moment (RED: all made bulk)
 //   S4's second red: the bulk without its hand-off (never handed: unsynced for ever)
@@ -25,9 +26,9 @@
 //      create()'s own: a declaration further down is in its dead zone — 119f66bb4 threw at every create(); every other leg calls after
 //      create() returned, so only this pin reads a move). REDS: the declaration moved beside writeSessionMeta; a call planted before it;
 //      the constant moved below create()
-//   S11 THE CALLERS CENSUS, parsed: every call of writeSessionMeta in server.js and src/ — exactly two hand the bulk word (the resume's
-//      create with both words, the boot's readopt), and none hands an options object the census cannot read. REDS: a third bulk caller
-//      planted, an options variable planted, the resume's create without its resume word
+//   S11 THE CALLERS CENSUS, parsed: every call of writeSessionMeta in server.js and src/ — exactly one hands the bulk word (the boot's
+//      readopt; the resume's create did until 主开发 r15710 (3)), and none hands an options object the census cannot read. REDS: a second bulk
+//      caller planted, an options variable planted, the readopt without its word
 // Run: node scripts/test-session-meta-synced.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -126,11 +127,11 @@ console.log('S5 the hub\'s own rule and the client roads, by their text (主开�
 {
   const ss = srcOf(SSP), wc = srcOf('src/ws-create.js'), br = srcOf('src/server/boot-restore.js'), lay = srcOf('src/lib/layout.js'), rp = srcOf('src/lib/resume-pacer.js');
   const rule = ss.includes(RULE) && /const FIRST_SYNC_WINDOW_MS = 5000;/.test(ss) && !/bulk === false|single: true/.test(ss);
-  const hints = /\}, \{ bulk: !!\(data\.resume && data\.bulk === true\) \}\);/.test(wc) && /mode: 'chat' \}, \{ bulk: true \}\);/.test(br);
-  // the client roads that start many conversations: the paced resume (it says bulk), and a saved preset's loop of resumes (it says
-  // nothing — the hub's window folds it: this pin names the road; test-layout-dup-storm drives the real loadPreset over its own stand-in app)
+  const hints = !/\{ bulk:/.test(wc.slice(wc.indexOf('          function recordOf('))) && /got = await land\(sockName, recordOf\(/.test(wc) && /mode: 'chat' \}, \{ bulk: true \}\);/.test(br);
+  // the client roads that start many conversations: the paced resume, and a saved preset's loop of resumes: each start's record lands by the
+  // writer before it starts, no sync on the loop whatever the client says (this pin names the roads; test-layout-dup-storm drives the real loadPreset over its own stand-in app)
   const roads = { pacedResume: /bulk: true/.test(rp), presetLoop: /this\.app\.resumeSession\(stoppedMatch\.sessionId, stoppedMatch\.cwd/.test(lay) };
-  ok(rule && hints && roads.pacedResume && roads.presetLoop, `S5 THE HUB's OWN RULE (one synced first record a 5 s window; a client's bulk only adds, never single) and the roads that start many — the paced resume (says bulk), the boot's readopt (bulk), a saved preset's loop (says nothing: the window folds it)`, { rule, hints, roads });
+  ok(rule && hints && roads.pacedResume && roads.presetLoop, `S5 THE HUB's OWN RULE (one synced first record a 5 s window; a client's bulk only adds, never single) and the roads that start many — the boot's readopt (bulk), the paced resume and a saved preset's loop (each create lands its record through the writer, before the start)`, { rule, hints, roads });
 }
 
 // ── 主开发 r6682: THE HUB KEEPS THE LAW BY ITSELF — a burst of first records makes at most ONE sync on the loop ─────────────────────────
@@ -239,21 +240,20 @@ function metaCalls(files) {
 }
 const callerVerdict = ({ calls, bad }) => {
   const bulk = calls.filter((c) => c.bulk), opaque = calls.filter((c) => c.opaque);
-  const resume = bulk.filter((c) => c.f === 'src/ws-create.js' && c.text === '{ bulk: !!(data.resume && data.bulk === true) }').length;
   const readopt = bulk.filter((c) => c.f === 'src/server/boot-restore.js' && c.text === '{ bulk: true }').length;
-  return { ok: bad.length === 0 && calls.length > bulk.length && bulk.length === 2 && resume === 1 && readopt === 1 && opaque.length === 0, calls: calls.length, bulk: bulk.map((c) => `${c.f}:${c.line} ${c.text}`), opaque: opaque.map((c) => `${c.f}:${c.line} ${c.text}`), bad };
+  return { ok: bad.length === 0 && calls.length > bulk.length && bulk.length === 1 && readopt === 1 && opaque.length === 0, calls: calls.length, bulk: bulk.map((c) => `${c.f}:${c.line} ${c.text}`), opaque: opaque.map((c) => `${c.f}:${c.line} ${c.text}`), bad };
 };
 console.log('S11 the callers census: who hands the bulk word');
 {
   const rels = ['server.js', ...fs.readdirSync(path.join(REPO, 'src'), { recursive: true }).map((f) => 'src/' + String(f).split(path.sep).join('/')).filter((f) => /\.(c|m)?js$/.test(f) && fs.statSync(path.join(REPO, f)).isFile())];
   const files = rels.map((f) => [f, srcOf(f)]);
   const tip = callerVerdict(metaCalls(files));
-  ok(tip.ok, `S11 THE CALLERS CENSUS (parsed, ${rels.length} files): ${tip.calls} calls of writeSessionMeta; exactly two hand the bulk word — ${tip.bulk.join(' · ')}; none hands an options object the census cannot read (${tip.opaque.length})`, tip);
+  ok(tip.ok, `S11 THE CALLERS CENSUS (parsed, ${rels.length} files): ${tip.calls} calls of writeSessionMeta; exactly one hands the bulk word — ${tip.bulk.join(' · ')}; none hands an options object the census cannot read (${tip.opaque.length})`, tip);
   const plant = (f, edit) => files.map(([g, text]) => [g, g === f ? edit(text) : text]);
-  const third = callerVerdict(metaCalls(plant('src/server/conversation-ops.js', (t) => t + '\nfunction plantedStart(sock, rec) { return writeSessionMeta(sock, rec, { bulk: true }); }\n')));
+  const second = callerVerdict(metaCalls(plant('src/server/conversation-ops.js', (t) => t + '\nfunction plantedStart(sock, rec) { return writeSessionMeta(sock, rec, { bulk: true }); }\n')));
   const optVar = callerVerdict(metaCalls(plant('src/server/conversation-ops.js', (t) => t + '\nfunction plantedForward(sock, rec, o) { return deps.writeSessionMeta(sock, rec, o); }\n')));
-  const noResume = callerVerdict(metaCalls(plant('src/ws-create.js', (t) => anchored(t, '{ bulk: !!(data.resume && data.bulk === true) }', '{ bulk: !!(data.bulk === true) }', 'S11 the resume word'))));
-  ok(!third.ok && third.bulk.length === 3 && !optVar.ok && optVar.opaque.length === 1 && !noResume.ok, `S11 RED CONTROLS (planted texts): a third caller handing bulk (${third.bulk.length} bulk callers), a forwarded options variable (${optVar.opaque.length} unread), the resume's create without its resume word (${noResume.ok ? 'missed' : 'caught'})`, { third: third.bulk, optVar: optVar.opaque });
+  const noWord = callerVerdict(metaCalls(plant('src/server/boot-restore.js', (t) => anchored(t, "mode: 'chat' }, { bulk: true });", "mode: 'chat' });", 'S11 the readopt word'))));
+  ok(!second.ok && second.bulk.length === 2 && !optVar.ok && optVar.opaque.length === 1 && !noWord.ok, `S11 RED CONTROLS (planted texts): a second caller handing bulk (${second.bulk.length} bulk callers), a forwarded options variable (${optVar.opaque.length} unread), the readopt without its word (${noWord.ok ? 'missed' : 'caught'})`, { second: second.bulk, optVar: optVar.opaque });
 }
 
 report();

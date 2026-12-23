@@ -3960,6 +3960,9 @@ export default {
   "Not started: its folder is on {name}, which is not connected right now — start it again once it is back.": "開始していません：フォルダーは {name} 上にあり、いまは接続されていません — 戻ったらもう一度開始してください。",
   "Not started: its folder is on {name}, which is being connected right now — start it again in a moment.": "開始されませんでした：フォルダーは {name} 上にあり、いま接続中です —— 少ししてから、もう一度開始してください。", // 主开发 r8170 (10) (lane nl-mounts)
   "Waiting for {name} to come up before starting — this can take up to {s} s.": "{name} の準備ができるのを待ってから開始します — 最大 {s} 秒かかることがあります。",
+  "Not started: the conversation’s record could not be saved within {s} s because the disk is slow. Nothing is running — start it again in a moment.": "開始していません：ディスクが遅く、{s} 秒以内にこの会話の記録を保存できませんでした。何も動いていません。少し待ってからもう一度開始してください。",
+  "Not started: the conversation’s record could not be saved ({why}). Nothing is running.": "開始していません：この会話の記録を保存できませんでした（{why}）。何も動いていません。",
+  "Saving the conversation’s record before starting. The disk is slow: this can take up to {s} s.": "開始する前に、この会話の記録を保存しています。ディスクが遅いため、最大 {s} 秒かかることがあります。",
   "Creating the session is taking unusually long — it may still be in progress; reloading the tab abandons it": "セッションの作成に時間がかかっています——まだ進行中の可能性があります。タブを再読み込みすると中断されます",
   "Custom OAuth client id (optional)": "カスタム OAuth client id(任意)",
   "Dial-out removed — \"{name}\" is a plain ssh machine again": "発信接続を削除しました——「{name}」は通常の ssh マシンに戻りました",
@@ -16734,6 +16737,7 @@ export default {
   "the server refused it without a reason": "サーバーが拒否しましたが、理由は示されませんでした",
   "its folder waits for the vault": "フォルダーが保管庫の解除を待っています",
   "its folder is on a mount that is not up": "フォルダーのマウントが準備できていません",
+  "the disk is slow: its record was not saved": "ディスクが遅く、記録を保存できませんでした",
   "{w} of {n} conversations wait for the vault — while this page is open, each resumes by itself once you unlock it.": "{n} 件中 {w} 件の会話が保管庫を待っています — このページを開いている間は、解除するとそれぞれ自動で再開します。",
   "it could not be started on this page": "このページでは開始できませんでした",
   "it was not resumed": "再開されませんでした",

@@ -181,7 +181,7 @@ console.log('— §6c every kill door is declared: an actor marked before the ki
     // the 2.369.221 integration — lane global-search's ORCH joins its index worker at process exit the same way (its own close bound; its re-raise is the exit hook's since .284)
     // the 2.369.237 integration — lane daemon-orphan-end's end-daemon op and lane fork-flag-server-side's fork proof
     'src/browser-serve.js': [2, "not a conversation: a machine's browser daemon with no browser, ended by pid+starttime when the hub asks (end-daemon, daemon-orphan-end)"],
-    'src/ws-create.js': [1, "actor fork-resumed-parent: a pending fork's own CLI holding its parent's id, SIGKILLed before its first turn (B-8b7b)"],
+    'src/ws-create.js': [2, "actor fork-resumed-parent: a pending fork's own CLI holding its parent's id, SIGKILLed before its first turn (B-8b7b); and the shell an OpenCode start had opened when a later step of that start threw (主开发 r16145 (c)): no session holds it yet, so no exit is judged"],
     // the 2.369.252 integration — lane machine-app-crop's window watch on a paired Windows / macOS machine
     'src/machine-window.js': [1, "device: the window look's child (window-track's PowerShell follow loop, run by the daemon; a Mac's look is its screen helper's facts — no child here, lane mac-window-list-helper) — ended when the watch stops or its first look never answers (machine-app-crop)"],
     // the 2.369.256 integration — lane app-display-portal's own session bus for a sandboxed app (startPortalBus)

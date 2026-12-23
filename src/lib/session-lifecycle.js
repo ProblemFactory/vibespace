@@ -122,7 +122,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return null;
   },
 
-  createSession({ cwd, name, model, permission, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, extraTaskBinds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, bulk = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null }) {
+  createSession({ cwd, name, model, permission, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, extraTaskBinds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null }) {
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act — the press a road hands on (r558), else NOW; nobody on this page started it: the page's start
     const createArgs = arguments[0] || {}; // B-864f: the create as it was asked — a window that waits for the vault replays it whole
     try { track('event', `session-create:${backend || 'claude'}:${mode || 'default'}`); } catch {}
@@ -333,9 +333,10 @@ export function installSessionLifecycle(App, ctx = {}) {
         if (watchToast) { try { watchToast.remove(); } catch { } watchToast = null; }   // its read (2): a frame AFTER the watchdog spoke replaces its words
         waitsUntil = Date.now() + (Number(msg.ms) > 0 ? Math.min(Number(msg.ms), 600000) : 45000);   // EVERY frame moves it (a re-sent create waits again); at most 10 min (a timer past 2^31 ms fires at once)
         if (spoke || movedTimer) movedWatchdog();   // …and the watchdog watches the new wait: a hub that dies in it is still said (the 15 s timer fires once)
-        const words = t('Waiting for {name} to come up before starting — this can take up to {s} s.', { name: msg.waitsFor || msg.cwd || '', s: Math.max(1, Math.round((waitsUntil - Date.now()) / 1000)) });
+        const s = Math.max(1, Math.round((waitsUntil - Date.now()) / 1000)), record = msg.what === 'record';   // 主开发 r15710 (3): the hub saves the conversation's record before it starts anything, and the disk is slow
+        const words = record ? t('Saving the conversation’s record before starting. The disk is slow: this can take up to {s} s.', { s }) : t('Waiting for {name} to come up before starting — this can take up to {s} s.', { name: msg.waitsFor || msg.cwd || '', s });
         try { pending.set(words); } catch { }   // the window's own line says it for the whole wait (a toast is gone in seconds)
-        if (!waitSaid) { waitSaid = true; showToast(words, { type: 'info' }); }
+        if (!waitSaid && !record) { waitSaid = true; showToast(words, { type: 'info' }); }   // a slow disk is one wait for every start: the window's own line, no toast each
         return false;
       }
       // an error that names NO request (ws-create's «Failed to spawn session» / «Unknown host»): it may be this create's end — the
@@ -507,8 +508,16 @@ export function installSessionLifecycle(App, ctx = {}) {
         }
         // lane cli-shell-truth: a CLI the person's login shell cannot find is said in a DIALOG (what was asked, where it
         // looked, the two doors) — never a toast alone; the failed-RESUME rescue below stays exactly as it is
-        // r11208 S3: the agent tools' landing refused a start — ONE toast for a burst of refused starts (a resume-all after a restart), not one each
-        if (msg.code === 'tools-landing' || msg.code === 'tools-held') { const now = Date.now(); if (!this._toolsToastAt || now - this._toolsToastAt > 30000) { this._toolsToastAt = now; showToast(text, { type: 'error' }); } }
+        // r11208 S3: the agent tools' landing refused a start — ONE toast for a burst of refused starts (a resume-all after a restart), not one each.
+        // 主开发 r16145 (a): A REFUSAL OF A PERSON'S PRESS ALWAYS REACHES THAT PERSON. The burst's clock is one per code (one refusal never hides
+        // another kind). It holds a toast back for a start that is no chat resume (new, fork, terminal: its window keeps the sentence), for one of many that one act started
+        // (`amongMany`: the bulk resume, resume-pacer.js — its closing line names the first of them and counts the rest) and for a resume nobody
+        // pressed (`quiet`). A chat RESUME a person pressed has none of these — its window turns into the conversation's history — so each one
+        // is said: the one replayed at the vault's unlock too, and the one a press JOINED while it was in flight
+        if (msg.code === 'tools-landing' || msg.code === 'tools-held' || msg.code === 'record-not-saved') {
+          const now = Date.now(), at = (this._burstToastAt ??= {}), last = at[msg.code], pressed = sessionMode === 'chat' && !!resumeId && !fork && (!!winInfo?._joinedByPress || !(quiet || amongMany));
+          if (pressed || last === undefined || now - last > 30000) { at[msg.code] = now; showToast(text, { type: 'error' }); }
+        }
         else if (msg.code === 'cli-missing') { try { openCliMissingDialog(this, msg); } catch { showToast(text, { type: 'error' }); } }
         // B-ce65 (its read, 4): a refusal names its DOOR — the sidebar opens on its Remote tab at the row of the mount that is down
         else if (msg.code === 'mount_down' && msg.waitsFor && !msg.held) showToast(text, { type: 'error', action: { label: t('Show in Remote'), run: () => this._openMountsAt(msg.waitsFor) } });
@@ -1484,7 +1493,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       message: t('VibeSpace has not finished checking whether this conversation is running in another terminal. Resuming it now could start a second agent on the same conversation.'),
       confirmText: t('Resume anyway') });
   },
-  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, statesAccount = false, landed = false, modelKept = false, bulk = false, unknownOk = false, openAt = null, goOn = null } = {}) {
+  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, statesAccount = false, landed = false, modelKept = false, bulk = false, amongMany = false, unknownOk = false, openAt = null, goOn = null } = {}) {
     const shown = this.wm.activeWindowId; // the window the person is in, before anything here moves the focus (r4 N3)
     this._closeSidebarOnMobile();
     const targetBackendId = backendSessionId || sessionId;
@@ -1495,7 +1504,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const pend = this._pendingResumeWin(backend, targetBackendId);
     if (pend) {
       this._markResume(pend.id);
-      if (!stay && !unattended) { this.wm.revealWindow?.(pend.id, {}); showToast(t('Still resuming this conversation — its window is waiting for the session to start')); } // the join is SAID (r4 N2)
+      if (!stay && !unattended) { pend._joinedByPress = true; this.wm.revealWindow?.(pend.id, {}); showToast(t('Still resuming this conversation — its window is waiting for the session to start')); } // the join is SAID (r4 N2)
       return { row: pend.id, desk: pend._desktopId || null, pending: true };
     }
     // B-f64b cure (主开发 11:47Z, as if a must): A ROW WHOSE LIVENESS IS NOT KNOWN YET IS NEVER STARTED UNASKED — a codex the person
@@ -1655,6 +1664,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       onCreateResult,
       onCreateEnd, // lane resume-all-paced: the bulk resume waits for this create's END before the next one
       bulk, // lane resume-all-paced L3: a bulk resume's create — its first attach reads its history in the hub's bulk line, behind a person's windows
+      amongMany, // 主开发 r16145 (a): one of many that one act started — a refusal of it stands in that act's closing line
       initialMessage, // lane door-signin-card: the chat's «Send my message again» re-sends the waiting turn on resume
     });
     if (row) {
