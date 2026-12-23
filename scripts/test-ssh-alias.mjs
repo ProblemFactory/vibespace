@@ -126,7 +126,7 @@ console.log('③b B-2ca0 follow-up: resolveAlias answers by its own timer');
 console.log('④ the add route asks, never takes it from the body');
 {
   const R = read('src/server/exit-routes.js');
-  const iDel = R.indexOf('delete b.viaConfig;'), iAsk = R.indexOf('const a = await hosts.resolveAlias(b.host).catch(() => null);'), iV = R.indexOf("const v = require('../hosts.js').configVerdict(a, b, require('os').homedir());"), iAdd = R.indexOf('const id = hosts.add({ ...b, replaces: old ? old.id : null });');
+  const iDel = R.indexOf('delete b.viaConfig;'), iAsk = R.indexOf('const a = await hosts.resolveAlias(b.host).catch(() => null);'), iV = R.indexOf("const v = require('../hosts.js').configVerdict(a, b, require('os').homedir());"), iAdd = R.indexOf('const id = await hosts.addWithKey({ ...b, replaces: old ? old.id : null });');
   ok(iDel > 0 && iDel < iAsk && iAsk < iV && iV < iAdd && R.includes('delete b.sshConfig;') && R.includes('if (v.refuse) throw Object.assign(new Error(v.refuse), v.code ? { code: v.code } : {});') && R.includes('b.user = v.user; b.port = v.port; if (v.viaConfig) { b.viaConfig = true; b.sshConfig = v.sshConfig; }'),
     '④ POST /api/hosts drops a body\'s viaConfig / sshConfig, THEN asks resolveAlias, takes the pure verdict (②b), THEN adds (in that order)');
 }

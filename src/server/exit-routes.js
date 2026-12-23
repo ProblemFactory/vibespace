@@ -296,6 +296,9 @@ app.post('/api/hub-acts/asks/:askId', async (req, res) => {
   catch (e) { cookieFail(res, e); }
 });
 setTimeout(() => { Promise.resolve().then(() => hosts.sweepJsonlCache()).catch(() => {}); }, 60000); // orphaned/stale remote-transcript cache (off the loop: r15331 (3))
+setTimeout(() => { try { hosts.sweepKeyFiles(); } catch {} }, 60000);   // 主开发 r15780 (ii): a private key a stop left behind (src/ssh-key-files.js; it never rejects)
+// …and a key file goes only while no STORAGE row names it (an SFTP storage made from a machine takes its key path); null = cannot tell: it stays
+hosts.keyNamedElsewhere = (file) => { const M = getMounts?.(); return M && typeof M.namesKeyFile === 'function' ? M.namesKeyFile(file) : null; };
 hosts.onReadAgain = () => bcastAll({ type: 'hosts-updated' });   // the B-f276 remainder (its read r1, S1): a held hosts.json read again — every page draws its machines again
 const sshKey = require('../ssh-key'); // passphrase-protected private-key import
 const { RemoteFs } = require('../remote-fs');
@@ -309,7 +312,7 @@ app.get('/api/hosts', (req, res) => {
 });
 app.post('/api/hosts', async (req, res) => {
   // A pasted key may be passphrase-protected: unlock it HERE (ssh-keygen -p,
-  // src/ssh-key.js) and hand hosts.add() plaintext — add() must stay sync.
+  // src/ssh-key.js) and hand hosts.addWithKey() plaintext: the key lands on the disk, then the machine is listed (主开发 r15780).
   // The passphrase is used for that one exec and is never stored, logged, or
   // put in argv; it exists only in this request body and the child's env.
   const b = { ...(req.body || {}) };
@@ -341,7 +344,7 @@ app.post('/api/hosts', async (req, res) => {
       if (v.refuse) throw Object.assign(new Error(v.refuse), v.code ? { code: v.code } : {});   // B-2ca0 follow-up: a port refusal carries its code (the page words it)
       b.user = v.user; b.port = v.port; if (v.viaConfig) { b.viaConfig = true; b.sshConfig = v.sshConfig; }
     }
-    const id = hosts.add({ ...b, replaces: old ? old.id : null });
+    const id = await hosts.addWithKey({ ...b, replaces: old ? old.id : null });
     if (old) { try { await removeHost(old); } catch (e) { console.warn('[hosts] the replaced machine stays — its removal failed:', e && e.message); } }   // the add stands
     bcastAll({ type: 'hosts-updated' });
     if (await notDurable(res)) return;   // B-48a4 cure
@@ -363,7 +366,7 @@ app.get('/api/hosts/:id/public-key', async (req, res) => {
 });
 app.post('/api/hosts/key', async (req, res) => {
   try { res.json({ success: true, key: await hosts.generateKey() }); }
-  catch (e) { res.status(400).json({ error: e.message }); }
+  catch (e) { res.status(400).json({ error: e.message, code: e.code }); }
 });
 // device-update unit 3 (主开发 r14890): THE OWNER's PRESS — one try now of one machine's agent update (hosts.updateAgentNow → the
 // manager's tryUpdateNow). THE person's door (personVerdict: any bearer ⇒ human_only, not this instance's page ⇒ cross_site): a press

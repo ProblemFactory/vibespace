@@ -214,7 +214,7 @@ ok(same(real.keySource, ['file', 'app']), '⑥ a key file of the hub the person 
   ok(same(v, [{ ok: true }, { ok: false, code: 'key-file-encrypted' }, { ok: false, code: 'key-file-unusable' }, { ok: false, code: 'key-file-open' }, { ok: false, code: 'key-file-unusable' }, { ok: false, code: 'key-file-encrypted' }]),
     '⑥ its read: keyFileVerdict (one bounded ssh-keygen -y child, the public half only) — a usable key passes; a key with a passphrase is key-file-encrypted (BatchMode never types one); not a key is key-file-unusable; a key others can read is key-file-open (ssh refuses it too); the words of the PATH never decide («passphrase-free/…»), and a short path is never cut out of ssh-keygen\'s own words («pass»)', v);
   const R = read('src/server/exit-routes.js');
-  const iK = R.indexOf('const kv = await hosts.keyFileVerdict(b.keyPath);'), iAsk = R.indexOf('const a = await hosts.resolveAlias(b.host)'), iAdd = R.indexOf('const id = hosts.add({ ...b, replaces');
+  const iK = R.indexOf('const kv = await hosts.keyFileVerdict(b.keyPath);'), iAsk = R.indexOf('const a = await hosts.resolveAlias(b.host)'), iAdd = R.indexOf('const id = await hosts.addWithKey({ ...b, replaces');
   ok(iK > 0 && iK < iAsk && iAsk < iAdd && R.includes("String(b.keyPath) !== hosts.keyInfo().path") && R.includes("if (!kv.ok) throw Object.assign(new Error(") && R.includes('{ code: kv.code }'),
     '⑥ its read: POST /api/hosts asks keyFileVerdict for a key file the person named (not VibeSpace\'s own key, not a pasted key) and refuses by code BEFORE it adds');
   const hm = world(6), j = hm.get(hm.add({ name: 'j', user: 'u', host: 'h.example.com', jump: 'me@bastion.example.com' })), p0 = hm.get(hm.add({ name: 'p', user: 'u', host: 'h.example.com' }));

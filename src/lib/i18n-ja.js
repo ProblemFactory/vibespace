@@ -3256,6 +3256,8 @@ export default {
   "VibeSpace cannot read its paired machines right now — nothing was paired or changed. Try again in a few minutes (it reads them again by itself).": "VibeSpace はいまペアリング済みのマシンを読み込めません — 何もペアリング・変更されていません。数分後にもう一度お試しください（自動で再読み込みします）。",
   "VibeSpace cannot read the machines’ mounts right now — nothing was changed. Try again in a few minutes (it reads them again by itself).": "VibeSpace はいまマシンのマウントを読み込めません — 何も変更されていません。数分後にもう一度お試しください（自動で再読み込みします）。",
   "Your machines were not imported — VibeSpace cannot read its paired machines right now. Import them again in a few minutes.": "マシンはインポートされていません — VibeSpace はいまペアリング済みのマシンを読み込めません。数分後にもう一度インポートしてください。",
+  "Your machines were not imported — this server could not save their private keys, so nothing about your machines changed. Check its disk, then import them again.": "マシンはインポートされていません — このサーバーが秘密鍵を保存できなかったため、マシンは何も変わっていません。ディスクを確認してから、もう一度インポートしてください。",
+  "Storage that signs in with one of those machines' keys was not imported either — importing the file again brings both.": "これらのマシンの鍵でサインインするストレージもインポートされていません — もう一度このファイルをインポートすると、両方が取り込まれます。",
   "VibeSpace was stopping — nothing of this import was applied. Import it again once VibeSpace is back.": "VibeSpace は停止中でした — このインポートの内容は何も適用されていません。VibeSpace が戻ったらもう一度インポートしてください。",   // B-574d, the import doors (主开发 r13005): an import still waiting its turn when the hub stopped
   "VibeSpace was stopping before this import finished. Already applied: {applied}. Import the same file again once VibeSpace is back.": "このインポートが終わる前に VibeSpace の停止が始まりました。適用済み：{applied}。VibeSpace が戻ったら同じファイルをもう一度インポートしてください。",   // 主开发 r13320 (3), r13322 (a): the import doors' follow
   "Another import is still being applied — nothing of this one was applied. Import again once that one has finished.": "別のインポートを適用中です — このインポートの内容は何も適用されていません。そちらが終わったらもう一度インポートしてください。",   // 主开发 r13320 (4): the import doors' follow
@@ -3795,6 +3797,8 @@ export default {
   'This does not look like a private key — check that you copied the whole file, including the BEGIN and END lines.': '秘密鍵ではないようです — BEGIN と END の行を含め、ファイル全体をコピーしたか確認してください。',
   'PuTTY .ppk keys cannot be used by OpenSSH. Convert it first: puttygen key.ppk -O private-openssh-new -o key.pem': 'PuTTY の .ppk キーは OpenSSH では使えません。先に変換してください: puttygen key.ppk -O private-openssh-new -o key.pem',
   'This key format is not supported — export it in OpenSSH format.': 'このキー形式はサポートされていません — OpenSSH 形式でエクスポートしてください。',
+  'This server could not save the key, so the machine was not added. Check its disk, then try again.': 'このサーバーがキーを保存できなかったため、マシンは追加されていません。ディスクを確認してから、もう一度お試しください。',
+  'VibeSpace already has a private key on this server, but its public half (id_ed25519.pub) is missing. Nothing was made or overwritten. Put that file back, or move the private key away, then try again.': 'VibeSpace の秘密鍵はこのサーバーに既にありますが、その公開鍵（id_ed25519.pub）が見つかりません。何も作成も上書きもしていません。公開鍵ファイルを元に戻すか、秘密鍵を別の場所へ移してから、もう一度お試しください。',
   'ssh-keygen is not available on this server, so a passphrase-protected key cannot be unlocked here. Remove its passphrase on your own machine first: ssh-keygen -p -N "" -f <keyfile>': 'このサーバーには ssh-keygen がないため、パスフレーズ付きのキーを解錠できません。先にご自身のマシンでパスフレーズを外してください: ssh-keygen -p -N "" -f <keyfile>',
   'Could not unlock the key on this server. Remove its passphrase on your own machine first: ssh-keygen -p -N "" -f <keyfile>': 'このサーバーでキーを解錠できませんでした。先にご自身のマシンでパスフレーズを外してください: ssh-keygen -p -N "" -f <keyfile>',
   'Key import cancelled': 'キーのインポートをキャンセルしました',

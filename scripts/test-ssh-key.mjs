@@ -147,17 +147,21 @@ try {
   const leaked = tmpDirs().filter((f) => !before.includes(f));
   ok('no vs-key-* temp dirs survive', leaked.length === 0, leaked.join(','));
 
-  // ── 9. hosts.add() belt ─────────────────────────────────────────────────
-  console.log('\n[9] hosts.add() — the belt for callers that skip the route');
+  // ── 9. hosts.addWithKey() belt ────────────────────────────────────────────────
+  console.log('\n[9] hosts.addWithKey() — the belt for callers that skip the route');
   const hm = new HostManager({ dataDir: DATA });
   const sshDir = path.join(DATA, 'ssh');
+  const keysIn = (d) => (fs.existsSync(d) ? fs.readdirSync(d).filter((f) => f.endsWith('.key')).length : 0);   // the key files (a landing's note goes a moment after the list is on disk)
   let e3 = null;
-  try { hm.add({ name: 'enc', user: 'u', host: 'h', privateKey: read('ed_enc') }); } catch (e) { e3 = e; }
+  try { await hm.addWithKey({ name: 'enc', user: 'u', host: 'h', privateKey: read('ed_enc') }); } catch (e) { e3 = e; }
   eq('encrypted key refused', e3 && e3.code, 'key-encrypted');
   ok('…and NO key file was written', !fs.existsSync(sshDir) || fs.readdirSync(sshDir).length === 0,
     fs.existsSync(sshDir) ? fs.readdirSync(sshDir).join(',') : '');
 
-  const id = hm.add({ name: 'good', user: 'u', host: 'h', privateKey: r1.body });
+  // the door that writes no key takes none (主开发 r15780): a machine is never listed before its key is on the disk
+  let eB = null; try { hm.add({ name: 'belt', user: 'u', host: 'h', privateKey: r1.body }); } catch (e) { eB = e; }
+  ok('add() refuses a key by name: nothing listed, nothing written', !!eB && verdictOf(eB.code === 'key-not-landed') && hm.list().length === 0 && keysIn(sshDir) === 0);
+  const id = await hm.addWithKey({ name: 'good', user: 'u', host: 'h', privateKey: r1.body });
   const rec = hm.get(id);
   ok('unlocked key stored', !!rec.keyPath && verdictOf(fs.existsSync(rec.keyPath)));
   eq('mode 0600', (fs.statSync(rec.keyPath).mode & 0o777).toString(8), '600');
@@ -171,11 +175,11 @@ try {
   })()));
 
   // name collision must not orphan a key file (old order wrote-then-threw)
-  const filesBefore = fs.readdirSync(sshDir).length;
+  const filesBefore = keysIn(sshDir);
   let e4 = null;
-  try { hm.add({ name: 'good', user: 'u', host: 'h2', privateKey: r5.body }); } catch (e) { e4 = e; }
+  try { await hm.addWithKey({ name: 'good', user: 'u', host: 'h2', privateKey: r5.body }); } catch (e) { e4 = e; }
   ok('duplicate name rejected', !!e4 && verdictOf(/exists/.test(e4.message)));
-  eq('…with no orphaned key file', fs.readdirSync(sshDir).length, filesBefore);
+  eq('…with no orphaned key file', keysIn(sshDir), filesBefore);
 
   // ── 10. the passphrase is nowhere on disk ───────────────────────────────
   console.log('\n[10] passphrase never persisted');
@@ -225,7 +229,8 @@ try {
   const DATA2 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-keydata2-'));
   try {
     const hm2 = new HostManager({ dataDir: DATA2 });
-    const res = hm2.importBundle({
+    const imp = async (b) => hm2.importBundle(b, await hm2.landBundle(b));   // the import route's order (src/routes/persistence.js): the keys land, then the list
+    const res = await imp({
       hosts: [{ id: 'host-aaa', name: 'boxA', user: 'u', host: 'h', port: 22, keyPath: path.join(DATA2, 'ssh', 'host-aaa.key'), keySource: 'imported' }],
       keys: { 'host-aaa': read('ed_enc') },
     });
@@ -234,11 +239,12 @@ try {
     ok('no encrypted key written', !fs.existsSync(path.join(DATA2, 'ssh', 'host-aaa.key')));
     eq('keySource downgraded', hm2.get('host-aaa').keySource, 'default');
     eq('keyPath cleared', hm2.get('host-aaa').keyPath, null);
-    const res2 = hm2.importBundle({
+    const res2 = await imp({
       hosts: [{ id: 'host-bbb', name: 'boxB', user: 'u', host: 'h', port: 22, keyPath: path.join(DATA2, 'ssh', 'host-bbb.key'), keySource: 'imported' }],
       keys: { 'host-bbb': plain },
     });
     ok('plain key still imports with no warning', res2.warnings.length === 0 && verdictOf(fs.existsSync(path.join(DATA2, 'ssh', 'host-bbb.key'))));
+    await Promise.all([res.after, res2.after]);   // what follows the lists: off the loop, before the folder goes
   } finally { fs.rmSync(DATA2, { recursive: true, force: true }); }
 } finally {
   cleanup();

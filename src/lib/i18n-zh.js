@@ -3256,6 +3256,8 @@ export default {
   "VibeSpace cannot read its paired machines right now — nothing was paired or changed. Try again in a few minutes (it reads them again by itself).": "VibeSpace 暂时读不到已配对的机器 — 没有配对或更改任何东西。几分钟后再试（它会自己再读一次）。",
   "VibeSpace cannot read the machines’ mounts right now — nothing was changed. Try again in a few minutes (it reads them again by itself).": "VibeSpace 暂时读不到机器上的挂载 — 没有更改任何东西。几分钟后再试（它会自己再读一次）。",
   "Your machines were not imported — VibeSpace cannot read its paired machines right now. Import them again in a few minutes.": "你的机器没有导入 — VibeSpace 暂时读不到已配对的机器。几分钟后再导入一次。",
+  "Your machines were not imported — this server could not save their private keys, so nothing about your machines changed. Check its disk, then import them again.": "你的机器没有导入 — 这台服务器没能保存它们的私钥，你的机器没有任何改动。检查它的磁盘后再导入一次。",
+  "Storage that signs in with one of those machines' keys was not imported either — importing the file again brings both.": "用这些机器的密钥登录的存储这次也没有导入 — 再导入一次这个文件，两者都会导入。",
   "VibeSpace was stopping — nothing of this import was applied. Import it again once VibeSpace is back.": "VibeSpace 当时正在停止 — 这次导入的内容都没有应用。等 VibeSpace 恢复后再导入一次。",   // B-574d, the import doors (主开发 r13005): an import still waiting its turn when the hub stopped
   "VibeSpace was stopping before this import finished. Already applied: {applied}. Import the same file again once VibeSpace is back.": "这次导入完成之前，VibeSpace 已开始停止。已经应用的：{applied}。等 VibeSpace 恢复后再导入一次同一个文件。",   // 主开发 r13320 (3), r13322 (a): the import doors' follow
   "Another import is still being applied — nothing of this one was applied. Import again once that one has finished.": "另一个导入还在应用中 — 这次导入的内容都没有应用。等那个导入完成后再导入一次。",   // 主开发 r13320 (4): the import doors' follow
@@ -3795,6 +3797,8 @@ export default {
   'This does not look like a private key — check that you copied the whole file, including the BEGIN and END lines.': '这看起来不像私钥——请确认整份文件都已复制，包括 BEGIN 和 END 行。',
   'PuTTY .ppk keys cannot be used by OpenSSH. Convert it first: puttygen key.ppk -O private-openssh-new -o key.pem': 'OpenSSH 无法使用 PuTTY 的 .ppk 密钥。请先转换：puttygen key.ppk -O private-openssh-new -o key.pem',
   'This key format is not supported — export it in OpenSSH format.': '不支持该密钥格式——请导出为 OpenSSH 格式。',
+  'This server could not save the key, so the machine was not added. Check its disk, then try again.': '这台服务器没能保存这个密钥，所以没有添加机器。检查它的磁盘后再试一次。',
+  'VibeSpace already has a private key on this server, but its public half (id_ed25519.pub) is missing. Nothing was made or overwritten. Put that file back, or move the private key away, then try again.': 'VibeSpace 在这台服务器上已经有一个私钥，但它的公钥文件（id_ed25519.pub）不见了。没有生成也没有覆盖任何文件。把公钥文件放回去，或者把私钥移走，然后再试一次。',
   'ssh-keygen is not available on this server, so a passphrase-protected key cannot be unlocked here. Remove its passphrase on your own machine first: ssh-keygen -p -N "" -f <keyfile>': '此服务器上没有 ssh-keygen，无法解锁带口令的密钥。请先在你自己的机器上去掉口令：ssh-keygen -p -N "" -f <keyfile>',
   'Could not unlock the key on this server. Remove its passphrase on your own machine first: ssh-keygen -p -N "" -f <keyfile>': '无法在此服务器上解锁该密钥。请先在你自己的机器上去掉口令：ssh-keygen -p -N "" -f <keyfile>',
   'Key import cancelled': '已取消导入密钥',

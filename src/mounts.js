@@ -804,6 +804,14 @@ class MountManager {
   unreadWords() { return this._hold.words(); }
   /** a lift from torn bytes in this run: the copy's base name (the Storage section says where the old bytes are) — null when none */
   tornCopy() { const t = this._hold.torn(); return t ? t.copy : null; }
+  /** 主开发 r15780: does a storage row log in with this PRIVATE KEY FILE? (an SFTP storage made from a machine takes the machine's key path)
+   *  Asked before a machine's key file goes (src/hosts.js _keyNamed), by the file's own NAME: a row made before the data folder moved spells
+   *  another path to it. → true | false | null = a list held, or started empty over torn bytes, cannot tell */
+  namesKeyFile(file) {
+    const name = path.basename(String(file));
+    if ((this._state.mounts || []).some((m) => m && typeof m.keyPath === 'string' && path.basename(m.keyPath) === name)) return true;
+    return this.unreadWords() || this.tornCopy() ? null : false;
+  }
 
   _save({ now = false, why = 'the storage change' } = {}) {
     if (!this._hold.writable('a storage change')) return;   // held: nothing is written over the file

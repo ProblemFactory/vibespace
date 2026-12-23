@@ -165,6 +165,7 @@ const { pidAliveShellFn } = require('./cli-identity');
 const PI = require('./proc-identity.js'), PE = require('./server/page-end.js');   // B-55ac: an end pressed on a page names the process, not its number alone
 // lane lg-remote-hardening (B-7f0b, q-042 D6): a machine's ssh host-key pin — its file, its options, its refusal by name
 const HK = require('./host-keys.js');
+const KF = require('./ssh-key-files.js');   // 主开发 r15780: the machines' key files on the disk — how one lands, how one goes, what a stop left
 
 /** B-5e0d: THE USAGE BEARER LAW at the host rungs (kb-design-lessons §9 addendum 2.369.361; the local ladder's usageBearerOk):
  *  only the CLI's own login token — a refresh token beside it — is handed to the usage read. A long-lived token (none beside it,
@@ -1142,14 +1143,29 @@ class HostManager {
       this._save();
       return id;
     }
+    if (privateKey && String(privateKey).trim()) throw Object.assign(new Error('a pasted key lands on the disk before its machine is listed — addWithKey()'), { code: 'key-not-landed' });   // the belt: this door writes no key
+    return this._listNew(this._newSshRecord({ name, user, host, port, keyPath, replaces, viaConfig, sshConfig, jump }));
+  }
+
+  /** a machine judged by _newSshRecord joins the list, in one turn with that judgement (add, addWithKey) → its id */
+  _listNew(rec) {
+    this._refuseIfUnread('adding a machine');   // held meanwhile (addWithKey waited for its key)
+    this._state.hosts.push(rec); this._noteAdded(rec.id);
+    this._dropFormerName(rec.name, rec.id);   // the rename's follow G3: the name has a holder now
+    this._save();
+    return rec.id;
+  }
+
+  /** ONE ssh machine's record, judged whole (every refusal is thrown here, nothing is written). `landed` = { id, file }: the key of this
+   *  very machine, on the disk already (addWithKey) */
+  _newSshRecord({ name, user, host, port, keyPath, replaces = null, viaConfig = false, sshConfig = null, jump = null }, landed = null) {
     // B-2ca0: the record's words judged by THE verdict the config import asks too (follow-up, 主开发 19:23Z)
     const refusal = sshRecordRefusal({ host, user, viaConfig, jump });
     if (refusal) throw refusal;
     const po = sshPortOf(port, viaConfig);
     if (po.refuse) throw po.refuse;
     const jv = jumpVerdict(jump);
-    const id = 'host-' + crypto.randomBytes(4).toString('hex');
-    const hasKeyText = !!(privateKey && String(privateKey).trim());
+    const id = landed ? landed.id : 'host-' + crypto.randomBytes(4).toString('hex');
     const rec = {
       id,
       name: String(name || host).slice(0, 60),
@@ -1162,7 +1178,7 @@ class HostManager {
       // was labeled 'using VibeSpace key'): imported = user pasted/uploaded it;
       // app = the VibeSpace-generated key; default = the system's ssh keys.
       // B-2ca0 commit 2: file = a key file of the hub the person named (a pasted block's IdentityFile) — not VibeSpace's own key
-      keySource: hasKeyText ? 'imported' : (keyPath ? (String(keyPath) === path.join(this._sshDir, 'id_ed25519') ? 'app' : 'file') : 'default'),
+      keySource: landed ? 'imported' : (keyPath ? (String(keyPath) === path.join(this._sshDir, 'id_ed25519') ? 'app' : 'file') : 'default'),
       createdAt: Date.now(),
     };
     // Name collision is checked BEFORE any file write — the old order wrote
@@ -1174,34 +1190,64 @@ class HostManager {
     // a name holding a hidden / direction character, a slash, a back slash or a tilde came in here) and compares TAKEN folded, without case
     { const bad = MN.nameRefusal(rec.name); if (bad && bad.code !== 'host-name-long') throw Object.assign(new Error(bad.words), { code: bad.code }); }   // (past 60: cut, as ever)
     if (MN.takenBy(rec.name, this._state.hosts, replaces)) throw Object.assign(new Error('A host with that name exists'), { code: 'host-name-taken' });
-    // Pasted/uploaded private key → stored per-host under data/ssh, 0600.
-    // add() stays SYNCHRONOUS (setDialToken calls it and immediately does
-    // findByDeviceId on the result), so it cannot run the ssh-keygen unlock —
-    // the /api/hosts route decrypts first via src/ssh-key.js and hands us
-    // plaintext. This is the BELT for any caller that skips the route:
-    // BatchMode ssh can never prompt, so a still-encrypted key is refused
-    // rather than stored as a key that will only fail at connect time with a
-    // bare "Permission denied (publickey)".
-    if (hasKeyText) {
-      const body = String(privateKey).replace(/\r\n/g, '\n').trim() + '\n';
-      const info = classifyPrivateKey(body);
-      if (!info.usable) throw new Error('Not a valid private key (missing BEGIN PRIVATE KEY header)');
-      if (info.encrypted) {
-        const e = new Error('Key is passphrase-protected — supply its passphrase so it can be unlocked at import');
-        e.code = 'key-encrypted';
-        throw e;
-      }
-      fs.mkdirSync(this._sshDir, { recursive: true, mode: 0o700 });
-      const kp = path.join(this._sshDir, `${id}.key`);
-      fs.writeFileSync(kp, body, { mode: 0o600 });
-      rec.keyPath = kp;
-    } else if (keyPath) {
-      rec.keyPath = String(keyPath);
-    }
-    this._state.hosts.push(rec); this._noteAdded(rec.id);
-    this._dropFormerName(rec.name, rec.id);   // the rename's follow G3: the name has a holder now
-    this._save();
-    return rec.id;
+    if (landed) rec.keyPath = landed.file;   // addWithKey: this very machine's key, on the disk already
+    else if (keyPath) rec.keyPath = String(keyPath);
+    return rec;
+  }
+
+  /** A MACHINE WITH A PASTED KEY (主开发 r15780): judged whole, then the key LANDS (src/ssh-key-files.js: closed to others from its first byte,
+   *  off the loop), then the machine is judged once more and listed in ONE turn. Refused there (its name was taken meanwhile, the list is
+   *  held) ⇒ the key goes again. The POST /api/hosts route unlocks a protected key first (src/ssh-key.js: ssh in BatchMode never asks) and hands
+   *  plain text; the BELT for a caller that skips it: a key still locked is refused, never kept to fail at every connection.
+   *  → the machine's id | throws as add() does, or key-not-written (the disk refused the key: nothing is listed, nothing stays) */
+  async addWithKey({ privateKey, ...args }) {
+    if (args.transport === 'dial' || !(privateKey && String(privateKey).trim())) return this.add(args);
+    this._refuseIfUnread('adding a machine');
+    const judged = this._newSshRecord(args);   // every refusal BEFORE a file is made
+    const text = String(privateKey).replace(/\r\n/g, '\n').trim() + '\n', info = classifyPrivateKey(text);
+    if (!info.usable) throw new Error('Not a valid private key (missing BEGIN PRIVATE KEY header)');
+    if (info.encrypted) throw Object.assign(new Error('Key is passphrase-protected — supply its passphrase so it can be unlocked at import'), { code: 'key-encrypted' });
+    const l = await this._keys().land([{ id: judged.id, text }]);
+    let id = null;
+    try { id = this._listNew(this._newSshRecord(args, { id: judged.id, file: l.paths.get(judged.id) })); } catch (e) { await l.undo(); throw e; }
+    this._settleKeys(l);
+    return id;
+  }
+
+  /** the disk's side of the machines' keys, and whether a record of ANY store names a file (a storage row takes a machine's key path as its
+   *  own: src/mounts.js namesKeyFile). By the file's own NAME (round 533: a record made before the data folder moved spells another path to it);
+   *  → true | false | null = a list that cannot be read cannot tell */
+  _keys() { return this.__keys || (this.__keys = new KF.KeyFiles({ dir: this._sshDir, named: (f) => this._keyNamed(f), owed: () => this._sweepKeysLater() })); }
+  _keyNamed(file) {
+    if (this._state.hosts.some((h) => h && KF.namesKey(h.keyPath, file))) return true;
+    if (this._unread) return null;
+    return typeof this.keyNamedElsewhere === 'function' ? this.keyNamedElsewhere(file) : false;
+  }
+  /** a landing's note goes once hosts.json, which names its keys, is on disk; not there yet ⇒ the sweep settles it by the list. → true = on disk */
+  async _settleKeys(l) {
+    let on = false; try { on = await this.persisted(); } catch { }
+    if (on) await l.settle(); else { l.leave(); this._sweepKeysLater(); }
+    return on;
+  }
+  _sweepKeysLater() {
+    if (this._keySweepT) return;
+    this._keySweepT = setTimeout(() => { this._keySweepT = null; this.sweepKeyFiles(); }, KF.NOTE_YOUNG_MS + 1000);
+    this._keySweepT.unref?.();
+  }
+  /** WHAT A STOP LEFT OF THE KEYS (r15780 (ii)): asked a minute after a start (exit-routes), again ten minutes on while something is owed. The list
+   *  and the removed machines are taken BEFORE the disk is asked: what they say is on it then, and a machine removed since keeps its key until
+   *  that removal lands (remove()). Nothing while hosts.json is held. → the counts | null (asked again) */
+  async sweepKeyFiles() {
+    try {
+      const listed = new Map(this._state.hosts.filter(Boolean).map((h) => [String(h.id), typeof h.keyPath === 'string' ? h.keyPath : null])), gone = new Set(Array.isArray(this._state.removedIds) ? this._state.removedIds : []);
+      if (this._unread || !(await this.persisted())) { this._sweepKeysLater(); return null; }
+      const r = await this._keys().sweep({ listed, removed: (id) => gone.has(id), copied: (id) => this.namedByCopy(id) });
+      if (r.gone) console.log(`[ssh-key] ${r.gone} key file(s) that no machine uses were removed`);
+      if (r.strays && this._keyStrays !== r.strays) console.warn(`[ssh-key] ${r.strays} key file(s) in data/ssh stay: this list does not know their machines, or names their key by a path of another folder`);
+      this._keyStrays = r.strays;
+      if (r.owed) this._sweepKeysLater();
+      return r;
+    } catch (e) { console.warn(`[ssh-key] the key folder could not be looked through (${(e && e.code) || 'error'}) — again in ten minutes`); this._sweepKeysLater(); return null; }
   }
 
   /** THE MACHINE RENAME's DOOR (主开发 r11346 U2): ONE act of the store's one writer, the same for an ssh machine and a paired one.
@@ -1262,9 +1308,10 @@ class HostManager {
     // stores' teardown only once hosts.json carries the removal: unlinked first, a restart before the save landed brought the record back
     // without its key. → a promise of that teardown (never rejects; false = the record came BACK — an import, a restore — nothing of it goes)
     return this._whenRemovalLands(id).then((landed) => {
-      if (!landed) { console.warn(`[hosts] ${id} is back in the machines list before its removal reached hosts.json — its key file, its transcript cache and the sign-ins kept for it stay`); return false; }
-      if (uploadedKey) { try { fs.unlinkSync(uploadedKey); } catch {} }
-      try { HK.writePinFile(this._sshDir, { id }); } catch { } // lane lg-remote-hardening: its host-key pin goes (an unpinned record has no file)
+      if (!landed) { this._sweepKeysLater(); console.warn(`[hosts] ${id} is back in the machines list before its removal reached hosts.json — its key file, its transcript cache and the sign-ins kept for it stay`); return false; }
+      // r15780: by that file's OWN name (a machine an import brought back meanwhile has its own key), off the loop; one a storage row logs in with stays
+      const ownFiles = [this._pinFile(id).catch(() => { })];   // lane lg-remote-hardening: its host-key pin goes (an unpinned record has no file)
+      if (uploadedKey) ownFiles.push(this._keys().drop(uploadedKey).then((went) => { if (!went) this._sweepKeysLater(); }));
       try { this.onHostKeyPinned?.(h); this.onHostKeyPinned?.(h, 'device', { notice: true }); } catch { } // …and its host-key items (never an urgent item about a machine that is gone)
       try { this.onHostRemoved?.(h); } catch { }   // B-a824 follow (主开发 r12972 (d)): its upgrade notice goes with it (src/server/device-alerts.js settleRemoved)
       try { this.onAgentUpgrade?.('removed', { hostKey: id, deviceId: h.deviceId || null }); } catch { }   // device-update unit 3 (round 396 M1): its «could not update» item and its update records go with it (src/server/device-upgrade-watch.js removed)
@@ -1280,7 +1327,7 @@ class HostManager {
       try { const W = this._W(), base = path.join(this.dataDir, 'remote-jsonl', id) + path.sep, until = Date.now() + CACHE_LAND_MS;
         for (const st of (typeof W.stats === 'function' ? W.stats() : [])) if (st && typeof st.file === 'string' && st.file.startsWith(base)) { this._letCacheGo(W, st.file); if (st.inflight && typeof W.durable === 'function') inFlight.push(this._cacheLanded(W, st.file, until)); }   // forget FIRST (it answers every waiter at once), then wait for the in-flight write's landing
       } catch { }
-      return Promise.all(inFlight).then(async () => {
+      return Promise.all([...ownFiles, ...inFlight]).then(async () => {
         this._removed(id);   // before the folder's own removal, which waits on the disk now: whoever hears of the removal hears it as early as before
         try { await fs.promises.rm(path.join(this.dataDir, 'remote-jsonl', id), { recursive: true, force: true }); } catch { }   // r15331 (3): OFF THE LOOP — a machine's cache is a file a conversation, up to 64 MB each (one that will not go is the next start's sweep's)
         return true;
@@ -1336,31 +1383,24 @@ class HostManager {
   exportBundle() {
     const keys = {};
     for (const h of this._state.hosts) {
-      if (h.keyPath && h.keyPath.startsWith(this._sshDir)) {
-        try { keys[h.id] = fs.readFileSync(h.keyPath, 'utf-8'); } catch {}
-      }
+      // a machine's own key is read in THIS folder, by the file's name: a record made before the data folder moved spells another path to it, and that path is never asked (r16304: it may not answer)
+      const own = KF.keyMachine(h.keyPath) === h.id ? path.join(this._sshDir, path.basename(h.keyPath)) : h.keyPath && h.keyPath.startsWith(this._sshDir) ? h.keyPath : null;
+      if (own) { try { keys[h.id] = fs.readFileSync(own, 'utf-8'); } catch {} }
     }
     return { hosts: this._state.hosts, keys };
   }
 
-  /** Import a host bundle — records REPLACE, uploaded keys rewritten (0600).
-   *  Returns {warnings} — a passphrase-protected key in the bundle is SKIPPED
-   *  (we can't prompt for its passphrase during an unattended import, and
-   *  writing it would produce a host that only fails at connect time); the
-   *  caller surfaces the reason in the import result. */
-  importBundle(bundle) {
-    // remainder of B-f276: a held hosts.json takes no change — its read r1 (S3): SAID in the import's own answer, never a throw
-    // inside the import route (Express answered its default 503 page, the rest of the import half-applied)
-    if (this._unread) return { warnings: [`the machines were not imported — ${this.unreadWords()}`], skipped: true, code: 'hosts-unread' };   // the code: the page words it
-    const warnings = [];
-    if (!bundle || !Array.isArray(bundle.hosts)) return { warnings };
-    fs.mkdirSync(this._sshDir, { recursive: true, mode: 0o700 });
-    const hosts = [];
+  /** WHAT A BUNDLE BRINGS, judged record by record against this hub as it stands; nothing is written and nothing is listed. → { hosts: the records
+   *  taken, keys: [{ id, text, was, from, rec }] the keys to land, moved: [{ rec, from }] the records whose key is another file here than the
+   *  bundle's path says, warnings } — asked before the keys land and again in the import's own turn */
+  _judgeBundle(bundle) {
+    const warnings = [], hosts = [], keys = [], moved = [];
+    const keyTextOf = (h) => { const t = bundle.keys && bundle.keys[h.id]; return typeof t === 'string' && t.trim() && typeof h.keyPath === 'string' && path.isAbsolute(h.keyPath) ? t : null; };
     for (const h of bundle.hosts) {
       const rec = { ...h };
       if (rec.sshConfig) delete rec.sshConfig;   // B-2ca0: what ANOTHER hub's ssh config resolved is not this hub's (the SFTP road reads it)
       // its read (follow-up): the record's ID names its key file (<ssh dir>/<id>.key) and caches — only the shape this hub makes
-      if (!/^host-[A-Za-z0-9_-]+$/.test(String(rec.id || ''))) { warnings.push(`${rec.name || 'a record'}: skipped — its id is not one this hub makes`); continue; }
+      if (typeof rec.id !== 'string' || !/^host-[A-Za-z0-9_-]+$/.test(rec.id)) { warnings.push(`${rec.name || 'a record'}: skipped — its id is not one this hub makes`); continue; }
       // the machine rename's second follow (主开发 r11573 H1, the MUST): a bundle's record is an EXISTING record, never a new name — a name
       // THE rule now refuses (a control / hidden / direction character, a slash, a back slash, a tilde — names the older add took) is
       // imported WHOLE with its name unchanged (usable and renamable, as such a record already in this hub's store), and SAID once, by
@@ -1379,7 +1419,7 @@ class HostManager {
         // (THE verdict), its port (the add's rule) and its key path; one that fails is skipped by name, never carried to an argv
         const refusal = sshRecordRefusal({ host: rec.host, user: rec.user, viaConfig: !!rec.viaConfig, jump: rec.jump });
         const po = sshPortOf(rec.port, !!rec.viaConfig);
-        const ownKey = !!(bundle.keys && bundle.keys[h.id] && typeof rec.keyPath === 'string' && rec.keyPath.startsWith(this._sshDir));   // rewritten below
+        const ownKey = !!keyTextOf(h) || (typeof rec.keyPath === 'string' && rec.keyPath.startsWith(this._sshDir));   // its path is replaced below
         const badKey = rec.keyPath != null && (typeof rec.keyPath !== 'string' || CONTROL_RE.test(rec.keyPath) || (!ownKey && !PLAIN_KEY_PATH.test(rec.keyPath)));
         const why = refusal ? refusal.message : po.refuse ? po.refuse.message : badKey ? (typeof rec.keyPath === 'string' && CONTROL_RE.test(rec.keyPath) ? 'its key path holds a control character' : 'its key path is not an absolute path') : null;
         if (why) { warnings.push(`${rec.name || h.id}: skipped — ${why}`); continue; }
@@ -1388,10 +1428,6 @@ class HostManager {
         rec.port = po.port; rec.host = String(rec.host); rec.user = String(rec.user || '');
         if (rec.dialRoot != null && !dialRootOk(rec.dialRoot)) { warnings.push(`${rec.name || h.id}: its install folder is not one this hub writes — dropped (no remote teardown)`); delete rec.dialRoot; }
       }
-      // lane grants-unify: a bundle from before the unify asks each time under `exit.run.ask` — carried to `exit.ask` (the
-      // field the reader reads) so an import never runs without asking what used to ask; its lists ride `bundle.grants`
-      // (or are mapped from those records) through the exit manager's importLists — never read from here
-      if (rec.exit && typeof rec.exit === 'object' && !Array.isArray(rec.exit) && rec.exit.ask === undefined && rec.exit.run && rec.exit.run.ask === true) rec.exit = { ...rec.exit, ask: true };
       // A bundle from a pre-2.160.0 instance carries dial records WITHOUT the
       // token hash (it lived in dial-tokens.json, never exported) — a wholesale
       // replace would lock every paired device out. Keep the hash we have.
@@ -1399,26 +1435,62 @@ class HostManager {
         const cur = this.findByDeviceId(rec.deviceId);
         if (cur?.dialTokenHash) rec.dialTokenHash = cur.dialTokenHash;
       }
-      const keyText = bundle.keys?.[h.id];
-      if (keyText && h.keyPath && h.keyPath.startsWith(this._sshDir)) {
-        if (classifyPrivateKey(keyText).encrypted) {
-          // Don't write a key ssh can never use non-interactively.
-          rec.keyPath = null;
-          rec.keySource = 'default';
-          warnings.push(`${rec.name || h.id}: key skipped (passphrase-protected — re-import it in Remote → Add machine)`);
-        } else {
-          // rebase the key under THIS instance's ssh dir
-          const kp = path.join(this._sshDir, `${h.id}.key`);
-          fs.writeFileSync(kp, keyText, { mode: 0o600 });
-          rec.keyPath = kp;
-        }
-      } else if (h.keyPath && h.keyPath.startsWith(this._sshDir)) {
-        rec.keyPath = null; // key text missing — fall back to ~/.ssh
+      // a key's TEXT is what says the machine had its own (exportBundle carries only those): the path is the hub's that wrote the bundle — another
+      // computer's data folder too (the release compared it with this one's, so a move to a new computer left every such machine without its key)
+      const keyText = keyTextOf(h), standing = this._ownKeyOf(rec.id);
+      if (keyText) {
+        const info = classifyPrivateKey(keyText);
+        rec.keyPath = standing;   // the landed file's path takes its place (importBundle); a key that is skipped leaves the one this machine has here
+        // Don't write a key ssh can never use non-interactively.
+        if (info.usable && !info.encrypted) keys.push({ id: rec.id, text: keyText, was: standing || h.keyPath, from: h.keyPath, rec });   // `was`: the name to take again (the same bytes there, or nothing)
+        else warnings.push(`${rec.name || h.id}: key skipped (${info.encrypted ? 'passphrase-protected' : 'not a private key ssh can use'} — re-import it in Remote → Add machine)`);
+      } else if (typeof h.keyPath === 'string' && (h.keyPath.startsWith(this._sshDir) || (standing && KF.keyMachine(h.keyPath) === rec.id))) {   // (its own key's name, whatever folder)
+        rec.keyPath = standing; // key text missing — the key this machine has here, else fall back to ~/.ssh
       }
-      // B-2ca0 follow-up: the KEY SOURCE is the add's own derivation from what this hub now holds — never the bundle's word
-      if (rec.transport !== 'dial') rec.keySource = rec.keyPath ? (rec.keyPath === path.join(this._sshDir, 'id_ed25519') ? 'app' : String(rec.keyPath).startsWith(this._sshDir) ? 'imported' : 'file') : 'default';
+      if (keyText || rec.keyPath !== h.keyPath) moved.push({ rec, from: h.keyPath });
       hosts.push(rec);
     }
+    return { hosts, keys, moved, warnings };
+  }
+  /** the key file machine `id` has of this hub (a file of data/ssh by its name; the record's own path to it, however it spells the folder) | null */
+  _ownKeyOf(id) { const cur = this._state.hosts.find((x) => x && x.id === id); return cur && KF.keyMachine(cur.keyPath) === id ? cur.keyPath : null; }
+
+  /** AN IMPORT's KEYS LAND FIRST (主开发 r15780 (iv)), all of them or none, before the import's one turn: the keys of the machines this bundle's
+   *  judge takes. The host-key pins with them: a file holds the coming record's keys BESIDE the standing one's, so a dial at that moment meets
+   *  its own key under either. The caller hands the answer to importBundle(bundle, landed) in its own turn, or `undo()` puts the disk back
+   *  as it was. → { paths: Map(id → file), settle, undo } | null (nothing to land, or importBundle says why) | throws key-not-written (the disk
+   *  refused one: every key of it is gone again and the list stands as it was) */
+  async landBundle(bundle) {
+    if (this._unread || !bundle || !Array.isArray(bundle.hosts)) return null;
+    const { hosts, keys } = this._judgeBundle(bundle), ids = [...new Set(hosts.map((r) => r.id))];
+    const l = await this._keys().land([...new Map(keys.map(({ id, text, was }) => [id, { id, text, was }])).values()]);
+    await Promise.all(hosts.map((r) => this._pinFile(r.id, r).catch(() => { })));   // one that fails is written again, and said, after the list
+    return { ...l, undo: async () => { await l.undo(); await Promise.all(ids.map((id) => this._pinFile(id).catch(() => { }))); } };
+  }
+
+  /** Import a host bundle — records REPLACE, the uploaded keys the ones `landed` (landBundle) put on the disk before this turn; nothing here
+   *  writes a file. Returns {warnings, after} — `after` = a promise (never rejects) of what follows the list: { on: hosts.json is on disk,
+   *  warnings } once the pin files are exact, and the keys no record names any more are gone. A passphrase-protected key in the bundle is SKIPPED
+   *  (we can't prompt for its passphrase during an unattended import, and
+   *  writing it would produce a host that only fails at connect time); the
+   *  caller surfaces the reason in the import result. */
+  importBundle(bundle, landed = null) {
+    // remainder of B-f276: a held hosts.json takes no change — its read r1 (S3): SAID in the import's own answer, never a throw
+    // inside the import route (Express answered its default 503 page, the rest of the import half-applied)
+    if (this._unread) return { warnings: [`the machines were not imported — ${this.unreadWords()}`], skipped: true, code: 'hosts-unread' };   // the code: the page words it
+    if (!bundle || !Array.isArray(bundle.hosts)) return { warnings: [] };
+    const { hosts, keys, moved, warnings } = this._judgeBundle(bundle);
+    // lane grants-unify: a bundle from before the unify asks each time under `exit.run.ask` — carried to `exit.ask` (the
+    // field the reader reads) so an import never runs without asking what used to ask; its lists ride `bundle.grants`
+    // (or are mapped from those records) through the exit manager's importLists — never read from here
+    for (const rec of hosts) if (rec.exit && typeof rec.exit === 'object' && !Array.isArray(rec.exit) && rec.exit.ask === undefined && rec.exit.run && rec.exit.run.ask === true) rec.exit = { ...rec.exit, ask: true };
+    for (const { id, rec } of keys) {
+      const file = landed && landed.paths.get(id);
+      if (file) rec.keyPath = file; else warnings.push(`${rec.name || id}: its key was not saved — import the machines again`);   // (a caller that landed none)
+    }
+    const keyPaths = new Map(); for (const { rec, from } of moved) if (rec.keyPath && from !== rec.keyPath && from !== path.join(this._sshDir, 'id_ed25519')) keyPaths.set(from, rec.keyPath);   // the bundle's path of a key → the file it is HERE (the import's storage rows follow it; this hub's own key stays where it is)
+    // B-2ca0 follow-up: the KEY SOURCE is the add's own derivation from what this hub now holds — never the bundle's word
+    for (const rec of hosts) if (rec.transport !== 'dial') rec.keySource = rec.keyPath ? (rec.keyPath === path.join(this._sshDir, 'id_ed25519') ? 'app' : String(rec.keyPath).startsWith(this._sshDir) || rec.keyPath === this._ownKeyOf(rec.id) ? 'imported' : 'file') : 'default';
     const before = Array.isArray(this._state.hosts) ? this._state.hosts : [];
     this._state.hosts = hosts;
     for (const r of hosts) this._dropFormerName(r.name, r.id);   // its follow G3: a name a machine holds is no other's former name
@@ -1430,20 +1502,46 @@ class HostManager {
     { const now = new Set(hosts.map((r) => r && String(r.id))); for (const old of before) if (old && !now.has(String(old.id))) this._noteRemoved(old.id); for (const id of now) this._noteAdded(id); }
     this._save();
     this._reachChanged('import'); // verify-r3 A-r3a: an import can narrow a machine's lists or drop the machine — on the line after the save (test-exit-proxy A-r3a); the pin files and the items below follow it
-    for (const r of hosts) { try { HK.writePinFile(this._sshDir, r); } catch (e) { warnings.push(`${r.name || r.id}: its host-key pin file was not written (${e.message})`); } } // lane lg-remote-hardening
-    // 主开发's verdict of 2026-11-18: a machine the import DROPS is a removal — its pin file goes and its host-key items are
+    // 主开发's verdict of 2026-11-18: a machine the import DROPS is a removal — its pin file goes (_afterImport) and its host-key items are
     // resolved (never a pin file, nor an urgent item, about a machine that is gone)
     const kept = new Set(hosts.map((r) => r && r.id));
     for (const old of before) {
       if (!old || kept.has(old.id)) continue;
-      try { HK.writePinFile(this._sshDir, { id: old.id }); } catch { }
       try { this.onHostKeyPinned?.(old); this.onHostKeyPinned?.(old, 'device', { notice: true }); } catch { }
     }
     // the reader of unit 3: a KEPT machine whose pin or address the import changed rides no connection made before it — its
     // master is told to exit and its cached device link (which captured the old ssh options) is rebuilt
     const prevById = new Map(before.filter(Boolean).map((x) => [x.id, x]));
-    for (const r of hosts) { const o = r && prevById.get(r.id); if (o && (o.host !== r.host || JSON.stringify(o.hostKeys || null) !== JSON.stringify(r.hostKeys || null) || JSON.stringify(o.jumpHostKeys || null) !== JSON.stringify(r.jumpHostKeys || null) || (o.jump || null) !== (r.jump || null) || JSON.stringify(o.deviceKey || null) !== JSON.stringify(r.deviceKey || null))) this._dropConnections(o); }
-    return { warnings };
+    for (const r of hosts) { const o = r && prevById.get(r.id); if (o && (o.host !== r.host || (o.keyPath || null) !== (r.keyPath || null) || JSON.stringify(o.hostKeys || null) !== JSON.stringify(r.hostKeys || null) || JSON.stringify(o.jumpHostKeys || null) !== JSON.stringify(r.jumpHostKeys || null) || (o.jump || null) !== (r.jump || null) || JSON.stringify(o.deviceKey || null) !== JSON.stringify(r.deviceKey || null))) this._dropConnections(o); }
+    return { warnings, keyPaths, after: this._afterImport(before, hosts, landed) };
+  }
+  /** what FOLLOWS an import's list, off the loop: every pin file as its record says (a dropped machine's goes), then — once hosts.json is on disk —
+   *  the key files the list before named and no record names now. → { on: hosts.json is on disk, warnings } (never rejects) */
+  async _afterImport(before, hosts, landed) {
+    const warnings = [], now = new Set(hosts.map((r) => r.id)), old = before.filter(Boolean);
+    await Promise.all([
+      ...hosts.map((r) => this._pinFile(r.id).catch((e) => { warnings.push(`${r.name || r.id}: its host-key pin file was not written (${e.message})`); })),   // lane lg-remote-hardening
+      ...old.filter((o) => !now.has(o.id)).map((o) => this._pinFile(o.id).catch(() => { })),
+    ]);
+    let on = false;
+    if (landed) on = await this._settleKeys(landed); else { try { on = await this.persisted(); } catch { } }
+    const keys = this._keys(), left = [...new Set(old.map((o) => o.keyPath))].filter((f) => keys.idOf(f) && keys.named(f) !== true);
+    if (left.length && !(on && await keys.drop(...left))) this._sweepKeysLater();
+    return { on, warnings };
+  }
+
+  /** A MACHINE's HOST-KEY PIN FILE FOLLOWS ITS RECORD, off the loop (主开发 r15780, on 8): ONE write at a time a machine, each reading the record as it
+   *  stands AT ITS TURN, so the last one says the last word whoever asked it (a press, an import, a removal). `coming` = the record an import
+   *  is about to list for it: its keys stand beside the standing record's (landBundle). Nothing while hosts.json is held (its lift heals every
+   *  file, _loadAnswer). The caller waits PIN_WAIT_MS, then hears ETIMEDOUT; that write still lands at its turn. → the file | null | throws */
+  _pinFile(id, coming = null) {
+    const turns = this._pinTurns || (this._pinTurns = new Map());
+    const run = async () => (this._unread ? null : HK.landPinFile(this._sshDir, this._state.hosts.find((x) => x && x.id === id) || { id }, coming));
+    const mine = (turns.get(id) || Promise.resolve()).then(run, run), over = () => { if (turns.get(id) === mine) turns.delete(id); };
+    turns.set(id, mine); mine.then(over, over);
+    let t = null;
+    const late = new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('the storage did not answer'), { code: 'ETIMEDOUT' })), HostManager.PIN_WAIT_MS); });
+    return Promise.race([mine, late]).finally(() => clearTimeout(t));
   }
 
   /** ssh argv for a host (shared by test/discovery/bootstrap/session spawn).
@@ -2309,6 +2407,8 @@ class HostManager {
     return HostManager.hookFiles().filter(([c]) => clis.includes(c)).map(([, file, q]) => `f=${file}; d="\${f%/*}"; if [ -L "$d" ] && [ ! -e "$d" ]; then v='err|folder-dangling'; elif [ ! -d "\${d%/*}" ] || [ ! -x "\${d%/*}" ]; then v='err|unsearchable'; elif [ -L "$f" ] && [ ! -e "$f" ]; then v='err|dangling'; elif [ ! -e "$f" ] && [ -d "$d" ] && [ ! -x "$d" ]; then v='err|unsearchable'; elif [ ! -e "$f" ]; then v=no; elif [ ! -r "$f" ]; then v='err|unreadable'; else grep -q vibespace-hook.mjs "$f" 2>/dev/null; v=$?; if [ "$v" = 0 ]; then v=yes; elif [ "$v" = 1 ]; then v=no; else v='err|unreadable'; fi; fi; printf 'HOOK|%s|%s\\n' ${q} "$v"; `).join('');
   }
   /** r4014 (2): the door a look that did not reply names (its words; the page words it by the code `look-no-reply`) */
+  static PIN_WAIT_MS = 20 * 1000;   // a press or an import waits this long for a host-key pin file (_pinFile)
+  static KEYGEN_WAIT_MS = 30 * 1000;   // VibeSpace's own key: ssh-keygen is ended after this long (_makeKey)
   static RENAMED_KEEP = 5;   // the machine rename (U2): the former names a record keeps for the agents' resolver
   static LOOK_NO_REPLY = 'the look at that machine\'s hook files did not reply — nothing removed';
   /** r4073 (2): each cause of «err» in its TRUE words (never «is there» for a link to nowhere); the page words them by `why` */
@@ -2763,17 +2863,23 @@ class HostManager {
     return keys.length ? { ok: true, keys } : { ok: false, code: 'no_key' };
   }
 
-  async generateKey() {
+  /** VibeSpace's OWN KEY, made once. r15780: ONE maker at a time (two presses get the one key it makes), off the loop, bounded; a private key that
+   *  stands there WITHOUT its public half is refused by name — ssh-keygen would ask «overwrite?» of nobody, and the press waited forever. */
+  generateKey() { return this._keyMaking || (this._keyMaking = this._makeKey().finally(() => { this._keyMaking = null; })); }
+  async _makeKey() {
     this._key = null;   // B-48a4: a fresh read before making one (a key made outside this process since: never overwritten — ssh-keygen would ask)
     if (this.keyInfo().exists) return this.keyInfo();
-    await fs.promises.mkdir(this._sshDir, { recursive: true, mode: 0o700 });
-    return new Promise((resolve, reject) => {
-      execFile('ssh-keygen', ['-t', 'ed25519', '-N', '', '-C', 'vibespace', '-f', path.join(this._sshDir, 'id_ed25519')], (err) => {
-        this._key = null;   // B-48a4: the kept key facts are read again (made, or a failure left something)
-        if (err) return reject(new Error('ssh-keygen failed: ' + err.message));
-        resolve(this.keyInfo());
+    const priv = path.join(this._sshDir, 'id_ed25519');
+    await KF.ownFolder(this._sshDir);
+    if (await fs.promises.lstat(priv).then(() => true, (e) => !(e && e.code === 'ENOENT'))) throw Object.assign(new Error('a private key is there already, without its public half (id_ed25519.pub in data/ssh) — nothing was made or overwritten; put its .pub file back, or move the private key away'), { code: 'key-half' });
+    try {
+      await new Promise((resolve, reject) => {
+        const child = execFile('ssh-keygen', ['-t', 'ed25519', '-N', '', '-C', 'vibespace', '-f', priv], { timeout: HostManager.KEYGEN_WAIT_MS, killSignal: 'SIGKILL' }, (err) => (err ? reject(Object.assign(new Error('ssh-keygen failed: ' + err.message), { ended: !!err.killed })) : resolve()));
+        feedStdin(child, null);   // a question of its own meets an end of input, never a wait (THE ONE STDIN FEED, §101)
       });
-    });
+    } catch (e) { if (e.ended) await KF.dropHalf(priv); throw e; }   // ended at its bound: the private half this very run made goes, or every later press is refused key-half
+    finally { this._key = null; }   // B-48a4: the kept key facts are read again (made, or a failure left something)
+    return this.keyInfo();
   }
 
   // ── THE SSH HOST-KEY PIN (lane lg-remote-hardening, B-7f0b — design q-042 D6): src/host-keys.js is the road; these are its
@@ -2858,7 +2964,7 @@ class HostManager {
     await this._landedOrUndo(h, was, 'pinned'); // 主开发's hunt (2.369.411's hosts store writes off the loop): told «pinned» only once it landed
     // between the landed record and the pin file below, a start (a hub restart) rewrites the file FROM THE RECORD (_load's heal) —
     // the record is the truth the file follows, so the window loses nothing (small 2)
-    HK.writePinFile(this._sshDir, h);
+    await this._pinFile(h.id);
     this._dropConnections(h);
     try { this.onHostKeyPinned?.(h, 'ssh', { part: keys && hopKeys ? 'both' : hopKeys ? 'hop' : 'machine' }); } catch { }   // r3873 (4): which key a person pinned decides only its own key's For-you item
     return HK.pinView(h);
@@ -2943,16 +3049,15 @@ class HostManager {
     try { landed = typeof this.persisted !== 'function' || await this.persisted(); if (landed) { Object.assign(base.was, now); base.landed = true; } } finally { base.n--; if (!base.n) this._actBase.delete(h.id); }
     if (landed) return;
     const w = (typeof this.whyNotDurable === 'function' && this.whyNotDurable()) || {};
-    if (!base.n) {
-      for (const [k, v] of Object.entries(base.was)) { if (v === undefined) delete h[k]; else h[k] = v; }
-      // an act that landed meanwhile wrote the pin file from the record as it stood (it may have held this act's value): the file
-      // follows the record put back, and a connection opened against it meanwhile is dropped (as a decided pin's tail does)
-      if (base.landed && 'hostKeys' in base.was) {
-        try { HK.writePinFile(this._sshDir, h); } catch (e) { console.warn(`[hosts] the host-key pin file of ${h.id} was not put back (${e.message})`); }
-        try { this._dropConnections(h); } catch { }
-      }
-    }
+    if (!base.n) for (const [k, v] of Object.entries(base.was)) { if (v === undefined) delete h[k]; else h[k] = v; }
     this._save();
+    // an act that landed meanwhile wrote the pin file from the record as it stood (it may have held this act's value): the file follows the
+    // record put back — put back and saved in ONE turn first, so the writes on their way read it too — and a connection opened against it
+    // meanwhile is dropped (as a decided pin's tail does)
+    if (!base.n && base.landed && 'hostKeys' in base.was) {
+      try { await this._pinFile(h.id); } catch (e) { console.warn(`[hosts] the host-key pin file of ${h.id} was not put back (${(e && e.code) || 'error'})`); }
+      try { this._dropConnections(h); } catch { }
+    }
     throw Object.assign(new Error(`${h.name || h.id} is NOT ${what}: hosts.json is not on disk (${w.why === 'queued' ? `queued behind ${w.ahead || 'other'} write(s)` : w.forPerson || w.code || w.why || 'the storage did not answer'}) — nothing changed; try again in a moment`), { code: 'host-key-not-durable', hostId: h.id });
   }
 
@@ -2963,7 +3068,7 @@ class HostManager {
     delete h.hostKeys; delete h.hostKeysAt; delete h.jumpHostKeys; delete h.jumpHostKeysAt;   // r3431: the hop's pin goes with it
     this._save();
     await this._landedOrUndo(h, was, 'unpinned');
-    HK.writePinFile(this._sshDir, h);
+    await this._pinFile(h.id);
     this._dropConnections(h);
     try { this.onHostKeyPinned?.(h); } catch { }
     return HK.pinView(h);

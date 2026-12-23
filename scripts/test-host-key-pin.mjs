@@ -175,7 +175,7 @@ const dataDir = path.join(SCR, 'data with space'); fs.mkdirSync(dataDir, { recur
   ok(row.hostKeys && row.hostKeys.length === 1 && row.hostKeys[0].fp === HK.fingerprintOf(KA) && !JSON.stringify(row).includes(KA), 'the /api/hosts row carries the pin as type + fingerprint — the key text never reaches the page');
   const bundle = hm2.exportBundle();
   fs.unlinkSync(file);
-  hm2.importBundle(bundle);
+  await hm2.importBundle(bundle).after;   // 主开发 r15780: the pin files follow the list, off the loop
   ok(fs.existsSync(file), 'an import writes the pins\' files of the records it brings');
   { // 主开发's verdict: a machine an import DROPS is a removal — its pin file goes and its host-key items are resolved
     const fyDir = path.join(SCR, 'fy-import'); fs.mkdirSync(fyDir, { recursive: true });
@@ -184,15 +184,15 @@ const dataDir = path.join(SCR, 'data with space'); fs.mkdirSync(dataDir, { recur
     hm2.onHostKeyRefused(hm2.get(id), { fp: 'SHA256:ddd', pinned: true });
     const openI = () => todosI._state.items.filter((t) => t.status === 'open');
     const had = openI().length;
-    hm2.importBundle({ ...bundle, hosts: bundle.hosts.filter((x) => x.id !== id) });
+    await hm2.importBundle({ ...bundle, hosts: bundle.hosts.filter((x) => x.id !== id) }).after;
     ok(had === 1 && openI().length === 0 && !fs.existsSync(file), 'an import that DROPS a pinned machine removes its pin file and resolves its host-key item, as a removal does', [had, openI().length, fs.existsSync(file)]);
-    hm2.importBundle(bundle);
+    await hm2.importBundle(bundle).after;
     const dropped = [], D0 = hm2._dropConnections, KC = blob('ssh-ed25519', 7);
     hm2._dropConnections = (x) => dropped.push(x.id);
-    hm2.importBundle({ ...bundle, hosts: bundle.hosts.map((x) => (x.id === id ? { ...x, hostKeys: [{ type: 'ssh-ed25519', key: KC, fp: HK.fingerprintOf(KC) }] } : x)) });
+    await hm2.importBundle({ ...bundle, hosts: bundle.hosts.map((x) => (x.id === id ? { ...x, hostKeys: [{ type: 'ssh-ed25519', key: KC, fp: HK.fingerprintOf(KC) }] } : x)) }).after;
     hm2._dropConnections = D0;
     ok(dropped.includes(id), 'an import that CHANGES a kept machine\'s pin drops its connections (its master; its cached device link, which captured the old options)', dropped);
-    hm2.importBundle(bundle);
+    await hm2.importBundle(bundle).after;
   }
   await hm2.remove(id);   // the removal's teardown runs once hosts.json carries it (bl-jobs' (2b) order)
   ok(!fs.existsSync(file), 'removing the machine removes its pin file');

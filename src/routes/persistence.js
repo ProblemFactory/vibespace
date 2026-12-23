@@ -2436,8 +2436,8 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
       // (+ B-0248 (a): the desktops — a person's import is an act: its layouts flushed now and landed, never «imported» on the debounce)
       const layoutsLanding = { file: LAYOUTS_FILE, after: (cb) => flushLayouts({ press: true }, cb) };
       // (+ B-574d unit 1: the accounts section — accounts.json is written by the store writer; the import answers after its landing)
-      let accountsLanding = null, accountsUnlanded = null, mountsLanding = null;   // r3977 (1): the accounts section's failed synchronous landing (undone in memory: nothing of it kept)
-      const movedOf = () => [['customThemes', themesHold], ['layouts', layoutsLanding], ['userState', userStateHold], ['bookmarks', bookmarksHold]].filter(([n]) => applied.includes(n)).map(([, h]) => h).concat(accountsLanding ? [accountsLanding] : [], mountsLanding ? [mountsLanding] : []);
+      let accountsLanding = null, accountsUnlanded = null, mountsLanding = null, machinesLanding = null;   // r3977 (1): the accounts section's failed synchronous landing (undone in memory: nothing of it kept)
+      const movedOf = () => [['customThemes', themesHold], ['layouts', layoutsLanding], ['userState', userStateHold], ['bookmarks', bookmarksHold]].filter(([n]) => applied.includes(n)).map(([, h]) => h).concat(accountsLanding ? [accountsLanding] : [], mountsLanding ? [mountsLanding] : [], machinesLanding ? [machinesLanding] : []);
       const apply = (name, fn) => {
         if (!sections.includes(name) || file.sections[name] === undefined) return;
         fn(file.sections[name]);
@@ -2485,17 +2485,51 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
             did(key);
           }
           if (includeSensitive.includes('hosts') && sens.hosts) {
-            // a passphrase-protected key can't be unlocked unattended — importBundle
-            // skips it and says so; `applied` is the user-visible channel (same
-            // shape as 'vsPassword: skipped (SSO configured)'), never a silent drop
-            const r = getHosts?.()?.importBundle?.(sens.hosts);
-            // lane grants-unify: the machines' exit lists → the ONE grants store (the bundle's rows, or an older bundle's
-            // records mapped); a refused write is SAID (never a machine silently open to nobody / to more than it was)
-            const lists = r && r.skipped ? null : getExitProxy?.()?.importLists?.(sens.hosts, { by: 'import' });   // the B-f276 remainder: no exit lists for machines not imported
-            const warn = [...(r?.warnings || []), ...(lists && !lists.ok ? [`who can use the machines was not imported: ${lists.error || lists.code}`] : [])];
-            if (r && r.code === 'hosts-unread') held.push(r.code); else did(warn.length ? 'hosts (' + warn.join('; ') + ')' : 'hosts');
+            // 主开发 r15780 (iv): the machines' KEYS LAND FIRST, off the loop, every one or none; then the list, its exit lists and the storage rows
+            // that log in with those keys, in ONE turn (theMachines). Stopped between the two ⇒ the keys go again (or the next start's sweep takes them)
+            const H = getHosts?.();
+            if (typeof H?.landBundle === 'function') { H.landBundle(sens.hosts).then(guard((l) => theMachines(sens, H, l)), guard((e) => theMachines(sens, H, null, e))); return undefined; }
+            return theMachines(sens, H, null);
           }
-          if (includeSensitive.includes('mounts') && sens.mounts) {
+          return theOthers(sens);
+        }
+        return theAnswer();
+
+        function theMachines(sens, H, keysOn, keysOff = null) {
+          if (turn.stopped) { keysOn?.undo?.(); return undefined; }   // r13320: answered at the exit's start — nothing applied after it
+          exitSafe(res);
+          if (keysOff && keysOff.code !== 'key-not-written') throw keysOff;   // no fault of the disk: answered as any throw of an import
+          if (keysOff) {
+            console.warn(`[config-import] no machine was imported: a private key could not be saved (${keysOff.errCode || keysOff.code || 'error'})`);
+            held.push('hosts-keys-not-written');
+            return theOthers(sens, true);
+          }
+          // a passphrase-protected key can't be unlocked unattended — importBundle
+          // skips it and says so; `applied` is the user-visible channel (same
+          // shape as 'vsPassword: skipped (SSO configured)'), never a silent drop
+          let r; try { r = H?.importBundle?.(sens.hosts, keysOn); } catch (e) { keysOn?.undo?.(); throw e; }
+          if (r && r.skipped) keysOn?.undo?.();
+          // lane grants-unify: the machines' exit lists → the ONE grants store (the bundle's rows, or an older bundle's
+          // records mapped); a refused write is SAID (never a machine silently open to nobody / to more than it was)
+          const lists = r && r.skipped ? null : getExitProxy?.()?.importLists?.(sens.hosts, { by: 'import' });   // the B-f276 remainder: no exit lists for machines not imported
+          const warn = [...(r?.warnings || []), ...(lists && !lists.ok ? [`who can use the machines was not imported: ${lists.error || lists.code}`] : [])];
+          if (r && r.code === 'hosts-unread') held.push(r.code); else did(warn.length ? 'hosts (' + warn.join('; ') + ')' : 'hosts');
+          // answered once hosts.json landed and every host-key pin file stands as its record says; a file that could not be written joins the words
+          if (r && r.after) { const label = applied[applied.length - 1]; machinesLanding = { file: 'hosts.json', after: (cb) => r.after.then(({ on, warnings: late }) => { if (late.length) for (const l of [applied, appliedHere]) { const i = l.indexOf(label); if (i >= 0) l[i] = `hosts (${[...warn, ...late].join('; ')})`; } cb(on); }) }; }
+          // a storage of this file that logs in with a machine's key follows it to the path it has HERE
+          if (r && r.keyPaths && Array.isArray(sens.mounts?.mounts)) for (const m of sens.mounts.mounts) if (m && r.keyPaths.has(m.keyPath)) m.keyPath = r.keyPaths.get(m.keyPath);
+          return theOthers(sens, !!(r && r.skipped));
+        }
+        function theOthers(sens, noMachines = false) {
+          let noneLeft = false;   // every storage of the file waits with the machines and nothing else of its section came: «mounts» is not said to be imported (r16304)
+          // round 533: the machines were refused ⇒ a storage of this file that logs in with one of THEIR keys waits with them, and is said (brought alone it
+          // names a key this server does not have, and the next import passes over a storage whose name is there)
+          if (noMachines && includeSensitive.includes('mounts') && Array.isArray(sens.mounts?.mounts)) {
+            const B = sens.hosts, theirs = new Set((Array.isArray(B.hosts) ? B.hosts : []).filter((h) => h && h.keyPath && B.keys?.[h.id]).map((h) => h.keyPath)), all = sens.mounts.mounts;
+            sens.mounts.mounts = all.filter((m) => !(m && theirs.has(m.keyPath)));
+            if (sens.mounts.mounts.length < all.length) { held.push('mounts-with-machines'); noneLeft = !sens.mounts.mounts.length && !sens.mounts.shares?.length && !sens.mounts.myStorage; }
+          }
+          if (includeSensitive.includes('mounts') && sens.mounts && !noneLeft) {
             let r = null; try { getMounts?.()?.importBundle?.(sens.mounts); } catch (e) { if (e && e.code === 'storage_unread') r = e; else throw e; }   // B-f276 family unit 1: held — not imported, said
             if (r) held.push(r.code); else { did('mounts'); const M0 = getMounts?.(); if (typeof M0?.whenSaved === 'function') mountsLanding = { file: 'mounts.json', after: (cb) => M0.whenSaved(null, (e) => cb(!e)) }; }   // B-574d S-mounts (lane nl-mounts): the storage section is answered once mounts.json landed — on the writer's answer road, as accounts.json's (r3763 required 3)
           }
@@ -2521,15 +2555,18 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
             res.setHeader('Set-Cookie', `vs_token=${token}; HttpOnly; Path=/; Max-Age=${180 * 24 * 3600}; SameSite=Lax;${secure}`);
             did('vsPassword');
           }
+          return theAnswer();
         }
-        // B-0248 (c): the import answers once every store it wrote through the writer has LANDED — a section not on disk yet is named (503,
-        // kept and written again), never «imported»
-        afterAllG(movedOf(), (bad) => {
-          exitSafe(res);
-          if (accountsUnlanded) return res.status(503).json({ error: `the accounts section was not imported: ${accountsUnlanded.message}${bad.length ? `; not on disk yet: ${bad.join(', ')} — kept and written again` : ''}`, code: 'not-durable', applied, notOnDisk: ['accounts.json', ...bad], notImported: ['accounts'] });   // r3977 (1): said by name, with every section that WAS applied
-          if (bad.length) return res.status(503).json({ error: `not on disk yet: ${bad.join(', ')} could not be written — the import is kept and written again`, code: 'not-durable', applied, notOnDisk: bad });
-          res.json({ success: true, applied, clientPrefs, ...(held.length ? { held } : {}), ...(setAsideSaid.length ? { setAside: setAsideSaid } : {}) });   // held: the sections a held machines list refused; setAside: the damaged stores this import replaced (B-225b)
-        });
+        function theAnswer() {
+          // B-0248 (c): the import answers once every store it wrote through the writer has LANDED — a section not on disk yet is named (503,
+          // kept and written again), never «imported»
+          afterAllG(movedOf(), (bad) => {
+            exitSafe(res);
+            if (accountsUnlanded) return res.status(503).json({ error: `the accounts section was not imported: ${accountsUnlanded.message}${bad.length ? `; not on disk yet: ${bad.join(', ')} — kept and written again` : ''}`, code: 'not-durable', applied, notOnDisk: ['accounts.json', ...bad], notImported: ['accounts'] });   // r3977 (1): said by name, with every section that WAS applied
+            if (bad.length) return res.status(503).json({ error: `not on disk yet: ${bad.join(', ')} could not be written — the import is kept and written again`, code: 'not-durable', applied, notOnDisk: bad });
+            res.json({ success: true, applied, clientPrefs, ...(held.length ? { held } : {}), ...(setAsideSaid.length ? { setAside: setAsideSaid } : {}) });   // held: the sections a held machines list refused; setAside: the damaged stores this import replaced (B-225b)
+          });
+        }
       };
       // the census cure ((b)): the groups LAND before the import writes the other stores — AWAITED (importLanded, the writer's bound); not on
       // disk there, the import stops before the other stores and says so (the groups stay in memory and the writer lands them)

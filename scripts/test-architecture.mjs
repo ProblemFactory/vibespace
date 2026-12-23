@@ -7626,7 +7626,7 @@ await section(async () => {
       'src/grant-model.js': { fns: ['function fromHostExit(', 'function rowsOfHosts(', '  exit(h, grant, ctx = {}) {'], why: 'the legacy mappers and the old reader\'s stand-in GM.LEGACY.exit (verify F4: it reads the whole RECORD, as the old reader did)' },
       'src/server/grants-migration.js': { fns: null, why: 'the migration' },
       'src/exit-reach.js': { fns: ['function exitAccessOf(', 'function migrateExitAccess('], why: 'the record\'s OWN fields beside the store\'s rows (ask, hub, lastRun, the stamp) and the 2026-09 exit-access-lists pass' },
-      'src/hosts.js': { fns: ['setExitAccess(id, exit) {', 'setLastRun(id, rec) {', 'importBundle('], why: 'the record\'s own fields written (ask, hub, lastRun — never a list) and a config bundle from before the unify: its run list\'s ask carried to `exit.ask`' },
+      'src/hosts.js': { fns: ['setExitAccess(id, exit) {', 'setLastRun(id, rec) {', 'importBundle(bundle, landed = null) {'], why: 'the record\'s own fields written (ask, hub, lastRun — never a list) and a config bundle from before the unify: its run list\'s ask carried to `exit.ask`' },
       'src/server/migrations.js': { fns: ['function migrateExitLists('], why: 'the 2026-09 exit-access-lists pass (it predates the store)' },
       'src/lib/': { fns: null, why: 'the browser holds only the SERVED view (GET /api/hosts — publicExit, built from the rows), never a stored record' },
       'src/design-viewer-entry.js': { fns: null, why: 'not a machine: the presenter\'s exit button' },
@@ -7799,7 +7799,7 @@ await section(async () => {
 await section(async () => {
   console.log('\n§101 no child\'s stdin is ever unlistened on a machine road (lane hub-dies-dead-ssh-host): ONE feed, hosts.js feedStdin');
   const strip101 = (t) => String(t).replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/(^|[^:\\'"`])\/\/.*$/gm, '$1');
-  const ROADS101 = { 'src/hosts.js': 6, 'src/remote-fs.js': 1, 'src/machine-mounts.js': 1, 'src/server/dial-pairing.js': 0, 'src/remote-shell.js': 0 };   // B-3972 S1 (主开发 r14049): hosts.js 5 → 6 — _ssh's `input` (the folder field's fixed script on a built `sh -s`'s input)
+  const ROADS101 = { 'src/hosts.js': 7, 'src/remote-fs.js': 1, 'src/machine-mounts.js': 1, 'src/server/dial-pairing.js': 0, 'src/remote-shell.js': 0 };   // 主开发 r15780: hosts.js 6 → 7 — the maker of VibeSpace's own key (ssh-keygen's input is closed at once: it can ask nobody). B-3972 S1 (主开发 r14049): hosts.js 5 → 6 — _ssh's `input` (the folder field's fixed script on a built `sh -s`'s input)
   const DEBT101 = {
     'src/agentd/stream-mac.js': [2, 'the device daemon: the Mac capture helper\'s command lines'],
     'src/agentd/stream-screen.js': [1, 'the device daemon: the screen encoder\'s frames'],

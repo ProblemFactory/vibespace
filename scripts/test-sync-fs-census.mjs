@@ -133,10 +133,7 @@ const ROWS = [
   // gone — the last-known sessions go through the store writer; test-store-write-census's src/hosts.js «*» row fell by them and
   // test-temp-rename-census's unsynced row for HostManager._persistDiscovery is dropped)
   ["src/hosts.js", "HostManager.migrateDialTokenFile", 3, "local-only", "only caller server.js:1170 passes path.join(AGENTD_DIR, 'dial-tokens.json'); AGENTD_DIR = <checkout>/data/agentd."],
-  ["src/hosts.js", "HostManager.add", 1, "local-only", "kp = this._sshDir/<host-id>.key with _sshDir = <dataDir>/ssh and id minted as host-<8 hex> here."],
-  ["src/hosts.js", "HostManager.remove", 1, "local-only", "unlink only when h.keyPath startsWith this._sshDir (<dataDir>/ssh); its transcript cache (<dataDir>/remote-jsonl/<id>) goes off the loop since 主开发 r15331 (3), and the boot sweep of that folder too (sweepJsonlCache had 5)."],
-  ["src/hosts.js", "HostManager.exportBundle", 1, "local-only", "reads h.keyPath only when it startsWith this._sshDir = <dataDir>/ssh (uploaded per-host keys)."],
-  ["src/hosts.js", "HostManager.importBundle", 1, "local-only", "kp = path.join(this._sshDir, h.id + '.key') — rebased under <dataDir>/ssh (id from the imported config bundle, never a folder)."],
+  ["src/hosts.js", "HostManager.exportBundle", 1, "local-only", "reads only under this._sshDir = <dataDir>/ssh: a machine's own key by its file name there, whatever folder its record spells (主开发 r16304), or a path that startsWith it."],
   ["src/hosts.js", "HostManager.installAgentTools", 1, "local-only", "toolDir = AGENT_BIN_DIR = <checkout>/data/bin (exit-routes.js:353 route passes it)."],
   ["src/hosts.js", "HostManager.installAgentd", 1, "local-only", "B-574d (lane bl-accounts, 主开发 r15452) −6: the stage folder is made, filled and removed off the loop (fs.promises); left: the bundle's one look. bundlePath = <checkout>/data/bin/vibespace-agentd.js (dial-pairing.js:358); stage = mkdtemp under os.tmpdir() vs-agentd-stage-."],
   ["src/hosts.js", "HostManager.harvestUsage", 1, "local-only", "scannerPath = <checkout>/data/bin/vibespace-usage-scan (server.js:275 USAGE_SCANNER_PATH; usage-routes.js:475 same file)."],

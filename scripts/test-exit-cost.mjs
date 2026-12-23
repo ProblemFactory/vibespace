@@ -680,7 +680,7 @@ console.log('⑦ the cure — the readers\' SHOULDs');
     return { e: r.e || null, exists: !!(r.v && r.v.exists), pub: !!(r.v && /^ssh-ed25519 \S+ vibespace$/.test(r.v.publicKey || '')), dir: mode(dir), key: mode(path.join(dir, 'id_ed25519')) };
   };
   const mk = await makeKey(HostManager);
-  const mkX = await makeKey(compileAt('src/hosts.js', [["    await fs.promises.mkdir(this._sshDir, { recursive: true, mode: 0o700 });\n", '']]).HostManager);
+  const mkX = await makeKey(compileAt('src/hosts.js', [["    await KF.ownFolder(this._sshDir);\n", '']]).HostManager);
   ok(!mk.e && mk.exists && mk.pub && mk.dir === '700' && mk.key === '600' && !!mkX.e && !mkX.exists && mkX.dir === null, `generateKey where data/ssh is not there yet: the folder is made (${mk.dir}), the key in it (${mk.key}); CONTROL (RED): without the folder's making the press fails («${mkX.e}»)`, { mk, mkX });
   // (e) a removal from the group DURING the user's ask is refused at the stillGranted verdict (the ask stand-in does not settle itself)
   const askRemoval = async (Mgr) => {

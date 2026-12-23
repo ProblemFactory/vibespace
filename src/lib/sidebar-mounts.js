@@ -167,6 +167,7 @@ const KEY_ERR = {
   'key-not-a-key': () => tr('This does not look like a private key — check that you copied the whole file, including the BEGIN and END lines.'),
   'key-ppk': () => tr('PuTTY .ppk keys cannot be used by OpenSSH. Convert it first: puttygen key.ppk -O private-openssh-new -o key.pem'),
   'key-unsupported': () => tr('This key format is not supported — export it in OpenSSH format.'),
+  'key-not-written': () => tr('This server could not save the key, so the machine was not added. Check its disk, then try again.'),   // 主开发 r15780: nothing is listed, nothing stays
   'key-no-ssh-keygen': () => tr('ssh-keygen is not available on this server, so a passphrase-protected key cannot be unlocked here. Remove its passphrase on your own machine first: ssh-keygen -p -N "" -f <keyfile>'),
   'key-unlock-unavailable': () => tr('Could not unlock the key on this server. Remove its passphrase on your own machine first: ssh-keygen -p -N "" -f <keyfile>'),
 };
@@ -2202,7 +2203,7 @@ export function installSidebarMounts(Sidebar) {
         if (v.keyChoice === 'app') {
           let k = hd.key;
           if (!k.exists) {
-            const r = await api('/api/hosts/key', { method: 'POST' });
+            const r = await api('/api/hosts/key', { method: 'POST' }).catch((e) => { throw e && e.code === 'key-half' ? new Error(tr('VibeSpace already has a private key on this server, but its public half (id_ed25519.pub) is missing. Nothing was made or overwritten. Put that file back, or move the private key away, then try again.')) : e; });
             k = r.key;
             // surface the public key so the user can install it on the target
             // Done = the line is on the other machine: the add goes on; Cancel / ✕ = it is not: the add stops (the key stays

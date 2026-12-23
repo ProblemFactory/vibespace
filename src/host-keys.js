@@ -107,10 +107,13 @@ function pinRefusal(h, why) {
   return Object.assign(new Error(`${who}: its host-key pin cannot be used — ${why}, so VibeSpace does not connect to it. Remove it and add it again with its plain address (${NAME_DOOR.replace('{machine}', who)})`), { code: 'host-key-name', hostId: h.id || null, host: who });
 }
 
+/** a record's two pin files and the text each holds (null = none): the JUMP HOST's, then the machine's own (r3431) */
+const pinFilesOf = (sshDir, h, why = pinUnusable(h)) => [[hopPinFileOf(sshDir, h.id), !why && hopPinned(h) ? hopPinText(h) : null], [pinFileOf(sshDir, h.id), !why && pinned(h) ? pinText(h) : null]];
+
 /** Write (or heal) a pinned record's file — 0600 in a 0700 folder, through a temporary name SYNCED before its rename. Unpinned ⇒ removed.
  *  B-574d (lane nl-paired, 主开发 r4752): ITS BYTES ARE ON DISK BEFORE ITS NAME — the tree's one synced replace (src/fd-close.js
- *  renameSynced). Its reader is ssh, a CHILD process, at the record's very next connection, so the write is synchronous, never queued;
- *  a rare write (a person's pin or unpin, an import, the boot heal of a file whose text differs). Before, a power loss after the
+ *  renameSynced). Its reader is ssh, a CHILD process, at the record's very next connection, so the write is synchronous, never queued — at a START, the one road left (r15780: landPinFile below);
+ *  the boot heal of a file whose text differs. Before, a power loss after the
  *  rename could leave the name on an empty file: a strict check over no key, every connection refused until the next start's heal.
  *  A sync or close that FAILS is a failed write THROWN to the caller (its try says the pin was not written), the temp removed, the
  *  old file standing; only a file system with no sync at all lands, said once a run. */
@@ -118,7 +121,7 @@ function writePinFile(sshDir, h) {
   // a pin that cannot be used (pinUnusable) is never written: its files go and the refusal is said (the caller's log / warning).
   // r3431: the HOP's file and the machine's, each following the record — ONE writer, a temporary name for each
   const why = pinUnusable(h);
-  const files = [[hopPinFileOf(sshDir, h.id), !why && hopPinned(h) ? hopPinText(h) : null], [pinFileOf(sshDir, h.id), !why && pinned(h) ? pinText(h) : null]];
+  const files = pinFilesOf(sshDir, h, why);
   for (const [f, text] of files) {
     if (text === null) { try { fs.unlinkSync(f); } catch { /* none */ } continue; }
     fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
@@ -128,6 +131,26 @@ function writePinFile(sshDir, h) {
     FC.renameSynced(tmp, f, text, { mode: 0o600, where: 'a host-key pin file', say: sayNoSync });
   }
   if (why) throw pinRefusal(h, why);
+  return files[1][1] === null ? null : files[1][0];
+}
+
+/** THE SAME DOOR OFF THE LOOP (主开发 r15780, on 8): a press, an import and a removal in a running hub (src/hosts.js _pinFile, ONE at a time a
+ *  machine); writePinFile above stays for the reading of the list alone (hosts.js _loadAnswer: a start, and the lift of a list that was held). Same
+ *  files, same bytes, same refusals, a temporary name of its own. `beside` = a
+ *  record an import is ABOUT TO LIST for this machine: each file holds the standing record's lines and that one's, so a dial of either
+ *  meets its own key; with it nothing is removed and no refusal is thrown (the exact file follows the list, and says it). */
+async function landPinFile(sshDir, h, beside = null) {
+  const why = pinUnusable(h), fsp = fs.promises;
+  const files = pinFilesOf(sshDir, h, why), more = beside ? pinFilesOf(sshDir, { ...beside, id: h.id }) : null;
+  for (const [i, [f, own]] of files.entries()) {
+    const text = !more ? own : [...new Set(`${own || ''}${more[i][1] || ''}`.split('\n').filter(Boolean))].map((x) => x + '\n').join('') || null;
+    if (text === null) { if (!more) { try { await fsp.unlink(f); } catch { /* none */ } } continue; }
+    await fsp.mkdir(path.dirname(f), { recursive: true, mode: 0o700 });
+    let now = null; try { now = await fsp.readFile(f, 'utf8'); } catch { /* absent */ }
+    if (now === text) continue;
+    await FC.renameSyncedAsync(f + '.' + process.pid + '.land.tmp', f, text, { mode: 0o600, where: 'a host-key pin file', say: sayNoSync });
+  }
+  if (why && !more) throw pinRefusal(h, why);
   return files[1][1] === null ? null : files[1][0];
 }
 
@@ -281,4 +304,4 @@ async function knownKeysOf(h, { file } = {}) {
   return out;
 }
 
-module.exports = { hopOf, hopAliasOf, hopKeysOf, hopPinned, hopUnusable, hopPinFileOf, hopPinText, hopKeyOpts, hopView, knownKeysOf, revokedKeysOf, KNOWN_FILE_MAX, fingerprintOf, pinFileOf, pinned, aliasOf, namesOf, pinText, aliasWhy, pinWhy, nameWhy, pinUnusable, pinRefusal, NAME_DOOR, DOOR, writePinFile, hostKeyOpts, scanOpts, keysOfScan, hostKeyWords, hostKeyRefusal, pinView, HOSTKEY_RE };
+module.exports = { hopOf, hopAliasOf, hopKeysOf, hopPinned, hopUnusable, hopPinFileOf, hopPinText, hopKeyOpts, hopView, knownKeysOf, revokedKeysOf, KNOWN_FILE_MAX, fingerprintOf, pinFileOf, pinned, aliasOf, namesOf, pinText, aliasWhy, pinWhy, nameWhy, pinUnusable, pinRefusal, NAME_DOOR, DOOR, writePinFile, landPinFile, hostKeyOpts, scanOpts, keysOfScan, hostKeyWords, hostKeyRefusal, pinView, HOSTKEY_RE };
