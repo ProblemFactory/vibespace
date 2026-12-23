@@ -101,6 +101,9 @@ async function world(EM, tag, { retention } = {}) {   // retention: channels.ret
   return { e, push, calls, logFile, stop: () => { try { e.stop(); } catch { } } };
 }
 
+/** a batch's `n`-th trim was asked and is over: a first batch counts its row off the loop before it trims (B-54e3) */
+const trimmed = async (w, n) => { for (let i = 0; i < 400 && w.calls.trim + w.calls.trimAsync < n; i++) await turns(2); if (w.calls.pending) await w.calls.pending; };
+
 // ═══ ① A HUNDRED PUSH BATCHES ═══
 console.log('① a hundred push batches for one conversation inside TRIM_EVERY_MS: one trim');
 async function batchesLeg(EM, tag) {
@@ -131,13 +134,12 @@ async function slowLeg(EM, tag) {
   const off = quickDebounce(w.e.PUSH_NOTIFY_DEBOUNCE_MS);
   let r;
   try {
-    await w.push();   // the log exists (its first batch trimmed it once, at local speed)
-    if (w.calls.pending) await w.calls.pending;
+    await w.push(); await trimmed(w, 1);   // the log exists (its first batch trimmed it once, at local speed)
     await w.e.store.index.update(() => { const en = w.e.store.index.entry('webhook', 'ci', { create: false }); if (en) en.trimmedAt = 0; });   // its gate open again
     const file = w.logFile();
     const slow = slowRead(file);
     let gap;
-    try { gap = await loopGap(async () => { w.calls.pending = null; await w.push(); if (w.calls.pending) await w.calls.pending; }); } finally { slow.restore(); }
+    try { gap = await loopGap(async () => { w.calls.pending = null; await w.push(); await trimmed(w, 2); }); } finally { slow.restore(); }
     r = { file: !!file, gap, reads: slow.counts(), trims: w.calls.trim + w.calls.trimAsync };
   } finally { off(); w.stop(); }
   return r;
@@ -247,10 +249,12 @@ async function settingLeg(EM, tag, retention) {
   const off = quickDebounce(w.e.PUSH_NOTIFY_DEBOUNCE_MS);
   let r;
   try {
+    await w.push(); await trimmed(w, 1);   // the first batch since the start counts its row from the log, then trims it (B-54e3): not in the scene
     await w.e.store.appendRecords('webhook', 'ci', Array.from({ length: 6 }, (_, i) => oldRec(i)));   // 120 days old: past the 90 days and the 7-day floor
+    await w.e.store.index.update(() => { w.e.store.index.entry('webhook', 'ci', { create: false }).trimmedAt = 0; }); w.calls.trimAsync = 0;   // its gate open again
     const file = w.logFile();
     const slow = slowRead(file);   // every read of the log counted, the loop's and the pool's
-    try { w.calls.pending = null; await w.push(); if (w.calls.pending) await w.calls.pending; } finally { slow.restore(); }
+    try { w.calls.pending = null; await w.push(); await trimmed(w, 1); } finally { slow.restore(); }
     const left = w.e.store.readTail('webhook', 'ci', { limit: 50 });
     r = { file: !!file, trims: w.calls.trimAsync, reads: slow.counts(), old: left.filter((x) => String(x.vendorId).startsWith('old')).length, total: left.length };
   } finally { off(); w.stop(); }
@@ -258,9 +262,9 @@ async function settingLeg(EM, tag, retention) {
 }
 {
   const keep = await settingLeg(ENG, 'keep', undefined), bounds = await settingLeg(ENG, 'bounds', 'bounds');
-  ok(keep.file && keep.trims === 1 && keep.old === 6 && keep.total === 7 && keep.reads.pool === 0 && keep.reads.sync === 0,
+  ok(keep.file && keep.trims === 1 && keep.old === 6 && keep.total === 8 && keep.reads.pool === 0 && keep.reads.sync === 0,
     `⑤ channels.retention unset (the default «keep»): the batch's trim ran (${keep.trims}), read NOTHING of the log (pool ${keep.reads.pool}, loop ${keep.reads.sync}) and the six records 120 days old stay (${keep.old} of ${keep.total})`, keep);
-  ok(bounds.file && bounds.trims === 1 && bounds.old === 0 && bounds.total === 1 && bounds.reads.pool >= 1 && bounds.reads.sync === 0,
+  ok(bounds.file && bounds.trims === 1 && bounds.old === 0 && bounds.total === 2 && bounds.reads.pool >= 1 && bounds.reads.sync === 0,
     `⑤ channels.retention «bounds»: the release's trim — the log read off the loop (pool ${bounds.reads.pool}) and the six records past 90 days gone (${bounds.old} left of ${bounds.total})`, bounds);
   const RO = "  const retentionOpts = () => { let v; try { v = serverSetting('channels.retention'); } catch { v = undefined; } return v === 'bounds' ? {} : { keep: true }; };";
   await redOf(ESRC, RO, async () => {

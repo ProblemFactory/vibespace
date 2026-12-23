@@ -36,7 +36,9 @@
 //   ⑦ WHAT THE PANE SHOWS IS THE OPEN THREAD's (B-54e3; the pane reads its thread again whenever its conversation moves, so an answer meets
 //      a switch far more often): thread A's answer came after B was opened — B's pane took A's root, count and key, and asked for A again; the
 //      words typed for A stood in B's box, and a send that ended after the switch gave A's box its sent words back; «No replies yet.» said
-//      once more at every read. The REAL pane over the fake DOM of ②, each answer given by hand; a RED copy each.
+//      once more at every read. The REAL pane over the fake DOM of ②, each answer given by hand; a RED copy each. And the WINDOW's own text, cut
+//      out: a page drawn without its places heals once, ends in one line of words, never draws into a closed window; what is told while a page is out
+//      is drawn over it again. RED each.
 // Zero vendor calls (the fake adapters in-process); per-pid scratch dirs. Run: node scripts/test-channel-threads-naive.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -309,6 +311,47 @@ console.log('⑦ the pane: an answer, the words of a box, a line it says of itse
   ok(s.first === 1 && s.again === 1 && s.late === 1 && s.then === '0 a0,a1', 'a thread that is not loaded says so in one line, however often it is read; «could not be read» takes that line\'s place; read, neither stands', J(s));
   ok(s.walk === '/c/thread/b0/refresh' && s.walkSaid === 1 && s.walkAgain === s.walk && s.walkThen === 0, 'a walk that could not be told says so once, is asked again when the replies are read, and its line goes', J(s));
   ok(sd.again === 4, `RED, nothing swept: the same line stands ${sd.again} times`, J(sd));
+
+  // the WINDOW's own text, cut out and run over a list that is no element: what heals a page drawn without its places, and what is told while a page is out
+  const WIN = fs.readFileSync(path.join(REPO, 'src/lib/channel-window.js'), 'utf-8'), KEY = 'acct/room';
+  const cutOf = (src, from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); if (a < 0 || b < 0) throw new Error(`SETUP: the window's text moved: ${from}`); return src.slice(a, b); };
+  const windowOf = (src) => {
+    const S = { toasts: 0, gained: [], shown: {}, asks: [], ctl: new AbortController(), base: '/c', adapterId: 'acct', convId: 'room', pane: null, t: (s) => s, serial: (fn) => fn(), split: { appendChild() {} }, list: { scrollHeight: 0, scrollTop: 0, clientHeight: 0 },
+      el: () => ({ setAttribute() {}, hidden: false }), showToast: () => { S.toasts++; }, gainPlace: (x) => S.gained.push(x.vendorId), applyReactions: (vid, r) => { S.shown[vid] = r.join(); }, fetchJson: (url) => new Promise((go) => S.asks.push({ url, go })) };
+    S.winInfo = { _listenerCtl: S.ctl };
+    const scope = new Proxy(S, { has: () => true, get: (o, k) => (k === Symbol.unscopables ? undefined : k in o ? o[k] : globalThis[k]) });
+    const made = new Function('scope', `with (scope) { return (() => { const key = '${KEY}';
+      ${cutOf(src, '  const pagesOwed = new Map(), rowsOwed', '  /** A drawn row gains its place')}
+      ${cutOf(src, '  let readsOut = 0;', '  function patch() {')}
+      const hear = (msg) => { ${cutOf(src, '    let sideOnly = applySide(msg);', '    if (sideOnly) return;')} };
+      return { hear, notePlaces, whileRead, line: () => !placesLine.hidden, owed: () => pagesOwed.size };
+    })(); }`)(scope);
+    return Object.assign(S, made, { word: (w) => made.hear({ places: { [KEY]: w } }), answer: async (r) => { S.asks.at(-1).go(r); for (let i = 0; i < 4; i++) await tick(); } });
+  };
+  const PAGE = { places: 'later', records: [{ vendorId: 'm1', at: 5 }] }, WITH = { records: [{ vendorId: 'm1', at: 5, place: { kind: 'quote' } }] };
+  const heals = async (src) => {
+    const o = {};
+    const a = windowOf(src); a.notePlaces(PAGE, 'limit=50', 0); o.says = a.line(); a.word('landed'); await a.answer(WITH); o.healed = `${a.asks.length} ${a.gained} ${a.line()} ${a.toasts}`;
+    const c = windowOf(src); c.notePlaces(PAGE, 'limit=50', 0); c.word('landed'); c.ctl.abort(); await c.answer(WITH); o.closed = `${c.gained.length} ${c.toasts}`;
+    const l = windowOf(src); l.notePlaces(PAGE, 'limit=50', 0); for (let i = 0; i < 4; i++) { const n = l.asks.length; l.word('landed'); if (l.asks.length > n) await l.answer(PAGE); } o.late = `${l.asks.length} ${l.toasts} ${l.line()} ${l.owed()}`;
+    const u = windowOf(src); u.notePlaces(PAGE, 'limit=50', 0); u.word('unread'); o.unread = `${u.asks.length} ${u.toasts} ${u.line()} ${u.owed()}`;
+    return o;
+  };
+  const h = await heals(WIN), closedRed = await heals(anchored(WIN, "        if (winInfo._listenerCtl?.signal.aborted) return;   // the window closed meanwhile\n", '', 'a closed window')),
+    lateRed = await heals(anchored(WIN, ' || (r.places && tries >= PLACES_TRIES)', '', 'asked without end')), unreadRed = await heals(anchored(WIN, 'if (landed) healPlaces().catch(() => {}); else placesUnread();', 'if (landed) healPlaces().catch(() => {});', 'the word not heard'));
+  ok(h.says && h.healed === '1 m1 false 0' && h.closed === '0 0', 'a page drawn without its places says so, asks once more at the word «landed», and its rows gain them; a window closed meanwhile draws nothing', J(h));
+  ok(h.late === '3 1 false 0' && h.unread === '0 1 false 0', 'three answers still without them, or the word «unread»: said once, the line gone, and nothing more is asked', J(h));
+  ok(closedRed.closed === '1 0' && lateRed.late === '4 0 true 1' && unreadRed.unread === '0 0 true 1', 'RED each: a closed window drawn into; a page asked again without end; «unread» not heard, the line stands for good', J({ closedRed, lateRed, unreadRed }));
+
+  const told = async (src) => {
+    const w = windowOf(src); let land; const page = new Promise((r) => { land = r; });
+    const p = w.whileRead(async () => { await page; w.shown.m1 = 'as the page was read'; });
+    w.hear({ patches: { [KEY]: { m1: { reactions: ['told since'] } } } }); const first = w.shown.m1;
+    land(); await p; return `${first} · ${w.shown.m1}`;
+  };
+  const tg = await told(WIN), tr = await told(anchored(WIN, '    if (sideOnly && readsOut) toldMeanwhile.push(msg);\n', '', 'nothing kept for the page'));
+  ok(tg === 'told since · told since', 'a reaction told while a page is out: drawn at once, and again over the page that was read before it', tg);
+  ok(tr === 'told since · as the page was read', 'RED, not kept: the page draws the older one over it', tr);
 }
 globalThis.fetch = realFetch;
 delete globalThis.document;

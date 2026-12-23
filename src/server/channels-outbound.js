@@ -36,7 +36,7 @@ function create(engineCtx) {
   const {
     agentTitle, agentId, agentEnvelope, INBOX_KEY, i18nKey, INBOX_SOURCE, RESOLVED_BY, serverSetting, registry, now, log, liveSessions, broadcast,
     userTodos, deliver, store, agentsWanted, live, BOOT_ID, adapterRecords, adapterFor, affordable, vendor, effectiveConvCaps, humanNameOf,
-    accountsBrief, conversationName, notify, kick, budgetRefusal, outlived, reactionsPerMin, places, vocabularyOf, reactionsFor, offerNow, readWithin,
+    accountsBrief, conversationName, notify, kick, budgetRefusal, outlived, reactionsPerMin, places, markPlaces, vocabularyOf, reactionsFor, offerNow, readWithin,
     threadRefresh, rxBackedOff, rxBackoffRefusal, notePages, noteRxRateLimit, appendSides, react, unreact, refreshConvCaps, track, policyFor,
     policyRequiresReview, authorityCapsFor, healP2, effectiveFor, billedWake, reachFor, groupsOfSession, inheritedOfSession, ownNow = null, convFor, stillSees, effectiveForAccount,
     accountScopeGrants, recallMessage, collectWindowMs, CG,
@@ -1787,8 +1787,8 @@ function create(engineCtx) {
       try { await store.index.update(() => { const en = store.index.entry(p1.adapterId, p1.convId, { create: false }); if (en && en.convCaps) en.convCaps = { ...en.convCaps, threads: { ...(en.convCaps.threads || {}), replyInto: false, why: 'topic-forbidden' } }; }); } catch (err) { log.warn(`[channels] ${p1.key}: could not narrow the thread reply: ${(err && err.message) || err}`); }
     }
     // a reply sent INTO a thread whose replies are not in the listing: ONE walk of that thread (its floor applies) so the
-    // reply shows up in the pane the way the vendor holds it; a listing that carries replies brings it with the next page
-    if (to === 'sent' && p1.inThread && p1.threadKey && rec && threadsRow(registry.capsOf(rec.kind)).listing === 'separate') track(threadRefresh(p1.adapterId, p1.convId, p1.threadKey, { vendorNamed: true }).catch(() => {}));
+    // reply shows up in the pane the way the vendor holds it; a listing that carries replies brings it with the next page.
+    if (to === 'sent' && p1.inThread && p1.threadKey && rec && threadsRow(registry.capsOf(rec.kind)).listing === 'separate') track(walkReplied(p1));
     // lane reaction-hover: a QUOTED reply (the window's Quote) is a reply the listing carries too — the same one kick, so
     // it shows under what it quotes as promptly as a thread reply does (a plain message still waits for its pass)
     else if (to === 'sent' && (p1.inThread || P.placementOf(p1) === 'quote') && rec) { const e2 = live.get(rec.id); if (e2) kick(rec, e2, p1.convId); }
@@ -1803,6 +1803,17 @@ function create(engineCtx) {
     log.log(`[channels] outbox ${id} → ${p1.adapterId}/${p1.convId || (p1.compose ? `(new: ${(p1.compose.to || []).join(', ')})` : '')}: ${to}${p1.reason ? ` — ${p1.reason}` : ''}`);
     sendLeft.delete(id);
     return { ok: to === 'sent', state: to };
+  }
+  /** THE WALK AFTER A REPLY INTO A THREAD (B-54e3). It starts from the newest reply held, so with the places not known it would read the newest page
+   *  alone and leave what lies between for good: it waits for them. Where they do not stand yet the thread is OWED its walk before that wait, as a
+   *  widened place is — late, not to be read, or the hub stopped in that wait: the timer makes it; a whole walk pays it. A conversation the owner paused
+   *  is walked once the pause ends, and one that is off the list is owed nothing (`markPlaces`). A hub that stops while the index of places that DO stand
+   *  is laid again loses that one walk. */
+  async function walkReplied(p) {
+    const owe = () => markPlaces(p.adapterId, p.convId, [p]), { ix } = await places.placesFor(p.adapterId, p.convId, { by: 'walk', standing: true });
+    if (!ix) await owe();
+    const w = await threadRefresh(p.adapterId, p.convId, p.threadKey, { vendorNamed: true });
+    if (ix && w && w.code === 'places-unread') await owe();   // gone from memory between the two
   }
   /** AN APPROVED ACT WHOSE MESSAGE COULD NOT BE READ (B-54e3, 主开发 r16209 D — a held send at its release, a reaction, a taking back): nothing
    *  is handed to the adapter, never with a missing anchor, and nothing failed — the card waits for the person again and says why. What the

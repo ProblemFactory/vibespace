@@ -25,6 +25,7 @@ const require = createRequire(import.meta.url);
 const REL = 'src/server/channel-places.js', SRC = fs.readFileSync(path.join(REPO, REL), 'utf8');
 const REAL = require(path.join(REPO, REL)), Thr = require(path.join(REPO, 'src/channel-thread.js')), LC = require(path.join(REPO, 'src/server/loop-counts.js'));
 const M = mutantCopies('channel-places', REPO);
+setInterval(() => {}, 1000);   // the module's own timers keep no process alive, and a scene may wait on nothing else; report() ends it
 const { ok, report } = checker();
 /** a copy of the module with some of its lines out (or written otherwise) */
 const without = (tag, ...cuts) => M.load(REL, cuts.reduce((s, [from, to, why]) => anchored(s, from, to, why || tag), SRC), tag);
@@ -210,5 +211,15 @@ console.log('⑦ what stands, a stop, and what is owed');
   await turns(80);
   ok(JSON.stringify(o.told.map((t) => [t.c, t.page, t.keys, !!t.ix])) === JSON.stringify([['a', true, ['a-top'], true], ['b', true, [], false]]) || JSON.stringify(o.told.map((t) => [t.c, t.page, t.keys, !!t.ix])) === JSON.stringify([['b', true, [], false], ['a', true, ['a-top'], true]]), 'a page drawn without its places and a changed thread are told once, together, when the entry lands; one given up is told once, with nothing in hand', o.told.map((t) => [t.c, t.page, t.keys, !!t.ix]));
   o.places.stop();
+  // two words owed one after the other over an entry whose index is being made, and the entry goes: one build is begun for both, and its end tells them
+  const two = async (Mod) => {
+    let armed = false; const x = world(Mod, ['a'], { onSlice: (y) => { if (armed) { armed = false; y.write('a', 'rewrite'); } } });
+    await x.ask('a'); x.write('a', 'append', [rec('a', 'z', 20)]); armed = true;
+    x.places.owe(A, 'a', { page: true }); x.places.owe(A, 'a', { keys: ['a-top'] }); await turns(120);
+    const t = JSON.stringify(x.told.map((w) => [w.page, w.keys, !!w.ix])); x.places.stop(); return { went: !armed, told: t };
+  };
+  const both = await two(REAL), alone = await two(without('told-with-nothing', ['    if (builds.has(k)) return;   // two words', '    // two words']));
+  ok(both.went && both.told === '[[true,["a-top"],true]]', 'two words owed over one entry that goes while its index is made: told once, together, with the index of the build that one of them began', both);
+  ok(alone.went && alone.told === '[[true,["a-top"],false]]', 'RED, the second one not looking whether a build stands: both are given up for unread while the log is being read', alone);
 }
 report();

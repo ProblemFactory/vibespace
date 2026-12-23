@@ -1467,7 +1467,7 @@ console.log('§FS the full search: the call sites (a press, an explicit --full �
 }
 
 // §WALK B-5ab4 step 3A (lane lg-providers, 主开发 r6564 / r6571; its ONE WRITER, r7394 / r7395): THE EARLIER-MESSAGES WALK IS A
-// PERSON'S ACT. Its vendor road is loadOlder's own (`olderFlight` → `e.adapter.older(`), reached from the person's scroll (`loadOlder`)
+// PERSON'S ACT. Its vendor road is loadOlder's own (`olderFlight` → `e.adapter.older(`), reached from the person's scroll (`loadOlder` → `olderPage`)
 // and the walk's call (`walkStep`) only; the call is ONE effect the engine performs (`walkEffect`) for the pump (`walkPump`), which
 // alone applies the walk's events through its one writer — src/walk-step.js `walkNext`, PURE, called from `walkApply` only (the
 // pump's own step): the walk's whole state is the account record's `walk`, so a wait (the vendor's own) and every ladder are kept
@@ -1490,7 +1490,7 @@ console.log('§WALK the earlier-messages walk: a person\'s press starts it — n
       personMarkResume: /w\.by !== 'owner'/.test(resume), personMarkPump: /w\.by !== 'owner'/.test(pump),
     };
   };
-  const want = { adapterOlder: 'olderFlight', olderFlight: 'loadOlder,walkStep', walkStep: 'walkEffect', walkEffect: 'walkPump', walkPump: 'walkLater,walkResume,walkStart,walkStep,walkStop', walkLater: 'walkPump', walkApply: 'walkPump', walkNext: 'walkApply', walkStart: '', walkResume: 'start', personMarkResume: true, personMarkPump: true };
+  const want = { adapterOlder: 'olderFlight', olderFlight: 'olderPage,walkStep', walkStep: 'walkEffect', walkEffect: 'walkPump', walkPump: 'walkLater,walkResume,walkStart,walkStep,walkStop', walkLater: 'walkPump', walkApply: 'walkPump', walkNext: 'walkApply', walkStart: '', walkResume: 'start', personMarkResume: true, personMarkPump: true };
   const ENGS = engineSource(REPO);
   const j = judge(ENGS);
   ok(JSON.stringify(j) === JSON.stringify(want), 'the walk\'s vendor road (olderFlight → e.adapter.older) is reached only from the person\'s scroll and the walk\'s call; the call only as the effect the pump performs; the walk\'s one writer (walkNext) only from the pump\'s own step; the pump only from the person\'s two doors, the start\'s resume of a PERSON\'s record, its own next look and its own call\'s late failure', JSON.stringify(j));

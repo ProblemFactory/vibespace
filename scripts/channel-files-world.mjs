@@ -22,6 +22,7 @@ const F = require(path.join(REPO, 'src/channel-filter.js'));
 const { makeRecord } = require(path.join(REPO, 'src/channel-record.js'));
 const ROOT = scratchDir('channel-files-world');
 const M = mutantCopies('channel-files-world', REPO);
+setInterval(() => {}, 1000);   // the engine's own timers keep no process alive, and a scene may wait on nothing else; the suite's report() ends it
 const J = (x) => JSON.stringify(x);
 const quiet = { log() {}, warn() {}, error() {} };
 const MIN = 60e3, T0 = Date.UTC(2026, 11, 1, 9), NOW = T0 + 6000 * MIN;
@@ -119,12 +120,12 @@ const CAPS = {
   threads: { read: 'vendor', replyInto: true, listing: 'separate', placements: ['chat', 'quote', 'thread'], rootReply: 'quote' },
   reactions: { read: 'events', add: false, remove: 'none', vocabulary: 'names', custom: 'none', perMessageMax: null },
 };
-/** `caps` = what this scene's service declares otherwise, `verbs` = (w) → what its adapter does otherwise */
+/** `caps` = what this scene's service declares otherwise, `verbs` = (w, what the engine hands an adapter) → what its adapter does otherwise */
 function engineOver(E, dir, w, { limits = null, settings = {}, caps = {}, verbs = () => ({}) } = {}) {
   const registry = CH.createChannelRegistry();
   registry.register({
     kind: A, caps: { ...CAPS, ...caps },
-    create: () => ({
+    create: (_rec, deps) => ({
       auth: { state: async () => ({ state: 'connected', expiresAt: null, scopes: ['x'], why: null }) },
       listConversations: async () => ({ conversations: [], cursor: null, complete: false }),
       convCaps: async () => ({ read: 'yes', sendAs: ['user'], why: null, at: NOW, threads: { replyInto: true, mode: 'thread', why: null } }),
@@ -134,7 +135,7 @@ function engineOver(E, dir, w, { limits = null, settings = {}, caps = {}, verbs 
       reconcile: async () => ({ unknown: true }),
       selfId: () => 'u-own',
       live: { start({ onEvent, onState }) { w.onEvent = onEvent; onState({ state: 'live', at: NOW, heard: true }); return { stop() {} }; } },
-      ...verbs(w),
+      ...verbs(w, deps),
     }),
   });
   const deliver = { deliverToConversation: async (cid, text) => { w.woke.push({ cid, text }); return { ok: true, lane: 'message' }; }, stashFor: (cid, e) => { w.woke.push({ cid, text: e.text, stash: true }); return { stored: true, why: null }; }, stashPeek: () => [] };

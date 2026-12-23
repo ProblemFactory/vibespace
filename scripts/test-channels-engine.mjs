@@ -440,10 +440,10 @@ function dayStartClock() {
 // and an unconditional notify reproduces both halves of the loop.
 {
   const esrc = engineSource(REPO);
-  const PRE = esrc
-    .replace("Math.max(newest ? (Number(newest.at) || 0) : 0, Number(en.readAt) || 0, selfAtOf(heard, self));\n        const unread = unreadPast(upTo === null ? heard : [...records, ...heard], stamp, self);",
-             "now();\n        const unread = unreadPast(store.readTail(adapterId, convId, { limit: COUNT_RECORDS }), stamp, self);")
-    .replace("    if (changed) notify([`${adapterId}/${convId}`]);", "    notify([`${adapterId}/${convId}`]);");   // B-f32b: the broadcast names the key
+  const PRE = anchored(anchored(esrc,
+    "Math.max(newest ? (Number(newest.at) || 0) : 0, Number(en.readAt) || 0, selfAtOf(heard, self));\n        const unread = countOf(en.key, upTo === null ? heard : [...records, ...heard], stamp, self);",
+    "now();\n        const unread = unreadPast(store.readTail(adapterId, convId, { limit: COUNT_RECORDS }), stamp, self);", 'the mark of the loop: now(), and the log counted from its tail'),
+    "    if (changed) notify([`${adapterId}/${convId}`]);", "    notify([`${adapterId}/${convId}`]);", 'the mark of the loop: told every time');   // B-f32b: the broadcast names the key
   ok(PRE !== esrc && gateOf(/: now\(\);\n\s+const unread = unreadPast\(store\.readTail/.test(PRE)) && verdictOf(/\n    notify\(\[`\$\{adapterId\}\/\$\{convId\}`\]\);/.test(PRE)),
     'NEGATIVE CONTROL setup: the pre-fix markRead (now() + an unconditional notify) was reconstructed from the shipped bytes');
   const engCopy = patchPath('src/server', 'channels-engine');
@@ -3353,13 +3353,13 @@ console.log('\n⑭ the server belt under /older: one flight, the floor, the reme
     const sites = [];
     for (const f of walk(path.join(REPO, 'src'))) { const src = fs.readFileSync(f, 'utf-8'); let m; const re = /\.older\(/g; while ((m = re.exec(src))) sites.push(path.relative(REPO, f) + ':' + (src.slice(0, m.index).split('\n').length)); }
     // B-5ab4 step 3A (lane lg-providers): loadOlder's vendor part is split out unchanged as olderFlight — the ONE call lives there, and
-    // each of its two callers (loadOlder, the earlier-messages walk's step) calls it textually after its OWN rule-19 verdict
+    // each of its two callers (olderPage, which loadOlder alone calls, and the earlier-messages walk's step) calls it textually after its OWN rule-19 verdict
     const at = ENGINE_SRC.indexOf('e.adapter.older(');
     const bodyOf = (head) => { const a = ENGINE_SRC.indexOf(head); return a < 0 ? '' : ENGINE_SRC.slice(a, ENGINE_SRC.indexOf('\n  }\n', a)); };
     const flight = bodyOf('function olderFlight('), flightAt = ENGINE_SRC.indexOf('function olderFlight(');
     const afterVerdict = (head) => { const b = bodyOf(head); const v = b.indexOf('Drain.olderVerdict(olderMemOf(e, convId), now())'), c = b.indexOf('olderFlight('); return v > 0 && c > v; };
     const callers = (ENGINE_SRC.match(/\bolderFlight\(/g) || []).length - 1;
-    ok(sites.length === 1 && gateOf(/^src\/server\/channels-engine\.js:/.test(sites[0])) && at > flightAt && flight.includes('e.adapter.older(') && callers === 2 && afterVerdict('async function loadOlder(') && afterVerdict('async function walkStep('), `⑨ CENSUS: the vendor's older() has ONE caller in src/ (${sites.join(', ')}), inside olderFlight — called by loadOlder and the walk's step, each after its own rule-19 verdict`, JSON.stringify({ sites, at, flightAt, callers }))
+    ok(sites.length === 1 && gateOf(/^src\/server\/channels-engine\.js:/.test(sites[0])) && at > flightAt && flight.includes('e.adapter.older(') && callers === 2 && afterVerdict('async function olderPage(') && bodyOf('async function loadOlder(').includes('await olderPage(') && (ENGINE_SRC.match(/\bolderPage\(/g) || []).length === 2 && afterVerdict('async function walkStep('), `⑨ CENSUS: the vendor's older() has ONE caller in src/ (${sites.join(', ')}), inside olderFlight — called by olderPage (loadOlder's one road) and the walk's step, each after its own rule-19 verdict`, JSON.stringify({ sites, at, flightAt, callers }))
     const BY = await belt('belt-bypass', { engineEdits: [['      let v = Drain.olderVerdict(olderMemOf(e, convId), now());\n', "      let v = { act: 'vendor' }; olderMemOf(e, convId);\n"]] });   // (the memory still minted: the verdict alone is skipped)
     ok(verdictOf(BY.setup), 'CONTROL setup · bypass: the verdict is asked on one line');
     if (BY.setup) { BY.world.delayMs = 30; BY.world.arrived = 0; BY.world.holdFor = 20; const rs = await Promise.all(Array.from({ length: 20 }, () => BY.post('deep', BY.boundary('deep')))); ok(BY.world.older >= 19 && verdictOf(rs.every((r) => r.status === 200)), `CONTROL bypass: an engine that skips the verdict lets 20 concurrent asks reach the vendor ${BY.world.older} times — ① would redden`, JSON.stringify(rs.map((r) => [r.status, r.json.source || r.json.code, r.json.error]).slice(0, 3))); }
@@ -6158,7 +6158,7 @@ console.log('\n㉓ lane lark-threads: a thread born after its root was stored');
   const FD = { via: 'search', scope: 'search:message', option: 'search', pageSize: 30, pagesPerPass: 5, perMin: 10, maxWindowSec: 3600, catchUp: null, describes: false, timeUnit: 'ms' };
   let clock = Date.UTC(2026, 9, 1, 18, 0, 0);
   const clockFn = () => clock;
-  const mk = () => ({ chat: new Map(), threads: new Map(), topicOf: new Map(), hitThreadIds: true, hidden: new Set(), noReplyHits: false, recentThrow: null, byIdThrow: null, historyThrow: null, forbidden: new Set(), calls: { history: 0, recent: [], thread: [], byId: [], changes: 0 } });
+  const mk = () => ({ chat: new Map(), threads: new Map(), topicOf: new Map(), hitThreadIds: true, hidden: new Set(), noReplyHits: false, recentThrow: null, byIdThrow: null, byIdRoot: null, historyThrow: null, forbidden: new Set(), calls: { history: 0, recent: [], thread: [], byId: [], changes: 0 } });
   const say = (W, conv, id, at, o = {}) => { if (!W.chat.has(conv)) W.chat.set(conv, []); W.chat.get(conv).push({ vendorId: id, at, author: o.author || { id: 'ou_usern', name: 'userN' }, text: o.text || id }); };
   const reply = (W, conv, root, id, at) => { const tk = W.topicOf.get(root); const k = `${conv}#${tk}`; if (!W.threads.has(k)) W.threads.set(k, []); W.threads.get(k).push({ vendorId: id, at, root, author: { id: 'ou_ann', name: 'Ann' }, text: id }); };
   const sorted = (l) => l.slice().sort((a, b) => a.at - b.at || (a.vendorId < b.vendorId ? -1 : 1));
@@ -6209,6 +6209,7 @@ console.log('\n㉓ lane lark-threads: a thread born after its root was stored');
             meter(1); W.calls.byId.push(messageId);
             if (W.byIdThrow) { const e = W.byIdThrow; W.byIdThrow = null; throw e; }   // verify r1 (G): the vendor refuses THIS read once
             for (const [k, l] of W.threads) { const m = l.find((x) => x.vendorId === messageId); if (m && k.startsWith(`${conv}#`)) return { kind: 'reply', record: replyRec(A, conv, m), rootPatch: { vendorId: m.root, threadKey: W.topicOf.get(m.root) }, threadKey: W.topicOf.get(m.root) }; }
+            if (W.byIdRoot === messageId) return { kind: 'root', record: null, rootPatch: { vendorId: messageId, threadKey: W.topicOf.get(messageId) }, threadKey: W.topicOf.get(messageId) };   // B-54e3: a message that heads a thread
             if ((W.chat.get(conv) || []).some((m) => m.vendorId === messageId)) return { kind: 'plain', record: null, rootPatch: null, threadKey: null };
             return { kind: 'absent', record: null, rootPatch: null, threadKey: null };
           },
@@ -6229,10 +6230,10 @@ console.log('\n㉓ lane lark-threads: a thread born after its root was stored');
     fs.mkdirSync(path.join(dataDir, 'channels'), { recursive: true });
     fs.writeFileSync(path.join(dataDir, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [{ id: 'larky', kind: 'larky', label: 'Larky', enabled: true, linkedAt, auth: { tokenEnc: null, expiresAt: null, scopes: ['search:message'] }, lastPass: null, consecutiveFailures: 0, push: { enabled: false, claimedExclusive: 'unknown', state: null, lastEventAt: null, missRate: 0, demotedAt: null, demotedWhy: null }, scan: null }] }, null, 1));
   };
-  const mkL = (dataDir, W, { EM = ENG } = {}) => {
+  const mkL = (dataDir, W, { EM = ENG, more = {} } = {}) => {
     const registry = CH.createChannelRegistry(); registry.register(laneMod('larky', W));
     const events = [];
-    const eng = EM.create({ dataDir, env: {}, registry, broadcast: (m) => events.push(m), now: clockFn, log: quietL, serverSetting: () => undefined });
+    const eng = EM.create({ dataDir, env: {}, registry, broadcast: (m) => events.push(m), now: clockFn, log: quietL, serverSetting: () => undefined, ...more });
     engines.push(eng);
     return { eng, events };
   };
@@ -6454,6 +6455,71 @@ console.log('\n㉓ lane lark-threads: a thread born after its root was stored');
     const bo7 = E7.eng.adapterView(E7.eng.adapterRecords().adapters[0]).backoff;
     ok(own7.ok === true && !bo7, '(G) CONTROL: the pre-verify engine answers the press ok and shows no back-off after the vendor\'s 429 (the account kept calling) — RED under the fix', JSON.stringify({ own7, bo7 }));
     for (const x of [E5.eng, E6.eng, E7.eng]) x.stop();
+  }
+
+  // ── (G″) B-54e3 (主开发 r16351 C1, C7): A REPLY READ BY ITS ID STANDS IN THE LOG — what fails beside it costs that alone. Its thread's root cannot be
+  //        given its place (the side log is not to be read): the reply is counted once and wakes once; the index refuses its row, or its write is
+  //        told as failed with its bytes in the log: it is counted all the same
+  {
+    const soonT = async (fn, tries) => { for (let i = 0; i < tries; i++) { if (fn()) return true; await new Promise((r) => setTimeout(r, 5)); } return false; };
+    const EIO = () => Object.assign(new Error('EIO: made up'), { code: 'EIO' });
+    const run = async (EM, tag, hours, fails) => {
+      const W = mk(), woke = []; say(W, 'oc_u', 'om_ancient', T0 - 5 * 86400e3);
+      for (let i = 0; i < 60; i++) say(W, 'oc_u', `om_u${String(i).padStart(2, '0')}`, T0 - 4 * 86400e3 + i * 1000);
+      const d = path.join(ROOT, `lkt-byid-${tag}`); writeRecL(d, T0 - 6 * 86400e3); clock = T0 + hours * 3600e3;
+      const deliver = { deliverToConversation: async (cid, text) => { woke.push(text); return { ok: true, lane: 'message' }; }, stashFor: (cid, e) => { woke.push(e.text); return { stored: true, why: null }; }, stashPeek: () => [] };
+      const { eng } = mkL(d, W, { EM, more: { deliver, liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: [] }], serverSetting: (k) => (k === 'channels.pushCoalesceSeconds' ? 0 : undefined) } });
+      await eng.pass('larky');
+      const who = { kind: 'agent', id: 'agent-1', name: 'Worker' }, scope = { kind: 'conversation', convId: 'oc_u' }, fr = await eng.setFilter('larky', 'oc_u', { rules: [{ kind: 'keyword', value: 'om_ulate' }] });
+      const ac = await eng.setAccess('larky', scope, [{ principal: who, authority: 'draft' }]), wt = await eng.setWatchers('larky', scope, [{ principal: who, notify: 'wake', mode: 'filtered', filterId: fr.filter && fr.filter.id, dailyWakeCap: 100 }]);
+      W.topicOf.set('om_ancient', 'omt_u'); W.hitThreadIds = false;
+      clock += 31e3; reply(W, 'oc_u', 'om_ancient', 'om_ulate', clock - 3e3); say(W, 'oc_u', 'om_uplain', clock - 2e3);
+      await eng.pass('larky'); await eng.settleWakes();   // the owed read runs and cannot find the reply
+      const st = eng.store, unread = enL(eng, 'oc_u').unread, keep = { widenPlaces: st.widenPlaces, appendRecords: st.appendRecords, update: st.index.update }; let refused = 0; woke.length = 0;
+      if (fails === 'place') st.widenPlaces = async (a, c, list, o) => { if (!refused && list.some((r) => r && r.vendorId === 'om_ancient')) { refused++; throw EIO(); } return keep.widenPlaces(a, c, list, o); };
+      if (fails === 'write') st.appendRecords = async (a, c, list) => { const w = await keep.appendRecords(a, c, list); if (!refused && list.some((r) => r && r.vendorId === 'om_ulate')) { refused++; throw EIO(); } return w; };
+      if (fails === 'row') st.index.update = (fn, ...m) => (!refused && String(fn).includes('separate && r.threadKey') ? (refused++, Promise.reject(EIO())) : keep.update.call(st.index, fn, ...m));
+      clock += 31e3; const r = await eng.pass('larky'); await eng.settleWakes();
+      st.widenPlaces = keep.widenPlaces; st.appendRecords = keep.appendRecords; st.index.update = keep.update;
+      const out = { set: !!(fr.ok && ac.ok && wt.ok), refused, ok: r.ok, asked: W.calls.byId.length, there: st.readTail('larky', 'oc_u', { limit: 500 }).some((x) => x.vendorId === 'om_ulate') };
+      if (fails === 'row') { clock += 121e3; say(W, 'oc_u', 'om_unext', clock - 2e3); await eng.pass('larky'); await eng.settleWakes(); }
+      const want = fails === 'row' ? 2 : 1; await soonT(() => enL(eng, 'oc_u').unread - unread === want, tag.endsWith('-red') ? 60 : 1200);
+      out.counted = enL(eng, 'oc_u').unread - unread; out.woke = woke.filter((t) => String(t).includes('om_ulate')).length; eng.stop(); return out;
+    };
+    const cut = (from, to, what) => { const f = patchPath('src/server', 'channels-engine'); writeCopy(f, anchored(esrc, from, to, what)); return require(f); };
+    const PLACE = "[r.rootPatch], { src: 'byid' }).catch((err) => placeUnwritten(key, err));", OWED = '}).catch(orOwed(rec, fresh.length ? [convId] : []));', TOLD = '[r.record]); } catch (err) { countOwed(rec, convId); throw err; }';
+    const p = await run(ENG, 'place', 200, 'place'), pr = await run(cut(PLACE, "[r.rootPatch], { src: 'byid' });", 'the place thrown'), 'place-red', 210, 'place');
+    const x = await run(ENG, 'row', 220, 'row'), xr = await run(cut(OWED, '});', 'the row not owed'), 'row-red', 230, 'row');
+    const w = await run(ENG, 'write', 240, 'write'), wr = await run(cut(TOLD, '[r.record]); } catch (err) { throw err; }', 'the write not owed'), 'write-red', 250, 'write');
+    ok(p.set && p.refused === 1 && p.ok === true && p.asked === 1 && p.there && p.counted === 1 && p.woke === 1, '(G″) the root of a reply read by its id cannot be given its place: the reply is in the log, counted once, and wakes its watcher once', JSON.stringify(p));
+    ok(pr.refused === 1 && pr.ok === false && pr.there && pr.counted === 0 && pr.woke === 0, '(G″) CONTROL: that failure thrown — the reply stands in the log, in no count, and wakes nobody (RED under the fix)', JSON.stringify(pr));
+    ok(x.refused === 1 && x.there && x.counted === 2, '(G″) the index refuses the row of such a reply: it is counted with the next message', JSON.stringify(x));
+    ok(xr.refused === 1 && xr.there && xr.counted === 1, '(G″) CONTROL: not owed — it is in no count (RED under the fix)', JSON.stringify(xr));
+    ok(w.refused === 1 && w.there && w.counted === 1, '(G″) its write told as failed with its bytes in the log: it is counted', JSON.stringify(w));
+    ok(wr.refused === 1 && wr.there && wr.counted === 0, '(G″) CONTROL: not owed — it is in no count (RED under the fix)', JSON.stringify(wr));
+
+    // A PLACE THAT CANNOT BE WRITTEN IS NOT THE ACCOUNT'S FAILURE: the recheck of a conversation whose side log does not read, and a root read by its id
+    const unwritten = async (EM, tag, hours, src) => {
+      const W = mk(), d = path.join(ROOT, `lkt-unwritten-${tag}`); clock = T0 + hours * 3600e3; writeRecL(d, clock - 86400e3);
+      say(W, 'oc_v', 'om_vold', clock - 3 * 3600e3); say(W, 'oc_v', 'om_vtop', clock - 2 * 3600e3); say(W, 'oc_v', 'om_vlast', clock - 3600e3);
+      const { eng } = mkL(d, W, { EM }); await eng.pass('larky');
+      const st = eng.store, widen = st.widenPlaces, asked = () => (src === 'byid' ? W.calls.byId : W.calls.recent).length; let refused = 0;
+      W.topicOf.set('om_vtop', 'omt_v'); W.hitThreadIds = false;
+      st.widenPlaces = async (a, c, list, o) => { if (o && o.src === src) { refused++; throw EIO(); } return widen(a, c, list, o); };
+      if (src === 'byid') { clock += 31e3; W.topicOf.set('om_vhid', 'omt_h'); W.byIdRoot = 'om_vhid'; W.hidden.add('om_vhid'); say(W, 'oc_v', 'om_vhid', clock - 3e3); await eng.pass('larky'); await eng.settleWakes(); clock += 31e3; }
+      else { clock += 60e3; say(W, 'oc_v', 'om_vnext', clock - 10e3); }
+      const r = await eng.pass('larky'); await eng.settleWakes(); const out = { ok: r.ok, refused, asked: asked(), fails: eng.adapterRecords().adapters[0].consecutiveFailures };
+      for (let i = 0; i < 3; i++) { clock += 40e3; await eng.pass('larky'); await eng.settleWakes(); }   // the passes after it, inside the cadence
+      out.again = asked() - out.asked; st.widenPlaces = widen;
+      if (src === 'recheck') { clock += 3700e3; await eng.pass('larky'); await eng.settleWakes(); out.heads = (rootOf(eng, 'oc_v', 'om_vtop') || {}).threadKey || null; }
+      eng.stop(); return out;
+    };
+    const u = await unwritten(ENG, 'recheck', 260, 'recheck'), ur = await unwritten(cut("{ src: 'recheck' }).catch((err) => placeUnwritten(key, err));", "{ src: 'recheck' });", 'the recheck thrown'), 'recheck-red', 270, 'recheck');
+    ok(u.ok === true && u.refused === 1 && u.asked === 1 && u.fails === 0 && u.again === 0 && u.heads === 'omt_v', '(G″) a recheck whose places cannot be written: the account did not fail, the vendor is asked no second page inside the cadence, and the next one gives the root its thread', JSON.stringify(u));
+    ok(ur.ok === false && ur.refused >= 1 && ur.fails >= 1, '(G″) CONTROL: thrown — one conversation\'s side log is the account\'s failure (RED under the fix)', JSON.stringify(ur));
+    const b = await unwritten(ENG, 'root', 280, 'byid'), br = await unwritten(cut("{ src: 'byid' }).catch((err) => placeUnwritten(`${rec.id}/${h.convId}`, err));", "{ src: 'byid' });", 'the root thrown'), 'root-red', 290, 'byid');
+    ok(b.ok === true && b.refused === 1 && b.asked === 1 && b.fails === 0 && b.again === 0, '(G″) a root read by its id whose place cannot be written: the account did not fail, and it is not read again at every pass', JSON.stringify(b));
+    ok(br.ok === false && br.refused >= 1 && br.fails >= 1, '(G″) CONTROL: thrown — the account\'s failure (RED under the fix)', JSON.stringify(br));
   }
 
   // ── (H) verify r1 F2 (the event loop): a feed hit waiting for its chat read is NOT asked of the log until that read ran —

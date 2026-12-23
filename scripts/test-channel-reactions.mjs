@@ -279,7 +279,8 @@ console.log('⑥ the parser census — size caps + the linear pin on every new p
     THREAD_REPLIES_MAX: 'a constant', THREAD_HOPS_MAX: 'a constant', THREAD_PARTICIPANTS_MAX: 'a constant', QUOTE_MAX: 'a constant', AGENT_QUOTE_MAX: 'a constant', PANE_NARROW_PX: 'a constant', THREAD_KINDS: 'a constant',
     // quote-vs-topic (2026-09-28): THE classifier — a record's own fields + two Map lookups, no walk (placeOf's row times it)
     PLACE_KINDS: 'a constant', topicOf: 'two Map lookups', placeKindOf: 'a record\'s own fields + two Map lookups (constant; placeOf calls it)',
-    PLACE_ID_MAX: 'a constant (lane lark-threads)' };
+    PLACE_ID_MAX: 'a constant (lane lark-threads)',
+    indexPasses: 'the passes of threadIndex, handed out one item at a time (threadIndex runs them all: its three rows above are their work)' };
   // THE METER'S OWN PROOF first: the same call measured twice agrees to the op (a count, not a clock)
   // (lane mirror-green: the runner's Node 22 read 48363 vs 46363 here — isReactionKey's 2 000 calls, counted by V8's
   // invocation counter, vanished once TurboFan took the function; the WARM take is pinned equal too: it was the true one)

@@ -766,6 +766,12 @@ console.log('⑬ owner decision A: a topic wakes, a quote chain does not, a quot
   const { mutantCopies, copiesCensus } = await import('./mutant-copy.mjs');
   const M = mutantCopies('chan-filter-deca', REPO);
   const SRC = fs.readFileSync(path.join(REPO, 'src/channel-filter.js'), 'utf-8');
+  // B-54e3 (主开发 r16351 C5): where the messages stand is not known: one that names another counts, one this principal sent from here never does, under each rule
+  const UNPLACED = { placesUnknown: true, sentIds: new Set(['by-ledger']), sentByMe: new Map([['by-outbox', { at: 1, words: 'x', subject: '' }]]) };
+  const unplaced = (Fm) => ['reply-to-mine', 'in-thread-with-me', 'reply-to-sent'].map((kind) => ['of-another', 'by-ledger', 'by-outbox'].filter((id) => Fm.matchRecord({ match: 'any', rules: [{ kind }] }, { vendorId: id, at: 5, text: 'a word', author: { id: 'u-1', name: 'Ada' }, replyTo: 'x' }, UNPLACED).hit).join(' ')).join(' | ');
+  const ownOut = M.load('src/channel-filter.js', editAnchor(SRC, '  if (sent.has(id) || (ctx.sentIds instanceof Set && ctx.sentIds.has(id))) return false;\n', '', 'src/channel-filter.js'), 'own-unplaced');
+  ok(unplaced(F) === 'of-another | of-another | of-another', `the places not known: only another's message is told, never one sent from here (${unplaced(F)})`);
+  ok(unplaced(ownOut) === 'of-another by-ledger by-outbox | of-another by-ledger by-outbox | of-another by-ledger by-outbox', `RED, the own message not left out: it wakes its own sender (${unplaced(ownOut)})`);
   const NEW_CASE = "    case 'reply-to-mine': case 'in-thread-with-me': case 'reply-to-sent': return placeHit(rule, rec, ctx) !== null;";
   const NEW_WHY = "    const placeWhy = PLACE_RULE_KINDS.includes(rule.kind) ? placeHit(rule, record, ctx) : undefined;";
   ok(SRC.split(NEW_CASE).length === 2 && SRC.split(NEW_WHY).length === 2, 'CONTROL setup: the place rules decide in ONE place (placeHit), read once each');

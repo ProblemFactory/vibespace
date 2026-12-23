@@ -735,10 +735,12 @@ function placeHit(rule, record, ctx) {
   return placeTold(rule, rec, ctx) || (ctx && ctx.placesUnknown === true && placeOpen(rule, rec, ctx) ? WHY_UNPLACED : null);
 }
 /** Can the places that are not known still make this rule hit? Never for a message that names no other (no reply id, no root, no thread:
- *  it stands plain in the chat, or heads a thread), nor for the sent rule where this principal sent nothing here. */
+ *  it stands plain in the chat, or heads a thread), nor for one this principal sent from here itself, nor for the sent rule where it sent nothing here. */
 function placeOpen(rule, rec, ctx) {
   if (!str(rec.replyTo) && !str(rec.root) && !str(rec.threadKey)) return false;
-  return rule.kind !== 'reply-to-sent' || (ctx.sentByMe instanceof Map && ctx.sentByMe.size > 0 && !ctx.sentByMe.has(str(rec.vendorId)));
+  const id = str(rec.vendorId), sent = ctx.sentByMe instanceof Map ? ctx.sentByMe : new Map();
+  if (sent.has(id) || (ctx.sentIds instanceof Set && ctx.sentIds.has(id))) return false;
+  return rule.kind !== 'reply-to-sent' || sent.size > 0;
 }
 function placeTold(rule, rec, ctx) {
   if (rule && rule.kind === 'reply-to-sent') { const s = sentHit(rec, ctx) || (rule.infer === true ? inferHit(rec, ctx) : null); return s ? s.why : null; }   // + the judged road (lane dm-reply-infers)

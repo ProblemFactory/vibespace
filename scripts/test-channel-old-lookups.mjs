@@ -9,7 +9,7 @@
 // Run: node scripts/test-channel-old-lookups.mjs
 import fs from 'node:fs';
 import path from 'node:path';
-import './scratch.mjs';   // FIRST after node's own (§113)
+import { anchored } from './scratch.mjs';   // FIRST after node's own (§113)
 import { checker } from './lib/check.mjs';
 
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -69,8 +69,8 @@ const wb = read('src/channels/webhook.js');
 ok((wb.match(/await findRecord\(convId, /g) || []).length === 2, "the webhook adapter awaits the engine's lookup for a reply's anchor (two sites) — a reply to an old message is not refused");
 const ge = read('src/server/groups-engine.js'), oo = bodyOf(ge, 'originalsOf');
 ok(!!oo && /store\.findRecordsBounded\(/.test(oo) && /if \(c\.partial\) return \{ keep: true \};/.test(ge), "groups' originalsOf stays bounded: a set it leaves partial withholds the stashed wake and asks one refill (unit 2c's C1 / C2)");
-// RED: one caller reverted to the synchronous lookup is named
-const red = { ...texts, 'src/server/channels-engine.js': texts['src/server/channels-engine.js'].replace("    const at = id ? await savedMessage(adapterId, convId, id) : { record: null };", "    const at = id ? { record: store.findRecord(adapterId, convId, id) } : { record: null };") };
+// RED: the two callers that hold one and the same line, reverted to the synchronous lookup, are both named
+const red = { ...texts, 'src/server/channels-engine.js': anchored(texts['src/server/channels-engine.js'], "    const at = id ? await savedMessage(adapterId, convId, id) : { record: null };", "    const at = id ? { record: store.findRecord(adapterId, convId, id) } : { record: null };", 'react and unreact on the synchronous lookup', { count: 2 }) };
 const rc = census(red);
-ok(red['src/server/channels-engine.js'] !== texts['src/server/channels-engine.js'] && rc.missing.some((x) => /\breact\b/.test(x)) && rc.unnamed.some((x) => /\breact\b/.test(x)), 'RED CONTROL: a react reverted to the bounded synchronous lookup is named by the census — the legs above are red on it', rc);
+ok(['react', 'unreact'].every((f) => rc.missing.some((x) => x.includes(` ${f} (`)) && rc.unnamed.some((x) => x.endsWith(` ${f}`))), 'RED CONTROL: a react and an unreact reverted to the bounded synchronous lookup are named by the census — the legs above are red on it', rc);
 report();

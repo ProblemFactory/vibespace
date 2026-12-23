@@ -18,13 +18,16 @@
 //      A THREAD opened past the bound is refused by name, and its window is told the same way (an agent's read owes no window a word). RED no word.
 //      WHAT LANDS ON ITS MESSAGES WHILE IT WAITS (r16209 F 4) — a reaction, a place — is told before the page, so it is in the page, once. RED each.
 //   ⑤ TAKEN AWAY MEANWHILE: a right to read withdrawn, a conversation gone while its places are read — nothing of it is answered. RED without the
-//      second look. An agent whose command ended meanwhile: nothing is marked as read by it. RED.
+//      second look. An agent whose command ended meanwhile: nothing is marked as read by it. RED. A thread's walk an agent asked for: its reach and its
+//      share of the minute are looked at after the wait, before the service is asked. RED each.
 //   ⑥ A WATCHER's PLACE RULE past the bound: woken once, with the line that says why, and not again when the places come; a batch no rule asks a place
 //      for reads no index. RED each.
 //   ⑦ THE CENSUS (r16209 A): no awaited function of the store reaches the synchronous read of the places; what still reads one of the two files on the
 //      loop is a CLOSED LIST, each with its occasion and what bounds it. Controls planted.
+//   ⑧ A SIDE LOG THAT MOVES UNDER ITS READ is read again; one that cannot be read widens nothing, trims nothing and hands no message on. RED each.
 // In process: made-up messages, a scripted service; no vendor is asked; no clock is judged.
 import { anchored } from './scratch.mjs';
+import fs from 'node:fs';
 import path from 'node:path';
 import { checker } from './lib/check.mjs';
 import {
@@ -132,6 +135,8 @@ console.log('② two conversations whose disk does not answer, and a third that 
 
 console.log('③ the count itself');
 {
+  /** how long a fact is waited for: a red's never comes, so it is not waited for long */
+  const tries = (tag) => (/-red$|-twice$/.test(tag) ? 200 : 2400);
   /** the first message of the start: its batch counts the log anew, and that count is over */
   const firstIn = (w, at) => readOver(w, w.file[ROOM].log, () => w.push(ROOM, msg(ROOM, 'first', at, 'ada', 'the first')));
   // a message lands while the mark is read: what was read is read, what came meanwhile is not
@@ -201,14 +206,14 @@ console.log('③ the count itself');
       await w.eng.setEnabled(A, false); return { records: [], anchor: 'a2', reachedAnchor: true, complete: true };
     };
     w = await world(E, tag, ONE, { verbs: () => ({ history }) }); const r = await w.eng.refresh(A, ROOM);
-    const counted = await until(() => w.row(ROOM).unread === UNREAD + 1, 200);
+    const counted = await until(() => w.row(ROOM).unread === UNREAD + 1, tries(tag));
     const out = { ask, told: r.ok, counted, unread: w.row(ROOM).unread }; await w.end(); return out;
   };
   const failed = async (E, tag) => {
     const w = await world(E, tag, ONE), before = await firstIn(w, 30) && w.row(ROOM).unread === UNREAD + 1;
     const l = land(w.file[ROOM].log, { code: 'EIO' }), rec = msg(ROOM, 'second', 31, 'ada', 'the second');
     let code = null; try { await w.push(ROOM, rec); } catch (e) { code = e.code; }
-    l.go(); const again = await w.push(ROOM, rec), counted = await until(() => w.row(ROOM).unread === UNREAD + 2, 200); await sleep(400);   // past the batch that brings its copy
+    l.go(); const again = await w.push(ROOM, rec), counted = await until(() => w.row(ROOM).unread === UNREAD + 2, tries(tag)); await sleep(400);   // past the batch that brings its copy
     const out = { before, code, again: again.duplicates, counted, unread: w.row(ROOM).unread }; await w.end(); return out;
   };
   // (c) the row's count could not be read after an own message, (d) the ids of a count were let go before the batch that was in it came
@@ -218,7 +223,7 @@ console.log('③ the count itself');
     const h = gate(w.file[ROOM].log, { held: false, code: 'EIO' });
     const zero = await readOver(w, w.file[ROOM].log, () => w.push(ROOM, msg(ROOM, 'mine', 10.5, 'own', 'said from the phone'))) && w.row(ROOM).unread === 0;
     h.go(); await w.push(ROOM, msg(ROOM, 'more', 31, 'ada', 'one more'));
-    const both = await until(() => w.row(ROOM).unread === 2, 200), out = { zero, both, unread: w.row(ROOM).unread }; await w.end(); return out;
+    const both = await until(() => w.row(ROOM).unread === 2, tries(tag)), out = { zero, both, unread: w.row(ROOM).unread }; await w.end(); return out;
   };
   const letGo = async (E, tag) => {
     const w = await world(E, tag, THREE), r = gate(w.file[WELL].log);
@@ -226,14 +231,14 @@ console.log('③ the count itself');
     const l = land(w.file[WELL].log), p = look(w.push(WELL, msg(WELL, 'second', 31, 'ada', 'the second')));
     await until(() => l.holds()); r.go(); const both = await until(() => w.row(WELL).unread === UNREAD + 2);
     const other = await readOver(w, w.file[SLOW].log, () => w.push(SLOW, msg(SLOW, 'other', 30, 'ada', 'elsewhere'))) && w.row(SLOW).unread === UNREAD + 1;   // its count of the log lets the first one's ids go
-    l.go(); await until(() => p.ended && w.row(WELL).lane.firstSeenTotal === 2); const right = await until(() => w.row(WELL).unread === UNREAD + 2, 200);
+    l.go(); await until(() => p.ended && w.row(WELL).lane.firstSeenTotal === 2); const right = await until(() => w.row(WELL).unread === UNREAD + 2, tries(tag));
     const out = { both, other, right, unread: w.row(WELL).unread }; await w.end(); return out;
   };
   // (e) twenty writes told as failed while the count the first one asked for is read, (f) a mark that began to read before two of them and answers after
   const crowd = async (E, tag) => {
     const w = await world(E, tag, ONE), before = await firstIn(w, 30), f = w.file[ROOM].log, h = gate(f), l = land(f, { code: 'EIO' });
     let told = 0; await Promise.all(Array.from({ length: 20 }, (_, i) => w.push(ROOM, msg(ROOM, `n${i}`, 31 + i, 'ada', `another ${i}`)).catch((e) => { if (e.code === 'EIO') told++; })));
-    l.go(); h.go(); const counted = await until(() => w.row(ROOM).unread === UNREAD + 21, 200);
+    l.go(); h.go(); const counted = await until(() => w.row(ROOM).unread === UNREAD + 21, tries(tag));
     const out = { before, told, counted, reads: seam.opens.get(f), unread: w.row(ROOM).unread }; await w.end(); return out;
   };
   const older = async (E, tag) => {
@@ -244,13 +249,28 @@ console.log('③ the count itself');
     const out = { before, held, codes: codes.join(), found, marked: p.value, unread: w.row(ROOM).unread }; await w.end(); return out;
   };
   // (g) the index refuses the row a batch is counted into
+  const refuseOnce = (w, re) => {   // the one write of the index whose text says `re`; every other is written
+    const ix = w.eng.store.index, real = ix.update, o = { no: 0, back: () => { ix.update = real; } };
+    ix.update = (fn, ...more) => (o.no || !re.test(String(fn)) ? real.call(ix, fn, ...more) : (o.no++, Promise.reject(Object.assign(new Error('made up'), { code: 'EMADEUP' }))));
+    return o;
+  };
   const unwritten = async (E, tag) => {
-    const w = await world(E, tag, ONE), before = await firstIn(w, 30), ix = w.eng.store.index, real = ix.update; let no = 0;
-    ix.update = (fn, ...more) => (no || !/\btake\(\);/.test(String(fn)) ? real.call(ix, fn, ...more) : (no++, Promise.reject(Object.assign(new Error('made up'), { code: 'EMADEUP' }))));   // the batch's own row alone: the message's other notes are written
-    await w.push(ROOM, msg(ROOM, 'second', 31, 'ada', 'the second')); const refused = await until(() => no === 1, 400);
-    ix.update = real; await w.push(ROOM, msg(ROOM, 'third', 32, 'ada', 'the third'));
-    const heard = await until(() => w.row(ROOM).lane.firstSeenTotal === 2), counted = await until(() => w.row(ROOM).unread === UNREAD + 3, 200);
+    const w = await world(E, tag, ONE), before = await firstIn(w, 30), o = refuseOnce(w, /\btake\(\);/);
+    await w.push(ROOM, msg(ROOM, 'second', 31, 'ada', 'the second')); const refused = await until(() => o.no === 1, 400);
+    o.back(); await w.push(ROOM, msg(ROOM, 'third', 32, 'ada', 'the third'));
+    const heard = await until(() => w.row(ROOM).lane.firstSeenTotal === 2), counted = await until(() => w.row(ROOM).unread === UNREAD + 3, tries(tag));
     const out = { before, refused, heard, counted, unread: w.row(ROOM).unread }; await w.end(); return out;
+  };
+  // (h) the other two that store messages and then write the row: a fetch, and a thread's walk — the walk refused at its second page too
+  const stores = async (E, tag, { road, refused = false }) => {
+    let ask = 0; const one = msg(ROOM, 'stored', 31, 'cass', 'stored by it', road === 'walk' ? { threadKey: `${ROOM}-top`, root: `${ROOM}-m1`, replyTo: `${ROOM}-m1` } : {});
+    const page = async () => { if (++ask > 1) throw new CH.ChannelError('transport', 'made up', { retryable: true }); return { records: [one], anchor: 'a1', reachedAnchor: !refused, complete: true }; };
+    const w = await world(E, tag, ONE, { verbs: () => (road === 'walk' ? { threadHistory: page } : { history: page }) }), before = await firstIn(w, 30);
+    const o = refused ? { no: 0, back() {} } : refuseOnce(w, road === 'walk' ? /threadWalks/ : /freshRecs\.length/);
+    let code = null; try { const r = await (road === 'walk' ? w.eng.threadRefresh(A, ROOM, `${ROOM}-m1`) : w.eng.refresh(A, ROOM)); code = (r && r.code) || (r && r.why) || null; } catch (e) { code = e.code; }
+    o.back(); if (!refused) await w.push(ROOM, msg(ROOM, 'next', 32, 'ada', 'the next'));
+    const want = UNREAD + (refused ? 2 : 3), counted = await until(() => w.row(ROOM).unread === want, tries(tag));
+    const out = { before, ask, no: o.no, code, counted, unread: w.row(ROOM).unread }; await w.end(); return out;
   };
   const NONE = ['const COUNTED_IDS = 20000, logCounted', 'const COUNTED_IDS = 0, logCounted'];
   const OWED = 'const countOwed = (rec, convId) => { owedCounts.add(`${rec.id}/${convId}`); if (!stopped) track(recount(rec, convId)); };', FORGOT = engineWith('nothing-owed', OWED, 'const countOwed = () => { };');
@@ -266,6 +286,15 @@ console.log('③ the count itself');
     older(engineWith('heard-twice', '!seen.has(String(r.vendorId)) && seen.add(String(r.vendorId))', '!seen.has(String(r.vendorId))'), 'count-older-twice'),
     unwritten(ENG, 'count-unwritten'), unwritten(engineWith('refused-not-owed', '.catch(orOwed(rec, batch.keys()))', ''), 'count-unwritten-red'),
   ]);
+  const [sf, sfr, sw, swr, sp, spr] = await Promise.all([
+    stores(ENG, 'count-fetch-row', { road: 'fetch' }), stores(engineWith('fetch-row-not-owed', '.catch(orOwed(rec, freshRecs.length ? [convId] : []))', ''), 'count-fetch-row-red', { road: 'fetch' }),
+    stores(ENG, 'count-walk-row', { road: 'walk' }), stores(engineWith('walk-row-not-owed', '.catch(orOwed(rec, landed.fresh.length ? [convId] : []))', ''), 'count-walk-row-red', { road: 'walk' }),
+    stores(ENG, 'count-walk-page', { road: 'walk', refused: true }), stores(FORGOT, 'count-walk-page-red', { road: 'walk', refused: true }),
+  ]);
+  ok(sf.before && sf.no === 1 && sf.counted && sw.before && sw.no === 1 && sw.counted, 'a fetch and a thread\'s walk whose row the index refused: what each stored is counted with the next message', { sf, sw });
+  ok(sfr.no === 1 && sfr.unread === UNREAD + 2 && swr.no === 1 && swr.unread === UNREAD + 2, 'RED, not owed: it is in no count', { sfr, swr });
+  ok(sp.before && sp.ask === 2 && sp.code === 'transport' && sp.counted, 'a thread\'s walk refused at its second page: the message of its first is counted', sp);
+  ok(spr.ask === 2 && spr.unread === UNREAD + 1, 'RED, nothing owed: it stands in the log and in no count', spr);
   ok(uw.before && uw.refused && uw.heard && uw.counted, 'a batch whose row the index refused: counted with the next message', uw);
   ok(uwr.refused && uwr.heard && uwr.unread === UNREAD + 2, 'RED, not owed: it is in no count', uwr);
   ok(off.ask === 2 && !off.told && off.counted, 'an account switched off while its second page is asked for: the message of the first is counted', off);
@@ -401,6 +430,26 @@ console.log('⑤ taken away meanwhile');
   const [lp, lt, np, nt] = await Promise.all([left(ENG, 'left-page', 'page'), left(ENG, 'left-thread', 'thread'), left(NOBODY, 'left-page-red', 'page'), left(NOBODY, 'left-thread-red', 'thread')]);
   ok(lp.code === 'gone' && lp.marked === 0 && lt.code === 'gone' && lt.marked === 0, 'an agent whose command ended while its page, or its thread, waited: nothing is marked as read by it', { lp, lt });
   ok(np.marked === 1 && nt.marked === 1, 'RED, its leaving not looked at: the conversation says it read what nobody was handed', { np, nt });
+
+  // a thread's walk an agent asked for waits for the places first, then spends a call of the service: what it may is looked at after that wait
+  const walks = async (E, tag, { act = async () => {}, on = ['m1'], share = 100 } = {}) => {
+    let calls = 0; const verbs = (_w, deps) => ({ threadHistory: async () => { calls++; deps.meter(1); return { records: [], anchor: null, reachedAnchor: true, complete: true }; } });
+    const w = await world(E, tag, ONE, { limits: { waitMs: 60e3 }, verbs, settings: { 'channels.agentBudgetSharePct': share }, caps: { budget: { unit: 'request', default: 4, settingKey: null, metered: true } } });
+    await w.eng.setReach(A, ROOM, { principal: AGP, level: 'visible' });
+    const h = gate(w.file[ROOM].log), asks = on.map((id) => look(w.eng.agentThreadRefresh(AG, A, ROOM, `${ROOM}-${id}`)));
+    await until(() => (seam.opens.get(w.file[ROOM].log) || 0) > 0);
+    await act(w); h.go(); await until(() => asks.every((p) => p.ended));
+    const out = { calls, said: asks.map((p) => (p.value && (p.value.ok ? 'walked' : p.value.code)) || p.code).sort().join() }; await w.end(); return out;
+  };
+  const SHARE = "    if (by === 'agent') { const sh = agentShareRefusal(rec, e); if (sh) return sh; }   // several asked together";
+  const [wk, wd, wdr, sb, sbr] = await Promise.all([
+    walks(ENG, 'walk-agent'), walks(ENG, 'walk-withdrawn', { act: withdrawn }), walks(engineWith('walk-any-reach', '    if (sees && !sees()) return ACL.notFound();', '    '), 'walk-withdrawn-red', { act: withdrawn }),
+    walks(ENG, 'walk-share', { on: ['m1', 'm9'], share: 25 }), walks(engineWith('walk-any-share', SHARE, '    // several asked together'), 'walk-share-red', { on: ['m1', 'm9'], share: 25 }),
+  ]);
+  ok(wk.calls === 1 && wk.said === 'walked' && wd.calls === 0 && wd.said === 'not-found', 'an agent whose access is taken while its thread\'s walk waits: «not found», and the service is asked nothing', { wk, wd });
+  ok(wdr.calls === 1 && wdr.said === 'not-found', 'RED, its reach looked at after the walk alone: a call is spent for an agent that may not read', wdr);
+  ok(sb.calls === 1 && sb.said === 'vendor-budget,walked', 'two walks asked together by agents whose share of the minute is one call: one is made, the other told so', sb);
+  ok(sbr.calls === 2 && sbr.said === 'walked,walked', 'RED, the share looked at before the wait alone: both are made', sbr);
   // the bound of an agent's own wait, the whole answer: where the messages stand, and their side lines
   const bound = async (E, tag, ask, file) => {
     const w = await world(E, tag, ONE, { limits: { waitMs: 60e3, pageMs: 60e3, agentMs: 60 } });
@@ -525,5 +574,37 @@ console.log('⑦ the census');
   ok(bad.length === 0, `who reads one of the two files on the loop is the closed list (${Object.values(STAYS).reduce((n, x) => n + Object.keys(x).length, 0)} places in ${Object.keys(STAYS).length} files)`, bad);
   const raw = read(ENG_REL), one = faults(ENG_REL, anchored(raw, '    const pg = await pageBefore(adapterId, convId, { before, beforeId, limit });\n    if (pg.failed) return { ok: false, code: \'page-unreadable\'', '    store.readSide(adapterId, convId, {});\n    const pg = await pageBefore(adapterId, convId, { before, beforeId, limit });\n    if (pg.failed) return { ok: false, code: \'page-unreadable\'', 'a page that reads'));
   ok(one.more.join() === 'messagesAsync readSide 1' && one.gone.length === 0, 'CONTROL: a window\'s page that reads the side log on the loop is named', one);
+}
+
+console.log('⑧ a side log that moves under its read, or cannot be read');
+{
+  const LATE = `${ROOM}-m7`, IN = `${ROOM}-late`, keyIn = (t) => ((t.records || []).find((r) => r.vendorId === LATE) || {}).threadKey || null;
+  const moves = async (E, tag) => {
+    const w = await world(E, tag, ONE), st = w.eng.store, h = gate(w.file[ROOM].side, { at: 'close', only: true }), first = look(st.readTailSettled(A, ROOM, { limit: 50 }));
+    const holds = await until(() => h.holds());   // the side log is read and not answered yet: a place is written under it
+    const wrote = (await st.appendSide(A, ROOM, [{ k: 'pl', msg: LATE, at: T0 + 100 * MIN, src: 'history', threadKey: IN, root: null }])).appended;
+    h.go(); await until(() => first.ended);
+    const out = { holds, wrote, then: keyIn(await st.readTailSettled(A, ROOM, { limit: 50 })) }; await w.end(); return out;
+  };
+  const SAYS = "    if (list.some((x) => x && x.k === 'pl')) sideMoves(`${adapterId}/${convId}`);";
+  const [m, mr] = await Promise.all([moves(ENG, 'side-moves'), moves(overStore(anchored(ST_SRC, SAYS, '', 'a side line that says nothing', { count: 2 }), 'side-silent'), 'side-moves-red')]);
+  ok(m.holds && m.wrote === 1 && m.then === IN, 'a place written while the side log is read: the next page has it', m);
+  ok(mr.holds && mr.wrote === 1 && mr.then === null, 'RED, the read not told: what it read is kept, and the place is in no page', mr);
+
+  // a place is not written over what could not be read, a trim changes nothing, and messages asked for by their ids are not handed on without their places
+  const broken = async (E, tag) => {
+    const w = await world(E, tag, ONE), st = w.eng.store, f = w.file[ROOM], now = () => [f.log, f.side].map((p) => fs.readFileSync(p, 'utf8')).join('|'), was = now();
+    const h = gate(f.side, { held: false, code: 'EIO' }), codeOf = (p) => p.then(() => null, (e) => e.code);
+    const widen = await codeOf(st.widenPlaces(A, ROOM, [{ vendorId: LATE, threadKey: IN }])), wide = now() === was;
+    const many = await codeOf(st.findRecordsAsync(A, ROOM, [`${ROOM}-m1`, `${ROOM}-m9`]));
+    const trim = await st.trimAsync(A, ROOM, { maxRecords: 6, floorDays: 0 }), same = now() === was;
+    h.go(); const after = await st.trimAsync(A, ROOM, { maxRecords: 6, floorDays: 0 });
+    const out = { widen, wide, many, removed: trim.removed, same, after: after.removed }; await w.end(); return out;
+  };
+  const b = await broken(ENG, 'side-broken'), r = await broken(overStore(anchored(anchored(anchored(ST_SRC,
+    '    if (pm.unread) throw ', '    if (false) throw ', 'a widening over an unread side log'), '    if (pl.unread) throw ', '    if (false) throw ', 'messages without their places'), '    if (pl.unread) {\n', '    if (false) {\n', 'a trim over an unread side log'), 'side-unread-taken'), 'side-broken-red');
+  ok(b.widen === 'EIO' && b.wide && b.many === 'ECHANGED' && b.removed === 0 && b.same, 'a side log that cannot be read: the widening says so and writes no line, the messages asked for by id are not handed on, the trim leaves both files as they are', b);
+  ok(b.after > 0, 'CONTROL: read again, the same trim cuts the log', b);
+  ok(r.widen === null && !r.wide && r.many === null && r.removed > 0 && !r.same, 'RED, a failed read taken for «no places»: a line is written, the messages come without them, and the trim cuts', r);
 }
 report();

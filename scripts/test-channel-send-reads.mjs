@@ -7,7 +7,9 @@
 //      channel that has no threads asks none; no send begins an index. RED: the place left empty; Slack's root not read; the index waited for.
 //      THE SAID PRICE: a message that heads a thread through its children alone is read as outside it. A thread whose root is older than the
 //      index holds is told from the root's own record. RED: the index trusted without it.
-//   ② AN INDEX THAT NEVER GETS READY holds no reply, a person's or an agent's. RED the index waited for.
+//   ② AN INDEX THAT NEVER GETS READY holds no reply, a person's or an agent's. RED the index waited for. The walk that brings the reply back into
+//      its thread is owed from before its wait: a hub that stops in it loses nothing; the index landing in time pays it, else the timer does,
+//      an account switched off while the timer's walk waited, or a vault locked under it, owes it still. RED it is dropped in silence; each forgets it.
 //   ③ A READ THAT NEVER COMES BACK: refused at the bound by its name, nothing created; who asks again is told at once, with no second read; the
 //      late read sends nothing; then the next reply goes. ONE bound for all the reads of a reply. RED: no bound (it goes out late); a bound a read.
 //   ④ «COULD NOT BE READ» IS NOT «NOT THERE», for each that asks: a reply, a mail's newest message, Approve, a send let go after a wait, a lost
@@ -28,7 +30,9 @@ const { ok, report } = checker();
 const P = require(path.join(REPO, 'src/channel-policy.js')), LC = require(path.join(REPO, 'src/server/loop-counts.js'));
 
 // ── the services: each one's own row of what a thread is there ──
-const REG = CH.createChannelRegistry(), threadsOf = (kind) => { const { filePlacements, ...row } = REG.capsOf(kind).threads; void filePlacements; return row; };
+const REG = CH.createChannelRegistry();
+for (const mod of [require(path.join(REPO, 'src/channels/lark.js')), require(path.join(REPO, 'src/channels/slack.js')), require(path.join(REPO, 'src/channels/gmail.js'))]) REG.register(mod);
+const threadsOf = (kind) => { const { filePlacements, ...row } = REG.capsOf(kind).threads; void filePlacements; return row; };
 const LARK = { caps: { threads: threadsOf('lark') } }, SLACK = { caps: { threads: threadsOf('slack') } };
 const HANDED = [];   // what a mail's service was handed as the message it answers
 const MAIL = { caps: { threads: threadsOf('gmail'), replyEnvelope: true }, verbs: () => ({ threadHistory: undefined, replyEnvelope: async (c, { anchorId, stored }) => { HANDED.push(stored ? stored.vendorId : null); return { anchorId, to: 'reader@example.test', subject: 'made up' }; } }) };
@@ -63,11 +67,13 @@ const heldAgain = async (E, tag) => {
   } }) });
   for (const text of ['first', 'second']) { await w.send(ROOM, { text }); w.now = (w.now || NOW) + 1; }
   w.now = NOW + 60e3; const run = w.eng.releaseHeld(A);
-  await until(() => w.sent.length === 4); await sleep(1500);   // the first is held again, and its timer fires while the second stands in the same release
+  await until(() => w.sent.length === 4); const inside = await until(() => globalThis.sendReadsJoined.includes(tag));   // the first is held again, and its timer has fired while the second stands in the same release
   w.now = NOW + 120e3; free(); await run; const st = () => proposals(w).map((p) => `${p.text} ${p.state}`).sort().join(', ');
-  const out = { atEnd: st() }; await until(() => proposals(w).every((p) => p.state === 'sent'), 400); out.then = st(); await w.end(); return out;
+  const out = { inside, atEnd: st() }; await until(() => proposals(w).every((p) => p.state === 'sent'), tag.endsWith('-red') ? 400 : 1200); out.then = st(); await w.end(); return out;
 };
-const HELD_AGAIN = [heldAgain(ENG, 'held-again'), heldAgain(engineWith('held-again-red', ' rearmHeld(k, 1000); }', ' }'), 'held-again-red')];
+globalThis.sendReadsJoined = [];   // whose timer fell inside a release under way: a line added to both copies says it, nothing of the road is changed
+const joins = (src, tag) => M.load(ENG_REL, anchored(src, '    if (heldReleasing.has(k)) return heldReleasing.get(k);', `    if (heldReleasing.has(k)) globalThis.sendReadsJoined.push('${tag}');\n    if (heldReleasing.has(k)) return heldReleasing.get(k);`, 'a timer inside a release'), tag);
+const HELD_AGAIN = [heldAgain(joins(ENG_SRC, 'held-again'), 'held-again'), heldAgain(joins(anchored(ENG_SRC, ' rearmHeld(k, 1000); }', ' }', 'no look at the end'), 'held-again-red'), 'held-again-red')];
 
 console.log('① where the reply goes, with nothing in memory');
 {
@@ -144,6 +150,49 @@ console.log('② an index that never gets ready');
   const [me, agent, waits] = await Promise.all([run(ENG, 'no-end-person', asPerson), run(ENG, 'no-end-agent', asAgent), run(WAITS, 'no-end-red', asAgent)]);
   for (const [who, x] of [['a person', me], ['an agent', agent]]) ok(x.later === 'later' && x.ended && x.sent === 1 && x.then === 1 && x.placement === 'thread' && x.key === `${ROOM}-top`, `${who}'s reply goes while the index stands on its read, into its thread, once`, x);
   ok(waits.later === 'later' && !waits.ended && waits.sent === 0 && waits.then === 1, 'RED, the index waited for: the reply stands as long as that read does', waits);
+
+  // the walk that brings the reply back into its thread begins at the newest one held: it waits for the index, and the thread is owed it from before that
+  const owes = async (E, tag, how) => {
+    let walks = 0; const threadHistory = async () => { walks++; return { records: [], anchor: null, reachedAnchor: true, complete: true }; };
+    const w = await world(E, tag, MADE[ROOM], { ...LARK, limits: { pageMs: 40, waitMs: how === 'in time' ? 60000 : 60 }, verbs: () => ({ threadHistory }) });
+    const h = gate(w.file[ROOM].log, { skip: 1, only: true }), mark = () => !!(w.row(ROOM).threadOwed || {})[`${ROOM}-top`];
+    await w.eng.messagesAsync(A, ROOM, { limit: 50 });
+    const r = await w.send(ROOM, { replyTo: `${ROOM}-m2` });
+    const out = { ok: !!(r && r.ok), sent: w.sent.length, owed: await until(mark, tag.endsWith('-red') ? 60 : 1200), walks };
+    if (how === 'late') await sleep(300);   // its own wait is over, and refused by name
+    h.go();
+    if (how === 'late') for (let i = 1; i <= 20 && !(walks && !mark()); i++) { w.now = NOW + i * 60e3; await w.eng.pass(A); await sleep(5); }   // the timer's turns
+    out.paid = await until(() => walks === 1 && !mark(), tag.endsWith('-red') ? 60 : 1200); out.then = walks;
+    await w.end(); return out;
+  };
+  const FORGETS = engineWith('owes-nothing', 'const owe = () => markPlaces(p.adapterId, p.convId, [p]), ', 'const owe = () => null, ');
+  const [time, late, lateRed] = await Promise.all([owes(ENG, 'owes-in-time', 'in time'), owes(ENG, 'owes-late', 'late'), owes(FORGETS, 'owes-late-red', 'late')]);
+  ok(time.ok && time.sent === 1 && time.owed && time.walks === 0 && time.paid && time.then === 1, 'the reply went, and its thread is owed its walk while that walk still waits for the index; the index landed: one walk, nothing owed', time);
+  ok(late.ok && late.sent === 1 && late.owed && late.walks === 0 && late.paid && late.then === 1, 'the index late past that wait: the timer makes the walk once it can be had, and nothing is owed', late);
+  ok(lateRed.ok && lateRed.sent === 1 && !lateRed.owed && !lateRed.paid && lateRed.then === 0, 'RED, the refusal swallowed as it was: nobody will bring the reply back', lateRed);
+
+  // the account switched off while the timer's walk waits: the walk is refused by that name, the mark stands for when it is switched on
+  const off = async (E, tag) => {
+    const w = await world(E, tag, MADE[ROOM], { ...LARK, limits: { pageMs: 40, waitMs: 60000 } }), mark = () => !!(w.row(ROOM).threadOwed || {})[`${ROOM}-top`];
+    await w.eng.store.index.update(() => { w.eng.store.index.entry(A, ROOM).threadOwed = { [`${ROOM}-top`]: NOW }; });
+    const h = gate(w.file[ROOM].log, { only: true }), p = look(w.eng.pass(A));
+    const held = await until(() => w.opens(ROOM) > 0); await w.eng.setEnabled(A, false); h.go(); await until(() => p.ended);
+    if (tag.endsWith('-red')) await until(() => !mark()); else await sleep(60);
+    const out = { held, ended: p.ended, owed: mark() }; await w.end(); return out;
+  };
+  const [of, ofr] = await Promise.all([off(ENG, 'owes-off'), off(engineWith('off-forgets', "'places-unread', 'disabled', 'vault-locked'].includes(code)", "'places-unread', 'vault-locked'].includes(code)"), 'owes-off-red')]);
+  ok(of.held && of.ended && of.owed, 'switched off while the timer\'s walk waited: the thread is owed its walk still', of);
+  ok(ofr.held && ofr.ended && !ofr.owed, 'RED, that name not known there: the mark is gone, and nobody walks the thread once it is switched on', ofr);
+  // the vault locked under the timer's walk: the service answers nothing without the sign-in, and the walk is refused by that name
+  const locked = async (E, tag) => {
+    let asked = 0; const threadHistory = async () => { asked++; throw new CH.ChannelError('vault-locked', 'the vault is locked'); };
+    const w = await world(E, tag, MADE[ROOM], { ...LARK, verbs: () => ({ threadHistory }) }), mark = () => !!(w.row(ROOM).threadOwed || {})[`${ROOM}-top`];
+    await w.eng.store.index.update(() => { w.eng.store.index.entry(A, ROOM).threadOwed = { [`${ROOM}-top`]: NOW }; });
+    await w.eng.pass(A); const out = { asked, owed: mark() }; await w.end(); return out;
+  };
+  const [lo, lor] = await Promise.all([locked(ENG, 'owes-locked'), locked(engineWith('lock-forgets', "'disabled', 'vault-locked'].includes(code)", "'disabled'].includes(code)"), 'owes-locked-red')]);
+  ok(lo.asked === 1 && lo.owed, 'the vault locked under the timer\'s walk: the thread is owed its walk still', lo);
+  ok(lor.asked === 1 && !lor.owed, 'RED, that name not known there: the mark is gone', lor);
 }
 
 console.log('③ a read that never comes back');
@@ -291,8 +340,8 @@ console.log('④ «could not be read» is not «not there»');
 
 {
   const [g, r] = await Promise.all(HELD_AGAIN);
-  ok(g.atEnd === 'first sending, second sent' && g.then === 'first sent, second sent', 'a send held again while a release runs, whose own timer falls inside that run: it still goes when the run is over', g);
-  ok(r.atEnd === g.atEnd && r.then === r.atEnd, 'RED, no look at the end of a release: it stands until the hub starts again', r);
+  ok(g.inside && g.atEnd === 'first sending, second sent' && g.then === 'first sent, second sent', 'a send held again while a release runs, whose own timer falls inside that run: it still goes when the run is over', g);
+  ok(r.inside && r.atEnd === g.atEnd && r.then === r.atEnd, 'RED, no look at the end of a release: it stands until the hub starts again', r);
 }
 
 console.log('⑤ the words stay in the box');

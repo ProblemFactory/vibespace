@@ -50,7 +50,7 @@ const LIMITS = Object.freeze({
   gone: 4096,      // conversations whose entry went, and why (the hour's line)
 });
 const LATE = Object.freeze({ late: true }), STOPPED = Object.freeze({ stopped: true });
-const codeOf = (e) => String((e && e.code) || 'error');
+const codeOf = (e) => String((e && (e.code || e.name)) || 'error');
 
 /** A line with `n` places: the first person's ask in it goes first, else the first who came. */
 function lineOf(n) {
@@ -216,7 +216,7 @@ function createChannelPlaces({ store, standing, viewer, note = () => {}, landed 
         if (x && alive()) { e.ix = x.ix; e.ixVer = ver; LC.work('threadIndexes', { why, by, ms: x.ms }); }
         return null;
       } finally { e.making = null; slices.leave(); }
-    })().catch((err) => { log.warn(`[channels] ${k}: the index of where its messages stand could not be made: ${(err && err.message) || err}`); return { failed: codeOf(err) }; });
+    })().catch((err) => { log.warn(`[channels] ${k}: the index of where its messages stand could not be made: ${(err && (err.code || err.name)) || 'error'}`); return { failed: codeOf(err) }; });
   }
   /** → the index of the entry as it stands now or later; null = the entry went meanwhile; LATE | STOPPED | { failed } */
   async function indexOf(k, e, until, person, by) {
@@ -292,9 +292,10 @@ function createChannelPlaces({ store, standing, viewer, note = () => {}, landed 
     let x = r.e ? await indexOf(k, r.e, Infinity, false, wordOf(o)) : null;
     if (x === STOPPED || owed.get(k) !== o) return;
     if (x && x.ix && o.of && o.of.e === r.e && r.e.ixVer < o.of.ver) return;   // owed again meanwhile: that ask tells all of it, by the later index
-    if (!r.failed && !(x && x.failed) && !(x && x.ix) && !o.again) { o.again = true; if (!builds.has(k)) begin(k, adapterId, convId, wordOf(o)); return; }   // dropped on the way: one more
+    if (builds.has(k)) return;   // two words were owed and waited together, and the entry went: the other began the build, whose end tells both
+    if (!r.failed && !(x && x.failed) && !(x && x.ix) && !o.again) { o.again = true; begin(k, adapterId, convId, wordOf(o)); return; }   // dropped on the way: one more
     owed.delete(k);
-    try { landed(adapterId, convId, { page: o.page, keys: [...o.keys], ix: (x && x.ix) || null }); } catch (err) { log.warn(`[channels] ${k}: the word that its places landed could not be told: ${(err && err.message) || err}`); }
+    try { landed(adapterId, convId, { page: o.page, keys: [...o.keys], ix: (x && x.ix) || null }); } catch (err) { log.warn(`[channels] ${k}: the word that its places landed could not be told: ${(err && (err.code || err.name)) || 'error'}`); }
   }
 
   function stop() { stopped = true; owed.clear(); for (const end of [...stops]) end(STOPPED); }

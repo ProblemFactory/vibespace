@@ -158,7 +158,6 @@ const GROUPS_RAW_OK = new Set(['readFolded', 'readFoldedAsync', 'originalsOf', '
 // channels-engine: every function that reads a store log, with the GATE that stands before the read (a
 // conversation this engine KNOWS = an adapter record + an index row — never the groups adapter)
 const CHANNELS_GATES = {
-  adapterFor: 'store.index.entry(rec.id',                // lane webhook-l1-server: the adapter's `findRecord` dep reads ITS OWN account's indexed conversation
   flushPushBatch: 'store.index.entry(rec.id',           // the adapter record's own conversation
   olderPage: 'known(',                                  // the older page's one road (loadOlder draws what it answers)
   walkEffect: 'store.index.live()',                     // B-5ab4 step 3A (lane lg-providers; its one writer, r7394 / r7395): the walk's effects — the head read's effect reads the conversation's index row first, then its log's oldest record
@@ -186,9 +185,7 @@ const CHANNELS_GATES = {
   // anchor), each with the gate that stands before its read
   onPushEvent: 'const p = pushRow(rec);',               // a push lane's own adapter record (the groups adapter has no push lane); the read only checks a message's membership
   decisionTail: 'store.index.peek(',                    // lane decision-rule: the decision rule's thread digest (3 turns before a fresh record) — a KNOWN conversation's own log
-  react: 'convOr404(',
-  unreact: 'convOr404(',
-  storedRecord: 'store.index',                          // a reply's anchor: a KNOWN conversation's stored message
+  storedRecord: 'store.index',                          // a reply's anchor: a KNOWN conversation's stored message. B-54e3: the reactions, the recall and an adapter's own `findRecord` ask it too (savedMessage), and read no log themselves
   newestStored: 'store.index',
   sharedSince: 'store.index.peek(',                     // lane slack-file-send-key r2: the sent transition's look-back — a KNOWN conversation's own stored shares (file ids only, never served)
   propose: 'convFor(',
@@ -198,7 +195,6 @@ const CHANNELS_GATES = {
   knownPeopleOf: { callers: ['propose', 'prepareEdit'] },
   prepareEdit: 'adapterRecords().adapters.find',
   // row B-5ab4 chain follow: proposeReaction and proposeRecall read the stored message through storedRecord (its own gate: an index row) — no row of their own
-  recallMessage: 'convOr404(',                          // …and the approved recall: the conversation known first, then the message it takes back
   // lane lark-threads: "does the log hold this message" — a boolean, never a served record; asked by the change feed's
   // by-id fetch and rule 22's recheck, each over a conversation with an index row (the groups adapter has no feed and no
   // separate thread listing)
@@ -217,8 +213,10 @@ const CHANNELS_GATES = {
   unreadSince: { callers: ['countFresh', 'settleSelf'] },
   // B-54e3 (主开发 r16209 B): the same count read OFF THE LOOP — a helper; a person's mark-read after its known( gate, and a pushed batch
   // that moved the read mark, after the flush held the conversation's index row
+  // DECLARED, NOT JUDGED by the walk below: it reads the calls of LOG_READ_RE, and this count's read is the awaited `readTailSettled`. A count
+  // that is owed is asked by countOwed (a write that failed, a fetch cut short) and by countFresh, each for a conversation just written to
   withCountedTail: { callers: ['markRead', 'recount'] },
-  recount: { callers: ['flushPushBatch'] },
+  recount: { callers: ['flushPushBatch', 'countOwed', 'countFresh'] },
   // B-f276 family r3188: the rows a pass indexed while the account's own id was unknown, settled at its people memo's lift — the row
   // held (store.index.entry) before its count is re-derived
   settleSelf: 'store.index.entry(',

@@ -2648,7 +2648,7 @@ function create(deps = {}) {
     if (r && r.ok) return { ok: true, appended: r.appended || 0, hints: [...e.dueNow] };
     const code = (r && r.code) || 'vendor-error';
     if (['auth-expired', 'transport', 'rate-limited'].includes(code)) throw new ChannelError(code, (r && r.error) || code, { retryable: code !== 'auth-expired' });
-    if (!['thread-floor', 'backoff', 'vendor-budget', 'refresh-floor', 'places-unread'].includes(code)) {
+    if (!['thread-floor', 'backoff', 'vendor-budget', 'refresh-floor', 'places-unread', 'disabled', 'vault-locked'].includes(code)) {   // the last two: switched off, or the vault locked, while it waited for its places (B-54e3) — owed still when that is over
       await store.index.update(() => {
         const en = store.index.entry(rec.id, convId, { create: false });
         if (en && en.threadOwed && en.threadOwed[tk.threadKey] !== undefined) { const m = { ...en.threadOwed }; delete m[tk.threadKey]; if (Object.keys(m).length) en.threadOwed = m; else delete en.threadOwed; }
@@ -2704,20 +2704,23 @@ function create(deps = {}) {
       }
       if (outlived(rec, e)) return;
       if (r && r.kind === 'reply' && r.record) { await landById(rec, e, h.convId, r); f.counters.missingFetched++; }
-      else if (r && r.kind === 'root' && r.rootPatch) { await store.widenPlaces(rec.id, h.convId, [r.rootPatch], { src: 'byid' }); f.counters.missingFetched++; }
+      else if (r && r.kind === 'root' && r.rootPatch) { await store.widenPlaces(rec.id, h.convId, [r.rootPatch], { src: 'byid' }).catch((err) => placeUnwritten(`${rec.id}/${h.convId}`, err)); f.counters.missingFetched++; }
       else f.counters.missingOther++;
       rememberById(e, vid, (r && r.kind) || 'absent');
     }
     if (e.byIdMem.size > FEED_MISSING_MAX) for (const k of [...e.byIdMem.keys()].slice(0, e.byIdMem.size - FEED_MISSING_MAX)) e.byIdMem.delete(k);
   }
   function rememberById(e, vid, kind) { e.byIdMem.delete(vid); e.byIdMem.set(vid, { at: now(), kind }); }
+  /** A PLACE THAT COULD NOT BE WRITTEN (B-54e3): the conversation's side log does not read, or takes no line. It costs that place alone, till the next copy
+   *  the vendor answers offers it again — never the message beside it, its count and its news, nor the account's pass: that is not the account's failure */
+  const placeUnwritten = (key, err) => { log.warn(`[channels] ${key}: a message's place in its thread could not be written (the next copy of it offers it again): ${(err && (err.code || err.name)) || 'error'}`); return { widened: [] }; };
   /** A thread reply read by id becomes a record of its chat: the log (dedup), the root's place, its thread owed, the
    *  index's derived half, the news funnel (the conversation's own news line), one broadcast. */
   async function landById(rec, e, convId, r) {
     const key = `${rec.id}/${convId}`;
     let w; try { w = await store.appendRecords(rec.id, convId, [r.record]); } catch (err) { countOwed(rec, convId); throw err; }
     autoAfter(rec.id, convId, w);   // B-5ab4 unit 2: the fresh records' files queued to be fetched by themselves (answers at once)
-    if (r.rootPatch) await store.widenPlaces(rec.id, convId, [r.rootPatch], { src: 'byid' });
+    if (r.rootPatch) await store.widenPlaces(rec.id, convId, [r.rootPatch], { src: 'byid' }).catch((err) => placeUnwritten(key, err));   // the reply stands in the log: the next pass finds it held and would drop the hit
     if (removedUnder(rec, w)) return;
     const separate = threadsRow(registry.capsOf(rec.kind)).listing === 'separate';
     const fresh = Array.isArray(w.fresh) ? w.fresh : [];
@@ -2843,7 +2846,7 @@ function create(deps = {}) {
     if (outlived(rec, e)) return { skip: 'account-changed' };
     const records = (r.records || []).filter((x) => x && x.vendorId);
     const offered = records.map((x) => ({ vendorId: String(x.vendorId), threadKey: x.threadKey || null, root: x.root || null }));
-    const w = await store.widenPlaces(rec.id, convId, offered.filter((x) => x.threadKey || x.root), { src: 'recheck' });
+    const w = await store.widenPlaces(rec.id, convId, offered.filter((x) => x.threadKey || x.root), { src: 'recheck' }).catch((err) => placeUnwritten(key, err));   // the stamp below all the same: one vendor page a cadence, not one a pass
     if (outlived(rec, e)) return { skip: 'account-changed' };
     // a message the log does not hold, newer than its newest: the conversation's own read takes it (one ingest path)
     const en0 = store.index.peek(key) || {};
@@ -6916,7 +6919,7 @@ function create(deps = {}) {
     // first walk); a page that still cannot be read is a NAMED failure the window says — never an empty page that looks like the start
     let err = null;
     try { const r = await readWithin(`page ${adapterId}/${convId}`, () => store.readTailSettled(adapterId, convId, opts)); if (!r.stale) return { records: r.records }; err = Object.assign(new Error('the log was rewritten under both reads of the page'), { code: 'ECHANGED' }); } catch (e) { err = e; }
-    console.warn(`[channels] ${adapterId}/${convId}: a page of its log could not be read (${(err && err.code) || (err && err.message) || err}) — answered by name (page-unreadable)`);
+    console.warn(`[channels] ${adapterId}/${convId}: a page of its log could not be read (${(err && (err.code || err.name)) || 'error'}) — answered by name (page-unreadable)`);
     return { failed: true, error: `this page of the conversation could not be read on this computer (${(err && err.code) || 'error'}) — read it again` };
   }
   /** THE VENDOR PART OF AN OLDER PAGE — split out of loadOlder unchanged (B-5ab4 step 3A, lane lg-providers): the memory says
@@ -9269,7 +9272,7 @@ function create(deps = {}) {
     if (reactionsRow(c).read === 'none' && threadsRow(c).read === 'none' && !(Array.isArray(c.facts) && c.facts.length) && revisionsRow(c).how === 'none') return [];
     const msgs = new Set(records.map((r) => r && String(r.vendorId)));
     try { return await readWithin(`side ${rec.id}/${convId}`, () => store.readSideSettled(rec.id, convId, { msgs }), ms); }
-    catch (err) { log.warn(`[channels] ${rec.id}/${convId}: the side log could not be read: ${(err && err.code) || (err && err.message) || err}`); return null; }
+    catch (err) { log.warn(`[channels] ${rec.id}/${convId}: the side log could not be read: ${(err && (err.code || err.name)) || 'error'}`); return null; }
   }
   /** WHAT A PAGE IS DRAWN WITH, asked before it is drawn (`withView` waits for nothing): where its messages stand (`ix` handed: known), these
    *  records laid over for this one answer, and their side lines. → { records, ix, sides, unknown, unsided } — `unknown` = why there is no `ix`
@@ -10151,7 +10154,7 @@ function create(deps = {}) {
    * where replies are NOT in the listing (`threads.listing === 'separate'`); one flight per thread, a per-thread
    * floor, the vendor back-off and the minute's budget first. Charged to the owner's window (origin `open`).
    */
-  async function threadRefresh(adapterId, convId, msg, { older = false, depth = null, by = 'owner', vendorNamed = false } = {}) {
+  async function threadRefresh(adapterId, convId, msg, { older = false, depth = null, by = 'owner', vendorNamed = false, sees = null } = {}) {
     const g0 = convOr404(adapterId, convId);
     if (g0.refusal) return g0.refusal;
     if (threadsRow(g0.c).listing !== 'separate') return { ok: false, code: 'not-supported', error: `${g0.rec.label || g0.rec.id} lists thread replies with the conversation — there is nothing to walk` };
@@ -10159,6 +10162,7 @@ function create(deps = {}) {
     const { ix } = await places.placesFor(adapterId, convId, { by: 'walk', person: by !== 'timer' });
     const g = convOr404(adapterId, convId);   // …and the row and the account taken after the wait
     if (g.refusal) return g.refusal;
+    if (sees && !sees()) return ACL.notFound();   // …and the agent's reach: one whose access went while it waited asks nothing of the vendor
     const { rec, e, c } = g;
     if (rec.enabled === false) return { ok: false, code: 'disabled', account: rec.id, error: `${rec.label || rec.id} is disabled` };   // B-7aef: the account's id — the page's «Enable this account» door
     if (!ix) return placesUnread();
@@ -10301,7 +10305,7 @@ function create(deps = {}) {
     const e = adapterFor(rec);
     const sh = agentShareRefusal(rec, e);
     if (sh) return sh;
-    const r = await threadRefresh(adapterId, convId, msg, { by: 'agent' });
+    const r = await threadRefresh(adapterId, convId, msg, { by: 'agent', sees: () => stillSees(ctx, adapterId, convId) });
     // verify r2 (IDENTITY): REACH RE-ASKED after the walk's await — a revoke that landed while the vendor answered
     // leaves the agent the uniform not-found, never the walk's count and the conversation's title
     if (!stillSees(ctx, adapterId, convId)) return ACL.notFound();
@@ -13755,7 +13759,7 @@ function create(deps = {}) {
     keptRecordsFor,   // B-dbe2 r9003: the agent's read derives an old mail's text from its kept body
     laneOf, EMPTY_SCAN, pass, effectiveConvCaps, rejudgeConvCaps, rawFactsOf, ownRecordOf, viewOf, agentCopy, humanNameOf, accountsBrief, conversationName,
     presetsOf, clientFieldDecls, customClientView, vendorNameOf, adapterView, notify, disarmPush, syncPushLanes, kick, known, budgetRefusal,
-    dropLive, outlived, reactionsPerMin, places, readWithin, vocabularyOf, reactionsFor, withView, pageFacts, offerNow, NOT_A_THREAD, threadRead, threadRefresh,
+    dropLive, outlived, reactionsPerMin, places, markPlaces, readWithin, vocabularyOf, reactionsFor, withView, pageFacts, offerNow, NOT_A_THREAD, threadRead, threadRefresh,
     rxBackedOff, rxBackoffRefusal, notePages, noteRxRateLimit, appendSides, react, unreact, recallMessage, vendorSearch, aroundFor, refreshConvCaps, retractUnsaved,
     retractFailure, track, wakeTimers, clearWakeTimer, coalesceSeconds, billedWake, pathBudgetVerdict, collectWindowMs,
     flushScope, flushPending,   // lane wake-approve-card r6: a held digest the owner releases is delivered through the same flush (channels-access decideHeld)
