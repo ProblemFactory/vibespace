@@ -73,7 +73,7 @@ const WORDS = Object.freeze({
   vault_name_refused: 'that --vault NAME is refused: its NAME_FD would be a VibeSpace name, a name the job\'s own env sets, or a name a program reads as code or config',
   vault_bad_ref: 'a --vault reference is vault://secrets/secret:<id>/secret or vault://agent:<conversation>/<name> — `vibespace-vault list` prints the ones this conversation may use',
   entry_not_for_jobs: 'a Background Work job may use a key stored for agents (vault://secrets/secret:…) or one its own conversation stored (vault://agent:…) — never a sign-in, a pairing, a channel or a store key',
-  use_not_granted: 'that entry belongs to another conversation — a job uses its own conversation\'s entries, or a key stored for agents',
+  use_not_granted: 'that entry belongs to another conversation — a job uses its own conversation\'s entries, or a key stored for agents. If this conversation stored it under an id it had earlier, store the value again and name that entry',
   stored_later: 'that entry stands under an id this job\'s conversation had before, and nothing shows that it was stored while the conversation still had it, so it may be another conversation\'s — store the value again from this conversation, and make the job with the reference that gives',   // said for use_not_granted (r16643)
   entry_unknown: 'the vault holds no such entry (deleted?) — `vibespace-vault list` names what exists',
   entry_unreadable: 'the vault could not open that entry — the job was not started',

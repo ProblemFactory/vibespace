@@ -278,10 +278,16 @@ function laterDoubt(map, key, since = 0) {
   while (todo.length) {
     const [now, t] = todo.pop(), l = laterOf(map, now), heard = l.find((x) => !x[2] && x[1] >= t && !met.has(x)), next = [...l.filter((x) => x[2] >= t && !met.has(x)), ...(heard ? [heard] : [])];
     if (next.some((x) => x[2])) learned = true;
-    if (!next.length) maybe.add(now);
+    if (!heard) maybe.add(now);   // (a learned change may never have taken it along: it may have its name still)
     for (const x of next) { met.add(x); todo.push([x[0], x[1]]); }
   }
   return learned || lost ? { maybe: [...maybe], lost } : null;
+}
+/** does the list lead from `key` to `to`, by any of the changes it names, one after the other? (laterName follows the first of them alone) */
+function laterReaches(map, key, to) {
+  const met = new Set(), todo = [[key, 0]];
+  while (todo.length) { const [now, t] = todo.pop(); if (now === to) return true; for (const x of laterOf(map, now)) if (x[1] >= t && !met.has(x)) { met.add(x); todo.push([x[0], x[1]]); } }
+  return false;
 }
 /** …and the ids that changed before this was kept: every record says which ones its conversation was copied from (`was`), and when its session began (`at`): the change
  *  came after that, and before any later session of the old id. An old id that a session begun BEFORE it still has is an original that lives on beside its
@@ -297,7 +303,7 @@ function laterSeed(map, records, groups = [], learned = 0) {
     const program = r.key.slice(0, r.key.indexOf(':') + 1), now = conversationOf(r.key), at = r.at || 0;
     for (const w of r.was || []) {
       const k = w.startsWith(program) ? w : program + w, c = conversationOf(k);
-      if ((own.has(c) && own.get(c) <= at) || laterOf(out, k).some((e) => e[0] === r.key) || laterName(out, k) === r.key || lists.some((g) => g.ids.has(c) && !g.ids.has(now) && !(r.groups || []).includes(g.id))) continue;
+      if ((own.has(c) && own.get(c) <= at) || laterReaches(out, k, r.key) || lists.some((g) => g.ids.has(c) && !g.ids.has(now) && !(r.groups || []).includes(g.id))) continue;
       if (laterMove(out, k, r.key, at, own.get(c) || learned)) moved = true;
     }
   }

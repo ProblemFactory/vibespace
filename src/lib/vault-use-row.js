@@ -103,6 +103,12 @@ export function saveScopesOf({ was = null, hosts = [], cmds = [], endId = 'keep'
   const empty = !scopes.length && !kept.length, pruned = empty && wasSc.some((s) => s.kind === 'window');   // r9 (MINOR C)
   return { scopes, fresh, idle, kept, pruned, refused: empty && !pruned };
 }
+/** What the page says once a Save landed, from the row the hub answered with (`deciding`: it waited undecided). A scope that opens nothing here (row B-c902) or has ended puts nobody to use: where
+ *  no other was left the word is plain */
+export function savedWords({ to = [] } = {}, deciding = false) {
+  const works = to.some((m) => (m.scopes || []).some((s) => !s.idle && !s.expired));
+  return !to.length ? t('Saved — nobody uses it without a card') : !works ? t('Saved') : deciding ? t('Saved — these members are in use again') : t('Saved — they use it with no card for those hosts');
+}
 // r10 (主开发's acceptance of r9, MAJOR): THE ROW THE SAVE WRITES against the row the dialog opened on — PURE (the suite reads
 // them). A principal's key is the hub's own spelling (GM.principalKey: the hub's refusals name a member by it).
 const pkOf = (p) => (p.kind === 'everyone' ? 'everyone' : p.kind === 'group' ? `group:${p.id}` : `conversation:${p.key}`);
@@ -551,7 +557,7 @@ export function showUseGrantDialog(row, { app = null, refresh = () => {} } = {})
         land(base, { policy: polNow });   // B-f212: the policy landed — words typed over it since the press stay unsaved
       }
       if (r && r.ok) {
-        if (changed) showToast(deciding && to.length ? t('Saved — these members are in use again') : to.length ? t('Saved — they use it with no card for those hosts') : t('Saved — nobody uses it without a card')); else if (polNow !== polWas) showToast(t('Saved'));   // r3130 MUST 2
+        if (changed) showToast(savedWords(r.use && Array.isArray(r.use.to) ? r.use : plan, deciding)); else if (polNow !== polWas) showToast(t('Saved'));   // r3130 MUST 2
         // B-f212 (b): a landing closes a CLEAN dialog only. An edit made while the Save was in flight is still unsaved: the dialog
         // asks, as the person's own close does (Save / Discard / Keep editing); the ask's own Save hears why it is not done
         if (keptPress) { refresh?.(); return t('what you changed while it was saving'); }   // a press kept during this flight posts next: it closes or asks

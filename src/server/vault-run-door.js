@@ -1181,15 +1181,20 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
    *  it with another conversation or a Task Group (给谁 / 除了, their hosts), the deliberate widening the owner's rule asks for
    *  (2026-10-26: what an agent stored is its own; others need it) — so the row carries its `use` with no member too (the door
    *  is drawn). → the row's `use` facts (as rowFacts' own) | null (no grant door). */
+  /** row B-c902 (主开发 r16643 (C2)): WHAT ADMITS NOTHING IS NOT DRAWN AS HELD. On an agent's entry, a card's or a request's scope of a conversation the entry is not is said of a value of its own that
+   *  stood here before; a Save keeps its writer, whatever end it gives it (vault-use-grants setRow), so it opens nothing either. Every answer that carries such a row says so: the Vault's own
+   *  listing, a Save's landed row, and the row a refused Save is told (saveRow) */
+  function idleMarked(p, ref, row) {
+    if (!p) return p;
+    const idle = (m) => m.kind === 'conversation' && (m.scopes || []).some((s) => !VUG.sharedScope(s)) && ['', 'unshown'].includes(whoseFor((useFacts({ conversationId: m.key }) || {}).conversationKeys || [m.key], ref, () => row));
+    return { ...p, to: (p.to || []).map((m) => (idle(m) ? { ...m, scopes: m.scopes.map((s) => (VUG.sharedScope(s) ? s : { ...s, idle: true })) } : m)) };
+  }
   function ownUseOf(row, ref) {
     if (!useGrants || !row) return null;
     try {
       const r = ref && VR.refFor(ref.store, ref.entry, ref.field), counts = typeof vault.useCounts === 'function' ? vault.useCounts() : {};
-      const p = useGrants.publicFor(row.id, r ? counts[r.ref] : null);
+      const p = idleMarked(useGrants.publicFor(row.id, r ? counts[r.ref] : null), ref, row);
       if (!p) return null;
-      // row B-c902 (主开发 r16643 (C2)): WHAT ADMITS NOTHING IS NOT DRAWN AS HELD. A card's or a request's scope of a conversation the entry is not is said of a value of its own that stood here before; a Save keeps its writer, whatever end it gives it (vault-use-grants setRow), so it opens nothing either
-      const idle = (m) => m.kind === 'conversation' && (m.scopes || []).some((s) => !VUG.sharedScope(s)) && ['', 'unshown'].includes(whoseFor((useFacts({ conversationId: m.key }) || {}).conversationKeys || [m.key], ref, () => row));
-      p.to = (p.to || []).map((m) => (idle(m) ? { ...m, scopes: m.scopes.map((s) => (VUG.sharedScope(s) ? s : { ...s, idle: true })) } : m));
       return { ...p, own: true, entryHosts: [], used: counts.unread ? { unread: true } : r && counts[r.ref] ? { uses: counts[r.ref].uses, convs: counts[r.ref].convs } : { uses: 0, convs: 0 }, ref: r ? r.ref : null, policy: null, judge: 'off', approved: null };
     } catch { return null; }
   }
@@ -1680,7 +1685,8 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     // ON); taking every member out stays a click on any entry
     const sref = VI.parseRef(String(id || ''));
     if (vaultState() === 'unlocked' && Array.isArray(to) && to.length && !(sref && rowOf(sref))) return named('entry_unknown');
-    const r = useGrants.setRow(String(id), { to, except, removeExcept, ...(rev !== undefined ? { rev } : {}) }, { by, reauthed });   // B-f212's remainder: the page's stamp, judged by the writer
+    const wrote = useGrants.setRow(String(id), { to, except, removeExcept, ...(rev !== undefined ? { rev } : {}) }, { by, reauthed });   // B-f212's remainder: the page's stamp, judged by the writer
+    let r = wrote; try { const row = wrote && wrote.use && sref && VR.agentScopeOf(sref) ? rowOf(sref) : null; if (row) r = { ...wrote, use: idleMarked(wrote.use, sref, row) }; } catch { }   // (the open dialog draws the row it answers; one that landed is answered as landed)
     let told = 0;
     if (r && r.ok) for (const g of r.windowsGone || []) told += windowTakenBack(String(g.principal), Number(g.until));
     if (r && r.ok) { try { told += alwaysTakenBack(String(id)); } catch { } }   // (r1834) a Save that leaves out a scope an «Always» card wrote: «revoked»; one that moves its end: «replaced»

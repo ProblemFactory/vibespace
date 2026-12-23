@@ -332,11 +332,13 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     // row B-c902: ON AN AGENT'S ENTRY what a card or a request allowed keeps its writer with another end too. The owner's own scope is a SHARE there (src/vault-use-grant.js sharedScope: it opens the
     // entry to a conversation that did not store it), and a dialog that moves every member's end shares nothing: a share is the member taken back and added again
     const agents = !!VR.agentScopeOf(VI.parseRef(String(id)));
-    const wasV = verifiedRow(was);
-    const before = new Map((((wasV && GM.publicRow(wasV).to) || [])).map((e) => [GM.principalKey(e), new Map(U.scopesOf(e).map((s) => [`${s.kind}\n${s.key}`, s]))]));
+    // …and where the checked row has no such scope (the file of the marks was damaged, so none of its members is vouched for; or that member alone fails its mark), who wrote it is read from the
+    // stored row as it lies: a card's or a request's word only narrows there, so it is taken; the owner's is not, that one is this Save's own (主开发 r16736)
+    const writersOf = (r) => new Map(((r && GM.publicRow(r).to) || []).map((e) => [GM.principalKey(e), new Map(U.scopesOf(e).map((s) => [`${s.kind}\n${s.key}`, s]))]));
+    const before = writersOf(verifiedRow(was)), stored = agents ? writersOf(was) : new Map();
     const rowTo = v.row.to.map((e) => {
-      const o = before.get(GM.principalKey(e)) || new Map();
-      const sc = U.scopesOf(e).map((s) => { const p = o.get(`${s.kind}\n${s.key}`); return p && ((p.until === s.until && (p.tool || null) === (s.tool || null)) || (agents && !U.sharedScope(p))) ? { ...s, source: p.source, at: p.at } : { ...s, source: 'owner', at: now() }; });
+      const pk = GM.principalKey(e), o = before.get(pk) || new Map(), lies = stored.get(pk) || new Map(), narrow = (s) => (s && !U.sharedScope(s) ? s : undefined);
+      const sc = U.scopesOf(e).map((s) => { const at0 = `${s.kind}\n${s.key}`, p = o.get(at0) || narrow(lies.get(at0)); return p && ((p.until === s.until && (p.tool || null) === (s.tool || null)) || (agents && !U.sharedScope(p))) ? { ...s, source: p.source, at: p.at } : { ...s, source: 'owner', at: now() }; });
       return U.scopedMember(e, sc);
     });
     if ((undecided.has(String(id)) || widens(was, { to: rowTo, except: v.row.except })) && !reauthed) return named('reveal_needs_password');   // r3130 (d): a Save that DECIDES an undecided row vouches anew for members whose mark is lost — the second word, as the window says
