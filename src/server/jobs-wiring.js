@@ -189,9 +189,10 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
       return (it && it.id) || null;
     },
     // B-2566: the owner conversation received its notices — its away failures' items are over (done, by the agent: delivered)
-    resolveAwayFailed: function resolveAwayFailed(jobId, cid) {
-      if (userTodos.isHeldUnread?.()) { userTodos.whenRead(() => resolveAwayFailed(jobId, cid), 'the away-failure item\'s close'); return 0; }
-      const ids = userTodos.idsWhere((i) => i.jobId === jobId && i.jobFact === 'away-failed' && i.status === 'open' && i.sessionKey === `claude:${cid}`);
+    // `was`: the ids that conversation had, for an item filed under one of them
+    resolveAwayFailed: function resolveAwayFailed(jobId, cid, was = []) {
+      if (userTodos.isHeldUnread?.()) { userTodos.whenRead(() => resolveAwayFailed(jobId, cid, was), 'the away-failure item\'s close'); return 0; }
+      const ids = userTodos.idsWhere((i) => i.jobId === jobId && i.jobFact === 'away-failed' && i.status === 'open' && [cid, ...was].some((id) => i.sessionKey === `claude:${id}`));
       for (const id of ids) { try { userTodos.setStatus(id, 'done', 'agent'); } catch (e) { log('[jobs] For-you resolve failed:', e.message); } }
       return ids.length;
     },
@@ -562,6 +563,13 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
     // proposal_door_not_ready by name
     setProposalDoor: (fn) => { jm.proposeWakeDoor = typeof fn === 'function' ? fn : null; },
     getJobs: () => jm,
+    /** what conversations are called now (mounts-plugins-wiring: groups-hold namesOver), for the records that name them: asked once that is known, again at each change of the
+     *  Task Groups' list while an ask is owed (that list held, a file of the engine's not read), and by the hook of an id change (`jobsFollow`, provided to conversation-ops) */
+    setNames: ({ owners, first }) => {
+      jm.setNames(owners); first(() => jm.followNames({ say: true }));
+      require('./groups-hold.js').onStoreChange(() => { if (jm.namesOwed()) jm.followSoon(); });
+      require('./conversation-ops.js').provide({ jobsFollow: (late) => jm.followNames({ judge: late === true }) });
+    },
     initAfterListen: () => {
       // row B-1ec1 slice E (主开发 r15147): THE START READS OFF THE LOOP (src/jobs.js startEngine) — the hub serves while a slow data folder answers. What the hub
       // says of its own job is said when that start has ended: before it, every start would say the records are held. CALLED INSIDE AN ASYNC FUNCTION (r15208): a

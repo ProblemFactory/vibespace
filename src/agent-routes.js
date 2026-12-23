@@ -2033,15 +2033,15 @@ function msgCaller(req, res) {
     if (!jm || !jm.ready || !jm.jobByToken) { res.status(503).json({ error: (jm && jm.lockHeldWords && jm.lockHeldWords()) || 'the jobs engine is not ready — retry shortly', code: 'unavailable' }); return null; }   // B-f276 (s1126, r4994): the lock's hold by name
     const job = jm.jobByToken(token);
     if (!job) { const h = (jm && typeof jm.tokenHeldAnswer === 'function' ? jm.tokenHeldAnswer(token) : null); if (h) { res.status(h.status).json({ error: h.error, code: h.code }); return null; } res.status(401).json({ error: 'unknown job token', code: 'auth' }); return null; }   // B-f276 (r3230's table): jobs.json held ⇒ the hold by name
-    const cid = (job.owner && job.owner.conversation && job.owner.conversation.id) || null;
+    const cid = require('./task-membership.js').ownerBorn(job.owner);   // the id the job was made under: its message groups name it so
     if (!cid) { res.status(409).json({ error: 'this job has no owner conversation to speak for — run vibespace-msg from a conversation', code: 'job-token' }); return null; }
     const lost = require('./server/groups-hold.js').ownerUnread(job); if (lost) { res.status(lost.status).json({ error: lost.error, code: lost.code }); return null; }   // row B-34bd: whose groups it speaks by is not known just now: said, as the other doors say it, never «no groups»
     // the owner's LIVE session (if any) lends its Task Groups to reach; a job
     // whose owner is not running still posts into groups it already has
-    let s = null, id = null; const now = require('./server/groups-hold.js').ownerNow(job);   // row B-34bd: what that conversation is called now (its message groups name it by `cid` still)
+    let s = null, id = null; const now = require('./server/groups-hold.js').ownerNow(job);   // row B-34bd: what that conversation is called now (its message groups name it by `cid` still; the grants of a channel by `now`)
     // verify r4: a PENDING FORK carrying the owner's id is never the session lent (its groups are the fork's)
     if (now) for (const [tid, t] of activeSessions) if ((t.claudeSessionId || t.backendSessionId) === now && !liveForkPending(t)) { s = t; id = tid; break; }
-    return { job, cid, s, id, myGroups: s ? _myGroupIds(s, id) : [] };
+    return { job, cid, now, s, id, myGroups: s ? _myGroupIds(s, id) : [] };
   }
   const hit = agentSession(req, res);
   if (!hit) return null;
@@ -2739,7 +2739,7 @@ async function composeCallers(req, res, eng, s, id, b) {
 // THE JOB CALLER'S PRINCIPAL, BUILT ONCE (lane-redact verify r9; restack-411: the withdraw route and lane bl-msg B-da74's rest
 // route both call it — test-record-clear-stores swaps exactly this literal): a session speaks as its conversation; a JOB
 // speaks for its conversation, NAMELESS (its name is words its «Clear content…» never reaches)
-const callerChannelPrincipal = (who) => (who.s ? channelPrincipal(who.s, who.id) : (who.cid ? Object.assign({ kind: 'agent', id: who.cid, name: null, groups: who.myGroups || [], inheritedGroups: (() => { try { return tasks.grantGroupsOf(who.myGroups || []).inherited; } catch { return null; } })() }, require('./server/groups-hold.js').fact()) : null));   // lane lg-group-parents U3c: + the lineage (restack 412: moved into the helper)
+const callerChannelPrincipal = (who) => (who.s ? channelPrincipal(who.s, who.id) : (who.cid ? Object.assign({ kind: 'agent', id: who.now || who.cid, name: null, groups: who.myGroups || [], inheritedGroups: (() => { try { return tasks.grantGroupsOf(who.myGroups || []).inherited; } catch { return null; } })() }, require('./server/groups-hold.js').fact()) : null));   // lane lg-group-parents U3c: + the lineage (restack 412: moved into the helper)
 app.post('/api/agent/channels/proposals/:id/withdraw', async (req, res) => {
   // verify r2 (round 1 LOW 6): a BROWSER here (the owner's cookie / a fetch from a page, no agent token) is
   // refused BY NAME — withdraw is the drafting agent's verb; the user rejects from the card — not "missing token".
@@ -3078,7 +3078,7 @@ const pageAuth = (req, res) => {
     if (!job) { const h = (jm && typeof jm.tokenHeldAnswer === 'function' ? jm.tokenHeldAnswer(token) : null); if (h) { res.status(h.status).json({ error: h.error, code: h.code }); return null; } res.status(401).json({ error: 'unknown job token' }); return null; }   // B-f276 (r3230's table)
     const lost = require('./server/groups-hold.js').ownerUnread(job); if (lost) { res.status(lost.status).json({ error: lost.error, code: lost.code }); return null; }
     const cid = require('./server/groups-hold.js').ownerNow(job);
-    return { sessionId: null, conversationId: cid, hostId: job.hostId || null, jobId: job.id, renamed: cid !== require('./browser-job-principal.js').ownerConversationOf(job) }; // the job's OWNER conversation (jobs.js shape) — review-caught; row B-34bd: by what it is called now, whose pages it may list, take down or open
+    return { sessionId: null, conversationId: cid, hostId: job.hostId || null, jobId: job.id, renamed: cid !== require('./task-membership.js').ownerBorn(job.owner) }; // the job's OWNER conversation (jobs.js shape) — review-caught; row B-34bd: by what it is called now, whose pages it may list, take down or open
   }
   const hit = agentSession(req, res);
   if (!hit) return null;

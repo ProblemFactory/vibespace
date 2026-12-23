@@ -389,7 +389,7 @@ console.log('④ THE SECOND KIND — the wake grant piece 7 proposes: each row n
   };
   const mv = await moved();
   ok(mv.r.moved.length === 1 && mv.v.wrote.length === 0 && /now belongs to another conversation than the card showed/.test(mv.v.deliver.stashed.at(-1).text), 'THE OWNER IS READ AGAIN AT THE PRESS: a job that now wakes another conversation than the card named is NOT written — said to both', { r: mv.r, wrote: mv.v.wrote });
-  const mvr = await moved((src) => src.replace('      if (r.owner && ownId(o) !== ownId(r.owner)) { out.moved.push(r); continue; }\n', ''));
+  const mvr = await moved((src) => src.replace('      if (r.owner && ![ownId(o), ...wasIds(o)].includes(ownId(r.owner))) { out.moved.push(r); continue; }\n', ''));
   ok(mvr.v.wrote.length === 1, 'RED CONTROL: a press that trusts the drawn owner writes a grant that wakes a conversation no row named', mvr.v.wrote);
   for (const x of [tt.v, ttr.v, mv.v, mvr.v]) x.stop();
   // keep / approve / not the person / gone / without the door / declined
@@ -487,7 +487,7 @@ console.log('④b THE BOUND DOOR — piece 7\'s REAL jobs engine (scratch): its 
   const g1 = await goneRun();
   ok(g1.r.ok && g1.Cj[DW.GRANT_FIELD] === true && g1.r.gone.length === 1 && g1.r.gone[0].id === g1.Dj.id && g1.status === 'done' && /no longer exist \(removed since the card was drawn\)/.test(g1.said),
     'A JOB REMOVED between the drawing and the press: the rest still land, the gone one is said to the proposer — the card is answered', { r: g1.r, said: g1.said });
-  const g2 = await goneRun((src) => src.replace("      if (!o) { out.gone.push(r); continue; }\n", '').replace('      if (r.owner && ownId(o) !== ownId(r.owner))', '      if (o && r.owner && ownId(o) !== ownId(r.owner))').replace("      if (w && w.code === 'not_found') { out.gone.push(r); continue; }\n", ''));
+  const g2 = await goneRun((src) => src.replace("      if (!o) { out.gone.push(r); continue; }\n", '').replace('      if (r.owner && ![ownId(o), ', '      if (o && r.owner && ![ownId(o), ').replace("      if (w && w.code === 'not_found') { out.gone.push(r); continue; }\n", ''));
   ok(g2.status === 'open' && g2.r.refused.length === 1 && g2.r.gone.length === 0, 'RED CONTROL: a store that does not tell a gone job from a refusal leaves the card open on a job that no longer exists — the leg above would read it', g2.r);
   // ── THE ONE DOOR FOR A CHANGE OF A WAKE GRANT (lane lg-store-writes — 主开发's shape of 2026-11-20 08:17Z): every caller goes through
   // src/jobs.js changeWakeGrants — the person's act route, the key's verb, the proposals' card, the END card's ticks. ONE act, ONE
@@ -814,7 +814,7 @@ console.log('④c THE OWNER BY ITS OWN ID — the REAL reader over piece 7\'s RE
   const a = await scene();
   ok(a.p.ok && a.drawn && a.drawn.key === 'codex:c0c0' && a.drawn.name === 'Coder' && a.drawn.self === true && a.r && a.r.ok && a.r.moved.length === 0 && a.r.granted.length === 1 && a.E[DW.GRANT_FIELD] === true && a.E.wakeGrantBy.kind === 'person',
     'A CODEX CONVERSATION ENDED BEFORE THE PRESS: the REAL reader finds no live session for it, and the press judges by its id — the grant is WRITTEN (not «moved»), as the person', { drawn: a.drawn, r: a.r && { moved: a.r.moved.length, granted: a.r.granted.length } });
-  const aR = await scene((src) => src.replace('      if (r.owner && ownId(o) !== ownId(r.owner)) { out.moved.push(r); continue; }', '      if (r.owner && o.key !== r.owner.key) { out.moved.push(r); continue; }'));   // stale-pins: kept — a red control whose mutant REBUILDS the old key compare (the «moved» law)
+  const aR = await scene((src) => src.replace('      if (r.owner && ![ownId(o), ...wasIds(o)].includes(ownId(r.owner))) { out.moved.push(r); continue; }', '      if (r.owner && o.key !== r.owner.key) { out.moved.push(r); continue; }'));   // stale-pins: kept — a red control whose mutant REBUILDS the old key compare (the «moved» law)
   ok(aR.r && aR.r.moved.length === 1 && aR.r.granted.length === 0 && aR.E[DW.GRANT_FIELD] !== true && /another conversation/.test(aR.said),
     'RED CONTROL: a press that compares the guessed key (the reader says claude for an owner not live) calls the ended codex conversation «moved», writes nothing and tells a false reason — the leg above would read it', { moved: aR.r && aR.r.moved.length, said: aR.said });
   const b = await scene(null, { endedAtDrawing: true });
@@ -1000,8 +1000,25 @@ console.log('④c THE OWNER BY ITS OWN ID — the REAL reader over piece 7\'s RE
   };
   const o1 = await oldMark();
   ok(o1.k.ok && o1.q.ok === false && o1.q.code === 'declined' && o1.open === 0, 'A DECLINE KEPT IN THE OLD KEY FORM STILL MATCHES: the same job proposed again is «declined», no card filed again', o1);
-  const o1r = await oldMark((src) => src.replace("  const jobMarks = (r) => [jobMark(r), `${r.id}|${(r.owner && r.owner.key) || ''}|${r.grant === true ? 1 : 0}`];", '  const jobMarks = (r) => [jobMark(r)];'));
+  const o1r = await oldMark((src) => src.replace("[jobMark(r), `${r.id}|${(r.owner && r.owner.key) || ''}|${r.grant === true ? 1 : 0}`, ", '[jobMark(r), '));
   ok(o1r.q.ok === true && o1r.open === 1, 'RED CONTROL: a match on the new form only files the declined card again — the leg above would read it', o1r);
+  // 主开发 r16197: the conversation goes on under another id (a resume as a copy) while its card stands, or after it was declined: the job is still that one's
+  const { jobRenamed } = require(path.join(REPO, 'src/task-membership.js')), NEXT = { sessionKey: 'codex:c1c1', conversationId: 'c1c1', name: 'Coder' };
+  const wentOn = async (declined, mutate) => {
+    const F1 = mk('went on'), w = build(mutate);
+    liveCoder(); w.rows.set('codex:c0c0', raw('codex:c0c0', { name: 'Coder' }));
+    const p = await w.store.proposeWakeGrant(CODEX, { rows: jm.wakeRowsOf([F1]), why: 'one' });
+    if (declined) await press(w, p.id, {});
+    Object.assign(F1, jobRenamed(F1, [{ id: 'c1c1', at: Date.now() }])); w.todos.rekey('codex:c0c0', 'codex:c1c1');
+    live.delete('s-c'); live.set('s-c1', { backend: 'codex', backendSessionId: 'c1c1', name: 'Coder' }); w.rows.delete('codex:c0c0'); w.rows.set('codex:c1c1', raw('codex:c1c1', { name: 'Coder' }));
+    try {
+      if (declined) { const q = await w.store.proposeWakeGrant(NEXT, { rows: jm.wakeRowsOf([F1]), why: 'again' }); return `${q.code || 'filed'} ${openProps(w).length}`; }
+      const r = await press(w, p.id, { grant: [F1.id] }); return `granted ${r.granted.length} moved ${r.moved.length} ${F1[DW.GRANT_FIELD] === true}`;
+    } finally { live.delete('s-c1'); w.stop(); }
+  };
+  const on = await wentOn(false), onR = await wentOn(false, (src) => src.replace('[ownId(o), ...wasIds(o)].includes(', '[ownId(o)].includes(')), kept = await wentOn(true), keptR = await wentOn(true, (src) => src.replace('jobMarks(r, was.get(r.id))', 'jobMarks(r)'));
+  ok(on === 'granted 1 moved 0 true' && onR === 'granted 0 moved 1 false', 'ITS CONVERSATION HAS ANOTHER ID BY THE PRESS (a resume as a copy): the person\'s tick is written (RED, the present id alone: not written, and told that the job belongs to another conversation)', { on, onR });
+  ok(kept === 'declined 0' && keptR === 'filed 1', 'what was declined before that change stays declined after it (RED: the same card comes again)', { kept, keptR });
   try { jm.shutdown(); } catch { }
 }
 

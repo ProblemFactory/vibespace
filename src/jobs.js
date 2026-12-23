@@ -21,6 +21,7 @@ const { withoutNoticeHead } = require('./notification-senders.js'); // lane noti
 const textDigest = (t) => crypto.createHash('sha256').update(String(t)).digest('hex'); // a flood floor's memory of a text (verify r9)
 const { spawn, execFile } = require('child_process');
 const M = require('./job-model.js');
+const { jobNames, jobRenamed, noticeNames, ownerIds } = require('./task-membership.js');   // PURE: which conversations a record names, and what it says once one of them has another id
 const HELD_WAIT_MS = 5 * 60e3;   // 主开发 r8170 (7): how long an automatic start waits for an unread mounts list before its fire is skipped (others wait on, said)
 const { priorityArgv } = require('./spawn/line.js'); // PURE (B-460d): a job's wrapper starts with `nice -n 5` — the words of a start's priority
 const DW = require('./delivery-wake.js');   // the manager design's piece 7: which deliveries owe an ENDED owner a wake (PURE)
@@ -325,6 +326,7 @@ const pause = (ms) => new Promise((res) => setTimeout(res, ms));
 // B-6721: the held kinds a stash entry is OWED A WAKE for (wakeOwed): the conversation was NOT RUNNING, or the 30 s floor held it —
 // never 'not-reachable' (an agent alive that did not take it: the retry park's bound already spent; its may-have-landed copies too)
 const WAKE_OWED_KINDS = ['not-running', 'rate-floor', 'machine-away'];   // B-2566's remainder: a paired machine that cannot be reached — handed over once it replies
+const FOLLOW_WAKE_MS = 24 * 3600 * 1000;   // 主开发 r16360 (C2): a notice older than this as it follows its conversation to another id (_noticeMoves) is owed no wake by that
 /** the typed held record for a stash entry, from the ladder's own answer */
 function heldOf(r, reason) {
   const kind = M.heldKind(r, reason);
@@ -589,6 +591,7 @@ class JobManager {
       this._wordBoot();   // 主开发 r12425 (2): the stop's words an ended hub left in this hub's own memory folder — swept, if the folder exists
       this.ready = true;
       this.forwardsReconcile('the jobs start');   // r3287: this engine has read and adopted — whichever list settles last runs the ONE pass
+      this.followSoon();   // an id that changed while no engine ran
     } catch (e) {
       // engine failure must be LOUD but never block the server (§5 failure isolation)
       this.initError = e.message;
@@ -1047,6 +1050,7 @@ class JobManager {
       else if (this.archiveUnknown()) this._fwdWaitsArchive = true;   // row B-1ec1 slice C (主开发 r14721 point 3): the archive not read — the pass runs at its first answer
       if (which === 'store') this._flushAfterRead();   // r5680: what waited for the records (the boot's line of a VibeSpace started inside a job)
       if (which === 'store') this._vaultOwedDo('the records\' read');   // row B-1ec1 slice E (r15208)
+      this.followSoon();   // the records' ids may be older than their conversations'
     }
   }
   /** cure r1 — 主开发's ruling (00:40Z): a read again that ANSWERED and LOADED lifts what the failure filed. The records are in
@@ -1408,6 +1412,7 @@ class JobManager {
     if (a.state !== 'data') this._forYou(null, M.forYouCopy(null, 'notifs-lost', { file: a.setAside || path.basename(this.notifsFile) }));
     for (const cid of this.pendingNotifs.keys()) { try { this.d.onStash?.(cid); } catch { } }   // its read r1 (S1): each conversation's strip and its held count follow
     try { this.d.broadcast('jobs-updated', { notifs: true }); } catch { }
+    this.followSoon();   // …and whose they are now
   }
 
   // ── TRIAGE ARCHIVE (2026-09-14, docs/design-background-work.md §13) ─────
@@ -1485,6 +1490,7 @@ class JobManager {
   _archiveFirstLanded(held) {
     if (held) this.d.log(`[jobs] ${path.basename(this.archiveFile)} read again after 1 try: ${this._unread.archive ? `it could not be read (${this._unread.archive.code}) — held by its own road` : `${this.archive.length} record(s)`}`);
     try { this.d.broadcast('jobs-updated', { archived: [] }); } catch { }   // 主开发 r14721 point 4: the pages told at EVERY first answer (a panel that asked in the first moments never keeps «none»)
+    this.followSoon();
     if (this._recordsHeld()) return;
     // the notices that waited for the records (_unjudged is a WeakSet — no size: asked of the pending lists themselves; the kit's quiet read of
     // ⑮ (z4) at 67cc8e67b found the size test always false — nothing that waited was ever judged at the archive's answer)
@@ -1523,6 +1529,7 @@ class JobManager {
         this._unread.archive = null; this.archive = null; this._unreadSweepSaid = false;   // (a later real hold says its sweep line again)
         const late = SR.storeAnswer(read, { valid: Array.isArray }); this._archiveAnswer(late);   // a read that FAILS now is a failed read: its own road
         try { this.d.broadcast('jobs-updated', { archived: [] }); } catch { }
+        this.followSoon();
       });
     };
     this._ride(this.archiveFile, 'the owed archive read again', again);
@@ -2459,6 +2466,7 @@ class JobManager {
       ? this.d.deliverToConversation(cid, text, { fromName: 'Background Work · ' + this.labelOf(job), noWake: (ev && ev.noWake === true) || undefined, kind: 'notification', spendReason: 'job-notification', retry })   // B-8228 (r5814 MUST 2): a notice of a lost fire NEVER starts a turn — it joins a running one, else the stash keeps it for the next
       : Promise.resolve({ ok: false, reason: 'no delivery lane wired' });
     Promise.resolve(deliver).then((r) => {
+      if (!subscriber) cid = this._ownerCalled(job.owner, cid);   // its id may have changed while this was out: stashed, woken and told of by the one it has now
       if (r && r.ok) {
         if (r.hostId) this._machineAwaySettle();   // B-2566's remainder: a delivery landed on a paired machine — it replies
         if (!subscriber) job.lastNotify = { ts: now(), lane: r.lane || 'message', ok: true, to: r.peerName || null };
@@ -2577,6 +2585,7 @@ class JobManager {
       return true;
     }
     if (ev === 'fell') {
+      if (job && !subscriber) cid = this._ownerCalled(job.owner, cid);   // parked under the id its conversation had then
       // verify r4 (T1 S4/S22, reproduced): `expired` was the one detail this listener dropped — the digest's tail
       // ("The hour of retries passed…", job-model NOTIF_TAIL_DETAIL) could never fire for a jobs notification, and the
       // parked Delivery-log line stayed one retry short of the attempts the stash line named (the last attempt's
@@ -2832,22 +2841,25 @@ class JobManager {
   }
   /** B-2566: the stash entry this engine just pushed for (cid, job) — the newest, or null */
   _lastStashed(cid, job) { const q = this.pendingNotifs.get(cid) || []; const e = q[q.length - 1]; return e && job && e.jobId === job.id ? e : null; }
+  /** what the job's owner is called now, for what was begun under `cid` and ends only now; `cid` itself where it is none of the ids its record gives that owner */
+  _ownerCalled(owner, cid) { const ids = ownerIds(owner); return ids.includes(cid) ? ids[0] : cid; }
   /** B-2566: is an away episode open for this job (a cron's: its schedule's) and this owner conversation? */
   _awayOpen(cid, job) {
     const rec = job && ((job.cronParent && this.jobs.get(job.cronParent)) || job);
     return !!(rec && rec.awayFail && rec.awayFail.cid === cid);
   }
   /** B-2566: the owner conversation RECEIVED its notices (the drain: a hand-over, a resume's turn, the person's prompt) — the away episode of
-   *  every job they carried ends: its item is resolved (by the agent: delivered) and the next failure while it is away again files anew */
+   *  every job they carried ends: its item is resolved (by the agent: delivered) and the next failure while it is away again files anew.
+   *  A hand-over that began before the conversation's id changed ends under the id of then: what it carried for the owner is the owner's */
   _awaySettled(cid, drained) {
-    const handed = new Set();
-    for (const n of drained || []) { const job = n && this.jobs.get(n.jobId), rec = job && ((job.cronParent && this.jobs.get(job.cronParent)) || job); if (rec) handed.add(rec.id); }
+    const handed = new Set(), toOwner = new Set();
+    for (const n of drained || []) { const job = n && this.jobs.get(n.jobId), rec = job && ((job.cronParent && this.jobs.get(job.cronParent)) || job); if (rec) { handed.add(rec.id); if (!n.sub) toOwner.add(rec.id); } }
     let n = 0;
     for (const rec of this.jobs.values()) {
-      if (!rec.awayFail || rec.awayFail.cid !== cid) continue;
+      const ids = ownerIds(rec.owner); if (!rec.awayFail || !(rec.awayFail.cid === cid || (toOwner.has(rec.id) && ids.includes(cid)))) continue;
       delete rec.awayFail; this._dirty = true; n++;   // the owner runs again: the episode ends (round 6), whatever the drained queue holds
       if (!handed.has(rec.id)) continue;   // its notice fell off the stash (never handed to the agent): the item stays for the person
-      try { this.d.resolveAwayFailed?.(rec.id, cid); } catch (e) { this.d.log(`[jobs] ${rec.id}: the away-failure For-you item was not closed — ${e && e.message}`); }
+      try { this.d.resolveAwayFailed?.(rec.id, ids[0] || cid, ids.slice(1)); } catch (e) { this.d.log(`[jobs] ${rec.id}: the away-failure For-you item was not closed — ${e && e.message}`); }
     }
     return n;
   }
@@ -2869,7 +2881,7 @@ class JobManager {
     // a delivery that was IN FLIGHT when the owner cleared the job stashes here afterwards with the words it
     // captured before the clear (verify r3): an event born before the clear is held as the sentence
     const stale = job.clearedAt && !((ev && ev.at) > Math.max(job.clearedAt, job.reclearedAt || 0));   // …born before the LATEST clear (verify r4: a second clear of an `already` record keeps the first clearedAt)
-    q.push({ jobId: job.id, jobName: stale ? CLEARED_TEXT : this.labelOf(job), text: stale ? CLEARED_TEXT : ((ev && ev.what) || job.state), ts: now(), urgency: job.state === 'failed' ? 'normal' : 'low', held: held || heldOf(null, reason), ...(mark ? { sub: true } : {}), ...(park ? { rt: String(park) } : {}) });   // `sub`: a subscriber's held copy — its stash line says so (lane jobs-addressed-push L4; an older item reads unmarked)
+    q.push({ jobId: job.id, jobName: stale ? CLEARED_TEXT : this.labelOf(job), text: stale ? CLEARED_TEXT : ((ev && ev.what) || job.state), ts: now(), ...(Number(ev && ev.at) > 0 ? { at: Number(ev.at) } : {}), urgency: job.state === 'failed' ? 'normal' : 'low', held: held || heldOf(null, reason), ...(mark ? { sub: true } : {}), ...(park ? { rt: String(park) } : {}) });   // `at`: when the event itself came, the same in every copy of it (`ts`: when this one was stashed) · `sub`: a subscriber's held copy — its stash line says so (lane jobs-addressed-push L4; an older item reads unmarked)
     const item = q[q.length - 1];
     if (park) (this._unlanded || (this._unlanded = new Map())).set(item, { go: null, held: this._notifsWait(), cid });   // B-54b7: taken from the ladder — its park copy leaves at its landing (_rideTaken)
     const dropped = capUnclaimedNotifs(q); // per-conversation cap; a may-have-landed copy first, then the oldest UNCLAIMED (a claimed one is being handed over — verify r4)
@@ -2885,6 +2897,7 @@ class JobManager {
     this._notifyLogPush(job, { lane: 'stash', ok: false, reason: reason || 'not reachable', to: String(cid).slice(0, 8) });
     this.d.log(`[jobs] notify → stashed for ${cid} (${reason || 'not reachable'})`);
     this._notifsChanged(cid);   // the conversation's `stash` session fact (the strip above its composer) follows — and the page's frame (r972)
+    if (![job, this.jobs.get(job.cronParent)].some((j) => jobNames(j).some((x) => x.id === cid))) this.followSoon();   // stashed for an id its job names no more (the ladder's fall, a delivery out while the id changed)
     return item;
   }
   /** B-360d unit 3 follow (主开发 r972, the tree's law for a count the page keeps): THE ONE ENTRY POINT OF A CHANGE OF A
@@ -3159,7 +3172,7 @@ class JobManager {
     for (const n of mine) n.ho = tag;
     if (mine.length) this._saveNotifs();
     let released = false;
-    return () => { if (released) return; released = true; let k = 0; for (const n of mine) if (n.ho === tag) { delete n.ho; k++; } if (k) this._saveNotifs(); };
+    return () => { if (released) return; released = true; let k = 0; for (const n of mine) if (n.ho === tag) { delete n.ho; this._gaveBack(n); k++; } if (k) { this._saveNotifs(); this.followSoon(); } };   // (its conversation may have another id since)
   }
   /** THE BYTES ARE MADE AT THE WRITE, AND REFUSED WHILE HELD (must 1's class, 主开发 2026-11-19 22:38Z — the hosts.js law): a write
    *  queued before a hold came back never lands over the held file; the writer keeps it owed, and once the file reads again it
@@ -3195,6 +3208,73 @@ class JobManager {
       if (timeoutMs != null) { w.t = setTimeout(() => { if (w.done) return; w.done = true; resolve({ landed: false, why: 'job-notifications.json is held unread — it lands once the file reads again' }); }, timeoutMs); w.t.unref?.(); }
     });
   }
+  // ── A CONVERSATION'S ID CHANGED (主开发 r16197, behind row B-34bd) ─────
+  /** A conversation resumed as a copy goes on under another id (src/copied-from.js idAdopted). What this engine keeps by a conversation's id follows it: a job's owner (and
+   *  the open episode of its failures), who subscribed to it, the same in the archive, and the notices that wait. `fn([{ id, at }])` → [{ id: what that one is called now, at: since
+   *  when }], in that order, or null: not known now (src/server/groups-hold.js namesOver: the Task Groups keep the changes). Every ask is about everything that is here, so
+   *  asking twice changes nothing, and what could not follow yet (a file held, a notice being handed over) follows at the next one. No queue of changes: a restart loses none */
+  setNames(fn) { this._namesNow = typeof fn === 'function' ? fn : null; }
+  /** an ask that got no answer, or could not reach all there is, waits for the next one: the wiring asks at each change of the Task Groups' list while this is so */
+  namesOwed() { return !!this._namesNow && this._namesOwed !== false; }
+  /** what the conversation that was called `id` at the time `at` is called now; null: not known now (the vault's door: whom a Deny of a few minutes ago was about) */
+  nameNow(id, at = 0) { try { const now = this._namesNow && this._namesNow([{ id, at }]); return (Array.isArray(now) && now[0] && now[0].id) || null; } catch { return null; } }
+  followSoon() {
+    if (!this._namesNow || this._namesT) return;
+    this._namesT = setImmediate(() => { this._namesT = null; if (!this._unreadStopped) this.followNames({ say: true }); }); this._namesT.unref?.();
+  }
+  /** → { jobs, notices }: how many followed; null: nothing could be asked now (owed) */
+  followNames({ say = false, judge = say } = {}) {
+    this._namesOwed = true;
+    if (!this._namesNow || this.readOnly || !this.ready) return null;
+    const ask = (list) => { let now = null; try { now = this._namesNow(list); } catch { now = null; } return Array.isArray(now) && now.length === list.length ? now : null; };
+    const kept = this._unread.archive || this.archiveUnknown() ? null : this._archiveNext(), live = this._unread.store ? [] : [...this.jobs.values()], all = [...live, ...(kept || [])], names = all.map(jobNames), now = ask(names.flat());
+    if (!now) return null;
+    let at = 0, whole = !this._unread.store && !!kept; const news = all.map((job, i) => jobRenamed(job, now.slice(at, at += names[i].length))), out = { jobs: news.filter(Boolean).length, notices: 0 };
+    const full = all.filter((job, i) => news[i] && news[i].owner && ownerIds(job.owner).some((id) => !ownerIds(news[i].owner).includes(id))).length;
+    if (full) this.d.log(`[jobs] ${full} job record(s) keep only the first and the latest of the ids their conversation had: an approval or a value that stands under one between them is no longer found by its job, which asks again`);
+    live.forEach((job, i) => { if (news[i]) Object.assign(job, news[i]); });
+    if (news.slice(0, live.length).some(Boolean)) { this._dirty = true; this._save({ storeOnly: true }); }
+    let next = kept; if (news.slice(live.length).some(Boolean)) { next = kept.map((r, i) => (news[live.length + i] ? { ...r, ...news[live.length + i] } : r)); if (!this._writeArchive(next).ok) whole = false; }
+    // the notices, once both lists of records are read: whose one is, its job says
+    if (this._notifsUnread || !whole) whole = false;
+    else {
+      const past = new Map(next.map((r) => [r.id, r])), jobOf = (id) => this.jobs.get(id) || past.get(id) || null, waits = [];
+      for (const [cid, q] of this.pendingNotifs) for (const n of q || []) if (n && !n.ho) { const job = jobOf(n.jobId); waits.push({ cid, n, ...noticeNames(cid, n, job, job && job.cronParent ? jobOf(job.cronParent) : null) }); }   // (one being handed over stays: its claim's end asks again)
+      const calls = ask(waits.flatMap((w) => w.asks)), told = new Set(); let k = 0;
+      if (!calls) whole = false;
+      else for (const w of waits) { const to = w.whose(calls.slice(k, k += w.asks.length)); if (to.id !== w.cid) { this._noticeMoves(w.n, w.cid, to.id, to.at); told.add(w.cid); out.notices++; } }
+      if (told.size) { this._dirty = true; for (const cid of told) this.wakeSettled(cid); }   // For you's «notices wait» about the old id, where none waits there now
+    }
+    this._namesOwed = !whole;
+    if (out.jobs || out.notices) {
+      try { this.d.broadcast('jobs-updated', { followed: out.jobs }); } catch { }
+      if (say) this.d.log(`[jobs] conversations that go on under another id: ${out.jobs} job record(s) and ${out.notices} waiting notice(s) follow them`);
+      if (judge && out.jobs) this.vaultChanged('vault-approved');   // the grants moved without them: a job that waits for an approval may have it under the new id (the hook's own order needs none: the grants move after; its later move, at the Task Groups' lift, does)
+    }
+    return out;
+  }
+  /** one notice from the queue of `from` to that of `to`, by its time; no cap here: it is not a new one. Where the same event waits there (its owner's copy and a subscriber's
+   *  that are one conversation's now: the same job, and the event's own time, `at`: each is stashed when its own delivery has failed; or two subscribers', which have the same
+   *  words too: two events of one millisecond are two; or a copy put back at a start whose first put-back had moved: the same `ts`), one stays: the one that is there, but the
+   *  owner's own over a subscriber's that nobody is handing over (it would read its own job's end as another conversation's), and what the one that goes was owed a wake for
+   *  is owed it still. A notice that waited over a day is owed no wake by this (`noWake`): the first ask after an update finds those of weeks, and each would start a turn
+   *  nobody typed; it rides the next prompt, or the frame of a newer one. One that a hand-over has just given back had its turn allowed before it moved: that one stands, for
+   *  the copy that stays where it is the one that goes. Its store is marked here, for every caller */
+  _noticeMoves(n, from, to, at = 0) {
+    const left = (this.pendingNotifs.get(from) || []).filter((x) => x !== n), there = this.pendingNotifs.get(to) || [], twin = there.find((x) => x && x.jobId === n.jobId && (x.ts === n.ts || (!!n.at && x.at === n.at && (!x.sub === !!n.sub || (!!n.sub && x.text === n.text))))) || null, over = !!twin && !!twin.sub && !twin.ho && !n.sub;
+    const old = now() - (Number(n.ts) || 0) > FOLLOW_WAKE_MS, goes = over ? twin : twin && n, stays = goes === n ? twin : n, owed = !!goes && (over || !old || !!this._cameBack?.has(n)) && this.wakeOwed(over ? to : from).includes(goes);
+    if (goes) this._letParkGo(goes);
+    if (stays === n) { if (Number(at) > 0) n.namedAt = Number(at); (this._wentOn || (this._wentOn = new WeakMap())).set(n, to); if (old && !this._cameBack?.has(n)) n.noWake = true; }
+    if (owed && !(stays.held && stays.held.maybeDelivered)) { delete stays.noWake; stays.held = goes.held; }
+    const q = twin && !over ? there : [...there.filter((x) => x !== twin), n].sort((a, b) => (Number(a && a.ts) || 0) - (Number(b && b.ts) || 0));
+    if (left.length) this.pendingNotifs.set(from, left); else this.pendingNotifs.delete(from);
+    this.pendingNotifs.set(to, q);
+    const taken = this._unlanded.get(n); if (taken) taken.cid = to;
+    if (this._stoppedThisRun && this._stoppedThisRun.has(from)) this._stoppedThisRun.add(to);
+    this._notifsUrgent(); this._notifsChanged(from); this._notifsChanged(to);
+  }
+  /** a hand-over had this one, and nobody took it (_noticeMoves asks) */
+  _gaveBack(n) { (this._cameBack || (this._cameBack = new WeakSet())).add(n); }
   /** Put drained notifications BACK as themselves (a hand-over's frame came back undelivered — verify r2). An entry already
    *  here — the same object, or the same job at the same instant (a boot putting back a kept copy whose first put-back landed:
    *  the moved2 cure 2) — is never added twice. */
@@ -3204,12 +3284,13 @@ class JobManager {
     const q = this.pendingNotifs.get(cid) || [];
     const had = new Set(q.map((n) => n && `${n.jobId}\u0000${n.ts}`));
     const putBack = this._putBack || (this._putBack = new WeakSet());   // (a copy PUT BACK — the only kind a held file can hold: the boot mark, exact — no clock)
-    for (const n of mine) { delete n.ho; putBack.add(n); if (!q.includes(n) && !had.has(`${n.jobId}\u0000${n.ts}`)) q.push(n); }
+    for (const n of mine) { delete n.ho; this._wentOn?.delete(n); this._gaveBack(n); putBack.add(n); if (!q.includes(n) && !had.has(`${n.jobId}\u0000${n.ts}`)) q.push(n); }
     q.sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0));
     // no cap on a restore (verify r4): the restored are the oldest — trimming here would evict exactly what came back
     this.pendingNotifs.set(cid, q);
     this._saveNotifs();
     this._notifsChanged(cid);   // r972: a hand-over that came back undelivered — the page's count follows (it sent no frame before)
+    this.followSoon();   // …and its conversation may have another id since
     return mine.length;
   }
   /** drain + clear a conversation's stash (called by the injection routes at render time). `only` (a Set of entries
@@ -3218,6 +3299,12 @@ class JobManager {
    *  (verify r2: a killed process re-delivered what its 2 s save tick had not yet written off). */
   drainNotifs(cid, only = null) {
     if (!cid) return [];
+    // entries named one by one (a hand-over's confirm) that went on to their conversation's new id meanwhile are taken there: it has them, they are not told again
+    const went = only instanceof Set && this._wentOn ? [...only].filter((n) => this._wentOn.has(n) && this._wentOn.get(n) !== cid) : [];
+    if (went.length) {
+      const parts = [[cid, [...only].filter((n) => !went.includes(n))], ...[...new Set(went.map((n) => this._wentOn.get(n)))].map((to) => [to, went.filter((n) => this._wentOn.get(n) === to)])].map(([id, list]) => this.drainNotifs(id, new Set(list))).filter((p) => p.length);
+      return Object.defineProperty(parts.flat(), 'landed', { value: parts.every((p) => p.landed), enumerable: false });
+    }
     let q = this.pendingNotifs.get(cid);
     if (!q || !q.length) return [];
     const byId = only instanceof Set;
@@ -3268,12 +3355,12 @@ class JobManager {
    *  resumed at 09:18 and heard nothing until a prompt hours later): THE NOTICES OWED A WAKE — stashed because the
    *  conversation was NOT RUNNING, or held by the 30 s floor (B-2fa2, merged: a floored distinct event fires at its bound) —
    *  never one the spend ceiling, the owner's switch or a next-turn hold keeps, never an alive agent's refusal (the retry
-   *  park's bound is spent: `not-reachable`) and never a copy that may have landed. The stash view (src/server/stash-handover.js)
+   *  park's bound is spent: `not-reachable`), never a copy that may have landed, never one that waited over a day under an id its conversation has no more (`noWake`). The stash view (src/server/stash-handover.js)
    *  hands them over once the conversation is running and idle; while it is away For you says they wait. */
   wakeOwed(cid, { claimed = false } = {}) {   // `claimed`: the same notices, those an answer or a hand-over holds now
     if (!cid || !this.pendingNotifs.get(cid)) return [];
     // the queue read as it is (never peekNotifs: its held-view judge can stash, and this is asked from the stash hooks)
-    return (this.pendingNotifs.get(cid) || []).filter((n) => n && !!n.ho === claimed && n.held && WAKE_OWED_KINDS.includes(n.held.kind) && !n.held.maybeDelivered && !this._waitsForRecords(n) && !this._waitsForLanding(n));
+    return (this.pendingNotifs.get(cid) || []).filter((n) => n && !!n.ho === claimed && n.held && WAKE_OWED_KINDS.includes(n.held.kind) && !n.held.maybeDelivered && !n.noWake && !this._waitsForRecords(n) && !this._waitsForLanding(n));
   }
   /** B-6721: For you was told for this conversation (now, or at For you's read — the wiring's deferred filing): its close asks the store */
   noteWakeSaid(cid) { if (cid) (this._wakeSaid || (this._wakeSaid = new Set())).add(cid); }

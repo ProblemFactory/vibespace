@@ -139,7 +139,7 @@ function create({
     const out = [];
     for (const row of st.rowsOfDoor('vault-job')) {
       for (const j of owned) {
-        if (!VJ.approvedBy([row], { keys: f.conversationKeys, jobIds: [j.id, j.cronParent].filter(Boolean).map(String) })) continue;
+        if (!VJ.approvedBy([row], { keys: [...f.conversationKeys, ...VJ.ownerKeysOf(j)], jobIds: [j.id, j.cronParent].filter(Boolean).map(String) })) continue;
         const m = /^[^:]+:([^#]*)/.exec(str(row.resource));
         const label = str(typeof jm.labelOf === 'function' ? jm.labelOf(j) : j.id);   // THE job label accessor (test-architecture §93 — never the record's name raw)
         out.push({ door: 'vault-job', resource: `${row.resource}|${j.id}`, name: `${m ? m[1] : row.resource} · ${label}`, ok: true, via: 'conversation', detail: { job: label, jobId: str(j.id) } });

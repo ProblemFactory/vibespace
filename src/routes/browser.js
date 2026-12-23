@@ -1770,7 +1770,7 @@ function jobFactsOf(token, { mint = true } = {}) {
   if (!jm || !jm.ready || typeof jm.jobByToken !== 'function') return { refusal: { status: 503, code: 'unavailable', error: (jm && jm.lockHeldWords && jm.lockHeldWords()) || 'the jobs engine is not ready — retry shortly' } };   // B-f276 (s1126, r4994): the lock's hold by name
   const job = jm.jobByToken(token);
   if (!job) return { refusal: (typeof jm.tokenHeldAnswer === 'function' && jm.tokenHeldAnswer(token)) || { status: 401, code: 'unauthorized', error: 'unknown job token' } };   // B-f276 (r3230's table): jobs.json held ⇒ the hold by name
-  const kept = J.ownerConversationOf(job), cid = require('../server/groups-hold.js').ownerNow(job), unread = require('../server/groups-hold.js').ownerUnread(job);   // row B-34bd: the job keeps the id its owner had; `cid` is what that conversation is called now
+  const ids = require('../task-membership.js').ownerIds(job.owner), cid = require('../server/groups-hold.js').ownerNow(job), unread = require('../server/groups-hold.js').ownerUnread(job);   // row B-34bd: the job keeps the ids its owner had; `cid` is what that conversation is called now
   if (unread) return { refusal: unread };
   let s = null, id = null;
   // verify r1 (MED, the channel-withdraw r4/r5 class): the owner's LIVE session is the one ADDRESSABLE by the owner's id —
@@ -1781,7 +1781,7 @@ function jobFactsOf(token, { mint = true } = {}) {
   let ownerKey = s && B.isBrowserKey(s._browserKey) ? s._browserKey : '', inUse = false;
   // row B-34bd: a browser bound to an id of the owner's is its own only while no other living conversation has it: the id it had may be opened again as another
   // one's by now, or the one that went on from it runs with that browser. Then the job is lent none, and told so below
-  if (!ownerKey && cid && typeof ctx.bindingsLookup === 'function') { try { ownerKey = String(ctx.bindingsLookup(cid) || ctx.bindingsLookup(kept) || ''); } catch { ownerKey = ''; } inUse = !!ownerKey && [...(ctx.activeSessions || new Map()).values()].some((t) => t && t !== s && t._browserKey === ownerKey); }
+  if (!ownerKey && cid && typeof ctx.bindingsLookup === 'function') { try { ownerKey = String([cid, ...ids].map((x) => ctx.bindingsLookup(x)).find(Boolean) || ''); } catch { ownerKey = ''; } inUse = !!ownerKey && [...(ctx.activeSessions || new Map()).values()].some((t) => t && t !== s && t._browserKey === ownerKey); }
   const nameOf = require('../job-model.js').labelVia(jm);   // the NAME through the engine's ONE accessor (lane job-notify-user r5)
   const v = J.jobPrincipalOf({ job, ownerKey, labelOf: nameOf });
   if (!v.ok) return { refusal: { status: v.code === 'unauthorized' ? 401 : (STATUS[v.code] || 409), code: v.code, error: v.error } };
@@ -1789,11 +1789,11 @@ function jobFactsOf(token, { mint = true } = {}) {
   if (s && ([s.hostId, s.host].some(onOtherMachine) || s._browserVariant === B.VARIANTS.H)) return { refusal: { status: 409, code: 'remote_session', error: 'this job\'s conversation runs on another machine — its browser is that machine\'s; VibeSpace cannot act on its pages from here' } };
   // UNIT B (主开发 r12441 B2): a STOPPED owner whose folder source (its kept row, else the job's record) names ANOTHER machine is refused as the
   // live road refuses it — the stopped road is never more generous than the live one (it would admit through that machine's folder groups)
-  if (!s && typeof ctx.ownerWhereOf === 'function') { let w = null; try { w = ctx.ownerWhereOf(kept, job.owner || null); } catch { w = null; } if (w && onOtherMachine(w.hostId)) return { refusal: { status: 409, code: 'remote_session', error: 'this job\'s conversation ran on another machine — its browser is that machine\'s; VibeSpace cannot act on its pages from here' } }; }
+  if (!s && typeof ctx.ownerWhereOf === 'function') { let w = null; try { w = ctx.ownerWhereOf(ids[0] || null, job.owner || null); } catch { w = null; } if (w && onOtherMachine(w.hostId)) return { refusal: { status: 409, code: 'remote_session', error: 'this job\'s conversation ran on another machine — its browser is that machine\'s; VibeSpace cannot act on its pages from here' } }; }
   if (inUse) return { refusal: { status: 409, code: 'no_browser_key', error: 'another conversation is using the browser of this job\'s conversation now — the job can use it again once that one has ended' } };
   let taskIds = [], groupsUnreadable = false, partial = false, keptUnread = false;
   try {
-    const raw = s ? (ctx.tasksForSession?.(s, id) || []) : (typeof ctx.tasksForConversation === 'function' ? (ctx.tasksForConversation(kept, job.owner || null) || []) : []);   // G9's follow (r12393): the stopped owner's recorded folder
+    const raw = s ? (ctx.tasksForSession?.(s, id) || []) : (typeof ctx.tasksForConversation === 'function' ? (ctx.tasksForConversation(ids[0] || null, job.owner || null) || []) : []);   // G9's follow (r12393): the stopped owner's recorded folder
     if (raw.unread) groupsUnreadable = true;   // B-55dc: an answer still being read (the keeper refuses a grant, keeps a lease)
     if (raw.partial) partial = true;   // G9's follow (r12393): no folder known for a stopped owner — said unreadable AFTER the lineage below
     if (raw.keptUnread) keptUnread = raw.keptPaused ? 'paused' : true;   // 主开发 r12505 M3 (a): the hub's list of conversations not yet read this life — said unreadable by its own cause; r12518 A1: the pause said as itself

@@ -36,14 +36,16 @@ const OWNER_UNREAD = 'which conversation this job belongs to is not known just n
 const ownerUnread = (job) => (held() && require('../browser-job-principal.js').ownerConversationOf(job) && !ownerNow(job) ? { status: 503, code: 'unavailable', error: OWNER_UNREAD } : null);
 /** WHAT MANY CONVERSATIONS ARE CALLED NOW, for one who asks it once a start (automation-engine: the rows an automation key opened). `names([{ id, at }])` → their ids now,
  *  in that order, or null: not known yet, ask again. Known = the store is read, and the one-shot repair of its lists, which also learns the ids that changed under an
- *  earlier version, has BEGUN and ended: `begun` (a promise's maker) settles after that beginning, and before it «not repairing» says nothing. `first(fn)`: fn once, as
+ *  earlier version, has BEGUN and ended: `begun` (a promise's maker) settles after that beginning, and before it «not repairing» says nothing. `owners` answers each
+ *  with the time of its last change too ([{ id, at }]), for one who writes the name down (src/jobs.js followNames). `first(fn)`: fn once, as
  *  soon as that is so; it may be long after the last change of the session list. `begun()`: that beginning has come, so the start's one-shot migrations, which run before it, have landed */
 function namesOver({ getTasks, begun = null }) {
   let known = typeof begun !== 'function';
   const store = () => (getTasks && getTasks()) || null, after = known ? Promise.resolve() : Promise.resolve().then(begun).then(() => { known = true; });
+  const owners = (list) => { const tk = known ? store() : null; if (!tk || held() || tk.isRepairing()) return null; const now = tk.ownersNow(list); return now.every((o) => o.id) ? now : null; };
   return {
-    begun: () => known,
-    names(list) { const tk = known ? store() : null; if (!tk || held() || tk.isRepairing()) return null; const now = tk.ownerIdsNow(list); return now.every(Boolean) ? now : null; },
+    begun: () => known, owners,
+    names(list) { const now = owners(list); return now && now.map((o) => o.id); },
     first(fn) { return after.then(() => { const tk = store(); if (tk) tk.whenWhole(() => fn()); }).catch((e) => console.warn(`[tasks] what the conversations are called now could not be asked at this start (${(e && e.code) || 'an error'})`)); },
   };
 }

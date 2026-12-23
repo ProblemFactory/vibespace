@@ -1227,7 +1227,7 @@ console.log('§12 B-2566: a failure of a job whose owner conversation is not run
     R7.stop();
   }
   {
-    const R6 = rig('away-red-drain', wiringWith(anchored(JSRC, "      try { this.d.resolveAwayFailed?.(rec.id, cid); } catch (e) { this.d.log(`[jobs] ${rec.id}: the away-failure For-you item was not closed — ${e && e.message}`); }\n", '', 'b2566-drain-keeps'), 'b2566-drain-keeps'));
+    const R6 = rig('away-red-drain', wiringWith(anchored(JSRC, "      try { this.d.resolveAwayFailed?.(rec.id, ids[0] || cid, ids.slice(1)); } catch (e) { this.d.log(`[jobs] ${rec.id}: the away-failure For-you item was not closed — ${e && e.message}`); }\n", '', 'b2566-drain-keeps'), 'b2566-drain-keeps'));
     const Q = cidOf(0xe301), q = task(R6, 'jb-red-q', 'render-q', Q);
     failOf(R6, q);
     await settle(() => awayItems(R6, Q).length === 1);

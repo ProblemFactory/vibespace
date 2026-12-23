@@ -185,13 +185,74 @@ function leftMarks(raw) {
 // after the change is one of the old id opened again. A schedule's runs carry the schedule's own.
 const LATER_MAX = 2000;
 const laterOf = (map, k) => (map && Array.isArray(map[k]) ? map[k].filter((e) => Array.isArray(e) && leftKey(e[0]) && Number.isFinite(e[1])) : []);
-const ownerSince = (owner) => Number(owner && owner.madeAt) || Number(owner && owner.sessionCreatedAt) || 0;
-/** the conversation called `from` is called `to` since `at`; `map` is written → was that news (told twice is none, unless it had come back to `from` meanwhile) */
-function laterMove(map, from, to, at) {
+const ownerSince = (owner) => Number(owner && owner.namedAt) || ownerFirst(owner);
+const ownerFirst = (owner) => Number(owner && owner.madeAt) || Number(owner && owner.sessionCreatedAt) || 0;
+// THE JOBS ENGINE'S OWN RECORDS FOLLOW (src/jobs.js followNames; r16197): a job says which conversation owns it, which ones subscribed to it, and whose open episode
+// of failures it is; each of those is written anew once that conversation has another id, with the time of the change (`namedAt`): asked again, it is asked of the
+// new name from then on, so what that id was called before, for somebody else, is not looked at. `madeAt` and `ts` stay as they were. The ids its owner had stay
+// too (`was`, the earliest first; `wasAt`: until when): what was kept under one by then is still that conversation's, and the job's to use as before (a vault value it
+// stored, its browser, its message groups).
+const OWNER_WAS_MAX = 16;
+/** every id a job's owner was called by in its record: the present one, then the earlier ones, the latest first */
+function ownerIds(owner) {
+  const o = owner || {};
+  return [o.conversation && o.conversation.id, ...(Array.isArray(o.was) ? o.was : []).slice().reverse()].filter((x, i, l) => typeof x === 'string' && x !== '' && l.indexOf(x) === i);
+}
+/** until when that conversation was called `id` (its owner's record beside `was`: `wasAt`); Infinity: it is called so now; 0: its record does not say. What is stored under an
+ *  earlier id AFTER that is not its own: the old id was opened again, as a conversation of its own */
+function ownerUntil(owner, id) {
+  const o = owner || {}; if (o.conversation && o.conversation.id === id) return Infinity;
+  const i = Array.isArray(o.was) ? o.was.indexOf(id) : -1; return i >= 0 && Array.isArray(o.wasAt) ? Number(o.wasAt[i]) || 0 : 0;
+}
+/** …and the one the job was made under, which stays in the list also where its owner is called so again */
+const ownerBorn = (owner) => (owner && Array.isArray(owner.was) && typeof owner.was[0] === 'string' && owner.was[0]) || (owner && owner.conversation && owner.conversation.id) || null;
+const subscribersOf = (job) => (job && Array.isArray(job.subscribers) ? job.subscribers : []);
+/** the conversations a job's record names, its owner first → [{ id, at: as of when, first: when that conversation came to the job, was: the owner's earlier ids }] */
+function jobNames(job) {
+  const o = (job && job.owner) || {}, own = o.conversation && o.conversation.id;
+  return [...(own ? [{ id: own, at: ownerSince(o), first: ownerFirst(o), was: ownerIds(o).slice(1) }] : []),
+    ...subscribersOf(job).filter((s) => s && s.conversationId).map((s) => ({ id: s.conversationId, at: Number(s.namedAt) || Number(s.ts) || 0, first: Number(s.ts) || 0 }))];
+}
+/** …and what the record says once they are called `now` ([{ id, at, by?: [[id, when the one before it ended]] }], in jobNames' order) → the parts that change ({ owner?, awayFail?, subscribers? }), or null: none.
+ *  Two subscriptions that are one conversation's now are one: the later asked */
+function jobRenamed(job, now) {
+  const left = [...now], out = {}, o = (job && job.owner) || {}, own = o.conversation && o.conversation.id;
+  if (own) {
+    const to = left.shift();
+    if (to.id !== own) {
+      const until = new Map((Array.isArray(o.was) ? o.was : []).map((x) => [x, ownerUntil(o, x)])); let id = own;   // …each until the next one's time: two changes heard of at once leave the one between them too
+      for (const [next, t] of to.by || [[to.id, to.at]]) { until.set(id, t); id = next; }
+      const all = [...until].filter(([x], i) => typeof x === 'string' && (!i || x !== to.id)), kept = all.length > OWNER_WAS_MAX ? [all[0], ...all.slice(1 - OWNER_WAS_MAX)] : all;
+      out.owner = { ...o, conversation: { ...o.conversation, id: to.id }, namedAt: to.at, was: kept.map(([x]) => x), wasAt: kept.map(([, t]) => t) };
+      if (job.awayFail && ownerIds(o).includes(job.awayFail.cid)) out.awayFail = { ...job.awayFail, cid: to.id };
+    }
+  }
+  const had = subscribersOf(job), subs = had.map((s) => { const to = s && s.conversationId ? left.shift() : null; return to && to.id !== s.conversationId ? { ...s, conversationId: to.id, namedAt: to.at } : s; });
+  if (subs.some((s, i) => s !== had[i])) {
+    const last = new Map(); for (const s of subs) if (s && s.conversationId) { const l = last.get(s.conversationId); if (!l || (Number(s.ts) || 0) >= (Number(l.ts) || 0)) last.set(s.conversationId, s); }
+    out.subscribers = subs.filter((s) => !s || !s.conversationId || last.get(s.conversationId) === s);
+  }
+  return out.owner || out.subscribers ? out : null;
+}
+/** A NOTICE THAT WAITS under the id `cid`, about `job` (its record as it is now; none: it is gone; `parent`: the schedule it is a run of, whose subscribers hear it too):
+ *  whose is it? The one they name that is called `cid`, now or at an earlier time: the record says so, or the answer for when it came to them. That is asked, not when
+ *  the notice came: one stashed after the change, while nobody could tell of it yet, is that conversation's too; and one that has followed already is asked no more
+ *  what its new id was called before, for somebody else. Where they name none such, or two (the old id opened again and subscribed), the notice's own time decides, from
+ *  its last move on (`namedAt`). `asks` → [{ id, at }] to be answered; `whose(answers)` → { id, at: since when } */
+function noticeNames(cid, notice, job, parent = null) {
+  const names = [...jobNames(job), ...jobNames(parent)], asks = [...names.map((n) => ({ id: cid, at: n.first })), { id: cid, at: Number(notice && notice.namedAt) || Number(notice && notice.ts) || 0 }];
+  return { asks, whose(now) {
+    const its = names.map((n, i) => ({ id: n.id, at: now[i].id === n.id ? now[i].at : n.at, is: n.id === cid || (n.was || []).includes(cid) || now[i].id === n.id })).filter((x) => x.is), ids = new Set(its.map((x) => x.id)), byTime = now[now.length - 1];
+    return ids.size === 1 ? its[0] : ids.has(byTime.id) || !ids.has(cid) ? byTime : its.find((x) => x.id === cid);
+  } };
+}
+/** the conversation called `from` is called `to` since `at` (`until`: it was `from` until some time before THIS, where the time itself is not known: laterSeed); `map` is written → was
+ *  that news (told twice is none, unless it had come back to `from` meanwhile) */
+function laterMove(map, from, to, at, until = 0) {
   if (from === to || ![from, to].every((k) => leftKey(k) && !k.startsWith('webui:')) || !Number.isFinite(at)) return false;
   const had = laterOf(map, from), last = had[had.length - 1];
   if (last && last[0] === to && laterName(map, to, last[1]) !== from) return false;
-  map[from] = [...had, [to, at]].sort((a, b) => a[1] - b[1]); return true;
+  map[from] = [...had, until > at ? [to, at, until] : [to, at]].sort((a, b) => a[1] - b[1]); return true;
 }
 /** the bound: the changes of longest ago go → how many */
 function laterBound(map) {
@@ -200,14 +261,17 @@ function laterBound(map) {
   return over;
 }
 /** what the conversation that `key` named in a session begun at `since` is called now: the first change after that, then the first after THAT one (0: from the first on) */
-function laterName(map, key, since = 0) {
+const laterName = (map, key, since = 0) => laterSince(map, key, since)[0];
+/** …and since when → [name, time, the changes it went through: [[name, time, until when the name before it lasted at the latest: laterSeed's alone]], the last one's among them] (`since` and none where it has its name still) */
+function laterSince(map, key, since = 0) {
   const met = new Set(); let now = key, t = Number.isFinite(since) ? since : 0;
-  for (;;) { const e = laterOf(map, now).find((x) => x[1] >= t && !met.has(x)); if (!e) return now; met.add(e); [now, t] = e; }
+  for (;;) { const e = laterOf(map, now).find((x) => x[1] >= t && !met.has(x)); if (!e) return [now, t, [...met]]; met.add(e); [now, t] = e; }
 }
 /** …and the ids that changed before this was kept: every record says which ones its conversation was copied from (`was`), and when its session began (`at`): the change
  *  came after that, and before any later session of the old id. An old id that a session begun BEFORE it still has is an original that lives on beside its
- *  copy; one that a list still holds, where the new one is not and was not started, is a member by itself (`groups` = [{ id, sessions }]) → { map: a new one, moved } */
-function laterSeed(map, records, groups = []) {
+ *  copy; one that a list still holds, where the new one is not and was not started, is a member by itself (`groups` = [{ id, sessions }]). WHEN the id changed no record says:
+ *  not before its session began, and by `learned` (now), or by the first later session of the old id: that is kept beside it → { map: a new one, moved } */
+function laterSeed(map, records, groups = [], learned = 0) {
   const out = { ...(map || {}) }, own = new Map(), lists = groups.map((g) => ({ id: g.id, ids: new Set((Array.isArray(g.sessions) ? g.sessions : []).map(conversationOf)) })); let moved = false;
   for (const r of records) if (r && r.key) { const c = conversationOf(r.key), at = r.at || 0; if (!own.has(c) || at < own.get(c)) own.set(c, at); }
   for (const r of records) if (r && r.key && !r.borrowed) {
@@ -215,7 +279,7 @@ function laterSeed(map, records, groups = []) {
     for (const w of r.was || []) {
       const k = w.startsWith(program) ? w : program + w, c = conversationOf(k);
       if ((own.has(c) && own.get(c) <= at) || laterOf(out, k).some((e) => e[0] === r.key) || lists.some((g) => g.ids.has(c) && !g.ids.has(now) && !(r.groups || []).includes(g.id))) continue;
-      if (laterMove(out, k, r.key, at)) moved = true;
+      if (laterMove(out, k, r.key, at, own.get(c) || learned)) moved = true;
     }
   }
   laterBound(out);
@@ -404,5 +468,5 @@ const ROOT_ROW = /^(?:[^:/\s]+::)?(?:\/\.?)+$/;
 function isRootRow(p) { return ROOT_ROW.test(String(p == null ? '' : p).trim()); }
 
 module.exports = { folderOf, insideFolder, onOtherMachine, membershipCwds, birthBindVerdict, birthBindOwed, earlyFact, membersWithout, memberFolders, folderOnHost, isRootRow,
-  LEFT_MAX, LEFT_ARCHIVED_MAX, LEFT_NAMES_MAX, LATER_MAX, leftKey, leftMarks, laterMove, laterBound, laterName, laterSeed, ownerSince, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, memberVerdict,
+  LEFT_MAX, LEFT_ARCHIVED_MAX, LEFT_NAMES_MAX, LATER_MAX, leftKey, leftMarks, laterMove, laterBound, laterName, laterSince, laterSeed, ownerSince, ownerIds, ownerUntil, ownerBorn, jobNames, jobRenamed, noticeNames, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, memberVerdict,
   conversationOf, sameConversation, memberNames, startStands, startAskedAt, leftUnarchived, askedAs, liveIdOf, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts };

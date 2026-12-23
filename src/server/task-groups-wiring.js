@@ -106,7 +106,7 @@ function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRou
   // in the same key form (G7). The two getters are read at the change (server.js builds those stores later than this one).
   const live = (get) => { try { return get(); } catch { return null; } };
   require('../copied-from.js').onIdChange((ev) => followIdChange(ev, { activeSessions, grants: grants || require('./grants-store.js').store(), tasks,
-    sessionStatus: live(sessionStatus), userTodos: live(userTodos), opened: (from, to) => require('./conversation-ops.js').callOp('openedMoved', from, to),
+    sessionStatus: live(sessionStatus), userTodos: live(userTodos), opened: (from, to) => require('./conversation-ops.js').callOp('openedMoved', from, to), jobs: (late) => require('./conversation-ops.js').callOp('jobsFollow', late),
     keyOf: typeof sessionStatusKey === 'function' ? (s, id) => sessionStatusKey({ backend: s && s.backend, backendSessionId: id }, '') : null }));
   return { tasks, taskFanout, earlyOf: earlyIn(tasks), readopted: readoptedIn(tasks) };
 }
@@ -126,14 +126,17 @@ function tellBrowserEnded(detached, { activeSessions = new Map(), sessionStatus 
  *  idAdopted). ONE verdict (copied-from followVerdict: never a fork, nothing beside a living original, nothing when the new id is another
  *  live conversation's), handed to every writer, each in its own guard: one that throws stops no other. THE ORDER (G2), all of it
  *  synchronous, so nothing runs between the steps: (1) the Task Groups' keys IN MEMORY, their one write queued, their listeners NOT told;
+ *  (1b) the background jobs' records and waiting notices (src/jobs.js followNames), which ask that list what its conversations are called now: before the grants, whose
+ *  move judges the jobs that wait for an approval again, by the conversation that owns them;
  *  (2) the grants' move — its landing tells the grants' listeners, which judge the conversation through groups that already name its new
  *  key; (3) the Task Groups' listeners told (the board's broadcast and the re-judges); (4) the status record; (5) the To-do items; (6) the opened rows of the automation keys. Then
  *  ONE journal line at EVERY change the hook hears (r11407, so that the next ruling rests on a count): the old id, the new id, copy or
  *  fork, what moved as counts, and each store that did not move by its code — never a name or a path. A store HELD at the change
  *  (the Task Groups, the To-do list) moves at its own lift, once, said in one more line then (r11427 (2)). */
 const FOLLOW_SKIP_WORDS = { 'not a copy': 'a fork is a new conversation', 'original lives': 'the original still runs on this hub', 'new id held': 'another live conversation holds its new id', 'no change': 'the id did not change' };
+const jobWords = (j) => (j && (j.jobs || j.notices) ? `, ${j.jobs || 0} background jobs, ${j.notices || 0} waiting job notices` : '');   // r16197: said when there is one
 const leftWords = (n) => (n > 0 ? `, ${n} mark${n === 1 ? '' : 's'} of who was taken out of a group` : '');   // row B-34bd: said when there is one
-function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks = null, sessionStatus = null, userTodos = null, opened = null, keyOf = null, log = (l) => console.warn(l) } = {}) {
+function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks = null, sessionStatus = null, userTodos = null, opened = null, jobs = null, keyOf = null, log = (l) => console.warn(l) } = {}) {
   const e = ev || {};
   const mask = (x) => { try { return require('../secret-shapes.js').redactSecrets(String(x)).text; } catch { return '(an id)'; } };
   const codeOf = (err) => String((err && err.code) || 'error').slice(0, 40);
@@ -144,6 +147,7 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
   // list's whenRead), said in one more journal line then; the grants moved already, so the groups follow them at the lift
   const atLift = (what, wait, move) => { try { wait(() => { try { log(`${head}: once ${what} read again, moved ${move()}`); } catch (e2) { log(`${head}: ${what} read again and did not move (${codeOf(e2)})`); } }); return true; } catch { return false; } };
   let from = null, to = null; const at = Date.now();   // row B-34bd: when the id changed, also for a store that hears of it at its lift
+  const follow = (late) => { if (!jobs) return { jobs: 0, notices: 0 }; try { const r = jobs(late === true); return r && Number.isFinite(r.jobs) ? r : null; } catch { return null; } };
   if (v.go && (tasks || sessionStatus || userTodos)) { try { from = keyOf(e.session, e.oldId); to = keyOf(e.session, e.newId); } catch (err) { notMoved.push(`the keyed stores (${codeOf(err)})`); } }
   if (v.go) {
     let g = null;
@@ -151,10 +155,11 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
       try { g = tasks.rekeyConversation(from, to, { at }); n.memberships = g.memberships; n.backlog = g.backlog; n.log = g.log; n.left = g.left || 0; }
       catch (err) {
         const later = err && err.code === 'TASK_GROUPS_UNREAD' && typeof tasks.onLift === 'function'
-          && atLift('the Task Groups', (fn) => { const off = tasks.onLift(Object.assign(() => { off(); fn(); }, { first: true })); }, () => { const r = tasks.rekeyConversation(from, to, { at }); return `${r.memberships} group memberships${leftWords(r.left)}, ${r.backlog} backlog rows, ${r.log} log lines`; });
+          && atLift('the Task Groups', (fn) => { const off = tasks.onLift(Object.assign(() => { off(); fn(); }, { first: true })); }, () => { const r = tasks.rekeyConversation(from, to, { at }), j = follow(true); return `${r.memberships} group memberships${leftWords(r.left)}, ${r.backlog} backlog rows, ${r.log} log lines${jobWords(j)}`; });
         notMoved.push(`Task Groups (${codeOf(err)}${later ? ', moves when it reads' : ''})`);
       }
     }
+    const j = follow(); if (!j) notMoved.push('background jobs (their owners are not known yet or their records not read: they follow then; a hub that may only read the records moves none)'); else { if (j.jobs) n.jobs = j.jobs; if (j.notices) n.notices = j.notices; }
     try {
       const r = require('./grants-store.js').followConversation(e, { store: grants || require('./grants-store.js').store(), log, verdict: v });
       if (r && r.ok) n.grantRows = Array.isArray(r.moved) ? r.moved.length : 0; else notMoved.push(`grants (${(r && r.code) || 'error'})`);
@@ -162,10 +167,12 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
     if (g) { try { g.tell(); } catch { /* a listener's own throw — the store's _notify keeps its own */ } }
     if (sessionStatus && from && to) { try { const m = sessionStatus.rekey(from, to); if (m === null) notMoved.push('status (held)'); else n.status = m || 0; } catch (err) { notMoved.push(`status (${codeOf(err)})`); } }
     if (userTodos && from && to) {
-      try { n.todo = userTodos.rekey(from, to) || 0; }
+      // a background job's items stand under `claude:<id>` whatever program its conversation runs (jobs-wiring notifyUser: a job's record names no program)
+      const items = () => (userTodos.rekey(from, to) || 0) + (from === `claude:${e.oldId}` ? 0 : userTodos.rekey(`claude:${e.oldId}`, `claude:${e.newId}`) || 0);
+      try { n.todo = items(); }
       catch (err) {
         const later = err && err.code === 'todos-unread' && typeof userTodos.whenRead === 'function'
-          && atLift('the To-do list', (fn) => userTodos.whenRead(fn, 'an id change\'s To-do move'), () => `${userTodos.rekey(from, to) || 0} To-do items`);
+          && atLift('the To-do list', (fn) => userTodos.whenRead(fn, 'an id change\'s To-do move'), () => `${items()} To-do items`);
         notMoved.push(`To-do (${codeOf(err)}${later ? ', moves when it reads' : ''})`);
       }
     }
@@ -173,7 +180,7 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
   // the rows of the conversations an automation key opened (automation-engine openedMoved): by the bare ids; held, they follow at the engine's next pass
   if (v.go && opened) { try { const r = opened(e.oldId, e.newId); if (Number.isFinite(r)) n.opened = r; else notMoved.push(`opened rows (${r === null ? 'waiting: held unread or the disk refused, they move once it lands' : (r && r.code) || 'error'})`); } catch (err) { notMoved.push(`opened rows (${codeOf(err)})`); } }
   const words = !v.go ? `nothing moved: ${FOLLOW_SKIP_WORDS[v.why] || v.why}`
-    : `moved ${n.memberships} group memberships${leftWords(n.left)}, ${n.backlog} backlog rows, ${n.log} log lines, ${n.grantRows} grant rows, ${n.status} status records, ${n.todo} To-do items${n.opened ? `, ${n.opened} opened rows` : ''}${notMoved.length ? `; not moved: ${notMoved.join(', ')}` : ''}`;
+    : `moved ${n.memberships} group memberships${leftWords(n.left)}, ${n.backlog} backlog rows, ${n.log} log lines, ${n.grantRows} grant rows, ${n.status} status records, ${n.todo} To-do items${n.opened ? `, ${n.opened} opened rows` : ''}${jobWords(n)}${notMoved.length ? `; not moved: ${notMoved.join(', ')}` : ''}`;
   try { log(`${head}: ${words}`); } catch { /* said nowhere */ }
   return { verdict: v, moved: n, notMoved };
 }

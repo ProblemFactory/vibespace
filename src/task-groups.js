@@ -110,7 +110,7 @@ const os = require('os');
 const { readExactSync, readWholeSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const TC = require('./task-context.js'); // PURE: the Context table's rows, resolution, derivations, budget plan (lane task-group-context)
 const { pickColorSeq } = require('./task-color-seq');
-const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, LEFT_MAX, leftKey, leftMarks, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, laterMove, laterBound, laterName, laterSeed, ownerSince, LATER_MAX, conversationOf, sameConversation, memberNames, startStands, leftUnarchived, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
+const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, LEFT_MAX, leftKey, leftMarks, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, laterMove, laterBound, laterName, laterSince, laterSeed, ownerSince, LATER_MAX, conversationOf, sameConversation, memberNames, startStands, leftUnarchived, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
 const { markOut, markReading, splitGroups, holdsMark } = require('./grant-model.js'); // PURE (row B-96a4): an archived group's id in a grant's list
 const belt = require('./agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a progress note / detail a reader sees never carries a credential in the clear
 // lane cli-call-timeouts: one TASK.md mirror write's bound (each op through SafeFs / fs.promises) and the retry after a miss
@@ -3576,7 +3576,7 @@ class TaskGroupManager {
     // an id that changed while the records were read: its record says the old one, the lists the new
     for (const [from, to] of this._repairMoved || []) records = records.map((r) => (r && r.key === from && !r.borrowed ? { ...r, key: to, was: [...(r.was || []), conversationOf(from)] } : r));
     const all = Object.values(this._state.tasks).filter((t) => t && typeof t === 'object'), nameOf = bareNamer(all, records), at = Date.now(), owed = this._startsOwed();
-    const later = laterSeed(this._state.later, records, all), plan = all.map((t) => [t, repairedMembers(t, { records, nameOf, at, owed, later: later.map })]), gone = {};
+    const later = laterSeed(this._state.later, records, all, at), plan = all.map((t) => [t, repairedMembers(t, { records, nameOf, at, owed, later: later.map })]), gone = {};
     for (const [t, r] of plan) if (r.gone.length) gone[t.id] = r.gone;
     if (Object.keys(gone).length && typeof aside === 'function') aside(gone);
     const ids = [];
@@ -3613,11 +3613,13 @@ class TaskGroupManager {
   /** …and that name as a bare id, for the doors that look for the owner's LIVE session (groups-hold ownerNow): the old id opened again is not it */
   ownerIdNow(cid, owner = null) { const keys = [], end = `:${cid}`, map = this._state.later || {}; for (const k in map) if ((k === cid || k.endsWith(end)) && conversationOf(k) === cid) keys.push(k); return this._ownerId(cid, keys, ownerSince(owner)); }
   _ownerId(cid, keys, since) { return keys && keys.length ? conversationOf(this.ownerNames(keys, since)[0]) : cid; }
-  /** …the same of a whole list ([{ id, at }] → their ids now, in that order): what is kept in mind is gone through once, not once an ask */
-  ownerIdsNow(list) {
-    const by = new Map(); for (const k in this._state.later || {}) { const c = conversationOf(k), had = by.get(c); if (had) had.push(k); else by.set(c, [k]); }
-    return list.map(({ id, at }) => this._ownerId(id, by.get(id), Number(at) || 0));
+  /** …the same of a whole list ([{ id, at }] → [{ id: what it is called now, at: since when, by: the changes it went through, [[id, until when the one before it lasted]] }], in that order; `at` as asked, and no `by`, where it has its name still): what
+   *  is kept in mind is gone through once, not once an ask */
+  ownersNow(list) {
+    const map = this._state.later || {}, by = new Map(); for (const k in map) { const c = conversationOf(k), had = by.get(c); if (had) had.push(k); else by.set(c, [k]); }
+    return list.map(({ id, at }) => { const since = Number(at) || 0, to = (by.get(id) || []).map((k) => [k, ...laterSince(map, k, since)]).find(([k, name]) => name !== k); return to ? { id: conversationOf(to[1]), at: to[2], by: to[3].map(([k, t, until]) => [conversationOf(k), until || t]) } : { id, at: since }; });
   }
+  ownerIdsNow(list) { return this.ownersNow(list).map((o) => o.id); }
   /** …an id change is kept there → was it news (a `webui:<id>` is no such name) */
   _laterMoved(from, to, at = Date.now()) {
     if (this._repairMoved && !from.startsWith('webui:')) this._repairMoved.push([from, to]);

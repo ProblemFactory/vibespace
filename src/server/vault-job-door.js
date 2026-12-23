@@ -53,6 +53,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const VJ = require('../vault-job.js');
+const { ownerSince } = require('../task-membership.js');
 const VB = require('../vault-blocked.js');   // B-627b: the lock's KINDS OF WAIT (PURE)
 const VR = require('../vault-run.js');
 const VK = require('../vault-kinds.js');   // B-0b6d: maskedOf(kind) — a user name is never masked
@@ -221,13 +222,13 @@ async function programFacts(cmd = {}, { fsp = fs.promises, ms = FACTS_MS, state:
 function create({ vault, grants = () => null, log = () => { }, userTodos = null, nameOf = () => null, now = () => Date.now(), fsp = fs.promises, factsMs = FACTS_MS } = {}) {
   const stateOf = () => { try { return vault.state(); } catch { return 'locked'; } };
   const store = () => { try { return grants(); } catch { return null; } };
-  /** a stored secret of the vault (the secrets store: a free entry, an agent's) → { prov } | null */
+  /** a stored secret of the vault (the secrets store: a free entry, an agent's) → { prov, at: when its value was sealed } | null */
   function entryOf(ref) {
     if (!ref || ref.store !== 'secrets' || ref.field !== 'secret') return null;
     let list = [];
     try { list = vault.secretNames() || []; } catch { list = []; }
     const s = list.find((x) => x && x.name === ref.entry);
-    return s ? { prov: s.prov || null, ...(VK.maskedOf(s.kind) ? {} : { kept: true }) } : null;   // B-0b6d: a user name's kind — never masked
+    return s ? { prov: s.prov || null, at: Number(s.at) || null, ...(VK.maskedOf(s.kind) ? {} : { kept: true }) } : null;   // B-0b6d: a user name's kind — never masked
   }
   function rowsFor(id) {
     const g = store();
@@ -252,6 +253,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
         // B-0b6d: a user name (the plan's `kept`, its kind read again HERE) is never masked ⇒ no floor; a plan whose `kept` no longer
         // matches the entry's kind starts nothing (the spec already told the wrapper which values it masks)
         const now = entryOf({ store: 'secrets', field: 'secret', entry: r.entry }), keptNow = !!(now && now.kept === true);
+        if (!VJ.storedBy(r.until, now && now.at)) return refusal('use_not_granted', r.name);   // stored anew since the verdict, under an id the job's conversation has no more
         if ((r.kept === true) !== keptNow) return refusal('entry_kind_changed', r.name);   // either way: the spec already told the wrapper
         if (!keptNow && got.value.length < VR.MIN_MASK_BYTES) return refusal('entry_too_short_to_mask', r.name);
       }
@@ -293,7 +295,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
   const asks = new Map();        // askId → { askId, todoId, jobId, conv (the member key), rev (the card's revision), entries: [entry ids] } — ONE card a job (stage L3's F1)
   const answering = new Set();   // askIds whose answer is being written (the row's write starts the job synchronously — its start must not close the card under its own answer)
   const settled = new Set();     // ids answered or over (a second answer ⇒ ask_settled), bounded
-  const quiet = new Map();       // `${conv}\n${entry}` → until — a Deny's ten minutes (memory only: a restart forgets it)
+  const quiet = new Map();       // `${conv}\n${entry}` → { conv, entry, until, at: as of when `conv` names it } — a Deny's ten minutes (memory only: a restart forgets it)
   const settling = new Set();    // the item ids THIS door is closing (its own status events are never «closed elsewhere»)
   let jm = null;                 // the engine (bindJobs): a Deny refuses its job; an answer reads the job
   const named = (code, extra = {}) => ({ ok: false, code, words: VJ.WORDS[code] || code, ...extra });
@@ -307,6 +309,9 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     const legacy = !entries.length && typeof a.entry === 'string' && !!a.entry && a.rev == null;   // a card a train tip filed before ONE card a job: its one entry
     return { askId: String(a.askId), todoId: it.id, jobId: String(a.jobId || ''), conv: String(a.conv || ''), rev: Number(a.rev) || 1, entries: legacy ? [String(a.entry)] : entries, ...(legacy ? { legacy: true } : {}) };
   };
+  /** WHOSE JOB A CARD IS ABOUT, NOW: the conversation that owns the job, by the name it has at the moment (src/jobs.js followNames: a resume as a copy gives it another id while the card
+   *  stands). The approval is written for that one: written for the id the card was filed under, the job never found it. The job gone: the card's own */
+  const convOf = (q) => { const o = VJ.ownerOf(jm ? jm.jobs.get(q.jobId) : null); return o.conv || o.scope || q.conv; };
   /** an entry id of a card → its --vault NAME and reference, read off the job's own declaration (the card holds ids only) */
   const refOf = (jobId, id) => {
     const job = jm ? jm.jobs.get(jobId) : null;
@@ -375,14 +380,19 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     if (!need.length || sameSet) return { ok: true, filed: 0 };   // 主开发 r2666 (1): ANY change of the set draws the card again — a growth, a SHRINK, a SWAP — never only a growth
     if (fresh.some((r) => r.id.length > 200 || r.ref.length > 200)) { log(`[vault-job] ${jobId}: an entry reference past the tray's 200-character field — its card is not filed`); return named('ask_unfiled'); }   // the store cuts an action's field at 200 (src/user-todos.js normalizeAction): a cut id would approve another entry
     const t = now();
-    for (const [k, u] of quiet) if (!(u > t)) quiet.delete(k);
-    for (const r of fresh) { const qu = quiet.get(`${conv}\n${r.id}`); if (qu) return named('ask_quiet', { key: r.name, until: new Date(qu).toISOString() }); }
+    for (const [k, q] of quiet) if (!(q.until > t)) quiet.delete(k);
+    // its conversation's: what the one that was denied is called now, and what this job's is (a job made after its id changed has the new id alone, and one of the old id
+    // opened again is another conversation's); where nobody can tell now, by the ids the job's owner had, each until it ended.
+    // What was declined to this job's SESSION, before that had a conversation id, stays declined
+    const called = (id, at) => (jm && typeof jm.nameNow === 'function' && jm.nameNow(id, at)) || null, mineNow = called(conv, ownerSince(job.owner)) || conv;
+    const said = (q) => { if (o.scope && q.conv === o.scope) return true; const who = called(q.conv, q.at); return who ? who === mineNow : q.conv === conv || (!!o.until && q.at <= o.until(q.conv)); };
+    for (const r of fresh) { const qu = [...quiet.values()].find((q) => q.entry === r.id && said(q)); if (qu) return named('ask_quiet', { key: r.name, until: new Date(qu.until).toISOString() }); }
     const reading = pend.get(jobId);
     if (reading) { reading.missing = new Set(need.map((r) => r.name)); return { ok: true, filed: 0 }; }   // its card's facts are being read: the landing files (or draws again) the LATEST verdict's set — a shrink too (a Deny's quiet asked first)
     // THE CAPS COUNT JOBS (the adversarial read: by cards, a job with five entries could never start): 4 jobs waiting on cards per
     // conversation, 64 on the hub — this job's own open cards count it once
     const jobsOf = (list) => new Set(list.map((q) => q.jobId));
-    const mine = jobsOf([...open, ...pending].filter((q) => q.conv === conv)), all = jobsOf([...open, ...pending]);   // a card being filed counts as one filed
+    const mine = jobsOf([...open, ...pending].filter((q) => convOf(q) === conv)), all = jobsOf([...open, ...pending]);   // a card being filed counts as one filed
     if (!mine.has(jobId) && mine.size + 1 > VJ.ASKS_PER_CONV) return named('too_many_asks');
     if (!all.has(jobId) && all.size + 1 > VJ.ASKS_MAX) return named('too_many_asks_hub');
     const parent = job.cronParent && jm ? jm.jobs.get(job.cronParent) || null : null;
@@ -396,7 +406,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     // it by name, as a refusal here would have
     pend.set(jobId, { jobId, conv, missing: new Set(need.map((r) => r.name)) });
     const work = programFacts(cmd, { fsp, ms: factsMs, state: readState, log, jobId })
-      .then((p) => fileCards({ job, jobId, o, conv, who, label, head, p }))
+      .then((p) => fileCards({ job, jobId, who, label, head, p }))
       .catch((e) => { log(`[vault-job] the approval card of ${jobId} could not be filed (${(e && (e.code || e.name)) || 'error'})`); refuseLater(jobId, named('ask_unfiled')); })
       .finally(() => { pend.delete(jobId); });
     inflight.add(work); work.finally(() => inflight.delete(work));
@@ -413,19 +423,18 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     }
     return need.slice(0, VJ.MAX);
   }
-  /** does the entry's row approve the job for the conversation (its member names the job)? */
-  function approvedHere(jobId, conv, id) {
-    const row = rowsFor(id)[0] || null;
-    return (Array.isArray(row && row.to) ? row.to : []).some((x) => x && x.kind === 'conversation' && x.key === conv && Array.isArray(x.jobs) && x.jobs.map(String).includes(jobId));
+  /** the entry's row's member that approves the job for its conversation, by any id that one had (the start's judge asks so: VJ.ownerKeysOf) → the member | null */
+  function approvedHere(job, jobId, id) {
+    const row = rowsFor(id)[0] || null, keys = VJ.ownerKeysOf(job);
+    return (Array.isArray(row && row.to) ? row.to : []).find((x) => x && x.kind === 'conversation' && keys.includes(x.key) && Array.isArray(x.jobs) && x.jobs.map(String).includes(jobId)) || null;
   }
   /** the job's entries ALREADY approved for it (its card says them: which, since when — 主开发 r2528 (a)) → [{label, since}] */
-  function standingOf(job, jobId, conv, waiting) {
+  function standingOf(job, jobId, waiting) {
     const out = [];
     for (const r of VJ.refsOf(job)) {
       const p = VR.parseRef(r.ref);
       if (!p || waiting.includes(p.id) || out.some((x) => x.id === p.id)) continue;
-      const row = rowsFor(p.id)[0] || null;
-      const m = (Array.isArray(row && row.to) ? row.to : []).find((x) => x && x.kind === 'conversation' && x.key === conv && Array.isArray(x.jobs) && x.jobs.map(String).includes(jobId));
+      const m = approvedHere(job, jobId, p.id);
       if (m) out.push({ id: p.id, label: entryLabelOf(p.entry), since: m.since && Number(m.since[jobId]) > 0 ? Number(m.since[jobId]) : null });
     }
     return out;
@@ -435,7 +444,8 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
   /** → a promise that resolves once no card's file facts are being read (the suites wait on it — never a fixed sleep) */
   function factsLanded() { return inflight.size ? Promise.allSettled([...inflight]).then(() => factsLanded()) : Promise.resolve(); }
   const refuseLater = (jobId, v) => { try { if (jm && typeof jm.vaultRefused === 'function') jm.vaultRefused(jobId, v, 'vault-card-unfiled'); } catch (e) { log(`[vault-job] ${jobId}: its card could not be filed and the job could not be refused (${(e && (e.code || e.name)) || 'error'})`); } };
-  function fileCards({ job, jobId, o, conv, who, label, head, p }) {
+  function fileCards({ job, jobId, who, label, head, p }) {
+    const o = VJ.ownerOf(job), conv = o.conv || o.scope;   // …as it is now: the conversation may have another id since the ask
     const now0 = jm ? jm.jobs.get(job.id) : job;
     if (jm && (now0 !== job || job.state !== 'waiting' || job.waitFor !== 'approval')) return;   // it left its wait meanwhile (started, stopped, removed)
     const missing = [...((pend.get(jobId) || {}).missing || [])];   // the set the asks named while its facts were read (a later ask's growth included)
@@ -443,12 +453,12 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     if (stateOf() === 'locked') return;   // r1874 (the round's should): a lock landed while its facts were read — no card over a locked vault (a lock ends every ask); the unlock's re-judge files it
     index();
     // what a press approved while the facts were read is no longer waited for: it STANDS (the review — never «will use» twice)
-    const need = needOf(job, missing).filter((r) => !approvedHere(jobId, conv, r.id)), ids = need.map((r) => r.id);
+    const need = needOf(job, missing).filter((r) => !approvedHere(job, jobId, r.id)), ids = need.map((r) => r.id);
     if (!ids.length) return;
     const open = [...asks.values()].find((q) => q.jobId === jobId) || null;
     if (open && ids.length === open.entries.length && ids.every((id) => open.entries.includes(id))) return;   // its card names them already
     const isNew = (id) => !!open && !open.entries.includes(id);
-    const card = VJ.askCardOf({ who, job: { label, kind: head.kind, restart: head.restart }, entries: need.map((r) => ({ name: r.name, label: entryLabelOf(r.entry), isNew: isNew(r.id) })), standing: standingOf(job, jobId, conv, ids), ...p });
+    const card = VJ.askCardOf({ who, job: { label, kind: head.kind, restart: head.restart }, entries: need.map((r) => ({ name: r.name, label: entryLabelOf(r.entry), isNew: isNew(r.id) })), standing: standingOf(job, jobId, ids), ...p });
     if (open) {   // THE SAME CARD DRAWN AGAIN (主开发 r2528 (e)): what is new marked; its revision moves — a press of the earlier set is refused
       const rev = open.rev + 1;
       let r = null;
@@ -507,8 +517,8 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     const who = String(by || 'user').slice(0, 40);
     if (a === 'deny') {
       settle(q, 'denied', fact);
-      for (const e of q.entries) quiet.set(`${q.conv}\n${e}`, now() + VJ.DENY_QUIET_MS);
-      lines('deny', { conv: q.conv, by: who });
+      for (const e of q.entries) quiet.set(`${convOf(q)}\n${e}`, { conv: convOf(q), entry: e, until: now() + VJ.DENY_QUIET_MS, at: ownerSince(job.owner) });   // (never the time of the press: its id may have changed before it, unheard of here)
+      lines('deny', { conv: convOf(q), by: who });
       try { jm.vaultRefused(q.jobId, named('vault_denied', { key: keysOf(q) })); } catch (e) { log(`[vault-job] the denial of ${q.jobId} could not refuse it (${(e && e.message) || e})`); }
       return { ok: true, outcome: 'denied', job: q.jobId };
     }
@@ -526,7 +536,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     const at = now(), plan = [];
     for (const e of q.entries) {
       const row0 = rowsFor(e)[0] || null;
-      const next = VJ.memberWith(row0, q.conv, q.jobId, { keep: (x) => !!(jm && (jm.jobs.has(x) || (typeof jm.namedByCopy === 'function' && jm.namedByCopy(String(x))))), at });   // B-f276 family unit 2 (r3115 (2)): a job a kept copy of torn jobs.json names keeps its place   // the ids of jobs gone (archived, collected) leave as it is written
+      const next = VJ.memberWith(row0, convOf(q), q.jobId, { keep: (x) => !!(jm && (jm.jobs.has(x) || (typeof jm.namedByCopy === 'function' && jm.namedByCopy(String(x))))), at });   // B-f276 family unit 2 (r3115 (2)): a job a kept copy of torn jobs.json names keeps its place   // the ids of jobs gone (archived, collected) leave as it is written
       if (!next) { const label = entryLabelOf(refOf(q.jobId, e).entry); return { ok: false, code: 'too_many_jobs', words: VJ.fullRowWords(label), entry: label }; }
       plan.push({ e, row0, next });
     }
@@ -548,7 +558,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
       if (done.length) for (const fn of changeFns) { try { fn('vault-approved'); } catch (e) { log(`[vault-job] ${q.jobId}: the re-judge after its approval failed (${(e && e.message) || e})`); } }
       settle(q, 'allowed', fact);
     } finally { answering.delete(id); }
-    lines('allow', { conv: q.conv, by: who });
+    lines('allow', { conv: convOf(q), by: who });
     // what the press did, said (the adversarial read: «starts» for a job whose start was refused): the job's state after the
     // row's change — running, still waiting (another entry's approval, the unlock) or refused at its start (its card says why)
     return { ok: true, outcome: 'allowed', job: q.jobId, state: String(job.state || ''), waitFor: job.state === 'waiting' ? job.waitFor || null : null };

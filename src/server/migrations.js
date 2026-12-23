@@ -1204,7 +1204,7 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
           let n;
           if (live) n = await tm.repairMemberNames({ records, aside });
           else {
-            const all = Object.values(doc.tasks).filter((t) => t && typeof t === 'object'), nameOf = M.bareNamer(all, records), at = Date.now(), later = M.laterSeed(doc.later, records, all), plan = all.map((t) => [t, M.repairedMembers(t, { records, nameOf, at, later: later.map })]);
+            const all = Object.values(doc.tasks).filter((t) => t && typeof t === 'object'), nameOf = M.bareNamer(all, records), at = Date.now(), later = M.laterSeed(doc.later, records, all, at), plan = all.map((t) => [t, M.repairedMembers(t, { records, nameOf, at, later: later.map })]);
             const gone = Object.fromEntries(plan.filter(([, r]) => r.gone.length).map(([t, r]) => [t.id, r.gone]));
             if (Object.keys(gone).length) aside(gone);
             for (const [t, r] of plan) if (r.moved) { t.sessions = r.sessions; if (r.left.length) t.left = r.left; else delete t.left; }

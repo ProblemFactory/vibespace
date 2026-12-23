@@ -33,6 +33,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
   // the owner is not live — the press, the end card's ticks and the drawing compare and name by the conversation's id, never the key
   const idOf = (k) => { const t = String(k || ''); const i = t.indexOf(':'); return i > 0 ? t.slice(i + 1) : t; };
   const ownId = (o) => (o && (o.cid || idOf(o.key))) || '';
+  const wasIds = (o) => (o && Array.isArray(o.was) ? o.was : []);   // the ids that conversation had before (a resume as a copy): a card or a mark of then names one of them
   // THE HELD PROPOSAL (主开发 23:06Z, the should): a proposal landing while a press answers its card WAITS for that answer, then is judged
   // and filed — on the card if the press left it open, else as a NEW card; never merged into a card a press is closing (it was told
   // «added», unseen). The wait is bounded by answers (HELD_MAX) AND by time (heldWaitMs: a door that never returns answers BUSY); the
@@ -79,7 +80,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
   const endMark = (d) => `${d.key}|${(d.busy || []).join(',')}`;
   const jobMark = (r) => `${r.id}|${idOf((r.owner && r.owner.key) || '')}|${r.grant === true ? 1 : 0}`;
   // cure r4: a mark kept before r3 carried the owner's whole key — it still matches (a card declined then is not filed again)
-  const jobMarks = (r) => [jobMark(r), `${r.id}|${(r.owner && r.owner.key) || ''}|${r.grant === true ? 1 : 0}`];   // the owner by its id (a guessed backend never makes a declined row look new)
+  const jobMarks = (r, was = []) => [jobMark(r), `${r.id}|${(r.owner && r.owner.key) || ''}|${r.grant === true ? 1 : 0}`, ...was.map((id) => `${r.id}|${id}|${r.grant === true ? 1 : 0}`)];   // the owner by its id (a guessed backend never makes a declined row look new)
   const close = (id, by, card = null) => { try { if (card) userTodos.setCard(id, card); userTodos.setStatus(id, 'done', by); return true; } catch (e) { log(`card ${id} not closed: ${e && e.message || e}`); return false; } };
 
   /** conversations.propose — the verb's body. `reach(row)` = the ONE rule every verb asks (opener / grant / self). */
@@ -229,11 +230,12 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
     }
     const names = new Map(), keyById = new Map();   // the list's rows by key AND by id: an owner not live is named (and keyed) by its id
     try { const snap = listFacts && typeof listFacts.list === 'function' ? await listFacts.list() : null; for (const r of (snap && snap.conversations) || []) if (r && r.key) { names.set(r.key, r.name || null); keyById.set(idOf(r.key), r.key); } } catch { /* names are words only */ }
-    const fresh = [];
+    const fresh = [], was = new Map();   // …and a job by the ids its conversation had: what was declined under one stays declined
     for (const r of (Array.isArray(rows) ? rows : []).filter((x) => x && typeof x.id === 'string' && x.id).slice(0, EP.MAX_TARGETS)) {
       const o = typeof jobOwnerOf === 'function' ? jobOwnerOf(r.id) : null;
       if (o && o.held) return { ok: false, code: 'records-unread', why: String(o.held) };   // B-f276 (r5074 (2)): a held engine — never «belongs to no conversation»
       if (!o || !o.key) return { ok: false, code: 'no_owner', why: `${r.id} belongs to no conversation — there is nothing for it to wake; nothing was filed` };
+      was.set(r.id.slice(0, 120), wasIds(o));
       fresh.push({ id: r.id.slice(0, 120), name: typeof r.name === 'string' && r.name ? r.name.slice(0, 120) : r.id.slice(0, 120), kind: r.kind === 'schedule' ? 'schedule' : 'job',
         nextAt: Number.isFinite(r.nextAt) ? r.nextAt : null, grant: r.grant === true, by: r.grant === true && r.by && typeof r.by === 'object' ? { kind: r.by.kind === 'key' ? 'key' : 'person', name: typeof r.by.name === 'string' ? r.by.name.slice(0, 80) : null, at: Number(r.by.at) || null } : null,
         owner: { key: keyById.get(ownId(o)) || o.key, name: (names.get(keyById.get(ownId(o)) || o.key) || '').slice(0, 120) || null, self: ownId(o) === idOf(proposerKey) } });
@@ -244,7 +246,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
     const open = openOf(proposerKey, WAKE);
     if ((open && inFlight.has(open.id)) || (pressSeq.get(proposerKey) || 0) !== seq0) return depth >= HELD_MAX ? BUSY : proposeWakeGrant(caller, { rows: given, why }, depth + 1, deadline, true);
     const dec = open ? null : lastDecided(proposerKey, WAKE);
-    if (dec && Array.isArray(dec.kept) && fresh.every((r) => jobMarks(r).some((m) => dec.kept.includes(m)))) {
+    if (dec && Array.isArray(dec.kept) && fresh.every((r) => jobMarks(r, was.get(r.id)).some((m) => dec.kept.includes(m)))) {
       return { ok: false, code: 'declined', why: EP.declinedText('wake', fresh.map((r) => r.id), dec.at) };   // the jobs by id (a job's words never ride a sentence — the record-clear law)
     }
     const had = open && open.card && Array.isArray(open.card.rows) ? open.card.rows : [];
@@ -294,7 +296,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
       const o = typeof jobOwnerOf === 'function' ? jobOwnerOf(r.id) : null;
       if (o && o.held) return { ok: false, code: 'records-unread', why: String(o.held), open: true };   // B-f276 (r5074 (2)): a held engine — nothing written, the card stays; never «gone» or «moved»
       if (!o) { out.gone.push(r); continue; }
-      if (r.owner && ownId(o) !== ownId(r.owner)) { out.moved.push(r); continue; }
+      if (r.owner && ![ownId(o), ...wasIds(o)].includes(ownId(r.owner))) { out.moved.push(r); continue; }
       act.push(r);
     }
     if (act.length) {
@@ -351,7 +353,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
 /** THE READER of the conversation a job WAKES (its owner — a cron run's schedule's), as the hub binds it (mounts-plugins-wiring):
  *  `getJobs()` = the jobs engine, `sessions()` = the live sessions, `addressableId` = the one addressing rule (never the raw idiom —
  *  test-msg-cli-groups). The record keeps the owner's conversation ID only: the backend is a live session's that addresses it, else
- *  a guess (`live: false`) — the store compares and names by `cid`, never by the key (主开发 23:06Z). → { key, cid, live } | null */
+ *  a guess (`live: false`) — the store compares and names by `cid`, never by the key (主开发 23:06Z). `was`: the ids that conversation had before. → { key, cid, live, was } | null */
 function jobOwnerReader({ getJobs, sessions, addressableId }) {
   return (jobId) => {
     const jm = typeof getJobs === 'function' ? getJobs() : null;
@@ -364,7 +366,7 @@ function jobOwnerReader({ getJobs, sessions, addressableId }) {
     if (!cid) return null;
     let backend = null;
     for (const x of (typeof sessions === 'function' ? sessions() : null) || []) if (x && addressableId(x) === cid) { backend = x.backend || 'claude'; break; }
-    return { key: `${backend || 'claude'}:${cid}`, cid, live: !!backend };
+    return { key: `${backend || 'claude'}:${cid}`, cid, live: !!backend, was: require('../task-membership.js').ownerIds(t.owner).slice(1) };
   };
 }
 

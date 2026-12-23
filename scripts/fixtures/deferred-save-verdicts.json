@@ -149,6 +149,16 @@
   "why": "stamp only changes boot's log"
  },
  {
+  "key": "jobs · src/jobs.js · JobManager.followNames · _save()",
+  "verdict": "none",
+  "why": "lost: the next ask repeats it"
+ },
+ {
+  "key": "jobs · src/jobs.js · JobManager.followNames · _dirty = true",
+  "verdict": "none",
+  "why": "lost: the next ask repeats it"
+ },
+ {
   "key": "jobs · src/jobs.js · JobManager.restoreNotifs · _saveNotifs()",
   "verdict": "rides",
   "why": "the hand-over drops its kept copy at the put-back's landing",

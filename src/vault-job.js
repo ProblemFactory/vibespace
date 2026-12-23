@@ -40,6 +40,7 @@
 const VR = require('./vault-run.js');
 const VB = require('./vault-blocked.js');
 const GM = require('./grant-model.js');
+const { ownerUntil } = require('./task-membership.js');
 const HC = require('./hidden-chars.js');   // lane vault-job-approval: the card shows a hidden character, never draws it
 
 const MAX = 8;                          // --vault values per job
@@ -133,24 +134,32 @@ function parseVault(list, { env = null } = {}) {
   return { ok: true, refs: out };
 }
 
-/** The job's owner as the run door's ownership rule reads a caller: its registered id and its durable conversation id. */
+/** The job's owner as the run door's ownership rule reads a caller: its registered id and its durable conversation id. `was` = the ids that conversation had
+ *  before (src/task-membership.js jobRenamed: a resume as a copy gives it another): a value it stored under one is its own still, and so is an approval of this
+ *  job written for one (an approval names the job too: approvedBy). `until(id)` = when it stopped being called so: what was stored under an earlier id after that is
+ *  another conversation's (the old id opened again), never this job's to name. */
 function ownerOf(job) {
   const o = (job && job.owner) || {};
-  return { scope: typeof o.sessionId === 'string' ? o.sessionId : '', conv: o.conversation && typeof o.conversation.id === 'string' ? o.conversation.id : null };
+  return { scope: typeof o.sessionId === 'string' ? o.sessionId : '', conv: o.conversation && typeof o.conversation.id === 'string' ? o.conversation.id : null, ...(Array.isArray(o.was) && o.was.length ? { was: o.was.filter((x) => typeof x === 'string' && x !== ''), until: (id) => ownerUntil(o, id) } : {}) };
 }
 /** The owner's conversation keys a `vault-job` member is matched by. */
-const ownerKeysOf = (job) => { const o = ownerOf(job); return [o.conv, o.scope].filter((k) => typeof k === 'string' && k !== ''); };
+const ownerKeysOf = (job) => { const o = ownerOf(job); return [o.conv, o.scope, ...(o.was || [])].filter((k) => typeof k === 'string' && k !== ''); };
 /** The job ids an approval may name: the job, and for a scheduled run its cron (an approval is the cron's, every fire reads it). */
 const jobIdsOf = (job) => [job && job.id, job && job.cronParent].filter((x) => typeof x === 'string' && x !== '');
 
-/** THE FAMILY of one reference for this job's owner → `{ok:true, family:'free'|'own', ref}` | a refusal. */
+/** THE FAMILY of one reference for this job's owner → `{ok:true, family:'free'|'own', ref, until?}` | a refusal. `until`: it stands under an id that conversation has no
+ *  more: its own only where it was stored by then (verdictOf, and the door as it reads the value: an entry keeps when its value was sealed; one that does not say, a very old one, passes). */
 function familyOf(text, owner = {}) {
   const ref = VR.parseRef(String(text == null ? '' : text));
   if (!ref) return refuse('vault_bad_ref');
   if (VR.isFreeEntry(ref.store, ref.entry, ref.field)) return { ok: true, family: 'free', ref };
-  if (VR.agentScopeOf(ref)) return VR.ownsAgentEntry(ref, owner) ? { ok: true, family: 'own', ref } : refuse('use_not_granted');
-  return refuse('entry_not_for_jobs');
+  if (!VR.agentScopeOf(ref)) return refuse('entry_not_for_jobs');
+  if (VR.ownsAgentEntry(ref, owner)) return { ok: true, family: 'own', ref };
+  const earlier = (owner.was || []).find((conv) => VR.ownsAgentEntry(ref, { conv }));
+  return earlier === undefined ? refuse('use_not_granted') : { ok: true, family: 'own', ref, until: owner.until(earlier) };
 }
+/** …stored by then? `at` = when the entry's value was sealed (null: it does not say) */
+const storedBy = (until, at) => until === undefined || !(Number(at) > 0) || Number(at) <= until;
 
 /** Does a `vault-job` row approve THIS job? `rows` = the grants store's rows of the entry (rowsFor), `keys` = the owner's
  *  conversation keys, `jobIds` = jobIdsOf. An admitting member whose `jobs` names one of them. */
@@ -177,9 +186,10 @@ function verdictOf(job, { state, entryOf = () => null, rowsFor = () => [] } = {}
     if (!f.ok) return { ...f, key: r.name };
     const e = entryOf(f.ref);
     if (!e) return refuse('entry_unknown', { key: r.name });
+    if (!storedBy(f.until, e.at)) return refuse('use_not_granted', { key: r.name });
     const by = f.family === 'own' && e.prov !== 'minted' ? 'own' : approvedBy(rowsFor(f.ref.id), { keys, jobIds }) ? 'grant' : null;
     if (!by) { missing.push(r.name); continue; }
-    out.push(Object.freeze({ name: r.name, ref: f.ref.ref, id: f.ref.id, entry: f.ref.entry, by, ...(e.kept === true ? { kept: true } : {}) }));   // B-0b6d: a user name (entryOf's `kept`, its kind's) rides the plan
+    out.push(Object.freeze({ name: r.name, ref: f.ref.ref, id: f.ref.id, entry: f.ref.entry, by, ...(e.kept === true ? { kept: true } : {}), ...(f.until !== undefined ? { until: f.until } : {}) }));   // B-0b6d: a user name (entryOf's `kept`, its kind's) rides the plan
   }
   if (missing.length) return { wait: 'approval', missing };
   return { go: true, refs: out, plan: fdPlan(out) };
@@ -376,6 +386,6 @@ function refusedOutcome(exit) {
 module.exports = {
   MAX, NAME_RE, FD_BASE, PAYLOAD_MAX, DRAIN_MS, DOOR, USE_DOOR, MAGIC, ACK, WAITS, WORDS,
   ASK_TYPE, ASK_ID_RE, ASKS_PER_CONV, ASKS_MAX, DENY_QUIET_MS, askJobIdOf, askCardOf, memberWith, memberWithout, entryOfRow, stopWords, fullRowWords,
-  refsOf, parseVault, ownerOf, ownerKeysOf, jobIdsOf, familyOf, approvedBy, verdictOf,
+  refsOf, parseVault, ownerOf, ownerKeysOf, jobIdsOf, familyOf, storedBy, approvedBy, verdictOf,
   fdPlan, envOf, specOf, planOfSpec, encodeFrame, decodeFrame, waitWords, refusedOutcome,
 };

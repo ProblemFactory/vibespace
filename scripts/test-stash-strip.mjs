@@ -2063,32 +2063,34 @@ console.log('⑥ wiring pins');
   // ENTRY POINT of a change of held notices and says for every writer that calls it — the write, the drain, the restore, and the drop at
   // the drain (_judgeHeldView: r972 gave it its say — its frame went before, its strip did not); the merge, the records' read again and
   // the announce say directly. Each site ONCE, directly or through the entry point; the say is written only in the entry point and the
-  // direct sites; the entry point is called only by the sites this table names — eight in all (row B-1ec1 slice C's archive answer the eighth)
-  const SAY = /this\.d\.onStash\?\.\(cid\)/g, VIA = /this\._notifsChanged\(cid\b/g, ENTRY = '  _notifsChanged(cid, payload = null) {';
+  // direct sites; the entry point is called only by the sites this table names — ten in all (row B-1ec1 slice C's archive answer the eighth, r16128's mark the ninth;
+  // 主开发 r16197, the tenth: a notice that goes on with its conversation to another id, _noticeMoves, says BOTH queues, the one it leaves and the one it comes to)
+  const SAY = /this\.d\.onStash\?\.\(cid\)/g, VIA = /this\._notifsChanged\(/g, ENTRY = '  _notifsChanged(cid, payload = null) {';
   // row B-1ec1 slice C (主开发 r14721 point 3): the ARCHIVE's FIRST ANSWER (_archiveFirstLanded) judges the notices that waited for it and
-  // says each waiting conversation's strip directly — the records' read again's twin for the archive read off the loop: eight in all
+  // says each waiting conversation's strip directly — the records' read again's twin for the archive read off the loop: the eighth
   // 主开发 r16128: THE MARK OF A FRAME THAT WAS NEVER ANSWERED FOR (noteUnanswered) changes what the page says about the notices it carried,
-  // through the entry point: nine in all
-  const SAYS = { write: '  _stashNotif(cid, job, ev, reason, {', drain: '  drainNotifs(cid, only = null) {', restore: '  restoreNotifs(cid, items) {', drop: '  _judgeHeldView(cid) {', merge: '  async _notifsRetry() {', records: '  async _unreadRetry(which) {', archive: '  _archiveFirstLanded(held) {', announce: '  announceOwedWakes() {', unanswered: '  noteUnanswered(cid, entries) {' };
+  // through the entry point: the ninth; the move of a notice to another id (r16197) the tenth, and it says two
+  const SAYS = { write: '  _stashNotif(cid, job, ev, reason, {', drain: '  drainNotifs(cid, only = null) {', restore: '  restoreNotifs(cid, items) {', drop: '  _judgeHeldView(cid) {', merge: '  async _notifsRetry() {', records: '  async _unreadRetry(which) {', archive: '  _archiveFirstLanded(held) {', announce: '  announceOwedWakes() {', unanswered: '  noteUnanswered(cid, entries) {', move: '  _noticeMoves(n, from, to, at = 0) {' }, TWO = new Set(['move']);   // the site of two queues says twice
   const ONE_LINE = new Set(['announce']);   // a method written on its own line: its site is that line
   const bodyOf = (src, k, head) => { const i = src.indexOf(head), j = i < 0 ? -1 : src.indexOf(ONE_LINE.has(k) ? '\n' : '\n  }\n', i); return i < 0 || j < 0 ? null : src.slice(i, j); };
   const sitesOf = (src) => {
     const n = (s, re) => (s.match(re) || []).length;
     const per = Object.fromEntries(Object.entries(SAYS).map(([k, head]) => { const b = bodyOf(src, k, head); return [k, b === null ? null : { say: n(b, SAY), via: n(b, VIA) }]; }));
-    const entry = bodyOf(src, 'entry', ENTRY), rows = Object.values(per), direct = rows.filter((x) => x && x.say).length, through = rows.filter((x) => x && x.via).length;
+    const entry = bodyOf(src, 'entry', ENTRY), rows = Object.values(per), direct = rows.filter((x) => x && x.say).length, through = rows.reduce((k, x) => k + ((x && x.via) || 0), 0);
     const says = n(src, SAY), vias = n(src, VIA), entrySays = entry === null ? -1 : n(entry, SAY);
-    return { per, entrySays, says, vias, ok: rows.every((x) => x && x.say + x.via === 1) && entrySays === 1 && says === 1 + direct && vias === through };
+    return { per, entrySays, says, vias, ok: Object.entries(per).every(([k, x]) => x && x.say + x.via === (TWO.has(k) ? 2 : 1)) && entrySays === 1 && says === 1 + direct && vias === through };
   };
   const live = sitesOf(jb);
-  ok((cd.match(/stashChanged\(cid\)/g) || []).length >= 3 && gateOf(/stashEntries,/.test(cd)) && gateOf(live.ok) && Object.keys(SAYS).length === 9 && verdictOf(/peekNotifs\(cid\)/.test(jb)),
-    'the ladder\'s stash and the jobs stash each say every write, every drain and every restore — the jobs stash by site: the write, the drain, the restore, the drop at the drain and the mark of a frame never answered for (r16128) through its ONE entry point (r972), the merge at the lift, the records\' read again, the archive\'s first answer (row B-1ec1 slice C) and the boot\'s announce of the conversations owed a wake (their strips show what the boot read) directly — once each, nine in all', live);
+  ok((cd.match(/stashChanged\(cid\)/g) || []).length >= 3 && gateOf(/stashEntries,/.test(cd)) && gateOf(live.ok) && Object.keys(SAYS).length === 10 && verdictOf(/peekNotifs\(cid\)/.test(jb)),
+    'the ladder\'s stash and the jobs stash each say every write, every drain and every restore — the jobs stash by site: the write, the drain, the restore, the drop at the drain, the mark of a frame never answered for (r16128) and the move to another id (both queues) through its ONE entry point (r972), the merge at the lift, the records\' read again, the archive\'s first answer (row B-1ec1 slice C) and the boot\'s announce of the conversations owed a wake (their strips show what the boot read) directly — once each, ten in all', live);
   {
     // CONTROLS (line 148's side cure; r2071): the by-site count refuses a say the table does not name — directly or through the entry
     // point, in any method — and an entry point that no longer says
     const direct = anchored(jb, '  noteHandedOver(cid, text) { ', '  noteHandedOver(cid, text) { try { this.d.onStash?.(cid); } catch { } ', 'line 148: an unnamed say');
     const via = anchored(jb, '  noteHandedOver(cid, text) { ', '  noteHandedOver(cid, text) { this._notifsChanged(cid); ', 'r2071: an unnamed entry call');
+    const half = anchored(jb, 'this._notifsChanged(from); this._notifsChanged(to);', 'this._notifsChanged(to);', 'r16360: the queue a notice leaves is not said');
     const mute = anchored(jb, ENTRY + '\n    try { this.d.onStash?.(cid); } catch { }\n', ENTRY + '\n', 'r2071: the entry point mute');
-    ok(gateOf(live.ok) && !sitesOf(direct).ok && !sitesOf(via).ok && !sitesOf(mute).ok, 'CONTROLS: a say the table does not name (here in noteHandedOver) — directly, or through the entry point — is red, and so is an entry point that no longer says: the pin names every site', { direct: sitesOf(direct).says, via: sitesOf(via).vias, mute: sitesOf(mute).entrySays });
+    ok(gateOf(live.ok) && !sitesOf(direct).ok && !sitesOf(via).ok && !sitesOf(half).ok && !sitesOf(mute).ok, 'CONTROLS: a say the table does not name (here in noteHandedOver) — directly, or through the entry point — is red, and so are a move that says one queue of its two and an entry point that no longer says: the pin names every site', { direct: sitesOf(direct).says, via: sitesOf(via).vias, half: sitesOf(half).vias, mute: sitesOf(mute).entrySays });
   }
   const sh = read('src/server/stash-handover.js');
   // «every store exposes the claim door», «the claim is the entry's own stamp, each drain handed at once», «the shutdown shuts the door first; the

@@ -580,6 +580,80 @@ async function legCapJobs(doorSrc = null) {
   W.end();
   return rows;
 }
+// 主开发 r16197: the conversation that owns a waiting job goes on under another id while its card is open (src/jobs.js followNames). The approval is written for the one it is now
+async function legWentOn(doorSrc = null) {
+  const rows = [], row = (c, n, e) => rows.push([c, n, e]);
+  const W = await world(doorSrc ? 'wentonm' : 'wenton', { doorSrc });
+  W.vault.agentMint('agent:conv-a/tok', { length: 32 }); W.release();
+  const job = W.jm.jobs.get(W.create({}).job.id);
+  await W.door.factsLanded();   // the card is filed when its file facts land (off the loop)
+  const a = (cards(W)[0] || {}).action || {}, at = Date.now();
+  W.jm.setNames((list) => list.map((x) => (x.id === 'conv-a' ? { id: 'conv-b', at } : x)));
+  const moved = W.jm.followNames(), yes = W.door.answer(a.askId, { answer: 'allow', reauthed: true, by: 'user', person: true });
+  await W.until(() => W.got().length === 1 && job.state === 'done');
+  rows.key = ((W.grants.rowsFor('vault-job', a.entry)[0] || {}).to || []).map((m) => m.key).join();
+  row(!!moved && moved.jobs === 1 && a.conv === 'conv-a' && yes.ok === true && rows.key === 'conv-b' && job.state === 'done' && job.runs.length === 1, 'its conversation has another id by the time the person allows: the approval is that conversation\'s under the id it has now, and the job starts with the value stored under the earlier one', { moved, yes, key: rows.key, state: job.state });
+  W.end();
+  return rows;
+}
+// …and what the door keeps by a conversation's id is found under the ids that one had: an approval that stands (its row not moved), a Deny's quiet minutes
+async function legWentOnRows(doorSrc = null) {
+  const W = await world(doorSrc ? 'wentrowm' : 'wentrow', { doorSrc });
+  for (const x of ['tok', 't2', 't3']) W.vault.agentMint(`agent:conv-a/${x}`, { length: 32 });
+  const mk = async (name, vault, answer) => { const j = W.jm.jobs.get(W.create({ kind: 'service', restart: 'never', name, vault }).job.id); await W.door.factsLanded(); const a = ((cards(W).find((i) => i.action.jobId === j.id)) || {}).action || {}; W.door.answer(a.askId, { answer, reauthed: true, by: 'user', person: true }); return j; };
+  const job = await mk('stands', TWO, 'allow'), up = await W.untilMs(() => W.got().length >= 1 && job.state === 'up', 4000);
+  await W.door.revoke(E_TOK, job.id, { by: 'user' }); await W.untilMs(() => (job.state !== 'up' && job.state !== 'starting') || job.desiredUp !== false, 3000);
+  const no = await mk('denied', ['T3=vault://agent:conv-a/t3'], 'deny'), at = Date.now(), before = no.state;
+  W.jm.setNames((list) => list.map((x) => (x.id === 'conv-a' ? { id: 'conv-b', at } : x))); const moved = W.jm.followNames();
+  W.jm.start(job); W.jm.start(no); await W.door.factsLanded();
+  const of = (j) => cards(W).filter((i) => i.action.jobId === j.id), f = (of(job)[0] || {}).facts || {}, is = `${of(job).length} card, ${(f.standing || []).length} stands; ${no.state}, ${of(no).length} card`;
+  W.release(); W.end();
+  return { is, formed: up.ok && before === 'failed' && !!moved && moved.jobs === 2 };
+}
+// …a job made AFTER the change, whose record names the new id alone (主开发 r16360 (C4), (C5)): the ten quiet minutes and the four cards are its conversation's all the
+// same, and a card whose file facts were being read as the id changed names the new one. A free entry (`secret:…`): any conversation may ask for it
+async function legWentOnLater(doorSrc = null) {
+  const W = await world(doorSrc ? 'wentlaterm' : 'wentlater', { doorSrc });
+  for (const x of ['k1', 'k2', 'k3']) W.vault.secretPut(`secret:${x}`, SENT(x));
+  const mk = (name, x, conv = 'conv-a') => { const r = W.create({ name, vault: [`TOK=vault://secrets/secret:${x}/secret`], owner: { conversation: { id: conv }, sessionId: `w-${conv}`, createdBy: 'agent', groupsSnapshot: [] } }); return { job: W.jm.jobs.get(r.job && r.job.id) || {}, err: String(r.error || '') }; };
+  const cardOf = (m) => (cards(W).find((i) => i.action.jobId === m.job.id) || {}).action || {}, is = (m) => (/less than 10 minutes ago/.test(m.err) ? 'quiet' : /Background Work jobs waiting for the user's approval/.test(m.err) ? 'too many' : cardOf(m).conv ? `card ${cardOf(m).conv}` : `${m.job.state} ${m.err}`);
+  const no = mk('denied', 'k1'); await W.door.factsLanded(); const denied = W.door.answer(cardOf(no).askId, { answer: 'deny', by: 'user', person: true });
+  const three = ['w1', 'w2', 'w3'].map((n) => mk(n, 'k2')); await W.door.factsLanded(); const filed = cards(W).length, read = mk('w4', 'k2'), before = is(read), at = Date.now();   // the fourth: its facts are being read
+  W.jm.setNames((list) => list.map((x) => (x.id === 'conv-a' ? { id: 'conv-b', at } : x))); const moved = W.jm.followNames();
+  const fifth = mk('w5', 'k3', 'conv-b'); await W.door.factsLanded(); const facts = is(read), cap = is(fifth);
+  W.jm.stop(three[0].job); if (fifth.job.state === 'waiting') W.jm.stop(fifth.job); await W.door.factsLanded();
+  const again = mk('again', 'k1', 'conv-b'), other = mk('other', 'k1', 'conv-c'); await W.door.factsLanded();
+  const out = { formed: denied.ok === true && filed === 3 && /^waiting/.test(before) && !!moved && moved.jobs >= 4, is: `read meanwhile: ${facts}; the fifth: ${cap}; asked again: ${is(again)}; another's: ${is(other)}` };
+  W.end();
+  return out;
+}
+// …whose ten quiet minutes they are where the old id was opened again, as a conversation of its own, since: each is asked about as of when that id named it. `T` = the change;
+// the second Deny is pressed after it, while nobody can tell of it yet
+async function legQuietWhose(doorSrc = null) {
+  const W = await world(doorSrc ? 'quietwhosem' : 'quietwhose', { doorSrc }), T = Date.now() - 1000; let known = true, moved = false;
+  for (const x of ['k1', 'k2', 'k3', 'k4']) W.vault.secretPut(`secret:${x}`, SENT(x));
+  W.jm.setNames((list) => (known ? list.map((x) => (moved && x.id === 'conv-a' && x.at < T ? { id: 'conv-b', at: T } : x)) : null));
+  const mk = (name, x, id, madeAt, more = {}) => { const r = W.create({ name, vault: [`TOK=vault://secrets/secret:${x}/secret`], owner: { conversation: { id }, sessionId: `w-${id}`, createdBy: 'agent', groupsSnapshot: [], madeAt, ...more } }); return { job: W.jm.jobs.get(r.job && r.job.id) || {}, err: String(r.error || '') }; };
+  const cardOf = (m) => (cards(W).find((i) => i.action.jobId === m.job.id) || {}).action || {}, is = (m) => (/less than 10 minutes ago/.test(m.err) ? 'quiet' : cardOf(m).conv ? `card ${cardOf(m).conv}` : `${m.job.state} ${m.err}`);
+  const deny = async (...a) => { const m = mk(...a); await W.door.factsLanded(); return W.door.answer(cardOf(m).askId, { answer: 'deny', by: 'user', person: true }).ok === true; }, asked = async (...a) => { const m = mk(...a); await W.door.factsLanded(); return is(m); };
+  const formed = [await deny('d1', 'k1', 'conv-a', T - 10)]; known = false; formed.push(await deny('d2', 'k2', 'conv-a', T - 9)); known = moved = true; W.jm.followNames();
+  const again = [await asked('n1', 'k1', 'conv-b', T + 5), await asked('n2', 'k2', 'conv-b', T + 5)], anew = await asked('n3', 'k1', 'conv-a', T + 6); formed.push(await deny('d3', 'k3', 'conv-a', T + 6));
+  formed.push(await deny('d4', 'k4', '-', T + 7, { conversation: null, sessionId: 'w-1' })); const named = [await asked('n7', 'k4', 'conv-d', T + 8, { sessionId: 'w-1' }), await asked('n8', 'k4', 'conv-e', T + 8)];   // a session with no conversation id yet, then with one
+  const LONG = { was: ['conv-a'], wasAt: [T], namedAt: T }, other = await asked('n4', 'k3', 'conv-b', T - 8, LONG); known = false; const unread = [await asked('n5', 'k1', 'conv-b', T - 8, LONG), await asked('n6', 'k3', 'conv-b', T - 8, LONG)];
+  W.end();
+  return { formed: formed.join(), is: `asked again: ${again.join()}; the old id's own: ${anew}; what that one was refused: ${other}; not known now: ${unread.join()}; before it had an id: ${named.join()}` };
+}
+// …and the value itself (C3): what the old id, opened again as a conversation of its own, stores after the change is not the job's — also where that lands between the verdict and the read
+async function legStoredAnew(doorSrc = null) {
+  const W = await world(doorSrc ? 'anewm' : 'anew', { doorSrc });
+  W.put(SENT('first')); const t = (W.vault.secretNames().find((x) => x.name === 'agent:conv-a/tok') || {}).at;
+  const job = { id: 'jb-anew', owner: { conversation: { id: 'conv-b' }, sessionId: 'w-b', namedAt: t, was: ['conv-a'], wasAt: [t] }, vault: [{ name: 'TOK', ref: 'vault://agent:conv-a/tok' }] };
+  const v = W.door.gate(job), say = (x) => (x.ok ? 'handed' : x.go ? 'goes' : x.code || JSON.stringify(x.wait)), a = `${say(v)}, ${v.go ? say(W.door.payload(v)) : '-'}`;
+  while (Date.now() <= t) await nap(1);
+  W.put(SENT('second')); const is = `${a}; stored anew: ${v.go ? say(W.door.payload(v)) : '-'}, ${say(W.door.gate(job))}`;
+  W.end();
+  return is;
+}
 async function legOwnAndGone() {
   const rows = [], row = (c, n, e) => rows.push([c, n, e]);
   const W = await world('owng');
@@ -1662,6 +1736,16 @@ const [card, deny, caps, cardRestart, cardMutReauth, cardMutDedupe, denyMut, cap
 // ⑨c: the cures and their mutants — a Deny that refuses an APPROVAL wait only (r1's engine), a cap that counts CARDS (r1's door)
 const MUT_DENYWAIT = (() => { try { return swap(JOBS_SRC, "    if (job.state !== 'waiting') return false;\n    this._vaultRefuse(job, v0, trigger);", "    if (job.state !== 'waiting' || job.waitFor !== 'approval') return false;\n    this._vaultRefuse(job, v0, trigger);"); } catch { return null; } })();
 const MUT_CAPCARDS = dmut("    if (!mine.has(jobId) && mine.size + 1 > VJ.ASKS_PER_CONV) return named('too_many_asks');", "    if (open.filter((q) => q.conv === conv).length + fresh.length > VJ.ASKS_PER_CONV) return named('too_many_asks');");
+const MUT_CARDCONV = dmut('VJ.memberWith(row0, convOf(q), q.jobId,', 'VJ.memberWith(row0, q.conv, q.jobId,');   // stale-pins: kept — the red writes the id the card was filed under, as the release did
+const MUT_WENTROWS = (() => { try { return swap(swap(DOOR_SRC, 'const row = rowsFor(id)[0] || null, keys = VJ.ownerKeysOf(job);', 'const row = rowsFor(id)[0] || null, keys = [VJ.ownerOf(job).conv];'), 'const said = (q) => { if (o.scope && q.conv === o.scope) return true; const who = called(q.conv, q.at); return who ? who === mineNow : q.conv === conv || (!!o.until && q.at <= o.until(q.conv)); };', 'const said = (q) => q.conv === conv;'); } catch { return null; } })();
+// one copy, a cut for each part of what the two legs say: the card's id as it was at the ask · the cap by the id a card was filed under · the quiet minutes by the ids a job's record names alone · the value read without a second look at when it was stored
+const MUT_WENTLATER = (() => { try { return [["const o = VJ.ownerOf(job), conv = o.conv || o.scope;   // …as it is now", "const o = VJ.ownerOf(job), conv = (pend.get(jobId) || {}).conv;   // as at the ask"], ['.filter((q) => convOf(q) === conv)), all', '.filter((q) => q.conv === conv)), all'], ['return who ? who === mineNow : q.conv === conv', 'return q.conv === conv'], ["        if (!VJ.storedBy(r.until, now && now.at)) return refusal('use_not_granted', r.name);", '']].reduce((t, [a, b]) => swap(t, a, b), DOOR_SRC); } catch { return null; } })();
+const [wentLater, wentLaterMut, anew, anewMut] = await Promise.all([legWentOnLater(), MUT_WENTLATER ? legWentOnLater(MUT_WENTLATER) : {}, legStoredAnew(), MUT_WENTLATER ? legStoredAnew(MUT_WENTLATER) : '']);
+// …and one for whose the quiet minutes are: the id a job had counts whoever has it now, also without its end; the Deny keeps the moment of its press
+const MUT_QUIETWHOSE = (() => { try { return [['return who ? who === mineNow : q.conv === conv', 'return who && !VJ.ownerKeysOf(job).includes(q.conv) ? who === mineNow : q.conv === conv'], ['(!!o.until && q.at <= o.until(q.conv))', '(o.was || []).includes(q.conv)'], ['at: ownerSince(job.owner) });', 'at: now() });']].reduce((t, [a, b]) => swap(t, a, b), DOOR_SRC); } catch { return null; } })();
+const MUT_QUIETSCOPE = (() => { try { return swap(DOOR_SRC, 'if (o.scope && q.conv === o.scope) return true; ', ''); } catch { return null; } })();
+const [quietWhose, quietWhoseMut, quietScopeMut] = await Promise.all([legQuietWhose(), MUT_QUIETWHOSE ? legQuietWhose(MUT_QUIETWHOSE) : {}, MUT_QUIETSCOPE ? legQuietWhose(MUT_QUIETSCOPE) : {}]);
+const [wentOn, wentOnMut, wentRows, wentRowsMut] = await Promise.all([legWentOn(), MUT_CARDCONV ? legWentOn(MUT_CARDCONV) : {}, legWentOnRows(), MUT_WENTROWS ? legWentOnRows(MUT_WENTROWS) : {}]);
 const [cronCard, denyWait, capJobs, ownGone, denyWaitMut, capJobsMut] = await Promise.all([legCronCard(), legDenyVaultWait(), legCapJobs(), legOwnAndGone(),
   MUT_DENYWAIT ? legDenyVaultWait(MUT_DENYWAIT) : {}, MUT_CAPCARDS ? legCapJobs(MUT_CAPCARDS) : {}]);
 // ⑩'s mutants: a ✕ that leaves the job running · a deleted entry that leaves it running · a lock that stops it
@@ -1832,9 +1916,19 @@ print('⑨e THE WAIT\'S AUDIT LINE (stage L3\'s F3)', waitLine);
 print('⑨f THE ROAD\'S WORDS (stage L3\'s F4, F12, F5, F8 — 主开发 r2570)', words);
 ok(!!MUT_NOWAIT && noWaitMut.first === 0, 'CONTROL — the door that writes no wait line: a start waiting for the locked vault leaves NO line — RED on the copy', MUT_NOWAIT ? { first: noWaitMut.first } : 'the copy could not be built (its anchor is missing)');
 ok(!!MUT_EVERYWAIT && everyWaitMut.first > 1, 'CONTROL — a wait line at every judge (the engine\'s «again» cut): the re-judges while it waits write one each — RED on the copy', MUT_EVERYWAIT ? { first: everyWaitMut.first } : 'the copy could not be built (its anchor is missing)');
-print('⑨c THE ADVERSARIAL READ\'S CURES — a cron\'s card, a Deny after a locked boot, the cap counts jobs, one card a job, an own value, a deleted entry', [...cronCard, ...denyWait, ...capJobs, ...ownGone]);
+print('⑨c THE ADVERSARIAL READ\'S CURES — a cron\'s card, a Deny after a locked boot, the cap counts jobs, one card a job, an own value, a deleted entry, a conversation that went on under another id', [...cronCard, ...denyWait, ...capJobs, ...ownGone, ...wentOn]);
 console.log('⑨b MUTANTS of the card (each a copy of the door — RED)');
 ok(!!MUT_DENYWAIT && denyWaitMut.state === 'waiting', 'CONTROL — a Deny that refuses only an APPROVAL wait (r1): the job still waits after the locked boot\'s re-judge — RED on the copy', MUT_DENYWAIT ? denyWaitMut.state : 'the copy could not be built (its anchor is missing)');
+ok(!!MUT_CARDCONV && wentOnMut.key === 'conv-a', 'CONTROL — the approval written for the id the card was filed under: the Vault\'s row names an id nobody has — RED on the copy', MUT_CARDCONV ? wentOnMut.key : 'the copy could not be built (its anchor is missing)');
+ok(wentRows.formed && wentRows.is === '1 card, 1 stands; failed, 0 card', 'after that change the next card says which approval stands, though the Vault\'s row still names the earlier id, and a secret refused less than ten minutes ago is not asked again', wentRows);
+ok(!!MUT_WENTROWS && wentRowsMut.formed && wentRowsMut.is === '1 card, 0 stands; waiting, 1 card', 'CONTROL — the door that looks under the present id alone: the card leaves out what stands, and the refused one is asked again at once — RED on the copy', MUT_WENTROWS ? wentRowsMut : 'the copy could not be built (its anchor is missing)');
+ok(wentLater.formed && wentLater.is === "read meanwhile: card conv-b; the fifth: too many; asked again: quiet; another's: card conv-c", 'the id changes while a card\'s file facts are read: the card is the present id\'s; the four that wait count for the conversation under its new id, and a job it makes there does not ask again for what was refused less than ten minutes ago (the control: another conversation may ask)', wentLater);
+ok(!!MUT_WENTLATER && wentLaterMut.formed && wentLaterMut.is === "read meanwhile: card conv-a; the fifth: card conv-b; asked again: card conv-b; another's: card conv-c", 'CONTROL — the door that asks by the id each was filed under: the card names an id nobody has, a fifth card is filed, and the refused secret is asked for at once — RED on the copy', MUT_WENTLATER ? wentLaterMut : 'the copy could not be built (its anchor is missing)');
+ok(quietWhose.formed === 'true,true,true,true' && quietWhose.is === "asked again: quiet,quiet; the old id's own: card conv-a; what that one was refused: card conv-b; not known now: quiet,card conv-b; before it had an id: quiet,card conv-e", 'the ten quiet minutes are that conversation\'s: also of a Deny pressed after the change, before anybody could tell of it; the old id opened again asks for itself, and what THAT one was refused is asked for by the first; while nobody can tell, by the ids its jobs had, each until it ended; what a session was refused before it had a conversation id, that session does not ask again (the control: another may)', quietWhose);
+ok(!!MUT_QUIETSCOPE && quietScopeMut.formed === 'true,true,true,true' && quietScopeMut.is === "asked again: quiet,quiet; the old id's own: card conv-a; what that one was refused: card conv-b; not known now: quiet,card conv-b; before it had an id: card conv-d,card conv-e", 'CONTROL — by the conversation ids alone: what the session was refused a moment ago is asked for again as soon as it has one — RED on the copy', MUT_QUIETSCOPE ? quietScopeMut : 'the copy could not be built (its anchor is missing)');
+ok(!!MUT_QUIETWHOSE && quietWhoseMut.formed === 'true,true,true,true' && quietWhoseMut.is === "asked again: card conv-b,card conv-b; the old id's own: quiet; what that one was refused: quiet; not known now: quiet,quiet; before it had an id: quiet,card conv-e", 'CONTROL — by the ids alone, and as of the press: the refused secret is asked for at once, and each of the two pays for the other\'s Deny — RED on the copy', MUT_QUIETWHOSE ? quietWhoseMut : 'the copy could not be built (its anchor is missing)');
+ok(anew === 'goes, handed; stored anew: use_not_granted, use_not_granted', 'a value stored under the earlier id is handed; stored anew after the change, by whoever opened that id again, it is refused, also where the verdict had passed already', anew);
+ok(!!MUT_WENTLATER && anewMut === 'goes, handed; stored anew: handed, use_not_granted', 'CONTROL — the read without a second look: the job is handed another conversation\'s value — RED on the copy', MUT_WENTLATER ? anewMut : 'the copy could not be built (its anchor is missing)');
 ok(!!MUT_CAPCARDS && capJobsMut.state === 'failed', 'CONTROL — the cap counting CARDS (r1): a five-entry job is refused for ever — RED on the copy', MUT_CAPCARDS ? capJobsMut.state : 'the copy could not be built (its anchor is missing)');
 ok(!!MUT_REAUTH && !!cardMutReauth.unauthed && cardMutReauth.unauthed.ok === true, 'CONTROL — 允许 without 验证是你 (the door\'s reauth check removed): the row is WRITTEN — RED on the copy', MUT_REAUTH ? cardMutReauth.unauthed : 'the copy could not be built (its anchor is missing)');
 ok(!!MUT_DEDUPE && cardMutDedupe.rejudge > 1, 'CONTROL — a card per re-judge (the open-card check removed): a second card — RED on the copy', MUT_DEDUPE ? cardMutDedupe.rejudge : 'the copy could not be built (its anchor is missing)');
