@@ -5,10 +5,12 @@
 //   ③ …and live, from the wrapper's `user_turn`  ④ the merge: our copy takes over the turn the program's copy names, and what that copy says of it
 //   ⑤ our own take-back: struck, one notice, the answer      ⑥ a hub that starts again draws the same page, a message that waited too
 //   ⑦ a take-back somebody else made             ⑧ the file it goes on in, known with no walk
-//   ⑨ the press «Rewind to here»: what it says first, the one frame, every refusal by name (the page over it: test-codex-rewind-chrome)
+//   ⑨ the press «Rewind to here»: what it says first, the one frame, every refusal by name, two pages at once through the hub's own door for
+//     a page's frames (the page over it: test-codex-rewind-chrome)
 // THE BYTES ARE THE REAL PROGRAM's (scripts/fixtures/codex-taken-back-0.177.3.json, its `about`): the conversation 11 15 16, taken back
 // before 16, then 17 101. The output ring is laid here in the wrapper's own shapes. No CLI, no process, no vendor call.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -317,6 +319,22 @@ console.log('— ⑨ the press: «Rewind to here»');
   const turnsWith = (MM) => press(sitting([kind('paginated'), ...R3, ...goalTurn], MM), 16, { dryRun: true }).turns;
   const Blind = red(MANAGER, 'filter(([t, row]) => !row.gone && goes(t))', 'filter(([t, row]) => !row.gone && row.opened && goes(t))', 'goal-turn').CodexMessageManager;
   ok(turnsWith() === 2 && turnsWith(Blind) === 1, 'a turn no message began is counted in what the person is told (RED: counted by messages alone, one is left out)', [turnsWith(), turnsWith(Blind)]);
+  // …the same where the reader is scrolled up as the goal goes on: the page names the card it had shown last. One that begins while the confirm stands may
+  // have drawn nothing yet, so the press carries the turns beside the messages
+  const upAbove = (door) => { const up = sitting([kind('paginated'), ...R3]), last = up.mm.messages.at(-1).id, high = (more) => press(up, 15, { seen: 15, shownTo: last, door, ...more }), was = high({ dryRun: true }); live(up.mm, goalTurn);
+    const now = high({ dryRun: true }), late = high({ expectTaken: was.taken, expectTurns: was.turns }); return [`${was.taken}/${was.turns}`, `${now.taken}/${now.turns}`, late.reason || 'taken', up.wrote.length, high({ expectTaken: now.taken, expectTurns: now.turns }).reason || 'taken'].join(); };
+  const above = upAbove(), aboveR = upAbove(red(DOOR, ' || (Number.isFinite(expectTurns) && expectTurns !== plan.turns)', '', 'turns-uncompared').requestRewind);
+  ok(above === '5/2,5/3,changed-since,0,taken' && aboveR === '5/2,5/3,taken,1,pending', 'scrolled up, the confirm counts a goal\'s next turn too, and one that began while it stood is refused as changed; RED (the messages compared alone): it goes, with a turn nobody was told of', [above, aboveR]);
+  // TWO PAGES PRESS AT ONCE, through the hub's own door for a page's frames, each under an id of its own; and one whose confirm said another number of turns
+  const WS = 'src/ws-handler.js', twoPages = async (WSH) => {
+    const at = sitting([kind('paginated'), ...R3]), on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } }, none = () => { };
+    WSH.registerWsHandler(wss, new Proxy({ activeSessions: new Map([['w-two', at.s]]), WS_OPEN: 1, BUFFERS_DIR: HOME, SOCKETS_DIR: HOME, fs, path, os, telemetry: { record: none }, serverNotice: none, activeSessionsPayload: () => [], broadcastActiveSessions: none, broadcastToSession: none, refreshWebuiPids: none, readSessionMeta: () => null, writeSessionMeta: none, readLayouts: () => ({}), writeLayouts: none }, { has: () => true, get: (t, k) => t[k] }));
+    const tab = (reqId, n, more = {}) => { const h = {}, got = [], sock = { readyState: 1, bufferedAmount: 0, send: (x) => got.push(JSON.parse(x)), on: (ev, fn) => { h[ev] = fn; }, ping: none, terminate: none, close: none }; wss.clients.add(sock); on.connection(sock); sock._personPage = true;   // as the handshake says of a person's page
+      return { press: () => h.message(JSON.stringify({ type: 'rewind', sessionId: 'w-two', reqId, msgId: byNum(at.mm, n).id, lastSeenUuid: byNum(at.mm, 16).id, ...more })), said: () => got.filter((m) => m.type === 'rewind-result').map((m) => `${m.reqId} ${m.ok ? 'taken' : m.reason}`).join('+') }; };
+    const all = [tab('rw-p0', 16, { expectTaken: 2, expectTurns: 5 }), tab('rw-p1', 16, { expectTaken: 2, expectTurns: 1 }), tab('rw-p2', 15)]; await Promise.all(all.map((x) => x.press())); return `${all.map((x) => x.said()).join()}: ${at.wrote.length}`;
+  };
+  const two = await twoPages(require(path.join(REPO, WS))), twoR = await twoPages(red(WS, 'requestRewind({ session, msgId: data.msgId,', 'requestRewind({ session: { ...session }, msgId: data.msgId,', 'a-picture-of-it'));
+  ok(two === 'rw-p0 changed-since,rw-p1 taken,rw-p2 pending: 1' && twoR === 'rw-p0 changed-since,rw-p1 taken,rw-p2 taken: 2', 'two pages press at once: one goes, the other is told that one is on its way; RED (each judged by a picture of its own): the wrapper is asked twice', [two, twoR]);
   // VibeSpace's own reminder began a turn after the answer (the person set it so): it goes with that answer, and is no turn the person would count
   const at17 = (n) => later(R3.at(-1).timestamp, n), NUDGE = '<vibespace-reminder>VibeSpace bookkeeping before you stop: say what you did</vibespace-reminder>';
   const own = [event(at17(50), 'task_started', { turn_id: TURN[17] }), event(at17(51), 'reminder_turn', { turn_id: TURN[17] })], over = event(at17(60), 'task_complete', { turn_id: TURN[17] });

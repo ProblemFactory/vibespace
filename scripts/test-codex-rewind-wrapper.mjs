@@ -12,7 +12,7 @@
 //   DUE     a turn asked for whose begin the program has not said yet: no take-back goes in between, whichever way it came to be due
 //   STOP    what waits for a take-back does not begin after a Stop: a person's words come back, another conversation's go back to its sender
 //   ENDED   the program ends with a take-back out: that is said in the last records, and the words of what waited for it come back
-//   REMINDER VibeSpace's own turn after an answer: it waits for a take-back as a message does, and the records say which turn it is
+//   REMINDER VibeSpace's own turn after an answer: the records say which turn it is, and one asked for before a take-back went out does not begin
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -372,7 +372,7 @@ section('STOP — what waits for a take-back goes back', async (ok) => {
     const got = { waits, back: x.events('queue_dropped').flatMap((d) => (d.items || []).map((i) => i.msgId)).join(), said: x.events('task_failed').map((p) => p.error).join(' | '), then: chip(), ran: x.rpc().some((q) => q.method === 'thread/compact/start') }; await x.end(); return got;
   };
   const [y, yr] = await Promise.all([typed('stop-dispatch'), typed('stop-dispatch-red', mut('own = rows.filter((r) => !r.from), others = rows.filter((r) => r.from);', 'own = rows, others = [];', 'whose'))]);
-  ok(y.waits === 'queued' && y.back === 'm-4' && y.said === '/compact was not run: the conversation was stopped while it waited for a rewind' && y.then === null && !y.ran, 'a command another conversation\'s dispatch typed is dropped at a Stop, and that is said in a line; the person\'s own words alone come into the box', y);
+  ok(y.waits === 'queued' && y.back === 'm-4' && y.said === 'a command from another conversation was not run: the conversation was stopped while it waited for a rewind' && y.then === null && !y.ran, 'a command another conversation\'s dispatch typed is dropped at a Stop, and that is said in a line that holds none of its words; the person\'s own words alone come into the box', y);
   ok(yr.back === 'm-4,m-d', 'RED (whose it is not asked): the command stands in the person\'s box', yr);
 });
 
@@ -393,26 +393,30 @@ section('ENDED — the program ends with a take-back out', async (ok) => {
     await until(() => x.gone(), 8000); await sleep(150); const d = x.events('queue_dropped')[0] || {}; return { answers: answersOf(x).map((a) => `${a.request_id}: ${a.refused}`).join(), by: d.by || null, back: (d.items || []).map((i) => `${i.msgId}: ${i.text}`).join(), peer: x.events('peer_message_result').map((p) => `${p.ok}: ${p.text || ''}`).join(), said: x.events('task_failed').map((p) => p.error).join(' | '), begun: begun(x).length };
   };
   const [h, hr] = await Promise.all([held('ended-held'), held('ended-held-red', mut('  heldBack(true);\n', '', 'held'))]);
-  ok(h.answers === 'vsr-e: pending,vsr-d: ended' && h.by === 'exit' && h.back === `m-4: ${ask(4)}` && h.peer === `false: ${ask(5)}` && h.said === '/compact was not run: the agent ended while it waited for a rewind' && h.begun === 3, 'the words of a message that waited for it come back with its end, another conversation\'s go back to its sender, a dispatch\'s command is said to be dropped; the press refused meanwhile does not count as its answer', h);
+  ok(h.answers === 'vsr-e: pending,vsr-d: ended' && h.by === 'exit' && h.back === `m-4: ${ask(4)}` && h.peer === `false: ${ask(5)}` && h.said === 'a command from another conversation was not run: the agent ended while it waited for a rewind' && h.begun === 3, 'the words of a message that waited for it come back with its end, another conversation\'s go back to its sender, a dispatch\'s command is said to be dropped; the press refused meanwhile does not count as its answer', h);
   ok(hr.back === '' && hr.peer === '' && hr.begun === 3, 'RED (not given back): the messages are in no turn and with nobody', hr);
 });
 
 section('REMINDER — VibeSpace\'s own turn after an answer', async (ok) => {
-  // the hub's answer to «may this conversation stop»: one reminder, for the answer the scene names, and not before the scene lets it go
-  const scene = async (tag, { stop = false, script } = {}) => {
+  // the hub's answer to «may this conversation stop»: one reminder, for the answer the scene names, and not before the scene lets it go — with no
+  // take-back, while one is out, or once it is answered
+  const scene = async (tag, { when = 'out', script } = {}) => {
     let asked = 0, let1 = null; const go = new Promise((r) => { let1 = r; });
     const srv = http.createServer(async (q, res) => { const mine = q.url === '/api/agent/stop-check' && ++asked === 3; if (mine) await go; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(mine ? { block: true, reason: 'VibeSpace bookkeeping before you stop: HOLDMS-300- say what you did' } : {})); });
     await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-    const x = start(tag, { script, env: { STAND_IN_REVERT_MS: '1200', VIBESPACE_API: `http://127.0.0.1:${srv.address().port}`, VIBESPACE_SESSION_TOKEN: 'a-scene' } });
-    await three(x); await until(() => asked === 3, 4000); x.send(frame('vsr-r', begun(x)[1])); await until(() => x.events('rewind_out').length > 0, 4000); let1(); await sleep(300);
-    if (stop) x.send({ type: 'interrupt' }); await until(() => answersOf(x).length > 0, 6000); if (stop) await sleep(500); else await until(() => begun(x).length > 3 && ended(x) > 3, 6000);
-    const evs = x.evs(), back = evs.findIndex((e) => e.ev === 'reverted'), its = evs.findIndex((e) => e.ev === 'begin' && /bookkeeping/.test(e.text)), got = { asked, after: its > back && back >= 0, begun: begun(x).length, said: x.events('reminder_turn').map((p) => begun(x).indexOf(p.turn_id)).join(), gone: ((evs[back] || {}).gone || []).length };
+    const x = start(tag, { script, env: { STAND_IN_REVERT_MS: when === 'after' ? '200' : '1200', VIBESPACE_API: `http://127.0.0.1:${srv.address().port}`, VIBESPACE_SESSION_TOKEN: 'a-scene' } });
+    await three(x); await until(() => asked === 3, 4000);
+    if (when !== 'none') { x.send(frame('vsr-r', begun(x)[1])); await until(() => (when === 'out' ? x.events('rewind_out') : answersOf(x)).length > 0, 6000); }
+    let1(); if (when !== 'none') await until(() => answersOf(x).length > 0, 6000);
+    await until(() => begun(x).length > 3 && ended(x) > 3, when === 'none' || script ? 6000 : 900);
+    const got = { asked, begun: begun(x).length, said: x.events('reminder_turn').map((p) => begun(x).indexOf(p.turn_id)).join(), gone: ((x.evs().find((e) => e.ev === 'reverted') || {}).gone || []).length, dropped: x.log().includes('stop nudge dropped') };
     await x.end(); srv.closeAllConnections?.(); srv.close(); return got;
   };
-  const [g, r, s] = await Promise.all([scene('reminder'), scene('reminder-red', { script: mut("while (revertOut) if (await Promise.race([revertOut.promise, stop])) throw Object.assign(new Error('stopped while it waited for a rewind'), { stopped: true });", '', 'reminder-no-wait') }), scene('reminder-stop', { stop: true })]);
-  ok(g.asked >= 3 && g.after && g.begun === 4 && g.said === '3' && g.gone === 2, 'one asked for while a take-back is out begins after it, and the records name its turn: nobody\'s message began it', g);
-  ok(!r.after && r.gone === 3, 'RED (it does not wait): it begins first, and the take-back takes it with the others', r);
-  ok(s.begun === 3 && s.said === '', 'a Stop while it waits: it does not begin', s);
+  const [n, out, after, red] = await Promise.all([scene('reminder', { when: 'none' }), scene('reminder-out'), scene('reminder-after', { when: 'after' }),
+    scene('reminder-red', { script: mut("      if (takeBacksCount !== before) { log('stop nudge dropped: a rewind came meanwhile'); return false; }\n", '', 'reminder-kept') })]);
+  ok(n.asked >= 3 && n.begun === 4 && n.said === '3' && n.gone === 0 && !n.dropped, 'with no take-back it begins, and the records name its turn: nobody\'s message began it', n);
+  ok([out, after].every((g) => g.asked >= 3 && g.begun === 3 && g.said === '' && g.gone === 2 && g.dropped), 'a take-back that went out while the hub was asked, still out or answered by then: it does not begin, for the answer it is about is gone', { out, after });
+  ok(red.begun === 4 && red.gone === 2, 'RED (begun all the same): a turn about an answer that is gone stands on the shortened conversation', red);
 });
 
 await runSections(SECTIONS, [[0, 1, 2], [3, 4, 5], [6], [7, 8, 9]], ok);

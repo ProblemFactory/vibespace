@@ -958,7 +958,7 @@ say('— §9 the page\'s door');
   if (!conf || !/taken back — 2 turns/.test(conf[1].message) || !/Files on disk are not rolled back/.test(conf[1].message) || conf[1].danger !== true || !conf[1].confirmText) bad.push(`view:confirm-worded-from-the-server-plan (${conf && conf[1].message})`);
   const q = reqs[1];
   if (reqs.length !== 2 || !q || q.msg.dryRun || q.msg.type !== 'rewind' || q.msg.msgId !== 'p1' || q.msg.sessionId !== 'sess-1' || !q.msg.reqId || q.msg.lastSeenUuid !== U(34)
-    || q.msg.expectTaken !== 3
+    || q.msg.expectTaken !== 3 || q.msg.expectTurns !== 2
     || q.opts.timeoutMs !== 15000 || typeof q.opts.isAlive !== 'function' || q.opts.isAlive() !== true) bad.push(`view:then-one-press-with-the-page-newest-uuid (${q && JSON.stringify(q.msg)})`);
   // a second press while the first is out: said, no second request, no dialog
   said.length = 0; view._rewindFromMessage(person); await tick();
@@ -991,7 +991,7 @@ say('— §9 the page\'s door');
     poll_tool_result_target: /cannot be rewound/, target_splits_tool_call: /cannot be rewound/, delivered_poll_events_in_range: /cannot be rewound/,
     persist_failed: /did not go through/, expired: /did not go through/, usage_limited: /usage limit/, 'cli-error': /refused the rewind: the CLI words/, 'no-answer': /did not go through/,
     'not-the-person': /Only you can rewind/, 'changed-since': /changed while you decided/,
-    'older-kind': /kept in an older form that cannot be rewound/, 'older-program': /Terminate it and resume it, then rewind\.$/, 'kind-unsaid': /^It is not known yet whether this conversation can be rewound\./, 'queue-unread': /did not go through/, unanswered: /was not answered/, ended: /^The conversation ended before the rewind was answered\. Resume it/,
+    'older-kind': /kept in an older form that cannot be rewound/, 'older-program': /Terminate it and resume it, then rewind\.$/, 'kind-unsaid': /^It is not known yet whether this conversation can be rewound\./, 'queue-unread': /did not go through/, unanswered: /was not answered/, ended: /^The conversation ended before the rewind was answered\. To keep the words of the message you pressed, copy them now\. Then resume the conversation/,
     'turn-due': /^The next turn is about to begin, so nothing was taken back\. Try again in a moment\.$/, 'not-connected': /^VibeSpace is not connected to this conversation right now, so nothing was sent\. Try again in a moment\.$/,
   };
   const classOf = (r) => door.REWIND_REFUSALS[r] || (door.CLAUDE_REWIND_REASONS[r] || {}).cls || (r === 'cli-error' ? 'other' : 'failed');
@@ -1110,6 +1110,11 @@ say('— §9 the page\'s door');
   await press('vsr-one', 1, turnMsg); view._onRewindAnswer({ requestId: 'vsr-one', answer: { refused: 'unanswered' }, taken: 0 }); await press('vsr-two', 1, turnMsg);   // a new press: the one before is over for this box
   box._textarea.value = ''; said.length = 0; view._settleLateRewind({ ids: ['pt'] }); if (said.length || box._textarea.value) bad.push('view:a-new-press-ends-the-late-one');
   view._onRewindAnswer({ requestId: 'vsr-two', answer: { result: {} }, taken: 1 }); box._textarea.value = '';
+  // a minute and no answer, on a page in touch: Codex cuts before its word comes, and the wrapper's own asks may take longer than the minute
+  const minute = async (id, by = {}) => { await press(id, 1, turnMsg); Object.assign(view, by); said.length = 0; advance(door.REWIND_LIFE_MS); const told = said.map((x) => x[0]).join(' '); for (const k of Object.keys(by)) delete view[k]; view._onRewindAnswer({ requestId: id, answer: { refused: 'turn-running' }, taken: 0 }); said.length = 0; return told; };
+  const min1 = await minute('vsr-min'), min2 = await minute('vsr-min-red', { _sayMinuteOver: redV("bound?.granularity === 'turn' || ", '').prototype._sayMinuteOver });
+  if (!/The rewind was not answered\. If messages are still taken back, they are marked here then\.$/.test(min1)) bad.push(`view:a-minute-over-where-the-cut-comes-first (${min1})`);
+  if (!/nothing has been taken back yet/.test(min2)) bad.push(`view:RED CONTROL it says that nothing went (${min2})`);
   // SOMEBODY ELSE's cut takes the same message (another page's press, Codex's own terminal): nothing is given back, and the wait is over
   view._messages = [{ ...turnMsg, id: 'early', turnId: 'T-0' }, { id: 'line', role: 'system', content: [] }, turnMsg];
   for (const [what, cut, owed] of [['it names the press it answers', { ids: ['pt'], requestId: 'vsr-theirs' }, false], ['it begins at an earlier message', { ids: ['early', 'line', 'pt'] }, false], ['it begins above what this page holds', { ids: ['unloaded', 'pt'] }, false], ['a line of its own turn stands before it', { ids: ['line', 'pt'] }, true]]) {
@@ -1189,17 +1194,18 @@ say('— §9 the page\'s door');
     if (red !== 'w2>') bad.push(`view:RED CONTROL what was shown is not named (${red})`);
     // A PAGE WITH A HOLE: what came while it was out of touch is still asked for, or did not come whole, and a card stands below that place. It names no
     // message of theirs, so the hub refuses, and it notes no end. Where nothing more is on its way that refusal builds the view again
-    const heals = [], sees = async (over) => { at(0, 5, over); view._shownTo = null; const q = await asked(all[1]); view._noteShown(); const n = view._shownTo; said.length = 0; heals.length = 0; view._behindSaid = false; view._sayRewindRefusal('page-behind', 'moved'); return `${q} ${n || '-'} ${heals.join() || '-'} ${/^This page has not shown the newest messages yet/.test((said[0] || [])[0] || '')}`; };
+    const heals = [], sees = async (over) => { at(0, 5, over); view._shownTo = null; const q = await asked(all[1]); view._noteShown(); const n = view._shownTo; said.length = 0; heals.length = 0; view._behindSaid = false; view._sayRewindRefusal('page-behind', 'moved'); return `${q} ${n || '-'} ${heals.join() || '-'} ${wordsOf(said[0])}`; }, wordsOf = (x) => (/^This page has not shown the newest messages yet/.test((x || [])[0] || '') ? 'wait' : /^This page had missed newer messages, so it is being read again\. Look at them, then rewind\.$/.test((x || [])[0] || '') ? 'anew' : '?');
     view._reorderStale = (why) => heals.push(why);
-    const HOLES = [['whole', {}, 'w3> w5 - true'], ['asked for', { _missed: { known: 4, out: true } }, 'null> - - true'], ['left out', { _missed: { known: 4, out: false } }, 'null> - missed true'], ['…in an older part of it too', { _missed: { known: 4, out: false }, _windowEnd: 4 }, 'null> - missed true'], ['a card that could not be drawn', { _seqPoisoned: true }, 'null> - missed true']];
+    const HOLES = [['whole', {}, 'w3> w5 - wait'], ['asked for', { _missed: { known: 4, out: true } }, 'null> - - wait'], ['left out', { _missed: { known: 4, out: false } }, 'null> - missed anew'], ['…in an older part of it too', { _missed: { known: 4, out: false }, _windowEnd: 4 }, 'null> - missed anew'], ['a card that could not be drawn', { _seqPoisoned: true }, 'null> - missed anew']];
     for (const [what, over, want] of HOLES) { const got = await sees({ _missed: null, _seqPoisoned: false, ...over }); if (got !== want) bad.push(`view:a-page-with-a-hole: ${what} (${got})`); }
     const Blind = redV('    if (this._holed()) return { lastSeenUuid: null };\n', ''); view._shownNow = Blind.prototype._shownNow; at(0, 5, { _missed: { known: 4, out: false }, _seqPoisoned: false }); const passes = await asked(all[1]); delete view._shownNow;
     if (passes !== 'w3>') bad.push(`view:RED CONTROL a page with a hole names the card below it (${passes})`);
     // whole as far as it knows, and refused as behind twice running at its own end: waiting did not help, it is built again. Another refusal between, an older part, or
     // what is still on its way: no
-    const twice = (reasons, over = {}) => { at(0, 5, { _missed: null, _seqPoisoned: false, _behindSaid: false, ...over }); heals.length = 0; for (const r of reasons) view._sayRewindRefusal(r, 'moved'); return heals.length; };
+    const twice = (reasons, over = {}) => { at(0, 5, { _missed: null, _seqPoisoned: false, _behindSaid: false, ...over }); heals.length = said.length = 0; for (const r of reasons) view._sayRewindRefusal(r, 'moved'); return heals.length; };
     const again = [twice(['page-behind']), twice(['page-behind', 'page-behind']), twice(['page-behind', 'turn-running', 'page-behind']), twice(['page-behind', 'page-behind'], { _windowEnd: 4 }), twice(['page-behind', 'page-behind'], { _missed: { known: 4, out: true } })].join();
     if (again !== '0,1,0,0,0') bad.push(`view:behind-twice-running-is-built-again (${again})`);
+    twice(['page-behind', 'page-behind']); const both = said.map(wordsOf).join(); if (both !== 'wait,anew') bad.push(`view:the-second-time-it-says-that-it-is-read-again (${both})`);
     const Waits = redV(' || (again && this._behindSaid && !this._missed)', ''); view._sayRewindRefusal = Waits.prototype._sayRewindRefusal; const waits = twice(['page-behind', 'page-behind']); delete view._sayRewindRefusal;
     if (waits !== 0) bad.push(`view:RED CONTROL told to wait for ever (${waits})`);
     delete view._reorderStale;
@@ -2060,7 +2066,8 @@ say('— §9 the page\'s door');
     ['a struck message loses its door', /_markRewoundEl\(el, kind\) \{\n    el\?\.querySelector\?\.\(':scope > \.chat-rewind-btn'\)\?\.remove\(\);/.test(cv)],
     ['a read-only view loses every door', /this\._readOnly = true;\n    this\._messageList\?\.querySelectorAll\?\.\('\.chat-rewind-btn'\)\.forEach\(\(b\) => b\.remove\(\)\);/.test(cv)],
     ['a closed view stops its answer timer and its request', /dispose\(\) \{\n    this\._statusBar\?\.dispose\?\.\(\);\n    clearTimeout\(this\._rewindAnswerTimer\); this\._rewindCancel\?\.\(\);/.test(cv)],
-    ['the touch … menu row under the same gate, off with its reason where this conversation cannot', /rewindPointOf\(backendFeatureCaps\(backend\)\.checkpoints, msg\)[^\n]*\n\s*items\.push\(\{ label: t\('Rewind to here'\), \.\.\.\(this\._rewindOff \? \{ off: this\._rewindOffWords\(this\._rewindOff\) \}/.test(cv)],
+    ['the touch … menu row under the same gate, one press with the button\'s: where this conversation cannot, the press says why', /rewindPointOf\(backendFeatureCaps\(backend\)\.checkpoints, msg\)[^\n]*\n\s*items\.push\(\{ label: t\('Rewind to here'\), action: \(\) => this\._rewindFromMessage\(msg\) \}\);/.test(cv)],
+    ['a page\'s keys refused for a chat conversation are said in the person\'s language', ((words) => cv.includes(`msg.code === 'not-a-terminal' ? t('${words}')`) && read('src/ws-handler.js').includes(`code: 'not-a-terminal', scope: 'action', sessionId: data.sessionId, error: '${words}'`) && ['zh', 'ja'].every((l) => read(`src/lib/i18n-${l}.js`).includes(`\n  "${words}": "`)))('This conversation takes messages, not keys: nothing was sent.')],
   ];
   const offWires = wires.filter(([, ok]) => !ok).map(([n]) => n);
   ok(offWires.length === 0, `the wiring: ${wires.map(([n]) => n).join(' · ')}`, offWires.join(' | '));

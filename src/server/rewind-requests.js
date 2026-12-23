@@ -93,7 +93,7 @@ function rewindOffOf(session) { const n = session && session._normalizer; return
 /** One press — or its DRY RUN (`dryRun`: the plan's words for the confirm, nothing written). Returns the frame for the
  *  page that pressed: `{ ok: true, requestId?, dryRun?, taken, turns, files }`, or `{ ok: false, reason, cls }`. Writes
  *  nothing on a refusal or a dry run. `by` = who asks (only the person: {kind:'human'}). */
-function requestRewind({ session, msgId, lastSeenUuid, shownTo = null, by, dryRun = false, expectTaken = null, roadOf = rewindRoad, now = Date.now(), reqId = null }) {
+function requestRewind({ session, msgId, lastSeenUuid, shownTo = null, by, dryRun = false, expectTaken = null, expectTurns = null, roadOf = rewindRoad, now = Date.now(), reqId = null }) {
   const no = (reason) => ({ ok: false, reason, cls: REWIND_REFUSALS[reason] || 'cannot' });
   // WHO: the person's own press through the owner's road (/ws takes the owner's cookie only). A rewind destroys later
   // turns — no conversation, job or automation credential may ask it (refused by name; no other door names it)
@@ -120,8 +120,9 @@ function requestRewind({ session, msgId, lastSeenUuid, shownTo = null, by, dryRu
   // what the page says BEFORE the press comes from THIS plan (the dry run writes nothing)
   const said = { taken: plan.count, turns: plan.turns, files: plan.files };
   if (dryRun) return { ok: true, dryRun: true, ...said };
-  // the press carries the numbers its confirm said: a conversation that changed between the two is refused, never cut
-  if (Number.isFinite(expectTaken) && expectTaken !== plan.count) return no('changed-since');
+  // the press carries the numbers its confirm said: a conversation that changed between the two is refused, never cut. The turns beside the cards: a
+  // turn may have drawn none, and theirs is the number the person read
+  if ((Number.isFinite(expectTaken) && expectTaken !== plan.count) || (Number.isFinite(expectTurns) && expectTurns !== plan.turns)) return no('changed-since');
   let out;
   try { out = road.request(plan, { id: typeof reqId === 'string' ? reqId : null }); } catch { return no('no-target-id'); } // the page's own id: it binds it before it sends
   try { session.pty.write(out.line + '\n'); } catch { return no('stopped'); }

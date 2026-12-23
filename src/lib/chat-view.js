@@ -2845,7 +2845,7 @@ class ChatView {
       // binding above stays for the answer; the watchdog says what is said)
       const cancel = this._rewindCancel = this.ws.request(
         // the page names what IT has shown (_shownNow): the server refuses a conversation that moved past it
-        { type: 'rewind', sessionId: this.sessionId, msgId: msg.id, reqId, ...this._shownNow(row), expectTaken: said.taken },
+        { type: 'rewind', sessionId: this.sessionId, msgId: msg.id, reqId, ...this._shownNow(row), expectTaken: said.taken, expectTurns: said.turns },
         (m) => {
           if (!m || m.type !== 'rewind-result' || m.sessionId !== this.sessionId || m.reqId !== reqId) return false;
           if (!m.ok) { this._rewindBound.delete(ourId); this._keepRewind(ourId, null); settle(); this._sayRewindRefusal(m.reason, m.cls); return true; }
@@ -2899,10 +2899,10 @@ class ChatView {
   }
 
   /** A MINUTE AND NO ANSWER. Where the view was built again meanwhile and begins below the pressed message, or this page is out of touch, nothing here
-   *  says whether it was struck */
+   *  says whether it was struck; nor where the program cuts by turns (Codex): the wrapper's own asks may run longer than the minute, and the cut comes before its word */
   _sayMinuteOver(id) {
-    const its = this._rewindBound?.get(id)?.msgId;
-    if (this._disconnected || this._holed() || (its && !this._messages.some((m) => m && m.id === its))) { this._sayRewindRefusal('unanswered', 'failed'); return; }
+    const bound = this._rewindBound?.get(id), its = bound?.msgId;
+    if (bound?.granularity === 'turn' || this._disconnected || this._holed() || (its && !this._messages.some((m) => m && m.id === its))) { this._sayRewindRefusal('unanswered', 'failed'); return; }
     showToast(t('The rewind did not answer within a minute — nothing has been taken back yet. Messages can be sent again; a new rewind waits until this one answers.'), { type: 'error' });
   }
 
@@ -3050,9 +3050,13 @@ class ChatView {
   /** Every refusal by its name (src/rewind-door.js REWIND_REFUSALS / CLAUDE_REWIND_REASONS — the class words it). */
   _sayRewindRefusal(reason, cls, text, retry = true) {
     const r = String(reason || '');
+    // no wait fills a hole nothing is on its way for; and a page that is behind at its own end a second time was not helped by waiting: it is drawn anew, and says so
+    const again = this._behindSaid; this._behindSaid = r === 'page-behind' && !this._awayFromEnd();
+    const anew = r === 'page-behind' && !!((this._missed && !this._missed.out) || this._seqPoisoned || (again && this._behindSaid && !this._missed));
     const line = this._rewindOffWords(r) ? this._rewindOffWords(r)
+      : anew ? t('This page had missed newer messages, so it is being read again. Look at them, then rewind.')
       : r === 'unanswered' ? t('The rewind was not answered. If messages are still taken back, they are marked here then.')
-      : r === 'ended' ? t('The conversation ended before the rewind was answered. Resume it to see which messages still stand.')
+      : r === 'ended' ? t('The conversation ended before the rewind was answered. To keep the words of the message you pressed, copy them now. Then resume the conversation to see which messages still stand.')
       : r === 'queued' || r === 'commands_queued' ? t('Messages are waiting in the queue — send or remove them first, then rewind.')
       : r === 'compacting' ? t('The conversation is being compacted — rewind when it is done.')
         : r === 'no-target-id' ? t('The agent does not know this message by an id yet — it gets one after VibeSpace restarts or this conversation is resumed; then try again.')
@@ -3075,9 +3079,7 @@ class ChatView {
                     : cls === 'other' ? t('The agent refused the rewind: {text}', { text: String(text || r) })
                       : t('This message cannot be rewound to.');
     showToast(line, { type: 'error' });
-    // no wait fills a hole nothing is on its way for; and a page that is behind at its own end a second time was not helped by waiting
-    const again = this._behindSaid; this._behindSaid = r === 'page-behind' && !this._awayFromEnd();
-    if (r === 'page-behind' && ((this._missed && !this._missed.out) || this._seqPoisoned || (again && this._behindSaid && !this._missed))) this._reorderStale('missed');
+    if (anew) this._reorderStale('missed');
   }
 
   // Fork a new session from a specific assistant message (the chat fork button).
@@ -3208,7 +3210,7 @@ class ChatView {
     if (canFork) items.push({ label: t('Fork from here'), action: () => this._forkFromMessage(msg.uuid, msg) });
     // «Rewind to here» (B-437e): the hover button's gate to the letter (chat-renderers addRewindBtn)
     if (!this._readOnly && rewindPointOf(backendFeatureCaps(backend).checkpoints, msg) && !(typeof this.sessionId === 'string' && this.sessionId.startsWith('sub-'))) {
-      items.push({ label: t('Rewind to here'), ...(this._rewindOff ? { off: this._rewindOffWords(this._rewindOff) } : { action: () => this._rewindFromMessage(msg) }) });
+      items.push({ label: t('Rewind to here'), action: () => this._rewindFromMessage(msg) });   // where this conversation cannot, the press says why, as the button's does
     }
     if (items.length) items.push({ separator: true });
     items.push({ label: t('Message details'), action: () => this._showMsgMeta(msg, x, y) });
@@ -9261,7 +9263,7 @@ class ChatView {
       const modelWords = msg.code === 'model-refused' && msg.reason === 'not-a-model-id' ? t('Model not changed: that is not a model id.') : null;
       // a refused answer's words in the person's language: the hub's sentence is the English of the end it names (B-54e3); one with a reason of its own is said as it came
       const answerWords = msg.settled && answerRefusalWords(msg.settled) === msg.message ? answerRefusalWords(msg.settled, t) : null;
-      this._renderers.appendSystem('✗ ' + (msg.code === 'not-durable' ? t('Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.') : (modelWords || answerWords || (msg.code === 'conversation-moving' ? t('It is being moved to another account — this was not sent to it. Send it again once it runs there.') : null) || msg.message || msg.error || t('Message rejected.'))));   // round 3 (law F): the person's language; r11718 U2: the move's words
+      this._renderers.appendSystem('✗ ' + (msg.code === 'not-durable' ? t('Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.') : (modelWords || answerWords || (msg.code === 'not-a-terminal' ? t('This conversation takes messages, not keys: nothing was sent.') : msg.code === 'conversation-moving' ? t('It is being moved to another account — this was not sent to it. Send it again once it runs there.') : null) || msg.message || msg.error || t('Message rejected.'))));   // round 3 (law F): the person's language; r11718 U2: the move's words
       try { track('event', msg.code === 'input-rejected' ? 'chat-input-rejected' : 'chat-action-refused', this._telemDetail(`${msg.code || 'action'}: ${msg.message || msg.error || ''}`)); } catch {}
       return;
     }

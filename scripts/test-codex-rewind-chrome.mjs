@@ -9,8 +9,8 @@
 //      the empty box; the page read again draws the same
 //   ④ the next message goes on from there, unstruck; while a turn runs the door asks nothing and says what to do first; a page's own bytes for
 //      the agent program (a rewind written by hand) are refused by the hub: the door is the only road
-//   ⑤ a conversation kept in the older form: the press says that it cannot be rewound and asks nothing; on a phone the menu's row is off
-//      (no press) and says why
+//   ⑤ a conversation kept in the older form: the press says that it cannot be rewound and asks nothing; on a phone the press of the menu's row
+//      says the same
 //   ⑦ one that answers after seconds: a message sent meanwhile is refused by name and stays in the box, and goes once the answer is there; the
 //      conversation ended with a press still out: that is said, not «nothing was taken back»
 //   ⑧ VibeSpace's own reminder at the end of an answer (off in the scenes above) is a turn nobody typed: the confirm counts it with the answer it
@@ -86,7 +86,7 @@ const MSG = (words) => `([...${VIEW}._messageList.querySelectorAll('.chat-msg')]
 const DLG = () => `([...document.querySelectorAll('.dialog-footer')].map((f) => f.parentElement).find((d) => d && d.getClientRects().length > 0 && d.innerText.includes(${JSON.stringify(t('Rewind to before this message?'))})) || null)`;
 const BOX = `${VIEW}._container.querySelector('textarea.chat-input')`, toasts = () => ev(`[...document.querySelectorAll('.global-toast')].map((e) => e.textContent).join(' | ')`);
 /** the list as it is drawn: each message's words, a struck one between ~ */
-const drawn = () => ev(`[...${VIEW}._messageList.querySelectorAll('.chat-msg')].filter((e) => e.getClientRects().length > 0 && e._rawMsg && (e._rawMsg.role === 'user' || e._rawMsg.role === 'assistant' || e.classList.contains('chat-msg-rewind-notice'))).map((e) => { const s = e.classList.contains('chat-msg-rewind-notice') ? '[' + e.textContent.trim() + ']' : (e._rawMsg.role === 'assistant' ? 'A: ' : '') + e._rawMsg.content.map((c) => c.text || '').join('').replace('working on: ', ''); return e.classList.contains('chat-msg-rewound') ? '~' + s + '~' : s; })`);
+const drawn = () => ev(`[...${VIEW}._messageList.querySelectorAll('.chat-msg')].filter((e) => e.getClientRects().length > 0 && (e.classList.contains('chat-msg-rewind-notice') || (e._rawMsg && (e._rawMsg.role === 'user' || e._rawMsg.role === 'assistant')))).map((e) => { const s = e.classList.contains('chat-msg-rewind-notice') ? '[' + e.textContent.trim() + ']' : (e._rawMsg.role === 'assistant' ? 'A: ' : '') + e._rawMsg.content.map((c) => c.text || '').join('').replace('working on: ', ''); return e.classList.contains('chat-msg-rewound') ? '~' + s + '~' : s; })`);
 await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
 async function page(width, height, mobile, to) {
   lang = to;
@@ -167,7 +167,7 @@ try {
   ok(came && still === FOUR && !!both, 'the answer comes: what was taken back is struck, and the words in the box stay the ones that were refused', { drawn: await drawn(), still, toasts: await toasts() });
   await ev(`(() => { const b = ${BOX}; b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`); await type(FOUR);
   ok(!!await answered(FOUR) && await same([...slowBack, FOUR, 'A: ' + FOUR]) && asked(SLOW, 'turn/start').length === 3, 'then the message goes', await drawn());
-  const again = await rewind(FOUR), ENDED = t('The conversation ended before the rewind was answered. Resume it to see which messages still stand.'); ws.send(JSON.stringify({ type: 'kill', sessionId: late1 }));
+  const again = await rewind(FOUR), ENDED = t('The conversation ended before the rewind was answered. To keep the words of the message you pressed, copy them now. Then resume the conversation to see which messages still stand.'); ws.send(JSON.stringify({ type: 'kill', sessionId: late1 }));
   const over7 = await until(async () => { const s = await toasts(); return s.includes(ENDED) ? s : null; }, 20000); await shot('ended-en-1280.png');
   ok(again && !!over7 && !over7.includes(t('The conversation changed meanwhile — nothing was taken back. Try again.')), 'the conversation ended with a rewind out: that is said, never that nothing was taken back', { again, miss: press.lastMiss, toasts: await toasts() });
 
@@ -195,8 +195,9 @@ try {
     const row = await until(() => ev(`(() => { const e = [...document.querySelectorAll('.chat-msg-menu > *')].find((x) => x.textContent.includes(${JSON.stringify(t('Rewind to here'))})); if (!e) return null; const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { text: e.textContent, shown: !!hit && e.contains(hit), off: e.getAttribute('aria-disabled') === 'true' || /disabled|\\boff\\b/.test(e.className), cls: e.className }; })()`), 8000);
     return { p, miss: press.lastMiss, row }; };
   const shut = async () => { await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(300); };
-  await page(390, 844, true, 'zh'); await open(old, 'Older one', OLDER); const off = await menuOf(ONE);
-  ok(off.p === true && !!off.row && off.row.shown && off.row.off && off.row.text.includes(t(CANNOT)), 'the older one: the row in the message\'s menu is off and says why', off);
+  await page(390, 844, true, 'zh'); await open(old, 'Older one', OLDER); const row9 = await menuOf(ONE);
+  const p9 = !!row9.row && await press(`([...document.querySelectorAll('.chat-msg-menu > *')].find((x) => x.textContent.includes(${JSON.stringify(t('Rewind to here'))})))`), why9 = await until(async () => { const s = await toasts(); return s.includes(t(CANNOT)) ? s : null; }, 8000);
+  ok(row9.p === true && !!row9.row && row9.row.shown && !row9.row.off && row9.row.text.trim() === t('Rewind to here') && p9 === true && !!why9 && asked(OLDER, 'thread/revert').length === 0, 'the older one: the row in the message\'s menu can be pressed, and the press says why it cannot be rewound; Codex is asked nothing', { row9, p9, miss: press.lastMiss, toasts: await toasts() });
   await shot('older-zh-390.png'); await shut();
   await page(390, 844, true, 'zh'); await open(sid, 'Shop page', MAIN);
   const zhBack = [...on.slice(0, 6), `[${t('↶ Rewound to before your message — {n} messages taken back. Files were not rewound.', { n: 4 })}]`, FOUR, 'A: ' + FOUR], zhSame = !!await until(async () => JSON.stringify((await drawn()).slice(0, zhBack.length)) === JSON.stringify(zhBack), 10000);

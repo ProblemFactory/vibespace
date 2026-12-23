@@ -1774,8 +1774,9 @@ async function injectTaskContextForTurn() {
 }
 
 let nudgeTurnActive = false;
+let takeBacksCount = 0;   // take-backs that went out, ours and those of Codex's own terminal
 async function maybeStopNudge() {
-  const api = process.env.VIBESPACE_API, token = process.env.VIBESPACE_SESSION_TOKEN;
+  const api = process.env.VIBESPACE_API, token = process.env.VIBESPACE_SESSION_TOKEN, before = takeBacksCount;
   if (!api || !token || !meta.threadId) return;
   try {
     const res = await fetch(api + '/api/agent/stop-check', {
@@ -1784,9 +1785,13 @@ async function maybeStopNudge() {
     if (!res.ok) return;
     const d = await res.json();
     if (!d || !d.block || !d.reason) return;
-    nudgeTurnActive = true;
-    log('stop nudge: starting one bookkeeping turn');
-    const id = await startTurn('<vibespace-reminder>' + d.reason + '</vibespace-reminder>');
+    const id = await starting(async () => {
+      // B-437e unit 3b: a take-back went out while the hub was asked, or while this waited: the answer it is about may be gone, and nobody is owed a turn about it
+      if (takeBacksCount !== before) { log('stop nudge dropped: a rewind came meanwhile'); return false; }
+      nudgeTurnActive = true;
+      log('stop nudge: starting one bookkeeping turn');
+      return beginTurn('<vibespace-reminder>' + d.reason + '</vibespace-reminder>', [], '');
+    });
     if (id) record('event_msg', { type: 'reminder_turn', turn_id: id });   // B-437e unit 3b: nobody's message began it, and nothing else in these records says so
   } catch (e) { nudgeTurnActive = false; log('stop nudge skipped: ' + e.message); }
 }
@@ -1907,7 +1912,8 @@ function heldBack(exit = false) {
   for (const r of rows) retractUserRecord(r.msgId, `given back by ${exit ? 'the end' : 'Stop'} before it ran`);
   if (others.length) publishQueue(meta.queue || [], { force: true });   // their bubbles wait no more
   if (own.length) emitTaskEvent('queue_dropped', { ...droppedRecordFor(own, { dropId: `${process.pid}-${++dropSeq}`, turnId: null }), ...(exit ? { by: 'exit' } : {}) });
-  for (const r of others) emitTaskEvent('task_failed', { error: `${r.text.trim().slice(0, 80)} was not run: ${exit ? 'the agent ended' : 'the conversation was stopped'} while it waited for a rewind` });
+  // …in fixed words: the hub reads this record for a usage limit and a sign-in fault, and somebody's text could look like either
+  for (const r of others) emitTaskEvent('task_failed', { error: `${r.from === 'dispatch' ? 'a command from another conversation' : 'an automatic message'} was not run: ${exit ? 'the agent ended' : 'the conversation was stopped'} while it waited for a rewind` });
   if (!exit && !meta.activeTurnId) emitTaskEvent('turn_aborted', { turn_id: null });
 }
 /** a turn begun with another conversation's message → the id its record bears: the turn it went into is said of it as of a person's */
@@ -2323,7 +2329,7 @@ async function takeRevertFrame(msg) {
     if (waiting !== 0) return answer({ refused: waiting ? 'queued' : 'queue-unread' });
     if ((why = held())) return answer({ refused: why });
     record('event_msg', { type: 'rewind_out', request_id: requestId, before_turn_id: before, at: Date.now() });
-    mine.sent = true;
+    mine.sent = true; takeBacksCount++;
     const last = turnBegunLast, at = Date.now();   // none runs now: what begins from here on (a goal's next turn) begins once the program has cut
     let reply;
     try { reply = await request('thread/revert', { threadId: meta.threadId, beforeTurnId: before }, REVERT_ANSWER_MS); } catch (e) {
@@ -2345,6 +2351,7 @@ const noFurther = (last, at) => (last ? { through_turn_id: last } : { since_at: 
 function noteReverted() {
   if (revertOut && revertOut.sent && !revertOut.told) { revertOut.told = true; return; }
   if (Date.now() < revertTellBy) { revertTellBy = 0; return; }
+  takeBacksCount++;
   sayStanding(false);
 }
 /** …and says no more than that some turns went: the program's own list (the newest first) says which stand. Written as `thread_reverted`
