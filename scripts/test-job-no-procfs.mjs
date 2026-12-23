@@ -222,7 +222,10 @@ async function hubScene(tag, wrapperText) {
   const out = { stamp: wa.stamp };
   try {
     jm.init();
-    out.adopted = await until(() => logs.some((l) => l.includes(`adopted ${idA}`)), 4000);
+    // the boot's verdict ends the wait, either way (row B-7e49): a job it left «unverified» is adopted by nothing after — the one line that says «adopted» is
+    // src/jobs.js _bootAdoptOne's, whose first line leaves for any state but up / starting / awaiting-user
+    const saysAdopted = () => logs.some((l) => l.includes(`adopted ${idA}`));
+    await until(() => saysAdopted() || (jm.jobs.get(idA) || {}).state === 'unverified', 4000); out.adopted = saysAdopted();
     out.bootAsksP = asksOf(wa.w.pid);   // r12779 B2: the wrapper's own ask alone — the boot read A's start from the one listing
     const A = jm.jobs.get(idA); out.bootState = A ? A.state : null;
     jm.jobs.set(idB, rec(idB)); const B = jm.jobs.get(idB);   // a run of this hub's own life

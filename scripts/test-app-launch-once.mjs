@@ -82,14 +82,16 @@ const HELPER = script('helper-app', `(trap '' TERM; exec sleep 600) &\necho $! >
 const CHROME = script('google-chrome-stable', `printf '%s\\n' "$@" > "${root}/chrome-argv"\nexec sleep 600`);
 const FAKE_DISPLAY = ':4093'; // nothing listens there; no X call reaches it (the fakes below answer for X)
 const kids = [];
+/** the fake display with a count of its own: what ONE keeper started, so keepers run side by side (row B-7e49) */
+const counted = () => { const mine = []; return { mine, display: { ...fakeDisplay, RECIPES: Object.freeze({ 'fake-x': (ctx) => fakeDisplay.RECIPES['fake-x'](ctx, mine) }) } }; };
 const fakeDisplay = {
   ...D,
   xFilesRoot: root,   // r7369 (lane bl-windows): the teardown's display-files judgement looks in this suite's scratch, never the shared /tmp
   hostFacts: async () => ({ hostId: null, bins: { fakex: '/bin/true' }, xpra: null, browsers: {}, office: { exec: null, path: null, program: null, confinement: null, modules: null }, at: Date.now() }),
   RECIPES: Object.freeze({
-    'fake-x': async (ctx) => {
+    'fake-x': async (ctx, mine = null) => {
       const c = await D.spawnDetached('sleep', ['600'], { env: ctx.base, logFd: ctx.logFd, name: 'fake-x' }).spawned;
-      kids.push(c.pid);
+      kids.push(c.pid); if (mine) mine.push(c.pid);
       ctx.onPart('x', c, { display: FAKE_DISPLAY, port: 1, alsoServer: true });
       return { display: FAKE_DISPLAY, port: 1, shared: false, wm: false };
     },
@@ -322,8 +324,8 @@ await leg('⑨', async () => {
     const named = [];
     let release = null;
     const W = { dirty: (f, o) => { named.push(o && o.name); }, durable: stopDuringWait ? () => new Promise((r) => { release = r; }) : async () => false, flushSync: () => ({ written: [], left: [] }), pending: () => true };
-    const ds = mod.install({ dataDir: path.join(root, `ds-${tag}`), env, display: fakeDisplay, backends: BACKENDS, registryRows: [ROWS[0]], log, now, tickMs: 3600e3, apps: noApps, writer: W });
-    const before = kids.length;
+    const { mine, display } = counted();
+    const ds = mod.install({ dataDir: path.join(root, `ds-${tag}`), env, display, backends: BACKENDS, registryRows: [ROWS[0]], log, now, tickMs: 3600e3, apps: noApps, writer: W });
     let err = null, id = null, state = null;
     const p = ds.launch({ appId: 'single' }, {}).then((v) => { id = v && v.id; state = v && v.state; }, (e) => { err = e && e.code; });
     if (stopDuringWait) {   // a Stop pressed while the record lands: the record is listed, its launch waits on the writer
@@ -334,27 +336,25 @@ await leg('⑨', async () => {
     }
     await p;
     // a spawn comes from the bring-up after the launch's answer: waited for (bounded), never a bare sleep
-    await until(() => kids.length > before, 1500);
-    const out = { err, state, spawned: kids.length - before, records: Object.keys(ds._store().apps).length, named: [...new Set(named)] };
+    await until(() => mine.length > 0, 1500);
+    const out = { err, state, spawned: mine.length, records: Object.keys(ds._store().apps).length, named: [...new Set(named)] };
     if (id) { try { await ds.stop(id, { why: 'user', force: true }); } catch { /* the finally kills the kids */ } }
     ds.shutdown();
     return out;
   };
-  const r = await run(DS, 'land-refused');
-  ok(r.err === 'desktop_apps_not_on_disk' && r.spawned === 0 && r.records === 0 && verdictOf(r.named.includes('desktop-apps.write')), '⑨ a launch whose record the writer has NOT landed is refused BY NAME — nothing spawned, the record removed (it went to the store writer, never written at the call)', r);
   const MX = mutantCopies('alo-land', repo).load('src/desktop-serve.js', anchored(DSRC, LAND_A, '    /* MUTANT: the parts spawn before the record lands */\n', 'alo-no-land'), 'alo-no-land');
-  const x = await run(MX, 'land-cut');
-  ok(!x.err && x.spawned >= 1, 'CONTROL (the wait cut, in a copy): the part SPAWNS for a record the disk does not hold — an orphan at a crash (red)', x);
   // 主开发's read wf_3c7fc92a-819: a Stop pressed WHILE the record lands — the launch never starts the parts of an ended record
   const ENDED_A = "    if (!(await landedBeforeSpawn())) refuseUnlanded(id, 'opening an app');\n    if (!M.isLiveState(rec.state) || stopping.has(id)) return view(rec);";
   ok(DSRC.split(ENDED_A).length === 2, 'control setup: the launch tests its record\'s state after the wait (found once)');
-  const sw = await run(DS, 'stop-during-wait', { stopDuringWait: true });
-  ok(!sw.err && sw.spawned === 0 && sw.state !== 'starting', '⑨ a Stop pressed while the launch waits for its record to land: NOTHING is spawned for the ended record', sw);
   // B-34bc: bringUp's first await (the window's start environment) asks the same question before anything starts — the copy
   // cuts BOTH, so this control still says what the launch's own check stops
   const START_A = '      const start = await (display.appStartEnv || displayFacts.appStartEnv)(base, { bins: f.bins });\n      if (gone()) return;\n';
   const MS = mutantCopies('alo-ended', repo).load('src/desktop-serve.js', anchored(anchored(DSRC, ENDED_A, "    if (!(await landedBeforeSpawn())) refuseUnlanded(id, 'opening an app');\n    /* MUTANT: the state is not tested after the wait */", 'alo-no-ended-check'), START_A, '      const start = await (display.appStartEnv || displayFacts.appStartEnv)(base, { bins: f.bins });\n      /* MUTANT: nor after the start environment */\n', 'alo-no-ended-check'), 'alo-no-ended-check');
-  const swx = await run(MS, 'stop-during-wait-red', { stopDuringWait: true });
+  // each keeper its own record file, writer and count: side by side, so what must start nothing is watched for once (row B-7e49)
+  const [r, x, sw, swx] = await Promise.all([run(DS, 'land-refused'), run(MX, 'land-cut'), run(DS, 'stop-during-wait', { stopDuringWait: true }), run(MS, 'stop-during-wait-red', { stopDuringWait: true })]);
+  ok(r.err === 'desktop_apps_not_on_disk' && r.spawned === 0 && r.records === 0 && verdictOf(r.named.includes('desktop-apps.write')), '⑨ a launch whose record the writer has NOT landed is refused BY NAME — nothing spawned, the record removed (it went to the store writer, never written at the call)', r);
+  ok(!x.err && x.spawned >= 1, 'CONTROL (the wait cut, in a copy): the part SPAWNS for a record the disk does not hold — an orphan at a crash (red)', x);
+  ok(!sw.err && sw.spawned === 0 && sw.state !== 'starting', '⑨ a Stop pressed while the launch waits for its record to land: NOTHING is spawned for the ended record', sw);
   ok(swx.spawned >= 1, 'CONTROL (the state check cut, in a copy): the parts of an ENDED record are spawned (then reaped) — red', swx);
   // the two other launch roads hold the same line BETWEEN their record's commit and their bring-up (a RemoteApp, a browser's display)
   const roadPinned = (src, fn, label) => {
@@ -383,30 +383,28 @@ await leg('⑩', async () => {
     const dataDir = path.join(root, `ds-${tag}`); fs.mkdirSync(dataDir, { recursive: true });
     const F = path.join(dataDir, 'desktop-apps.json'); fs.writeFileSync(F, JSON.stringify({ apps: {} }));
     let openGate = null; const parked = new Promise((r) => { openGate = r; });
-    let adoptionAsked = false;
-    const disp = { ...fakeDisplay, hostFacts: async (o) => { if (o && o.fresh) { adoptionAsked = true; await parked; } return fakeDisplay.hostFacts(o); } };   // only the adoption asks fresh
+    let adoptionAsked = false; const { mine, display } = counted();
+    const disp = { ...display, hostFacts: async (o) => { if (o && o.fresh) { adoptionAsked = true; await parked; } return fakeDisplay.hostFacts(o); } };   // only the adoption asks fresh
     const W = { dirty() { }, durable: async () => true, flushSync: () => ({ written: [], left: [] }), pending: () => false };
     const rf = fs.readFileSync;
     fs.readFileSync = function (f, ...a) { if (String(f) === F) throw Object.assign(new Error('EIO: a stand-in i/o error'), { code: 'EIO' }); return rf.call(this, f, ...a); };
     let ds; try { ds = mod.install({ dataDir, env, display: disp, backends: BACKENDS, registryRows: [STAY_ROW], log, now, tickMs: 3600e3, apps: noApps, writer: W, unreadRetry: { firstMs: 15, maxMs: 30 } }); } finally { fs.readFileSync = rf; }
     const held0 = ds.held();
     await until(() => !ds.held() && adoptionAsked, 5000);   // lifted; the adoption parked at its first await
-    const before = kids.length;
     let v = null, err = null;
     try { v = await ds.launch({ appId: 'stay' }, {}); } catch (e) { err = e && e.code; }
-    await until(() => kids.length > before, 3000);
+    await until(() => mine.length > 0, 3000);
     openGate();   // the adoption goes on and looks at its list
     await sleep(400);
     const rec = (v && ds._store().apps[v.id]) || {};
-    const out = { held0, lifted: !ds.held(), err, state: rec.state || null, spawned: kids.length - before, lastError: rec.lastError || null };
+    const out = { held0, lifted: !ds.held(), err, state: rec.state || null, spawned: mine.length, lastError: rec.lastError || null };
     if (v) { try { await ds.stop(v.id, { why: 'user', force: true }); } catch { /* the finally kills the kids */ } }
     ds.shutdown();
     return out;
   };
-  const r = await run(DS, 'lift-launch');
-  ok(gateOf(r.held0) && gateOf(r.lifted) && !r.err && r.spawned >= 1 && (r.state === 'launching' || r.state === 'ready'), '⑩ a launch made between the lift and the adoption\'s first look is THIS life\'s: neither torn down nor marked failed — it starts', r);
   const MX = mutantCopies('alo-prior', repo).load('src/desktop-serve.js', anchored(DSRC, PRIOR_A, '      /* MUTANT: the adoption judges every live record */\n', 'alo-no-prior'), 'alo-no-prior');
-  const x = await run(MX, 'lift-launch-red');
+  const [r, x] = await Promise.all([run(DS, 'lift-launch'), run(MX, 'lift-launch-red')]);   // nothing shared: the placed read is put back before either waits
+  ok(gateOf(r.held0) && gateOf(r.lifted) && !r.err && r.spawned >= 1 && (r.state === 'launching' || r.state === 'ready'), '⑩ a launch made between the lift and the adoption\'s first look is THIS life\'s: neither torn down nor marked failed — it starts', r);
   ok(gateOf(x.lifted) && (x.state === 'failed' || x.state === 'exited'), 'CONTROL (the adoption\'s own list cut, in a copy): the person\'s new launch is judged a dead hub\'s leftover and ended (red)', x);
 });
 await leg('⑪', async () => {
