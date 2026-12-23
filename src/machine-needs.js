@@ -70,6 +70,9 @@ const NEEDS = Object.freeze([
   // that machine's shell again (a «none» is never kept)
   { id: 'agent-cli-remote', need: 'the agent\'s CLI on a paired machine, on the PATH its own login shell reads', platforms: ['linux', 'darwin'], kind: 'a',
     match: /^Nothing was started\. The \{shell\} of \{machine\} .*has no \{cli\} program on its PATH\.$/, door: { present: { marker: /footer\.append\(docs, manage\)/, surfaces: ['src/lib/cli-missing-dialog.js'] } } },
+  // row B-fb3d (主开发 r16484 / r16515): why a paired machine's terminal is over, on its closing message (src/lib/stopped-why.js heldOverText)
+  { id: 'dtach', need: 'dtach on a paired machine — it keeps a terminal\'s program running while the connection is lost', platforms: ['linux', 'darwin'], kind: 'b',
+    match: /that machine has no dtach\./, door: { none: 'the ruled road (src/dtach-fact.js: VibeSpace installs no program of another maker there): the machine\'s own row in Machines shows the command for its package manager with Copy, and a terminal opened there says it in its first line; a terminal that is over cannot be kept any more, so its message says what helps the next one' } },
   { id: 'agent-browser', need: 'agent-browser and its Chrome on a paired machine', platforms: ['win32', 'darwin', 'linux'], kind: 'a',
     match: /agent-browser is not installed on|has no Chrome for agent-browser/, door: { none: 'the ruled road (src/browser-serve.js «never an installer: the user runs the step»): the machine\'s own one command is shown with Copy, and the machine\'s next start of a browser reads it again' } }, // B-bd27 X3
   { id: 'engine-kernel', need: 'a browser engine plugin\'s kernel on the hub machine', platforms: ['linux', 'darwin', 'win32'], kind: 'a',
