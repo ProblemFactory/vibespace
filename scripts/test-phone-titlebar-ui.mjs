@@ -210,6 +210,8 @@ else await (async () => {
   const longPress = async (sel, holdMs = 700) => { const p = await centre(sel); if (!p) return false; await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [p] }); await sleep(holdMs); await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(300); return true; };
   const shot = async (name) => { if (!SHOTS) return; try { const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.result.data, 'base64')); } catch (e) { console.log(`    (shot ${name}: ${e.message})`); } };
   const settle = () => evalJs('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => r(true), 60))))');
+  /** the bar at rest: its parts, their places and their words read the same twice, two frames of the page apart (what moves it re-fits it in the next frame) */
+  const barStill = (what) => came(`the bar at rest, ${what}`, `(async () => { const read = () => JSON.stringify([...document.getElementById('mobile-nav').children].map((e) => { const b = e.getBoundingClientRect(); return [e.id, e.className, e.textContent, b.left, b.top, b.width, b.height]; })), a = read(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0)))); return a === read(); })()`, 3000);
 
   /** The scene on the page: THREE desktops, the second active and named «工作» (the chip's badge «2» — its PLACE, r3), the ring at
    *  `ring`, one files window titled `title`. */
@@ -219,15 +221,14 @@ else await (async () => {
       if (dm) { while (dm.desktops.length < 3) dm.createDesktop(); const d2 = dm.desktops[1]; if (d2.name !== '工作') dm.renameDesktop(d2.id, '工作'); if (dm.activeDesktopId !== d2.id) await app._mobileNav?.switchDesktop?.(d2.id); }
       for (const id of [...app.wm.windows.keys()]) app.wm.requestClose(id);
       return true; })()`);
-    await sleep(500);
+    await came('the second desktop, empty', `app.wm.windows.size === 0 && (!app.desktopManager || app.desktopManager.activeDesktopId === app.desktopManager.desktops[1].id)`, 5000);
     await evalJs(`(() => { const w = app.openFileExplorer(); return !!w; })()`);
-    // the explorer names its window after its folder once the listing lands — the conversation's name goes on after that
-    await came(`the files window of «${title}» with its list`, `[...app.wm.windows.values()].some((w) => w.type === 'files' && w._explorer?.currentPath && w.element.querySelectorAll('.file-item').length > 0)`, 10000);
-    await sleep(400);
+    // the explorer names its window after its folder in the turn its list is drawn in — the conversation's name goes on after that
+    await came(`the files window of «${title}» with its list`, `[...app.wm.windows.values()].some((w) => w.type === 'files' && w._explorer?.currentPath && w.title.endsWith(w._explorer.currentPath.split('/').pop().slice(-39)) && w.element.querySelectorAll('.file-item').length > 0)`, 10000);
     await evalJs(`(() => { const w = [...app.wm.windows.values()].find((x) => x.type === 'files'); app.wm.setTitle(w.id, ${JSON.stringify(title)}); app.goToWinId?.(w.id); app._updateMobileNavTitle(); return true; })()`);
     await setRing(ring);
     await came(`the bar's title «${title}»`, `document.getElementById('mobile-nav-title').textContent.startsWith(${JSON.stringify(title)})`, 5000);
-    await sleep(300); await settle();
+    await barStill(`«${title}» on it`); await settle();
   };
   /** the ring drawn by the poll's own chip markup (usage-meter.js — the scratch hub holds no quota reading) */
   const setRing = (pct) => evalJs(`(() => { const c = document.getElementById('mobile-nav-usage'); const deg = Math.round(${pct} * 3.6); c.innerHTML = '<div class="usage-pie usage-donut" style="background:conic-gradient(var(--yellow) ' + deg + 'deg, var(--bg-input) ' + deg + 'deg)"><span class="usage-donut-label">${pct}</span></div>'; c.classList.remove('hidden'); return true; })()`);
