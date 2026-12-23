@@ -6500,6 +6500,7 @@ export default {
   "{n} dropped, {sent} of them may have been delivered already (from: {jobs}). The {cap} still waiting reach the agent with its next turn; the Background Work panel lists them.": "丢弃 {n} 条，其中 {sent} 条可能已经送达过（来自：{jobs}）。仍在等的 {cap} 条会在 agent 的下一轮送达；后台任务面板列出了它们。",
   "Background Work notices are waiting — this conversation was not running when they came": "有后台任务通知在等 — 它们到达时这个对话没有在运行",
   "VibeSpace hands over what it has not sent yet as soon as the conversation runs again — or open the conversation and send anything: everything that waits rides your message. The Background Work panel lists them.": "对话一旦重新运行，VibeSpace 就会把还没发送过的交给 agent — 也可以打开这个对话随便发一句：在等的会全部随你的消息一起送达。后台任务面板列出了它们。",
+  "VibeSpace hands them to the agent as soon as the conversation runs again — or open the conversation and send anything: they ride your message. The Background Work panel lists them.": "对话一旦重新运行，VibeSpace 就会把它们交给 agent — 也可以打开这个对话随便发一句：它们会随你的消息一起送达。后台任务面板列出了它们。",   // the words a hub up to 2.369.454 STORED with its item (foryou-actions STORED_WORDS_LEGACY)
   "A notice that was sent once and got no answer is not sent again by itself: it goes with your next message.": "发送过一次但没有收到回复的通知不会自动再发：它会随你的下一条消息一起送达。",
   "Reply with \"{label}\"": "用「{label}」回复",
   "For you · reply to #{id}": "待你处理 · 回复 #{id}",

@@ -347,6 +347,9 @@ const AGENT_UPDATE_PRESS_WORDS = Object.freeze({
 // list is not kept by hand: test-needs-doors ⑩ reads every producer's stored words in this tree and in the last release (git) — a
 // release-stored sentence keeps its rows or is named here.
 const STORED_WORDS_LEGACY = Object.freeze({
+  // B-574d (主开发 r16128): the item of the notices that wait for a conversation took new words (one that was sent and got no answer is not sent
+  // again by itself); the line stored on the items a hub up to 2.369.454 filed stays drawable, its zh / ja rows kept
+  'stash-kept-hands-over': Object.freeze({ left: '2.369.456', filedBy: 'src/server/jobs-wiring.js', key: 'VibeSpace hands them to the agent as soon as the conversation runs again — or open the conversation and send anything: they ride your message. The Background Work panel lists them.' }),
   // device-update unit 3 — THE OWNER's FORM A (主开发 r14914): the machine's «could not update» item took its new words (one item a
   // machine, the last try's cause, its next try, «Try once more»); the old title and its two lines stored on items a hub up to the release this
   // tree was cut from filed stay drawable — their zh / ja rows kept. `left` names that release (THE LAW OF `left`: the last that stored

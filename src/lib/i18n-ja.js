@@ -6499,6 +6499,7 @@ export default {
   "{n} dropped, {sent} of them may have been delivered already (from: {jobs}). The {cap} still waiting reach the agent with its next turn; the Background Work panel lists them.": "{n} 件を破棄しました。うち {sent} 件はすでに届いている可能性があります（送信元：{jobs}）。待っている {cap} 件はエージェントの次のターンで届きます。バックグラウンド作業パネルに一覧があります。",
   "Background Work notices are waiting — this conversation was not running when they came": "バックグラウンド作業の通知が待っています — 届いたときこの会話は動いていませんでした",
   "VibeSpace hands over what it has not sent yet as soon as the conversation runs again — or open the conversation and send anything: everything that waits rides your message. The Background Work panel lists them.": "会話がふたたび動き出したら、まだ送っていないものを VibeSpace がエージェントに渡します — 会話を開いて何か送れば、待っているものはすべてそのメッセージと一緒に届きます。バックグラウンド作業パネルに一覧があります。",
+  "VibeSpace hands them to the agent as soon as the conversation runs again — or open the conversation and send anything: they ride your message. The Background Work panel lists them.": "会話がふたたび動き出したら VibeSpace がエージェントに渡します — 会話を開いて何か送れば、そのメッセージと一緒に届きます。バックグラウンド作業パネルに一覧があります。",   // the words a hub up to 2.369.454 STORED with its item (foryou-actions STORED_WORDS_LEGACY)
   "A notice that was sent once and got no answer is not sent again by itself: it goes with your next message.": "一度送って応答がなかった通知は自動では再送されません。次のメッセージと一緒に届きます。",
   "Reply with \"{label}\"": "「{label}」で返信",
   "For you · reply to #{id}": "あなた宛て · #{id} への返信",
