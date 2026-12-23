@@ -29,11 +29,14 @@
 //   ⑮ dropRun() drops every copy's memo (the hand-off for a write no wrapper sees).
 //   ⑯ EVERY SITE THAT ASSIGNS A FUNCTION OF fs, found by parse, is rowed with what its undo does (a new site is red, a planted
 //      control counts); after each row's install and undo, run in a fresh process, a watched write still drops the memo.
-//   ⑰–㉒ READ AHEAD (B-54e3, 主开发 r15710): a round that begins of itself has its files read OFF the loop right before it decides
-//      (run-reads lane()): ⑰ a later round asks nothing on the loop and places every conversation as the synchronous pass does ·
-//      ⑱ the pool's own 30-second pass and an owed kick; a kick every gate holds reads nothing · ⑲ the same answers and errors as
-//      the synchronous asks · ⑳ a write of this process during the read · ㉑ a disk that does not answer: the round is left out ·
-//      ㉒ a file no round asked before, and a round that throws. Each with its red copy.
+//   ⑰–㉔ READ AHEAD (B-54e3, 主开发 r15710 / r15997): a round that begins of itself has its files read OFF the loop right before it
+//      decides (run-reads lane()): ⑰ a later round asks nothing on the loop and places every conversation as the synchronous pass
+//      does · ⑱ the pool's own 30-second pass, an owed kick and the ledger's warm end; a kick every gate holds reads nothing and
+//      reaches the gates · ⑲ the same answers and errors as the synchronous asks · ⑳ a write of this process during the read ·
+//      ㉑ a disk that does not answer: the round is left out · ㉒ a file no round asked before, a round that throws, the age of what
+//      a first round reads · ㉓ a kicked round left out: what a kick owes beside the pools is done, the next ask decides · ㉔ an owed
+//      ask made while a kicked round reads. Each number has its red copy; no leg holds the bound of what is remembered (ASKED_MOST)
+//      nor that a round left out keeps no text (nothing outside the helper sees either).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -118,7 +121,7 @@ function countRun(root, fn) {
 const kindsSaid = (r) => Object.entries(r.kindTotals).map(([k, v]) => `${k} ${v}`).join(' · ') || 'none';
 
 // ── THE STAND-IN POOL: S conversations with their own links over M members (invented names, fake tokens built here) ──
-function world({ S, M, mods = { AccountManager, engMod } }) {
+function world({ S, M, mods = { AccountManager, engMod }, ledger = null, todos = null, triesHeld = false }) {
   const root = tmpdir('vs-pool-reads-');
   const dataDir = path.join(root, 'data');
   const am = new mods.AccountManager({ dataDir });
@@ -136,13 +139,14 @@ function world({ S, M, mods = { AccountManager, engMod } }) {
   const nowS = Math.floor(Date.now() / 1000);
   ids.forEach((id, i) => fs.writeFileSync(path.join(cacheDir, id + '.json'), JSON.stringify({ fetchedAt: Date.now() - 60e3, source: 'on-demand', fiveHour: { utilization: 0.1 + 0.05 * (i % 5), resetsAt: nowS + 3600 }, sevenDay: { utilization: 0.2, resetsAt: nowS + 3 * 86400 } })));
   const sessions = new Map();
+  if (triesHeld) fs.mkdirSync(path.join(dataDir, 'reset-credit-tries.json'));   // a folder in the attempts file's place: held at the start, read again at each round
   const app = { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} };
   const eng = mods.engMod.create({
     app, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions,
     wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice() { },
-    serverSetting: () => undefined, getAccounts: () => am, getHosts: () => null, getUsageHistory: () => null,
+    serverSetting: () => undefined, getAccounts: () => am, getHosts: () => null, getUsageHistory: () => ledger,
     recordUsageAttribution() { }, adapterRegistry: { get() { return null; } },
-    getAutoResume: () => null, getQuotaProbe: () => null, getUserTodos: () => null,
+    getAutoResume: () => null, getQuotaProbe: () => null, getUserTodos: todos || (() => null),
   });
   for (let k = 0; k < S; k++) {
     const sid = 'conv-' + k;
@@ -861,34 +865,51 @@ console.log('⑰ A ROUND\'S FILES ARE READ OFF THE LOOP — the second round of 
   ok(r.ran === true && JSON.stringify(placed(byRound)) === JSON.stringify(placed(bySync)) && JSON.stringify(placed(bySync)) !== JSON.stringify(before), 'a member at its limit: the round moves the same conversations to the same members as the synchronous pass does', { before, sync: placed(bySync), round: placed(byRound) });
 }
 
-console.log('⑱ THE POOL\'S OWN ROUNDS: the 30-second pass and an owed kick ask nothing on the loop once they have run; a kick every gate holds reads no file at all');
-{
-  const w = world({ S: 6, M: 3 }), E = w.eng;
-  /** the asks on the loop and the asks off it, over the whole of `fn` (turns of the loop in it) */
-  const over = async (fn) => {
-    const real = {}; let off = 0;
-    for (const k of ['readFile', 'readlink', 'stat', 'readdir', 'open']) { real[k] = fs.promises[k]; fs.promises[k] = function (p, ...r) { if (typeof p === 'string' && path.resolve(p).startsWith(w.root + path.sep)) off++; return real[k].call(this, p, ...r); }; }
-    counting = { root: w.root, epoch: 0, by: new Map(), writes: [] };
-    const o = console.log, wa = console.warn; console.log = console.warn = () => { };
-    try { await fn(); } finally { console.log = o; console.warn = wa; Object.assign(fs.promises, real); }
-    const c = counting; counting = null;
-    const rows = [...c.by].map(([k, m]) => [path.relative(w.root, k.slice(k.indexOf('\0') + 1)), [...m].map(([q, n]) => q + '×' + n).join('+')]);
-    return { on: rows.length, off, rows: rows.slice(0, 8) };
-  };
-  const fresh = () => { E._poolAutoLast.clear(); E._poolEvalAt.clear(); };
-  const passes = []; for (let i = 0; i < 3; i++) { fresh(); passes.push(await over(() => E._poolPass())); }
-  ok(passes[2].on === 0 && passes[2].off > 0 && E._poolEvalAt.get(w.P) > 0, `the 30-second pass: ${passes.map((p) => `${p.on} asks on the loop / ${p.off} off it`).join(' → ')}, and it decided the pool`, passes[2].rows);
-  const kick = async (o) => { E.kickPoolEval(o); await turn(); await turn(); await E._poolRoundsSettled(); };
-  fresh(); const owed = await over(() => kick({ kick: false }));
-  ok(owed.on === 0 && owed.off > 0 && E._poolEvalAt.get(w.P) > 0, `an owed kick after those passes: ${owed.on} asks on the loop, ${owed.off} off it, and it decided the pool`, owed.rows);
-  const held = await over(() => kick());   // that evaluation shut the kicks' gate
-  ok(held.on === 0 && held.off === 0, `a kick that every pool's gate holds asks for no file, on the loop or off it (${held.on} / ${held.off})`, held.rows);
+console.log('⑱ THE POOL\'S OWN ROUNDS: the 30-second pass, an owed kick and the ledger\'s warm end ask nothing on the loop once a round has run; a kick every gate holds reads no file at all and reaches the gates');
+/** a copy of the engine with the named edits, one after another */
+const engCopy = (edits, tag) => { const F = 'src/server/usage-pool-engine.js', most = edits.slice(0, -1).reduce((s, [a, b]) => editAnchor(s, a, b, F), ENG_SRC); return { AccountManager, engMod: require(copyOf(F, most, ...edits[edits.length - 1], tag)) }; };
+/** the asks on the loop and the asks off it, over the whole of `fn` (turns of the loop in it) */
+const over = async (w, fn) => {
+  const real = {}; let off = 0;
+  for (const k of ['readFile', 'readlink', 'stat', 'readdir', 'open']) { real[k] = fs.promises[k]; fs.promises[k] = function (p, ...r) { if (typeof p === 'string' && path.resolve(p).startsWith(w.root + path.sep)) off++; return real[k].call(this, p, ...r); }; }
+  counting = { root: w.root, epoch: 0, by: new Map(), writes: [] };
+  const o = console.log, wa = console.warn; console.log = console.warn = () => { };
+  try { await fn(); } finally { console.log = o; console.warn = wa; Object.assign(fs.promises, real); }
+  const c = counting; counting = null;
+  const rows = [...c.by].map(([k, m]) => [path.relative(w.root, k.slice(k.indexOf('\0') + 1)), [...m].map(([q, n]) => q + '×' + n).join('+')]);
+  return { on: rows.length, off, rows: rows.slice(0, 8) };
+};
+const fresh = (E) => { E._poolAutoLast.clear(); E._poolEvalAt.clear(); };
+/** a kick of the pools and its round, to the end */
+const kicked = async (E, o) => { quiet(() => E.kickPoolEval(o)); await turn(); await turn(); await E._poolRoundsSettled(); await turn(); };
+const ownRounds = async (mods) => {
+  let loading = null, warm = null; const whenWarm = new Promise((res) => { warm = res; });
+  const w = world({ S: 6, M: 3, ledger: { ledgerLoading: () => loading, whenWarm: () => whenWarm }, ...(mods ? { mods } : {}) }), E = w.eng, decided = () => E._poolEvalAt.get(w.P) > 0;
+  const passes = []; for (let i = 0; i < 3; i++) { fresh(E); passes.push(await over(w, () => E._poolPass())); }
+  const passed = decided();
+  fresh(E); const owed = { ...await over(w, () => kicked(E, { kick: false })), decided: decided() };
+  const g0 = E._poolGateHeld.get(w.P) || 0, held = await over(w, () => kicked(E));   // that evaluation shut the kicks' gate
+  const gates = { held: (E._poolGateHeld.get(w.P) || 0) - g0, again: E._poolKickTrail.has(w.P) };
   for (const t of E._poolKickTrail.values()) clearTimeout(t); E._poolKickTrail.clear();
+  fresh(E); loading = { bytesLeft: 1 }; quiet(() => E.maybePoolAutoSwitchForPool(w.P)); const early = decided();   // the ledger still loads: skipped, decided at the warm's end
+  const end = { ...await over(w, async () => { loading = null; warm(); for (let i = 0; i < 3; i++) await turn(); await E._poolRoundsSettled(); }), early, decided: decided() };
+  return { passes, passed, owed, held, gates, end };
+};
+{
+  const r = await ownRounds(), last = r.passes[2];
+  ok(last.on === 0 && last.off > 0 && r.passed === true, `the 30-second pass: ${r.passes.map((p) => `${p.on} asks on the loop / ${p.off} off it`).join(' → ')}, and it decided the pool`, last.rows);
+  ok(r.owed.on === 0 && r.owed.off > 0 && r.owed.decided === true, `an owed kick after those passes: ${r.owed.on} asks on the loop, ${r.owed.off} off it, and it decided the pool`, r.owed.rows);
+  ok(r.held.on === 0 && r.held.off === 0 && r.gates.held === 1 && r.gates.again === true, `a kick that every pool's gate holds asks for no file, on the loop or off it (${r.held.on} / ${r.held.off}), and the gates had it: counted once, its one re-run armed`, { ...r.gates, rows: r.held.rows });
+  ok(r.end.early === false && r.end.on === 0 && r.end.off > 0 && r.end.decided === true, `the ledger's warm end, after a decision its loading skipped: ${r.end.on} asks on the loop, ${r.end.off} off it, and it decided the pool`, r.end);
+  const d = await ownRounds(engCopy([['const p = poolReads.ahead(fn).catch(', 'const p = Promise.resolve().then(() => ({ ran: true, value: fn() })).catch(']], 'rounds-direct'));
+  ok(d.passes[2].on > 0 && d.owed.on > 0 && d.end.on > 0 && d.passed === true && d.owed.decided === true, `RED CONTROL: an engine whose rounds decide with nothing read ahead asks on the loop in its pass, its owed kick and at the warm's end (${d.passes[2].on} / ${d.owed.on} / ${d.end.on})`, { pass: d.passes[2], owed: d.owed, end: d.end });
+  const e = await ownRounds(engCopy([['  onWhole: () => { poolRound(() => { for (', '  onWhole: () => { ((f) => f())(() => { for (']], 'warm-end-direct'));
+  ok(e.end.on > 0 && e.end.decided === true && e.owed.on === 0, `RED CONTROL: an engine that decides at the ledger's warm end by itself asks its files on the loop (${e.end.on} asks)`, e.end);
 }
 
 console.log('⑲ THE SAME ANSWERS AND THE SAME ERRORS as the synchronous ask, kind by kind');
-{
-  const A = aheadWorld(), { rr } = A, none = path.join(A.flat, 'none.json'), shut = path.join(A.flat, 'shut.json');
+const kindsOf = async (A) => {
+  const { rr } = A, none = path.join(A.flat, 'none.json'), shut = path.join(A.flat, 'shut.json');
   fs.writeFileSync(shut, 'shut'); fs.chmodSync(shut, 0);
   const root = typeof process.getuid === 'function' && process.getuid() === 0;   // root reads a shut file: both roads then answer its text
   const QS = [['readText', A.a], ['readText', none], ['readText', A.subs], ['readText', shut], ['readlink', A.link], ['readlink', A.a], ['readlink', none], ['stat', A.b], ['stat', none], ['readdir', A.flat], ['readdir', none], ['readdir', A.a], ['facts', A.cred], ['facts', none], ['facts', A.subs], ['facts', shut]];
@@ -897,8 +918,14 @@ console.log('⑲ THE SAME ANSWERS AND THE SAME ERRORS as the synchronous ask, ki
   await turn(); let ahead = null, c = null;
   const r = await rr.lane('kinds', { log() { } }).ahead(() => { c = countRun(A.root, () => { ahead = QS.map((x) => said(...x)); }); });
   const differ = QS.map((x, i) => `${x[0]} ${path.relative(A.root, x[1])}: ${sync[i]} | ${ahead && ahead[i]}`).filter((_, i) => !ahead || sync[i] !== ahead[i]);
-  ok(r.ran === true && c.asks === 0 && !differ.length && sync.filter((s) => /^E[A-Z]+ /.test(s)).length === (root ? 9 : 11), `${QS.length} questions (a file, one not there, a folder read as a file, a shut file, a link and what is none): each answer read ahead equals the synchronous one, code and signature with it, and none is asked again on the loop`, { asks: c && c.asks, differ, sync });
   fs.chmodSync(shut, 0o600);
+  return { ran: r.ran, asks: c && c.asks, differ, sync, n: QS.length, errs: sync.filter((s) => /^E[A-Z]+ /.test(s)).length, due: root ? 9 : 11 };
+};
+{
+  const r = await kindsOf(aheadWorld());
+  ok(r.ran === true && r.asks === 0 && !r.differ.length && r.errs === r.due, `${r.n} questions (a file, one not there, a folder read as a file, a shut file, a link and what is none): each answer read ahead equals the synchronous one, code and signature with it, and none is asked again on the loop`, r);
+  const x = await kindsOf(aheadWorld('} catch (e) { e.mtimeMs = st.mtimeMs; e.size = st.size; throw e; }\n    } finally { try { await fh.close(); }', '} catch (e) { throw e; }\n    } finally { try { await fh.close(); }', 'bare-error'));
+  ok(x.ran === true && x.differ.length === 1 && x.differ[0].startsWith('facts subs: EISDIR'), 'RED CONTROL: a copy whose failed read carries no stat answers a folder read as a sign-in file otherwise than the synchronous ask', x.differ);
 }
 
 console.log('⑳ A WRITE OF THIS PROCESS DURING THE READ makes what it can touch be read again — never an old answer for a new one');
@@ -958,19 +985,108 @@ const stuckRounds = async (A) => {
   ok(r.back === true && r.ranAfter === 1 && r.said.length === 2 && r.said[1].includes(`rounds left out: ${r.left}`) && !/\//.test(r.said.join('')), 'the files answer again: the next round runs and says how many were left out — a count and the round\'s name, no path', r.said);
   const m = await stuckRounds(aheadWorld('const AT_ONCE = 4;', 'const AT_ONCE = 64;', 'all-at-once'));
   ok(m.during.most > 4, `RED CONTROL: a copy without the bound of calls has ${m.during.most} out on a disk that does not answer`, m.during);
-  const n = await stuckRounds(aheadWorld('over = true; resolve(null); }, waitMs);', 'over = true; resolve({ value: land(new Map()) }); }, waitMs);', 'runs-anyway'));
+  const n = await stuckRounds(aheadWorld('if (rd) rd.got.clear(); resolve(null); }, waitMs);', 'resolve({ value: land(new Map()) }); }, waitMs);', 'runs-anyway'));
   ok(n.during.on > 0, `RED CONTROL: a copy that runs its round at the bound asks its files on the loop (${n.during.on} asks)`, n.during);
 }
 
 console.log('㉒ WHAT IS READ AHEAD: a file no round asked before is asked once on the loop and read ahead from then on; what fails in a round is thrown to its asker and the next round runs');
-{
-  const A = aheadWorld(), off = offLoop(), lane = A.rr.lane('learns', { log() { }, fsp: off.fsp }), late = path.join(A.flat, 'late.json');
+const learns = async (A) => {
+  const off = offLoop(), lane = A.rr.lane('learns', { log() { }, fsp: off.fsp }), late = path.join(A.flat, 'late.json');
   const go = async () => { let c = null; await turn(); await lane.ahead(() => { c = countRun(A.root, () => { A.rr.readText(A.a); A.rr.readText(late); }); }); return c.asks; };
   fs.writeFileSync(late, 'late');
   const n = [await go(), await go()];
   let threw = null; try { await lane.ahead(() => { throw new Error('the round failed'); }); } catch (e) { threw = e.message; }
   n.push(await go());
-  ok(n.join() === '2,0,0' && threw === 'the round failed', `a lane that never ran, over files nobody asked: ${n.join(' → ')} asks on the loop; a round's own error reaches its asker and the lane goes on`, { n, threw });
+  return { n, threw };
+};
+/** a file asked eleven minutes ago and one asked now: which of them a new lane's first round reads → the times each was read off the loop */
+const firstList = async (A) => {
+  const off = offLoop(), realNow = Date.now;
+  A.rr.readText(A.a); await turn();
+  Date.now = () => realNow() + 11 * 60e3;
+  try { A.rr.readText(A.b); await turn(); await A.rr.lane('begins late', { log() { }, fsp: off.fsp }).ahead(() => { }); } finally { Date.now = realNow; }
+  return [asksOf(off, A.a), asksOf(off, A.b)];
+};
+{
+  const r = await learns(aheadWorld());
+  ok(r.n.join() === '2,0,0' && r.threw === 'the round failed', `a lane that never ran, over files nobody asked: ${r.n.join(' → ')} asks on the loop; a round's own error reaches its asker and the lane goes on`, r);
+  const x = await learns(aheadWorld('  if (recorder) recorder.set(k, t);\n', '', 'learns-nothing'));
+  ok(x.n[1] === 2 && x.threw === 'the round failed', `RED CONTROL: a copy that keeps no list of what its round asked asks on the loop every time (${x.n.join(' → ')})`, x);
+  const f = await firstList(aheadWorld()), g = await firstList(aheadWorld('.filter(([, at]) => at >= kept)', '', 'first-list-whole'));
+  ok(f.join() === '0,1' && g.join() === '1,1', `a lane's first round reads what this process asked in the last ten minutes and no older question (${f.join(' / ')} reads; RED CONTROL: the whole list reads both, ${g.join(' / ')})`, { f, g });
+}
+
+/** the readings asked off the loop and not answered until free(): a disk that hangs; how many are asked, and how often `file` was read */
+const holdReadings = (w, file = null) => {
+  const real = fs.promises.readFile, h = { out: 0, file: 0 }; let held = true, free = null; const answers = new Promise((res) => { free = res; });
+  fs.promises.readFile = async function (p, ...r) {
+    const at = typeof p === 'string' ? path.resolve(p) : '';
+    if (file && at === file) h.file++;
+    if (held && at.startsWith(w.cacheDir + path.sep)) { h.out++; await answers; }
+    return real.call(this, p, ...r);
+  };
+  const alive = setInterval(() => { }, 1000);   // the lane's own bound never holds a process open
+  h.free = () => { held = false; free(); };
+  h.undo = () => { h.free(); clearInterval(alive); fs.promises.readFile = real; };
+  return h;
+};
+/** how many whole evaluations of the stand-in pool ran since (each stamps the kicks' gate once) */
+const evaluations = (w) => { const m = w.eng._poolEvalAt, n = { of: 0 }, set = m.set; m.set = function (k, v) { if (k === w.P) n.of++; return set.call(this, k, v); }; return n; };
+
+console.log('㉓ A KICKED ROUND WHOSE FILES DO NOT ANSWER: left out, nothing decided; what a kick owes beside the pools is done all the same, and the next ask decides');
+const leftOutKick = async (edits, tag) => {
+  const shortF = copyOf('src/run-reads.js', RR_SRC, 'const ROUND_WAIT_MS = 10e3;', 'const ROUND_WAIT_MS = 200;', 'short-' + tag), short = require(shortF);
+  const mods = engCopy([["const RR = require('../run-reads.js');", `const RR = require(${JSON.stringify(shortF)});`], ...edits], 'left-out-' + tag);
+  return withAsks(short, async () => {
+    let swept = 0;
+    const w = world({ S: 4, M: 3, mods, triesHeld: true, todos: () => { if (/sweepResetCreditAsks/.test(new Error().stack)) swept++; return null; } }), E = w.eng;
+    for (const d of ['pool-links', 'subs', 'usage-anchors']) short.watch(path.join(w.dataDir, d));
+    const said = [], o = console.log, wa = console.warn; console.log = () => { }; console.warn = (m) => said.push(String(m));
+    let h = null;
+    try {
+      await kicked(E, { kick: false });   // its lane learns the files
+      h = holdReadings(w, path.join(w.dataDir, 'reset-credit-tries.json'));
+      const n = evaluations(w), s0 = swept, l0 = said.length;
+      await kicked(E, { kick: false });
+      const during = { decided: n.of, out: h.out, swept: swept - s0, tries: h.file, said: said.slice(l0).filter((m) => /this round is left out/.test(m)).length };
+      h.free();
+      let asks = 0; while (asks < 100 && !n.of) { asks++; await kicked(E, { kick: false }); }
+      return { during, after: n.of, asks };
+    } finally { if (h) h.undo(); console.log = o; console.warn = wa; }
+  });
+};
+{
+  const r = await leftOutKick([], 'plain');
+  ok(r.during.decided === 0 && r.during.out > 0 && r.during.out <= 4 && r.during.said === 1, `an owed kick over files that do not answer: nothing decided, ${r.during.out} reads out, said once`, r);
+  ok(r.during.swept === 1 && r.during.tries === 1, 'the round left out, and yet the asks whose carrier is gone are swept and the held attempts file is read again, once each', r.during);
+  ok(r.after === 1, `the files answer: a later ask decides, once (after ${r.asks} asks)`, r);
+  const p = await leftOutKick([['if (_poolEvalPending === pass) _poolEvalPending = null; if (!ran) afterKick(); });', 'if (!ran) afterKick(); });']], 'mark-stays');
+  ok(p.during.decided === 0 && p.during.swept === 1 && p.after === 0 && p.asks === 100, 'RED CONTROL: an engine that keeps the mark of the kick it left out never decides again: every later ask rides a round that is not there', p);
+  const q = await leftOutKick([[' if (!ran) afterKick(); });', ' });']], 'owes-nothing');
+  ok(q.during.swept === 0 && q.during.tries === 0 && q.after === 1, 'RED CONTROL: an engine whose left-out round drops them too sweeps nothing and reads no attempts', q);
+}
+
+console.log('㉔ AN OWED ASK MADE WHILE A KICKED ROUND READS ITS FILES rides that round: one evaluation, and no kick any more');
+const owedMeanwhile = async (mods) => {
+  const w = world({ S: 4, M: 3, ...(mods ? { mods } : {}) }), E = w.eng, o = console.log, wa = console.warn; let h = null; console.log = console.warn = () => { };
+  try {
+    await kicked(E, { kick: false }); fresh(E);
+    h = holdReadings(w);
+    quiet(() => E.kickPoolEval());
+    for (let i = 0; i < 400 && !h.out; i++) await new Promise((res) => setTimeout(res, 5));
+    const reads = h.out;
+    Map.prototype.set.call(E._poolEvalAt, w.P, Date.now());   // the kicks' gate shuts meanwhile: a kick would be held now, an owed ask is not
+    const n = evaluations(w), g0 = E._poolGateHeld.get(w.P) || 0;
+    quiet(() => E.kickPoolEval({ kick: false }));
+    h.free(); await turn(); await E._poolRoundsSettled(); await turn(); await turn(); await E._poolRoundsSettled();
+    return { reads, evaluated: n.of, held: (E._poolGateHeld.get(w.P) || 0) - g0 };
+  } finally { if (h) h.undo(); console.log = o; console.warn = wa; for (const t of E._poolKickTrail.values()) clearTimeout(t); E._poolKickTrail.clear(); }
+};
+{
+  const r = await owedMeanwhile();
+  ok(r.reads > 0 && r.evaluated === 1 && r.held === 0, `a compaction's end while a usage record's round reads: ${r.evaluated} evaluation, held by no gate`, r);
+  const x = await owedMeanwhile(engCopy([['{ if (!kick) _poolEvalPending.kick = false; return; }', '{ return; }']], 'owed-unheard'));
+  ok(x.reads > 0 && x.evaluated === 0 && x.held === 1, 'RED CONTROL: an engine that does not hear it runs the round as a kick, and the gate holds it', x);
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

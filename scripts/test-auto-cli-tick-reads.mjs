@@ -16,7 +16,10 @@
 //      changes or turns unreadable MID-tick;
 //   §4 the WORK (synchronous fs calls a tick makes) is linear in the conversations and the members, never their
 //      product, and the LOOP leg (each fs call made 150 µs slow, the NFS shape) holds the tick's synchronous
-//      segment under 250 ms — the reverted copy reads it red on both.
+//      segment under 250 ms — the reverted copy reads it red on both;
+//   §7 (B-54e3, 主开发 r15997) the segment's files are read off the loop: once a tick has run, a later one asks none on it; a tick whose
+//      files do not answer STARTS NO VENDOR PROGRAM AND STAMPS NO ATTEMPT (the cadence law) and the first one that has them does. Its
+//      `if (!looked.ran) return` has no red copy of its own: a segment that never ran listed no account, so nothing is picked without it.
 import './scratch.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -424,6 +427,65 @@ console.log('§6 r3136: no probe for an account whose usage file cannot be read;
     gateOf(stale.includes(X)) && !!refused && !refused.includes(X) && verdictOf(never.includes(X)), JSON.stringify({ stale: stale.length, staleX: stale.includes(X), refusedX: refused && refused.includes(X), neverX: never.includes(X) }));
   ok('§6 r3285: TORN BYTES are probed as a first read (the probe\'s write keeps them aside and starts the file again) — never left unread for good',
     verdictOf(torn.includes(X)), JSON.stringify({ tornX: torn.includes(X) }));
+}
+
+// ── §7 B-54e3 (主开发 r15997) ──
+console.log('§7 a later tick asks no file on the loop; a tick whose files do not answer starts no vendor program and stamps no attempt');
+{
+  const RRF = path.join(REPO, 'src/run-reads.js'), w = mkWorld({ members: 4, pooled: 6, at: T }), X = w.ids[0], AGO = 3 * 3600e3, nowS = Math.floor(T / 1000);
+  fs.writeFileSync(path.join(w.cacheDir, X + '.json'), JSON.stringify({ fetchedAt: T - AGO, source: 'cli-usage', fiveHour: { utilization: 0.2, resetsAt: nowS + 4 * 3600 }, sevenDay: { utilization: 0.3, resetsAt: nowS + 3 * 86400 } }));
+  if (w.eng.usageFolder) await w.eng.usageFolder.refresh();
+  await w.am.signinFactsSettled(); await new Promise((r) => setTimeout(r, 150));   // as §4
+  /** a loop over that world: member X's refresh is due only once `due` says so; what the tick asked, spent, saved and said */
+  const loopOf = (make, tag) => {
+    const o = { due: false, spent: [], asked: 0, saves: 0, said: [] };
+    o.loop = make({
+      serverSetting: (k) => (k === 'accounts.onDemandQuotaRefresh' ? 'auto-cli' : undefined), accounts: w.am, autoCliReady: () => true,
+      USAGE_CACHE_DIR: w.cacheDir, usageIdentityGroupsCached: () => w.eng.usageIdentityGroupsCached(), usageEstimator: { estimateFor: () => null },
+      projectionRereadFor: (...a) => { o.asked++; return w.eng.projectionRereadFor(...a); }, projectionBillingIndex: w.eng.projectionBillingIndex, lastMemberReadAt: (id) => (id === X && o.due ? T - AGO : T),
+      usage: { refreshViaCliPanel: async (k) => { o.spent.push(k); return false; } }, onMemberReadingFresh() { }, dataDir: path.join(w.root, 'loop-ahead-' + tag),
+      storeWriter: { dirty() { o.saves++; }, durable() { return Promise.resolve(true); } }, now: () => T, rand: () => 0.5, log() { }, warn: (m) => o.said.push(String(m)),
+    });
+    return o;
+  };
+  /** the asks on the loop of files under the watched folders, over one whole tick */
+  const watchedAsks = async (o) => {
+    const orig = {}, files = []; const was = o.asked;
+    for (const k of FS_CALLS) { orig[k] = fs[k]; fs[k] = function (...a) { if (typeof a[0] === 'string' && path.resolve(a[0]).startsWith(w.root + path.sep) && RR.watched(a[0])) files.push(k + ' ' + path.relative(w.root, path.resolve(a[0]))); return orig[k].apply(this, a); }; }
+    try { await o.loop.tick(); } finally { for (const k of FS_CALLS) fs[k] = orig[k]; }
+    return { on: files.length, judged: o.asked - was, files: files.slice(0, 6) };
+  };
+  const three = async (o) => { const out = []; for (let i = 0; i < 3; i++) { await new Promise((r) => setImmediate(r)); out.push(await watchedAsks(o)); } return out; };
+  const said = (l) => l.map((t) => t.on).join(' → ');
+  const own = await three(loopOf(createAutoCliLoop, 'own'));
+  ok(`§7 the third tick asks no file on the loop (${said(own)} asks) and judged its ${own[2].judged} accounts`, own[2].on === 0 && own[2].judged === 4, JSON.stringify(own));
+  const direct = await three(loopOf(require(patched('loop-direct.js', LOOP, [['await tickReads.ahead(() => {', 'await (async (fn) => ({ ran: true, value: fn() }))(() => {']])).createAutoCliLoop, 'direct'));
+  ok(`§7 RED CONTROL: a tick that runs its segment with nothing read ahead asks its files on the loop every time (${said(direct)})`, direct[2].on > 0 && direct[2].judged === 4, JSON.stringify(direct[2]));
+
+  const leftOut = async (tag, edits = []) => {
+    const shortF = patched(`run-reads-${tag}.js`, RRF, [['const ROUND_WAIT_MS = 10e3;', 'const ROUND_WAIT_MS = 200;'], ...edits]);
+    const o = loopOf(require(patched(`loop-${tag}.js`, LOOP, [[`require(${JSON.stringify(RRF)})`, `require(${JSON.stringify(shortF)})`]])).createAutoCliLoop, tag);
+    require(shortF).watch(w.cacheDir, { flat: true });
+    await o.loop.tick();   // its lane learns the readings
+    const real = fs.promises.readFile; let held = true, out = 0, free = null; const answers = new Promise((res) => { free = res; });
+    fs.promises.readFile = async function (p, ...a) { if (held && typeof p === 'string' && path.resolve(p).startsWith(w.cacheDir + path.sep)) { out++; await answers; } return real.call(this, p, ...a); };
+    const alive = setInterval(() => { }, 1000);   // the lane's own bound never holds a process open
+    try {
+      const warm = { spent: o.spent.length, saves: o.saves, asked: o.asked };
+      o.due = true;
+      await o.loop.tick();
+      const during = { out, judged: o.asked - warm.asked, spent: o.spent.length, stamped: o.loop.state.attempts.has(X), saves: o.saves - warm.saves, said: o.said.filter((m) => /this round is left out/.test(m)).length };
+      held = false; free();
+      let ticks = 0; while (ticks < 100 && !o.spent.length) { ticks++; await o.loop.tick(); }
+      return { warm: warm.spent, during, spent: o.spent.map((k) => (k === X ? 'the due member' : k)), stamped: o.loop.state.attempts.get(X) === T };
+    } finally { held = false; free(); clearInterval(alive); fs.promises.readFile = real; }
+  };
+  const r = await leftOut('left-out');
+  ok(`§7 A TICK LEFT OUT (${r.during.out} reads out, none answered; one member's refresh due): no vendor program started, no attempt stamped, nothing saved, no account judged; said once`,
+    gateOf(r.warm === 0 && r.during.out > 0 && r.during.said === 1) && r.during.spent === 0 && r.during.stamped === false && r.during.saves === 0 && r.during.judged === 0, JSON.stringify(r));
+  ok('§7 its files answer: the due member is asked once, its attempt stamped', JSON.stringify(r.spent) === '["the due member"]' && r.stamped === true, JSON.stringify(r));
+  const x = await leftOut('runs-at-bound', [['if (rd) rd.got.clear(); resolve(null); }, waitMs);', 'resolve({ value: land(new Map()) }); }, waitMs);']]);
+  ok('§7 RED CONTROL: a tick that runs its segment at the bound all the same starts the vendor\'s program and stamps the attempt', gateOf(x.warm === 0 && x.during.out > 0) && x.during.spent === 1 && x.during.stamped === true, JSON.stringify(x));
 }
 
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? `, ${fail} failed` : ''})`);

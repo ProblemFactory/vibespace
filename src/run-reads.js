@@ -231,7 +231,7 @@ function dropRun() {
 // and decides in ONE synchronous run on those answers. It is the same run it always was: the same readers, one consistent
 // picture, no turn of the loop between the first look and the last act.
 //   - WHAT IS READ AHEAD: what the lane's rounds before asked (each ask while a round of it runs is noted), kept for KEEP_MS and
-//     at least three rounds since it was last asked; the lane's first round takes everything this process has asked. A file no
+//     at least three rounds since it was last asked; the lane's first round takes what this process asked in that time. A file no
 //     round asked before (a new member, a new conversation's link) is asked on the loop, once, as before: the round after has it.
 //   - NEVER AN OLD ANSWER FOR A NEW ONE: each round reads everything again, so a decision's facts are as old as the read took. A
 //     write of THIS process during the read drops what it can make old (`stale`), which is read again, at most twice more; what
@@ -240,7 +240,8 @@ function dropRun() {
 //   - ONE READ AT A TIME in the whole process, of AT_ONCE calls at most: a disk that does not answer costs that many threads of
 //     the pool (the hub's holds 32: server.js), whatever waits.
 //   - A BOUND: past `waitMs` the round is LEFT OUT (`ran: false`), said once by the lane's word and once when the files answer
-//     again. Nothing is decided on half a picture, and no round waits longer than its bound behind another.
+//     again. Nothing is decided on half a picture, and no round waits longer than its bound behind another. What it had read goes with
+//     it (a sign-in file's text is kept no longer than its round), also while a call that never came back is still out.
 const KEEP_MS = 10 * 60e3;
 const ROUND_WAIT_MS = 10e3;
 const AT_ONCE = 4;
@@ -293,12 +294,12 @@ function wroteUnderRead(paths) {
 /** read `want` off the loop, then `land(answers)` in the SAME synchronous stretch as the last answer; null past the bound */
 function readAhead(want, waitMs, fsp, land) {
   return new Promise((resolve, reject) => {
-    let over = false, timer = null;
-    timer = setTimeout(() => { over = true; resolve(null); }, waitMs);
+    let over = false, timer = null, rd = null;
+    timer = setTimeout(() => { over = true; if (rd) rd.got.clear(); resolve(null); }, waitMs);
     if (timer && timer.unref) timer.unref();
     line = line.then(async () => {
       if (over) return;
-      const rd = reading = { got: new Map(), now: new Set(), torn: new Set() };
+      rd = reading = { got: new Map(), now: new Set(), torn: new Set() };
       try {
         for (let again = 0; again < 3; again++) {
           const todo = want.filter((k) => !rd.got.has(k));
@@ -310,7 +311,7 @@ function readAhead(want, waitMs, fsp, land) {
               let a;
               try { a = { val: await OFF[k.slice(0, k.indexOf('\0'))](keyPath(k), fsp) }; } catch (err) { a = { err }; }
               rd.now.delete(k);
-              if (!rd.torn.delete(k)) rd.got.set(k, a);
+              if (!rd.torn.delete(k) && !over) rd.got.set(k, a);
             }
           }));
           if (over) return;
@@ -328,9 +329,10 @@ function lane(roundWord, { waitMs = ROUND_WAIT_MS, log = (m) => console.warn(m),
   const rounds = [];        // when its last three rounds ran
   let missed = 0;
   async function ahead(fn) {
-    const old = Math.min(Date.now() - KEEP_MS, rounds.length < 3 ? -Infinity : rounds[0]);
+    const kept = Date.now() - KEEP_MS, old = Math.min(kept, rounds.length < 3 ? -Infinity : rounds[0]);
     for (const [k, at] of mine) if (at < old) mine.delete(k);
-    const r = await readAhead([...(rounds.length ? mine : asked).keys()], waitMs, fsp, (got) => {
+    const want = rounds.length ? [...mine.keys()] : [...asked].filter(([, at]) => at >= kept).map(([k]) => k);
+    const r = await readAhead(want, waitMs, fsp, (got) => {
       if (missed) { log(`[read-ahead] ${roundWord}: its files answer again (rounds left out: ${missed})`); missed = 0; }
       const m = scope();
       for (const [k, a] of got) if (!m.has(k)) m.set(k, a);
@@ -339,7 +341,7 @@ function lane(roundWord, { waitMs = ROUND_WAIT_MS, log = (m) => console.warn(m),
       try { return fn(); } finally { recorder = was; }
     });
     if (r) return { ran: true, value: r.value };
-    if (++missed === 1) log(`[read-ahead] ${roundWord}: its files did not answer within ${Math.round(waitMs / 1000)} s — this round is left out, nothing was decided; the next one asks again`);
+    if (++missed === 1) log(`[read-ahead] ${roundWord}: its files did not answer within ${Math.round(waitMs / 1000)} s — this round is left out, nothing was decided; said again when a round has its files`);
     return { ran: false };
   }
   return { ahead, asks: () => [...mine.keys()] };

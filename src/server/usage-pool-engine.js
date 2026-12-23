@@ -581,7 +581,7 @@ async function pushSealedOrders(poolId) {
 // the boot warm, the automatic pool decision is skipped while it loads and every auto pool is decided again at its end
 const _wholeLedger = wholeLedgerGate({
   ledger: usageHistory, log: (m) => console.log(`[usage-pool] ${m}`), prime: () => usageEstimator.primeIfCold(), // A2 (hotfix usage-ledger-walk): the first learn holds the sweep and the decisions too
-  onWhole: () => { try { for (const a of (accounts.list().accounts || [])) { const full = accounts.get(a.id); if (full?.type === 'pooled' && full.auto) { try { maybePoolAutoSwitchForPool(a.id); } catch { } } } } catch { } },
+  onWhole: () => { poolRound(() => { for (const a of automaticPools()) { try { maybePoolAutoSwitchForPool(a.id); } catch { } } }); },   // B-54e3: the first decision after a start, its files read off the loop first
 });
 function sweepUsageAnchors() { return _wholeLedger.run(sweepUsageAnchorsNow); }
 function sweepUsageAnchorsNow() {
@@ -9635,13 +9635,17 @@ function kickPoolEval({ kick = true } = {}) {
   const evaluate = (pools) => {
     _poolEvalPending = null;
     for (const a of pools) { try { maybePoolAutoSwitchForPool(a.id, pass.kick ? { kick: true } : undefined); } catch { } }   // B-37f9: a KICK — the evaluation gate holds it
+    afterKick();
+  };
+  // what a kick owes beside the pools, asked of none of their files: done too when the round is left out (主开发 r15997 — the 30-second pass asks neither)
+  const afterKick = () => {
     try { sweepResetCreditAsks(); } catch { } // an ask item whose carrier is gone (r3)
     try { rereadResetCreditTries('pass'); } catch { } // B-f276's remainder (r1702 (2)): a held attempts file read again at the pool's own pass
   };
   setImmediate(() => {
     const pools = automaticPools();
     if (!pools.length || (pass.kick && pools.every(kickHeld))) return evaluate(pools);   // B-54e3: no pool to decide, or every gate holds this kick: it asks no file, so none is read for it
-    poolRound(() => evaluate(automaticPools())).then(() => { if (_poolEvalPending === pass) _poolEvalPending = null; });   // B-54e3: its files read off the loop first; an ask made meanwhile rides it
+    poolRound(() => evaluate(automaticPools())).then(({ ran }) => { if (_poolEvalPending === pass) _poolEvalPending = null; if (!ran) afterKick(); });   // B-54e3: its files read off the loop first; an ask made meanwhile rides it
   });
 }
 const automaticPools = () => { try { return (accounts.list().accounts || []).filter((a) => a.type === 'pooled' && a.auto); } catch { return []; } };
