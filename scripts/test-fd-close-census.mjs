@@ -295,7 +295,6 @@ const EMPTY_CATCH_DEBT = Object.freeze({
   "src/usage-estimator.js": 1,   // B-360d part 3 U1: −1 (a line reader's close moved into the view's read)
   "src/usage-history.js": 1,
   "src/usage-origin-backfill.js": 1,
-  "src/usage-routes.js": 1,
   "src/usage-walker.js": 2,
   "src/weekly-lanes-unfold.js": 1,
   "src/ws-create.js": 1,

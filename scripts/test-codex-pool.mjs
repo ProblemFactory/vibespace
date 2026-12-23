@@ -1593,7 +1593,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     const TH = '0193a1b2-c3d4-4e5f-8a9b-0c1d2e3f4a5b';
     const roll = async (o, mut = null) => {
       const f = copyPath('src/usage-routes.js', mut ? mut.tag : 'rollout');
-      const base = o.passes ? anchored(SRC, 'if (now - _codexRateLimitCacheAt < 30000) return', 'if (false) return', 'no red: each ask is a pass') : SRC;
+      const base = o.passes ? anchored(SRC, 'if (now - _codexRateLimitCacheAt < 30000 && _codexTailsUsed === recentFiles) return', 'if (false) return', 'no red: each ask is a pass') : SRC;
       writeCopy(f, mut ? anchored(base, mut.from, mut.to, mut.why) : base);
       const { setupUsage } = require(f);
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-cxroll-')); worlds.push(root);
@@ -1658,10 +1658,8 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
       { name: 'B-437e: a live pooled conversation holding A, taken back in Codex\'s own terminal (its line stands in the file it goes on in): filed under A', o: { meta: 'P', live: { acct: 'P', held: 'A' }, lineAgo: 10000, back: true }, want: 'A',
         red: { tag: 'rollback', why: 'B-437e: the release\'s own pattern, which reads no id in that name', from: 'const tid = codexThreadIdOf(entry.path);', to: 'const tid = (/rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\.jsonl$/i.exec(entry.path) || [])[1] || null;', redWant: 'global' } },
       // r6842 THE DAY PLANTED (never waited for): a rollout in YESTERDAY's local folder (its session began before today's local
-      // midnight, as codex files it) is read the same — the walk keeps every dated folder of the last 14 days; its red, a copy of
-      // the walk that keeps today's folder only, files it nowhere
-      { name: 'r6842: a rollout in YESTERDAY\'s local day folder (a planted day: the second before today\'s local midnight) is read the same — filed under A', o: { meta: 'A', live: null, lineAgo: 10000, dayAt: (() => { const m = new Date(); m.setHours(0, 0, 0, 0); return m.getTime() - 1000; })() }, want: 'A',
-        red: { tag: 'rolltoday', why: 'r6842: a walk that keeps today\'s folder only', from: '  const cutoff = new Date(Date.now() - 14 * 86400000);', to: '  const cutoff = new Date(Date.now());', redWant: 'nowhere' } },
+      // midnight, as codex files it) is read the same — the walk keeps every dated folder of the last 14 days
+      { name: 'r6842: a rollout in YESTERDAY\'s local day folder (a planted day: the second before today\'s local midnight) is read the same — filed under A', o: { meta: 'A', live: null, lineAgo: 10000, dayAt: (() => { const m = new Date(); m.setHours(0, 0, 0, 0); return m.getTime() - 1000; })() }, want: 'A', red: null },   // its red (a walk that keeps today's folder only): test-codex-rollout-tails ①, the reader's own suite
       // 主开发 r15710: the account NOT KNOWN is not «no account»
       { name: 'r15710: a thread no record names, every record read: this machine\'s own login (unchanged)', o: { meta: 'A', rec: 'none', live: null, lineAgo: 10000 }, want: 'global', red: null },
       { name: 'r15710: a thread whose record is damaged (its bytes name the thread): its account is not known — filed nowhere', o: { meta: 'A', rec: 'damaged', live: null, lineAgo: 10000 }, want: 'nowhere',

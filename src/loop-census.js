@@ -71,7 +71,7 @@ const BROWSER_ROWS = 'profiles|kept|passkey-store|engines|builds|builds-keeper|i
 const BROWSER_VAULT = 'login|logins';
 const BROWSER_SPLIT = 'keeper';   // src/server/browser-keeper.js — a SPLIT row (the registry AND the keeper of running browsers)
 const QUOTA_HARNESS = 'claude-quota|codex-quota|null-quota|antigravity-usage|antigravity-wall';
-const CODEX_MONEY = 'reset-helper|fork-ledger-purge';
+const CODEX_MONEY = 'reset-helper|fork-ledger-purge|rollout-tails';   // rollout-tails (B-54e3 H2): the freshest rollouts' last limits, the usage answer's
 const OWNERS = Object.freeze([
   { id: 'interface', words: 'the interface: the page protocol and its fan-out, sign-in, the page-written stores — and the hub process’s own (the listener, boot and exit, the store writer, the loop’s instrument)',
     rules: [/^src\/agentd\/(?:mux|answer-caps|durable-file)\.js$/,   // lane lg-remote-hardening (B-7f0b D8): the device link's bound beside its frames; B-574d (lane bl-machines-b): the device's one door for records, SHARED (the hub's migrations' ledger and serve record), beside the store writer

@@ -7,7 +7,6 @@
  * See CLAUDE.md §9 + accounts.js §ban-safety before changing ANY cadence here.
  */
 const fs = require('fs');
-const { readWholeSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const UP = require('./usage-predict.js');   // the lanes a screen may draw (usage-predict)
 const doorReads = require('./door-reads.js');   // today's reads of an on-demand account, by caller (usage-predict pick 1)
 const { accountLoginState } = require('./login-state.js'); // THE credential-state reader (shared with the pool engine + the repair migration)
@@ -226,6 +225,7 @@ function writeUsageCache({ evenNone = false } = {}) {
 let _rateLimitCache = readUsageCache();
 let _codexRateLimitCache = null;
 let _codexRateLimitCacheAt = 0;
+let _codexTailsUsed = null;   // the rollouts' rows the kept summary was made of
 
 
 // Non-invasive usage/rate-limit polling via GET /api/oauth/usage.
@@ -1569,83 +1569,9 @@ function readCodexWrapperRateLimit(sessionId) {
   }
 }
 
-function readLatestCodexRateLimitFromJsonl(filePath) {
-  try {
-    // Tail read only — we scan from the end anyway, and codex JSONLs can be
-    // many MB; reading them whole blocked the event loop on every fallback
-    const TAIL = 65536;
-    const stat = fs.statSync(filePath);
-    let content;
-    if (stat.size > TAIL) {
-      const fd = fs.openSync(filePath, 'r');
-      try {
-        const buf = Buffer.alloc(TAIL);
-        const n = readWholeSync(fd, buf, 0, TAIL, stat.size - TAIL);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD into this try's catch)
-        content = buf.toString('utf-8', 0, n);
-        content = content.slice(content.indexOf('\n') + 1); // drop the cut-off first line
-      } finally { fs.closeSync(fd); }
-    } else {
-      content = fs.readFileSync(filePath, 'utf-8');
-    }
-    const lines = content.split('\n');
-    for (let i = lines.length - 1; i >= 0; i -= 1) {
-      const line = lines[i].trim();
-      if (!line || !line.includes('"type":"event_msg"') || !line.includes('"type":"token_count"') || !line.includes('"rate_limits"')) continue;
-      const record = JSON.parse(line);
-      const timestamp = record?.timestamp ? Date.parse(record.timestamp) : 0;
-      const rateLimits = record?.payload?.rate_limits || null;
-      const normalized = normalizeCodexRateLimit(rateLimits, Number.isFinite(timestamp) ? timestamp : Date.now());
-      // Mined from a rollout TRANSCRIPT, not from a live stream — a different
-      // producer with a different freshness story, so it says so (2026-09-07
-      // r3: the codex panel used to label every reading "via unknown").
-      if (normalized) { normalized.source = 'codex-rollout'; return normalized; }
-    }
-  } catch {}
-  return null;
-}
-
-function listRecentCodexJsonlFiles(limit = 24) {
-  const files = [];
-  const stack = [CODEX_SESSIONS_DIR];
-  // Rollouts are organized sessions/YYYY/MM/DD/ and this walk runs every ~30s
-  // forever (usage snapshot refresh) — unpruned it is O(all rollouts ever).
-  // Skip date subtrees older than the cutoff; freshest-24 is all we keep anyway.
-  const cutoff = new Date(Date.now() - 14 * 86400000);
-  const cutoffYMD = [cutoff.getFullYear(), cutoff.getMonth() + 1, cutoff.getDate()];
-  const tooOld = (rel) => {
-    const segs = rel.split(path.sep).filter(Boolean).map(Number);
-    for (let i = 0; i < Math.min(segs.length, 3); i++) {
-      if (!Number.isFinite(segs[i])) return false; // not a date layout — keep descending
-      if (segs[i] < cutoffYMD[i]) return true;
-      if (segs[i] > cutoffYMD[i]) return false;
-    }
-    return false;
-  };
-  while (stack.length) {
-    const current = stack.pop();
-    let entries = [];
-    try {
-      entries = fs.readdirSync(current, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const entry of entries) {
-      const fp = path.join(current, entry.name);
-      if (entry.isDirectory()) {
-        if (tooOld(path.relative(CODEX_SESSIONS_DIR, fp))) continue;
-        stack.push(fp);
-        continue;
-      }
-      if (!entry.isFile() || !fp.endsWith('.jsonl')) continue;
-      try {
-        const stat = fs.statSync(fp);
-        files.push({ path: fp, mtimeMs: stat.mtimeMs });
-      } catch {}
-    }
-  }
-  files.sort((a, b) => b.mtimeMs - a.mtimeMs);
-  return files.slice(0, limit);
-}
+// the freshest rollouts' last limits, read off the loop (B-54e3 H2, 主开发 r15710): the summary below is synchronous and takes the rows of the
+// last read that ended; GET /api/usage asks for a fresh one first, within its bound
+const codexTails = require('./server/codex-rollout-tails.js').create({ dir: CODEX_SESSIONS_DIR, normalize: normalizeCodexRateLimit, log: (m) => console.warn(m) });
 
 // threadId → accountId from session-meta (codex quota is PER ACCOUNT — each
 // snapshot must land in the bucket of the account its session billed to).
@@ -1674,7 +1600,8 @@ function sayCodexUnfiled(n, { filling, why }) {
 // on the thread id in the filename).
 function summarizeCodexRateLimits() {
   const now = Date.now();
-  if (now - _codexRateLimitCacheAt < 30000) return _codexRateLimitCache || { overall: null, byAccount: {} };
+  const recentFiles = codexTails.rows();
+  if (now - _codexRateLimitCacheAt < 30000 && _codexTailsUsed === recentFiles) return _codexRateLimitCache || { overall: null, byAccount: {} };   // a read that ended since is taken in at once
 
   const byAccount = {};
   // PER-LIMIT ACCUMULATION, NOT FRESHEST-WINS (B-9213). The app-server pushes a
@@ -1686,7 +1613,7 @@ function summarizeCodexRateLimits() {
   // Now each snapshot merges into the key's typed set under its OWN limitId,
   // and `byAccount[key]` is the projection of the merged set — which is what
   // every existing reader of this map already expects to receive.
-  const setOf = {};
+  const setOf = {}, seededAt = {};
   const keep = (key, snapshot, source) => {
     if (!snapshot) return;
     const next = codexQuota.limitSetFromSnapshot(snapshot, { identity: key, source: source || snapshot.source || null });
@@ -1716,6 +1643,7 @@ function summarizeCodexRateLimits() {
       if (!m) continue;
       try {
         const stored = usageWrite.readCacheJson(path.join(USAGE_CACHE_DIR, fn), { via: usageFolder.via });
+        seededAt[m[1]] = Number(stored?.fetchedAt) || 0;
         // A stored file may ALREADY carry the typed limits (everything written
         // since this model shipped); seed from those rather than from its
         // projected buckets, so a limit the projection cannot show is not lost
@@ -1750,11 +1678,10 @@ function summarizeCodexRateLimits() {
   }
   {
     const map = codexThreadAccountMap(), { threadAcct, unread } = map;
-    const recentFiles = listRecentCodexJsonlFiles();
     let freshEnough = 0, unfiled = 0;
     for (const entry of recentFiles) {
       const tid = codexThreadIdOf(entry.path);   // B-437e unit 1 A: THE one name rule — a conversation taken back in Codex's own terminal goes on in a file that names it FIRST; its own copy of the pattern read no id there, and the reading was filed under the machine's own sign-in
-      const snapshot = readLatestCodexRateLimitFromJsonl(entry.path);
+      const snapshot = entry.snapshot;
       if (!snapshot) continue;
       // B-87fd: a rollout line is the LIVE process's only when that process made it — at or after its start (`createdAt`, the
       // spawn instant). Then it is filed by the live conversation's own account (a pooled one: the member its process holds).
@@ -1767,7 +1694,7 @@ function summarizeCodexRateLimits() {
       const live = thread ? liveByThread[thread] || null : null;
       const t0 = live ? Number(live.createdAt) || 0 : 0;
       const ownLine = !!live && t0 > 0 && (Number(snapshot.fetchedAt) || 0) >= t0;
-      if (!live && thread && unread(thread)) { unfiled++; continue; }   // 主开发 r15710: whose thread this is is not known yet — filed nowhere this time (the next ask, 30 s on, reads the file again)
+      if (!live && thread && unread(thread)) { unfiled++; continue; }   // 主开发 r15710: whose thread this is is not known yet — filed nowhere this time (its row stays; a later answer judges it again)
       const key = live ? (ownLine ? codexKeyOf(live._accountId || null, live) : null) : codexKeyOf(thread ? (threadAcct[thread] || null) : null, null);
       if (key) keep(key, snapshot, 'codex-rollout');
       if (snapshot.fetchedAt && (now - snapshot.fetchedAt) < 5 * 60 * 1000 && ++freshEnough >= 3) break;
@@ -1796,11 +1723,13 @@ function summarizeCodexRateLimits() {
   // file; it no longer decides the BUCKETS — those go through the one write
   // path, which merges per limitId (B-9213), so a rung that knows about one
   // limit updates one limit either way.
+  // B-54e3 H2: a file that is as new already, as the folder's kept reply has it (this process's own writes in it), is not asked of the disk (`seededAt`)
   // WRITE-THROUGH (P1): freshest-wins persistence, same anti-poison rule as
   // the claude device read-back — never let an older snapshot overwrite a
   // newer file (fetchedAt-guarded by `keep` above, which already merged disk).
   for (const [key, snap] of Object.entries(byAccount)) {
     if (!/^(cxs-[\w-]+|__global_codex__)$/.test(key)) continue;
+    if ((seededAt[key] || 0) >= (Number(snap.fetchedAt) || 0)) continue;
     const cur = usageWrite.readCacheObject(USAGE_CACHE_DIR, key);
     if (cur && (Number(cur.fetchedAt) || 0) >= (Number(snap.fetchedAt) || 0)) continue;
     usageWrite.writeCacheObject({
@@ -1810,6 +1739,7 @@ function summarizeCodexRateLimits() {
   }
   _codexRateLimitCache = { overall, byAccount };
   _codexRateLimitCacheAt = now;
+  _codexTailsUsed = recentFiles;
   return _codexRateLimitCache;
 }
 function summarizeCodexRateLimit() { return summarizeCodexRateLimits().overall; }
@@ -1953,7 +1883,9 @@ function onDemandReadings() {
 app.get('/api/usage', async (req, res) => {
   // pick up whatever active sessions' statuslines just wrote: a refresh asked NOW, off the loop — its reply runs the ingestion
   // (one clock); a folder that does not reply within its bound answers the kept reply, and `usageFolder` says how old
+  const tails = codexTails.fresh();   // beside it, the freshest Codex rollouts (the same bound; a read that is out longer is waited for by nobody)
   try { await usageFolder.fresh(); } catch { }
+  await tails;
   // B-360d U3 (r1976 (a)): the answer after the await answers an error BY NAME — a throw there (the codex summary, the account list)
   // would otherwise be an unhandled rejection and the request never answered (the popup waits for its own timeout)
   try { usageAnswer(req, res); } catch (e) { try { res.status(500).json({ error: `the usage answer failed: ${(e && e.message) || e}` }); } catch { } }

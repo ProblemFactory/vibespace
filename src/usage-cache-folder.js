@@ -23,6 +23,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const usageWrite = require('./usage-cache-write.js');
 const { dataWords } = require('./journal-place.js');   // B-ae8c unit 5 (主开发 r12537): the journal's word for a place under the data folder
 
 const EVERY_MS = 30000;
@@ -67,8 +68,18 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   function land(texts, at) {
     reply = { at, texts }; failed = null; heldSince = null;
     if (said) { said = false; log(`[usage-folder] ${PLACE}: the folder answers again`); }
+    endMarks(at);
     for (const fn of listeners) { try { fn(reply); } catch (e) { log(`[usage-folder] a reader of the reply threw: ${((e && (e.code || e.name)) || 'error')}`); } }
     return reply;
+  }
+  /** B-54e3 H2: AN ACCOUNT MARKED «its reading file could not be read» before this read began, whose file this read has whole: the mark
+   *  ends, by the reading door's own rule over the reply — nobody else asks the file of an account in no pool. Never while a refused write
+   *  waits for the file (its replay ends the mark); torn bytes, or a file not in the reply, end nothing. */
+  function endMarks(at) {
+    for (const k of usageWrite.unreadKeys()) {
+      const u = usageWrite.readingUnread(k), name = usageWrite.cacheFileName(k);
+      if (u && !u.owed && u.at < at && reply.texts.has(name)) usageWrite.readReading(path.join(DIR, name), k, { via });
+    }
   }
   function sayHeld(why) {
     if (heldSince == null) heldSince = failed ? failed.at : startedAt;
@@ -165,6 +176,6 @@ function noteWrittenFile(file, text, opts) {
   const r = readers.get(path.dirname(path.resolve(String(file))));
   if (r) r.noteWritten(path.basename(String(file)), text, opts);
 }
-try { require('./usage-cache-write.js').onWritten(noteWrittenFile); } catch { }
+usageWrite.onWritten(noteWrittenFile);
 
 module.exports = { create, forDir, noteWrittenFile, laterOf, EVERY_MS, WAIT_MS };
