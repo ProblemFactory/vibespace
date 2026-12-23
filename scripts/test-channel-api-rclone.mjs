@@ -472,8 +472,8 @@ console.log('⑪c B-1e09: the real-binary section — only on the box\'s named o
     let providers = null; try { providers = JSON.parse(run(['config', 'providers'])); } catch { }
     const all = flagsOfHelp(run(['help', 'flags'])), said = Array.isArray(providers) && all && all.global.length ? unread(providers, all.global) : null;
     ok(!!said && said.settings.length === 0 && said.flags.length === 0, `r16166: every setting of the ${Object.keys(SETTINGS).length} kinds and every flag that is no kind's, as the pinned program lists them (${providers ? providers.length : 0} kinds, ${all ? all.global.length : 0} flags), was read: is one new? read it in the vendor's source, then write it in scripts/lib/rclone-settings.mjs and its answer in test-channel-api-address`, said || { providers: !!providers, flags: all });
-    // …and the kinds that stand on another remote (a setting named remote or upstreams): their paths are read by a rule of their own
-    const onOther = (providers || []).filter((p) => (p.Options || []).some((o) => /^(?:remotes?|upstreams)$/.test(o.Name))).map((p) => p.Name).sort();
+    // …and the kinds that stand on another remote (a setting named remote or upstreams): a rule of their own wants that remote whole
+    const onOther = (providers || []).filter((p) => (p.Options || []).some((o) => /^(?:remote|upstreams)$/.test(o.Name))).map((p) => p.Name).sort();
     ok(JSON.stringify(onOther) === JSON.stringify([...F.RCLONE_STANDS_ON, 'combine'].sort()), 'r16166: the kinds that stand on another remote are the ones the rule knows (and a combine, which opens its parts as they are written): is one new? read in the vendor\'s source how it joins its path, then write it in RCLONE_STANDS_ON', onOther);
     if (said && said.gone.length) console.log(`  · read once, and no longer in the program: ${said.gone.join(' ')}`);
     // …and a command's own flags (`help flags` does not list them): the rule by the end of a name would refuse one that ends so

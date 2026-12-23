@@ -6,8 +6,8 @@
 //     refused for a program, let through with its reason, or «names no place». Another pin than the one it was read at is red. The door's own row on the real
 //     program (test-channel-api-rclone ⑪c) holds that list equal to the program's: `unread`, proved here over planted answers.
 //  ② THE FORMS: the flag joined and as two words; the word in any spelling of the name, inside a remote, a list, a flag's value; the option in each form.
-//     A remote that stands on another (alias, crypt, union, …) joins its path to it and reads the two again: no colon in such a path, and the inner one read
-//     as rclone cleans it, so that no remote comes out that stood in no word.
+//     A remote that stands on another (alias, crypt, union, …): rclone joins its path to it and reads the two again, so the inner one stands whole in the
+//     word's own setting, and no remote comes out that stood in no word.
 //  ③ WHAT A CALLER KEEPS: a storage of its own written in the command; a region; plain words that only look like one.
 //  ④ WHAT IS SAID, in the refusal and in `api docs`.
 //  ⑤ THE ENVIRONMENT of the child is built from names: nothing that starts with RCLONE_ comes from the hub's own (a variable of the KIND would count above the
@@ -78,17 +78,25 @@ function read(Mod) {
   want('twoWords', ['lsf', 'VS:', '--webdav-url', 'https://h'], '--webdav-url'); want('twoWords', ['lsf', '--sftp-host', 'h', 'VS:'], '--sftp-host');
   const U = 'url="https://h/p"';
   for (const w of [`VS,${U}:`, `vs,${U}:`, `Vs,${U}:a/b`, `V\u017f,${U}:`, `VS,chunk_size=5M,${U}:`, `VS,${U},x=1:`, `another,${U}:`]) want('spellings', ['lsf', w], 'url');
-  want('spellings', ['lsf', 'VS,type=ftp,user=u:'], 'type'); want('spellings', ['lsf', 'VS,auth_redirect:'], 'auth_redirect'); want('spellings', ['lsf', 'VS,global.http_proxy="http://h":'], 'global.http_proxy'); want('spellings', ['lsf', 'VS,override.allow_https_downgrade:'], 'override.allow_https_downgrade');
+  want('spellings', ['lsf', 'VS,type=ftp,user=u:'], 'type'); want('spellings', ['lsf', 'VS,auth_redirect:'], 'auth_redirect'); want('spellings', ['lsf', 'VS,remote=/srv:'], 'remote'); want('spellings', ['lsf', 'VS,upstreams="/a /b":'], 'upstreams'); want('spellings', ['lsf', 'VS,global.http_proxy="http://h":'], 'global.http_proxy'); want('spellings', ['lsf', 'VS,override.allow_https_downgrade:'], 'override.allow_https_downgrade');
   const Q = U.replace(/"/g, '""');
   want('inside', ['lsf', `:alias,remote="VS,${Q}:":`], 'url'); want('inside', ['lsf', `:crypt,password=x,remote="VS,${Q}:":`], 'url'); want('inside', ['lsf', `:union,upstreams="VS:a VS,host=h:b":`], 'host'); want('inside', ['lsf', ':combine,upstreams="a=VS:a b=VS,host=h:b":'], 'host'); want('inside', ['lsf', ':combine,upstreams=":x=VS,host=h:b":'], 'host'); want('inside', ['lsf', `:alias,remote=":alias,remote=""VS,port=1:"":":`], 'port');
   want('values', ['copy', './a', 'VS:', `--backup-dir=VS,${U}:old`], 'url'); want('values', ['copy', './a', 'VS:', '--backup-dir', `VS,${U}:old`], 'url'); want('values', ['lsf', 'VS:', '--union-upstreams', 'VS:a VS,host=h:b'], 'host'); want('values', ['lsf', 'VS:', '--combine-upstreams=:x=VS,host=h:b'], 'host');
   for (const o of [['-o', 'endpoint=h'], ['--option', 'endpoint=h'], ['-o=endpoint=h'], ['--option=endpoint=h'], ['-oendpoint=h'], ['-vo', 'endpoint=h']]) want('optionForms', ['backend', 'set', 'VS:', ...o], 'endpoint');
   want('optionForms', ['backend', 'shortcut', 'VS:', 'a', 'b', '-o', 'target=VS,host=h:'], 'host');
-  // a remote that stands on another one: its path joined to the inner remote is read again, in its cleaned form
-  const JOIN = (...a) => want('joined', a, 'api_rclone_refused'), H = 'VS,host=h:';
-  for (const w of [`:alias,remote=.:${H}`, ':alias,remote="VS,host=h,shell_type=":none:', `:hasher:${H}`, `:archive:${H}`, `:cache,remote=.:${H}`, ':chunker,remote=.:VS,global.dump=headers:', `:crypt,password=x,filename_encryption=off:${H}`, ':union,upstreams=". VS:a":VS,ssh=x:', `:compress,remote=":alias,remote=.:":${H}`, `:alias,remote=":archive:":${H}`, `:alias,remote=":alias,remote=.:x/../${H}":a`, ':archive:VS:b/x.zip']) JOIN('lsf', w);
-  JOIN('lsf', `:alias:${H}`, '--alias-remote=.'); JOIN('lsf', ':alias,remote=":alias:none:":a', '--alias-remote=VS,host=h,shell_type='); JOIN('copy', './a', 'VS:', `--backup-dir=:alias,remote=.:${H}`); JOIN('copy', './a', 'VS:', '--backup-dir', `:alias,remote=.:${H}`);
-  for (const args of [['lsf', `:alias,remote="./${H}":a`], ['lsf', `:alias,remote="a/../${H}":b`], ['lsf', `:union,upstreams=".//${H} VS:a":b`], ['lsf', ':alias:a', `--alias-remote=./${H}`], ['lsf', ':crypt:a', '--crypt-remote', `x/../${H}`], ['lsf', ':union:a', '--union-upstreams', `VS:a ./${H}`]]) want('cleaned', args, 'host');
+  // a remote that stands on another one names it whole in its own setting: none at all (its path alone would be opened; a union's old `remotes`, to which rclone
+  // itself adds a colon), half a one, one that the join's cleaning would take away, one of a list; and an archive's, cut by a cleaned length
+  const NO = (leg, ...args) => want(leg, args, 'api_rclone_refused'), H = 'VS,host=h:';
+  for (const w of [`:hasher:${H}`, ':crypt:VS:a', `:crypt,password=x,filename_encryption=off:${H}`, ':archive:VS:b/x.zip', ':union,remotes="VS,host=h /srv":', ':union,cache_time=1,remotes="VS,ssh=x /srv":', ':alias,Remote="VS:b":a', `:alias,remote=":archive:":${H}`]) NO('innerNone', 'lsf', w);
+  for (const w of [':union,upstreams="",remotes="VS,host=h /srv":', ':alias,remote=:VS,host=h:']) NO('innerNone', 'lsf', w);
+  for (const w of [`:alias,remote=.:${H}`, ':alias,remote=./folder:a', ':alias,remote=VS:b', ':alias,remote="VS,host=h,shell_type=":none:', `:cache,remote=.:${H}`, ':crypt,remote=.,filename_encryption=off,suffix=".com:":VS,host=h', ':chunker,remote=.,meta_format=none,name_format="*,x=#:":VS,host=h', `:compress,remote=":alias,remote=.:":${H}`,
+    `:alias,remote="./${H}":a`, ':union,upstreams="VS:a .":VS,ssh=x:', `:union,upstreams="VS:a ./${H}":b`, ':alias,remote="VS:b",remote=.:a']) NO('innerHalf', 'lsf', w);
+  NO('innerHalf', 'copy', './a', 'VS:', `--backup-dir=:alias,remote=.:${H}`); NO('innerHalf', 'copy', './a', 'VS:', '--backup-dir', `:alias,remote=.:${H}`);
+  for (const w of [`:alias,remote="a b,x y=1:/../${H}":a`, ':alias,remote="VS:b/../c":a', `:union,upstreams="VS:a ""a b,x y=1:/../${H}""":b`]) NO('innerUp', 'lsf', w);
+  for (const w of [':archive,remote="VS,chunk_size=5M:b/x.zip":', ':archive,remote="VS:b//x.zip/q":', ':archive,remote="VS:b/./x.zip":']) NO('innerArchive', 'lsf', w);
+  for (const args of [[`--alias-remote=./${H}`], ['--alias-remote', '.'], ['--alias-remote', `-/../${H}`], ['--crypt-remote', `--x=/../${H}`], ['--union-upstreams', `VS:a ./${H}`], ['--union-upstreams=VS:a .']]) NO('innerFlag', 'lsf', 'VS:', ...args);
+  // whole: whatever its path and its other settings hold, what comes out begins with the remote that was read
+  for (const w of [':archive,remote="VS:b/x.zip":', ':archive,remote=/srv/x.zip:in/side', ':alias,remote="VS:b":a/b', `:alias,remote="VS:b":${H}`, ':alias,remote=/srv/folder:a', ':crypt,remote="VS:b",password=x:2024/a.log', ':crypt,remote="VS:b",password=x,suffix=".x:":backup-2026-12-22T10:30:00', ':union,upstreams="VS:a:ro /srv/b":x', ':union,upstreams="VS:a "":crypt,remote=""""VS:e"""":dir:ro""":x', ':alias,remote=":alias,remote=""VS:b"":c":d', ':combine,upstreams="a=VS:a":a/12:30.txt']) want('innerWhole', ['lsf', w], 'ok');
   // a region: letters, digits and dashes
   for (const f of ['--s3-region', '--onedrive-region']) { want('region', ['lsf', 'VS:', `${f}=eu-central-1`], 'ok'); want('region', ['lsf', 'VS:', f, 'us'], 'ok'); want('region', ['lsf', 'VS:', `${f}=x.h/`], f); want('region', ['lsf', 'VS:', f, 'x.h/'], f); }
   // what a caller keeps
@@ -96,10 +104,10 @@ function read(Mod) {
   for (const args of [['lsf', MINE], ['lsf', `:webdav,${U}:`], ['copy', MINE, './a'], ['copy', 'VS:a', MINE], ['copy', './a', 'VS:', `--backup-dir=${MINE}`], ['copy', './a', 'VS:', '--backup-dir', MINE], ['lsf', `:alias,remote="${INNER}":`], ['lsf', `:union,upstreams="VS:a "":webdav,vendor=other,host=h:b""":`], ['lsf', ':union,upstreams=":sftp,user=u,host=h:b VS:a":'], ['lsf', ':combine,upstreams="a=VS:a b=:sftp,user=u,host=h:b":'],
     ['lsf', 'VS:', '--union-upstreams=:sftp,user=u,host=h:b VS:a'], ['lsf', 'VS:', '--combine-upstreams', 'a=:sftp,user=u,host=h:b'], ['backend', 'shortcut', 'VS:', 'a', 'b', '-o', 'target=:sftp,user=u,host=h:b'], ['backend', 'shortcut', 'VS:', 'a', 'b', '-otarget=:sftp,user=u,host=h:b']]) want('kept', args, 'ok');
   for (const args of [['lsf', 'VS:a,url=b'], ['copy', 'VS:a', './b,host=c'], ['copy', './report,port.txt', 'VS:'], ['copyurl', 'https://h/a?ids=1,type=2&t=12:30', 'VS:a'], ['lsf', 'VS:', '--no-check-certificate'], ['lsf', 'VS:', '--s3-download-url=https://h'], ['lsf', 'VS:', '--s3-use-accelerate-endpoint'], ['lsf', 'VS:', '--exclude=*.url'], ['lsf', 'VS:', '--bind=10.0.0.1'], ['tree', 'VS:', '-o', 'port'], ['lsf', 'VS,chunk_size=5M:'], ['copy', './VS,host=h:x', 'VS:'], ['copy', './a', 'VS:', '--metadata-set', 'description=a,url=https://x'], ['lsf', 'VS:', '--exclude={a,host,b}:*'],
-    ['lsf', ':archive,remote="VS:b/x.zip":'], ['lsf', ':alias,remote="VS:b":a/b'], ['lsf', ':alias,remote=./folder:a'], ['lsf', ':crypt,remote="VS:b",password=x:2024/a.log'], ['lsf', ':combine,upstreams="a=VS:a":a/12:30.txt'], ['lsf', 'VS:12:30.txt'], ['lsf', ':webdav,url="https://h":12:30.txt']]) want('plain', args, 'ok');
+    ['lsf', 'VS:12:30.txt'], ['lsf', ':webdav,url="https://h":12:30.txt']]) want('plain', args, 'ok');
   return wrong;
 }
-const LEGS = ['flags', 'words', 'options', 'own', 'others', 'twoWords', 'spellings', 'inside', 'values', 'optionForms', 'joined', 'cleaned', 'region', 'kept', 'plain'];
+const LEGS = ['flags', 'words', 'options', 'own', 'others', 'twoWords', 'spellings', 'inside', 'values', 'optionForms', 'innerNone', 'innerHalf', 'innerUp', 'innerArchive', 'innerFlag', 'innerWhole', 'region', 'kept', 'plain'];
 const got = read(F), right = (leg) => !got[leg];
 
 console.log('① every name read');
@@ -132,23 +140,27 @@ ok(right('spellings'), 'the word: the storage\'s name in any case, a letter that
 ok(right('inside'), 'the storage inside another remote, a union, a combine (a name before «=» that looks like a remote too), two deep', got.inside);
 ok(right('values'), 'the storage in a flag\'s value, joined and as the next word, and in both flags that take a list', got.values);
 ok(right('optionForms'), 'an option of `backend` in each of its six forms, and the storage in its value', got.optionForms);
-ok(right('joined'), 'a remote that stands on another one takes no colon in its path: rclone joins the two and reads them again (seven kinds that join, one that hands on; with no inner remote at all; nested; the inner one in a flag)', got.joined);
-ok(right('cleaned'), '…and its inner remote is read as rclone cleans it too (`./`, `a/../`, a doubled slash), in the setting, in a list and in a flag', got.cleaned);
+ok(right('innerNone'), 'a remote that stands on another one and names none in its own setting is refused: its path alone would be opened as one (and a union\'s old `remotes`, a name in other letters, an empty list)', got.innerNone);
+ok(right('innerHalf'), '…so is half a remote (no closing colon, or a path that is not from the root): in the setting, in one item of a list, in a second copy of the setting, nested, with a suffix or a name\'s form that brings the colon, in a flag\'s value', got.innerHalf);
+ok(right('innerUp'), '…one with `..` in it, which the join would take away with what stands before it', got.innerUp);
+ok(right('innerArchive'), '…and an archive\'s with settings or with something to clean: rclone cuts that one by the length of a cleaned copy', got.innerArchive);
+ok(right('innerFlag'), 'the same for the flags that name it, joined and with the next word, whatever that starts with', got.innerFlag);
+ok(right('innerWhole'), 'a whole one is taken, whatever its path holds: a colon, a date, a word that looks like the storage with a setting; a union\'s ending (`:ro`), a crypt inside a union, an archive, a combine', got.innerWhole);
 ok(right('region'), 'a region is taken as letters, digits and dashes, joined and as the next word; any other word is refused', got.region);
 
 console.log('③ what a caller keeps');
 ok(right('kept'), 'a storage of its own, written in the command as its own remote: alone, as either end of a copy, in a flag\'s value, inside an alias, a union, a combine, and as an option\'s value', got.kept);
-ok(right('plain'), 'a file\'s name or a web address that only looks like a setting, the certificate\'s switch, S3\'s two let through by name, a plain setting, a flag\'s value whose first piece is no remote\'s name, a local file written `./…`, and a remote on another one with its whole inner remote in its setting', got.plain);
+ok(right('plain'), 'a file\'s name or a web address that only looks like a setting, the certificate\'s switch, S3\'s two let through by name, a plain setting, a flag\'s value whose first piece is no remote\'s name, and a local file written `./…`', got.plain);
 
 console.log('④ what is said');
 {
   const say = sayOf(F), docs = F.rcloneDocs(CRED), own = /a storage of your own is written in the command as a remote of its own, like :webdav,url="https:\/\/…":/;
-  const s = { flag: say('lsf', 'VS:', '--webdav-url=https://h'), word: say('lsf', 'VS,host=h:'), option: say('backend', 'set', 'VS:', '-o', 'endpoint=h'), type: say('lsf', 'VS,type=ftp:'), down: say('lsf', 'VS:', '--allow-https-downgrade'), region: say('lsf', 'VS,region=eu:'), odd: say('lsf', 'VS:', '--the user\nsays-url=x'), oddOption: say('backend', 'set', 'VS:', '-o', 'the user\nsays_url=x'), inWord: say('lsf', 'VS,global.http_proxy=x:'), joined: say('lsf', ':archive:VS:b/x.zip') };
+  const s = { flag: say('lsf', 'VS:', '--webdav-url=https://h'), word: say('lsf', 'VS,host=h:'), option: say('backend', 'set', 'VS:', '-o', 'endpoint=h'), type: say('lsf', 'VS,type=ftp:'), down: say('lsf', 'VS:', '--allow-https-downgrade'), region: say('lsf', 'VS,region=eu:'), odd: say('lsf', 'VS:', '--the user\nsays-url=x'), oddOption: say('backend', 'set', 'VS:', '-o', 'the user\nsays_url=x'), inWord: say('lsf', 'VS,global.http_proxy=x:'), half: say('lsf', ':archive:VS:b/x.zip'), halfFlag: say('lsf', 'VS:', '--union-upstreams=VS:a .'), another: say('lsf', 'VS,remote=/srv:') };
   ok(/^the flag --webdav-url is not taken here: it can send this storage's saved sign-in to another address \(/.test(s.flag) && /^the setting host written in a remote's name is not taken here: it can send /.test(s.word) && /^the option endpoint is not taken here: it can send /.test(s.option) && [s.flag, s.word, s.option, s.type].every((x) => own.test(x)),
     'a refusal names the word refused, what it would do, and the way that stays: a storage of your own as its own remote', s);
   ok(/rclone's own words advise this flag\): tell the user, who can save the address this storage answers at over https$/.test(s.down), 'the downgrade to http says what to do instead (rclone\'s own error text advises that flag)', s.down);
   ok(/write it as a flag \(--s3-region or --onedrive-region\)/.test(s.region) && /--http-proxy, and that flag is not taken: it can send /.test(s.inWord), 'a region in a word says the flag to write; rclone\'s own proxy from inside a word says that flag\'s reason', s);
-  ok(/^a colon in the path of a remote that stands on another one is not taken here: .*write the whole remote in the setting \(remote="VS:folder", or upstreams="…"\), and pick a file whose name holds a colon with --include$/.test(s.joined), 'a colon in such a path: the refusal says why and what to write instead', s.joined);
+  ok(/^a remote of the kind archive is not taken like this: the remote it stands on is not written whole\. .* Write it whole in the same word, remote="VS:folder\/x\.zip": a name with its colon and no settings, or a path from the root, with no «\.\.» in it$/.test(s.half) && /^the value of --union-upstreams is not taken like this: .* upstreams="VS:folder \/srv\/folder": /.test(s.halfFlag) && /would put another storage in the place of this one/.test(s.another), 'an inner remote that is not whole: the refusal says why, and the form to write for that kind', s);
   ok(/^the flag --… is not taken here: /.test(s.odd) && /^an option is not taken here: /.test(s.oddOption) && !/says/.test(s.odd + s.oddOption), 'a name that is no plain word is not said back', s);
   ok(Object.keys(F.RCLONE_PLACE_FLAG).every((f) => typeof docs.flagsRefused[f] === 'string') && Object.keys(F.RCLONE_PLACE_SETTING).every((k) => typeof docs.settingsRefused[k] === 'string') && Object.keys(docs.flagsRefused).some((k) => /^a flag that ends in url, host, .*socket$/.test(k)) && typeof docs.flagsKept['--s3-download-url'] === 'string' && docs.limits.some((x) => /^This storage's saved sign-in goes to this storage's own address: .* That stops a mistake and a careless command, no more\. .* another kind of storage can have one that is not known here\./.test(x)),
     '`api docs` lists them with their reasons, those let through beside them, and says what the rule does not do', { flags: docs.flagsRefused, limits: docs.limits });
@@ -166,17 +178,19 @@ console.log('⑥ red copies: the rule without each of its forms');
   const FILE = 'src/channel-api.js', SRC = fs.readFileSync(path.join(REPO, FILE), 'utf8'), M = mutantCopies('channel-api-address', REPO);
   const red = (tag, a, b, legs) => { const w = read(M.load(FILE, anchored(SRC, a, b, tag), tag)), went = LEGS.filter((l) => w[l]); ok(same(went, legs), `RED (${tag}): ${legs.join(', ')} and no other`, { went, first: went.map((l) => `${l}: ${w[l][0]}`) }); };
   red('no flag form', '  if (place) return {', '  if (false) return {', ['flags', 'own', 'others', 'twoWords', 'region']);
-  red('no word form', '(supplied ? rcloneSettingPlace(key) : null)', 'null', ['words', 'spellings', 'inside', 'values', 'optionForms', 'cleaned']);
+  red('no word form', '(supplied ? rcloneSettingPlace(key) : null)', 'null', ['words', 'spellings', 'inside', 'values', 'optionForms']);
   red('no option form', 'RCLONE_SETTING_REFUSED[option] : rcloneSettingPlace(option)) : null;', 'RCLONE_SETTING_REFUSED[option] : null) : null;', ['options', 'optionForms']);
   red('the name compared as the hub writes it', 'supplied = sure && RCLONE_NAMED.test(word),', 'supplied = sure && /^VS[,:]/.test(word),', ['spellings']);
-  red('the path of a remote on another one not read', "rest.includes(':') && RCLONE_STANDS_ON_WORD.test(word)", 'false', ['joined']);
-  red('an inner remote with no comma not read', '    if (!/[,:]/.test(value)) continue;', '    if (!/,/.test(value)) continue;', ['joined']);
-  red('an inner remote read only as written', "const cleanedToo = (w) => (w.includes('/') && posix.normalize(w) !== w ? [w, posix.normalize(w)] : [w]);", 'const cleanedToo = (w) => [w];', ['cleaned']);
-  red('an inner remote in a flag read only as written', ' || (inner && sure ? rcloneRemoteRefusal(posix.normalize(w), paced) : null);', ';', ['cleaned']);
+  red('a remote that names no inner one let through', "kind && !(given.length > 0 && given.every(", 'kind && !(given.every(', ['innerNone']);
+  red('half an inner remote let through', "&& (w[0] === '/' || readRemote(w).path !== null);", '&& (w[0] !== undefined);', ['innerHalf', 'innerFlag']);
+  red('«..» in an inner remote let through', "const wholeRemote = (w) => !/(?:^|\\/)\\.\\.(?:\\/|$)/.test(w) && ", 'const wholeRemote = (w) => ', ['innerUp']);
+  red('an archive\'s inner remote judged as the others', "return wholeRemote(value) && (kind !== 'archive' || (!readRemote(value).settings.length && posix.normalize(value) === value));", 'return wholeRemote(value);', ['innerArchive']);
+  red('the inner remote of a flag not judged', 'if (stands && !innerWhole(stands[1], value))', 'if (false)', ['innerFlag']);
+  red('one item of a union enough', 'items.length > 0 && items.every(wholeRemote)', 'items.some(wholeRemote)', ['innerHalf', 'innerUp', 'innerFlag']);
   red('no «socket» among the ends', ", 'socket']", ']', ['flags', 'words', 'options']);
   red('a region\'s value not read as the next word', "judged = before === '--name-transform' || RCLONE_REGION_FLAG.test(before);", "judged = before === '--name-transform';", ['region']);
   red('every word cut at its first «=»', "withAfterEquals(own, !!option && own[0] !== ':')", 'withAfterEquals(own, true)', ['kept', 'plain']);
   red('an entry of a combine not cut', "entry = word[0] !== ':' || /^:combine,/i.test(word);", 'entry = false;', ['inside']);
-  for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 12 })) ok(!!c.pass, c.name, c.detail);
+  for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 14 })) ok(!!c.pass, c.name, c.detail);
 }
 report();
