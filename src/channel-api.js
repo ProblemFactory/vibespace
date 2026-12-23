@@ -624,10 +624,11 @@ function readRemote(word) {
 // (fs/fspath JoinRootPath). `:alias,remote=.:VS,url=…:` so opens «VS,url=…:», which stands in no word of the command. THE RULE: the inner remote stands WHOLE in
 // the word's own setting (a name with its closing colon, or a path from the root) and holds no `..`, which the join would take away with what stands before it.
 // What comes out then begins with that remote, letter for letter up to its colon, whatever the path and the other settings hold: nothing opens that was not read
-// here. None written = refused too (crypt, chunker, hasher and cache would open their path alone; a union would take its old setting `remotes`).
+// here. None written = refused too (crypt, hasher and cache would open their path alone, archive take it for the remote, a union its old setting `remotes`), and so
+// is one behind white space: trimmed, it would be another word than the one read.
 const RCLONE_STANDS_ON = Object.freeze(['alias', 'archive', 'cache', 'chunker', 'compress', 'crypt', 'hasher', 'union']);
 const RCLONE_STANDS_ON_WORD = new RegExp(`^:(${RCLONE_STANDS_ON.join('|')})[,:]`, 'i'), RCLONE_STANDS_ON_FLAG = new RegExp(`^--(${RCLONE_STANDS_ON.join('|')})-(?:remote|upstreams)$`);
-const wholeRemote = (w) => !/(?:^|\/)\.\.(?:\/|$)/.test(w) && (w[0] === '/' || readRemote(w).path !== null);
+const wholeRemote = (w) => !/^[\s\u0085]/.test(w) && !/(?:^|\/)\.\.(?:\/|$)/.test(w) && (w[0] === '/' || readRemote(w).path !== null);
 /** the value of the setting (or of its flag) that names what a remote of this kind stands on. archive cuts its own by the length of a CLEANED copy: there it is a
  *  plain one, with no settings and nothing to clean */
 function innerWhole(kind, value) {
@@ -639,7 +640,7 @@ function halfInner(word, settings) {
   const kind = ((RCLONE_STANDS_ON_WORD.exec(word) || [])[1] || '').toLowerCase(), given = kind ? settings.filter(([k]) => k === (kind === 'union' ? 'upstreams' : 'remote')) : [];
   return kind && !(given.length > 0 && given.every(([, v]) => innerWhole(kind, v))) ? kind : null;
 }
-const innerWhy = (kind) => `the remote it stands on is not written whole. rclone joins the path to it and reads the two again, so half a remote could come out as another one, with settings of its own. Write it whole in the same word, ${kind === 'union' ? 'upstreams="VS:folder /srv/folder"' : kind === 'archive' ? 'remote="VS:folder/x.zip"' : 'remote="VS:folder"'}: a name with its colon${kind === 'archive' ? ' and no settings' : ''}, or a path from the root, with no «..» in it`;
+const innerWhy = (kind) => `the remote it stands on is not written whole${kind === 'archive' ? ' and plain' : ''}. rclone joins the path to it and reads the two again, so half a remote could come out as another one, with settings of its own. Write it whole in the same word, ${kind === 'union' ? 'upstreams="VS:folder /srv/folder"' : kind === 'archive' ? 'remote="VS:folder/x.zip"' : 'remote="VS:folder"'}: a name with its colon${kind === 'archive' ? ' and no settings' : ''}, or a path from the root, with no «..» in it${kind === 'archive' ? ', no «//» and no «/./»' : ''}`;
 /** a name rclone can read a remote by (its own characters, no colon first): what the hub handed answers to such a name */
 const RCLONE_NAMED = /^[\w\p{L}\p{N}.+@ -]+,/u;
 /** the flags whose value is a LIST of remotes (a union's, a combine's); every other flag that takes a remote takes one */
