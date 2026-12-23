@@ -657,14 +657,14 @@ console.log('— r12296: the group end (holdGroup / endGroup) and the GROUP clas
   // REAL (主开发 r16009): a stand-in writes its OWN birth, number and start, and that line is what ends it;
   // endRest says by name what still ran, ends it and reads it again; a birth with no start is never signalled, and is a red
   {
-    const HE = await import('./lib/held-ends.mjs'), fB = path.join(tmp, 'births'), redsB = [], okD = (c, n, d) => ok(c, c ? n : `${n} — ${JSON.stringify(d)}`), h = HE.heldEnds((name) => redsB.push(name));
+    const HL = await import('./lib/held-ends.mjs'), fB = path.join(tmp, 'births'), redsB = [], okD = (c, n, d) => ok(c, c ? n : `${n} — ${JSON.stringify(d)}`), h = HL.heldEnds((name) => redsB.push(name));
     const kids = [], start = (...a) => { const c = spawn(...a); kids.push(c); return c; }, over = (c) => c.exitCode !== null || c.signalCode !== null;
     try {
-      const shB = start('sh', ['-c', `${HE.shBirth('"$1"')}; echo "$2"; exec sleep 30`, 'sh', fB, 'its words'], { stdio: ['ignore', 'pipe', 'ignore'] });
+      const shB = start('sh', ['-c', `${HL.shBirth('"$1"')}; echo "$2"; exec sleep 30`, 'sh', fB, 'its words'], { stdio: ['ignore', 'pipe', 'ignore'] });
       const kidC = start('sleep', ['30'], { stdio: 'ignore' }), bareB = start('sleep', ['30'], { stdio: 'ignore' });
       let words = ''; shB.stdout.on('data', (d) => { words += d; });
-      await until(() => HE.birthsIn(fB).length === 1 && words.includes('\n'), 8000);
-      const born = HE.birthsIn(fB), of = (c) => born.find((b) => b.pid === c.pid) || null, kernel = (c) => { const i = E.idOf(c.pid); return i ? String(i.starttime) : ''; };
+      await until(() => HL.birthsIn(fB).length === 1 && words.includes('\n'), 8000);
+      const born = HL.birthsIn(fB), of = (c) => born.find((b) => b.pid === c.pid) || null, kernel = (c) => { const i = E.idOf(c.pid); return i ? String(i.starttime) : ''; };
       okD(born.length === 1 && !!of(shB) && String(of(shB).starttime) === kernel(shB) && words === 'its words\n', 'REAL (r16009): a shell stand-in writes its own number and the start the kernel holds of it; its arguments and words are untouched by it', { born, kernel: kernel(shB), words });
       const held = [[of(shB), 'the shell stand-in'], [kidC, 'a child by its handle'], [null, 'a child never started']];
       const rest = await h.endRest(held), out = await until(() => [shB, kidC].every(over), 3000), again = await h.endRest(held);
@@ -672,30 +672,30 @@ console.log('— r12296: the group end (holdGroup / endGroup) and the GROUP clas
       fs.writeFileSync(fB, `${bareB.pid} -\n${bareB.pid} 1`);   // the second line has no end: it is not whole yet
       const fO = path.join(tmp, 'births-odd'), P = noProcessPid(4);   // r16241: the odd lines, no process under any of them
       fs.writeFileSync(fO, `1 5\n0 5\n-7 5\nnot a birth\n\n${P} 0\n${P} 12 34\n${P}\n${P} 12`);
-      const odd = HE.birthsIn(fO).map((b) => [b.pid === P, b.starttime]);
+      const odd = HL.birthsIn(fO).map((b) => [b.pid === P, b.starttime]);
       okD(JSON.stringify(odd) === JSON.stringify([[true, null], [true, 12], [true, null]]), 'birthsIn over odd lines (r16241): the numbers one, nought and below, words and an empty line are no birth; a start of nought, or none, is no start (never signalled); of three words the first two are read; a line with no end is not read', { odd });
-      const bare = HE.birthsIn(fB), r1 = h.endKnown(bare[0], 'a stand-in born with no start'), r2 = await h.endRest([[bare[0], 'a stand-in born with no start']], { ms: 300 });
+      const bare = HL.birthsIn(fB), r1 = h.endKnown(bare[0], 'a stand-in born with no start'), r2 = await h.endRest([[bare[0], 'a stand-in born with no start']], { ms: 300 });
       okD(bare.length === 1 && bare[0].starttime === null && r1.ok === false && redsB.length === 1 && redsB[0].startsWith('END NOT SENT: SIGKILL to a stand-in born with no start') && r2.ok === false && r2.left.length === 1 && r2.left[0].includes('born with no start: not signalled') && !over(bareB) && kernel(bareB) !== '', 'REAL (r16009): a birth with no start is never signalled (the process lives on), and both its end and the scene\'s close are red by name; a line without its end is not read', { bare, r1, r2, redsB });
     } finally { for (const c of kids) E.endChild(c); }
   }
   // REAL (主开发 r16241): THE TWO ROADS OUT OF A SUITE, each a small program of its own. An end not sent while it leaves sets the exit code (its count
   // is printed by then); a stop from outside runs the same end (armEnds). RED: the module with that line cut; an exit listener alone
   {
-    const HEF = path.join(REPO, 'scripts', 'lib', 'held-ends.mjs'), HE = await import('./lib/held-ends.mjs'), hrefOf = (f) => pathToFileURL(f).href, unsentR = [], { endKnown } = HE.heldEnds((name) => unsentR.push(name));
+    const HLF = path.join(REPO, 'scripts', 'lib', 'held-ends.mjs'), HL = await import('./lib/held-ends.mjs'), hrefOf = (f) => pathToFileURL(f).href, unsentR = [], { endKnown } = HL.heldEnds((name) => unsentR.push(name));
     const cutF = path.join(tmp, 'held-ends-code-cut.mjs'), leaveF = path.join(tmp, 'leaves.mjs'), stopF = path.join(tmp, 'stopped.mjs');
-    fs.writeFileSync(cutF, editAnchor(editAnchor(fs.readFileSync(HEF, 'utf8'), 'if (leaving && !process.exitCode) process.exitCode = 1; ', '', 'scripts/lib/held-ends.mjs'), "from './ends-by-identity.mjs'", `from ${JSON.stringify(hrefOf(path.join(REPO, 'scripts', 'lib', 'ends-by-identity.mjs')))}`, 'scripts/lib/held-ends.mjs'));
+    fs.writeFileSync(cutF, editAnchor(editAnchor(fs.readFileSync(HLF, 'utf8'), 'if (leaving && !process.exitCode) process.exitCode = 1; ', '', 'scripts/lib/held-ends.mjs'), "from './ends-by-identity.mjs'", `from ${JSON.stringify(hrefOf(path.join(REPO, 'scripts', 'lib', 'ends-by-identity.mjs')))}`, 'scripts/lib/held-ends.mjs'));
     fs.writeFileSync(leaveF, "const { heldEnds } = await import(process.argv[2]);\nconst { endKnown } = heldEnds((n) => console.log('RED ' + n));\nprocess.on('exit', () => endKnown({ pid: Number(process.argv[3]) }, 'a process with no start'));\nconsole.log('ALL PASS (1)');\nprocess.exit(0);\n");
     fs.writeFileSync(stopF, "import { spawn } from 'node:child_process';\nconst { heldEnds, armEnds, shBirth } = await import(process.argv[2]);\nconst { endOwn } = heldEnds((n) => console.log('RED ' + n));\nconst c = spawn('sh', ['-c', shBirth('\"$1\"') + '; exec sleep 60', 'sh', process.argv[3]], { stdio: 'ignore' }), end = () => endOwn(c, 'its sleep');\nif (process.argv[4] === 'armed') armEnds(end); else process.on('exit', end);\nconsole.log('UP');\nsetInterval(() => { }, 1000);\n");
     const kids = [], run = (...args) => { const c = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'inherit'] }), r = { c, out: '' }; kids.push(c); c.stdout.on('data', (d) => { r.out += d; }); r.done = new Promise((res) => { c.on('close', (code, signal) => res({ code, signal, out: r.out })); c.on('error', (e) => res({ error: e.message })); }); return r; };
     const stopped = async (how) => {
-      const f = path.join(tmp, `stopped-${how}.births`), r = run(stopF, hrefOf(HEF), f, how);
-      const up = await until(() => HE.birthsIn(f).length === 1 && r.out.includes('UP'), 8000), [b] = HE.birthsIn(f);
+      const f = path.join(tmp, `stopped-${how}.births`), r = run(stopF, hrefOf(HLF), f, how);
+      const up = await until(() => HL.birthsIn(f).length === 1 && r.out.includes('UP'), 8000), [b] = HL.birthsIn(f);
       r.c.kill('SIGTERM'); const end = await r.done, overNow = () => E.PI.judge(b).verdict !== 'same';
       return { up, code: end.code, signal: end.signal, over: !!b && (how === 'armed' ? await until(overNow, 3000) : overNow()), b };
     };
     let left = null;
     try {
-      const [whole, cut, armed, bareS] = await Promise.all([run(leaveF, hrefOf(HEF), String(noProcessPid(5))).done, run(leaveF, hrefOf(cutF), String(noProcessPid(5))).done, stopped('armed'), stopped('listener')]);
+      const [whole, cut, armed, bareS] = await Promise.all([run(leaveF, hrefOf(HLF), String(noProcessPid(5))).done, run(leaveF, hrefOf(cutF), String(noProcessPid(5))).done, stopped('armed'), stopped('listener')]);
       left = bareS.b;
       const said = (r) => /^ALL PASS \(1\)\nRED END NOT SENT: SIGKILL to a process with no start/.test(r.out || '');
       ok(said(whole) && whole.code === 1 && said(cut) && cut.code === 0, `REAL (r16241): an end not sent on the exit road, after the count and a process.exit(0), is said AND the run ends with code ${whole.code} — RED (that line cut): the same words, code ${cut.code}`);
@@ -706,27 +706,27 @@ console.log('— r12296: the group end (holdGroup / endGroup) and the GROUP clas
   // REAL (主开发 r16406): A STAND-IN'S OWN LOG IS READ LINE BY LINE. One that cannot be read is a birth with no number: nobody is signalled for it and the
   // row that closes the suite is red by it. RED: a copy that passes it over says that nothing runs on
   {
-    const HEF = path.join(REPO, 'scripts', 'lib', 'held-ends.mjs'), HE = await import('./lib/held-ends.mjs'), dropF = path.join(tmp, 'held-ends-drop.mjs'), odd = path.join(tmp, 'log-odd'), torn = path.join(tmp, 'log-torn'), P = noProcessPid(6);
+    const HLF = path.join(REPO, 'scripts', 'lib', 'held-ends.mjs'), HL = await import('./lib/held-ends.mjs'), dropF = path.join(tmp, 'held-ends-drop.mjs'), odd = path.join(tmp, 'log-odd'), torn = path.join(tmp, 'log-torn'), P = noProcessPid(6);
     const line = (o) => JSON.stringify({ ns: 'x', ...o });
-    fs.writeFileSync(dropF, editAnchor(editAnchor(fs.readFileSync(HEF, 'utf8'), 'return { pid: null, starttime: null, line: l.slice(0, 160) };\n  });', 'return null;\n  }).filter(Boolean);', 'scripts/lib/held-ends.mjs'), "from './ends-by-identity.mjs'", `from ${JSON.stringify(pathToFileURL(path.join(REPO, 'scripts', 'lib', 'ends-by-identity.mjs')).href)}`, 'scripts/lib/held-ends.mjs'));
+    fs.writeFileSync(dropF, editAnchor(editAnchor(fs.readFileSync(HLF, 'utf8'), 'return { pid: null, starttime: null, line: l.slice(0, 160) };\n  });', 'return null;\n  }).filter(Boolean);', 'scripts/lib/held-ends.mjs'), "from './ends-by-identity.mjs'", `from ${JSON.stringify(pathToFileURL(path.join(REPO, 'scripts', 'lib', 'ends-by-identity.mjs')).href)}`, 'scripts/lib/held-ends.mjs'));
     fs.writeFileSync(odd, `${line({ pid: P, start: '12' })}\n${line({ pid: P, starttime: 13 })}\n\n7\nnull\n${line({ pid: P })}\n${line({ start: '14' })}\n${line({ pid: P, start: '15' })}`);   // the last one has no line end: it is not whole yet
     fs.writeFileSync(torn, `${line({ pid: P, start: '12' })}\n{"ns":"x","pid":${P},"sta\n`);
-    const got = HE.loggedBirths(odd).map((b) => [b.pid === P, b.starttime, b.line || null]);
-    ok(JSON.stringify(got) === JSON.stringify([[true, '12', null], [true, 13, null], [false, null, '7'], [false, null, 'null'], [true, null, null], [false, null, '{"ns":"x","start":"14"}']]) && HE.loggedBirths(path.join(tmp, 'no-such-log')).length === 0, `loggedBirths over odd lines (r16406): a number and a start, in either spelling; a line that is no object, or names no number, is a birth with none and carries its text; no start is no start; a line with no end is not read; no such file, none`);
+    const got = HL.loggedBirths(odd).map((b) => [b.pid === P, b.starttime, b.line || null]);
+    ok(JSON.stringify(got) === JSON.stringify([[true, '12', null], [true, 13, null], [false, null, '7'], [false, null, 'null'], [true, null, null], [false, null, '{"ns":"x","start":"14"}']]) && HL.loggedBirths(path.join(tmp, 'no-such-log')).length === 0, `loggedBirths over odd lines (r16406): a number and a start, in either spelling; a line that is no object, or names no number, is a birth with none and carries its text; no start is no start; a line with no end is not read; no such file, none`);
     const close = async (M) => { const reds = [], h = M.heldEnds((n) => reds.push(n)), rows = M.loggedBirths(torn).map((b) => [b, 'a browser of the stand-in']), rest = await h.endRest(rows, { ms: 50 }); for (const [b, what] of rows) h.endKnown(b, what); return { ok: rest.ok, held: rest.held, left: rest.left, reds }; };
-    const ours = await close(HE), drops = await close(await import(pathToFileURL(dropF).href)), named = (s) => /^(END NOT SENT: SIGKILL to )?a browser of the stand-in,? \(?a line of its log that cannot be read: «\{"ns":"x","pid":/.test(s || '');
+    const ours = await close(HL), drops = await close(await import(pathToFileURL(dropF).href)), named = (s) => /^(END NOT SENT: SIGKILL to )?a browser of the stand-in,? \(?a line of its log that cannot be read: «\{"ns":"x","pid":/.test(s || '');
     ok(ours.ok === false && ours.held === 2 && ours.left.length === 1 && named(ours.left[0]) && ours.reds.length === 1 && named(ours.reds[0]) && drops.ok === true && drops.held === 1 && drops.reds.length === 0, `a line cut short (r16406): the suite's close and its end are red by that line, and the one before it is still read — RED (a copy that passes it over): «nothing runs on», ${drops.held} held`);
   }
   // REAL (主开发 r16427): A RECORD OF THE PRODUCT'S (a keeper's own, a wrapper's side file) names what it runs by number, start and boot. One that cannot be read is
   // a birth with no number, as a log's line is. RED: a copy that reads it as «nobody» says that nothing runs on
   {
-    const HEF = path.join(REPO, 'scripts', 'lib', 'held-ends.mjs'), HE = await import('./lib/held-ends.mjs'), quietF = path.join(tmp, 'held-ends-quiet.mjs'), P = noProcessPid(7), Q = noProcessPid(8);
-    fs.writeFileSync(quietF, editAnchor(editAnchor(fs.readFileSync(HEF, 'utf8'), "return e.code === 'ENOENT' ? [] : [[{ pid: null", 'return true ? [] : [[{ pid: null', 'scripts/lib/held-ends.mjs'), "from './ends-by-identity.mjs'", `from ${JSON.stringify(pathToFileURL(path.join(REPO, 'scripts', 'lib', 'ends-by-identity.mjs')).href)}`, 'scripts/lib/held-ends.mjs'));
+    const HLF = path.join(REPO, 'scripts', 'lib', 'held-ends.mjs'), HL = await import('./lib/held-ends.mjs'), quietF = path.join(tmp, 'held-ends-quiet.mjs'), P = noProcessPid(7), Q = noProcessPid(8);
+    fs.writeFileSync(quietF, editAnchor(editAnchor(fs.readFileSync(HLF, 'utf8'), "return e.code === 'ENOENT' ? [] : [[{ pid: null", 'return true ? [] : [[{ pid: null', 'scripts/lib/held-ends.mjs'), "from './ends-by-identity.mjs'", `from ${JSON.stringify(pathToFileURL(path.join(REPO, 'scripts', 'lib', 'ends-by-identity.mjs')).href)}`, 'scripts/lib/held-ends.mjs'));
     const both = { keeper: 'a keeper', child: 'its agent' }, rec = (name, text) => { const f = path.join(tmp, `rec-${name}.json`); fs.writeFileSync(f, text); return f; };
-    const got = [{ keeperPid: P, keeperStart: 'l12', childPid: Q, childStart: 'l13', bootId: 'b' }, { childPid: Q, childStart: 'l14', childBoot: 'c' }, { childPid: Q, childStart: '' }].flatMap((o, i) => HE.recordedBirths(rec(i, JSON.stringify(o)), both)).map(([id, what]) => [id.pid, id.starttime, id.bootId, what]);
-    const nobody = [path.join(tmp, 'no-such-record.json'), rec('empty', '{"keeperPid":null,"childPid":0}'), rec('null', 'null')].map((f) => HE.recordedBirths(f, both).length);
+    const got = [{ keeperPid: P, keeperStart: 'l12', childPid: Q, childStart: 'l13', bootId: 'b' }, { childPid: Q, childStart: 'l14', childBoot: 'c' }, { childPid: Q, childStart: '' }].flatMap((o, i) => HL.recordedBirths(rec(i, JSON.stringify(o)), both)).map(([id, what]) => [id.pid, id.starttime, id.bootId, what]);
+    const nobody = [path.join(tmp, 'no-such-record.json'), rec('empty', '{"keeperPid":null,"childPid":0}'), rec('null', 'null')].map((f) => HL.recordedBirths(f, both).length);
     ok(JSON.stringify(got) === JSON.stringify([[P, 12, 'b', 'a keeper'], [Q, 13, 'b', 'its agent'], [Q, 14, 'c', 'its agent'], [Q, null, '', 'its agent']]) && nobody.every((n) => n === 0), `recordedBirths (r16427): a keeper's record names the two of it, a wrapper's side file the one, each with its start and its boot; a number with no start is a birth with none; no record, or none named in it: nobody — ${JSON.stringify({ got, nobody })}`);
-    const torn = rec('torn', '{"childPid":12,"chi'), close = async (M) => M.heldEnds(() => { }).endRest(M.recordedBirths(torn, both), { ms: 50 }), ours = await close(HE), quiet = await close(await import(pathToFileURL(quietF).href));
+    const torn = rec('torn', '{"childPid":12,"chi'), close = async (M) => M.heldEnds(() => { }).endRest(M.recordedBirths(torn, both), { ms: 50 }), ours = await close(HL), quiet = await close(await import(pathToFileURL(quietF).href));
     ok(ours.ok === false && ours.held === 1 && ours.left.length === 1 && gateOf(/^what a record names, a record that cannot be read: «rec-torn\.json: /.test(ours.left[0])) && quiet.ok === true && quiet.held === 0, `a record cut short (r16427): the suite's close is red by its name, nobody is signalled — RED (a copy that reads it as «nobody»): «nothing runs on» — ${JSON.stringify({ ours, quiet })}`);
   }
   // REAL (主开发 r16406): THE STAND-IN BROWSER TWELVE SUITES SHARE ends what its state names by number AND start. A state with no start may name another's process.
