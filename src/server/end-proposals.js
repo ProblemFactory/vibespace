@@ -190,7 +190,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
       // B-f276 (主开发 r5074 (2)): the jobs engine HELD — whose ticks these are cannot be read: the press is NOT done for this row, the hold named
       { const h = typeof jobOwnerOf === 'function' && ticks.length ? ticks.map((x) => x && typeof x.id === 'string' ? jobOwnerOf(x.id) : null).find((o) => o && o.held) : null;
         if (h) { out.failed.push({ ...d, failed: 'jobs_unread', why: String(h.held) }); still.push({ ...EP.drawnRow(nowRow), failed: 'jobs_unread' }); continue; } }
-      const mine = ticks.filter((x) => x && typeof x.id === 'string' && typeof jobOwnerOf === 'function' && ownId(jobOwnerOf(x.id)) === idOf(d.key)).map((x) => ({ id: x.id, grant: x.grant === true }));
+      const mine = ticks.filter((x) => x && typeof x.id === 'string' && typeof jobOwnerOf === 'function' && ownId(jobOwnerOf(x.id)) === idOf(d.key)).map((x) => ({ id: x.id, grant: x.grant === true, tick: true }));
       let stored = null;   // what each of those ticks changed, and what stood before it (the one door's rows)
       if (mine.length) {
         if (typeof storeWakeTicks !== 'function') { out.failed.push({ ...d, failed: 'jobs_not_wired' }); still.push({ ...EP.drawnRow(nowRow), failed: 'jobs_not_wired' }); continue; }

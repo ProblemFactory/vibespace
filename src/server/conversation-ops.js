@@ -742,7 +742,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
   // harnessRowOf: {resumeContinues, headless}), and the desktop of the row that shows it (or null — the hub never picks one). `listedRow(key)` = its row in the
   // conversation list ({ answered, row: {cwd, host} | null }, the one the reopen starts it from), asked where no kept record names its folder;
   // `savedModeOf(key)` = the permission mode a person saved for its next start, or null
-  resumeLine = null, resumeFactsOf = () => null, listedRow = async () => ({ answered: true, row: null }), savedModeOf = () => null, isArchived = () => false, resumeRowOf = () => ({ resumeContinues: 'unread', headless: false }), rowDesktopOf = () => null, proposals = null, browsers = null } = {}) {
+  resumeLine = null, resumeFactsOf = () => null, listedRow = async () => ({ answered: true, row: null }), savedModeOf = () => null, isArchived = () => false, unarchiveOwed = () => false, resumeRowOf = () => ({ resumeContinues: 'unread', headless: false }), rowDesktopOf = () => null, proposals = null, browsers = null } = {}) {
   const O = () => ops || sharedOps;
   const idOf = (s) => (s && !liveForkPending(s) && (s.backendSessionId || s.claudeSessionId)) || null;   // row B-34bd: a fork that waits for its first message shows its source's id: it has none, and by that id the source is meant
   const keyOf = (s) => { const cid = idOf(s); return cid ? `${(s && s.backend) || 'claude'}:${cid}` : null; };
@@ -909,31 +909,35 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       if (isArchived(f.sessionKey) === null) return { ok: false, code: 'store_unread', why: 'the conversation list could not be read — nothing was ended or archived; ask again once it is read', noticeName: label };
       // row B-ce17 (b) (主开发 r16715), THE ORDER: the gates, THE END, the open asks read AGAIN, their dismissal, then the archived list. A refused end has
       // dismissed nothing, and what is archived has no open ask: not one filed while its machine was asked, nor one only the owner's own answer closes (a decision card)
-      let listed = isArchived(f.sessionKey) === true;   // it is in that list already: no open ask keeps it out (the sidebar's 归档 asks for none), and nothing here is «not archived»
+      // it is in that list already: no open ask keeps it out (the sidebar's 归档 asks for none), and nothing here is «not archived». One whose un-archive is not on the disk yet is not: `archive` below would write it anew
+      const inList = () => { const a = isArchived(f.sessionKey); return a === true ? !unarchiveOwed(f.sessionKey) : a; };
+      let listed = inList();
       const openAsks = () => (asksOf(f.sessionKey) || []).filter((i) => i && i.id), idsOf = (l) => l.map((i) => i.id), by = `automation:${keyId}`;
+      const again = `archive it again as ${f.sessionKey}`;   // …the name every refusal over an ended conversation gives
       const asksWords = (ids) => `${ids.length} open For-you ask${ids.length === 1 ? '' : 's'} of that conversation (${ids.join(', ')})`;
       let open; try { open = openAsks(); } catch (e) { if (e && e.code === 'todos-unread') return { ok: false, code: 'todos-unread', why: e.message, noticeName: label }; throw e; }   // B-44f3: For you held unread — its asks are unknown, never «none»
-      if (open.length && !args.resolveAsks && (f.s || !listed)) return { ok: false, code: 'asks_open', why: `${asksWords(idsOf(open))} — the owner answers them, or pass resolveAsks`, asks: idsOf(open), ...(f.s ? {} : { ended: true }), noticeName: label };
+      if (open.length && !args.resolveAsks && (f.s || !listed)) return { ok: false, code: 'asks_open', why: `${asksWords(idsOf(open))} — the owner answers them, or pass resolveAsks`, asks: idsOf(open), ...(f.s ? {} : { ended: true, sessionKey: f.sessionKey }), noticeName: label };
       const discountAsks = !!args.resolveAsks;   // the archive's recipe: the asks it resolves are no reason to refuse
       if (f.s) { const gate = endGate({ s: f.s, id: f.id, by: v.by }, args, label, { discountAsks, propose: Array.isArray(ctx.scopes) ? ctx.scopes.includes('conversations.propose') : null }); if (gate) return gate; }   // the ONE end gate (lane end-obeys-verdict: must 1)
       const cutA = !!(f.s && args.force && endGate({ s: f.s, id: f.id, by: v.by }, { ...args, force: false }, label, { discountAsks }));
-      let ended = false, went = false, unsure = false;
+      let ended = false, went = false, doubt = {}, tail = '';   // `doubt`: its machine did not confirm that its program is gone; `tail`: the same, at the end of a refusal's words
       if (f.s) {
         const r = await O().endConversation({ webuiId: f.id }, { ...byOf(caller, keyId), ...(cutA ? { forced: true } : {}) }, { endTree: true });   // B-c134 cure: an archive ends the background tree
         went = !!r && r.code === 'not_found';   // it had ended by itself meanwhile: archived as an ended one
-        if (!went && (!r || !r.ok)) return { ok: false, code: (r && r.code) || 'failed', why: (r && r.why) || 'the conversation could not be ended', ...(r && r.code === 'not_proven_gone' ? { ended: true, sessionKey: f.sessionKey } : {}), noticeName: label };
-        ended = !went; unsure = !!r.unconfirmed;
+        if (!went && r && r.code === 'not_proven_gone') return { ok: false, code: r.code, why: `${r.why}; ${again} once they are gone`, ended: true, sessionKey: f.sessionKey, noticeName: label };
+        if (!went && (!r || !r.ok)) return { ok: false, code: (r && r.code) || 'failed', why: (r && r.why) || 'the conversation could not be ended', noticeName: label };
+        ended = !went; if (r.unconfirmed) { doubt = { unconfirmed: true }; tail = ' (its machine did not confirm that its program is gone)'; }
         const anew = findSession(f.sessionKey);   // …and somebody may have started it again meanwhile: that run is another one, no gate has judged it
-        if (anew && anew[0] !== f.s) return { ok: false, code: 'started_again', why: 'the conversation was started again while its archive was under way: it runs, no ask was dismissed and nothing was archived — archive it again to end that run too', sessionKey: f.sessionKey, noticeName: label };
+        if (anew && anew[0] !== f.s) return { ok: false, code: 'started_again', why: `the conversation was started again while its archive was under way: it runs, no ask was dismissed and nothing was archived — ${again} to end that run too${tail}`, sessionKey: f.sessionKey, ...doubt, noticeName: label };
       }
       // ended, and not archived: said by name, and the same call finishes it (the road of an ended conversation: a hub that ends here leaves no other state) — by the
       // `sessionKey` this answer gives: a window's id, or a bare id of another CLI's, names nothing once the conversation is ended
-      const notYet = (code, why, extra = {}) => ({ ok: false, code, why: `the conversation is ended, but not archived (archive it again as ${f.sessionKey}): ${why}`, ended: true, sessionKey: f.sessionKey, ...extra, ...(unsure ? { unconfirmed: true } : {}), noticeName: label });
+      const notYet = (code, why, extra = {}) => ({ ok: false, code, why: `the conversation is ended${listed ? '' : ', but not archived'} (${again}): ${why}${tail}`, ended: true, sessionKey: f.sessionKey, ...extra, ...doubt, noticeName: label });
       let resolved = [];
       if (f.s) {   // what was filed while it was ended too, and the list as it reads now: an ask is dismissed only where the archive can follow
         try { open = openAsks(); } catch (e) { if (e && e.code === 'todos-unread') return notYet('todos-unread', e.message); throw e; }
-        const now = isArchived(f.sessionKey); listed = now === true;
-        if (now === null) return notYet('store_unread', 'the conversation list could not be read — ask again once it is read');
+        listed = inList();
+        if (listed === null) return notYet('store_unread', 'the conversation list could not be read — ask again once it is read');
       }
       if (open.length && !args.resolveAsks && !listed) return notYet('asks_open', `${asksWords(idsOf(open))}, filed while it was ended — the owner answers them, or pass resolveAsks`, { asks: idsOf(open) });
       let left = idsOf(open);
@@ -946,10 +950,10 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       if (!a || !a.ok) return notYet((a && a.code) || 'failed', (a && a.why) || 'the archived list could not be written');
       // B-0248 (c): the archived list is the store writer's — «archived» (or «already archived») is told once it is ON DISK: a caller
       // told so never asks again; one told not-durable asks again and hears already_archived once the list landed
-      if (a.landed && !(await a.landed)) return { ok: false, code: 'not-durable', why: 'the archived list could not be written to disk yet — it is kept and written again; ask again: it answers once the list is on disk', ended: true, sessionKey: f.sessionKey, noticeName: label };
+      if (a.landed && !(await a.landed)) return { ok: false, code: 'not-durable', why: `the conversation is ended, and the archived list could not be written to disk yet — it is kept and written again; ${again}: it answers once the list is on disk${tail}`, ended: true, sessionKey: f.sessionKey, ...doubt, noticeName: label };
       const stand = left.length ? { asks: left } : {};   // asks that stay open beside a conversation archived before this call
       if (a.already && !ended) return { ok: false, code: 'already_archived', why: `that conversation is already in the archived list${left.length ? `, with ${asksWords(left)}` : ''}`, ...stand, noticeName: label };
-      return { ok: true, target: f.conversationId, sessionKey: f.sessionKey, ended, archived: true, already: !!a.already, resolvedAsks: resolved, ...stand, ...(unsure ? { unconfirmed: true } : {}) };
+      return { ok: true, target: f.conversationId, sessionKey: f.sessionKey, ended, archived: true, already: !!a.already, resolvedAsks: resolved, ...stand, ...doubt };
     },
     // lane conversation-facts (majordomo piece 2): ONE snapshot of what the key reaches. The builder (src/server/conversation-facts.js)
     // knows nothing of reach; each row is judged HERE by the one rule every verb asks (opener / grant / self), the caller marked

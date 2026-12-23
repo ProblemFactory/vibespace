@@ -561,7 +561,7 @@ const automation = require('./automation-engine.js').create({ dataDir: path.join
     resumeLine, resumeFactsOf,
     listedRow: (key) => require('../routes/sessions').sessionRowAsked(key),   // the reopen's own `discover` (server.js): one row, asked of the sweep's worker
     savedModeOf,
-    isArchived: isArchivedKey,
+    isArchived: isArchivedKey, unarchiveOwed: deliveryWakeSeams.unarchiveOwed,
     resumeRowOf,
     // the desktop's NAME is a person's words reaching an agent: ONE call of the belt, as a line (the peer-text census row of vibespace-api)
     rowDesktopOf: (key) => { let lay = null; try { lay = persistenceRouter && typeof persistenceRouter.readLayouts === 'function' ? persistenceRouter.readLayouts() : null; } catch (e) { if (!(e && e.code === 'store_unread')) throw e; }   /* B-225b: the desktops held ⇒ no desktop named */ const d = RL_PURE.rowDesktopOf(lay, key); return d ? { id: d.id, name: d.name == null ? null : require('../peer-text.js').toAgentText(d.name, { kind: 'line', max: 200 }) } : null; },
