@@ -116,8 +116,8 @@ export function cardNames(m) {
 /** E4 stage 1 (the ten lines §4 find 11 and condition (c)): THE PAGE's REPLACE-IN-PLACE RULE. An OLDER card the page already drew (a
  *  slab card: its window's own cards are the resident's, never touched here) whose new copy DIFFERS — its status, its rewound mark, its
  *  content (a tool's result), its task — is REPLACED IN PLACE by id: never dropped as held, never drawn twice. That is a card drawn
- *  before the pass reached its later edit (E1's slab answered while the pass walked: a far result still «pending») becoming the true
- *  card when the range arrives. `drawn` = Map id → the mark that card was drawn with (cardMark); `lines` = Map id → its line, where known:
+ *  before the pass reached its later edit (E1's slab answered while the pass walked: a subagent that ended on a later page still
+ *  «running») becoming the true card when the range arrives. `drawn` = Map id → the mark that card was drawn with (cardMark); `lines` = Map id → its line, where known:
  *  a card of another line is another place's (主开发 r16180), never this one's new copy. PURE. → the cards to replace */
 const cardSig = (m) => JSON.stringify([m && m.status != null ? m.status : null, m && m.rewound != null ? m.rewound : null, m && m.content != null ? m.content : null, m && m.taskInfo != null ? m.taskInfo : null]);
 /** the copy a card was drawn with, as a SHORT MARK kept on its element (主开发 r9089 (6)): its length and a 32-bit hash — never the card's

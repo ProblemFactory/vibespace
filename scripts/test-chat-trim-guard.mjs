@@ -1212,7 +1212,7 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
       _canPaginate: true, _loading: false, _pinned: true, _teleported: false, _windowStart: 1000, _windowEnd: 1400, _total: 3201,
       _messageList: { scrollTop: 232, scrollHeight: 5000, clientHeight: 700 }, _traces: [], calls: [],
       _trace(tag, d) { this._traces.push({ tag, ...d }); }, _extendTop() { this.calls.push('extendTop'); }, _extendBottom() { this.calls.push('extendBottom'); },
-      _maybeSeekEarlier() { this.calls.push('seekEarlier'); }, _maybeSeekLater() { this.calls.push('seekLater'); }, ...over });
+      _maybeSeekEarlier() { this.calls.push('seekEarlier'); }, _maybeSeekLater() { this.calls.push('seekLater'); this._gapDownLoading = true; /* the real one's mark: its page is on its way */ }, ...over });
     const wheel = (v, deltaY) => handler.call(v, { deltaY, deltaMode: 0 });
     let v = mk({}); wheel(v, -700);
     ok(`unit: the verifier's notch — 700 px beginning 232 px from the top — carries the OVERSHOOT (${v._wheelCarry}, want 468), unpins, fires _extendTop (${v.calls})`,
@@ -1231,6 +1231,42 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
     const byLine = [SEEK, AT, TELE].map((o) => [held(o, 3), held(o, 9)]), index = [held({ _historyAt: true, _readOnly: true }, 3), held({ _pinned: false, _messageList: { ...LIST, scrollTop: 4300 } }, 3, 700), held({ ...AT, _pinned: false, _messageList: { ...LIST, scrollTop: 4300 } }, 3, 700)], teleDown = held({ ...TELE, _pinned: false, _messageList: { ...LIST, scrollTop: 4300 } }, 3, 700);
     ok(`unit: …and of a page that lands by line to FOUR: the window's first message reached, the road by line open, a view jumped into the middle of the file — three such notches wait whole (1404), nine stop at 2800; one viewport stays for a view that only reads, and for the window's own newer pages (${JSON.stringify([byLine, index, teleDown])})`,
       JSON.stringify(byLine) === JSON.stringify([[1404, 2800], [1404, 2800], [1404, 2800]]) && index.every((x) => x === 700) && teleDown === 2100);
+    // WHAT IS KEPT WAITS FOR A PAGE (E8 unit 8, its reading): kept where no page came, four viewports of it rode into a landing minutes later. The page's
+    // own two roads by line run here (chat-view-seek.js _loadLaterGap / _loadEarlierGap), the hub's answer placed by the leg; 700 px a viewport
+    const win0 = globalThis.window; if (!win0) globalThis.window = {};   // the roads' gate reads two marks of the browser's window
+    try {
+      const tick = () => new Promise((r) => setTimeout(r, 5)), J = JSON.stringify, NOW = Symbol('never answered');
+      const road = (answer, over = {}) => { const list = { scrollHeight: 5000, clientHeight: 700, scrollTop: 0, querySelectorAll: () => [], ...(over.list || {}) }; delete over.list;
+        return mk({ _teleported: true, _pinned: false, _windowStart: 0, _gapMinimapActive: true, _messageList: list, _seekSentinel: { isConnected: true, _gapCursor: 6000 }, _gapCursorDown: 6600, _gapBounds: { totalLines: 6600 }, _lastUserScrollAt: Date.now(), said: [], asked: 0,
+          _maybeSeekEarlier: ChatView.prototype._maybeSeekEarlier, _maybeSeekLater: ChatView.prototype._maybeSeekLater, _gapQueryBase() { return 'cwd=x&id=y'; }, _beginHistoryLoad() { return () => { }; }, _showHistoryStatus(text, o) { this.said.push(o && o.retry ? 'a retry' : 'said'); }, _cancelForcedScroll() { }, _endResumeSettle() { }, _chooseAim() { },
+          _gapFetch() { this.asked++; const a = typeof answer === 'function' ? answer(this.asked) : answer; return a === NOW ? new Promise(() => { }) : Promise.resolve(a); }, ...over }); };
+      const EMPTY = { ok: true, data: { fromLine: 6600, toLine: 6600, totalLines: 6600, messages: [] } }, BLANK = { ok: true, data: { fromLine: 6600, toLine: 8600, totalLines: 9000, messages: [] } }, AT_END = { scrollTop: 4300 };
+      const spin = (v, dy, n) => { for (let i = 0; i < n; i++) wheel(v, dy); return v._wheelCarry || 0; };
+      /** as it was: nothing dropped at a road's end nor at a notch that asks nothing, every notch added to what is kept */
+      const BARE = { _carryRoadOver: undefined, _dropUnasked() { }, _addWheelCarry(dir, px) { if (px > 0) { this._wheelCarry = Math.min((this._wheelCarryDir === dir ? this._wheelCarry || 0 : 0) + px, this._carryMost(dir)); this._wheelCarryDir = dir; } } };
+      const atEnd = async (bare) => { const v = road((n) => (n === 1 ? EMPTY : NOW), { list: AT_END, ...bare }), kept = spin(v, 300, 12); await tick(); const after = v._wheelCarry || 0, idle = spin(v, 300, 3); v._gapDownIdleUntil = 0; v._wheelCarryAt = Date.now() - 60000; return { kept, after, idle, asked: v.asked, next: spin(v, 40, 1), then: v.asked, drops: v._traces.filter((t) => t.tag === 'wheelCarry:drop' && t.by === 'noPage').length }; };
+      const e = await atEnd({}), eR = await atEnd(BARE);
+      ok(`unit (E8 unit 8): the wheel spun on at the file's end, whose page comes back empty: nothing stays kept, nor while the road rests; a minute later the text has grown and a notch of 40 px gives the page it asks 40 px (${J(e)})`,
+        e.kept === 2800 && e.after === 0 && e.idle === 0 && e.asked === 1 && e.next === 40 && e.then === 2 && e.drops >= 2, J(e));
+      ok(`CONTROL (as it was): the same notch hands 2800 px to that page, four viewports of new text passed unseen (${J(eR)})`, eR.after === 2800 && eR.next === 2800 && eR.then === 2, J(eR));
+      const failed = async (bare) => { const v = road({ ok: false, data: null }, bare), kept = spin(v, -300, 5); await tick(); const after = v._wheelCarry || 0, waits = spin(v, -300, 5); return { kept, after, waits, asked: v.asked, said: v.said }; };
+      const f = await failed({}), fR = await failed(BARE);
+      ok(`unit (E8 unit 8): the older page failed: the px that waited for it go with it, and the notches turned before its Retry keep nothing, so the Retry's page lands where the reader is (${J(f)})`, f.kept === 1500 && f.after === 0 && f.waits === 0 && f.asked === 1 && f.said.join() === 'a retry', J(f));
+      ok(`CONTROL (as it was): 1500 px wait for whoever asks the next page, and grow to the bound (${J(fR)})`, fR.after === 1500 && fR.waits === 2800, J(fR));
+      const held = (bare) => { const v = road(NOW, { _lastStructuralAt: Date.now(), ...bare }), kept = spin(v, -300, 5), asked = v.asked; v._wheelCarryAt = Date.now() - 2000; v._lastStructuralAt = 0; return { kept, asked, next: spin(v, -120, 1), then: v.asked }; };
+      const h = held({}), hR = held(BARE);
+      ok(`unit (E8 unit 8): a page held back because the view has just moved is asked by the next notch of the same gesture, and what the wheel asked waits for it; another gesture, two seconds later, starts over (${J(h)}; as it was ${J(hR)})`,
+        h.kept === 1500 && h.asked === 0 && h.next === 120 && h.then === 1 && hR.next === 1620, J([h, hR]));
+      const goesOn = road((n) => (n === 1 ? BLANK : NOW), { list: AT_END }), was = spin(goesOn, 300, 5); await tick(); await tick();
+      ok(`unit (E8 unit 8): a road that asks again at once (lines that draw no card, passed) keeps them for its next page (${was} → ${goesOn._wheelCarry}, asked ${goesOn.asked})`, was === 1500 && goesOn._wheelCarry === 1500 && goesOn.asked === 2);
+      const P0 = cv.indexOf('  _notePositioning(via) {'), posText = cv.slice(P0, cv.indexOf('\n  }\n', P0)), CLEARS = "    if (via !== 'wheel') this._clearWheelCarry?.(via);", posOf = (text) => new Function('via', text.slice(text.indexOf('{') + 1));
+      const moved = (via, text = posText) => { const v = road(NOW); spin(v, -300, 5); posOf(text).call(v, via); return v._wheelCarry || 0; }, ways = ['wheel', 'key', 'touch', 'scrollbar-drag'];
+      const m = ways.map((w) => moved(w)), mR = ways.map((w) => moved(w, posText.replace(CLEARS, '')));
+      ok(`unit (E8 unit 8): the reader moves the view another way while the page is on its way: a key, a finger, the scrollbar each end what the wheel asked, the wheel itself does not (${J(m)}); CONTROL (the line taken out): the landing would throw them 1500 px back (${J(mR)})`,
+        posText.includes(CLEARS) && J(m) === J([1500, 0, 0, 0]) && J(mR) === J([1500, 1500, 1500, 1500]), J([m, mR]));
+      const z = road(NOW); handler.call(z, { deltaY: -700, deltaMode: 0, ctrlKey: true });
+      ok('unit (E8 unit 8): a pinch, or the wheel with Ctrl held, is the browser\'s zoom: at the top it keeps no px', !z._wheelCarry && z.asked === 1, J([z._wheelCarry, z.asked]));
+    } finally { if (!win0) delete globalThis.window; }
     v = mk({}); wheel(v, -700); wheel(v, 120);
     ok('unit: a reversal clears the carry and says so', !v._wheelCarry && v._wheelCarryDir === null && verdictOf(v._traces.some((t) => t.tag === 'wheelCarry:clear' && t.why === 'reversal')));
     v = mk({ _pinned: false, _messageList: { scrollTop: 4200, scrollHeight: 5000, clientHeight: 700 } }); wheel(v, 700);
@@ -1275,6 +1311,8 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
     ok('unit (E8 unit 8): a page by line gives back what waited for it, bounded by its room (720 px above → 720 of 1868), and nothing is left for a later landing', r === 720 && v._wheelCarry === 0);
     v = mk({ _wheelCarry: 1868, _messageList: { scrollTop: 4000, scrollHeight: 5000, clientHeight: 700 } }); r = v._applyWheelCarry('up', 'gapUp:carry'); const back = mk({ _wheelCarry: 1868, _messageList: { scrollTop: 4000, scrollHeight: 5000, clientHeight: 700 } }), r2 = back._applyWheelCarry('up', 'extendTop:carry', { keepRest: true });
     ok('unit (E8 unit 8): …whole where it has the room (1868 px up); the same px kept for a page by line that the hub sent back to the window\'s own road give back one viewport there (700) and leave no rest', r === 1868 && v._messageList.scrollTop === 2132 && r2 === 700 && back._wheelCarry === 0 && back._messageList.scrollTop === 3300);
+    v = mk({ _wheelCarry: 2800, _messageList: { scrollTop: 4000, scrollHeight: 5000, clientHeight: 200 } }); r = v._applyWheelCarry('up', 'gapUp:carry');
+    ok(`unit (E8 unit 8): the window made small meanwhile: four viewports of it as it is NOW (${r} of 2800), the rest dropped and said`, r === 800 && v._wheelCarry === 0 && v._traces.some((t) => t.tag === 'wheelCarry:drop' && t.px === 2000));
     v = mk({ _pinned: true }); r = v._applyWheelCarry('up', 'x', { keepRest: true });
     ok('unit (r1b): …never while pinned, keepRest or not — the carry goes', r === 0 && v._wheelCarry === 0);
     v = mk({ _wheelCarry: 368 }); v._dropWheelCarry('up', 'extendTop:end');

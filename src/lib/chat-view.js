@@ -304,6 +304,8 @@ const FOLD_GROW_PASSES = 8;
 const TRIM_KEEP_VIEWPORTS = 1;
 // How much of the wheel an older or newer page that lands BY LINE gives back, in viewports (_carryMost; E8 unit 8, 主开发 r9345 / r16750)
 const CARRY_LINE_VIEWPORTS = 4;
+// …and how long wheel px that no page is on its way for are still the same gesture: the time _autoPagingBlocked takes a person's act for intent
+const CARRY_GESTURE_MS = 1500;
 // r4686: the hold sends NO attach of its own (an acked attach is always answered or its socket closes); after the release's own
 // 15-minute bound (the ladder waited that long on fresh acks) its bar says what a person can do — words only, no control
 const ATTACH_HOLD_LONG_MS = 15 * 60000;
@@ -964,7 +966,8 @@ class ChatView {
       // the notch in px (deltaMode 1 = lines, 2 = pages) — in the LIST's layout px, the unit of scrollTop and of the carry it
       // lands (B-3e8b, measured: at a chat font of 16 or a UI scale of 125 % a notch moves the view its viewport px over the
       // zoom, and a carry kept in viewport px landed 43 / 74 px past it); a page is the list's own height already
-      const px = Math.abs(e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * list.clientHeight : e.deltaY) / (e.deltaMode === 2 ? 1 : (this._listZoom?.() || 1));
+      // (a pinch or Ctrl+wheel is the browser's own zoom: it asks the list for no px, so none are kept)
+      const px = e.ctrlKey ? 0 : Math.abs(e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * list.clientHeight : e.deltaY) / (e.deltaMode === 2 ? 1 : (this._listZoom?.() || 1));
       // what the notch can scroll into NATIVELY in its direction — the browser
       // clamps the rest away inside this same event, so it is ours to carry
       const roomUp = list.scrollTop;
@@ -1010,6 +1013,7 @@ class ChatView {
         if (this._teleported) this._maybeSeekEarlier();        // teleported: seek older by line
         else if (this._windowStart > 0) this._extendTop();
         else this._maybeSeekEarlier();                         // registered tail exhausted → seek gap
+        if (this._landsByLine('up')) this._dropUnasked('up');  // a road that asks nothing now leaves nothing to wait for
       } else if (e.deltaY > 0 && list.scrollHeight - list.clientHeight > 50 && (roomDown < 10 || px > roomDown)
           && (this._teleported || this._windowEnd < this._total)) { // nothing later (the live tail): nothing to carry, nothing to page (inc-mvl02dkn-gop0)
         // THE BOUNCE (inc-msor3oax, still reproducing on 2.305.0): with a
@@ -1036,7 +1040,7 @@ class ChatView {
         this._addWheelCarry('down', px - roomDown);
         if (this._loading) { if (!this._teleported && this._windowEnd < this._total) this._wheelPending = 'down'; this._trace('wheelBottom', { st: Math.round(list.scrollTop), eaten: 1, carry: Math.round(this._wheelCarry || 0) }); return; }
         this._trace('wheelBottom', { st: Math.round(list.scrollTop), sh: list.scrollHeight, we: this._windowEnd, total: this._total, tp: this._teleported ? 1 : 0, carry: Math.round(this._wheelCarry || 0) });
-        if (this._teleported) this._maybeSeekLater();          // teleported: seek newer by line
+        if (this._teleported) { this._maybeSeekLater(); this._dropUnasked('down'); }   // teleported: seek newer by line
         else if (this._windowEnd < this._total) this._extendBottom();
       } else if (e.deltaY && this._wheelCarryDir && (e.deltaY < 0) !== (this._wheelCarryDir === 'up')) {
         this._clearWheelCarry('reversal'); // a reversal cancels a carried notch
@@ -3880,6 +3884,7 @@ class ChatView {
     this._cancelForcedScroll(via);   // our own 10-frame scroll chain loses to the reader (B-9702)
     this._endResumeSettle();
     this._chooseAim(); // B-ef04 cure 2: the person's own positioning is a choice of where to point — re-aim when it ends
+    if (via !== 'wheel') this._clearWheelCarry?.(via);   // moved by hand, key or scrollbar: a notch still kept for a page on its way is stale (E8 unit 8)
   }
 
   /** B-ef04 cure 2: arm the re-aim — 160 ms after the person's LAST positioning act (or at the scroll's end, or at a press —
@@ -4229,12 +4234,33 @@ class ChatView {
   // ── THE CARRIED NOTCH, ONE ACCOUNTING (inc-mubvu3a4-x8sb; verifier r1) ────
   /** Accumulate the part of a wheel notch the browser could not deliver in its
    *  direction (`px − room`), up to what the page it waits for may give back
-   *  (`_carryMost`); a change of direction starts over. */
+   *  (`_carryMost`); a change of direction starts over, and so does a new gesture
+   *  that finds px no page is on its way for (E8 unit 8). */
   _addWheelCarry(dir, px) {
     if (!(px > 0)) return;
-    const cap = this._carryMost(dir);
-    this._wheelCarry = this._wheelCarryDir === dir ? Math.min((this._wheelCarry || 0) + px, cap) : Math.min(px, cap);
-    this._wheelCarryDir = dir;
+    const cap = this._carryMost(dir), now = Date.now();
+    const same = this._wheelCarryDir === dir && (this._pageOnItsWay(dir) || now - (this._wheelCarryAt || 0) <= CARRY_GESTURE_MS);
+    this._wheelCarry = same ? Math.min((this._wheelCarry || 0) + px, cap) : Math.min(px, cap);
+    this._wheelCarryDir = dir; this._wheelCarryAt = now;
+  }
+  /** Does the page a notch in `dir` asks for land BY LINE (a gap slab), or is it one of the window's own? */
+  _landsByLine(dir) { return !!this._teleported || (dir === 'up' && (this._windowStart <= 0 || this._historyAtOn?.() === true)); }
+  /** Is a page in `dir` being read now? (`_loading`: a page of the window, held 300 ms past its landing; each road by line has its own mark) */
+  _pageOnItsWay(dir) { return !!(this._loading || (dir === 'up' ? this._seekSentinel && this._seekSentinel._gapLoading : this._gapDownLoading)); }
+  /** WHAT IS KEPT WAITS FOR A PAGE (E8 unit 8, its reading): px kept where no page comes rode into a landing minutes later — up to four
+   *  viewports of text passed unseen, for a wheel turned long before. So a notch whose road asks nothing now keeps nothing: the last page
+   *  failed and waits for its Retry, the file has no more for the moment, the road is over. A page held back only because the view itself
+   *  has just moved (_autoPagingBlocked) is asked by the next notch of the same gesture: what is kept waits for that one. */
+  _dropUnasked(dir) {
+    if (this._pageOnItsWay(dir)) return;
+    if (dir === 'up' && !(Date.now() < ((this._seekSentinel && this._seekSentinel._gapRetryAt) || 0)) && this._autoPagingBlocked()) return;
+    this._dropWheelCarry(dir, 'noPage');
+  }
+  /** …and a page by line that ended with nothing landed (failed, refused, empty at the file's end) leaves nothing. Asked one task later: a road
+   *  that asks again at once (a file that moved, the start just learned, the window's own road) has its next page on the way by then. */
+  _carryRoadOver(dir) {
+    if (this._wheelCarryDir !== dir || !(this._wheelCarry > 0)) return;
+    setTimeout(() => { if (!this._disposed && !this._pageOnItsWay(dir)) this._dropWheelCarry(dir, 'noPage'); }, 0);
   }
   /** THE MOST A LANDING GIVES BACK, in px. A page of the WINDOW (both extends): one viewport, the keep zone's width: its trim removes
    *  what lies beyond the zone, so a longer landing would leave it. A page that lands BY LINE (a gap slab: the hub's own, or the range's
@@ -4242,10 +4268,7 @@ class ChatView {
    *  CARRY_LINE_VIEWPORTS (measured on the hosted run of .436: the range's first page takes longer than the hub's own slab, five
    *  notches of 300 px waited for it, and one viewport of them, 650 px, was given back). Bounded still: a page can take seconds, and a
    *  wheel held all that while must not throw the reader pages away from the card that was read */
-  _carryMost(dir) {
-    const byLine = this._teleported || (dir === 'up' && (this._windowStart <= 0 || this._historyAtOn?.() === true));
-    return this._messageList.clientHeight * (byLine ? CARRY_LINE_VIEWPORTS : 1);
-  }
+  _carryMost(dir) { return this._messageList.clientHeight * (this._landsByLine(dir) ? CARRY_LINE_VIEWPORTS : 1); }
   /** The list's zoom over the viewport (the chat font size over 14 × the desktop UI scale): viewport px ÷ it = the list's layout
    *  px, the unit of scrollTop (B-3e8b — a wheel notch is read in it). */
   _listZoom() { return (this._chatScale || 1) * uiScale(); }
@@ -4279,7 +4302,8 @@ class ChatView {
     this._gapSettle?.flush();   // B-3e8b: a relative write measures nothing itself — what was pending is the watch's, first
     const list = this._messageList;
     const room = dir === 'up' ? list.scrollTop : Math.max(0, list.scrollHeight - list.scrollTop - list.clientHeight);
-    const kept = (this._wheelCarryDir === dir && !(dir === 'up' && this._pinned)) ? (this._wheelCarry || 0) : 0, held = keepRest ? Math.min(kept, list.clientHeight) : kept;
+    const kept = (this._wheelCarryDir === dir && !(dir === 'up' && this._pinned)) ? (this._wheelCarry || 0) : 0, held = Math.min(kept, list.clientHeight * (keepRest ? 1 : CARRY_LINE_VIEWPORTS));   // in the view's height as it is now
+    if (held < kept) this._trace('wheelCarry:drop', { dir, px: Math.round(kept - held), by });   // past the bound: dropped, and said
     // `less` (a single landing only — the gap slab's, 主开发 r2395): px the landing already moved the reader's card in the
     // carry's direction (the scroll range's end at the insert) — the notch is honoured once, measured on the card
     const carry = Math.min(Math.max(0, held - less), room);

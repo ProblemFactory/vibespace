@@ -167,6 +167,7 @@ export function installChatSeek(ChatView) {
     } finally {
       this._gapDownLoading = false;
       if (past && !this._disposed) this._maybeSeekLater();
+      this._carryRoadOver?.('down');   // nothing landed and nothing asked again: no wheel px wait for a later page
     }
   },
 
@@ -293,8 +294,11 @@ export function installChatSeek(ChatView) {
     // layout (B-3e8b's remainder, 主开发 r3898; measured: a row between the viewport's top and that card that grew before any
     // scroll — its picture loading — went unanswered, 209 px on the box, three rows' 676 px on the hosted runner). The first
     // scroll replaces it as below, exactly as before; with no reader card the line is the viewport's top, as before.
-    const seedLine = reader && reader.el && reader.el.isConnected ? reader.el.offsetTop - reader.top : null;
-    const fr = { at: list.scrollTop, before: seedLine != null ? Math.max(list.scrollTop, seedLine) : list.scrollTop, moved: -Infinity, raf: 0, seed: reader && reader.el ? reader.el : null };
+    // …but not of a card the landing took OUT of the view (E8 unit 8: a landing by line gives back up to four viewports): what is read now is
+    // what the wheel asked to see, so the line is the view's top. Seeded with that card, the line lay up to three viewports BELOW the view,
+    // and every row that grew down there, seen by no one, moved what was being read
+    const seedLine = reader && reader.el && reader.el.isConnected ? reader.el.offsetTop - reader.top : null, seedOut = seedLine != null && seedLine - list.scrollTop > list.clientHeight;
+    const fr = { at: list.scrollTop, before: seedLine != null && !seedOut ? Math.max(list.scrollTop, seedLine) : list.scrollTop, moved: -Infinity, raf: 0, seed: reader && reader.el && !seedOut ? reader.el : null };
     let rebaseQueued = false, stW = 0;   // a stamped write not yet re-seeded (`wrote` → `rebase`, below)
     // THE RULE BESIDE THE CLOCK (B-bc22, 主开发 r5206 — r4599's law with facts for the clock: «while the rows that notch brought in
     // take their real height»). A row the LATEST burst up brought into view (between the view's top and the line read before it) may
@@ -769,6 +773,7 @@ export function installChatSeek(ChatView) {
       markerEl._gapLoading = false;
       if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = origLabel; }
       if (late && !this._disposed) this._maybeSeekEarlier();
+      this._carryRoadOver?.('up');   // as in _loadLaterGap
     }
   },
 
