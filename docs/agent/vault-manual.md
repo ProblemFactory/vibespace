@@ -79,7 +79,8 @@ Ask again after the unlock.
   ▸ Vault…, the row's «Usable by agent runs» — for every conversation) **or answers your `request`** (for yours alone).
 - `vault://agent:<scope>/<name>` — YOUR OWN entries (`mint` / `put`): the scope is this conversation, added by the hub; you
   choose only `<name>` (letters, digits, `.` `_` `-`). **Yours to use with no switch, no grant and no card** — this
-  conversation runs with them without asking anyone (it keeps them if it ends and comes back). Another conversation's own
+  conversation runs with them without asking anyone (it keeps them if it ends and comes back, also under another id: an
+  entry then still shows the id it was stored under). Another conversation's own
   entry is yours only when the user shares it with you — for the hosts its row names (`vibespace-vault list` shows it);
   anything else is `use_not_granted`. A run that names a shared entry never draws a card: every other entry in it is judged
   by its own rule, and `run_not_admitted` names the first one that is not admitted, with why.
@@ -361,7 +362,7 @@ vibespace-job run "python3 bot.py" --name tg-bot --keep-up --vault TG_TOKEN=vaul
 ```
 
 - `--vault NAME=vault://…` — up to 8 per job; NAME is upper case (`^[A-Z][A-Z0-9_]{0,63}$`). The job's record and `vibespace-job show` keep the REFERENCE, never the value.
-- **Which entries:** your OWN entry (what `put` / `mint` made in this conversation) or a key the user stored for agents (`vault://secrets/secret:<id>/secret`). Another conversation's entry is refused `use_not_granted`; a sign-in, a pairing, a channel or a store key `entry_not_for_jobs`.
+- **Which entries:** your OWN entry (what `put` / `mint` made in this conversation) or a key the user stored for agents (`vault://secrets/secret:<id>/secret`). One you stored before this conversation got another id runs for you, but a NEW job is refused it: store it again first (`put`, or a new `mint`). Another conversation's entry is refused `use_not_granted`; a sign-in, a pairing, a channel or a store key `entry_not_for_jobs`.
 - **Who approves:** a value you PUT (you saw it) needs nobody — the job starts at once. A value the hub MINTED, or a key the user stored, needs the user's approval of THIS job (once per job, never per start): the job waits and ONE card for the job lands in the user's For-you tray, naming the job, every entry it waits for (and those already approved, as standing), its program (its real path, and whether an agent can change it), its folder and its command. Their **Allow** (with their second password, once a card) lets this job use them all at every start — the job starts by itself; their **Deny** refuses the job (`vault_denied`), and none of its entries is asked again for this conversation for 10 minutes (`ask_quiet`). At most 4 of a conversation's jobs wait on cards at once (`too_many_asks`). Removing or stopping a waiting job closes its card; `vibespace-job start` asks again. A scheduled job's approval is the schedule's: every run reads it. If the user takes an approval back (✕ on the entry's Vault row: that entry; ✕ on the job card: all of them) or deletes the entry, the job is stopped at once and you are told (a value it already read cannot be taken back); removing a job, or clearing its content, drops its approval — its next start asks again. Locking the vault stops nothing that runs: only new starts wait.
 - **What the CLI says:** a job that waits is never «started» — `run` and `start` print `waiting: … NOT started — <what it waits for and the door>` first (exit 0: the job exists; `show` / `poll` say the same), and a schedule whose fires would wait prints `scheduled: … — but each fire's run WAITS`.
 - **How the job reads it:** its env holds only `TG_TOKEN_FD=4` (the first value fd 4, the next 5 …). Read that fd ONCE, early:
@@ -405,6 +406,7 @@ password you were handed in the chat when they can.
 | `human_only` | a person's door (unlock, set up, change, show a value, open for runs, answer a card) | the page |
 | `entry_not_runnable` | the entry is closed for runs (never one of your own) | the Vault window row's «Usable by agent runs» — or your `request` in For you |
 | `use_not_granted` | this conversation may not use it (another conversation's own entry the user has not shared with you for this host, or a grant that ended) | your `request` in For you — for another conversation's entry, only the user's share opens it (its row's «Who may use it…») |
+| `owner_unread` (503) | which conversation stored this value cannot be told just now (VibeSpace is reading its Task Group list again); nothing ran | — (the same command again in a few minutes) |
 | `run_not_admitted` (+ `why`) | a run that names an entry shared with you: each entry is judged by its own rule and the one named is not admitted (a value you minted for another host, or a run whose destination cannot be read; an entry with no standing approval for you — an approval of your request or a pasted one is not read in such a run) — such a run never draws a card | run that entry on its own (it draws its own card), or without the shared entry |
 | `entry_has_its_own_door` | a sign-in / pairing / channel token, a passkey, a key | the door the answer names (Channels panel, Accounts…) |
 | `entry_unknown` | no such entry (any more) | — (`vibespace-vault list`) |

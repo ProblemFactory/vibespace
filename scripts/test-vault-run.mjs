@@ -338,7 +338,7 @@ console.log('②c B-bc3b — the owner SHARES an agent\'s own entry through its 
   // an admit on ANY verdict alone is still refused there by the no-card rule (each guard alone refuses conv-3 — the restack's tb
   // run showed the one-guard copy refusing): this RED takes BOTH away; the mixed-run RED below shows the no-card rule's own
   const SRC2 = anchored(SRC, '      if (!verdict.ok && verdict.ask && sharedIds.size) {', '      if (false) {', 'test-vault-run ② bc3b-anyrow (no card)');
-  const anyRow = M.load('src/server/vault-run-door.js', anchored(SRC2, "if (!(v && v.ok === true)) { note('use_not_granted'", "if (!v) { note('use_not_granted'", 'test-vault-run ② bc3b-anyrow (any verdict)'), 'bc3b-anyrow');
+  const anyRow = M.load('src/server/vault-run-door.js', anchored(SRC2, "if (!(v && v.ok === true)) { const c = notOwnCode(whose(r));", "if (!v) { const c = notOwnCode(whose(r));", 'test-vault-run ② bc3b-anyrow (any verdict)'), 'bc3b-anyrow');
   let r2 = null;
   if (anyRow) { const m = await shareWorld(anyRow); m.ug.addMember(ID, { kind: 'conversation', key: 'conv-2' }, { hosts: ['api.example.com'] }); r2 = await m.runAs('conv-3', TO('api.example.com')); r2 = { code: r2.code, ok: r2.ok, cards: cardsOf(m.w).length }; }
   ok(!!anyRow && r2 && !(r2.code === 'use_not_granted' && !r2.cards), 'RED — a door that admits on ANY verdict (the row exists for someone) AND draws cards for a shared entry: conv-3, whom the row does not name, reaches a card naming it — the «only as the row says» leg goes red there', r2);

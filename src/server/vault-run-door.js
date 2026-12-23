@@ -178,7 +178,7 @@ const ASKING_TEXT = `More than ${ASKING_LINE_OVER} conversations are asking to u
 const ASKING_KEY = '{n} conversations are asking to use stored secrets';
 const ASKING_DETAIL = 'Each conversation asks on its own card in For you. This line goes when 8 or fewer are asking.';
 const REQUEST_QUIET_MS = 10 * 60e3;          // a Deny (or the card dismissed) quiets that conversation × entry 10 minutes (the automation card's rule)
-const USE_SKIP = new Set(['ask_pending', 'too_many_runs', 'spawn_failed', 'run_path_unsafe', 'tool_not_sealed', 'git_not_on_seal', 'two_hosts', 'bad_host', 'url_userinfo', 'storage_blocked']);   // a wait or the hub's own failure before any child ran — not a use's outcome (a child that ran is always one)
+const USE_SKIP = new Set(['owner_unread', 'ask_pending', 'too_many_runs', 'spawn_failed', 'run_path_unsafe', 'tool_not_sealed', 'git_not_on_seal', 'two_hosts', 'bad_host', 'url_userinfo', 'storage_blocked']);   // a wait or the hub's own failure before any child ran — not a use's outcome (a child that ran is always one)
 const STORE_FILE = 'vault-run.json';
 const MARK_LABEL = 'vault-run-store-v1';
 const RUN_DIR_PREFIX = 'vs-vault-run-';
@@ -224,7 +224,7 @@ const STATUS = Object.freeze({
   file_needs_file: 400,   // lane lg-vault-file: a FILE entry used other than as a file
   file_too_large_for_a_run: 413,   // 主开发 r4378: the files a run names are past what a run can carry (THE FILE FIGURE)
   file_missing: 500, file_damaged: 500, file_unreadable: 500, file_moved: 409,   // lane lg-vault-file cure: a sealed file that cannot be opened, said by name (was «entry_unknown»)
-  job_no_use: 403, device_road_later: 403, cwd_refused: 403, template_refused: 403, tool_not_found: 404, unauthorized: 401,
+  job_no_use: 403, owner_unread: 503, device_road_later: 403, cwd_refused: 403, template_refused: 403, tool_not_found: 404, unauthorized: 401,
   ask_pending: 409, ask_denied: 403, ask_expired: 403, ask_unfiled: 503, ask_changed: 409, ask_redrawn: 409, restore_failed: 500, caller_gone: 410, too_many_runs: 429,   // r4: + ask_redrawn (the card drawn again at the press) · restore_failed (a partial write not put back — by name)
   spawn_failed: 500, run_unanswered: 500, store_held: 503, failed: 500, storage_blocked: 503, request_too_large: 400, run_path_unsafe: 500, git_not_on_seal: 500,
   request_pending: 409, request_quiet: 429, purpose_required: 400, purpose_too_long: 400, too_many_requests: 429,   // lane vault-manual-and-lock
@@ -247,6 +247,7 @@ const MORE_WORDS = Object.freeze({
   file_missing: VF.WORDS.file_missing, file_damaged: VF.WORDS.file_damaged, file_unreadable: VF.WORDS.file_unreadable, file_moved: VF.WORDS.file_moved,   // the cure: each with its door
   hidden_chars: 'the command holds characters that show differently than they run (control or direction marks) — refused',
   card_too_long: `the card that shows this run to the user would be cut (over ${DETAIL_MAX} characters) — a shorter command or template`,
+  owner_unread: 'which conversation stored this value is not known just now: VibeSpace is still reading its Task Group list, which keeps the earlier ids of a conversation. It is read again within a few minutes — run the same command again then; nothing ran',   // row B-c902
   unauthorized: 'only a conversation\'s own session token runs a command with a stored secret',
   storage_blocked: storageWords(''),
   request_too_large: `the run's words are over ${ARGS_MAX} characters or its folder over ${CWD_MAX} — refused before anything is read`,
@@ -276,6 +277,7 @@ const MORE_WORDS = Object.freeze({
   standing_bad_tool: 'a --tool is the CLI a wildcard host is for — one whose destination VibeSpace reads from its command (curl, gh, aws …)',
   tool_required: 'a wildcard host (like *.example.com) is scoped to the tool that uses it — name that tool with --tool',   // r2 (MAJOR 1): the owner's Save rule (vault-use-grants tool_required), asked before the card
 });
+const OWN_UNREAD_WORDS = 'what you stored before this conversation had its present id may be missing from this list: VibeSpace is still reading its Task Group list, which keeps the earlier ids of a conversation — list again in a few minutes';   // row B-c902
 const named = (code, extra = {}) => (MORE_WORDS[code] ? { ok: false, code, words: MORE_WORDS[code], ...extra } : VR.refusalOf(code, extra));
 const NO_ALWAYS = Object.freeze({
   shell: 'a shell\'s whole script is its shape',
@@ -444,6 +446,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   lowerImpl = lowerRun,   // B-7f18: the run's child set `by` below the hub (a suite's seam)
   timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h) }, randomBytes = crypto.randomBytes, fileReadMs = FILE_READ_MS,
   storeRetry = { firstMs: 30000, maxMs: 300000, missingMs: 1000 },   // 主开发 r2920: the held store's read again (src/store-read.js retryDelay) and the once-more read of a «missing» after it
+  namesNow = null,   // row B-c902: ([{ id, at, kept }]) → what the conversations called so then are called now ([{ id }], in that order) | null: not known just now (groups-hold namesOver); none wired: by its present ids alone
   useGrants = null, useFacts = () => null, groupNameOf = null,   // the chain's cure (B): a group id → its belted name (tasks.lineageNameOf)
   writer = null,   // B-a14b: the grant ends' store writer (THE store writer when none is handed in)
   entryMax = 256,   // B-be21: the run list's bound (a suite seam — the product keeps 256)
@@ -1072,6 +1075,36 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     const raw = rows.find((r) => r && String(r.entry) === ref.entry && String(r.field) === ref.field);
     return raw ? VI.rowOf(ref.store, raw) : null;
   }
+  // ── WHOSE AN AGENT'S ENTRY IS (row B-c902, 主开发 r16360) ──
+  /** An agent's entry is named by the id its conversation had as it stored it; a resume as a copy gives that conversation another one, and the name of the entry stays. So it is the caller's own
+   *  where it stands under an id the caller has (PURE ownsAgentEntry), or where the conversation that was called so WHEN THE VALUE WAS SEALED is the caller by now: the Task Groups' list of the
+   *  changes says it, the one rule a job's value goes by too (src/vault-job.js storedBy). What was stored under the old id after the change is of that id opened again, a conversation
+   *  of its own: never the caller's. A pending fork (`conv` null: it borrows its parent's id) is nobody yet. All of `refs` in ONE ask → (ref) => 'own' | '' (another's, or no agent's entry) |
+   *  'unread' (that list cannot be asked just now). `rowFor` = the row a reference has, for the time its value was sealed (one that does not say, or is gone: the first change counts) */
+  function whoseOf(caller, refs, rowFor = rowOf) {
+    const conv = caller ? (caller.conv !== undefined ? caller.conv : caller.conversationId) : null, out = new Map(), ask = [];
+    for (const r of refs) {
+      const id = VR.agentScopeOf(r);
+      if (!id || out.has(r.entry)) continue;
+      const own = VR.ownsAgentEntry(r, caller); out.set(r.entry, own ? 'own' : '');
+      if (!own && conv && namesNow) ask.push([r.entry, { id, at: sealedAt(rowFor(r)), kept: true }]);
+    }
+    if (ask.length) {
+      let now = null; try { now = namesNow(ask.map(([, q]) => q)); } catch { now = null; }
+      const known = Array.isArray(now) && now.length === ask.length;
+      ask.forEach(([entry], i) => out.set(entry, !known || !now[i] || !now[i].id ? 'unread' : now[i].id === conv ? 'own' : ''));
+    }
+    return (ref) => (VR.agentScopeOf(ref) && out.get(ref.entry)) || '';
+  }
+  /** THE STANDING MEMBERS this caller holds (its run's, its list's, its requests' one ask): on an agent's entry that is not its own, what the owner shared alone (src/vault-use-grant.js sharedScope) */
+  function heldOf(caller) {
+    const uf = useFacts(caller) || {};
+    return useGrants.heldBy({ ...uf, conversationKeys: [...new Set([caller.conversationId, ...(uf.conversationKeys || [])].filter(Boolean).map(String))] }, { shared: (id) => { const r = VI.parseRef(id); return !!(r && VR.agentScopeOf(r)) && whoseOf(caller, [r])(r) !== 'own'; } });
+  }
+  /** …since when what stands there is the conversation's that stored it: a file the owner decrypts or replaces for it is sealed anew, and stays its own (the engine's `ownedAt`) */
+  const sealedAt = (row) => Number(row && (row.ownedAt || row.createdAt)) || 0;
+  /** …the refusal of one that is not the caller's: another conversation's, or not known just now (never said as another's) */
+  const notOwnCode = (whose) => (whose === 'unread' ? 'owner_unread' : 'use_not_granted');
   /** lane lg-vault-file (B-0830): a reference's FILE facts (the owner's keyfile:, an agent's put --file) | null — no DEK read. */
   const fileFactsOf = (ref) => (ref && ref.store === 'secrets' && typeof vault.fileOf === 'function' ? vault.fileOf(ref.entry) : null);
   /** The first reference of a FILE entry this run would use other than as a file (an env value, stdin, a template's
@@ -1354,11 +1387,13 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     if (scope) for (const g of grants.values()) if (g.conv === scope && g.until > now()) ids.add(g.entries[0]);
     // lane vault-use-grants: the entries a STANDING approval lets this conversation use (its hosts — the agent reads where it may go)
     const held = new Map();
-    if (useGrants && caller.conversationId) { try { const uf = useFacts(caller) || {}; for (const h of useGrants.heldBy({ ...uf, conversationKeys: [...new Set([caller.conversationId, ...(uf.conversationKeys || [])])] })) { held.set(h.id, h); ids.add(h.id); } } catch { /* unreadable: none */ } }
+    if (useGrants && caller.conversationId) { try { for (const h of heldOf(caller)) { held.set(h.id, h); ids.add(h.id); } } catch { /* unreadable: none */ } }
     const refused = !!(d && d.refused);
-    const owns = (ref) => VR.ownsAgentEntry(ref, caller);
-    const sec = sourceOf('secrets');   // lane vault-agent-own: + the agent entries THIS caller made (runnable by construction)
-    try { for (const raw of (sec && sec.vaultRows()) || []) { const row = VI.rowOf('secrets', raw), ref = row && VI.parseRef(row.id); if (ref && owns(ref)) ids.add(row.id); } } catch { /* a source that fails lists nothing of its own */ }
+    const sec = sourceOf('secrets'), agents = new Map();   // lane vault-agent-own: + the agent entries THIS caller made (runnable by construction)
+    try { for (const raw of (sec && sec.vaultRows()) || []) { const row = VI.rowOf('secrets', raw), ref = row && VI.parseRef(row.id); if (ref && VR.agentScopeOf(ref)) agents.set(ref.entry, { row, ref }); } } catch { agents.clear(); /* a source that fails lists nothing of its own */ }
+    const whose = whoseOf(caller, [...agents.values()].map((x) => x.ref), (r) => agents.get(r.entry).row), owns = (ref) => whose(ref) === 'own';   // row B-c902: asked once, for all of them
+    for (const { row, ref } of agents.values()) if (owns(ref)) ids.add(row.id);
+    const ownUnread = [...agents.values()].some((x) => whose(x.ref) === 'unread');
     for (const id of [...ids].sort()) {
       const ref = VI.parseRef(id), row = ref && rowOf(ref);
       if (!row || !classOf(ref, row).runnable) continue;
@@ -1384,7 +1419,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     }
     let standingUnread = null; try { standingUnread = useGrants && typeof useGrants.marksUnread === 'function' ? useGrants.marksUnread() : null; } catch { standingUnread = null; }   // r3104 (a): the standing approvals' marks held — said, never «none held»
     const undecidedNow = undecidedOf(caller);   // r3205 (2): an UNDECIDED row naming this conversation — said, never «none held»
-    return { ok: true, entries: out.filter((x) => x.ref), ...(standingUnread ? { standingUnread } : {}), ...(undecidedNow.length ? { standingUndecided: { entries: undecidedNow, words: UNDECIDED_WORDS } } : {}) };
+    return { ok: true, entries: out.filter((x) => x.ref), ...(ownUnread ? { ownUnread: OWN_UNREAD_WORDS } : {}), ...(standingUnread ? { standingUnread } : {}), ...(undecidedNow.length ? { standingUndecided: { entries: undecidedNow, words: UNDECIDED_WORDS } } : {}) };
   }
 
   // ── THE CARD (exit-proxy's ask: one per conversation × shape, 60 s, the item and the ask ONE state) ──
@@ -1928,9 +1963,9 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     const row = rowOf(ref), c = classOf(ref, row);
     if (!c.runnable) return named('entry_has_its_own_door', { ref: ref.ref, door: c.door, words: `${VR.WORDS.entry_has_its_own_door}: ${c.door}` });
     if (!row) return named('entry_unknown', { ref: ref.ref });
-    const sc = VR.agentScopeOf(ref);
-    if (sc && VR.ownsAgentEntry(ref, caller)) { const pv = row.provenance || {}; return { ok: true, already: 'own', ref: ref.ref, ...(pv.prov === 'minted' ? { minted: true, for: VR.forHostOf(pv.forHost) } : {}) }; }   // lane vault-agent-own: what it stored itself is its own to use — nothing to ask (round 2: a MINTED one still asks off its host)
-    if (sc) return named('use_not_granted', { ref: ref.ref });   // another conversation's own entry is its own
+    const sc = VR.agentScopeOf(ref), whose = sc ? whoseOf(caller, [ref], () => row)(ref) : '';
+    if (whose === 'own') { const pv = row.provenance || {}; return { ok: true, already: 'own', ref: ref.ref, ...(pv.prov === 'minted' ? { minted: true, for: VR.forHostOf(pv.forHost) } : {}) }; }   // lane vault-agent-own: what it stored itself is its own to use — nothing to ask (round 2: a MINTED one still asks off its host)
+    if (sc) return named(notOwnCode(whose), { ref: ref.ref });   // another conversation's own entry is its own
     if (standing === true) return requestStanding({ caller, scope, ref, row, said, hosts, command, tool, cwd });   // lane vault-standing-request
     const pair = pairOf(scope, ref.id);
     const g = grantOf(scope, ref.id);
@@ -2173,9 +2208,8 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     // already held: a USABLE member of this conversation covers every named host (a wildcard by the same tool) and the command —
     // nothing to ask; r2 (below the cut): a member WITH AN END is `timed` + its end, never `standing`
     try {
-      const uf = useFacts(caller) || {};
       const d0 = load();
-      const h = useGrants.heldBy({ ...uf, conversationKeys: [...new Set([caller.conversationId, ...(uf.conversationKeys || [])].filter(Boolean).map(String))] }).find((x) => x.id === ref.id);
+      const h = heldOf(caller).find((x) => x.id === ref.id);
       const covers = h && gh.every((x) => (h.hosts || []).includes(x) && (!String(x).startsWith('*.') || ((h.toolFor || {})[x] || null) === tl)) && (!token || (h.commands || []).some((c) => GM.commandKeyOf(c) === GM.commandKeyOf(token)));
       const ends = covers ? [...gh.map((x) => (h.scopes || []).find((s) => s.kind === 'host' && s.host === x)), ...(token ? [(h.scopes || []).find((s) => s.kind === 'command' && s.key === GM.commandKeyOf(token))] : [])].filter(Boolean).map((s) => s.until).filter((u) => u != null) : [];   // r4: the asked scopes' OWN ends
       if (covers && d0 && memberUsable(d0, ref.id, h.grant)) return ends.length ? { ok: true, already: 'timed', ref: ref.ref, grant: h.grant, until: new Date(Math.min(...ends)).toISOString() } : { ok: true, already: 'standing', ref: ref.ref, grant: h.grant };
@@ -2310,9 +2344,9 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   function standingOf(caller) {
     if (!useGrants || !caller || !caller.conversationId) return [];
     try {
-      const uf = useFacts(caller) || {}, d = load();
+      const d = load();
       const refOfId = (id) => { const r = VI.parseRef(id); const x = r && VR.refFor(r.store, r.entry, r.field); return x ? x.ref : null; };
-      return useGrants.heldBy({ ...uf, conversationKeys: [...new Set([caller.conversationId, ...(uf.conversationKeys || [])].filter(Boolean).map(String))] })
+      return heldOf(caller)
         .map((h) => ({ entry: refOfId(h.id), grant: h.grant, hosts: h.hosts || [], commands: (h.commands || []).map((c) => VUG.commandWords(c)), scopes: scopesWordsOf(h.scopes), source: h.source || null, since: h.at ? new Date(h.at).toISOString() : null, until: h.until ? new Date(h.until).toISOString() : null, paused: !(d && memberUsable(d, h.id, h.grant)) }))
         .filter((x) => x.entry);
     } catch { return []; }
@@ -2329,7 +2363,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     // B-a14b (主开发 r542): USABLE NOW BY THIS CONVERSATION — the entry ON and, when a PRESS opened it, THIS conversation's member
     // resumed (memberUsable: the list's and the judge's one fact); a member the press did not resume is paused — its end is the news
     const heldHere = new Map();
-    if (useGrants && caller.conversationId) { try { const uf = useFacts(caller) || {}; for (const h of useGrants.heldBy({ ...uf, conversationKeys: [...new Set([caller.conversationId, ...(uf.conversationKeys || [])].filter(Boolean).map(String))] }) || []) if (h && h.id) heldHere.set(h.id, h.grant); } catch { } }
+    if (useGrants && caller.conversationId) { try { for (const h of heldOf(caller) || []) if (h && h.id) heldHere.set(h.id, h.grant); } catch { } }
     const usableHere = (id) => onNowOf(id) && !(pressOpened(dOn, id) && heldHere.has(id) && !memberUsable(dOn, id, heldHere.get(id)));
     const refOfId = (id) => { const r = VI.parseRef(id); const x = r && VR.refFor(r.store, r.entry, r.field); return x ? x.ref : null; };
     const wordsOfId = (id) => { const r = VI.parseRef(id), row = r && rowOf(r); if (!row) return {}; const ew = wordsOfRow(row); return { name: ew.name, ...(ew.note ? { note: ew.note } : {}) }; };   // lane vault-entry-description
@@ -2650,8 +2684,9 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     // SHARED it through its grant row («Who may use it…»: this caller, for this run's hosts — judged below by the grant door's
     // PURE verdict; the row's stored hosts and the command's token are read for that verdict, and a missing, unshared or wrong-host
     // run answers alike); with no grant door at all it is refused here, before anything is read
-    const foreignRefs = spec.refs.filter((r) => VR.agentScopeOf(r) && !VR.ownsAgentEntry(r, caller));
-    if (foreignRefs.length && !useGrants) { note('use_not_granted', { ...head, ref: foreignRefs[0].ref }); return named('use_not_granted', { ref: foreignRefs[0].ref }); }
+    const whose = whoseOf(caller, spec.refs), owns = (r) => whose(r) === 'own';   // row B-c902: …or made under an id its conversation had by then
+    const foreignRefs = spec.refs.filter((r) => VR.agentScopeOf(r) && !owns(r));
+    if (foreignRefs.length && !useGrants) { const c = notOwnCode(whose(foreignRefs[0])); note(c, { ...head, ref: foreignRefs[0].ref }); return named(c, { ref: foreignRefs[0].ref }); }
     const dest = VR.destinationsOf(shape);   // lane vault-use-grants round 2 (BLOCKER): the grant covers the run's DESTINATIONS, judged by the reader the card uses
     // lane vault-standing-request: where NO host can be read (an interpreter + its script, a program outside the tool table), the
     // run's COMMAND TOKEN — what a standing grant on «this command» names (the program's real path, the script's real path + the
@@ -2667,7 +2702,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       let uf = null;
       try { uf = useFacts(caller) || {}; } catch { uf = { groupsUnreadable: true }; }
       const facts = { ...uf, conversationKeys: [...new Set([caller.conversationId, ...(Array.isArray(uf.conversationKeys) ? uf.conversationKeys : [])].filter(Boolean).map(String))], groupIds: Array.isArray(uf.groupIds) ? uf.groupIds : [], groupsUnreadable: !!uf.groupsUnreadable };
-      for (const r of spec.refs) { const row = rowOf(r); if (row) { try { standing.set(r.id, useGrants.verdictFor(r.id, facts, { hosts: dest.hosts, destinationKnown: !!shape.destKnown, entryHosts: row.hosts || [], tool: shape.name, command: cmdToken })); } catch { /* unreadable: no standing approval */ } } }   // round 3 (item 5): `tool` scopes a wildcard default to its CLI; round 9 (seam ruling C): a standing grant covers the run when the reader READ every destination (`destKnown`), NOT when «always» would be offered (`shape.always`) — the two are decoupled so a keyed routing flag whose host is read is still coverable by a grant naming it
+      for (const r of spec.refs) { const row = rowOf(r); if (row) { try { standing.set(r.id, useGrants.verdictFor(r.id, facts, { hosts: dest.hosts, destinationKnown: !!shape.destKnown, entryHosts: row.hosts || [], tool: shape.name, command: cmdToken, shared: foreignRefs.includes(r) })); } catch { /* unreadable: no standing approval */ } } }   // round 3 (item 5): `tool` scopes a wildcard default to its CLI; round 9 (seam ruling C): a standing grant covers the run when the reader READ every destination (`destKnown`), NOT when «always» would be offered (`shape.always`) — the two are decoupled so a keyed routing flag whose host is read is still coverable by a grant naming it
     }
     // B-bc3b: ANOTHER conversation's agent entry runs ONLY as the owner shared it — its grant row admits THIS caller for EVERY host
     // of this run (a refused run store refuses it too: fail closed); anything less is refused by name as before (no card: what an
@@ -2675,7 +2710,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     const sharedIds = new Set();
     for (const r of foreignRefs) {
       const v = standing.get(r.id);
-      if (!(v && v.ok === true)) { note('use_not_granted', { ...head, ref: r.ref }); return named('use_not_granted', { ref: r.ref }); }
+      if (!(v && v.ok === true)) { const c = notOwnCode(whose(r)); note(c, { ...head, ref: r.ref }); return named(c, { ref: r.ref }); }
       sharedIds.add(r.id);
     }
     // THE FACTS the verdict reads: each entry's row (exists), its switch (open), its class (the engine's check) and its length
@@ -2688,7 +2723,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       if (row && row.label != null) nameById[r.id] = String(row.label);
       if (PW.sharedNoteOf(row)) noteById[r.id] = PW.sharedNoteOf(row);   // r3: THE guarded accessor
       if (!c.runnable) { note('entry_has_its_own_door', { ...head, ref: r.ref }); return named('entry_has_its_own_door', { ref: r.ref, door: c.door, words: `${VR.WORDS.entry_has_its_own_door}: ${c.door}` }); }
-      const own = !!row && VR.ownsAgentEntry(r, caller), pv = (own && row.provenance) || {};   // lane vault-agent-own: an entry it made itself — open to it by construction
+      const own = !!row && owns(r), pv = (own && row.provenance) || {};   // lane vault-agent-own: an entry it made itself — open to it by construction
       const sw = !refused && !!(row && d && d.runnable.has(r.id)), g = row && !own ? grantOf(scope, r.id) : null;
       if (g) purposes.set(r.id, g.purpose);
       if (g && !sw) admitted.push({ pair: pairOf(scope, r.id), g });
@@ -2719,7 +2754,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     const remembered = stored && (stored.until == null || stored.until > now()) ? stored : short && short.until > now() ? { until: short.until } : null;
     // granted: P0 has no who-may-use list — the owner's per-row switch and the card ARE the grant (P1 vault-use-reach narrows it
     // to whom); an AGENT's own entry (`agent:<scope>/<name>`) is its conversation's only
-    const granted = spec.refs.every((r) => !VR.agentScopeOf(r) || VR.ownsAgentEntry(r, caller) || sharedIds.has(r.id));   // B-bc3b: + one the owner shared with it   // a mint's scope: the conversation's registered id, or (lane vault-agent-own) its durable one
+    const granted = spec.refs.every((r) => !VR.agentScopeOf(r) || owns(r) || sharedIds.has(r.id));   // B-bc3b: + one the owner shared with it   // a mint's scope: the conversation's registered id, or (lane vault-agent-own) its durable one
     const passes = () => [...hostPasses.values()].filter((p) => p.scope === scope).map((p) => ({ id: p.id, host: p.host }));   // lane vault-agent-own: the hosts the owner let a minted value go to
     // round 14/15: the digest is taken after the PER-CALLER cap (round 15: a refused call never hashes) and memoised per inode
     // identity; no await sits between the hub-wide cap check and runs.add (20 parallel calls see callerRuns grow and 16 get
@@ -2956,7 +2991,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       // L3 (int331) + round 14: a once-grant is spent only when a child RAN — restore it when nothing ran (entry_unknown / too-short
       // / spawn_failed), but NEVER across a lock (the epoch moved, or the vault is no longer unlocked): a lock ends every grant
       // (vault_locked is not in BURNED; onLocked cleared them), so restoreOnce must not bring a spent once-grant back after one.
-      const BURNED = new Set(['entry_unknown', 'entry_too_short_to_mask', 'spawn_failed', 'run_path_unsafe', 'git_not_on_seal', 'tool_not_sealed',
+      const BURNED = new Set(['use_not_granted', 'owner_unread', 'entry_unknown', 'entry_too_short_to_mask', 'spawn_failed', 'run_path_unsafe', 'git_not_on_seal', 'tool_not_sealed',
         'file_missing', 'file_damaged', 'file_unreadable', 'file_moved', 'caller_gone', 'file_needs_file', 'file_too_large_for_a_run']);   // lane lg-vault-file cure (round 2): a sealed file that could not be read, or a caller gone while its file was read — nothing ran: the once-grant comes back
       // round 3 (the cure's second read, BLOCKER): `caller_gone` is burned only when NOTHING RAN — a child that ran and was stopped
       // because its caller left answers it `killed` (as a lock's does), and its once-grant ENDS as used: an agent that kills its own
@@ -2968,7 +3003,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       if (open) giveBackLate(); return r; };   // wake-approve-card r6 (int361 over vault-agent-own's lock epoch): a once-grant that RAN ends on its record («allowed once · ended HH:MM»); a burned one is restored (never across a lock)   // round 23: a BURNED refusal after the spend gives the late pass back too (nothing ran)
       if (sealedTool && toolFd != null && !toolSealed(spec.tool, toolFd)) { note('tool_not_sealed', { ...head, tool: toolName, why: 'ownership changed between the hash and the spawn' }); return restoreOnce(unscrub(named('tool_not_sealed', { tool: toolName, words: "the tool's ownership changed between the hub's check and the run — a root-owned program became writable before it could start, so it was not run; nothing ran" }))); }   // round 15: tool_changed's one remaining case — a sealed tool whose fstat ownership moved before the exec; round 16 (MINOR): a refusal AFTER the spend restores the once-grant (nothing ran), and the words say THIS path's cause
       fdHandedOff = true;
-      const out = spawnRun({ caller, spec, shape, head, verdict, askId, place, base, signal, t0, note, receipt: runReceipt, toolFd, closeTool, toolName, scrub, lg0, onRan: () => { for (const a of spent) a.g.ran = true; } });   // (r1825) a child STARTED: the once-grants it spent RAN
+      const out = spawnRun({ caller, spec, sharedIds, shape, head, verdict, askId, place, base, signal, t0, note, receipt: runReceipt, toolFd, closeTool, toolName, scrub, lg0, onRan: () => { for (const a of spent) a.g.ran = true; } });   // (r1825) a child STARTED: the once-grants it spent RAN
       const nextOf = (r) => (r && r.ok && recipe && (verdict.by === 'once' || verdict.by === 'late') ? { ...r, next: recipe.words } : r);   // lane vault-standing-request: a run the owner let through ONCE says the standing road
       return out && typeof out.then === 'function' ? out.finally(() => scrub.close()).then(restoreOnce).then(nextOf) : nextOf(restoreOnce(unscrub(out)));   // THE SCAN OFF THE LOOP: the worker never outlives the run — every road out of spawnRun ends it (a no-op after its end)
     } finally {
@@ -2977,7 +3012,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     }
   }
 
-  async function spawnRun({ caller, spec, head, verdict, askId, place, base, signal, t0, note, receipt, toolFd, closeTool, toolName, scrub, onRan = null, lg0 = lockGen }) {
+  async function spawnRun({ caller, spec, sharedIds = new Set(), head, verdict, askId, place, base, signal, t0, note, receipt, toolFd, closeTool, toolName, scrub, onRan = null, lg0 = lockGen }) {
     // round 11: the sealed env is built HERE, at the spawn. The PATH is the set of root-owned realpaths computed ONCE at boot; if a
     // runSeal tool has no safe system dir to run from (a root hub, or git only under a writable prefix) the run is refused BY NAME.
     // round 14 (MAJOR): the SEAL's host comes ONLY from gh's ROUTING inputs — -R/--repo, --hostname, GH_HOST, a spec positional's
@@ -3018,6 +3053,8 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
         note('entry_unknown', { ...head, ref: r.ref, why: c.slice(0, 60) }); return named('entry_unknown', { ref: r.ref });
       }
       if (v == null) { dropValues(); note('entry_unknown', { ...head, ref: r.ref }); closeTool(); return named('entry_unknown', { ref: r.ref }); }
+      // row B-c902: …and is what was just read still the caller's? A card may have waited since the verdict, and the old id, opened again, stored a value of its own under the same name (asked AFTER the read: a value sealed anew carries its new time)
+      if (VR.agentScopeOf(r) && !sharedIds.has(r.id)) { const w = rowOf(r) ? whoseOf(caller, [r])(r) : 'gone'; if (w !== 'own') { const c = w === 'gone' ? 'entry_unknown' : notOwnCode(w); if (Buffer.isBuffer(v)) v.fill(0); dropValues(); note(c, { ...head, ref: r.ref }); closeTool(); return named(c, { ref: r.ref }); } }
       // row B-0b6d: a user name has no floor (the floor is masking's)
       if (!Buffer.isBuffer(v) && keptOf(r)) kept.add(r.ref);
       if (!kept.has(r.ref) && (Buffer.isBuffer(v) ? v.length : Buffer.byteLength(v, 'utf8')) < VR.MIN_MASK_BYTES) { if (Buffer.isBuffer(v)) v.fill(0); dropValues(); note('entry_too_short_to_mask', { ...head, ref: r.ref }); closeTool(); return named('entry_too_short_to_mask', { ref: r.ref }); }

@@ -262,10 +262,12 @@ function laterBound(map) {
 }
 /** what the conversation that `key` named in a session begun at `since` is called now: the first change after that, then the first after THAT one (0: from the first on) */
 const laterName = (map, key, since = 0) => laterSince(map, key, since)[0];
-/** …and since when → [name, time, the changes it went through: [[name, time, the latest it can have been: laterSeed's alone]], the last one's among them] (`since` and none where it has its name still) */
-function laterSince(map, key, since = 0) {
+/** …and since when → [name, time, the changes it went through: [[name, time, until when the name before it lasted at the latest: laterSeed's alone]], the last one's among them] (`since` and none where it has its name still).
+ *  `kept`: asked of something kept under `key` AT `since` (row B-c902: a vault value, by the time it was sealed) — until its name ended at the latest that is still the one conversation's (as
+ *  ownerUntil says of a job's owner), and never past the next change of that id: by then it was another conversation's */
+function laterSince(map, key, since = 0, kept = false) {
   const met = new Set(); let now = key, t = Number.isFinite(since) ? since : 0;
-  for (;;) { const e = laterOf(map, now).find((x) => x[1] >= t && !met.has(x)); if (!e) return [now, t, [...met]]; met.add(e); [now, t] = e; }
+  for (;;) { const l = laterOf(map, now), ends = (x, i) => (kept && !met.size ? Math.min(x[2] || x[1], (l[i + 1] || [])[1] || Infinity) : x[1]), e = l.find((x, i) => ends(x, i) >= t && !met.has(x)); if (!e) return [now, t, [...met]]; met.add(e); [now, t] = e; }
 }
 /** …and the ids that changed before this was kept: every record says which ones its conversation was copied from (`was`), and when its session began (`at`): the change
  *  came after that, and before any later session of the old id. An old id that a session begun BEFORE it still has is an original that lives on beside its

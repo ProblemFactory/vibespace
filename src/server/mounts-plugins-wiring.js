@@ -315,6 +315,7 @@ require('../routes/sign-in-notice.js').register(app, { engine: signInNotice, act
   machineOf: (s) => require('./sign-in-notice.js').machineNameOf(vaultHostOf(s && s.host) || (s && s._dialDeviceId ? vaultHostOf('dial-' + s._dialDeviceId) : null)) });   // B-1bdf unit 2a: a paired conversation's machine, by its NAME (never its address: r9243 (6))
 const vaultRun = require('./vault-run-door.js').create({ dataDir: path.join(rootDir, 'data'), vault, sources: vaultSources, userTodos, log: (m) => console.log(`[vault-run] ${m}`),
   spawnPriority: () => require('./spawn-priority.js').priorityFor({ serverSetting, local: true, log: console }),   // B-7f18: a run's command starts below the hub, as a conversation does (the setting read per run)
+  namesNow: (list) => openedNamesNow.owners(list),   // row B-c902: whose an agent's entry is by now (asked at a run, long after this start)
   useGrants: vaultUseGrants, useFacts: vaultUseFacts, groupNameOf: (id) => { const tk = getTasks && getTasks(); return tk ? tk.lineageNameOf(id) : null; },
   notice: (key, text, o) => (typeof serverNotice === 'function' ? serverNotice(key, text, o) : 0),   // lane vault-standing-request r7: a run the 1-hour window let through pops ONE notice on every open client (never filed in For you)
   // lane vault-use-grants (R4, default OFF): the policy judge = the ONE decisions caller (decision-engine judge, use vault-use-policy —

@@ -197,40 +197,48 @@ function canonOf(id, e, xc, gen) {
   return JSON.stringify(['vault-use-v2', String(id), pk, name, x, g, sc.map((s) => JSON.stringify([s.kind === 'host' ? 'h' : s.kind === 'window' ? 'w' : 'c', s.key, s.until, s.tool, s.source, s.at])).sort()]);
 }
 const live = (e, now) => scopesOf(e).some((s) => liveScope(s, now));
+/** row B-c902: WHAT OPENS ANOTHER CONVERSATION'S ENTRY — what the owner wrote on its row (the Vault window's «Who may use it…»; a scope from before writers were kept too),
+ *  never what a run's card or an agent's request allowed: those are drawn for a value that was the asker's own, so on an entry that is another's by now (the asker goes on under
+ *  another id, and the old id opened again stored one of its own there) they were said of the value before it. */
+const sharedScope = (s) => !!s && s.source !== 'card' && s.source !== 'request';
 /** lane vault-standing-request: do these scopes hold the run's EXACT command token? (null token ⇒ never) */
 const commandIn = (list, command) => { if (!command) return false; const c = GM.commandListOf([command]); if (!c) return false; const k = GM.commandKeyOf(c[0]); return list.some((s) => s.kind === 'command' && s.key === k); };
 const commandHeld = (e, command) => commandIn(scopesOf(e), command);
 /** The run hosts a list of host scopes does NOT cover — [] when it covers every one (r4: each scope's wildcard is scoped to ITS
  *  tool — round 4 item 3, per host; a concrete host to any tool). */
 const missingIn = (list, run, runTool, entryHosts) => runHostsOf(run).filter((h) => !list.some((s) => s.kind === 'host' && (s.host === ENTRY_HOSTS ? effectiveHosts([ENTRY_HOSTS], entryHosts) : [s.host]).some((g) => coversForTool(g, h, s.tool, runTool))));
-const memberOf = (hit, entryHosts, now = 0) => {
+const memberOf = (hit, entryHosts, now = 0, counts = () => true) => {
   if (!hit) return null;
-  const all = scopesOf(hit.entry), ls = all.filter((s) => liveScope(s, now)), shown = ls.length ? ls : all, last = latestOf(shown);
+  const all = scopesOf(hit.entry).filter(counts), ls = all.filter((s) => liveScope(s, now)), shown = ls.length ? ls : all, last = latestOf(shown);
   const win = ls.find((s) => s.kind === 'window');   // r7: the live window (its end) — the CLI and the notice say it
   return { id: grantIdOf(hit.row.resource, GM.principalKey(hit.entry)), via: hit.entry.kind, principal: GM.principalKey(hit.entry), hosts: effectiveHosts(hostsOfScopes(shown), entryHosts), declared: hostsOfScopes(shown), commands: commandsOfScopes(shown), scopes: all.map((s) => ({ ...s, expired: !liveScope(s, now) })), source: last ? last.source : null, at: last ? last.at : null, tool: null, toolFor: toolForOfScopes(shown), until: spanOf(shown), window: win ? win.until : null };
 };
 
 /** THE VERDICT of one use of one entry (see the head). `run` = { hosts, destinationKnown, entryHosts, tool, command, now } —
  *  `command` (lane vault-standing-request) = the run's command token when its destination cannot be read (else null).
- *  r4: judged on the LIVE scopes only — a scope past its end admits nothing, whatever its member's other scopes hold. */
-function useVerdict(rows, facts = {}, { hosts = [], destinationKnown = false, entryHosts = [], tool = null, command = null, now = 0 } = {}) {
+ *  r4: judged on the LIVE scopes only — a scope past its end admits nothing, whatever its member's other scopes hold.
+ *  `shared` (row B-c902): the entry is another conversation's — judged on `sharedScope` alone. */
+function useVerdict(rows, facts = {}, { hosts = [], destinationKnown = false, entryHosts = [], tool = null, command = null, now = 0, shared = false } = {}) {
   const v = GM.admits(rows, facts);
   // the chain's cure (B): a refusal keeps what the lineage decided — an exception reached through a parent, the «仅本组» entry that held a child out
   if (!v.ok) return { ok: false, code: v.code, ...(v.entry ? { except: GM.principalKey(v.entry) } : {}), ...(v.inherited ? { inherited: true } : {}), ...(v.code === 'not_granted' && v.only ? { only: GM.principalKey(v.only) } : {}) };
-  const alive = v.hits.filter((h) => live(h.entry, now));
-  if (!alive.length) return { ok: false, code: 'expired', expired: memberOf(v.hits[0], entryHosts, now) };
+  const counts = shared ? sharedScope : () => true, alive = v.hits.filter((h) => scopesOf(h.entry).some((s) => counts(s) && liveScope(s, now)));
+  if (!alive.length) {
+    const ended = shared ? v.hits.find((h) => scopesOf(h.entry).some(counts)) : v.hits[0];
+    return ended ? { ok: false, code: 'expired', expired: memberOf(ended, entryHosts, now, counts) } : { ok: false, code: 'not_granted' };
+  }
   const run = runHostsOf(hosts);
   let best = null, bestMissing = null, win = null;
   for (const h of alive) {   // admits' hits: the most specific first (its own › a group's › everyone)
-    const ls = scopesOf(h.entry).filter((s) => liveScope(s, now));
+    const ls = scopesOf(h.entry).filter((s) => counts(s) && liveScope(s, now));
     if (!win && ls.some((s) => s.kind === 'window')) win = h;   // r7: a live window — taken only when NO hosts / command scope of any admitting entry admits the run (the narrowest scope is named)
     const miss = missingIn(ls, run, tool, entryHosts);
     if (destinationKnown === true && run.length && !miss.length) return { ok: true, id: grantIdOf(h.row.resource, GM.principalKey(h.entry)), via: h.entry.kind, entry: h.entry, hosts: effectiveHosts(hostsOfScopes(ls), entryHosts), scope: 'hosts' };
     if (destinationKnown !== true && commandIn(ls, command)) return { ok: true, id: grantIdOf(h.row.resource, GM.principalKey(h.entry)), via: h.entry.kind, entry: h.entry, hosts: effectiveHosts(hostsOfScopes(ls), entryHosts), scope: 'command' };   // lane vault-standing-request: the EXACT command the owner trusted — only where the hub cannot read the destination (a known destination is judged by its hosts)
     if (!best || miss.length < bestMissing.length) { best = h; bestMissing = miss; }
   }
-  if (win) { const m = memberOf(win, entryHosts, now); return { ok: true, id: m.id, via: win.entry.kind, entry: win.entry, hosts: m.hosts, scope: 'window', until: m.window, member: m }; }   // r7: THE WINDOW — any run, whatever the destination or the token, until its end
-  const member = memberOf(best, entryHosts, now);
+  if (win) { const m = memberOf(win, entryHosts, now, counts); return { ok: true, id: m.id, via: win.entry.kind, entry: win.entry, hosts: m.hosts, scope: 'window', until: m.window, member: m }; }   // r7: THE WINDOW — any run, whatever the destination or the token, until its end
+  const member = memberOf(best, entryHosts, now, counts);
   if (member && best && best.inherited) member.inherited = true;   // the chain's cure (B): a member held through a PARENT says so (the model's hit says it)
   if (destinationKnown !== true || !run.length) return { ok: false, code: 'destination_unknown', member };
   return { ok: false, code: 'outside_hosts', member, missing: bestMissing };

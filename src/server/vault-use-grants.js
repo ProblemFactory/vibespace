@@ -523,10 +523,11 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     return { ...p, rev: revSeen(id), to: p.to.map((e) => ({ ...e, uses: (by[e.grant] && by[e.grant].uses) || 0, convs: (by[e.grant] && by[e.grant].convs) || 0 })) };   // r11: by its grant id (`grant`); B-f212's remainder: the row's stamp (`rev`) a Save sends back
   }
   /** Every entry THIS caller holds a live member of (`vibespace-vault list`): [{id, grant, hosts, until}]. */
-  function heldBy(facts = {}) {
+  function heldBy(facts = {}, { shared = null } = {}) {   // `shared(id)` (row B-c902): is that entry another conversation's? Then what the owner wrote alone counts
     const out = [];
     for (const row of store().rowsOfDoor(U.DOOR)) {
-      const v = U.useVerdict([verifiedRow(row)], facts, { destinationKnown: false, now: now() });
+      const judge = (more) => U.useVerdict([verifiedRow(row)], facts, { destinationKnown: false, now: now(), ...more });
+      let v = judge({}); if (shared && U.holds(v) && shared(String(row.resource))) v = judge({ shared: true });
       if (U.holds(v) && v.member) out.push({ id: row.resource, grant: v.member.id, hosts: v.member.hosts, toolFor: v.member.toolFor || null, commands: v.member.commands, source: v.member.source, at: v.member.at, until: v.member.until, scopes: v.member.scopes.filter((s) => !s.expired) });   // lane vault-standing-request: the scope + who wrote it + since when; r4: the LIVE scopes, each its own end
     }
     return out;

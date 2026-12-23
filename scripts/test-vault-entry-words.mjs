@@ -173,7 +173,7 @@ let PID;
   ok(other.status === 404 && other.json.code === 'entry_unknown', 'a conversation whose list does not hold it ⇒ 404 entry_unknown (it cannot name it)', other.json);
   // B-bc3b (the row's missing leg): THE WORDS-PROPOSE GUARD OF A SHARED ENTRY. The owner shares T1's minted entry with T2 through
   // its grant row, so T2's list now HOLDS it (the plant proves itself first) — and still its words are its own conversation's to
-  // propose: T2's proposal is refused as one it cannot name (404 entry_unknown), nothing is filed (src/routes/vault.js foreignAgent)
+  // propose: T2's proposal is refused as one it cannot name (404 entry_unknown), nothing is filed (src/routes/vault.js: `by` in its list)
   {
     const VRm = require(path.join(REPO, 'src/vault-run.js'));
     const shareTo = async (w, s, mref) => { const add = w.useGrants.addMember(VRm.parseRef(mref).id, { kind: 'conversation', key: 'cid-words-2', name: 'Other lane' }, { hosts: ['api.example.com'] }); return add && add.ok && (await listOf(s, w.T2)).some((e) => e.ref === mref); };
@@ -182,11 +182,11 @@ let PID;
     const sharedWords = await S.agent(W.T2, '/api/agent/vault/words', { entry: MREF, note: 'the other lane\'s words' });
     ok(gateOf(held) && sharedWords.status === 404 && sharedWords.json.code === 'entry_unknown' && open(W, P.WORDS_TYPE).length === n0,
       'B-bc3b: an entry SHARED with T2 (its list holds it — the plant proves itself) ⇒ T2\'s proposal of its words is refused (404 entry_unknown) and NOTHING is filed — a shared entry is used, never re-worded, by another conversation', { held, status: sharedWords.status, json: sharedWords.json });
-    // RED — the routes without «!foreignAgent &&» (an anchored copy): the same proposal is FILED (a card asks the owner to re-word
+    // RED — the routes without «of an agent's entries, its own alone» (an anchored copy): the same proposal is FILED (a card asks the owner to re-word
     // T1's entry in T2's words) — the leg above goes red there
     const M = mutantCopies('vault-words', REPO);
     const SRCr = fs.readFileSync(path.join(REPO, 'src/routes/vault.js'), 'utf8');
-    const noGuard = M.load('src/routes/vault.js', anchored(SRCr, 'const seen = !foreignAgent && !!(pr && list', 'const seen = !!(pr && list', 'test-vault-entry-words bc3b-no-guard'), 'bc3b-no-guard');
+    const noGuard = M.load('src/routes/vault.js', anchored(SRCr, "&& (!agents || e.by === 'own')", '', 'test-vault-entry-words bc3b-no-guard'), 'bc3b-no-guard');
     let red = null;
     if (noGuard) {
       const Wr = makeWorld('red-bc3b', undefined, noGuard);

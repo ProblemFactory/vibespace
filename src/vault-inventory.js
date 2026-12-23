@@ -150,7 +150,7 @@ function secretRowOf(s, { machineName = (k) => k, providerName = (k) => k } = {}
     // lane vault-agent-own: `origin` says mint or put (provenanceOf's chip read it, the row never carried it: a PUT showed «never
     // shown»); `forHost` = the host a minted value was made for (the run door's one remaining question); lane vault-entry-description:
     // its name (a rename) and description (mint / put --note, describe) — an agent's entry has no note from before the rule
-    return { entry: name, field: 'secret', kind: s && s.file ? 'file' : prov === 'minted' ? 'password' : 'secret', label: (s && s.label) || `Agent secret · ${am[2]}`, detail: p.label, note: String((s && s.note) || ''), noteShared: true, createdAt: at, origin: prov === 'minted' ? 'mint' : 'put', provenance: { by: 'agent', prov, sawPlaintext: p.sawPlaintext, actor: (s && s.actor) || null, ...(prov === 'minted' && s && s.forHost ? { forHost: String(s.forHost).slice(0, 200) } : {}) }, ...(s && s.file ? { file: VF.publicFactsOf(s.file), bytes: Number(s.file.size) || 0 } : {}) };   // lane lg-vault-file: an agent's FILE (put --file)
+    return { entry: name, field: 'secret', kind: s && s.file ? 'file' : prov === 'minted' ? 'password' : 'secret', label: (s && s.label) || `Agent secret · ${am[2]}`, detail: p.label, note: String((s && s.note) || ''), noteShared: true, createdAt: at, ...(s && s.ownedAt ? { ownedAt: s.ownedAt } : {}), origin: prov === 'minted' ? 'mint' : 'put', provenance: { by: 'agent', prov, sawPlaintext: p.sawPlaintext, actor: (s && s.actor) || null, ...(prov === 'minted' && s && s.forHost ? { forHost: String(s.forHost).slice(0, 200) } : {}) }, ...(s && s.file ? { file: VF.publicFactsOf(s.file), bytes: Number(s.file.size) || 0 } : {}) };   // lane lg-vault-file: an agent's FILE (put --file)
   }
   return null;
 }
@@ -256,7 +256,7 @@ function rowOf(store, raw, { lastUsed = null } = {}) {
   return {
     id, store, entry: String(raw.entry), field: String(raw.field), kind,
     label: clip(raw.label, 120) || String(raw.entry).slice(0, 120), detail: clip(raw.detail, 120),
-    createdAt: when(raw.createdAt), rotatedAt: when(raw.rotatedAt), lastUsed: useOf(lastUsed),
+    createdAt: when(raw.createdAt), rotatedAt: when(raw.rotatedAt), lastUsed: useOf(lastUsed), ...(when(raw.ownedAt) ? { ownedAt: when(raw.ownedAt) } : {}),   // row B-c902: an agent's file the owner decrypted or replaced
     size: SIZE_CLASSES.includes(raw.size) ? raw.size : bytes == null ? 'unknown' : sizeClassOf(bytes), doors: doorsOf({ store, entry: raw.entry, field: raw.field }),
     revealable: revealableOf(store, raw.entry) && !raw.file,   // lane lg-vault-file: a FILE is never SHOWN (its download is its own door)
     ...(raw.file && typeof raw.file === 'object' ? { file: VF.publicFactsOf(raw.file) } : {}),   // lane lg-vault-file: its name, size, kind, passphrase fact

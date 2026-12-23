@@ -83,6 +83,7 @@ const OUTCOME_ROWS = Object.freeze({
   ask_expired: [N, 'the owner\'s silence (60 s)'],
   ask_unfiled: [N, 'the hub\'s For-you store'],
   caller_gone: [N, 'the agent\'s own cancel'],
+  owner_unread: [N, HUB],   // row B-c902: whose a value is was not known just then
   spawn_failed: [N, HUB], run_unanswered: [N, HUB], restore_failed: [N, HUB], store_held: [N, HUB], storage_blocked: [N, HUB],
   too_many_runs: [N, HUB], run_path_unsafe: [N, HUB], tool_not_sealed: [N, HUB], git_not_on_seal: [N, HUB],
   ask_pending: [N, ASKING], ask_changed: [N, ASKING], ask_redrawn: [N, ASKING], request_pending: [N, ASKING], request_quiet: [N, ASKING],

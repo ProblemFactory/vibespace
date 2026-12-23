@@ -1179,6 +1179,7 @@
 - (2026-12-23) A CONVERSATION THAT OPENED ANOTHER LOST IT (r16113): the opener's row kept the first id and session, and row 2,001 cut the oldest. 不变量 = a record that names a conversation follows its id and its live session; a bound lets go only what a person put away ⇒ «LOST IT»
 - (2026-12-23) A KEY FOR ONE MODE STARTED ANOTHER (row B-73e4, by reading): where Codex's sandbox does not work a start is handed another mode than the one named, and the key was judged by the name. 不变量 = a limit is judged by what runs, not by what was asked ⇒ «ANOTHER MODE THAN THE ONE NAMED»
 - (2026-12-23) A BACKGROUND JOB LOST ITS CONVERSATION AT A COPY (主开发 r16197): resumed under a new id, a conversation was told of no end of its jobs. 不变量 = a job's record follows its conversation's id and keeps the earlier ones, for what is stored under them ⇒ «AT A COPY»
+- (2026-12-23) A CONVERSATION'S OWN VAULT VALUE WAS ANOTHER'S AFTER A COPY (row B-c902): its next run was refused what it had stored. 不变量 = what is kept under an id is whose that id was WHEN it was kept, asked again as it is read; «not known now» is never «not yours» ⇒ «ANOTHER'S AFTER A COPY»
 
 ## A SUITE STOPPED FROM OUTSIDE READ AS A RED OF THE SUITE (主开发 r16425 unit two / r16435, lane bl-jobs)
 
@@ -13326,6 +13327,17 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - THE MARK STANDS IN THE METHOD THAT FILLS THE QUEUE: `_noticeMoves` filled the notices' queue and left the urgent mark to its caller; the census of deferred saves (rule R1) reads each method alone, and it is right: the next caller would not have known.
 - NOT CURED, each named in kb-file-structure «THE JOBS FOLLOW»: a pressed start that waits in memory, the ladder's retry list, the floor's and the duplicate window's stamps, a channel proposal filed before, the spill file's name, the message groups' old name.
 - GATE: test-jobs-follow-conversation; the essay: kb-file-structure «THE JOBS FOLLOW».
+
+## A CONVERSATION'S OWN VAULT VALUE WAS ANOTHER'S AFTER A COPY (row B-c902, 主开发 r16360, lane bl-design, 2026-12-23 — found by reading, beside the jobs' own)
+- WHAT WAS TRUE. An agent stores a value (`vibespace-vault put` / `mint`) and it is its own to run with, no card. The entry is named by the conversation's id. A resume as a copy gives the conversation another id: from then on `run` answered `use_not_granted`, whose words say «another conversation's own entry stays its own», and the list did not name it. The agent asks the person for its own value, or stores it again; a minted one, which it never saw, is lost to it.
+- THE CURE is a question with a date: who was called that WHEN THE VALUE WAS SEALED, and what is that conversation called now? The hub keeps that list since row B-34bd (`later`); a job's value is judged by it since r16197. One function in the door (`whoseOf`), every reader of ownership in it asks that one.
+- THE TIME IS THE LAW'S OTHER HALF. The old id can be opened again as a conversation of its own and store a value under the very same name. Judged without the time, the first conversation would run with the second one's value.
+- …AND THE READ IS ASKED AGAIN: a card waits for a person between the verdict and the read. What was judged is a name; what is handed over is the bytes that stand there minutes later.
+- FOUND BY ITS OWN TWO READERS, cured in it: (1) an hour, or «Always», that a person had allowed the conversation for its own value opened what the old id stored there later: a member that a card or a request wrote counts for an entry of the asker's alone; (2) the owner's decrypt of the agent's own key moved the time it goes by, and took the key from its conversation: the time it was stored is kept beside the time of its bytes; (3) an id copied twice, the times not known: the first copy was given what the second stored.
+- 不变量: an approval is of the value that stood there as it was given; a name that comes to mean another's thing takes no approval along.
+- 不变量: a time that decides whose a thing is moves only when somebody else stores it, never when the owner seals it anew.
+- «NOT KNOWN NOW» IS NOT «NOT YOURS»: while the list of changes cannot be read, the refusal says so by its own code and asks for the same command again.
+- GATE: test-vault-own-after-copy; the essay: kb-file-structure «Whose».
 
 ## A CONVERSATION THAT OPENED ANOTHER LOST IT (主开发 r16113, lane bl-design, 2026-12-23 — found by reading for the ready-made team)
 
