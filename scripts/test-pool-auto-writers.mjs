@@ -101,8 +101,8 @@ console.log('— the pool\'s notices in the page\'s language (r8373)');
   const auth = APA.said(K.authStuck, { pool: 'Pool', name: 'Member E', state: APA.said(K.authFailing, { why: { quote: 'invalid_grant: token revoked' } }) });
   const authZh = NW.noticeWords({ text: APA.enOfSaid(auth), i18n: APA.i18nOfSaid(auth) }, tOf(ZH));
   ck('r8373 a sign-in failure: the vendor\'s own words stay verbatim inside a Chinese sentence: ' + authZh, /^池“Pool”：账号 Member E 认证失败（invalid_grant: token revoked）/.test(authZh) && APA.enOfSaid(auth) === 'Pool "Pool": account Member E is failing authentication (invalid_grant: token revoked) and no other member can take over — re-login or replace it in Manage Agents.');
-  // THE CENSUS: every serverNotice call of the pool engine hands an i18n frame (or goes through sayPoolNotice); RED: a planted call
-  const census = (src) => { const bad = []; const re = /serverNotice\(/g; let m; while ((m = re.exec(src))) { const from = m.index, end = src.indexOf(';\n', from); const call = src.slice(from, end < 0 ? from + 400 : end); if (!/\bi18n\b/.test(call)) bad.push(src.slice(from, from + 90)); } return bad; };
+  // THE CENSUS: every serverNotice call of the pool engine hands an i18n frame (or goes through sayPoolNotice, or through tellPress, whose calls are read like its own: 主开发 r15989); RED: a planted call
+  const census = (src) => { const bad = []; const re = /\b(?:serverNotice|tellPress)\(/g; let m; while ((m = re.exec(src))) { const from = m.index, end = src.indexOf(';\n', from); const call = src.slice(from, end < 0 ? from + 400 : end); if (!/\bi18n\b/.test(call)) bad.push(src.slice(from, from + 90)); } return bad; };
   const ENG = fs.readFileSync(path.resolve('src/server/usage-pool-engine.js'), 'utf8');
   const bad = census(ENG);
   ck(`r8373 THE CENSUS: every serverNotice call of the pool engine hands its i18n frame (${bad.length} without${bad.length ? ': ' + bad[0] : ''})`, bad.length === 0 && /function sayPoolNotice\(/.test(ENG));

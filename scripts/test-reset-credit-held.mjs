@@ -1103,7 +1103,7 @@ console.log(`    facts: ${JSON.stringify(h29)}`);
 ok(h29.away.goes === '' && h29.away.outcome === 'skipped' && h29.away.free === 'free' && h29.away.nobody === 0 && h29.away.told === 1, 'the wrapper waited its 25 s alone: no yes is written to nobody, the account is free — and the notice, which met no open page at the start, is told to the first page that connects, once', h29.away);
 ok(h29.away.dialog === true && h29.away.kept && h29.away.next[0] === 200 && h29.away.gone, '…the dialog says it too, with the hour of that press, also after one more start; the next press takes the line away', h29.away);
 ok(h29.within.back === 'unknown' && h29.within.open && h29.within.goes === 'true', 'a hub that is back inside those 25 s hears the ask itself: the press the start had guessed «may have gone out» is open again and gets its yes', h29.within);
-const x29t = await awayRun(MUT.load(ENG, anchored(ESRC, "  wss.once('connection', () => tellPress(key, text, opts));\n", '', 'told once, to whoever is there'), 'rct-29-nobody'));
+const x29t = await awayRun(MUT.load(ENG, anchored(ESRC, "  wss.once('connection', () => tellPress(key, text, i18n));\n", '', 'told once, to whoever is there'), 'rct-29-nobody'));
 ok(x29t.told === 0, 'RED CONTROL (told once, to whoever is there): nobody was, and the person never hears — red', x29t);
 const x29r = await awayRun(MUT.load(ENG, anchored(ESRC, '  try { if (asks) reopenRevivedReadFirst(session, payload.idempotencyKey); answerReadBeforePress(', '  try { answerReadBeforePress(', 'the guess stands'), 'rct-29-guess'), { within: true });
 ok(x29r.goes === '' && !x29r.open, 'RED CONTROL (the start\'s guess stands over the ask): the wrapper is not answered though the hub is there — red', x29r);

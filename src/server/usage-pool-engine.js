@@ -8312,9 +8312,9 @@ function tellReadFailed(t) {
 }
 /** A PRESS'S WORD REACHES A PERSON (r15989 (b)): a start reads the conversations' files before the first page is back, and «nothing was sent»
  *  went to nobody. Nobody there ⇒ said again to the next page that connects; the dialog says it too (`notSent`, on the attempt's own record) */
-function tellPress(key, text, opts) {
-  if (serverNotice(key, text, opts) !== 0 || !wss || typeof wss.once !== 'function') return;
-  wss.once('connection', () => tellPress(key, text, opts));
+function tellPress(key, text, i18n) {
+  if (serverNotice(key, text, { i18n }) !== 0 || !wss || typeof wss.once !== 'function') return;
+  wss.once('connection', () => tellPress(key, text, i18n));
 }
 /** THE WORDS of a press that read first and did not consume (verify r8 T0: ONE spelling for the helper's `skipped` and the
  *  wrapper's) — by what the read proved: a prior LANDED (the window moved because of it) · the wall EXPIRED by itself · a
@@ -8778,7 +8778,7 @@ function handleResetCreditResult(session, payload, now = Date.now()) { // `now` 
     settleResetCreditTry(tryRec, 'skipped', { failed: true });
     console.log(`[reset-credit] ${sid}: the wrapper read the account before the consume on ${journalWordOf(tKey)} and did not consume (${tryRec.skipWhy}) — nothing spent`);
     // a revived press is a PERSON's by its record (the session object is new after a restart: its origin slot is empty)
-    if (userAttempt || (revivedPress && tryRec.origin === 'user')) { const nt = resetCreditSkipNotice(tryRec); tellPress(`codex-reset-skip-${sid}-${Date.now()}`, nt.text, { i18n: nt.i18n }); }
+    if (userAttempt || (revivedPress && tryRec.origin === 'user')) { const nt = resetCreditSkipNotice(tryRec); tellPress(`codex-reset-skip-${sid}-${Date.now()}`, nt.text, nt.i18n); }
     return;
   }
   const alreadyWalked = !!(tryRec && (tryRec.outcome === 'no-answer' || tryRec.outcome === 'not-sent' || (tryRec.outcome === 'unknown' && !tryRec.revivedAt)));
