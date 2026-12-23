@@ -7,8 +7,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const est = require(path.resolve('src/usage-estimator.js'));
 const CLP = require(path.resolve('src/harnesses/claude-predict.js')).prior;   // Claude's adapter (usage-predict pick 3): its 5h class priors ride its prior
 const { costBetween, costBetweenMulti } = require(path.resolve('src/usage-anchors.js'));
@@ -656,6 +659,86 @@ const runTicks = (sweep, label) => {
   ck('burnFor: a streamed $17.30 five minutes ago on a $1730 week ⇒ 1 % of the week over the 10-min window = 0.1 %/min', verdictOf(approx(bf.sevenDay, 0.01 / 10, 1e-5)));
   ck('burnFor: an unknown account is no claim', Object.keys(ue.burnFor('sub-nobody', T0 + HR)).length === 0);
   fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// ── B-54e3: A RECORD IS COUNTED AT ITS OWN INSTANT, whenever it is read (a workflow helper's file, read after its disk stood) ──
+{
+  const M = mutantCopies('live-instant', REPO), SRC = 'src/usage-estimator.js', key = 'org:late';
+  const copyOf = (rel, from, to, tag) => require(M.write(rel, anchored(fs.readFileSync(path.join(REPO, rel), 'utf8'), from, to, tag), tag));
+  const worldOf = (E) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-est-late-'));
+    fs.writeFileSync(path.join(dir, 'anchors-org_late.ndjson'), JSON.stringify({ ...mkAnchor(T0, { u7: 0.40 }), identityKey: key, accountId: 'sub-x' }) + '\n');
+    const ue = new E.UsageEstimator({ lagS: 0, anchorsDir: dir, usageHistory: { *_events() {}, _cost: () => 0, _evCache: { rids: new Set(), mids: new Set() } }, resolveIdentity: (id) => (id === 'sub-x' ? { identityKey: key } : null), priorsFor: () => ({ sevenDay: 1730 }) });
+    return { ue, end: () => fs.rmSync(dir, { recursive: true, force: true }) };
+  };
+  const note = (ue, rid, ts, usd) => ue.noteLive({ rid, accountId: 'sub-x', model: 'claude-fable-5', usd, ts });
+  // the hub's clock stands an hour after the reading: what is read NOW was asked then
+  const readNow = (E) => {
+    const { ue, end } = worldOf(E), was = Date.now, at = T0 + HR; Date.now = () => at;
+    try {
+      note(ue, 'now', T0 + 30 * 60000, 17.3); note(ue, 'old', T0 - 5 * 60000, 173);
+      const level = ue.estimateFor('sub-x', null, at).sevenDay.utilization;
+      for (let i = 0; i < 40; i++) note(ue, 'run' + i, at - (i + 11) * 60000, 17.3);
+      const burst = Object.keys(ue.burnFor('sub-x', at)).length > 0;
+      note(ue, 'fresh', at - 60000, 17.3);
+      return { level, burst, fresh: Object.keys(ue.burnFor('sub-x', at)).length > 0 };
+    } finally { Date.now = was; end(); }
+  };
+  const OWN = 'ts: Number.isFinite(ts) ? ts : Date.now() };', own = readNow(est), arrived = readNow(copyOf(SRC, OWN, 'ts: Date.now() };', 'read-now'));
+  ck(`late: $173 of requests made BEFORE the reading, read after it, are not added to it (the reading holds them) ${JSON.stringify(own)}`, approx(own.level, 0.40 + 17.3 / 1730, 0.001));
+  ck('late: forty requests of the last hour read in one go are no burst of the last ten minutes; one of the last minute is seen', !own.burst && own.fresh);
+  ck(`late: RED — counted at the instant they are read, both are wrong ${JSON.stringify(arrived)}`, arrived.level > 0.45 && arrived.burst);
+  // THE RING STANDS IN THE ORDER OF THE INSTANTS, whatever the order of arrival: each range's sum is the plain sum over what was noted
+  const wrongSums = (E) => {
+    const { ue, end } = worldOf(E), all = []; let wrong = 0;
+    for (let i = 0; i < 400; i++) { const ts = T0 + ((i * 7919) % 400) * 1000, usd = 1 + (i % 7); all.push({ ts, usd }); note(ue, 'r' + i, ts, usd); }
+    for (let k = 0; k < 40; k++) {
+      const from = T0 + ((k * 37) % 400) * 1000 - 500, to = from + (5 + k * 9) * 1000, want = all.filter((e) => e.ts >= from && e.ts <= to).reduce((n, e) => n + e.usd, 0), got = ue._liveDelta(['sub-x'], from, to);
+      if (!approx(got ? got.total : 0, want, 1e-6)) wrong++;
+    }
+    end(); return wrong;
+  };
+  const right = wrongSums(est), pushed = wrongSums(copyOf(SRC, '    ring.splice(lo, 0, entry);\n', '    ring.push(entry);\n', 'pushed'));
+  ck(`late: 400 records in any order of arrival, 40 ranges: ${right} sums wrong`, right === 0);
+  ck(`late: RED — a record put at the ring's end as it arrives: ${pushed} of the 40 sums wrong`, pushed > 0);
+  // the ring full of younger ones: a late record stays, for the cap keeps what CAME last
+  const kept = (E) => { const { ue, end } = worldOf(E); for (let i = 0; i < 3000; i++) note(ue, 'y' + i, T0 + HR + i * 1000, 1); note(ue, 'late', T0 + 60000, 17.3); const d = ue._liveDelta(['sub-x'], T0, T0 + 120000), r = { late: d ? d.total : 0, ring: ue._liveRing.length, ids: ue._liveRids.size }; end(); return r; };
+  const CUT = '      this._liveRids = new Map([...this._liveRids].slice(-2000));\n      ring.splice(0, ring.length, ...ring.filter((e) => this._liveRids.has(e.rid)));\n', k1 = kept(est), k0 = kept(copyOf(SRC, CUT, '      ring.splice(0, ring.length - 2000);\n      this._liveRids = new Map(ring.map((e) => [e.rid, e]));\n', 'cut-by-instant'));
+  ck(`late: at the ring's cap the late record stays and the ids agree with the ring ${JSON.stringify(k1)}`, k1.late === 17.3 && k1.ring === 2000 && k1.ids === 2000);
+  ck(`late: RED — the cap cut by instant drops it at once ${JSON.stringify(k0)}`, k0.late === 0);
+
+  // THE HUB'S OWN ROAD: the real engine arms the tailer of a workflow's run and hands each record of it to the estimator
+  const { AccountManager } = require(path.join(REPO, 'src/accounts.js')), { ClaudeCodeAdapter } = require(path.join(REPO, 'src/adapters/claude-code.js')), { cwdToProjectDir } = require(path.join(REPO, 'src/session-store.js'));
+  const heard = async (engMod, n) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-est-run-')), cacheDir = path.join(root, 'data', 'usage-cache'), sessions = new Map(), cid = `aaaaaaaa-0000-4000-8000-00000000000${n}`, run = 'wf_late' + n, home = path.join(os.homedir(), '.claude', 'projects', cwdToProjectDir(root));
+    process.on('exit', () => { for (const d of [root, home]) fs.rmSync(d, { recursive: true, force: true }); });
+    const say = [console.log, console.warn, console.error]; console.log = console.warn = console.error = () => {};
+    try {
+      fs.mkdirSync(cacheDir, { recursive: true });
+      const am = new AccountManager({ dataDir: path.join(root, 'data') }), sub = am.createSubscription({ name: 'one' }).id, app = { get() {}, post() {}, put() {}, delete() {}, use() {}, locals: {} };
+      const eng = engMod.create({
+        app, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions, wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() {}, serverNotice() {}, serverSetting: () => undefined, getAccounts: () => am,
+        getHosts: () => ({ device: async () => ({}) }), getUsageHistory: () => ({ _cost: (e) => (e.i + e.o + e.cw5 + e.cw1 + e.cr) / 1e6, ingestRemoteEvents() {} }), recordUsageAttribution() {}, adapterRegistry: { get: () => ClaudeCodeAdapter },
+        getAutoResume: () => null, getQuotaProbe: () => null, getSessionMetaStore: () => null,
+      });
+      const now = Date.now(), half = now - 30 * 60000, dir = path.join(home, cid, 'subagents', 'workflows', run);
+      fs.mkdirSync(dir, { recursive: true });
+      const line = (id, at) => JSON.stringify({ type: 'assistant', requestId: id, ...(at ? { timestamp: new Date(at).toISOString() } : {}), message: { id: 'msg_' + id, model: 'claude-fable-5', usage: { input_tokens: 1000, output_tokens: 10 } } }) + '\n';
+      fs.writeFileSync(path.join(dir, 'agent-1.jsonl'), line('none', 0) + line('ahead', now + 6 * HR) + line('half', half));
+      const s = { backend: 'claude', mode: 'chat', host: null, _webuiId: 's' + n, claudeSessionId: cid, _accountId: sub, name: 's' + n, cwd: root, buffer: '', createdAt: now, pty: { write() {} } };
+      sessions.set('s' + n, s);
+      eng.armWorkflowUsageWatcher(s, 's' + n, run);
+      const ring = () => app.locals.usageEstimator._liveRing;
+      for (let i = 0; i < 400 && ring().length < 3; i++) await new Promise((r) => setTimeout(r, 25));
+      const after = Date.now(), of = (id) => ring().find((e) => e.rid === id), hubs = (id) => !!of(id) && of(id).ts >= now && of(id).ts <= after;
+      return { noted: ring().length, own: !!of('half') && of('half').ts === half, bare: hubs('none'), ahead: hubs('ahead') };
+    } finally { sessions.clear(); [console.log, console.warn, console.error] = say; }
+  };
+  const ENG = 'src/server/usage-pool-engine.js';
+  const h = await heard(require(path.join(REPO, ENG)), 1), old = await heard(copyOf(ENG, 'cwUsd, crUsd, ts: Math.min(at || Infinity, Date.now()) });', 'cwUsd, crUsd });', 'arrival'), 2);
+  ck(`late: the engine books a workflow helper's request at the record's own instant ${JSON.stringify(h)}`, h.noted === 3 && h.own);
+  ck('late: a record with no stamp, or one ahead of the clock, is booked at the instant it was read', h.bare && h.ahead);
+  ck(`late: RED — booked as it arrives, a request of half an hour ago is one of this moment ${JSON.stringify(old)}`, old.noted === 3 && !old.own);
 }
 
 console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);

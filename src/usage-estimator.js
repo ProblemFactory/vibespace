@@ -590,7 +590,7 @@ class UsageEstimator {
     // long before the ledger scan absorbs it. estimateFor adds ring entries
     // the ledger hasn't caught up to yet (rid-deduped against the ledger's
     // own rid set, so nothing double-counts once the scan lands).
-    this._liveRing = []; // {rid, acct, fam, usd, ts}
+    this._liveRing = []; // {rid, acct, fam, usd, ts}, in the order of `ts`
   }
   noteLive({ rid, accountId, model, usd, cwUsd = 0, crUsd = 0, ts = Date.now() }) {
     if (!rid || !Number.isFinite(usd) || usd <= 0) return;
@@ -604,15 +604,16 @@ class UsageEstimator {
     if (prev) { if (usd > prev.usd) { prev.usd = usd; prev.cwUsd = Math.max(prev.cwUsd || 0, cwUsd || 0); prev.crUsd = Math.max(prev.crUsd || 0, crUsd || 0); this._estDrop(prev.acct); } return; }
     const m = String(model || '').toLowerCase();
     const fam = m.includes('fable') ? 'fable' : m.includes('opus') ? 'opus' : m.includes('sonnet') ? 'sonnet' : m.includes('haiku') ? 'haiku' : 'other';
-    const entry = { rid, acct: accountId || '__global__', fam, usd, cwUsd: Number(cwUsd) || 0, crUsd: Number(crUsd) || 0, ts };
+    const entry = { rid, acct: accountId || '__global__', fam, usd, cwUsd: Number(cwUsd) || 0, crUsd: Number(crUsd) || 0, ts: Number.isFinite(ts) ? ts : Date.now() };
     this._liveRids.set(rid, entry);
-    const ring = this._liveRing, last = ring[ring.length - 1];
-    if (last && !(entry.ts >= last.ts)) this._liveOutOfOrder = true; // the range search below needs the ring in ts order
-    ring.push(entry);
-    if (ring.length > 3000) {
-      ring.splice(0, ring.length - 2000);
-      this._liveRids = new Map(ring.map((e) => [e.rid, e]));
-      this._liveOutOfOrder = ring.some((e, i) => i > 0 && !(e.ts >= ring[i - 1].ts));
+    // its place by its own instant: a workflow helper's record is read from a file, maybe long after its request (B-54e3)
+    const ring = this._liveRing;
+    let lo = 0, hi = ring.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (ring[m].ts <= entry.ts) lo = m + 1; else hi = m; }
+    ring.splice(lo, 0, entry);
+    if (ring.length > 3000) { // the 2 000 that CAME last stay (the map's order), whatever their instants: a late one is not lost for being old
+      this._liveRids = new Map([...this._liveRids].slice(-2000));
+      ring.splice(0, ring.length, ...ring.filter((e) => this._liveRids.has(e.rid)));
     }
     // freshest signal there is — estimates must not serve a pre-burn memo
     this._estDrop(entry.acct);
@@ -644,20 +645,15 @@ class UsageEstimator {
     const out = { total: 0, byFamily: { fable: 0, opus: 0, sonnet: 0, haiku: 0, other: 0 }, byClass: { cw: 0, cr: 0, other: 0 } };
     // THE RING BY RANGE (hotfix usage-ledger-walk ③ — the full ring, up to 3 000 entries, was scanned on every costFn call:
     // per anchor pair in a relearn, per bucket per member per conversation in a pool evaluation, and the ring only fills
-    // with uptime): in ts order the entries in [from, now] are ONE block — found by binary search, walked in ring order
-    // (the same entries, the same sums); an interval outside the ring's span is answered at once. A ring noted out of
-    // order keeps the whole scan.
+    // with uptime): the ring stands in ts order (noteLive), so the entries in [from, now] are ONE block — found by binary
+    // search, walked in ring order (the same entries, the same sums); an interval outside the ring's span is answered at once.
     const ring = this._liveRing;
+    if (!(ring[ring.length - 1].ts >= fromMs) || !(ring[0].ts <= nowMs)) return null;
     let lo = 0, hi = ring.length;
-    if (!this._liveOutOfOrder) {
-      if (!(ring[ring.length - 1].ts >= fromMs) || !(ring[0].ts <= nowMs)) return null;
-      while (lo < hi) { const m = (lo + hi) >> 1; if (ring[m].ts < fromMs) lo = m + 1; else hi = m; }
-      hi = ring.length;
-    }
-    for (let i = lo; i < hi; i++) {
+    while (lo < hi) { const m = (lo + hi) >> 1; if (ring[m].ts < fromMs) lo = m + 1; else hi = m; }
+    for (let i = lo; i < ring.length; i++) {
       const e = ring[i];
-      if (!this._liveOutOfOrder && e.ts > nowMs) break;
-      if (e.ts < fromMs || e.ts > nowMs) continue;
+      if (e.ts > nowMs) break;
       if (!want.has(e.acct)) continue;
       if (knows && knows(e.rid)) continue;
       if (known && known.has(e.rid)) continue;

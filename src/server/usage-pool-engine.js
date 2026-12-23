@@ -9689,7 +9689,8 @@ function armWorkflowUsageWatcher(session, sessionId, runId) {
         const usd = cost({ i: u.input_tokens || 0, o: u.output_tokens || 0, cw5: cc.ephemeral_5m_input_tokens || 0, cw1: cc.ephemeral_1h_input_tokens || 0, cr: u.cache_read_input_tokens || 0 });
         const cwUsd = cost({ cw5: cc.ephemeral_5m_input_tokens || 0, cw1: cc.ephemeral_1h_input_tokens || 0 });
         const crUsd = cost({ cr: u.cache_read_input_tokens || 0 });
-        if (acctKey != null) usageEstimator.noteLive({ rid, accountId: acctKey, model, usd, cwUsd, crUsd });
+        // booked at the record's own instant, as the ledger books it: a file read late is no burst of this minute, and what a reading already holds is not added to it (B-54e3)
+        usageEstimator.noteLive({ rid, accountId: acctKey, model, usd, cwUsd, crUsd, ts: Math.min(at || Infinity, Date.now()) });
       },
       onDrain: (n) => {
         // Observability: this feature died silently for four releases because

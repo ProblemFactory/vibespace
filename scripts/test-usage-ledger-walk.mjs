@@ -327,11 +327,11 @@ const getCount = (TREE) => {
   arrive(6, NOW + 10000); w.est.noteLive({ rid: 'msg_live', accountId: 'sub-a', model: 'claude-opus-5-5', usd: 0.02, ts: NOW + 12000 });
   w.zero(); ringReads = 0; evaluate(NOW + 14000);
   const ev = w.visits(), rr = ringReads;
-  ok(ev <= 400 && rr <= 4000, `(ii) ONE POOL EVALUATION (36 conversations × 4 members, 6 rows arrived, the ring full — 3 001 entries — and a conversation streaming) visits ${ev} ledger rows and reads ${rr} ring entries — one computation per (identity, window), what is new (05082bbd0: every conversation × member asked again, the whole ring per ask)`, { ev, rr });
+  ok(ev <= 400 && rr <= 4000, `(ii) ONE POOL EVALUATION (36 conversations × 4 members, 6 rows arrived, the ring cut at its cap to the 2 000 that came last, and a conversation streaming) visits ${ev} ledger rows and reads ${rr} ring entries — one computation per (identity, window), what is new (05082bbd0: every conversation × member asked again, the whole ring per ask)`, { ev, rr });
   // the ring by range: an interval outside the ring's span reads O(1) entries; inside, the block in range
   ringReads = 0; w.est._liveDelta(['sub-a'], NOW - 40 * DAY, NOW - 39 * DAY);
   const outside = ringReads; ringReads = 0; w.est._liveDelta(['sub-a'], NOW - 3600e3, NOW);
-  ok(outside <= 2 && ringReads <= 1300, `the live ring is searched by RANGE: an interval before its span reads ${outside} entries, the last hour ${ringReads} of 3 001`, { outside, inside: ringReads });
+  ok(outside <= 2 && ringReads <= 1300, `the live ring is searched by RANGE: an interval before its span reads ${outside} entries, the last hour ${ringReads} of ${ring.length}`, { outside, inside: ringReads });
   w.est._liveRing = ring; rmWorld(w);
 }
 {
@@ -476,9 +476,9 @@ let storeBlind = null, twoLoads = null, countBlind = null, boundFatal = null; //
     ok(!near(got, truth), `RED: a version blind to the interval's own rows ⇒ a late row INTO it is not walked: $${got.total} served for $${truth.total} — EQUALITY red`, { got: got.total, truth: truth.total });
     rmWorld(w); }
   // the whole ring scanned per ask
-  { const est = read('src/usage-estimator.js'), from = '    if (last && !(entry.ts >= last.ts)) this._liveOutOfOrder = true;';
-    ok(verdictOf(est.includes(from)), 'the ring patch site exists');
-    const EM = require(M.write('src/usage-estimator.js', editAnchor(est, from, '    this._liveOutOfOrder = true;', "src/usage-estimator.js"), 'ring-scan'));
+  { const est = read('src/usage-estimator.js'), outside = '    if (!(ring[ring.length - 1].ts >= fromMs) || !(ring[0].ts <= nowMs)) return null;\n', from = '    for (let i = lo; i < ring.length; i++) {\n      const e = ring[i];\n      if (e.ts > nowMs) break;\n';
+    ok(verdictOf(est.includes(from) && est.includes(outside)), 'the ring patch sites exist');
+    const EM = require(M.write('src/usage-estimator.js', editAnchor(editAnchor(est, outside, '', "src/usage-estimator.js"), from, '    for (let i = 0; i < ring.length; i++) {\n      const e = ring[i];\n      if (e.ts < fromMs || e.ts > nowMs) continue;\n', "src/usage-estimator.js"), 'ring-scan'));
     const e = new EM.UsageEstimator({ anchorsDir: os.tmpdir(), usageHistory: { ledgerKnowsId: () => false }, resolveIdentity: () => null });
     for (let k = 0; k < 3000; k++) e.noteLive({ rid: 'm' + k, accountId: 'sub-a', model: 'claude-opus-5-5', usd: 0.01, ts: NOW - 3 * 3600e3 + k * 3000 });
     let reads = 0; const ring = e._liveRing; e._liveRing = new Proxy(ring, { get(t, k) { if (typeof k === 'string' && /^\d+$/.test(k)) reads++; return t[k]; } });
