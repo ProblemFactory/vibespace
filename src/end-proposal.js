@@ -56,14 +56,17 @@ const codesOf = (d) => (d && Array.isArray(d.busy) ? d.busy.map((b) => busyOf(b)
 
 /** THE PRESS'S JUDGEMENT of one row: what the card DREW against the row NOW (the same builder, read at the press). →
  *  { verdict: 'end' } — nothing runs now that the card did not show (the person saw what is cut off);
- *  { verdict: 'changed', added:[codes], row } — something runs now that the card did not show: NOT ended, drawn again;
+ *  { verdict: 'changed', added:[codes], row } — something runs now that the card did not show: NOT ended, drawn again. So is a conversation STARTED
+ *  AGAIN under the press (`now.again`: it stands in another window than the press's first list showed): another run, whatever runs in it;
+ *  { verdict: 'unplaced', row } — which window it runs in cannot be told (`now.unplaced`): nothing is ended for it, at any press;
  *  { verdict: 'ended' } — it ended meanwhile (said, not an error); { verdict: 'gone' } — no row by that key any more. */
 function pressVerdict(drawn, now) {
   if (!now) return { verdict: 'gone' };
   if (now.state === 'ended') return { verdict: 'ended' };
   const was = new Set(codesOf(drawn));
   const fresh = drawnRow(now);
-  const added = codesOf(fresh).filter((c) => !was.has(c));
+  if (now.unplaced) return { verdict: 'unplaced', row: fresh };
+  const added = [...(now.again ? ['started_again'] : []), ...codesOf(fresh).filter((c) => !was.has(c))];
   const before = (code) => (drawn.busy || []).map(busyOf).find((x) => x.code === code) || {};
   const grew = (fresh.busy || []).map(busyOf).filter((b) => was.has(b.code) && Number.isFinite(b.n) && Number.isFinite(before(b.code).n) && before(b.code).n < b.n).map((b) => b.code);
   if (added.length || grew.length) return { verdict: 'changed', added: [...added, ...grew], row: fresh };
@@ -107,11 +110,43 @@ function cardSig(card) {
   return h.toString(16).padStart(8, '0');
 }
 
+/** WHAT A PRESS DID, in the person's words (i18n KEYS + params, as above): every outcome once, with its true reason (law 5) — a job whose wake choice was not
+ *  stored by WHY it was not (round 690: «refused» gave no reason). `r` = the door's answer, of either kind of card. */
+const PRESS_WORDS = Object.freeze([
+  ['terminated', '{n} terminated'],   // ui-words: the person's own words, said through t() by the page
+  ['kept', '{n} kept as they are'],   // ui-words: the person's own words, said through t() by the page
+  ['changed', '{n} changed since the card was drawn — not terminated'],   // ui-words: the person's own words, said through t() by the page
+  ['failed', '{n} could not be terminated'],   // ui-words: the person's own words, said through t() by the page
+  ['ended', '{n} had already ended'],   // ui-words: the person's own words, said through t() by the page
+  ['granted', '{n} jobs may now wake their conversation'],   // ui-words: the person's own words, said through t() by the page
+  ['withdrawn', '{n} jobs may no longer wake their conversation'],   // ui-words: the person's own words, said through t() by the page
+  ['unchanged', '{n} jobs kept as they are'],   // ui-words: the person's own words, said through t() by the page
+  ['gone', '{n} jobs no longer exist'],   // ui-words: the person's own words, said through t() by the page
+  ['moved', '{n} jobs belong to another conversation now — not written'],   // ui-words: the person's own words, said through t() by the page
+  ['notBack', '{n} jobs kept the wake choice of this press — it could not be put back; check them in the Jobs panel'],   // ui-words: the person's own words, said through t() by the page
+].map(Object.freeze));
+const REFUSED_WORDS = Object.freeze({
+  busy: '{n} jobs not written: an earlier change of them still waits for the storage — choose again in the Jobs panel',   // ui-words: the person's own words, said through t() by the page
+  not_now: '{n} jobs not written: the storage did not answer in time — choose again in the Jobs panel',   // ui-words: the person's own words, said through t() by the page
+  unread: '{n} jobs not written: the list of jobs could not be read — choose again in the Jobs panel once it reads',   // ui-words: the person's own words, said through t() by the page
+  other: '{n} jobs not written: their wake choice could not be stored ({code}) — choose again in the Jobs panel',   // ui-words: the person's own words, said through t() by the page
+});
+function pressWords(r) {
+  const list = (k) => (r && Array.isArray(r[k]) ? r[k] : []), out = [], add = (key, n, more = {}) => { const same = out.find((w) => w.key === key && w.params.code === more.code); if (same) same.params.n += n; else out.push({ key, params: { n, ...more } }); };
+  for (const [k, key] of PRESS_WORDS) if (list(k).length) add(key, list(k).length);
+  for (const x of list('refused')) {
+    const code = String((x && x.refused) || 'failed'), k = /^(jobs_unread|records-unread)$/.test(code) ? 'unread' : code === 'busy' || code === 'not_now' ? code : 'other';
+    if (code === 'not_found') add(PRESS_WORDS.find(([w]) => w === 'gone')[1], 1); else add(REFUSED_WORDS[k], 1, k === 'other' ? { code } : {});
+  }
+  return out;
+}
+
 /** The answer the proposer reads at its next turn (agent-facing English, the tree's rule for verb answers) — EVERY outcome with
  *  its true reason (law 5): an end that FAILED is a failure with its code, never «something started in it». */
 function answerText({ terminated = [], kept = [], changed = [], failed = [], ended = [], granted = [], withdrawn = [], notBack = [], refused = [] } = {}) {
   const list = (a) => a.map((r) => `${r.name || r.key} (${r.key})`).join(', ');
-  const jobs = (a) => a.map((r) => `${r.name || r.id} (${r.id})`).join(', ');
+  // a job by its name with its id beside it; one whose name is not known (cleared, or gone) by its id, once
+  const job = (r, more = '') => (r.name && r.name !== r.id ? `${r.name} (${r.id}${more ? `; ${more}` : ''})` : `${r.id}${more ? ` (${more})` : ''}`), jobs = (a) => a.map((r) => job(r)).join(', ');
   const parts = [];
   const doubted = (a) => a.map((r) => `${r.name || r.key} (${r.key}${r.why ? `; ${r.why}` : ''})`).join(', ');   // row B-ce17 (d): `why` = that its program is gone was not confirmed
   if (terminated.length) parts.push(`terminated: ${doubted(terminated)}`);
@@ -121,8 +156,8 @@ function answerText({ terminated = [], kept = [], changed = [], failed = [], end
   if (ended.length) parts.push(`already ended: ${doubted(ended)}`);
   if (granted.length) parts.push(`its jobs that may now wake it after the end: ${jobs(granted)}`);
   if (withdrawn.length) parts.push(`its jobs that may no longer wake it: ${jobs(withdrawn)}`);
-  if (notBack.length) parts.push(`not ended, and what the person ticked for its jobs could not be put back: ${notBack.map((r) => `${r.name || r.id} (${r.id}; it ${r.grant ? 'may' : 'may not'} wake it after an end; ${r.why || 'failed'})`).join(', ')}`);   // row B-ce17 (a)
-  if (refused.length) parts.push(`what the person ticked for these jobs was not stored: ${refused.map((r) => `${r.name || r.id} (${r.id}; ${r.refused || 'refused'})`).join(', ')}`);   // row B-ce17: of a conversation that had ended already
+  if (notBack.length) parts.push(`not ended, and what the person ticked for its jobs could not be put back: ${notBack.map((r) => job(r, `it ${r.grant ? 'may' : 'may not'} wake it after an end; ${r.why || 'failed'}`)).join(', ')}`);   // row B-ce17 (a)
+  if (refused.length) parts.push(`what the person ticked for these jobs was not stored: ${refused.map((r) => job(r, r.refused || 'refused')).join(', ')}`);   // row B-ce17: of a conversation that had ended already
   return `The person answered your proposal to end conversations — ${parts.join('; ') || 'nothing to do'}.`;
 }
 
@@ -147,4 +182,4 @@ function declinedText(kind, names, at) {
     : `the person kept these conversations at ${when}: ${names.join(', ')} — nothing was filed; propose again only when something about them differs (what runs in one)`;
 }
 
-module.exports = { TYPE, isProposal, busyOf, MAX_TARGETS, WHY_MAX, targetsOf, drawnRow, pressVerdict, CUT_WORDS, cutOffWords, cardSig, answerText, wakeAnswerText, declinedText };
+module.exports = { TYPE, isProposal, busyOf, MAX_TARGETS, WHY_MAX, targetsOf, drawnRow, pressVerdict, CUT_WORDS, cutOffWords, PRESS_WORDS, REFUSED_WORDS, pressWords, cardSig, answerText, wakeAnswerText, declinedText };

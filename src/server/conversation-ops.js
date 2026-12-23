@@ -563,6 +563,8 @@ function opsOver(getDeps) {
   // row B-ce17 (d): AN END THAT FOUND NO CONVERSATION — it had ended by itself before this end was done. «Not found» with its true words, never a done end; `unconfirmed`:
   // its machine was asked and did not say that the program is gone
   const endGoneOf = (a, id) => (a && a.type === 'killed' && a.ok === false && a.reason === 'not-found' ? { ...refusal('not_found', a.unconfirmed ? 'it had ended by itself before this end was done, and its machine did not confirm that its program is gone — it may still run there' : 'it had ended by itself before this end was done'), sessionId: a.resolvedId || id || null, ...(a.unconfirmed ? { unconfirmed: true } : {}) } : null);
+  // …one that ended it with processes that are not proven gone (B-318f)
+  const mayStill = (a) => `${(a.pids || []).length} of its processes may still run (pid ${(a.pids || []).join(', ')}) — the hub looks again for two minutes`;
   // …and one that ended it, its machine not confirming (or not asked yet) that its program is gone: done, with that word beside it
   const doubtOf = (a) => (a && a.unconfirmed ? { unconfirmed: true, why: 'it is ended here, but its machine did not confirm that its program is gone — it may still run there' } : {});
   // B-c134 cure: `endTree` — the end also ends what the conversation left running in the background (a person's Terminate, an
@@ -581,26 +583,28 @@ function opsOver(getDeps) {
       if (a && a.ok) await keepEndedAfter(before, by); else if (before) { try { D().keepSettles?.(before.sock); } catch { } }
       // B-318f (主开发 r8920 (3)): ended, but not every process of it is proven gone — said as that (the pids alone), never «not found»;
       // the hub keeps its row and looks again
-      if (a && a.reason === 'not-proven-gone') return { ...refusal('not_proven_gone', `the conversation was ended, but ${(a.pids || []).length} of its processes may still run (pid ${(a.pids || []).join(', ')}) — the hub looks again for two minutes`), sessionId: hit.id, pids: a.pids || [] };
+      if (a && a.reason === 'not-proven-gone') return { ...refusal('not_proven_gone', `the conversation was ended, but ${mayStill(a)}`), sessionId: hit.id, pids: a.pids || [] };
       // 主开发 r8995 (B-318f's full round (a)): an end that broke after its mark is said by name, never «not found»
       if (a && a.reason === 'end-broke') return { ...refusal('end_broke', 'the end broke partway — some of its processes may still run; end it again'), sessionId: hit.id };
       return a && a.ok ? { ok: true, sessionId: hit.id, ...doubtOf(a) } : endRefusedOf(a, hit.id) || endGoneOf(a, hit.id) || refusal('not_found', 'no live conversation by that id');
     }
-    // the session the kill body will end: the id as sent, else (a stale page id) the live session that ADDRESSES the conversation
+    // the session the kill body will end: the id as sent, else (a stale page id) the live session that ADDRESSES the conversation. Never that for a For-you
+    // proposal's press (round 690): it judged the run in ONE window, and where that is gone the one that shows the conversation now is a run somebody started since
+    const press = !!(by && by.proposedBy && by.proposedBy.key);
     const live = D().activeSessions;
     let eid = target && target.sessionId && live && typeof live.has === 'function' && live.has(String(target.sessionId)) ? String(target.sessionId) : null;
-    if (!eid && target && target.backendSessionId && live && typeof live.entries === 'function') for (const [k, es] of live.entries()) if (require('../claude-lock-capture.js').addressableId(es) === target.backendSessionId) { eid = k; break; }
+    if (!eid && !press && target && target.backendSessionId && live && typeof live.entries === 'function') for (const [k, es] of live.entries()) if (require('../claude-lock-capture.js').addressableId(es) === target.backendSessionId) { eid = k; break; }
     const before = eid ? await beforeOf(eid) : null;
     const said = [];   // 主开发 r9058 (3): the end's own answers, read below (the caller's reply still hears each)
     if (before) { try { D().keepBegins?.(before.sock); } catch { } }   // 主开发 r13622 H1: its keep held from BEFORE the kill (the kill leaves the live map first)
-    const r = await D().endSession(target, { reply: (m) => { said.push(m); if (typeof reply === 'function') reply(m); }, actBy: SPEC.actByOf(by), endTree: endTree === true, keepFiles: keepFiles === true });
+    const r = await D().endSession(press ? { sessionId: target && target.sessionId } : target, { reply: (m) => { said.push(m); if (typeof reply === 'function') reply(m); }, actBy: SPEC.actByOf(by), endTree: endTree === true, keepFiles: keepFiles === true });
     await keepEndedAfter(before, by);
     // (r6039 (1), 主开发 r6083 THE MUST) a PERSON's end, live or not, is noted with its time under EVERY name it came by — the frame's own
     // SERVER id (the page's Terminate sends that alone: the card, the taskbar, a window's close) and the conversation's backend id where it
     // is known — for a pool's restart whose window it falls in. Only a person's: an agent's or an automation's end is not honoured there
     // (主开发 r6166 (3)) …and only an end that came from a PERSON's PAGE (the mark the other person-only doors read: personOfUpgrade's), or the
     // For-you proposal's press (its proposer named): never any frame on the socket. The press's endTree rides the note (r6166 (2))
-    if (by && by.kind === 'human' && (by.personPage === true || !!(by.proposedBy && by.proposedBy.key))) {
+    if (by && by.kind === 'human' && (by.personPage === true || press)) {
       const ids = [target && (target.sessionId || target.webuiId), target && target.backendSessionId, before && before.meta ? (before.meta.claudeSessionId || before.meta.backendSessionId) : null];
       // 主开发 r13676 (1): a fork whose own id never came holds its SOURCE's id — its end is noted under no id of the source: not the meta's,
       // nor a frame's that names the same (the page's frame names the server id alone; a press may name the card's conversation). A pool
@@ -616,6 +620,7 @@ function opsOver(getDeps) {
     // 主开发 r16690: …and so is an end its machine REFUSED (END_REFUSED above): the conversation stands, so its proposal stays open with that name
     const refused = endRefusedOf(a, eid) || endGoneOf(a, eid);   // …and one whose conversation had ended by itself is told as that (row B-ce17)
     if (!refused && a && a.type === 'killed' && a.ok && a.unconfirmed) return { ok: true, sessionId: a.resolvedId || eid || null, ...doubtOf(a) };
+    if (a && a.type === 'killed' && a.reason === 'not-proven-gone') return { ok: true, sessionId: a.resolvedId || eid || null, unconfirmed: true, pids: a.pids || [], why: `it is ended here, but ${mayStill(a)}` };   // …and one with processes not proven gone, as a key hears it (round 690)
     return refused || r;
   }
   /** (r6039 (1), r6083) did a person's end reach this conversation at or after `since` — found by EITHER name, the conversation's backend
@@ -923,7 +928,8 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       let ended = false, went = false, doubt = {}, tail = '';   // `doubt`: its machine did not confirm that its program is gone; `tail`: the same, at the end of a refusal's words
       if (f.s) {
         const r = await O().endConversation({ webuiId: f.id }, { ...byOf(caller, keyId), ...(cutA ? { forced: true } : {}) }, { endTree: true });   // B-c134 cure: an archive ends the background tree
-        went = !!r && r.code === 'not_found';   // it had ended by itself meanwhile: archived as an ended one
+        went = !!r && r.code === 'not_found';   // it had ended by itself meanwhile: archived as an ended one…
+        if (went && (findSession(f.id) || [])[0] === f.s) return { ok: false, code: 'failed', why: 'the conversation could not be ended: it still runs, so no ask was dismissed and nothing was archived', noticeName: label };   // …only where its row is gone (round 690)
         if (!went && r && r.code === 'not_proven_gone') return { ok: false, code: r.code, why: `${r.why}; ${again} once they are gone`, ended: true, sessionKey: f.sessionKey, noticeName: label };
         if (!went && (!r || !r.ok)) return { ok: false, code: (r && r.code) || 'failed', why: (r && r.why) || 'the conversation could not be ended', noticeName: label };
         ended = !went; if (r.unconfirmed) { doubt = { unconfirmed: true }; tail = ' (its machine did not confirm that its program is gone)'; }
@@ -935,14 +941,14 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       const notYet = (code, why, extra = {}) => ({ ok: false, code, why: `the conversation is ended${listed ? '' : ', but not archived'} (${again}): ${why}${tail}`, ended: true, sessionKey: f.sessionKey, ...extra, ...doubt, noticeName: label });
       let resolved = [];
       if (f.s) {   // what was filed while it was ended too, and the list as it reads now: an ask is dismissed only where the archive can follow
-        try { open = openAsks(); } catch (e) { if (e && e.code === 'todos-unread') return notYet('todos-unread', e.message); throw e; }
+        try { open = openAsks(); } catch (e) { if (e && e.code === 'todos-unread') return notYet('todos-unread', 'the For you list could not be read'); throw e; }
         listed = inList();
         if (listed === null) return notYet('store_unread', 'the conversation list could not be read — ask again once it is read');
       }
       if (open.length && !args.resolveAsks && !listed) return notYet('asks_open', `${asksWords(idsOf(open))}, filed while it was ended — the owner answers them, or pass resolveAsks`, { asks: idsOf(open) });
       let left = idsOf(open);
       if (open.length && args.resolveAsks) {
-        let failed = '', owners = []; try { const d = resolveAsks(idsOf(open), by) || {}; resolved = d.changed || []; owners = d.decisions || []; } catch (e) { failed = `: ${(e && e.message) || 'error'}`; }
+        let failed = '', owners = []; try { const d = resolveAsks(idsOf(open), by) || {}; resolved = d.changed || []; owners = d.decisions || []; } catch (e) { failed = `: ${(e && e.code) || 'an error'}`; }
         left = left.filter((id) => !resolved.includes(id));
         if (left.length && !listed) return notYet('asks_not_dismissed', `${asksWords(left)} could not be dismissed${failed}${left.some((id) => owners.includes(id)) ? " — a decision closes by the owner's own answer alone" : ''}; ask again once ${left.length === 1 ? 'it is' : 'they are'} closed`, { asks: left });
       }

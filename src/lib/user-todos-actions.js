@@ -21,7 +21,7 @@ import { t, resolveLang } from './i18n.js';
 import { wordsFor as mountWords } from '../mount-error-words.js'; // B-af94: a check door's refusal by code (a mount's Reconnect) in the reader's language
 import { i18nParams } from './stopped-why.js'; // B-a5a4 cure 2: a refusal's interface words in the reader's language
 import { settingsDoor } from './need-line.js'; // lane ui-needs-a-button pick 5: a check's switch
-import { isProposal } from '../end-proposal.js'; // PURE (CJS, lane login-request-card piece 3b): THE proposal card's type, spelled once
+import { isProposal, pressWords } from '../end-proposal.js'; // PURE (CJS, lane login-request-card piece 3b): THE proposal card's type, spelled once
 import { wakeGrantRowsNode, loadWakeGrantRows, wakeGrantHeldNode } from './wake-grant-rows.js'; // piece 7's ONE helper — the proposal card's job rows (lane login-request-card piece 3b)
 import { ROW_OF as FORYOU_ROW_OF, buttonsOf, opensOf, AGENT_UPDATE_PRESS_WORDS } from '../foryou-actions.js';   // lane vault-use-grants round 7: the For-you action registry — which items declare `localizeDetail` (a registry read, never a type-literal branch — §78)
 import { fetchJson, showToast } from './utils.js';
@@ -577,15 +577,8 @@ export function inboxModel(app) {
     const r = await fetchJson(`/api/end-proposals/${encodeURIComponent(rec.id)}/answer`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(grant ? { drawn, grant } : { drawn, terminate, wakeTicks }) });
     if (r && r.code === 'card_changed') { showToast(t('This card changed since you looked at it — read it again, then press')); return false; }
     if (r && r.code === 'answering') { showToast(t('This card is being answered on another page')); return false; }
-    const n = (a) => (Array.isArray(a) ? a.length : 0);
     // EVERYTHING the press did, once, with the true reason (law 5) — what landed is said even when something was refused
-    const said = [
-      [r && r.terminated, '{n} terminated'], [r && r.kept, '{n} kept as they are'], [r && r.changed, '{n} changed since the card was drawn — not terminated'],
-      [r && r.failed, '{n} could not be terminated'], [r && r.ended, '{n} had already ended'], [r && r.granted, '{n} jobs may now wake their conversation'],
-      [r && r.withdrawn, '{n} jobs may no longer wake their conversation'], [r && r.unchanged, '{n} jobs kept as they are'], [r && r.gone, '{n} jobs no longer exist'],
-      [r && r.moved, '{n} jobs belong to another conversation now — not written'], [r && r.refused, '{n} jobs refused — not written'],
-      [r && r.notBack, '{n} jobs kept the wake choice of this press — it could not be put back; check them in the Jobs panel'],
-    ].filter(([a]) => n(a)).map(([a, k]) => t(k, { n: n(a) }));
+    const said = pressWords(r).map((w) => t(w.key, w.params));
     if (!(r && (r.ok || said.length))) { showToast(t('Could not answer the proposal: {why}', { why: (r && (r.why || r.error)) || t('server unreachable') }), { type: 'error', duration: 9000 }); return false; }
     const tail = r.told === false ? t('The agent could not be told — tell it in chat.') : t('The agent will read it at its next turn.');
     showToast(`${said.join(' · ')}. ${tail}`, { duration: r.ok ? 6000 : 9000, ...(r.ok ? {} : { type: 'error' }) });

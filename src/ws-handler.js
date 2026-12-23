@@ -597,6 +597,7 @@ function registerWsHandler(wss, ctx) {
     let machineGone = false;   // B-fb3d: a held terminal's machine is in the list no more
     let askSettle = null;   // …and the settle of the promise this press makes at its ask, for the answer below that finds no conversation
     let unsure = false;   // row B-ce17 (d): …and whether that its program is gone was not confirmed: the answers below say so, beside «not found» and beside «ended»
+    let askedAgain = null;   // …the machine asked a second time below, where the first ask got no answer: a promise → whether it confirmed the end (round 690)
     {
       const pre = activeSessions.get(data.sessionId);
       let h0 = null;
@@ -679,7 +680,7 @@ function registerWsHandler(wss, ctx) {
     // now re-sends an unacknowledged kill across reconnects (a kill
     // written to a socket the server later terminated was simply lost).
     if (session && session.host && hosts && typeof hosts.held === 'function' && hosts.held()) unsure = true;   // …nor of one whose machine cannot be asked now (remoteStop below asks it once the machines read)
-    const doubt = unsure ? { unconfirmed: true } : {};
+    let doubt = unsure ? { unconfirmed: true } : {};
     if (!session) { try { reply({ type: 'killed', sessionId: requestedKillId, resolvedId: data.sessionId, ok: false, reason: 'not-found', ...doubt }); } catch {} }
     // 主开发 r16687 (c): a held terminal whose own end was waiting for its wrapper's record as it was pressed took its row away while its machine was
     // asked (session-stdout finishTeardown): who joined that ask (the press's second frame, another page) hears the same answer, never a wait with no end
@@ -894,6 +895,7 @@ function registerWsHandler(wss, ctx) {
               // claude alive while the UI said "terminated" (the
               // double-writer precursor). Tell the user when we could not
               // confirm; the sidebar re-discovery then shows the truth.
+              let heard = null; if (!session._killAnswered) askedAgain = new Promise((r) => { heard = r; });
               hosts.deviceBounded(session.host, 8000).then(async (dm) => {
                 // B-0bd4 U0: an agent that says 'kill-result' ANSWERS (PI.killAnswerOutcome): a refusal for a record with no birth is
                 // said by name, never «stopped»; an unread birth, no answer or a lost link: it may run on (the unconfirmed words); an
@@ -901,11 +903,12 @@ function registerWsHandler(wss, ctx) {
                 let outcome = 'unconfirmed';
                 // B-0bd4 U1: the answer the Terminate asked for FIRST (above) is read here — the agent is never asked twice
                 try { outcome = PI.killAnswerOutcome(session._killAnswered || await dm.killPipeSession(sidSafe)); } catch (e) { console.warn('[dial] kill-pipe-session failed:', e.message); }
+                heard?.(outcome === 'stopped');
                 try { await dm.runCmd('sh', ['-c', 'rm -f "$HOME/.vibespace/bin/.tok-$1"', 'sh', sidSafe], { timeoutMs: 10000, by: actBy || 'system:session-end' }); } catch {}   // r13927 S0 (b): the id as sh's argument, never text
                 try { hosts.invalidateDiscovery(session.host); } catch {}
                 if (outcome === 'no-birth') { console.warn(`[dial] kill-pipe-session ${sidSafe} on ${session.host}: refused — its record has no birth, not signalled`); notifyKillNoBirth(session.name || sidSafe, h.name, { host: session.host, conv: data.sessionId }); }
                 else if (outcome !== 'stopped') notifyKillUnconfirmed(h.name, { host: session.host, outcome });   // B-ae8c step two (E11): the outcome, by its code
-              }).catch((e) => { console.warn('[dial] terminate teardown unreachable:', e.message); notifyKillUnconfirmed(h.name, { host: session.host }); });
+              }).catch((e) => { console.warn('[dial] terminate teardown unreachable:', e.message); notifyKillUnconfirmed(h.name, { host: session.host }); heard?.(false); });
             } else {
               // B-fb3d: a held terminal's answer was asked FIRST (above) and is told here; the stop that waited for the machines to read
               // is asked now. Nothing recorded there (NONE, BARE): the window's end was the program's, as before
@@ -970,10 +973,10 @@ function registerWsHandler(wss, ctx) {
       // R6: a LOCAL daemon pipe session has no dtach socket — kill the
       // daemon-side child explicitly (mirrors the dial branch's shape)
       // row B-ce17 (e): its end not confirmed ⇒ said, as of a chat another machine's agent holds
-      const ownAnswer = (a) => { const o = PI.killAnswerOutcome(a); if (o === 'no-birth') notifyKillNoBirth(session.name || data.sessionId, 'this machine', { host: 'local', conv: data.sessionId }); else if (o !== 'stopped') notifyKillUnconfirmed('this machine', { host: 'local' }); };
+      const ownAnswer = (a) => { const o = PI.killAnswerOutcome(a); if (o === 'no-birth') notifyKillNoBirth(session.name || data.sessionId, 'this machine', { host: 'local', conv: data.sessionId }); else if (o !== 'stopped') notifyKillUnconfirmed('this machine', { host: 'local' }); return o === 'stopped'; };
       if (!session.host && session.agentdSession && session.keeperSid && session._killAnswered) ownAnswer(session._killAnswered);
       if (!session.host && session.agentdSession && session.keeperSid && !session._killAnswered) {   // B-0bd4 U1: asked first above ⇒ never twice
-        try { hosts.device(null).then((dm) => dm.killPipeSession(session.keeperSid)).then(ownAnswer, () => ownAnswer({ ok: null, why: 'no-answer' })); } catch { ownAnswer({ ok: null, why: 'no-answer' }); }
+        try { askedAgain = hosts.device(null).then((dm) => dm.killPipeSession(session.keeperSid)).then(ownAnswer, () => ownAnswer({ ok: null, why: 'no-answer' })); } catch { ownAnswer({ ok: null, why: 'no-answer' }); }
       }
       // B-574d (主开发 r15711, WAY A): THE WORD TO THE PAGE WAITS FOR THOSE TWO TO BE GONE, two seconds at most — and only that word: the stop of
       // what runs elsewhere was asked above (主开发 r15881 (1): a hub stopped inside this wait would have left it running, asked by nobody). A hub
@@ -982,6 +985,12 @@ function registerWsHandler(wss, ctx) {
       // carries the mark while it waits (marked at its first wait, above; one with no socket, here): its own terminal's exit starts no second
       // teardown, a kill meanwhile joins it. A removal REFUSED (the disk says no, not «later») is told to the person (tellLeft)
       tellLeft(going, !!session.socketPath && !standing.length);
+      // round 690: the answer to that second ask, where it comes within the same two seconds, is the one that is told: a doubt the machine has settled is told to nobody
+      if (unsure && askedAgain) {
+        if (session._endState !== 'ending') markEnding();
+        let late = null; const sure = await Promise.race([askedAgain, new Promise((r) => { late = setTimeout(r, END_BOUNDS.goneMs, false); })]); clearTimeout(late);
+        if (sure) doubt = {};
+      }
       if (going.some((g) => g && typeof g.then === 'function')) {
         if (session._endState !== 'ending') markEnding();   // by the word: a held terminal's promise is older than its word
         let late = null;
@@ -1173,11 +1182,13 @@ function registerWsHandler(wss, ctx) {
     // r6796 (1): said at EVERY refusal — a kept notice's key would silence a second Terminate (keep: false, r5931 (g))
     try { ctx.serverNotice?.(`kill-no-birth:${ids.host || 'remote'}:${ids.conv || 'conversation'}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { }
   };
+  const KILL_UNSURE = i18nKey('Couldn’t confirm the session was stopped on {machine} — it may still be running there. Check the machine’s sessions in the sidebar.');   // zh / ja rows
+  const KILL_UNSURE_HERE = i18nKey('Couldn’t confirm the session was stopped on this machine — it may still be running here. Check the sessions in the sidebar.');   // …of one this machine's own agent holds
   const notifyKillUnconfirmed = (hostName, ids = {}) => {   // B-ae8c (主开发 r12084): the CODE by the machine's registry id
     try {
-      ctx.serverNotice?.(`kill-unconfirmed:${ids.host || 'remote'}`,
-        `Couldn’t confirm the session was stopped on ${hostName} — it may still be running there. Check the machine’s sessions in the sidebar.`,
-        { level: 'warn', keep: false, ...(ids.outcome ? { journal: `outcome ${ids.outcome}` } : {}) });   // r6796 (1): said at every unconfirmed Terminate (B-0bd4 U0 sends more cases here)
+      const key = ids.host === 'local' ? KILL_UNSURE_HERE : KILL_UNSURE;
+      ctx.serverNotice?.(`kill-unconfirmed:${ids.host || 'remote'}`, key.replace('{machine}', () => String(hostName)),
+        { level: 'warn', keep: false, ...(ids.outcome ? { journal: `outcome ${ids.outcome}` } : {}), i18n: { key, params: ids.host === 'local' ? {} : { machine: String(hostName) } } });   // r6796 (1): said at every unconfirmed Terminate (B-0bd4 U0 sends more cases here)
     } catch { }
   };
 

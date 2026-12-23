@@ -175,28 +175,40 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
     if (!moved.length) return [];
     let a = null; try { a = await setWakeGrants(moved.map((r) => ({ id: r.id, grant: r.before.on === true, back: { before: r.before, said: r.said } })), personBy(by)); } catch (e) { a = { code: (e && e.code) || 'failed' }; }
     const rows = (a && a.rows) || [], of = (id) => rows.find((x) => x && x.id === id) || null;
-    const left = moved.filter((m) => { const x = of(m.id); return !(x && (x.ok || x.code === 'not_found')); }).map((m) => { const x = of(m.id) || a || {}; return { id: m.id, name: m.id, grant: m.before.on !== true, why: String(x.error || x.why || x.code || 'failed') }; });   // a job gone meanwhile holds no grant
+    const left = moved.filter((m) => { const x = of(m.id); return !(x && (x.ok || x.code === 'not_found')); }).map((m) => { const x = of(m.id) || a || {}; return { id: m.id, grant: m.before.on !== true, why: String(x.error || x.why || x.code || 'failed') }; });   // a job gone meanwhile holds no grant
     if (left.length) log(`the wake grant of ${left.map((x) => x.id).join(', ')} could not be put back after an end that did not happen: ${left[0].why}`);
     return left;
   }
 
+  const UNPLACED = { ok: false, code: 'not_placed', why: 'which window it runs in could not be told just now, so nothing was ended' };
+  /** a job of the answer by its NAME, its id beside it — read once for the whole answer (row B-ce17, round 690: the proposer read the id where the name belongs) */
+  const namedJobs = (lists) => {
+    const ids = [...new Set(lists.flat().map((x) => x.id))]; let rows = null; if (ids.length && typeof wakeRowsNow === 'function') try { rows = wakeRowsNow(ids); } catch { rows = null; }
+    const names = new Map((Array.isArray(rows) ? rows : []).filter((r) => r && r.id && r.name).map((r) => [r.id, line(r.name)]));
+    for (const x of lists.flat()) x.name = names.get(x.id) || x.id;
+  };
   async function answerEnd(it, terminate, wakeTicks, by) {
     const card = it.card || {};
     const rows = Array.isArray(card.rows) ? card.rows.filter((d) => d && d.key) : [];
     const pick = new Set((Array.isArray(terminate) ? terminate : []).map(String));
     const listNow = async () => { const snap = await listFacts.list(); return Array.isArray(snap && snap.conversations) ? snap.conversations : []; };
     let now = await listNow();
+    /** THE RUN A ROW NAMES (round 690): the window this first list shows it in. A live one in another window by now was STARTED AGAIN while an earlier
+     *  row's end was out: another run, which nobody saw on the card — never ended by this press, idle or a terminal (whose reasons never change) as it may be */
+    const first = now, rowIn = (list, key) => list.find((x) => x && x.key && x.key === key) || null;
+    const again = (key, id) => { const f = rowIn(first, key); return !(f && f.state !== 'ended' && f.id === id); };
     /** The row as it is NOW (row B-ce17): the list is read once and an earlier row's end may take half a minute, so a live one is read again from
      *  memory (no pass; what only the pass measures stays as listed) — what began in it since is met. Where its window is gone or holds another
-     *  conversation by now, the list is asked anew: it runs in another window, or it has ended — never the end of what that window holds now */
+     *  conversation by now, the list is asked anew: it runs in another window (`again`), or it has ended — never the end of what that window holds now.
+     *  `unplaced`: after three looks it still cannot be told where it runs: never «ended», and nothing is ended for it, however often it is pressed */
     const relist = async () => { try { await listNow(); now = await listNow(); } catch { } };   // the first may be a pass begun before this question; the second is not
     const nowOf = async (key) => {
       for (let n = 0; ; n++) {
-        const r = now.find((x) => x && x.key && x.key === key) || null;
-        if (!r || r.state === 'ended' || typeof listFacts.rowOf !== 'function') return r;
-        const l = listFacts.rowOf(r.id);
-        if (l && l.key === key) return { ...l, memBytes: r.memBytes, idleSince: l.idleSince || (l.turn === 'idle' ? r.idleSince : null) };
-        if (n === 2) return { ...r, busy: [{ code: 'facts_unknown' }] };   // it cannot be told where it runs: never «ended», and nothing is ended for it — its row comes back
+        const r = rowIn(now, key);
+        if (!r || r.state === 'ended') return r;
+        const l = typeof listFacts.rowOf === 'function' ? listFacts.rowOf(r.id) : r;
+        if (l && l.key === key) return { ...l, memBytes: r.memBytes, idleSince: l.idleSince || (l.turn === 'idle' ? r.idleSince : null), again: again(key, r.id) };
+        if (n === 2) return { ...r, unplaced: true };
         await relist();
       }
     };
@@ -215,8 +227,8 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
         else try { await storeWakeTicks(mine, personBy(by)); } catch (e) { no = 'ticks_not_stored'; for (const r of (e && e.rows) || []) if (r && r.ok) landed.add(r.id); else if (r && r.code) code.set(r.id, String(r.code)); }
       }
       for (const x of mine) {
-        if (!no || landed.has(x.id)) (x.grant === true ? out.granted : out.withdrawn).push({ id: x.id, name: x.id });
-        else if (!out.refused.some((r) => r.id === x.id)) out.refused.push({ id: x.id, name: x.id, refused: code.get(x.id) || no });
+        if (!no || landed.has(x.id)) (x.grant === true ? out.granted : out.withdrawn).push({ id: x.id });
+        else if (!out.refused.some((r) => r.id === x.id)) out.refused.push({ id: x.id, refused: code.get(x.id) || no });
       }
     };
     for (const d of rows) {
@@ -227,6 +239,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
       const pv = EP.pressVerdict(d, nowRow);
       if (pv.verdict === 'ended' || pv.verdict === 'gone') { out.ended.push(d); await ticksOfEnded(d.key); continue; }
       if (pv.verdict === 'changed') { out.changed.push({ ...d, added: pv.added }); still.push({ ...pv.row, changed: pv.added }); continue; }
+      if (pv.verdict === 'unplaced') { out.failed.push({ ...d, failed: UNPLACED.code, why: UNPLACED.why }); still.push({ ...pv.row, failed: UNPLACED.code }); continue; }
       // law 4: the ticks THIS row's jobs carry — only jobs that wake this very conversation, and only when it is really ended
       // B-f276 (主开发 r5074 (2)): the jobs engine HELD — whose ticks these are cannot be read: the press is NOT done for this row, the hold named
       { const h = jobsHeld();
@@ -245,7 +258,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
         at = await nowOf(d.key);
         const last = EP.pressVerdict({ ...d, busy: [...(d.busy || []).filter((b) => EP.busyOf(b).code !== 'job'), 'job'] }, at);
         if (last.verdict === 'changed') { out.notBack.push(...await ticksBack(stored, by)); out.changed.push({ ...d, added: last.added }); still.push({ ...last.row, changed: last.added }); continue; }
-        if (last.verdict !== 'end') r = { ok: false, code: 'not_found' };
+        if (last.verdict !== 'end') r = last.verdict === 'unplaced' ? UNPLACED : { ok: false, code: 'not_found' };
       }
       if (!r) try { r = await endConversation({ sessionId: at.id, backendSessionId: cid }, { ...(by || {}), proposedBy: { key: proposer, name: (card.proposer && card.proposer.name) || null } }); }   // law 12: the record names the proposer
       catch (e) { log(`the end of ${d.key} broke: ${(e && e.code) || 'an error'}`); r = { ok: false, code: 'failed', why: 'the end broke; terminate it again' }; }   // …said as a failed one, and its ticks go back (row B-ce17)
@@ -257,10 +270,11 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
         out.failed.push({ ...d, failed: r.code || 'failed', ...(r.why ? { why: String(r.why) } : {}) }); still.push({ ...EP.drawnRow(at), failed: r.code || 'failed' }); continue;   // 主开发 r9058 (3): the end's own words (end_broke) ride the answer
       }
       (went ? out.ended : out.terminated).push({ ...d, ...(r && r.unconfirmed ? { why: String(r.why) } : {}) });
-      for (const x of mine) (x.grant ? out.granted : out.withdrawn).push({ id: x.id, name: x.id });
+      for (const x of mine) (x.grant ? out.granted : out.withdrawn).push({ id: x.id });
       } finally { if (turn) turn.over(); }
     }
     out.refused = out.refused.filter((r) => ![...out.granted, ...out.withdrawn].some((x) => x.id === r.id));   // a jobs file that was read again by a later row of this press
+    namedJobs([out.granted, out.withdrawn, out.notBack, out.refused]);
     let open = still.length > 0;
     if (open) { try { userTodos.setCard(it.id, { ...card, rows: still }); } catch { } }
     else open = !close(it.id, ANSWERED, decidedNow(card, out.keptRows));

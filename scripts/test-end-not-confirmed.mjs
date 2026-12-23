@@ -9,7 +9,10 @@
 //   ② NO ORDER IS WRITTEN FOR A PROGRAM A NEW WINDOW HOLDS, and once that window goes nothing is asked of it (RED: the order of the earlier end ends it)
 //   ③ a refusal that comes while its terminal is still going: told by its name, the row goes a moment later, and nobody waits for good
 //   ④ «not found», and «ended» where the row stood, say with it that the program is not confirmed gone: to an automation key and to the press of a proposal
-//   ⑤ a chat this machine's own agent holds: an end that is not confirmed, or refused at the second ask, is said to the person, once
+//      (RED: not); an end the second ask confirmed leaves no doubt (RED: it does); a press ends the window its row was judged in, never the run somebody opened
+//      since (RED: it does)
+//   ⑤ a chat this machine's own agent holds: an end that is not confirmed, or refused at the second ask, is said to the person, once, in the reader's language
+//   ⑥ the stop of a held terminal that waited until the hub could read its machines: a Resume waits for that one too (RED: it is not known to be out)
 import './scratch.mjs';   // FIRST (§113): the re-home before any of this suite's code
 import { REPO, activeSessions, cleared, conv, copies, doorOf, hub, quietly, require, sleep, until } from './lib/conversation-end-hub.mjs';
 import fs from 'node:fs';
@@ -127,8 +130,8 @@ console.log('\n— ④ «not found» with its true words');
 {
   const KEY = { kind: 'automation', key: 'k-made-up' }, PRESS = { kind: 'human', proposedBy: { key: 'claude:p0p0', name: 'Manager' } }, ANSWERS = [{ ok: true }, { ok: false, why: 'unprovable' }, { ok: null, why: 'no-answer' }];
   /** a chat on another machine goes by itself (`goes` false: its row stands) while its agent is asked; each `answer` is what that agent then says → [its code, said as not confirmed, the words say so] */
-  const told = async (tag, by, ws, { cases = ANSWERS, goes = true } = {}) => { const out = []; for (const [i, answer] of cases.entries()) {
-    const h = hub(`${tag}-${i}`, 0), d = doorOf(h, ws, { far: { answer } }), c = conv(h, { far: true }), back = quietly(h); d.far.gate = async () => { await sleep(5); if (goes) activeSessions.delete(c.id); };
+  const told = async (tag, by, ws, { cases = ANSWERS, goes = true, lost = false, unread = false, own = false } = {}) => { const out = []; for (const [i, answer] of cases.entries()) {   // `lost`: the link is lost at the first ask, and `answer` comes at the second · `unread`: the hub cannot read its machines · `own`: this machine's own agent holds it
+    const h = hub(`${tag}-${i}`, 0), d = doorOf(h, ws, { far: { answer, unread } }), c = conv(h, own ? { pipe: true } : { far: true }), back = quietly(h); d.far.gate = async () => { await sleep(5); if (goes) activeSessions.delete(c.id); if (lost && d.far.asks === 1) throw new Error('the link is lost'); };
     try { const r = await d.ops.endConversation({ webuiId: c.id, sessionId: c.id }, by); out.push([(r && r.code) || null, !!r && r.unconfirmed === true, /may still run/.test((r && r.why) || '')]); } finally { activeSessions.delete(c.id); back(); }
   } return out; };
   const TRUE = [['not_found', false, false], ['not_found', true, true], ['not_found', true, true]], ops = (edit, tag) => wsCopy([["const ConversationOps = require('./server/conversation-ops.js');", `const ConversationOps = require(${J(opsCopy([edit], tag))});`]], `${tag}-ws`);
@@ -141,6 +144,17 @@ console.log('\n— ④ «not found» with its true words');
   const STANDS = { cases: [{ ok: true }, { ok: null, why: 'no-answer' }], goes: false }, DONE = [[null, false, false], [null, true, true]], ks = await told('key-stands', KEY, undefined, STANDS), ps = await told('press-stands', PRESS, undefined, STANDS);
   const sx = await told('stands-red', KEY, wsCopy([['resolvedId: data.sessionId, ok: true, ...doubt }); } catch {}', 'resolvedId: data.sessionId, ok: true }); } catch {}']], 'stands-unsaid'), STANDS);   // stale-pins: kept — the RED
   ok(J(ks) === J(DONE) && J(ps) === J(DONE), '④ …and one whose row stood is ended by it, said with the same doubt where its machine gave no answer', { ks, ps });
+  // round 690: the first ask got no answer, so this end asks once more. Ended by then ⇒ nobody is told a doubt; again no answer, or the machines cannot be read ⇒ it stands
+  const twiceAsked = async (tag, ws) => { const out = []; for (const own of [false, true]) out.push(await told(`${tag}-${own}`, KEY, ws, { ...STANDS, lost: true, own })); return out; }, ta = await twiceAsked('asked-twice'), taR = await twiceAsked('asked-twice-red', wsCopy([['        if (sure) doubt = {};\n', '']], 'second-unheard'));
+  const nr = await told('unread', PRESS, undefined, { ...STANDS, cases: [{ ok: true }], unread: true }), nrR = await told('unread-red', PRESS, wsCopy([["hosts.held === 'function' && hosts.held()) unsure = true;", "hosts.held === 'function' && hosts.held()) unsure = false;"]], 'unread-unsaid'), { ...STANDS, cases: [{ ok: true }], unread: true });
+  ok(J(ta) === J([DONE, DONE]) && J(taR) === J([0, 1].map(() => DONE.map(() => [null, true, true]))), '④ THE SECOND ASK confirmed that the program is gone, on another machine and on this one: no doubt is told; again no answer: it is; RED (that answer not waited for, a copy): a doubt about a program that is gone', { ta, taR });
+  ok(J(nr) === '[[null,true,true]]' && J(nrR) === '[[null,false,false]]', '④ …and where the hub cannot read its machines, so that nobody was asked yet, the press hears the doubt; RED (not said there): a plain «ended»', { nr, nrR });
+  // round 690: A PRESS ENDS THE WINDOW ITS ROW WAS JUDGED IN. That one is gone, and the conversation runs in a window somebody opened since: a person's own Terminate by the
+  // old id still finds it (a page may hold a stale one), a press never does → [its code, that run stands]
+  const fallTo = async (tag, by, ws) => { const h = hub(tag, 0), d = doorOf(h, ws, { far: { answer: { ok: true } } }), c = conv(h, { far: true }), back = quietly(h); c.session.backendSessionId = 'conv-again';
+    try { const r = await d.ops.endConversation({ sessionId: 'sess-gone', backendSessionId: 'conv-again' }, by); return [(r && r.code) || null, activeSessions.has(c.id)]; } finally { activeSessions.delete(c.id); back(); } };
+  const fall = [await fallTo('fall-press', PRESS), await fallTo('fall-person', { kind: 'human', personPage: true }), await fallTo('fall-red', PRESS, ops(["const press = !!(by && by.proposedBy && by.proposedBy.key);", 'const press = false;'], 'falls'))];
+  ok(J(fall) === '[["not_found",true],[null,false],[null,false]]', '④ THE WINDOW A PRESS NAMED IS GONE and the conversation runs in another one: the press hears «not found» and that run stands; a person\'s own Terminate by the old id ends it, as before; RED (the press read as that one, a copy): the run somebody opened since is ended', fall);
   ok(J(sx) === J(DONE.map(() => [null, false, false])), '④ RED (the doubt not handed on there): a plain «ended» of a program that may still run', sx);
 }
 
@@ -154,8 +168,20 @@ console.log('\n— ⑤ a chat this machine\'s own agent holds');
   } return out; };
   const ONCE = 'kill-unconfirmed:local', TOLD = [['false,false', ONCE], ['false,false', ONCE], ['true,true', ONCE], ['true,true', ONCE], ['true,true', ''], ['true,true', ''], ['true,true', 'kill-no-birth:local']];
   const c1 = await chats('own'), cx = await chats('own-red', wsCopy([["else if (o !== 'stopped') notifyKillUnconfirmed('this machine'", "else if (false) notifyKillUnconfirmed('this machine'"], ["if (o === 'no-birth') notifyKillNoBirth(", 'if (false) notifyKillNoBirth('], ['if (rowGone() && asker) notifyKillUnconfirmed(where, ', 'if (rowGone() && asker && pre.host) notifyKillUnconfirmed(where, ']], 'own-unsaid'));
+  // …in the reader's language: its words have a row in both dictionaries, on this machine and on another
+  const words = new Set(), dict = ['zh', 'ja'].map((l) => fs.readFileSync(path.join(REPO, `src/lib/i18n-${l}.js`), 'utf8')); for (const kind of [{ pipe: true }, { far: true }]) { const h = hub(`words-${Object.keys(kind)[0]}`, 0), d = doorOf(h, undefined, { far: { answer: NO } }), c = conv(h, kind), back = quietly(h); try { d.press(c.id, {}); await until(() => saidOf(h).length > 0, 3000); for (const n of h.notices) if (n.key.startsWith('kill-unconfirmed')) words.add(J([n.o.i18n.key, n.o.i18n.params, n.text === n.o.i18n.key.replace('{machine}', 'Far machine')])); } finally { activeSessions.delete(c.id); back(); } }
+  ok(words.size === 2 && [...words].map((w) => JSON.parse(w)).every(([key, params, same]) => same && dict.every((s) => s.includes(`${J(key)}: `)) && J(params) === (key.includes('{machine}') ? '{"machine":"Far machine"}' : '{}')), '⑤ the notice is worded in English, Chinese and Japanese, for this machine and for another', [...words]);
   ok(J(c1) === J(TOLD), '⑤ no answer, or the link lost, with its row there or gone meanwhile: the person hears once that the end is not confirmed; of an older agent, or one that ended it, nothing; refused at the second ask, that it was refused', CASES.map(([what], i) => [what, ...c1[i]]));
   ok(J(cx) === J(TOLD.map(([a]) => [a, ''])), '⑤ RED (this machine left out, as it was): nobody hears it', cx);
+}
+
+console.log('\n— ⑥ the stop that waited until the machines could be read');
+{
+  const late = async (tag, ws) => { const out = [], holds = { stop: async () => { out.push('stop'); return { answer: 'ENDED', pid: null }; }, owe: async () => true, forget: async () => { out.push('forget'); }, ending: async (sid, work) => { out.push('out'); try { return await work(); } finally { out.push('over'); } } };
+    const h = hub(tag, 0), d = doorOf(h, ws, { far: { unread: true, holds } }), c = conv(h, { heldThere: true }), back = quietly(h);
+    try { d.press(c.id, {}); await until(() => d.all(c.id, 'killed').length > 0, 5000); const before = out.join(), ended = d.told(c.id).m.ok; d.far.reads?.(); await until(() => out.includes('forget'), 5000); await sleep(5); return [ended, before, out.join()]; } finally { activeSessions.delete(c.id); back(); } };
+  const on = await late('late-stop'), off = await late('late-stop-red', wsCopy([['else if (holds) holds.ending(String(session.keeperSid), async () => {', 'else if (holds) ((sid, work) => work())(String(session.keeperSid), async () => {']], 'late-not-out'));
+  ok(J(on) === '[true,"","out,stop,forget,over"]' && J(off) === '[true,"","stop,forget"]', '⑥ its machine is asked once the hub can read its machines, and that end is out until its answer is home, so a Resume that finds the program waits for it; RED (a copy): it is asked, and no Resume could know', { on, off });
 }
 cleared();
 report();
