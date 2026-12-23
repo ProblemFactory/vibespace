@@ -1238,7 +1238,7 @@ export default {
   // B-3d90: the system cards of three user records nobody typed
   "Scheduled wake-up": "定时唤醒",
   "Turn stopped": "这一轮已停止",
-  "Context added by Codex": "Codex 自动加入的上下文",
+  "Context added by Codex": "Codex 加入的上下文",
   "Context compacted": "上下文已压缩",
   "Interrupted": "已中断",
   "LIVE": "运行中",

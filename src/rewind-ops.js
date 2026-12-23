@@ -67,6 +67,8 @@ function rewoundByRecord(messages, { uuid = null, messageId = null } = {}) {
  *  the unit here: it also advances on task_started and on compaction, so one
  *  codex turn can span two of them — measured on the owner's two real rollouts
  *  that contain this record: 24 user records under 30 turnIndex groups.)
+ *  A NOTE CODEX LEFT IN A PERSON'S PLACE is no prompt and is not counted
+ *  (B-2057: the note of a stop, right after the turn it ended).
  *  Already-rewound messages are skipped, so two rollbacks in a row each drop
  *  N *live* turns instead of double-counting the first one's.
  *  Fewer than N user messages left ⇒ everything goes, and `turnsFound` says
@@ -80,7 +82,7 @@ function rewoundByTurns(messages, numTurns) {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
     if (!m || m.rewound) continue;
-    if (m.role === 'user') {
+    if (m.role === 'user' && m.originKind !== 'program-note') {
       seen++;
       cut = i;
       if (seen === n) break;
