@@ -4,7 +4,7 @@
  * and open-in-editor functionality for the chat interface.
  */
 
-import { marked } from 'marked';
+import { marked, Marked } from 'marked';
 import { sanitizeHtml } from './safe-html.js'; // THE one sanitizer for agent / peer / file HTML (no CSS, no product classes, no forms)
 import { mountDiagrams } from './mermaid-render.js'; // lane chat-mermaid: THE one door that draws a ```mermaid fence (self-hosted, sanitized)
 import { mountChatPictures, pictureOrigin } from './md-images.js'; // r5721 unit two (主开发 r5882): a message's pictures, from the conversation's folder
@@ -139,6 +139,38 @@ import { renderProposalCard, patchProposalCard } from './browser-proposal-card.j
 import { peerCore, peerCardFold, demoteHeadings, PEER_FOLD_SETTING } from './peer-card-model.js'; // lane peer-card-fold: the ONE fold verdict + preview + demoted headings
 import { personRow } from '../assistant-note.js'; // PURE (lane minimap-person-rows): THE verdict «did the person type this record?» — the minimap's list folds by the same one
 import { parseReply as parseInboxReply } from '../inbox-reply.js'; // PURE: the For-you reply's marker + quote block (design-user-inbox-reply D1.8) — text-derived, so live and history agree
+
+// WHAT A PERSON TYPED IS TEXT (row B-59eb; 主开发 r16472): its markdown is drawn as ever, its markup is not read. A tag (`<i>`, the `<string>` of
+// `Map<string>`), a comment, an entity (`&lt;`) or a line in the form of a link's definition (`[note]: …`) left the bubble without a word, or became
+// something else in it; each stands there as it was typed now, as it does in the message list and in a confirm that quotes it. The one form still
+// read is an address in angle brackets, `<https://…>`: a link (`<file:line>` is a name). A line that begins with a tag no longer ends the paragraph
+// above it either, unless a table begins there. An address, a link's title and a picture's words stay as marked reads them, an entity in them too
+// marked writes a text anew for each `<…>` in it before it reads it: one so large that this would hold the page is not read, it stands as words
+const TYPED_READ_MAX = 1e9;   // characters times `<…>`, in one text (a paragraph, a list's item, a heading): about 200 000 characters with 5 000 tags
+function typedInline(src, tokens = []) {   // `this`: marked's lexer of one message
+  if (src.length * src.split('<').length <= TYPED_READ_MAX) return Object.getPrototypeOf(this).inlineTokens.call(this, src, tokens);
+  tokens.push({ type: 'text', raw: src, text: escHtml(src) });
+  return tokens;
+}
+const TYPED_MD = new Marked({ tokenizer: {
+  space() { this.lexer.inlineTokens = typedInline; return false; },   // the first rule marked asks, in front of every block
+  html() { }, tag() { }, def() { },   // no token: the next rule reads the same characters, the last one as words
+  autolink(src) { return /^<(?:(?:https?|ftp|file):\/\/|mailto:[^\s<>]+@)/i.test(src) ? false : undefined; },   // false: marked's own rule
+  url(src) { const at = /^(?:(?:https?|ftp):\/\/|www\.)[^\s<">]*?(?='\/?>|[\s<">]|$)/i.exec(src); return at ? Object.getPrototypeOf(this).url.call(this, at[0]) : false; },   // marked's rule, up to the quote or bracket of a tag it stands in
+  inlineText(src) { const cap = this.rules.inline.text.exec(src); return cap ? { type: 'text', raw: cap[0], text: escHtml(cap[0]) } : undefined; },   // marked's keeps an entity as one
+  paragraph(src) {
+    const { paragraph: rule, table } = this.rules.block;
+    let end = rule.exec(src)?.[0].length;
+    if (!end) return undefined;
+    while (src.startsWith('\n<', end)) {
+      const rest = src.slice(end + 1);
+      if (/[:|]/.test(table.exec(rest)?.[2] || '')) break;
+      end += 1 + rule.exec(rest)[0].length;
+    }
+    const raw = src.slice(0, end), text = raw.replace(/\n$/, '');
+    return { type: 'paragraph', raw, text, tokens: this.lexer.inline(text) };
+  },
+} });
 
 // An href or a link's text read back out of HTML (marked's and the sanitizer's entities, a numeric one) — escHtml'd again
 // wherever it is written.
@@ -1063,7 +1095,7 @@ class ChatRenderers {
     el.className = 'chat-msg chat-msg-user';
     el._rawMsg = msg;
     const parts = content.map(b => {
-      if (b.type === 'text') return `<div class="chat-text">${this.renderMarkdown(b.text)}</div>`;   // P2-15: its line breaks are chat.css's pre-wrap, never a <br> (the AX budget)
+      if (b.type === 'text') return `<div class="chat-text">${this.renderMarkdown(b.text, { typed: true })}</div>`;   // P2-15: its line breaks are chat.css's pre-wrap, never a <br> (the AX budget)
       // harness-supplied inline image (ACP/claude user attachment): same media
       // wrapper + zoom as the tool cards; the data: URL stays (small, no path on disk)
       // a picture the copy of a mid-turn message named whose kept file is gone (lane claude-steer-inject r5): the placeholder
@@ -1094,7 +1126,7 @@ class ChatRenderers {
     const gist = (qLines[1] || r.id).slice(0, 120);
     const html = `<div class="chat-peer-head chat-inbox-reply-head">${UI_ICONS.inbox || ''} ${escHtml(t('For you · reply to #{id}', { id: r.id }))}</div>`
       + `<details class="chat-inbox-quote"><summary>${escHtml(gist)}</summary><div class="chat-inbox-quote-body">${escHtml(r.quote)}</div></details>`
-      + `<div class="chat-text">${this.renderMarkdown(r.reply || '')}</div>`
+      + `<div class="chat-text">${this.renderMarkdown(r.reply || '', { typed: true })}</div>`
       // B-51dd: the pictures the reply carried — the plain bubble's own media card (a picture alone is a reply)
       + content.filter((b) => b && b.type === 'image' && !b.gone && b.data).map((b) => imageMediaHtml({ dataUrl: `data:${b.mediaType || 'image/png'};base64,${b.data}`, mediaType: b.mediaType || 'image/png', name: t('Image') })).join('');
     this.wrapMsg(el, 'user', t('You'), html);
@@ -3052,8 +3084,9 @@ class ChatRenderers {
    *  hand-written `#vs-setting-` anchor there is its label alone. (For-you items' words are pressable WHATEVER they quote —
    *  主开发's ruling: a press only goes somewhere; a fence there would be over-defence.)
    *  `streaming` (the streaming frame only): a bare door that ENDS at the end of the text stays plain words until a character
-   *  follows it — a half-written address is never drawn as «unknown» (主开发's look law: a person never reads an address). */
-  renderMarkdown(text, { vsLinks = false, streaming = false } = {}) {
+   *  follows it — a half-written address is never drawn as «unknown» (主开发's look law: a person never reads an address).
+   *  `typed`: a person's own words (their bubble, their reply from the For-you tray): read by TYPED_MD, no markup in them (row B-59eb). */
+  renderMarkdown(text, { vsLinks = false, streaming = false, typed = false } = {}) {
     try {
       // marked passes raw HTML through — sanitize before injecting into the
       // DOM (message content is model/tool-controlled and may echo hostile
@@ -3063,10 +3096,10 @@ class ChatRenderers {
       // or cover an approval card (verify-r6). _fileHrefs first: the sanitizer drops a
       // file: href, and that is how Antigravity writes its file links.
       text = markConversationLinks(text); // agy-subagent-cards
-      let html = sanitizeHtml(this._fileHrefs(marked.parse(text || '')));
+      let html = sanitizeHtml(this._fileHrefs(typed ? TYPED_MD.parse(text || '') : marked.parse(text || '')));
       html = conversationLinksHtml(html, { known: (id) => (this._subagentKnown ? this._subagentKnown(id) : true), t, escHtml }); // lane agy-subagent-cards: [x](conversation://<id>) opens that subagent
       html = this._wrapTables(html);
-      html = this._markOpenFences(text, html); // lane chat-mermaid: a fence still being streamed stays code
+      html = this._markOpenFences(text, html, typed ? TYPED_MD : marked); // lane chat-mermaid: a fence still being streamed stays code
       html = this.linkify(html, { vsLinks });
       if (vsLinks && streaming) html = streamTailWords(html, text);   // a door still being written stays words
       html = this._schemeAnchors(html, { vsLinks });   // lane setting-doors pick 1 (+ the option): [x](vibespace://settings/<key>) → the setting span (after linkify: its words are never re-linked)
@@ -3080,10 +3113,10 @@ class ChatRenderers {
    *  code block: its <pre> is marked `data-fence-open`, which mountDiagrams leaves alone; a CLOSED one becomes the
    *  diagram card (addDiagrams). Open/closed is read off marked's own tokens (diagramFences), matched to the drawn
    *  <pre>s in order; a count that disagrees keeps every one code (never a half-written diagram). */
-  _markOpenFences(text, html) {
+  _markOpenFences(text, html, md = marked) {
     if (!mayHoldDiagram(text)) return html;
     let fences;
-    try { fences = diagramFences(marked.lexer(text || '')); } catch { return html; }
+    try { fences = diagramFences(md.lexer(text || '')); } catch { return html; }
     if (!fences.some((f) => !f.closed)) return html;
     const tpl = document.createElement('template');
     tpl.innerHTML = html; // html = sanitizeHtml's output (renderMarkdown); only an attribute of ours is added
@@ -3592,7 +3625,7 @@ class ChatRenderers {
    * the span it makes.
    */
   linkifyFileUrls(text) {
-    return this._linkifyBareText(text, (txt) => txt.replace(/(?<![\w/])file:\/\/?[^\s<>"'`]+/gi, (raw) => {
+    return this._linkifyBareText(text, (txt) => txt.replace(/(?<![\w/])file:\/\/?(?:(?!&(?:lt|gt|quot|#39(?!;[\w%]));)[^\s<>"'`])+/gi, (raw) => {   // the text is escaped: a bracket or a quote ends it in that form too (`Bob's` is a name)
       const fmask = linkMask(raw); if (fmask) return this._maskedToken(raw, fmask);   // r3 (I): a file: URL a belt masked inside is words + the note
       const url = this.cleanPath(raw);
       const fp = fileUrlPath(unescHtml(url));

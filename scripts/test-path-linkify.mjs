@@ -129,7 +129,7 @@ async function renderer(patch, opts = {}) {
   const { ChatRenderers } = await import(out);
   return new ChatRenderers({ ws: null, sessionId: 's', app: opts.app || {}, backend: 'claude', compact: false, messageList: opts.list || mkEl(), getSessionCtx: opts.ctx || null });
 }
-const mkEl = () => ({ className: '', dataset: {}, _html: '', classList: { add() {}, remove() {}, contains() { return false; }, toggle() {} }, set innerHTML(v) { this._html = v; }, get innerHTML() { return this._html; }, appendChild() {}, querySelector() { return null; }, querySelectorAll() { return []; }, addEventListener() {}, setAttribute() {}, getAttribute() { return null; } });
+const mkEl = () => ({ className: '', dataset: {}, _html: '', classList: { add() {}, remove() {}, contains() { return false; }, toggle() {} }, set innerHTML(v) { this._html = v; }, get innerHTML() { return this._html; }, appendChild() {}, querySelector() { return null; }, querySelectorAll() { return []; }, content: { querySelectorAll: () => [] }, addEventListener() {}, setAttribute() {}, getAttribute() { return null; } });
 {
   const noop = () => {};
   for (const [k, v] of Object.entries({ addEventListener: noop, removeEventListener: noop, matchMedia: () => ({ matches: false, addEventListener: noop, addListener: noop }), requestAnimationFrame: (f) => setTimeout(f, 0), cancelAnimationFrame: noop, getComputedStyle: () => ({ getPropertyValue: () => '' }), innerWidth: 1024, innerHeight: 768, location: { origin: 'http://test', href: 'http://test/', hostname: 'test', protocol: 'http:' }, scrollTo: noop })) {
@@ -451,7 +451,7 @@ eq(head.renderMarkdown('[root](file:///)').trim(), '<p><a>root</a></p>', "…and
 
 // RED CONTROL = the base: the four changed lines reverted on patched copies (renderer + path-linkify)
 const REVERT = [
-  ["let html = sanitizeHtml(this._fileHrefs(marked.parse(text || '')));", "let html = sanitizeHtml(marked.parse(text || ''));"],
+  ["let html = sanitizeHtml(this._fileHrefs(typed ? TYPED_MD.parse(text || '') : marked.parse(text || '')));", "let html = sanitizeHtml(typed ? TYPED_MD.parse(text || '') : marked.parse(text || ''));"],
   ['if (anchor) return this._pathAnchor(match);', 'if (anchor) return match;'],
   ['this.linkifyPagePaths(this.linkifyFileUrls(this.linkifyUrls(text)))', 'this.linkifyPagePaths(this.linkifyUrls(text))'],
 ];
@@ -469,6 +469,41 @@ ok(!spans(baseDoc).length && tgt.fp === '/home/u/%E6%A0%87%E4%B9%A6%E7%A0%94%E7%
 eq(spans(base.renderMarkdown('the full output in a file at file:///home/u/x/out.txt.')), [`${P1}|data-path="///home/u/x/out.txt"|///home/u/x/out.txt`], '…a bare file: URL links only its ///… tail');
 eq(base.renderMarkdown('`标书研究/方案.md`').trim(), '<p><code>标书研究/方案.md</code></p>', '…the CJK-first relative path is plain text');
 eq(base.renderMarkdown(CONV).trim(), CONV_TODAY, '…and the base control renders it the same: agy-subagent-cards markConversationLinks / conversationLinksHtml sit outside this suite\'s pick-2 revert');
+console.log('⑪ row B-59eb: WHAT A PERSON TYPED IS TEXT — their markdown is drawn, the markup in it stands as they typed it');
+{
+  const TYPED = [
+    ['make <i>x</i> slanted', '<p>make &lt;i&gt;x&lt;/i&gt; slanted</p>', 'a tag'],
+    ['a Map<string, number> and a List<string>', '<p>a Map&lt;string, number&gt; and a List&lt;string&gt;</p>', 'the type inside a List, which has the form of a tag'],
+    ['<div class="a">\nhello\n</div>', '<p>&lt;div class=&quot;a&quot;&gt;\nhello\n&lt;/div&gt;</p>', 'a block of markup'],
+    ['above\n<div>below</div>', '<p>above\n&lt;div&gt;below&lt;/div&gt;</p>', 'a line that begins with a tag, in the paragraph it was typed in'],
+    ['so <!-- not seen --> it was', '<p>so &lt;!-- not seen --&gt; it was</p>', 'a comment'],
+    ['write &lt; for < and &amp; for &', '<p>write &amp;lt; for &lt; and &amp;amp; for &amp;</p>', 'an entity'],
+    ['[todo]: later', '<p>[todo]: later</p>', 'a line in the form of a link\'s definition'],
+    ['see <file:line>, http::request<http::string_body>', '<p>see &lt;file:line&gt;, http::request&lt;http::string_body&gt;</p>', 'a name in angle brackets that has a colon in it'],
+    ['- one\n- two <b>x</b>', '<ul>\n<li>one</li>\n<li>two &lt;b&gt;x&lt;/b&gt;</li>\n</ul>', 'a tag in a list'],
+  ];
+  for (const [s, want, why] of TYPED) {
+    const typed = head.renderMarkdown(s, { typed: true }).trim(), read = head.renderMarkdown(s).trim();
+    ok(typed === want && read !== want, `typed, ${why} stands as it was typed: ${JSON.stringify(typed)}; RED (read as an agent's text is): ${JSON.stringify(read)}`, { typed, read, want });
+  }
+  const SAME = ['**bold**, *slanted*, ~~gone~~ and `a<b>c`', '# Head\n\n> said\n\n1. one\n2. two\n\n---', '```html\n<div>&lt;</div>\n```', '| a | b |\n|---|---|\n| 1 | 2 |', 'see <https://x.example/a> and https://x.example/b?c=1&d=2', '[doc](https://x.example/a/b) by a@x.example', 'two\nlines\n\nand a paragraph'];
+  const other = SAME.filter((s) => head.renderMarkdown(s, { typed: true }) !== head.renderMarkdown(s));
+  ok(other.length === 0 && head.renderMarkdown(SAME[3], { typed: true }).includes('<table>'), 'the markdown a person types is drawn as ever: bold, code, lists, a table, a quote, links, an address in angle brackets', other.map((s) => [s, head.renderMarkdown(s, { typed: true }), head.renderMarkdown(s)]));
+  // an address or a table beside markup, and a paste too large to read; the rule for an address and the one for a table each beside a reader without it
+  const shown = (h) => h.replace(/<[^>]*>/g, ''), links = (h) => [...h.matchAll(/(?:href|data-path)="([^"]*)"/g)].map((m) => m[1]);
+  const { Marked } = await import('marked'), from0 = cr.indexOf('const TYPED_READ_MAX = '), block = cr.slice(from0, cr.indexOf('\n} });\n', from0) + 6);
+  const reader = (cut) => { if (cut && block.split(cut).length !== 2) throw new Error('not there once: ' + cut); return new Function('Marked', 'escHtml', `${cut ? block.replace(cut, '') : block}\nreturn TYPED_MD;`)(Marked, (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')); };
+  const IN_TAG = '<a href="https://x.example/a">words</a>', SINGLE = "<img src='https://x.example/a.png'/>", inTag = head.renderMarkdown(IN_TAG, { typed: true }), noUrl = reader(block.split('\n').find((l) => l.startsWith('  url(src)'))).parse(IN_TAG);
+  ok(shown(inTag).trim() === '&lt;a href=&quot;https://x.example/a&quot;&gt;words&lt;/a&gt;' && links(inTag).length > 0 && links(inTag).every((l) => l === 'https://x.example/a') && !links(noUrl).includes('https://x.example/a') && links(reader().parse(SINGLE)).join() === 'https://x.example/a.png', `an address inside a typed tag is a link to that address, up to the tag's quote; RED (without the rule): ${JSON.stringify(links(noUrl))}`, inTag);
+  const FILE_IN = '<p>file:///srv/a/b.txt</p>', fileIn = head.renderMarkdown(FILE_IN, { typed: true });
+  const BOBS = links(head.linkifyText("in file:///srv/Bob's/a.txt")), QUOTED = links(head.linkifyText("in 'file:///srv/a/b.txt'"));
+  ok(shown(fileIn).trim() === '&lt;p&gt;file:///srv/a/b.txt&lt;/p&gt;' && links(fileIn).join() === '/srv/a/b.txt' && BOBS.length === 1 && BOBS[0].endsWith('s/a.txt') && QUOTED.join() === '/srv/a/b.txt', 'a file\'s address inside a typed tag is a link to that file; so is one between quotes, and one with an apostrophe in a name, in a tool\'s output', { fileIn, BOBS, QUOTED });
+  const TABLE = 'here:\n<T> | meaning\n---|---\na | b', tabled = head.renderMarkdown(TABLE, { typed: true }), noTable = reader("      if (/[:|]/.test(table.exec(rest)?.[2] || '')) break;\n").parse(TABLE);
+  ok(tabled.includes('<p>here:</p>') && tabled.includes('<th>&lt;T&gt;</th>') && !noTable.includes('<table'), 'a table whose first line begins with a tag, right below a line of words, is drawn as a table (without the rule: as words)', { tabled, noTable });
+  const LARGE = '<p>x</p>\n'.repeat(12000) + '**b**', large = reader().parse(LARGE), ITEM = '<p>x</p>'.repeat(12000) + '**b**', item = reader().parse('1. ' + ITEM), typedOut = (s) => s.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  ok(large === `<p>${typedOut(LARGE)}</p>\n` && item === `<ol>\n<li>${typedOut(ITEM)}</li>\n</ol>\n` && ['<p>x</p>\n**b**', '1. <p>x</p>**b**'].every((s) => reader().parse(s).includes('<strong>b</strong>')), 'a paste of 12 000 pairs of tags stands as it was typed and is not read for markdown, in a paragraph and in a list\'s item; one tag with the same words is', { large: large.slice(0, 80), item: item.slice(0, 80) });
+  ok(gateOf(cr.includes('this.renderMarkdown(b.text, { typed: true })')) && gateOf(cr.includes("this.renderMarkdown(r.reply || '', { typed: true })")) && verdictOf(cr.split('typed: true').length === 3), 'a person\'s bubble and their reply from the For-you tray are drawn so, and nobody else\'s words');
+}
 console.log('⑨ lane mask-value-shape (the owner 2026-11-07): A MASKED LINK NEVER LOOKS WHOLE in the chat — a peer card (a group message, a stashed one) draws a URL a belt masked inside as WORDS + the note; a whole URL stays one link');
 {
   const RED = '«redacted»';

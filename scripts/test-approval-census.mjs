@@ -1004,7 +1004,7 @@ const SH = await import(pathToFileURL(path.join(REPO, SAFE)).href);
     const reader = (text) => (f) => (f === 'src/lib/channel-mail-frame.js' ? text : readRepo(f));
     ok(opened !== mfSrc && hooked !== mfSrc && declaredDomPurifyProblems(reader(opened)).length > 0 && declaredDomPurifyProblems(reader(hooked)).length > 0, 'CONTROL (the .197 integration): the mail frame opened to its parent (allow-same-origin) or a hook on the shared instance turns the declaration red'); }
   const PINS = [
-    ['src/lib/chat-renderers.js', "let html = sanitizeHtml(this._fileHrefs(marked.parse(text || '')));"], // lane agy-links-file-url: a file: href → its path, still inside the sanitize
+    ['src/lib/chat-renderers.js', "let html = sanitizeHtml(this._fileHrefs(typed ? TYPED_MD.parse(text || '') : marked.parse(text || '')));"], // lane agy-links-file-url: a file: href → its path, still inside the sanitize
     ['src/lib/jobs-panel.js', "el.innerHTML = sanitizeHtml(marked.parse(String(b.text || '')));"],
     ['src/lib/code-editor.js', 'mountMdImages(this._previewBody, sanitizeHtml(marked.parse(src)), { filePath: this.filePath, host: this._host, app: this.app, t });'], // r5721: the preview's local pictures (src/lib/md-images.js), still inside the sanitize
   ];
@@ -1058,10 +1058,10 @@ const SH = await import(pathToFileURL(path.join(REPO, SAFE)).href);
   ok(h5 !== SRC && JSON.stringify(wiringProblems(h5)) === '["missing: p.setConfig(SAFE_HTML_CONFIG);"]', 'CONTROL (h5): a sanitizer that never installs its config is named by WIRING');
   // CONTROL (h6): the pre-fix call site — assistant text through the shared default DOMPurify
   const rel = 'src/lib/chat-renderers.js', cr = readRepo(rel);
-  const h6 = cr.replace("import { sanitizeHtml } from './safe-html.js';", "import DOMPurify from 'dompurify';").replace("let html = sanitizeHtml(this._fileHrefs(marked.parse(text || '')));", "let html = DOMPurify.sanitize(this._fileHrefs(marked.parse(text || '')));");
+  const h6 = cr.replace("import { sanitizeHtml } from './safe-html.js';", "import DOMPurify from 'dompurify';").replace("let html = sanitizeHtml(this._fileHrefs(typed ? TYPED_MD.parse(text || '') : marked.parse(text || '')));", "let html = DOMPurify.sanitize(this._fileHrefs(typed ? TYPED_MD.parse(text || '') : marked.parse(text || '')));");
   const copy = M.write(rel, h6, 'h6');
   const c6 = sanitizerCensus((f) => (f === rel ? fs.readFileSync(copy, 'utf8') : readRepo(f)), SRC_FILES);
-  ok(h6 !== cr && c6.hits.length === 3 && verdictOf(c6.hits.every((h) => h.startsWith(rel + ':'))), 'CONTROL (h6): the pre-fix renderMarkdown (DOMPurify defaults) turns the CENSUS red — the import, the sanitize, the unsanitized parse', c6.hits);
+  ok(h6 !== cr && c6.hits.length === 4 && verdictOf(c6.hits.every((h) => h.startsWith(rel + ':'))), 'CONTROL (h6): the pre-fix renderMarkdown (DOMPurify defaults) turns the CENSUS red — the import, the sanitize, the unsanitized parse by each of its two readers', c6.hits);
   for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 6, label: 'mutant-copy (safe-html): ' })) ok(verdictOf(r.pass), r.name, r.detail);
 }
 

@@ -203,7 +203,7 @@ console.log('④ THE ONE RULE, red: the option flipped on where a peer, a job or
   const LM = loose !== shSrc ? await import('data:text/javascript,' + encodeURIComponent(loose.replace(/^import .*$/gm, ''))).catch((e) => ({ err: String(e) })) : null;
   ok(gateOf(LM) && typeof LM.keptClass === 'function' && LM.keptClass('span', 'chat-link chat-vs-link') !== '', 'RED CONTROL: a sanitizer that kept a span\'s class lets the hand-drawn span through (the leg above reads it)', LM && LM.err);
   const cr = read('src/lib/chat-renderers.js');
-  ok(gateOf(cr.includes("      let html = sanitizeHtml(this._fileHrefs(marked.parse(text || '')));\n")) && !/vs-link|vibespace|internal-link/.test(shSrc), 'THE SANITIZE LINE is byte-identical and safe-html.js names no part of this scheme (its config untouched)');
+  ok(gateOf(cr.includes("      let html = sanitizeHtml(this._fileHrefs(typed ? TYPED_MD.parse(text || '') : marked.parse(text || '')));\n")) && !/vs-link|vibespace|internal-link/.test(shSrc), 'THE SANITIZE LINE is byte-identical and safe-html.js names no part of this scheme (its config untouched)');
 }
 
 console.log('⑤ FOR YOU: the same grammar — its option (`has`), its drawing, its press');

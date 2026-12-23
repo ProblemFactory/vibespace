@@ -65,7 +65,7 @@ ok(/_closedSaid\.el\.isConnected && now - _closedSaid\.at < 1500/.test(tb) && /t
 
 console.log('③ what you typed is what the bubble shows');
 const cr = read('src/lib/chat-renderers.js'), chatCss = read('public/chat.css');
-ok(/if \(b\.type === 'text'\) return `<div class="chat-text">\$\{this\.renderMarkdown\(b\.text\)\}<\/div>`;/.test(cr) && /<div class="chat-text">\$\{this\.renderMarkdown\(r\.reply \|\| ''\)\}<\/div>/.test(cr), 'the user bubble\'s text blocks and a For-you reply\'s body take the ONE markdown road (renderMarkdown)');
+ok(/if \(b\.type === 'text'\) return `<div class="chat-text">\$\{this\.renderMarkdown\(b\.text, \{ typed: true \}\)\}<\/div>`;/.test(cr) && /<div class="chat-text">\$\{this\.renderMarkdown\(r\.reply \|\| '', \{ typed: true \}\)\}<\/div>/.test(cr), 'the user bubble\'s text blocks and a For-you reply\'s body take the ONE markdown road (renderMarkdown), as a person\'s own words (row B-59eb: no markup in them)');
 ok(!/renderUserMarkdown|breaks: true/.test(cr), 'no second markdown road and no `breaks: true` in chat-renderers.js (a <br> per line grew the accessibility tree)');
 const rules = chatCss.split('\n').filter((l) => /white-space: pre-wrap/.test(l) && /\.chat-text/.test(l));
 ok(rules.length === 1 && rules[0] === '.chat-msg-user .chat-text p { white-space: pre-wrap; }', 'chat.css: ONE pre-wrap rule over a .chat-text, scoped to the USER\'s paragraphs (the agent\'s markdown, lists, code untouched)', rules);

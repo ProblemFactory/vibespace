@@ -120,7 +120,7 @@ const door = (words) => press(`(${MSG(words)} && ${MSG(words)}.querySelector(':s
 const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); await new Promise((r) => ws.on('open', r));
 const frames = []; ws.on('message', (d) => { try { frames.push(JSON.parse(String(d))); } catch { } });
 const create = async (cwd, reqId) => { ws.send(JSON.stringify({ type: 'create', backend: 'codex', mode: 'chat', cwd, reqId })); const f = await until(() => frames.find((m) => m?.type === 'created' && m.reqId === reqId) || frames.find((m) => m?.type === 'created' && m.cwd === cwd), 20000); return f && f.sessionId; };
-const ONE = 'Set up the shop page', TWO = 'Add a basket with a total', THREE = 'Now write tests for it', FOUR = 'Add only the basket icon', WORD = 'See ' + 'a_long_file_name_'.repeat(5), LONG = WORD + ' <i>x</i>';
+const ONE = 'Set up the shop page', TWO = 'Add a basket with a total', THREE = 'Now write tests for it', FOUR = 'Add only the basket icon', WORD = 'See ' + 'a_long_file_name_'.repeat(5), LONG = WORD + ' <i>x</i>', TAGGED = 'Make it <i>slanted</i>';
 /** how far below the reader's place the conversation goes on, in px: under 50 the reader is at its end */
 const DOWN = `Math.round(${VIEW}._messageList.scrollHeight - ${VIEW}._messageList.scrollTop - ${VIEW}._messageList.clientHeight)`;
 
@@ -213,13 +213,18 @@ try {
   ok(upper.p === true && upper.h === one8 && went2 && !!whole && whole.slice(0, 2).join('|') === `${ONE}|A: ${ONE}` && whole.slice(2).every((x) => /^[~[]/.test(x)) && whole.some((x) => x.startsWith('~') && /VibeSpace bookkeeping/.test(x)) && second8.length === 2 && second8[1].beforeTurnId !== second8[0].beforeTurnId, 'then above it: 1 turn, and the reminder\'s answer goes with the message it followed', { upper, went2, whole: whole || await drawn(), second8 });
   await shot('reminder-taken-back-en-1280.png');
   // for the phone below: an answer with one long word, and markup behind it, stands at this conversation's end
-  await ev(`(() => { const b = ${BOX}; b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`); await type(LONG); const long8 = await answered(WORD);
+  await ev(`(() => { const b = ${BOX}; b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`); await type(TAGGED); await answered('Make it slanted'); await type(LONG); const long8 = await answered(WORD);
+  // what a person types is text, wherever the page says it again: in its bubble and in the list of messages (the confirm that quotes it: below, on the phone)
+  const said8 = await ev(`(() => { const e = ${MSG(TAGGED)}, x = e && e.querySelector('.chat-text'); return x && { text: x.textContent.trim(), tags: x.querySelectorAll('i').length }; })()`);
+  const listed8 = await press(`(${VIEW}._messageList.parentElement.querySelector('.chat-minimap-toc-btn'))`), rows8 = await until(() => ev(`(() => { const r = [...document.querySelectorAll('.chat-minimap-toc-text')].map((e) => e.textContent.trim()); return r.some((x) => x.includes('slanted')) ? r : null; })()`), 8000);
+  ok(!!said8 && said8.text === TAGGED && said8.tags === 0 && listed8 === true && !!rows8 && rows8.includes(TAGGED), 'a tag a person types stands in its bubble and in the list of messages as it was typed', { said8, listed8, miss: press.lastMiss, rows8 });
+  await shot('typed-tag-en-1280.png'); await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
 
   console.log('⑨ what Codex wrote into a conversation itself');
   const NOTES = `([...(window.app.sessions?.values?.() || [])].findLast((v) => v && v._messageList && typeof v._getSessionIds === 'function' && (v._getSessionIds() || {}).backendSessionId === ${JSON.stringify(NOTED)}))`;
-  const cards9 = () => ev(`(() => { const v = ${NOTES}; return v && [...v._messageList.querySelectorAll('.chat-msg')].filter((e) => e.getClientRects().length > 0 && !e.classList.contains('chat-msg-assistant') && (e.classList.contains('chat-msg-user') || e.querySelector(':scope > details > summary.chat-hook-summary'))).map((e) => e.classList.contains('chat-msg-user') ? 'you: ' + e.querySelector('.chat-text').textContent.trim().replace('<turn_aborted> ', '') : 'note: ' + e.querySelector('summary').textContent.trim() + (e.querySelector('details').open ? ' (open)' : '')); })()`);
+  const cards9 = () => ev(`(() => { const v = ${NOTES}; return v && [...v._messageList.querySelectorAll('.chat-msg')].filter((e) => e.getClientRects().length > 0 && !e.classList.contains('chat-msg-assistant') && (e.classList.contains('chat-msg-user') || e.querySelector(':scope > details > summary.chat-hook-summary'))).map((e) => e.classList.contains('chat-msg-user') ? 'you: ' + e.querySelector('.chat-text').textContent.trim() : 'note: ' + e.querySelector('summary').textContent.trim() + (e.querySelector('details').open ? ' (open)' : '')); })()`);
   const read9 = async () => { await ev(`(app.viewSession(${JSON.stringify(NOTED)}, '/srv/stand-in', 'Recorded one', { backend: 'codex', backendSessionId: ${JSON.stringify(NOTED)} }), true)`);
-    const want9 = [`note: ${t('Context added by Codex')}`, 'you: VS-U11 go on', `note: ${t('Turn stopped')}`, 'you: VS-U12 go on', `you: ${NOTE_HEAD.replace('<turn_aborted> ', '')}`];   // (a tag in a person's words is no element of the page either: the bubble leaves it out)
+    const want9 = [`note: ${t('Context added by Codex')}`, 'you: VS-U11 go on', `note: ${t('Turn stopped')}`, 'you: VS-U12 go on', `you: ${NOTE_HEAD}`];   // (a tag in a person's words stands there as they typed it: row B-59eb)
     return until(async () => { const c = await cards9(); return c && c.join('|') === want9.join('|') ? c : null; }, 20000); };
   const got9 = await read9();
   ok(!!got9, 'the surroundings and the AGENTS.md are one grey line, the stop another; the three messages are the person\'s, the one that opens like a note too', await cards9());
