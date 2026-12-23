@@ -8,6 +8,7 @@
 //                            start is said as that, with its update's door
 //   § 3  where a start comes from   the lock's margin; a hub with no process folder reads one listing for every lock that states none
 //   § 4  a lock whose number another process has now   no running conversation (主开发 r16353): the one reader of a paired machine's list
+//   § 5  a new conversation beside an ended one   never listed under its name (主开发 r16379): this machine's list and a paired machine's
 // NO PROCESS IS STARTED AND NONE IS SIGNALLED: the paired machine is only words, and the two locks name this suite and its parent.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -237,6 +238,33 @@ await section('§ 4 a lock whose number another process has now', async () => {
   // and the ssh road asks: the listing's script reads the start of EVERY live lock's process, one that states its own included
   const HS = read(HOSTS), at = HS.indexOf('kill -0 "$pid" 2>/dev/null && { echo "LOCK $(cat "$f")"'), line = HS.slice(at, HS.indexOf('\n', at));
   ok(at > 0 && /; vs_st=\$\(vs_start_tok "\$pid"\); \[ -n "\$vs_st" \] && echo "LT \$pid \$vs_st"; \}$/.test(line) && !/procStart/.test(line), 'the ssh listing reads that start for every live lock, one that states its own included', line.slice(-160));
+});
+
+await section('§ 5 a new conversation beside an ended one', async () => {
+  // one folder, one transcript, `was`, whose conversation ended and took its lock with it; and one living lock, `next`. This suite's own
+  // process stands for the CLI (its kind is not asked). The transcript's tail says who wrote it last
+  const own = PI.startToken(process.pid), DIR = path.join(HOME, '.claude', 'projects', '-w-next'), lock = (sid) => ({ pid: process.pid, sessionId: sid, cwd: '/w/next', startedAt: Date.now(), procStart: own.slice(1) });
+  fs.mkdirSync(DIR, { recursive: true });
+  const said = (rows, stopped) => rows.filter((s) => s.sessionId === 'was' || s.sessionId === 'next').map((s) => `${s.sessionId} ${s.status === stopped ? 'stopped' : 'runs'} ${s.pid || '-'} ${s.pidStart || '-'}`).sort().join(' and ');
+  const lists = async (Store, sid, tail) => {
+    fs.writeFileSync(path.join(DIR, 'was.jsonl'), tail.map((id) => JSON.stringify({ type: 'user', sessionId: id, cwd: '/w/next', message: { role: 'user', content: 'a question' } }) + '\n').join(''));
+    fs.writeFileSync(path.join(LOCKS, `${process.pid}.json`), JSON.stringify(lock(sid)));
+    Store.useTmuxReader(async () => '');
+    const here = said(await Store.discoverClaudeSessions({ activeSessions: new Map(), webuiPids: new Set() }), 'stopped'), F = '/home/u/.claude/projects/-w-next/was.jsonl';
+    const far = said(DF.interpretDiscoveryLines([`LOCK ${JSON.stringify(lock(sid))}`, `LT ${process.pid} ${own}`, `J ${Date.now() / 1000} 900 ${F}`, `T ${F}\t${tail.map((id) => id + ',').join('')}`, ''].join('\n'), { hostId: 'h1', hostName: 'far-one', claimJsonls: Store.claimJsonls }), 'remote-stopped');
+    return here === far ? here : `here ${here}; far ${far}`;
+  };
+  const store = (text, tag) => M.load(STORE, anchored(text, '!(await isLockClaude(data))', 'false', `${tag}: the kind is not asked`), tag), S = store(read(STORE), 'kind-not-asked'), R = `runs ${process.pid} ${own}`;
+  const fresh = await lists(S, 'next', ['was']), resumed = await lists(S, 'next', ['was', 'next']), again = await lists(S, 'was', ['was']), empty = await lists(S, 'next', []);
+  ok(/^l\d+$/.test(own) && fresh === `next ${R} and was stopped - -`, 'a new conversation that has written nothing yet is listed as itself; the ended one stays stopped, with no number to end', fresh);
+  ok(resumed === `was ${R}` && again === `was ${R}`, 'the ended one resumed, under its own id or under a new one the tail names: one row, running', { resumed, again });
+  ok(empty === `was ${R}`, 'a transcript that names nobody yet goes to the one lock there, as before', empty);
+  // a paired machine lists its 200 newest transcripts and reads the tail of 60: one past them was read by nobody (it has no T line). What
+  // was last written before the lock's program began is not the file it writes
+  const P = '/home/u/.claude/projects', J = (dir, sid, at) => `J ${at / 1000} 900 ${P}/${dir}/${sid}.jsonl`, far = (at, ...tails) => said(DF.interpretDiscoveryLines([`LOCK ${JSON.stringify(lock('next'))}`, `LT ${process.pid} ${own}`, J('-w-next', 'was', at), J('-w-next', 'older', at - 1000), J('-w-other', 'newer', Date.now()), ...tails, ''].join('\n'), { hostId: 'h1', hostName: 'far-one', claimJsonls: S.claimJsonls }), 'remote-stopped');
+  const other = `T ${P}/-w-other/newer.jsonl\tnewer,`, hour = Date.now() - 3600e3, past = far(hour, other), none = far(hour), since = far(Date.now() + 2000, other);
+  ok(past === `next ${R} and was stopped - -` && none === past, 'a paired machine\'s transcript nobody read, older than the new conversation\'s program: that one is listed as itself (so by an older agent, which reads no tail at all)', { past, none });
+  ok(since === `was ${R}`, '…one written since that program began may be its own: by time, as before', since);
 });
 
 report();

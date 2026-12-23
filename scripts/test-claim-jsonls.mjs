@@ -116,14 +116,41 @@ console.log('4b. foreign-only dir: nothing claimed');
   check('no transcript stolen', claims.size === 0);
 }
 
-// ── 5. Single-lock-single-jsonl short-circuits with NO tail read.
-console.log('5. unambiguous dir: no tail read');
+// ── 4c. A file last written before a program began is not the one it writes (row B-55ac, 主开发 r16379). Where a tail says nothing — nobody
+//        read it (a folder's thirty newest are read), or it names nobody (one very large record) — the newest such file went to a new
+//        conversation, which then stood under the name of one that had ended.
+console.log('4c. a file last written before a program began is not its own');
 {
-  let reads = 0;
-  const l = lock('does-not-match-filename');
-  const claims = claimJsonls([l], [{ id: 'only-file', mtime: 1 }], () => { reads++; return []; });
-  check('single lock claims the single file', claimedIdOf(claims, l) === 'only-file');
-  check('no tail read performed', reads === 0, `${reads} reads`);
+  const T0 = 1766500000000, at = (sid, startedAt = T0) => lock(sid, { startedAt }), l = at('brand-new'), l2 = at('also-new');
+  const old = Array.from({ length: 35 }, (_, i) => ({ id: `dead-${i}`, mtime: T0 - 3600e3 - i })), since = Array.from({ length: 30 }, (_, i) => ({ id: `beside-${i}`, mtime: T0 + 9000 + i }));
+  let read = []; const tailOf = (j) => { read.push(j.id); return /^(dead|beside)/.test(j.id) ? [j.id] : j.id === 'unreadable' ? null : []; };
+  const took = (locks, files) => { read = []; return [...claimJsonls(locks, files, tailOf)].map(([id, w]) => `${id} by ${w.sessionId}`).join(', ') || 'none'; };
+  const many = took([l, l2], old);
+  check('more than thirty transcripts: a new conversation takes none of those nobody read', many === 'none', many);
+  check('…and the reads stay bounded: the thirty newest', read.length === 30 && read.includes('dead-0') && !read.includes('dead-30'), `${read.length} reads`);
+  const blank = took([l, l2], [{ id: 'one-large-record', mtime: T0 - 3600e3 }, { id: 'unreadable', mtime: T0 - 7200e3 }]);
+  check('…nor one whose tail was read and names nobody, nor one nobody could read', blank === 'none', blank);
+  const made = took([l, l2], [...old, { id: 'just-made', mtime: T0 + 2000 }]), coarse = took([l], [...old, { id: 'just-made', mtime: T0 - 900 }]);
+  check('a file made since, which names nobody yet, still goes to the first of them; so does one by a clock of whole seconds', made === 'just-made by brand-new' && coarse === 'just-made by brand-new', `${made}; ${coarse}`);
+  const own = took([at('resumed-new')], [...since, { id: 'its-file', mtime: T0 + 5000 }, ...old]);
+  check('one written since and read by nobody may be its own (an older CLI\'s, resumed under a new id): by time, as before', own === 'its-file by resumed-new', own);
+  const told = [took([at(null)], old), took([lock('no-time')], old), took([at('in-seconds', T0 / 1000)], old)];
+  check('nothing is proved for a lock that states no id, or no time, or one in seconds: by time, as before', told.join() === 'dead-30 by null,dead-30 by no-time,dead-30 by in-seconds', told.join());
+}
+
+// ── 5. One lock, one transcript (row B-55ac, 主开发 r16379): its tail is read as in every other folder. Taken unread, the transcript of a
+//       conversation that had ended went to a new one that had written nothing yet, and a Terminate on the old name ended the new one.
+console.log('5. one lock, one transcript: the tail says whose it is');
+{
+  const one = (sid, tail) => { let reads = 0; const l = lock(sid), claims = claimJsonls([l], [{ id: 'only-file', mtime: 1 }], () => { reads++; return tail; }); return `${claims.get('only-file') === l ? 'takes it' : 'takes nothing'}, reads ${reads}`; };
+  for (const [what, sid, tail, said] of [
+    ['a new conversation leaves another one\'s transcript alone', 'brand-new', ['only-file'], 'takes nothing, reads 1'],
+    ['one resumed under a new id (an older CLI) takes the file it writes', 'resumed-new', ['only-file', 'resumed-new'], 'takes it, reads 1'],
+    ['a file that names nobody yet is taken', 'brand-new', [], 'takes it, reads 1'],
+    ['a tail nobody could read: the file is taken', 'brand-new', null, 'takes it, reads 1'],
+    ['a file of the lock\'s own name is taken with no read (the common case)', 'only-file', ['only-file'], 'takes it, reads 0'],
+    ['a lock that states no id has nothing to look for: the file is taken with no read', null, ['only-file'], 'takes it, reads 0'],
+  ]) { const is = one(sid, tail); check(what, is === said, is); }
 }
 
 // ── 6. exactOnly (webui-tracked) locks never fall through to tail/mtime.

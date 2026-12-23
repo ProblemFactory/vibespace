@@ -10,6 +10,8 @@
 //   § 3  the Kill of an orphaned listener              PortForwardManager.killOrphan(pid, start)
 //   § 4  every list hands the page that start: this machine's locks, the ssh listing's script, a device's snapshot; and a lock that
 //        states its start is no running conversation on any of them once another process has its number (主开发 r16353)
+//   § 5  a new conversation in the folder of one that has ended: each list names it as itself, so the ended one's row can end nobody
+//        (主开发 r16379)
 // What the page does with it, and what needs no process, is scripts/test-page-named-ends-pins.mjs (quick: a lane's own gate runs it).
 // An older page's press (a number alone), a row with no start and a start that is no start are refused by name at each door.
 // Every stand-in is this suite's own child, ended by its handle; what still runs at the end is said by name.
@@ -286,6 +288,30 @@ await section('§ 4 the lists hand the page the start', async () => {
   // from the list to the press: what a row carries ends that very process
   const viaRow = await press({ pid: of(local, 'conv-a').pid, start: of(local, 'conv-a').pidStart });
   ok(viaRow.body.success === true && await ended(A) && !over(B), 'a row\'s own number and start, pressed, end that conversation\'s process', viaRow);
+});
+
+await section('§ 5 a new conversation in the folder of one that has ended', async () => {
+  // one transcript, of a conversation that ended and took its lock with it, and one living claude that has written nothing yet
+  const N = await claude('a new conversation'), DIR = path.join(HOME, '.claude', 'projects', '-w-next');
+  fs.mkdirSync(DIR, { recursive: true });
+  fs.writeFileSync(path.join(DIR, 'conv-was.jsonl'), JSON.stringify({ type: 'user', sessionId: 'conv-was', cwd: '/w/next', message: { role: 'user', content: 'a question' } }) + '\n');
+  fs.writeFileSync(path.join(HOME, '.claude', 'sessions', `${N.pid}.json`), JSON.stringify({ pid: N.pid, sessionId: 'conv-next', cwd: '/w/next', startedAt: Date.now(), procStart: N.start.slice(1) }));
+  const SS = require('../src/session-store.js'), DF = require('../src/discovery-facts.js'); SS.setTmuxPanes([]);
+  hm._ssh = async (h, script) => runHere(['sh'], script);
+  const snap = spawnSync(process.execPath, [path.join(REPO, 'src/agentd/agentd.js'), '--discovery-snapshot-child'], { encoding: 'utf8', timeout: 60000, env: { PATH: process.env.PATH, HOME } });
+  let facts = null; try { facts = JSON.parse(snap.stdout); } catch { }
+  const lists = [
+    ['this machine\'s list', 'stopped', await SS.discoverClaudeSessions({ activeSessions: new Map(), webuiPids: new Set() })],
+    ['the ssh list', 'remote-stopped', await hm.discoverSessions('h2', { ttlMs: 0 })],
+    ['a device\'s own snapshot', 'remote-stopped', facts ? DF.interpretDiscoveryLines(DF.synthesizeDiscoveryLines(facts), { hostId: 'h1', hostName: 'far-one', claimJsonls: SS.claimJsonls }) : []],
+  ];
+  const of = (rows, sid) => rows.find((s) => s.sessionId === sid) || {};
+  for (const [what, stopped, rows] of lists) {
+    const was = of(rows, 'conv-was'), next = of(rows, 'conv-next');
+    ok(was.status === stopped && (was.pid ?? null) === null && next.pid === N.pid && next.pidStart === N.start, `${what}: the new conversation under its own name, the ended one stopped, with no number`, { was, next });
+  }
+  const was = of(lists[0][2], 'conv-was'), told = await press({ pid: was.pid, start: was.pidStart });
+  ok(await lives(N) && told.code === 400 && !told.body.success, 'what the ended one\'s row carries, pressed as its Terminate: nobody is ended, the new conversation lives', { told, was });
 });
 
 for (const [c, what] of held) if (!over(c)) endOwn(c, what);
