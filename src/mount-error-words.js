@@ -86,6 +86,7 @@ const WORDS = Object.freeze({
   s3_sts_proxy: i18nKey('endpoint proxy rewrites signed headers (Cloudflare?) — temporary-credential (STS) shares do not work through it with this rclone; a service-account share or an un-proxied endpoint is needed'),
   start_hung: i18nKey('rclone made no progress for {s} s and never mounted — stopped it; will retry'),
   start_ceiling: i18nKey('still not mounted after {min} min of starting — stopped it; will retry'),
+  start_sign_in_over: i18nKey('the sign-in has expired or been revoked — re-authorize to fix'),   // 主开发 r16005 (lane bl-storage): a start the hub ended whose own log names the refused sign-in — nobody tries it again by itself, the row offers Re-authorize
   start_exited: i18nKey('rclone exited before mounting'),
   start_not_asked: i18nKey('Could not start the storage’s connection — VibeSpace’s own helper did not start; it is tried again by itself'),   // B-323e line 385's small follow (lane bl-machines-b, r2259 (2)): its starter never ran — nothing was started
   start_lost_wait: i18nKey('Waiting for an earlier start of this storage that may still run — up to {min} min, then it connects again by itself'),   // B-323e follow (lane bl-machines-b)

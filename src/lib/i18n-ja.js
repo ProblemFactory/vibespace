@@ -3495,6 +3495,7 @@ export default {
   "connected but access denied — the share may have been revoked or its credentials changed": "接続しましたがアクセスが拒否されました — 共有が取り消されたか、認証情報が変更された可能性があります",
   "connected but the sign-in has expired or been revoked — listings come from cache while every file read fails; re-authorize to fix": "接続しましたがサインインが期限切れか取り消されています — 一覧はキャッシュから表示され、ファイルの読み取りはすべて失敗します。再認可で直してください",
   "Google no longer accepts this client — every new read and upload fails. In Edit, check the OAuth client or choose another, then sign in again.": "Google はこのクライアントを受け付けなくなりました — 新しい読み取りとアップロードはすべて失敗します。「編集」で OAuth クライアントを確認するか別のものを選び、もう一度サインインしてください。",   // r15278 (lane bl-storage)
+  "the sign-in has expired or been revoked — re-authorize to fix": "サインインが期限切れか取り消されています — 再認可で直してください",   // r16005 (lane bl-storage)
   "connected but the folder couldn’t be listed — the server may be busy or temporarily unreachable": "接続しましたがフォルダーを一覧できません — サーバーが混雑しているか一時的に到達できない可能性があります",
   "connected but file downloads are rejected while listings work — disconnect and reconnect the mount to pick up the updated rclone; if it persists, check the account": "接続しましたが、一覧は動くのにファイルのダウンロードが拒否されます — 更新された rclone を使うためにマウントを切断して再接続してください。続く場合はアカウントを確認してください",
   "storage disconnected — auto-reconnecting (attempt {n})…": "ストレージが切断されました — 自動で再接続しています（{n} 回目）…",

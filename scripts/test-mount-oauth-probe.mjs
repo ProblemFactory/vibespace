@@ -14,7 +14,7 @@ import { createRequire } from 'node:module';
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this script runs on a temp home of its own before any of its code
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { anchored } from './scratch.mjs';
+import { anchored, scratchDir } from './scratch.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -494,6 +494,31 @@ const limitedScene = async (proto) => {
   const NOWAIT = require(MCG.write('src/mounts.js', anchored(src, '    if (err === MW.WORDS.google_client_refused) return;', '    if (false) return;', 'the wait for the person'), 'no-client-wait')).MountManager;
   const tw = await tried(NOWAIT.prototype, SAYS);
   ok(`RED (a copy whose sweep does not wait): the storage is tried again by itself (${tw})`, tw === 1);
+
+  // 2h. 主开发 r16005: A START THE HUB ENDED ITSELF, its own log naming the refused sign-in. With a root folder id named (a storage's «Extra options»)
+  // rclone waits for ever behind that refusal, no port and no mount (box row 3819): the row said «made no progress … will retry» and it was tried
+  // again and again. The real manager's settling over a real log file; the program's end is a stand-in
+  const WORDS = require(path.join(REPO, 'src/mount-error-words.js')).WORDS, OVER = WORDS.start_sign_in_over, HUNG = require(path.join(REPO, 'src/mount-error-words.js')).wordsFor('start_hung', { s: 60 });
+  const logs = scratchDir('mount-start-over'), MARK = MountManager.LOG_MARK, OD = { id: 'od9', type: 'onedrive' };
+  const LAST = '2026/12/22 17:00:19 ERROR : OneDrive root \'\': Could not get first deltaLink: Get "…": couldn\'t fetch token: invalid_grant: maybe token expired? - try refreshing with "rclone config reconnect VS:"\n';   // row 3819's own line
+  const ended = async (proto, m, r, log) => {
+    fs.writeFileSync(path.join(logs, `${m.id}.log`), log);
+    const n = { kills: 0, said: 0 };
+    const self = { _logDir: logs, _errors: new Map(), _state: { mounts: [] }, _startingT: { hungMs: 60e3, ceilingMs: 15 * 60e3 }, tailMountLog: proto.tailMountLog, _oauthBacked: proto._oauthBacked, _sayCoded: proto._sayCoded, unblockPath: () => { }, _notify: () => { }, _killMountDaemon: async () => { n.kills++; }, _noteReconnectBackoff: () => { }, _saidKilled: () => { n.said++; } };
+    const up = (await calm(() => proto._startSettled.call(self, m, '/mp', r))).v;
+    return { up, row: self._errors.get(m.id), code: proto._errorCodeOf.call(self, m.id).errorCode || '', ...n };
+  };
+  const at = (text) => `${MARK} 2026-12-22T17:00:00Z ===\n${text}`;
+  const H1 = await ended(P, OD, 'hung', at(LAST)), H2 = await ended(P, OD, 'ceiling', at(LAST + '2026/12/22 17:00:20 NOTICE: vfs cache: cleaned\n')), H3 = await ended(P, OD, 'hung', at('2026/12/22 17:00:19 ERROR : OneDrive root \'\': Could not get first deltaLink: unauthenticated: Unauthenticated\n'));
+  ok(`a start the hub ended, its log naming the refused sign-in: the row says so under its code (${H1.code}), at both bounds, the program ended and its stop told as before — ${H1.row}`,
+    [H1, H2, H3].every((h) => h.up === false && h.row === OVER && h.code === 'start_sign_in_over' && h.kills === 1 && h.said === 1), JSON.stringify([H1, H2, H3]));
+  const K = [await ended(P, OD, 'hung', at('2026/12/22 17:00:19 NOTICE: still reading the cache\n')), await ended(P, OD, 'hung', `${LAST}${at('2026/12/22 17:01:19 NOTICE: started again\n')}`), await ended(P, { id: 'wd9', type: 'webdav' }, 'hung', at(LAST)),
+    await ended(P, OD, 'hung', at('2026/12/22 17:00:19 ERROR : couldn\'t fetch token: invalid_grant: a file: Failed to copy: connection reset\n')), await ended(P, OD, 'hung', at('2026/12/22 17:00:19 ERROR : OneDrive root \'\': Get "…": couldn\'t fetch token: connection refused\n'))];
+  ok('anything else keeps the words it had: a log that names no refusal, a refusal of an EARLIER start, a storage with no sign-in page, a file so named, a token that could not be fetched for the network\'s sake', K.every((k) => k.row === HUNG && k.code === 'start_hung'), JSON.stringify(K.map((k) => k.row)));
+  ok('it waits for the person: no reconnect by itself, a parked storage\'s tries end on it, and the row draws its Re-authorize button (the page\'s own rule)', await tried(P, OVER) === 0 && stops(P, OVER) === true && !!rule && new RegExp(rule[1], 'i').test(OVER) && await tried(P, HUNG) === 1);
+  const NOWHY = require(MCG.write('src/mounts.js', anchored(src, "coded = over ? ['start_sign_in_over', {}] : r === 'hung'", "coded = r === 'hung'", 'why it stood still'), 'no-start-why')).MountManager;
+  const RW = await ended(NOWHY.prototype, OD, 'hung', at(LAST));
+  ok(`RED (a copy that does not read why): the row says only that it made no progress, and it is tried again — ${RW.row}`, RW.row === HUNG && await tried(NOWHY.prototype, RW.row) === 1);
 }
 
 // ── 2b. the 2.368.8 refinement: listing fine ≠ reads fine ──

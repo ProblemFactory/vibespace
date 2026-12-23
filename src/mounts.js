@@ -115,6 +115,9 @@ const ACCESS_DENIED = new RegExp(String.raw`${STATUS_AT('40[13]')}|Unauthorized|
 // expired, and signing in again asks the same client; the second matched nothing. unauthorized_client is NOT one: a sign-in made with another client
 // (src/channels/gmail.js, B-166e), which signing in again does cure — it stays with the words above
 const CLIENT_REFUSED = /\b(?:deleted_client|invalid_client)\b/;
+// 主开发 r16005 (lane bl-storage): A SIGN-IN THAT IS OVER, in the program's own words at a start — its token no longer renewed (lib/oauthutil, both
+// versions), or refused by the vendor's service. Never a bare 401 or «expired»: a path or a certificate can hold those
+const SIGN_IN_OVER = /couldn't fetch token: invalid_grant\b|: (?:InvalidAuthenticationToken|unauthenticated): /;
 const READ_DENIED = new RegExp(String.raw`${STATUS_AT('40[13]')}|Unauthorized|unauthenticated|invalid_grant|InvalidAuthenticationToken|AccessDenied|Forbidden`, 'i');
 // r10551 (the rate refusal unit's short round): THE ROW's VERDICT AFTER THE FRESH CHECKS IS ONE PURE TABLE — from (the mountpoint lists ·
 // what the row shows: none, the sign-in words, «downloads are rejected», the busy words · the access answer · the read answer · an
@@ -2295,7 +2298,10 @@ class MountManager {
     let msg = tail || 'rclone exited before mounting', coded = null;   // B-af94 (its read): the code is recorded WITH the words, after the kill's await
     if (r === 'died' && clientRefused(this, m, providerWords(tail))) { coded = ['google_client_refused', {}]; msg = MW.wordsFor(coded[0], coded[1]); }   // r15278: never the program's «maybe token expired?» (its own log keeps it)
     if (r !== 'died') {
-      coded = r === 'hung' ? ['start_hung', { s: Math.round(T.hungMs / 1000) }] : ['start_ceiling', { min: Math.round(T.ceilingMs / 60e3) }];
+      // r16005: WHY it stood still, where its own log names it (this start's lines only): a refused sign-in can leave the program waiting for ever, no
+      // port, no mount (box row 3819, R3) — «made no progress … will retry» hid the one thing the person can do. Read before the kill
+      const over = this._oauthBacked(m) && SIGN_IN_OVER.test(providerWords(this.tailMountLog(id, 20, { current: true }).join('\n')));
+      coded = over ? ['start_sign_in_over', {}] : r === 'hung' ? ['start_hung', { s: Math.round(T.hungMs / 1000) }] : ['start_ceiling', { min: Math.round(T.ceilingMs / 60e3) }];
       msg = MW.wordsFor(coded[0], coded[1]);
       console.warn(`[mounts] mount ${id}: its ${r} daemon (never mounted) — killed`);
       await this._killMountDaemon(mp);
