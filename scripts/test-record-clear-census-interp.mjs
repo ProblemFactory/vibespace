@@ -644,6 +644,9 @@ const I_RECV = {
   'src/server/conversation-deliver.js|read': ['carrier', 'the retry park file\'s raw bytes at the boot\'s own read (data/msg-retry.json: parked deliveries\' words) — its set-aside journal line names how many bytes were kept, never their words'],
   'src/server/subagent-transcript.js|w': ['words', 'a PURE sentence (folderWords: the projects folder, or one project folder by its base name, did not answer — within N s) — a folder\'s name and a time, never a record\'s words'],
   'src/server/usage-pool-engine.js|w': ['words', 'the reset-credit hold\'s own For-you notice (heldNoticeWords: the engine\'s fixed sentence, its detail and its i18n keys) — the engine\'s words, never a record\'s'],
+  // lane bl-accounts (round 563, 主开发 r16203): a press's notice waits for a page — two receivers its lines added
+  'src/server/usage-pool-engine.js|word': ['words', 'the reset press\'s «it may have been spent» notice (onResetCreditUnknown: one of the engine\'s two fixed sentences with the account\'s name and an hour, and its i18n key) — the source of the notice, never a copy of a record'],
+  'src/server/usage-pool-engine.js|p': ['words', 'a press\'s notice that met no open page (tellPress keeps it in _pressWords and says it to the next page that connects) — the engine\'s own sentence and its i18n key, never a record\'s words'],
   // 主开发 r3575 / r3588 (the train 2.369.418's content): two receivers its lines added; two rows gone dead (manage-agents.js x — the fold's
   // could-not-compare names now gathered into a local before the toast, B-360d; browser-switcher.js st.view?.profile — the switch's words now a
   // local `said` before the toast, B-7aef's follow line 607): their words still reach those toasts through the locals, account names and a label
