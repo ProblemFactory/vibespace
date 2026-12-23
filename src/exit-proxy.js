@@ -56,6 +56,7 @@ const MF = require('./member-facts.js');
 // the agent's one card when its borrowed network ends on that bound (the row says it in the person's language: sidebar-mounts)
 const folderUnreadCard = (machine) => `Your borrowed network on ${machine} was ended: your conversation's folder could not be read for ${Math.round(UNREAD_HOLD_MS / 1000)} s, so whether a Task Group still opens ${machine} to you could not be judged. Ask again (vibespace-exit use ${machine}) once its folder reads.`;
 const XS = require('./exit-shell.js');
+const SLOW = require('./slow-reader.js');   // row B-54e3: an exit takes no more from the far side while its near side is full
 const R = require('./window-reach.js');
 const { addressableId, liveForkPending, waitingForkOf } = require('./claude-lock-capture.js');
 const GM = require('./grant-model.js');
@@ -832,12 +833,14 @@ class ExitProxyManager {
       if (sock.destroyed) { try { ch.close(); } catch {} return; }
       // greet the device's SOCKS (no-auth on its own loopback) on the client's behalf, then pipe
       let greeted = false, pend = [];
+      let waits = 0;   // the bytes of `pend`
+      const down = SLOW.toSocket(ch, sock), up = SLOW.fromSocket(ch, sock);   // no end by time: a paused download through an exit is ordinary
       ch.onData = (b) => {
-        if (!greeted) { greeted = true; for (const q of pend) { try { ch.write(q); } catch {} } pend = []; return; } // its `05 00`
-        try { sock.write(b); } catch {}
+        if (!greeted) { greeted = true; let on = true; for (const q of pend) on = up(q) && on; pend = []; if (on) sock.resume(); return; } // its `05 00`
+        return down(b);
       };
       ch.onClose = () => { try { sock.end(); } catch {} };
-      sock.on('data', (b) => { if (!greeted) pend.push(b); else { try { ch.write(b); } catch {} } });
+      sock.on('data', (b) => { if (greeted) { up(b); return; } pend.push(b); waits += b.length; if (waits >= 65536) sock.pause(); });   // (a device that does not greet: no more than this waits for it)
       sock.on('close', () => { try { ch.close(); } catch {} });
       sock.resume();
       try { ch.write(Buffer.from([0x05, 0x01, 0x00])); } catch {}

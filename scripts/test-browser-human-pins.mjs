@@ -134,6 +134,9 @@ console.log('— ③ THE HOLDER CENSUS');
     // download folder it was — by the profile and that CONVERSATION's own browser key — to name the conversation its notice goes to;
     // a told event comes only from a grant, and a grant is minted only for a conversation lease (the person's own key keeps the raw url)
     onTold: 1,
+    // row B-54e3 (lane bl-tests-chrome): the lease whose client's connection the hub ended — found by the profile and that CONVERSATION's own browser
+    // key, to name the conversation its notice goes to; such a client came by a grant (as onTold's), and the person's own key keeps the raw url
+    tellClientEnded: 1,
     // B-9584 (B, 主开发 r1791): a tab the place's hold CLOSED (sites on the list, its place not given) marks the CONVERSATION lease
     // that bound it (its next command says why by name); the person's own row binds no tab of ours
     onGeoEvent: 1,

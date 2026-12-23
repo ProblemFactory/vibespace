@@ -58,6 +58,7 @@ const MI = require('../mic-install.js'); // lane stream-mic-road: the virtual mi
 const MIC = require('../mic-model.js'); // lane stream-mic-road: the machine's microphone state (PURE)
 const RA = require('../remoteapp.js'); // lane remoteapp-r1a (design q-024 §1.2): the RemoteApp setup words, the platform verdict, the RDP port
 const SMOD = require('../stream-model.js'); // lane stream-p1a-transport: the webrtc rung's PURE verdict (the agent's capability, a source)
+const SLOW = require('../slow-reader.js');   // row B-54e3: a forward takes no more from the far side while its near side is full
 const SR = require('../store-read.js');   // B-e16b's follow (主开发 r7338): the sign-in marks' file read under THE STORE READ
 const MC = require('../desktop-machines-cache.js'); // lane desktop-picker-instant: the machine rows' last known state (PURE)
 const RS = require('./rfb-signin.js'); // lane desktop-vnc-remember: which sign-ins the hub answers itself (the bridge's gate)
@@ -179,9 +180,9 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
         try { const dm = await deviceOf(hostId); h = await dm.tcpForward(rp); }
         catch (e) { log.warn?.(`[desktop] picture forward ${key}: upstream failed — ${e && e.message}`); try { sock.destroy(); } catch { /* gone */ } return; }
         if (sock.destroyed) { try { h.close(); } catch { /* gone */ } return; }
-        h.onData = (b) => { try { sock.write(b); } catch { /* gone */ } };
+        h.onData = SLOW.toSocket(h, sock);   // no end by time here: the bridge behind this socket pauses it for a slow viewer, and has its own liveness rule
         h.onClose = () => { try { sock.end(); } catch { /* gone */ } };
-        sock.on('data', (b) => { try { h.write(b); } catch { /* gone */ } });
+        sock.on('data', SLOW.fromSocket(h, sock));
         sock.on('close', () => { try { h.close(); } catch { /* gone */ } });
         // design 014 D1: the bridge never half-closes — its FIN is its leaving, so the machine-side connection goes with it
         // (allowHalfOpen kept it open until the LAST viewer left; a Mac's Screen Sharing shows a viewer while one is connected)

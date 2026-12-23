@@ -25,6 +25,7 @@ const fs = require('fs');
 const path = require('path');
 const { probeProto } = require('./plugins');
 const PI = require('./proc-identity.js'), PE = require('./server/page-end.js');   // B-55ac: an end pressed on a page names the process, not its number alone
+const SLOW = require('./slow-reader.js');   // row B-54e3: a forward takes no more from the far side while its near side is full
 
 const LOCAL_ID = '__local__'; // machine #0 — this instance itself
 /** S-ports follow (主开发 r12169 F1 (b) / r12173 S3): THE ONE REFUSAL of a forward removed meanwhile — its start overtaken, or its row gone
@@ -704,11 +705,16 @@ class PortForwardManager {
     if (rec.hostId === LOCAL_ID) {
       openUpstream = () => new Promise((resolve, reject) => {
         const up = net.connect({ host: lanTarget, port: rec.remotePort });
-        const handle = { onData: null, onClose: null, write: (b) => { try { up.write(b); } catch {} }, close: () => { try { up.destroy(); } catch {} } };
+        // tcpForward's own contract (row B-54e3): onData false = full, on at drained(); write false = full, onWritable follows
+        // …and once it is gone: dropped and answered true, a writer told «full» is told to go on
+        let gone = false;
+        const over = () => { if (gone) return; gone = true; handle.onWritable?.(); handle.onClose?.(); };
+        const handle = { onData: null, onClose: null, onWritable: null, write: (b) => { if (gone) return true; try { return up.write(b); } catch { return true; } }, drained: () => { try { up.resume(); } catch {} }, close: () => { try { up.destroy(); } catch {} } };
         up.once('connect', () => resolve(handle));
-        up.on('data', (b) => handle.onData?.(b));
-        up.on('close', () => handle.onClose?.());
-        up.on('error', (e) => { handle.onClose?.(); reject(e); });
+        up.on('data', (b) => { if (handle.onData?.(b) === false) up.pause(); });
+        up.on('drain', () => handle.onWritable?.());
+        up.on('close', over);
+        up.on('error', (e) => { over(); reject(e); });
       });
     } else {
       await this.hosts.deviceBounded(rec.hostId, 8000); // remote: fail loud so the UI can say "device offline"
@@ -725,9 +731,9 @@ class PortForwardManager {
       let h;
       try { h = await openUpstream(); } catch { try { sock.destroy(); } catch {} return; }
       if (sock.destroyed) { try { h.close(); } catch {} return; } // browser aborted while the upstream opened
-      h.onData = (b) => { try { sock.write(b); } catch {} };
+      h.onData = SLOW.toSocket(h, sock);   // each side is read no faster than the other takes; no end by time (a resting reader is ordinary here)
       h.onClose = () => { try { sock.end(); } catch {} };
-      sock.on('data', (b) => { try { h.write(b); } catch {} });
+      sock.on('data', SLOW.fromSocket(h, sock));
       sock.on('close', () => { try { h.close(); } catch {} });
     });
     const localPort = await new Promise((resolve, reject) => {

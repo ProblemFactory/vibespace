@@ -33,10 +33,17 @@
  * record's release drops ONE reference and the listener closes at zero —
  * never under the other record's feet. `shutdown()` and a forced close are
  * the only unconditional teardowns.
+ * A SLOW CLIENT (row B-54e3, 主开发 r15625 (b); src/slow-reader.js): the machine's browser is read no faster than this side's socket
+ * takes, and a client that dialed the forward ITSELF (a driver on the raw road) and takes no byte for READS_NOTHING_MS while bytes wait
+ * for it loses its connection, by name: the journal, and each different `onEnded` ({hostId, remotePort, quietMs, held}: whose browser
+ * that is, its asker reads off its own records; a release takes no listener away, so an asker hands the SAME function each time). The
+ * mediating proxy's own connection is never ended here: it rests while ITS client is slow, and that client has its own clock there.
  */
 const net = require('net');
 const B = require('../browser-profiles.js');
 const S = require('../browser-serve.js');
+const M = require('../browser-mediation.js');
+const SLOW = require('../slow-reader.js');
 
 let installed = null;
 /** The wired layer; an unwired process gets a LOUD refusal, never a no-op. */
@@ -59,7 +66,7 @@ const doorText = (s, max = DOOR_TEXT_MAX) => B.maskSignIns(String(s == null ? ''
  * @param env     () => the sanitised base env for the LOCAL rung (agentEnv)
  * @param local   an install()ed browser-serve handle (injectable for the gate)
  */
-function create({ hosts = null, env = () => ({}), homeDir = undefined, local = null, log = console, install = true, connectMs = 8000 } = {}) {
+function create({ hosts = null, env = () => ({}), homeDir = undefined, local = null, log = console, install = true, connectMs = 8000, readsNothingMs = SLOW.READS_NOTHING_MS } = {}) {
   let localFacts = local;
   const localOf = () => { if (!localFacts) localFacts = S.install({ env: env(), homeDir, log }); return localFacts; };
   const forwards = new Map(); // `${hostId}:${remotePort}` → { server, sockets, localPort, hostId, remotePort, refs }
@@ -120,19 +127,19 @@ function create({ hosts = null, env = () => ({}), homeDir = undefined, local = n
    * that dropped: which one is the caller's question) — said for each, never judged here; nothing is said for one this side ended, nor for
    * one that carried a short question alone (`GET /json…`): a browser closes that one when it has answered.
    */
-  async function forwardCdp(hostId, remotePort, { remoteUrl = null, onBreak = null } = {}) {
+  async function forwardCdp(hostId, remotePort, { remoteUrl = null, onBreak = null, onEnded = null } = {}) {
     const rp = Number(remotePort);
     if (!Number.isInteger(rp) || rp < 1 || rp > 65535) throw named('bad-request', `bad CDP port ${JSON.stringify(remotePort)}`);
     if (isLocal(hostId)) return { localPort: rp, url: B.forwardedCdpUrl(remoteUrl || rp, rp), close: () => false, local: true };
     const key = `${hostId}:${rp}`;
     const have = forwards.get(key);
-    if (have) { have.refs++; if (typeof onBreak === 'function') have.onBreak = onBreak; return { localPort: have.localPort, url: B.forwardedCdpUrl(remoteUrl || rp, have.localPort), close: () => closeForward(key) }; }
+    if (have) { have.refs++; if (typeof onBreak === 'function') have.onBreak = onBreak; if (typeof onEnded === 'function') have.ended.add(onEnded); return { localPort: have.localPort, url: B.forwardedCdpUrl(remoteUrl || rp, have.localPort), close: () => closeForward(key) }; }
     // two records starting at once on the same key share ONE listen (the
     // second joins the first's promise instead of minting a second server)
-    if (opening.has(key)) { await opening.get(key); return forwardCdp(hostId, rp, { remoteUrl, onBreak }); }
+    if (opening.has(key)) { await opening.get(key); return forwardCdp(hostId, rp, { remoteUrl, onBreak, onEnded }); }
     const p = (async () => {
       await deviceOf(hostId); // fail loud NOW so the caller can say "device offline"
-      const sockets = new Set();
+      const sockets = new Set(), ended = new Set(typeof onEnded === 'function' ? [onEnded] : []);
       const broke = () => { const f = forwards.get(key); if (f && f.server === server && f.onBreak) { try { f.onBreak(); } catch (err) { log.warn?.(`[browser] cdp forward ${key}: its watcher failed — ${(err && (err.code || err.name)) || 'an error'}`); } } };
       const server = net.createServer({ allowHalfOpen: true }, async (sock) => {
         sock.setNoDelay(true); // the browser view's screencast and input: never behind Nagle (the desktop forward's twin)
@@ -144,16 +151,24 @@ function create({ hosts = null, env = () => ({}), homeDir = undefined, local = n
         try { const dm = await deviceOf(hostId); h = await dm.tcpForward(rp); }
         catch (e) { log.warn?.(`[browser] cdp forward ${key}: upstream failed — ${e && e.message}`); try { sock.destroy(); } catch { /* gone */ } broke(); return; }
         if (sock.destroyed) { try { h.close(); } catch { /* gone */ } return; }
-        h.onData = (b) => { try { sock.write(b); } catch { /* gone */ } };
+        h.onData = SLOW.toSocket(h, sock, {
+          endMs: readsNothingMs, counts: () => !SLOW.isHubReader(sock),
+          onEnd: (e) => {
+            log.warn?.(`[browser] cdp forward ${key}: ${M.slowClientJournal(e)}`);
+            for (const fn of ended) { try { fn({ ...e, hostId, remotePort: rp }); } catch (x) { log.warn?.(`[browser] cdp forward ${key}: a listener of an ended client threw — ${(x && x.code) || 'failed'}`); } }
+            try { sock.destroy(); } catch { /* gone */ }
+          },
+        });
         h.onClose = () => { const first = !over && !question && !sock.destroyed; try { sock.end(); } catch { /* gone */ } if (first) broke(); };
-        sock.on('data', (b) => { if (question === null) question = /^[A-Z]+ \/json\b/.test(b.toString('latin1', 0, 24)); try { h.write(b); } catch { /* gone */ } });
+        const up = SLOW.fromSocket(h, sock);
+        sock.on('data', (b) => { if (question === null) question = /^[A-Z]+ \/json\b/.test(b.toString('latin1', 0, 24)); up(b); });
         sock.on('close', () => { try { h.close(); } catch { /* gone */ } });
       });
       const localPort = await new Promise((resolve, reject) => {
         server.once('error', reject);
         server.listen(0, '127.0.0.1', () => resolve(server.address().port));
       });
-      forwards.set(key, { server, sockets, localPort, hostId, remotePort: rp, refs: 1, onBreak: typeof onBreak === 'function' ? onBreak : null });
+      forwards.set(key, { server, sockets, localPort, hostId, remotePort: rp, refs: 1, onBreak: typeof onBreak === 'function' ? onBreak : null, ended });
       log.log?.(`[browser] cdp forward: 127.0.0.1:${localPort} → ${hostId}:${rp}`);
       return { localPort, url: B.forwardedCdpUrl(remoteUrl || rp, localPort), close: () => closeForward(key) };
     })();

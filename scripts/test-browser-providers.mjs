@@ -367,10 +367,17 @@ let remoteId, extId, localCdpId;
   ok(verdictOf(lines.some((l) => /stopped on dev-1 \(user\)/.test(l))), 'the log says WHERE it stopped');
 
   // remote cdp (external): reached, probed, never launched
-  const a2 = await k.attach({ profileId: extId, browserKey: KEY_A, sessionId: 'sess-a' });
+  const forwardCdp = access.forwardCdp; let onEnded = null; access.forwardCdp = (h, port, o) => { onEnded = (o && o.onEnded) || null; return forwardCdp(h, port, o); };
+  const a2 = await k.attach({ profileId: extId, browserKey: KEY_A, sessionId: 'sess-a' }); access.forwardCdp = forwardCdp;
   const rec2 = k.browserOf(extId);
   ok(rec2.external === true && rec2.pid === null && rec2.state === 'ready' && rec2.cdpBrowser === 'Fake/1.0' && rec2.forward.remotePort === CDP_PORT && launches().length === launchesBefore + 1, 'an external browser over CDP: reached (probed /json/version through the forward), NOTHING launched, no pid');
   ok(a2.env.find(B.isCdpPair) === `AGENT_BROWSER_CDP=http://127.0.0.1:${rec2.forward.localPort}`, 'its env names the forward as an http endpoint');
+  // row B-54e3 (主开发 r15625 (b)): this road has no proxy — a program that dialed the forward itself, read nothing and lost its connection
+  // cannot be named, so every conversation on the road is told, in the words that say so
+  const M = require('../src/browser-mediation.js'), told = []; const off = k.onClientEnded((e) => told.push(e));
+  const END = { hostId: 'dev-1', remotePort: CDP_PORT, quietMs: 600000, held: 300000 };
+  if (onEnded) { onEnded(END); onEnded({ ...END, remotePort: CDP_PORT + 1 }); onEnded({ ...END, hostId: 'dev-2' }); } off(); if (onEnded) onEnded(END);
+  ok(told.length === 1 && told[0].profileId === extId && told[0].browserKey === KEY_A && told[0].sessionId === 'sess-a' && told[0].text === M.slowClientText({ quietMs: 600000, held: 300000, label: 'Their Chrome', own: false }), 'B-54e3: the keeper hands its forward an ear for an ended client, and words it for the conversation on that road; an end on another port or machine is told to nobody here', { asked: !!onEnded, told });
   const sp2 = await k.stop(extId, { why: 'user' });
   ok(sp2.state === 'stopped' && gateOf(/released/.test(lines.slice(-1)[0])) && (await getJson(`http://127.0.0.1:${CDP_PORT}/json/version`)).status === 200 && access.forwards().length === 0, 'stop releases it: the forward is closed and the external browser is LEFT RUNNING (never signalled)');
 
@@ -397,8 +404,11 @@ let remoteId, extId, localCdpId;
 // boot adoption of remote records: ask, never signal
 {
   const k = mkKeeper(new Set([KEY_A, KEY_B]));
+  const forwardCdp = access.forwardCdp, ears = [], told = []; access.forwardCdp = (h, port, o) => { ears.push(o && o.onEnded); return forwardCdp(h, port, o); };
   await k.attach({ profileId: remoteId, browserKey: KEY_A, sessionId: 'sess-a' });
-  await k.attach({ profileId: extId, browserKey: KEY_A, sessionId: 'sess-a' });
+  await k.attach({ profileId: extId, browserKey: KEY_A, sessionId: 'sess-a' }); access.forwardCdp = forwardCdp;
+  k.onClientEnded((e) => told.push(e.profileId)); if (ears[0]) ears[0]({ hostId: 'dev-1', remotePort: CDP_PORT, quietMs: 600000, held: 300000 });
+  ok(ears.length === 2 && !!ears[0] && ears[0] === ears[1] && String(told.sort()) === String([remoteId, extId].sort()), 'B-54e3: two records on one forward share ONE ear (nothing is left behind by a release), and each browser on that port is told once', { ears: ears.length, told });
   const pidThere = k.browserOf(remoteId).pid;
   k.shutdown();
   access.shutdown(); // the "old process" is gone with its forwards (the layer's own forced teardown)

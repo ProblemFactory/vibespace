@@ -265,6 +265,17 @@ function create({ keeper = null, deliver = null, serverSetting = () => undefined
     log.log?.(`[browser] ${ev.browserKey}${ev.profileId ? ' on ' + ev.profileId : ''}: its download folder — told by a free notice (${ev.why || 'the window'})`);
     return out;
   }
+  /** row B-54e3 (主开发 r15625 (b)): a program that read nothing lost its connection to the browser — its conversation is told once, for
+   *  free, at its next turn (`browser-client-ended`; one a browser, the newest words where several of its clients ended). → {sessionId, noticed, why} */
+  function announceClientEnded(ev) {
+    const out = { sessionId: null, noticed: false, why: null };
+    if (!ev || !ev.browserKey || !ev.text) { out.why = 'no words'; return out; }
+    const sess = sessionFor(ev.sessionId || null, ev.browserKey);
+    if (!sess) { out.why = 'no live session carries this browser key'; return out; }
+    out.sessionId = sess.id;
+    out.noticed = queueNotice(sess, { kind: 'browser-client-ended', about: ev.profileId || null, text: String(ev.text).slice(0, 600), at: Date.now() });
+    return out;
+  }
   function announceDriveEnded(ev) {
     const out = { told: [], skipped: [], why: null };
     if (!ev || ev.kind !== 'drive-ended' || !Array.isArray(ev.refused)) { out.why = 'not a drive-ended event'; return out; }
@@ -443,7 +454,7 @@ function create({ keeper = null, deliver = null, serverSetting = () => undefined
     return out;
   }
 
-  let unsubInput = null, unsubConfirm = null, unsubWindow = null, unsubRelaunch = null, unsubFolder = null;
+  let unsubInput = null, unsubConfirm = null, unsubWindow = null, unsubRelaunch = null, unsubFolder = null, unsubEnded = null;
   /** P9b: hang on the window-targets engine's input seam — the same announce, target 'window'. Idempotent. */
   function installWindow(engine) {
     if (!engine || typeof engine.onInput !== 'function' || unsubWindow) return false;
@@ -528,6 +539,7 @@ function create({ keeper = null, deliver = null, serverSetting = () => undefined
     // ceiling, a takeover (of ANY conversation's window), its setting connection ended, a download of its tab with no folder lent —
     // ONE free notice at its next turn (never a wake, never a card): the notice road every one of them takes
     if (!unsubFolder && typeof keeper.onDownloadFolder === 'function') unsubFolder = keeper.onDownloadFolder((ev) => { try { announceDownloadFolder(ev); } catch (e) { log.warn?.(`[browser] download-folder notice failed — ${e && e.message}`); } });
+    if (!unsubEnded && typeof keeper.onClientEnded === 'function') unsubEnded = keeper.onClientEnded((ev) => { try { announceClientEnded(ev); } catch (e) { log.warn?.(`[browser] an ended client's notice failed — ${(e && e.code) || 'failed'}`); } });
     if (!unsubInput && typeof keeper.onInput === 'function') unsubInput = keeper.onInput((ev) => {
       // BROWSE YOURSELF (B-6ae8, the owner 2026-09-28): the user's OWN browsing window taking / letting go of HIS tab is
       // nobody's takeover — no card, no notice, no delivery, no stale sweep, no inbox item (it is no conversation's)
@@ -554,9 +566,9 @@ function create({ keeper = null, deliver = null, serverSetting = () => undefined
     if (!unsubConfirm && typeof keeper.onConfirmation === 'function') unsubConfirm = keeper.onConfirmation((ev) => { try { noteConfirmation(ev); } catch (e) { log.warn?.(`[browser] confirmation inbox failed — ${e && e.message}`); } });
     return true;
   }
-  function shutdown() { try { unsubInput?.(); unsubConfirm?.(); unsubWindow?.(); unsubRelaunch?.(); unsubRequests?.(); unsubStatus?.(); unsubFolder?.(); } catch { /* */ } unsubInput = null; unsubConfirm = null; unsubWindow = null; unsubRelaunch = null; unsubRequests = null; unsubStatus = null; unsubFolder = null; }
+  function shutdown() { try { unsubInput?.(); unsubConfirm?.(); unsubWindow?.(); unsubRelaunch?.(); unsubRequests?.(); unsubStatus?.(); unsubFolder?.(); unsubEnded?.(); } catch { /* */ } unsubInput = null; unsubConfirm = null; unsubWindow = null; unsubRelaunch = null; unsubRequests = null; unsubStatus = null; unsubFolder = null; unsubEnded = null; }
 
-  return { announce, announceTakeover, announceDriveEnded, announceDownloadFolder, announceRelaunch, tellProposal, noteConfirmation, install, installWindow, shutdown, announceIdle, sweepStale, takenFor, continueFor, FROM_NAME,
+  return { announce, announceTakeover, announceDriveEnded, announceDownloadFolder, announceClientEnded, announceRelaunch, tellProposal, noteConfirmation, install, installWindow, shutdown, announceIdle, sweepStale, takenFor, continueFor, FROM_NAME,
     installRequests, fileRequestItem, tellDone }; // lane browser-takeover-queue
 }
 

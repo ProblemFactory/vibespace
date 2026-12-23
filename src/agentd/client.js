@@ -914,6 +914,7 @@ class DeviceManager {
                   if (h?.onExitMsg) { h.onExitMsg(m); return; }
                   sessions.delete(m.chan); h?.onExit?.(m.code, m.error); return;
                 }
+                if (m.op === 'tcp-close' && sessions.get(m.chan)?.onFarClose) { sessions.get(m.chan).onFarClose(); return; }   // row B-54e3: a forward takes what its far side still holds for it first (tcpForward)
                 if (m.op === 'tcp-close') { const h = sessions.get(m.chan); sessions.delete(m.chan); try { mux.forget(m.chan); } catch { } h?.onClose?.(); return; }   // cs M1: the channel's send state goes with it
                 if (m.op === 'discovery-dirty') { this._onDiscoveryDirty?.(); return; }
                 if (m.op === 'usage-events') { this._onUsageEvents?.(m); return; }
@@ -2530,21 +2531,45 @@ class DeviceManager {
   /** loopback TCP forward on the device: returns {write, close, onData, onClose}. A server that speaks first (an RFB
    *  greeting, an SSH banner) answers in the same read as the agent's tcp-open — before the caller's `await` resumes
    *  and sets onData. The handle keeps what arrives before its consumer is attached (bytes, then the close) and hands
-   *  it over, in order, when onData / onClose are set (lane mirror-green-212 — kb-bugfix-invariants). */
+   *  it over, in order, when onData / onClose are set (lane mirror-green-212 — kb-bugfix-invariants).
+   *  THE DEVICE SENDS NO FASTER THAN THE CONSUMER TAKES (row B-54e3, 主开发 r15625 (b)): a consumer whose `onData` answers FALSE is
+   *  full; those bytes are credited at its `handle.drained()`, so at most one channel window waits here (every other answer: credited
+   *  at once, as before). The other way `write` answers false and `onWritable` follows. src/slow-reader.js joins a socket to both.
+   *  THE FAR SIDE'S CLOSE. An agent older than src/agentd/tunnel-end.js says it on the control line at once, which passes what the channel
+   *  still holds there for this side's credit — with a consumer that rests, the last part of an answer. So the channel stands on until that is here: nothing can wait
+   *  there while less than one window came over it; past that, a question the agent answers IN ITS ORDER (`tcp-unlisten` of no port,
+   *  known to every agent) is put behind the last credit, and when nothing came before its answer the channel is empty — then
+   *  onClose. The other way ends at once: what is written to a side that is gone is dropped and answers true, and a writer told
+   *  «full» is told to go on (nobody else ever would). */
   async tcpForward(port, host, { by } = {}) {
     const conn = await this.connect();
     const noFlag = this._policyError(conn, { op: 'tcp-connect', port, ...(host && host !== '127.0.0.1' ? { host } : {}), by }, true); if (noFlag) throw noFlag; // lane device-allow-flags: before a channel is held
     const chan = conn.nextChan++;
-    const early = []; let dataFn = null, closeFn = null, closed = false;
-    const drain = () => { while (dataFn && early.length) dataFn(early.shift()); if (closed && closeFn && !early.length) { closed = false; closeFn(); } };
+    const early = []; let dataFn = null, closeFn = null, closed = false, owed = 0, came = 0, far = false, gone = false, asking = false;
+    const give = (n) => { if (n > 0 && conn.sessions.has(chan)) { try { conn.mux.credit(chan, n); } catch { } } };
+    const hand = (b) => { if (dataFn(b) === false) owed += b.length; else give(b.length); };
+    const drain = () => { while (dataFn && early.length) hand(early.shift()); if (closed && closeFn && !early.length) { closed = false; closeFn(); } if (far) lastOf(); };
+    const noMore = () => { if (gone) return; gone = true; try { conn.mux.forget(chan); } catch { } try { handle.onWritable?.(); } catch { } };   // this side's writes have nowhere to go
+    const ended = () => { far = false; conn.sessions.delete(chan); closed = true; drain(); };
+    const lastOf = async () => {
+      if (asking) return;
+      asking = true;
+      while (far && conn.sessions.has(chan) && !owed && !early.length) {   // (its consumer rests: looked at again when it has drained)
+        const had = came;
+        if (had >= INITIAL_WINDOW) { try { await this._request({ op: 'tcp-unlisten', port: 0 }, { on: conn }); } catch { if (far && conn.sessions.has(chan)) ended(); break; } }   // no answer: as the release did
+        if (far && conn.sessions.has(chan) && came === had && !owed) ended();
+      }
+      asking = false;
+    };
     const handle = { chan, get onData() { return dataFn; }, set onData(f) { dataFn = f; drain(); }, get onClose() { return closeFn; }, set onClose(f) { closeFn = f; drain(); } };
-    conn.sessions.set(chan, { onData: (b) => { if (dataFn && !early.length) dataFn(b); else early.push(b); }, onClose: () => { closed = true; drain(); }, onWritable: () => { try { handle.onWritable?.(); } catch { } } });   // cs M1: a write that said false hears when the channel can take more (a link riding it waits for this)
+    conn.sessions.set(chan, { manualCredit: true, onData: (b) => { came += b.length; if (dataFn && !early.length) hand(b); else early.push(b); }, onFarClose: () => { noMore(); far = true; lastOf(); }, onClose: () => { noMore(); far = false; closed = true; drain(); }, onWritable: () => { try { handle.onWritable?.(); } catch { } } });   // cs M1: a write that said false hears when the channel can take more (a link riding it waits for this)
     // host defaults to loopback on the device; an explicit host reaches the
     // device's LAN (a user-driven forward to another internal machine)
     try { await this._request({ op: 'tcp-connect', port, chan, ...(host && host !== '127.0.0.1' ? { host } : {}), by }); } // lane device-act-audit: another LAN host = an act (`by`); the loopback = a read
     catch (e) { if (e && (e.code === 'hub_act_denied' || e.code === 'ask_expired' || e.code === 'ask_unfiled')) conn.sessions.delete(chan); throw e; } // lane hub-act-ask: refused ⇒ no channel kept
-    handle.write = (b) => !conn.sessions.has(chan) || conn.mux.data(chan, Buffer.isBuffer(b) ? b : Buffer.from(b));   // the channel has ended: a write would make its send state anew, a queue nobody grants
-    handle.close = () => { conn.sessions.delete(chan); conn.mux.closeChan(chan); };
+    handle.write = (b) => gone || conn.mux.data(chan, Buffer.isBuffer(b) ? b : Buffer.from(b));   // the far side has ended: a write would make the channel's send state anew, a queue nobody grants
+    handle.drained = () => { const n = owed; owed = 0; give(n); if (far) lastOf(); };
+    handle.close = () => { gone = true; far = false; conn.sessions.delete(chan); conn.mux.closeChan(chan); };
     return handle;
   }
 

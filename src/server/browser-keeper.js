@@ -669,7 +669,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   const ofMachine = (e, host) => (e && e.code === 'host_unavailable' && e.unanswered !== true ? {} : { host });
   async function machineForward(profileId, host, port, opts) {
     if (heldOnMachine(profileId)) throw remoteHeldAsk('a forward');
-    return opts === undefined ? acc().forwardCdp(host, port) : acc().forwardCdp(host, port, opts);
+    return acc().forwardCdp(host, port, { ...(opts || {}), onEnded: rawClientEnded }); // row B-54e3: a client that dialed the forward itself, and was ended
   }
   const knownHost = (h) => (typeof hostKnown === 'function' ? !!hostKnown(h) : acc().hostKnown(h));
   // the B-f276 remainder's cure (主开发 23:20Z): a profile kept on a paired machine while the machines cannot be read is UNAVAILABLE by name —
@@ -8388,8 +8388,21 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     catch (err) { log.warn?.(`[browser] ${ev.profileId}: the download-folder For-you item was not filed (${err && err.message})`); }
   });
   const folderListeners = new Set();
+  // row B-54e3 (主开发 r15625 (b)): a client that read nothing for the whole bound lost its connection. The proxy names the lease it was;
+  // a client that dialed a paired machine's forward itself is not known there, so every conversation on that raw road is told, as it is
+  const endedListeners = new Set();
+  function tellClientEnded(profileId, browserKey, e) {
+    const p = profileId ? profile(profileId) : null; if (!p) return;
+    const l = browserKey ? B.findLease(reg.leases, p.id, browserKey) : null;   // by its KEY: a job's row and its conversation's carry one session, and attachedHolders keeps one of the two
+    const holders = browserKey ? (l ? [{ browserKey, sessionId: holderOf(l) || l.sessionId || null }] : []) : B.attachedHolders(leasesOn(p.id)).filter((h) => leaseRoadOf(p, h.browserKey).mode === null);
+    const text = M.slowClientText({ quietMs: e.quietMs, held: e.held, label: B.cleanLabel(p.label), own: !!browserKey });
+    for (const h of holders) for (const fn of endedListeners) { try { fn({ profileId: p.id, browserKey: h.browserKey, sessionId: h.sessionId, text }); } catch (x) { log.warn?.(`[browser] an ended client's listener threw — ${(x && x.code) || 'failed'}`); } }
+  }
+  /** …on a paired machine's forward: the browsers told are those whose record runs on that forward NOW (two may name one port) */
+  function rawClientEnded(e) { for (const r of Object.values(reg.browsers)) if (B.isLiveBrowser(r) && r.forward && r.hostId === e.hostId && Number(r.forward.remotePort) === Number(e.remotePort)) tellClientEnded(r.profileId, null, e); }
   if (mediator && typeof mediator.onTold === 'function') mediator.onTold((t) => {
     if (!t || !t.browserKey) return;
+    if (t.why === M.SLOW_CLIENT_TOLD) return tellClientEnded(t.profileId, String(t.browserKey), t);
     const p = t.profileId ? profile(t.profileId) : null;
     const l = t.profileId ? B.findLease(reg.leases, t.profileId, String(t.browserKey)) : null;
     const ev = { profileId: t.profileId || null, browserKey: String(t.browserKey), sessionId: (l && l.sessionId) || null, why: t.why, text: M.windowToldText(t.why, { label: p ? B.cleanLabel(p.label) : null }) };   // (the store's own cut — never a split pair)
@@ -13261,6 +13274,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
      *  B-19a9 (the coordinator's r2669 (3)): a new profile's road is asked FOR ITS PROVIDER, through the SAME facts helper its leases
      *  will use (roadFactsOf: an outside endpoint — a `cdp` row, or one that starts no browser — is «external»); no provider = the
      *  default row, as before */
+    onClientEnded: (fn) => { if (typeof fn !== 'function') return () => { }; endedListeners.add(fn); return () => endedListeners.delete(fn); },   // row B-54e3: {profileId, browserKey, sessionId, text}
     onDownloadFolder: (fn) => { if (typeof fn !== 'function') return () => { }; folderListeners.add(fn); return () => folderListeners.delete(fn); },   // (lane chrome-157: THE WINDOW's notice road)
     agentRoadFor: (id, { host = null, provider = null } = {}) => (id ? dialogRoadOf(named().find((p) => p.id === String(id)) || null) : M.leaseRoadVerdict({ mediated: false, proxy: !!(mediator && mediationOn() && typeof mediator.grantFor === 'function'), ephemeral: false, ...roadFactsOf({ provider: provider || null, host: host || null }, null), agent: true })),
     list, profile, profileByRef, browserOf, browserIdentityOf, leasesFor, leasesOn, createProfile, adoptDirectory, removeProfile, cloneSources, cloneProfile,

@@ -49,6 +49,10 @@
  *     the open re-checks the grant (still granted, the mediator not closed,
  *     the url it dialed still the target's CURRENT one) — else 503 by name,
  *     never a connection no grant owns (verify r3 M3);
+ *   · a browser is read no faster than its client takes (row B-54e3, 主开发 r15625 (b); src/slow-reader.js wsFlow, the live view's
+ *     numbers): past 8 MiB held for ONE client — in its socket or waiting for the scrub — that client's upstream is paused, below
+ *     1 MiB it goes on; a message is taken whole. A client that takes no byte for READS_NOTHING_MS while paused loses ITS connection
+ *     (1008 `client_read_nothing`; the journal; one free notice to its conversation), never the browser nor another client's;
  *   · nothing is logged with a token or a raw url in it.
  * lane browser-shared-profile-freeze: a grant has a MODE — 'mediated' (the above) or 'scope' (an AGENT's lease of a profile
  * its conversations share cooperatively, `owner`): every call passes as written (M.judgeScope — no census class, no takeover
@@ -64,6 +68,8 @@ const crypto = require('crypto');
 const { WebSocketServer, WebSocket } = require('ws');
 const M = require('../browser-mediation.js');
 const LARGE = require('../cdp-large-reply.js');
+const SLOW = require('../slow-reader.js');
+const { backpressureVerdict } = require('../browser-stream.js');
 
 const MAX_PAYLOAD = 256 * 1024 * 1024; // a Page.captureScreenshot / printToPDF answer can be tens of MB
 // 主开发 r2445 (lane lg-vault-file, the frame scrub's worker): what may WAIT for one client behind a frame scrubbed off the loop —
@@ -87,7 +93,7 @@ const ADOPT_WAIT_MS = ADOPT_TRIES * FETCH_MS + ADOPT_GAP_MS * (ADOPT_TRIES * (AD
 const DOWNLOAD_ENDED_KEEP_MS = 5000;
 // the reasons a lease is told about a download its own tab began (said once until its next set)
 const PUTBACK_GAP_MS = 500;   // B-0645 (2): between the hub's own put-back tries
-const BEGIN_TOLD = new Set([M.NO_WINDOW_TOLD, M.OTHER_WINDOW_TOLD, M.PLACE_UNKNOWN_TOLD, M.OWN_CONTEXT_TOLD]);
+const BEGIN_TOLD = new Set([M.NO_WINDOW_TOLD, M.OTHER_WINDOW_TOLD, M.PLACE_UNKNOWN_TOLD, M.OWN_CONTEXT_TOLD, M.UNSEEN_BEGIN_TOLD]);
 /** lane chrome-157 r2 (主开发's MUST): what an agent's invented method names may cost — the grant's view lists at most
  *  UNCLASSIFIED_KEEP names (it rides the keeper's digest to every client), the journal says at most UNCLASSIFIED_SAY a run
  *  (one line each, then ONE line that the rest go uncounted line by line, and the count at shutdown). Only a SHAPED name
@@ -100,7 +106,7 @@ const VERSION_RETRY_MS = 5000;
  *  the close reason the grant's live connections get (verify r3 M3). */
 const REFUSE_TEXT = Object.freeze({ lease_gone: 'Lease Gone', browser_restarting: 'Browser Restarting', browser_stopped: 'Browser Stopped', server_shutdown: 'Server Shutting Down' });
 
-function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a suite's seam */, log = console, now = Date.now, versionRetryMs = VERSION_RETRY_MS, largePast = LARGE.LARGE_PAST /* a suite's seam */, windowBoundMs = M.WINDOW_BOUND_MS, windowAnswerMs = FETCH_MS, loginFence: initLoginFence = null } = {}) {   // (lane chrome-157: a suite's world shortens THE WINDOW's bound)
+function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a suite's seam */, log = console, now = Date.now, versionRetryMs = VERSION_RETRY_MS, largePast = LARGE.LARGE_PAST /* a suite's seam */, readsNothingMs = SLOW.READS_NOTHING_MS, lookEvery = null /* a suite's seam: the slow client's looks by its own hand */, windowBoundMs = M.WINDOW_BOUND_MS, windowAnswerMs = FETCH_MS, loginFence: initLoginFence = null } = {}) {   // (lane chrome-157: a suite's world shortens THE WINDOW's bound)
   /** lane chrome-157: the methods an unclassified refusal was said for in the journal, this RUN of this mediator (the hub makes
    *  ONE a run) — once a method, never per call; r2: at most UNCLASSIFIED_SAY of them, the rest counted (`unsaid`) */
   const unclassifiedSaid = new Set();
@@ -110,6 +116,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
   const windows = new Map();
   const adopting = new Map();
   const toldListeners = new Set();   // (lane chrome-157, the closure list S2 / S5: the keeper's notice road)
+  const tell = (ev) => { for (const fn of toldListeners) { try { fn(ev); } catch (e) { log.warn?.(`[cdp-mediator] a told listener threw — ${e && e.message}`); } } };
   const folderListeners = new Set();   // B-0645 cure: {kind: 'lost' | 'back', profileId, browserKey} — the keeper's For-you notice of a folder not confirmed put back
   const emitFolder = (ev) => { for (const fn of folderListeners) { try { fn(ev); } catch (e) { log.warn?.(`[cdp-mediator] a folder listener threw — ${e && e.message}`); } } };
   let unsaid = 0, sayFull = false, malformedSaid = false;
@@ -270,6 +277,23 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
     const tid = msg.params && typeof msg.params.targetId === 'string' && msg.params.targetId ? msg.params.targetId : null;
     return { tid, unknownSession: false, wrapped: false, innerMethod: null, innerParams: null, innerParamTid: null };
   }
+  const heldVerdict = (held, paused) => backpressureVerdict([held], paused);
+  /** row B-54e3: A CONNECTION THAT RESTED READS ITS EVENTS LATE. The vault's fence judges an event as it is read; a login filled, and
+   *  gone again, while the browser side rested is no live fill by then. So the rest begins with what stands filled and each tab's fill
+   *  count; at its end the tabs where that moved (`conn.late`) keep the fence for what the browser said meanwhile: until it answers a
+   *  call of the hub's own, sent then, behind all of it. Nothing filled meanwhile: nothing kept, nothing sent. */
+  function fenceLate(g, conn, rests) {
+    if (!loginFence) return;
+    const tabs = new Set([conn.targetId, ...(g.scope ? [...g.scope.targets, ...g.scope.sessions.values()] : [])].filter(Boolean));
+    const any = typeof loginFence.hasActiveFillOnProfile === 'function' && loginFence.hasActiveFillOnProfile(g.profileId), sum = typeof loginFence.fillEpochOf === 'function' ? Number(loginFence.fillEpochOf(g.profileId, null)) || 0 : 0;
+    if (rests) { conn.rest = { any, sum, at: new Map([...tabs].map((t) => [t, liveFillFor(g.profileId, t) ? -1 : epochFor(g.profileId, t)])) }; return; }   // -1: filled as the rest began
+    const was = conn.rest; conn.rest = null;
+    if (!was) return;
+    const moved = [...tabs].filter((t) => (was.at.get(t) || 0) !== epochFor(g.profileId, t));
+    if (!was.any && !any && was.sum === sum && !moved.length) return;
+    const late = conn.late = { tabs: new Set([...(conn.late ? conn.late.tabs : []), ...moved]) };
+    sendInternal(conn, 'Browser.getVersion', {}, () => { if (conn.late === late) conn.late = null; });   // (not sent: its browser is gone, and so is this connection)
+  }
   function wire(g, p, ws, up) {
     const conn = { ws, up, kind: p.kind, targetId: p.targetId, pending: new Map(), openedAt: now(), browser: null, tracingActive: false, traceTainted: false, taintedStreams: null, withheld: new Map(), deliver: null };   // B-70af: `withheld` = the announcements this connection was not shown, `deliver` its one after-filter (an out-of-band admission replays through it)
     askVersion(g, conn);   // (lane chrome-157 r2: the browser of THIS connection — a restart / relaunch closes it, the reconnect reads the new one)
@@ -284,7 +308,17 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
     // (sendOwn — a refusal or a reply it makes, one for a call of the client's, small) are never withheld by it, they wait in their
     // order and leave (主开发 r3342 (1): an own frame carries no reply identity, so a withheld one would leave the driver waiting).
     const withheldOut = (why, reply) => { g.scrubWithheld = (g.scrubWithheld || 0) + 1; return reply && reply.id != null ? JSON.stringify(M.refusal(reply.id, FRAME_WITHHELD_CODE, frameWithheldWords(why), reply.sessionId)) : null; };
-    const postOut = M.orderedSender({ send: (t) => ws.send(t), maxBytes: clientQueueMaxBytes, withheld: withheldOut }).post;   // the client's ONE way out (src/browser-mediation.js)
+    const out = M.orderedSender({ send: (t) => ws.send(t), maxBytes: clientQueueMaxBytes, withheld: withheldOut });   // the client's ONE way out (src/browser-mediation.js)
+    const flow = conn.flow = SLOW.wsFlow({ ws, up, waiting: out.bytes, endMs: readsNothingMs, every: lookEvery, verdict: heldVerdict, onEnd: (e) => endSlow(e), onRest: (rests) => fenceLate(g, conn, rests) });
+    const flowUp = conn.flowUp = SLOW.wsFlow({ ws: up, up: ws, endMs: 0, every: lookEvery, verdict: heldVerdict });   // …and what the client sends, while its browser does not take it: the client is read no further
+    const postOut = (...a) => { out.post(...a); flow.sent(); };
+    up.once('close', SLOW.noteHubReader(up._socket));   // through a paired machine's forward: this connection's rests are judged here, not there
+    const endSlow = (e) => {
+      g.slowEnded = (g.slowEnded || 0) + 1;
+      log.warn?.(`[cdp-mediator] ${g.browserKey} on ${g.profileId}: ${M.slowClientJournal(e)}`);
+      tell({ profileId: g.profileId, browserKey: g.browserKey, why: M.SLOW_CLIENT_TOLD, quietMs: e.quietMs, held: e.held });
+      closeBoth(1008, 'client_read_nothing');
+    };
     const sendOwn = (str) => { const t = String(str); postOut(t, Buffer.byteLength(t, 'utf8'), null, true); };
     conn.sendOwn = sendOwn;
     const closeBoth = (code, reason) => {
@@ -292,7 +326,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
       if (had && grants.get(g.token) === g) { const w = windows.get(g.profileId); if (w && w.conn === conn && w.st && w.st.owner === g.key) stepWindow(g.profileId, { kind: 'connGone', key: g.key }); }   // (lane chrome-157: W5 / the closure list S1 — the window lives with the connection that SET it: its events go there alone)
       if (conn.credits) { for (const c of conn.credits.values()) settleCredit(c, { ok: false, code: 'upstream_gone', error: 'the browser connection closed before it answered' }); conn.credits.clear(); } // lane S2
       try { if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) ws.close(code, reason); } catch { /* gone */ }
-      try { if (up.readyState === WebSocket.OPEN || up.readyState === WebSocket.CONNECTING) up.close(); } catch { /* gone */ }
+      endUpstream(conn);
     };
     // the re-run's F6 (W6): no set is forwarded on a profile whose adoption has not finished — it waits for it (inside the bound the first
     // grant waits), and this connection's later calls wait behind it, in order (the driver clicks 1–3 ms after its set)
@@ -418,6 +452,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
         v.pending.innerParams = ct.innerParams;
         v.pending.hadCredit = Boolean(credit);
         v.pending.fillEpoch = loginFence && !credit ? epochFor(g.profileId, checkTid) : 0;
+        const filled = loginFence && !credit ? liveFillFor(g.profileId, checkTid) : null; if (filled) v.pending.filledAt = String(filled.urlAtFill || '');
         if (msg.method === 'Browser.setDownloadBehavior') {   // (lane chrome-157: THE WINDOW — the act, whatever its wire shape: no session, a browser-target session, a page session)
           const prm = msg.params && typeof msg.params === 'object' ? msg.params : {};
           // the closure list S3 / S4: what THIS lease asked on THIS channel (a page session, or the connection itself) — the events the
@@ -438,7 +473,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
         conn.pending.set(msg.id, v.pending);
         if (conn.pending.size > 10000) { const first = conn.pending.keys().next().value; conn.pending.delete(first); }
         if (v.rewrite && !conn.saidRewrite) { conn.saidRewrite = true; log.log?.(`[cdp-mediator] ${g.browserKey || '?'} on ${g.profileId || '?'}: its creates open in windows of their own (Target.createTarget rewritten newWindow:true, focus:false — a CDP reply carries Chrome's shape, so this line is where it is said)`); } // verify r2 ③
-        try { up.send(v.rewrite ? JSON.stringify({ ...msg, params: v.rewrite }) : String(data)); } catch (e) { conn.pending.delete(msg.id); try { sendOwn(JSON.stringify(M.refusal(msg.id, 'upstream_gone', e && e.message || 'send failed', v.pending.sessionId))); } catch { /* gone */ } }
+        try { up.send(v.rewrite ? JSON.stringify({ ...msg, params: v.rewrite }) : String(data)); flowUp.sent(); } catch (e) { conn.pending.delete(msg.id); try { sendOwn(JSON.stringify(M.refusal(msg.id, 'upstream_gone', e && e.message || 'send failed', v.pending.sessionId))); } catch { /* gone */ } }
       };
       const forwardAfterFence = (waited = false) => placeForward({ g, conn, ws, msg, sid, v, ct, checkTid, checkMethod, checkParams, credit, forwardNow, sendOwn, waited });   // B-f1b5: the place gate (below wire); r11867 R4: `waited` — on the login fence's chain
       const checkMethod = ct.wrapped ? (ct.innerMethod || msg.method) : msg.method;
@@ -501,32 +536,35 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
         const evUnknownFenced = Boolean(evSid && !evTid && typeof loginFence.hasActiveFillOnProfile === 'function' && loginFence.hasActiveFillOnProfile(g.profileId));
         // lane chrome-157 (round 32, 主开发 item 2): a fenced tab's events pass by the argued list alone (browser-mediation liveFillEventAllowed)
         const evLf = liveFillFor(g.profileId, evTid);
-        if ((evLf || evUnknownFenced) && !M.liveFillEventAllowed(ev, evTid)) {
+        const late = conn.late, infoTid = late && ev.params && ev.params.targetInfo ? String(ev.params.targetInfo.targetId || '') : '';
+        const evLate = Boolean(late && (evTid ? late.tabs.has(evTid) : evSid));   // (fenceLate)
+        if ((evLf || evUnknownFenced || evLate) && !M.liveFillEventAllowed(ev, evTid)) {
           g.dropped = (g.dropped || 0) + 1;
           return;
         }
-        if (evLf) ev = maskShownNav(g.profileId, evTid, ev, evLf);
+        if (evLate || (infoTid && late.tabs.has(infoTid))) ev = M.lateEvent(ev); else if (evLf) ev = maskShownNav(g.profileId, evTid, ev, evLf);
         if (ev.method === 'Target.receivedMessageFromTarget' && ev.params && typeof ev.params.message === 'string') {
           const innerSid = ev.params.sessionId ? String(ev.params.sessionId) : null;
           const innerTid = innerSid && g.scope ? g.scope.sessions.get(innerSid) || null : (ev.params.targetId ? String(ev.params.targetId) : null);
           const innerUnknownFenced = Boolean(!innerTid && typeof loginFence.hasActiveFillOnProfile === 'function' && loginFence.hasActiveFillOnProfile(g.profileId));
           const innerLf = liveFillFor(g.profileId, innerTid);
-          if (innerLf || innerUnknownFenced) {
+          const innerLate = Boolean(late && (!innerTid || late.tabs.has(innerTid)));
+          if (innerLf || innerUnknownFenced || innerLate) {
             let inner = null;
             try { inner = JSON.parse(ev.params.message); } catch { inner = null; }
             if (!inner || inner.id != null || !M.liveFillEventAllowed(inner, innerTid)) { g.dropped = (g.dropped || 0) + 1; return; }
-            const masked = innerLf ? maskShownNav(g.profileId, innerTid, inner, innerLf) : inner;
+            const masked = innerLate ? M.lateEvent(inner) : innerLf ? maskShownNav(g.profileId, innerTid, inner, innerLf) : inner;
             if (masked !== inner) ev = { ...ev, params: { ...ev.params, message: JSON.stringify(masked) } };
           }
         }
         if (ev.method === 'Tracing.dataCollected') {
-          if (conn.traceTainted || (typeof loginFence.hasActiveFillOnProfile === 'function' && loginFence.hasActiveFillOnProfile(g.profileId))) {
+          if (conn.traceTainted || late || (typeof loginFence.hasActiveFillOnProfile === 'function' && loginFence.hasActiveFillOnProfile(g.profileId))) {
             conn.traceTainted = true;
             g.dropped = (g.dropped || 0) + 1;
             return;
           }
         } else if (ev.method === 'Tracing.tracingComplete') {
-          const wasTainted = Boolean(conn.traceTainted || (typeof loginFence.hasActiveFillOnProfile === 'function' && loginFence.hasActiveFillOnProfile(g.profileId)));
+          const wasTainted = Boolean(conn.traceTainted || late || (typeof loginFence.hasActiveFillOnProfile === 'function' && loginFence.hasActiveFillOnProfile(g.profileId)));
           conn.tracingActive = false;
           conn.traceTainted = false;
           if (wasTainted && ev.params && ev.params.stream) {
@@ -591,7 +629,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
           const curEpoch = epochFor(g.profileId, rTid);
           const epochMoved = pend.fillEpoch !== undefined && curEpoch !== pend.fillEpoch;
           const lfNow = liveFillFor(g.profileId, rTid);
-          const unknownWhileFenced = Boolean(pend.unknownSession && !lfNow && typeof loginFence.hasActiveFillOnProfile === 'function' && loginFence.hasActiveFillOnProfile(g.profileId));
+          const unknownWhileFenced = Boolean(pend.unknownSession && !lfNow && (conn.late || (typeof loginFence.hasActiveFillOnProfile === 'function' && loginFence.hasActiveFillOnProfile(g.profileId))));
           if (pend.wrapped && (lfNow || epochMoved || unknownWhileFenced)) {
             g.refusals = (g.refusals || 0) + 1;
             try { for (const ev of out.emit) sendClient(JSON.stringify(ev)); sendOwn(JSON.stringify(M.refusal(msg.id, M.CDP_REFUSAL_CODE, M.ALWAYS_REFUSED_WHY['Target.sendMessageToTarget'] || 'Target.sendMessageToTarget is refused — use flat sessions', pend.sessionId))); } catch { /* gone */ }
@@ -607,8 +645,9 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
             }
           }
           // lane chrome-157 (round 32, Q3): a fenced tab's frame tree, title and location are answered with the fill's, never the document's
-          if (lfNow && !msg.error) {   // (asked for every method, whatever the table of large replies says: it looks at the body of the methods it rewrites alone)
-            const fr = M.fencedReadResult(pend.method, pend.params || null, msg, lfNow.urlAtFill || '');
+          const filledAt = lfNow ? lfNow.urlAtFill || '' : conn.late ? pend.filledAt : null;   // row B-54e3: asked while filled, read late
+          if (filledAt != null && !msg.error) {   // (asked for every method, whatever the table of large replies says: it looks at the body of the methods it rewrites alone)
+            const fr = M.fencedReadResult(pend.method, pend.params || null, msg, filledAt);
             if (fr && out.reply && typeof out.reply === 'object') out.reply = { ...out.reply, result: fr };
           }
           if (pend.method === 'Network.getRequestPostData' || pend.method === 'Fetch.getRequestPostData') {
@@ -1040,14 +1079,14 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
       if (to && !quiet) {
         if (begun) { if (!(to.toldBegin instanceof Set)) to.toldBegin = new Set(); to.toldBegin.add(r.told); }
         to.windowTold = { why: r.told, at: now() };
-        for (const fn of toldListeners) { try { fn({ profileId: pid, browserKey: to.browserKey, why: r.told }); } catch (e) { log.warn?.(`[cdp-mediator] a told listener threw — ${e && e.message}`); } }
+        tell({ profileId: pid, browserKey: to.browserKey, why: r.told });
         log.log?.(`[cdp-mediator] ${to.browserKey} on ${pid}: told — ${r.told}`);
       }
     }
     if (act.kind === 'set' && g && act.behavior !== 'default' && r.forward) g.toldBegin = null;
     if (w.timer) { clearTimeout(w.timer); w.timer = null; }
     if (r.state && r.state.phase === 'open') {
-      w.timer = setTimeout(() => { const x = windows.get(pid); if (x) { x.timer = null; stepWindow(pid, { kind: 'bound', now: now() }); } }, Math.max(0, Number(r.state.deadline) - now()) + 5);
+      w.timer = setTimeout(() => { const x = windows.get(pid); if (x) { x.timer = null; stepWindow(pid, { kind: 'bound', now: now(), unread: !!(x.conn && x.conn.flow && x.conn.flow.facts().paused) }); } }, Math.max(0, Number(r.state.deadline) - now()) + 5);
       if (w.timer.unref) w.timer.unref();
     }
     if (r.putBack) {
@@ -1100,8 +1139,15 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
     g.upstream = upstream ? String(upstream) : null;
     if (was && was !== g.upstream) { stepWindow(g.profileId, { kind: 'repoint' }); closeConns(g, 1012, g.upstream ? 'browser_restarting' : 'browser_stopped'); }   // (lane chrome-157: a restarted / stopped browser's setting died with it — no stale window)
   }
+  /** A connection's browser side ends with it. One that was PAUSED is cut: a socket nobody reads never finishes the closing handshake
+   *  (the browser would hold what it had for this client half a minute more). A client that rested is read on, for its own handshake. */
+  function endUpstream(c) {
+    const up = c.up, paused = c.flow.end();
+    if (c.flowUp.end()) { try { c.ws.resume(); } catch { /* gone */ } }
+    try { if (up.readyState === WebSocket.OPEN || up.readyState === WebSocket.CONNECTING) { if (paused) up.terminate(); else up.close(); } } catch { /* gone */ }
+  }
   function closeConns(g, code, reason) {
-    for (const c of [...g.conns]) { g.conns.delete(c); try { c.ws.close(code, reason); } catch { /* gone */ } try { c.up.close(); } catch { /* gone */ } }
+    for (const c of [...g.conns]) { g.conns.delete(c); try { c.ws.close(code, reason); } catch { /* gone */ } endUpstream(c); }
     // a client still PARKED on its upstream's open: that upstream is terminated and the client answered 503 by name (verify r3 M3)
     for (const pk of [...g.pendingUps]) { g.pendingUps.delete(pk); pk.why = pk.why || REFUSE_TEXT[reason] || REFUSE_TEXT.lease_gone; try { pk.up.terminate(); } catch { /* gone */ } }
   }

@@ -169,6 +169,10 @@
    "ender": "endDaemonsAndWait",
    "start": "dmReal = new DeviceManager({ dataDir, bundlePath: path.join(REPO, 'data/bin/vibespace-agentd.js'), version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });"
   },
+  "scripts/test-browser-slow-reader.mjs": {
+   "kind": "not-a-start",
+   "why": "its DeviceManager is handed a stand-in's stream over the loopback (transport kind 'stream', getStream): the far side is this suite's own server speaking agentd's tcp-connect lines, no agent is started"
+  },
   "scripts/test-ci-gate-reaper.mjs": {
    "kind": "not-a-start",
    "why": "its root-handed starts are stand-ins: sleep processes the suite starts and judges over a table of their own linked entries (section 9e, lines 1061 and 1087), never the agent"

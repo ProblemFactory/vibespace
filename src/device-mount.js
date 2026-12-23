@@ -15,6 +15,7 @@ const { spawn } = require('child_process');
 const { serviceEnv, RCLONE_ENV_KEEP } = require('./agent-env.js');
 const { rcloneMountArgs } = require('./mount-argv.js');   // THE mount argv — the hub's builder (lane mount-argv-dir-cache)
 const { deviceCacheVerdict, NETWORK_FS_MAGIC } = require('./vfs-cache-place.js');   // lane vfs-cache-local: the device twin's cache verdict
+const SLOW = require('./slow-reader.js');   // row B-54e3: the bridge takes no more from the device while rclone's side is full
 const PI = require('./proc-identity.js');   // B-1ea6: a stale mount daemon is signalled only as the process the scan proved
 
 // B-35e3 (2.369.202): a file rewritten IN PLACE on the device keeps its size
@@ -398,12 +399,14 @@ async function deviceFolderMount({ device, machineId = null, remotePath, mountpo
     let fwd;
     try { fwd = await device.tcpForward(devicePort); }
     catch { try { sock.destroy(); } catch {} return; }
-    fwd.onData = (b) => { try { sock.write(b); } catch {} };
     let gone = false;   // the agent ended it (a refused caller): what the caller still sends goes nowhere, never into a channel nobody reads
+    // no end by time: a program that reads a mounted file at its own pace is ordinary, and a mount that lost its read is a stuck folder
+    fwd.onData = SLOW.toSocket(fwd, sock);
     fwd.onClose = () => { gone = true; try { sock.end(); } catch {} };
     sock.off('data', onEarly);
-    for (const d of early) fwd.write(d);
-    sock.on('data', (d) => { if (gone) return; sawGet(d); fwd.write(d); });
+    const up = SLOW.fromSocket(fwd, sock);
+    for (const d of early) up(d);
+    sock.on('data', (d) => { if (gone) return; sawGet(d); up(d); });
     sock.on('close', () => { try { fwd.close(); } catch {} });
   });
   bridge.on('error', () => {});

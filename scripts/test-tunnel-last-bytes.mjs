@@ -368,7 +368,7 @@ try {
     ok(good(g), 'the same agent serves the next link', seen(g));
 
     part('⑦ A WRITE AFTER THE FAR END CLOSED');
-    const RAW = M.load(CREL, anchored(csrc, '!conn.sessions.has(chan) || conn.mux.data(chan,', 'conn.mux.data(chan,', CREL), 'hub-writes-on').DeviceManager, raw = await linkTo(dNow, RAW, 'raw');
+    const RAW = M.load(CREL, anchored(csrc, 'gone || conn.mux.data(chan,', 'conn.mux.data(chan,', CREL), 'hub-writes-on').DeviceManager, raw = await linkTo(dNow, RAW, 'raw');
     const wr = async (l) => { const x = await letGo(await serverReply(l)); const said1 = x.f.write(TAIL); return { said: said1, made: l.conn.mux._sendWin.has(x.chan) }; };
     const w1 = await wr(again), w2 = await wr(raw);
     ok(w1.said === true && !w1.made && w2.made, 'it is dropped, and the channel\'s send state is not made anew (RED: a window nobody would grant again)', { w1, w2 });

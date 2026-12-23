@@ -540,6 +540,20 @@ console.log('— ⑥c on a profile a person shares with agents a lease never act
     ok(!!fire && notices.length === 1 && notices[0].id === 'sess-w' && notices[0].n.kind === 'browser-download-folder' && gateOf(SS.NOTICE_KINDS.includes('browser-download-folder')) && rendered === '<system-reminder>\n' + text + '\n</system-reminder>' && verdictOf(/The person took over the "Team" browser/.test(rendered)),
       '⑥e S5: the handback module takes the keeper\'s download-folder words and queues ONE free notice for the conversation that holds that browser key — session-status renders it at its next turn (the takeover of ANY window, the bound, the ceiling, its connection ending, a download with no folder lent all take this road)', JSON.stringify(notices).slice(0, 300));
     hb.shutdown();
+    // row B-54e3 (主开发 r15625 (b)): the same road for a client that read nothing and lost its connection — the words, whole
+    let end = null; const got = [];
+    const hb2 = H.create({ keeper: { ...fakeKeeper, onClientEnded: (fn) => { end = fn; return () => { end = null; }; } }, activeSessions: new Map([['sess-w', { _browserKey: 'bk-0000000w', name: 'w' }]]), notice: (id, s0, n) => got.push({ id, n }), log: { log() { }, warn() { } } });
+    hb2.install();
+    const own = M.slowClientText({ quietMs: 600000, held: 9437184, label: 'Team' });
+    if (end) { end({ profileId: 'bp-0000000w', browserKey: 'bk-0000000w', sessionId: null, text: own }); end({ profileId: 'bp-0000000w', browserKey: 'bk-0000000x', sessionId: null, text: own }); }
+    ok(got.length === 1 && got[0].id === 'sess-w' && got[0].n.kind === 'browser-client-ended' && SS.SessionStatusManager.renderNotice(got[0].n) === '<system-reminder>\n' + own + '\n</system-reminder>',
+      '⑥e B-54e3: an ended client is told to the conversation that holds that browser key, by ONE free notice at its next turn; a key no conversation holds is told to nobody', JSON.stringify(got).slice(0, 300));
+    ok(own === 'Your connection to the "Team" browser was ended: the program on it had taken nothing from VibeSpace for 10 minutes while 9.4 MB of the browser\'s answers and events waited for it. The browser itself was not touched. Your next command connects again; what had waited is gone, so ask again for what you still need, and let a script of yours read its connection while it waits.'
+      && M.slowClientText({ quietMs: 600000, held: 9437184, own: false }).startsWith('A connection to this browser was ended: the program that opened it had taken nothing from VibeSpace for 10 minutes while 9.4 MB of the browser\'s answers and events waited for it. The browser itself was not touched. If it was yours: your next command connects again;')
+      && M.slowClientText({ quietMs: 600000, held: 268435456, own: false, label: 'L'.repeat(200) }).length <= 600,
+      '⑥e B-54e3: its words say what ended and why, that the browser was not touched and what to do next; where the hub cannot name whose client it was they say so; the longest fits the notice whole', own);
+    hb2.shutdown();
+    ok(end === null, '⑥e B-54e3: a shut-down module hears no more');
   }
   // ── the re-run's last list (主开发 22:51Z, F1–F8) ──
   const WS3 = createRequire(import.meta.url)('ws');
@@ -1140,11 +1154,17 @@ BORN.arm(() => fs.rmSync(ROOT, { recursive: true, force: true }));   // on every
       let tell = null;
       const tellingMed = Object.assign(Object.create(null), med2, { onTold: (fn) => { tell = fn; return () => { tell = null; }; } });
       const DATA6 = path.join(ROOT, 'data6'); fs.rmSync(DATA6, { recursive: true, force: true }); fs.cpSync(DATA, DATA6, { recursive: true });
+      // row B-54e3: a job of A's conversation holds a lease of its own there, under the same session id, and stands first in the store
+      const STORE6 = path.join(DATA6, 'browser-profiles.json'), doc6 = JSON.parse(fs.readFileSync(STORE6, 'utf8')), JOB = KEY_A + '.1'; doc6.leases.unshift({ ...doc6.leases.find((l) => l.profileId === team.id && l.browserKey === KEY_A), browserKey: JOB }); fs.writeFileSync(STORE6, JSON.stringify(doc6));
       const keeper6 = mkKeeper(DATA6, tellingMed);
       const heard6 = []; keeper6.onDownloadFolder((ev) => heard6.push(ev));
       if (tell) tell({ profileId: team.id, browserKey: KEY_A, why: 'the person took over' });
       ok(!!tell && heard6.length === 1 && heard6[0].browserKey === KEY_A && heard6[0].text === M.windowToldText('the person took over', { label: 'Team' }) && verdictOf(/"Team" browser/.test(heard6[0].text)),
         '④ S5 the keeper subscribes to the mediator\'s told and words it with the profile\'s label for its listeners (browser-handback.js queues the notice)', JSON.stringify(heard6).slice(0, 300));
+      const ended6 = []; keeper6.onClientEnded((ev) => ended6.push(ev));
+      if (tell) for (const browserKey of [KEY_A, JOB, KEY_C]) tell({ profileId: team.id, browserKey, why: M.SLOW_CLIENT_TOLD, quietMs: 600000, held: 9437184 });
+      ok(heard6.length === 1 && ended6.map((e) => `${e.browserKey} ${e.sessionId}`).join() === `${KEY_A} sess-a,${JOB} sess-a` && ended6[0].text === M.slowClientText({ quietMs: 600000, held: 9437184, label: 'Team' }),
+        '④ B-54e3: a client the mediator ended is worded for ITS conversation alone, a job\'s by the job\'s own lease (never for the other holder of that browser, nor for a key that holds none), beside the folder words, not among them', JSON.stringify({ ended6, folder: heard6.length }).slice(0, 400));
       keeper6.shutdown();
     }
     // the .401 read (L2b): where no mediator stands there is no fence, and the product SAYS so — (1) a hub with no proxy words the

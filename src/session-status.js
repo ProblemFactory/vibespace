@@ -377,6 +377,8 @@ class SessionStatusManager {
     // retry loop that is told the same thing every 30 s made ~90 writes and broadcasts an hour for one pending line)
     if (ONE_STATE_KINDS.has(n.kind) && rec.pendingNotices.some((x) => x && x.kind === n.kind && String(x.text || '') === String(n.text || ''))) return rec.pendingNotices.length;
     if (replaceKind || ONE_STATE_KINDS.has(n.kind)) rec.pendingNotices = rec.pendingNotices.filter((x) => !(x && x.kind === n.kind));
+    // row B-54e3: …or ONE state OF A THING it names (`about`: a browser whose client ended): two browsers are two notices
+    if (n.about) rec.pendingNotices = rec.pendingNotices.filter((x) => !(x && x.kind === n.kind && x.about === n.about));
     // BOUNDED: a producer that fires faster than the user types must not grow
     // the record without limit; the newest notices are the ones that describe
     // the present, so the oldest go first.
@@ -470,6 +472,8 @@ const NOTICE_RENDERERS = Object.freeze({
   // lane chrome-157 (the closure list S2 / S5): THE WINDOW's words — the agent's download folder in a shared browser was put back (the
   // bound, the ceiling, a takeover, its connection ended) or a download of its tab went to the person's own place; free, at its next turn
   'browser-download-folder': (n) => '<system-reminder>\n' + String((n && n.text) || '').slice(0, 600) + '\n</system-reminder>',
+  // row B-54e3 (主开发 r15625 (b)): the agent's connection to a browser was ended — its program had read nothing for the whole bound
+  'browser-client-ended': (n) => '<system-reminder>\n' + String((n && n.text) || '').slice(0, 600) + '\n</system-reminder>',
   // lane hooks-create (2026-10-01): the registration that CREATED the hook file reached a session that started without
   // it — ONE free next-turn note (src/hooks-late.js); agent-routes drops it unread in any OTHER process (a resume)
   'hooks-late': (n) => require('./hooks-late').renderHooksLateNotice(n),

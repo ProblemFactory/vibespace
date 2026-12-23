@@ -2574,6 +2574,12 @@ digest, broadcast, status or lease view; the digest carries `mediation:
 {available, port, grants}` (counts only) and every profile / lease view
 carries `mediated`.
 
+**A client that stops reading** (row B-54e3): the hub takes from the browser no
+faster than the client reads (8 MiB and one message held at most, and the same of
+what the client sends). One that takes nothing for ten minutes while bytes wait
+for it loses ITS connection (1008 `client_read_nothing`), never the browser nor another client; its conversation is
+told once, for free, at its next turn. ⇒ kb-file-structure `src/slow-reader.js`
+
 **The lifecycle.** A grant is minted once per lease for the process's life;
 `start` re-points every grant on the profile (live connections close 1012
 `browser_restarting`, the SAME url reconnects), `stop` nulls it (503

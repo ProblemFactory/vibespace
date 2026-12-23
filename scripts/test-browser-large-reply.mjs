@@ -173,7 +173,7 @@ console.log('③ each row of the table');
   const through = (x) => JSON.stringify(x).includes(MARK), gone = { listing: redAll.listing, contexts: redAll.contexts, posted: redAll.posted.map(through), fenced: [red.title, red.at, red.frames].map(through) };
   ok(gone.listing && gone.contexts && gone.posted[0] && gone.fenced.join() === 'true,true,true', 'RED (a body that never opens): with no row the other tab, its context and the credential go through; a fenced tab\'s title, address and frames do even with the rows', gone);
   // the fence's own rewriting, with a third method in it that no row names
-  const BY_ROW = COPY.load(F_MED, anchored(src(F_MED), 'if (lfNow && !msg.error) {', "if (lfNow && (LARGE.rowOf(pend.method) || {}).when === 'fenced' && !msg.error) {", 'RED by the table'), 'fence-by-table'), rewrites = M.fencedReadResult;
+  const BY_ROW = COPY.load(F_MED, anchored(src(F_MED), 'if (filledAt != null && !msg.error) {', "if (filledAt != null && (LARGE.rowOf(pend.method) || {}).when === 'fenced' && !msg.error) {", 'RED by the table'), 'fence-by-table'), rewrites = M.fencedReadResult;
   const asked = async (Mod, largePast) => { const L = await lease(Mod, { largePast, loginFence: fenced }), said = (await L.call(THIRD, {}, await L.attach())).said; L.end(); return said && said.result ? said.result.postData : said; };
   M.fencedReadResult = (method, params, reply, at) => (method === THIRD ? { ...reply.result, postData: 'closed' } : rewrites(method, params, reply, at));
   let third; try { third = { large: await asked(MED, 200), small: await asked(MED, Infinity), red: [await asked(BY_ROW, 200), await asked(BY_ROW, Infinity)] }; } finally { M.fencedReadResult = rewrites; }

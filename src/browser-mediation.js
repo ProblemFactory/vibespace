@@ -492,7 +492,8 @@ function wholeProfileVerdict(msg, scope, { road = MEDIATED_MODE } = {}) {
  *            the folder is fixed at the begin, so the put-back then harms no download); `pending` = a set came after the last begin
  *            (one more expectation, once)
  *          · {phase:'closing', owner, n, ordered, then} — the put-back on its way (`ordered`: on the owner's own setting channel)
- *          · {phase:'lapsed', owner, n} — the bound passed with no download begun; ends at the owner's next set, its end, a repoint
+ *          · {phase:'lapsed', owner, n, unseen?} — the bound passed with no download begun; ends at the owner's next set, its end, a
+ *            repoint. `unseen` (row B-54e3): the owner's connection was not being read as the bound passed ({kind:'bound', unread})
  *   act:   {kind:'set', by, behavior, now, paused, boundMs} · {kind:'begin', own, guid, now} (own = a frame of the window's lease) ·
  *          {kind:'end', guid} · {kind:'bound', now} · {kind:'takeover'} · {kind:'leaseEnd', key} · {kind:'connGone', key} (the
  *          SETTING connection — the window lives with it) · {kind:'putBackDone', n} · {kind:'putBackLost', n} (the ordered put-back's
@@ -513,6 +514,10 @@ const NO_WINDOW_TOLD = 'a download your tab began while no download folder of yo
 const OTHER_WINDOW_TOLD = "a download your tab began while another conversation's download folder was lent";
 const PLACE_UNKNOWN_TOLD = 'a download your tab began while this profile\'s download folder was being put back';
 const OWN_CONTEXT_TOLD = 'a download your tab began in a browser context of your own';
+// row B-54e3: the connection of the window's owner rested (its client did not read) as the bound passed: the browser's word of a download
+// was not read, so nothing is said of one; a begin read afterwards has a place the hub cannot name
+const UNSEEN_WHY = 'its connection to the browser was not being read, so how its download stood could not be seen';
+const UNSEEN_BEGIN_TOLD = 'a download your tab began while your connection to the browser was not being read';
 function windowStep(state, act) {
   const st = state || null;
   const out = { state: st, forward: false, refuse: null, putBack: null, admit: null, told: null };
@@ -520,6 +525,7 @@ function windowStep(state, act) {
   const OPEN = !!(st && st.phase === 'open');
   const secs = (ms) => `${Math.round((Number(ms) || WINDOW_BOUND_MS) / 100) / 10} s`;
   const close = (why, { ordered = false, then = null, told = null } = {}) => ({ ...out, state: { phase: 'closing', owner: st.owner, n: st.n, ordered: !!ordered, then }, putBack: why, told });
+  const after = () => (st.then ? { phase: 'lapsed', owner: st.owner, n: st.n, ...(st.then === 'unseen' ? { unseen: true } : {}) } : null);   // what a put-back leaves
   switch (a.kind) {
     case 'set': {
       if (a.behavior === 'default') {
@@ -543,7 +549,7 @@ function windowStep(state, act) {
       if (a.ownContext) return { ...out, told: OWN_CONTEXT_TOLD, toldTo: 'actor' };   // F5: its own context's folder, never the person's profile's — the window is not about it
       if (st && a.by && st.owner !== a.by) return { ...out, told: st.phase === 'open' ? OTHER_WINDOW_TOLD : st.phase === 'closing' ? PLACE_UNKNOWN_TOLD : NO_WINDOW_TOLD, toldTo: 'actor' };   // F4: ANOTHER conversation's own download — told the true thing
       if (OPEN) return st.began.includes(a.guid) ? out : { ...out, state: { ...st, began: [...st.began, a.guid], deadline: (Number(a.now) || 0) + (Number(st.bound) || WINDOW_BOUND_MS), pending: false }, admit: a.guid };
-      return { ...out, told: st && st.phase === 'closing' ? PLACE_UNKNOWN_TOLD : NO_WINDOW_TOLD, toldTo: 'actor' };   // S2 (b) + S4: ONE rule — never canceled; F5: the place said only where it is known
+      return { ...out, told: st && st.phase === 'closing' ? PLACE_UNKNOWN_TOLD : st && st.unseen ? UNSEEN_BEGIN_TOLD : NO_WINDOW_TOLD, toldTo: 'actor' };   // S2 (b) + S4: ONE rule — never canceled; F5: the place said only where it is known
     }
     case 'end': {
       if (!OPEN || !st.began.includes(a.guid)) return out;
@@ -554,6 +560,7 @@ function windowStep(state, act) {
     }
     case 'bound':
       if (!OPEN || Number(a.now) < Number(st.deadline)) return out;
+      if (a.unread) return close(UNSEEN_WHY, { ordered: !!a.ordered, then: 'unseen', told: UNSEEN_WHY });   // row B-54e3
       if (!st.began.length) { const why = `no download of its tab began within ${secs(st.bound)} of its set`; return close(why, { ordered: !!a.ordered, then: 'lapsed', told: why }); }
       { const why = `its download ran past ${secs(st.bound)} — the file still lands in its own folder (fixed when it began)`; return close(why, { ordered: !!a.ordered, told: why }); }   // S1: the ceiling
     case 'takeover':
@@ -564,7 +571,7 @@ function windowStep(state, act) {
       if (st && st.phase === 'closing' && st.n === a.n && a.own) {   // B-0645 (2): the hub's OWN put-back unanswered — sent again, a bounded number of times
         const tries = Number(st.tries) || 1;
         if (tries < WINDOW_PUTBACK_TRIES) return { ...out, state: { ...st, ordered: false, tries: tries + 1 }, putBack: `its put-back was not answered — sent again (${tries + 1} of ${WINDOW_PUTBACK_TRIES})` };
-        return { ...out, state: st.then === 'lapsed' ? { phase: 'lapsed', owner: st.owner, n: st.n } : null, lost: true };   // given up: the journal says so; the window ends as one unanswered put-back always ended it
+        return { ...out, state: after(), lost: true };   // given up: the journal says so; the window ends as one unanswered put-back always ended it
       }
       if (st && st.phase === 'closing' && st.ordered && st.n === a.n && !a.own) return { ...out, state: { ...st, ordered: false }, putBack: 'its put-back was not answered' };
       return out;
@@ -580,7 +587,7 @@ function windowStep(state, act) {
     case 'putBackDone':   // B-0645 (1): `via` = which put-back answered — the hub's own always ends it; the ORDERED one only while it is still the one
       // out (after putBackLost the hub's own is on its way: a late ordered answer must not end the window under it — a new set would
       // be admitted and the hub's put-back land on it)
-      if (st && st.phase === 'closing' && st.n === a.n && (a.via !== 'ordered' || st.ordered)) return { ...out, state: st.then === 'lapsed' ? { phase: 'lapsed', owner: st.owner, n: st.n } : null };
+      if (st && st.phase === 'closing' && st.n === a.n && (a.via !== 'ordered' || st.ordered)) return { ...out, state: after() };
       return out;
     case 'repoint':
       return { ...out, state: null };
@@ -592,6 +599,32 @@ function windowStep(state, act) {
       return out;
   }
 }
+/** row B-54e3 (主开发 r15625 (b)): A CLIENT THAT TOOK NOTHING for the whole bound while bytes waited for it lost its connection to the
+ *  browser. The journal's half and the agent's: numbers and the profile's label alone, never a byte of what waited. `own`: the hub knows
+ *  whose connection it was (its proxy); false = one that was dialed past the proxy, so every conversation on that road is told. */
+const SLOW_CLIENT_TOLD = 'its client read nothing';
+const heldWords = (n) => `${(Math.max(0, Number(n) || 0) / 1e6).toFixed(1)} MB`;
+const quietWords = (ms) => { const n = Math.max(0, Number(ms) || 0); return n >= 120000 ? `${Math.round(n / 60000)} minutes` : `${Math.round(n / 1000)} seconds`; };
+const slowClientJournal = ({ quietMs, held } = {}) => `a client's connection was ended: it had taken nothing from the hub for ${quietWords(quietMs)} while ${heldWords(held)} waited for it (the browser and its other clients go on; its next command connects again)`;
+function slowClientText({ quietMs, held, label = null, own = true } = {}) {
+  const lab = label ? Array.from(String(label)).slice(0, 80).join('') : '', where = lab ? `the "${lab}" browser` : 'this browser';
+  return `${own ? `Your connection to ${where} was ended: the program on it` : `A connection to ${where} was ended: the program that opened it`} had taken nothing from VibeSpace for ${quietWords(quietMs)} while ${heldWords(held)} of the browser's answers and events waited for it. The browser itself was not touched. ${own ? '' : 'If it was yours: '}${own ? 'Your' : 'your'} next command connects again; what had waited is gone, so ask again for what you still need, and let a script of yours read its connection while it waits.`;
+}
+
+/** AN EVENT READ LATE (row B-54e3): its connection rested while a login stood filled in its tab, and the fill may be gone by the time it
+ *  is read. Of an event the fence's list lets through, what names the tab's address names its site alone and its title nothing: the
+ *  hub can no longer ask whether that address showed the typed value. */
+const siteAlone = (url) => { try { const o = new URL(String(url)).origin; return o === 'null' ? '' : o; } catch { return ''; } };
+function lateEvent(ev) {
+  const p = (ev && ev.params) || {}, fr = ev && ev.method === 'Page.frameNavigated' ? p.frame : null, info = p.targetInfo;
+  if (fr && !fr.parentId) {
+    const frame = { ...fr, url: siteAlone(fr.url) }; delete frame.urlFragment;
+    if (frame.unreachableUrl) frame.unreachableUrl = siteAlone(fr.unreachableUrl);
+    return { ...ev, params: { ...p, frame } };
+  }
+  return info && typeof info === 'object' ? { ...ev, params: { ...p, targetInfo: { ...info, title: '', url: siteAlone(info.url) } } } : ev;
+}
+
 /** The words the lease is told (a free notice at its next turn) — one sentence per reason. */
 function windowToldText(why, { label = null } = {}) {
   const lab = label ? Array.from(String(label)).slice(0, 80).join('') : '';   // (the keeper hands the store's cleanLabel; never a split pair here)
@@ -604,6 +637,8 @@ function windowToldText(why, { label = null } = {}) {
   if (why === 'its connection ended') return `Your browser connection to ${where} ended, so your download folder there was put back to the person's own — set it again before your next download.`;
   if (why === OTHER_WINDOW_TOLD) return `A download your tab began in ${where} went to ANOTHER conversation's download folder — its download was in progress, so the profile's folder was lent to it. Run your download again in a moment (\`vibespace-browser download <selector> <path>\`).`;
   if (why === PLACE_UNKNOWN_TOLD) return `A download your tab began in ${where} started while the profile's download folder was being put back — VibeSpace cannot tell you where it went. Run \`vibespace-browser download <selector> <path>\` again.`;
+  if (why === UNSEEN_WHY) return `Your download folder in ${where} was put back to the person's own: your connection to the browser was not being read, so VibeSpace could not see how your download stood. If a file of yours is missing, run \`vibespace-browser download <selector> <path>\` again.`;
+  if (why === UNSEEN_BEGIN_TOLD) return `A download your tab began in ${where} was seen only once your connection to the browser was read again, and your download folder had been put back meanwhile — VibeSpace cannot tell you where it went. Run \`vibespace-browser download <selector> <path>\` again.`;
   if (why === OWN_CONTEXT_TOLD) return `A download your tab began in ${where} went where your own browser context saves downloads — VibeSpace lends folders only in the person's profile.`;
   return `Your download folder in ${where} was put back to the person's own.`;   // F7: an unknown reason is never echoed (a later reason could carry a site's string)
 }
@@ -1191,7 +1226,8 @@ module.exports = {
   TOKEN_RE, isToken, parseMediatedPath, mediatedBrowserUrl, mediatedHttpBase, versionAnswer, listAnswer,
   newScope, inScope, admissible, admitTarget, remember, RECENT_MAX, withhold, replayOnAdmit, // B-70af: the out-of-band admission's replay
   ALWAYS_REFUSED, TARGET_METHODS, CONTEXT_METHODS, PAUSED_METHODS, isPausedMethod, AUTO_ATTACH_PAUSE_WORDS, // identity verify r4: the browser-level pause refusal's words
-  UNREAD_VIEW_METHODS, UNREAD_VIEW_EVENTS, UNREAD_ALWAYS_METHODS, CENSUS, pausedVerdict, pausedWords, wholeProfileVerdict, placeVerdict, GEO_POSITION_METHODS, windowStep, windowToldText, NO_WINDOW_TOLD, OTHER_WINDOW_TOLD, PLACE_UNKNOWN_TOLD, OWN_CONTEXT_TOLD, isLeaseFrame, WINDOW_BOUND_MS, WINDOW_BUSY_TEXT, WINDOW_CLOSING_TEXT, UNCLASSIFIED_CODE, unclassifiedWords, METHOD_NAME_MAX, methodShaped, malformedWords, browserLabel, // verify r4: the paused fence is a CENSUS over the vendor's own method list (src/cdp-census.js)
+  SLOW_CLIENT_TOLD, slowClientJournal, slowClientText, lateEvent, // row B-54e3: a client that read nothing lost its connection
+  UNREAD_VIEW_METHODS, UNREAD_VIEW_EVENTS, UNREAD_ALWAYS_METHODS, CENSUS, pausedVerdict, pausedWords, wholeProfileVerdict, placeVerdict, GEO_POSITION_METHODS, windowStep, windowToldText, NO_WINDOW_TOLD, OTHER_WINDOW_TOLD, PLACE_UNKNOWN_TOLD, OWN_CONTEXT_TOLD, UNSEEN_BEGIN_TOLD, isLeaseFrame, WINDOW_BOUND_MS, WINDOW_BUSY_TEXT, WINDOW_CLOSING_TEXT, UNCLASSIFIED_CODE, unclassifiedWords, METHOD_NAME_MAX, methodShaped, malformedWords, browserLabel, // verify r4: the paused fence is a CENSUS over the vendor's own method list (src/cdp-census.js)
   interruptPlan, INTERRUPTED_CODE, // the owner's ruling (2026-09-27): a takeover interrupts what is in flight
   LIVE_FILL_CODE, LIVE_FILL_REFUSED_DOMAINS, LIVE_FILL_CLOSED_METHODS, LIVE_FILL_EVENTS_ALLOWED, liveFillEventAllowed, LIVE_FILL_ALLOWED_CLASSES, LIVE_FILL_VERB_METHODS, isAllowedVerbScript, fencedReadResult, liveFillCdpVerdict, // lane vault-login-chrome r3+r4+r5+r28: census-class CDP fence + dropped page read events while a vault secret stands filled in the tab
   CDP_REFUSAL_CODE, refusal, refusalCodeOf, judge, admitReply, filterEvent,
