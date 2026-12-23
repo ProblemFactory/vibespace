@@ -133,6 +133,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     const key = String((item && item.sessionKey) || '');
     // …and an asker that is no automation goes on with a program that still runs: where the start it met was refused beside one, it asks for itself
     if (inflight.has(key) && byKey !== true) return inflight.get(key).then((r) => (r && r.code === require('../resume-line.js').STILL_RUNS ? reopen(item, { by, accountId, judged }) : r));
+    // (only a caller with the mark comes this far: one that hands a judged mode WITHOUT it is answered in the line above, and would have to say `already` there)
     if (inflight.has(key)) return judged ? inflight.get(key).then((r) => (r && r.ok ? { ...r, already: true } : r)) : inflight.get(key);   // a key's resume that meets another's start did not start it: `already`, and no mode told
     const p = run(item || {}, by, accountId, judged, byKey === true).finally(() => inflight.delete(key));
     inflight.set(key, p);

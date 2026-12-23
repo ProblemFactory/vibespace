@@ -183,6 +183,8 @@ answer's `note` says so).
     opened with. A person can resume it.
   - `still_runs_there`: its program still runs on a paired machine, in a permission mode nobody has read. Nothing was started
     and nothing attached. A person can resume it from its window, and goes on with that program.
+  - A resume that waited in the line (`queued: true`) and was refused at its turn is not live afterwards, and nobody keeps the
+    reason. Asking again tries again, and answers with the reason if it is refused then.
   - `store_unread`: the conversation list, or the settings saved for it, did not answer. Ask again in a moment.
   - `resume_failed`: the start itself failed; the answer gives the reason (a signed-out account, no transcript here, …).
   - After each of these refusals a person can still resume it from its window.
