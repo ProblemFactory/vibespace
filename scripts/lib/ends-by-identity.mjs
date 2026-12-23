@@ -262,7 +262,8 @@ export function procIds(judge, { procRoot = '/proc', self = process.pid } = {}) 
 // THE LAW'S CLASS: process.kill(<a number>, <a signal but 0>) — a pid the suite read from a file, a listing, a port or a record.
 // NOT the class: a signal through a child handle the suite holds (`child.kill(…)`, or `process.kill(±child.pid, …)` where `child`
 // is bound in that file to a spawn / fork / execFile / exec call: the handle's own pid, unreaped while the handle has no exit),
-// an existence probe (signal 0), or the identity ends (endId / endIds / endChild here, scratch.mjs's rooted ends).
+// an existence probe (signal 0), the identity ends (endId / endIds / endChild here, scratch.mjs's rooted ends), or a process that
+// signals ITSELF: the first argument is exactly the words process.pid (主开发 r16016). Its own number is never another's.
 export const REAL_DRIVER_RE = new RegExp(["\\{[^}]*\\bDRIVER\\b[^}]*\\} from '\\./scratch\\.mjs'", 'VS_AGENT_BROWSER' + '_BIN', 'binary' + 'Resolver\\('].join('|'));
 const SPAWNED_RE = /\b(\w+)\s*=\s*(?:await\s+)?(?:[\w.]+\.)?(?:spawn|fork|execFile|exec)\s*\(/g;
 // r12296: the call read in its dotted spelling and in the bracket one (process['kill'](, none in any suite at its opening count)
@@ -283,9 +284,12 @@ function argsAt(t, i) {
   }
   return out;
 }
-/** The signal sites of one file's text: [{ text, cls: 'number' | 'handle' | 'group' }] — EVERY `process.kill(` whatever its shape (one
+/** The signal sites of one file's text: [{ text, cls: 'number' | 'handle' | 'group' | 'self' }] — EVERY `process.kill(` whatever its shape (one
  *  argument — SIGTERM by default — or a pid read inline through nested calls), and every started kill / pkill / killall / fuser. Not a
  *  site of the NUMBER class: the zero probe; the pid off a child handle bound in that file to a spawn / fork / execFile / exec ('handle').
+ *  主开发 r16016: 'self' is a pass, and the narrowest one: the first argument, as written, is process.pid and nothing else. A name that
+ *  was given it, process.ppid, or any expression around it stays a NUMBER; a minus before it is a GROUP. NOT SEEN: a file whose own
+ *  `process` is not node's, or that writes process.pid (no suite does either).
  *  主开发 r12299: «handle» is NO PASS any more — a kill call aimed at a handle's plain pid is a lack the law already names, and after the
  *  reap it is a bare number: a class of its own with a ratchet of its own (handleLawCensus, scripts/fixtures/handle-kill-debt.json); its
  *  passes are the handle's own kill method and endChild.
@@ -311,6 +315,7 @@ export function signalSites(text) {
     if (a.length >= 2 && a[1] === '0') continue;
     const first = String(a[0] || '').replace(/\s+/g, '');
     if (first.startsWith('-')) { out.push({ text: t.slice(m.index, m.index + 80), cls: 'group' }); continue; }   // r12296: a GROUP, never «handle»
+    if (a[0] === 'process.pid') { out.push({ text: t.slice(m.index, m.index + 80), cls: 'self' }); continue; }   // r16016: itself, exactly so written
     const h = /^(\w+)\.pid$/.exec(first);
     out.push({ text: t.slice(m.index, m.index + 80), cls: h && spawned.has(h[1]) ? 'handle' : 'number' });
   }
@@ -356,6 +361,15 @@ export const PLANTED = Object.freeze({
   ringCured: DOOR_IMPORT + "endId({ pid: rec.pid, starttime: rec.starttime }, 'SIGKILL');\ntry { process.kill(rec.pid, 0); } catch { }\n",
   outsideNew: "const pid = Number(fs.readFileSync(f, 'utf8'));\nprocess.kill(pid, 'SIGTERM');\n",
   outsideHandle: "const c = spawn('sleep', ['9']);\nprocess.kill(c.pid, 'SIGTERM');\nc.kill('SIGKILL');\n",
+  // r16016: a process that signals ITSELF, and what only looks like it (each a NUMBER, the last a GROUP)
+  selfPid: "process.kill(process.pid, 'SIGKILL');\nprocess.kill(process.pid);\nprocess['kill'](process.pid, sig);\n",
+  selfNot: Object.freeze({
+    'a name given process.pid': "const me = process.pid;\nprocess.kill(me, 'SIGKILL');\n",
+    'a number read from a file': "process.kill(Number(fs.readFileSync(f, 'utf8')), 'SIGKILL');\n",
+    'process.ppid': "process.kill(process.ppid, 'SIGTERM');\n",
+    'an expression around it': "process.kill(pid || process.pid, 'SIGTERM');\n",
+  }),
+  selfGroup: "process.kill(-process.pid, 'SIGKILL');\n",
   ringOneArg: DOOR_IMPORT + "process.kill(rec.pid);\n",                                                         // SIGTERM by default
   ringInline: DOOR_IMPORT + "process.kill(Number(fs.readFileSync(path.join(root, 'state', 'agentd.pid'), 'utf8')), 'SIGKILL');\n",
   ringTool: DOOR_IMPORT + "execFileSync('pkill', ['-KILL', '-f', root + '/'], { stdio: 'ignore' });\n",
