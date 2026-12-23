@@ -1654,8 +1654,8 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     }
     /** lane E verify r3 (F2): what an injection that did not finish says about its own progress — `{verb, partial,
      *  cancelled?, released}` for the caller's `did` and the audit line (a cancel, a TIMEOUT kill, a type xdotool gave up
-     *  on after it started), else null */
-    const cutOf = (r) => (r && (r.partial || r.cancelled) ? { verb, partial: true, ...(r.cancelled ? { cancelled: true } : {}), released: r.released || null } : null);
+     *  on after it started), else null (a cancel that came before anything was sent says `partial: false`: nothing to tell) */
+    const cutOf = (r) => (r && r.partial !== false && (r.partial || r.cancelled) ? { verb, partial: true, ...(r.cancelled ? { cancelled: true } : {}), released: r.released || null } : null);
     const cutLine = (cut) => (cut ? { partial: true, ...(cut.cancelled ? { cancelled: true } : {}), released: cut.released ? { ok: !!cut.released.ok, via: cut.released.via || null } : null } : {});
     /** lane E verify r2 (L5) / r3 (F1): an injection runs as the WINDOW's cancellable child — `call(signal)`, registered on
      *  the handle in the same tick as the re-check that precedes it; a cancelled one answers the re-check's refusal (the
@@ -1672,11 +1672,11 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
       const did = cutOf(r);
       try { stillHeld(rec, facts, verb); } catch (e) {
         audit({ ...who, verb, by: 'inject', ok: false, code: e.code, ...cutLine(did) });
-        e.did = did;
+        if (did) e.did = did;
         throw e;
       }
       audit({ ...who, verb, by: 'inject', ok: false, code: 'inject_failed', ...cutLine(did) });
-      throw namedError('inject_failed', `${verb} was cancelled part-way — part of it may already have landed`, { did });
+      throw namedError('inject_failed', did ? `${verb} was cancelled part-way — part of it may already have landed` : `${verb} was cancelled before it began — nothing was sent to the window`, did ? { did } : {});
     };
     /** lane E verify: the re-check that IMMEDIATELY precedes every act (no await between it and the call it guards) */
     const held = () => stillHeld(rec, facts, verb);

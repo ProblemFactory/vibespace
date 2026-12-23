@@ -714,7 +714,7 @@ else {
           const caps = await typeLate(asAgent(WT), 'ÉŽЖz', null);
           ok(gateOf(caps.r.ok) && verdictOf(caps.whole), `B-7baf: capitals off the map land as CAPITALS (${caps.echo})`, caps.r);
           // RED CONTROL: a copy that binds nothing first IS the release's road — every time a character is gone, every time it answers ok
-          const cutBind = anchored(fs.readFileSync(path.join(repo, 'src/window-targets.js'), 'utf8'), '  const job = await typist.open({ text: s, xenv, python, secret, signal });\n', "  const job = { ok: false, why: 'cut' };\n", 'test-window-targets §3 the binding cut');
+          const cutBind = anchored(fs.readFileSync(path.join(repo, 'src/window-targets.js'), 'utf8'), '  const job = await typist.open({ text: s, xenv, python, secret, signal, within: left() });\n', "  const job = { ok: false, why: 'cut', end: async () => {} };\n", 'test-window-targets §3 the binding cut');
           const WTcut = MUTW.load('src/window-targets.js', cutBind, 'b7baf-nobind');
           await atRest();   // a character still lent would be found on the map, and land
           const lost = [];
@@ -767,10 +767,10 @@ else {
           ok(gateOf(a1 && a1.ok) && n1 === 2 && n2 === 2 && gateOf(a2 && a2.bye) && verdictOf(n3 === 0), `B-7baf: a helper killed outright leaves its ${n2} keys lent, and the next one gives them back (${n3} left)`, { a1, a2, n: [n1, n2, n3] });
           ok(gateOf(a3 && a3.ok) && n4 === 2 && verdictOf(n5 === 0), `B-7baf: a helper whose hub is gone gives its keys back by itself (${n4} lent, ${n5} left)`, { a3, n: [n4, n5] });
           // …and THE PRODUCT's OWN ROAD (r16084 (3)): a vault value is being typed when its helper is killed outright (the first helper alone,
-          // through a stand-in interpreter that ends it by SIGKILL after 1 s): the fixed words, and no key of the value stays
+          // through a stand-in interpreter that ends it by SIGKILL after 3 s, the typing takes 6): the fixed words, and no key of the value stays
           const oncePy = path.join(dir, 'python-killed-once.sh');
-          fs.writeFileSync(oncePy, `#!/bin/sh\ncase "$1" in *window-typist-helper.py) if mkdir "${oncePy}.first" 2> /dev/null; then exec timeout -s KILL 1 python3 "$@"; fi ;; esac\nexec python3 "$@"\n`, { mode: 0o755 });
-          const cutFill = await typeLate((text) => WT.injectTypeStdin({ bins: { xdotool: probe.injection.bin }, xenv: bareX, text, focus: centre, delay: 500, python: oncePy }), five, null);
+          fs.writeFileSync(oncePy, `#!/bin/sh\ncase "$1" in *window-typist-helper.py) if mkdir "${oncePy}.first" 2> /dev/null; then exec timeout -s KILL 3 python3 "$@"; fi ;; esac\nexec python3 "$@"\n`, { mode: 0o755 });
+          const cutFill = await typeLate((text) => WT.injectTypeStdin({ bins: { xdotool: probe.injection.bin }, xenv: bareX, text, focus: centre, delay: 1000, python: oncePy }), five, null);
           const cutRest = await atRest();
           ok(gateOf(fs.existsSync(`${oncePy}.first`)) && !cutFill.r.ok && cutFill.r.partial === true && cutFill.r.why === 'the typing was stopped part-way — whatever it had pressed was released' && verdictOf(!!cutRest), `B-7baf: a vault value's helper is killed in the middle of its typing: refused in the fixed words, and every key of the value is blank again (${cutRest ? 'none lent' : 'STILL LENT'})`, cutFill.r);
           const map1 = await mapWhen((m) => JSON.stringify(m) === JSON.stringify(map0)), mapNow = map1 || await keymap();

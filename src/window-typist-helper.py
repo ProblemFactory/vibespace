@@ -99,8 +99,9 @@ def put(kc, k):
     x.XChangeKeyboardMapping(dpy, kc, 2 if k else 1, (L * 2)(k, k), 1)
 
 
-def mark():
-    v = [n for kc, (k, _) in sorted(mine.items()) for n in (kc, k)]
+def mark(pairs):
+    """What is lent, on the root window: (key, keysym) pairs; the next helper gives back each key that still holds its keysym."""
+    v = [n for pair in sorted(pairs) for n in pair]
     if v:
         c = (L * len(v))(*v)
         x.XChangeProperty(dpy, root, PROP, CARDINAL, 32, 0, C.cast(c, D), len(v))
@@ -126,7 +127,7 @@ def held(r):
 
 def adopt():
     """What a helper that was killed left on this display is ours to give back."""
-    global dirty
+    global dirty, last
     t, f, n, left, p = L(), I(), L(), L(), D()
     x.XGetWindowProperty(dpy, root, PROP, 0, 64, 0, CARDINAL, C.byref(t), C.byref(f), C.byref(n), C.byref(left), C.byref(p))
     if p.value and f.value == 32:
@@ -136,10 +137,11 @@ def adopt():
             if k and r.get(kc, (0,))[0] == k:
                 mine[kc] = (k, r[kc][:2])
                 dirty = True
+                last = time.monotonic()  # whoever was typed on it may be late too: it moves after the gap, as our own
     if p.value:
         x.XFree(p)
         if not mine:
-            grabbed(mark)  # what it names is ours no more (a viewer's table replaced the map): the note goes too
+            grabbed(lambda: mark([]))  # what it names is ours no more (a viewer's table replaced the map): the note goes too
 
 
 def blank():
@@ -149,7 +151,7 @@ def blank():
         for kc in held(rows()):
             put(kc, 0)
         mine.clear()
-        mark()
+        mark([])
 
     if mine:
         grabbed(go)
@@ -199,8 +201,7 @@ def bind(text, at, secret):
         keep = {kc: k for kc, k in h.items() if kc not in new and not (wipe and kc in stale)}
         ours = {**keep, **new}
         mine.clear()
-        mine.update({kc: (k, ()) for kc, k in ours.items()})
-        mark()  # before the first change: killed anywhere from here on, the next helper knows which keys to look at
+        mark(set(h.items()) | set(new.items()))  # before the first change, the old holders and the new: killed anywhere, the next helper knows
         for kc in h:
             if kc not in ours:
                 put(kc, 0)

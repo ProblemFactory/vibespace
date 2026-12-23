@@ -1481,7 +1481,7 @@ READ, not met by a person: a comparison of the tree with the vendor's changelog 
 
 **Why.** xdotool gives each such character one spare key for a quarter of its delay (3 ms at our 12) and blanks it. The window asks for the keyboard map only when it handles the press.
 
-**Fix.** src/window-typist.js binds the missing characters to empty keys BEFORE xdotool starts (13 at a time) and gives the keys back afterwards; the whole law, its bounds and what is left when the hub dies: kb-file-structure «THE KEYS A TYPED TEXT BORROWS».
+**Fix.** src/window-typist.js binds the missing characters to empty keys BEFORE xdotool starts (at most 13 at a time) and gives the keys back afterwards; the whole law, its bounds and what is left when the hub dies: kb-file-structure «THE KEYS A TYPED TEXT BORROWS».
 
 **Invariants.** Nothing is bound or blanked between two presses of one run. A key moves to another character only 150 ms after its last use. No key stays bound past its hold: 3 s after an agent's text, 1 s after a vault value (where one can stand longer is named in kb-file-structure). ok means sent, not read back, and the tool says so. Keys that went away under a text are refused by name, with the characters that went in, are in doubt, or were not sent.
 

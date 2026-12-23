@@ -590,6 +590,7 @@ console.log('lane e2c: launchModeVerdict beside the mode set');
   const acts = [];
   let geo = { ok: true, w: 2, h: 2 };
   let road = null;   // B-7baf: by which road the stand-in typing says it went (src/window-targets.js did.keys)
+  let cancel = null;   // …and a typing that was cancelled, before anything was sent or part-way
   const WIN0 = [{ id: 9, title: 'Sign-in', cls: 'app', x: 0, y: 0, w: 10, h: 10, mapped: true }];
   let wins = WIN0;
   const snap = { apps: [], nodes: [{ ref: '@e1', pid: 4343, path: [0], role: 'entry', name: 'Email', actions: [], editable: false, states: ['editable', 'focusable'], bounds: { x: 1, y: 1, w: 8, h: 4 } }], census: { nodes: 1 }, unreadable: [], truncated: false, budget: 400, callTimeoutMs: 1, ms: 1, nodesPerSec: 1 };   // editable by STATE, no EditableText (a web page's field): focused through the tree, then KEYS
@@ -600,7 +601,7 @@ console.log('lane e2c: launchModeVerdict beside the mode set');
     probeA11y: async () => ({ ok: true, apps: 1 }),
     runHelper: async () => ({ ok: true, apps: [{ pid: 4343, name: 'Sign-in', children: 1 }] }),
     focusNode: async () => { acts.push('focus'); return { ok: true, did: {} }; },
-    injectType: async () => { acts.push('type-keys'); return { ok: true, did: { verb: 'type', backend: 'xtest', ...(road ? { keys: road } : {}) }, ...(road === 'one-by-one' ? { note: 'one key at a time (a stand-in reason)' } : {}) }; },
+    injectType: async () => { acts.push('type-keys'); if (cancel) return { ok: false, code: 'inject_failed', why: 'a stand-in cancel', cancelled: true, partial: cancel === 'part-way' }; return { ok: true, did: { verb: 'type', backend: 'xtest', ...(road ? { keys: road } : {}) }, ...(road === 'one-by-one' ? { note: 'one key at a time (a stand-in reason)' } : {}) }; },
     injectKey: async () => { acts.push('key'); return { ok: true, did: { verb: 'key', backend: 'xtest' } }; },
     injectScroll: async () => { acts.push('scroll'); return { ok: true, did: { verb: 'scroll', direction: 'down', by: 3, backend: 'xtest' } }; },
   };
@@ -623,7 +624,9 @@ console.log('lane e2c: launchModeVerdict beside the mode set');
     geo = { ok: true, w: 1920, h: 1200 }; acts.length = 0;
     out.wide = await tryAct(E, f, { verb: 'type', text: 'abc' }); out.wideActs = acts.slice();
     road = 'one-by-one'; out.oneByOne = await tryAct(E, f, { verb: 'type', text: 'é' }); road = 'bound-first'; out.boundFirst = await tryAct(E, f, { verb: 'type', text: 'é' }); road = null;
-    await E.auditWritten(); out.typedLines = fs.readFileSync(E.auditFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.verb === 'type' && l.ok).map((l) => l.keys || null);
+    for (const when of ['before', 'part-way']) { cancel = when; try { await E.act(rec.id, f, { verb: 'type', text: 'é' }); out[when] = 'answered ok'; } catch (e) { out[when] = { code: e.code, why: e.message, did: e.did || null }; } } cancel = null;
+    await E.auditWritten(); const typed = fs.readFileSync(E.auditFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.verb === 'type');
+    out.typedLines = typed.filter((l) => l.ok).map((l) => l.keys || null); out.cutLines = typed.filter((l) => l.code === 'inject_failed').map((l) => !!l.partial);
     // the read of the cure: a window whose corner is LEFT OF / ABOVE a 2x2 display (a dialog wider than its parent, centred) — judged at
     // its VISIBLE corner + 20 px: refused; a window moved partly off the RIGHT of a display that holds it: keys and wheel as before
     wins = [{ id: 9, title: 'Sign-in', cls: 'app', x: -100, y: -100, w: 400, h: 300, mapped: true }]; geo = { ok: true, w: 2, h: 2 }; acts.length = 0;
@@ -642,6 +645,8 @@ console.log('lane e2c: launchModeVerdict beside the mode set');
   ok(gateOf(cur.wide) && cur.wide.ok === true && JSON.stringify(cur.wideActs) === '["type-keys"]', '…on a display that holds the window (1920x1200) the keys are typed as before', { wide: cur.wide, acts: cur.wideActs });
   ok(cur.oneByOne.ok && cur.oneByOne.did.keys === 'one-by-one' && cur.oneByOne.note === 'one key at a time (a stand-in reason)' && cur.boundFirst.did.keys === 'bound-first' && !('note' in cur.boundFirst) && !('keys' in cur.wide.did) && JSON.stringify(cur.typedLines) === '[null,"one-by-one","bound-first"]',
     'B-7baf: by which road characters off the keyboard map were typed reaches the agent (did.keys, and the note when they went one key at a time) and the audit line; a plain text says nothing of it', { oneByOne: cur.oneByOne, boundFirst: cur.boundFirst, wide: cur.wide, lines: cur.typedLines });
+  ok(cur.before.code === 'inject_failed' && /^type was cancelled before it began — nothing was sent/.test(cur.before.why) && cur.before.did === null && /cancelled part-way/.test(cur['part-way'].why) && cur['part-way'].did.partial === true && JSON.stringify(cur.cutLines) === '[false,true]',
+    'B-7baf: a typing cancelled while it waited for its turn says that nothing was sent (no partial, in the audit line neither); one cancelled part-way says so as before', { before: cur.before, partWay: cur['part-way'], lines: cur.cutLines });
   ok(gateOf(cur.neg) && cur.neg.code === 'outside_window' && JSON.stringify(cur.negActs) === '[]', '…a window whose corner is left of / above a 2x2 display is judged at its VISIBLE corner + 20 px: refused, no key sent (its raw corner would never be past the far edge)', { neg: cur.neg, acts: cur.negActs });
   ok(gateOf(cur.offKeys) && cur.offKeys.ok === true && gateOf(cur.offWheel) && cur.offWheel.ok === true && JSON.stringify(cur.offActs) === '["type-keys","scroll"]', '…a window moved partly off the RIGHT of a display that holds it (1920x1200, the window 1000x800): its keys and its wheel go as before — never a viewer blamed that never attached', { keys: cur.offKeys, wheel: cur.offWheel, acts: cur.offActs });
   const esrc = fs.readFileSync(path.join(REPO, 'src/server/window-targets-engine.js'), 'utf8');
