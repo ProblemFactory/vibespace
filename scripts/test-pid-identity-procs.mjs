@@ -455,6 +455,52 @@ const endDaemon = (B) => { E.endId(PI.identityFromToken(Number(B.born.childPid),
   const [rs, rh] = await Promise.all([shCase('sweep', births.none, relSweep), shCase('ssh', births.none, relSsh)]);
   ok(!rs.lived && !rh.lived, `CONTROL: the release's LEGACY rung signals the birth-less sleep in both shells (sweep ${JSON.stringify(rs.out)}, ssh ${JSON.stringify(rh.out)}) — RED`);
 }
+// ── WHAT A STOPPED HUB LEFT (scripts/lib/hub-ends.mjs, B-a2fc, 主开发 r16016): fifteen suites ended it by a pattern over a folder's name. Real
+// stand-ins: each is started through a short-lived starter, so nothing leads from it to this run — what a hub's hard stop makes of its agent
+{
+  const { hubEnds } = await import('./lib/hub-ends.mjs');
+  const { scratch } = await import('./scratch.mjs');
+  const W = scratch('hubends-wt'), H = scratch('hubends-home'), ELSE = scratch('hubends-else'), STATE = path.join(H, '.vibespace', 'agentd', 'state');
+  for (const d of [W, STATE, ELSE]) fs.mkdirSync(d, { recursive: true });
+  const born = [], prog = (dir, name) => { const f = path.join(dir, name + '.js'); fs.writeFileSync(f, 'setInterval(() => {}, 1000);\n'); return f; };
+  const START = "const c = require('child_process').spawn(process.execPath, [process.argv[1]], { detached: true, stdio: 'ignore', cwd: '/' }); c.unref(); process.stdout.write(String(c.pid));";
+  const start = (dir, name) => { const r = spawnSync(process.execPath, ['-e', START, prog(dir, name)], { encoding: 'utf8', timeout: 10000 }); const id = E.idOf(Number(r.stdout)); if (id) born.push(id); return id; };
+  const stands = (id) => PI.aliveIdentity(id) === true && PI.stateOf(id.pid) !== 'Z';
+  const record = (id) => fs.writeFileSync(path.join(STATE, 'agentd.birth'), JSON.stringify({ pid: id.pid, start: `l${id.starttime}`, boot: PI.bootToken() }));   // the agent's own record, in its own form
+  const row = () => { const rows = []; return { rows, chk: (n, c) => rows.push([c, n]) }; };
+  try {
+    const mine = start(ELSE, 'another-folder');
+    { // the agent of a hub the scene stopped, its record written over by the next hub's
+      const HUB = hubEnds([W, H]), first = start(H, 'agent-one'); record(first);
+      const held = HUB.before({ HOME: H }, 'the first stop'), next = start(H, 'agent-two'); record(next);
+      const r = row(), left = HUB.rest(r.chk);
+      ok(!!held && held.pid === first.pid && left.length === 0 && r.rows.length === 1 && r.rows[0][0] === true && !stands(first) && !stands(next), `hub-ends: the agent of a STOPPED hub, held before the stop, is ended by its number and start though the next hub's agent wrote over its record; the next one by the record that names it; the reading finds nothing and its one row is green (${r.rows.map((x) => x[1]).join(' · ')})`);
+    }
+    { // RED: the same scene, the hold forgotten — said by name, not signalled
+      const HUB = hubEnds([W, H], { restMs: 300 }), first = start(H, 'agent-three'); record(first);
+      const next = start(H, 'agent-four'); record(next);
+      const r = row(), left = HUB.rest(r.chk);
+      ok(left.length === 1 && left[0].pid === first.pid && r.rows.length === 1 && r.rows[0][0] === false && r.rows[0][1].includes(`LEFT STANDING, not signalled: ${first.pid} `) && stands(first) && !stands(next), `RED — the same scene with no hold before the stop: the first hub's agent is left standing, its number said in a red row, and nothing signalled it (${r.rows.map((x) => x[1]).join(' · ')})`);
+      ok(E.endId(first).ok, 'hub-ends: …and this suite, which holds its start, ends it itself');
+    }
+    { // a process no record names, its command line holding a folder of the run: what the pattern ended without a word
+      const HUB = hubEnds(() => [W, null, H], { restMs: 300 }), stray = start(W, 'stray'), r = row(), left = HUB.rest(r.chk);
+      ok(left.length === 1 && left[0].pid === stray.pid && r.rows[0][0] === false && stands(stray) && Object.keys(left[0]).sort().join() === 'comm,pid', 'hub-ends: a process nothing names, a folder of the run in its command line — a red row by its number and program, no signal, and the reading hands out no start (nothing can be ended by it)');
+      E.endId(stray);
+    }
+    { // a hub not stopped before: no record, so nothing held, said; the exit's road answers what it named
+      fs.rmSync(path.join(STATE, 'agentd.birth'), { force: true });
+      const HUB = hubEnds([W, H]), none = HUB.before({ HOME: H }, 'a stop with no agent'), outside = HUB.before({ HOME: ELSE }, 'a home that is none of its roots'), e = HUB.end();
+      ok(none === null && outside === null && HUB.held.ids.size === 0 && e.held.length === 0 && e.named.length === 0, 'hub-ends: no birth record, or a home under none of the roots — nothing held, nothing ended');
+    }
+    ok(stands(mine), 'hub-ends: a process of another folder stood through every end above — never named, never signalled');
+    const thrown = (f) => { try { f(); return null; } catch (e) { return e; } };
+    ok(thrown(() => hubEnds([])) instanceof TypeError && thrown(() => hubEnds([null])) instanceof TypeError && thrown(() => hubEnds([W]).rest(true)) instanceof TypeError, 'hub-ends: no root, or no check, is a thrown mistake — never an end that covers nothing and reads green');
+  } finally {
+    for (const id of born) if (stands(id)) E.endId(id);
+    for (const d of [W, H, ELSE]) fs.rmSync(d, { recursive: true, force: true });
+  }
+}
 
 // B-1279 (主开发 r8061 / r8213 / r8222 / r8285): THE RUN's OWN RECORDS (scripts/lib/keeper-record-ends.mjs) over REAL stand-in processes
 // THIS suite starts — MOVED from the fast test-pid-identity (r8285 (a): about four seconds of real processes stood in the fast suite

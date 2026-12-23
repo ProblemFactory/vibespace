@@ -36,10 +36,11 @@ import { scratch, scratchHome, freePort, withoutVendorKeys, vncEnv, endRootedPro
 // what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
 // endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
 // a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with
-// no lineage to the run). The exit's road ends the roots first too (a crash's or a signal's road); every end it had stays.
+// no lineage to the run). The exit's road ends the roots first too (a crash's or a signal's road); every end by a handle it had stays, no pattern.
 const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { hubEnds } from './lib/hub-ends.mjs';   // B-a2fc (主开发 r16016): no end by a folder's name — a stopped hub's agent held before the stop, what still runs READ at the end
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
 // B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
 // /tmp/vt-XXXXXX lies under no root a start names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
@@ -58,11 +59,11 @@ const read = (f) => { try { return fs.readFileSync(path.join(repo, f), 'utf8'); 
 let srv = null;
 const ROOT = scratch('cli-cmd');
 let fakeHome = null;
+const HUB = hubEnds(() => [ROOT, fakeHome]);
 const cleanup = () => {
   endsOf([ROOT, fakeHome]);   // B-1279 (r12768, slice K6): the roots first — what the hub started, by identity
   try { srv?.kill('SIGKILL'); } catch { }
-  // the dtach masters, wrappers and fake CLIs of THIS suite all carry ROOT in argv
-  try { execFileSync('pkill', ['-KILL', '-f', ROOT], { stdio: 'ignore' }); } catch { }
+  HUB.end();   // B-a2fc: the held agents, then the roots once more, by number and start — no pattern
   try { execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', path.join(ROOT, 'wt')], { stdio: 'ignore' }); } catch { }
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
   try { if (fakeHome) fs.rmSync(fakeHome, { recursive: true, force: true }); } catch { }
@@ -319,6 +320,7 @@ else {
   { // B-1279 / B-442c (主开发 r12768, slice K6): what the hub started, ended by identity while the hub lives, judged
     const hubPid = srv ? srv.pid : null, first = endsOf([ROOT, fakeHome]), again = endsOf([ROOT, fakeHome]);
     ok(hubPid != null && first.includes(hubPid) && again.length === 0, `B-1279: what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${hubPid} ${first.includes(hubPid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing${again.length ? ' (' + JSON.stringify({ first, again }) + ')' : ''}`);
+    HUB.rest((n, c) => ok(c, n));
   }
   try { ws.close(); } catch { }
   done();

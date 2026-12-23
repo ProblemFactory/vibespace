@@ -49,10 +49,11 @@ import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, evalInBlankT
 // what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
 // endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
 // a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with
-// no lineage to the run). The exit's cleanup ends the roots first too (a crash's or a signal's road); every end it had stays.
+// no lineage to the run). The exit's cleanup ends the roots first too (a crash's or a signal's road); every end by a handle it had stays, no pattern.
 const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { hubEnds } from './lib/hub-ends.mjs';   // B-a2fc (主开发 r16016): no end by a folder's name — a stopped hub's agent held before the stop, what still runs READ at the end
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
 // B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
 // /tmp/vt-XXXXXX lies under no root a start names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
@@ -155,14 +156,14 @@ const waitServer = async () => { for (let i = 0; i < 160; i++) { try { await fet
 startServer();
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu',
   '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
+const HUB = hubEnds([wt, fakeHome, stubDir]);
 let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
   endsOf([wt, fakeHome]);   // B-1279 (r12768, slice K1): the roots first — what the hub started, by identity
   try { chrome.kill('SIGKILL'); } catch {}
   try { srv && srv.kill('SIGKILL'); } catch {}
-  // every process this suite caused carries one of these scratch paths (dtach, the wrapper, the stub, the device daemon)
-  for (const pat of [wt, fakeHome, stubDir]) { try { execSync(`pkill -9 -f ${JSON.stringify(pat)}`, { stdio: 'ignore' }); } catch {} }
+  HUB.end();   // B-a2fc: the held agents, then the roots once more, by number and start — no pattern
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
   for (const d of [wt, `${wt}-chrome`, fakeHome, stubDir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
 };
@@ -427,6 +428,7 @@ try {
   // ── ⑧ restart ──
   console.log('⑧ SIGKILL + restart; a fresh page: the rows come back');
   await sleep(2200);   // the witness's debounced meta write (1.5 s) lands first
+  HUB.before({ HOME: fakeHome }, '⑧ the restart');   // B-a2fc: the running hub's agent, held by its birth record before the hard stop takes its lineage
   try { srv.kill('SIGKILL'); } catch {}
   await sleep(800);
   startServer();
@@ -557,6 +559,7 @@ try {
 { // B-1279 / B-442c (主开发 r12768, slice K1): what the hub started, ended by identity while the hub lives, judged
   const hubPid = srv ? srv.pid : null, first = endsOf([wt, fakeHome]), again = endsOf([wt, fakeHome]);
   check(`B-1279: what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${hubPid} ${first.includes(hubPid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`, hubPid != null && first.includes(hubPid) && again.length === 0, JSON.stringify({ first, again }));
+  HUB.rest(check);
 }
 console.log(failed ? `\n${failed} FAILED (${passed} passed)` : `\nALL PASS (${passed})`);
 process.exit(failed ? 1 : 0);

@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { freePort, scratch, scratchHome, vncEnv, endRootedProcesses } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { hubEnds } from './lib/hub-ends.mjs';   // B-a2fc (主开发 r16016): no end by a folder's name — a stopped hub's agent held before the stop, what still runs READ at the end
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
 // B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
 // /tmp/vt-XXXXXX lies under no root a start names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
@@ -42,7 +43,7 @@ const srv = net.createServer((c) => { let buf = ''; c.on('data', (d) => { buf +=
 srv.listen(sock, () => fs.writeFileSync(path.join(dir, process.pid + '.json'), JSON.stringify({ pid: process.pid, sessionId: cid, messagingSocketPath: sock, name })));
 setInterval(() => {}, 1 << 30);
 `;
-const cleanups = [];
+const cleanups = [], hubs = [];   // hubs: { tag, srv, HUB } — each instance's ends (lib/hub-ends.mjs)
 process.on('exit', () => { for (const c of cleanups) c(); });
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { process.exit(143); });
 async function boot(tag, ag) {
@@ -63,11 +64,11 @@ async function boot(tag, ag) {
   execFileSync('dtach', ['-n', path.join(SOCK_DIR, AG.sockName), '-E', '-z', process.execPath, STUB, AG.cid, AG.name, path.join(wt, 'inbox.sock'), path.join(wt, 'frames.ndjson')], { env: { ...process.env, HOME: home } });
   const PASSWORD = 'webhook-pair-' + tag + process.pid;
   const srv = spawn(process.execPath, ['server.js'], { cwd: wt, stdio: 'ignore', env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(PORT), HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: PASSWORD } });
+  const HUB = hubEnds([wt, home]); hubs.push({ tag, srv, HUB });
   cleanups.push(() => {
+    try { endRootedProcesses(wt); } catch { }   // first, while the hub lives: what it started, by identity (a hub killed first leaves it no lineage)
     try { srv.kill('SIGKILL'); } catch { }
-    try { endRootedProcesses(wt); } catch { }
-    try { execFileSync('pkill', ['-KILL', '-f', STUB], { stdio: 'ignore' }); } catch { }
-    try { execFileSync('pkill', ['-KILL', '-f', SOCK_DIR], { stdio: 'ignore' }); } catch { }
+    HUB.end();   // B-a2fc: the held agents, then the roots once more, by number and start — no pattern
     try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch { }
     for (const d of [home, wt]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
   });
@@ -145,5 +146,10 @@ try {
   const hits = sinks.filter((f) => { try { const t = fs.readFileSync(f, 'latin1'); return sent.some((s) => t.includes(s)); } catch { return false; } });
   ok(!hits.length && sinks.length > 10, `neither code nor A's tokens in any of the ${sinks.length} files under both data/ dirs`, hits);
 } catch (e) { fail++; console.error('  ✗ threw:', e.stack || e.message); }
+for (const { tag, srv, HUB } of hubs) {   // B-a2fc (主开发 r16016): what each hub started, ended by identity while it lives, judged; then what still runs, read
+  const first = HUB.end().named, again = HUB.end().named;
+  ok(first.includes(srv.pid) && again.length === 0, `${tag}: B-1279 — what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${srv.pid} ${first.includes(srv.pid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`);
+  HUB.rest((n, c) => ok(c, `${tag}: ${n}`));
+}
 console.log(`\n${fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`} — ${((Date.now() - T0) / 1000).toFixed(1)} s`);
 process.exit(fail ? 1 : 0);

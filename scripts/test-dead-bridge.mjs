@@ -49,6 +49,7 @@ import { scratch, scratchHome, freePort, vncEnv, endRootedProcesses } from './sc
 import { mutantCopies } from './mutant-copy.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16016): an end that was not sent is a red of its own
 import { idOf, procIds, endIds, PI } from './lib/ends-by-identity.mjs';   // B-1279: a job's processes by its own record (pid + start)
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
@@ -87,14 +88,18 @@ const worktrees = new Set();
 const letGo = [];
 const letGoIds = () => letGo.flatMap((f) => { try { return f(); } catch { return []; } });
 const stands = (id) => PI.aliveIdentity(id) === true && PI.stateOf(id.pid) !== 'Z';
+/** a raw session of a scene, by what only this run made: its keeper by its socket, its program by its progress file (B-a2fc: the scenes
+ *  ended these by a pattern over the socket's name, which said nothing of what it reached) */
+const rawIds = (sock, prog) => procIds((p) => { const a = argvOf(p); return (/dtach$/.test(a[0] || '') && a[1] === '-n' && a[2] === sock) || (a[1] === WRITER && a[2] === prog); });
+const { endKnown } = heldEnds((name, answer) => ok(false, name, JSON.stringify(answer)));
 /** End what the scenes let go of so far, and say it: each stood until now, none stands after (5 s ceiling). Sync: `done` ends the process */
-const endLetGo = (what) => {
-  const ids = letGoIds(), lived = ids.filter(stands).length, t0 = Date.now(); letGo.length = 0;
-  if (!ids.length) return;
+const endLetGo = (what) => { const ids = letGoIds(); letGo.length = 0; if (ids.length) endNow(what, ids); };
+const endNow = (what, ids) => {
+  const lived = ids.filter(stands).length, t0 = Date.now();
   endIds(ids, 'SIGKILL');
   while (ids.some(stands) && Date.now() - t0 < 5000) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
   const left = ids.filter(stands);
-  ok(lived === ids.length && !left.length, `THE END of ${what}: ${ids.length} processes no lineage leads to, ended by pid and start time — ${lived} stood until now, ${left.length} after${left.length ? ` (${left.map((x) => x.pid).join(', ')})` : ''}`);
+  ok(ids.length > 0 && lived === ids.length && !left.length, `THE END of ${what}: ${ids.length} processes no lineage leads to, ended by pid and start time — ${lived} stood until now, ${left.length} after${left.length ? ` (${left.map((x) => x.pid).join(', ')})` : ''}`);
 };
 const cleanup = () => {
   for (const s of servers) { try { s.kill('SIGKILL'); } catch { } }
@@ -144,12 +149,12 @@ const ptmxIndexes = (pid) => {
 // (src/server/child-starter-proc.js closes nothing inherited). THE PLANT (r5135 law 1): ONE fault of the server's starter after the
 // attach — its process SIGKILLed; the hub replaces it at its next request (the job's start). Its WITNESS, read before the leak's line:
 // a NEW starter pid, born after the attach, holding the attach's master; a plant never in force is a NAMED SKIP, never a red or a green
-const starterOf = (serverPid) => fs.readdirSync('/proc').filter((n) => /^\d+$/.test(n)).map(Number)
-  .find((p) => ppidOf(p) === serverPid && argvOf(p).some((a) => /child-starter-proc\.js$/.test(a))) || null;
+const starterIdOf = (serverPid) => procIds((p) => ppidOf(p) === serverPid && argvOf(p).some((a) => /child-starter-proc\.js$/.test(a)))[0] || null;   // this server's own child, with its start (B-a2fc)
+const starterOf = (serverPid) => { const id = starterIdOf(serverPid); return id ? id.pid : null; };
 const faultStarter = async (serverPid) => {
-  const s0 = starterOf(serverPid);
-  if (s0) { try { process.kill(s0, 'SIGKILL'); } catch { } await until(() => !alive(s0), 5000); }
-  return s0;
+  const s0 = starterIdOf(serverPid);
+  if (s0) { endKnown(s0, "the server's starter"); await until(() => !stands(s0), 5000); }
+  return s0 ? s0.pid : null;
 };
 /** the plant in force: the server's starter now is a NEW one (≠ the one ended) that holds the attach's master `pts` */
 /** r5405: a job's OWN processes — B-1279 (主开发 r8061): NAMED by the job's own record, never by reading every process's environment
@@ -176,6 +181,7 @@ const ptsIndexOfStdout = (pid) => { try { const m = /^\/dev\/pts\/(\d+)$/.exec(f
 const ttyNrOf = (pid) => { try { const st = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[4]); } catch { return 0; } };
 /** every attach CLIENT of one socket: `dtach -a <sock>`, or the `dtach -c <sock>` that created the session and stayed
  *  attached — told from the master (same argv) by its controlling terminal (a master has none) */
+const attachClientIds = (sock) => procIds((p) => attachClientsOf(sock).includes(p));   // the same, each with its start: for an end (B-a2fc)
 const attachClientsOf = (sock) => fs.readdirSync('/proc').filter((n) => /^\d+$/.test(n)).map(Number)
   .filter((p) => commOf(p) === 'dtach').filter((p) => { const a = argvOf(p); return ['-a', '-c', '-A'].includes(a[1]) && a[2] === sock && ttyNrOf(p) > 0; });
 
@@ -241,7 +247,7 @@ console.log('\n§1 the premise — the leak, the orphan, the dead attach, the cu
   const RAW_TICK_MS = 5, STALL_SEEN_MS = RAW_TICK_MS * 100;
   const stalled = (what) => seen1(`${what}: the writer stalled (its stamp ${STALL_SEEN_MS} ms old)`, () => { const q = progressOf(prog); return q.t > 0 && Date.now() - q.t >= STALL_SEEN_MS; }, () => { const q = progressOf(prog); return `its last record ${q.n}, ${q.t ? Date.now() - q.t : '—'} ms ago`; });
   execFileSync(DTACH, ['-n', sock, '-E', '-r', 'none', process.execPath, WRITER, prog, String(RAW_TICK_MS), INLOG, RAWBLOCK]);
-  letGo.push(() => procIds((p) => { const a = argvOf(p); return (/dtach$/.test(a[0] || '') && a[1] === '-n' && a[2] === sock) || (a[1] === WRITER && a[2] === prog); }));   // this run's own socket and progress file
+  letGo.push(() => rawIds(sock, prog));   // this run's own socket and progress file
   await until(() => fs.existsSync(sock), 3000);
   const healthy = attach(sock);
   await seen1('a healthy attach streams more than 20 records', () => healthy.maxN() > 20, () => `${healthy.maxN()} seen`);
@@ -254,13 +260,13 @@ console.log('\n§1 the premise — the leak, the orphan, the dead attach, the cu
   const OLD = path.join(ROOT, 'oldserver.js');
   fs.writeFileSync(OLD, `
 const pty = require(${JSON.stringify(path.join(REPO, 'node_modules/node-pty'))});
-const cp = require('child_process'); const fs = require('fs');
+const cp = require('child_process'); const fs = require('fs'); const PI = require(${JSON.stringify(path.join(REPO, 'src/proc-identity.js'))});
 const a = pty.spawn(${JSON.stringify(DTACH)}, ['-a', ${JSON.stringify(sock)}, '-E', '-r', 'winch'], { name: 'xterm-256color', cols: 120, rows: 30, env: process.env });
 let maxN = 0; a.onData((d) => { for (const m of d.matchAll(/"n":(\\d+)/g)) { const v = Number(m[1]); if (v > maxN) maxN = v; } });   // verify r2: the last record the OLD server consumed
 setInterval(() => { try { fs.writeFileSync(${JSON.stringify(path.join(ROOT, 'old.max'))}, String(maxN)); } catch {} }, 20);
 setTimeout(() => {
   const h = cp.spawn('sleep', ['600'], { detached: true, stdio: 'ignore', cwd: ${JSON.stringify(ROOT)} }); h.unref();   // NOTHING passes the fd: it is inherited
-  fs.writeFileSync(${JSON.stringify(path.join(ROOT, 'old.json'))}, JSON.stringify({ client: a.pid, holder: h.pid }));
+  fs.writeFileSync(${JSON.stringify(path.join(ROOT, 'old.json'))}, JSON.stringify({ client: a.pid, holder: h.pid, born: { client: PI.identityOf(a.pid), holder: PI.identityOf(h.pid) } }));   // B-a2fc: each with its start, read by the process that started it
   setTimeout(() => process.kill(process.pid, 'SIGKILL'), 300);
 }, 500);
 `);
@@ -288,7 +294,7 @@ setTimeout(() => {
     JSON.stringify(fresh.text().slice(0, 80)));
   const frozenAt = progressOf(prog).n;
   // THE CURE'S ORDER: the attach is already connected — end the orphan now.
-  process.kill(old.client, 'SIGKILL');
+  endKnown(old.born.client, 'the first orphan');
   const flowed = await until(() => fresh.maxN() > frozenAt + 50, 5000);
   ok(verdictOf(flowed), `⑤ attach FIRST, then end the orphan: the stuck attach is freed (records ${fresh.minN()}…${fresh.maxN()}, the writer was frozen at ${frozenAt})`);
   // The master held ONE read (≤ 4096 bytes) when the orphan died and drops it — that read is OLDER than everything still
@@ -311,7 +317,7 @@ setTimeout(() => {
   const old2 = JSON.parse(fs.readFileSync(path.join(ROOT, 'old2.json'), 'utf8'));
   await stalled('the second orphan formed');   // was a typed 2.5 s settle
   const frozen2 = progressOf(prog).n;
-  process.kill(old2.client, 'SIGKILL');
+  endKnown(old2.born.client, 'the second orphan');
   await sleep(400);                               // the gap a kill-then-attach order leaves (a spawn takes about this long under load)
   const late = attach(sock);
   await until(() => late.maxN() > 0, 4000);
@@ -357,9 +363,9 @@ setTimeout(() => {
   ok(typed('VSTYPED-once') === 2, `⑥ CONTROL: re-sending it through the new attach — what the detector did before verify r1 — delivers it TWICE (${typed('VSTYPED-once')}×)`);
   ok(typed('VSTYPED-two') === 1 && typed('VSPTR') === 1, `⑥ …and the second message and the pointer line are still once each after it landed (an order fact: nothing of the dead client's queue came later) (two=${typed('VSTYPED-two')}× ptr=${typed('VSPTR')}×)`);
   c2.kill();
-  try { process.kill(old3.client, 'SIGKILL'); } catch { } try { process.kill(old3.holder, 'SIGKILL'); } catch { }
-  try { process.kill(old.holder, 'SIGKILL'); } catch { } try { process.kill(old2.holder, 'SIGKILL'); } catch { }
-  for (const p of attachClientsOf(sock)) { try { process.kill(p, 'SIGKILL'); } catch { } }
+  endKnown(old3.born.client, 'the third orphan');
+  for (const [o, n] of [[old, 'first'], [old2, 'second'], [old3, 'third']]) endKnown(o.born.holder, `the ${n} holder`);
+  for (const id of attachClientIds(sock)) endKnown(id, 'an attach client of §1');
   // ⑦ THE OTHER SHAPE the re-send rule must get right (verify r2): a HEALTHY master whose wrapper is blocked in a
   // synchronous op for 8 s (a huge .buf persist on a slow disk) — it reads no stdin and prints nothing, so the
   // detector fires (no ack, no byte) on a bridge that HAD spoken. The input already sits in the program's pty queue
@@ -396,8 +402,8 @@ setTimeout(() => {
     const streams = await until(() => b2.maxN() > 0, 15000);
     if (!resend) ok(gateOf(quietSetup) && typedB() === 1 && verdictOf(streams), `⑦ a HEALTHY master, the wrapper blocked (writer ${f1}→${f2}, nothing typed reached it in the detector's ${DETECT_MS} ms): the fix's sequence lands the input ONCE (${typedB()}×) and the new attach streams`);
     else ok(gateOf(quietSetup) && typedB() === 2, `⑦ CONTROL: the old re-send through the new attach lands it TWICE here too (${typedB()}×) — the rule is right in both shapes`);
-    b2.kill(); for (const p of attachClientsOf(sockB)) { try { process.kill(p, 'SIGKILL'); } catch { } }
-    try { execFileSync('pkill', ['-9', '-f', sockB]); } catch { }
+    b2.kill(); for (const id of attachClientIds(sockB)) endKnown(id, `an attach client of ⑦ (${tag})`);
+    endNow(`⑦'s raw session (${tag})`, rawIds(sockB, progB));
   }
   endLetGo('§1, its raw master and its writer');
 }
@@ -467,7 +473,7 @@ console.log('\n§5 B-c20d — a never-spoke bridge holds every input for the hea
     const n = (m) => (text.match(new RegExp(m, 'g')) || []).length;
     const out = { sent: !!(r1.ok && r2.ok), deadGot: dead.wrote.length, healed: session.pty !== dead, one: n('VSC20D-one'), two: n('VSC20D-two'), inOrder: text.indexOf('VSC20D-one') >= 0 && text.indexOf('VSC20D-one') < text.indexOf('VSC20D-two'), asks: asksSaid(Q.asks, t1), second: t2 - t1 };
     activeSessions.delete(id); try { session.pty?.kill?.(); } catch { }
-    try { execFileSync('pkill', ['-9', '-f', sock]); } catch { }
+    endNow(`⑧'s raw session (${tag})`, rawIds(sock, path.join(ROOT, 'c20d-' + tag + '.prog')));
     return out;
   };
   const fx = await twoMessages(require(path.join(REPO, 'src/server/session-stdout.js')), require(path.join(REPO, 'src/server/user-input.js')), 'fix');
@@ -494,7 +500,7 @@ console.log('\n§5 B-c20d — a never-spoke bridge holds every input for the hea
     if (tag === 'fix') await waited(`⑨ (${tag}) the repaint`, () => painted() && /VSHOLE-swallowed/.test(session.buffer));
     const out = { healed, painted: painted(), buffer: /VSHOLE-swallowed/.test(session.buffer) };
     activeSessions.delete(id); try { session.pty?.kill?.(); } catch { }
-    try { execFileSync('pkill', ['-9', '-f', sock]); } catch { }
+    endNow(`⑨'s raw session (${tag})`, rawIds(sock, path.join(ROOT, 'c20dt-' + tag + '.prog')));
     return out;
   };
   const rp = await repaint(require(path.join(REPO, 'src/server/session-stdout.js')), 'fix');
@@ -533,7 +539,7 @@ console.log('\n§5 B-c20d — a never-spoke bridge holds every input for the hea
     const mine10 = Q.asks.filter((a) => a.since >= t10 && a.since - t10 < 250);
     const out = { sent: r.ok, reattached: !!session.pty && session.pty !== dead, noHeal: mine10.length === 1 && mine10[0].quiet === false, one: (text.match(/VSC20DX-one/g) || []).length, asks: asksSaid(Q.asks, t10) };
     activeSessions.delete(id); try { session.pty?.kill?.(); } catch { }
-    try { execFileSync('pkill', ['-9', '-f', sock]); } catch { }
+    endNow(`⑩'s raw session (${tag})`, rawIds(sock, path.join(ROOT, 'c20dx-' + tag + '.prog')));
     return out;
   };
   const xf = await exitLadder(require(path.join(REPO, 'src/server/session-stdout.js')), 'fix');
@@ -571,7 +577,7 @@ console.log('\n§5 B-c20d — a never-spoke bridge holds every input for the hea
     const text = (() => { try { return fs.readFileSync(inlog, 'utf8'); } catch { return ''; } })();
     const out = { sent: !!(r && r.ok), healed: session.pty !== first, one: (text.match(/VSC20DS-one/g) || []).length, asks: asksSaid(Q.asks, t11), stall: STALL_MS };
     activeSessions.delete(id); try { session.pty?.kill?.(); } catch { }
-    try { execFileSync('pkill', ['-9', '-f', sock]); } catch { }
+    endNow(`⑪'s raw session (${tag})`, rawIds(sock, path.join(ROOT, 'c20ds-' + tag + '.prog')));
     return out;
   };
   const sf = await stall(require(path.join(REPO, 'src/server/user-input.js')), 'fix');

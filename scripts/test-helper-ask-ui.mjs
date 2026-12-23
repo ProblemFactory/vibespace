@@ -46,6 +46,7 @@ import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv, createHeld, holdAgentBirth, endHeld, sameProcess } from './lib/keeper-record-ends.mjs';   // B-1279 slice of lane card-door-in-chat (主开发 r11101 / r11103 / r11112): THE ONE SCRUB of this suite's hub and browser starts
+import { hubEnds } from './lib/hub-ends.mjs';   // B-a2fc (主开发 r16016): no end by a folder's name — a stopped hub's agent held before the stop, what still runs READ at the end
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice of lane card-door-in-chat (主开发 r11101 / r11103 / r11112): the starts' own temp folder
 // B-1279 slice of lane card-door-in-chat (主开发 r11101 / r11103 / r11112): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
@@ -206,20 +207,21 @@ const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new'
 // what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
 // endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
 // a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with
-// no lineage to the run). The exit's cleanup ends the roots first too (a crash's or a signal's road); every end it had stays.
+// no lineage to the run). The exit's cleanup ends the roots first too (a crash's or a signal's road); every end by a handle it had stays, no pattern.
 // The legs restart the hub (a hard stop, then a new start on the same worktree and home — the scene): what a stopped hub left lies
 // under the same roots and is ended with the last hub's by the facts that need no lineage (the session keeper's socket, the device
-// agent's birth record); the pattern end below stays as it was.
+// agent's birth record), and by the holds below.
 const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 const ROOTS = [wt, fakeHome, stubDir, `${wt}-chrome`];   // the worktree, its home, the stub's folder, Chrome's profile (each its own root)
 // B-1279 / B-442c follow (主开发 r12944): THE AGENTS OF THE HUBS THE SCENE STOPS HARD. The scene stops its hub HARD twice (C4's
 // restart, C7's pre-lane control) and starts another on the same worktree and home. Each hub starts its own device agent; the kill
 // takes that agent's lineage to the run, and the next hub's agent writes over the one birth record under the home — so at the end
 // the shared end held no fact of the stopped hubs' agents (it said each «left … alone», 36 times in the kit's reading at 77ac3f83c)
-// and only the kept pattern end ended them. Now, right BEFORE each hard stop, the running hub's agent is HELD by its own birth record
+// and only a pattern over the folders' names ended them, gone since B-a2fc. Now, right BEFORE each hard stop, the running hub's agent is HELD by its own birth record
 // (the form of record 4068: the identity taken while the hub still lives, its children read with it); at the judged end every held
-// agent is ended by its number AND its start. Nothing of the scene changes; the pattern end in the cleanup stays as it was.
+// agent is ended by its number AND its start. Nothing of the scene changes.
 const agentsHeld = createHeld();
+const HUB = hubEnds([wt, fakeHome, stubDir]);
 const stoppedAgents = [];   // { id, at } — the agent of a hub the scene stopped hard, held before the stop
 const holdAgentBefore = (at) => {
   let id = null; try { id = holdAgentBirth(agentsHeld, { env: { HOME: fakeHome }, roots: [fakeHome], what: `the agent of the hub stopped at ${at}` }); } catch (e) { console.error(`  · B-1279: the agent before ${at} was not held: ${e && e.message}`); }
@@ -234,8 +236,8 @@ const cleanup = () => {
   endsOf(ROOTS);   // first: the roots' own
   try { chrome.kill('SIGKILL'); } catch {}
   try { srv && srv.kill('SIGKILL'); } catch {}
-  // every process this suite caused carries one of these scratch paths (dtach, the wrapper, the stub, the device daemon)
-  for (const pat of [wt, fakeHome, stubDir]) { try { execSync(`pkill -9 -f ${JSON.stringify(pat)}`, { stdio: 'ignore' }); } catch {} }
+  endHeld(agentsHeld);   // the stopped hubs' agents, on the exit's road too
+  HUB.end();   // B-a2fc: the held agents, then the roots once more, by number and start — no pattern
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
   for (const d of [wt, `${wt}-chrome`, fakeHome, stubDir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
 };
@@ -518,6 +520,7 @@ if ((failed || process.env.S1_KEEP_ALWAYS) && process.env.S1_KEEP_LOG) { try { f
   const saidAllDaemons = said.join('').split('\n').filter((l) => /the device daemon's shape/.test(l)).length;   // said, of every daemon-shaped process near a root (another lane's included, where lanes run side by side)
   const stillHeld = heldIds.filter((id) => sameProcess(id));
   check(`B-1279 (r12944): every held agent of a stopped hub is ended by its number AND its start (${heldIds.length} held, ${heldEnd.signalled.length} signalled, ${stillHeld.length} standing after), and the shared end then says NO agent of this run near a root (${saidAgents.length}; daemon-shaped lines it said in all: ${saidAllDaemons})`, stillHeld.length === 0 && saidAgents.length === 0);
+  HUB.rest(check);
 }
 console.log(`\n${failed ? `${failed} FAILED (${passed} passed)` : `ALL PASS (${passed})`}`);
 cleanup();

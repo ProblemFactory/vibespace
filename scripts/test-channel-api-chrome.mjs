@@ -43,6 +43,7 @@ import { buildClientBundle } from './client-bundle.mjs';   // 主开发 r1291: a
 import { loadPage } from './cdp-page-load.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { hubEnds } from './lib/hub-ends.mjs';   // B-a2fc (主开发 r16016): no end by a folder's name — a stopped hub's agent held before the stop, what still runs READ at the end
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
 // B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
 // /tmp/vt-XXXXXX lies under no root a start names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
@@ -117,13 +118,13 @@ const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new'
   '--window-size=1400,1000', '--disable-background-timer-throttling', `--user-data-dir=${path.join(ROOT, 'chrome')}`, 'about:blank'],
 { stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome, XDG_RUNTIME_DIR: chromeRun, DISPLAY: `:${200 + (process.pid % 500)}` } });
 let wsMain = null;
+const HUB = hubEnds([ROOT, fakeHome]);
 const cleanup = () => {
+  for (const r of [ROOT, fakeHome]) { try { endRootedProcesses(r); } catch {} }   // first, while the hub lives: what it started, by identity (a hub killed first leaves it no lineage)
   try { wsMain && wsMain.close(); } catch {}
   try { chrome.kill('SIGKILL'); } catch {}
   try { srv.kill('SIGKILL'); } catch {}
-  for (const r of [ROOT, fakeHome]) { try { endRootedProcesses(r); } catch {} }
-  try { execSync(`pkill -KILL -f ${JSON.stringify(path.join(BIN, 'claude'))}`, { stdio: 'ignore' }); } catch {}
-  try { execSync(`pkill -KILL -f ${JSON.stringify('dtach.*' + fakeHome)}`, { stdio: 'ignore' }); } catch {}
+  HUB.end();   // B-a2fc: the held agents, then the roots once more, by number and start — no pattern
   if (!process.env.API_CHROME_KEEP) for (const d of [ROOT, fakeHome, chromeHome, chromeRun]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
 };
 process.on('exit', cleanup);
@@ -469,6 +470,11 @@ console.log('⑩ the API log is never blank: the hub\'s shape under a full roste
   pE.close();
 }
 
+{ // B-a2fc (主开发 r16016): what the hub started, ended by identity while the hub lives, judged; then what still runs, read
+  const first = HUB.end().named, again = HUB.end().named;
+  ok(first.includes(srv.pid) && again.length === 0, `B-1279: what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${srv.pid} ${first.includes(srv.pid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`);
+  HUB.rest((n, c) => ok(c, n));
+}
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass} passed${fail ? `, ${fail} failed` : ''})`);
 if (fail && process.env.API_CHROME_DEBUG) console.error(srvLog.join('').slice(-3000));
 process.exit(fail ? 1 : 0);

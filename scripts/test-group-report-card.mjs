@@ -31,6 +31,7 @@ import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, realClicker, CHROME_STORE, CHROME_QUIET, endRootedProcesses } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { hubEnds } from './lib/hub-ends.mjs';   // B-a2fc (主开发 r16016): no end by a folder's name — a stopped hub's agent held before the stop, what still runs READ at the end
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): the starts' own temp folder
 // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
 // handed this suite's own folder (0700, removed with it)
@@ -140,20 +141,20 @@ const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new'
 // what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
 // endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
 // a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with
-// no lineage to the run). The exit's cleanup ends the roots first too (a crash's or a signal's road); every end it had stays.
+// no lineage to the run). The exit's cleanup ends the roots first too (a crash's or a signal's road); every end by a handle it had stays, no pattern.
 // A leg restarts the hub (a hard stop, then a new start on the same worktree and home — the scene): what the stopped hub left lies
 // under the same roots and is ended with the last hub's by the facts that need no lineage (the session keeper's socket, the device
-// agent's birth record); the pattern end below stays as it was.
+// agent's birth record), and that hub's agent, whose record the next one writes over, is held before the stop (B-a2fc).
 const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 const ROOTS = [wt, fakeHome, stubDir, `${wt}-chrome`];   // the worktree, its home, the stubs' folder, Chrome's profile (each its own root)
+const HUB = hubEnds([wt, fakeHome, stubDir]);
 let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
   endsOf(ROOTS);   // first: the roots' own
   try { chrome.kill('SIGKILL'); } catch {}
   try { srv && srv.kill('SIGKILL'); } catch {}
-  // every process this suite caused carries one of these scratch paths (dtach, the wrapper, the stubs, the device daemon)
-  for (const pat of [wt, fakeHome, stubDir]) { try { execSync(`pkill -9 -f ${JSON.stringify(pat)}`, { stdio: 'ignore' }); } catch {} }
+  HUB.end();   // B-a2fc: the held agents, then the roots once more, by number and start — no pattern
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
   for (const d of [wt, `${wt}-chrome`, fakeHome, stubDir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
 };
@@ -314,6 +315,7 @@ try {
   // ── ⑤ restart ──
   console.log('⑤ SIGKILL + restart; a fresh page: both cards are still there, once each, in their places');
   await sleep(1200);   // the ring's meta write is a microtask after the card; the transcript is the stub's
+  HUB.before({ HOME: fakeHome }, '⑤ the restart');   // B-a2fc: the running hub's agent, held by its birth record before the hard stop takes its lineage
   try { srv.kill('SIGKILL'); } catch {}
   await sleep(800);
   startServer();
@@ -341,6 +343,7 @@ try {
 { // B-1279 / B-442c (主开发 r12761): what the hub started, ended by identity while the hub lives, judged
   const first = endsOf(ROOTS), again = endsOf(ROOTS);
   check(`B-1279: what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${srv.pid} ${first.includes(srv.pid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`, first.includes(srv.pid) && again.length === 0);
+  HUB.rest(check);
 }
 console.log(failed ? `\n${failed} FAILED (${passed} passed)` : `\nALL PASS (${passed})`);
 process.exit(failed ? 1 : 0);

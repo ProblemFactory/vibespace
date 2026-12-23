@@ -68,6 +68,7 @@ import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, 
 import { writeHugeTranscript } from './huge-transcript-fixture.mjs';
 import { gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
+import { hubEnds } from './lib/hub-ends.mjs';   // B-a2fc (主开发 r16016): no end by a folder's name — a stopped hub's agent held before the stop, what still runs READ at the end
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): the starts' own temp folder
 // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
@@ -117,13 +118,13 @@ const procs = new Set(), dirs = new Set(), worktrees = new Set();
 // lineage of what it started holds), every process of the run rooted in that hub's roots is ended through the shared end
 // (scratch.mjs endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth
 // record); a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started
-// with no lineage to the run). The exit's cleanup ends every root first too (a crash's or a signal's road); every end it had stays.
+// with no lineage to the run). The exit's cleanup ends every root first too (a crash's or a signal's road); every end by a handle it had stays, no pattern.
 const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
+const HUB = hubEnds(() => [...worktrees, ...dirs]);   // every variant's roots, as they are made
 const cleanup = () => {
   endsOf([...worktrees, ...dirs]);   // first: every variant's roots (its worktree, home, sessions' folder, stub and Chrome's profile)
   for (const p of procs) { try { p.kill('SIGKILL'); } catch { } }
-  // the stub sessions live under dtach and would outlive their server: each carries its worktree path
-  for (const wt of worktrees) { try { execSync(`pkill -9 -f ${JSON.stringify(wt)}`, { stdio: 'ignore' }); } catch { } }
+  HUB.end();   // B-a2fc: the held agents, then the roots once more, by number and start — no pattern
   for (const wt of worktrees) { try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch { } try { fs.rmSync(wt, { recursive: true, force: true }); } catch { } }
   for (const d of dirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
 };
@@ -408,7 +409,7 @@ async function runVariant(v) {
     check(`${v.name}: B-1279 — what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${srv.pid} ${first.includes(srv.pid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`, first.includes(srv.pid) && again.length === 0);
   }
   chrome.kill('SIGKILL'); srv.kill('SIGKILL');
-  try { execSync(`pkill -9 -f ${JSON.stringify(wt)}`, { stdio: 'ignore' }); } catch { }
+  hubEnds([wt, fakeHome, cwd]).rest((n, c) => check(`${v.name}: ${n}`, c));
   return out;
 }
 
