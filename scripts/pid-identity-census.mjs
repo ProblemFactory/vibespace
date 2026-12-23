@@ -109,7 +109,7 @@ export const ROWS = [
   ['src/dial-health.js', "'systemctl --user disable --now vibespace-device-device-<x>.service', 'kill $(cat ~/.vibespace/device@<x>/state/agentd.lock)'", 'user', 'the same, on Linux', 'a pid the person names'],
   ['src/plugins/proc.js', 'function pidAlive(pid) { try { process.kill(pid, 0)', 'probe', 'plugin liveness', 'nothing'],
   // B-55ac (主开发 r16088): Stop's plain signal goes through signalIdentity (the identity road: no row); this is its one act with the highest rights
-  ['src/plugins/tailscale.js', 'if vs_same_proc "$1" "$2"; then kill -TERM "$1"; fi', 'identity', 'vs_same_proc "\\$1" "\\$2"', 'its own tailscaled, started through sudo (its start read again on the line above the signal)', 0],
+  ['src/plugins/tailscale.js', 'if vs_same_proc "$1" "$2"; then kill -TERM "$1"; else exit ${WITHHELD}; fi', 'identity', 'vs_same_proc "\\$1" "\\$2"', 'its own tailscaled, started through sudo (its start read again on the line above the signal)', 0],
   // B-55ac: the two rows of kind `scan` of this machine's presses (Terminate in src/routes/sessions.js, an orphaned listener's Kill in
   // src/port-forward.js: a bare number and the kind of what holds it) LEFT — both end through src/server/page-end.js → signalIdentity
   // B-b2d3 step 2 (主开发 r5028 / r5032, lane nl-starts): the duplicate retire's row of kind `scan` (a `pgrep -f <socket path>`, SIGTERM to every

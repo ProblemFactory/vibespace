@@ -29,15 +29,17 @@ export function tailscaleBox({ name, ok }) {
   const exe = (f, body) => { fs.writeFileSync(f, body); fs.chmodSync(f, 0o755); };
   // each stand-in writes its own birth, number AND start, before anything else: the suite ends them by it and by nothing else
   const HEAD = `#!${process.execPath}\nconst fs = require('fs'), L = ${JSON.stringify(LOG)}, PI = require(${JSON.stringify(path.join(REPO, 'src/proc-identity.js'))});\nconst born = (what, more) => fs.appendFileSync(L + '/births.log', JSON.stringify({ what, ...PI.identityOf(process.pid), ...more }) + '\\n'), on = (f) => fs.existsSync(L + '/' + f);\n`;
-  // tailscaled: `deaf` = it hears the soft signal and stays; `slow` = it takes 300 ms to end; `beside` = every other one that still ran at its birth
-  exe(path.join(TSDIR, 'bin', 'tailscaled'), `${HEAD}process.on('SIGTERM', () => { fs.appendFileSync(L + '/terms.log', process.pid + '\\n'); if (!on('deaf')) setTimeout(() => process.exit(0), on('slow') ? 300 : 0); });
+  // tailscaled: `deaf` = it hears the soft signal and stays; `holds` = it ends when the leg takes that flag away, so no order of a leg rests on
+  // a time; `slower` = it takes 700 ms to end, longer than the short bound; `beside` = every other one that still ran at its birth
+  exe(path.join(TSDIR, 'bin', 'tailscaled'), `${HEAD}process.on('SIGTERM', () => { fs.appendFileSync(L + '/terms.log', process.pid + '\\n'); const end = () => (on('holds') ? setTimeout(end, 20) : setTimeout(() => process.exit(0), on('slower') ? 700 : 0)); if (!on('deaf')) end(); });
 let earlier = []; try { earlier = fs.readFileSync(L + '/births.log', 'utf8').split('\\n').filter(Boolean).map((l) => JSON.parse(l)); } catch {}
 fs.appendFileSync(L + '/daemon.log', process.argv.slice(2).join(' ') + '\\n'); born('tailscaled', { beside: earlier.filter((b) => b.what === 'tailscaled' && PI.judge(b).verdict === 'same').map((b) => b.pid) }); setInterval(() => {}, 1e6);
 if (on('serves')) { const at = process.argv.find((a) => a.startsWith('--socket=')).slice(9); fs.rmSync(at, { force: true }); require('net').createServer((c) => c.end()).listen(at); }\n`);
   exe(path.join(TSDIR, 'bin', 'tailscale'), `#!/bin/sh\ncase "$*" in *status*) echo '{"BackendState":"Running","Self":{"DNSName":"pod-a.tail1a2b.ts.net.","TailscaleIPs":["100.64.0.2"]}}';; esac\nexit 0\n`);
   exe(path.join(FAKEBIN, 'pgrep'), `#!/bin/sh\n[ -f "${LOG}/pgrep.out" ] && cat "${LOG}/pgrep.out" && exit 0\nexit 1\n`);
-  // the lookup of a program on PATH, slower where a leg asks: what two starts do meanwhile is then no matter of luck
-  exe(path.join(FAKEBIN, 'which'), `#!/bin/sh\n[ -f "${LOG}/slow-which" ] && sleep 0.4\ncommand -v "$1"\n`);
+  // the lookup of a program on PATH: written down, slower where a leg asks (what two starts do meanwhile is then no matter of luck), or held
+  // until the leg takes the flag away (five seconds at most)
+  exe(path.join(FAKEBIN, 'which'), `#!/bin/sh\necho "$1" >> "${LOG}/which.log"\n[ -f "${LOG}/slow-which" ] && sleep 0.4\nn=0; while [ -f "${LOG}/which-holds" ] && [ $n -lt 100 ]; do sleep 0.05; n=$((n+1)); done\ncommand -v "$1"\n`);
   // one of the small programs the act with the highest rights calls, planted first on the hub's PATH: it says that it was run
   exe(path.join(FAKEBIN, 'cut'), `#!/bin/sh\n[ -f "${LOG}/planted" ] && echo cut >> "${LOG}/foreign.log"\nPATH=/usr/bin:/bin; export PATH\nexec cut "$@"\n`);
   // sudo: it stays the parent of what it starts and hands a TERM on (as the real one does); -n or it says no; a flag file makes it refuse;
@@ -113,10 +115,12 @@ process.on('SIGTERM', () => c.kill('SIGTERM')); c.on('exit', (code) => process.e
   const LONG = 8000, SHORT = 350, OPTS = new WeakMap();
   const manager = (def, { mode = 'userspace', dataDir = fs.mkdtempSync(path.join(tmp, 'data-')), rec = null, endMs = LONG } = {}) => {
     if (rec) fs.writeFileSync(path.join(dataDir, 'plugins.json'), JSON.stringify({ plugins: { tailscale: rec } }));
-    const S = { [modeKey]: mode }, opts = { dataDir, plugins: [def], tunnelEndMs: endMs, resolvConf: path.join(tmp, 'none.conf'), resolvBackup: path.join(tmp, 'none.backup'), settings: { read: () => S, patch: (p) => Object.assign(S, p) } };
-    const pm = new PluginManager(opts); OPTS.set(pm, { S, opts }); return pm;
+    // the manager hands the plugin a copy of its options: the plugin's own handle is kept, so that `waits` reaches what Stop reads (r16272)
+    let own = null; const held = { ...def, create: (h) => { own = h; return def.create(h); } };
+    const S = { [modeKey]: mode }, opts = { dataDir, plugins: [held], tunnelEndMs: endMs, resolvConf: path.join(tmp, 'none.conf'), resolvBackup: path.join(tmp, 'none.backup'), settings: { read: () => S, patch: (p) => Object.assign(S, p) } };
+    const pm = new PluginManager(opts); OPTS.set(pm, { S, own }); return pm;
   };
-  const waits = (pm, ms) => { OPTS.get(pm).opts.tunnelEndMs = ms; };
+  const waits = (pm, ms) => { OPTS.get(pm).own.opts.tunnelEndMs = ms; };
   /** the networking mode is changed as a person changes it: written, then the settings' own write hook */
   const change = (pm, mode) => { const { S } = OPTS.get(pm), prev = { ...S }; S[modeKey] = mode; pm.onSettingsWrite({ ...S }, prev); };
   const recOf = (pm) => JSON.parse(JSON.stringify(pm._rec('tailscale') || {}));
@@ -126,7 +130,7 @@ process.on('SIGTERM', () => c.kill('SIGTERM')); c.on('exit', (code) => process.e
   const quiet = async (fn) => { console.log = console.warn = (...a) => { journal.push(a.join(' ')); }; try { return await fn(); } finally { console.log = logWas; console.warn = warnWas; } };
   /** one leg on an empty box: its own facts, then everything it started is over (what stays reddens, by name) */
   async function leg(which, fn) {
-    for (const f of ['serves', 'deaf', 'slow', 'slow-which', 'planted', 'sudo-refuses', 'handed-on', 'pgrep.out', 'foreign.log', 'terms.log', 'sudo.log', 'daemon.log', 'births.log']) flag(f, false);
+    for (const f of ['serves', 'deaf', 'holds', 'slower', 'slow-which', 'which-holds', 'which.log', 'planted', 'sudo-refuses', 'handed-on', 'pgrep.out', 'foreign.log', 'terms.log', 'sudo.log', 'daemon.log', 'births.log']) flag(f, false);
     onPath(false);
     fs.rmSync(PIDFILE, { force: true }); fs.rmSync(SOCK, { force: true }); asked.length = 0; strangers.length = 0; spawned.length = 0; journal.length = 0;
     let r; try { r = await quiet(fn); } catch (e) { r = { threw: String((e && e.stack) || e).slice(0, 600) }; }
