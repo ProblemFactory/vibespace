@@ -167,8 +167,8 @@ WD.section('③');
 {
   const lp = await SI.listProcs({ max: 25 });   // capProcs keeps at least 20 (a hostile max clamped — test-sysinfo-op)
   ok(Array.isArray(lp.procs) && lp.procs.length <= 25 && lp.total >= lp.procs.length && typeof lp.sampled === 'boolean', `the table answers (${lp.total} rows, ${lp.procs.length} kept, sampled ${lp.sampled})`, lp.error);
-  const a = SRC.indexOf('sampled = await sampleProcCpu(all)'), b = SRC.indexOf('capProcs(all, max)');
-  ok(a > 0 && b > a, 'the whole table is sampled (awaited) BEFORE the cap');
+  const a = SRC.indexOf('const seen = await seenBefore();'), b = SRC.indexOf('capProcs(all, max)');
+  ok(a > 0 && b > a && SRC.includes('const sampled = await sampleProcCpu(rows);'), 'every process is sampled (awaited) BEFORE the cap — and before the listing (B-55ac: its text also holds each one\'s start)');
 }
 
 say('④ CENSUS');

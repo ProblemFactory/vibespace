@@ -311,7 +311,7 @@ const live = Array.from({ length: 500 }, (_, i) => ({ pid: i + 1, rss: i, pcpu: 
 ok(verdictOf(sysinfo.capProcs(live, 100).some((p) => p.pid === 8)), 'capProcs ranks by live pcpuNow, not just the flatlined lifetime average');
 ok(sysinfo.capProcs(many, -5).length > 0 && sysinfo.capProcs(many, 3.7).length >= 20, 'capProcs clamps a hostile max');
 const siSrc = fs.readFileSync(path.join(REPO, 'src/sysinfo.js'), 'utf-8');
-ok(siSrc.indexOf('sampleProcCpu(all)') !== -1 && siSrc.indexOf('sampleProcCpu(all)') < siSrc.indexOf('capProcs(all, max)'), 'listProcs samples the WHOLE table before capping (cap-by-flatlined-pcpu bug)');
+ok(siSrc.indexOf('const seen = await seenBefore();') !== -1 && siSrc.indexOf('const seen = await seenBefore();') < siSrc.indexOf('capProcs(all, max)') && verdictOf(/const sampled = await sampleProcCpu\(rows\);/.test(siSrc)), 'listProcs samples the WHOLE table before capping (cap-by-flatlined-pcpu bug)');
 // THE `ps` READ IS BOUNDED BY A THING THAT ONLY GROWS (2026-09-07). node's
 // `maxBuffer` overflow is an ERROR, not a truncation, and `topProcs` reads that
 // error as "no --sort, this must be BSD ps" — so on a busy machine the primary
@@ -324,7 +324,7 @@ ok(siSrc.indexOf('sampleProcCpu(all)') !== -1 && siSrc.indexOf('sampleProcCpu(al
   ok(!!cap && Number(cap[1]) >= 32, `the ps reads declare ONE bound, and it is not the 4 MiB a busy machine passes (${cap ? cap[1] : '?'} MiB)`);
   // BOTH reads of the same table share it: one being able to answer while the
   // other cannot is a difference with no meaning.
-  ok((siSrc.match(/maxBuffer: PS_MAX_BUFFER/g) || []).length === 3
+  ok((siSrc.match(/maxBuffer: PS_MAX_BUFFER/g) || []).length === 4
     && !/maxBuffer: \d+ \* 1024 \* 1024/.test(siSrc.replace(/const PS_MAX_BUFFER[^\n]*\n/, '')),
     'every ps read uses that ONE bound — no per-call number left to drift');
   // …and the failure MODE is the reason the number matters: prove that an
@@ -356,7 +356,7 @@ ok(siSrc.indexOf('sampleProcCpu(all)') !== -1 && siSrc.indexOf('sampleProcCpu(al
 // legs (busybox, live pids, negative controls) are test-writer-sweep §17;
 // these are the structural pins that keep this file's copy honest.
 const { signalVerdictScript } = require(REPO + '/src/server/sysinfo-wiring.js');
-const sigText = signalVerdictScript(4242, 'TERM');
+const sigText = signalVerdictScript(4242, 'TERM', 'l1');
 ok(!/else if kill -0 \d/.test(sigText) && !/if kill -0 \d/.test(sigText),
   'signal verdict never uses a BARE kill -0 as the EPERM/ESRCH split (its failure is ambiguous)');
 ok(!/ps -p \d+/.test(sigText) && !/ps -p \$\{pid\}/.test(srv),

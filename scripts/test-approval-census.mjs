@@ -108,7 +108,7 @@ const LIB = tracked('src/lib').filter((f) => f.endsWith('.js') && !/\/i18n-[a-z]
   ok(c.hits.length === 0, 'CAPTURE: no dialog-gated action reads the explorer\'s folder / machine, the sidebar\'s machine list or the system panel\'s machine AFTER the dialog — each is captured before it opens', c.hits);
   ok(c.dead.length === 0, `CAPTURE: every exemption (${CAPTURE_EXEMPT.length}) still names a live read it excuses — a stale exemption is a hole`, c.dead);
   const rail = readRepo('src/lib/sidebar-rail.js');
-  ok(gateOf(/const host = dataHost, pid = p\.pid;\s*if \(sig === 'TERM' \|\| sig === 'KILL'\) \{/.test(rail)) && gateOf(/body: JSON\.stringify\(\{ host, pid, sig \}\)/.test(rail)) && verdictOf(/data = r \|\| \{ error: tr\('Machine unreachable'\) \};\s*dataHost = hostId;/.test(rail)), 'S1: a process row\'s Terminate / Force kill goes to the machine THAT listing came from and the pid it shows, both captured before the confirm');
+  ok(gateOf(/const host = dataHost, pid = p\.pid, start = p\.start \|\| null;\s*if \(sig === 'TERM' \|\| sig === 'KILL'\) \{/.test(rail)) && gateOf(/body: JSON\.stringify\(\{ host, pid, start, sig \}\)/.test(rail)) && verdictOf(/data = r \|\| \{ error: tr\('Machine unreachable'\) \};\s*dataHost = hostId;/.test(rail)), 'S1: a process row\'s Terminate / Force kill goes to the machine THAT listing came from, the pid it shows and the start the row carried, all three captured before the confirm');
   const ex = readRepo('src/lib/file-explorer.js');
   ok(verdictOf(/_here\(\) \{\s*const dir = this\.currentPath, host = this\._host \|\| '';/.test(ex)), 'E1: the explorer has ONE snapshot of where an op acts (`_here()` — the folder and the machine, frozen)');
   const ops = readRepo('src/lib/file-explorer-ops.js');
@@ -819,7 +819,7 @@ console.log('controls (patched copies)');
   // CONTROL (s1): the pre-fix force kill — the panel's machine re-read after the confirm
   {
     const rrel = 'src/lib/sidebar-rail.js', rsrc = readRepo(rrel);
-    const rmut = rsrc.replace('body: JSON.stringify({ host, pid, sig })', 'body: JSON.stringify({ host: getHostId(), pid: p.pid, sig })');
+    const rmut = rsrc.replace('body: JSON.stringify({ host, pid, start, sig })', 'body: JSON.stringify({ host: getHostId(), pid: p.pid, start, sig })');
     ok(rmut !== rsrc, 'CONTROL (s1): the patch applies');
     const rcopy = M.write(rrel, rmut, 's1');
     const cs = captureCensus((f) => (f === rrel ? fs.readFileSync(rcopy, 'utf8') : readRepo(f)), LIB);

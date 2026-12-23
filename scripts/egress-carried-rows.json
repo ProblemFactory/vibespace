@@ -54,7 +54,6 @@
   "test-connection-notice-bound",
   "test-control-says-why",
   "test-conversation-index",
-  "test-cpu-capture-live",
   "test-creds-symlink-swap",
   "test-desktop-displays-layout",
   "test-desktop-stream-keepalive-pins",

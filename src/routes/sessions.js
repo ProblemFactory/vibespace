@@ -799,6 +799,7 @@ function setup(ctx) {
   });
 
   router.post('/api/kill-pid', async (req, res) => {
+    if (!require('../server/page-end.js').personsPress(req, res)) return;   // 主开发 r16058: a person's press on a page of this hub alone
     const { pid, start, host } = req.body;   // B-55ac: number AND start, as the row carried them — a number alone ends nothing (src/server/page-end.js)
     if (!pid || typeof pid !== 'number') return res.status(400).json({ error: 'pid required' });
     const PE = require('../server/page-end.js');

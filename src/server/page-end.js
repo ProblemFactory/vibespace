@@ -7,12 +7,16 @@
  * conversation's claude. So every such row carries the process's START beside its number (src/proc-identity.js's token), the
  * page hands both back, and the hub ends by both through the product's ONE verdict. The three doors: Terminate on a conversation
  * of this machine (src/routes/sessions.js) and of a paired one (src/hosts.js killRemotePid, the verdict's sh twin), the Kill of
- * an orphaned listener (src/port-forward.js killOrphan).
+ * an orphaned listener (src/port-forward.js killOrphan). A fourth door sends six signals, not one: the System panel's process
+ * table (src/server/sysinfo-wiring.js signalProc, here and on a paired machine) — B-55ac's second unit, 主开发 r16058.
  *
- *   askedEnd(pid, start, {machine})   what the page asked → { pid, start } | throws by name (nothing was signalled)
- *   endShown(asked, {…})              this machine's end: the verdict, the door's own test, the signal → { ok: true, gone }
- *   endRefusal(code, {pid, machine})  the refusal the doors throw: an Error with { status, code, i18n }
+ *   personsPress(req, res)            a route that takes a process from a page asks this first: a person on a page of this hub →
+ *                                     true; any credential, a script, another site → answered 403 by name, false
+ *   askedEnd(pid, start, {machine, sent})   what the page asked → { pid, start } | throws by name (nothing was signalled)
+ *   endShown(asked, {signal, …})      this machine's end: the verdict, the door's own test, the signal → { ok: true, gone }
+ *   endRefusal(code, {pid, machine, sent})  the refusal the doors throw: an Error with { status, code, i18n }
  *   endRefusalBody(err)               …as a route's answer | null for any other error
+ * `sent`: the press was no end (a pause, a resume …): the refusal says «nothing was sent», never «nothing was ended».
  *
  * A PAGE OF AN EARLIER VIBESPACE hands the number alone (no `start` at all): refused by its own name, so the person is told to
  * reload; a row whose start nobody could read (`start: null`) is refused by another. Nothing falls back to the bare number.
@@ -28,38 +32,59 @@ const WORDS = Object.freeze({
   end_moved: i18nKey('Nothing was ended: the process this row showed is gone and its number belongs to another program now. The list is read again.'),
   end_unread: i18nKey('Nothing was ended: it could not be checked that this is still the process the row showed. Try again; if it still runs, end it by hand.'),
 });
+/** …the same four for a signal that is no end (the System panel's Pause and Resume) */
+const SENT_WORDS = Object.freeze({
+  end_page_old: i18nKey('Nothing was sent: this page is older than VibeSpace and did not say which process it showed. Reload the page, then try again.'),
+  end_no_start: i18nKey('Nothing was sent: when this process started could not be read, so it cannot be told from another program that has its number now.'),
+  end_moved: i18nKey('Nothing was sent: the process this row showed is gone and its number belongs to another program now. The list is read again.'),
+  end_unread: i18nKey('Nothing was sent: it could not be checked that this is still the process the row showed. Try again.'),
+});
+/** WHO MAY PRESS (主开发 r16058): a route that ends or signals a process of a machine answers a person's press on a page of this hub
+ *  alone, by the hub's one verdict of a person (src/routes/vault.js personVerdict, as the vault's doors ask it). A conversation's, a
+ *  job's or an automation's credential is refused by name, and so is a call no page of this hub made. */
+const PRESS_WORDS = Object.freeze({
+  human_only: 'only the person, on a page of this VibeSpace, ends or signals a process of a machine — a conversation\'s, a job\'s or an automation\'s credential cannot',
+  cross_site: 'only the person, on a page of this VibeSpace, ends or signals a process of a machine — a script or another site cannot; use the page',
+});
+function personsPress(req, res, { verdict = (r) => require('../routes/vault.js').personVerdict(r) } = {}) {
+  const v = verdict(req);
+  if (v.ok) return true;
+  const code = v.code === 'human_only' ? 'human_only' : 'cross_site';
+  res.status(403).json({ error: PRESS_WORDS[code], code });
+  return false;
+}
 /** `machine`: a paired machine's name — there the two sentences every other stop of a paired machine already says are said (one voice) */
-function endRefusal(code, { pid = null, machine = null } = {}) {
-  const far = machine && pid ? { end_no_start: PI.noBirthWords, end_unread: PI.notReadWords }[code] : null;
-  const w = far ? far(`pid ${pid}`, machine) : { text: WORDS[code], i18n: { key: WORDS[code] } };
+function endRefusal(code, { pid = null, machine = null, sent = false } = {}) {
+  const far = machine && pid && !sent ? { end_no_start: PI.noBirthWords, end_unread: PI.notReadWords }[code] : null;
+  const own = (sent ? SENT_WORDS : WORDS)[code], w = far ? far(`pid ${pid}`, machine) : { text: own, i18n: { key: own } };
   return Object.assign(new Error(w.text), { code, status: 409, i18n: w.i18n });
 }
 const endRefusalBody = (err) => (err && Object.hasOwn(WORDS, String(err.code)) ? { error: err.message, code: err.code, i18n: err.i18n } : null);
 
-function askedEnd(pid, start, { machine = null } = {}) {
+function askedEnd(pid, start, { machine = null, sent = false } = {}) {
   const n = Number(pid);
   if (!Number.isInteger(n) || n <= 1) throw Object.assign(new Error('bad pid'), { status: 400 });
-  if (start === undefined) throw endRefusal('end_page_old');
+  if (start === undefined) throw endRefusal('end_page_old', { sent });
   const token = PI.shownStart(start);
-  if (!token) throw endRefusal('end_no_start', { pid: n, machine });
+  if (!token) throw endRefusal('end_no_start', { pid: n, machine, sent });
   return { pid: n, start: token };
 }
 
 /** `test(pid)`: the door's own question, asked of the process the verdict has just proven — it throws its own refusal; `before(pid)`:
  *  what the door notes ahead of the signal. The signal proves the process once more, in the call that sends it (signalIdentity). */
-function endShown(asked, { what = 'a process a page showed', test = null, before = null } = {}) {
+function endShown(asked, { signal = 'SIGTERM', sent = false, what = 'a process a page showed', test = null, before = null } = {}) {
   const id = PI.identityFromToken(asked.pid, asked.start);
   const not = (why) => {
     if (why === 'gone' || why === 'zombie') return { ok: true, gone: true };
     if (why === 'not-ours') throw Object.assign(new Error("permission denied (another user's process)"), { status: 403 });
-    throw endRefusal(why === 'pid-recycled' ? 'end_moved' : 'end_unread');
+    throw endRefusal(why === 'pid-recycled' ? 'end_moved' : 'end_unread', { sent });
   };
   const { verdict } = PI.judge(id);
   if (verdict !== 'same') return not(verdict);
   if (test) test(asked.pid);
   if (before) before(asked.pid);
-  const r = PI.signalIdentity(id, 'SIGTERM', { what });
+  const r = PI.signalIdentity(id, signal, { what });
   return r.ok ? { ok: true, gone: false } : not(r.why);
 }
 
-module.exports = { askedEnd, endShown, endRefusal, endRefusalBody, WORDS };
+module.exports = { personsPress, askedEnd, endShown, endRefusal, endRefusalBody, WORDS, SENT_WORDS, PRESS_WORDS };

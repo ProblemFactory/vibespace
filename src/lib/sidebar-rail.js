@@ -29,6 +29,8 @@ import { CLEARED_TEXT } from '../record-clear.js'; // PURE: a cleared service's 
 import { clearedText } from './record-clear-ui.js';
 import { Chart, LineController, LineElement, PointElement, CategoryScale, LinearScale, Tooltip, Filler } from 'chart.js';
 import { enterSubmits } from './chat-enter-keys.js';
+import { agentUpdateDoor } from './agent-update-door.js';   // B-55ac: «Update its agent…» beside the reason on an older agent's row
+import { rowPress, rowKey } from './process-row.js';   // B-55ac: what a row of the process table offers, PURE
 import { railLabels, railUsed, RAIL_DONE } from '../day-one.js'; // lane door-day-one-landing: the rail's words for the first week
 // Self-contained registration (idempotent) — the rail must not depend on the
 // usage-dashboard module having run its own Chart.register first.
@@ -864,11 +866,11 @@ export function installSidebarRail(Sidebar) {
       // machine are different processes); pid/ppid are Number-coerced before
       // any innerHTML — rows come from REMOTE machines and a compromised
       // daemon reply carrying string pids must never reach the DOM raw
-      const expKey = (pid) => getHostId() + ':' + pid;
+      const expKey = (p) => rowKey(getHostId(), p);   // B-55ac: …and by the process's start (src/lib/process-row.js)
       const rowHtml = (p, depth, serverPid) => {
         const pid = String(Math.floor(Number(p.pid)) || 0);
         const ppidN = Math.floor(Number(p.ppid)) || 0;
-        const exp = this._prcExpanded.has(expKey(pid));
+        const exp = this._prcExpanded.has(expKey(p));
         const cv = Math.min(100, cpuOf(p));
         const hot = cv >= 50;
         const isSrv = !getHostId() && p.pid === serverPid;
@@ -881,12 +883,15 @@ export function installSidebarRail(Sidebar) {
           + `<span class="prc-cpu${hot ? ' hot' : ''}">${fmtCpu(p)}</span>`
           + `<span class="prc-mem">${fmtB(p.rss)}</span></div>`;
         if (exp) {
+          // B-55ac: a row whose process has no start offers no signal, and says why; an older agent's row carries that agent's own door
+          const may = rowPress(p, data), why = may.why === 'older' ? tr('The VibeSpace agent on this machine is too old to say when a process started: nothing can be sent to one from here.') : tr('When this process started is not known, so it cannot be told from another program that has its number now: nothing can be sent to it from here. One that has only just started gets its start time at the next reading of the list.');
           h += `<div class="prc-detail" data-pid="${pid}">`
             + `<div class="prc-cmdline">${escHtml(p.cmd)}</div>`
             + `<div class="prc-meta">pid ${pid} · ppid ${ppidN} · ${escHtml(p.user || '?')} · ${escHtml(p.state || '?')} · ${escHtml(tr('up {t}', { t: p.etime || '?' }))} · mem ${(Number(p.pmem) || 0).toFixed(1)}%</div>`
             + `<div class="prc-actions">`
             + (isSrv
               ? `<span class="empty-hint empty-hint-inline">${escHtml(tr('This is the VibeSpace server — restart it via Update, not a kill'))}</span>`
+              : !may.buttons ? `<span class="empty-hint empty-hint-inline prc-why" data-why="${may.why}">${escHtml(why)}</span>`
               : `<button class="mounts-btn prc-act" data-sig="TERM">${escHtml(tr('Terminate'))}</button>`
               + `<button class="mounts-btn prc-act prc-danger" data-sig="KILL">${escHtml(tr('Force kill'))}</button>`
               + (stateChar === 'T'
@@ -944,13 +949,14 @@ export function installSidebarRail(Sidebar) {
         if (data.sampled === false && (data.procs || []).length) parts.push(`<div class="empty-hint empty-hint-inline">${escHtml(tr('CPU% is a lifetime average on this machine (no live sampling)'))}</div>`);
         table.innerHTML = parts.join('');
         table.querySelectorAll('.prc-row').forEach((row) => row.addEventListener('click', () => {
-          const k = expKey(row.dataset.pid);
+          const k = expKey((data.procs || []).find((x) => String(x.pid) === row.dataset.pid));
           if (this._prcExpanded.has(k)) this._prcExpanded.delete(k); else this._prcExpanded.add(k);
           drawTable();
         }));
         table.querySelectorAll('.prc-detail').forEach((det) => {
           const p = (data.procs || []).find((x) => String(x.pid) === det.dataset.pid);
           if (!p) return;
+          det.querySelector('.prc-why[data-why="older"]')?.after(agentUpdateDoor(dataHost, { cls: 'mounts-btn agent-update-door' }));
           det.querySelectorAll('.prc-act').forEach((btn) => btn.addEventListener('click', async (ev) => {
             ev.stopPropagation();
             if (btn.dataset.copy) { copyText(p.cmd); showToast(tr('Copied')); return; }
@@ -958,7 +964,8 @@ export function installSidebarRail(Sidebar) {
             // verify-r6 S1: the machine and the pid the ROW shows, captured before the confirm — the kill re-read the panel's
             // machine after it (getHostId()), and a panel rebuild while the dialog was open (a machine removed ⇒ back to
             // "This machine") sent SIGKILL to the same pid on ANOTHER machine
-            const host = dataHost, pid = p.pid;
+            // B-55ac: …and the START the row carried — a number alone may be another process's by the time the question is answered
+            const host = dataHost, pid = p.pid, start = p.start || null;
             if (sig === 'TERM' || sig === 'KILL') {
               const okGo = await showConfirmDialog({
                 title: sig === 'KILL' ? tr('Force kill process?') : tr('Terminate process?'),
@@ -968,11 +975,15 @@ export function installSidebarRail(Sidebar) {
               });
               if (!okGo) return;
             }
-            const r = await fetchJson('/api/sysinfo/signal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ host, pid, sig }) });
+            const r = await fetchJson('/api/sysinfo/signal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ host, pid, start, sig }) });
             // fetchJson returns null on network/parse failure — an unguarded
             // r.gone here crashed the handler silently AND let STOP/CONT show
             // a false success toast (review-confirmed no-silent-failures hit)
-            if (!r || r.error) { showToast((r && r.error) || tr('Machine unreachable'), { type: 'error' }); return; }
+            if (!r || r.error) {
+              showToast(r?.i18n?.key ? tr(r.i18n.key, r.i18n.params || {}) : (r && r.error) || tr('Machine unreachable'), { type: 'error' });
+              if (r && r.code === 'end_moved') refresh(false);   // the row was old: the list is read again, as the sentence says
+              return;
+            }
             if (sig === 'STOP') showToast(tr('Process paused (SIGSTOP)'));
             else if (sig === 'CONT') showToast(tr('Process resumed'));
             else if (r.gone) showToast(tr('Process terminated'));

@@ -1834,7 +1834,8 @@ await section(async () => {
   // deliberately NOT in this list (a bare `snap('top')` is not a fork) — the
   // union with SPAWN_CALL still covers `execFile('top', …)`. MEASURED over the
   // same 243 tracked files: 16 sites → 18, zero false positives.
-  const TOOL_FIRST = /[A-Za-z_$][\w$]*\s*\(\s*['"`](?:ps|pgrep|pkill|pidof|pstree|lsof|fuser)['"`]\s*,/;
+  // B-55ac: …and a tool behind `env NAME=value …` (src/sysinfo.js's one read of every start) is that tool's site, not env's
+  const TOOL_FIRST = /[A-Za-z_$][\w$]*\s*\(\s*(?:['"`]env['"`]\s*,\s*\[[^\]]*?)?['"`](?:ps|pgrep|pkill|pidof|pstree|lsof|fuser)['"`]\s*,/;
   const PID_TOOL = /['"`](?:ps|pgrep|pkill|pidof|pstree|lsof|fuser|top)['"`]/;
   const spawnScan = (l) => String(l).replace(/\bfunction\s+\w+\s*\(/g, 'function DECLARED(');
   const isSpawnComment = (l) => /^\s*(\/\/|\*|\/\*|#)/.test(l);
@@ -1879,6 +1880,7 @@ await section(async () => {
     { file: 'src/sysinfo.js', needle: "runProgram('ps', ['aux', '--sort=-rss']", why: 'ONE per sysinfo read (topProcs), never per item; PS_MAX_BUFFER governs its size (B-360d: on the hub through its starter, never a fork of the hub).' },
     { file: 'src/sysinfo.js', needle: "runProgram('ps', ['aux']", why: 'ONE per sysinfo read — the fallback for a `ps` with no --sort.' },
     { file: 'src/sysinfo.js', needle: "runProgram('ps', ['axo', PS_COLUMNS]", why: 'ONE per process-list read (listProcs), the System panel table.' },
+    { file: 'src/sysinfo.js', needle: "runProgram('env', [...STARTS_ENV, 'ps', 'axo', STARTS_PS]", why: 'NO-/proc MACHINES ONLY (a Mac), ONE per process-list read, right before the table: every row\'s start in one listing, never one a row (B-55ac).' },
     { file: 'src/server/memory-pressure-watch.js', needle: "via('ps', ['axo', 'pid=,ppid=,rss=,comm=,args=']", why: 'ONE per memory-pressure EPISODE start + ONE per 5-min own-Chrome scan (lane browser-resource-care) + ONE per 45-s sample while memory stands at 80 % or more and the kill count was read (B-0bb2, 主开发 r15135 (4): the last look; one at a time, the one in flight shared with the other two) — async, never per process; PS_MAX_BUFFER governs its size; through the hub\'s starter since B-323e.' },
     { file: 'src/transcript-service.js', needle: "r = await run('fuser', [fp], { timeoutMs: b.holderMs", why: 'ONE per human-triggered `rescue`, and once more before its swap — the two-writer refusal, asked through the hub\'s starter (主开发 r10125: no fork of the hub, its bound, a child past it ended by the starter). Not on any poll.' },
     { file: 'src/incident.js', needle: "sh('ps', ['-eo', 'pid,ppid,lstart,etime,rss,stat,args']", why: 'ONE per HUMAN-TRIGGERED incident capture ("Report a problem"), and the WHOLE-TABLE form — the frozen scene is exactly what a human needs and /proc would only re-implement `ps`. Not on any poll, create or kill. Spelled through a promisified alias, which is why TOOL_FIRST exists.' },
@@ -2025,6 +2027,8 @@ await section(async () => {
   const aliasRetired = "                const out = await execFileAsync('pgrep', ['-P', String(ls._childPid)], { timeout: 2000 });";
   ok(spawnSites(aliasRetired, { pidOnly: true }).length === 1,
     'NEGATIVE CONTROL ⑤: the retired per-session `pgrep -P` spelled through a promisified ALIAS is a site (round 3: it was invisible, and that is how it re-entered the kill path)');
+  ok(spawnSites("  const r = await runProgram('env', [...KEEP, 'ps', 'axo', COLS], { timeout: 8000 });", { pidOnly: true }).length === 1 && spawnSites("  const r = await runProgram('env', [...KEEP, 'locale'], { timeout: 8000 });", { pidOnly: true }).length === 0,
+    'NEGATIVE CONTROL ⑤b (B-55ac): a `ps` started behind `env NAME=value` is a site; an `env` that starts another tool is none');
   const WS_ANCHOR = 'refreshWebuiPids();';
   const wsText = read('src/ws-handler.js');
   ok(verdictOf(wsText.includes(WS_ANCHOR)),

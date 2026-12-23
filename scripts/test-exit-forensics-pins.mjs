@@ -133,7 +133,6 @@ console.log('— §6c every kill door is declared: an actor marked before the ki
   const KILL_DOORS = {
     'src/ws-handler.js': [1, 'actor terminate: the ws kill case — every client door is App.killSession (B-318f, 主开发 r8919 / r8920: its SIGTERM by number to each scanned master left; the masters, a local holder and its wrapper are signalled through proc-identity signalIdentity, which is no kill call here — the one left is the pty handle\'s, for every road but a local dtach one)'],
     'src/server/vault-run-door.js': [3, 'vibespace-vault run (lane vault-run-door; declared by lane vault-manual-and-lock): its OWN child\'s process group (SIGTERM, SIGKILL after the grace — a timeout, a lock, the caller gone, the run\'s end) with the child handle as its fallback, and a stray carrying the run\'s mark found by a fresh /proc scan — never a pid read from a file'],
-    'src/server/sysinfo-wiring.js': [1, 'actor user-signal: the System panel'],
     'src/server/hub-port.js': [1, 'not a conversation: the hub\'s OWN end (endSelf: process.kill(process.pid, \'SIGTERM\') — its normal shutdown, the stores flushed), the ONE site of every end the separation\'s port module makes (a bad start, no interface within the re-join bound, a refused join)'],
     'src/server/session-stdout.js': [3, 'attach: reattachLocalPty + an abandoned device open-session'],
     'src/server/bridge-watch.js': [2, "attach: shutdown's endAttachPtys + orphaned dtach -a clients (alias)"],
@@ -212,11 +211,12 @@ console.log('— §6c every kill door is declared: an actor marked before the ki
   const ACTOR_PINS = [
     ['src/ws-handler.js', "session._exitAsked = { by: 'terminate', at: Date.now() };", ['standing = await endLocalDtach();', 'else await endRemoteHalf();', 'if (session.pty && !holderOwn) session.pty.kill();']],   // B-318f: the two roads' signals are called here (their helpers stand above the mark, as B-c134's readers do)
     ['src/adapters/claude-code.js', "session._exitAsked = { by: 'interrupt', at: Date.now() };", ["PI.signalIdentity(session._childIdentity, 'SIGINT'"]],   // B-0bd4 U1: the interrupt's ONE signal (no birth: none at all)
-    ['src/server/sysinfo-wiring.js', "markAskedByPid(pid, 'user-signal', { refreshOnly: sig === 'CONT' })", ["process.kill(pid, 'SIG' + sig)"]],
+    // B-55ac: the System panel's six signals go by the same end — its mark is handed in as `before` too (a pause marks nothing)
+    ['src/server/sysinfo-wiring.js', "const r = PE.endShown(asked, { signal: 'SIG' + sig, sent,", ["before: (p) => { if (sig !== 'STOP') { try { require('./unexpected-exit').markAskedByPid(p, 'user-signal', { refreshOnly: sig === 'CONT' }); } catch { } } }"]],
     // B-55ac: /api/kill-pid's one signal (src/server/page-end.js endShown, by number AND start) — the route hands its mark in as `before`,
     // and the end calls it between the verdict and the signal
     ['src/routes/sessions.js', 'PE.endShown(PE.askedEnd(pid, start), {', ["before: (pid) => { try { require('../server/unexpected-exit').markAskedByPid(pid, 'user-kill'); } catch { } }"]],
-    ['src/server/page-end.js', 'if (before) before(asked.pid);', ["PI.signalIdentity(id, 'SIGTERM'"]],
+    ['src/server/page-end.js', 'if (before) before(asked.pid);', ["PI.signalIdentity(id, signal, { what })"]],
     ['src/ws-create.js', "session._exitAsked = { by: 'fork-resumed-parent', at: Date.now() };", ["process.kill(Number(lock.pid), 'SIGKILL')"]],
   ];
   const serverFiles = (root) => {

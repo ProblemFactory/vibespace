@@ -157,7 +157,7 @@ await section('§ 3 the script itself', async () => {
   const bareFar = M.load(WIRING, anchored(src, "if vs_same_proc ${p} '${t}' && kill -${sig} ${p} 2>/dev/null; then ", 'VS_SAME_WHY=same; if kill -${sig} ${p} 2>/dev/null; then ', 'no-verdict'), 'no-verdict');
   const farSays = runHere(['sh'], bareFar.signalVerdictScript(W1.pid, 'KILL', A0(W1))).trim();
   ok(await took(W1, 'KILL'), 'CONTROL (a copy whose script asks no start, as released): the same press ENDS the wrong process and says it went well ⇒ RED', farSays);
-  const bareHere = M.load(WIRING, anchored(src, "PE.askedEnd(pidRaw, start, { machine, sent: !ENDS.has(sig) })", '{ pid: Number(pidRaw), start: require(\'../proc-identity.js\').startToken(Number(pidRaw)) }', 'any-holder'), 'any-holder');
+  const bareHere = M.load(WIRING, anchored(src, "PE.askedEnd(pidRaw, start, { machine, sent })", '{ pid: Number(pidRaw), start: require(\'../proc-identity.js\').startToken(Number(pidRaw)) }', 'any-holder'), 'any-holder');
   const hereSays = await pressBy(bareHere.create({ getHosts: () => hosts }))('', W2.pid, 'KILL', A0(W2));
   ok(await took(W2, 'KILL') && hereSays.ok === true, 'CONTROL (a copy that takes whatever holds the number now): the wrong process is ended here too ⇒ RED', hereSays);
 });
@@ -258,13 +258,15 @@ await section('§ 6 the page', async () => {
   const F = await import('../src/lib/process-row.js').catch((e) => ({ missing: String(e && e.message) }));
   ok(typeof F.rowPress === 'function', 'what a row offers is one function', F.missing || Object.keys(F));
   if (typeof F.rowPress === 'function') {
-    const t = (k) => `«${k}»`, row = { pid: 41, start: 'l77', state: 'S' };
-    ok(F.rowPress(row, { starts: true }, t).buttons === true && F.rowPress(row, { starts: true }, t).why === null, 'a row with its start offers the signals');
-    const none = F.rowPress({ pid: 41, state: 'S' }, { starts: true }, t), old = F.rowPress({ pid: 41, state: 'S' }, { host: 'far' }, t);
-    ok(none.buttons === false && none.why === `«${F.ROW_WORDS.unread}»` && old.buttons === false && old.why === `«${F.ROW_WORDS.older}»`, 'a row without one offers none and says why: not read there, or an agent too old to say it', { none, old });
+    const row = { pid: 41, start: 'l77', state: 'S' };
+    ok(F.rowPress(row, { starts: true }).buttons === true && F.rowPress(row, { starts: true }).why === null, 'a row with its start offers the signals');
+    const none = F.rowPress({ pid: 41, state: 'S' }, { starts: true }), far = F.rowPress({ pid: 41, state: 'S' }, { host: 'far', starts: false }), old = F.rowPress({ pid: 41, state: 'S' }, { host: 'far' });
+    ok([none, far, old].every((r) => r.buttons === false) && none.why === 'unread' && far.why === 'unread' && old.why === 'older', 'a row without one offers none, and which of the two reasons it is: not read there, or an agent too old to say it', { none, far, old });
     ok(F.rowKey('far', row) !== F.rowKey('far', { ...row, start: 'l78' }) && F.rowKey('far', row) !== F.rowKey('', row), 'an opened row is that process\'s: when its number comes to another one, the row closes with it');
-    for (const lang of ['zh', 'ja']) { const words = read(`src/lib/i18n-${lang}.js`); ok([...Object.values(F.ROW_WORDS), ...Object.values(require('../src/server/page-end.js').SENT_WORDS || { none: 'missing' })].every((k) => words.includes(`  ${JSON.stringify(k)}: "`)), `each sentence has its ${lang} words`); }
   }
+  const why = [...src.matchAll(/tr\('((?:The VibeSpace agent on this machine is too old to say when a process started|When this process started is not known)[^']*)'\)/g)].map((m) => m[1]);
+  ok(why.length === 2 && why.some((w) => w.includes('gets its start time at the next reading of the list')) && /!may\.buttons \? `<span class="[^"]*prc-why" data-why="\$\{may\.why\}">\$\{escHtml\(why\)\}<\/span>`/.test(src) && /data-why="older"\]'\)\?\.after\(agentUpdateDoor\(dataHost,/.test(src), 'the row draws that reason in the buttons\' place (one born between the two reads is told it gets its start at the next reading), and beside an older agent\'s its own «Update its agent…»', why);
+  for (const lang of ['zh', 'ja']) { const words = read(`src/lib/i18n-${lang}.js`); ok([...why, ...Object.values(require('../src/server/page-end.js').SENT_WORDS || { none: 'missing' })].every((k) => words.includes(`  ${JSON.stringify(k)}: "`)), `each sentence has its ${lang} words`); }
   ok(/r\.code === 'end_moved'/.test(src) && /tr\(r\.i18n\.key, r\.i18n\.params \|\| \{\}\)/.test(src), 'a refusal is said in the reader\'s language, and a moved number has the list read again');
 });
 

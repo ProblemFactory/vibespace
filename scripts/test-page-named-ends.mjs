@@ -73,7 +73,7 @@ sessions.setup({
 const layer = sessions.router.stack.find((l) => l.route?.path === '/api/kill-pid');
 const press = (body) => new Promise((resolve) => {
   const res = { code: 200, status(c) { this.code = c; return this; }, json(b) { resolve({ code: this.code, body: b }); } };
-  Promise.resolve(layer.route.stack[0].handle({ body, headers: {}, socket: {} }, res)).catch((e) => resolve({ code: 0, body: { error: String(e) } }));
+  Promise.resolve(layer.route.stack[0].handle({ body, headers: { 'sec-fetch-site': 'same-origin' }, socket: {} }, res)).catch((e) => resolve({ code: 0, body: { error: String(e) } }));
 });
 const refused = (r, code) => r.code === 409 && !!r.body && r.body.code === code && typeof r.body.error === 'string' && !!r.body.i18n && typeof r.body.i18n.key === 'string';
 
@@ -139,7 +139,7 @@ await section('§ 2 the script itself', async () => {
   const bare = M.load('src/hosts.js', anchored(anchored(read('src/hosts.js'), "elif ! vs_same_proc ${p} '${t}'; then vs_not_it\n", '', 'no-verdict'), "then if vs_same_proc ${p} '${t}'; then kill -TERM ${p} && echo VS_OK; else vs_not_it; fi", 'then kill -TERM ${p} && echo VS_OK', 'no-proof'), 'no-verdict');
   const bareSays = runHere(['sh'], bare.killPidShell(W.pid, stranger)).trim();
   ok(bareSays === 'VS_OK' && await ended(W), 'CONTROL (a copy that asks only the kind, as released): the same press ENDS the wrong claude and says it went well ⇒ RED', bareSays);
-  const PEm = M.load('src/server/page-end.js', anchored(anchored(read('src/server/page-end.js'), "  if (verdict !== 'same') return not(verdict);\n", '', 'no-judge'), "PI.signalIdentity(id, 'SIGTERM', { what })", "PI.signalIdentity(PI.identityOf(asked.pid), 'SIGTERM', { what })", 'by-number'), 'by-number');
+  const PEm = M.load('src/server/page-end.js', anchored(anchored(read('src/server/page-end.js'), "  if (verdict !== 'same') return not(verdict);\n", '', 'no-judge'), "PI.signalIdentity(id, signal, { what })", "PI.signalIdentity(PI.identityOf(asked.pid), signal, { what })", 'by-number'), 'by-number');
   const W2 = await claude('the control\'s second wrong one'), m2 = PEm.endShown(PEm.askedEnd(W2.pid, stranger));
   ok(m2.ok === true && await ended(W2), 'CONTROL (a copy of this machine\'s end that signals whatever holds the number now): the wrong claude is ended ⇒ RED', m2);
 });

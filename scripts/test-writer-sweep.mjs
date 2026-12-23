@@ -1414,7 +1414,7 @@ if (fs.existsSync('/proc/self')) {
   const killLayer = sessionsMod.router.stack.find((l) => l.route?.path === '/api/kill-pid');
   const callKill = (pid) => new Promise((resolve) => {
     const res = { code: 200, status(c) { this.code = c; return this; }, json(b) { resolve({ code: this.code, body: b }); } };
-    Promise.resolve(killLayer.route.stack[0].handle({ body: { pid, start: startOf(pid) } }, res)).catch((e) => resolve({ code: 0, body: { error: String(e) } }));
+    Promise.resolve(killLayer.route.stack[0].handle({ body: { pid, start: startOf(pid) }, headers: { 'sec-fetch-site': 'same-origin' } }, res)).catch((e) => resolve({ code: 0, body: { error: String(e) } }));
   });
   ok(!!killLayer, 'the /api/kill-pid route is reachable through the real router (the handler below is the shipped one)');
   // NEGATIVE CONTROL for the local branch: the retired comm rule, verbatim.
@@ -1745,7 +1745,7 @@ if (fs.existsSync('/proc/self')) {
   // THE FIXTURES ARE DOUBLE-FORKED ORPHANS, and that is not tidiness. A
   // process whose parent has not reaped it is a ZOMBIE, and a zombie reads
   // ALIVE to every existence probe there is — `kill -0`, `/proc/<pid>`, procps
-  // `ps -p`, and the local branch's own `process.kill(pid, 0)` (asserted
+  // `ps -p`, and `process.kill(pid, 0)`, the local branch's probe until B-55ac (asserted
   // below, because a divergence there would be a REAL behaviour change). A
   // node-parented fixture is guaranteed to be one here: `spawnSync` blocks the
   // event loop for the whole verdict, so node cannot reap while the script
@@ -1781,7 +1781,7 @@ if (fs.existsSync('/proc/self')) {
     'every signal-verdict fixture is live (and NOT a zombie) before any verdict is taken', { states: spids.map(pState) });
   // THE ZOMBIE EDGE, pinned so the ladder cannot be blamed for it later: a
   // reaped-pending process answers ALIVE to all four probes — the shipped
-  // ladder, this box's procps `ps -p`, and the LOCAL branch's `process.kill`.
+  // ladder, this box's procps `ps -p`, and `process.kill(pid, 0)` (B-55ac: both roads now judge THAT process by its start, a zombie = gone).
   // The ladder changed nothing here; it is the kernel's answer, and it is the
   // same one the pre-r6 spelling gave on a non-busybox host.
   {
@@ -1794,7 +1794,7 @@ if (fs.existsSync('/proc/self')) {
     const zLadder = String((spawnSync('/bin/sh', ['-c', `${cliIdentity.pidAliveShellFn()}\nif vs_alive ${z.pid}; then echo ALIVE; else echo GONE; fi`], { encoding: 'utf8' }).stdout) || '').trim();
     const zPs = spawnSync('ps', ['-p', String(z.pid)], { stdio: 'ignore' }).status === 0;
     ok(!zZombie || (zLadder === 'ALIVE' && gateOf(zPs) && verdictOf(sAlive(z.pid))),
-      'HONEST EDGE: a ZOMBIE reads ALIVE to the shared ladder, to procps `ps -p` and to the local branch\'s `process.kill(pid,0)` alike — the ladder introduced no divergence, and it is why the fixtures above are orphans',
+      'HONEST EDGE: a ZOMBIE reads ALIVE to the shared ladder, to procps `ps -p` and to `process.kill(pid,0)` alike — the ladder introduced no divergence, and it is why the fixtures above are orphans',
       { zZombie, zLadder, zPs });
     if (!zZombie) console.log('  · could not produce a zombie in 3s — the zombie-edge leg asserted vacuously');
   }
@@ -1819,17 +1819,17 @@ if (fs.existsSync('/proc/self')) {
     'NEGATIVE CONTROL: under busybox the pre-r6 script answers OK-GONE for a LIVE process that ignored the SIGTERM — signalProc would have returned {ok:true, gone:true} and the row would read "gone" while the process kept running',
     { out: ctlOut, stillAlive: sAlive(sIgnoreCtl) });
   // (c) the SHIPPED builder, same machine shape, same fixture shape.
-  const shipAlive = bbPath ? runIn2(bbArgv2, signalVerdictScript(sIgnore, 'TERM')) : null;
+  const shipAlive = bbPath ? runIn2(bbArgv2, signalVerdictScript(sIgnore, 'TERM', startOf(sIgnore))) : null;
   ok(!bbPath || (shipAlive === 'OK-ALIVE' && verdictOf(sAlive(sIgnore))),
     'the SHIPPED script under busybox says OK-ALIVE for that same process — and it is still alive', { out: shipAlive });
   // (d) POSITIVE CONTROL: the ladder is not simply stuck on "alive".
-  const shipGone = bbPath ? runIn2(bbArgv2, signalVerdictScript(sDies, 'TERM')) : null;
+  const shipGone = bbPath ? runIn2(bbArgv2, signalVerdictScript(sDies, 'TERM', startOf(sDies))) : null;
   await new Promise((r) => setTimeout(r, 250));
   ok(!bbPath || (shipGone === 'OK-GONE' && pState(sDies) === 'ABSENT'),
     'POSITIVE CONTROL: a process that DOES die from the TERM still reads OK-GONE under busybox — the ladder answers "gone" when the pid is really gone (and /proc agrees: fully reaped, not a zombie)',
     { out: shipGone, state: pState(sDies) });
   const deadPid = Number(fs.readFileSync('/proc/sys/kernel/pid_max', 'utf8').trim()) + 1;
-  ok(!bbPath || runIn2(bbArgv2, signalVerdictScript(deadPid, 'TERM')) === 'ESRCH',
+  ok(!bbPath || runIn2(bbArgv2, signalVerdictScript(deadPid, 'TERM', 'l1')) === 'ESRCH',
     '…and a pid that was never there reads ESRCH (the kill itself failed, and no rung can see it)');
   // (e) THE FAILURE BRANCH'S OWN LIE, on a REAL EPERM (no simulation: a live
   // process this uid may not signal). Skipped rather than faked where the
@@ -1842,7 +1842,7 @@ if (fs.existsSync('/proc/self')) {
     try { process.kill(n, 0); } catch (e) { if (e.code === 'EPERM') { foreignPid = n; break; } }
   }
   if (!foreignPid) console.log('  · SKIP the §17 EPERM legs: no live pid this uid may not signal (running as root?)');
-  ok(!bbPath || !foreignPid || runIn2(bbArgv2, signalVerdictScript(foreignPid, 'TERM')) === 'EPERM',
+  ok(!bbPath || !foreignPid || runIn2(bbArgv2, signalVerdictScript(foreignPid, 'TERM', startOf(foreignPid))) === 'EPERM',
     'the SHIPPED script under busybox explains a permission-denied kill as EPERM — the /proc rung sees a process we may not signal', { foreignPid });
   ok(!bbPath || !foreignPid || runIn2(bbArgv2, preR6Sig(foreignPid, 'TERM')) === 'ESRCH',
     'NEGATIVE CONTROL: the pre-r6 script called that same live process ESRCH — "no such process (already gone)", the r4 objection the busybox-blind probe re-created', { foreignPid });
@@ -1855,7 +1855,7 @@ if (fs.existsSync('/proc/self')) {
       deviceBounded: async () => ({ async runCmd() { return { stdout: text }; } }),
     };
     const { signalProc } = createSysWiring({ getHosts: () => stubHosts });
-    try { return { ok: await signalProc('h6', 4242, 'TERM') }; } catch (e) { return { err: e.message }; }
+    try { return { ok: await signalProc('h6', 4242, 'TERM', { start: 'l1' }) }; } catch (e) { return { err: e.message }; }
   };
   const rAlive = await sigReply('OK-ALIVE\n');
   const rGone = await sigReply('OK-GONE\n');
@@ -1866,16 +1866,17 @@ if (fs.existsSync('/proc/self')) {
     'signalProc maps the four verdicts honestly (OK-ALIVE ⇒ gone:false, OK-GONE ⇒ gone:true, EPERM/ESRCH ⇒ explained throws)',
     { rAlive, rGone, rEperm, rEsrch });
   // (g) STRUCTURAL: one probe, one author, and the kill still comes FIRST.
-  const sigText = signalVerdictScript(4242, 'TERM');
+  const sigText = signalVerdictScript(4242, 'TERM', 'l1');
   ok(gateOf(sigText.includes(cliIdentity.pidAliveShellFn())) && !/ps -p 4242/.test(sigText),
     'WIRING PIN: the signal script embeds the SHARED `vs_alive` text verbatim and carries no bare `ps -p <pid>` existence test');
   ok(verdictOf(/ps -p \d+/.test(preR6Sig(4242, 'TERM'))),
     'NEGATIVE CONTROL: that pin names a shape that really existed — it FIRES on the verbatim pre-r6 script');
-  ok(sigText.indexOf('if kill -TERM 4242') < sigText.indexOf('vs_alive 4242'),
-    'the kill is still ATTEMPTED before any existence probe runs — the probe explains an outcome, it never gates one (no probe-then-kill TOCTOU)');
+  ok(gateOf(sigText.includes("if vs_same_proc 4242 'l1' && kill -TERM 4242 2>/dev/null; then ")) && sigText.indexOf('&& kill -TERM 4242') < sigText.indexOf('vs_alive 4242'),
+    'the kill is still ATTEMPTED before any existence probe runs — the probe explains an outcome, it never gates one; what stands before the kill, on its own line, asks WHICH process holds the number (B-55ac)');
   const badPids = [1, 0, -5, 1.5, NaN, '4242; rm -rf /'];
-  ok(gateOf(badPids.every((p) => { try { signalVerdictScript(p, 'TERM'); return false; } catch { return true; } }))
-    && verdictOf((() => { try { signalVerdictScript(4242, 'USR1'); return false; } catch { return true; } })()),
+  ok(gateOf(badPids.every((p) => { try { signalVerdictScript(p, 'TERM', 'l1'); return false; } catch { return true; } }))
+    && verdictOf((() => { try { signalVerdictScript(4242, 'USR1', 'l1'); return false; } catch { return true; } })())
+    && verdictOf([undefined, null, '', '1', "l1'; true"].every((t) => { try { signalVerdictScript(4242, 'TERM', t); return false; } catch { return true; } })),
     'the builder validates pid and signal ITSELF — a hostile pid never reaches the shell text, whatever the caller checked');
   // (h) THE STANDING SWEEP (the point of (g) in the B-3185 essay, applied to
   // the probe rather than the identity): NO `ps -p` may serve as an EXISTENCE
@@ -2246,7 +2247,7 @@ if (fs.existsSync('/proc/self')) {
     ['writer-sweep.writerSweepScript(codex)', writerSweepScript('rid-sweep', shq, { backend: 'codex', protectSids: ['sess-1'] })],
     ['hosts.killPidShell(4242, l1)', kpsSweep(4242, 'l1')],
     ['hosts.codexOpenRolloutsShell()', corSweep()],
-    ['sysinfo-wiring.signalVerdictScript(4242,TERM)', signalVerdictScript(4242, 'TERM')],
+    ['sysinfo-wiring.signalVerdictScript(4242,TERM,l1)', signalVerdictScript(4242, 'TERM', 'l1')],
   ];
   // Matched by NEEDLE only here (`file: '*'`): a built script is a COMPOSITION
   // of several files, so "which file authored this line" is not a question it

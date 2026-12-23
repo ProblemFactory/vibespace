@@ -16,6 +16,7 @@ import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp ro
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
@@ -158,7 +159,9 @@ if (LEGS.includes('K')) {
     if (!ok(gateOf(s) && verdictOf(s.stub), 'setup K: a chat conversation with a stub CLI', JSON.stringify(A.frames.slice(-6)))) break leg;
     A.ws.send(JSON.stringify({ type: 'chat-input', sessionId: s.sid, text: 'WORK on it' }));
     await sleep(1500);
-    const r = await fetch(`http://127.0.0.1:${PORT}/api/sysinfo/signal`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid: s.stub.pid, sig: 'TERM' }) });
+    // B-55ac: as the panel sends it — a page of this hub, and the process by its number AND the start its row carried
+    const start = createRequire(import.meta.url)('../src/proc-identity.js').startToken(s.stub.pid);
+    const r = await fetch(`http://127.0.0.1:${PORT}/api/sysinfo/signal`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin' }, body: JSON.stringify({ pid: s.stub.pid, start, sig: 'TERM' }) });
     const body = await r.json().catch(() => ({}));
     ok(gateOf(r.ok) && verdictOf(body.ok), `setup K: the panel's kill landed (${JSON.stringify(body)})`);
     await until(() => A.frames.find((f) => f.type === 'exited' && f.sessionId === s.sid), 20000);

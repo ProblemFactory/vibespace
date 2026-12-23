@@ -19252,5 +19252,11 @@ export default {
   "Nothing was ended: when this process started could not be read, so it cannot be told from another program that has its number now. If it still runs, end it by hand.": "何も終了していません：このプロセスの開始時刻を読み取れず、その番号を今持っている別のプログラムと区別できません。まだ動いている場合は、手動で終了してください。",
   "Nothing was ended: the process this row showed is gone and its number belongs to another program now. The list is read again.": "何も終了していません：この行が示していたプロセスはもうなく、その番号は今は別のプログラムのものです。一覧を読み直しています。",
   "Nothing was ended: it could not be checked that this is still the process the row showed. Try again; if it still runs, end it by hand.": "何も終了していません：この行が示していたプロセスのままかどうかを確認できませんでした。もう一度お試しください。まだ動いている場合は、手動で終了してください。",
+  "Nothing was sent: this page is older than VibeSpace and did not say which process it showed. Reload the page, then try again.": "何も送信していません：このページは VibeSpace より古く、どのプロセスを表示していたかを伝えていません。ページを再読み込みしてから、もう一度お試しください。",   // B-55ac (lane bl-tests-a): a signal sent from the System panel's process table
+  "Nothing was sent: when this process started could not be read, so it cannot be told from another program that has its number now.": "何も送信していません：このプロセスの開始時刻を読み取れず、その番号を今持っている別のプログラムと区別できません。",
+  "Nothing was sent: the process this row showed is gone and its number belongs to another program now. The list is read again.": "何も送信していません：この行が示していたプロセスはもうなく、その番号は今は別のプログラムのものです。一覧を読み直しています。",
+  "Nothing was sent: it could not be checked that this is still the process the row showed. Try again.": "何も送信していません：この行が示していたプロセスのままかどうかを確認できませんでした。もう一度お試しください。",
+  "When this process started is not known, so it cannot be told from another program that has its number now: nothing can be sent to it from here. One that has only just started gets its start time at the next reading of the list.": "このプロセスの開始時刻が分からず、その番号を今持っている別のプログラムと区別できないため、ここからは何も送信できません。起動したばかりのプロセスは、一覧の次の読み取りで開始時刻が分かります。",
+  "The VibeSpace agent on this machine is too old to say when a process started: nothing can be sent to one from here.": "このマシンの VibeSpace エージェントは古すぎてプロセスの開始時刻を伝えないため、ここからプロセスへ何も送信できません。",
   "It had already ended": "すでに終了していました",
 };

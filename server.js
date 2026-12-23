@@ -654,7 +654,7 @@ const { tasks, taskFanout } = require('./src/server/task-groups-wiring.js').crea
 // System info + memory-pressure watch (2.216.0, userL's 32Gi OOM kill —
 // the pod-level kill takes every dtach session; warn BEFORE the kernel acts)
 // ── Sysinfo wiring (src/server/sysinfo-wiring.js): remote snapshot ladder ──
-const { sysinfo, remoteSysinfo, remoteProcs, signalProc } = require('./src/server/sysinfo-wiring.js').create({ getHosts: () => hosts });
+const { sysinfo, remoteSysinfo, remoteProcs, signalRoute } = require('./src/server/sysinfo-wiring.js').create({ getHosts: () => hosts });
 // ── Incident capture (src/server/incident-wiring.js) ──
 const { _srvConsoleRing } = require('./src/server/incident-wiring.js').create({
   app, rootDir: __dirname,
@@ -681,10 +681,7 @@ app.get('/api/sysinfo/procs', async (req, res) => {
     res.json({ serverPid: process.pid, ...(await sysinfo.listProcs()) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.post('/api/sysinfo/signal', async (req, res) => {
-  try { res.json(await signalProc(String(req.body?.host || ''), req.body?.pid, req.body?.sig, { by: require('./src/device-audit.js').byOfReq(req) })); }
-  catch (e) { res.status(400).json({ error: e.message }); }
-});
+app.post('/api/sysinfo/signal', signalRoute);   // B-55ac: a person's press alone, and by the number AND start of the row it was made on
 // Resource HISTORY for the System rail charts (2.223.0): self-sampled CPU/
 // memory rings — 24h at the 45s watch cadence, 7d at 15min. range=1h|24h|7d.
 app.get('/api/sysinfo/history', (req, res) => {
@@ -1270,6 +1267,7 @@ app.post('/api/port-forward/:id/proto', async (req, res) => {
 // Kill a LOCAL orphaned listener (B-16d9), by its number AND start (B-55ac): killOrphan re-verifies the
 // deleted-cwd condition at kill time, so this can't target a healthy process.
 app.post('/api/ports/kill-orphan', (req, res) => {
+  if (!require('./src/server/page-end.js').personsPress(req, res)) return;   // 主开发 r16058: a person's press on a page of this hub alone
   try { const b = req.body || {}; res.json(portForwards.killOrphan(b.pid, b.start)); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code, i18n: e.i18n } : {}) }); }
 });
 // On-demand EXIT (task #164): let an agent borrow a machine's network / run a command on it for ONE command.

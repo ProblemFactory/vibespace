@@ -741,7 +741,7 @@
   },
   {
    "file": "src/server/sysinfo-wiring.js",
-   "at": "const out = await hosts._hostShell(h, 'ps axo ' + sysinfo.PS_COLUMNS, { timeoutMs: 10000 });",
+   "at": "const out = await hosts._hostShell(h, sysinfo.TABLE_SCRIPT, { timeoutMs: 10000 });",
    "n": 1,
    "cls": "debt"
   },

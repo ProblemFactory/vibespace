@@ -10,6 +10,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const PI = require('./proc-identity.js');   // a row's START (B-55ac), in the one form every checker of a process reads; already in the device bundle's closure
 const SR = require('./store-read.js');   // PURE (B-f276, r4991): the store-read law's answer — already in the device bundle's closure (no new input); the HOLD is the hub's, handed in
 const { execFile } = require('child_process');
 
@@ -290,7 +291,7 @@ const SAMPLE_SLICE = 128;
 const SAMPLE_BOUND_MS = 4000;
 let _sampleFlight = null;
 async function sampleRun(pids) {
-  const seen = new Set(), live = new Map();
+  const seen = new Set(), live = new Map();   // live: pid → { start, cpu? } — the start stands in the text the share is read from (B-55ac)
   for (let i = 0; i < pids.length; i += SAMPLE_SLICE) {
     const slice = pids.slice(i, i + SAMPLE_SLICE);
     const texts = await Promise.all(slice.map((pid) => fs.promises.readFile('/proc/' + pid + '/stat', 'utf8').catch(() => null)));   // null: exited between ps and the sample
@@ -300,16 +301,17 @@ async function sampleRun(pids) {
       if (!t) continue;
       const pid = slice[k], key = pid + ':' + t.start;
       seen.add(key);
-      const prev = _procCpu.get(key);
+      const prev = _procCpu.get(key), v = { start: t.start };
+      live.set(pid, v);
       _procCpu.set(key, { ticks: t.ticks, at: now });
       // % of ONE core (btop convention — multithreaded may exceed 100)
-      if (prev && now > prev.at) live.set(pid, Math.max(0, Math.round(((t.ticks - prev.ticks) / 100) / ((now - prev.at) / 1000) * 1000) / 10));
+      if (prev && now > prev.at) v.cpu = Math.max(0, Math.round(((t.ticks - prev.ticks) / 100) / ((now - prev.at) / 1000) * 1000) / 10);
     }
   }
   if (_procCpu.size > 2000) for (const k of _procCpu.keys()) if (!seen.has(k)) _procCpu.delete(k);
   return live;
 }
-/** → Promise<boolean> (a live share was set on any row). A second ask JOINS the flight that is out; past `boundMs` it answers
+/** → Promise<boolean> (a live share was set on any row; each row read also gets its `start`). A second ask JOINS the flight that is out; past `boundMs` it answers
  *  false (the table «not sampled») and the flight is left to end on its own. */
 async function sampleProcCpu(rows, { boundMs = SAMPLE_BOUND_MS } = {}) {
   if (process.platform !== 'linux') return false;
@@ -318,34 +320,80 @@ async function sampleProcCpu(rows, { boundMs = SAMPLE_BOUND_MS } = {}) {
   const live = await Promise.race([flight, new Promise((resolve) => { timer = setTimeout(() => resolve(null), boundMs); if (timer.unref) timer.unref(); })]).finally(() => clearTimeout(timer));
   if (!live) return false;
   let any = false;
-  for (const r of rows) { const v = live.get(r.pid); if (v !== undefined) { r.pcpuNow = v; any = true; } }
+  for (const r of rows) { const v = live.get(r.pid); if (!v) continue; r.start = 'l' + v.start; if (v.cpu !== undefined) { r.pcpuNow = v.cpu; any = true; } }
   return any;
 }
 
+// B-55ac (主开发 r16039 / r16058): A ROW NAMES ITS PROCESS BY NUMBER AND START, so a signal the person sends from it can reach no other
+// one. THE STARTS ARE READ BEFORE THE LISTING, never after it: a number handed out again in between then pairs the later process's
+// words with the EARLIER one's start — a pair no living process has, and its press is refused. Read after the listing it is the other
+// way round: the earlier one's words with the later one's start, a true pair, and the press ends a process the person never saw.
+// Nothing is compared and no clock is read, so no moment is too short for it. The listing shows a process this read did not see (born
+// between the two): its row has no start, and nothing is offered on it until the next reading.
+// On Linux the read is the sample's own (one file a process, as before); elsewhere ONE more `ps`, its text in one locale and zone.
+const STARTS_PS = 'pid=,lstart=';
+const STARTS_ENV = ['LC_ALL=C', 'LANG=C', 'TZ=UTC0'];
+/** → { rows: Map(pid → { start?, pcpuNow? }), sampled } — never throws: what could not be read is a row without */
+async function seenBefore() {
+  const none = { rows: new Map(), sampled: false };
+  try {
+    if (process.platform === 'win32') return none;
+    if (process.platform !== 'linux') {
+      const { err, stdout } = await runProgram('env', [...STARTS_ENV, 'ps', 'axo', STARTS_PS], { timeout: 8000, maxBuffer: PS_MAX_BUFFER });
+      return err ? none : { rows: parseStarts(stdout), sampled: false };
+    }
+    const rows = (await fs.promises.readdir('/proc')).filter((d) => /^\d+$/.test(d)).map((d) => ({ pid: Number(d) }));
+    const sampled = await sampleProcCpu(rows);   // B-360d: its reads off the loop (every process, before the cap)
+    return { rows: new Map(rows.map((r) => [r.pid, r])), sampled };
+  } catch { return none; }   // a sample that fails never holds the answer
+}
+/** `<pid> <start>` lines — the kernel's ticks, or ps's start text → Map(pid → { start }) in the one form (another text: no start) */
+function parseStarts(text) {
+  const m = new Map();
+  for (const ln of String(text || '').split('\n')) {
+    const r = /^\s*(\d+)\s+(\S.*?)\s*$/.exec(ln);
+    const start = r && PI.shownStart(/^\d+$/.test(r[2]) ? 'l' + r[2] : 'u' + r[2].replace(/\s+/g, ' '));
+    if (start) m.set(Number(r[1]), { start });
+  }
+  return m;
+}
+/** each row takes what was read of its number; → whether any start was read at all (the page tells «not read» from «an older agent») */
+function joinSeen(rows, seen) {
+  for (const p of rows) { const v = seen.get(p.pid); if (!v) continue; if (v.start) p.start = v.start; if (v.pcpuNow !== undefined) p.pcpuNow = v.pcpuNow; }
+  return rows.some((p) => p.start);
+}
+// THE ssh ROAD's TWO READS IN ONE CALL (a machine with no agent), in the same order: every start, then the table. One `cat` and one
+// `sed` for the whole of /proc, never a program a process; where there is no such folder, ps's own text. A `ps` that knows no such
+// column prints nothing there: the table stands, without starts.
+const TABLE_MARK = 'VS-PROC-TABLE';
+const TABLE_SCRIPT = `if [ -r /proc/self/stat ]; then cat /proc/[0-9]*/stat 2>/dev/null | LC_ALL=C sed -n 's/^\\([0-9][0-9]*\\) (.*) \\([^ ]* \\)\\{19\\}\\([0-9][0-9]*\\) .*/\\1 \\3/p'; else ${STARTS_ENV.join(' ')} ps axo ${STARTS_PS} 2>/dev/null; fi
+echo ${TABLE_MARK}
+ps axo ${PS_COLUMNS}`;
+/** what that script answered → { rows, starts } */
+function parseTable(text) {
+  const t = String(text || ''), at = t.indexOf(TABLE_MARK + '\n');
+  const rows = parsePsProcs(at < 0 ? t : t.slice(at + TABLE_MARK.length + 1));
+  return { rows, starts: joinSeen(rows, at < 0 ? new Map() : parseStarts(t.slice(0, at))) };
+}
+
 /** The full table for the System panel's process manager.
- *  Returns { procs, total, sampled } — `sampled` says pcpuNow is live. */
-function listProcs({ max = 350 } = {}) {
-  return new Promise((resolve) => {
-    // Same sizing story as topProcs above — measured 4,244,406 bytes for 2,404
-    // processes here, which is half of the old 8 MiB: the cap is applied AFTER
-    // parsing the whole table, so the WHOLE table has to fit.
-    runProgram('ps', ['axo', PS_COLUMNS], { timeout: 8000, maxBuffer: PS_MAX_BUFFER }).then(async ({ err, stdout: out }) => {
-      if (err) {
-        console.warn(`[sysinfo] listProcs: ps failed — process table will be EMPTY (${String(err.message || err).slice(0, 200)})`);
-        return resolve({ procs: [], total: 0, sampled: false, error: String(err.message || err).slice(0, 200) });
-      }
-      const all = parsePsProcs(out);
-      // sample the WHOLE table BEFORE capping (review-confirmed ordering bug:
-      // capping first meant both cap membership and sampling were chosen by
-      // the flatlined lifetime %CPU, so a newly-hot low-RSS process on a
-      // >max-proc machine never got sampled and never shipped; a full sweep
-      // is ~7ms for ~1000 /proc stat reads)
-      let sampled = false;
-      try { sampled = await sampleProcCpu(all); } catch { sampled = false; }   // B-360d: its reads off the loop (the whole table, before the cap); a sample that fails never holds the answer
-      const procs = capProcs(all, max);
-      resolve({ procs, total: all.length, sampled });
-    });
-  });
+ *  Returns { procs, total, sampled, starts } — `sampled` says pcpuNow is live; `starts` that the rows carry their processes' starts
+ *  (B-55ac; an older agent's answer has no such field). */
+async function listProcs({ max = 350 } = {}) {
+  // every process is sampled BEFORE the cap (review-confirmed ordering bug: capping first meant both cap membership and sampling were
+  // chosen by the flatlined lifetime %CPU, so a newly-hot low-RSS process on a >max-proc machine never got sampled and never shipped)
+  const seen = await seenBefore();
+  // Same sizing story as topProcs above — measured 4,244,406 bytes for 2,404
+  // processes here, which is half of the old 8 MiB: the cap is applied AFTER
+  // parsing the whole table, so the WHOLE table has to fit.
+  const { err, stdout: out } = await runProgram('ps', ['axo', PS_COLUMNS], { timeout: 8000, maxBuffer: PS_MAX_BUFFER });
+  if (err) {
+    console.warn(`[sysinfo] listProcs: ps failed — process table will be EMPTY (${String(err.message || err).slice(0, 200)})`);
+    return { procs: [], total: 0, sampled: false, starts: false, error: String(err.message || err).slice(0, 200) };
+  }
+  const all = parsePsProcs(out);
+  const starts = joinSeen(all, seen.rows);
+  return { procs: capProcs(all, max), total: all.length, sampled: seen.sampled, starts };
 }
 
 function diskInfo(dir) {
@@ -588,4 +636,4 @@ function startWatch({ broadcast, dataDir, intervalMs = 45000, onSample = null, w
   return () => { clearInterval(t); clearInterval(lagT); clearInterval(persistT); persistHistory(); if (_histHold) { try { _histHold.stop(); } catch { } } };
 }
 
-module.exports = { read, startWatch, loopLagNow, memInfo, memInfoAsync, groupFacts, figureV2, figureV1, history, historyHeld, historyReadAgain, persistHistory, loadHistory, recordSample, listProcs, parsePsProcs, capProcs, PS_COLUMNS, cmdlineHead, cmdlineHeadOf, CMDLINE_HEAD, useStarter, runProgram, sampleProcCpu, statTicks, SAMPLE_SLICE, SAMPLE_BOUND_MS };
+module.exports = { read, startWatch, loopLagNow, memInfo, memInfoAsync, groupFacts, figureV2, figureV1, history, historyHeld, historyReadAgain, persistHistory, loadHistory, recordSample, listProcs, parsePsProcs, parseTable, parseStarts, TABLE_SCRIPT, capProcs, PS_COLUMNS, cmdlineHead, cmdlineHeadOf, CMDLINE_HEAD, useStarter, runProgram, sampleProcCpu, statTicks, SAMPLE_SLICE, SAMPLE_BOUND_MS };
