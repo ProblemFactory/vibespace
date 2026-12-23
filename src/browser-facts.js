@@ -601,7 +601,8 @@ async function driverTies(pids, { procRoot = '/proc', tcp: withTcp = true } = {}
  *  a driver is there (connection.rs daemon_ready): no command goes over it, so nothing is asked OF the driver — no viewer hears of it, no idle clock is
  *  marked; a driver deep in a command takes it only once that has ended, which is «not told» here —, and no program is started, so where no driver stands none comes (refused = null). WHOSE it became is read off
  *  the kernel: exactly one new connection among the candidates' open files, and it goes as ours is closed. `filePid` = the number the session's pid file
- *  names (null: not read). Anything else — two new ones at once, a driver that takes none within `boundMs` — is null: not told. All at once, one bound. */
+ *  names (null: not read). Anything else — two new ones at once, a driver that takes none within `boundMs` — is null: not told. All at once, one bound;
+ *  the wait between two readings widens (each reads the machine's whole table of sockets), and the last one is cut at the bound. */
 async function whoServes(asks, { boundMs = 1500, stepMs = 20, ties = driverTies } = {}) {
   const of = (t, a) => new Map(a.pids.flatMap((pid) => ((t.get(pid) || {}).taken || []).map((i) => [i, pid])));
   const whole = (t, a) => a.pids.every((pid) => (t.get(pid) || {}).read === true);   // one that could not be read: nothing is taken from that reading
@@ -615,8 +616,8 @@ async function whoServes(asks, { boundMs = 1500, stepMs = 20, ties = driverTies 
     return x;
   });
   try {
-    while (q.some((x) => x.said === undefined) && performance.now() - t0 < boundMs) {
-      await new Promise((r) => setTimeout(r, stepMs));
+    for (let step = stepMs, left; q.some((x) => x.said === undefined) && (left = boundMs - (performance.now() - t0)) > 0; step = Math.min(step * 2, 160)) {
+      await new Promise((r) => setTimeout(r, Math.min(step, left)));
       if (!q.some((x) => x.said === undefined && x.open)) continue;
       const t = await read();
       for (const x of q) {

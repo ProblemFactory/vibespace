@@ -13,10 +13,12 @@
 // HOW TWO COME TO STAND here: the session's first driver's socket file is taken away, and its next command starts another. How they come to stand
 // on a person's machine is not measured (docs/kb-bugfix-invariants.md).
 // THE FENCE. One Chrome, the suite's own, through the browser door (scripts/cdp-page-target.mjs), headless, its folder under this run's root, its
-// port on the loopback; every driver call names that Chrome's address or a grant over it, so none launches a browser. The keeper is the product's,
+// port on the loopback; every driver call names a grant over that Chrome, read to be a loopback address before the session's first one (a call with
+// none is not made: the driver would launch a browser of its own), so none launches a browser. The keeper is the product's,
 // over a data folder of the run's: its record names that Chrome as the profile's browser, its process table is read over what the run HOLDS and
 // nothing else, its clock and its age are moved by hand between two censuses. NOTHING STARTS before the driver itself has named a socket folder under the root.
-// Every driver ends by itself after three minutes; one is signalled only by its number AND its start. No hub, no vendor, no outside name. The whole
+// Every driver ends by itself after three minutes; one is signalled only by its number AND its start. A RUNNER KILLED HARD half way leaves this run's
+// one headless Chrome until the processes rooted in the run's folder are ended. No hub, no vendor, no outside name. The whole
 // run is capped at three minutes by its own clock (no driver call of a scene is given more than what is left of them; a question of who serves has its own 15 s, ③'s soft end 10); the verdict of the end is the last leg. SKIP by name with no driver or no Chrome.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -92,7 +94,9 @@ const same = (id) => !!id && sameProcess(id);
 const said = (id) => (id ? `${id.pid}@${id.starttime}` : null);
 const pathIn = (u) => String(u || '').replace(/^https?:\/\/[^/]+/, '');
 const lastJson = (out) => { try { return JSON.parse(String(out || '').trim().split('\n').filter(Boolean).pop()); } catch { return null; } };
+const ADDRESS = /^ws:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+\//;
 const call = (s, args) => new Promise((resolve) => {
+  if (!ADDRESS.test(String(s.url || ''))) { resolve({ ok: false, ms: 0, data: null, why: 'NOT CALLED: its session has no address of the browser' }); return; }   // …else the driver would launch one of its own
   const t0 = Date.now();
   execFile(REAL_AB, args, { encoding: 'utf8', timeout: Math.max(1000, Math.min(CALL_MS, left())), killSignal: 'SIGKILL', cwd: CWD, maxBuffer: 4 * 1024 * 1024, env: { ...ENV, ...leaseOf(s) } }, (err, out, errOut) => {
     const j = lastJson(out);
@@ -155,7 +159,12 @@ try {
     const active = async (s) => { const r = await call(s, ['tab', 'list']); const t = r.data && Array.isArray(r.data.tabs) ? r.data.tabs.find((x) => x.active) : null; return t ? pathIn(t.url) : (r.why || null); };
 
     med = MED.create({ log: { log: () => { }, warn: () => { } } });
-    const scoped = async (s) => { s.url = (await med.grantFor({ profileId: PROFILE, browserKey: s.key, upstream: RAW, mode: M.SCOPE_MODE, paused: () => false })).url; return s; };
+    const scoped = async (s) => {
+      const g = await med.grantFor({ profileId: PROFILE, browserKey: s.key, upstream: RAW, mode: M.SCOPE_MODE, paused: () => false });
+      s.url = (g && g.url) || null;
+      ok(ADDRESS.test(String(s.url || '')), `THE FENCE: the grant of session ${s.name} is an address on the loopback, before its first command`, { answered: !!g, address: String(s.url || '').replace(/^(\w+:\/\/[^/]+).*/, '$1/…') });
+      return s;
+    };
     const attached = (s) => { const g = med.list().find((x) => x.browserKey === s.key); return g ? g.connections : 0; };
 
     // ── THE KEEPER: the product's, over a data folder of the run's; the profile's record names the suite's Chrome ──

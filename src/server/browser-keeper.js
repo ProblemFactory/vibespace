@@ -5826,6 +5826,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const { profileId, session, replaced, answer } = step.ripe, how = { hard: true, site: 'the keeper: a replaced driver', heldNow: () => heldNowR(profileId) || busyNow(profileId) || outOn(profileId, session) };
     let stand = step.ripe.drivers;
     for (const d of replaced) {
+      // WHO SERVES (`answer`) is not read again here, and need not be: the socket stands at the session's path once, so one that was replaced cannot come
+      // back to it, and a serving one that died since is not read by the ties below, which keeps them all
       // read again at its end: its profile set aside, somebody on it, a command out in any of them (no door is noted: the profile's own browser and
       // daemon stand, and a later «gone» line of theirs must not name this end)
       const s = { ...step.ripe, drivers: stand }, v = judged(s, { ties: await tiesOf([s]), answer });

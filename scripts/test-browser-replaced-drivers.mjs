@@ -8,7 +8,9 @@
 //      journal's line
 //   B  THE CENSUS OVER A PLANTED TABLE (no process is it: every end goes to the suite's own hand): the hub's first minute, a profile set aside,
 //      a command that is out, a page size that was set, a recorded profile, a browser not proven to live, another VibeSpace's driver, another profile's, a session
-//      whose server is not told, a table not read, one that does not end; and what changes between the answer and the signal
+//      whose server is not told, a table not read, one that does not end, an end that fails; and what changes between the answer and the signal
+//   THE READINGS off a process tree the suite makes (another network, two command sockets, no kernel tables at all), and who serves over a socket
+//      of its own: the wait for a slow one reads the tables ever more seldom
 //   C  THE CENSUS OVER PROCESSES THAT ONLY STAND THERE (small node children with the driver's name, its two sockets and its files): the replaced
 //      one is ended by the hard signal and the present one's files, process and answer stay; the soft signal takes them (red); one a live view
 //      or a command stands on is kept until they let go; a serving one that takes no connection ends none; where none stands none comes
@@ -29,7 +31,7 @@ const O = require('../src/browser-orphans.js'), F = require('../src/browser-fact
 const { ok, report } = checker();
 const Js = JSON.stringify, MIN = 60000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const until = async (f, ms = 4000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await f()) return true; await sleep(10); } return !!(await f()); };
+const until = async (f, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await f()) return true; await sleep(10); } return !!(await f()); };
 const ROOT = scratch('replaced-drivers');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true, mode: 0o700 });
 const kids = [], keepers = [];
@@ -139,14 +141,14 @@ const ME = { pid: process.pid, starttime: F.procStart(process.pid) };   // a bro
 let programs = 0;   // every program any keeper of this suite asked for (the driver's CLI is the only one it has)
 /** One keeper with a named profile whose browser lives and a conversation's lease of it. `rowsOf(plain)` = a planted table (its browser NONE's own
  *  row) with planted ties (`w.ties[n]` = what differs for the driver numbered n) and `answerOf({ at, pids })` = who serves (the last one unless
- *  said); without it the REAL readers over `w.own` (`facts`' own; `boundMs`: eleven children start at once here, so the wait for one to take a connection is long, save where one is halted). `w.between(w)` runs once, as the ties are read for the THIRD time: beside the signal of the second census. `endAs(n)` = the end's answer over
- *  a planted table. `w.census(ms)` = the clock and the hub's age forward, one census → the numbers it ended and reported. */
+ *  said); without it the REAL readers over `w.own` (`facts`' own; `w.boundMs`: eleven children start at once here, so the wait for one to take a connection is long, save at the one census over a halted one; `rowAs` = what differs in the real table's rows). `w.between(w)` runs once, as the ties are read for the THIRD time: beside the signal of the second census. `endAs(n)` = the end's answer over
+ *  a planted table. `aged: false` = the hub's age as the product reads it itself. `w.census(ms)` = the clock and the hub's age forward, one census → the numbers it ended and reported. */
 let nW = 0;
 const LAST = ({ pids }) => says(Math.max(...pids) - NONE);
-async function world(Kmod, tag, { rowsOf = null, answerOf = LAST, endAs = () => 'ended', browserStart = 70, facts = F, boundMs = 15000 } = {}) {
+async function world(Kmod, tag, { rowsOf = null, answerOf = LAST, endAs = () => 'ended', browserStart = 70, facts = F, aged = true, rowAs = null } = {}) {
   const dataDir = path.join(ROOT, `w${nW++}-${tag}`), home = path.join(dataDir, 'home'), cfg = path.join(dataDir, 'browser-env'), plain = path.join(cfg, 'machine.json');
   fs.mkdirSync(cfg, { recursive: true }); fs.mkdirSync(home);
-  const asks = [], lines = [], ended = [], w = { asks, lines, ended, plain, own: [], rows: rowsOf ? rowsOf(plain) : null, ties: {}, reads: 0, between: null };
+  const asks = [], lines = [], ended = [], w = { asks, lines, ended, plain, own: [], rows: rowsOf ? rowsOf(plain) : null, ties: {}, reads: 0, between: null, boundMs: 15000 };
   const log = { log: (l) => lines.push(String(l)), warn: (l) => lines.push(String(l)), error: (l) => lines.push(String(l)) }, env = { PATH: path.join(ROOT, 'nobin'), HOME: home };
   const execFileImpl = (bin, args, opts, cb) => { programs++; setImmediate(() => cb(new Error('no program in this suite'), '', '')); };
   const planted = {
@@ -154,11 +156,11 @@ async function world(Kmod, tag, { rowsOf = null, answerOf = LAST, endAs = () => 
     whoServes: async (qs) => { const r = qs.map((q) => { asks.push(q.pids.map((p) => p - NONE)); return answerOf(q); }); return r; },
     endIdentity: async (pid, st, o = {}) => { const r = endAs(pid - NONE); ended.push([pid - NONE, st, o.hard === true, o.heldNow ? o.heldNow() : null, r]); if (r === 'ended') w.rows = w.rows.filter((x) => x.pid !== pid); return r; },
   };
-  const real = { whoServes: (qs) => { asks.push(...qs.map((q) => q.pids)); return facts.whoServes(qs, { boundMs }); } };
+  const real = { whoServes: (qs) => { asks.push(...qs.map((q) => q.pids)); return facts.whoServes(qs, { boundMs: w.boundMs }); } };
   const born = 1_800_000_000_000; let clock = born;
-  const k = Kmod.create({ dataDir, homeDir: home, env: () => env, liveKeys: () => new Set([KEY, KEY2]), install: false, log, now: () => clock, hubUp: () => clock - born, tickMs: 3600e3, socketDirBase: path.join(ROOT, 's'),
+  const k = Kmod.create({ dataDir, homeDir: home, env: () => env, liveKeys: () => new Set([KEY, KEY2]), install: false, log, now: () => clock, ...(aged ? { hubUp: () => clock - born } : {}), tickMs: 3600e3, socketDirBase: path.join(ROOT, 's'),
     runtime: F.createBrowserRuntime({ env, execFileImpl, daemonCwd: () => ({ ok: true, dir: home }) }), judgeIdentity: () => ({ verdict: 'same' }),
-    daemonTable: () => (w.rows ? w.rows : F.daemonRows({ pids: [ME.pid, ...w.own] })), ...(rowsOf ? planted : real) });
+    daemonTable: async () => { if (w.rows) return w.rows; const t = await F.daemonRows({ pids: [ME.pid, ...w.own] }); return rowAs ? t.map((r) => ({ ...r, ...rowAs(r, w.own) })) : t; }, ...(rowsOf ? planted : real) });
   keepers.push(k); w.k = k; w.rec = () => k._reg().browsers[P1];
   for (const [id, label] of [[P1, LABEL], [P2, 'Ben shop']]) k.createProfile({ label }, { owner: { kind: 'instance', id: null }, id });
   const br = rowsOf ? { pid: NONE, starttime: browserStart } : ME;
@@ -166,7 +168,7 @@ async function world(Kmod, tag, { rowsOf = null, answerOf = LAST, endAs = () => 
     for (const id of [P1, P2]) reg.browsers[id] = { profileId: id, ns: `vs-${id}`, pid: NONE + 900, starttime: 1, state: 'ready', startedAt: clock, hostId: null, external: false, browser: { ...br, dir: path.join(home, id) } };
     reg.leases.push({ profileId: P1, browserKey: KEY, sessionId: 'sess-1', targetId: null, since: clock, input: 'agent', viewers: 0, carrierLostAt: null, alias: 'held' });
   });
-  w.census = async (ms) => { clock += ms; const n = ended.length, t0 = Date.now(), o = await k.orphanCensus('the suite', clock, { force: true }); return { ended: rowsOf ? ended.slice(n).map((e) => e[0]) : o.ended.map((x) => x.pid), reported: o.reported.map((x) => x.pid - NONE), ms: Date.now() - t0 }; };
+  w.census = async (ms) => { clock += ms; const n = ended.length, o = await k.orphanCensus('the suite', clock, { force: true }); return { ended: rowsOf ? ended.slice(n).map((e) => e[0]) : o.ended.map((x) => x.pid), reported: o.reported.map((x) => x.pid - NONE) }; };
   w.start = (key = KEY) => k.resolveFor({ browserKey: key, handle: 'held', verb: 'snapshot' }).ok === true;
   w.finish = (key = KEY) => k.audit({ sessionId: 'sess-1', browserKey: key, profileId: P1, verb: ['snapshot'], ok: true });
   w.aside = () => { k._lockKept().set(P1, { pid: NONE + 800, start: 1, at: 1, why: 'a suite keeps its holder', whose: 'unproven', other: null, dir: null }); return !!k.heldFor({ profileId: P1 }); };
@@ -193,6 +195,9 @@ const FACT = { rowsOf: pair };
   ok(Js(b.early) === '[1]', "RED (the hub's own age not read): it is ended inside the hub's first minute", b);
   ok(a.lines.length === 1 && a.lines[0] === `[browser] the replaced driver pid ${NONE + 1} of session ${S1}: another driver serves its session now — ended (seen by the suite)` && !a.lines[0].includes(LABEL) && !a.lines[0].includes('/'), 'one journal line: the number, the session, the reason; no name of the profile, no path', a.lines);
   ok(a.asked === 2, 'who serves is read once a census while two stand for the session, and not after', a);
+  const [c, d] = await both('own-age', { ...FACT, aged: false }, async (w) => ({ ended: (await w.census(2 * MIN)).ended }), ['(hubUp ? hubUp() : performance.now() - bornMs)', '(hubUp ? hubUp() : Infinity)']);
+  ok(Js(c.ended) === '[]' && c.asked === 0, 'a keeper that reads its age ITSELF is in its first minute here, whatever the clock on the wall says by then: nothing is asked', c);
+  ok(d.asked === 1, 'RED (an age that is always great): it is judged at once', d);
 }
 {
   // three stand, the last one serves: both others end at one census, the second one judged without the first
@@ -237,6 +242,15 @@ const FACT = { rowsOf: pair };
     const [a, b] = await both(tag, { ...FACT, ...opts }, async (w) => { set(w.rec()); return { ended: (await w.census(2 * MIN)).ended }; }, [from, to]);
     ok(Js(a.ended) === '[]' && a.asked === 0 && b.asked === 1, `the profile's browser ${what}: its sessions are the other judgement's — with its RED (that word not read: judged)`, { product: a, red: b });
   }
+}
+{
+  // a further browser of the profile has a namespace of its own (`vs-<profile>-<browser>`): the same session's name in the two is two sessions
+  const H1 = `${NS}-bk-000000c1`, got = await once(K, 'handle', { rowsOf: (plain) => [CHROME, row(1, { plain, ns: H1 }), row(2, { plain, ns: H1 }), row(3, { plain })] }, async (w) => ({ ended: await twice(w) }));
+  ok(Js(got.ended) === '[1]' && got.asked === 2, "a further browser's namespace: the replaced one of the two there is ended, the driver of the same name on the first is not among them", got);
+  const [a, b] = await both('end-fails', { ...FACT, endAs: () => { throw Object.assign(new Error('a word nobody prints'), { code: 'EPERM' }); } }, async (w) => { const r = []; for (let i = 0; i < 2; i++) r.push(await w.census(2 * MIN).then((x) => x.ended.length, () => 'the census failed')); return { r, lines: w.lines.filter((l) => /replaced drivers? /.test(l)) }; },
+    ["catch (e) { log.warn?.(`[browser] the replaced drivers were not judged (${(e && e.code) || 'an error'})`); }", 'finally { }']);
+  ok(Js(a.r) === '[0,0]' && Js(a.lines) === Js(['[browser] the replaced drivers were not judged (EPERM)']), 'an end that fails costs the census nothing: one line with its code, not its words', a);
+  ok(b.r[1] === 'the census failed', 'RED (not caught): the whole census fails with it', b);
 }
 {
   // ANOTHER VIBESPACE of the same person on this machine: its own plain file, the same names. And the same conversation on another profile
@@ -303,14 +317,45 @@ const tieOf = async (pid) => (await F.driverTies([pid])).get(pid);
     'the first reading not whole': [null, { [A]: ['1'] }, {}],
     'none is taken': [{}],
   };
-  const ask = async (V) => { const r = {}; await Promise.all(Object.entries(SCENES).map(async ([what, reads]) => { const [x] = await V.whoServes([{ at, pids: [A, C] }], { boundMs: 1000, stepMs: 5, ties: seq(...reads) }); r[what] = x ? x.pid - NONE : null; })); return Object.fromEntries(Object.keys(SCENES).map((k) => [k, r[k]])); };
+  const AT_THE_BOUND = ['one that does not go', 'none is taken'];   // these two end by the bound alone; the others are told, or not, by a reading
+  const ask = async (V, told = null) => { const r = {}; await Promise.all(Object.entries(SCENES).map(async ([what, reads]) => { const [x] = await V.whoServes([{ at, pids: [A, C] }], { boundMs: AT_THE_BOUND.includes(what) && what !== told ? 1000 : 15000, stepMs: 5, ties: seq(...reads) }); r[what] = x ? x.pid - NONE : null; })); return Object.fromEntries(Object.keys(SCENES).map((k) => [k, r[k]])); };
   const WANTS = { 'one new connection, gone as ours is closed': 2, 'two new ones at once': null, 'one that does not go': null, 'the first reading not whole': null, 'none is taken': null };
   const a = await ask(F), n = srv.took; ok(Js(a) === Js(WANTS) && n === 4, 'told only by exactly one new connection among them that goes as ours is closed; where the first reading was not whole none is made', { a, n });
   await Promise.all([
     ['does-not-go', 'if (!now.has(x.got[0])) x.said = x.got[1];', 'x.said = x.got[1];', 'one that does not go'],
     ['two-at-once', 'if (fresh.length > 1) x.said = null; else if (fresh.length)', 'if (fresh.length)', 'two new ones at once'],
     ['not-whole', "    if (!whole(before, a)) { x.said = null; return x; }\n", '', 'the first reading not whole'],
-  ].map(async ([tag, from, to, what]) => { const r = await ask(factsOf(tag, from, to)); ok(Js(Object.keys(WANTS).filter((k) => r[k] !== WANTS[k])) === Js([what]), `RED (without that line): ${what} — one is told`, r); }));
+  ].map(async ([tag, from, to, what]) => { const r = await ask(factsOf(tag, from, to), what); ok(Js(Object.keys(WANTS).filter((k) => r[k] !== WANTS[k])) === Js([what]), `RED (without that line): ${what} — one is told`, r); }));
+  // a driver that is slow to take it: the readings of the whole table come ever further apart
+  const readings = async (V) => { let n = 0; await V.whoServes([{ at, pids: [A, C] }], { boundMs: 1000, stepMs: 5, ties: async () => { n++; return new Map([A, C].map((pid) => [pid, TIE()])); } }); return n; };
+  const [wide, narrow] = await Promise.all([F, factsOf('step-as-it-was', 'step = Math.min(step * 2, 160)', 'step = stepMs')].map(readings));
+  ok(wide > 2 && wide <= 16, `none takes it for a whole second: ${wide} readings, not one each step`, wide);
+  ok(narrow > 16, `RED (the step never widens): ${narrow}`, narrow);
+  // THE READINGS OFF A TREE OF THE SUITE'S OWN: one driver as it stands, and what makes one «not read»
+  const tree = path.join(ROOT, 'proc'), sock = (i) => `socket:[${i}]`, put = (f, to) => { fs.mkdirSync(path.dirname(path.join(tree, f)), { recursive: true }); fs.symlinkSync(to, path.join(tree, f)); };
+  put('self/ns/net', 'net:[1]');
+  for (const [pid, its, fds] of [[1, 'net:[1]', [101, 102, 111]], [2, 'net:[2]', [201]], [3, 'net:[1]', [301, 302]], [4, 'net:[1]', [401]]]) { put(`${pid}/ns/net`, its); fds.forEach((i, n) => put(`${pid}/fd/${n}`, sock(i))); }
+  fs.writeFileSync(path.join(tree, '4/fd/9'), '');   // an open file of it that cannot be read as one
+  const unixRow = (flags, st, inode, p) => `0000000000000000: 00000002 00000000 ${flags} 0001 ${st} ${inode} ${p}`, tcpRow = (local, st, inode) => `   0: 0100007F:${local} 0100007F:0001 ${st} 00000000:00000000 00:00000000 00000000  1000        0 ${inode} 1`;
+  fs.mkdirSync(path.join(tree, 'net'));
+  fs.writeFileSync(path.join(tree, 'net/unix'), ['Num RefCount Protocol Flags Type St Inode Path', ...[[101, '/r/1.sock'], [201, '/r/2.sock'], [301, '/r/3.sock'], [302, '/r/other.sock'], [401, '/r/4.sock']].map(([i, p]) => unixRow('00010000', '01', i, p)), unixRow('00000000', '03', 111, '/r/1.sock'), unixRow('00000000', '02', 0, '/r/1.sock')].join('\n') + '\n');
+  fs.writeFileSync(path.join(tree, 'net/tcp'), ['  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode', tcpRow('1F90', '0A', 102), tcpRow('1F90', '01', 0)].join('\n') + '\n');   // (no net/tcp6: a machine without that family)
+  const readOf = async (V) => { const t = await V.driverTies([1, 2, 3, 4], { procRoot: tree }); return [1, 2, 3, 4].map((p) => t.get(p).read); };
+  const whole1 = (await F.driverTies([1, 2, 3, 4], { procRoot: tree })).get(1);
+  ok(Js(whole1) === Js({ read: true, at: '/r/1.sock', streams: 1, taken: ['111'], loose: 1 }), 'a driver as it stands: its one command socket, a connection on its stream, one it took and one not taken yet; a machine without the second address family is read all the same', whole1);
+  ok(Js(await readOf(F)) === '[true,false,false,false]', 'NOT READ: a process of another network than this one, one that listens at two command sockets, one with an open file that could not be read');
+  for (const [tag, from, to, want] of [
+    ['any-network', 'if (await linkOf(`${pid}/ns/net`) === here) files.set(', 'files.set(', '[true,true,false,false]'],
+    ['two-places', 'if (at.length !== 1) continue;', 'if (!at.length) continue;', '[true,false,true,false]'],
+    ['unread-file', "catch (e) { if (!e || e.code !== 'ENOENT') throw e; }", 'catch { /* passed over */ }', '[true,false,false,true]'],
+    ['second-family', ".catch((e) => { if (e && e.code === 'ENOENT') return []; throw e; })", '', '[false,false,false,false]'],
+  ]) { const r = Js(await readOf(factsOf(tag, from, to))); ok(r === want, `RED (${tag}): that word taken out, the reading is another one`, r); }
+  // NO KERNEL TABLES AT ALL (a Mac): nobody is read, and no connection is made
+  const bare = path.join(ROOT, 'no-proc'); fs.mkdirSync(bare);
+  const none = async (V) => { const n0 = srv.took, t = await F.driverTies([A, C], { procRoot: bare }), r = await V.whoServes([{ at, pids: [A, C] }], { boundMs: 300, ties: (p, o) => F.driverTies(p, { ...o, procRoot: bare }) }); await sleep(50); return { read: [A, C].map((p) => t.get(p).read), told: r, made: srv.took - n0 }; };
+  const mac = await none(F), macRed = await none(factsOf('connects-unread', '    if (!whole(before, a)) { x.said = null; return x; }\n', ''));
+  ok(Js(mac) === Js({ read: [false, false], told: [null], made: 0 }), 'on a machine with no such tables nobody is read, nobody is told and no connection is made', mac);
+  ok(macRed.made === 1, 'RED (connected all the same): one is made', macRed);
   await new Promise((r) => srv.close(r));
 }
 
@@ -333,7 +378,7 @@ cmd.listen(at('sock'), () => stream.listen(0, '127.0.0.1', () => { const { port 
 async function driver(w, dir, { ns = NS, session = S1 } = {}) {
   const c = spawn(process.execPath, [STANDIN, dir], { argv0: 'agent-browser-linux-x64', stdio: ['ignore', 'pipe', 'ignore'], env: { AGENT_BROWSER_DAEMON: '1', AGENT_BROWSER_CONFIG: w.plain, AGENT_BROWSER_NAMESPACE: ns, AGENT_BROWSER_SESSION: session } });
   const d = { pid: c.pid, child: c, exit: null, out: '', heard: () => d.out.split('heard').length - 1 }; kids.push(c); c.once('exit', (code, sig) => { d.exit = sig || `exit ${code}`; }); c.stdout.on('data', (b) => { d.out += b; });
-  if (!await until(() => /up \d+\n/.test(d.out) || d.exit !== null, 8000) || d.exit !== null) throw new Error('a stand-in driver never came up');
+  if (!await until(() => /up \d+\n/.test(d.out) || d.exit !== null) || d.exit !== null) throw new Error('a stand-in driver never came up');
   d.port = Number(/up (\d+)\n/.exec(d.out)[1]); d.starttime = F.procStart(c.pid); d.stands = () => F.pidAlive(d.pid) && F.sameProcess(d.pid, d.starttime);
   w.own.push(d.pid); return d;
 }
@@ -368,8 +413,8 @@ async function tied(Kmod, tag) {
 }
 /** the serving one takes no connection (its process is halted, as one deep in a command takes none): the census ends nothing and is not held by it */
 async function halted() {
-  const dir = place('halted'), w = await world(K, 'halted', { boundMs: 1500 }), old = await driver(w, dir), now = await driver(w, dir), r = { first: (await w.census(2 * MIN)).ended };
-  now.child.kill('SIGSTOP'); const c = await w.census(2 * MIN); r.second = c.ended; r.ms = c.ms; r.asked = w.asks.length;
+  const dir = place('halted'), w = await world(K, 'halted'), old = await driver(w, dir), now = await driver(w, dir), r = { first: (await w.census(2 * MIN)).ended };
+  now.child.kill('SIGSTOP'); w.boundMs = 1500; const c = await Promise.race([w.census(2 * MIN), sleep(40000).then(() => null)]); r.back = !!c; r.second = c && c.ended; r.asked = w.asks.length; w.boundMs = 15000;
   r.waiting = (await tiesOf(old, now)).map((x) => x[3]); r.third = (await w.census(2 * MIN)).ended; r.askedAgain = w.asks.length - r.asked; r.stood = old.stands();
   now.child.kill('SIGCONT'); r.taken = await until(async () => (await tiesOf(old, now)).every(([read, , taken, loose]) => read && !taken && !loose)); r.then = [(await w.census(2 * MIN)).ended.length, (await w.census(2 * MIN)).ended.map((p) => p === old.pid)]; r.present = now.stands(); w.close(); return r;
 }
@@ -378,10 +423,16 @@ async function mixed(facts, tag) {
   const dir = place(tag), w = await world(K, tag, { facts }), old = await driver(w, dir), now = await driver(w, dir), names = (d) => fs.writeFileSync(fileOf(dir, 'pid'), String(d.pid));
   names(old); const r = { other: (await twice(w)).length, asked: w.asks.length }; if (r.other === 0) { names(now); r.own = (await twice(w)).map((p) => p === old.pid); } r.present = now.stands(); w.close(); return r;
 }
-const SOFT = keeperOf('soft', "{ hard: true, site: 'the keeper: a replaced driver'", "{ hard: false, site: 'the keeper: a replaced driver'");
+const SOFT = keeperOf('soft', "{ hard: true, site: 'the keeper: a replaced driver'", "{ hard: false, termMs: 10000, site: 'the keeper: a replaced driver'");
 const BLIND = keeperOf('ties-not-asked', 'return await driverTies(list.flatMap((s) => s.drivers.map((d) => d.pid)));', 'const m = await driverTies(list.flatMap((s) => s.drivers.map((d) => d.pid))); for (const x of m.values()) Object.assign(x, { streams: 0, taken: [], loose: 0 }); return m;');
+/** the table names the replaced one by a start one off (its number is another process's by then): the hard end is asked, and nothing is signalled */
+async function oneOff(Kmod, tag) {
+  const dir = place(tag), w = await world(Kmod, tag, { rowAs: (r, own) => (r.pid === own[0] ? { starttime: Number(r.starttime) + 1 } : {}) }), old = await driver(w, dir), now = await driver(w, dir);
+  const r = { asked: 0, ended: (await twice(w)).length }; r.asked = w.asks.length; await until(() => old.exit !== null, 300); r.stands = old.stands(); r.present = now.stands(); r.said = w.said().map((l) => /NOT SIGNALLED/.test(l)); w.close(); return r;
+}
+const ANYSTART = keeperOf('any-start', 'const same = () => F.pidAlive(pid) && F.sameProcess(pid, starttime);', 'const same = () => F.pidAlive(pid);');
 const NOFILE = factsOf('pid-file-not-read', 'filePid: /^\\d{1,10}$/.test(named) ? Number(named) : null', 'filePid: x.said');
-const [hard, soft, kept, blind, ice, mix, unnamed] = await Promise.all([ending(K, 'hard'), ending(SOFT, 'soft'), tied(K, 'tied'), tied(BLIND, 'tied-red'), halted(), mixed(F, 'mixed'), mixed(NOFILE, 'mixed-red')]);
+const [hard, soft, kept, blind, ice, mix, unnamed, off1, off1Red] = await Promise.all([ending(K, 'hard'), ending(SOFT, 'soft'), tied(K, 'tied'), tied(BLIND, 'tied-red'), halted(), mixed(F, 'mixed'), mixed(NOFILE, 'mixed-red'), oneOff(K, 'one-off'), oneOff(ANYSTART, 'one-off-red')]);
 ok(hard.both && Js(hard.first) === '[]' && hard.stood && Js(hard.second) === '[true]' && hard.exit === 'SIGKILL', 'two drivers of one session stand: at the second census the replaced one is ended, by the hard signal alone', hard);
 ok(hard.present && Js(hard.files) === Js(['sock', 'pid', 'stream']) && hard.names === true && hard.answers, "the present driver's process stands, every file of the session is there and names it, and it answers", hard);
 ok(Js(hard.third) === '[]' && hard.asked === 2 && Js(hard.heard) === '[0,0]', 'the files that stay are read as no driver: the next census reads nobody; no driver was sent a word by any of the three', hard);
@@ -390,11 +441,13 @@ ok(Js(hard.none) === Js({ files: ['sock', 'pid', 'stream'], census: [], asked: 0
 ok(kept.formed && kept.kept === 0 && Js(kept.stand) === '[true,true,true]', 'a replaced driver a live view stands on, and one a command is out in, are kept over four censuses', kept);
 ok(kept.letGo === true && Js(kept.then) === '[1]' && kept.exit === 'SIGKILL' && Js(kept.after) === '[true,false,true]', 'the command ended: that one is ended at the second census after, the one with the view stands on', kept);
 ok(blind.formed && blind.kept > 0 && blind.stand.slice(0, 2).includes(false) && blind.stand[2], 'RED (who stands on it not asked): they are ended under the view and the command', blind);
-ok(Js(ice.first) === '[]' && Js(ice.second) === '[]' && ice.asked === 2 && ice.waiting.every((n) => n > 0) && Js(ice.third) === '[]' && ice.askedAgain === 0 && ice.stood, 'a serving driver that takes no connection: nothing is ended, the census comes back while it is still halted, and none is asked for again while that connection waits', ice);
+ok(Js(ice.first) === '[]' && ice.back && Js(ice.second) === '[]' && ice.asked === 2 && ice.waiting.every((n) => n > 0) && Js(ice.third) === '[]' && ice.askedAgain === 0 && ice.stood, 'a serving driver that takes no connection: nothing is ended, the census comes back while it is still halted, and none is asked for again while that connection waits', ice);
 ok(ice.taken && Js(ice.then) === '[0,[true]]' && ice.present, '…once it takes them again, the count begins anew and the replaced one is ended', ice);
 ok(mix.other === 0 && mix.asked === 2 && Js(mix.own) === '[true]' && mix.present, "the session's pid file names the driver that does not serve (two that started together): nothing is ended; once it names the serving one, the other is", mix);
 ok(unnamed.other === 1, "RED (the file not read): one is ended while the file names it", unnamed);
+ok(off1.asked === 2 && off1.ended === 0 && off1.stands && off1.present && Js(off1.said) === '[true]', 'the hard end over a start one off signals nothing: the process stands, and the journal says that its number was no longer that one', off1);
+ok(!off1Red.stands && off1Red.present, 'RED (the start not read at the end): it is killed', off1Red);
 ok(programs === 0, `no program was started by any census of this suite (${nW} keepers)`, programs);
 endAll();
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 41 })) ok(r.pass === true, r.name, r.detail);
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 50 })) ok(r.pass === true, r.name, r.detail);
 report();
