@@ -18273,6 +18273,11 @@ export default {
   "The newest usage is missing: the disk with the conversations has not answered since {time} — these numbers are as of the last read; this window asks again by itself": "最新の使用量が欠けています：会話を保存しているディスクが {time} から応答していません — これらの数値は前回の読み込み時点のものです。このウィンドウは自動で再確認します",   // B-54e3 (主开发 r16052): a usage walk that stands on a disk, said
   "The newest usage is missing: the disk of VibeSpace's data folder has not answered since {time} — these numbers are as of the last read; this window asks again by itself": "最新の使用量が欠けています：VibeSpace のデータフォルダのディスクが {time} から応答していません — これらの数値は前回の読み込み時点のものです。このウィンドウは自動で再確認します",   // B-54e3 (主开发 r16052): a usage walk that stands on a disk, said
   "The newest usage is missing: reading it has failed since {time} — these numbers are as of the last read; this window asks again by itself": "最新の使用量が欠けています：{time} から読み込みに失敗し続けています — これらの数値は前回の読み込み時点のものです。このウィンドウは自動で再確認します",   // B-54e3 (主开发 r16419): every walk since then ended badly
+  "Could not be read: {place}": "読み込めません：{place}",   // B-41bc (主开发 r16491): the folder or file, on the owner's page alone
+  "Could not be read: {place}, and {n} more": "読み込めません：{place}、ほか {n} か所",
+  "Export CSV (partial)": "CSV をエクスポート（一部のみ）",
+  "The file is made without the newest usage, and every row of it says so": "ファイルに最新の使用量は含まれず、各行にその旨が入ります",
+  "without the newest usage": "最新の使用量を含みません",   // a cell of that file
   "not in the ledger yet — a disk the usage is read from does not answer": "まだ台帳に未記帳 — 使用量の読み込み元のディスクが応答していません",   // B-54e3 (主开发 r16052): a usage walk that stands on a disk, said
   // record 3128's hole (lane hub-loop-stalls, 主开发 r8906): a month whose newest usage waits on its paired machine
   "The newest usage of {machine} for {month} waits on that machine while its ledger file is read — nothing is lost: it is recorded once the read ends": "{machine} の {month} の最新の使用量は、台帳ファイルを読み込む間そのマシンで待っています——失われていません：読み込みが終わると記録されます",

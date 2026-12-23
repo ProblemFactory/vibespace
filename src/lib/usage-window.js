@@ -9,7 +9,7 @@ import { showContextMenu } from './utils.js';
 import { escHtml, fetchJson, showToast, copyText, heldWordsOf } from './utils.js';
 import { createBackendIconHtml, getBackendMeta } from './agent-meta.js';
 import { registerWindowType } from './window-types.js';
-import { ledgerNoteEl, ledgerNote, ledgerLoadingOf, isEarlyPartial, ownAsks } from './usage-ledger-note.js'; // B-9428 r4: a partial / as-of answer says so under the totals; ledger-boot-load follow-up: LOADING is a state
+import { ledgerNoteEl, ledgerNote, ledgerLoadingOf, isEarlyPartial, exportOf, ownAsks } from './usage-ledger-note.js'; // B-9428 r4: a partial / as-of answer says so under the totals; ledger-boot-load follow-up: LOADING is a state
 import { tailOf } from './account-tails.js'; // B-ba7d: a usage row carries no key tail — the person's read does
 import { costWords, unpricedOf, unpricedModels, priceKeyOf, keepUnpriced, alsoPrices, rateProblem, pricesTornWords, pricesHeldOf, usageCsvLines, pricesHeldInLists } from './usage-cost-words.js'; // PURE (B-d578 P1-b): a cost with an unknown part says so
 import { onHeldLists } from './held-lists.js'; // r3837 (1): the family's own signal — the window follows the prices' hold
@@ -602,7 +602,9 @@ function renderControls(app, state, load, rerender) {
   const csv = document.createElement('button'); csv.className = 'usage-btn usage-export'; csv.textContent = t('Export CSV');
   csv.onclick = () => exportCsv(state.data);
   // B-cdad: an early answer's partial totals are never written to a file as the whole — the export waits for the rest
-  if (isEarlyPartial(state.data)) { csv.disabled = true; csv.title = t('The export waits until the rest is read'); }
+  if (exportOf(state.data) === 'wait') { csv.disabled = true; csv.title = t('The export waits until the rest is read'); }
+  // B-41bc: …unless the rest does not come (a disk that does not answer, or refuses): the file is made, and says so on every row
+  else if (exportOf(state.data) === 'partial') { csv.textContent = t('Export CSV (partial)'); csv.title = t('The file is made without the newest usage, and every row of it says so'); }
   const refresh = document.createElement('button'); refresh.className = 'usage-btn'; refresh.textContent = t('Refresh');
   refresh.onclick = load;
   bar.append(dashBtn, priceBtn, csv, refresh);
@@ -1118,7 +1120,7 @@ function typeBadge(type, deleted) {
 function emptyLine() { const e = document.createElement('div'); e.className = 'usage-note'; e.textContent = t('No data'); return e; }
 
 function exportCsv(d) {
-  if (!d || isEarlyPartial(d)) return;   // B-cdad: never a partial file as the whole
+  if (!d || exportOf(d) === 'wait') return;   // B-cdad: never a partial file as the whole
   // the lines are PURE usageCsvLines (src/lib/usage-cost-words.js): estCost = the PRICED part, EMPTY for a row whose every request has
   // an unknown price, the unpricedTokens column only when the answer has an unknown part (B-d578 P1-b, r1131 item 4) — and while the
   // person's prices are HELD every estCost EMPTY with a `prices` column saying «prices not known» (r3748 must 1: no cell of the file is
@@ -1127,7 +1129,7 @@ function exportCsv(d) {
   const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'vibespace-usage.csv';
+  a.download = exportOf(d) === 'partial' ? 'vibespace-usage-partial.csv' : 'vibespace-usage.csv';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }

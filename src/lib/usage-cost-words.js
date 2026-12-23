@@ -50,15 +50,17 @@ export function csvq(s) { s = String(s == null ? '' : s); return /[",\n]/.test(s
  *  price leaves it EMPTY (never 0), and the unpricedTokens column says what each row leaves out — that column only when the answer has
  *  an unknown part (B-d578 P1-b). While the person's prices are HELD every estCost is EMPTY and a `prices` column says «prices not
  *  known» on each row: the tokens are the person's own figures, so the file is still written, and no cell of it is a dollar figure at
- *  VibeSpace's defaults. Neither: the release's file exactly (r1131 item 4). */
+ *  VibeSpace's defaults. While the answer lacks the newest usage (`walk`: a disk that does not answer or refuses, B-41bc) a `partial`
+ *  column says so on each row. None of these: the release's file exactly (r1131 item 4). */
 export function usageCsvLines(d, t = (s) => s) {
   const held = pricesHeldOf(d);
+  const short = !!(d && d.walk);
   const anyUnknown = unpricedOf((d && d.totals) || {}) !== null;
-  const lines = [['dimension', 'key', 'name', 'type', 'requests', 'sessions', 'input', 'cacheWrite', 'cacheRead', 'output', 'totalTokens', 'estCost', ...(anyUnknown ? ['unpricedTokens'] : []), ...(held ? ['prices'] : [])].join(',')];
+  const lines = [['dimension', 'key', 'name', 'type', 'requests', 'sessions', 'input', 'cacheWrite', 'cacheRead', 'output', 'totalTokens', 'estCost', ...(anyUnknown ? ['unpricedTokens'] : []), ...(held ? ['prices'] : []), ...(short ? ['partial'] : [])].join(',')];
   for (const [dim, rows] of Object.entries((d && d.groups) || {})) {
     for (const r of rows) {
       const u = unpricedOf(r);
-      lines.push([dim, csvq(r.key), csvq(r.name || ''), r.type || '', r.requests, r.sessions, r.input, r.cacheWrite, r.cacheRead, r.output, r.totalTokens, held || (u && u.requests >= r.requests) ? '' : r.cost.toFixed(4), ...(anyUnknown ? [u ? u.tokens : 0] : []), ...(held ? [csvq(t("prices not known"))] : [])].join(','));
+      lines.push([dim, csvq(r.key), csvq(r.name || ''), r.type || '', r.requests, r.sessions, r.input, r.cacheWrite, r.cacheRead, r.output, r.totalTokens, held || (u && u.requests >= r.requests) ? '' : r.cost.toFixed(4), ...(anyUnknown ? [u ? u.tokens : 0] : []), ...(held ? [csvq(t("prices not known"))] : []), ...(short ? [csvq(t("without the newest usage"))] : [])].join(','));
     }
   }
   return lines;

@@ -33,6 +33,7 @@ const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
 const { UsageHistory } = require(path.join(REPO, 'src/usage-history.js'));
 const NOTE = await import(pathToFileURL(path.join(REPO, 'src/lib/usage-ledger-note.js')).href);
+const CW = await import(pathToFileURL(path.join(REPO, 'src/lib/usage-cost-words.js')).href);
 const NOTE_SRC = fs.readFileSync(path.join(REPO, 'src/lib/usage-ledger-note.js'), 'utf8');
 const RED_RULE = 'export const isEarlyPartial = (d) => !!(';
 const NOTE_RED = await import('data:text/javascript,' + encodeURIComponent(NOTE_SRC.replace(RED_RULE, 'export const isEarlyPartial = (d) => false && !!(')));
@@ -267,13 +268,13 @@ const EIO = () => Object.assign(new Error('made up: the storage refuses'), { cod
       let fail; const p = new Promise((_r, j) => { fail = j; }); p.catch(() => { }); w.stops.set(w.uh.projectsDir, () => p);
       w.uh.figuresWalkMs = 120; const short = await w.ask(); w.uh.figuresWalkMs = 15e3; fail(EIO()); await w.uh.scanSettled(); w.stops.set(w.uh.projectsDir, () => Promise.reject(EIO()));
       const mine = await w.ask(w.own(short), false), again = await w.ask(mine.walk ? w.own(mine) : {}); w.stops.clear();
-      const back = await w.ask(again.walk ? w.own(again) : {}); return { first, short, mine, again, back };
+      const back = await w.ask(again.walk ? w.own(again) : {}); return { first, short, mine, again, back, root: w.uh.projectsDir };
     };
     const g = await refused(UsageHistory, 'refused'), r = await refused(RED_GOOD, 'refused-red'), d = drawn(NOTE, g.mine);
     ok(!g.first.walk && n(g.first) === 1 && !!g.short.walk && !!g.short.walk.stands && [g.mine, g.again].every((b) => !!b.walk && !b.walk.stands && !!b.walk.failed && n(b) === 1) && g.again.walk.failed.since === g.mine.walk.failed.since, '⑦ the list of the conversations\' folders comes back refused: the figures still lack the newest usage, since the same moment at each refusal', { short: g.short.walk, mine: g.mine.walk, again: g.again.walk });
-    ok(d.soFar && d.lines.length === 1 && /^The newest usage is missing: reading it has failed since \d{4}-/.test(d.lines[0]) && !g.back.walk && n(g.back) === 2, `⑦ the page: «so far», «${d.lines[0]}»; the disk reads again: whole (${n(g.mine)} → ${n(g.back)} requests)`, { d, back: g.back.walk });
+    ok(d.soFar && d.lines.length === 2 && /^The newest usage is missing: reading it has failed since \d{4}-/.test(d.lines[0]) && d.lines[1] === `Could not be read: ${g.root}` && !g.back.walk && n(g.back) === 2, `⑦ the page: «so far», «${d.lines[0]}», and which folder; the disk reads again: whole (${n(g.mine)} → ${n(g.back)} requests)`, { d, back: g.back.walk });
     ok(!!r.short.walk && !r.mine.walk && n(r.mine) === 1, '⑦ RED, every walk that returns «ended well»: the short figures are told as whole while the disk is dead', { short: r.short.walk, mine: r.mine.walk || null, n: n(r.mine) });
-    ok(saidLeft.length === 1 && saidLeft[0].includes('(EIO)'), '⑦ the journal says it once, by its code', saidLeft);
+    ok(saidLeft.length === 1 && saidLeft[0].includes('(EIO)') && !saidLeft[0].includes(g.root), '⑦ the journal says it once, by its code, never the folder', saidLeft);
 
     // a folder the mount door shuts beside one that reads
     const DOOR = require(path.join(REPO, 'src/mount-door.js'));
@@ -282,13 +283,22 @@ const EIO = () => Object.assign(new Error('made up: the storage refuses'), { cod
     ok(!!s.mine.walk && !!s.mine.walk.failed && n(s.mine) === 1 && !s.back.walk && n(s.back) === 2, '⑦ a folder on a storage the mount door shut: the other folder\'s usage is in, the figures are «so far»; open again, whole', { mine: s.mine.walk, n: [n(s.mine), n(s.back)] });
     ok(!sr.mine.walk && n(sr.mine) === 1, '⑦ RED: the figures without that folder are told as whole', sr.mine.walk || null);
 
+    // a hub over an edited walker
+    const overWalker = (from, to, tag) => { globalThis.__walkerRed = edited('src/usage-walker.js', [[from, to]], tag); return edited(HISTORY, [["const { runUsageWalk } = require('./usage-walker.js');", 'const { runUsageWalk } = globalThis.__walkerRed;']], tag).UsageHistory; };
+    // B-41bc (主开发 r16491): a root this account may no longer list, read well before: its newest usage is missing (one it never could: nothing is said, below)
+    const barred = async (Cls, tag) => { const w = world(Cls, tag), no = () => Promise.reject(Object.assign(new Error('made up'), { code: 'EACCES' })); w.say(); const good = await w.ask(); w.say(); w.stops.set(w.uh.projectsDir, no); const shut = await w.ask(); w.stops.clear(); const back = await w.ask(shut.walk ? w.own(shut) : {});
+      return { root: w.uh.projectsDir, good, shut, back }; };
+    const ba = await barred(UsageHistory, 'barred'), bar = await barred(overWalker(' lost(e, PROJECTS); }', ' }', 'a refusal of rights says nothing'), 'barred-red');
+    ok(!ba.good.walk && !!ba.shut.walk && ba.shut.walk.failed.place === ba.root && !('more' in ba.shut.walk.failed) && n(ba.shut) === 1 && !ba.back.walk && n(ba.back) === 2, '⑦ the conversations\' folder refused for its rights after it was read well: said, with its name; given back, whole', { shut: ba.shut.walk, n: [n(ba.shut), n(ba.back)] });
+    ok(!bar.shut.walk && n(bar.shut) === 1, '⑦ RED: the short figures are told as whole', bar.shut.walk || null);
+    const w9 = world(UsageHistory, 'never-listed'); w9.stops.set(w9.uh.projectsDir, () => Promise.reject(Object.assign(new Error('made up'), { code: 'EACCES' }))); const never9 = await w9.ask(); ok(!never9.walk && n(never9) === 0, '⑦ …one no walk ever read: whole, nothing is said', never9.walk || null);
+
     // what a healthy machine meets
     const w0 = world(UsageHistory, 'ordinary'), none = await w0.ask(); w0.say('-w-p0'); w0.say('-w-p1'); w0.stops.set(w0.dirOf('-w-p1'), () => Promise.reject(Object.assign(new Error('made up'), { code: 'EACCES' })));
     const mayNot = await w0.ask(); w0.stops.clear();
     ok(!none.walk && n(none) === 0 && !mayNot.walk && n(mayNot) === 1, '⑦ no conversations\' folder at all, no Codex, and a folder this account may not read: whole, nothing is said', { none: none.walk || null, mayNot: mayNot.walk || null });
 
     // what Node has no name for is the system's own code all the same: a dead NFS says ESTALE, and it comes in these words
-    const overWalker = (from, to, tag) => { globalThis.__walkerRed = edited('src/usage-walker.js', [[from, to]], tag); return edited(HISTORY, [["const { runUsageWalk } = require('./usage-walker.js');", 'const { runUsageWalk } = globalThis.__walkerRed;']], tag).UsageHistory; };
     const STALE = util.getSystemErrorName(-116), stale = async (Cls, tag) => { const w = world(Cls, tag); w.say(); w.stops.set(w.uh.projectsDir, () => Promise.reject(Object.assign(new Error('made up'), { code: STALE, errno: -116 }))); return w.ask(); };
     const st = await stale(UsageHistory, 'stale'), str = await stale(overWalker("/^(?:E(?!RR_)[A-Z]|UNKNOWN$|Unknown system error )/", '/^E(?!RR_)[A-Z]/', 'named codes alone'), 'stale-red');
     ok(!!st.walk && !!st.walk.failed && n(st) === 0, `⑦ a storage that is gone (ESTALE, told here as «${STALE}») is one that did not answer`, st.walk || null); ok(!str.walk || /^E/.test(STALE), '⑦ RED, the codes with a name alone: told as whole', str.walk || null);
@@ -304,26 +314,41 @@ const EIO = () => Object.assign(new Error('made up: the storage refuses'), { cod
     ok(bf === '1,true 2,false 3,true 4,false', '⑦ one file whose storage refuses its read, twice: the other conversation\'s usage is in, the figures are «so far»; read again, whole, no row twice', bf);
     ok(bfr === '0,true 2,false 2,true 4,false', '⑦ RED, the walk ended by it (the release): nobody\'s usage is recorded for as long as that file cannot be read', bfr);
 
+    // …and the page names what could not be read, each place once: the first, and how many more
+    { const w = world(UsageHistory, 'two-bad'), bad = new Set([w.fileOf('-w-p0'), w.fileOf('-w-p1')]); for (const d of ['-w-p0', '-w-p1', '-w-p2']) w.say(d);
+      P.open = async (p, ...a) => { if (bad.has(String(p))) throw EIO(); return REAL.open.call(P, p, ...a); }; const b = await w.ask(); P.open = REAL.open; const f = b.walk && b.walk.failed, line = drawn(NOTE, b).lines[1], back = await w.ask(b.walk ? w.own(b) : {});
+      ok(!!f && f.place === w.fileOf('-w-p0') && f.more === 1 && n(b) === 1 && line === `Could not be read: ${w.fileOf('-w-p0')}, and 1 more` && !back.walk && n(back) === 3, '⑦ two files refused: the page names the first and says one more', { f, line });
+      // the export: made for as long as that lasts, and every row says so; while the rest is being read it waits
+      const csv = CW.usageCsvLines(b), wholeCsv = CW.usageCsvLines(back), S = (d) => NOTE.exportOf(d);
+      ok(csv.length > 1 && csv[0].endsWith(',partial') && csv.slice(1).every((l) => l.endsWith(',without the newest usage')) && !wholeCsv[0].includes('partial') && wholeCsv.every((l) => !l.includes('without the newest')), '⑦ the file made of short figures says so on every row; one of whole figures is as it was', [csv[0], csv[1], wholeCsv[0]]);
+      const since = NOW, table = [S(back), S(b), S({ walk: { stands: { since } } }), S({ walk: { stands: null, since } }), S({ early: { olderBefore: NOW } }), S({ early: { olderBefore: NOW }, walk: { failed: { since } } }), S({ early: { rowsUnread: 2, slotsUnread: 1 }, walk: { stands: { since } } }), S({ early: { walk: true }, walk: { failed: { since } } })].join();
+      ok(table === 'whole,partial,partial,wait,wait,wait,wait,partial', '⑦ exported when whole; marked while a disk refuses or does not answer; never while the rest is being read', table); }
+
     // Codex's folder: one folder in it that does not list is passed by, the others are read
-    const codex = async (Cls, tag, code) => {
+    const codex = async (Cls, tag, code, off = ['01']) => {
       const w = world(Cls, tag), cx = path.join(tmp, `${tag}-cx`, 'sessions'), day = (d) => path.join(cx, '2026', '12', d); w.uh.codexSessionsDir = cx;
       ['01', '02'].forEach((d, i) => { const at = new Date(NOW - 60e3).toISOString(); fs.mkdirSync(day(d), { recursive: true });
         fs.writeFileSync(path.join(day(d), `rollout-2026-12-${d}T00-00-00-0b0e5f1e-0000-4000-8000-0000000000c${i}.jsonl`), [{ timestamp: at, type: 'turn_context', payload: { cwd: '/w/p0', model: 'gpt-5' } }, { timestamp: at, type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { input_tokens: 10, cached_input_tokens: 0, output_tokens: 5 }, total_token_usage: { total_tokens: 15 + i } } } }].map((x) => JSON.stringify(x)).join('\n') + '\n'); });
-      w.stops.set(day('01'), () => Promise.reject(Object.assign(new Error('made up'), { code }))); const one = await w.ask(); w.stops.clear(); return { one, back: await w.ask(one.walk ? w.own(one) : {}) };
+      for (const d of off) w.stops.set(day(d), () => Promise.reject(Object.assign(new Error('made up'), { code }))); const one = await w.ask(); w.stops.clear(); return { one, back: await w.ask(one.walk ? w.own(one) : {}), first: day('01') };
     };
     const [cm, cs, cr] = [await codex(UsageHistory, 'codex-may-not', 'EACCES'), await codex(UsageHistory, 'codex-shut', 'EIO'), await codex(overWalker('if (!i) throw err;', 'throw err;', 'the whole list lost'), 'codex-red', 'EACCES')];
     ok(!cm.one.walk && n(cm.one) === 1 && n(cm.back) === 2, '⑦ a folder of Codex\'s this account may not read: the other days are in, and nothing is said', { n: [n(cm.one), n(cm.back)], walk: cm.one.walk || null });
     ok(!!cs.one.walk && !!cs.one.walk.failed && n(cs.one) === 1 && !cs.back.walk && n(cs.back) === 2, '⑦ …and one whose storage refuses: the other days are in, the figures are «so far»; it reads again, whole', { n: [n(cs.one), n(cs.back)], walk: cs.one.walk || null });
     ok(!cr.one.walk && n(cr.one) === 0, '⑦ RED, the first refusal ends the list: no Codex usage at all, told as whole', { n: n(cr.one), walk: cr.one.walk || null });
+    const two = await codex(UsageHistory, 'codex-two', 'EIO', ['01', '02']), tw = (two.one.walk || {}).failed || {}, twr = ((await codex(overWalker('(out.missed = out.missed || []).push({ err, place: path.join(root, rel) });', 'out.missed = out.missed || [{ err, place: path.join(root, rel) }];', 'one hole of a list'), 'codex-two-red', 'EIO', ['01', '02'])).one.walk || {}).failed || {};
+    ok(tw.place === two.first && tw.more === 1 && !two.back.walk && n(two.back) === 2, '⑦ …two of them refused: both are among what could not be read', tw); ok(twr.place && !('more' in twr), '⑦ RED: the second is not told', twr);
 
     // an agent's rows are booked under its conversation's folder, which is read in the conversation's own file: that one refused is something left unread, and the agent waits with it (B-41bc)
-    const parent = async (Cls, tag) => {
+    const parent = async (Cls, tag, at = 'open') => {
       const w = world(Cls, tag); w.say(); await w.ask(); const own = w.fileOf('-w-p0'), dir = path.join(own.replace(/\.jsonl$/, ''), 'subagents'); fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, 'agent-a.jsonl'), JSON.stringify({ type: 'assistant', isSidechain: true, timestamp: new Date(NOW - 60e3).toISOString(), sessionId: '0b0e5f1e-0000-4000-8000-0000000000bb', cwd: '/w/p0/.worktrees/a', requestId: `req_${tag}_agent`, message: { id: `msg_${tag}_agent`, role: 'assistant', model: 'claude-sonnet-4-5', content: [], usage: { input_tokens: 10, output_tokens: 20 } } }) + '\n');
-      P.open = async (p, ...a) => { if (String(p) === own) throw EIO(); return REAL.open.call(P, p, ...a); }; const r = await w.ask(); P.open = REAL.open; return [r, await w.ask(r.walk ? w.own(r) : {})];
+      P.open = async (p, ...a) => { if (String(p) !== own) return REAL.open.call(P, p, ...a); if (at === 'open') throw EIO(); const fh = await REAL.open.call(P, p, ...a); fh.read = async () => { throw Object.assign(new Error('made up'), { code: 'EACCES' }); }; return fh; };
+      const r = await w.ask(); P.open = REAL.open; return [r, await w.ask(r.walk ? w.own(r) : {}), own];
     };
-    const [pa, paNext] = await parent(UsageHistory, 'parent'), [par] = await parent(overWalker("} catch (e) { missed(e); out.dark = (fd == null || (e && e.code === 'ESHORTREAD') ? unansweredOf : systemOf)(e); } finally { if (fd != null)", '} catch { } finally { if (fd != null)', 'a refusal nobody hears'), 'parent-red');
+    const [pa, paNext] = await parent(UsageHistory, 'parent'), [par] = await parent(overWalker("} catch (e) { missed(e, fp); out.dark = (fd == null || (e && e.code === 'ESHORTREAD') ? unansweredOf : systemOf)(e); } finally { if (fd != null)", '} catch { } finally { if (fd != null)', 'a refusal nobody hears'), 'parent-red');
     ok(!!pa.walk && !!pa.walk.failed && n(pa) === 1 && !paNext.walk && n(paNext) === 2, '⑦ the conversation\'s own file refused while an agent of it is read: said as something left unread, the agent\'s usage with it; read again, whole', { n: [n(pa), n(paNext)], walk: pa.walk || null }); ok(!par.walk && n(par) === 2, '⑦ RED: nobody hears of it', par.walk || null);
+    const [pr, prNext, prOwn] = await parent(UsageHistory, 'parent-read', 'read'), prr = (((await parent(overWalker('unread(dark.code, dark.place)', 'unread(dark.code)', 'no name for it'), 'parent-read-red', 'read'))[0].walk || {}).failed) || null;
+    ok(!!pr.walk && pr.walk.failed.place === prOwn && !('more' in pr.walk.failed) && n(pr) === 1 && !prNext.walk && n(prNext) === 2, '⑦ …opened, its read refused for its rights: the page names that file, never the agent\'s', { walk: pr.walk || null, n: [n(pr), n(prNext)] }); ok(!!prr && !prr.place, '⑦ RED: said, with no name', prr);
 
     // a walk that was dropped because the DATA folder's disk refused a read of its own: the page is told that the reading fails
     const dropped = async (Cls, tag, how) => {

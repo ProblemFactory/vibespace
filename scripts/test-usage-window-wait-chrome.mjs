@@ -17,7 +17,9 @@
 //      and, once the disk answers, draws the newest usage and takes the line down with no press. RED: a window with no ask of its own keeps it.
 //      Its own ask names every split drawn; a price somebody types in the editor stands while the newest usage comes in; a second ask that failed
 //      beside a standing walk is asked again too
-// Pictures (①②③ at desktop width and at a phone's, en and zh): the kit's --shots folder (VS_UI_SHOTS_DIR), else a scratch folder.
+//   ⑦ A FILE THAT CANNOT BE READ (B-41bc, 主开发 r16491): the line names it, whole inside the window; the figures the hub has can be exported and
+//      the button says «partial», there and in ⑥; the file reads again: the lines go with no press
+// Pictures (①②③⑥⑦ at desktop width and at a phone's, en and zh): the kit's --shots folder (VS_UI_SHOTS_DIR), else a scratch folder.
 // Requires google-chrome (SKIP without). Run: node scripts/test-usage-window-wait-chrome.mjs
 import fs from 'node:fs';
 import http from 'node:http';
@@ -78,6 +80,7 @@ const CUT = uh._evCache.cutoff;
 // ⑥: one call of the walk on the conversations' folders held (the walk's own wait stays around it)
 let holdWalk = null, walkHeld = 0;
 { const wait = uh._walkWait; uh._walkWait = function (what, work, where) { const h = where === undefined ? null : holdWalk; return wait.call(this, what, () => { if (!h) return work(); walkHeld++; return h.p.then(work); }, where); }; }
+const SAID_IN = path.join(uh.projectsDir, '-w-wait', '0b0e5f1e-0000-4000-8000-0000000000bb.jsonl');   // the file the next function says its lines in
 function sayOneMore() {
   const k = ++lateRow, dir1 = path.join(uh.projectsDir, '-w-wait'), sid = '0b0e5f1e-0000-4000-8000-0000000000bb'; fs.mkdirSync(dir1, { recursive: true });
   fs.appendFileSync(path.join(dir1, sid + '.jsonl'), JSON.stringify({ type: 'assistant', timestamp: new Date(Date.now() - 1000).toISOString(), sessionId: sid, cwd: '/w/wait', requestId: 'req_wait_' + k, message: { id: 'msg_wait_' + k, role: 'assistant', model: 'claude-sonnet-4-5', content: [], usage: { input_tokens: 10, output_tokens: 20 } } }) + '\n');
@@ -147,7 +150,7 @@ const shot = (name, width) => frontShot(FS, tgt.id, bring, async () => { const W
 const VIEW = `(() => { const r = document.getElementById('win'); const tiles = [...r.querySelectorAll('.usage-tile')]; const req = tiles.find((x) => /Requests|请求/.test(x.querySelector('.usage-tile-l')?.textContent || ''));
   return { tiles: tiles.length, soFar: r.querySelectorAll('.usage-tile-p').length, early: [...r.querySelectorAll('.usage-ledger-note-early')].map((n) => n.textContent),
     stands: r.querySelector('.usage-ledger-note-walk-stands')?.textContent || null, reading: r.querySelector('.usage-ledger-note-fill-reading')?.textContent || null, failed: r.querySelector('.usage-ledger-note-fill-failed')?.textContent || null, retry: !!r.querySelector('.usage-fill-retry'),
-    wait: r.querySelector('.usage-wait-said')?.textContent || null, exportOff: !!r.querySelector('.usage-export')?.disabled, panels: r.querySelectorAll('.udash-panel').length, panelsSoFar: r.querySelectorAll('.udash-panel-p').length, requests: req ? Number(String(req.querySelector('.usage-tile-v').textContent).replace(/[^0-9]/g, '')) : null, empty: r.querySelector('.usage-empty')?.textContent || null }; })()`;
+    wait: r.querySelector('.usage-wait-said')?.textContent || null, exportOff: !!r.querySelector('.usage-export')?.disabled, exportSays: r.querySelector('.usage-export')?.textContent || null, where: r.querySelector('.usage-ledger-note-walk-where')?.textContent || null, fits: (() => { const w = r.querySelector('.usage-ledger-note-walk-where'); return !!w && w.scrollWidth <= w.clientWidth && w.getBoundingClientRect().right <= r.getBoundingClientRect().right; })(), panels: r.querySelectorAll('.udash-panel').length, panelsSoFar: r.querySelectorAll('.udash-panel-p').length, requests: req ? Number(String(req.querySelector('.usage-tile-v').textContent).replace(/[^0-9]/g, '')) : null, empty: r.querySelector('.usage-empty')?.textContent || null }; })()`;
 const view = () => ev(VIEW);
 /** the day the older usage starts, in the page's own sentence words (page-time stampAt words: «Nov 14» / «11月14日») */
 const dayWords = (lang) => { const x = new Date(CUT); return lang === 'zh' ? `${x.getMonth() + 1}月${x.getDate()}日` : x.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
@@ -216,12 +219,24 @@ try {
     const e6 = await until(`(() => { const v = ${VIEW}; return !!v.stands && v.tiles >= 8 && !v.reading; })()`, 20000);
     const v6 = await view(), wholes = () => LOG.filter((r) => !r.early && !r.only).length, last = () => (LOG.filter((r) => !r.early && !r.only && r.requests !== null).pop() || {}).requests;
     for (const end = Date.now() + 20000; wholes() < 3 && Date.now() < end;) await sleep(50);
-    ok(e6 && walkHeld > 0 && v6.soFar === v6.tiles && v6.exportOff && (lang === 'zh' ? /没有回应/ : /has not answered since/).test(v6.stands) && wholes() >= 3, `${tag} ⑥: «${v6.stands}», «so far» under all ${v6.tiles} tiles; the window asked again by itself (${wholes()} whole asks)`, v6);
+    ok(e6 && walkHeld > 0 && v6.soFar === v6.tiles && (lang === 'zh' ? /没有回应/ : /has not answered since/).test(v6.stands) && wholes() >= 3, `${tag} ⑥: «${v6.stands}», «so far» under all ${v6.tiles} tiles; the window asked again by itself (${wholes()} whole asks)`, v6);
+    // B-41bc: once the older usage is in too, the figures the hub has can be exported, and the button says what they lack
+    const e6w = await until(`(() => { const v = ${VIEW}; return !!v.stands && v.early.length === 0 && v.tiles >= 8; })()`, 20000), v6w = await view();
+    ok(e6w && !v6w.exportOff && (lang === 'zh' ? /不全/ : /partial/).test(v6w.exportSays), `${tag} ⑥: the export is open: «${v6w.exportSays}»`, v6w);
     await shot(`${++n}-walk-stands-${width}-${lang}`, width);
     const short = last(); await answers();
     const e6b = await until(`(() => { const v = ${VIEW}; return v.tiles >= 8 && !v.stands && v.soFar === 0; })()`, 30000);
     const v6b = await view();
-    ok(e6b && last() === short + 1 && !v6b.exportOff, `${tag} ⑥: the disk answered — with no press the line is gone and the newest usage is in (${short} → ${last()} requests)`, v6b);
+    ok(e6b && last() === short + 1 && !v6b.exportOff && !(lang === 'zh' ? /不全/ : /partial/).test(v6b.exportSays), `${tag} ⑥: the disk answered — with no press the line is gone and the newest usage is in (${short} → ${last()} requests)`, v6b);
+    // ⑦ A FILE THAT CANNOT BE READ (B-41bc): which one, its whole path inside the window; the export open; it reads again, the lines go with no press
+    { const P = fs.promises, open0 = P.open, file = SAID_IN; P.open = async (p, ...a) => { if (String(p) === file) throw Object.assign(new Error('made up: refused'), { code: 'EIO' }); return open0.call(P, p, ...a); };
+      sayOneMore(); uh._lastScanAt = 0; uh.scan(); await uh.scanSettled(); LOG.length = 0;
+      await ev(`(() => { window.__bounds = { fill: 60000, walk: 1500, walkMost: 1500 }; return window.__open(); })()`);
+      const e7 = await until(`(() => { const v = ${VIEW}; return !!v.where && v.early.length === 0 && v.tiles >= 8; })()`, 20000), v7 = await view();
+      ok(e7 && v7.where.includes(file) && v7.fits && v7.soFar === v7.tiles && !v7.exportOff && (lang === 'zh' ? /不全/ : /partial/).test(v7.exportSays), `${tag} ⑦: «${v7.where}», whole inside the window; «${v7.exportSays}»`, v7);
+      await shot(`${++n}-file-unread-${width}-${lang}`, width);
+      P.open = open0; uh._lastScanAt = 0; const e7b = await until(`(() => { const v = ${VIEW}; return v.tiles >= 8 && !v.where && v.soFar === 0; })()`, 30000);
+      ok(e7b, `${tag} ⑦: the file reads again, the lines are gone with no press`, await view()); }
     if (lang === 'en' && width === 'desktop') {
       await standing(36e5);
       // the WHOLE answer beside the standing walk is drawn: the disk's line alone, no line of the early answer (its older days) any more

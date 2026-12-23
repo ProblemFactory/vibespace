@@ -1246,7 +1246,7 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
     ok(io.here.err && io.here.err.code === 'EIO', 'H1 …and in the form with no hook it ends the walk by the disk\'s own word (its caller keeps the older cursors)', told);
     // …and the agents whose project that file alone could tell wait with it, refused at its open or at its read: their rows come once, under their project
     const shut = await both(refuse('open', main1, 'EIO')), folders = (w) => w.events.map((l) => JSON.parse(l)).filter((e) => e.origin !== 'main').map((e) => e.cwd).join(), read = (w) => walkO({ home: h, codexSessionsDir: cx, cursors: w.cursors });
-    const mendedO = [io.off.w, shut.off.w, shut.here.w].map((w) => { const x = read(w); return `${folders(w)}|${w.events.length + x.events.length}|${folders(x)}`; }), atOnce = await watched(redO('if (dark) { unread(dark); continue; }', '', 'agents-at-once'), {}, refuse('read', main1, 'EIO'));
+    const mendedO = [io.off.w, shut.off.w, shut.here.w].map((w) => { const x = read(w); return `${folders(w)}|${w.events.length + x.events.length}|${folders(x)}`; }), atOnce = await watched(redO('if (dark) { unread(dark.code, dark.place); continue; }', '', 'agents-at-once'), {}, refuse('read', main1, 'EIO'));
     ok(said(shut.off.w) === said(shut.here.w) && said(shut.off.w) === said(io.off.w) && mendedO.every((x) => x === '|9|/srv/work/off,/srv/work/off'), 'H1 …the agents whose project only that file tells wait with it, in both forms; read again, all nine events once, the agents\' under their project', mendedO);
     ok(folders(atOnce.w) === '/srv/else,/srv/else', 'RED (they are booked at once): under their own folder, for good', folders(atOnce.w));
     // …and no agent waits where another transcript of the folder tells the project, a folder whose name does not prove it (a space) too: both conversations' agents are in
@@ -1318,7 +1318,7 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
       let x; try { x = await watched(walkFn, {}, (v, p) => { if (v === 'list' && p.startsWith(cx)) on = true; }); } finally { DOOR.blocked = b0; console.warn = warn0; }
       return { on, err: x.err, lines: says.filter((l) => l.includes('walk left ' + cx)).length };
     };
-    const ml = await midList(walkO), mr = await midList(redO('codexRead = !rollouts.missed; } catch (e) { missed(e); leave(codexDir); } }', 'codexRead = true; } catch { } }', 'left-unsaid'));
+    const ml = await midList(walkO), mr = await midList(redO('codexRead = !rollouts.missed; } catch (e) { missed(e, codexDir); lost(e, codexDir); leave(codexDir); } }', 'codexRead = true; } catch { } }', 'left-unsaid'));
     ok(ml.on && ml.err === null && ml.lines === 1, 'H1 a storage blocked while the rollouts are listed: the walk says once that it left them', ml);
     ok(mr.on && mr.err === null && mr.lines === 0, 'RED (the listing\'s refusal swallowed): left, and no line says so', mr);
     for (const [i, [tag, from, to]] of [

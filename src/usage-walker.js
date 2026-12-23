@@ -156,7 +156,7 @@ function makeProjectCwdReader(leave = null, missed = () => { }) {
   const winMemo = new Map();   // fp|tail → [cwd…]
   const dirMemo = new Map();   // pdAbs → cwd|null  (the sibling fallback)
   const sidMemo = new Map();   // pdAbs|sid → cwd|null
-  const unsure = new Map();    // pdAbs|sid → the code of a read that was not answered, where no transcript of the folder told the project
+  const unsure = new Map();    // pdAbs|sid → { code, place } of a read that was not answered, where no transcript of the folder told the project
   /** Ordered distinct cwds stated inside one bounded window of a transcript. */
   function* readCwds(fp, tail) {
     const key = fp + (tail ? '|t' : '|h');
@@ -178,7 +178,7 @@ function makeProjectCwdReader(leave = null, missed = () => { }) {
         let r; try { r = JSON.parse(line); } catch { continue; } // a cut line never parses
         if (r && typeof r.cwd === 'string' && r.cwd && !out.includes(r.cwd)) out.push(r.cwd);
       }
-    } catch (e) { missed(e); out.dark = (fd == null || (e && e.code === 'ESHORTREAD') ? unansweredOf : systemOf)(e); } finally { if (fd != null) { try { yield* disk('close', fd); } catch { } } }
+    } catch (e) { missed(e, fp); out.dark = (fd == null || (e && e.code === 'ESHORTREAD') ? unansweredOf : systemOf)(e); } finally { if (fd != null) { try { yield* disk('close', fd); } catch { } } }
     winMemo.set(key, out);
     return out;
   }
@@ -203,14 +203,14 @@ function makeProjectCwdReader(leave = null, missed = () => { }) {
       out = dirMemo.get(pdAbs);
     }
     // B-41bc: «no transcript tells it» is for a folder whose transcripts were READ (all of them were asked by now): one the storage refused leaves it not known
-    if (!out) for (const fp of [own, ...mains]) for (const end of ['|h', '|t']) { const w = winMemo.get(fp + end); if (w && w.dark && !unsure.has(sk)) unsure.set(sk, w.dark); }
+    if (!out) for (const fp of [own, ...mains]) for (const end of ['|h', '|t']) { const w = winMemo.get(fp + end); if (w && w.dark && !unsure.has(sk)) unsure.set(sk, { code: w.dark, place: fp }); }
     sidMemo.set(sk, out);
     return out;
   }
   /** the synchronous form (the origin backfill, a migration's step); the walk drives `.steps`, whose reads its own driver answers */
   const projectCwdFor = (pdAbs, pdName, sid, mains) => driveSync(cwdSteps(pdAbs, pdName, sid, mains));
   projectCwdFor.steps = cwdSteps;
-  /** after either: the code of the refused read its answer hangs on, or null */
+  /** after either: the refused read its answer hangs on ({ code, place: the transcript }), or null */
   projectCwdFor.unsure = (pdAbs, sid) => unsure.get(pdAbs + '|' + sid) || null;
   return projectCwdFor;
 }
@@ -230,6 +230,10 @@ function* disk(verb, ...args) { return yield { verb, args }; }
 const LASTING = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP', 'ESHORTREAD']);
 const systemOf = (e) => { const code = String((e && e.code) || ''); return /^(?:E(?!RR_)[A-Z]|UNKNOWN$|Unknown system error )/.test(code) ? code : null; };
 const unansweredOf = (e) => { const code = systemOf(e); return code && !LASTING.has(code) ? code : null; };
+/** A refusal of rights says nothing of a folder nobody ever read; at a root an earlier walk READ (its cursors hold files under it) the newest usage is
+ *  missing (B-41bc unit 2, 主开发 r16491) */
+const RIGHTS = new Set(['EACCES', 'EPERM']);
+const PLACES_MAX = 50;   // the places a walk names (`unread.places`)
 const HERE = Object.freeze({
   list: (dir) => fs.readdirSync(dir),
   tree: (dir) => fs.readdirSync(dir, { recursive: true }),
@@ -256,13 +260,14 @@ const OFF_THE_LOOP = Object.freeze({
  *  its rule for a link (followed). Node's own async form tells another order and asks each name's kind by a synchronous stat */
 async function treeOff(root) {
   const out = [], dirs = [''], ask = () => { if (DOOR.blocked(root)) throw DOOR.refusal(root); };   // blocked meanwhile: no rollout this pass, as for a folder that cannot be listed
+  const hole = (err, rel) => { (out.missed = out.missed || []).push({ err, place: path.join(root, rel) }); };   // `missed`: where the list has a hole — the rest is listed (B-54e3)
   for (let i = 0; i < dirs.length; i++) {
     ask(); let names;
-    try { names = await fs.promises.readdir(path.join(root, dirs[i]), { withFileTypes: true }); } catch (err) { if (!i) throw err; if (err && err.code !== 'ENOENT') out.missed = unansweredOf(out.missed) ? out.missed : err; continue; }   // one folder in it that does not list is passed by, as one of the projects' is: the others are read
+    try { names = await fs.promises.readdir(path.join(root, dirs[i]), { withFileTypes: true }); } catch (err) { if (!i) throw err; if (err && err.code !== 'ENOENT') hole(err, dirs[i]); continue; }   // one folder in it that does not list is passed by, as one of the projects' is: the others are read
     for (const e of names) {
       const rel = path.join(dirs[i], e.name);
       out.push(rel);
-      const kind = e.isFile() || e.isDirectory() ? e : (ask(), await fs.promises.stat(path.join(root, rel)).catch((err) => { if (unansweredOf(err)) out.missed = unansweredOf(out.missed) ? out.missed : err; return null; }));   // `missed`: the list has a hole here — the rest is listed (B-54e3)
+      const kind = e.isFile() || e.isDirectory() ? e : (ask(), await fs.promises.stat(path.join(root, rel)).catch((err) => { if (unansweredOf(err)) hole(err, rel); return null; }));
       if (kind && kind.isDirectory()) dirs.push(rel);
     }
   }
@@ -345,7 +350,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
   // mount that stopped answering meanwhile is never read: the walk leaves that folder, said once) → true = leave it
   const leave = (dir) => {
     if (!dir || !DOOR.blocked(dir)) return false;
-    unread('storage-blocked');
+    unread('storage-blocked', dir);
     if (!_saidBlocked.has(dir)) { _saidBlocked.add(dir); console.warn(`[usage] walk left ${dir}: its storage stopped answering mid-walk`); }
     return true;
   };
@@ -371,7 +376,14 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
   const run = { out: 0, events: 0, readAny: false, full: false, oversize: 0, pruned: 0, notRead: { records: 0, bytes: 0 } };
   // B-54e3 (主开发 r16419): WHAT THE WALK LEFT UNREAD because its storage did not answer: a folder the mount door shuts, a call that failed. The walk goes on beside it, as
   // before, and its answer says so (`unread`: how many, the first one's code) — a walk that read nothing is never told as one that found nothing new
-  const unread = (code) => { if (!code) return; run.unread = run.unread || { n: 0, code }; run.unread.n++; }, missed = (e) => unread(unansweredOf(e));
+  // `places` (B-41bc unit 2): the folders and files it could not read, each once, for the owner's page alone; `more`: refusals past PLACES_MAX of them
+  const unread = (code, place = null) => {
+    if (!code) return;
+    const u = run.unread = run.unread || { n: 0, code, places: [], more: 0 }; u.n++;
+    if (place && !u.places.includes(place)) { if (u.places.length < PLACES_MAX) u.places.push(place); else u.more++; }
+  };
+  const missed = (e, place = null) => unread(unansweredOf(e), place || (e && e.path) || null);
+  const lost = (e, root) => { const code = RIGHTS.has(systemOf(e)) ? systemOf(e) : null; if (code && Object.keys(cursors).some((k) => k.startsWith(root + path.sep))) unread(code, root); };   // a root's own list refused for its rights
   const passedOver = (bytes) => { run.notRead.records++; run.notRead.bytes += bytes; };   // row B-54e3: a line past the bound, counted once
   const late = () => { if (T0 === null) T0 = now(); return now() - T0 >= Number(maxMs); };
   const spent = () => run.full || (run.full = bounded && run.readAny && (!needEvent || run.events > 0) && (run.out >= Number(maxOutBytes) || late()));
@@ -420,7 +432,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
   function* scanFileWith(dir, fp, cur, size, onLine) {
     let fd;
     if (leave(dir)) return;
-    try { fd = yield* disk('open', fp); } catch (e) { missed(e); return; }
+    try { fd = yield* disk('open', fp); } catch (e) { missed(e, fp); return; }
     try {
       let pos = cur.offset;
       // row B-54e3 (主开发 r9237): the lines come through the line bound's carry — one past the bound is never held whole or decoded:
@@ -434,7 +446,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
         // opened, so this is no matter of its rights), its cursor after the last whole line of the pieces before, the walk on beside it. It ended the walk: as long as one file
         // could not be read, no conversation's usage was recorded. A walk with no hook (a child's, on another machine) still ends by it: what it left
         // unread does not reach its hub yet, and a fault of the program (no code of the system) ends both
-        let n; try { n = yield* disk('read', fd, buf, want, pos); } catch (e) { const code = meter.goesOn ? systemOf(e) : null; if (!code) throw e; unread(code); break; }   // r7700: the counted reader — the walk moves by the count
+        let n; try { n = yield* disk('read', fd, buf, want, pos); } catch (e) { const code = meter.goesOn ? systemOf(e) : null; if (!code) throw e; unread(code, fp); break; }   // r7700: the counted reader — the walk moves by the count
         if (n <= 0) break;
         const facts = carry.push(buf.subarray(0, n), pos);
         pos += n;
@@ -464,18 +476,18 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
   }
 
   let projDirs = [];
-  if (DOOR.blocked(PROJECTS)) unread('storage-blocked'); else { try { projDirs = yield* disk('list', PROJECTS); } catch (e) { missed(e); } }
+  if (DOOR.blocked(PROJECTS)) unread('storage-blocked', PROJECTS); else { try { projDirs = yield* disk('list', PROJECTS); } catch (e) { missed(e, PROJECTS); lost(e, PROJECTS); } }
   const projKeys = keysUnder(cursors, PROJECTS);   // B-5278 (L2): this map's entries, by their project folder
   for (const pd of projDirs) {
     if (spent()) break; // B-5278 (L1) the run's bound: the folders after it keep their cursors
     if (isFixtureProjectDir(pd)) continue; // a suite's throwaway cwd — never usage
     const pdAbs = path.join(PROJECTS, pd);
     // B-afc4: a project folder under a BLOCKED mount (a symlinked transcript dir) is skipped this pass, said once
-    if (DOOR.blocked(pdAbs)) { unread('storage-blocked'); if (!_saidBlocked.has(pdAbs)) { _saidBlocked.add(pdAbs); console.warn(`[usage] walk skipped ${pdAbs}: its storage is not answering`); } continue; }
+    if (DOOR.blocked(pdAbs)) { unread('storage-blocked', pdAbs); if (!_saidBlocked.has(pdAbs)) { _saidBlocked.add(pdAbs); console.warn(`[usage] walk skipped ${pdAbs}: its storage is not answering`); } continue; }
     _saidBlocked.delete(pdAbs);
     let entries = [];
     if (yield* op(pdAbs)) continue;
-    try { entries = yield* disk('list', pdAbs); } catch (e) { missed(e); continue; }
+    try { entries = yield* disk('list', pdAbs); } catch (e) { missed(e, pdAbs); continue; }
     // Top-level transcripts PLUS subagent/workflow agent transcripts (the
     // 2.265.0 walk — workflow agents' usage exists ONLY there); events
     // attribute to the PARENT session id, and carry WHICH kind of file they
@@ -488,15 +500,15 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
       if (!/^[0-9a-f-]{36}$/i.test(fn)) continue; // session dirs only
       const subDir = path.join(pdAbs, fn, 'subagents');
       if (yield* op(pdAbs)) { left = true; break collect; }
-      let subs = []; try { subs = yield* disk('list', subDir); } catch (e) { missed(e); continue; }
+      let subs = []; try { subs = yield* disk('list', subDir); } catch (e) { missed(e, subDir); continue; }
       for (const sf of subs) {
         if (sf.endsWith('.jsonl')) { files.push({ fp: path.join(subDir, sf), sid: fn, origin: 'subagent', agent: sf.replace(/\.jsonl$/, '') }); continue; }
         if (sf !== 'workflows') continue;
         if (yield* op(pdAbs)) { left = true; break collect; }
-        let wfs = []; try { wfs = yield* disk('list', path.join(subDir, 'workflows')); } catch (e) { missed(e); continue; }
+        let wfs = []; try { wfs = yield* disk('list', path.join(subDir, 'workflows')); } catch (e) { missed(e, path.join(subDir, 'workflows')); continue; }
         for (const wf of wfs) {
           if (yield* op(pdAbs)) { left = true; break collect; }
-          let afs = []; try { afs = yield* disk('list', path.join(subDir, 'workflows', wf)); } catch (e) { missed(e); continue; }
+          let afs = []; try { afs = yield* disk('list', path.join(subDir, 'workflows', wf)); } catch (e) { missed(e, path.join(subDir, 'workflows', wf)); continue; }
           for (const af of afs) if (af.startsWith('agent-') && af.endsWith('.jsonl')) files.push({ fp: path.join(subDir, 'workflows', wf, af), sid: fn, origin: 'workflow', wf, agent: af.replace(/\.jsonl$/, '') });
         }
       }
@@ -508,7 +520,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
       if (spent()) { whole = false; break; } // B-5278 (L1) the run's bound: the files after it keep their cursors
       if (isFixtureSid(sid)) continue; // synthetic conversation id — no request ever happened
       if (yield* op(pdAbs)) { whole = false; break; }
-      let st; try { st = yield* disk('stat', fp); } catch (e) { missed(e); continue; }
+      let st; try { st = yield* disk('stat', fp); } catch (e) { missed(e, fp); continue; }
       if (!st.isFile()) continue;
       const cur = Object.assign({}, cursors[fp] || { offset: 0, lastRid: null }); // a copy: never the caller's entry (B-6ded)
       if (st.size < cur.offset) { cur.offset = 0; cur.lastRid = null; } // rotated/truncated
@@ -525,7 +537,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
       // B-41bc: an agent whose project no transcript could tell, one of them refused by the storage, waits with it, said as left unread: a row goes in once,
       // and one under the agent's own folder would stand there for good
       const dark = origin !== 'main' && projectCwdFor.unsure(pdAbs, sid);
-      if (dark) { unread(dark); continue; }
+      if (dark) { unread(dark.code, dark.place); continue; }
       const info = { origin, wf, agent, pcwd };
       yield* scanFileWith(pdAbs, fp, cur, st.size, (line) => handleLine(line, cur, info));
       delete cur.sid;
@@ -548,7 +560,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
   // difference; rollouts report no cache-write counts (cw 0).
   const codexDir = codexSessionsDir || path.join(process.env.CODEX_HOME || path.join(home, '.codex'), 'sessions');
   let rollouts = [], codexRead = false;
-  if (!leave(codexDir)) { _saidBlocked.delete(codexDir); try { rollouts = yield* disk('tree', codexDir); missed(rollouts.missed); codexRead = !rollouts.missed; } catch (e) { missed(e); leave(codexDir); } }   // left in the middle of the listing: said as every folder left
+  if (!leave(codexDir)) { _saidBlocked.delete(codexDir); try { rollouts = yield* disk('tree', codexDir); for (const h of rollouts.missed || []) missed(h.err, h.place); codexRead = !rollouts.missed; } catch (e) { missed(e, codexDir); lost(e, codexDir); leave(codexDir); } }   // left in the middle of the listing: said as every folder left
   if (prune && codexRead) {   // B-5278 (L2): by the proof (a runtime whose listing does not go deeper lists no rollout: nothing dropped)
     const listed = new Set(rollouts.map((rel) => path.join(codexDir, String(rel))));
     for (const k of goneKeys([].concat(...keysUnder(cursors, codexDir).values()), listed)) { delete cursors[k]; run.pruned++; }
@@ -560,7 +572,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
     if (isFixtureSid(m[1])) continue; // synthetic thread id — same rule, both harnesses
     const fp = path.join(codexDir, String(rel));
     if (yield* op(codexDir)) break;
-    let st; try { st = yield* disk('stat', fp); } catch (e) { missed(e); continue; }
+    let st; try { st = yield* disk('stat', fp); } catch (e) { missed(e, fp); continue; }
     if (!st.isFile()) continue;
     const zst = !!m[2];
     if (zst && !ZSTD_OK) continue; // this runtime cannot read compressed rollouts
@@ -572,7 +584,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
     const scanRollout = function* (onLine) {
       if (!zst) { yield* scanFileWith(codexDir, fp, cur, st.size, onLine); return; }
       if (leave(codexDir)) return;
-      let plain; try { plain = zstdPlain(yield* disk('whole', fp)); } catch (e) { missed(e); return; }
+      let plain; try { plain = zstdPlain(yield* disk('whole', fp)); } catch (e) { missed(e, fp); return; }
       if (plain.length < cur.offset) { cur.offset = 0; cur.lastRid = null; }
       const wholeRead = yield* scanBufferSteps(plain, cur, onLine, meter, () => { run.readAny = true; return spent(); }, passedOver);
       cur.zsize = st.size;

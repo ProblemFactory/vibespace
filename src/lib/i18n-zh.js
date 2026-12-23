@@ -18274,6 +18274,11 @@ export default {
   "The newest usage is missing: the disk with the conversations has not answered since {time} — these numbers are as of the last read; this window asks again by itself": "缺少最新的用量：存放对话的磁盘自 {time} 起没有回应——这些数字截至上一次读取；本窗口会自动再问",   // B-54e3 (主开发 r16052): a usage walk that stands on a disk, said
   "The newest usage is missing: the disk of VibeSpace's data folder has not answered since {time} — these numbers are as of the last read; this window asks again by itself": "缺少最新的用量：VibeSpace 数据文件夹所在的磁盘自 {time} 起没有回应——这些数字截至上一次读取；本窗口会自动再问",   // B-54e3 (主开发 r16052): a usage walk that stands on a disk, said
   "The newest usage is missing: reading it has failed since {time} — these numbers are as of the last read; this window asks again by itself": "缺少最新的用量：自 {time} 起读取一直失败——这些数字截至上一次读取；本窗口会自动再问",   // B-54e3 (主开发 r16419): every walk since then ended badly
+  "Could not be read: {place}": "读不出来：{place}",   // B-41bc (主开发 r16491): the folder or file, on the owner's page alone
+  "Could not be read: {place}, and {n} more": "读不出来：{place}，另有 {n} 处",
+  "Export CSV (partial)": "导出 CSV（不全）",
+  "The file is made without the newest usage, and every row of it says so": "导出的文件不含最新的用量，每一行都会注明",
+  "without the newest usage": "不含最新的用量",   // a cell of that file
   "not in the ledger yet — a disk the usage is read from does not answer": "尚未入账——读取用量所需的磁盘没有回应",   // B-54e3 (主开发 r16052): a usage walk that stands on a disk, said
   // record 3128's hole (lane hub-loop-stalls, 主开发 r8906): a month whose newest usage waits on its paired machine
   "The newest usage of {machine} for {month} waits on that machine while its ledger file is read — nothing is lost: it is recorded once the read ends": "{machine} 在 {month} 的最新用量还在那台机器上等待，这边正在读取它的账本文件——没有丢失：读完后就会记录",

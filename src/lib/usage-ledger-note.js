@@ -35,6 +35,9 @@ export const LEDGER_NOTE_WORDS = {
   walkStands: 'The newest usage is missing: the disk with the conversations has not answered since {time} — these numbers are as of the last read; this window asks again by itself',
   walkStandsData: 'The newest usage is missing: the disk of VibeSpace\'s data folder has not answered since {time} — these numbers are as of the last read; this window asks again by itself',
   walkFails: 'The newest usage is missing: reading it has failed since {time} — these numbers are as of the last read; this window asks again by itself',   // B-54e3 (主开发 r16419): every walk since then ended badly
+  // B-41bc (主开发 r16491): a person's way out: WHAT could not be read, on the owner's page alone
+  walkWhere: 'Could not be read: {place}',
+  walkWhereMore: 'Could not be read: {place}, and {n} more',
   fillReading: 'Reading the rest… {n} s',
   fillNotBack: 'The rest did not come back in {n} s — these totals and every panel below still leave it out',
   fillFailed: 'The rest could not be read ({why}) — these totals and every panel below still leave it out',
@@ -59,6 +62,10 @@ const hhmmss = (ms) => { const x = new Date(ms); return [x.getHours(), x.getMinu
 export const LOADING_REASK_MIN_MS = 1000;
 /** B-cdad: does this answer leave something out (the early answer, or a whole one that a standing walk kept from the newest usage)? — the window draws «so far» under every total, and asks the rest */
 export const isEarlyPartial = (d) => !!(d && (d.walk || (d.early && (Number.isFinite(d.early.olderBefore) || Number(d.early.rowsUnread) > 0 || d.early.walk))));
+/** B-41bc (主开发 r16491): MAY THIS ANSWER BE EXPORTED? 'whole' · 'wait': the rest is being read, it comes by itself · 'partial': the newest usage is missing for as long as a disk
+ *  does not answer or refuses, so the file is made and says so on every row — a person is not shut out of the figures the hub has.
+ *  LIMIT: where the days before the hub's own memory are missing too (`olderBefore`, `rowsUnread`: the data folder's disk), it waits with them; a shorter range is made */
+export const exportOf = (d) => { if (!isEarlyPartial(d)) return 'whole'; const e = d.early || {}, rest = Number.isFinite(e.olderBefore) || Number(e.rowsUnread) > 0; return !rest && d.walk && (d.walk.failed || d.walk.stands) ? 'partial' : 'wait'; };
 /** B-54e3 (主开发 r16052): what is said of a walk the answer did not wait for (`walk`: { since, stands, failed }): a disk that does not answer; else a reading that fails each
  *  time (r16419), since when; else still reading */
 const walkLine = (walk, stamp) => { const s = walk && walk.stands; return s ? { kind: 'walk-stands', words: s.place === 'data' ? LEDGER_NOTE_WORDS.walkStandsData : LEDGER_NOTE_WORDS.walkStands, vars: { time: stamp(s.since) } } : walk && walk.failed ? { kind: 'walk-fails', words: LEDGER_NOTE_WORDS.walkFails, vars: { time: stamp(walk.failed.since) } } : { kind: 'early', words: LEDGER_NOTE_WORDS.earlyWalk, vars: {} }; };
@@ -72,6 +79,7 @@ export function earlyNote(d, { fill = null, now = Date.now(), sayMs = 3000, stam
   if (Number.isFinite(e.olderBefore)) out.push({ kind: 'early', words: LEDGER_NOTE_WORDS.earlyOlder, vars: { time: stamp(e.olderBefore) } });
   if (Number(e.rowsUnread) > 0) out.push({ kind: 'early', words: LEDGER_NOTE_WORDS.earlySlots, vars: { n: Number(e.rowsUnread), k: Number(e.slotsUnread) || 0 } });
   if (e.walk || d.walk) out.push(walkLine(d.walk, stamp));
+  const f = d.walk && !d.walk.stands && d.walk.failed; if (f && f.place) out.push({ kind: 'walk-where', words: f.more ? LEDGER_NOTE_WORDS.walkWhereMore : LEDGER_NOTE_WORDS.walkWhere, vars: { place: String(f.place), n: `${Number(f.more) || 0}${f.over ? '+' : ''}` } });
   if (fill && fill.failed) out.push({ kind: 'fill-failed', words: fill.failed === 'timeout' ? LEDGER_NOTE_WORDS.fillNotBack : LEDGER_NOTE_WORDS.fillFailed, vars: { n: Math.round((Number(fill.waitedMs) || 0) / 1000), why: String(fill.failed).slice(0, 160) } });
   else if (fill && Number.isFinite(fill.at) && now - fill.at >= sayMs) out.push({ kind: 'fill-reading', words: LEDGER_NOTE_WORDS.fillReading, vars: { n: Math.floor((now - fill.at) / 1000) } });
   return out;

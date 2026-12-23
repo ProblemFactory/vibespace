@@ -432,7 +432,7 @@ class UsageHistory {
     this._pricingFile = this._heldDefaults ? null : this._pricing; this._pricing = this._withCatalog(this._pricingFile || this._heldDefaults); PRICED.add(new WeakRef(this)); // the effective table (lane cli-update-needs-nothing) — r3145 unit 2: held, no file table (the defaults price the deciding roads)
     this._scanning = false;
     this._lastScan = 0;
-    this._walkFrom = 0; this._walkGood = 0; this._walkPausedAt = 0;   // B-54e3 (`walkTold`): when the last walk began · when the last one that ended WELL began · since when the mount door stops the walks (0: it does not)
+    this._walkFrom = 0; this._walkGood = 0; this._walkPausedAt = 0; this._walkLeft = null;   // B-54e3 (`walkTold`): when the last walk began · when the last one that ended WELL began · since when the mount door stops the walks (0: it does not)
     // …and the same by COUNT and by a clock that never steps (主开发 r16419): the walks begun in this life of the hub, the last that ended well, its start on performance.now's
     // clock · since when every walk that ended has ended badly (0: the last one ended well)
     this._walkNo = 0; this._walkGoodNo = 0; this._walkGoodT = 0; this._walkBadAt = 0; this._walkBads = 0; this._walkLife = require('crypto').randomUUID().slice(0, 8);
@@ -844,7 +844,9 @@ class UsageHistory {
   _walkName(no) { return `${this._walkLife}-${no}`; }
   walkNoOf(said) { const m = /^(\w{1,16})-(\d{1,12})$/.exec(String(said || '')); return !m ? 0 : m[1] === this._walkLife ? Number(m[2]) : 1; }
   /** since when every walk that ended has failed, or left something unread */
-  _walkEndedBad() { this._walkBadAt = this._walkBadAt || Date.now(); this._walkBads++; }
+  _walkEndedBad(left = null) { this._walkBadAt = this._walkBadAt || Date.now(); this._walkBads++; this._walkLeft = left; }
+  /** what the last walk that ended so could not read, for the owner's page alone (B-41bc unit 2, 主开发 r16491; never in the journal): its first place, and how many more */
+  _leftWhere() { const l = this._walkLeft, p = (l && l.places) || []; return p.length ? { place: p[0], ...(p.length > 1 ? { more: p.length - 1, ...(l.more ? { over: true } : {}) } : {}) } : {}; }
   /** WHAT A PAGE IS TOLD OF THE WALK IN FLIGHT (B-54e3, 主开发 r16052) → null: none is; else { since (its start), stands: null | { since, place } } — `stands`:
    *  one call of it is out for WALK_STANDS_MS (or the mount door stops the walks), so the disk of `place` ('conversations' | 'data') does not answer. The figures and the look-ups told
    *  beside it are as of the last walk that ENDED. */
@@ -879,14 +881,14 @@ class UsageHistory {
    *  on the wall may have been set back */
   _walkAge() { return Math.max(performance.now() - this._walkGoodT, Date.now() - this._walkGood); }
   /** WHAT AN ANSWER SAYS OF ITS FIGURES' AGE (B-54e3) → {}: nothing, they are whole · { walk: { id, since, stands, failed? } }: they lack the newest usage (`walkState`; `id` =
-   *  the walk that would bring it — the one out, else the next) · `failed` = { since }: every walk that ended since then ended badly, so the reading fails (主开发 r16419); after ONE
+   *  the walk that would bring it — the one out, else the next) · `failed` = { since, place?, more?, over? }: every walk that ended since then ended badly, so the reading fails (主开发 r16419); after ONE
    *  that did, the next one out now is «still being read» (r16491).
    *  `walking`: the ask's wait ended before the walk it waited for · `again`: that `id`, handed back by the page (`walkNoOf`). A first ask lacks it too when the last walk ended
    *  badly (it failed, it left something unread, the mount door stopped it, the accounts list is unread); no walk ever begun: nothing is said. · { asOf }: the walk the page
    *  lacked ended well but long ago, and the one begun after it is still OUT (walks that take minutes): whole, as of its start — else «so far» would never end there */
   walkTold(walking, again = 0) {
     const good = this._walkGoodNo, st = this.walkState(), next = this._scanning ? this._walkNo : this._walkNo + 1;
-    const lacks = (no) => ({ walk: { stands: null, since: Date.now(), ...st, id: this._walkName(no), ...(this._walkBadAt && !(this._scanning && this._walkBads < 2) ? { failed: { since: this._walkBadAt } } : {}) } });
+    const lacks = (no) => ({ walk: { stands: null, since: Date.now(), ...st, id: this._walkName(no), ...(this._walkBadAt && !(this._scanning && this._walkBads < 2) ? { failed: { since: this._walkBadAt, ...this._leftWhere() } } : {}) } });
     if (again > 0) {
       if (this.walkIn(again)) return {};
       if (good >= again && this._scanning && !st.stands) return { asOf: Math.round(Date.now() - this._walkAge()) };   // told in the wall clock's words of now, never a moment still to come
@@ -1127,14 +1129,14 @@ class UsageHistory {
       if (appendedNow) await this._absorbStepped(); // usage-cpu U5: the rows it appended are in the cache, taken a slice a turn, before the scan settles
       this._lastScan = Date.now(); left = walk.unread || null;
       // B-54e3 (主开发 r16419): A WALK THAT LEFT SOMETHING UNREAD for its storage's sake did not end well: what it read is in, the newest usage is not known to be
-      if (!left) { this._walkGood = from; this._walkGoodNo = no; this._walkGoodT = began; this._walkBadAt = 0; this._walkBads = 0; this._walkLeftSaid = false; }
-      else { this._walkEndedBad(); if (!this._walkLeftSaid) { this._walkLeftSaid = true; console.warn(`[usage-history] the usage walk left part of the conversations' folders unread (${left.code}): what it read is in, the rest is read by a later walk (said once until one reads them all)`); } }
+      if (!left) { this._walkGood = from; this._walkGoodNo = no; this._walkGoodT = began; this._walkBadAt = 0; this._walkBads = 0; this._walkLeft = null; this._walkLeftSaid = false; }
+      else { this._walkEndedBad(left); if (!this._walkLeftSaid) { this._walkLeftSaid = true; console.warn(`[usage-history] the usage walk left part of the conversations' folders unread (${left.code}): what it read is in, the rest is read by a later walk (said once until one reads them all)`); } }
     } catch (e) {
       if (e && e.paused) { this._walkPausedAt = Date.now(); return { added: 0, filesTouched: 0, paused: true }; } // the mount-health gate stopped it mid-walk (the cursors as it found them)
       this._walkEndedBad(); console.error('[usage-history] scan failed:', e && e.message);
       return { added: 0, filesTouched, error: String((e && e.message) || e) };
     } finally { this._scanning = false; if (this._commitCaps) this._liftCaps(); }   // r10737 R3: never left capped, whatever road the walk took
-    return { added, filesTouched, reWalked: this._lastReWalked || 0, ...(left ? { unread: left } : {}) };
+    return { added, filesTouched, reWalked: this._lastReWalked || 0, ...(left ? { unread: { n: left.n, code: left.code } } : {}) };
   }
 
   /** Remote-host events (2.127.0): ingest the NDJSON a host-side
