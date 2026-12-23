@@ -8,10 +8,12 @@
  *
  * `cutHead(session, { id, line, byte, ino, dev })` — `id` names the floor by ITS CARD (the first that stays); `line`, `byte`, `ino`, `dev` are that card's
  * record in its file, as the reader of the file found them. One step of the loop, no wait inside. → `{ ok: true, at, gone }` (the floor's position, how
- * many cards left; `untold`: a listener threw at the op, and those behind it did not hear it) or `{ refused: '<word>', card? }` (`card`: the first card that made it so). THREE PARTS, IN THIS ORDER: every verdict is read; all that
+ * many cards left; `untold`: a listener threw at the op, by its code or its name, and those behind it did not hear it) or `{ refused: '<word>', card? }` (`card`: the first card that made it so). THREE PARTS, IN THIS ORDER: every verdict is read; all that
  * will be written is made; then plain assignments alone. No write stands before a refusal, and nothing that can throw between the first write and the last.
- * A cut can let go only what something else gives back WHOLE: the conversation's file (a card that knows its own line, and wears no word the file may not have), or the
- * store of a card of the hub's own. WHAT NOTHING HERE CAN CHECK is the byte: the offsets live with the reader of the file (and, for a list born here that no load
+ * THE MAKING CAN THROW (a store's own reader, the file's mark): the step throws then, nothing is written, and that is no refusal: its caller has to expect both.
+ * A cut can let go only a card that something else gives back: the conversation's file (a card that knows its own line), or the store of a card of the hub's own. The
+ * file gives back what its record says: a word the list alone held of such a card goes with it (the handbook, «WHAT THE LIST ALONE HOLDS»). THE LOOP: one turn, and it grows with the
+ * list, the cards that stay among it. CUT_MAX cards leave at a time, at most (`too-many`): who has more to let go does it in portions, a turn of the loop each. WHAT NOTHING HERE CAN CHECK is the byte: the offsets live with the reader of the file (and, for a list born here that no load
  * stamped, which file that is). Unit 14 takes both from the answer that says the line.
  */
 const { HISTORY_FLOOR, anchorable } = require('../history-at.js');
@@ -25,6 +27,8 @@ const { bornHere, owedIds, kindOf, keyPartOf } = require('./card-lines.js');
 /** THE CARDS THAT STAY, AT LEAST. The largest newest-page ask of a bundle in use is fifty cards, counted from the PAGE's own count, which may be behind the
  *  list's: fifty for the page, fifty for its lag */
 const STAY_MIN = 100;
+/** THE CARDS THAT LEAVE AT ONE CUT, AT MOST: each is asked for its home, its ties and its debts in one turn of the loop (what that takes: scripts/test-history-floor.mjs prints it) */
+const CUT_MAX = 10000;
 
 /** WHO HOLDS A CARD's ID, AND WHAT THE CUT DOES THERE. A card above a list's start is a case the tree has a table for already: CARRIED (src/history-pass.js), what a
  *  list that begins inside a file is handed. Its two words are the cut's: «seed» = the key STAYS, as a seeded list has it (a later record of a card that left draws
@@ -38,7 +42,17 @@ const BESIDE = Object.freeze([
   ['_openedBy', 'window', 'the card that opened a turn, and the cards it landed'],
   ['_rewindPressed', 'window', 'a rewind pressed: the last card of its cut'],
   ['_rcOffers', 'window', 'the offers of a credit (one still open never leaves)'],
-  ['_cliUserUuids', 'seed', 'a record\'s uuid → its card: the wrapper\'s late copy of a message already drawn draws no second bubble'],
+  ['_cliUserUuids', 'seed', 'a record\'s uuid → its card: the wrapper\'s late copy of a message whose own record was drawn draws no second bubble'],
+]);
+/** …AND WHO HOLDS ONE OUTSIDE THE LIST: the rows of that census at the session and in the stores whose word is «moved» or «not-moved», each with what a cut means there. The
+ *  step writes none of them. A row that says «cannot» holds a call's own id, a store's own card or a helper's list of its own: no card of this list by its id, so a cut changes nothing there; a row that
+ *  says «stable» holds none, but for the op ring: an op that names a card that left is one of a moment when it stood */
+const ELSEWHERE = Object.freeze([
+  ['_searchIx', 'owed', 'the search index\'s cursor, a position: a card that leaves before it was sent is met by no later walk, and its words are found again once the file is read, when the conversation stops. Unit 14 has the index sent what it owes before it cuts'],
+  ['search index rows', 'stays', 'a card\'s words are found as before, and the hit names a card of an older page'],
+  ['a page\'s id on its way to a hub door', 'refused', 'a press that names a card that left is answered as one whose message is not in the list (target-not-found)'],
+  ['the rewind\'s kept-lines record', 'stays', 'nobody reads the card\'s id there'],
+  ['an older page (no history-at word)', 'waits', 'such a page has no word for a floor either: unit 14 asks wordlessSince before it cuts. The step does not'],
 ]);
 const wordOf = (name) => { const c = CARRIED.find((x) => x.name === name); if (c) return c.word; const b = BESIDE.find((x) => x[0] === name); return b ? b[1] : null; };
 const LEAVES = Object.freeze([...CARRIED.map((c) => c.name), ...BESIDE.map((b) => b[0])].filter((n) => wordOf(n) === 'window'));
@@ -71,15 +85,20 @@ function recordStart(card, above, stay, runCut) {
   const left = new Set(above.flatMap(tiesOf));
   return !stay.some((m) => tiesOf(m).some((t) => left.has(t)));
 }
-/** A message of another agent stands where the stream told it: a moment after its turn began (src/server/stdout/claude-stream-json.js peerCommandCard) or at the turn's end, with
+/** TWO KINDS STAND WHERE THE STREAM TOLD THEM, not where their record is, and know no line. They may stay only where that record is below the floor. A pull request's card (told
+ *  once its push came back, while the file's pointer may be a line above cards that are drawn already): its pointer is taken to lie in the turn it was told in, so it stays where
+ *  that turn began at or behind the floor. A message of another agent stands where the stream told it: a moment after its turn began (src/server/stdout/claude-stream-json.js peerCommandCard) or at the turn's end, with
  *  the result (src/message-manager.js _processResult), while its record OPENED the turn. It knows no line, so it may stay only where its turn BEGAN behind the floor: its
  *  record is below the floor's then. The turn's mark (`turnStart`) stands on its first card of a person's, an agent's or a hook's kind; a line of the system's own (the
  *  model changed, a safety stop) may stand before that one and be the turn's first, so the turn is taken to begin at the first of those right before the mark. No mark
  *  above the message (the first turn after a load made between two turns wears none) = where it began is not known */
 function openedAbove(stay, m) {
-  if (m.uuid != null || lineOf(m) !== null || HOMES.rowOf(m).kind !== 'peer') return false;
+  if (lineOf(m) !== null) return false;
+  const kind = HOMES.rowOf(m).kind;
+  if (kind !== 'code-change' && !(kind === 'peer' && m.uuid == null)) return false;
   let n = stay.indexOf(m);
   while (n > 0 && stay[n].turnStart !== true) n--;
+  if (kind === 'code-change') return stay[n].turnStart !== true;
   while (n > 0 && stay[n - 1].role === 'system') n--;
   return n < 1;
 }
@@ -104,6 +123,7 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
   if (unread) return no('unread-block', unread);
   const last = session._historyFloor || null;
   if (n === 0 || (last && !(line > last.line))) return no('not-past-the-last');
+  if (n > CUT_MAX) return no('too-many');
   const above = list.slice(0, n), stay = list.slice(n);
   if (!recordStart(card, above, stay, stamp.runCut)) return no('not-a-record-start', card);
   if (lineOf(card) === null) return no('floor-no-line', card);
@@ -114,11 +134,11 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
   if (lower) return no('other-line', lower);
   if (stay.length < STAY_MIN) return no('too-few');
   const owed = owedIds(mm), calls = new Set([...(mm.pendingToolCalls || new Map()).values()].map((v) => v && v.msgId));
-  const dues = duesFor(session, above.filter((m) => HOMES.rowOf(m).home === 'kept'));
+  const rows = new Map(above.map((m) => [m, HOMES.rowOf(m)])), dues = duesFor(session, above.filter((m) => rows.get(m).home === 'kept'));
   for (const m of above) {
-    const row = HOMES.rowOf(m), due = dues.get(m) || null, owes = owedOf(m);   // `queue`: a message whose fate is not said is no waiting work, its home speaks for it
+    const row = rows.get(m), due = dues.get(m) || null, owes = owedOf(m);   // `queue`: a message whose fate is not said is no waiting work, its home speaks for it
     // an answer is written into only while its card is the list's last (src/message-manager.js, where a text record is drawn), and the floor's own stands behind every
-    // card here: one still marked `streaming` is whole. Its closing step stops at the first card of a person's kind, and a notice or a group's message is one
+    // card here: one still marked `streaming` is whole (before row B-4fba one that a notice or a group's message came right behind keeps that mark)
     const waits = owes === 'open' && m.status === 'streaming' ? null : owes;
     if (owed.has(m.id) || calls.has(m.id) || (waits && waits !== 'queue') || (due && dueWaits(due.c))) return no('still-open', m);
     if (m.rewound) return no('taken-back', m);   // the mark is no word of its own record's, and that the file has one was not seen: a page would draw it as if it stood
@@ -145,7 +165,7 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
   session._residentStart = start;
   session._historyFloor = floor;
   let untold = null;   // the list is cut by now, whatever a listener does: its throw is the caller's to say, and no refusal
-  try { mm._emit({ op: 'historyFloor', historyFloor: floor }); } catch (e) { untold = String((e && e.message) || e); }
+  try { mm._emit({ op: 'historyFloor', historyFloor: floor }); } catch (e) { untold = String((e && (e.code || e.name)) || 'error'); }
   return { ok: true, at, gone: n, ...(untold === null ? {} : { untold }) };
 }
 
@@ -174,4 +194,4 @@ function wordlessSince(session, now = Date.now()) {
   return heldBy(session) ? (mark ? mark.at : now) : null;
 }
 
-module.exports = { cutHead, markWordless, wordlessSince, STAY_MIN, BESIDE, LEAVES };
+module.exports = { cutHead, markWordless, wordlessSince, STAY_MIN, CUT_MAX, BESIDE, ELSEWHERE, LEAVES };

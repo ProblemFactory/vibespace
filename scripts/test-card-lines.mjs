@@ -270,6 +270,8 @@ try {
     ok(!unrowed.length && !gone.length && toolSite && kinds.hubIds.every((k) => k === 'hub') && kinds.fileIds.every((k) => k === 'file') && kinds.stamped === 'file' && kinds.ph === 'hub',
       `every minting site is a row (${Object.keys(sites).length} methods, ${total} sites, the tool card's own), each card's kind read from its key: the hub's own makers (gm, bp, af, bs), a peer's s<seq> and an unstamped h: are hub-only; m:, u:, t: and a typed prompt stamped with its record's uuid are file-backed`,
       { sites, unrowed, gone, kinds });
+    const dotted = [{ id: `${PREFIX}:t:toolu_7.5`, toolCallId: 'toolu_7.5' }, { id: `${PREFIX}:t:toolu_7` }].map((m) => CL.askOf(m));
+    ok(J(dotted) === J([{ k: 't', v: 'toolu_7.5' }, { k: 't', v: 'toolu_7' }]), 'a call is asked for by its agent\'s own id, also where that ends in a point and a number (the id without it names another call, or none)', dotted);
     const less = { ...ROWS }; delete less._processSystem;
     const redUnrowed = Object.keys(sites).filter((f) => !(f in less));
     ok(redUnrowed.length === 1 && redUnrowed[0] === '_processSystem', `RED (a row taken out): the census names the minting method with no row (${redUnrowed.join(', ')})`);
