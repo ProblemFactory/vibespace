@@ -2436,6 +2436,7 @@ export default {
   "This conversation is too large to draw its older messages as a whole, so they are drawn page by page: a tool call whose result is on a later page may show as still running.": "この会話は大きすぎるため、古いメッセージを全体として描けず、ページごとに描きます：結果が後のページにあるツール呼び出しは実行中と表示されることがあります。",
   "Earlier messages were still being read, so this page is drawn by itself: a tool call whose result is on a later page may show as still running.": "古いメッセージをまだ読み込み中だったため、このページは単独で描かれています：結果が後のページにあるツール呼び出しは実行中と表示されることがあります。",
   "This page could not be checked for messages taken back later: some shown here may have been taken back without a mark.": "このページは、あとで取り消されたメッセージを確認できませんでした。ここに表示されているものは、印がなくても取り消し済みの場合があります。",
+  "VibeSpace's own cards could not be placed on this page: messages from other agents, notices and files of this time may not be shown here.": "このページには VibeSpace 自身のカードを配置できませんでした。この時間帯の他のエージェントからのメッセージ、通知、ファイルが表示されていない場合があります。",
   "Earlier messages could not be read as a whole just now, so this page is drawn by itself: a tool call whose result is on a later page may show as still running.": "古いメッセージを今は全体として読めなかったため、このページは単独で描かれています：結果が後のページにあるツール呼び出しは実行中と表示されることがあります。",
   "Editor": "エディタ",
   "Workflow running — click for the live view": "ワークフロー実行中 — クリックでライブ表示",

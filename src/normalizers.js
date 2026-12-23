@@ -290,10 +290,12 @@ function redactGroupCards(session, keys, text) {
     for (const e of changed) {
       const c = GC.normalizeCard(e.card);
       const id = c ? GC.cardId(mm.sessionId, c.group) : null;
-      const msg = id ? mm.messageIndex.get(id) : null;
-      if (!msg) continue;   // a wake's card is the transcript's own record (declared) — or not drawn yet (the ring places it)
-      msg.content = [{ type: 'text', text: c.text }]; msg.peerCleared = true;
-      if (typeof mm._emit === 'function') mm._emit({ op: 'edit', id, fields: { content: msg.content, peerCleared: true, status: 'complete' } });
+      const msg = id ? mm.messageIndex.get(id) : null, due = id && mm.olderDues ? mm.olderDues.get(id) : null;
+      if (due) due.c = c;   // an older page's card: the next page draws these words, a page already drawn takes the edit below by the id
+      if (!msg && !due) continue;   // a wake's card is the transcript's own record (declared) — or not drawn yet (the ring places it)
+      const content = [{ type: 'text', text: c.text }];
+      if (msg) { msg.content = content; msg.peerCleared = true; }
+      if (typeof mm._emit === 'function') mm._emit({ op: 'edit', id, fields: { content, peerCleared: true, status: 'complete' } });
     }
   }
   return changed.length;
@@ -357,7 +359,7 @@ const isProposalBlock = (c) => !!(c && c.type === 'browser_proposal' && /^(?:bl|
 function placeProposalCard(mm, block, { emit = false } = {}) {
   if (!mm || !Array.isArray(mm.messages) || !mm.messageIndex || !isProposalBlock(block)) return null;
   const id = `${mm.sessionId || 'view'}:bp:${block.id}`;
-  if (mm.messageIndex.has(id)) return null;
+  if (mm.messageIndex.has(id) || leftToPages(mm, block, { live: emit })) return null;
   const msg = { id, role: 'system', status: 'complete', content: [{ ...block }], ts: Number(block.at) || Date.now(), srcLine: null, uuid: null, turnIndex: mm.turnIndex || 0,
     toolCallId: null, toolName: null, toolStatus: null, permission: null, usage: null, taskInfo: null, meta: null, noticeKind: 'browser-proposal' };
   placeIn(mm, msg);
@@ -398,7 +400,8 @@ function placeArtifactCard(mm, block, { emit = false, rebuilt = false, marks = u
   const id = artifactCardId(mm, block.key);
   if (mm.messageIndex.has(id)) return null;
   const where = rebuilt ? AF.cardPlacement(block, mm.artifactSlab || {}) : 'tail';
-  if (where === 'none') return null;
+  if (where === 'none') { leftToPages(mm, block); return null; }
+  if (mm.olderDues) mm.olderDues.delete(id);   // written again now: its card is a birth at the tail (today's rule), and no older page's any more
   const msg = { id, role: 'system', status: 'complete', content: [{ ...block }], ts: Number(block.firstAt) || Date.now(), srcLine: null, uuid: null, turnIndex: mm.turnIndex || 0,
     toolCallId: null, toolName: null, toolStatus: null, permission: null, usage: null, taskInfo: null, meta: null, noticeKind: 'artifact' };
   const slot = where === 'at' ? Math.min(AF.timeSlot(mm.messages, msg.ts), mm.messages.length - floatCount(mm)) : mm.messages.length;
@@ -515,7 +518,7 @@ function placeBrowserCard(mm, card, { emit = false, late = false } = {}) {
   const block = browserCardBlock(card);
   if (!block) return null;
   const id = `${mm.sessionId || 'view'}:bs:${block.session}:${block.phase}`;
-  if (mm.messageIndex.has(id)) return null;
+  if (mm.messageIndex.has(id) || leftToPages(mm, card, { live: emit && !late })) return null;
   const msg = { id, role: 'system', status: 'complete', content: [block], ts: block.at || Date.now(), srcLine: null, uuid: null, turnIndex: mm.turnIndex || 0,
     toolCallId: null, toolName: null, toolStatus: null, permission: null, usage: null, taskInfo: null, meta: null, noticeKind: 'browser-session' };
   const list = mm.messages, slot = late && !(mm.artifactSlab && !mm.artifactSlab.slabFirstAt) ? Math.min(AF.timeSlot(list, msg.ts), list.length - floatCount(mm)) : list.length;
@@ -552,7 +555,9 @@ function slabOf(records) {
  *  the rest (after every stamped record) at the end. */
 // lane group-report-card: the list may also hold GROUP cards (the ring's report cards) — each placed at its own
 // instant (`GC.placeAt`: the injection + the slack, so the turn's user record comes first) through its own writer.
-const cardPlaceAt = (c) => (GC.isGroupCard(c) ? GC.placeAt(c) : (Number(c && c.at) || 0));
+const cardPlaceAt = (c) => (GC.isGroupCard(c) ? GC.placeAt(c) : isArtifactBlock(c) ? (Number(c.firstAt) || 0) + 1 : (Number(c && c.at) || 0));   // a deliverable stands behind the record of its very moment (AF.timeSlot)
+/** its own moment: a group's card is LAID a little later (GC.placeAt) */
+const cameAt = (c) => (GC.isGroupCard(c) ? Number(c.shownAt) || 0 : isArtifactBlock(c) ? Number(c.firstAt) || 0 : cardPlaceAt(c));
 // C1: the ring's notices and its one counted line ride the same seam (`vs-notice` / `vs-notices-dropped` markers, rebuildHistory)
 const isNoticeDue = (c) => !!c && (c.type === 'vs-notice' || c.type === 'vs-notices-dropped');
 function placeNoticeDue(mm, c) {
@@ -605,7 +610,37 @@ function noticeDues(session) {
   if (line && k === list.length) out.push(line);
   return out;
 }
-const placeAnyCard = (mm, c) => (GC.isGroupCard(c) ? placeGroupCard(mm, c) : isNoticeDue(c) ? placeNoticeDue(mm, c) : isProposalBlock(c) ? placeProposalCard(mm, c) : isWritesLostCard(c) ? placeWritesLostCard(mm, c) : placeBrowserCard(mm, c));
+// ── WHAT STANDS ABOVE A LOAD's FIRST RECORD IS THE OLDER PAGES' (E8 cut (ii), the other half of unit 10; 主开发 r16001) ⇒ kb-file-structure «src/card-homes.js» ──
+// A load of a file's newest part has no place for a card of the time before it, and heaped them all above its first record. Now they are KEPT
+// ASIDE on the manager (`olderDues`: the card's id → {c, at, came}, memory only) and each older page lays the ones of its own lines
+// (src/server/card-lines.js ownCards). ONLY where the older pages can bring them, judged by the seam that judges an older read
+// (src/history-seam.js seamOfAsk: a live conversation of this machine that knows the byte its load begins at); every other load has no
+// `olderDues` and keeps the heap. WHAT STILL WAITS for a person stays in the list whatever its age: an open or running proposal, a passkey
+// asked for, an offer with its button.
+const dueWaits = (c) => (isProposalBlock(c) ? ['open', 'approved'].includes(c.state) : c.type === 'vs-notice' && NR.isWaiting(c.entry));
+const dueId = (mm, c) => (GC.isGroupCard(c) ? GC.cardId(mm.sessionId, c.group) : isArtifactBlock(c) ? artifactCardId(mm, c.key)
+  : `${mm.sessionId}:${isProposalBlock(c) ? `bp:${c.id}` : isWritesLostCard(c) ? `u:${c.record.uuid}` : c.type === 'vs-notice' ? `n:${c.entry.seq}` : c.type === 'vs-notices-dropped' ? 'n:dropped' : `bs:${c.session}:${c.phase}`}`);
+/** is this card an older page's? Kept aside then (true). `live` = it is told now: one no page knows is born now and stands at the list's end, whatever
+ *  a clock that was set back says of its time; a proposal a page may have drawn already is told there that it changed */
+function leftToPages(mm, c, { live = false } = {}) {
+  if (!mm.olderDues || cardPlaceAt(c) > mm.artifactSlab.slabFirstAt || dueWaits(c)) return false;
+  const id = dueId(mm, c), due = mm.olderDues.get(id);
+  if (live && !due) return false;
+  if (due) due.c = c; else mm.olderDues.set(id, { id, c, at: cardPlaceAt(c), came: cameAt(c) });
+  if (live && isProposalBlock(c)) mm._emit({ op: 'edit', id, fields: { content: [{ ...c }] } });
+  return true;
+}
+/** THE CARDS of these dues, each made new by its own maker on a manager of their own: copies for one reply, never the hub's. → [{ card, pos, at, came }] */
+function drawDues(mm, dues, backend = 'claude') {
+  const made = createMessageManager(backend, mm.sessionId);
+  return dues.flatMap(({ id, c, at, came, pos }) => {
+    const n = made.messages.length;
+    if (isArtifactBlock(c)) placeArtifactCard(made, c); else placeAnyCard(made, c.entry ? { ...c, entry: { ...c.entry } } : c);   // a notice's maker re-points its entry at the card it made: a copy's
+    const card = made.messages[n];
+    return card ? [{ card: Object.assign(card, { id }), pos, at, came }] : [];
+  });
+}
+const placeAnyCard = (mm, c) => (leftToPages(mm, c) ? null : GC.isGroupCard(c) ? placeGroupCard(mm, c) : isNoticeDue(c) ? placeNoticeDue(mm, c) : isProposalBlock(c) ? placeProposalCard(mm, c) : isWritesLostCard(c) ? placeWritesLostCard(mm, c) : placeBrowserCard(mm, c));
 // lane artifacts-model: `opts.artifacts` = {artifactsOf, cwd, host} (src/server/artifact-registry.js deriveOpts) derives
 // the conversation's deliverable rows from the SAME records and places their cards; the rows land on `mm.derivedArtifacts`.
 async function convertWithCards(mm, records, cards, opts = {}) {
@@ -617,7 +652,6 @@ async function convertWithCards(mm, records, cards, opts = {}) {
   // 主开发 r15689: A CARD AND A REWIND, IN THE ORDER THEY CAME. The CLI's row of a rewind says no time, its press does (rewind-cut.js pressesAmong): every
   // card that came before the press is laid before the row is read, so its cut takes them; the rest stand behind it, and wait for it: a machine whose
   // clock is ahead has records of a later time above its row (r15835). No press known: as before
-  const cameAt = (c) => (GC.isGroupCard(c) ? Number(c.shownAt) || 0 : cardPlaceAt(c));   // its own moment: a group's card is LAID a little later (GC.placeAt)
   const placeDue = (raw) => {
     const press = typeof mm.rewindMoment === 'function' ? mm.rewindMoment(raw) : null, at = recordAt(raw);
     if (cuts.length && cuts[0].record === raw) cuts.shift();
@@ -842,9 +876,13 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
   if (carriedCost && typeof mm.seedCost === 'function') mm.seedCost(carriedCost, { seek: true });
   if (typeof mm.takePresses === 'function') mm.takePresses(session._normalizer);   // r15689: when each rewind was pressed, from one manager to the next
   if (typeof mm.setHelperAskedAt === 'function') mm.setHelperAskedAt(session._helperAskedAt || null); // verify r3: a rebuilt ask keeps its real arrival (the 60 s inbox clock survives the restart)
+  // what says that the older pages can bring a card older than this load (leftToPages); a message never delivered, drawn above the first record, is no record of the file
+  const seam = require('./history-seam.js').seamOfAsk({ sid: sessionId, host: session.host, conv: session.claudeSessionId || session.backendSessionId, active: session }), paged = seam.by === 'live' && !!seam.stamp && seam.stamp.byte > 0;
+  const inFile = paged ? records.filter((r) => !(r && (r.undelivered || r.unconfirmed))) : records;
   session._normalizer = mm;
   session._normEpoch = Math.max(Date.now(), (Number(session._normEpoch) || 0) + 1);   // r8028: it MOVES at every rebuild — two in one millisecond never share one (a resume by seq would keep the first's slab)
-  mm.artifactSlab = slabOf(records); // lane artifacts-settle-position: a rebuild's deliverable card lands inside THIS slab or nowhere
+  mm.artifactSlab = slabOf(inFile); // lane artifacts-settle-position: a rebuild's deliverable card lands inside THIS slab or nowhere (or on its older page: leftToPages)
+  if (paged && mm.artifactSlab.slabFirstAt) mm.olderDues = new Map();
   // …and the op ring dies with the epoch (perf lane chunk D): its frames carry
   // the OLD normalizer's ids; a client resuming by seq names the old epoch and
   // takes the full attach. seq itself stays monotonic (a reset never reuses one).
@@ -910,5 +948,5 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
 module.exports = { createMessageManager, NORMALIZERS, feedLive, feedPeerCard, rebuildHistory, taskReplayRecords, pendingPermissions, pendingHelperApprovals, notePermissionStale, redrawAsk, routeToHelperView, seedHelperView, setAsksObserver, addAsksObserver, noteHelperResults, HELD_PEER_CARDS_CAP,
   setBrowserCardSource, browserCardsReady, browserCardsOwed, browserCardsLate, browserCardsFor, placeBrowserCard, convertWithCards, feedBrowserCard,
   setProposalCardSource, placeProposalCard, patchProposalCard, feedProposalCard, setWritesLostSource,
-  placeArtifactCard, patchArtifactCard, feedArtifactCard, artifactCardId, artifactDeriveOpts, setArtifactStoreSource, setArtifactHelperSource, artifactStoreRows, setArtifactServiceSource, setArtifactPersistSink, setArtifactQuoteSource, // lane artifacts-model: the deliverable card // lane browser-propose: the proposal card
+  drawDues, placeArtifactCard, patchArtifactCard, feedArtifactCard, artifactCardId, artifactDeriveOpts, setArtifactStoreSource, setArtifactHelperSource, artifactStoreRows, setArtifactServiceSource, setArtifactPersistSink, setArtifactQuoteSource, // lane artifacts-model: the deliverable card // lane browser-propose: the proposal card
   setGroupCardPersist, feedGroupCard, placeGroupCard, upgradeWakeCards, redactGroupCards, resolveOffersOf };

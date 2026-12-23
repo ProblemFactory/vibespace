@@ -30,6 +30,7 @@
  * with no record uuid, the fixed ids of the hub's own makers) — and test-card-lines holds every minting site to a row.
  */
 const { cutOf, isPersonPrompt } = require('../rewind-cut.js');
+const HOMES = require('../card-homes.js');
 const { rewoundByRecord } = require('../rewind-ops.js');
 const KEYS_MAX = 256;   // one landing's ask (src/transcript-folds.js KEYS_MAX)
 const PORTIONS_MAX = 4;   // a turn's end: landings at most (1 024 cards), the rest at the next one
@@ -168,6 +169,7 @@ const REKEY_HOLDERS = [
   row('mm', 'recordsFromStart', 'cannot', BOOL),
   row('mm', 'derivedArtifacts', 'cannot', 'a rebuild\'s artifact rows (tool ops)'),
   row('mm', 'artifactSlab', 'cannot', 'a rebuild\'s slab bounds (lines)'),
+  row('mm', 'olderDues', 'cannot', 'the stores\' cards the older pages lay, by their own ids (a group\'s, a notice\'s, a deliverable\'s…): never a typed message\'s'),
   row('mm', '_goalState', 'cannot', 'the goal\'s condition'),
   row('mm', '_cost', 'cannot', 'the cost reading'),
   row('mm', '_costSeek', 'cannot', 'the cost reading\'s key'),
@@ -752,6 +754,48 @@ function strikeBy({ rows, lines, bare }, from, to, cards) {
   return out;
 }
 
+/** WHAT NO FILE GIVES BACK STANDS IN ITS PLACE (E8 cut (ii), the other half of unit 10; 主开发 r16001) ⇒ kb-file-structure «src/card-homes.js». The
+ *  stores' cards older than a load's first record are kept aside on its manager (src/normalizers.js leftToPages); an older page lays the ones of
+ *  its own lines, and a page that reaches into the list lays the list's cards of no record between their records. TWO STEPS, as the marks above:
+ *  · `dueLines` (before the reply, off the loop): the line each of them stands before, asked once a load of the file's reader (transcript-folds
+ *    momentsAt over the lines above the load, `end`), so the page above and the page below judge a card by ONE number and exactly one takes it;
+ *  · `ownCards` (inside the reply's own expression, nothing awaited): the page's cards with them among its own. A page of the lines [from, to) has
+ *    the cards that stand before a line past `from` and up to `to`; the file's first page also those above its first line.
+ *  A line not known in time, or a look that failed → `ownCards: 'unread'`, which the page shows a person in words */
+async function dueLines(mm, { fp, backend = 'claude', end } = {}, { waitMs = CUTS_WAIT_MS } = {}) {
+  const dues = mm && mm.olderDues ? [...mm.olderDues.values()].filter((d) => d.end !== end) : [];
+  if (!fp || !dues.length) return;
+  let timer = null, over = false;
+  const late = new Promise((res) => { timer = setTimeout(() => { over = true; res('late'); }, waitMs); });
+  const look = async () => {
+    const ans = await require('../adapters/codex.js').transcriptFoldsAsync(fp, backend, { kind: 'momentsAt', moments: dues.map((d) => d.at), end }, null);
+    dues.forEach((d, i) => { d.pos = ans.lines[i]; d.end = end; });   // a look that was late still says them to the next page
+  };
+  try { const why = await Promise.race([oneLook(`${fp} moments`, () => over, look), late]); if (why === 'late') throw new Error(why); }
+  catch (e) { console.warn(`[transcript] an older page's own cards were not placed (${(e && (e.code || e.message)) || 'failed'}) — said on the page`); } finally { clearTimeout(timer); }
+}
+const duesAt = (mm, end, on) => (mm && mm.olderDues ? [...mm.olderDues.values()].filter((d) => d.end === end && on(d.pos)) : []);
+const duesUnread = (mm, end) => !!(mm && mm.olderDues) && [...mm.olderDues.values()].some((d) => d.end !== end);
+function ownCards(mm, cards, { from = 0, to = 0, end = 0, backend = 'claude' } = {}) {
+  if (!mm || !Array.isArray(cards)) return { messages: cards };
+  const due = require('../normalizers.js').drawDues(mm, duesAt(mm, end, (pos) => pos <= to && (pos > from || (pos === 0 && from === 0))), backend);
+  const pairs = [...HOMES.layIn(cards, due, { presses: mm._rewindPresses || [], person: isPersonPrompt }), ...(to > end ? HOMES.layHeld(cards, mm.messages, { head: from <= end }) : [])];
+  return { messages: HOMES.putIn(cards, pairs), ...(duesUnread(mm, end) && from < end ? { ownCards: 'unread' } : {}) };
+}
+/** THE SEARCH reads them too (`page`: one page of its answer, changed in place): a hit under the last line above the card, so that the jump to it
+ *  reads the page that lays the card, and no `index`, for the list does not hold it. Each on the page of the answer that covers its line */
+function findOwn(mm, page, q, { end = 0, first = false, backend = 'claude' } = {}) {
+  if (!mm || !mm.olderDues || !Array.isArray(page.hits) || !(page.covered || first)) return page;
+  const lineOf = (pos) => Math.max(0, pos - 1), [a, b] = page.covered || [0, Infinity], word = String(q).toLowerCase(), hits = [];
+  for (const { card, pos } of require('../normalizers.js').drawDues(mm, duesAt(mm, end, (p) => lineOf(p) >= a && lineOf(p) < b), backend)) {
+    const text = String(mm._extractText(card) || ''), i = text.toLowerCase().indexOf(word);
+    if (word && i >= 0) hits.push({ id: card.id, line: lineOf(pos), ts: Number(card.ts) || 0, role: card.role, preview: require('../card-search-text.js').previewAt(text, i, word.length, 160), hubOnly: true });
+  }
+  if (first && duesUnread(mm, end)) page.notSearched.push({ from: null, to: null, why: 'hub-cards' });
+  page.hits = [...hits.sort((x, y) => y.ts - x.ts), ...page.hits].sort((x, y) => y.line - x.line);
+  return page;
+}
+
 /** THE RE-KEY of one card (law 3), BY THE CENSUS: every 'moved' row's holder moves the id — the normalizer's fields, the session's —
  *  and the card's own id last; never two ids for one card. `holders`: the census (a suite's copy). → true when moved */
 function rekeyCard(mm, from, to, session = null, holders = REKEY_HOLDERS) {
@@ -956,4 +1000,4 @@ async function askAtNeed(session, ids, { now = steadyNow, floorMs = AT_NEED_FLOO
   try { return await p; } finally { st.p = null; st.endedAt = now(); }
 }
 
-module.exports = { askAtNeed, AT_NEED_FLOOR_MS, place, placeNamed, turnEnded, startLine, wire, rekeyOn, rekeyMay, asHeld, takenBack, CUTS_WAIT_MS, askOf, kindOf, keyPartOf, blockOf, rekeyCard, owedIds, REKEY_HOLDERS, SESSION_NO_CARD, KEYS_MAX, HEAD };
+module.exports = { askAtNeed, AT_NEED_FLOOR_MS, place, placeNamed, turnEnded, startLine, wire, rekeyOn, rekeyMay, asHeld, takenBack, dueLines, ownCards, findOwn, CUTS_WAIT_MS, askOf, kindOf, keyPartOf, blockOf, rekeyCard, owedIds, REKEY_HOLDERS, SESSION_NO_CARD, KEYS_MAX, HEAD };

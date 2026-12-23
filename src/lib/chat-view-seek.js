@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { metric } from './telemetry-client.js';
-import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, cardMark, holdNames, rangeNoteWords, notCheckedWords, probeFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
+import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, cardMark, holdNames, rangeNoteWords, notCheckedWords, notPlacedWords, probeFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
 import { anchorOf, anchorable, backRoad, rowCode } from '../history-at.js';   // PURE (E7 step one, 主开发 r9141): the window's anchor — its first card that carries an id
 import { askState, isWaiting } from '../helper-ask.js';   // PURE (lane S1): is a question on a card still waiting for the person (_keepOpenAsk)
 import { cardElOf } from './chat-search.js';   // E5 (主开发 r9267 (9)): a search hit's landing compares the card's id — the one compare
@@ -895,6 +895,9 @@ export function installChatSeek(ChatView) {
       return true;
     },
 
+    /** 主开发 r16001: a card born in the list that an OLDER page had drawn too (a deliverable written again): one card, the list's */
+    _dropGapCard(id) { for (const el of this._messageList ? [...this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')] : []) if (el.dataset.gapId === String(id)) el.remove(); },
+
     /** 主开发 r10571 (d) (lane lg-rewind): an edit for a card drawn on an OLDER page — never in this window's array. A result appended
      *  later reaches it IN PLACE: a range's card by its own id (the whole's ids), E1's slab card by its CALL's id (fields.farResult: the
      *  converter's word for a result whose call has no card in the window) — a still-running card only; a part opened stays open */
@@ -989,7 +992,7 @@ export function installChatSeek(ChatView) {
      *  that page, on each of the three roads that draw one by file line. `of`: where the cards it speaks of stand — a trim that takes the last
      *  of them takes the sentence too (_trimGapDom); a jump's stands among its cards and names no side. → the row, or null */
     _sayNotChecked(data, before, of = '') {
-      const words = notCheckedWords(data && data.takenBack);
+      const words = [notCheckedWords(data && data.takenBack), notPlacedWords(data && data.ownCards)].filter(Boolean).join(' ');
       if (!words) return null;
       const row = document.createElement('div'), inner = document.createElement('div');
       row.className = 'chat-msg chat-msg-system chat-gap-msg chat-range-note'; row.dataset.rangeNote = 'taken-back'; if (of) row.dataset.noteOf = of;

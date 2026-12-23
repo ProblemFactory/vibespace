@@ -1642,6 +1642,7 @@ function transcriptFolds(fp, backend, q = {}, sent = null) {
   }
   if (kind === 'idLines') { const lines = _folds.idLines(plainJsonlPath(fp), String(q.uuid || '')); return { lines: lines.slice(), ...(lines.long ? { long: lines.long } : {}), ...(lines.unjudged ? { unjudged: lines.unjudged } : {}) }; }   // E4: the id column — a uuid's own lines, verified
   if (kind === 'keysAt') return _folds.keysAt(plainJsonlPath(fp), { from: Number(q.from) || 0, fromByte: Number.isFinite(q.fromByte) ? q.fromByte : null, ino: q.ino != null ? q.ino : null, keys: Array.isArray(q.keys) ? q.keys : [] });   // E7 step three: the keys of the appended lines, read back
+  if (kind === 'momentsAt') return _folds.momentsAt(plainJsonlPath(fp), { moments: Array.isArray(q.moments) ? q.moments.map(Number) : [], end: Number.isInteger(q.end) ? q.end : null });   // E8 unit 10: the lines the cards of no record stand before
   throw Object.assign(new Error('unknown folds ask: ' + String(kind)), { code: 'EBADQ' });
 }
 async function transcriptFoldsAsync(fp, backend, q = {}, sent = null, opts = undefined) { return poolRead('folds', { fp, backend, q, sent }, opts); }   // `opts.background`: a look nobody waits on (backgroundRead)

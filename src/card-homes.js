@@ -1,8 +1,9 @@
 'use strict';
 // WHERE A CARD IS READ BACK FROM (E8 cut (ii), the pure half of unit 10; 主开发 r15561; the design's judge, musts 6 and 14, rulings A and B;
 // row B-54e3). A hub that lets the older cards of a long conversation go may let go only what something else gives back. This file is the
-// CLOSED TABLE of that: every kind of card has ONE home. PURE: no clock, no I/O, imports nothing. NOTHING CALLS IT YET (unit 10 and the
-// trim, unit 14, will): scripts/test-card-homes.mjs alone reads it, and holds every place that makes a card to a row here.
+// CLOSED TABLE of that: every kind of card has ONE home. PURE: no clock, no I/O, imports nothing. Its readers: the page of the older
+// history, which lays the cards of no record among its own (layIn, layHeld below), and the trim to come (unit 14); scripts/test-card-homes.mjs
+// holds every place that makes a card to a row here.
 //
 //   'file'   the conversation's transcript holds the card's own record: the older page draws it again. `from` = the records' shapes in the
 //            transcript (src/record-shape.js); `id` = 'own': under the card's own id, when the CLI gives its two carriers one uuid (the
@@ -24,6 +25,8 @@
 //    word; one carrier of several that was not seen is named in `unseen`.
 //  · WHAT IS NOT KNOWN STAYS: a card no row knows, and a 'file' card of an agent whose manager stamps no record's uuid (`ids` false:
 //    CARD_UUID, today every agent but Claude Code) — no line of a file can be named for it. `only: 'no-ids'` = a kind only such an agent makes.
+//  · `laid: false` = a page that reaches into the list never takes this card from it (layHeld): it waits at the list's end, or the page may
+//    draw the same fact from the file under another id.
 //  · WHAT STILL WAITS IS NOT THIS TABLE'S: an open question, a running helper, an unread message, an open offer is OWED whatever its kind
 //    (ruling A) and never leaves on a row's word.
 const HOMES = Object.freeze(['file', 'kept', 'stays']);
@@ -77,7 +80,7 @@ const ROWS = Object.freeze([
   // ── a message typed here: its chip (src/queue-chips.js) says whether the agent ever had it ──
   kept('message/undelivered', chip('undelivered', 'unconfirmed'), 'handed'),
   stays('message/never-ran', chip('removed', 'stopped', 'resent', 'dismissed'), 'taken back before the agent read it: no transcript holds the words', null),
-  stays('message/waiting', chip('queued', 'handed', 'kept'), 'its fate is still open: owed whatever its kind', null),
+  stays('message/waiting', chip('queued', 'handed', 'kept'), 'its fate is still open: owed whatever its kind', null, { laid: false }),
 
   // ── what the transcript holds ──
   file('task-notification', origin('task-notification'), ['user', 'attachment/queued_command'], 'own'),
@@ -102,7 +105,7 @@ const ROWS = Object.freeze([
   file('hook-summary', hookCount, ['system/stop_hook_summary'], 'own'),
 
   // ── what neither holds ──
-  stays('hook/other', (m, b) => !!b.hookData, "the stream's own record of a hook (the file's record of it, if it has one, is another card under another id), or an attachment no transcript was seen to hold (hook_failure, hook_error) or that no leg proves (hook_system_message)", null),
+  stays('hook/other', (m, b) => !!b.hookData, "the stream's own record of a hook (the file's record of it, if it has one, is another card under another id), or an attachment no transcript was seen to hold (hook_failure, hook_error) or that no leg proves (hook_system_message)", null, { laid: false }),
   stays('model-line', (m, b) => !!b.initData, "the stream's first record: never in the transcript", null),
   stays('result-line', (m, b) => plain(m, b) && (m.status === 'error' || m.status === 'interrupted'), "a turn's result («Error», «Interrupted», a late stop): never in the transcript", null),
   stays('auto-allow', says('bypass-auto-allow'), "VibeSpace's own record of an allow it wrote", null),
@@ -110,8 +113,8 @@ const ROWS = Object.freeze([
   stays('queue-notice', notice('notice'), "the wrapper's own record of its queue", null),
   stays('queue-backstop', notice('queue-backstop'), "the wrapper's own record of its queue", 200),
   stays('jump', notice('jump'), "the wrapper's own record of a message that jumped the queue", null),
-  stays('unknown-record', notice('unknown-record'), 'a record no table knows: whether the file holds it is not known', 66000),
-  stays('unknown-fields', notice('unknown-fields'), 'one card a shape, merged from every record that grew: no one record gives it back', null),
+  stays('unknown-record', notice('unknown-record'), 'a record no table knows: whether the file holds it is not known', 66000, { laid: false }),
+  stays('unknown-fields', notice('unknown-fields'), 'one card a shape, merged from every record that grew: no one record gives it back', null, { laid: false }),
 
   // ── what only an agent with no record's id makes: named here so that no place of theirs is without a row ──
   stays('agent-notice', notice('compact', 'resume-ended', 'agy-step-error'), NO_IDS_WHY, null, { only: 'no-ids' }),
@@ -119,9 +122,9 @@ const ROWS = Object.freeze([
 ]);
 
 /** THE ROW OF WHAT NO ROW KNOWS: it stays. A new kind of card is never let go before it has a row. */
-const UNKNOWN = stays('unknown', () => true, 'no row knows this card', null);
+const UNKNOWN = stays('unknown', () => true, 'no row knows this card', null, { laid: false });
 /** …and of a card whose agent's manager stamps no record's uuid on it (`ids` false), where its home is the file or a store with `ids` */
-const NO_IDS = stays('no-record-id', () => true, NO_IDS_WHY, null);
+const NO_IDS = stays('no-record-id', () => true, NO_IDS_WHY, null, { laid: false });
 
 /** THE ROW OF A CARD, never null. `ids` = does its manager stamp a record's uuid on a card (the class's CARD_UUID; a capability, never an
  *  agent's name). */
@@ -139,4 +142,59 @@ function anchorOf(list, i, lineOf = (m) => m.srcLine) {
   return null;
 }
 
-module.exports = { HOMES, STORES, ROWS, UNKNOWN, NO_IDS, rowOf, anchorOf };
+// ── A PAGE OF THE FILE AND THE CARDS NO RECORD OF IT DRAWS (the other half of unit 10; 主开发 r16001) ──
+// Both answer [index, card] pairs over the page's cards (the card goes before the one at that index; the page's own never move), put in by
+// `putIn`. `struck`: the word a rewind's mark says on what it took back.
+const lineOf = (c) => (c && Number.isFinite(c.srcLine) ? c.srcLine : null);
+const struck = (c) => !!c && c.rewound === 'rollback';
+/** the store's cards DUE on this page, `dues` = [{card, pos (the line it stands before), at (the moment it is laid by), came (its own)}]: each before the
+ *  page's first card of its line or a later one, and above the cards of no line next to that one which are not older (a call's card wears none).
+ *  A REWIND's NOTICE right above that place (its row says no time, so the card stands behind it): the card goes above it, taken back with
+ *  the rest, unless a press known to be this notice's says that the card came after it. A card that stands among what a rewind took back
+ *  wears its mark: `person(card)` = is it a person's message, which is where a cut begins */
+function layIn(cards, dues, { presses = [], person = () => false } = {}) {
+  const pairs = [], ts = (c) => (c && Number(c.ts)) || 0, says = (c) => c.noticeKind === 'rewound';
+  /** the press of the notice at `k`: the one whose message stands among what it took back here, else the one of the time between its neighbours */
+  const pressOf = (k) => {
+    const run = cards.slice(cards.slice(0, k).findLastIndex(says) + 1, k), above = ts(cards[k - 1]), below = ts(cards[k + 1]) || Infinity;
+    return presses.find((p) => run.some((c) => struck(c) && c.uuid === p.target)) || presses.find((p) => p.at >= above && p.at <= below);
+  };
+  let from = 0;
+  for (const d of dues.slice().sort((a, b) => a.pos - b.pos || a.at - b.at)) {
+    while (from < cards.length && !(lineOf(cards[from]) >= d.pos && lineOf(cards[from]) !== null)) from++;
+    let i = from, cut = false;
+    while (i > 0 && lineOf(cards[i - 1]) === null && ts(cards[i - 1]) >= d.at) i--;
+    for (; i > 0 && says(cards[i - 1]); i--, cut = true) { const press = pressOf(i - 1); if (press && d.came > press.at) break; }
+    const prev = cards[i - 1], next = cards[i];
+    const taken = cut || (prev ? struck(prev) && (!next || struck(next) || says(next)) : struck(next) && !person(next));
+    pairs.push([i, { ...d.card, turnIndex: turnAt(prev, next), ...(taken ? { rewound: 'rollback' } : {}) }]);
+  }
+  return pairs;
+}
+/** the turn a card laid between these two stands in (src/normalizers.js placeBrowserCard's rule) */
+const turnAt = (prev, next) => (prev ? prev.turnIndex || 0 : next ? Math.max(0, (next.turnIndex || 0) - (next.role === 'user' ? 1 : 0)) : 0);
+/** THE LIST's OWN CARDS OF NO RECORD on a page that reaches into the list: each behind the record card it follows there, on the page that holds
+ *  that card (`head`: on this page stands the list's first record, and what stands above it in the list). A record of the list that is not
+ *  on the page ends the run: what follows it is another page's. One whose page card may go by another id says nothing either way */
+function layHeld(cards, list, { head = false } = {}) {
+  const at = new Map(cards.map((c, i) => [c.id, i])), held = new Set(list.map((m) => m.id)), pairs = [], first = cards.findIndex((c) => held.has(c.id));
+  let i = !head ? null : first < 0 ? cards.length : first;
+  for (const m of list) {
+    if (at.has(m.id)) { i = at.get(m.id) + 1; continue; }
+    const row = rowOf(m);
+    if (row.home === 'file') { if (row.id === 'own' || m.uuid) i = null; continue; }
+    if (i === null || row.laid === false || m.queueState === 'unconfirmed') continue;
+    while (i < cards.length && !held.has(cards[i].id) && (Number(cards[i].ts) || 0) <= (Number(m.ts) || 0)) i++;
+    pairs.push([i, { ...m }]);
+  }
+  return pairs;
+}
+/** …and the page with them in it: cards of one place in the order they are handed */
+function putIn(cards, pairs) {
+  if (!pairs.length) return cards;
+  const by = new Map();
+  for (const [i, c] of pairs) if (by.has(i)) by.get(i).push(c); else by.set(i, [c]);
+  return [...cards.flatMap((c, i) => [...(by.get(i) || []), c]), ...(by.get(cards.length) || [])];
+}
+
+module.exports = { HOMES, STORES, ROWS, UNKNOWN, NO_IDS, rowOf, anchorOf, layIn, layHeld, putIn };

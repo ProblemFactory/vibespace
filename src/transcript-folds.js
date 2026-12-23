@@ -11,6 +11,7 @@
 //    found by raw needles, their own facts by line (what a cut strikes stays the normalizer's rule, cutOf / applyRewound: E4's)
 //  · THE ID COLUMN (E4, 主开发 r8146 / r8154; its first reader E4's ranges, then E6's find): every `"uuid":"<36>"` a line's bytes
 //    carry, as (u32 hash, line), by a raw byte scan — no decode, no parse; a lookup VERIFIES each candidate by its line's TOP-LEVEL uuid
+//  · THE LINES A MOMENT STANDS BEFORE (E8 cut (ii), momentsAt: the older pages' own cards) — found by halving, a few lines read a moment
 // EVERY PASS IS PAGES (law 1): under a page (`paged`: 64 MiB of bytes or 1 s of work in a fold lane's worker; 4 MiB or 50 ms in place
 // on a device agent) a fold that needs more advances, keeps its cursor and throws FOLD_MORE; the op answers the internal marker
 // `__foldMore`, and the driver (codex.js foldedCall) asks again. Without a page (a synchronous caller) a fold runs to its end, as the
@@ -688,6 +689,34 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     } finally { fs.closeSync(fd); }
   }
 
+  /** E8 cut (ii), the other half of unit 10 (主开发 r16001 (a)): WHERE A CARD OF NO RECORD STANDS AMONG THE LINES [0, end) — for each moment (ms) the
+   *  line whose record it stands before: that line's time is at or past the moment and the time above it is not; `end` when no line's is (it
+   *  stands below them all). A line that says no time (or is longer than a page parses) has the time of the nearest one above it that says one.
+   *  FOUND BY HALVING, so a file of any length costs a few lines a moment, and TOTAL: one answer a moment for this file and this `end`, whoever
+   *  asks — in a file whose times go back too, where several lines would do, it is always the same one. The times read are kept between the ask's
+   *  pages (a fact of the file, so two asks help each other), as keysAt keeps its cursor, and forgotten when an ask ends. → { lines: [a line a moment] }, or FOLD_MORE under a page */
+  function momentsAt(fp, { moments = [], end = null } = {}) {
+    fp = keyOf(fp);
+    const ent = index(fp), s = sets.get(fp), to = Number.isInteger(end) ? Math.max(0, Math.min(end, ent.totalLines)) : ent.totalLines;
+    const own = s.momentsPass || (s.momentsPass = new Map()), fd = fs.openSync(s.fp, 'r');
+    const said = (k) => {
+      if (own.has(k)) return own.get(k);
+      if (pageSpent()) throw more(ent.offsets[k], ent.size);
+      const len = (k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size) - ent.offsets[k];
+      const text = len > _seam.line || (_page && len > longBound()) ? null : lineText(fd, ent, k, null, 0);
+      let at = 0;
+      if (text && text.includes('"timestamp"')) { try { at = Date.parse(JSON.parse(text.trim()).timestamp) || 0; } catch { at = 0; } }
+      own.set(k, at);
+      return at;
+    };
+    const timeAt = (k) => { let j = k; while (j >= 0 && !said(j)) j--; const at = j < 0 ? -1 : said(j); while (++j <= k) own.set(j, at); return at; };   // -1: no line above says one
+    try {
+      const lines = (Array.isArray(moments) ? moments : []).map((at) => { let lo = 0, hi = to; while (lo < hi) { const m = (lo + hi) >>> 1; if (timeAt(m) < at) lo = m + 1; else hi = m; } return lo; });
+      s.momentsPass = null;
+      return { lines };
+    } finally { fs.closeSync(fd); }
+  }
+
   function status(fp) {
     fp = keyOf(fp);
     let heap = null; if (readHeap) { try { heap = liveHeap(); } catch { } }   // a fold worker's own heap as law 5 judges it (r7410: the LIVE heap)
@@ -699,7 +728,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
       ids: s.ids ? { to: s.ids.to, count: s.ids.n } : null, res: s.res ? { from: s.res.from, to: s.res.to, count: s.res.n, ...(s.res.pre ? { pre: { from: s.res.pre.from, to: s.res.pre.to, count: s.res.pre.n } } : {}), bytes: s.res.hash.byteLength + s.res.line.byteLength + 64 + (s.res.pre ? s.res.pre.hash.byteLength + s.res.pre.line.byteLength + 64 : 0) } : null, counted: s.counted, over: s.over, bytes, budget: theBudget(), heap, stats: { ...stats } };
   }
 
-  return { index, turns, cuts, idLines, resLines, keysAt, put, status, atOpEnd, stats, has: (fp) => sets.has(keyOf(fp)), bytes: () => bytes, files: () => [...sets.keys()], clear: () => { for (const s of [...sets.values()]) drop(s); } };
+  return { index, turns, cuts, idLines, resLines, keysAt, momentsAt, put, status, atOpEnd, stats, has: (fp) => sets.has(keyOf(fp)), bytes: () => bytes, files: () => [...sets.keys()], clear: () => { for (const s of [...sets.values()]) drop(s); } };
 }
 
 /** ONE PAGE of a fold op (transcript-worker.js runOp's head, via codex.js pagedOp): `run()` under the payload's page; FOLD_MORE ⇒

@@ -261,6 +261,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
         cur.sent.add(m.id);
       }
       cur.from = posOf(walk.from);
+      if (healNow && mm.olderDues) for (const { card } of require('../normalizers.js').drawDues(mm, [...mm.olderDues.values()], session.backend || 'claude')) { const body = M.textOf(card); if (body) { outCards.push(card); out.push(rowOf(card, body)); } }   // 主开发 r16001: what the older pages lay is no card of the list, and still this conversation's words (once a load)
       if (!out.length) { heal(); return; }
       if (liveQueued + out.length > LIVE_QUEUE_MAX) {
         counts.dropped += out.length;

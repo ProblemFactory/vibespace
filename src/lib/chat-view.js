@@ -5902,6 +5902,7 @@ class ChatView {
   _onCreateMessage(msg, place = null) {
     if (this._renderedMsgIds.has(msg.id)) { this._mapLiveTurn?.(msg); return; }
     if (place && place.late) { this._onLateCard(msg, place); return; }   // a card of the past: at its own place, never a new message
+    if (msg.noticeKind === 'artifact' && !this._loadingHistory) this._dropGapCard?.(msg.id);
     if (this._readOnly) this._queueEnded?.(msg);   // B-f3d9 U2b (r10243 (1)): a stopped session's rebuild — a bubble still «Queued» was never delivered
     // (the model chip reads no record it draws — not a `/model` echo, not an init: its facts are the SERVER's, the attach status and
     //  the `model-facts` broadcast — lane fable-52-cli-321 r4)

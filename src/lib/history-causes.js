@@ -136,3 +136,8 @@ export function rangeNoteWords(cards) {
 export function notCheckedWords(takenBack) {
   return takenBack ? t('This page could not be checked for messages taken back later: some shown here may have been taken back without a mark.') : null;
 }
+/** 主开发 r16001: …and where the hub did not learn in time where its own cards stand among this page's lines (src/server/card-lines.js ownCards), the
+ *  answer says `ownCards: 'unread'`: they are missing here, said in the same row. → the words, or null */
+export function notPlacedWords(ownCards) {
+  return ownCards ? t("VibeSpace's own cards could not be placed on this page: messages from other agents, notices and files of this time may not be shown here.") : null;
+}

@@ -169,7 +169,7 @@ try {
       `an ask that names ANOTHER conversation's session is given nothing of it on any road: no card under its ids, no question (${vals.map((x) => x.ids + x.asks).join(' ')})`, out);
     // RED: the two belts out — the route takes whatever session the ask's id names, and the module any page's cards whatever their prefix. The
     // fork's open question, and its typed message, stand in the first conversation. Either belt alone keeps them out
-    const GUARD = ["s = now.by === 'live' ? activeSessions.get(req.query.sid) : null;", 's = activeSessions.get(req.query.sid);'];
+    const GUARD = ["const s = seamOf().by === 'live' ? activeSessions.get(req.query.sid) : null;", 'const s = activeSessions.get(req.query.sid);'];
     const BELT = [["rk = id.startsWith(own) ? id.slice(own.length) : '';", "rk = id.slice(id.indexOf(':') + 1);"], ['const same = /^[mut]:/.test(rk) ? mm.messageIndex.get(id) : null;', 'const same = /^[mut]:/.test(rk) ? mm.messageIndex.get(own + rk) : null;']];
     const shown = async (door) => { const r = {}; for (const [road, go] of Object.entries(ROADS)) { const cards = (await go(A, 0, 13, { sid: F.sid, door })).messages || []; r[road] = [cards.length > 0, cards.filter((m) => String(m.id).startsWith(F.sid)).length, cards.filter((m) => m.permission && !m.permission.resolved).length, cards.some((m) => m.uuid === A.typedUuid && String(m.id).startsWith(F.sid))]; } return r; };
     const both = await shown(copyOf('belts-out', { route: [LONG, GUARD], lines: BELT }).door), noGuard = await shown(copyOf('guard-out', { route: [LONG, GUARD] }).door), noBelt = await shown(copyOf('belt-out', { route: [LONG], lines: BELT }).door);
@@ -209,7 +209,7 @@ try {
   {
     // THE CONVERSATION BEHIND THE WINDOW BECOMES ANOTHER WHILE ITS PAGE IS READ (/clear, a resume in place): the same session, the same prefix, so
     // the second guard alone stands here: the seam judged AGAIN at the reply
-    const A3 = asksWorld(), other = sess(), g = {}, r = {}, ONCE = copyOf('judged-once', { route: [["const now = seamOf(), s = now.by === 'live'", "const now = seam, s = now.by === 'live'"]] }).door;
+    const A3 = asksWorld(), other = sess(), g = {}, r = {}, ONCE = copyOf('judged-once', { route: [["const s = seamOf().by === 'live'", "const s = seam.by === 'live'"]] }).door;
     for (const [road, go] of Object.entries(ROADS)) for (const [o, door] of [[g, handle], [r, ONCE]]) {
       const going = go(A3, 0, 13, { door });
       A3.session.claudeSessionId = A3.session.backendSessionId = other;
@@ -635,7 +635,7 @@ try {
     }
     const range = await withReader(() => Promise.reject(new Error('not asked')), () => ROADS['jump, range'](w, 4, 10));
     ok(range.takenBack === undefined && range.cards === 'range' && n(range) === 4, 'the range\'s own cards need no such look', { said: range.takenBack, n: n(range) });
-    const SILENT = copyOf('silent', { route: [['messages: asHeld(back.cards), ...(back.said ? { takenBack: back.said } : {}), fromLine: slab.fromLine', 'messages: asHeld(back.cards), fromLine: slab.fromLine']] });
+    const SILENT = copyOf('silent', { route: [['...withOwn(asHeld(back.cards), slab), ...(back.said ? { takenBack: back.said } : {}), fromLine: slab.fromLine', '...withOwn(asHeld(back.cards), slab), fromLine: slab.fromLine']] });
     const silent = await withReader(() => Promise.reject(new Error('the reader was ended')), () => { const e0 = console.warn; console.warn = () => { }; return slabOf(SILENT.door).finally(() => { console.warn = e0; }); });
     ok(silent.takenBack === undefined && n(silent) === 0 && silent.messages.length === good.messages.length, 'RED (the word not said): a page without its marks that says nothing', { said: silent.takenBack, n: n(silent) });
     // THE WORDS a person reads (where they stand on the page: test-chat-press-lands §3), in the three languages
