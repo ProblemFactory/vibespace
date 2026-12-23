@@ -1312,11 +1312,16 @@ const ASKED_AGAIN = new Set([STOP_ENDED, STOP_DEAD_SOCKET, ...RUN_TIME_REASONS])
  *  «not found» is no proof is never looked for: it never answers no */
 const rootLooks = new Map(), rootSaid = new Set();   // folder → the look that is out; the folders said not read (once a run)
 const fileDoor = () => (typeof safeFs === 'function' ? safeFs() : safeFs) || ownDoor || (ownDoor = new (require('../safe-fs.js').SafeFs)({ poolSize: 1, name: 'boot-look' }));
+/** why a look has no answer, in closed words: past its bound, an error's code, its name where that says something, else the door's own end of it (a
+ *  worker ended by another look's deadline, a door closed: refusals without a code) */
+const lookWhy = (e) => (e && e.safeFsTimeout ? 'no answer in its time' : (e && (e.code || (e.name !== 'Error' && e.name))) || 'the file door ended the look');
 function transcriptRootRead(backend, { behind = false } = {}) {   // behind = asked behind a «no»: a look that was out by then may have read the folder before that «no» was made
   const id = backend || 'claude', h = harnessList().find((x) => x && x.id === id), st = h && h.store;
   if (!st || st.locateIsProof !== true) return Promise.resolve(true);
   const at = ((st.scene && st.scene.listings) || [])[0], dir = at ? path.join(os.homedir(), at[1]) : '';
-  const unread = (why) => { if (!rootSaid.has(id)) { rootSaid.add(id); console.warn(`[boot-restore] the folder of ${id}'s transcripts was not read (${why}): none of its stopped conversations leaves the list for want of one, each is asked again at the next start`); } return false; };
+  // `why` is a CLOSED WORD or an error's code (else its name), never its message: the journal's census (test-journal-names) reads the values of the
+  // line alone, and here they are what each caller below hands over
+  const unread = (why) => { if (!rootSaid.has(id)) { rootSaid.add(id); console.warn(`[boot-restore] the folder of ${id}'s transcripts was not read (${why}): none of its stopped conversations leaves the list for want of one while that is so; the next start asks again, but not for one that may still run, that ended after an error of its vendor, or a fork that never began (that one goes)`); } return false; };
   const own = h.creds && h.creds.homeEnvVar, other = own && process.env[own];
   if (!dir) return Promise.resolve(unread('its descriptor names none'));
   if (other && path.resolve(other) !== path.join(os.homedir(), at[1].split('/')[0])) return Promise.resolve(unread(`${own} names another home`));
@@ -1324,7 +1329,7 @@ function transcriptRootRead(backend, { behind = false } = {}) {   // behind = as
   if (look && behind) return look.then(() => transcriptRootRead(backend));
   if (!look) {
     look = Promise.resolve().then(() => fileDoor().call('readdirNames', { path: dir }, { timeoutMs: rootLookMs }))
-      .then((r) => r.entries.some((e) => e.isDirectory) || unread('it holds no folder')).catch((e) => unread((e && (e.code || e.message)) || e)).finally(() => rootLooks.delete(dir));
+      .then((r) => r.entries.some((e) => e.isDirectory) || unread('it holds no folder')).catch((e) => unread(lookWhy(e))).finally(() => rootLooks.delete(dir));
     rootLooks.set(dir, look);
   }
   return look;
@@ -1679,7 +1684,7 @@ async function socketOwnedNow(socketPath) {
 }
 /** The ladder's END (r6510 (1)): the session the hub found gone is recorded STOPPED as the boot's dead-socket road records it —
  *  `<sock>.json.stopped` (its name, account, groups: the whole record), kept in the stopped list (keepStopped) and asked of its
- *  transcript off the loop (locateOrDrop) — with ITS OWN reason (STOP_PROCESS_GONE) and NONE of the boot's removals: the socket file
+ *  transcript off the loop (locateOrDrop; a paired machine's is kept unasked) — with ITS OWN reason (STOP_PROCESS_GONE) and NONE of the boot's removals: the socket file
  *  and the live record are left as they are (the next boot's own dead-socket road settles them). An unread record is kept as it is;
  *  a record that names no conversation (a shell) keeps nothing (as the boot's road, which keeps none for it). Called AFTER the
  *  session left the live list (the stopped list's live check reads that list). Starts nothing. → {kept, why?} */
@@ -1696,7 +1701,8 @@ function keepGoneStopped({ id, session } = {}) {
   try { keepCopy(file, { whole: kept, memoryFirst: true }, (why) => console.warn(`[boot-restore] ${sockFile}: its stopped copy is not written yet (${why}) — the store writer retries it`)); }
   catch (e) { console.warn(`[boot-restore] ${sockFile}: its stopped copy could not be written (${keptWhy(e)})`); return { kept: false, why: 'write' }; }
   keepStopped(sockFile, kept, cid);
-  const p = locateOrDrop(sockFile, file, kept, cid); settling.add(p); p.finally(() => settling.delete(p));   // never the boot's tally (deadTally): no pass of the boot
+  // another machine's record is never asked here, as at a later start (loadKept): this machine's folders cannot hold its transcript
+  if (!kept.host) { const p = locateOrDrop(sockFile, file, kept, cid); settling.add(p); p.finally(() => settling.delete(p)); }   // never the boot's tally (deadTally): no pass of the boot
   console.log(`[boot-restore] ${sockFile}: its process is gone (the re-attach ladder's end) — recorded as stopped (${dm.backend || 'claude'} ${cid.slice(0, 8)}…); its socket file and its record are left as they are, nothing is started`);
   return { kept: true };
 }
