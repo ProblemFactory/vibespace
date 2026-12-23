@@ -156,6 +156,7 @@ function makeProjectCwdReader(leave = null, missed = () => { }) {
   const winMemo = new Map();   // fp|tail → [cwd…]
   const dirMemo = new Map();   // pdAbs → cwd|null  (the sibling fallback)
   const sidMemo = new Map();   // pdAbs|sid → cwd|null
+  const unsure = new Map();    // pdAbs|sid → the code of a read that was not answered, where no transcript of the folder told the project
   /** Ordered distinct cwds stated inside one bounded window of a transcript. */
   function* readCwds(fp, tail) {
     const key = fp + (tail ? '|t' : '|h');
@@ -177,7 +178,7 @@ function makeProjectCwdReader(leave = null, missed = () => { }) {
         let r; try { r = JSON.parse(line); } catch { continue; } // a cut line never parses
         if (r && typeof r.cwd === 'string' && r.cwd && !out.includes(r.cwd)) out.push(r.cwd);
       }
-    } catch (e) { missed(e); } finally { if (fd != null) { try { yield* disk('close', fd); } catch { } } }
+    } catch (e) { missed(e); out.dark = (fd == null || (e && e.code === 'ESHORTREAD') ? unansweredOf : systemOf)(e); } finally { if (fd != null) { try { yield* disk('close', fd); } catch { } } }
     winMemo.set(key, out);
     return out;
   }
@@ -201,12 +202,16 @@ function makeProjectCwdReader(leave = null, missed = () => { }) {
       }
       out = dirMemo.get(pdAbs);
     }
+    // B-41bc: «no transcript tells it» is for a folder whose transcripts were READ (all of them were asked by now): one the storage refused leaves it not known
+    if (!out) for (const fp of [own, ...mains]) for (const end of ['|h', '|t']) { const w = winMemo.get(fp + end); if (w && w.dark && !unsure.has(sk)) unsure.set(sk, w.dark); }
     sidMemo.set(sk, out);
     return out;
   }
   /** the synchronous form (the origin backfill, a migration's step); the walk drives `.steps`, whose reads its own driver answers */
   const projectCwdFor = (pdAbs, pdName, sid, mains) => driveSync(cwdSteps(pdAbs, pdName, sid, mains));
   projectCwdFor.steps = cwdSteps;
+  /** after either: the code of the refused read its answer hangs on, or null */
+  projectCwdFor.unsure = (pdAbs, sid) => unsure.get(pdAbs + '|' + sid) || null;
   return projectCwdFor;
 }
 
@@ -223,7 +228,8 @@ function* disk(verb, ...args) { return yield { verb, args }; }
  *  code of the system is a storage that did not answer, one Node has no name for among them: a dead NFS (ESTALE) comes as «Unknown system error -116», Windows' own as
  *  UNKNOWN. A fault of the program (ERR_…, a damaged .zst) has no code of the system */
 const LASTING = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP', 'ESHORTREAD']);
-const unansweredOf = (e) => { const code = String((e && e.code) || ''); return /^(?:E(?!RR_)[A-Z]|UNKNOWN$|Unknown system error )/.test(code) && !LASTING.has(code) ? code : null; };
+const systemOf = (e) => { const code = String((e && e.code) || ''); return /^(?:E(?!RR_)[A-Z]|UNKNOWN$|Unknown system error )/.test(code) ? code : null; };
+const unansweredOf = (e) => { const code = systemOf(e); return code && !LASTING.has(code) ? code : null; };
 const HERE = Object.freeze({
   list: (dir) => fs.readdirSync(dir),
   tree: (dir) => fs.readdirSync(dir, { recursive: true }),
@@ -301,7 +307,7 @@ function driveSync(steps) {
 function runUsageWalk(opts = {}) {
   const hooked = typeof opts.onBudget === 'function';
   const budget = hooked && Number(opts.budgetBytes) > 0 ? Number(opts.budgetBytes) : Infinity;
-  const steps = walkSteps(opts, { spent: 0, budget, ops: 0, opsBudget: hooked ? (Number(opts.budgetOps) > 0 ? Number(opts.budgetOps) : WALK_OPS) : Infinity });
+  const steps = walkSteps(opts, { spent: 0, budget, ops: 0, opsBudget: hooked ? (Number(opts.budgetOps) > 0 ? Number(opts.budgetOps) : WALK_OPS) : Infinity, goesOn: hooked });
   if (!hooked) return driveSync(steps);
   return driveYielding(steps, opts.onBudget, typeof opts.aroundCall === 'function' ? opts.aroundCall : null);
 }
@@ -424,7 +430,11 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
       while (pos < size && !leave(dir)) {
         const want = Math.min(CHUNK, size - pos);
         const buf = Buffer.alloc(want);
-        const n = yield* disk('read', fd, buf, want, pos);   // r7700: the counted reader — the walk moves by the count
+        // B-41bc (主开发 r16491): IN A HUB A READ THE SYSTEM REFUSES COSTS ITS OWN FILE ALONE — said as left unread (any code of the system's: the file was
+        // opened, so this is no matter of its rights), its cursor after the last whole line of the pieces before, the walk on beside it. It ended the walk: as long as one file
+        // could not be read, no conversation's usage was recorded. A walk with no hook (a child's, on another machine) still ends by it: what it left
+        // unread does not reach its hub yet, and a fault of the program (no code of the system) ends both
+        let n; try { n = yield* disk('read', fd, buf, want, pos); } catch (e) { const code = meter.goesOn ? systemOf(e) : null; if (!code) throw e; unread(code); break; }   // r7700: the counted reader — the walk moves by the count
         if (n <= 0) break;
         const facts = carry.push(buf.subarray(0, n), pos);
         pos += n;
@@ -512,6 +522,10 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
       // whose own record already carries the authoritative value.
       let pcwd = null;
       if (origin !== 'main') { try { pcwd = yield* projectCwdFor.steps(pdAbs, pd, sid, mains); } catch (e) { if (e !== LEFT) throw e; whole = false; break; } }
+      // B-41bc: an agent whose project no transcript could tell, one of them refused by the storage, waits with it, said as left unread: a row goes in once,
+      // and one under the agent's own folder would stand there for good
+      const dark = origin !== 'main' && projectCwdFor.unsure(pdAbs, sid);
+      if (dark) { unread(dark); continue; }
       const info = { origin, wf, agent, pcwd };
       yield* scanFileWith(pdAbs, fp, cur, st.size, (line) => handleLine(line, cur, info));
       delete cur.sid;

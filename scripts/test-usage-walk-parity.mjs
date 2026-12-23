@@ -1240,7 +1240,28 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
       ['the rollouts\' folder', (v, p) => { if ((v === 'tree' || v === 'list') && p === cx) throw refusal('EIO'); }, 4]];
     for (const [what, place, n] of rows) { const x = await both(place); ok(gateOf(x.off.w) && gateOf(x.here.w) && said(x.off.w) === said(x.here.w) && x.off.w.events.length === n && x.off.left === 0, `H1 ${what} refused: the same ${n} events and cursors from both forms`, { off: x.off.err && x.off.err.message, here: x.here.err && x.here.err.message, n: x.off.w && x.off.w.events.length }); }
     const io = await both(refuse('read', main1, 'EIO'));
-    ok(io.off.err && io.here.err && io.off.err.code === 'EIO' && io.here.err.code === 'EIO' && io.off.left === 0, 'H1 a read that fails in the middle of a file ends the walk by the disk\'s own word in both forms (its caller keeps the older cursors), the open file closed first', { off: io.off.err && io.off.err.message, here: io.here.err && io.here.err.message, left: io.off.left });
+    // B-41bc: in the hub's form it costs its own file alone, as an open refused does, and is said; a child's walk, whose answer does not carry that yet, ends by the disk's word
+    const unread = (w) => (w && w.unread ? w.unread.code : null), told = { off: io.off.err && io.off.err.message, here: io.here.err && io.here.err.message, left: io.off.left, n: io.off.w && io.off.w.events.length, unread: unread(io.off.w) };
+    ok(io.off.err === null && told.n === 5 && unread(io.off.w) === 'EIO' && io.off.left === 0 && !io.off.w.cursors[main1].offset, `H1 a read that fails in the middle of a file, in the hub's form: that file is left where its cursor stood and said, the rest counted (${told.n} events), the open file closed`, told);
+    ok(io.here.err && io.here.err.code === 'EIO', 'H1 …and in the form with no hook it ends the walk by the disk\'s own word (its caller keeps the older cursors)', told);
+    // …and the agents whose project that file alone could tell wait with it, refused at its open or at its read: their rows come once, under their project
+    const shut = await both(refuse('open', main1, 'EIO')), folders = (w) => w.events.map((l) => JSON.parse(l)).filter((e) => e.origin !== 'main').map((e) => e.cwd).join(), read = (w) => walkO({ home: h, codexSessionsDir: cx, cursors: w.cursors });
+    const mendedO = [io.off.w, shut.off.w, shut.here.w].map((w) => { const x = read(w); return `${folders(w)}|${w.events.length + x.events.length}|${folders(x)}`; }), atOnce = await watched(redO('if (dark) { unread(dark); continue; }', '', 'agents-at-once'), {}, refuse('read', main1, 'EIO'));
+    ok(said(shut.off.w) === said(shut.here.w) && said(shut.off.w) === said(io.off.w) && mendedO.every((x) => x === '|9|/srv/work/off,/srv/work/off'), 'H1 …the agents whose project only that file tells wait with it, in both forms; read again, all nine events once, the agents\' under their project', mendedO);
+    ok(folders(atOnce.w) === '/srv/else,/srv/else', 'RED (they are booked at once): under their own folder, for good', folders(atOnce.w));
+    // …and no agent waits where another transcript of the folder tells the project, a folder whose name does not prove it (a space) too: both conversations' agents are in
+    const hs = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-walkpar-told-')), ds = path.join(hs, '.claude', 'projects', '-srv-my-app'), beside = async (walkFn) => {
+      const P = fs.promises, open0 = P.open; P.open = async (p, ...a) => { if (p === path.join(ds, sidO(1) + '.jsonl')) throw refusal('EIO'); return open0.call(P, p, ...a); };
+      let w; try { w = await walkFn({ home: hs, codexSessionsDir: path.join(hs, 'none'), cursors: {}, budgetBytes: 1 << 20, onBudget: () => new Promise(setImmediate) }); } finally { P.open = open0; } return `${w.events.length}|${folders(w)}`;
+    };
+    for (const k of [1, 2]) { write(path.join(ds, sidO(k) + '.jsonl'), recO(k, '/srv/my app')); write(path.join(ds, sidO(k), 'subagents', `agent-s${k}.jsonl`), recO(k + 2, '/srv/else')); }
+    const told2 = await beside(walkO), told2R = await beside(redO('if (!out) for (const fp of [own, ...mains])', 'if (true) for (const fp of [own, ...mains])', 'told-and-waits'));
+    ok(told2 === '3|/srv/my app,/srv/my app', 'H1 …a second conversation of that folder tells the project: the agents of both are in, under it', told2); ok(told2R === '1|', 'RED (every refused transcript of the folder holds its agents): none is in', told2R);
+    fs.rmSync(hs, { recursive: true, force: true });
+    const barred = await watched(walkO, {}, refuse('read', main1)), barredR = await watched(redO('meter.goesOn ? systemOf(e) : null', 'meter.goesOn ? unansweredOf(e) : null', 'lasting-ends-it'), {}, refuse('read', main1));
+    ok(barred.err === null && said(barred.w) === said(io.off.w) && unread(barred.w) === 'EACCES', 'H1 a read refused for its rights, the file open already: the same', barred.err && barred.err.message); ok(!!barredR.err && barredR.err.code === 'EACCES', 'RED (only a storage that does not answer passes): the walk ends by it');
+    const fault = await both(refuse('read', main1, 'ERR_MADE_UP'));
+    ok(fault.off.err && fault.here.err && fault.off.err.code === 'ERR_MADE_UP' && fault.here.err.code === 'ERR_MADE_UP' && fault.off.left === 0, 'H1 a fault of the program at that step ends the walk in both forms', { off: fault.off.err && fault.off.err.message, here: fault.here.err && fault.here.err.message });
     // a day folder that goes away while the rollouts are being listed: that one is passed by, the others are read (r16419; one of them twice, behind its link); the next walk reads it
     const day = path.join(cx, '2026', '12', '02'), aside = path.join(h, 'aside'); let moved = false;
     const gone = await watched(walkO, {}, (v, p) => { if (v === 'list' && !moved && p === day) { moved = true; fs.renameSync(day, aside); } });
@@ -1310,14 +1331,16 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
     // …and between two chunks of one long file: the walk stops after the last whole line it holds, and reads on from there next time
     const hl = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-walkpar-long-')), long = path.join(hl, '.claude', 'projects', '-srv-work-off', sidO(1) + '.jsonl'), pad = J({ type: 'user', pad: 'x'.repeat(1 << 20) }) + '\n';
     write(long, recO(1, '/srv/work/off') + pad.repeat(9) + recO(2, '/srv/work/off'));
-    const twoReads = async (walkFn) => {
-      const P = fs.promises, open0 = P.open; let reads = 0; DOOR.blocked = (p) => (reads > 0 && String(p).startsWith(hl) ? hl : false); console.warn = () => { };
-      P.open = async (p, ...a) => { const fh = await open0.call(P, p, ...a); if (p === long) { const rd = fh.read.bind(fh); fh.read = (...q) => { reads++; return rd(...q); }; } return fh; };
+    const twoReads = async (walkFn, bad = 0) => {
+      const P = fs.promises, open0 = P.open; let reads = 0; DOOR.blocked = (p) => (!bad && reads > 0 && String(p).startsWith(hl) ? hl : false); console.warn = () => { };
+      P.open = async (p, ...a) => { const fh = await open0.call(P, p, ...a); if (p === long) { const rd = fh.read.bind(fh); fh.read = (...q) => { reads++; if (reads === bad) throw refusal('EIO'); return rd(...q); }; } return fh; };
       let w; try { w = await walkFn({ home: hl, codexSessionsDir: path.join(hl, 'none'), cursors: {}, budgetBytes: 1 << 20, onBudget: () => new Promise(setImmediate) }); } finally { P.open = open0; DOOR.blocked = b0; console.warn = warn0; }
-      return { reads, first: w.events.length, next: walkO({ home: hl, codexSessionsDir: path.join(hl, 'none'), cursors: w.cursors }).events.length };
+      return { reads, first: w.events.length, unread: w.unread ? w.unread.code : null, next: walkO({ home: hl, codexSessionsDir: path.join(hl, 'none'), cursors: w.cursors }).events.length };
     };
     const lg = await twoReads(walkO), rl = await twoReads(redO('while (pos < size && !leave(dir)) {', 'while (pos < size) {', 'chunks-unasked'));
     ok(lg.reads === 1 && lg.first === 1 && lg.next === 1 && rl.reads > 1 && rl.first === 2, `H1 a storage blocked between two chunks of one file: ${lg.reads} read, its first request now and its last at the next walk — RED (not asked between chunks): ${rl.reads} reads`, { lg, rl });
+    const mid = await twoReads(walkO, 2);   // B-41bc: the same place, the storage's refusal
+    ok(mid.reads === 2 && mid.first === 1 && mid.unread === 'EIO' && mid.next === 1, 'H1 the second piece of one long file refused: its first request now, said as left unread, its last at the next walk', mid);
     fs.rmSync(hl, { recursive: true, force: true });
   }
   // a hook that rejects at the first line of an open file (a scan paused): that file is closed

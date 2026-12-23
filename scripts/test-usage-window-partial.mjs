@@ -287,17 +287,22 @@ const EIO = () => Object.assign(new Error('made up: the storage refuses'), { cod
     const mayNot = await w0.ask(); w0.stops.clear();
     ok(!none.walk && n(none) === 0 && !mayNot.walk && n(mayNot) === 1, '⑦ no conversations\' folder at all, no Codex, and a folder this account may not read: whole, nothing is said', { none: none.walk || null, mayNot: mayNot.walk || null });
 
-    // one file whose read is refused in the middle: it ends the walk by the disk's own word (r15941 (5)), and a walk that ended so is told as one that failed
-    const w1 = world(UsageHistory, 'badfile'); w1.say('-w-p0'); w1.say('-w-p1');
-    P.open = async (p, ...a) => { const fh = await REAL.open.call(P, p, ...a); if (String(p) === w1.fileOf('-w-p0')) fh.read = async () => { throw EIO(); }; return fh; };
-    const badFile = await w1.ask(); P.open = REAL.open; const mended = await w1.ask(w1.own(badFile));
-    ok(!!badFile.walk && !!badFile.walk.failed && !mended.walk && n(mended) === 2, '⑦ one file whose storage refuses its read: the walk is told as one that failed; read again, whole', { badFile: badFile.walk, n: [n(badFile), n(mended)] });
-
     // what Node has no name for is the system's own code all the same: a dead NFS says ESTALE, and it comes in these words
     const overWalker = (from, to, tag) => { globalThis.__walkerRed = edited('src/usage-walker.js', [[from, to]], tag); return edited(HISTORY, [["const { runUsageWalk } = require('./usage-walker.js');", 'const { runUsageWalk } = globalThis.__walkerRed;']], tag).UsageHistory; };
     const STALE = util.getSystemErrorName(-116), stale = async (Cls, tag) => { const w = world(Cls, tag); w.say(); w.stops.set(w.uh.projectsDir, () => Promise.reject(Object.assign(new Error('made up'), { code: STALE, errno: -116 }))); return w.ask(); };
     const st = await stale(UsageHistory, 'stale'), str = await stale(overWalker("/^(?:E(?!RR_)[A-Z]|UNKNOWN$|Unknown system error )/", '/^E(?!RR_)[A-Z]/', 'named codes alone'), 'stale-red');
     ok(!!st.walk && !!st.walk.failed && n(st) === 0, `⑦ a storage that is gone (ESTALE, told here as «${STALE}») is one that did not answer`, st.walk || null); ok(!str.walk || /^E/.test(STALE), '⑦ RED, the codes with a name alone: told as whole', str.walk || null);
+
+    // B-41bc (主开发 r16491): one file whose read is refused costs its own rows alone. The walk goes on beside it and says it left something; read again, its rows come, none twice
+    const badFile = async (Cls, tag) => {
+      const w = world(Cls, tag), shut = () => { P.open = async (p, ...a) => { const fh = await REAL.open.call(P, p, ...a); if (String(p) === w.fileOf('-w-p0')) fh.read = async () => { throw EIO(); }; return fh; }; }, seen = [];
+      const at = async (more = {}) => { const b = await w.ask(more); seen.push([n(b), !!(b.walk && b.walk.failed)].join()); return b; };
+      w.say('-w-p0'); w.say('-w-p1'); shut(); const one = await at(); P.open = REAL.open; await at(w.own(one));
+      w.say('-w-p0'); w.say('-w-p1'); shut(); const two = await at(); P.open = REAL.open; await at(w.own(two)); return seen.join(' ');
+    };
+    const bf = await badFile(UsageHistory, 'badfile'), bfr = await badFile(overWalker("const code = meter.goesOn ? systemOf(e) : null;", 'const code = null;', 'one file ends the walk'), 'badfile-red');
+    ok(bf === '1,true 2,false 3,true 4,false', '⑦ one file whose storage refuses its read, twice: the other conversation\'s usage is in, the figures are «so far»; read again, whole, no row twice', bf);
+    ok(bfr === '0,true 2,false 2,true 4,false', '⑦ RED, the walk ended by it (the release): nobody\'s usage is recorded for as long as that file cannot be read', bfr);
 
     // Codex's folder: one folder in it that does not list is passed by, the others are read
     const codex = async (Cls, tag, code) => {
@@ -311,14 +316,14 @@ const EIO = () => Object.assign(new Error('made up: the storage refuses'), { cod
     ok(!!cs.one.walk && !!cs.one.walk.failed && n(cs.one) === 1 && !cs.back.walk && n(cs.back) === 2, '⑦ …and one whose storage refuses: the other days are in, the figures are «so far»; it reads again, whole', { n: [n(cs.one), n(cs.back)], walk: cs.one.walk || null });
     ok(!cr.one.walk && n(cr.one) === 0, '⑦ RED, the first refusal ends the list: no Codex usage at all, told as whole', { n: n(cr.one), walk: cr.one.walk || null });
 
-    // an agent's rows are booked under its conversation's folder, which is read in the conversation's own file: that one refused is something left unread
+    // an agent's rows are booked under its conversation's folder, which is read in the conversation's own file: that one refused is something left unread, and the agent waits with it (B-41bc)
     const parent = async (Cls, tag) => {
       const w = world(Cls, tag); w.say(); await w.ask(); const own = w.fileOf('-w-p0'), dir = path.join(own.replace(/\.jsonl$/, ''), 'subagents'); fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, 'agent-a.jsonl'), JSON.stringify({ type: 'assistant', isSidechain: true, timestamp: new Date(NOW - 60e3).toISOString(), sessionId: '0b0e5f1e-0000-4000-8000-0000000000bb', cwd: '/w/p0/.worktrees/a', requestId: `req_${tag}_agent`, message: { id: `msg_${tag}_agent`, role: 'assistant', model: 'claude-sonnet-4-5', content: [], usage: { input_tokens: 10, output_tokens: 20 } } }) + '\n');
-      P.open = async (p, ...a) => { if (String(p) === own) throw EIO(); return REAL.open.call(P, p, ...a); }; const r = await w.ask(); P.open = REAL.open; return r;
+      P.open = async (p, ...a) => { if (String(p) === own) throw EIO(); return REAL.open.call(P, p, ...a); }; const r = await w.ask(); P.open = REAL.open; return [r, await w.ask(r.walk ? w.own(r) : {})];
     };
-    const pa = await parent(UsageHistory, 'parent'), par = await parent(overWalker("} catch (e) { missed(e); } finally { if (fd != null)", '} catch { } finally { if (fd != null)', 'a refusal nobody hears'), 'parent-red');
-    ok(!!pa.walk && !!pa.walk.failed && n(pa) === 2, '⑦ the conversation\'s own file refused while an agent of it is read: said as something left unread', { n: n(pa), walk: pa.walk || null }); ok(!par.walk && n(par) === 2, '⑦ RED: nobody hears of it', par.walk || null);
+    const [pa, paNext] = await parent(UsageHistory, 'parent'), [par] = await parent(overWalker("} catch (e) { missed(e); out.dark = (fd == null || (e && e.code === 'ESHORTREAD') ? unansweredOf : systemOf)(e); } finally { if (fd != null)", '} catch { } finally { if (fd != null)', 'a refusal nobody hears'), 'parent-red');
+    ok(!!pa.walk && !!pa.walk.failed && n(pa) === 1 && !paNext.walk && n(paNext) === 2, '⑦ the conversation\'s own file refused while an agent of it is read: said as something left unread, the agent\'s usage with it; read again, whole', { n: [n(pa), n(paNext)], walk: pa.walk || null }); ok(!par.walk && n(par) === 2, '⑦ RED: nobody hears of it', par.walk || null);
 
     // a walk that was dropped because the DATA folder's disk refused a read of its own: the page is told that the reading fails
     const dropped = async (Cls, tag, how) => {
