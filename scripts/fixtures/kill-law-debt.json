@@ -12,7 +12,6 @@
 "scripts/test-browser-orphans.mjs": 1,
 "scripts/test-browser-pin.mjs": 1,
 "scripts/test-browser-providers.mjs": 1,
-"scripts/test-browser-stop-verb.mjs": 2,
 "scripts/test-cli-env-background.mjs": 1,
 "scripts/test-cli-self-measure.mjs": 1,
 "scripts/test-codex-remote-wrapper.mjs": 1,

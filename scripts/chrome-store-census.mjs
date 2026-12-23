@@ -189,6 +189,7 @@ export const DOOR_FILE = /\bDRIVER\.skip\b|\bdriverDoor\(|\bVS_AGENT_BROWSER_BIN
 export const CONFIG_FILE_LINE = /writeFileSync\([^\n]*JSON\.stringify\(\{[^\n]*\bargs\s*:/;
 export const QUIET_JOINED = /\bCHROME_QUIET\s*\.\s*join\s*\(/;
 export const DRIVER_ROWS = Object.freeze({
+  'scripts/browser-stop-world.mjs': { n: 1, why: 'a FAKE driver, the one world of test-browser-stop-verb and test-browser-unused-stop: a config.json fixture — no Chrome' },
   'scripts/test-browser-builds-keeper.mjs': { n: 1, why: 'a FAKE driver (FAKE_BIN): the egress home\'s config.json fixture (pac and ozone switches) the keeper reads and asserts — no Chrome starts' },
   'scripts/test-browser-display-chrome.mjs': { n: 2, why: 'the user config\'s PATH (UCFG) and its write: the file holds OWNER_ARGS, built by driverArgs on its own line (the pin)', pin: /const OWNER_ARGS = driverArgs\(/ },
   'scripts/test-browser-display.mjs': { n: 3, why: 'in-process over a FAKE driver: a read inside the fake\'s source and two config PATHS the display reader is handed — no Chrome' },
@@ -200,7 +201,6 @@ export const DRIVER_ROWS = Object.freeze({
   'scripts/test-browser-profiles.mjs': { n: 18, why: 'seventeen config FIXTURES (config.json and two --config files) for the profile readers under test, and one real-binary leg that is LAUNCH-FREE (session info --json; a tab list refused before any launch) — no Chrome starts' },
   'scripts/test-browser-share-model.mjs': { n: 1, why: 'a FAKE driver (the share model over a node stand-in): a config.json fixture — no Chrome' },
   'scripts/test-browser-stderr-pipe-real.mjs': { n: 1, why: 'quietLeg hands AGENT_BROWSER_ARGS its PARAMETER; both callers build it with driverArgs (the pin)', pin: /quietLeg\('bspd', driverArgs\([\s\S]*quietLeg\('bspc', BE\.withQuietLogging\(driverArgs\(/ },
-  'scripts/test-browser-stop-verb.mjs': { n: 1, why: 'a FAKE driver: a config.json fixture — no Chrome' },
   'scripts/test-browser-verbs.mjs': { n: 3, why: 'the sanitizer under test: AGENT_BROWSER_ARGS among the twins it refuses, a config PATH, and a config whose executablePath is a recording script — judged as data, no Chrome' },
   'scripts/test-migrations.mjs': { n: 1, why: 'a PATH a migration\'s guard is asked about (absentOr), never written' },
   'scripts/test-remote-profile-start.mjs': { n: 2, why: 'a FAKE driver: a paired machine\'s config.json fixtures, one written and one a folder in its place — no Chrome' },
