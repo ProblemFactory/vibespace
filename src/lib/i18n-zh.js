@@ -13219,6 +13219,7 @@ export default {
   "Switched from {from} ({fromProvider}) to {to} — model {model} → {toModel}": "已从 {from}（{fromProvider}）切到 {to}——模型 {model} → {toModel}", // lane lg-providers B-d578 fallback F2
   "1 conversation is queued to move to the fallback — it restarts there when its turn is over; a refusal is said in its own line": "已排队把 1 个对话移到备用提供方——它在当前回合结束后在那里重启；若被拒绝，会在它自己的对话里说明", // lane lg-providers B-d578 fallback F2 cure 2 (r3041)
   "{n} conversations are queued to move to the fallback — each restarts there when its turn is over; a refusal is said in its own line": "已排队把 {n} 个对话移到备用提供方——每个对话在当前回合结束后在那里重启；若被拒绝，会在它自己的对话里说明", // lane lg-providers B-d578 fallback F2 cure 2 (r3041)
+  "This pool now moves a conversation to its fallback by itself": "这个号池现在会自己把对话移到备用提供方", // lane lg-store-writes B-574d (主开发 r16849)
   "This pool now moves a conversation to its fallback by itself — none waits right now": "这个号池现在会自己把对话移到备用提供方——目前没有在等的对话", // lane lg-providers B-d578 fallback F2 cure 2 (r3041)
   "{provider} could take this conversation while every member is out, but the vault is locked — For you names what waits on it; Unlock… there and the pool can move it": "所有成员都不可用时 {provider} 可以接手此对话，但保管库已锁定——「待你处理」里列出了等它的事项；在那里解锁后号池就能移动它", // lane lg-providers B-d578 fallback F2 cure (r2939 (7))
   "Always — to any fallback this pool lists": "一直——移到这个号池列出的任一备用提供方", // lane lg-providers B-d578 fallback F2 cure
@@ -13264,6 +13265,8 @@ export default {
   "{n} could not be moved back: their record names another provider than the one they run on": "{n} 个没能移回：它们的记录写的是另一个提供方，而不是它们正在用的那个", // lane lg-providers B-d578 F3b (r3338 (2) (4))
   "{n} cannot move back by a press — VibeSpace does not know the model they came from; pick a model for each in Session Properties": "{n} 个对话无法通过这次按动移回——VibeSpace 不知道它们原来用的模型；请在会话属性里为每个对话选择一个模型", // lane lg-providers B-d578 fallback F3b (r3319 (5))
   "Already on the way: {n} — each conversation says in its own line where it went": "已在移动途中的对话：{n} 个——去了哪里，会在各自的对话里说明", // lane lg-store-writes B-574d (主开发 r16799)
+  "Nothing moved now — press again in a few minutes": "现在没有移动——请过几分钟再按一次", // lane lg-store-writes B-574d (主开发 r16849)
+  "{n} conversations were not moved now — press again in a few minutes": "有 {n} 个对话现在没有移动——请过几分钟再按一次",
   "Nothing moved — no conversation waits any more": "没有移动——已经没有等待的对话", // lane lg-providers B-d578 fallback F2 cure
   "Pool \"{pool}\": 1 conversation moved to {provider} — every member is out.": "号池「{pool}」：1 个对话已移到 {provider}——所有成员都不可用。", // lane lg-providers B-d578 fallback F2
   "Pool \"{pool}\": {n} conversations moved to {provider} — every member is out.": "号池「{pool}」：{n} 个对话已移到 {provider}——所有成员都不可用。", // lane lg-providers B-d578 fallback F2

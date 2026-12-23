@@ -25,7 +25,7 @@ const PHONE_MQ = typeof window !== 'undefined' && window.matchMedia ? window.mat
  *  mask-value-shape): the SAME two rows below ONE_ROW_PX, the short forms at SHORT_FORM_PX; nothing behind ⋯ / ﹀. */
 export const SHORT_WINDOW_PX = 300;
 import { waitingChip } from '../helper-ask.js'; // PURE (lane S1): the waiting chip names who waits
-import { billingAuthKey, placementNote, fallbackStripOf, fallbackPressToasts } from './pool-priority-model.js'; // PURE: THE ONE billing re-render key + the placement note (the title chip's twin)
+import { billingAuthKey, placementNote, fallbackStripOf, fallbackPressToasts, notMadeWords } from './pool-priority-model.js'; // PURE: THE ONE billing re-render key + the placement note (the title chip's twin)
 import { chipText as channelChipText, rowName as channelRowName, rowWords as channelRowWords, glyphFor as channelGlyphFor } from '../channel-touch.js'; // PURE (§26, B-099e): the channels chip's words
 import { costBasisOf, costChipWords, addedKindsChipWords } from './chat-bar-words.js'; // PURE (lane door-healthy-chat): the cost's words + the record-kinds chip
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
@@ -664,6 +664,7 @@ export class ChatStatusBar {
     let r = null;
     try { r = await fetchJson(fs.request.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fs.request.body) }); } finally { this._fbBusy = false; this.render(); }
     if (!r || r.error || r.ok === false) { showToast(t('Could not move it — {reason}', { reason: (r && (r.error || r.code)) || t('server unreachable') }), { type: 'error' }); return; }
+    const none = notMadeWords(r, t); if (none) { showToast(none, { type: 'info', duration: 8000 }); return; }   // (主开发 r16849) what the conversation says at that instant, never «queued»
     const said = fs.request.kind === 'to' || (Number(r.already) > 0 && r.toLabel)   // a «Move back» too, wherever it is on its way to (主开发 r16801)
       ? (Number(r.already) > 0   // (r4199 (4)) pressed after another page did: already on its way — never «could not move it»
         ? [{ text: t('This conversation is already on its way to {provider}', { provider: r.toLabel || r.to }), type: 'info' }]   // (r4204) the place the HUB answered, never the one this page assumed

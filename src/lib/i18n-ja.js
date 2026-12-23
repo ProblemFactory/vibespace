@@ -13218,6 +13218,7 @@ export default {
   "Switched from {from} ({fromProvider}) to {to} — model {model} → {toModel}": "{from}（{fromProvider}）から {to} へ切り替えました — モデル {model} → {toModel}", // lane lg-providers B-d578 fallback F2
   "1 conversation is queued to move to the fallback — it restarts there when its turn is over; a refusal is said in its own line": "1 件の会話をフォールバックへ移す順番に入れました — 今のターンが終わるとそこで再起動します。断られた場合はその会話の中で伝えます", // lane lg-providers B-d578 fallback F2 cure 2 (r3041)
   "{n} conversations are queued to move to the fallback — each restarts there when its turn is over; a refusal is said in its own line": "{n} 件の会話をフォールバックへ移す順番に入れました — それぞれ今のターンが終わるとそこで再起動します。断られた場合はその会話の中で伝えます", // lane lg-providers B-d578 fallback F2 cure 2 (r3041)
+  "This pool now moves a conversation to its fallback by itself": "このプールは今後、会話を自分でフォールバックへ移します", // lane lg-store-writes B-574d (主开发 r16849)
   "This pool now moves a conversation to its fallback by itself — none waits right now": "このプールは今後、会話を自分でフォールバックへ移します — 今待っている会話はありません", // lane lg-providers B-d578 fallback F2 cure 2 (r3041)
   "{provider} could take this conversation while every member is out, but the vault is locked — For you names what waits on it; Unlock… there and the pool can move it": "どのメンバーも使えない間は {provider} がこの会話を引き受けられますが、保管庫がロックされています — 「あなた宛て」に待っているものが並んでいます。そこでロックを解除するとプールが移せます", // lane lg-providers B-d578 fallback F2 cure (r2939 (7))
   "Always — to any fallback this pool lists": "常に — このプールが挙げるどの代替プロバイダーへも", // lane lg-providers B-d578 fallback F2 cure
@@ -13263,6 +13264,8 @@ export default {
   "{n} could not be moved back: their record names another provider than the one they run on": "{n} 件は戻せませんでした：記録が、いま動いているのとは別のプロバイダーを指しています", // lane lg-providers B-d578 F3b (r3338 (2) (4))
   "{n} cannot move back by a press — VibeSpace does not know the model they came from; pick a model for each in Session Properties": "{n} 件の会話はこの操作では戻せません — VibeSpace は元のモデルを知りません。セッションのプロパティでそれぞれにモデルを選んでください", // lane lg-providers B-d578 fallback F3b (r3319 (5))
   "Already on the way: {n} — each conversation says in its own line where it went": "すでに移動中の会話：{n} 件 — 行き先はそれぞれの会話の中で伝えます", // lane lg-store-writes B-574d (主开发 r16799)
+  "Nothing moved now — press again in a few minutes": "今は移動しませんでした — 数分後にもう一度押してください", // lane lg-store-writes B-574d (主开发 r16849)
+  "{n} conversations were not moved now — press again in a few minutes": "{n} 件の会話は今は移動しませんでした — 数分後にもう一度押してください",
   "Nothing moved — no conversation waits any more": "何も移していません — もう待っている会話はありません", // lane lg-providers B-d578 fallback F2 cure
   "Pool \"{pool}\": 1 conversation moved to {provider} — every member is out.": "プール「{pool}」：会話 1 件を {provider} に移しました — どのメンバーも使えません。", // lane lg-providers B-d578 fallback F2
   "Pool \"{pool}\": {n} conversations moved to {provider} — every member is out.": "プール「{pool}」：会話 {n} 件を {provider} に移しました — どのメンバーも使えません。", // lane lg-providers B-d578 fallback F2

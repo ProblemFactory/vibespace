@@ -6,7 +6,7 @@
 //   · a line said once an episode is the first press's end alone: the second one's word is its own
 //   · the conversation left its pool, or is gone, while its press waited: nothing is asked and nothing is said there
 // The world: scripts/lib/pool-press-world.mjs. Beside it: test-pool-fallback-press (the fact, the doors), -held (the ledger's write), -ahead (a move or a
-// restart ahead of the press). Each red copy is LOADED and RUN. Run: node scripts/test-pool-fallback-press-ends.mjs
+// restart ahead of the press), -plain (the pool's plain restart ahead of it). Each red copy is LOADED and RUN. Run: node scripts/test-pool-fallback-press-ends.mjs
 import './scratch.mjs';
 import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import fs from 'node:fs';

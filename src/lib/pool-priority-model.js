@@ -372,6 +372,12 @@ export function fallbackStripOf(f, t) {
   return null;
 }
 
+/** …the presses the hub could not make at that instant (`notMade`: a restart of the conversation was asked before and nothing of it is on its way; its line says that nothing moved): never «queued» (主开发 r16849) */
+export function notMadeWords(r, t) {
+  const n = Number(r && r.notMade) || 0;
+  return !n ? '' : n === 1 ? t('Nothing moved now — press again in a few minutes') : t('{n} conversations were not moved now — press again in a few minutes', { n });
+}
+
 /** (r3886 (F), smalls; moved here by r3918 so the conversation's strip says the SAME words) the press's reply in words → [{ text, type }]: QUEUED and how many (an idle one restarts now, a busy one at its
  *  turn's end), those already on their way said apart (pressed twice: never counted again), each reason a conversation stays; «nothing
  *  moved back» only when no other line says why */
@@ -379,6 +385,7 @@ export function fallbackPressToasts(r, t) {
   const out = [], n = Number(r && r.queued) || 0, al = Number(r && r.already) || 0;
   if (n) out.push({ text: n === 1 ? t('1 conversation is queued to move back — it restarts there now if it is idle, or when its turn is over') : t('{n} conversations are queued to move back — each restarts there now if it is idle, or when its turn is over', { n }), type: 'success' });
   if (al) out.push({ text: al === 1 ? t('1 conversation is already on its way back') : t('{n} conversations are already on their way back', { n: al }), type: 'info' });
+  const none = notMadeWords(r, t); if (none) out.push({ text: none, type: 'info' });
   const nm = Number(r && r.noModel) || 0;
   if (nm) out.push({ text: t('{n} cannot move back by a press — VibeSpace does not know the model they came from; pick a model for each in Session Properties', { n: nm }), type: 'info' });
   for (const [k, w] of [['lapsed', '{n} cannot come back yet: the pool\'s default member has lapsed — renew it, or pick another default in Members & placement'], ['familyUnknown', '{n} cannot come back yet: VibeSpace cannot tell which family their first model belongs to'], ['otherRecord', '{n} could not be moved back: their record names another provider than the one they run on']]) {

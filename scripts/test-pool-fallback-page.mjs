@@ -123,7 +123,7 @@ console.log('— ⑤ the wiring');
     && S.includes("if (c && !c.ready) { const why = fallbackNotReadyWords(c.notReady, t); if (why) showToast(why"),
     '⑤ the switch and the list ride the dialog\'s ONE save (Claude pools only), the switch starts from the pool\'s own (never unless allow), the ninth is refused in words, a provider that cannot start says why at its press');
   ok(R.includes("app.post('/api/accounts/:poolId/fallback/move-back', (req, res) => {") && R.includes("const who = require('../routes/vault.js').personVerdict(req);")
-    && R.includes("res.json({ ok: true, queued: (r && r.queued) || 0, already: (r && r.already) || 0, noModel: (r && r.noModel) || 0, lapsed: (r && r.lapsed) || 0, familyUnknown: (r && r.familyUnknown) || 0, otherRecord: (r && r.otherRecord) || 0, ...(r && r.to ? { to: r.to, toLabel: r.toLabel } : {}) });") && S.includes("'/fallback/move-back', { method: 'POST'")
+    && R.includes("res.json({ ok: true, queued: (r && r.queued) || 0, already: (r && r.already) || 0, noModel: (r && r.noModel) || 0, lapsed: (r && r.lapsed) || 0, familyUnknown: (r && r.familyUnknown) || 0, otherRecord: (r && r.otherRecord) || 0, ...(r && r.notMade ? { notMade: r.notMade } : {}), ...(r && r.to ? { to: r.to, toLabel: r.toLabel } : {}) });") && S.includes("'/fallback/move-back', { method: 'POST'")
     && read('src/lib/pool-priority-model.js').includes("t('{n} cannot move back by a press — VibeSpace does not know the model they came from; pick a model for each in Session Properties', { n: nm })"),
     '⑤ the press is a person\'s (the tree\'s one verdict for a sign-in that is not the page\'s); its reply says QUEUED and how many, and how many could not move (no first model) in words');
 }
@@ -147,7 +147,7 @@ const legs6 = (X) => {
     touched: swBack.crossProvider === 'allow' && swBack.crossProviderOpened === 'allow' && eqA(liBack.fallbackProviders, ['pv-a']) && eqA(liBack.fallbackProvidersOpened, ['pv-a']),
     nofit: (() => { const c = X.fallbackChoicesWithListed([], 'claude', [{ id: 'pv-lab', label: 'Lab', fits: false }])[0]; return !!c && c.notReady === 'no-fit' && c.name === 'Lab' && /no longer serves Claude Code/.test(X.fallbackNotReadyWords(c.notReady, T) || ''); })(),
     listed: !!gone && gone.ready === false && gone.notReady === 'unknown' && /data-id="pv-gone-1" checked/.test(sec) && /VibeSpace does not find this key now/.test(sec) && eqA(after.fallbackProviders, ['pv-demo-router', 'pv-gone-1', 'pv-demo-deep']),
-    words: (() => { const a2 = w({ queued: 2 }), al = w({ queued: 0, already: 2 }), rs = w({ queued: 0, otherRecord: 1 }), no = w({}); return /now if it is idle, or when its turn is over/.test(a2[0]) && al.length === 1 && /2 conversations are already on their way back/.test(al[0]) && rs.length === 1 && !rs.some((x) => /Nothing moved back/.test(x)) && no.length === 1 && /Nothing moved back/.test(no[0]); })(),
+    words: (() => { const a2 = w({ queued: 2 }), al = w({ queued: 0, already: 2 }), rs = w({ queued: 0, otherRecord: 1 }), no = w({}), nm = w({ notMade: 1 }), n2 = w({ queued: 1, notMade: 2 }); return eqA(nm, ['Nothing moved now — press again in a few minutes']) && n2.length === 2 && n2[1] === '2 conversations were not moved now — press again in a few minutes' && /now if it is idle, or when its turn is over/.test(a2[0]) && al.length === 1 && /2 conversations are already on their way back/.test(al[0]) && rs.length === 1 && !rs.some((x) => /Nothing moved back/.test(x)) && no.length === 1 && /Nothing moved back/.test(no[0]); })(),
     seen: { only, sw, li, cx, gone, after, swBack, liBack },
   };
 };
@@ -163,7 +163,7 @@ console.log('— ⑥ the save sends what the person changed; the list keeps what
   const dmg = MA.fallbackSectionHtml({ cross: 'never', picked: ['pv-x'], choices: [], damaged: { copy: 'providers.json.corrupt-demo' } }, T, ESC);
   ok(/The list of model providers was damaged, so it starts empty/.test(dmg) && /providers\.json\.corrupt-demo/.test(dmg) && /until VibeSpace restarts with the list it reads now/.test(dmg) && !/No pay-as-you-go API key serves Claude yet/.test(dmg),
     '⑥ (r3908 (2)) after a torn lift the section says the family\'s own sentence for a list that started empty, names the copy set aside, and says the way out (a restart reads the list again)');
-  ok(L.words, '⑥ (smalls, (F)) the press says QUEUED with an idle one\'s words (now) and a busy one\'s (its turn\'s end); a second press says those already on their way, never «queued» again; «nothing moved back» only when no other line says why');
+  ok(L.words, '⑥ (smalls, (F)) the press says QUEUED with an idle one\'s words (now) and a busy one\'s (its turn\'s end); a second press says those already on their way, never «queued» again; one the hub could not make at that instant «nothing moved now» (主开发 r16849); «nothing moved back» only when no other line says why');
   const S = read('src/lib/manage-agents.js');
   ok(S.includes("b.disabled = true;   // (r3886 small) held while its request is in flight") && S.includes("} finally { b.disabled = false; }") && S.includes("if (fbLock) { cb.checked = st.fb.includes(id); showToast(fbLock, { type: 'error' }); return; }"),
     '⑥ (small, (B)) the press is held only while its request is in flight (released in a finally); a checkbox pressed while the store is held is put back and says the store\'s words');
@@ -374,7 +374,9 @@ console.log('— ⑨ the conversation\'s own press in its status strip (r3918)')
   ok(z.queued, '⑨ (r4199 (6)) a conversation whose move back is already queued: the strip says where it runs, the bill and «on its way back to Team Max» — and offers NO second press', z.q);
   const BAR4 = read('src/lib/chat-status-bar.js'), CSS4 = read('public/chat.css');
   ok(BAR4.includes("t('This conversation is already on its way to {provider}', { provider: r.toLabel || r.to })") && BAR4.includes("const said = fs.request.kind === 'to' || (Number(r.already) > 0 && r.toLabel)") && BAR4.includes("? (Number(r.already) > 0")
-    && read('src/lib/user-todos-actions.js').includes("under = al ? t('Already on the way: {n} — each conversation says in its own line where it went', { n: al }) : ''")   // (主开发 r16801) the For-you item's Allow once: those on their way already, apart
+    && read('src/lib/user-todos-actions.js').includes("under = al ? t('Already on the way: {n} — each conversation says in its own line where it went', { n: al }) : '', none = notMadeWords(r, t);")   // (主开发 r16801, r16849) the For-you item's Allow once: those on their way already, and those not made at that instant, apart
+    && read('src/lib/user-todos-actions.js').includes(": none && r.state === 'always' ? t('This pool now moves a conversation to its fallback by itself') : r.state === 'always' ? t(")   // …and «always» never says «none waits» of those
+    && read('src/lib/user-todos-actions.js').includes(": under || none || t('Nothing moved — no conversation waits any more')") && BAR4.includes("const none = notMadeWords(r, t); if (none) { showToast(none, { type: 'info', duration: 8000 }); return; }")
     && BAR4.includes("if (!one) { const iFb = ordered.findIndex((c) => c.key === 'fallback'); if (iFb >= 0) { const [fb] = ordered.splice(iFb, 1); ordered.unshift(fb, mark('row-break-fallback', 'chat-status-rowbreak')); } }")
     && CSS4.includes('.chat-status-bar.chat-status-two-rows > .chat-status-fallback.chat-status-fallback[data-chip] { flex: 1 1 100%; }')
     && CSS4.includes('.chat-status-bar > .chat-status-fallback.chat-status-fallback[data-chip] > span.chat-status-fb-words { white-space: normal; overflow: visible; text-overflow: clip;'),
@@ -424,6 +426,8 @@ console.log('— RED COPIES (each LOADED, its leg RUN on it — r3886 (E))');
   ok(crashed || !strip9(pressAlways).none, 'CONTROL (loaded, run): a pool-model copy that offers «Move back» with no member to take it ⇒ ⑨\'s no-press leg goes RED');
   const noAlP = await import(pathToFileURL(M.write('src/lib/pool-priority-model.js', anchored(PPM, ALREADY, '', 'the already line cut'), 'no-already')).href);
   ok(!legs6({ ...MA, fallbackPressToasts: noAlP.fallbackPressToasts }).words, 'CONTROL (loaded, run): a copy whose press does not say «already on their way» says «nothing moved back» to a second press ⇒ ⑥\'s words leg goes RED');
+  const noNm = await import(pathToFileURL(M.write('src/lib/pool-priority-model.js', anchored(PPM, "if (none) out.push({ text: none, type: 'info' });", '', 'the line of a press not made cut'), 'no-not-made')).href);
+  ok(!legs6({ ...MA, fallbackPressToasts: noNm.fallbackPressToasts }).words, 'CONTROL (loaded, run): a copy without the line of a press the hub could not make says «no conversation can come back» of it ⇒ ⑥\'s words leg goes RED');
   const ACC = read('src/accounts.js');
   const REFUSE = "      if (idsOf(fallbackProviders) !== idsOf(a.fallbackProviders)) {";
   const noLaw = M.load('src/accounts.js', anchored(ACC, REFUSE, '      if (false) {', 'the hub\'s refusal cut'), 'no-law').AccountManager;

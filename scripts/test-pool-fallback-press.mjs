@@ -19,7 +19,7 @@ import { createRequire } from 'node:module';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
-import { REPO, read, eq, landed, store, vault, ds, PSP, MP, world, fbItems, wall, onFbRec, ENG } from './lib/pool-press-world.mjs';
+import { REPO, read, eq, landed, store, vault, ds, PSP, MP, world, fbItems, wall, onFbRec, ENG, cacheOf, hubRoad, nextSid, pressAt, alreadyTo } from './lib/pool-press-world.mjs';
 
 const require = createRequire(import.meta.url);
 const { ok, report } = checker();
@@ -196,5 +196,39 @@ console.log('— the conversation\'s own press: its fact, its two doors, the pus
     ok(!!(py.f0 && py.f0.can), 'CONTROL (loaded, run): an engine copy without the on-its-way check offers «Move to» again for the conversation already queued ⇒ the leg goes RED', py.f0);
   }
 }
+
+console.log('— a plain restart of the pool\'s that stands in the hub\'s line: past ten minutes, and an end that throws (主开发 r16849)');
+// Its member at the wall, another took the conversation, and its restart waits in the line; a press is let go for it («already on its way to Member B»). Then
+//   `open`: eleven minutes later a page has it open. The queue lets no press go for that restart any more: a press made now goes to that page at once, to the place PRESSED
+//     `turn`: the conversation runs a turn then: the press could not go before its end, and that restart may come first, so the press stands behind it as within the ten minutes
+//   else: the restart is refused at its turn and the press is asked again from a turn of the loop of its own; what is asked throws (planted), and nobody stands behind it
+const inLine = async ({ engM = null, open = false, turn = false } = {}) => {
+  const road = hubRoad(), sid = nextSid(), w = world({ ...(engM ? { engM } : {}), bHealthy: true, road, landingMs: 40 }), s = w.mk(sid), G = w.eng.spendGuard, until = async (f) => { for (let i = 0; i < 80 && !f(); i++) await w.settle(); await w.settle(); };
+  road.w = w; s.clients = new Map(); w.am.updatePool(w.P, { hot: false }); G.authorize = () => (open ? { ok: true } : { ok: false, why: 'hour-cap' }); G.note = G.release = () => { };
+  const go = road.shut(), clock = Date.now, soon = globalThis.setImmediate, warn = console.warn; await w.pass();
+  if (!(s._heldRestartAskedAt > 0) || road.line.state().running + road.line.state().waiting !== 1) throw new Error('NOT FORMED: the pool\'s plain restart of it stands in the hub\'s line');
+  const first = pressAt(w, sid); fs.writeFileSync(path.join(w.cacheDir, w.B + '.json'), JSON.stringify({ ...JSON.parse(cacheOf(1)), fetchedAt: Date.now() - 5e3 })); await w.pass();   // the member it was to land on walls too
+  try {
+    if (open) {
+      const sent = []; Date.now = () => clock() + 11 * 60e3; s.clients = new Map([[{ readyState: 1, send: (p) => sent.push(...(JSON.parse(p).affected || [])) }, {}]]); s._isStreaming = turn;
+      const second = w.mute(() => w.eng.answerCrossProviderAsk('ask-gone', { answer: 'once', sid })), door = pressAt(w, sid); await until(() => sent.length || turn);   // second: a page that has not heard of the first press, its ask answered
+      return { first, second, door, to: sent.map((t) => t.to), queue: [...w.eng._fbQueue.keys()].length, B: w.B };
+    }
+    const thrown = [], said = []; globalThis.setImmediate = (f, ...a) => soon(() => { try { f(...a); } catch (e) { thrown.push(e.code); } }); console.warn = (...a) => said.push(a.join(' '));
+    w.eng._fbQueue.get = () => { throw Object.assign(new Error('words of the fault'), { code: 'EPLANTED' }); };
+    go(); await until(() => thrown.length || said.some((l) => l.includes('EPLANTED')));
+    return { first, thrown, said: said.filter((l) => l.includes(sid) && l.includes('asked again')) , B: w.B };
+  } finally { Date.now = clock; globalThis.setImmediate = soon; console.warn = warn; delete w.eng._fbQueue.get; go(); await w.settle(); }
+};
+const op = await inLine({ open: true }), opL = await inLine({ open: true, engM: M.load('src/server/usage-pool-engine.js', anchored(ENG, '(noted || !openPageOf(s) || inTurnOf(s))', 'true', 'a place on its way for ever'), 'engine-press-long-in-line') });
+const opN = await inLine({ open: true, engM: M.load('src/server/usage-pool-engine.js', anchored(ENG, 'wayNow(k, s, now, { noted: true })', 'wayNow(k, s, now)', 'a noted press read as one made now'), 'engine-press-noted-is-new') });
+ok(alreadyTo(op.first, op.B, 'Member B') && op.door.queued === 1 && !op.door.already && eq(op.to, [ds.id]) && alreadyTo(op.second, op.B, 'Member B'), '(r16849) a restart eleven minutes in the hub\'s line, a page with the conversation open: a press made now is «queued», never «on its way to Member B», and that page is asked at once, for the place pressed; the press noted before still stands behind that restart, and a second page is told so', op);
+ok(opL.door.already === 1 && opL.door.toLabel === 'Member B' && eq(opL.to, [ds.id]) && opN.second.ok === false && opN.door.queued === 1, 'CONTROL (loaded, run): an engine copy whose door takes a place in the line for on its way however long names Member B while the page restarts it on the place pressed; one that reads the noted press as one made now refuses the second page ⇒ the leg goes RED', { opL, second: opN.second });
+const ot = await inLine({ open: true, turn: true }), otX = await inLine({ open: true, turn: true, engM: M.load('src/server/usage-pool-engine.js', anchored(anchored(ENG, '(noted || !openPageOf(s) || inTurnOf(s))', '(noted || !openPageOf(s))', 'a turn nobody looks at'), " || (e.press && inTurnOf(s) && inHubLine(e.sid, s))) { _fbQueue.delete(e.sid);", ') { _fbQueue.delete(e.sid);', 'a turn nobody looks at'), 'engine-press-in-line-in-a-turn') });
+ok(alreadyTo(ot.door, ot.B, 'Member B') && ot.queue === 0 && eq(ot.to, []), '(r16849) …and with the conversation in a turn then, which that restart may cut before the press could go: the press stands behind it, and its door says where that one goes', ot);
+ok(otX.door.queued === 1 && otX.queue === 1, 'CONTROL (loaded, run): an engine copy that does not look at the turn says «queued» of a press the restart in the line may leave behind ⇒ the leg goes RED', otX);
+const th = await inLine(), thX = await inLine({ engM: M.load('src/server/usage-pool-engine.js', anchored(ENG, 'setImmediate(placeLeft, poolId', 'setImmediate(restartOver, poolId', 'an end nobody catches'), 'engine-press-asked-from-a-bare-turn') });
+ok(alreadyTo(th.first, th.B, 'Member B') && eq(th.thrown, []) && th.said.length === 1 && /could not be asked again: EPLANTED$/.test(th.said[0]), '(r16849) a throw where the press is asked again, after a restart that was not made, ends in the journal, by its code and never its words: the hub runs on', th);
+ok(eq(thX.thrown, ['EPLANTED']) && thX.said.length === 0, 'CONTROL (loaded, run): an engine copy that asks again from a bare turn of the loop lets it out, to the handler that ends the hub ⇒ the leg goes RED', thX);
 
 report();

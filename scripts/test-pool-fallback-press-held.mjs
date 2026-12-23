@@ -6,7 +6,7 @@
 //   · ONE bound a press, over its waits on that write alone: a turn in between is not counted
 //   · it does at its landing what a press does at that instant: the place pressed last wins, the pool's own move of it is ridden
 // The world: scripts/lib/pool-press-world.mjs. Beside it: test-pool-fallback-press (the fact, the doors), -ahead (a move or a restart ahead of the press),
-// -ends (how a press ends). Each red copy is LOADED and RUN. Run: node scripts/test-pool-fallback-press-held.mjs
+// -plain (the pool's plain restart ahead of it), -ends (how a press ends). Each red copy is LOADED and RUN. Run: node scripts/test-pool-fallback-press-held.mjs
 import './scratch.mjs';
 import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import { anchored } from './scratch.mjs';
