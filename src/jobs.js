@@ -1838,6 +1838,9 @@ class JobManager {
   archivedList() { const a = this._loadArchive(), out = (r) => this.jobs.has(r.id) || this._archiveTakingOut.has(r.id); return a.some(out) ? a.filter((r) => !out(r)) : a; }   // (and a copy a follow-up is taking out)
   archivedCount() { return this.archivedList().length; }   // of what is IN MEMORY: a door asks archiveHeld() before it says this number
   archivedById(id) { if (this.jobs.has(id) || this._archiveTakingOut.has(id)) return null; return this._loadArchive().find((r) => r.id === id) || null; }
+  /** …with the owner it has NOW: names that follow a changed id are handed to the disk and land later (`followNames`), and what waits for that owner has moved already. A verdict on it goes by
+   *  the copy handed, also where the disk refuses it: the writer keeps that one and writes it again. One that the copy handed lacks is gone, as it will be */
+  _archivedNow(id) { const rec = this.archivedById(id), out = this._archivePending; return rec && out ? out.find((r) => r && r.id === id) || null : rec; }
   /** the SAME snapshot shape as a live record + archivedAt/archivedWhy/archived:true —
    *  an agent holding an old id must never see a different shape. */
   snapshotArchived(rec, opts) {
@@ -3084,7 +3087,7 @@ class JobManager {
    *  drain and the retry hold only the stash / park entry's id: the store, else the archive). A job of which nothing remains is
    *  'gone' for a subscriber's copy and never 'owner' for one (`sub`); only an unmarked copy (the owner's) of it is owed. */
   viewVerdict(cid, job, { viewer = undefined, sub = false, fallback = null, parent = undefined } = {}) {
-    const rec = job && typeof job === 'object' ? job : this.jobs.get(job) || this.archivedById(job);
+    const rec = job && typeof job === 'object' ? job : this.jobs.get(job) || this._archivedNow(job);
     // store (5) cure (1), 主开发 02:33Z: while the job records or the archive are HELD a missing record is UNKNOWN — a subscriber's notice
     // waits (the drain dropped it as «gone» and saved: lost for good), as the gc keeps a cleared record while held
     // THE MOVE ONTO CHECKPOINT 61 meets lane bl-windows' own verdict ('groups-unread', d7eb727a0): a held VIEW (the Task Groups store
@@ -3131,7 +3134,7 @@ class JobManager {
     // the read again keeps ONE (the twin by its id, else this copy). The owner's own copy too: it waits until the file reads (said in the kb).
     // An owed or ended wake (`held` on the entry: its words are the stash's) and a may-have-landed copy (the fall road takes it) are not this
     if (this._notifsWait() && entry && entry.id && !entry.held && !entry.maybeDelivered && !(this._parkedHere && this._parkedHere.has(entry.id))) {
-      const target = this.jobs.get(meta.jobId) || this.archivedById(meta.jobId) || { id: meta.jobId, name: meta.jobName || meta.jobId };
+      const target = this.jobs.get(meta.jobId) || this._archivedNow(meta.jobId) || { id: meta.jobId, name: meta.jobName || meta.jobId };
       const kind = meta.subscriber ? 'not-running' : 'not-reachable';
       this._stashNotif(cid, target, { what: (meta.ev && meta.ev.what) || meta.jobName, at: (meta.ev && meta.ev.at) || entry.firstAt }, kind, { stampLast: false, held: { kind }, mark: !!meta.sub, park: entry.id });
       (this._retryVerdicts || (this._retryVerdicts = new Map())).set(entry.id, 'held-file');
@@ -3143,7 +3146,7 @@ class JobManager {
     const heldView = verdict === 'groups-unread';   // THE STORE HELD UNREAD (lane bl-windows): the verdict names it
     (this._retryVerdicts || (this._retryVerdicts = new Map())).set(entry && entry.id, verdict);
     if (verdict === 'unknown' || heldView) {
-      const target = this.jobs.get(meta.jobId) || this.archivedById(meta.jobId) || { id: meta.jobId, name: meta.jobName || meta.jobId };
+      const target = this.jobs.get(meta.jobId) || this._archivedNow(meta.jobId) || { id: meta.jobId, name: meta.jobName || meta.jobId };
       this._stashNotif(cid, target, { what: (meta.ev && meta.ev.what) || meta.jobName, at: (meta.ev && meta.ev.at) || (entry && entry.firstAt) }, heldView ? 'held: the Task Groups store cannot be read — judged when it reads' : 'held: no live record proves its view — judged at the turn that would print it', { stampLast: false, held: { kind: heldView ? 'groups-unread' : 'not-running' }, mark: !!meta.sub, park: entry && entry.id });
       // 主开发 04:33Z (2c): the ladder drops its parked copy on this answer and writes its file NOW — the stash is written at once too (a
       // crash before the next tick lost it for good); while job-notifications.json is HELD that write is refused: the stash waits in memory
@@ -3240,10 +3243,10 @@ class JobManager {
     else {
       const past = new Map(next.map((r) => [r.id, r])), jobOf = (id) => this.jobs.get(id) || past.get(id) || null, waits = [];
       for (const [cid, q] of this.pendingNotifs) for (const n of q || []) if (n && !n.ho) { const job = jobOf(n.jobId); waits.push({ cid, n, ...noticeNames(cid, n, job, job && job.cronParent ? jobOf(job.cronParent) : null) }); }   // (one being handed over stays: its claim's end asks again)
-      const calls = ask(waits.flatMap((w) => w.asks)), told = new Set(); let k = 0;
+      const calls = ask(waits.flatMap((w) => w.asks)), told = new Map(); let k = 0;
       if (!calls) whole = false;
-      else for (const w of waits) { const to = w.whose(calls.slice(k, k += w.asks.length)); if (to.id !== w.cid) { this._noticeMoves(w.n, w.cid, to.id, to.at); told.add(w.cid); out.notices++; } }
-      if (told.size) { this._dirty = true; for (const cid of told) this.wakeSettled(cid); }   // For you's «notices wait» about the old id, where none waits there now
+      else for (const w of waits) { const to = w.whose(calls.slice(k, k += w.asks.length)); if (to.id !== w.cid) { this._noticeMoves(w.n, w.cid, to.id, to.at); told.set(w.cid, (told.get(w.cid) || new Set()).add(to.id)); out.notices++; } }
+      if (told.size) { this._dirty = true; for (const [cid, went] of told) this.wakeSettled(cid, () => { for (const id of went) this._waitsOn(id); }); }   // For you's «notices wait» about the old id, where none waits there now
     }
     this._namesOwed = !whole;
     if (out.jobs || out.notices) {
@@ -3381,9 +3384,17 @@ class JobManager {
       return id;
     } catch (e) { this.d.log(`[jobs] ${cid}: the «notices wait» For-you item was not filed — ${e && e.message}`); return null; }
   }
+  /** …the item of the old id was closed as its notices moved here (followNames), so what it said goes on about this one, whichever run of the hub filed it: one that is owed a wake is said by the
+   *  road above at the next look; one that was sent once and never answered for is owed none, so nothing else says that it still waits */
+  _waitsOn(cid) {
+    (this._stoppedThisRun || (this._stoppedThisRun = new Set())).add(cid); this._notifsChanged(cid);
+    const sent = (this.pendingNotifs.get(cid) || []).filter((n) => n && n.held && n.held.unanswered === true);
+    if (!sent.length || typeof this.d.noticeWakeWaiting !== 'function') return;
+    try { if (this.d.noticeWakeWaiting({ cid, since: Math.min(...sent.map((n) => Number(n.ts) || now())) })) this.noteWakeSaid(cid); } catch (e) { this.d.log(`[jobs] ${cid}: the «notices wait» For-you item was not filed again under the conversation's new id (${(e && e.code) || 'an error'})`); }
+  }
   /** B-6721: nothing owed a wake is left — For you's «notices wait» for this conversation is over (done, by the agent). Asked of
-   *  the store only for a conversation this run said it for, or once per conversation per run (an item an earlier run filed) */
-  wakeSettled(cid) {
+   *  the store only for a conversation this run said it for, or once per conversation per run (an item an earlier run filed). `closed`: called once an item was closed (at For you's read, where it is held unread) */
+  wakeSettled(cid, closed = null) {
     if (!cid || this.wakeOwed(cid).length) return;
     // A CLAIM IS NOT A SETTLE (the move check's should 7): an owed notice a resume (or a hand-over) has CLAIMED is still waiting —
     // its claim may come back; For you's «notices wait» stays until nothing is owed AND nothing owed is claimed
@@ -3394,7 +3405,7 @@ class JobManager {
     const said = this._wakeSaid || (this._wakeSaid = new Set()), looked = this._wakeLooked || (this._wakeLooked = new Set());
     if (!said.has(cid) && looked.has(cid)) return;
     said.delete(cid); looked.add(cid);
-    try { this.d.resolveWakeWaiting(cid); } catch (e) { this.d.log(`[jobs] ${cid}: the «notices wait» For-you item was not closed — ${e && e.message}`); }
+    try { this.d.resolveWakeWaiting(cid, closed); } catch (e) { this.d.log(`[jobs] ${cid}: the «notices wait» For-you item was not closed — ${e && e.message}`); }
   }
   /** B-6721 (the read's must: the view is built at module load, the notices are read here, after listen — its own boot walk
    *  saw an empty store): each conversation OWED A WAKE is announced through the stash hook once the notices are read */

@@ -575,7 +575,7 @@ console.log('③ the scenes — a migration waits for the read, a clear is refus
     ['src/server/channels-outbound.js', "    if (waitRead(`~compose:${adapterId}`, () => composePointerSync(adapterId))) return;"],
     ['src/server/jobs-wiring.js', "if (e && e.code === 'todos-unread' && typeof userTodos.whenRead === 'function') { userTodos.whenRead(() => { try { userTodos.resolveByJob(jobId, opts); }"],
     ['src/server/jobs-wiring.js', "      if (userTodos.isHeldUnread?.()) { userTodos.whenRead(() => { const owes = (jm.wakeOwed(cid) || []).some((n) => n && n.held && n.held.kind !== 'rate-floor'); if (owes && noticeWakeWaiting({ cid, since })) jm.noteWakeSaid(cid); }, 'the «notices wait» item'); return null; }"],
-    ['src/server/jobs-wiring.js', "      if (userTodos.isHeldUnread?.()) { userTodos.whenRead(() => { if (!(jm.wakeOwed(cid) || []).length) resolveWakeWaiting(cid); }, 'the «notices wait» item\\'s close'); return 0; }"],
+    ['src/server/jobs-wiring.js', "      if (userTodos.isHeldUnread?.()) { userTodos.whenRead(() => { if (!(jm.wakeOwed(cid) || []).length) resolveWakeWaiting(cid, closed); }, 'the «notices wait» item\\'s close'); return 0; }"],
     ['src/server/migrations.js', "      try { ut?.whenRead?.(() => { runLocalMigrations({ only: waiting }); }, 'the data migrations that waited for For you'); } catch { }"],
     ['src/server/migrations.js', "catch (e) { if (e && e.code === 'todos-unread') throw e; console.warn("],
     ['src/server/connection-engine.js', "  if (userTodos && typeof userTodos.whenRead === 'function') userTodos.whenRead(notSeen, \"the last run's sign-in cards\"); else notSeen();"],

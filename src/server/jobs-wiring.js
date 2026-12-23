@@ -196,11 +196,12 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
       for (const id of ids) { try { userTodos.setStatus(id, 'done', 'agent'); } catch (e) { log('[jobs] For-you resolve failed:', e.message); } }
       return ids.length;
     },
-    resolveWakeWaiting: function resolveWakeWaiting(cid) {
+    resolveWakeWaiting: function resolveWakeWaiting(cid, closed = null) {   // `closed`: what goes on once an item was closed (its notices moved: they wait on under another id)
       // B-44f3's law here too: For you held unread — the close runs AT THE READ, if nothing is owed a wake then
-      if (userTodos.isHeldUnread?.()) { userTodos.whenRead(() => { if (!(jm.wakeOwed(cid) || []).length) resolveWakeWaiting(cid); }, 'the «notices wait» item\'s close'); return 0; }
+      if (userTodos.isHeldUnread?.()) { userTodos.whenRead(() => { if (!(jm.wakeOwed(cid) || []).length) resolveWakeWaiting(cid, closed); }, 'the «notices wait» item\'s close'); return 0; }
       const ids = userTodos.idsWhere((i) => i.itemKey === `jobs-wake-waiting:${cid}` && i.status === 'open');
       for (const id of ids) { try { userTodos.setStatus(id, 'done', 'agent'); } catch (e) { log('[jobs] For-you resolve failed:', e.message); } }
+      if (ids.length && closed) closed();
       return ids.length;
     },
     // B-2566's remainder (主开发 r1147 / r1149): WHAT WAITS FOR A PAIRED MACHINE THAT CANNOT BE REACHED — ONE For-you item a machine
