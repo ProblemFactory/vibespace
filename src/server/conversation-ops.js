@@ -72,11 +72,12 @@ const boundNote = (session, by) => `[automation] session ${session} bound by ${b
 
 /** RENAME — the ws `rename-session` case's body, unchanged (it moved here so the automation door renames through it too). */
 function renameSession(deps, data) {
-  const { activeSessions, setCustomName, writeSessionMeta, readSessionMeta, broadcastActiveSessions, getSessionKey } = deps;
+  const { activeSessions, writeSessionMeta, readSessionMeta, broadcastActiveSessions, getSessionKey } = deps; let { setCustomName } = deps;
   const trimmedName = typeof data.name === 'string' ? data.name.trim() : '';
   let targetId = data.webuiId && activeSessions.has(data.webuiId) ? data.webuiId : null;
   if (!targetId) {
     for (const [sessionId, session] of activeSessions) {
+      if (liveForkPending(session)) continue;   // row B-34bd: it shows its source's id: by it, the source is meant
       if (data.sessionKey && getSessionKey(session) === data.sessionKey) {
         targetId = sessionId;
         break;
@@ -94,6 +95,7 @@ function renameSession(deps, data) {
 
   if (trimmedName) session.name = trimmedName;
   if (trimmedName) { const owed = PICKS.handChange(session, { name: trimmedName }); if (owed) session._picks = owed; }   // 主开发 r15027: a rename before its own id is the name that lands
+  if (liveForkPending(session)) setCustomName = null;   // row B-34bd: the custom name is filed under the id it shows, its source's: the source would be renamed
   // lane peer-card-sender (③): an outside rename (an agent, a script) lands where the sidebar's own rename does —
   // user-state `customNames[<backend>:<id>]`, broadcast to every client — and the name is explicit (②)
   // r15159: a list that could not take it now: the name stays owed, as any hand change does (src/stated-picks.js)
@@ -253,7 +255,7 @@ function opsOver(getDeps) {
     if (!act || !target) return null;
     if (target.webuiId) { const s = act.get(target.webuiId); return s ? { id: target.webuiId, session: s } : null; }
     if (target.sessionKey && typeof D().getSessionKey === 'function') {
-      for (const [id, s] of act) { try { if (D().getSessionKey(s) === target.sessionKey) return { id, session: s }; } catch { } }
+      for (const [id, s] of act) { try { if (!liveForkPending(s) && D().getSessionKey(s) === target.sessionKey) return { id, session: s }; } catch { } }   // row B-34bd: never a waiting fork in its source's name
     }
     return null;
   }
@@ -266,8 +268,8 @@ function opsOver(getDeps) {
     const s = hit.session;
     let key = null;
     try { key = typeof D().getSessionKey === 'function' ? D().getSessionKey(s) || null : null; } catch { key = null; }
-    const conv = s.claudeSessionId || s.backendSessionId || null;
-    return { ok: true, sessionId: hit.id, name: s.name || null, cwd: s.cwd || null, mode: s.mode || null, backend: s.backend || 'claude', claudeSessionId: s.claudeSessionId || null, backendSessionId: s.backendSessionId || null, sessionKey: conv ? key : null, pending: !conv };
+    const conv = !liveForkPending(s) && (s.claudeSessionId || s.backendSessionId) || null;   // row B-34bd: a waiting fork's is still to come; the one it shows is its source's
+    return { ok: true, sessionId: hit.id, name: s.name || null, cwd: s.cwd || null, mode: s.mode || null, backend: s.backend || 'claude', claudeSessionId: conv && s.claudeSessionId || null, backendSessionId: conv && s.backendSessionId || null, sessionKey: conv ? key : null, pending: !conv };
   }
 
   /** THE HEADLESS CREATE: ws-create's handler against a sink socket. The FIRST `created` / `error` frame is the answer (the
@@ -674,7 +676,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
   // `savedModeOf(key)` = the permission mode a person saved for its next start, or null
   resumeLine = null, resumeFactsOf = () => null, listedRow = async () => ({ answered: true, row: null }), savedModeOf = () => null, isArchived = () => false, resumeRowOf = () => ({ resumeContinues: 'unread', headless: false }), rowDesktopOf = () => null, proposals = null, browsers = null } = {}) {
   const O = () => ops || sharedOps;
-  const idOf = (s) => (s && (s.backendSessionId || s.claudeSessionId)) || null;
+  const idOf = (s) => (s && !liveForkPending(s) && (s.backendSessionId || s.claudeSessionId)) || null;   // row B-34bd: a fork that waits for its first message shows its source's id: it has none, and by that id the source is meant
   const keyOf = (s) => { const cid = idOf(s); return cid ? `${(s && s.backend) || 'claude'}:${cid}` : null; };
   /** A target as the caller names it: a conversation id, a session key (`<backend>:<id>`) or a webui id. */
   function findSession(target) {
@@ -724,7 +726,9 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
   // lane lg-group-parents U3d: the ONE reader's ancestors; a read that throws (or answers no list) is null = UNREADABLE (its read, 2);
   // restack 416 (r311 (b)): the ancestors of no group are none — groups with NO reader wired are unknown (a forgotten wiring fails closed)
   const lineageOfIds = (ids) => { if (Array.isArray(ids) && !ids.length) return []; if (typeof lineageOf !== 'function') return null; try { const l = lineageOf(ids); return Array.isArray(l) ? l : null; } catch { return null; } };
-  const targetOf = (base, inh) => ({ ...base, inherited: Array.isArray(inh) ? inh : [], ...(Array.isArray(inh) ? {} : { groupsUnreadable: true }) });
+  // row B-34bd: a waiting fork has no id, so an exception that names its SOURCE is judged by `forkOf`: what the owner left out does not come in by a fork of it
+  const forkOf = (id) => { const s = id ? activeSessions.get(id) : null; return s && liveForkPending(s) ? { forkOf: s.backendSessionId || s.claudeSessionId } : {}; };
+  const targetOf = (base, inh) => ({ ...base, ...forkOf(base.webuiId), inherited: Array.isArray(inh) ? inh : [], ...(Array.isArray(inh) ? {} : { groupsUnreadable: true }) });
   /** The target, if the key reaches it → [s, id] | a named refusal. Its `noticeName` is the target's name for the owner's notice
    *  ONLY (B-119d): src/server/automation-engine.js reads it for that notice and never answers it, audits it or broadcasts it. */
   function reached(target, { caller, reach }) {
@@ -866,7 +870,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
         if (!self && v && v.code === 'groups_unreadable') heldOut++;   // a held refusal is SAID in the answer (beyondWhy), never a silent «beyond reach»
       }
       for (let i = 0; i < rows.length; i++) rows[i] = endedByFor(rows[i], ctx.keyId);   // who ended it, toward an agent (lane end-obeys-verdict: must 5)
-      const keys = new Set(rows.map((r) => r.key).filter(Boolean));
+      const keys = new Set(rows.map((r) => r.key || (r.id ? `webui:${r.id}` : null)).filter(Boolean));   // a waiting fork holds a browser by its live name
       // a browser's name passes the same belt (a profile's label may be another conversation's words — lane browsers-stop)
       const browsers = Array.isArray(snap.browsers) ? snap.browsers.filter((b) => !Array.isArray(b.holders) || !b.holders.length || b.holders.some((k) => keys.has(k))).map((b) => (b && b.name ? { ...b, name: beltRow({ name: b.name }).name } : b)) : null;
       return { ok: true, at: snap.at, machine: snap.machine, desktops: snap.desktops, ...(snap.desktopsWhy ? { desktopsWhy: snap.desktopsWhy } : {}), conversations: rows, browsers, ...(browsers ? {} : { browsersWhy: snap.browsersWhy || 'not collected' }), beyondReach: beyond, pass: snap.pass, ...(heldOut ? { groupsUnreadable: true, beyondWhy: `the Task Groups could not be read just now — ${heldOut} conversation(s) could not be judged against this key's reach and are not listed until they can be` } : {}) };
@@ -942,7 +946,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
     'conversations.propose': async (args, ctx) => {
       if (!proposals || typeof proposals.propose !== 'function') return { ok: false, code: 'not_ready', why: 'the proposal card is not wired yet' };
       // B-44f3 (its second read's should): For you held unread refuses the card BY NAME — its code reaches the agent (never «failed»)
-      try { return await proposals.propose({ targets: args.targets, why: args.why }, ctx); } catch (e) { if (e && e.code === 'todos-unread') return { ok: false, code: 'todos-unread', why: e.message }; throw e; }
+      try { return await proposals.propose({ targets: args.targets, why: args.why }, { ...ctx, reach: (t) => ctx.reach({ ...t, ...forkOf(t && t.webuiId) }) }); } catch (e) { if (e && e.code === 'todos-unread') return { ok: false, code: 'todos-unread', why: e.message }; throw e; }
     },
     // lane browsers-stop (majordomo piece 6): stop ONE running browser by its id, through the keeper's own stop (reason
     // `manager`: automatic for the kept tabs, never deliberate). ONE PURE verdict decides (src/browser-profiles.js stopVerdict):

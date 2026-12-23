@@ -3246,7 +3246,7 @@ class App {
         }
       }
       if (match) {
-        this.sidebar.highlightSession(match.sessionId);
+        this.sidebar.highlightSession(match.early?.fork ? `webui:${match.webuiId}` : match.sessionId);   // row B-34bd: a waiting fork's own card, never its source's
         return;
       }
     }

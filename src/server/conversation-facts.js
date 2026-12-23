@@ -20,6 +20,7 @@ const CF = require('../conversation-facts.js');
 const { WHY } = CF;
 // the output files' own times: lane hub-loop-stalls' age pass (src/server/loop-day-report.js outputTimes) — called, never copied
 const LDR = require('./loop-day-report.js');
+const { liveForkPending } = require('../claude-lock-capture.js');   // row B-34bd: a fork that waits for its first message shows its source's id
 
 const LINK_CONVERSATION = 'vibespace://conversation/';   // the design's grammar (piece 1): the row's key, exactly as listed
 const LINK_DESKTOP = 'vibespace://desktop/';
@@ -85,11 +86,12 @@ function create({
     else Object.assign(r, { background: null, backgroundWhy: WHY.terminalNone, timers: null, timersWhy: WHY.terminalNone, idleSince: null, idleSinceWhy: WHY.terminalNone });
     const held = call(heldOf, s, id);
     if (isCount(held)) r.heldPrompts = held; else { r.heldPrompts = null; r.heldPromptsWhy = WHY.noWrapper; }
-    const asks = key ? call(asksOf, key) : undefined;
-    if (Array.isArray(asks)) r.asks = asks.length; else { r.asks = null; r.asksWhy = key ? WHY.notCollected : 'the conversation has not reported its id yet'; }
+    const own = key || (liveForkPending(s) ? `webui:${id}` : null);   // what is kept by a waiting fork's name is its own (its questions, its jobs), never its source's
+    const asks = own ? call(asksOf, own) : undefined;
+    if (Array.isArray(asks)) r.asks = asks.length; else { r.asks = null; r.asksWhy = own ? WHY.notCollected : 'the conversation has not reported its id yet'; }
     const goal = call(goalOf, s, id); if (goal === 'active' || goal === 'none') r.goal = goal;
     const cont = call(continueOf, s, id); if (cont && typeof cont === 'object' && typeof cont.armed === 'boolean') r.continue = { armed: cont.armed, resetsAt: cont.resetsAt || null };
-    const jobs = key ? call(jobsOf, key) : undefined;
+    const jobs = own ? call(jobsOf, own) : undefined;
     if (jobs && isCount(jobs.running) && isCount(jobs.schedules)) r.jobs = { running: jobs.running, schedules: jobs.schedules, nextFireAt: jobs.nextFireAt || null, items: Array.isArray(jobs.items) ? jobs.items : null };
     else if (jobs && typeof jobs.why === 'string' && jobs.why) { r.jobs = null; r.jobsWhy = jobs.why; }
     const waiting = call(waitingOf, s, id); if (waiting && typeof waiting === 'object') r.waiting = waiting;
@@ -194,7 +196,7 @@ function sourcesFrom({ hosts = null, getJobs = () => null, userTodos = null, per
   // the person's grant «may wake its conversation» on one job or schedule (the owner's rule, 2026-11-17 — piece 7 owns the field):
   // true | false | null (unknown). Until piece 7 names it, every grant reads unknown — the safe side (unknown refuses).
   wakeGrantOf = () => null } = {}) {
-  const idOf = (s) => (s && (s.backendSessionId || s.claudeSessionId)) || null;
+  const idOf = (s) => (s && !liveForkPending(s) && (s.backendSessionId || s.claudeSessionId)) || null;   // row B-34bd: a waiting fork's row says it has no id yet, never its source's
   const memo = (ms, build) => { let at = 0, v = null; return () => { const t = Date.now(); if (!v || t - at > ms) { v = build(); at = t; } return v; }; };
   // jobs by the OWNER conversation (its bare id). OWNED = every job whose next run can happen without a person (主开发's must 4,
   // narrowed in round 2): a run left UNVERIFIED after a restart (owned, its grant unknown); one sitting DOWN while it is WANTED
@@ -271,7 +273,7 @@ function sourcesFrom({ hosts = null, getJobs = () => null, userTodos = null, per
     goalOf: (s) => { if (!s) return undefined; if (!s._goal) return 'none'; const st = String(s._goalStatus || '').toLowerCase(); return st === 'complete' ? 'none' : st ? 'active' : undefined; },
     continueOf: (s, id) => { const ar = autoResume(); if (!ar || typeof ar.statusFor !== 'function') return undefined; const st = ar.statusFor(id); return st ? { armed: !!st.armed, resetsAt: st.resetsAt || null } : undefined; },
     jobsOf: (key) => { const by = jobsIndex(); if (!by) return undefined; if (by.held) return { why: 'the job records cannot be read right now — which jobs are running is unknown' }; /* B-f276 (r3230's table): jobs.json held, never «0 jobs» */ if (by.ownerless) return { why: `${by.ownerless} job${by.ownerless === 1 ? '' : 's'} recovered from the store with no owner — whose they are is unknown` }; return by.get(cidOfKey(key)) || { running: 0, schedules: 0, nextFireAt: null, items: [] }; },
-    handoverOf: (s) => { const cid = idOf(s); const sv = stashView(), dv = deliver(); if (!cid || !sv || typeof sv.inFlight !== 'function') return undefined; return !!(sv.inFlight(cid) || (dv && typeof dv.handoverArmed === 'function' && dv.handoverArmed(cid))); },
+    handoverOf: (s) => { if (liveForkPending(s)) return false; /* a hand-over goes by a conversation's id: a waiting fork has none */ const cid = idOf(s); const sv = stashView(), dv = deliver(); if (!cid || !sv || typeof sv.inFlight !== 'function') return undefined; return !!(sv.inFlight(cid) || (dv && typeof dv.handoverArmed === 'function' && dv.handoverArmed(cid))); },
     browserOf: (s, id) => {
       const k = keeper(); if (!k || typeof k.inputSummaryFor !== 'function') return { known: false, why: WHY.notCollected };
       const bk = s && s._browserKey; if (!bk) return null;
@@ -287,7 +289,7 @@ function sourcesFrom({ hosts = null, getJobs = () => null, userTodos = null, per
       const k = keeper(); if (!k || typeof k.stopRows !== 'function') return { why: WHY.notCollected };
       let rows = null; try { rows = k.stopRows(); } catch (e) { if (e && e.code === 'store_unread') return { why: String(e.message) }; rows = null; }   // piece 6 meets the hold laws: unknown BY NAME while the registry is unread, never «none»
       if (!Array.isArray(rows)) return { why: 'the browser keeper did not answer' };
-      const keyOfSid = (sid) => { const s = sid && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(sid) : null; const cid = idOf(s); return cid ? `${s.backend || 'claude'}:${cid}` : null; };
+      const keyOfSid = (sid) => { const s = sid && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(sid) : null; const cid = idOf(s); return cid ? `${s.backend || 'claude'}:${cid}` : liveForkPending(s) ? `webui:${sid}` : null; };
       return rows.map((r) => ({ id: r.id, kind: r.kind, ...(r.machine ? { machine: String(r.machine) } : {}), name: r.name || null, running: true, memBytes: Number.isFinite(r.memBytes) ? r.memBytes : null, lastCommandAt: Number.isFinite(r.lastCommandAt) ? r.lastCommandAt : null,
         holders: (Array.isArray(r.holders) ? r.holders : []).map((h) => keyOfSid(h && h.sessionId) || 'a conversation not running here') }));
     },

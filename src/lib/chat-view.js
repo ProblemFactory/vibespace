@@ -6679,7 +6679,8 @@ class ChatView {
     const ids = this._getSessionIds();
     const backendSessionId = ids.backendSessionId || this.winInfo?._openSpec?.backendSessionId;
     const cwd = ids.cwd || this.winInfo?._openSpec?.cwd || '';
-    if (!backendSessionId || !cwd) { showToast(t('Session id not known yet — try again after the first reply'), { type: 'error' }); return; }
+    if (!backendSessionId || !cwd || this.app._isWaitingFork?.(this.sessionId)) { showToast(t('Session id not known yet — try again after the first reply'), { type: 'error' }); return; }   // row B-34bd: a waiting fork shows its source's
+    if (this.app._forkHolds?.({ backend: ids.backend, id: backendSessionId, hostId: ids.host, except: this.sessionId })) return;
     this._persistSessionConfig({ permission: mode });
     const backend = ids.backend || 'claude';
     const name = this.app.sidebar?.getCustomName?.({ backend, backendSessionId }) || this.winInfo?.name || t('Session');
@@ -9549,12 +9550,21 @@ class ChatView {
     setTimeout(go, 15000); // a lost exited must not strand the re-send
   }
 
+  /** row B-34bd: asked before the program is ended and the waiting message is taken: a fork that waits for its first message has no id to be resumed by
+   *  (its source's is shown), and a conversation whose fork waits is not resumed. Said; the message stays */
+  _resendHeld() {
+    if (this.app?._isWaitingFork?.(this.sessionId)) { showToast(t('Session id not known yet — try again after the first reply'), { type: 'error' }); return true; }
+    const ids = this._getSessionIds();
+    return !!this.app?._forkHolds?.({ backend: ids.backend || 'claude', id: ids.backendSessionId || this.winInfo?.backendSessionId || null, hostId: ids.host, except: this.sessionId });
+  }
+
   // ONE press: resume this conversation with the waiting message as its first
   // message (createSession's initialMessage, forwarded through resumeSession).
   // lane signin-card-real-screen: a LIVE wall's CLI is stopped first (resuming beside it = two writers).
   _resendWaiting(at) {   // B-c87d r671: `at` = the start of the press that asked (a sign-in landing presses nothing: unhanded)
     if (at === undefined) at = this.app?._openStartNow?.();
     if (this._endedFork || this._forkHold) return;   // r13471 / r13614 L2
+    if (this._resendHeld()) return;
     if (this._signinLive) { this._signinLive = false; this._afterLiveCli(() => { if (!this._disposed) this._resendWaiting(at); }); return; } // after the wait: a disposed view never acts (r3 N4)
     const ids = this._getSessionIds();
     const backend = ids.backend || 'claude';

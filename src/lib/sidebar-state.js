@@ -489,7 +489,7 @@ export function installSidebarState(SidebarClass) {
   // that folder too (previously only then-existing sessions were archived, so
   // new ones popped back and the archive looked like it didn't stick).
   proto.isArchived = function(sessionOrKey) {
-    if (this._stateSetHas(this._archivedIds, sessionOrKey)) return true;
+    if (!sessionOrKey?.early?.fork && this._stateSetHas(this._archivedIds, sessionOrKey)) return true;   // row B-34bd: an archived source does not hide its waiting fork
     return this._isFolderArchived(sessionOrKey);
   };
 

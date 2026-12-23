@@ -4786,7 +4786,7 @@ const terminalPayingWords = () => [   // lazy: create()'s i18nKey marker is decl
   i18nKey('Open it to move it: once its terminal window is open in a page (Go to this session, on this item), the pool moves it at its next pass, within half a minute; if it must wait, its window says why. Or press Move now… here to see where first. Until then it bills paid overage on {member}. It closes when it moves, ends, leaves its pool, {member} stops billing overage, or these words stop holding.'),
   i18nKey('It stays on {member} until you move it: no pass of its pool moves it while it runs. Press Move now… here to see where first, or open it (Go to this session, on this item), end it and resume it: its account chip\'s choice applies then. Until then it bills paid overage on {member}. It closes when it moves, ends, leaves its pool, {member} stops billing overage, or these words stop holding.'),
 ];   // [the item's line, its detail for kind 'pass', its detail for kind 'person']
-const terminalItemKeyOf = (s, sid) => { const bsid = s && (s.backendSessionId || s.claudeSessionId); return bsid ? `${(s && s.backend) || 'claude'}:${bsid}` : `webui:${sid}`; };   // the key holdTodo files under (one key a conversation)
+const terminalItemKeyOf = (s, sid) => { const bsid = s && !require('../claude-lock-capture.js').liveForkPending(s) && (s.backendSessionId || s.claudeSessionId); return bsid ? `${(s && s.backend) || 'claude'}:${bsid}` : `webui:${sid}`; };   // the key holdTodo files under (one key a conversation)
 const memberPaysOverage = (id) => { try { const p = overageInUseIds([{ id }]); return !!(p && p.has(id)); } catch { return false; } };   // the ranking's own reader (the walk's paying set): no read of its own
 const terminalKindOf = (poolId, sid) => { try { const a = accounts.get(poolId); return a && a.type === 'pooled' && a.auto && hasOwnPoolLink(poolId, sid) ? 'pass' : 'person'; } catch { return 'person'; } };
 const _terminalPayingWarned = new Set();   // `${key}|${itemKey}` a failed filing was said under (once an episode)
@@ -4890,6 +4890,8 @@ function terminalMovePlan(key, now = Date.now()) {
   const base = { poolId, poolName: pool.name || poolId, sid, title: convName(s, sid), member: member || null, memberName: member ? nameOf(member) : null, turnSeen: false };
   if (!member) return { ok: false, code: 'nobody', status: 409, ...base };   // nobody is never anybody
   if (!(s.claudeSessionId || s.backendSessionId)) return { ok: false, code: 'no-id', status: 409, ...base };   // r9719 (c): no resume id, nothing a restart could resume
+  const fork = require('../claude-lock-capture.js').forkWaitingOn(activeSessions, s.claudeSessionId || s.backendSessionId, sid);
+  if (fork) return { ok: false, code: 'fork-waits', status: 409, ...base, fork: fork.name || '' };   // row B-34bd: said before a move is offered
   if (!memberPaysOverage(member)) return { ok: false, code: 'not-paying', status: 409, ...base };
   const w = _terminalWanted.get(sid);
   if (w && w.poolId === poolId && w.cross) return { ok: false, code: 'cross-move', status: 409, ...base };   // a provider change: its own ask carries it
@@ -4923,7 +4925,7 @@ function pressTerminalMove(key, { expectTo = null, expectPays, pressed = null } 
     return { ...p, ok: true, restart: JSON.parse(msg) };
   }
   const at = Number(s._heldRestartAskedAt) || 0, w = (out && out.waits[0]) || { why: 'in-flight', until: at ? at + HELD_RESTART_GAP_MS : 0 };   // r9776 (6): its time, when known
-  return { ...p, ok: false, code: w.why, status: 409, ...(w.limits ? { retryAfter: w.retryAfter, limits: w.limits } : {}), ...(w.why === 'in-flight' ? { until: Number(w.until) || 0 } : {}) };
+  return { ...p, ok: false, code: w.why, status: 409, ...(w.limits ? { retryAfter: w.retryAfter, limits: w.limits } : {}), ...(w.why === 'in-flight' ? { until: Number(w.until) || 0 } : {}), ...(w.why === 'fork-waits' ? { fork: w.fork } : {}) };
 }
 function restartRoadNow() { try { return getRestartRoad(); } catch { return null; } }
 /** (r5961 (c)) THE RESUME LANDS WHERE IT WAS JUDGED AND CHARGED: its member is left in the carry the resume's own chooser reads
@@ -4955,6 +4957,10 @@ function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, t
     if (!s) continue;
     if (!t.backendSessionId) { out.waits.push({ serverId: t.serverId, why: 'no-id' }); console.log(`[pool] restart ${poolId}/${t.serverId}: no conversation id to resume it by — nothing asked`); continue; }
     const landsOn = t.to || linkMemberOf(s);   // WHERE IT LANDS: the move's own target (a fallback provider's member too), else its link's member now
+    // row B-34bd: A FORK THAT WAITS FOR ITS FIRST MESSAGE shows its source's id: it has none to be resumed by, and its source is not started
+    // beside it (resume-fork-waits). Asked before the page's road and the hub's part: nothing asked, ended or counted (no line of its own is said: 'waitsFork' has none)
+    { const FK = require('../claude-lock-capture.js'); if (FK.liveForkPending(s)) { out.waits.push({ serverId: t.serverId, why: 'no-id' }); console.log(`[pool] restart ${poolId}/${t.serverId}: a fork that waits for its first message has no conversation id of its own yet — nothing asked`); continue; }
+      const f = FK.forkWaitingOn(activeSessions, t.backendSessionId, t.serverId); if (f) { out.waits.push({ serverId: t.serverId, why: 'fork-waits', fork: f.name || '' }); restartWait(poolId, t, s, 'waitsFork', 'fork-waits'); if (landsOn && !openPageOf(s) && !isPress(pressed) && hubRoadWhyNot(restartRoadNow(), s, t.host) === 'terminal') terminalPayingItem(poolId, t, s); continue; } }   // …and a terminal one no page has open is told For you while it pays, as below
     // r6742 (1) — WHEN NOTHING LANDS, NOTHING IS ASKED, NOTHING IS ENDED, NOTHING IS COUNTED: a wait by name BEFORE the guard, on both roads
     // (the hub's road reads its member again at its place: hubStart). A process still HELD on a member that exists (its stamp) while its
     // link is gone would answer the guard through that held member — the guard could allow, and the restart would end the person's live
@@ -5012,6 +5018,8 @@ async function hubStart(poolId, t, road, identity) {
   const s = activeSessions.get(t.serverId);
   if (!s) { waited('gone'); return { ok: false, why: 'it ended (or a page restarted it) before its place came' }; }
   if (t.backendSessionId && [...activeSessions].some(([id, x]) => id !== t.serverId && x && require('../claude-lock-capture.js').addressableId(x) === t.backendSessionId)) { waited('a page restarted it'); return { ok: false, why: 'a page restarted it before its place came' }; }   // the conversation's ONE addressing reader
+  // row B-34bd: a fork of it that waits for its first message came while this place waited (sendColdRestart asks the same): nothing is ended
+  if (require('../claude-lock-capture.js').forkWaitingOn(activeSessions, t.backendSessionId, t.serverId)) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsFork', 'fork-waits'); waited('fork-waits'); return { ok: false, why: 'a fork of it waits for its first message' }; }
   if (t.backendSessionId && require('../claude-lock-capture.js').addressableId(s) !== t.backendSessionId) { waited('its window holds another conversation'); return { ok: false, why: 'its window now holds another conversation (a clear or a fork)' }; }   // (r5961 (a)) never the person's CURRENT conversation
   const landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (linkMemberOf(s) || t.to);   // a move that hands a go (r6083 (e)) or a model keeps its own target; else the pool's choice of THIS moment
   // (r5961 (c)) it LANDS where it is judged and charged: a member the pool no longer lists (nor its fallback) is caught here — nothing done
@@ -5077,10 +5085,13 @@ async function hubStart(poolId, t, road, identity) {
 }
 /** The MANUAL routes (pool target / member narrowing) answer `affected` to the
  *  client that asked, which restarts them itself: the same rule — a conversation
- *  already being restarted is left out — and the ones handed over are stamped. */
+ *  already being restarted is left out — and the ones handed over are stamped.
+ *  row B-34bd: a fork that waits for its first message is left out (it has no id to be resumed by). Its source is handed over and NOT stamped:
+ *  the page refuses it by the fork's name and ends nothing, and the pool may ask again at its next pass. */
 function claimColdRestarts(affected, now = Date.now()) {
-  const fresh = (Array.isArray(affected) ? affected : []).filter((t) => !restartInFlight(activeSessions.get(t.serverId), now));
-  for (const t of fresh) { const s3 = activeSessions.get(t.serverId); if (s3) s3._heldRestartAskedAt = now; }
+  const FK = require('../claude-lock-capture.js');
+  const fresh = (Array.isArray(affected) ? affected : []).filter((t) => !restartInFlight(activeSessions.get(t.serverId), now) && !FK.liveForkPending(activeSessions.get(t.serverId)));
+  for (const t of fresh) { const s3 = activeSessions.get(t.serverId); if (s3 && !FK.forkWaitingOn(activeSessions, t.backendSessionId, t.serverId)) s3._heldRestartAskedAt = now; }
   return fresh;
 }
 

@@ -138,7 +138,7 @@ export function installSessionPalette(app) {
       // = local + live-remote, never remote STOPPED sessions — real report). Pull
       // whatever's already discovered per host, deduped against live ids.
       const liveIds = new Set();
-      for (const s of local) if (s.status === 'live') { const id = s.backendSessionId || s.claudeSessionId; if (id) liveIds.add(id); }
+      for (const s of local) if (s.status === 'live' && !s.early?.fork) { const id = s.backendSessionId || s.claudeSessionId; if (id) liveIds.add(id); }
       const remote = [];
       const rmap = app.sidebar?._wbRemoteHosts;
       if (rmap) for (const [hostId, st] of rmap) for (const s of (st?.sessions || [])) {

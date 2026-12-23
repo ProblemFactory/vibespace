@@ -913,7 +913,7 @@ export class DesktopManager {
   threadLetGo(sid, cid) {
     if (!sid || !cid) return false;
     const s = (this.app.sidebar?._webuiSessions || []).find((x) => x && String(x.id) === String(sid));
-    return !!s && letItGo(s, cid);
+    return !!s && (!!s.early?.fork || letItGo(s, cid));   // row B-34bd: a fork that waits for its first message shows its source's id and never ran it
   }
 
   /** THE ROW A RESUME RE-OPENS (lane phone-resume-keeps-layout, LAW 1 — userW 2026-11-05: after a hub restart his PHONE accepted «Resume

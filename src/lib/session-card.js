@@ -155,7 +155,7 @@ export function registerSessionCardMenu() {
   registerCommand({ id: 'session.properties', title: () => tr('Properties…'), run: (c) => c.app.openSessionProps(c.s) });
   // unit what-it-may-use (the owner, 2026-11-17): ONE command opens Properties at «What it may use» — every door, by what
   registerCommand({ id: 'session.mayUse', title: () => tr('What it may use…'), run: (c) => c.app.openSessionProps(c.s, { section: 'may-use' }) });
-  registerCommand({ id: 'session.locate', title: () => tr('Locate in sidebar'), run: (c) => c.app.locateSessionInSidebar(c.s.sessionId) });
+  registerCommand({ id: 'session.locate', title: () => tr('Locate in sidebar'), run: (c) => c.app.locateSessionInSidebar(c.s.early?.fork ? `webui:${c.s.webuiId}` : c.s.sessionId) });   // row B-34bd: a waiting fork by its own name: it shows its source's id
   registerCommand({
     id: 'session.terminate', title: () => tr('Terminate'),
     run: async (c) => {
@@ -291,6 +291,7 @@ function heldAccountOfRow(app, s) {
 export function renderSessionCard(s, { state, app, settings, expandedCardId, onExpandToggle, onRename, showCwd }) {
   const card = document.createElement('div'); card.className = 'session-item-card';
   card._sessionId = s.sessionId; // Store for highlight lookup
+  card._forkName = s.early?.fork ? `webui:${s.webuiId}` : null;   // row B-34bd: what Locate looks for on a waiting fork's card
   card._webuiId = s.webuiId || null; // the live session's id — the sidebar patches the "N waiting" hint in place by it
   card.draggable = true;
   card.addEventListener('dragstart', (e) => {

@@ -316,7 +316,7 @@ export function installSidebarWorkbench(Sidebar) {
       // ids are UUIDs (collision-free) so matching on id alone is safe.
       const liveIds = new Set();
       for (const x of this._allSessions || []) {
-        if (x.status !== 'live') continue;
+        if (x.status !== 'live' || x.early?.fork) continue;   // row B-34bd: a waiting fork shows its source's id
         const id = x.backendSessionId || x.claudeSessionId; if (id) liveIds.add(id);
       }
       let list = liveIds.size ? sessions.filter(s => !liveIds.has(s.sessionId)) : sessions;
@@ -351,7 +351,7 @@ export function installSidebarWorkbench(Sidebar) {
       const hosts = this._hostsData?.hosts || [];
       if (!hosts.length) return;
       const liveIds = new Set();
-      for (const x of this._allSessions || []) if (x.status === 'live') { const id = x.backendSessionId || x.claudeSessionId; if (id) liveIds.add(id); }
+      for (const x of this._allSessions || []) if (x.status === 'live' && !x.early?.fork) { const id = x.backendSessionId || x.claudeSessionId; if (id) liveIds.add(id); }
       let headDone = false;
       const ensureHead = () => {
         if (headDone) return;
@@ -656,7 +656,7 @@ export function installSidebarWorkbench(Sidebar) {
      *  rewritten (the next load shows their choice). The regular class's one column loads its next page (its sentinel scrolled).
      *  → 'render' (zone state changed: draw, then look again) | 'scrolled' (the column asked for its next page) | false. */
     _openZoneOf(sessionId) {
-      const s = (this._allSessions || []).find((x) => x.sessionId === sessionId);
+      const s = (this._allSessions || []).find((x) => (x.early?.fork ? `webui:${x.webuiId}` : x.sessionId) === sessionId);   // as sidebar _locateFacts
       if (!s) return false;
       if (this._columnListWanted?.()) { const sen = this.listEl?.querySelector('.col-sentinel'); if (!sen) return false; sen.scrollIntoView({ block: 'end' }); return 'scrolled'; }
       const isLive = (x) => x.status === 'live' || x.status === 'tmux' || x.status === 'external' || x.status === 'remote-running';

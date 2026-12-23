@@ -578,7 +578,7 @@ function registerWsHandler(wss, ctx) {
     const requestedKillId = data.sessionId;
     if (!activeSessions.has(data.sessionId) && data.backendSessionId) {
       for (const [eid, es] of activeSessions) {
-        if ((es.claudeSessionId || es.backendSessionId) === data.backendSessionId) { ConversationOps.noteRun(activeSessions, requestedKillId, es); data.sessionId = eid; break; }   // r15131: the restart that follows names the id it holds — what this run has, noted under it too
+        if (addressableId(es) === data.backendSessionId) { ConversationOps.noteRun(activeSessions, requestedKillId, es); data.sessionId = eid; break; }   // r15131: the restart that follows names the id it holds — what this run has, noted under it too   // row B-34bd: never a fork that waits: it shows its source's id
       }
     }
     // B-318f (主开发 r8919 / r8920): ONE END A CONVERSATION. A kill that finds a local dtach conversation's end under way JOINS it: it waits

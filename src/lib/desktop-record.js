@@ -295,9 +295,9 @@ function liveSessionOf(w, live) {
   const list = listOf(live), spec = w.openSpec && typeof w.openSpec === 'object' ? w.openSpec : {};
   const backend = w.backend || spec.backend || 'claude', cid = conversationOf(w);
   const find = (f) => list.find((s) => s && typeof s === 'object' && f(s)) || null;
-  const own = cid ? sessionOf(w) : null, kept = own ? find((s) => String(s.id) === own && letItGo(s, cid)) : null;
+  const own = cid ? sessionOf(w) : null, forked = (s) => !!(s.early && s.early.fork), kept = own ? find((s) => String(s.id) === own && (forked(s) || letItGo(s, cid))) : null;   // row B-34bd: a waiting fork shows its source's id: its own window is its, no other's
   if (kept) return kept;
-  return (cid && cid !== w.serverSessionId && find((s) => (s.backend || 'claude') === backend && (s.backendSessionId || s.claudeSessionId) === cid))
+  return (cid && cid !== w.serverSessionId && find((s) => !forked(s) && (s.backend || 'claude') === backend && (s.backendSessionId || s.claudeSessionId) === cid))
     || (w.serverSessionId && find((s) => s.id === w.serverSessionId))
     || (spec.action === 'attachSession' && spec.serverId && find((s) => s.id === spec.serverId))
     || null;

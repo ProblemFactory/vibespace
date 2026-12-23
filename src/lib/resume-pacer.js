@@ -63,6 +63,7 @@ export function resumeAndWait(app, d, extra = {}) {
     } catch (e) { end('threw', { error: (e && e.message) || String(e) }); return; }
     const row = r && r.row ? r.row : null;
     if (r && r.checking) { end('checking', null, row); return; }   // B-f64b cure 2: held by the backstop — not resumed, and named
+    if (r && r.forkHolds) { end('refused', { error: r.forkHolds }, null); return; }   // row B-34bd: a fork of it waits for its first message: not resumed, and named
     // a create in flight is the pending resume of THIS conversation (createSession's _resumeWins) — and not one we joined
     const sent = !(r && r.pending) && !!(app._pendingResumeWin && app._pendingResumeWin(backend, cid));
     if (!sent) end('none', null, row);

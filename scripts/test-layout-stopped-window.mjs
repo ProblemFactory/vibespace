@@ -1928,7 +1928,7 @@ await section('§A4 (主开发 r15104 (b)): A THREAD A TERMINAL LET GO IS NO NAM
   // r15130 (2): THE rule, not the bare list — a thread the terminal runs AGAIN is its own (its list still holds it). The restore row falls
   // back to the session's own id, so it names the thread by either; the replay has the rule's answer alone (manager threadLetGo): the red is there
   const again = { ...term, backendSessionId: A }, MGR = 'src/lib/desktop-manager.js';
-  const DmL = (await import(pathToFileURL(MUT.write(MGR, anchored(read(MGR), 'return !!s && letItGo(s, cid);', 'return !!s && (s.letGo || []).includes(cid);', 'manager-bare-list'), 'manager-bare-list', { esm: true })).href)).DesktopManager;
+  const DmL = (await import(pathToFileURL(MUT.write(MGR, anchored(read(MGR), '!!s.early?.fork || letItGo(s, cid)', '!!s.early?.fork || (s.letGo || []).includes(cid)', 'manager-bare-list'), 'manager-bare-list', { esm: true })).href)).DesktopManager;
   ok(gateOf(DR.letItGo(term, A) && !DR.letItGo(again, A)) && back(rowT, DR, [again]) === J([[S, KEPT, A]]) && replay(acts.attachSession, [again]) === J([[S, KEPT, A]]) && verdictOf(replay(acts.attachSession, [again], DmL) === J([[S, NAMES[4], null]])),
     '§A4 THE RESTORE and THE REPLAY over a terminal that runs the old thread AGAIN name that thread; RED (the bare list asked, not the rule): the replay\'s window names none', { restore: back(rowT, DR, [again]), replay: replay(acts.attachSession, [again]), red: replay(acts.attachSession, [again], DmL) });
 

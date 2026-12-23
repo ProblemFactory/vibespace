@@ -370,6 +370,13 @@ function addressableId(session) {
   const cid = session.claudeSessionId || session.backendSessionId || null;
   return cid && !liveForkPending(session) ? cid : null;
 }
+/** A FORK OF CONVERSATION `cid` THAT WAITS FOR ITS FIRST MESSAGE (row B-34bd): it shows that id until then, and the hub starts nothing of
+ *  that conversation beside it (`resume-fork-waits`, src/ws-create.js). Whoever ends a session to start it again asks this BEFORE the end.
+ *  `but` = the session that is to end. → that fork's session, or null */
+function forkWaitingOn(sessions, cid, but = null) {
+  if (cid) for (const [id, s] of sessions || []) if (id !== but && liveForkPending(s) && [s.claudeSessionId, s.backendSessionId].includes(cid)) return s;
+  return null;
+}
 
 /** THE NAME A LIVE CONVERSATION HAS IN A TASK GROUP'S LIST (row B-34bd): `<program>:<its own id>` (`keyOf`: server.js sessionStatusKey), or
  *  `webui:<id>` while it has none — a fork that still carries its source's id has none: a press on it is a press on the fork. */
@@ -389,6 +396,6 @@ function ownsItsId(meta) {
 
 module.exports = {
   lockCaptureWanted, claimedLockIds, pickClaudeLock, wrapperDepthOf, readClaudeLocks, wrapperPidOf,
-  lockWrittenByItsPid, captureLockId, forkResumedParent, captureForkProof, captureDelay, armLockCapture, adoptCapturedId, restoredForkPending, liveForkPending, addressableId, memberNameOf, ownsItsId,
+  lockWrittenByItsPid, captureLockId, forkResumedParent, captureForkProof, captureDelay, armLockCapture, adoptCapturedId, restoredForkPending, liveForkPending, addressableId, forkWaitingOn, memberNameOf, ownsItsId,
   forkSourceOf, restoredForkSource,
 };

@@ -556,7 +556,7 @@ class Sidebar {
     if (mayScroll) this._openFolderOf(sessionId);
 
     for (const card of this.listEl.querySelectorAll('.session-item-card')) {
-      if (card._sessionId === sessionId) {
+      if ((card._forkName || card._sessionId) === sessionId) {
         card.classList.add('highlighted');
         if (isNew) requestAnimationFrame(() => card.classList.add('highlight-flash'));
         if (mayScroll) {
@@ -575,7 +575,7 @@ class Sidebar {
     for (const group of this.listEl.querySelectorAll('.folder-group')) {
       const sessionsDiv = group.querySelector('.folder-sessions');
       const items = sessionsDiv?._lazyItems;
-      if (!items || !items.some(s => s.sessionId === sessionId)) continue;
+      if (!items || !items.some(s => (s.early?.fork ? `webui:${s.webuiId}` : s.sessionId) === sessionId)) continue;
       if (group.classList.contains('collapsed')) {
         group.classList.remove('collapsed');
         const key = group._collapseKey;
@@ -602,7 +602,7 @@ class Sidebar {
   /** THE LOCATE FACTS (lane think-tools-phone, 主开发 2026-11-17): the sessions list's own facts about ONE conversation, for the PURE
    *  verdict (src/locate-verdict.js) — built by the SAME builder the list filters every row with (B-b842: `_listRowFacts`). */
   _locateFacts(sessionId) {
-    const s = (this._allSessions || []).find((x) => x.sessionId === sessionId);
+    const s = (this._allSessions || []).find((x) => (x.early?.fork ? `webui:${x.webuiId}` : x.sessionId) === sessionId);   // row B-34bd: two rows show one id: by it the source, a waiting fork by its own name
     if (!s) return { present: false };
     return this._listRowFacts(s, this._listFilterCtx((document.getElementById('session-filter')?.value || '').toLowerCase()));
   }

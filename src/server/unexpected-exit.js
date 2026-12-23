@@ -92,7 +92,7 @@ function file(entry, outcome) {
 /** A live session other than the dead one carries the conversation again. */
 function liveCarrier(entry) {
   for (const [sid, s] of deps.activeSessions || []) {
-    if (sid !== entry.deadId && s && (s.claudeSessionId || s.backendSessionId) === entry.cid) return sid;
+    if (sid !== entry.deadId && addressableId(s) === entry.cid) return sid;   // row B-34bd: never its waiting fork, which shows its id: For you said it was started again
   }
   return null;
 }
