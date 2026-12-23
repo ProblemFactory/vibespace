@@ -60,6 +60,7 @@ const DEFAULT_FACTS = Object.freeze({ pidAlive: true, spend: 'ok', postOutcome: 
  *  - charge: the park charged ONE turn: its own post landed, or its FIRST try that went and got no verdict (it may have run: `counted`, the hold spent —
  *    the frame that lands later is authorized afresh and charged by itself: two possible turns, two units, 主开发 r16356)   - persist: the stored fields changed and were written */
 function parkStep(entry, event, facts = {}) {
+  const boundSay = (counted, n) => `${counted ? 'the message was not confirmed' : 'the agent did not accept the message'} in ${n} attempts`;   // the engine's words at the bound (conversation-deliver.js boundWords): a try with no verdict leaves nobody to say what the agent did
   if (!entry || !STATES.includes(entry.s)) throw new Error('parkStep: unknown state ' + (entry && entry.s));
   if (!EVENTS.includes(event)) throw new Error('parkStep: unknown event ' + event);
   const f = { ...DEFAULT_FACTS, ...facts };
@@ -125,7 +126,7 @@ function parkStep(entry, event, facts = {}) {
       const money = first ? { charge: true } : {}, kept = first ? { counted: true, holds: false } : {};
       if (!f.pidAlive) return out({ ...money, leave: 'stash', entry: { attempts, mid: false, ...kept, holds: false }, say: `${id} falls to the stash after ${attempts} attempts — not-running` });
       const st = stepOf(attempts);
-      if (now + st - e.firstAt > MAX_MS || attempts >= MAX_ATTEMPTS) return out({ ...money, leave: 'expired', entry: { attempts, mid: false, ...kept, holds: false }, say: `${id} falls to the stash after ${attempts} attempts — not-reachable: the agent did not accept the message (expired)` });
+      if (now + st - e.firstAt > MAX_MS || attempts >= MAX_ATTEMPTS) return out({ ...money, leave: 'expired', entry: { attempts, mid: false, ...kept, holds: false }, say: `${id} falls to the stash after ${attempts} attempts — not-reachable: ${boundSay(e.counted || first, attempts)} (expired)` });
       return out({ ...money, entry: { s: e.cleared ? 'cleared' : 'waiting', attempts, nextAt: now + st, mid: false, ...kept }, say: `${id} retry failed (attempt ${attempts})` });   // the hold stays on the entry until its TTL, unless this try spent it
     };
     const refusedFinal = () => e.s === 'claimed' ? out({ entry: { s: e.cleared ? 'cleared' : 'waiting' } }) : out({ leave: 'stash', entry: { attempts: e.attempts + 1, mid: false, holds: false }, say: `${id} falls to the stash — not-running: the socket is not served` });
@@ -152,7 +153,7 @@ function parkStep(entry, event, facts = {}) {
     if (event === 'spend-refused') { spend = 'refused'; hold = false; }
     const ageMin = Math.round((now - e.firstAt) / 60000);
     if (now - e.firstAt > MAX_MS) return out({ now, leave: 'expired', entry: { attempts, holds: false }, say: `${id} falls to the stash after ${attempts} attempt${attempts === 1 ? '' : 's'} — not-reachable: the retry schedule's 60 min bound passed ${ageMin} min after the first miss (expired)` });
-    if (attempts >= MAX_ATTEMPTS) return out({ now, leave: 'expired', entry: { attempts, holds: false }, say: `${id} falls to the stash after ${attempts} attempts — not-reachable: the agent did not accept the message in ${attempts} attempts (the schedule's ${MAX_ATTEMPTS}-attempt bound) (expired)` });
+    if (attempts >= MAX_ATTEMPTS) return out({ now, leave: 'expired', entry: { attempts, holds: false }, say: `${id} falls to the stash after ${attempts} attempts — not-reachable: ${boundSay(e.counted, attempts)} (the schedule's ${MAX_ATTEMPTS}-attempt bound) (expired)` });
     if (!pidAlive) return out({ now, leave: 'stash', entry: { attempts, holds: false }, say: `${id} falls to the stash after ${attempts} attempt${attempts === 1 ? '' : 's'} — not-running: the conversation is no longer running` });
     if (e.lastPostAt != null && now - e.lastPostAt < FLOOR_MS) return out({ now, entry: { attempts, nextAt: e.lastPostAt + FLOOR_MS } });   // the floor: rescheduled, nothing said
     const holdValid = hold && now - e.holdAt <= HOLD_TTL_MS;

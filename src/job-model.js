@@ -1225,8 +1225,8 @@ const NOTIF_TAIL = Object.freeze({
 // while it was on the wire (a repeat is possible), the park's cap, the hour of retries — the one sentence read "did not
 // accept these" for thirty notices the agent may already have seen
 const NOTIF_TAIL_DETAIL = Object.freeze({
-  maybeDelivered: 'The server stopped while some were being sent — one or more may have reached you already (a repeat, not news).',
-  unanswered: 'Some were sent before and no answer came back — one or more may have reached you already (a repeat, not news).',
+  maybeDelivered: 'The server stopped while some were being sent — one or more may have reached you already (if so, it is a repeat).',
+  unanswered: 'Some were sent before and no answer came back — one or more may have reached you already (if so, it is a repeat).',
   evicted: 'More arrived than the retry park holds, so some fell to the stash.',
   expired: 'The hour of retries passed without the agent accepting some of them.',
 });
@@ -1236,7 +1236,7 @@ function notifTailSentence(items) {
   const kindOf = (h) => (h && h.kind === 'spend-cap' && SPEND_WHY[h.why]) || (h && h.kind === 'not-reachable' && h.unanswered === true && 'unanswered') || (h && h.kind) || 'not-running';   // nobody knows that the agent «did not accept» a frame that got no answer
   const kinds = [...new Set(list.map((n) => kindOf(n && n.held)))];
   const base = kinds.length === 1 && NOTIF_TAIL[kinds[0]] ? NOTIF_TAIL[kinds[0]] : 'These were held until now (' + kinds.join(', ') + ').';
-  const says = (h, k) => !!h && h[k] === true && !(k === 'maybeDelivered' && h.unanswered === true);   // one cause an entry: no server stopped for an unanswered frame
+  const says = (h, k) => !!h && h[k] === true && !(k === 'maybeDelivered' && h.unanswered === true) && !(k === 'expired' && h.maybeDelivered === true);   // one cause an entry: no server stopped for an unanswered frame, and nobody knows that the agent «did not accept» what it may have read
   const details = Object.keys(NOTIF_TAIL_DETAIL).filter((k) => list.some((n) => n && says(n.held, k))).map((k) => NOTIF_TAIL_DETAIL[k]);
   return [base, ...details].join(' ');
 }
@@ -1429,7 +1429,7 @@ function heldDigest(pending) {
     const kinds = {};
     let newest = null, sent = null;
     for (const n of list) {
-      const h = (n && n.held) || { kind: 'not-reachable' }, mark = h.unanswered === true, k = mark ? 'unanswered' : h.kind;
+      const h = (n && n.held) || { kind: 'not-reachable' }, mark = h.unanswered === true && h.kind !== 'groups-unread', k = mark ? 'unanswered' : h.kind;   // …but no prompt takes a line only a Task Group could prove while that store cannot be read: its own sentence stands
       kinds[k] = (kinds[k] || 0) + 1;
       if (mark) { if (!sent || Number(n.ts) >= Number(sent.ts)) sent = n; }
       else if (!newest || Number(n.ts) >= Number(newest.ts)) newest = n;

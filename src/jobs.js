@@ -3122,7 +3122,8 @@ class JobManager {
    *  owed ('owner' / 'subscriber') ⇒ delivered; 'refused' / 'gone' ⇒ the ladder drops it (no post, no wake, no stash); 'unknown' ⇒ no post and no
    *  wake: the copy becomes a HELD line here, and the drain judges it at the turn that would print it — exactly the push's road
    *  for that viewer. The marked copy is judged as a subscriber's, an owner-role copy (a lineage creator's) as the owner's — the
-   *  same rule as its held line. The owner lane's copy is owed as before. */
+   *  same rule as its held line. The owner lane's copy is owed as before. A copy one of whose tries went and got no verdict is taken
+   *  into this list WITH its mark (DW.readMark, B-574d): it may have been read, whoever takes it. */
   retryOwed(cid, entry) {
     const meta = (entry && entry.meta) || {};
     // B-54b7 (iv): a park entry whose copy job-notifications.json ALREADY holds (read at the boot or the merge: a kill between that landing
@@ -3136,7 +3137,7 @@ class JobManager {
     if (this._notifsWait() && entry && entry.id && !entry.held && !entry.maybeDelivered && !(this._parkedHere && this._parkedHere.has(entry.id))) {
       const target = this.jobs.get(meta.jobId) || this._archivedNow(meta.jobId) || { id: meta.jobId, name: meta.jobName || meta.jobId };
       const kind = meta.subscriber ? 'not-running' : 'not-reachable';
-      this._stashNotif(cid, target, { what: (meta.ev && meta.ev.what) || meta.jobName, at: (meta.ev && meta.ev.at) || entry.firstAt }, kind, { stampLast: false, held: { kind }, mark: !!meta.sub, park: entry.id });
+      this._stashNotif(cid, target, { what: (meta.ev && meta.ev.what) || meta.jobName, at: (meta.ev && meta.ev.at) || entry.firstAt }, kind, { stampLast: false, held: { kind, ...DW.readMark(entry) }, mark: !!meta.sub, park: entry.id });
       (this._retryVerdicts || (this._retryVerdicts = new Map())).set(entry.id, 'held-file');
       return false;
     }
@@ -3147,7 +3148,7 @@ class JobManager {
     (this._retryVerdicts || (this._retryVerdicts = new Map())).set(entry && entry.id, verdict);
     if (verdict === 'unknown' || heldView) {
       const target = this.jobs.get(meta.jobId) || this._archivedNow(meta.jobId) || { id: meta.jobId, name: meta.jobName || meta.jobId };
-      this._stashNotif(cid, target, { what: (meta.ev && meta.ev.what) || meta.jobName, at: (meta.ev && meta.ev.at) || (entry && entry.firstAt) }, heldView ? 'held: the Task Groups store cannot be read — judged when it reads' : 'held: no live record proves its view — judged at the turn that would print it', { stampLast: false, held: { kind: heldView ? 'groups-unread' : 'not-running' }, mark: !!meta.sub, park: entry && entry.id });
+      this._stashNotif(cid, target, { what: (meta.ev && meta.ev.what) || meta.jobName, at: (meta.ev && meta.ev.at) || (entry && entry.firstAt) }, heldView ? 'held: the Task Groups store cannot be read — judged when it reads' : 'held: no live record proves its view — judged at the turn that would print it', { stampLast: false, held: { kind: heldView ? 'groups-unread' : 'not-running', ...DW.readMark(entry) }, mark: !!meta.sub, park: entry && entry.id });
       // 主开发 04:33Z (2c): the ladder drops its parked copy on this answer and writes its file NOW — the stash is written at once too (a
       // crash before the next tick lost it for good); while job-notifications.json is HELD that write is refused: the stash waits in memory
       // and joins the file at the read (the merge)

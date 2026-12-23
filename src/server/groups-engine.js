@@ -1060,7 +1060,7 @@ function create({
       const reach = reachFor(g, cid);
       reaches = !!mm && readLog(gid).some((r) => r && Number(r.at) >= from && Number(r.at) <= to && Number(r.at) > since && r.author && mine.has(r.author.id) && reach(r));
     } catch { }
-    (log.warn || log.log || (() => {})).call(log, `[groups] the paced wake of ${String(cid).slice(0, 8)} in ${gid} was not sent (${outcome}): ${said} — the message ${reaches ? 'rides that member\'s next report' : 'stays in the group, it will not reach that member'}`);
+    (log.warn || log.log || (() => {})).call(log, `[groups] the paced wake of ${String(cid).slice(0, 8)} in ${gid} ${outcome === 'may-have-landed' ? 'may have gone out and is not sent again' : 'was not sent'} (${outcome}): ${said} — the message ${reaches ? 'rides that member\'s next report' : 'stays in the group, it will not reach that member'}`);
     store.auditLater({ kind: 'group-wake', groupId: gid, member: cid, why, ok: false, lane: null, reason: said, refused: outcome, spendWhy: extra.kind === 'spend-cap' ? (extra.why || null) : null });
     patchAwaits(gid, vids, { held: outcome }).catch(() => { });
     const name = clipName(inertFrames(g ? displayName(g, cid) : String(cid).slice(0, 8)));

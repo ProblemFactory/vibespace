@@ -32,7 +32,7 @@ const belt = require('../agent-output-belt.js'); // lane agent-output-sinks: the
 const stashSummary = require('../stash-summary.js'); const { kindOf: stashKindOf } = stashSummary; // PURE: an entry's kind (a peer's by its sender's name, VibeSpace's own by its path)
 const { owedOutcome, LIVE_FALLS, FALL_WHY, RESEND_HELPS, JUMP_LEVELS } = require('../channel-groups.js');   // lane paced-wake-retry: a fall's cause and its words, from the ONE list
 const { RESERVE_TTL_MS } = require('../spend-authorizer.js'); // the park re-judges a parked delivery's authorization once its hold's TTL has passed (lane notify-retry)
-const { sentUnanswered, repeatMark } = require('../delivery-wake.js');   // B-574d (主开发 r16352): the one condition of «it was sent, and nobody can say whether it was read»
+const { sentUnanswered, mayHaveRead, readMark, repeatMark } = require('../delivery-wake.js');   // B-574d (主开发 r16352): the one condition of «it was sent, and nobody can say whether it was read»
 const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4696): THE ONE DOOR for a verdict's words to a caller that is not a person
 
 const STASH_CAP = 30; // per-conversation; oldest fall off
@@ -95,7 +95,7 @@ const OWED_MIN_WAIT_MS = 1000;   // a pace that refuses again re-schedules by it
 const RETRY_FRAME_HEADING = '### Notices VibeSpace could not deliver at once (the agent was busy)';   // the frame's own heading (a hand-over's says "unreachable" — this agent was not)
 // A TRY THAT WENT AND GOT NO VERDICT (主开发 r16356): the agent may have read it, so the next frame says so — of the whole message where it goes
 // alone, of the lines it is true for in a frame of several (whose heading then claims no «busy» either: nobody knows)
-const REPEAT_TAIL = 'VibeSpace sent this before and no answer came back, so it may have reached you already (a repeat, not news).';
+const REPEAT_TAIL = 'VibeSpace sent this before and no answer came back, so it may have reached you already (if so, it is a repeat).';
 const REPEAT_TAIL_PARTLY = 'VibeSpace tried to send this before and no answer came back, so part of it may have reached you already.';   // a wake the pace held: its words are read anew at each try, and what came since is news
 const RETRY_FRAME_HEADING_REPEAT = '### Notices VibeSpace could not deliver at once';
 const FROM_NAME = 'VibeSpace notices';   // the hand-over's sender (src/notification-senders.js lists it; stash-handover's FROM_NAME): the batch card reads like a hand-over's
@@ -533,7 +533,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // B-f276 1a: the held-entries cap's drops (capUnclaimed puts them first) are said in that cap's own words, never as the 30-entry cap's
     const keptOff = evicted.heldCap ? evicted.splice(0, evicted.heldCap) : [];
     if (keptOff.length) log(`[deliver] ${cid}: ${keptOff.length} oldest kept entr${keptOff.length === 1 ? 'y' : 'ies'} (it could not be judged now) fell off the held-entries cap of ${HELD_CAP} a conversation — never delivered`);
-    if (evicted.length) log(`[deliver] ${cid}: ${evicted.length} oldest waiting entr${evicted.length === 1 ? 'y' : 'ies'} fell off the ${STASH_CAP}-entry cap (${evicted.map((e) => `${e.source}:${stashKindOf(e)} ${new Date(Number(e.ts) || 0).toISOString()}${e.held && e.held.maybeDelivered ? ' — a may-have-landed copy, gave way first' : ''}`).join('; ')}) — never delivered`);
+    const sentOff = evicted.filter((e) => e.held && e.held.maybeDelivered).length;   // those may have been read: only the others were never delivered (as the jobs' own cap says it)
+    if (evicted.length) log(`[deliver] ${cid}: ${evicted.length} oldest waiting entr${evicted.length === 1 ? 'y' : 'ies'} fell off the ${STASH_CAP}-entry cap (${evicted.map((e) => `${e.source}:${stashKindOf(e)} ${new Date(Number(e.ts) || 0).toISOString()}${e.held && e.held.maybeDelivered ? ' — a may-have-landed copy, gave way first' : ''}`).join('; ')}) — ${!sentOff ? 'never delivered' : sentOff < evicted.length ? 'the others never delivered' : 'not sent again'}`);
     emitStash('stashed', cid, [entry]);
     if (keptOff.length) emitStash('evicted', cid, keptOff, { held: q.length, heldCap: HELD_CAP });
     if (evicted.length) emitStash('evicted', cid, evicted, { held: q.length });
@@ -1482,10 +1483,6 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     judgeRetries(cid);
     return (retry[cid] || []).filter((e) => e && !keptUntil(e) && !isEnded(e) && !e.inflight && !e.maybeDelivered && !isOwed(e) && !waitsStart(e)).map((e) => ({ source: 'retry', kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: 'retrying', nextAt: e.nextAt, attempts: e.attempts.length, phase: (e.attempts[e.attempts.length - 1] || {}).phase || null, busy: (e.attempts[e.attempts.length - 1] || {}).busy ?? null, producer: e.producer || null, meta: e.meta || null, ...readMark(e) }, ho: e.ho || undefined, _retry: e }));
   }
-  /** MAY THE AGENT HAVE READ IT ALREADY — a try of its own went and got no verdict (its attempt row says so: src/delivery-wake.js `sentUnanswered`,
-   *  the one condition), or a hand-over's frame that carried it did (noteRetryUnanswered) */
-  function mayHaveRead(e) { return !!e && (e.unanswered === true || (Array.isArray(e.attempts) && e.attempts.some((a) => sentUnanswered(a)))); }
-  const readMark = (e) => (mayHaveRead(e) ? { maybeDelivered: true, unanswered: true } : {});
   /** the bound's own words: «did not accept» is a thing nobody knows once a try got no verdict */
   const boundWords = (e, what, n) => `${mayHaveRead(e) ? `${what} was not confirmed` : `the agent did not accept ${what}`} in ${n} attempts`;
   function noteRetryUnanswered(cid, entries) { for (const x of Array.isArray(entries) ? entries : []) { const e = x && x._retry ? x._retry : x; if (e && retry[cid] && retry[cid].includes(e)) e.unanswered = true; } }   // written with that hand-over's release of its claim, which follows at once
@@ -1496,7 +1493,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (!entries.some((e) => !e.counted)) return;
     for (const e of entries) e.counted = true;
     if (!charged) return;
-    if (noteSpend) { try { noteSpend({ reason: charged.reason, session: localSessionFor(cid), identity: charged.identity, hold: charged.hold }); } catch (err) { log('[deliver] spend accounting failed:', err.message); } }
+    if (noteSpend) { try { noteSpend({ reason: charged.reason, session: localSessionFor(cid), identity: charged.identity, hold: charged.hold }); } catch (err) { log('[deliver] spend accounting failed:', (err && (err.code || err.name)) || 'error'); } }
     charged.hold = null;
   }
   function releaseHoldOf(e) {
@@ -2233,6 +2230,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       first.meta = h && typeof h.merge === 'function' ? h.merge(first.meta, e.meta) : e.meta;
       for (const s of Array.isArray(e.senders) ? e.senders : []) if (!first.senders.includes(s)) first.senders.push(s);
       first.nextAt = Math.min(Number(first.nextAt) || Infinity, Number(e.nextAt) || Infinity);
+      if (e.counted) first.counted = true;   // its turn that may have run is booked, and its words may have been read: the entry that goes on knows both
+      if (mayHaveRead(e)) first.unanswered = true;
       releaseHoldOf(e);
       removeRetry(e);
       n++;
@@ -2318,7 +2317,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const shown = pm.shown.map((v) => v._retry);
     const rest = (pm.rest || []).map((v) => v._retry);
     const body = String(pm.text || '');
-    const again = shown.filter((e) => mayHaveRead(e) && !isOwed(e)).length, repeat = again ? ` — ${again === shown.length ? 'they were' : `${again} of them ${again === 1 ? 'was' : 'were'}`} sent before and no answer came back, so ${again === shown.length ? 'they' : again === 1 ? 'that one' : 'those'} may have reached you already (a repeat, not news)` : '';
+    // the lead counts every line that says it: a wake the pace held too, whose words are read anew at each try (part of it may be news)
+    const sent = shown.filter(mayHaveRead), again = sent.length, every = again === shown.length;
+    const repeat = again ? ` — ${every ? 'they were' : `${again} of them ${again === 1 ? 'was' : 'were'}`} sent before and no answer came back, so ${every ? 'they' : again === 1 ? 'that one' : 'those'} may have reached you already${sent.some(isOwed) ? ', in whole or in part' : !every && again === 1 ? ' (if so, it is a repeat)' : ' (if so, they are repeats)'}` : '';
     if (paced) return { text: vibespaceNoticeText(`${shown.length} message(s) VibeSpace held for the wake pace${repeat}:\n\n${body}`), shown, rest, body };
     return { text: vibespaceNoticeText(`${shown.length} notice(s) VibeSpace could not deliver earlier${repeat || ' (the agent did not accept them at once)'}:\n\n${body}`), shown, rest, body };
   }

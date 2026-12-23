@@ -13401,5 +13401,7 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - THE FIX: the fact is the entry's own (each try keeps its phase and its reason), and every reader of the entry asks it: `mayHaveRead`. The money: the park's first try with no verdict is counted, a later one of its own is not, the landing asks for a hold of its own (`countUnanswered`, `counted`); a hand-over's frame has its own hold and is counted by its own rule.
 - 不变量: a thing sent twice says so to its reader, wherever it is shown: the frame, the list, the digest, the card, the fall.
 - 不变量: a wake that may have started a turn is never told to its sender as «NOT sent … or send again»: that sentence asks for the second billed turn.
-- 不变量: «a repeat, not news» is said only of words that are the same. A wake whose words are read anew at each try says «part of it».
+- 不变量: «it is a repeat» stands behind an «if so», since the agent may never have got the first one, and is said only of words that are the same. A wake whose words are read anew at each try says «part of it».
+- 不变量: the mark goes wherever the entry is taken to, on a road that is no fall too: the jobs' judge built its own copy of a parked entry by hand and brought it as news (主开发 r16805).
+- 不变量: the page never says «not handed over» of a frame that went: it asks the person for a second press, a second turn (`unanswered` in the hand-over's answer).
 - 不变量: one notice never counts more units than its tries that went with no verdict, plus the one that landed; a try refused by an answer counts nothing.

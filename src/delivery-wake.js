@@ -279,9 +279,14 @@ function resumedRefusedLine(what = [], at = null, { code = 'handover_failed', wh
  *  answer. It decides the MARK on the job notices the frame carried (jobs.js `heldOf` / `noteUnanswered`); whoever counts the turn such a
  *  frame may have started asks it too, so the two cannot part. A PARKED answer is not this: the retry park posts it again by its own table. */
 function sentUnanswered(r) { return !!r && r.ok !== true && r.parked !== true && (r.unanswered === true || (r.phase === 'write' && r.reason === 'timeout')); }
+/** MAY THE AGENT HAVE READ A PARKED ENTRY ALREADY — a try of its own went and got no verdict (its attempt row says so: `sentUnanswered`), or a
+ *  hand-over's frame that carried it did (`unanswered` on the entry) — and the mark it then carries wherever it is taken to: the ladder's park
+ *  and the jobs' own list read the one rule here */
+function mayHaveRead(e) { return !!e && (e.unanswered === true || (Array.isArray(e.attempts) && e.attempts.some((a) => sentUnanswered(a)))); }
+function readMark(e) { return mayHaveRead(e) ? { maybeDelivered: true, unanswered: true } : {}; }
 
 /** WHICH LINE MAY BE A REPEAT, in the agent's own text (a frame that carries several, a prompt's list): from the entry's held record, by its cause.
  *  Before, only a card for the person said it. `partly`: a wake whose words are read anew at each try — what came since is news */
 function repeatMark(held) { return !held || held.maybeDelivered !== true ? '' : held.partly === true ? '(part of it may have reached you already) ' : held.unanswered === true ? '(sent before, no answer came back) ' : '(may have reached you already) '; }
 
-module.exports = { sentUnanswered, repeatMark, WAKE_REASONS, peerLead, resumedRefusedLine, JOB_KINDS, RESTART_REASON, ENDED_REASON, AFTER_ERROR_REASON, BY_ITSELF_REASON, GRANT_FIELD, GRANT_REFUSAL, GRANT_REFUSAL_CREATE, owesWake, endedHow, endedRule, whoEnded, wakeChoiceRows, deliveryResumeVerdict, gate, FRAME_TAIL, senderWords, journalWords, waitingRow, resumedLine };
+module.exports = { sentUnanswered, mayHaveRead, readMark, repeatMark, WAKE_REASONS, peerLead, resumedRefusedLine, JOB_KINDS, RESTART_REASON, ENDED_REASON, AFTER_ERROR_REASON, BY_ITSELF_REASON, GRANT_FIELD, GRANT_REFUSAL, GRANT_REFUSAL_CREATE, owesWake, endedHow, endedRule, whoEnded, wakeChoiceRows, deliveryResumeVerdict, gate, FRAME_TAIL, senderWords, journalWords, waitingRow, resumedLine };

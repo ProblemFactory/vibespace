@@ -30,7 +30,7 @@ const { spendRowLink } = require('./spend-authorizer.js');   // lane login-reque
 // 'retrying' (lane notify-retry, 2026-10-01): a notification the delivery ladder PARKED — the agent was alive and did
 // not accept it at once (a transient miss on a live pid); it is posted again at the conversation's turn end and on a
 // bounded backoff (src/server/conversation-deliver.js, the retry park). It is listed first: it is on its way, not
-// waiting for a prompt. The fact carries `retrying: {n, nextAt}` beside the items.
+// waiting for a prompt. The fact carries `retrying: {n, nextAt, sent?}` beside the items (`sent`: how many of them went and got no answer).
 const KIND_ORDER = Object.freeze(['retrying', 'channel-receipt', 'channel', 'channel-reaction', 'job', 'handback', 'window-request', 'design-comment', 'doc-comment', 'doc-edit', 'notice', 'group', 'peer']);
 /** THE sender name of the reaction digest (lane channel-threads, spec §5.4 — `👍 ×3 on your reply in <conversation>`), spelled
  *  ONCE: the channels engine files under it, this module and the agent's injection read it. The naive-user pass
@@ -75,11 +75,11 @@ function summarize({ msg = [], jobs = [] } = {}) {
     const at = Number(ts) || 0;
     if (at > 0 && (!oldestAt || at < oldestAt)) oldestAt = at;
   };
-  let retrying = null;   // {n, nextAt}: the parked ones and the soonest next attempt
+  let retrying = null;   // {n, nextAt, sent?}: the parked ones, the soonest next attempt, and how many of them the agent may have already
   for (const e of Array.isArray(msg) ? msg : []) {
     const kind = kindOf(e);
     add(kind, kind === 'peer' || kind === 'group' ? String((e && e.fromName) || '').slice(0, 80) || null : null, e && e.ts);
-    if (kind === 'retrying') { const at = Number(e && e.held && e.held.nextAt) || 0; retrying = { n: (retrying ? retrying.n : 0) + 1, nextAt: retrying && retrying.nextAt && (!at || retrying.nextAt < at) ? retrying.nextAt : at || null }; }
+    if (kind === 'retrying') { const at = Number(e && e.held && e.held.nextAt) || 0, sent = ((retrying && retrying.sent) || 0) + (e && e.held && e.held.unanswered === true ? 1 : 0); retrying = { n: (retrying ? retrying.n : 0) + 1, nextAt: retrying && retrying.nextAt && (!at || retrying.nextAt < at) ? retrying.nextAt : at || null, ...(sent ? { sent } : {}) }; }
   }
   for (const n of Array.isArray(jobs) ? jobs : []) add('job', null, n && n.ts);
   if (!count) return null;
@@ -131,7 +131,7 @@ function previewWords(p, t) {
 /** A digest that changes with every printed field (the strip / the card patch only on a change). */
 function summaryDigest(s) {
   if (!s || !s.count) return '';
-  return s.count + '|' + s.items.map((i) => `${i.kind}:${i.label || ''}:${i.n}`).join(',') + (s.retrying ? `|rt:${s.retrying.n}:${s.retrying.nextAt || 0}` : '');
+  return s.count + '|' + s.items.map((i) => `${i.kind}:${i.label || ''}:${i.n}`).join(',') + (s.retrying ? `|rt:${s.retrying.n}:${s.retrying.nextAt || 0}${s.retrying.sent ? `:${s.retrying.sent}` : ''}` : '');
 }
 
 /** One part of the sentence per group, in the device's words. */
@@ -195,7 +195,7 @@ function stashSummaryWords(summary, t, { billed = true, inFlight = false, held =
   // THE RETRYING ONES (lane notify-retry): on their way by themselves — the head says so when they are all there is,
   // and the next attempt is named either way ("when this turn ends" is the sooner door)
   const rt = summary.retrying && Number(summary.retrying.n) > 0 ? summary.retrying : null;
-  const allRetrying = !!rt && rt.n >= n;
+  const allRetrying = !!rt && rt.n >= n, went = rt ? Number(rt.sent) || 0 : 0;   // `went`: a try of theirs got no answer — nobody knows that the agent «did not accept» those
   const head = allRetrying ? (n === 1 ? t('1 notice is being retried for this agent') : t('{n} notices are being retried for this agent', { n }))
     : summary.typedOnly ? (n === 1 ? t('1 notice is waiting for this agent’s next typed turn') : t('{n} notices are waiting for this agent’s next typed turn', { n }))   // r10175 (4)
     : n === 1 ? t('1 notice is waiting for this agent’s next turn') : t('{n} notices are waiting for this agent’s next turn', { n });
@@ -223,7 +223,9 @@ function stashSummaryWords(summary, t, { billed = true, inFlight = false, held =
     held: [dropWords, armed ? t('they will arrive as a message when this turn ends') : null, summary.typedOnly ? t('this conversation’s notices ride typed turns only, until its next start') : null, retryWords, heldWords, keptWords, ridesWords, stashLine].filter(Boolean).join(' · ') || null,   // `armed` (R3): the last prompt could not carry them inline
     // no hand-over for this harness: the sentence stands where the button would
     noButton: reachable ? null : summary.typedOnly ? t('they ride its next typed turn') : midTurn ? t('this agent is mid-turn — they ride the next turn, after this one ends') : t('they ride the next turn'),
-    title: allRetrying ? t('The agent did not accept this at once; VibeSpace posts it again when its turn ends and on a schedule — Hand over now delivers it this instant')
+    title: allRetrying && went ? (n === 1 ? t('This was sent and no answer came back, so the agent may have it already. VibeSpace posts it again when its turn ends and on a schedule, and says then that it may be a repeat — Hand over now delivers it this instant')
+        : t('No answer came back for {n} of these, so the agent may have what was sent already. VibeSpace posts them again when its turn ends and on a schedule, and says then which may be a repeat — Hand over now delivers them this instant', { n: went }))
+      : allRetrying ? t('The agent did not accept this at once; VibeSpace posts it again when its turn ends and on a schedule — Hand over now delivers it this instant')
       : groupOnly ? (midTurn ? t('This agent is mid-turn — a message typed into a running turn carries no group message; they ride its next turn after this one ends, whoever starts it, or at once when a member @mentions it') : t('Group messages ride this agent’s next turn, whoever starts it — your message, a notification, a reply receipt — or at once when a member @mentions it'))
       : !reachable ? (midTurn ? t('This agent has no live inbox and is mid-turn — every waiting notice rides its next turn, after this one ends') : t('This agent has no live inbox — every waiting notice rides its next turn'))
       : inFlight ? t('A hand-over is on its way')
@@ -341,6 +343,8 @@ function handOverRefusalWords(r, t, { now = Date.now(), locale = undefined, time
   if (code === 'unconfirmed') return { text: t('The agent did not confirm it took the group messages; they keep waiting for its next turn'), door: null };
   if (code === 'too_long') return { text: t('Not handed over — the waiting group messages do not fit one hand-over; they ride the next turn'), door: null };
   if (code === 'awaiting_word') return { text: t('Not handed over — the last hand-over still waits for the agent to say it took the group messages (up to a minute); they keep waiting'), door: null };
+  // the frame WENT and nobody answered for it (the reply's own `unanswered`): «not handed over» is a thing nobody knows, and it asks for a second press — a second turn
+  if (code === 'unreachable' && r.unanswered === true) return { text: t('The notices were sent but no answer came back: the agent may have them already. They keep waiting — handing them over again may start a second turn'), door: null };
   if (code === 'unreachable') return { text: t('Not handed over — the agent could not be reached; the notices keep waiting for its next turn'), door: null };
   if (code === 'in_flight') return { text: t('A hand-over for this agent is already in progress'), door: null };
   if (code === 'held_for_next_turn') return { text: t('Not handed over — this agent’s process predates mid-turn notifications; the notices ride its next prompt (restart the session to receive them mid-turn)'), door: null };
