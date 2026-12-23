@@ -273,7 +273,7 @@ await leg('§4', async () => {
   try {
     C.transcriptConvertAsync = async () => ({ noPass: 'harness' });   // no pass here: E1's slab is the page's road
     const n = linesOf(fp).length, gap = { totalLines: n, tailStartLine: c.mark.p2 };
-    const e7 = async (S) => { const a = pool.seen.length, inside = await S.olderAt(ref, fp, gap, { endLine: n, count: 4, prefix: PREFIX }), insideAsks = asksOf(pool, a);
+    const e7 = async (S) => { const a = pool.seen.length, inside = await S.olderAt(ref, fp, gap, { endLine: n, count: 6, prefix: PREFIX }), insideAsks = asksOf(pool, a);   // six: the page leaves the message it begins in, or before, to the page above, and the running call stays on it
       const b = pool.seen.length, below = await S.olderAt(ref, fp, gap, { endLine: to, count: to, prefix: PREFIX }); return { inside, insideAsks, belowAsks: asksOf(pool, b), far: cardOf(below.messages, FAR) }; };
     const e = await e7(svc);
     ok(e.inside.refused === 'range-not-ready' && e.insideAsks === 0 && e.belowAsks === 1 && !!e.far && e.far.status === 'complete',

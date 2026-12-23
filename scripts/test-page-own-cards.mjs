@@ -166,7 +166,7 @@ try {
       if (name === 'the loaded part') await see('list', null, x.list(), FROM, N_LINES);
       else for (const on of SETTINGS) {
         if (name === 'an older page') { const p = await upward(x, FROM, on); await see('older', on, p.flatMap((r) => r.messages || []), 0, FROM); }
-        if (name === 'where two pages meet') { const p = await upward(x, 8, on); for (const r of p) await see(`older ${r.fromLine}..${r.toLine}`, on, r.messages, r.fromLine, r.toLine); if (p.length !== 3) got.pages = [p.length]; }
+        if (name === 'where two pages meet') { const p = await upward(x, on ? 8 : 10, on);   /* a slab leaves the question and the answer it would begin at to the page above: two lines more, the same three pages */ for (const r of p) await see(`older ${r.fromLine}..${r.toLine}`, on, r.messages, r.fromLine, r.toLine); if (p.length !== 3) got.pages = [p.length]; }
         if (name === 'a jump') { const r = await ROADS.jump(x, 9, 20, on); await see('jump', on, r.messages, r.fromLine, r.toLine); }
         if (name === 'a newer page') { const r = await ROADS.jump(x, 13, 33, on); await see('newer', on, r.messages, r.fromLine, r.toLine); }
       }
@@ -546,7 +546,7 @@ try {
     const heap = loader('heap', [['  noteAside(mm.sessionId);\n  return true;', '  return false;'], ['if (mm.olderDues && mm.olderDues.delete(id) && tell)', 'if (false)']]);
     ok(J(await count({ by: heap })) === J([2, 2]), 'RED (the heap kept beside the pages): the message stands twice', await count({ by: heap }));
     const both = doorWith('both-edges', { lines: [['(pos > from || (pos === 0 && from === 0))', 'pos >= from']] }), neither = doorWith('no-edge', { lines: [['pos <= to && (pos > from', 'pos < to && (pos > from']] });
-    ok(J(await count({ door: both, cut: 4 })) === J([2, 1]), 'RED (a page takes the cards above its first line too): the message where two pages meet stands on both', await count({ door: both, cut: 4 }));
+    ok(J(await count({ cut: 4, on: true })) === J([1, 1]) && J(await count({ door: both, cut: 4, on: true })) === J([2, 1]), 'RED (a page takes the cards above its first line too): the message where two pages meet stands on both (the range\'s cards: a page of the old slab never begins at the line it is asked from)', await count({ door: both, cut: 4, on: true }));
     ok(J(await count({ door: neither, cut: 4 })) === J([0, 1]), 'RED (a page leaves out what stands right below its last line): that message is on neither', await count({ door: neither, cut: 4 }));
     const impatient = loader('no-waits', [["(isProposalBlock(c) ? ['open', 'approved', 'failed'].includes(c.state)", '(isProposalBlock(c) ? false']]), w = await world(recs, { from: 12, by: impatient, stores: (s) => put(PROPOSALS, s, proposal('open', when(2))) });
     ok(!w.list().some((m) => m.noticeKind === 'browser-proposal'), 'RED (what waits is not asked): an open proposal leaves the list', w.list().map(kindOf).filter(Boolean));

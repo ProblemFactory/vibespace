@@ -1204,7 +1204,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *    to this very line, so records of a message begun above it come with no other page either (a page trimmed inside a message, a file
    *    that grew inside one): they are kept, under the exit's ids. A jump's page says it only when its line lay among such records; else the older page
    *    above it brings them.
-   *  - THE EXIT: a slab that lies whole inside ONE message skips nothing; that key's cards take its first line in the discriminator
+   *  - THE EXIT: a slab that holds parts of ONE message alone (read downward: of one begun above it) skips nothing; that key's cards take its first line in the discriminator
    *    (history-seam exitId) and `runCut` says it; `cutKey` (the stamp's own exit: the resident began inside a message) does the same
    *    to this slab's cards of that key.
    *  - CAUSES: a paired machine that did not answer, a local read that failed → a named refusal, never an empty slab. */
@@ -1278,7 +1278,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const lineOf = (rec, dflt) => (rec && Number.isFinite(rec.__line) ? rec.__line : dflt);
     if (fromLine > 0 && records.length) {
       const lead = SEAM.leadingRun(records);
-      if (snapEnd && lead.n && (!lead.whole || toLine >= totalLines)) {
+      if (snapEnd && lead.n) {
         let above; try { above = await beganAbove(fp, fromLine, lead.key); } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }
         if (!above) Object.assign(lead, { n: 0, whole: false });
         else if (follows && !lead.whole) { going = { key: lead.key, line: fromLine }; lead.n = 0; }

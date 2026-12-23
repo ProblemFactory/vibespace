@@ -251,18 +251,18 @@ console.log('§3 parity: the resident + every older slab = the whole conversion'
   ok(!guessed.kept && guessed.jump === at && !guessed.joined && guessed.twice > 0, 'RED (not known read as «it begins here»): a message that had begun above the look stands under the id of its first part, which the older page wears too', JSON.stringify(guessed));
 }
 
-console.log('§3b a call\'s result between two parts of one message (主开发 r16095): every line as a page\'s first line');
+console.log('§3b a call\'s result, or a person\'s words, between two parts of one message (主开发 r16095, r16150): every line as a page\'s first line');
 {
   // the CLI runs a call while the message is still being written: the result's record lands before the later parts (seen: a text and a thinking part)
   const HC = await import(pathToFileURL(path.join(REPO, 'src/lib/history-causes.js')).href);
   const file = (tag, mid, tail = true) => [userRec(`${tag} before`), ...message(`msg_${tag}_a`, 2, { tools: false }), userRec(tag), ...mid, ...(tail ? [userRec(`${tag} after`), ...message(`msg_${tag}_z`, 2, { tools: false })] : [])];
-  const [p0, c0, t0, r0] = message('msg_mid', 3), [q0, d0, q1, d1, u0, s0, s1] = message('msg_two', 5), [v0, e0, v1, e1, w0, o0, o1] = message('msg_par', 5), [x0, f0, x1, f1, , m0] = message('msg_open', 5);
+  const [p0, c0, t0, r0] = message('msg_mid', 3), [q0, d0, q1, d1, u0, s0, s1] = message('msg_two', 5), [v0, e0, v1, e1, w0, o0, o1] = message('msg_par', 5), [x0, f0, x1, f1, y1, m0] = message('msg_open', 5);
   const [a0, b0, a1, b1] = message('msg_said', 3), [g0, h0, g1, h1, i0, j0, j1] = message('msg_talk', 5);
   const FILES = [
     ['part, call, result, part', file('mid', [p0, c0, r0, t0])],
     ['two results between three parts', file('two', [q0, d0, s0, q1, d1, s1, u0])],
     ['two results in a row', file('par', [v0, e0, e1, o0, o1, v1, w0])],
-    ['its last call not answered', file('open', [x0, f0, m0, x1, f1], false)],
+    ['its last call not answered', file('open', [x0, f0, m0, x1, f1, y1], false)],
     // a person's words between two parts of one message (seen: 主开发 r16150): they do not say that the message is over
     ['a person\'s words before the last part', file('said', [a0, b0, b1, userRec('typed meanwhile'), a1])],
     ['a person\'s words twice, a result behind each', file('talk', [g0, h0, userRec('one more'), j0, g1, userRec('and another'), h1, j1, i0])],
@@ -295,6 +295,19 @@ console.log('§3b a call\'s result between two parts of one message (主开发 r
     }
     return { up, load, down };
   };
+  /** a page a reader jumps to, whatever its lines: the cards that wear another name than the whole file gives them, though their message begins on that
+   *  page (with that name the hub finds the card its own list holds) */
+  const misnamed = async ({ fp, n, w }, S) => {
+    const recs = fileRecs(fp), own = new Map(w.map((m) => [says(m), m.id])), out = [];
+    for (let b = 1; b <= n; b++) for (let a = 0; a < b; a++) {
+      const page = await S.gapSlabAt(REF, fp, a, b, { prefix: 'S', snapEnd: true, totalLines: n });
+      for (const m of page.messages) {
+        const first = recs.findIndex((r) => `S:${SEAM.runKeyOf(r)}` === String(m.id).replace(/@L.*$/, ''));
+        if (m.id !== own.get(says(m)) && !(first >= 0 && first < page.fromLine)) out.push([a, b, m.id]);
+      }
+    }
+    return out;
+  };
   /** the loaded part read while the file had `at` lines, the later ones drawn as they came: the cells that do not hold the whole file's cards. `bare`: the
    *  loads that held no part of any message, not judged (a call's results alone: no name to tell the pages above, a limit, said in the essay) */
   const lateParts = async ({ fp, n, whole }, M = SEAM) => {
@@ -316,14 +329,18 @@ console.log('§3b a call\'s result between two parts of one message (主开发 r
   const byWords = pagesBy(ENDED, 'ended-by-words-pages'), SAID = /^a person's words/;
   // RED: the rule's first form, «that message alone» asked of its parts only, so a load that ended with a call's result handed the whole message up
   const ALONE = require(MB.write('src/history-seam.js', anchored(read('src/history-seam.js'), 'whole: n > 0 && open', 'whole: n > 0 && n === list.length', 'the exit only where the last record is a part'), 'parts-only'));   // stale-pins: kept — the red copy's own text
-  const was = {}, ended = {}, cutShort = {}; let told = [];
+  // RED: a page that holds one message alone not asked whether it began there, but at the file's end
+  const unasked = require(MB.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), 'if (snapEnd && lead.n) {', 'if (snapEnd && lead.n && (!lead.whole || toLine >= totalLines)) {', 'one message alone, not asked'), 'one-message-unasked')).createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });   // stale-pins: kept — the red copy's own text
+  const was = {}, ended = {}, cutShort = {}, strange = {}; let told = [];
   for (const [name, recs] of FILES) {
-    const fp = writeT(recs), n = recs.length, w = convert('S', fileRecs(fp)), whole = w.map(says), it = { fp, n, whole };
+    const fp = writeT(recs), n = recs.length, w = convert('S', fileRecs(fp)), whole = w.map(says), it = { fp, n, whole, w };
     ok(new Set(whole).size === whole.length && new Set(idsOf(w)).size === whole.length && w.some((m) => /:m:msg_(mid|two|par|open|said|talk)\.1$/.test(m.id)), `a premise (${name}): the whole file draws every part by its own words, the later part with a number`, idsOf(w).join(' '));
     const { up, load, down } = await misses(it);
     ok(up.length === 0, `${name}: read upward from any line, every card once, in its order, each under a name of its own (${up.length} of ${2 * (n - 1)} not)`, JSON.stringify(up.slice(0, 3)));
     ok(load.length === 0, `${name}: a loaded part that begins at any line, with the pages above it (${load.length} of ${3 * (n - 1)} not)`, JSON.stringify(load.slice(0, 3)));
     ok(down.length === 0, `${name}: a jump to any line, read on downward from any other, then upward (${down.length} of ${n * (n - 1) / 2} not)`, JSON.stringify(down.slice(0, 3)));
+    const other = await misnamed(it, svc); strange[name] = await misnamed(it, unasked);
+    ok(other.length === 0, `${name}: a jump's page of any lines gives a message that begins on it the whole file's own names (${other.length} not)`, JSON.stringify(other.slice(0, 4)));
     was[name] = await misses(it, touching, require(TOUCH));
     if (SAID.test(name)) cutShort[name] = await misses(it, byWords, require(ENDED));
     if (name === 'its last call not answered') told = (await misses(it, svc, SEAM, (k) => k === 0)).load;
@@ -334,6 +351,7 @@ console.log('§3b a call\'s result between two parts of one message (主开发 r
   ok(Object.values(was).every((v) => [v.up, v.load, v.down].every((x) => x.length && x.some(([, , j]) => j.lost.length))), `RED (a message is the records that touch): in each file a card is lost read upward, above a loaded part and downward (${cells})`, cells);
   const shorts = Object.values(cutShort).map((v) => [v.up, v.load, v.down]);
   ok(shorts.length === 2 && shorts.every((v) => v.every((x) => x.some(([, , j]) => j.lost.length))), `RED (a person's words end the look): in both files that hold them between two parts a card is lost read upward, above a loaded part and downward (${shorts.map((v) => v.map((x) => x.length).join(', ')).join(' · ')})`, JSON.stringify(shorts).slice(0, 600));
+  ok(Object.values(strange).every((x) => x.length), `RED (a page that holds one message alone not asked whether it began there): in each file its cards go by names the list does not know (${Object.values(strange).map((x) => x.length).join(', ')})`, JSON.stringify(strange).slice(0, 600));
   ok(told.some(([, , j]) => j.lost.length) && read('src/routes/sessions.js').split('const cutKey = toLine > gap.tailStartLine ? null :').length === 2 && read('src/transcript-service.js').split('cutKey: toLine <= ceilLine ? cutKey : null').length === 2,
     'RED (the held message\'s name told to the first page above alone): the page above that one mints its first part under the name the loaded part wears, and it is lost; both roads tell it to every page above', JSON.stringify(told));
   ok(Object.values(ended).every((x) => x.some(([, , , j]) => j.lost.length)), `RED (a load whose last record is a call's result hands the message up): the part that comes next is numbered as the message's first, and the first is lost (${Object.values(ended).map((x) => x.length).join(', ')})`, JSON.stringify(ended).slice(0, 600));
