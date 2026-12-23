@@ -11,6 +11,7 @@
 //   ⑤ its file lost: found by the listing, no second one started beside it
 //   ⑥ one that does not end: one soft signal, said, nothing forgotten; the next press ends it
 //   ⑦ the number handed on between the hub's proof and the act with the highest rights: nothing is signalled
+//   ⑧ a machine that hides root's processes: not found is no «ended» — this folder's own socket is asked; a copy that does not ask says stopped
 // THE REAL sudo, tailscale, tailscaled AND pgrep ARE NEVER RUN: stand-ins stand first on the suite's own PATH, and ⓪ shows it.
 // Run: node scripts/test-tailscale-stop.mjs   (in-process: a scratch HOME, stand-in programs, no network)
 import fs from 'node:fs';
@@ -20,6 +21,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import './scratch.mjs';   // §113's order: the first import after node's own
+import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { endId, idOf, PI } from './lib/ends-by-identity.mjs';
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -43,7 +45,8 @@ const exe = (f, body) => { fs.writeFileSync(f, body); fs.chmodSync(f, 0o755); };
 // each stand-in writes its own birth, number AND start, before anything else: the suite ends them by it and by nothing else
 const HEAD = `#!${process.execPath}\nconst fs = require('fs'), L = ${JSON.stringify(LOG)}, PI = require(${JSON.stringify(path.join(REPO, 'src/proc-identity.js'))});\nconst born = (what) => fs.appendFileSync(L + '/births.log', JSON.stringify({ what, ...PI.identityOf(process.pid) }) + '\\n'), on = (f) => fs.existsSync(L + '/' + f);\n`;
 exe(path.join(TSDIR, 'bin', 'tailscaled'), `${HEAD}process.on('SIGTERM', () => { fs.appendFileSync(L + '/terms.log', process.pid + '\\n'); if (!on('deaf')) process.exit(0); });
-fs.appendFileSync(L + '/daemon.log', process.argv.slice(2).join(' ') + '\\n'); born('tailscaled'); setInterval(() => {}, 1e6);\n`);
+fs.appendFileSync(L + '/daemon.log', process.argv.slice(2).join(' ') + '\\n'); born('tailscaled'); setInterval(() => {}, 1e6);
+if (on('serves')) { const at = process.argv.find((a) => a.startsWith('--socket=')).slice(9); fs.rmSync(at, { force: true }); require('net').createServer((c) => c.end()).listen(at); }\n`);
 exe(path.join(TSDIR, 'bin', 'tailscale'), `#!/bin/sh\ncase "$*" in *status*) echo '{"BackendState":"Running","Self":{"DNSName":"pod-a.tail1a2b.ts.net.","TailscaleIPs":["100.64.0.2"]}}';; esac\nexit 0\n`);
 exe(path.join(FAKEBIN, 'pgrep'), `#!/bin/sh\n[ -f "${LOG}/pgrep.out" ] && cat "${LOG}/pgrep.out" && exit 0\nexit 1\n`);
 // sudo: it stays the parent of what it starts and hands a TERM on (as the real one does); -n or it says no; a flag file makes it refuse;
@@ -74,6 +77,14 @@ process.kill = (pid, sig) => {
   if (sig !== 0) asked.push([pid, sig]);
   throw Object.assign(new Error('kill EPERM'), { code: 'EPERM', errno: -1, syscall: 'kill' });
 };
+// a machine that hides other users' processes (`hidepid`): the entries of the numbers a leg names are not there for this process
+const HIDDEN = new Set(), readWas = fs.readFileSync;
+fs.readFileSync = (f, ...r) => {
+  const m = /^\/proc\/(\d+)\//.exec(String(f));
+  if (m && HIDDEN.has(Number(m[1]))) throw Object.assign(new Error(`ENOENT: no such file or directory, open '${f}'`), { code: 'ENOENT' });
+  return readWas(f, ...r);
+};
+const seen = () => { NOT_OURS.clear(); HIDDEN.clear(); };   // every process is itself again: the suite's own reads and ends
 const uidWas = process.getuid, accessWas = fs.accessSync;
 /** a machine whose person may use sudo without a word and that has the kernel's tunnel device: the plugin's start goes through sudo */
 const sudoBox = (on) => { process.getuid = on ? () => 1000 : uidWas; fs.accessSync = on ? (f, ...r) => (f === '/dev/net/tun' ? undefined : accessWas(f, ...r)) : accessWas; };
@@ -81,13 +92,13 @@ const sudoBox = (on) => { process.getuid = on ? () => 1000 : uidWas; fs.accessSy
 const strangers = [];
 /** every stand-in still running is ended by its birth, read again; what stays is named */
 async function endAll() {
-  NOT_OURS.clear();
+  seen();
   const all = [...births().filter((b) => b.starttime != null), ...strangers];
   for (const id of all) endId(id, 'SIGKILL');
   await until(() => !all.some(runs), 3000);
   return all.filter(runs).map((id) => `${id.what || 'a stranger'} ${id.pid}`);
 }
-process.on('exit', () => { NOT_OURS.clear(); for (const id of [...births().filter((b) => b.starttime != null), ...strangers]) endId(id, 'SIGKILL'); fs.rmSync(tmp, { recursive: true, force: true }); });
+process.on('exit', () => { seen(); for (const id of [...births().filter((b) => b.starttime != null), ...strangers]) endId(id, 'SIGKILL'); fs.rmSync(tmp, { recursive: true, force: true }); });
 for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => process.exit(130));
 
 const { PluginManager } = require(path.join(REPO, 'src/plugins.js'));
@@ -106,8 +117,8 @@ const journal = [], logWas = console.log, warnWas = console.warn;
 const quiet = async (fn) => { console.log = console.warn = (...a) => { journal.push(a.join(' ')); }; try { return await fn(); } finally { console.log = logWas; console.warn = warnWas; } };
 /** one leg on an empty box: its own facts, then everything it started is over (what stays reddens, by name) */
 async function leg(name, fn) {
-  for (const f of ['deaf', 'sudo-refuses', 'handed-on', 'pgrep.out', 'terms.log', 'sudo.log', 'daemon.log', 'births.log']) flag(f, false);
-  fs.rmSync(PIDFILE, { force: true }); asked.length = 0; strangers.length = 0; journal.length = 0;
+  for (const f of ['serves', 'deaf', 'sudo-refuses', 'handed-on', 'pgrep.out', 'terms.log', 'sudo.log', 'daemon.log', 'births.log']) flag(f, false);
+  fs.rmSync(PIDFILE, { force: true }); fs.rmSync(SOCK, { force: true }); asked.length = 0; strangers.length = 0; journal.length = 0;
   let r; try { r = await quiet(fn); } catch (e) { r = { threw: String((e && e.stack) || e).slice(0, 600) }; }
   sudoBox(false); const left = await endAll();
   if (left.length) ok(`${name}: what the leg started is over`, false, left);
@@ -149,6 +160,18 @@ const notSudoLeg = (def) => leg('③', async () => {
   NOT_OURS.add(s.daemon.pid);   // the system refuses, though this plugin started it plainly
   const stop = await said(() => pm.stop('tailscale'));
   return { stop, acts: acts().length, lives: runs(s.daemon), file: pidNow() === s.daemon.pid, wanted: recOf(pm).desiredUp };
+});
+
+const hiddenLeg = (def) => leg('⑧', async () => {
+  flag('serves', true); sudoBox(true); const pm = manager(def, { mode: 'kernel' }), s = await started(pm);
+  const serves = await until(() => fs.existsSync(SOCK)), ids = [s.sudo, s.daemon].filter((x) => x && x.pid);
+  for (const id of ids) { NOT_OURS.add(id.pid); HIDDEN.add(id.pid); }
+  const card = await running(pm), stop = await said(() => pm.stop('tailscale')), after = await running(pm), file = pidNow(), wanted = recOf(pm).desiredUp;
+  const row = (pm._verbs.get('tailscale').status() || {}).notEnded || null, signals = asked.length + acts().length;
+  seen(); const lived = runs(s.daemon);
+  for (const id of ids) endId(id, 'SIGKILL');   // the person ended it on the machine; its socket's file stays
+  const over = await until(() => !ids.some(runs)), stale = fs.existsSync(SOCK), then = await said(() => pm.stop('tailscale'));
+  return { serves, two: ids.length, card, stop, after, kept: !!s.sudo && file === s.sudo.pid && wanted === true, row, signals, lived, over, stale, then, thenOff: !(await running(pm)) };
 });
 
 console.log('⓪ the stand-ins stand first');
@@ -236,12 +259,25 @@ console.log('⑦ the number handed on between the hub\'s proof and the act with 
   ok('the act reads the start again on the line of its signal: another start, nothing signalled', r.acts.length === 1 && r.terms === 0 && r.over === false, r);
 }
 
-console.log('⑧ the page\'s words');
+console.log('⑧ a machine that hides root\'s processes');
+{
+  const r = await hiddenLeg(REAL);
+  ok('the program serves this folder\'s socket, started through sudo, and no process of it can be read (the leg\'s own footing)', r.serves === true && r.two === 2 && r.lived === true, r);
+  ok('the card reads as RUNNING by the socket', r.card === true && r.after === true, r);
+  ok('Stop does not say stopped: refused by name, nothing signalled, nothing forgotten, the refusal on the row', !r.stop.out && r.stop.code === 'tunnel_hidden' && r.signals === 0 && r.kept === true && !!r.row && r.row.code === 'tunnel_hidden', r);
+  ok('… and once it ended on the machine its left socket file answers nobody: Stop says stopped, the card off', r.over === true && r.stale === true && !!r.then.out && r.then.out.stopped === true && r.thenOff === true, r);
+  const src = readWas(path.join(REPO, REL), 'utf8'), ASK = 'await stillAnswers()';
+  ok('the anchor of the red control stands twice (Stop, the card\'s reading)', src.split(ASK).length === 3, src.split(ASK).length - 1);
+  const c = await hiddenLeg(mutantCopies('tailscale-stop', REPO).load(REL, src.replaceAll(ASK, 'false'), 'unasked'));
+  ok('RED CONTROL: a copy that does not ask the socket shows it off and says stopped while it runs', c.card === false && !!c.stop.out && c.stop.out.stopped === true && c.lived === true, c);
+}
+
+console.log('⑨ the page\'s words');
 {
   const ui = fs.readFileSync(path.join(REPO, 'src/lib/plugins-ui.js'), 'utf8');
   const dict = (lang) => fs.readFileSync(path.join(REPO, `src/lib/i18n-${lang}.js`), 'utf8');
-  const keys = ['tunnel_not_allowed', 'tunnel_still_running'].map((c) => { const m = new RegExp(`c === '${c}' \\? t\\('((?:[^'\\\\]|\\\\.)*)'`).exec(ui); return m ? m[1].replace(/\\'/g, "'") : null; });
-  ok('both refusals are worded by their code on the page', verdictOf(keys.every(Boolean)), keys);
+  const keys = ['tunnel_not_allowed', 'tunnel_still_running', 'tunnel_hidden'].map((c) => { const m = new RegExp(`c === '${c}' \\? t\\('((?:[^'\\\\]|\\\\.)*)'`).exec(ui); return m ? m[1].replace(/\\'/g, "'") : null; });
+  ok('the three refusals are worded by their code on the page', verdictOf(keys.every(Boolean)), keys);
   ok('… in Chinese and in Japanese', verdictOf(['zh', 'ja'].every((l) => { const d = dict(l); return keys.every((k) => !!k && d.includes(JSON.stringify(k) + ':')); })));
 }
 

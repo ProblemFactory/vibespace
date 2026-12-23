@@ -27,6 +27,7 @@ export function relayRefusalWords(x) {
     : c === 'relay_takeover_not_relay' ? t('The process the relay’s pid file names is not this home’s relay client — nothing was ended')   // r2329 (2): its own words
     : c === 'tunnel_not_allowed' ? t('Tailscale still runs (pid {pid}): this machine did not let VibeSpace end it, and nothing else was tried. On this machine, «ps -p {pid} -o args» shows what it is and «sudo kill {pid}» ends it.', { pid: x.pid })   // B-55ac (主开发 r16088): Stop's two refusals, never «stopped» while it runs
     : c === 'tunnel_still_running' ? t('Tailscale was asked to end and still runs (pid {pid}); nothing harder was tried. Turn it off again in a minute; if it stays, end it on this machine: «ps -p {pid} -o args» shows what it is.', { pid: x.pid })
+    : c === 'tunnel_hidden' ? t('Tailscale still answers for this VibeSpace, but this machine does not show which process it is, so nothing was ended. On this machine, «sudo pgrep -a tailscaled» shows its number, and «sudo kill» with that number ends it.')
     : c === 'relay_revoked' ? t('This instance’s relay token was revoked — mint a new one in Plugins › Public URLs and send its registration line to the relay admin')
     : programRefusalWords(x) || String((x && (heldWordsOf(x) || x.error)) || '');   // a held plugins.json: worded by its code (2.369.417)
 }

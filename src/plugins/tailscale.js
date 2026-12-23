@@ -27,9 +27,11 @@
 // the process: its start first, then its arguments (the program is tailscaled, its socket exactly this folder's). The record's `run`
 // holds number, start and boot, and whether THIS plugin's start went through sudo. Stop sends ONE soft signal by that identity, waits
 // for the end, and only then forgets the program; the highest rights are asked only where the record says the start had them.
+// Where the machine hides root's processes nothing is found: this folder's own socket is asked before anything is called stopped.
 // The plugin contract (create(h) → verbs, the host handle h) is described in src/plugins.js.
 const fs = require('fs');
 const path = require('path');
+const net = require('net');
 const { spawn, execFile } = require('child_process');
 const { whichKept, whichNow } = require('./which-kept.js'); // lane hub-sync-holds: where a command lives, KEPT — never a synchronous child on the loop's turn
 const { landPrograms, installer, refused, INSTALL_MS } = require('./program-land.js');   // B-574d: a downloaded program's ONE road to bin/, off the loop, proven before it is unpacked
@@ -64,6 +66,7 @@ const END_WAIT_MS = 10000;
 const NOT_ENDED = {
   tunnel_not_allowed: (pid) => `Tailscale still runs (pid ${pid}): this machine did not let VibeSpace end it, and nothing else was tried`,
   tunnel_still_running: (pid) => `Tailscale was asked to end and still runs (pid ${pid}); nothing harder was tried`,
+  tunnel_hidden: () => 'Tailscale still answers for this VibeSpace, but this machine does not show which process it is, so nothing was ended',
 };
 
 module.exports = {
@@ -106,6 +109,16 @@ module.exports = {
       console.log(`[plugins] tailscale: tailscaled (pid ${id.pid}) already runs on this folder's own socket — taken into the record`);
       return rec.run;
     };
+    /** no process of ours was found: does something still answer on THIS FOLDER'S OWN socket. Where a machine hides other users' processes
+     *  (`hidepid`) a program of root's stands in no listing, and «not found» is no «ended». A socket file nobody serves refuses at once */
+    const stillAnswers = () => new Promise((resolve) => {
+      let s = null;
+      const end = (v) => { clearTimeout(t); if (s) s.destroy(); resolve(v); };
+      const t = setTimeout(() => end(true), 1000);   // taken and not answered: somebody holds it
+      s = net.connect(tsSock());
+      s.once('connect', () => end(true));
+      s.once('error', (e) => end(!!e && e.code === 'EAGAIN'));   // its line of callers is full; every other refusal shows nobody there
+    });
     let notEnded = null; // the last Stop that did not end it → {code, pid}: said on the row while that program runs
     const refuseEnd = (code, pid) => { notEnded = { code, pid }; return Object.assign(new Error(NOT_ENDED[code](pid)), notEnded); };
     /** ends it: ONE soft signal by its identity, then waits until it is over — throws by name, and the caller forgets nothing */
@@ -310,7 +323,7 @@ module.exports = {
       },
       applySettings() {
         // if running, restart into the new mode (login persists in the statedir)
-        if (tsOurDaemonPid()) { Promise.resolve().then(() => verbs.stop()).then(() => verbs.start()).catch((e) => { console.warn(`[plugins] tailscale: the changed networking settings are not in force yet: ${(e && e.message) || e}`); h.notify(); }); } // async now (rank 13): the stop (it waits for the program's end), then the start; one that did not end runs on as it was, said on its row
+        if (tsOurDaemonPid()) { Promise.resolve().then(() => verbs.stop()).then(() => verbs.start()).catch((e) => { console.warn(`[plugins] tailscale: the changed networking settings are not in force yet: ${(e && e.code) || 'no code'}`); h.notify(); }); } // async now (rank 13): the stop (it waits for the program's end), then the start; one that did not end runs on as it was, said on its row
         h.notify();
       },
 
@@ -423,6 +436,7 @@ module.exports = {
           const pid = tsOurDaemonPid(), id = pid && oursAt(pid);
           if (id) await endOurs(id, take(id));
           else if (tsOurDaemonPid()) throw refuseEnd('tunnel_still_running', pid);   // ours, and its start could not be read now: no signal goes by a number alone
+          else if (await stillAnswers()) throw refuseEnd('tunnel_hidden', null);
           notEnded = null;
           try { fs.unlinkSync(tsPidFile()); } catch { }
           const rec = h.rec();
@@ -440,7 +454,7 @@ module.exports = {
        *  read fresh; before the first one, what the files say, `checking: true` */
       status() {
         const rec = h.peek();
-        const rows = { desiredUp: !!rec.desiredUp, modePref: h.setting('mode') || 'auto', upFlags: h.setting('upFlags') || '', socksPort: SOCKS_PORT, ...(notEnded && notEnded.pid === tsOurDaemonPid() ? { notEnded } : {}), ...(inst.refusal() ? { installRefused: inst.refusal() } : {}) };   // 主开发 r15540: why the last install was refused — a code, the page words it
+        const rows = { desiredUp: !!rec.desiredUp, modePref: h.setting('mode') || 'auto', upFlags: h.setting('upFlags') || '', socksPort: SOCKS_PORT, ...(notEnded && (notEnded.pid ? notEnded.pid === tsOurDaemonPid() : !!(kept && kept.unread)) ? { notEnded } : {}), ...(inst.refusal() ? { installRefused: inst.refusal() } : {}) };   // 主开发 r15540: why the last install was refused — a code, the page words it
         if (kept) return { ...kept, ...rows };
         const pid = tsOurDaemonPid();
         return { installed: !!tsBin('tailscaled'), tunAvailable: fs.existsSync('/dev/net/tun'), ...rows, running: !!pid, mode: pid ? (rec.mode || 'userspace') : (rec.mode || null), checking: true };
@@ -488,10 +502,11 @@ module.exports = {
           out = { ...base, running: true, mode: 'system', ...(cli ? (await probe(null)) || {} : {}) };
         } else {
           const pid = tsOurDaemonPid();
-          if (!pid) out = { ...base, running: false, mode: rec.mode || null };
+          const unread = !pid && await stillAnswers(); live();   // ours by its socket, its process hidden from this hub
+          if (!pid && !unread) out = { ...base, running: false, mode: rec.mode || null };
           else {
             const v = dnsVerdict(); // whose resolver this instance uses — the row's DNS line
-            out = { ...base, running: true, mode: rec.mode || 'userspace', pid, dns: { acceptDns: v.acceptDns, why: v.why, rewritten: v.rewritten }, ...((await probe(tsSock())) || {}) };
+            out = { ...base, running: true, mode: rec.mode || 'userspace', ...(pid ? { pid } : { unread: true }), dns: { acceptDns: v.acceptDns, why: v.why, rewritten: v.rewritten }, ...((await probe(tsSock())) || {}) };
           }
         }
         live(); // an ask abandoned at its bound writes nothing
