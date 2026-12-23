@@ -78,7 +78,7 @@ const muts = {
   })(),
   writeSwallowed: (() => { const re = /([\w$]+)\.writeSync\(([\w$]+), String\(process\.pid\)\);/g; return (bsrc.match(re) || []).length === 1 ? bsrc.replace(re, 'try { $1.writeSync($2, String(process.pid)); } catch { }') : bsrc; })(),   // the lock's write (the ONE such write) with its error swallowed
 };
-ok(!!realVersion && Object.values(muts).every((m) => m !== bsrc), `(the base: the built bundle ${realVersion}, its release keys emptied; ${Object.keys(muts).length} RED copies, each with one edit applied: ${Object.entries(muts).map(([k, m]) => `${k} ${m !== bsrc ? 'applied' : 'NOT APPLIED'}`).join(', ')})`);
+ok(!!realVersion && Object.values(muts).every((m) => m !== bsrc), `(the base: the built bundle ${realVersion}, its release keys emptied; ${Object.keys(muts).length} RED copies, each with its edit applied (the folder server's: both of its cures taken back): ${Object.entries(muts).map(([k, m]) => `${k} ${m !== bsrc ? 'applied' : 'NOT APPLIED'}`).join(', ')})`);
 const HOMEN = path.join(T, 'home'); fs.mkdirSync(HOMEN, { recursive: true });   // never the person's HOME
 const tok = (p) => [p, '_'].join('') + crypto.randomBytes(12).toString('hex');   // built at run time (no token-shaped literal)
 const install = (name, src) => {
@@ -270,6 +270,7 @@ try {
       r.queued = !!(await until(() => filesOf(d) === r.after + 2, 5000));
       L.mux.closeChan(two.chan);
       if (d === S1) r.queuedLeft = (await until(() => filesOf(d) === 0, 5000)) ? 0 : filesOf(d);
+      else { await until(() => { const n = tableOf(d); return !!n && n.sockets <= base.sockets; }, 10000); r.queuedLeft = filesOf(d); }
       const e = await ask(422, 'empty.txt');
       if (d === S1) await L.wait((m) => m.op === 'tcp-close' && m.chan === 422); else await until(() => d.exited, 5000);
       return { ...r, empty: e.got.split('\r\n')[0], emptyLength: (/\r\nContent-Length: (\d+)/i.exec(e.got) || [])[1], exited: d.exited };
@@ -282,6 +283,7 @@ try {
     ok(g4.empty === 'HTTP/1.1 200 OK' && g4.emptyLength === '0' && g4.exited === null, '④ an EMPTY file is answered, no byte in it, and the agent goes on', g4);
     ok(r4.began === true && r4.during === M && r4.left === true && r4.clean === false && r4.after === M && r4.again === true,
       `RED (the release's folder server): every one of them stays open (${r4.after} for ${M}), its connection long gone`, r4);
+    ok(r4.queued === true && r4.queuedLeft === r4.after + 2, `RED (the same): both of the two stay too (${r4.queuedLeft - r4.after}); that the second one needs the SOCKET heard is Node 22's alone (this is ${process.version})`, r4);
     ok(!!r4.exited && r4.exited.code !== 0 && r4.empty === '', `RED (the same): one request for an EMPTY file ends the agent (exit ${r4.exited && r4.exited.code})`, r4);
   } else console.log(`  – ④ SKIPPED BY NAME: the count reads /proc/<pid>/fd — this machine (${process.platform}) has none`);
 
