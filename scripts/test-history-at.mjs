@@ -202,7 +202,7 @@ try {
     // is a stand-in (its handle answers the gap op as an agent naming 'gap-snap' does). RED: the line without the strip — the raw numbers
     // ride to the page
     const DEV_GAP = { hasFile: true, gap: { tailStartLine: 0, totalLines: 4, whole: true, fid: { dev: 4242, ino: 9191 } } };
-    const hostsDev = { deviceBounded: async () => ({ transcriptOp: async (m) => (m === 'gapInfo' ? JSON.parse(JSON.stringify(DEV_GAP)) : null), connect: async () => ({ info: { capabilities: ['transcript-op', 'gap-snap', 'gap-parts'] } }) }) };
+    const hostsDev = { deviceBounded: async () => ({ transcriptOp: async (m) => (m === 'gapInfo' ? JSON.parse(JSON.stringify(DEV_GAP)) : null), connect: async () => ({ info: { capabilities: ['transcript-op', 'gap-snap', 'gap-parts', 'read-once'] } }) }) };
     const devRef = { backend: 'claude', sessionId: SID, cwd: '/made/up', host: 'machine-b' };
     const dev = await TSM.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: hostsDev }).gapInfo(devRef, { mark: true });
     const STRIPLESS = MC.load('src/transcript-service.js', anchored(TSX, 'return { gap: withMark(viaDev.gap, null, false), fp: DEVICE_HANDLE + r.host', 'return { gap: viaDev.gap, fp: DEVICE_HANDLE + r.host'));

@@ -101,7 +101,7 @@ const agentOp = async (method, dref, params = {}) => {
 };
 ok(AGENT.includes("else if (m === 'gapSlab') result = await svc.gapSlabHere(ref, msg.params || {});"),
   'the device road\'s agent here answers as src/agentd/agentd.js answers a hub that asks the run-snapped slab (its one dispatch, word for word: the shared module\'s gapSlabHere)');
-const devHosts = { fetchTranscript: async () => FP, deviceBounded: async () => ({ transcriptOp: agentOp, connect: async () => ({ info: { capabilities: ['transcript-op', 'gap-snap', 'gap-parts'] } }) }) };   // an agent of THIS unit
+const devHosts = { fetchTranscript: async () => FP, deviceBounded: async () => ({ transcriptOp: agentOp, connect: async () => ({ info: { capabilities: ['transcript-op', 'gap-snap', 'gap-parts', 'read-once'] } }) }) };   // an agent of THIS unit
 // THE RELEASE's AGENT (主开发 r8119): no 'gap-snap' — its ceiling the line after size − TAIL (no run rule), its slab the release's (it
 // knows no `snap`); the hub must never ask it the gap: its own road on its own copy (here the same bytes: FP)
 const unsnappedLine = () => { const size = fs.statSync(FP).size, buf = fs.readFileSync(FP); let line = 0; for (let i = 0; i < buf.length; i++) if (i === 0 || buf[i - 1] === 10) { if (i > size - TAILB) return line; line++; } return line; };
@@ -119,7 +119,7 @@ const routesO = require(M.write('src/routes/sessions.js', fs.readFileSync(path.j
 routesO.setup({ activeSessions: new Map(), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), BUFFERS_DIR: path.join(ROOT, 'buffers-o'), PERMISSION_MODES: [], hosts: oldHosts, serverSetting: () => undefined });
 // …and its RED: the tip 4b2e44171's hub, which asked every agent the gap (a route over a copy of the service without the word's gate)
 const TSX = fs.readFileSync(path.join(REPO, 'src/transcript-service.js'), 'utf8');
-const tsTip = M.write('src/transcript-service.js', anchored(anchored(TSX, "      if ((method === 'gapInfo' || method === 'gapSlab') && !caps.includes('gap-snap')) return undefined;\n", '', 'the tip: every agent asked the gap'), "      if (LINED_OPS.has(method) && !caps.includes('gap-parts') && runsIn(r) && !(await noCopyHere(r))) return undefined;\n", '', 'the tip: every agent asked the gap'), 'tip-asks-old');
+const tsTip = M.write('src/transcript-service.js', anchored(anchored(TSX, "      if ((method === 'gapInfo' || method === 'gapSlab') && !caps.includes('gap-snap')) return undefined;\n", '', 'the tip: every agent asked the gap'), "      if (LINED_OPS.has(method) && !(caps.includes('gap-parts') && (caps.includes('read-once') || !BY_PLACE.has(method))) && runsIn(r) && !(await noCopyHere(r))) return undefined;\n", '', 'the tip: every agent asked the gap'), 'tip-asks-old');
 const routesT = require(M.write('src/routes/sessions.js', anchored(fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8'), "require('../transcript-service')", `require(${JSON.stringify(tsTip)})`, 'the route over the tip\'s service'), 'tip-old-agent-road'));
 routesT.setup({ activeSessions: new Map(), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), BUFFERS_DIR: path.join(ROOT, 'buffers-t'), PERMISSION_MODES: [], hosts: oldHosts, serverSetting: () => undefined });
 const express = require('express');

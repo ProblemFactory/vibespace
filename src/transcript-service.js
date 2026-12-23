@@ -674,6 +674,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   // the device there would drop the not-yet-flushed tail.
   let _devWarnedAt = 0;
   const LINED_OPS = new Set(['gapInfo', 'gapSlab', 'page', 'turnmap', 'searchIndexed']);   // answered from the line the machine's own loaded part begins at
+  const BY_PLACE = new Set(['page', 'turnmap', 'searchIndexed']), OF_THE_LIST = new Set([...BY_PLACE, 'status', 'taskState']);   // counted in the list's places; read from the list at all
   const storeOf = (r) => { try { return harnessOf(r.backend || 'claude').store || {}; } catch { return {}; } };
   const runsIn = (r) => storeOf(r).messageRuns === true;   // does its file hold ONE message as several records (src/history-seam.js)
   const uncopied = (r) => { try { return storeOf(r).hostUnanswered?.(r.sessionId, r.host) || null; } catch { return null; } };   // why its last copy could not be had, or null
@@ -736,12 +737,15 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       // E1 (主开发 r8119): the gap's info and slabs are asked ONLY of an agent that names 'gap-snap' (its ceiling and slabs keep the one
       // cut rule) — an older agent is never asked what its capabilities say it cannot do: the hub takes its own road on its own copy
       // (whose unstamped ceiling it snaps itself), so the copy's resident and the first slab agree
-      if (LINED_OPS.has(method)) r.agentOld = (method.startsWith('gap') && !caps.includes('gap-snap')) || (runsIn(r) && !met.says);   // …and that is the cause to name where no copy may answer (主开发 r16778 (5)), for the page, the map and the search as for the older lines
+      if (LINED_OPS.has(method)) r.agentOld = (method.startsWith('gap') && !caps.includes('gap-snap')) || (runsIn(r) && !(met.says && (caps.includes('read-once') || !BY_PLACE.has(method))));   // …and that is the cause to name where no copy may answer (主开发 r16778 (5)), for the page, the map and the search as for the older lines
       if ((method === 'gapInfo' || method === 'gapSlab') && !caps.includes('gap-snap')) return undefined;
       // 主开发 r16099: 'gap-parts' = the rule as it is now. An agent without the word cuts a file with such messages (`messageRuns`) at another line than the
       // hub's copy (its first form), or nowhere (before it), and the window is drawn from the copy: what lay between was on neither side, and the
       // positions of its list are not the window's. Such an agent is asked only where no copy stands here (r16182): its answer is the only one
-      if (LINED_OPS.has(method) && !caps.includes('gap-parts') && runsIn(r) && !(await noCopyHere(r))) return undefined;
+      // A RECORD IS READ ONCE (E8 unit B, 主开发 r16307): the hub's copy of this file does so, and one window is one list. An agent that names 'read-once' is asked by that rule (`once`); one
+      // without the word counts every place, so what is counted in the list's places is asked of it only where no copy stands here, too: its answers are then one list among themselves
+      if (LINED_OPS.has(method) && !(caps.includes('gap-parts') && (caps.includes('read-once') || !BY_PLACE.has(method))) && runsIn(r) && !(await noCopyHere(r))) return undefined;
+      if (OF_THE_LIST.has(method) && caps.includes('read-once') && runsIn(r)) params = { ...(params || {}), once: true };
       if (capParams && caps.includes(capParams.cap)) { params = { ...(params || {}), ...capParams.params }; named = true; }   // r10681 law 1: never asked of an agent without the word
       const dref = { backend: r.backend, sessionId: r.sessionId, cwd: r.cwd }; met.asked = true;
       if (!SENT_OPS.has(method) || !caps.includes('sent-rows')) return await dm.transcriptOp(method, dref, params || {});
@@ -787,6 +791,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     webuiId: typeof ref.webuiId === 'string' && ref.webuiId ? ref.webuiId : null,   // B-952b smalls: the window's OWN conversation (a fork's)
     byAgent: ref.byAgent === true,   // B-1309 step A: the asking window was drawn by the machine's agent, past a copy of another file
     agentOld: ref.agentOld === true,   // …and that agent, asked a moment ago, is too old for what was asked (`listFor`)
+    once: ref.once === true,   // on a machine's agent: the asking hub reads a record once (tryDevice)
     floorWord: ref.floorWord === true,   // E8 cut (ii) unit 11: the asking page reads that a list may begin at a floor (its window: webuiId)
     gone: typeof ref.gone === 'function' ? ref.gone : null,   // B-cd4b r1093: the asker hung up — a door that replies to nobody consumes no mark
   });
@@ -857,6 +862,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       claudeSessionId: r.backend === 'claude' ? r.sessionId : null,
       cwd: r.cwd,
       host: r.host || '',   // r8097 (3): the machine whose «did not answer» note this load reads
+      once: r.once,
       buffer: '',
     };
   }
@@ -923,7 +929,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // only until the read ends, bounded by the line's slot deadline)
     let liveId = null;
     if (session) for (const [id, s] of activeSessions) if (s === session) { liveId = id; break; }
-    const fk = liveId || `view:${r.host || ''}:${r.backend || 'claude'}:${r.sessionId}`;
+    const fk = liveId || `view:${r.host || ''}:${r.backend || 'claude'}:${r.sessionId}${r.once ? ':once' : ''}`;   // an agent two hubs ask by two rules has two reads
     const flying = flights.get(fk);
     if (flying) { const v = await flying; if (r.memo) r.memo.view = v; return v; }   // STAGE B: one flight a conversation — this request joins it
     const run = (async () => {

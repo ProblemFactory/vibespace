@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { scratchDir, endDaemonsAndWait } from './scratch.mjs';
+import { scratchDir, endDaemonsAndWait, anchored } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -440,6 +440,24 @@ ok(missing.hasFile === false && missing.gap === null, 'missing transcript answer
     ok(Object.keys(sent).join() === SR.X && dev === hub && verdictOf(hub.includes('auto-resume')), 'B-9a2e part 2: a stopped fork VibeSpace made, read on its paired machine with only its own id given — the link its adoption kept hands the parent\'s rows: BYTE-IDENTICAL to the hub\'s read, the parent\'s continue VibeSpace\'s on both');
     if (dev !== hub) console.error('    diff ' + firstDiff(hub, dev));
   } finally { SRmod.install(null); }
+}
+
+// A RECORD IS READ ONCE (E8 unit B, 主开发 r16307), AT THE REAL AGENT: a hub that says `once` is answered with each record once, as its own copy of the file is read; one from before the rule says
+// nothing and is answered with every place, as its copy has. Two hubs may ask one agent at one time: each is answered by its own rule. LAST, for its red copy is a second
+// src/transcript-service.js in this process, and the rows a read may see (src/sent-provenance.js setGate) are asked of the one loaded last
+{
+  const { FILES, line } = await import('./lib/twice-written.mjs'), { mutantCopies } = await import('./mutant-copy.mjs'), OID = 'cccccccc-1111-2222-3333-44444444c0de', oref = { backend: 'claude', sessionId: OID, cwd: CWD };
+  fs.writeFileSync(path.join(PROJ, OID + '.jsonl'), FILES['a stretch copied whole'].map(line).join(''));
+  const agentLike = (mod) => mod.createTranscriptService({ activeSessions: new Map(), hosts: null, createSessionMessages: (s) => new SessionMessages(s, undefined, { everyPlace: !(s && s.once) }) });
+  const every = agentLike({ createTranscriptService }), ASKS = [['page', {}, (s) => s.page(oref, {})], ['page', { offset: 3, limit: 9 }, (s) => s.page(oref, { offset: 3, limit: 9 })], ['turnmap', {}, (s) => s.turnmap(oref)], ['searchIndexed', { q: 'lamp' }, (s) => s.searchIndexed(oref, 'lamp')]], bad = [];
+  for (const [m, p, local] of ASKS) {
+    const due = [J(await local(svc)), J(await local(every))], got = (await Promise.all([dm.transcriptOp(m, oref, { ...p, once: true }), dm.transcriptOp(m, oref, p)])).map(J);
+    if (due[0] === due[1] || got[0] !== due[0] || got[1] !== due[1]) bad.push([m, p, due.map((x) => x.length), got.map((x) => x.length)]);
+  }
+  ok(bad.length === 0, `a page, a page by position, the turn map and a search, each asked by the rule and without it at one time: the agent answers what this process reads by that rule${bad.length ? ` — ${J(bad)}` : ''}`);
+  const both = async (mod) => { const s = agentLike(mod), [a, b] = await Promise.all([s.page({ ...oref, once: true }, {}), s.page(oref, {})]); return [a.total, b.total]; };
+  const SVC = fs.readFileSync(REPO + '/src/transcript-service.js', 'utf8'), one = mutantCopies('transcript-parity', REPO).load('src/transcript-service.js', anchored(SVC, "${r.once ? ':once' : ''}", '', 'one read for two rules'), 'one-flight'), [mine, shared] = [await both({ createTranscriptService }), await both(one)];
+  ok(mine[0] < mine[1] && shared[0] === shared[1], `two asks at one time by two rules are two reads (${mine.join(' and ')} cards); RED (one read a conversation, whoever asks): both are given the first one's list (${shared.join(' and ')})`);
 }
 
 os.homedir = origHomedir;

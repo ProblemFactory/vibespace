@@ -12,7 +12,7 @@
 //   §6 WHAT IS STILL OPEN, and what was answered behind the second place
 //   §7 THE REWIND's DOOR counts what the twin counts, in a list that begins inside a stretch too, and names the question that was SAID last; a compaction's summary stands; a
 //      rewind the program took back again is none; what is laid by a time in a list with a part from above its begin
-//   §8 A PAIRED MACHINE's CONVERSATION shows every place, on the hub and on the agent: one window is one list
+//   §8 A PAIRED MACHINE's CONVERSATION is one list by one rule, on the hub's copy and at the agent that is asked for it; an agent, or a hub, from before the rule
 //   §9 THE REAL ROAD: the file warmed, grown and warmed again; two records are compared once, the calls are noted once
 //   §10 RED COPIES: one line of the rule taken out, its section's cell turns
 import { anchored } from './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
@@ -454,24 +454,34 @@ try {
   const paired = (By) => {
     const recs = FILES['three places'], bad = [];
     for (let from = 0; from < recs.length; from++) {
-      const hub = readerOf(recs, { from, by: By, session: { host: 'shed' } }), mach = readerOf(recs, { from, by: By, opts: { everyPlace: true } }), begin = beginOf(hub, from);
-      if (J(who(hub.raw())) !== J(who(recs.slice(begin))) || J(who(mach.raw())) !== J(who(hub.raw()))) bad.push([from, hub.raw().length, mach.raw().length, recs.length - begin]);
+      const hub = readerOf(recs, { from, by: By, session: { host: 'shed' } }), mach = readerOf(recs, { from, by: By, opts: { everyPlace: false } }), old = readerOf(recs, { from, by: By, opts: { everyPlace: true } }), begin = beginOf(hub, from);
+      if (J(who(hub.raw())) !== J(owed(recs, begin)) || J(who(mach.raw())) !== J(who(hub.raw())) || J(who(old.raw())) !== J(who(recs.slice(begin)))) bad.push([from, hub.raw().length, mach.raw().length, old.raw().length, recs.length - begin]);
     }
     return bad;
   };
   {
-    ok(paired(SS).length === 0, 'the hub\'s copy of a paired machine\'s file and the machine\'s agent hold every place, as an agent of any age does, at every begin', paired(SS).slice(0, 3));
-    // the asks of such a window by position, from the hub's list and from the agent's: a page, the turn map, a search
+    ok(paired(SS).length === 0, 'the hub\'s copy of a paired machine\'s file and the agent asked for it hold each record once, at every begin; asked by a hub from before the rule the agent holds every place, as that one\'s copy does', paired(SS).slice(0, 3));
+    // the asks of such a window by position, from the hub's list and from the agent's: a page, the turn map, a search. The agent's service is asked as the hub asks it, by its words (tryDevice)
     const recs = FILES['a stretch copied whole'], starts = startsOf(recs), hosts = [], service = (opts) => createTranscriptService({ activeSessions: new Map(), hosts: null, createSessionMessages: (s) => { hosts.push(s.host); const sm = readerOf(recs, { starts, opts, session: { host: s.host } }); sm.rawAsync = async () => sm.raw(); return sm; } });
     const asks = async (svc, host = '') => { const ref = { backend: 'claude', sessionId: sess(), cwd: CWD, host }, slim = (m) => [m.role, m.content]; return { page: (await svc.page(ref, { offset: 5, limit: 12 })).messages.map(slim), all: (await svc.page(ref, { offset: 0, limit: 99 })).total, turns: (await svc.turnmap(ref)).turns.map((t) => [t.startIdx, t.turnIndex, t.preview]), found: (await svc.searchIndexed(ref, 'lamp')).matches.map((m) => [m.index, m.type]) }; };
-    const hub = await asks(service({}), 'shed'), asked = [...new Set(hosts)], mach = await asks(service({ everyPlace: true })), here = await asks(service({}));
-    ok(J(asked) === J(['shed']) && J(hub) === J(mach) && hub.found.length === 2 && here.found.length === 1 && here.all < hub.all, 'a page by position, the turn map and a search say the same on both sides; a conversation of this machine has each once', { hub: [hub.all, hub.found], mach: [mach.all, mach.found], here: [here.all, here.found] });
+    const hub = await asks(service({}), 'shed'), asked = [...new Set(hosts)], every = await asks(service({ everyPlace: true })), here = await asks(service({}));
+    ok(J(asked) === J(['shed']) && J(hub) === J(here) && hub.found.length === 1 && every.found.length === 2 && hub.all < every.all, 'a page by position, the turn map and a search of a paired machine\'s conversation, from the hub\'s copy: each record once, as of a conversation of this machine', { hub: [hub.all, hub.found], every: [every.all, every.found], here: [here.all, here.found] });
+    // …AND FROM ITS AGENT, by what its hello names. `far` = the shared service with an agent behind it that makes its reader as src/agentd/agentd.js does
+    const agent = createTranscriptService({ activeSessions: new Map(), hosts: null, createSessionMessages: (s) => { const sm = readerOf(recs, { starts, opts: { everyPlace: !(s && s.once) } }); sm.rawAsync = async () => sm.raw(); return sm; } }), sent = [];
+    const far = (caps, mod = { createTranscriptService }) => mod.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => { throw new Error('the hub read its own copy'); },
+      hosts: { deviceBounded: async () => ({ connect: async () => ({ info: { capabilities: caps } }), transcriptOp: async (m, r, p = {}) => { sent.push([m, p.once === true]); const at = { backend: r.backend, sessionId: r.sessionId, cwd: r.cwd, once: p.once === true }; return m === 'searchIndexed' ? agent.searchIndexed(at, String(p.q || '')) : m === 'page' ? agent.page(at, p) : agent[m](at); } }) } });
+    const WORDS = ['transcript-op', 'gap-snap', 'gap-parts', 'read-once'], tell = (list) => J(list) === J(['page', 'page', 'turnmap', 'searchIndexed'].map((m) => [m, true])), viaNew = await asks(far(WORDS), 'shed'), saidNew = sent.splice(0);
+    ok(J(viaNew) === J(hub) && tell(saidNew), 'the agent that says \'read-once\' is asked by that rule, and answers what the hub\'s own copy says: one window, one list', { viaNew: [viaNew.all, viaNew.found], saidNew });
+    const mute = MUT.load('src/transcript-service.js', anchored(read('src/transcript-service.js'), "      if (OF_THE_LIST.has(method) && caps.includes('read-once') && runsIn(r)) params = { ...(params || {}), once: true };\n", '', 'the rule not said'), 'rule-unsaid'), viaMute = await asks(far(WORDS, mute), 'shed'); sent.splice(0);
+    ok(J(viaMute) !== J(hub) && viaMute.found.length === 2, 'RED (the rule not said in the ask): the agent counts every place, and a position of its list is another card in the window\'s', [viaMute.all, viaMute.found]);
+    // an agent without the word is not asked for its places where a copy stands (scripts/test-history-seam.mjs §15 drives each case); where none does its own answers are one list among themselves
+    SS.noteHostUnanswered('no-copy-of-it', 'unreadable', 'shed'); try { const F = far(WORDS.slice(0, 3)), r = { backend: 'claude', sessionId: 'no-copy-of-it', cwd: CWD, host: 'shed' }, all = (await F.page(r, { offset: 0, limit: 99 })).total, last = (await F.searchIndexed(r, 'lamp')).matches.map((m) => m.index); ok(all === every.all && J(last) === J(every.found.map(([i]) => i)) && sent.splice(0).every(([, o]) => o === false), 'an agent from before the rule, of a file no copy of which stands here: every place, in its page and its search alike, and it is never sent a word it does not know', [all, last]); } finally { SS.noteHostUnanswered('no-copy-of-it', null, 'shed'); }
     // THROUGH THE HUB's OWN FACTORY (src/server/mounts-plugins-wiring.js), its text as it stands: it hands the conversation on with its machine
     const W = read('src/server/mounts-plugins-wiring.js'), at = W.indexOf('function createSessionMessages('), make = new Function('SessionMessages', 'CodexSessionMessages', 'BUFFERS_DIR', 'PERMISSION_MODES', 'activeSessions', `${W.slice(at, W.indexOf('\n}\n', at) + 3)}return createSessionMessages;`)(SS.SessionMessages, null, BUF, ['default'], new Map());
     const factory = { SessionMessages: function (s, id) { return make(s, id); } }, three = FILES['three places'], there = who(readerOf(three, { by: factory, session: { host: 'shed' } }).raw()), local = who(readerOf(three, { by: factory }).raw());
-    ok(J(there) === J(who(three)) && J(local) === J(owed(three, 0)), 'the reader the hub makes for a paired machine\'s conversation shows every place, the one for its own each record once', [there.length, local.length, three.length]);
-    const made = read('src/agentd/agentd.js').split('\n').filter((l) => /new SessionMessages\(/.test(l));
-    ok(made.length === 1 && made[0].includes('{ everyPlace: true }'), 'the agent makes its reader in one place, and asks for every place', made);
+    ok(J(there) === J(local) && J(local) === J(owed(three, 0)), 'the reader the hub makes for a paired machine\'s conversation shows each record once, as the one for its own', [there.length, local.length, three.length]);
+    const AG = read('src/agentd/agentd.js').split('\n'), made = AG.filter((l) => /new SessionMessages\(/.test(l)), taken = AG.filter((l) => l.includes('const ref = { backend: msg.ref?.backend, sessionId: msg.ref?.sessionId, cwd: msg.ref?.cwd,'));
+    ok(made.length === 1 && made[0].includes('{ everyPlace: !(sess && sess.once) }') && taken.length === 1 && taken[0].includes('once: msg.params?.once === true };'), 'the agent makes its reader in one place, by the rule the ask says', [made, taken]);
   }
 
   console.log('§9 the real road: the file warmed, grown, and warmed again');
@@ -521,8 +531,8 @@ try {
     ok(k > 12, 'RED (a ring\'s message placed by the record\'s last line): the turn\'s end stands behind what was said later', k);
     const silent = store('not-ahead', [['if (unplaced) ahead = true; ', '']]), s = readerOf(W5, { by: silent, from: 14, buffer: ringOf(...W5.slice(2, 12), W5[13], W5[24]) });
     ok(!s._residentStart.ahead, 'RED (such a message taken for one not written yet): the list says nothing of the card from above it holds', s._residentStart);
-    const copyToo = store('copy-judged', [['this._everyPlace = everyPlace === true || !!(session && session.host);', 'this._everyPlace = everyPlace === true;']]);
-    ok(paired(copyToo).length > 0, 'RED (the hub\'s copy judged and the agent\'s file not): the two sides hold two lists', paired(copyToo).length);
+    const copyNot = store('copy-not-judged', [['this._everyPlace = everyPlace === true;', 'this._everyPlace = everyPlace === true || !!(session && session.host);']]);   // stale-pins: kept — the red copy's own text
+    ok(paired(copyNot).length > 0, 'RED (the hub\'s copy with every place, the agent\'s file read once): the two sides hold two lists', paired(copyNot).length);
     // the cures of the readings
     const apart = store('answer-apart', [], [['if (toolResultIdsOf(records[places[0]]).length) answers.push(places); else read(places, begin);', 'read(places, begin);']]), ends = leftOpen(apart, FILES['a message that ends with its call']);
     ok(ends.bad.length > 0, 'RED (an answer read at its least line, wherever its call is): the call at its second place is left open', ends.bad.slice(0, 2));

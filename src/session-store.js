@@ -1855,9 +1855,9 @@ function residentStartOf(records) { return (records && typeof records === 'objec
 class SessionMessages {
   constructor(session, sessionId, { buffersDir, permissionModes, ringOnly = false, everyPlace = false } = {}) {
     this._ringOnly = ringOnly === true;   // STAGE B (r7043): a window not on screen — the output ring alone, no transcript byte
-    // A RECORD IS READ ONCE, of this machine's own files (主开发 r16307): a paired machine's window is one list only where the hub's copy and the
-    // machine's agent keep one rule, and no agent says yet by which it answers. Till one does (the unit's second half) both show every place, as before
-    this._everyPlace = everyPlace === true || !!(session && session.host);
+    // A RECORD IS READ ONCE (主开发 r16307). `everyPlace`: a paired machine's agent, asked by a hub that does not say `once` (one from before the rule: its own copy of the file shows
+    // every place, and one window is one list only where both sides keep one rule; src/transcript-service.js tryDevice)
+    this._everyPlace = everyPlace === true;
     this._session = session;
     this._sessionId = sessionId;
     this._buffersDir = buffersDir;
