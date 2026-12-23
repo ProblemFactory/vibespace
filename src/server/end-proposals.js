@@ -189,14 +189,15 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
     /** The row as it is NOW (row B-ce17): the list is read once and an earlier row's end may take half a minute, so a live one is read again from
      *  memory (no pass; what only the pass measures stays as listed) — what began in it since is met. Where its window is gone or holds another
      *  conversation by now, the list is asked anew: it runs in another window, or it has ended — never the end of what that window holds now */
+    const relist = async () => { try { await listNow(); now = await listNow(); } catch { } };   // the first may be a pass begun before this question; the second is not
     const nowOf = async (key) => {
       for (let n = 0; ; n++) {
         const r = now.find((x) => x && x.key && x.key === key) || null;
         if (!r || r.state === 'ended' || typeof listFacts.rowOf !== 'function') return r;
         const l = listFacts.rowOf(r.id);
-        if (l && l.key === key) return { ...l, memBytes: r.memBytes, idleSince: l.idleSince || r.idleSince };
-        if (n === 2) return { ...r, state: 'ended' };   // the first list may come of a pass begun before; the second does not
-        try { now = await listNow(); } catch { }
+        if (l && l.key === key) return { ...l, memBytes: r.memBytes, idleSince: l.idleSince || (l.turn === 'idle' ? r.idleSince : null) };
+        if (n === 2) return { ...r, busy: [{ code: 'facts_unknown' }] };   // it cannot be told where it runs: never «ended», and nothing is ended for it — its row comes back
+        await relist();
       }
     };
     const ticks = Array.isArray(wakeTicks) ? wakeTicks : [];
@@ -220,7 +221,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
     };
     for (const d of rows) {
       const turn = pick.has(d.key) ? await turnAt(d.key) : null; try {   // (its `finally` stands at this row's end)
-      if (turn && turn.waited) { try { now = await listNow(); } catch { } }   // …not readable just now: the end itself says «not found» of one that went
+      if (turn && turn.waited) await relist();
       const nowRow = await nowOf(d.key);
       if (!pick.has(d.key)) { if (nowRow && nowRow.state !== 'ended') { out.kept.push(d); out.keptRows.push(endMark(d)); } else out.ended.push(d); continue; }
       const pv = EP.pressVerdict(d, nowRow);
@@ -237,14 +238,23 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
         try { stored = await storeWakeTicks(mine, personBy(by)); } catch (e) { out.notBack.push(...await ticksBack(e && e.rows, by)); out.failed.push({ ...d, failed: 'ticks_not_stored' }); still.push({ ...EP.drawnRow(nowRow), failed: 'ticks_not_stored' }); continue; }
       }
       const cid = d.key.slice(d.key.indexOf(':') + 1);
-      let r; try { r = await endConversation({ sessionId: nowRow.id, backendSessionId: cid }, { ...(by || {}), proposedBy: { key: proposer, name: (card.proposer && card.proposer.name) || null } }); }   // law 12: the record names the proposer
+      // the ticks' landing takes its time too (20 s at most), so the row is judged once more right before its end is asked — by all but its jobs, which
+      // these very ticks have changed. Something began in it: not ended, the ticks go back. It has ended: they stand, and nothing is asked
+      let at = nowRow, r = null;
+      if (mine.length) {
+        at = await nowOf(d.key);
+        const last = EP.pressVerdict({ ...d, busy: [...(d.busy || []).filter((b) => EP.busyOf(b).code !== 'job'), 'job'] }, at);
+        if (last.verdict === 'changed') { out.notBack.push(...await ticksBack(stored, by)); out.changed.push({ ...d, added: last.added }); still.push({ ...last.row, changed: last.added }); continue; }
+        if (last.verdict !== 'end') r = { ok: false, code: 'not_found' };
+      }
+      if (!r) try { r = await endConversation({ sessionId: at.id, backendSessionId: cid }, { ...(by || {}), proposedBy: { key: proposer, name: (card.proposer && card.proposer.name) || null } }); }   // law 12: the record names the proposer
       catch (e) { log(`the end of ${d.key} broke: ${(e && e.message) || e}`); r = { ok: false, code: 'failed', why: 'the end broke; terminate it again' }; }   // …said as a failed one, and its ticks go back (row B-ce17)
       // it had ended by itself before this end was done (row B-ce17 (d)): «already ended», with the end verb's own words where that its program is gone was
       // not confirmed — never «terminated». Its ticks stand: the conversation is ended
       const went = !!(r && r.ok === false && r.code === 'not_found');
       if (r && r.ok === false && !went) {
         out.notBack.push(...await ticksBack(stored, by));   // not ended ⇒ its jobs' ticks go back to what stood before this press
-        out.failed.push({ ...d, failed: r.code || 'failed', ...(r.why ? { why: String(r.why) } : {}) }); still.push({ ...EP.drawnRow(nowRow), failed: r.code || 'failed' }); continue;   // 主开发 r9058 (3): the end's own words (end_broke) ride the answer
+        out.failed.push({ ...d, failed: r.code || 'failed', ...(r.why ? { why: String(r.why) } : {}) }); still.push({ ...EP.drawnRow(at), failed: r.code || 'failed' }); continue;   // 主开发 r9058 (3): the end's own words (end_broke) ride the answer
       }
       (went ? out.ended : out.terminated).push({ ...d, ...(r && r.unconfirmed ? { why: String(r.why) } : {}) });
       for (const x of mine) (x.grant ? out.granted : out.withdrawn).push({ id: x.id, name: x.id });
