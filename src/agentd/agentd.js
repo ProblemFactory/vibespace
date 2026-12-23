@@ -3628,7 +3628,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
       // that channel (the hub's attach client left — an older hub never sends it, an older daemon ignores it: no capability)
       if (pipeSessions.detach(mux, chan)) return;
       const t = tcpChans.get(chan);
-      if (t) { tcpChans.delete(chan); t._vsTunnel.left(chan >= PUSH_CHAN0); }   // the hub's own door has ended: a program of this machine is given the rest (the hub counts it until our tcp-close); a forward's caller left: at once
+      if (t) { tcpChans.delete(chan); t._vsTunnel.left(true); }   // the hub's own door has ended, or a forward's caller has left (主开发 r16338): the program is given what is here for it, then the end (the hub counts a door's until our tcp-close)
       try { mux.forget(chan); } catch { }   // cs M1: the channel's send state goes with it
     },
     onWritable(chan) {

@@ -25,7 +25,8 @@
 //      has in its memory for such a program when it hears of an end, it still lets go
 //   ⑦ a write into a forward whose far end has closed makes nothing anew
 //   ⑨ A CALLER OF A FORWARD THAT LEFT behind its upload (src/port-forward.js `callerClosed`), the real agent and the hub's own manager: a program that has
-//      not taken all of it yet, part of it still in the agent's memory, has every byte
+//      not taken all of it yet, part of it still in the agent's memory, has every byte: the hub waits for it, and where the hub's own end comes
+//      first the agent gives the program what it holds; RED: an agent that ends it at once
 // Every wait is bounded on what happened. The agents and the sockets are this suite's own.
 // Run: node scripts/test-tunnel-last-bytes.mjs
 import fs from 'node:fs';
@@ -416,9 +417,10 @@ try {
 
     part('⑨ A CALLER THAT LEFT BEHIND ITS UPLOAD');
     const SENT = M.load(CREL, anchored(csrc, 'handle.untaken = () => conn.mux.queued(chan) + Math.max(0, INITIAL_WINDOW - (conn.mux._sendWin.get(chan) ?? INITIAL_WINDOW));', 'handle.untaken = () => conn.mux.queued(chan);', CREL), 'hub-counts-the-sent').DeviceManager;
-    const [u, uR] = await Promise.all([leaver(again, 'pf-left', 3 * HELD_MS), linkTo(dNow, SENT, 'counts-the-sent').then((l) => leaver(l, 'pf-left-red', WAIT_MS))]);
+    const [u, uR, uN] = await Promise.all([leaver(again, 'pf-left', 3 * HELD_MS), linkTo(dWas, SENT, 'counts-the-sent').then((l) => leaver(l, 'pf-left-red', WAIT_MS)), linkTo(dNow, SENT, 'counts-the-sent-now').then((l) => leaver(l, 'pf-left-first', WAIT_MS))]);
     ok(u.whole && u.told && !u.early && u.ended && u.closed, `the program has every byte: ${u.n} of ${u.put}, ${u.owes} of them from the agent's own memory, and then its end`, u);
-    ok(uR.told && uR.owes > 0 && uR.queued === 0 && uR.early && uR.n < uR.put, `RED (a hub that asks only what it has not sent yet closes the forward while the agent still holds a part): ${uR.n} of ${uR.put}`, uR);
+    ok(uR.told && uR.owes > 0 && uR.queued === 0 && uR.early && uR.n < uR.put, `RED (a hub that asks only what it has not sent yet closes the forward while an older agent still holds a part): ${uR.n} of ${uR.put}`, uR);
+    ok(uN.told && uN.early && uN.whole && uN.ended, `the same hub beside this agent: the forward is closed first, and the program is still given what the agent holds for it, ${uN.n} of ${uN.put} (the RED above is its red too: an agent that ends it at once)`, uN);
 
     part('⑦ A WRITE AFTER THE FAR END CLOSED');
     const RAW = M.load(CREL, anchored(csrc, 'gone || conn.mux.data(chan,', 'conn.mux.data(chan,', CREL), 'hub-writes-on').DeviceManager, raw = await linkTo(dNow, RAW, 'raw');
