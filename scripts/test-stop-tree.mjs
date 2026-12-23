@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { stopScenes, forcedLanded } from './lib/stop-scenes.mjs';
+import { heldEnds } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PI = require(path.join(ROOT, 'src/proc-identity.js'));
@@ -32,6 +33,7 @@ const until = async (fn, ms = 5000) => { const t = Date.now(); while (Date.now()
 // r4294: a spawned process is READ — its kernel name (its exec landed), its first child — never assumed after a fixed span
 const commOf = (pid) => { try { return Number(pid) > 1 ? fs.readFileSync(`/proc/${Number(pid)}/comm`, 'utf8').trim() : ''; } catch { return ''; } };
 const childOf = (pid) => { try { return Number(String(fs.readFileSync(`/proc/${Number(pid)}/task/${Number(pid)}/children`, 'utf8')).trim().split(/\s+/)[0]) || 0; } catch { return 0; } };
+const { endOwn, endKnown } = heldEnds((n, e) => ok(false, n, e));
 const mine = [];   // every identity this suite made or found under its own children — ended at exit, by identity
 const endMine = () => { for (const id of mine) { try { if (id) PI.signalIdentity(id, 'SIGKILL'); } catch { } } };
 process.on('exit', endMine);
@@ -83,7 +85,7 @@ console.log('§1 the tree under a root, by the parent chain — what the group w
     mine.push(...t2);
     const to = t2.find((m) => m.comm === 'timeout'), ch = t2.find((m) => m.comm === 'sleep');
     let stalled = null;
-    const kill = (pid, sig) => { process.kill(pid, sig); if (pid === to.pid) { const t0 = Date.now(); while (PI.aliveIdentity(ch) === true && Date.now() - t0 < 3000) spawnSync('sleep', ['0.01']); stalled = PI.aliveIdentity(ch) !== true; } };   // a wait for what happened (the child's end), bounded
+    const kill = (pid, sig) => { if (!endKnown(pid === to.pid ? to : ch, 'a process of the placed race', sig).ok) throw Object.assign(new Error('gone'), { code: 'ESRCH' }); if (pid === to.pid) { const t0 = Date.now(); while (PI.aliveIdentity(ch) === true && Date.now() - t0 < 3000) spawnSync('sleep', ['0.01']); stalled = PI.aliveIdentity(ch) !== true; } };   // a wait for what happened (the child's end), bounded
     const r2 = await PIm.endTree([to, ch], { graceMs: 2000 }, { kill });
     await until(() => P2.exitCode !== null || P2.signalCode !== null, 3000);
     return { tag, stalled, r2, line2: PIm.treeLine(r2, {}) };
@@ -682,11 +684,12 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
   const wrap = spawn('sh', ['-c', 'sleep 30; true'], { stdio: 'ignore' });   // a stand-in job wrapper (ours) and its job's process
   if (!(await until(() => commOf(childOf(wrap.pid)) === 'sleep', 20000))) expired.push('(d) the stand-in wrapper\'s child never read as `sleep` (20 s)');
   let jobKid = 0; try { jobKid = Number(String(fs.readFileSync(`/proc/${wrap.pid}/task/${wrap.pid}/children`, 'utf8')).trim().split(/\s+/)[0]) || 0; } catch { }
+  const jobId = jobKid ? PI.identityOf(jobKid) : null;   // read while its parent, a child of this suite, lists it
   const kidOwn = own(kid.pid), selfOwn = own(process.pid), initOwn = own(1), jobOwn = jobKid ? own(jobKid, [[wrap.pid, 0]]) : null, jobNoStop = jobKid ? own(jobKid, []) : null;
   // its read r2 (R1): `kid` stands for ANOTHER job's wrapper the hub spawned (it sits in this job's scope once the hub runs inside it): with
   // THIS job's wrapper named it is the hub's; with every held wrapper as the stop (r1's form) it read as this job's — killed with it
   const otherOwn = own(kid.pid, [[kid.pid, 0], [wrap.pid, 0]], wrap.pid), otherR1 = own(kid.pid, [[kid.pid, 0], [wrap.pid, 0]]), jobOwnW = jobKid ? own(jobKid, [], wrap.pid) : null;
-  try { kid.kill('SIGKILL'); } catch { } try { if (jobKid) process.kill(jobKid, 'SIGKILL'); } catch { } try { wrap.kill('SIGKILL'); } catch { }
+  endOwn(kid, 'the hub\'s sleep'); if (jobId) endKnown(jobId, 'the job\'s sleep'); endOwn(wrap, 'the wrapper stand-in');
   ok(otherOwn === true && otherR1 === false && jobOwnW === false, 'the engine\'s _hubsOwn with the run\'s OWN wrapper: another job\'s wrapper the hub spawned stays the hub\'s (r1\'s every-held-wrapper stop read it as this job\'s — CONTROL, RED); this job\'s process is the job\'s', { otherOwn, otherR1, jobOwnW });
   ok(selfOwn && kidOwn && !initOwn && jobKid > 0 && jobOwn === false && jobNoStop === true, 'the engine\'s _hubsOwn: the hub and a process it started are the hub\'s; a JOB\'s process (under its wrapper, which the hub spawned) is the job\'s — the walk stops at the wrapper (without that stop it read as the hub\'s: the read\'s M1); pid 1 is not', { selfOwn, kidOwn, initOwn, jobOwn, jobNoStop });
   // (e) its read r2 (R6): the WRAPPER's own test — compiled from its source, over REAL processes this suite started: the suite is the hub
@@ -694,6 +697,7 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
   const wrap2 = spawn('sh', ['-c', 'sleep 30; true'], { stdio: 'ignore' }), hubKid2 = spawn('sleep', ['30'], { stdio: 'ignore' });   // the wrapper stand-in; a process the «hub» (this suite) runs
   if (!(await until(() => commOf(childOf(wrap2.pid)) === 'sleep' && commOf(hubKid2.pid) === 'sleep', 20000))) expired.push('(e) the wrapper stand-in\'s child and the hub\'s sleep never both read as `sleep` (20 s)');   // r4294: on the fact
   let job2 = 0; try { job2 = Number(String(fs.readFileSync(`/proc/${wrap2.pid}/task/${wrap2.pid}/children`, 'utf8')).trim().split(/\s+/)[0]) || 0; } catch { }
+  const job2Id = job2 ? PI.identityOf(job2) : null;
   // hubShaped over a STAND-IN /proc table (no process named like the hub is started here — test-architecture §57 keeps hub boots in
   // scripts/hub-boot.mjs): its argv and its cwd, as the kernel would answer them
   const D10 = path.join(D, 'hub10'), PROC10 = { 1001: [`node\0${D10}/server.js\0`, '/'], 1002: ['node\0server.js\0', D10], 1003: [`node\0${D10}/other.js\0`, D10], 1004: ['node\0server.js\0', '/var/empty'], 1005: ['sh\0-c\0sleep 30\0', D10] };
@@ -707,7 +711,7 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
   const STOPW = 'stop = new Set([process.pid]);';
   const wkx = keptOf(anchored(W, STOPW, 'stop = null;', 'wrapper-kept-no-stop'), () => false), shx = shapedOf(anchored(W, '  if (args.includes(SERVER_JS)) return true;\n', '', 'hub-shaped-abs-cut'));
   const ctl = { job: job2 ? wkx(job2) : null, abs: shx(1001), tail: shapedOf(anchored(W, '  if (!nodeOrUnknown(pid)) return false;', '', 'hub-shaped-exe-cut'))(1007) };
-  try { hubKid2.kill('SIGKILL'); } catch { } try { if (job2) process.kill(job2, 'SIGKILL'); } catch { } try { wrap2.kill('SIGKILL'); } catch { }
+  endOwn(hubKid2, 'the hub\'s sleep'); if (job2Id) endKnown(job2Id, 'the job\'s sleep'); endOwn(wrap2, 'the wrapper stand-in');
   ok(job2 > 0 && wk.job === false && wk.hub === true && wk.hubKid === true && shapes.abs === true && shapes.rel === true && shapes.other === false && shapes.relElsewhere === false && shapes.shell === false && shapes.gone === false && shapes.tail === false,
     'the WRAPPER\'s hub test over real processes: the job\'s own process is the job\'s (the walk stops at the wrapper itself), the hub and what it runs are kept; a hub of this checkout is known by its argv (its server.js by path, or server.js with the checkout as cwd) — another script, server.js elsewhere, a shell, a gone pid are not', { wk, shapes });
   ok(ctl.job === true && ctl.abs === false && ctl.tail === true, 'CONTROLS (each cut, in a copy): without the wrapper\'s own stop the job\'s process reads as the hub\'s (no stop ends it); without the argv\'s path a hub booting by its absolute path is not known; without the executable\'s check a `tail -f server.js` is «the hub» (its stop refused) — each RED', ctl);

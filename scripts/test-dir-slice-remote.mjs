@@ -27,6 +27,8 @@ import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mutantCopies } from './mutant-copy.mjs';
 import { anchored } from './scratch.mjs';
+import { heldEnds, shBirth, birthsIn } from './lib/held-ends.mjs';
+import { PI } from './lib/ends-by-identity.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -65,10 +67,10 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
   const REALMH = fs.realpathSync(MH);   // the machine's table holds REAL paths
   const PL = path.join(TMP, 'planted99.pids'), NOSTALL = path.join(TMP, 'nostall99');
   // THE PLACED STALL (never load): a process that IGNORES TERM and sleeps — the stand-in for one stuck in the kernel on a dead mount (no
-  // one can end it); its pid to a file, so the leg counts what stayed and ends exactly those. ~/net is planted as a MOUNT POINT of that
+  // one can end it); its birth to a file, pid AND start (B-a2fc), so the leg counts what stayed and ends exactly those. ~/net is planted as a MOUNT POINT of that
   // machine (its table read, as the script reads it); everything under it, ~/dead and ~/lost stall; a fake grep stalls on the mount's
   // package.json — reached ONLY by a test of the mount child, which the script must not make
-  const STALL = `{ [ -e "${NOSTALL}" ] || sh -c 'trap "" TERM; echo $$ >> "$VS_PL"; [ -z "$VS_PL_RUN" ] || echo $$ >> "$VS_PL_RUN"; exec sleep 300'; }`;   // r2909: a run's own mark too (VS_PL_RUN), when its harness asks it
+  const STALL = `{ [ -e "${NOSTALL}" ] || sh -c 'trap "" TERM; ${shBirth('"$VS_PL"')}; [ -z "$VS_PL_RUN" ] || echo $$ >> "$VS_PL_RUN"; exec sleep 300'; }`;   // r2909: a run's own mark too (VS_PL_RUN), when its harness asks it
   const FB = path.join(TMP, 'fakebin99'); fs.mkdirSync(FB);
   const realGrep = ['/usr/bin/grep', '/bin/grep'].find((p) => fs.existsSync(p));
   fs.writeFileSync(path.join(FB, 'grep'), `#!/bin/sh\nfor a; do case "$a" in */net/package.json|*/pkgl/package.json) ${STALL};; esac; done\nexec ${realGrep} "$@"\n`, { mode: 0o755 });
@@ -110,8 +112,9 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
     hm._ssh = (h, cmd, o = {}) => { const text = o.input != null ? o.input : unwrap(cmd), r = { id: h.id, sc: o.input != null ? legacyView(argsOfBuilt(cmd)) : text, plain: RCx.isBuilt(cmd) && cmd.includes(" sh 'sh' '-s' '--'") && o.input != null, settled: false }; runs.push(r); let p; try { const atPlant = h.id === 'h-99c' || (h.id === 'h-99d' && !fs.existsSync(NOSTALL)); p = shOf(plant(text), atPlant ? 20e3 : runtOf(h.id), { atPlant, built: o.input != null ? cmd : null }); } catch (e) { r.settled = true; throw e; } p.then(() => { r.settled = true; }, () => { r.settled = true; }); return p; };   // the run's own bound there; `settled` — the run ended (r2574: ①'s order)
     return hm;
   };
-  const alive = (pid) => { try { const st = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return !/^\d+ \(.*\) [ZX]/.test(st) && fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('sleep'); } catch { return false; } };
-  const planted = () => (fs.existsSync(PL) ? fs.readFileSync(PL, 'utf8').split('\n').filter(Boolean).map(Number) : []);
+  // B-a2fc: a planted stall is known by the birth it wrote, pid AND start: a number another process carries now reads as over, and is never signalled
+  const alive = (b) => PI.judge(b).verdict === 'same', planted = () => birthsIn(PL);
+  const { endKnown } = heldEnds((name, answer) => ok(name, false, answer)), endPlanted = () => { for (const b of planted().filter(alive)) endKnown(b, 'a planted stall'); };
   const stuck = async () => { await sleep(20); return planted().filter(alive).length; };
   const until = async (cond, ms) => { const end = Date.now() + ms; while (!cond() && Date.now() < end) await sleep(20); return cond(); };   // the condition, not a clock
   const listed = (a, dir, kid) => !!(a && a.listing && a.listing.dirs[dir] && (a.listing.dirs[dir].kids || []).includes(kid));
@@ -141,7 +144,7 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
     ok('B-99b9 THE ROW\'S SENTENCE: the healthy typed folder ~/work/healthy is LISTED and the reply is NOT partial while a base (~/net/a) and a probe (~/lost) hang there — the ORDER: it LANDED while the hung run was still out, and the next ask serves it (the hub replies at its own 200 ms wait; the leg waits on the landing, never a wall-clock bound on a real child, r2574); the rest is said late (rowsLate, probesLate), never «did not answer»',
       listed(a1, '~/work/healthy', 'inside') && a1.partial === false && a1.rowsLate === true && (a1.probesLate || []).includes('~/lost') && !a1.error && !a1.verdict && hungOut, { landed1, hungOut, firstPartial: a1first.partial, partial: a1.partial, rowsLate: a1.rowsLate, probesLate: a1.probesLate, dirs: Object.keys((a1.listing || {}).dirs || {}), error: a1.error });
     fs.writeFileSync(NOSTALL, '1');   // ①'s own stall ended: no new one, its sleeps by the pids they wrote, every run of that host's end awaited (a fact)
-    const ended1 = await until(() => { for (const pid of planted()) { if (alive(pid)) { try { process.kill(pid, 'SIGKILL'); } catch { } } } return runs.filter((r) => r.id === 'h-99o').every((r) => r.settled); }, 10e3);
+    const ended1 = await until(() => { endPlanted(); return runs.filter((r) => r.id === 'h-99o').every((r) => r.settled); }, 10e3);
     ok('B-99b9 ① ends its own stall: every run of its host ended before the next leg (no sleep of it left to plant another)', ended1, runs.filter((r) => r.id === 'h-99o' && !r.settled).length);
     if (ended1) fs.rmSync(NOSTALL, { force: true });   // a run still out keeps the mark: it plants nothing more
     // r2691: THE SAME SHAPE for every leg that judges a healthy typed run (主开发: wait on the landing, read the order, ask again, each
@@ -149,7 +152,6 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
     // rows end with `dirEnds` (a fact in the hub's cache; load decides only how long, inside the host's 20 s net), reads THE ORDER where its
     // host has a hung run (`hungOf(script)`: landed while that run is still out), asks again and judges THAT reply (the landing kept, or a fresh
     // run's — ④ is the leg that proves keeping), and ends any stall of its own
-    const seenDead = new Set();
     const landedAsk = async (id, ask, dirEnds, hungOf = null) => {
       const C = () => hmOf(id)._sliceCache.get(id);
       const first = await ask();
@@ -157,7 +159,7 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
       const hungOut = hungOf ? landed && runs.some((r) => r.id === id && hungOf(r.sc) && !r.settled) : true;   // read in the landing's own turn
       const again = await ask();
       fs.writeFileSync(NOSTALL, '1');   // its own stall ended: no new one, the sleeps by the pids they wrote, every run of its host ended — asserted by the leg
-      const ended = await until(() => { for (const pid of planted()) { if (seenDead.has(pid)) continue; if (alive(pid)) { try { process.kill(pid, 'SIGKILL'); } catch { } } else seenDead.add(pid); } return runs.filter((r) => r.id === id).every((r) => r.settled); }, 10e3);   // its read: a pid seen dead is never signalled again (a reused number)
+      const ended = await until(() => { endPlanted(); return runs.filter((r) => r.id === id).every((r) => r.settled); }, 10e3);
       if (ended) fs.rmSync(NOSTALL, { force: true });   // a run still out keeps the mark: it plants nothing more
       return { first, again, landed, hungOut, ended, firstPartial: first && first.partial };
     };
@@ -258,7 +260,7 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
     ok(`B-99b9 THE REST'S HOLD: ${[h1, h2, h3, h4].map((a) => a.heldFor).join(' / ')} ms — 30 s, doubled to 60 s and 120 s on the misses in a row, back to 30 s after a landing; said «held» (rowsHeld), never partial; ONE stuck process a hold window (${t1s - t0s} for three)`,
       [h1, h2, h3, h4].every((a) => a.rowsHeld === true && a.partial === false) && h1.heldFor === 30e3 && h2.heldFor === 60e3 && h3.heldFor === 120e3 && stepEnded && landedMiss === 0 && h4.heldFor === 30e3 && t1s - t0s === 3,
       { held: [h1, h2, h3, h4].map((a) => [a.heldFor, a.rowsHeld, a.partial]), stepEnded, landedMiss, stuck: t1s - t0s });
-    { const end7 = Date.now() + 3000; while (planted().some((pid) => !seenDead.has(pid) && alive(pid)) && Date.now() < end7) { for (const pid of planted()) { if (seenDead.has(pid)) continue; if (alive(pid)) { try { process.kill(pid, 'SIGKILL'); } catch { } } else seenDead.add(pid); } await sleep(30); } }   // r2789: ⑦ ends every live placed stall (its own and the ones before it), by the pids they wrote
+    { const end7 = Date.now() + 3000; while (planted().some(alive) && Date.now() < end7) { endPlanted(); await sleep(30); } }   // r2789: ⑦ ends every live placed stall (its own and the ones before it), by the births they wrote
     // 8. (主开发 r949, RULED) THE MOUNT TEST COMPARES REAL PATHS — the machine's table holds real paths: ~/viaw is a LINK to ~/real,
     // whose child «stallm» the table names a mount point by its REAL path; a test of it (its stat, as a file field asks) is the placed
     // stall. The typed folder reached through the link LANDS, the child said by name only
@@ -286,13 +288,12 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
     ok('B-99b9 the ssh rung runs the script under PLAIN sh (主开发 r14049: the one builder\'s `sh -s`, the fixed text on its input, every path an encoded argument), never the login shell\'s prelude', runs.length > 0 && runs.every((r) => r.plain), runs.filter((r) => !r.plain).length);
   } finally {
     await sleep(80);
-    // this leg's own stalls, known by their pid file and their sleep — killed at EVERY pass of the wait (B-1217: a stall a late background
+    // this leg's own stalls, known by the births they wrote — ended at EVERY pass of the wait (B-1217: a stall a late background
     // run plants after a single kill pass lived out the wait on a loaded box; each pass now ends what is planted by then)
-    const killPlanted = () => { for (const pid of planted()) { if (alive(pid)) { try { process.kill(pid, 'SIGKILL'); } catch { } } } };
     fs.writeFileSync(NOSTALL, '1');   // its read: no run still out plants a stall after this wait
-    killPlanted();
-    const end = Date.now() + 3000; while (planted().some(alive) && Date.now() < end) { await sleep(30); killPlanted(); }
-    ok('B-99b9 the leg ends its own planted stalls (none left)', !planted().some(alive), planted().filter(alive));
+    endPlanted();
+    const end = Date.now() + 3000; while (planted().some(alive) && Date.now() < end) { await sleep(30); endPlanted(); }
+    ok(`B-99b9 the leg ends its own planted stalls (${planted().length} by pid and start; none left, none born with no start)`, !planted().some(alive) && planted().every((b) => b.starttime != null), planted().filter((b) => alive(b) || b.starttime == null));
   }
 }
 

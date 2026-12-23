@@ -22,6 +22,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratch } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { heldEnds } from './lib/held-ends.mjs';
 import { WALK_FORM } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -40,6 +41,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const until = async (fn, ms) => { const end = Date.now() + ms; while (!fn() && Date.now() < end) await sleep(25); return fn(); };
 const kids = [];
+const { endOwn } = heldEnds((n, e) => ok(false, n, e));
 const SESS = [];   // [pid, start] of each session's wrapper stand-in (a grandchild, read from its master's children list): swept at exit only while its birth reads the same
 let PIDS = null; // every hanging fake appends its pid: the exit sweep ends what a bound has not — registered BEFORE scratch(), whose own exit hook removes the root (and this file) first otherwise
 process.on('exit', () => { try { endAll(); } catch { } });   // r5595: the last word — the suite's own end (children by their handles, the rest by birth)
@@ -193,7 +195,7 @@ try {
       await until(() => leftSaid(c1.p.older.sock, c1.lines) > 0, 4000);   // the retire's own word that it left everything (past its 0.3 s bound)
       ok(leftSaid(c1.p.older.sock, c1.lines) === 1 && termsTo(m2.pid) === 1 && alive(m2.pid) && fs.existsSync(c1.p.older.sockPath) && fs.existsSync(c1.p.older.meta) && fs.existsSync(c1.p.older.buf),
         'THE SOCKET LEAVES LAST: a master still there past the bound (0.3 s here, 5 s in the hub) is LEFT — socket, files and meta in place, ONE SIGTERM, no stronger signal, said once', { terms: termsTo(m2.pid), alive: alive(m2.pid), said: warned.filter((l) => l.includes(c1.p.older.sock)) });
-      try { process.kill(m2.pid, 'SIGKILL'); } catch { }
+      endOwn(m2, 'the master that does not end on SIGTERM');
       await until(() => !alive(m2.pid), 3000);
       mode(c1.p.older.sock, 'dead');
       const again = instance(BR, path.join(ROOT, 'b2d3s2-stubborn'));

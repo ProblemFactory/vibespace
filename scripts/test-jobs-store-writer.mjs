@@ -12,7 +12,7 @@ import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { trackedFiles } from './tracked-files.mjs';   // 主开发 r10206: the readers' search lists files by git (test-architecture §96)
-import { endChild } from './lib/ends-by-identity.mjs';
+import { heldEnds } from './lib/held-ends.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -20,6 +20,7 @@ const { JobManager } = require(path.join(ROOT, 'src/jobs.js'));
 const M = require(path.join(ROOT, 'src/job-model.js'));
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e !== undefined ? ' — ' + (typeof e === 'string' ? e : JSON.stringify(e)) : '')); } };
+const { endKnown } = heldEnds((n, e) => ok(false, n, e));
 const H = 3600e3, D = 86400e3;
 const T0 = Date.now(); // the ONE clock; everything below is relative to it
 const dirs = [];
@@ -152,7 +153,9 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
   // B-574d family (4) (主开发 r11620): a start waits on nothing — its answer (the run's ONE answer) is AWAITED: at its bound (these engines'
   // bound is 0 ms: «waiting for the disk» the next turn), at its spawn, or at an ender; `ms` bounds a red copy that never answers
   const answerOf = (J, job, ms = 1000) => Promise.race([J.startAnswer(job, 0), new Promise((r) => setTimeout(() => r(null), ms))]);
-  const killKid = (job) => { if (job && job.proc) endChild(job.proc, 'SIGKILL'); };   // the ONE signal of these scenes: a child the scene's own start asked   // the record lands, then the spec it lets go
+  // the ONE end of these scenes: the wrapper the scene's own start asked for, by the number AND start its starter answered (the run keeps both, B-a2fc);
+  // a process with no such answer is not signalled and reddens
+  const killKid = (job) => { const run = ((job && job.runs) || []).filter((r) => r.startPid).pop(), pid = run ? run.startPid : job && job.proc && job.proc.pid; if (pid) endKnown({ pid, starttime: run ? run.startStarttime ?? null : null }, 'a started job\'s wrapper'); };
   const wordsOf = (J, job) => (J.events.filter((e) => e.jobId === job.id).pop() || {}).what || '';
   const spawnScene = async (JMod, tag, rec, { stop = false } = {}) => {
     const d = mkDir('jobs-triage-u4-spawn-' + tag), F = path.join(d, 'jobs.json');
@@ -250,7 +253,7 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
     landAll(rec);   // the storage answers: the record lands, then the spec
     await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));
     await J.startAnswer(svc, 0);   // the start is ASKED of the starter at the landing — its answer is the fact
-    return { J, st1, words, state: svc.state, proc: svc.proc || null, spawned: (svc.runs || []).filter((r) => r.spawnedAt).length };
+    return { J, st1, words, state: svc.state, proc: svc.proc || null, runs: svc.runs, spawned: (svc.runs || []).filter((r) => r.spawnedAt).length };
   };
   const b1 = await backScene({ JobManager }, 'cure');
   ok(b1.st1 === 'starting' && gateOf(/^waiting for the disk: its run is not on disk yet \(.*\) — it starts once, when the storage answers$/.test(b1.words)) && b1.state === 'up' && !!b1.proc && b1.spawned === 1,

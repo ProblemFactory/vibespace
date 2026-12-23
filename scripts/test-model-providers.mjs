@@ -46,6 +46,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';   // the page doors' controls: ESM copies beside the real files
 import { anchored } from './scratch.mjs';   // the tree's control helper (an anchor gone or not unique fails by name)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { heldEnds, birthsIn } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(ROOT, 'src/model-providers.js');
@@ -53,6 +54,7 @@ const M = require(SRC);
 const FIX = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/fixtures/provider-models/catalogs.json'), 'utf-8'));
 let pass = 0, fail = 0;
 const ok = (c, m, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + m); } else { fail++; console.log('  ✗ ' + m + (e !== undefined ? ' — ' + JSON.stringify(e).slice(0, 600) : '')); } };
+const { endKnown } = heldEnds((m, e) => ok(false, m, e));
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const codes = (errs) => errs.map((e) => e.code);
 // a patched copy of the PURE module, compiled in memory (never written into the tree)
@@ -837,7 +839,7 @@ console.log('⑮ the provider test: a FAKE CLI, empty homes, a third party only,
   const goneWithin = async (pid, ms) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await new Promise((r) => setTimeout(r, 50))) if (!aliveNow(pid)) return true; return !aliveNow(pid); };
   fresh(); try { fs.rmSync(REPORT + '.linger'); } catch { }
   const lg = await mk(PTR, { drainMs: 200 }).runProviderTest(pLinger.id, 'claude', { by: 'human' });
-  const gpid = (() => { try { return Number(fs.readFileSync(REPORT + '.linger', 'utf8')); } catch { return 0; } })();
+  const gpid = (birthsIn(REPORT + '.linger')[0] || { pid: 0 }).pid;
   ok(gateOf(lg.ok) && lg.verdict === 'ok' && gpid > 0 && verdictOf(await goneWithin(gpid, 2000)), 'a CLI that exits leaving a CHILD of its own holding the pipes: the run settles at the drain and the child is ended (the group, on proof a member of ours lives — cli-models-door\'s law) — nothing outlives the scratch folder', { gpid, verdict: lg.verdict });
 
   // MUST 5 — the person's door
@@ -896,10 +898,10 @@ console.log('⑮ the provider test: a FAKE CLI, empty homes, a third party only,
   const noDrainEnd = mk(runnerMutant([['drain = setTimeout(() => { afterExit(true); settle(', 'drain = setTimeout(() => { settle(']]), { drainMs: 200 });
   fresh(); try { fs.rmSync(REPORT + '.linger'); } catch { }
   const xl = await noDrainEnd.runProviderTest(pLinger.id, 'claude', { by: 'human' });
-  const gp2 = (() => { try { return Number(fs.readFileSync(REPORT + '.linger', 'utf8')); } catch { return 0; } })();
+  const born2 = birthsIn(REPORT + '.linger')[0] || null, gp2 = born2 ? born2.pid : 0;
   const left = gp2 > 0 && aliveNow(gp2);
-  // end what the control left — the fake's OWN child (its command line names it), nothing else
-  try { if (gp2 > 0 && fs.readFileSync(`/proc/${gp2}/cmdline`, 'utf8').includes('fake-cli linger')) process.kill(gp2, 'SIGKILL'); } catch { }
+  // end what the control left — the fake's OWN child, by the number and start the fake wrote at its birth (B-a2fc)
+  if (born2) endKnown(born2, 'the fake CLI\'s lingering child');
   ok(gateOf(xl.ok) && verdictOf(left), 'CONTROL (R6): a run that settles at the drain without ending the group leaves the CLI\'s child alive past the scratch folder ⇒ the drain leg goes RED', { gp2 });
   fs.rmSync(TDIR, { recursive: true, force: true });
 }

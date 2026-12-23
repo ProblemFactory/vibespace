@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
+import { heldEnds } from './lib/held-ends.mjs';
 import { inProcessWalker } from './lib/mark-walk-in-process.mjs';
 import { gitEnvFrom } from './git-env.mjs';   // §14: the census lists the TRACKED files   // B-d8f4 (9): the engine's mark walk left the hub's loop — this suite's membersOf stub answers it in-process
 const require = createRequire(import.meta.url);
@@ -24,6 +25,7 @@ let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof n !== 'string') throw new Error('ok(condition, name): the name is no string — a swapped call'); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e !== undefined ? ' — ' + (typeof e === 'string' ? e : JSON.stringify(e)) : '')); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 5000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(20); } return !!(await fn()); };
+const { endKnown } = heldEnds((n, e) => ok(false, n, e));
 const mine = [];   // every identity this suite made or found under its own children — ended at exit, by identity
 const endMine = () => { for (const id of mine) { try { if (id) PI.signalIdentity(id, 'SIGKILL'); } catch { } } };
 process.on('exit', endMine);
@@ -323,10 +325,10 @@ for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 0, label: 'B-d
   const pidOf = () => Number(String(spawnSync('sh', ['-c', 'sleep 341 >/dev/null 2>&1 & echo $!'], { encoding: 'utf8' }).stdout || '').trim());
   const vp = pidOf(), sp = pidOf(), vid = PI.identityOf(vp), sid = PI.identityOf(sp); mine.push(vid, sid);
   await until(() => PI.stateOf(sp) === 'S' && PI.stateOf(vp) === 'S', 3000);
-  process.kill(vp, 'SIGSTOP'); await until(() => PI.stateOf(vp) === 'T', 3000);
-  process.kill(vp, 'SIGTERM');
+  endKnown(vid, 'the sleep whose kill is placed', 'SIGSTOP'); await until(() => PI.stateOf(vp) === 'T', 3000);
+  endKnown(vid, 'the sleep whose kill is placed', 'SIGTERM');
   const atOnce = PI.aliveIdentity(vid) === true, factNow = quietOrGone(vid), spared = quietOrGone(sid);
-  setTimeout(() => { try { process.kill(vp, 'SIGCONT'); } catch { } }, 300);
+  setTimeout(() => endKnown(vid, 'the sleep whose kill is placed', 'SIGCONT'), 300);
   const t0 = Date.now(), settled = await settleOn(vid, 'r4294 placed: the kill in flight'), waited = Date.now() - t0, gone = PI.aliveIdentity(vid) !== true;
   const placed = { atOnce, factNow, settled, waited, gone, spared, sparedAlive: PI.aliveIdentity(sid) === true };
   for (const x of [vid, sid]) if (PI.aliveIdentity(x) === true) PI.signalIdentity(x, 'SIGKILL');

@@ -26,6 +26,7 @@ import { spawnSync } from 'node:child_process';
 import { REPO, ok, report } from './ci-gate-kit.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { gitEnvFrom } from './git-env.mjs';
+import { heldEnds } from './lib/held-ends.mjs';
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), `vs-ciqueue-${process.pid}-`));   // EVERY scratch path of this run lives here (§8)
 let seq = 0;
@@ -49,7 +50,8 @@ say('got ' + (h.ticket || 'noticket'));
 while (hold !== '-' && !fs.existsSync(hold)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
 h.release(); say('released');
 `);
-const kids = [];
+const kids = [];   // the handles of the waiters: every signal of this suite goes by one, never by a number (B-a2fc)
+const { endOwn, endRest } = heldEnds((n, e) => ok(false, n, e));
 /** a waiter: { pid, name } — it logs waiting / wait … / got <ticket> / released / timedout into `log`; it holds until `hold` exists ('-' = not at all) */
 const waiter = (ciUrl, lock, name, log, { hold = '-', waitMs = 20000, poll = 3000, headPoll = 200, staleMs = 15000, gate = '' } = {}) => {   // gate: the waiter queues only once that file exists (r6145)
   const c = spawn(process.execPath, [CHILD, ciUrl, lock, name, log, hold, String(waitMs), String(poll), String(headPoll), String(staleMs), TAG], { stdio: 'ignore', ...(gate ? { env: { ...process.env, VS_QUEUE_GATE: gate } } : {}) });
@@ -75,7 +77,7 @@ async function lateSniper(ciUrl) {
   await until(() => has(log, 'H', 'released'));
   await until(() => has(log, 'W3', 'got'), 600);   // an absence window ≥ 3× the mutant's positive (10–200 ms)
   const w3won = has(log, 'W3', 'got');
-  for (const k of [W1, W3, H]) { try { process.kill(k.pid, 'SIGKILL'); } catch { } }
+  for (const k of [W1, W3, H]) { endOwn(k.child, k.name); }
   return { w3won, log };
 }
 
@@ -118,7 +120,7 @@ async function frozenHead(ciUrl, { placeFirst = false } = {}) {
     if (W3x) { fs.writeFileSync(g3, 'go'); await until(() => has(log, 'W3x', 'wait')); }
     return W3x;
   };
-  const endAll = async (ks) => { for (const k of ks) { try { k.child.kill('SIGKILL'); } catch { } } await until(() => ks.every((k) => exited(k.child))); };   // by the child's own handle
+  const endAll = async (ks) => { for (const k of ks) { endOwn(k.child, k.name); } await until(() => ks.every((k) => exited(k.child))); };   // by the child's own handle
   let kept = false;
   // THE PLACEMENT, formed by its facts: the early W3 the lowest pid, its ticket after W2's by its own millisecond — read, never judged
   if (placeFirst) {
@@ -149,14 +151,14 @@ async function frozenHead(ciUrl, { placeFirst = false } = {}) {
   }
   const t1 = tickets(lock).find((n) => n.endsWith('-' + W1.pid));
   r.pidsRise = W1.pid < W2.pid && W2.pid < W3.pid; r.judgedPids = `W1 ${W1.pid} · W2 ${W2.pid} · W3 ${W3.pid}`;
-  process.kill(W1.pid, 'SIGSTOP');
+  endOwn(W1.child, 'W1', 'SIGSTOP');
   fs.writeFileSync(rel('H'), 'go'); const freed = Date.now();
   r.served = await until(() => has(log, 'W2', 'got'), BOUND);
   r.after = Date.now() - freed; r.t1gone = !!t1 && !tickets(lock).includes(t1);
   if (r.served) {
-    process.kill(W3.pid, 'SIGSTOP'); const stopAt = Date.now();   // W3 stays the live head of the line, but asleep for a moment — MEASURED
+    endOwn(W3.child, 'W3', 'SIGSTOP'); const stopAt = Date.now();   // W3 stays the live head of the line, but asleep for a moment — MEASURED
     fs.writeFileSync(rel('W2'), 'go'); await until(() => has(log, 'W2', 'released'), BOUND);
-    process.kill(W1.pid, 'SIGCONT');   // the lock is FREE, W3 (older ticket) is ahead: W1 must not take it
+    endOwn(W1.child, 'W1', 'SIGCONT');   // the lock is FREE, W3 (older ticket) is ahead: W1 must not take it
     r.rejoined = await until(() => tickets(lock).some((n) => n.endsWith('-' + W1.pid) && n !== t1), BOUND);
     await sleep(SLEEP_W);
     r.noFreeTry = !has(log, 'W1', 'got') && !fs.existsSync(lock);
@@ -166,15 +168,15 @@ async function frozenHead(ciUrl, { placeFirst = false } = {}) {
     // own parameter — never a sleep), without reaping: at STALE its own ticket is dropped (the reds' road), at W3_STALE it lives
     const wakeAt = Math.max(Date.now(), stopAt + STALE + POLL), w3In = (staleMs) => machineQueue(lock, { reap: false, staleMs, now: wakeAt }).some((t) => t.name.endsWith('-' + W3.pid));
     r.placedOld = w3In(STALE); r.placedNew = w3In(W3_STALE); r.placedAt = wakeAt - stopAt;
-    process.kill(W3.pid, 'SIGCONT'); r.paused = Date.now() - stopAt; await until(() => has(log, 'W3', 'got'), BOUND);
+    endOwn(W3.child, 'W3', 'SIGCONT'); r.paused = Date.now() - stopAt; await until(() => has(log, 'W3', 'got'), BOUND);
     fs.writeFileSync(rel('W3'), 'go'); await until(() => has(log, 'W1', 'got'), BOUND);
     r.order = gotOrder(log).join(',');
     r.once = lines(log).filter((l) => / W1 got /.test(l)).length === 1;
     const waits = lines(log).filter((l) => / W[13] wait /.test(l));
     r.freeSaid = waits.some((l) => / W[13] wait - .* FREE$/.test(l)) && !waits.some((l) => / W[13] wait - /.test(l) && !/ FREE$/.test(l));
     r.waits = waits.map((l) => l.split(' ').slice(1).join(' '));   // r8385: the wait lines judged, said by the leg (its time stamp cut)
-  } else { try { process.kill(W1.pid, 'SIGCONT'); } catch { } }
-  for (const k of [W1, W2, W3, H]) { try { process.kill(k.pid, 'SIGCONT'); } catch { } try { process.kill(k.pid, 'SIGKILL'); } catch { } }
+  } else { endOwn(W1.child, 'W1', 'SIGCONT'); }
+  for (const k of [W1, W2, W3, H]) { endOwn(k.child, k.name, 'SIGCONT'); endOwn(k.child, k.name); }
   return r;
 }
 
@@ -205,7 +207,7 @@ console.log('§2 reaping');
   const W2 = waiter(CI_URL, lock, 'W2', log, { poll: POLL, headPoll: POLL });
   await until(() => has(log, 'W2', 'wait'));
   const t1 = tickets(lock).find((n) => n.endsWith('-' + W1.pid));
-  process.kill(W1.pid, 'SIGKILL'); await until(() => exited(W1.child));
+  endOwn(W1.child, 'W1'); await until(() => exited(W1.child));
   ok(!!t1 && tickets(lock).includes(t1), 'a SIGKILLed waiter leaves its ticket (no exit hook runs)');
   fs.writeFileSync(relH, 'go');
   ok(await until(() => has(log, 'W2', 'got'), 5000) && !tickets(lock).includes(t1), `…the next waiter REAPS it and is served (${gotOrder(log).join(' → ')})`);
@@ -330,7 +332,7 @@ const SRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
   const W = waiter(url, lock, 'W', log, { poll: 100 });
   await until(() => has(log, 'W', 'wait'));   // the absence window starts once the waiter is in the line (round 3)
   const served = await until(() => has(log, 'W', 'got'), 600);
-  try { process.kill(W.pid, 'SIGKILL'); } catch { }
+  endOwn(W.child, 'W');
   ok(!served, 'CONTROL: without the reaper a dead ticket blocks the line for good — §2\'s legs are the ones that red'); }
 { const LIVE = '    if (rec && pidStillRunning(rec) && before - seen <= staleMs && seen - after <= staleMs) { out.push({ name, file, rec }); continue; }   // alive AND polling (a time in the future is no sign of life either)\n';
   ok(SRC.split(LIVE).length === 2, 'the alive-AND-polling test of a ticket is ONE line (the mutant asks only «alive»)');
@@ -352,7 +354,7 @@ const SRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
     const Wp = waiter(url, lock, 'W', log, { poll: POLL, headPoll: POLL });
     const named = await until(() => lines(log).some((l) => new RegExp(` W wait ${ahead.pid} `).test(l)), 5000);
     const waits = lines(log).filter((l) => / W wait /.test(l)).map((l) => l.split(' ').slice(1).join(' '));
-    try { Wp.child.kill('SIGKILL'); } catch { } ahead.kill('SIGKILL'); await until(() => exited(Wp.child) && exited(ahead));   // by the child's own handle
+    endOwn(Wp.child, 'W'); endOwn(ahead, 'the process ahead'); await until(() => exited(Wp.child) && exited(ahead));   // by the child's own handle
     return { named, waits, planted: fs.existsSync(lock), free: waits.some((l) => /^W wait - .* FREE$/.test(l)), unreadable: waits.some((l) => /^W wait - /.test(l) && !/ FREE$/.test(l)) };
   };
   const PLANT = (cond, rec) => `if (${cond} && !globalThis.__vsPlantedTake) { globalThis.__vsPlantedTake = 1; fs.writeFileSync(lockPath, ${JSON.stringify(rec)}); } /* PLANTED: a take right after the look */`;
@@ -467,8 +469,8 @@ fs.appendFileSync(${JSON.stringify(path.join(R, '..', 'builds-' + TAG))},'1\\n')
   ok(/settleHeavyOfRun\(\{ dir, sha, rec, abandonedWhy, buildOk: build\.ok, buildNoAnswer: build\.gitNoAnswer \|\| '', dirtyAtStart,/.test(SRC8), 'WIRING: the heavy gate hands its build result (and a git with no answer at its end, r14906 M1) to that step'); }
 
 console.log('§9 nothing left behind');
-for (const k of kids) { try { k.kill('SIGKILL'); } catch { } }
-await until(() => kids.every(exited), 3000);
+const rest = await endRest(kids.map((k) => [k, 'a waiter']));
+ok(rest.ok, `every waiter is over, each ended by its own handle and read again (${rest.held} held, ${rest.left.length} left)`);
 fs.rmSync(ROOT, { recursive: true, force: true });
 const leftovers = fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith(`vs-ciqueue-${process.pid}-`));
 const children = fs.readdirSync('/proc').filter((p) => /^\d+$/.test(p)).filter((p) => { try { return fs.readFileSync(`/proc/${p}/cmdline`, 'utf-8').includes(TAG); } catch { return false; } });

@@ -22,6 +22,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { anchored } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { heldEnds } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const MOCK = path.join(REPO, 'scripts/dev/mock-opencode-serve.mjs');
@@ -35,8 +36,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const serve = require(path.join(REPO, 'src/opencode-serve.js'));
 const { AcpMessageManager } = require(path.join(REPO, 'src/acp-message-manager.js'));
 const { capsOf, BACKEND_CAPS, setVerifiedCap } = require(path.join(REPO, 'src/backend-caps.js'));
-const children = new Set();
-process.on('exit', () => { for (const c of children) { try { process.kill(c, 'SIGKILL'); } catch { } } });
+const children = new Set();   // the HANDLES of what this suite spawned (B-a2fc): never a number kept past its exit
+const { endOwn, endRest } = heldEnds((n, e) => ok(n, false, e));
+process.on('exit', () => { for (const c of children) endOwn(c, 'a stand-in serve'); });
 const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 console.log('— ① client over the mock serve');
@@ -224,7 +226,7 @@ console.log('— ③ facts.discover / readConversation / forkSession');
 console.log('— ④ locator / keeper');
 {
   const spawnOpts = [];
-  const spawnMock = (cmd, args, opts) => { spawnOpts.push({ cmd, args, ...opts }); const ch = spawn(process.execPath, [MOCK, ...args], { ...opts, stdio: 'ignore', detached: false, env: { ...process.env, ...(opts.env || {}) } }); children.add(ch.pid); return ch; };
+  const spawnMock = (cmd, args, opts) => { spawnOpts.push({ cmd, args, ...opts }); const ch = spawn(process.execPath, [MOCK, ...args], { ...opts, stdio: 'ignore', detached: false, env: { ...process.env, ...(opts.env || {}) } }); children.add(ch); return ch; };
   // reuse a recorded, healthy instance — no spawn
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-oc-loc-'));
   const mock = await startMockServe();
@@ -298,7 +300,7 @@ console.log('— ④ locator / keeper');
   //    project worktree is '/' (or $HOME) is stopped and replaced, no manual step
   const dir6 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-oc-loc-'));
   const leftover = spawn(process.execPath, [MOCK, 'serve', '--port', '0'], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, MOCK_OPENCODE_WORKTREE: '/' } });
-  children.add(leftover.pid);
+  children.add(leftover);
   const leftoverUrl = await new Promise((r) => { let b = ''; leftover.stdout.on('data', (d) => { b += d; const m = /listening on (\S+)/.exec(b); if (m) r(m[1]); }); });
   const leftoverPort = Number(new URL(leftoverUrl).port);
   // B-0bd4 U1: the record carries the leftover's BIRTH (a record with none is never signalled — the leg after this one); no cwd, as a pre-2.369.50 record
@@ -316,7 +318,7 @@ console.log('— ④ locator / keeper');
   {
     const dir7 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-oc-loc-'));
     const left7 = spawn(process.execPath, [MOCK, 'serve', '--port', '0'], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, MOCK_OPENCODE_WORKTREE: '/' } });
-    children.add(left7.pid);
+    children.add(left7);
     const url7 = await new Promise((r) => { let b = ''; left7.stdout.on('data', (d) => { b += d; const m = /listening on (\S+)/.exec(b); if (m) r(m[1]); }); });
     fs.writeFileSync(path.join(dir7, 'opencode-serve.json'), JSON.stringify({ port: Number(new URL(url7).port), pid: left7.pid, startedAt: Date.now(), command: 'opencode' }));   // no birth
     const warned7 = [], spawned7 = [];
@@ -328,7 +330,7 @@ console.log('— ④ locator / keeper');
       !c7 && spawned7.length === 0 && st7.parked === true && gateOf(/was NOT stopped: its record holds no birth, or its start could not be read — VibeSpace will NOT start a second serve over it; if it still runs, end it on that machine/.test(String(st7.lastError || ''))) && gateOf(pidAlive(left7.pid)) && verdictOf(fs.existsSync(path.join(dir7, 'opencode-serve.json'))),
       { c7: !!c7, spawned: spawned7.length, parked: st7.parked, lastError: st7.lastError, alive: pidAlive(left7.pid) });
     loc7.stop();
-    try { left7.kill('SIGKILL'); } catch { }
+    endOwn(left7, 'the leftover with no recorded birth');
   }
   // a HEALTHY record whose worktree is safe is still reused (no churn), and a probe failure never churns
   const dir7 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-oc-loc-'));
@@ -345,7 +347,7 @@ console.log('— ④ locator / keeper');
   // B-0bd4 U1: the record names a REAL process with its BIRTH (a record with none is never signalled — the leg after this one); killPid stays
   // a stand-in, so the process lives to be ended by its own handle at the end
   const PI8 = require(path.join(REPO, 'src/proc-identity.js'));
-  const run8 = spawn('sleep', ['300'], { stdio: 'ignore' }); children.add(run8.pid);
+  const run8 = spawn('sleep', ['300'], { stdio: 'ignore' }); children.add(run8);
   for (let i = 0; i < 40 && !PI8.startToken(run8.pid); i++) await sleep(25);
   fs.writeFileSync(path.join(dir8, 'opencode-serve.json'), JSON.stringify({ port: mock8.port, pid: run8.pid, start: PI8.startToken(run8.pid), bootId: PI8.bootToken(), startedAt: Date.now(), cwd: path.join(dir8, 'opencode-serve', 'cwd') }));
   let t8 = 1_000_000, proc8 = { cpuTicks: 0, memBytes: 300 * 2 ** 20, memMetric: 'pss', rssBytes: 320 * 2 ** 20 }, killed8 = 0;
@@ -373,7 +375,7 @@ console.log('— ④ locator / keeper');
   t8 += 31 * 60000;
   ok('…and after the hour it tries exactly once more (the record is gone, so it takes the spawn rung)', (await loc8.client({ budgetMs: 500 })) === null && loc8.state().parked === false && verdictOf(/must not spawn/.test(loc8.state().lastError || '')), loc8.state());
   loc8.stop(); await mock8.close();
-  try { run8.kill('SIGKILL'); } catch { }
+  endOwn(run8, 'the process the runaway record names');
   // B-0bd4 U1: THE SAME RUNAWAY WITH NO RECORDED BIRTH is never signalled: parked by name «NOT stopped», its record KEPT, no second serve
   {
     const dir9 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-oc-loc-'));
@@ -434,7 +436,7 @@ async function takenGap(tries) {
     ch.stderr.on('data', (d) => { said.push(String(d)); if (/is taken|failed/.test(said.join(''))) release(); });
     ch.once('exit', release);
     setTimeout(release, 6000).unref();   // a bound, never the scene's premise
-    children.add(ch.pid);
+    children.add(ch);
     return ch;
   };
   const loc = serve.createServeLocator({ dataDir: dir, command: () => 'opencode', log: null, spawnImpl: spawnHeld, env: () => (tries ? { MOCK_OPENCODE_LISTEN_TRIES: String(tries) } : {}), bootTimeoutMs: 8000 });
@@ -607,7 +609,7 @@ console.log('— B-460d: the OpenCode serve starts below the hub (a stand-in pro
   const dirN = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-oc-nice-')), standin = path.join(dirN, 'opencode');
   fs.writeFileSync(standin, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(MOCK)} "$@"\n`, { mode: 0o755 });
   const spawned = [];
-  const spawnReal = (cmd, args, opts) => { spawned.push({ cmd, args }); const ch = spawn(cmd, args, { ...opts, stdio: 'ignore', detached: false }); children.add(ch.pid); return ch; };
+  const spawnReal = (cmd, args, opts) => { spawned.push({ cmd, args }); const ch = spawn(cmd, args, { ...opts, stdio: 'ignore', detached: false }); children.add(ch); return ch; };
   const prefix = () => ({ argv: LINE.priorityArgv(pri.priority), fact: pri.fact });
   const locN = serve.createServeLocator({ dataDir: dirN, command: standin, log: null, spawnImpl: spawnReal, env: () => ({ ...process.env, MOCK_OPENCODE_NO_FORK: '1' }), bootTimeoutMs: 15000, startPrefix: prefix });
   const cN = await locN.ensure();
@@ -774,5 +776,6 @@ console.log('— B-460d: the OpenCode serve starts below the hub (a stand-in pro
   ok('RED CONTROL (the adopt\'s guard cut, in a copy): the serve another life started is told {by: 5} — the re-adopt leg above is red on it', !!RAX && !claimsNothing(RAX) && gateOf(RAX.cpuNice) && RAX.cpuNice.by === 5, RAX);
   for (const x of [() => fs.rmSync(dirN, { recursive: true, force: true }), () => fs.rmSync(dirF, { recursive: true, force: true }), () => fs.rmSync(dirD, { recursive: true, force: true }), () => fs.rmSync(dirR, { recursive: true, force: true }), () => fs.rmSync(dirM, { recursive: true, force: true })]) { try { x(); } catch { } }
 }
+{ const rest = await endRest([...children].map((c) => [c, 'a stand-in serve'])); ok('nothing this suite started runs on past it: each by its own handle, ended and read again', rest.ok, rest); }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

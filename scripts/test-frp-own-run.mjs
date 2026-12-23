@@ -46,6 +46,7 @@ import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { anchored } from './scratch.mjs';
+import { heldEnds } from './lib/held-ends.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -62,7 +63,9 @@ const HOLD = path.join(T, 'hold.fifo'); execFileSync('mkfifo', [HOLD], { stdio: 
 const kids = new Set(), kidStarts = new Map();   // every stand-in this suite started, with the start it had
 const client = async (conf = '') => { const c = spawn(path.join(BIN, 'frpc'), ['-c', 'read x < "$1"', 'frpc', HOLD, ...(conf ? [conf] : [])], { stdio: 'ignore' }); await new Promise((r) => c.once('spawn', r)); kids.add(c.pid); kidStarts.set(c.pid, PI.starttimeOf(c.pid)); return c.pid; };
 const ours = (pid) => kidStarts.get(pid) != null && PI.starttimeOf(pid) === kidStarts.get(pid);   // the pid this suite holds, still that process
-const endKids = () => { for (const pid of kids) { if (ours(pid)) { try { process.kill(pid, 'SIGKILL'); } catch { } } } };
+const { endKnown } = heldEnds((name, answer) => ok(false, name, answer));
+const endKid = (pid) => endKnown({ pid, starttime: kidStarts.get(pid) }, 'a stand-in relay client');   // by the pid AND the start this suite holds, read again at the signal (B-a2fc)
+const endKids = () => { for (const pid of kids) endKid(pid); };
 process.on('exit', endKids);
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(sig, () => { endKids(); try { fs.rmSync(T, { recursive: true, force: true }); } catch { } process.kill(process.pid, sig); });
 const alive = (pid) => { const st = PI.statOf(pid); return !!st && st[0] !== 'Z'; };
@@ -136,7 +139,7 @@ try {
     v.bootReplay();   // a frpc a previous life started: its login is watched again (its own run)
     let pid = mine;
     if (!own) {   // another instance under this home: its client replaces this one's (a stop of its own, a start of its own)
-      if (ours(mine)) { try { process.kill(mine, 'SIGKILL'); } catch { } } await until(() => !alive(mine));   // this suite's own stand-in, by its held pid and start
+      endKid(mine); await until(() => !alive(mine));   // this suite's own stand-in, by its held pid and start
       pid = await client(); fs.writeFileSync(path.join(h.dir, 'frpc.pid'), String(pid));
     }
     fs.appendFileSync(path.join(h.dir, 'frpc.log'), REFUSED);   // the newest login line in the home's log: the shared token refused

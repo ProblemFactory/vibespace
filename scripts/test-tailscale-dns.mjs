@@ -29,6 +29,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { heldEnds, shBirth, birthsIn } from './lib/held-ends.mjs';
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 let pass = 0, fail = 0;
@@ -95,9 +96,10 @@ console.log('① PURE src/tailscale-dns.js — the verdict, the reader, the look
 
 // ── the scratch box: HOME (the plugin root), fake tailscale + tailscaled under it, fake pgrep / sudo first on PATH ──
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-tsdns-'));
-const spawned = new Set();
+const BORN = path.join(tmp, 'log', 'births');   // every fake tailscaled writes its own birth there (B-a2fc)
+const { endKnown, endRest } = heldEnds((n, e) => ok(n, false, e));
 process.on('exit', () => {
-  for (const pid of spawned) { try { process.kill(pid, 'SIGKILL'); } catch { } }
+  for (const b of birthsIn(BORN)) endKnown(b, 'a fake tailscaled');
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { }
 });
 process.env.HOME = path.join(tmp, 'home');
@@ -106,7 +108,7 @@ const LOG = path.join(tmp, 'log'), FAKEBIN = path.join(tmp, 'fakebin');
 const TSDIR = path.join(process.env.HOME, '.vibespace', 'plugins', 'tailscale');
 for (const d of [LOG, FAKEBIN, path.join(TSDIR, 'bin')]) fs.mkdirSync(d, { recursive: true });
 const exe = (f, body) => { fs.writeFileSync(f, body); fs.chmodSync(f, 0o755); };
-exe(path.join(TSDIR, 'bin', 'tailscaled'), `#!/bin/sh\necho "$*" >> "${LOG}/daemon.log"\nenv > "${LOG}/daemon-env.$$"\nwhile :; do sleep 1; done\n`); // lane spawn-env-debts: + the env it was born with
+exe(path.join(TSDIR, 'bin', 'tailscaled'), `#!/bin/sh\n${shBirth(`"${BORN}"`)}\necho "$*" >> "${LOG}/daemon.log"\nenv > "${LOG}/daemon-env.$$"\nwhile :; do sleep 1; done\n`); // lane spawn-env-debts: + the env it was born with
 exe(path.join(TSDIR, 'bin', 'tailscale'), `#!/bin/sh
 echo "$*" >> "${LOG}/cli.log"
 for a in "$@"; do
@@ -159,7 +161,6 @@ async function driveStart(def, waitMs = 4000) {
   const pm = manager(def, { settings: { mode: 'userspace' }, resolv: plant('k8s.conf', K8S) });
   const before = sets().length;
   const out = await pm.start('tailscale'); // async since lane hub-sync-holds (rank 13: no sync child on the loop)
-  const pid = ourPid(); if (pid) spawned.add(pid);
   await until(() => sets().length > before, waitMs);
   await sleep(150);
   return { pm, out, added: sets().slice(before) };
@@ -469,5 +470,6 @@ console.log('⑥ MUTANTS: copies of src/plugins/tailscale.js outside the tree');
   for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 4, label: 'mutant-copy (tailscale-dns): ' })) ok(r.name, verdictOf(r.pass), r.detail);
 }
 
+{ const rest = await endRest(birthsIn(BORN).map((b) => [b, 'a fake tailscaled'])); ok('no fake tailscaled of this suite runs on past it: each by the birth it wrote', rest.held > 0 && rest.ok, rest); }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

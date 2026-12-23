@@ -14,8 +14,28 @@
 //                                       ('sid'). Listed only while the leader is still the recorded one (a number that came back may lead
 //                                       another's), the leader ends FIRST, then each member by its own identity; a cut listing is said
 // Each returns the answer it read (endLed: the leader's). SIGKILL where no signal is named.
+//   · await endRest([[held, what], …]) — a scene's or a suite's END (r16009): each a child's handle or an identity; what still runs is said by
+//                                       name, ended and read again → { ok, held, stood, left }, for one row of the suite's own check. LEFT
+//                                       is what runs on, and what was born with no start (never signalled)
+// A SHELL STAND-IN WRITES ITS OWN BIRTH (B-a2fc, r16009): a number alone, written to a file, may be another process's by the time it is read.
+//   `${shBirth('"$F"')}; exec sleep 60`   sh text: «<pid> <start>» appended to that file, before the exec that keeps both
+//   (a NODE stand-in: scripts/lib/suite-births.mjs, `born(process.pid, what)`)
+//   birthsIn(file)                        → [{ pid, starttime }], one a line (none: no such file). Where the machine gave no start the
+//                                           line says «-», the start is null, and endKnown signals nothing and is red
 // Test: scripts/test-pid-identity.mjs (every unsent end red by name; the control: a copy that keeps the answer to itself).
+import fs from 'node:fs';
 import { PI, endGroup, endChild, endId } from './ends-by-identity.mjs';
+
+/** `into`: the file as a word of the shell text, quoted by the caller. No program is started, no argument of the text is touched */
+export const shBirth = (into) => `{ read -r vsb < /proc/$$/stat && ( set -- \${vsb##*) }; echo "$$ \${20}" ) || echo "$$ -"; } >> ${into} 2>/dev/null`;
+export function birthsIn(file) {
+  let t = ''; try { t = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  return t.split('\n').slice(0, -1).map((l) => l.split(' ')).filter(([p]) => Number(p) > 1).map(([p, s]) => ({ pid: Number(p), starttime: Number(s) > 0 ? Number(s) : null }));   // what follows the last line end is not whole yet
+}
+
+/** a child this process holds (its handle), or an identity (a birth): is it over, by what each can prove */
+const isChild = (x) => typeof x.kill === 'function';
+const overOf = (x) => (isChild(x) ? !Number.isInteger(x.pid) || x.exitCode !== null || x.signalCode !== null : ['gone', 'pid-recycled', 'zombie'].includes(PI.judge(x).verdict));
 
 export function heldEnds(red) {
   if (typeof red !== 'function') throw new TypeError(`heldEnds(red): the suite's own check is a ${typeof red}, not a function (name, answer) — an unsent end would have nowhere to be said`);
@@ -29,6 +49,14 @@ export function heldEnds(red) {
       return r.ok || over ? r : unsent(signal, `${what} (${child.pid}, its exit is not in)`, r);
     },
     endKnown,
+    async endRest(held, { ms = 3000 } = {}) {
+      const all = held.filter(([x]) => x), stood = all.filter(([x]) => !overOf(x)), nameOf = ([x, what]) => `${what}, pid ${x.pid}${!isChild(x) && x.starttime == null ? ' (born with no start: not signalled)' : ''}`;
+      if (stood.length) console.log(`  · still running at the end, ended there: ${stood.map(nameOf).join(' · ')}`);
+      for (const [x] of stood) { if (isChild(x)) endChild(x); else endId(x); }
+      let left = stood; const end = Date.now() + ms;
+      while ((left = left.filter(([x]) => !overOf(x))).length && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+      return { ok: left.length === 0, held: all.length, stood: stood.map(nameOf), left: left.map(nameOf) };
+    },
     endLed(id, what, by = 'pgid') {
       const led = PI.judge(id).verdict === 'same' ? PI.membersOf({ [by]: Number(id.pid) }) : [];
       const r = endKnown(id, what);

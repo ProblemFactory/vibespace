@@ -12,9 +12,11 @@ import path from 'node:path';
 import net from 'node:net';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { heldEnds, shBirth, birthsIn } from './lib/held-ends.mjs';
 const { heldRefresher, pullMountArgs, isMountDaemonOf, mountDaemonsOf, killMountDaemons } = require('../src/device-mount.js');
 let failed = 0, passed = 0;
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { passed++; console.log(`  ✓ ${n}`); } else { failed++; console.error(`  ✗ ${n}${e ? '\n    ' + e : ''}`); } };
+const { endKnown, endRest } = heldEnds((n, e) => check(n, false, JSON.stringify(e)));
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -57,7 +59,8 @@ const FC = path.join(tmp, 'fcc7'); fs.mkdirSync(path.join(FC, 'bin'), { recursiv
 const fuseLog = path.join(FC, 'fusermount.log'); fs.writeFileSync(fuseLog, '');
 for (const f of ['fusermount3', 'fusermount']) fs.writeFileSync(path.join(FC, 'bin', f), `#!/bin/sh\necho "$*" >> '${fuseLog}'\n`, { mode: 0o755 });
 const RC = path.join(FC, 'bin', 'fake-rclone');
-fs.writeFileSync(RC, '#!/bin/sh\necho $$ > "$3.pid"\nexec sleep 60\n', { mode: 0o755 });
+const BORN = path.join(FC, 'births');   // every fake rclone writes its own number and start: into its mount's .pid, and into this one list (B-a2fc)
+fs.writeFileSync(RC, `#!/bin/sh\n${shBirth('"$3.pid"')}\n${shBirth(`"${BORN}"`)}\nexec sleep 60\n`, { mode: 0o755 });
 const RCD = path.join(FC, 'bin', 'fake-rclone-dies');
 fs.writeFileSync(RCD, '#!/bin/sh\nexit 3\n', { mode: 0o755 });
 const PATH0 = process.env.PATH; process.env.PATH = path.join(FC, 'bin') + ':' + PATH0;
@@ -71,15 +74,16 @@ const releaseSrc = (rel) => {
 const fuses = (mpX) => fs.readFileSync(fuseLog, 'utf8').split('\n').filter((l) => l === `-uz ${mpX}`).length;
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const kids = [];   // ChildProcess handles this suite spawned itself
-const pidFile = async (mpX) => { let v = 0; await until(() => { try { v = Number(fs.readFileSync(mpX + '.pid', 'utf8')); } catch { v = 0; } return v > 0; }); return v; };
+const bornOf = async (mpX) => { let b = null; await until(() => { b = birthsIn(mpX + '.pid').pop() || null; return !!b; }); return b; };
+const pidFile = async (mpX) => ((await bornOf(mpX)) || { pid: 0 }).pid;
 const realChain = (async () => {
   const DM = require('../src/device-mount.js');
   const mpA = path.join(FC, 'mnt-a'); const gone = [], unserved = [];
   const device = { serveFolder: async () => ({ port: 4100 }), tcpForward: async () => { throw new Error('no forward in this leg'); }, unserveFolder: async (port) => { unserved.push(port); } };
   const h = await DM.deviceFolderMount({ device, remotePath: '/x', mountpoint: mpA, rcloneBin: RC, onGone: (g) => gone.push(g) });
-  const pidA = await pidFile(mpA);   // the module's own rclone (THIS process started it): its exit is seen below (onGone)
+  const bornA = await bornOf(mpA), pidA = bornA ? bornA.pid : 0;   // the module's own rclone (THIS process started it): its exit is seen below (onGone)
   const r = { up: !!h && fuses(mpA) === 1 && pidA > 0, upWhy: `fuses ${fuses(mpA)} pid ${pidA}` };
-  process.kill(pidA, 'SIGTERM');
+  endKnown(bornA, 'the module\'s own rclone', 'SIGTERM');
   await until(() => gone.length === 1 && fuses(mpA) === 2);
   r.released = gone.length === 1 && gone[0].why === 'rclone-exit' && fuses(mpA) === 2 && unserved.includes(h.devicePort);
   r.releasedWhy = JSON.stringify({ gone, fuses: fuses(mpA), unserved });
@@ -142,6 +146,7 @@ const realChainControl = (async () => {
   const child = path.join(FC, 'release-control.cjs');
   fs.writeFileSync(child, [
     "const fs = require('fs');",
+    "const PI = require(process.argv[6]);",
     "const [relDM, mpR, RC, fuseLog] = process.argv.slice(2);",
     "const sleep = (ms) => new Promise((r) => setTimeout(r, ms));",
     "const fuses = () => fs.readFileSync(fuseLog, 'utf8').split('\\n').filter((l) => l === '-uz ' + mpR).length;",
@@ -149,16 +154,16 @@ const realChainControl = (async () => {
     "  const lines = [], gone = [];",
     "  const device = { serveFolder: async () => ({ port: 4200 }), tcpForward: async () => { throw new Error('no forward'); }, unserveFolder: async () => { } };",
     "  await require(relDM).deviceFolderMount({ device, remotePath: '/x', mountpoint: mpR, rcloneBin: RC, log: (l) => lines.push(String(l)), onGone: (g) => gone.push(g) });",
-    "  let pid = 0; for (let i = 0; i < 400 && !pid; i++) { try { pid = Number(fs.readFileSync(mpR + '.pid', 'utf8')); } catch { } if (!pid) await sleep(5); }",
-    "  process.kill(pid, 'SIGTERM');   // the fake rclone THIS process's module started",
+    "  let b = null; for (let i = 0; i < 400 && !b; i++) { try { const [p, s] = fs.readFileSync(mpR + '.pid', 'utf8').split('\\n')[0].split(' ').map(Number); if (p > 1 && s > 0) b = { pid: p, starttime: s }; } catch { } if (!b) await sleep(5); }",
+    "  const ended = !!b && PI.signalIdentity(b, 'SIGTERM').ok;   // the fake rclone THIS process's module started, by the birth it wrote",
     "  const said = () => lines.some((l) => l.startsWith('pull refresh stopped: rclone for ' + mpR + ' exited'));",
     "  for (let i = 0; i < 400 && !said(); i++) await sleep(5);",
-    "  process.stdout.write(JSON.stringify({ handled: said(), fuses: fuses(), gone: gone.length }));",
+    "  process.stdout.write(JSON.stringify({ ended, handled: said(), fuses: fuses(), gone: gone.length }));",
     "  process.exit(0);",
     "})().catch((e) => { process.stdout.write(JSON.stringify({ err: String(e && e.stack || e) })); process.exit(0); });",
   ].join('\n'));
   const { execFile } = require('child_process');
-  const outTxt = await new Promise((res) => { const c = execFile(process.execPath, [child, relDM, path.join(FC, 'mnt-r'), RC, fuseLog], { env: process.env }, (e, so) => res(String(so || ''))); kids.push(c); });
+  const outTxt = await new Promise((res) => { const c = execFile(process.execPath, [child, relDM, path.join(FC, 'mnt-r'), RC, fuseLog, path.join(SRCD, 'proc-identity.js')], { env: process.env }, (e, so) => res(String(so || ''))); kids.push(c); });
   try { return JSON.parse(outTxt); } catch { return { err: 'no answer: ' + outTxt.slice(0, 200) }; }
 })().catch((e) => ({ err: String(e && e.stack || e) }));
 
@@ -508,7 +513,7 @@ gateOf(/if \(!preCleaned\) await releaseStale\(mountpoint, \{ log, held: heldChi
     }
     const rc0 = await realChainControl;
     if (rc0.skip) console.log(`  SKIP test-pull-refresh §15 A CONTROL: the release ${BASE_REF} is not in this checkout (a depth-1 clone)`);
-    else check('A CONTROL (the release\'s device-mount.js): rclone\'s exit is handled and the mount point is NOT released, nobody told (red)', rc0.handled === true && rc0.fuses === 1 && rc0.gone === 0, JSON.stringify(rc0));
+    else check('A CONTROL (the release\'s device-mount.js): rclone\'s exit is handled and the mount point is NOT released, nobody told (red)', rc0.ended === true && rc0.handled === true && rc0.fuses === 1 && rc0.gone === 0, JSON.stringify(rc0));
 
     // B) THE MANAGER over a stub chain (machine-mounts reads src/device-mount.js's exports at each call): instant, no spawn
     const SRC = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../src');
@@ -1650,7 +1655,8 @@ gateOf(/if \(!preCleaned\) await releaseStale\(mountpoint, \{ log, held: heldChi
   }
 } finally {
   process.env.PATH = PATH0;
-  for (const c of kids) { if (c.exitCode === null && c.signalCode === null) { try { c.kill('SIGKILL'); } catch { } } }   // r1 #7: by the handle, only while it runs
+  const rest = await endRest([...kids.map((c) => [c, 'a child']), ...birthsIn(BORN).map((b) => [b, 'a fake rclone'])]);   // r1 #7: by the handle, only while it runs; the rclones by the births they wrote
+  check('nothing this suite started runs on past it', rest.held > 0 && rest.ok, JSON.stringify(rest));
   fs.promises.readdir = realReaddir;
   fs.rmSync(tmp, { recursive: true, force: true });
 }

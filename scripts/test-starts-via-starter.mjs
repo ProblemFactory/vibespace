@@ -43,12 +43,14 @@ import { Worker } from 'node:worker_threads';
 import { anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
+import { heldEnds, shBirth, birthsIn } from './lib/held-ends.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 let passed = 0, failed = 0;
 const say = console.log.bind(console);
 function ok(c, name, detail) { if (typeof c !== 'boolean') throw new TypeError(`ok(): the condition must be a boolean (${typeof c}) — «${name}»`); if (c) { passed++; say(`  ✓ ${name}`); } else { failed++; say(`  ✗ ${name}${detail === undefined ? '' : ' — ' + JSON.stringify(detail).slice(0, 600)}`); } }
+const { endKnown } = heldEnds((n, e) => ok(false, n, e));
 const WD = armWatchdog({ capMs: 30e3 });
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-starts-via-'));
 process.on('exit', () => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { } });
@@ -1004,7 +1006,7 @@ WD.section('⑪b');
   // answered with no pids did not form — asked again with a doubled bound, at most four tries, the try said; a scene still not
   // formed after its last try is the suite's red BY ITS OWN NAME (主开发 r6219). FORMED AT WILL below: a stand-in held before its
   // write (a stall in its own script, no load) — the starter starts it and ends it at its bound, and no pids exist: the gate's reading
-  fs.writeFileSync(PARENT, '#!/bin/sh\ntrap \'kill -TERM "$kid" 2>/dev/null; exit 143\' TERM\nsleep 30 &\nkid=$!\necho "$$ $kid" > "$1"\nwait "$kid"\n', { mode: 0o755 });
+  fs.writeFileSync(PARENT, `#!/bin/sh\ntrap 'kill -TERM "$kid" 2>/dev/null; exit 143' TERM\nsh -c '${shBirth('"$1"')}; exec sleep 30' kid "$1.births" &\nkid=$!\necho "$$ $kid" > "$1"\nwait "$kid"\n`, { mode: 0o755 });   // the child writes its own birth (B-a2fc)
   const unformed11 = (road, term, tries, last, r) => `THE SCENE «${road}, ${term ? 'termFirst' : 'SIGKILL at the bound'}» DID NOT FORM in ${tries} tries (the stand-in's pids not written before its bound — the last bound ${last} ms, its run: ${r && r.timedOut ? 'timed out' : 'not timed out'}, ${r && r.signal}): the suite's own red, its last reading`;
   const STALLED = path.join(TMP, 'vs-standin-relay-stalled');   // the red's road: held before its write (its bound ends it there)
   fs.writeFileSync(STALLED, '#!/bin/sh\nsleep 1\necho "$$ 0" > "$1"\n', { mode: 0o755 });   // its bound (150 ms, from the start) always comes first
@@ -1016,14 +1018,14 @@ WD.section('⑪b');
   const directStarter = CS.createChildStarter({ script: SILENT11, guardMs: 30, log: { warn: () => { } } });
   await directStarter.run('true', [], { timeoutMs: 20 }); await directStarter.run('true', [], { timeoutMs: 20 });   // two faults: the old road (the starter's own law)
   const onDirect = !!directStarter.stats().direct;
-  const roads = [], strays = [];
+  const roads = [], born11 = [];
   for (const [road, S] of [['the starter', realStarter], ['the direct road', directStarter]]) {
     for (const term of [150, 0]) {
       let r = null, pf = null, tries = 0, last = 0, p = { parent: 0, kid: 0 };
       for (let k = 1, bound = 150; k <= 4; k++, bound *= 2) {
         pf = path.join(TMP, `relay-${roads.length}-${k}.pids`); tries = k;
         r = await S.run(PARENT, [pf], { timeoutMs: bound, ...(term ? { termFirst: term } : {}) });
-        last = bound;
+        last = bound; born11.push(pf);
         if ((p = pidsOf(pf)).kid > 0) break;   // the premise, read the moment its run answers: its pids written (its relay set) before its exit
       }
       let ended = null, stillRuns = null, harness = null;
@@ -1032,11 +1034,10 @@ WD.section('⑪b');
         if (term) ended = await waitFor(`${road}: the child ended after the relayed SIGTERM`, () => !alive(p.kid), 10000);
         else { await waitFor(`${road}: the parent gone (SIGKILL)`, () => !alive(p.parent), 10000); stillRuns = alive(p.kid); }
       } catch (e) { harness = String(e && e.message || e); }
-      if (alive(p.kid)) strays.push(p.kid);
       roads.push({ road, term, timedOut: !!(r && r.timedOut), signal: r && r.signal, ended, stillRuns, harness, tries });
     }
   }
-  for (const k of strays) { try { process.kill(k, 'SIGKILL'); } catch { } }   // the red's orphans, ended by this suite
+  for (const b of born11.flatMap((f) => birthsIn(`${f}.births`))) endKnown(b, 'a relayed child');   // what still runs of every try, by the birth the child wrote
   for (const x of roads) if (/DID NOT FORM/.test(x.harness || '')) ok(false, x.harness, x);   // 主开发 r6219: the scene's own red, one line by its own name
   // THE RED's ROAD (r6254), FORMED AT WILL: the stand-in held before its write — the starter STARTS it and ends it at its bound
   // (timed out, SIGTERM), and no pids were written: the gate's reading, with the starter's road shown to start it

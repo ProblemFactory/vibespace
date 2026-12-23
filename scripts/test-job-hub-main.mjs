@@ -241,7 +241,8 @@ async function insideScene(actPath, tag) {   // r2271: the drop is the hub's BOO
     `const PI = require(${JSON.stringify(path.join(ROOT, 'src/proc-identity.js'))});`,
     "const marked = dpid > 1 && before.id ? PI.membersOf({ mark: 'VIBESPACE_JOB_ID=' + before.id }) : [];",
     'const daemon = { pid: dpid, byMark: marked.some((x) => Number(x.pid) === dpid) };',
-    "if (dpid > 1) { try { process.kill(dpid, 'SIGKILL'); } catch { } }",
+    // ended at once by its number AND start (read here, where it was just born), its answer handed back
+    "const did = dpid > 1 ? PI.identityOf(dpid) : null; daemon.ended = !!did && PI.signalIdentity(did, 'SIGKILL').ok === true;",
     `fs.writeFileSync(${JSON.stringify(rec)}, JSON.stringify({ before, after, daemon }));`,
   ].join('\n');
   const { JobManager } = require(path.join(ROOT, 'src/jobs.js'));
@@ -272,9 +273,9 @@ async function insideScene(actPath, tag) {   // r2271: the drop is the hub's BOO
     'A HUB STARTED INSIDE A JOB: after its boot act (and its jobs engine), its env holds none of the job\'s names and a child it starts on its own env takes none (no id a vibespace-job there would speak as, no bearer)', real.after);
   ok(!!real.before && same(real.before.conv, []) && same(real.after.conv, []),
     'what the row feared for a CONVERSATION was never the road: the env a conversation is built with (agentEnv) dropped the job\'s names before and after (every VIBESPACE_* outside its keep set)', { before: real.before && real.before.conv, after: real.after && real.after.conv });
-  ok(!!real.daemon && real.daemon.pid > 1 && real.daemon.byMark === false,
+  ok(!!real.daemon && real.daemon.pid > 1 && real.daemon.ended === true && real.daemon.byMark === false,
     'and a DAEMON it double-forks on its own env carries no job\'s mark: the job\'s mark scan (a service\'s stop ends what it finds) never finds it', real.daemon);
-  ok(!!red.after && same(red.after.child, ['VIBESPACE_JOB_CWD', 'VIBESPACE_JOB_ID', 'VIBESPACE_JOB_TOKEN']) && !!red.daemon && red.daemon.byMark === true,
+  ok(!!red.after && same(red.after.child, ['VIBESPACE_JOB_CWD', 'VIBESPACE_JOB_ID', 'VIBESPACE_JOB_TOKEN']) && !!red.daemon && red.daemon.ended === true && red.daemon.byMark === true,
     'CONTROL (the release\'s drop — the run mark alone — in a copy of the engine): the hub\'s child still takes the job\'s id, its bearer and its directory, and the job\'s mark finds the hub\'s daemon — RED', { after: red.after, daemon: red.daemon });
 }
 

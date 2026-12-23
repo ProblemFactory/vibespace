@@ -654,6 +654,26 @@ console.log('— r12296: the group end (holdGroup / endGroup) and the GROUP clas
       else ok(rD.ok === true && rD.target === D.c.pid && redsD.length === 0 && againD.why === 'gone' && verdictOf(goneD), `REAL (r15612): a leader known by its number and start ends with the two it leads, each by its own identity; its session is empty after it; asked again: ${againD.why}, no red`);
     }
   } finally { if (D.g) E.endGroup(D.g, 'SIGKILL', { say }); else { try { D.c.kill('SIGKILL'); } catch { /* gone */ } } }
+  // REAL (主开发 r16009): a stand-in writes its OWN birth, number and start, and that line is what ends it;
+  // endRest says by name what still ran, ends it and reads it again; a birth with no start is never signalled, and is a red
+  {
+    const HE = await import('./lib/held-ends.mjs'), fB = path.join(tmp, 'births'), redsB = [], okD = (c, n, d) => ok(c, c ? n : `${n} — ${JSON.stringify(d)}`), h = HE.heldEnds((name) => redsB.push(name));
+    const kids = [], start = (...a) => { const c = spawn(...a); kids.push(c); return c; }, over = (c) => c.exitCode !== null || c.signalCode !== null;
+    try {
+      const shB = start('sh', ['-c', `${HE.shBirth('"$1"')}; echo "$2"; exec sleep 30`, 'sh', fB, 'its words'], { stdio: ['ignore', 'pipe', 'ignore'] });
+      const kidC = start('sleep', ['30'], { stdio: 'ignore' }), bareB = start('sleep', ['30'], { stdio: 'ignore' });
+      let words = ''; shB.stdout.on('data', (d) => { words += d; });
+      await until(() => HE.birthsIn(fB).length === 1 && words.includes('\n'), 8000);
+      const born = HE.birthsIn(fB), of = (c) => born.find((b) => b.pid === c.pid) || null, kernel = (c) => { const i = E.idOf(c.pid); return i ? String(i.starttime) : ''; };
+      okD(born.length === 1 && !!of(shB) && String(of(shB).starttime) === kernel(shB) && words === 'its words\n', 'REAL (r16009): a shell stand-in writes its own number and the start the kernel holds of it; its arguments and words are untouched by it', { born, kernel: kernel(shB), words });
+      const held = [[of(shB), 'the shell stand-in'], [kidC, 'a child by its handle'], [null, 'a child never started']];
+      const rest = await h.endRest(held), out = await until(() => [shB, kidC].every(over), 3000), again = await h.endRest(held);
+      okD(rest.ok === true && rest.held === 2 && rest.stood.length === 2 && rest.stood[0].startsWith('the shell stand-in, pid ') && rest.left.length === 0 && verdictOf(out) && again.ok === true && again.stood.length === 0 && redsB.length === 0, 'REAL (r16009): endRest ends what still ran — one by the birth it wrote, one by its handle — says each by name, and reads both gone; asked again, nothing ran', { rest, again, redsB });
+      fs.writeFileSync(fB, `${bareB.pid} -\n${bareB.pid} 1`);   // the second line has no end: it is not whole yet
+      const bare = HE.birthsIn(fB), r1 = h.endKnown(bare[0], 'a stand-in born with no start'), r2 = await h.endRest([[bare[0], 'a stand-in born with no start']], { ms: 300 });
+      okD(bare.length === 1 && bare[0].starttime === null && r1.ok === false && redsB.length === 1 && redsB[0].startsWith('END NOT SENT: SIGKILL to a stand-in born with no start') && r2.ok === false && r2.left.length === 1 && r2.left[0].includes('born with no start: not signalled') && !over(bareB) && kernel(bareB) !== '', 'REAL (r16009): a birth with no start is never signalled (the process lives on), and both its end and the scene\'s close are red by name; a line without its end is not read', { bare, r1, r2, redsB });
+    } finally { for (const c of kids) E.endChild(c); }
+  }
   // r12366 (5): a REAL leg with NO record: a shell that leads no session of its own (not spawned detached) gets no record, said; it is
   // ended by its own handle and is gone
   {

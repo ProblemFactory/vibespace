@@ -43,6 +43,7 @@ import { scratch } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { trackedFiles } from './tracked-files.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { suiteBirths } from './lib/suite-births.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const ROOT = scratch('vault-secrets');
@@ -469,7 +470,8 @@ console.log('⑥ FRP — the relay token sealed; frpc.toml names an env var; LOC
   fs.mkdirSync(path.join(pdir, 'bin'), { recursive: true });
   // the fake frpc: records its argv, the token env and its config file, then lives (the plugin's pid check reads `frpc`)
   const recF = path.join(d, 'frpc-saw.json');
-  fs.writeFileSync(path.join(pdir, 'bin', 'frpc'), `#!${process.execPath}\nconst fs=require('fs');const a=process.argv.slice(2);const c=a[a.indexOf('-c')+1];fs.writeFileSync(${JSON.stringify(recF)},JSON.stringify({argv:process.argv,env:process.env.VIBESPACE_FRP_AUTH_TOKEN||null,conf:fs.readFileSync(c,'utf8')}));setTimeout(()=>{},15000);\n`, { mode: 0o755 });
+  const BORN = suiteBirths(d, ok);   // each fake writes its own number and start (B-a2fc)
+  fs.writeFileSync(path.join(pdir, 'bin', 'frpc'), `#!${process.execPath}\n${BORN.src} born(process.pid, 'a fake frpc');\nconst fs=require('fs');const a=process.argv.slice(2);const c=a[a.indexOf('-c')+1];fs.writeFileSync(${JSON.stringify(recF)},JSON.stringify({argv:process.argv,env:process.env.VIBESPACE_FRP_AUTH_TOKEN||null,conf:fs.readFileSync(c,'utf8')}));setTimeout(()=>{},15000);\n`, { mode: 0o755 });
   let state = { plugins: { frp: { enabled: true } } };
   const pjson = path.join(d, 'plugins.json');
   const settings = { serverAddr: 'relay.example.invalid', serverPort: 7000 };
@@ -516,7 +518,7 @@ console.log('⑥ FRP — the relay token sealed; frpc.toml names an env var; LOC
   const mgr = new PM.PluginManager({ dataDir: dirOf('pm'), plugins: [stub] });
   ok(JSON.stringify(mgr.sealSecrets()) === '["stubsec"]' && calls.length === 1 && typeof mgr.vaultChanged === 'function', 'PluginManager.sealSecrets runs every plugin\'s sealSecrets (the vault\'s open hook) — an OPTIONAL verb');
   try { frp.stop(); } catch { }   // the fake frpc the replays started (its pid file) — none outlives the suite
-  for (const pf of [path.join(pdir, 'frpc.pid')]) { try { process.kill(Number(fs.readFileSync(pf, 'utf8')), 'SIGKILL'); } catch { } }
+  BORN.sceneEnd('⑥ FRP');   // what the replays started and the plugin did not stop: ended by number and start, none outlives the suite
 }
 
 console.log('⑦ THE VOICE PAIR — data/dropline-oauth.json sealed through the vault');

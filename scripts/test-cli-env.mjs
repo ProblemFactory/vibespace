@@ -54,6 +54,8 @@ import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { procIds } from './lib/ends-by-identity.mjs';
+import { heldEnds } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -152,9 +154,12 @@ const diedWithin = async (pid, t0, bound = DEATH_MS) => {
 // a try's leftovers BY ITS OWN GROUP (the read: a try whose child pid was never written left its `sleep 60` to outlive the suite): every
 // process whose process group is that try's sleepy shell — its pid read from the file the try's own shell just wrote — AND whose command
 // line is the sleepy rc's (its script, or `sleep 60`): /proc evidence, never a name alone
-const reapGroup = (pg) => { if (!(pg > 1)) return; for (const d of fs.readdirSync('/proc')) { if (!/^\d+$/.test(d)) continue; try { const st = fs.readFileSync(`/proc/${d}/stat`, 'utf8'); if (Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[2]) !== pg) continue; const cmd = fs.readFileSync(`/proc/${d}/cmdline`, 'utf8'); if (cmd.includes(SLEEPY) || cmd.startsWith('sleep\u000060')) process.kill(Number(d), 'SIGKILL'); } catch { } } };
+const cmdOf = (pid) => fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8');
+const pgrpOf = (pid) => { const st = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[2]); };
+/** each found process goes by its number AND its start, read before that evidence and again after it (procIds), and at the signal (B-a2fc) */
+const reapGroup = (pg) => { if (pg > 1) for (const id of procIds((d) => pgrpOf(d) === pg && (cmdOf(d).includes(SLEEPY) || cmdOf(d).startsWith('sleep\u000060')))) endKnown(id, 'a process of the slow shell\'s group'); };
 /** the sleepy shell's pids, killed by this suite only when /proc says they are still OUR scratch processes */
-const reapSleepy = () => { for (const n of ['sleepy.pid', 'sleepy-child.pid']) { const pid = readPid(n); try { const cmd = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8'); if (cmd.includes('sleepy-shell') || cmd.includes('sleep\u000060')) process.kill(pid, 'SIGKILL'); } catch { } } };
+const reapSleepy = () => { const own = new Set(['sleepy.pid', 'sleepy-child.pid'].map(readPid).filter((n) => n > 1)); if (own.size) for (const id of procIds((d) => own.has(d) && (cmdOf(d).includes('sleepy-shell') || cmdOf(d).includes('sleep\u000060')))) endKnown(id, 'the slow shell or its child'); };
 process.env.SHELL = REGSH; // the REAL default road (loginShellOf → process.env.SHELL) asks a scratch shell, never this machine's own
 
 /** A registry over the REAL resolver, counting lookups, on a fake clock. */

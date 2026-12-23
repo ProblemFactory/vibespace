@@ -34,6 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { anchored } from './scratch.mjs';   // every red control's edit through the one door that fails by name
+import { heldEnds, shBirth, birthsIn } from './lib/held-ends.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -61,7 +62,7 @@ standin('rclone', `case "$1" in
   help) echo '--use-accept-encoding-gzip --rc-addr --s3-use-accept-encoding-gzip' ;;
   version) echo 'rclone v1.70.0' ;;
   lsf) echo f.txt ;;
-  mount) [ "$2" = --help ] && { echo '--vfs-cache-mode --rc-addr'; exit 0; }; echo 'standin daemon up'; echo $$ >> '${path.join(T, 'standin-pids')}'; exec '${path.join(ddir, 'rclone')}' -c 'read x < "$1"' standin '${HOLD}' "$@" ;;
+  mount) [ "$2" = --help ] && { echo '--vfs-cache-mode --rc-addr'; exit 0; }; echo 'standin daemon up'; ${shBirth(`'${path.join(T, 'standin-births')}'`)}; exec '${path.join(ddir, 'rclone')}' -c 'read x < "$1"' standin '${HOLD}' "$@" ;;
 esac
 exit 0`);
 for (const [n, b] of [['fusermount3', 'exit 0'], ['fusermount', 'exit 0'], ['umount', 'exit 0'], ['sudo', 'exit 1'], ['find', 'exit 0'],
@@ -78,7 +79,8 @@ const alive = (pid) => { const st = pid ? PI.statOf(pid) : null; return !!st && 
 const daemons = new Set(), daemonStarts = new Map();   // every daemon this suite started, with the start it had: ended at every exit
 const ownDaemon = (pid, start) => { if (!pid) return; const s0 = start != null ? start : PI.starttimeOf(pid); if (s0 == null) return; daemons.add(pid); daemonStarts.set(pid, s0); };   // ours only with its start: the answered one, else read now (none: gone already)
 const sameStart = (pid) => daemonStarts.has(pid) && PI.starttimeOf(pid) === daemonStarts.get(pid);   // the pid this suite holds, still that process
-const endOwn = () => { for (const pid of daemons) { if (sameStart(pid)) { try { process.kill(pid, 'SIGKILL'); } catch { } } } };
+const { endKnown } = heldEnds((name, answer) => ok(false, name, answer));
+const endOwn = () => { for (const pid of daemons) endKnown({ pid, starttime: daemonStarts.get(pid) }, 'a stand-in daemon'); };
 process.on('exit', endOwn);   // its end, a throw that ends it
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(sig, () => { endOwn(); try { fs.rmSync(T, { recursive: true, force: true }); } catch { } process.kill(process.pid, sig); });   // a signal: its own stand-ins and folder, then the signal's own end
 const recEnv = () => ({ ...serviceEnv(process.env), RCLONE_CONFIG_VS_TYPE: 's3', RCLONE_CONFIG_VS_SECRET_ACCESS_KEY: SEC });
@@ -444,11 +446,10 @@ try {
 
 } finally {
   endOwn();   // this suite's own daemons, by the pid and start it holds
-  // …and every start of THIS suite's own stand-in, by the pid it wrote at its start (its exec keeps it: B-1279, 主开发 r8052 — no listing
-  // of the machine's processes), still running that stand-in (its temp folder's rclone link) — a start no leg recorded never outlives
-  // the suite (a red control's road may start one it never answers)
-  const ownDaemons = () => { let pids = []; try { pids = fs.readFileSync(path.join(T, 'standin-pids'), 'utf8').split('\n').map(Number).filter((n) => n > 1); } catch { } return [...new Set(pids)].filter((n) => { try { return fs.readFileSync(`/proc/${n}/cmdline`, 'utf8').startsWith(path.join(ddir, 'rclone') + '\0'); } catch { return false; } }); };
-  for (const pid of ownDaemons()) { ownDaemon(pid); if (sameStart(pid)) { try { process.kill(pid, 'SIGKILL'); } catch { } } }   // found by its own program's path, its start read at that look
+  // …and every start of THIS suite's own stand-in, by the birth it wrote of itself, pid AND start (its exec keeps both: B-1279, 主开发 r8052 —
+  // no listing of the machine's processes; B-a2fc): a start no leg recorded never outlives the suite (a red control's road may start one it
+  // never answers)
+  for (const b of birthsIn(path.join(T, 'standin-births'))) if (endKnown(b, 'a stand-in daemon no leg recorded').ok) ownDaemon(b.pid, b.starttime);
   const ownLeft = () => [...daemons].filter((pid) => alive(pid) && sameStart(pid));
   await until(() => ownLeft().length === 0, 3000);
   ok(ownLeft().length === 0, `the suite ends its own daemons (${daemons.size}; none left)`, ownLeft());

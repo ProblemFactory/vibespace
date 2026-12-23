@@ -31,6 +31,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
+import { heldEnds } from './lib/held-ends.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -52,6 +53,8 @@ const WF = require(path.join(ROOT, 'src/server/wrapper-files.js'));
 const { MessageManager } = require(path.join(ROOT, 'src/message-manager.js'));
 const { ClaudeCodeAdapter } = require(path.join(ROOT, 'src/adapters/claude-code.js'));
 const ad = new ClaudeCodeAdapter({ buffersDir: os.tmpdir() });
+const PI = require(path.join(ROOT, 'src/proc-identity.js'));
+const { endKnown } = heldEnds((n, e) => ok(false, n, e));
 const M = mutantCopies('dead-handover', ROOT);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await sleep(10); } return fn(); };
@@ -88,7 +91,9 @@ async function handOne(w, msgId, words) {
   w.child.stdin.write(ad.formatChatInput(words, msgId, { steer: true }).stdinPayload + '\n');
   return until(() => w.out.some((r) => r.type === 'input_handover' && r.state === 'handed' && (r.msg_ids || []).includes(msgId)), 4000);
 }
-const killCli = (w) => { const pid = Number(w.sidecar().childPid); if (pid > 1) { try { process.kill(pid, 'SIGKILL'); } catch { } } return pid; };
+/** the CLI by its wrapper's own record: number, start and boot, written at its spawn */
+const wrapperCli = (w) => { const m = w.sidecar(); return Number(m.childPid) > 1 ? PI.identityFromToken(m.childPid, m.childStart, m.childBoot) : null; };
+const killCli = (w) => { const id = wrapperCli(w); if (id) endKnown(id, 'the wrapper\'s CLI'); return id ? id.pid : 0; };
 const words = (id) => 'the words of ' + id;
 /** THE STOPPED VIEW: the reader the view-only attach builds (buffer '', the conversation's ids), after the warm the transcript's warm makes */
 async function stoppedView(c, ids = [c.conv], extra = {}) {
@@ -190,10 +195,10 @@ WD.section('⑥');
   const c = conversation('killed');
   const w = startWrapper(c, 'sess-6-killed');
   await handOne(w, 'msg-killed', words('msg-killed'));
-  const cli = Number(w.sidecar().childPid);
+  const cli = wrapperCli(w);
   try { w.child.kill('SIGKILL'); } catch { }
   await Promise.race([w.exited, sleep(4000)]);
-  if (cli > 1) { try { process.kill(cli, 'SIGKILL'); } catch { } }   // its orphaned CLI (this suite's own process tree)
+  if (cli) endKnown(cli, 'the CLI of the killed wrapper');   // orphaned: its number and start were read while its wrapper lived
   WF.removeWrapperFiles(c.buffers, w.hubId);
   const v = bubbleOf(await stoppedView(c), 'msg-killed');
   ok(recordsOf(c).get('msg-killed')?.state === 'handed' && !!v && v.chip === 'unconfirmed' && v.words,
@@ -247,7 +252,6 @@ WD.section('⑨');
 
 
 // ══ UNIT 2 (r3200): the next wrapper's judge, the fork, the store's own lines, the bounds, the wrapper's writes ══
-const PI = require(path.join(ROOT, 'src/proc-identity.js'));
 const sleepers = [];
 process.on('exit', () => { for (const c of sleepers) { try { c.kill('SIGKILL'); } catch { } } });
 /** a process that WAS the CLI a frame was handed to: its identity, then it ends (or `alive`: it runs on) */

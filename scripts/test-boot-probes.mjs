@@ -39,6 +39,7 @@ import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { WALK_FORM } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
+import { heldEnds, shBirth, birthsIn } from './lib/held-ends.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in's process number no process can hold
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -60,19 +61,17 @@ const until = async (fn, ms) => { const end = Date.now() + ms; while (!fn() && D
 
 const kids = [];
 const SESS = [];   // [pid, start] of each session's wrapper stand-in (a grandchild, read from its master's children list): swept at exit only while its birth reads the same
-let PIDS = null; // every hanging fake appends its pid: the exit sweep ends what a bound has not — registered BEFORE scratch(), whose own exit hook removes the root (and this file) first otherwise
-process.on('exit', () => {
-  let pids = []; try { pids = fs.readFileSync(PIDS, 'utf8').split('\n').map((l) => Number(l.split(' ')[0])).filter((n) => n > 1); } catch { }
-  const isOurs = (pid) => { try { return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').startsWith('sleep\u0000'); } catch { return false; } }; // still the fake's sleep (a recorded pid is never trusted blind)
-  for (const pid of [...pids, ...kids.map((k) => k.pid)]) if (isOurs(pid)) { try { process.kill(pid, 'SIGKILL'); } catch { } }
-  try { for (const [pid, st] of SESS) if (st && PIt.startToken(pid) === st) { try { process.kill(pid, 'SIGKILL'); } catch { } } } catch { }
-});
+let PIDS = null, BORN = null; // every hanging fake appends its pid (what was asked) and its BIRTH: the exit sweep ends what a bound has not — registered BEFORE scratch(), whose own exit hook removes the root (and this file) first otherwise
+const { endOwn, endKnown, endRest } = heldEnds((n, e) => ok(false, n, e));
+/** all this suite holds: its children by their handles, the fakes and the session wrappers by number AND start (B-a2fc) */
+const heldNow = () => [...kids.map((k) => [k, 'a stand-in']), ...(BORN ? birthsIn(BORN) : []).map((b) => [b, 'a hanging fake']), ...SESS.filter(([p]) => p).map(([p, st]) => [PIt.identityFromToken(p, st), 'a session wrapper'])];
+process.on('exit', () => { for (const [x, what] of heldNow()) (typeof x.kill === 'function' ? endOwn : endKnown)(x, what); });
 const ROOT = scratch('boot-probes');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(path.join(ROOT, 'bin'), { recursive: true });
-PIDS = path.join(ROOT, 'pids');
+PIDS = path.join(ROOT, 'pids'); BORN = path.join(ROOT, 'births');
 const realBin = (b) => process.env.PATH.split(':').map((d) => path.join(d, b)).find((f) => { try { fs.accessSync(f, fs.constants.X_OK); return true; } catch { return false; } });
 const REAL_FUSER = realBin('fuser');   // B-b2d3 step 2 (③d (a)): the kernel's own answer for one socket's file, read before the fakes go on PATH
-const HANG = (what) => `echo "$$ ${what}" >> "$d/pids"; trap '' TERM; exec sleep 60`; // <pid> <socket basename or cut>
+const HANG = (what) => `echo "$$ ${what}" >> "$d/pids"; ${shBirth('"$d/births"')}; trap '' TERM; exec sleep 60`; // <pid> <socket basename or cut>
 fs.writeFileSync(path.join(ROOT, 'bin', 'fuser'), `#!/bin/sh\n${WALK_FORM}\nd=${JSON.stringify(ROOT)}\nfor a; do last=$a; done\nm=$(cat "$d/mode-$(basename "$0")-$(basename "$last")" 2>/dev/null || cat "$d/mode-$(basename "$last")" 2>/dev/null || cat "$d/mode" 2>/dev/null || echo hang)\ncase "$m" in\n  alive) cat "$d/alive-pid"; exit 0;;\n  dead) exit 1;;\nesac\n${HANG('$(basename "$last")')}\n`, { mode: 0o755 });
 fs.copyFileSync(path.join(ROOT, 'bin', 'fuser'), path.join(ROOT, 'bin', 'pgrep')); fs.chmodSync(path.join(ROOT, 'bin', 'pgrep'), 0o755);
 const mode = (name, m) => fs.writeFileSync(path.join(ROOT, name ? `mode-${name}` : 'mode'), m); // name = '<socket>' or '<tool>-<socket>' or 'cut'
@@ -147,7 +146,7 @@ const signals = []; const realKill = process.kill.bind(process);
 process.kill = (pid, sig) => { if (sig !== 0 && sig !== undefined) signals.push([pid, sig]); return realKill(pid, sig); };
 
 try {
-  const ignorer = (tag) => { const pf = path.join(ROOT, `pid-${tag}`); return { pf, args: ['-c', 'echo $$ > "$1"; echo partial; trap "" TERM; exec sleep 30', 'sh', pf], pid: () => Number(fs.readFileSync(pf, 'utf8')) || null }; };
+  const ignorer = (tag) => { const pf = path.join(ROOT, `pid-${tag}`); return { pf, args: ['-c', `${shBirth('"$1"')}; echo partial; trap "" TERM; exec sleep 30`, 'sh', pf], born: () => birthsIn(pf)[0] || null, pid: () => (birthsIn(pf)[0] || {}).pid || null }; };
   const timed = (p) => { const t0 = Date.now(); return p.then((v) => ({ v, ms: Date.now() - t0 })); };
   // ── what waits starts first and runs beside the rest: the two controls (each must still be PENDING at its mark) and three probe passes ──
   const oldK = ignorer('old'), oldP = OLD.runChild('sh', oldK.args, 600), oldT0 = Date.now();
@@ -268,7 +267,7 @@ try {
     const r = await settledBy(oldP, Math.max(0, 5000 - (Date.now() - oldT0)));
     const pid = oldK.pid();
     ok(r === null && gateOf(pid) && verdictOf(alive(pid)), `CONTROL the old runChild (a scratch copy): the same TERM-ignoring child is still PENDING at 5 s, the child alive (RED)`, r);
-    if (pid) { try { process.kill(pid, 'SIGKILL'); } catch { } }
+    if (pid) endKnown(oldK.born(), 'the old runChild\'s child');
   }
 
   console.log('③b five tries without an answer (here: no fuser, no pgrep on PATH — a missing tool is no answer either): kept alive, said, never a kill');
@@ -677,6 +676,6 @@ try {
       `RED (this tip: only the cap's timer says it): the same placement — twelve unanswered at ${red.ms} ms, the pass ended at the cap's moment by the walk's clock, and «capped» is ${red.out.capped}`, { placed: red.placed, ms: red.ms, capped: red.out.capped });
   }
 } catch (e) { fail++; console.error('  ✗ threw: ' + (e && e.stack || e)); }
-
+{ const rest = await endRest(heldNow()); ok(rest.held > 0 && rest.ok, `nothing this suite started runs on past it: ${rest.held} held by handle or birth, ${rest.stood.length} still ran and were ended there`, rest.left); }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
