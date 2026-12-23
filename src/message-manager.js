@@ -2805,7 +2805,7 @@ class MessageManager extends MessageWindow {
           // call time (caught by the R3 transcript parity suite — two parses
           // of one file disagreed on ts; live records without timestamps
           // still fall back to arrival time exactly as before).
-          ts: this._currentTs || Date.now(), turnIndex: this.turnIndex,
+          ts: this._currentTs || Date.now(), ...(Number.isFinite(this._currentLine) ? { srcLine: this._currentLine } : {}), turnIndex: this.turnIndex,   // 主开发 r16180: read from the file, a call's card says its line as any other does
           toolCallId: block.id, toolName: block.name, toolStatus: null,
           permission: null, usage: null, taskInfo: null, meta: recMeta,
         };

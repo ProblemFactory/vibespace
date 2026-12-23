@@ -1428,7 +1428,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const list = mm.messages, at = new Map(), lineOf = new Map();
     for (let i = 0; i < list.length; i++) { const k = cardKeyOf(list[i] && list[i].id); if (k && !at.has(k)) at.set(k, i); }
     const posOf = (i) => (typeof mm.posOf === 'function' ? mm.posOf(i) : i);   // E8 cut (i): every index said is a position
-    for (const h of page.hits) { const k = cardKeyOf(h.id), i = at.get(k); if (i !== undefined) { h.index = posOf(i); if (lineOwn) h.lineOwn = true; } if (k) lineOf.set(k, h.line); }   // E7 step four unit C (r11659): a disk hit's line is its own record's
+    for (const h of page.hits) { if (gap && gap.ceiling === 'stamp' && h.line < lo) continue; const k = cardKeyOf(h.id), i = at.get(k); if (i !== undefined) { h.index = posOf(i); if (lineOwn) h.lineOwn = true; } if (k) lineOf.set(k, h.line); }   // E7 step four unit C (r11659): a disk hit's line is its own record's
     const N = q.toLowerCase(), CT = require('./card-search-text.js');
     const seam = first && N ? { top: span ? span[1] : -Infinity, form: CT.formOf(mm) } : null;   // r9484 (c): the first page only (above)
     let anchor = null;

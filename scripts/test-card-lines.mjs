@@ -747,7 +747,7 @@ try {
          && trHash.length === 2 && SEEN(oldSeenRed, V1, trHash[0]) === 2 && SEEN(oldSeenRed, V2, trHash[1]) === 2
          && new Set(seen).size === seen.length && SEEN(seen, V1, c1.id) === 1 && SEEN(seen, V2, c2.id) === 1 && seen.includes(c1.id) && seen.includes(c2.id) && OLDER8.every((r) => seen.includes(`${P8}:u:${r.uuid}`))
          && seenRed.includes(`${P8}:u:${V1}`) && !seenRed.includes(c1.id) && !hubIds.includes(`${P8}:u:${V1}`)
-         && RT.includes("const s = seamOf().by === 'live' ? activeSessions.get(req.query.sid) : null; return (s && s._normalizer) || null;") && RT.includes('const mm = listOf(); return mm ? HELD.asHeld(mm, cards) : cards;') && RT.includes('...(back ? { ...withOwn(asHeld(back.cards), older),'),
+         && RT.includes("const s = seamOf().by === 'live' ? activeSessions.get(req.query.sid) : null; return (s && s._normalizer) || null;") && RT.includes('const mm = listOf(); return mm ? HELD.asHeld(mm, cards, { from: listFrom }) : cards;') && RT.includes('...(back ? { ...withOwn(asHeld(back.cards), older),'),
         `two pages on one conversation, an older one holding it: by index the older page sees ${oldSeen.size} cards, each once, under the conversation's ids; by range the page with the word sees ${seen.length} (its window from the second turn, ${pg.gap.length} drawn above it), each once — the first typed message under the id the conversation holds (the route names it so: asHeld); RED (the wait left out): the older page holds each typed message under both ids; RED (the answer as drawn): it is drawn as ${String(seenRed.find((id) => id.endsWith(V1)) || '').slice(-14)}, an id no card of the conversation holds`, { seen, seenRed });
 
       // (d) THE ORDER (r11222 (1)): a reply composed BEFORE a re-key and read AFTER that re-key's `lines` op, and the other way round — the
@@ -779,7 +779,7 @@ try {
       ok(od.r.lines && od.r.lines[od.hashId] && od.r.lines[od.hashId].id === od.rec && od.before && od.before.id === od.hashId && od.before.uuid === V1
          && SEEN(od.A, V1, od.hashId) === 1 && od.A.includes(od.rec) && SEEN(od.B, V1, od.hashId) === 1 && od.B.includes(od.rec)
          && SEEN(odRed.A, V1, odRed.hashId) === 2 && SEEN(odRed.B, V1, odRed.hashId) === 2
-         && SEEK8.includes('        for (const m of this._messages || []) holdNames(held, m);') && SEEK8.includes("        for (const g of this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')) holdNames(held, { id: g.dataset.gapId, uuid: g._gapUuid });"),
+         && SEEK8.includes('        for (const m of this._messages || []) holdNames(held, m);') && SEEK8.includes("        for (const g of this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')) { holdNames(held, { id: g.dataset.gapId, uuid: g._gapUuid });"),
         `the order: a reply composed before the re-key (it names the card ${String(od.hashId).slice(-12)}, its uuid with it) read after the op moved the page's card to ${String(od.rec).slice(-12)} — once; a reply composed after it read before the op — once; RED (one name a card): twice each (${SEEN(odRed.A, V1, odRed.hashId)}, ${SEEN(odRed.B, V1, odRed.hashId)})`, { od, odRed });
 
       // (e) AFTER THE WAIT (r11222 (3)): a card a page DREW above its window from a range reply under the held id moves with the resident's
@@ -957,7 +957,7 @@ try {
       // it), and a search hit naming the record's id lands on it — a window card or a drawn older card (src/lib/chat-search.js cardElOf, by
       // both names). RED (the landing by one name, as before this follow): «another card»
       const CSRC = read('src/lib/chat-search.js');
-      const landOf = (src) => { const a = src.indexOf('export function cardKeyOf('), b = src.indexOf('/** why a span was not searched', a); const body = anchored(anchored(anchored(src.slice(a, b), 'export function hitCardOf(', 'function hitCardOf(', 'the module form'), 'export function cardKeyOf(', 'function cardKeyOf(', 'the module form'), 'export function cardElOf(', 'function cardElOf(', 'the module form'); return new Function('cardNames', `${body}\nreturn cardElOf;`)(HC.cardNames); };
+      const landOf = (src) => { const a = src.indexOf('export function cardKeyOf('), b = src.indexOf('/** why a span was not searched', a); const body = anchored(anchored(src.slice(a, b), 'export function cardKeyOf(', 'function cardKeyOf(', 'the module form'), 'export function cardElOf(', 'function cardElOf(', 'the module form'); return new Function('cardNames', 'placeId', `${anchored(anchored(body, 'export function elsewhere(', 'function elsewhere(', 'the module form'), 'export function hitCardOf(', 'function hitCardOf(', 'the module form')}\nreturn cardElOf;`)(HC.cardNames, require(path.join(REPO, 'src/history-seam.js')).placeId); };
       const LAND = landOf(CSRC), LAND_RED = landOf(anchored(CSRC, '    if (cardNames({ id: d.msgId || d.cardId, uuid }).some((n) => cardKeyOf(n) === want)) return el;', '    if (cardKeyOf(d.msgId || d.cardId) === want) return el;', 'the landing by one name'));
       const S = hub8({ old: false }), pageS = livePage(S, EDIT_REAL), s1 = turn(S.mm, 1), hashS = s1.id;
       await CL.place(S.session);   // no older page: the turn's end re-keys it — this page slept past the ring: its `lines` op never reached it
@@ -999,7 +999,7 @@ try {
       // (j2) 主开发 r11614 T2: THE LANDING TRIES THE CARD THAT HOLDS THE ID FIRST — a hash card that WEARS a record's uuid drawn above the card
       // that HOLDS that record's id as its own: a hit naming the record's id lands on the card that holds it, never on its neighbour of the same
       // record; a hit naming the hash card's own id lands on it. RED (by both names in one pass, as before): the hit lands on the neighbour
-      const LAND_ONEPASS = landOf(anchored(CSRC, "  for (const el of els) { const d = el.dataset || {}; if (cardKeyOf(d.msgId || d.cardId) === want) return el; }\n", '', 'the landing in one pass by both names'));
+      const LAND_ONEPASS = landOf(anchored(CSRC, "  for (const el of els) { const d = el.dataset || {}, k = cardKeyOf(d.msgId || d.cardId); if (k === want || k === here) return el; }\n", '', 'the landing in one pass by both names'));
       const hA = `${P8}:h:foldaaa1:1`;
       const wornThenHeld = listOf([{ dataset: { msgId: hA }, _rawMsg: { id: hA, uuid: VG } }, { dataset: { msgId: recG }, _rawMsg: { id: recG, uuid: VG } }]);
       const tRec = LAND(wornThenHeld, recG), tA = LAND(wornThenHeld, hA), tRecRed = LAND_ONEPASS(wornThenHeld, recG);

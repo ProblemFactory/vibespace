@@ -13,6 +13,8 @@
 //   §5 THE WAITING ROW says where its card lies: the line of its call, or the nearest one before it; one op when it learns it
 //   §6 A PAGE THAT COULD NOT BE CHECKED (the look failed, was late, or met a line no road can judge) says so by its word, in three languages
 //   §7 A MESSAGE THE LOADED PART KEEPS (a call of it waits), over several pages above: its name is told to each of them (主开发 r16099)
+//   §8 TWO PLACES OF THE FILE ARE TWO CARDS (主开发 r16180): a stretch written a second time, ids and all, and a record that comes back with other words —
+//      both stand, each where its line is, on the two roads up; a search finds both, each hit by the name of the card at its line
 // REDS: each cure taken out of a copy by a string-exact edit and asked over the same route (`copyOf`), beside the legs it holds up.
 import { anchored } from './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
@@ -663,6 +665,74 @@ try {
     const slab1 = await climb(false, FIRST.door), byId1 = await climb(true, FIRST.door);
     ok([slab, byId].every((x) => x.n > 1 && J(x.words) === FOUR && x.twice === 0), 'every page above it draws its parts under names the list does not hold, by the old slab and by the at road: each part stands once, in order', { slab, byId });
     ok([slab1, byId1].every((x) => x.n > 1 && x.words && !x.words.includes('Part 1.')), 'RED (its name told to the page right above alone): the next page mints the first part under the name the list\'s third part wears, and it is left out', { slab1, byId1 });
+  }
+  console.log('§8 TWO PLACES OF THE FILE ARE TWO CARDS: a stretch written a second time, a record that comes back with other words');
+  {
+    const HC = await import(pathToFileURL(path.join(REPO, 'src/lib/history-causes.js')).href);
+    // what a program started again on its conversation writes: a stretch of its earlier records once more, record ids, message ids and calls' ids as they were
+    const stretch = (w) => { const M = `msg_${w}_${nS}`, C = `toolu_${w}_${nS}`;
+      return [typed(`${w}: raise the lamp`), said(`${M}a`, `${w}: raising.`), call(`${M}a`, C, 'Bash', { command: `${w} winch` }), result(C, 'raised'), said(`${M}a`, `${w}: it hangs.`), typed(`${w}: and the bell`), said(`${M}b`, `${w}: ringing.`), call(`${M}b`, `${C}b`, 'Bash', { command: `${w} rope` }), result(`${C}b`, 'rung'), said(`${M}b`, `${w}: it rang.`)]; };
+    const again = (recs) => recs.map((x) => JSON.parse(J(x))), near = (w, n) => older(n, `near-${w}${nS}`);
+    const S1 = stretch('whole'), S2 = stretch('cut'), S3 = stretch('back');
+    // the line each file's second place begins at, and the lines a loaded part may begin at: there, at a turn inside it, behind it
+    const FILES = [
+      ['a stretch copied whole', [...near('a', 1), ...S1, ...near('b', 1), ...again(S1), ...near('c', 1)], 14, [14, 19, 24]],
+      ['a copy that ends inside a message', [...near('d', 1), ...S2, ...near('e', 1), ...again(S2.slice(0, 9)), ...near('f', 1)], 14, [14, 19, 23]],
+      ['a record come back under its message with other words', [...near('g', 1), ...S3, ...near('h', 1), said(S3[6].message.id, 'back: ringing, said again.'), ...near('i', 1)], 14, [14, 15]],
+    ];
+    /** what stands in the file at each line that draws a card, in a person's words: a call by its command */
+    const wordsAt = (recs) => recs.flatMap((x, line) => { const b = x.message.content; return typeof b === 'string' ? [`${line} ${b}`] : b[0].type === 'text' ? [`${line} ${b[0].text}`] : b[0].type === 'tool_use' ? [`${line} ${b[0].input.command}`] : []; });
+    const wordOf = (m) => { const b = m.content[0]; return m.role === 'tool' ? b.input.command : b.text; };
+    /** the older pages of `count` lines from the loaded part up, each laid as the window lays it: by the names it holds and the lines it knows (`lined`) */
+    const climb = async (w, from, count, on, { door, lined = true } = {}) => {
+      let cards = w.mm.messages.map((m) => ({ m })), n = 0;
+      for (let end = from; end > 0 && n < 40; n++) {
+        const r = await ask(w, { ...(on ? { at: '1' } : {}), endLine: String(end), count: String(count) }, { on, ...(door ? { door } : {}) });
+        if (!Array.isArray(r.messages)) return { n, refused: r };
+        const held = new Map(), lines = new Map();
+        for (const c of cards) { HC.holdNames(held, c.m); if (c.gap && Number.isFinite(c.m.srcLine)) lines.set(c.m.id, c.m.srcLine); }
+        cards = [...HC.slabCardsToDraw(r.messages, held, lined ? { lines } : {}).map((m) => ({ m, gap: true })), ...cards];
+        end = r.fromLine < end ? r.fromLine : 0;
+      }
+      return { n, cards };
+    };
+    const seen = (x) => (x.cards || []).map((c) => (c.gap ? `${c.m.srcLine} ` : '') + wordOf(c.m));
+    const wanted = (recs, from) => wordsAt(recs).map((t) => (Number(t.split(' ')[0]) < from ? t : t.slice(t.indexOf(' ') + 1)));
+    /** the range's cards say a call once in a file, at its first place (the whole's own numbering): its second place above the loaded part shows none, a limit */
+    const once = (recs, from, words) => { const first = new Set(), out = new Set(); recs.forEach((x, i) => { const b = x.message.content[0]; if (b && b.type === 'tool_use') { if (first.has(b.id) && i < from) out.add(`${i} ${b.input.command}`); first.add(b.id); } }); return words.filter((t) => !out.has(t)); };
+    const NAME = copyOf('by-the-name', { lines: [['if (c && Number.isFinite(from) && Number.isFinite(c.srcLine) && c.srcLine < from) {', 'if (false) {']] });
+    const NOLINE = copyOf('a-call-no-line', { lines: [['if (c && Number.isFinite(from) && Number.isFinite(c.srcLine) && c.srcLine < from) {', "if (c && c.role !== 'tool' && Number.isFinite(from) && Number.isFinite(c.srcLine) && c.srcLine < from) {"]] });
+    const bad = [], tally = { n: 0, name: 0, noLine: 0, blind: 0 }, worlds = [];
+    for (const [what, recs, second, froms] of FILES) for (const from of froms) {
+      const w = world(recs, { from }); worlds.push([what, recs, second, from, w]);
+      for (const x of recs.slice(from)) feed(w, x);
+      const want = wanted(recs, from);
+      for (const on of [false, true]) for (const count of [3, 7, 60]) {
+        const good = on ? once(recs, from, want) : want, x = await climb(w, from, count, on), got = seen(x), ids = (x.cards || []).map((c) => c.m.id);
+        tally.n++;
+        if (J(got) !== J(good) || new Set(ids).size !== ids.length) bad.push([what, from, on ? 'by line' : 'old slab', count, x.refused || { not: good.filter((t) => !got.includes(t)), more: got.filter((t) => !good.includes(t)), twice: ids.length - new Set(ids).size }]);
+        // RED copies, at one size: the hub that names by the name alone, one that knows no line of a call, and a page that reads the names alone
+        if (count !== 7) continue;
+        const short = (y) => good.some((t) => !seen(y).includes(t));
+        if (short(await climb(w, from, count, on, { door: NAME.door }))) tally.name++;
+        if (short(await climb(w, from, count, on, { door: NOLINE.door }))) tally.noLine++;
+        if (short(await climb(w, from, count, on, { lined: false }))) tally.blind++;
+      }
+    }
+    ok(bad.length === 0, `three files, the loaded part begun at the second place, inside it and behind it, pages of three sizes, two roads (${tally.n} climbs): every record that draws a card stands once at each place it has, in the file's order, no name twice`, bad.slice(0, 3));
+    ok(tally.name >= 6 && tally.noLine >= 4 && tally.blind >= 2, `RED (the hub names by the name alone): the first place is short in ${tally.name} climbs; RED (a call's card with no line): in ${tally.noLine}; RED (the page reads the names alone, both places above the loaded part): in ${tally.blind}`, tally);
+    // A SEARCH FINDS BOTH, each hit by the name and the line of the card that stands there, the loaded part's own by its place in the list
+    const [, recsA, secondA, fromA, wA] = worlds.find((x) => x[0] === 'a stretch copied whole' && x[3] === 14), hitsOf = async (w, q, door) => { const r = await ask(w, { search: q, page: '1', asker: `a${++nS}` }, { on: false, ...(door ? { door } : {}) }); return { from: r.windowFrom ?? null, hits: (r.hits || []).map((h) => ({ id: h.id, line: h.line, held: Number.isFinite(h.index) })) }; };
+    const up = (await climb(wA, fromA, 7, false)).cards.filter((c) => c.gap), text = 'whole: ringing', at1 = recsA.findIndex((x) => x.message.content[0].text === 'whole: ringing.'), at2 = at1 + secondA - 2;
+    const both = await hitsOf(wA, text), cardAt = (line) => up.find((c) => c.m.srcLine === line);
+    ok(both.hits.length === 2 && both.hits[0].line === at2 && both.hits[0].held && both.hits[1].line === at1 && !both.hits[1].held && both.hits[1].id === cardAt(at1).m.id && both.hits[0].id !== both.hits[1].id && both.from === null,
+      `a search finds the words at both places: the loaded part's by its place in the list, the first one's under the name its card wears on the page (${both.hits.map((h) => h.line).join(', ')})`, { both, card: cardAt(at1) && cardAt(at1).m.id });
+    const ONEHIT = copyOf('hits-by-the-name', { route: [['HELD.hitsApart(listOf(), page, { from: listFrom }); ', '']] }), one = await hitsOf(wA, text, ONEHIT.door);
+    ok(one.hits.length === 2 && one.hits[0].id === one.hits[1].id, 'RED (the hits not named by their place): two hits of one name, and a press on the older one lands on the loaded part\'s card', one);
+    // A VIEW OF A CONVERSATION: its list is not the hub's to name by, so the answer says the line it begins at, and the page judges its cards by it
+    const vid = `view-${sess()}`; LIVE.delete(wA.sid); SS.noteViewStamp(vid, wA.conv, wA.session._residentStart);
+    const view = await hitsOf({ ...wA, sid: vid }, text); LIVE.set(wA.sid, wA.session);
+    ok(view.from === fromA && view.hits.length === 2 && view.hits[1].line === at1 && !view.hits[1].held, `a view's search says the line its loaded part begins at (${view.from}), and its older hit names no place in the list`, view);
   }
 } catch (e) { ok(false, 'the suite ran to its end', (e && e.stack) || String(e)); }
 finally { try { pool.close(); } catch { } }

@@ -56,6 +56,14 @@ function exitId(id, prefix, key, line) {
   return rest === '' || rest[0] === '.' ? `${head}@L${line}${rest}` : s;
 }
 
+/** TWO PLACES OF THE FILE ARE TWO CARDS (主开发 r16180): a program started again on its conversation writes a stretch of it once more, record ids and all, and a
+ *  record may come back under its message's id with other words. The later place keeps the name; the card of the earlier one takes the line it is
+ *  read from into its own: `<prefix>:<record key>@L<line>[.n]`, the exit's form. A name that holds a line already is one place's alone */
+function placeId(id, line) {
+  const s = String(id || ''), [, head, n = ''] = /^(.*?)(\.\d+)?$/s.exec(s);
+  return /@L\d+(?:\.\d+)?$/.test(s) ? s : /^[^:]*:t:/.test(s) ? `${s}@L${line}` : `${head}@L${line}${n}`;   // a call's id is its agent's own: whatever it ends with is no number of ours
+}
+
 /** The tool calls a record makes (its tool_use ids) and the calls it answers (its tool_result ids). */
 function toolUseIdsOf(rec) {
   const c = rec && rec.message && Array.isArray(rec.message.content) ? rec.message.content : [];
@@ -103,4 +111,4 @@ function seamOfAsk({ sid = '', host = '', conv = '', active = null, view = null 
   return { prefix: 'gap', stamp: null, by: 'none' };
 }
 
-module.exports = { VIEW_PREFIX, runKeyOf, leadingRun, trailingRun, exitId, toolUseIdsOf, toolResultIdsOf, leadCut, seamOfAsk };
+module.exports = { VIEW_PREFIX, runKeyOf, leadingRun, trailingRun, exitId, placeId, toolUseIdsOf, toolResultIdsOf, leadCut, seamOfAsk };

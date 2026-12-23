@@ -1,8 +1,9 @@
 import { t } from './i18n.js';
 import { metric } from './telemetry-client.js';
-import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, cardMark, holdNames, rangeNoteWords, notCheckedWords, notPlacedWords, probeFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
+import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, cardMark, holdNames, rangeNoteWords, notCheckedWords, notPlacedWords, probeFailedWords, isElsewhere } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
 import { anchorOf, anchorable, backRoad, rowCode } from '../history-at.js';   // PURE (E7 step one, 主开发 r9141): the window's anchor — its first card that carries an id
 import { askState, isWaiting } from '../helper-ask.js';   // PURE (lane S1): is a question on a card still waiting for the person (_keepOpenAsk)
+import { placeId } from '../history-seam.js';   // PURE: a card's name with its own file line
 import { cardElOf } from './chat-search.js';   // E5 (主开发 r9267 (9)): a search hit's landing compares the card's id — the one compare
 
 // THE CARD A PERSON IS READING STAYS WHERE IT IS WHEN HISTORY ARRIVES OR SETTLES ABOVE IT; every notch moves the view exactly
@@ -25,6 +26,14 @@ const GAP_SETTLE_CEIL_MS = 8000;
 const GAP_SETTLE_RECENT_MS = 150;   // the line read before the latest scroll burst still holds this long after it (the floor: B-bc22 holds it longer by facts)
 const GAP_SETTLE_BURST_MS = 50;   // scroll moves this close together are one burst (a notch and a write it caused)
 
+/** 主开发 r16180, TWO PLACES OF THE FILE ARE TWO CARDS. The line a drawn older card was read from, for a compare with a page of `file`: null where the card
+ *  says none, or was read from another file (a history that moved: its lines are not this one's) */
+const gapLineOf = (el, file = null) => (el.dataset.line && (el._lineFile || null) === (file || null) ? Number(el.dataset.line) : null);
+/** …a drawn older card gives its name up to a later place of the file: its own line in its name from here on */
+function nameByPlace(el) {
+  const id = placeId(el.dataset.gapId, Number(el.dataset.line));
+  el.dataset.gapId = id; el.dataset.cardId = id; if (el._rawMsg) el._rawMsg = { ...el._rawMsg, id };
+}
 /**
  * ChatView gap-seek mixin — the huge-JSONL continuous-scroll machinery
  * (sentinel, bidirectional slab loading, teleport jumps, stable-height
@@ -134,11 +143,12 @@ export function installChatSeek(ChatView) {
         else { this._gapDownIdleUntil = Date.now() + 3000; this._gapDownSaid = said; } // reached file end (for now)
         this._trace?.('gapDown:end', { cursor: this._gapCursorDown }); return;
       }
-      const appended = [], held = new Set([...this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')].map((g) => g.dataset.gapId));
+      const appended = [], held = new Map([...this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')].map((g) => [g.dataset.gapId, g]));
       for (const msg of msgs) {
         if (msg.aside && held.has(String(msg.id))) continue;   // 主开发 r16001: two pages that meet beside a card of no record both bring it (src/card-homes.js layHeld)
-        const el = this._renderGapMsg(msg);
-        if (el) { this._messageList.appendChild(el); appended.push(el); } // below viewport — no compensation
+        const el = this._renderGapMsg(msg), above = held.get(String(msg.id));
+        if (el && above && isElsewhere(msg, gapLineOf(above, data.file))) nameByPlace(above);   // 主开发 r16180: two places of the file are two cards, and the later one keeps the name, as on the road up
+        if (el) { el._lineFile = data.file || null; this._messageList.appendChild(el); appended.push(el); } // below viewport — no compensation
       }
       this._sayNotChecked?.(data, appended[0] || null, 'below', !appended.length);   // before this page's first card
       this._reserveFreshHeights?.(appended);   // measured heights (see _loadEarlierGap)
@@ -648,13 +658,13 @@ export function installChatSeek(ChatView) {
           const drawnEls = new Map();
           for (const g of this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')) drawnEls.set(g.dataset.gapId, g);
           const drawn = new Map([...drawnEls].map(([id, g]) => [id, g._gapMark || '']));
-          for (const msg of slabCardsToReplace(msgs, drawn)) {
+          for (const msg of slabCardsToReplace(msgs, drawn, { lines: new Map([...drawnEls].map(([id, g]) => [id, gapLineOf(g, data.file)])) })) {
             const old = drawnEls.get(String(msg.id)), el = old && old.isConnected ? this._renderGapMsg(msg) : null;
             if (!el) continue;
             if (this._keepOpenAsk?.(old, msg)) { replacedIds.add(String(msg.id)); continue; }   // r15270 (10): a question being answered stays under the person
             const opens = [...old.querySelectorAll('details')].map((d) => d.open);
             [...el.querySelectorAll('details')].forEach((d, i) => { if (opens[i]) d.open = true; });
-            old.replaceWith(el); replacedIds.add(String(msg.id));
+            el._lineFile = (data && data.file) || null; old.replaceWith(el); replacedIds.add(String(msg.id));
             if (markerEl._gapAnchor === old) markerEl._gapAnchor = el;
             if (reader && reader.el === old) reader.el = el;
           }
@@ -665,13 +675,15 @@ export function installChatSeek(ChatView) {
         // drawn again (the release inserted every card: no id check)
         // 主开发 r11222 (1): by BOTH names of a typed message (its hash id and its record's: cardNames) — one card whichever this page took first
         // 主开发 r11411 R4 (b): the record's id a hash card WEARS is held apart from the ids — two folded sends (one record) are two cards
-        const held = new Map();
+        // 主开发 r16180: …and by the LINE each is read from: one name at two lines is two places of the file, both drawn
+        const held = new Map(), lines = new Map();
         for (const m of this._messages || []) holdNames(held, m);
-        for (const g of this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')) holdNames(held, { id: g.dataset.gapId, uuid: g._gapUuid });
-        for (const msg of slabCardsToDraw(msgs, held)) {   // r8097: in the conversation's own id form only (src/lib/history-causes.js)
+        for (const g of this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')) { holdNames(held, { id: g.dataset.gapId, uuid: g._gapUuid }); lines.set(g.dataset.gapId, gapLineOf(g, data && data.file)); }
+        for (const msg of slabCardsToDraw(msgs, held, { lines })) {   // r8097: in the conversation's own id form only (src/lib/history-causes.js)
           if (msg && msg.id != null && replacedIds.has(String(msg.id))) continue;   // replaced in place above: one card
           const el = this._renderGapMsg(msg);
           if (!el) continue;
+          el._lineFile = (data && data.file) || null;
           this._messageList.insertBefore(el, insRef);
           inserted.push(el);
           if (!firstInserted) firstInserted = el;
@@ -948,7 +960,7 @@ export function installChatSeek(ChatView) {
         if (old.dataset.gapId) next.id = old.dataset.gapId;   // re-keyed since it was drawn: its record's own id is the old one
         if (this._keepOpenAsk?.(old, next)) { n++; continue; }
         const el = this._renderGapMsg(next); if (!el) continue;
-        el.dataset.gapId = old.dataset.gapId || ''; el._gapMark = old._gapMark;
+        el.dataset.gapId = old.dataset.gapId || ''; el._gapMark = old._gapMark; el._lineFile = old._lineFile;
         const opens = [...old.querySelectorAll('details')].map((d) => d.open);
         [...el.querySelectorAll('details')].forEach((d, i) => { if (opens[i]) d.open = true; });
         old.replaceWith(el); n++;
@@ -1317,7 +1329,7 @@ export function installChatSeek(ChatView) {
     const els = [], tail = this._messageList.lastElementChild || null;
     let why = (Number.isFinite(data.fromLine) && data.fromLine > line + 50) || (Number.isFinite(data.toLine) && data.toLine <= line - 50) ? 'not-reached' : null;
     if (!why) {
-      try { for (const msg of msgs) { const el = this._renderGapMsg(msg); if (el) els.push(el); } if (!els.length) why = 'no-card'; }
+      try { for (const msg of msgs) { const el = this._renderGapMsg(msg); if (el) { el._lineFile = data.file || null; els.push(el); } } if (!els.length) why = 'no-card'; }
       catch (e) { why = 'draw'; console.error('[chat] a card of the page a jump read could not be drawn', e); }
     }
     if (why) {
@@ -1385,7 +1397,7 @@ export function installChatSeek(ChatView) {
     const line = match.line;
     // E5 (主开发 r9267 (9)): A HIT LANDS BY LINE AND AN ID COMPARE — the card whose id equals the hit's (its record part), never the card
     // nearest in time; the release's ±2 s time neighbour stays only for a hit that names no card (the old way's, a paired machine's)
-    const byId = () => (match.id ? this._searchCardEl(match.id) : null);
+    const byId = () => (match.id ? this._searchCardEl(match.id, match) : null);   // …nor one of another place of the file that wears its name (主开发 r16180)
     const settle = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     // Hold the programmatic-scroll guard across the jump + the caller's reveal so
     // scroll-driven auto-load can't yank a slab in under the target mid-reveal.
@@ -1416,7 +1428,7 @@ export function installChatSeek(ChatView) {
     if (asked && this._jumpMiss && !match.id && !this._atShowsWhole?.()) return null;
     // unit C (r11663 (b)): a held card is found BY ID or not at all — its caller takes the index road (never a neighbour by time or line)
     if (match.held === true) { const own = byId(); if (own) { this._scrollElStable(own); this._reportVisibleTsRange(); } return own; }
-    const target = byId() || (match.id ? null : this._nearestElByTs(match.ts)) || this._gapElForLine(line);
+    const target = byId() || (match.id ? this._searchCardEl(match.id) : this._nearestElByTs(match.ts)) || this._gapElForLine(line);
     if (target) { this._scrollElStable(target); this._reportVisibleTsRange(); }
     return target;
   },
@@ -1442,6 +1454,6 @@ export function installChatSeek(ChatView) {
   },
 
     /** E5 (主开发 r9267 (9)): the drawn card whose id equals a search hit's — a window card or a jump read's (chat-search.js cardElOf) */
-    _searchCardEl(id) { return cardElOf(this._messageList, id); },
+    _searchCardEl(id, hit = null) { return cardElOf(this._messageList, id, hit); },
   });
 }

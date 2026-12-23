@@ -323,7 +323,7 @@ async function fileLeg(leg, { drawn = null, page = null } = {}) {
   const back = of(page || await pageOf(leg.rows)), got = back[0], less = leg.whole ? [] : row.less || [];
   const words = !!card && !!got && (leg.framed ? wordsOf(got).includes(wordsOf(card)) && !!wordsOf(card) : true);
   const diff = card && got ? differs(card, got, { less, words: !leg.framed && !leg.words }) : ['no card'];
-  const lineRight = !!got && (row.line === false ? !('srcLine' in got) : Number.isFinite(got.srcLine)) && !!card && !Number.isFinite(leg.kind === 'record-not-read' ? null : card.srcLine);   // the page's card names its line, a live one none
+  const lineRight = !!got && Number.isFinite(got.srcLine) && !!card && !Number.isFinite(leg.kind === 'record-not-read' ? null : card.srcLine);   // the page's card names its line, a live one none
   const idRight = !!card && !!got && (row.id === 'other' || card.id === got.id);
   if (card && got) { if (card.id !== got.id) otherIds.add(leg.kind); for (const k of less) if (J(saysOf(card, k)) !== J(saysOf(got, k))) lessSeen.set(leg.kind, (lessSeen.get(leg.kind) || new Set()).add(k)); }
   const good = row.home === 'file' && !!card && more.length === 0 && of(mm.messages).length === 0 && back.length === 1 && words && diff.length === 0 && idRight && lineRight;

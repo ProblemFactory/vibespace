@@ -15,7 +15,7 @@
 //            (every string of its content, added up) · null: the maker sets no bound, unit 10 has to.
 //
 //  · A ROW SAYS WHAT THE FILE HOLDS OF A KIND, NOT THAT THIS CARD'S RECORD LANDED, nor on which line: a card drawn live carries no line, the
-//    page's card does (`srcLine`), but for a row with `line: false`: neither has one (the call's id names its record). The trim asks that.
+//    page's card does (`srcLine`), a call's too. The trim asks that.
 //  · A PAGE DRAWS A CARD FROM THE RECORDS IT HOLDS. What a LATER record said onto it is there only when that record is on the page too: the
 //    mark of a rewind (`rewound`, on every card it took back) and a turn's length (`meta`) are not in the card's own record. Whoever lets
 //    a card go keeps its `rewound`: without it a message taken back comes back as if it stood.
@@ -90,7 +90,7 @@ const ROWS = Object.freeze([
   file('message', (m) => m.role === 'user', ['user', 'attachment/queued_command'], 'other', { less: Object.freeze(['originNote']) }),   // typed here: keyed by its own bytes until its record lands (several the CLI ran together: one record, one card); a wakeup; the hub's own continue, known on the page by the hub's record of what it sent, without the note of why
   file('thinking', (m, b) => m.role === 'assistant' && b.type === 'thinking', ['assistant'], 'own'),
   file('text', (m, b) => m.role === 'assistant' && b.type === 'text', ['assistant'], 'own'),
-  file('tool', (m) => m.role === 'tool', ['assistant', 'user'], 'own', { line: false, less: Object.freeze(['permission', 'taskInfo', 'helperAsks', 'exitCard']) }),   // the call and its result; what only the live stream says of it (the answer given, a helper's progress and its asks, a machine's words) is unit 9's
+  file('tool', (m) => m.role === 'tool', ['assistant', 'user'], 'own', { less: Object.freeze(['permission', 'taskInfo', 'helperAsks', 'exitCard']) }),   // the call and its result; what only the live stream says of it (the answer given, a helper's progress and its asks, a machine's words) is unit 9's
   file('model-fallback', notice('model-fallback'), ['assistant'], 'own'),
   file('model-refusal-fallback', notice('model-refusal-fallback'), ['system/model_refusal_fallback'], 'own', { less: Object.freeze(['cliText']) }),   // the rule's explanation: on the stream alone, by its maker's own note
   file('model-refusal-no-fallback', notice('model-refusal-no-fallback'), ['system/model_refusal_no_fallback'], 'own', { less: Object.freeze(['cliText']) }),
@@ -148,7 +148,7 @@ function anchorOf(list, i, lineOf = (m) => m.srcLine) {
 const lineOf = (c) => (c && Number.isFinite(c.srcLine) ? c.srcLine : null);
 const struck = (c) => !!c && c.rewound === 'rollback';
 /** the store's cards DUE on this page, `dues` = [{card, pos (the line it stands before), at (the moment it is laid by), came (its own)}]: each before the
- *  page's first card of its line or a later one, and above the cards of no line next to that one which are not older (a call's card wears none).
+ *  page's first card of its line or a later one, and above the cards of no line next to that one which are not older (a card its converter gives none).
  *  A REWIND's NOTICE right above that place (its row says no time, so the card stands behind it): the card goes above it, taken back with
  *  the rest, unless a press known to be this notice's says that the card came after it. A card that stands among what a rewind took back
  *  wears its mark: `person(card)` = is it a person's message, which is where a cut begins */

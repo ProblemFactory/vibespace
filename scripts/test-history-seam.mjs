@@ -788,7 +788,7 @@ console.log('§14 the page\'s drop of a card it holds — in the conversation\'s
   ok(a.map((m) => m.id).join() === 'hub-1:m:Y,gap:m:Z' && b.map((m) => m.id).join() === 'gap:m:Z' && relDrop([{ id: 'gap:m:Z' }], h2).length === 0,
     'a slab card in this conversation\'s own form that the page holds is not drawn again (hub-1:m:X; a second slab\'s hub-1:m:Y) — a `gap:` card is drawn every time (a paired machine\'s slabs, or a reader with no stamp, may mint one id for two parts of a message) — RED (d1c14f8f1: every held id dropped): the second gap:m:Z, a REAL card, was dropped');
   const PG = read('src/lib/chat-view-seek.js');
-  ok(/for \(const msg of slabCardsToDraw\(msgs, held\)\) \{/.test(PG) && !/if \(msg && msg\.id && held\.has\(msg\.id\)\) continue;/.test(PG), 'the page draws an older slab through that rule (src/lib/chat-view-seek.js)');
+  ok(/for \(const msg of slabCardsToDraw\(msgs, held, \{ lines \}\)\) \{/.test(PG) && !/if \(msg && msg\.id && held\.has\(msg\.id\)\) continue;/.test(PG), 'the page draws an older slab through that rule (src/lib/chat-view-seek.js)');
 }
 
 console.log('§15 主开发 r8119: an agent WITHOUT \'gap-snap\' is never asked the gap — the hub takes its own road on its own copy');

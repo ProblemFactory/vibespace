@@ -31,6 +31,7 @@
  */
 const { cutOf, isPersonPrompt } = require('../rewind-cut.js');
 const HOMES = require('../card-homes.js');
+const { placeId } = require('../history-seam.js');
 const { rewoundByRecord } = require('../rewind-ops.js');
 const KEYS_MAX = 256;   // one landing's ask (src/transcript-folds.js KEYS_MAX)
 const PORTIONS_MAX = 4;   // a turn's end: landings at most (1 024 cards), the rest at the next one
@@ -557,26 +558,23 @@ function rekeyMay(session) {
  *  record of the page draws, THE HELD CARD ITSELF goes out, never a list of fields laid over the file's copy (the next live field would be
  *  the forgotten one), under the held id: the page drops what it holds BY ID. Two cares: it is a COPY made here, at the reply (the caller awaits
  *  nothing between this call and its answer), never the hub's own object; and THE LINE BESIDE IT IS THE FILE's, the one the converter read
- *  for this page — a card the converter gives none (a call's) goes out with none, never with the list's. ONE WORD THE FILE MAY KNOW FIRST: that
+ *  for this page — a card the converter gives none goes out with none, never with the list's. ONE WORD THE FILE MAY KNOW FIRST: that
  *  the message was taken back (a rewind made outside this hub is a row of the file, and nothing told the list) — a mark the page's card wears stays.
  *  WHICH CARD: only a page minted under this conversation's own prefix (the route's guard judges whose session the ask names; this is the
  *  second belt: a foreign conversation's cards come as «gap:»). By the record's key, `m:` / `u:` / `t:` — never a hub-only `s<n>`, whose number
  *  may be another card's; an `m:` card only when its block is the same one (one text begins the other: a list that starts inside a message may
  *  number its blocks otherwise). A typed message's record (`u:`) is every held card that wears it — two sends the CLI folded into one record,
  *  the earlier members of a batch — in the list's order, each once a page. Its uuid rides with it, so a page that took the re-key first still
- *  knows the two names are one card (src/lib/history-causes.js cardNames). `mm`: the live conversation's normalizer; `cards`: the page's */
-function asHeld(mm, cards) {
+ *  knows the two names are one card (src/lib/history-causes.js cardNames). `mm`: the live conversation's normalizer; `cards`: the page's.
+ *  TWO PLACES OF THE FILE ARE TWO CARDS (主开发 r16180): `from` = the line the list begins at (its stamp's; null: not known, by the name as before). A card read
+ *  from a line above it is none of the list's, whatever name it wears: it stays what the file says, and where the list holds that name it goes
+ *  out under one of its own (placeOf) */
+function asHeld(mm, cards, { from = null } = {}) {
   if (!mm || !Array.isArray(mm.messages) || !mm.messageIndex || !Array.isArray(cards) || !cards.length) return cards;
   const own = `${mm.sessionId}:`, sent = new Set(), out = [];
-  let worn = null;   // a record's uuid → the held cards that wear it under a hash key, in the list's order
-  const wornBy = (u) => {
-    if (!worn) {
-      worn = new Map();
-      for (const m of mm.messages) if (m && keyPartOf(m.id).startsWith('h:')) for (const x of new Set([m.uuid, m.batchOf])) if (anchorable(x)) worn.set(x, [...(worn.get(x) || []), m]);
-    }
-    return worn.get(u) || [];
-  };
+  const wornBy = wornIn(mm);
   for (const c of cards) {
+    if (c && Number.isFinite(from) && Number.isFinite(c.srcLine) && c.srcLine < from) { out.push(placeOf(mm, c, c.srcLine, wornBy)); continue; }
     const id = c && typeof c.id === 'string' ? c.id : '', rk = id.startsWith(own) ? id.slice(own.length) : '';
     const same = /^[mut]:/.test(rk) ? mm.messageIndex.get(id) : null;
     const held = (rk.startsWith('u:') ? wornBy(rk.slice(2)) : []).concat(same && (!rk.startsWith('m:') || sameBlock(same, c)) ? [same] : []);   // a batch: the members under their hash keys, then the last one, which its record names
@@ -589,6 +587,29 @@ function asHeld(mm, cards) {
     }
   }
   return out;
+}
+/** a record's uuid → the held cards that wear it under a hash key, in the list's order (read once, at the first ask) */
+function wornIn(mm) {
+  let worn = null;
+  return (u) => {
+    if (!worn) {
+      worn = new Map();
+      for (const m of mm.messages) if (m && keyPartOf(m.id).startsWith('h:')) for (const x of new Set([m.uuid, m.batchOf])) if (anchorable(x)) worn.set(x, [...(worn.get(x) || []), m]);
+    }
+    return worn.get(u) || [];
+  };
+}
+/** a card, or a search's hit, of the file's line `line` above the list: itself, or a copy whose name says that line where the list holds the name */
+function placeOf(mm, x, line, wornBy) {
+  const id = typeof x.id === 'string' ? x.id : '', own = `${mm.sessionId}:`;
+  return id.startsWith(own) && (mm.messageIndex.has(id) || (id.startsWith(`${own}u:`) && wornBy(id.slice(own.length + 2)).length)) ? { ...x, id: placeId(id, line) } : x;
+}
+/** the hits of a search's page (changed in place), named as the pages name the cards they stand for: `from` as in asHeld */
+function hitsApart(mm, page, { from = null } = {}) {
+  if (!mm || !mm.messageIndex || !Array.isArray(mm.messages) || !Number.isFinite(from) || !Array.isArray(page.hits)) return page;
+  const wornBy = wornIn(mm);
+  page.hits = page.hits.map((h) => (h && !h.hubOnly && Number.isFinite(h.line) && h.line < from ? placeOf(mm, h, h.line, wornBy) : h));
+  return page;
 }
 /** one block of one message, read twice: the same kind, and one text the beginning of the other (a live card may still be growing) */
 function sameBlock(a, b) {
@@ -1024,4 +1045,4 @@ async function askAtNeed(session, ids, { now = steadyNow, floorMs = AT_NEED_FLOO
   try { return await p; } finally { st.p = null; st.endedAt = now(); }
 }
 
-module.exports = { askAtNeed, AT_NEED_FLOOR_MS, place, placeNamed, turnEnded, startLine, wire, rekeyOn, rekeyMay, asHeld, takenBack, dueLines, ownCards, findOwn, CUTS_WAIT_MS, askOf, kindOf, keyPartOf, blockOf, rekeyCard, owedIds, REKEY_HOLDERS, SESSION_NO_CARD, KEYS_MAX, HEAD };
+module.exports = { askAtNeed, AT_NEED_FLOOR_MS, place, placeNamed, turnEnded, startLine, wire, rekeyOn, rekeyMay, asHeld, hitsApart, takenBack, dueLines, ownCards, findOwn, CUTS_WAIT_MS, askOf, kindOf, keyPartOf, blockOf, rekeyCard, owedIds, REKEY_HOLDERS, SESSION_NO_CARD, KEYS_MAX, HEAD };

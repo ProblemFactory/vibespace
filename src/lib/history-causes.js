@@ -3,6 +3,7 @@
 // transcript-unreadable); the raw words of the error (a machine's name, an address, a path) went to the hub's journal, never here.
 // Every sentence is whole in each language (en here, zh / ja in the dictionaries) — never a cause pasted into a frame.
 import { t } from './i18n.js';
+import { placeId } from '../history-seam.js';   // PURE: a card's name with its own file line
 
 /** The probe for earlier messages failed (the retry row's words). */
 export function probeFailedWords(code) {
@@ -42,21 +43,33 @@ export function searchFailedWords(code) {
  *  CARD (moved there by a `lines` op) is that card — and NEVER is a hash card dropped for a record another hash card wears: two folded
  *  sends share their record's uuid and are two cards, both drawn — in every order, the switch on too: the hub re-keys neither of them
  *  (src/server/card-lines.js place, 主开发 r11614 T1), so no page ever holds that record's id as a card beside them. The rule reads no switch: with history.rangeCards off it drops only a
- *  second copy of one record. PURE but for its two arguments. */
-export function slabCardsToDraw(msgs, held) {
+ *  second copy of one record. TWO PLACES OF THE FILE ARE TWO CARDS (主开发 r16180): a program started again writes a stretch of its conversation once more, ids and
+ *  all, and a record may come back with other words; a card whose name a drawn card of another LINE holds is drawn, under a name with its own line
+ *  (placeId). `lines` = the held names whose card's line is known, a Map (a window's card says none: where its list holds the name, the hub has
+ *  named the page's card already, src/server/card-lines.js asHeld). PURE but for its two arguments. */
+export function slabCardsToDraw(msgs, held, { lines = null } = {}) {
   const kinds = held instanceof Map;
   const asCard = (n) => (kinds ? held.get(n) === 'id' : held.has(n));
   const out = [];
   for (const msg of Array.isArray(msgs) ? msgs : []) {
     const id = msg && msg.id ? String(msg.id) : '';
-    const names = id && !id.startsWith('gap:') ? cardNames(msg) : [];
-    if (names.length && (held.has(names[0]) || (names.length > 1 && asCard(names[1])))) continue;   // one card, whichever name came first
+    const gap = id.startsWith('gap:'), names = id && !gap ? cardNames(msg) : [];
+    const by = gap ? (held.has(id) ? id : null) : names.length ? (held.has(names[0]) ? names[0] : names.length > 1 && asCard(names[1]) ? names[1] : null) : null;
+    if (by !== null) {
+      const own = isElsewhere(msg, lines ? lines.get(by) : null) ? placeId(id, msg.srcLine) : id;
+      if (gap || (own !== id && !held.has(own))) { out.push(own !== id ? { ...msg, id: own } : msg); if (kinds) held.set(own, 'id'); else held.add(own); }
+      continue;   // one card, whichever name came first
+    }
     out.push(msg);
     if (kinds) { if (id) held.set(id, 'id'); if (names.length > 1 && held.get(names[1]) !== 'id') held.set(names[1], 'worn'); }
     else { if (id) held.add(id); for (const n of names) held.add(n); }
   }
   return out;
 }
+
+/** Is this card of an older page ANOTHER PLACE of the file than the drawn card that holds its name, whose line is `line`? Only where both lines are
+ *  known; one of the hub's own cards has no place of its own */
+export const isElsewhere = (msg, line) => !!msg && !msg.aside && Number.isFinite(msg.srcLine) && Number.isFinite(line) && line !== msg.srcLine;
 
 /** THE PAGE's NAMES of a card it holds, into its Map (slabCardsToDraw): its own id as a card, and the record's id a hash-keyed card
  *  wears (cardNames) — never over a card that holds that id itself. → the Map */
@@ -104,16 +117,17 @@ export function cardNames(m) {
  *  slab card: its window's own cards are the resident's, never touched here) whose new copy DIFFERS — its status, its rewound mark, its
  *  content (a tool's result), its task — is REPLACED IN PLACE by id: never dropped as held, never drawn twice. That is a card drawn
  *  before the pass reached its later edit (E1's slab answered while the pass walked: a far result still «pending») becoming the true
- *  card when the range arrives. `drawn` = Map id → the mark that card was drawn with (cardMark). PURE. → the cards to replace */
+ *  card when the range arrives. `drawn` = Map id → the mark that card was drawn with (cardMark); `lines` = Map id → its line, where known:
+ *  a card of another line is another place's (主开发 r16180), never this one's new copy. PURE. → the cards to replace */
 const cardSig = (m) => JSON.stringify([m && m.status != null ? m.status : null, m && m.rewound != null ? m.rewound : null, m && m.content != null ? m.content : null, m && m.taskInfo != null ? m.taskInfo : null]);
 /** the copy a card was drawn with, as a SHORT MARK kept on its element (主开发 r9089 (6)): its length and a 32-bit hash — never the card's
  *  whole content a second time in the page */
 export function cardMark(m) { const s = cardSig(m); let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return `${s.length}:${h.toString(16)}`; }
-export function slabCardsToReplace(msgs, drawn) {
+export function slabCardsToReplace(msgs, drawn, { lines = null } = {}) {
   const out = [];
   for (const msg of Array.isArray(msgs) ? msgs : []) {
     const id = msg && msg.id ? String(msg.id) : '';
-    if (!id || !drawn.has(id)) continue;
+    if (!id || !drawn.has(id) || (lines && isElsewhere(msg, lines.get(id)))) continue;
     if (drawn.get(id) !== cardMark(msg)) out.push(msg);
   }
   return out;

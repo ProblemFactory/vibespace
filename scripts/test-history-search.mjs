@@ -66,6 +66,8 @@
 //      jump back stale (the index road), the newest hit revealed after the swap — REDS: today's form (cb0082d65: the view left at the
 //      older press's place); the newest press still out: nothing made again, it lands once by itself — RED: a copy that makes it again
 //      whatever the newest press
+//      — TWO PLACES OF THE FILE ARE TWO CARDS (主开发 r16180): a stretch written twice is found twice, kept twice, and a press lands on the
+//      card of its hit's own place — REDS: the walk, the bar and the landing by the name alone
 //   ⑲ ENTER TRIES AGAIN — in the failed state, and stopped past AGAIN_MAX, the box's Enter asks the first page again — RED: today's Enter
 //   ⑳ ONE ASK AN ASKER AND A FILE — two askers of one file both answer; the same asker's newer ask supersedes; the route hands the
 //      checked token down (another shape ignored); the page sends one token a bar — RED: the file-only key
@@ -196,7 +198,7 @@ function askWith(TSm, fp, backend, query, { lineBound = CX.LINE_BOUND, from = nu
     let cursor = from, bytes = 0, steps = 0;
     for (let n = 0; n < 1000; n++) {
       steps = n + 1;
-      const r = TSm.searchStep({ backend, q: { query, prefix: PREFIX, threadId: backend === 'codex' ? XID : SID, cursor, bytes, found: hits.length, seen: hits.map((h) => h.id), ...more },
+      const r = TSm.searchStep({ backend, q: { query, prefix: PREFIX, threadId: backend === 'codex' ? XID : SID, cursor, bytes, found: hits.length, seen: hits.map(TSm.placeKey), ...more },
         ent, whole, lineBound, notRead: STAND_IN, name: path.basename(fp), read: (b, off, len, pos) => readExactSync(fd, b, off, len, pos) });
       cursor = r.cursor; bytes = r.bytes; hits.push(...r.hits); notSearched.push(...r.notSearched);
       if (r.done) break;
@@ -768,14 +770,14 @@ SECT.push(['⑭', Date.now()]);
     const names = Object.keys(free);
     try { return new Function(...names, `return (${src});`)(...names.map((k) => free[k])); } catch { return null; }
   };
-  const cardEl = methodOf(SEEK_SRC, '    _searchCardEl(id) {', '\n  });\n}', { cardElOf: CS.cardElOf });
+  const cardEl = methodOf(SEEK_SRC, '    _searchCardEl(id, hit = null) {', '\n  });\n}', { cardElOf: CS.cardElOf });
   const jumpOf = (SRC) => methodOf(SRC, '    async jumpToFileMatch(match) {', '    _scrollToNearestTs(', { cardElOf: CS.cardElOf });
   const HL = 2400, HT = T0 + 9999;
   const el = (d) => ({ dataset: d, isConnected: true });
   const SLAB = [el({ cardId: 'gap:u:' + U(91), line: String(HL - 1), ts: String(HT) }), el({ cardId: 'gap:m:msg_e5h0000001', line: String(HL), ts: String(HT + 4000) })];   // the line before (its time the hit's own), the hit's card
   const HIT = { id: `${SIDKEY}:m:msg_e5h0000001`, line: HL, ts: HT, role: 'assistant', preview: 'lantern' };
-  const landWith = async (jump) => {
-    const els = [];
+  const landWith = async (jump, first = []) => {   // `first`: what is drawn already
+    const els = [...first];
     const v = { asked: [], landed: null, _teleported: false, _programmaticScroll: false, _jumpGuardTimer: null, _messageList: { querySelectorAll: () => els.slice() },
       _nearestElByTs: (ts) => { let best = null, d = Infinity; for (const e of els) { const x = Math.abs(Number(e.dataset.ts) - ts); if (x < d) { d = x; best = e; } } return best; },
       _tsOfRenderedEl: () => 0, _gapElForLine: (line) => els.find((e) => Number(e.dataset.line) === line) || null,
@@ -785,13 +787,16 @@ SECT.push(['⑭', Date.now()]);
     try { const got = await jump.call(v, HIT); clearTimeout(v._jumpGuardTimer); return { v, got }; } finally { if (raf) globalThis.requestAnimationFrame = raf; else delete globalThis.requestAnimationFrame; }
   };
   const real = jumpOf(SEEK_SRC);
-  let M14 = anchored(SEEK_SRC, '    const byId = () => (match.id ? this._searchCardEl(match.id) : null);', '    const byId = () => null;', 'no id compare');
-  M14 = anchored(M14, '    const target = byId() || (match.id ? null : this._nearestElByTs(match.ts)) || this._gapElForLine(line);', '    const target = byId() || this._nearestElByTs(match.ts) || this._gapElForLine(line);', 'the time neighbour');
+  let M14 = anchored(SEEK_SRC, '    const byId = () => (match.id ? this._searchCardEl(match.id, match) : null);', '    const byId = () => null;', 'no id compare');
+  M14 = anchored(M14, '    const target = byId() || (match.id ? this._searchCardEl(match.id) : this._nearestElByTs(match.ts)) || this._gapElForLine(line);', '    const target = byId() || this._nearestElByTs(match.ts) || this._gapElForLine(line);', 'the time neighbour');
   const g = await landWith(real), r = await landWith(jumpOf(M14));
   ok(typeof cardEl === 'function' && typeof real === 'function' && J(g.v.asked) === J([HL]) && g.got === SLAB[1] && g.v.landed === SLAB[1]
      && /let start = Math\.max\(0, line - 300\), r = null;/.test(SEEK_SRC) && /&startLine=\$\{start\}&count=600&whole=1/.test(SEEK_SRC) && /el\.dataset\.cardId = String\(msg\.id\)/.test(SEEK_SRC),
     `a hit past the window: the jump read asked round its line (${g.v.asked.join()}: E4's \`startLine\` 300 above, whole=1), then the card whose id equals the hit's (gap:… against ${SIDKEY.slice(0, 8)}…: the record part) — landed on it, not its time neighbour`);
   ok(r.got === SLAB[0], 'RED (the release\'s landing, by time): the card nearest the hit\'s time — the line before it, not the hit');
+  // 主开发 r16180: a card of the hit's name is drawn from ANOTHER LINE (the file holds that stretch twice): the hit's own place is read all the same
+  const TWIN = el({ cardId: 'gap:m:msg_e5h0000001', line: String(HL + 2000), ts: String(HT + 90000) }), tw = await landWith(real, [TWIN]), twRed = await landWith(jumpOf(anchored(SEEK_SRC, '    const byId = () => (match.id ? this._searchCardEl(match.id, match) : null);', '    const byId = () => (match.id ? this._searchCardEl(match.id) : null);', 'the drawn card by its name alone')), [TWIN]);   // stale-pins: kept — the red copy's own text
+  ok(J(tw.v.asked) === J([HL]) && tw.got === SLAB[1] && twRed.v.asked.length === 0 && twRed.got === TWIN, 'a card of the same name drawn from another line of the file: the hit\'s own place is read and landed on; RED (by the name alone): the press lands on the other place', { asked: tw.v.asked, red: twRed.v.asked });
   // the page's own landing (the real _jumpToSearchResult): a card already drawn, compared by id across prefixes; past the window, by line
   const drawn = el({ msgId: `${SIDKEY}:m:msg_e5h0000001` }), other = el({ msgId: `${SIDKEY}:m:msg_e5h0000002` }), slabCard = el({ cardId: 'gap:m:msg_e5h0000003' });
   const seen = [];
@@ -1126,11 +1131,35 @@ SECT.push(['⑱', Date.now()]);
   // is the one of its message at its own line; the same message's card at another line is a neighbour, and said
   {
     const HIT3 = { ...HITX, id: `${HITX.id}.3` }, partAt = (line) => ({ dataset: { cardId: 'gap:m:msg_e5h0000009@L20.1', line: String(line) }, isConnected: true }), here = partAt(88), off = partAt(90), two = { dataset: { cardId: 'gap:m:msg_e5h0000009@L20', line: '88' }, isConnected: true };
-    const BYID = await bundleSearch(anchored(CS_SRC, 'hit.id ? hitCardOf(this._messageList, hit) : null;', 'hit.id ? cardElOf(this._messageList, hit.id) : null;', 'by the id alone'));
+    const BYID = await bundleSearch(anchored(CS_SRC, 'hit.id ? hitCardOf(this._messageList, hit) : null;', 'hit.id ? cardElOf(this._messageList, hit.id) : null;', 'by the id alone'));   // stale-pins: kept — the red copy's own text
     const i1 = await landScene(CS, { hit: HIT3, jump: here, drawnAfter: [here] }), i2 = await landScene(CS, { hit: HIT3, jump: off, drawnAfter: [off] }), i3 = await landScene(CS, { hit: HIT3, jump: other, drawnAfter: [other] }), i4 = await landScene(CS, { hit: HIT3, jump: two, drawnAfter: [two, here] }), i1r = await landScene(BYID, { hit: HIT3, jump: here, drawnAfter: [here] });
     ok(J(i1.seen) === J([['in', here.dataset.cardId]]) && saysNone(i1) && J(i2.seen) === J([['near', off.dataset.cardId]]) && i2.status.includes(W2) && J(i3.seen) === J([['near', other.dataset.cardId]]) && i3.status.includes(W2) && J(i4.seen) === J([['near', two.dataset.cardId]]) && i4.status.includes(W2)
        && J(i1r.seen) === J([['near', here.dataset.cardId]]) && i1r.status.includes(W2),
       `a hit inside a long message, landed on at its own line under the page's own id: its words shown in it, nothing said («${i1.status}»); another line's part, another message, or two cards of that one line: said; RED (by the id alone): «${i1r.status}» though the hit's own card stands there`, { i1, i2, i3, i4, i1r });
+  }
+  // 主开发 r16180: TWO PLACES OF THE FILE ARE TWO CARDS — a program started again writes a stretch of its conversation once more, ids and all: a search finds
+  // both, the bar keeps both, and a press lands on the card of the hit's own place
+  {
+    const TWICE = maker(), SAY = 'msg_e5t0000001', idAt = (p, line = null) => `${p}:m:${SAY}${line === null ? '' : `@L${line}`}`;
+    TWICE.person('what is on the quay?'); TWICE.said(SAY, text('A lantern on the quay.')); TWICE.person('and behind it?'); TWICE.said('msg_e5t0000002', text('Rope.'));
+    TWICE.recs.push(...TWICE.recs.map((x) => JSON.parse(J(x))));
+    const { fp } = written('twice.jsonl', TWICE.recs), BYNAME = MUT.load(TS_REL, anchored(TS_SRC, 'const placeKey = (h) => `${h.id}@${h.line}`;', 'const placeKey = (h) => String(h.id);', 'a hit by its name alone'), 'place-by-name');
+    const found = askWith(TS, fp, 'claude', 'lantern on'), foundRed = askWith(BYNAME, fp, 'claude', 'lantern on');
+    ok(J(found.at) === J([`5 ${idAt(PREFIX)}`, `1 ${idAt(PREFIX)}`]) && J(foundRed.at) === J([`5 ${idAt(PREFIX)}`]), 'a stretch written twice: the words are found at both places, each with its line; RED (once by its name): the first place is not found', { found: found.at, red: foundRed.at });
+    const two = [5, 1].map((line) => ({ id: idAt('gap'), line, ts: T0 + line, role: 'assistant', preview: 'A lantern on the quay.' }));
+    const kept = async (CSm) => { const b = pageOf(CSm); await withFetch(async () => answer({ hits: two, covered: [0, 8], notSearched: [], more: false, before: null, windowFrom: 4 }), () => b._executeSearch('lantern')); return b._serverSearchResults.map((h) => [h.line, h.from]); };
+    const bar = await kept(CS), barRed = await kept(await bundleSearch(anchored(CS_SRC, 'k = name && !data.oldWay && !Number.isFinite(h.index) && Number.isFinite(h.line) ? `${name}@${h.line}` : name;', 'k = name;', 'the bar by the name alone')));
+    ok(J(bar) === J([[5, 4], [1, 4]]) && J(barRed) === J([[5, 4]]), 'the bar keeps both, each with the line the window\'s list begins at; RED (by the name alone): one', { bar, barRed });
+    // what is drawn: the first place and the second one on pages read by line (under the page's own names, or the conversation's), the window's card (it says no line)
+    const card = (id, line = null, own = 'cardId') => ({ dataset: { [own]: id, ...(line === null ? {} : { line: String(line) }) }, isConnected: true }), says = (el) => (el ? `${el.dataset.line || 'the window\'s'} ${el.dataset.cardId || el.dataset.msgId}` : null);
+    const first = card(idAt('gap'), 1), second = card(idAt('gap'), 5), named = card(idAt(SIDKEY, 1), 1), later = card(idAt(SIDKEY), 5), win = card(idAt(SIDKEY), null, 'msgId'), hit = (line, x = {}) => ({ id: idAt('gap'), line, ...x });
+    const CASES = [['the first place, under the name with its line', hit(1), [named, later], named], ['the second one beside it', hit(5), [named, later], later], ['one the hub named by its place', hit(1, { id: idAt(SIDKEY, 1) }), [win, named], named],
+      ['a view\'s hit above the line its window begins at', hit(1, { from: 4 }), [win, first], first], ['a view\'s hit the window holds', hit(5, { index: 1, from: 4 }), [first, win], win], ['the second of two of one name', hit(5), [first, second], second],
+      ['the old way\'s hit, whose line is its match\'s', hit(7, { oldWay: true }), [second], second], ['no card of its line stands there: by its name', hit(2), [second], second]];
+    const lands = (CSm) => CASES.map(([, h, els]) => says(CSm.hitCardOf({ querySelectorAll: () => els }, h))), want = CASES.map((c) => says(c[3])), got = lands(CS);
+    const LOOSE = await bundleSearch(anchored(CS_SRC, '  if (!hit || hit.oldWay || hit.hubOnly) return false;\n', '  return false;\n', 'a landing by the name alone')), red = lands(LOOSE);
+    ok(J(got) === J(want), `${CASES.length} presses over a stretch drawn twice, each on the card of its hit's own place`, CASES.map(([what], i) => [what, got[i], want[i]]).filter((x) => x[1] !== x[2]));
+    ok(J(CASES.map((c) => c[0]).filter((_, i) => red[i] !== want[i])) === J([CASES[3][0], CASES[4][0], CASES[5][0]]), 'RED (by the name alone): a view\'s hits and the second of two land on the other place', red);
   }
   // E7 STEP FOUR UNIT C (主开发 r11659 / r11663): A HELD HIT's ROAD (the REAL _jumpToSearchResult). A hit the hub holds (its `index`) whose
   // line is its card's own (`lineOwn`), the view's road open: THE AT ROAD's read by that line (jumpToFileMatch handed `held: true`), then

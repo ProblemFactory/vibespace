@@ -11,7 +11,7 @@
 //   §3 A JUMP BY FILE LINE looks for its target before it empties the pane (_seekTeleport, jumpToFileMatch); a page not shown leaves no card
 //      A page the hub could not check for messages taken back says so in words, on each road that draws one (_sayNotChecked); a trim of a
 //      long page loses no call's card and leaves no sentence without its cards (_trimGapDom); what changes while a page is on its way is
-//      laid on its cards (_editsMeanwhile)
+//      laid on its cards (_editsMeanwhile); a stretch the file holds twice stands at each of its places, no two cards of one name (nameByPlace)
 //   §4 SO DOES A JUMP BY INDEX, and the way back to the newest (chat-view jumpToIndex / jumpToBottom); the strip's drag (chat-minimap
 //      _setupDrag) never asks past the last message
 //   §5 EVERY CARD DRAWN BY A FILE LINE carries the id by which an edit finds it (_renderGapMsg → _editGapCard); a card whose question is
@@ -361,7 +361,7 @@ await leg('§3 a page the hub could not check for messages taken back later', as
     'the hub\'s own cards could not be placed: the three pages say so at the same places, and one that says both words has both sentences in one row', { own, both });
   ok(mute.at.length === 0 && mute.n === 450, 'RED (the word left out of the sentence): cards are missing on three pages and nothing says it', mute.at);
 });
-/** a jump's page around line 4320 with two calls (a call's card has no file line) between 4304 and 4320, on the stand-in list; `then` = the hub's next page */
+/** a jump's page around line 4320 with two calls (whose cards say no file line, as another agent's may) between 4304 and 4320, on the stand-in list; `then` = the hub's next page */
 const ROAD = { _withViewportAnchor(fn) { fn(); return true; }, _gapReaderCard: () => null, _reserveFreshHeights() { }, _applyWheelCarry() { }, _finishSeek() { }, _keepZone: () => ({ top: 1, bottom: -1 }), _cardPositions: (els) => els.map(() => ({ top: 0, bottom: 0 })) };
 const lineCard = (n) => ({ id: `s:u:L${n}`, uuid: `uuid-${n}`, role: 'user', srcLine: n, ts: T0 - 9000000 + n * 1000, content: [] });
 const callOf = (k, x = {}) => ({ id: `s:t:toolu_${k}`, role: 'tool', ts: T0, status: 'pending', toolCallId: `toolu_${k}`, content: [{ type: 'tool_use', toolCallId: `toolu_${k}` }], ...x });
@@ -404,6 +404,28 @@ await leg('§3 lines below that draw no card', async () => withDoc(async () => {
   // …and the next page is asked at once only for a reader who still stands at the end
   const left = await go(ChatView, BARE, { at: 0 }), walks = await go(await seekWithout('no-look', [['this._gapCursorDown = data.toLine; past = atEnd(); }', 'this._gapCursorDown = data.toLine; past = true; }']]), BARE, { at: 0 });
   ok(J(left) === J({ asked: '4620', cards: '4316 4320', cursor: 6620, rests: false }) && walks.asked === '4620 6620', 'a reader who went up meanwhile: no page more, and the next step down goes on from there; RED (not looked at): the lines below are walked all the same', { left, walks });
+}));
+// 主开发 r16180: TWO PLACES OF THE FILE ARE TWO CARDS (a program started again writes a stretch of its conversation once more, ids and all): the later one keeps the name
+await leg('§3 a stretch the file holds twice', async () => withDoc(async () => {
+  const say = (line, text = 'the lamp is lit') => ({ id: 's:m:msg_A', role: 'assistant', srcLine: line, ts: T0 + line, status: 'complete', content: [{ type: 'text', text }] }), run = (line) => callOf('A', { srcLine: line });
+  const at = (list) => list.cards.map((c) => `${c.dataset.line} ${c.dataset.gapId === c.dataset.cardId ? c.dataset.cardId : 'TWO NAMES'}`);
+  const JUMP = pageWith(4020, 4620, [lineCard(4300), say(4304), run(4308), lineCard(4320)]), DOWN = pageWith(4620, 5220, [say(4700), run(4704)]);
+  /** a jump to the stretch's second place, a page down to its third, an edit of the call by its name, then a page up to its first */
+  const walk = async (Of) => {
+    const x = await teleport(Of, (url) => (/endLine=/.test(url) ? pageWith(3420, 4020, [say(3500), run(3504)]) : /follows=1/.test(url) ? DOWN : JUMP), ROAD);
+    await x.v._loadLaterGap(); const n = x.v._editGapCard('s:t:toolu_A', { status: 'complete' }), done = x.list.cards.filter((c) => c._rawMsg.toolCallId && c._rawMsg.status === 'complete').map((c) => c.dataset.line).join();
+    await x.v._loadEarlierGap(x.v._seekSentinel, null, { auto: false });
+    return { cards: at(x.list), n, done };
+  };
+  const g = await walk(ChatView), HIGH = ['3500 s:m:msg_A@L3500', '3504 s:t:toolu_A@L3504'], REST = ['4300 s:u:L4300', '4304 s:m:msg_A@L4304', '4308 s:t:toolu_A@L4308', '4320 s:u:L4320', '4700 s:m:msg_A', '4704 s:t:toolu_A'];
+  ok(J(g.cards) === J([...HIGH, ...REST]) && g.n === 1 && g.done === '4704', 'a jump, a page down and a page up meet one message and one call at three places of the file: each stands three times, no two of one name, the lowest under the name an edit comes by', g);
+  const up = await walk(await seekWithout('name-up', [['slabCardsToDraw(msgs, held, { lines })', 'slabCardsToDraw(msgs, held)']])), down = await walk(await seekWithout('name-down', [['if (el && above && isElsewhere(msg, gapLineOf(above, data.file))) nameByPlace(above);', '']]));   // stale-pins: kept — the red copy's own text
+  ok(J(up.cards) === J(REST), 'RED (a page up by the name alone, as released): the first place is not drawn', up);
+  ok(down.n === 2 && down.done === '4308,4704', 'RED (a page down that names nothing): two cards of one name, and an edit of the call changes both', down);
+  // …and the range's newer copy of a card replaces that card, never another place's
+  const swap = async (Of) => { const x = await teleport(Of, (url) => (/endLine=/.test(url) ? pageWith(3420, 4020, [say(3500, 'the lamp is out')], { cards: 'range' }) : JUMP), ROAD); await x.v._loadEarlierGap(x.v._seekSentinel, null, { auto: false }); return x.list.cards.filter((c) => c._rawMsg.role === 'assistant').map((c) => `${c.dataset.line} ${c._rawMsg.content[0].text}`); };
+  const s = await swap(ChatView), r = await swap(await seekWithout('replace-by-name', [[', { lines: new Map([...drawnEls].map(([id, g]) => [id, gapLineOf(g, data.file)])) }', '']]));
+  ok(J(s) === J(['3500 the lamp is out', '4304 the lamp is lit']) && J(r) === J(['3500 the lamp is out']), 'a page of the range that brings the name with other words from another line: both stand; RED (replaced by the name alone): the first one stands in the second one\'s place, whose words are gone', { s, r });
 }));
 // finds of the readers of that cure: a page that comes after its end of the pane was dropped, and a jump into the middle of one very long message
 await leg('§3 a page that crosses a trim, a line inside a long message', async () => withDoc(async () => {

@@ -58,6 +58,8 @@ function recordOf(text) { const t = String(text || '').trim(); if (!t) return nu
 const shortRead = (what, pos, want, got) => Object.assign(new Error(`a short read of the transcript (${what}: ${got} of ${want} bytes at ${pos}) — not searched; it changed while it was read`), { code: SHORT });
 const atMost = (asked, cap) => (Number(asked) > 0 ? Math.min(cap, Number(asked)) : cap);   // a caller may ask LESS, never more
 
+/** what a hit is answered once by (`seen`): its card's name and the line that card is read from */
+const placeKey = (h) => `${h.id}@${h.line}`;
 /** ONE STEP of a search ask. `ent` the folds' line index ({ offsets, totalLines, size }), `whole` its whole lines, `lineBound` the line
  *  bound, `read(buf, off, n, pos)` → the count read (the counted reader), `notRead(line, bytes)` the walk's stand-in record for a line
  *  past the bound (codex.js notReadRecord: fed in its place where the records after a candidate are fed, as the walk feeds it), `file`
@@ -185,7 +187,7 @@ function searchStep({ backend = 'claude', q = {}, ent, whole, lineBound, read, n
     const mm = createMessageManager(backend, q.prefix || 'gap', q.threadId ? { threadId: q.threadId } : undefined);
     mm._live = false;
     const form = CT.formOf(mm), textOf = (m) => { try { return CT.cardSearchText(m, form); } catch { return ''; } };
-    const mintedAt = new Map();   // a card's minting line, for a card that carries none of its own (a claude tool card has no srcLine)
+    const mintedAt = new Map();   // a card's minting line, for a card that carries none of its own
     const feed = (j, r) => {
       try { mm._feedRecord(HP.withLine(r, j), false); } catch { }   // a record that throws is skipped, never the rest (convertHistory's isolation)
       for (const m of mm.messages) if (!mintedAt.has(m.id)) mintedAt.set(m.id, j);
@@ -259,9 +261,9 @@ function searchStep({ backend = 'claude', q = {}, ent, whole, lineBound, read, n
         const r = judge(j, text);
         if (r.why) said(j, r.why, n);
         else {
-          const fresh = r.hits.filter((h) => !seen.has(h.id));
+          const fresh = r.hits.filter((h) => !seen.has(placeKey(h)));   // 主开发 r16180: one name at two lines is two places, both answered
           if (fresh.length && found0 + out.hits.length > 0 && found0 + out.hits.length + fresh.length > askHits) { out.done = true; break; }   // the ask's hits: this line's cards go to the next ask whole (so an ask that ends at the file's start says `more` false)
-          for (const h of fresh) { seen.add(h.id); out.hits.push(h); }
+          for (const h of fresh) { seen.add(placeKey(h)); out.hits.push(h); }
         }
       }
     } catch (e) {
@@ -279,4 +281,4 @@ function searchStep({ backend = 'claude', q = {}, ent, whole, lineBound, read, n
   return out;
 }
 
-module.exports = { searchStep, callsOf, answersOf, SEARCH_BYTES, SEARCH_HITS, SEARCH_MS, SEARCH_HELD, SEARCH_CHUNK, CTX_CHUNK, PAIR_BYTES, PER_BYTE, PREVIEW_MAX, STEP };
+module.exports = { searchStep, placeKey, callsOf, answersOf, SEARCH_BYTES, SEARCH_HITS, SEARCH_MS, SEARCH_HELD, SEARCH_CHUNK, CTX_CHUNK, PAIR_BYTES, PER_BYTE, PREVIEW_MAX, STEP };

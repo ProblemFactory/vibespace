@@ -1516,7 +1516,7 @@ async function searchAsk(fp, backend, query, opts, signal) {
     if (left <= 0) break;   // THE ASK's TIME: it answers what it covered; `more` names the rest, still to be asked
     let r;
     try {
-      r = await pool.call('search', { fp, backend: backend || 'claude', q: { ...q, cursor, bytes: out.bytes, found: out.hits.length, seen: out.hits.map((h) => h.id), file }, page: _pageForTest || FOLDS.PAGE },
+      r = await pool.call('search', { fp, backend: backend || 'claude', q: { ...q, cursor, bytes: out.bytes, found: out.hits.length, seen: out.hits.map(TS.placeKey), file }, page: _pageForTest || FOLDS.PAGE },
         { signal, page: n > 0, waitMs: Math.max(1, Math.ceil(left)) });   // a step that waits past the ask's time is refused by the lane's own words
     } catch (e) { if (signal.aborted) return { stopped: true }; fault = e; break; }
     if (r && r.__foldMore) continue;   // the folds' line index is being built (its pages, src/transcript-folds.js)

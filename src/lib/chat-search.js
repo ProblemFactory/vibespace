@@ -5,6 +5,7 @@ import { retryAtOf } from './history-reask.js';
 import { readerAskWords } from './reader-words.js';   // row B-422c (r3077): the refusal in the words of the cause it has   // row B-422c: the hub's next try counted on this page's clock
 import { metric } from './telemetry-client.js';
 import { enterSubmits } from './chat-enter-keys.js';
+import { placeId } from '../history-seam.js';   // PURE: a card's name with its own file line
 import { searchFailedWords, cardNames, heldRoad, askIdsOf } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
 
 // ── E5 unit 1, commit 2 (lane bl-chat-c; 主开发 r9257 / r9267, the ten lines §2 / §8): THE PAGE's ONE SEARCH — every conversation through
@@ -43,14 +44,15 @@ export function cardKeyOf(id) { const s = String(id == null ? '' : id), i = s.in
 /** THE LANDING's COMPARE (主开发 r9267 (9) — by id, never by time): the drawn card (a window card's `data-msg-id`, a jump read's
  *  `data-card-id`) whose id equals `id` by its record part, or null. 主开发 r11411 R3: by BOTH NAMES of a typed message, as the page draws
  *  it (src/lib/history-causes.js cardNames) — a card drawn under the hash id the conversation holds, wearing its record's uuid (a window
- *  card's message, a drawn older card's `_gapUuid`), is the card of a hit that names its record's id */
-export function cardElOf(list, id) {
+ *  card's message, a drawn older card's `_gapUuid`), is the card of a hit that names its record's id. With the `hit` itself: the card of its own
+ *  place too, drawn under the name with its line (placeId), and never another place's that wears its name (elsewhere, below) */
+export function cardElOf(list, id, hit = null) {
   const want = cardKeyOf(id);
   if (!want || !list || typeof list.querySelectorAll !== 'function') return null;
-  const els = [...list.querySelectorAll('[data-msg-id], [data-card-id]')];
+  const els = [...list.querySelectorAll('[data-msg-id], [data-card-id]')].filter((el) => !elsewhere(el, hit)), here = hit && Number.isFinite(hit.line) ? cardKeyOf(placeId(id, hit.line)) : want;
   // 主开发 r11614 T2: the card that HOLDS the id first, then one that wears it — two folded sends wear one record's uuid, and a hit naming
   // one of them by its own id lands on that card, never on its neighbour of the same record
-  for (const el of els) { const d = el.dataset || {}; if (cardKeyOf(d.msgId || d.cardId) === want) return el; }
+  for (const el of els) { const d = el.dataset || {}, k = cardKeyOf(d.msgId || d.cardId); if (k === want || k === here) return el; }
   for (const el of els) {
     const d = el.dataset || {};
     const uuid = (el._rawMsg && el._rawMsg.uuid) || el._gapUuid || null;
@@ -58,13 +60,24 @@ export function cardElOf(list, id) {
   }
   return null;
 }
+/** 主开发 r16180, TWO PLACES OF THE FILE ARE TWO CARDS (a program started again writes a stretch of its conversation once more, ids and all): is the drawn
+ *  card `el` another place's than this `hit`'s? A hit the hub's list does not hold says its own card's line: a card of another line is not it, nor is a
+ *  window's card (it says no line) where the hit stands above the line the window's list begins at (`from`, said to a view of a conversation; a
+ *  live one's hits come named by the hub). A hit the list holds is no card read from above that line. The old way's hits name a match's line: by id alone */
+export function elsewhere(el, hit) {
+  if (!hit || hit.oldWay || hit.hubOnly) return false;
+  const l = el.dataset && el.dataset.line ? Number(el.dataset.line) : NaN, known = Number.isFinite(l), from = Number.isFinite(hit.from) ? hit.from : -Infinity;
+  if (Number.isFinite(hit.index)) return known && l < from;
+  return Number.isFinite(hit.line) && (known ? l !== hit.line : hit.line < from);
+}
 /** THE HIT's CARD WHERE A JUMP LANDED: by its id, or the ONE card of the hit's message at the hit's own line, under the id a page gives the parts of a
- *  message begun above it (`@L<the page's line>`, src/history-seam.js exitId; 主开发 r16099). Two cards of one record: which is not known, so none */
+ *  message begun above it (`@L<the page's line>`, src/history-seam.js exitId; 主开发 r16099). Two cards of one record: which is not known, so none.
+ *  Its own place first (elsewhere); a card by the name alone only where no card of the hit's line stands there */
 const messageOf = (id) => cardKeyOf(id).replace(/@L\d+/, '').replace(/\.\d+$/, '');
 export function hitCardOf(list, hit) {
-  const own = cardElOf(list, hit.id); if (own) return own;
+  const own = cardElOf(list, hit.id, hit); if (own) return own;
   const at = [...list.querySelectorAll('[data-card-id]')].filter(({ dataset: d }) => /@L\d/.test(d.cardId) && Number(d.line) === hit.line && messageOf(d.cardId) === messageOf(hit.id));
-  return at.length === 1 ? at[0] : null;
+  return at.length === 1 ? at[0] : at.length ? null : cardElOf(list, hit.id);
 }
 /** why a span was not searched, in a person's words (the hub's code words: src/transcript-search.js, src/adapters/codex.js,
  *  src/transcript-service.js; a cap of this page's own) */
@@ -327,10 +340,11 @@ class ChatSearch {
         // page was answered from (the answer names it) and sends it with every later page
         if (!S.file && data && typeof data.file === 'string' && data.file) S.file = data.file;
         for (const h of Array.isArray(data && data.hits) ? data.hits : []) {
-          const k = h && h.id ? cardKeyOf(h.id) || String(h.id) : null;
+          const name = h && h.id ? cardKeyOf(h.id) || String(h.id) : null, k = name && !data.oldWay && !Number.isFinite(h.index) && Number.isFinite(h.line) ? `${name}@${h.line}` : name;   // 主开发 r16180: one name at two lines of the file is two places, both found
           if (!h || (k && seen.has(k))) continue;   // a card whose words span an ask's edge comes again: the first is kept
           if (k) seen.add(k);
-          this._serverSearchResults.push(S.file ? { ...h, file: S.file } : h);   // 主开发 r10742 (1): each hit names the file its line belongs to — its jump carries that mark
+          const of = { ...(S.file ? { file: S.file } : {}), ...(Number.isFinite(data.windowFrom) ? { from: data.windowFrom } : {}), ...(data.oldWay ? { oldWay: true } : {}) };   // 主开发 r10742 (1): each hit names the file its line belongs to — its jump carries that mark
+          this._serverSearchResults.push(Object.keys(of).length ? { ...h, ...of } : h);
         }
         // MUST 1 (主开发 r9484): `more` with no number to go on from = ASK THE FIRST PAGE AGAIN (the hub's search lane keeps the line index it
         // built). Its spans are said MEANWHILE, never kept once a page walks; at most AGAIN_MAX asks in a row, then they stay said and Enter
@@ -603,7 +617,7 @@ class ChatSearch {
     // in; a hit past what the hub holds lands BY LINE — E4's jump read round its line (whole=1), then the card whose id equals the hit's
     // (chat-view-seek jumpToFileMatch). Until lane bl-chat-a's E7 step one (paging by id) is taken, a landing is by line and an id compare.
     const hit = results[idx];
-    const drawn = hit.id ? cardElOf(this._messageList, hit.id) : null;
+    const drawn = hit.id ? cardElOf(this._messageList, hit.id, hit) : null;
     if (drawn) { this._expandEl(drawn); this._revealInEl(drawn); return; }
 
     // E7 STEP FOUR UNIT C (主开发 r11659 / r11663): A HELD HIT BY ITS OWN LINE — with this view's road by line open, a hit the hub holds
@@ -646,7 +660,7 @@ class ChatSearch {
         try { atEl = this._jumpToFileMatch ? await this._jumpToFileMatch({ ...hit, held: true, since: pressAt }) : null; } finally { out.delete(press); }
         await again();
         if (press !== this._landPress) return;   // r9687 (a): a newer press has landed while this jump was out
-        const own = atEl && hit.id ? cardElOf(this._messageList, hit.id) : null;
+        const own = atEl && hit.id ? cardElOf(this._messageList, hit.id, hit) : null;
         if (own) { this._expandEl(own); this._revealInEl(own); return; }
         if (actedSince()) return;   // r11745: the person acted since the press — that act stands, no fallback (a stale refusal alone takes the index road)
         road = 'index';
@@ -700,7 +714,7 @@ class ChatSearch {
     const { windowStart: newStart } = this._getWindowBounds();
     const relIdx = msgIndex - newStart;
     const allMsgs = this._messageList.querySelectorAll('.chat-msg:not(.chat-gap-msg)');
-    const targetEl = (hit.id ? cardElOf(this._messageList, hit.id) : null) || ((relIdx >= 0 && relIdx < allMsgs.length) ? allMsgs[relIdx] : null);   // E5: the card whose id equals the hit's, first
+    const targetEl = (hit.id ? cardElOf(this._messageList, hit.id, hit) : null) || ((relIdx >= 0 && relIdx < allMsgs.length) ? allMsgs[relIdx] : null);   // E5: the card whose id equals the hit's, first
     this._expandEl(targetEl);
     this._revealInEl(targetEl);
   }
