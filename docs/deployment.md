@@ -85,7 +85,8 @@ the page (**⚙ → Update VibeSpace…**) restarts the server only where it was
 something starts it again. The user unit above, `./run.sh` and the Kubernetes pod need
 nothing. For any other launcher, give the server `VIBESPACE_SUPERVISED=1` in its
 environment; without it the update lands, the server keeps running the version before,
-the dialog says so, and you restart it yourself.
+the dialog says so, and you restart it yourself. The plain Docker image below is no such
+case: nothing updates inside it (see its notes).
 
 ## Docker
 
@@ -121,7 +122,8 @@ docker exec -it vibespace claude    # then /login in the TUI, exit after
 
 **Notes:**
 - The container runs as non-root user `vibe` (uid 1000) — required because Claude blocks `bypassPermissions` for root, and it keeps bind-mount ownership sane.
-- A restart never updates VibeSpace (since 2.369.397, on any install) — the one thing a restart may still change is the Node runtime it runs on, when the runtime check provisioned a fixed release below the floor (data/runtime/current); in the container `NO_AUTO_UPDATE=1` also turns off the boot's runtime check — update by rebuilding the image.
+- A restart never updates VibeSpace (since 2.369.397, on any install) — the one thing a restart may still change is the Node runtime it runs on, when the runtime check provisioned a fixed release below the floor (data/runtime/current); in the container `NO_AUTO_UPDATE=1` also turns off the boot's runtime check.
+- **Updating:** the image holds no git checkout, so **⚙ → Update VibeSpace…** changes nothing in it. Pull on the host, build the image again and start the container from it (`docker compose up -d --build`). That ends the conversations running in the container; what the volumes hold stays.
 - Codex CLI isn't bundled; add `RUN npm install -g @openai/codex` to the Dockerfile if you need Codex sessions.
 - Clipboard image paste requires an X display and is unavailable in the container.
 
