@@ -12,7 +12,8 @@
 //      there, begins with that very message: pages read downward = the whole conversion (red: the message on neither of the two)
 //   §3b A CALL's RESULT BETWEEN TWO PARTS OF ONE MESSAGE (主开发 r16095), OR A PERSON's WORDS (r16150): every line of six files the first of a page read upward, of
 //      the loaded part and of a page read downward = the whole conversion (red: a message is the records that touch; a person's words end the look;
-//      its name told to one page alone)
+//      its name told to one page alone); the same with the REAL readers (the store's cut, the ceiling without a stamp in small windows: red, one window's
+//      word); did a page's message begin above it: the second look, and «not known» (red: one look; «not known» as «no»)
 //   §4 ONE ID FORM: a slab mints the conversation's own ids (red: the release's `gap:`)
 //   §5 THE PLACEHOLDER: a prompt the hub keyed by hash live (its stdout copy carried the placeholder uuid) is never re-read by a slab
 //      (red: the release's ceiling offers its file twin — the prompt twice)
@@ -31,7 +32,8 @@
 //      the records the resident handed on are in no slab); hold (d) for real: an open ask at the tail's top is never moved out
 //   §13 the route's decision (src/history-seam.js seamOfAsk) on every arm, a history window's own stamp; the rebuild's stamp line
 //   §14 the page's drop of a card it holds — in the conversation's own id form only (src/lib/history-causes.js slabCardsToDraw)
-//   §15 主开发 r8119: an agent WITHOUT 'gap-snap' (or, r16099, 'gap-parts') is never asked the gap — the hub's own road on its own copy (red: the tip that asked it)
+//   §15 主开发 r8119: an agent WITHOUT 'gap-snap' (or, r16099, 'gap-parts') is never asked the gap — the hub's own road on its own copy (red: the tip that asked it);
+//      where no copy stands here it is asked (r16182; red: only of a file too large; a copy from before not looked for)
 //   §16 r8119 (4): a short read during the ceiling's snap answers «not read» and keeps nothing (red: the tip kept a line for that size)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -55,7 +57,7 @@ const { createTranscriptService } = require(path.join(REPO, 'src/transcript-serv
 const TAIL = 64 * 1024, HEAD = 4 * 1024;
 const CODEX_SRC = read('src/adapters/codex.js');
 const SMALL = require(MB.write('src/adapters/codex.js', anchored(CODEX_SRC, 'const JSONL_HEAD_BYTES = 2 * 1024 * 1024;\nconst JSONL_TAIL_BYTES = 32 * 1024 * 1024;\n', `const JSONL_HEAD_BYTES = ${HEAD};\nconst JSONL_TAIL_BYTES = ${TAIL};\n`, 'the readers\' bounds, small'), 'small-bounds'));
-const RELEASE_EDGE = require(MB.write('src/adapters/codex.js', anchored(anchored(anchored(CODEX_SRC, 'const JSONL_HEAD_BYTES = 2 * 1024 * 1024;\nconst JSONL_TAIL_BYTES = 32 * 1024 * 1024;\n', `const JSONL_HEAD_BYTES = ${HEAD};\nconst JSONL_TAIL_BYTES = ${TAIL};\n`, 'small'), '  else while (tailStartLine < totalLines && offsets[tailStartLine] <= tailStartByte) tailStartLine++;\n', '  else while (tailStartLine < totalLines && offsets[tailStartLine] < tailStartByte) tailStartLine++;\n', 'the release\'s edge'), "  if (!stamped) { const snap = _snapUnstamped(fp, stat, offsets, totalLines, tailStartLine); tailStartLine = snap.line; runCut = snap.runCut; }   // r8097: the resident's run rule, on the file\n", '', 'the release: no snap'), 'release-edge'));
+const RELEASE_EDGE = require(MB.write('src/adapters/codex.js', anchored(anchored(anchored(CODEX_SRC, 'const JSONL_HEAD_BYTES = 2 * 1024 * 1024;\nconst JSONL_TAIL_BYTES = 32 * 1024 * 1024;\n', `const JSONL_HEAD_BYTES = ${HEAD};\nconst JSONL_TAIL_BYTES = ${TAIL};\n`, 'small'), '  else while (tailStartLine < totalLines && offsets[tailStartLine] <= tailStartByte) tailStartLine++;\n', '  else while (tailStartLine < totalLines && offsets[tailStartLine] < tailStartByte) tailStartLine++;\n', 'the release\'s edge'), "  if (!stamped) { const snap = _snapUnstamped(fp, stat, offsets, totalLines, tailStartLine, runs); tailStartLine = snap.line; runCut = snap.runCut; }   // r8097: the resident's run rule, on the file\n", '', 'the release: no snap'), 'release-edge'));
 
 // ── made-up transcripts ──
 let uN = 100, tN = 1788550000000;
@@ -233,7 +235,7 @@ console.log('§3 parity: the resident + every older slab = the whole conversion'
   ok(rest.length >= 2 && on7.line === 7 && JSON.stringify(on7.ids) === JSON.stringify(['S:m:msg_woven@L7', ...rest]) && on5.line === 5 && on5.ids.some((id) => id.startsWith('S:t:')) && on5.ids.some((id) => id.startsWith('S:m:msg_woven@L5')) && JSON.stringify(on5.ids.slice(-rest.length)) === JSON.stringify(rest),
     'a page that goes on from inside a message holds the rest of it, by ids no other part of it wears', JSON.stringify({ on7, on5 }));
   ok([jump7, jump5].every((j) => j.line === 8 && JSON.stringify(j.ids) === JSON.stringify(rest)), 'a jump set down inside a message, at its last part or above a call\'s result between two, says the line behind the message: the older page above ends there and brings it', JSON.stringify({ jump7, jump5 }));
-  const deaf = await from(copyOf('else if (follows && !lead.whole)', 'else if (false)', 'no-follows'), 7, true), near = await from(copyOf('!isSubagentMessage(rec) && SEAM.runKeyOf(rec));', '!isSubagentMessage(rec));', 'nearest'), 7, false);
+  const deaf = await from(copyOf('else if (snapEnd && follows && !lead.whole)', 'else if (false)', 'no-follows'), 7, true), near = await from(copyOf('!isSubagentMessage(rec) && SEAM.runKeyOf(rec));', '!isSubagentMessage(rec));', 'nearest'), 7, false);
   ok(deaf.line === 8 && near.line === 7 && near.ids[0] === 'S:m:msg_woven' && all.includes(near.ids[0]), 'RED (the page\'s word not read): the rest of the message is on no page; RED (the nearest record asked, whatever it is): a jump keeps it under the id of the message\'s first part, which the older page then drops', JSON.stringify({ deaf, near }));
   const said = [[read('src/lib/chat-view-seek.js'), '&startLine=${this._gapCursorDown}&count=2000&whole=1${this._gapSidQ()}${this._atQ()}&follows=1'], [read('src/routes/sessions.js'), "follows: req.query.follows === '1'"], [TS, '...(follows ? { follows: 1 } : {})'], [TS, 'follows: !!p.follows']].map(([s, x]) => s.split(x).length - 1);
   ok(said.every((x) => x === 1), 'the word goes from the page that reads on downward, by the route, to the hub\'s own read and to a paired machine\'s', said.join());
@@ -295,15 +297,15 @@ console.log('§3b a call\'s result, or a person\'s words, between two parts of o
     }
     return { up, load, down };
   };
-  /** a page a reader jumps to, whatever its lines: the cards that wear another name than the whole file gives them, though their message begins on that
-   *  page (with that name the hub finds the card its own list holds) */
+  /** a page of any lines, a jump's or an older one: the cards that wear another name than the whole file gives them, though their message begins on that
+   *  page (with that name the hub finds the card its own list holds, and the page the card a search hit names) */
   const misnamed = async ({ fp, n, w }, S) => {
     const recs = fileRecs(fp), own = new Map(w.map((m) => [says(m), m.id])), out = [];
-    for (let b = 1; b <= n; b++) for (let a = 0; a < b; a++) {
-      const page = await S.gapSlabAt(REF, fp, a, b, { prefix: 'S', snapEnd: true, totalLines: n });
+    for (let b = 1; b <= n; b++) for (let a = 0; a < b; a++) for (const [road, o] of [['down', { snapEnd: true, totalLines: n }], ['up', {}]]) {
+      const page = await S.gapSlabAt(REF, fp, a, b, { prefix: 'S', ...o });
       for (const m of page.messages) {
         const first = recs.findIndex((r) => `S:${SEAM.runKeyOf(r)}` === String(m.id).replace(/@L.*$/, ''));
-        if (m.id !== own.get(says(m)) && !(first >= 0 && first < page.fromLine)) out.push([a, b, m.id]);
+        if (m.id !== own.get(says(m)) && !(first >= 0 && first < page.fromLine)) out.push([road, a, b, m.id]);
       }
     }
     return out;
@@ -320,18 +322,19 @@ console.log('§3b a call\'s result, or a person\'s words, between two parts of o
     return { out, bare };
   };
   // RED: the rule as it was, a message is the records that touch
-  const TOUCH = MB.write('src/history-seam.js', anchored(read('src/history-seam.js'), ': !key && list[i]?.payload) break;', ': true) break;', 'a message is the records that touch'), 'touching');
+  const TOUCH = MB.write('src/history-seam.js', anchored(read('src/history-seam.js'), 'if (k && key && k !== key) break;', 'if (!k || key && k !== key) break;', 'a message is the records that touch'), 'touching');
   const pagesBy = (rule, tag) => require(MB.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), "require('./history-seam.js')", `require(${JSON.stringify(rule)})`, 'the pages\' rule'), tag)).createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
   const touching = pagesBy(TOUCH, 'touching-pages');
   // RED: the look ended by a person's words, before the message's first part or behind its last (this rule's own form before r16150)
-  const ENDED = MB.write('src/history-seam.js', anchored(anchored(read('src/history-seam.js'), ': !key && list[i]?.payload) break;', ': !key && (list[i]?.payload || asks(list[i]))) break;', 'a person\'s words before it'), 'whole: n > 0 && open', 'whole: n > 0 && open && !list.slice(n).some(asks)', 'a person\'s words behind it')
+  const ENDED = MB.write('src/history-seam.js', anchored(anchored(read('src/history-seam.js'), 'if (k && key && k !== key) break;', 'if (k ? key && k !== key : !key && asks(list[i])) break;', 'a person\'s words before it'), 'whole: n > 0 && open', 'whole: n > 0 && open && !list.slice(n).some(asks)', 'a person\'s words behind it')
     + "\nfunction asks(rec) { return rec?.type === 'user' && !rec.isMeta && !toolResultIdsOf(rec).length; }\n", 'ended-by-words');
   const byWords = pagesBy(ENDED, 'ended-by-words-pages'), SAID = /^a person's words/;
   // RED: the rule's first form, «that message alone» asked of its parts only, so a load that ended with a call's result handed the whole message up
   const ALONE = require(MB.write('src/history-seam.js', anchored(read('src/history-seam.js'), 'whole: n > 0 && open', 'whole: n > 0 && n === list.length', 'the exit only where the last record is a part'), 'parts-only'));   // stale-pins: kept — the red copy's own text
-  // RED: a page that holds one message alone not asked whether it began there, but at the file's end
-  const unasked = require(MB.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), 'if (snapEnd && lead.n) {', 'if (snapEnd && lead.n && (!lead.whole || toLine >= totalLines)) {', 'one message alone, not asked'), 'one-message-unasked')).createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });   // stale-pins: kept — the red copy's own text
-  const was = {}, ended = {}, cutShort = {}, strange = {}; let told = [];
+  // RED: a page that holds one message alone not asked whether it began there: on neither road (but at the file's end), or not on the road up
+  const asking = (to, tag) => require(MB.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), 'if (lead.n && (snapEnd || lead.whole)) {', to, 'one message alone, not asked'), tag)).createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
+  const unasked = asking('if (snapEnd && lead.n && (!lead.whole || toLine >= totalLines)) {', 'one-message-unasked'), upUnasked = asking('if (snapEnd && lead.n) {', 'one-message-unasked-above');   // stale-pins: kept — the red copies' own text
+  const was = {}, ended = {}, cutShort = {}, strange = {}, strangeUp = {}, bareLoads = {}; let told = [];
   for (const [name, recs] of FILES) {
     const fp = writeT(recs), n = recs.length, w = convert('S', fileRecs(fp)), whole = w.map(says), it = { fp, n, whole, w };
     ok(new Set(whole).size === whole.length && new Set(idsOf(w)).size === whole.length && w.some((m) => /:m:msg_(mid|two|par|open|said|talk)\.1$/.test(m.id)), `a premise (${name}): the whole file draws every part by its own words, the later part with a number`, idsOf(w).join(' '));
@@ -339,27 +342,94 @@ console.log('§3b a call\'s result, or a person\'s words, between two parts of o
     ok(up.length === 0, `${name}: read upward from any line, every card once, in its order, each under a name of its own (${up.length} of ${2 * (n - 1)} not)`, JSON.stringify(up.slice(0, 3)));
     ok(load.length === 0, `${name}: a loaded part that begins at any line, with the pages above it (${load.length} of ${3 * (n - 1)} not)`, JSON.stringify(load.slice(0, 3)));
     ok(down.length === 0, `${name}: a jump to any line, read on downward from any other, then upward (${down.length} of ${n * (n - 1) / 2} not)`, JSON.stringify(down.slice(0, 3)));
-    const other = await misnamed(it, svc); strange[name] = await misnamed(it, unasked);
-    ok(other.length === 0, `${name}: a jump's page of any lines gives a message that begins on it the whole file's own names (${other.length} not)`, JSON.stringify(other.slice(0, 4)));
+    const other = await misnamed(it, svc); strange[name] = await misnamed(it, unasked); strangeUp[name] = await misnamed(it, upUnasked);
+    ok(other.length === 0, `${name}: a page of any lines, a jump's or an older one, gives a message that begins on it the whole file's own names (${other.length} not)`, JSON.stringify(other.slice(0, 4)));
     was[name] = await misses(it, touching, require(TOUCH));
     if (SAID.test(name)) cutShort[name] = await misses(it, byWords, require(ENDED));
     if (name === 'its last call not answered') told = (await misses(it, svc, SEAM, (k) => k === 0)).load;
     const late = await lateParts(it); ended[name] = (await lateParts(it, ALONE)).out;
-    ok(late.out.length === 0 && late.bare < n, `${name}: loaded while the message was still being written, its later parts drawn as they came, with the pages above (${late.out.length} not; ${late.bare} loads with no part of any message left out, the limit)`, JSON.stringify(late.out.slice(0, 3)));
+    bareLoads[name] = late.bare;
+    ok(late.out.length === 0, `${name}: loaded while the message was still being written, its later parts drawn as they came, with the pages above (${late.out.length} not; ${late.bare} loads with no part of any message left out, the limit)`, JSON.stringify(late.out.slice(0, 3)));
   }
+  ok(JSON.stringify(Object.values(bareLoads)) === '[3,4,5,2,5,7]', 'the loads left out as holding no part of any message are these and no more, a file (what is not judged cannot grow unseen)', JSON.stringify(bareLoads));
   const cells = Object.entries(was).map(([name, v]) => `${name}: ${v.up.length}, ${v.load.length}, ${v.down.length}`).join(' · ');
   ok(Object.values(was).every((v) => [v.up, v.load, v.down].every((x) => x.length && x.some(([, , j]) => j.lost.length))), `RED (a message is the records that touch): in each file a card is lost read upward, above a loaded part and downward (${cells})`, cells);
   const shorts = Object.values(cutShort).map((v) => [v.up, v.load, v.down]);
   ok(shorts.length === 2 && shorts.every((v) => v.every((x) => x.some(([, , j]) => j.lost.length))), `RED (a person's words end the look): in both files that hold them between two parts a card is lost read upward, above a loaded part and downward (${shorts.map((v) => v.map((x) => x.length).join(', ')).join(' · ')})`, JSON.stringify(shorts).slice(0, 600));
   ok(Object.values(strange).every((x) => x.length), `RED (a page that holds one message alone not asked whether it began there): in each file its cards go by names the list does not know (${Object.values(strange).map((x) => x.length).join(', ')})`, JSON.stringify(strange).slice(0, 600));
-  ok(told.some(([, , j]) => j.lost.length) && read('src/routes/sessions.js').split('const cutKey = toLine > gap.tailStartLine ? null :').length === 2 && read('src/transcript-service.js').split('cutKey: toLine <= ceilLine ? cutKey : null').length === 2,
-    'RED (the held message\'s name told to the first page above alone): the page above that one mints its first part under the name the loaded part wears, and it is lost; both roads tell it to every page above', JSON.stringify(told));
+  ok(Object.values(strangeUp).every((x) => x.length && x.every(([road]) => road === 'up')), `RED (asked of a page read downward alone): in each file an older page's cards go by names the list does not know (${Object.values(strangeUp).map((x) => x.length).join(', ')})`, JSON.stringify(strangeUp).slice(0, 600));
+  ok(told.some(([, , j]) => j.lost.length), 'RED (the held message\'s name told to the first page above alone): the page above that one mints its first part under the name the loaded part wears, and it is lost (the two roads that tell it: test-page-as-held §7)', JSON.stringify(told));
   ok(Object.values(ended).every((x) => x.some(([, , , j]) => j.lost.length)), `RED (a load whose last record is a call's result hands the message up): the part that comes next is numbered as the message's first, and the first is lost (${Object.values(ended).map((x) => x.length).join(', ')})`, JSON.stringify(ended).slice(0, 600));
+  const sayings = (cards) => cards.filter((m) => m.noticeKind !== 'unknown-fields');   // the notice of a record's new shape is minted once a conversion (§12)
+  // THE REAL READERS OF THAT RULE, their bounds small, the loaded part's first line at every line of the six files: the load (the session store's own
+  // cut), a reader that carries no stamp (it reads forward in windows, doubled until the rule decides: here from 1 KiB), and the older pages above
+  {
+    const BOUNDS = 'const JSONL_HEAD_BYTES = 2 * 1024 * 1024;\nconst JSONL_TAIL_BYTES = 32 * 1024 * 1024;\n', small = anchored(anchored(CODEX_SRC, BOUNDS, `const JSONL_HEAD_BYTES = ${HEAD};\nconst JSONL_TAIL_BYTES = ${TAIL};\n`, 'small'), 'from + 65536', 'from + 1024', 'its first window small');
+    const STEPS = require(MB.write('src/adapters/codex.js', small, 'small-windows')), GUESS = require(MB.write('src/adapters/codex.js', anchored(small, 'SEAM.leadCut(records, { complete, runs })', 'SEAM.leadCut(records, { complete: true, runs })', 'decided on what one window holds'), 'one-window'));
+    const talk = (w, k) => Array.from({ length: k }, (_, i) => [userRec(`${w}${i}`), ...message(`msg_${w}${i}`, 2, { tools: false })]).flat(), size = (recs) => recs.reduce((s, r) => s + Buffer.byteLength(JSON.stringify(r)) + 1, 0);
+    const pad = (k) => ({ type: 'system', subtype: 'informational', uuid: uid(), timestamp: ts(), content: 'x'.repeat(k) });
+    const first = talk('p', 8), behind = talk('s', 30), rows = [...FILES.map(([name, recs]) => [name, [...first, ...recs], behind]), ['a person\'s words alone, to the file\'s end', first, Array.from({ length: 100 }, (_, i) => userRec(`w${i}`))]];
+    const bad = [], guessed = []; let cells = 0, handed = 0, exits = 0;
+    for (const [name, head, tail] of rows) for (let k = tail === behind ? first.length : head.length + 5; k < (tail === behind ? head.length : head.length + 6); k++) {
+      const recs = [...head, ...tail], room = TAIL - 1 - size(recs.slice(k)) - size([pad(0)]), fp = writeT([...recs, pad(Math.max(0, room))]), R = residentOf(fp, `seam-3c-${++cells}`), whole = sayings(convert('S', fileRecs(fp))).map(says);
+      const at = (mod, stamp) => { const g = mod.jsonlGapInfo(fp, stamp); return `${g.tailStartLine} ${g.runCut || ''}`; }, held = `${k + R.stamp.skipped} ${R.stamp.runCut || ''}`, line = k + R.stamp.skipped;
+      const formed = room >= 0 && R.entry.starts[0] === lineStarts(fp)[k], reads = [at(SMALL), at(STEPS)], stamped = SMALL.jsonlGapInfo(fp, { ino: R.stamp.ino, byte: R.stamp.byte }).tailStartLine;
+      if (R.stamp.skipped) handed++; if (R.stamp.runCut) exits++;
+      const lay = []; for (const count of [7, recs.length]) { const v = judge(sayings([...above(await slabsDown(svc, fp, line, count, R.stamp.runCut ? { cutKey: R.stamp.runCut } : {}), convert('S', R.records)), ...convert('S', R.records)]), whole); if (!fine(v)) lay.push([count, v]); }
+      if (!formed || stamped !== line || reads.some((x) => x !== held) || lay.length) bad.push({ name, k, formed, held, stamped, reads, lay });
+      if (at(GUESS) !== held) guessed.push([name, k]);
+    }
+    ok(bad.length === 0 && handed > 0 && exits > 0, `the loaded part as the load hands it, begun at every line of the six files and in a person's words that go on to the file's end: a reader with no stamp says that very line, whatever its windows, and with the older pages above every card stands once, in its order (${cells} files; ${handed} handed a message up, ${exits} kept a held one)`, JSON.stringify(bad.slice(0, 3)).slice(0, 900));
+    ok(guessed.length > 0, `RED (decided on what one window holds): the older pages end at another line than the loaded part begins at (${guessed.length} of ${cells})`, JSON.stringify(guessed.slice(0, 4)));
+  }
+  // DID ITS MESSAGE BEGIN ABOVE THE PAGE: the sixteen lines above are looked through, then a thousand; where neither holds a part of any message it is not known, and taken as «yes»
+  {
+    const quietly = (k) => Array.from({ length: k }, () => ({ type: 'progress', uuid: uid(), timestamp: ts() })), TS3 = read('src/transcript-service.js');
+    const M = (w) => message(`msg_${w}`, 2, { tools: false }), end = (w) => [userRec(`${w} after`), ...message(`msg_${w}_z`, 2, { tools: false })];
+    const [n0, n1] = M('near'), [o0, o1] = M('own'), [f0, f1] = M('far'), [l0, l1] = M('lone');
+    const FAR = { 'its part twenty lines above': [[userRec('near'), n0, ...quietly(20), n1, ...end('near')], n1], 'another message\'s part twenty lines above': [[userRec('own'), ...M('prior'), ...quietly(20), o0, o1, ...end('own')], o0],
+      'its part eleven hundred lines above': [[userRec('far'), f0, ...quietly(1100), f1, ...end('far')], f1], 'no part for eleven hundred lines, its own beginning': [[userRec('lone'), ...quietly(1100), l0, l1, ...end('lone')], l0] };
+    const jumps = async (S) => { const out = {}; for (const [name, [recs, part]] of Object.entries(FAR)) { const fp = writeT(recs), k = recs.indexOf(part), page = await S.gapSlabAt(REF, fp, k - 3, recs.length, { prefix: 'S', snapEnd: true, totalLines: recs.length }), v = judge(sayings([...above(await slabsDown(S, fp, page.fromLine, 5000), page.messages), ...page.messages]), sayings(convert('S', recs)).map(says)); out[name] = [page.fromLine > k ? 'left to the page above' : 'kept', fine(v) ? 'whole' : 'a card lost']; } return out; };
+    const from = (a, b, tag) => require(MB.write('src/transcript-service.js', anchored(TS3, a, b, tag), tag)).createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
+    const got = await jumps(svc), once16 = await jumps(from('for (const back of [16, 1024]) {', 'for (const back of [16]) {', 'one-look')), sure = await jumps(from("      if (!from) return false;\n    }\n    return true;\n", "      if (!from) return false;\n    }\n    return false;\n", 'not-known-is-no'));
+    const [A, B, C, D] = Object.keys(FAR), UP = 'left to the page above', want = { [A]: [UP, 'whole'], [B]: ['kept', 'whole'], [C]: [UP, 'whole'], [D]: [UP, 'whole'] };
+    ok(JSON.stringify(got) === JSON.stringify(want), 'a jump\'s page that begins among records of none: a message with a part above is left to the older page, one that begins on the page is kept, and where it is not known the older page has it; no card is lost', JSON.stringify(got));
+    ok(JSON.stringify(once16) === JSON.stringify({ ...want, [B]: [UP, 'whole'] }) && JSON.stringify(sure) === JSON.stringify({ ...want, [C]: ['kept', 'a card lost'], [D]: ['kept', 'whole'] }), 'RED (one look alone): a message that begins on the page is not on it; RED (not known taken as «no»): the later part goes by the first one\'s name, and the first is lost', JSON.stringify({ once16, sure }));
+  }
+  // THE FILE'S LAST LINE STILL BEING WRITTEN when a page read downward reaches it: the page ends above it, and the next one, asked from there, brings it whole
+  {
+    const recs = [userRec('torn before'), ...message('msg_torn_a', 2, { tools: false }), userRec('torn'), ...message('msg_torn_z', 2, { tools: false })], text = recs.map((r) => JSON.stringify(r)).join('\n') + '\n', whole = convert('S', recs.slice(3)).map(says);
+    const NEAR = require(MB.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), 'to = snapEnd && toLine >= totalLines && read < toLine ? read : toLine,', 'to = toLine,', 'the end as asked'), 'end-as-asked')).createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
+    const down = async (S) => {
+      const fp = path.join(ROOT, `torn${++fN}.jsonl`), o = { prefix: 'S', snapEnd: true, totalLines: recs.length }; fs.writeFileSync(fp, text.slice(0, -40));
+      const one = await S.gapSlabAt(REF, fp, 3, recs.length, o); fs.appendFileSync(fp, text.slice(-40));
+      const two = one.toLine < recs.length ? await S.gapSlabAt(REF, fp, one.toLine, recs.length, { ...o, follows: true }) : { messages: [], toLine: null }, v = judge([...one.messages, ...two.messages], whole);
+      return [one.toLine, two.toLine, fine(v) ? 'whole' : v.lost.length ? 'a card lost' : 'another fault'];
+    };
+    const got = await down(svc), red = await down(NEAR);
+    ok(JSON.stringify(got) === JSON.stringify([5, 6, 'whole']), 'a page read downward to a last line half written ends above it; written to its end, it comes with the next page', JSON.stringify(got));
+    ok(JSON.stringify(red) === JSON.stringify([6, null, 'a card lost']), 'RED (the page says it covered the line it could not read): no page asks for it again, and its card is on none', JSON.stringify(red));
+  }
+  // THE HARNESS SAYS WHETHER ITS FILE HOLDS SUCH MESSAGES (store.messageRuns), on both roads that look for one, the reader in its worker too: lines a message
+  // could be read from, in a file of an agent whose descriptor has no such word, are cut nowhere
+  {
+    const MIB = 1024 * 1024, size = (recs) => recs.reduce((s, r) => s + Buffer.byteLength(JSON.stringify(r)) + 1, 0), pad = (k) => ({ type: 'system', subtype: 'informational', uuid: uid(), timestamp: ts(), content: 'x'.repeat(k) });
+    const [long, part] = message('msg_word', 2, { tools: false }), next = [part, userRec('word after'), ...message('msg_word_z', 2, { tools: false })];
+    long.message.content[0].thinking = 'y'.repeat(100 * 1024);   // the loaded part's bound (32 MiB from the end) falls inside it: the first line behind is its message's later part, line 3
+    const id = (k) => `5e0000cc-0000-4000-8000-00000000000${k}`, at = (k) => path.join(ROOT, `rollout-2026-12-22T00-00-00-${id(k)}.jsonl`), place = require(path.join(REPO, 'src/harnesses')).get('codex').store.notePlace;
+    fs.renameSync(writeT([pad(3 * MIB), userRec('word'), long, ...next, pad(32 * MIB - 50 * 1024 - size(next) - size([pad(0)]))]), at(1)); fs.linkSync(at(1), at(2));   // two names: what the reader keeps, it keeps by name
+    const ALL = require(MB.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), 'const runsIn = (r) => storeOf(r).messageRuns === true;', 'const runsIn = () => true;', 'every file looked into'), 'every-harness')).createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
+    const said = async (S, k) => { place(id(k), at(k)); const ref = { backend: 'codex', sessionId: id(k), cwd: '/tmp' }, info = await S.gapInfo(ref), page = await S.gapSlabAt(ref, at(k), 3, 7, { prefix: 'S' }); return [info.fp === at(k), info.gap && info.gap.tailStartLine, page.fromLine]; };
+    const own = await said(svc, 1), all = await said(ALL, 2), claudes = (await svc.gapSlabAt(REF, at(1), 3, 7, { prefix: 'S' })).fromLine;
+    ok(JSON.stringify(own) === '[true,3,3]' && claudes === 4, 'a file of an agent whose descriptor names no message of several records: its older pages end at the loaded part\'s own bound, and a page begins at the line it was asked from; the same lines in a claude file begin one line on', JSON.stringify({ own, claudes }));
+    ok(JSON.stringify(all) === '[true,4,4]', 'RED (every file looked into, whatever its harness says): both begin behind that line, and the loaded part, which no such rule cut, begins at it: it is drawn twice', JSON.stringify(all));
+    fs.unlinkSync(at(1)); fs.unlinkSync(at(2));
+  }
   // what the rule says of the records themselves
   const helper = { type: 'user', isMeta: true, message: { role: 'user', content: 'a note of the CLI\'s own' } }, hook = { type: 'attachment', attachment: { type: 'hook' } }, line = { type: 'response_item', payload: { type: 'message' } };
   const cut = (records, o) => JSON.stringify(SEAM.leadCut(records, o));
-  ok(cut([r0, helper, hook, t0, userRec('next'), ...message('msg_other', 1)]) === '{"k":4,"runCut":null,"held":false}' && cut([hook, userRec('next'), p0, t0, ...message('msg_other', 1)]) === '{"k":4,"runCut":null,"held":false}' && cut([line, t0, ...message('msg_other', 1)]) === '{"k":0,"runCut":null,"held":false}',
-    'records of no message before a message\'s first part go with it, a person\'s words too; another agent\'s line has no message to look for: nothing is cut');
+  ok(cut([r0, helper, hook, t0, userRec('next'), ...message('msg_other', 1)]) === '{"k":4,"runCut":null,"held":false}' && cut([hook, userRec('next'), p0, t0, ...message('msg_other', 1)]) === '{"k":4,"runCut":null,"held":false}' && [[line, line], [hook, hook], [hook, t0, ...message('msg_other', 1)]].every((l) => cut(l, { complete: false, runs: false }) === '{"k":0,"runCut":null,"held":false}'),
+    'records of no message before a message\'s first part go with it, a person\'s words too; a file whose harness names no message in it is decided at its first record, whatever the record holds');
   ok(cut([p0, c0, r0], { complete: false }) === '{"undecided":true}' && cut([hook, hook], { complete: false }) === '{"undecided":true}' && cut([hook, hook]) === '{"k":0,"runCut":null,"held":false}' && cut([x0, f1, x1, ...message('msg_other', 1)], { complete: false }) === '{"undecided":true}' && JSON.parse(cut([x0, f1, x1, ...message('msg_other', 1)])).held === true
     && [hook, userRec('next')].every((x) => cut([r0, t0, x]) === '{"k":0,"runCut":"m:msg_mid","held":false}'),
     'no part of another message met, and more of the file to read: not decided yet; a call no record answers holds its message in the loaded part; one message alone, whatever of no message stands behind it, a person\'s words too, stays there');
@@ -656,7 +726,7 @@ console.log('§12 主开发 r8097: THE ONE CUT RULE on the file — a reader wit
   const notDrift = (m) => m.noticeKind !== 'unknown-fields';
   // where a walk first parts from the whole (said on a red: the index, then two cards of each)
   const partAt = (got, want) => { let i = 0; while (i < got.length && i < want.length && got[i] === want[i]) i++; return i === got.length && i === want.length ? null : { i, got: got.slice(i, i + 2).map((x) => String(x).slice(0, 240)), whole: want.slice(i, i + 2).map((x) => String(x).slice(0, 240)) }; };
-  const NOSNAP = require(MB.write('src/adapters/codex.js', anchored(anchored(CODEX_SRC, 'const JSONL_HEAD_BYTES = 2 * 1024 * 1024;\nconst JSONL_TAIL_BYTES = 32 * 1024 * 1024;\n', `const JSONL_HEAD_BYTES = ${HEAD};\nconst JSONL_TAIL_BYTES = ${TAIL};\n`, 'small'), "  if (!stamped) { const snap = _snapUnstamped(fp, stat, offsets, totalLines, tailStartLine); tailStartLine = snap.line; runCut = snap.runCut; }   // r8097: the resident's run rule, on the file\n", '', 'd1c14f8f1: no snap'), 'no-file-snap'));
+  const NOSNAP = require(MB.write('src/adapters/codex.js', anchored(anchored(CODEX_SRC, 'const JSONL_HEAD_BYTES = 2 * 1024 * 1024;\nconst JSONL_TAIL_BYTES = 32 * 1024 * 1024;\n', `const JSONL_HEAD_BYTES = ${HEAD};\nconst JSONL_TAIL_BYTES = ${TAIL};\n`, 'small'), "  if (!stamped) { const snap = _snapUnstamped(fp, stat, offsets, totalLines, tailStartLine, runs); tailStartLine = snap.line; runCut = snap.runCut; }   // r8097: the resident's run rule, on the file\n", '', 'd1c14f8f1: no snap'), 'no-file-snap'));
   const shapes = [['A uniform runs', midRunFile(90)], ['B mixed runs, sub-agent and broken lines', shapeB()], ['C an open ask at the tail\'s top', shapeC(false)]];
   for (const [name, fp] of shapes) {
     if (!fp) { ok(false, `PLANT ${name}: the tail could not be made to begin inside a run`); continue; }
@@ -729,8 +799,9 @@ console.log('§15 主开发 r8119: an agent WITHOUT \'gap-snap\' is never asked 
   const agent = (caps) => { const a = { asked: [] }; a.hosts = { fetchTranscript: async () => null, deviceBounded: async () => ({ connect: async () => ({ info: { capabilities: caps } }), transcriptOp: async (m) => { a.asked.push(m); return m === 'gapInfo' ? { gap: null, hasFile: true } : { messages: [] }; } }) }; return a; };
   const ref = { backend: 'claude', sessionId: sid, cwd, host: 'box' };
   const mk = (TSm, a) => TSm.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: a.hosts });
-  const TSRC = read('src/transcript-service.js');
-  const TIP = require(MB.write('src/transcript-service.js', anchored(TSRC, "      if ((method === 'gapInfo' || method === 'gapSlab') && !caps.includes('gap-snap')) return undefined;\n", '', 'the tip: every agent asked the gap'), 'no-gap-word'));
+  const TSRC = read('src/transcript-service.js'), GATE = "      if (LINED_OPS.has(method) && !caps.includes('gap-parts') && runsIn(r) && !(await noCopyHere(r))) return undefined;\n";
+  const TIP = require(MB.write('src/transcript-service.js', anchored(anchored(TSRC, "      if ((method === 'gapInfo' || method === 'gapSlab') && !caps.includes('gap-snap')) return undefined;\n", '', 'the tip: every agent asked the gap'), GATE, '', 'the tip: every agent asked the gap'), 'no-gap-word'));
+  const late = SS.transcriptPathOf(sid, cwd); fs.mkdirSync(path.dirname(late), { recursive: true }); fs.copyFileSync(path.join(proj, `${sid}.jsonl`), late);   // the same copy where the reading thread, begun before this section, looks for one
   process.env.HOME = home;
   try {
     const old = agent(['transcript-op']), first = agent(['transcript-op', 'gap-snap']), neu = agent(['transcript-op', 'gap-snap', 'gap-parts']), oldTip = agent(['transcript-op']);
@@ -740,17 +811,22 @@ console.log('§15 主开发 r8119: an agent WITHOUT \'gap-snap\' is never asked 
       `an agent that does not name 'gap-snap' (the release's) is asked nothing of the gap: the hub reads its own copy (${old.asked.length} asks; ${dev(gOld.fp) ? 'the device' : 'the copy'}), whose ceiling it snaps itself — an agent that names it is asked (${neu.asked.join(',')})`);
     ok(first.asked.length === 0 && !!gFirst.fp && !dev(gFirst.fp), '…nor is one that names the word of the rule\'s first form alone (no \'gap-parts\', 主开发 r16099): it cuts a file at another line than the hub\'s loaded part, and what lay between was on neither side');
     // every ask answered from the line the machine's own loaded part begins at: its list counts its positions from there, and is the window's (drawn from the
-    // hub's copy) only under one rule. A file too large to copy: the machine's answer is the only one; another agent's file has no such lines: asked as ever
-    const asks = async (caps, { mod = { createTranscriptService }, backend = 'claude' } = {}) => { const a = agent(caps), S = mk(mod, a), rf = { ...ref, backend }; for (const f of [() => S.gapInfo(rf), () => S.page(rf, {}), () => S.turnmap(rf), () => S.searchIndexed(rf, 'seam')]) { try { await f(); } catch { } } return a.asked.join(' '); };
-    const FIRST = ['transcript-op', 'gap-snap'], ANY = require(MB.write('src/transcript-service.js', anchored(TSRC, "      if (LINED_OPS.has(method) && caps.includes('gap-snap') && !caps.includes('gap-parts') && storeOf(r).messageRuns === true && uncopied(r) !== 'unreadable') return undefined;\n", '', 'the first form asked as any'), 'no-parts-word'));
+    // hub's copy) only under one rule. Where no copy stands here (the last fetch failed, and none is kept from before) the machine's answer is the only one;
+    // another agent's file has no such lines: asked as ever
+    const asks = async (caps, { mod = { createTranscriptService }, backend = 'claude', id = sid } = {}) => { const a = agent(caps), S = mk(mod, a), rf = { ...ref, backend, sessionId: id }; for (const f of [() => S.gapInfo(rf), () => S.page(rf, {}), () => S.turnmap(rf), () => S.searchIndexed(rf, 'seam')]) { try { await f(); } catch { } } return a.asked.join(' '); };
+    const FIRST = ['transcript-op', 'gap-snap'], ANY = require(MB.write('src/transcript-service.js', anchored(TSRC, GATE, '', 'an agent of another rule asked as any'), 'no-parts-word'));
     const said = { before: await asks(['transcript-op']), first: await asks(FIRST), now: await asks([...FIRST, 'gap-parts']), codex: await asks(FIRST, { backend: 'codex' }), any: await asks(FIRST, { mod: ANY }) };
-    SS.noteHostUnanswered(sid, 'unreadable', 'box'); said.large = await asks(FIRST); SS.noteHostUnanswered(sid, null, 'box');
-    const L3 = 'page turnmap searchIndexed', L4 = `gapInfo ${L3}`;
-    ok(JSON.stringify(said) === JSON.stringify({ before: L3, first: '', now: L4, codex: L4, any: L4, large: L4 }), '…nor its list, its turn map or its list\'s search; asked for a file too large to copy, for another agent\'s file, and an agent of this rule or one before E1 as ever — RED (the first form asked as any): all four', JSON.stringify(said));
+    const L3 = 'page turnmap searchIndexed', L4 = `gapInfo ${L3}`, CAUSES = ['unreadable', 'unwritten', 'unreachable'], FAR = '5e0000aa-0000-4000-8000-0000000000c2';   // FAR: no copy of it anywhere here
+    ok(JSON.stringify(said) === JSON.stringify({ before: '', first: '', now: L4, codex: L4, any: L4 }), '…nor its list, its turn map or its list\'s search, nor is one from before that word; an agent of this rule is asked, and another agent\'s file as ever — RED (the first form asked as any): all four', JSON.stringify(said));
+    const by = async (mod) => { const out = []; for (const id of [FAR, sid]) for (const why of CAUSES) { SS.noteHostUnanswered(id, why, 'box'); try { out.push([await asks(FIRST, { id, mod }), await asks(['transcript-op'], { id, mod })].join(' / ')); } finally { SS.noteHostUnanswered(id, null, 'box'); } } return out; };
+    const gateOf = (to, tag) => require(MB.write('src/transcript-service.js', anchored(TSRC, '!(await noCopyHere(r))', to, tag), tag)), none = await by(), narrow = await by(gateOf("uncopied(r) !== 'unreadable'", 'too-large-alone')), blind = await by(gateOf('!uncopied(r)', 'copy-not-looked-for'));   // stale-pins: kept — the red copy's own text
+    const only = `${L4} / ${L3}`, not = ' / ';
+    ok(JSON.stringify(none) === JSON.stringify([only, only, only, not, not, not]), 'a file too large to copy, one whose copy could not be written here, one that could not be brought: where no copy stands the machine is asked whatever its rule, for its answer is the only one; where one stands from before, the window is drawn from it, and it is not', JSON.stringify(none));
+    ok(JSON.stringify(narrow) === JSON.stringify([only, not, not, only, not, not]) && JSON.stringify(blind) === JSON.stringify(Array(6).fill(only)), 'RED (asked of a file too large alone): the other two are refused though the machine would answer; RED (a copy from before not looked for): positions of another list than the window\'s', JSON.stringify({ narrow, blind }));
     ok(oldTip.asked.includes('gapInfo') && dev(gTip.fp), `RED (the tip 4b2e44171): the release's agent WAS asked the gap (${oldTip.asked.join(',')}) — its unsnapped ceiling met the hub's cut resident: a hole`);
     const AG = read('src/agentd/agentd.js');
     ok(/'cli-level' \/\*[^*]*\*\/, (?:'transcript-folds' \/\*[^*]*\*\/, )?'gap-snap' \/\* E1 \(主开发 r8097 \/ r8119\)[^*]*\*\/, (?:'gap-results' \/\*[^*]*\*\/, )?'gap-parts' \/\*[^*]*\*\/, 'peer-state' \/\*/.test(AG), 'the agent\'s hello names \'gap-snap\' after \'cli-level\' (the train\'s \'transcript-folds\' first, 主开发 r8126), before the run the release pins: peer-state, peer-post-wait, sent-rows, stream-offer (road (B)\'s gap-results beside it, 主开发 r10681; gap-parts behind that, r16099)');
-  } finally { process.env.HOME = HOME0; }
+  } finally { process.env.HOME = HOME0; fs.rmSync(late, { force: true }); try { fs.rmdirSync(path.dirname(late)); } catch { /* another scene's files stand there */ } }
 }
 
 console.log('§16 r8119 (4): a short read during the ceiling\'s snap answers «not read» and keeps nothing for that size');

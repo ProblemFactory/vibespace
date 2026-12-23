@@ -201,6 +201,11 @@ const wholeIn = (W, from, to) => W.cards.filter((m) => { const k = W.born.get(m.
 const bornAt = (W, k) => W.cards.filter((m) => W.born.get(m.id) === k);
 
 // ── TODAY's READER: E1's slab (src/transcript-service.js gapSlabAt, the local road — its lines pinned in §5) ──
+/** …and its question of a page that holds one message alone: did that one begin above it (the nearest record above that is a part of a message says so) */
+function beganAbove(L, line, key) {
+  for (let k = line - 1; k >= 0; k--) { let rec = null; try { rec = JSON.parse(L[k]); } catch { } const at = rec && !isSubagentMessage(rec) ? SEAM.runKeyOf(rec) : null; if (at) return at === key; }
+  return false;
+}
 function e1Slab(L, fromLine, toLine) {
   let records = [];
   for (let k = fromLine; k < toLine; k++) { const t = L[k].trim(); if (!t) continue; try { const rec = JSON.parse(t); rec.__line = k; records.push(rec); } catch { } }   // the reader's own records: each carries its line
@@ -209,6 +214,7 @@ function e1Slab(L, fromLine, toLine) {
   const lineOf = (rec, dflt) => (rec && Number.isFinite(rec.__line) ? rec.__line : dflt);
   if (fromLine > 0 && records.length) {
     const lead = SEAM.leadingRun(records);
+    if (lead.whole && !beganAbove(L, fromLine, lead.key)) Object.assign(lead, { n: 0, whole: false });
     if (lead.whole) runCut = { key: lead.key, line: fromLine };
     else if (lead.n) { records = records.slice(lead.n); from = lineOf(records[0], fromLine); }
   }
@@ -614,7 +620,10 @@ console.log('§5 the replicated slab is E1\'s own (src/transcript-service.js gap
   const lines = [
     'records = records.filter((rec) => !isSubagentMessage(rec));',
     'const lineOf = (rec, dflt) => (rec && Number.isFinite(rec.__line) ? rec.__line : dflt);',
-    'const lead = SEAM.leadingRun(records);',
+    'const lead = SEAM.leadingRun(records, { runs: runsIn(norm(ref)) });',
+    'if (lead.n && (snapEnd || lead.whole)) {',
+    'above = await beganAbove(fp, fromLine, lead.key);',
+    'if (!above) Object.assign(lead, { n: 0, whole: false });',
     'if (lead.whole) runCut = { key: lead.key, line: fromLine };',
     'else if (lead.n) { records = records.slice(lead.n); from = lineOf(records[0], fromLine); }',
     'const mm = createMessageManager(r.backend, prefix, { threadId: r.sessionId });',

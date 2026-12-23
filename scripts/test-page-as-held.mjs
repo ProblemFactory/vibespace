@@ -12,6 +12,7 @@
 //      its pages keep the range's cards (the trap: a stamp that does not say «seeded» closes them for the whole load)
 //   §5 THE WAITING ROW says where its card lies: the line of its call, or the nearest one before it; one op when it learns it
 //   §6 A PAGE THAT COULD NOT BE CHECKED (the look failed, was late, or met a line no road can judge) says so by its word, in three languages
+//   §7 A MESSAGE THE LOADED PART KEEPS (a call of it waits), over several pages above: its name is told to each of them (主开发 r16099)
 // REDS: each cure taken out of a copy by a string-exact edit and asked over the same route (`copyOf`), beside the legs it holds up.
 import { anchored } from './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
@@ -643,6 +644,25 @@ try {
     const en = (await lib('history-causes.js')).notCheckedWords('unread'), none = (await lib('history-causes.js')).notCheckedWords(undefined);
     const dicts = [await lib('i18n-zh.js'), await lib('i18n-ja.js')].map((m) => m.default || Object.values(m)[0]);
     ok(none === null && /could not be checked/.test(en) && dicts.every((d) => typeof d[en] === 'string' && d[en] && d[en] !== en) && dicts[0][en].includes('收回') && dicts[1][en].includes('取り消'), 'the word is a sentence in English, Chinese and Japanese, and no sentence where the page was checked', { en, zh: dicts[0][en], ja: dicts[1][en] });
+  }
+
+  console.log('§7 A MESSAGE THE LOADED PART KEEPS, begun two pages above');
+  {
+    const HC = await import(pathToFileURL(path.join(REPO, 'src/lib/history-causes.js')).href);
+    // lines 0-3 a talk, 4 a person's words, 5-7 part 1 with its call, 8-10 part 2 with its call, 11-13 part 3, a call that waits, part 4; the loaded part begins at line 11
+    const K = `msg_held_${nS}`, C1 = `toolu_k1_${nS}`, C2 = `toolu_k2_${nS}`, C3 = `toolu_k3_${nS}`;
+    const recs = [...older(2, 'kept'), typed('lower the boat'), said(K, 'Part 1.'), call(K, C1, 'Bash', { command: 'lower fore' }), result(C1, 'lowered'), said(K, 'Part 2.'), call(K, C2, 'Bash', { command: 'lower aft' }), result(C2, 'lowered'), said(K, 'Part 3.'), call(K, C3, 'Bash', { command: 'cast off' }), said(K, 'Part 4.')];
+    const w = world(recs, { from: 11 }); Object.assign(w.session._residentStart, { runCut: `m:${K}`, held: true, seeded: false });
+    for (const r of recs.slice(11)) feed(w, r);
+    const list = w.mm.messages, own = new Set(list.map((m) => m.id)), wordsOf = (cards) => cards.filter((m) => m.role === 'assistant').map((m) => m.content[0].text), FOUR = J(['Part 1.', 'Part 2.', 'Part 3.', 'Part 4.']);
+    ok(own.has(`${w.sid}:m:${K}`) && own.has(`${w.sid}:m:${K}.1`) && J(wordsOf(list)) === J(['Part 3.', 'Part 4.']), 'a premise: the list numbers the message from the part it begins at', [...own]);
+    /** the older pages of three lines, from the loaded part up, each laid as the window lays it */
+    const climb = async (at, door) => { let cards = list.slice(), n = 0; for (let end = 11; end > 0 && n < 12; n++) { const r = await ask(w, { ...(at ? { at: '1' } : {}), endLine: String(end), count: '3' }, { on: at, ...(door ? { door } : {}) }); if (!Array.isArray(r.messages)) return { n, refused: r }; cards = [...HC.slabCardsToDraw(r.messages, new Set(cards.map((m) => m.id))), ...cards]; end = r.fromLine < end ? r.fromLine : 0; } return { n, words: wordsOf(cards.filter((m) => m.id.includes(K))), twice: cards.length - new Set(cards.map((m) => m.id)).size }; };
+    const slab = await climb(false), byId = await climb(true);
+    const FIRST = copyOf('first-page-alone', { route: [['const cutKey = toLine > gap.tailStartLine ? null :', 'const cutKey = toLine !== gap.tailStartLine ? null :'], ["require('../transcript-service')", `require(${J(MUT.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), 'cutKey: toLine <= ceilLine ? cutKey : null', 'cutKey: toLine === ceilLine ? cutKey : null', 'told to the first page alone'), 'first-page-alone', { esm: false }))})`]] });
+    const slab1 = await climb(false, FIRST.door), byId1 = await climb(true, FIRST.door);
+    ok([slab, byId].every((x) => x.n > 1 && J(x.words) === FOUR && x.twice === 0), 'every page above it draws its parts under names the list does not hold, by the old slab and by the at road: each part stands once, in order', { slab, byId });
+    ok([slab1, byId1].every((x) => x.n > 1 && x.words && !x.words.includes('Part 1.')), 'RED (its name told to the page right above alone): the next page mints the first part under the name the list\'s third part wears, and it is left out', { slab1, byId1 });
   }
 } catch (e) { ok(false, 'the suite ran to its end', (e && e.stack) || String(e)); }
 finally { try { pool.close(); } catch { } }

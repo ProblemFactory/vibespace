@@ -665,7 +665,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   let _devWarnedAt = 0;
   const LINED_OPS = new Set(['gapInfo', 'gapSlab', 'page', 'turnmap', 'searchIndexed']);   // answered from the line the machine's own loaded part begins at
   const storeOf = (r) => { try { return harnessOf(r.backend || 'claude').store || {}; } catch { return {}; } };
+  const runsIn = (r) => storeOf(r).messageRuns === true;   // does its file hold ONE message as several records (src/history-seam.js)
   const uncopied = (r) => { try { return storeOf(r).hostUnanswered?.(r.sessionId, r.host) || null; } catch { return null; } };   // why its last copy could not be had, or null
+  /** its last copy could not be had (too large, not written here, not brought) AND none from before stands: the machine's own answer is the only one */
+  const noCopyHere = async (r) => { if (!uncopied(r)) return false; try { return !(await searchPlace(r, storeOf(r))); } catch { return false; } };
   // B-9a2e part 1: the ops whose answer draws the person's own rows carry the rows VibeSpace noted for every id the read may consult
   // that the hub can name ({id: rows}, the PURE sent-provenance module's ONE helper sentFor — {} included, so the device never reads
   // an earlier op's rows) to an agent that names 'sent-rows'; an older agent is never sent a field it does not know
@@ -698,10 +701,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       // cut rule) — an older agent is never asked what its capabilities say it cannot do: the hub takes its own road on its own copy
       // (whose unstamped ceiling it snaps itself), so the copy's resident and the first slab agree
       if ((method === 'gapInfo' || method === 'gapSlab') && !caps.includes('gap-snap')) return undefined;
-      // 主开发 r16099: 'gap-parts' = the rule as it is now. An agent of its first form cuts a file with such messages (`messageRuns`) at another line than the hub's copy, which the
-      // window is drawn from: what lay between was on neither side, and the positions of its list are not the window's. Asked only for a file
-      // too large to copy, where its answer is the only one
-      if (LINED_OPS.has(method) && caps.includes('gap-snap') && !caps.includes('gap-parts') && storeOf(r).messageRuns === true && uncopied(r) !== 'unreadable') return undefined;
+      // 主开发 r16099: 'gap-parts' = the rule as it is now. An agent without the word cuts a file with such messages (`messageRuns`) at another line than the
+      // hub's copy (its first form), or nowhere (before it), and the window is drawn from the copy: what lay between was on neither side, and the
+      // positions of its list are not the window's. Such an agent is asked only where no copy stands here (r16182): its answer is the only one
+      if (LINED_OPS.has(method) && !caps.includes('gap-parts') && runsIn(r) && !(await noCopyHere(r))) return undefined;
       if (capParams && caps.includes(capParams.cap)) { params = { ...(params || {}), ...capParams.params }; named = true; }   // r10681 law 1: never asked of an agent without the word
       const dref = { backend: r.backend, sessionId: r.sessionId, cwd: r.cwd };
       if (!SENT_OPS.has(method) || !caps.includes('sent-rows')) return await dm.transcriptOp(method, dref, params || {});
@@ -1112,11 +1115,11 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  earlier file read in its place would show the turns taken back and none of the later ones */
   async function factsAt(r, fp, ceil, always) {
     const pieces = await earlierOf(r, fp);
-    try { return await jsonlGapInfoAsync(fp, ceil, { always, ...(pieces ? { pieces } : {}) }); }
+    try { return await jsonlGapInfoAsync(fp, ceil, { always, runs: runsIn(r), ...(pieces ? { pieces } : {}) }); }
     catch (e) { throw NOT_THERE.has(e && e.code) && wentBack(r, fp) ? Object.assign(new Error('the later file of the conversation stood and is not there for its reader'), { code: 'found-not-there' }) : e; }
   }
   async function linePartsOf(ref, fp) {
-    try { const pieces = await earlierOf(norm(ref), fp); return pieces && (await jsonlGapInfoAsync(fp, null, { always: true, pieces })).parts; } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }
+    try { const pieces = await earlierOf(norm(ref), fp); return pieces && (await jsonlGapInfoAsync(fp, null, { always: true, runs: runsIn(norm(ref)), pieces })).parts; } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }
   }
   /** …as the gap's facts of the same page read them: handed on to its lines, so the mark, the count and the lines are of ONE answer, and one
    *  file that is not here costs a page one walk of the folders. null: they were read, and the conversation has one file; undefined: ask */
@@ -1185,7 +1188,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
 
   /** did the message `key`, one of whose records stands at `line`, begin ABOVE that line? The nearest record above that is a part of a message (a call's
    *  result may stand between two of them; a helper's is none of ours) says so; none within the second look: not known, so «yes», the
-   *  rule as it was. Asked of a downward read alone (gapSlabAt) */
+   *  rule as it was. Asked of a read downward, and of any page of one message alone (gapSlabAt) */
   async function beganAbove(fp, line, key) {
     for (const back of [16, 1024]) {
       const from = Math.max(0, line - back), parts = (await readJsonlLineRangeAsync(fp, from, line)).filter((rec) => !isSubagentMessage(rec) && SEAM.runKeyOf(rec));
@@ -1204,7 +1207,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *    to this very line, so records of a message begun above it come with no other page either (a page trimmed inside a message, a file
    *    that grew inside one): they are kept, under the exit's ids. A jump's page says it only when its line lay among such records; else the older page
    *    above it brings them.
-   *  - THE EXIT: a slab that holds parts of ONE message alone (read downward: of one begun above it) skips nothing; that key's cards take its first line in the discriminator
+   *  - THE EXIT: a slab that holds parts of ONE message alone, one begun above it (beganAbove), skips nothing; that key's cards take its first line in the discriminator
    *    (history-seam exitId) and `runCut` says it; `cutKey` (the stamp's own exit: the resident began inside a message) does the same
    *    to this slab's cards of that key.
    *  - CAUSES: a paired machine that did not answer, a local read that failed → a named refusal, never an empty slab. */
@@ -1273,15 +1276,17 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     }
     let records = [];
     try { records = await linesOf(ref, fp, fromLine, toLine, parts); } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }
+    // 主开发 r16182: a last line still being written reads as nothing: a page read downward to the file's end ends above it, and the next one brings it whole
+    const read = records.length ? records[records.length - 1].__line + 1 : fromLine;
     records = records.filter((rec) => !isSubagentMessage(rec));
-    let from = fromLine, to = toLine, runCut = null, going = null;
+    let from = fromLine, to = snapEnd && toLine >= totalLines && read < toLine ? read : toLine, runCut = null, going = null;
     const lineOf = (rec, dflt) => (rec && Number.isFinite(rec.__line) ? rec.__line : dflt);
     if (fromLine > 0 && records.length) {
-      const lead = SEAM.leadingRun(records);
-      if (snapEnd && lead.n) {
+      const lead = SEAM.leadingRun(records, { runs: runsIn(norm(ref)) });
+      if (lead.n && (snapEnd || lead.whole)) {
         let above; try { above = await beganAbove(fp, fromLine, lead.key); } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }
         if (!above) Object.assign(lead, { n: 0, whole: false });
-        else if (follows && !lead.whole) { going = { key: lead.key, line: fromLine }; lead.n = 0; }
+        else if (snapEnd && follows && !lead.whole) { going = { key: lead.key, line: fromLine }; lead.n = 0; }
       }
       if (lead.whole) runCut = { key: lead.key, line: fromLine };
       else if (lead.n) { records = records.slice(lead.n); from = lineOf(records[0], fromLine); }

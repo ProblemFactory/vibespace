@@ -202,7 +202,7 @@ function askWith(TSm, fp, backend, query, { lineBound = CX.LINE_BOUND, from = nu
       if (r.done) break;
     }
     const walked = cursor == null ? 0 : (whole < ent.totalLines ? ent.offsets[whole] : ent.size) - (cursor < ent.totalLines ? ent.offsets[cursor] : ent.size);   // the bytes of the lines walked
-    return { ids: hits.sort((x, y) => y.line - x.line).map((h) => h.id), notSearched, bytes, cursor, steps, walked };
+    return { ids: hits.sort((x, y) => y.line - x.line).map((h) => h.id), at: hits.map((h) => `${h.line} ${h.id}`), notSearched, bytes, cursor, steps, walked };
   } finally { fs.closeSync(fd); }
 }
 const QUERIES = [];   // every query an op was asked here: none may reach the journal (⑦)
@@ -273,6 +273,27 @@ const gotC = await ask(CX, CF.fp, 'claude', 'lantern'), gotX = await ask(CX, XF.
   const TOUCH = MUT.load(TS_REL, anchored(TS_SRC, `if (t === undefined || !(t.includes(idWord) || t.includes('"role":"assistant"'))) continue;`, `if (t === undefined || !(t.includes(idWord) || t.includes('"role":"assistant"'))) return true;`, 'a message is the records that touch'), 'touching');
   const all = askWith(TS, MF.fp, 'claude', 'beacon').ids, red = askWith(TOUCH, MF.fp, 'claude', 'beacon').ids, first = (id) => id.endsWith(':m:msg_e5c0000011');
   ok(J(all) === J(want) && !want.some(first) && red.some(first), 'RED (a message is the records that touch): the later part\'s hit wears the id of the message\'s first part, which holds none of the words', { all, red });
+}
+// 主开发 r16182: TWO TEXT PARTS OF ONE MESSAGE WITH NOTHING BUT A PERSON's WORDS OR A CALL's RESULT BETWEEN THEM: the whole closes the first one's card there, and the
+// second is a card of its own; with no such record between, it is written into the first
+{
+  const K = 'msg_e5c0000012', two = (name, fill) => { const M = maker(); M.person('what of the harbour?'); fill(M); M.person('thanks'); return written(name, M.recs); };
+  const said = (M, line, words) => { M.said(K, text(line)); words(M); M.said(K, text('a spring tide tonight')); }, ls = (M) => M.said(K, call('toolu_e5c0000021', 'ls tides'));
+  const TWO = [['a person\'s words', '.1', two('c-two-words.jsonl', (M) => said(M, 'the tide is out', () => M.person('and this evening?')))], ['a call\'s result', '.1', two('c-two-result.jsonl', (M) => { ls(M); said(M, 'the tide table comes', () => M.result('toolu_e5c0000021', 'april.txt')); })],
+    ['nothing', '', two('c-two-touching.jsonl', (M) => said(M, 'the tide is out', () => { }))]];
+  QUERIES.push('spring tide', 'tide');
+  const cards = (F, q) => HP.withInputs({ sent: [], hideEmptyHooks: true }, () => { const mm = createMessageManager('claude', PREFIX, { threadId: SID }); mm.convertHistory(recordsOf(F.L)); return mm.search(q).map((x) => mm.messages.find((m) => m.id === x.id)).reverse().map((m) => `${m.srcLine} ${m.id}`); });
+  const at = (r) => r.hits.map((h) => `${h.line} ${h.id}`), OPEN = MUT.load(TS_REL, anchored(TS_SRC, '          feed(b, r);\n', '', 'what stands between two parts not read'), 'left-open'), out = [];
+  for (const [between, n, F] of TWO) { const one = await ask(CX, F.fp, 'claude', 'spring tide'), both = await ask(CX, F.fp, 'claude', 'tide'); out.push({ between, n, one: at(one), wantOne: cards(F, 'spring tide'), both: at(both), wantBoth: cards(F, 'tide'), red: askWith(OPEN, F.fp, 'claude', 'spring tide').at, line: F.L.findIndex((l) => l.includes('spring tide')) }); }
+  ok(out.every((x) => x.one.length === 1 && x.one[0].endsWith(`:m:${K}${x.n}`) && J(x.one) === J(x.wantOne) && J(x.both) === J(x.wantBoth)) && out.slice(0, 2).every((x) => x.one[0].startsWith(`${x.line} `) && x.both.length === 2),
+    'a hit in a message\'s second text part names that part\'s own card and its line, as the whole conversation has them, where a person\'s words or a call\'s result stand between the two; with nothing between, the one card both are written into', out);
+  ok(out.slice(0, 2).every((x) => x.red.length === 1 && x.red[0] === `${x.line - 2} ${PREFIX}:m:${K}`), 'RED (what stands between them not read): the hit names the first part\'s card, at the first part\'s line, and the press lands there', out.map((x) => x.red));
+  // THE BOUND: how much that is no part of any message may stand between two parts (4 MiB; here 2 KiB in a copy). Past it the message is taken to begin behind it: the
+  // hit wears the first part's name, and its own line
+  const FARF = (k) => two(`c-two-far-${k}.jsonl`, (M) => { ls(M); said(M, 'the tide table comes', () => M.result('toolu_e5c0000021', 'x'.repeat(k))); }), NEARB = MUT.load(TS_REL, anchored(TS_SRC, 'const RUN_GAP_BYTES = 4 * MiB;', 'const RUN_GAP_BYTES = 2048;', 'the bound, small'), 'small-gap');
+  const [within, past] = [512, 4096].map((k) => { const F = FARF(k); return { line: F.L.findIndex((l) => l.includes('spring tide')), small: askWith(NEARB, F.fp, 'claude', 'spring tide').at, real: askWith(TS, F.fp, 'claude', 'spring tide').at }; });
+  const own = (x, n) => J([`${x.line} ${PREFIX}:m:${K}${n}`]);
+  ok(J(within.small) === own(within, '.1') && J(past.small) === own(past, '') && J(past.real) === own(past, '.1'), 'more than the bound between two parts: the hit is still found, at its own line, under the name of the message\'s first part; within it, under its own', { within, past });
 }
 
 console.log('§② ESCAPED WORDS: a quote and a backslash in a tool\'s output and inside a tool\'s input, found on both roads');
@@ -645,7 +666,7 @@ const OLD = {};
   const listAns = { searchIndexed: { matches: [{ index: 4, id: 'gap:u:' + UK, type: 'user', preview: 'lantern' }, { index: 9, id: 'gap:m:msg_e5d0000201', type: 'assistant', preview: 'lantern' }], total: 10 } };
   OLD.file = await TSV.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => ({}), hosts: hostsOf(['transcript-op', 'gap-snap', 'gap-parts'], fileAns) })
     .searchPage({ backend: 'claude', sessionId: CSID, cwd: CWD, host: 'paired-a', memo: {} }, '\u0000device:paired-a', QK, { gap: { totalLines: 40 } });
-  OLD.list = await TSV.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => ({}), hosts: hostsOf(['transcript-op'], listAns) })
+  OLD.list = await TSV.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => ({}), hosts: hostsOf(['transcript-op', 'gap-snap', 'gap-parts'], listAns) })
     .searchPage({ backend: 'claude', sessionId: CSID, cwd: CWD, host: 'paired-b', memo: {} }, path.join(HOME, 'a-hub-copy.jsonl'), QK, {});
   const f = OLD.file, l = OLD.list;
   ok(f.oldWay === true && f.oldRoad === 'file' && J(f.hits.map((x) => x.line)) === J([9, 3]) && f.hits[1].id === 'gap:u:' + UK && J(f.notSearched) === J([{ from: 10, to: 40, why: 'old-way-cap' }]) && f.more === false

@@ -1774,7 +1774,7 @@ async function poolRead(op, payload, opts) {
   poolAnswered(fp, op);
   return out;
 }
-async function jsonlGapInfoAsync(fp, ceil = null, { always = false, pieces = null } = {}) { return poolRead('gapInfo', { fp, ...(ceil ? { ceil } : {}), ...(always ? { always: true } : {}), ...(pieces ? { pieces } : {}), ...tailWord(fp) }); }   // E1: the stamp rides the op; E8 (b): the bound too (the worker has no settings)
+async function jsonlGapInfoAsync(fp, ceil = null, { always = false, pieces = null, runs = true } = {}) { return poolRead('gapInfo', { fp, ...(runs ? {} : { runs: false }), ...(ceil ? { ceil } : {}), ...(always ? { always: true } : {}), ...(pieces ? { pieces } : {}), ...tailWord(fp) }); }   // E1: the stamp rides the op; E8 (b): the bound too (the worker has no settings)
 async function readJsonlLineRangeAsync(fp, startLine, endLine) { return poolRead('lineRange', { fp, startLine, endLine }); }
 async function scanJsonlUserTurnsAsync(fp, backend, sent = null) { return poolRead('userTurns', { fp, backend, sent }); }
 /** readJsonlTail's FULL read in the worker (the async warm's cold path, chunk
@@ -2274,7 +2274,7 @@ const transcriptReadsInPlace = () => !!(_transcriptPoolGet() || {}).inPlace;
 // leadCut); this ceiling moves past those same records, read FORWARD from the line (a window doubled until the rule decides; the
 // exit and a held call read to the end), so the first older slab ends where that resident starts. Memoised by file, size and line.
 const _snapMemo = new Map();   // plain path → { ino, size, line, at: { line, runCut } } (bounded)
-function _snapUnstamped(fp, stat, offsets, totalLines, line) {
+function _snapUnstamped(fp, stat, offsets, totalLines, line, runs = true) {
   if (line >= totalLines) return { line, runCut: null };
   const hit = _snapMemo.get(fp);
   if (hit && hit.ino === stat.ino && hit.size === stat.size && hit.line === line) return hit.at;
@@ -2294,7 +2294,7 @@ function _snapUnstamped(fp, stat, offsets, totalLines, line) {
       const complete = from + buf.length >= stat.size;
       const records = got.records.slice();
       if (complete && got.partial !== undefined) records.push(got.partial);   // the tail read keeps the unfinished line too
-      const cut = SEAM.leadCut(records, { complete });
+      const cut = SEAM.leadCut(records, { complete, runs });
       if (!cut.undecided) {
         if (cut.k) { const byte = cut.k < got.starts.length ? got.starts[cut.k] : got.end; let l = line; while (l < totalLines && offsets[l] < byte) l++; at = { line: l, runCut: null }; }
         else at = { line, runCut: cut.runCut };
@@ -2338,8 +2338,8 @@ function piecedGapInfo(fp, { files = [], before = null, refused = null }, opts) 
   return { headEndLine: 0, tailStartLine: start, totalLines, gapRecords: start, ceiling: 'current', ...(start === 0 ? { whole: true } : {}), fid, parts: said };
 }
 
-function jsonlGapInfo(fp, ceil = null, { always = false, tail, tailIno, pieces = null } = {}) {   // E7 step one (主开发 r9141): `always` — a history-at ask: an answer for EVERY file
-  if (pieces) return piecedGapInfo(fp, pieces, { always, tail, tailIno });
+function jsonlGapInfo(fp, ceil = null, { always = false, tail, tailIno, pieces = null, runs = true } = {}) {   // E7 step one (主开发 r9141): `always` — a history-at ask: an answer for EVERY file
+  if (pieces) return piecedGapInfo(fp, pieces, { always, tail, tailIno, runs });
   const fp0 = fp;
   fp = plainJsonlPath(fp);
   const stat = fs.statSync(fp);
@@ -2363,7 +2363,7 @@ function jsonlGapInfo(fp, ceil = null, { always = false, tail, tailIno, pieces =
   if (stamped) { tailStartLine = 0; while (tailStartLine < totalLines && offsets[tailStartLine] < ceil.byte) tailStartLine++; }
   else while (tailStartLine < totalLines && offsets[tailStartLine] <= tailStartByte) tailStartLine++;
   let runCut = null;
-  if (!stamped) { const snap = _snapUnstamped(fp, stat, offsets, totalLines, tailStartLine); tailStartLine = snap.line; runCut = snap.runCut; }   // r8097: the resident's run rule, on the file
+  if (!stamped) { const snap = _snapUnstamped(fp, stat, offsets, totalLines, tailStartLine, runs); tailStartLine = snap.line; runCut = snap.runCut; }   // r8097: the resident's run rule, on the file
   return { headEndLine: Math.min(headEndLine, tailStartLine), tailStartLine, totalLines, gapRecords: Math.max(0, tailStartLine - Math.min(headEndLine, tailStartLine)), ceiling: stamped ? 'stamp' : 'current', ...(runCut ? { runCut } : {}), fid };
 }
 

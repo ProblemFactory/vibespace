@@ -199,8 +199,19 @@ function searchStep({ backend = 'claude', q = {}, ent, whole, lineBound, read, n
       return false;
     };
     why = HP.withInputs(inputs, () => {
-      const lines = [...ctx.keys()].sort((x, y) => x - y);
-      for (const j of lines) if (j < L) feed(j, ctx.get(j));
+      const lines = [...ctx.keys()].sort((x, y) => x - y), upTo = lines.filter((j) => j <= L);
+      for (const [i, j] of upTo.entries()) {
+        // 主开发 r16182: a text part writes INTO its message's open text card; what the whole reads between the two (a person's words, a call's
+        // result) closes that card: fed here too, until it is closed
+        const key = SEAM.runKeyOf(ctx.get(j));
+        if (key && i && SEAM.runKeyOf(ctx.get(upTo[i - 1])) === key) for (let b = upTo[i - 1] + 1; b < j && (mm._lastPlaced() || {}).status === 'streaming'; b++) {
+          const n = lenOf(b), r = n > lineBound ? notRead && notRead(b, n) : recordOf(ctxText(b));
+          if (!r || isSub(r)) continue;
+          if (n <= lineBound && !keep(b, r)) return 'held-bound';
+          feed(b, r);
+        }
+        if (j < L) feed(j, ctx.get(j));
+      }
       const was = new Map(mm.messages.map((m) => [m.id, textOf(m)]));
       feed(L, ctx.get(L));
       touched = new Set(mm.messages.filter((m) => !was.has(m.id) || was.get(m.id) !== textOf(m)).map((m) => m.id));

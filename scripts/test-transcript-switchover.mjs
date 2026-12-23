@@ -17,7 +17,7 @@ const mkSvc = (opts) => createTranscriptService({
 });
 const deviceHosts = (behavior) => ({
   deviceBounded: async () => ({
-    connect: async () => ({ info: { capabilities: behavior.caps ?? ['transcript-op'] } }),
+    connect: async () => ({ info: { capabilities: behavior.caps ?? ['transcript-op', 'gap-snap', 'gap-parts'] } }),
     transcriptOp: async (m, ref, p) => {
       calls.push(m); if (behavior.throw) throw new Error('link down');
       // method-shaped replies, exactly as the daemon composes them
@@ -98,6 +98,8 @@ const deviceHosts = (behavior) => ({
   calls.length = 0;
   const svc = mkSvc({ hosts: deviceHosts({ caps: ['transcript-op'] }) });
   const gi = await svc.gapInfo({ backend: 'claude', sessionId: 's1', cwd: '/w', host: 'host-a' });
+  try { await svc.page({ backend: 'claude', sessionId: 's1', cwd: '/w', host: 'host-a' }, {}); } catch { }   // no copy stands in this suite: what the hub's own road answers is not asked here
+  ok(!calls.includes('page'), 'nor a page of its list, whose positions are not the window\'s (r16182)');
   ok(!calls.includes('gapInfo') && !(typeof gi.fp === 'string' && gi.fp.startsWith('\u0000device:')), 'an agent older than E1 (no gap-snap) is never asked the gap\'s info: the family stays on the hub\'s own copy (r8119)');
 }
 // 7. no device → the whole family stays on the local file path

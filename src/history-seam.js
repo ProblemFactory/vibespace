@@ -18,16 +18,18 @@ function runKeyOf(rec) {
 
 /** THE MESSAGE THE RECORDS BEGIN IN, or may: `n` = the records up to its LAST part among them. It goes on over records that are no part of any
  *  message (a call's result, a hook's, a notice, a person's words: each was seen between two parts of one, 主开发 r16150), up to a part of another
- *  one; records of that kind before its first part are inside it too. A line of another agent (`payload`) has no message to look for.
+ *  one; records of that kind before its first part are inside it too. `runs` false = a file whose records name no message (the harness's own word,
+ *  store.messageRuns): there is none to look for, and it is decided at once.
  *  `open` = no part of another message was met: it may go on past the records read. `whole` = open, with a part among them: the records are that
  *  message alone, as far as it is written (the named exit: nothing is skipped, or a part still to come would be numbered as its first; the
  *  caller says it). */
-function leadingRun(records) {
+function leadingRun(records, { runs = true } = {}) {
   const list = Array.isArray(records) ? records : [];
   let n = 0, key = null, i = 0;
+  if (!runs) return { n, key, whole: false, open: false };
   for (; i < list.length; i++) {
     const k = runKeyOf(list[i]);
-    if (k ? key && k !== key : !key && list[i]?.payload) break;
+    if (k && key && k !== key) break;
     if (k) { key = k; n = i + 1; }
   }
   const open = i === list.length;
@@ -72,9 +74,9 @@ function toolResultIdsOf(rec) {
  *  nothing is cut and `runCut` names the key (the slab below mints that key's cards apart). `complete` = the records reach the
  *  file's end; with false the answer may be `undecided` (the run, or a call's result, may lie past what was read).
  *  → { k, runCut, held } | { undecided: true } */
-function leadCut(records, { complete = true } = {}) {
+function leadCut(records, { complete = true, runs = true } = {}) {
   const list = Array.isArray(records) ? records : [];
-  const lead = leadingRun(list);
+  const lead = leadingRun(list, { runs });
   if (lead.open && !complete) return { undecided: true };
   if (!lead.n) return { k: 0, runCut: null, held: false };
   if (lead.whole) return { k: 0, runCut: lead.key, held: false };

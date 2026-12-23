@@ -93,6 +93,7 @@ export function installChatSeek(ChatView) {
     async _loadLaterGap() {
       const _t0 = performance.now();
     let past = false;   // the next lines are asked at once when this ask is over
+    const atEnd = () => { const l = this._messageList; return l.scrollHeight - l.scrollTop - l.clientHeight < 300; };   // …of a reader who still stands there
     this._gapDownLoading = true;
     try {
       const base = this._gapQueryBase();
@@ -103,7 +104,7 @@ export function installChatSeek(ChatView) {
       if (this._disposed || !this._teleported) return;
       if (!this._askStill(rec)) { this._trace?.('gapDown:stale', {}); return; }   // r10016 (a): a redraw / jump / forget crossed the wait — nothing written
       if (this._gapCursorDown !== asked) {   // the pane's end was dropped meanwhile (_trimGapDom): these lines are not the next ones any more; a reader back at the end is given those that are
-        const l = this._messageList; past = l.scrollHeight - l.scrollTop - l.clientHeight < 300;
+        past = atEnd();
         this._trace?.('gapDown:trimmed', { asked, cursor: this._gapCursorDown }); return;
       }
       if (!r.ok) {
@@ -124,12 +125,13 @@ export function installChatSeek(ChatView) {
       const msgs = data?.messages || [];
       if (Number.isFinite(data?.totalLines) && this._gapBounds) this._gapBounds.totalLines = data.totalLines;
       if (!msgs.length && this._atRoadEnded && data && data.gap === null) { this._gapDownIdleUntil = Infinity; this._trace?.('gapDown:ended', {}); this._atEndedRow(); return; }   // 主开发 r10462 (1)
+      if (this._gapDownSaid) { this._gapDownSaid.remove(); this._gapDownSaid = null; }   // what was said of the file's end: its lines are asked again, and this answer speaks for them
       if (!msgs.length) {
-        // 主开发 r16099: lines that draw no card (a helper's records, written among an older file's own) are not the file's end: past them, and on
-        past = data?.toLine > this._gapCursorDown;
-        if (past) this._sayNotChecked?.(data, null, 'below', true);   // 主开发 r16333: the hub's own cards of those lines, where it could not place them
-        if (past) this._gapCursorDown = data.toLine;
-        if (!past || data.toLine >= data.totalLines) this._gapDownIdleUntil = Date.now() + 3000; // reached file end (for now)
+        // 主开发 r16099: lines that draw no card (a helper's records, written among an older file's own) are not the file's end: past them, and on. At
+        // the file's end the cursor stays (r16182): its last line may be half written, which reads as nothing, and is whole at the next ask
+        const said = data?.toLine > this._gapCursorDown ? this._sayNotChecked?.(data, null, 'below', true) : null;   // 主开发 r16333: the hub's own cards of those lines, where it could not place them
+        if (data?.toLine > this._gapCursorDown && data.toLine < data.totalLines) { this._gapCursorDown = data.toLine; past = atEnd(); }
+        else { this._gapDownIdleUntil = Date.now() + 3000; this._gapDownSaid = said; } // reached file end (for now)
         this._trace?.('gapDown:end', { cursor: this._gapCursorDown }); return;
       }
       const appended = [], held = new Set([...this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')].map((g) => g.dataset.gapId));
