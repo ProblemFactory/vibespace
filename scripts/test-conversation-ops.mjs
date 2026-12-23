@@ -422,7 +422,7 @@ console.log('⑥ THE WIRED AUTOMATION VERBS (automationVerbs — the engine\'s `
   // the real endConversation; the machine's answer, the For-you store and the archived list stand in, and what they hold outlives a hub (`st`)
   {
     const CO = 'src/server/conversation-ops.js', KEY = 'claude:aa11', LIST_FULL = 'the list was not taken';
-    const copyOf = (tag, edits) => { const f = path.join(scratch('convops-order-' + tag), 'conversation-ops.js'); let t = read(CO); for (const [from, to] of edits) t = editAnchor(t, from, to, CO);
+    const copyOf = (tag, edits) => { const dir = scratch('convops-order-' + tag); fs.mkdirSync(dir, { recursive: true }); const f = path.join(dir, 'conversation-ops.js'); let t = read(CO); for (const [from, to] of edits) t = editAnchor(t, from, to, CO);
       fs.writeFileSync(f, t.replace(/require\('(\.\.?\/[^']+)'\)/g, (m, p) => `require(${JSON.stringify(path.join(ROOT, 'src/server', p))})`)); return require(f); };
     const store = (o = {}) => ({ asks: [], cards: [], archived: [], log: [], unread: false, listUnread: false, stuck: false, full: false, slow: false, owed: false, ended: false, ...o });
     /** a hub over that store; `atEnd(st, its live rows)` runs while the machine is asked and says what the machine answered (nothing: the end is done) */

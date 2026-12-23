@@ -187,8 +187,18 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
     const listNow = async () => { const snap = await listFacts.list(); return Array.isArray(snap && snap.conversations) ? snap.conversations : []; };
     let now = await listNow();
     /** The row as it is NOW (row B-ce17): the list is read once and an earlier row's end may take half a minute, so a live one is read again from
-     *  memory (no pass) — what began in it since is met. One that is in memory no more stays as listed: the end itself answers «it had ended», with its doubt */
-    const nowOf = (key) => { const r = now.find((x) => x && x.key && x.key === key) || null, l = r && r.state !== 'ended' && typeof listFacts.rowOf === 'function' ? listFacts.rowOf(r.id) : null; return l && l.key === key ? l : r; };
+     *  memory (no pass; what only the pass measures stays as listed) — what began in it since is met. Where its window is gone or holds another
+     *  conversation by now, the list is asked anew: it runs in another window, or it has ended — never the end of what that window holds now */
+    const nowOf = async (key) => {
+      for (let n = 0; ; n++) {
+        const r = now.find((x) => x && x.key && x.key === key) || null;
+        if (!r || r.state === 'ended' || typeof listFacts.rowOf !== 'function') return r;
+        const l = listFacts.rowOf(r.id);
+        if (l && l.key === key) return { ...l, memBytes: r.memBytes, idleSince: l.idleSince || r.idleSince };
+        if (n === 2) return { ...r, state: 'ended' };   // the first list may come of a pass begun before; the second does not
+        try { now = await listNow(); } catch { }
+      }
+    };
     const ticks = Array.isArray(wakeTicks) ? wakeTicks : [];
     const proposer = (it.action && it.action.proposer) || it.sessionKey;
     const out = { terminated: [], kept: [], changed: [], failed: [], ended: [], granted: [], withdrawn: [], notBack: [], refused: [], keptRows: [] };
@@ -198,20 +208,20 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
     /** AN ENDED ROW'S TICKS are the person's word too, whoever ended it — another card's press, a panel, itself (row B-ce17): stored like those of a
      *  row this press ends. One that was not stored is said by name: nothing is left on the card to press again */
     const ticksOfEnded = async (key) => {
-      const h = jobsHeld(), mine = h ? ticks.filter((x) => x && typeof x.id === 'string') : ticksOf(key), landed = new Set(); let no = h ? 'jobs_unread' : null;
+      const h = jobsHeld(), mine = h ? ticks.filter((x) => x && typeof x.id === 'string') : ticksOf(key), landed = new Set(), code = new Map(); let no = h ? 'jobs_unread' : null;
       if (!h && mine.length) {
         if (typeof storeWakeTicks !== 'function') no = 'jobs_not_wired';
-        else try { await storeWakeTicks(mine, personBy(by)); } catch (e) { no = 'ticks_not_stored'; for (const r of (e && e.rows) || []) if (r && r.ok) landed.add(r.id); }
+        else try { await storeWakeTicks(mine, personBy(by)); } catch (e) { no = 'ticks_not_stored'; for (const r of (e && e.rows) || []) if (r && r.ok) landed.add(r.id); else if (r && r.code) code.set(r.id, String(r.code)); }
       }
       for (const x of mine) {
         if (!no || landed.has(x.id)) (x.grant === true ? out.granted : out.withdrawn).push({ id: x.id, name: x.id });
-        else if (!out.refused.some((r) => r.id === x.id)) out.refused.push({ id: x.id, name: x.id, refused: no });
+        else if (!out.refused.some((r) => r.id === x.id)) out.refused.push({ id: x.id, name: x.id, refused: code.get(x.id) || no });
       }
     };
     for (const d of rows) {
       const turn = pick.has(d.key) ? await turnAt(d.key) : null; try {   // (its `finally` stands at this row's end)
       if (turn && turn.waited) { try { now = await listNow(); } catch { } }   // …not readable just now: the end itself says «not found» of one that went
-      const nowRow = nowOf(d.key);
+      const nowRow = await nowOf(d.key);
       if (!pick.has(d.key)) { if (nowRow && nowRow.state !== 'ended') { out.kept.push(d); out.keptRows.push(endMark(d)); } else out.ended.push(d); continue; }
       const pv = EP.pressVerdict(d, nowRow);
       if (pv.verdict === 'ended' || pv.verdict === 'gone') { out.ended.push(d); await ticksOfEnded(d.key); continue; }
@@ -240,6 +250,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
       for (const x of mine) (x.grant ? out.granted : out.withdrawn).push({ id: x.id, name: x.id });
       } finally { if (turn) turn.over(); }
     }
+    out.refused = out.refused.filter((r) => ![...out.granted, ...out.withdrawn].some((x) => x.id === r.id));   // a jobs file that was read again by a later row of this press
     let open = still.length > 0;
     if (open) { try { userTodos.setCard(it.id, { ...card, rows: still }); } catch { } }
     else open = !close(it.id, ANSWERED, decidedNow(card, out.keptRows));
