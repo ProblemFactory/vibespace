@@ -3582,7 +3582,7 @@ function create(engineCtx) {
     const n = got.completed.length;
     if (!n) return { completed: [], skipped: owed.skipped };
     log.log(`[channels] ${owed.why ? `a Task Group's delete: ${n} part${n === 1 ? '' : 's'} of the channel index followed the grants record` : `boot: completed ${n} part${n === 1 ? '' : 's'} of the Access dialog's acts the stop cut short (on disk in the grants record, not yet in the channel index)`}: ${got.completed.slice(0, 8).join(' · ')}${n > 8 ? ` · and ${n - 8} more` : ''}`);
-    try { store.audit({ kind: 'watch', op: 'complete', parts: got.completed.slice(0, 50), at: now(), by: owed.why ? 'user' : 'boot', ...(owed.why ? { why: owed.why } : {}) }); } catch {}
+    store.auditLater({ kind: 'watch', op: 'complete', parts: got.completed.slice(0, 50), at: now(), by: owed.why ? 'user' : 'boot', ...(owed.why ? { why: owed.why } : {}) });
     notify([], { full: true });
     return { completed: got.completed, skipped: owed.skipped };
   }
