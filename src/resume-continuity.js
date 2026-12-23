@@ -218,7 +218,7 @@ function keptRunValues(meta, { id = '', at = 0 } = {}) {
   if (!meta.webuiSessionId) return no('its record does not say which run it is of');
   if (meta.webuiSessionId !== id) return no('the record kept is another run\'s');
   const made = Number(meta.createdAt) || 0, minted = Number((/^sess-\d+-(\d+)$/.exec(id) || [])[1]) || 0;
-  if (!made || (at ? made !== at : !minted || made < minted)) return no('the record kept has another start');
+  if (at ? made !== at : !minted || made < minted) return no('the record kept has another start');
   if (!('permissionMode' in meta)) return no('its record does not say what it ran with');   // (an older one, or of a run whose own record could not be read)
   return { run: runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _permissionMode: meta.permissionMode, _effort: meta.effort, _effortOrigin: meta.effortOrigin,
     _accountId: meta.accountId, name: meta.name, _nameExplicit: meta.nameExplicit === true, _savedAtStart: meta.savedAtStart, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey }) };
@@ -239,7 +239,7 @@ function keptRunFacts(s) {
  *                        still runs; whether it has accounts at all; whether this conversation lives in one account's own store (no saved
  *                        account decides there); whether an account can start one now (asked of a picked one alone, for a restart nobody pressed, with the model that start is held to: '' = none); whether an account can be commanded with a model; whether a key opened that run or its conversation, asked where the run's note does not say (null: that cannot be read)
  * @returns null (no restart) | {data: the fields to lay over the create, effortOrigin (the run's effort was laid, else null), nameExplicit,
- *                        from: {knob → 'stated'|'picked'|'run'|'stands-in'|'saved'|'strictest'|'none'}, byKey: a key's run goes on (null: not known), putOff: the picked account that could not start it, or ''}
+ *                        from: {knob → 'stated'|'picked'|'run'|'stands-in'|'saved'|'strictest'|'none'}, byKey: a key's run goes on (null: not known), loginSaid: the account is this machine's own login, laid by this rule and stated by nobody, putOff: the picked account that could not start it, or ''}
  */
 function restartCarry(data, run, { strictest = '', accounts = false, bound = false, canStart = null, serves = null, keyOpened = null } = {}) {
   const ask = data && data.restartOf;
@@ -267,7 +267,10 @@ function restartCarry(data, run, { strictest = '', accounts = false, bound = fal
   // the model a start there is HELD to (a locked one; the conversation's own on a move back): an account that does not serve it cannot start this
   const goes = !picked ? data.model : pools && pools.account !== now.account ? pools.saved : newest(now.account), held = (data.modelLock || ask.modelKept === true) && typeof goes === 'string' ? goes : '';
   const standsIn = ask.alone === true && accounts && !bound && picked && typeof canStart === 'function' && !canStart(now.account, held);   // r15131: nobody pressed, and the picked account cannot start
-  if (states.has('account')) { from.account = 'stated'; if (ask.alone === true && accounts && !bound && !data.accountId) out.accountId = 'subscription'; }   // (nobody pressed, and no account named: this machine's own login, SAID; r16359: a delivery's gate judged that one)
+  // nobody pressed, and no account is named: this machine's own login, SAID (r16359: a delivery's gate judged that one). r16410: a mark says that it is this rule's word and no person's
+  // (a look for a process that still runs there is not switched off by it), and a pick saved since the gate read is put off, not lost: the next restart lands on it
+  const loginSaid = states.has('account') && ask.alone === true && accounts && !bound && !data.accountId;
+  if (states.has('account')) { from.account = 'stated'; if (loginSaid) out.accountId = 'subscription'; if (loginSaid && now && now.account) out.savedPicks = { ...now, account: then ? then.account : '' }; }
   else if (r && accounts && (bound || standsIn || !moved('account'))) { out.accountId = r.accountId || 'subscription'; from.account = standsIn ? 'stands-in' : 'run'; }   // no account = this machine's own login, SAID (silence means the instance's default account)
   else if (accounts && picked && !standsIn) { out.accountId = now.account; from.account = r ? 'picked' : 'saved'; }   // …over the account a restart nobody pressed names (the pool's own)
   else from.account = standsIn ? 'stands-in' : data.accountId ? 'saved' : 'none';
@@ -282,7 +285,7 @@ function restartCarry(data, run, { strictest = '', accounts = false, bound = fal
   else from.name = 'none';
   const noted = r && typeof r.byKey === 'boolean' ? r.byKey : null, asked = noted === null && typeof keyOpened === 'function' ? keyOpened() : null, byKey = noted !== null ? noted : typeof asked === 'boolean' ? asked : null;
   if (data.extraArgs && byKey !== false) { out.extraArgs = undefined; from.args = byKey ? 'key' : 'not-known'; }
-  return { data: out, effortOrigin, nameExplicit, from, byKey, putOff: from.account === 'stands-in' ? now.account : '' };
+  return { data: out, effortOrigin, nameExplicit, from, byKey, loginSaid, putOff: from.account === 'stands-in' ? now.account : '' };
 }
 
 /** One line for the spawn log: which of the restart's values are the run's (the name itself is never said). `known` = where the run's values came from, where that is not this

@@ -405,14 +405,14 @@ console.log('— ⑤ B-460d\'s remainder: a PAIRED machine\'s conversation start
   const DL = require(path.join(REPO, 'src/spawn/dial.js')), dlDir = scratchDir('sline-dial');
   const helloDm = { helloInfo: () => ({ nicePath: '/usr/bin/nice', platform: 'linux' }) };
   let dn = 0;
-  const drive5 = async (mode, { hosts, data = {}, setting } = {}) => {
+  const drive5 = async (mode, { hosts, data = {}, setting, DLm = DL } = {}) => {
     const sent = [], session = {}, id = `d5-${mode}-${++dn}`;
     const ctx = { hosts, path, fs, os, AGENT_BIN_DIR: '/x/bin', EDITOR_CMD: '/x/code', PORT: 3999, ownerWriteRefusal: () => null, cliConfigPlanB64: () => '', serverSetting: setting || (() => undefined),
       ensureDir: (d) => fs.mkdirSync(d, { recursive: true }), NODE_CMD: '/n/node', agentdRemote: { lockedWhy: () => null, agentdDir: dlDir, attachBundle: '/a/attach.js' }, dialBridge: { ensure: async () => 41234 } };
     const c = { ctx, execFileAsync: async () => ({ stdout: '' }), ws: { send: (m) => sent.push(m) }, data: { reqId: 1, ...data }, id, backend: 'claude', SP: {}, sessionMode: mode, session, cwd: '/home/u/p',
       spawnAccount: null, integrationOn: false, spawnBrowserPre: '', needsClaudeLoginHelper: false, sweepOpts: () => ({}), h: { id: 'dial-d5', name: 'd5', deviceId: 'd5', transport: 'dial' },
       shq: (x) => `'${String(x).split("'").join(`'\\''`)}'`, rcmd: 'claude', rargs: [], spawnCmd: 'claude', spawnArgs: [], spawnEnvPairs: [], spawnCwd: '/home/u/p' };
-    const ans = await DL[mode](c);
+    const ans = await DLm[mode](c);
     let cfg = null; try { cfg = JSON.parse(fs.readFileSync(path.join(dlDir, 'session-' + id + '.json'), 'utf8')); } catch { }
     return { ans, cfg, session, sent };
   };
@@ -448,6 +448,7 @@ console.log('— ⑤ B-460d\'s remainder: a PAIRED machine\'s conversation start
     'THE CREATE (the real ws-create, a dial host): the fact the ladder sets survives to the meta write ({by: 5}); an ADOPTED start keeps the fact its meta held ({by: 5}) and, holding none, claims nothing (no cpuNice)',
     { low: [xLow.session && xLow.session._cpuNice, metaFact(xLow), sentOf(xLow)], kept: [xKept.session && xKept.session._cpuNice, metaFact(xKept), sentOf(xKept)], none: [xNone.session && xNone.session._cpuNice, metaFact(xNone), sentOf(xNone)] });
   ok(!!xRel && !xRel.error && gateOf(xRel.session) && metaFact(xRel)?.why === 'remote', 'RED CONTROL: a ws-create whose line drops the ladder\'s fact writes «set by its own machine» for that lowered start — the leg above is red on it', xRel && (xRel.error || { fact: metaFact(xRel), sent: sentOf(xRel) }));
+  await looksFirst('src/spawn/dial.js', (hosts, data, DLm) => drive5('chat', { hosts: { ...upH, ...hosts }, data, DLm }), (src, tag) => MD.load('src/spawn/dial.js', src, tag));
   const C = await import(path.join(REPO, 'scripts/spawn-env-census.mjs'));
   const FILES = C.filesOf(REPO), rdp = (patch) => (f) => (f in patch ? patch[f] : (() => { try { return read(f); } catch { return ''; } })());
   const cutPty = C.priorityJudge(rdp({ 'src/spawn/dial.js': DIAL.replace("pty: { ...withPriority({ cmd: 'sh', args: ['-lc', shellCmd] }, devPri.priority), cwd,", "pty: { cmd: 'sh', args: ['-lc', shellCmd], cwd,") }), FILES);   // stale-pins: kept (the red control rebuilds the release's pty spec on purpose)
@@ -465,6 +466,17 @@ console.log('— ⑤ B-460d\'s remainder: a PAIRED machine\'s conversation start
   ok(wr5 === 'Below its machine’s agent (nice +5), and everything it starts' && wl5 === 'Below the server (nice +5) — and everything it starts' && gateOf(/its own machine/.test(wrr))
     && gateOf(ZH.includes(JSON.stringify(KEY) + ': ')) && gateOf(JA.includes(JSON.stringify(KEY) + ': ')) && verdictOf(SPROPS.includes('cpuPriorityWords(s.cpuNice, t, { remote: !!s.host })')),
     'Session Properties\' row for a paired machine\'s conversation: «Below its machine’s agent (nice +5), and everything it starts» (en, zh, ja); a local one keeps «Below the server…»; every not-lowered case keeps today\'s sentence', { wr5, wl5, wrr });
+}
+/** 主开发 r16410 (C2): THE LOOK FOR A PROCESS THAT STILL RUNS THERE goes before the sweep of writers (which ENDS one). It is asked where no account is named, and where the account is this machine's own login
+ *  laid by the restart's rule (`_loginSaid`: src/ws-create.js sets it, never a frame): a hit is attached to, a machine that does not answer refuses. A login a PERSON picked: no look, as before. One table, both roads */
+async function looksFirst(road, drive, copyOf) {
+  const SAID = { accountId: 'subscription', _loginSaid: true }, ALIVE = { sid: 'k-live-9', kind: 'agentd' }, MUTE = { error: 'no answer' };
+  const one = async (answer, data, mod) => { let asked = 0; const x = await drive({ findKeeperFor: async () => { asked++; return answer; } }, { resume: true, resumeId: 'r9-abc', ...data }, mod), err = x.sent.map((m) => JSON.parse(m)).find((m) => m.code); return { asked, attached: !!x.cfg && !x.cfg.spawn && x.session.keeperSid === 'k-live-9', started: !!(x.cfg && x.cfg.spawn), refused: err ? err.code : null }; };
+  const table = async (mod) => ({ said: await one(ALIVE, SAID, mod), saidMute: await one(MUTE, SAID, mod), none: await one(ALIVE, {}, mod), picked: await one(ALIVE, { accountId: 'subscription' }, mod) });
+  const HIT = { asked: 1, attached: true, started: false, refused: null }, NO = { asked: 1, attached: false, started: false, refused: 'keeper-probe-failed' }, OWN = { asked: 0, attached: false, started: true, refused: null };
+  const got = await table(), red = await table(copyOf(anchored(read(road), '(!data.accountId || data._loginSaid === true)', '!data.accountId', `${road}: the look only where no account is named`), 'look-unnamed-only')), eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  ok(eq(got, { said: HIT, saidMute: NO, none: HIT, picked: OWN }), `${road}: this machine's own login laid by a restart's rule: the look goes first — one that runs is attached to, a machine that does not answer refuses; one a person picked: no look, as before`, got);
+  ok(eq(red, { said: OWN, saidMute: OWN, none: HIT, picked: OWN }), `${road}, RED (the look only where no account is named): such a start goes past a process that still runs there, and past a machine that does not answer`, red);
 }
 // ── B-460d's REMAINDER, ITS ssh HALF (lane login-request-card, 主开发 r1362 (3)): an ssh-ONLY machine's fresh start asks the SAME
 // verdict, fed by its agent's hello on a link ALREADY UP (memory only: never a dial, never a wait) and taken as a CHOICE among the
@@ -537,6 +549,7 @@ console.log('\n── B-460d\'s remainder (ssh half): an ssh-only machine starts
   const RAW = MS.load('src/server/spawn-priority.js', anchored(SPSRC, '  const p = NP.listedNicePath(hello && hello.nicePath, { platform: hello && hello.platform });', '  const p = hello && typeof hello.nicePath === \'string\' ? hello.nicePath : null;', 'ssh verdict fed the raw answer'), 'ssh-raw-answer');
   const rawV = RAW.sshPriorityFor({ hello: { nicePath: '/tmp/evil-nice', platform: 'linux' } });
   ok(!!rawV.priority && rawV.priority.nice === '/tmp/evil-nice', 'RED CONTROL: a verdict fed the machine\'s own bytes (no choice among the list, in a copy) puts THAT machine\'s string in front of the line — the legs above are red on it', rawV);
+  await looksFirst('src/spawn/ssh.js', (hosts, data, SLm) => driveS('chat', { hosts: { ...upAs(LOW), ...hosts }, data, SLm }), (src, tag) => MS.load('src/spawn/ssh.js', src, tag));
   // the round's should (wmm5vpkhl, lens 3): the control RE-RUNS the ladder's own check — the real ssh.js, its verdict swapped for the
   // copy's for the length of one drive (ssh.js asks SPRI.sshPriorityFor on the one module at each start), then put back
   const onlyListed = async () => {

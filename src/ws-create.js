@@ -480,6 +480,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             ? restartCarry(data, ended, { keyOpened: () => OPS.keyOpened(data.restartOf.run, data.resumeId), strictest: SP.strictestPermission || '', accounts: !!(harness && harness.creds), bound: !data.hostId && !!(harness && harness.store && harness.store.accountBound === true),
               canStart: data.hostId ? null : canStart, serves }) : null;
           if (carry) { Object.assign(data, carry.data); data._pickPutOff = carry.putOff; console.log(restartLine(backend, data.resumeId, carry, known)); }
+          data._loginSaid = !!(carry && carry.loginSaid);   // r16410: this machine's own login, laid by the rule above and stated by nobody: the two looks for a process that still runs on a paired machine go on (src/spawn/ssh.js, dial.js); never a frame's word
           const startedByKey = carry ? carry.byKey : ws && ws._byKey === true ? true : data.keeperSid ? null : false;   // r16359: …an automation key's own open or resume says so on its creator (this side's object, never the frame); a restart goes on as the run it names; one attached to a process that runs already: not known (found only as it is spawned: src/spawn/ssh.js, dial.js say so there)
           // 主开发 r15027 (the name's roads): A RESUME THAT NAMES NOTHING takes the name its own kept record holds — a conversation is never
           // renamed «Session N» by its resume; a name nobody gave stays nobody's word

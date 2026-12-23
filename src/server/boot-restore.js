@@ -166,7 +166,7 @@ function keptMetaOfSession(s, id) {
  *  one who asks knows it}. The record is the one that stands for that conversation (an end on purpose stands over a later exit by itself: keepRank): one of another run of it, under another socket or of another start, is never taken for it */
 async function keptRunOf(backend, conversationId, named) {
   const id = named && typeof named.run === 'string' ? named.run : '', sock = 'cw-' + id.slice('sess-'.length); let k = null;
-  try { k = liveKeptRecordOf ? await liveKeptRecordOf(`${backend}:${conversationId}`) : null; } catch (e) { return { run: null, why: `its record could not be read (${String((e && (e.code || e.message)) || e).slice(0, 80)})` }; }
+  try { k = liveKeptRecordOf ? await liveKeptRecordOf(`${backend}:${conversationId}`) : null; } catch (e) { return { run: null, why: `its record could not be read (${(e && (e.code || e.name)) || 'an error'})` }; }
   if ((!k || k.sockFile !== sock) && liveKeptUnreadOf && liveKeptUnreadOf(sock)) return { run: null, why: 'its record could not be read' };
   if (k && k.sockFile !== sock) return { run: null, why: 'the record kept is another run\'s' };
   return require('../resume-continuity.js').keptRunValues(k && k.meta, { id, at: Number(named && named.at) || 0 });

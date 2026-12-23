@@ -67,7 +67,7 @@ function reopenCreate({ key, entry = null, item = null, cfg = null, defaults = n
   // r15151: `goOn` = the hub's own move put it on another account and owes it one continue: the account it is started on is the move's word
   // (stated: never the ended run's, which is the one it left); the key rides to the create
   const goOn = restartOf ? str(it.goOn) : '';
-  // 主开发 r16359: a DELIVERY's start names the run that ended (`restartAt` = its start, which its record must have) and states the account: its gate judged that one, and bills it
+  // 主开发 r16359: a DELIVERY's start names the run that ended (`restartAt` = its start, read from the same record: held against it again at the create, it proves only that the record did not change in between) and states the account: its gate judged that one, and bills it
   // r15131: a POOL's restart names its pool, as the page's own does (an account saved since the run began stands over it — the create's rule);
   // `own` = the person moved THIS conversation: the pool is stated; the move's model is that pool's choice, with what is saved beside it; `modelKept` = a move back's: the conversation's own, with what is saved now (r15186)
   const pool = restartOf ? str(it.pool) : '';
@@ -85,7 +85,7 @@ function reopenCreate({ key, entry = null, item = null, cfg = null, defaults = n
     restartOf: restartOf ? { run: restartOf, ...(Number(it.restartAt) > 0 ? { at: Number(it.restartAt) } : {}), ...(nameSaved === true ? { nameSaved: true } : {}), states: (pool && it.own === true) || goOn || it.accountJudged === true ? ['account'] : [], ...(goOn ? { goOn } : {}), ...(it.own === true ? {} : { alone: true }), ...(pool && str(it.model) && it.modelKept === true ? { modelKept: true, modelSaved: modelPick.value || '' } : {}), ...(pool && str(it.model) && it.modelKept !== true ? { modelOf: { account: pool, saved: modelPick.value || '' } } : {}) } : undefined,
     savedPicks: { permission: str(c.permission), effort: str(c.effort), account: str(c.account) },   // 主开发 r15096: what is saved now, as the page's resume says it (a restart compares it with what was saved as the run began)
     taskId: str(taskId) || undefined,
-    accountId: pool || str(c.account) || undefined,
+    accountId: pool || (it.accountJudged === true ? '' : str(c.account)) || undefined,   // r16410: the gate judged one and hands it on (none = this machine's own login, or the account that holds it): a pick saved a moment later is not read for it
     modelLock: c.modelLock || undefined, lockModel: c.lockModel || undefined, lockContext: c.modelLock && c.lockContext === '1m' ? '1m' : undefined,   // B-6c55
     poolPin: pin ? { memberId: pin.memberId, at: pin.at || null, ...(pin.poolId ? { poolId: pin.poolId } : {}) } : undefined,
   };

@@ -61,7 +61,7 @@ const judgeMode = async () => ({ ok: true, mode: 'default' });
 
 let nW = 0;
 /** One world: the real verbs, seam, reopen road, line and spend guard; `answer` = what the stand-in create answers. */
-function world({ ir = IR, facts = {}, archived = [], reachable = null, rowOf = (b) => harnessRowOf(capsOf(b)), answer = 'created', hold = false, ready = null, layouts = null } = {}) {
+function world({ ir = IR, facts = {}, archived = [], reachable = null, rowOf = (b) => harnessRowOf(capsOf(b)), answer = 'created', hold = false, ready = null, layouts = null, opsMod = OPS } = {}) {
   const dataDir = path.join(DIR, 'w' + (++nW));
   fs.mkdirSync(dataDir, { recursive: true });
   const W = { dataDir, creates: [], cli: new Map(), activeSessions: new Map(), ended: new Map(), gates: [] };
@@ -83,12 +83,12 @@ function world({ ir = IR, facts = {}, archived = [], reachable = null, rowOf = (
     ws.send(JSON.stringify({ type: 'created', sessionId: id, name: data.sessionName || null, reqId: data.reqId }));
   };
   W.endSession = async (d, o) => { const had = W.activeSessions.delete(d.sessionId); o.reply({ type: 'killed', sessionId: d.sessionId, ok: had }); };
-  W.ops = OPS.forDeps({ handleCreate: W.handleCreate, spendGuard: W.guard, activeSessions: W.activeSessions, endSession: W.endSession, specTables: () => TABLES,
+  W.ops = opsMod.forDeps({ handleCreate: W.handleCreate, spendGuard: W.guard, activeSessions: W.activeSessions, endSession: W.endSession, specTables: () => TABLES,
     getSessionKey: (s) => (s.backendSessionId ? `${s.backend || 'claude'}:${s.backendSessionId}` : ''), WS_OPEN: 1 });
   W.reopen = ir.create({ getOpenConversation: () => W.ops.openConversation, activeSessions: W.activeSessions, discover: async (key) => ({ cwd: '/w/proj', sessionKey: key }),
     defaultsFor: () => ({ permission: 'default', extraArgs: '' }), log: () => { } });
   W.line = RL.createResumeLine({ start: RL.startThrough({ reopen: (item, o) => W.reopen.reopen(item, o) }), ready, log: () => { } });
-  W.verbs = OPS.automationVerbs({ activeSessions: W.activeSessions, ops: W.ops, waitMs: 0, resumeLine: W.line, resumeFactsOf: (k) => facts[k] || null,
+  W.verbs = opsMod.automationVerbs({ activeSessions: W.activeSessions, ops: W.ops, waitMs: 0, resumeLine: W.line, resumeFactsOf: (k) => facts[k] || null,
     isArchived: (k) => archived.includes(k), resumeRowOf: rowOf, deadOf: (t) => W.ended.get(t) || null,
     ...(layouts ? { rowDesktopOf: (k) => require(path.join(REPO, 'src/resume-line.js')).rowDesktopOf(layouts, k) } : {}) });
   W.ctx = (keyId = 'ak1') => ({ caller: { conversationId: 'mgr-1', sessionKey: 'claude:mgr-1', groups: [] }, keyId, reopenMode: judgeMode,
@@ -121,6 +121,7 @@ console.log('— ① END, THEN RESUME: live again, nothing sent, nothing billed'
   ok(!!r.ok && !!s && s.backendSessionId === 'c-1' && W.creates.length === creates0 + 1, `① resumed: LIVE AGAIN as ${r.sessionId} on the same conversation (c-1), one create`, r);
   ok(!!made && made.data.resume === true && made.data.resumeId === 'c-1' && made.data.mode === 'chat' && made.data.cwd === '/w/proj' && !made.data.initialPrompt, '① the create is the page\'s own resume of c-1 (the resume road\'s message, no first message)', made && made.data);
   ok(!!made && made.ws._headless === true && made.ws._actBy === 'automation:ak1' && !s.clients.has(made.ws), '① …from a HEADLESS creator naming the key, which left the session the moment it answered', made && { h: made.ws._headless, by: made.ws._actBy });
+  ok(!!made && made.ws._byKey === true, '① …which says that a KEY starts this run (主开发 r16359: its restart lays none of the instance\'s extra arguments)', made && made.ws._byKey);
   const after = ledger(W);
   ok(W.inputs() === inputs0 && W.cli.get(r.sessionId).inputs.length === 0, `① the fake CLI received ZERO input frames (${W.cli.get(r.sessionId).inputs.length})`);
   ok(rows(after) === rows(before), `① the spend ledger has NO new row (${rows(before)} → ${rows(after)})`, { before, after });
@@ -147,7 +148,13 @@ console.log('— ① END, THEN RESUME: live again, nothing sent, nothing billed'
   W.endedOne('claude:c-2');
   const r = await W.resume('claude:c-2');
   ok(!!r.ok && W.inputs() === 1, `① RED CONTROL: a road whose create carries a first message — the fake CLI received ${W.inputs()} input frame (the leg's zero would be red)`, r);
-  for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 2, label: '① ' })) ok(!!c.pass, c.name, c.detail);
+  // RED CONTROL: the verb without that word ⇒ its creator does not say who starts it
+  const OPSrc = fs.readFileSync(path.join(REPO, 'src/server/conversation-ops.js'), 'utf8'), wordless = require(M.write('src/server/conversation-ops.js', anchored(OPSrc, ', byKey: true } });', ' } });', 'the verb without the word'), 'no-key-word'));
+  const Wk = world({ opsMod: wordless, facts: { 'claude:c-3': CHAT } });
+  Wk.endedOne('claude:c-3');
+  const rk = await Wk.resume('claude:c-3');
+  ok(!!rk.ok && Wk.creates.length === 1 && Wk.creates[0].ws._byKey !== true, '① RED CONTROL: a verb that does not hand the word on — the run a key resumed is recorded as a person\'s', { r: rk, byKey: Wk.creates[0] && Wk.creates[0].ws._byKey });
+  for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 3, label: '① ' })) ok(!!c.pass, c.name, c.detail);
 }
 
 console.log('— ② REFUSED BY NAME, nothing created');

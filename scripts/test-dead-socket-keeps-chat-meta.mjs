@@ -151,7 +151,7 @@ await section('§2 THE DEAD SOCKET — a local session that names a conversation
   const pdir = path.join(HOME, '.claude', 'projects', SS.cwdToProjectDir('/srv/u/ledger')); fs.mkdirSync(pdir, { recursive: true });
   fs.writeFileSync(path.join(pdir, CID(1) + '.jsonl'), J({ type: 'user', sessionId: CID(1), cwd: '/srv/u/ledger', timestamp: '2026-10-30T09:00:00.000Z', message: { role: 'user', content: 'hello' } }) + '\n');
   socks = {
-    labChat: W.add(1, AGY_META),
+    labChat: W.add(1, { ...AGY_META, permissionMode: 'plan', startedByKey: true, savedAtStart: { id: UUID(1), permission: 'plan', effort: '', account: '' } }),
     ledgerChat: W.add(2, { name: 'Ledger', cwd: '/srv/u/ledger', backend: 'claude', mode: 'chat', claudeSessionId: CID(1), accountId: 'acct-x' }),
     goneThread: W.add(3, { name: 'Gone thread', cwd: '/srv/u/x', backend: 'codex', mode: 'chat', backendSessionId: 'thr-gone-1' }),
     plainTerm: W.add(4, { name: 'shell', cwd: '/srv/u', backend: 'shell', mode: 'terminal' }),
@@ -168,6 +168,9 @@ await section('§2 THE DEAD SOCKET — a local session that names a conversation
     '§2 THE INCIDENT\'S SHAPE: a local antigravity chat whose socket died is kept STOPPED — status, stoppedAt, stopReason «dead-socket-at-boot» (2.369.364: deleted; .365: kept, no status / reason)', k);
   ok(gateOf(k) && k.name === AGY_META.name && k.cwd === AGY_META.cwd && k.accountId === AGY_META.accountId && k.backendSessionId === UUID(1) && J(k.taskIds) === J(['T-9']) && k.effort === 'high' && k.mode === 'chat',
     '§2 …with its name, folder, ACCOUNT, conversation, groups and effort — kept for the resume (no harness locate deletes it: agy\'s store names no file)', k);
+  // 主开发 r16359: …and what a restart of that very run reads (its mode, who started it, what was saved as it began), by the restart's own reader; the control: a record that never held them says nothing
+  const ranWith = (m) => require(path.join(REPO, 'src/resume-continuity.js')).keptRunValues(m, { id: m && m.webuiSessionId, at: m && m.createdAt }), ran = ranWith(k), bare = ranWith(W.json(socks.ledgerChat + '.json.stopped'));
+  ok(gateOf(ran.run) && ran.run.permission === 'plan' && ran.run.byKey === true && ran.run.saved.permission === 'plan' && ran.run.saved.id === UUID(1) && bare.run === null, '§2 …the boot\'s copy says what the run ran with: its mode, that a key started it, what was saved as it began', { ran, bare });
   const c = W.json(socks.ledgerChat + '.json.stopped');
   ok(gateOf(c) && c.status === 'stopped' && c.stopReason === 'dead-socket-at-boot' && c.claudeSessionId === CID(1), '§2 a claude chat whose transcript exists: kept the same way', c);
   ok(W.json(socks.acpChat + '.json.stopped')?.stopReason === 'dead-socket-at-boot', '§2 an ACP agent\'s session (opencode) too — its store has no file to locate, and «cannot tell» never deletes (2.369.365\'s settle read locate\'s null as «no transcript» and deleted this one and the agy one seconds after the boot kept them)');

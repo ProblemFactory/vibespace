@@ -298,7 +298,7 @@ function dialLadder(c) {
               // Dial discovery carries no pipe sids, so a plain sidebar resume
               // never arrives with keeperSid — probe the device's pipe-session
               // store directly and ADOPT a surviving claude over respawning.
-              if (!dialKeeperSid && data.resume && data.resumeId && !data.accountId && /^[\w-]+$/.test(data.resumeId)) {
+              if (!dialKeeperSid && data.resume && data.resumeId && (!data.accountId || data._loginSaid === true) && /^[\w-]+$/.test(data.resumeId)) {
                 try {
                   const k = await hosts.findKeeperFor(h.id, data.resumeId);
                   if (k?.error) {

@@ -407,7 +407,7 @@ function sshLadder(c) {
             // respawned even when a healthy surviving claude was one
             // attach-pipe-session away (userL's 12 orphans). Probe first;
             // a hit skips the sweep below and adopts via the attach-cli.
-            if (data.resume && data.resumeId && !data.keeperSid && !data.accountId && agentdRemote && /^[\w-]+$/.test(data.resumeId)) {
+            if (data.resume && data.resumeId && !data.keeperSid && (!data.accountId || data._loginSaid === true) && agentdRemote && /^[\w-]+$/.test(data.resumeId)) {
               try {
                 const k = await hosts.findKeeperFor(h.id, data.resumeId);
                 if (k?.error) {

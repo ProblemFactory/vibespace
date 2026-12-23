@@ -292,13 +292,17 @@ const SCENES = [
   ['torn', '{"pid":1,"childExitCo', { notKnown: 'torn' }],
   ['missing', undefined, { notKnown: 'missing' }],
 ];
-const td = {};
+const td = {}, HAD = { _permissionMode: 'plan', _startedByKey: true, _savedAtStart: { id: CID, permission: 'plan', effort: '', account: '' } };   // what the first scene's run had (主开发 r16359: a restart of it reads its record)
 for (const [name, wmeta, want] of SCENES) {
-  const t = await teardownOf(SS, `three-${name.replace(/\W+/g, '-')}`, wmeta);
+  const t = await teardownOf(SS, `three-${name.replace(/\W+/g, '-')}`, wmeta, name === 'exit 1' ? { extra: HAD } : {});
   td[name] = t;
   const b = t.rec && t.rec.byItself, k = Object.keys(want)[0];
   ok(!!b && b[k] === want[k] && Number(b.at) > 0 && t.rec.stoppedAt === b.at && !!t.onDisk && t.onDisk.stopReason === 'exited-by-itself' && !t.liveThere && !!t.frame && !!t.frame.ended && t.frame.ended[k] === want[k],
     `${name}: the REAL teardown keeps «exited-by-itself» ${JSON.stringify(want)} through the REAL keeper — on disk, its live record gone after the landing, the frame's \`ended\` the same`, { rec: t.rec && t.rec.byItself, onDisk: !!t.onDisk, live: t.liveThere, ended: t.frame && t.frame.ended });
+}
+{
+  const three = (x) => (x ? [x.permissionMode, x.startedByKey, x.savedAtStart && x.savedAtStart.permission] : null), had = three(td['exit 1'].onDisk), none = three(td['exit 0'].onDisk);
+  ok(JSON.stringify(had) === JSON.stringify(['plan', true, 'plan']) && JSON.stringify(none) === JSON.stringify([null, null, null]), 'the record of an end by itself holds the run\'s mode, who started it and what was saved as it began (主开发 r16359); the control: a run that held none of the three leaves none', { had, none });
 }
 {
   const t = td['exit 1'];

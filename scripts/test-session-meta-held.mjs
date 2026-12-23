@@ -248,7 +248,7 @@ console.log('⑪ r3245 — the whole restatement carries the LIVE conversation\'
 {
   const s = 'vs-smheld-sock-torn-4', f = path.join(META_DIR, s + '.json');
   fs.writeFileSync(f, '{"name":"the fourth torn conversation","cwd":"/made/up');
-  ACTIVE.set('sess-made-up-live-4', { sockName: s, name: 'the fourth live conversation', _accountId: 'acct-made-up-live', host: 'a-made-up-machine', _initialGroupId: 'g-made-up-live', _poolPin: { pool: 'pool-made-up', member: 'm-made-up' } });
+  ACTIVE.set('sess-made-up-live-4', { sockName: s, name: 'the fourth live conversation', _accountId: 'acct-made-up-live', host: 'a-made-up-machine', _initialGroupId: 'g-made-up-live', _poolPin: { pool: 'pool-made-up', member: 'm-made-up' }, _startedByKey: true, _savedAtStart: { id: 'c-made-up', permission: 'plan', effort: '', account: '' } });
   SS.readSessionMeta(s);
   await copied(s);
   SS.writeSessionMeta(s, { ...SS.readSessionMeta(s), name: 'the fourth live conversation', cwd: '/made/up/live-4', webuiSessionId: 'sess-made-up-live-4' }, { durable: true, whole: true });
@@ -329,7 +329,7 @@ console.log('⑭ r3245 (2) / r3749 — a torn record the person removed is resta
   const scene = async (SSx, s) => {
     const f = path.join(META_DIR, s + '.json');
     fs.writeFileSync(f, '{"name":"a torn conversation with a live session","cwd":"/made/up');
-    ACTIVE.set('sess-' + s, { sockName: s, name: 'the live one', _accountId: 'acct-' + s, host: 'machine-' + s, _initialGroupId: 'g-' + s });
+    ACTIVE.set('sess-' + s, { sockName: s, name: 'the live one', _accountId: 'acct-' + s, host: 'machine-' + s, _initialGroupId: 'g-' + s, _startedByKey: false, _savedAtStart: { id: 'c-' + s, permission: '', effort: 'low', account: '' } });
     SSx.readSessionMeta(s); await copied(s);
     fs.unlinkSync(f);
     const gone = SSx.readSessionMeta(s); ACTIVE.delete('sess-' + s);
@@ -340,6 +340,12 @@ console.log('⑭ r3245 (2) / r3749 — a torn record the person removed is resta
   const R = await scene(mk14(M14.load('src/server/session-stdout.js', anchored(SSsrc, ROAD, 'return liftMeta(sockName, {});', 'the removed road handed an empty record'), 'removed-empty')), 'vs-smheld-removed-live-red');
   ok(!!(g && !unread(g) && g.accountId === 'acct-vs-smheld-removed-live' && g.host === 'machine-vs-smheld-removed-live' && g.taskId === 'g-vs-smheld-removed-live' && R && !unread(R) && !R.accountId && !R.host),
     `a torn record the person REMOVED after its copy reads as what its live conversation knows — its account (${g && g.accountId}), machine, group — never an empty record a stub would spread; RED (the lift handed an empty record): none of them (${R && JSON.stringify(R)})`, { g, R });
+  // 主开发 r16359 / r15096: …and what a restart of it reads (who started it; what was saved with the conversation as the run began), by both restatements
+  const BOTH = 'startedByKey: s._startedByKey, savedAtStart: s._savedAtStart }', whole = onDisk('vs-smheld-sock-torn-4');
+  const N = await scene(mk14(M14.load('src/server/session-stdout.js', anchored(SSsrc, BOTH, '}', 'the live extras without the two'), 'two-unsaid')), 'vs-smheld-removed-live-two');
+  ok(!!g && g.startedByKey === false && !!g.savedAtStart && g.savedAtStart.effort === 'low' && !!whole && whole.startedByKey === true && !!whole.savedAtStart && whole.savedAtStart.permission === 'plan',
+    'a torn record restated (after its removal, and by a whole write) says who started the run and what was saved as it began', { g: g && [g.startedByKey, g.savedAtStart], whole: whole && [whole.startedByKey, whole.savedAtStart] });
+  ok(!!N && N.accountId === 'acct-vs-smheld-removed-live-two' && !('startedByKey' in N) && !('savedAtStart' in N), 'RED, a restatement that names neither: its account is there, the two are gone', N);
 }
 
 console.log('⑮ r3245 (3) / r3749 — a torn record restated whole is marked ONCE: no second read, no second helper, no second «did not parse»');

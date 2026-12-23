@@ -166,7 +166,8 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
       if (!marked) { sh.releaseWake(cid, claim); return { ok: false, outcome: 'failed', code: 'unmarked', why: 'its record could not be marked before its one start after the vendor\'s error — nothing started; the message waits for a Resume' }; }
     }
     let r = null;
-    // 主开发 r16359: …named as what it is, a restart of the run that ended: it comes back with what that run had, never wider (the page's own restarts, src/ws-create.js)
+    // 主开发 r16359: …named as what it is, a restart of the run that ended: it comes back with what that run had, never wider (the page's own restarts, src/ws-create.js).
+    // Its id and its start are read from the very record the create reads again: that check proves here only that the record did not change in between
     const ran = facts && facts.run && facts.run.id ? { restartOf: facts.run.id, restartAt: facts.run.at || 0, accountJudged: true } : {};
     try { r = await seams.reopen({ sessionKey: key, cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || undefined, ...ran }, { by: BY, accountId: payer._accountId || null }); }   // VibeSpace by itself — never a person's press; on the judged account
     catch (e) { r = { ok: false, why: (e && e.message) || String(e) }; }

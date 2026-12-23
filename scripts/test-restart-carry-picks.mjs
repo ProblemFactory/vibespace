@@ -11,6 +11,7 @@ import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
 import { say, cry, J, read, SL, DOORS, same, createBy, load, install, WAS, RAN, NOW, KEYS, life, POOLED } from './restart-carry-world.mjs';
 import os from 'node:os';
+import { createRequire } from 'node:module';
 const { ok, report } = checker({ log: say, err: cry });
 const tip = createBy('  const moved = () => false;', 'no-compare');
 
@@ -61,5 +62,12 @@ say('— ⑤ A SAVED PICK THAT CHANGED SINCE THE RUN BEGAN STANDS (r15096); one 
   const [rb, rp, rr] = await Promise.all([rebooted(BR), rebooted(BR, { permission: NOW.permission }), rebooted(anchored(BR, KEPT, '', 'the record is not read back'))]);
   ok(rb.kept && same(rb.out, { ...WAS, permission: RAN.permission, effort: RAN.effort }) && same(rp.out, { ...WAS, permission: NOW.permission, effort: RAN.effort }), 'a hub restarted while the run went on: the record says what was saved as it began — nothing saved since ⇒ the run\'s mode and effort, a pick made since ⇒ the pick', { rb, rp });
   ok(rr.out.effort === WAS.effort && rr.out.permission === RAN.permission, 'RED, a hub that does not read it back: the run\'s own effort is lost to the pick from before it (its mode is not: r15131)', rr);
+  // …AND WHO STARTED IT (主开发 r16359): a key's run that lives through the hub's restart is still a key's, whatever the keys' own list answers
+  const RC = createRequire(import.meta.url)('../src/resume-continuity.js'), KEYED = "    _startedByKey: typeof meta.startedByKey === 'boolean' ? meta.startedByKey : null,";
+  const goesOn = (src, meta) => { const back = readerOf(src)({ claudeSessionId: 'c-1', backendSessionId: 'c-1', permissionMode: 'default', ...meta }, { sockName: 'cw-1', name: 'one', backend: 'claude', claudeSessionId: 'c-1', backendSessionId: 'c-1', mode: 'chat', pty: null });
+    const c = RC.restartCarry({ backend: 'claude', resumeId: 'c-1', extraArgs: '--made-up', restartOf: { run: 'w-1', states: [] } }, RC.runValuesOf(back), { strictest: 'default', accounts: true, keyOpened: () => false }); return `${c.byKey} ${'extraArgs' in c.data ? 'none' : 'kept'}`; };
+  const lived = [goesOn(BR, { startedByKey: true }), goesOn(BR, { startedByKey: false }), goesOn(BR, {})], unread = goesOn(anchored(BR, KEYED, '', 'who started it is not read back'), { startedByKey: true });
+  ok(same(lived, ['true none', 'false kept', 'false kept']), 'a hub restarted while a key\'s run went on: the record says a key started it, so its restart lays none of the instance\'s extra arguments; a person\'s keeps them, one from before the rule asks the keys\' list', lived);
+  ok(unread === 'false kept', 'RED, a hub that does not read it back: the key\'s run goes on with the instance\'s extra arguments', unread);
 }
 report();
