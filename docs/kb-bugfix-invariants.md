@@ -12333,8 +12333,8 @@ Gate: scripts/test-fork-flag.mjs ③ (the door's refusal and its passes, RED the
 - THE FIX. The random tail always; and the delete takes what the group was allowed, in five steps whose order is the law: read both stores, or refuse by name → the rows it was given, one landed write → its codes → its record → the rows that leave it out, once the removal is on disk. The confirm says it, with counts.
 - 不变量: an id that other stores keep is never given a second time; «it names nobody» holds only for an id that cannot come back.
 - 不变量: a delete that is cut short may take a right away and never hands one out: what was GIVEN goes before the record, what LEAVES OUT goes after it.
-- 不变量: a store that cannot be read is never «nothing there»: the delete says so and does not happen.
+- 不变量: a store that cannot be read is never «nothing there»: the delete says so and does not happen. One that nobody handed over is the same: unset is unknown, never empty (主开发 r15954).
 - THE CHOICE, NAMED (r15860 (1)): the leave-outs are not carried over to the group's conversations; the confirm says how many places are concerned.
 - 不变量: a step that waits for a write rides its LANDING, not its first answer: a write the disk refused and took later must still run it.
 - 不变量: what ends a running hold says so: the store's row went first, so the re-judge that used to find the browser's lease, and tell its conversation, found nothing; the road that ends it hands on whom it ended.
-- GATE: test-task-group-id-once: ①–④ the reuse itself at every door (red on the release), ⑤ the id and every reader of its form, ⑥–⑦ the delete, cut short after each write and landed late, ⑧ the refusals, ⑨–⑩ the open lists and the channel index, ⑪ the words; its reds are named in its head.
+- GATE: test-task-group-id-once: ①–④ the reuse itself at every door (red on the release), ⑤ the id and every reader of its form, ⑥–⑦ the delete, cut short after each write and landed late, ⑧ the refusals, ⑨–⑩ the open lists and the channel index, ⑪ the words, ⑫ what comes while a delete is on its way; its reds are named in its head.

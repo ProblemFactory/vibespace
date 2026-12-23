@@ -477,8 +477,11 @@
  },
  {
   "key": "task-groups · src/task-groups.js · TaskGroupManager._removeNow · _save()",
-  "verdict": "none",
-  "why": "cleanup first, then the record"
+  "verdict": "rides",
+  "why": "row B-96a4: what the group was allowed goes before the record; the places that leave it out let go of it only once the record's removal is on disk (_dropLeftOut rides that landing): taken earlier, a stop would let its conversations in while the group still stands",
+  "at": "src/task-groups.js:() => this._dropLeftOut(id)",
+  "crash": "the group is back, without what it was allowed, still left out",
+  "readers": "none: those rows leave out nobody once it is gone"
  },
  {
   "key": "task-groups · src/task-groups.js · TaskGroupManager.bind · _save()",

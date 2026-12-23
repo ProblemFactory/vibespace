@@ -727,7 +727,7 @@ class TaskGroupManager {
       // held (EHELD, the hosts.js law) — the writer keeps it owed, and once the store reads again it writes the state READ
       W.dirty(this._file, { name: 'task-groups.write', rank: 0, urgent: !boot, ...this._firstLanding(), produce: () => { if (this._unread) throw Object.assign(new Error('task-groups.json is held (its read failed) — nothing is written over it until it reads'), { code: 'EHELD' }); return JSON.stringify(this._docForDisk(), null, 2); }, onWritten: (ok, e) => this._storeWritten(ok, e) });
       if (boot) { const r = W.flushSync([this._file]); const miss = r.deferred ? { why: 'the hub is stopping — its exit flush writes it next' } : r.left.find((x) => x.file === this._file); if (miss) landed = { ok: false, why: miss.why }; if (miss) console.warn(`[tasks] task-groups.json not on disk at the boot (${miss.why}) — kept in memory, the store writer retries`); }
-    } catch (e) { landed = { ok: false, why: e.message }; console.warn(`[tasks] save failed: ${e.message}`); }
+    } catch (e) { landed = { ok: false, why: (e && (e.code || e.name)) || 'an error' }; console.warn(`[tasks] save failed: ${e.message}`); }
     // Keep every context folder's generated TASK.md in lockstep with the
     // store (content-compare guard makes this a no-op for unchanged tasks)
     for (const t of Object.values(this._state.tasks)) this._syncTaskMd(t);
@@ -3273,14 +3273,17 @@ class TaskGroupManager {
     if (mine.except.length && saved && saved.ok) require('./store-writer.js').ride(this._writer(), this._file, () => this._dropLeftOut(id), { what: 'a deleted Task Group leaves the lists that left it out', timeoutMs: null });
     this._notify(touched.length ? [id, ...touched] : id);
   }
-  /** row B-96a4: the two-step codes' list (src/server/vault-totp.js, built later than this store) — a store or a getter */
+  /** row B-96a4: the two-step codes' list (src/server/vault-totp.js, built later than this store) — a store or a getter. Until it is handed
+   *  over nobody knows what it holds: rightsOf says so, and a delete waits */
   setCodes(codes) { this._codes = typeof codes === 'function' ? codes : () => codes; }
   /** row B-96a4: WHAT A GROUP WAS ALLOWED, AND WHERE IT IS LEFT OUT, by the two stores that hold it (the grants store and the codes' own
-   *  list; a locked vault answers both: neither holds a secret). A store that is not there holds nothing. A store that cannot be READ is a
-   *  refusal by its own words, never «nothing»: what it holds for this group is unknown.
+   *  list; a locked vault answers both: neither holds a secret). A store that cannot be READ is a refusal by its own words, and the codes'
+   *  list NOT HANDED OVER is one too (主开发 r15954), never «nothing»: what it holds for this group is unknown. Only a group store made with
+   *  no grants store at all (a suite's bare one) holds no right.
    *  → {ok:true, to:[{door, resource}], except:[{door, resource}], codes:[name]} | {ok:false, code, error} */
   rightsOf(id) {
     const g = this._grants(), c = this._codes ? this._codes() : null;
+    if (g && !c) return { ok: false, code: 'codes_not_open', error: 'the list of the two-step codes is not open yet' };
     const r = g ? g.groupHolds(String(id)) : { ok: true, to: [], except: [] };
     if (!r.ok) return { ok: false, code: r.code, error: r.error };
     const k = c ? c.groupHolds(String(id)) : { ok: true, names: [] };
@@ -3315,8 +3318,8 @@ class TaskGroupManager {
   /** step 4 of a delete: the rows that leave the group out let go of it, its removal on disk. A group that is back under its id by then (an
    *  import) keeps them: they are its own. What stays names nobody: no new group gets its id. */
   _dropLeftOut(id) {
-    let why = this._state.tasks[id] ? 'it is there again' : null;
-    if (!why) { try { const r = this._grants().dropGroup(String(id), 'except', 'user'); if (!r.ok) why = r.error || r.code; } catch (e) { why = e && e.message; } }
+    if (this._state.tasks[id]) { console.warn(`[tasks] ${id} was deleted and is there again: the places that leave it out stay, they are its own`); return; }
+    let why = null; try { const r = this._grants().dropGroup(String(id), 'except', 'user'); if (!r.ok) why = r.code || 'refused'; } catch (e) { why = (e && (e.code || e.name)) || 'an error'; }
     if (why) console.warn(`[tasks] ${id} is deleted; the places that leave it out still name it (${why}) — they leave out nobody`);
   }
   // Granular tag add/remove — atomic server-side so two clients binding

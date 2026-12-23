@@ -641,6 +641,10 @@
     "n": 1,
     "kind": "paused-road"
    },
+   "groupDeleted": {
+    "n": 1,
+    "kind": "paused-road"
+   },
    "healGrainRows": {
     "n": 3,
     "kind": "paused-road"

@@ -23,12 +23,17 @@
 //   ⑩ THE CHANNEL ENGINE FOLLOWS: its index loses the group's watchers, their own filter, the open digest window and what was held for the
 //     group's sessions, and nobody else's
 //   ⑪ what the confirm and a refused delete say, the one question, and the counts
+//   ⑫ WHAT COMES WHILE A DELETE IS ON ITS WAY: a second press, a grant, a conversation put into the group or moved to a new id, before its
+//     first step and before its landing; a save the writer did not take
 // RED: the id as it was made before (a tail only while the id still stands) — ③ turns red, and ⑤ gives one title two times one id; with
 //   the rows left standing too, ① as on the release; ⑥ the rows left standing; ⑦ the «except» taken with the rest at the start, asked of
-//   one write alone, and taken from a group that is back; ⑧ the reading before the delete taken out; ⑨ a store that does not say why;
-//   ⑩ no follower
+//   one write alone, and taken from a group that is back; ⑧ the reading before the delete taken out, a codes' list nobody handed over read as
+//   an empty one, an answer with no word of a delete; ⑨ a store that does not say why; ⑩ no follower, and one that finishes every act that
+//   is owed; ⑫ a delete that neither joins nor looks again, one that goes by what the group held at the press, the id as it was, and a save
+//   taken as handed over
 // Run: node scripts/test-task-group-id-once.mjs
 import './scratch.mjs';
+import * as acorn from 'acorn';   // ⑧: the page's own sayNotOnDisk, taken whole from src/lib/utils.js
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -64,11 +69,12 @@ const NO_GROUP = { 'group-visibility': 'keyed by the group itself: the delete dr
 const TITLE = 'Release watch', OLD = 'claude:conv-old', NEW = 'claude:conv-new', BORN = 'claude:conv-born', CODE = 'totp:mail';
 
 let n = 0;
+const NO_CODES = { groupHolds: () => ({ ok: true, names: [] }) };   // a codes' list that is open and holds nothing for the group
 /** a group store and its grants store over one folder */
 function world({ T = TG } = {}) {
   const dir = path.join(ROOT, `d${++n}`); fs.mkdirSync(dir, { recursive: true });
   const grants = GS.create({ dataDir: dir }), tg = new T.TaskGroupManager({ dataDir: dir, homeDir: path.join(ROOT, 'home'), grants });
-  tg._syncTaskMd = () => { };   // the mirror into a folder is not what is judged
+  tg._syncTaskMd = () => { }; tg.setCodes(NO_CODES);   // the mirror into a folder is not what is judged
   return { dir, grants, tg };
 }
 /** what one conversation is to the grant doors, by the store's ONE reader */
@@ -144,15 +150,16 @@ const makes = (T, title, times) => { const { tg } = world({ T }), out = []; for 
 
 // ── a hub's worth of rows: group A (deleted below) and group B side by side at every door ──
 const HEX = (c) => c.repeat(64), B_SESSION = 'claude:conv-b', tick = () => new Promise((r) => setImmediate(r));
-/** a store's file with rows for A and B, and the rows that are not simply shortened. `vault` is LOCKED: neither store needs a key */
-async function hub({ T = TG, G = GS, dir = null } = {}) {
+/** a store's file with rows for A and B, and the rows that are not simply shortened. `vault` is LOCKED: neither store needs a key.
+ *  `handed: false` = the codes' list stands, and nobody gave it to the group store */
+async function hub({ T = TG, G = GS, dir = null, handed = true } = {}) {
   const fresh = !dir; if (fresh) { dir = path.join(ROOT, `d${++n}`); fs.mkdirSync(dir, { recursive: true }); }
   const heard = [], audit = [], told = [], page = { readyState: 1, send: (m) => heard.push(JSON.parse(m)) };
   const vault = { state: () => 'locked', secretNames: () => [{ name: CODE }, { name: 'totp:bank' }], audit: (op, line) => audit.push({ op, ...line }), contentsChanged: (why) => told.push(why || 'codes') };
   const grants = G.create({ dataDir: dir, wss: { clients: new Set([page]) } });
   if (fresh) fs.writeFileSync(path.join(dir, 'vault-grants.json'), '{"v":1,"grants":[]}');
   const codes = VT.create({ dataDir: dir, vault }), tg = new T.TaskGroupManager({ dataDir: dir, homeDir: path.join(ROOT, 'home'), grants });
-  tg._syncTaskMd = () => { }; tg.setCodes(codes);
+  tg._syncTaskMd = () => { }; if (handed) tg.setCodes(codes);
   const w = { dir, grants, codes, tg, vault, heard, audit, told };
   if (!fresh) return w;
   const a = tg.create({ title: TITLE, sessions: [OLD] }).id, b = tg.create({ title: 'Second crew', sessions: [B_SESSION] }).id, A = { kind: 'group', id: a }, B = { kind: 'group', id: b };
@@ -179,7 +186,8 @@ const rowOf = (grants, door, resource) => grants.rowsFor(door, resource)[0] || n
 const ofB = (grants, b) => JSON.stringify(GM.DOORS.map((d) => grants.rowsOfDoor(d).map((r) => [r.resource, (r.to || []).filter((e) => e.id === b), (r.except || []).filter((e) => e.id === b)]).filter(([res, x, y]) => res !== 'gr-only' && (x.length || y.length))));
 const codeRows = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'vault-grants.json'), 'utf8')).grants.map((g) => g.subject);
 /** the delete, awaited to its last step (the rows that leave the group out go once the removal is on disk) */
-const gone = async (w, id = w.a) => { w.tg.remove(id); const landed = await w.tg.persisted(); for (let i = 0; i < 4; i++) await tick(); return landed; };
+const settled = async (w) => { const landed = await w.tg.persisted(); for (let i = 0; i < 4; i++) await tick(); return landed; };
+const gone = (w, id = w.a) => { w.tg.remove(id); return settled(w); };
 const KEPT_X = 'vault-use secrets:secret:def1234567#secret except';
 
 console.log('⑥ the delete takes what the group was allowed, and nobody else\'s');
@@ -201,12 +209,21 @@ console.log('⑥ the delete takes what the group was allowed, and nobody else\'s
   ok(DOORS.every(([door, resource]) => namesIt(r.grants, r.a).includes(`${door} ${resource} to`)) && codeRows(r.dir).length === 3, 'RED (a delete that takes no right): every row it was given still names it, and its codes', { left: namesIt(r.grants, r.a).length });
 }
 
+{
+  // the row that shows a group to the others is under the group itself: `rightsOf` counts it nowhere, the delete drops it all the same
+  const shown = async (T) => { const w = await hub({ T }), v = w.tg.create({ title: 'Only shown' }).id, put = w.grants.set('group-visibility', v, { to: [{ kind: 'group', id: v, level: 'visible' }] }), held = w.tg.rightsOf(v); if (!put.ok || !rowOf(w.grants, 'group-visibility', v) || held.to.length || held.except.length || held.codes.length) throw new Error(`NOT FORMED: a group with its visibility row alone: ${JSON.stringify({ put: put.ok, held })}`); await gone(w, v); return !rowOf(w.grants, 'group-visibility', v); };
+  ok(await shown(TG), 'a group that was given nothing and is only shown to the others: its visibility row goes with it');
+  ok(!await shown(M.load('src/task-groups.js', anchored(read('src/task-groups.js'), "const w = g ? g.dropGroup(String(id), 'to', 'user')", "const w = g && mine.to.length ? g.dropGroup(String(id), 'to', 'user')", 'only what is counted'), 'only-what-is-counted')), 'RED (a delete that drops only what it counts): the row that shows the deleted group stays');
+}
+
 console.log('⑦ cut short before and after every write, and opened again');
 const SRC = read('src/task-groups.js');
+/** the folder of a hub as it stands now, for a start of its own (a second store on the SAME folder makes this process's owed writes land) */
+const copyOf = (w) => { const to = path.join(ROOT, `cut${++n}`); fs.mkdirSync(to); for (const f of ['task-groups.json', 'grants.json', 'vault-grants.json']) fs.copyFileSync(path.join(w.dir, f), path.join(to, f)); return to; };
 /** one delete with the folder copied at each cut → what a hub started on each copy would hold of group A */
 async function cuts(T) {
   const w = await hub({ T }), out = [];
-  const snap = (what) => { const to = path.join(ROOT, `cut${++n}`); fs.mkdirSync(to); for (const f of ['task-groups.json', 'grants.json', 'vault-grants.json']) fs.copyFileSync(path.join(w.dir, f), path.join(to, f)); out.push({ what, to }); };
+  const snap = (what) => out.push({ what, to: copyOf(w) });
   const drop = (store, name) => { const real = store.dropGroup; store.dropGroup = (...args) => { snap(`before ${name(args)}`); const r = real(...args); snap(`after ${name(args)}`); return r; }; };
   drop(w.grants, (args) => `the rows (${args[1]})`); drop(w.codes, () => 'the codes');
   w.tg.remove(w.a); snap('the removal asked, not on disk'); await w.tg.persisted(); for (let i = 0; i < 4; i++) await tick(); snap('the end');
@@ -239,17 +256,23 @@ async function late(T) {
   require(path.join(REPO, 'src/store-writer.js')).storeWriter().flushSync([file]); for (let i = 0; i < 4; i++) await tick();
   return { first, waits, landed: !JSON.parse(fs.readFileSync(file, 'utf8')).tasks[w.a], after: leaves(w) };
 }
-/** the group is back under its id before the removal's write lands (an import) */
-async function back(T) { const w = await hub({ T }), rec = w.tg._state.tasks[w.a]; w.tg.remove(w.a); w.tg._state.tasks[w.a] = rec; w.tg._save(); await w.tg.persisted(); for (let i = 0; i < 4; i++) await tick(); return { stands: w.tg.list().some((t) => t.id === w.a), leaves: leaves(w) }; }
+/** the group is back under its id before the removal's write lands: the real import of a backup, or of the group's own file */
+async function back(T, from = 'a backup') {
+  const w = await hub({ T }), all = JSON.parse(JSON.stringify(w.tg.exportBundle())), file = path.join(w.dir, 'its-file.md');
+  fs.writeFileSync(file, `---\nvibespace_task: ${w.a}\ntitle: "${TITLE}"\n---\n`); w.tg.remove(w.a);
+  if (w.tg.list().some((t) => t.id === w.a) || !JSON.parse(fs.readFileSync(path.join(w.dir, 'task-groups.json'), 'utf8')).tasks[w.a]) throw new Error('NOT FORMED: the group is deleted, and its removal is not on disk yet');
+  if (from === 'a backup') w.tg.importBundle({ ...all, tasks: all.tasks.filter((t) => t.id === w.a) }, { log: () => { } }); else w.tg.importFromFile(file);
+  await settled(w); return { stands: w.tg.list().some((t) => t.id === w.a), leaves: leaves(w), given: namesIt(w.grants, w.a).filter((x) => x.endsWith(' to')).length };
+}
 {
-  const l = await late(TG), b = await back(TG);
+  const l = await late(TG), b = await back(TG), own = await back(TG, 'its own file');
   if (l.first !== false || !l.landed) throw new Error(`NOT FORMED: the removal is refused by the disk, then lands: ${JSON.stringify(l)}`);
   ok(l.waits === 3 && l.after === 0, 'a removal the disk refuses: the places that leave the group out keep it until the removal lands, and let go of it then', l);
-  ok(b.stands && b.leaves === 3, 'a group that is back under its id when the write lands keeps every place that leaves it out', b);
+  ok([b, own].every((x) => x.stands && x.leaves === 3 && x.given === 0), 'a group that is back under its id when the write lands (the import of a backup, or of its own file) keeps every place that leaves it out, and nothing it was given', { b, own });
   const RIDE = "require('./store-writer.js').ride(this._writer(), this._file, () => this._dropLeftOut(id), { what: 'a deleted Task Group leaves the lists that left it out', timeoutMs: null });";
   const r = await late(M.load('src/task-groups.js', anchored(SRC, RIDE, 'this.persisted((ok) => { if (ok) this._dropLeftOut(id); });', 'one write asked'), 'one-write'));
   ok(r.landed && r.after === 3, 'RED (asked of the first write alone): the removal lands later and the places still name the group', r);
-  const g = await back(M.load('src/task-groups.js', anchored(SRC, "let why = this._state.tasks[id] ? 'it is there again' : null;", 'let why = null;', 'not looked at'), 'not-looked-at'));
+  const g = await back(M.load('src/task-groups.js', anchored(SRC, "if (this._state.tasks[id]) { console.warn(", "if (false) { console.warn(", 'not looked at'), 'not-looked-at'));
   ok(g.stands && g.leaves === 0, 'RED (nobody looks whether the group is back): it stands and is let in where it was left out', g);
 }
 
@@ -286,10 +309,32 @@ async function unread(file, spoil, opts = {}) { const first = await hub(); spoil
   const b = await unread('vault-grants.json', asFolder, { T: BLIND }), rb = refusal(b);
   ok(rb.code === 'TASK_RIGHTS_PART' && namesIt(b.grants, b.a).every((x) => x.endsWith(' except')), 'RED (nothing is read before the first write): the codes\' list cannot be read and the group has lost its other rights already', { rb, left: namesIt(b.grants, b.a) });
 }
+// 主开发 r15954: a codes' list nobody handed over is UNKNOWN, never an empty one — and the hub hands it over: its own lines, run
+const WIRING = read('src/server/mounts-plugins-wiring.js'), FROM = "const vaultTotp = require('./vault-totp.js').create(", TILL = 'sessionStatusKey }) });\n', HAND = '{ const tk = getTasks && getTasks(); if (tk) tk.setCodes(vaultTotp); }\n';
+const LINES = WIRING.slice(WIRING.indexOf(FROM), WIRING.indexOf(TILL, WIRING.indexOf(FROM)) + TILL.length);
+if (!LINES.startsWith(FROM) || !LINES.endsWith(TILL) || !LINES.includes(HAND) || LINES.length > 2500) throw new Error(`NOT FORMED: the hub's lines that make the codes' list, give it to the group store and start the follower: ${LINES.length} characters`);
+/** those lines over the folder of `w` (the hub's data folder), with what the wiring hands them */
+function start(w, lines = LINES) {
+  const root = path.join(ROOT, `r${++n}`), given = { path, rootDir: root, vault: w.vault, getTasks: () => w.tg, bcastAll: () => { }, mayUseDoors: null, activeSessions: new Map(), getSessionStatus: null, sessionStatusKey: () => '', console: { log() { }, warn() { } },
+    require: (f) => (f === './grants-store.js' ? { store: () => w.grants } : require(path.join(REPO, 'src/server', f))) };
+  fs.mkdirSync(root); fs.symlinkSync(w.dir, path.join(root, 'data')); new Function(...Object.keys(given), lines)(...Object.values(given));
+}
+{
+  const w = await hub({ handed: false }), all = namesIt(w.grants, w.a).length, r = refusal(w), q = await routesOf(w.tg)('GET /api/tasks/:id/rights', w.a), kept = stays(w) && namesIt(w.grants, w.a).length === all && codeRows(w.dir).length === 3;
+  ok(r.code === 'TASK_RIGHTS_KEPT' && r.cause === 'codes_not_open' && /two-step codes/.test(r.why) && q.body.unknown === true && kept, 'the codes\' list was not handed to the group store: the confirm is told «unknown», the delete is refused by name, nothing has moved', { r, q: q.body, kept });
+  const S = read('server.js'), CALL = "require('./src/server/mounts-plugins-wiring.js').create({", at = S.indexOf(CALL), call = at < 0 ? '' : S.slice(at, S.indexOf('\n});', at));
+  ok(call.length > CALL.length && call.includes('getTasks: () => tasks'), 'the hub gives those lines its group store (with none they hand the list to nobody, and every delete is refused)', { found: at >= 0 });
+  start(w); await gone(w);
+  ok(!stays(w) && codeRows(w.dir).join() === `group:${w.b}` && namesIt(w.grants, w.a).join() === KEPT_X, 'after the hub\'s own lines at a start the same delete ends the group, its codes with it', { codes: codeRows(w.dir), left: namesIt(w.grants, w.a) });
+  const NOT_HANDED = anchored(LINES, HAND, '', 'a start that does not hand it over'), m = await hub({ handed: false }); start(m, NOT_HANDED); const rm = refusal(m);
+  ok(rm.cause === 'codes_not_open' && stays(m) && codeRows(m.dir).length === 3, 'RED (a start that does not hand the list over): the delete is refused, the codes still stand', rm);
+  const z = await hub({ handed: false, T: M.load('src/task-groups.js', anchored(SRC, "    if (g && !c) return { ok: false, code: 'codes_not_open', error: 'the list of the two-step codes is not open yet' };\n", '', 'not handed over is empty'), 'unset-is-empty') }); start(z, NOT_HANDED); await gone(z);
+  ok(!stays(z) && codeRows(z.dir).length === 3, 'RED (and an unset list read as an empty one): the group is gone and the list still gives its codes', codeRows(z.dir));
+}
 /** the hub's routes on a stand-in app → ask(method, id) → {status, body} */
-function routesOf(tg) {
+function routesOf(tg, wire = WIRE) {
   const routes = {}, on = (m) => (p, h) => { routes[`${m} ${p}`] = h; };
-  WIRE.mountRoutes({ app: { get: on('GET'), post: on('POST'), patch: on('PATCH'), delete: on('DELETE'), put() { }, use() { } }, tasks: tg, taskFanout: { mark: () => ({}) }, activeSessions: new Map(), sameToken: () => false, serverSetting: () => undefined, sessionStatusKey: () => '', spendGuard: null });
+  wire.mountRoutes({ app: { get: on('GET'), post: on('POST'), patch: on('PATCH'), delete: on('DELETE'), put() { }, use() { } }, tasks: tg, taskFanout: { mark: () => ({}) }, activeSessions: new Map(), sameToken: () => false, serverSetting: () => undefined, sessionStatusKey: () => '', spendGuard: null });
   return (key, id, headers = {}, ip = '') => new Promise((resolve) => { const out = { status: 200 }, res = { status(c) { out.status = c; return this; }, set() { return this; }, setHeader() { }, removeHeader() { }, getHeader() { return undefined; }, get() { return undefined; }, json(x) { out.body = x; resolve(out); return this; } }; routes[key]({ params: { id }, headers, ip, query: {}, body: {} }, res); });
 }
 {
@@ -312,6 +357,21 @@ function routesOf(tg) {
   ok(JSON.stringify(alone.body) === '{"kinds":{"exits":1},"leftOut":0}', 'nothing of it reaches a child group: no word of child groups', alone);
   const u = await unread('grants.json', (f) => fs.writeFileSync(f, '{ not a document')), asku = routesOf(u.tg), q = await asku('GET /api/tasks/:id/rights', u.a), d = await asku('DELETE /api/tasks/:id', u.a);
   ok(q.status === 200 && q.body.unknown === true && !q.body.kinds && d.status === 503 && d.body.code === 'TASK_RIGHTS_KEPT' && d.body.cause === 'store_unreadable', 'a record that cannot be read: the confirm is told «unknown», never a count of nothing; the delete answers 503', { q, d });
+}
+{
+  // the removal is not on disk when the press is answered: the answer says so, and the page says what a restart would do to a DELETE
+  const U = read('src/lib/utils.js'), f = acorn.parse(U, { ecmaVersion: 'latest', sourceType: 'module' }).body.map((x) => x.declaration).find((x) => x && x.id && x.id.name === 'sayNotOnDisk');
+  if (!f) throw new Error('NOT FORMED: the page\'s own sayNotOnDisk');
+  const says = (body) => { const out = []; new Function('showToast', 't', `${U.slice(f.start, f.end)}\nreturn sayNotOnDisk;`)((x) => out.push(x), (x) => x)(body); return out; };
+  const slow = async (wire) => {
+    const w = await hub(), file = path.join(w.dir, 'task-groups.json'), was = fs.readFileSync(file); asFolder(file); const r = await routesOf(w.tg, wire)('DELETE /api/tasks/:id', w.a);
+    fs.rmSync(file, { recursive: true }); fs.writeFileSync(file, was); const h = await hub({ dir: copyOf(w) }), then = { stands: h.tg.list().some((t) => t.id === w.a), given: namesIt(h.grants, w.a).filter((x) => x.endsWith(' to')).length };   // a restart now
+    require(path.join(REPO, 'src/store-writer.js')).storeWriter().flushSync([file]); return { status: r.status, body: r.body, says: says(r.body), then };
+  };
+  const s = await slow(WIRE), r = await slow(M.load('src/server/task-groups-wiring.js', anchored(read('src/server/task-groups-wiring.js'), "onDisk(res, { success: true }, { code: 'group-delete-not-on-disk' });", 'onDisk(res, { success: true });', 'no word of a delete'), 'no-delete-word'));
+  ok(s.status === 200 && s.body.success === true && s.body.notOnDisk === true && s.body.code === 'group-delete-not-on-disk' && s.says.length === 1 && /^Deleted here/.test(s.says[0]) && /brings the group back, without what it was allowed\.$/.test(s.says[0]) && s.then.stands && s.then.given === 0 && read('src/lib/sidebar-tasks.js').includes('if (res.ok) sayNotOnDisk(data);'),
+    'the disk does not take the removal: the answer names it, the page says «deleted here», and that a restart brings the group back without what it was allowed — as a restart does', s);
+  ok(r.body.notOnDisk === true && r.says.length === 1 && !/brings the group back/.test(r.says[0]), 'RED (an answer with no word of a delete): the page says a restart loses it, and the group comes back', r);
 }
 
 console.log('⑨ every open list follows, with no reload');
@@ -343,20 +403,25 @@ async function signals(G) {
 
 console.log('⑩ the channel engine\'s own index follows');
 /** two groups watch one account of the stand-in channel, with messages held for the sessions of both; group A is deleted */
-async function channel(follow) {
-  const { createChannelRegistry } = require(path.join(REPO, 'src/channels/index.js')), FAKE = require(path.join(REPO, 'src/channels/fake.js')), ENG = require(path.join(REPO, 'src/server/channels-engine.js')), { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js'));
+async function channel(follow, ENG = require(path.join(REPO, 'src/server/channels-engine.js'))) {
+  const { createChannelRegistry } = require(path.join(REPO, 'src/channels/index.js')), FAKE = require(path.join(REPO, 'src/channels/fake.js')), { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js'));
   const dir = path.join(ROOT, `d${++n}`); fs.mkdirSync(dir, { recursive: true });
-  const day = Math.floor(Date.now() / 864e5) * 864e5 + 6e4, t0 = Date.now(), now = () => day + (Date.now() - t0), grants = GS.forDir(dir), tg = new TG.TaskGroupManager({ dataDir: dir, homeDir: path.join(ROOT, 'home'), grants }); tg._syncTaskMd = () => { };
+  const day = Math.floor(Date.now() / 864e5) * 864e5 + 6e4, t0 = Date.now(), now = () => day + (Date.now() - t0), grants = GS.forDir(dir), tg = new TG.TaskGroupManager({ dataDir: dir, homeDir: path.join(ROOT, 'home'), grants }); tg._syncTaskMd = () => { }; tg.setCodes(NO_CODES);
   const a = tg.create({ title: TITLE, sessions: ['claude:agent-1'] }).id, b = tg.create({ title: 'Second crew', sessions: ['claude:agent-2'] }).id, registry = createChannelRegistry();
-  registry.register(FAKE.makeFakeAdapter({ kind: 'fake-poll', receive: 'poll', sendAs: ['user'], now }));
+  const fake = FAKE.makeFakeAdapter({ kind: 'fake-poll', receive: 'poll', sendAs: ['user'], now }); registry.register({ ...fake, create: (rec, deps) => fake.create(rec, { ...deps, env: { VIBESPACE_CHANNELS_FAKE_CONVS: '1' } }) });   // one room more than its two
   const said = [], log = { log: (l) => said.push(String(l)), warn: (l) => said.push(String(l)), error: (l) => said.push(String(l)) };
   const eng = ENG.create({ dataDir: dir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, registry, grants, broadcast: () => { }, userTodos: new UserTodoManager({ dataDir: dir, now }), deliver: { deliverToConversation: async () => ({ ok: true, lane: 'message' }), stashFor: () => ({ stored: true }) }, now, log,
     liveSessions: () => ['agent-1', 'agent-2'].map((cid) => ({ cid, name: cid, groups: tg.groupsForSession({ sessionKey: `claude:${cid}` }).map((t) => t.id) })) });
   try {
-    const ACC = 'fake-poll', CONV = 'fake-poll-ops', QUIET = 'fake-poll-announce', P = (id) => ({ kind: 'group', id, name: id }), watch = (id) => ({ principal: P(id), delivery: 'wake', notify: 'digest', digestMinutes: 60, dailyWakeCap: 5 });
+    const ACC = 'fake-poll', CONV = 'fake-poll-ops', QUIET = 'fake-poll-announce', THIRD = 'fake-poll-room-1', P = (id) => ({ kind: 'group', id, name: id }), watch = (id) => ({ principal: P(id), delivery: 'wake', notify: 'digest', digestMinutes: 60, dailyWakeCap: 5 });
     await eng.pass(ACC, { force: true });
     const g1 = await eng.setGrain(ACC, { kind: 'account' }, { access: [a, b].map((id) => ({ principal: P(id), authority: 'draft' })), watchers: [watch(a), watch(b)] }), g2 = await eng.setGrain(ACC, { kind: 'conversation', convId: QUIET }, { watchers: [{ ...watch(a), mode: 'filtered', filter: { match: 'any', rules: [{ kind: 'keyword', value: 'signed' }] } }] });
     if (!g1.ok || !g2.ok) throw new Error(`NOT FORMED: two groups watch the account, one a conversation of it: ${JSON.stringify([g1, g2]).slice(0, 400)}`);
+    // ANOTHER act a stop cut short: the second group watches a third conversation in the record, and the index has not got it yet
+    if (!eng.store.index.entry(ACC, THIRD, { create: false })) throw new Error(`NOT FORMED: a third conversation of the stand-in: ${Object.keys(eng.store.index.snapshot().conversations).join()}`);
+    const g3 = await eng.setGrain(ACC, { kind: 'conversation', convId: THIRD }, { watchers: [watch(b)] }), third = () => (eng.store.index.snapshot().conversations[`${ACC}/${THIRD}`].watchers || []).map((x) => x.principal.id).join(), took = third();
+    await eng.store.index.update(() => { eng.store.index.entry(ACC, THIRD, { create: false }).watchers = []; }); const recorded = () => ((rowOf(grants, 'channel-watch', `conversation:${ACC}/${THIRD}`) || {}).to || []).some((e) => e.id === b), owed = () => recorded() && third() === '';
+    if (!g3.ok || took !== b || !owed()) throw new Error(`NOT FORMED: an act of the second group is owed to the index: ${JSON.stringify({ g3, took, recorded: recorded(), third: third() }).slice(0, 400)}`);
     const got = eng.messages(ACC, CONV, { limit: 3 }); await eng.onFresh(eng.adapterRecords().adapters.find((r) => r.id === ACC), CONV, (got.records || got).slice(-3), { origin: 'test' }); await eng.settleWakes();
     const view = () => { const ix = eng.store.index.snapshot(), ids = (l) => (l || []).map((x) => x.principal.id).sort().join(), held = (id) => (ix.conversations[`${ACC}/${CONV}`].pending || []).filter((x) => x && String(x.for).startsWith(`group:${id}`)).length; return { account: ids(ix.accountAssignments[ACC].watchers), quiet: ids(ix.conversations[`${ACC}/${QUIET}`].watchers), a: held(a), b: held(b), filters: Object.keys(ix.filters || {}).filter((x) => x.endsWith(`|group:${a}`)).length, windowsA: open(a), windowsB: open(b) }; };
     const open = (id) => eng.pendingWindows().filter((x) => String(x.principal).startsWith(`group:${id}`)).length;
@@ -364,12 +429,16 @@ async function channel(follow) {
     let asked = 0; if (follow) WIRE.followGroupDeletes({ store: grants, doors: () => ({ channels: { groupDeleted: (r, g) => { asked++; eng.groupDeleted(r, g); } } }) });
     await gone({ tg, a }); await eng.settleWakes();
     const row = rowOf(grants, 'channel-watch', `conversation:${ACC}/${QUIET}`);
-    return { a, b, before, after: view(), asked, cleared: !!row && row.to.length === 0 && row.cleared > 0, said: said.filter((l) => /Task Group/.test(l)) };
+    return { a, b, before, after: view(), owed: owed(), third: `${ACC}/${THIRD}`, asked, cleared: !!row && row.to.length === 0 && row.cleared > 0, said: said.filter((l) => /Task Group/.test(l)) };
   } finally { eng.stop(); }
 }
 {
   const c = await channel(true);
-  ok(c.after.account === c.b && c.after.quiet === '' && c.after.a === 0 && c.after.b === c.before.b && c.after.filters === 0 && c.after.windowsA === 0 && c.after.windowsB === c.before.windowsB && c.cleared && c.asked === 1 && c.said.length === 1 && c.said[0].includes('a Task Group was deleted'), 'the group\'s watchers left the account and the conversation with the filter of their own, what was held for its session and its open digest window are let go, the other group\'s stand; one line in the journal', c);
+  ok(c.after.account === c.b && c.after.quiet === '' && c.after.a === 0 && c.after.b === c.before.b && c.after.filters === 0 && c.after.windowsA === 0 && c.after.windowsB === c.before.windowsB && c.cleared && c.asked === 1 && c.said.length === 1 && c.said[0].includes('a Task Group\'s delete: '), 'the group\'s watchers left the account and the conversation with the filter of their own, what was held for its session and its open digest window are let go, the other group\'s stand; one line in the journal', c);
+  ok(c.owed && !c.said[0].includes(c.third), 'another act that is owed to the index stays owed, and the line does not name it: it is no part of the delete', { owed: c.owed, said: c.said });
+  const ALL = M.write('src/server/channels-access.js', anchored(read('src/server/channels-access.js'), '      if (only && !only.has(row.resource)) continue;\n', '', 'every owed act'), 'every-owed-act', { name: 'access-every-owed-act' });
+  const e = await channel(true, M.load('src/server/channels-engine.js', anchored(read('src/server/channels-engine.js'), "require('./channels-access.js')", `require(${JSON.stringify(ALL)})`, 'over that file'), 'over-every-owed-act'));
+  ok(e.owed === false && e.said.length === 1 && e.said[0].includes(e.third) && e.after.account === e.b, 'RED (a delete that finishes every act that is owed): the line of the delete names another group\'s watch', { owed: e.owed, said: e.said });
   const r = await channel(false);
   ok(r.after.account.includes(r.a) && r.after.quiet === r.a && r.after.a === r.before.a && r.after.filters === 1 && r.after.windowsA > 0, 'RED (no follower): the index still names the deleted group as a watcher and still holds messages for it', r);
 }
@@ -399,5 +468,68 @@ console.log('⑪ what the confirm says');
   ok(S.split('this._taskDelete(').length === 2 && S.includes('remove: (id) => this._taskDelete(id)') && !D.includes('_taskDelete(') && S.includes('this._askTaskDelete(t)') && D.includes('sidebar._askTaskDelete(task)'), 'a page deletes a group through the one question, from the card\'s menu and from its Details');
   const C = MU.groupRightsCount({ to: [{ door: 'channel-reach', resource: 'account:m' }, { door: 'channel-watch', resource: 'account:m#user' }, { door: 'channel-api', resource: 'm' }, { door: 'exit', resource: 'h:use' }, { door: 'exit', resource: 'h:run' }, { door: 'automation-key-use', resource: 'g' }, { door: 'automation-key-reach', resource: 'g' }, { door: 'channel-api', resource: 'mount:s3' }], codes: ['mail'] });
   ok(JSON.stringify(C) === '{"kinds":{"channels":1,"storage":1,"vault":1,"keys":1,"exits":1},"leftOut":0}', 'one place is counted once: an account\'s reach, notifications and API; a machine\'s two lists; a key\'s use and reach; a mounted storage is no channel', C);
+}
+
+console.log('⑫ what comes while a delete is on its way');
+/** an append of the group's archived log is on its way: a delete waits for it, until land() */
+const flying = (w, id = w.a) => { const q = { gid: id, month: '2026-12', ids: new Set(), flying: [{ id: 'P-1' }], flyingSince: Date.now() }; w.tg._archQ.set('a month', q); return () => { q.flying = null; w.tg._archiveWaitsCheck(); }; };
+const MOVED = 'claude:conv-moved', LATE = 'claude:conv-late', LOOKS = "    this._refuseUnread('deleting a Task Group');\n    if (!this._state.tasks[id]) return;\n";
+/** two pages press the same delete → what each is answered, and how often the grants record is asked for each half */
+async function twice(T) {
+  const w = await hub({ T }), ask = routesOf(w.tg), land = flying(w), answers = [], steps = [], real = w.grants.dropGroup; w.grants.dropGroup = (...x) => { steps.push(x[1]); return real(...x); };
+  const both = [1, 2].map(() => ask('DELETE /api/tasks/:id', w.a).then((r) => answers.push(r.status))); for (let i = 0; i < 4; i++) await tick();
+  const waits = !answers.length && !steps.length && stays(w); land(); await Promise.all(both); await settled(w);
+  return { waits, answers, steps, codes: w.audit.length, after: (await ask('DELETE /api/tasks/:id', w.a)).status, left: namesIt(w.grants, w.a) };
+}
+/** two pages press the same delete, and the codes' list cannot be read any more when it runs → what each is answered */
+async function twiceRefused(T) {
+  const w = await hub({ T }), ask = routesOf(w.tg), land = flying(w), answers = []; for (let i = 0; i < 2; i++) ask('DELETE /api/tasks/:id', w.a).then((r) => answers.push(`${r.status} ${r.body.code}`));
+  for (let i = 0; i < 4; i++) await tick(); if (answers.length) throw new Error('NOT FORMED: both presses wait for the archive\'s append');
+  asFolder(path.join(w.dir, 'vault-grants.json')); land(); for (let i = 0; i < 8; i++) await tick(); return { answers, stands: stays(w) };
+}
+/** a group that holds nothing is deleted; while the delete waits it is given a machine and a code, left out of a profile, a conversation is put into it and another of its own moves to a new id */
+async function meanwhile(T) {
+  const w = await hub({ T }), c = w.tg.create({ title: 'Third crew', sessions: [LATE] }).id, C = { kind: 'group', id: c }, land = flying(w, c), file = path.join(w.dir, 'vault-grants.json'); let told = null;
+  w.tg.remove(c, { answer: (e) => { told = e ? e.code || e.message : 'deleted'; } });
+  const put = w.grants.setMany([{ door: 'exit', resource: 'host-5:run', to: [C] }, { door: 'browser-profile', resource: 'pr-5', to: [{ kind: 'everyone' }], except: [C] }]), list = JSON.parse(fs.readFileSync(file, 'utf8'));
+  list.grants.push({ id: 'tg-0123456789a9', entry: CODE, subject: `group:${c}`, at: 2, by: 'user', run: null }); fs.writeFileSync(file, JSON.stringify(list)); w.tg.bind(c, NEW); const moved = w.tg.rekeyConversation(LATE, MOVED).memberships;
+  const all = [LATE, MOVED, NEW], into = () => all.filter((k) => factsOf(w.tg, { sessionKey: k }).groupIds.includes(c)), may = () => all.filter((k) => GM.admits(w.grants.rowsFor('exit', 'host-5:run'), factsOf(w.tg, { sessionKey: k })).ok);
+  if (told !== null || !put.ok || moved !== 1 || into().length !== 2 || may().length !== 2 || w.codes.groupHolds(c).names.length !== 1) throw new Error(`NOT FORMED: a waiting delete, and what came meanwhile: ${JSON.stringify({ told, put: put.ok, moved, into: into(), may: may(), codes: w.codes.groupHolds(c) })}`);
+  land(); await settled(w); return { told, left: namesIt(w.grants, c), codes: w.codes.groupHolds(c).names, into: into(), may: may() };
+}
+/** between the removal and its landing: a dialog that was open gives the group a machine, a place leaves it out, a page puts a conversation into it, one of its own moves to a new id; then a new group under the same title */
+async function between(T) {
+  for (let tries = 0; tries < 3; tries++) {
+    const w = await hub({ T }), A = { kind: 'group', id: w.a }; w.tg.remove(w.a);
+    const put = w.grants.setMany([{ door: 'exit', resource: 'host-5:run', to: [A] }, { door: 'browser-profile', resource: 'pr-5', to: [{ kind: 'everyone' }], except: [A] }]), moved = w.tg.rekeyConversation(OLD, MOVED).memberships; let bound = 'bound'; try { w.tg.bind(w.a, LATE); } catch (e) { bound = e.message; }
+    if (!put.ok || !JSON.parse(fs.readFileSync(path.join(w.dir, 'task-groups.json'), 'utf8')).tasks[w.a]) throw new Error(`NOT FORMED: rows that name the group while its removal is not on disk: ${JSON.stringify(put).slice(0, 300)}`);
+    await settled(w); const b = w.tg.create({ title: TITLE, sessions: [NEW] }).id; if (b.slice(0, 8) !== w.a.slice(0, 8)) continue;   // midnight between the two: once more
+    return { bound, moved, left: namesIt(w.grants, w.a), may: [{ sessionKey: OLD }, { sessionKey: MOVED }, { sessionKey: LATE }, { sessionKey: BORN, initialGroupIds: [w.a] }, { sessionKey: NEW }].filter((x) => GM.admits(w.grants.rowsFor('exit', 'host-5:run'), factsOf(w.tg, x)).ok).map((x) => x.sessionKey) };
+  }
+  throw new Error('NOT FORMED: three midnights in a row');
+}
+/** the store's writer does not take the save of the removal (it throws) → what a start on this folder then holds of the group */
+async function notTaken(T) {
+  const w = await hub({ T }); w.tg._writerDep = { ...w.tg._writer(), dirty: () => { throw Object.assign(new Error('not taken'), { code: 'EVSNOTTAKEN' }); } }; await gone(w);
+  const h = await hub({ dir: w.dir }); return { stands: h.tg.list().some((t) => t.id === w.a), leaves: leaves({ ...h, a: w.a }), given: namesIt(h.grants, w.a).filter((x) => x.endsWith(' to')).length, out: GM.admits(h.grants.rowsFor('browser-profile', 'pr-all'), factsOf(h.tg, { sessionKey: OLD })).code || null };
+}
+{
+  const t = await twice(TG), m = await meanwhile(TG), b = await between(TG), s = await notTaken(TG);
+  ok(t.waits && t.answers.join() === '200,200' && t.steps.join() === 'to,except' && t.codes === 2 && t.after === 404 && t.left.join() === KEPT_X, 'two pages press the same delete: one removal, each is answered once, each half is asked for once, each code is written down once; a press after it finds no group', t);
+  const JOIN = '    if (waiting) { if (answer) waiting.push(answer); return { pending: true }; }\n', rt = await twice(M.load('src/task-groups.js', anchored(anchored(SRC, JOIN, '', 'a second press does not join'), LOOKS, LOOKS.split('\n')[0] + '\n', 'and nobody looks again'), 'twice'));
+  ok(rt.waits && rt.steps.length > 2, 'RED (a second press that neither joins the first nor looks whether the group still stands): every half is asked for twice', rt);
+  const tr = await twiceRefused(TG), one = await twiceRefused(M.load('src/task-groups.js', anchored(SRC, 'for (const ear of ears.splice(0))', 'for (const ear of err ? ears.splice(0, 1) : ears.splice(0))', 'the first press alone'), 'first-press-alone'));
+  ok(tr.stands && tr.answers.join() === '503 TASK_RIGHTS_KEPT,503 TASK_RIGHTS_KEPT', 'the delete both wait for is refused: each press is answered with the refusal, the group stands', tr);
+  ok(one.answers.length === 1, 'RED (a refusal said to the first press alone): the second page waits for ever', one);
+  ok(m.told === 'deleted' && m.left.length === 0 && m.codes.length === 0 && m.into.length === 0 && m.may.length === 0, 'what the group was given, and where it was left out, while its delete waited goes with it; the conversation put into it and the one that moved to a new id are in no group and get nothing', m);
+  const HELD = [['() => this._removeNow(id, by), (err, v)', '((mine) => () => this._removeNow(id, { ...by, mine }))(this.rightsOf(id)), (err, v)'], ['const mine = this.rightsOf(id); if (!mine.ok) throw', 'const mine = by.mine || this.rightsOf(id); if (!mine.ok) throw']];
+  const rm = await meanwhile(M.load('src/task-groups.js', HELD.reduce((x, [was, is]) => anchored(x, was, is, 'what it held at the press'), SRC), 'held-at-the-press'));
+  ok(rm.codes.length === 1 && rm.left.join() === 'browser-profile pr-5 except', 'RED (a delete that goes by what the group held at the press): the code it was given meanwhile stands, and so does the place that left it out', rm);
+  ok(b.bound === 'task not found' && b.moved === 0 && b.left.sort().join() === `exit host-5:run to,${KEPT_X}` && b.may.length === 0, 'a row that names the group after its removal admits nobody: not its old members, not one that was started in it, not a new group under its name; the place that left it out meanwhile lets go with the others; nobody can be put into it', b);
+  const rb = await between(WAS);
+  ok(rb.may.join() === `${BORN},${NEW}`, 'RED (the id as it was made before): the row admits the new group\'s member and the one that was started in the old group', rb);
+  ok(s.stands && s.leaves === 3 && s.out === 'excepted' && s.given === 0, 'the writer did not take the removal: the group is back at the next start, and still left out where it was', s);
+  const rs = await notTaken(M.load('src/task-groups.js', anchored(SRC, 'if (mine.except.length && saved && saved.ok) require(', 'if (mine.except.length) require(', 'a save taken as handed over'), 'taken-as-handed'));
+  ok(rs.stands && rs.leaves === 0 && rs.out === null, 'RED (nobody asks whether the save was taken): the group is back at the next start and is let in where it was left out', rs);
 }
 report();

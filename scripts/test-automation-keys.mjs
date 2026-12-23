@@ -232,14 +232,14 @@ console.log('⑥ pickKey — which key a call uses');
 console.log('⑦ THE ENGINE — a real vault, a real For-you store');
 const CHEAP = { N: 1024, r: 8, p: 1 };
 const PW = 'correct horse battery staple';
-const mkWorld = async (tag, { timers, verbs = null } = {}) => {
+const mkWorld = async (tag, { timers, verbs = null, E = ENG } = {}) => {
   const dir = path.join(TMP, tag); fs.mkdirSync(dir, { recursive: true });
   const vault = VE.create({ dataDir: dir, kdf: CHEAP, log: { log() {}, warn() {}, error() {} }, idleTimer: false, register: false });
   await vault.setup(PW, {});
   let clock = NOW;
   const userTodos = new UserTodoManager({ dataDir: dir, expirySweepMs: 3600e3, now: () => clock });   // ONE clock: the card's 60 s is the store's too
   const renamed = [];
-  const engine = ENG.create({ dataDir: dir, vault, userTodos, now: () => clock, timers, verbs: verbs || { 'conversations.rename': (args, ctx) => { renamed.push({ args, key: ctx.keyId, reach: ctx.reach({ conversationId: 'conv-1' }).ok }); return { ok: true, name: args.name }; } } });
+  const engine = E.create({ dataDir: dir, vault, userTodos, now: () => clock, timers, verbs: verbs || { 'conversations.rename': (args, ctx) => { renamed.push({ args, key: ctx.keyId, reach: ctx.reach({ conversationId: 'conv-1' }).ok }); return { ok: true, name: args.name }; } } });
   return { dir, vault, userTodos, engine, renamed, tick: (ms) => { clock += ms; }, now: () => clock };
 };
 const caller = (o = {}) => ({ conversationId: 'conv-1', sessionKey: 'claude:conv-1', name: 'Worker one', live: true, groups: [], ...o });
@@ -1817,6 +1817,19 @@ console.log('⑰b THE CARD\'S REACH (lane key-instance-scope) — the first-use 
   const g2 = w.engine.list().keys[0].grants.find((g) => g.subject === 'session:conv-a');
   ok(gateOf(a2.ok) && gateOf(r2.ok) && g2.mode === 'once' && gateOf(g2.spentAt) && g2.reach === 'instance', 'Allow once + 整个 VibeSpace ⇒ that once-grant carries instance (spent by the call)', g2);
   ok(auditOf(w).filter((l) => l.verb === 'key.grant').map((l) => l.args.reach).join() === 'groups,instance', 'each grant\'s audit line names its reach kind');
+  // row B-96a4 (主开发 r15954): a caller in SIX groups — the card's field holds four whole ids and «+2», and its answer grants for all six
+  const SIX = [1, 2, 3, 4, 5, 6].map((i) => `T-261222-release-watch-of-the-ye-0000000${i}`);
+  const six = async (E, tag) => {
+    const w6 = await mkWorld(tag, { E }), key = w6.engine.mint({ name: 'six', scopes: ['conversations.rename'], limits: OPEN_LIMITS, by: 'user' });
+    const p = w6.engine.use({ caller: caller({ conversationId: 'conv-six', sessionKey: 'claude:conv-six', name: 'In six', groups: SIX }), verb: 'conversations.rename', args: { name: 'z' } }); await new Promise((r) => setImmediate(r));
+    const card = cards(w6)[0], a = w6.engine.answer(card && card.action.askId, { answer: 'always', reach: 'groups', answeredBy: 'user' }), ran = await p, g = (w6.engine.list().keys.find((k) => k.id === key.key.id).grants || [])[0];
+    return { shown: card && card.action.groups, ok: a.ok && ran.ok, reach: g && g.reach && g.reach.taskGroups };
+  };
+  const s6 = await six(ENG, 'reach-six');
+  ok(gateOf(s6.ok) && s6.shown === `${SIX.slice(0, 4).join(' ')} +2` && s6.shown.length <= 200 && verdictOf(JSON.stringify(s6.reach) === JSON.stringify(SIX)), 'a caller in six Task Groups: the card shows four whole ids and «+2», and the answer grants for all six', s6);
+  const ESRC = fs.readFileSync(path.join(ROOT, 'src/server/automation-engine.js'), 'utf8');
+  const r6 = await six(M.load('src/server/automation-engine.js', editAnchor(ESRC, "const groups = q.groups.map((s) => s.slice('group:'.length));", "const groups = q.groups.slice(0, 4).map((s) => s.slice('group:'.length));", 'src/server/automation-engine.js'), 'grants-what-is-shown'), 'reach-six-red');
+  ok(gateOf(r6.ok) && verdictOf(JSON.stringify(r6.reach) === JSON.stringify(SIX.slice(0, 4))), 'RED (an answer that grants for the groups the card has room for): two of the six get nothing', r6.reach);
 }
 
 console.log('⑩ wiring pins');

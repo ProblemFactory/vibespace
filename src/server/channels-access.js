@@ -3468,7 +3468,7 @@ function create(engineCtx) {
    * a conversation the index no longer lists) is said ONCE per version of that row (the index's `grainSkipsSaid` — r937 (c)).
    * → {completed: [words], skipped: [words], newSkips: {resource: stamp}}.
    */
-  function grainActsOwed(apply, ix = null) {
+  function grainActsOwed(apply, ix = null, only = null) {   // `only`: the rows of these resources alone (row B-96a4: a deleted group's); null = every row
     const done = [], skipped = [], newSkips = {};
     const accounts = new Set(adapterRecords().adapters.map((r) => r.id));
     const tableOf = (name) => (apply ? (ix[name] && typeof ix[name] === 'object' ? ix[name] : (ix[name] = {})) : (store.index.table(name) || {}));
@@ -3478,6 +3478,7 @@ function create(engineCtx) {
     const stampOf = (row) => Math.max(Number(row.cleared) || 0, ...row.to.map((e) => Number(e.at) || 0), ...((row.rule && [Number(row.rule.at) || 0]) || []));
     const skip = (row, words) => { const st = stampOf(row); if (said[row.resource] === st) return; skipped.push(words); newSkips[row.resource] = st; };
     for (const row of rows) {
+      if (only && !only.has(row.resource)) continue;
       const m = /^(account|rule|conversation):(.+)$/.exec(row.resource);
       if (!m) continue;
       const kind = m[1] === 'rule' ? 'pattern' : m[1];
@@ -3568,31 +3569,32 @@ function create(engineCtx) {
   const DOORS_WATCH = 'channel-watch', DOORS_REACH = 'channel-reach';   // the doors' names (CG is the context's — read at call time only)
   const GM_toChannel = (e) => ({ kind: e.kind === 'conversation' ? 'agent' : e.kind, id: e.kind === 'conversation' ? e.key : e.kind === 'everyone' ? '*' : e.id });
   /** THE BOOT's ONE walk of the owed parts (r937 (e)): the engine's start reads it, then hands the same answer to the completion. */
-  const grainActsOwedNow = () => { try { return grainActsOwed(false); } catch { return { completed: [], skipped: [], newSkips: {} }; } };   // never a throw into the start
+  const grainActsOwedNow = (only = null) => { try { return grainActsOwed(false, null, only); } catch { return { completed: [], skipped: [], newSkips: {} }; } };   // never a throw into the start
   async function completeGrainActs(owed = grainActsOwedNow()) {
-    if (owed.skipped.length) log.warn(`[channels] boot: ${owed.skipped.length} carried grain record(s) not completed (said once a version): ${owed.skipped.slice(0, 5).join(' · ')}${owed.skipped.length > 5 ? ` · and ${owed.skipped.length - 5} more` : ''}`);
+    if (owed.skipped.length) log.warn(`[channels] ${owed.why ? 'a Task Group\'s delete' : 'boot'}: ${owed.skipped.length} carried grain record(s) not completed (said once a version): ${owed.skipped.slice(0, 5).join(' · ')}${owed.skipped.length > 5 ? ` · and ${owed.skipped.length - 5} more` : ''}`);
     const skips = Object.keys(owed.newSkips || {}).length;
     if (!owed.completed.length && !skips) return { completed: [], skipped: owed.skipped };
     let got = null;
     await store.index.update((ix) => {
-      got = owed.completed.length ? grainActsOwed(true, ix) : { completed: [], skipped: [] };
+      got = owed.completed.length ? grainActsOwed(true, ix, owed.only || null) : { completed: [], skipped: [] };
       if (skips) { const t2 = ix.grainSkipsSaid && typeof ix.grainSkipsSaid === 'object' ? ix.grainSkipsSaid : (ix.grainSkipsSaid = {}); Object.assign(t2, owed.newSkips); }
     });
     const n = got.completed.length;
     if (!n) return { completed: [], skipped: owed.skipped };
-    log.log(`[channels] ${owed.why ? `a Task Group was deleted: ${n} part${n === 1 ? '' : 's'} of the channel index followed the grants record` : `boot: completed ${n} part${n === 1 ? '' : 's'} of the Access dialog's acts the stop cut short (on disk in the grants record, not yet in the channel index)`}: ${got.completed.slice(0, 8).join(' · ')}${n > 8 ? ` · and ${n - 8} more` : ''}`);
+    log.log(`[channels] ${owed.why ? `a Task Group's delete: ${n} part${n === 1 ? '' : 's'} of the channel index followed the grants record` : `boot: completed ${n} part${n === 1 ? '' : 's'} of the Access dialog's acts the stop cut short (on disk in the grants record, not yet in the channel index)`}: ${got.completed.slice(0, 8).join(' · ')}${n > 8 ? ` · and ${n - 8} more` : ''}`);
     try { store.audit({ kind: 'watch', op: 'complete', parts: got.completed.slice(0, 50), at: now(), by: owed.why ? 'user' : 'boot', ...(owed.why ? { why: owed.why } : {}) }); } catch {}
     notify([], { full: true });
     return { completed: got.completed, skipped: owed.skipped };
   }
   /** row B-96a4 (主开发 r15843 / r15860): A DELETED TASK GROUP LEFT THE CHANNELS' GRANTS ROWS — through the grants store's one writer, no grain
    *  write of this file (src/server/task-groups-wiring.js followGroupDeletes tells it). Its rows are ahead of the index as after a stop, so
-   *  the boot's own completion takes the index's copies of its watchers; then what was kept «for the next turn» of a member only the group
+   *  the boot's own completion, over those rows ALONE (what another act owes on other rows is its own, or the next start's: round 513), takes the
+   *  index's copies of its watchers; then what was kept «for the next turn» of a member only the group
    *  brought is let go, at the accounts those rows are of (`resources`), with the digest windows open for it (`groups` = the deleted
    *  groups' ids; a member's own window is keyed `group:<id>>member`, src/channel-filter.js principalKey) and the inline filters its
    *  watchers alone had; the open Channels windows read again either way. */
   async function groupDeleted(resources = [], groups = []) {
-    const r = await completeGrainActs({ ...grainActsOwedNow(), why: 'group-deleted' }), its = groups.map((id) => `|${pkOf({ kind: 'group', id })}`);
+    const only = new Set(resources.map(String)), r = await completeGrainActs({ ...grainActsOwedNow(only), only, why: 'group-deleted' }), its = groups.map((id) => `|${pkOf({ kind: 'group', id })}`);
     for (const key of [...wakeTimers.keys()]) if (its.some((e) => key.endsWith(e) || key.includes(`${e}>`))) clearWakeTimer(key);
     const alone = Object.keys(store.index.table('filters') || {}).filter((fid) => /^f-/.test(fid) && its.some((e) => fid.endsWith(e)));
     if (alone.length) await store.index.update((ix) => { for (const fid of alone) if (!filterReferenced(ix, fid)) delete filtersOf(ix)[fid]; });

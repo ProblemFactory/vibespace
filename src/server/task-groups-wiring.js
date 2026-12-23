@@ -147,7 +147,7 @@ function followGroupDeletes({ store, vault = null, bcast = () => { }, doors = ()
     channels: (resources, groups) => { const c = (doors() || {}).channels; if (c) c.groupDeleted(resources, groups); },
     browser: () => { const k = require('./browser-keeper.js').keeper(); browserEnded(k && k.takeGroupEnded ? k.takeGroupEnded() : []); },
   };
-  const say = () => { const now = due; due = null; for (const [k, x] of now) { try { act[k](x.resources, [...x.groups]); } catch (e) { log(`[tasks] the open windows were not told of a deleted Task Group (${k}): ${e && e.message}`); } } };
+  const say = () => { const now = due; due = null; for (const [k, x] of now) { try { act[k](x.resources, [...x.groups]); } catch (e) { log(`[tasks] the open windows were not told of a deleted Task Group (${k}): ${(e && (e.code || e.name)) || 'an error'}`); } } };
   return store.onChange((c) => {
     const k = c && c.why === 'group-deleted' ? GROUP_DELETE_SIGNALS[c.door] : null;
     if (!k) return;

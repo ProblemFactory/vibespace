@@ -7677,7 +7677,9 @@ await section(async () => {
     ['src/server/channels-access.js', 'async function setGrain(', /\bCG\.setGrainRows\(/], ['src/server/channels-access.js', 'async function setReach(', /\bCG\.setLevel\(/],
     ['src/server/channels-access.js', 'async function decideRequest(', /\bCG\.setLevel\(/], ['src/server/channels-access.js', 'async function removePattern(', /\bCG\.removeRule\(/],
     ['src/server/channels-engine.js', 'async function setApiGrants(', /\bCG\.setApiRows\(/], ['src/server/channels-auth.js', 'async function removeRecord(', /\bCG\.removeAccount\(/],
-    ['src/server/channels-grants.js', 'function setGrainRows(', /\.setMany\(/], ['src/task-groups.js', '_setVisibility(id, patch) {', /\bg\.set\(/], ['src/server/grants-migration.js', 'function migrate(', /\.seed\(/],
+    ['src/server/channels-grants.js', 'function setGrainRows(', /\.setMany\(/], ['src/task-groups.js', '_setVisibility(id, patch) {', /\bg\.set\(/],
+    ['src/task-groups.js', '_takeRights(id, mine, by = {}) {', /\bg\.dropGroup\(/], ['src/task-groups.js', '_dropLeftOut(id) {', /\.dropGroup\(/], // row B-96a4: a group's delete — what it was given, then the rows that leave it out
+    ['src/server/grants-migration.js', 'function migrate(', /\.seed\(/],
     ['src/server/browser-logins.js', 'function grant(', /\bg\.set\(/], ['src/server/browser-logins.js', 'function ungrant(', /\bg\.(?:set|remove)\(/], ['src/server/browser-logins.js', 'function drop(', /\bg\.remove\(/], // lane browser-login: 用于… / ✕ / 删除
     ['src/server/vault-use-grants.js', 'function setRow(', /\bg\.(?:set|remove)\(/], ['src/server/vault-use-grants.js', 'function addMember(', /\bg\.set\(/], ['src/server/vault-use-grants.js', 'function revoke(', /\bg\.(?:set|remove)\(/], ['src/server/vault-use-grants.js', 'function drop(', /\bg\.remove\(/], // lane vault-use-grants: 谁可以用… / «Always» + the request default / ✕ / the entry deleted
     ['src/server/vault-job-door.js', 'function answer(', /\bg\.set\(/], // lane vault-job-approval: a Background job's approval card's 允许 (the job joins its conversation's member)
@@ -7689,7 +7691,7 @@ await section(async () => {
   const judgeC = (getSrc) => WRITERS97.filter(([f, head, re]) => !re.test(bodyOf(strip97(getSrc(f)), head))).map(([f, head]) => `${f} ${head} does not call the ONE writer`);
   const badC = judgeC(read);
   const otherWriters = srcFiles.filter((f) => f !== 'src/server/grants-store.js').filter((f) => /(?:writeJsonAtomic|writeFileSync)\([^)\n]*grants\.json/.test(strip97(read(f))));
-  ok(!badC.length && !otherWriters.length, `§97 (c) ${WRITERS97.length} door write sites call the ONE writer (grants.set / setMany / remove / seed); nothing else writes data/grants.json${badC.length || otherWriters.length ? ' — ' + [...badC, ...otherWriters].slice(0, 6).join(' · ') : ''}`);
+  ok(!badC.length && !otherWriters.length, `§97 (c) ${WRITERS97.length} door write sites call the ONE writer (grants.set / setMany / remove / dropGroup / seed); nothing else writes data/grants.json${badC.length || otherWriters.length ? ' — ' + [...badC, ...otherWriters].slice(0, 6).join(' · ') : ''}`);
   const TG97 = read('src/task-groups.js');
   const plantC = TG97.replace("const w = g.set('group-visibility', String(id),", "const w = ({ ok: true }); void ('group-visibility', String(id),");
   ok(plantC !== TG97 && judgeC((f) => (f === 'src/task-groups.js' ? plantC : read(f))).length === 1, '§97 (c) CONTROL: a Task Group visibility write that skips the store is RED');

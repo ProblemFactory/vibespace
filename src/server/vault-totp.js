@@ -269,7 +269,7 @@ function create({ dataDir, vault, now = () => Date.now(), hmac = hmacNode, rando
     if (!gone.length) return { ok: true, names: [] };
     try { writeGrants(grants.filter((g) => g.subject !== s)); } catch (e) { return named('failed', `${GRANTS_FILE} could not be written (${e.code || e.message})`); }
     for (const g of gone) vault.audit('vault-totp-ungrant', { who: whoOf(who), ip, by: 'human', entry: g.entry, subject: g.subject, why: 'group-deleted' });
-    try { if (typeof vault.contentsChanged === 'function') vault.contentsChanged(); } catch (e) { log(`the open windows were not told of a deleted group's codes (${e.code || e.message})`); }
+    try { if (typeof vault.contentsChanged === 'function') vault.contentsChanged(); } catch (e) { log(`the open windows were not told of a deleted group's codes (${(e && (e.code || e.name)) || 'an error'})`); }
     return { ok: true, names: [...new Set(gone.map((g) => T.nameOfEntry(g.entry)))] };
   }
   /** The window's list: every two-step entry's name, when it was sealed, its grants (`live` = a conversation's grant whose run
