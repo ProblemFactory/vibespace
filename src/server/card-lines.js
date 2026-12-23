@@ -611,7 +611,7 @@ function sameBlock(a, b) {
  *  known by its message's line, not by its card. A row that names only the last message KEPT (the CLI names both, unless a vendor switch is off)
  *  or, for a rewind to the very start, nobody, is a twin or a cut by whether a TURN begins above the page that no earlier cut took: the lines there are
  *  drawn and asked by the same rule. Taken above the page and no turn (a hook's card before the first message) is not counted in a notice's words */
-const CUTS_WAIT_MS = 2000, HEAL_NEAR = 64, STRIKE_MAX = 1000000, TURN_LINES = 1024;   // HEAL_NEAR: a heal follows its row at once; the lines between them are read back. STRIKE_MAX: rows times cards of one page. TURN_LINES: how far a turn above the page is looked for
+const CUTS_WAIT_MS = 2000, HEAL_NEAR = 64, STRIKE_MAX = 1000000, TURN_LINES = 1024;   // HEAL_NEAR: a heal follows its row at once; the lines between them are read back. STRIKE_MAX: rows times cards of one page. TURN_LINES: how far a turn above the page is looked for (none in them: the row is read as a twin)
 const LOOKS = new Map();   // a file → its look in flight (never rejects; gone when it ends)
 async function oneLook(fp, over, go) {
   while (LOOKS.has(fp)) { await LOOKS.get(fp); if (over()) return null; }
@@ -679,14 +679,14 @@ async function cutFactsOf(fp, backend, from, to, cards) {
     const { name, start, healed } = cutStart(r, lines, span);
     if (start === undefined || healed || bare.has(name)) continue;
     for (let a = start, left = TURN_LINES, b; !r.cutUuid && r.line >= from && a < from && left > 0 && !r.turn; left -= b - a, a = b) {
-      if (span(a)) { b = span(a).end; left += b - a; continue; }
+      if (span(a)) { if (span(a).card) r.card = true; b = span(a).end; left += b - a; continue; }
       b = Math.min(from, a + 64, ...spans.map((s) => s.start).filter((l) => l > a));
       const mm = require('../normalizers.js').createMessageManager(backend, 'cut');
-      mm.convertHistory(await CX.readJsonlLineRangeAsync(fp, a, b));
+      mm.convertHistory((await CX.readJsonlLineRangeAsync(fp, a, b)).filter((x) => !x.isSidechain && !x.parent_tool_use_id));   // a helper's records are none of the conversation's
       const c = cutOf([...(name ? [{ role: 'user', uuid: name }] : []), ...mm.messages.map(({ rewound, ...m }) => m)], { leafUuid: name || null });
       if (c.ids.length) { r.card = true; r.turn = !c.already; }
     }
-    spans.push({ start, end: r.line });
+    spans.push({ start, end: r.line, card: !!(r.cutUuid || r.card || r.line < from) });   // `card`: it took one above the page
   }
   // A REWIND TO THE CONVERSATION's VERY START names no message: on a page with no person's message above its row the slab took the row for a twin, and
   // struck what stood there without a word. Its notice's card, for strikeBy to lay in its own words where the row is no twin
@@ -732,7 +732,7 @@ function strikeBy({ rows, lines, bare }, from, to, cards) {
       const by = list[above.length - 1] || list[above.length];
       said = above.length; list.splice(said, 0, { ...r.notice, id: String(cards[0].id).split(':')[0] + r.notice.id.slice(3), ts: by.ts, turnIndex: by.turnIndex });
     }
-    if (said >= 0 && (laid || n)) {   // the pass's own three sentences (src/message-manager.js _processRewindCut), by what the page holds
+    if (said >= 0) {   // the pass's own three sentences (src/message-manager.js _processRewindCut), by what the page holds
       const text = !n ? 'The conversation was rewound here — what it took back is not in this view'
         : over ? `Rewound to a message before this view — it and the ${n} message${s} above were taken back (files unchanged)` : `Rewound to before your message — ${n} message${s} taken back (files unchanged)`;
       list[said] = { ...list[said], content: [{ ...list[said].content[0], text, rewindData: { harness: list[said].content[0].rewindData.harness, taken: n, prompts, placed: n > 0 && !over, ...(n && over ? { before: true } : {}) } }] };
