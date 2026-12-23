@@ -42,6 +42,7 @@ export function useLoginWords(w, { site = '', login = '', t }) {
     const out2 = (ex[k] || []).filter((p) => p && typeof p === 'object').map(nameOf);
     names.push(out2.length ? t('{who} (except {names})', { who: who.join(', '), names: out2.join(', ') }) : who.join(', '));
   }
+  if (wd.ownerBefore) names.unshift(wd.ownerBeforeName ? t('the earlier conversation that one goes back to ({key})', { key: String(wd.ownerBeforeName) }) : t('the earlier conversation that one goes back to, if you open it again ({key})', { key: String(wd.ownerBefore) }));   // row B-f2ad: the one it was stored by, opened again, uses it too (after two copies that is not the one the present one is a copy of)
   if (wd.owner) names.unshift(wd.ownerName ? t('the conversation that saved it ({key})', { key: String(wd.ownerName) }) : t('the conversation that saved it, not running now ({key})', { key: String(wd.owner) }));
   out.push(names.length
     ? t('Then it may be filled on {site} by: {names}.', { site, names: names.join(', ') })

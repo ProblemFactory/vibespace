@@ -318,7 +318,8 @@ function laterDoubt(map, key, since = 0) {
     const [now, t] = todo.pop(), l = laterOf(map, now), heard = l.find((x) => !x[2] && x[1] >= t && !met.has(x)), next = [...l.filter((x) => x[2] >= t && !met.has(x)), ...(heard ? [heard] : [])];
     if (next.some((x) => x[2])) learned = true;
     if (!heard) maybe.add(now);   // (a learned change may never have taken it along: it may have its name still)
-    for (const x of next) { met.add(x); todo.push([x[0], x[1]]); }
+    // (…and where it did, no later than x[2]: a change of its next name heard in between may have come before it, and then took nothing along)
+    for (const x of next) { met.add(x); todo.push([x[0], x[1]]); if (x[2]) for (const y of laterOf(map, x[0])) if (!y[2] && y[1] >= x[1] && y[1] < x[2]) todo.push([x[0], y[1] + 1]); }
   }
   return learned || lost ? { maybe: [...maybe], lost } : null;
 }

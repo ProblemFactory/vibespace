@@ -13019,6 +13019,7 @@ export default {
   "Kept by agents": "エージェントの保管", // lane vault-window-v2
   "Its own conversation uses it directly · another one only as you share it («Who may use it…»)": "この会話は直接使えます · ほかの会話はあなたが共有したときだけ（「誰が使えるか…」）",
   "Its own conversation uses it directly · other conversations need a grant": "保存した会話はそのまま使える · 他の会話は許可が必要",
+  "What a conversation stored is used by the next copy a resume makes of it, and by that conversation itself if you open it again; each alone uses what it stores since. A copy that is copied in its turn hands it on.": "会話が保存したものは、再開時に作られる次のコピーと、もう一度開いたその会話自身の両方が使えます。その後に保存したものは、それぞれの会話だけが使えます。コピーがさらにコピーされると、新しいほうが引き継ぎます。", // row B-f2ad
   "kept by {name}": "{name} が保存",
   "What an agent kept itself: the conversation that kept it uses it without asking you; another conversation only as you share it": "エージェントが自分で保存したもの：保存した会話はあなたに聞かずに使います。ほかの会話はあなたが共有したときだけ使えます",
   "Added by an agent itself — the agent saw the seed": "エージェントが自分で追加 · シードを見ている",
@@ -16009,6 +16010,8 @@ export default {
   "The address is {unicode} — written {ascii} in plain letters.": "このアドレスは {unicode} です — 普通の文字では {ascii} と書きます。",
   "Careful: {domain} is not the domain of this login's other sites ({mine}).": "注意：{domain} はこのログインのほかのサイトのドメイン（{mine}）ではありません。",
   "the conversation that saved it ({key})": "これを保存した会話（{key}）",
+  "the earlier conversation that one goes back to ({key})": "その会話の元になった以前の会話（{key}）", // row B-f2ad
+  "the earlier conversation that one goes back to, if you open it again ({key})": "その会話の元になった以前の会話、もう一度開いた場合（{key}）",
   "Then it may be filled on {site} by: {names}.": "その後 {site} でこれを入力できるのは：{names}。",
   "Nobody else may have it filled on {site} yet.": "今のところ、{site} でこれを入力できる人はほかにいません。",
   "Let {who} sign in with it on every site of this login ({sites})": "このログインのすべてのサイト（{sites}）で {who} がこれを使ってサインインすることを許可",

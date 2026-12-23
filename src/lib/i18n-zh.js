@@ -13020,6 +13020,7 @@ export default {
   "Kept by agents": "agent 存放", // lane vault-window-v2
   "Its own conversation uses it directly · another one only as you share it («Who may use it…»)": "本对话可直接使用 · 其他对话只能按你的共享使用（「谁可以用…」）",
   "Its own conversation uses it directly · other conversations need a grant": "本对话可直接使用 · 其他对话需授权",
+  "What a conversation stored is used by the next copy a resume makes of it, and by that conversation itself if you open it again; each alone uses what it stores since. A copy that is copied in its turn hands it on.": "一个对话存入的内容，恢复时为它生成的下一个副本可以使用，你再次打开的那个对话自己也可以使用；此后各自存入的，只有各自可以使用。副本再被复制时，由更新的副本接着使用。", // row B-f2ad
   "kept by {name}": "由 {name} 保存",
   "What an agent kept itself: the conversation that kept it uses it without asking you; another conversation only as you share it": "agent 自己存的：存它的那个对话直接使用，不用问你；其他对话只能按你的共享使用",
   "Added by an agent itself — the agent saw the seed": "agent 自己添加 · agent 见过种子",
@@ -16010,6 +16011,8 @@ export default {
   "The address is {unicode} — written {ascii} in plain letters.": "这个地址是 {unicode} — 用普通字母写作 {ascii}。",
   "Careful: {domain} is not the domain of this login's other sites ({mine}).": "注意：{domain} 不是这个登录其他网站的域名（{mine}）。",
   "the conversation that saved it ({key})": "保存它的对话（{key}）",
+  "the earlier conversation that one goes back to ({key})": "该对话所延续的更早的对话（{key}）", // row B-f2ad
+  "the earlier conversation that one goes back to, if you open it again ({key})": "该对话所延续的更早的对话，如果你再次打开它（{key}）",
   "Then it may be filled on {site} by: {names}.": "之后可以在 {site} 上填入它的有：{names}。",
   "Nobody else may have it filled on {site} yet.": "目前没有其他人可以在 {site} 上填入它。",
   "Let {who} sign in with it on every site of this login ({sites})": "允许 {who} 在这个登录的每个网站上用它登录（{sites}）",

@@ -375,7 +375,7 @@ console.log('④ THE STORE over a REAL vault engine — the add, the fill on the
       return { mw: v.logins.mergeWordsFor(BL.entryName(LMS, 'jdoe'), BL.entryName(SSO, 'jdoe@school.test')), sw: v.logins.siteWordsFor(BL.entryName(LMS, 'jdoe'), PORTAL) };
     };
     const ow = await ownerWords();
-    const owR = await ownerWords((src) => src.replace("principalsAt(`${kp.origin}#${kp.user}`), ...(kOwner ? { owner: kOwner } : {}) } };", "principalsAt(`${kp.origin}#${kp.user}`) } };"));
+    const owR = await ownerWords((src) => src.replace("principalsAt(`${kp.origin}#${kp.user}`), ...(kOwner ? { owner: kOwner } : {}), ...(kBefore ? { ownerBefore: kBefore } : {}) } };", "principalsAt(`${kp.origin}#${kp.user}`) } };"));
     ok(gateOf(ow.mw.ok) && ow.mw.widens.owner === 'conv-o' && gateOf(ow.sw.ok) && ow.sw.widens.owner === 'conv-o' && gateOf(owR.mw.ok) && owR.mw.widens.owner === undefined,
       'THE WORDS BEFORE A MERGE AND BEFORE AN ADD name the kept login\'s OWNER (it fills with no grant on every site) — RED CONTROL: a plan that names only the row\'s principals leaves it out', { mw: ow.mw.widens, sw: ow.sw.widens, red: owR.mw.widens });
   }

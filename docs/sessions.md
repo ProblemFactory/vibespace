@@ -71,6 +71,10 @@ When resuming a stopped session, the resume button uses your default mode. A spl
 
 A gear button (⚙) next to the Resume button opens a config popover where you can override **Model**, **Effort**, and **Permission Mode** for that specific resume. Each option has a checkbox — unchecked means "use global default" (greyed out), checked means the override is active. Changing a dropdown while unchecked auto-checks it. All three fields support "Custom..." for typing arbitrary values (model IDs like `claude-opus-4-7`, effort levels like `xhigh`, etc.).
 
+### What a conversation keeps in the Vault, after a resume
+
+A resume can go on as a copy, a conversation with an id of its own. For a value, a two-step code or a website login an agent stored itself in the Vault: what a conversation stored is used with no card by the next copy a resume makes of it AND by that conversation itself, opened again; each alone uses what it stores since. A copy that is copied in its turn hands it on: the newer one uses it, and the one in between, opened again, does not.
+
 ### Mobile sidebar
 
 On mobile (≤768px), the sidebar uses a **two-level navigation** instead of the desktop's collapsible folder groups:

@@ -69,7 +69,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     return Math.max(1, floor + 1);
   }
 
-  /** The vault's web-login NAMES → [{name, origin, user, at, source, actor, owner, ownedAt, pending, rev}] (no entry is opened). */
+  /** The vault's web-login NAMES → [{name, origin, user, at, source, actor, owner, ownedAt | ownedUpTo, pending, rev}] (no entry is opened). */
   function names() {
     let list = [];
     try { list = typeof vault.secretNames === 'function' ? vault.secretNames() || [] : []; } catch { list = []; }
@@ -86,6 +86,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
         actor: s.actor || null,
         owner: s.owner || null,
         ...(s.owner && Number(s.ownedAt) > 0 ? { ownedAt: Number(s.ownedAt) } : {}),   // row B-f2ad: since when it is that conversation's (a changed password seals it anew)
+        ...(s.owner && Number(s.ownedUpTo) > 0 ? { ownedUpTo: Number(s.ownedUpTo) } : {}),   // …or since no later than then, where nobody wrote it down
         pending: s.pending === 'register' || s.pending === 'change' ? s.pending : null,
         rev: Number.isInteger(s.rev) && s.rev >= 1 ? s.rev : 1,
       });
@@ -146,7 +147,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
       kind: norm.source,
       actor: effActor ? str(effActor).slice(0, 128) : null,
       owner: effOwner ? str(effOwner).slice(0, 128) : null,
-      ownedAt: !effOwner ? null : owner !== undefined ? now() : stored.keptSince(prevMeta),
+      ...(!effOwner ? {} : owner !== undefined ? { ownedAt: now() } : stored.keptSince(prevMeta)),
       pending: norm.pending ? norm.pending.kind : null,
       rev: norm.rev,
     });
@@ -572,7 +573,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
       }
       // stored under an id the caller has, or admitted as its own alone: then the paired code is its own too, or stays shut. A login a person GRANTED it covers its code (D3); one it stored under an id it had before goes by such a grant too, as it did (row B-f2ad)
       const own = v.own === true || !!(v.entry && v.entry.owner && callerIs.ids.includes(v.entry.owner));
-      const noCode = (w) => BL.ownerRefusal(w, v.origin, v.user, str(o.rec.totpName)) || named('login_no_otp', `the paired two-step code (${o.rec.totpName}) could not be opened — ask the owner in the Vault window`);
+      const noCode = (w) => BL.ownerRefusal(w, v.origin, v.user, str(o.rec.totpName)) || named('login_no_otp', `the paired two-step code (${o.rec.totpName}) could not be opened — ask the user to let this conversation read that code (Vault ▸ Two-step codes ▸ Use for…)`);
       if (checkOnly) {
         let tl = [];
         try { tl = vault.secretNames() || []; } catch { tl = []; }
@@ -1078,12 +1079,12 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     // marked absent — never dropped); the owner too. `there` = the name the login already signs in under on that site (null: not one
     // of its sites yet) — the card says it, and the answer refuses a different typed name by name
     const roster = rosterOf(subjects), named2 = (list) => GM.namesNow(list, roster);
-    const owner = stored.calledNow(metaOf(name));   // row B-f2ad: by the id its conversation has now, so a name is found for it
-    const ownerName = owner ? (named2([{ kind: 'conversation', key: str(owner) }])[0] || {}).name || null : null;
+    const [owner, ownerBefore] = stored.opensTo(metaOf(name));   // row B-f2ad: by the id its conversation has now, so a name is found for it; and by the one it stands under, where that is another: its original, opened again, fills it too
+    const nameOf = (id) => (id ? (named2([{ kind: 'conversation', key: str(id) }])[0] || {}).name || null : null), ownerName = nameOf(owner), ownerBeforeName = nameOf(ownerBefore);
     return { ok: true, name, ...w, user: str(user).trim() || o.rec.username, there: BL.userOnSite(o.rec, w.site),
       widens: { login: named2(principalsAt(`${p.origin}#${p.user}`)), anyAccount: named2(principalsAt(`${w.site}#*`)), anySite: named2(principalsAt('*')),
         except: { login: named2(exceptAt(`${p.origin}#${p.user}`)), anyAccount: named2(exceptAt(`${w.site}#*`)), anySite: named2(exceptAt('*')) },   // each row's exceptions, named the same way
-        ...(owner ? { owner, ...(ownerName ? { ownerName } : {}) } : {}) } };   // its owner fills with no grant at all
+        ...(owner ? { owner, ...(ownerName ? { ownerName } : {}) } : {}), ...(ownerBefore ? { ownerBefore, ...(ownerBeforeName ? { ownerBeforeName } : {}) } : {}) } };   // its owner fills with no grant at all
   }
   function addSite(name, { site, user = '' } = {}, { who = null } = {}) {
     if (!BL.parseName(name)) return named('not_found', 'no such web login');
@@ -1145,20 +1146,20 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     if (!v.ok) return v;
     const km = metaOf(keepName), xm = metaOf(otherName);
     const dropsTotp = k.rec.totpName && x.rec.totpName && x.rec.totpName !== k.rec.totpName ? x.rec.totpName : null;
-    const kOwner = stored.calledNow(km), xOwner = stored.calledNow(xm);   // row B-f2ad: one conversation that stored both, under two ids it had, loses nothing
-    const ownerLoses = xOwner && xOwner !== kOwner && xm.owner !== (km && km.owner) ? xOwner : null;   // (one word on both: whoever has that id by now fills either)
+    const [kOwner, kBefore] = stored.opensTo(km), [xOwner, xBefore] = stored.opensTo(xm);   // row B-f2ad: one conversation that stored both, under two ids it had, loses nothing
+    const losesIt = (id) => (id && ![kOwner, kBefore].includes(id) ? id : null), ownerLoses = losesIt(xOwner), ownerBeforeLoses = losesIt(xBefore);   // whoever the dropped one opens to and the kept one does not, each by itself: one word on both is not enough (the kept one may be of after the copy was made, and then opens to the original alone), nor is one conversation that keeps both (its original, opened again, may lose)
     const kp = BL.parseName(keepName);
     // (主开发 10:54Z, as if a must) the other login's password is NOT kept — said before the press and in the answer, with which of
     // the two was set later: DATES only, no byte compared or shown (a person who keeps the older login loses the newer password)
     const kAt = Number(k.rec.current && k.rec.current.setAt) || 0, xAt = Number(x.rec.current && x.rec.current.setAt) || 0;
     const otherPassword = { kept: false, setAt: xAt || null, keptSetAt: kAt || null, later: kAt && xAt ? (xAt > kAt ? 'other' : xAt < kAt ? 'kept' : 'same') : null };
-    return { ok: true, v, k, x, joined: v.joined.map((s) => ({ origin: s.origin, user: s.user })), ...(dropsTotp ? { dropsTotp } : {}), ...(ownerLoses ? { ownerLoses } : {}), otherPassword,
-      widens: { login: principalsAt(`${kp.origin}#${kp.user}`), ...(kOwner ? { owner: kOwner } : {}) } };   // its owner fills with no grant at all
+    return { ok: true, v, k, x, joined: v.joined.map((s) => ({ origin: s.origin, user: s.user })), ...(dropsTotp ? { dropsTotp } : {}), ...(ownerBeforeLoses ? { ownerBeforeLoses } : {}), ...(ownerLoses ? { ownerLoses } : {}), otherPassword,
+      widens: { login: principalsAt(`${kp.origin}#${kp.user}`), ...(kOwner ? { owner: kOwner } : {}), ...(kBefore ? { ownerBefore: kBefore } : {}) } };   // its owner fills with no grant at all
   }
   function mergeWordsFor(keepName, otherName) {
     const m = mergePlan(keepName, otherName);
     if (!m.ok) return m;
-    return { ok: true, keep: keepName, other: otherName, joined: m.joined, ...(m.dropsTotp ? { dropsTotp: m.dropsTotp } : {}), ...(m.ownerLoses ? { ownerLoses: m.ownerLoses } : {}), otherPassword: m.otherPassword, widens: m.widens };
+    return { ok: true, keep: keepName, other: otherName, joined: m.joined, ...(m.dropsTotp ? { dropsTotp: m.dropsTotp } : {}), ...(m.ownerBeforeLoses ? { ownerBeforeLoses: m.ownerBeforeLoses } : {}), ...(m.ownerLoses ? { ownerLoses: m.ownerLoses } : {}), otherPassword: m.otherPassword, widens: m.widens };
   }
   function merge(keepName, otherName, { who = null } = {}) {
     const m = mergePlan(keepName, otherName);
@@ -1172,7 +1173,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
         if (!w.ok) throw Object.assign(new Error(w.error || w.code), { code: w.code });
         const d = vault.secretDrop(otherName);
         if (d && d.ok === false) throw Object.assign(new Error(d.error || d.code), { code: d.code || 'not_written' });
-        out = { ok: true, name: keepName, merged: otherName, joined: m.joined, ...(m.dropsTotp ? { dropsTotp: m.dropsTotp } : {}), ...(m.ownerLoses ? { ownerLoses: m.ownerLoses } : {}), otherPassword: m.otherPassword, widens: m.widens };
+        out = { ok: true, name: keepName, merged: otherName, joined: m.joined, ...(m.dropsTotp ? { dropsTotp: m.dropsTotp } : {}), ...(m.ownerBeforeLoses ? { ownerBeforeLoses: m.ownerBeforeLoses } : {}), ...(m.ownerLoses ? { ownerLoses: m.ownerLoses } : {}), otherPassword: m.otherPassword, widens: m.widens };
       });
     } catch (e) { return named(str(e && e.code) === 'vault_locked' ? 'vault_locked' : 'not_written', `the merge was not written (${(e && e.message) || 'not written'}) — both logins are as they were`); }
     resolvePendingItemsForName(otherName, xPending);

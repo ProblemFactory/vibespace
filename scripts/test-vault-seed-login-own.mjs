@@ -7,13 +7,14 @@
 // behind the list of the changes (conv-1 goes on as conv-2 at T1); no page, no browser, no program. ⑦ calls the real routes' own handlers.
 //   ① a seed · ② a login · ③ the time stays while the value changes · ④ a login's two-step code · ⑤ what a person reads · ⑥ not known just now: told of nothing · ⑦ the routes · ⑧ the wiring
 //   A RED CONTROL stands beside each rule, by a changed copy of the line it lives on. Without one, for they only say what a rule's other side is: the way a refusal's sentence reads, the
-//   grants' file held, a list that throws or answers short, a background job's ask, what the login route hands over, the wiring. NOT asked here: a list that has let its oldest changes go (its `lost`: test-vault-own-after-copy, the same ask), a row with no time at all.
+//   grants' file held, a list that throws or answers short, a job whose conversation runs, what the login route hands over, the wiring. A list that has let its oldest changes go is asked in ③'s table alone (its `lost`; at a door: test-vault-own-after-copy, the same ask). NOT asked here: a row with no time at all.
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (§113)
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
+import { useLoginWords } from '../src/lib/use-login-words.js';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), require = createRequire(import.meta.url), R = (rel) => require(path.join(REPO, rel));
 let pass = 0, fail = 0;
@@ -21,11 +22,13 @@ const ok = (c, name, extra) => { if (typeof c !== 'boolean') throw new TypeError
 const M = mutantCopies('seed-login-own', REPO), read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 /** a copy of `rel` with one place changed */
 const copyOf = (rel, from, to, tag) => M.load(rel, anchored(read(rel), from, to, tag), tag);
-const TF = 'src/server/vault-totp.js', LF = 'src/server/browser-logins.js', SF = 'src/server/stored-by.js', BF = 'src/browser-login.js';
+const RF = 'src/routes/vault.js', TF = 'src/server/vault-totp.js', LF = 'src/server/browser-logins.js', SF = 'src/server/stored-by.js', BF = 'src/browser-login.js', MF = 'src/task-membership.js';
 /** the line that says when a thing was stored (stored-by.js `since`) */
-const SINCE = '(Number(row && row.ownedAt) > 0 ? { at: Number(row.ownedAt) } : { at: Number(row && row.at) || Infinity, upTo: true })';
+const SINCE = '(Number(row && row.ownedAt) > 0 ? { at: Number(row.ownedAt) } : { at: Number(row && (row.ownedUpTo || row.at)) || Infinity, upTo: true })';
 /** …and one of the two stores over a changed copy of the shared ask */
 const over = (rel, from, to, tag) => copyOf(rel, "require('./stored-by.js')", `require(${JSON.stringify(M.write(SF, anchored(read(SF), from, to, tag), `${tag}-ask`))})`, tag);
+/** …and the logins over a changed copy of the verdict's file */
+const overBL = (from, to, tag) => copyOf(LF, "require('../browser-login.js')", `require(${JSON.stringify(M.write(BF, anchored(read(BF), from, to, tag), `${tag}-bl`))})`, tag);
 const VE = R('src/server/vault-engine.js'), VT = R(TF), LG = R(LF), BL = R('src/browser-login.js'), T = R('src/totp.js'), GS = R('src/server/grants-store.js'), HOLD = R('src/server/groups-hold.js'), { TaskGroupManager } = R('src/task-groups.js');
 
 const ROOT = scratchDir('seed-login-own'), T0 = Date.parse('2026-10-20T12:00:05Z'), T1 = T0 + 3600e3, LATE = T1 + 5000;
@@ -116,6 +119,13 @@ console.log('② A LOGIN');
   ok(p4 === 'may, http://localhost:4000' && p4r === `${NG}, ${LOCAL}`, 'one that is not shown to be its own stands in the way of none it may use (RED: it does)', { p4, p4r });
   const p5 = local(H), p5r = local(H.on(VT, copyOf(LF, 'httpLocal === `http://${localHost}` && ', '', 'local-any-port')));
   ok(p5 === `owner_not_shown, ${LOCAL}` && p5r === `${NG}, https://localhost:3000`, '…and with the port asked for, one it may use on another port does not hide that it is not shown (RED: it does, and the refusal names an address nothing stands for)', { p5, p5r });
+  // two of one site that are its own now, asked for by the site alone: neither is picked for it; the original has one of them
+  { const K = await hub(); login(K, 'conv-1', 'alice'); K.at(LATE); login(K, 'conv-2', 'amy', { password: PW2 }); const bare = (id, S = K) => fill(K, id, 'shop.example.test/password', {}, S), a = bare('conv-2'), b = [said(a), said(bare('conv-1')), said(bare('conv-7'))].join(' / ');
+    const br = said(bare('conv-2', K.on(VT, copyOf(LF, 'whose = stored.reader(allEntries, callerIs);', "whose = () => '';", 'two-present-id'))));
+    ok(b === `login_ambiguous / ${PW1} / ${NG}` && /2 logins match .*\(alice, amy\)/.test(a.error) && br === PW2, 'two of one site, stored before and after its id changed: both are its own, so the site alone picks neither and both are named; its original has the one of before alone (RED, the present id alone: the later one is typed)', { b, error: a.error, br }); K.v.close(); }
+  // …and where it may use none of them, the refusal told is the one that can be helped, whichever login comes first
+  { const K = await hub(); login(K, 'conv-7', 'abel'); login(K, 'conv-1', 'alice'); K.at(LATE); K.names = learned; const bare = (S = K) => said(fill(K, 'conv-2', 'shop.example.test/password', {}, S)), g2 = bare(), r2 = bare(K.on(VT, overBL('return denied.map(([m, c]) =>', 'return denied.slice(0, 1).map(([m, c]) =>', 'first-refusal')));
+    ok(g2 === 'owner_not_shown' && r2 === NG, 'another conversation\'s login and one not shown to be its own, on one site: told that it is not shown, which the person can help (RED, the first one\'s refusal: «not granted»)', { g2, r2 }); K.v.close(); }
   H.names = held; const u0 = uses(); const hl = said(fill(H, 'conv-2', ALICE)); ok(u2 === u1 + 1 && hl === 'owner_unread' && uses() === u0, 'one not shown leaves its line among the uses, as any refusal does; one not known just now leaves none', { u1, u2, u0, hl, after: uses() });
   H.v.close();
 }
@@ -124,33 +134,62 @@ console.log('③ THE TIME STAYS WHILE THE VALUE CHANGES');
 {
   const again = async (LL) => { const H = await hub({ LL }); login(H, 'conv-1', 'alice'); H.at(T0 + 1000); const g = fill(H, 'conv-1', ALICE, { generate: true }); H.at(LATE); const c = H.logins.addOwn({ origin: SITE, username: 'alice', password: PW2, expect: 'update' }, { who: 'owner' });
     const b = H.box(`web-login:${SITE}#alice`), out = `${g.ok && c.ok} / ${b.owner} / ${b.at === LATE} / ${b.ownedAt === T0} / ${said(fill(H, 'conv-2', ALICE))}`; H.v.close(); return out; };
-  const g = await again(LG), red = await again(copyOf(LF, '      ownedAt: !effOwner ? null : owner !== undefined ? now() : stored.keptSince(prevMeta),\n', '', 'login-time-lost'));
+  const g = await again(LG), red = await again(copyOf(LF, '      ...(!effOwner ? {} : owner !== undefined ? { ownedAt: now() } : stored.keptSince(prevMeta)),\n', '', 'login-time-lost'));
   ok(g === `true / conv-1 / true / true / ${PW2}`, 'a password the agent changed and then the person, after the id did: the login says still who stored it and when, and is its conversation\'s', g);
   ok(red === 'true / conv-1 / true / false / owner_not_shown', 'RED, the last sealing taken for it: the conversation loses its login by a changed password', red);
+  // another conversation that uses it by the person's grant changes its password: whose it is, and since when, stays as it was
+  const lent = async (LL) => { const H = await hub({ LL }); login(H, 'conv-1', 'alice'); H.logins.grant(`web-login:${SITE}#alice`, 'this-account', 'session:conv-7'); H.at(T0 + 1000); const r = fill(H, 'conv-7', ALICE, { generate: true }), b = H.box(`web-login:${SITE}#alice`), c = H.logins.confirmOwn(`web-login:${SITE}#alice`, { who: 'owner' }); H.at(LATE);
+    const out = `${r.ok && c.ok && r.value !== PW1} / ${b.owner} / ${b.ownedAt === T0} / ${fill(H, 'conv-2', ALICE).value === r.value}`; H.v.close(); return out; };
+  const le = await lent(LG), lr = await lent(copyOf(LF, "actor: actor || (v.entry && v.entry.actor) || conv,\n          });   // (whose", "actor: actor || (v.entry && v.entry.actor) || conv, owner: conv,\n          });   // (whose", 'lent-taken'));
+  ok(le === 'true / conv-1 / true / true' && lr === 'true / conv-7 / false / false', 'a password changed by a conversation the person let use the login: it is still the one\'s that stored it, since then, and is typed for it (RED: the login goes to the borrower)', { le, lr });
   // one from before this was kept says only when it was last sealed: the latest it can have been stored; the next write keeps that time where it settles whose the login is
   const H = await hub(), raw = (user) => H.v.secretPut(`web-login:${SITE}#${user}`, BL.textOf(BL.newRecord({ origin: SITE, username: user, password: PW1, source: 'agent-typed', now: H.clock, rev: 1 })), { kind: 'agent-typed', owner: 'conv-1', rev: 1 });
-  raw('alice'); H.at(LATE); raw('bob'); const first = [said(fill(H, 'conv-2', ALICE)), said(fill(H, 'conv-2', 'shop.example.test#bob/password'))];
+  raw('alice'); raw('cleo'); raw('cora'); H.at(LATE); raw('bob'); const first = [said(fill(H, 'conv-2', ALICE)), said(fill(H, 'conv-2', 'shop.example.test#bob/password'))];
   const c = H.logins.addOwn({ origin: SITE, username: 'alice', password: PW2, expect: 'update' }, { who: 'owner' }), b = H.box(`web-login:${SITE}#alice`);
   ok(first.join() === `${PW1},owner_not_shown` && c.ok && b.ownedAt === T0 && said(fill(H, 'conv-2', ALICE)) === PW2, 'one from before: sealed before the change it is the conversation\'s, and a person\'s new password keeps that; sealed anew after it, nothing shows whose it is', { first, at: b.ownedAt });
+  // …typed while the list cannot be asked: the earlier sealing stays beside it as the bound it is, and settles whose the login is as soon as the list is read
+  const typed = (user, names, S = H) => { H.names = names; const r = S.logins.addOwn({ origin: SITE, username: user, password: PW2, expect: 'update' }, { who: 'owner' }), x = H.box(`web-login:${SITE}#${user}`); H.names = moved; return `${r.ok}, ${x.ownedAt === T0 ? 'its time' : x.ownedAt || 'no time'}, ${x.ownedUpTo === T0 ? 'its bound' : x.ownedUpTo || 'no bound'}, ${said(fill(H, 'conv-2', `shop.example.test#${user}/password`))}`; };
+  const kb = [typed('cleo', held), typed('cleo', held), typed('cleo', moved)].join(' / '), kr = typed('cora', held, H.on(VT, over(LF, ': { ownedUpTo: s.at }; }', ': {}; }', 'bound-lost')));
+  ok(kb === `true, no time, its bound, ${PW2} / true, no time, its bound, ${PW2} / true, its time, no bound, ${PW2}` && kr === 'true, no time, no bound, owner_not_shown', 'a new password typed while the list cannot be asked costs a login from before nothing: the earlier sealing is kept, as a bound, and the next one with the list read writes it as the time (RED: the new sealing takes its place, and the conversation loses its login)', { kb, kr });
   // …the old id opened again went on as a third one after that sealing: by the sealing alone the login is that one's, whoever stored it
   H.at(T3 + 1000); H.names = twice; const BOB = 'shop.example.test#bob/password', whom = (S = H) => ['conv-1', 'conv-2', 'conv-3', 'conv-7'].map((id) => said(fill(H, id, BOB, {}, S))).join(' / '), NS = 'owner_not_shown', wh = whom(), wr = whom(H.on(VT, over(LF, ', upTo: true }', ' }', 'login-by-sealing')));
   ok(wh === `${PW1} / ${NS} / ${NS} / login_not_granted` && wr === `${PW1} / login_not_granted / ${PW1} / login_not_granted`, 'sealed anew between two changes of its id: the one before that sealing or the one after may have stored it, so neither has it, by that name (RED, the last sealing taken for the storing: the third conversation has the second\'s login)', { wh, wr });
   const next = (user, S = H) => { S.logins.addOwn({ origin: SITE, username: user, password: PW2, expect: 'update' }, { who: 'owner' }); return `${H.box(`web-login:${SITE}#${user}`).ownedAt || 'no time'}, ${said(fill(H, 'conv-3', `shop.example.test#${user}/password`))}`; };
-  raw('bea'); H.names = namesOf(['conv-1', 'conv-2', T1], ['conv-1', 'conv-3', T3 + 5000]); const nx = next('bob'), nr = next('bea', H.on(VT, over(LF, '(Number.isFinite(s.at) && shown(row))', 'Number.isFinite(s.at)', 'login-time-guessed')));
+  raw('bea'); H.names = namesOf(['conv-1', 'conv-2', T1], ['conv-1', 'conv-3', T3 + 5000]); const nx = next('bob'), nr = next('bea', H.on(VT, over(LF, '!s.upTo || shown(row) ? { ownedAt', 'true ? { ownedAt', 'login-time-guessed')));
   ok(nx === `no time, ${NS}` && nr === `${T3 + 1000}, ${PW2}`, 'and a new password on it settles nothing: no time is written for it (RED: that sealing is written as the storing, and the third conversation has it)', { nx, nr });
   H.v.close();
-  // the rule itself, over every list of three changes among three names, and every last time: shown only where no change of the name came before it, and then it is the one name it can be
-  const P = R('src/task-membership.js'), IDS = ['a', 'b', 'c'].map((x) => `claude:${x}`), STEPS = [null, ...IDS.flatMap((f) => IDS.filter((t) => t !== f).map((t) => [f, t]))]; let asked = 0, wrong = 0, blind = 0;
-  for (const x of STEPS) for (const y of STEPS) for (const z of STEPS) {
-    const map = {}; [x, y, z].forEach((m, i) => { if (m) (map[m[0]] = map[m[0]] || []).push([m[1], 10 * (i + 1)]); });
-    for (const by of [5, 10, 15, 20, 25, 30, 35]) {
-      const can = new Set(); for (let t = 0; t <= by; t++) can.add(P.laterName(map, IDS[0], t));
-      const d = P.laterDoubtBy(map, IDS[0], by), early = (map[IDS[0]] || []).some((m) => m[1] < by); asked++;
-      if ((d === null) !== !early || (d ? ![...can].every((n) => d.maybe.includes(n)) || d.maybe.some((n) => !can.has(n)) : can.size !== 1 || !can.has(P.laterName(map, IDS[0], by)))) wrong++;
-      if (can.size > 1 && P.laterDoubt(map, IDS[0], by) === null) blind++;
+  // the rule itself, over every list of three changes among three names, and every last time: shown only where it can be no other name
+  const P = R(MF), IDS = ['a', 'b', 'c'].map((x) => `claude:${x}`), STEPS = [null, ...IDS.flatMap((f) => IDS.filter((t) => t !== f).map((t) => [f, t]))], ME = IDS[0];
+  const mapOf = (l) => { const map = {}; for (const [f, e] of l) (map[f] = map[f] || []).push(e); return map; };
+  /** what a thing kept under `name` at `t` can be called now, by lines of its own: a change that was heard ([to, at]) took it along, the first one from `t` on; one learned from the records ([to, at,
+   *  until]) may have come at any time between, before that one, and may not have taken it along at all */
+  const walk = (map, name, t, used = []) => {
+    const left = (map[name] || []).filter((e) => !used.includes(e)), next = left.filter((e) => e.length === 2 && e[1] >= t).sort((x, y) => x[1] - y[1])[0], out = new Set(next ? walk(map, next[0], next[1], [...used, next]) : [name]);
+    for (const e of left) for (let u = e[1]; e.length === 3 && u <= e[2]; u += 5) if (u >= t && !(next && next[1] < u)) for (const to of walk(map, e[0], u, [...used, e])) out.add(to);
+    return out;
+  };
+  /** `kind` 'heard' · 'learned': each of the changes in turn was learned · 'dropped': the earliest is no longer in the list, which says until when one may be missing. What can be is asked of the WHOLE list */
+  const table = (Q, kind) => {
+    let asked = 0, wrong = 0, blind = 0, shown = 0; const learnt = ([f, [to, at]]) => [f, [to, at, at + 15]];
+    for (const x of STEPS) for (const y of STEPS) for (const z of STEPS) {
+      const l = [x, y, z].map((m, i) => m && [m[0], [m[1], 10 * (i + 1)]]).filter(Boolean), lists = kind === 'heard' ? [[l, l, 0]] : kind === 'learned' ? l.map((_, k) => l.map((m, i) => (i === k ? learnt(m) : m))).map((w) => [w, w, 0]) : l.length ? [[l, l.slice(1), l[0][1][1]], [[learnt(l[0]), ...l.slice(1)], l.slice(1), l[0][1][1] + 15]] : [];
+      for (const [whole, kept, gone] of lists) for (const by of kind === 'heard' ? [5, 10, 15, 20, 25, 30, 35] : [5, 15, 25, 35]) {
+        const all = mapOf(whole), map = { ...mapOf(kept), ...(gone ? { '(gone)': gone } : {}) }, at = walk(all, ME, by), can = new Set(); for (let t = 0; t <= by; t += 5) for (const w of walk(all, ME, t)) can.add(w);
+        const d = Q.laterDoubtBy(map, ME, by), e = Q.laterDoubt(map, ME, by), name = Q.laterName(map, ME, by), good = (r, of) => (r === null ? of.size === 1 && of.has(name) : r.lost || [...of].every((w) => r.maybe.includes(w)));
+        asked++; if (!good(d, can) || !good(e, at)) wrong++;
+        if (d === null || e === null) shown++;
+        if (kind === 'heard') { if ((d === null) !== !(all[ME] || []).some((m) => m[1] < by) || (d && d.maybe.some((w) => !can.has(w)))) wrong++; if (can.size > 1 && e === null) blind++; }
+      }
     }
-  }
-  ok(asked === 2401 && wrong === 0 && blind > 0, 'kept at a time nobody wrote down: every name it can be is said, and no other; and where one name is shown, it can be no other (RED, asked as if kept at that last time: a name is shown where it can be another)', { asked, wrong, blind });
+    return { asked, wrong, blind, shown };
+  };
+  const th = table(P, 'heard'), tl = table(P, 'learned'), td = table(P, 'dropped');
+  ok(th.asked === 2401 && th.wrong === 0 && th.blind > 0, 'kept at a time nobody wrote down: every name it can be is said, and no other; and where one name is shown, it can be no other (RED, asked as if kept at that last time: a name is shown where it can be another)', th);
+  const RT = (from, to, tag) => copyOf(MF, from, to, tag), tlr = table(RT('if (next.some((x) => x[2])) learned = true;', '', 'learned-as-heard'), 'learned'), tdr = table(RT('lost = from <= laterGone(map) && laterGone(map) > 0; let learned', 'lost = false; let learned', 'dropped-unsaid'), 'dropped');
+  ok(tl.asked === 3528 && tl.wrong === 0 && tl.shown > 0 && tlr.wrong > 0, '…one of the changes learned from the records, which may have come at any time in between, or not have taken the thing along: every name it can be is said, and one is shown only where it can be no other (RED, taken as one that was heard: a name is shown where it can be another)', { tl, tlr });
+  const ALONG = " if (x[2]) for (const y of laterOf(map, x[0])) if (!y[2] && y[1] >= x[1] && y[1] < x[2]) todo.push([x[0], y[1] + 1]);", tlb = table(RT(ALONG, '', 'learned-at-its-earliest'), 'learned');
+  ok(tlb.asked === 3528 && tlb.wrong > 0, 'RED, a learned change followed from the earliest time it can have come alone: a name that it reaches by a later one is left out', tlb);
+  ok(td.asked === 2736 && td.wrong === 0 && td.shown > 0 && tdr.wrong > 0, '…and the earliest of them no longer in the list: a name is shown only where the whole list says that one and no other (RED, the list does not say that one may be missing: another\'s name is shown)', { td, tdr });
 }
 
 console.log('④ THE TWO-STEP CODE OF A LOGIN');
@@ -160,6 +199,9 @@ console.log('④ THE TWO-STEP CODE OF A LOGIN');
   const otp = (id = 'conv-2', S = H) => { H.clock += 61e3; const p = fill(H, id, DANA, { checkOnly: true }, S), r = fill(H, id, DANA, {}, S); return `${p.ok ? 'may' : p.code}, ${r.ok ? (/^\d{6}$/.test(r.value) ? 'typed' : '?') : r.code}`; };
   const g = [otp(), otp('conv-1'), otp('conv-7')].join(' / ');
   ok(g === 'may, typed / may, typed / login_not_granted, login_not_granted', 'a login and its code, both stored before the change: typed for the conversation by its new id', g);
+  // …and for another conversation the person let use that login: the grant covers its code, whose seed the first one added
+  H.logins.grant(`web-login:${SITE}#dana`, 'this-account', 'session:conv-7'); const l7 = otp('conv-7'), l7r = otp('conv-7', H.on(VT, copyOf(LF, 'const own = v.own === true || !!(v.entry && v.entry.owner && callerIs.ids.includes(v.entry.owner));', 'const own = true;', 'lent-code-shut')));
+  ok(l7 === 'may, typed' && l7r === 'login_no_otp, login_no_otp', 'a login the person let another conversation use, paired with a seed the first one added: its code is typed there too (RED, the seed asked for as that conversation\'s own: no code)', { l7, l7r });
   // whose the CODE is counts too: a person pairs the login with a seed the old id added later
   const bind = (name) => H.logins.bindTotp(`web-login:${SITE}#dana`, name, { who: 'owner' }).ok, b2 = bind('s2'), later = otp(), lone = otp('conv-2', H.on(copyOf(TF, 'if (Array.isArray(owners)) {', 'if (false) {', 'code-any'), LG));
   ok(b2 && later === 'login_no_otp, login_no_otp' && lone === 'login_no_otp, typed', 'its login paired with a seed another conversation added: no code (RED, the code\'s own store does not ask whose it is: typed)', { later, lone });
@@ -190,16 +232,28 @@ console.log('⑤ WHAT A PERSON READS');
   ok(l.join(' / ') === 'alice,ann / alice /  / nina / ann', '«What it may use» lists what the conversation stored under every id it had, and before it had one; what is not shown to be its own is not listed as such', l);
   H.names = learned; const lr = [may(['conv-2'], H.on(VT, copyOf(LF, "if (e.owner && whose(e) === 'own') { out.push(", 'if (e.owner && whose(e)) { out.push(', 'list-unshown')))]; H.names = moved; lr.push(may(['conv-2', 'webui:sess-2'], H.on(VT, copyOf(LF, 'convs: keys.filter((k) => !/^webui:/.test(k)) });', 'convs: [] });', 'list-present-id'))));
   ok(lr.join(' / ') === 'alice,ann / ann', 'RED, what only may be its own is listed; and the present id alone asked: what it stored before is missing', lr);
-  const words = (S = H) => { const w = S.logins.siteWordsFor(`web-login:${SITE}#alice`, SSO, { subjects: { sessions: [{ subject: 'session:conv-2', name: 'Lane X', webuiId: 'sess-2' }], groups: [] } }); return `${w.widens.owner}, ${w.widens.ownerName || 'no name'}`; };
-  const wd = words(), wr = words(H.on(VT, copyOf(LF, 'const owner = stored.calledNow(metaOf(name));', 'const owner = (metaOf(name) || {}).owner;', 'words-old-id')));
+  const asked = (S = H, user = 'alice', live = []) => S.logins.siteWordsFor(`web-login:${SITE}#${user}`, SSO, { subjects: { sessions: [['conv-2', 'Lane X'], ...live].map(([id, name]) => ({ subject: `session:${id}`, name, webuiId: `sess-${id}` })), groups: [] } }), words = (S = H) => { const w = asked(S); return `${w.widens.owner}, ${w.widens.ownerName || 'no name'}`; };
+  const wd = words(), wr = words(H.on(VT, copyOf(LF, '= stored.opensTo(metaOf(name));', '= [(metaOf(name) || {}).owner];', 'words-old-id')));
   ok(wd === 'conv-2, Lane X' && wr === 'conv-1, no name', 'before a site is added, the conversation that stored the login is named by what it is called now (RED: by an id nobody has, with no name)', { wd, wr });
+  // both use it, the copy and the conversation that stored it, opened again, so the sentence before the press names both; a login stored since names the one
+  const line = (w) => useLoginWords(w, { site: SSO, login: 'x', t: (s, v = {}) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]) }).slice(-1)[0].replace(/^.* by: /, ''), SAVED = 'the conversation that saved it (Lane X)', OF = 'the earlier conversation that one goes back to';
+  login(H, 'conv-2', 'una'); const ws = [asked(), asked(H, 'alice', [['conv-1', 'Lane W']]), asked(H, 'una')].map(line), wo = line(asked(H.on(VT, over(LF, '[...new Set([calledNow(row), String(row.owner)])]', '[calledNow(row)]', 'original-unsaid'))));
+  ok(JSON.stringify(ws) === JSON.stringify([`${SAVED}, ${OF}, if you open it again (conv-1).`, `${SAVED}, ${OF} (Lane W).`, `${SAVED}.`]) && wo === `${SAVED}.`, '…and with it the conversation that stored it, which fills it too: said as one the person may open again, by its name where it runs; not of a login stored since (RED: only the copy is named)', { ws, wo });
   const wx = [held, learned, () => { throw new Error('held'); }].map((names) => { H.names = names; return words(); }); H.names = moved;
   ok(wx.every((x) => x === 'conv-1, no name'), '…and by the id it stands under where that is not known just now, not shown, or the ask fails: the words are given all the same', wx);
-  const merge = (S = H) => { const m = S.logins.mergeWordsFor(`web-login:${SITE}#alice`, `web-login:${SSO}#ann`); return `${m.ok}, ${m.ownerLoses || 'none'}, ${m.widens.owner}`; };
-  const mg = merge(), mr = merge(H.on(VT, copyOf(LF, 'const kOwner = stored.calledNow(km), xOwner = stored.calledNow(xm);', 'const kOwner = km && km.owner, xOwner = xm && xm.owner;', 'merge-old-id')));
-  ok(mg === 'true, none, conv-2' && mr === 'true, conv-2, conv-1', 'two logins one conversation stored under two ids: their merge takes nothing from it (RED: it says that the conversation loses its fill)', { mg, mr });
-  login(H, 'conv-1', 'ned', { origin: SSO }); const both = (S = H) => { const m = S.logins.mergeWordsFor(`web-login:${SITE}#alice`, `web-login:${SSO}#ned`); return `${m.ok}, ${m.ownerLoses || 'none'}`; }, bt = both(), br = both(H.on(VT, copyOf(LF, ' && xm.owner !== (km && km.owner) ? xOwner', ' ? xOwner', 'merge-one-word')));
-  ok(bt === 'true, none' && br === 'true, conv-1', 'nor do two stored under one id, before and after it changed: whoever has that id fills either (RED: it is said to lose one)', { bt, br });
+  // a copy that was copied in its turn: the newer one has it, and the one that stored it; the one in between has what it stored itself, and what is said before the press names no «original» of it
+  H.names = namesOf(['conv-1', 'conv-2', T1], ['conv-2', 'conv-3', T1 + 2000]); const chain = [...['conv-1', 'conv-2', 'conv-3'].map((id) => may([id]) || 'none'), line(asked(H, 'alice', [['conv-3', 'Lane Z']]))].join(' / '); H.names = moved;
+  ok(chain === `alice / ann,una / alice / the conversation that saved it (Lane Z), ${OF}, if you open it again (conv-1).`, 'copied twice: the latest copy and the conversation that stored it both use it, the copy in between does not', chain);
+  const lose = (m) => `${m.ok}, ${m.ownerLoses || 'none'}, ${m.ownerBeforeLoses || 'none'}`, merge = (S = H) => { const m = S.logins.mergeWordsFor(`web-login:${SITE}#alice`, `web-login:${SSO}#ann`); return `${lose(m)}, ${m.widens.owner}`; }, BOTHOF = 'const [kOwner, kBefore] = stored.opensTo(km), [xOwner, xBefore] = stored.opensTo(xm);', LOSES = 'id && ![kOwner, kBefore].includes(id) ? id';
+  const mg = merge(), mr = merge(H.on(VT, copyOf(LF, BOTHOF, 'const [kOwner, kBefore] = [km && km.owner], [xOwner, xBefore] = [xm && xm.owner];', 'merge-old-id')));
+  ok(mg === 'true, none, none, conv-2' && mr === 'true, conv-2, none, conv-1', 'two logins one conversation stored under two ids: their merge takes nothing from it (RED: it says that the conversation loses its fill)', { mg, mr });
+  login(H, 'conv-1', 'ned', { origin: SSO }); const both = (S = H, [k, x] = [`web-login:${SITE}#alice`, `web-login:${SSO}#ned`]) => lose(S.logins.mergeWordsFor(k, x)), bt = both(), br = both(H.on(VT, copyOf(LF, LOSES, 'id && id !== kOwner ? id', 'merge-one-word')));
+  ok(bt === 'true, none, none' && br === 'true, conv-1, none', 'nor do two stored under one id, before and after it changed, where the one of before is kept: the original fills either (RED: it is said to lose one)', { bt, br });
+  const BACK = [`web-login:${SSO}#ned`, `web-login:${SITE}#alice`], bk = both(H, BACK), bkr = both(H.on(VT, copyOf(LF, LOSES, 'id && ![kOwner, kBefore].includes(id) && xm.owner !== (km && km.owner) ? id', 'merge-word-alone')), BACK), wb = ((m) => [m.widens.owner, m.widens.ownerBefore || 'none'].join())(H.logins.mergeWordsFor(...BACK.slice().reverse()));
+  ok(bk === 'true, conv-2, none' && bkr === 'true, none, none' && wb === 'conv-2,conv-1', 'the two exchanged: the one of after is kept, which the copy cannot fill, and the merge says that the copy loses its login (RED, one word on both taken for one conversation: nothing says so); with the one of before kept, both are named as those who fill it', { bk, bkr, wb });
+  // …the one of before dropped, one the copy stored since kept: the copy has both, and the original, opened again, loses its own; a stranger's kept, both lose. The press answers the same
+  login(H, 'conv-7', 'gil', { origin: SSO }); const SINCE1 = [`web-login:${SSO}#ann`, `web-login:${SITE}#alice`], GIL = [`web-login:${SSO}#gil`, SINCE1[1]], bo = [both(H, SINCE1), both(H, GIL)], bor = both(H.on(VT, copyOf(LF, 'ownerBeforeLoses = losesIt(xBefore);', 'ownerBeforeLoses = null;', 'merge-original-unsaid')), SINCE1), done = lose(H.logins.merge(...SINCE1));
+  ok(bo.join(' / ') === 'true, none, conv-1 / true, conv-2, conv-1' && bor === 'true, none, none' && done === bo[0], 'kept, a login the copy stored since: the original, opened again, loses the one of before, and the words and the answer say so; under another conversation\'s login both lose (RED: the copy alone is asked of, and nobody hears of the original)', { bo, bor, done });
   H.v.close();
 }
 
@@ -214,7 +268,7 @@ console.log('⑥ NOT KNOWN JUST NOW');
   // a refusal with a cause of its own says that one: the same store that holds the list knows no group just now, and the owner may have left the conversation out by name
   H.logins.addOwn({ origin: SITE, username: 'gus', password: PW2 }, { who: 'owner' }); H.logins.addOwn({ origin: SITE, username: 'ivy', password: PW2 }, { who: 'owner' }); H.logins.grant(`web-login:${SITE}#gus`, 'this-account', 'group:T-1'); H.logins.grant(`web-login:${SITE}#ivy`, 'this-account', 'everyone', { except: ['session:conv-2'] });
   const inHeld = (user, S = H) => { const q = asks('conv-2'), r = S.logins.resolveFill({ tabOrigin: SITE, spec: `shop.example.test${user}/password`, ...q, facts: { ...q.facts, groupsUnreadable: 'held' } }); return r.code === 'login_not_granted' ? r.grant : r.code; }, WHO = ['#gus', '#ivy', '#nobody'];
-  const cz = WHO.map((u) => inHeld(u)), czr = WHO.map((u) => inHeld(u, H.on(VT, copyOf(LF, "require('../browser-login.js')", `require(${JSON.stringify(M.write(BF, anchored(read(BF), "(['excepted', 'groups_unreadable', 'unknown_shape'].includes(code) ? null : ownerRefusal(", '(false ? null : ownerRefusal(', 'cause-hidden'), 'cause-hidden-bl'))})`, 'cause-hidden'))));
+  const cz = WHO.map((u) => inHeld(u)), czr = WHO.map((u) => inHeld(u, H.on(VT, overBL("(['excepted', 'groups_unreadable', 'unknown_shape'].includes(code) ? null : ownerRefusal(", '(false ? null : ownerRefusal(', 'cause-hidden'))));
   ok(cz.join() === 'groups_unreadable,excepted,owner_unread' && czr.join() === 'owner_unread,owner_unread,owner_unread', 'a login a Task Group may open, and one the owner left this conversation out of: refused by that cause, which waiting or asking again answers; the rest as not known just now (RED: all three are told to ask again)', { cz, czr });
   const tells = [(L) => ask(H.on(VT, L)), (TT) => code(H.on(TT, LG))], F = ["return told.get(row && row.owner ? keyOf(row) : '') || '';", "return (row && row.owner && told.get(keyOf(row))) || '';"], red = [new Set(tells[0](over(LF, F[0], F[1], 'login-tells'))).size, tells[1](over(TF, F[0], F[1], 'seed-tells'))];
   ok(red[0] === 2 && red[1] === 'owner_unread,not_granted,not_granted', 'RED, only a thing that stands is said to be not known: which names stand is told', red);
@@ -228,11 +282,11 @@ console.log('⑦ THE ROUTES');
 {
   const H = await hub(); seed(H, 's1', 'conv-1'); login(H, 'conv-1', 'alice'); H.at(LATE);
   /** the routes' own handlers, called with what express would hand them */
-  const routes = {}, app = new Proxy({}, { get: (_, verb) => (p, ...f) => { if (typeof p === 'string') routes[`${String(verb)} ${p}`] = f[f.length - 1]; } });
+  const appOf = (routes) => new Proxy({}, { get: (_, verb) => (p, ...f) => { if (typeof p === 'string') routes[`${String(verb)} ${p}`] = f[f.length - 1]; } });
   const live = new Map(['conv-2', 'conv-7'].map((id) => [`sess-${id}`, { agentToken: ['vsst', id].join('_'), claudeSessionId: id, backendSessionId: id, _webuiId: `sess-${id}`, _browserKey: id === 'conv-2' ? 'bk-0000000a' : 'bk-0000000b' }]));
   const callerOf = (t) => { if (t.endsWith('_wait-1')) return who('conv-1', { name: 'wait-1', conv: null, scope: 'sess-wait-1' }); for (const s of live.values()) if (s.agentToken === t) return who(s.claudeSessionId, { name: s.claudeSessionId }); return null; };
-  R('src/routes/vault.js').registerVaultRoutes(app, { vault: H.v, activeSessions: live, totp: H.totp, logins: H.logins, callerOf });
-  const call = async (key, id, { params = {}, body = {} } = {}) => { let out = null, code = 200; const res = { set() { return res; }, once() { }, status(c) { code = c; return res; }, json(j) { out = j; return res; } }; await routes[key]({ headers: { authorization: `Bearer ${['vsst', id].join('_')}` }, params, body, query: {}, method: 'POST', socket: {} }, res); return { status: code, ...out }; };
+  const routesOf = (RV, S = H) => { const routes = {}; RV.registerVaultRoutes(appOf(routes), { vault: H.v, activeSessions: live, totp: S.totp, logins: S.logins, callerOf }); return routes; }, routes = routesOf(R(RF));
+  const call = async (key, id, { params = {}, body = {}, on = routes } = {}) => { let out = null, code = 200; const res = { set() { return res; }, once() { }, status(c) { code = c; return res; }, json(j) { out = j; return res; } }; await on[key]({ headers: { authorization: `Bearer ${['vsst', id].join('_')}` }, params, body, query: {}, method: 'POST', socket: {} }, res); return { status: code, ...out }; };
   const code = async (names) => { H.names = names; H.clock += 61e3; const r = await call('get /api/agent/vault/totp/:name', 'conv-2', { params: { name: 's1' } }); return `${r.status} ${r.ok ? 'code' : r.code}${r.ok || (/two-step code/.test(r.error) && r.error.length > 80) ? '' : ' (no words)'}`; };
   const cd = [await code(moved), await code(learned), await code(held)].join(' / ');
   ok(cd === '200 code / 409 owner_not_shown / 503 owner_unread', 'a code asked for by the command: given, or refused by its own name in words', cd);
@@ -243,13 +297,23 @@ console.log('⑦ THE ROUTES');
   const add2 = async (id, user, names) => { H.names = names; const r = await call('post /api/agent/vault/login', id, { body: { origin: SITE, username: user, loginPassword: PW1, totpName: 's1' } }); H.names = moved; return `${r.status} ${r.ok ? 'saved' : r.code}`; };
   const a2 = [await add2('conv-2', 'w3', learned), await add2('conv-2', 'w4', held), await add2('wait-1', 'w5', held), await add2('wait-1', 'w6', moved)].join(' / ');
   ok(a2 === '409 owner_not_shown / 503 owner_unread / 400 bad_totp / 400 bad_totp', '…not shown, and not known just now: by name, with the status that goes with it; a fork that waits is asked about by no id', a2);
+  // a seed added before the conversation had an id stands under its window's: the route hands that one over too, and the store asks by both
+  seed(H, 's0', 'sess-conv-2'); const early = async (id, user, on) => { const r = await call('post /api/agent/vault/login', id, { body: { origin: SITE, username: user, loginPassword: PW1, totpName: 's0' }, on }); return `${r.status} ${r.ok ? 'saved' : r.code}`; };
+  const e0 = [await early('conv-7', 'w7'), await early('conv-2', 'w8', routesOf(M.load(RF, anchored(read(RF), 'ids: [caller.conv, caller.scope]', 'ids: [caller.conv]', 'pair by its id alone'), 'pair-by-id-alone'))), await early('conv-2', 'w8', routesOf(R(RF), H.on(VT, copyOf(LF, 'const w = stored.reader([t], { ids, convs: [conv] })(t || null);', 'const w = stored.reader([t], { ids: [owner], convs: [conv] })(t || null);', 'pair-first-id')))), await early('conv-2', 'w8')].join(' / ');
+  ok(e0 === '400 bad_totp / 400 bad_totp / 400 bad_totp / 200 saved', 'a login paired with a seed the conversation added before it had an id: saved; not for another conversation (RED, twice: the window\'s id not handed over, or not asked: refused as another\'s)', e0);
   // the browser's fill: the route's own facts reach the store
-  const RB = R('src/routes/browser.js'), seen = [], hears = (Rm) => { Rm.setup({ keeper: { held: () => false }, activeSessions: live, tasksForSession: () => [], dialogs: { fillVaultField: async () => ({ ok: false }), precheckVaultFill: (q) => { seen.push(q); return H.logins.resolveFill({ ...q, tabOrigin: '', skipOrigin: true, checkOnly: true }); } } }); return Rm.router.stack.find((l) => l.route && l.route.path === '/api/agent/browser/fill-vault').route.stack.slice(-1)[0].handle; };
-  const door = hears(RB), press = async (names, to = door) => { H.names = names; let out = null, st = 200; const res = { set() { return res; }, status(c) { st = c; return res; }, json(j) { out = j; return res; } }; await to({ headers: { authorization: `Bearer ${['vsst', 'conv-2'].join('_')}` }, body: { target: '#pw', spec: ALICE, prepare: true }, query: {}, socket: {} }, res); return `${st} ${out && out.ok ? 'may' : out && out.code}`; };
+  const WF = 'src/routes/browser.js', RB = R(WF), seen = [], hears = (Rm, more = {}) => { Rm.setup({ keeper: { held: () => false, jobHandleFor: () => 'bk-0000000c' }, activeSessions: live, tasksForSession: () => [], dialogs: { fillVaultField: async () => ({ ok: false }), precheckVaultFill: (q) => { seen.push(q); return H.logins.resolveFill({ ...q, tabOrigin: '', skipOrigin: true, checkOnly: true }); } }, ...more }); return Rm.router.stack.find((l) => l.route && l.route.path === '/api/agent/browser/fill-vault').route.stack.slice(-1)[0].handle; };
+  const door = hears(RB), press = async (names, to = door, token = ['vsst', 'conv-2'].join('_')) => { H.names = names; let out = null, st = 200; const res = { set() { return res; }, status(c) { st = c; return res; }, json(j) { out = j; return res; } }; await to({ headers: { authorization: `Bearer ${token}` }, originalUrl: '/api/agent/browser/fill-vault', body: { target: '#pw', spec: ALICE, prepare: true }, query: {}, socket: {} }, res); return `${st} ${out && out.ok ? 'may' : out && out.code}`; };
   const pr = [await press(moved), await press(learned), await press(held)].join(' / ');
   ok(pr === '200 may / 409 owner_not_shown / 503 owner_unread' && seen.every((q) => q.conv === 'conv-2' && q.facts.conversationKeys.includes('conv-2')), 'the browser\'s fill hands the store the conversation by the id it has now: it may, or is refused by the same names', { pr, seen: seen.length });
   const pw = await press(moved, hears(M.load('src/routes/browser.js', anchored(read('src/routes/browser.js'), 'const conv = cid ? String(cid) : f.sessionId;', 'const conv = f.sessionId;', 'fill by its window'), 'fill-by-window')));
   ok(pw === '403 login_not_granted', 'RED, the fill hands over the window\'s id: what the conversation stored before is not its own', pw);
+  // …and of a background job, by the route's own facts of it: made by conv-1 while it was called so, it asks as that conversation is called now, whether that runs or not
+  const JT = ['jbt', 'made-up'].join('_'), job = { id: 'jb-0000000a', name: 'night', state: 'up', owner: { conversation: { id: 'conv-1' }, madeAt: T0 } }, jobs = { ready: true, jobByToken: (t) => (t === JT ? job : null), labelOf: () => 'night' }, idle = new Map([...live].filter(([id]) => id !== 'sess-conv-2'));
+  HOLD.setOwnerNow((cid, owner) => { const [o] = moved([{ id: cid, at: owner.madeAt }]); return o.id; });
+  const asJob = async (Rm, activeSessions) => { const at = seen.length, r = await press(moved, hears(Rm, { getJobs: () => jobs, bindingsLookup: (id) => (id === 'conv-2' ? 'bk-0000000a' : null), activeSessions }), JT); return `${r}, ${seen.length > at ? `${seen[at].conv} of ${seen[at].owners.join('+')}` : 'not asked'}`; };
+  const jo = [await asJob(RB, live), await asJob(RB, idle)].join(' / '), jr = await asJob(M.load(WF, anchored(read(WF), "|| (f.job && f.job.cid ? String(f.job.cid) : null);\n    const facts", '|| null;\n    const facts', 'job by nobody'), 'job-by-nobody'), idle); HOLD.setOwnerNow(null);
+  ok(jo === '200 may, conv-2 of conv-2+sess-conv-2 / 200 may, conv-2 of conv-2' && /^403 login_not_granted, /.test(jr), 'a background job of that conversation, made under the id it had: the route\'s facts of the job hand the store the conversation as it is called now, running or not, and the login is its own (RED, the job\'s conversation not handed over: refused)', { jo, jr });
   H.v.close();
 }
 

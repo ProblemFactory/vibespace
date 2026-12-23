@@ -52,7 +52,7 @@ const USAGE = [
   '  vibespace-vault [status]   the state: unlocked / locked / not set up',
   '  vibespace-vault lock       lock it now — every stored credential stays sealed until the user unlocks it again',
   '  vibespace-vault totp <name> [--json]   the CURRENT two-step code of <name> + the seconds it has left — when this',
-  '                             conversation added it (totp add) or the user granted it (Vault window ▸ 用于…); never the seed',
+  '                             conversation added it (totp add) or the user let it read that code (Vault ▸ Two-step codes ▸ Use for…); never the seed',
   '  vibespace-vault totp add <name> --from-file <0600 file> | --stdin',
   '                             store a two-step seed you hold (the otpauth:// link or the base32 seed) as a REAL two-step entry:',
   '                             the vault computes its code (`totp <name>`, no grant for this conversation) — you never read it back',

@@ -108,9 +108,9 @@ const WORDS = Object.freeze({
   bad_text: 'the issuer or the account is too long or holds a control character',
   bad_name: 'a name is 1–120 letters, digits, ".", "_" or "-"',
   bad_args: 'name a running conversation or a task group',
-  not_granted: 'this conversation may not use that two-step code — the owner grants it in the Vault window (用于…); never ask for the seed',
+  not_granted: 'this conversation may not use that two-step code — ask the user to let this conversation read it (Vault ▸ Two-step codes ▸ Use for…); never ask for the seed',
   owner_unread: 'whether that two-step code is one this conversation added is not known just now: VibeSpace is still reading its Task Group list, which keeps the earlier ids of a conversation. It is read again within a few minutes — run the same command again then',   // row B-f2ad
-  owner_not_shown: 'VibeSpace cannot tell that this conversation added that two-step code: it stands under an id the conversation may have had before, and what is kept of its earlier ids does not show whose it is. Ask the user to grant it in the Vault window (用于…); never ask for the seed',
+  owner_not_shown: 'VibeSpace cannot tell that this conversation added that two-step code: it stands under an id the conversation may have had before, and what is kept of its earlier ids does not show whose it is. Ask the user to let this conversation read that code (Vault ▸ Two-step codes ▸ Use for…); never ask for the seed',
   not_running: 'that conversation is not running — a code is granted to a running conversation',
   entry_has_its_own_door: 'that stored value is never used by an agent\'s run — it has its own door',
   entry_unknown: 'that stored value is not there any more',
