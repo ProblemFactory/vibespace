@@ -849,7 +849,7 @@ class MachineMounts {
     } catch (e) {
       if (e && e.code === 'push_goes_on') { console.log(`[machine-mounts] push mount still running after ${Date.now() - t0}ms — the press is answered, the act goes on`); throw e; }   // r12412 (d): no failure yet
       console.warn(`[machine-mounts] push mount FAILED after ${Date.now() - t0}ms → ${hostId}: ${(e && (e.code || e.name)) || 'error'}`);
-      global.__vsEvent?.('machine-mount-push-failed', { detail: require('./account-pool-auto.js').journalTextOf(String(e && e.message), 160) });
+      global.__vsEvent?.('machine-mount-push-failed', { detail: DM.failureCode(e) });   // 主开发 r16811: a code of a closed set, as the pull's below
       throw e;
     }
   }

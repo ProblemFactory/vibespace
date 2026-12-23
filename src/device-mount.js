@@ -355,7 +355,7 @@ const sayUnfenced = (machineId, log) => {
  *  may be a name or an address. The text is for the words of the mount that failed */
 const REFUSED_CODES = ['link-gone', 'link-lost', 'link_lost', 'request-timeout', 'request-not-sent', 'op-not-allowed', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'EADDRNOTAVAIL', 'EACCES', 'EPERM', 'EMFILE', 'ENFILE', 'ENOBUFS', 'ENOMEM'];
 const refusedCode = (e) => REFUSED_CODES.find((c) => c === (e && e.code)) || REFUSED_CODES.find((c) => String((e && e.message) || '').startsWith(`connect ${c} `)) || 'no code';
-/** 主开发 r16721: WHAT A FAILED PULL SAYS OF ITSELF OUTSIDE THIS HUB (its telemetry event): a code of a closed set (the words' table, the system's errors, the refusals
+/** 主开发 r16721, r16811: WHAT A FAILED PULL OR PUSH SAYS OF ITSELF OUTSIDE THIS HUB (its telemetry event): a code of a closed set (the words' table, the system's errors, the refusals
  *  above; the refused forward's behind the mount's own), else «no code». Never a word of its text, which may hold a machine's name, an address or a path */
 const failureCode = (e) => {
   const MW = require('./mount-error-words.js'), code = String((e && e.code) || ''), own = MW.known(code) || Object.prototype.hasOwnProperty.call(require('os').constants.errno, code) ? code : refusedCode(e);
