@@ -886,7 +886,7 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
   if (!NCV) ok('⑦ STAGE B RED control (no wait): the copy could not be built — the control is not the control it says', false, noWaitErr);
   else { const NR = await restoreScene(NCV.prototype, { hiddenByChain: true }); ok(`⑦ STAGE B RED control (the form without the wait): the tab behind its front one asked before its hider stood (${NR.before} ask)`, NR.before === 1, JSON.stringify(NR)); }
   let RCV = null, redErr = null;
-  try { ({ ChatView: RCV } = await import(mutantCopies('stage-b-show', REPO).write('src/lib/chat-view.js', anchored(cvSrc, '    if (this._historyNotShown) { this._askOwedAtShow = false; this._showHistoryNow(); }', '    if (false) { /* STAGE B RED: no ask at the show */ }', 'stage-b-no-show-ask'), 'stage-b-no-show-ask', { esm: true }))); } catch (e) { redErr = String(e && e.message || e); }
+  try { ({ ChatView: RCV } = await import(mutantCopies('stage-b-show', REPO).write('src/lib/chat-view.js', anchored(cvSrc, '    if (this._historyNotShown && !this._readOnly) { this._askOwedAtShow = false; this._showHistoryNow(); }', '    if (false) { /* STAGE B RED: no ask at the show */ }', 'stage-b-no-show-ask'), 'stage-b-no-show-ask', { esm: true }))); } catch (e) { redErr = String(e && e.message || e); }
   if (!RCV) ok('⑦ STAGE B RED control: the copy could not be built — the control is not the control it says', false, redErr);
   else { const R = await scene(RCV.prototype); ok(`⑦ STAGE B RED control (a copy whose un-hide does not ask): the view shown stays without its history (${R.shown.asks} asks)`, R.shown.asks === 0, JSON.stringify(R.shown)); }
   // r7927 (3): the RED of the line kept — the release's form (the asked view answered not_shown removed its line and stopped for good)
@@ -970,6 +970,232 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
   try { ({ ChatView: LCV } = await import(mutantCopies('show-lands', REPO).write('src/lib/chat-view.js', anchored(cvSrc, "this._askOwedAtShow = true; this._reaskEvent({ type: 'hidden' }); return; }", "this._askOwedAtShow = true; this._reaskEvent({ type: 'loaded' }); return; }   /* r8044 RED: eecc848df — the hidden stop forgets the cause */", 'show-lands'), 'show-lands'))); } catch (e) { landErr = String((e && e.message) || e); }
   if (!LCV) ok('⑦ r8044 RED control (the show lands): the copy could not be built — the control is not the control it says', false, landErr);
   else { const R = showLands(LCV.prototype), Rv = showLands(LCV.prototype, { view: true }); ok(`⑦ r8044 RED control (eecc848df — the hidden stop forgot the cause): «ready» found nothing to do — ${R.reloads} / ${Rv.reloads} reloads, the line «${R.line}» stands`, R.reloads === 0 && !R.gone && Rv.reloads === 0 && !Rv.gone, JSON.stringify({ live: R, view: Rv })); }
+  // ROW B-1309, STEP A: A WINDOW DRAWN FROM A COPY THAT STANDS STILL (`copyStands` of its answer; the line is a card of the history) says
+  // nothing of waiting: a minute on it asks the hub whether that is still so, naming what it has drawn; «still so» changes nothing on the
+  // page. The hub's word that it changed (`history-copy-moved`) draws the window again; one not on screen asks nothing until its show, and
+  // then by the ask that reads (the copy may have changed twice meanwhile: «still so» would leave the old one on the page)
+  const standsLeg = (proto) => {
+    const v = stageView(proto), reqs = [], globals = [], said = [];
+    v.ws = { request: (f, cb) => { reqs.push({ f, cb }); return () => { }; }, onGlobal: (h) => { globals.push(h); return () => { }; }, offGlobal() { } };
+    v._readOnly = true; v._viewAttachSpec = { type: 'view-attach', sessionId: 'view-1', backend: 'claude', backendSessionId: 'b-1', claudeSessionId: 'b-1', cwd: '/w', host: 'h-1' }; v._showHistoryStatus = (w) => said.push(w);
+    const held = () => { clearTimeout(v._historyReaskTimer); v._historyReaskTimer = null; }, dueIn = () => Math.round((v._reask.due - Date.now()) / 1000), ready = () => { for (const h of [...globals]) h({ type: 'history-ready', sessionId: 'view-1' }); };
+    v._historyLoadedNow({ type: 'attached', copyStands: true }); v._noteCopyStands({ copyStands: true });
+    const first = `${v._reask.code} ${dueIn()} ${reqs.length}`; held();
+    v._reaskEvent({ type: 'due' }); held();
+    const ask = reqs.at(-1); ask.cb({ type: 'history-not-loaded', sessionId: 'view-1', historyNotLoaded: 'copy-stands', historyNotLoadedInfo: { retryIn: 4000 } });
+    const still = `${ask.f.type} ${ask.f.copyStands} ${dueIn()} ${reqs.length} ${v._lines.length} ${said.length}`; held();
+    v.setHidden('minimized', true); v._onCopyMoved(); held(); const hidden = reqs.length - 1;
+    v.setHidden('minimized', false); v._clearResumeRetail(); held(); const shown = reqs.slice(1).map((r) => `${r.f.type} ${'copyStands' in r.f}`).join();
+    ready(); held(); const again = reqs.at(-1); again.cb({ type: 'attached', sessionId: 'view-1', messages: [] }); held();
+    const after = `${again.f.type} ${said.length} ${v._reask ? v._reask.code : null} ${v._lines.length}`, n = reqs.length;
+    v._onCopyMoved(); held();   // on screen: drawn again at once
+    return { first, still, hidden, shown, after, moved: reqs.slice(n).map((r) => r.f.type).join() };
+  };
+  const CS = standsLeg(ChatView.prototype), CSwant = { first: 'copy-stands 60 0', still: 'history-ask true 60 1 0 0', hidden: 0, shown: 'history-ask false', after: 'view-attach 1 null 0', moved: 'view-attach' };
+  ok('⑦ B-1309 step A: a window of a copy that stands still says no time and asks a minute on whether it is still so; hidden it asks nothing, and its show, or the hub\'s word on screen, draws it again', JSON.stringify(CS) === JSON.stringify(CSwant), JSON.stringify(CS));
+  let ZCV = null, stillErr = null;
+  try { ({ ChatView: ZCV } = await import(mutantCopies('copy-stands-still', REPO).write('src/lib/chat-view.js', anchored(cvSrc, '    this._copyStands = null;', '    /* B-1309 RED: what it has drawn still stands for the copy */', 'copy-stands-still'), 'copy-stands-still'))); } catch (e) { stillErr = String((e && e.message) || e); }
+  if (!ZCV) ok('⑦ B-1309 RED control (still so): the copy could not be built — the control is not the control it says', false, stillErr);
+  else { const R = standsLeg(ZCV.prototype); ok(`⑦ B-1309 RED control (its show asks «is it still so»): a copy that changed twice while the window was hidden answers yes, and the old one stays on the page (${R.shown})`, R.shown === 'history-ask true', JSON.stringify(R)); }
+  // …and drawn again it is another file's window: the old one's start, lines, sentinel and map go with its cards, a page, a jump or a probe
+  // still out answers nobody, and what is noted («the copy stands still», or not) is what the answer DRAWN here says — never an older ask's
+  const otherFile = (proto) => {
+    const v = stageView(proto), reqs = [], did = [], held = () => { clearTimeout(v._historyReaskTimer); v._historyReaskTimer = null; };
+    v.ws = { request: (f, cb) => { reqs.push({ f, cb }); return () => { }; }, onGlobal: () => () => { }, offGlobal() { } };
+    Object.assign(v, { _readOnly: true, _viewAttachSpec: { type: 'view-attach', sessionId: 'view-1', backend: 'claude', backendSessionId: 'b-1', cwd: '/w', host: 'h-1' }, _showHistoryStatus() { }, _resetGapAfterJump() { }, _elements: new Map(), _renderedMsgIds: new Set(),
+      _messages: [{ id: 'o1' }], _messageList: { querySelectorAll: () => [] }, loadHistory(ms) { v._messages = ms; did.push(ms[0].id); }, _chatMinimap: { startOver: () => did.push('map') }, _seekSentinel: { remove: () => did.push('sentinel') }, _gapBounds: { startLine: 9 }, _gapStartFile: 'the old one', _windowGen: 7, _residentGen: 3 });
+    const probe = v._askRecord('slab');
+    v._onCopyMoved(); held(); const older = reqs.at(-1); v._onCopyMoved(); held(); const newer = reqs.at(-1), heard = `${v._windowMoved(7, 'up', 0)} ${v._residentGen !== 3} ${v._askStill(probe)} ${did.length}`; Object.assign(v, { _windowGen: 7, _residentGen: 3 });
+    const took = newer.cb({ type: 'attached', sessionId: 'view-1', askId: older.f.askId, copyStands: true, messages: [{ id: 'x1' }], totalCount: 1 }), early = `${took === true} ${v._copyStands} ${did.length}`;
+    newer.cb({ type: 'attached', sessionId: 'view-1', askId: newer.f.askId, messages: [{ id: 'n1' }], totalCount: 1 }); held();
+    return { heard, early, did: did.join(), start: `${v._gapBounds} ${v._gapStartFile}`, probe: v._askStill(probe), out: `${v._windowMoved(7, 'up', 0)} ${v._residentGen !== 3}`, stands: v._copyStands };
+  };
+  const OF = otherFile(ChatView.prototype), OFwant = { heard: 'true true false 0', early: 'false null 0', did: 'sentinel,map,n1', start: 'null null', probe: false, out: 'true true', stands: false };
+  ok('⑦ B-1309 step A: the window is drawn from its own newest ask\'s answer, and nothing of the file before stays: its start, sentinel and map gone, what was still asked of it dropped, a page that is out already at the hub\'s word, before anything is drawn', JSON.stringify(OF) === JSON.stringify(OFwant), JSON.stringify(OF));
+  for (const [name, cut, to, red] of [
+    ['an older ask\'s answer taken', /\n      if \(msg\.askId != null && msg\.askId !== askId\) return;[^\n]*/, '', (R) => R.early === 'true true 3' || R.early.startsWith('true')],
+    ['the old file\'s start and map kept', /\n    if \(moved\) \{ this\._copyMoved = false; this\._forgetCopy\?\.\(\); \}[^\n]*/, '', (R) => R.did === 'n1' && R.start === '[object Object] the old one'],
+    ['the places of the old slab kept', '    this._placesVoid(); this._ofAgent = false;\n', '    this._ofAgent = false;\n', (R) => R.out === 'false false' && R.heard === OFwant.heard],
+    ['its places void from the redraw alone', /\n    this\._placesVoid\(\); this\._copyRedraws[^\n]*/, '', (R) => R.heard === 'false false true 0' && R.out === OFwant.out],
+  ]) {
+    let V = null, err = null; const tag = `other-file-${name.split(' ').slice(-2).join('-')}`;
+    try { ({ ChatView: V } = await import(mutantCopies(tag, REPO).write('src/lib/chat-view.js', anchored(cvSrc, cut, to, tag), tag))); } catch (e) { err = String((e && e.message) || e); }
+    const R = V ? otherFile(V.prototype) : null;
+    ok(`⑦ B-1309 RED control (${name})`, !!R && red(R), err || JSON.stringify(R));
+  }
+  // …the map of the old file, asked for before the hub's word and answered after the redraw, is drawn over nothing: the map's own object, and the ask's
+  const { ChatMinimap } = await import(path.join(REPO, 'src/lib/chat-minimap.js')), mapSrc = read('src/lib/chat-minimap.js');
+  const lateMap = async (proto, Map_ = ChatMinimap) => {
+    const cls = (on = []) => { const s = new Set(on); return { add: (c) => s.add(c), remove: (c) => s.delete(c), contains: (c) => s.has(c) }; }, asks = [], was = [globalThis.fetch, globalThis.document];
+    const map = Object.assign(Object.create(Map_.prototype), { _fullExtent: { fullTurns: [{ ts: 1, line: 1 }], firstTs: 1, lastTs: 9, live: [] }, _turnMap: [{ role: 'user', ts: 1, startIdx: 0 }], _total: 60, _markerByTurn: new Map(), _thumb: null, _minimap: { classList: cls(), children: [], appendChild() { } }, _tocBtn: { classList: cls() }, _messageList: { classList: cls(['chat-minimap-active']) }, syncBounds() { } });
+    const v = stageView(proto), seen = () => `${!!map._fullExtent} ${map._turnMap.length} ${!map._minimap.classList.contains('hidden')}`;
+    Object.assign(v, { _readOnly: true, _total: 60, _canPaginate: true, _getSessionIds: () => ({ backend: 'claude', backendSessionId: 'b-1', host: 'h-1', cwd: '/w' }), _initGapMinimap() { }, _chatMinimap: map, _seekSentinel: null, _resetGapAfterJump() { }, _elements: new Map(), _renderedMsgIds: new Set(), _messages: [], _messageList: { querySelectorAll: () => [] }, loadHistory(ms) { v._messages = ms; }, _showHistoryStatus() { }, _copyMoved: true });
+    globalThis.fetch = () => new Promise((r) => asks.push(() => r({ json: async () => ({ turns: Array.from({ length: 5 }, (_, i) => ({ role: 'user', ts: 1 + i, startIdx: i })) }) }))); globalThis.document = { createElement: () => ({ style: {}, className: '', classList: cls(), remove() { } }) };
+    try { v._probeTurns({}); const before = seen(); v._reloadViewSlab({ messages: [{ id: 'n1' }], totalCount: 1 }); const drawn = seen(); asks[0](); await new Promise((r) => setTimeout(r, 5)); return `${before} · ${drawn} · ${seen()}`; } finally { [globalThis.fetch, globalThis.document] = was; }
+  };
+  const LATE = await lateMap(ChatView.prototype), LATE_WANT = 'true 1 true · false 0 false · false 0 false';
+  ok(`⑦ B-1309 step A: a window drawn from another file has no map of the old one, nor takes it when it comes late: ${LATE}`, LATE === LATE_WANT, LATE);
+  const redOf = async (file, src, cut, to, tag) => { try { return await import(mutantCopies(tag, REPO).write(file, anchored(src, cut, to, tag), tag)); } catch (e) { return { error: String((e && e.message) || e) }; } };
+  const TakesCV = await redOf('src/lib/chat-view.js', cvSrc, ' || copies !== (this._copyRedraws || 0)) return;', ') return;', 'copy-late-map'), KeepsCM = await redOf('src/lib/chat-minimap.js', mapSrc, 'startOver() { this._fullExtent = null; this.render([]); }', 'startOver() { this.render([]); }', 'copy-map-kept');
+  const TAKES = TakesCV.ChatView && await lateMap(TakesCV.ChatView.prototype), KEEPS = KeepsCM.ChatMinimap && await lateMap(ChatView.prototype, KeepsCM.ChatMinimap);
+  ok(`⑦ B-1309 RED controls (the late map taken; the old map's extent kept): ${TAKES}; ${KEEPS}`, TAKES === 'true 1 true · false 0 false · false 5 true' && KEEPS === 'true 1 true · true 1 true · true 1 true', TakesCV.error || KeepsCM.error || { TAKES, KEEPS });
+  // …A WINDOW ITS MACHINE's AGENT DREW, past a copy of another file (`byAgent` of its first page: session-lifecycle), says whose it is with every ask of its
+  // history — a page, the map, the lines, the search — until its list is replaced: by a view's redraw or by an attach. It tells the hub no word of
+  // the copies here, and a page asked by places that are void sets no total
+  const { ChatSearch } = await import(path.join(REPO, 'src/lib/chat-search.js'));
+  const asksOf = async (proto, Search = ChatSearch) => {
+    const v = stageView(proto), urls = [], sent = [], was = globalThis.fetch, says = (u) => /(^|[?&])by=agent(&|$)/.test(u);
+    Object.assign(v, { _readOnly: false, sessionId: 'sess-9', ws: { send: (f) => sent.push(f) }, _total: 60, _canPaginate: true, _getSessionIds: () => ({ backend: 'claude', backendSessionId: 'b-1', host: 'h-1', cwd: '/w' }), _initGapMinimap() { }, _chatMinimap: { render() { } }, _elements: new Map(), _renderedMsgIds: new Set(), _messageList: { querySelectorAll: () => [] }, _resetGapAfterJump() { }, loadHistory() { }, _drainResetQueue() { } });
+    const bar = Object.assign(Object.create(Search.prototype), { _byAgent: () => v._ofAgent === true, _bar: { classList: { contains: () => true } } });
+    const each = async () => { urls.length = 0; await v._fetchMessagePage(0, 50, { applyTotal: false }); v._probeTurns({}); await bar._pageSearch({ backend: 'claude', backendSessionId: 'b-1', cwd: '/w', host: 'h-1', q: 'word', stale: () => false }); return `${urls.length} ${[...urls, v._gapQueryBase()].map(says).join()}`; };
+    globalThis.fetch = async (u) => { urls.push(String(u)); return { ok: true, json: async () => ({ messages: [], total: 7, hits: [] }) }; };
+    try {
+      v._ofAgent = true; const own = await each(); v._pageCopyStands(false); const told = sent.length; v._slabGoes(); const redrawn = await each();
+      let fork = null; v.app = { ...v.app, forkFromMessage: (s) => { fork = s; } }; v._ofAgent = true; v._forkFromMessage('u-1', {}); const forks = [fork && fork.byAgent];
+      const out = v._fetchMessagePage(0, 50); v._fullViewReset({ messages: [], totalCount: 0 }); await out; const over = v._total; const attached = await each(); v._forkFromMessage('u-1', {}); forks.push(fork.byAgent); v._pageCopyStands(false);
+      const page = v._fetchMessagePage(0, 50); v._placesVoid(); await page; const kept = v._total; await v._fetchMessagePage(0, 50);
+      const reset = (own1) => { v._ofAgent = own1; const [w, r] = [v._windowGen, v._residentGen]; v._fullViewReset({ messages: [], totalCount: 0 }); return `${v._windowGen !== w} ${v._residentGen !== r}`; };   // is a page that is out dropped, and a jump
+      return { own, told: `${told} ${sent.length}`, redrawn, attached, over, forks: forks.map(String).join(), total: `${kept} ${v._total}`, resets: [reset(false), reset(true)].join() };
+    } finally { globalThis.fetch = was; }
+  };
+  const ASKS = await asksOf(ChatView.prototype), ASKSwant = { own: '3 true,true,true,true', told: '0 1', redrawn: '3 false,false,false,false', attached: '3 false,false,false,false', over: 60, forks: 'true,undefined', total: '60 7', resets: 'true false,true true' };
+  ok('⑦ B-1309 step A: a window its machine\'s agent drew names that with each of its four asks, and with a fork from one of its messages, and to nobody else, until its list is replaced; a page that is out then sets no total, and a jump that is out is dropped only where it was asked by that agent\'s list', JSON.stringify(ASKS) === JSON.stringify(ASKSwant), JSON.stringify(ASKS));
+  for (const [name, cut, to, red] of [
+    ['a page that does not say it', "    if (this._ofAgent) query.set('by', 'agent');", '    ', (R) => R.own === '3 false,true,true,true'], ['a map', "${this._ofAgent ? '&by=agent' : ''}", '', (R) => R.own === '3 true,false,true,true'],
+    ['the lines', "    if (this._ofAgent) q.set('by', 'agent');", '    ', (R) => R.own === '3 true,true,true,false'], ['said after a redraw', 'this._placesVoid(); this._ofAgent = false;', 'this._placesVoid();', (R) => R.redrawn === ASKSwant.own],
+    ['said after an attach', '    this._ofAgent = false;   // …and this slab is the hub\'s\n', '', (R) => R.attached === ASKSwant.own], ['told to the hub', 'if (!fork && !this._ofAgent) this.ws.send(', 'if (!fork) this.ws.send(', (R) => R.told === '1 2'],
+    ['a page out over an attach', '    this._windowGen = (this._windowGen || 0) + 1;   // an extend still in flight drops its slab, as at a jump\n', '', (R) => R.over === 7], ['every jump dropped', '    if (this._ofAgent) this._residentGen = ', '    this._residentGen = ', (R) => R.resets === 'true true,true true'],
+    ['no jump dropped', '    if (this._ofAgent) this._residentGen = ', '    if (false) this._residentGen = ', (R) => R.resets === 'true false,true false'], ['a fork that does not say it', 'byAgent: this._ofAgent === true || undefined,', '', (R) => R.forks === 'undefined,undefined'],
+    ['a late total', 'if (applyTotal && gen === this._windowGen && ', 'if (applyTotal && ', (R) => R.total === '7 7'],
+  ]) {
+    const M = await redOf('src/lib/chat-view.js', cvSrc, cut, to, `copy-asks-${name.replace(/\W+/g, '-')}`), R = M.ChatView && await asksOf(M.ChatView.prototype);
+    ok(`⑦ B-1309 RED control (${name})`, !!R && red(R), M.error || JSON.stringify(R));
+  }
+  { const M = await redOf('src/lib/chat-search.js', read('src/lib/chat-search.js'), "    if (typeof this._byAgent === 'function' && this._byAgent()) base.set('by', 'agent');\n", '', 'copy-asks-search'), R = M.ChatSearch && await asksOf(ChatView.prototype, M.ChatSearch);
+    ok('⑦ B-1309 RED control (a search that does not say it)', !!R && R.own === '3 true,true,false,true', M.error || JSON.stringify(R)); }
+  // …the poll of a history window that may grow (a harness that reviews): a reply asked before the window was drawn anew is nobody's, and under a copy that
+  // stands still it asks at the quiet ask's pace, for each ask has the hub read the whole history: until the file lands
+  const polls = async (proto) => {
+    const v = stageView(proto), was = [globalThis.setTimeout, globalThis.document, Date.now], due = []; let answer = null, asks = 0, now = 1e9; const got = [];
+    Object.assign(v, { _readOnly: true, sessionId: 'view-1', _getSessionIds: () => ({ backend: 'codex', backendSessionId: 'b-1', host: 'h-1', cwd: '/w' }), _windowGen: 3, _windowEnd: 9, _total: 9, _pinned: false, _onCreateMessage: (m) => got.push(m.id), applyStatus() { got.push('status'); }, _applyTaskState() { got.push('tasks'); }, _fetchMessagePage: () => { asks++; return new Promise((r) => { answer = r; }); } });
+    globalThis.setTimeout = (fn, ms) => { due.push({ fn, ms }); return due.length; }; globalThis.document = { hidden: false }; Date.now = () => now;
+    const turn = async (during = () => { }, after = 2000) => { now += after; const n = asks, t = due.at(-1).fn(); during(); if (asks > n) answer({ messages: [{ id: 'n1' }], chatStatus: {}, taskState: {} }); await t; return asks > n ? `${got.splice(0).join()} ${v._windowEnd}` : 'held'; }, asked = async (after) => ((await turn(() => { }, after)) === 'held' ? 'held' : 'asked');
+    try { v._startReadOnlyPolling(); const plain = await turn(), late = await turn(() => { v._placesVoid(); v._windowEnd = 4; }); v._copyStands = true; const quiet = [await asked(2000), await asked(56000), await asked(2000), await asked(2000)]; v._copyStands = null; quiet.push(await asked(2000), await asked(61000)); v._copyStands = false; quiet.push(await asked(2000)); return `${plain} · ${late} · ${quiet.join()} · ${[...new Set(due.map((d) => d.ms))].join()}`; } finally { [globalThis.setTimeout, globalThis.document, Date.now] = was; }
+  };
+  const POLLS = await polls(ChatView.prototype), POLLSwant = 'status,tasks,n1 9 ·  4 · held,held,asked,held,held,held,asked · 2000';
+  ok(`⑦ B-1309 step A: the poll of a history window drops a reply its redraw overtook, and asks a minute apart under a copy that stands still, nothing from the word that the copy is another one to the redraw, and at once when it stands still no more: ${POLLS}`, POLLS === POLLSwant, POLLS);
+  const TakesPoll = await redOf('src/lib/chat-view.js', cvSrc, 'if (this._windowGen === gen) {', 'if (true) {', 'copy-poll-late'), PacePoll = await redOf('src/lib/chat-view.js', cvSrc, 'if (this._copyStands === true && Date.now() - read < COPY_ASK_MS) {', 'if (false) {', 'copy-poll-pace');
+  const [TOOK, FAST] = [TakesPoll.ChatView && await polls(TakesPoll.ChatView.prototype), PacePoll.ChatView && await polls(PacePoll.ChatView.prototype)];
+  const HoldPoll = await redOf('src/lib/chat-view.js', cvSrc, 'if (this._copyStands === null) { this._readOnlyPollTimer', 'if (false) { this._readOnlyPollTimer', 'copy-poll-hold'), MIXED = HoldPoll.ChatView && await polls(HoldPoll.ChatView.prototype);
+  ok(`⑦ B-1309 RED control (asked between the word and the redraw): ${MIXED}`, MIXED === POLLSwant.replace('held,held,held,asked', 'held,asked,asked,asked'), HoldPoll.error || MIXED);
+  ok(`⑦ B-1309 RED controls (the late reply taken; every two seconds): ${TOOK}; ${FAST}`, /· status,tasks,n1 \d+ ·/.test(TOOK) && FAST === POLLSwant.replace('held,held,asked,held,', 'asked,asked,asked,asked,'), TakesPoll.error || PacePoll.error || { TOOK, FAST });
+  // …nor does it page either way between that word and the redraw: the lines and the places it would ask by are the old list's
+  const paging = async (proto) => {
+    const v = stageView(proto), out = []; let asks = 0;
+    Object.assign(v, { _readOnly: true, _loading: false, _pinned: false, _historyAtOn: () => false, _beginHistoryLoad: () => () => { }, _dropWheelCarry() { }, _liftLoadLock() { }, _showHistoryStatus() { }, _fetchMessages: async () => { asks++; throw Object.assign(new Error('not here'), { code: 'resident-moved' }); } });
+    for (const stands of [false, null, true]) { v._copyStands = stands; asks = 0; for (const way of ['_extendTop', '_extendBottom']) { Object.assign(v, { _loading: false, _windowStart: 50, _windowEnd: 100, _total: 150 }); await v[way](); }
+      Object.assign(v, { _teleported: true, _gapDownLoading: false, _gapCursorDown: 9, _loadLaterGap() { asks++; } }); v._maybeSeekLater(); v._teleported = false; out.push(`${asks} ${v._autoPagingBlocked() === 'copy-moved'}`); }
+    return out.join();
+  };
+  const PAGES = await paging(ChatView.prototype), pagesRed = [];
+  for (const [cut, to, tag] of [['this._windowStart <= 0 || this._copyStands === null) return;', 'this._windowStart <= 0) return;', 'copy-page-top'], ['this._windowEnd >= this._total || this._copyStands === null) return;', 'this._windowEnd >= this._total) return;', 'copy-page-bottom'], ["    if (this._copyStands === null) return 'copy-moved';", '    ', 'copy-page-lines']]) { const M = await redOf('src/lib/chat-view.js', cvSrc, cut, to, tag); pagesRed.push(M.ChatView ? await paging(M.ChatView.prototype) : M.error); }
+  { const M = await redOf('src/lib/chat-view-seek.js', read('src/lib/chat-view-seek.js'), '    if (this._copyStands === null) return;', '    ', 'copy-page-later'); class Later extends ChatView { } if (M.installChatSeek) M.installChatSeek(Later); pagesRed.push(M.installChatSeek ? await paging(Later.prototype) : M.error); }
+  ok(`⑦ B-1309 step A: between the hub's word and the redraw neither end is paged, nor the lines above by themselves, nor those below a jump: ${PAGES}; RED (each let through): ${pagesRed.join(' / ')}`, PAGES === '3 false,0 true,3 false' && pagesRed.join(' / ') === '3 false,1 true,3 false / 3 false,1 true,3 false / 3 false,0 false,3 false / 3 false,1 true,3 false', { PAGES, pagesRed });
+  // …the hub names a window by the view it asks for and its machine: one whose session ended here goes on under that view's id. The page has
+  // TWO handlers, each lifted out whole and run: a history window opened as one registers the first and never the second. And an answer
+  // another window of the same id asked for passes through this one's handler too — its own quiet ask goes on
+  const HANDLERS = [...cvSrc.matchAll(/\n( {4}| {6})this\._handler = (\(msg\) => \{[\s\S]*?\n\1\});/g)].map((m) => m[2]), PASSING = /else (\{ this\._historyLoadedNow\(msg\); if \(!this\._readOnly\) this\._copyStands = msg\.copyStands; else if [^\n}]*\})/.exec(cvSrc);
+  const hears = (handler, how = ChatView.prototype._hearCopyMoved) => {
+    const v = stageView(ChatView.prototype); let n = 0; v._hearCopyMoved = how;
+    const on = new Function('sessionId', `return ${handler};`).call(v, 'sess-9');
+    Object.assign(v, { sessionId: 'sess-9', _readOnly: true, _getSessionIds: () => ({ backend: 'claude', backendSessionId: 'b-1', host: 'h-1', cwd: '/w' }), _attachSlabHint: () => 'text', _onCopyMoved() { n++; } });
+    const id = v._viewSpecNow().sessionId;
+    return [[id, 'h-1'], [id, 'h-2'], ['view-other', 'h-1']].map(([sessionId, host]) => { n = 0; on({ type: 'history-copy-moved', sessionId, host }); return n; }).join();
+  };
+  const passes = (block) => { const v = stageView(ChatView.prototype); v._readOnly = true; v._noteCopyStands({ copyStands: true }); new Function('msg', block).call(v, { type: 'attached' }); clearTimeout(v._historyReaskTimer); return `${v._reask && v._reask.code} ${v._copyStands}`; };
+  const heard = HANDLERS.map((h) => hears(h)).join(' ');
+  ok('⑦ B-1309 step A: a history window and one whose session ended here, each by its own handler, hear it by the view they ask for now, of their own machine alone; another window\'s answer under the same id leaves the quiet ask going', HANDLERS.length === 2 && !!PASSING && heard === '1,0,0 1,0,0' && passes(PASSING[1]) === 'copy-stands true', JSON.stringify({ handlers: HANDLERS.length, heard, passes: PASSING && passes(PASSING[1]) }));
+  const deaf = HANDLERS.map((h) => hears(anchored(h, /history-copy-moved/, 'history-copy-moved-to-nobody', 'copy-moved-deaf'))).join(' '), byOwnId = HANDLERS.map((h) => hears(h, function (msg) { if (msg.sessionId === this.sessionId) this._onCopyMoved(); })).join(' ');
+  ok('⑦ B-1309 RED controls (a handler that does not know the word; heard by the id the window was opened under; the quiet ask not begun again)', deaf === '0,0,0 0,0,0' && byOwnId === '0,0,0 0,0,0' && passes('this._historyLoadedNow(msg);') === 'null true', JSON.stringify({ passes: passes('this._historyLoadedNow(msg);') }));
+  // …a window drawn while its conversation ran holds what no copy does: a copy that begins to stand still, or goes on standing under its other word,
+  // takes nothing from it, one that is the file's again draws it anew; a window drawn from the copy alone is drawn again for either
+  const begins = (how) => {
+    const one = (alone, stands, had = false) => {
+      const v = stageView(ChatView.prototype); let n = 0;
+      Object.assign(v, { sessionId: 'sess-9', _readOnly: true, _getSessionIds: () => ({ backend: 'claude', backendSessionId: 'b-1', host: 'h-1', cwd: '/w' }), _attachSlabHint: () => 'text', _onCopyMoved() { n++; } });
+      if (alone) v._noteCopyStands({}); else v._copyStands = had;
+      how.call(v, { type: 'history-copy-moved', sessionId: v._viewSpecNow().sessionId, host: 'h-1', stands }); return n;
+    };
+    return `${one(false, true)}${one(false, false)} ${one(false, true, true)}${one(false, false, true)} ${one(true, true)}${one(true, false)}`;
+  };
+  const hearLine = '    if (msg.stands === true && typeof this._copyStands === \'boolean\' && !this._ofCopyAlone) return;\n', deafHow = ChatView.prototype._hearCopyMoved.toString();
+  const BEGINS = begins(ChatView.prototype._hearCopyMoved), TAKEN = begins(new Function(`return function ${anchored(deafHow, hearLine, '', 'copy-begins')};`)()), GOES_ON = begins(new Function(`return function ${anchored(deafHow, "typeof this._copyStands === 'boolean'", 'this._copyStands === false', 'copy-goes-on')};`)());
+  ok('⑦ B-1309 step A: a window whose session ended keeps what it has drawn when its copy begins to stand still or goes on standing, and is drawn anew when the file lands; a history window for either', BEGINS === '01 01 11', BEGINS);
+  ok(`⑦ B-1309 RED control (drawn anew at the beginning too): what ran since is gone from the page (${TAKEN}; where it goes on standing alone: ${GOES_ON})`, TAKEN === '11 11 11' && GOES_ON === '01 11 11', { TAKEN, GOES_ON });
+  // …and one kept back «not shown» whose session ended meanwhile has no shown attach any more: at its show the ask it is owed goes
+  const showing = (proto) => {
+    const v = stageView(proto), did = []; Object.assign(v, { _historyNotShown: true, _askOwedAtShow: true, _showHistoryNow() { did.push('attach'); }, _askOwedNow() { did.push('ask'); } });
+    v._showAsks(); v._readOnly = true; v._askOwedAtShow = true; v._showAsks(); return did.join();
+  };
+  const SHOWING = showing(ChatView.prototype); let ShowCV = null, showErr = null;
+  try { ({ ChatView: ShowCV } = await import(mutantCopies('copy-show', REPO).write('src/lib/chat-view.js', anchored(cvSrc, 'if (this._historyNotShown && !this._readOnly) { this._askOwedAtShow = false;', 'if (this._historyNotShown) { this._askOwedAtShow = false;', 'copy-show'), 'copy-show'))); } catch (e) { showErr = String((e && e.message) || e); }
+  ok('⑦ B-1309 step A: a window kept back «not shown» asks its attach at its show, one whose session ended meanwhile the ask it is owed', SHOWING === 'attach,ask', SHOWING);
+  ok('⑦ B-1309 RED control (its show asks an attach nobody answers): it stays on the live part', !!ShowCV && showing(ShowCV.prototype) === 'attach,attach', showErr || (ShowCV && showing(ShowCV.prototype)));
+  // …the hub knows the windows to tell by their socket, so each says that it is here, and what it has drawn: on a new socket (a history window by
+  // its own state handler, one whose session ended by its re-attach) and as a live window's session ends. One that knows no word says
+  // nothing; one that names no machine says it too: it may be drawn from another machine's copy. A live window under the line asks from then on as any history window does
+  const STATE = /\n {6}this\._stateHandler = (\(up\) => [^\n]*?\});/.exec(cvSrc);
+  const here = (proto) => {
+    const one = (how, stands, host = 'h-1') => {
+      const v = stageView(proto), sent = [];
+      v.ws = { send: (f) => { sent.push(f); }, request: () => () => { }, onGlobal: () => () => { }, offGlobal() { } };
+      Object.assign(v, { sessionId: 'sess-9', _readOnly: how !== 'ends', _copyStands: stands, _chatInput: null, _messages: [], _messageList: { querySelectorAll: () => [] }, _getSessionIds: () => ({ backend: 'claude', backendSessionId: 'b-1', host, cwd: '/w' }), _attachSlabHint: () => 'text', _showResumeBar() { }, _clearAttachHold() { }, _refreshQueueChips() { } });
+      if (how === 'opened') { const on = new Function(`return ${STATE[1]};`).call(v); on(false); const off = sent.length; on(true); if (off) return 'said to nobody'; }
+      else if (how === 'ended') proto._reattach.call(v); else proto._setReadOnly.call(v);
+      clearTimeout(v._historyReaskTimer);
+      return `${sent.map((f) => `${f.type} ${f.here} ${f.copyStands} ${f.sessionId === v._viewSpecNow().sessionId} ${f.host}`).join('+')}${v._reask && v._reask.code ? ` ${v._reask.code} ${Math.round((v._reask.due - Date.now()) / 1000)}` : ''}`;
+    };
+    return { opened: one('opened', false), ended: one('ended', true), ends: one('ends', true), endsPlain: one('ends', false), wordless: one('ended', undefined), ours: one('ended', false, '') };
+  };
+  const HERE = STATE && here(ChatView.prototype), hereWant = { opened: 'history-ask true false true h-1', ended: 'history-ask true true true h-1', ends: 'history-ask true true true h-1 copy-stands 60', endsPlain: 'history-ask true false true h-1', wordless: '', ours: 'history-ask true false true undefined' };
+  ok('⑦ B-1309 step A: a history window says on a new socket that it is here and what it has drawn, a live one as its session ends; one with no word says nothing', JSON.stringify(HERE) === JSON.stringify(hereWant), JSON.stringify(HERE));
+  for (const [name, cut, to, red] of [
+    ['a new socket says nothing', 'if (this._readOnly) { this._copyHere?.(); return; }', 'if (this._readOnly) return;', (R) => R.ended === ''],
+    ['an end says nothing', '\n    this._copyHere?.();\n    this._refreshQueueChips', '\n    this._refreshQueueChips', (R) => R.ends === ' copy-stands 60' && R.endsPlain === ''],
+    ['an end begins no ask', '    if (this._copyStands) this._copyAskLater();   // B-1309 step A: a history window from now on', '    // ', (R) => R.ends === hereWant.endsPlain.replace('false', 'true')],
+  ]) {
+    let V = null, err = null; const tag = `copy-here-${name.split(' ').slice(-2).join('-')}-${name.length}`;
+    try { ({ ChatView: V } = await import(mutantCopies(tag, REPO).write('src/lib/chat-view.js', anchored(cvSrc, cut, to, tag), tag))); } catch (e) { err = String((e && e.message) || e); }
+    const R = V && STATE ? here(V.prototype) : null;
+    ok(`⑦ B-1309 RED control (${name})`, !!R && red(R), err || JSON.stringify(R));
+  }
+  // …one made with its conversation is drawn from the page's own ask, and no «attached» ever tells it the word: it notes it, and says it to the hub
+  // while it runs (a fork, which is another conversation than the one it draws, says nothing); its session ended by then, as its end would have
+  const made = (stands, { over = false, fork = false } = {}) => {
+    const v = stageView(ChatView.prototype), sent = []; v.ws = { send: (f) => { sent.push(f); }, request: () => () => { }, onGlobal: () => () => { }, offGlobal() { } };
+    Object.assign(v, { sessionId: 'sess-9', _readOnly: over, _getSessionIds: () => ({ backend: 'claude', backendSessionId: 'b-1', host: 'h-1', cwd: '/w' }), _attachSlabHint: () => 'text' });
+    v._pageCopyStands(stands, { fork }); clearTimeout(v._historyReaskTimer);
+    return `${v._copyStands} ${sent.map((f) => `${f.type} ${f.sessionId === 'sess-9' ? 'itself' : 'its view'} ${f.here} ${f.copyStands}`).join('+')}${v._reask && v._reask.code ? ` ${v._reask.code}` : ''}`;
+  };
+  const MADE = [made(true), made(false), made(true, { fork: true }), made(true, { over: true }), made(false, { over: true })].join(' · ');
+  ok('⑦ B-1309 step A: a window made with its conversation notes what the page\'s answer said of the copy, and says it on', MADE === 'true history-ask itself true true · false history-ask itself true false · true  · true history-ask its view true true copy-stands · false history-ask its view true false', MADE);
+  // …and where the draw of such a window failed (refused, or no answer came) it is asked about at its own pace, a minute on, not at a lost window's
+  const failed = (proto) => ['error', 'silence'].map((how) => {
+    const v = stageView(proto), reqs = [], globals = [];
+    v.ws = { request: (f, cb, o) => { reqs.push({ f, cb, o }); return () => { }; }, onGlobal: (h) => { globals.push(h); return () => { }; }, offGlobal() { } };
+    v._readOnly = true; v._viewAttachSpec = { type: 'view-attach', sessionId: 'view-1', backend: 'claude', backendSessionId: 'b-1', claudeSessionId: 'b-1', cwd: '/w', host: 'h-1' };
+    const held = () => { clearTimeout(v._historyReaskTimer); v._historyReaskTimer = null; };
+    v._noteCopyStands({ copyStands: true }); held(); v._reaskEvent({ type: 'due' }); held();
+    for (const h of [...globals]) h({ type: 'history-ready', sessionId: 'view-1' });
+    held(); const r = reqs.at(-1); if (how === 'error') r.cb({ type: 'error', sessionId: 'view-1' }); else r.o.onTimeout();
+    const said = `${r.f.type} ${v._reask.code} ${Math.round((v._reask.due - Date.now()) / 1000)}`; held(); return said;
+  }).join();
+  const FAILED = failed(ChatView.prototype);
+  ok('⑦ B-1309 step A: a draw of it that failed is tried a minute on', FAILED === 'view-attach copy-stands 60,view-attach copy-stands 60', FAILED);
+  let PaceCV = null, paceErr = null;
+  try { ({ ChatView: PaceCV } = await import(mutantCopies('copy-pace', REPO).write('src/lib/chat-view.js', anchored(cvSrc, 'later = () => (code() === COPY_STANDS ? { retryIn: COPY_ASK_MS } : null);', 'later = () => null;', 'copy-pace'), 'copy-pace'))); } catch (e) { paceErr = String((e && e.message) || e); }
+  const PACED = PaceCV && failed(PaceCV.prototype);
+  ok(`⑦ B-1309 RED control (its failed draw at a lost window's pace): ${PACED}`, !!PACED && PACED !== FAILED && /^view-attach copy-stands \d+,view-attach copy-stands \d+$/.test(PACED), paceErr || PACED);
   // r8031 THE PRESS «Try now» (the not-loaded line's one press): drawn only for a DISPLAYED window (a stand-in document — one button in
   // the line; none while hidden); a press asks AT ONCE through the re-ask decision (here the storage's cause: the cheap ask), the line says
   // it is loading, a second press asks nothing new; the failure comes back as the line in its cause's words with the next time, the press

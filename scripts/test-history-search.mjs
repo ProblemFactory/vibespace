@@ -1413,7 +1413,7 @@ SECT.push(['⑲', Date.now()]);
 {
   // the REAL constructor over a DOM stand-in (the box's keydown listener is the one the person presses)
   class FakeEl {
-    constructor() { this.cls = new Set(); this.on = {}; this.kids = []; this.textContent = ''; this.value = ''; this.placeholder = ''; this.type = ''; this.title = ''; this.onclick = null; }
+    constructor() { this.cls = new Set(); this.on = {}; this.kids = []; this.textContent = ''; this.value = ''; this.placeholder = ''; this.type = ''; this.title = ''; this.onclick = null; this.dataset = {}; }
     get className() { return [...this.cls].join(' '); }
     set className(v) { this.cls = new Set(String(v).split(/\s+/).filter(Boolean)); }
     get classList() { const c = this.cls; return { add: (x) => c.add(x), remove: (x) => c.delete(x), contains: (x) => c.has(x) }; }
@@ -1453,6 +1453,21 @@ SECT.push(['⑲', Date.now()]);
      && st.cs._pages && sUrls.length === 1 && sUrls[0].searchParams.get('before') === null && st.cs._searchStatus.textContent === '1/2',
     `the bar says «${g.failedWords}» and Enter (the box's own keydown) asks the first page again (${g.asks} asks): «${g.final}»; a search stopped past AGAIN_MAX the same («${st.final}» → Enter → «${st.cs._searchStatus.textContent}»)`, { g, stopped: sUrls.length });
   ok(r.asks === 1 && r.final === r.failedWords, `RED (today's Enter — the next hit, none here): ${r.asks} ask, the bar still «${r.final}» — its words untrue`, r);
+  // THE READER's REFUSAL OF THE FIRST PAGE IS SAID IN ITS OWN WORDS, where it names its cause (B-574d: a machine that cannot unpack the record), and Enter asks again;
+  // with no cause named, or a page found already, the general sentence stands
+  const REFUSED = { error: 'transcript_reader_restarting', code: 'transcript_reader_restarting', readerCause: 'cannot-unpack', readerDetail: { node: 'v20.11.0', machine: 'the lab box' }, retryIn: 0 };
+  const refusedBar = async (CSm, body, first = null, status = 503) => { const cs = barOf(CSm), urls = [], d0 = globalThis.document; let words = '', door = false; globalThis.document = { createElement: () => new FakeEl() }; try { await withFetch(async (u) => { urls.push(urlOf(u)); return first && urls.length === 1 ? answer(first) : urls.length === (first ? 2 : 1) ? answer(body, status) : answer(P2); }, async () => { await cs._executeSearch('lantern'); words = cs._searchStatus.textContent; door = cs._searchStatus.kids.some((k) => k && k.dataset && !!k.dataset.agentDoor); if (!first) { cs._input.on.keydown(ENTER); await until(() => urls.length >= 2 && !!cs._pages && !cs._pages.going && !cs._searching, 50); } }); } finally { if (d0 === undefined) delete globalThis.document; else globalThis.document = d0; } return { words, door, asks: urls.length }; };
+  const NONE_YET = 'before == null && !this._serverSearchResults.length && readerKindOf(body)', OF_ITS = `            if (${NONE_YET}) data = { ...body, notLoaded: failed };\n`;
+  const said = await refusedBar(CS, REFUSED), noCause = await refusedBar(CS, { ...REFUSED, readerCause: null }), later = await refusedBar(CS, REFUSED, PAGES_A[0]), unsaid = await refusedBar(await bundleSearch(anchored(CS_SRC, OF_ITS, '', 'its cause dropped')), REFUSED);
+  ok(/20\.11\.0 on the lab box cannot unpack it/.test(said.words) && said.asks === 2 && /could not finish/.test(noCause.words) && noCause.asks === 2 && /could not finish/.test(later.words) && /2/.test(later.words) && /could not finish/.test(unsaid.words),
+    `a first page that the reader refused by its cause: «${said.words}», and Enter asks again; with no cause named, or after a page was read: «${noCause.words}» · «${later.words}»; RED (its cause dropped): «${unsaid.words}»`, { said, noCause, later, unsaid });
+  // …and the same where the page itself says that the history is not loaded (a search that went on past an old agent's older lines): Enter asks again
+  const PAGE_SAYS = { hits: [], covered: null, notSearched: [], more: false, before: null, oldWay: true, oldRoad: 'list', notLoaded: 'transcript_reader_restarting', readerCause: 'agent-old', readerDetail: null }, aged = await refusedBar(CS, PAGE_SAYS, null, 200), stuck = await refusedBar(await bundleSearch(anchored(CS_SRC, 'S.failed = failed || data.notLoaded;', 'S.failed = failed;', 'a page that says it is no failure')), PAGE_SAYS, null, 200);
+  const bare = await refusedBar(await bundleSearch(anchored(CS_SRC, 'if (isAgentOld(readerKindOf(data))) this._searchStatus.append(', 'if (false) this._searchStatus.append(', 'the old agent, and no way to its update')), PAGE_SAYS, null, 200);
+  ok(aged.asks === 2 && stuck.asks === 1 && aged.words === stuck.words && !/No results/.test(aged.words) && aged.door && !said.door && !bare.door, `a page that says the history is not loaded, that machine's agent being too old: «${aged.words}», the way to its update beside it (none where the cause is another), and Enter asks again (${aged.asks} asks); RED (it is no failure): ${stuck.asks} ask, the words untrue; RED (the door left out): the words alone`, { aged, stuck, bare });
+  // …and where the first page is asked again (it found some and names no line to go on from): what was found stays said
+  const SOME = { hits: [hitP(2, 20)], covered: null, notSearched: [], more: true, before: null }, found = await refusedBar(CS, REFUSED, SOME), wiped = await refusedBar(await bundleSearch(anchored(CS_SRC, NONE_YET, 'before == null && readerKindOf(body)', 'what was found not looked at')), REFUSED, SOME);
+  ok(/1/.test(found.words) && /could not finish/.test(found.words) && found.asks === 2 && /cannot unpack it/.test(wiped.words) && !/could not finish/.test(wiped.words), `a first page asked again and refused keeps the count that stands: «${found.words}»; RED (what was found not looked at): «${wiped.words}» in its place`, { found, wiped });
 }
 
 console.log('§⑳ ONE ASK AN ASKER AND A FILE (主开发 r9484 (b)): two windows or devices searching one conversation each keep their search');

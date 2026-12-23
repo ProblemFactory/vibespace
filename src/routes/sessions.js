@@ -67,19 +67,21 @@ function setup(ctx) {
   const transcripts = createTranscriptService({ activeSessions, createSessionMessages, hosts, loadLine: require('../server/load-line.js') });   // STAGE B: a view not loaded passes the hub's ONE load line
 
   // Get chat message history for a Claude session (JSONL + optional buffer)
+  // (B-1309 step A: a page its machine's agent gave takes its map and its numbers from there too — `ref.byAgent`)
   router.get('/api/session-messages', async (req, res) => {
     const { backend, backendSessionId, claudeSessionId, cwd, offset, limit, search } = req.query;
     const resolvedSessionId = backendSessionId || claudeSessionId;
     if (!resolvedSessionId) return res.status(400).json({ error: 'backendSessionId or claudeSessionId required' });
-    const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, webuiId: req.query.webuiId, gone: () => !!(req.socket && req.socket.destroyed), host: req.query.host, memo: {} };   // one request, one read of its history (lane resume-all-paced L3)
+    const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, webuiId: req.query.webuiId, gone: () => !!(req.socket && req.socket.destroyed), byAgent: req.query.by === 'agent', host: req.query.host, memo: {} };   // one request, one read of its history (lane resume-all-paced L3)
     try {   // B-cd4b: `webuiId` = the window's own conversation (a fork sharing its parent's thread id; the service keeps a non-empty string only); `gone` = a hung-up asker keeps the mark
       if (req.query.person === '1') return res.json(transcripts.personAsk(ref));   // B-cd4b r1035: a person's own act on a conversation whose history still waits (never a read)
       if (req.query.turnmap) return res.json(await transcripts.turnmap(ref, typeof req.query.rs === 'string' && req.query.rs ? { rs: req.query.rs } : {}));   // E8 (b) (主开发 r12646): a view's minimap ask carries its resident's mark
       if (search) return res.json(await transcripts.searchIndexed(ref, search));
-      // E8 (b) (主开发 r12487 (b)): `rs` = the asking view's resident mark (handed to a view only while the held setting is on) — a page
-      // of another resident is refused by name, and nothing more is read for it
+      // E8 (b) (主开发 r12487 (b)): `rs` = the asking view's resident mark (handed out while the held setting is on) — a page
+      // of another resident is refused by name, no more read
       const payload = await transcripts.page(ref, { offset, limit, untilUuid: req.query.untilUuid, ...(typeof req.query.rs === 'string' && req.query.rs ? { rs: req.query.rs } : {}) });
       if (payload && payload.refused === 'resident-moved') return res.json(payload);
+      if (payload && payload.byAgent) ref.byAgent = true;
       if (req.query.withStatus) {
         const st = await transcripts.status(ref);
         payload.chatStatus = st.chatStatus;
@@ -113,7 +115,7 @@ function setup(ctx) {
     const { backend, backendSessionId, claudeSessionId, cwd } = req.query;
     const resolvedSessionId = backendSessionId || claudeSessionId;
     if (!resolvedSessionId) return res.status(400).json({ error: 'backendSessionId or claudeSessionId required' });
-    const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, host: req.query.host, memo: {} };   // one request, one read of its history (lane resume-all-paced L3)
+    const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, byAgent: req.query.by === 'agent', host: req.query.host, memo: {} };   // one request, one read of its history (lane resume-all-paced L3)
     // E5 unit 1 (lane bl-chat-c; 主开发 r9267): THE PAGE ASK — `search=<q>&page=1[&before=<line>]`. Asked of EVERY file of the hub's own
     // conversations: it passes the `{gap:null}` gate below (this ask only — the range asks keep it: lane bl-chat-a's E7 opens those).
     // The whole-file scan's asks (`search=` without `page=1`, `&stream=1`) are retired (ruling (2)): refused by name, nothing read
@@ -150,12 +152,13 @@ function setup(ctx) {
     // E1 (主开发 r7081 (b)): a machine that did not answer is a CAUSE (503, a code word) — never an OK «no gap» the page reads as the
     // conversation's start; its raw words (a host, an address) go to the journal, never to the page
     // r8097 (2): the cause the fetch noted — only a transport's failure is «the machine did not answer»; the hub's own write of its
-    // copy failing is the hub's (copy-unwritten); a copy that could not be taken whole could not be read
-    // r10988 R4: no copy here and its file replaced there (`replaced`) is said as the store says it — one cause, one word: unreadable
+    // copy failing is the hub's (copy-unwritten); a copy that could not be taken whole could not be read; a machine that answered, whose
+    // agent is too old to give lines, is no silent one (device-agent-old: B-1309 step A, a window that agent drew)
     if (!fp && hostFetchError) { console.warn(`[transcript] an older read's copy is not here (${hostFetchCause || 'unreachable'}): ${hostFetchError}`);
       if (hostFetchCause === 'unwritten') return res.status(503).json({ error: 'copy-unwritten', code: 'copy-unwritten' });
-      if (hostFetchCause === 'unreadable' || hostFetchCause === 'replaced') return res.status(503).json({ error: 'transcript-unreadable', code: 'transcript-unreadable' });
-      return res.status(503).json({ error: 'device-unreachable', code: 'device-unreachable' }); }
+      if (hostFetchCause === 'unreadable') return res.status(503).json({ error: 'transcript-unreadable', code: 'transcript-unreadable' });
+      if (hostFetchCause === 'agent-old' && !pageAsk) return res.status(503).json({ error: 'device-agent-old', code: 'device-agent-old' });   // …a search goes on: that agent's own card list answers it below, or is refused there by the same name
+      if (hostFetchCause !== 'agent-old') return res.status(503).json({ error: 'device-unreachable', code: 'device-unreachable' }); }
     if (!fp && !refused && !unreadable && !pageAsk) return res.json({ gap: null });   // E5: a conversation with no file here still has its cards (the page ask's old way)   // r15241: «no file» only when the worker's search said so — a search refused is a cause (below), never «no gap»
     if (unreadable) return res.status(503).json({ error: unreadable.code, code: unreadable.code });   // E1: an unreadable transcript is not «no gap»
     // row B-422c (主开发 r1006): the transcript reader REFUSED (a pool failure) — said by name, never «no gap» (the page: a toast)

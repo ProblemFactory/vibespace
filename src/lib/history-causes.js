@@ -1,6 +1,6 @@
 // E1 «THE SEAM TELLS THE TRUTH» (主开发 r7068 / r7081 (b)): A CAUSE ON A PAGE IS A CODE WORD WITH ITS OWN SENTENCE. The hub names why an
 // older read or a search of a conversation's history could not be done by a code word only (src/routes/sessions.js: device-unreachable,
-// transcript-unreadable); the raw words of the error (a machine's name, an address, a path) went to the hub's journal, never here.
+// device-agent-old, transcript-unreadable); the raw words of the error (a machine's name, an address, a path) went to the hub's journal, never here.
 // Every sentence is whole in each language (en here, zh / ja in the dictionaries) — never a cause pasted into a frame.
 import { t } from './i18n.js';
 import { placeId } from '../history-seam.js';   // PURE: a card's name with its own file line
@@ -10,6 +10,7 @@ export function probeFailedWords(code) {
   if (code === 'device-unreachable') return t('Could not check for earlier messages: the machine this conversation runs on did not answer');
   if (code === 'transcript-unreadable') return t('Could not check for earlier messages: this conversation\'s saved history could not be read');
   if (code === 'copy-unwritten') return t('Could not check for earlier messages: this hub could not save its copy of this conversation\'s history');   // r8097 (2)
+  if (code === 'device-agent-old') return t('Could not check for earlier messages: the VibeSpace agent on the machine this conversation runs on is too old to read them — reconnect the machine to upgrade it');   // B-1309 step A (主开发 r16778 (5)): the machine answers; only its agent is behind
   return t('Could not check for earlier messages');
 }
 
@@ -18,6 +19,7 @@ export function slabFailedWords(code) {
   if (code === 'device-unreachable') return t('Couldn\'t load earlier messages: the machine this conversation runs on did not answer');
   if (code === 'transcript-unreadable') return t('Couldn\'t load earlier messages: this conversation\'s saved history could not be read');
   if (code === 'copy-unwritten') return t('Couldn\'t load earlier messages: this hub could not save its copy of this conversation\'s history');
+  if (code === 'device-agent-old') return t('Couldn\'t load earlier messages: the VibeSpace agent on the machine this conversation runs on is too old to read them — reconnect the machine to upgrade it');
   if (code === 'range-not-ready') return t('Couldn\'t load earlier messages yet: they are still being read — try again in a moment');   // E7 (主开发 r9361): a later page the hub sent back by name
   if (code === 'anchor-unplaced') return t('Couldn\'t load earlier messages: the place of these messages in the saved history could not be found');   // E7 (r9361): no road could read
   if (code === 'over-budget') return t('Couldn\'t load earlier messages here: this conversation is too long to draw them above the messages shown — jump to them from the minimap');   // E7 step two (主开发 r9479 (3)): a cause final for this file — its row names the road that works and offers no Retry
@@ -30,6 +32,7 @@ export function searchFailedWords(code) {
   if (code === 'device-unreachable') return t('The search could not finish: the machine this conversation runs on did not answer — press Enter to try again');
   if (code === 'transcript-unreadable') return t('The search could not finish: this conversation\'s saved history could not be read — press Enter to try again');
   if (code === 'copy-unwritten') return t('The search could not finish: this hub could not save its copy of this conversation\'s history — press Enter to try again');
+  if (code === 'device-agent-old') return t('The search could not finish: the VibeSpace agent on the machine this conversation runs on is too old to search its older messages — reconnect the machine to upgrade it');
   return t('The search could not finish — press Enter to try again');
 }
 

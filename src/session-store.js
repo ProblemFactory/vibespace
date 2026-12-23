@@ -842,6 +842,8 @@ const _viewStamps = new Map();   // view id → { conv, stamp } (bounded)
 function noteViewStamp(viewId, conv, stamp) { if (!viewId || !conv) return; _viewStamps.delete(viewId); _viewStamps.set(viewId, { conv, stamp: stamp || null }); while (_viewStamps.size > 512) _viewStamps.delete(_viewStamps.keys().next().value); }
 const viewStampOf = (viewId) => (viewId && _viewStamps.get(viewId)) || null;
 const C = () => require('./adapters/codex');   // lazily (the adapter requires nothing of this module at load)
+const STANDS = require('./copy-stands.js');   // B-1309 step A: the copies that stand still
+const _readFrom = new WeakMap();   // a transcript's list of records → the file they were read from
 // the kept copy's tagged twin, ONE per cache entry (an entry's list never changes in place): the merge memo keys on the array
 const _taggedKept = new WeakMap();
 const taggedKeptOf = (list, info = {}) => { let c = _taggedKept.get(list); if (!c) { c = Object.assign(list.slice(), { notLoaded: NOT_LOADED, kept: true }); _taggedKept.set(list, c); } c.storageHung = !!info.storageHung; c.retryAt = info.retryAt || null; c.readerGone = !!info.readerGone; c.readerCause = info.readerCause || null; return c; };   // the twin is ours: its door and its next try are told fresh
@@ -1083,18 +1085,9 @@ async function warmOnce(claudeSessionId, cwd, opts = null) {
   } catch { return false; } finally { if (tasks) await tasks; }
 }
 
-// r10899 / r10924 (b): A COPY THAT NO LONGER MIRRORS ITS FILE — the machine's file was replaced there and is too large to fetch whole
-// (src/hosts.js COPY_REPLACED; the fetch notes «replaced» for that machine): the load draws the copy as it stood, TAGGED with that
-// cause, so the page says it where it draws from that copy (src/lib/reader-words.js 'replaced') and asks again by itself; the
-// machine's next answer that lands forgets the note and tells the waiting page. With no copy here the cause is said as unreadable
+// r10899 / r10924 (b), B-1309 step A: A COPY THAT NO LONGER MIRRORS ITS FILE (src/copy-stands.js) is read as any copy is — LOADED; the
+// reader lays the line that says so behind its last record (_drawStands). As «not loaded» every older page under it was refused
 function parseSessionJsonl(claudeSessionId, cwd, host = '') {
-  const got = parseSessionJsonlAt(claudeSessionId, cwd, host);
-  if (!host || !Array.isArray(got) || _hostUnanswered.get(unansweredKey(claudeSessionId, host)) !== 'replaced') return got;
-  if (got.notLoaded) { if (got.readerCause === 'replaced') got.readerCause = 'unreadable'; return got; }   // nothing drawn: no copy to speak of
-  noteAwaiting(claudeSessionId);
-  return taggedKeptOf(got, { readerCause: 'replaced' });
-}
-function parseSessionJsonlAt(claudeSessionId, cwd, host = '') {
   const known = knownPathOf(claudeSessionId, cwd);
   if (C().poolRefusing() || (known && (C().fileRefused(known) || C().fileStorageHung(known)))) {
     // row B-422c: the pool refuses this file (or every call) — nothing of it is read on this loop
@@ -1170,6 +1163,7 @@ function parseSessionJsonlAt(claudeSessionId, cwd, host = '') {
     if (r.mode !== 'hit') _stampJsonlParse(r.bytes, performance.now() - t0);
     if (r.mode === 'append') carryPosFrom(r.entry, cached);   // B-299b A5 r4: the merge's index follows the append
     _jsonlCachePut(claudeSessionId, r.entry);   // refreshes the LRU position on a hit too
+    _readFrom.set(r.entry.messages, fp);
     if (held) { const h = _warmHandoff.get(claudeSessionId); if (_jsonlCache.get(claudeSessionId) === r.entry) _warmHandoff.delete(claudeSessionId); else if (h && h.entry !== r.entry) h.entry = r.entry; }   // admitted ⇒ the cache holds it; a newer read (an append) ⇒ the handoff carries it, its time unchanged
     return r.entry.messages;
   } catch (e) {
@@ -1220,7 +1214,7 @@ const standingNow = () => { try { return _standsFn() || null; } catch { return n
 const wholeOf = (id) => _jsonlCache.get(id) || _handoffGet(id);
 const viewedNow = (id) => { for (const m of _jsonlViews.values()) for (const v of m.values()) if (v.key === id) return true; return false; };
 const warmsOf = (id) => [..._warmOfSession].filter(([k]) => k.startsWith(id + '\u0000')).map(([, w]) => w.p);
-const refusedNow = (id) => { const fp = knownPathOf(id); return C().poolRefusing() || !!(fp && (C().fileRefused(fp) || C().fileStorageHung(fp))); };   // the parse's own question (parseSessionJsonlAt)
+const refusedNow = (id) => { const fp = knownPathOf(id); return C().poolRefusing() || !!(fp && (C().fileRefused(fp) || C().fileStorageHung(fp))); };   // the parse's own question (parseSessionJsonl)
 /** the journal is told each of the two lines below once a conversation, by the error's code (a page says the cause itself) → its first time.
  *  Their marks stand beside the parse's own («could not be read», by the bare id), each under its line's name (round 440): with one mark for
  *  them all, the first line told silenced the others for good */
@@ -1861,6 +1855,7 @@ class SessionMessages {
       this._display = this._all.filter(isDisplayMessage);
       this._drawHanded(session, historySessionId);
       this._seamCut(jsonl, historySessionId, lead);   // E1 (主开发 r7068): the resident starts at a run start, stamped
+      this._drawStands(jsonl, session, historySessionId);   // …before the list handed on is made of `_all` (_readOnce): both carry the line
       this._again = memo.again;
       this._readOnce(memo.other);
       return;
@@ -1939,6 +1934,7 @@ class SessionMessages {
     this._display = this._all.filter(isDisplayMessage);
     this._drawHanded(session, historySessionId);
     this._seamCut(jsonl, historySessionId, lead);   // E1 (主开发 r7068): the resident starts at a run start, stamped
+    this._drawStands(jsonl, session, historySessionId);   // …before the list handed on is made of `_all` (_readOnce): both carry the line
     this._readOnce(other);
   }
 
@@ -1965,6 +1961,17 @@ class SessionMessages {
     if (!other && !ONCE.factsOf(list).above) return;
     this._handed = list;
     this._display = this._handed.filter(isDisplayMessage);
+  }
+  /** B-1309 step A: read from a paired machine's copy that stands still ⇒ the line behind the last record that copy gave — by the very file
+   *  these records came from (this machine's own is never a copy; the finder may have answered with another machine's). BOTH LISTS CARRY IT: it is
+   *  laid into `_all`, BEFORE the list handed on is made of that one (_readOnce). `_all` still holds every place of a record, so the copy's last record is
+   *  found whichever of its places it is, and the line stands behind it where that place is then passed over. Laid afterwards it would stand in
+   *  `_all` alone, and the window is drawn from the other one */
+  _drawStands(jsonl, session, historySessionId) {
+    const fp = historySessionId ? _readFrom.get(jsonl) || _fpOf.get(historySessionId) : null;
+    if (!fp) return;
+    STANDS.readBy(fp, { host: session.host, backend: session.backend, id: historySessionId }, { only: true });
+    this._all = STANDS.withStands(this._all, jsonl, fp);
   }
 
   /** E1 «THE SEAM TELLS THE TRUTH» (主开发 r7068 / r7081 / r7092): THE RESIDENT START, stamped from the VERY tail entry these

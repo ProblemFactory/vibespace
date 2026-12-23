@@ -13,7 +13,7 @@
 //   ⑸ ONE NUMBER, TWO FILES (row B-1309): the birth equal within the second, or not told, or no number either: seen at the seam, on each
 //      rung alone; a file whose own end was written anew, and a copy shorter than the seam, the same; past the cap the seam is asked alone
 //      first (the bytes counted), and a file of the same size whose seam cannot be read leaves the copy as it stood, said by its code
-// In every cell a person reads the window «tagged» (the «replaced» line) or «untagged»; the copy after the next fetch is the machine's
+// In every cell a person reads the window with the line that the copy stands still (row B-1309, src/copy-stands.js) or without; the copy after the next fetch is the machine's
 // file whole or the bytes that stood — never a splice. Each leg with its red. In process: a made-up machine in memory answers both
 // rungs (the agent's stat and read; the ssh probe, tail and cat); no child process, no wait.
 import './scratch.mjs';   // FIRST (B-ba47, §113): the re-home before any of the tree's modules
@@ -39,7 +39,7 @@ const editAnchor = (text, from, to, file) => { const n = String(text).split(from
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-copyland-'));
 process.env.HOME = home;
 const { HostManager } = require(path.join(REPO, 'src/hosts.js'));
-const SS = require(path.join(REPO, 'src/session-store.js'));
+const STANDS = require(path.join(REPO, 'src/copy-stands.js'));   // the hub's note: a copy that is no longer its file's (row B-1309)
 const HSRC = read('src/hosts.js');
 let k = 0;
 const sidOf = () => `66666666-0000-4000-8000-${String(++k).padStart(12, '0')}`;
@@ -49,7 +49,8 @@ const line = (tag, i) => JSON.stringify({ type: 'user', uuid: `${tag}-${String(i
 const body = (tag, n) => Buffer.from(Array.from({ length: n }, (_, i) => line(tag, i)).join(''));
 const A = body('A', 40), B = body('B', 60), MORE = Buffer.from(line('B', 60) + line('B', 61)), C = body('C', 50);
 const ID = { A: { ino: '5001', born: 1000 }, B: { ino: '5002', born: 1500 }, C: { ino: '5003', born: 1700 } };
-const OLD = 'the old file\'s bytes', NEW = 'the new file\'s bytes', TAG = 'tagged «replaced»', UNTAG = 'untagged';
+const OLD = 'the old file\'s bytes', NEW = 'the new file\'s bytes', TAG = 'said to stand still', UNTAG = 'drawn as the file\'s';
+const standsOf = (sid) => { const r = STANDS.standsRecord(`/remote-jsonl/hk/${sid}.jsonl`); return r ? (r.large ? 'large' : 'waits') : '-'; };
 const refused = () => Object.assign(new Error('ssh: connect to host k.example port 22: Connection refused'), { code: 255 });
 
 // ── THE MACHINE in memory, and a hub that reaches it by one rung or both ──
@@ -107,7 +108,7 @@ const scene = async (HM, tag, reach, stops, meets, pre = null) => {
   let threw = null; try { await hm.fetchTranscript('hk', 'claude', sid, cap ? { maxBytes: cap } : {}); } catch (e) { threw = (e && e.code) || 'threw'; }
   const log = [...m.log], after = fs.readFileSync(c0);
   const does = threw === 'ECOPYREPLACED' ? 'the replaced refusal' : threw ? `threw ${threw}` : log.includes('whole') ? 'whole' : log.includes('delta') ? (standing.length === m.data.length ? 'the seam read, the record named anew' : 'a delta') : meets === 'the machine not answering' ? 'the kept copy, unanswered' : rec.landing ? 'nothing fetched, the record named anew' : 'a hold';
-  return { stands: standing.equals(B) ? NEW : standing.equals(A) ? OLD : 'neither', rec, does, log, reads: SS.hostUnansweredOf(sid, 'hk') === 'replaced' ? TAG : UNTAG,
+  return { stands: standing.equals(B) ? NEW : standing.equals(A) ? OLD : 'neither', rec, does, log, reads: STANDS.conversation('hk', 'claude', sid) ? TAG : UNTAG,
     afterMachine: after.equals(m.data), afterStood: after.equals(standing), afterIs: after.equals(m.data) ? 'the machine\'s file' : after.equals(standing) ? 'as it stood' : 'NEITHER (a splice)' };
 };
 // what the next fetch does and what a person reads, by which bytes stand and how the record names them
@@ -192,8 +193,8 @@ console.log('⑵ THE CROSS-RUNG CELLS (r11093): one fetch uses both rungs');
   }
   // ITS RED: 174471a56 — the record the first rung's mark wrote NOT carried into the second rung (it marks from the record before it)
   const NotCarried = mutantCopies('copy-landing-not-carried', REPO).load('src/hosts.js', [
-    ['          meta = (await this._landCacheNotExact(metaPath, meta, id, { ...(fid || {}), size: whole.data.length, copy: copyNow })) || meta;', '          await this._landCacheNotExact(metaPath, meta, id, { ...(fid || {}), size: whole.data.length, copy: copyNow });'],
-    ['      meta = (await this._landCacheNotExact(metaPath, meta, id, { ...(fidSsh || {}), size: buf.length, copy: copyNowSsh })) || meta;', '      await this._landCacheNotExact(metaPath, meta, id, { ...(fidSsh || {}), size: buf.length, copy: copyNowSsh });'],
+    ['          meta = (await this._landCacheNotExact(metaPath, meta, id, { ...(fid || {}), size: whole.data.length, copy: copyNow, other: said.replaced === true })) || meta;', '          await this._landCacheNotExact(metaPath, meta, id, { ...(fid || {}), size: whole.data.length, copy: copyNow, other: said.replaced === true });'],
+    ['      meta = (await this._landCacheNotExact(metaPath, meta, id, { ...(fidSsh || {}), size: buf.length, copy: copyNowSsh, other: said.replaced === true })) || meta;', '      await this._landCacheNotExact(metaPath, meta, id, { ...(fidSsh || {}), size: buf.length, copy: copyNowSsh, other: said.replaced === true });'],
   ].reduce((t, [a, b]) => editAnchor(t, a, b, 'src/hosts.js'), HSRC), 'not-carried').HostManager;
   const red = await scene(NotCarried, 'cross-red', { slab: true, ssh: true }, { slab: 'after the bytes, before the final stamp', ssh: 'after the mark, before the bytes' }, 'grown past the cap');
   ok(verdictOf(red.stands === NEW && red.does === 'the replaced refusal' && red.reads === TAG), 'RED ⑵ (174471a56 — the first rung\'s mark not carried): the second rung marks the OLD identity over the copy that already holds the new bytes; its landing stops; past the cap the new file\'s own bytes are refused for good, «replaced»', red);
@@ -254,7 +255,7 @@ console.log('⑸ ONE NUMBER, TWO FILES (row B-1309): what a stat says does not p
     const first = fs.readFileSync(c).equals(old) && rec.ino === (noId ? undefined : '7777') && (Number(rec.born) || 0) === Math.floor(births[0]);
     m.id = { ino: '7777', born: births[1] }; m.data = next; m.mtime = 2000; m.noTail = noTail; m.noWhole = noWhole; m.log.length = 0;
     let threw = null; try { await hm.fetchTranscript('hk', 'claude', sid, opts); } catch (e) { threw = (e && e.code) || 'threw'; }
-    const asks = m.log.join(), note = SS.hostUnansweredOf(sid, 'hk') || '-';
+    const asks = m.log.join(), note = standsOf(sid);
     m.log.length = 0; if (!threw) await hm.fetchTranscript('hk', 'claude', sid, opts);   // the next look, nothing changed since
     const got = fs.readFileSync(c);
     return `${!first ? 'NOT THE SCENE' : got.equals(next) ? 'the machine\'s file' : got.equals(old) ? OLD : got.equals(Buffer.concat([old, next.subarray(old.length)])) ? 'MIXED' : 'neither'}|${asks}|${threw || '-'}|${note}|${m.log.length}`;
@@ -273,7 +274,7 @@ console.log('⑸ ONE NUMBER, TWO FILES (row B-1309): what a stat says does not p
       try { await hm.fetchTranscript('hk', 'claude', sid, { maxBytes }); codes.push('-'); } catch (e) { codes.push((e && e.code) || 'threw'); }
     }
     const got = fs.readFileSync(c);
-    return { codes: codes.join(), bytes: m.bytes, grown, stood: got.equals(A), whole: got.equals(m.data), note: SS.hostUnansweredOf(sid, 'hk') || '-' };
+    return { codes: codes.join(), bytes: m.bytes, grown, stood: got.equals(A), whole: got.equals(m.data), note: standsOf(sid) };
   };
   const SAME = body('B', 40), alike = Buffer.from(A); alike.write('Z', alike.indexOf('file A') + 5);
   const NEXT = [['longer', B, false], ['of the same size', SAME, false], ['longer, past the cap', B, true], ['of the same size, past the cap', SAME, true]];
@@ -283,7 +284,7 @@ console.log('⑸ ONE NUMBER, TWO FILES (row B-1309): what a stat says does not p
       const g = [], r = [];
       for (const [, next, cap] of NEXT) { g.push(await twoFiles(HostManager, `seam-${at}`, reach, births, next, cap)); r.push(await twoFiles(NoSeam, `seam-red-${at}`, reach, births, next, cap)); }
       ok(g[0] === 'the machine\'s file|delta,whole|-|-|0' && g[1] === g[0], `⑸ (${rung}, ${by}) another file at the path, longer or of the same size: the bytes at the seam are not the copy's, so it is fetched WHOLE, once`, g);
-      ok(g[2] === `${OLD}|delta|ECOPYREPLACED|replaced|0` && g[3] === g[2], `⑸ (${rung}, ${by}) past the cap: the refusal says that the file was replaced or rewritten, and the copy stands as it was`, g);
+      ok(g[2] === `${OLD}|delta|ECOPYREPLACED|large|0` && g[3] === g[2], `⑸ (${rung}, ${by}) past the cap: the refusal says that the file was replaced or rewritten, and the copy stands as it was`, g);
       ok(verdictOf(r[0] === 'MIXED|delta|-|-|0' && r[2] === 'MIXED|delta,delta|-|-|0' && r[1] === `${OLD}|delta|-|-|0` && r[3] === r[1]), `RED ⑸ (${rung}, ${by}, the seam not compared): the new file's end behind the old one's bytes, or the old bytes kept for the new file, and nothing says so`, r);
     }
     const touched = await twoFiles(HostManager, `touched-${at}`, reach, [1000.1, 1000.1], Buffer.from(A)), touchedCap = await twoFiles(HostManager, `touched-cap-${at}`, reach, [1000.1, 1000.1], Buffer.from(A), true), end = await twoFiles(HostManager, `alike-${at}`, reach, [1000.1, 1000.9], alike);
@@ -293,18 +294,18 @@ console.log('⑸ ONE NUMBER, TWO FILES (row B-1309): what a stat says does not p
     const cut = [await twoFiles(HostManager, `cut-${at}`, reach, [1000.1, 1000.1], CUT), await twoFiles(HostManager, `cut-cap-${at}`, reach, [1000.1, 1000.1], CUT, true)];
     const short = [await twoFiles(HostManager, `short-${at}`, reach, [1000.1, 1000.1], B, false, { old: SHORT }), await twoFiles(HostManager, `short-cap-${at}`, reach, [1000.1, 1000.1], B, true, { old: SHORT })];
     const cutR = await twoFiles(NoSeam, `cut-red-${at}`, reach, [1000.1, 1000.1], CUT), shortR = await twoFiles(NoSeam, `short-red-${at}`, reach, [1000.1, 1000.1], B, false, { old: SHORT });
-    ok(cut[0] === 'the machine\'s file|delta,whole|-|-|0' && cut[1] === `${OLD}|delta|ECOPYREPLACED|replaced|0`, `⑸ (${rung}) the file's own end written anew in place, the same number and birth: fetched whole; past the cap refused, the copy as it stood`, cut);
-    ok(short[0] === `the machine's file|${asks('delta,whole')}|-|-|0` && short[1] === `${OLD}|${asks('delta')}|ECOPYREPLACED|replaced|0`, `⑸ (${rung}) a copy shorter than the seam, another file under its number: every byte of the copy is compared; whole, or past the cap refused`, short);
+    ok(cut[0] === 'the machine\'s file|delta,whole|-|-|0' && cut[1] === `${OLD}|delta|ECOPYREPLACED|large|0`, `⑸ (${rung}) the file's own end written anew in place, the same number and birth: fetched whole; past the cap refused, the copy as it stood`, cut);
+    ok(short[0] === `the machine's file|${asks('delta,whole')}|-|-|0` && short[1] === `${OLD}|${asks('delta')}|ECOPYREPLACED|large|0`, `⑸ (${rung}) a copy shorter than the seam, another file under its number: every byte of the copy is compared; whole, or past the cap refused`, short);
     ok(verdictOf(cutR === 'MIXED|delta|-|-|0' && shortR === `MIXED|${asks('delta')}|-|-|0`), `RED ⑸ (${rung}, the seam not compared): the two are joined to the old copy`, { cutR, shortR });
     // PAST THE CAP, LOOK AFTER LOOK: the file grows between the looks, and none of that growth is asked for behind other bytes
     for (const [what, next] of [['another file', B], ['its own end written anew', CUT]]) {
       const g = await looks(HostManager, `looks-${at}`, reach, next, next.length - 1), r = await looks(Together, `looks-red-${at}`, reach, next, next.length - 1);
-      ok(g.codes === 'ECOPYREPLACED,ECOPYREPLACED,ECOPYREPLACED,ECOPYREPLACED' && g.note === 'replaced' && g.stood && g.bytes === 4 * SEAM, `⑸ (${rung}, ${what}) past the cap, four looks: refused each time, the copy as it stood, and ${g.bytes} bytes asked of the machine in all (the seam alone, four times)`, g);
+      ok(g.codes === 'ECOPYREPLACED,ECOPYREPLACED,ECOPYREPLACED,ECOPYREPLACED' && g.note === 'large' && g.stood && g.bytes === 4 * SEAM, `⑸ (${rung}, ${what}) past the cap, four looks: refused each time, the copy as it stood, and ${g.bytes} bytes asked of the machine in all (the seam alone, four times)`, g);
       ok(verdictOf(r.codes === g.codes && r.bytes === 4 * SEAM + r.grown), `RED ⑸ (${rung}, ${what}, the seam read in one with the growth): ${r.bytes} bytes for the same four refusals`, r);
     }
     const far = await looks(HostManager, `far-${at}`, reach, B, 1024), farR = await looks(Together, `far-red-${at}`, reach, B, 1024);
-    ok(B.length - A.length > 1024 && far.codes === 'ECOPYREPLACED,ECOPYREPLACED,ECOPYREPLACED,ECOPYREPLACED' && far.note === 'replaced' && far.bytes === 4 * SEAM, `⑸ (${rung}) the growth itself past the cap: the file is still said as replaced or rewritten`, far);
-    ok(verdictOf(farR.note !== 'replaced' && farR.bytes === 0), `RED ⑸ (${rung}, the growth's size weighed first): «too large», or the old copy handed back, and no word that the file is another one`, farR);
+    ok(B.length - A.length > 1024 && far.codes === 'ECOPYREPLACED,ECOPYREPLACED,ECOPYREPLACED,ECOPYREPLACED' && far.note === 'large' && far.bytes === 4 * SEAM, `⑸ (${rung}) the growth itself past the cap: the file is still said as replaced or rewritten`, far);
+    ok(verdictOf(farR.note !== 'large' && farR.bytes === 0), `RED ⑸ (${rung}, the growth's size weighed first): «too large», or the old copy handed back, and no word that the file is another one`, farR);
     const on = await looks(HostManager, `on-${at}`, reach, Buffer.concat([A, MORE]), A.length - 1);
     ok(on.codes === '-,-,-,-' && on.note === '-' && on.whole && on.bytes === 8 * SEAM + on.grown, `⑸ (${rung}) past the cap, the copy's own file going on: each look asks the seam alone and then the growth behind it, and the copy is the file`, on);
     if (at === 'ssh') {
@@ -313,7 +314,7 @@ console.log('⑸ ONE NUMBER, TWO FILES (row B-1309): what a stat says does not p
       const heard = [], warn1 = console.warn; console.warn = (...x) => { heard.push(x.map(String).join(' ')); };
       let plain; try { plain = await looks(HostManager, 'plain-head', reach, Buffer.concat([A, MORE]), A.length - 1, true); } finally { console.warn = warn1; }
       const other = await looks(HostManager, 'plain-head-other', reach, B, B.length - 1, true), strict = await looks(Strict, 'plain-head-red', reach, Buffer.concat([A, MORE]), A.length - 1, true);
-      ok(plain.codes === '-,-,-,-' && plain.whole && plain.bytes === 4 * SEAM + plain.grown && other.codes === 'ECOPYREPLACED,ECOPYREPLACED,ECOPYREPLACED,ECOPYREPLACED' && other.stood && other.note === 'replaced' && heard.length === 1 && heard[0].includes('(ssh ended 2)') && !heard[0].includes('illegal'), '⑸ (the ssh rung) past the cap, a machine whose `head` knows no `-c`: the copy goes on, said once in the journal, and another file is refused all the same', { plain, other, heard });
+      ok(plain.codes === '-,-,-,-' && plain.whole && plain.bytes === 4 * SEAM + plain.grown && other.codes === 'ECOPYREPLACED,ECOPYREPLACED,ECOPYREPLACED,ECOPYREPLACED' && other.stood && other.note === 'large' && heard.length === 1 && heard[0].includes('(ssh ended 2)') && !heard[0].includes('illegal'), '⑸ (the ssh rung) past the cap, a machine whose `head` knows no `-c`: the copy goes on, said once in the journal, and another file is refused all the same', { plain, other, heard });
       ok(verdictOf(strict.codes === 'threw,threw,threw,threw' && strict.stood), 'RED ⑸ (the seam read alone or not at all): that machine\'s copies past the cap never grow again', strict);
       // past the cap, the same size, and the seam not read: nothing was to be appended, so the copy is handed back as it stands, unstamped (the next look asks again)
       const Fails = mutantCopies('copy-landing-seam-fails', REPO).load('src/hosts.js', editAnchor(HSRC, 'if (size > maxBytes && size === localSizeSsh && !met && !this._isTerminalFetchError(eDelta)) {', 'if (false) {', 'src/hosts.js'), 'seam-fails').HostManager;

@@ -310,6 +310,16 @@ function earlierNotHereWords(p) {
   return p.why === 'depth' ? t('This conversation begins earlier: it was rewound or forked too many times to read it all here.') : t('This conversation begins earlier: the file that holds that part was not found.');
 }
 
+/** B-1309 step A: the history above is this hub's copy of a paired machine's file that became another one there (src/copy-stands.js) — `large`:
+ *  past what a look fetches, so no try is promised; `part`: one file of several. `machine`: the name the person gave it */
+function copyStandsWords(p, machine) {
+  const at = { machine: machine || p.host || '?' };
+  if (p.part) return p.large ? t("The file this part of the conversation comes from was replaced or rewritten on {machine}, and it is too large to fetch whole. What shows above is this hub's last copy of it, as it stood before; it no longer matches that file.", at)
+    : t("The file this part of the conversation comes from was replaced or rewritten on {machine}, and the new one has not reached this hub yet. What shows above is this hub's last copy of it, as it stood before; it no longer matches that file.", at);
+  return p.large ? t("The file of this conversation on {machine} was replaced or rewritten, and it is too large to fetch whole. What shows here is this hub's last copy, as it stood before; it no longer matches that file.", at)
+    : t("The file of this conversation on {machine} was replaced or rewritten, and the new one has not reached this hub yet. What shows here is this hub's last copy, as it stood before; it no longer matches that file.", at);
+}
+
 /** 2.1.296 `file_attachments_missing` (lane record-oracle-2-1-296): how many of a message's attached files did not reach Claude, in
  *  our words; the CLI's reason codes (too_large, not_found, …) ride the hover. */
 function attachmentsMissingWords(p) {
@@ -2446,6 +2456,7 @@ class ChatRenderers {
       const ours = b.say === 'instruction-size' ? escHtml(t('The CLI warns the instructions are large: {chars} characters (limit {limit})', { chars: num(p.chars), limit: p.limit == null ? '?' : num(p.limit) }))
         : b.say === 'per-turn-effort-off' ? escHtml(t('The API stopped taking the effort per turn — from now on, changing the effort rewrites the prompt cache (its next request pays the full cache write)'))
         : b.say === 'record-not-read' ? escHtml(t('A record of {mib} MiB is not shown here: it is too large to read. The messages before and after it are shown.', { mib: p.mib == null ? '?' : String(p.mib) }))
+        : b.say === 'copy-stands' ? escHtml(copyStandsWords(p, this._machineName(p.host)))
         : b.say === 'earlier-not-here' ? escHtml(earlierNotHereWords(p)) : null;   // B-8dcf ① · 主开发 r9142 (2): a record past the line bound
       const auto = b.say === 'bypass-auto-allow' ? bypassLineWords(p) : b.say === 'attachments-missing' ? attachmentsMissingWords(p) : b.say === 'writes-lost' ? writesLostWords(p) : b.say === 'mode-table-missing' ? modeTableMissingWords(p) : null; // lane bypass-no-prompts · lane record-oracle-2-1-296 · lane cli-2-1-319-records
       el.innerHTML = `<span class="chat-system-text" title="${escHtml(auto ? auto.title : t('Harness message · {level}', { level: lv }))}">${lv === 'warning' ? UI_ICONS.alert : UI_ICONS.info || ''} ${ours ?? (auto ? escHtml(auto.text) : escHtml(b.text || ''))}</span>`;

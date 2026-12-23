@@ -21,6 +21,7 @@
  */
 const fs = require('fs');
 const { LINE_BOUND } = require('./line-bound.js');   // row B-54e3: the rescue's line bound (its lines go through the one carry on the rescue's worker, 主开发 r10792 P1)
+const STANDS = require('./copy-stands.js');   // B-1309 step A: the copies of paired machines' files that stand still
 let rescueLineBound = LINE_BOUND;   // tests only (_setRescueLineBoundForTest)
 const {
   findSessionJsonlPath, isSubagentMessage, warmSessionJsonlAsync,
@@ -629,7 +630,8 @@ function detailWord(d, machine = null) {
 /** one answer of the machine's agent, judged: it cannot unpack this record (said by name; or an OLDER agent's empty answer, believed only
  *  of a Node that can unpack) → undefined: the hub's own copy is read. REMEMBERED ONLY OF A RECORD KNOWN TO BE COMPRESSED (主开发 r15844;
  *  `kept`: the hub's own copy says it by its bytes, or the copy was refused for its size): «the file is there, no gap» is the ordinary answer
- *  for every small plain conversation, and it passes. Any other answer passes, its detail shaped */
+ *  for every small plain conversation, and it passes. Any other answer passes, its detail shaped. `kept` null: not known, of an agent too old to
+ *  say it — no answer of its own is believed, and its age is the cause to name where no copy may answer (`tooOld`) */
 async function deviceAnswer(r, method, answer, node, kept) {
   if (!answer || typeof answer !== 'object') return answer;
   if (answer.readerCause === 'cannot-unpack') { const d = detailWord(answer.readerDetail); noteCannotThere(r, (d && d.node) || node || null); return undefined; }
@@ -638,6 +640,7 @@ async function deviceAnswer(r, method, answer, node, kept) {
     if (nothing || (method === 'gapInfo' && answer.hasFile === true && !answer.gap)) {
       const packed = await kept();
       if (packed) noteCannotThere(r, node);
+      if (packed === null) { r.agentOld = true; return undefined; }
       if (packed || nothing) return undefined;
     }
   }
@@ -678,28 +681,55 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   // conversation of another machine), ONE more ask hands them (first: never cut by the cap) and they are remembered for that
   // conversation's next reads (per machine: 4 ids, 256 conversations); a failed second ask leaves the first answer
   const sentMore = new Map();
-  /** …and its answer JUDGED (B-574d: deviceAnswer above): a conversation whose record that machine cannot unpack is read from the hub's copy */
-  async function tryDevice(r, method, params, capParams = null, tooBig = false) {   // `tooBig`: its copy was refused for its size — a plain record that long has a gap, so one with none is compressed
-    if (cannotThereOf(r)) return undefined;
-    const met = {}, answer = await askDevice(r, method, params, capParams, met);
-    return deviceAnswer(r, method, answer, met.node, compressedOf(r) ? async () => tooBig || await copyPacked(r) : null);
+  // a file it is drawn from became another one there and did not land here. Its records are read first, once in this hub's life: a window that
+  // outlived a restart asks its older pages before any look
+  const standsStill = async (r) => { if (!r.host) return false; try { await hosts?.standsKnown?.(r.host, r.backend, r.sessionId); } catch { } return STANDS.conversation(r.host, r.backend, r.sessionId); };
+  const copyOfAnother = async (r, { drew = false } = {}) => { if (!r.host || typeof hosts?.copyIsOfAnother !== 'function') return false; try { return await hosts.copyIsOfAnother(r.host, r.backend, r.sessionId, { drew }); } catch { return true; } };   // not known counts as another's
+  /** a window its machine's agent drew has no source here while the copy stands still — noted or not: a machine that went silent before any look
+   *  leaves no note, and what the copy is of is then not known — so where the agent gives it nothing it is refused, by name */
+  const notItsCopy = async (r) => r.byAgent && (await standsStill(r) || await copyOfAnother(r));
+  /** …and its answer JUDGED (B-574d: deviceAnswer above): a conversation whose record that machine cannot unpack is read from the hub's copy — THE
+   *  COPY OF THAT VERY RECORD. WHERE BOTH RULES MEET (a window its agent drew, whose record that machine then compressed and cannot unpack) the
+   *  window's rule holds: a copy of another file is never its source (`notItsCopy`), because its cards, its count and its lines are of the file the
+   *  agent read, and a page of another file beside them is a wrong page with nothing on it to say so. It is refused with that machine's own word
+   *  (`cannotThereWhy`) till the compressed record has landed here: from then on the copy is of that record, and is read */
+  async function tryDevice(r, method, params, { capParams = null, tooBig = false } = {}) {   // every caller hands what it adds BY NAME: `capParams` { cap, params, late } = asked only of an agent that names `cap` · `tooBig`: its copy was refused for its size — a plain record that long has a gap, so one with none is compressed
+    if (cannotThereOf(r) && !otherNode(r)) return undefined;
+    const met = {}, answer = await askDevice(r, method, params, { capParams, met });
+    const judged = await deviceAnswer(r, method, answer, met.node, compressedOf(r) ? async () => tooBig || await packedThere(r, met) : null), noted = cannotThereOf(r);
+    if (noted && !noted.record) noted.record = nodeOnRecord(r);
+    return judged;
   }
+  /** the Node that machine's record names (its agent's own word at its hello: src/hosts.js noteRuntime), or null */
+  const nodeOnRecord = (r) => { try { return hosts.get(r.host).deviceRuntime.node || null; } catch { return null; } };
+  /** that machine's Node is another one by now? What the one before could not unpack is forgotten, and it is asked again. Judged by the record alone, against what it said when
+   *  the note was made: two agents of one machine may run on two Nodes, and the one that answered need not be the one the record names — that is no other Node, and would be one at every ask */
+  const otherNode = (r) => { const c = cannotThereOf(r), now = nodeOnRecord(r), was = c && (c.record || c.node), bare = (v) => String(v).replace(/^v/, ''); if (!now || !was || bare(now) === bare(was)) return false; _cannotThere.delete(thereKey(r)); return true; };
   const compressedOf = (r) => { try { return harnessOf(r.backend || 'claude').store?.compressedRecords === true; } catch { return false; } };   // the harness's own word: its records may be kept compressed
   /** is the hub's own copy of the record compressed (its first bytes)? no copy here, or one that cannot be opened: not known to be */
   const copyPacked = async (r) => { try { const fp = await localTranscriptPathAsync(r); return !!fp && await require('./zst-plain.js').isZstFile(fp); } catch { return false; } };
-  async function askDevice(r, method, params, capParams, met) {   // capParams { cap, params }: added only for an agent that names `cap` · met.node: the Node its agent runs on
+  /** is the record itself, on that machine, a compressed one? The hub's copy says it OF THAT VERY RECORD: a window its agent drew past a copy of ANOTHER file
+   *  (B-1309 step A) is told nothing by that copy's bytes. There an agent that names 'gap-parts' is believed — it says «cannot unpack» itself, the elder of
+   *  the two words — and of one that does not name it nobody knows: null */
+  const packedThere = async (r, met) => (r.byAgent && await copyOfAnother(r) ? (met.says ? false : null) : copyPacked(r));
+  async function askDevice(r, method, params, { capParams, met }) {   // met.node: the Node its agent runs on · met.says: that agent says by name what it cannot unpack
     if (!r.host || !hosts?.deviceBounded) return undefined;
-    if (liveWithHistory(r)) return undefined; // server-owned overlay wins
+    // B-1309 step A: ONE WINDOW READS ONE SOURCE — the agent reads the machine's NEW file, the window was drawn from this hub's copy of the old
+    // one. And the mirror of it (主开发 r16633): a window the AGENT drew, from the new file, says so with every ask (`byAgent`: `page` below) and
+    // stays with it: the copy that was noted since is not what it was drawn from, nor is a history another page's load made of that copy
+    if (!r.byAgent && (liveWithHistory(r) || await standsStill(r))) return undefined; // server-owned overlay wins
     let named = false;
     try {
       const dm = await hosts.deviceBounded(r.host, 6000);
       if (!dm?.transcriptOp) return undefined;
       const hello = (await dm.connect?.())?.info, caps = hello?.capabilities;
       met.node = hello?.nodeVersion || null;
-      if (!caps?.includes?.('transcript-op')) return undefined;
+      if (!caps?.includes?.('transcript-op')) { r.agentOld = Array.isArray(caps); return undefined; }
+      met.says = caps.includes('gap-parts');
       // E1 (主开发 r8119): the gap's info and slabs are asked ONLY of an agent that names 'gap-snap' (its ceiling and slabs keep the one
       // cut rule) — an older agent is never asked what its capabilities say it cannot do: the hub takes its own road on its own copy
       // (whose unstamped ceiling it snaps itself), so the copy's resident and the first slab agree
+      if (LINED_OPS.has(method)) r.agentOld = (method.startsWith('gap') && !caps.includes('gap-snap')) || (runsIn(r) && !met.says);   // …and that is the cause to name where no copy may answer (主开发 r16778 (5)), for the page, the map and the search as for the older lines
       if ((method === 'gapInfo' || method === 'gapSlab') && !caps.includes('gap-snap')) return undefined;
       // 主开发 r16099: 'gap-parts' = the rule as it is now. An agent without the word cuts a file with such messages (`messageRuns`) at another line than the
       // hub's copy (its first form), or nowhere (before it), and the window is drawn from the copy: what lay between was on neither side, and the
@@ -747,6 +777,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     host: ref.host || null,
     memo: ref.memo && typeof ref.memo === 'object' ? ref.memo : null,   // ONE REQUEST, ONE READ (lane resume-all-paced L3 cure)
     webuiId: typeof ref.webuiId === 'string' && ref.webuiId ? ref.webuiId : null,   // B-952b smalls: the window's OWN conversation (a fork's)
+    byAgent: ref.byAgent === true,   // B-1309 step A: the asking window was drawn by the machine's agent, past a copy of another file
+    agentOld: ref.agentOld === true,   // …and that agent, asked a moment ago, is too old for what was asked (`viaView`)
     marked: ref.marked === true,   // E8 (b) (主开发 r12651 M1 / r12661): an ask carrying a view's mark — answered by the road the view's own answer took
     gone: typeof ref.gone === 'function' ? ref.gone : null,   // B-cd4b r1093: the asker hung up — a door that replies to nobody consumes no mark
   });
@@ -761,7 +793,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   // ask's reader is a stopped conversation's, built with no live id (no wrapper's side file); the same request's status of a conversation
   // gone live builds its own, with its id (its streaming flag, its task state)
   const readerFor = (r, session) => {
-    const k = r.marked ? 'smMarked' : 'sm';
+    const k = r.marked || (r.byAgent && !session) ? 'smMarked' : 'sm';   // B-1309 step A: …and the reader of a window its agent drew, which `view` asks by no live list
     if (r.memo && r.memo[k]) return r.memo[k];
     const sm = createSessionMessages(sessionShape(r, session), liveIdOf(session));
     if (r.memo) r.memo[k] = sm;
@@ -856,9 +888,16 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     try { const warm = harnessOf(r.backend || 'claude').store?.warmTranscript; if (warm) Promise.resolve(warm(r.sessionId, r.cwd, { remote: !!r.host, ...(live ? { session: live } : {}) })).catch(() => { }); } catch { }
     return { ok: true, live: !!live };
   }
+  /** its agent is too old for what was asked of it, AND IS THERE: its words are its link's own memory, no answer to that ask, and a look that got none says the
+   *  machine is away (its link not known to be dead yet) */
+  const tooOld = (r) => r.agentOld === true && !hosts.saidNothing?.(r.host);
+  /** the page, the map and the search by the hub's own read, where the agent gave none: they hand on the window's mark (`rs`: r12651 M1, a marked ask by the
+   *  view's own road) and what was learned of that agent */
+  const viaView = (ref, r, rs) => view({ ...ref, ...(typeof rs === 'string' && rs ? { marked: true } : {}), agentOld: r.agentOld });
   async function view(ref) {
     const r = norm(ref);
-    const copyFailed = await refreshRemote(r);
+    const copyFailed = await refreshRemote(r, { throttled: await standsStill(r) });   // B-1309 step A: its pages come from the copy now — each is no look of its own
+    if (await notItsCopy(r)) return { mm: createMessageManager(r.backend, 'api', { threadId: r.sessionId }), session: null, notLoaded: 'transcript_reader_restarting', notLoadedInfo: { storageHung: false, readerGone: false, readerCause: tooOld(r) ? 'agent-old' : 'unreachable', ...cannotThereWhy(r), retryAt: null } };   // …of a window its agent drew, and that agent gave no page: refused by that name — by its age, or by its machine's own word of a record it cannot unpack (B-574d) —, never a page of the copy
     // through the harness descriptor (S3): claude = worker parse-cache warm,
     // codex = the 0.153 thread/read fallback for a MISSING rollout (B-21e4
     // item 5, local only); a harness without the hook skips
@@ -868,8 +907,9 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // residents could differ for good (a list rebuilt from an unstamped read; the store's entry read again at another start since the
     // list's rebuild), and every page would be refused. Here they differ only when the store's entry itself moves: refused, and the redraw
     // reads this same road again. An ask with no mark: as before
-    const live = r.marked ? null : liveSession(r);   // (its warm — r1035's bulk mark kept — runs inside its flight below: STAGE B)
-    const session = r.marked ? null : liveSession(r);
+    const own = r.marked || r.byAgent;   // B-1309 step A: …nor a window its agent drew by a list that another page's load made: maybe of the file before, and by its own places
+    const live = own ? null : liveSession(r);   // (its warm — r1035's bulk mark kept — runs inside its flight below: STAGE B)
+    const session = own ? null : liveSession(r);
     // An attach rebuild in flight: join it instead of converting again
     // (review-caught: the HTTP side re-entered the exact sync stall the
     // ws attach path had just shed — a scroll-up during the rebuild window).
@@ -893,7 +933,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       try {
         if (session && session._historyLoaded && session._normalizer && session._normalizer.total > 0) return { mm: session._normalizer, session };   // r7927: the joined attach loaded it — read nothing
         try { const warm = harnessOf(r.backend || 'claude').store?.warmTranscript; if (warm) await warm(r.sessionId, r.cwd, { remote: !!r.host, ...(live ? { session: live } : {}), bulk: bulkOf(r) }); } catch { }   // r1035: in its slot now (the warm IS the whole-tail read)
-        return await readView(r, session, copyFailed);
+        return await readView(r, session, { copyFailed });
       } finally { if (ticket && typeof ticket.leave === 'function') ticket.leave(); }   // STAGE B: the slot leaves when the conversion ends (or at a throw)
     })();
     flights.set(fk, run);
@@ -907,12 +947,14 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   async function compressedThere(ref, failed) {
     const r = norm(ref);
     if (!r.host || !failed || !compressedOf(r)) return null;
-    const size = /^remote transcript too large/.test(String(failed)); let c = cannotThereOf(r), a = null;
-    if (!c && size) { a = await tryDevice(r, 'gapInfo', {}, null, true); c = cannotThereOf(r); }
-    if (c && c.node) return { readerCause: 'cannot-unpack', readerDetail: { node: c.node, machine: (typeof hosts?.nameOf === 'function' && hosts.nameOf(r.host)) || String(r.host) } };
+    const size = /^remote transcript too large/.test(String(failed)); let c = otherNode(r) ? null : cannotThereOf(r), a = null;
+    if (!c && size) { a = await tryDevice(r, 'gapInfo', {}, { tooBig: true }); c = cannotThereOf(r); }
+    if (c && c.node) return cannotThereWhy(r);
     if (a && a.readerCause === 'too-large' && a.readerDetail) return { readerCause: 'too-large', readerDetail: a.readerDetail };
     return size ? { readerCause: 'unreadable', readerDetail: null, retryAt: Date.now() + 60000 } : null;
   }
+  /** what a refusal names of a record that machine is known not to unpack: its Node and the machine's name; null: not known of it */
+  const cannotThereWhy = (r) => { const c = cannotThereOf(r); return c && c.node ? { readerCause: 'cannot-unpack', readerDetail: { node: c.node, machine: (typeof hosts?.nameOf === 'function' && hosts.nameOf(r.host)) || String(r.host) } } : null; };
   /** …said on the reader `sm` as every refused history is (its notLoaded marks): the page then says it, never an empty page */
   async function sayThere(sm, ref, failed) {
     if (!failed || !sm || sm.notLoaded || (sm.raw() || []).length) return false;
@@ -922,7 +964,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     return true;
   }
   /** The read and the conversion of a view not loaded — inside its flight (STAGE B), the line's slot held around it */
-  async function readView(r, session, copyFailed = null) {
+  async function readView(r, session, { copyFailed = null } = {}) {
     const sm = readerFor(r, session);
     if (typeof sm.rawAsync === 'function') await sm.rawAsync({ bulk: bulkOf(r) }); // lane resume-all-paced (L2): a store that reads its records off the loop does so first (codex) — r1035: in the bulk line while the conversation is a bulk resume's
     if (typeof sm.prepare === 'function') await sm.prepare(); // S9: a serve-backed reader (opencode stopped conversation) loads here — LOUD on failure, a user opened it
@@ -934,15 +976,23 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const notLoaded = sm.notLoaded || null;
     const notLoadedInfo = notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false } : null;   // r1243: which door, when again; B-a60e (r2439): «not known yet» one more cause
     // E8 (b) (主开发 r12487 (b)): the resident this read converted — a page asked with its window's mark is compared with it (`page`)
-    return { mm, session, notLoaded, notLoadedInfo, read: true, resident: require('./session-store').residentStartOf(sm.raw()) };
+    return { mm, session, notLoaded, notLoadedInfo, read: true, resident: require('./session-store').residentStartOf(sm.raw()), stood: STANDS.lineIn(sm.raw()) };
   }
   const saidOf = (v) => (v && v.notLoaded ? { notLoaded: v.notLoaded, ...(v.notLoadedInfo ? { storageHung: v.notLoadedInfo.storageHung, readerGone: !!v.notLoadedInfo.readerGone, readerCause: v.notLoadedInfo.readerCause || null, ...(v.notLoadedInfo.readerDetail ? { readerDetail: v.notLoadedInfo.readerDetail } : {}), ...(v.notLoadedInfo.notKnownYet ? { notKnownYet: v.notLoadedInfo.notKnownYet } : {}), retryAt: v.notLoadedInfo.retryAt, retryIn: Number(v.notLoadedInfo.retryAt) ? Math.max(0, v.notLoadedInfo.retryAt - Date.now()) : null } : {}) } : {});   // retryIn: the delay from the hub's now (a page's clock is not the hub's)
 
+  /** B-1309 step A (主开发 r16633): THE SOURCE STAYS WITH THE WINDOW. The first page of a window made with its conversation (`webuiId`) came by
+   *  the machine's agent: `byAgent` in the answer says that its copy here is of ANOTHER file than the one it was drawn from, and the window
+   *  says it back with every ask it makes (`by=agent`) until its list is replaced. By the WINDOW and not by the conversation: another
+   *  window of the same one may be drawn from the copy. A copy of the very file it was drawn from gives no such word: should another file
+   *  take that one's place later, the copy is the window's own source, and the agent reads the other */
+  async function firstOfAnother(r, answer, first) {
+    return !!first && !!r.webuiId && Array.isArray(answer.messages) && answer.messages.length > 0 && await copyOfAnother(r, { drew: true });   // not known: the agent drew it
+  }
   async function page(ref, { offset, limit, untilUuid, rs } = {}) {
     const r0 = norm(ref);
     const viaDev = await tryDevice(r0, 'page', { offset, limit, untilUuid });
-    if (viaDev) return viaDev;
-    const v = await view(typeof rs === 'string' && rs ? { ...ref, marked: true } : ref), { mm } = v;   // r12651 M1: a marked page by the view's own road
+    if (viaDev) return (await firstOfAnother(r0, viaDev, offset === undefined && limit === undefined)) ? { ...viaDev, byAgent: true } : viaDev;
+    const v = await viaView(ref, r0, rs), { mm } = v;
     // E8 (b), THE VIEW's OWN RESIDENT (主开发 r12487 (b)): a page asked with its window's mark (`rs`, handed to a view only while the held
     // setting is on: src/ws-handler.js) is read from the resident the window drew, or refused BY NAME — never a page of another read,
     // whose offsets count another list (cards of two reads). Only this road's own read is compared: a live conversation whose history is
@@ -963,13 +1013,15 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // withStatus read AND the daemon's `transcript-op page` (agentd bundles this
     // service), byte-identical by test-transcript-parity. An OLD daemon answers
     // tail(50); the client renders any N (nothing assumes 50).
-    return { messages: mm.tailWindow(), total: mm.total, ...saidOf(v) };
+    // B-1309 step A: whether these cards bear the line of a copy that stands still — a window drawn from this answer has no «attached» to say it
+    const stood = !!r0.host && (v.read ? v.stood : !!v.session && v.session._copyStood === true);
+    return { messages: mm.tailWindow(), total: mm.total, ...(stood ? { copyStands: true } : {}), ...saidOf(v) };
   }
 
   async function turnmap(ref, { rs } = {}) {
-    const viaDev = await tryDevice(norm(ref), 'turnmap', {});
+    const r = norm(ref), viaDev = await tryDevice(r, 'turnmap', {});
     if (viaDev) return viaDev;
-    const v = await view(typeof rs === 'string' && rs ? { ...ref, marked: true } : ref), { mm } = v;   // r12651 M1: a marked map by the view's own road
+    const v = await viaView(ref, r, rs), { mm } = v;
     // E8 (b), THE VIEW's OWN RESIDENT for its minimap (主开发 r12646): a turn map asked with a view's mark is read from the resident the view
     // drew, or refused by name as its pages are (page, above) — never markers placed in another read's list
     if (typeof rs === 'string' && rs && v.read === true && !v.notLoaded && residentMarkOf(v.resident) !== rs) return { turns: [], total: mm.total, refused: 'resident-moved' };   // r12741 F1: the page's same compare, a loaded read only
@@ -977,9 +1029,9 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   }
 
   async function searchIndexed(ref, q) {
-    const viaDev = await tryDevice(norm(ref), 'searchIndexed', { q });
+    const r = norm(ref), viaDev = await tryDevice(r, 'searchIndexed', { q });
     if (viaDev) return viaDev;
-    const v = await view(ref), { mm } = v;
+    const v = await viaView(ref, r), { mm } = v;
     return { matches: mm.search(q), total: mm.total, ...saidOf(v) };
   }
 
@@ -996,6 +1048,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       if (session?._permissionMode && viaDev.chatStatus && !viaDev.chatStatus.permissionMode) viaDev.chatStatus.permissionMode = session._permissionMode;
       return viaDev;
     }
+    if (await notItsCopy(r)) return { chatStatus: session?._permissionMode ? { permissionMode: session._permissionMode } : null, taskState: null };   // B-1309 step A: nor the copy's model and numbers beside the agent's cards; the mode is this hub's own word
     await taskWarmOf(r); // B-299b A2: the task-tool scan (claude) is read off the loop before taskState answers
     const sm = await sideFileOf(readerFor(r, session));
     if (typeof sm.rawAsync === 'function') await sm.rawAsync({ bulk: bulkOf(r), statusOnly: true }); // B-54e3 (round 354 M5 (a)): a status reads no kept head · lane resume-all-paced (L2): a store that reads its records off the loop does so first (codex) — r1035: in the bulk line while the conversation is a bulk resume's
@@ -1133,6 +1186,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       if (p.holes && (p.from === 0 ? from === 0 : from < p.from && p.from <= to)) for (const h of p.holes) out.push({ ...h, __line: p.from });   // what is not here is said in its place, by the one page that passes it
       const a = Math.max(0, from - p.from), b = p.lines === null ? to - p.from : Math.min(p.lines, to - p.from);
       if (b > a) for (const rec of await readJsonlLineRangeAsync(p.fp, a, b)) { if (Number.isFinite(rec.__line)) rec.__line += p.from; out.push(rec); }
+      const line = p.lines !== null && b > a && b === p.lines ? STANDS.standsRecord(p.fp, { part: true }) : null;   // B-1309 step A: the page that passes the end of a copy that stands still says so there (one the window holds a part of: its own read said it)
+      if (line) out.push({ ...line, __line: p.from + p.lines });
     }
     return out;
   }
@@ -1155,6 +1210,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (viaDev && viaDev.hasFile) return { gap: withMark(viaDev.gap, null, false), fp: DEVICE_HANDLE + r.host, hostFetchError: null };   // a paired machine's numbers never pass on (its road is closed: no mark)
     if (viaDev && viaDev.hasFile === false) return { gap: null, fp: null, hostFetchError: null };
     const hostFetchError = await refreshRemote(r, { throttled: !press });   // r8097 (1): the throttle is for what the page asks by itself — a person's press asks the machine
+    if (r.byAgent && cannotThereWhy(r) && await notItsCopy(r)) return { gap: null, fp: null, hostFetchError: null, refused: Object.assign(new Error('the machine cannot unpack this record, and the copy here is of another file than its window'), { code: 'transcript_reader_restarting', ...cannotThereWhy(r), storageHung: false, readerGone: false, retryAt: null }) };   // B-574d with B-1309 step A: that machine's own word, as `view` says it
+    if (await notItsCopy(r)) { const old = tooOld(r); return { gap: null, fp: null, hostFetchError: hostFetchError || `its agent ${old ? 'is too old to give its older lines' : 'gave no answer'}, and the copy here is of another file than its window`, hostFetchCause: old ? 'agent-old' : 'unreachable' }; }   // B-1309 step A: as `view` refuses it
     const at = await atPlace(r, (p) => factsAt(r, p, ceil, always)), fp = at.fp;   // r15241: the place from memory, the file's facts and first line from the worker
     // 主开发 r7942: a fetch THROTTLED here (one a 10 s per conversation) asks nothing — the machine's last answer is read from the
     // harness's note, so a Retry soon after a failed probe is the same cause, never «no gap» read as the conversation's start
@@ -1269,7 +1326,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       // own wait handed down (one wait); its refusal comes back BY NAME and is thrown as that cause — «device unreachable» only where
       // the machine was not reached (no answer at all). An agent without the word: the old slab, the older agent's road
       const viaDev = await tryDevice(norm(ref), 'gapSlab', { fromLine, toLine, snap: 1, ...(snapEnd ? { snapEnd: 1 } : {}), ...(follows ? { follows: 1 } : {}), ...(Number.isFinite(totalLines) ? { totalLines } : {}), ...(cutKey ? { cutKey } : {}) },
-        results ? { cap: 'gap-results', params: { results: 1, waitMs: deviceWaitOf(rangeWaitMs) }, late: 'range-not-ready' } : null);
+        { capParams: results ? { cap: 'gap-results', params: { results: 1, waitMs: deviceWaitOf(rangeWaitMs) }, late: 'range-not-ready' } : null });
       if (!viaDev) throw deviceRefusal();
       if (viaDev.refused) throw deviceCause(viaDev);
       return { messages: viaDev.messages || [], fromLine: Number.isFinite(viaDev.fromLine) ? viaDev.fromLine : fromLine, toLine: Number.isFinite(viaDev.toLine) ? viaDev.toLine : toLine, runCut: viaDev.runCut || null, ...(cards ? { cards } : {}) };

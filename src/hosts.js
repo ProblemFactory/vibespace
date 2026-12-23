@@ -14,6 +14,7 @@
 
 const fs = require('fs');
 const { readWholeSync, readExactSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
+const COPY_STAT_MS = 3000;   // B-1309 step A: what a window's first page waits for the one look that says whose it is (copyIsOfAnother)
 const REMOVAL_RETRY_MS = 60 * 1000;   // 主开发 04:33Z (2b): a removal's own files wait for its record to land — asked again this far apart
 const os = require('os');
 const path = require('path');
@@ -26,6 +27,7 @@ const READ_WAITS_MAX = 256;   // 主开发 01:20Z (4): the waits for a held host
 const crypto = require('crypto');
 const SOCK = require('./sock-path.js');   // B-3767 unit 2: THE folder verdict (ensureSocketDir) for the ssh control folder
 const { REMOTE_PRELUDE, nodeFinder, agentNodeOf } = require('./remote-shell.js');
+const STANDS = require('./copy-stands.js');   // B-1309 step A: the copies that stand still, this hub's own note
 const RC = require('./remote-command.js');   // B-3972: the one road a command takes to another machine's login shell
 // 主开发 r14059 F1 (B-3972 S1): THE FOLDER FIELD's ASK NEVER DIES OF ITS LENGTH on the ssh road — its paths ride the one builder, whose bound
 // is 65536 ENCODED characters (a byte outside the kept alphabet costs five): an ask past it goes with fewer PROBES, cut from the end, then
@@ -383,6 +385,7 @@ const holdsClaudeLogin = (file) => `tr -d "\\n\\r" 2>/dev/null < "${file}" | gre
 
 class HostManager {
   constructor({ dataDir }) {
+    STANDS.recordsBy((fp) => this._standsWord(fp));   // B-1309 step A: a copy's record, asked at its first reader where no look read it yet
     this._seatFp = new Map(); // lane lg-remote-hardening (主开发 00:36Z small 2): `${id}|${road}|${code}` → the fingerprint that refusal was said with
     this._upgrades = new Map(); // lane lg-remote-hardening (unit 3's cure, at the restack): id → the open upgrade attempt's mark
     this.endOutMs = 30000;   // how long a Resume waits for the end of the run it meets (`endOut`)
@@ -1326,6 +1329,7 @@ class HostManager {
     this._noteRemoved(id);   // (B-f276 family unit 2: the removal is written with the list — no kept copy keeps anything of it)
     this._discoveryCache.delete(id);
     try { for (const hx of require('./harnesses').list()) hx?.store?.forgetUnanswered?.(id); } catch { }   // r8097 (3): its «did not answer» notes go with it
+    STANDS.forgetHost(id);   // …and those of its copies that stand still (B-1309 step A)
     try { const DMx = require('./agentd/client.js').DeviceManager; if (h.deviceId) DMx.dropHelloFolds('dev:' + h.deviceId); DMx.dropHelloFolds('host:' + id); } catch {}   // B-0194: what its hello folds owe said, then they go (both names) — memory only: at once (the restack's meeting; the files wait for the landing below)
     this._save();
     this._reachChanged('remove');
@@ -1398,7 +1402,7 @@ class HostManager {
       for (const f of files) {
         try {
           const fp = path.join(dir, f);
-          if ((await fs.promises.stat(fp)).mtimeMs < cutoff) await fs.promises.unlink(fp);
+          if ((await fs.promises.stat(fp)).mtimeMs < cutoff && !(await this._standsOnDisk(fp))) await fs.promises.unlink(fp);
         } catch {}
       }
     }
@@ -3245,12 +3249,17 @@ class HostManager {
     // r10988 THE MUST — A COPY SERVED WITHOUT THE MACHINE ANSWERING IS NOT AN ANSWER. The flight says which its return is
     // (`said.unanswered`: the kept copy handed back with the machine not reached — the down memo, the probe's catch); ONLY an answer
     // (its copy landed or held, or none there) forgets the note and tells a waiting page the copy is readable. A fetch that saw
-    // another file at the path and did not land it (`said.replaced`) leaves «replaced» standing, or sets it; and a failure never
-    // overwrites a standing «replaced» with a lesser cause (the copy is still not the file's)
-    const standing = () => { try { return typeof h.store.hostUnanswered === 'function' ? h.store.hostUnanswered(sessionId, id) : null; } catch { return null; } };
+    // another file at the path and did not land it (`said.replaced`) is a fact of the COPY (B-1309 step A: src/copy-stands.js, a file at a
+    // time, noted as each flight ends and kept in the copy's own record): the copy is drawn, its line says that it stands still
+    const of = { host: id, backend: h.id, id: sessionId };
+    await STANDS.readOnce(id, h.id, sessionId, () => this._standsOfRecords(of, rf));
     const fetchOf = (f, later = null) => {
       const flight = this._fetchRemoteByFind(id, f.findExpr, path.join(id, f.cacheRel), { maxBytes: maxBytes || rf.maxBytes || 64 * 1024 * 1024, root: rf.root, later });
-      const ended = () => { if (flight.said && flight.said.replaced && flight.said.landed && rf.replaced) rf.replaced(path.join(this.dataDir, 'remote-jsonl', id, f.cacheRel)); };   // another file under that name: its head is another one
+      const slot = path.join(this.dataDir, 'remote-jsonl', id, f.cacheRel);
+      const ended = () => {
+        if (flight.said && flight.said.replaced && flight.said.landed && rf.replaced) rf.replaced(slot);   // another file under that name: its head is another one
+        if (flight.said && flight.said.stands !== undefined) STANDS.note(slot, of, flight.said.stands);
+      };
       flight.then(ended, ended);
       return flight;
     };
@@ -3280,10 +3289,9 @@ class HostManager {
     // r11050: a whole copy of the new file that LANDED (`said.landed`) ends what this fetch saw — the bytes here are the file's now,
     // whatever failed after them; and (Q1) a return that hands back the OLD copy after this fetch saw another file says so, answered
     // (the second rung's «gone there») or not
-    catch (e) { const said = (flight && flight.said) || {}; noteUn(!said.landed && (said.replaced || standing() === 'replaced') ? 'replaced' : fetchFailCause(e)); throw e; }
+    catch (e) { const cause = fetchFailCause(e); noteUn(cause !== 'replaced' ? cause : STANDS.conversation(id, h.id, sessionId) ? null : 'unreadable'); throw e; }   // no copy of it here: nothing is drawn, and its history could not be read
     const said = (flight && flight.said) || {};
-    if (said.replaced && !said.landed) noteUn('replaced');
-    else if (!said.unanswered || said.landed) noteUn(null);   // a copy that landed is the machine's own answer, whatever rung handed it back
+    if (!said.unanswered || said.landed || said.replaced) noteUn(null);   // a copy that landed is the machine's own answer, whatever rung handed it back; and one that saw another file was answered
     noteCopy(r);
     if (names && r) await this._fetchFilesBefore(id, rf, names, r, fetchOf, noteCopy);
     if (h.spawn?.isLocalConversation) { try { this.convIndex.note(sessionId, id, { src: 'fetch' }); } catch { } } // conversation-location index (R3 tail)
@@ -3294,6 +3302,7 @@ class HostManager {
   async _fetchFilesBefore(id, rf, names, copy, fetchOf, noteCopy) {
     const seen = new Set([copy]);
     let failed = '';
+    const warn = (e) => this._warnDegradeOnce(id, `[hosts] ${id}: ${failed} (${(e && (e.code || e.name)) || 'error'}) — asked again at the next fetch`);
     try {
       for (let n = 0; copy && n < 64; n++) {
         failed = 'which file a conversation goes on from could not be read';
@@ -3304,10 +3313,11 @@ class HostManager {
         seen.add(kept);
         const [size, meta] = await Promise.all([fs.promises.stat(kept).then((s) => s.size, () => -1), fs.promises.readFile(`${kept}.meta`, 'utf8').then(JSON.parse).catch(() => null)]);
         const whole = size >= f.holds || (size > 0 && !!meta && meta.size === size && isZstPath(meta.remotePath));   // Codex compressed it: its copy's own bytes are fewer, and a compressed file is a finished one
-        copy = f.holds != null && whole ? kept : await fetchOf(f);
+        try { copy = f.holds != null && whole && !STANDS.copy(kept) ? kept : await fetchOf(f); }   // B-1309 step A: one that stands still is looked at until its file lands
+        catch (e) { if (!STANDS.copy(kept)) throw e; warn(e); copy = kept; }   // …and is refused past the bound at every look: the ones before it are asked for all the same (主开发 r16633), by what its copy says it goes on from
         noteCopy(copy);
       }
-    } catch (e) { this._warnDegradeOnce(id, `[hosts] ${id}: ${failed} (${(e && (e.code || e.name)) || 'error'}) — asked again at the next fetch`); }
+    } catch (e) { warn(e); }
   }
   /** APPEND A DELTA ONLY AT THE OFFSET IT WAS COMPUTED FROM (B-7638 round 4).
    *  Both rungs derive the append offset from a stat taken BEFORE the remote
@@ -3478,13 +3488,115 @@ class HostManager {
     // r10988: what this flight says of its return — `unanswered` (the kept copy handed back, the machine not reached), `replaced`
     // (another file seen at the path) — on the flight itself, so a caller that joined it reads the same (fetchTranscript)
     const said = {};
-    const run = this._fetchRemoteByFindOnce(id, findExpr, cacheRel, { ...opts, said });   // async ⇒ rejects, never throws synchronously
+    const run = this._fetchNoting(id, findExpr, cacheRel, { ...opts, said }, slot);   // async ⇒ rejects, never throws synchronously
     run.said = said;
     inflight.set(slot, run);
     const clear = () => { if (inflight.get(slot) === run) inflight.delete(slot); };
     run.then(clear, clear);
     return run;
   }
+  /** B-1309 step A: a look, and what it learned of the copy: does it STAND STILL (another file seen there, not landed here)? Written into
+   *  the copy's own record inside the flight (one writer a slot), only when the word changes. `said.stands`: 'large' | 'waits' | null, or
+   *  undefined where this look learned nothing (the machine did not answer) */
+  async _fetchNoting(id, findExpr, cacheRel, opts, slot) {
+    const { said } = opts;
+    try { return await this._fetchRemoteByFindOnce(id, findExpr, cacheRel, opts); }
+    catch (e) { said.failed = true; throw e; }
+    finally {
+      if (said.landed || said.replaced || !(said.failed || said.unanswered || said.gone)) {   // …else this look learned nothing of the copy (no file there now: it is no more the file's than it was), and its word stands
+        const now = said.landed || !said.replaced ? null : said.large ? 'large' : 'waits';
+        const here = !!now && await fs.promises.access(slot).then(() => true, () => false);
+        said.stands = here ? now : null;
+        if (said.stands !== (said.stood || null)) {
+          try {
+            const meta = JSON.parse(await fs.promises.readFile(slot + '.meta', 'utf8'));
+            if (STANDS.wordOf(meta.stands) !== said.stands) await this._landCacheMeta(slot + '.meta', JSON.stringify({ ...meta, stands: said.stands || undefined }), id);
+          } catch { }   // no record, or it could not be written: the note stands in memory, and the next look writes it
+        }
+      }
+    }
+  }
+  /** the word of one copy by its own record, for the bytes that stand (a stop in the middle of a landing: `_resolveLanding`; the old ones
+   *  under a record that knows another file was landing stand still too). null: none, or no copy, or no record. A record that is there and
+   *  could not be READ (主开发 r16633 (C1)) says nothing of the copy: thrown, and whoever asks takes it for no word at all */
+  async _standsWord(fp) {
+    try {
+      let meta = JSON.parse(await fs.promises.readFile(fp + '.meta', 'utf8'));
+      if (!STANDS.wordOf(meta.stands) && !meta.landing) return null;
+      const c = await fs.promises.stat(fp, { bigint: true });
+      if (meta.landing) meta = this._resolveLanding(meta, { ino: String(c.ino), size: Number(c.size), born: String(c.birthtimeNs) });
+      return STANDS.wordOf(meta.stands) || (meta.landingSeen || (meta.landingOther && meta.ino) ? 'waits' : null);
+    } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; }
+  }
+  /** …asked by whoever must know before any look of this hub's life (an older page of a window that outlived a restart): the records of one
+   *  conversation, read once */
+  standsKnown(id, backend, sessionId) {
+    if (!/^[\w-]+$/.test(String(sessionId || '')) || !this._state.hosts.some((x) => x && x.id === id)) return Promise.resolve();
+    const h = require('./harnesses').get(backend || 'claude');
+    if (typeof h.store?.remoteFind !== 'function') return Promise.resolve();
+    return STANDS.readOnce(id, h.id, sessionId, () => this._standsOfRecords({ host: id, backend: h.id, id: sessionId }, h.store.remoteFind(sessionId)));
+  }
+  /** the places of a conversation's copies here, one a file of it */
+  async _copiesOf(of, rf) {
+    const dir = path.join(this.dataDir, 'remote-jsonl', of.host, path.dirname(rf.cacheRel));
+    const names = rf.laterFile ? (await fs.promises.readdir(dir).catch((e) => { if (e.code === 'ENOENT') return []; throw e; })).filter((n) => n.endsWith('.jsonl.meta') && n.includes(of.id)) : [path.basename(rf.cacheRel) + '.meta'];
+    return names.map((n) => path.join(dir, n.slice(0, -5)));
+  }
+  /** …and of the files it goes on from, whosever they are, by what each copy's head names: a Codex fork is drawn from its parent's too. A head
+   *  that cannot be read throws: what stands before that copy is not known */
+  async _copiesDrawn(of, rf) {
+    const all = await this._copiesOf(of, rf);
+    if (!rf.drawnFrom || !all.length) return all;
+    const dir = path.dirname(all[0]), here = (await fs.promises.readdir(dir)).filter((n) => n.endsWith('.jsonl.meta')).map((n) => n.slice(0, -5));
+    for (let k = 0; k < all.length && all.length < 64; k++) {   // it grows as it is walked
+      const name = await rf.drawnFrom(all[k], here), fp = name && path.join(dir, name);
+      if (fp && !all.includes(fp)) all.push(fp);
+    }
+    return all;
+  }
+  /** the copies of a conversation's files whose records say they stand still; one whose record could not be read is noted by nothing, and the
+   *  next asker reads it again (copy-stands readOnce keeps no read that failed) */
+  async _standsOfRecords(of, rf) {
+    let failed = null;
+    for (const fp of await this._copiesOf(of, rf)) { try { STANDS.note(fp, of, await this._standsWord(fp), { old: true }); } catch (e) { failed = e; } }
+    if (failed) throw failed;
+  }
+  /** B-1309 step A (主开发 r16633): THE AGENT DREW A WINDOW's FIRST PAGE, from the file that is there now. Is a copy here one of ANOTHER file —
+   *  is that window the agent's alone from then on (transcript-service `page`)? One stat a copy, at the path its own record names: nothing
+   *  comes over and nothing is noted, which the next look does. false: no copy here, or each is of the very file that is there — should
+   *  that file be replaced one day, its copy is what the window was drawn from. NOT KNOWN (no answer, no number told,
+   *  nothing at that path, a copy's head that cannot be read) is the agent's: it drew the page. `drew`: it did just now, and which file it
+   *  read is kept for each copy, its number with its birth: should that file land and the machine go away, the copy is known for what the
+   *  window was drawn from. A file rewritten shorter in its place bears the number of the one before: nothing is kept of it */
+  async copyIsOfAnother(id, backend, sessionId, { drew = false } = {}) {
+    const h = require('./harnesses').get(backend || 'claude');
+    if (!/^[\w-]+$/.test(String(sessionId || '')) || typeof h.store?.remoteFind !== 'function') return false;
+    if (!this._state.hosts.some((x) => x && x.id === id)) return true;   // no machine of the list, or one no longer: no path is built of the name a page gave, and nothing here says what its window was drawn from (主开发 r16778 (1))
+    let t = null, another = false;
+    const agents = (this._agentRead ||= new Map());   // a copy → the file at its place when the agent last drew a page
+    const silent = new Promise((r) => { t = setTimeout(r, COPY_STAT_MS, null); });   // the page waits for this: a machine that answers no stat holds it no longer than this
+    try {
+      const copies = await Promise.race([this._copiesDrawn({ host: id, backend: h.id, id: sessionId }, h.store.remoteFind(sessionId)), silent]);
+      if (!copies) return true;
+      for (const fp of copies) {
+        let m;
+        try { m = JSON.parse(await fs.promises.readFile(fp + '.meta', 'utf8')); const c = await fs.promises.stat(fp, { bigint: true }); if (m.landing) m = this._resolveLanding(m, { ino: String(c.ino), size: Number(c.size), born: String(c.birthtimeNs) }); } catch (e) { if (e && e.code === 'ENOENT') continue; return true; }
+        const asked = this.deviceBounded(id, COPY_STAT_MS).then((dm) => dm.fsStat(m.remotePath)).then((r) => (r && r.stat) || null).catch(() => null), s = await Promise.race([asked, silent]);
+        const its = s && /^[1-9]\d*$/.test(String(s.ino)) ? { ino: String(s.ino), born: Math.floor(Number(s.born) / 1000) } : null;
+        const ofIt = (f) => !!f && !!m.ino && f.ino === m.ino && !(f.born > 0 && Number(m.born) > 0 && f.born !== Number(m.born));
+        const same = s ? ofIt(its) && s.size >= m.size : ofIt(agents.get(fp));
+        if (drew) { agents.delete(fp); if (its && (same || !ofIt(its))) agents.set(fp, its); if (agents.size > 512) agents.delete(agents.keys().next().value); }
+        if (!same) another = true;
+        if (another && !drew) return true;
+      }
+      return another;
+    } finally { clearTimeout(t); }
+  }
+  /** …and did it give the last look at a conversation no answer, within this minute (`_hostDownUntil`)? Its link may count as up still */
+  saidNothing(id) { return (this._hostDownUntil?.get(id) || 0) > Date.now(); }
+  /** the sweep by age asks (主开发 r16400): a copy that stands still is written no more, and past the bound no fetch brings it back — it is the
+   *  last one of those records, so it stays, and its record with it */
+  async _standsOnDisk(fp) { try { return !!(await this._standsWord(fp.replace(/\.meta$/, ''))); } catch { return true; } }   // a record that could not be read lets nothing go: the next sweep asks again
   // Shared fetch-and-cache core (generalized from fetchSessionJsonl 2.191.0 —
   // findExpr = the find(1) predicate under "$HOME"/.claude/projects; cacheRel
   // = path under data/remote-jsonl/). All the 2.187.0/2.188.1 integrity
@@ -3505,6 +3617,7 @@ class HostManager {
     const metaPath = cachePath + '.meta';
     let meta = null;
     try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8')); } catch {}
+    said.stood = STANDS.wordOf(meta && meta.stands);
     // ONE CACHE SLOT, MANY REMOTE FILES (2.369.x, codex .zst). A backend's
     // remoteFind predicate may resolve DIFFERENT files across polls — codex
     // matches `rollout-*<tid>.jsonl` OR `….jsonl.zst`, and the host compresses
@@ -3685,7 +3798,7 @@ class HostManager {
         // AND the file's own size, so stamping `sizeExact` is a verified fact,
         // not a promise — and it shrinks the marker-less population (the only
         // one the over-stamp heal can ever run on) by one slot per poll.
-        meta = { ...(meta || {}), landingOther: undefined, size, mtime, fetchedAt: Date.now(), remotePath, compressed: isZstPath(remotePath), v: META_V, sizeExact: true, ...(adopt ? { adopted: true } : {}), ...idAfter(fid, false) };
+        meta = { ...(meta || {}), landingOther: undefined, landingSeen: undefined, size, mtime, fetchedAt: Date.now(), remotePath, compressed: isZstPath(remotePath), v: META_V, sizeExact: true, ...(adopt ? { adopted: true } : {}), ...idAfter(fid, false) };
         // r10988 R1: through the store writer (whole or not at all, off the loop), the door the copy's other records take — this
         // unit gave the stamp a new reason to run once for every kept copy (bound (a)); a torn record would refuse a copy for good
         await this._landCacheMeta(metaPath, JSON.stringify(meta), id);
@@ -3702,7 +3815,7 @@ class HostManager {
     // delta keeps the prefix they were stamped for.
     const nextMeta = (fields, { whole }) => {
       const m = { ...(meta || {}) };
-      delete m.landing; delete m.landingOther;   // r11050: a stamp names the bytes it stamped, never a landing
+      delete m.landing; delete m.landingOther; delete m.landingSeen; delete m.stands;   // r11050: a stamp names the bytes it stamped, never a landing (B-1309: nor a file they are not of)
       if (whole) { delete m.adopted; delete m.slab; delete m.healedStampAt; }   // …and the heal record: it describes bytes that are no longer in the slot
       // `sizeExact` is stamped by BOTH rungs unconditionally because both of
       // them now pass the bytes the file actually holds (the slab rung's reads
@@ -3856,7 +3969,7 @@ class HostManager {
     // THE SEAM, one rule for both rungs (row B-1309, _sameAtSeam): the copy's own last bytes, read in the turn the delta is asked for; and what a rung that saw other
     // bytes there has learnt: another file, as by its number. Past the cap the copy stands as it was, and the refusal says so
     const seamAt = (localSize) => { const n = Math.min(SEAM_BYTES, localSize), b = readCacheAt(localSize - n, n); if (!b) throw Object.assign(new Error('the end of the cached copy could not be read'), { code: 'ECOPYEND' }); return b; };
-    const otherAtSeam = (size) => { observed.replaced = true; said.replaced = true; if (size > maxBytes) throw tooLarge(size, '', true); };
+    const otherAtSeam = (size) => { observed.replaced = true; said.replaced = true; said.large = size > maxBytes; if (size > maxBytes) throw tooLarge(size, '', true); };
     // PAST THE CAP THE SEAM IS READ ALONE FIRST, and the growth asked for only behind the copy's own bytes: a file that is another one is never fetched whole there, so read
     // in one with the growth every look would bring that growth and throw it away. BEFORE the growth's own size is weighed: past the cap too, it still says «replaced»
     const seamFirst = async (size, localSize, readAt) => {
@@ -3875,10 +3988,10 @@ class HostManager {
         // (".jsonl" sorts before ".jsonl.zst"), so a codex thread whose
         // rollout exists in both forms doesn't flap between them per poll
         const find = await dm.runCmd('sh', ['-c', `find ${root} ${findExpr} 2>/dev/null | sort${later ? '' : ' | head -1'}`], { by: 'system:transcript-fetch' });
-        answered = Date.now();
+        answered = Date.now(); this._hostDownUntil?.delete(id);   // reachable again, by this road too
         if (later) said.names = find.stdout.split('\n').map((p) => p.trim()).filter(Boolean);
         const remotePath = later ? said.names.find((p) => !p.includes(later)) : find.stdout.trim();
-        if (!remotePath) return fs.existsSync(cachePath) ? cachePath : null;
+        if (!remotePath) { said.gone = true; return fs.existsSync(cachePath) ? cachePath : null; }
         const st = await dm.fsStat(remotePath);
         const size = st.stat.size, mtime = Math.floor(st.stat.mtimeMs / 1000), fid = fileIdOf(st.stat.ino, Number(st.stat.born) / 1000);   // r10899: the agent's identity, where it says one
         // r7308 (the short-read law, lane card-door-in-chat): an agent that does not COUNT its read (no `read-range-counted`: it pads a
@@ -3898,7 +4011,7 @@ class HostManager {
         let localSize = 0, copyNow = null;
         try { const ls = fs.statSync(cachePath, { bigint: true }); localSize = Number(ls.size); copyNow = { ino: String(ls.ino), size: localSize, born: String(ls.birthtimeNs) }; } catch { }
         resolveMeta(copyNow);
-        const replaced = otherFile(fid) || blindDelta(fid); if (replaced) { observed.replaced = true; said.replaced = true; }
+        const replaced = otherFile(fid) || blindDelta(fid); if (replaced) { observed.replaced = true; said.replaced = true; said.large = size > maxBytes; }
         const usable = !replaced && cacheUsable(remotePath, size);   // ONE verdict per poll AND per rung: the whole-file scan behind it is memoized against the bytes it judged (round 7)
         if (meta && meta.size === size && meta.mtime === mtime && usable && copyNow != null && localSize === size) { await stampVerified(remotePath, size, mtime, fid); return cachePath; }
         // B-0248 unit 4: no mkdir here (a round trip on the loop each fetch): the whole copy's folder is made by the store writer (makeDir); a delta and the heal paths write only into a copy that is there
@@ -3965,7 +4078,7 @@ class HostManager {
           if (whole.data.length !== size) throw new Error(`short read-range: ${whole.data.length} of ${size}`);
           await unmovedAfter(whole);   // r7308
           // r11093 THE LAW: within one fetch, what a rung knows of the copy is what the disk says now — the record the mark just wrote
-          meta = (await this._landCacheNotExact(metaPath, meta, id, { ...(fid || {}), size: whole.data.length, copy: copyNow })) || meta;   // r4006 law D + r11050: no exact claim; the landing named
+          meta = (await this._landCacheNotExact(metaPath, meta, id, { ...(fid || {}), size: whole.data.length, copy: copyNow, other: said.replaced === true })) || meta;   // r4006 law D + r11050: no exact claim; the landing named
           await this._landCacheWhole(cachePath, whole.data, id);   // B-0248 unit 4: the store writer's thread writes it (landed before its record)
           said.landed = true;   // r11050: the new file's bytes stand now — this fetch hands back no old copy
           dropScanMemo();
@@ -4010,7 +4123,7 @@ class HostManager {
       if (fs.existsSync(cachePath)) { said.unanswered = true; return cachePath; }   // r10988: the kept copy, the machine not reached — no answer (this fetch's sight of another file, if any, stands in said.replaced)
       throw there && fault ? fault : e;
     }
-    if (!out) return fs.existsSync(cachePath) ? cachePath : null; // gone remotely — keep stale cache if any
+    if (!out) { said.gone = true; return fs.existsSync(cachePath) ? cachePath : null; } // gone remotely — keep stale cache if any
     const [sizeMtime, remotePath] = [out.split('\n')[0], out.split('\n')[1]];
     const [size, mtime] = sizeMtime.split(' ').map(Number);
     // r10899: the probe's identity form, its own third line (`%i %W %Z`, or BSD's `%i %B %c`; a stat with neither: no line), read by
@@ -4025,7 +4138,7 @@ class HostManager {
     try { const ls = fs.statSync(cachePath, { bigint: true }); localSizeSsh = Number(ls.size); copyNowSsh = { ino: String(ls.ino), size: localSizeSsh, born: String(ls.birthtimeNs) }; } catch { }   // r11093 S1, S4
     resolveMeta(copyNowSsh);
     const replacedSsh = !!observed.replaced || otherFile(fidSsh) || blindDelta(fidSsh), usableSsh = !replacedSsh && cacheUsable(remotePath, size);
-    if (replacedSsh) said.replaced = true;
+    if (replacedSsh) { said.replaced = true; said.large = size > maxBytes; }
     if (meta && meta.size === size && meta.mtime === mtime && usableSsh && copyNowSsh != null && localSizeSsh === size) { await stampVerified(remotePath, size, mtime, fidSsh); return cachePath; }
     // the same one-time over-stamp heal as the slab rung (round 6) — and this
     // is the rung that PRODUCED the shape, so it is the one that most often
@@ -4111,7 +4224,7 @@ class HostManager {
     }
     if (!grewSsh) {
       const buf = await this._ssh(h, RC.remoteCommand(`${RC.decodeArg('f', 1)}; cat "$f"`, [remotePath]), { timeoutMs: 120000, maxBuffer: maxBytes + 1024, encoding: 'buffer' });   // B-3972 (ii-a)
-      meta = (await this._landCacheNotExact(metaPath, meta, id, { ...(fidSsh || {}), size: buf.length, copy: copyNowSsh })) || meta;   // r4006 law D + r11050 + r11093: the landing named, and what this rung knows of the copy
+      meta = (await this._landCacheNotExact(metaPath, meta, id, { ...(fidSsh || {}), size: buf.length, copy: copyNowSsh, other: said.replaced === true })) || meta;   // r4006 law D + r11050 + r11093: the landing named, and what this rung knows of the copy
       await this._landCacheWhole(cachePath, buf, id);   // B-0248 unit 4: the store writer's thread writes it (landed before its record)
       said.landed = true;   // r11050: the new file's bytes stand now
       dropScanMemo();
@@ -4159,9 +4272,9 @@ class HostManager {
     // the next fetch reads which bytes stand from that number (_resolveLanding). Never a delta onto bytes the record cannot name
     // r11093: the standing copy named by its number, its size and its birth (S1), and the record it wrote handed BACK — the rung carries
     // it, so nothing later in the same fetch resolves, marks or stamps from a record older than this mark (THE LAW)
-    const { sizeExact, landing: _before, landingOther: _knew, ...rest } = meta;
+    const { sizeExact, landing: _before, landingOther: _knew, landingSeen: _saw, ...rest } = meta;
     const c = (landing && landing.copy) || null;
-    const named = landing ? { ...rest, landing: { ino: landing.ino || undefined, born: landing.born || undefined, size: Number(landing.size) || 0, copyIno: c ? String(c.ino) : null, copySize: c ? Number(c.size) : null, copyBorn: c && c.born && c.born !== '0' ? String(c.born) : null } } : rest;
+    const named = landing ? { ...rest, landing: { ...(landing.other === true ? { other: true } : {}), ino: landing.ino || undefined, born: landing.born || undefined, size: Number(landing.size) || 0, copyIno: c ? String(c.ino) : null, copySize: c ? Number(c.size) : null, copyBorn: c && c.born && c.born !== '0' ? String(c.born) : null } } : rest;
     const text = JSON.stringify(named);
     await this._landCacheMeta(metaPath, text, id);
     return JSON.parse(text);
@@ -4182,9 +4295,10 @@ class HostManager {
       && (landing.copySize == null || c.size == null || Number(c.size) === Number(landing.copySize))
       && (landing.copyBorn == null || !c.born || c.born === '0' || String(c.born) === String(landing.copyBorn));
     // S2: the old bytes stand under a record that knows ANOTHER file was being landed — said, so an answer with no identity goes whole
-    if (same) return landing.ino && String(landing.ino) !== String(rest.ino || '') ? { ...rest, landingOther: String(landing.ino) } : rest;
+    // (`other`, B-1309 step A: this hub SAW another file there; where no identity was written, that alone says it)
+    if (same) return landing.other === true || (landing.ino && String(landing.ino) !== String(rest.ino || '')) ? { ...rest, landingOther: String(landing.ino || 'seen'), ...(landing.other === true ? { landingSeen: true } : {}) } : rest;
     const out = { ...rest, size: Number(landing.size) || 0 };
-    delete out.ino; delete out.born;
+    delete out.ino; delete out.born; delete out.stands;
     if (landing.ino) out.ino = String(landing.ino);
     if (Number(landing.born) > 0) out.born = Number(landing.born);
     return out;

@@ -444,23 +444,38 @@ console.log('\n— §6 a paired machine');
   const PAGE = { messages: [], total: 0 }, NAMED = { ...PAGE, notLoaded: 'transcript_reader_restarting', readerCause: 'cannot-unpack', readerDetail: { node: 'v20.11.0' } };
   const TOO_BIG = 'remote transcript too large (70.0 MB > 64 MB cap)';
   /** the machine's two answers a hub asks: its agent's, and the bytes of its record (`copy`; `packed`: kept compressed there) */
-  const hostsOver = ({ node, answer, copy = true, packed = true, copyWords = 'made-up: no copy' }) => {
+  const hostsOver = ({ node, answer, copy = true, packed = true, copyWords = 'made-up: no copy', known = null }) => {   // `known`: what the machine's record says of its Node (its last hello)
     const tid = tidOf(), asked = [];
     const file = path.join(DAY, `rollout-2026-12-22T00-00-00-${tid}.jsonl${packed ? '.zst' : ''}`), text = meta(tid) + said('kept on the machine');
-    return { tid, asked, hosts: { nameOf: () => 'the lab box', linkState: () => 'online',
+    return { tid, asked, hosts: { nameOf: () => 'the lab box', linkState: () => 'online', ...(known ? { get: () => ({ deviceRuntime: { node: known() } }) } : {}),
       fetchTranscript: async () => { if (!copy) throw new Error(copyWords); if (!fs.existsSync(file)) { fs.writeFileSync(file, packed ? pack(text) : text); await CX.refreshCodexRolloutIndex(); } },
       deviceBounded: async () => ({ connect: async () => ({ info: { capabilities: ['transcript-op', 'gap-snap'], nodeVersion: node } }), transcriptOp: async (m) => { asked.push(m); return typeof answer === 'function' ? answer(m) : answer; } }) } };
   };
   const readerMaker = (s, id) => new ST.CodexSessionMessages(s, id, { buffersDir: TMP });
   const over = (make, o) => {
     const { tid, asked, hosts } = hostsOver(o), svc = make({ activeSessions: new Map(), hosts, createSessionMessages: readerMaker }), ref = { backend: 'codex', sessionId: tid, cwd: '/work/made-up', host: 'h-made-up' };
-    return { asked, page: () => svc.page(ref, { offset: 0, limit: 50 }), gap: () => svc.gapInfo(ref) };
+    return { asked, page: () => svc.page(ref, { offset: 0, limit: 50 }), gap: () => svc.gapInfo(ref), say: async (failed) => { const sm = { raw: () => [] }; await svc.sayThere(sm, ref, failed); return sm.notLoadedReaderCause || null; } };
   };
   const holds = (r) => JSON.stringify(r.messages || []).includes('kept on the machine');
   // SAID BY NAME: believed, and remembered
   const byName = async (make) => { const x = over(make, { node: 'v20.11.0', answer: NAMED }), a = await x.page(), b = await x.page(); return { both: holds(a) && holds(b), said: a.notLoaded || null, asked: x.asked.length }; };
   const nm = await byName(createTranscriptService), nmR = await byName(tsRed('  _cannotThere.delete(k); _cannotThere.set(k, { node, at: Date.now() });\n', '', 'not remembered', 'no-memory'));
   ok(nm.both && nm.said === null && nm.asked === 1 && nmR.asked === 2, 'a machine whose Node cannot unpack says so by name: the hub reads its own copy and shows the history, and does not ask that machine for it again; RED (not remembered): asked at every read', { nm, nmR });
+  // …UNTIL ITS NODE IS ANOTHER ONE: its agent's next hello says so, and that machine is asked again; the same Node, spelled without its v, changes nothing
+  const upgraded = async (make) => {
+    let now = 'v20.11.0'; const x = over(make, { node: 'v20.11.0', known: () => now, answer: () => (now === '24.12.0' ? { messages: [{ id: 'm1', role: 'user', text: 'answered by the machine' }], total: 1 } : NAMED) });
+    const a = await x.page(); now = '20.11.0'; const b = await x.page(), before = x.asked.length; now = '24.12.0'; const c = await x.page(); return { first: holds(a) && holds(b), before, asked: x.asked.length, there: JSON.stringify(c.messages).includes('answered by the machine') };
+  };
+  const up = await upgraded(createTranscriptService), upR = await upgraded(tsRed('if (cannotThereOf(r) && !otherNode(r)) return undefined;', 'if (cannotThereOf(r)) return undefined;', 'its Node not looked at', 'same-node'));
+  ok(up.first && up.before === 1 && up.asked === 2 && up.there && upR.asked === 1 && !upR.there, 'once that machine runs a newer Node it is asked again at the next read, and answers; RED (its Node not looked at): the hub reads its copy till the ten minutes are over', { up, upR });
+  // …AND WHERE ITS COPY WAS TOO LARGE TO FETCH, whose word is asked with no page before it (the socket's two roads below)
+  const grown = async (make) => { let now = 'v20.11.0'; const x = over(make, { node: 'v20.11.0', known: () => now, answer: () => (now === '24.12.0' ? { gap: { fromLine: 1, toLine: 900 }, hasFile: true } : NAMED) }), a = await x.say(TOO_BIG); now = '24.12.0'; return `${a} ${await x.say(TOO_BIG)}`; };
+  const gr = await grown(createTranscriptService), grR = await grown(tsRed('let c = otherNode(r) ? null : cannotThereOf(r), a = null;', 'let c = cannotThereOf(r), a = null;', 'the word of the Node before', 'grown'));
+  ok(gr === 'cannot-unpack unreadable' && grR === 'cannot-unpack cannot-unpack', 'a record too large to fetch: once that machine runs a newer Node it is no longer said to be unable to unpack; RED (the word of the Node before): named by a version it no longer runs', { gr, grR });
+  // TWO AGENTS OF ONE MACHINE ON TWO NODES: its record names one of them, the other answers. That is no other Node: the note holds, and that machine is not asked at every read
+  const twoNodes = async (make) => { const x = over(make, { node: 'v20.11.0', known: () => 'v24.12.0', answer: NAMED }), rs = [await x.page(), await x.page(), await x.page()]; return { all: rs.every(holds), asked: x.asked.length }; };
+  const two = await twoNodes(createTranscriptService), twoR = await twoNodes(tsRed('was = c && (c.record || c.node)', 'was = c && c.node', 'judged by the Node that answered', 'two-nodes'));
+  ok(two.all && two.asked === 1 && twoR.asked === 3, 'a machine whose record names another Node than the agent that answered: asked once, its note holds; RED (judged by the Node that answered): asked again at every read', { two, twoR });
   // AN OLDER AGENT's EMPTY PAGE: never believed of such a Node; remembered once the hub's own copy says that the record is compressed
   const old = over(createTranscriptService, { node: 'v20.11.0', answer: PAGE }), o1 = await old.page(), o2 = await old.page(), o3 = await old.page();
   const oldR = over(tsRed('      if (packed || nothing) return undefined;\n', '      if (packed) return undefined;\n', 'the empty page believed', 'believes'), { node: 'v20.11.0', answer: PAGE }), oR = await oldR.page();
@@ -532,7 +547,7 @@ console.log('\n— §7 the page');
   const fnOf = (head) => { const at = CV.indexOf(`\n  ${head}`); if (at < 0) throw new Error(`no ${head} in chat-view.js`); return CV.slice(at + 1, CV.indexOf('\n  }\n', at) + 4); };
   const say = fnOf('_sayHistoryNotLoaded(code'), reask = fnOf('_reaskEvent(ev');
   const pageOf = (RQm, sayText) => {
-    const Page = new Function('reaskNext', 'readerFinal', 'readerLineWords', 't', 'setTimeout', 'clearTimeout', `return class {\n${sayText}\n${reask}\n};`)(RQm.reaskNext, RW.readerFinal, RW.readerLineWords, (s) => s, (fn, ms) => { timers.push(ms); return timers.length; }, () => { });
+    const Page = new Function('reaskNext', 'COPY_STANDS', 'readerKindOf', 'isAgentOld', 'readerFinal', 'readerLineWords', 't', 'setTimeout', 'clearTimeout', `return class {\n${sayText}\n${reask}\n};`)(RQm.reaskNext, RQm.COPY_STANDS, RW.readerKindOf, () => false, RW.readerFinal, RW.readerLineWords, (s) => s, (fn, ms) => { timers.push(ms); return timers.length; }, () => { });
     const timers = [], drawn = [], p = Object.assign(new Page(), { _readOnly: false, _historyLineSay: (words, o = {}) => drawn.push({ words, press: !!o.press }), _clockOf: () => '12:00:00', _askHistory: () => drawn.push({ asked: true }) });
     return { p, timers, drawn };
   };

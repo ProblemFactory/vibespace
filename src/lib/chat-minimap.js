@@ -175,6 +175,9 @@ export class ChatMinimap {
     this.updateThumb();
   }
 
+  /** the window is drawn from another file (B-1309 step A): the map of the old one goes whole; the new one's comes by the next probe */
+  startOver() { this._fullExtent = null; this.render([]); }
+
   /** Render turn map markers */
   render(turnMap) {
     if (this._fullExtent) return; // full-extent markers take over once a gap exists

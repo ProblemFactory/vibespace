@@ -18,6 +18,15 @@ function laterRemoteFile(id, names, base = null) {
   const name = want.replace(/\.zst$/, '');
   return { findExpr: `-maxdepth 5 -type f \\( -name "${name}" -o -name "${name}.zst" \\)`, cacheRel: path.join('codex', name), holds: base ? base.endOffset : null };
 }
+/** what the head of a copy names as the file it goes on from (null: nothing before it; undefined: a head that cannot be read here) */
+async function copyBase(copy) {
+  if (!COPY_BASES.has(copy)) {
+    const { base, unread } = await transcriptWorkerCall('goesOnFrom', { backend: 'codex', fp: copy }, (e) => { throw e; });
+    if (unread) return undefined;
+    keepBounded(COPY_BASES, copy, base);
+  }
+  return COPY_BASES.get(copy);
+}
 const COPY_BASES = new Map();   // a copy's path → what its head names (null: nothing before it). A head is written once, so each copy's is asked for once, not at every fetch; a file replaced under its name is asked for again (`replaced`)
 const { keepBounded, findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookupAsync, codexFileLookup, codexFileLookupAsync, knownCodexRolloutPath, codexConversationFiles, knownCodexFiles, noteCodexRollout, codexRolloutPlaces, noteCodexPlace, noteCodexNotFetched, extractCodexThreadMeta, lastCodexTurnContextAsync, codexThreadOwnFolderAsync, transcriptWorkerCall } = require('../adapters/codex');
 const { CodexMessageManager } = require('../codex-message-manager');
@@ -330,13 +339,13 @@ module.exports = {
       later: id + '_', laterFile: (names) => laterRemoteFile(id, names),   // B-437e unit 1 B3: what marks a later file's name, and which of them is the present one
       fileBefore: async (names, copy) => {   // …and the one `copy` goes on from: its head says it, and the transcript worker reads that head (r15241: never the hub's loop)
         if (!laterNames(id, names).length) return null;   // never taken back, by that machine's own list: no copy's head is asked for
-        if (!COPY_BASES.has(copy)) {
-          const { base, unread } = await transcriptWorkerCall('goesOnFrom', { backend: 'codex', fp: copy }, (e) => { throw e; });
-          if (unread) return null;
-          keepBounded(COPY_BASES, copy, base);
-        }
-        const base = COPY_BASES.get(copy);
-        return base && laterRemoteFile(id, names, base);
+        const base = await copyBase(copy);
+        return base ? laterRemoteFile(id, names, base) : null;
+      },
+      drawnFrom: async (copy, names) => {   // …and which of the copies here (`names`) is of that file, whosever it is: a fork's is its parent's (B-1309 step A)
+        const base = await copyBase(copy), is = base && base.fileId;
+        if (base === undefined) throw new Error('the head of that copy cannot be read here');
+        return (is && names.find((n) => n === `${is}.jsonl` || n.endsWith(`_${is}.jsonl`))) || null;
       },
       replaced: (copy) => { COPY_BASES.delete(copy); },   // that copy is another file's now
     }),

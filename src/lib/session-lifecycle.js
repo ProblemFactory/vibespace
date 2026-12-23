@@ -131,7 +131,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return null;
   },
 
-  createSession({ cwd, name, model, permission, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, defaultTold = false }) {
+  createSession({ cwd, name, model, permission, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, defaultTold = false, byAgent = false }) {
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act — the press a road hands on (r558), else NOW; nobody on this page started it: the page's start
     const createArgs = arguments[0] || {}; // B-864f: the create as it was asked — a window that waits for the vault replays it whole
     try { track('event', `session-create:${backend || 'claude'}:${mode || 'default'}`); } catch {}
@@ -732,13 +732,16 @@ export function installSessionLifecycle(App, ctx = {}) {
           // only because attach/view paths had already cached their transcript.
           if (resumeId) {
             chatView.noteHistoryInFlight(true); // until this page lands nothing is known about what lies above (inc-mvl02dkn-gop0)
-            fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId || resumeId)}&cwd=${encodeURIComponent(cwd||'')}&webuiId=${encodeURIComponent(msg.sessionId || '')}&withStatus=1${hostId ? `&host=${encodeURIComponent(hostId)}` : ''}${forkAtUuid ? `&untilUuid=${encodeURIComponent(forkAtUuid)}` : ''}`)
+            fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId || resumeId)}&cwd=${encodeURIComponent(cwd||'')}&webuiId=${encodeURIComponent(msg.sessionId || '')}&withStatus=1${hostId ? `&host=${encodeURIComponent(hostId)}${byAgent ? '&by=agent' : ''}` : ''}${forkAtUuid ? `&untilUuid=${encodeURIComponent(forkAtUuid)}` : ''}`)
               .then(r => r.json())
               .then(data => {
+                if (chatView._firstPageLate?.(data)) return;   // B-1309 step A: the socket attached again meanwhile, and what it drew stands
+                chatView._ofAgent = !!hostId && data.byAgent === true;   // B-1309 step A: whose page it is drawn from, told before the draw (which asks for its map)
                 if (data.messages?.length) chatView.loadHistory(data.messages, data.total);
                 else if (data.absent === 'until-uuid' && !data.notLoaded) chatView._renderers?.appendSystem?.(t('The message this fork starts from is not in the part of the conversation read here, so the messages before it are not shown.'));   // E8 cut (i) (主开发 r14499): the fork's place absent, said by name — never another place
                 if (data.notLoaded) chatView._sayHistoryNotLoaded?.(data.notLoaded, { info: { storageHung: !!data.storageHung, readerGone: !!data.readerGone, readerCause: data.readerCause || null, readerDetail: data.readerDetail || null, notKnownYet: data.notKnownYet || false, retryAt: data.retryAt || null, retryIn: data.retryIn ?? null } });   // row B-422c: a resumed history the reader refused says so
                 else if (data.chatStatus) chatView.applyStatus(data.chatStatus);
+                if (hostId && !forkAtUuid && Array.isArray(data.messages) && !data.notLoaded) chatView._pageCopyStands?.(data.copyStands === true, { fork: !!fork });   // B-1309 step A: drawn from a copy that stands still, or not
               })
               .catch(() => {})
               // Send the fork's first message AFTER history renders, so the
@@ -1292,6 +1295,8 @@ export function installSessionLifecycle(App, ctx = {}) {
             chatView._applyLiveMeta?.(msg); // zero messages still has live state
           }
           if (msg.historyNotLoaded) chatView._sayHistoryNotLoaded?.(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null });   // row B-422c: the first attach of a history that waits on the reader
+          else if (msg.viewOnly) chatView._noteCopyStands?.(msg);   // B-1309 step A: drawn from a copy that stands still
+          else chatView._copyStands = msg.copyStands;   // …a live one's word too: this frame is the opener's, the view's own handler never hears it
           if (msg.viewOnly) chatView._setReadOnly();
           winInfo.onClose = () => {
             const shouldKill = !msg.viewOnly && (this.settings.get('window.closeBehavior') ?? 'terminate') === 'terminate';
@@ -2575,6 +2580,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       hostId: sessionInfo.host || sessionInfo.hostId || undefined,
       initialMessage,
       forkAtUuid: resumeAt || undefined,
+      byAgent: sessionInfo.byAgent || undefined,   // B-1309 step A: the message stands on a page that machine's agent drew (chat-view _forkFromMessage)
       forkTitle: forkName,
       taskId: forkGroups.taskId || undefined,
       joinIds: forkGroups.joinIds,
@@ -2681,7 +2687,9 @@ export function installSessionLifecycle(App, ctx = {}) {
     chatView._viewAttachSpec = viewSpec;   // row B-422c (r1243 item 2): the view's own request, re-sent by itself while its history is not loaded
     // E4 line 6 (主开发 r9600, law a): a VIEW's attach states `seen` as the live attach's frame does — only when a person can see it now; the
     // kept spec carries no word, so a re-send says the page's word at its own time
-    this.ws.request(Object.assign({}, viewSpec, pageSeen(!!chatView._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {
+    const askId = chatView._nextAskId?.();   // B-1309 step A: this window takes its own ask's answer, never one a later ask of it (or another window of the same id) is owed
+    this.ws.request(Object.assign({}, viewSpec, askId != null ? { askId } : {}, pageSeen(!!chatView._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {
+      if (msg.askId != null && msg.askId !== askId) return false;
       if (msg.type === 'error' && msg.sessionId === viewId) {
         loadingEl?.remove();
         chatView._renderers.appendSystem(msg.message || t('Session not found.'));
@@ -2698,6 +2706,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           chatView._renderers.appendSystem(t("No messages in this session's transcript yet."));
         }
         if (msg.historyNotLoaded) chatView._sayHistoryNotLoaded?.(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null });   // row B-422c: never «no messages» for a history the reader refused
+        else chatView._noteCopyStands?.(msg);   // B-1309 step A: drawn from a copy that stands still
         return true;
       }
       return false;

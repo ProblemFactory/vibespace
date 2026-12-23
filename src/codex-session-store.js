@@ -8,6 +8,7 @@ const {
   parseCodexSessionJsonl,
   transcriptWorkerCall,
 } = require('./adapters/codex');
+const STANDS = require('./copy-stands.js');   // B-1309 step A: the copies that stand still
 const { CODEX_ROLLOUT_RE, codexThreadIdOf, codexTakenBack, codexFileIdOf, isCodexId, codexLaterFile } = require('./discovery-facts');   // B-f64b: the open-rollout walk runs in the transcript worker only (codexOpenThreads)
 
 function getCodexHistorySessionId(session) {
@@ -595,7 +596,7 @@ function* ancestryWalk(threadId, wrapperChain) {
 const gapRecord = (why) => ({ ...notHereRecord(why), bound: TAKEN_BACK_UP });
 const withGap = (records, why) => { if (why) records.unshift(gapRecord(why)); return records; };
 /** …and a file in the middle that could not be unpacked, said in ITS place: `holes` [{ fp, after }] — after the last record of the files before it */
-const withHoles = (records, holes) => { for (const h of holes) { const i = records.findIndex((r) => (Date.parse(r.timestamp || '') || 0) > h.after); records.splice(i < 0 ? records.length : i, 0, notHereRecord('unread', h.fp)); } return records; };
+const withHoles = (records, holes) => { for (const h of holes) { const i = records.findIndex((r) => (Date.parse(r.timestamp || '') || 0) > h.after); records.splice(i < 0 ? records.length : i, 0, h.record || notHereRecord('unread', h.fp)); } return records; };   // `record`: a line of another kind that has its place there (a copy that stands still: B-1309 step A)
 const lastTimeOf = (records) => Date.parse((records[records.length - 1] || {}).timestamp || '') || 0;
 /** which notice this read's start owes: `held` = adapters/codex.js codexHeld's answer over the files it read */
 const gapSaid = (gap, held) => (gap && gap.gap && (!gap.gapOwn || held.whole) ? gap.gap : null);
@@ -1275,6 +1276,13 @@ class CodexSessionMessages {
     return out;
   }
 
+  /** B-1309 step A: the line of a file this conversation is drawn from (a fork's parent's among them), where its copy stands still — and that
+   *  this conversation was drawn from it: what becomes of that copy is news to its windows */
+  _standsOf(fp, part) {
+    const id = getCodexHistorySessionId(this._session);
+    if (id) STANDS.readBy(fp, { host: this._session?.host, backend: 'codex', id });
+    return STANDS.standsRecord(fp, { part });
+  }
   _ensureParsed() {
     // B-a60e remainder: this road never walks — a rollout the index does not know YET gives what is known (the live buffer at
     // least). r2743 (1): THE SYNCHRONOUS ROAD NEVER RE-READS what any road filled — a partial read is read again on the ASYNC road
@@ -1304,16 +1312,17 @@ class CodexSessionMessages {
     // for provenance-less records (the live buffer below).
     const files = [...ancestry.map((a) => ({ ...a, fp: fpOf(a.fileId || a.id, true), threadId: a.id })), ...(threadId ? [{ fp: fpOf(threadId), threadId }] : [])];
     const held = files.length > 1 || partial.gap ? codexHeld(files, (f) => { if (!f.fp || fileStorageHung(f.fp)) return 0; try { return codexBytesOf(f); } catch (e) { if (!e.code) throw e; return 0; } }) : { gives: [{}], whole: true };   // a file the disk does not give: its own read below says so
+    const stood = (fp) => { const record = this._standsOf(fp, files.length > 1); if (record) holes.push({ record, after: lastTimeOf(history) }); };   // B-1309 step A: behind what that copy gave
     for (const [i, a] of ancestry.entries()) {
       const { id: forkId, untilOrdinal } = a, give = held.gives[i];
       if (!give) continue;
       const forkRead = syncRead(files[i], { ...a, ...give }, history);
       const forkHistory = tagRecordThread(cutRecordsAtOrdinal(forkRead, untilOrdinal), forkId);
-      if (forkHistory.length) history = mergeCodexRecords(history, forkHistory);
+      if (forkHistory.length) { history = mergeCodexRecords(history, forkHistory); stood(files[i].fp); }
     }
     const currentRead = threadId ? syncRead(files[files.length - 1], null, history) : [];
     const currentHistory = threadId ? tagRecordThread(currentRead, threadId) : [];
-    if (currentHistory.length) history = mergeCodexRecords(history, currentHistory);
+    if (currentHistory.length) { history = mergeCodexRecords(history, currentHistory); stood(files[files.length - 1].fp); }
     partial.notRead = this._sayNotRead(reads, history.length);   // r8661 (1): a file not read whole is «not loaded», never an empty part
     if (!history.length) holes.length = 0;   // a hole is one among others that were read
     if (partial.later) holes.push({ fp: partial.later, after: lastTimeOf(history) });
@@ -1446,6 +1455,7 @@ class CodexSessionMessages {
       // (the heap bound, a snapshot gone twice, the lane busy) ⇒ the steps below, as before (each file paged, the merges in slices).
       const { files, fps } = codexHistoryFiles(threadId, ancestry, partial.present);
       if (files) {
+        for (const f of files) { const stands = this._standsOf(f.fp, files.length > 1); if (stands) f.stands = stands; }   // B-1309 step A: this hub's note, handed to the worker with the file it is of
         const asked = files.map(marked);   // a file the door refused is passed over there
         const got = await require('./adapters/codex').codexHistoryMergedPagedAsync({ files: asked, liveBuffer: () => this._session?.buffer || '', gap: partial.gap || partial.later ? { gap: partial.gap, gapOwn: partial.gapOwn, later: partial.later } : null }, { onFail: noteMergedFallback, door: false });
         if (got && got.needs) return leave(got.needs, files);
@@ -1466,6 +1476,7 @@ class CodexSessionMessages {
       if (held.needs) return leave(held.needs, asked);
       let history = []; const reads = [], holes = [];
       const met = (r, fp) => { if (!r.notLoaded) return; reads.push(r); if (r.stays) holes.push({ fp, after: lastTimeOf(history) }); };   // a compressed one refused for good, among others: a hole, as the merged read has it
+      const stood = (fp) => { const record = this._standsOf(fp, asked.length > 1); if (record) holes.push({ record, after: lastTimeOf(history) }); };
       for (const [i, a] of ancestry.entries()) {
         const { id: forkId, untilOrdinal } = a, give = held.gives[i];
         if (!give) continue;
@@ -1473,13 +1484,13 @@ class CodexSessionMessages {
         if (forkRead.needs) return leave(forkRead.needs, asked);
         met(forkRead, fps.get(a));
         const forkHistory = tagRecordThread(cutRecordsAtOrdinal(forkRead, untilOrdinal), forkId);
-        if (forkHistory.length) history = await mergeCodexRecordsAsync(history, forkHistory);
+        if (forkHistory.length) { history = await mergeCodexRecordsAsync(history, forkHistory); stood(fps.get(a)); }
       }
       const currentRead = threadId ? await parseCodexSessionJsonlAsync(threadId, { fp: fps.get(threadId), went }) : [];
       if (currentRead.needs) return leave(currentRead.needs, asked);
       met(currentRead, fps.get(threadId));
       const currentHistory = threadId ? tagRecordThread(currentRead, threadId) : [];
-      if (currentHistory.length) history = await mergeCodexRecordsAsync(history, currentHistory);
+      if (currentHistory.length) { history = await mergeCodexRecordsAsync(history, currentHistory); stood(fps.get(threadId)); }
       this._sayNotRead(reads, history.length);   // row B-422c: the page says the history waits on the reader (the live buffer still shown) — which door, when again
       if (this.notLoaded || partial.unknown) noteHistoryMark('noteAwaiting', threadId); else noteHistoryMark('noteReadable', threadId);   // r1461 (2): the waiting mark by THIS conversation's id (the one its windows wait under) — a later read that loads it tells them
       if (!history.length) holes.length = 0;   // a hole is one among others that were read

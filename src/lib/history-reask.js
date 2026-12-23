@@ -10,6 +10,10 @@
 //   · only an answer that CARRIES the history resets the back-off: a reconnect's answer «not loaded» again does not.
 export const FLOOR_MS = 2000, CAP_MS = 10 * 60000, PROMPT_MS = 2000, RELOAD_FLIGHT_MS = 30000;
 
+/** B-1309 step A: a window drawn from a copy that STANDS STILL (its machine's file became another one and did not land here). It is loaded and
+ *  says no time; it asks quietly whether that is still so — never sooner than a minute, on the same back-off */
+export const COPY_STANDS = 'copy-stands', COPY_ASK_MS = 60000;
+
 /** the hub's next try on THIS page's clock: its delay (`retryIn`, counted from the hub's now) from the page's `now` — a page clock
  *  ahead or behind the hub's asks neither early nor late; else the hub's instant (`retryAt`); 0 = none said */
 export function retryAtOf(info, now) {

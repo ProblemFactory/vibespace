@@ -109,6 +109,7 @@ const ROWS = Object.freeze([
   stays('model-line', (m, b) => !!b.initData, "the stream's first record: never in the transcript", null),
   stays('result-line', (m, b) => plain(m, b) && (m.status === 'error' || m.status === 'interrupted'), "a turn's result («Error», «Interrupted», a late stop): never in the transcript", null),
   stays('auto-allow', says('bypass-auto-allow'), "VibeSpace's own record of an allow it wrote", null),
+  stays('copy-stands', says('copy-stands'), "VibeSpace's own line behind a copy that stands still (src/copy-stands.js): never in the transcript", 450),
   stays('cli-notice', says('per-turn-effort-off', 'instruction-size', 'attachments-missing'), 'no transcript was seen to hold the record', 1200),
   stays('queue-notice', notice('notice'), "the wrapper's own record of its queue", null),
   stays('queue-backstop', notice('queue-backstop'), "the wrapper's own record of its queue", 200),

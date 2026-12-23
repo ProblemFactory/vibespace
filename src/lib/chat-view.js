@@ -1,6 +1,7 @@
 import { isScopedRefusal } from './ws.js';   // 主开发 r11325 G2: the ONE test of a scoped refusal (re-exported below for the opening's waiter)
 import { workflowNameFromAck, shortWorkflowName } from '../workflow-name.js';
 import { quietOpenVerdict, teachVerdict, TAUGHT_KEY } from './artifact-auto-open.js'; // lane artifacts-auto-open-quiet: the doc's automatic open is quiet
+import { agentUpdateDoor, agentUpdateAction, isAgentOld } from './agent-update-door.js';   // B-bd27: «Update its agent…» on the row that says a machine's agent is too old
 import { copyText, escHtml, showToast, showConfirmDialog, collectDroppedFiles, showImageOverlay, fetchJson, showContextMenu, onOutsidePress, hostsHeldWords, pagesListHeldWords, uiScale, toLayoutPx } from './utils.js';
 import { installChatSeek } from './chat-view-seek.js';
 import { turnWaitStep, turnSeq } from '../desktop-switch.js'; // lane phone-take-photo r2/r3 (主开发 ①): the finished turn's mark, the same on every client, ended by the turn sequence (PURE)
@@ -30,6 +31,7 @@ const AT_NEED_WAIT_MS = 3000;
 const pressKeyOf = (row) => (!row ? null : row.dataset?.key ? 'k:' + row.dataset.key : 'm:' + (row.closest?.('[data-msg-id]')?.dataset?.msgId || '') + '|' + (row.textContent || ''));
 import { stampAt as when, num, span, stampSpan, clockOf, dateOf } from './page-time.js';
 import { reaskNext, retryAtOf, endsNotFound } from './history-reask.js';
+import { COPY_STANDS, COPY_ASK_MS } from './history-reask.js';   // B-1309 step A: a window drawn from a copy that stands still
 import { readerKindOf, readerFinal, readerAskWords, readerLineWords } from './reader-words.js'; // row B-422c (r3077): the reader's refusal in the words of the cause it has // row B-422c (r1461): the page's re-ask of a history «not loaded» — PURE // lane ui-language: the ONE formatter of a time / number a person reads
 import { valueWord } from './value-words.js'; // lane ui-language: the message details' stored values in words (the walk's chat-core-4)
 import { SignInCard } from './signin-card.js'; // lane door-signin-card: the humane sign-in card (chat / tour / Manage agents)
@@ -313,6 +315,8 @@ const ATTACH_ACK_FRESH_MS = 30000;   // B-a26e (r4875): an acknowledgement this 
 // THE ATTACH's ID, ONE RISING COUNT FOR THE WHOLE PAGE (r4686, the read of 4c2a64f15): two views of one session, or a window opened
 // again while its predecessor's attach is still in the hub's waits, never share or interleave ids; the hub keeps the newest
 let attachIdSeq = 0;
+/** a history window's own question to the hub (`history-ask`), by the view it is */
+const viewAsk = (spec) => ({ type: 'history-ask', sessionId: spec.sessionId, viewOnly: true, backend: spec.backend, backendSessionId: spec.backendSessionId, claudeSessionId: spec.claudeSessionId, cwd: spec.cwd, host: spec.host });
 // The fresh-height reservation's hold (see _reserveFreshHeights / _cvHoldIO): a
 // LIVE card keeps its override until it is 600 px off screen (inc-mudv05ja-n5rv);
 // a paging SLAB holds only its cards within half a viewport at release time,
@@ -1278,6 +1282,8 @@ class ChatView {
           // it), or a viewer never shows it (found by its pictures: test-helper-watch-chrome read the field on the page's socket and no
           // head line drawn)
           this.setHeadNote(headLineText(msg));
+        } else if (msg.type === 'history-copy-moved') {
+          this._hearCopyMoved(msg);   // B-1309 step A: a history window opened as one registers THIS handler — the one below is a live window's (and that window's still, once its session ended)
         } else if (msg.type === 'browser-trace-appended') {
           this._browserTrace?.onAppended(msg); // a stopped conversation reviewed while its resume acts: the key matches
         } else if (msg.type === 'browser-trace-status') {
@@ -1285,7 +1291,8 @@ class ChatView {
         }
       };
       this.ws.onGlobal(this._handler);
-      this._stateHandler = () => {};
+      this._stateHandler = (up) => { if (up) this._copyHere(); };   // B-1309 step A: a new socket — the hub's note of this window went with the old one
+      this.ws.onStateChange(this._stateHandler);
       this._startReadOnlyPolling();
       // Show Resume button for view-only history (skip subagent viewers)
       this._showResumeBar();
@@ -1661,9 +1668,11 @@ class ChatView {
         this._resumeLoadingSay(msg.resumeLoad ? { ...msg.resumeLoad, state: 'loading' } : { state: 'none' });   // r12881: a page opened while a resume loads draws the same line
         this._noteShownWord(msg);   // C2: does this hub read view-shown (and the page's state now)
         if (msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null });   // row B-422c: a re-attach whose history waits on the reader
-        else this._historyLoadedNow(msg);   // B-a60e (r2439 (2)): a rollout found absent ends in its final word
+        else { this._historyLoadedNow(msg); if (!this._readOnly) this._copyStands = msg.copyStands; else if (this._copyStands !== undefined && this._copyStands !== false) this._copyAskLater(); }   // B-a60e (r2439 (2)): a rollout found absent ends in its final word   // B-1309 step A: what THIS window has drawn is noted where it is drawn — an answer another window of the same id asked for passes here too, and this one's quiet ask goes on
       } else if (msg.type === 'history-ready' && msg.sessionId === sessionId) {
         this._onHistoryReady();   // r1243 item 2: the server loaded it — ask again now (once: a re-ask on its way is that ask)
+      } else if (msg.type === 'history-copy-moved') {
+        this._hearCopyMoved(msg);   // B-1309 step A: this window's session ended, and it shows its history now
       } else if (msg.type === 'history-let-go' && msg.sessionId === sessionId) {
         this._onHistoryLetGo(msg);   // C3 (r8894): the hub let go of this window's history (off screen on every page past the floor)
       } else if (msg.type === 'error' && msg.sessionId === sessionId) {
@@ -1782,9 +1791,9 @@ class ChatView {
       // the PARENT conversation's turn markers into the agent's minimap.
       const { backend, backendSessionId, cwd, host } = this._getSessionIds();
       if (backendSessionId) {
-        const askedWith = this._residentMark || null;   // E8 (b) (主开发 r12646 / r12649): the mark this ask goes out with — its answer is acted on only while the view still holds it
-        fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}&turnmap=1${host ? `&host=${encodeURIComponent(host)}` : ''}${askedWith ? `&rs=${encodeURIComponent(askedWith)}` : ''}`)   // a view's one turn-map ask carries its resident's mark
-          .then(r => r.json()).then(d => { if (askedWith !== (this._residentMark || null)) return; if (d && d.refused === 'resident-moved') { this._residentMoved(askedWith); return; } if (d.turns?.length && !d.notLoaded) this._chatMinimap.render(d.turns); }).catch(() => {});   // …no minimap drawn from another read: the view is drawn again from the read that stands   // row B-422c: never a minimap of a history the reader refused
+        const askedWith = this._residentMark || null, copies = this._copyRedraws || 0;   // E8 (b) (主开发 r12646 / r12649): the mark this ask goes out with — its answer is acted on only while the view still holds it (B-1309 step A: nor of a copy that moved since)
+        fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}&turnmap=1${host ? `&host=${encodeURIComponent(host)}` : ''}${this._ofAgent ? '&by=agent' : ''}${askedWith ? `&rs=${encodeURIComponent(askedWith)}` : ''}`)   // a view's one turn-map ask carries its resident's mark
+          .then(r => r.json()).then(d => { if (askedWith !== (this._residentMark || null) || copies !== (this._copyRedraws || 0)) return; if (d && d.refused === 'resident-moved') { this._residentMoved(askedWith); return; } if (d.turns?.length && !d.notLoaded) this._chatMinimap.render(d.turns); }).catch(() => {});   // …no minimap drawn from another read: the view is drawn again from the read that stands   // row B-422c: never a minimap of a history the reader refused
       }
     }
     // Huge (elided) session? Switch the minimap to whole-conversation view up
@@ -3147,6 +3156,7 @@ class ChatView {
     this.app.forkFromMessage({
       backend, backendSessionId, cwd, host, webuiName, webuiMode: 'chat',
       worktree: this._worktree ?? match?.worktree ?? undefined,
+      byAgent: this._ofAgent === true || undefined,   // B-1309 step A: whose page that message stands on — the fork's own history is asked there
     }, uuid);
   }
 
@@ -3461,6 +3471,7 @@ class ChatView {
       // 主开发 r10702 (c): the road's mark of the file its lines belong to (the start's, else the map's — E7 step two's law 1): the bar's
       // page asks carry it, so a search paged across a moved file is refused by name and started again in the present file
       fileMark: () => this._gapStartFile || this._gapMapFile || null,
+      byAgent: () => this._ofAgent === true,   // B-1309 step A: whose lines its hits are placed by
       // a REVEAL positions the viewport without any event the message list can
       // see — it must end the resume settle like a wheel does
       // the revealed card stays in the accessibility tree even when a settle
@@ -3583,9 +3594,10 @@ class ChatView {
       limit: String(limit),
     });
     if (host) query.set('host', host); // remote transcript: refresh local cache server-side
+    if (this._ofAgent) query.set('by', 'agent');   // B-1309 step A: whose page this window was drawn from (_ofAgent)
     if (withStatus) query.set('withStatus', '1');
     const totalAsked = this._total;
-    const askedWith = this._residentMark || null;   // E8 (b) (主开发 r12649): the mark this page goes out with — a refusal acts only while the view still holds it
+    const gen = this._windowGen, askedWith = this._residentMark || null;   // E8 (b) (主开发 r12649): the mark this page goes out with — a refusal acts only while the view still holds it
     if (askedWith) query.set('rs', askedWith);   // E8 (b) (主开发 r12487 (b)): a view's pages are read from the resident it drew — only a view the hub handed a mark sends one
     const res = await fetch(`/api/session-messages?${query.toString()}`);
     // An HTTP failure (500 on an unreadable transcript, a remote fetch that
@@ -3607,7 +3619,7 @@ class ChatView {
     if (data && data.refused === 'resident-moved') { this._residentMoved(askedWith); throw Object.assign(new Error(t('This history was read again while this window was open, so the window is drawn again from it.')), { code: 'resident-moved' }); }
     if (data && (this._residentMovedFor || this._residentRefused)) { this._residentMovedFor = null; this._residentRefused = null; }   // a page of the drawn resident came: a later move re-anchors again
     // B-437e: a card counted while this page was on its way is past the total it was cut at: that total never takes it back (the window would pass for the end)
-    if (applyTotal && typeof data.total === 'number') this._total = this._total > totalAsked ? Math.max(this._total, data.total) : data.total; // (a tail fetch applies its own once its slab is the view — r4)
+    if (applyTotal && gen === this._windowGen && typeof data.total === 'number') this._total = this._total > totalAsked ? Math.max(this._total, data.total) : data.total; // of the list its places were counted in (B-1309 step A: one drawn anew meanwhile has its own) (a tail fetch applies its own once its slab is the view — r4)
     return data;
   }
 
@@ -3619,7 +3631,7 @@ class ChatView {
   // message list — an in-flow row would be picked up by _withViewportAnchor /
   // _trimTop / the ':scope > .chat-msg' insert reference and would shift the
   // very scroll position those paths exist to preserve.
-  _showHistoryStatus(text, { spinner = false, retry = null, retryLabel = null, kind = 'info', autoHideMs = 0, final = false, about = null } = {}) {   // `about`: whose row it is, for _noHole, which takes it down · E7 step two (主开发 r9479 (3)): `retryLabel` — a row's press that is not a Retry (Open again)
+  _showHistoryStatus(text, { spinner = false, retry = null, retryLabel = null, kind = 'info', autoHideMs = 0, final = false, about = null, code = null } = {}) {   // `about`: whose row it is, for _noHole, which takes it down · E7 step two (主开发 r9479 (3)): `retryLabel` — a row's press that is not a Retry (Open again)
     if (this._disposed || !this._container) return;
     // E7 step two's follow (主开发 r9822 (d)) + r10016 MUST B: a row that STOPS the road for good (a cause final for this file, a file
     // that moved) is never ended by a PASSING status while the road stays stopped — standing, or waiting under a passing error: info and
@@ -3628,7 +3640,7 @@ class ChatView {
     const standing = !!this._historyFinalRow && (this._historyFinalWaits || !!(this._historyStatus && this._historyStatus.isConnected));
     if (standing && !final && kind !== 'error') return;
     const passing = standing && !final && kind === 'error' && autoHideMs > 0;
-    if (final) this._historyFinalRow = { text, opts: { spinner, retry, retryLabel, kind, autoHideMs, final } };
+    if (final) this._historyFinalRow = { text, opts: { spinner, retry, retryLabel, kind, autoHideMs, final, code } };
     else if (!passing) this._historyFinalRow = null;
     this._historyFinalWaits = passing;
     this._historyFinal = !!final;
@@ -3666,6 +3678,8 @@ class ChatView {
       link.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); link.onclick(); } };
       pill.appendChild(link);
     }
+    // the cause is that machine's old agent: the way to its update, beside the words (主开发 r16778 (5)); under them where the row is narrow
+    if (isAgentOld(code)) { pill.style.flexWrap = 'wrap'; pill.appendChild(agentUpdateDoor(this._getSessionIds().host || null, { cls: 'chat-history-trynow agent-update-door', app: this.app })); }
     el.appendChild(pill);
     this._seatHistoryStatus();   // E1 (r7885 / r7942): below a «not loaded» line standing at the list's top, never over its words
     this._container.classList.toggle('chat-history-row-on', !!retry);   // 主开发 r8035: while a RETRY row shows, the position pill behind it is not drawn
@@ -4057,6 +4071,7 @@ class ChatView {
   _autoPagingBlocked() {
     if (this._disposed) return 'disposed';
     if (this._suspended) return 'suspended';                                   // desktop-hidden: geometry is meaningless
+    if (this._copyStands === null) return 'copy-moved';                        // B-1309 step A: its places are the old list's until the redraw this window owes (_onCopyMoved)
     if (Date.now() < (this._resumeSettleUntil || 0)) return 'resume-settle';   // just un-hidden: still re-measuring
     if (this._pinned) return 'pinned';                                         // at the LIVE tail by definition — real upward intent unpins first
     if (Date.now() - (this._lastStructuralAt || 0) < 1500) return 'settling';  // our own mutation is still moving scrollTop
@@ -4068,7 +4083,7 @@ class ChatView {
 
   async _extendTop(count = 50, { index = false } = {}) {
     if (this._suspended) return; // hidden-desktop window: no paging (inc-mtd1d0ft)
-    if (this._loading || this._windowStart <= 0) return;
+    if (this._loading || this._windowStart <= 0 || this._copyStands === null) return;   // …null: the hub said its copy is another one, and the redraw is not home (_onCopyMoved)
     // E7 STEP ONE (主开发 r9141): a view on the «history-at» road never pages OLDER by index — its older page names the window's first
     // card by id (then by line) through the seek sentinel's loader; `index` = the one ask the hub sent back to the index road
     if (!index && this._historyAtOn() && !this._teleported) { const s = this._installSeekSentinel(); return this._loadEarlierGap(s, null, { via: 'history-at' }); }
@@ -4443,6 +4458,7 @@ class ChatView {
     if (!backendSessionId) return null;
     const q = new URLSearchParams({ backend: backend || 'claude', backendSessionId, cwd: cwd || '' });
     if (host) q.set('host', host);
+    if (this._ofAgent) q.set('by', 'agent');   // B-1309 step A: its lines are the ones that machine's agent counts
     return q.toString();
   }
   /** E1 (主开发 r8097 (A)): the page's hub session id on every ask whose CEILING is the stamp — the probe, the «info» ask and every
@@ -4500,8 +4516,10 @@ class ChatView {
     const now = Date.now();
     if (this._readerRestartingSaidAt && now - this._readerRestartingSaidAt < 5000) return;
     this._readerRestartingSaidAt = now;
-    showToast(this._readerAskWords(info, now));
+    showToast(this._readerAskWords(info, now), this._readerDoor(info));
   }
+  /** …where that machine's agent is too old to read it, with the way to its update (B-1309 step A) */
+  _readerDoor(info) { return isAgentOld(readerKindOf(info)) ? { action: agentUpdateAction(this._getSessionIds().host || null, { app: this.app }) } : undefined; }
   /** r3077: the words of the cause the refusal HAS (src/lib/reader-words.js) — the storage's and a gone reader's with their next try (a gone
    *  reader's listing promises no time: none said) */
   _readerAskWords(info, now = Date.now()) {
@@ -4728,6 +4746,7 @@ class ChatView {
 
   _sayHistoryNotLoaded(code, { info = null } = {}) {   // (a caller's `again` — a reset that removed the line — needs nothing now: the line's place decides)
     if (!code) return;
+    if (code === COPY_STANDS) { this._copyAskLater(); return; }   // B-1309 step A: nothing waits here, so nothing is said — asked again later, whatever an older refusal said of when
     if (code === 'not_shown') {   // STAGE B (r7043): the hub kept the history back for a window not on screen — no line, no re-ask while hidden
       this._historyNotShown = true;
       if (this._historyShowAsked) {
@@ -4761,6 +4780,7 @@ class ChatView {
     if (info && info.notKnownYet && !info.storageHung) words = info.notKnownYet === 'folder' ? t('A folder of its saved history cannot be read.') : t('Its saved history is not known yet — it fills in here by itself.');   // r2873 (d): a folder that can never be listed is said, never promised for ever   // B-a60e (主开发 r2439 (3)): the rollout index has not found it YET — one more cause at this door, its own words; r2743: the storage's cause FIRST when both hold (the table says it, with its time)
     else words = readerLineWords(info, this._clockOf(at));   // r3077: in the words of the cause it has; the page asks again by itself
     this._historyTryOut = false; this._historyLineSay(words, { press: true });   // the line stands: only its words change (no row added, none moved) — r8031: with its press
+    if (isAgentOld(readerKindOf(info))) this._historyNotLoadedEl?.querySelector('.chat-system')?.append(' ', agentUpdateDoor(this._getSessionIds().host || null, { cls: 'chat-history-trynow agent-update-door', app: this.app }));
     // 主开发 r8097 (L1) + r8396: ONE LINE, ONE PRESS — while this line stands with its «Try now» it alone speaks: no retry row under it,
     // no «No earlier messages» (_noEarlier), nothing probed for it; the history that loads probes as every load does (loadHistory)
   }
@@ -4816,7 +4836,7 @@ class ChatView {
   /** STAGE B — THE SHOW's ASKS: a window kept back «not shown» asks its one shown attach; one whose re-ask a hidden stop ended (any other
    *  cause, kept — r8044) asks ONCE, AT ONCE (r8028 (2)) */
   _showAsks() {
-    if (this._historyNotShown) { this._askOwedAtShow = false; this._showHistoryNow(); }
+    if (this._historyNotShown && !this._readOnly) { this._askOwedAtShow = false; this._showHistoryNow(); }   // one whose session ended meanwhile has no shown attach any more: its owed ask goes
     else if (this._askOwedAtShow) this._askOwedNow();
   }
   /** r8028 (2): a re-ask the window ended while hidden (any cause, the cause KEPT — r8044): its show asks ONCE, AT ONCE, its line true */
@@ -4837,8 +4857,53 @@ class ChatView {
     if (ended) { const el = this._historyNotLoadedEl, inner = el && el.isConnected ? el.querySelector('.chat-system') : null; if (inner) inner.textContent = t('Its saved history was not found.'); else this._renderers.appendSystem(t('Its saved history was not found.')); this._historyNotLoadedEl = null; return; }
     try { this._historyNotLoadedEl?.remove(); } catch { } this._historyNotLoadedEl = null;
   }
+  /** B-1309 step A: this history window was drawn from a copy that STANDS STILL (`copyStands` of its answer; the line is a card of the
+   *  history itself) — it asks quietly, at the back-off, whether that is still so; nothing is said of when */
+  _noteCopyStands(msg) {
+    this._copyStands = !!(msg && msg.copyStands === true); this._ofCopyAlone = true;
+    if (this._copyStands) this._copyAskLater();
+  }
+  /** …a window made with its conversation draws its history from the page's own answer, and no «attached» ever tells it the word: it is noted here,
+   *  and said to the hub — whose list of what its windows have drawn knows nothing of it — or, its session ended by now, what that end says.
+   *  A FORK draws its parent's history and is another conversation: it notes the word and says nothing while it runs. So does a window the
+   *  machine's agent drew past a copy of another file (`_ofAgent`, session-lifecycle: the answer's `byAgent`): no copy here is what it was drawn
+   *  from, so none that lands or is let go takes anything from it — every ask of its history says whose it is, until its list is replaced */
+  _pageCopyStands(stands, { fork = false } = {}) {
+    if (this._disposed) return;
+    this._copyStands = stands;
+    if (!this._readOnly) { if (!fork && !this._ofAgent) this.ws.send({ type: 'history-ask', sessionId: this.sessionId, here: true, copyStands: stands }); return; }
+    if (stands) this._copyAskLater();
+    this._copyHere();
+  }
+  _nextAskId() { return ++attachIdSeq; }   // a history window's own ask, by the page's one rising count (its opener makes the first in its place). Not `attachId`: of two windows of one id the hub answers both
+  _copyAskLater() { this._reaskEvent({ type: 'not-loaded', code: COPY_STANDS, info: { retryIn: COPY_ASK_MS } }); }
+  /** THIS WINDOW IS HERE, and what it has drawn: said on a new socket, and as a live window's session ends (its answers said how its copy stood) —
+   *  the hub keeps the windows to tell by socket. No answer comes: where the copy is another one by now it says so (`history-copy-moved`) */
+  _copyHere() {
+    const spec = !this._disposed && typeof this._copyStands === 'boolean' ? this._viewSpecNow() : null;
+    if (spec) this.ws.send({ ...viewAsk(spec), here: true, copyStands: this._copyStands });   // one that names no machine too: its history may be another machine's copy
+  }
+  /** the hub names the window by the view it asks for NOW (one whose session ended goes on under its view's id) and its machine. A window drawn
+   *  while its conversation ran holds what no copy does: a copy that begins to stand still, or goes on standing (`stands`), takes nothing from it */
+  _hearCopyMoved(msg) {
+    const v = this._readOnly ? this._viewSpecNow() : null;
+    if (msg.stands === true && typeof this._copyStands === 'boolean' && !this._ofCopyAlone) return;
+    if (v && v.sessionId === msg.sessionId && (v.host || '') === (msg.host || '')) this._onCopyMoved();
+  }
+  /** …the hub says that changed (`history-copy-moved`), whichever window's look saw it: this one is drawn again from the copy as it is now;
+   *  a window not on screen does it at its show */
+  _onCopyMoved() {
+    if (!this._readOnly || this._disposed) return;
+    this._placesVoid(); this._copyRedraws = (this._copyRedraws || 0) + 1;   // from the word on, not from the redraw's answer (主开发 r16633 (C2)): the page or the lines that are out may be the very look that landed the file, and would bring the new one's cards at the old one's places
+    this._copyStands = null;   // it may have changed twice while this window was hidden: its next ask is the one that reads, never «is it still so»
+    this._copyAskLater();
+    if (this._suspended) { this._askOwedAtShow = true; this._reaskEvent({ type: 'hidden' }); } else this._onHistoryReady();
+  }
   /** the server says the history is readable (`history-ready`: the push, or the cheap ask's reply) */
-  _onHistoryReady() { this._reaskEvent({ type: 'ready' }); }
+  _onHistoryReady() {
+    if (this._reask && this._reask.code === COPY_STANDS && this._readOnly) { this._reopenForce = true; this._copyMoved = true; this._showHistoryStatus(t('This history was read again while this window was open, so the window is drawn again from it.'), { kind: 'info', autoHideMs: 6000 }); }
+    this._reaskEvent({ type: 'ready' });
+  }
   /** C3 OF STAGE C (主开发 r8894): THE HUB LET GO OF THIS WINDOW's HISTORY (on no page of any client for the whole floor; its act drew
    *  it from the output ring as not loaded, under a new epoch). What this view drew stands on that dead epoch, so it re-attaches by its
    *  own road, the reorder heal's (_reorderStale): the watermark poisoned, no seq asked — hidden, the hub answers from the ring
@@ -4884,9 +4949,10 @@ class ChatView {
     const spec = this._viewSpecNow();
     if (this._readOnly && !spec) return;
     const ask = spec
-      ? { type: 'history-ask', sessionId: spec.sessionId, viewOnly: true, backend: spec.backend, backendSessionId: spec.backendSessionId, claudeSessionId: spec.claudeSessionId, cwd: spec.cwd, host: spec.host }
+      ? viewAsk(spec)
       : { type: 'history-ask', sessionId: this.sessionId };
     const sid = ask.sessionId, code = () => this._reask?.code;
+    if (spec && code() === COPY_STANDS && this._copyStands !== null) ask.copyStands = this._copyStands === true;   // what this window has drawn: the hub answers whether it is still so
     if (spec) this._listenHistoryReady();
     try { this._historyAskCancel?.(); } catch { }
     this._historyAskCancel = this.ws.request(ask, (msg) => {
@@ -4905,11 +4971,12 @@ class ChatView {
     if (!this._readOnly) { this._reattach(false); return; }
     const spec = this._viewSpecNow();
     if (!spec || !this.ws?.request) return;
-    const sid = spec.sessionId, code = () => this._reask?.code;
+    const sid = spec.sessionId, code = () => this._reask?.code, askId = this._nextAskId(), later = () => (code() === COPY_STANDS ? { retryIn: COPY_ASK_MS } : null);   // B-1309 step A: a copy that stands still is asked about at its own pace, also where the draw failed
     try { this._historyReloadCancel?.(); } catch { }
-    this._historyReloadCancel = this.ws.request(Object.assign({}, spec, pageSeen(this._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {   // E4 line 6 (r9600, law a): the word at this send
+    this._historyReloadCancel = this.ws.request(Object.assign({}, spec, { askId }, pageSeen(this._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {   // E4 line 6 (r9600, law a): the word at this send
       if (msg.sessionId !== sid) return;   // its OWN answer only (one socket, every window)
-      if (msg.type === 'error') { this._reaskEvent({ type: 'not-loaded', code: code(), info: null }); return true; }
+      if (msg.askId != null && msg.askId !== askId) return;   // …and of THIS ask: an earlier one's answer, read before what this one asks about, or another window's of the same id (B-1309 step A)
+      if (msg.type === 'error') { this._reaskEvent({ type: 'not-loaded', code: code(), info: later() }); return true; }
       if (this._disposed) return true;
       if (msg.type !== 'attached') return false;
       // E8 (b), r12651 b3: the mark of the read this slab is drawn from is noted ONLY where the slab was replaced (_reloadViewSlab; an
@@ -4921,15 +4988,23 @@ class ChatView {
       if (replaced || !msg.historyNotLoaded) this._residentMovedFor = null;
       this._reopenForce = false;   // r10016 R5: one press, one forced redraw
       if (msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { again: true, info: msg.historyNotLoadedInfo || null });
-      else this._historyLoadedNow(msg);   // B-a60e (r2439 (2))
+      else { this._historyLoadedNow(msg); this._noteCopyStands(msg); }   // B-a60e (r2439 (2))
       return true;
-    }, { isAlive: () => !this._disposed, timeoutMs: 20000, onTimeout: () => this._reaskEvent({ type: 'not-loaded', code: code(), info: null }), resend: true });
+    }, { isAlive: () => !this._disposed, timeoutMs: 20000, onTimeout: () => this._reaskEvent({ type: 'not-loaded', code: code(), info: later() }), resend: true });
+  }
+  /** a page or a jump still out was asked by places that count another list now: its answer is dropped */
+  _placesVoid() { this._windowGen = (this._windowGen || 0) + 1; this._residentGen = (this._residentGen || 0) + 1; }
+  /** the slab a reload replaces goes, and with it every place in it; where the window is drawn from ANOTHER file now (B-1309 step A) nothing of
+   *  the old one's lines, start or map stays */
+  _slabGoes(moved = false) {
+    this._placesVoid(); this._ofAgent = false;
+    if (moved) { this._copyMoved = false; this._forgetCopy?.(); }
   }
   /** a view-only window's re-asked slab REPLACES the one it drew (never added under it) — unless it is still the copy drawn: «not
    *  loaded» again over the same total, or the tail it holds already (where a person paged or jumped to stays as it is) */
   _reloadViewSlab(msg) {
     const ms = msg.messages, cur = this._messages || [], off = cur.length - ms.length, total = msg.totalCount || ms.length;
-    const force = this._reopenForce === true; this._reopenForce = false;
+    const moved = this._copyMoved === true, force = this._reopenForce === true || moved; this._reopenForce = false;
     if (msg.historyNotLoaded && this._total === total) return false;   // 主开发 r10339 (6): the press too (row B-422c: never a view replaced by a shorter one)
     if (!force) {   // 主开发 r10016 R5: the row's press redraws even the slab drawn
     if (off >= 0 && this._total === total && ms.every((m, i) => cur[off + i]?.id === m?.id)) return false;
@@ -4937,6 +5012,7 @@ class ChatView {
     // the RESET's road (_fullViewReset): every row it drew goes — a record drawn as a system row too (a peer message, a hook note, a
     // compaction notice) — and the page's own lines are said again after the slab (the «not loaded» one by the caller)
     this._messageList.querySelectorAll('.chat-msg, .chat-msg-system').forEach(el => el.remove());
+    this._slabGoes(moved);
     this._gapRedraws = (this._gapRedraws || 0) + 1; this._resetGapAfterJump(); if (this._historyAt === true) this._forgetResident?.(); this._elements.clear(); this._renderedMsgIds.clear(); this._messages = []; this._newMsgCount = 0;   // r10016: counted; R3 the forget behind the switch
     this._noteResidentMark(msg);   // E8 (b), r12651 b3: the slab IS replaced — its read's mark, noted before the draw (the draw's minimap ask carries it)
     this.loadHistory(ms, msg.totalCount, false, { chatStatus: msg.chatStatus });
@@ -5077,7 +5153,7 @@ class ChatView {
   // Load messages at the bottom (when scrolling back down after trimming)
   async _extendBottom(count = 50) {
     if (this._suspended) return; // hidden-desktop window: no paging (inc-mtd1d0ft)
-    if (this._loading || this._windowEnd >= this._total) return;
+    if (this._loading || this._windowEnd >= this._total || this._copyStands === null) return;
     this._loading = true;
     const endLoad = this._beginHistoryLoad(t('Loading messages…'));
     try {
@@ -5565,13 +5641,15 @@ class ChatView {
     if (lineStands) return;
     // E1 (主开发 r7068 / r7081): «No earlier messages» only where the START IS KNOWN — a probe that failed knows nothing: the retry
     // row with its cause (a code word's own sentence), and Retry probes again
-    if (this._gapProbeFailed) { this._showHistoryStatus(this._probeFailedWords(this._gapProbeFailed.code), { kind: 'error', retry: () => { this._gapProbeFailed = null; this._noEarlierSaid = false; this._initGapMinimap({ press: true }); } }); return; }
+    if (this._gapProbeFailed) { this._showHistoryStatus(this._probeFailedWords(this._gapProbeFailed.code), { kind: 'error', code: this._gapProbeFailed.code, retry: () => { this._gapProbeFailed = null; this._noEarlierSaid = false; this._initGapMinimap({ press: true }); } }); return; }
     this._showHistoryStatus(t('No earlier messages'), { kind: 'info', autoHideMs: 2500 });
   }
 
   /** The window's first history page is on its way (a resumed chat's creator, session-lifecycle): nothing is known
    *  about what lies above it yet, so «No earlier messages» waits. */
-  noteHistoryInFlight(on) { this._historyInFlight = !!on; }
+  noteHistoryInFlight(on) { this._historyInFlight = !!on; if (on) this._firstAskAt = this._gapRedraws || 0; }
+  /** the first page of a window made with its conversation came from the machine's agent, and an attach drew the hub's own list meanwhile: that page is another list's (B-1309 step A) */
+  _firstPageLate(data) { return data.byAgent === true && (this._firstAskAt || 0) !== (this._gapRedraws || 0); }
 
   // Jump to a specific message index: replace window entirely. `land` (lane needs-card-tail — the needs cards' landing):
   // called with the target element in place of the default landing (its own element, a card inside it, landed whole);
@@ -8252,23 +8330,31 @@ class ChatView {
     // runs — only a harness that CAN review produces one (caps, never an id).
     const { backend } = this._getSessionIds();
     if (!backendFeatureCaps(backend).review) return;
+    let read = Date.now();
     const tick = async () => {
       if (this._disposed) return;
       // Hidden tab: 2s polling of a read-only view is pure waste — heartbeat
       // at 30s and catch up when visible again (sidebar poll pattern).
       if (document.hidden) { this._readOnlyPollTimer = setTimeout(tick, 30000); return; }
+      // B-1309 step A (主开发 r16778 (2)): from the hub's word that the copy is another one to the redraw's answer, the end this window holds is the old list's: nothing is asked by it
+      if (this._copyStands === null) { this._readOnlyPollTimer = setTimeout(tick, 2000); return; }
+      // …(主开发 r16633 (C3)): a copy that stands still does not grow, and each ask reads its whole history on the hub: as seldom as the quiet ask
+      if (this._copyStands === true && Date.now() - read < COPY_ASK_MS) { this._readOnlyPollTimer = setTimeout(tick, 2000); return; }
+      read = Date.now();
       try {
-        const nextOffset = this._windowEnd || 0;
+        const nextOffset = this._windowEnd || 0, gen = this._windowGen;
         const page = await this._fetchMessagePage(nextOffset, 200, { withStatus: true, quietRefusal: true });   // row B-422c: a refused history throws — nothing applied
         const msgs = page.messages || [];
-        if (page.chatStatus) this.applyStatus(page.chatStatus);
-        if (page.taskState) this._applyTaskState(page.taskState);
-        if (msgs.length) {
-          this._loadingHistory = true;
-          for (const msg of msgs) this._onCreateMessage(msg);
-          this._loadingHistory = false;
-          this._windowEnd = Math.min(this._total || (nextOffset + msgs.length), nextOffset + msgs.length);
-          if (this._pinned) this._scrollToBottom();
+        if (this._windowGen === gen) {   // …else it was drawn anew meanwhile and its places are another list's: the reply is nobody's, the next tick asks by the new ones
+          if (page.chatStatus) this.applyStatus(page.chatStatus);
+          if (page.taskState) this._applyTaskState(page.taskState);
+          if (msgs.length) {
+            this._loadingHistory = true;
+            for (const msg of msgs) this._onCreateMessage(msg);
+            this._loadingHistory = false;
+            this._windowEnd = Math.min(this._total || (nextOffset + msgs.length), nextOffset + msgs.length);
+            if (this._pinned) this._scrollToBottom();
+          }
         }
       } catch {}
       if (this._disposed) return;
@@ -8481,7 +8567,7 @@ class ChatView {
   _reattach(keepDisabled = false) {
     // Read-only windows (view-history, terminated, rescued) have nothing to
     // re-attach — a bare attach of a view-/dead id just errors (2.219.0 audit)
-    if (this._readOnly) return;
+    if (this._readOnly) { this._copyHere?.(); return; }
     if (this._attachHold) { try { this.app?._reconnectQueue?.cancel(this); } catch { } this._attachHold.cycleAt = Date.now(); this._attachHoldWords(); }   // r5118: the NEW ask — an acknowledgement before it is the dropped socket's, never this ask's · B-a26e: a new cycle (a reconnect) asks now; the hold's line — and its 15-minute clock, which runs from the hold's start (r4708: a flapping hub never re-arms it) — stays until an attach lands
     // Keep input disabled until server confirms re-attach — prevents
     // sending messages before the WS is registered in session.clients
@@ -8903,6 +8989,8 @@ class ChatView {
     this._resetOverflow = false;
     this._messageList.querySelectorAll('.chat-msg, .chat-msg-system').forEach(el => el.remove());
     this._gapRedraws = (this._gapRedraws || 0) + 1;   // 主开发 r10016 (a): a redraw counted — a reply asked before it writes nothing
+    if (this._ofAgent) this._residentGen = (this._residentGen || 0) + 1;   // B-1309 step A: a jump that is out was asked by the places of the slab before, another list's: it is dropped, and any other lands as ever
+    this._ofAgent = false;   // …and this slab is the hub's
     this._resetGapAfterJump();
     if (this._historyAt === true) this._forgetResident?.();   // E7 step two's follow (r9822 MUST TWO): a start belongs to the window it was learned for; r10016 R3: behind the switch (off, the release)
     this._elements.clear();
@@ -9298,6 +9386,8 @@ class ChatView {
     if (this._chatInput) this._chatInput.setReadOnly();
     this._showResumeBar();
     for (const m of this._messages || []) this._queueEnded?.(m);   // B-f3d9 U2b (r10243 (1)): the session ended — a bubble still «Queued» was never delivered
+    if (this._copyStands) this._copyAskLater();   // B-1309 step A: a history window from now on, drawn from a copy that stands still
+    this._copyHere?.();
     this._refreshQueueChips?.();   // unit 3 (r4682 M2): a «not delivered» chip now teaches the road (resume, then …) and offers no act
   }
 
@@ -9423,6 +9513,7 @@ class ChatView {
       if (msg.messages?.length) this.loadHistory(msg.messages, msg.totalCount, false, { chatStatus: msg.chatStatus });
       else if (!msg.historyNotLoaded) this._renderers.appendSystem(t("No messages in this session's transcript yet."));
       if (msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null });   // row B-422c: never «no messages» for a history the reader refused
+      else this._noteCopyStands(msg);
       this._renderers.appendSystem(t('The session is no longer running — showing saved history.')); this._rescueNoteSaid = true;   // row B-422c: said again when a re-ask replaces the slab
       this._setReadOnly();
     };

@@ -40,7 +40,7 @@ function census(ws) {
   for (const [s, files] of ws) {
     if (!MN.inNet(s)) continue;
     const r = MN.needOf(s);
-    if (r) { const e = rows.get(r.id); e.sentences.push(s); for (const f of files) e.files.add((r.door.via && r.door.via[f]) || f); continue; }
+    if (r) { const e = rows.get(r.id); e.sentences.push(s); for (const f of files) for (const g of [].concat((r.door.via && r.door.via[f]) || f)) e.files.add(g); continue; }
     const n = MN.notNeedOf(s);
     if (n) { non.push({ s, why: n.why }); continue; }
     // THE ONE RUNNER's rule (scripts/test-needs-doors.mjs — a sentence goes to the FIRST table that claims it, machine then ui):

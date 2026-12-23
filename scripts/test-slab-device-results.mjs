@@ -131,7 +131,7 @@ await leg('§1', async () => {
     `an agent that does not name the word is asked as today (no results, no wait): its slab, the far call «running…» — the older agent's road (${older.far && older.far.status})`, older);
   const red = await ask(loadAt(TS_PATH, anchored(TS_SRC, 'if (capParams && caps.includes(capParams.cap)) {', 'if (capParams) {', 'the word not asked')), CAPS.filter((x) => x !== 'gap-results'));
   ok(red.asked.length === 1 && red.asked[0].results === 1, 'RED CONTROL — the word not asked: an older agent is asked for results its capabilities do not name', red.asked);
-  ok(TS_SRC.includes('      if (capParams && caps.includes(capParams.cap)) { params = { ...(params || {}), ...capParams.params }; named = true; }') && TS_SRC.includes("results ? { cap: 'gap-results', params: { results: 1, waitMs: deviceWaitOf(rangeWaitMs) }, late: 'range-not-ready' } : null);")
+  ok(TS_SRC.includes('      if (capParams && caps.includes(capParams.cap)) { params = { ...(params || {}), ...capParams.params }; named = true; }') && TS_SRC.includes("results ? { cap: 'gap-results', params: { results: 1, waitMs: deviceWaitOf(rangeWaitMs) }, late: 'range-not-ready' } : null });")
     && /capabilities: \[[^\]]*'gap-results'/.test(AG_SRC) && AG_SRC.includes("else if (m === 'gapSlab') result = await svc.gapSlabHere(ref, msg.params || {});"),
     'THE CAPABILITY GATE: the hub adds `results` to its slab ask only where the agent\'s hello-ack names gap-results; the agent answers its slab by the shared module (gapSlabHere)');
 });

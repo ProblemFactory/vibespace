@@ -2,10 +2,11 @@ import { t } from './i18n.js';
 import { toLayoutPx, zoomOf } from './utils.js';   // THE ZOOM UNITS' ONE DOOR (主开发 r5808): a rect length → an element's layout px
 import { clockOf } from './page-time.js';   // row B-422c: the page's own clock (its language, its zone)
 import { retryAtOf } from './history-reask.js';
-import { readerAskWords } from './reader-words.js';   // row B-422c (r3077): the refusal in the words of the cause it has   // row B-422c: the hub's next try counted on this page's clock
+import { readerAskWords, readerKindOf } from './reader-words.js';   // row B-422c (r3077): the refusal in the words of the cause it has   // row B-422c: the hub's next try counted on this page's clock
 import { metric } from './telemetry-client.js';
 import { enterSubmits } from './chat-enter-keys.js';
 import { placeId } from '../history-seam.js';   // PURE: a card's name with its own file line
+import { agentUpdateDoor, isAgentOld } from './agent-update-door.js';   // B-bd27: «Update its agent…» where a machine's agent is too old to search
 import { searchFailedWords, cardNames, heldRoad, askIdsOf } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
 
 // ── E5 unit 1, commit 2 (lane bl-chat-c; 主开发 r9257 / r9267, the ten lines §2 / §8): THE PAGE's ONE SEARCH — every conversation through
@@ -148,7 +149,7 @@ class ChatSearch {
    * @param {(hit: {line: number, id?: string, ts?: number}) => Promise<Element|null>} callbacks.jumpToFileMatch - E5: a hit past what the hub holds, by line
    * @param {() => string|null} callbacks.jumpMissOf - r9484 MUST 2: why the last jump drew no card ('read' | 'empty'), when the view knows
    */
-  constructor(messageList, { getSessionIds, getSessionId, jumpToIndex, getWindowBounds, jumpToFileMatch, jumpMissOf, onNav, onReveal, fileMark, historyAtOpen, askCardLines, actedSince, beginJumpLoad }) {
+  constructor(messageList, { getSessionIds, getSessionId, jumpToIndex, getWindowBounds, jumpToFileMatch, jumpMissOf, onNav, onReveal, fileMark, byAgent, historyAtOpen, askCardLines, actedSince, beginJumpLoad }) {
     this._actedSince = actedSince || null;       // 主开发 r11739 M1 / r11745: did the PERSON act on the view after a moment (chat-view _navigatedSince)
     this._beginJumpLoad = beginJumpLoad || null; // M2: the jump's own load row, its existing words → its end
     this._historyAtOpen = historyAtOpen || null;   // E7 step four unit C: is this view's road by line open (its attach's historyAt)
@@ -160,6 +161,7 @@ class ChatSearch {
     this._getWindowBounds = getWindowBounds;
     this._jumpToFileMatch = jumpToFileMatch || null;
     this._jumpMissOf = jumpMissOf || null;
+    this._byAgent = byAgent || null;     // B-1309 step A: was the window drawn by its machine's agent, past a copy of another file
     this._fileMark = fileMark || null;   // 主开发 r10702 (c): the view's road's mark of the file its lines belong to (law 1), or null
     // A reveal SCROLLS the list from outside its own event listeners — the
     // owner needs to know a reader positioned the view (desktop-resume re-tail).
@@ -299,6 +301,7 @@ class ChatSearch {
     // window's own conversation (the hub joins the cards it holds: their place in its list, its own notices and peer cards)
     const base = new URLSearchParams({ backend: backend || 'claude', backendSessionId, cwd: cwd || '' });
     if (host) base.set('host', host);
+    if (typeof this._byAgent === 'function' && this._byAgent()) base.set('by', 'agent');
     const sid = typeof this._getSessionId === 'function' ? this._getSessionId() : null;
     if (sid) base.set('sid', String(sid));
     base.set('search', q);
@@ -320,7 +323,11 @@ class ChatSearch {
           const res = await fetch(`/api/session-history-gap?${base.toString()}${before != null ? `&before=${before}` : ''}${S.file ? `&file=${encodeURIComponent(S.file)}` : ''}`, { signal: ac.signal });
           let body = null;
           try { body = await res.json(); } catch { body = null; }
-          if (!res.ok) failed = (body && typeof body.code === 'string' && body.code) || 'unknown'; else data = body;   // E1: a refusal is said, never «No results»
+          if (res.ok) data = body;
+          else {   // E1: a refusal is said, never «No results» — the transcript reader's in its own words, where it names its cause (B-574d: a machine that cannot unpack the record; the storage, a busy reader) and nothing is found yet
+            failed = (body && typeof body.code === 'string' && body.code) || 'unknown';
+            if (before == null && !this._serverSearchResults.length && readerKindOf(body)) data = { ...body, notLoaded: failed };
+          }
         } catch (e) {
           if (e?.name === 'AbortError') return;
           failed = 'unknown';   // E1: a read that broke is not «No results»
@@ -339,8 +346,9 @@ class ChatSearch {
         // row B-422c: a history the transcript reader refused cannot be searched — said, never «No results»
         if (data && data.notLoaded) {   // r1243 item 1: in the words of the door that refused
           const when = clockOf(retryAtOf(data, Date.now()) || Date.now(), { seconds: true });   // the hub's next try on this page's clock (its delay)
-          S.going = false;
+          S.going = false; S.failed = failed || data.notLoaded;   // …by a refusal, or by a page that says it: Enter asks again
           this._searchStatus.textContent = readerAskWords(data, when);   // the storage's, a gone reader's (r1461 (1): no «moment»), a busy or restarting reader's, else no cause named
+          if (isAgentOld(readerKindOf(data))) this._searchStatus.append(' ', agentUpdateDoor(host || null, { cls: 'chat-history-trynow agent-update-door' }));   // …that machine's old agent: the way to its update
           return;
         }
         if (!failed && data && data.superseded) failed = 'superseded';   // another search of this conversation (another window) took its place at the hub
@@ -393,6 +401,7 @@ class ChatSearch {
     // E5: «N found for «words» — searching older…» while older pages are asked; then what it covered, what it could not read, the old way
     const ns = Array.isArray(S.pending) && S.pending.length ? (S.notSearched || []).concat(S.pending) : S.notSearched;   // r9484 MUST 1: a page asked again says its spans meanwhile
     this._searchStatus.textContent = searchStatusWords({ n, idx, q: this._searchWords || this._searchQuery || '', going: !!(this._searching && S.going), notSearched: ns, oldRoad: S.oldRoad, failed: S.failed, stalled: !!S.stalled && !S.going, miss: this._landMiss || null, searched: S.walked !== false, moved: !!S.moved });
+    if (!(this._searching && S.going) && isAgentOld(S.failed)) this._searchStatus.append(' ', agentUpdateDoor(this._getSessionIds()?.host || null, { cls: 'chat-history-trynow agent-update-door' }));   // the words above name that machine's old agent: the way to its update
   }
 
   /** Expand collapsed content inside an element so highlights can paint */

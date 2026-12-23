@@ -704,7 +704,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
     return { answered, n: a.length, id: a[0] ? a[0].attachId : null, reads: R.cnt.reads, slots: LLQ.stats().slots, handedOver: LLQ.stats().handedOver };
   };
   const sup = await supersede(WSH, 'sup');
-  const noFinally = copy('no-finally', [["          } finally { if (loadTicket) loadTicket.leave(); }   // r6974 THE LOAD LINE: EVERY exit leaves", '          } finally { }   // r6974 RED: no leave']]);
+  const noFinally = copy('no-finally', [["          } finally { copyViewAnswered(ws, copyView); if (loadTicket) loadTicket.leave(); }   // r6974 THE LOAD LINE: EVERY exit leaves", '          } finally { copyViewAnswered(ws, copyView); }   // r6974 RED: no leave']]);
   const supRed = await supersede(noFinally, 'sup-red');
   ok(gateOf(sup.answered) && sup.n === 1 && sup.id === 2 && sup.reads === 1 && sup.slots === 0 && sup.handedOver === 1,
     'THE LOAD LINE, EVERY EXIT LEAVES (the real attach): a newer attach of the window came while the first held the slot — the first left at its newer-attach check without reading, the slot passed to the newer one (the conversation keeps it), which read once and answered (attachId 2); the line empty after', JSON.stringify(sup));
@@ -762,7 +762,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   const at = (x) => wshSrc.indexOf(x);
   const iKept = at('if (s0._keptLoad) { try { await s0._keptLoad; } catch { } }'), iEnter = at('loadTicket = await LOAD_LINE.enter(data.sessionId'), iWarm = at('              if (!hiddenAsk) await warmTaskStateFor(s0);');   // stage B: a hidden window's ask warms nothing
   ok(iKept > 0 && iEnter > iKept && iWarm > iEnter && wshSrc.split('await warmTaskStateFor(s0);').length === 2, 'THE LOAD LINE (wiring): the entry stands after the kept copies\' wait and before the task-state warm, in the pending window', JSON.stringify({ iKept, iEnter, iWarm }));
-  ok(gateOf(/await readOffLoop\(sm, \{ bulk: bulkRead, label: data\.sessionId, prefix: data\.sessionId, seen: data\.seen === true, wanted: \(\) => ws\.readyState === WS_OPEN && activeSessions\.get\(data\.sessionId\) === session \}\);/.test(wshSrc)) && gateOf(/ws\.on\('close', \(\) => \{[\s\S]{0,700}try \{ LOAD_LINE\.dropSocket\(ws\); \} catch \{ \}/.test(wshSrc)) && wshSrc.split('} finally { if (loadTicket) loadTicket.leave(); }').length === 2,
+  ok(gateOf(/await readOffLoop\(sm, \{ bulk: bulkRead, label: data\.sessionId, prefix: data\.sessionId, seen: data\.seen === true, wanted: \(\) => ws\.readyState === WS_OPEN && activeSessions\.get\(data\.sessionId\) === session \}\);/.test(wshSrc)) && gateOf(/ws\.on\('close', \(\) => \{[\s\S]{0,700}try \{ LOAD_LINE\.dropSocket\(ws\); \} catch \{ \}/.test(wshSrc)) && wshSrc.split('} finally { copyViewAnswered(ws, copyView); if (loadTicket) loadTicket.leave(); }').length === 2,
     'THE LOAD LINE (wiring): the first read passes `wanted`; the close handler drops the socket\'s waiters; ONE finally leaves at every exit of the case');
   // ── r7039: THE ROUND's TWO MUSTS and the page's items (a), (c), (d), each with its red ──
   // MUST (1): a conversation STOPPED (or replaced) while its first read waited — the page open — reads nothing of its reader ON THE LOOP

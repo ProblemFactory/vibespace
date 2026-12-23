@@ -761,7 +761,7 @@ console.log('— ⑭ on a paired machine: each of its files is fetched under its
     // taken back: which file a copy goes on from is written in its head: the transcript worker reads that head, never the hub's loop (主开发 r15241)
     const byWorker = await heads([A1, A3, A4]), onLoop = await heads([A1, A3, A4], copyOf(HOSTS, 'const f = await rf.fileBefore(names, copy);', "require('./adapters/codex').extractCodexThreadMeta(copy); const f = await rf.fileBefore(names, copy);", 'a head read on this thread').HostManager);
     ok(byWorker.got === A4 && byWorker.copies === 3 && byWorker.read === 0 && byWorker.asks === 2 && onLoop.got === A4 && onLoop.read === 2, `the files before its present one: ${byWorker.asks} heads read by the worker, ${byWorker.read} on the hub's loop; RED (each read here first): ${onLoop.read}`, { byWorker, onLoop });
-    CX.store.remoteFind = copyOf('src/harnesses/codex.js', '          keepBounded(COPY_BASES, copy, base);\n', '          keepBounded(COPY_BASES, copy, base); setImmediate(() => COPY_BASES.delete(copy));\n', 'what it named, not kept').store.remoteFind;
+    CX.store.remoteFind = copyOf('src/harnesses/codex.js', '    keepBounded(COPY_BASES, copy, base);\n', '    keepBounded(COPY_BASES, copy, base); setImmediate(() => COPY_BASES.delete(copy));\n', 'what it named, not kept').store.remoteFind;
     const everyLook = await heads([A1, A3, A4]).finally(() => { CX.store.remoteFind = find; });
     ok(byWorker.again === 0 && everyLook.asks === 2 && everyLook.again === 2, `at the next look no head is asked for (${byWorker.again}): a copy's is written once; RED (not kept): ${everyLook.again}`, { byWorker, everyLook });
     // …but another file under the same name has another head: this one goes on from the first file

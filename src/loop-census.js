@@ -166,6 +166,7 @@ const OWNERS = Object.freeze([
       name('attach-read'),   // lane resume-all-paced L3: every attach reads a codex history off the loop, acked while it waits (ws-handler)
       name('webui-pids'),   // lane hub-loop-stalls unit 1 of (g) (主开发 r6456): the hub's pid set in ONE pass off the loop (server.js refreshWebuiPids; the readers that judge await it)
       name('subagent-transcript'),   // lane lg-recovery (主开发 r2374): a finished agent's transcript found and read off the loop — the sub-agent attach, the route, the live watcher's finder
+      name('copy-stands'),   // B-1309 step A (主开发 r16393 / r16400): the copies of paired machines' files that stand still — the hub's note (the fetch writes it, both readers lay its line, the ws-handler tells the open windows)
       name('bulk-read'),   // B-cd4b r1062: the bulk mark's ONE place — a paced resume's FIRST history read only (PURE; transcript-service, ws-handler)
       name('notice-ring'),   // C1 (stage C, r7047): VibeSpace's own notices kept on the conversation (PURE; normalizers.js — a device-bundle input)
       name('journal-head'),   // B-54e3 THE KEPT HEAD (主开发 r14502): an ACP journal's cut head kept on disk and read back (src/server/journal-head.js — acp-events, the wiring, the release)

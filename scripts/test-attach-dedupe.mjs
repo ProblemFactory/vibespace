@@ -9,10 +9,13 @@
 //     older than 15 s no longer holds a call back
 //   ③ a session whose window already exists ⇒ focus, no frame (as before)
 //   ④ CONTROL — a copy without the guard sends TWO frames (① can fail)
+//   ⑤ row B-1309 step A: the first answer is THIS door's (the view's own handler never hears it) — what a live window has drawn of a
+//     paired machine's copy is noted here, or its session's end begins no ask and tells the hub nothing. A window made with its
+//     conversation (a resume) gets no such answer: the word comes with the history the page asks for itself
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { scratchDir } from './scratch.mjs';
+import { scratchDir, anchored } from './scratch.mjs';
 import { verdictOf } from './lib/check.mjs';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LIB = path.join(REPO, 'src/lib');
@@ -104,6 +107,43 @@ console.log('— ④ CONTROL: the door without the guard');
   attach(app); attach(app);
   ok(frames.filter((m) => m.type === 'attach').length === 2 && app.wm.windows.size === 2, '④ without the guard a double-click sends TWO attach frames and builds two windows (① can fail)');
   ok(verdictOf(/\{ name: 'test-attach-dedupe', tier: 'fast'/.test(fs.readFileSync(path.join(REPO, 'scripts/ci.mjs'), 'utf8'))), '④ ci.mjs carries test-attach-dedupe in the fast tier');
+}
+
+console.log('— ⑤ the first answer is the opener\'s: what a window of a paired machine\'s copy has drawn');
+{
+  const answered = async (install, msg) => {
+    const { app } = rig(install); let answer = null; app.ws.request = (f, cb) => { if (f.type === 'attach') answer = cb; return () => {}; };
+    attach(app); answer({ type: 'attached', sessionId: 'sess-1', mode: 'chat', messages: [], ...msg });
+    const v = [...app.sessions.values()][0]; return v ? String(v._copyStands) : 'no view';
+  };
+  const of = async (install) => [await answered(install, { copyStands: true }), await answered(install, { copyStands: false }), await answered(install, {})].join(' ');
+  const word = '          else chatView._copyStands = msg.copyStands;', { installSessionLifecycle: Deaf } = await load(anchored(SRC, word, '          //', 'the word not noted'));
+  const noted = await of(installSessionLifecycle), unsaid = await of(Deaf);
+  ok(noted === 'true false undefined', `⑤ a live window's first answer: the word is noted (${noted})`, noted);
+  ok(unsaid === 'undefined undefined undefined', `⑤ CONTROL (the word not noted): a window opened by a page load never knows it (${unsaid})`, unsaid);
+  // the page's own ask of a resumed conversation's history: what is done with its answer, as the file writes it
+  const ASKED = SRC.slice(SRC.indexOf('fetch(`/api/session-messages?backend=')), THEN = /\n {14}\.then\(data => (\{\n[\s\S]*?\n {14}\})\)\n/.exec(ASKED), LINE = 'chatView._pageCopyStands?.(data.copyStands === true, { fork: !!fork });';
+  const drew = (body, data, { hostId = 'h-1', forkAtUuid = null, fork = false } = {}) => {
+    let out = '-'; const view = { loadHistory() {}, applyStatus() {}, _sayHistoryNotLoaded() {}, _pageCopyStands: (s, o) => { out = `${s}${o.fork ? ' fork' : ''}`; } };
+    new Function('data', 'chatView', 'hostId', 'forkAtUuid', 'fork', 't', body)(data, view, hostId, forkAtUuid, fork, (s) => s); return out;
+  };
+  const all = (body) => { const m = [{ id: 'x' }]; return [drew(body, { messages: m, copyStands: true }), drew(body, { messages: m }), drew(body, { messages: m, copyStands: true }, { fork: true }), drew(body, { messages: [], notLoaded: 'EIO' }), drew(body, { error: 'gone' }), drew(body, { messages: m }, { hostId: null }), drew(body, { messages: m }, { fork: true, forkAtUuid: 'u-1' })].join(' '); };
+  const told = THEN && all(THEN[1]), mute = THEN && all(anchored(THEN[1], LINE, ';', 'the page\'s word not noted'));
+  ok(told === 'true false true fork - - - -', `⑤ a resumed window: the word of the history it asked for is noted (${told})`, told);
+  ok(mute === '- - - - - - -', `⑤ CONTROL (not noted): it never knows it (${mute})`, mute);
+  // whose page it is drawn from (its machine's agent, past a copy of another file) stands before the draw, which asks for the map at once
+  const whose = (body) => [[{ byAgent: true }, 'h-1'], [{}, 'h-1'], [{ byAgent: true }, null]].map(([data, hostId]) => { let at = '-'; const view = { loadHistory() { at = String(this._ofAgent); }, applyStatus() {}, _pageCopyStands() {} }; new Function('data', 'chatView', 'hostId', 'forkAtUuid', 'fork', 't', body)({ messages: [{ id: 'x' }], ...data }, view, hostId, null, false, (s) => s); return at; }).join(' ');
+  const agents = THEN && whose(THEN[1]), nobodys = THEN && whose(anchored(THEN[1], 'chatView._ofAgent = !!hostId && data.byAgent === true;', '', 'whose page it is not noted'));
+  ok(agents === 'true false false' && nobodys === 'undefined undefined undefined', `⑤ …and whose page it is, before it is drawn (${agents}); CONTROL (not noted): ${nobodys}`, { agents, nobodys });
+  // …and where the socket attached again before that page came, the hub's own list stands: the page is another list's
+  const VIEW = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8'), bodyOf = (head) => (new RegExp(`\\n {2}${head} (\\{[^\\n]*\\})\\n`).exec(VIEW) || [])[1], NOTE = bodyOf('noteHistoryInFlight\\(on\\)'), IS_LATE = bodyOf('_firstPageLate\\(data\\)');
+  const page = (body, byAgent, again) => { let at = 'none'; const view = { _gapRedraws: 4, noteHistoryInFlight: new Function('on', NOTE), _firstPageLate: new Function('data', IS_LATE), loadHistory() { at = 'drawn'; }, applyStatus() {}, _pageCopyStands() {} }; view.noteHistoryInFlight(true); if (again) view._gapRedraws++; new Function('data', 'chatView', 'hostId', 'forkAtUuid', 'fork', 't', body)({ messages: [{ id: 'x' }], byAgent }, view, 'h-1', null, false, (s) => s); return at; };
+  const over = (body) => [page(body, true, false), page(body, true, true), page(body, undefined, true)].join(' '), stood = THEN && NOTE && IS_LATE && over(THEN[1]), mixed = stood && over(anchored(THEN[1], 'if (chatView._firstPageLate?.(data)) return;', '', 'a late page taken'));
+  ok(stood === 'drawn none drawn' && mixed === 'drawn drawn drawn', `⑤ …a page of the agent's that an attach overtook is not laid beside the hub's list (${stood}); CONTROL: ${mixed}`, { stood, mixed });
+  // …a fork from a message on such a page asks for its history there too: the copy may not hold that message
+  const ASK = /^fetch\((`[^\n]*`)\)\n/.exec(ASKED), asks = (text) => [['h-1', true], ['h-1', false], [null, true]].map(([hostId, byAgent]) => /[?&]by=agent(&|$)/.test(new Function('backend', 'backendSessionId', 'resumeId', 'cwd', 'msg', 'hostId', 'forkAtUuid', 'byAgent', `return ${text};`)('claude', 'b-1', 'b-1', '/w', { sessionId: 's-1' }, hostId, 'u-1', byAgent))).join(' ');
+  const there = ASK && asks(ASK[1]), nowhere = ASK && asks(anchored(ASK[1], "${byAgent ? '&by=agent' : ''}", '', 'the fork\'s ask does not say it'));
+  ok(there === 'true false false' && nowhere === 'false false false' && verdictOf(/\n {6}byAgent: sessionInfo\.byAgent \|\| undefined,/.test(SRC)), `⑤ …and a fork from one of its messages asks there (${there}); CONTROL (not said): ${nowhere}`, { there, nowhere });
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

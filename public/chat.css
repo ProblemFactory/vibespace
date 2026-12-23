@@ -1422,6 +1422,9 @@
 }
 .chat-search-close:hover { color: var(--text); }
 .chat-search-status { font-size: 11px; color: var(--text-dim); white-space: nowrap; min-width: 50px; text-align: center; }
+/* words with a press behind them: a line of their own under the box, whole at any width */
+.chat-search-bar:has(.agent-update-door) { flex-wrap: wrap; }
+.chat-search-status:has(.agent-update-door) { order: 1; flex: 1 1 100%; white-space: normal; text-align: start; }
 .chat-search-nav {
   background: none; border: 1px solid var(--border); color: var(--text-dim); cursor: pointer;
   font-size: 10px; padding: 2px 6px; border-radius: var(--radius-sm);

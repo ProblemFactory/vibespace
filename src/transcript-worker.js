@@ -240,7 +240,7 @@ function runOp(op, payload = {}) {
           for (const line of content.split('\n')) { const msg = parseTailLine(line, false); if (msg !== undefined) recs.push(msg); }
           content = null;
           const one = S.tagRecordThread(S.cutRecordsAtOrdinal(recs, f.untilOrdinal), f.threadId || null);
-          if (one.length) history = S.mergeCodexRecords(history, one);
+          if (one.length) { history = S.mergeCodexRecords(history, one); if (f.stands) holes.push({ record: f.stands, after: S.lastTimeOf(history) }); }   // B-1309 step A: a copy that stands still says so behind what it gave
           overCap('after a file');
         }
         if (!history.length) holes.length = 0;   // a hole is one among others that were read

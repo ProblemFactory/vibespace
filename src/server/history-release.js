@@ -66,8 +66,9 @@ const queueKept = (s) => { try { return !!deps && deps.harnessOf(s.backend || 'c
 /** B-54e3 (主开发 r14465 (c)): its store says the older cards of a conversation in the live map are only in the hub's memory (opencode, every ACP store) */
 const onlyHere = (s) => { try { return !!deps && require('./journal-head.js').onlyHere(deps.harnessOf(s.backend || 'claude').store, s); } catch { return false; } };   // B-54e3: the store's word, or this session's failed keep
 /** r8975 (4): its history can be read back NOW — a conversation on this machine, or on a paired machine whose link is online this
- *  moment (hosts.linkState: never probes); offline or unknown ⇒ held (a copy here is not judged: held either way, the safe side) */
-const readable = (s) => { if (!s || !s.host) return true; try { return !!deps && !!deps.hosts && typeof deps.hosts.linkState === 'function' && deps.hosts.linkState(s.host) === 'online'; } catch { return false; } };
+ *  moment (hosts.linkState: never probes); offline or unknown ⇒ held (a copy here is not judged: held either way, the safe side) — and not
+ *  one whose copy stands still (B-1309 step A): what ran since that copy was made is in the history alone, and no read brings it back */
+const readable = (s) => { if (!s || !s.host) return true; try { return !!deps && !!deps.hosts && typeof deps.hosts.linkState === 'function' && deps.hosts.linkState(s.host) === 'online' && !require('../copy-stands.js').conversation(s.host, s.backend, require('../session-store').getHistorySessionId(s)); } catch { return false; } };
 /** a conversation's weight: lane lg-rewind's census of that one (its manager's fed characters and its helper views') — never a second count */
 const weightOf = (s) => { try { return Number(HW.historyCensus([s]).chars) || 0; } catch { return 0; } };
 const residentNow = (sessions) => { try { return Number(HW.historyCensus(sessions.values()).chars) || 0; } catch { return 0; } };

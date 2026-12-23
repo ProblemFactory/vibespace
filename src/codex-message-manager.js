@@ -728,7 +728,7 @@ class CodexMessageManager extends MessageWindow {
   // event_msg payload), 'item' (an item_completed item).
   _noteShapeDrift(raw, kind, emit) {
     if (this._unknownCarded === raw) { this._unknownCarded = null; return; } // the fall-back card owns it
-    if (raw && raw.type === 'system' && raw.subtype === 'vs_record_not_read') return;   // the hub's own stand-in (r9225 (1)), never a rollout that grew
+    if (raw && raw.type === 'system' && (raw.subtype === 'vs_record_not_read' || raw.subtype === 'vs_copy_stands')) return;   // the hub's own stand-in (r9225 (1)), never a rollout that grew
     let drift = null;
     try { drift = shapeUnknownFields('codex', 'rollout', raw, { kind }); } catch { return; }
     if (!drift) return;
@@ -804,6 +804,11 @@ class CodexMessageManager extends MessageWindow {
     }
     if (record.type === 'system' && record.subtype === 'vs_record_not_read') {   // r9225 (1): the hub's stand-in of a record past the line bound — the same one card
       const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'harness-informational', content: [require('./message-manager').notReadBlock(record)] });
+      if (emit) this._emit({ op: 'create', message: msg });
+      return;
+    }
+    if (record.type === 'system' && record.subtype === 'vs_copy_stands') {   // B-1309 step A: this part of the history is a copy that stands still
+      const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'harness-informational', content: [require('./message-manager').copyStandsBlock(record)] });
       if (emit) this._emit({ op: 'create', message: msg });
       return;
     }

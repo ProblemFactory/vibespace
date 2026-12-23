@@ -1139,7 +1139,7 @@ class MessageManager extends MessageWindow {
   // (values under token/secret/key/… keys masked).
   _noteShapeDrift(raw, emit) {
     if (this._unknownCarded === raw) { this._unknownCarded = null; return; } // the fall-back card owns it
-    if (raw && raw.type === 'system' && raw.subtype === 'vs_record_not_read') return;   // the hub's own stand-in (r9142), never a CLI record that grew
+    if (raw && raw.type === 'system' && (raw.subtype === 'vs_record_not_read' || raw.subtype === 'vs_copy_stands')) return;   // the hub's own stand-in (r9142), never a CLI record that grew
     let drift = null;
     try { drift = shapeUnknownFields('claude', shapeCarrierOf('claude', raw), raw); } catch { return; }
     if (!drift) return;
@@ -1409,6 +1409,11 @@ class MessageManager extends MessageWindow {
     // (src/adapters/codex.js LINE_BOUND; never the CLI's record): ONE card in its place, its size in MiB
     if (raw.subtype === 'vs_record_not_read') {
       const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'harness-informational', content: [notReadBlock(raw)] });
+      if (emit) this._emit({ op: 'create', message: msg });
+      return;
+    }
+    if (raw.subtype === 'vs_copy_stands') {   // B-1309 step A: this history is a copy that stands still
+      const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'harness-informational', content: [copyStandsBlock(raw)] });
       if (emit) this._emit({ op: 'create', message: msg });
       return;
     }
@@ -3264,6 +3269,18 @@ function earlierNotHereBlock(raw) {
   const why = raw && Object.hasOwn(NOT_HERE, raw.why) ? raw.why : 'missing';
   return { type: 'harness_informational', text: NOT_HERE[why], level: 'notice', say: 'earlier-not-here', params: { why } };
 }
+/** B-1309 step A: a paired machine's file became another one and did not land here — what is above this line is this hub's last copy, as it
+ *  stood (src/copy-stands.js standsRecord). `large`: past the fetch's bound (no try is promised); `part`: one file of several */
+const COPY_STANDS = {
+  large: 'The file of this conversation on {machine} was replaced or rewritten, and it is too large to fetch whole. What shows here is this hub\'s last copy, as it stood before; it no longer matches that file.',
+  waits: 'The file of this conversation on {machine} was replaced or rewritten, and the new one has not reached this hub yet. What shows here is this hub\'s last copy, as it stood before; it no longer matches that file.',
+  largePart: 'The file this part of the conversation comes from was replaced or rewritten on {machine}, and it is too large to fetch whole. What shows above is this hub\'s last copy of it, as it stood before; it no longer matches that file.',
+  waitsPart: 'The file this part of the conversation comes from was replaced or rewritten on {machine}, and the new one has not reached this hub yet. What shows above is this hub\'s last copy of it, as it stood before; it no longer matches that file.',
+};
+function copyStandsBlock(raw) {
+  const large = !!(raw && raw.large), part = !!(raw && raw.part), host = String((raw && raw.host) || '').slice(0, 80);
+  return { type: 'harness_informational', text: COPY_STANDS[(large ? 'large' : 'waits') + (part ? 'Part' : '')].replace('{machine}', host || 'its machine'), level: 'notice', say: 'copy-stands', params: { large, part, host } };
+}
 function noteFieldDrift({ conversation, harness, shape, fields, cli, raw, recordKey }) {
   const conv = String(conversation || '?').slice(0, 80);
   const rows = DRIFT_LEDGER.get(conv) || new Map();
@@ -3452,4 +3469,4 @@ const KNOWN_IGNORED_SYSTEM_SUBTYPES = new Set([
   'task_list_statuses',     // {statuses: [{id, status: pending | in_progress | completed}]}: the task list's statuses — card-less: no consumer yet (the chat draws the task tools' calls as calls)
 ]);
 
-module.exports = { notReadBlock, earlierNotHereBlock, jumpNoticeFacts, turnOpenerOf, turnByForAsk, splitToolResultContent, pictureBaseOf, pictureOrdinalsOf, PICTURE_N0, toolResultText, MessageManager, classifyResultError, parseBackgroundLaunch, normalizeTaskType, TASK_TYPE_MAP, peerDisplayName, peerOriginOf, applyPeerOrigin, userRecordOf, PEER_RECORDED, initFrameFacts, commandNames, normalizeWorkflowProgress, HANDLED_SYSTEM_SUBTYPES, KNOWN_IGNORED_RECORD_TYPES, KNOWN_IGNORED_SYSTEM_SUBTYPES, unknownRecordJson, noteFieldDrift, driftLedgerRows, lateAllowOf };
+module.exports = { notReadBlock, earlierNotHereBlock, copyStandsBlock, jumpNoticeFacts, turnOpenerOf, turnByForAsk, splitToolResultContent, pictureBaseOf, pictureOrdinalsOf, PICTURE_N0, toolResultText, MessageManager, classifyResultError, parseBackgroundLaunch, normalizeTaskType, TASK_TYPE_MAP, peerDisplayName, peerOriginOf, applyPeerOrigin, userRecordOf, PEER_RECORDED, initFrameFacts, commandNames, normalizeWorkflowProgress, HANDLED_SYSTEM_SUBTYPES, KNOWN_IGNORED_RECORD_TYPES, KNOWN_IGNORED_SYSTEM_SUBTYPES, unknownRecordJson, noteFieldDrift, driftLedgerRows, lateAllowOf };

@@ -2,20 +2,21 @@
 // by its KIND. The hub sends the facts it holds: `storageHung` (the storage did not answer), `readerGone` (the reader closed for good),
 // `readerCause` ('busy': the reader is alive and busy or at its bound; 'restarting': no live worker, one is being started again;
 // 'unreadable': the transcript is there and its read failed — 主开发 r7885, the window's own load; 'unreachable': its machine did not
-// answer and nothing is kept here — r7942; 'replaced': the file on its machine was replaced or rewritten and is too large to fetch whole, and
-// what the page draws is this hub's last copy as it stood — r10899 / r10924 (b); 'too-large' / 'cannot-unpack': the record is compressed
-// (Codex 0.153) and unpacks to more than this hub shows / its machine's Node cannot unpack it — B-574d, 主开发 r15547: `readerDetail` names
-// the figure (`maxMb`) or the version (`node`, and `machine` for a paired one), and both are FINAL: asking again changes nothing). The
+// answer and nothing is kept here — r7942; 'agent-old': its machine is there, and the VibeSpace agent on it too old to give what was asked, where
+// this hub's copy may not answer (B-1309 step A); a copy that stands still is no refusal: its line is a card of the history itself, B-1309 step A;
+// 'too-large' / 'cannot-unpack': the record is compressed (Codex 0.153) and unpacks to more than this hub shows / its machine's Node cannot
+// unpack it — B-574d, 主开发 r15547: `readerDetail` names the figure (`maxMb`) or the version (`node`, and `machine` for a paired one), and both
+// are FINAL: asking again changes nothing). The
 // storage's and a gone reader outrank the cause; with none of them known the sentence names NO cause. ONE table for every place that
 // says it (the chat's toast, the line where the history would be, the search's status) — PURE but for `t` (the page's language).
 import { t } from './i18n.js';
 
-/** the refusal's facts → 'storage' | 'gone' | 'busy' | 'restarting' | 'unreadable' | 'unreachable' | 'unwritten' | 'replaced' | 'too-large' | 'cannot-unpack' | null (not known) */
+/** the refusal's facts → 'storage' | 'gone' | 'busy' | 'restarting' | 'unreadable' | 'unreachable' | 'agent-old' | 'unwritten' | 'too-large' | 'cannot-unpack' | null (not known) */
 export function readerKindOf(info) {
   if (!info) return null;
   if (info.storageHung) return 'storage';
   if (info.readerGone) return 'gone';
-  if (info.readerCause === 'unreadable' || info.readerCause === 'unreachable' || info.readerCause === 'unwritten' || info.readerCause === 'replaced') return info.readerCause;   // r8097 (2): 'unwritten' — the hub's own write of its copy failed   // 主开发 r7885: the transcript there, its read failed; r7942: its machine did not answer (the storage's and a gone reader's outrank them)
+  if (info.readerCause === 'unreadable' || info.readerCause === 'unreachable' || info.readerCause === 'agent-old' || info.readerCause === 'unwritten') return info.readerCause;   // r8097 (2): 'unwritten' — the hub's own write of its copy failed   // 主开发 r7885: the transcript there, its read failed; r7942: its machine did not answer (the storage's and a gone reader's outrank them)
   if (info.readerCause === 'too-large' && Number((info.readerDetail || {}).maxMb) > 0) return 'too-large';   // B-574d: named only with the fact its sentence says — else the general one, and asked again
   if (info.readerCause === 'cannot-unpack' && (info.readerDetail || {}).node) return 'cannot-unpack';
   return info.readerCause === 'busy' || info.readerCause === 'restarting' ? info.readerCause : null;
@@ -38,8 +39,8 @@ export function readerAskWords(info, when = null) {
   if (k === 'restarting') return t('The transcript reader is restarting — try again in a moment.');
   if (k === 'unreadable') return t("This conversation's saved history could not be read — try again in a moment.");
   if (k === 'unreachable') return t('The machine this conversation runs on did not answer — try again in a moment.');
+  if (k === 'agent-old') return t('The VibeSpace agent on the machine this conversation runs on is too old to read this conversation\'s history — reconnect the machine to upgrade it.');
   if (k === 'unwritten') return t('This hub could not save its copy of this conversation\'s history — try again in a moment.');
-  if (k === 'replaced') return t("The file of this conversation on its machine was replaced or rewritten, and it is too large to fetch whole — this is this hub's last copy, as it stood before.");   // r10924 (b)
   return t("This conversation's history could not be read just now — try again in a moment.");
 }
 
@@ -52,8 +53,8 @@ export function readerLineWords(info, when) {
   if (k === 'busy') return t('The history is not loaded yet, or not all of it — the transcript reader is busy. It fills in here by itself in a moment.');
   if (k === 'restarting') return t('The history is not loaded yet, or not all of it — the transcript reader is restarting. It fills in here by itself in a moment.');
   if (k === 'unreachable') return t('The machine this conversation runs on did not answer, so its saved history is not loaded. Trying again at {time}.', { time: when });   // r7942
+  if (k === 'agent-old') return t('The VibeSpace agent on the machine this conversation runs on is too old to read this conversation\'s history, so it is not loaded. Reconnect the machine to upgrade it. Trying again at {time}.', { time: when });
   if (k === 'unwritten') return t('This hub could not save its copy of this conversation\'s history, so it is not loaded. Trying again at {time}.', { time: when });   // r8097 (2)
-  if (k === 'replaced') return t("The file of this conversation on its machine was replaced or rewritten, and it is too large to fetch whole — what shows here is this hub's last copy, as it stood before, and it no longer matches that file. Trying again at {time}.", { time: when });   // r10924 (b): the copy drawn, said as no longer the file's
   if (k === 'unreadable') return t("This conversation's saved history could not be read, so it is not loaded (or not all of it). Trying again at {time}.", { time: when });   // r7885: no «by itself» promised — a mode that refuses may stand
   return t('The history is not loaded yet, or not all of it — it could not be read just now. It fills in here by itself in a moment.');
 }

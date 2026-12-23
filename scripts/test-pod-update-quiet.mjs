@@ -446,7 +446,7 @@ console.log('⑥ the gatherer itself: every fact both ways, every unknown, each 
     const body = at > 0 && end > at ? WSH.slice(at + head.length, end) : '';
     const closed = (text) => {
       const ws = {}, s = { ...PAIR, backend: 'shell', _purpose: 'sign-in', clients: new Map([[ws, {}]]) }, sessions = new Map([['p', s]]), look = () => QF.gather({ sessions, rowOf: () => ({ ...TROW, host: 'dial-lap', name: 'Terminal' }), ...QUIETJOBS }).look.terminal, before = look();
-      new Function('ws', 'attachedSessions', 'activeSessions', 'SHOWN', 'LOAD_LINE', 'getDesign', 'resizeSessionToMin', 'require', text)(ws, new Set(['p']), sessions, { noteGone() { } }, { dropSocket() { } }, null, () => { }, () => ({ socketClosed() { }, dropJsonlViews() { } }));
+      new Function('ws', 'attachedSessions', 'activeSessions', 'SHOWN', 'LOAD_LINE', 'getDesign', 'resizeSessionToMin', '_copyViews', 'require', text)(ws, new Set(['p']), sessions, { noteGone() { } }, { dropSocket() { } }, null, () => { }, new Map(), () => ({ socketClosed() { }, dropJsonlViews() { } }));
       return [before, look()];
     };
     const g = closed(body), red = closed(body.split(DEL).length === 2 ? body.replace(DEL, '') : 'throw new Error("the removal is not there once");');
