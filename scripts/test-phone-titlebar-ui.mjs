@@ -196,13 +196,17 @@ else await (async () => {
     await cdp('Emulation.setTouchEmulationEnabled', { enabled: !mouse, maxTouchPoints: mouse ? 1 : 5 });
     await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: mouse ? 'hover' : 'none' }, { name: 'pointer', value: mouse ? 'fine' : 'coarse' }] });
   };
+  const HEARD_MS = 1200;   // a page is listened to for what it throws behind its boot before the claim that it threw nothing
   const load = async (lang) => {
-    await loadPage(cdpResult, `http://127.0.0.1:${PORT}/`, { fatal: deadPage });   // B-1217 (13): the wait is tied to THIS navigation's document; a timeout is a named red (scripts/cdp-page-load.mjs)
+    // B-1217 (13): the wait is tied to THIS navigation's document; a timeout is a named red (scripts/cdp-page-load.mjs)
+    const page = (o = {}) => loadPage(cdpResult, `http://127.0.0.1:${PORT}/`, { fatal: deadPage, ...o });
     if (lang !== undefined) {
+      await page();
       await evalJs(`(() => { ${lang ? `localStorage.setItem('vibespace.lang', '${lang}')` : `localStorage.removeItem('vibespace.lang')`}; return 1; })()`);
-      await loadPage(cdpResult, `http://127.0.0.1:${PORT}/`, { fatal: deadPage });
     }
-    await came('the page behind its loading screen', `!document.getElementById('loading-screen')`, 15000); await sleep(1200);
+    // …and booted: its loading screen gone, its layout restored, its first screen shown and at rest (the loader's own line says which of them did not come)
+    const { settled } = await page({ settled: { ceilingMs: 15000, where: 'the title bar\'s page' } });
+    if (!settled) ok(false, 'the scene did not come: the page booted and at rest, in 15 s');
   };
   const tapAt = async (x, y) => { await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await sleep(60); await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(350); };
   const centre = (sel) => evalJs(`(() => { const e = ${sel.startsWith('(') ? sel : `document.querySelector(${JSON.stringify(sel)})`}; if (!e) return null; const b = e.getBoundingClientRect(); return b.width && b.height ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : null; })()`);
@@ -418,7 +422,7 @@ else await (async () => {
     console.log('⑪b «+» names its menu — zh / ja / en (r7 W1)');
     const PLUS_WORDS = { zh: '新建或打开…', ja: '作成または開く…', en: 'Create or open…' };
     const said = {};
-    for (const lang of Object.keys(PLUS_WORDS)) { await load(lang); said[lang] = await evalJs(`(() => { const b = document.getElementById('mobile-nav-new'); return { title: b.title, aria: b.getAttribute('aria-label'), popup: b.getAttribute('aria-haspopup'), shown: b.getClientRects().length > 0 }; })()`); }
+    for (const lang of Object.keys(PLUS_WORDS)) { await load(lang); said[lang] = await evalJs(`(() => { const b = document.getElementById('mobile-nav-new'); return { title: b.title, aria: b.getAttribute('aria-label'), popup: b.getAttribute('aria-haspopup'), shown: b.getClientRects().length > 0 }; })()`); await sleep(HEARD_MS); }
     ok(verdictOf(Object.entries(PLUS_WORDS).every(([l, w]) => said[l]?.title === w && said[l]?.aria === w && said[l]?.popup === 'menu' && said[l]?.shown)),
       `⑪b W1 «+» names its MENU in every language — title / aria-label: ${Object.entries(said).map(([l, x]) => `${l} «${x?.title}» / «${x?.aria}»`).join(' · ')}; aria-haspopup «${said.en?.popup}» (r6: «New session», the one act a tap no longer does)`, said);
   };
@@ -1196,7 +1200,7 @@ else await (async () => {
 
   await r6Legs(); // ⑪ ⑫ — the attention list is empty from here on
 
-  await device(1280, 900, { mouse: true }); await load(null);
+  await device(1280, 900, { mouse: true }); await load(null); await sleep(HEARD_MS);
   {
     const d = await evalJs(`(() => { const nav = document.getElementById('mobile-nav'); const tb = document.getElementById('toolbar'), task = document.getElementById('taskbar');
       return { navShown: nav.getClientRects().length > 0, overflow: !!document.getElementById('mobile-nav-overflow'), folded: document.querySelectorAll('#mobile-nav .bar-folded').length, mobileNav: !!app._mobileNav,
