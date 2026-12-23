@@ -10,7 +10,8 @@
 //      socket still takes and grants, one window of it; what was taken and not granted is granted when the wait begins; a fault of writing
 //      back after the FIN is no abort; the far side's end leaves every byte to our socket, read on or not, and one that sends on does not hold it; a
 //      reset behind bytes a paused socket has not read is seen when it reads on
-//   ① a server on the machine answers more than the window and closes: the caller on the hub has every byte
+//   ① a server on the machine answers more than the window and closes: the caller on the hub has every byte — also one that rests meanwhile (row B-54e3),
+//      beside this agent and beside an older one; and one that never says how it fares is granted all it is given
 //   ② a program on the machine sends more than the window to the hub's own door and closes: the door has every byte
 //   ③ the hub's own door answers more than the window and closes: the program on the machine has every byte — also one that reads late,
 //      from the agent's own memory: the hub counts it as work of the link meanwhile, and a link that ends then takes nothing of it
@@ -19,7 +20,9 @@
 //      CURED, a program that closes its sending side and waits for a reply
 //   ⑤ WHAT ENDS THE WAIT when nobody takes the bytes: the other side leaves, the link ends, the far side goes on sending past one window; and what a
 //      link's end does not take: what a program had sent whole, still in the hub's memory
-//   ⑥ AN OLDER END on either side: each new end sends its own last bytes before its end; what an older end has in its memory when it hears of an end, it still lets go
+//   ⑥ AN OLDER END on either side: each new end sends its own last bytes before its end; an older agent says its end ahead of them, and a forward of this
+//      hub takes them all the same (row B-54e3); what a program beside an older agent sends to the hub's own door is cut as it was, and what that agent
+//      has in its memory for such a program when it hears of an end, it still lets go
 //   ⑦ a write into a forward whose far end has closed makes nothing anew
 // Every wait is bounded on what happened. The agents and the sockets are this suite's own.
 // Run: node scripts/test-tunnel-last-bytes.mjs
@@ -69,8 +72,9 @@ const agentWas = WAS.reduce((t, [from, to]) => t.replace(from, () => to), bsrc);
 const ruleWas = WAS.reduce((t, [from, to]) => anchored(t, from, to, REL), rule);
 ok(inBundle.every((n) => n === 1), `(the base: the built agent ${VERSION} carries the rule, and a copy of it with each of the four sentences as it was: found ${inBundle.join(', ')} time(s))`);
 const RULE = require('../src/agentd/tunnel-end.js'), NOW = require('../src/agentd/client.js').DeviceManager;
-const hubOver = (file, tag) => M.load(CREL, anchored(csrc, "const { tunnelEnd } = require('./tunnel-end.js');", `const { tunnelEnd } = require(${JSON.stringify(file)});`, CREL), tag).DeviceManager;
-const OLD = hubOver(M.write(REL, ruleWas, 'was'), 'hub-was');
+const hubOver = (file, tag, from = csrc) => M.load(CREL, anchored(from, "const { tunnelEnd } = require('./tunnel-end.js');", `const { tunnelEnd } = require(${JSON.stringify(file)});`, CREL), tag).DeviceManager;
+const SAID = "if (m.op === 'tcp-close' && sessions.get(m.chan)?.onFarClose) { sessions.get(m.chan).onFarClose(); return; }";   // row B-54e3: this hub asks for what the far side still holds; the older one took the word as it is said
+const OLD = hubOver(M.write(REL, ruleWas, 'was'), 'hub-was', anchored(csrc, SAID, '', CREL));
 
 const HOMEN = path.join(T, 'home'); fs.mkdirSync(HOMEN, { recursive: true });
 const install = (name, src) => {
@@ -123,8 +127,9 @@ const said = (t) => `${t.n} of ${BODY.length} bytes`;
 let partAt = performance.now(); const parts = [], part = (name) => { const t = performance.now(); if (parts.length) parts[parts.length - 1][1] = Math.round(t - partAt); partAt = t; if (name) { parts.push([name, 0]); console.log(name); } };
 
 /** ① a server on the machine → a caller on the hub. `end(s)` ends the server's side; `stands` = the caller grants nothing more, the link itself
- *  free: else the far link holds the grants. `closed`: the server's own socket, which the machine's end follows */
-const serverReply = async (l, { end = (s) => s.end(TAIL), stands = false } = {}) => {
+ *  free: else the far link holds the grants. `closed`: the server's own socket, which the machine's end follows. `lookMs`: how long an end told too early
+ *  is looked for, WAIT_MS where one must come */
+const serverReply = async (l, { end = (s) => s.end(TAIL), stands = false, lookMs = HELD_MS } = {}) => {
   let at = null; const srv = await listenOn((s) => { at = s; });
   const got = taker(), f = await l.dm.tcpForward(srv.address().port), chan = f.chan;
   f.onData = got.take; f.onClose = () => { got.ended = true; };
@@ -135,10 +140,28 @@ const serverReply = async (l, { end = (s) => s.end(TAIL), stands = false } = {})
   const filled = await until(() => got.n === 3 * W);
   let closed = false; at.once('close', () => { closed = true; });
   await end(at, l); await until(() => closed);
-  const early = !!(await until(() => l.told.includes(chan), HELD_MS));
+  const early = !!(await until(() => l.told.includes(chan), lookMs));
   return { l, got, f, chan, at, filled: !!filled && round, early };
 };
 const letGo = async (r, dir = 'up') => { r.l.release(dir); await until(() => r.got.ended); r.gone = !!(await until(() => r.l.gone(r.chan))); r.whole = r.got.whole() && r.got.ended && r.gone; return r; };
+
+/** ① again: a caller that takes two windows and RESTS (its onData answers false: nothing more is granted) while the server says the rest and closes; then it takes on */
+const restingCaller = async (l) => {
+  let at = null, rests = true, ends = 0, closed = false; const srv = await listenOn((s) => { at = s; });
+  const got = taker(), f = await l.dm.tcpForward(srv.address().port), chan = f.chan;
+  f.onData = (b) => { got.take(b); return !(rests && got.n > HEAD.length); }; f.onClose = () => { ends++; got.ended = true; };
+  await until(() => at); at.write(HEAD); await until(() => got.n === HEAD.length);
+  at.write(FILL); const filled = await until(() => got.n === 3 * W); at.once('close', () => { closed = true; }); at.end(TAIL);
+  await until(() => closed); const round = await l.round();   // the machine's end has seen the close, and its word, if it says one now, is here
+  const early = got.ended, told = l.told.includes(chan), owed = 3 * W - (l.granted.get(chan) || 0);
+  rests = false; f.drained(); await until(() => got.ended); const gone = !!(await until(() => l.gone(chan)));
+  return { filled: !!filled && round, early, told, owed, ends, gone, n: got.n, whole: got.whole() && ends === 1 && gone };
+};
+/** ① again: a caller whose onData gives nothing back, as every caller did before row B-54e3: it is granted what it is given, at once */
+const plainCaller = async (l, want) => {
+  let at = null; const srv = await listenOn((s) => { at = s; }), f = await l.dm.tcpForward(srv.address().port); let n = 0;
+  f.onData = (b) => { n += b.length; }; await until(() => at); at.write(HEAD); await until(() => n >= want); const round = await l.round(); const r = { n, granted: l.granted.get(f.chan) || 0, round }; f.close(); return r;
+};
 
 /** ② a program on the machine → the hub's own door */
 const programSends = async (l, { end = (p) => p.end(TAIL), stands = false } = {}) => {
@@ -289,6 +312,12 @@ try {
     const [g, r] = await Promise.all([now, was].map(async (l) => letGo(await serverReply(l))));   // a link of its own each
     ok(good(g), `the caller has every byte: ${said(g.got)}; it was told of no end while the last ${LAST} were on hold, and the channel is gone after them`, seen(g));
     ok(cutShort(r), `RED: the end's word passed them: ${said(r.got)}, the last ${LAST} fell away and nothing said so`, seen(r));
+    const STARVES = M.load(CREL, anchored(csrc, 'if (dataFn(b) === false) owed += b.length;', 'if (!dataFn(b)) owed += b.length;', CREL), 'hub-grants-the-truthy').DeviceManager;
+    const [[rest, plain], restOld, restR, plainR] = await Promise.all([(async () => [await restingCaller(now), await plainCaller(now, HEAD.length)])(), restingCaller(oldAgent), restingCaller(was), linkTo(dNow, STARVES, 'starves').then((l) => plainCaller(l, W))]);
+    ok(rest.filled && !rest.early && !rest.told && rest.owed === W && rest.whole, `A CALLER THAT RESTS meanwhile is told of no end; it takes on and has every byte (${rest.n} of ${BODY.length}), then one end`, rest);
+    ok(restOld.filled && !restOld.early && restOld.told && restOld.owed === W && restOld.whole, `…the same beside an older agent, which says its end at once: the caller hears it behind the last byte (${restOld.n} of ${BODY.length})`, restOld);
+    ok(restR.filled && restR.early && restR.n === 3 * W, `RED (that word taken as it is said): the caller hears the end while it rests, and the last ${LAST} never come`, restR);
+    ok(plain.round && plain.n === HEAD.length && plain.granted === HEAD.length && plainR.round && plainR.n === W && plainR.granted === 0, 'a caller whose reader gives nothing back is granted all it is given, past one window (RED: a hub that wants a yes stands at the first)', { plain, plainR });
   }
 
   part('② A PROGRAM ON THE MACHINE SENDS AND CLOSES');
@@ -376,10 +405,11 @@ try {
 
   part('⑥ AN OLDER END ON EITHER SIDE');
   {
-    const [[a, b], [c, d, e]] = await Promise.all([(async () => [await letGo(await serverReply(oldHub)), await letGo(await programSends(oldHub))])(), (async () => [await letGo(await doorReply(oldAgent), 'down'), await letGo(await serverReply(oldAgent)), await lateReader(oldAgent)])()]);
+    const [[a, b], [c, d, q, e]] = await Promise.all([(async () => [await letGo(await serverReply(oldHub)), await letGo(await programSends(oldHub))])(), (async () => [await letGo(await doorReply(oldAgent), 'down'), await letGo(await serverReply(oldAgent, { lookMs: WAIT_MS })), await letGo(await programSends(oldAgent)), await lateReader(oldAgent)])()]);
     ok(a.whole && b.whole, 'this agent with an older hub: what the machine sends is whole', { server: seen(a), program: seen(b) });
     ok(c.whole, 'this hub with an older agent: what the hub sends is whole', seen(c));
-    ok(cutShort(d), `(and what the older agent sends is cut as it was: ${said(d.got)})`, seen(d));
+    ok(d.filled && d.early && d.whole, `and what a server beside the older agent answers is whole too: it says its end ahead of the last ${LAST}, and this hub's forward still takes them (${said(d.got)})`, seen(d));
+    ok(cutShort(q), `(what a program beside it sends to the hub's own door is cut as it was, until that agent is updated: ${said(q.got)})`, seen(q));
     ok(e.owes > 0 && e.n < e.put, `RED of ③'s late reader, and what an older agent still does beside this hub: at the word of the end it lets go what its program had not read (${e.n} of ${e.put})`, e);
   }
 } catch (e) {

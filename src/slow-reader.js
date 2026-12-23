@@ -74,12 +74,13 @@ function wsFlow({ ws, up, waiting = () => 0, verdict, lookMs = PAUSED_LOOK_MS, e
 }
 
 /** Far side → socket: the forward's `onData`. Answers false while the socket is full: the device's bytes are then credited when it drains
- *  (`h.drained`). `endMs` + `onEnd`: the end by time, for the road that has one; `counts` as stillClock's. */
+ *  (`h.drained`). `endMs` + `onEnd`: the end by time, for the road that has one; `counts` as stillClock's. A look counts only while the
+ *  socket itself still holds bytes, as the pair's above: a socket that is ENDING gives no 'drain', and its reader may have taken all of it. */
 function toSocket(h, sock, { endMs = 0, counts = null, onEnd = null } = {}) {
   let full = false;
-  const clock = endMs > 0 && onEnd ? stillClock({ sock: () => sock, lookMs: Math.max(10, Math.min(SOCKET_LOOK_MS, endMs / 4)), endMs, counts, onEnd: (q) => onEnd({ ...q, held: Number(sock.writableLength) || 0 }) }) : null;
+  const clock = endMs > 0 && onEnd ? stillClock({ sock: () => sock, lookMs: Math.max(10, Math.min(SOCKET_LOOK_MS, endMs / 4)), endMs, counts: () => sock.writableLength > 0 && (!counts || counts()), onEnd: (q) => onEnd({ ...q, held: Number(sock.writableLength) || 0 }) }) : null;
   sock.on('drain', () => { full = false; if (clock) clock.stop(); try { if (typeof h.drained === 'function') h.drained(); } catch { /* gone */ } });
-  if (clock) sock.once('close', () => clock.stop());
+  if (clock) for (const e of ['finish', 'close']) sock.once(e, () => clock.stop());   // 'finish': ended by this side, and all of it handed on
   return (b) => {
     let ok = false; try { ok = sock.write(b); } catch { /* gone: its close ends the channel */ }
     if (ok) return true;
@@ -87,12 +88,17 @@ function toSocket(h, sock, { endMs = 0, counts = null, onEnd = null } = {}) {
     return false;
   };
 }
-/** Socket → far side: the socket is read no faster than the channel takes. A handle with no `drained` tells of no drain (a stand-in):
- *  it is written to as before. */
+/** Socket → far side: the socket is read no faster than the channel takes. Answers false while the channel is full (the socket then rests until
+ *  `onWritable`). A handle with no `drained` tells of no drain (a stand-in): it is written to as before, and the answer is true. */
 function fromSocket(h, sock) {
   const tells = typeof h.drained === 'function';
   if (tells) h.onWritable = () => { try { sock.resume(); } catch { /* gone */ } };
-  return (b) => { let ok = true; try { ok = h.write(b); } catch { /* gone */ } if (ok === false && tells) { try { sock.pause(); } catch { /* gone */ } } };
+  return (b) => {
+    let ok = true; try { ok = h.write(b); } catch { /* gone */ }
+    if (ok !== false || !tells) return true;
+    try { sock.pause(); } catch { /* gone */ }
+    return false;
+  };
 }
 
 /** THE HUB'S OWN BROWSER CONNECTIONS, by both their ends (a local port alone is given again to another connection): through a paired machine's forward the mediator's connection rests for as long

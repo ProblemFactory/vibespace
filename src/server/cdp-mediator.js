@@ -281,7 +281,10 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
   /** row B-54e3: A CONNECTION THAT RESTED READS ITS EVENTS LATE. The vault's fence judges an event as it is read; a login filled, and
    *  gone again, while the browser side rested is no live fill by then. So the rest begins with what stands filled and each tab's fill
    *  count; at its end the tabs where that moved (`conn.late`) keep the fence for what the browser said meanwhile: until it answers a
-   *  call of the hub's own, sent then, behind all of it. Nothing filled meanwhile: nothing kept, nothing sent. */
+   *  call of the hub's own, sent then, behind all of it. A tab OPENED meanwhile is not known yet (its announcement is unread too): where the
+   *  profile's sum moved, a tab the rest did not know (`knew`) is late as well. ONE ENTRY A REST, gone with its own answer: a slow client's next
+   *  rest may begin before that is read. Nothing filled meanwhile: nothing kept, nothing sent. */
+  const isLate = (lates, t) => lates.some((l) => l.tabs.has(t) || Boolean(l.knew && !l.knew.has(t)));
   function fenceLate(g, conn, rests) {
     if (!loginFence) return;
     const tabs = new Set([conn.targetId, ...(g.scope ? [...g.scope.targets, ...g.scope.sessions.values()] : [])].filter(Boolean));
@@ -291,8 +294,9 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
     if (!was) return;
     const moved = [...tabs].filter((t) => (was.at.get(t) || 0) !== epochFor(g.profileId, t));
     if (!was.any && !any && was.sum === sum && !moved.length) return;
-    const late = conn.late = { tabs: new Set([...(conn.late ? conn.late.tabs : []), ...moved]) };
-    sendInternal(conn, 'Browser.getVersion', {}, () => { if (conn.late === late) conn.late = null; });   // (not sent: its browser is gone, and so is this connection)
+    const late = { tabs: new Set(moved), knew: was.sum !== sum ? tabs : null }, others = () => (conn.late || []).filter((l) => l !== late);
+    conn.late = [...others(), late];
+    sendInternal(conn, 'Browser.getVersion', {}, () => { const l = others(); conn.late = l.length ? l : null; });   // (not sent: its browser is gone, and so is this connection)
   }
   function wire(g, p, ws, up) {
     const conn = { ws, up, kind: p.kind, targetId: p.targetId, pending: new Map(), openedAt: now(), browser: null, tracingActive: false, traceTainted: false, taintedStreams: null, withheld: new Map(), deliver: null };   // B-70af: `withheld` = the announcements this connection was not shown, `deliver` its one after-filter (an out-of-band admission replays through it)
@@ -537,18 +541,18 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
         // lane chrome-157 (round 32, 主开发 item 2): a fenced tab's events pass by the argued list alone (browser-mediation liveFillEventAllowed)
         const evLf = liveFillFor(g.profileId, evTid);
         const late = conn.late, infoTid = late && ev.params && ev.params.targetInfo ? String(ev.params.targetInfo.targetId || '') : '';
-        const evLate = Boolean(late && (evTid ? late.tabs.has(evTid) : evSid));   // (fenceLate)
+        const evLate = Boolean(late && (evTid ? isLate(late, evTid) : evSid));   // (fenceLate)
         if ((evLf || evUnknownFenced || evLate) && !M.liveFillEventAllowed(ev, evTid)) {
           g.dropped = (g.dropped || 0) + 1;
           return;
         }
-        if (evLate || (infoTid && late.tabs.has(infoTid))) ev = M.lateEvent(ev); else if (evLf) ev = maskShownNav(g.profileId, evTid, ev, evLf);
+        if (evLate || (infoTid && isLate(late, infoTid))) ev = M.lateEvent(ev); else if (evLf) ev = maskShownNav(g.profileId, evTid, ev, evLf);
         if (ev.method === 'Target.receivedMessageFromTarget' && ev.params && typeof ev.params.message === 'string') {
           const innerSid = ev.params.sessionId ? String(ev.params.sessionId) : null;
           const innerTid = innerSid && g.scope ? g.scope.sessions.get(innerSid) || null : (ev.params.targetId ? String(ev.params.targetId) : null);
           const innerUnknownFenced = Boolean(!innerTid && typeof loginFence.hasActiveFillOnProfile === 'function' && loginFence.hasActiveFillOnProfile(g.profileId));
           const innerLf = liveFillFor(g.profileId, innerTid);
-          const innerLate = Boolean(late && (!innerTid || late.tabs.has(innerTid)));
+          const innerLate = Boolean(late && (!innerTid || isLate(late, innerTid)));
           if (innerLf || innerUnknownFenced || innerLate) {
             let inner = null;
             try { inner = JSON.parse(ev.params.message); } catch { inner = null; }

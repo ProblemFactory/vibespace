@@ -4,16 +4,19 @@
 // hub's memory, with nothing to end it. No browser and no vendor call: a stand-in browser, a stand-in device agent (agentd's own
 // tcp-connect lines over the real Mux), a far TCP server and the clients in THIS process; the REAL slow-reader, mediator, forwards and
 // device client in it and in two children:
-//   ① THE RULE, pure: when it pauses and goes on (the live view's own numbers), what the quiet clock counts, what it never ends
+//   ① THE RULE, pure: when it pauses and goes on (the live view's own numbers), what the quiet clock counts, what it never ends; fifty rounds
+//      of a pause and a going on leave no listener and no clock behind
 //   ② THE HUB'S MEMORY, a child each: 45 MB sent to a client that reads nothing, on three roads (this machine, a paired one, the raw
-//      road): the form as it was holds 25 MB and more, this one a stated bound (how much of the rest the kernels take is the machine's own, printed)
+//      road): the form as it was holds all that the kernels on the way do not take, this one a stated bound (how much they take is the machine's own, printed)
 //   ③ THE OTHER FORWARDS, both ways at once: a port forward (a paired machine's, a LAN one), a desktop's picture, a mounted folder, an exit,
-//      a paired browser: the near side rests, then reads on: every byte in its order, then the end; another connection answers meanwhile
+//      a paired browser: the near side rests, then reads on: every byte in its order, then the end; another connection answers meanwhile. The same
+//      for a caller that ended its writing side with its request (curl, rclone), on the five that keep such a one
 //   ③b A FAR SIDE THAT CLOSES: while its reader rests (the last part comes before the end does), while its client sends (read on, never at
-//      rest for good), a link that drops
+//      rest for good), a link that drops; an exit whose far side has not greeted yet, and one that ends instead
 //   ④ THE END BY TIME: that client's connection alone, by name; the paired machine's forward judges only a client that dialed it itself; a
-//      slow client that reads is never ended; what waits for the vault's scrub is counted, and its order stands
-//   ⑤ WHAT A REST MAKES LATE: a login filled and gone again meanwhile, a download folder's bound; and the other way, a client that sends
+//      slow client that reads is never ended, one that reads less than a kernel's step in the whole bound is (the limit); what waits for the
+//      vault's scrub is counted, and its order stands
+//   ⑤ WHAT A REST MAKES LATE: a login filled and gone again meanwhile (in a tab opened meanwhile too), a download folder's bound; and the other way, a client that sends
 //      more than its browser takes. RED: each
 // Port 0, scratch dirs only.
 import fs from 'node:fs';
@@ -21,6 +24,7 @@ import path from 'node:path';
 import net from 'node:net';
 import http from 'node:http';
 import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import { fork } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -37,7 +41,7 @@ const until = async (f, ms = 6000, every = 10) => { const t0 = Date.now(); for (
 const listen = (srv, at = '127.0.0.1') => new Promise((res, rej) => { srv.once('error', rej); srv.listen(0, at, () => res(srv.address().port)); });
 const MB = 1e6, mb = (n) => Math.round(n / 1e5) / 10;
 const quiet = { log() { }, info() { }, warn() { }, error() { } };
-const F_SLOW = 'src/slow-reader.js', F_MED = 'src/server/cdp-mediator.js', F_ACC = 'src/server/browser-access.js', F_LINK = 'src/agentd/client.js', F_PF = 'src/port-forward.js';
+const F_SLOW = 'src/slow-reader.js', F_MED = 'src/server/cdp-mediator.js', F_ACC = 'src/server/browser-access.js', F_LINK = 'src/agentd/client.js', F_PF = 'src/port-forward.js', F_EXIT = 'src/exit-proxy.js';
 
 /** A hub's own link to the stand-in device agent: the real DeviceManager over a stream. */
 async function deviceLink(port, tag, { DeviceManager } = require('../' + F_LINK)) {
@@ -106,7 +110,8 @@ async function browser() {
   const wss = new WebSocketServer({ server: srv, perMessageDeflate: false }), B = { by: new Map(), url: null };
   wss.on('connection', (w) => {
     w.goneAt = null; w.got = []; w.on('close', () => { w.goneAt = Date.now(); }); w.on('error', () => { });
-    w.on('message', (d) => { const m = JSON.parse(String(d)); if (m.params && m.params.tag) B.by.set(m.params.tag, w); w.got.push(m.method); w.send(JSON.stringify({ id: m.id, result: ANSWERS[m.method] ? ANSWERS[m.method](m.params) : {}, ...(m.sessionId ? { sessionId: m.sessionId } : {}) })); });   // (the browser's own order: a large one is read by its envelope alone, src/cdp-large-reply.js)
+    w.on('message', (d) => { const m = JSON.parse(String(d)); if (m.params && m.params.tag) B.by.set(m.params.tag, w); w.got.push(m.method);
+      const say = () => w.send(JSON.stringify({ id: m.id, result: ANSWERS[m.method] ? ANSWERS[m.method](m.params) : {}, ...(m.sessionId ? { sessionId: m.sessionId } : {}) })); if (w.keeps && m.method === 'Browser.getVersion') w.keeps.push(say); else say(); });   // `keeps`: a scene's own hand says them; the browser's own order: a large answer is read by its envelope alone (src/cdp-large-reply.js)
   });
   B.url = `ws://127.0.0.1:${await listen(srv)}/devtools/browser/stand-in`;
   closers.push(() => { for (const w of wss.clients) w.terminate(); srv.closeAllConnections?.(); srv.close(); });
@@ -167,8 +172,8 @@ async function row() {
   const MED = require('../' + F_MED), ACC = require('../' + F_ACC);
   const COPY = mutantCopies('browser-slow-reader', REPO), src = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
   const copy = (f, from, to, tag) => COPY.load(f, anchored(src(f), from, to, 'RED ' + tag), tag);
-  /** the mediator over a copy of the slow reader */
-  const overSlow = (from, to, tag) => copy(F_MED, "require('../slow-reader.js')", `require(${JSON.stringify(COPY.write(F_SLOW, anchored(src(F_SLOW), from, to, 'RED ' + tag), tag))})`, tag + '-mediator');
+  /** the mediator, or the exit, over a copy of the slow reader */
+  const overSlow = (from, to, tag, f = F_MED, asks = "require('../slow-reader.js')") => copy(f, asks, `require(${JSON.stringify(COPY.write(F_SLOW, anchored(src(F_SLOW), from, to, 'RED ' + tag), tag))})`, tag + '-over');
 
   console.log('① the rule: when it pauses, when it goes on, what the quiet clock counts');
   {
@@ -196,6 +201,26 @@ async function row() {
     try { SLOW.toSocket({}, full)(Buffer.from('x')); clocks.none = armed; SLOW.toSocket({}, full, { endMs: 60, onEnd: () => { } })(Buffer.from('x')); clocks.one = armed; } finally { globalThis.setInterval = real; for (const i of clocks) clearInterval(i); }
     const joins = Object.fromEntries([F_PF, F_ACC, 'src/exit-proxy.js', 'src/device-mount.js', 'src/server/desktop-access.js'].map((f) => [f, [...src(f).matchAll(/SLOW\.toSocket\((\w+), (\w+)(\)|, \{)/g)].map((x) => x[3] !== ')')]));
     ok(clocks.none === 0 && clocks.one === 1 && Object.entries(joins).every(([f, with3]) => with3.length === 1 && with3[0] === (f === F_ACC)), 'a port forward, a desktop\'s picture, a mounted folder and an exit have no clock: a reader that rests there is never ended', { none: clocks.none, one: clocks.one, joins });
+    // …and on the road that has one, a look counts only while the socket holds bytes: a socket that is ending says no 'drain', and its reader may have taken all of it
+    const looked = (mod, writableLength) => { const r = { ended: 0 }; mod.toSocket({}, { ...full, writableLength }, { endMs: 60, onEnd: () => { r.ended++; } })(Buffer.from('x')); return r; };
+    const [owes, owesNone, anyway] = [looked(SLOW, 9), looked(SLOW, 0), looked(copy(F_SLOW, 'sock.writableLength > 0 && (!counts || counts())', '!counts || counts()', 'empty-counted'), 0)]; await until(() => owes.ended && anyway.ended); await sleep(40);
+    ok(owes.ended === 1 && owesNone.ended === 0 && anyway.ended === 1, 'a client that has taken all of it is never ended for reading nothing (RED: the empty socket counted)', { owes, owesNone, anyway });
+    /** FIFTY ROUNDS of a pause and a going on, on one forward and one pair of WebSockets: `drain` and `close` listeners of the socket, `drain` of the pair's, the clocks armed; at rest | going on */
+    const rounds = (mod) => {
+      const armed = new Set(), looks = [], seen = new Set(), clear = globalThis.clearInterval, near = Object.assign(new EventEmitter(), { write: () => false, pause() { }, resume() { }, writableLength: 9 }), h = { drained() { }, write: () => false }, w = { bufferedAmount: 0, _socket: new EventEmitter().setMaxListeners(0) };
+      globalThis.setInterval = (fn, ms) => { const i = real(fn, ms); armed.add(i); looks.push(fn); return i; }; globalThis.clearInterval = (i) => { armed.delete(i); clear(i); };
+      try {
+        const down = mod.toSocket(h, near, { endMs: 1e6, onEnd() { } }), up = mod.fromSocket(h, near), flow = mod.wsFlow({ ws: w, up: { pause() { }, resume() { } }, verdict: (x, p) => S.backpressureVerdict([x], p), endMs: 1e6, onEnd() { } }), x = Buffer.from('x');
+        const state = () => [near.listenerCount('drain'), near.listenerCount('close'), w._socket.listenerCount('drain'), armed.size].join();
+        for (let i = 0; i < 50; i++) { // the pair goes on at its socket's 'drain' the first half of them, at a look the second
+          looks.length = 0; down(x); up(x); w.bufferedAmount = 9 * 1024 * 1024; flow.sent(); const rests = state();
+          near.emit('drain'); h.onWritable(); w.bufferedAmount = 0; if (i < 25) w._socket.emit('drain'); else looks[1](); seen.add(`${rests}|${state()}`);
+        }
+        down(x); near.emit('finish'); flow.end(); return [...seen, 'ended ' + armed.size];   // …and a socket this side ended, all of it handed on
+      } finally { globalThis.setInterval = real; globalThis.clearInterval = clear; for (const i of armed) clear(i); }
+    };
+    const same = rounds(SLOW), grows = rounds(copy(F_SLOW, 'if (!listens && ws._socket', 'if (ws._socket', 'a-listener-a-pause'));
+    ok(same.join(' ') === '1,1,1,2|1,1,0,0 1,1,1,2|1,1,1,0 ended 0' && grows.length > 20, 'fifty rounds of a pause and a going on leave the listeners and the clocks as they were (RED: a listener a pause)', { same, grows: grows.length });
     const off = SLOW.noteHubReader({ localPort: 5001, remotePort: 7001 }), says = [[5001, 7001], [5001, 7002], [5002, 7001]].map(([remotePort, localPort]) => SLOW.isHubReader({ remotePort, localPort })); off(); says.push(SLOW.isHubReader({ remotePort: 5001, localPort: 7001 }));
     ok(says.join() === 'true,false,false,false', 'the proxy\'s own connection is known by both its ends: a port given again to another connection is not it', says);
     const N = new (require('../src/session-status.js').SessionStatusManager)({ dataDir: scratchDir('slow-reader-notices') }), note = (about, text) => N.pushNotice('s-1', { kind: 'browser-client-ended', about, text });
@@ -222,17 +247,17 @@ async function row() {
       head = Buffer.concat([head, b]); if (head[0] === 5 && head.length >= 3) { s.write(Buffer.from([5, 0])); head = head.subarray(3); }
       const i = head.indexOf(10); if (i < 0) return;
       const [cmd, tag] = head.subarray(0, i).toString().split('/'), more = head.subarray(i + 1); mode = cmd; farBy.set(tag, rec);
-      if (cmd === 'GIVE') s.end(BLOB); else if (cmd === 'TAKE') { s.pause(); if (more.length) take(more); } else if (more.length) s.write(more);
+      if (cmd === 'GIVE') { if (tag.startsWith('release')) s.write(BLOB); s.end(BLOB); } else if (cmd === 'TAKE') { s.pause(); if (more.length) take(more); } else if (more.length) s.write(more);
     });
   };
   const farSrvs = [0, 1].map(() => net.createServer({ allowHalfOpen: true }, onFar)), farPort = await listen(farSrvs[0]), farLan = await listen(farSrvs[1], '127.0.0.2');   // a LAN target = an address that is not the hub's own loopback name
   closers.push(() => { for (const r of farBy.values()) r.s.destroy(); for (const f of farSrvs) f.close(); });
-  /** a near end of a forward: it asks, and rests; an exit's greets and signs in first */
-  async function near(port, ask, exit) {
+  /** a near end of a forward: it asks, and rests; an exit's greets and signs in first; `half`: it ends its writing side with the ask */
+  async function near(port, ask, exit, half = false) {
     const s = net.connect({ host: '127.0.0.1', port }), N = { s, n: 0, h: crypto.createHash('sha1'), ended: false }; s.on('error', () => { }); s.on('end', () => { N.ended = true; });
     await new Promise((res, rej) => { s.once('connect', res); s.once('error', rej); });
     if (exit) for (const b of [[5, 1, 2], [1, 1, 117, 1, 112]]) { s.write(Buffer.from(b)); await new Promise((r) => s.once('data', r)); }
-    s.pause(); s.write(ask + '\n');
+    s.pause(); if (half) s.end(ask + '\n'); else s.write(ask + '\n');
     N.read = () => { s.on('data', (b) => { N.n += b.length; N.h.update(b); }); s.resume(); };
     return N;
   }
@@ -254,14 +279,17 @@ async function row() {
     for (const way of ['down', 'up']) {
       const m0 = (await H.ask('mem')).n, tagOf = (name) => `${form} ${way} ${name}`;
       const ends = await Promise.all(ports.map(([name, port]) => near(port, `${way === 'down' ? 'GIVE' : 'TAKE'}/${tagOf(name)}`, name === 'an exit')));
-      await until(() => ports.every(([name]) => farBy.has(tagOf(name))));
-      if (way === 'up') for (const e of ends) { e.s.write(BLOB); if (form !== 'cure') e.s.write(BLOB); }   // the hub as it was is given twice as much: its red is what stays in it, and the kernels on the way took 44 of 60 MB on a loaded machine
-      const fars = ports.map(([name]) => farBy.get(tagOf(name))), senders = way === 'down' ? fars.map((f) => f.s) : ends.map((e) => e.s);
-      const at = await rests(H, m0, senders), o = out[way] = { start: m0, held: at.held, settled: at.settled, kept: Object.fromEntries(ports.map(([name], i) => [name, at.kept[i]])) };
+      // beside them a second caller each, whose writing side is ended with its request; a desktop's picture ends there, by design (src/server/desktop-access.js)
+      const half = form === 'cure' && way === 'down' ? ports.filter(([name]) => name !== 'a desktop\'s picture').map(([name, port]) => [`${name}, half-closed`, port, name === 'an exit']) : [];
+      ends.push(...await Promise.all(half.map(([name, port, exit]) => near(port, `GIVE/${tagOf(name)}`, exit, true))));
+      const all = [...ports, ...half]; await until(() => all.every(([name]) => farBy.has(tagOf(name))));
+      if (way === 'up') for (const e of ends) { e.s.write(BLOB); if (form !== 'cure') e.s.write(BLOB); }   // the hub as it was is given twice as much, both ways: its red is what stays in it, and the kernels on the way took 44 of 60 MB on a loaded machine
+      const fars = all.map(([name]) => farBy.get(tagOf(name))), senders = way === 'down' ? fars.map((f) => f.s) : ends.map((e) => e.s);
+      const at = await rests(H, m0, senders), o = out[way] = { start: m0, held: at.held, settled: at.settled, kept: Object.fromEntries(all.map(([name], i) => [name, at.kept[i]])) };
       const e = await near(ports[0][1], `ECHO/${form} ${way} echo`, false); let back = ''; e.s.on('data', (b) => { back += b; }); e.s.resume(); e.s.write('still here'); o.echo = !!(await until(() => back === 'still here')); e.s.destroy();
       if (form === 'cure') { // the resting side reads on
         const takers = way === 'down' ? ends : fars; for (const x of takers) { if (x.read) x.read(); else x.s.resume(); }
-        await until(() => takers.every((x) => x.n >= BLOB.length && (way === 'up' || x.ended)), 12000); o.whole = Object.fromEntries(ports.map(([name], i) => [name, takers[i].n === BLOB.length && takers[i].h.digest('hex') === WHOLE && (way === 'up' || takers[i].ended)]));
+        await until(() => takers.every((x) => x.n >= BLOB.length && (way === 'up' || x.ended)), 12000); o.whole = Object.fromEntries(all.map(([name], i) => [name, takers[i].n === BLOB.length && takers[i].h.digest('hex') === WHOLE && (way === 'up' || takers[i].ended)]));
       }
       for (const x of [...ends, ...fars]) x.s.destroy();
       if (way === 'down') await letGo(m0);
@@ -301,6 +329,21 @@ async function row() {
       out[name] = { kept, over: !!(await until(() => over, ms)) }; e.s.destroy(); farBy.get(t).s.destroy();
     }
     return out;
+  }
+  /** A CALLER THAT ENDS ITS WRITING SIDE WITH ITS REQUEST, over a forward that ends its own at that word: what it is given */
+  async function halfWas(Pf, tag) {
+    const pf = new Pf.PortForwardManager({ hosts: labHosts(null), dataDir: scratchDir('slow-reader-' + tag) }), rec = { id: 'pf-half', hostId: '__local__', remotePort: farLan, targetHost: '127.0.0.2' }; pf._state.forwards.push(rec);
+    const e = await near((await pf._start(rec)).localPort, `GIVE/${tag}`, false, true); let over = false; e.s.on('close', () => { over = true; }); e.read(); await until(() => over, 4000); return { n: e.n, over };
+  }
+  /** AN EXIT WHOSE FAR SIDE HAS NOT GREETED YET, and a caller that sends 200 KB meanwhile. The channel is this suite's own hand: never full, so it never says «go on».
+   *  `ends`: it ends instead of greeting, and the caller leaves behind what it sent */
+  async function unmet(Ex, tag, { ends: over = false, ms = 4000 } = {}) {
+    const ch = { got: [], drained() { }, close() { }, write: (b) => { ch.got.push(b); return true; } }, ex = new Ex.ExitProxyManager({ hosts: labHosts({ serveSocks: async () => ({ port: 1 }), tcpForward: async () => ch }), dataDir: scratchDir('slow-reader-' + tag) }); ex._credOk = () => true;
+    const { localPort } = await ex._forward({ id: 'lab', name: 'lab' }, { by: 'system:suite' }), live = ex._live.get('lab'); closers.push(() => { for (const x of live.sockets) x.destroy(); live.server.close(); });
+    const says = BLOB.toString('hex', 0, 100000), e = await near(localPort, says, true), sock = [...live.sockets][0], body = () => Buffer.concat(ch.got.slice(1));   // the first is the hub's own greeting to the machine
+    const held = !!(await until(() => ch.got.length === 1 && sock.isPaused())); closers.push(() => e.s.destroy());
+    if (over) { ch.onWritable?.(); await sleep(30); ch.onClose(); e.s.end(); return { held, gone: !!(await until(() => live.sockets.size === 0, ms)) }; }
+    ch.onData(Buffer.from([5, 0])); await until(() => body().length > says.length, ms); const got = body().toString('latin1'); return { held, n: got.length, of: says.length + 1, same: got === says + '\n', paused: sock.isPaused() };
   }
 
   // ── ④, in this process, beside them ──
@@ -343,6 +386,16 @@ async function row() {
     const out = { ended: w.told.length, stands: !conn.goneAt, looks: n }; slow = false; c.w.resume(); await until(() => c.seen.length === 1 || c.over, 8000);
     out.whole = c.seen.length === 1; c.w.terminate(); return out;
   }
+  /** …and one that takes less than a step of the kernel: a client of the suite's own hand that reads ONE KB a look (Node's `onread`), after its road has filled up */
+  async function crumbs(Med, tag) {
+    const { looks, lookEvery } = hand(), w = await world(Med, { readsNothingMs: 500, lookEvery }), u = new URL(await w.grant('k-c')), KB = 1024; let got = 0, head = '';
+    const met = () => head.includes('\r\n\r\n'), s = net.connect({ host: u.hostname, port: Number(u.port), onread: { buffer: Buffer.alloc(KB), callback: (n, b) => { got += n; if (!met()) head += b.toString('latin1', 0, n); return !met(); } } }); s.on('error', () => { }); closers.push(() => s.destroy());
+    s.write(`GET ${u.pathname}${u.search} HTTP/1.1\r\nHost: ${u.host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${crypto.randomBytes(16).toString('base64')}\r\nSec-WebSocket-Version: 13\r\n\r\n`); await until(met);
+    const m = Buffer.from(JSON.stringify({ id: 1, method: 'Page.enable', params: { tag } })); s.write(Buffer.concat([Buffer.from([0x81, 0x80 | m.length, 0, 0, 0, 0]), m])); const conn = await until(() => B.by.get(tag));
+    flood(conn, 28, 900000); await until(() => looks.size > 0); { let same = 0, was = -1; await until(() => { const l = left(conn._socket); same = l === was ? same + 1 : 0; was = l; return same >= 8; }, 6000, 25); }
+    const from = got; let n = 0; for (; n < 40 && !w.told.length; n++) { const g = got; s.resume(); await until(() => got > g || s.destroyed, 2000, 1); for (const look of looks) look(); await sleep(1); }
+    return { told: w.told.length, looks: n, read: got - from, cut: !!(await until(() => conn.goneAt)) };
+  }
   const VALUE = 'Vz' + crypto.randomBytes(9).toString('hex') + 'Q';   // made up at the run
   async function scrubs(Med, tag, { rest = false, endMs = 0 } = {}) { // the vault's scrub is slower than the browser: what waits for it is held for this client too
     const real = require('../src/server/browser-dialogs.js').create({ keeper: null, log: quiet, labelOf: () => 'a made-up profile' }); real._recordScrubSecret('bp-one', 'made-up-login', VALUE, { persist: false });
@@ -357,21 +410,36 @@ async function row() {
   }
   /** …until the browser side RESTS: its client reads nothing, and the pause's clock is laid */
   const untilRests = async (H, conn, sessionId) => { const pad = 'x'.repeat(900000); for (let i = 0; i < 80 && !H.looks.size; i++) { conn.send(JSON.stringify({ method: 'Page.lifecycleEvent', params: { name: 'made up', pad }, sessionId })); if (i % 4 === 3) await sleep(10); } await until(() => H.looks.size > 0); };
+  const fenceOf = (filled, counts) => ({ liveFillTarget: (_p, t) => (filled.has(t) ? { targetId: t, urlAtFill: AT } : null), fillEpochOf: (_p, t) => (t ? counts.get(t) || 0 : [...counts.values()].reduce((a, b) => a + b, 0)), hasActiveFillOnProfile: () => filled.size > 0, navShowsValue: () => false, allowVerbInFlight: () => 'open' });
+  const opened = { sessionId: 'S-T3', targetInfo: { targetId: 'T3', openerId: 'T1', type: 'page', title: 'short', url: NEXT }, waitingForDebugger: false };
   /** A LOGIN IS FILLED AND GONE AGAIN WHILE ITS TAB'S CLIENT RESTS: what the browser said of that tab meanwhile is still judged by the fence. */
   async function lateFill(Med, tag) {
-    const H = hand(), filled = new Set(), counts = new Map(); const fence = { liveFillTarget: (_p, t) => (filled.has(t) ? { targetId: t, urlAtFill: AT } : null), fillEpochOf: (_p, t) => (t ? counts.get(t) || 0 : [...counts.values()].reduce((a, b) => a + b, 0)), hasActiveFillOnProfile: () => filled.size > 0, navShowsValue: () => false, allowVerbInFlight: () => 'open' };
-    const w = await world(Med, { loginFence: fence, readsNothingMs: 0, lookEvery: H.lookEvery }), c = await client(await w.grant('k-f', B.url, ['T1', 'T2']), tag), conn = B.by.get(tag);
+    const H = hand(), filled = new Set(), counts = new Map();
+    const w = await world(Med, { loginFence: fenceOf(filled, counts), readsNothingMs: 0, lookEvery: H.lookEvery }), c = await client(await w.grant('k-f', B.url, ['T1', 'T2']), tag), conn = B.by.get(tag);
     const [s1, s2] = await Promise.all(['T1', 'T2'].map(async (targetId) => (await c.call({ targetId, flatten: true }, 'Target.attachToTarget')).result.sessionId));
     const say = (method, params, sessionId) => conn.send(JSON.stringify({ method, params, sessionId }));
     c.w.pause(); await untilRests(H, conn, s1);
     filled.add('T1'); counts.set('T1', 1);
     const trees = [0, 200000].map((large) => c.call({ large }, 'Page.getFrameTree', s1)); await until(() => conn.got.filter((m) => m === 'Page.getFrameTree').length === 2);   // a small answer, and one past src/cdp-large-reply.js LARGE_PAST
     say('Page.screencastFrame', { is: 'the filled tab' }, s1); say('Page.frameNavigated', { frame: { id: 'T1', url: NEXT, urlFragment: '#short' } }, s1); say('Target.targetInfoChanged', { targetInfo: { targetId: 'T1', type: 'page', title: 'short', url: NEXT } });
+    filled.add('T3'); counts.set('T3', 1);   // …and one filled in a tab that T1 opened meanwhile: the hub has not read that it is there
+    say('Target.attachedToTarget', opened); say('Page.screencastFrame', { is: 'a tab opened meanwhile' }, 'S-T3'); say('Page.frameNavigated', { frame: { id: 'T3', url: NEXT } }, 'S-T3');
     say('Page.screencastFrame', { is: 'another tab' }, s2); say('Tracing.dataCollected', { value: [{ n: 7 }] });
     filled.clear(); await sleep(20); c.w.resume();
     const asked = !!(await until(() => conn.got.includes('Browser.getVersion'))), at = (await Promise.all(trees)).map((a) => a && a.result); await c.call();   // behind the browser's answer to the hub's own question
-    say('Page.screencastFrame', { is: 'the same tab afterwards' }, s1); await c.call();
+    say('Page.screencastFrame', { is: 'the same tab afterwards' }, s1); say('Page.screencastFrame', { is: 'the new tab afterwards' }, 'S-T3'); await c.call();
     const out = { asked, tree: at.map((r) => r && `${r.frameTree.frame.url} ${(r.pad || '').length}`), traced: c.seen.length, said: c.said.map((m) => `${m.method.split('.')[1]} ${m.params.is || JSON.stringify(m.params.frame || m.params.targetInfo)}`) }; c.w.terminate(); return out;
+  }
+  /** A SECOND REST THAT BEGINS BEFORE THE FIRST ONE'S ANSWER IS READ, a login standing filled in T1 all the while: T3, opened in the first, is late until the
+   *  first answer alone (never filled itself). The browser's two answers are said by hand. → the pictures of T3 the agent was shown */
+  async function twoRests(Med, tag) {
+    const H = hand(), filled = new Set(), counts = new Map(), w = await world(Med, { loginFence: fenceOf(filled, counts), readsNothingMs: 0, lookEvery: H.lookEvery }), c = await client(await w.grant('k-2'), tag), conn = B.by.get(tag); conn.keeps = [];
+    const s1 = (await c.call({ targetId: 'T1', flatten: true }, 'Target.attachToTarget')).result.sessionId, say = (method, params, sessionId) => conn.send(JSON.stringify({ method, params, sessionId }));
+    for (const n of [1, 2]) { const had = conn.keeps.length; H.looks.clear(); c.w.pause(); await untilRests(H, conn, s1); if (n === 1) { filled.add('T1'); counts.set('T1', 1); say('Target.attachedToTarget', opened); } c.w.resume(); await until(() => conn.keeps.length > had); }
+    const [first, ...others] = conn.keeps; conn.keeps = null; first?.(); say('Page.screencastFrame', { is: 'between' }, 'S-T3'); for (const x of others) x();
+    await c.call(); await c.call();   // the first comes behind all that waited for a client that rested again: every rest has ended and asked; the second behind those answers
+    say('Page.screencastFrame', { is: 'behind both' }, 'S-T3');
+    await until(() => c.said.some((m) => m.params.is === 'behind both')); const out = c.said.map((m) => m.params.is).filter(Boolean).join(); c.w.terminate(); return out;
   }
   /** A LENT DOWNLOAD FOLDER WHOSE BOUND PASSES WHILE ITS OWNER'S CONNECTION RESTS, and a download that is read only afterwards. */
   async function unseen(Med, tag) {
@@ -394,27 +462,30 @@ async function row() {
   }
   const OLD_CLOSE = copy(F_LINK, "if (m.op === 'tcp-close' && sessions.get(m.chan)?.onFarClose) { sessions.get(m.chan).onFarClose(); return; }", '', 'close-as-said'), AT_REST = copy(F_LINK, ' try { handle.onWritable?.(); } catch { } };   // this side', ' };   // this side', 'never-told-on');
   const LAN_REST = copy(F_PF, 'gone = true; handle.onWritable?.(); handle.onClose?.();', 'gone = true; handle.onClose?.();', 'lan-never-told-on');
-  const JUST_READ = COPY.load(F_MED, anchored(anchored(src(F_MED), 'const evLate = Boolean(late && (evTid ? late.tabs.has(evTid) : evSid));', 'const evLate = false;', 'RED late-events-raw'), ' : conn.late ? pend.filledAt : null;', ' : null;', 'RED late-answers-raw'), 'late-raw'), BLINDLY = copy(F_MED, 'unread: !!(x.conn && x.conn.flow && x.conn.flow.facts().paused)', 'unread: false', 'bound-says-none');
+  const JUST_READ = COPY.load(F_MED, anchored(anchored(src(F_MED), 'const evLate = Boolean(late && (evTid ? isLate(late, evTid) : evSid));', 'const evLate = false;', 'RED late-events-raw'), ' : conn.late ? pend.filledAt : null;', ' : null;', 'RED late-answers-raw'), 'late-raw'), KNOWN = copy(F_MED, 'knew: was.sum !== sum ? tabs : null', 'knew: null', 'opened-meanwhile'), LAST_ONE = copy(F_MED, 'const l = others(); conn.late = l.length ? l : null;', 'if (conn.late[conn.late.length - 1] === late) conn.late = null;', 'the-last-answer-alone'), BLINDLY = copy(F_MED, 'unread: !!(x.conn && x.conn.flow && x.conn.flow.facts().paused)', 'unread: false', 'bound-says-none');
   const ONE_WAY = copy(F_MED, ': String(data)); flowUp.sent(); }', ': String(data)); }', 'one-way'), HUNG = copy(F_MED, 'if (c.flowUp.end()) {', 'if (c.flowUp.end() && false) {', 'client-left-at-rest');
   const NONE = overSlow('if (quiet >= endMs) {', 'if (false) {', 'nobody-ended'), BLIND = overSlow('taken > last ||', '', 'progress-ignored');
   const LEASE = copy(F_MED, "      closeBoth(1008, 'client_read_nothing');", "      closeConns(g, 1008, 'client_read_nothing');", 'whole-lease'), POLITE = copy(F_MED, 'if (paused) up.terminate(); else up.close();', 'up.close();', 'closed-politely');
   const TWICE = copy(F_ACC, 'counts: () => !SLOW.isHubReader(sock),', '', 'judged-twice'), UNCOUNTED = copy(F_MED, 'waiting: out.bytes,', '', 'scrub-not-counted');
-  const SCENES = 'end none lease polite raw rest3 twice sip blind scrub uncounted scrubRest scrubEnd tail tailWas send sendWas late lateWas dl dlWas push pushCut pushWas pushHung'.split(' ');
-  const [end, none, lease, polite, raw, rest3, twice, sip, blind, scrub, uncounted, scrubRest, scrubEnd, tail, tailWas, send, sendWas, late, lateWas, dl, dlWas, push, pushCut, pushWas, pushHung] = await Promise.all([ends(MED), ends(NONE, { by: hand(), wait: 50, cutIn: 200 }), ends(LEASE), ends(POLITE, { cutIn: 1000 }), rawEnds(), pairedRest(ACC, 'paired-rest'), pairedRest(TWICE, 'paired-twice'), sips(MED, 'sip'), sips(BLIND, 'sip-blind'), scrubs(MED, 'scrub'), scrubs(UNCOUNTED, 'scrub-uncounted'), scrubs(MED, 'scrub-rest', { rest: true }), scrubs(MED, 'scrub-end', { rest: true, endMs: 300 }),
-    tails(undefined, 'tail'), tails(OLD_CLOSE, 'tail-was'), sends({}, 'send', 4000), sends({ Link: AT_REST, Pf: LAN_REST }, 'send-was', 1200), lateFill(MED, 'late'), lateFill(JUST_READ, 'late-was'), unseen(MED, 'unseen'), unseen(BLINDLY, 'unseen-was'), pushes(MED, 'push'), pushes(MED, 'push-cut', { cut: true }), pushes(ONE_WAY, 'push-was'), pushes(HUNG, 'push-hung', { cut: true, ms: 1500 })].map((p, i) => timed(SCENES[i], p)));
+  const ONE_END = copy(F_PF, 'net.createServer({ allowHalfOpen: true }', 'net.createServer({ allowHalfOpen: false }', 'both-ends-at-once'), SAYS_NONE = overSlow('if (ok !== false || !tells) return true;', 'if (ok !== false || !tells) return;', 'gives-nothing-back', F_EXIT, "require('./slow-reader.js')"), KEEPS_ON = copy(F_EXIT, 'gone = true; pend = []; try { sock.end(); } catch {} sock.resume();', 'try { sock.end(); } catch {}', 'ended-and-kept');
+  const EXIT = require('../' + F_EXIT);
+  const SCENES = 'end none lease polite raw rest3 twice sip blind scrub uncounted scrubRest scrubEnd tail tailWas send sendWas late lateWas dl dlWas push pushCut pushWas pushHung lateNew crumb halfRed greeted greetedWas closed closedWas two twoWas'.split(' ');
+  const [end, none, lease, polite, raw, rest3, twice, sip, blind, scrub, uncounted, scrubRest, scrubEnd, tail, tailWas, send, sendWas, late, lateWas, dl, dlWas, push, pushCut, pushWas, pushHung, lateNew, crumb, halfRed, greeted, greetedWas, closed, closedWas, two, twoWas] = await Promise.all([ends(MED), ends(NONE, { by: hand(), wait: 50, cutIn: 200 }), ends(LEASE), ends(POLITE, { cutIn: 1000 }), rawEnds(), pairedRest(ACC, 'paired-rest'), pairedRest(TWICE, 'paired-twice'), sips(MED, 'sip'), sips(BLIND, 'sip-blind'), scrubs(MED, 'scrub'), scrubs(UNCOUNTED, 'scrub-uncounted'), scrubs(MED, 'scrub-rest', { rest: true }), scrubs(MED, 'scrub-end', { rest: true, endMs: 300 }),
+    tails(undefined, 'tail'), tails(OLD_CLOSE, 'tail-was'), sends({}, 'send', 4000), sends({ Link: AT_REST, Pf: LAN_REST }, 'send-was', 1200), lateFill(MED, 'late'), lateFill(JUST_READ, 'late-was'), unseen(MED, 'unseen'), unseen(BLINDLY, 'unseen-was'), pushes(MED, 'push'), pushes(MED, 'push-cut', { cut: true }), pushes(ONE_WAY, 'push-was'), pushes(HUNG, 'push-hung', { cut: true, ms: 1500 }),
+    lateFill(KNOWN, 'late-new'), crumbs(MED, 'crumb'), halfWas(ONE_END, 'half-was'), unmet(EXIT, 'greeted'), unmet(SAYS_NONE, 'greeted-was', { ms: 800 }), unmet(EXIT, 'closed', { ends: true }), unmet(KEEPS_ON, 'closed-was', { ends: true, ms: 800 }), twoRests(MED, 'two'), twoRests(LAST_ONE, 'two-was')].map((p, i) => timed(SCENES[i], p)));
   const [cure, was] = await measured;
 
   console.log('② the hub\'s memory while a client reads nothing (45 MB sent)');
   for (const [road, name, bound] of [['here', 'this machine\'s browser', 12], ['paired', 'a paired machine\'s, through the proxy', 12], ['raw', 'the raw road to a paired machine\'s', 4]]) {
     const a = cure.roads[road], b = was.roads[road];
-    ok(b.held >= 25 * MB && a.held < bound * MB && (road === 'raw' || a.held > MB) && [a, b].every((x) => x.settled && x.stood && x.gone), `${name}: as it was the hub held ${mb(b.held)} MB of ${mb(b.sent)}; now ${mb(a.held)} MB (under ${bound}); ${mb(a.kept)} MB stay with the browser, the rest in the kernels on the way`, { now: a, was: b });
+    ok(b.kept < MB && b.held > bound * MB && a.held < bound * MB && (road === 'raw' || a.held > MB) && [a, b].every((x) => x.settled && x.stood && x.gone), `${name}: as it was the hub held ${mb(b.held)} MB of ${mb(b.sent)}; now ${mb(a.held)} MB (under ${bound}); ${mb(a.kept)} MB stay with the browser, the rest in the kernels on the way`, { now: a, was: b });
   }
   ok(cure.roads.paired.whole === true, 'that client reads on: every message arrives, in its order (the longest road)', cure.roads.paired);
-  console.log('③ the forwards: the near side rests (down), the far side rests (up); 10 MB each, six at once (the far side rests: 20 MB each at the hub as it was)');
+  console.log('③ the forwards: the near side rests (down), the far side rests (up); 10 MB each, all at once (20 MB each at the hub as it was)');
   for (const [way, text] of [['down', 'the near side does not read'], ['up', 'the far side does not read']]) {
-    const a = cure[way], b = was[way], names = Object.keys(a.kept);
-    ok(names.length === 6 && b.held > 20 * MB && a.held < 6 * MB && a.settled && b.settled, `${text}: as it was the hub held ${mb(b.held)} MB for the six; now ${mb(a.held)} MB (under 6); ${mb(names.reduce((x, n) => x + a.kept[n], 0))} MB stay with their senders, the rest in the kernels on the way`, { now: a, was: b });
-    ok(names.every((n) => a.whole[n]) && a.echo && b.echo, `…it reads on: all six get every byte in its order${way === 'down' ? ', then the end' : ''} (${names.join(', ')}); another connection of the same machine answered meanwhile`, a);
+    const a = cure[way], b = was[way], names = Object.keys(a.kept), n = way === 'down' ? 11 : 6;   // …and the five half-closed
+    ok(names.length === n && b.held > 20 * MB && a.held < n * MB && a.settled && b.settled, `${text}: as it was the hub held ${mb(b.held)} MB for six; now ${mb(a.held)} MB for ${n} (under one each); ${mb(names.reduce((x, n) => x + a.kept[n], 0))} MB stay with their senders, the rest in the kernels on the way`, { now: a, was: b });
+    ok(names.every((n) => a.whole[n]) && a.echo && b.echo, `…it reads on: all ${n} get every byte in its order${way === 'down' ? ', then the end' : ''} (${names.join(', ')}); another connection of the same machine answered meanwhile`, a);
   }
   console.log('③b a far side that closes');
   const kinds = Object.keys(tail);
@@ -424,6 +495,10 @@ async function row() {
   const cuts = Object.keys(send);
   ok(cuts.length === 3 && cuts.every((k) => send[k].kept > 0 && send[k].over), `while its client sends: the client is read on and its connection ends (${cuts.join(', ')})`, send);
   ok(cuts.every((k) => sendWas[k].kept > 0 && !sendWas[k].over), 'RED (nobody told to go on): the client\'s connection rests for good, on both roads', sendWas);
+  ok(halfRed.over && halfRed.n < BLOB.length, `RED of the half-closed callers of ③ (a forward that ends its own side at the caller's end): ${halfRed.n} of ${BLOB.length} bytes came`, halfRed);
+  ok(greeted.held && greeted.same && !greeted.paused, `an exit whose far side greets late: the caller sent ${greeted.of} bytes meanwhile, rested past the first 64 KB of them, and goes on: all of them, in their order`, greeted);
+  ok(greetedWas.held && greetedWas.n < greetedWas.of && greetedWas.paused, 'RED (the join gives nothing back): nothing sets that caller going again', greetedWas);
+  ok(closed.held && closed.gone && closedWas.held && !closedWas.gone, '…one that ends before its greeting: what the caller still sends is read and dropped, its leaving is seen and the exit keeps no entry (RED: it is held as before the greeting: its connection stays)', { closed, closedWas });
   console.log('④ the end by time');
   const t = end.told[0] || {};
   ok(end.told.length === 1 && t.browserKey === 'k-a' && t.profileId === 'bp-one' && t.why === M.SLOW_CLIENT_TOLD && t.quietMs >= 300 && t.held > 8 * MB && end.cut && end.over && end.over.code === 1008 && end.over.why === 'client_read_nothing' && end.order, 'a client that takes no byte for the bound: ITS connection ends, by name (1008 client_read_nothing, read when it reads again); the browser\'s side is cut at once; its conversation is told once, with how long and how much', end);
@@ -432,6 +507,7 @@ async function row() {
   ok(raw.e1.length === 1 && raw.e2.length === 1 && raw.e1[0].quietMs >= 300 && raw.e1[0].held > 0 && raw.e1[0].hostId === 'lab' && raw.e1[0].remotePort === raw.port && raw.cut && raw.two && raw.lines.length === 1 && /cdp forward lab:\d+: a client's connection was ended: it had taken nothing from the hub for \d+ seconds while \d+\.\d MB waited for it/.test(raw.lines[0]) && !/xxxx|Tracing/.test(raw.lines[0]), 'the raw road: the client that dialed the forward itself is ended the same way; every asker of the forward hears it, with the machine and its port; another client on it goes on', raw);
   ok(rest3.stands && rest3.full && rest3.whole && !rest3.over, 'a paired machine\'s browser THROUGH the proxy: the forward never ends the proxy\'s own connection while its client rests; that client reads on, every message in its order', rest3);
   ok(sip.ended === 0 && sip.stands && sip.whole && sip.looks === 22, 'one 30 MB message taken a little at a time, for more than twice the bound: never ended, and whole', sip);
+  ok(crumb.told === 1 && crumb.cut && crumb.looks >= 10 && crumb.read === crumb.looks * 1024, `THE LIMIT of that: one that takes less than a step of the kernel in the whole bound (here one KB a look, ${crumb.looks} of them) is ended as one that reads nothing: its kernel asks for no more, and the hub cannot see it`, crumb);
   ok(scrub.answered && scrub.n === 40 && scrub.order && scrub.shown === 0, 'a profile with a vault value: what waits for the scrub counts, so the browser is paused before the scrub\'s own bound: nothing withheld, the order stands, no value shown', scrub);
   ok(scrubRest.answered && scrubRest.n === 40 && scrubRest.order && scrubRest.shown === 0 && scrubEnd.told === 1 && scrubEnd.cut, '…the same with a client that rests and then reads on: all of it, in its order, no value shown; one that never reads on is ended by time with frames still at the scrub', { scrubRest, scrubEnd });
   ok(none.told.length === 0 && !none.cut, 'RED (no end): the connection stands for ever', none);
@@ -442,9 +518,11 @@ async function row() {
   ok(uncounted.answered && uncounted.n < 40, 'RED (what waits for the scrub not counted): messages past the scrub\'s bound are withheld', uncounted);
 
   console.log('⑤ what a rest makes late, and the other way');
-  const LATE = ['screencastFrame another tab', 'screencastFrame the same tab afterwards'], NAMED = ['frameNavigated {"id":"T1","url":"https://in.example"}', 'targetInfoChanged {"targetId":"T1","type":"page","title":"","url":"https://in.example"}'];
-  ok(late.asked && late.said.join('|') === [...NAMED, ...LATE].join('|') && late.traced === 0 && late.tree.join('|') === `${AT} 0|${AT} 200000`, 'a login filled and gone again while its tab\'s client rested: that tab\'s picture and the trace are not shown, its next address is its site alone, its title nothing, and an answer asked meanwhile, a small one and a large, is the fence\'s; another tab is untouched, and so is this one once the browser has answered', late);
+  const LATE = ['another tab', 'the same tab afterwards', 'the new tab afterwards'].map((x) => 'screencastFrame ' + x), NAMED = ['frameNavigated {"id":"T1","url":"https://in.example"}', 'targetInfoChanged {"targetId":"T1","type":"page","title":"","url":"https://in.example"}', 'attachedToTarget {"targetId":"T3","openerId":"T1","type":"page","title":"","url":"https://in.example"}', 'frameNavigated {"id":"T3","url":"https://in.example"}'];
+  ok(late.asked && late.said.join('|') === [...NAMED, ...LATE].join('|') && late.traced === 0 && late.tree.join('|') === `${AT} 0|${AT} 200000`, 'a login filled and gone again while its tab\'s client rested: that tab\'s picture and the trace are not shown, its next address is its site alone, its title nothing, and an answer asked meanwhile, a small one and a large, is the fence\'s; the same for a tab it opened and filled meanwhile, which the hub did not know yet; another tab is untouched, and so are these once the browser has answered', late);
   ok(lateWas.said.length > late.said.length && lateWas.said.some((x) => /the filled tab/.test(x)) && lateWas.said.some((x) => x.includes('?p=short')) && lateWas.tree.join('|') === `${NEXT} 0|${NEXT} 200000`, 'RED (judged as it is read): the filled tab\'s picture and the address with the typed value reach the agent, in events and in both answers', lateWas);
+  ok(lateNew.said.some((x) => /a tab opened meanwhile/.test(x)) && lateNew.said.filter((x) => x.includes('?p=short')).length === 2 && !lateNew.said.some((x) => /the filled tab/.test(x)), 'RED (the tabs known at the rest\'s end alone): the picture and the address of the tab opened meanwhile reach the agent', lateNew);
+  ok(two === 'between,behind both' && twoWas === 'behind both', 'a second rest before the first one\'s answer is read: a tab opened in the first is shown again behind the first answer (RED: only the last answer counts, and a slow client loses that tab\'s events)', { two, twoWas });
   ok(dl.length === 2 && M.windowToldText(dl[0]).includes('could not see how your download stood') && dl[1] === M.UNSEEN_BEGIN_TOLD, 'a download folder\'s bound that passes while its owner\'s connection rests: told as not seen, and a download read afterwards as one whose place the hub cannot name', dl);
   ok(/no download of its tab began/.test(dlWas[0]), 'RED (the rest not looked at): the agent is told that no download began', dlWas);
   ok(push.kept > 2 * MB && push.answered === push.sent, `a client that sends more than its browser takes keeps the rest itself (${mb(push.kept)} of ${mb(push.sent * 900000)} MB); the browser takes on: every call is answered`, push);
@@ -453,7 +531,7 @@ async function row() {
   ok(pushHung.kept > 2 * MB && !pushHung.over, 'RED (the client left at rest): its closing handshake is never read', pushHung);
 
   console.log(`(ms from the scenes' start to each one's end, the last five: ${took.sort((a, b) => b[1] - a[1]).slice(0, 5).map((x) => x.join(' ')).join(' · ')})`);
-  for (const r of copiesCensus(COPY.files, COPY.dir, REPO, { minCopies: 15 })) ok(r.pass === true, r.name, r.detail);
+  for (const r of copiesCensus(COPY.files, COPY.dir, REPO, { minCopies: 23 })) ok(r.pass === true, r.name, r.detail);
   for (const c of closers.reverse()) { try { c(); } catch { /* closed */ } }
   report();
 }

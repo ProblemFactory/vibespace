@@ -833,14 +833,14 @@ class ExitProxyManager {
       if (sock.destroyed) { try { ch.close(); } catch {} return; }
       // greet the device's SOCKS (no-auth on its own loopback) on the client's behalf, then pipe
       let greeted = false, pend = [];
-      let waits = 0;   // the bytes of `pend`
+      let waits = 0, gone = false;   // the bytes of `pend`; the channel has ended, greeted or not: what the client still sends is read and dropped, so its own end is seen
       const down = SLOW.toSocket(ch, sock), up = SLOW.fromSocket(ch, sock);   // no end by time: a paused download through an exit is ordinary
       ch.onData = (b) => {
         if (!greeted) { greeted = true; let on = true; for (const q of pend) on = up(q) && on; pend = []; if (on) sock.resume(); return; } // its `05 00`
         return down(b);
       };
-      ch.onClose = () => { try { sock.end(); } catch {} };
-      sock.on('data', (b) => { if (greeted) { up(b); return; } pend.push(b); waits += b.length; if (waits >= 65536) sock.pause(); });   // (a device that does not greet: no more than this waits for it)
+      ch.onClose = () => { gone = true; pend = []; try { sock.end(); } catch {} sock.resume(); };
+      sock.on('data', (b) => { if (gone) return; if (greeted) { up(b); return; } pend.push(b); waits += b.length; if (waits >= 65536) sock.pause(); });   // (a device that does not greet: no more than this waits for it)
       sock.on('close', () => { try { ch.close(); } catch {} });
       sock.resume();
       try { ch.write(Buffer.from([0x05, 0x01, 0x00])); } catch {}
