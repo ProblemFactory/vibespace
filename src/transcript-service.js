@@ -693,8 +693,9 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       if (!caps?.includes?.('transcript-op')) return undefined;
       // E1 (主开发 r8119): the gap's info and slabs are asked ONLY of an agent that names 'gap-snap' (its ceiling and slabs keep the one
       // cut rule) — an older agent is never asked what its capabilities say it cannot do: the hub takes its own road on its own copy
-      // (whose unstamped ceiling it snaps itself), so the copy's resident and the first slab agree
-      if ((method === 'gapInfo' || method === 'gapSlab') && !caps.includes('gap-snap')) return undefined;
+      // (whose unstamped ceiling it snaps itself), so the copy's resident and the first slab agree. 主开发 r16099: 'gap-parts' beside it, the rule
+      // as it is now; an agent of the first form cuts at another line than the hub's resident, and what lay between was on neither side
+      if ((method === 'gapInfo' || method === 'gapSlab') && !(caps.includes('gap-snap') && caps.includes('gap-parts'))) return undefined;
       if (capParams && caps.includes(capParams.cap)) { params = { ...(params || {}), ...capParams.params }; named = true; }   // r10681 law 1: never asked of an agent without the word
       const dref = { backend: r.backend, sessionId: r.sessionId, cwd: r.cwd };
       if (!SENT_OPS.has(method) || !caps.includes('sent-rows')) return await dm.transcriptOp(method, dref, params || {});

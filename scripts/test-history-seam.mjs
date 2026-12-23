@@ -30,7 +30,7 @@
 //      the records the resident handed on are in no slab); hold (d) for real: an open ask at the tail's top is never moved out
 //   §13 the route's decision (src/history-seam.js seamOfAsk) on every arm, a history window's own stamp; the rebuild's stamp line
 //   §14 the page's drop of a card it holds — in the conversation's own id form only (src/lib/history-causes.js slabCardsToDraw)
-//   §15 主开发 r8119: an agent WITHOUT 'gap-snap' is never asked the gap — the hub's own road on its own copy (red: the tip that asked it)
+//   §15 主开发 r8119: an agent WITHOUT 'gap-snap' (or, r16099, 'gap-parts') is never asked the gap — the hub's own road on its own copy (red: the tip that asked it)
 //   §16 r8119 (4): a short read during the ceiling's snap answers «not read» and keeps nothing (red: the tip kept a line for that size)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -268,17 +268,19 @@ console.log('§3b a call\'s result between two parts of one message (主开发 r
   const fine = (v) => !v.lost.length && !v.twice && !v.names && v.order;
   /** the older pages laid above what the window holds, by the window's own rule */
   const above = (slabs, held) => { const have = new Set(idsOf(held)); return slabs.slice().reverse().reduce((out, s) => [...HC.slabCardsToDraw(s.messages, have), ...out], []); };
+  /** one read a page, however often the walks below come by it */
+  const once = (S) => { const had = new Map(); return { gapSlabAt: (ref, ...a) => { const k = JSON.stringify(a); if (!had.has(k)) had.set(k, S.gapSlabAt(ref, ...a)); return had.get(k); } }; };
   /** the cells of one file that do not hold the whole file's cards, by the pages of service `S` and the rule `M`; `named(k)`: does the k-th page above a
    *  loaded part that begins inside a message hear that message's name */
-  const misses = async ({ fp, n, whole }, S = svc, M = SEAM, named = () => true) => {
-    const up = [], down = [], load = [];
+  const misses = async ({ fp, n, whole }, svcOf = svc, M = SEAM, named = () => true) => {
+    const up = [], down = [], load = [], S = once(svcOf);
     for (let b = 1; b < n; b++) {
       // read upward: a page of the lines from b on, then the pages above it, of a few lines or of all
       const low = await S.gapSlabAt(REF, fp, b, n, { prefix: 'S' });
       for (const count of [3, n]) { const v = judge([...above(await slabsDown(S, fp, low.fromLine, count), low.messages), ...low.messages], whole); if (!fine(v)) up.push([b, count, v]); }
       // the loaded part begins at b: the one rule both readers of it keep, then the pages above
       const cut = M.leadCut(fileRecs(fp).slice(b)), held = convert('S', fileRecs(fp).slice(b + cut.k));
-      for (const count of [3, n]) { const v = judge([...above(await slabsDown(S, fp, b + cut.k, count, (k) => (cut.runCut && named(k) ? { cutKey: cut.runCut } : {})), held), ...held], whole); if (!fine(v)) load.push([b, count, v]); }
+      for (const count of [2, 3, n]) { const v = judge([...above(await slabsDown(S, fp, b + cut.k, count, (k) => (cut.runCut && named(k) ? { cutKey: cut.runCut } : {})), held), ...held], whole); if (!fine(v)) load.push([b, count, v]); }
       // a jump set down at a, read on downward from b, then upward from the jump's first line
       for (let a = 0; a < b; a++) {
         const jump = await S.gapSlabAt(REF, fp, a, b, { prefix: 'S', snapEnd: true, totalLines: n });
@@ -288,31 +290,48 @@ console.log('§3b a call\'s result between two parts of one message (主开发 r
     }
     return { up, load, down };
   };
+  /** the loaded part read while the file had `at` lines, the later ones drawn as they came: the cells that do not hold the whole file's cards. `bare`: the
+   *  loads that held a call's results alone, no part of any message (no name to tell the pages above: a limit, said in the essay) */
+  const lateParts = async ({ fp, n, whole }, M = SEAM) => {
+    const out = [], recs = fileRecs(fp), S = once(svc); let bare = 0;
+    for (let at = 2; at < n; at++) for (let b = 1; b < at; b++) {
+      if (!recs.slice(b, at).some((r) => SEAM.runKeyOf(r))) { bare++; continue; }
+      const cut = M.leadCut(recs.slice(b, at)), held = convert('S', recs.slice(b + cut.k));
+      for (const count of [2, 3, n]) { const v = judge([...above(await slabsDown(S, fp, b + cut.k, count, cut.runCut ? { cutKey: cut.runCut } : {}), held), ...held], whole); if (!fine(v)) out.push([at, b, count, v]); }
+    }
+    return { out, bare };
+  };
   // RED: the rule as it was, a message is the records that touch
-  const TOUCH = MB.write('src/history-seam.js', anchored(read('src/history-seam.js'), ': !key && (!list[i] || list[i].payload || isAsked(list[i]))) break;', ': true) break;', 'a message is the records that touch'), 'touching');
+  const TOUCH = MB.write('src/history-seam.js', anchored(read('src/history-seam.js'), ': !key && (list[i]?.payload || isAsked(list[i]))) break;', ': true) break;', 'a message is the records that touch'), 'touching');
   const touching = require(MB.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), "require('./history-seam.js')", `require(${JSON.stringify(TOUCH)})`, 'the pages\' rule'), 'touching-pages')).createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
-  const was = {}; let once = [];
+  // RED: the rule's first form, «that message alone» asked of its parts only, so a load that ended with a call's result handed the whole message up
+  const ALONE = require(MB.write('src/history-seam.js', anchored(read('src/history-seam.js'), 'whole: n > 0 && open && !list.slice(n).some(isAsked)', 'whole: n > 0 && n === list.length', 'the exit only where the last record is a part'), 'parts-only'));
+  const was = {}, ended = {}; let told = [];
   for (const [name, recs] of FILES) {
     const fp = writeT(recs), n = recs.length, w = convert('S', fileRecs(fp)), whole = w.map(says), it = { fp, n, whole };
     ok(new Set(whole).size === whole.length && new Set(idsOf(w)).size === whole.length && w.some((m) => /:m:msg_(mid|two|par|open)\.1$/.test(m.id)), `a premise (${name}): the whole file draws every part by its own words, the later part with a number`, idsOf(w).join(' '));
     const { up, load, down } = await misses(it);
     ok(up.length === 0, `${name}: read upward from any line, every card once, in its order, each under a name of its own (${up.length} of ${2 * (n - 1)} not)`, JSON.stringify(up.slice(0, 3)));
-    ok(load.length === 0, `${name}: a loaded part that begins at any line, with the pages above it (${load.length} of ${2 * (n - 1)} not)`, JSON.stringify(load.slice(0, 3)));
+    ok(load.length === 0, `${name}: a loaded part that begins at any line, with the pages above it (${load.length} of ${3 * (n - 1)} not)`, JSON.stringify(load.slice(0, 3)));
     ok(down.length === 0, `${name}: a jump to any line, read on downward from any other, then upward (${down.length} of ${n * (n - 1) / 2} not)`, JSON.stringify(down.slice(0, 3)));
     was[name] = await misses(it, touching, require(TOUCH));
-    if (name === 'its last call not answered') once = (await misses(it, svc, SEAM, (k) => k === 0)).load;
+    if (name === 'its last call not answered') told = (await misses(it, svc, SEAM, (k) => k === 0)).load;
+    const late = await lateParts(it); ended[name] = (await lateParts(it, ALONE)).out;
+    ok(late.out.length === 0 && late.bare < n, `${name}: loaded while the message was still being written, its later parts drawn as they came, with the pages above (${late.out.length} not; ${late.bare} loads with no part of any message left out, the limit)`, JSON.stringify(late.out.slice(0, 3)));
   }
   const cells = Object.entries(was).map(([name, v]) => `${name}: ${v.up.length}, ${v.load.length}, ${v.down.length}`).join(' · ');
   ok(Object.values(was).every((v) => [v.up, v.load, v.down].every((x) => x.length && x.some(([, , j]) => j.lost.length))), `RED (a message is the records that touch): in each file a card is lost read upward, above a loaded part and downward (${cells})`, cells);
-  ok(once.some(([, , j]) => j.lost.length) && read('src/routes/sessions.js').split('const cutKey = toLine > gap.tailStartLine ? null :').length === 2 && read('src/transcript-service.js').split('cutKey: toLine <= ceilLine ? cutKey : null').length === 2,
-    'RED (the held message\'s name told to the first page above alone): the page above that one mints its first part under the name the loaded part wears, and it is lost; both roads tell it to every page above', JSON.stringify(once));
+  ok(told.some(([, , j]) => j.lost.length) && read('src/routes/sessions.js').split('const cutKey = toLine > gap.tailStartLine ? null :').length === 2 && read('src/transcript-service.js').split('cutKey: toLine <= ceilLine ? cutKey : null').length === 2,
+    'RED (the held message\'s name told to the first page above alone): the page above that one mints its first part under the name the loaded part wears, and it is lost; both roads tell it to every page above', JSON.stringify(told));
+  ok(Object.values(ended).every((x) => x.some(([, , , j]) => j.lost.length)), `RED (a load whose last record is a call's result hands the message up): the part that comes next is numbered as the message's first, and the first is lost (${Object.values(ended).map((x) => x.length).join(', ')})`, JSON.stringify(ended).slice(0, 600));
   // what the rule says of the records themselves
   const helper = { type: 'user', isMeta: true, message: { role: 'user', content: 'a note of the CLI\'s own' } }, hook = { type: 'attachment', attachment: { type: 'hook' } }, line = { type: 'response_item', payload: { type: 'message' } };
   const cut = (records, o) => JSON.stringify(SEAM.leadCut(records, o));
   ok(cut([r0, helper, hook, t0, userRec('next')]) === '{"k":4,"runCut":null,"held":false}' && cut([hook, userRec('next'), p0, t0, ...message('msg_other', 1)]) === '{"k":0,"runCut":null,"held":false}' && cut([line, t0, ...message('msg_other', 1)]) === '{"k":0,"runCut":null,"held":false}',
     'records of no message before a message\'s first part go with it; a person\'s words before it begin a turn, and another agent\'s line has no message to look for: nothing is cut');
-  ok(cut([p0, c0, r0], { complete: false }) === '{"undecided":true}' && cut([hook, hook], { complete: false }) === '{"undecided":true}' && cut([hook, hook]) === '{"k":0,"runCut":null,"held":false}' && cut([x0, f1, x1, ...message('msg_other', 1)], { complete: false }) === '{"undecided":true}' && JSON.parse(cut([x0, f1, x1, ...message('msg_other', 1)])).held === true,
-    'no part of another message met, and more of the file to read: not decided yet; a call no record answers holds its message in the loaded part');
+  ok(cut([p0, c0, r0], { complete: false }) === '{"undecided":true}' && cut([hook, hook], { complete: false }) === '{"undecided":true}' && cut([hook, hook]) === '{"k":0,"runCut":null,"held":false}' && cut([x0, f1, x1, ...message('msg_other', 1)], { complete: false }) === '{"undecided":true}' && JSON.parse(cut([x0, f1, x1, ...message('msg_other', 1)])).held === true
+    && cut([r0, t0, hook]) === '{"k":0,"runCut":"m:msg_mid","held":false}',
+    'no part of another message met, and more of the file to read: not decided yet; a call no record answers holds its message in the loaded part; one message alone, whatever of no message stands behind it, stays there too');
 }
 
 console.log('§4 one id form');
@@ -679,17 +698,18 @@ console.log('§15 主开发 r8119: an agent WITHOUT \'gap-snap\' is never asked 
   const ref = { backend: 'claude', sessionId: sid, cwd, host: 'box' };
   const mk = (TSm, a) => TSm.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: a.hosts });
   const TSRC = read('src/transcript-service.js');
-  const TIP = require(MB.write('src/transcript-service.js', anchored(TSRC, "      if ((method === 'gapInfo' || method === 'gapSlab') && !caps.includes('gap-snap')) return undefined;\n", '', 'the tip: every agent asked the gap'), 'no-gap-word'));
+  const TIP = require(MB.write('src/transcript-service.js', anchored(TSRC, "      if ((method === 'gapInfo' || method === 'gapSlab') && !(caps.includes('gap-snap') && caps.includes('gap-parts'))) return undefined;\n", '', 'the tip: every agent asked the gap'), 'no-gap-word'));
   process.env.HOME = home;
   try {
-    const old = agent(['transcript-op']), neu = agent(['transcript-op', 'gap-snap']), oldTip = agent(['transcript-op']);
-    const gOld = await mk({ createTranscriptService }, old).gapInfo(ref), gNew = await mk({ createTranscriptService }, neu).gapInfo(ref), gTip = await TIP.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: oldTip.hosts }).gapInfo(ref);
+    const old = agent(['transcript-op']), first = agent(['transcript-op', 'gap-snap']), neu = agent(['transcript-op', 'gap-snap', 'gap-parts']), oldTip = agent(['transcript-op']);
+    const gOld = await mk({ createTranscriptService }, old).gapInfo(ref), gFirst = await mk({ createTranscriptService }, first).gapInfo(ref), gNew = await mk({ createTranscriptService }, neu).gapInfo(ref), gTip = await TIP.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: oldTip.hosts }).gapInfo(ref);
     const dev = (fp) => typeof fp === 'string' && fp.startsWith('\u0000device:');
     ok(old.asked.length === 0 && !!gOld.fp && !dev(gOld.fp) && neu.asked.includes('gapInfo') && dev(gNew.fp),
       `an agent that does not name 'gap-snap' (the release's) is asked nothing of the gap: the hub reads its own copy (${old.asked.length} asks; ${dev(gOld.fp) ? 'the device' : 'the copy'}), whose ceiling it snaps itself — an agent that names it is asked (${neu.asked.join(',')})`);
+    ok(first.asked.length === 0 && !!gFirst.fp && !dev(gFirst.fp), '…nor is one that names the word of the rule\'s first form alone (no \'gap-parts\', 主开发 r16099): it cuts a file at another line than the hub\'s loaded part, and what lay between was on neither side');
     ok(oldTip.asked.includes('gapInfo') && dev(gTip.fp), `RED (the tip 4b2e44171): the release's agent WAS asked the gap (${oldTip.asked.join(',')}) — its unsnapped ceiling met the hub's cut resident: a hole`);
     const AG = read('src/agentd/agentd.js');
-    ok(/'cli-level' \/\*[^*]*\*\/, (?:'transcript-folds' \/\*[^*]*\*\/, )?'gap-snap' \/\* E1 \(主开发 r8097 \/ r8119\)[^*]*\*\/, (?:'gap-results' \/\*[^*]*\*\/, )?'peer-state' \/\*/.test(AG), 'the agent\'s hello names \'gap-snap\' after \'cli-level\' (the train\'s \'transcript-folds\' first, 主开发 r8126), before the run the release pins: peer-state, peer-post-wait, sent-rows, stream-offer (road (B)\'s gap-results beside it, 主开发 r10681)');
+    ok(/'cli-level' \/\*[^*]*\*\/, (?:'transcript-folds' \/\*[^*]*\*\/, )?'gap-snap' \/\* E1 \(主开发 r8097 \/ r8119\)[^*]*\*\/, (?:'gap-results' \/\*[^*]*\*\/, )?'gap-parts' \/\*[^*]*\*\/, 'peer-state' \/\*/.test(AG), 'the agent\'s hello names \'gap-snap\' after \'cli-level\' (the train\'s \'transcript-folds\' first, 主开发 r8126), before the run the release pins: peer-state, peer-post-wait, sent-rows, stream-offer (road (B)\'s gap-results beside it, 主开发 r10681; gap-parts behind that, r16099)');
   } finally { process.env.HOME = HOME0; }
 }
 

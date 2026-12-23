@@ -98,10 +98,11 @@ export function installChatSeek(ChatView) {
       const base = this._gapQueryBase();
       if (!base) return;
       this._trace?.('gapDown:req', { cursor: this._gapCursorDown });
-      const rec = this._askRecord('later', this._gapTeleFile);   // 主开发 r10016 (a): the ask's own record, taken as it is sent
+      const asked = this._gapCursorDown, rec = this._askRecord('later', this._gapTeleFile);   // 主开发 r10016 (a): the ask's own record, taken as it is sent
       const r = await this._gapFetch(`/api/session-history-gap?${base}&startLine=${this._gapCursorDown}&count=2000&whole=1${this._gapSidQ()}${this._atQ()}&follows=1${rec.file ? `&file=${encodeURIComponent(rec.file)}` : ''}`);   // E7 (r9141 (9)): the stamp's sid rides it, as every gap ask; step two: the file its lines belong to
       if (this._disposed || !this._teleported) return;
       if (!this._askStill(rec)) { this._trace?.('gapDown:stale', {}); return; }   // r10016 (a): a redraw / jump / forget crossed the wait — nothing written
+      if (this._gapCursorDown !== asked) { this._trace?.('gapDown:trimmed', { asked, cursor: this._gapCursorDown }); return; }   // the pane's end was dropped meanwhile (_trimGapDom): these lines are not the next ones any more
       if (!r.ok) {
         this._trace?.('gapDown:fail', { cursor: this._gapCursorDown });
         // A FAILED fetch is not "reached the end of the file": leave the
@@ -125,7 +126,7 @@ export function installChatSeek(ChatView) {
         past = data?.toLine > this._gapCursorDown;
         if (past) this._sayNotChecked?.(data, null, 'below', true);   // 主开发 r16333: the hub's own cards of those lines, where it could not place them
         if (past) this._gapCursorDown = data.toLine;
-        if (!past || this._gapCursorDown >= this._gapBounds?.totalLines) this._gapDownIdleUntil = Date.now() + 3000; // reached file end (for now)
+        if (!past || data.toLine >= data.totalLines) this._gapDownIdleUntil = Date.now() + 3000; // reached file end (for now)
         this._trace?.('gapDown:end', { cursor: this._gapCursorDown }); return;
       }
       const appended = [], held = new Set([...this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')].map((g) => g.dataset.gapId));
@@ -1206,7 +1207,7 @@ export function installChatSeek(ChatView) {
     // Small slab (~600 lines) centered on the target: fewer messages render far
     // faster and — critically — settle their real heights almost instantly, so
     // the scroll lands in one shot. Scrolling up seek-loads more on demand.
-    let start = Math.max(0, line - 300), r = null;
+    let start = Math.max(0, line - 300), r = null, keep = '';
     // E7 STEP FOUR UNIT C (主开发 r11663): a HELD card's line — the slab read never draws a line the hub holds (its range stops at the
     // resident's start), so this jump reads the AT road's older page ENDING PAST the line (at=1&endLine: the route's own parameter, no new
     // route) — it reaches into the resident, its cards named by the ids the conversation holds (card-lines asHeld). An older page like any
@@ -1224,8 +1225,11 @@ export function installChatSeek(ChatView) {
     const still = (o) => !this._askStill || this._askStill(rec, o);
     for (;;) {
       // unit C: a held card's read is the at road's ONE older page ending past its line (no short-page retry: it ends where it is asked)
-      r = await this._gapFetch(`/api/session-history-gap?${base}${atRead ? `&at=1&endLine=${line + 1}&count=600${this._gapSidQ()}` : `&startLine=${start}&count=600&whole=1${this._gapSidQ()}${this._atQ()}`}${rec.file ? `&file=${encodeURIComponent(rec.file)}` : ''}`);   // E7 (r9141 (9)): the stamp's sid rides it; step two: the map's file
+      r = await this._gapFetch(`/api/session-history-gap?${base}${atRead ? `&at=1&endLine=${line + 1}&count=600${this._gapSidQ()}` : `&startLine=${start}&count=600&whole=1${this._gapSidQ()}${this._atQ()}${keep}`}${rec.file ? `&file=${encodeURIComponent(rec.file)}` : ''}`);   // E7 (r9141 (9)): the stamp's sid rides it; step two: the map's file
       if (atRead) break;   // unit C: the held read is one page
+      // 主开发 r16099: a message begun above the page and going on past the line was left to the older page, the line with it: asked once more, as a page
+      // that keeps the rest of such a message (`follows`: its cards under ids no other page has)
+      if (!this._disposed && r.ok && !keep && r.data?.fromLine > line) { keep = '&follows=1'; this._trace?.('teleport:inside', { line, from: r.data.fromLine }); continue; }
       // E5 (主开发 r9267, its ten lines 6(e)): the route keeps the page's FIRST 4 MiB — when the lines above the target hold more, the
       // page ends before it (toLine ≤ line): asked ONCE more from the target's own line (the older lines load above it as any older page)
       if (this._disposed || !r.ok || start >= line || !(Number.isFinite(r.data?.toLine) && r.data.toLine <= line)) break;

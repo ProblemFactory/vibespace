@@ -643,7 +643,7 @@ const OLD = {};
   const TSV = require(path.join(REPO, SVC_REL));
   const fileAns = { searchFull: { matches: [{ line: 3, ts: 1, role: 'user', preview: 'an old lantern', key: 'u:' + UK }, { line: 9, ts: 2, role: 'assistant', preview: 'lantern again' }], truncated: true } };
   const listAns = { searchIndexed: { matches: [{ index: 4, id: 'gap:u:' + UK, type: 'user', preview: 'lantern' }, { index: 9, id: 'gap:m:msg_e5d0000201', type: 'assistant', preview: 'lantern' }], total: 10 } };
-  OLD.file = await TSV.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => ({}), hosts: hostsOf(['transcript-op', 'gap-snap'], fileAns) })
+  OLD.file = await TSV.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => ({}), hosts: hostsOf(['transcript-op', 'gap-snap', 'gap-parts'], fileAns) })
     .searchPage({ backend: 'claude', sessionId: CSID, cwd: CWD, host: 'paired-a', memo: {} }, '\u0000device:paired-a', QK, { gap: { totalLines: 40 } });
   OLD.list = await TSV.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => ({}), hosts: hostsOf(['transcript-op'], listAns) })
     .searchPage({ backend: 'claude', sessionId: CSID, cwd: CWD, host: 'paired-b', memo: {} }, path.join(HOME, 'a-hub-copy.jsonl'), QK, {});
@@ -1064,7 +1064,7 @@ SECT.push(['⑱', Date.now()]);
   const ANS = { searchIndexed: { matches: [{ index: 4, id: 'gap:u:' + UK, type: 'user', preview: 'lantern' }, { index: 9, id: 'gap:m:msg_e5d0000301', type: 'assistant', preview: 'lantern' }], total: 10 },
     searchFull: { matches: [{ line: 3, ts: 1, role: 'user', preview: 'lantern', key: 'u:' + UK }, { line: 9, ts: 2, role: 'assistant', preview: 'lantern', key: 'm:msg_e5d0000301' }], truncated: false } };
   const dref = () => ({ backend: 'claude', sessionId: CSID, cwd: CWD, host: 'paired-c', memo: {} });
-  const devSvc = (TSm) => TSm.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => ({}), hosts: hostsOf(['transcript-op', 'gap-snap'], ANS) });
+  const devSvc = (TSm) => TSm.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => ({}), hosts: hostsOf(['transcript-op', 'gap-snap', 'gap-parts'], ANS) });
   devCalls.length = 0;
   const g = await devSvc(require(path.join(REPO, SVC_REL))).searchPage(dref(), '\u0000device:paired-c', QK, { gap: null });
   const gCalls = devCalls.splice(0);
@@ -1756,7 +1756,7 @@ SECT.push(['㉘', Date.now()]);
     `(2b) the answer exactly full (3 of 3) with an unfinished line after its last match: truncated (${c4.truncated}); the same file ending on its last match's newline: not (${c4n.truncated})`);
   ok(r4f.truncated === false, `RED (the release's rule): the unfinished last line after the 3rd match unsaid (truncated ${r4f.truncated})`);
   // (3)
-  const hostsOf28 = (ans) => ({ deviceBounded: async () => ({ connect: async () => ({ info: { capabilities: ['transcript-op', 'gap-snap'] } }), transcriptOp: async () => ans }) });
+  const hostsOf28 = (ans) => ({ deviceBounded: async () => ({ connect: async () => ({ info: { capabilities: ['transcript-op', 'gap-snap', 'gap-parts'] } }), transcriptOp: async () => ans }) });
   const pageWith = async (TSVm, extra, lines = 40) => {
     try { return await TSVm.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => ({}), hosts: hostsOf28({ matches: [{ line: 9, ts: 2, role: 'user', preview: 'a lantern' }], truncated: false, ...extra }) })
       .searchPage({ backend: 'claude', sessionId: CSID, cwd: CWD, host: 'paired-a', memo: {} }, '\u0000device:paired-a', QK, { gap: { totalLines: lines } }); }

@@ -289,7 +289,7 @@ const WITNESSES = [
   { cls: 'a message id that recurs', S: A, from: A.mark.p4, to: A.L.length, red: (d) => d.some((x) => (x.kind === 'missing' || x.kind === 'extra') && x.id.includes('m:msg_e4a0000001')) },
   { cls: 'a key-less record (its id the hash of its bytes)', S: A, from: A.mark.keyless, to: A.mark.p2 + 1, red: (d) => d.some((x) => (x.kind === 'missing' || x.kind === 'extra') && x.id.includes(':h:')) },
   { cls: 'the 12-card look', S: B, from: B.mark.r1, to: B.mark.peer1, red: (d) => d.some((x) => x.kind === 'extra' && x.id === `${PREFIX}:u:${JSON.parse(B.L[B.mark.dedup]).uuid}`) },
-  { cls: 'a peer\'s message id twice', S: B, from: B.mark.peer2, to: B.L.length, red: (d) => d.some((x) => x.kind === 'extra' && x.id === `${PREFIX}:u:${JSON.parse(B.L[B.mark.peer2]).uuid}`) },
+  { cls: 'a peer\'s message id twice', S: B, from: B.mark.peer2 - 1, to: B.L.length, red: (d) => d.some((x) => x.kind === 'extra' && x.id === `${PREFIX}:u:${JSON.parse(B.L[B.mark.peer2]).uuid}`) },
   { cls: 'the turns below the first range', S: C, from: C.mark.p4, to: C.L.length, red: (d) => d.length > 0 && d.every((x) => x.kind === 'field' && x.field === 'turnIndex') },
 ];
 for (const R of READERS) {

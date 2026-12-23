@@ -72,10 +72,10 @@ const deviceHosts = (behavior) => ({
   ok(calls.length === 0 && r.total === 3, 'a LIVE remote session keeps the server-side normalizer + stdout overlay (device skipped)');
 }
 // 6. SEEK FAMILY switches as ONE UNIT (line numbers must stay single-source) — a CURRENT agent: since E1 (主开发 r8119) the gap's info
-//    and slabs are asked only of an agent that names 'gap-snap' (src/agentd/agentd.js names it in its hello), so the stand-in names it too
+//    and slabs are asked only of an agent that names 'gap-snap' (and 'gap-parts' since 主开发 r16099; src/agentd/agentd.js names both in its hello), so the stand-in names them too
 {
   calls.length = 0;
-  const svc = mkSvc({ hosts: deviceHosts({ caps: ['transcript-op', 'gap-snap'] }) });
+  const svc = mkSvc({ hosts: deviceHosts({ caps: ['transcript-op', 'gap-snap', 'gap-parts'] }) });
   const ref = { backend: 'claude', sessionId: 's1', cwd: '/w', host: 'host-a' };
   const gi = await svc.gapInfo(ref);
   ok(typeof gi.fp === 'string' && verdictOf(gi.fp.startsWith('\u0000device:')), 'gapInfo returns an opaque DEVICE handle (route treats fp as opaque)');
