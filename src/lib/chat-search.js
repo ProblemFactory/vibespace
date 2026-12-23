@@ -68,7 +68,7 @@ export function cardElOf(list, id, hit = null) {
 export function elsewhere(el, hit) {
   if (!hit || hit.oldWay || hit.hubOnly) return false;
   const l = lineIn(el, hit), known = Number.isFinite(l), from = Number.isFinite(hit.from) ? hit.from : -Infinity;
-  if (Number.isFinite(hit.index)) return known && (hit.lineOwn === true ? l !== hit.line : l < from);
+  if (Number.isFinite(hit.index)) return known && el.dataset.msgId == null && (hit.lineOwn === true ? l !== hit.line : l < from);   // the window's own card is known by the hit's place in the list
   return Number.isFinite(hit.line) && (known ? l !== hit.line : hit.line < from);
 }
 /** the line, in the hit's own file, a drawn card was read from: NaN where it says none, or was read from another file (a history that moved) */

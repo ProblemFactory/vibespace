@@ -663,11 +663,23 @@ SECT.push(['⑪', Date.now()]);
   ACTIVE.set(SIDT, { backend: 'claude', claudeSessionId: CSIDT, backendSessionId: CSIDT, host: null, cwd: CWD, _normalizer: TMM, _historyLoaded: true });
   try {
     const placed = async (TSm) => (await svcOf(TSm).searchPage({ backend: 'claude', sessionId: CSIDT, cwd: CWD, memo: {} }, twice, QK, { prefix: SIDT })).hits.map((h) => [h.line, h.index, h.hubOnly === true]);
-    const OLDER = MUT.load(SVC_REL, anchored(SVC_SRC, 'if (k && !lineOf.has(k)) lineOf.set(k, h.line);', 'if (k) lineOf.set(k, h.line);', 'the older hit\'s line kept'), 'older-line');   // stale-pins: kept — the red copy's own text
+    const OLDER = MUT.load(SVC_REL, anchored(SVC_SRC, 'if (k && (begins !== null || !lineOf.has(k))) lineOf.set(k, h.line);', 'if (k) lineOf.set(k, h.line);', 'the older hit\'s line kept'), 'older-line');   // stale-pins: kept — the red copy's own text
     const x = TMM.messages.findIndex((m) => keyOf(m.id) === 'm:msg_e5d0000201'), p = TMM.messages.indexOf(PEERT), t = await placed(require(path.join(REPO, SVC_REL))), o = await placed(OLDER);
     ok(x >= 0 && p > x && J(t) === J([[half + 1, p, true], [half + 1, x, false], [1, x, false]]) && J(o) === J([[half + 1, x, false], [1, p, true], [1, x, false]]),
       `two hits of one card: the peer's card behind it stands at the later one's line (${half + 1}); RED (the older hit's line kept): at the older one's (1), below the card it follows`, { t, o, x, p });
   } finally { ACTIVE.delete(SIDT); fs.rmSync(twice, { force: true }); }
+  // …and in a Codex conversation, whose cards are named by their words: the same words typed three times, a first page that holds the newest of them alone
+  const XT = codexMaker(), CSIDX = 'e5e50000-0000-4000-8000-0000000a0012', SIDX = 'e5e50000-0000-4000-8000-0000000b0012';
+  for (const t of ['One.', 'Two.', 'Three.']) { XT.person('light the lantern'); XT.said(t); }
+  const { fp: typed3 } = written('x3.jsonl', XT.recs), XMM = createMessageManager('codex', SIDX, { threadId: CSIDX }); XMM.convertHistory(XT.recs.map((x) => JSON.parse(J(x))));
+  ACTIVE.set(SIDX, { backend: 'codex', backendSessionId: CSIDX, host: null, cwd: CWD, _normalizer: XMM, _historyLoaded: true });
+  const asked = CX.transcriptSearchAsync;
+  try {
+    const newest = async (TSm) => { let one = null; CX.transcriptSearchAsync = async (...x) => { const a = await asked(...x); one = a.hits[0]; return { ...a, hits: a.hits.slice(0, 1) }; }; await svcOf(TSm).searchPage({ backend: 'codex', sessionId: CSIDX, cwd: CWD, memo: {} }, typed3, QK, { prefix: SIDX }); return one && one.index; };
+    const BYID = MUT.load(SVC_REL, anchored(SVC_SRC, ' : c && /^h:/.test(cardKeyOf(c.id)) ? partOf(c.id) : null; };', ' : null; };', 'a record by its id alone'), 'record-by-id');
+    const cards = XMM.messages.flatMap((m, i) => (m.role === 'user' && /lantern/.test(J(m.content)) ? [i] : [])), n = await newest(require(path.join(REPO, SVC_REL))), r1 = await newest(BYID);
+    ok(cards.length === 3 && n === cards[2] && cards.slice(0, 2).includes(r1), 'the same words typed three times in a Codex conversation: the newest hit is the last card; RED (a record known by its id alone): an earlier one', { cards, n, r1 });
+  } finally { CX.transcriptSearchAsync = asked; ACTIVE.delete(SIDX); fs.rmSync(typed3, { force: true }); }
 }
 
 console.log('§⑫ A PAIRED MACHINE: today\'s device search, said as the old way');
@@ -1166,7 +1178,7 @@ SECT.push(['⑱', Date.now()]);
     ok(J(bar) === J([[5, 4], [1, 4]]) && J(barRed) === J([[5, 4]]), 'the bar keeps both, each with the line the window\'s list begins at; RED (by the name alone): one', { bar, barRed });
     // what is drawn: the first place and the second one on pages read by line (under the page's own names, or the conversation's), the window's card (it says no line)
     const card = (id, line = null, own = 'cardId') => ({ dataset: { [own]: id, ...(line === null ? {} : { line: String(line) }) }, isConnected: true }), says = (el) => (el ? `${el.dataset.line || 'the window\'s'} ${el.dataset.cardId || el.dataset.msgId}` : null);
-    const first = card(idAt('gap'), 1), second = card(idAt('gap'), 5), named = card(idAt(SIDKEY, 1), 1), later = card(idAt(SIDKEY), 5), numbered = card(`${idAt('gap')}.1`, 5), besides = card(`${idAt('gap')}.2`, 5), moved = Object.assign(card(idAt('gap'), 9), { _lineFile: 'f:before' }), win = card(idAt(SIDKEY), null, 'msgId'), hit = (line, x = {}) => ({ id: idAt('gap'), line, ...x });
+    const first = card(idAt('gap'), 1), second = card(idAt('gap'), 5), named = card(idAt(SIDKEY, 1), 1), later = card(idAt(SIDKEY), 5), numbered = card(`${idAt('gap')}.1`, 5), besides = card(`${idAt('gap')}.2`, 5), moved = Object.assign(card(idAt('gap'), 9), { _lineFile: 'f:before' }), learned = card(idAt(SIDKEY), 7, 'msgId'), win = card(idAt(SIDKEY), null, 'msgId'), hit = (line, x = {}) => ({ id: idAt('gap'), line, ...x });
     const CASES = [['the first place, under the name with its line', hit(1), [named, later], named], ['the second one beside it', hit(5), [named, later], later], ['one the hub named by its place', hit(1, { id: idAt(SIDKEY, 1) }), [win, named], named],
       ['a view\'s hit above the line its window begins at', hit(1, { from: 4 }), [win, first], first], ['a view\'s hit the window holds', hit(5, { index: 1, from: 4 }), [first, win], win], ['the second of two of one name', hit(5), [first, second], second],
       ['the old way\'s hit, whose line is its match\'s', hit(7, { oldWay: true }), [second], second], ['no card of its line stands there: by its name', hit(2), [second], second],
@@ -1176,13 +1188,15 @@ SECT.push(['⑱', Date.now()]);
     const LOOSE = await bundleSearch(anchored(CS_SRC, '  if (!hit || hit.oldWay || hit.hubOnly) return false;\n', '  return false;\n', 'a landing by the name alone')), red = lands(LOOSE);
     ok(J(got) === J(want), `${CASES.length} presses over a stretch drawn twice, each on the card of its hit's own place`, CASES.map(([what], i) => [what, got[i], want[i]]).filter((x) => x[1] !== x[2]));
     ok(J(CASES.map((c) => c[0]).filter((_, i) => red[i] !== want[i])) === J([CASES[3][0], CASES[4][0], CASES[5][0], CASES[8][0], CASES[10][0], CASES[12][0]]), 'RED (by the name alone): a view\'s hits and the second of two land on the other place', red);
-    const redO = lands(await bundleSearch(anchored(CS_SRC, 'known && (hit.lineOwn === true ? l !== hit.line : l < from)', 'known && l < from', 'a held hit\'s own line not read')));   // stale-pins: kept — the red copy's own text
+    const redO = lands(await bundleSearch(anchored(CS_SRC, 'known && el.dataset.msgId == null && (hit.lineOwn === true ? l !== hit.line : l < from)', 'known && el.dataset.msgId == null && l < from', 'a held hit\'s own line not read')));   // stale-pins: kept — the red copy's own text
     ok(J(CASES.map((c) => c[0]).filter((_, i) => redO[i] !== want[i])) === J([CASES[12][0]]), 'RED (a held hit\'s own line not read): it lands on the page\'s card of the other place', redO);
     const ONLYL = await bundleSearch(anchored(CS_SRC, 'lineIn(el, hit) === hit.line && messageOf', '/@L\\d/.test(el.dataset.cardId) && lineIn(el, hit) === hit.line && messageOf', 'only a name that says its line')), redL = lands(ONLYL);
-    const placed = (CSm) => [[hit(5), [first, numbered]], [hit(5, { index: 1 }), [first, numbered]], [hit(5, { file: 'f:here' }), [moved]], [hit(2), [second]]].map(([h, els]) => says(CSm.placeCardOf({ querySelectorAll: () => els }, h)));
+    const placed = (CSm) => [[hit(5), [first, numbered]], [hit(5, { index: 1 }), [first, numbered]], [hit(5, { file: 'f:here' }), [moved]], [hit(2), [second]], [hit(5, { index: 1, lineOwn: true }), [learned]]].map(([h, els]) => says(CSm.placeCardOf({ querySelectorAll: () => els }, h)));
     ok(J(CASES.map((c) => c[0]).filter((_, i) => redL[i] !== want[i])) === J([CASES[8][0], CASES[10][0]]), 'RED (a page\'s own number not read as the message\'s): the second place lands on the first', redL);
     const NOFILE = await bundleSearch(anchored(CS_SRC, ' && !(el._lineFile && hit.file && el._lineFile !== hit.file) ?', ' ?', 'a line of another file read as the hit\'s'));
-    ok(J(placed(CS)) === J([says(numbered), says(first), says(moved), null]) && J(placed(NOFILE)) === J([says(numbered), says(first), null, null]), 'before a jump: the card of the hit\'s own place or none; a hit the list holds, whose line may be its match\'s, goes by its name; a card read from another file by its name (RED: its line read as this file\'s, and it is not found)', [placed(CS), placed(NOFILE)]);
+    const ALLEL = await bundleSearch(anchored(CS_SRC, 'known && el.dataset.msgId == null && (', 'known && (', 'the window\'s own card asked its line'));
+    ok(J(placed(CS)) === J([says(numbered), says(first), says(moved), null, says(learned)]) && J(placed(NOFILE)) === J([says(numbered), says(first), null, null, says(learned)]), 'before a jump: the card of the hit\'s own place or none; a hit the list holds, whose line may be its match\'s, goes by its name; a card read from another file by its name (RED: its line read as this file\'s, and it is not found)', [placed(CS), placed(NOFILE)]);
+    ok(J(placed(ALLEL)) === J([says(numbered), says(first), says(moved), null, null]), 'the window\'s own card is known by the hit\'s place in the list, whatever line it learned; RED (asked its line): the card in view is not found', placed(ALLEL));
     // the global search's landing (search-window.js: seek with the record's name): a live conversation's hits come named by the hub, the first place under the name with its line
     const sought = async (CSm) => { const b = pageOf(CSm); await withFetch(async () => answer({ hits: [hitP(5, 50), { ...hitP(4, 45), id: `${hitP(4, 45).id}@L45` }], covered: [0, 60], notSearched: [], more: false, before: null }), () => b.seek('lantern', { mid: 'msg_e5p0000004' })); return b.landed; };
     const s1 = await sought(CS), s2 = await sought(await bundleSearch(anchored(CS_SRC, "cardKeyOf(m && m.id).replace(/@L\\d+/, '');", 'cardKeyOf(m && m.id);', 'the wanted card by the name as it stands')));

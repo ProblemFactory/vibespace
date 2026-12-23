@@ -1439,7 +1439,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
      *  them itself (`X`, then `X.1`) while a search names each hit by its own record: two hits of one name, a card of another line, or one without the
      *  words. Then by the lines the cards know; else in the file's order, where as many cards hold the words; else the one card left that holds them.
      *  A page may end between the two places. The FIRST page has the newest hits, so of the cards drawn from the hits' own records the last ones are theirs */
-    const recordOf = (i) => { const u = i === undefined ? null : list[i].uuid; return typeof u === 'string' && !/-0{11,}1?$/.test(u) ? u : null; };   // the output's stand-in id names no record
+    const recordOf = (i) => { const c = i === undefined ? null : list[i], u = c && c.uuid; return typeof u === 'string' && !/-0{11,}1?$/.test(u) ? u : c && /^h:/.test(cardKeyOf(c.id)) ? partOf(c.id) : null; };   // by its id (the output's stand-in names none), else by the hash of its words
     const cardsFor = (p, hits) => {
       const named = hits.map((h) => at.get(cardKeyOf(h.id))), cards = p ? cardsOf(p) : [], once = (l) => !l.includes(undefined) && new Set(l).size === l.length;
       if (!cards.length || (cards.length === 1 && hits.length === 1 && named[0] !== undefined)) return named;
@@ -1456,7 +1456,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       const h = hits[x]; if (i !== undefined && cardKeyOf(list[i].id) !== cardKeyOf(h.id)) h.id = list[i].id;
       const k = cardKeyOf(h.id);
       if (i !== undefined) { h.index = posOf(i); if (lineOwn) h.lineOwn = true; }   // E7 step four unit C (r11659): a disk hit's line is its own record's
-      if (k && !lineOf.has(k)) lineOf.set(k, h.line);   // newest first: two hits of one card, the later line is where the list has it
+      if (k && (begins !== null || !lineOf.has(k))) lineOf.set(k, h.line);   // two hits of one card, the newest first: a call written twice stands at its first place; a list that may begin at the later one has it there
     });
     const seam = first && N ? { top: span ? span[1] : -Infinity, form: CT.formOf(mm) } : null;   // r9484 (c): the first page only (above)
     let anchor = null;
