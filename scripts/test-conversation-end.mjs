@@ -132,7 +132,8 @@ console.log('\n— ④ a person ends a conversation: the page is told when its s
   const beside = async (mod, tag) => {
     const dir = path.join(D, tag), rm = fs.promises.rm; let now = 0, most = 0, done = 0; fs.mkdirSync(dir, { recursive: true });
     for (const k of WFmod.WRAPPER_FILE_KINDS) fs.writeFileSync(path.join(dir, `sess-w.${k}`), 'x');
-    fs.promises.rm = async function (...a) { most = Math.max(most, ++now); await sleep(5); try { return await rm.apply(this, a); } finally { now--; done++; } };
+    fs.promises.rm = async function (...a) { if (path.dirname(String(a[0])) !== dir) return rm.apply(this, a);   // an end of a scene before may still be taking its own files away
+      most = Math.max(most, ++now); await sleep(5); try { return await rm.apply(this, a); } finally { now--; done++; } };
     try { mod.removeWrapperFiles(dir, 'sess-w'); await until(() => done === WFmod.WRAPPER_FILE_KINDS.length, 3000); return { most, done, left: fs.readdirSync(dir).length }; } finally { fs.promises.rm = rm; }
   };
   const b = await beside(WFmod, 'one-by-one'), bx = await beside(require(wfCopy([['    await fs.promises.rm(f,', '    fs.promises.rm(f,']], 'side-by-side')), 'side-by-side');
