@@ -62,7 +62,7 @@ say('— ⑥ NO PAGE OPEN: THE HUB STARTS IT');
   ok(g.w.sent.length === 1 && g.w.said.length === 0 && J(g.w.charged) === J(['pool-restart on Home', 'auto-resume on Home']), '…and it goes on: one continue, counted once', seen(g));
   const off = await byHub({ on: null });
   ok(off.asks.length === 0 && off.s === null && off.w.sent.length === 0, 'its switch is off: the hub starts nothing (it waits for its Resume press, as before)', seen(off));
-  const pure = M.write(PURE_IR, anchored(read(PURE_IR), "(pool && it.own === true) || goOn ? ['account'] : []", "(pool && it.own === true) ? ['account'] : []", 'the account is not stated'), 'reopen-unstated');
+  const pure = M.write(PURE_IR, anchored(read(PURE_IR), "(pool && it.own === true) || goOn || it.accountJudged === true ? ['account'] : []", "(pool && it.own === true) || it.accountJudged === true ? ['account'] : []", 'the account is not stated'), 'reopen-unstated');
   const r = await byHub({ irs: M.load(IR_REL, anchored(read(IR_REL), "require('../inbox-reopen.js')", `require(${J(pure)})`, 'the server half over it'), 'reopen-unstated-hub') });
   ok(r.account === 'Work' && r.w.sent.length === 0, 'RED, a reopen that does not state the account: it comes back on the one it left, and nothing is sent', seen(r));
 

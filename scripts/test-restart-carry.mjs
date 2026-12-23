@@ -86,14 +86,15 @@ ok(!!switchTail, 'setup: the billing switch\'s own tail is found in src/lib/sess
 
 say('— ② THE HUB\'S OWN RESTART of a pool\'s conversation no page can restart');
 {
+  const SKIP = '--dangerously-skip-permissions';
   const E = await import('./pool-never-bill-world.mjs');
   const IR_REL = 'src/server/inbox-reopen.js', IR = require(path.join(REPO, IR_REL));
-  const hubRestart = async (ENG, WSH, { cfg = {}, then = null, creatorMod, row = {}, fallback = null } = {}) => {   // `fallback` = its record of the move onto the fallback (r15186); `row` = what the engine's own row adds (r15131); r15096: `cfg` = what is saved with the conversation as the hub restarts it, `then` = as its run began
+  const hubRestart = async (ENG, WSH, { cfg = {}, then = null, creatorMod, row = {}, fallback = null, byKey = null, args = '' } = {}) => {   // `byKey` = did a key start the run, `args` = the instance's extra arguments (r16359); `fallback` = its record of the move onto the fallback (r15186); `row` = what the engine's own row adds (r15131); r15096: `cfg` = what is saved with the conversation as the hub restarts it, `then` = as its run began
     const w = E.cold(ENG), sid = 'sess-carry-1', s = E.conv(w, sid), cid = CID();
-    Object.assign(s, { claudeSessionId: cid, _permissionMode: RUN.permission, _effort: RUN.effort, _effortOrigin: 'chosen', name: RUN.name, _nameExplicit: true, _savedAtStart: then && { id: cid, ...then }, ...(fallback ? { _poolFallback: fallback } : {}) });
+    Object.assign(s, { claudeSessionId: cid, _permissionMode: RUN.permission, _effort: RUN.effort, _effortOrigin: 'chosen', name: RUN.name, _nameExplicit: true, _startedByKey: byKey, _savedAtStart: then && { id: cid, ...then }, ...(fallback ? { _poolFallback: fallback } : {}) });
     ACCOUNTS[w.P] = POOL(w.P);
     const H = creator(w.sessions, creatorMod); let sp = null;
-    const road = IR.create({ activeSessions: w.sessions, discover: async () => ({ cwd: CWD, name: 'listed name' }), readUserState: () => ({ sessionConfigs: { ['claude:' + cid]: cfg } }), defaultsFor: () => ({ permission: DEFAULTS.permission, extraArgs: '' }), log() { },
+    const road = IR.create({ activeSessions: w.sessions, discover: async () => ({ cwd: CWD, name: 'listed name' }), readUserState: () => ({ sessionConfigs: { ['claude:' + cid]: cfg } }), defaultsFor: () => ({ permission: DEFAULTS.permission, extraArgs: args }), log() { },
       getOpenConversation: () => async (spec, by, o) => { sp = await H.handle(o.ws, spec, o.attachedSessions); } });
     let done = null;
     const door = wsDoor(w.sessions, WSH);   // its end is the hub's one end body (a Terminate's), the real one: that body notes the run
@@ -102,7 +103,7 @@ say('— ② THE HUB\'S OWN RESTART of a pool\'s conversation no page can restar
     await quiet(async () => { w.eng.sendColdRestart(w.P, [{ serverId: sid, backend: 'claude', backendSessionId: cid, cwd: CWD, name: RUN.name, host: null, ...row }]); await until(() => done !== null, 5000); });
     const n = done && done.sessionId ? w.sessions.get(done.sessionId) : null;
     if (n) await quiet(() => w.eng.maybePoolAutoSwitchForPool(w.P, { force: true }));   // the pool's next pass: it says the line it owes the resumed conversation
-    return { done, pool: w.P, model: flag({ sp }, '--model'), said: w.notices.filter((x) => /^pool-restart-.*-restarted-/.test(x.key)).length, out: startOf({ session: n, sp, errs: [String((done && done.why) || 'no answer')] }) };
+    return { done, pool: w.P, skips: !!sp && sp.args.includes(SKIP), byKey: n ? n._startedByKey : undefined, model: flag({ sp }, '--model'), said: w.notices.filter((x) => /^pool-restart-.*-restarted-/.test(x.key)).length, out: startOf({ session: n, sp, errs: [String((done && done.why) || 'no answer')] }) };
   };
   const g = await hubRestart(E.engMod);
   ok(same(g.out, wantOf({ account: g.pool })), 'the hub\'s restart: the run\'s permission, effort, pool and name', g);
@@ -112,6 +113,10 @@ say('— ② THE HUB\'S OWN RESTART of a pool\'s conversation no page can restar
   const NOTED = '      ConversationOps.noteRun(activeSessions, data.sessionId, session);';
   const r2 = await hubRestart(E.engMod, M.load('src/ws-handler.js', anchored(read('src/ws-handler.js'), NOTED, '      void 0;', 'the end the hub asks notes nothing'), 'hub-no-note'));
   ok(r2.out.permission === 'default', 'RED, a restart that reads nothing off the run before its end: «plan» is lost', r2);
+  // 主开发 r16359: a key that moves the conversation it opened onto another provider's member brings this restart about: none of the instance's extra arguments go over its run
+  const kk = await hubRestart(E.engMod, undefined, { byKey: true, args: SKIP }), kp = await hubRestart(E.engMod, undefined, { byKey: false, args: SKIP }), kr = await hubRestart(E.engMod, undefined, { byKey: true, args: SKIP, creatorMod: ruleBy('  if (data.extraArgs && byKey !== false) {', '  if (false) {', 'args-stay') });
+  ok(same(kk.out, wantOf({ account: kk.pool })) && !kk.skips && kk.byKey === true && kp.skips && kp.byKey === false, 'the hub\'s restart of a run a key started: without the instance\'s extra arguments, and the new run is a key\'s too; a person\'s run keeps them', { kk, kp });
+  ok(kr.skips, 'RED, a rule that leaves them: what a key opened comes back in «skip every question»', kr);
   const PICKS = { permission: 'acceptEdits', effort: 'high', account: 'sub-b2' }, NOTHING = { permission: '', effort: '', account: '' };   // r15096
   const p = await hubRestart(E.engMod, undefined, { cfg: PICKS, then: NOTHING }), q = await hubRestart(E.engMod, undefined, { cfg: PICKS, then: PICKS }), pr = await hubRestart(E.engMod, undefined, { cfg: PICKS, then: NOTHING, creatorMod: tip });
   ok(same(p.out, wantOf(PICKS)), 'the hub\'s restart, the three saved for the next start while it ran: the saved ones stand', p);

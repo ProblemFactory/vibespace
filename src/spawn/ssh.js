@@ -461,6 +461,7 @@ function sshLadder(c) {
             // daemon died) or drains/synthesizes an exit — never spawns.
             const keeperSid = data.keeperSid && /^[\w-]+$/.test(data.keeperSid) ? data.keeperSid : null;
             session.keeperSid = keeperSid || id;
+            if (keeperSid) session._startedByKey = null;   // it attaches to a process that runs already: who started that one is not known (r16359)
             const cPri = keeperSid ? null : sshPri();   // an attach to a surviving process starts nothing: no step, no fact (B-460d (4))
             const runTailOf = tailOfK(keeperSid, cPri);   // the keeper's run: an attach's, or a fresh start's with the CLI's line
             // ── The session runs as a persistent PIPE SESSION inside the

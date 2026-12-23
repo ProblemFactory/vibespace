@@ -21,10 +21,10 @@ const { reopenCreate, conversationOfKey } = require('../inbox-reopen.js');
 const WS_OPEN = 1;
 
 /** A creator socket nobody holds: the create's frames land in `frames`; `open` false once it answered. */
-function headlessCreator(by = null) {
+function headlessCreator(by = null, byKey = false) {
   const frames = [];
   const sock = {
-    readyState: WS_OPEN, _actBy: by, _headless: true, frames,
+    readyState: WS_OPEN, _actBy: by, _headless: true, ...(byKey ? { _byKey: true } : {}), frames,   // `_byKey`: an automation key's resume (主开发 r16359: ws-create)
     send(s) { try { frames.push(typeof s === 'string' ? JSON.parse(s) : s); } catch { } },
     on() { }, once() { }, ping() { }, terminate() { }, close() { },
   };
@@ -43,7 +43,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
   taskFor = () => null, log = console.log, keptOf = (key) => require('./boot-restore.js').keptRecordOf(key) } = {}) {
   const inflight = new Map(); // conversation key → the reopen in flight
 
-  async function run(item, by, accountId = null, judged = null) {
+  async function run(item, by, accountId = null, judged = null, byKey = false) {
     const key = String(item.sessionKey || '');
     if (!conversationOfKey(key)) return reopenCreate({ key }); // the PURE refusal by name
     const open = typeof getOpenConversation === 'function' ? getOpenConversation() : null;
@@ -76,13 +76,13 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     // conversation, held by its own kept record, goes before the row's word (its first message). None at all: the create asks the record too
     let kept = null; try { kept = ((await keptOf(key)) || {}).meta || null; } catch { kept = null; }
     const keptName = kept && typeof kept.name === 'string' ? kept.name.trim() : '';
-    const name = stateOf(us.customNames, key) || (kept && kept.nameExplicit === true ? keptName : '') || (entry && entry.name) || item.sessionName || '';
+    const given = stateOf(us.customNames, key), name = given || (kept && kept.nameExplicit === true ? keptName : '') || (entry && entry.name) || item.sessionName || '';
     let taskId = null;
     try { taskId = taskFor(key) || null; } catch { }
     let defaults = {};
     try { defaults = defaultsFor(conv.backend) || {}; } catch { }
     const reqId = `reopen-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    const spec = reopenCreate({ key, entry, item, cfg: stateOf(us.sessionConfigs, key), defaults, name, taskId, reqId });
+    const spec = reopenCreate({ key, entry, item, cfg: stateOf(us.sessionConfigs, key), defaults, name, nameSaved: !!given, taskId, reqId });
     if (!spec.ok) return spec;
     // B-87fd, the pool's restart (主开发 r5913 (3)): a move to another provider names the model it chose — the resume starts on THAT one, as the
     // page's own restart does (never the old model the new provider may refuse)
@@ -103,7 +103,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
       if (tp.kind === 'sandbox' && tp.dirty) return { ok: false, code: 'permission_not_allowed', why: `its sandbox or its approvals were picked by hand (${[tp.sandbox, tp.approval].filter(Boolean).join(', ')}), and that goes over any permission mode` };
       spec.data.permissionMode = judged.permission || undefined; spec.data.extraArgs = undefined;
     }
-    const sock = headlessCreator(by);
+    const sock = headlessCreator(by, byKey);
     // THE SEAM (src/server/conversation-ops.js openConversation): with a socket it runs the ws create case itself,
     // byte-identical — a person's reopen, so no spend gate and no spec judging (those are an automation's)
     try { await open(spec.data, { kind: 'human', actBy: typeof by === 'string' ? by : null }, { ws: sock, attachedSessions: new Set() }); }
@@ -127,10 +127,10 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
 
   /** `accountId` (the manager design's piece 7): the account a DELIVERY's gate judged — the reopen spawns on exactly that one
    *  (never the pool's or the default's other pick: a limit on the paying account means wait, never a turn elsewhere). */
-  function reopen(item, { by = null, accountId = null, judged = null } = {}) {
+  function reopen(item, { by = null, accountId = null, judged = null, byKey = false } = {}) {
     const key = String((item && item.sessionKey) || '');
     if (inflight.has(key)) return judged ? inflight.get(key).then((r) => (r && r.ok ? { ...r, already: true } : r)) : inflight.get(key);   // a key's resume that meets another's start did not start it: `already`, and no mode told
-    const p = run(item || {}, by, accountId, judged).finally(() => inflight.delete(key));
+    const p = run(item || {}, by, accountId, judged, byKey === true).finally(() => inflight.delete(key));
     inflight.set(key, p);
     return p;
   }

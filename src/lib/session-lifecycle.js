@@ -155,11 +155,11 @@ export function installSessionLifecycle(App, ctx = {}) {
     // continuity ladder and resumed an `ultra` conversation at `xhigh`
     // (2.369.62's known residue): the server's fallback is gated on "the client
     // sent nothing", and the client always sent something.
-    // permission/extraArgs deliberately keep the old behaviour: the owner
-    // ruling covers model+effort, and neither of those two has a conversation
-    // source to prefer over the default (a permission mode IS in the claude
-    // transcript's init record, but changing that default is its own product
-    // decision ⇒ owner gate).
+    // The permission is filled from the instance's default here for a new
+    // conversation and a person's own resume, never for a RESTART: the hub gives
+    // that one what the run it names had. The extra arguments are filled for
+    // all of them; the hub takes them off a restart of a run that an automation
+    // key started (src/resume-continuity.js restartCarry; 主开发 r15027, r16359).
     // `hasSource: false` is the honest client-side fact: only the SERVER can
     // read a conversation's own last model/effort, so on a continuation this
     // resolves to '' (send nothing) and the server's ladder — same function,

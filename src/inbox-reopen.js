@@ -47,7 +47,7 @@ function conversationOfKey(key) {
   return { backend, id };
 }
 
-function reopenCreate({ key, entry = null, item = null, cfg = null, defaults = null, name = '', taskId = null, reqId = '' } = {}) {
+function reopenCreate({ key, entry = null, item = null, cfg = null, defaults = null, name = '', nameSaved = false, taskId = null, reqId = '' } = {}) {
   const conv = conversationOfKey(key);
   if (!conv) return { ok: false, why: 'this item was filed before its conversation had an id — open the conversation from the sidebar, then reply' };
   const it = item || {};
@@ -67,6 +67,7 @@ function reopenCreate({ key, entry = null, item = null, cfg = null, defaults = n
   // r15151: `goOn` = the hub's own move put it on another account and owes it one continue: the account it is started on is the move's word
   // (stated: never the ended run's, which is the one it left); the key rides to the create
   const goOn = restartOf ? str(it.goOn) : '';
+  // 主开发 r16359: a DELIVERY's start names the run that ended (`restartAt` = its start, which its record must have) and states the account: its gate judged that one, and bills it
   // r15131: a POOL's restart names its pool, as the page's own does (an account saved since the run began stands over it — the create's rule);
   // `own` = the person moved THIS conversation: the pool is stated; the move's model is that pool's choice, with what is saved beside it; `modelKept` = a move back's: the conversation's own, with what is saved now (r15186)
   const pool = restartOf ? str(it.pool) : '';
@@ -81,7 +82,7 @@ function reopenCreate({ key, entry = null, item = null, cfg = null, defaults = n
     tools: c.tools && typeof c.tools === 'object' && !Array.isArray(c.tools) ? c.tools : undefined, // lane new-session-form: the 「可用工具」 pick (the spawn re-judges it)
     spawnOriginHint: { model: modelPick.origin, effort: effortPick.origin },
     resume: true, resumeId: conv.id, cols: 120, rows: 30, reqId: str(reqId) || undefined,
-    restartOf: restartOf ? { run: restartOf, states: (pool && it.own === true) || goOn ? ['account'] : [], ...(goOn ? { goOn } : {}), ...(it.own === true ? {} : { alone: true }), ...(pool && str(it.model) && it.modelKept === true ? { modelKept: true, modelSaved: modelPick.value || '' } : {}), ...(pool && str(it.model) && it.modelKept !== true ? { modelOf: { account: pool, saved: modelPick.value || '' } } : {}) } : undefined,
+    restartOf: restartOf ? { run: restartOf, ...(Number(it.restartAt) > 0 ? { at: Number(it.restartAt) } : {}), ...(nameSaved === true ? { nameSaved: true } : {}), states: (pool && it.own === true) || goOn || it.accountJudged === true ? ['account'] : [], ...(goOn ? { goOn } : {}), ...(it.own === true ? {} : { alone: true }), ...(pool && str(it.model) && it.modelKept === true ? { modelKept: true, modelSaved: modelPick.value || '' } : {}), ...(pool && str(it.model) && it.modelKept !== true ? { modelOf: { account: pool, saved: modelPick.value || '' } } : {}) } : undefined,
     savedPicks: { permission: str(c.permission), effort: str(c.effort), account: str(c.account) },   // 主开发 r15096: what is saved now, as the page's resume says it (a restart compares it with what was saved as the run began)
     taskId: str(taskId) || undefined,
     accountId: pool || str(c.account) || undefined,

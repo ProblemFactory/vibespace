@@ -1,0 +1,241 @@
+#!/usr/bin/env node
+// test-restart-kept-run.mjs — A CONVERSATION THAT IS STARTED AGAIN COMES BACK WITH WHAT ITS RUN HAD, ALSO OVER A RESTART OF THE HUB, ALSO AT A
+// DELIVERY'S START; AND A KEY'S RUN GOES ON AS A KEY'S (主开发 r16359, lane bl-design). The release: the hub knew an ended run in memory alone, so a hub
+// restarted between the end and the new start gave the narrower road (or a saved mode WIDER than the run was on); a delivery's start named no run at all, so
+// it came back on the instance's own mode with the instance's own extra arguments — also where an automation key had opened it without either.
+// THE RIG is scripts/restart-carry-world.mjs's (the REAL page doors, the REAL end, the REAL create with a stand-in pty; nothing spawned) with the REAL
+// boot-restore over scratch folders beside it: `hubOn(F)` = one hub's time over an instance's folders F; a second one over the same folders is the hub
+// after its restart: another live map, another boot-restore, no memory of a run.
+//   ① the kept record of an end says what the live run said, by each road that keeps one; a page's restart over the hub's restart
+//   ② taken for THAT run alone: another run's, another start's, an older one, one that cannot be read ⇒ the narrower road, said in the journal
+//   ③ who started it: a key's opening and a key's resume, a person's; what a restart then lays of the instance's extra arguments
+//   ④ a delivery's start: the ended run named, the judged account stated
+//   ⑤ the PURE rows
+//   RED beside each, by a changed copy of the one line it stands on.
+// Run: node scripts/test-restart-kept-run.mjs
+import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
+import { checker } from './lib/check.mjs';
+import { say, cry, REPO, J, quiet, until, read, M, CWD, DEFAULTS, creator, startOf, wsDoor, page, CID, RUN, frameOf, DOORS, wantOf, same, install, rowOf } from './restart-carry-world.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { ok, report } = checker({ log: say, err: cry });
+const at = (f) => path.join(REPO, f);
+const BR = require(at('src/server/boot-restore.js')), RC = require(at('src/resume-continuity.js')), OPS = require(at('src/server/conversation-ops.js')), RL = require(at('src/server/resume-line.js'));
+const IR = require(at('src/server/inbox-reopen.js')), DW = require(at('src/server/delivery-wake.js'));
+const SKIP = '--dangerously-skip-permissions';   // the instance's own extra argument here: it goes before any mode
+/** the journal's restart lines (every other line of the hub stays out): the world's `quiet` puts its own silence over console.log, so it is read here */
+const journal = []; Object.defineProperty(console, 'log', { configurable: true, set() { }, get: () => (...a) => { const l = a.join(' '); if (l.startsWith('[session] restart ')) journal.push(l); } });
+const lastLine = () => journal[journal.length - 1] || '';
+// the page waits 400 ms between the end and its new start (src/lib/session-lifecycle.js restartConversationInPlace); no leg judges that wait and seventeen restarts would sleep it: here it is the next turn. Each scene waits for the facts instead (`restarted`: the run gone, its record on disk)
+const realTimeout = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...a) => realTimeout(f, ms === 400 ? 1 : ms, ...a);
+
+// ── one hub's time over an instance's folders ───────────────────────────────────────────────────────────────────────────────────────────────
+const folders = () => { const root = scratchDir('kept-run'), F = { root, meta: path.join(root, 'meta'), buf: path.join(root, 'buf'), sock: path.join(root, 'sock') }; for (const d of [F.meta, F.buf, F.sock]) fs.mkdirSync(d, { recursive: true }); return F; };
+/** `opened` = the automation engine's answer to «did a key open it» (true / false / null: its rows cannot be read), every ask kept */
+function hubOn(F, { creatorMod, opened = false } = {}) {
+  const active = new Map(), metas = new Map(), asked = [];
+  const api = BR.create({ rootDir: F.root, PORT: 0, BUFFERS_DIR: F.buf, META_DIR: F.meta, SOCKETS_DIR: F.sock, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '', activeSessions: active, sessionCounterRef: { value: 0 },
+    attachToDtach() { }, setupSessionPty() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, deleteSessionMeta() { }, broadcastToSession() { }, broadcastActiveSessions() { }, refreshWebuiPids() { }, sbNoteServerOp() { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note() { } });
+  const H = creator(active, creatorMod, { writeSessionMeta: (n, m) => { metas.set(n, JSON.parse(J(m))); return Promise.resolve(true); } }), door = wsDoor(active);
+  OPS.provide({ keepEnded: api.keepEnded, endFactsBefore: api.endFactsBefore, keyOpened: (q) => { asked.push(q); return opened; } });   // what server.js hands it, this hub's
+  return { F, active, metas, asked, api, H, door };
+}
+const keyOf = (cid) => 'claude:' + cid;
+/** a person's Terminate (or a restart's own end) of a run, and its kept record on disk */
+const endOf = async (hub, x) => {
+  fs.writeFileSync(path.join(hub.F.buf, x.id + '.json'), J({ mode: 'chat', goal: null }));   // its wrapper's own file: no goal is stated
+  await quiet(() => hub.door.send({ type: 'kill', sessionId: x.id }));
+  if (!(await until(() => !hub.active.has(x.id) && fs.existsSync(fileOf(hub, x))))) throw new Error('the scene does not form: the run did not end, or its end kept no record');
+};
+const fileOf = (hub, x) => path.join(hub.F.meta, x.session.sockName + '.json.stopped');
+const start = async (hub, o = {}, cid = CID()) => { const x = await hub.H.create(frameOf(cid, o)); if (!x.session) throw new Error('the scene does not form: ' + x.errs.join(' | ')); return { ...x, cid }; };
+/** the page's «restart in place» of the run `x`: the page ends it at `hub`, its create frame is handed to `next` (the hub after its restart; the same hub: no restart) */
+async function restarted(hub, x, next, { cfg = {}, args = '' } = {}) {
+  fs.writeFileSync(path.join(hub.F.buf, x.id + '.json'), J({ mode: 'chat', goal: null }));
+  const P = page(install, hub.door, rowOf(x, x.cid), cfg);
+  if (args) P.app._getBackendSessionDefaults = () => ({ ...DEFAULTS, extraArgs: args });
+  await DOORS['a restart in place'].press(P, x, x.cid);
+  if (!(await until(() => P.creates.length > 0 && !hub.active.has(x.id)))) throw new Error('the scene does not form: no restart was asked');
+  const landed = hub === next || (await until(() => fs.existsSync(fileOf(hub, x)))); if (!landed) throw new Error('the scene does not form: its end kept no record');
+  return { frame: P.creates[0], go: async (h = typeof next === 'function' ? next() : next) => { const y = await h.H.create(P.creates[0]); return { ...y, cid: x.cid, out: startOf(y), args: (y.sp && y.sp.args) || [], line: lastLine() }; } };
+}
+const over = async (x, hub, next, o) => (await restarted(hub, x, next, o)).go();
+
+const WC = read('src/ws-create.js'), ASKS = "if (restarts && !ended) { const k = await require('./server/boot-restore.js').keptRunOf(backend, String(data.resumeId), data.restartOf);";
+const memoryOnly = M.load('src/ws-create.js', anchored(WC, ASKS, "if (false) { const k = await require('./server/boot-restore.js').keptRunOf(backend, String(data.resumeId), data.restartOf);", 'the release: an ended run is known in memory alone'), 'memory-only');
+const anyRun = M.load('src/ws-create.js', anchored(WC, ASKS, "if (restarts && !ended) { const e = await require('./server/boot-restore.js').keptRecordOf(`${backend}:${data.resumeId}`), k = require('./resume-continuity.js').keptRunValues(e && e.meta, { id: e && e.meta.webuiSessionId, at: e && e.meta.createdAt });", 'the conversation\'s record is taken, whichever run it is of'), 'any-run');
+
+say('— ① THE KEPT RECORD OF AN END says what the live run said; a page\'s restart over the hub\'s restart');
+{
+  // each record an end leaves, as it is read back: a person's Terminate through its own door; for an exit by itself the keeper session-stdout's teardown calls, by hand; for a dead socket the boot's copy, written here (test-exited-by-itself and test-dead-socket-keeps-chat-meta drive those two producers)
+  const NAMED = { permissionMode: 'plan', effort: 'low', accountId: 'sub-a1', sessionName: 'Given name', savedPicks: { permission: 'plan', effort: 'low', account: 'sub-a1' } };
+  const roads = {
+    'a person\'s Terminate': async (hub, x) => endOf(hub, x),
+    'an exit by itself': async (hub, x) => { hub.active.delete(x.id); await quiet(() => BR.keepExitedAfterError(x.session.sockName, x.session, x.id, null, { by: 'itself', at: Date.now(), code: 1 })); },
+    'the boot\'s copy of a dead socket\'s own record': async (hub, x) => { hub.active.delete(x.id); fs.writeFileSync(fileOf(hub, x), J({ ...hub.metas.get(x.session.sockName), status: 'stopped', stoppedAt: Date.now(), stopReason: BR.STOP_DEAD_SOCKET })); },
+  };
+  const noFacts = M.load('src/server/boot-restore.js', anchored(read('src/server/boot-restore.js'), "    ...require('../resume-continuity.js').keptRunFacts(s),", '    ', 'the release: an end\'s record holds no value of the run'), 'no-facts');
+  for (const [name, end] of Object.entries(roads)) {
+    const F = folders(), hub = hubOn(F), x = await start(hub, NAMED), had = RC.runValuesOf(x.session);
+    await end(hub, x);
+    hubOn(F);   // the hub, restarted
+    const k = await BR.keptRunOf('claude', x.cid, { run: x.id }), k2 = await BR.keptRunOf('claude', x.cid, { run: x.id, at: x.session.createdAt });
+    ok(!!had && had.byKey === false && !!had.saved && had.saved.permission === 'plan' && same(k.run, had) && same(k2.run, had), `${name}: the record read after the hub's restart is the note the live run gave (its mode, effort, account, name, what was saved then, who started it)`, { k, had });
+  }
+  const s = { ...(await start(hubOn(folders()), NAMED)).session };
+  const bare = RC.keptRunValues(noFacts.keptMetaOfSession(s, 'sess-1-5'), { id: 'sess-1-5', at: s.createdAt });
+  ok(bare.run === null && /does not say what it ran with/.test(bare.why), 'RED, a record that holds none of it (the release\'s): it says nothing of the run, by name', bare);
+
+  const scene = async (o = {}, cfg = {}, ran = null, creatorMod) => { const F = folders(), hub = hubOn(F), x = await start(hub, o); if (ran) x.session._permissionMode = ran; const r = await restarted(hub, x, () => hubOn(F, { creatorMod }), { cfg }); return r.go(); };
+  const g = await scene(), r = await scene({}, {}, null, memoryOnly);
+  ok(same(g.out, wantOf()) && /; the run it names: its kept record$/.test(g.line), 'a page restarts a conversation, the hub restarts before its create arrives: the ended run\'s permission, effort, account and name; the journal says where they came from', { out: g.out, line: g.line });
+  ok(r.out.permission === 'default' && r.out.effort === null, 'RED, a hub that asks its memory alone: «default», no effort', r.out);
+  // WIDER than it ran: «allow all» saved before it began, the run narrowed since (the chat's own chip saves nothing)
+  const WIDE = { permission: 'bypassPermissions' }, ASKED = { permissionMode: 'bypassPermissions', savedPicks: WIDE };
+  const n = await scene(ASKED, WIDE, 'acceptEdits'), nr = await scene(ASKED, WIDE, 'acceptEdits', memoryOnly);
+  ok(n.out.permission === 'acceptEdits', 'a run narrowed while it ran, «allow all» saved from before it began, the hub restarted in between: the mode it was on', n.out);
+  ok(nr.out.permission === 'bypassPermissions', 'RED, a hub that asks its memory alone: it comes back WIDER than it ran', nr.out);
+}
+
+say('— ② TAKEN FOR THAT RUN ALONE; anything else is the narrower road, said in the journal');
+{
+  // `B` = the conversation's later run, on «allow all»: its record is the one kept; the restart names the earlier run
+  const later = async (creatorMod) => {
+    const F = folders(), hub = hubOn(F), a = await start(hub), r = await restarted(hub, a, () => hubOn(F, { creatorMod }));
+    const b = await start(hub, { permissionMode: 'bypassPermissions', effort: 'max' }, a.cid); await endOf(hub, b);
+    return { ...(await r.go()), kept: (await hub.api.keptRecordOf(keyOf(a.cid))).meta.webuiSessionId === b.id };
+  };
+  const g = await later(), r = await later(anyRun);
+  ok(g.kept && g.out.permission === 'default' && g.out.effort === null && /; the run it names: not known \(the record kept is another run's\)$/.test(g.line), 'the record kept is a LATER run\'s, on «allow all»: nothing of it is taken, the journal says so', { out: g.out, line: g.line });
+  ok(r.kept && r.out.permission === 'bypassPermissions', 'RED, a create that takes the conversation\'s record whichever run it is of: the later run\'s «allow all»', r.out);
+  /** the record of the named run changed on disk before the hub's restart (or the frame's own word of its start) */
+  const changed = async (edit, frame = (f) => f) => { const F = folders(), hub = hubOn(F), x = await start(hub), q = await restarted(hub, x, null), f = fileOf(hub, x), t = edit(fs.readFileSync(f, 'utf8')); fs.writeFileSync(f, t); const y = await hubOn(F).H.create(frame(q.frame, x)); return { out: startOf(y), line: lastLine() }; };
+  const known = (x) => (/; the run it names: (.*)$/.exec(x.line) || [])[1];
+  const older = await changed((t) => { const m = JSON.parse(t); delete m.permissionMode; return J(m); }), broken = await changed((t) => t.slice(0, 40)), other = await changed((t) => t, (f, x) => ({ ...f, restartOf: { ...f.restartOf, at: x.session.createdAt + 1 } })), right = await changed((t) => t, (f, x) => ({ ...f, restartOf: { ...f.restartOf, at: x.session.createdAt } }));
+  ok(same(right.out, wantOf()) && known(right) === 'its kept record', 'the control: the same record, its own start named: taken', right);
+  ok([older, broken, other].every((x) => x.out.permission === 'default' && x.out.effort === null), 'a record from before this rule, one that cannot be read, one of another start: the strictest mode that still runs, no effort', { older, broken, other });
+  ok(known(older) === 'not known (its record does not say what it ran with)' && known(broken) === 'not known (its record could not be read)' && known(other) === 'not known (the record kept has another start)', '…each by its own words in the journal (an unread record is never «none kept»)', [older.line, broken.line, other.line]);
+}
+
+say('— ③ WHO STARTED IT: a key\'s run goes on without the instance\'s extra arguments, a person\'s with them');
+{
+  const AUTO = { kind: 'automation', key: 'ak1', keyName: 'dispatch', subject: 'session:c0ffee', cid: 'c0ffee', sessionKey: 'claude:c0ffee' };
+  /** a key's own opening, through the op its verb runs (conversations.open): the session it made */
+  const openedByKey = async (hub) => {
+    let made = null; const before = new Set(hub.active.keys());
+    const ops = OPS.forDeps({ handleCreate: (ws, f, a) => (made = hub.H.handle(ws, f, a)), spendGuard: { authorize: () => ({ ok: true, hold: 'h' }), note() { }, release() { } }, activeSessions: hub.active, getSessionKey: (s) => keyOf(s.claudeSessionId), WS_OPEN: 1 });
+    const r = await quiet(() => ops.openConversation({ backend: 'claude', mode: 'chat', cwd: CWD, permissionMode: 'default', name: 'Key worker' }, AUTO));
+    const sp = await made, [id, session] = [...hub.active.entries()].find(([k]) => !before.has(k)) || [];   // (it answers at «created»; the create goes on to its record)
+    if (!session) throw new Error('the scene does not form: ' + J(r));
+    const cid = CID(); session.claudeSessionId = session.backendSessionId = cid;   // its CLI's first word
+    return { id, session, sp, cid };
+  };
+  /** a resume through the line's own start (a key's conversations.resume, or a person's For-you reply), the instance's extra arguments among the defaults */
+  const resumed = async (hub, cid, { payload = {}, mod = IR, item = null, cfg = {}, o = {}, renamed = '' } = {}) => {
+    let sp = null, frame = null;
+    const road = mod.create({ activeSessions: hub.active, discover: async () => ({ cwd: CWD, name: 'listed name' }), readUserState: () => ({ sessionConfigs: { [keyOf(cid)]: cfg }, customNames: renamed ? { [keyOf(cid)]: renamed } : {} }), defaultsFor: () => ({ permission: DEFAULTS.permission, extraArgs: SKIP }), log() { },
+      getOpenConversation: () => async (spec, by, x) => { frame = JSON.parse(J(spec)); sp = await hub.H.handle(x.ws, spec, x.attachedSessions); } });
+    const a = await quiet(() => (item ? road.reopen(item, o) : RL.startThrough(road)({ target: keyOf(cid), payload: { cwd: CWD, ...payload } })));
+    const session = a && a.sessionId ? hub.active.get(a.sessionId) : null;
+    if (!session) throw new Error('the scene does not form: ' + J(a));
+    return { id: a.sessionId, session, sp, cid, frame, args: (sp && sp.args) || [], out: startOf({ session, sp, errs: [] }), line: lastLine() };
+  };
+  const has = (y) => y.args.includes(SKIP), said = (y) => (/ extra-args=∅\(([^)]*)\)/.exec(y.line) || [])[1] || null;
+  const DROPS = '  if (data.extraArgs && byKey !== false) {', noDrop = M.write('src/resume-continuity.js', anchored(read('src/resume-continuity.js'), DROPS, '  if (false) {', 'the release: the instance\'s arguments go over every run'), 'args-stay');
+  const argsStay = M.load('src/ws-create.js', anchored(WC, "const { restartCarry, restartLine, savedAtStart } = require('./resume-continuity');", `const { restartCarry, restartLine, savedAtStart } = require(${J(noDrop)});`, 'the create reads that rule'), 'args-stay');
+
+  const hub = hubOn(folders()), k = await openedByKey(hub), kr = await over(k, hub, hub, { args: SKIP }), kr2 = await over(kr, hub, hub, { args: SKIP });
+  ok(k.session._startedByKey === true && !k.sp.args.includes(SKIP) && startOf(k).permission === 'default', 'setup: a key opens a conversation on «default»; none of the instance\'s arguments are on it', { by: k.session._startedByKey, args: k.sp.args });
+  ok(kr.out.permission === 'default' && !has(kr) && said(kr) === 'a key started it' && kr.session._startedByKey === true, 'its restart on a page whose instance skips every question: «default» still, none of the instance\'s arguments, said; the new run is a key\'s too', { out: kr.out, args: kr.args, line: kr.line });
+  ok(!has(kr2) && kr2.session._startedByKey === true, '…and so is the one after it', { args: kr2.args });
+  const h2 = hubOn(folders(), { creatorMod: argsStay }), k2 = await openedByKey(h2), rr = await over(k2, h2, h2, { args: SKIP });
+  ok(has(rr) && rr.out.permission === 'default', 'RED, a rule that leaves the instance\'s arguments: a conversation a key opened to be asked comes back with «skip every question»', rr.args);
+  const h3 = hubOn(folders()), p = await start(h3), pr = await over(p, h3, h3, { args: SKIP });
+  ok(p.session._startedByKey === false && has(pr) && said(pr) === null && pr.session._startedByKey === false, 'a person\'s run keeps them, and nothing is said of them', { args: pr.args, line: pr.line });
+
+  // a RESUME: a key's own says so on its creator, a person's does not (the creator is this side's object: no frame can say it)
+  const h4 = hubOn(folders()), q = await start(h4); await endOf(h4, q);
+  const byKey = await resumed(h4, q.cid, { payload: { byKey: true } }); await endOf(h4, byKey);
+  const byPerson = await resumed(h4, q.cid); await endOf(h4, byPerson);
+  // …and one that turns out, as it is spawned, to attach to a process that runs already on a paired machine: whoever pressed, who started THAT is not known
+  const adopts = ['src/spawn/ssh.js', 'src/spawn/dial.js'].map((f) => { const m = /\n +session\.keeperSid = (\w+) \|\| id;\n +if \((\w+)\) session\._startedByKey = null;/.exec(read(f)); return !!m && m[1] === m[2] && read(f).split('session.keeperSid = ').length === 2; });
+  ok(same(adopts, [true, true]), 'both roads to a paired machine take the word back where they attach to a process that runs there', adopts);
+  const claims = await h4.H.create(frameOf(q.cid, { _byKey: true, _startedByKey: true, byKey: true }));
+  ok(byKey.session._startedByKey === true && byPerson.session._startedByKey === false && !!claims.session && claims.session._startedByKey === false, 'a resume by a key is a key\'s run, one by a person is not, and a frame that says it of itself is not believed', [byKey, byPerson, claims].map((x) => x.session && x.session._startedByKey));
+
+  // NOT KNOWN: a run from before this rule. The key's own opened rows are asked, by the run and by its conversation; not readable ⇒ none, said
+  const old = async (opened) => { const h = hubOn(folders(), { opened }), x = await start(h); x.session._startedByKey = null; const y = await over(x, h, h, { args: SKIP }); return { has: has(y), said: said(y), then: y.session._startedByKey, asked: same(h.asked, [{ webuiId: x.id, conversationId: x.cid }]), out: y.out.permission }; };
+  const [yes, no, unread] = [await old(true), await old(false), await old(null)];
+  ok(yes.asked && !yes.has && yes.said === 'a key started it' && yes.then === true && no.asked && no.has && no.said === null && no.then === false, 'a run whose note does not say who started it: the keys\' own list of what they opened answers, asked for that run and its conversation', { yes, no });
+  ok(unread.asked && !unread.has && unread.said === 'who started it is not known' && unread.then === null && unread.out === 'plan', '…where that list cannot be read: none of the instance\'s arguments, said; the rest of the run as it was', unread);
+
+  say('— ④ A DELIVERY\'S START names the run that ended and states the account its gate judged');
+  /** a job's result for a conversation a person ended, its job allowed to wake it: the REAL start (src/server/delivery-wake.js) over the REAL record, reopen and create */
+  const delivered = async (h, cid, { mod = DW, line = RL, cfg = {}, renamed = '' } = {}) => {
+    let got = null; const judged = [], facts = line.factsReaderOver({ buffersDir: h.F.buf, road: { kept: (key) => h.api.keptRecordOf(key) }, readJson: async (f) => JSON.parse(await fs.promises.readFile(f, 'utf8')) });
+    const orch = mod.create({ resumeLine: RL.createResumeLine({ start: (e) => e.payload.run(e), log() { } }), getStashHandover: () => ({ claimForWake: () => ({ ok: true }), releaseWake() { }, heldWhyOfWake: () => null }), log() { }, sleep: () => Promise.resolve(),
+      seams: { keyOf: (c) => ({ sessionKey: keyOf(c) }), factsOf: facts, isArchived: () => false, rowOf: () => ({ headless: true, resumeContinues: 'nothing' }), configAccountOf: () => cfg.account || null, heldAccountOf: () => null, inboxOf: () => ({ gone: true }),
+        reopen: async (item, o) => { got = await resumed(h, cid, { item, o, cfg, renamed }); return { ok: true, sessionId: got.id }; } },
+      spendGuard: { authorize: (x) => { judged.push(x.session._accountId || null); return { ok: true }; } }, identityOf: () => ({ key: 'slot-1', name: 'Personal' }), quotaVerdictFor: () => ({ usable: true }), usageCacheKeyFor: () => 'k-1', jobGrantOf: () => ({ granted: true, by: { kind: 'person' } }) });
+    const a = await quiet(() => orch.onEndedWake(cid, { id: 'w-1', producer: 'jobs', spendReason: 'job-notification', meta: { jobId: 'jb-1', jobName: 'nightly report', wake: 'result' } }));
+    if (!got) throw new Error('the scene does not form: ' + J(a));
+    return { ...got, judged, restartOf: got.frame.restartOf };
+  };
+  const NAMES = 'const ran = facts && facts.run && facts.run.id ? {', unnamed = M.load('src/server/delivery-wake.js', anchored(read('src/server/delivery-wake.js'), NAMES, 'const ran = false ? {', 'the release: a delivery\'s start names no run'), 'unnamed');
+  const wake = async (o, { byKeyRun = false, mod, line, again = false, creatorMod, renamed, edit } = {}) => { const F = folders(); let h = hubOn(F, { creatorMod }); const x = byKeyRun ? await openedByKey(h) : await start(h, o); await endOf(h, x); if (edit) { const f = fileOf(h, x), m = JSON.parse(fs.readFileSync(f, 'utf8')); edit(m); fs.writeFileSync(f, J(m)); } if (again) h = hubOn(F, { creatorMod }); return { x, d: await delivered(h, x.cid, { mod, line, renamed }) }; };
+  const g = await wake({}), after = await wake({}, { again: true }), r = await wake({}, { mod: unnamed });
+  ok(same(g.d.out, wantOf()) && same(g.d.restartOf, { run: g.x.id, at: g.x.session.createdAt, states: ['account'], alone: true }) && same(g.d.judged, [RUN.account]), 'a delivery starts an ended conversation again: the run\'s permission, effort and name, on the account its gate judged; its create names the run and its start', { out: g.d.out, restartOf: g.d.restartOf, judged: g.d.judged });
+  ok(same(after.d.out, wantOf()) && /its kept record$/.test(after.d.line), '…the same after the hub\'s restart, off the kept record', { out: after.d.out, line: after.d.line });
+  ok(r.d.out.permission === DEFAULTS.permission && r.d.args.includes(SKIP), 'RED, the release\'s start (it names no run): a conversation on «plan» is started by a delivery on the instance\'s bypassPermissions', r.d.out);
+  const key = await wake(null, { byKeyRun: true, again: true }), keyRed = await wake(null, { byKeyRun: true, mod: unnamed });
+  ok(key.d.out.permission === 'default' && !key.d.args.includes(SKIP) && key.d.session._startedByKey === true, 'what a key opened on «default» and ended, its job allowed to wake it: the delivery starts it on «default», without the instance\'s arguments', { out: key.d.out, args: key.d.args });
+  ok(keyRed.d.out.permission === DEFAULTS.permission && keyRed.d.args.includes(SKIP), 'RED, the release\'s start: the key\'s own two steps bring it back in «skip every question»', keyRed.d.args);
+  // renamed since it ended: a conversation that is not running is renamed in the saved list alone, its run and its record keep the older name
+  const RENAMED = 'const renamed = !!r && ask.nameSaved === true &&', oldName = M.write('src/resume-continuity.js', anchored(read('src/resume-continuity.js'), RENAMED, 'const renamed = false &&', 'the run\'s own name goes over every other'), 'old-name');
+  const names = M.load('src/ws-create.js', anchored(WC, "const { restartCarry, restartLine, savedAtStart } = require('./resume-continuity');", `const { restartCarry, restartLine, savedAtStart } = require(${J(oldName)});`, 'the create reads that rule'), 'old-name');
+  const nameOf = (y) => `${y.session.name} ${y.session._nameExplicit}`, GIVEN = { sessionName: 'Given name' };
+  const same1 = await wake(GIVEN, { again: true }), later1 = await wake(GIVEN, { again: true, renamed: 'Its new name' }), later2 = await wake(GIVEN, { renamed: 'Its new name' }), redName = await wake(GIVEN, { renamed: 'Its new name', creatorMod: names });
+  ok(nameOf(same1.d) === 'Given name true' && nameOf(later1.d) === 'Its new name true' && nameOf(later2.d) === 'Its new name true' && later1.d.out.permission === RUN.permission, 'a name a person gave the conversation after it ended stands, over the restart of the hub and without one; with none, the run\'s own; the rest is the run\'s', [same1, later1, later2].map((x) => nameOf(x.d)));
+  ok(nameOf(redName.d) === 'Given name true', 'RED, the run\'s own name laid over it: the delivery\'s start takes the person\'s rename back', nameOf(redName.d));
+  // a record that does not say which run it is of (an old one, copied at a boot): the start still names one, which nothing knows
+  const NAMELESS = "{ id: 'sess-' + String(k.sockFile || '').replace(/^cw-/, '').replace(/\\.orphan$/, ''), at: 0 },", noId = (m) => { delete m.webuiSessionId; }, lineRed = M.load('src/server/resume-line.js', anchored(read('src/server/resume-line.js'), NAMELESS, 'null,', 'such a record names no run'), 'nameless');
+  const nameless = await wake({}, { again: true, edit: noId }), namelessRed = await wake({}, { again: true, edit: noId, line: lineRed });
+  ok(nameless.d.out.permission === 'default' && !nameless.d.args.includes(SKIP) && /; the run it names: not known \(its record does not say which run it is of\)$/.test(nameless.d.line), 'a record that does not say which run it is of: the narrower road, said, and none of the instance\'s arguments', { out: nameless.d.out, args: nameless.d.args, line: nameless.d.line });
+  ok(namelessRed.d.out.permission === DEFAULTS.permission && namelessRed.d.args.includes(SKIP), 'RED, such a start names no run: the instance\'s bypassPermissions and its «skip every question»', namelessRed.d.out);
+  // the machine's own login: the gate judged NO account, so none may be billed but that one (silence at the create means the instance's default account)
+  const STATED = "if (ask.alone === true && accounts && !bound && !data.accountId) out.accountId = 'subscription'; }", silentRule = M.write('src/resume-continuity.js', anchored(read('src/resume-continuity.js'), STATED, '}', 'the judged login is not said'), 'login-unsaid');
+  const silent = M.load('src/ws-create.js', anchored(WC, "const { restartCarry, restartLine, savedAtStart } = require('./resume-continuity');", `const { restartCarry, restartLine, savedAtStart } = require(${J(silentRule)});`, 'the create reads that rule'), 'login-unsaid');
+  const own = await wake({ accountId: 'subscription' }), ownRed = await wake({ accountId: 'subscription' }, { creatorMod: silent });
+  ok(own.x.session._accountId == null && same(own.d.judged, [null]) && own.d.out.account === null, 'a run on this machine\'s own login: the gate judged that one, the start is on it', { judged: own.d.judged, out: own.d.out });
+  ok(same(ownRed.d.judged, [null]) && ownRed.d.out.account === 'sub-b2', 'RED, the judged login not said: the start is on the instance\'s default account, which nobody judged', ownRed.d.out);
+}
+
+say('— ⑤ THE PURE ROWS');
+{
+  const RC_REL = 'src/resume-continuity.js', src = read(RC_REL);
+  const run = { backend: 'claude', claudeSessionId: 'c-1', backendSessionId: 'c-1', _permissionMode: null, _effort: 'low', _accountId: null, name: 'Session 3', _startedByKey: true, _poolFallback: { savedModel: '' } };
+  const rec = (o = {}) => ({ webuiSessionId: 'sess-7-1000', createdAt: 1005, backend: 'claude', claudeSessionId: 'c-1', backendSessionId: 'c-1', name: 'Session 3', accountId: null, ...RC.keptRunFacts(run), ...o }), OF = { id: 'sess-7-1000', at: 1005 };
+  const rows = (R) => ({
+    'its id and its start: taken, a run that named no mode as that': same(R.keptRunValues(rec(), OF).run, R.runValuesOf(run)) && R.keptRunValues(rec(), OF).run.permission === null,
+    'no start named by the one who asks: the one its id was given with is not after the record\'s': !!R.keptRunValues(rec(), { id: OF.id }).run && R.keptRunValues(rec({ createdAt: 999 }), { id: OF.id }).run === null,
+    'another id': R.keptRunValues(rec({ webuiSessionId: 'sess-8-1000' }), OF).run === null,
+    'no id, said as that': /which run it is of/.test(R.keptRunValues(rec({ webuiSessionId: undefined }), OF).why || ''),
+    'another start': R.keptRunValues(rec({ createdAt: 1006 }), OF).run === null,
+    'a record with no start, an id that says none': R.keptRunValues(rec({ createdAt: null }), OF).run === null && R.keptRunValues(rec({ webuiSessionId: 'web-1' }), { id: 'web-1' }).run === null,
+    'one that does not say what it ran with': R.keptRunValues((({ permissionMode, ...m }) => m)(rec()), OF).run === null,
+    'none, or not a record': [null, undefined, 'x'].every((m) => R.keptRunValues(m, OF).run === null),
+  });
+  for (const [name, yes] of Object.entries(rows(RC))) ok(yes === true, `keptRunValues: ${name}`);
+  const red = (from, to, tag, row) => { const got = rows(M.load(RC_REL, anchored(src, from, to, tag), tag)); ok(got[row] === false && Object.entries(got).filter(([, v]) => v !== true).length === 1, `RED, a reader without that look: ${row}`, got); };
+  red("  if (meta.webuiSessionId !== id) return no('the record kept is another run\\'s');", '', 'id-unread', 'another id');
+  red("  if (!meta.webuiSessionId) return no('its record does not say which run it is of');\n", '', 'no-id-unsaid', 'no id, said as that');
+  red('(at ? made !== at : !minted || made < minted)', '(at ? false : !minted || made < minted)', 'start-unread', 'another start');
+  red("  if (!('permissionMode' in meta)) return no('its record does not say what it ran with');", '', 'older-taken', 'one that does not say what it ran with');
+  ok(same(RC.keptRunFacts({ ...run, _metaUnread: { sock: 'cw-1' } }), {}), 'a run whose own record the hub could not read: its end keeps no value of it');
+  const A = (byKey, opened, extraArgs = SKIP) => { const c = RC.restartCarry({ backend: 'claude', resumeId: 'c-1', extraArgs, restartOf: { run: 'w-1', states: [] } }, byKey === undefined ? null : { ...RC.runValuesOf(run), byKey }, { strictest: 'default', accounts: true, ...(opened === undefined ? {} : { keyOpened: () => opened }) }); return `${'extraArgs' in c.data ? 'none' : 'kept'} ${c.byKey} ${c.from.args || '-'}`; };
+  ok(same([A(true), A(false), A(false, true), A(null, true), A(null, false), A(null, null), A(null), A(undefined, false), A(undefined, null), A(true, undefined, '')], ['none true key', 'kept false -', 'kept false -', 'none true key', 'kept false -', 'none null not-known', 'none null not-known', 'kept false -', 'none null not-known', 'kept true -']),
+    'who started it: the run\'s note first, then the keys\' list, else not known; the arguments go only where it is no key\'s (none to go: nothing said)');
+}
+report();

@@ -157,9 +157,19 @@ const storeWriter = () => require('../store-writer.js').storeWriter();
 function keptMetaOfSession(s, id) {
   return { webuiSessionId: id, backend: s.backend || 'claude', backendSessionId: s.backendSessionId || s.claudeSessionId || null,
     claudeSessionId: s.claudeSessionId || null, name: s.name || '', cwd: s.cwd || '', mode: s.mode || 'terminal', accountId: s._accountId || null,
-    permissionMode: s._permissionMode || null,   // the mode it ran in (a key's resume is judged by it: round 561)
     createdAt: s.createdAt || null, host: s.host || null, ...(s._nameExplicit === true ? { nameExplicit: true } : {}),   // THE NAME LADDER: the record says whether its name was GIVEN
+    ...require('../resume-continuity.js').keptRunFacts(s),   // 主开发 r16359: what a restart of this very run reads, where this hub is gone by then
     ...forkFactsOf(s) };
+}
+/** 主开发 r16359: WHAT THE RUN A RESTART NAMES HAD, where this hub has no note of it (it was restarted in between) — its own kept record, the hub's own write → { run: the note
+ *  (src/resume-continuity.js runValuesOf) } | { run: null, why }: the restart then takes the narrower road, and the journal says why. `named` = {run: its id, at: its start, where the
+ *  one who asks knows it}. The record is the one that stands for that conversation (an end on purpose stands over a later exit by itself: keepRank): one of another run of it, under another socket or of another start, is never taken for it */
+async function keptRunOf(backend, conversationId, named) {
+  const id = named && typeof named.run === 'string' ? named.run : '', sock = 'cw-' + id.slice('sess-'.length); let k = null;
+  try { k = liveKeptRecordOf ? await liveKeptRecordOf(`${backend}:${conversationId}`) : null; } catch (e) { return { run: null, why: `its record could not be read (${String((e && (e.code || e.message)) || e).slice(0, 80)})` }; }
+  if ((!k || k.sockFile !== sock) && liveKeptUnreadOf && liveKeptUnreadOf(sock)) return { run: null, why: 'its record could not be read' };
+  if (k && k.sockFile !== sock) return { run: null, why: 'the record kept is another run\'s' };
+  return require('../resume-continuity.js').keptRunValues(k && k.meta, { id, at: Number(named && named.at) || 0 });
 }
 /** 主开发 r13621 (1): A FORK's FACTS RIDE ITS KEPT RECORD as the live meta carries them (ws-create writes them; the boot's copy spreads that
  *  meta) — so keptKey files a fork whose own id never came (restoredForkPending: it still holds its SOURCE's id) under its OWN socket:
@@ -273,7 +283,7 @@ const programMissing = (r) => !!r && r.code === 'ENOENT';
 let liveKeepExitedAfterError = null;
 let liveMarkAfterErrorStart = null;
 let bootMetaReadsOnLoop = 0;   // r10118: records the last restore read on the loop (none in hand) — said in its line   // r7701 (2): the live instance's start mark (the wake road reaches it here)
-let liveFollowHolder = null, liveKeptRecordOf = null;   // B-4373 slice 1a (r10995 (b)): the live instance's kept-record follow (the move's judge reaches it here)
+let liveFollowHolder = null, liveKeptRecordOf = null, liveKeptUnreadOf = null;   // B-4373 slice 1a (r10995 (b)): the live instance's kept-record follow (the move's judge reaches it here)
 /** r12958's named cure (lane lg-providers): a Codex resume still loading when the hub went down, from the wrapper's META (its
  *  `resumeLoading`, kept there while the load stands) → the session's `_resumeLoad` fact, or null. PURE.
  *  r13019 (3): the meta's write is SCHEDULED — a load that landed just before the hub went down can leave the word there; the
@@ -392,6 +402,7 @@ function sessionFromMeta(meta, transportFacts) {
     _effort: meta.effort || null,
     _modelOrigin: meta.modelOrigin || null, _effortOrigin: meta.effortOrigin || null, // B-6b6d: the spawn's model/effort ORIGIN survives a restart (else the panel's honest row degrades to a guess)
     _savedAtStart: meta.savedAtStart && typeof meta.savedAtStart === 'object' ? meta.savedAtStart : null, // 主开发 r15096: what was saved with the conversation as this run began (its restart compares; a record from before: not known)
+    _startedByKey: typeof meta.startedByKey === 'boolean' ? meta.startedByKey : null, // 主开发 r16359: did an automation key start this run (a record from before: not known)
     _picks: meta.picks && typeof meta.picks === 'object' ? meta.picks : { saved: true }, // 主开发 r15027: the stated picks it still owes, or that none are owed; a record from before that rule owes nothing (r15159: what it was born with may be a default, and a default is never saved)
     _outputStyle: meta.outputStyle || null, // 2.369.58: the chip must not report "default" for a session really running a style
     // B-437e U1: the files switch AS THE RUNNING CLI STARTED WITH IT (its start's facts, kept in the meta) — kept as stored and read
@@ -2832,6 +2843,7 @@ async function readoptOrphanKeeperSessions() {
 
   liveKeepExitedAfterError = keepExitedAfterError;   // B-882d: this hub's instance (session-stdout's teardown reaches it through the module)
   liveMarkAfterErrorStart = markAfterErrorStart;   // r7701 (2): the wake road's start mark, the same way
+  liveKeptUnreadOf = (sock) => keepsUnsettled.has(sock) || keptUnread.has(sock);   // 主开发 r16359: a record that stands and could not be read is said as that, never as none
   liveFollowHolder = followHolder; liveKeptRecordOf = keptRecordOf;   // B-4373 slice 1a (r10995 (b)): a moved conversation's kept record, the same way
   liveKept = { keepMayRun, dropMayRunOf };   // B-0bd4 U2: the teardown's road to the may-run record (session-stdout, keepMayRunNow)
   return { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions, reopenPipeSession,
@@ -2944,7 +2956,7 @@ function restoreScript() {
 }
 
 module.exports = { create, resumeLoadingOf, lastResumeStateOf, restoreScript, lastApiKeySource, restoreBufOf, restoreCatchUp, answersOf, restoreAnswerOf, heldOriginOf, persistNoStart, resumeIdOf, turnRan, pairedSession, poolPinFromMeta, poolFallbackOf, STOP_DEAD_SOCKET, STOP_ENDED, STOP_PROCESS_GONE,
-  STOP_EXITED_AFTER_ERROR, keptMetaOfSession, forkFactsKeptOf, exitedAfterErrorRecordOf, afterErrorMarked, afterErrorCarried,   // B-882d: an exit after the vendor's error
+  STOP_EXITED_AFTER_ERROR, keptMetaOfSession, keptRunOf, forkFactsKeptOf, exitedAfterErrorRecordOf, afterErrorMarked, afterErrorCarried,   // B-882d: an exit after the vendor's error
   STOP_EXITED_BY_ITSELF, exitedByItselfRecordOf,   // B-882d's wider gap: an exit BY ITSELF — its reason and its PURE record
   keepExitedAfterError: (...a) => (liveKeepExitedAfterError ? liveKeepExitedAfterError(...a) : Promise.resolve(null)),
   markAfterErrorStart: (...a) => (liveMarkAfterErrorStart ? liveMarkAfterErrorStart(...a) : Promise.resolve(false)),

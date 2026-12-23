@@ -282,7 +282,7 @@ function opsOver(getDeps) {
     const answered = new Promise((res) => { settle = res; });
     const sink = {
       readyState: D().WS_OPEN === undefined ? 1 : D().WS_OPEN,
-      _actBy: SPEC.actByOf(by), _headless: true,
+      _actBy: SPEC.actByOf(by), _headless: true, _byKey: !!(by && by.kind === 'automation'),   // 主开发 r16359: a key's run says so for its restarts (ws-create)
       send(frame) {
         if (answer) return;
         let m = null;
@@ -921,7 +921,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       const own = specTables().byBackend[backend] || {};
       const mode = typeof ctx.reopenMode === 'function' ? await ctx.reopenMode({ backend, ranIn: facts && typeof facts.permission === 'string' ? facts.permission : null, saved, builtIn: own.permissionBuiltIn || null, builtInAlso: own.permissionBuiltInAlso || null, offered: (m) => modeLabelOf(m) !== null, folderLate, ...at }) : { ok: false, code: 'not_ready', why: 'this key\'s limits cannot be judged here' };
       if (!mode || !mode.ok) return { ok: false, code: (mode && mode.code) || 'permission_not_allowed', why: (mode && mode.why) || 'its permission mode could not be judged', ...(mode && mode.field ? { field: mode.field } : {}), ...(mode && mode.missing ? { missing: { mode: mode.missing, label: modeLabelOf(mode.missing) } } : {}), noticeName: label };
-      const q = resumeLine.submit({ target: d.sessionKey, by: ctx.keyId, payload: { cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || null, actBy: `automation:${ctx.keyId}`, judged: { permission: mode.mode || null } } });
+      const q = resumeLine.submit({ target: d.sessionKey, by: ctx.keyId, payload: { cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || null, actBy: `automation:${ctx.keyId}`, judged: { permission: mode.mode || null }, byKey: true } });
       if (!q.ok) return { ok: false, code: q.code, why: `${q.count} of this key's resumes wait their turn — ask again once one of them has started (conversations status names it live)`, count: q.count, noticeName: label };
       const base = { target: d.conversationId, sessionKey: d.sessionKey, link: `vibespace://conversation/${d.sessionKey}`, desktop: (() => { try { return rowDesktopOf(d.sessionKey) || null; } catch { return null; } })(), note };
       const ran = q.joined ? { joined: true } : mode.mode ? { permission: mode.mode } : {};   // (joined to a start another asker put in the line: that one's mode, not told here — and said so)
@@ -1004,8 +1004,8 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
 // WHAT AN ENDED RUN HAD (主开发 r15027): noted as the run ends — a Terminate's own body (src/ws-handler.js), an exit by itself
 // (src/server/session-stdout.js; the hub's own pool restart ends through a Terminate's body) — with what was SAVED as it began (r15096) — and read by
 // the create that names it (`restartOf`, src/ws-create.js; the rule is PURE src/resume-continuity.js restartCarry). MEMORY ONLY, no
-// store: a hub restarted in between holds none, and the create takes the narrower road. One list a server instance (its live map is
-// the key), the newest RUNS_KEPT
+// store: a hub restarted in between holds none, and the create asks that run's KEPT RECORD (主开发 r16359: boot-restore keptRunOf), else
+// takes the narrower road. One list a server instance (its live map is the key), the newest RUNS_KEPT
 const RUNS_KEPT = 500;
 const endedRuns = new WeakMap();   // activeSessions → Map(webui id → runValuesOf)
 // …AND WHAT IT STILL OWED (主开发 r15159, src/stated-picks.js): a pick made while the store took nothing does not end with its run — settlePicks
@@ -1040,7 +1040,14 @@ function runOf(activeSessions, id) {
   return (live && runValuesOf(live)) || endedRuns.get(activeSessions)?.get(id) || null;
 }
 
+/** DID A KEY OPEN IT (主开发 r16359): the run `id`, or the conversation it ran: the automation engine's own rows, asked by a restart whose run's note does not say → true | false |
+ *  null: they cannot be read (or nobody answers for them yet) */
+function keyOpened(id, conversationId) {
+  let v = null; try { v = callOp('keyOpened', { webuiId: String(id || ''), conversationId: String(conversationId || '') }); } catch { v = null; }
+  return typeof v === 'boolean' ? v : null;
+}
+
 module.exports = {
-  OPEN_REASON, OPEN_TIMEOUT_MS, noteRun, runOf, beforePlan,
+  OPEN_REASON, OPEN_TIMEOUT_MS, noteRun, runOf, keyOpened, beforePlan,
   OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
 };

@@ -902,7 +902,7 @@ console.log('⑫g A KEY\'S RESUME (round 561, 主开发 r16199 M1): ended and re
   ok(was[1] === 'default' && verdictOf(back.ok) && JSON.stringify(now1) === JSON.stringify([true, 'default', undefined]) && back.result.permission === 'default', 'opened by the built-in word in a folder that skips every question, ended, resumed: the create names the word again, and carries none of the instance\'s extra arguments', { was, now1, back: back.ok ? back.result.permission : back });
   ok(auditOf(W1.w).filter((l) => l.verb === 'conversations.resume' && l.ok).map((l) => l.args.permission).join() === 'default', 'the resume\'s audit line says the mode it came back in');
   const roads = [];   // the release's road, by two cuts
-  for (const [tag, o] of [['verb', { ops: M.load(CO, editAnchor(srcOf(CO), 'judged: { permission: mode.mode || null } }', 'judged: null }', CO), 'resume-says-no-mode') }], ['reopen', { reopen: M.load(IO, editAnchor(srcOf(IO), '    if (judged) {', '    if (false) {', IO), 'reopen-hears-no-mode') }]]) { const x = await world('red-' + tag, o), key = await x.openEnd({ cwd: LOOSE, permission: 'default' }), r = await x.use('conversations.resume', { target: key }); roads.push([!!r.ok, ...x.last()]); }
+  for (const [tag, o] of [['verb', { ops: M.load(CO, editAnchor(srcOf(CO), 'judged: { permission: mode.mode || null }, byKey: true }', 'judged: null, byKey: true }', CO), 'resume-says-no-mode') }], ['reopen', { reopen: M.load(IO, editAnchor(srcOf(IO), '    if (judged) {', '    if (false) {', IO), 'reopen-hears-no-mode') }]]) { const x = await world('red-' + tag, o), key = await x.openEnd({ cwd: LOOSE, permission: 'default' }), r = await x.use('conversations.resume', { target: key }); roads.push([!!r.ok, ...x.last()]); }
   ok(roads.length === 2 && roads.every((x) => x[0] === true && x[1] === true && x[2] === undefined && x[3] === SKIP), 'RED (the verb hands no mode on) and RED (the reopen does not hear it), the release\'s road: the conversation comes back with no mode named and the instance\'s skip flag', roads);
   // the mode it RAN in is what is judged
   const n1 = W1.frames.length, moved = await W1.openEnd({ cwd: CALM }, (s) => { s._permissionMode = 'bypassPermissions'; }), no = await W1.use('conversations.resume', { target: moved });
@@ -1136,8 +1136,8 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     fs.writeFileSync(STORE_OF(w3), bad);
     const e4 = mk();
     const l4 = e4.list(), m4 = e4.mint({ name: 'second', scopes: ['conversations.rename'] }), g4 = e4.grant(k3.key.id, ['session:conv-2']);
-    const same = fs.readFileSync(STORE_OF(w3)).equals(Buffer.from(bad, 'utf8'));
-    return { w3, mk, e4, good, l4, m4, g4, same, keyId: k3.key.id };
+    const same = fs.readFileSync(STORE_OF(w3)).equals(Buffer.from(bad, 'utf8')), openedIt = e4.keyOpened({ webuiId: 'w-1', conversationId: 'c-1' });
+    return { w3, mk, e4, good, l4, m4, g4, same, openedIt, keyId: k3.key.id };
   };
   const heldNamed = (X) => X.l4 && X.l4.ok === true && X.l4.keys.length === 0 && X.l4.held && X.l4.held.code === 'automation_unread' && /could not be read/.test(String(X.l4.held.why))
     && X.m4.ok === false && X.m4.code === 'failed' && /could not be read/.test(String(X.m4.why)) && X.g4.ok === false && X.g4.code === 'failed' && X.same;
@@ -1157,6 +1157,7 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     const l5 = X.e4.list();
     ok(gateOf(heldNamed(X)) && gateOf(/\(not the expected shape\)/.test(String(X.l4.held.why))) && again1 === false && gateOf(stillHeld) && gateOf(sameAfter) && copies === 0,
       `B-f276 (r5680) / r5722 (1) ${what.toUpperCase()} IS HELD IN PLACE: the list says could not be read (not the expected shape), a mint and a grant refused by name, the file byte for byte and NO copy — a read again of the same bytes keeps it held`, { l4: X.l4 && X.l4.held, m4: X.m4, g4: X.g4, same: X.same, again1, stillHeld, sameAfter, copies });
+    ok(X.openedIt === null && X.e4.keyOpened({ webuiId: 'w-1', conversationId: 'c-1' }) === false, `主开发 r16359 ${what.toUpperCase()}: «did a key open it» is NOT KNOWN while the record is held, an answer once it is read`, { held: X.openedIt });
     ok(lifted === true && l5.ok === true && !l5.held && verdictOf(l5.keys.some((k) => k.id === X.keyId)),
       `r5722 (1) ${what.toUpperCase()}: the file mended (the later release back) ⇒ the next read again LIFTS it with no restart — the key back`, { lifted, held: l5.held, keys: l5.keys && l5.keys.length });
   }
@@ -1630,11 +1631,13 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     const pl = placeOnce(STORE_OF(w3));
     try { e3.list(); } finally { pl.undo(); }   // another reader's read FAILS while the act waits — the shared record is emptied
     gate(); await p3;
-    return { opened: o3 && o3.ok, inAct, placed: pl.used(), reached };
+    const asks = [{ webuiId: 'w-opened' }, { conversationId: 'c-opened' }, { webuiId: 'w-later-run', conversationId: 'c-opened' }, { webuiId: 'w-else', conversationId: 'c-else' }, {}].map((q) => e3.keyOpened(q));   // 主开发 r16359
+    return { opened: o3 && o3.ok, inAct, placed: pl.used(), reached, asks };
   };
   const RS = await reachWorld(ENG);
   ok(gateOf(RS.opened) && gateOf(RS.inAct) && RS.placed === 0 && !!RS.reached && RS.reached.ok === true && RS.reached.by === 'opener',
     'r3074 → r5716 (1) REACH INSIDE AN ACT: another reader while a rename waits reads NO file (the placed refusal never met) — the reach to the worker the key OPENED judged by opener, never refused as out of reach', RS);
+  ok(JSON.stringify(RS.asks) === '[true,true,true,false,false]', 'DID A KEY OPEN IT (主开发 r16359, a restart asks it where a run does not say who started it): the run, or the conversation it ran under any run; another one, and an ask that names nothing: no', RS.asks);
   const MXS = M.load('src/server/automation-engine.js', editAnchor(ESRC_PER_USE, 'opened: openedAtStamp, reach: verdict.reach', 'opened: db.opened, reach: verdict.reach', 'src/server/automation-engine.js'), 'r3074-reach-shared');   // stale-pins: kept (the red control puts the shared record back)
   const RSX = await reachWorld(MXS);
   ok(RSX.placed === 1 && !!RSX.reached && RSX.reached.ok === false,

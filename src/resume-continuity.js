@@ -143,7 +143,12 @@ function continuityLogLine(backend, resumeId, picks) {
 //   · the door says WHICH run it ended (`restartOf: {run, states}`) — the hub alone knows what that run had (`runValuesOf`, read off
 //     the live session as it ends: src/server/conversation-ops.js noteRun); a page's own list row is seconds old and names no permission
 //   · `states` = what the press itself chose (a permission restart's mode, a billing switch's account): that stands
-//   · a value NOT KNOWN (no note of that run: the hub restarted in between; a record it could not read) takes THE NARROWER ROAD:
+//   · A HUB RESTARTED IN BETWEEN HAS NO NOTE OF IT: what that run had is read off its KEPT RECORD (主开发 r16359: `keptRunValues`), the hub's own write, taken for THAT run
+//     alone, its id and its start both
+//   · WHO STARTED IT goes on too (r16359): a run that an automation key started carries none of the instance's extra arguments (no opening of a key does: a «skip every
+//     question» flag among them goes before any mode), so whoever restarts it lays none; a person's run keeps them. Where its note does not say, the key's own list of
+//     what it opened; where that cannot be read, none
+//   · a value NOT KNOWN (no note and no record of that run; a record from before, or one it could not read) takes THE NARROWER ROAD:
 //     the person's saved one, else the harness's strictest mode that still runs (its `spawn.strictestPermission`; none declared ⇒
 //     nothing stated, the harness's own default) — never the instance's default
 //   · a run started with NO permission stated is a known value: the next one states none either
@@ -200,7 +205,28 @@ function runValuesOf(s) {
     accountId: word(s._accountId), name: word(s.name), nameExplicit: s._nameExplicit === true,
     saved: s._savedAtStart && typeof s._savedAtStart === 'object' ? { ...NONE_SAVED, ...s._savedAtStart } : null,   // r15096: what was saved with the conversation as this run began; null = not known
     savedAtFallback: s._poolFallback && typeof s._poolFallback.savedModel === 'string' ? s._poolFallback.savedModel : null,   // r15186: the model saved with it as the pool moved it onto its fallback; null = not there, or not known
+    byKey: typeof s._startedByKey === 'boolean' ? s._startedByKey : null,   // r16359: did an automation key start it; null = not known
   };
+}
+
+/** …AS ITS KEPT RECORD SAYS IT (r16359), where the hub that noted it is gone: `meta` = what boot-restore keeps of an ended run, each value named as the live record names it (a
+ *  dead socket's record is a copy of that one). `run` = {id, at}: the run a restart names, `at` its start where the one who asks knows it (else the one its id was given with)
+ *  → { run: the note } | { run: null, why }. Never another run's: a record of the same conversation that is not that run's says nothing here */
+function keptRunValues(meta, { id = '', at = 0 } = {}) {
+  const no = (why) => ({ run: null, why });
+  if (!meta || typeof meta !== 'object' || !id) return no('no record of it is kept');
+  if (!meta.webuiSessionId) return no('its record does not say which run it is of');
+  if (meta.webuiSessionId !== id) return no('the record kept is another run\'s');
+  const made = Number(meta.createdAt) || 0, minted = Number((/^sess-\d+-(\d+)$/.exec(id) || [])[1]) || 0;
+  if (!made || (at ? made !== at : !minted || made < minted)) return no('the record kept has another start');
+  if (!('permissionMode' in meta)) return no('its record does not say what it ran with');   // (an older one, or of a run whose own record could not be read)
+  return { run: runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _permissionMode: meta.permissionMode, _effort: meta.effort, _effortOrigin: meta.effortOrigin,
+    _accountId: meta.accountId, name: meta.name, _nameExplicit: meta.nameExplicit === true, _savedAtStart: meta.savedAtStart, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey }) };
+}
+/** …and what a kept record holds for it (boot-restore keptMetaOfSession): nothing where the hub could not read the run's own record */
+function keptRunFacts(s) {
+  const v = runValuesOf(s); if (!v) return {};
+  return { permissionMode: v.permission, effort: v.effort, effortOrigin: v.effortOrigin, savedAtStart: v.saved, ...(v.savedAtFallback === null ? {} : { savedAtFallback: v.savedAtFallback }), ...(v.byKey === null ? {} : { startedByKey: v.byKey }) };
 }
 
 /**
@@ -209,13 +235,13 @@ function runValuesOf(s) {
  *                        effort / accountId / sessionName are the person's SAVED values or absent — a restart's door fills no default
  * @param {object|null} run  runValuesOf of the run `restartOf.run` names, or null (not known)
  *                        (`savedPicks` says them once more, as saved: what the compare below reads)
- * @param {{strictest?: string, accounts?: boolean, bound?: boolean, canStart?: (id, model) => boolean, serves?: (id, model) => boolean}} o  the harness's strictest mode that
+ * @param {{strictest?: string, accounts?: boolean, bound?: boolean, canStart?: (id, model) => boolean, serves?: (id, model) => boolean, keyOpened?: () => boolean|null}} o  the harness's strictest mode that
  *                        still runs; whether it has accounts at all; whether this conversation lives in one account's own store (no saved
- *                        account decides there); whether an account can start one now (asked of a picked one alone, for a restart nobody pressed, with the model that start is held to: '' = none); whether an account can be commanded with a model
+ *                        account decides there); whether an account can start one now (asked of a picked one alone, for a restart nobody pressed, with the model that start is held to: '' = none); whether an account can be commanded with a model; whether a key opened that run or its conversation, asked where the run's note does not say (null: that cannot be read)
  * @returns null (no restart) | {data: the fields to lay over the create, effortOrigin (the run's effort was laid, else null), nameExplicit,
- *                        from: {knob → 'stated'|'picked'|'run'|'stands-in'|'saved'|'strictest'|'none'}, putOff: the picked account that could not start it, or ''}
+ *                        from: {knob → 'stated'|'picked'|'run'|'stands-in'|'saved'|'strictest'|'none'}, byKey: a key's run goes on (null: not known), putOff: the picked account that could not start it, or ''}
  */
-function restartCarry(data, run, { strictest = '', accounts = false, bound = false, canStart = null, serves = null } = {}) {
+function restartCarry(data, run, { strictest = '', accounts = false, bound = false, canStart = null, serves = null, keyOpened = null } = {}) {
   const ask = data && data.restartOf;
   if (!ask || typeof ask !== 'object' || typeof ask.run !== 'string' || !ask.run) return null;
   const states = new Set(Array.isArray(ask.states) ? ask.states.filter((k) => RESTART_STATES.includes(k)) : []);
@@ -241,7 +267,7 @@ function restartCarry(data, run, { strictest = '', accounts = false, bound = fal
   // the model a start there is HELD to (a locked one; the conversation's own on a move back): an account that does not serve it cannot start this
   const goes = !picked ? data.model : pools && pools.account !== now.account ? pools.saved : newest(now.account), held = (data.modelLock || ask.modelKept === true) && typeof goes === 'string' ? goes : '';
   const standsIn = ask.alone === true && accounts && !bound && picked && typeof canStart === 'function' && !canStart(now.account, held);   // r15131: nobody pressed, and the picked account cannot start
-  if (states.has('account')) from.account = 'stated';
+  if (states.has('account')) { from.account = 'stated'; if (ask.alone === true && accounts && !bound && !data.accountId) out.accountId = 'subscription'; }   // (nobody pressed, and no account named: this machine's own login, SAID; r16359: a delivery's gate judged that one)
   else if (r && accounts && (bound || standsIn || !moved('account'))) { out.accountId = r.accountId || 'subscription'; from.account = standsIn ? 'stands-in' : 'run'; }   // no account = this machine's own login, SAID (silence means the instance's default account)
   else if (accounts && picked && !standsIn) { out.accountId = now.account; from.account = r ? 'picked' : 'saved'; }   // …over the account a restart nobody pressed names (the pool's own)
   else from.account = standsIn ? 'stands-in' : data.accountId ? 'saved' : 'none';
@@ -249,20 +275,24 @@ function restartCarry(data, run, { strictest = '', accounts = false, bound = fal
   const lands = ('accountId' in out ? out.accountId : data.accountId) || '';
   if (pools && pools.account !== lands) { out.model = (typeof pools.saved === 'string' && pools.saved.trim()) || undefined; from.model = 'saved'; }
   else if (newest(lands) !== data.model) { out.model = since; from.model = 'picked'; }
-  if (r && r.nameExplicit && r.name) { out.sessionName = r.name; nameExplicit = true; from.name = 'run'; }
+  const renamed = !!r && ask.nameSaved === true && !!data.sessionName && data.sessionName !== r.name;   // r16359: a conversation that ended is renamed in the saved list alone: that is the newer word
+  if (r && r.nameExplicit && r.name && !renamed) { out.sessionName = r.name; nameExplicit = true; from.name = 'run'; }
   else if (data.sessionName && !(r && r.name === data.sessionName)) from.name = 'saved';
   else if (r && r.name) { out.sessionName = r.name; nameExplicit = false; from.name = 'run'; }   // the hub's own «Session N» (a page's list row hands the same word back): carried, never made a given name
   else from.name = 'none';
-  return { data: out, effortOrigin, nameExplicit, from, putOff: from.account === 'stands-in' ? now.account : '' };
+  const noted = r && typeof r.byKey === 'boolean' ? r.byKey : null, asked = noted === null && typeof keyOpened === 'function' ? keyOpened() : null, byKey = noted !== null ? noted : typeof asked === 'boolean' ? asked : null;
+  if (data.extraArgs && byKey !== false) { out.extraArgs = undefined; from.args = byKey ? 'key' : 'not-known'; }
+  return { data: out, effortOrigin, nameExplicit, from, byKey, putOff: from.account === 'stands-in' ? now.account : '' };
 }
 
-/** One line for the spawn log: which of the restart's values are the run's (the name itself is never said). */
-function restartLine(backend, resumeId, carry) {
+/** One line for the spawn log: which of the restart's values are the run's (the name itself is never said). `known` = where the run's values came from, where that is not this
+ *  hub's own memory (r16359). */
+function restartLine(backend, resumeId, carry, known = '') {
   const f = (carry && carry.from) || {}, d = (carry && carry.data) || {};
-  return `[session] restart ${backend} ${String(resumeId || '').slice(0, 8)}: permission=${('permissionMode' in d ? d.permissionMode : '') || '∅'}(${f.permission}) effort=${d.effort || '∅'}(${f.effort}) account=(${f.account}) name=(${f.name})${f.model ? ` model=${d.model || '∅'}(${f.model})` : ''}`;   // r15159: the model is said where the pool's own was given back
+  return `[session] restart ${backend} ${String(resumeId || '').slice(0, 8)}: permission=${('permissionMode' in d ? d.permissionMode : '') || '∅'}(${f.permission}) effort=${d.effort || '∅'}(${f.effort}) account=(${f.account}) name=(${f.name})${f.model ? ` model=${d.model || '∅'}(${f.model})` : ''}${f.args ? ` extra-args=∅(${f.args === 'key' ? 'a key started it' : 'who started it is not known'})` : ''}${known ? `; the run it names: ${known}` : ''}`;   // r15159: the model is said where the pool's own was given back
 }
 
 /** SAID after such a stand-in (from.account «stands-in»): nobody pressed, so nobody was there to see where the conversation went (src/ws-create.js) */
 const PUT_OFF = '{name}: {account}, the account picked for this conversation, cannot start it now — it was restarted where it ran before. The pick is kept: once that account can start it, the next restart goes there.';
 
-module.exports = { resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, restartCarry, restartLine, savedPicksOf, savedAtStart, savedByHub, PUT_OFF };
+module.exports = { resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, keptRunValues, keptRunFacts, restartCarry, restartLine, savedPicksOf, savedAtStart, savedByHub, PUT_OFF };

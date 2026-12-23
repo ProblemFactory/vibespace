@@ -472,10 +472,15 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // r15131: can a picked account start one here? A login's own spawn answer (a pool: any member signed in whose subscription still serves; a provider: a model it can start, `held` = the one this start is held to); accounts not read yet are no «cannot»; a paired machine may hold the login itself, so there it is not asked
           const canStart = (acct, held = '') => { try { const a = accounts.get(acct); if (a && a.type === 'pooled') return accounts.poolMembers(acct).some((m) => (accounts.serveStateOf(m.id) || {}).state !== 'lapsed'); const m = accounts.providerModelFor(acct, backend, held); if (m && !m.ok) return false; accounts.resolveForSpawn(acct, backend); return true; } catch (e) { return !!(e && e.code === 'accounts_unread'); } };
           const serves = (acct, model) => { try { const m = accounts.providerModelFor(acct, backend, model); return m ? !!m.ok : require('./model-family.js').loginModel(model); } catch { return false; } };   // r15186: can a start on that account be commanded with it (a provider answers for its own rows; a login or a pool of them takes the CLI's own words)
-          const carry = data.resume && data.resumeId && !data.fork && data.restartOf
-            ? restartCarry(data, require('./server/conversation-ops.js').runOf(activeSessions, data.restartOf.run), { strictest: SP.strictestPermission || '', accounts: !!(harness && harness.creds), bound: !data.hostId && !!(harness && harness.store && harness.store.accountBound === true),
+          // 主开发 r16359: the run it names is known to this hub, or its kept record says it (a hub restarted in between), or the restart takes the narrower road, said in the line
+          const restarts = !!(data.resume && data.resumeId && !data.fork && data.restartOf), OPS = require('./server/conversation-ops.js');
+          let ended = restarts ? OPS.runOf(activeSessions, data.restartOf.run) : null, known = '';
+          if (restarts && !ended) { const k = await require('./server/boot-restore.js').keptRunOf(backend, String(data.resumeId), data.restartOf); ended = k.run; known = k.run ? 'its kept record' : `not known (${k.why})`; }
+          const carry = restarts
+            ? restartCarry(data, ended, { keyOpened: () => OPS.keyOpened(data.restartOf.run, data.resumeId), strictest: SP.strictestPermission || '', accounts: !!(harness && harness.creds), bound: !data.hostId && !!(harness && harness.store && harness.store.accountBound === true),
               canStart: data.hostId ? null : canStart, serves }) : null;
-          if (carry) { Object.assign(data, carry.data); data._pickPutOff = carry.putOff; console.log(restartLine(backend, data.resumeId, carry)); }
+          if (carry) { Object.assign(data, carry.data); data._pickPutOff = carry.putOff; console.log(restartLine(backend, data.resumeId, carry, known)); }
+          const startedByKey = carry ? carry.byKey : ws && ws._byKey === true ? true : data.keeperSid ? null : false;   // r16359: …an automation key's own open or resume says so on its creator (this side's object, never the frame); a restart goes on as the run it names; one attached to a process that runs already: not known (found only as it is spawned: src/spawn/ssh.js, dial.js say so there)
           // 主开发 r15027 (the name's roads): A RESUME THAT NAMES NOTHING takes the name its own kept record holds — a conversation is never
           // renamed «Session N» by its resume; a name nobody gave stays nobody's word
           let keptGiven = null;
@@ -1468,6 +1473,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // default are frequently the same string.
             _modelOrigin: data._modelOrigin || null,
             _effortOrigin: data._effortOrigin || null,
+            _startedByKey: startedByKey,   // 主开发 r16359: its restart lays none of the instance's extra arguments (null: not known)
             _savedAtStart: savedAtStart(data),   // 主开发 r15096: the permission, effort and account SAVED with the conversation as this run begins — its restart compares
             _modelLocked: !!data.modelLock,  // #6 lock v2: re-pin the target model after any fallback (turn-end)
             // EXPLICIT target only (review-caught): inferring it from data.model
@@ -2319,6 +2325,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             effort: session._effort || null,
             modelOrigin: session._modelOrigin || null, // B-6b6d: which fact the spawn's model/effort came from — a restart must not turn an honest
             effortOrigin: session._effortOrigin || null, // "this conversation's own value" row into a guess
+            startedByKey: typeof session._startedByKey === 'boolean' ? session._startedByKey : undefined, // r16359: …and whether a key started it
             savedAtStart: session._savedAtStart || null, // r15096: …kept in the record, so a hub restart in between knows it (boot-restore)
             picks: session._picks,   // 主开发 r15027: what the conversation still owes of its stated picks, or that none are owed (a restart of the hub asks again)
             outputStyle: session._outputStyle || null, // 2.369.58: the EFFECTIVE response style survives a server restart (the chip otherwise reported "default" for a session really running one)
@@ -2472,6 +2479,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 effort: session._effort || null,
                 modelOrigin: session._modelOrigin || null,
                 effortOrigin: session._effortOrigin || null,
+                startedByKey: typeof session._startedByKey === 'boolean' ? session._startedByKey : undefined,
                 savedAtStart: session._savedAtStart || null,
                 outputStyle: session._outputStyle || null,
                 fileCheckpoints: session._fileCheckpointsFacts || null,

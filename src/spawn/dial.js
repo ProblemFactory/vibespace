@@ -386,6 +386,7 @@ function dialLadder(c) {
                 // the pipe sid the kill path must target (attach-adopted
                 // sessions keep the SURVIVING sid, not the fresh webui id)
                 session.keeperSid = dialKeeperSid || id;
+                if (dialKeeperSid) session._startedByKey = null;   // …attached to a process that runs already: who started that one is not known (r16359)
               } catch (e) {
                 ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: `dial session failed: ${e.message} (is the device online?)` })); return;
               }

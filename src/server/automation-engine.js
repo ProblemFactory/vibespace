@@ -452,6 +452,12 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     const next = had ? db.opened.map((o) => (o === had ? { ...o, conversationId } : o)) : [...db.opened, { keyId, webuiId, conversationId, at: now() }].slice(-OPENED_MAX);
     try { write({ keys: db.keys, grants: db.grants, opened: next }); } catch (e) { log(`the opened row of ${keyId} could not be written (${e.code || e.message})`); }
   }
+  /** did a key open the run `webuiId`, or the conversation `conversationId`? (主开发 r16359: a restart of a run whose own record does not say) → true | false | null: the rows cannot be read.
+   *  (A row dropped as the newest take its place, or with its key, is no longer there to say it: named in the handbook) */
+  function keyOpened({ webuiId = '', conversationId = '' } = {}) {
+    if (db.bad) db = read();
+    return db.bad ? null : db.opened.some((o) => (!!webuiId && o.webuiId === webuiId) || (!!conversationId && o.conversationId === conversationId));
+  }
   const keyById = (id) => db.keys.find((k) => k.id === id) || null;
   function audit(line) {
     try { fs.appendFileSync(AUDIT, JSON.stringify(A.auditLine({ at: now(), ...line })) + '\n', { mode: 0o600 }); } catch (e) { log(`the automation audit line could not be written (${e.code || e.message})`); }
@@ -1139,7 +1145,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
    *  list without asking it (the agent's keys route) */
   const held = () => (db && db.bad ? { code: 'automation_unread', why: unreadWords(), file: db.badFile || 'data/automation-keys.json' } : null);
   db = read();   // r5716 (2): the start settles every key whose vault value is gone, before any door is handed out
-  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _settleAgain: () => { if (settleTimer) { timers.clear(settleTimer); settleTimer = null; } settleOwed = true; db = read(); return db; }, _taken: () => [...taken.keys()], held, list, keyNameOf, mint, revoke, grant, ungrant, pruneEnded, setReach, setExcept, setOnly, edit, setLimits, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, ACTION_TYPE, _asks: asks };
+  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _settleAgain: () => { if (settleTimer) { timers.clear(settleTimer); settleTimer = null; } settleOwed = true; db = read(); return db; }, _taken: () => [...taken.keys()], held, list, keyNameOf, keyOpened, mint, revoke, grant, ungrant, pruneEnded, setReach, setExcept, setOnly, edit, setLimits, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, ACTION_TYPE, _asks: asks };
 }
 
 module.exports = { create, ACTION_TYPE };

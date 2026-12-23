@@ -460,6 +460,7 @@ const SESSION_NO_CARD = [
   ["_stampOnRecord", "the request stamp on the record: two times, a pool member id and a cache fact"],
   ["_startAskedAt", "a time in ms"],
   ["_startSubagentWatcher", "a bound function"],
+  ["_startedByKey", "a yes or no"],
   ["_stdinAckReceived", "a yes or no"],
   ["_stopAskedAt", "a time in ms"],
   ["_stopContinuedAt", "a time in ms"],

@@ -119,7 +119,7 @@ const endGoal = (at) => (at && at.goalStated === true ? statedGoal({ goalStatus:
  *  today); the mode the wrapper's 'chat' else the meta's (boot-restore's own rule, default 'terminal'). What the record cannot
  *  say is UNKNOWN, never «none». */
 function keptFacts(k, wm = null) {
-  if (!k || !k.meta) return { goal: 'unknown', queue: null, timerMark: null, mode: null, cwd: null, hostId: null, permission: null, kept: false, stopReason: null, stoppedAt: null, endedBy: null, accountId: null, afterError: null, deadFacts: null, byItself: null };
+  if (!k || !k.meta) return { goal: 'unknown', queue: null, timerMark: null, mode: null, cwd: null, hostId: null, permission: null, kept: false, run: null, stopReason: null, stoppedAt: null, endedBy: null, accountId: null, afterError: null, deadFacts: null, byItself: null };
   const m = k.meta;
   const at = m.endFacts && typeof m.endFacts === 'object' ? m.endFacts : null;
   if (!wm || typeof wm !== 'object') wm = null;
@@ -127,6 +127,7 @@ function keptFacts(k, wm = null) {
     mode: at ? (at.mode || m.mode || 'terminal') : (wm && wm.mode === 'chat') ? 'chat' : (m.mode || 'terminal'),   // an end's facts carry the mode, folder and machine as of the end
     cwd: (at && at.folder) || m.cwd || null, hostId: (at && at.machine) || m.host || null, kept: true, ended: !!at,
     permission: 'permissionMode' in m ? (typeof m.permissionMode === 'string' ? m.permissionMode : '') : null,   // the permission mode it ran in, as the hub last knew it ('': the record says that none was named; null: an older record says nothing of it)
+    run: typeof m.webuiSessionId === 'string' && m.webuiSessionId ? { id: m.webuiSessionId, at: Number(m.createdAt) || 0 } : { id: 'sess-' + String(k.sockFile || '').replace(/^cw-/, '').replace(/\.orphan$/, ''), at: 0 },   // 主开发 r16359: WHICH run ended, and its start: a delivery's start names it (a record that does not say: its socket's, which nothing knows, so that start takes the narrower road)
     // the manager design's piece 7 reads HOW it ended and WHO pays through this ONE reader (never a second parse): the record's
     // reason (none = a restart's — boot-restore's own default), its instant, piece 3's endedBy {kind, actorId, name}, the account
     stopReason: m.stopReason || null, stoppedAt: Number(m.stoppedAt) || null, endedBy: m.endedBy && typeof m.endedBy === 'object' ? m.endedBy : null, accountId: m.accountId || null,
@@ -150,7 +151,7 @@ function startThrough(road) {
   return (e) => {
     const p = e.payload || {};
     if (!road || typeof road.reopen !== 'function') return Promise.resolve({ ok: false, why: 'this server cannot resume conversations yet (still booting) — try again in a moment' });
-    return road.reopen({ sessionKey: e.target, cwd: p.cwd || '', hostId: p.hostId || undefined }, { by: p.actBy || null, judged: p.judged || null });   // `judged` {permission}: a KEY's resume starts in the mode its limits judged
+    return road.reopen({ sessionKey: e.target, cwd: p.cwd || '', hostId: p.hostId || undefined }, { by: p.actBy || null, judged: p.judged || null, byKey: p.byKey === true });   // `judged` {permission}: a KEY's resume starts in the mode its limits judged
   };
 }
 
