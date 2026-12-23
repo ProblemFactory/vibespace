@@ -119,7 +119,7 @@ const routesO = require(M.write('src/routes/sessions.js', fs.readFileSync(path.j
 routesO.setup({ activeSessions: new Map(), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), BUFFERS_DIR: path.join(ROOT, 'buffers-o'), PERMISSION_MODES: [], hosts: oldHosts, serverSetting: () => undefined });
 // …and its RED: the tip 4b2e44171's hub, which asked every agent the gap (a route over a copy of the service without the word's gate)
 const TSX = fs.readFileSync(path.join(REPO, 'src/transcript-service.js'), 'utf8');
-const tsTip = M.write('src/transcript-service.js', anchored(TSX, "      if (!caps.includes('gap-parts') && (method === 'gapInfo' || method === 'gapSlab' || (LIST_OPS.has(method) && caps.includes('gap-snap')))) return undefined;\n", '', 'the tip: every agent asked the gap'), 'tip-asks-old');
+const tsTip = M.write('src/transcript-service.js', anchored(TSX, "      if ((method === 'gapInfo' || method === 'gapSlab') && !caps.includes('gap-snap')) return undefined;\n", '', 'the tip: every agent asked the gap'), 'tip-asks-old');
 const routesT = require(M.write('src/routes/sessions.js', anchored(fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8'), "require('../transcript-service')", `require(${JSON.stringify(tsTip)})`, 'the route over the tip\'s service'), 'tip-old-agent-road'));
 routesT.setup({ activeSessions: new Map(), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), BUFFERS_DIR: path.join(ROOT, 'buffers-t'), PERMISSION_MODES: [], hosts: oldHosts, serverSetting: () => undefined });
 const express = require('express');

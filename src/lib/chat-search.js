@@ -58,12 +58,13 @@ export function cardElOf(list, id) {
   }
   return null;
 }
-/** THE HIT's CARD WHERE A JUMP LANDED: by its id, or `el`, the card at the hit's own line, when it is of the hit's message under the id a page gives the
- *  parts of a message begun above it (`@L<the page's line>`, src/history-seam.js exitId; 主开发 r16099) */
+/** THE HIT's CARD WHERE A JUMP LANDED: by its id, or the ONE card of the hit's message at the hit's own line, under the id a page gives the parts of a
+ *  message begun above it (`@L<the page's line>`, src/history-seam.js exitId; 主开发 r16099). Two cards of one record: which is not known, so none */
 const messageOf = (id) => cardKeyOf(id).replace(/@L\d+/, '').replace(/\.\d+$/, '');
-export function hitCardOf(list, hit, el) {
-  const d = (el && el.dataset) || {}, id = d.msgId || d.cardId || '';
-  return cardElOf(list, hit.id) || (/@L\d/.test(id) && messageOf(id) === messageOf(hit.id) && Number(d.line) === hit.line ? el : null);
+export function hitCardOf(list, hit) {
+  const own = cardElOf(list, hit.id); if (own) return own;
+  const at = [...list.querySelectorAll('[data-card-id]')].filter(({ dataset: d }) => /@L\d/.test(d.cardId) && Number(d.line) === hit.line && messageOf(d.cardId) === messageOf(hit.id));
+  return at.length === 1 ? at[0] : null;
 }
 /** why a span was not searched, in a person's words (the hub's code words: src/transcript-search.js, src/adapters/codex.js,
  *  src/transcript-service.js; a cap of this page's own) */
@@ -674,7 +675,7 @@ class ChatSearch {
         sib = el.nextElementSibling; n = 0;
         while (sib && n < 3) { this._expandEl(sib); sib = sib.nextElementSibling; n++; }
       }
-      const own = hit.id ? hitCardOf(this._messageList, hit, el) : null;   // the jump read drew the hit's own card: its words inside it
+      const own = hit.id ? hitCardOf(this._messageList, hit) : null;   // the jump read drew the hit's own card: its words inside it
       if (own) { this._expandEl(own); this._revealInEl(own); return; }
       if (hit.id && results === this._serverSearchResults) this._sayLandMiss('other-card');   // r9484 (d): the jump landed, no drawn card's id equals the hit's — the nearest match shown, and SAID
       this._revealNearest(el);

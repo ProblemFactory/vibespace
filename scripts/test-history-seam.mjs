@@ -700,7 +700,7 @@ console.log('§15 主开发 r8119: an agent WITHOUT \'gap-snap\' is never asked 
   const ref = { backend: 'claude', sessionId: sid, cwd, host: 'box' };
   const mk = (TSm, a) => TSm.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: a.hosts });
   const TSRC = read('src/transcript-service.js');
-  const TIP = require(MB.write('src/transcript-service.js', anchored(TSRC, "      if (!caps.includes('gap-parts') && (method === 'gapInfo' || method === 'gapSlab' || (LIST_OPS.has(method) && caps.includes('gap-snap')))) return undefined;\n", '', 'the tip: every agent asked the gap'), 'no-gap-word'));
+  const TIP = require(MB.write('src/transcript-service.js', anchored(TSRC, "      if ((method === 'gapInfo' || method === 'gapSlab') && !caps.includes('gap-snap')) return undefined;\n", '', 'the tip: every agent asked the gap'), 'no-gap-word'));
   process.env.HOME = home;
   try {
     const old = agent(['transcript-op']), first = agent(['transcript-op', 'gap-snap']), neu = agent(['transcript-op', 'gap-snap', 'gap-parts']), oldTip = agent(['transcript-op']);
@@ -709,10 +709,14 @@ console.log('§15 主开发 r8119: an agent WITHOUT \'gap-snap\' is never asked 
     ok(old.asked.length === 0 && !!gOld.fp && !dev(gOld.fp) && neu.asked.includes('gapInfo') && dev(gNew.fp),
       `an agent that does not name 'gap-snap' (the release's) is asked nothing of the gap: the hub reads its own copy (${old.asked.length} asks; ${dev(gOld.fp) ? 'the device' : 'the copy'}), whose ceiling it snaps itself — an agent that names it is asked (${neu.asked.join(',')})`);
     ok(first.asked.length === 0 && !!gFirst.fp && !dev(gFirst.fp), '…nor is one that names the word of the rule\'s first form alone (no \'gap-parts\', 主开发 r16099): it cuts a file at another line than the hub\'s loaded part, and what lay between was on neither side');
-    // what an agent answers from a loaded part of its own: positions in ITS list, which is the window's (drawn from the hub's copy) only under one rule
-    const lists = async (a, TSm = { createTranscriptService }) => { const S = mk(TSm, a), n = a.asked.length; for (const f of [() => S.page(ref, {}), () => S.turnmap(ref), () => S.searchIndexed(ref, 'seam')]) { try { await f(); } catch { } } return a.asked.slice(n).join(' '); };
-    const ALL3 = 'page turnmap searchIndexed', asked3 = [await lists(old), await lists(first), await lists(neu), await lists(agent(['transcript-op', 'gap-snap']), TIP)];
-    ok(JSON.stringify(asked3) === JSON.stringify([ALL3, '', ALL3, ALL3]), '…its list, its turn map and its list\'s search are not asked either, for their positions count from its own first line (an agent of this rule is asked them, one before E1 as ever) — RED (every agent asked): all three', JSON.stringify(asked3));
+    // every ask answered from the line the machine's own loaded part begins at: its list counts its positions from there, and is the window's (drawn from the
+    // hub's copy) only under one rule. A file too large to copy: the machine's answer is the only one; another agent's file has no such lines: asked as ever
+    const asks = async (caps, { mod = { createTranscriptService }, backend = 'claude' } = {}) => { const a = agent(caps), S = mk(mod, a), rf = { ...ref, backend }; for (const f of [() => S.gapInfo(rf), () => S.page(rf, {}), () => S.turnmap(rf), () => S.searchIndexed(rf, 'seam')]) { try { await f(); } catch { } } return a.asked.join(' '); };
+    const FIRST = ['transcript-op', 'gap-snap'], ANY = require(MB.write('src/transcript-service.js', anchored(TSRC, "      if (r.backend === 'claude' && LINED_OPS.has(method) && caps.includes('gap-snap') && !caps.includes('gap-parts') && uncopied(r) !== 'unreadable') return undefined;\n", '', 'the first form asked as any'), 'no-parts-word'));
+    const said = { before: await asks(['transcript-op']), first: await asks(FIRST), now: await asks([...FIRST, 'gap-parts']), codex: await asks(FIRST, { backend: 'codex' }), any: await asks(FIRST, { mod: ANY }) };
+    SS.noteHostUnanswered(sid, 'unreadable', 'box'); said.large = await asks(FIRST); SS.noteHostUnanswered(sid, null, 'box');
+    const L3 = 'page turnmap searchIndexed', L4 = `gapInfo ${L3}`;
+    ok(JSON.stringify(said) === JSON.stringify({ before: L3, first: '', now: L4, codex: L4, any: L4, large: L4 }), '…nor its list, its turn map or its list\'s search; asked for a file too large to copy, for another agent\'s file, and an agent of this rule or one before E1 as ever — RED (the first form asked as any): all four', JSON.stringify(said));
     ok(oldTip.asked.includes('gapInfo') && dev(gTip.fp), `RED (the tip 4b2e44171): the release's agent WAS asked the gap (${oldTip.asked.join(',')}) — its unsnapped ceiling met the hub's cut resident: a hole`);
     const AG = read('src/agentd/agentd.js');
     ok(/'cli-level' \/\*[^*]*\*\/, (?:'transcript-folds' \/\*[^*]*\*\/, )?'gap-snap' \/\* E1 \(主开发 r8097 \/ r8119\)[^*]*\*\/, (?:'gap-results' \/\*[^*]*\*\/, )?'gap-parts' \/\*[^*]*\*\/, 'peer-state' \/\*/.test(AG), 'the agent\'s hello names \'gap-snap\' after \'cli-level\' (the train\'s \'transcript-folds\' first, 主开发 r8126), before the run the release pins: peer-state, peer-post-wait, sent-rows, stream-offer (road (B)\'s gap-results beside it, 主开发 r10681; gap-parts behind that, r16099)');

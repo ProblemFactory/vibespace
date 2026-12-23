@@ -1104,12 +1104,12 @@ SECT.push(['⑱', Date.now()]);
   // 主开发 r16099: a jump into a message begun above its page: the page keeps the later parts under ids of its own (`@L<its first line>`), so the hit's card
   // is the one of its message at its own line; the same message's card at another line is a neighbour, and said
   {
-    const HIT3 = { ...HITX, id: `${HITX.id}.3` }, partAt = (line) => ({ dataset: { cardId: 'gap:m:msg_e5h0000009@L20.1', line: String(line) }, isConnected: true }), here = partAt(88), off = partAt(90);
-    const BYID = await bundleSearch(anchored(CS_SRC, 'hit.id ? hitCardOf(this._messageList, hit, el) : null;', 'hit.id ? cardElOf(this._messageList, hit.id) : null;', 'by the id alone'));
-    const i1 = await landScene(CS, { hit: HIT3, jump: here, drawnAfter: [here] }), i2 = await landScene(CS, { hit: HIT3, jump: off, drawnAfter: [off] }), i3 = await landScene(CS, { hit: HIT3, jump: other, drawnAfter: [other] }), i1r = await landScene(BYID, { hit: HIT3, jump: here, drawnAfter: [here] });
-    ok(J(i1.seen) === J([['in', here.dataset.cardId]]) && saysNone(i1) && J(i2.seen) === J([['near', off.dataset.cardId]]) && i2.status.includes(W2) && J(i3.seen) === J([['near', other.dataset.cardId]]) && i3.status.includes(W2)
+    const HIT3 = { ...HITX, id: `${HITX.id}.3` }, partAt = (line) => ({ dataset: { cardId: 'gap:m:msg_e5h0000009@L20.1', line: String(line) }, isConnected: true }), here = partAt(88), off = partAt(90), two = { dataset: { cardId: 'gap:m:msg_e5h0000009@L20', line: '88' }, isConnected: true };
+    const BYID = await bundleSearch(anchored(CS_SRC, 'hit.id ? hitCardOf(this._messageList, hit) : null;', 'hit.id ? cardElOf(this._messageList, hit.id) : null;', 'by the id alone'));
+    const i1 = await landScene(CS, { hit: HIT3, jump: here, drawnAfter: [here] }), i2 = await landScene(CS, { hit: HIT3, jump: off, drawnAfter: [off] }), i3 = await landScene(CS, { hit: HIT3, jump: other, drawnAfter: [other] }), i4 = await landScene(CS, { hit: HIT3, jump: two, drawnAfter: [two, here] }), i1r = await landScene(BYID, { hit: HIT3, jump: here, drawnAfter: [here] });
+    ok(J(i1.seen) === J([['in', here.dataset.cardId]]) && saysNone(i1) && J(i2.seen) === J([['near', off.dataset.cardId]]) && i2.status.includes(W2) && J(i3.seen) === J([['near', other.dataset.cardId]]) && i3.status.includes(W2) && J(i4.seen) === J([['near', two.dataset.cardId]]) && i4.status.includes(W2)
        && J(i1r.seen) === J([['near', here.dataset.cardId]]) && i1r.status.includes(W2),
-      `a hit inside a long message, landed on at its own line under the page's own id: its words shown in it, nothing said («${i1.status}»); another line's part, or another message: said; RED (by the id alone): «${i1r.status}» though the hit's own card stands there`, { i1, i2, i3, i1r });
+      `a hit inside a long message, landed on at its own line under the page's own id: its words shown in it, nothing said («${i1.status}»); another line's part, another message, or two cards of that one line: said; RED (by the id alone): «${i1r.status}» though the hit's own card stands there`, { i1, i2, i3, i4, i1r });
   }
   // E7 STEP FOUR UNIT C (主开发 r11659 / r11663): A HELD HIT's ROAD (the REAL _jumpToSearchResult). A hit the hub holds (its `index`) whose
   // line is its card's own (`lineOwn`), the view's road open: THE AT ROAD's read by that line (jumpToFileMatch handed `held: true`), then

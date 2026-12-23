@@ -663,10 +663,11 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   // normalizer, which the daemon-side service has no knowledge of — asking
   // the device there would drop the not-yet-flushed tail.
   let _devWarnedAt = 0;
+  const LINED_OPS = new Set(['gapInfo', 'gapSlab', 'page', 'turnmap', 'searchIndexed']);   // answered from the line the machine's own loaded part begins at
+  const uncopied = (r) => { try { return harnessOf(r.backend || 'claude').store?.hostUnanswered?.(r.sessionId, r.host) || null; } catch { return null; } };   // why its last copy could not be had, or null
   // B-9a2e part 1: the ops whose answer draws the person's own rows carry the rows VibeSpace noted for every id the read may consult
   // that the hub can name ({id: rows}, the PURE sent-provenance module's ONE helper sentFor — {} included, so the device never reads
   // an earlier op's rows) to an agent that names 'sent-rows'; an older agent is never sent a field it does not know
-  const LIST_OPS = new Set(['page', 'turnmap', 'searchIndexed']);   // answered from a resident of the machine's own
   const SENT_OPS = new Set(['page', 'turnmap', 'searchIndexed', 'gapSlab', 'fullTurnmap', 'folds']);
   // …and when the agent's answer names ids its read consulted with nothing handed (`unhanded` — that op's own: a fork the hub never
   // saw made) that the hub holds rows for and may hand (SP.mayHandMore: linked to this conversation, or never noted for a
@@ -694,10 +695,12 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       if (!caps?.includes?.('transcript-op')) return undefined;
       // E1 (主开发 r8119): the gap's info and slabs are asked ONLY of an agent that names 'gap-snap' (its ceiling and slabs keep the one
       // cut rule) — an older agent is never asked what its capabilities say it cannot do: the hub takes its own road on its own copy
-      // (whose unstamped ceiling it snaps itself), so the copy's resident and the first slab agree. 主开发 r16099: the word is 'gap-parts' now, the
-      // rule as it is. An agent of its first form ('gap-snap' alone) cuts a file at another line than the hub's resident, which a window is
-      // drawn from: what lay between was on neither side, and its LIST, whose positions count from that line, is not the window's list
-      if (!caps.includes('gap-parts') && (method === 'gapInfo' || method === 'gapSlab' || (LIST_OPS.has(method) && caps.includes('gap-snap')))) return undefined;
+      // (whose unstamped ceiling it snaps itself), so the copy's resident and the first slab agree
+      if ((method === 'gapInfo' || method === 'gapSlab') && !caps.includes('gap-snap')) return undefined;
+      // 主开发 r16099: 'gap-parts' = the rule as it is now. An agent of its first form cuts a claude file at another line than the hub's copy, which the
+      // window is drawn from: what lay between was on neither side, and the positions of its list are not the window's. Asked only for a file
+      // too large to copy, where its answer is the only one
+      if (r.backend === 'claude' && LINED_OPS.has(method) && caps.includes('gap-snap') && !caps.includes('gap-parts') && uncopied(r) !== 'unreadable') return undefined;
       if (capParams && caps.includes(capParams.cap)) { params = { ...(params || {}), ...capParams.params }; named = true; }   // r10681 law 1: never asked of an agent without the word
       const dref = { backend: r.backend, sessionId: r.sessionId, cwd: r.cwd };
       if (!SENT_OPS.has(method) || !caps.includes('sent-rows')) return await dm.transcriptOp(method, dref, params || {});
@@ -1151,7 +1154,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const at = await atPlace(r, (p) => factsAt(r, p, ceil, always)), fp = at.fp;   // r15241: the place from memory, the file's facts and first line from the worker
     // 主开发 r7942: a fetch THROTTLED here (one a 10 s per conversation) asks nothing — the machine's last answer is read from the
     // harness's note, so a Retry soon after a failed probe is the same cause, never «no gap» read as the conversation's start
-    const unanswered = r.host ? (() => { try { return harnessOf(r.backend || 'claude').store?.hostUnanswered?.(r.sessionId, r.host) || null; } catch { return null; } })() : null;   // r8097 (2)(3): its cause, that machine's
+    const unanswered = r.host ? uncopied(r) : null;   // r8097 (2)(3): its cause, that machine's
     let gap = null, refused = null, unreadable = null;
     try { if (at.error) throw at.error; if (fp) gap = withMark(at.out, r.sessionId, mark); if (gap && gap.parts) { const { parts } = gap; delete gap.parts; Object.defineProperty(gap, 'parts', { value: parts }); } }   // B-437e unit 1 B2: the files stay the hub's — never in an answer
     catch (e) { if (e && e.code === 'transcript_reader_restarting') refused = e; else unreadable = readRefusal(e); }   // row B-422c: the reader's refusal carried to the route, never «no gap»; E1: an unreadable transcript is a cause too, never «no gap»
