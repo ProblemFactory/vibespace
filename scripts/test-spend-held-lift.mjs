@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { ledgerHold } from './lib/ledger-hold.mjs';   // B-574d: a real guard whose ledger's landing a leg places (§13)
 import { sweepLanding, spellWatch, unformedTail } from './lib/park-landing.mjs';   // 主开发 r10825 / r10947: the park's landing after each fired timer, ONE text — only while a stamp spell stands open
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -36,6 +37,8 @@ async function waitFor(pred, name, ms = 10_000) {
 }
 // the guard's lift listeners run AFTER its own call returns (r4410 (g)): one turn of the loop and they have run
 const tick = () => new Promise((r) => setImmediate(r));
+/** an answer that comes with a write's landing: the writer's thread keeps no process alive, this wait does (the hub's own loop never ends) */
+const alive = async (p) => { const k = setInterval(() => { }, 1000); try { return await p; } finally { clearInterval(k); } };
 const CD = require(path.join(REPO, 'src/server/conversation-deliver.js'));
 const SG = require(path.join(REPO, 'src/server/spend-guard.js'));
 const SA = require(path.join(REPO, 'src/spend-authorizer.js'));
@@ -85,7 +88,7 @@ const lift = async (R, whys) => { SG.noteGateFree(whys); await tick(); for (let 
 const HELD = 'ledger-held-elsewhere';
 
 console.log('§0 the family and the lift event');
-{ ok(!!(SA.HELD_WHYS.length === 5 && SA.isHeldWhy(HELD) && !SA.isHeldWhy('hour-cap') && !SA.isHeldWhy('day-cap') && !SA.isHeldWhy('switched-off') && !SA.isHeldWhy('reading-unread')), 'the family «the gate could not judge»: five reasons — never a cap, a switch or a budget (pinned to the authorizer in §0a, not to a literal)', JSON.stringify(SA.HELD_WHYS));
+{ ok(!!(SA.HELD_WHYS.length === 6 && SA.isHeldWhy(HELD) && !SA.isHeldWhy('hour-cap') && !SA.isHeldWhy('day-cap') && !SA.isHeldWhy('switched-off') && !SA.isHeldWhy('reading-unread')), 'the family «the gate could not judge»: six reasons — never a cap, a switch or a budget (pinned to the authorizer in §0a, not to a literal)', JSON.stringify(SA.HELD_WHYS));
   const seen = []; const off = SG.onGateFree((x) => seen.push(x.whys.join()));
   SG.noteGateFree(['hour-cap']); SG.noteGateFree([HELD, 'day-cap']);
   const inside = seen.length;
@@ -96,18 +99,18 @@ console.log('§0 the family and the lift event');
 
 console.log('§0a (r4410 (a)) the family is pinned to the AUTHORIZER, not to a literal');
 { const ask = (ledger, limits) => SA.authorizeUnattendedSpend({ reason: 'job-notification', identity: { key: 'acct', name: 'Work' }, state: SA.emptyBudget(), ...(limits ? { limits } : {}), ledger, now: Date.now() });
-  const facts = [{ lockUnwritable: true, error: 'EACCES' }, { lockUnreadable: true, error: 'EIO' }, { held: true, pid: 4242, host: 'another-machine.example.invalid' }, { unreadable: true, error: 'not JSON' }, { settingsUnread: true, code: 'EIO' }];
+  const facts = [{ lockUnwritable: true, error: 'EACCES' }, { lockUnreadable: true, error: 'EIO' }, { held: true, pid: 4242, host: 'another-machine.example.invalid' }, { unreadable: true, error: 'not JSON' }, { settingsUnread: true, code: 'EIO' }, { free: 0, code: 'ENOSPC' }];   // B-574d: + no slot left in the landed ledger
   const whys = facts.map((f) => ask(f).why);
-  ok(!!(whys.every((w) => SA.isHeldWhy(w)) && new Set(whys).size === 5 && [...whys].sort().join() === [...SA.HELD_WHYS].sort().join()), 'each of the five ledger facts, run through the PURE authorizer, answers a reason of the family — the five, each once', JSON.stringify(whys));
+  ok(!!(whys.every((w) => SA.isHeldWhy(w)) && new Set(whys).size === 6 && [...whys].sort().join() === [...SA.HELD_WHYS].sort().join()), 'each of the six ledger facts, run through the PURE authorizer, answers a reason of the family — the six, each once', JSON.stringify(whys));
   const free = ask(null), cap = ask(null, SA.budgetLimits((k) => (k === 'spend.unattendedPerIdentityHour' ? 0 : undefined)));
   const overage = SA.authorizeUnattendedSpend({ reason: 'job-notification', identity: { key: 'acct', name: 'Work' }, state: SA.emptyBudget(), overage: { inUse: 'yes' }, overagePolicy: 'refuse', ledger: null, now: Date.now() });
   ok(!!(free.ok === true && cap.ok === false && cap.why === 'hour-cap' && !SA.isHeldWhy(cap.why) && overage.ok === false && !SA.isHeldWhy(overage.why)), 'a free ledger is allowed; a cap\'s answer and a switch\'s answer (paid overage refused) are no reason of the family', JSON.stringify({ free: free.ok, cap: cap.why, overage: overage.why }));
-  const heldBranch = (text) => [...String(text).matchAll(/if \(ledger && ledger\.(\w+)\) return no\('([a-z-]+)'/g)].map((m) => m[2]);
+  const heldBranch = (text) => [...String(text).matchAll(/if \(ledger && (?:ledger\.\w+|Number\.isFinite\(ledger\.free\) && ledger\.free < nAll)\) return no\('([a-z-]+)'/g)].map((m) => m[1]);
   const same = (a) => a.length === SA.HELD_WHYS.length && [...a].sort().join() === [...SA.HELD_WHYS].sort().join();
   const AS = fs.readFileSync(path.join(REPO, 'src/spend-authorizer.js'), 'utf8');
-  ok(!!(same(heldBranch(AS))), 'the authorizer\'s held branch (`if (ledger && ledger.X) return no(…)`) names EXACTLY the family', JSON.stringify(heldBranch(AS)));
-  const sixth = anchored(AS, "  if (ledger && ledger.unreadable) return no('ledger-unreadable'", "  if (ledger && ledger.mountGone) return no('ledger-mount-gone', 'a made-up sixth hold');\n  if (ledger && ledger.unreadable) return no('ledger-unreadable'", 'a sixth held reason');
-  ok(!!(!same(heldBranch(sixth))), 'RED CONTROL: a sixth held reason added to the authorizer\'s branch (not to the list) turns this pin red', JSON.stringify(heldBranch(sixth))); }
+  ok(!!(same(heldBranch(AS))), 'the authorizer\'s held branch (`if (ledger && ledger.X) return no(…)`, and the slots\' own at its end) names EXACTLY the family', JSON.stringify(heldBranch(AS)));
+  const seventh = anchored(AS, "  if (ledger && ledger.unreadable) return no('ledger-unreadable'", "  if (ledger && ledger.mountGone) return no('ledger-mount-gone', 'a made-up seventh hold');\n  if (ledger && ledger.unreadable) return no('ledger-unreadable'", 'a seventh held reason');
+  ok(!!(!same(heldBranch(seventh))), 'RED CONTROL: a seventh held reason added to the authorizer\'s branch (not to the list) turns this pin red', JSON.stringify(heldBranch(seventh))); }
 
 console.log('§1 (iii) a parked frame the gate could not judge is KEPT, asked ONCE at the lift');
 async function parkedHeld(Deliver = CD) {
@@ -194,7 +197,7 @@ function paceOf({ perSender = 8, perTarget = 1 } = {}) {   // the sender's wake 
   }, { refund: (cid) => { const g = P.grants.find((x) => !x.back && x.cid === cid); if (g) { g.back = true; P.refunds.push(cid); } } });
   return P;
 }
-function dispatchWorld(Mod = WD, { reported = 0, workers = 1, sendGate = null, wakeAnswer = { ok: true }, clock = null, typing = null } = {}) {
+function dispatchWorld(Mod = WD, { reported = 0, workers = 1, sendGate = null, wakeAnswer = { ok: true }, clock = null, typing = null, auth = null } = {}) {   // auth: a REAL guard's authorize (§13)
   const FROM = 'aaaaaaaa-0000-4000-8000-0000000000a1';
   const TOs = Array.from({ length: workers }, (_, k) => 'bbbbbbbb-0000-4000-8000-0000000000' + String(k + 10));
   const E = realEngine(clock || (() => Date.now())), ledger = E.eng.dispatchLedger;   // THE REAL LEDGER (merge + prune)
@@ -212,7 +215,7 @@ function dispatchWorld(Mod = WD, { reported = 0, workers = 1, sendGate = null, w
   W.setRefuse = (w) => { refuse = w; };
   W.setDetail = (d) => { detail = d; };   // r4668: the REAL authorizer's words for a held ledger (another process's id and host)
   W.make = () => Mod.create({ activeSessions: sessions, getGroups: () => ge, getSendUserInput: () => typing || ((wid, text) => { typed.push(text); return { ok: true }; }),
-    authorizeSpend: (q) => { asked.push(q.reason); return refuse ? { ok: false, why: refuse, detail: detail || refuse } : { ok: true, identity: { key: 'acct' }, hold: 'h' + asked.length }; },
+    authorizeSpend: (q) => { asked.push(q.reason); if (auth) return auth(q); return refuse ? { ok: false, why: refuse, detail: detail || refuse } : { ok: true, identity: { key: 'acct' }, hold: 'h' + asked.length }; },
     noteSpend: () => { }, releaseSpend: (q) => releases.push(q && q.hold), log: (...a) => logs.push(a.join(' ')), waitMs: 50, awaitEnd: async () => ({ ended: true, ms: 5 }), ...(clock ? { now: clock } : {}) });
   W.D = W.make();
   W.close = () => { try { if (W.D && typeof W.D.close === 'function') W.D.close(); } catch { } };
@@ -254,8 +257,9 @@ console.log('§0b the guard says its OWN lift: the lock another process kept, ta
   const seen = []; const off = SG.onGateFree((x) => seen.push(x.whys.join()));
   const took = G.lockAgain(Date.now() + 10 * 60_000);   // its silence measured by the guard's own first sight, past LOCK_STALE_MS
   const inside = seen.length;
-  await tick(); off();
-  ok(!!(!!held && took === true && inside === 0 && seen.length === 1 && seen[0].includes(HELD) && seen[0].includes('ledger-lock-unwritable')), 'a boot held by another keeper ⇒ the lock taken when it is gone ⇒ the guard says the lock\'s holds lifted, ONCE — after its own call returned', JSON.stringify({ held: !!held, took, inside, seen })); }
+  await waitFor(() => seen.length > 0, 'the lift said by the landing of the write that counts this process\'s turns (B-574d)'); await tick(); off();
+  ok(!!(!!held && took === true && inside === 0 && seen.length === 1 && seen[0].includes(HELD) && seen[0].includes('ledger-lock-unwritable')), 'a boot held by another keeper ⇒ the lock taken when it is gone ⇒ the guard says the lock\'s holds lifted, ONCE — after its own call returned, at the landing of its first write', JSON.stringify({ held: !!held, took, inside, seen }));
+  G.stop(); }   // a hub has ONE guard: left alive it answers the waits of the scenes after it («that hold stands no more»), whose gate is a stand-in
 
 console.log('§0c (r4410 (b)) a lift site: the ledger READ AGAIN lifts what its hold kept — the real guard, end to end');
 { const dir = path.join(scratchDir('shl-recheck'), 'r1'); fs.mkdirSync(dir, { recursive: true });
@@ -268,17 +272,18 @@ console.log('§0c (r4410 (b)) a lift site: the ledger READ AGAIN lifts what its 
   text = JSON.stringify({ v: 1, seq: 1, budget: SA.emptyBudget(), nudge: {} });
   R.setAnswer(async () => ({ ok: true, phase: 'written', elapsedMs: 7 }));
   const asked = R.authorized.length;
-  const read = await G.recheckLedger();
+  const read = await alive(G.recheckLedger());
   const inside = R.authorized.length - asked;
   await tick(); for (let i = 0; i < 4; i++) await R.advance(0);
-  ok(!!(read === true && inside === 0 && R.authorized.length === asked + 1 && R.posts.length === 1 && R.deliver.retryCount(R.cid) === 0), 'the record reads again (recheckLedger) ⇒ the guard says its lift ⇒ the kept wake asked ONCE, after the guard\'s own call returned — allowed by the real guard, delivered', JSON.stringify({ read, inside, asked: R.authorized.length - asked, posts: R.posts.length, n: R.deliver.retryCount(R.cid) })); }
+  ok(!!(read === true && inside === 0 && R.authorized.length === asked + 1 && R.posts.length === 1 && R.deliver.retryCount(R.cid) === 0), 'the record reads again (recheckLedger) ⇒ the guard says its lift ⇒ the kept wake asked ONCE, after the guard\'s own call returned — allowed by the real guard, delivered', JSON.stringify({ read, inside, asked: R.authorized.length - asked, posts: R.posts.length, n: R.deliver.retryCount(R.cid) }));
+  G.stop(); }
 
 console.log('§0d (r4410 (b)) a lift site: the SETTINGS\' lift — the real guard, end to end');
 { const dir = path.join(scratchDir('shl-settings'), 's1'); fs.mkdirSync(dir, { recursive: true });
   const SETTINGS_HELD = Symbol.for('vibespace.settings-held');
   let hold = { kind: 'unreadable', code: 'EIO', rung: 'said' };   // PLACED: the persistence layer's own hold fact
-  const G = SG.create({ dataDir: dir, log: () => { }, schedule: () => null, unschedule: () => { }, serverSetting: (k) => (k === SETTINGS_HELD ? hold : undefined) });
-  const R = rig('lift-settings', { auth: (req) => G.authorize({ reason: req.reason, identity: { key: 'acct', name: 'Work' }, hold: false }) });
+  const G = SG.create({ dataDir: dir, log: () => { }, schedule: () => null, unschedule: () => { }, serverSetting: (k) => (k === SETTINGS_HELD ? hold : undefined) }), said = [];
+  const R = rig('lift-settings', { auth: (req) => { const v = G.authorize({ reason: req.reason, identity: { key: 'acct', name: 'Work' }, hold: false }); said.push(v.ok ? 'allowed' : v.why); return v; } });
   const r = await NOTIFY(R);
   const d = onDisk(R);
   ok(!!(r.parked === true && d[0] && d[0].waitsLift && d[0].waitsLift.why === 'settings-unread'), 'the real guard refuses while the settings are held (settings-unread): the wake is kept for the settings\' lift', JSON.stringify({ why: r.why, mark: d[0] && d[0].waitsLift }));
@@ -291,7 +296,10 @@ console.log('§0d (r4410 (b)) a lift site: the SETTINGS\' lift — the real guar
   SG.noteLimitsWritten(null, { perIdentityHour: 31 });   // the settings read again: persistence's settingsAgain says the limits moved
   const inside = R.authorized.length - asked;
   await tick(); for (let i = 0; i < 4; i++) await R.advance(0);
-  ok(!!(inside === 0 && R.authorized.length === asked + 1 && R.posts.length === 1 && R.deliver.retryCount(R.cid) === 0), 'the settings read again ⇒ the guard says the settings\' lift ⇒ the kept wake asked ONCE (after the guard\'s own call returned), allowed and delivered', JSON.stringify({ inside, asked: R.authorized.length - asked, posts: R.posts.length })); }
+  // B-574d (主开发 r16329): no turn was booked while no cap was known, so what the lift asks waits for ONE landing of the ledger that books it
+  G.flush(); await tick(); for (let i = 0; i < 4; i++) await R.advance(0);
+  ok(!!(inside === 0 && said.join() === 'settings-unread,ledger-unwritten,allowed' && R.posts.length === 1 && R.deliver.retryCount(R.cid) === 0), 'the settings read again ⇒ the guard says the settings\' lift ⇒ the kept wake asked ONCE by it (after the guard\'s own call returned) and once by the landing that books its turn: allowed and delivered', JSON.stringify({ inside, said, posts: R.posts.length }));
+  G.stop(); }
 
 console.log('§5 (ii) an automation\'s open the gate could not judge RELEASES its once-grant');
 const ENG = require(path.join(REPO, 'src/server/automation-engine.js'));
@@ -691,7 +699,7 @@ async function deliverHeldRoad(Deliver = CD) {
 console.log('§12b (主开发 r4696 / r4705) THE ONE DOOR: a spend verdict\'s words for any caller that is not a person (src/spend-words.js)');
 const SW = require(path.join(REPO, 'src/spend-words.js'));
 { const held = SA.HELD_WHYS.map((w) => SW.agentSpendWords({ ok: false, why: w, detail: HELD_V.detail }));
-  ok(!!(held.every((t, i) => t === `the spend gate could not judge (${SA.HELD_WHYS[i]})`) && !held.some((t) => LEAK.test(t))), 'the door: each of the five held reasons gives «the spend gate could not judge (CODE)» — the code and the family, nothing else (no id, no host)', JSON.stringify(held));
+  ok(!!(held.every((t, i) => t === `the spend gate could not judge (${SA.HELD_WHYS[i]})`) && !held.some((t) => LEAK.test(t))), 'the door: each of the six held reasons gives «the spend gate could not judge (CODE)» — the code and the family, nothing else (no id, no host)', JSON.stringify(held));
   const capV = { ok: false, why: 'hour-cap', detail: 'Work has 30 unattended turns this hour' };
   ok(!!(SW.agentSpendWords(capV) === capV.detail && SW.agentSpendWords(null) === null && SW.agentSpendWords({ why: 'x' }) === 'x'), 'the door: any other verdict keeps its detail, as before; no verdict, no words'); }
 // THE FOURTH ROAD: an ended conversation's wake, started through the REAL resume line and the REAL delivery-wake start, probes the gate
@@ -814,6 +822,211 @@ const capAtLift = async (Mod) => { const W = await dispatchHeld(Mod); W.setRefus
 if (typeof process.getuid === 'function' && process.getuid() === 0) console.log('  ⊘ SKIP (b) r4696 should: the once-grant that stays spent — this process runs as root, and a folder\'s mode refuses no write of root\'s (the leg would read a correct product red)');
 else { const W = await autoWorld(ENG, HELD, 'once', (dir) => fs.chmodSync(dir, 0o500));   // the grant's release write FAILS (its folder refuses): release() answers 'kept'
   ok(!!(W.r.code === 'spend_refused' && !onceLeft(W) && !/grant is kept/.test(String(W.r.why)) && String(W.r.why).includes(HELD)), '(b) r4696 should: a once-grant that STAYS SPENT (its release could not be written) is never told «the grant is kept»', JSON.stringify({ why: W.r.why, grants: W.grants.map((g) => ({ mode: g.mode, spent: !!g.spentAt })) })); }
+
+console.log('§13 (B-574d, 主开发 r15568 (1)) THE SPEND LEDGER\'S OWN WRITE: what it holds is asked again by that write\'s LANDING — no timer, no loop, nothing dropped');
+const UNWRITTEN = 'ledger-unwritten', ACCT = { key: 'acct', name: 'Work' };
+let ledgers = 0;
+const newLedger = () => ledgerHold(path.join(scratchDir('shl-ledger'), 'l' + (++ledgers)));
+const turns = async (n = 4) => { for (let i = 0; i < n; i++) await tick(); };
+/** three deliveries whose sender keeps no park (its caller stashes a refusal), asked while every booked turn is used */
+async function plainHeld(Deliver, end) {
+  const H = newLedger(), R = rig('p13-' + ledgers, { Deliver, auth: (q) => H.guard.authorize({ ...q, identity: ACCT }) });
+  R.setAnswer(async () => ({ ok: true, phase: 'written', elapsedMs: 12 }));
+  const used = H.useUp(), got = [];
+  for (const w of ['one', 'two', 'three']) R.deliver.deliverToConversation(R.cid, w, { fromName: 'Made-up sender', kind: 'notification', spendReason: 'job-notification' }).then((r) => got.push(r));
+  await waitFor(() => R.authorized.length === 3, 'the three asks'); await turns();
+  const before = { used, answered: got.length, asked: R.authorized.length, posts: R.posts.length };
+  end(H);
+  await waitFor(() => got.length === 3, 'the three deliveries answered'); await turns();
+  return { H, R, got, before, asked: R.authorized.length, posts: R.posts.slice() };
+}
+{ const r = await plainHeld(CD, (H) => H.land());
+  ok(!!(r.before.used === SA.LEDGER_SLOTS && r.before.answered === 0 && r.before.posts === 0 && r.got.every((x) => x.ok === true) && r.asked === 6 && r.posts.length === 3 && new Set(r.posts).size === 3), `the ladder, a sender that keeps no park: ${SA.LEDGER_SLOTS} booked turns are used, three deliveries wait for the ledger's write; its landing asks each ONCE more and each is delivered once`, JSON.stringify({ before: r.before, asked: r.asked, posts: r.posts.length, got: r.got.map((x) => x.why || x.ok) }));
+  const s = await plainHeld(CD, (H) => H.refuse('ENOSPC'));
+  const asked = s.asked; s.H.land(); await turns();
+  ok(!!(s.got.every((x) => x.ok === false && x.refused === 'spend' && x.why === UNWRITTEN) && asked === 3 && s.posts.length === 0 && s.R.authorized.length === 3), 'the write FAILS (a full disk): each refusal is answered at once, by name — its caller stashes the words as at every hold; nothing is asked again, not even at the later landing', JSON.stringify({ got: s.got.map((x) => x.why || x.ok), asked, posts: s.posts.length, later: s.R.authorized.length }));
+  const RED = copyOf('src/server/conversation-deliver.js', 'while (waits() && await SG.whenLedgerLands(by - Date.now())) r = await', 'while (false) r = await', 'the ladder that waits for no landing');
+  ok(!!(!RED.err), 'RED CONTROL built: the ladder that waits for no landing', RED.err);
+  if (!RED.err) { const x = await plainHeld(RED, (H) => H.land()); ok(!!(x.posts.length === 0 && x.got.every((g) => g.ok === false)), 'RED: without the wait the three are refused for a write a few milliseconds away — none is delivered', JSON.stringify({ posts: x.posts.length })); } }
+/** the hub is told to stop while three such deliveries wait — server.js shutdown's own steps: the park closed, the guard's waits ended, what is in
+ *  flight waited for — and each caller stashes its refused words, as the hub's do. `told: false`: a stop that says nothing to the guard · `wire`:
+ *  the landing came just before the stop, their posts are out · `deep`: a caller that reaches its stash some fifty awaits behind its answer */
+const { settleInFlight } = require(path.join(REPO, 'src/server/exit-settle.js'));
+async function stopWaiting(Deliver, { told = true, wire = false, deep = 0, settle = settleInFlight } = {}) {
+  const H = newLedger(), R = rig('p13w-' + ledgers, { Deliver, auth: (q) => H.guard.authorize({ ...q, identity: ACCT }) }), out = [];
+  R.setAnswer(wire ? () => new Promise((res) => { out.push(res); }) : async () => ({ ok: true, phase: 'written', elapsedMs: 12 })); H.useUp();
+  for (const w of ['one', 'two', 'three']) R.deliver.deliverToConversation(R.cid, w, { fromName: 'Made-up sender', kind: 'notification', spendReason: 'job-notification' }).then(async (r) => { for (let i = 0; i < deep; i++) await null; if (!r.ok) R.deliver.stashFor(R.cid, { source: 'agent', kind: 'notification', fromName: 'Made-up sender', text: w }); });
+  await waitFor(() => R.authorized.length === 3, 'the three asks'); await turns();
+  if (wire) { H.land(); await waitFor(() => out.length === 3, 'the three posts are out'); }
+  R.deliver.closeRetries(); const counted = R.deliver.retryInFlightCount(), ended = told ? H.guard.endLandingWaits() : 0; let over = false, atExit = null;
+  const settled = settle({ stashView: null, deliver: R.deliver, n: 0, m: counted, maxMs: told ? 5000 : 50, log: {} }).then(() => { over = true; atExit = R.deliver.stashCount(R.cid); });
+  await turns(); const early = over; for (const res of out) res({ ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5003 }); await settled;
+  const stashed = R.deliver.stashCount(R.cid); H.guard.endLandingWaits();   // (nothing of this scene waits into the next)
+  return { counted, ended, early, stashed, atExit, posts: R.posts.length };
+}
+{ const r = await stopWaiting(CD), x = await stopWaiting(CD, { told: false }), w = await stopWaiting(CD, { wire: true });
+  ok(!!(r.counted === 3 && r.ended === 3 && r.stashed === 3 && r.posts === 0), 'the hub is told to stop while three such deliveries wait: their waits end at once, and every one of the three stands in the stash before the exit\'s last write', JSON.stringify(r));
+  // the exit gives a caller one whole turn of the loop behind the last answer (src/server/exit-settle.js): its stash may stand some awaits deeper
+  const EX = copyOf('src/server/exit-settle.js', '.then(() => new Promise((res) => { setImmediate(res); }));', ';', 'an exit that gives the callers no turn');
+  ok(!!(!EX.err), 'RED CONTROL built: an exit that gives the callers no turn of the loop', EX.err);
+  const d = await stopWaiting(CD, { deep: 50 }), dx = EX.err ? null : await stopWaiting(CD, { deep: 50, settle: EX.settleInFlight });
+  ok(!!(d.counted === 3 && d.atExit === 3), 'a caller that reaches its stash some awaits behind its answer: its words stand there before the exit goes on', JSON.stringify(d));
+  ok(!!(dx && dx.atExit === 0), 'RED: without that turn of the loop the exit goes on with the three in memory alone', JSON.stringify(dx));
+  ok(!!(x.stashed === 0), 'RED: a stop that does not end those waits — the exit comes with the three in memory alone, neither sent nor stashed', JSON.stringify(x));
+  ok(!!(w.counted === 3 && w.early === false && w.stashed === 3), 'the landing came just before the stop, their posts are out: the exit waits for them as for every post on its way, and what did not go is stashed', JSON.stringify(w));
+  const RED = copyOf('src/server/conversation-deliver.js', '    retryInFlight.add(p);\n    try { await p; } finally { retryInFlight.delete(p); }\n    return r;', '    await p;\n    return r;', 'a waiting delivery the stop does not count');
+  ok(!!(!RED.err), 'RED CONTROL built: a waiting delivery the stop does not count', RED.err);
+  if (!RED.err) { const y = await stopWaiting(RED, { wire: true }); ok(!!(y.counted === 0 && y.early === true), 'RED: not counted — the exit does not wait for their posts', JSON.stringify(y)); }
+  const S = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), stop = S.slice(S.indexOf('\nfunction shutdown()'), S.indexOf('\nfunction shutdownNow()')), at = ['deliver.closeRetries()', 'w = spendGuard.endLandingWaits()', 'if (n > 0 || m > 0 || w > 0)', '.settleInFlight({ stashView, deliver, n, m })'].map((t) => stop.indexOf(t));
+  ok(!!(at.every((i) => i > 0) && [...at].sort((a, b) => a - b).join() === at.join()), 'server.js: the stop closes the park, ends those waits, then waits for what is in flight', JSON.stringify(at)); }
+/** a parked frame refused for the write AFTER that write landed (an ended conversation's wake is asked inside the resume line, some turns
+ *  before its mark): the mark itself tells the guard, whose next landing says the lift */
+async function markedLate(Deliver) {
+  const H = newLedger(), R = rig('p13m-' + ledgers, { Deliver });
+  await NOTIFY(R); R.setRefuse(UNWRITTEN); await R.advance(4 * 60_000);
+  const mark = (onDisk(R)[0] || {}).waitsLift, asked = R.authorized.length;
+  R.setRefuse(null); R.setAnswer(async () => ({ ok: true, phase: 'written', elapsedMs: 12 }));
+  H.guard.flush(); await turns(); for (let i = 0; i < 4; i++) await R.advance(0);
+  return { mark: mark && mark.why, again: R.authorized.length - asked, posts: R.posts.length, left: R.deliver.retryCount(R.cid) };
+}
+{ const r = await markedLate(CD);
+  ok(!!(r.mark === UNWRITTEN && r.again === 1 && r.posts === 1 && r.left === 0), 'the ladder, a sender with a park: a wake marked after the lift had passed is asked ONCE by the next landing, and delivered', JSON.stringify(r));
+  const RED = copyOf('src/server/conversation-deliver.js', "require('./spend-guard.js').noteGateWait(why);", 'void why;', 'a mark the guard is not told of');
+  ok(!!(!RED.err), 'RED CONTROL built: a mark the guard is not told of', RED.err);
+  if (!RED.err) { const x = await markedLate(RED); ok(!!(x.mark === UNWRITTEN && x.again === 0 && x.posts === 0 && x.left === 1), 'RED: a mark the guard is not told of waits for a lift nobody says — the landing passes and nothing is asked', JSON.stringify(x)); } }
+/** an owed wake of another conversation, asked while every booked turn is used. `failing`: the ledger's write is refused by the disk before the
+ *  ask, lands, and is refused again with the room used up — the same wake is asked at two landings → how often its sender was told */
+async function senderTold(Deliver, failing) {
+  const H = newLedger(), R = rig('p13t-' + ledgers, { Deliver, auth: (q) => H.guard.authorize({ ...q, identity: ACCT }) }), S = 'ffffffff-0000-4000-8000-0000000000f1';
+  R.sessions.set('w-sender', { claudeSessionId: S, backendSessionId: S, mode: 'chat', backend: 'claude', name: 'Sender', _isStreaming: false });
+  R.session._isStreaming = false; R.setAnswer(async () => ({ ok: true, phase: 'written', elapsedMs: 12 }));
+  R.deliver.registerOwedWake('test', { render: () => ({ text: 'a made-up wake', kind: 'peer', fromName: 'Tester' }) });
+  const told = () => R.deliver.stashEntries(S).filter((e) => /is not sent yet: the spend gate could not judge just now \(ledger-unwritten/.test(String(e.text))).length, settle = async () => { await turns(); for (let i = 0; i < 4; i++) await R.advance(0); await turns(); };
+  H.useUp(); if (failing) H.refuse('ENOSPC');
+  R.deliver.parkOwedWake(R.cid, { producer: 'test', key: 'k', retryInMs: 1000, sender: S, reason: 'paced', meta: { name: 'Made-up worker' } });
+  await R.advance(2000); await turns();
+  const first = { asked: R.authorized.length, told: told(), posts: R.posts.length };
+  let again = null;
+  if (failing) { H.land(); H.useUp(); H.refuse('ENOSPC'); await settle(); again = { asked: R.authorized.length, told: told(), posts: R.posts.length }; }
+  H.land(); await settle();
+  return { first, again, asked: R.authorized.length, told: told(), posts: R.posts.length, left: R.deliver.retryCount(R.cid) };
+}
+{ const r = await senderTold(CD, false), f = await senderTold(CD, true);
+  ok(!!(r.first.asked === 1 && r.first.posts === 0 && r.asked === 2 && r.posts === 1 && r.told === 0 && r.left === 0), 'an owed wake held for a write a few milliseconds away: asked again at its landing and sent — its sender is told nothing', JSON.stringify(r));
+  ok(!!(f.first.asked === 1 && f.first.told === 1 && f.again.asked === 2 && f.again.posts === 0 && f.again.told === 1 && f.posts === 1 && f.told === 1 && f.left === 0), 'that write FAILED: the sender is told the wake waits — ONCE, however many landings ask the same wake again', JSON.stringify(f));
+  const RED = copyOf('src/server/conversation-deliver.js', "if (e.unwrittenTold || !require('./spend-guard.js').ledgerWaitsLong()) return false; e.unwrittenTold = at; return true; };", 'return true; };', 'the sender told at every refusal');
+  ok(!!(!RED.err), 'RED CONTROL built: the sender told at every refusal', RED.err);
+  if (!RED.err) { const x = await senderTold(RED, false), y = await senderTold(RED, true); ok(!!(x.told === 1 && y.told > 1), 'RED: told at every refusal — a word for a wait already over, and one more at each landing and at each write that failed', JSON.stringify({ healthy: x.told, failing: y.told })); } }
+/** the same wake, marked while its write was on its way: that write FAILS a moment later, or HANGS past the guard's look → how often its sender was
+ *  told at the mark, then (a second failure behind the first tells nobody again), and at the end */
+async function toldLater(Deliver, how) {
+  const timers = [], H = ledgerHold(path.join(scratchDir('shl-ledger'), 'l' + (++ledgers)), { deps: { schedule: (fn, ms) => { timers.push({ fn, ms }); return fn; } } }), R = rig('p13u-' + ledgers, { Deliver, auth: (q) => H.guard.authorize({ ...q, identity: ACCT }) }), S = 'ffffffff-0000-4000-8000-0000000000f2';
+  R.sessions.set('w-sender', { claudeSessionId: S, backendSessionId: S, mode: 'chat', backend: 'claude', name: 'Sender', _isStreaming: false });
+  R.session._isStreaming = false; R.setAnswer(async () => ({ ok: true, phase: 'written', elapsedMs: 12 }));
+  R.deliver.registerOwedWake('test', { render: () => ({ text: 'a made-up wake', kind: 'peer', fromName: 'Tester' }) });
+  const told = () => R.deliver.stashEntries(S).filter((e) => /is not sent yet: the spend gate could not judge just now \(ledger-unwritten/.test(String(e.text))).length;
+  H.useUp(); R.deliver.parkOwedWake(R.cid, { producer: 'test', key: 'k', retryInMs: 1000, sender: S, reason: 'paced', meta: { name: 'Made-up worker' } });
+  await R.advance(2000); await turns(); const atMark = told();
+  if (how === 'fails') { H.refuse('ENOSPC'); await turns(); H.guard.flush(); } else { const look = timers.find((t) => t.ms === SG.UNWRITTEN_LOOK_MS); if (look) look.fn(); }
+  await turns(); const then = told();
+  H.land(); await turns(); for (let i = 0; i < 4; i++) await R.advance(0); await turns();
+  return { atMark, then, end: told(), posts: R.posts.length, left: R.deliver.retryCount(R.cid) };
+}
+{ const f = await toldLater(CD, 'fails'), h = await toldLater(CD, 'hangs'), once = (r) => r.atMark === 0 && r.then === 1 && r.end === 1 && r.posts === 1 && r.left === 0;
+  ok(!!(once(f) && once(h)), 'the write fails a moment AFTER the wake was marked, or hangs: its sender is told then, once, and the wake goes at the landing', JSON.stringify({ fails: f, hangs: h }));
+  const RED = copyOf('src/server/conversation-deliver.js', '.onLedgerStuck(ledgerStuck);', '.onLedgerStuck(() => { });', 'a failure behind the mark that tells nobody');
+  ok(!!(!RED.err), 'RED CONTROL built: a failure behind the mark that tells nobody', RED.err);
+  if (!RED.err) { const x = await toldLater(RED, 'fails'); ok(!!(x.then === 0 && x.end === 0), 'RED: only what had failed before the mark is told — the sender believes the wake went while the disk stays full', JSON.stringify(x)); } }
+/** the hub's stop while a delivery waits in the park (its place in the ceiling taken at its first try), and while its next try is on the wire */
+async function stopOpen(Deliver, wire) {
+  const R = rig('p13s-' + (++ledgers), { Deliver }); let go = null;
+  await NOTIFY(R);
+  if (wire) { R.setAnswer(() => new Promise((res) => { go = res; })); R.advance(4 * 60_000).catch(() => { }); await waitFor(() => go, 'the next try is on the wire'); }
+  const open = () => R.authorized.length - R.releases.length - R.ledger.length, before = open();
+  R.deliver.closeRetries(); const atStop = open();
+  if (wire) { go({ ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5003 }); await waitFor(() => R.deliver.retryCount(R.cid) === 1 && !(R.deliver.retryPeek(R.cid)[0] || {}).inflight, 'the try came back'); await turns(); }
+  return { before, atStop, after: open(), parked: R.deliver.retryCount(R.cid) };
+}
+{ const r = await stopOpen(CD, false), w = await stopOpen(CD, true);
+  ok(!!(r.before === 1 && r.atStop === 0 && r.parked === 1), 'the hub stops: a delivery that waits in the park gives its place in the ceiling back (it has not run; the next start asks for it again) and stays parked', JSON.stringify(r));
+  ok(!!(w.before === 1 && w.atStop === 1 && w.after === 0 && w.parked === 1), 'a try on the wire at the stop keeps its place (it may run) until it comes back with nothing sent', JSON.stringify(w));
+  const R1 = copyOf('src/server/conversation-deliver.js', "    releaseParkedHolds();\n    // line 494's follow", "    // line 494's follow", 'a stop that keeps every place'), R2 = copyOf('src/server/conversation-deliver.js', ' if (retryClosed) releaseParkedHolds(); }', ' }', 'a try back after the stop keeps its place');
+  ok(!!(!R1.err && !R2.err), 'RED CONTROLS built: the places kept at the stop', R1.err || R2.err);
+  if (!R1.err && !R2.err) { const x = await stopOpen(R1, false), y = await stopOpen(R2, true); ok(!!(x.atStop === 1 && y.after === 1), 'RED: kept, each is counted by the next start as a turn left open, and counted again when it runs', JSON.stringify({ parked: x, wire: y })); } }
+/** a dispatch whose compaction is asked while every booked turn is used: `before` = what it did while the write was on its way, `end` = how that
+ *  write ends, `briefs` = how many compactions had been typed when each brief was posted */
+async function compactHeld(Mod, end = (H) => H.land()) {
+  const briefs = []; let W = null;
+  const H = newLedger(); W = dispatchWorld(Mod, { auth: (q) => H.guard.authorize({ ...q, identity: ACCT }), sendGate: () => { briefs.push(W.typed.length); } });
+  H.useUp(); const p = BRIEF(W); await turns();
+  const before = { asked: W.asked.length, typed: W.typed.length, posts: W.posts.length };
+  end(H); const r = await alive(p); await turns();
+  return { H, W, r, before, briefs, owed: [...W.D._owedCompactions.values()].map((o) => o.why) };
+}
+{ const r = await compactHeld(WD), W = r.W;
+  ok(!!(Object.values(r.before).every((n) => n === 0) && r.r.ok === true && W.asked.join() === 'peer-compact' && W.typed.join() === '/compact' && r.briefs.join() === '1' && r.owed.length === 0), 'the compaction a dispatch asks: held for the ledger\'s write it waits BEFORE it reads a fact of the worker or posts its brief; the landing lets it go — the worker compacted, then briefed, nothing owed', JSON.stringify({ before: r.before, asked: W.asked, typed: W.typed, briefs: r.briefs, owed: r.owed }));
+  W.close();
+  const RED = copyOf('src/server/worker-dispatch.js', "    if (compactFirst === true) await require('./spend-guard.js').whenLedgerHasRoom();\n", '', 'the dispatch that waits for no landing');
+  ok(!!(!RED.err), 'RED CONTROL built: the dispatch that waits for no landing', RED.err);
+  if (!RED.err) { const x = await compactHeld(RED, () => { }); ok(!!(x.before.posts === 1 && x.briefs.join() === '0' && x.owed.join() === UNWRITTEN), 'RED: the brief is posted first and the compaction owed behind it, for a write a few milliseconds away', JSON.stringify({ before: x.before, briefs: x.briefs, owed: x.owed })); x.W.close(); } }
+/** …and that write FAILS: the wait ends at once and the owed road stands, as at every hold — asked once by the later landing */
+async function compactOwed(Mod) { const r = await compactHeld(Mod, (H) => H.refuse('ENOSPC')), owed = { why: r.owed.join(), typed: r.W.typed.length, asked: r.W.asked.length, posts: r.W.posts.length }; r.H.land(); await turns(); return { ...r, owed }; }
+{ const { W, owed } = await compactOwed(WD);
+  await waitFor(() => settledN(W) >= 1, 'the owed compaction settled at the landing');
+  ok(!!(owed.why === UNWRITTEN && owed.typed === 0 && owed.posts === 1 && W.posts.length === 1 && W.asked.length === 2 && W.typed.join() === '/compact' && W.wakes.length === 1), '…that write FAILS: its brief is posted, the compaction is owed; the later landing asks it ONCE, then the worker is woken', JSON.stringify({ owed, asked: W.asked, typed: W.typed, wakes: W.wakes.length }));
+  W.close();
+  const RED = copyOf('src/server/worker-dispatch.js', 'const owedHere = spend !== true && spend && spend.held && compactFirst === true;', 'const owedHere = false;', 'the dispatch keeping no owed record, for the ledger\'s write');
+  ok(!!(!RED.err), 'RED CONTROL built: the dispatch keeping no owed record', RED.err);
+  if (!RED.err) { const x = await compactOwed(RED); await turns(); ok(!!(x.W.typed.length === 0 && x.W.asked.length === 1), 'RED: with no owed record the landing asks nothing — the compaction is lost', JSON.stringify({ typed: x.W.typed, asked: x.W.asked })); x.W.close(); } }
+
+console.log('§14 (B-574d, 主开发 r16352) A FRAME THAT WENT AND GOT NO VERDICT KEEPS ITS ONE UNIT: one condition names such a frame, and it decides the unit');
+/** one delivery of a paying turn over a REAL guard, its post ended as `post` says (`far`: on the machine that runs the conversation) → the units
+ *  counted on the paying account, the places still open, whether the answer is one the condition names, and whether the floor and the turn were stamped.
+ *  `park` = the same post as a try of the retry park: a wake the pace held, sent up the ladder `park` times over its own clock */
+async function unitOf(Deliver, post, far = false, park = 0) {
+  const H = newLedger(), dir = path.join(scratchDir('shl-unit'), 'u' + ledgers), cid = 'c0ffee14-0000-4000-8000-00000000' + String(ledgers).padStart(4, '0'); fs.mkdirSync(dir, { recursive: true });
+  const session = { claudeSessionId: cid, backendSessionId: cid, mode: 'chat', backend: 'claude', name: 'Owner', _isStreaming: false };
+  const logs = [], spellOpen = spellWatch(logs);   // its deliverer's words, read for a stamp spell
+  let now = 1_700_000_000_000, tries = 0; const due = [], retryClock = { now: () => now, setTimeout: (fn, ms) => { const t = { at: now + Math.max(0, ms), fn }; due.push(t); return t; }, clearTimeout: (t) => { const i = due.indexOf(t); if (i >= 0) due.splice(i, 1); } };
+  const D = Deliver.create({ dataDir: dir, retryClock, activeSessions: new Map(far ? [] : [['w1', session]]), serverSetting: () => undefined, log: (...a) => logs.push(a.join(' ')), emitPeerCard: () => { },
+    getHosts: () => ({ held: () => false, get: (hid) => ({ id: hid, name: 'Made-up machine' }), deviceBounded: async () => ({ peerPost: (...a) => { tries++; return post(...a); } }) }), getConvIndex: () => ({ ownerHost: () => (far ? 'host-made-up' : null) }),
+    peerMsg: { findPeer: () => (far ? null : { pid: process.pid, name: 'Owner', socketPath: 'a-made-up.sock' }), postToPeer: post, postChannelEvent: async () => ({ ok: false }) },
+    authorizeSpend: (q) => H.guard.authorize({ ...q, identity: ACCT }), noteSpend: (r) => H.guard.note(r), releaseSpend: (r) => H.guard.release(r) });
+  let r = null;
+  if (park) {
+    D.registerOwedWake('test', { render: () => ({ text: 'a made-up wake', kind: 'peer', fromName: 'Tester' }) });
+    D.parkOwedWake(cid, { producer: 'test', key: 'k', retryInMs: 1000, sender: 'ffffffff-0000-4000-8000-0000000000f3', reason: 'paced', meta: { name: 'Made-up worker' } });
+    for (let i = 0; i < 40 && tries < park; i++) { due.sort((a, b) => a.at - b.at); const t = due.shift(); if (!t) break; now = Math.max(now, t.at); await t.fn(); await sweepLanding(D, path.join(dir, 'msg-retry.json'), spellOpen, { what: '§14\'s clock' }); await turns(); }
+  } else r = await D.deliverToConversation(cid, 'made-up words', { fromName: 'Made-up sender', kind: 'notification', spendReason: 'job-notification' });
+  const s = H.guard.snapshot();
+  try { D.closeRetries(); } catch { }
+  return { units: (s.budget.identities[ACCT.key] || []).length, open: s.holdsOpen, marked: DWP.sentUnanswered(r), stamped: Number.isFinite(D.sincePost(cid)) || !!session._machineInputAt, answer: r ? r.reason || 'delivered' : null, tries, parked: D.retryCount(cid) };
+}
+const DWP = require(path.join(REPO, 'src/delivery-wake.js'));
+const lost = (message, code) => async () => { throw Object.assign(new Error(message), code ? { code } : {}); };
+const ENDS = [   // [what happened to the frame, its post, on another machine, a turn may have run]
+  ['its write timed out behind the connect', async () => ({ ok: false, reason: 'timeout', phase: 'write', transient: true, elapsedMs: 5250 }), false, true],
+  ['the other machine\'s answer never came', lost('peer-post timeout'), true, true],
+  ['the link to that machine was lost behind the frame', lost('device link lost', 'link_lost'), true, true],
+  ['it never connected', async () => ({ ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5003 }), false, false],
+  ['its write failed by its own error', async () => ({ ok: false, reason: 'EPIPE', phase: 'write', code: 'EPIPE', elapsedMs: 4 }), false, false],
+  ['that machine answered no', async () => ({ ok: false, reason: 'refused there' }), true, false],
+  ['that machine\'s agent cannot take it', lost('peer-post is not supported by this agent'), true, false],
+];
+{ const got = []; for (const [what, post, far, may] of ENDS) got.push({ what, may, ...(await unitOf(CD, post, far)) });
+  const may = got.filter((g) => g.may), not = got.filter((g) => !g.may);
+  ok(!!(may.length === 3 && may.every((g) => g.units === 1 && g.open === 0 && g.marked && !g.stamped)), 'the write timed out here, or the other machine\'s answer was lost: ONE unit is counted on the paying account and no place stays open — the unit alone, never the floor\'s stamp nor the machine\'s turn', JSON.stringify(may));
+  ok(!!(not.length === 4 && not.every((g) => g.units === 0 && g.open === 0 && !g.marked && !g.stamped)), 'never connected, failed by its own error, refused by an answer, or a machine that cannot take it: the unit is given back, as before', JSON.stringify(not));
+  ok(!!(got.every((g) => (g.units === 1) === g.marked)), 'ONE condition: what `sentUnanswered` names is counted «may have run», and nothing else', JSON.stringify(got.map((g) => [g.what, g.units, g.marked])));
+  const RED = copyOf('src/server/conversation-deliver.js', 'const missed = (a) => { if (charged && opts.parkTry !== true && sentUnanswered(a)) {', 'const missed = (a) => { if (false) {', 'every miss given back (the release)');
+  ok(!!(!RED.err), 'RED CONTROL built: every miss given back (the release)', RED.err);
+  if (!RED.err) { const x = []; for (const [, post, far] of ENDS.slice(0, 3)) x.push(await unitOf(RED, post, far)); ok(!!(x.every((g) => g.units === 0 && g.marked)), 'RED: each of the three is named by the condition and counted by nobody — a storage or a link that slow lets turns run beside the ceiling', JSON.stringify(x)); }
+  // THE PARK KEEPS ITS MONEY: a wake the pace held, for a conversation on another machine, goes up the same ladder try after try
+  const LOST = lost('peer-post timeout'), p = await unitOf(CD, LOST, true, 3);
+  ok(!!(p.tries === 3 && p.parked === 1 && p.units === 0 && p.open === 0), 'a parked wake whose three tries went to the other machine and were never answered: nothing is counted and no place stays open — the park\'s money is as it was, a unit when a try lands', JSON.stringify(p));
+  const RED2 = copyOf('src/server/conversation-deliver.js', 'if (charged && opts.parkTry !== true && sentUnanswered(a)) {', 'if (charged && sentUnanswered(a)) {', 'a unit for every try of the park');
+  ok(!!(!RED2.err), 'RED CONTROL built: a unit for every try of the park', RED2.err);
+  if (!RED2.err) { const x = await unitOf(RED2, LOST, true, 3); ok(!!(x.tries === 3 && x.units === 3), 'RED: one wake counts a unit at each of its tries — a machine that answers nobody uses up the account\'s hour alone', JSON.stringify(x)); } }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed${unformedTail()})` : `\nALL PASS (${pass}${unformedTail()})`);   // r10947
 process.exit(fail ? 1 : 0);

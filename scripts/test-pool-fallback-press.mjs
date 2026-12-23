@@ -7,15 +7,18 @@
 //     item's count drawn again at once; its own page request still passes);
 //   «Move back» — F3b's press for ONE conversation (a bearer refused; one not on the pool's fallback refused by name; a move back
 //     queued offers no second press);
-//   THE PUSH — the strip's facts told through the session list's ONE notify point, debounced, only on a change.
+//   THE PUSH — the strip's facts told through the session list's ONE notify point, debounced, only on a change;
+//   THE SPEND LEDGER's WRITE (B-574d, 主开发 r15568 (1)) — a press held only for it is asked again by its landing, never lost without a word.
 // Each red copy is LOADED and RUN. Split from test-pool-fallback (r4199 (7)): these scenes have their own row and reading.
 import './scratch.mjs';
+import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { ledgerHold } from './lib/ledger-hold.mjs';
 
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const require = createRequire(import.meta.url);
@@ -56,7 +59,7 @@ console.log('— the conversation\'s own press: its fact, its two doors, the pus
   const nowS = () => Math.floor(Date.now() / 1000);
   const cacheOf = (u5) => JSON.stringify({ fetchedAt: Date.now() - 60e3, source: 'on-demand', fiveHour: { utilization: u5, resetsAt: nowS() + 7200 }, sevenDay: { utilization: 0.4, resetsAt: nowS() + 3 * 86400 } });
   const EMPTY_MANAGED = path.join(scratchDir('pool-fallback-press-managed-none'), 'none');   // the machine's managed Claude settings folder, stood in EMPTY (never the test machine's own)
-  const world = ({ engM = null, cross = null, aHealthy = false, bHealthy = false, pools = 1, managedDir = EMPTY_MANAGED, landingMs = 90e3, fb = null } = {}) => {
+  const world = ({ engM = null, cross = null, aHealthy = false, bHealthy = false, pools = 1, managedDir = EMPTY_MANAGED, landingMs = 90e3, fb = null, road = null } = {}) => {
     const dir = scratchDir('pool-fallback-press-eng'), root = fs.mkdtempSync(path.join(dir, 'w-')), dataDir = path.join(root, 'data');
     const wam = wireAm(AccountManager, dataDir);
     wam.setProviderRows(() => MP.rosterRowsOf(store.thirdParty(), { usable: (p) => vault.state() === 'unlocked' && store.hasKey(p.id) }));
@@ -94,7 +97,7 @@ console.log('— the conversation\'s own press: its fact, its two doors, the pus
       getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
       getAutoResume: () => ({ armIfEnabled() { }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, fireNow() { sent.push({ type: 'FIRE' }); } }),
       getQuotaProbe: () => null, getSessionMetaStore: () => metaStore, getUserTodos: () => todos, managedClaudeDir: managedDir, vaultState: () => vault.state(), fallbackLandingMs: landingMs,
-      onSessionListChange: () => { lists.n++; },
+      onSessionListChange: () => { lists.n++; }, ...(road ? { getRestartRoad: () => road, restartExitWaitMs: 300, restartSettleMs: 0 } : {}),
     });
     eng.usageEstimator.burnFor = () => ({});
     eng.usageEstimator.predictVerdict = () => ({ state: 'on', n: 99 });
@@ -286,6 +289,62 @@ console.log('— the conversation\'s own press: its fact, its two doors, the pus
     ok(px.n1 === 0 && px.sig1 === 'undefined', 'CONTROL (loaded, run, r4199 (8)): an engine copy whose pass tells no fact asks the session list\'s notify point NOTHING after its debounce (the count the green leg reads) — the pages stay on the old strip ⇒ the push leg goes RED', px);
     const py = await pushScene(M.load('src/server/usage-pool-engine.js', anchored(ENG, '  if (_fbQueue.has(sid) || _fbInFlight.has(sid)) return null;', '', 'the fact that forgets a queued move'), 'engine-no-queued-check'), false);
     ok(!!(py.f0 && py.f0.can), 'CONTROL (loaded, run): an engine copy without the on-its-way check offers «Move to» again for the conversation already queued ⇒ the leg goes RED', py.f0);
+  }
+
+  // (B-574d, 主开发 r15568 (1)) A PRESS HELD ONLY FOR THE SPEND LEDGER's OWN WRITE: every turn the ledger on disk has room for is used, the
+  // write that books more is kept back; the press («Move to» or «Move back», its restart by a page or by the hub) is made by that
+  // write's LANDING, once — or, the write refused by the disk, its conversation says that nothing moved. Never lost without a word
+  {
+    const RL = require(path.join(REPO, 'src/server/resume-line.js')), SG = require(path.join(REPO, 'src/server/spend-guard.js'));
+    const SAID = (to) => `Could not move to ${to}: VibeSpace could not save its record of turns nobody typed — nothing moved; press again in a moment`;
+    const STOPPED = (to) => `Could not move to ${to}: VibeSpace was stopping — nothing moved; press again`;
+    const hubRoad = () => { const r = { ended: [], reopened: [], own: [], w: null }; r.end = async (t) => { r.ended.push(t.sessionId); r.w.sessions.delete(t.sessionId); return { ok: true }; }; r.reopen = async (item) => { r.reopened.push(item.sessionKey); r.own.push(item.own === true); return { ok: true }; };
+      r.line = RL.createResumeLine({ start: (e) => e.payload.run(e), maxStarts: 2, perAskerMax: 20, log: () => { } }); return r; };
+    let n = 0;
+    const pressHeld = async ({ engM = null, back = false, hub = false, none = false, end = (H) => H.land() } = {}) => {   // none: nothing is expected at the end — a few turns are given, no bound is waited out
+      const road = hub ? hubRoad() : null, sid = 'cw' + (++n), w = world({ ...(engM ? { engM } : {}), aHealthy: back, road }); if (road) road.w = w; else w.client();
+      const s = back ? onFbRec(w, sid, { fromModel: 'sonnet' }) : w.mk(sid), first = back ? { ...s._poolFallback } : null;
+      if (hub) s.clients = new Map();   // no page has it open
+      await w.pass();
+      const H = ledgerHold(fs.mkdtempSync(path.join(scratchDir('pool-fallback-press-ledger'), 'l-'))), G = w.eng.spendGuard, asked = [], bounds = [], wait = SG.whenLedgerLands;
+      G.authorize = (o) => { asked.push(o.reason); return H.guard.authorize(o); }; G.note = (o) => H.guard.note(o); G.release = (o) => H.guard.release(o);
+      SG.whenLedgerLands = (ms) => { bounds.push(ms); return wait(ms); };   // the longest each wait may take, as the engine names it
+      try {
+        const used = H.useUp(), gone = () => w.restarts().length + (road ? road.reopened.length : 0), said = (W = SAID) => w.cards.filter((c) => c.sid === sid && c.text === W(back ? 'Member A' : 'DeepSeek')).length;
+        const until = async (f, ms = 3000) => { for (let t = 0; t < ms && !f(); t += 25) await w.settle(); return f(); };
+        const p = w.mute(() => (back ? w.eng.fallbackMoveBack(w.P, [sid]) : w.eng.answerCrossProviderAsk(((fbItems(w)[0] || { action: {} }).action.askId), { answer: 'once', sid })));
+        await until(() => asked.length); await w.settle(); await w.settle();
+        const rec = s._poolFallback || null, before = { used, queued: p && p.queued, asked: asked.length, gone: gone(), ended: road ? road.ended.length : 0, said: said(), record: back ? eq(rec, first) : rec === null };
+        await end(H, { w, s, asked, until }); if (none) for (let i = 0; i < 5; i++) await w.settle(); else await until(() => gone() || said() || said(STOPPED)); await w.settle();
+        return { before, asked: asked.length, gone: gone(), own: road ? road.own : w.restarts().map((t) => t.own === true), ended: road ? road.ended.length : 0, said: said(), stopped: said(STOPPED), bounds, record: w.sessions.has(sid) && !gone() ? (back ? eq(s._poolFallback, first) : !s._poolFallback) : null };
+      } finally { SG.whenLedgerLands = wait; }
+    };
+    const heldStill = (b) => b.used > 0 && b.queued === 1 && b.asked === 1 && b.gone === 0 && b.ended === 0 && b.said === 0 && b.record;
+    for (const [what, o] of [['«Move to», a page open', {}], ['«Move to», no page: the hub\'s own restart', { hub: true }], ['«Move back», a page open', { back: true }], ['«Move back», no page', { back: true, hub: true }]]) {
+      const g = await pressHeld(o);
+      ok(heldStill(g.before) && g.asked === 2 && g.gone === 1 && eq(g.own, [true]) && g.ended === (o.hub ? 1 : 0) && g.said === 0, `(B-574d) ${what}: held for the spend ledger's own write, nothing is sent, ended or left half-moved; its landing asks ONCE more and the one move is made, still the person's own press (r15131)`, g);
+      const f = await pressHeld({ ...o, end: (H) => H.refuse('ENOSPC') });
+      ok(heldStill(f.before) && f.asked === 1 && f.gone === 0 && f.said === 1 && f.record, `(B-574d) ${what}: that write refused by the disk — nothing moved, the conversation says so once and holds the record it had`, f);
+    }
+    // (主开发 r16628) the hub's own stop ends that wait too: no write failed, and the conversation is not told that one did
+    const atStop = (engM = null) => pressHeld({ engM, end: (H) => { H.guard.endLandingWaits(); } }), st = await atStop();
+    const stX = await atStop(M.load('src/server/usage-pool-engine.js', anchored(ENG, '      const ends = SG.hubEnds();\n', '      const ends = false;\n', 'a stop read as a failed write'), 'engine-press-stop'));
+    ok(heldStill(st.before) && st.asked === 1 && st.gone === 0 && st.stopped === 1 && st.said === 0 && st.record, '(B-574d) the hub is told to stop while the press waits: nothing moved, the conversation says that VibeSpace was stopping — once, and no word of a write that failed', st);
+    ok(stX.stopped === 0 && stX.said === 1, 'CONTROL (loaded, run): an engine copy that does not look at the stop says that the record could not be saved ⇒ the leg goes RED', stX);
+    const twice = async (engM = null) => pressHeld({ engM, end: async (H, { w, asked, until }) => { await w.settle(); H.land(); H.useUp(); await until(() => asked.length === 2); await w.settle(); H.land(); } });
+    const b2 = await twice(), bx = await twice(M.load('src/server/usage-pool-engine.js', anchored(ENG, "{ q.landBy = landBy; if (e.own) ownPress(e.sid); }", '{ if (e.own) ownPress(e.sid); }', 'a bound anew at each try'), 'engine-press-bound-anew'));
+    ok(b2.asked === 3 && b2.gone === 1 && b2.bounds.length === 2 && b2.bounds[1] <= SG.LEDGER_WAIT_MS - 25, '(B-574d) the room of the landing used up before the press is judged again: it waits for the next one, under what is left of its ONE bound', b2);
+    ok(bx.bounds.length === 2 && bx.bounds[1] > SG.LEDGER_WAIT_MS - 25, 'CONTROL (loaded, run): an engine copy that gives each try a bound of its own waits the whole bound anew — a press could wait without end ⇒ the leg goes RED', bx.bounds);
+    const nobody = await pressHeld({ engM: M.load('src/server/usage-pool-engine.js', anchored(ENG, "{ q.landBy = landBy; if (e.own) ownPress(e.sid); }", '{ q.landBy = landBy; }', 'the press asked again as the pool\'s'), 'engine-press-not-own') });
+    ok(nobody.gone === 1 && eq(nobody.own, [false]), 'CONTROL (loaded, run): an engine copy whose landing forgets whose press it was: the restart reads as the pool\'s own, and an account saved before it would stand over the move ⇒ the legs go RED', nobody.own);
+    const left = await pressHeld({ none: true, end: async (H, { s }) => { s._accountId = 'sub-of-its-own'; H.land(); } });
+    const leftRefused = (engM = null) => pressHeld({ engM, none: true, end: async (H, { s }) => { s._accountId = 'sub-of-its-own'; H.refuse('ENOSPC'); } });
+    const leftR = await leftRefused(), leftX = await leftRefused(M.load('src/server/usage-pool-engine.js', anchored(ENG, '    if (!s || s._accountId !== e.poolId) return;   // it ended, or left the pool, while the press waited\n', '    if (!s) return;\n', 'a press said to a conversation that left'), 'engine-press-left'));
+    ok(left.before.asked === 1 && left.asked === 1 && left.gone === 0 && left.said === 0 && leftR.before.asked === 1 && leftR.asked === 1 && leftR.gone === 0 && leftR.said === 0, '(B-574d) the conversation left the pool while its press waited: the landing asks nothing, and neither it nor a write that fails says a word there', { left, leftR });
+    ok(leftX.said === 1, 'CONTROL (loaded, run): an engine copy that does not look tells a conversation that left the pool that nothing moved ⇒ the leg goes RED', leftX);
+    const LOST = M.load('src/server/usage-pool-engine.js', anchored(ENG, "  if (why !== 'ledger-unwritten' || e.by !== 'person') return;\n", '  return;\n', 'a press kept for no landing'), 'engine-press-lost');
+    const x1 = await pressHeld({ engM: LOST, none: true });
+    ok(x1.asked === 1 && x1.gone === 0 && x1.said === 0, 'CONTROL (loaded, run): an engine copy that keeps no press for the landing loses it without a word ⇒ the legs go RED', x1);
   }
 }
 

@@ -346,7 +346,52 @@ function unheldI18n(why, { conversation = '' } = {}) {
 /** PURE. "job-notification ×9, auto-resume ×3" — the top producers, most first. */
 function producersText(counts, { top = 3 } = {}) {
   const rows = Object.entries(counts || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, top);
-  return rows.map(([r, n]) => `${SPEND_REASONS[r] ? r : r === 'unknown' ? 'older builds (no reason recorded)' : r} ×${n}`).join(', ');
+  return rows.map(([r, n]) => `${SPEND_REASONS[r] ? r : r === 'unknown' ? 'older builds (no reason recorded)' : r === LEFT_OPEN ? 'open when VibeSpace last stopped (they may not have run)' : r} ×${n}`).join(', ');
+}
+
+// ── B-574d (主开发 r15564 / r15568): AFTER ANY LOSS THE LEDGER NEVER READS AS MORE ROOM THAN BEFORE ──────────────────────────────
+// A turn nobody typed starts before the ledger's write of it lands. So the LANDED ledger holds slots BOOKED AHEAD: `open.n` turns that
+// may start before the next write lands, and `open.holds`, the turns let go and not yet charged when it was made. A turn starts only
+// inside the booked slots (authorizeUnattendedSpend's last check); a clean stop writes them closed (0); a start that finds them open
+// counts every one as spent (`leftOpen`, on every account and the instance: which account they billed is not known), for its hour and its
+// day. A start books none: the first turn asked for does (spend-guard.js `booking`: never more than the smallest cap in force).
+/** HOW MANY turns one landed write books ahead. Large enough that an ordinary burst (one pass of notifications) never waits for the
+ *  disk — a write lands in milliseconds and the next is asked at half — and small beside the caps (30 an hour and 200 a day an account,
+ *  800 a day the instance): after a crash every account, and the instance, may show up to this many turns as spent that did not run. Too small only makes a refusal that is for now and is asked
+ *  again by the write's landing; the journal's count of that refusal ('ledger-unwritten') says if it is met in life, and then it is raised
+ *  by a reading */
+const LEDGER_SLOTS = 8;
+/** the producer's name of a turn counted because it was open at a stop that did not finish */
+const LEFT_OPEN = 'left-open';
+const LEFT_OPEN_ROWS = 100;   // a day of crashes: past this the two oldest rows become one (their counts summed, at the later instant) — never dropped
+const leftOpenOf = (s) => (s && Array.isArray(s.leftOpen) ? s.leftOpen.filter((x) => x && Number(x.at) > 0 && Number(x.n) > 0).map((x) => ({ at: Number(x.at), n: Math.floor(Number(x.n)) })) : []);
+function foldLeftOpen(rows) {
+  const l = [...rows].sort((a, b) => a.at - b.at);
+  while (l.length > LEFT_OPEN_ROWS) { const [a, b] = l.splice(0, 2); l.unshift({ at: b.at, n: a.n + b.n }); }
+  return l;
+}
+/** PURE. The open slots of a ledger as written: `n` booked and unanswered, `holds` = [{key, id}] let go and not charged (`id`: the hold's
+ *  own name, the same in the record of a producer that finishes its turn after a restart). null: none open (a clean stop, or a build
+ *  before the slots). A count that does not read is the whole booking, never none. */
+function openSlotsOf(raw) {
+  const o = raw && typeof raw === 'object' && raw.open && typeof raw.open === 'object' ? raw.open : null;
+  if (!o) return null;
+  const n = Number.isFinite(Number(o.n)) && Number(o.n) >= 0 ? Math.floor(Number(o.n)) : LEDGER_SLOTS;
+  const holds = (Array.isArray(o.holds) ? o.holds : []).filter((h) => h && h.key).map((h) => ({ key: String(h.key), ...(h.id ? { id: String(h.id) } : {}) }));
+  return n > 0 || holds.length ? { n, holds } : null;
+}
+/** PURE. Does a stamp of this ledger carry this hold's name (`hid`)? ONE HOLD IS ONE TURN: a producer that finishes, after a restart, the
+ *  turn a stop cut (a reset credit that went out, a pool's move that landed) tells it by the hold it was let go under, and the start
+ *  counted that hold already — or counts it after, when the ledger could not be read at once */
+const holdStamped = (state, id) => !!id && Object.values((state && state.identities) || {}).some((l) => Array.isArray(l) && l.some((t) => t && t.hid === String(id)));
+/** PURE. Count what a stop left open: each hold a stamp of its own account (by its name), the booked slots a `leftOpen` row — both at `now`
+ *  (they may have run up to the stop), so both leave with their window like any other. → a NEW budget */
+function countLeftOpen(state, open, now = Date.now()) {
+  const s = pruneBudget(state, now, LOAD_RETENTION);
+  if (!open) return s;
+  for (const h of open.holds || []) { const t = { at: now, reason: LEFT_OPEN, ...(h.id ? { hid: h.id } : {}) }; s.identities[h.key] = [...(s.identities[h.key] || []), t]; s.instance = [...s.instance, t]; }
+  if (open.n > 0) s.leftOpen = foldLeftOpen([...leftOpenOf(s), { at: now, n: open.n }]);
+  return s;
 }
 
 /** PURE. Drop everything older than a day; the hour window is a filter over the
@@ -369,7 +414,8 @@ function pruneBudget(state, now = Date.now(), limits = null) {
   // the ATTENDED tally (lane owner-press-attended): `{at, reason, key}` per press, a day, never a stamp any cap reads
   // (f) a paced press longer than a day keeps its rows: a folded row is pruned by its LAST continue, a press row by its end
   const attended = Array.isArray(s.attended) ? s.attended.filter((t) => Math.max(stampAt(t), Number(t && t.last) || 0, Number(t && t.ended) || 0) > cut).slice(-ATTENDED_KEEP) : [];
-  return { v: 1, identities, instance: keep(s.instance), notices, attended };
+  const leftOpen = foldLeftOpen(leftOpenOf(s).filter((x) => x.at > cut));   // B-574d: the slots a stop left open, a day like any stamp (no field while there are none)
+  return { v: 1, identities, instance: keep(s.instance), notices, attended, ...(leftOpen.length ? { leftOpen } : {}) };
 }
 
 /** PURE (B-ef83, 主开发's law 2026-11-19 19:20Z: A RESET NOTICE ONLY FOR A REAL LOSS). What a ledger COUNTS that a lost copy would
@@ -396,15 +442,29 @@ function countLost(counted, budget, now = Date.now()) {
 }
 
 /** PURE (B-3b0f). Two ledgers as one — the file's, read again, and the stamps made while it could not be read: every
- *  stamp of both is kept (the file's first, then the newer ones; never deduplicated — counting one twice is the safe side). */
+ *  stamp of both is kept (the file's first, then the newer ones). B-574d (主开发 r15568 (5)): ONE RESERVATION IS ONE TURN — a frame whose
+ *  stamp both ledgers hold (reserved in the file, carried here after another process took the lock) is counted once, by the stamp that says
+ *  more (carried or ended over waiting); the same for ONE HOLD (`hid`: counted as left open in the file, told here by its producer), by the
+ *  stamp that names the producer; a stamp with neither name is never taken for another's */
 function mergeBudget(a, b) {
   const x = a && typeof a === 'object' ? a : emptyBudget(), y = b && typeof b === 'object' ? b : emptyBudget();
   const list = (l) => (Array.isArray(l) ? l : []);
-  const identities = {};
-  for (const k of new Set([...Object.keys(x.identities || {}), ...Object.keys(y.identities || {})])) identities[k] = [...list((x.identities || {})[k]), ...list((y.identities || {})[k])];
+  const ridOf = (t) => (!t || typeof t !== 'object' ? null : t.rid ? `r|${t.rid}` : t.hid ? `h|${t.hid}` : null);
+  const saysLess = (t) => waitingStamp(t) || t.reason === LEFT_OPEN;
+  const onceOver = (lists) => {   // over ALL the lists handed: a frame reserved under one account and carried on another is still one turn
+    const best = new Map(), said = new Set();
+    for (const l of lists) for (const t of l) { const r = ridOf(t); if (r && (!best.has(r) || (saysLess(best.get(r)) && !saysLess(t)))) best.set(r, t); }
+    return (l) => l.filter((t) => { const r = ridOf(t); if (!r) return true; if (best.get(r) !== t || said.has(r)) return false; said.add(r); return true; });
+  };
+  const joined = {};
+  for (const k of new Set([...Object.keys(x.identities || {}), ...Object.keys(y.identities || {})])) joined[k] = [...list((x.identities || {})[k]), ...list((y.identities || {})[k])];
+  const onceI = onceOver(Object.values(joined)), identities = {};
+  for (const k of Object.keys(joined)) { const l = onceI(joined[k]); if (l.length) identities[k] = l; }
+  const inst = [...list(x.instance), ...list(y.instance)];
+  const leftOpen = foldLeftOpen([...leftOpenOf(x), ...leftOpenOf(y)]);
   const notices = { ...(x.notices || {}) };
   for (const [k, v] of Object.entries(y.notices || {})) notices[k] = Math.max(Number(notices[k]) || 0, Number(v) || 0);
-  return { v: 1, identities, instance: [...list(x.instance), ...list(y.instance)], notices, attended: [...list(x.attended), ...list(y.attended)] };
+  return { v: 1, identities, instance: onceOver([inst])(inst), notices, attended: [...list(x.attended), ...list(y.attended)], ...(leftOpen.length ? { leftOpen } : {}) };
 }
 
 /** PURE. What this identity (and the instance) has spent inside each window. */
@@ -421,16 +481,21 @@ function spendCounts(state, identityKey, now = Date.now()) {
   const instanceDay = since(inst, DAY_MS);
   const settledOldest = (list) => { const at = list.filter((t) => !waitingStamp(t)).map((t) => countAt(t, now)); return at.length ? Math.min(...at) : 0; };
   const promised = (list) => list.filter(waitingStamp).length;   // lane queued-is-not-woke: reserved, waiting behind running turns (B-0a33: one the hub gave up is not waiting)
+  // B-574d: the slots a stop left open — which account they billed is not known, so EVERY account counts them, and the instance once
+  const left = leftOpenOf(s), leftIn = (ms) => left.filter((x) => x.at > now - ms), sum = (l) => l.reduce((n, x) => n + x.n, 0);
+  const leftHour = leftIn(HOUR_MS), leftDay = leftIn(DAY_MS), nHour = sum(leftHour), nDay = sum(leftDay);
+  const oldest = (list, l) => { const at = [settledOldest(list), ...l.map((x) => x.at)].filter((x) => x > 0); return at.length ? Math.min(...at) : 0; };
+  const byWhom = (list, n) => { const c = producerCounts(list); if (n > 0) c[LEFT_OPEN] = (c[LEFT_OPEN] || 0) + n; return c; };
   return {
-    hour: hour.length, day: day.length, instanceDay: instanceDay.length,
+    hour: hour.length + nHour, day: day.length + nDay, instanceDay: instanceDay.length + nDay,
     promisedHour: promised(hour), promisedDay: promised(day), promisedInstanceDay: promised(instanceDay),
     // when the window frees a slot again — the honest retryAfter, not a guess
     // B-0a33: a WAITING reservation frees its slot when its frame runs or is given back, never at a window's edge — no promise
-    hourOldest: settledOldest(hour),
-    dayOldest: settledOldest(day),
-    instanceOldest: settledOldest(instanceDay),
+    hourOldest: oldest(hour, leftHour),
+    dayOldest: oldest(day, leftDay),
+    instanceOldest: oldest(instanceDay, leftDay),
     // WHO spent each window (5b ③): the refusal and the 80 % notice name them
-    producers: { hour: producerCounts(hour), day: producerCounts(day), instanceDay: producerCounts(instanceDay) },
+    producers: { hour: byWhom(hour, nHour), day: byWhom(day, nDay), instanceDay: byWhom(instanceDay, nDay) },
   };
 }
 
@@ -823,6 +888,10 @@ function authorizeUnattendedSpend({
   if (counts.day + inFlight.identity + n > L.perIdentityDay) return no('day-cap', (w) => `${w.name} has ${spentWord(counts.promisedDay)} ${counts.day}${flight(inFlight.identity)} unattended turns today${promisedTail(counts.promisedDay)} (cap ${L.perIdentityDay})${asks(n)}`, counts.dayOldest ? counts.dayOldest + DAY_MS : 0, counts.producers.day);
   if (L.perInstanceDay === 0) return no('instance-cap', capUnset(L, 'perInstanceDay') ? unsetSaid('unattended turns for this instance', 'perInstanceDay') : `unattended turns for this instance are set to 0`, 0, null, capUnset(L, 'perInstanceDay') ? { capUnset: true } : null);
   if (counts.instanceDay + inFlight.instance + nAll > L.perInstanceDay) return no('instance-cap', `this instance has ${spentWord(counts.promisedInstanceDay)} ${counts.instanceDay}${flight(inFlight.instance)} unattended turns today${promisedTail(counts.promisedInstanceDay)} (cap ${L.perInstanceDay})${asks(nAll)}`, counts.instanceOldest ? counts.instanceOldest + DAY_MS : 0, counts.producers.instanceDay);
+  // B-574d (主开发 r15564 / r15568): A TURN IS COUNTED ON DISK BEFORE IT STARTS — the slots the LANDED ledger still holds (`ledger.free`:
+  // booked by its last write that landed, less every turn let go since). None left: this turn waits for the next write's landing. LAST: a
+  // cap, a wall, a hold keeps its own refusal; a person's press was answered above. Its words name the write's code, never a file
+  if (ledger && Number.isFinite(ledger.free) && ledger.free < nAll) return no('ledger-unwritten', `the record of unattended turns is not on disk yet${ledger.code ? ` (its last write failed: ${String(ledger.code).slice(0, 60)})` : ''} — a turn started now could be lost from the count, so none starts until it is written${asks(nAll)}`);
   return { ok: true, why: null, detail: null, retryAfter: 0, counts, inFlight, limits: L, reason, identity: identity || null };
 }
 
@@ -881,7 +950,7 @@ function authorizeUnattendedBatch({
  *  not consume budget). Returns the new state plus, when this spend crossed the
  *  notice threshold on some axis, ONE warn object — the 80% line the owner
  *  asked for, emitted at the crossing and never again inside that window. */
-function noteUnattendedSpend(state, { identity, at = Date.now(), limits = BUDGET_DEFAULTS, reason = null, rid = null, carried = false, drain = false, ended = false, behind = null, press = null } = {}) {
+function noteUnattendedSpend(state, { identity, at = Date.now(), limits = BUDGET_DEFAULTS, reason = null, rid = null, hid = null, carried = false, drain = false, ended = false, behind = null, press = null } = {}) {
   const L = { ...BUDGET_DEFAULTS, ...(limits || {}) };
   const key = identity && identity.key ? String(identity.key) : null;
   // A PRUNE NEVER FORGIVES (lane queued-is-not-woke round 4): it keeps what the LARGEST caps the settings accept could count —
@@ -922,11 +991,20 @@ function noteUnattendedSpend(state, { identity, at = Date.now(), limits = BUDGET
     if (pi >= 0) s.attended = [...s.attended.slice(0, pi), { ...s.attended[pi], last: at }, ...s.attended.slice(pi + 1)];
     return { state: s, warn: null };
   }
+  // B-574d: THE OUTCOME OF A TURN A STOP CUT (`hid`: the name of the hold it was let go under, held by no guard now): the start counted that
+  // hold as left open — that stamp IS this turn, and now it names its producer; never a second one
+  const holdId = hid && !ridKey ? String(hid) : null;
+  if (holdId && holdStamped(s, holdId)) {
+    const named = (list) => list.map((t) => (t && t.hid === holdId && t.reason === LEFT_OPEN ? { ...t, reason: reason && reason in SPEND_REASONS ? reason : null } : t));
+    for (const k of Object.keys(s.identities)) s.identities[k] = named(s.identities[k]);
+    s.instance = named(s.instance);
+    return { state: s, warn: null, settled: true };
+  }
   if (!key) return { state: s, warn: null };
   const cap = stampCap(LOAD_RETENTION);   // round 4: the retention, never the live caps (a lowered cap must not cut a stamp a raise needs)
   // the stamp names its producer (5b ②) — a SPEND_REASONS member or null
   const wb = ridKey && !carried && behind && behind.key ? { key: String(behind.key).slice(0, 200), name: String(behind.name || '').slice(0, 120) } : null;   // B-0a33 round 1: the conversation a reservation waits behind (the refusal names it)
-  const stamp = { at, reason: reason && reason in SPEND_REASONS ? reason : null, ...(ridKey ? { rid: ridKey } : {}), ...(ridKey && carried ? { conv: true } : {}), ...(wb ? { wb } : {}) };   // a carry whose reservation was never stamped: its ONE unit now, converted
+  const stamp = { at, reason: reason && reason in SPEND_REASONS ? reason : null, ...(ridKey ? { rid: ridKey } : {}), ...(holdId ? { hid: holdId } : {}), ...(ridKey && carried ? { conv: true } : {}), ...(wb ? { wb } : {}) };   // a carry whose reservation was never stamped: its ONE unit now, converted
   s.identities[key] = [...(s.identities[key] || []), stamp].slice(-cap);
   s.instance = [...(s.instance || []), stamp].slice(-cap);
   const c = spendCounts(s, key, at);
@@ -950,7 +1028,7 @@ function noteUnattendedSpend(state, { identity, at = Date.now(), limits = BUDGET
       break; // the tightest axis that crossed is the one worth saying
     }
   }
-  return { state: s, warn };
+  return { state: s, warn, stamped: true };   // B-574d: a NEW stamp (never a conversion, an end, a drain or a press) — the guard counts it against its booked slots
 }
 
 /** PURE. GIVE A RESERVATION BACK (lane queued-is-not-woke): the frame it was taken for was handed back or refused before
@@ -1072,6 +1150,7 @@ const REFUSAL_WORDS = Object.freeze({
   'ledger-lock-unwritable': Object.freeze(['VibeSpace held {producer} in «{conversation}»: it cannot write the lock of its record of turns nobody typed, so it starts none until it can — it asks again by itself.', 'VibeSpace held {producer}: it cannot write the lock of its record of turns nobody typed, so it starts none until it can — it asks again by itself.']),   // B-ef83 r1648
   'ledger-lock-unreadable': Object.freeze(['VibeSpace held {producer} in «{conversation}»: the lock of its record of turns nobody typed is there and cannot be read, so it starts none until it reads — it asks again by itself.', 'VibeSpace held {producer}: the lock of its record of turns nobody typed is there and cannot be read, so it starts none until it reads — it asks again by itself.']),   // r1801 (1)
   'ledger-unreadable': Object.freeze(['VibeSpace held {producer} in «{conversation}»: its record of turns nobody typed could not be read, so it counts none and starts none.', 'VibeSpace held {producer}: its record of turns nobody typed could not be read, so it counts none and starts none.']),   // B-3b0f
+  'ledger-unwritten': Object.freeze(['VibeSpace held {producer} in «{conversation}»: its record of turns nobody typed is not saved to disk yet, so it starts no more until it is — it tries that write again by itself.', 'VibeSpace held {producer}: its record of turns nobody typed is not saved to disk yet, so it starts no more until it is — it tries that write again by itself.']),   // B-574d: the ledger's own write has not landed
   'reading-unread': Object.freeze(["VibeSpace held {producer} in «{conversation}»: {account}'s usage reading cannot be told right now, so whether this turn would bill paid overage is unknown; it goes on by itself once the reading tells.", "VibeSpace held {producer}: {account}'s usage reading cannot be told right now, so whether this turn would bill paid overage is unknown; it goes on by itself once the reading tells."]),   // r3136 / r3285: the account's usage reading cannot be told (its For-you item carries the way out)
   'settings-unread': Object.freeze(['VibeSpace held {producer} in «{conversation}»: its settings could not be read, so the spending limits are not known and it starts none until they read again.', 'VibeSpace held {producer}: its settings could not be read, so the spending limits are not known and it starts none until they read again.']),   // B-225b
   'pool-waits': Object.freeze(["VibeSpace held {producer} in «{conversation}»: the account it is on bills, and its pool waits by its own setting rather than bill — only your own message sends it on.", "VibeSpace held {producer}: the account it is on bills, and its pool waits by its own setting rather than bill — only your own message sends it on."]),   // B-87fd (1), the pool's own setting (r5525 (2))
@@ -1099,6 +1178,7 @@ const LINE_WORDS = Object.freeze({
   spentBy: 'Spent by {producer}: {n}',
   more: 'And {n} more producers.',
   legacy: 'older builds (no reason recorded)',
+  leftOpen: 'turns left open when VibeSpace last stopped (they may not have run)',   // B-574d: a start that found booked slots counted them
 });
 const DOOR_WORDS = Object.freeze({
   spending: 'Turns you type, and the buttons you press that say «starts a turn», are never counted. Change the limits in Settings → Spending.',
@@ -1108,6 +1188,7 @@ const DOOR_WORDS = Object.freeze({
   waiting: 'Open the conversation they wait behind: they run when its turn ends, or when you stop that turn there. Raising the limits in Settings → Spending would let more turns run meanwhile.',   // B-0a33 round 1
   unset: 'A limit left empty refuses every turn nobody typed until it is set: set a number in Settings → Spending. Turns you type, and the buttons you press that say «starts a turn», are never counted.',   // B-0a33 (3)
   ledger: 'This is VibeSpace failing closed, not a limit: the hub could not read data/spend-budget.json. Turns nobody typed start again within a minute of the file reading again — repair it, or remove it to start the count over. The limits in Settings → Spending cannot help here.',   // B-3b0f
+  unwritten: 'This is VibeSpace failing closed, not a limit: the hub could not write data/spend-budget.json, so a turn started now could be lost from the count. Turns nobody typed start again by themselves once it is written — free space on the disk, or give the data folder back its write permission. Turns you type are not affected.',   // B-574d
   held: 'This is VibeSpace failing closed, not a limit: another VibeSpace process on this data folder holds data/spend-budget.lock. Turns nobody typed start again once that process ends — stop it, or remove the lock file if no other VibeSpace runs on this folder. The limits in Settings → Spending cannot help here.',   // B-ef83
   lock: 'This is VibeSpace failing closed, not a limit: the hub cannot write data/spend-budget.lock (the data folder refuses it), and no other process keeps the record. Turns nobody typed start again by themselves once the folder takes the lock — free space on it, or give it back its write permission. Turns you type are not affected.',   // B-ef83 r1648
   lockread: 'This is VibeSpace failing closed, not a limit: data/spend-budget.lock is there and the hub cannot read it, and the data folder refuses a new one — it may be another VibeSpace\'s. Turns nobody typed start again by themselves once it reads, or once it is removed and the folder takes a new one. Turns you type are not affected.',   // r1801 (1)
@@ -1137,11 +1218,11 @@ function spendRowOf(v) {
 function spendRowLink(v) { const row = spendRowOf(v); return row ? SL.settingLink(row) : ''; }
 /** PURE. The ceiling an 80 % warning is about. */
 function warnRowOf(warn) { return warn ? SPEND_ROW_KEYS[warn.scope === 'hour' ? 'perIdentityHour' : warn.scope === 'instance' ? 'perInstanceDay' : 'perIdentityDay'] : null; }
-const ROW_DOOR = Object.freeze({ 'hour-cap': 'spending', 'day-cap': 'spending', 'instance-cap': 'spending', 'switched-off': 'spending', 'switched-off-instance': 'spending', 'cap-unset': 'unset', 'cap-unset-instance': 'unset', 'overage-in-use': 'overage', 'identity-cannot-serve': 'usage', 'spend-control-reached': 'vendor', 'identity-unknown': 'wiring', 'ledger-unreadable': 'ledger', 'ledger-held-elsewhere': 'held', 'ledger-lock-unwritable': 'lock', 'ledger-lock-unreadable': 'lockread', 'settings-unread': 'settings', 'reading-unread': 'reading', 'pool-waits': 'pool', 'no-member': 'place', 'unknown-reason': 'wiring', other: 'wiring' });
+const ROW_DOOR = Object.freeze({ 'hour-cap': 'spending', 'day-cap': 'spending', 'instance-cap': 'spending', 'switched-off': 'spending', 'switched-off-instance': 'spending', 'cap-unset': 'unset', 'cap-unset-instance': 'unset', 'overage-in-use': 'overage', 'identity-cannot-serve': 'usage', 'spend-control-reached': 'vendor', 'identity-unknown': 'wiring', 'ledger-unreadable': 'ledger', 'ledger-unwritten': 'unwritten', 'ledger-held-elsewhere': 'held', 'ledger-lock-unwritable': 'lock', 'ledger-lock-unreadable': 'lockread', 'settings-unread': 'settings', 'reading-unread': 'reading', 'pool-waits': 'pool', 'no-member': 'place', 'unknown-reason': 'wiring', other: 'wiring' });
 const SPENT_ROWS = 6;
 const CAP_OF = Object.freeze({ 'hour-cap': ['perIdentityHour', 'hour'], 'day-cap': ['perIdentityDay', 'day'], 'instance-cap': ['perInstanceDay', 'instance'] });
 /** a producer as words: a declared reason says its `what` in the viewer's language; a legacy stamp says so */
-const producerWords = (r) => (SPEND_REASONS[r] ? { key: SPEND_REASONS[r].what } : r === 'unknown' ? { key: LINE_WORDS.legacy } : String(r || '?'));
+const producerWords = (r) => (SPEND_REASONS[r] ? { key: SPEND_REASONS[r].what } : r === 'unknown' ? { key: LINE_WORDS.legacy } : r === LEFT_OPEN ? { key: LINE_WORDS.leftOpen } : String(r || '?'));
 /** PURE. Which REFUSAL_WORDS row a refused verdict reads (a cap set to 0 is «switched off», never «used its 0 turns»). */
 function refusalRow(v) {
   const capOf = CAP_OF[v && v.why];
@@ -1172,7 +1253,7 @@ function refusalI18n(v, { sessionName = null, behind = null } = {}) {
   if (row === 'settings-unread') { /* B-225b: no count is said against limits that are not known */ }
   else if (row === 'pool-waits') { /* r5584 (s2): the pool's own setting, never a limit — no count is said */ }
   else if (row === 'no-member') { /* B-87fd (3) (A): a conversation with no account — no count is said, none was touched */ }
-  else if (row === 'ledger-unreadable' || row === 'ledger-held-elsewhere' || row === 'ledger-lock-unwritable' || row === 'ledger-lock-unreadable') { /* B-3b0f / B-ef83: no count can be said — the ledger they live in could not be read, or another process keeps it */ }
+  else if (row === 'ledger-unreadable' || row === 'ledger-held-elsewhere' || row === 'ledger-lock-unwritable' || row === 'ledger-lock-unreadable' || row === 'ledger-unwritten') { /* B-3b0f / B-ef83: no count can be said — the ledger they live in could not be read, or another process keeps it */ }
   else if (account && v.counts) detail.push({ key: LINE_WORDS.counts, params: { hour: c.hour || 0, hourCap: Number(L.perIdentityHour) || 0, day: c.day || 0, dayCap: Number(L.perIdentityDay) || 0, instance: c.instanceDay || 0, instanceCap: Number(L.perInstanceDay) || 0 } });
   else if (v.counts) detail.push({ key: LINE_WORDS.countsInstance, params: { instance: c.instanceDay || 0, instanceCap: Number(L.perInstanceDay) || 0 } });   // r3: identity-unknown kept «(instance 7/800)» only in English
   // r3: what the English line says as «(+N in flight)» — the holds a cap sums with the stamps (a cap reached by holds alone
@@ -1216,7 +1297,8 @@ function noticeText(warn, { journalWord = null } = {}) {   // B-ae8c unit 2b (�
  *  ledger's lock held by another process (or unwritable / unreadable), the ledger unread, the settings unread. Each hold lifts by its
  *  OWN event (spend-guard onGateFree); a turn refused ONLY for one of these is owed to that lift — asked ONCE when it comes. A cap,
  *  a switch, an overage or an identity refusal is never in this family. */
-const HELD_WHYS = Object.freeze(['ledger-lock-unwritable', 'ledger-lock-unreadable', 'ledger-held-elsewhere', 'ledger-unreadable', 'settings-unread']);
+// B-574d: + 'ledger-unwritten' — the ledger's own write has not landed; its lift is that landing
+const HELD_WHYS = Object.freeze(['ledger-lock-unwritable', 'ledger-lock-unreadable', 'ledger-held-elsewhere', 'ledger-unreadable', 'settings-unread', 'ledger-unwritten']);
 const isHeldWhy = (why) => HELD_WHYS.includes(String(why || ''));
 
 module.exports = {
@@ -1225,7 +1307,7 @@ module.exports = {
   SPEND_ROW_KEYS, DOOR_LINK_WORDS, spendRowOf, spendRowLink, warnRowOf,
   authorizeUnattendedBatch, // lane auto-resume-bulk: ONE authorization for N turns (the resume of every wall-stopped session)
   SPEND_REASONS, BUDGET_DEFAULTS, HOUR_MS, DAY_MS, MAX_STAMPS, CAP_MAX, stampCap, OVERAGE_STALE_MS,
-  LOAD_RETENTION, RESERVE_TTL_MS, RESERVE_CAP, RESERVATION_WAIT_MAX_MS,
+  LOAD_RETENTION, RESERVE_TTL_MS, RESERVE_CAP, RESERVATION_WAIT_MAX_MS, LEDGER_SLOTS, LEFT_OPEN, openSlotsOf, countLeftOpen, holdStamped,
   budgetLimits, capUnset, CAP_SETTING_KEYS, UNHELD_WORDS, unheldI18n, waitingOverCap, emptyBudget, pruneBudget, mergeBudget, countedOf, countLost, spendCounts, stampAt, countAt, waitingStamp, waitingRids, waitingBehind, stampReason, producerCounts, producersText, notePressRow, notePressEnd, pressesOf,
   pendingCounts, reservePending, releasePending, renewPending, expirePending,
   overageState, overageAllowed, overageText, spendControlState,

@@ -22,6 +22,11 @@
 //     comes back for fits it first, what does not fit rides the next prompt; a press on its way ends neither the looks nor a turn's end's care; looks that have stepped out are
 //     brought forward; only what a road passed by is come back for, never what a later answer holds; a conversation
 //     that runs and takes no post is looked at twelve times, not for ever. REDS: each rule cut
+//   ⑧ the join with the spend ledger (B-574d): a hand-over refused only because the gate cannot judge yet is asked again at that hold's lift —
+//     and what an answer holds is left to it there too, and come back for: the automatic one, a look for what was left, a look for a job's
+//     notice (also when that notice has gone by the lift), a start that answered after its bound (that answer lost, or confirmed before the
+//     lift; or a turn's end hands the word over at that very lift, or fails to). TWO LIFTS IN A ROW with the same words left: each look asks
+//     the gate as any other, and one lost answer gives ONE post, never one a lift. REDS: each half cut
 // Run: node scripts/test-handover-claimed-words.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -41,6 +46,7 @@ process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true 
 const SP = 'src/server/stash-handover.js', WP = 'src/server/delivery-wake.js';
 const DELIVER = require(path.join(REPO, 'src/server/conversation-deliver.js')), SH = require(path.join(REPO, SP)), DWO = require(path.join(REPO, WP));
 const RL = require(path.join(REPO, 'src/server/resume-line.js')), AR = require(path.join(REPO, 'src/agent-routes.js')), TC = require(path.join(REPO, 'src/turn-carry.js'));
+const SG = require(path.join(REPO, 'src/server/spend-guard.js'));   // the lift of a hold that refused (noteGateFree)
 const JM_MODEL = require(path.join(REPO, 'src/job-model.js')), { JobManager } = require(path.join(REPO, 'src/jobs.js'));
 const SWM = require(path.join(REPO, 'src/store-writer.js')), STAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(ROOT, 'stand'));
 const asModule = (rel, code) => { const abs = path.join(REPO, rel); const m = new Module(abs, null); m.filename = abs; m.paths = Module._nodeModulePaths(path.dirname(abs)); m._compile(code, abs); return m.exports; };
@@ -56,17 +62,17 @@ let seq = 0;
 const dirOf = (tag) => { const d = path.join(ROOT, `${tag}-${++seq}`); fs.mkdirSync(path.join(d, 'jobs'), { recursive: true }); return d; };
 
 /** ONE HUB PROCESS over `dir`: `S` / `W` = the hand-over view and the resume's start (the REAL ones, or a red copy); `c` = the clock two processes share */
-function hub(dir, { S = SH, W = DWO, J = JobManager, c = { now: Date.now() } } = {}) {
+function hub(dir, { S = SH, W = DWO, J = JobManager, c = { now: Date.now() }, bound = null } = {}) {   // `bound`: the resume line's bound of one start, ms
   c.timers = [];
   const writer = roomyDoors(SWM.create({ workerPath: STAND.path, log: { warn() { }, log() { }, error() { } } }), STAND);
-  const sessions = new Map(), inbox = new Set(), posts = [], units = [], logs = [], later = [], wakes = [], windowLines = [], gate = { refuse: false, misses: false, unsure: null, hold: null, held: false }, groups = { pending: 0 };
+  const sessions = new Map(), inbox = new Set(), posts = [], units = [], logs = [], later = [], wakes = [], windowLines = [], gate = { refuse: false, unjudged: false, misses: false, unsure: null, hold: null, held: false }, groups = { pending: 0 };
   const log = (...a) => logs.push(a.join(' '));
   const retryClock = { now: () => c.now, setTimeout: (fn, ms) => { const t = { at: c.now + ms, fn }; c.timers.push(t); return t; }, clearTimeout: (t) => { const i = c.timers.indexOf(t); if (i >= 0) c.timers.splice(i, 1); } };
   const deliver = DELIVER.create({
     dataDir: dir, activeSessions: sessions, serverSetting: () => undefined, retryClock, log, renderBatch: AR.renderMsgStash, writer,
     peerMsg: { findPeer: (cid) => (inbox.has(cid) ? { name: cid, socketPath: '/dev/null', pid: process.pid } : null), postToPeer: async (peer, text) => { if (gate.hold) { gate.held = true; await gate.hold; } if (gate.unsure) { posts.push(text); return { ok: false, reason: gate.unsure, phase: 'write', transient: true, elapsedMs: 5000 }; } if (gate.misses) return { ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5000 }; posts.push(text); return { ok: true, phase: 'written' }; }, postChannelEvent: async () => ({ ok: false }) },
     getHosts: () => null, getConvIndex: () => null, emitPeerCard: () => true,
-    authorizeSpend: ({ reason }) => { units.push(reason); return gate.refuse ? { ok: false, why: 'hour-cap', reason: 'the hour is spent', identity: { key: 'slot-1', name: 'Personal' }, limits: { perIdentityHour: 1 } } : { ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: { id: `h${units.length}` } }; },
+    authorizeSpend: ({ reason }) => { units.push(reason); if (gate.unjudged) return { ok: false, why: 'ledger-unwritten', reason: 'the record of turns nobody typed is not on disk yet', identity: { key: 'slot-1', name: 'Personal' } }; return gate.refuse ? { ok: false, why: 'hour-cap', reason: 'the hour is spent', identity: { key: 'slot-1', name: 'Personal' }, limits: { perIdentityHour: 1 } } : { ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: { id: `h${units.length}` } }; },
     noteSpend: () => { }, releaseSpend: () => { },
   });
   const jm = new J({ dataDir: path.join(dir, 'jobs'), writer, log, broadcast: () => { }, notifyUser: () => { } });
@@ -103,7 +109,7 @@ function hub(dir, { S = SH, W = DWO, J = JobManager, c = { now: Date.now() } } =
   H.strip = () => { const s = sessions.get(WID); const f = s ? view.summaryFor(s) : null; return s ? (f ? f.count : 0) : ((view.waitingAll()[CID] || {}).n || 0); };
   // the REAL resume line and start; the reopen is a stand-in session that comes up
   const orch = W.create({
-    resumeLine: RL.createResumeLine({ start: (e) => e.payload.run(e), log }), getStashHandover: () => view, now: () => c.now, log, sleep: () => Promise.resolve(),
+    resumeLine: RL.createResumeLine({ start: (e) => e.payload.run(e), log, ...(bound ? { startBoundMs: bound } : {}) }), getStashHandover: () => view, now: () => c.now, log, sleep: () => Promise.resolve(),
     seams: {
       keyOf: () => ({ sessionKey: 'claude:' + CID }), isArchived: () => false, rowOf: () => ({ headless: true, resumeContinues: 'goal' }), noteResumed: (sid, line) => { windowLines.push(line); },
       factsOf: async () => ({ goal: 'none', timerMark: null, queue: 0, mode: 'chat', cwd: '/w', hostId: null, kept: true, stopReason: 'dead-socket-at-boot', stoppedAt: c.now - MIN, endedBy: null, accountId: null }),
@@ -301,7 +307,7 @@ await run('④ refused by name', async () => {
       return { n, posts: H.posts.length, units: H.units.join() };
     } finally { H.deliver.closeRetries(); H.kill(); TC._newProcess(); }
   };
-  const x = await go(SH), red = await go(copyOf(SP, [["if (why !== 'handed') leftTo.delete(cid); ", '']], 'a refused word stays asked for'));
+  const x = await go(SH), red = await go(copyOf(SP, [[" if (why !== 'handed' && why !== 'held') leftTo.delete(cid);", '']], 'a refused word stays asked for'));
   ok(x.n === 1 && x.posts === 0 && x.units === 'stash-reachable', 'refused by the spend gate: a later look asks nothing for it (it rides the next prompt)', x);
   ok(red.posts === 1, 'RED CONTROL (what was refused stays asked for): a later look posts it, one more unit', red);
 });
@@ -354,13 +360,15 @@ await run('⑥ the last door', async () => {
       return { reopens: H.reopens, posts: H.posts.length, units: H.units.length, wakes: H.wakes.map((w) => `${w.outcome}/${w.code}`).join(), refused: H.windowLines.filter((l) => l && l.refused).length, window: H.windowLines.map((l) => l && l.key).join(), log: ((H.jm.jobs.get('jb-late').notifyLog || []).filter((l) => l.lane === 'wake').pop() || {}).reason, ...await (async () => { lost(live); for (let i = 0; i < 3; i++) { H.c.now += MIN; await H.looks(); } return { later: times(H.posts, 'WORD-LATE'), all: H.units.join() }; })() };
     } finally { H.deliver.closeRetries(); H.kill(); TC._newProcess(); }
   };
-  const x = await go(), said = await go({ W: copyOf(WP, [["    if (ho && ho.claimed) return { ok: true, outcome: 'running', code: 'claimed',", "    if (false) return { ok: true, outcome: 'running', code: 'claimed',"]], 'the last door says a failure') }), twice = await go({ S: TAKES_ALL });
-  const RESUMED = 'resumed its ended owner to deliver this', oldLog = await go({ J: copyOf('src/jobs.js', [["resumed = delivered || (extra.outcome === 'running' && extra.code === 'claimed');", 'resumed = delivered;']], 'the job log says it was not resumed').JobManager });
+  const x = await go(), said = await go({ W: copyOf(WP, [["    if (ho && ho.code === 'in_flight') return { ok: true, outcome: 'running', code: 'claimed',", "    if (false) return { ok: true, outcome: 'running', code: 'claimed',"]], 'the last door says a failure') }), twice = await go({ S: TAKES_ALL });
+  const RESUMED = 'resumed its ended owner to deliver this', oldLog = await go({ J: copyOf('src/jobs.js', [["resumed = delivered || (extra.outcome === 'running' && (extra.code === 'claimed' || extra.code === 'nothing_waiting'));", 'resumed = delivered;']], 'the job log says it was not resumed').JobManager });
+  const goneLog = await go({ gone: true, J: copyOf('src/jobs.js', [[" || extra.code === 'nothing_waiting'", '']], 'the job log of a wake whose words are gone').JobManager });
   const ends = await go({ S: copyOf(SP, [['        if (since.claimed) comeBack(cid, since.passed);', '        ']], 'the last door ends for good') });
   ok(x.reopens === 1 && x.posts === 0 && x.units === 0 && x.wakes === 'running/claimed' && x.refused === 0, 'the resumed session\'s own answer carries what waited: nothing is posted, no unit, no failure said', x);
   ok(x.log === RESUMED && /was not resumed/.test(String(oldLog.log)), 'the log of a job on that wake says it was resumed; RED CONTROL (the log\'s rule before the two readers): «was not resumed», of a conversation that runs', { log: x.log, old: oldLog.log });
-  const SEEN = 'Resumed {when} to deliver: {what}', empty = await go({ gone: true }), mute = copyOf(WP, [["    if (ho && (ho.code === 'nothing_waiting' || ho.claimed)) seen();", '    ']], 'the last door says nothing'), un = await go({ W: mute }), unE = await go({ W: mute, gone: true });
+  const SEEN = 'Resumed {when} to deliver: {what}', empty = await go({ gone: true }), mute = copyOf(WP, [["    if (ho && (ho.code === 'nothing_waiting' || ho.code === 'in_flight')) seen();", '    ']], 'the last door says nothing'), un = await go({ W: mute }), unE = await go({ W: mute, gone: true });
   ok(x.window === SEEN && empty.wakes === 'running/nothing_waiting' && empty.window === SEEN && empty.posts === 0, 'its window says what VibeSpace resumed it for, whether an answer carries the words or nothing waits any more', { x: x.window, empty });
+  ok(empty.log === RESUMED && /was not resumed/.test(String(goneLog.log)), 'nothing waits any more: that log says it was resumed all the same; RED CONTROL (a word told alone counts): «was not resumed»', { log: empty.log, red: goneLog.log });
   ok(un.window === '' && unE.window === '', 'RED CONTROL (the last door says nothing): it runs, and nothing on its window says why', { un: un.window, unE: unE.window });
   ok(x.later === 1 && x.all === 'stash-reachable', 'its own answer lost: what it carried is handed once, one unit', x);
   ok(ends.posts === 0 && ends.later === 0, 'RED CONTROL (the last door ends for good): nobody hands it over', ends);
@@ -371,8 +379,8 @@ await run('⑥ the last door', async () => {
 console.log('⑦ what coming back must not cost');
 const OWED = { held: { kind: 'not-running' } }, STAYS_LEFT = ['if (!passed.includes(e)) set.delete(e); }', 'if (false) set.delete(e); }'];
 /** one scene over a hub of its own; `minutes(n)`: n looks, a minute apart, each after the strip asked for the session's facts */
-const over = async (tag, S, fn) => {
-  const H = hub(dirOf(tag), { S });
+const over = async (tag, S, fn, more = {}) => {
+  const H = hub(dirOf(tag), { S, ...more });
   try { return await fn(H, async (n) => { for (let i = 0; i < n; i++) { H.c.now += MIN; H.strip(); await H.looks(); } }, (fact, what) => { if (!fact) throw new Error(`NOT FORMED: ${what}`); }); } finally { H.deliver.closeRetries(); H.kill(); TC._newProcess(); }
 };
 /** a message told by an answer, passed by at the turn's end (the chain that comes back stands), then that answer lost */
@@ -528,6 +536,88 @@ await run('⑦ only what was passed by', async () => {
   const x = await go(SH), red = await go(copyOf(SP, [[AGAIN, AGAIN.replace('passed', 'allWaiting(cid).msg.filter((e) => e.ho === CLAIM_TAG)')]], 'whatever an answer holds now is come back for'));
   ok(x.posts === 1 && x.later === 0 && x.units === 'stash-retry' && x.left === 1, 'a word a later answer holds was passed by by nobody: that answer lost, it rides the next prompt, no unit', x);
   ok(red.later === 1 && red.units === 'stash-retry,stash-reachable', 'RED CONTROL (whatever an answer holds now is come back for): one more unit for it', red);
+});
+
+console.log('⑧ the spend gate cannot judge yet (its record\'s own write), and words left to another answer');
+/** the hold that refused lifts: said to every listener as the guard says it, after its own call; a look armed for now runs before this answers */
+const lift = async (H, judged = true) => { H.gate.unjudged = !judged; SG.noteGateFree(['ledger-unwritten']); await new Promise((r) => setImmediate(r)); await sleep(5); await H.quiet(); };
+await run('⑧ after a turn', async () => {
+  const go = (S) => over('heldturn', S, async (H, minutes, form) => {
+    const s = H.goLive(); STORES.message.put(H, 'WORD-HELD'); await H.answer(); STORES.message.put(H, 'WORD-FREE');
+    H.deliver.armStashHandover(CID, 'inline-cap'); H.gate.unjudged = true; await H.turnEnds();
+    form(H.units.join() === 'stash-retry' && H.posts.length === 0 && H.later.length === 0, `the automatic one is refused by a gate that cannot judge, and no look stands (${H.units.join()}, ${H.later.length})`);
+    await lift(H); const first = `${times(H.posts, 'WORD-FREE')}/${times(H.posts, 'WORD-HELD')}`;
+    lost(s); await minutes(3); return { first, posts: H.posts.length, held: times(H.posts, 'WORD-HELD'), units: H.units.join(), left: STORES.message.all(H).length };
+  });
+  const x = await go(SH), red = await go(copyOf(SP, [["isHeldWhy(r.why)) {   // B-574d: the gate could not judge", "isHeldWhy(r.why) && false) {   // B-574d: the gate could not judge"]], 'the automatic one is not asked again at the lift'));
+  ok(x.first === '1/0' && x.held === 1 && x.posts === 2 && x.units === 'stash-retry,stash-retry,stash-reachable' && x.left === 0, 'the automatic one, held: at the lift the free word goes, the one an answer holds is passed by and come back for once that answer is lost — each posted once', x);
+  ok(red.first === '0/0' && red.posts === 0 && red.left === 2, 'RED CONTROL (not asked again at the lift): both words wait for a prompt nobody types', red);
+});
+await run('⑧ a look for what was left', async () => {
+  const go = (S) => over('heldleft', S, async (H, minutes, form) => {
+    await leftAlone(H, form); H.gate.unjudged = true; await minutes(1);
+    form(H.units.join() === 'stash-reachable' && H.posts.length === 0 && H.later.length === 0, `the look that comes back is refused by a gate that cannot judge (${H.units.join()}, ${H.later.length})`);
+    await lift(H); await minutes(2); return { posts: H.posts.length, units: H.units.join(), left: STORES.message.all(H).length };
+  });
+  const x = await go(SH), drops = await go(copyOf(SP, [["if (why !== 'handed' && why !== 'held') leftTo.delete(cid);", "if (why !== 'handed') leftTo.delete(cid);"]], 'a held look lets go of what was left')), deaf = await go(copyOf(SP, [[' else if (leftOf(c).length) armWake(c, 0, 0, true); }', ' }']], 'the lift looks for owed notices alone'));
+  ok(x.posts === 1 && x.units === 'stash-reachable,stash-reachable' && x.left === 0, 'the look for words an answer had held, itself held: asked once more at the lift, handed once', x);
+  ok(drops.posts === 0 && drops.left === 1 && deaf.posts === 0 && deaf.left === 1, 'RED CONTROLS (a held look lets go of them; the lift looks for owed notices alone): they wait for a prompt nobody types', { drops, deaf });
+});
+await run('⑧ two lifts in a row, the same words left (主开发 r16356)', async () => {
+  const go = (S, first) => over('twolifts', S, async (H, minutes, form) => {
+    await leftAlone(H, form); H.gate.unjudged = true; await minutes(1);
+    form(H.units.join() === 'stash-reachable' && H.posts.length === 0 && H.later.length === 0, `the look that comes back is refused by a gate that cannot judge (${H.units.join()}, ${H.later.length})`);
+    if (first === 'held') await lift(H, false); else { H.gate.unsure = 'timeout'; await lift(H); H.gate.unsure = null; }
+    const one = `${H.posts.length}/${STORES.message.all(H).length}`; H.gate.unjudged = true; await minutes(1);
+    await lift(H); await minutes(3); return { one, posts: H.posts.length, units: H.units.join(), left: STORES.message.all(H).length };
+  });
+  const again = await go(SH, 'held'), x = await go(SH, 'unanswered'), red = await go(copyOf(SP, [["if (r && (r.ok || r.unanswered || (r.phase === 'write' && r.reason === 'timeout'))) stillLeft(", 'if (r && r.ok) stillLeft('], ["if (r && r.code === 'unreachable' && r.unanswered === true) {", 'if (false) {']], 'a frame written at a lift reads as never sent'), 'unanswered');
+  ok(again.one === '0/1' && again.posts === 1 && again.units === 'stash-reachable,stash-reachable,stash-reachable' && again.left === 0, 'the first lift finds a gate that cannot judge again: its look asks and is held, the second lift\'s hands the word over — one post, and each look passed the spend decision', again);
+  ok(x.one === '1/1' && x.posts === 1 && x.units === 'stash-reachable,stash-reachable' && x.left === 1, 'the first lift\'s frame is written and gets no answer: the word waits still, and the next hold and its lift post nothing — one lost answer, one post, two asks', x);
+  ok(red.one === '1/1' && red.posts === 2, 'RED CONTROL (a frame written at a lift reads as never sent): one post a lift, each billed', red);
+});
+await run('⑧ a look for a job\'s notice, beside a word an answer holds', async () => {
+  const go = (S, { gone = false } = {}) => over('heldowed', S, async (H, minutes, form) => {
+    const s = H.goLive(); STORES.message.put(H, 'WORD-HELD'); await H.answer(); STORES.notice.put(H, 'WORD-OWED', OWED); H.gate.unjudged = true; await minutes(1);
+    form(H.units.join() === 'stash-reachable' && H.posts.length === 0 && H.later.length === 0, `the look for the notice is refused by a gate that cannot judge (${H.units.join()}, ${H.later.length})`);
+    if (gone) { H.jm.drainNotifs(CID); form(STORES.notice.all(H).length === 0, 'the notice leaves by another road before the lift'); }
+    await lift(H); const first = `${times(H.posts, 'WORD-OWED')}/${times(H.posts, 'WORD-HELD')}`; lost(s); await minutes(3);
+    return { first, posts: H.posts.length, held: times(H.posts, 'WORD-HELD'), units: H.units.join(), left: STORES.message.all(H).length + STORES.notice.all(H).length };
+  });
+  const x = await go(SH), gone = await go(SH, { gone: true }), red = await go(copyOf(SP, [['leave(cid, passed); quietUntilLift(', 'quietUntilLift(']], 'a held look forgets what it passed by'), { gone: true });
+  ok(x.first === '1/0' && x.held === 1 && x.posts === 2 && x.units === 'stash-reachable,stash-reachable,stash-reachable' && x.left === 0, 'the notice goes at the lift, alone; the word beside it is come back for once its answer is lost — each posted once', x);
+  ok(gone.first === '0/0' && gone.held === 1 && gone.posts === 1 && gone.units === 'stash-reachable,stash-reachable' && gone.left === 0, 'the notice gone by the lift: the word it had passed by is looked for all the same, handed once', gone);
+  ok(red.posts === 0 && red.left === 1, 'RED CONTROL (a held look forgets what it passed by): the word waits for a prompt nobody types', red);
+});
+await run('⑧ a start that answered after its bound', async () => {
+  const go = ({ S = SH, W = DWO, meanwhile = 'told' } = {}) => over('heldlate', S, async (H, minutes, form) => {
+    let open; const slow = new Promise((r) => { open = r; }); H.goLive(); H.ends(); STORES.message.put(H, 'WORD-OWN'); H.atReopen = () => slow; H.gate.unjudged = true;
+    H.deliver.parkEndedWake(CID, { producer: 'jobs', spendReason: 'job-notification', kind: 'notification', fromName: 'Background Work · nightly', meta: { jobId: 'jb-nightly', jobName: 'nightly' } });
+    H.jm.jobs.set('jb-nightly', { id: 'jb-nightly', name: 'nightly', notifyLog: [] });   // its log hears both ends
+    const p = H.advance(3 * MIN); await until(() => H.wakes.length === 1, 'the line gave that start up at its bound'); open(); await p;
+    await until(() => H.units.length === 1, 'the late start\'s hand-over is asked for'); await H.quiet(); const live = H.sessions.get(WID);
+    form(H.posts.length === 0 && H.wakes.length === 1 && !!live, `it is refused by a gate that cannot judge, and waits (${H.wakes.map((w) => w.outcome).join()})`);
+    const turn = meanwhile.startsWith('turn'); if (turn) { H.deliver.armStashHandover(CID, 'inline-cap'); await H.turnEnds(); form(H.units.join() === 'job-notification,stash-retry' && H.posts.length === 0, `a turn ends there, and its own hand-over waits for the same lift (${H.units.join()})`); }
+    const a = turn ? null : await H.answer(); if (a) form(String(a.context || '').includes('WORD-OWN') && (oneOf(STORES.message.all(H), 'WORD-OWN') || {}).ho === 'carry', 'the resumed session\'s own answer tells the word meanwhile');
+    if (meanwhile === 'confirmed') { const k = await H.confirm(a.delivery); form(k.status === 200 && STORES.message.all(H).length === 0, `that answer is confirmed before the lift (${k.status})`); }
+    H.gate.misses = meanwhile === 'turnfails'; await lift(H); await until(() => H.wakes.length === 2, 'the late start has ended'); H.gate.misses = false; const now = { posts: H.posts.length, end: H.wakes[1].outcome, log: ((H.jm.jobs.get('jb-nightly').notifyLog || []).filter((l) => l.lane === 'wake').pop() || {}).reason, window: H.windowLines.map((l) => l && l.key).join(), refused: H.windowLines.filter((l) => l && l.refused).length };
+    lost(live); await minutes(3); return { ...now, later: times(H.posts, 'WORD-OWN'), units: H.units.join(), left: STORES.message.all(H).length };
+  }, { W, bound: 40 });
+  const TOLD = "      if (anew.code === 'in_flight' || (anew.code === 'nothing_waiting' && !Number(anew.kept))) { ho = anew; break; }", RESUMED = 'resumed its ended owner to deliver this';
+  const x = await go(), mute = await go({ W: copyOf(WP, [[TOLD, '      ']], 'the lift reads a held word as a wake set aside') }), ends = await go({ S: copyOf(SP, [['    if (!prep.ok && prep.claimed && back) comeBack(cid, prep.passed);', '    ']], 'the late start comes back for nothing') });
+  ok(x.posts === 0 && x.end === 'running' && x.window === 'Resumed {when} to deliver: {what}' && x.refused === 0, 'a start that answered after its bound, held, and its own answer told the word before the lift: no frame, its window says what it was resumed for', x);
+  ok(x.later === 1 && x.units === 'job-notification,stash-reachable' && x.left === 0, 'that answer lost: the word is handed once', x);
+  ok(mute.window === '' && mute.end !== 'running', 'RED CONTROL (read as a wake set aside): it runs, and nothing on its window says why', mute);
+  const y = await go({ meanwhile: 'confirmed' }), dumb = await go({ meanwhile: 'confirmed', W: copyOf(WP, [[TOLD, "      if (anew.code === 'in_flight') { ho = anew; break; }"]], 'a word told and confirmed reads as a wake refused') });
+  ok(y.posts === 0 && y.end === 'running' && y.window === 'Resumed {when} to deliver: {what}' && y.refused === 0 && y.later === 0 && y.units === 'job-notification' && y.left === 0 && x.log === RESUMED && y.log === RESUMED, 'that answer confirmed before the lift: no frame, no unit, its window and its job\'s log say what it was resumed for', y);
+  ok(dumb.window === '' && dumb.end === 'refused', 'RED CONTROL (told and confirmed reads as refused): it runs, and nothing on its window says why', dumb);
+  const t = await go({ meanwhile: 'turn' }), beside = await go({ meanwhile: 'turn', W: copyOf(WP, [[TOLD, "      if (anew.claimed || (anew.code === 'nothing_waiting' && !Number(anew.kept))) { ho = anew; break; }"]], 'a hand-over on its way reads as a failure') });
+  ok(t.posts === 1 && t.later === 1 && t.units === 'job-notification,stash-retry,stash-retry' && t.left === 0 && t.end === 'running' && t.window === 'Resumed {when} to deliver: {what}' && t.refused === 0 && t.log === RESUMED, 'a turn\'s end hands the word over at that very lift: one frame, and the late start\'s end is «it runs», on its window and in its job\'s log', t);
+  ok(beside.posts === 1 && beside.end === 'failed' && beside.window === '' && /was not resumed/.test(String(beside.log)), 'RED CONTROL (a hand-over on its way reads as a failure): «was not resumed», of a conversation that runs and has the word', beside);
+  const f = await go({ meanwhile: 'turnfails' }), alone = await go({ meanwhile: 'turnfails', S: copyOf(SP, [['.filter((e) => e.ho === cur.id)', '.filter(() => false)']], 'what the other hand-over carries is its own affair') });
+  ok(f.posts === 0 && f.end === 'running' && f.later === 1 && f.units === 'job-notification,stash-retry,stash-retry,stash-reachable' && f.left === 0, 'that turn\'s end cannot post it: the late start comes back for the word, handed once', f);
+  ok(alone.posts === 0 && alone.later === 0 && alone.left === 1, 'RED CONTROL (what the other hand-over carries is its own affair): the word waits for a prompt nobody types', alone);
+  ok(ends.posts === 0 && ends.later === 0 && ends.left === 1, 'RED CONTROL (it comes back for nothing): the word waits for a prompt nobody types', ends);
 });
 
 report();

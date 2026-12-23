@@ -20,9 +20,21 @@
 // out at A.RESERVE_TTL_MS. A hold is deliberately not a stamp: the ladder's
 // stash rung — its normal fallback for an unreachable conversation — opens no
 // turn, and a charge there would be a turn that never happened.
-// HOLDS ARE NOT PERSISTED, on purpose: a restart kills the in-flight
-// deliveries they stand for, and a hold that outlived its producer would refuse
-// real turns for its whole TTL after every boot.
+// A HOLD IS NOT RESTORED as a hold: a restart ends the in-flight deliveries it
+// stands for. But its turn may have started, so the next start COUNTS it (below).
+//
+// AFTER ANY LOSS THE LEDGER NEVER READS AS MORE ROOM THAN BEFORE (B-574d, 主开发
+// r15564 / r15568). A turn starts before the ledger's write of it lands, so the
+// LANDED ledger holds what may start before the next write lands: A.LEDGER_SLOTS
+// turns BOOKED AHEAD (`open.n`) and the holds let go when it was made
+// (`open.holds`). A turn is let go only inside the booked slots — none left ⇒
+// 'ledger-unwritten', held, asked again by the write's landing (never by a timer
+// of a producer). A clean stop writes them closed; a start that finds them open
+// (a kill, a power loss, a full disk, another keeper's end) counts every one as
+// spent — for its hour AND its day, on EVERY account and on the instance. So a
+// START BOOKS NOTHING: the first turn asked for books them and waits for that
+// landing, and never more are booked than the smallest cap in force. The writes go through the store writer: off the loop,
+// the folder synced after the rename, and never over another keeper's file.
 //
 // PERSISTENCE IS THE POINT. `data/spend-budget.json` survives a restart for the
 // same reason the armed auto-resume waits do: a release restart that hands the
@@ -46,11 +58,7 @@ const READING_ITEM = 'spend-reading-unread:';   // r3136: the For-you item a hel
 // B-ef83: a pid is never an identity — the lock's holder is proven by its start tick. Bound under names of their OWN: in this file
 // «identityOf» is a BILLING resolver (the engine's answer, handed in), and the billing-slot census (B-87fd) reads names
 const { identityOf: procIdentityOf, aliveIdentity: procAliveIdentity } = require('../proc-identity.js');
-
-function writeJsonAtomic(file, obj) {
-  fs.writeFileSync(file + '.tmp', JSON.stringify(obj));
-  fs.renameSync(file + '.tmp', file);
-}
+const { readExact } = require('../read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 
 const REFUSE_LOG_MS = 5 * 60 * 1000;      // one journal line per (reason, identity, why)
 const REFUSE_INBOX_MS = 6 * 60 * 60 * 1000; // one "For you" item per (identity, why)
@@ -78,6 +86,11 @@ const LOCK_STALE_MS = 3 * LOCK_BEAT_MS;   // a holder only its heartbeat can vou
 const HELD_ITEM = 'spend-ledger-held';    // the For-you item while another process keeps the ledger (resolved when it is this one's)
 const UNLOCKED_ITEM = 'spend-ledger-unlocked';   // B-ef83 r1648 (d): the For-you item while the ledger is kept WITHOUT its lock (since boot), once an episode
 const SETTINGS_ITEM = 'spend-settings-unread';   // B-225b (round wyzvr7567's cure 3): the For-you item while the settings are held — resolved at their lift
+const UNWRITTEN_ITEM = 'spend-ledger-unwritten';   // B-574d: the For-you item while the ledger's own write does not land — ONE an episode, closed at the landing
+const UNWRITTEN_LOOK_MS = 10 * 1000;      // …filed when a write failed, or when a held turn has waited this long for a write still out
+const START_WRITE_MS = 1500;              // the start's first write (before the loop's first turn): waited for at most this long, else it lands off the loop
+const BATCH_AHEAD_MS = 60 * 1000;         // a gated batch larger than the free slots: its size is booked with the next writes for this long
+const keepers = new Map();     // ledger file → { token, open() } of the guard of THIS process that kept it last: a guard made after it here asks it what is open, exactly
 const heldLocks = new Map();   // lock file → the token of the guard that keeps it — removed at exit when it still holds that token (ONE listener)
 let exitHooked = false;
 function releaseAtExit(f, token) {
@@ -115,8 +128,10 @@ function noticeExpiry(about, now = Date.now()) {
  *        user. LAZY: this module is constructed with the pool engine, and the
  *        inbox is created further down the boot (TDZ otherwise).
  * @param deps.log                console.log
+ * @param deps.writer             the store writer (default: the hub's own)
  */
-function create({ dataDir, serverSetting = () => undefined, identityOf = null, listHeld = null, readCacheFor = null, readingItemOpen = null, credentialStateOf = null, poolWaitsNow = null, noMemberOf = null, getUserTodos = () => null, log = () => { }, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, unschedule = (t) => clearTimeout(t) , readLedgerSync = null, readLedgerAsync = null, lockSchedule = null, lockUnschedule = null, persistRetryMs = 30000 } = {}) {
+function create({ dataDir, serverSetting = () => undefined, identityOf = null, listHeld = null, readCacheFor = null, readingItemOpen = null, credentialStateOf = null, poolWaitsNow = null, noMemberOf = null, getUserTodos = () => null, log = () => { }, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, unschedule = (t) => clearTimeout(t) , readLedgerSync = null, readLedgerAsync = null, lockSchedule = null, lockUnschedule = null, writer: givenWriter = null } = {}) {
+  const writer = givenWriter || require('../store-writer.js').storeWriter();   // B-574d: the ledger's one writer (a suite hands one over a disk of its own)
   // B-ef83: the LOCK's own timers (its heartbeat and its retry), apart from the guard's — a suite that counts the guard's timers
   // never meets them
   const lsched = typeof lockSchedule === 'function' ? lockSchedule : (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; };
@@ -159,20 +174,24 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     if (alive && pid === process.pid) return false;                  // this very process, another guard of it (its token differs): taken
     return alive;
   };
+  // B-574d: EACH TAKING OF THE LOCK HAS ITS NUMBER, in the lock itself — a write made under an earlier taking, held by the storage while
+  // another process kept the ledger and ended, never lands over what that one wrote because this guard has the lock AGAIN (keeperOf)
+  let takes = 0, lockTake = 0;
   const takeLock = (now = Date.now()) => {
-    const mine = JSON.stringify({ pid: process.pid, host: os.hostname(), ns: myNs, token: myToken, ident: procIdentityOf(process.pid), at: now });
+    const take = ++takes, took = () => { lockTake = take; return { took: true }; };
+    const mine = JSON.stringify({ pid: process.pid, host: os.hostname(), ns: myNs, token: myToken, take, ident: procIdentityOf(process.pid), at: now });
     for (let i = 0; i < 3; i++) {
       const tmp = `${lockFile}.${process.pid}-${myToken}-${i}.tmp`;
       try {
         fs.writeFileSync(tmp, mine, { mode: 0o644 });   // readable by every user of the folder: another user's process can see it is held
-        try { fs.linkSync(tmp, lockFile); return { took: true }; }   // created WHOLE
+        try { fs.linkSync(tmp, lockFile); return took(); }   // created WHOLE
         catch (le) {
           if (!le || le.code === 'EEXIST') throw le;
           // a folder with no hard links (EPERM / ENOTSUP / EXDEV): created exclusively and written — a reader meeting it half-written
           // judges it by its heartbeat, never as gone
           const fd = fs.openSync(lockFile, 'wx', 0o644);
           try { fs.writeSync(fd, mine); } finally { fs.closeSync(fd); }
-          return { took: true };
+          return took();
         } finally { try { fs.unlinkSync(tmp); } catch { } }
       } catch (e) {
         // a lock this process cannot MAKE (EACCES / EROFS / ENOSPC …) is not a free one: the lock that is there is read and judged
@@ -183,7 +202,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
         catch (e2) { if (e2 && e2.code === 'ENOENT') { if (cannot) return { took: false, error: cannot }; continue; } return { took: false, holder: { unreadable: String(e2.code || 'unreadable'), ...(cannot ? { lockUnreadable: String(e2.code || 'unreadable') } : {}) } }; }   // there and not readable: HELD, never stale
         let h = null; try { h = JSON.parse(text); } catch { h = null; }
         if (holderLive(h, text, mt, now)) return { took: false, holder: h || { torn: true } };
-        if (cannot) return { took: false, error: cannot };   // a lock nobody lives behind, and this process cannot make one
+        if (cannot) return { took: false, error: cannot, stale: h ? String(h.token || '') : 'torn' };   // a lock nobody lives behind, and this process cannot make one
         // STALE: set aside under a name of this guard's own and read back — the very lock judged is the one removed (a fresh lock
         // another process made meanwhile is put back; if a third took the place meanwhile, the put-back fails and that fresh
         // lock's own heartbeat finds it no longer names it), then taken over and said
@@ -210,7 +229,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       heldBy = heldOf(lk.holder, now0);
       log(heldBy.lockUnreadable ? `[spend] data/spend-budget.lock is there and cannot be read (${heldBy.lockUnreadable}), and the folder refuses a new one — it may be a live keeper's: this process never writes the ledger and starts no turn nobody typed until the lock reads or can be made (asked again every ${LOCK_RETRY_MS / 1000} s)`
         : `[spend] data/spend-budget.json is kept by another VibeSpace process on this data folder (pid ${heldBy.pid || '?'}${heldBy.host ? ' on ' + hostKindOf(heldBy.host) : ''}) — this one never writes it and starts no turn nobody typed until the lock is its own (asked again every ${LOCK_RETRY_MS / 1000} s)`);
-    } else keepUnmade(lk.error, now0);
+    } else keepUnmade(lk.error, now0, lk.stale);
   }
   let state = A.emptyBudget();
   let nudge = {};   // sessionKey -> {at, n, everSeenStatus} (the Stop nudge's PERSISTED cooldown)
@@ -236,7 +255,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   const parseLedger = (t) => {
     if (t.text === undefined) return t;
     let raw; try { raw = JSON.parse(t.text); } catch { return { error: 'not JSON' }; }
-    // a ledger is an object holding a `budget` object (what writeNow writes) or, an older build's, the budget itself
+    // a ledger is an object holding a `budget` object (what this guard writes) or, an older build's, the budget itself
     const obj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
     return obj(raw) && (obj(raw.budget) || (!('budget' in raw) && (obj(raw.identities) || Array.isArray(raw.instance)))) ? { raw } : { error: 'not a ledger object' };
   };
@@ -277,7 +296,6 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   let marker = null;            // {born, seq, resets, lastReset, noticeOwed} once a ledger was written on this data folder
   let markerUnreadable = null;  // the marker is there and cannot be read: HELD — never set aside, never read as empty and written over (the store-read law)
   let resetNotice = null;       // the For-you item a reset owes — kept in the marker too (noticeOwed) until the store takes it
-  let resetWriteOwed = false;
   let noticeTimer = null, lastNoticeTry = 0;
   const iso = (ms) => (Number.isFinite(Number(ms)) && Math.abs(Number(ms)) < 8.64e15 ? new Date(Number(ms)).toISOString() : String(ms));
   const markerOf = (m) => ({ born: Number(m.born) || null, seq: Math.max(0, Math.floor(Number(m.seq)) || 0), resets: Math.max(0, Math.floor(Number(m.resets)) || 0), lastReset: m.lastReset || null, noticeOwed: m.noticeOwed || null,
@@ -289,15 +307,33 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     let m; try { m = JSON.parse(t); } catch { return { error: 'not JSON' }; }
     return m && typeof m === 'object' && !Array.isArray(m) ? { mark: m } : { error: 'not a marker object' };
   };
-  const writeMarker = () => {
-    if (markerUnreadable) {   // HELD (the store-read law): read again at each write; written only once it reads, its history adopted
-      const again = readMarker();
-      if (again.error) { markerUnreadable = again.error; return; }
-      markerUnreadable = null;
-      if (again.mark) marker = { ...marker, born: Number(again.mark.born) || marker.born, resets: Math.max(Number(marker.resets) || 0, Math.floor(Number(again.mark.resets)) || 0), lastReset: again.mark.lastReset || marker.lastReset };
-      log('[spend] data/spend-budget.born.json reads again — its count of resets is kept and it is written again');
-    }
-    try { writeJsonAtomic(markerFile, marker); } catch (e) { log('[spend] the ledger\'s marker could not be written: ' + ((e && e.code) || 'error')); }   // B-ae8c unit 5 (主开发 r12537): its code — Node's message names the data folder's file
+  // B-574d: through the store writer, off the loop — asked at the ledger's LANDING, so it never names a write that is not on disk
+  let markerFailSaid = null, markerReading = false;
+  const markerWritten = (good, err) => {
+    if (good) { markerFailSaid = null; return; }
+    const code = (err && (err.code || err.name)) || 'error';
+    if (code === 'EDROPPED') return;   // made again by the writer itself, said by it
+    if (code === 'ENOTKEEPER') { readLock(); return; }
+    if (markerFailSaid !== code) { markerFailSaid = code; log('[spend] the ledger\'s marker could not be written: ' + code); }   // B-ae8c unit 5 (主开发 r12537): its code — Node's message names the data folder's file; once a code an episode (the writer tries again by itself)
+  };
+  function writeMarker() {
+    if (heldBy || !marker) return;
+    if (markerUnreadable) { readMarkerAgain(); return; }   // HELD (the store-read law): read again at each write; written only once it reads, its history adopted
+    try { writer.dirty(markerFile, { name: 'spend-budget-born.write', produce: () => (marker ? JSON.stringify(marker) : null), rank: 0, urgent: true, onWritten: markerWritten, keeper: keeperOf() }); } catch (e) { markerWritten(false, e); }
+  }
+  const readMarkerAgain = () => {
+    if (markerReading) return;
+    markerReading = true;
+    asyncRead(markerFile).then((t) => { let m = null; try { m = JSON.parse(t); } catch { return { error: 'not JSON' }; } return m && typeof m === 'object' && !Array.isArray(m) ? { mark: m } : { error: 'not a marker object' }; }, (e) => (e && e.code === 'ENOENT' ? { missing: true } : { error: String((e && e.code) || 'read failed') }))
+      .then((again) => {
+        markerReading = false;
+        if (!markerUnreadable || heldBy) return;
+        if (again.error) { markerUnreadable = again.error; return; }
+        markerUnreadable = null;
+        if (again.mark) marker = { ...marker, born: Number(again.mark.born) || marker.born, resets: Math.max(Number(marker.resets) || 0, Math.floor(Number(again.mark.resets)) || 0), lastReset: again.mark.lastReset || marker.lastReset };
+        log('[spend] data/spend-budget.born.json reads again — its count of resets is kept and it is written again');
+        writeMarker();
+      });
   };
   const noticeOf = (kind, n) => {
     const text = kind === 'removed' ? i18nKey('The record of turns nobody typed was removed — the count started over') : i18nKey('An older copy of the record of turns nobody typed was put back');
@@ -355,7 +391,6 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
         : `[spend] data/spend-budget.json is an OLDER copy (write ${facts.fileSeq} of ${facts.lastSeq}) — the turns nobody typed counted after it are not in it; reset #${n} of this record, said in For you`);
     resetNotice = { ...noticeOf(kind === 'removed' ? 'removed' : 'older', n), until };
     marker.noticeOwed = { kind: kind === 'removed' ? 'removed' : 'older', n, at: now, until };
-    resetWriteOwed = true;
     return marker;
   }
   // the record the ledger meets at load (and again when an unreadable ledger reads again): older, unnumbered, or as written
@@ -390,11 +425,34 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     if (marker) seq = Math.max(seq, Number(marker.seq) || 0);
     return false;
   };
+  let diskBy = (loaded.raw && loaded.raw.by) || null, diskSeq = (loaded.raw && seqOf(loaded.raw)) || 0;   // B-574d: whose write the ledger on disk is, and which, as this process last read or landed it (writerOnDisk)
   {
     const mk = readMarker();   // read even while the ledger cannot be: its history must outlive B-3b0f's road
     if (mk.mark) marker = markerOf(mk.mark);
     if (mk.error) { markerUnreadable = mk.error; log(`[spend] data/spend-budget.born.json could not be read (${mk.error}) — it is held: not written until it reads again, never read as empty and written over`); }
-    if (!heldBy) judgeLoaded(loaded, mk, Date.now());   // B-ef83: judged by the keeper only — at the takeover when another keeps it now
+    if (!heldBy) {   // B-ef83: judged by the keeper only — at the takeover when another keeps it now
+      const left = loaded.raw ? openLeft(loaded.raw) : null;   // B-574d: read against the marker as it stands, before the judgment numbers it on
+      judgeLoaded(loaded, mk, Date.now());
+      countLeft(left, Date.now());
+    }
+  }
+  /** B-574d: THE SLOTS A LEDGER WAS LEFT WITH OPEN → { n, holds } or null. A ledger BEHIND its marker is an older copy a person put back:
+   *  its own items speak for it (a person's hand is no loss), its open slots say nothing. A guard of this very process that kept the file
+   *  before is asked what is open, exactly */
+  function openLeft(raw) {
+    const o = A.openSlotsOf(raw);
+    if (!o || (marker && (seqOf(raw) || 0) < marker.seq)) return null;
+    const kin = keepers.get(file);
+    return kin && kin.token === raw.by ? kin.open() : o;
+  }
+  /** …counted as spent from now, for their window; said ONCE, by a number alone. A hold whose turn was told here already (its producer
+   *  finished it while this ledger could not be read) is that stamp */
+  function countLeft(open, now) {
+    const left = open && { ...open, holds: open.holds.filter((h) => !A.holdStamped(state, h.id)) };
+    const n = left ? left.n + left.holds.length : 0;
+    if (!n) return;
+    state = A.countLeftOpen(state, left, now);
+    log(`[spend] ${n} turn${n === 1 ? '' : 's'} nobody typed ${n === 1 ? 'was' : 'were'} still open when the ledger was last written${left.n > 0 ? ' (no clean stop after it)' : ''} — counted as spent, for this hour and this day`);
   }
   // the ledger as met (at boot, or at the takeover from another process) judged against its marker; an owed notice taken up
   function judgeLoaded(ld, mk, now) {
@@ -404,27 +462,51 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     // a notice an earlier boot owed (the store never took it): owed still, with its end
     if (!resetNotice && marker && marker.noticeOwed && marker.noticeOwed.kind) resetNotice = { ...noticeOf(marker.noticeOwed.kind, Number(marker.noticeOwed.n) || marker.resets || 1), until: Number(marker.noticeOwed.until) || null };
   }
+  /** nobody wrote the file since: it is this guard's own last write, or the very one it last read (a file with no number says nothing) */
+  const sameWrite = (raw) => { const at = seqOf(raw) || 0; return (raw.by === myToken && at >= landed.seq) || (at > 0 && (raw.by || null) === diskBy && at === diskSeq); };
+  /** B-574d: THE LEDGER READ AGAIN, taken in beside what this process noted meanwhile. Two cases, and each turn counted once (主开发
+   *  r15568 (5)): NOBODY wrote since (the lock went and came back, or could be made at last) — the file is this guard's own last write, or
+   *  the very one it last read, when no write of its own has landed yet: the memory of before the loss is the record, its holds live again;
+   *  else ANOTHER keeper wrote it — its start counted this guard's open slots, so what was let go before the loss and is noted only now
+   *  stamps nothing (`gone`), and the slots that keeper left open are counted here */
+  function takeIn(raw, now) {
+    const own = lost && sameWrite(raw) ? lost : null;
+    const left = own ? null : openLeft(raw);
+    const was = own ? own.state : A.pruneBudget(raw.budget || raw, now, A.LOAD_RETENTION);
+    if (own) { pending = [...own.pending, ...pending]; for (const r of own.rids) fresh.add(r); lost = null; }
+    letGoOf(was);
+    diskBy = raw.by || null; diskSeq = seqOf(raw) || 0;
+    state = A.mergeBudget(was, state);   // the file + the delta noted meanwhile: a stamp is never dropped (a frame both hold is one turn)
+    nudge = { ...(own ? own.nudge : raw.nudge && typeof raw.nudge === 'object' ? raw.nudge : {}), ...nudge };
+    countLeft(left, now);
+  }
+  /** what was let go before the lock was lost is counted by the keeper that took it: remembered by name, never stamped here again — but a
+   *  reservation the file itself holds (`was`: this process's write reached the disk and was not believed) is a stamp like any other: it is
+   *  settled here when its frame ran or was given up */
+  function letGoOf(was = null) {
+    if (!lost) return;
+    for (const h of lost.holds) gone.holds.add(h);
+    for (const r of lost.rids) if (!(was && A.reservationState(was, r))) gone.rids.add(r);
+    for (const s of [gone.holds, gone.rids]) while (s.size > GONE_KEEP) s.delete(s.values().next().value);
+    lost = null;
+  }
   /** B-3b0f: read an unreadable ledger again — ASYNC (the readers' round). → true when it reads again or is gone (the
-   *  refusal ends; the ledger is written at once), false while it still cannot be read. */
+   *  refusal ends; B-574d: answered once the write that counts it landed, or was waited for LANDED_WAIT_MS), false while it still
+   *  cannot be read. */
   async function recheckLedger(now = Date.now()) {
     if (!unreadable || readInFlight || heldBy) return false;   // B-ef83: only the keeper reads the record again
     let t;
     readInFlight = true;
     try { t = { text: await asyncRead(file) }; } catch (e) { t = readError(e); } finally { readInFlight = false; }
-    if (!unreadable) return false;   // another re-read settled it meanwhile
+    if (!unreadable || heldBy) return false;   // another re-read settled it meanwhile, or the lock went: the takeover reads it
     const r = parseLedger(t);
     if (r.error) { unreadable.error = r.error; return false; }
-    // stamps made meanwhile (an attended press, a carried frame) are KEPT beside the file's: a stamp is never dropped (a frame
-    // carried meanwhile may then count twice — its file stamp and its fresh one — for a day: the safe direction)
+    // stamps made meanwhile (an attended press, a carried frame) are KEPT beside the file's (takeIn)
     if (r.raw) {
-      state = A.mergeBudget(A.pruneBudget(r.raw.budget || r.raw, now, A.LOAD_RETENTION), state);
-      if (r.raw.nudge && typeof r.raw.nudge === 'object') nudge = { ...r.raw.nudge, ...nudge };
-    }
-    if (r.raw) {
+      takeIn(r.raw, now);
       log('[spend] data/spend-budget.json reads again — unattended turns are counted and allowed again');
       if (!judgeAgainstMarker(r.raw, now, { afterUnreadable: true })) seq = Math.max(seq, seqOf(r.raw) || 0);   // B-23c3: a repair from an older copy is said too
-    } else judgeGone({ afterUnreadable: true }, now);   // B-23c3: the owner's door (B-3b0f) — said and counted when it lost a turn that counts
-    resetWriteOwed = false;   // the recheck road writes at once below (persist)
+    } else { letGoOf(); judgeGone({ afterUnreadable: true }, now); }   // B-23c3: the owner's door (B-3b0f) — said and counted when it lost a turn that counts
     fileResetNotice(); armNoticeRetry();
     unreadable = null;
     { // its notice is no longer true — B-44f3 (主开发 03:57Z, a should; the sibling of the held notice's close): For you held unread ⇒ closed at ITS read
@@ -433,8 +515,9 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       if (ut0 && typeof ut0.isHeldUnread === 'function' && ut0.isHeldUnread() && typeof ut0.whenRead === 'function') ut0.whenRead(closeLedger, "the spend ledger's unreadable notice"); else closeLedger();
     }
     if (recheckTimer) { try { unschedule(recheckTimer); } catch { } recheckTimer = null; }
-    persist();
-    noteGateFree(['ledger-unreadable'], now);   // B-ef83 unit 1: the ledger's own hold lifted
+    liftOwed.add('ledger-unreadable');   // B-ef83 unit 1: the ledger's own hold lifted — said by the landing of the write that counts it (B-574d)
+    persist(true);
+    await whenLanded(LANDED_WAIT_MS);
     return true;
   }
   /** the self-recheck: armed while the ledger cannot be read, one re-read per LEDGER_RECHECK_MS (unref'd), never two at once */
@@ -460,19 +543,102 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   let holdSeq = 0;
   let holdsExpired = 0;      // CENSUS: holds nobody converted or gave back
   let lastHoldLog = 0;
-  let timer = null;
-  let retryAt = 0;                // r12682: the instant the standing RETRY fires (0: no retry stands — the timer, if any, is the 500 ms write)
+  // ── B-574d, THE BOOKED SLOTS (the head's law). `issued` numbers the turns nobody typed this process let go (a hold given, or a new stamp
+  // that had no live hold: a turn seen after it ran). `landed` = what the last write that LANDED holds: every turn let go up to its
+  // `issued`, and `n` more. A write that fails, or is refused, or is dropped takes nothing from it — but it may be ON the disk all the same
+  // (renamed, its folder's sync failed; or renamed and not answered yet), and one that books FEWER (a batch's room given up after its minute)
+  // is then what a kill leaves: `atRisk`, the least any write made since the last landing booked, bounds what is let go
+  // Turns never give a number back (a hold released: its slot is free again at the next landing) — the count only errs toward less room
+  let issued = 0, landed = { seq: 0, issued: 0, n: 0, holds: [] }, made = null, atRisk = Infinity;
+  let booked = false;             // the file on disk is this guard's own landed write (false: before the first, and from a lost lock to the next)
+  let closing = false;            // the stop: its write closes the slots, and none is given after it
+  let ending = false;             // the stop has begun: nobody waits for a landing any more (endLandingWaits)
+  let wanted = false;             // a turn nobody typed was asked for in this run: before the first, a write books nothing
+  let batchAhead = null;          // { n, until }: a gated batch larger than the free slots, booked with the next writes
+  let fresh = new Set();          // the reservations stamped since the last landing (their units are in memory and in the booked slots alone)
+  let lost = null;                // from a lost lock to the takeover: { state, nudge, pending, holds, rids } as they stood at the loss
+  const gone = { holds: new Set(), rids: new Set() };   // let go before a lost lock and counted by the keeper that took it: never stamped here
+  const GONE_KEEP = 2000, LANDED_WAIT_MS = 2000;
+  let writeCode = null;           // why the ledger's last write did not land (null: it landed, or none was tried)
   let persistFailSaid = null;     // F7 (a): the code of the persist failure said this episode (said once a code)
-  const PERSIST_RETRY_MS = Math.max(10, Number(persistRetryMs) || 30000); // F7 (a): the first retry of a failed write (30 s; a suite names a shorter one)
-  const PERSIST_RETRY_MAX_MS = 10 * PERSIST_RETRY_MS;                       // r12584: the pace doubles to this ceiling (5 min) while the fault lasts
-  let persistRetries = 0;         // r12584: the failed writes of this episode (the next retry waits PERSIST_RETRY_MS × 2^n, at most the ceiling)
-  /** the ONE persist timer: `ms` from now — a retry (`retryAt` set) or the plain write (500 ms); any standing one is replaced */
-  const arm = (ms, retry) => {
-    if (timer) clearTimeout(timer);
-    retryAt = retry ? Date.now() + ms : 0;
-    timer = setTimeout(() => { timer = null; retryAt = 0; writeNow(); }, ms); if (timer.unref) timer.unref();
+  const liftOwed = new Set();     // the holds whose lift the next landing says
+  let landWaiters = [];
+  // THE BOOKED SLOTS ARE GOOD WHILE NOBODY ELSE CAN HAVE TAKEN THE LEDGER: `sureAt` = the last write that landed (when
+  // its bytes were made), the lock's last beat, or a look at whose the ledger is (lookAgain). A hub that was silent past LOCK_STALE_MS (a
+  // machine asleep, a stopped container) may have lost it to a process that counted its open slots THEN — out of the hour by now: it starts
+  // no turn before a write of its own says whose the ledger is. The wall clock (a sleep moves it, the process's own does not), either way:
+  // one put back proves nothing
+  let sureAt = -Infinity;
+  const sure = () => Math.abs(Date.now() - sureAt) < LOCK_STALE_MS;
+  const freeSlots = () => (booked && !closing && !heldBy && sure() ? Math.max(0, Math.min(landed.issued + landed.n, atRisk) - issued) : 0);
+  /** HOW MANY THE NEXT WRITE BOOKS (主开发 r16329). What stands booked when a hub ends without its stop is counted as spent on every account
+   *  and the instance, for the hour and the day — so a run in which nothing asked books nothing (a hub that ends at its start again and
+   *  again counts none), nothing is booked while the settings cannot be read, and never more than the smallest cap in force; only a batch
+   *  over several accounts that is itself larger books its own size (fewer could never let it go) */
+  const booking = (now = Date.now()) => {
+    if (closing || !wanted || settingsHeld()) return 0;
+    const L = limits(), batch = batchAhead && batchAhead.until > now ? batchAhead.n : 0;
+    return Math.max(batch, Math.min(A.LEDGER_SLOTS + batch, L.perIdentityHour, L.perIdentityDay, L.perInstanceDay));
   };
-  const writeNow = () => {
+  /** half of the booked slots are used: the next write is asked at once, so an ordinary burst never meets the last one */
+  const runsLow = () => { const n = Math.min(A.LEDGER_SLOTS, booking()); return n > 0 && freeSlots() * 2 <= n; };
+  // kept without its lock (the folder refuses one): written while no lock is there, or the one nobody lives behind that it met — never while
+  // a lock another process made since stands, and (the ledger: `read`) never over a write this process has not read: one that made the lock,
+  // wrote and ended between two of its writes left only its file
+  const keeperOf = () => (lockOurs ? { lock: lockFile, token: myToken, take: lockTake } : lockUnmade ? { lock: lockFile, token: myToken, take: 0, unmade: true, stale: lockUnmade.stale } : null);
+  const produceLedger = () => {
+    if (heldBy || unreadable) return null;   // never written while another keeps it, or while it cannot be read
+    seq += 1;
+    const now = Date.now(), ahead = booking(now);
+    made = { seq, at: now, issued, n: ahead, holds: pending.map((h) => ({ key: h.key, at: h.at, id: h.id })), rids: [...fresh], counted: A.countedOf(state) };
+    atRisk = Math.min(atRisk, issued + ahead);
+    return JSON.stringify({ v: 1, seq, by: myToken, budget: state, nudge, open: { n: made.n, holds: made.holds } });
+  };
+  function ledgerWritten(good, err) {
+    const m = made; made = null;
+    if (!good) return ledgerNotWritten(m, err);
+    if (!m) return;   // the bytes of another guard of this process (a suite's): not this one's landing
+    landed = { seq: m.seq, issued: m.issued, n: m.n, holds: m.holds }; atRisk = Infinity;
+    for (const r of m.rids) fresh.delete(r);
+    writeCode = null;
+    if (heldBy) return;   // the lock went meanwhile: what this write holds is the new keeper's to count
+    booked = true; if (!sure() || m.at > sureAt) sureAt = m.at;
+    diskBy = myToken; diskSeq = m.seq;
+    keepers.set(file, { token: myToken, open: () => ({ n: Math.max(0, issued - landed.issued), holds: landed.holds }) });
+    if (persistFailSaid) { log('[spend] persist written again'); persistFailSaid = null; }
+    marker = { born: (marker && marker.born) || Date.now(), seq: m.seq, resets: (marker && marker.resets) || 0, lastReset: (marker && marker.lastReset) || null, noticeOwed: (marker && marker.noticeOwed) || null, counted: m.counted };   // B-ef83: what this write counts
+    writeMarker();   // B-23c3: after the ledger — a crash between leaves the ledger AHEAD of the marker, never behind
+    // it landed long after its bytes were made (a storage that slow, a sleep in between, a clock moved): whose the ledger is NOW is looked at,
+    // never answered with another write — a storage that slow would be written over and over and no held turn ever asked again
+    if (!sure()) lookAgain().then(sayLanded); else sayLanded();
+  }
+  function sayLanded() {
+    if (closing || heldBy) return;
+    if (freeSlots() <= 0 && booking() > 0) { persist(true); return; }   // more were asked for or let go while it was written than it booked: the next write says the lift
+    unwrittenOver();
+    if (liftOwed.size) { const w = [...liftOwed]; liftOwed.clear(); noteGateFree(w); }   // the turns held for it are asked again NOW, by the landing alone
+    const ws = landWaiters; landWaiters = []; for (const w of ws) w(true);
+  }
+  function ledgerNotWritten(m, err) {
+    // F7 (a) (主开发 r12547 / r12581): A FAILED WRITE IS TRIED AGAIN BY ITSELF — the store writer's own pace (1 s, doubling to 60 s, off the
+    // hub's loop: a storage that hangs holds no turn of it). Said once a code an episode: the code, else the error's own name, else «error»
+    const code = (err && err.code) || (err && err.name) || 'error';
+    if (code === 'EDROPPED') return;   // made again by the writer itself, said by it
+    if (code === 'ENOTKEEPER') { readLock(); return; }   // the lock names another process: the lock's own road decides, at once
+    if (!m && code !== 'EFOLDER') return;   // (EFOLDER refuses a write before its bytes are made) else the bytes of another guard of this process
+    writeCode = code;
+    if (persistFailSaid !== code) {
+      persistFailSaid = code;
+      log(closing ? `[spend] persist failed: ${code} — the stop could not close the booked slots; what is not written by the exit's last pass stays open, and the next start counts it as spent`
+        : `[spend] persist failed: ${code} — tried again by itself, off the hub's loop (after 1 s, doubling to at most 60 s); ${freeSlots()} more turn${freeSlots() === 1 ? '' : 's'} nobody typed may start before it is written`);
+    }
+    fileUnwritten();
+    for (const end of [...landingWaits]) end(false);   // (whenLedgerLands)
+    noteLedgerStuck();
+  }
+  /** the ledger is owed to the disk. Plain: within half a second (as any spent turn). `now1`: the writer's next write — half the booked
+   *  slots are used, or a turn waits for one. A storage that fails keeps the writer's own pace either way */
+  function persist(now1 = false) {
     if (heldBy) {   // B-ef83: another process keeps the ledger — this one's count is not the record, and never written over it
       if (!heldBy.saidWrite) { heldBy.saidWrite = true; log(heldBy.lockUnwritable ? `[spend] data/spend-budget.json is not written by this process while its lock cannot be written (${heldBy.lockUnwritable})` : heldBy.lockUnreadable ? `[spend] data/spend-budget.json is not written by this process while its lock is there and cannot be read (${heldBy.lockUnreadable})` : '[spend] data/spend-budget.json is not written by this process while another keeps it'); }
       return;
@@ -481,39 +647,72 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       if (!unreadable.saidWrite) { unreadable.saidWrite = true; log('[spend] data/spend-budget.json is not written while it cannot be read'); }
       return;
     }
+    // rank 0: what cannot be made again, first at the exit · memory: its producer numbers the write · its folder synced after the rename,
+    // so a power loss cannot undo a landing · its keeper: never renamed over a file whose lock names another process
+    try { writer.dirty(file, { name: 'spend-budget.write', produce: produceLedger, debounceMs: 500, rank: 0, memory: true, urgent: now1 === true, onWritten: ledgerWritten, syncDir: true, keeper: { ...keeperOf(), read: { by: diskBy, seq: diskSeq } } }); } catch (e) { ledgerNotWritten({}, e); }
+  }
+  /** wait (never on the loop) for a landing that gives what is wanted of it → true, or false at `ms` */
+  function whenLanded(ms) {
+    if (freeSlots() > 0) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const t = setTimeout(() => { landWaiters = landWaiters.filter((w) => w !== end); resolve(false); }, ms); if (t.unref) t.unref();
+      const end = (v) => { clearTimeout(t); resolve(v); };
+      landWaiters.push(end);
+    });
+  }
+  /** a synchronous landing, bounded: the start (before the loop's first turn) and a suite's own */
+  const flush = (budgetMs) => {
+    persist(true);
+    const bound = Number.isFinite(budgetMs) ? budgetMs : undefined;
+    // ONE deadline for the two files: a storage that hangs holds the start once, never once a file
+    const o = { waitedBy: 'the spend ledger', budgetMs: bound, ...(typeof writer.flushDeadline === 'function' ? { deadline: writer.flushDeadline(bound) } : {}) };
     try {
-      seq += 1;
-      writeJsonAtomic(file, { v: 1, seq, budget: state, nudge });
-      marker = { born: (marker && marker.born) || Date.now(), seq, resets: (marker && marker.resets) || 0, lastReset: (marker && marker.lastReset) || null, noticeOwed: (marker && marker.noticeOwed) || null, counted: A.countedOf(state) };   // B-ef83: what this write counts
-      writeMarker();   // B-23c3: after the ledger — a crash between leaves the ledger AHEAD of the marker, never behind
-    }
-    catch (e) {
-      // F7 (a) (主开发 r12547 / r12581): A FAILED WRITE ARMS THE NEXT ONE — the count never waits in memory for an event that may
-      // not come before a kill. Its pace GROWS while the fault lasts (r12584: 30 s, doubling to a ceiling of 5 min — the write is
-      // synchronous on the hub's loop, and a storage that hangs is never asked every 30 s for an hour); said once a code an episode. The line
-      // names the code, else the error's own name, else «error» (r12581: never «error» for an error that carries a name). A spend
-      // event meanwhile is persist()'s (r12682): after ONE failure it asks its write as the base did; from the second, at most 30 s
-      const code = (e && e.code) || (e && e.name) || 'error';
-      const wait = Math.min(PERSIST_RETRY_MAX_MS, PERSIST_RETRY_MS * 2 ** Math.min(persistRetries, 20)); persistRetries += 1;
-      if (persistFailSaid !== code) { persistFailSaid = code; log(`[spend] persist failed: ${code} — written again at the next spend event, else in ${Math.round(wait / 1000)} s; while it fails, at a growing pace (at most ${Math.round(PERSIST_RETRY_MAX_MS / 1000)} s), a spend event bringing the next try to at most ${Math.round(PERSIST_RETRY_MS / 1000)} s`); }
-      if (!timer) arm(wait, true);
-      return;
-    }
-    persistRetries = 0;   // r12584: the episode ends at the first write that lands
-    if (persistFailSaid) { log('[spend] persist written again'); persistFailSaid = null; }
+      writer.flushSync([file], o);
+      writer.flushSync([markerFile], o);   // its marker is asked by the ledger's own landing, just above
+    } catch (e) { log('[spend] the ledger could not be flushed: ' + ((e && (e.code || e.name)) || 'error')); }
   };
-  // r12682 THE LAW: A PASSING FAILURE IS NO WORSE THAN THE BASE. After ONE failed write a spend event asks its write as the base did
-  // (500 ms; the standing retry was the backstop where no event comes). FROM THE SECOND FAILURE IN A ROW the pace holds — a hung
-  // storage is not asked at every event — and a spend event pulls the standing retry forward to at most the FIRST pace (30 s), never
-  // to the ceiling. One timer always (arm replaces it)
-  const persist = () => {
-    if (!timer) { arm(500, false); return; }
-    if (!retryAt) return;   // the plain write stands
-    const left = retryAt - Date.now();
-    if (persistRetries <= 1) { if (left > 500) arm(500, false); }
-    else if (left > PERSIST_RETRY_MS) arm(PERSIST_RETRY_MS, true);
-  };
-  const flush = () => { if (timer) { clearTimeout(timer); timer = null; } retryAt = 0; writeNow(); };   // the stop's flush: at once, a standing retry dropped
+  /** THE STOP (server.js, just before the writer's exit flush — a clean stop and a crash the process still sees): the exact count, no
+   *  slots booked, rank 0. What it cannot write stays open on disk: the next start counts it as spent */
+  function stop() { if (closing) return; closing = true; persist(true); }
+  /** THE STOP BEGINS (server.js shutdown, before what is in flight is waited for — 主开发 r16329): every wait for a landing ends now and none
+   *  begins, so what each waiter holds in memory alone reaches its stash before the last flush → how many ended */
+  function endLandingWaits() { ending = true; const n = landingWaits.size; for (const end of [...landingWaits]) end(false); return n; }
+  /** ONE For-you item an episode (B-574d, r15568 (2)): filed once a held turn waits for a write that FAILED or has been out for
+   *  UNWRITTEN_LOOK_MS — by the first refusal, the failure, or the one look — never one a refused turn; renewed in place under its one key
+   *  after its own cadence, closed by the landing */
+  const UNWRITTEN_SIG = 'inbox|*|ledger-unwritten';
+  let unwrittenAsk = null, unwrittenLook = null, unwrittenClose = true;   // (true at the start: an earlier run's item is over at the first landing)
+  let unwrittenLong = false;      // a held turn has waited UNWRITTEN_LOOK_MS for a write still out
+  let unwrittenLast = null;       // the last refusal's verdict, for a turn marked behind the landing that had lifted it (waitsFor)
+  function heldUnwritten({ v, sessionName, n, now }) {
+    liftOwed.add('ledger-unwritten');
+    if (n > 1) batchAhead = { n, until: now + BATCH_AHEAD_MS };
+    unwrittenLast = v;
+    waitUnwritten(v, sessionName, now);
+  }
+  /** a held turn waits for the write from now on: its failure, or the one look, is said to people */
+  function waitUnwritten(v, sessionName, now) {
+    if (!unwrittenAsk) unwrittenAsk = { at: now, v, sessionName };
+    persist(true);
+    fileUnwritten(now);
+    if (!unwrittenLook && !writeCode) unwrittenLook = schedule(() => { unwrittenLook = null; fileUnwritten(); if (unwrittenAsk) { unwrittenLong = true; noteLedgerStuck(); } }, UNWRITTEN_LOOK_MS);
+  }
+  function fileUnwritten(now = Date.now()) {
+    const a = unwrittenAsk;
+    if (!a || closing || heldBy || !(writeCode || now - a.at >= UNWRITTEN_LOOK_MS) || now - (Number(state.notices[UNWRITTEN_SIG]) || 0) <= REFUSE_INBOX_MS) return;
+    const filed = fileInbox(A.refusalText(a.v, { sessionName: a.sessionName }),
+      `The ledger data/spend-budget.json is not written (${writeCode || 'the storage has not answered'}): a turn started now could be lost from the count at a crash, so none starts until it is on disk. VibeSpace tries the write again by itself, and starts what still waits as soon as it is written. Turns you type are not affected.`,
+      'high', noticeExpiry('refusal', now), A.refusalI18n(a.v, { sessionName: a.sessionName }), null, UNWRITTEN_ITEM, { sig: UNWRITTEN_SIG, at: now });
+    unwrittenClose = true;
+    if (filed) state.notices[UNWRITTEN_SIG] = now;   // written with the count itself: nothing lands before it does
+  }
+  function unwrittenOver() {
+    unwrittenAsk = null; unwrittenLong = false;
+    if (unwrittenLook) { try { unschedule(unwrittenLook); } catch { } unwrittenLook = null; }
+    owedInbox.delete(UNWRITTEN_SIG);
+    if (state.notices[UNWRITTEN_SIG]) { delete state.notices[UNWRITTEN_SIG]; persist(); }
+    if (unwrittenClose && closeItems(UNWRITTEN_ITEM, "the spend ledger's unwritten notice")) unwrittenClose = false;
+  }
 
   const limits = () => A.budgetLimits(serverSetting);
   // B-225b R11 (the persistence holds): data/settings.json HELD — the caps are not known (every row reads its default): NOT NOW, a
@@ -542,7 +741,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   // B-0a33 (2) × B-3b0f: while the ledger cannot be read no wait can be judged — '*' = every waiting frame is held
   const overCapNow = (now) => (heldBy ? [] : unreadable || settingsHeld() ? ['*'] : A.waitingOverCap(state, limits(), now));   // (B-225b: the settings HELD — no cap is known either: every waiting frame is held, none judged on the defaults)   // B-ef83: a process that does not keep the ledger judges no waiting frame (the keeper counted them) — none pulled
   const overagePolicy = () => (serverSetting('spend.allowOverageTurns') === true ? 'allow' : 'refuse');
-  const ledgerFact = () => { if (heldBy) return heldBy.lockUnwritable ? { lockUnwritable: true, error: heldBy.lockUnwritable } : heldBy.lockUnreadable ? { lockUnreadable: true, error: heldBy.lockUnreadable } : { held: true, pid: heldBy.pid, host: heldBy.host, hostKind: hostKindOf(heldBy.host) }; if (unreadable) return { unreadable: true, error: unreadable.error }; const sh = settingsHeld(); return sh ? { settingsUnread: true, kind: sh.kind || null, code: sh.code || null } : null; };   // B-3b0f / B-ef83, handed to every layer (the batch too)
+  const ledgerFact = () => { if (heldBy) return heldBy.lockUnwritable ? { lockUnwritable: true, error: heldBy.lockUnwritable } : heldBy.lockUnreadable ? { lockUnreadable: true, error: heldBy.lockUnreadable } : { held: true, pid: heldBy.pid, host: heldBy.host, hostKind: hostKindOf(heldBy.host) }; if (unreadable) return { unreadable: true, error: unreadable.error }; const sh = settingsHeld(); return sh ? { settingsUnread: true, kind: sh.kind || null, code: sh.code || null } : { free: freeSlots(), code: writeCode }; };   // B-3b0f / B-ef83, handed to every layer (the batch too) · B-574d: nothing else holds — the slots the landed ledger still gives
 
   /** Retire the holds whose producer never came back. THE COUNT IS A CENSUS,
    *  not garbage collection: a hold that timed out is a site that authorized a
@@ -557,12 +756,15 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   const holdKeepers = [];
   function keepHoldsWhile(fn) { if (typeof fn === 'function') holdKeepers.push(fn); }
   function keptHolds(now) { const ids = []; for (const k of holdKeepers) { try { for (const id of k(now) || []) if (id) ids.push(String(id)); } catch { } } return ids; }
+  /** B-574d: a hold is over and no turn ran — while the ledger on disk still lists holds as open it is written again (its debounce), so a
+   *  kill hours later does not count a turn that was given back */
+  function listedGone() { if (landed.holds.length || (made && made.holds.length)) persist(); }
   function sweepHolds(now) {
     if (!pending.length) return;
     { const kept = keptHolds(now); if (kept.length) pending = A.renewPending(pending, kept, now); }
     const { live, expired } = A.expirePending(pending, now);
     if (!expired.length) return;
-    pending = live;
+    pending = live; listedGone();
     holdsExpired += expired.length;
     if (now - lastHoldLog > REFUSE_LOG_MS) {
       lastHoldLog = now;
@@ -768,13 +970,24 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     // `note()` turns it into the attended tally, never a stamp
     if (v.ok && v.attended) return v;
     if (v.ok && key && takeHold) {
-      const hold = `h${++holdSeq}`;
-      pending = A.reservePending(pending, { id: hold, key, at: now });
-      return { ...v, hold };
+      return { ...v, hold: letGo(key, now) };
     }
     if (v.ok) return v;
+    if (A.isHeldWhy(v.why)) wanted = true;   // held by the lock or the read: the write that lifts it books for it
+    if (v.why === 'ledger-unwritten') heldUnwritten({ v, sessionName: nameSaid(session, sessionName), n: 1, now });   // B-574d: asked again by the next landing, never by a timer
     return sayRefusal({ reason, session, sessionId, sessionName, cid, identity, key, v, now });
   }
+
+  /** ONE TURN LET GO: its hold, and its number against the booked slots (runsLow: the next write asked) → the hold's id: this process's own
+   *  (a producer may keep it in its record and tell the turn by it after a restart — `h1` of the next process is another turn) */
+  function letGo(key, now) {
+    const hold = `h${++holdSeq}-${myToken}`;
+    pending = A.reservePending(pending, { id: hold, key, at: now });
+    issued += 1;
+    if (runsLow()) persist(true);
+    return hold;
+  }
+  const nameSaid = (session, sessionName) => sessionName || (session && typeof session.name === 'string' && session.name) || null;
 
   /** A refusal's side effects, ONCE: the journal line (deduped), the telemetry event and the "For you" notice (one per
    *  identity per why per 6 h). Shared by the single gate and the batch gate so a batch refusal reads like any other. */
@@ -783,7 +996,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     const last = spoke.get(sig) || { at: 0, more: 0 };
     // r2: THE NOTICE NAMES THE CONVERSATION — the delivery ladder passes the session, not its name (its refusals said
     // «in» nothing); the name the session carries is the conversation the owner reads
-    const convName = sessionName || (session && typeof session.name === 'string' && session.name) || null;
+    const convName = nameSaid(session, sessionName);
     // B-0a33 round 1: what the waiting reservations wait behind (the refusal names them; the notice opens the first)
     const behind = v.why in WAIT_CAPS ? A.waitingBehind(state, key, now) : [];
     const text = A.refusalText(v, { sessionName: convName, behind });
@@ -830,7 +1043,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     // src/server/usage-reading-for-you.js): IT speaks, one item an account; this notice is filed for the hold after torn bytes only
     // r3285 (1): ONLY while that item is truly OPEN (asked of the producer, which files it when it is not) — else this notice is filed
     const fileItemSpeaks = v.why === 'reading-unread' && !!key && typeof readingItemOpen === 'function' && readingItemOpen(key, UW.readingUnread(key) ? 'unread' : 'restart') === true;
-    if (inbox && now - lastInbox > REFUSE_INBOX_MS && !waitItemStands && !fileItemSpeaks && !(v.why === 'settings-unread' && settingsSilent())) {   // inbox:false = a batch, answered in the person's own dialog (U2 cure); the held settings' notice only past the silent rungs (cure 3)
+    if (inbox && v.why !== 'ledger-unwritten' /* its one item an episode: fileUnwritten */ && now - lastInbox > REFUSE_INBOX_MS && !waitItemStands && !fileItemSpeaks && !(v.why === 'settings-unread' && settingsSilent())) {   // inbox:false = a batch, answered in the person's own dialog (U2 cure); the held settings' notice only past the silent rungs (cure 3)
       const filed = fileInbox(text,
         `Reason: ${reason}\nIdentity: ${identity ? identity.name : 'unknown'}\nRefusal: ${v.why}\n`
         + (v.why === 'settings-unread' ? 'The settings data/settings.json could not be read: the spending limits are not known, so none run until it reads again. Nothing was used up; every waiting turn is judged again against your limits the moment it reads.\n\n'   // B-225b
@@ -897,6 +1110,8 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     });
     if (!v.ok) {
       const g0 = (v.groups && v.groups[0]) || v;
+      if (A.isHeldWhy(v.why)) wanted = true;
+      if (v.why === 'ledger-unwritten') heldUnwritten({ v: { ...g0, ...v, counts: g0.counts, limits: g0.limits || limits(), identity: g0.identity || null }, sessionName: null, n: named.length, now });   // B-574d: the whole batch waits for one landing that books its size
       // a re-ask of ONE continue (the batch's loop, before each deliver) names ITS conversation in the journal, never «a batch of
       // 1» (U2 cure's should)
       const one = list.length === 1 ? list[0] : null;
@@ -912,11 +1127,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
         skipped: [...named.filter((it) => off.has(it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: it.identity, why: off.get(it.identity.key).why })),
           ...resolved.filter((it) => !(it.identity && it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: null, why: it.nm ? 'no-member' : 'identity-unknown', ...(it.nm ? { pool: String(it.nm.pool || '').slice(0, 80) } : {}) }))] };
     }
-    const holds = named.map((it) => {
-      const hold = `h${++holdSeq}`;
-      pending = A.reservePending(pending, { id: hold, key: it.identity.key, at: now });
-      return { sessionId: it.sessionId || null, identity: it.identity, hold };
-    });
+    const holds = named.map((it) => ({ sessionId: it.sessionId || null, identity: it.identity, hold: letGo(it.identity.key, now) }));
     return { ...v, holds };
   }
 
@@ -934,7 +1145,8 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     if (!resolved.length) return { refusedSlots: [], ...heldFact() };   // 主开发 r3197: the preview says the list could not be read (its unnamed conversations stay stopped)
     const byKey = new Map();
     for (const it of resolved) { const g = byKey.get(it.identity.key) || { identity: it.identity, n: 0 }; g.n++; byKey.set(it.identity.key, g); }
-    const v = A.authorizeUnattendedBatch({ reason, groups: [...byKey.values()], state, limits: limits(), overagePolicy: overagePolicy(), pending, now, ledger: ledgerFact(),
+    const lf = ledgerFact();
+    const v = A.authorizeUnattendedBatch({ reason, groups: [...byKey.values()], state, limits: limits(), overagePolicy: overagePolicy(), pending, now, ledger: lf && Number.isFinite(lf.free) ? null : lf,   // B-574d: a LOOK books nothing — its size is booked when it is asked
       ofKey: (k) => ({ overage: overageFor(k), credential: credentialFor(k), spendControl: spendControlFor(k) }) });
     const refusedSlots = Array.isArray(v.refusedSlots) ? v.refusedSlots : v.ok ? [] : [{ identity: v.identity || null, why: v.why, detail: v.detail, n: resolved.length }];
     // THE OVERAGE SENTENCE IS TRUE ON EVERY INSTANCE (the cure, 主开发 20:16Z): where the instance allows turns in paid overage,
@@ -956,6 +1168,8 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     // changes; the person is told ONCE per frame, under the conversation it waits behind
     if (unheld && reservation) { fileUnheld(String(reservation), unheld, now, behind); return null; }
     sweepHolds(now);
+    if (letGoBefore({ hold, reservation }, (s) => { s.state = A.noteUnattendedSpend(s.state, { identity: identityFor(session, identityHint), at: now, limits: limits(), reason, rid: reservation, carried: !!carried, drain: !!drain, ended: !!ended, behind, press }).state; })) return null;   // B-574d: another keeper counted it
+    const live = !!hold && pending.some((h) => h.id === hold);
     // convert, never double-count: the stamp below IS this hold's outcome
     if (hold) pending = A.releasePending(pending, hold);
     if (!(identityHint && identityHint.key) && session) {
@@ -973,9 +1187,15 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     const identity = identityFor(session, identityHint);
     // the stamp carries its producer (5b ②) so a later reader can say who spent the slot
     // ended (B-0a33): queued-wakes stopped waiting for the frame and cannot tell whether it ran — the unit stays, placed in this hour
-    const r = A.noteUnattendedSpend(state, { identity, at: now, limits: limits(), reason, rid: reservation, carried: !!carried, drain: !!drain, ended: !!ended, behind, press });
+    // B-574d: a hold ANOTHER process gave — a turn a stop cut, told by the name it was let go under: the stamp the start made of that hold
+    // is this turn (settled), or this one carries the name and the count of the open slots passes it (countLeft)
+    const theirs = hold && !String(hold).endsWith(`-${myToken}`) ? String(hold) : null;
+    const r = A.noteUnattendedSpend(state, { identity, at: now, limits: limits(), reason, rid: reservation, hid: theirs, carried: !!carried, drain: !!drain, ended: !!ended, behind, press });
     state = r.state;
-    persist();   // round 4: a reservation and a conversion are as durable as any spent turn — the guard's own debounce, never a write inside the send call or the carry callback
+    const bare = r.stamped && !live && freeSlots() <= 0;   // …and no booked slot covers it (a turn told only now): its write is not put off
+    if (r.stamped && !live) issued += 1;   // B-574d: a turn told only now (no live hold let it go) takes a booked slot of its own
+    if (r.stamped && reservation) fresh.add(String(reservation));
+    persist(bare || runsLow());   // round 4: a reservation and a conversion are as durable as any spent turn — the guard's own debounce, never a write inside the send call or the carry callback
     if (r.warn && !heldBy) {   // B-ef83: never a warning from a count that is not the record
       const text = A.noticeText(r.warn);
       log(`[spend] ${A.noticeText(r.warn, { journalWord: journalWordOf })}`);   // B-ae8c unit 2b (r12056): the SAME builder's journal twin — the For-you item keeps `text`
@@ -983,6 +1203,21 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       fileInbox(text, `Reason of the latest turn: ${reason || 'unattended'}\nScope: ${r.warn.scope}\nUsed: ${r.warn.used} of ${r.warn.limit}\n\nThe limit, to raise or lower it: vibespace://settings/${A.warnRowOf(r.warn)}`, 'normal', noticeExpiry(r.warn.scope, now));   // lane setting-doors pick 1: the warning names its row
     }
     return r.warn;
+  }
+
+  /** B-574d (r15568 (5)): is this the outcome of a turn let go BEFORE the ledger's lock was lost? → true: the keeper that took the lock
+   *  counted it among the slots it found open, so nothing is stamped here. While the lock is not back, `onLost` tells it to the memory of
+   *  before the loss — the record again if nobody wrote the file meanwhile (takeIn) */
+  function letGoBefore({ hold, reservation }, onLost) {
+    const rid = reservation ? String(reservation) : null;
+    for (const s of [lost, gone]) {
+      if (!s || !((hold && s.holds.has(hold)) || (rid && s.rids.has(rid)))) continue;
+      if (hold) s.holds.delete(hold);
+      if (rid) s.rids.add(rid);   // the frame this turn waits in: its carry is the same turn
+      if (s === lost) { if (hold) lost.pending = A.releasePending(lost.pending, hold); onLost(lost); }
+      return true;
+    }
+    return false;
   }
 
   function fileUnheld(rid, why, now, behind = null) {
@@ -1009,11 +1244,14 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     sweepHolds(now);
     // A RESERVATION RETURNED (lane queued-is-not-woke): the queued frame it was taken for was handed back before a turn
     // carried it — its stamp leaves the windows (an id this guard never stamped returns nothing: still money-safe)
+    if (letGoBefore({ hold, reservation }, (s) => { if (reservation) s.state = A.returnReservation(s.state, { rid: reservation, now }).state; })) return false;   // B-574d: counted by the keeper that took the lock — nothing of it is given back here
     if (reservation) { const r = A.returnReservation(state, { rid: reservation, now }); if (!r.returned) return false; state = r.state; persist(); return true; }   // the largest caps' retention (round 4); a converted id returns nothing
     if (!hold) return false;
     const before = pending.length;
     pending = A.releasePending(pending, hold);
-    return pending.length !== before;
+    const gave = pending.length !== before;
+    if (gave) listedGone();
+    return gave;
   }
 
   // ── The Stop nudge's PERSISTED cooldown (D8) ───────────────────────────────
@@ -1040,18 +1278,80 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     persist();
   }
 
+  const lockText = () => fs.promises.readFile(lockFile, 'utf-8');
+  const touchLock = () => { const t = Date.now(), at = new Date(t); return fs.promises.utimes(lockFile, at, at).then(() => { sureAt = t; }); };
+  /** sure again without a write: the lock still names this process (its touch follows, and may fail: the read is the proof), or — kept without
+   *  one — the ledger on disk is still its own AND no lock another process made stands (it may have counted the slots, its own write still out) */
+  async function lookAgain() {
+    const t = Date.now(), un = lockUnmade;
+    try {
+      if (lockOurs) await askLock(() => { sureAt = t; touchLock().catch(() => { }); });
+      else if (un && (await writerOnDisk()) === 'mine' && (await noKeeperStands(un.stale))) sureAt = t;
+    } catch { }
+  }
+  /** no lock there, or the very one nobody lives behind that this process met (the writer's keeperCheck asks the same) */
+  const noKeeperStands = (stale) => lockText().then((s) => { let h = null; try { h = JSON.parse(s); } catch { h = null; } return (h ? String(h.token || '') : 'torn') === stale; }, (e) => !!e && e.code === 'ENOENT');
   // B-ef83: the keeper's heartbeat (async, unref'd) — it also finds a lock that no longer names this process (taken by another
   // after a long stall, or removed by hand) and acts on it
   function armBeat() {
     if (!lockOurs || beatTimer) return;
     beatTimer = lsched(() => {
       beatTimer = null;
-      fs.promises.readFile(lockFile, 'utf-8').then((t) => {
-        let h = null; try { h = JSON.parse(t); } catch { h = null; }
-        if (!h || h.token !== myToken) return lockLost(h);
-        const at = new Date(); return fs.promises.utimes(lockFile, at, at);
-      }).catch((e) => { if (e && e.code === 'ENOENT') return lockLost(null); }).finally(() => { if (unlockedCloseOwed && closeItemsNow(UNLOCKED_ITEM)) unlockedCloseOwed = false; if (lockOurs) armBeat(); });   // r1801 (4): the owed close rides the beat (no new timer)
+      askLock(() => touchLock().then(writerOnDisk).then((who) => {
+        // B-574d (r15568 (5)): the one narrow window of the keeper check — another process's rename that hung in the storage and landed over
+        // this one's file after it lost the lock — is found here: the ledger is written again (what it holds is in memory)
+        if (who === 'other' && lockOurs && booked && !closing) { log('[spend] data/spend-budget.json does not hold this process\'s last write (another process\'s write landed late) — written again'); persist(true); }
+      })).finally(() => { if (unlockedCloseOwed && closeItemsNow(UNLOCKED_ITEM)) unlockedCloseOwed = false; if (unwrittenClose && booked && !writeCode && !unwrittenAsk && closeItemsNow(UNWRITTEN_ITEM)) unwrittenClose = false; if (lockOurs) armBeat(); });   // r1801 (4): the owed close rides the beat (no new timer)
     }, LOCK_BEAT_MS);
+  }
+  /** the lock read again, off the loop: this process's ⇒ `mine`, another's or gone ⇒ lockLost. The beat's, and at once when a write of
+   *  the ledger met a lock that does not name this process (ENOTKEEPER) — that write is asked again if the lock is still, or again, ours */
+  function askLock(mine) {
+    return lockText().then((t) => {
+      if (!lockOurs) return;
+      let h = null; try { h = JSON.parse(t); } catch { h = null; }
+      return !h ? lockGone() : h.token !== myToken ? lockLost(h) : mine();
+    }).catch((e) => { if (lockOurs && e && e.code === 'ENOENT') return lockGone(); });
+  }
+  /** no lock there: a person removed it — or another process took it while this one was silent (a machine asleep, a stopped container),
+   *  kept the ledger and has ENDED since: then the file holds that one's write, and it is read again, never written over from memory. Only
+   *  a file known to be this process's own last write, or gone, leaves the memory as the record: one that cannot be told is read again too
+   *  (and refused by name while it does not read) */
+  const lockGone = () => writerOnDisk().then((who) => { if (lockOurs) lockLost(who === 'mine' || who === 'gone' ? null : { ended: true }); });
+  let lockAsked = false;
+  function readLock() {
+    // kept without its lock (keepUnmade), a write met one that names another process: the ask for it decides at once, not at its minute
+    // — and still none can be made: the file holds a write this process has not read (keeperCheck's `read`), so it is read before a word is
+    // written. At the stop nothing more is written: what was let go stands in the slots of the last landed write, which that process counted
+    if (lockUnmade && !lockOurs && !heldBy) { setImmediate(() => { lockRemake(); if (lockUnmade && !closing) readAgain(); }); return; }
+    if (lockAsked || !lockOurs) return;
+    lockAsked = true;
+    askLock(() => { }).finally(() => { lockAsked = false; if (lockOurs) { writeMarker(); persist(true); } });
+  }
+  /** WHOSE WRITE IS THE LEDGER ON DISK — its first bytes alone, off the loop: 'mine' (this process wrote it, or it is the very write this
+   *  process last read: `diskBy` / `diskSeq`), 'other' (another process's), 'unnamed' (no writer named: an older build's, a person's, or
+   *  cut short), 'gone' (removed), 'unknown' (it cannot be read now) */
+  async function writerOnDisk() {
+    try {
+      if (!(await fs.promises.lstat(file)).isFile()) return 'unknown';
+      const fh = await fs.promises.open(file, 'r');
+      try {
+        const b = Buffer.alloc(120), n = await readExact(fh, b, 0, 120, 0), m = /^\{"v":1,"seq":(\d+),(?:"by":"([0-9a-f]+)")?/.exec(b.toString('latin1', 0, n)), by = (m && m[2]) || null;
+        if (m && ((by && by === myToken) || (by === diskBy && Number(m[1]) === diskSeq))) return 'mine';
+        return by ? 'other' : 'unnamed';
+      } finally { await fh.close(); }
+    } catch (e) { return e && e.code === 'ENOENT' ? 'gone' : 'unknown'; }
+  }
+  /** B-574d: THE MEMORY OF BEFORE A LOSS, kept aside for the one case where nobody writes the file until the lock is back (takeIn): every
+   *  turn let go before is inside the slots the last landed write booked, and another keeper's start counts those. While the ledger cannot
+   *  be READ, what is in memory was never beside the file, and no landing booked it: it stays what it is, the delta that joins whatever is
+   *  read next */
+  function setAside() {
+    if (!unreadable) {
+      lost = { state, nudge, pending, holds: new Set(pending.map((x) => x.id)), rids: fresh };
+      state = A.emptyBudget(); nudge = {}; pending = []; fresh = new Set();
+    }
+    booked = false; batchAhead = null; unwrittenOver();
   }
   function lockLost(h) {
     lockOurs = false;
@@ -1063,9 +1363,10 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       h = lk.holder || { lockUnwritable: lk.error };
     }
     heldBy = heldOf(h, Date.now());
-    // the record is the other's now: what this process notes from here on is its own delta (a write still pending is not written —
-    // at most half a second of stamps, which the other process's count does not hold)
-    state = A.emptyBudget(); nudge = {};
+    // the record is the other's now: what this process notes from here on is its own delta. Lost AGAIN before the file read again (it was
+    // unreadable at the takeover): the memory of before the FIRST loss is still what stands aside, and what was noted since stays a delta
+    setAside();
+    if (h.ended) { lockAgain(); armLockRetry(); return; }   // (lockGone) taken again now and the record read again — said by that road
     log(heldBy.lockUnwritable ? `[spend] data/spend-budget.lock was removed and cannot be written again (${heldBy.lockUnwritable}: the folder refuses it) — this process stops writing the ledger and starts no turn nobody typed until it can (asked again every ${LOCK_RETRY_MS / 1000} s)`
       : `[spend] data/spend-budget.lock names another VibeSpace process now (pid ${heldBy.pid || '?'}) — this one stops writing the ledger and starts no turn nobody typed until the lock is its own`);
     armLockRetry();
@@ -1073,10 +1374,10 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   // B-ef83 (round wfm9rn69h; r1648 (a)): AT BOOT a lock that cannot be made while nobody holds one: the ledger is kept WITHOUT it (the
   // release's road), said once per cause by its code, SHOWN to the owner (one For-you item an episode + the usage meter's note),
   // asked again every LOCK_UNMADE_RETRY_MS; made ⇒ the heartbeat, the item closed; another process made it meanwhile ⇒ held
-  function keepUnmade(error, now = Date.now(), how = '') {
+  function keepUnmade(error, now = Date.now(), stale = null) {   // `stale`: the lock that is there and nobody lives behind (keeperOf)
     const same = !!lockUnmade && lockUnmade.error === error;
-    lockUnmade = { error, since: same ? lockUnmade.since : now };
-    if (!same) log(`[spend] data/spend-budget.lock ${how}could not be made (${error}: the folder refuses it) and no other process holds it — this process keeps the ledger without it, and asks again every ${LOCK_UNMADE_RETRY_MS / 1000} s`);
+    lockUnmade = { error, since: same ? lockUnmade.since : now, stale };
+    if (!same) log(`[spend] data/spend-budget.lock could not be made (${error}: the folder refuses it) and no other process holds it — this process keeps the ledger without it, and asks again every ${LOCK_UNMADE_RETRY_MS / 1000} s`);
     if ((!same || unlockedOwed) && !unlockedFiled) { if (building) unlockedOwed = true; else unlockedOwed = !fileUnlocked(error); }   // ONCE an episode; owed until the store answers (r1801's must: the 60 s ask files it)
     armUnmadeRetry();
   }
@@ -1107,11 +1408,11 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     return true;
   }
   // the episode's notice closes when its state ends — and, For you held unread, at its read (its list reads empty until then)
-  function closeItems(itemKey) {
+  function closeItems(itemKey, what = "the spend ledger's unlocked notice") {
     const close = () => { try { const ut = getUserTodos(); if (ut && typeof ut.idsWhere === 'function') for (const id of ut.idsWhere((i) => i && i.itemKey === itemKey && i.status === 'open')) ut.setStatus(id, 'done', 'agent'); } catch (e) { log(`[spend] could not close the inbox item ${itemKey}: ${((e && (e.code || e.name)) || 'error')}`); } };
     let ut0 = null; try { ut0 = getUserTodos(); } catch { ut0 = null; }
     if (!ut0) return false;   // no store yet: the close stays owed
-    if (ut0 && typeof ut0.isHeldUnread === 'function' && ut0.isHeldUnread() && typeof ut0.whenRead === 'function') ut0.whenRead(close, "the spend ledger's unlocked notice"); else close();
+    if (ut0 && typeof ut0.isHeldUnread === 'function' && ut0.isHeldUnread() && typeof ut0.whenRead === 'function') ut0.whenRead(close, what); else close();
     return true;
   }
   function armUnmadeRetry() {
@@ -1126,10 +1427,18 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       const was = lockUnmade; lockUnmade = null; lockOurs = true; releaseAtExit(lockFile, myToken);
       log(`[spend] data/spend-budget.lock is made now (it could not be since ${new Date(was.since).toISOString()}: ${was.error}) — this process keeps the ledger under it`);
       unlockedFiled = false; unlockedOwed = false; unlockedFailSaid = false; if (!closeItems(UNLOCKED_ITEM)) unlockedCloseOwed = true;   // the episode is over: its notice is no longer true
-      armBeat(); return;
+      readAgain(now); return;
     }
     if (lk.holder) { lockUnmade = null; unlockedFiled = false; unlockedOwed = false; unlockedFailSaid = false; if (!closeItems(UNLOCKED_ITEM)) unlockedCloseOwed = true; lockLost(lk.holder); return; }   // another process made it meanwhile: the record is that one's
-    keepUnmade(lk.error, now);
+    keepUnmade(lk.error, now, lk.stale);
+  }
+  /** B-574d: another process may have made the lock, kept the ledger and ended while this one had none: the record is what the file says
+   *  (no file: no write of this process ever landed, or a person removed it — the memory stands, as before) */
+  function readAgain(now = Date.now()) {
+    const wasUnreadable = !!unreadable, ld = parseLedger(readText());
+    if (ld.missing) { armBeat(); persist(true); return; }
+    if (ld.raw && !sameWrite(ld.raw)) log('[spend] data/spend-budget.json holds a write of another process, made while this one had no lock on it — read again: its turns are counted, and this one\'s go on beside them');
+    setAside(); readUp(now, wasUnreadable, ld);
   }
   function armLockRetry() {
     if (!heldBy || lockTimer) return;
@@ -1157,18 +1466,22 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     unlockedCloseOwed = true;   // r2047 (2): a boot that started HELD takes the lock — an earlier run's «kept without the lock» item is no longer true
     if (lockTimer) { try { lunsched(lockTimer); } catch { } lockTimer = null; }
     log(`[spend] this process keeps data/spend-budget.json now${was && was.lockUnwritable ? ` (its lock could be written again: it could not since ${new Date(was.since).toISOString()}, ${was.lockUnwritable})` : was ? ` (the process that kept it, pid ${was.pid || '?'}, ended)` : ''}${staleTaken ? ` — its lock named a process that is gone (pid ${staleTaken.pid || '?'})` : ''}: the record is read again, and turns nobody typed are counted and allowed`);
-    const ld = parseLedger(readText());
-    if (ld.error) { unreadable = { error: ld.error, since: now }; log(`[spend] data/spend-budget.json could not be read (${ld.error}) — unattended turns are refused until it reads again or is removed; it is not written over`); armRecheck(); }
-    else if (ld.raw) {
-      if (unreadable) { unreadable = null; if (recheckTimer) { try { unschedule(recheckTimer); } catch { } recheckTimer = null; } }   // it reads now
-      state = A.mergeBudget(A.pruneBudget(ld.raw.budget || ld.raw, now, A.LOAD_RETENTION), state);   // the file + the delta noted meanwhile
-      if (ld.raw.nudge && typeof ld.raw.nudge === 'object') nudge = { ...ld.raw.nudge, ...nudge };
-      seq = Math.max(seq, seqOf(ld.raw) || 0);
-    }
-    const mk = readMarker();
+    readUp(now, wasUnreadable);
+    return true;
+  }
+  /** the lock is this process's (again): the record on disk is read, what this memory holds joined to it (takeIn), judged and written — the
+   *  heartbeat armed, the holds' lift said by that write's landing */
+  function readUp(now, wasUnreadable, ld = parseLedger(readText())) {
+    const mk = readMarker();   // B-574d: before the ledger is taken in — an older copy a person put back is told by it (openLeft)
     markerUnreadable = null;
     if (mk.mark) marker = markerOf(mk.mark);
     if (mk.error) markerUnreadable = mk.error;
+    if (ld.error) { unreadable = { error: ld.error, since: now }; log(`[spend] data/spend-budget.json could not be read (${ld.error}) — unattended turns are refused until it reads again or is removed; it is not written over`); armRecheck(); }
+    else if (ld.raw) {
+      if (unreadable) { unreadable = null; if (recheckTimer) { try { unschedule(recheckTimer); } catch { } recheckTimer = null; } }   // it reads now
+      takeIn(ld.raw, now);   // the file + the delta noted meanwhile, each turn once
+      seq = Math.max(seq, seqOf(ld.raw) || 0);
+    } else letGoOf();
     judgeLoaded(ld, mk, now);
     { // B-44f3 (the meeting on the stores tip): For you held unread — its list reads empty, so the held notice's close waits for its read
       const closeHeld = () => { try { const ut = getUserTodos(); if (ut && typeof ut.idsWhere === 'function') for (const id of ut.idsWhere((i) => i && i.itemKey === HELD_ITEM && i.status === 'open')) ut.setStatus(id, 'done', 'agent'); } catch { } };
@@ -1176,23 +1489,40 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       if (ut0 && typeof ut0.isHeldUnread === 'function' && ut0.isHeldUnread() && typeof ut0.whenRead === 'function') ut0.whenRead(closeHeld, "the spend ledger's held notice"); else closeHeld();
     }   // its notice is no longer true
     armBeat();
-    if (!unreadable) flush();
+    // B-ef83 unit 1: the lock's holds lifted — B-574d: said by the LANDING of this keeper's first write (no turn starts before it: it books
+    // the slots), or at once while the ledger cannot be read (an owed turn is then refused held again: owed to ITS lift)
+    const lifts = ['ledger-held-elsewhere', 'ledger-lock-unwritable', 'ledger-lock-unreadable', ...(wasUnreadable && !unreadable ? ['ledger-unreadable'] : [])];
+    if (unreadable) noteGateFree(lifts, now); else { for (const w of lifts) liftOwed.add(w); persist(true); }
     fileResetNotice(); armNoticeRetry();
-    // B-ef83 unit 1: the lock's holds lifted (an owed turn refused by another hold that still stands is refused held again: owed to ITS lift)
-    noteGateFree(['ledger-held-elsewhere', 'ledger-lock-unwritable', 'ledger-lock-unreadable', ...(wasUnreadable && !unreadable ? ['ledger-unreadable'] : [])], now);
-    return true;
   }
   if (heldBy) armLockRetry(); else armBeat();
   building = false; if (unlockedOwed && lockUnmade && !unlockedFiled) unlockedOwed = !fileUnlocked(lockUnmade.error);   // r1648 (d): the boot's episode, said now — or by the 60 s ask once the store answers
   if (unlockedCloseOwed && closeItemsNow(UNLOCKED_ITEM)) unlockedCloseOwed = false;   // r1801 (4): never a wait at For you's read
   armRecheck();   // B-3b0f, the readers' round: an unreadable ledger re-reads itself (async, unref'd, once a minute)
-  if (resetWriteOwed) { resetWriteOwed = false; flush(); }   // B-23c3: the record a reset left is written at once — the next boot reads it whole
+  // B-574d: THE START'S WRITE — what was found open is counted on disk at once and closed there, nothing booked (`booking`), a reset's record
+  // with it (B-23c3: the next boot reads it whole); waited for within START_WRITE_MS: this runs before the loop's first turn. Longer ⇒ it
+  // lands off the loop, and what is asked meanwhile is held
+  if (!heldBy && !unreadable) flush(START_WRITE_MS);
   fileResetNotice(); armNoticeRetry();
+  lastGuard = {
+    // (noteGateWait) the settings' hold says its own lift; the others are said by a landing — this keeper's next one, or the takeover's
+    waitsFor: (why) => {
+      if (closing || (why === 'settings-unread' && settingsHeld())) return;
+      wanted = true; liftOwed.add(why);
+      if (heldBy || unreadable) return;
+      if (why === 'ledger-unwritten' && unwrittenLast) waitUnwritten(unwrittenLast, null, Date.now()); else persist(true);   // a turn marked behind its landing waits for the NEXT write: one that hangs is said as the first would have been
+    },
+    limitsMoved: () => { if (freeSlots() > booking()) persist(); },   // a cap lowered below what stands booked: the next write books no more than it
+    stuck: () => closing || ending || !!writeCode,
+    long: () => !!writeCode || unwrittenLong,
+    ends: () => closing || ending,
+    room: () => { const f = ledgerFact(); return !Number.isFinite(f.free) || f.free > 0; },
+  };
   return {
     // r1648 (d): the ledger's lock state for the usage meter's note — 'unlocked' (kept without it since boot) | 'refused' (turns nobody
     // typed held: the lock cannot be written) | null
     ledgerNotice: () => (heldBy && heldBy.lockUnwritable ? { state: 'refused', error: heldBy.lockUnwritable, since: heldBy.since } : heldBy && heldBy.lockUnreadable ? { state: 'unreadable', error: heldBy.lockUnreadable, since: heldBy.since } : lockUnmade ? { state: 'unlocked', error: lockUnmade.error, since: lockUnmade.since } : null),
-    authorize, authorizeBatch, previewBatch, notePress, notePressEnd, pressesToday, renewHolds, keepHoldsWhile, note, release, recheckLedger, lockAgain, overageFor, spendControlFor, nudgeRec, noteNudge, flush,
+    authorize, authorizeBatch, previewBatch, notePress, notePressEnd, pressesToday, renewHolds, keepHoldsWhile, note, release, recheckLedger, lockAgain, overageFor, spendControlFor, nudgeRec, noteNudge, flush, stop, endLandingWaits,
     reservationState: (rid) => A.reservationState(state, rid),   // lane queued-is-not-woke round 3: 'converted' | 'reserved' | null
     // B-0a33 round 1: queued-wakes ends the ones no live entry holds. B-0a33 (2): the answer also carries `overCap` (read
     // lazily) — the waiting reservations no cap holds now: server.js wires this ONE function into the ladder, so the
@@ -1208,6 +1538,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       ledgerHeldBy: heldBy ? { pid: heldBy.pid, host: heldBy.host, since: heldBy.since, cause: heldBy.lockUnwritable ? 'lock-unwritable' : heldBy.lockUnreadable ? 'lock-unreadable' : 'another-process' } : null,   // B-ef83 (r1801 (5): which state a hold is)
       ledgerLockUnmade: lockUnmade ? { error: lockUnmade.error, since: lockUnmade.since } : null,   // B-ef83 smalls: kept WITHOUT the lock (the folder refuses it)
       ledgerLockUnwritable: heldBy && heldBy.lockUnwritable ? { error: heldBy.lockUnwritable, since: heldBy.since } : null,   // r1648 (b)/(c): held, no holder
+      ledgerSlots: { free: freeSlots(), code: writeCode },   // B-574d: the turns nobody typed that may start before the next write lands, and why the last one did not
       // lane owner-press-attended: the presses the ceiling neither refused nor counted, by reason (the last 24 h)
       attended: A.producerCounts(A.pruneBudget(state, Date.now(), A.LOAD_RETENTION).attended),
     }),
@@ -1235,11 +1566,52 @@ function noteGateFree(whys, at = Date.now()) {
   const fns = [...gateFreeListeners];
   queueMicrotask(() => { for (const fn of fns) { if (!gateFreeListeners.has(fn)) continue; try { fn({ whys: w, at }); } catch { } } });   // one taken off meanwhile hears nothing
 }
+/** B-574d: A PRODUCER WAITS FOR THIS LIFT, said to the guard — for a mark set some loop turns after its refusal (a wake refused inside the
+ *  resume line): the landing that lifted it may have passed meanwhile, so the next one says it (again). A hold that stands says its own */
+let lastGuard = null;   // the process's guard (the last one made): { waitsFor(why), limitsMoved(), stuck(), long(), room(), ends() }
+function noteGateWait(why) { if (lastGuard && A.isHeldWhy(why)) lastGuard.waitsFor(why); }
+const ledgerWriteFails = () => !!(lastGuard && lastGuard.stuck());   // the ledger's last write failed and none has landed since: what waits for it may wait long
+const ledgerWaitsLong = () => !!(lastGuard && lastGuard.long());     // …or a held turn has waited UNWRITTEN_LOOK_MS for a write still out: said to people, as the For-you item is
+// …AND THE MOMENT IT BECOMES SO, said ONCE a failure or a look, for whoever told its people nothing while a landing was a matter of
+// milliseconds (the ladder: the senders of a kept wake). As a lift: after the guard's own call returned
+const stuckListeners = new Set();
+function onLedgerStuck(fn) { stuckListeners.add(fn); return () => stuckListeners.delete(fn); }
+function noteLedgerStuck() { const fns = [...stuckListeners]; if (fns.length) queueMicrotask(() => { for (const fn of fns) { if (!stuckListeners.has(fn)) continue; try { fn(); } catch { } } }); }
+const LEDGER_WAIT_MS = 10 * 1000;   // the longest a producer that keeps no list of its own waits for a landing
+const landingWaits = new Set();     // the waits below, ended at once by a write that failed (its next try may be a minute away)
+/** B-574d: ONE wait for the landing that lifts 'ledger-unwritten', for a producer that keeps no list of its own (a delivery that hands its
+ *  message to the stash, an open an automation asked for): the ask again is the landing's, never a timer's → true when it landed, false
+ *  at `ms`, or at once while the ledger's last write FAILED (the producer then answers as for every hold) */
+function whenLedgerLands(ms = LEDGER_WAIT_MS) {
+  if (!(ms > 0) || ledgerWriteFails()) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let off = null, t = null;
+    const end = (v) => { if (off) off(); landingWaits.delete(end); clearTimeout(t); resolve(v); };
+    off = onGateFree((e) => { if (e.whys.includes('ledger-unwritten')) end(true); });
+    landingWaits.add(end);
+    t = setTimeout(() => end(false), ms); if (t.unref) t.unref();
+    noteGateWait('ledger-unwritten');
+  });
+}
+/** …and the ask itself, for a producer with nothing to judge again between two asks: `ask()` → the authorizer's verdict, asked once a
+ *  landing while the ledger's own write is all that holds it → the last verdict */
+async function askAtLandings(ask, ms = LEDGER_WAIT_MS) {
+  const by = Date.now() + ms;
+  let v = ask();
+  while (v && v.ok === false && v.why === 'ledger-unwritten' && await whenLedgerLands(by - Date.now())) v = ask();
+  return v;
+}
+/** …and for a producer that takes its wake off a list ON DISK before it delivers (主开发 r16329): it waits HERE first, the wake still on that
+ *  list — a hub that ends in the wait loses nothing — and its delivery then waits for no landing (`atLanding: false`) → true: a turn may be
+ *  let go now, or another refusal than this one is the ledger's; false at `ms`, or while the write fails */
+const whenLedgerHasRoom = (ms = LEDGER_WAIT_MS) => (!lastGuard || lastGuard.room() ? Promise.resolve(true) : whenLedgerLands(ms));
+const hubEnds = () => !!(lastGuard && lastGuard.ends());   // the stop has begun (endLandingWaits, stop)
 function noteLimitsWritten(prev, next) {
   // (r2, the follow-up's read S1) only a write that MOVED the limits re-judges the waiting frames: every settings write (an
   // autosave of any row) used to ask every waiting frame back out again — each ask a sidecar read on the main thread
   try { if (prev && next && JSON.stringify(prev) === JSON.stringify(next)) return; } catch { }
   for (const fn of [...limitsListeners]) { try { fn(prev || null, next || null); } catch { } }
+  if (lastGuard) lastGuard.limitsMoved();
 }
 
-module.exports = { create, onLimitsWritten, noteLimitsWritten, onGateFree, noteGateFree, REFUSE_LOG_MS, REFUSE_INBOX_MS, INBOX_KEY, NOTICE_TTL_MS, LEDGER_RECHECK_MS, noticeExpiry, LOCK_RETRY_MS, LOCK_UNMADE_RETRY_MS, LOCK_BEAT_MS, LOCK_STALE_MS, HELD_ITEM, SETTINGS_ITEM };
+module.exports = { create, onLimitsWritten, noteLimitsWritten, onGateFree, noteGateFree, noteGateWait, ledgerWriteFails, ledgerWaitsLong, onLedgerStuck, whenLedgerLands, whenLedgerHasRoom, hubEnds, askAtLandings, LEDGER_WAIT_MS, UNWRITTEN_ITEM, UNWRITTEN_LOOK_MS, REFUSE_LOG_MS, REFUSE_INBOX_MS, INBOX_KEY, NOTICE_TTL_MS, LEDGER_RECHECK_MS, noticeExpiry, LOCK_RETRY_MS, LOCK_UNMADE_RETRY_MS, LOCK_BEAT_MS, LOCK_STALE_MS, HELD_ITEM, SETTINGS_ITEM };

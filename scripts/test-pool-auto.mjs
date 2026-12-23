@@ -9,6 +9,7 @@
 // the armed card — run in the fast twin test-pool-auto-members, moved word for word over the one world scripts/pool-auto-world.mjs.
 import path from 'node:path';
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this script runs on a temp home of its own before any of its code
+import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { require, waitEverySave, bucketRemaining, accountRemaining, weeklyDeadline, decidePoolSwitch, poolBlockedNotice, classifyAuthFailure, conversationDisplayName, pass, fail, ck, editAnchor, okAnchor, NOW, H, D, acct, members, run } from './pool-auto-world.mjs';   // THE ONE WORLD of the two suites (B-7e49, 主开发 r11308)
 

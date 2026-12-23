@@ -134,7 +134,7 @@ export const ROWS = Object.freeze([
   ['accountOfSession', 'src/server/channels-engine.js', 'pathBudgetVerdict', 'routes', 1],   // names the account in a refusal's words (its dep is optional)
   ['creditIdentityFor', 'src/server/usage-pool-engine.js', 'recordCodexQuotaSignal', 'readings', 1],
   ['creditIdentityFor', 'src/server/usage-pool-engine.js', 'resetCreditOffer', 'spend', 1],
-  ['creditIdentityFor', 'src/server/usage-pool-engine.js', 'resetCreditRung', 'spend', 1],
+  ['creditIdentityFor', 'src/server/usage-pool-engine.js', 'resetCreditRung', 'spend', 2],   // B-574d: read again at the spend ledger's landing — the credit's account is still the one whose limit asked
   ['creditIdentityFor', 'src/server/usage-pool-engine.js', 'writeResetCredit', 'spend', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'creditIdentityFor', 'pile', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'holdRemoved', 'pool', 1],
@@ -264,7 +264,7 @@ export const ROWS = Object.freeze([
   ['identityFor@src/server/auto-resume.js', 'src/server/auto-resume.js', 'stoppedRows', 'pile', 1],
   ['identityFor@src/server/spend-guard.js', 'src/server/spend-guard.js', 'authorize', 'pile', 1],
   ['identityFor@src/server/spend-guard.js', 'src/server/spend-guard.js', 'authorizeBatch', 'pile', 1],
-  ['identityFor@src/server/spend-guard.js', 'src/server/spend-guard.js', 'note', 'spend', 1],
+  ['identityFor@src/server/spend-guard.js', 'src/server/spend-guard.js', 'note', 'spend', 2],   // B-574d: a charge whose hold was given before the lock was lost lands on that record (letGoBefore)
   ['identityFor@src/server/spend-guard.js', 'src/server/spend-guard.js', 'previewBatch', 'spend', 1],
   ['identityOf@src/server/spend-guard.js', 'src/server/spend-guard.js', 'identityFor', 'pile', 1],
   ['poolAuth@src/harnesses/claude.js', 'src/harnesses/claude.js', 'claudeBillingIdentity', 'pile', 1],
@@ -295,6 +295,8 @@ export const ROWS = Object.freeze([
   ['spendGuard.authorize', 'src/server/usage-pool-engine.js', 'hubStart', 'spend', 1],   // the hub's count, at its own start in the line
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'sendColdRestart', 'spend', 1],
   ['wallKeyFor', 'src/server/usage-pool-engine.js', 'sendColdRestart', 'spend', 1],
+  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'askRestartsAtLanding', 'pool', 1],   // B-574d: a restart held for the spend ledger, asked again at its landing — where it lands now
+  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'askRestartsAtLanding', 'pool', 1],   // …and whether that still differs from the member it holds
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'restartLine', 'pool', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'restartLine', 'pool', 1],
   ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'applyCrossMove', 'pool', 1],   // B-87fd r6039 (2): where the link points before the move (its undo's target)
@@ -310,8 +312,8 @@ export const ROWS = Object.freeze([
   // r14190 (B) 2: an earlier pool move's note still owed (it landed, its note threw), noted before a later move writes over its field
   ['wallKeyFor', 'src/server/usage-pool-engine.js', 'notePriorField', 'spend', 1],
   ['spendGuard.authorize', 'src/agent-routes.js', 'dispatcher', 'spend', 1],
-  ['spendGuard.authorize', 'src/agent-routes.js', 'setupAgentRoutes', 'spend', 1],
-  ['spendGuard.authorize', 'src/server/conversation-ops.js', 'openConversation', 'spend', 1],
+  ['spendGuard.authorize', 'src/agent-routes.js', 'askSpend', 'spend', 1],   // B-574d: the stop nudge's one ask, asked again by the spend ledger's landing
+  ['spendGuard.authorize', 'src/server/conversation-ops.js', 'askSpend', 'spend', 1],   // B-574d: an automation key's open, the same
   ['spendGuard.authorize', 'src/server/stash-handover.js', 'handOverGroups', 'spend', 1],
   ['spendGuard.authorize', 'src/server/usage-pool-engine.js', 'writeResetCredit', 'pile', 1],
   ['spendGuard.authorize', 'src/server/usage-pool-engine.js', 'writeResetCreditViaHelper', 'spend', 1],
@@ -621,6 +623,10 @@ export const INNER = Object.freeze({
 export const CONSUMERS = Object.freeze({
   // B-87fd, the server-side restart (r5804): the door charges one 'pool-restart' to the member a conversation lands on (its link's member
   // now) and returns which road each restart took — no account leaves it; its line and the hub's road only NAME the members in words
+  // B-574d (主开发 r15568 (1)): a turn held for the spend ledger's own write is asked again by that landing — the ask is a closure of its own
+  "askSpend@src/agent-routes.js": {"file": "src/agent-routes.js", "fields": ["identity"], "why": "the stop-nudge route's one ask of the guard before it nudges (asked again at the landing): the verdict, which echoes the identity the charge hands back"},
+  "askSpend@src/server/conversation-ops.js": {"file": "src/server/conversation-ops.js", "fields": ["identity"], "why": "an automation's open asks the guard (asked again at the landing): the verdict, which echoes its identity to the opener's words"},
+  "askRestartsAtLanding": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "the pool's restarts held for the spend ledger, handed to sendColdRestart again at the landing: linkMemberOf and heldPoolMemberFor only say where each lands now and that it still differs from the member it holds; returns nothing"},
   "sendColdRestart": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-87fd r5804 the restart's door: linkMemberOf + wallKeyFor name the slot its one count is charged to (spendGuard.authorize); returns {sent, affected, page, hub, waits} — conversations and roads, no account"},
   "applyCrossMove": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-87fd r6039 (2) the cross move: poolCurrentFor reads where the conversation's link points BEFORE the move, only to put it back on a wait; returns {moved, why, pending?} — no account leaves it"},
   "go": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-87fd r6083 (d) the cross move's go (a closure in applyCrossMove): poolCurrentFor asks whether the link still names what it named when the move was made — a person's pin since is never written over; returns true or the reason it was not made"},
@@ -708,7 +714,6 @@ export const CONSUMERS = Object.freeze({
   "onResetCreditHelperDone": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Helper answer: writes the post-consume reading through writeCodexReading and settles the attempt by its key; returns nothing."},
   "onResetCreditSentRecord": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "liveQuotaKeyFor finds the reset-credit attempt to mark as sent, a write that starts the cooldown; returns nothing."},
   "onWalledTurn": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Walled-turn handler: demotes the walled account, arms auto-resume from the verdict on _wallScope, runs the pool switch; returns nothing."},
-  "openConversation": {"file": "src/server/conversation-ops.js", "fields": ["identity"], "why": "an automation's open asks the guard; a refusal returns the verdict itself, echoing its identity to the opener's words"},
   "pathBudgetVerdict": {"file": "src/server/channels-engine.js", "fields": [], "why": "Returns {ok, used, lim, why}; accountOfSession's answer appears only as words inside the refusal sentence (display)."},
   "pickLiveProbeSession": {"file": "src/server/usage-pool-engine.js", "fields": null, "why": "Picks a live session to probe through; liveQuotaKeyFor only matches sessions to the target's identity group; callers re-resolve its key.", "gap": "Returns a live session object (the whole mutable session record), not an answer object; no fixed field carries the resolver's answer."},
   "pinRoad": {"file": "src/server/account-usage-routes.js", "fields": null, "why": "B-2083 unit A: the pin route's own two calls (setConversationPin, then the session list's broadcast) handed to the automation verb conversations.pin; its answer reaches src/server/conversation-ops.js pinConversation and the verb's reply (`member`, `current` told to the calling agent), never a spend, a reading's file name or a spawn's account.", "gap": "Returns the road itself (a closure handed through conversation-ops' provide as `pin`), not an answer object; the answer's fields are read only in the verb's reply."},
@@ -735,7 +740,6 @@ export const CONSUMERS = Object.freeze({
   "sessionWallVerdict": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns {usable, blockedUntil, reason, held} trimmed from quotaVerdictFor on _wallScope; the verdict's account fields are dropped (held: 主开发 r7761 — the press's off count asks this one reader for the Continue branch's predicate, never a second resolver call)."},
   "setPoolTarget": {"file": "src/accounts.js", "fields": ["id", "current", "name"], "why": "Re-points the pool default; poolCurrent/poolCurrentFor only feed the ledger's from rows; it returns its input target echoed as current."},
   "setup": {"file": "src/routes/sessions.js", "fields": [], "why": "Registers the session routes; /api/active puts sessionAuth's billing chip in each row (display); setup itself returns nothing."},
-  "setupAgentRoutes": {"file": "src/agent-routes.js", "fields": null, "why": "the stop-nudge route asks the guard before it nudges; the answer is a response, nothing returned", "gap": "route setup: the verdict goes into an HTTP response, not a return whose fields can be named"},
   "spendOk": {"file": "src/server/auto-resume.js", "fields": [], "why": "auto-resume's spend check before a continue: asks the guard and returns true / false — the charge is noted inside, nothing handed on"},
   "startOne": {"file": "src/server/delivery-wake.js", "fields": [], "why": "Piece 7 (deliveries resume): the delivery's start judge — usageCacheKeyFor scopes the account's quota verdict, spendGuard.authorize probes the guard (hold: false); returns the outcome and the session id, never an account."},
   "stopped": {"file": "src/server/bulk-resume-routes.js", "fields": null, "why": "the bulk resume's GET route: hands the stopped plan to the page — the rows' identities are the page's words", "gap": "a route handler: the plan (its rows carry each identity) goes into the HTTP response, not a return"},
@@ -749,8 +753,8 @@ export const CONSUMERS = Object.freeze({
   "walkLadderAfterCredit": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Runs the switch rung and notes a wall signal keyed by liveQuotaKeyFor(s), a decision and a write; returns nothing."},
   "writeResetCreditViaHelper": {"file": "src/server/usage-pool-engine.js", "fields": ["identity"], "why": "Helper-path credit spend: writeCodexReading files the read-first reading; the returned identity is the guard's echo of the input key."},
   "boundMoveByPool": {"file": "src/server/usage-pool-engine.js", "fields": ["from", "to", "restartOn"], "why": "B-4373 step 2 (r13915): a member-bound pool's OWN move at a limit — wallKeyFor names the account it lands on, whose hourly limit counts the move (spendGuard.authorize 'pool-restart'); returns the mover's answer (from, to, restartOn name accounts), which its one caller never reads (a .catch only)"},
-  "resumeCutMoves": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-4373 the move a hub stop cut (r14145): the hub's start finishes a pool's own move a stop cut — wallKeyFor names the account the cut move LANDED on, whose hourly limit its one note counts (spendGuard.note 'pool-restart', hold null: the hold died with the stopped hub); returns the rows it finished (their keys and outcomes, no account field), which its one caller never reads (a .catch only)"},
-  "notePriorField": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-4373 r14190 (B) 2: before the pool's next own move of a conversation writes its holder row, an earlier move that LANDED and whose note threw is noted — wallKeyFor names the account that move landed on (the field's restartOn), whose hourly limit the note counts (spendGuard.note 'pool-restart', hold null); returns { ok, mark } (noted now or nothing owed, with the mark's write / threw again) — no account field"},
+  "resumeCutMoves": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-4373 the move a hub stop cut (r14145): the hub's start finishes a pool's own move a stop cut — wallKeyFor names the account the cut move LANDED on, whose hourly limit its one note counts (spendGuard.note 'pool-restart', by the hold the row kept: B-574d, a turn the start counted as left open is that one); returns the rows it finished (their keys and outcomes, no account field), which its one caller never reads (a .catch only)"},
+  "notePriorField": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-4373 r14190 (B) 2: before the pool's next own move of a conversation writes its holder row, an earlier move that LANDED and whose note threw is noted — wallKeyFor names the account that move landed on (the field's restartOn), whose hourly limit the note counts (spendGuard.note 'pool-restart', by the hold the field kept); returns { ok, mark } (noted now or nothing owed, with the mark's write / threw again) — no account field"},
 });
 {
   const ENGF = 'src/server/usage-pool-engine.js';
@@ -807,6 +811,7 @@ export function echoHits(files, readOf, consumers = CONSUMERS) {
     for (const [name, c] of Object.entries(consumers)) {
       const n = name.split('@')[0];
       if (!found.has(n) || !Array.isArray(c.fields) || !c.fields.length) continue;
+      if (name !== n && f !== c.file && consumers[`${n}@${f}`]) continue;   // B-574d: a name scoped to its file: in the home of its namesake the calls are the namesake's, judged there by its own row
       L.forEach((line, i) => {
         if (!line.includes(n + '(')) return;
         const at = line.indexOf(n + '('); if (at < 0 || (at > 0 && /[\w$]/.test(line[at - 1]))) return;

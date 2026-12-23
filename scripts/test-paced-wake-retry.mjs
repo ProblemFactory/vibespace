@@ -24,6 +24,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import './scratch.mjs';   // §113's order (主开发 r1845): the first import after node's own
+import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import { mutantCopies } from './mutant-copy.mjs';
 import { spellLanding, spellWatch, unformedTail } from './lib/park-landing.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';

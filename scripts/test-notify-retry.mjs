@@ -299,6 +299,7 @@ const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers:
   // run — its RED control below), and it ends once the post landed. The product's own bound the exit covers (PM.POST_BOUND_MS) is judged
   // by the static leg above, unchanged.
   let releasePost = null;
+  const exitTurns = async () => { for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); };   // the exit ends a turn of the loop AFTER what it waited for settled (B-574d r16329: its caller stashes the words in between), so one turn proves nothing
   // the deliver's own deadline timers are unref'd (a hub's loop keeps them): while the post is held nothing else keeps this loop up, so the
   // scene keeps it with an interval of its own, cleared on every road (the finally) — the old 1.2 s timer did it by the way
   const keepUp = setInterval(() => { }, 1000);
@@ -319,7 +320,7 @@ const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers:
     R4.deliver.settleRetries = (...a) => { forwarded.push(a[0]); return settle4(...a); };
     let exitDone = false;
     const exitSettle = ES.settleInFlight({ stashView: null, deliver: R4.deliver, n: 0, m: 1, log: { log: () => { }, warn: (l) => warned.push(l) } }).then(() => { exitDone = true; });
-    await new Promise((r) => setImmediate(r));   // a whole turn into the hold: every microtask has run — an exit that does not wait is done by now
+    await exitTurns();   // three whole turns into the hold: an exit that does not wait is done by now
     const waitedHeld = !exitDone;                // read BEFORE the release (after it, the turn end's own promise waits for the post anyway)
     if (releasePost) releasePost();
     await settledWithin(exitSettle, 'the exit\'s settle after the release');
@@ -363,7 +364,7 @@ const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers:
       R5.deliver.settleRetries = (...a) => { asked5++; return settle5(...a); };   // the witness: does the exit under test ask it?
       let done5 = false;
       const exit5 = ESX.settleInFlight({ stashView: null, deliver: R5.deliver, n: 0, m: 1, log: { log: () => { }, warn: () => { } } }).then(() => { done5 = true; });
-      await new Promise((r) => setImmediate(r));
+      await exitTurns();
       const red = { doneHeld: done5, posts: R5.posts.length, asked: asked5, marked: /MUTANT: the retry posts left out of the exit's wait/.test(String(ESX.settleInFlight)) };
       if (release5) release5();
       await settledWithin(exit5, 'the control\'s exit after the release'); await settledWithin(p5, 'the control\'s turn end after the release');
@@ -1530,7 +1531,7 @@ scenarios.push(['S8', async () => {
   R.reboot();
   R.answerAll(OK_R4);
   await R.advance(31_000);
-  judge('S8 a restart with a waiting entry: the hold forgotten, asked ONCE more, posted by the timer, charged ONCE', { table: tableRun([['boot-inflight'], ['timer'], ['post-ok']]), engine: eng(R, id), owner: { ...ownerSeen(R), authorized: R.authorized.length, released: R.releases.length }, expect: { authorized: 2, released: 0, panel: 'message ok r1', log: 'message ok via message r1', frames: 1, ledger: ['job-notification'], park: 0, strip: null } });
+  judge('S8 a restart with a waiting entry: its hold given back by the stop (B-574d: it has not run), asked ONCE more, posted by the timer, charged ONCE', { table: tableRun([['boot-inflight'], ['timer'], ['post-ok']]), engine: eng(R, id), owner: { ...ownerSeen(R), authorized: R.authorized.length, released: R.releases.length }, expect: { authorized: 2, released: 1, panel: 'message ok r1', log: 'message ok via message r1', frames: 1, ledger: ['job-notification'], park: 0, strip: null } });
 }]);
 // ── S9 the cap: a 31st park evicts the oldest into the jobs store ──
 scenarios.push(['S9', async () => {
@@ -1986,7 +1987,7 @@ section('\n§W wiring pins');
   const optIns = execFileSync('git', ['grep', '-n', '-E', 'deliverToConversation\\(.*[{,] *retry *[:}]', '--', 'src', 'server.js', 'data/bin'], { cwd: REPO, encoding: 'utf-8' }).trim().split('\n').filter(Boolean);
   ok(optIns.length === 1 && gateOf(optIns[0].startsWith('src/jobs.js:')) && verdictOf(/spendReason: 'job-notification', retry \}\)/.test(optIns[0])), 'the ONE retry opt-in site is the jobs engine\'s first attempt (grep census)', optIns.join(' | '));
   const sh = fs.readFileSync(path.join(REPO, 'src/server/stash-handover.js'), 'utf-8');
-  ok((sh.match(/d\.deliverToConversation\(cid, frame, \{ kind: 'notification', spendReason: 'stash-(retry|handover)', fromName: FROM_NAME, cardText \}\)/g) || []).length === 2 && !/deliverToConversation\([^)]*[{,] *retry *[:}]/.test(sh), 'the hand-over\'s two posts (auto + pressed) carry no retry: a miss re-stashes, never parks');
+  ok((sh.match(/d\.deliverToConversation\(cid, frame, \{ kind: 'notification', spendReason: 'stash-(retry|handover)', fromName: FROM_NAME, cardText(, atLanding: false)? \}\)/g) || []).length === 2 && !/deliverToConversation\([^)]*[{,] *retry *[:}]/.test(sh), 'the hand-over\'s two posts (auto + pressed) carry no retry: a miss re-stashes, never parks');
   const fellBody = jobs.slice(jobs.indexOf("if (ev === 'fell') {"), jobs.indexOf("return this._taken(this._parkCopyIn(cid, entry.id));", jobs.indexOf("if (ev === 'fell') {")));   // lane lg-store-writes (the moved2 cure 2): it answers «taken» with the jobs landing to ride
   ok(gateOf(/this\._stashNotif\(cid, target/.test(fellBody)) && !/deliverToConversation|_notifyOwner\(/.test(fellBody), 'the jobs engine\'s fell listener stashes in its own store and posts nothing');
 }
@@ -2360,9 +2361,9 @@ section('\n§B-6721 a notice stashed while its conversation was not running: For
   };
   {
     const w = await writeRun(SH);
-    ok(w.tries === 1 && w.armed === 0 && w.owed === 0 && w.waits === 1 && w.billed === 0, '(j) a write-phase TIMEOUT (the frame handed to the socket, no verdict) ENDS the chain — one attempt, nothing re-armed; the notice still waits for the next prompt, owed no wake', JSON.stringify(w));
+    ok(w.tries === 1 && w.armed === 0 && w.owed === 0 && w.waits === 1 && w.billed === 1, '(j) a write-phase TIMEOUT (the frame handed to the socket, no verdict) ENDS the chain — one attempt, nothing re-armed, its one unit counted (it may have run a turn, r16352); the notice still waits for the next prompt, owed no wake', JSON.stringify(w));
     const ep = await writeRun(SH, 'EPIPE');
-    ok(ep.tries === 1 && ep.armed >= 1, '(j) …a write that FAILED by its own error (EPIPE: the frame cannot have landed) steps on as before', JSON.stringify(ep));
+    ok(ep.tries === 1 && ep.armed >= 1 && ep.billed === 0, '(j) …a write that FAILED by its own error (EPIPE: the frame cannot have landed) steps on as before, nothing counted', JSON.stringify(ep));
     const SHwrite = MB.load('src/server/stash-handover.js', anchored(SHSRC, "      if (r && r.code === 'unreachable' && r.unanswered === true) {", "      if (false) {", 'B-6721: a written frame retried'), 'sh-writephase');
     const wr = await writeRun(SHwrite);
     ok(wr.tries === 1 && wr.armed >= 1, 'RED control: without the rule the chain steps on after a written frame (what keeps its next look from a second post is the notice\'s own mark — test-handover-memory-held §10)', JSON.stringify(wr));

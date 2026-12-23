@@ -35,6 +35,7 @@
 //      head's bound, a failed read and the read's bound, the probe's «not read» (own and handed; a shut folder; a wedged line, its
 //      label never a path), a dash-led path, the shared child equal to the base's probe, another machine's copy, the words, the cap
 import './scratch.mjs';
+import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -556,15 +557,16 @@ console.log('⑨ THE TRAIN FORM\'s TWO CURES (主开发 r12958, named) — a hub
     const t0 = Date.now();
     const first = G.authorize({ reason: 'job-notification', session: S }); if (first.ok) G.note({ reason: 'job-notification', session: S, hold: first.hold });   // N-1 of N used
     const sent = await L.deliverToConversation('th-hold', 'a notice', { kind: 'notification', spendReason: 'job-notification' });   // its hold fills the ceiling
+    G.flush();   // the ledger's write lands meanwhile, as within half a second on a hub: what refuses the second is the ceiling, not the write (B-574d)
     const second = G.authorize({ reason: 'job-notification', session: S, now: t0 + 200000 });   // another producer, 200 s in, the load standing
     if (second.ok) G.note({ reason: 'job-notification', session: S, hold: second.hold });
     S._resumeLoad = null; L.noteLoadLanded(S, { now: t0 + 300000 });   // the landing at 300 s
     const v = L.settleRpcDelivery('th-hold', { ok: true, mode: 'turn', now: t0 + 310000 });   // its answer: a turn
     const snap = G.snapshot();
-    return { sent: !!(sent && sent.ok && sent.steered), second: second.ok === true, v, charged: (snap.budget.identities['slot-A'] || []).length, expired: snap.holdsExpired };
+    return { sent: !!(sent && sent.ok && sent.steered), second: second.ok === true, why: second.why || null, v, charged: (snap.budget.identities['slot-A'] || []).length, expired: snap.holdsExpired };
   };
   const law = await holdLawOf(CD), lawCut = await holdLawOf(CDnoKeeper);
-  ok(law.sent && law.second === false && law.v === 'charged' && law.charged === 2 && law.expired === 0 && lawCut.sent && lawCut.second === true && lawCut.charged === 3 && lawCut.expired === 1,
+  ok(law.sent && law.second === false && law.why === 'hour-cap' && law.v === 'charged' && law.charged === 2 && law.expired === 0 && lawCut.sent && lawCut.second === true && lawCut.charged === 3 && lawCut.expired === 1,
     '⑨ r13238 (1): A HOLD OUTLIVES ITS ENTRY (the REAL spend guard) — the ceiling at 1 of 2, a frame held by a load takes the last slot; a second producer asked 200 s in is REFUSED, the landing\'s answer is ONE charge (2 of 2), no hold expired; RED (the guard told of no keeper): its hold lapsed at 3 minutes, the second producer ran and the ceiling was passed (3 of 2)', { law, lawCut });
   // r13238 (2): TWO LOADS IN A ROW in one conversation — the first ENDS (its record through the real events reader) and gives back its
   // frame then; the second's first answer settles the second's own frame. RED (the reader's end note cut): the cancelled load's entry

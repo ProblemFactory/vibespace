@@ -310,11 +310,23 @@ function opsOver(getDeps) {
     const late = new Promise((res) => { timer = setTimeout(() => res(answer || { type: 'error', code: 'open_timeout', message: `no answer from the create path in ${OPEN_TIMEOUT_MS / 1000} s` }), OPEN_TIMEOUT_MS); });
     const m = await Promise.race([answered, ran, late]);
     clearTimeout(timer);
-    if (m.type !== 'created') return refusal(m.code || 'create_failed', String(m.unnamed || m.message || 'the conversation could not be opened'));   // `unnamed` (row B-34bd): a refusal that names another conversation, without that name
+    if (m.type !== 'created') {
+      const no = refusal(m.code || 'create_failed', String(m.unnamed || m.message || 'the conversation could not be opened'));   // `unnamed` (row B-34bd): a refusal that names another conversation, without that name
+      if (m.code === 'open_timeout' && !answer) Object.defineProperty(no, 'later', { value: Promise.race([answered, ran]) });   // the create is still out and may open it yet (never serialized)
+      return no;
+    }
     const st = conversationStatus({ webuiId: m.sessionId });
     return { ok: true, sessionId: m.sessionId, name: m.name || null, cwd: m.cwd || null, mode: m.mode || null, billing: m.billing || null, claudeSessionId: st.ok ? st.claudeSessionId : null, sessionKey: st.ok ? st.sessionKey : null, pending: st.ok ? st.pending : true };
   };
 
+  /** the holds of opens whose create has not answered yet, renewed by the guard's own sweep while they stand here → the word that ends one */
+  const openHolds = new Set(), keptBy = new WeakSet();
+  function keepOpenHold(guard, hold) {
+    if (hold == null || typeof guard.keepHoldsWhile !== 'function') return () => { };
+    if (!keptBy.has(guard)) { keptBy.add(guard); guard.keepHoldsWhile(() => [...openHolds]); }
+    openHolds.add(String(hold));
+    return () => { openHolds.delete(String(hold)); };
+  }
   /** OPEN A CONVERSATION. A ws caller: its own create, byte-identical. No ws: only an automation (a person opens from a
    *  window), its spec judged, the spend guard asked before anything spawns. */
   async function openConversation(spec, by, { ws = null, attachedSessions = null, birthBy = null } = {}) {
@@ -329,15 +341,20 @@ function opsOver(getDeps) {
     const spendGuard = D().spendGuard;
     if (!spendGuard || typeof spendGuard.authorize !== 'function') return refusal('spend_refused', 'the spend guard is not wired — an automation spends nothing unguarded', { bucket: 'no-guard' });
     // A CONVERSATION NOBODY TYPED INTO (CLAUDE.md "A turn nobody typed"): the gate decides BEFORE the spawn
-    const g = spendGuard.authorize({ reason: 'automation-open', identity, sessionName: v.spec.name || null });
+    // (B-574d: held only for the spend ledger's own write, it is asked again by that landing — bounded; past it the 429 names the hold)
+    const askSpend = () => spendGuard.authorize({ reason: 'automation-open', identity, sessionName: v.spec.name || null });
+    const g = await require('./spend-guard.js').askAtLandings(askSpend);
     if (!g || !g.ok) return refusal('spend_refused', agentSpendWords(g) || 'the spend guard refused', { bucket: (g && g.why) || 'unknown', retryAfter: (g && g.retryAfter) || 0 });
     let r;
     try { r = await createHeadless(v.spec, b.by, birthBy, { unattended: true }); }   // B-4373 unit C (r7362): an automation key's open — NOBODY PRESSED, named here at its caller
     catch (e) { try { spendGuard.release({ hold: g.hold }); } catch { } throw e; }
-    try {
-      if (r.ok) spendGuard.note({ reason: OPEN_REASON, identity, hold: g.hold });
-      else spendGuard.release({ hold: g.hold });
-    } catch { }
+    const settled = (opened) => { try { if (opened) spendGuard.note({ reason: OPEN_REASON, identity, hold: g.hold }); else spendGuard.release({ hold: g.hold }); } catch { } };
+    // B-574d (主开发 r16329): NOT ANSWERED IN TIME IS NOT «NOT OPENED» — the create is still out, and what it opens is a turn: its place in the
+    // ceiling stays (kept past the hold's own minutes, by its name in the ledger on disk) until the create answers, counted or given back then
+    if (r.later) { const done = keepOpenHold(spendGuard, g.hold); r.later.then((late) => settled(!!late && late.type === 'created')).finally(done); }
+    else settled(r.ok);
+    // …and its one word: the key was told «no answer», so the open that comes after all is said here alone (主开发 r16628)
+    if (r.later) r.later.then((late) => { if (late && late.type === 'created') console.log(`[automation] opened ${late.sessionId} ${v.spec.mode}/${v.spec.backend} for ${b.by.subject} (key ${b.by.key}) after its ${OPEN_TIMEOUT_MS / 1000} s — the key was told «no answer»`); });
     if (r.ok) console.log(`[automation] opened ${r.sessionId} ${v.spec.mode}/${v.spec.backend} for ${b.by.subject} (key ${b.by.key})`);   // B-ae8c (主开发 r11943): the conversation by its id alone — the name the spec gave it is not journaled
     return r;
   }

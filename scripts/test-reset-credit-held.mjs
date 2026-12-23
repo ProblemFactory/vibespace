@@ -42,6 +42,7 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import './scratch.mjs';   // §113's order (主开发 r1845): the first import after node's own
+import { landAtOnce } from './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import { mutantCopies } from './mutant-copy.mjs';
 import { scratchDir, anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
@@ -651,12 +652,13 @@ ok(s14x.stood && s14x.first[0] === 200 && s14x.second[0] === 200 && s14x.verbs =
 console.log('⑮ (r15672 (1)) the spend hold is taken anew where the wait is armed: it covers the wait and the last listen, however long the save stood');
 const holdRun = async (engine) => {
   const w = world({ engine, session: true, hour: 1 }), H = inHand();   // ONE unattended turn an hour on this account: the press is that one
-  const other = () => { const v = quiet(() => w.eng.spendGuard.authorize({ reason: 'auto-resume', session: null, sessionId: null, sessionName: null, identity: { key: w.A, name: 'Cx Held' } })); return { ok: v.ok, why: v.why || null }; };
-  try { H.stand(w, STAND_MS); const a = await w.call('POST', PRESS); H.go(91_900); return { stood: !H.planted(), press: said14(a), open: w.eng._resetCreditTries.get(w.A).outcome === null, other: other() }; } finally { H.off(); }
+  // minutes went by on the leg's clock: the ledger's booked slots are too old to let a turn go, so the ask waits for the ledger's own write (B-574d) and is judged on the count
+  const other = async () => { const v = await require(path.join(REPO, 'src/server/spend-guard.js')).askAtLandings(() => quiet(() => w.eng.spendGuard.authorize({ reason: 'auto-resume', session: null, sessionId: null, sessionName: null, identity: { key: w.A, name: 'Cx Held' } }))); return { ok: v.ok, why: v.why || null }; };
+  try { H.stand(w, STAND_MS); const a = await w.call('POST', PRESS); H.go(91_900); return { stood: !H.planted(), press: said14(a), open: w.eng._resetCreditTries.get(w.A).outcome === null, other: await other() }; } finally { H.off(); }
 };
 const h15 = await holdRun(engMod);
 console.log(`    facts: ${JSON.stringify(h15)}`);
-ok(h15.stood && h15.press[0] === 200 && h15.open && h15.other.ok === false, 'one turn an hour allowed, the save stood 200 s, the attempt is open to the end of its last listen (91.9 s after the landing): another turn nobody typed is REFUSED — the press\'s hold stands', h15);
+ok(h15.stood && h15.press[0] === 200 && h15.open && h15.other.ok === false && h15.other.why === 'hour-cap', 'one turn an hour allowed, the save stood 200 s, the attempt is open to the end of its last listen (91.9 s after the landing): another turn nobody typed is REFUSED — the press\'s hold stands', h15);
 const h15x = await holdRun(MUT.load('src/server/usage-pool-engine.js', anchored(ESRC, '  if (t.hold && !t.charged) { try { spendGuard.renewHolds([t.hold]); } catch { } }\n', '', 'the hold lives from before the save'), 'rct-15-norenew'));
 ok(h15x.stood && h15x.press[0] === 200 && h15x.open && h15x.other.ok === true, 'RED CONTROL (the hold lives from before the save): it ended while the attempt is open — one turn over the cap is let through — red', h15x);
 
@@ -791,6 +793,7 @@ ok(free19(x19v), 'RED CONTROL (the verb of a press that reads nothing first is n
 const x19d = await goRun(MUT.load(ENG, anchored(ESRC, '  t.goAt = Date.now();\n  if (persistResetCreditTries()) return true;\n', '  t.goAt = Date.now();\n  return true;\n', 'the go in memory only'), 'rct-19-disk'), 'go');
 ok(x19d.diskAtGo === false, 'RED CONTROL (the go in memory only): the wrapper is told to send while the disk says it never was — red', x19d);
 
+landAtOnce();   // B-574d: from here on minutes pass on a leg's own clock between two turns nobody typed, in one turn of the loop: no write of the spend ledger could land there
 console.log('⑳ (r15736 (1)) THE AUTOMATIC RUNG in a pool, its carrier silent: one account\'s credit is held, no conversation is');
 const poolRun = async (engine, { late = false, keyed = true } = {}) => {
   const arms = [], w = world({ engine, session: true, mode: 'auto', warm: true, pool: true, arms, keyed }), H = inHand(), out = {};

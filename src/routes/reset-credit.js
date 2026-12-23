@@ -49,7 +49,13 @@ function registerResetCreditRoutes(app, { engine }) {
       if (typeof engine.consumeResetCreditFor !== 'function') return res.status(503).json({ error: 'reset credits unavailable', code: 'no_engine' });
       // verify-r6 R1: the window the dialog SHOWED (its reset instant) — a window that reset or moved since ⇒ preview_changed
       const ex = req.body && req.body.expect && typeof req.body.expect === 'object' && req.body.expect.resetsAtSec != null && Number.isFinite(Number(req.body.expect.resetsAtSec)) ? { resetsAtSec: Number(req.body.expect.resetsAtSec) } : null;
-      let r = engine.consumeResetCreditFor(String(req.params.id), { preferSessionId: sid(req.body && req.body.sessionId), expect: ex });
+      // B-574d: a press held ONLY for the spend ledger's own write is asked again by that landing, whole (the dialog's window judged anew)
+      // — any other answer goes out in this very turn, as it always did
+      const SG = require('../server/spend-guard.js'), by = Date.now() + SG.LEDGER_WAIT_MS, once = (opts) => engine.consumeResetCreditFor(String(req.params.id), opts), held = (c) => !!c && !c.ok && c.spendWhy === 'ledger-unwritten';
+      const atLanding = async (c, opts) => { while (held(c) && await SG.whenLedgerLands(by - Date.now())) c = once(opts); return c; };
+      const asked = { preferSessionId: sid(req.body && req.body.sessionId), expect: ex };
+      let r = once(asked);
+      if (held(r)) r = await atLanding(r, asked);
       // verify r1 (the unknown consume): an earlier request on this account got no answer — the conversation reads
       // the account FIRST (one read, the existing rung), then the press is asked again; still unsettled ⇒ refused
       if (r && !r.ok && r.code === 'unsettled' && r.needsRead && typeof engine.settleResetCreditByRead === 'function') {
@@ -64,7 +70,9 @@ function registerResetCreditRoutes(app, { engine }) {
         // first preview showed is what the person approved, so it rides the re-ask whether or not the client spelled it
         const shown = ex || (r.preview && Number(r.preview.resetsAtSec) > 0 ? { resetsAtSec: Number(r.preview.resetsAtSec) } : null);
         // verify r8 T0: the route just read the account — the re-ask's verb carries no read-first of its own (one read per press)
-        r = engine.consumeResetCreditFor(String(req.params.id), { preferSessionId: sid(req.body && req.body.sessionId), expect: shown, afterRead: true });
+        const again = { ...asked, expect: shown, afterRead: true };
+        r = once(again);
+        if (held(r)) r = await atLanding(r, again);
       }
       if (!r || !r.ok) return res.status(STATUS[r && r.code] || 400).json({ error: (r && r.error) || 'refused', code: (r && r.code) || 'refused', ...(r && r.appeared ? { appeared: true } : {}), cooldownUntilSec: r && r.preview ? r.preview.cooldownUntilSec : null, unsettled: r && r.preview ? r.preview.unsettled || null : null, restartPending: r && r.preview ? r.preview.restartPending || null : null });
       res.json({ ok: true, sessionId: r.sessionId, via: r.via || 'session' });

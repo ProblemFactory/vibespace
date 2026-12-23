@@ -28,16 +28,18 @@ const engMod = require(path.join(REPO, ENG_REL));
 const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
 const { ClaudeCodeAdapter } = require(path.join(REPO, 'src/adapters/claude-code.js'));
 // THE WORLD: members D (the pool's default) and others, their readings; `billing` set on the pool record (absent = the field absent)
+let worldN = 0;
 function world(scene, billing, E = engMod, AMC = AccountManager, extra = {}) {
   const sessions = new Map();   // r5525 (3): the conversations the REAL pass walks
-  const root = scratchDir('pool-never-bill-engine'), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache');
+  // B-574d: a folder of its own each world — the spend guards of the worlds before it would count what they left open in ONE ledger
+  const root = path.join(scratchDir('pool-never-bill-engine'), `world-${++worldN}`), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache');
+  fs.mkdirSync(cacheDir, { recursive: true });
   const am = new AMC({ dataDir });
   const id = {};
   for (const tag of Object.keys(scene)) { id[tag] = am.createSubscription({ name: 'acct-' + tag.toLowerCase() }).id; fs.writeFileSync(path.join(am.subDir(id[tag]), '.credentials.json'), CREDS(id[tag]), { mode: 0o600 }); }
   const P = am.createPool({ name: 'pool-never', members: Object.values(id) }).id;
   am.setPoolTarget(P, id.D); am.updatePool(P, { auto: true, hot: true });
   if (billing !== undefined) { const rec = am._state.accounts.find((x) => x.id === P); rec.billedLastResort = billing; }
-  fs.mkdirSync(cacheDir, { recursive: true });
   for (const tag of Object.keys(scene)) fs.writeFileSync(path.join(cacheDir, id[tag] + '.json'), JSON.stringify(reading(scene[tag])));
   const notices = [];
   const app = { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} };

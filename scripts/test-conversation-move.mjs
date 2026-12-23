@@ -1720,7 +1720,7 @@ console.log('§7 r11718 U2: THE PRESS ON AN IDLE LIVE CONVERSATION — L1\'s ord
     ok(census(all).join() === HELD_ROADS.join() && unnamed(all).length === 0, '㉑ F7: the harnesses that state BOTH a wrapper end bound (a live move\'s precondition) and a resume verb are the ones named here', { both: census(all), named: HELD_ROADS });
     const planted = { ...all.find((h) => h && h.id === 'antigravity'), id: 'planted-both', resume: { verb: 'continue' } };
     ok(unnamed([...all, planted]).join() === 'planted-both', '㉑ F7 RED: a planted harness stating both, named nowhere, is told by the census', unnamed([...all, planted]));
-    const DOORS = [['the queue, at the continue\'s turn', 'src/server/usage-pool-engine.js', /function askQueued\(q, s\) \{/, "s._moveHold ? 'it is being moved to another account' : "],
+    const DOORS = [['the queue, at the continue\'s turn', 'src/server/usage-pool-engine.js', /function askQueued\(q, s, requeue\) \{/, "s._moveHold ? 'it is being moved to another account' : "],
       ['the core, right before its delivery', 'src/server/auto-resume.js', /const notNow = \(\(\) => \{/, "if (session._moveHold) return 'being-moved';"],
       ['the hub\'s one send', 'server.js', /sendToSession: \(id, s, text/, 'if (s._moveHold) return false; ']];
     const reads = (text, at, line) => { const m = at.exec(text); return !!m && text.slice(m.index, m.index + 3000).includes(line); };   // the hold's line stands inside that door, not somewhere in its file

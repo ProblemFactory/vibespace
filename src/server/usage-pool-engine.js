@@ -963,7 +963,7 @@ function paceContinue(id, member, kind, why, cause, whyJournal = null, answered 
 // again), the conversation moved to another account, or streaming ⇒ dropped, said in the journal, nothing started. r6466 (a): and a
 // continue of it ALREADY IN FLIGHT (a person's press, its gate still running) ⇒ dropped WITH that line, never consumed in silence: if
 // that press's gate then refuses, the journal says where the wake's continue went (its wait and its timed continue stand)
-function askQueued(q, s) {
+function askQueued(q, s, requeue) {
   const ar = getAutoResume();
   if (!ar || typeof ar.fireNow !== 'function') return null;
   let stamp = null; try { stamp = typeof ar.armStamp === 'function' ? ar.armStamp(q.id) : null; } catch { stamp = null; }
@@ -971,7 +971,7 @@ function askQueued(q, s) {
   const pa = s._accountId ? accounts.get(s._accountId) : null, cold = !!(pa && pa.type === 'pooled' && !(pa.hot && capsOf(pa.backend).hotSwitch === 'verified'));   // U2b-2 (the round's should): the wake's own cold test, again at the turn
   const drop = stamp == null || stamp !== q.stamp ? 'its wait is not the one it was queued for' : s._moveHold ? 'it is being moved to another account' : q.cause === 'bound-move' && s._turnPersonStop === true ? 'a person pressed Stop' : s._isStreaming ? 'it is running a turn' : s._arFiring ? 'a continue of it is already in flight — if that one is refused, its wait and its timed continue stand' : on !== q.member ? 'it lands on another account now' : cold ? 'its pool is cold now — its wait and its timed continue stand' : null;   // r6484 (4): a pool turned cold AFTER the move gets no cold restart — its own timed continue stays its road
   if (drop) { console.log(`[auto-resume] ${q.id}: its queued continue was dropped at its turn (${drop})`); return null; }
-  return { fired: !!ar.fireNow(q.id, q.why, { cause: q.cause, ...(q.whyJournal ? { whyJournal: q.whyJournal } : {}) }) };
+  return { fired: !!ar.fireNow(q.id, q.why, { cause: q.cause, requeue, ...(q.whyJournal ? { whyJournal: q.whyJournal } : {}) }) };
 }
 function offerNext() {
   if (_offerBusy) return;
@@ -982,9 +982,12 @@ function offerNext() {
   let r = null;
   // r6332 (1): THE CHEAP REFUSALS FIRST (not armed, another harness, the lane's own test, the edge spent or held), then the gate's whole
   // verdict on what is filed only for what is left — asked by the edge just before it fires (r5798: never walked to a gate that would refuse it)
+  // B-574d (主开发 r15568 (1)): held for the spend ledger's own write, it comes BACK HERE at that write's landing (auto-resume ledgerWaits) —
+  // judged at its turn as any entry, inside the offer's mark, one at a time; an entry queued for it meanwhile (a newer occasion) stands
+  const requeue = () => { if (!_offerQueue.some((x) => x.id === q.id)) _offerQueue.push(q); offerNext(); };
   if (s) {
     _offerGates.add(q.id);
-    try { r = q.kind === 'wake' || q.kind === 'move' ? askQueued(q, s) : getAutoResume()?.noteLanesOffered?.(q.id, q.rows, { member: q.member, hotPct: OFFER_HOT, onFiled: () => gateOnFiled(s) }); } catch { r = null; } finally { _offerGates.delete(q.id); }
+    try { r = q.kind === 'wake' || q.kind === 'move' ? askQueued(q, s, requeue) : getAutoResume()?.noteLanesOffered?.(q.id, q.rows, { member: q.member, hotPct: OFFER_HOT, onFiled: () => gateOnFiled(s), requeue }); } catch { r = null; } finally { _offerGates.delete(q.id); }
   }
   const asked = { id: q.id, fired: !!(r && r.fired) };   // U2b: what the entry asked NOW answered (the wake reports its first entry by it)
   const done = () => { _offerBusy = false; setImmediate(offerNext); };   // r6332 (1): a turn of the loop between entries (the gate's own rule, gateTurn)
@@ -4132,8 +4135,8 @@ function noteQuotaReadingForResume(session, snapshot, why) {
     const now = Date.now();
     if (prev && prev.why === v.why && now - prev.at < READING_EDGE_LOG_MS) return;
     _readingEdgeSaid.set(id, { why: v.why, at: now });
-    // TWO VERDICTS CARRY `wallOpen: true` AND EACH NEEDS ITS OWN SENTENCE —
-    // the generic line says the wall is still up, and for these two that is a
+    // THREE VERDICTS CARRY `wallOpen: true` HERE AND EACH NEEDS ITS OWN SENTENCE —
+    // the generic line says the wall is still up, and for these that is a
     // false fact printed into the one channel this incident was diagnosed from.
     //   already-refuted  the window really does read open; we decline to spend
     //                    again because the CLI answered our last reading-driven
@@ -4146,6 +4149,8 @@ function noteQuotaReadingForResume(session, snapshot, why) {
       ? `[auto-resume] ${id}: the window reads open but a continue onto this wall was already refused — waiting for the reset`
       : v.why === 'gate-held'
         ? `[auto-resume] ${id}: the window reads open but the pre-fire gate still says blocked — re-asking on a timer, the wait stands`
+        : v.why === 'owed-to-landing'   // B-574d
+          ? `[auto-resume] ${id}: the window reads open; its continue waits for the spend ledger's write and goes at its landing`
         : `[auto-resume] ${id}: reading did not reopen the wait (${v.why})`);
   } catch (e) { console.warn('[auto-resume] reading edge failed:', e.message); }
 }
@@ -4767,8 +4772,33 @@ function restartLine(poolId, t, s, kind, more = null) {
   } catch { }
 }
 function restartWait(poolId, t, s, kind, why, more = null) {
+  if (why === 'ledger-unwritten') { holdRestartForLedger(poolId, t); return; }
   console.log(`[pool] restart ${poolId}/${t.serverId}: waits (${why}) — nothing ended; asked again on the next pass`);
   restartLine(poolId, t, s, kind, more);
+}
+/** B-574d (主开发 r15568 (1)): A RESTART HELD FOR THE SPEND LEDGER'S OWN WRITE — nothing ended, nothing counted — is asked again by that
+ *  write's LANDING, never by a pass: a pass that meets it meanwhile answers the wait and asks nothing (sendColdRestart). A plain restart
+ *  is sent again as it was, onto the member its link names THEN (a move's own model keeps its target), and only while its process still
+ *  holds another; a cross move is decided anew by the pool's pass (its go was judged for its own moment). No line in the conversation
+ *  and no notice: the wait is a write's few milliseconds, and a storage that does not write is said by the guard's one For-you item */
+const _restartsForLedger = new Map();   // server id → { poolId, t, cross }
+let _offRestartsForLedger = null;
+function holdRestartForLedger(poolId, t) {
+  if (!_restartsForLedger.has(t.serverId)) console.log(`[pool] restart ${poolId}/${t.serverId}: waits (ledger-unwritten) — nothing ended; asked again when the spend ledger is written`);
+  _restartsForLedger.set(t.serverId, { poolId, t, cross: typeof t.go === 'function' || typeof t.waited === 'function' });
+  if (!_offRestartsForLedger) _offRestartsForLedger = require('./spend-guard.js').onGateFree(({ whys = [] } = {}) => { if (whys.includes('ledger-unwritten')) askRestartsAtLanding(); });
+}
+function askRestartsAtLanding() {
+  const held = [..._restartsForLedger.values()]; _restartsForLedger.clear();
+  if (_offRestartsForLedger) { _offRestartsForLedger(); _offRestartsForLedger = null; }
+  for (const { poolId, t, cross } of held) {
+    const s = activeSessions.get(t.serverId);
+    if (cross || !s || (s.claudeSessionId || s.backendSessionId || null) !== t.backendSessionId) continue;   // ended, or its window holds another conversation now (a /clear)
+    const landsNow = t.model ? t.to : (linkMemberOf(s) || t.to);
+    if (landsNow && heldPoolMemberFor(s, poolId) === landsNow) continue;   // its link came back to the member it holds: nothing to restart
+    try { sendColdRestart(poolId, [{ ...t, to: landsNow }]); } catch (e) { console.warn(`[pool] restart ${poolId}/${t.serverId}: asked at the spend ledger's landing, it threw: ${(e && e.code) || (e && e.name) || 'error'}`); }
+  }
+  if (held.some((h) => h.cross)) poolPass().catch(() => { });
 }
 /** B-ca30 unit 1 (主开发 r9377 (3), r9382, r9431): A PERSON IS TOLD WHEN A TERMINAL CONVERSATION KEEPS PAYING. At a TERMINAL conversation's
  *  wait (the hub's road restarts no terminal window), when the member it STAYS on is billing paid overage, a For-you notice under the
@@ -4981,6 +5011,7 @@ function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, t
     // B-ca30 unit 2: a person press names its own page (the press answer carries it); else the page that has it open; else, under a
     // press, the pressing page (r13566 (8))
     const page = typeof t.toPage === 'function' ? { send: t.toPage } : openPageOf(s) || (isPress(pressed) && typeof toPage === 'function' ? { send: toPage } : null);
+    if (!isPress(pressed) && _restartsForLedger.has(t.serverId)) { holdRestartForLedger(poolId, t); out.waits.push({ serverId: t.serverId, why: 'ledger-unwritten' }); continue; }   // B-574d: asked again by the landing, never by a pass
     if (page) {   // the page that has it open keeps its own restart — counted when it is asked (a press's: attended)
       let av = null;
       try { av = spendGuard.authorize({ reason: paid.spendReason, session: s, sessionId: t.serverId, sessionName: s.name || null, identity }); } catch { av = { ok: false, why: 'guard-threw' }; }
@@ -5050,6 +5081,8 @@ async function hubStart(poolId, t, road, identity) {
   const carried = carryRestartTo(poolId, t, landsNow);   // (r5961 (c)) its resume lands on THIS member, the one judged and charged
   let ended = false;
   const endAt = Date.now();   // a person's end of it from here on is honoured (r6039 (1))
+  const flies = av.hold != null ? String(av.hold) : null;   // its end, its exit and its resume may outlast the hold's own minutes
+  if (flies) { boundKeeper(); _boundHolds.add(flies); }
   try {
     await road.end({ sessionId: t.serverId, backendSessionId: t.backendSessionId }, { kind: 'pool', actBy: 'pool-restart' }, { reply: () => { } });   // kept as a RESTART's record, never a person's Terminate (r5961)
     // what this confirms (r5961 (f)): the hub's list no longer holds it — its kill sent and its entry gone (the end's own body); the program's
@@ -5093,7 +5126,7 @@ async function hubStart(poolId, t, road, identity) {
     else restartLine(poolId, tl, s, 'notFinished');
     console.log(`[pool] restart ${poolId}/${t.serverId}: the hub's restart ${ended ? 'ended it but its resume did not answer' : 'did not end it'} — ${e && e.message}`);
     return { ok: false, why: String(e && e.message) };
-  }
+  } finally { if (flies) _boundHolds.delete(flies); }
 }
 /** The MANUAL routes (pool target / member narrowing) answer `affected` to the
  *  client that asked, which restarts them itself: the same rule — a conversation
@@ -6844,7 +6877,7 @@ const RESET_CREDIT_TRIES_KEEP_MS = 24 * 3600e3; // a settled attempt older than 
 function resetCreditTryRecord(t) {
   if (!t) return null;
   const { key, at, sentAt, sid, via, origin, resetsAtSec, lane, eventKey, idempotencyKey, identity, charged, outcome, outcomeAt, creditsAt, reportsSent, window, settled, supersededAt, readFirst, revivedAt, reopenedAt, pressedAt, sentGuessed, goAt, skipWhy } = t;
-  return { key, at, sentAt, sid, via, origin, resetsAtSec, lane, eventKey, idempotencyKey, identity: identity && typeof identity === 'object' ? { key: identity.key, name: identity.name } : null, charged: !!charged, outcome, outcomeAt, creditsAt, reportsSent, window, settled, ...(supersededAt ? { supersededAt } : {}), ...(readFirst ? { readFirst: true } : {}), ...(revivedAt ? { revivedAt } : {}), ...(reopenedAt ? { reopenedAt } : {}), ...(pressedAt ? { pressedAt } : {}), ...(sentGuessed ? { sentGuessed: true } : {}), ...(goAt ? { goAt } : {}), ...(skipWhy ? { skipWhy } : {}), prior: resetCreditTryRecord(t.prior) };
+  return { key, at, sentAt, sid, via, origin, resetsAtSec, lane, eventKey, idempotencyKey, identity: identity && typeof identity === 'object' ? { key: identity.key, name: identity.name } : null, ...(t.hold && !charged && !outcome ? { hold: String(t.hold) } : {}), charged: !!charged, outcome, outcomeAt, creditsAt, reportsSent, window, settled, ...(supersededAt ? { supersededAt } : {}), ...(readFirst ? { readFirst: true } : {}), ...(revivedAt ? { revivedAt } : {}), ...(reopenedAt ? { reopenedAt } : {}), ...(pressedAt ? { pressedAt } : {}), ...(sentGuessed ? { sentGuessed: true } : {}), ...(goAt ? { goAt } : {}), ...(skipWhy ? { skipWhy } : {}), prior: resetCreditTryRecord(t.prior) };
 }
 function persistResetCreditTries() {
   if (_resetCreditTriesHeld) {   // B-f276's remainder: the file could not be read — NOTHING is written over it (said once a hold)
@@ -7106,10 +7139,11 @@ function applyResetCreditTriesRead(read, { aside = 'sync' } = {}) {
       // verify r2 (reproduced, D6 never under-count): the live path charges an unknown consume (onResetCreditUnknown);
       // the restart's one was revived unknown and NEVER charged — its spend hold died with the process, so the ledger
       // showed nothing spent. Charged here, by the identity the record carries; the file is re-written below so a
-      // second restart cannot charge it twice
+      // second restart cannot charge it twice. B-574d: by the HOLD it was let go under too — a ledger that listed it as open counted it at
+      // this start already, and one turn is one stamp
       if (!t.charged) {
         t.charged = true; charged++;
-        try { spendGuard.note({ reason: 'codex-reset-credit', session: null, identity: t.identity && t.identity.key ? t.identity : { key: t.key, name: nameOf(t.key) || t.key }, hold: null }); } catch (e) { console.warn('[codex] spend accounting failed (restart):', e.message); }
+        try { spendGuard.note({ reason: 'codex-reset-credit', session: null, identity: t.identity && t.identity.key ? t.identity : { key: t.key, name: nameOf(t.key) || t.key }, hold: r.hold ? String(r.hold) : null }); } catch (e) { console.warn('[codex] spend accounting failed (restart):', e.message); }
       }
     }
     // verify r3: a record that went out supersedes its priors from its send (a lapsed one is dropped — nothing can settle it)
@@ -7340,6 +7374,7 @@ function releaseResetHold(key, why, { force = true } = {}) {
 // (every codex reading) and whenever a preview finds no carrier. The item also
 // carries `expiresAt` = the wall's own reset: after it the question is moot.
 const _resetCreditAsks = new Map(); // For-you item id → { key, sid }
+const _creditAtLanding = new Map(); // B-574d: session id → the limit event whose automatic credit waits for the spend ledger's landing (ended by it, or by the wait's bound)
 let _resetCreditAsksSeeded = false;
 function sweepResetCreditAsks() {
   let todos = null;
@@ -8243,7 +8278,7 @@ function consumeResetCreditFor(key, { preferSessionId = null, now = Date.now(), 
   // THE HELPER PATH (lane reset-path): no conversation can carry it — ONE bounded app-server child does
   if (p.via === 'helper') {
     const hw = writeResetCreditViaHelper(p.key, { resetsAtSec: p.resetsAtSec || 0, now });
-    if (!hw.ok) return { ok: false, code: hw.code || 'spend_refused', error: hw.why ? `${hw.why}${hw.detail ? ': ' + hw.detail : ''}` : (hw.detail || 'the spend authorizer failed'), preview: p };
+    if (!hw.ok) return { ok: false, code: hw.code || 'spend_refused', error: hw.why ? `${hw.why}${hw.detail ? ': ' + hw.detail : ''}` : (hw.detail || 'the spend authorizer failed'), preview: p, ...(hw.code ? {} : { spendWhy: hw.why || null }) };   // spendWhy (B-574d): the ceiling's own code — the route asks again at the landing of 'ledger-unwritten'
     global.__vsEvent?.('codex-reset-credit-user', 'helper');
     return { ok: true, sessionId: null, via: 'helper', preview: p };
   }
@@ -8255,7 +8290,7 @@ function consumeResetCreditFor(key, { preferSessionId = null, now = Date.now(), 
   // verify r8 T0: a person's press READS FIRST through the conversation's own wrapper (`readFirst` on the verb) — unless the
   // route just read the account for an unsettled prior (`afterRead`: one read per press, never two)
   const wr = writeResetCredit(session, { resetsAtSec: p.resetsAtSec || 0, lane: null, origin: 'user', now, key: p.key, readFirst: !afterRead });
-  if (!wr.ok) return { ok: false, code: wr.code || 'spend_refused', error: wr.why ? `${wr.why}${wr.detail ? ': ' + wr.detail : ''}` : 'the spend authorizer failed', preview: p, ...(wr.appeared ? { appeared: true } : {}) };   // line 429's follow: the writer's own code (attempts_unread) passed through
+  if (!wr.ok) return { ok: false, code: wr.code || 'spend_refused', error: wr.why ? `${wr.why}${wr.detail ? ': ' + wr.detail : ''}` : 'the spend authorizer failed', preview: p, ...(wr.appeared ? { appeared: true } : {}), ...(wr.code ? {} : { spendWhy: wr.why || null }) };   // line 429's follow: the writer's own code (attempts_unread) passed through
   console.log(`[reset-credit] ${session._webuiId}: a person asked for a reset credit on ${journalWordOf(p.key)} (credits=${p.creditsLeft ?? '?'}${wr.readFirst ? ', the wrapper reads the account first' : ''})`);
   global.__vsEvent?.('codex-reset-credit-user', journalWordOf(session._accountId || 'global'));
   return { ok: true, sessionId: session._webuiId, via: 'session', preview: p };
@@ -8566,7 +8601,9 @@ function onResetCreditHelperDone(t, r) {
  *   'consumed'     a credit is IN FLIGHT for this wall — the verb this call wrote,
  *                  or a sibling conversation's on the same account (this one then
  *                  FOLLOWS it, r2), or the window a credit re-opened moments ago —
- *                  the outcome event continues the ladder; the caller returns
+ *                  the outcome event continues the ladder; the caller returns ·
+ *                  or this wall's credit waits for the spend ledger's own write
+ *                  (B-574d): that landing uses it, or walks the ladder from here
  *   'switch-first' the verdict's `cold-switch-first`: the caller runs the switch
  *                  rung and, when it moved nothing, asks again at
  *                  `ladderPosition: 'after-switch'` (the verdict's cold rung)
@@ -8701,6 +8738,7 @@ function resetCreditRung(session, { resetsAtSec = null, lane = null, key = null,
       return 'skipped';
     }
     if (session._resetCreditUnwrittenFor === `${key}|${R || '?'}`) { if (speak) console.log(`[reset-credit] ${session._webuiId}: kept (attempts-unwritten — this limit event's try could not be written; the next limit event tries again)`); return 'skipped'; }   // r3154 (1)
+    if (_creditAtLanding.get(session._webuiId) === eventKey) return 'consumed';   // B-574d: this wall's credit already waits for the spend ledger's landing — its words again ask nothing
     // AUTO — through the ONE writer the manual button uses too (writeResetCredit).
     const wr = writeResetCredit(session, { resetsAtSec: R, lane, origin: 'auto', now, key });
     // the card NAMES the account the ceiling refused (r3 — the code alone said
@@ -8708,6 +8746,25 @@ function resetCreditRung(session, { resetsAtSec = null, lane = null, key = null,
     // r3154 (1): an attempt whose save did not land is named as ITSELF (never the ceiling's words), and the road waits that limit
     // event out — ONE try a limit event, not one at every wall signal while the write keeps failing
     if (!wr.ok && wr.code === 'attempts_unwritten') session._resetCreditUnwrittenFor = `${key}|${R || '?'}`;
+    // B-574d: held ONLY for the spend ledger's own write — asked again by that landing, while this is still the conversation's own wall on
+    // the same account. THE LADDER STAYS HERE MEANWHILE, as for a credit in flight ('consumed'): a switch made in those few milliseconds left
+    // the credit unused and took a warm conversation to another account. The landing goes on from here — the credit, or (refused, moved, not
+    // worth it any more) the switch and the wait a credit that did not land walks to; the write failed ⇒ the card says why, then the same.
+    // A hub that stops says no write failed; the wall is noted before its last flush
+    if (!wr.ok && wr.why === 'ledger-unwritten') {
+      _creditAtLanding.set(session._webuiId, eventKey);
+      require('./spend-guard.js').whenLedgerLands().then((landed) => {
+        if (_creditAtLanding.get(session._webuiId) === eventKey) _creditAtLanding.delete(session._webuiId);
+        if (activeSessions.get(session._webuiId) !== session || session._resetCreditEvent !== eventKey) return;
+        if (!landed) { if (!require('./spend-guard.js').hubEnds()) wallCard('VibeSpace\'s record of turns nobody typed is not saved to disk yet'); }
+        else if (creditIdentityFor(session).key === ci.key) {
+          session._resetCreditEvent = null;   // the same event asked for the first time: its card and its line are still owed
+          if (resetCreditRung(session, { resetsAtSec, lane, key, snap, ladderPosition }) === 'consumed') return;
+        }
+        walkLadderAfterCredit(session, { resetsAtSec: R, lane, key });
+      }).catch((e) => console.warn('[reset-credit] the ask at the spend ledger\'s landing failed:', (e && e.code) || (e && e.name) || 'error'));
+      return 'consumed';
+    }
     if (!wr.ok) { if (wr.code === 'attempts_unread' || wr.code === 'attempts_unwritten') { wallCard(wr.why, wr.code); return 'skipped'; } if (wr.why) wallCard(`the unattended-spend ceiling refused it (${wr.why}) for ${nameOf(key)}${wr.detail ? ` — ${String(wr.detail).replace(/\.$/, '')}` : ''}`); return 'skipped'; }
     const saved = v.waitSavedSec ? ` — saves a wait of ${resetCredit.fmtWait(v.waitSavedSec)}` : '';
     const leftTxt = creditsLeft > 0 ? `; ${creditsLeft - 1} left after this one` : '';
@@ -10977,9 +11034,9 @@ async function executeFallbackMove(e, now = Date.now()) {
   if (!j2.d || !s3) { clearFallbackRecord(j.s2); console.log(`[pool] fallback ${e.poolId}/${e.sid}: judged again after its record landed — not moved (${j2.why || 'gone'})`); return { moved: false, why: j2.why || 'gone' }; }
   if (inTurnOf(s3)) { clearFallbackRecord(s3); _fbInFlight.delete(e.sid); queueFallbackMove(e.poolId, e.sid, e.to, e.by, now); if (e.own) ownPress(e.sid); return { moved: false, why: 'in-turn' }; }   // a turn began meanwhile: it waits for the stop
   // (r6039 (2)) a hub restart that waits AFTER this answered: the record cleared as on a move not made — never half-moved
-  const onWait = () => { clearFallbackRecord(s3); _fbMovedRecently.delete(String(e.sid)); const w = _fbLanding.get(String(s3.claudeSessionId || s3.backendSessionId || '')); if (w) w.done('unseen'); };
+  const onWait = (whyWait) => { clearFallbackRecord(s3); _fbMovedRecently.delete(String(e.sid)); const w = _fbLanding.get(String(s3.claudeSessionId || s3.backendSessionId || '')); if (w) w.done('unseen'); pressAtLanding(e, whyWait); };
   const r = applyCrossMove(e.poolId, e.sid, s3, j2.curFor, j2.d, Date.now(), { why: 'fallback', record, quiet: true, onWait, own: e.own === true });
-  if (!r.moved) clearFallbackRecord(s3);   // (r2939 (1)) no record left on a conversation that did not move (no client)
+  if (!r.moved) { clearFallbackRecord(s3); pressAtLanding(e, r.why); }   // (r2939 (1)) no record left on a conversation that did not move (no client)
   else { endFallbackEpisode(e.sid); noteFallbackMoveMade(e.sid, e.to); if (e.by === 'person') r.landing = awaitFallbackLanding(s3.claudeSessionId || s3.backendSessionId, e.sid); }   // (r3041 MUST) a press's slot waits for the LANDING
   return r;
 }
@@ -10989,6 +11046,30 @@ const FALLBACK_REFUSED_MANAGED = '{provider} cannot take this conversation: this
 const FALLBACK_REFUSED_UNCHECKED = '{provider} cannot take this conversation now: its refusals could not be checked — nothing moved; the pool asks again later';
 const FALLBACK_REFUSED_UNCHECKED_PRESS = '{provider} cannot take this conversation now: its refusals could not be checked — nothing moved';   // (r3148 (4)) a press: nothing asks again by itself
 const FALLBACK_NO_RESUME_ID = '{provider} cannot take this conversation yet: it has no conversation of its own the provider could resume — nothing moved';   // (r3148 (5))
+const FALLBACK_LEDGER_UNWRITTEN = 'Could not move to {provider}: VibeSpace could not save its record of turns nobody typed — nothing moved; press again in a moment';
+const FALLBACK_HUB_STOPPED = 'Could not move to {provider}: VibeSpace was stopping — nothing moved; press again';
+/** B-574d (主开发 r15568 (1)): A PERSON'S PRESS HELD ONLY FOR THE SPEND LEDGER'S OWN WRITE is asked again by that write's landing, judged from
+ *  the top as at its first ask (the pool's pass at the landing makes the pool's own moves, never a press's). One bound for the press, not
+ *  one a try; past it, or while that write fails, its conversation says that nothing moved: a press is never lost without a word. The hub's
+ *  stop ends the wait too: no write failed, and the conversation says that (主开发 r16628) */
+function pressAtLanding(e, why) {
+  if (why !== 'ledger-unwritten' || e.by !== 'person') return;
+  const SG = require('./spend-guard.js'), landBy = e.landBy || Date.now() + SG.LEDGER_WAIT_MS;
+  SG.whenLedgerLands(landBy - Date.now()).then((landed) => {
+    const s = activeSessions.get(e.sid);
+    if (!s || s._accountId !== e.poolId) return;   // it ended, or left the pool, while the press waited
+    if (!landed) {
+      const ends = SG.hubEnds();
+      console.log(`[pool] fallback ${e.poolId}/${e.sid}: the press to move it is not made — ${ends ? 'the hub stops' : 'ledger-unwritten'}; its conversation says so`);
+      try { feedPeerCard(s, { fromName: 'VibeSpace', kind: 'notification', text: fillWith(ends ? FALLBACK_HUB_STOPPED : FALLBACK_LEDGER_UNWRITTEN, { provider: nameOf(e.to) }) }); } catch { }
+      return;
+    }
+    if (_fbInFlight.get(e.sid) === e) _fbInFlight.delete(e.sid);   // its own end may not have run yet: the entry in flight is never queued
+    const q = queueFallbackMove(e.poolId, e.sid, e.to, 'person');
+    if (q && q.by === 'person') { q.landBy = landBy; if (e.own) ownPress(e.sid); }   // r15131: the person's own press of THIS conversation stays its own
+    pumpFallbackMoves();
+  }).catch((err) => { console.warn(`[pool] fallback ${e.poolId}/${e.sid}: asked at the spend ledger's landing, it threw: ${(err && err.code) || (err && err.name) || 'error'}`); });
+}
 /** The provider's own refusals a create would meet AFTER the kill (r2939 (4)) — the model rule and the managed settings — asked before
  *  the move with the conversation's OWN backend and the model its create gets (r3041 (b)); a check that THROWS refuses (fails closed:
  *  never killed for a create that refuses) → null | {key, params, why} — the line a whole sentence in the page's language (r3041 (f)),
@@ -11149,9 +11230,9 @@ async function executeFallbackBack(e, now = Date.now()) {
   const pv = poolProviderOf(a);
   const d = { to, cross: { from: providerLabel(pv(held)), fromId: held, to: providerLabel(pv(to)), toId: providerKey(pv(to)), model: rec.toModel || null, toModel: backModelOf(rec, s3) || null, fallbackOnly: false, back: true, removed: removed2 } };
   // (r6039 (2)) a hub restart that waits AFTER this answered: the record as it was (no `back`) — never half-moved
-  const onWait = () => { s3._poolFallback = rec; Promise.resolve().then(() => writeFallbackRecord(s3, rec)).catch(() => { }); _fbMovedRecently.delete(String(e.sid)); const w = _fbLanding.get(String(s3.claudeSessionId || s3.backendSessionId || '')); if (w) w.done('unseen'); };
+  const onWait = (whyWait) => { s3._poolFallback = rec; Promise.resolve().then(() => writeFallbackRecord(s3, rec)).catch(() => { }).then(() => pressAtLanding(e, whyWait)); _fbMovedRecently.delete(String(e.sid)); const w = _fbLanding.get(String(s3.claudeSessionId || s3.backendSessionId || '')); if (w) w.done('unseen'); };
   const r = applyCrossMove(e.poolId, e.sid, s3, held, d, Date.now(), { why: 'fallback-back', quiet: true, onWait, own: e.own === true });
-  if (!r.moved) { s3._poolFallback = rec; try { await writeFallbackRecord(s3, rec); } catch { } }   // a restart that could not be made (no page open): the record as it was — never half-moved
+  if (!r.moved) { s3._poolFallback = rec; try { await writeFallbackRecord(s3, rec); } catch { } pressAtLanding(e, r.why); }   // a restart that could not be made (no page open): the record as it was — never half-moved
   if (r.moved) noteFallbackMoveMade(e.sid, to);   // (r4204) a move BACK is a move made too: a stale page's «Move to» on it is never «already»
   if (r.moved && e.by === 'person') r.landing = awaitFallbackLanding(s3.claudeSessionId || s3.backendSessionId, e.sid);   // a press's slot waits for the LANDING (its resumed conversation is seen)
   return r;
@@ -11554,8 +11635,9 @@ const _boundLinesOwed = new Map(); // conversation id → {text, i18n, at, fromS
 // R4 (r13962): the server ids a move TOOK (from its start): a wall noted later on such a session decides nothing (a day, then forgotten)
 const _boundEnded = new Map();     // webui id → at (ms)
 const BOUND_ENDED_MS = 24 * 3600e3;
-// R8 (r13962): the guard's holds of the pool's own moves IN FLIGHT — the guard's keeper renews them, so a move that outlasts the hold's
-// three minutes is never «expired with no charge»: it is noted once when it lands, released when it does not
+// R8 (r13962): the guard's holds of the pool's own moves IN FLIGHT — and of the hub's own restarts (hubStart, B-574d 主开发 r16329) — the
+// guard's keeper renews them, so one that outlasts the hold's three minutes is never «expired with no charge»: it stands by its name in the
+// ledger on disk all the while, is noted once when it lands, released when it does not
 const _boundHolds = new Set();
 let _boundKeeperOn = false;
 function boundKeeper() {
@@ -11625,17 +11707,23 @@ function boundAtTurnEnd(session, now = Date.now()) {
   if (_boundAsks.has(key)) return null;   // r13915: one card a conversation — a second wall while it stands files nothing more
   if (_boundMoving.has(key)) return null;
   const limitId = boundLimitIdOf(b, session, w);
+  return boundDecide(b, session, conv, { until: w.until || null, limitId, stop }, now);
+}
+/** THE WALL'S DECISION, whole — at the turn's end, and again when a move the pool makes by itself had to wait (B-574d, 主开发 r16329: a landing
+ *  of the spend ledger may come seconds later — the readings, the accounts it left, a Deny, the pool's own setting are read as they stand
+ *  THEN; `by` = that wait's one bound). `notAlso` = an account named by a press that has no room (answerBoundMoveAsk) */
+function boundDecide(b, session, conv, wall, now = Date.now(), { by = undefined, notAlso = null } = {}) {
+  const key = boundKeyOf(session.backend, conv), limitId = wall.limitId;
   // r14602: a Deny holds until the limit lifts — for this account and this wall's scope alone, across a hub stop (the record's quiet table)
   if (boundQuietHolds(session.backend || 'claude', conv, key, b.from, limitId, now)) return null;
   const nowSec = nowSecOf(now);
-  const d = require('../account-pool-auto.js').decideBoundMove({ members: boundMembersOf(b.pid), limitId, walls: [], left: boundLeftOf(key, nowSec), pinned: false, from: b.from, nowSec });
+  const d = require('../account-pool-auto.js').decideBoundMove({ members: boundMembersOf(b.pid), limitId, walls: [], left: [...boundLeftOf(key, nowSec), ...(notAlso ? [{ account: notAlso, until: null }] : [])], pinned: false, from: b.from, nowSec });
   if (!d || !d.member) { console.log(`[pool] bound-move ${b.pid}/${session._webuiId}: ${journalWordOf(b.from)} met its limit — no other member has room (${(d && d.basis) || 'none'}); nothing is asked`); return null; }
-  const wall = { until: w.until || null, limitId, stop };
   // R7 (r13962, r13970): NOT READ IS NEVER ROOM, SILENTLY — by itself the pool moves only on a HELD reading that shows room, or one whose
   // stated reset has passed (the vendor's own word for when it lifts); a member never read is offered by the card alone, and the card says so
   const shown = boundShown(d.basis);
   if (require('../account-pool-auto.js').boundMoveMode(b.a.boundMove) === 'allow') {
-    if (shown) { const done = boundMoveByPool(b, session, conv, d.member, wall, now, d.basis).catch((e) => { console.warn('[pool] bound-move (the pool\'s own) failed:', e && e.message); return null; }); return { by: 'pool', to: d.member, basis: d.basis, done }; }
+    if (shown) { const done = boundMoveByPool(b, session, conv, d.member, wall, now, d.basis, { by, notAlso }).catch((e) => { console.warn('[pool] bound-move (the pool\'s own) failed:', e && e.message); return null; }); return { by: 'pool', to: d.member, basis: d.basis, done }; }
     console.log(`[pool] bound-move ${b.pid}/${session._webuiId}: ${journalWordOf(d.member)} has room by no reading held (${d.basis}) — the pool does not move it by itself; the owner is asked`);
   }
   const askId = fileBoundMoveAsk(b, session, conv, d.member, wall, now, d.basis);
@@ -11787,8 +11875,21 @@ async function askGoOn(session, g, { sent, unsent }) {
   let arm = null;
   try { arm = ar && typeof ar.armIfEnabled === 'function' ? ar.armIfEnabled(id, session, Date.now() + GO_ON_ARM_MS, `switched to a usable account (${nameOf(g.to)})`, { cause: { kind: 'bound-move' }, whyJournal: `switched to a usable account (${journalWordOf(g.to)})` }) : null; } catch { arm = null; }
   if (!arm) return dropped();
+  // B-574d (r15568 (1)): held ONLY for the spend ledger's own write, it is asked again by that write's landing (the core's) — no answer yet;
+  // past the one bound every such wait has, or while that write fails, it was not sent. At the landing it comes back to the queue
+  // (offerNext's `requeue`): in that line it has no answer yet either, and its own turn there ends the wait
+  let landBy = 0, over = false;
+  const waits = () => {
+    if (_offerQueue.some((x) => x.id === id)) return true;
+    const SG = require('./spend-guard.js');
+    if (typeof ar.owedToLanding !== 'function' || !ar.owedToLanding(id) || SG.ledgerWriteFails()) return false;
+    if (!landBy) landBy = Date.now() + SG.LEDGER_WAIT_MS;
+    return Date.now() < landBy;
+  };
   const answered = () => {
-    if (session._arFiring) { const t = setTimeout(answered, GO_ON_POLL_MS); if (t.unref) t.unref(); return; }   // its gate or its record is still out
+    if (over) return;   // asked twice (the landing's own turn in the queue answers too): one end
+    if (session._arFiring || waits()) { const t = setTimeout(answered, GO_ON_POLL_MS); if (t.unref) t.unref(); return; }   // its gate or its record is still out
+    over = true;
     if (out.sent) return;   // its line was marked at the delivery's own answer (markProofDelivered); its entry stays for its run's life
     try { ar.noteRecovered(id, 'the continue after its move was not sent', { worked: false }); } catch { }
     dropped();
@@ -11798,14 +11899,28 @@ async function askGoOn(session, g, { sent, unsent }) {
 /** Under 'allow': the POOL's own move — the spend guard first (the hourly limit, counted on the account it lands on), then the mover. A
  *  refusal of either files the card instead (the person can still move it). R3 (r13962): a move that ENDED the CLI and was taken back
  *  (the mover's answer: not ok, live, restartOn = the account it stays on) is started again there by its page, as the release's switcher
- *  does; with no page it stays stopped there, and opened it waits for its Resume press (said in the journal). */
-async function boundMoveByPool(b, session, conv, to, w, now = Date.now(), basis = null) {
+ *  does; with no page it stays stopped there, and opened it waits for its Resume press (said in the journal).
+ *  B-574d: held ONLY for the spend ledger's own write, the move waits for that landing (`by` = its bound) and the wall is decided again from
+ *  the top — its target, its instant, the pool's own setting (boundDecide): nothing chosen before the wait is moved to; past the bound, or
+ *  while that write fails, the owner is asked as at every refusal. */
+async function boundMoveByPool(b, session, conv, to, w, now = Date.now(), basis = null, { by = Date.now() + require('./spend-guard.js').LEDGER_WAIT_MS, notAlso = null } = {}) {
   const key = boundKeyOf(session.backend, conv);
   if (_boundMoving.has(key)) return null;
   const backend = session.backend || 'claude', sid = session._webuiId;
   const identity = { key: wallKeyFor({ _accountId: to, backend, _webuiId: sid }), name: nameOf(to) };
   let av = null;
   try { av = spendGuard.authorize({ reason: 'pool-restart', session, sessionId: sid, sessionName: session.name || null, identity }); } catch { av = { ok: false, why: 'guard-threw' }; }
+  if (av && !av.ok && av.why === 'ledger-unwritten') {
+    const landed = await require('./spend-guard.js').whenLedgerLands(by - Date.now());
+    if (activeSessions.get(sid) !== session) return null;   // it ended while the move waited: nothing to move, nobody to ask
+    if (landed) {
+      const at = Date.now(), again = boundPoolOf(session);
+      // over meanwhile: its account is another (a person moved it), its limit has lifted, a card of it stands, or a move already took it
+      if (!again || again.from !== b.from || (w && w.until && w.until <= at) || _boundAsks.has(key) || _boundMoving.has(key) || _boundEnded.has(String(sid))) return null;
+      const d = boundDecide(again, session, conv, w, at, { by, notAlso });
+      return d && d.by === 'pool' ? d.done : null;
+    }
+  }
   if (!av || !av.ok) {
     console.log(`[pool] bound-move ${b.pid}/${sid}: the pool's own move to ${journalWordOf(to)} waits — ${(av && av.why) || 'refused'}; the owner is asked instead`);
     fileBoundMoveAsk(b, session, conv, to, w, now, basis);
@@ -11835,7 +11950,7 @@ async function boundMoveByPool(b, session, conv, to, w, now = Date.now(), basis 
   const facts = goOnFacts(session, w && w.stop);   // r15151: the continue's facts, read while the conversation still stands
   let r = null;
   // B-4373 the move a stop cut (r14145): the actor names the session it ends and the pool — the mover writes the pool's field on the row
-  try { const J = conversationMove(); r = J ? await J.move({ backend, id: conv, to, by: { kind: 'pool', sid, pid: b.pid, until: w && w.until ? w.until : null } }) : null; }
+  try { const J = conversationMove(); r = J ? await J.move({ backend, id: conv, to, by: { kind: 'pool', sid, pid: b.pid, until: w && w.until ? w.until : null, hold } }) : null; }
   catch (e) { r = { ok: false, code: 'threw', said: e && e.message }; }
   finally { _boundMoving.delete(key); if (hold) _boundHolds.delete(hold); }
   const restarts = !!(r && r.live === true && r.restartOn);
@@ -11952,7 +12067,7 @@ function notePriorField(backend, conv, now = Date.now()) {
   const p = row && !row.memberOf ? row.pool : null;
   if (!p || p.noted || row.state === 'moving' || row.holder !== p.restartOn) return { ok: true, mark: null };
   const identity = { key: wallKeyFor({ _accountId: p.restartOn, backend, _webuiId: p.sid || null }), name: nameOf(p.restartOn) };
-  try { spendGuard.note({ reason: 'pool-restart', identity, hold: null, now }); } catch { return { ok: false }; }   // hold: null — that move's hold was converted or released long ago
+  try { spendGuard.note({ reason: 'pool-restart', identity, hold: p.hold || null, now }); } catch { return { ok: false }; }   // B-574d: by that move's own hold — a start that counted it as left open counted this turn
   let mark = null; try { mark = CH.markPoolNoted(backend, conv); } catch { }
   return { ok: true, mark };
 }
@@ -11964,7 +12079,7 @@ function boundLeftNote(key, from, untilMs) {
   _boundLeft.set(key, list);
 }
 /** B-4373 THE MOVE A HUB STOP CUT (主开发 r14074 (B) / r14145). The pool's own move writes ONE field on its holder row, in the mover's
- *  'moving' write ({restartOn, sid, pid, until, noted, at}), marks it noted after the guard's note, and clears it once its line is kept and its
+ *  'moving' write ({restartOn, sid, pid, until, hold, noted, at}), marks it noted after the guard's note, and clears it once its line is kept and its
  *  tell sent; a hub stop between leaves it standing. At the hub's start, AFTER the mover's recover() settled every 'moving' row
  *  (src/server/account-usage-routes.js), each row still carrying the field is finished here, by where it stands:
  *   · HELD ON THE TARGET (the move landed): the guard notes it ONCE if the field says it was not noted (pool-restart, the target's own
@@ -11995,8 +12110,9 @@ async function resumeCutMoves(now = Date.now()) {
       let noted = false;
       if (!p.noted) {
         const identity = { key: wallKeyFor({ _accountId: row.to, backend, _webuiId: sid }), name: nameOf(row.to) };
-        // hold: null — the move's hold died with the stopped hub (the guard keeps holds in memory only): nothing to convert, said as such
-        try { spendGuard.note({ reason: 'pool-restart', identity, hold: null, now }); noted = true; } catch { }
+        // B-574d: by the hold the move was let go under, as the row kept it — no guard holds it now, but a ledger that listed it as open
+        // counted it at this start: one turn is one stamp (a row an older build wrote names none: a stamp of its own)
+        try { spendGuard.note({ reason: 'pool-restart', identity, hold: p.hold || null, now }); noted = true; } catch { }
         // r14152 (1): THE MARK NEVER FOLLOWS A NOTE THAT FAILED — a note that threw leaves the row as it stands (no mark, no line, no
         // restart, the field NOT cleared): the next start takes the whole row again; said ONCE a row by its code (guard-threw), no words
         if (!noted) {
@@ -12096,8 +12212,9 @@ function answerBoundMoveAsk(askId, { answer, here = true, now = Date.now() } = {
         const nm = nameOf(nx.member);
         // r13971 (2): the press's reply WAITS for the pool's move and says what HAPPENED — moved (past tense); the guard or the mover refused
         // (the pool filed the card instead): the card's own sentence; else that nothing could be moved
-        done = boundMoveByPool(b, s, q.conv, nx.member, wall, now, nx.basis).catch((e) => { console.warn('[pool] bound-move (the pool\'s own, at an «always») failed:', e && e.message); return null; }).then((r) => {
-          if (r && r.ok) return { ok: true, state: 'pool-moved', code: v.code, toName: to, next: nm, parts: [refusal, { key: BOUND_POOL_MOVED, params: { next: nm } }] };
+        done = boundMoveByPool(b, s, q.conv, nx.member, wall, now, nx.basis, { notAlso: q.to }).catch((e) => { console.warn('[pool] bound-move (the pool\'s own, at an «always») failed:', e && e.message); return null; }).then((r) => {
+          const moved = r && r.to ? nameOf(r.to) : nm;   // (B-574d: the account it landed on — the choice is made again after a wait)
+          if (r && r.ok) return { ok: true, state: 'pool-moved', code: v.code, toName: to, next: moved, parts: [refusal, { key: BOUND_POOL_MOVED, params: { next: moved } }] };
           const card = _boundAsks.get(q.key), cardTo = card ? nameOf(card.to) : null;
           return { ok: false, status: 409, code: v.code, state: 'not-moved', toName: to, next: cardTo, parts: [refusal, ...(cardTo ? [{ key: BOUND_NEXT, params: { next: cardTo } }] : [])] };
         });

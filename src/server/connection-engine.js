@@ -414,6 +414,10 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   const wakeText = (row) => `The connection «${row.label}» is signed in again: the person approved its sign-in. A command through it that could not run before can run now.`;
   /** ONE waiter, ONE delivery; the grant read again NOW (r11263 (4)) → { done: 'woken' | 'next-turn' | 'stays', why } */
   async function wakeOne(row, conversation, pressed) {
+    // B-574d (主开发 r16329): the gated twin waits for the spend ledger's landing HERE, its waiter still on the list on disk — once taken,
+    // its words are in memory alone until they are sent or stashed, and a hub that ended in a wait THERE lost the wake for good. A hub that
+    // stops takes nobody off the list (the first reading after its start wakes them)
+    if (!isPress(pressed)) { const SG = require('./spend-guard.js'); await SG.whenLedgerHasRoom(); if (SG.hubEnds()) return { done: 'stays', why: 'not_running' }; }
     let admitted = null;
     try { const a = getAdmits(); admitted = typeof a === 'function' ? a(row.id, conversation) : null; } catch { admitted = null; }
     if (admitted !== true) return { done: 'stays', why: admitted === false ? 'not_granted' : 'not_running' };
@@ -426,7 +430,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     if (!left || left.ok !== true) return left && left.why === 'not_waiting' ? { done: 'gone' } : { done: 'stays', why: 'not_written' };
     const text = wakeText(row);
     // THE ONE BILLED SITE of this feature (the literals are what the spend census reads): attended only on the person's press
-    const paid = isPress(pressed) ? { spendReason: 'connection-approved' } : { spendReason: 'connection-approved-auto' };
+    const paid = isPress(pressed) ? { spendReason: 'connection-approved' } : { spendReason: 'connection-approved-auto', atLanding: false };   // no landing left to wait for: a refusal goes to the stash at once, as at every hold
     let r = null;
     try { r = await deliver.deliverToConversation(conversation, text, { kind: 'notification', ...paid, fromName: WAKE_FROM, cardText: text }); } catch (e) { r = { ok: false, reason: 'delivery threw: ' + (e && e.message) }; }
     if (r && r.ok) return { done: 'woken' };

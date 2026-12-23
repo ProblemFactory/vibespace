@@ -363,7 +363,7 @@ console.log('§9 THE STOP STOPS THE HOLD: after close() no read again, no lift, 
   };
   const g = await run();
   ok(g.lifted === false && g.untouched, 'closed while held: the read again does nothing, nothing is merged or written', g);
-  const r = await run(M.load('src/server/stash-handover.js', anchored(SRC, '  function close() { closed = true; if (memHold) memHold.stop(); }', '  function close() { closed = true; }', 'stop-leaves-the-hold'), 'stop-leaves-the-hold'));   // stale-pins: kept — the release's stop, put back in the RED's copy
+  const r = await run(M.load('src/server/stash-handover.js', anchored(SRC, '  function close() { closed = true; stopLiftWait(); if (memHold) memHold.stop(); }', '  function close() { closed = true; }', 'stop-leaves-the-hold'), 'stop-leaves-the-hold'));   // stale-pins: kept — the release's stop, put back in the RED's copy
   ok(r.lifted === true && !r.untouched, 'RED: a stop that leaves the hold — a lift after it merges and writes over the file', r);
 }
 

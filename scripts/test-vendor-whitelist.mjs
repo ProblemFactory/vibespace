@@ -1288,12 +1288,12 @@ ok(gateOf(/get_usage/.test(adapter)) && !VENDOR.test(adapter), 'claude-code adap
   // through the EXPORTED consumeResetCreditFor (server.js hands it to the routes; any module could call it) escaped
   // it. A TREE-WIDE census of every CALL of consumeResetCreditFor: the route's POST (twice — the press, and the press
   // re-asked after the conversation's read) and the engine's own definition; nothing else, none under a timer
-  const ALLOW_CONSUME_CALLS = { 'src/routes/reset-credit.js': 2, 'src/server/usage-pool-engine.js': 1 };
+  const ALLOW_CONSUME_CALLS = { 'src/routes/reset-credit.js': 1, 'src/server/usage-pool-engine.js': 1 };
   // verify r3: a REFERENCE census beside the call census — `const f = engine.consumeResetCreditFor; setInterval(f, …)` and
   // `engine.consumeResetCreditFor.bind(engine)` carry no `(` after the name and slipped the call census whole. Every
   // mention of the name is counted per file (the route: its typeof guard + two calls; the engine: the definition + the
   // export; server.js: the one engine literal handed to the routes) and a `.bind(` / `.call(` / `.apply(` on it is RED
-  const ALLOW_CONSUME_REFS = { 'src/routes/reset-credit.js': 3, 'src/server/usage-pool-engine.js': 2, 'server.js': 1 };
+  const ALLOW_CONSUME_REFS = { 'src/routes/reset-credit.js': 2, 'src/server/usage-pool-engine.js': 2, 'server.js': 1 };
   const consumeCalls = (text) => (strip8(text).match(/consumeResetCreditFor\(/g) || []).length;
   const consumeRefs = (text) => (strip8(text).match(/\bconsumeResetCreditFor\b/g) || []).length;
   const consumeBound = (text) => /\bconsumeResetCreditFor\s*\.\s*(?:bind|call|apply)\s*\(/.test(strip8(text));
@@ -1324,9 +1324,9 @@ ok(gateOf(/get_usage/.test(adapter)) && !VENDOR.test(adapter), 'claude-code adap
   const callCensus = (texts) => { const bad = []; for (const [rel, t] of Object.entries(texts)) { const hit = CALL_MEMO.get(rel); if (hit && hit.t === t) { bad.push(...hit.bad); continue; } const at = bad.length; const n = consumeCalls(t); if (n && n !== (ALLOW_CONSUME_CALLS[rel] || 0)) bad.push(`${rel}: ${n} call(s), allowed ${ALLOW_CONSUME_CALLS[rel] || 0}`); const m = consumeRefs(t); if (m && m !== (ALLOW_CONSUME_REFS[rel] || 0)) bad.push(`${rel}: ${m} reference(s), allowed ${ALLOW_CONSUME_REFS[rel] || 0}`); if (consumeBound(t)) bad.push(`${rel}: consumeResetCreditFor bound with bind/call/apply`); if (consumeUnderTimer(t)) bad.push(`${rel}: a consumeResetCreditFor call under a timer`); if (consumeDynamic(t)) bad.push(`${rel}: a dynamic reach into the engine object (engine[…] / Reflect.get(engine / { …engine })`); CALL_MEMO.set(rel, { t, bad: bad.slice(at) }); } return bad; };
   const treeTexts = {}; for (const f of files) { const rel = path.relative(REPO, f); if (rel.startsWith('data/bin/vibespace-agentd')) continue; try { treeTexts[rel] = readSrc(f); } catch { } }
   const badCalls = callCensus(treeTexts);
-  ok(badCalls.length === 0, '§10 TREE CENSUS (verify r2): consumeResetCreditFor is CALLED only by the route\'s POST (twice) and defined once in the engine — no other caller, none under a timer anywhere in the server tree', badCalls.join(' | '));
-  ok(verdictOf(Object.keys(ALLOW_CONSUME_CALLS).every((rel) => consumeCalls(treeTexts[rel] || '') === ALLOW_CONSUME_CALLS[rel])), '§10 TREE CENSUS: the allowlist rows still match (route 2, engine 1)');
-  ok(verdictOf(Object.keys(ALLOW_CONSUME_REFS).every((rel) => consumeRefs(treeTexts[rel] || '') === ALLOW_CONSUME_REFS[rel])), '§10 TREE CENSUS (verify r3): the reference rows still match (route 3, engine 2, server.js 1)', JSON.stringify(Object.fromEntries(Object.keys(ALLOW_CONSUME_REFS).map((rel) => [rel, consumeRefs(treeTexts[rel] || '')]))));
+  ok(badCalls.length === 0, '§10 TREE CENSUS (verify r2): consumeResetCreditFor is CALLED only by the route\'s POST (at ONE place: the press, its re-ask after the account was read, and B-574d\'s after the spend ledger\'s landing go through it) and defined once in the engine — no other caller, none under a timer anywhere in the server tree', badCalls.join(' | '));
+  ok(verdictOf(Object.keys(ALLOW_CONSUME_CALLS).every((rel) => consumeCalls(treeTexts[rel] || '') === ALLOW_CONSUME_CALLS[rel])), '§10 TREE CENSUS: the allowlist rows still match (route 1, engine 1)');
+  ok(verdictOf(Object.keys(ALLOW_CONSUME_REFS).every((rel) => consumeRefs(treeTexts[rel] || '') === ALLOW_CONSUME_REFS[rel])), '§10 TREE CENSUS (verify r3): the reference rows still match (route 2, engine 2, server.js 1)', JSON.stringify(Object.fromEntries(Object.keys(ALLOW_CONSUME_REFS).map((rel) => [rel, consumeRefs(treeTexts[rel] || '')]))));
   const plantedAlias = { ...treeTexts, 'server.js': (treeTexts['server.js'] || '') + "\nconst nudgeFn = engine.consumeResetCreditFor;\nsetInterval(nudgeFn, 60e3);\n" };
   ok(gateOf(callCensus(plantedAlias).some((b) => /^server\.js: 2 reference\(s\), allowed 1/.test(b))) && !callCensus(plantedAlias).some((b) => /server\.js: \d+ call/.test(b)), '§10 TREE CENSUS CONTROL (verify r3): a call through a VARIABLE (const f = engine.consumeResetCreditFor; setInterval(f)) is RED by the reference census — the call census alone saw nothing', callCensus(plantedAlias).join(' | '));
   const plantedBind = { ...treeTexts, 'src/ws-handler.js': (treeTexts['src/ws-handler.js'] || '') + "\nconst spend = engine.consumeResetCreditFor.bind(engine);\n" };

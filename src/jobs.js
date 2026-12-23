@@ -2513,7 +2513,7 @@ class JobManager {
   _wakeAnswered(cid, jobId, extra = {}) {
     const wj = this.jobs.get(jobId) || null;
     if (!wj) return;
-    const delivered = extra.outcome === 'delivered', resumed = delivered || (extra.outcome === 'running' && extra.code === 'claimed');   // resumed for it, and an answer of its own carries the words: never «was not resumed»
+    const delivered = extra.outcome === 'delivered', resumed = delivered || (extra.outcome === 'running' && (extra.code === 'claimed' || extra.code === 'nothing_waiting'));   // resumed for it, and an answer of its own carries the words, or told them: never «was not resumed»
     const i18n = DW.journalWords(resumed ? 'resuming' : 'refused', { why: extra.why || extra.outcome || '' });
     this._notifyLogPush(wj, { lane: 'wake', ok: resumed, to: cid, outcome: extra.outcome || null, reason: resumed ? 'resumed its ended owner to deliver this' : `its owner is ended and was not resumed: ${extra.why || extra.outcome || 'unknown'}`, i18n: { key: i18n.key, params: i18n.params }, ...(extra.until ? { until: extra.until } : {}), ...(extra.sessionId ? { sessionId: extra.sessionId } : {}) });
     if (delivered) wj.lastNotify = { ts: now(), lane: 'wake', ok: true, to: cid };

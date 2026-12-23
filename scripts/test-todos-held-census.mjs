@@ -27,6 +27,7 @@
 //     that reads or writes the list answers 503 todos-unread by name.
 // FAST, in-process.
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this suite runs on a temp home of its own before any of its code
+import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -625,7 +626,7 @@ console.log('③ the scenes — a migration waits for the read, a clear is refus
     ['src/server/spend-guard.js', "v.why === 'ledger-unreadable' ? LEDGER_ITEM : v.why === 'ledger-held-elsewhere' || v.why === 'ledger-lock-unwritable' || v.why === 'ledger-lock-unreadable' ? HELD_ITEM : v.why === 'settings-unread' ? SETTINGS_ITEM : v.why === 'reading-unread' ? READING_ITEM + (key || '?') : null, { sig: inboxSig, at: now });"],   // r3136: + the reading's notice (ONE an account)   // B-ef83 r1648: the lock-unwritable refusal files the held item too
     ['src/server/spend-guard.js', "      if (ut0 && typeof ut0.isHeldUnread === 'function' && ut0.isHeldUnread() && typeof ut0.whenRead === 'function') ut0.whenRead(closeSettingsItem, \"the held settings' spending notice\"); else closeSettingsItem();"],
     ['src/server/spend-guard.js', "      if (o.waitKey && waitItemOpen(o.waitKey)) {"],
-    ['src/server/spend-guard.js', "    if (ut0 && typeof ut0.isHeldUnread === 'function' && ut0.isHeldUnread() && typeof ut0.whenRead === 'function') ut0.whenRead(close, \"the spend ledger's unlocked notice\"); else close();"],   // B-ef83 r1648 (d)
+    ['src/server/spend-guard.js', "    if (ut0 && typeof ut0.isHeldUnread === 'function' && ut0.isHeldUnread() && typeof ut0.whenRead === 'function') ut0.whenRead(close, what); else close();"],   // B-ef83 r1648 (d)
     ['src/server/spend-guard.js', "    if (!ut || (typeof ut.isHeldUnread === 'function' && ut.isHeldUnread())) return false;"],   // B-ef83 r1801 (4): the owed close skips a held store (the beat asks again)
     ['src/server/spend-guard.js', "    const waitItemStands = !!(wait && wait.key) && waitItemOpen(wait.key);"],
     ['src/server/channels-access.js', "  async function decideHeldMarked(req0, approve, by, opts = {}) { pressing.add(req0.id); try { return await decideHeld(req0, approve, by, opts); } finally { pressing.delete(req0.id); } }"],

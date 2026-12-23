@@ -6,6 +6,7 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this script runs on a temp home of its own before any of its code
+import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 import { mutantCopies } from './mutant-copy.mjs';   // B-ca30 (主开发 r13601 (2)): a red copy of the engine whose requires stay the tree's (the press module ONE)
@@ -693,7 +694,7 @@ import { require, waitEverySave, decidePoolSwitch, poolBlockedNotice, pass, fail
         const MM = mcM('pool-meeting', path.resolve('.'));
         const gsrc = fsx.readFileSync(path.resolve('src/server/spend-guard.js'), 'utf8'), esrc = fsx.readFileSync(path.resolve('src/server/usage-pool-engine.js'), 'utf8');
         const Gred = MM.write('src/server/spend-guard.js', anchoredM(gsrc, "      noMember: (reason === 'pool-restart' || reason === 'pool-restart-press') && identityHint && identityHint.key ? null : noMemberFact(session),", '      noMember: noMemberFact(session),', 'the guard\'s «no member» first, for every reason'), 'guard-no-member-first');   // stale-pins: kept (the red's own text: the guard's «no member» first)
-        const Ered = MM.load('src/server/usage-pool-engine.js', anchoredM(esrc, "require('./spend-guard.js')", `require(${JSON.stringify(Gred)})`, 'the engine on the red guard'), 'engine-on-the-red-guard');
+        const Ered = MM.load('src/server/usage-pool-engine.js', anchoredM(esrc, "const spendGuard = require('./spend-guard.js').create({", `const spendGuard = require(${JSON.stringify(Gred)}).create({`, 'the engine on the red guard'), 'engine-on-the-red-guard');
         const scene = (E) => { const w = lworld({ members: [['Member A', Q], ['Member B', R], ['Member C', null]], def: 2, E }); const [Ax, Bx] = w.ids;
           w.mk('t', Ax, 'deepseek-chat'); w.quietly(() => w.del(Ax)); w.quietly(() => w.pass());
           const c = w.items.find((x) => x.action && x.action.type === 'pool-cross-provider');
@@ -1995,6 +1996,63 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         ck('step 2 RED (3) a copy whose Deny holds nothing: a new wall asks AGAIN before the limit lifts', R.todos.added.length === 2);
         fsx.rmSync(R.wb.root, { recursive: true, force: true });
       }
+      // B-574d (主开发 r15568 (1)): HELD ONLY FOR THE SPEND LEDGER's OWN WRITE, the pool's move waits for that landing and is judged again —
+      // asked once more, never by a timer; while that write FAILS the owner is asked, as at every refusal. The ledger is a real guard whose
+      // landing the leg places (scripts/lib/ledger-hold.mjs)
+      {
+        const { ledgerHold } = await import('./lib/ledger-hold.mjs');
+        const sharedWas = CM.shared, movesWas = moves.length;
+        const heldMove = async (E, end, meanwhile = null) => {   // meanwhile: what changed while the move waited
+          const R = allowWorld(E), H = ledgerHold(fsx.mkdtempSync(path.join(scr, 'lh-'))), SG = R.wb.eng.spendGuard, asked = [], c = R.conv(), m0 = moves.length;
+          SG.authorize = (o) => { asked.push(o.reason); return H.guard.authorize(o); }; SG.note = (o) => H.guard.note(o); SG.release = (o) => H.guard.release(o);
+          fakeMover(); H.useUp();
+          const d = atEnd(R, c.s, R.wall); await settle({ done: new Promise((r) => setTimeout(r, 0)) });
+          const before = { asked: asked.length, moves: moves.length - m0, cards: R.todos.added.length };
+          if (meanwhile) quietly(() => meanwhile(R));
+          quietly(() => end(H)); await settle(d);
+          const out = { before, asked: asked.length, moves: moves.length - m0, cards: R.todos.added.length };
+          fsx.rmSync(R.wb.root, { recursive: true, force: true });
+          return out;
+        };
+        const landed = await heldMove(null, (H) => H.land()), failed = await heldMove(null, (H) => H.refuse('ENOSPC'));
+        ck('step 2 (5) held only for the spend ledger\'s own write: nothing moves and no card is filed while it waits; the landing asks ONCE more and the pool moves it', landed.before.asked === 1 && landed.before.moves === 0 && landed.before.cards === 0 && landed.asked === 2 && landed.moves === 1 && landed.cards === 0, JSON.stringify(landed));
+        ck('step 2 (5) …and while that write FAILS the owner is asked instead (one card), nothing moved, nothing asked again', failed.before.cards === 0 && failed.asked === 1 && failed.moves === 0 && failed.cards === 1, JSON.stringify(failed));
+        const noWait = await heldMove(redEng([["const landed = await require('./spend-guard.js').whenLedgerLands(by - Date.now());", 'const landed = false;']], 'bound-no-landing'), (H) => H.land());
+        ck('step 2 RED (5) a copy that waits for no landing: a write a few milliseconds away hands the pool\'s own move to the owner', noWait.before.cards === 1 && noWait.moves === 0, JSON.stringify(noWait));
+        // (主开发 r16329) the choice itself is made again at the landing: the account it was going to met its own limit while it waited, or the
+        // person switched «Move without asking» off
+        const full = (R) => R.wb.reading(R.bHm, [rlim(G, [['7d', 100, rwk]])]), off = (R) => R.wb.am.updatePool(R.PB, { boundMove: 'ask' });
+        const asksNow = (r) => r.before.asked === 1 && r.before.moves === 0 && r.asked === 1 && r.moves === 0 && r.cards === 1;
+        const toFull = await heldMove(null, (H) => H.land(), full), toOff = await heldMove(null, (H) => H.land(), off);
+        ck('step 2 (5) …while it waited the account it was going to met its own limit, or «Move without asking» was switched off: the landing decides anew — nothing moves, the owner is asked (one card)', asksNow(toFull) && asksNow(toOff), JSON.stringify({ toFull, toOff }));
+        const old = redEng([["      const d = boundDecide(again, session, conv, w, at, { by, notAlso });\n      return d && d.by === 'pool' ? d.done : null;\n", '      return boundMoveByPool(b, session, conv, to, w, now, basis, { by });\n']], 'bound-choice-kept');
+        const rFull = await heldMove(old, (H) => H.land(), full), rOff = await heldMove(old, (H) => H.land(), off);
+        ck('step 2 RED (5) a copy that keeps the choice made before the wait: it moves to the account that has no room, and against the switch', rFull.moves === 1 && rOff.moves === 1, JSON.stringify({ rFull, rOff }));
+        // (主开发 r16628) «ALWAYS» at a card whose account (Home) met its limit before the press, the pool's own move to another one held in its turn: the
+        // choice made again at the landing never goes back to the account the press named, and the reply names the account it LANDED on
+        const heldPress = async (E, meanwhile) => {
+          const R = boundWorld(E), H = ledgerHold(fsx.mkdtempSync(path.join(scr, 'lh-'))), SG = R.wb.eng.spendGuard, asked = [], m0 = moves.length, c = R.conv(), pct = (id, n) => R.wb.reading(id, [rlim(G, [['7d', n, rwk]])]);
+          const fourth = quietly(() => R.wb.am.createHomeSubscription(MBID, { name: 'Fourth' }).id); fsx.writeFileSync(path.join(R.wb.dataDir, 'mbx-subs', fourth, SIGN), '1');
+          SG.authorize = (o) => { asked.push(o.reason); return H.guard.authorize(o); }; SG.note = (o) => H.guard.note(o); SG.release = (o) => H.guard.release(o);
+          pct(R.bSp, 30); pct(fourth, 60);
+          quietly(() => R.wb.eng.noteBoundWall(c.s, R.wall)); const q = R.todos.added[0].o.action; pct(R.bHm, 100);
+          fakeMover(); H.useUp();
+          const a = quietly(() => R.wb.eng.answerBoundMoveAsk(q.askId, { answer: 'always' })); await settle({ done: new Promise((r) => setTimeout(r, 0)) });
+          const before = { state: a && a.state, asked: asked.length, moves: moves.length - m0 };
+          meanwhile({ Home: (n) => pct(R.bHm, n), Spare: (n) => pct(R.bSp, n) }); quietly(() => H.land());
+          const fin = a && a.done ? await quietB(() => a.done) : null, nameOfId = { [R.bHm]: 'Home', [R.bSp]: 'Spare', [fourth]: 'Fourth' };
+          const out = { before, asked: asked.length, to: moves.slice(m0).map((m) => nameOfId[m.to] || '?').join(), state: fin && fin.state, next: fin && fin.next, cards: R.todos.added.length };
+          fsx.rmSync(R.wb.root, { recursive: true, force: true });
+          return out;
+        };
+        const homeBack = (set) => set.Home(5), spareFull = (set) => set.Spare(100);
+        const waited = (r) => r.before.state === 'pool-moving' && r.before.asked === 1 && r.before.moves === 0 && r.asked === 2 && r.state === 'pool-moved' && r.cards === 1;
+        const pBack = await heldPress(null, homeBack), pFull = await heldPress(null, spareFull);
+        ck('step 2 (5) «Always» at a full account, the pool\'s move held for the ledger\'s write: the account the press named reads empty again meanwhile and is still not picked (Spare); Spare fills meanwhile and the move lands on the Fourth — the reply names the account it landed on', waited(pBack) && pBack.to === 'Spare' && pBack.next === 'Spare' && waited(pFull) && pFull.to === 'Fourth' && pFull.next === 'Fourth', JSON.stringify({ pBack, pFull }));
+        const xBack = await heldPress(redEng([['...(notAlso ? [{ account: notAlso, until: null }] : [])', '']], 'bound-press-named-again'), homeBack), xFull = await heldPress(redEng([['const moved = r && r.to ? nameOf(r.to) : nm;', 'const moved = nm;']], 'bound-reply-first-choice'), spareFull);
+        ck('step 2 RED (5) a copy that forgets the account the press named moves back to it; one that answers with its first choice names an account the conversation is not on', xBack.to === 'Home' && xFull.to === 'Fourth' && xFull.next === 'Spare', JSON.stringify({ xBack, xFull }));
+        CM.shared = sharedWas; moves.length = movesWas;
+      }
       // red (5a): the setting ignored ⇒ under «allow» a card is filed and nothing moves
       {
         const R = allowWorld(redEng([[ALLOW_IF, '  if (false) {\n']], 'bound-mode-ignored'));
@@ -2257,7 +2315,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         const T0 = Date.now(), MIN = 60e3, LINE = 'Moved to {to} after reaching its limit on {from}. It is ready there; nothing was sent.', BACK = 'The pool\'s move to {to} was cut, so it stays on {from}.';
         const idOf = (c) => c.s.backendSessionId, rowOf = (c) => CH.rowOf(MBID, idOf(c));
         const cut = async (c, { end = 'land', noted = false, at = T0, until = null } = {}) => {   // the row a stop left: landed on Home, back on Work, or still moving
-          await CH.beginMove(MBID, idOf(c), { from: R.bWk, to: R.bHm, now: at, pool: { restartOn: R.bHm, sid: c.s._webuiId, pid: R.PB, until } });
+          await CH.beginMove(MBID, idOf(c), { from: R.bWk, to: R.bHm, now: at, pool: { restartOn: R.bHm, sid: c.s._webuiId, pid: R.PB, until, hold: 'h7-of-the-stopped-hub' } });
           if (noted) await CH.markPoolNoted(MBID, idOf(c));
           if (end === 'land') await CH.land(MBID, idOf(c), {}); else if (end === 'back') await CH.back(MBID, idOf(c), { said: 'cut' });
         };
@@ -2272,8 +2330,8 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
           const c1 = R.conv(uidC()); await cut(c1);
           const n1 = G.noted.length; const o1 = await quietB(() => E.resumeCutMoves(T0 + MIN));
           const t1 = toldOf(c1);
-          ck('cut-move (1) a stop after the landing (cut B, the field FRESH, its page holding it): the start notes the move ONCE (pool-restart, the target\'s identity), owes its line, tells THAT page to restart it on the target (the uncut move\'s own road), and clears the field',
-            G.noted.length === n1 + 1 && G.noted[n1].reason === 'pool-restart' && t1.length === 1 && t1[0].moved === true && t1[0].restartOn === R.bHm && t1[0].webuiId === c1.s._webuiId && !!lineOf(c1) && lineOf(c1).i18n.key === LINE && rowOf(c1).pool === null && rowOf(c1).holder === R.bHm,
+          ck('cut-move (1) a stop after the landing (cut B, the field FRESH, its page holding it): the start notes the move ONCE (pool-restart, the target\'s identity, by the hold the stopped hub let it go under: B-574d), owes its line, tells THAT page to restart it on the target (the uncut move\'s own road), and clears the field',
+            G.noted.length === n1 + 1 && G.noted[n1].reason === 'pool-restart' && G.noted[n1].hold === 'h7-of-the-stopped-hub' && t1.length === 1 && t1[0].moved === true && t1[0].restartOn === R.bHm && t1[0].webuiId === c1.s._webuiId && !!lineOf(c1) && lineOf(c1).i18n.key === LINE && rowOf(c1).pool === null && rowOf(c1).holder === R.bHm,
             JSON.stringify({ noted: G.noted.length - n1, told: t1, line: lineOf(c1) && lineOf(c1).i18n.key, out: o1 }));
           // (2) THE NOTE's ORDER, CHOSEN (r14145 (a)): a stop BETWEEN the guard's note and the «noted» mark — two notes, never none
           const c2 = R.conv(uidC()); await cut(c2);
@@ -2322,15 +2380,15 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
           const c8 = R.conv(uidC()); await CH.beginMove(MBID, idOf(c8), { from: R.bWk, to: R.bHm });
           const MSRC = fsx.readFileSync(path.resolve('src/server/conversation-move.js'), 'utf8');
           ck('cut-move (7) a person\'s press carries NO field: the record\'s beginMove without one keeps none, and the mover passes poolFieldOf(by, target) at both of its row writes — null unless its actor is the pool',
-            rowOf(c8).pool === null && (MSRC.match(/pool: poolFieldOf\(by, target\) \}\);/g) || []).length === 2 && /const poolFieldOf = \(by, target\) => \(by && by\.kind === 'pool' \? \{ restartOn: target, sid: by\.sid \|\| null, pid: by\.pid \|\| null, until: by\.until \|\| null \} : null\);/.test(MSRC), JSON.stringify(rowOf(c8)));
+            rowOf(c8).pool === null && (MSRC.match(/pool: poolFieldOf\(by, target\) \}\);/g) || []).length === 2 && /const poolFieldOf = \(by, target\) => \(by && by\.kind === 'pool' \? \{ restartOn: target, sid: by\.sid \|\| null, pid: by\.pid \|\| null, until: by\.until \|\| null, hold: by\.hold \|\| null \} : null\);/.test(MSRC), JSON.stringify(rowOf(c8)));
           // (8) THE UNCUT ROAD clears its own field: the pool's own move, its row written by the mover (a stand-in that writes the real row), noted, then cleared
           quietly(() => R.wb.am.updatePool(R.PB, { boundMove: 'allow' }));
           const c9 = R.conv(uidC());
           CM.shared = () => ({ move: async (o) => { moves.push(o); await CH.beginMove(MBID, o.id, { from: R.bWk, to: o.to, pool: o.by && o.by.kind === 'pool' ? { restartOn: o.to, sid: o.by.sid, pid: o.by.pid, until: o.by.until } : null }); await CH.land(MBID, o.id, {}); return { ok: true, code: 'moved', live: true, restartOn: o.to, from: R.bWk, to: o.to }; } });
           const d9 = atEnd(R, c9.s, R.wall); await settle(d9);
           const m9 = moves[moves.length - 1];
-          ck('cut-move (8) THE UNCUT MOVE writes its field through the mover (its actor names the session, the pool and the wall\'s reset it leaves — r14190 (B) 1) and CLEARS it once noted, its line kept and its tell sent — no field stands after it',
-            !!m9 && m9.by && m9.by.kind === 'pool' && m9.by.sid === c9.s._webuiId && m9.by.pid === R.PB && m9.by.until === R.wall.resetsAtMs && !!rowOf(c9) && rowOf(c9).pool === null && toldOf(c9).length === 1, JSON.stringify({ by: m9 && m9.by, row: rowOf(c9) }));
+          ck('cut-move (8) THE UNCUT MOVE writes its field through the mover (its actor names the session, the pool, the wall\'s reset it leaves — r14190 (B) 1 — and the hold it was let go under) and CLEARS it once noted, its line kept and its tell sent — no field stands after it',
+            !!m9 && m9.by && m9.by.kind === 'pool' && m9.by.sid === c9.s._webuiId && m9.by.pid === R.PB && m9.by.until === R.wall.resetsAtMs && m9.by.hold === 'h-cut' && !!rowOf(c9) && rowOf(c9).pool === null && toldOf(c9).length === 1, JSON.stringify({ by: m9 && m9.by, row: rowOf(c9) }));
           const ESRC2 = fsx.readFileSync(path.resolve('src/server/usage-pool-engine.js'), 'utf8');
           const iNote = ESRC2.indexOf("  try { spendGuard.note({ reason: 'pool-restart', session, identity, hold: av.hold }); notedOk = true; }"), iMark = ESRC2.indexOf('if (notedOk) { try { const CH = holdersStore(); if (CH) await CH.markPoolNoted(backend, conv); } catch { } }', iNote);
           ck('cut-move (8) …the order in the uncut road: the guard\'s note FIRST, the row\'s «noted» mark after it and only after a note that RETURNED (the chosen side, named beside it)', iNote > 0 && iMark > iNote && iMark - iNote < 1200 && /THE NOTE's ORDER, CHOSEN/.test(ESRC2.slice(iNote, iMark)), JSON.stringify({ iNote, iMark }));
@@ -2378,12 +2436,12 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
           ck('cut-move (10) THE START REMEMBERS THE ACCOUNT IT LEFT (r14190 (B) 1): a landed cut move — Work is never offered again before the reset its field carries (the uncut landing\'s own memory); a move held back on Work leaves none',
             left13.length === 1 && left13[0].account === R.bWk && left13[0].until === Math.floor(until13 / 1000) && !(E._boundLeft.get(`${MBID}:${idOf(c13b)}`) || []).length, JSON.stringify({ left13 }));
           // (11) r14190 (B) 2: AN EARLIER MOVE's NOTE STILL OWED (it landed, its note threw: the field stands unmarked) is NOTED before the pool's
-          // next own move of the conversation writes its row over that field — once, on the account it landed on, hold null; then the move's own
+          // next own move of the conversation writes its row over that field — once, on the account it landed on, by the hold its field kept (B-574d); then the move's own
           const c14 = R.conv(uidC()); await cut(c14);
           const n14 = G.noted.length, mv14 = moves.length;
           const d14 = atEnd(R, c14.s, R.wall); await settle(d14);
-          ck('cut-move (11) AN EARLIER MOVE\'s NOTE STILL OWED is noted BEFORE the pool\'s next move writes over its field (law 2: never counted less): two notes — the earlier move\'s (hold null), then this move\'s own (its hold); the move made',
-            moves.length === mv14 + 1 && G.noted.length === n14 + 2 && G.noted[n14].reason === 'pool-restart' && G.noted[n14].hold === null && G.noted[n14 + 1].hold === 'h-cut' && rowOf(c14).pool === null, JSON.stringify({ notes: G.noted.slice(n14).map((q) => q.hold), moved: moves.length - mv14 }));
+          ck('cut-move (11) AN EARLIER MOVE\'s NOTE STILL OWED is noted BEFORE the pool\'s next move writes over its field (law 2: never counted less): two notes — the earlier move\'s (the hold its field kept), then this move\'s own (its hold); the move made',
+            moves.length === mv14 + 1 && G.noted.length === n14 + 2 && G.noted[n14].reason === 'pool-restart' && G.noted[n14].hold === 'h7-of-the-stopped-hub' && G.noted[n14 + 1].hold === 'h-cut' && rowOf(c14).pool === null, JSON.stringify({ notes: G.noted.slice(n14).map((q) => q.hold), moved: moves.length - mv14 }));
           // …its note throws AGAIN: that field stands as it was (unmarked), this move waits (no mover call) and the owner is asked instead
           const c15 = R.conv(uidC()); await cut(c15);
           const mv15 = moves.length, k15 = R.todos.added.length; let throws15 = 1;

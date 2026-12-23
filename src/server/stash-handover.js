@@ -268,6 +268,10 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     const passed = [], r = await handOver(wid, { auto: true, passed });
     if (r && r.code === 'claim_not_saved') { armAgain(cid, why, r); return; }
     armMisses.delete(cid);
+    if (r && r.code === 'spend_refused' && require('../spend-authorizer.js').isHeldWhy(r.why)) {   // B-574d: the gate could not judge — asked once more at that hold's lift, re-checked as after the floor
+      log.log?.(`[stash] ${cid}: the armed hand-over after the turn end was not made — the spend gate could not judge (${r.why}); asked again once when that hold lifts, unless the next prompt takes the notices first`);
+      armedHeld.set(cid, { held: String(r.why), why }); waitForLift(r.why); return;
+    }
     const again = !!r && (r.ok || r.code === 'in_flight') && comeBack(cid, passed);   // what another answer holds was left to it: looked at again by itself (nobody may type there); a press on its way took the rest, and a press comes back for nothing
     if (r && r.ok) log.log?.(`[stash] ${cid}: ${r.delivered} waiting notice(s) posted as a message after the turn ended (hand-over ${r.id}, lane ${r.lane || '?'}${r.held ? `, ${r.held} more held` : ''})`);
     else log.log?.(`[stash] ${cid}: the armed hand-over after the turn end was ${r && r.cameBack ? 'handed back' : 'not made'} — ${(r && r.code) || 'unknown'}: ${(r && r.error) || ''} (the notices keep waiting; ${again ? 'looked at again by itself' : 'the next prompt re-arms it'})`);
@@ -312,7 +316,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   const wakeMisses = new Map();   // cid → { n, at }: such looks so far, for the owed notices up to `at` (a newer one is counted from its own first look)
   const wakeChains = new Map();   // cid → { step, at, left }: the conversation's next check is scheduled, and when (no words; `left`: for words left to an answer alone)
   const wakeBusy = new Set();     // cid: its check is running
-  const wakeQuiet = new Map();    // cid → { why: 'away' | 'refused', at }: its chain ended; `at` = the newest owed notice it saw
+  const wakeQuiet = new Map();    // cid → { why: 'away' | 'refused' | 'handed' | 'held', at, held? }: its chain ended; `at` = the newest owed notice it saw; `held` = the hold whose lift checks it again (quietUntilLift)
   // THE WAKE'S SESSION BY THE LADDER'S PREDICATE (主开发's round wdtmcza5y, the must): a PENDING FORK carries its parent's id —
   // never the parent's window (addressableId: «never a pending fork»); its payload arms nothing, its window is never checked
   // nor handed over (else a fork kept a stopped parent's chain stepping out to every 10 minutes for as long as it stayed pending)
@@ -376,7 +380,31 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   }
   /** a payload built for a session: only a session IN the map arms (the hub builds one for every live session — a resume, a restore) */
   function noteLive(cid) { const wid = ownWidOf(cid); if (wid != null && mayArm(cid, wid)) armWake(cid, 0); }
-  const quiet = (cid, why, at = newestOf(owedOf(cid))) => { wakeMisses.delete(cid); if (why !== 'handed') leftTo.delete(cid); wakeQuiet.set(cid, { why, at, wid: ownWidOf(cid) }); };   // away, or refused by name: what was left is not asked for again
+  const quiet = (cid, why, at = newestOf(owedOf(cid))) => { wakeMisses.delete(cid); if (why !== 'handed' && why !== 'held') leftTo.delete(cid); wakeQuiet.set(cid, { why, at, wid: ownWidOf(cid) }); };   // away, or refused by name: what was left is not asked for again (held: the gate could not judge — the lift asks for all of it)
+  // B-574d (主开发 r15568 (1)): A WAKE REFUSED ONLY BECAUSE THE SPEND GATE COULD NOT JUDGE (its record's own write, its lock, a settings
+  // read) is owed to that hold's LIFT, as every other turn nobody typed is (r4320): quiet until then, checked again once, at the lift —
+  // never by a step of the chain, never quiet for good while a newer notice does not come. The hand-over ARMED at a turn's end (runArmed)
+  // is owed to it the same way (`armedHeld`): its prompt is over, nothing else would ask for it before the next one. Neither waits INSIDE
+  // the ladder (`atLanding: false`): its claim is given back at the refusal, and the lift renders the frame anew
+  const armedHeld = new Map();   // cid → { held: the hold's why, why: what armed the hand-over }
+  let offGateLift = null;
+  // …but a conversation its own WAKE resumed is owed its words by that wake until the wake ends (r10846: the park's entry, its session on
+  // it): EVERY look of the chain leaves them to it and looks again in 30 s — not only the one at a lift: that wake's claim is given back while it
+  // is held, and a look that came between its lift and its hand-over took the words, and the wake was told «failed» over words this chain posted.
+  // A wake SET ASIDE by its producer or over kept entries alone (`waitsHeld`) hands nothing over for now: what else is owed there is this chain's
+  const parkOwns = (cid) => { const d = getDeliver(); try { return !!(d && typeof d.endedEntries === 'function' && d.endedEntries(cid).some((e) => e && e.resumedAs && !e.waitsHeld)); } catch { return false; } };
+  function quietUntilLift(cid, why) { quiet(cid, 'held'); wakeQuiet.get(cid).held = String(why); waitForLift(why); }
+  function waitForLift(why) {
+    if (closed) return;   // the stop took the listener down: the next start's own roads ask what it left
+    const SG = require('./spend-guard.js');
+    if (!offGateLift) offGateLift = SG.onGateFree(({ whys = [] } = {}) => {
+      for (const [c, q] of [...wakeQuiet]) if (q.held && whys.includes(q.held)) { wakeQuiet.delete(c); if (mayArm(c)) armWake(c, 0, 0); else if (leftOf(c).length) armWake(c, 0, 0, true); }   // a look for words left to an answer alone is owed to the lift too (nothing else is owed a wake there)
+      for (const [c, q] of [...armedHeld]) if (whys.includes(q.held)) { armedHeld.delete(c); runArmed(c, q.why, true).catch((e) => log.warn?.(`[stash] ${c}: the armed hand-over asked at the lift failed — ${(e && (e.code || e.name)) || 'error'}`)); }
+      if (!armedHeld.size && ![...wakeQuiet.values()].some((q) => q.held)) stopLiftWait();
+    });
+    SG.noteGateWait(why);
+  }
+  function stopLiftWait() { if (offGateLift) { offGateLift(); offGateLift = null; } }
   const bootAt = now();
   const BOOT_GRACE_MS = wakeBootGraceMs;   // a session the boot re-attaches late (a keeper's, a device's) is not AWAY in the boot's first minute
   function armWake(cid, step, ms = null, left = false) {   // `left`: for words passed by alone
@@ -402,6 +430,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       // at the longest step; the link back lets the hand-over post (a post that lands is the machine's word for the held wake)
       if (typeof d.unreachableOf === 'function' && d.unreachableOf(cid)) { next = [WAKE_STEPS_MS.length - 1, null]; return; }
       if (typeof d.peerReachable === 'function' && !d.peerReachable(cid)) { next = [step + 1, null]; return; }   // live, not taking frames yet
+      if (parkOwns(cid)) { next = [WAKE_BUSY_STEP, null]; return; }   // its own wake hands them over, however long that takes: nothing is asked of the gate here
       if (s._isStreaming) { next = [WAKE_BUSY_STEP, null]; return; }
       const floor = Number(d.RETRY_FLOOR_MS) || 30 * 1000;
       const since = typeof d.sincePost === 'function' ? d.sincePost(cid) : Infinity;
@@ -432,6 +461,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
         if (n >= WAKE_MISS_MAX) { log.log?.(`[stash] ${cid}: ${n} looks in a row could not hand the waiting notices over (the last: ${r.code}) — not tried again by itself; they ride its next prompt`); quiet(cid, 'refused'); return; }
       }
       if (r && (r.code === 'unreachable' || r.code === 'in_flight' || r.code === 'claim_not_saved')) { next = [step + 1, null]; return; }   // B-574d SET TWO: nothing was posted — the next step asks the disk again
+      if (r && r.code === 'spend_refused' && require('../spend-authorizer.js').isHeldWhy(r.why)) { log.log?.(`[stash] ${cid}: the notices waiting for the conversation were not handed over — the spend gate could not judge (${r.why}); asked again once when that hold lifts, unless its next prompt takes them first`); leave(cid, passed); quietUntilLift(cid, r.why); return; }   // what it passed by is looked for at the lift too: the notice it was asked for may be gone by then
       log.log?.(`[stash] ${cid}: the notices waiting for the conversation were not handed over — ${(r && r.code) || 'unknown'}: ${(r && r.error) || ''} (they ride its next prompt; nothing retries them until something changes)`);
       quiet(cid, 'refused');
     } finally {
@@ -1021,9 +1051,9 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       const cardText = S.handoverCardText(n, text, { why: prep.why });   // 2026-09-28: the card carries the notices behind an expander (handoverFacts), not the count alone; R4: its head says why they waited
       try {
         r = auto === 'reachable'   // B-6721: the wake of a conversation that can take its notices now — its own declared reason
-          ? await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'stash-reachable', fromName: FROM_NAME, cardText })
+          ? await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'stash-reachable', fromName: FROM_NAME, cardText, atLanding: false })
           : !isPress(pressed)
-          ? await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'stash-retry', fromName: FROM_NAME, cardText })
+          ? await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'stash-retry', fromName: FROM_NAME, cardText, atLanding: false })
           : await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'stash-handover', fromName: FROM_NAME, cardText });
       } catch (e) { r = { ok: false, reason: (e && e.message) || String(e) }; }
       return await finishHandOver(cid, id, prep, frame, r);   // awaited INSIDE the try: the claims are released only after the drain's landing wait
@@ -1048,10 +1078,11 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     try { const ge = getGroups(); if (!ge || typeof ge.reportsForTurn !== 'function') return null; const pv = ge.reportsForTurn(cid, { preview: true, fresh: true }); return pv && Array.isArray(pv.pending) && (pv.pending.length || !pv.unread) ? pv.pending.length : null; } catch { return null; }
   }
   function reportStarts(cid) { try { const ge = getGroups(); return ge && typeof ge.reportStarts === 'function' ? ge.reportStarts(cid) : null; } catch { return null; } }
-  function claimForWake(cid, { bare = false } = {}) {
+  function claimForWake(cid, { bare = false, back = false } = {}) {   // `back`: nobody asks again (a late start at a hold's lift): what an answer holds is come back for
     if (!cid) return { ok: false, code: 'no_conversation', error: 'no conversation' };
     if (closed) return { ok: false, code: 'restarting', error: 'the server is restarting — the notices keep waiting' };
     const cur = inflight.get(cid);
+    if (cur && back) { const w = allWaiting(cid); comeBack(cid, [...w.msg, ...w.jobs].filter((e) => e.ho === cur.id).concat(cur.passed || [])); }   // it carries the words now: should it fail, nobody else would hand them over (gone in its frame, they are left no more: stillLeft)
     if (cur) return { ok: false, code: 'in_flight', error: `a hand-over for this conversation is already in progress (${cur.id})`, id: cur.id };
     const id = mint();
     let prep = prepareHandOver(cid, id);
@@ -1060,6 +1091,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     // waiting it is refused by name (nothing_waiting), never an empty billed turn — on this road (a file held across a restart lost the
     // record of a resume made while held) and every other. Unknown (no groups engine, a held family) ⇒ the claim as before.
     if (!prep.ok && (prep.code === 'nothing_waiting' || prep.claimed) && bare && groupsWaitingFor(cid) !== 0) prep = { ok: true, d: getDeliver(), jm: jobsReady(), text: '', n: 0, held: 0, why: null, pm: { text: '', shown: [], rest: [] }, shownStashed: [], shownParked: [], jobs: [], jobsText: '', releases: [], passed: prep.passed || [], bare: true };
+    if (!prep.ok && prep.claimed && back) comeBack(cid, prep.passed);   // its own answer carries them: lost, nobody else would hand them over
     if (!prep.ok) return prep;
     inflight.set(cid, { id, at: now(), p: null, passed: prep.passed || [] });
     changed();
@@ -1102,8 +1134,8 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       try {
         const wait = Number.isFinite(inboxWaitMs) && inboxWaitMs > 0 ? { inboxWaitMs } : {};   // B-95fc U2: a conversation resumed on a paired machine — that machine waits for its inbox
         r = reason === 'peer-message'
-          ? await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'peer-message', fromName, cardText, ...wait })
-          : await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'job-notification', fromName, cardText, ...wait });
+          ? await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'peer-message', fromName, cardText, atLanding: false, ...wait })
+          : await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'job-notification', fromName, cardText, atLanding: false, ...wait });
       } catch (e) { r = { ok: false, reason: (e && e.message) || String(e) }; }
       if (starts) starts(r);
       const out = await finishHandOver(cid, id, prep, frame, r);   // awaited INSIDE the try: the claims are released only after the drain's landing wait
@@ -1334,7 +1366,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
    *  (the drain after a delivery is on disk before the process exits). */
   /** Shutdown, step one: no hand-over starts from here on (a press during the wait below would be one nobody
    *  waited for — verify r3). Idempotent; `settle()` is step two. */
-  function close() { closed = true; if (memHold) memHold.stop(); }
+  function close() { closed = true; stopLiftWait(); if (memHold) memHold.stop(); }
   /** B-574d U3a: THE STOP — close(), then a failure of the record's write still open is said ONCE with what it costs (the exit's own flush of
    *  the store writer tries it a last time, and names it when it fails) */
   let stopSaid = false;

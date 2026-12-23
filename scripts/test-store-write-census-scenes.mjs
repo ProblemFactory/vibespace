@@ -10,6 +10,7 @@
 //   ⑭ B-0248 (c) — the conversation list, the bookmarks and the custom themes off the loop, whole
 // Run: node scripts/test-store-write-census-scenes.mjs
 import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
+import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';

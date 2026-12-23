@@ -25,6 +25,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { scratchDir, anchored } from './scratch.mjs';
+import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 
@@ -618,7 +619,8 @@ console.log('— §4 the move there (unit F2): every member out, the switch, the
   // that conversation's restart LANDS (its create asks the carry), never freed at the send
   const land = async (w, t) => { const r = w.eng.poolChooserForModel(w.P, { model: t.model, resumeOf: t.backendSessionId, carryRecord: true }); await w.moved('a landing (its press slot freed: the next press goes)'); return r; };
   const pressTen = async (w) => { w.client(); for (let i = 0; i < 10; i++) w.mk('pb' + i); await w.pass(); const a = await w.answer(fbItems(w)[0].action.askId, { answer: 'once' }); return a; };   // the door waited for its moves (r4418: no settle after it)
-  const settleUntil = async (w, n, k = 8) => { for (let i = 0; i < k && w.restarts().length < n; i++) await w.settle(); };
+  // a wait on the FACT (the count it is asked for), at most 10 s: past the slots the spend ledger's landed write holds (B-574d) a restart waits for the next landing
+  const settleUntil = async (w, n, ms = 10e3) => { const end = Date.now() + ms; while (w.restarts().length < n && Date.now() < end) await w.settle(); };
   const wB = world();
   const ansB = await pressTen(wB);
   const atOnce = wB.restarts().length;

@@ -297,6 +297,7 @@ console.log('⑤ MUTANTS (patched copies outside the tree)');
     // B-ef83 unit 2's door (主开发 r4696): the module asks THE ONE DOOR for a spend verdict's words, and the door asks the authorizer (PURE)
     // 主开发 r15027: what a run had when it ended is noted here (PURE src/resume-continuity.js reads it off)
     for (const f of ['src/spend-words.js', 'src/spend-authorizer.js', 'src/model-providers.js' /* the spec's one import (r15085) */, 'src/resume-continuity.js', 'src/stated-picks.js', 'src/claude-lock-capture.js' /* row B-34bd: whose id a fork shows */]) fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));
+    fs.writeFileSync(path.join(dir, 'src/server/spend-guard.js'), `module.exports = require(${JSON.stringify(path.join(ROOT, 'src/server/spend-guard.js'))});\n`);   // B-574d: the wait for the ledger's landing is the tree's own
     fs.writeFileSync(path.join(dir, 'src/backend-caps.js'), 'module.exports = { capsOf: () => ({}) };\n'); // the rename body's one import
     // B-0d3e: the anchor judged BY NAME — a moved or doubled anchor is a red row naming it and the file (then «anchor missing»:
     // the mutant's own leg below reds too, nothing crashes)
@@ -305,7 +306,7 @@ console.log('⑤ MUTANTS (patched copies outside the tree)');
     fs.writeFileSync(path.join(dir, 'src/server/conversation-ops.js'), editAnchor(src, from, to, "src/server/conversation-ops.js"));
     return { dir, M: require(path.join(dir, 'src/server/conversation-ops.js')) };
   };
-  const gateLine = "    const g = spendGuard.authorize({ reason: 'automation-open', identity, sessionName: v.spec.name || null });\n";
+  const gateLine = "    const askSpend = () => spendGuard.authorize({ reason: 'automation-open', identity, sessionName: v.spec.name || null });\n    const g = await require('./spend-guard.js').askAtLandings(askSpend);\n";   // B-574d: the ask, again at the ledger's landing alone
   const late = mut('late-gate', gateLine + "    if (!g || !g.ok) return refusal(", "    await D().handleCreate({ send() {}, _headless: true }, { type: 'create', cwd: '/early' }, new Set());\n" + gateLine + "    if (!g || !g.ok) return refusal(");
   const detach = mut('no-detach', "try { if (s && s.clients && typeof s.clients.delete === 'function') s.clients.delete(sink); } catch { }", '/* left attached */');
   const runs = [];

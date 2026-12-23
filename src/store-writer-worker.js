@@ -121,6 +121,52 @@ function linkedHere(fs, tmp, file) {
   dropTemp(fs, tmp);
   return true;
 }
+/** THE FOLDER's OWN SYNC after a rename in it: a name is on disk only when its folder is (a power loss undoes a rename whose folder was
+ *  not synced). A storage that refuses a folder's sync (some FUSE / network mounts) is let be; r5010: a let-be code OF THE SET (a file
+ *  system that does no sync) is handed back as `noSync`, for the writer's one no-sync line; EISDIR / EPERM / EACCES (a folder the
+ *  platform will not open or sync) stay let be and silent. → { after: the error or null, noSync: a code or null } */
+const UNSYNCABLE = ['EINVAL', 'ENOTSUP', 'EOPNOTSUPP', 'EISDIR', 'EPERM', 'EACCES'];
+function syncFolderOf(fs, file) {
+  let after = null, noSync = null, dfd = null;
+  try { dfd = fs.openSync(path.dirname(file), 'r'); } catch (e) { if (!UNSYNCABLE.includes(e && e.code)) after = e; else if (SYNC_UNSUPPORTED.has(e.code)) noSync = e.code; }
+  if (dfd != null) {
+    try { fs.fsyncSync(dfd); } catch (e) { if (!UNSYNCABLE.includes(e && e.code)) after = e; else if (SYNC_UNSUPPORTED.has(e.code)) noSync = e.code; }
+    try { fs.closeSync(dfd); } catch (e) { if (!after) after = e; }
+  }
+  return { after, noSync };
+}
+/** B-574d (主开发 r15568 (4) / (5)) — TWO THINGS ONE STORE ASKS, the spend ledger alone: `m.syncDir`, its folder synced after the rename;
+ *  `m.keeper` {lock, token, take}, the lock file beside it that says who keeps it and by which taking, READ JUST BEFORE AND JUST AFTER the
+ *  rename — a process that lost the lock while this write was on its way never lands over the new keeper's file (ENOTKEEPER, final: the
+ *  store's owner runs its lock road), nor when it has the lock AGAIN (`take`: what another kept meanwhile is in the file), and a landing that
+ *  finds the lock gone right after is not believed. A lock that cannot be read is a failed write, retried like any other. A keeper WITHOUT a
+ *  lock (`unmade`: the folder refuses one) writes while none is there, or while the one nobody lives behind is (`stale`) — and only over its
+ *  own write, or the very one it last read (`read` {by, seq}): a process that made the lock, wrote and ended between two of its writes left
+ *  no lock, only its file. ONE NARROW LIMIT: a rename that hangs in the storage between the two reads lands late, over what a new keeper
+ *  wrote; that keeper finds it by its beat, while it still runs */
+function keeperCheck(fs, m) {
+  if (!m.keeper) return;
+  let h = null, there = true;
+  try { h = JSON.parse(fs.readFileSync(m.keeper.lock, 'utf8')); } catch (e) { if (e && e.code && e.code !== 'ENOENT') throw e; there = !(e && e.code); }   // gone, or torn (no code): not this process's
+  if (m.keeper.unmade && (!there || (h ? String(h.token || '') : 'torn') === m.keeper.stale)) {
+    if (m.keeper.read && !lastSeen(fs, m)) throw Object.assign(new Error(`${m.file} holds a write this process has not read — nothing is written over it`), { code: 'ENOTKEEPER' });
+    return;
+  }
+  if (m.keeper.unmade || !h || h.token !== m.keeper.token || (Number(h.take) || 0) !== m.keeper.take) throw Object.assign(new Error(`${m.keeper.lock} does not name this process — nothing of it is written over the file its keeper writes`), { code: 'ENOTKEEPER' });
+}
+/** the store's file is this process's own write, the one it last read, or gone. (It does not parse: neither — its owner reads it, and says so) */
+function lastSeen(fs, m) {
+  let raw = null;
+  try { raw = JSON.parse(fs.readFileSync(m.file, 'utf8')); } catch (e) { if (e && e.code === 'ENOENT') return true; if (e && e.code) throw e; }
+  const by = raw && raw.by ? String(raw.by) : null;
+  return by === m.keeper.token || (!!raw && by === m.keeper.read.by && Math.max(0, Math.floor(Number(raw.seq)) || 0) === m.keeper.read.seq);
+}
+function afterRename(fs, m, noSync) {
+  const r = m.syncDir ? syncFolderOf(fs, m.file) : { after: null, noSync: null };
+  if (r.after) throw Object.assign(new Error(`renamed over the file; its folder's sync failed: ${r.after.code || r.after.message}`), { code: r.after.code || 'ERENAMEDNOSYNC' });
+  keeperCheck(fs, m);
+  return noSync || r.noSync;
+}
 /** A REWRITE of an append store FROM ITS OWN BYTES (row B-360d — the OTel stash's trim as a job of its ONE writer, 主开发
  *  r725 a): the kept byte ranges of the file's first `size` bytes, then every byte past `size` (appended after the ranges were
  *  read — in order, since no append of this file runs beside this job), then the job's own parts (the appends owed with it),
@@ -170,17 +216,10 @@ function rewriteJob(m, fs) {
   if (err) throw err;   // the caller removes the temp: the file keeps its whole old version
   if (m.mode != null) { try { fs.chmodSync(m.tmp, m.mode); } catch { /* a filesystem without modes */ } }
   fs.renameSync(m.tmp, m.file);   // the commit point: the old whole file or the new one
-  const UNSYNCABLE = ['EINVAL', 'ENOTSUP', 'EOPNOTSUPP', 'EISDIR', 'EPERM', 'EACCES'];   // a storage that refuses a directory's fsync (some FUSE / network mounts)
   // a failure from here on comes AFTER the rename: the file IS rewritten (its lines in it) — said by its own code, ERENAMEDNOSYNC,
-  // never as a failed rewrite (主开发 r915 2)
-  let after = null, dfd = null;
-  // r5010: a let-be code OF THE SET (a file system that does no sync) is named by the writer's one no-sync line; EISDIR / EPERM / EACCES (a
-  // folder the platform will not open or sync) stay let be and silent, as before — those words would not be true of them
-  try { dfd = fs.openSync(path.dirname(m.file), 'r'); } catch (e) { if (!UNSYNCABLE.includes(e && e.code)) after = e; else if (SYNC_UNSUPPORTED.has(e.code)) noSync = noSync || e.code; }
-  if (dfd != null) {
-    try { fs.fsyncSync(dfd); } catch (e) { if (!UNSYNCABLE.includes(e && e.code)) after = e; else if (SYNC_UNSUPPORTED.has(e.code)) noSync = noSync || e.code; }
-    try { fs.closeSync(dfd); } catch (e) { if (!after) after = e; }
-  }
+  // never as a failed rewrite (主开发 r915 2); the folder's own sync, its let-be codes and their one line: syncFolderOf
+  const { after, noSync: dirNoSync } = syncFolderOf(fs, m.file);
+  noSync = noSync || dirNoSync;
   if (after) throw Object.assign(new Error(`the rewrite landed (renamed over the file); its directory's fsync did not: ${(after && (after.code || after.message)) || after}`), { code: 'ERENAMEDNOSYNC' });   // (its temp's no-sync code, if any, is not named then: the failure is said)
   return noSync ? { noSync } : undefined;
 }
@@ -331,8 +370,10 @@ function writeJob(m, fs = FS) {
     return withNoSync(res, noSync);
   }
   const made = m.ownOnly ? idOf(fs, m.tmp) : null;
+  keeperCheck(fs, m);   // B-574d: only a store that names its keeper (ENOTKEEPER: nothing renamed)
   fs.renameSync(m.tmp, m.file);   // THE commit point: the store's file is the old whole version or the new one, never half
   if (made) { res = { own: made }; OWN.set(m.file, made); }
+  noSync = afterRename(fs, m, noSync);   // B-574d: only a store that asks (its folder's sync, then the keeper read again)
   return withNoSync(res, noSync);
 }
 
@@ -384,7 +425,7 @@ function pieceJob(m, cur, fs = FS) {
       if (!done) {
         const made1 = m.exclusive && m.ownOnly ? idOf(fs, m.tmp) : null;
         if (m.exclusive && linkedHere(fs, m.tmp, m.file)) { if (m.ownOnly) { cur.own = made1; OWN.set(m.file, made1); } }
-        else { const made = m.ownOnly ? idOf(fs, m.tmp) : null; fs.renameSync(m.tmp, m.file); if (made) { cur.own = made; OWN.set(m.file, made); } }
+        else { const made = m.ownOnly ? idOf(fs, m.tmp) : null; keeperCheck(fs, m); fs.renameSync(m.tmp, m.file); if (made) { cur.own = made; OWN.set(m.file, made); } cur.noSync = afterRename(fs, m, cur.noSync); }   // B-574d, as writeJob's
       }
     } catch (e) { cur.err = e; }
   }

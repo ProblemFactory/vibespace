@@ -28,6 +28,8 @@
  */
 const D = require('../delivery-wake.js');
 const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4696): THE ONE DOOR for a verdict's words to a caller that is not a person
+const { isHeldWhy } = require('../spend-authorizer.js');
+const SG = require('./spend-guard.js');   // the ledger's landing (B-574d)
 const BY = 'system:deliveries';   // the resume's actor in the activity log: «VibeSpace, by itself» (device-acts-dialog whoText) — never a person
 
 function create({ resumeLine, seams, getStashHandover, spendGuard = null, identityOf = null, quotaVerdictFor = null, usageCacheKeyFor = null, isPoolScope = () => false, jobGrantOf = () => false, noMemberOf = null, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => { } } = {}) {
@@ -200,6 +202,8 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     try { sh.releaseWake(cid, claim); log(`[delivery-wake] ${cid}: ${why}`); } catch { }
     return { ok: false, outcome: 'failed', code: 'handover_failed', why, sessionId: r.sessionId };
   }
+  /** B-574d: ONE wait for the lift of a hold that refused a turn (each hold says its own; a landing already gone is said again: noteGateWait) */
+  const liftOf = (why) => new Promise((resolve) => { const off = SG.onGateFree(({ whys = [] } = {}) => { if (!whys.includes(why)) return; off(); resolve(); }); SG.noteGateWait(why); });
   /** r10846 L2: the words of a posting mark that did not land after the wake's own reopen — the inbox road's: the message waits */
   const notPostedWhy = (sid) => `it was resumed as ${sid}, but its posting mark did not land on disk — the message waits for its next turn (sending anything starts it)`;
   /** AFTER THE REOPEN, off the line (place-8): the wait for the resumed session's inbox, then ONE hand-over — or the claim back, said.
@@ -240,7 +244,23 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
       try { if (typeof seams.noteResumed === 'function') seams.noteResumed(r.sessionId, D.resumedRefusedLine(namesOf(entry), now(), { code: 'stamp-not-landed', why: notPostedWhy(r.sessionId) })); } catch { }
       return { ok: false, outcome: 'not-posted', code: 'stamp-not-landed', why: 'the posting mark did not land on disk', sessionId: r.sessionId, rule: rule || null, grantBy, jobs };
     }
-    const ho = await sh.handOverWake(cid, claim, { reason: entry.spendReason, tail: D.FRAME_TAIL, lead: peer ? D.peerLead(entry.fromName) : '', from: entry.fromName || null, card: entry.cardText || null, ...(inbox.remote ? { inboxWaitMs: INBOX_WAIT_MS } : {}) });
+    const hand = (c) => sh.handOverWake(cid, c, { reason: entry.spendReason, tail: D.FRAME_TAIL, lead: peer ? D.peerLead(entry.fromName) : '', from: entry.fromName || null, card: entry.cardText || null, ...(inbox.remote ? { inboxWaitMs: INBOX_WAIT_MS } : {}) });
+    let ho = await hand(claim);
+    // B-574d (主开发 r15568 (1)): REFUSED ONLY BECAUSE THE SPEND GATE COULD NOT JUDGE (the ledger's own write, its lock, the settings) — nothing
+    // was posted and the wake stays owed: the park takes its posting mark off, keeps THIS session on it, asks once at that hold's lift
+    // and hands the words over then (attemptEnded) — never inside this mark, never a second reopen. No window line: nothing was refused,
+    // the strip says what waits. A LATE start has no entry in the park to wait in: it waits here for that hold's lift, in memory, its claim
+    // given back meanwhile and taken anew (the frame says what waits THEN; a person's turn meanwhile leaves it nothing to claim)
+    const heldFor = (h) => (h && h.code === 'spend_refused' && isHeldWhy(h.why) ? h.why : null);
+    if (heldFor(ho) && !late.has(entry)) return { ok: false, outcome: 'refused', code: 'spend', spendWhy: ho.why, why: ho.error, sessionId: r.sessionId, rule: rule || null, grantBy, jobs };
+    while (heldFor(ho)) {
+      await liftOf(heldFor(ho));
+      const anew = sh.claimForWake(cid, { bare: peer, back: true });
+      if (anew.code === 'in_flight' || (anew.code === 'nothing_waiting' && !Number(anew.kept))) { ho = anew; break; }   // told while it waited for the lift, by an answer of its own (its confirm still to come, or in), or on their way by another hand-over (a turn's end that waited for the same lift): no frame, said below as at the last door
+      const no = claimRefusal(anew);
+      if (no) return { ...no, sessionId: r.sessionId };
+      ho = await hand(anew);
+    }
     // RULE 3: the wake is SEEN — the window's line and the System panel's row read this fact (no For-you item per wake)
     const seen = () => {
       const line = D.resumedLine(namesOf(entry), now(), { by: grantBy, afterError: rule === 'after-error-once' });   // B-882d
@@ -250,9 +270,9 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
       seen();
       return { ok: true, outcome: 'delivered', sessionId: r.sessionId, delivered: ho.delivered || 0, rule: rule || null };
     }
-    if (ho && (ho.code === 'nothing_waiting' || ho.claimed)) seen();   // nothing is handed over, and it runs all the same: its window says what it was resumed for
+    if (ho && (ho.code === 'nothing_waiting' || ho.code === 'in_flight')) seen();   // nothing is handed over, and it runs all the same: its window says what it was resumed for
     if (ho && ho.code === 'nothing_waiting') return { ok: true, outcome: 'running', code: 'nothing_waiting', sessionId: r.sessionId, why: 'nothing waits for it any more — nothing was handed over' };   // B-0ec4: the last door asked again
-    if (ho && ho.claimed) return { ok: true, outcome: 'running', code: 'claimed', sessionId: r.sessionId, why: 'an answer of its own already carries what waited — nothing was handed over' };   // the same door, the words told by the resumed session's own answer: no second frame
+    if (ho && ho.code === 'in_flight') return { ok: true, outcome: 'running', code: 'claimed', sessionId: r.sessionId, why: `${ho.claimed ? 'an answer of its own' : 'another hand-over'} already carries what waited — nothing more was handed over` };   // the same door, the words told by the resumed session's own answer (or on their way): no second frame
     // the hand-over refused or failed AFTER the resume: the now-live conversation says why (the words wait for its next turn)
     // B-95fc follow-up (主开发 r491): the paired machine could not READ its conversations' registry — said by name, not as a closed inbox
     if (ho && ho.code === 'registry_unread') {

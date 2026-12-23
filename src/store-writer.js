@@ -205,7 +205,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     s.onS = true;
   }
   /** r7888: the job takes its store's lane, marked where its bytes are made (r11371: no size takes a store off the answer lane) */
-  function laneMark(s, p) { if (s.onS && p && !p.append && !p.rewrite) p.onS = true; return p; }   // r8169 (a should): an append keeps the append lane; a rewrite (a copy of ranges) goes to the writer thread (r11404 E3: laneOf)
+  function laneMark(s, p) { if (s.onS && p && !p.append && !p.rewrite) p.onS = true; if (p) p.asks = asksOf(s); return p; }   // r8169 (a should): an append keeps the append lane; a rewrite (a copy of ranges) goes to the writer thread (r11404 E3: laneOf) · B-574d: what its store asks is taken WITH its bytes — a job that waits for a lane names the keeper it was made under, never a later one
   /** 主开发 r8104 (U3b's find) — WHAT BOUNDS ONE STORE's FAILING WRITE FROM HOLDING ANOTHER's. A write that FAILS (a folder gone, a full disk,
    *  a refused folder) ends its job at once and its store backs off (1 s … 60 s): it never takes a turn while in its backoff. A write that
    *  HANGS (a parked storage: the kernel never answers its open, write or rename) held its lane's one thread for as long as the kernel did,
@@ -403,7 +403,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   // job, the main thread's own write, the exit) and the synchronous flush and a parked job leave a held store out, named NOT WRITTEN;
   // so the restart the notice advises reads the files there and writes nothing held. ONE look for all folders; the folder resolved
   // through a link; a folder with no fact takes its first job's. Limits: a source spelled otherwise after a remount, an overlay (its
-  // source names nothing) — another folder; the stores that write outside the writer (the spend ledger, the settings, the grants'
+  // source names nothing) — another folder; the stores that write outside the writer (the settings, the grants'
   // land, the delivery stores, the continue's record) are not held by this check
   const FOLDER_LOOK_MS = Math.max(10, Number(folderLookMs) || 10000);   // the refused folder's look (a suite states a short one)
   const folders = new Map();   // dir → {dir, real, dev, id, reading, refused: null | {why, at}}
@@ -508,7 +508,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   }
   /** what a READ of `file` gave (its content's key; null: not known — the next change writes): the store's load, and its read again */
   function landedRead(file, key) { const s = store(file); s.landedKey = key == null ? null : String(key); }
-  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, rotateTo, urgent = false, exclusive, ownOnly, keyOf, memory, noCopy, answers = false, dirMode, rederived, exitLast, flushed } = {}) {
+  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, rotateTo, urgent = false, exclusive, ownOnly, keyOf, memory, noCopy, answers = false, dirMode, rederived, exitLast, flushed, syncDir, keeper } = {}) {
     const s = store(file);
     // B-f276 1b (主开发 r809, THE MISSING LAW): `exclusive: true` — its store read the file MISSING: its whole writes are EXCLUSIVE creates
     // until one lands; `false` — its store holds the file (it took in the one that appeared): writes rename again. A file that APPEARED
@@ -542,6 +542,8 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (mode !== undefined) s.mode = mode;
     if (makeDir) s.makeDir = true;
     if (dirMode !== undefined) s.dirMode = dirMode == null ? null : Number(dirMode);   // B-574d FEATURE ONE (bl-jobs' unit 2): its folder made exactly this mode at each write
+    if (syncDir !== undefined) s.syncDir = !!syncDir;   // B-574d (主开发 r15568 (4)): its folder synced after its rename — asked by the spend ledger alone
+    if (keeper !== undefined) s.keeper = keeper && keeper.lock && keeper.token ? { lock: String(keeper.lock), token: String(keeper.token), take: Number(keeper.take) || 0, ...(keeper.unmade ? { unmade: true, stale: keeper.stale == null ? null : String(keeper.stale), ...(keeper.read ? { read: { by: keeper.read.by == null ? null : String(keeper.read.by), seq: Number(keeper.read.seq) || 0 } } : {}) } : {}) } : null;   // B-574d (r15568 (5)): written only while that lock file names this process, by this very taking of it (ENOTKEEPER, final); `unmade`: while none names another, and only over its own write or the one it last read (`read`)
     if (Number.isFinite(rotateAt) && rotateAt > 0) s.rotateAt = rotateAt;   // B-48a4: an append store that is a RING — the thread moves the live file to `.1` past this size, before the append
     if (s.rotateAt) s.appends = true;   // a ring is an append store: the append lane's from its first write
     if (exitLast !== undefined) s.exitLast = !!exitLast;   // B-54e3 round 395 R6: written after every other store of its rank at the exit (a kept head's appends: a copy of history, never ahead of a store)
@@ -705,6 +707,8 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (p.pieces.some((x) => !x)) { fail(s, since, Object.assign(new Error('its list handed by reference was already partly sent'), { code: 'EPIECE' })); return null; }
     return { ...p, parts: p.pieces };
   }
+  /** B-574d: the two things one store asks (its folder synced, its keeper) — on every road's job, its pieces' too; nothing for any other */
+  const asksOf = (s) => ({ ...(s.syncDir ? { syncDir: true } : {}), ...(s.keeper ? { keeper: s.keeper } : {}) });
   /** hand ONE job to a lane's thread — or, its thread gone for good (said), write it here */
   function post(l, s, p, since, cls = null) {
     if (cls) l.lastCls = cls;   // r5851 (1): the class of the job handed to THIS lane's thread (a write, not a pick)
@@ -713,7 +717,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     l.inflight = { id, name: s.file, since, startedAt: now(), size: p.size, append: p.append || !!p.rewrite, rewrite: !!p.rewrite, as: p.as || null, land: p.landKey };   // r6005: the key this job carried   // line 42: a rewrite keeps the store an append store (its pace, never unlinked as a forgotten whole file)
     l.posted++;
     LC.inc('writes');   // loop-day-report M5: a write handed to the writer thread
-    const msg = { ev: 'write', id, file: s.file, tmp: `${s.file}.tmp-${process.pid}-w`, mode: s.mode, ...(s.dirMode != null ? { dirMode: s.dirMode } : {}), makeDir: !!s.makeDir, rotateAt: s.rotateAt || 0, rotateTo: s.rotateTo || null, append: p.append, exclusive: !!s.exclusive, ownOnly: !!s.ownOnly, own: s.own || null, rewrite: p.rewrite || null, folder: folderMsg(s) };   // B-f276 1b's exclusive create, 1c's own-only fields and line 42's rewrite ride every job of a lane (a piece's too; a rewrite is never in pieces)
+    const msg = { ev: 'write', id, file: s.file, tmp: `${s.file}.tmp-${process.pid}-w`, mode: s.mode, ...(s.dirMode != null ? { dirMode: s.dirMode } : {}), makeDir: !!s.makeDir, rotateAt: s.rotateAt || 0, rotateTo: s.rotateTo || null, append: p.append, exclusive: !!s.exclusive, ownOnly: !!s.ownOnly, own: s.own || null, rewrite: p.rewrite || null, ...p.asks, folder: folderMsg(s) };   // B-f276 1b's exclusive create, 1c's own-only fields and line 42's rewrite ride every job of a lane (a piece's too; a rewrite is never in pieces)
     if (p.append && s.flushed === false) msg.flushed = false;
     if (p.pieces) { feedPieces(l, s, msg, p, since); return; }
     try { l.worker.postMessage({ ...msg, parts: p.parts }, p.transfer); }
@@ -850,6 +854,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (s && s.appeared) { s.notDurable = { why: 'failed', code: 'EEXIST' }; return now1(false); }   // B-f276 1b: its file appeared — nothing of it is written
     if (s && folderHeld(s) && (s.dirty || holder(file))) { s.notDurable = { why: 'failed', code: 'EFOLDER' }; return now1(false); }   // B-574d: its folder is not the one read — «not kept», at once
     if (!s || (!s.dirty && !holder(file) && s.writtenVersion >= s.version)) return now1(true);
+    if (!s.dirty && !holder(file) && s.notDurable && s.notDurable.code === 'ENOTKEEPER') return now1(false);   // B-574d: another process keeps its file — nothing writes that version
     if (s.noCopy && s.droppedRoad && !s.dirty && !holder(file)) { s.notDurable = { why: 'not-kept', dropped: s.droppedRoad }; return now1(false); }   // r12547 F1 (r12608): its dropped bytes were given up — nothing writes that version again: false at once, «not kept»
     if (exitAnswered) return now1(false);   // the exit's last pass is over: owed now = not on disk, and nothing writes it
     const want = s.version;
@@ -968,6 +973,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   }
   function fail(s, since, err) {
     if (err && err.code === 'EFOLDER') { folderRefused(s, since, err); return; }   // B-574d: ANOTHER folder at the path — the folder refused, never retried by the clock (its look lifts it)
+    if (err && err.code === 'ENOTKEEPER') { notKeeperHere(s, err); return; }   // B-574d: the store's lock names another process — FINAL, never retried by the clock (its owner's lock road asks again)
     if (err && err.code === 'EEXIST' && (s.exclusive || s.ownOnly || err.familyHeld)) { appearedHere(s, err); return; }   // B-f276 1c: or not its own file; its round wp3niroz5 (1): or a producer refusing for its family held «appeared» — FINAL, never retried
     // r14791: its code by the error's code, else its name — never its message; the message rides `forPerson` alone (a person's door reads it,
     // bounded); EFOLDERMODE's detail is the thread's own closed sentence (its mode and the system's code — store-writer-worker.js folderMode)
@@ -998,13 +1004,21 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (s.onWritten) { try { s.onWritten(false, err); } catch { } }
     if (s.waiters.length) { const ws = s.waiters; s.waiters = []; for (const w of ws) { try { w.resolve(false); } catch { } } }
   }
+  /** B-574d (主开发 r15568 (5)): the write of a store that names its KEEPER met a lock file that does not name this process (just before its
+   *  rename: nothing written; just after: not believed) — never retried here. What it owed when the job was made is let go (a change
+   *  made since asks for its own write); its waiters hear false, its owner hears ENOTKEEPER and goes its lock road. Said by the owner */
+  function notKeeperHere(s, err) {
+    s.notDurable = { why: 'failed', code: 'ENOTKEEPER' }; s.unkept = (s.unkept || 0) + 1;
+    if (s.waiters.length) { const ws = s.waiters; s.waiters = []; for (const w of ws) { try { w.resolve(false); } catch { } } }
+    if (s.onWritten) { try { s.onWritten(false, err); } catch { } }
+  }
   /** the bytes written on THIS thread — the SAME writeJob as the thread's (every byte, the close's error, then the rename;
    *  an append fsynced) — the exit flush, a store's own close, a process without a writer thread */
   function writeHere(s, p, since) {
     if (p.rewrite) { fail(s, since, Object.assign(new Error('a rewrite is never written on the main thread (it copies the file)'), { code: 'EREWRITEMAIN' })); return false; }   // its store keeps the file whole and goes on
     const t0 = now(), tmp = `${s.file}.tmp-${process.pid}`;
     try {
-      const job = { file: s.file, tmp, parts: p.parts, mode: s.mode, ...(s.dirMode != null ? { dirMode: s.dirMode } : {}), makeDir: !!s.makeDir, rotateAt: s.rotateAt || 0, rotateTo: s.rotateTo || null, append: p.append, exclusive: !!s.exclusive, ownOnly: !!s.ownOnly, own: s.own || null, folder: folderMsg(s) };
+      const job = { file: s.file, tmp, parts: p.parts, mode: s.mode, ...(s.dirMode != null ? { dirMode: s.dirMode } : {}), makeDir: !!s.makeDir, rotateAt: s.rotateAt || 0, rotateTo: s.rotateTo || null, append: p.append, exclusive: !!s.exclusive, ownOnly: !!s.ownOnly, own: s.own || null, ...p.asks, folder: folderMsg(s) };
       if (p.append && s.flushed === false) job.flushed = false;
       const r = W().writeJob(job, fs);
       if (job.folderDev || job.folderFound) folderReply(s.dir, job.folderDev || null, job.folderFound || null);   // r5999 (d) / (f): handed back, as the thread's — one table read, never one a write
@@ -1075,13 +1089,13 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (!p.rewrite) s.lane = l.name; if (p.append) s.appends = true;   // round wgxur2rci (4): a rewrite leaves its append store's lane guess
     if (l.inflight && !settleInflight(l, deadline, waitedBy, s.name)) return 'unposted';   // r12547 F1: the made job never left — dropped by land(). its OWN lane's job first (an append never waits on W) — r7856 (2): the store asked for, named when the wait was behind another's
     if (l.mainOnly || !startWorker(l) || !l.S) { const wp = mainParts(s, p, since); return wp && writeHere(s, wp, since) ? 'ok' : 'failed'; }
-    const f0 = s.failures, a0 = s.appeared;
+    const f0 = s.failures, a0 = s.appeared, k0 = s.unkept;   // B-574d: a write refused because another process keeps the file is no «ok» either
     post(l, s, p, since);
     if (!l.inflight) return s.failures > f0 ? 'failed' : 'ok';   // the bytes could not go: failed, said
     if (l.feed) drainPieces(l);   // a write in pieces: every piece in this call, in order
     if (exiting) publishExit();   // round 6's amend: the keeper's line names this write as IN FLIGHT, not «still owed»
     if (!settleInflight(l, deadline, waitedBy)) return 'held';
-    return s.failures > f0 || (s.appeared && s.appeared !== a0) ? 'failed' : 'ok';   // its round wp3niroz5 (6): a write refused as «appeared» is no «ok»
+    return s.failures > f0 || (s.appeared && s.appeared !== a0) || s.unkept !== k0 ? 'failed' : 'ok';   // its round wp3niroz5 (6): a write refused as «appeared» is no «ok»
   }
   /** THE SYNCHRONOUS FLUSH of the stores of these FILES (all when `names` is null): every OTHER dirty store first, in the
    *  exit ORDER (what cannot be re-derived first, then the smaller, then the oldest change), then the file whose write is

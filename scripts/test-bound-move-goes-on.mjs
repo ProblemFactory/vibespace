@@ -13,11 +13,14 @@
 //   ⑩ a turn that met its pool's wall is no proof of work for the breaker
 //   ⑫ the line and the continue are never both said: a run named twice (the real reader), the line marked at the delivery's reply
 //   ⑬ the doors a queued continue is asked again at: a Stop, a move in progress, a reading of the account filed meanwhile
+//   ⑯ the spend ledger's write not landed yet (B-574d, 主开发 r15568 (1)): the continue waits for it, and the line is said only once it does not
 //   ⑭ the next account meets its limit too: one move and one continue a stop, and never back to an account it left
 // Run: node scripts/test-bound-move-goes-on.mjs
 import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
+import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { ledgerHold } from './lib/ledger-hold.mjs';
 import { REPO, J, say, cry, legTimes, read, need, QM, UW, ENG, ENG_REL, AR, AR_REL, tick, until, G, NOW, LINE, CID, step, world, told, underWay, moved, facts, one, none } from './lib/bound-move-world.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -266,8 +269,42 @@ say('— ⑭ THE NEXT ACCOUNT MEETS ITS LIMIT TOO');
   ok(J(g.to) === J(['Home', 'Third']) && J(w.sent.map((x) => x.id)) === J([g.r.id, g.r2.id]) && w.said.length === 0, 'the continue meets the next account\'s limit: a second stop, moved on once more, one more continue there', { to: g.to, sent: w.sent.map((x) => x.id), said: w.said, journal: w.journal.slice(-5) });
   ok(J(w.charged) === J(['pool-restart on Home', 'auto-resume on Home', 'pool-restart on another', 'auto-resume on another']), 'each move and each continue is counted by the hourly limit', w.charged);
   ok(g.d3 === null && w.moves.length === 2 && w.sent.length === 2, 'the third limit: no account is left that it has not met, so it stays, and nothing more is sent', { d3: g.d3 && g.d3.by, moves: w.moves.length });
-  const r = await chain(engBy('left: boundLeftOf(key, nowSec), pinned: false, from: b.from, nowSec });\n  if (!d || !d.member)', 'left: [], pinned: false, from: b.from, nowSec });\n  if (!d || !d.member)', 'left-forgotten'));
+  const r = await chain(engBy('left: [...boundLeftOf(key, nowSec), ...(notAlso ? [{ account: notAlso, until: null }] : [])], pinned: false, from: b.from, nowSec });\n  if (!d || !d.member)', 'left: [], pinned: false, from: b.from, nowSec });\n  if (!d || !d.member)', 'left-forgotten'));
   ok(r.w.moves.length === 3 && r.to[2] !== 'Third', 'RED, a pool that forgets the accounts it left: the third limit moves it back to one of them, and it would go round', { to: r.to });
+}
+
+say('— ⑯ THE SPEND LEDGER NOT ON DISK YET');
+{
+  // the move is made; then every turn the landed ledger allows ahead is let go, so the run's continue is held for the ledger's own next write
+  const held = async (end, { talks = 1, after = 0, ...o } = {}) => {
+    const w = world(o), cs = [];
+    for (let i = 0; i < talks; i++) { const c = w.conv(), d = w.walled(c); if (d && d.done) await d.done; cs.push(c); }
+    const H = ledgerHold(path.join(w.root, 'ledger')), G = w.eng.spendGuard, asked = [];
+    G.authorize = (x) => { const v = H.guard.authorize(x); asked.push(v.ok ? 'yes' : v.why); return v; }; G.note = (x) => { w.charged.push('continue'); return H.guard.note(x); }; G.release = (x) => H.guard.release(x);
+    const used = H.useUp(), keys = cs.map((c) => (told(c) || {}).goesOn || null);
+    w.charged.length = 0;
+    const rs = cs.map((c, i) => w.conv({ cid: c.cid, account: w.LAND, _goOnKey: keys[i] })), armed = () => rs.every((r) => w.ar.statusFor(r.id).armed);
+    for (const r of rs) w.eng.feedOwedLine(r.s);
+    await until(() => asked.length >= talks); await tick(20);
+    const at = { used, asked: [...new Set(asked)].join(), sent: w.sent.length, said: w.said.length, armed: armed() };
+    end(H, rs); await w.answered(talks); if (after) await tick(after);
+    return { key: keys.every(Boolean), at, asked: asked.join(), sent: w.sent.length, said: w.said.map((x) => x.text === LINE), charged: w.charged.length, armed: armed() };
+  };
+  const waited = (x) => x.key && x.at.used > 0 && x.at.asked === 'ledger-unwritten' && x.at.sent === 0;
+  const landed = await held((H) => H.land()), failed = await held((H) => H.refuse('ENOSPC'));
+  ok(waited(landed) && landed.at.said === 0 && landed.at.armed === true && landed.sent === 1 && landed.said.length === 0 && landed.charged === 1, 'held for that write alone: nothing sent and nothing said yet; its landing asks again and the one continue goes', landed);
+  ok(waited(failed) && failed.at.said === 0 && failed.sent === 0 && J(failed.said) === J([true]) && failed.charged === 0 && failed.armed === false, 'the disk refuses that write: nothing sent, nothing counted, the line said once, nothing stays armed', failed);
+  const atOnce = await held((H) => H.land(), { eng: engBy('if (session._arFiring || waits()) {', 'if (session._arFiring) {', 'no-landing') });
+  // two of them: the landing puts both back in the ONE paced queue, the second a pace behind the first (longer than the engine's own look at an owed line)
+  const line = { talks: 2, paceMs: 900 }, two = await held((H) => H.land(), line);
+  ok(waited(two) && two.sent === 2 && two.said.length === 0 && two.charged === 2, 'two held: the second waits out the queue\'s pace after the landing, nothing is said, and both go', two);
+  const early = await held((H) => H.land(), { ...line, eng: engBy('    if (_offerQueue.some((x) => x.id === id)) return true;\n    const SG', '    const SG', 'not-in-line') });
+  ok(waited(early) && early.sent === 1 && J(early.said) === J([true]), 'RED, an engine that forgets the queue it went back to: the second is told «nothing was sent» while it stands in line, and is lost', early);
+  // a person's Stop while it is held: its turn in the queue drops it at the landing, and both looks at the owed line end there (the first ask's and that turn's)
+  const stopped = async (o = {}) => held(async (H, rs) => { rs[0].s._turnPersonStop = true; H.land(); }, { after: 700, ...o }), st = await stopped(), twice = await stopped({ eng: engBy("    if (over) return;   // asked twice", '    // asked twice', 'line-twice') });
+  ok(waited(st) && st.sent === 0 && J(st.said) === J([true]) && !st.armed, 'a person\'s Stop while it is held: the landing sends nothing, and the line is said once', st);
+  ok(waited(twice) && twice.sent === 0 && twice.said.length === 2, 'RED, an engine without its one end: the line is said twice', twice);
+  ok(waited(atOnce) && atOnce.at.said === 1 && atOnce.sent === 0, 'RED, an engine that does not ask whether it still waits: «nothing was sent» is said at the first ask, and the continue is lost at the landing', atOnce);
 }
 
 legTimes();

@@ -23,6 +23,7 @@
 // uncounted door, the stand-in rule) run in the fast twin test-pool-never-bill-engine-restarts, moved word for word; both read the
 // helpers and the block's head from the one world scripts/pool-never-bill-world.mjs.
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
+import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import { copiesCensus } from './mutant-copy.mjs';
 import fs from 'node:fs';
 import path from 'node:path';

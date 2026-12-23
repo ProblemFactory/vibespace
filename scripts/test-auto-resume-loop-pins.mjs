@@ -142,9 +142,9 @@ console.log('— §2 / §3c the notice wiring and the near-arm drift guard (sour
   // dropped anywhere between noteQuotaReading and noteFired the guard would
   // never arm and the loop would be back, silently.
   ok('WIRING: a reading-driven fire carries its WALL to the record, and the shot is stamped AT THE DELIVERY (not at the rejection report — a caller that never reports one may not re-open the spend)',
-    /const fired = fireNow\(id, head, \{ via: READING_EDGE, wall, member: member \? String\(member\) : null \}\);/.test(ar2src)
-    && /function fireNow\(id, why, \{ cause = null, via = null, wall = null, member = null, whyJournal = null \} = \{\}\) \{/.test(ar2src)   // B-ae8c (r12002): the fire takes the journal's twin beside its why
-    && /\n      return attemptFire\(id, session, a, 'now', why, cause, via \? \{ via, wall, member \} : null, whyJournal \? \{ whyJournal: String\(whyJournal\)\.slice\(0, 300\) \} : \{\}\);/.test(ar2src)
+    /const fired = fireNow\(id, head, \{ via: READING_EDGE, wall, member: member \? String\(member\) : null, requeue \}\);/.test(ar2src)
+    && /function fireNow\(id, why, \{ cause = null, via = null, wall = null, member = null, whyJournal = null, requeue = null \} = \{\}\) \{/.test(ar2src)   // B-ae8c (r12002): the fire takes the journal's twin beside its why; B-574d: and the paced queue's way back
+    && /\n      return attemptFire\(id, session, a, 'now', why, cause, via \? \{ via, wall, member \} : null, \{ requeue, \.\.\.\(whyJournal \? \{ whyJournal: String\(whyJournal\)\.slice\(0, 300\) \} : \{\}\) \}\);/.test(ar2src)
     && /function noteFired\(id, key, kind, now, origin = null\) \{[\s\S]{0,1400}if \(origin && origin\.via === READING_EDGE && origin\.wall\) r\.edgeSpent = origin\.wall;/.test(ar2src)
     && !/if \(r\.last\.via === (?:'reading'|READING_EDGE)/.test(ar2src)   // B-9a24 U2: the origin is the module's private token (r5330 (5)); stale-pins: kept (an absence check)
     && /const READING_EDGE = Symbol\(/.test(ar2src));
@@ -155,7 +155,7 @@ console.log('— §2 / §3c the notice wiring and the near-arm drift guard (sour
   // that return value, and a VETO must leave something behind or every push
   // re-enters the gate for the life of the watch.
   ok('WIRING (r3): the reading edge hands its own head to the fire and journals NOTHING itself — the line is written by the code that delivers',
-    /const head = `\$\{a\.watch \? 'watched' : 'armed'\} window reopened \(\$\{why\}\)`;\s*\n\s*const fired = fireNow\(id, head, \{ via: READING_EDGE, wall, member: member \? String\(member\) : null \}\);/.test(ar2src)
+    /const head = `\$\{a\.watch \? 'watched' : 'armed'\} window reopened \(\$\{why\}\)`;\s*\n\s*const fired = fireNow\(id, head, \{ via: READING_EDGE, wall, member: member \? String\(member\) : null, requeue \}\);/.test(ar2src)
     && !/if \(fired\) log\(/.test(ar2src));
   // The async branch is the TWO-ARG `then` (the spend work's P8 layer): the
   // rejection handler must see ONLY the gate's own failure, so the veto record

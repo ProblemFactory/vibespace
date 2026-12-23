@@ -1358,7 +1358,8 @@ const _nudgeExitSaid = new Set();
 // session's board state is stale (no status update in 10 min) AND we haven't
 // nudged in 30 min — one bounded bookkeeping mini-turn, not a per-stop tax —
 // and never after a turn that bookkept itself (B-a8f0: src/stop-nudge.js).
-app.get('/api/agent/stop-check', (req, res) => {
+const NUDGE_LANDING_MS = 1500;   // B-574d: a nudge held for the spend ledger's own write waits this long for it — inside the 2.5 s its askers give the answer (vibespace-hook.mjs, agy-wrapper.js); past it, the next stop asks
+app.get('/api/agent/stop-check', async (req, res) => {
   const hit = agentSession(req, res);
   if (!hit) return;
   try {
@@ -1426,8 +1427,12 @@ app.get('/api/agent/stop-check', (req, res) => {
     // the slot THIS verdict resolved — see the comment there.
     let auth = null;
     if (spendGuard) {
-      try { auth = spendGuard.authorize({ reason: 'stop-nudge', session: s, sessionId: id, sessionName: s.name || null }); }
-      catch (e) { console.warn('[stop-nudge] spend authorizer threw — not nudging (fail closed):', e.message); return res.json({ block: false }); }
+      const askSpend = () => spendGuard.authorize({ reason: 'stop-nudge', session: s, sessionId: id, sessionName: s.name || null });
+      try {
+        auth = askSpend();
+        // (what may have moved while it waited is read again: a move's press, another stop of this conversation that was answered first)
+        if (auth && auth.ok === false && auth.why === 'ledger-unwritten' && await require('./server/spend-guard.js').whenLedgerLands(NUDGE_LANDING_MS) && !s._moveHold && !(Number(s._lastStopNudge) > lastNudgeAt)) auth = askSpend();
+      } catch (e) { console.warn('[stop-nudge] spend authorizer threw — not nudging (fail closed):', e.message); return res.json({ block: false }); }
       if (auth && auth.ok === false) return res.json({ block: false });
     }
     s._lastStopNudge = now;

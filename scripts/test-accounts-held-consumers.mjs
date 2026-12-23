@@ -20,6 +20,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import './scratch.mjs';   // FIRST after node's own (§113): the suite runs on a temp home of its own before any of its code
+import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import { checker } from './lib/check.mjs';
 import { anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';

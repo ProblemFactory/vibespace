@@ -5,6 +5,7 @@
 // test-pool-never-bill-engine-restarts, moved word for word (主开发 r16334: with them that suite read over nine seconds); the helpers are of the one world
 // scripts/pool-never-bill-world.mjs, the patched copies its own.
 import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
+import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import { copiesCensus } from './mutant-copy.mjs';
 import { require, REPO, fail, pass, ck, quietSync, LIVE, PAYING, ENG_REL, engMod, M, engText, holder, cold, conv, target, countOf, until, page } from './pool-never-bill-world.mjs';
 

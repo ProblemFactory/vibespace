@@ -55,6 +55,7 @@ import { execFileSync } from 'node:child_process';
 import { anchored } from './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this suite runs on a temp home of its own before any of its code
 import { gitEnvFrom } from './git-env.mjs';
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
+import { askedCopy, landAtOnce, unasked } from './lib/ledger-asked.mjs';   // B-574d (r16329): every guard below was asked once already (its slots are booked) — a start books none; the start itself = test-spend-ledger-slots §14
 import { pathToFileURL } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
 // the viewer's zone the For-you lines are read in (page-time prints in the page's zone = this process's when none is set —
@@ -143,8 +144,9 @@ function mutantModule(rel, edits) {
     if (!src.includes(from)) return { err: 'needle missing: ' + from.slice(0, 60) };
     src = src.split(from).join(to); hits++;
   }
-  const f = MUT.write(rel, src);
-  return { mod: require(f), hits, file: f };
+  const f = MUT.write(rel, src), mod = require(f);
+  if (rel === 'src/server/spend-guard.js') askedCopy(mod);   // as the tree's own (lib/ledger-asked.mjs)
+  return { mod, hits, file: f };
 }
 
 // ── §1 THE PURE RULES ───────────────────────────────────────────────────────
@@ -874,7 +876,7 @@ function trackedServerSource() {
       const co = hits.filter((h) => h.file === 'src/server/conversation-ops.js');
       ok('§2 LANE AUTOMATION-VERBS: conversation-ops.js holds exactly ONE headless-open site and it is GATED (spendGuard.authorize, reason automation-open, before the spawn)',
         co.length === 1 && co[0].prim === 'headless-open' && co[0].gated === true && verdictOf(/spendGuard\.authorize\(\{ reason: 'automation-open', identity/.test(csrc)), JSON.stringify(co));
-      const from = "const g = spendGuard.authorize({ reason: 'automation-open', identity, sessionName: v.spec.name || null });";
+      const from = "const askSpend = () => spendGuard.authorize({ reason: 'automation-open', identity, sessionName: v.spec.name || null });\n    const g = await require('./spend-guard.js').askAtLandings(askSpend);";   // B-574d: asked again at the ledger's landing alone
       const mutDir = tmpdir('vs-spend-convops-');
       fs.mkdirSync(path.join(mutDir, 'src', 'server'), { recursive: true });
       fs.writeFileSync(path.join(mutDir, 'src/server/conversation-ops.js'), editAnchor(csrc, from, 'const g = { ok: true, hold: null };', "src/server/conversation-ops.js"));
@@ -1015,10 +1017,11 @@ function trackedServerSource() {
   }
   ok('§2 WIRING: the two callers of the ladder TYPE themselves (jobs ⇒ job-notification, agent messaging ⇒ peer-message)',
     gateOf(/spendReason: 'job-notification'/.test(read('src/jobs.js'))) && verdictOf(/spendReason: 'peer-message'/.test(read('src/agent-routes.js'))));
-  ok('§2 WIRING: the ledger is FLUSHED on the routine restart path (a debounced-only write hands the next boot a fresh hour)',
+  ok('§2 WIRING: the ledger is CLOSED on the routine restart path (its exact count, no slots left open: rank 0, landed by the writer\'s exit flush — a debounced-only write hands the next boot a fresh hour)',
     // lane hub-loop-stalls commit 2 round 3 (law 2): the store writer's exit begins first — the signal noted, beginExit, the
-    // rank-0 flush — so the spend guard's flush sits further from `function shutdown()`; still on the routine restart path
-    gateOf(/spendGuard\.flush\(\)/.test(srv)) && verdictOf(/function shutdown\(\)[\s\S]{0,1400}spendGuard\.flush\(\)/.test(srv)));
+    // rank-0 flush — so the spend guard's word sits further from `function shutdown()`; still on the routine restart path. B-574d (主开发
+    // r15568 (6)): the word is stop(), made before that flush — the guard's own synchronous write is gone
+    gateOf(/spendGuard\.stop\(\)/.test(srv)) && verdictOf(/function shutdown\(\)[\s\S]{0,1400}spendGuard\.stop\(\)/.test(srv)));
   ok('§2 §ban-safety: the vendor whitelist is untouched by this change (design §7 — if it needed a change, the design is wrong)',
     !/spend-authorizer|spend-guard|spend-budget/.test(read('scripts/test-vendor-whitelist.mjs')));
 }
@@ -1735,7 +1738,7 @@ console.log('\n§3 the guard: persisted counters, one journal line, one inbox it
 // about an account serving turns normally.
 console.log('\n§3b an oat-only subscription serves turns, so the ceiling must not call it dead');
 {
-  const dataDir = tmpdir('vs-spend-oat-');
+  const dataDir = path.join(tmpdir('vs-spend-oat-'), 'data'); fs.mkdirSync(dataDir);   // the engine's own data folder (its ledger is written there: B-574d)
   const am = new AccountManager({ dataDir });
   if (!am.poolSupported()) {
     console.log('  · SKIP (pooled accounts are unsupported on ' + process.platform + ')');
@@ -1776,6 +1779,7 @@ console.log('\n§3b an oat-only subscription serves turns, so the ceiling must n
     for (const reason of Object.keys(A.SPEND_REASONS)) {
       const v = eng2.spendGuard.authorize({ reason, identity: { key: OAT, name: 'OatOnly' } });
       ok(`§3b the ceiling AUTHORIZES ${reason} on the oat-only account`, v.ok === true, v.why + ': ' + v.detail);
+      eng2.spendGuard.flush();   // B-574d: each turn's record on disk before the next is asked (more reasons than slots booked ahead, all in one turn of the loop)
     }
     const vd = eng2.spendGuard.authorize({ reason: 'auto-resume', identity: { key: DEAD, name: 'Wiped' } });
     ok('§3b NEGATIVE CONTROL: the wiped account is still refused (the fix widens nothing else)',
@@ -1907,7 +1911,8 @@ console.log('\n§3f B-3b0f: an unreadable ledger refuses every unattended turn b
     g.noteNudge('claude:c1', { at: now + 3000 });
     g.flush();
     ok('§3f THE FILE IS NEVER WRITTEN OVER: after a press, a nudge and the exit flush its bytes are the torn bytes', fs.readFileSync(LF(dir, 'spend-budget.json'), 'utf8') === TORN && !fs.existsSync(LF(dir, 'spend-budget.json.tmp')));
-    const g2 = mk(guardMod, dir, [], []);   // ← A RESTART
+    const dir2 = tmpdir('vs-spend-3f-restart-'); fs.cpSync(dir, dir2, { recursive: true });
+    const g2 = mk(guardMod, dir2, [], []);   // ← A RESTART (on a copy of the folder: `g` keeps this one's lock and goes on below)
     ok('§3f …so a RESTART still refuses (the release: the flush made an empty ledger the record, and the next boot authorized)',
       g2.authorize({ reason: 'auto-resume', identity: ID, now: now + 4000 }).why === 'ledger-unreadable');
     // (2) READ AGAIN: inside the re-read bound still refused; after it, the file's own stamps count — and the press made meanwhile is kept
@@ -2027,6 +2032,22 @@ console.log('\n§3f B-3b0f: an unreadable ledger refuses every unattended turn b
     const toast = (l) => SSm.handOverRefusalWords({ code: 'spend_refused', why: 'ledger-unreadable', identity: ID }, T[l], { now }).text;
     ok('§3f the hand-over toast says it in words (en / zh / ja), never «the spend ceiling refused this turn (ledger-unreadable)»',
       gateOf(/could not read its record of turns nobody typed/.test(toast('en'))) && !/ledger-unreadable/.test(toast('en')) && verdictOf(['zh', 'ja'].every((l) => !/MISSING/.test(toast(l)))), toast('en'));
+    // B-574d (r16329): a notice HELD BECAUSE THE LEDGER WAS NOT ON DISK YET says so at each of its three places — the press that asks for
+    // it (the toast), the card of the hand-over that brings it later, and the line the agent reads — and never the ceiling's words
+    const JMh = require(path.join(REPO, 'src/job-model.js')), heldU = { kind: 'spend-cap', why: 'ledger-unwritten' };
+    const threeOf = (SS, JB) => {
+      const said = (l) => SS.handOverRefusalWords({ code: 'spend_refused', why: 'ledger-unwritten', identity: ID }, T[l], { now }).text, card = SS.heldWhyOf([SS.heldKeyOf(heldU)]);
+      return { toast: { en: said('en'), zh: said('zh'), ja: said('ja') }, card: { en: card, zh: T.zh(card), ja: T.ja(card) }, agent: JB.renderNotifStash([{ ts: now, jobId: 'j-held', jobName: 'nightly', text: 'done', held: heldU }]) };
+    };
+    const w3 = threeOf(SSm, JMh), all3 = JSON.stringify(w3), CEIL = /spending ceiling|spend ceiling/;
+    ok('§3f A NOTICE HELD FOR THE LEDGER\'S LANDING (ledger-unwritten): the toast, the hand-over\'s card and the agent\'s line each say the record was not saved to disk yet — en, and zh and ja where a person reads — never a ceiling, never the bare why',
+      gateOf(/is not saved to disk yet/.test(w3.toast.en)) && gateOf(w3.card.en === 'the record of turns nobody typed was not saved to disk yet, so they were held') && gateOf(w3.agent.includes('These were held because the record of turns nobody typed was not saved to disk yet.')) && !/MISSING/.test(all3) && !CEIL.test(all3) && !all3.includes('ledger-unwritten'), all3);
+    const noCard = mutantModule('src/stash-summary.js', [["held.kind === 'spend-cap' && held.why === 'ledger-unwritten' ? 'spend-unwritten' : ", '']]), noLine = mutantModule('src/job-model.js', [[", 'ledger-unwritten': 'spend-unwritten'", '']]);
+    ok('§3f CONTROL: both patches hit (the card\'s row and the agent\'s row for it undone)', !noCard.err && !noLine.err, noCard.err || noLine.err || '');
+    if (!noCard.err && !noLine.err) {
+      const r3 = threeOf(noCard.mod, noLine.mod);
+      ok('§3f CONTROL: without them the card and the agent\'s line say «the spending ceiling held them» — a limit nobody reached — RED', gateOf(CEIL.test(r3.card.en)) && verdictOf(!r3.agent.includes('was not saved to disk yet')), JSON.stringify(r3));
+    }
   }
   // RED CONTROLS — patched copies of the real modules
   {   // the release's load: an unreadable file is an empty budget
@@ -2043,8 +2064,8 @@ console.log('\n§3f B-3b0f: an unreadable ledger refuses every unattended turn b
     }
   }
   {   // the write guard removed: the refusal alone, the file still written over
-    const m = mutantModule('src/server/spend-guard.js', [['    if (unreadable) {   // B-3b0f: never written over', '    if (false) {   // B-3b0f: never written over']]);
-    ok('§3f CONTROL: the write guard removed from a copy (the patch hit)', !m.err && m.hits === 1, m.err || '');
+    const m = mutantModule('src/server/spend-guard.js', [['    if (unreadable) {   // B-3b0f: never written over', '    if (false) {   // B-3b0f: never written over'], ['    if (heldBy || unreadable) return null;   // never written', '    if (heldBy) return null;   // never written']]);
+    ok('§3f CONTROL: the write guard removed from a copy, at the ask and at the bytes (both patches hit)', !m.err && m.hits === 2, m.err || '');
     if (!m.err) {
       const dir = world((f) => fs.writeFileSync(f, TORN));
       const g = mk(m.mod, dir, [], []);
@@ -2079,14 +2100,15 @@ console.log('\n§3g B-23c3: a first start is silent; a removed ledger or an olde
   const resets = (inbox) => inbox.filter((i) => i.itemKey === 'spend-ledger-reset');
   const said = (logs) => logs.some((l) => /reset #\d+ of this record/.test(l));
   const t3g = Date.now();
-  // (1) A FIRST START: neither file — silent; the first write leaves the ledger and its marker at seq 1
+  // (1) A FIRST START: neither file — silent; the start's own write (B-574d: it books nothing) leaves the ledger and its marker at seq 1,
+  //     the turn's write both at seq 2
   const dir = tmpdir('vs-spend-3g-');
   {
-    const inbox = [], logs = []; const g = mk(guardMod, dir, inbox, logs);
+    const inbox = [], logs = []; const g = mk({ create: unasked }, dir, inbox, logs);
     ok('§3g a FIRST START (no ledger, no marker) is silent: no notice, no reset line, nothing counted', resets(inbox).length === 0 && !said(logs) && g.snapshot().ledgerResets === 0, JSON.stringify(logs));
-    g.note({ reason: 'auto-resume', identity: ID, now: t3g }); g.flush();
-    const L1 = JSON.parse(fs.readFileSync(LF(dir, 'spend-budget.json'), 'utf8')), M1 = JSON.parse(fs.readFileSync(LF(dir, 'spend-budget.born.json'), 'utf8'));
-    ok('§3g …its first write carries seq 1, and the marker beside it the same seq, its birth and no reset', L1.seq === 1 && M1.seq === 1 && M1.resets === 0 && M1.born > 0 && !M1.lastReset, JSON.stringify([L1.seq, M1]));
+    const both = () => [LF(dir, 'spend-budget.json'), LF(dir, 'spend-budget.born.json')].map((f) => JSON.parse(fs.readFileSync(f, 'utf8')));
+    const [L0, M0] = both(); g.note({ reason: 'auto-resume', identity: ID, now: t3g }); g.flush(); const [L1, M1] = both();
+    ok('§3g …its first write — the start\'s own — carries seq 1, and the marker beside it the same seq, its birth and no reset; the turn\'s write is seq 2 in both', L0.seq === 1 && M0.seq === 1 && M0.resets === 0 && M0.born > 0 && !M0.lastReset && L1.seq === 2 && M1.seq === 2 && M1.born === M0.born, JSON.stringify([L0.seq, M0, L1.seq, M1]));
   }
   // (2) REMOVED: the ledger gone, the marker kept — the count starts over (the owner's door) but SAID and COUNTED, written at once
   fs.rmSync(LF(dir, 'spend-budget.json'));
@@ -2100,6 +2122,7 @@ console.log('\n§3g B-23c3: a first start is silent; a removed ledger or an olde
     ok('§3g …COUNTED (the snapshot and the marker: reset #1, removed) and the record written at once — a restart reads it whole',
       g.snapshot().ledgerResets === 1 && gateOf(g.snapshot().ledgerLastReset) && g.snapshot().ledgerLastReset.kind === 'removed' && gateOf(fs.existsSync(LF(dir, 'spend-budget.json')))
         && JSON.parse(fs.readFileSync(LF(dir, 'spend-budget.born.json'), 'utf8')).resets === 1, JSON.stringify(g.snapshot().ledgerLastReset));
+    g.flush();   // B-574d: the notice was taken — its debt leaves the marker by the store writer, off the loop
     const inbox2 = [], logs2 = []; mk(guardMod, dir, inbox2, logs2);
     ok('§3g …and the NEXT start is silent (a reset is said once, never at every boot)', resets(inbox2).length === 0 && !said(logs2), JSON.stringify(logs2));
   }
@@ -2154,7 +2177,7 @@ console.log('\n§3g B-23c3: a first start is silent; a removed ledger or an olde
     fs.writeFileSync(LF(d4, 'spend-budget.json'), older);   // repaired from an older backup
     const back = await g.recheckLedger();
     ok('§3g a torn ledger REPAIRED FROM AN OLDER COPY: it reads again, and the older copy is SAID and COUNTED (the release\'s road was silent)',
-      back === true && resets(inbox).length === 1 && gateOf(/older copy/i.test(resets(inbox)[0].text)) && g.snapshot().ledgerLastReset.kind === 'older' && verdictOf(logs.some((l) => /OLDER copy \(write 1 of 2\)/.test(l))), JSON.stringify([back, resets(inbox).map((x) => x.text), logs.slice(-3)]));
+      back === true && resets(inbox).length === 1 && gateOf(/older copy/i.test(resets(inbox)[0].text)) && g.snapshot().ledgerLastReset.kind === 'older' && verdictOf(logs.some((l) => /OLDER copy \(write 3 of 4\)/.test(l))), JSON.stringify([back, resets(inbox).map((x) => x.text), logs.slice(-3)]));
   }
   // (7) A LEDGER WITH NO WRITE NUMBER that LACKS a turn the marker counted (a copy from before the marker, put back): its own words.
   //     B-ef83 (主开发 19:20Z: a reset notice only for a REAL loss): no number alone is no loss — §3h (2) holds the CURRENT one silent
@@ -2179,7 +2202,9 @@ console.log('\n§3g B-23c3: a first start is silent; a removed ledger or an olde
       gateOf(logs.some((l) => /born\.json could not be read \(not JSON\) — it is held/.test(l))) && fs.readFileSync(LF(d6, 'spend-budget.born.json'), 'utf8') === '{"born":'
         && !fs.readdirSync(d6).some((f) => /born\.json\.(unreadable|corrupt)-/.test(f)) && JSON.parse(fs.readFileSync(LF(d6, 'spend-budget.json'), 'utf8')).seq > 1 && resets(inbox).length === 0, JSON.stringify(logs));
     fs.writeFileSync(LF(d6, 'spend-budget.born.json'), JSON.stringify({ born: t3g - 9e6, seq: 1, resets: 4 }));   // repaired
-    g.note({ reason: 'auto-resume', identity: ID, now: t3g + 2000 }); g.flush();
+    g.note({ reason: 'auto-resume', identity: ID, now: t3g + 2000 }); g.flush();   // B-574d: the write's landing asks the marker; it is read again off the loop, then written
+    for (let i = 0; i < 200 && !logs.some((l) => /born\.json reads again/.test(l)); i++) await tick(5);
+    g.flush();
     const M6 = JSON.parse(fs.readFileSync(LF(d6, 'spend-budget.born.json'), 'utf8'));
     ok('§3g …once it reads again its history is adopted (resets 4, its birth) and it is written with this write\'s number', M6.resets === 4 && M6.born === t3g - 9e6 && M6.seq > 1 && verdictOf(logs.some((l) => /born\.json reads again/.test(l))), JSON.stringify(M6));
   }
@@ -2190,7 +2215,7 @@ console.log('\n§3g B-23c3: a first start is silent; a removed ledger or an olde
     fs.rmSync(LF(d7, 'spend-budget.json'));
     const logs = []; const gNo = guardMod.create({ dataDir: d7, serverSetting: () => undefined, getUserTodos: () => null, log: (...a) => logs.push(a.join(' ')) });
     const owed = JSON.parse(fs.readFileSync(LF(d7, 'spend-budget.born.json'), 'utf8')).noticeOwed;
-    const inbox = []; mk(guardMod, d7, inbox, []);   // ← the restart, before any unattended turn
+    const inbox = []; mk(guardMod, d7, inbox, []).flush();   // ← the restart, before any unattended turn (the flush: the debt gone from the marker, by the store writer)
     ok('§3g a reset whose notice the store could not take (no store at boot): OWED in the marker, and the next boot files it',
       gNo.snapshot().ledgerResets === 1 && gateOf(owed) && owed.kind === 'removed' && owed.n === 1 && resets(inbox).length === 1 && resets(inbox)[0].i18n.detail[0].params.n === 1
         && !JSON.parse(fs.readFileSync(LF(d7, 'spend-budget.born.json'), 'utf8')).noticeOwed, JSON.stringify([owed, resets(inbox).length]));
@@ -2198,44 +2223,51 @@ console.log('\n§3g B-23c3: a first start is silent; a removed ledger or an olde
 }
 
 // ── §3g F7 (主开发 r12547 / r12581 / r12584, lane bl-accounts): THE LEDGER's TWO FAILURE FORMS ─────────
-// (a) a FAILED write ARMS THE NEXT ONE (its pace grows while the fault lasts): the count never waits in memory for a spend event that
-// may not come before a kill; (b) the debt of the For-you item a ledger reset owes is cleared only when the item LANDED (the store's
+// (a) a FAILED write is TRIED AGAIN BY ITSELF (its pace grows while the fault lasts): the count never waits in memory for a spend event
+// that may not come before a kill; (b) the debt of the For-you item a ledger reset owes is cleared only when the item LANDED (the store's
 // whenWritten), and only the debt it filed. Each on the guard and on an anchored RED copy holding the line as it was.
+// B-574d (主开发 r15568 (7)): the write is the STORE WRITER's, so the pace is that writer's too — 1 s, doubling, at most 60 s, off the hub's
+// loop — and an event pulls nothing nearer: what may start meanwhile is bounded by the slots the landed ledger booked, never by a pace.
 console.log('\n§3g F7: a failed ledger write arms the next; a reset\'s notice debt clears only at its landing');
 {
   const LF = path.join, ID = { key: 'sub-a', name: 'A' }, sleepF7 = (ms) => new Promise((r) => setTimeout(r, ms));
   const SGF7 = read('src/server/spend-guard.js');
   const redOf = (from, to, why) => { try { return require(MUT.write('src/server/spend-guard.js', anchored(SGF7, from, to, why))); } catch (e) { return { err: e.message }; } };
-  // (a) the ledger write fails (a placed ENOSPC) at a flush; the disk answers again and NO spend event follows: the guard writes it
-  // by itself at its retry (a suite's 20 ms pace), said once by its code; the second failure in a row waits longer (the pace grows)
-  const sceneA = async (Mod, tag) => {
-    const d = tmpdir(`vs-spend-f7a-${tag}-`), logs = [];
-    const g = Mod.create({ dataDir: d, serverSetting: () => undefined, getUserTodos: () => null, log: (...a) => logs.push(a.join(' ')), persistRetryMs: 20 });
-    g.flush();
-    const seqOf = () => { try { return JSON.parse(fs.readFileSync(LF(d, 'spend-budget.json'), 'utf8')).seq; } catch { return null; } };
-    const seq0 = seqOf(), realW = fs.writeFileSync, ledger = LF(d, 'spend-budget.json');
-    let failing = true;
-    fs.writeFileSync = function (p, ...a) { if (failing && typeof p === 'string' && p.startsWith(ledger)) throw Object.assign(new Error(`ENOSPC: placed, open '${p}'`), { code: 'ENOSPC' }); return realW.call(this, p, ...a); };
-    let seqDuring = null;
+  const SWF7 = require(path.join(REPO, 'src/store-writer.js')), J = (x) => JSON.stringify(x), quietF7 = { log() { }, warn() { }, error() { }, info() { } };
+  const redWriter = (rel, from, to, why) => { try { const text = anchored(read(rel), from, to, why); if (rel === 'src/store-writer.js') return require(MUT.write(rel, text)); return require(MUT.write('src/store-writer.js', anchored(read('src/store-writer.js'), `require('./${path.basename(rel)}')`, `require(${J(MUT.write(rel, text))})`, why))); } catch (e) { return { err: e.message }; } };
+  /** a guard whose ledger goes through a writer of its own (no thread: the same write job) over a disk that refuses while `w.failing`, on a
+   *  FAKE CLOCK: the global setTimeout / clearTimeout stand in inside a SYNCHRONOUS window alone (no await inside it: nothing else of the
+   *  suite runs there), each timer kept with the delay it asked and fired by hand, the writer's own time moved by it */
+  const f7World = (Mod, tag, Writer, run) => {
+    const d = tmpdir(`vs-spend-f7${tag}-`), ledger = LF(d, 'spend-budget.json'), w = { failing: false, t: 0, tries: 0 }, P = Object.create(fs), logs = [], live = [], asked = [];
+    P.openSync = (p, f, ...x) => { if (String(f) !== 'r' && String(p).startsWith(ledger)) { w.tries++; if (w.failing) throw Object.assign(new Error(`ENOSPC: placed, open '${p}'`), { code: 'ENOSPC' }); } return fs.openSync(p, f, ...x); };
+    const rs = globalThis.setTimeout, rc = globalThis.clearTimeout;
+    globalThis.setTimeout = (fn, ms) => { const t = { fn, ms, unref() { return t; } }; live.push(t); asked.push(ms); return t; };
+    globalThis.clearTimeout = (t) => { const i = live.indexOf(t); if (i >= 0) live.splice(i, 1); };
     try {
-      g.note({ reason: 'auto-resume', identity: ID, now: Date.now() });
-      g.flush();                 // the write fails: the count is in memory only
-      await sleepF7(30);         // the first retry (20 ms) fails too: the next waits 40 ms
-      seqDuring = seqOf();
-      failing = false;           // the disk answers again — and nothing else happens
-      await sleepF7(120);
-    } finally { fs.writeFileSync = realW; }
-    return { seq0, seqDuring, seq1: seqOf(), failLines: logs.filter((l) => /persist failed: ENOSPC/.test(l)), back: logs.some((l) => /persist written again/.test(l)), pathSaid: logs.some((l) => l.includes(d)) };
+      const writer = Writer.create({ log: quietF7, fs: P, workerPath: 'no-thread-here', now: () => w.t });
+      const g = Mod.create({ dataDir: d, writer, serverSetting: () => undefined, getUserTodos: () => null, log: (...a) => logs.push(a.join(' ')), schedule: () => null, unschedule: () => { }, lockSchedule: () => null, lockUnschedule: () => { } });
+      asked.length = 0; w.tries = 0;
+      return run({ g, w, logs, live, asked, d, ms: () => live.map((t) => t.ms), seqOf: () => { try { return JSON.parse(fs.readFileSync(ledger, 'utf8')).seq; } catch { return null; } },
+        fire: () => { const t = live.shift(); if (t) { w.t += t.ms; t.fn(); } return !!t; },
+        // fired until the disk is asked again (the writer keeps the timer that stands and looks again when it ends) → the time it took
+        again: () => { const n = w.tries, t0 = w.t; for (let k = 0; k < 9 && w.tries === n && live.length; k++) { const t = live.shift(); w.t += t.ms; t.fn(); } return w.tries > n ? w.t - t0 : null; }, spend: () => g.note({ reason: 'auto-resume', identity: ID, now: Date.now() }) });
+    } finally { globalThis.setTimeout = rs; globalThis.clearTimeout = rc; }
   };
-  const a = await sceneA(guardMod, 'cure');
-  ok('§3g F7 (a) a FAILED ledger write ARMS THE NEXT ONE: the disk back and no spend event after it, the count reaches the file by itself — said once by its CODE (never the message: it names the path), and its end said',
-    a.seqDuring === a.seq0 && Number(a.seq1) > Number(a.seq0) && a.failLines.length === 1 && a.back && !a.pathSaid, JSON.stringify(a));
-  const RA = redOf('      if (!timer) arm(wait, true);\n', '', 'F7 (a) the catch arms nothing (as before)');
-  ok('§3g F7 (a) RED CONTROL: the patch hit the guard', !RA.err, RA.err || '');
-  if (!RA.err) {
-    const ar = await sceneA(RA, 'red');
-    ok('§3g F7 (a) RED CONTROL (the catch arms nothing): the count waits in memory — a kill now loses it, and the caps read lower than what ran', ar.seq1 === ar.seq0, JSON.stringify(ar));
-  }
+  // (a) the ledger write fails (a placed ENOSPC) at a flush; the disk answers again and NO spend event follows: it reaches the file by
+  // itself, said once by its code; the second failure in a row waits longer (the pace grows)
+  const sceneA = (Writer, tag) => f7World(guardMod, 'a' + tag, Writer, (f) => {
+    const seq0 = f.seqOf(); f.w.failing = true; f.spend(); f.g.flush();   // the write fails: the count is in memory only
+    const first = f.again(), seqDuring = f.seqOf(), stands = f.ms();       // the first retry, a second later, fails too
+    f.w.failing = false; f.again();                                        // the disk answers again — and nothing else happens
+    return { seq0, seqDuring, first, stands, seq1: f.seqOf(), failLines: f.logs.filter((l) => /persist failed: ENOSPC/.test(l)), back: f.logs.some((l) => /persist written again/.test(l)), pathSaid: f.logs.some((l) => l.includes(f.d)) };
+  });
+  const a = sceneA(SWF7, 'cure');
+  ok('§3g F7 (a) a FAILED ledger write IS TRIED AGAIN: the disk back and no spend event after it, the count reaches the file by itself — said once by its CODE (never the message: it names the path), and its end said',
+    a.seqDuring === a.seq0 && Number(a.seq1) > Number(a.seq0) && a.first === 1000 && J(a.stands) === J([2000]) && a.failLines.length === 1 && a.back && !a.pathSaid, J(a));
+  const RA = redWriter('src/store-writer.js', '    if (!s.dirty) { s.dirty = true; s.dirtySince = since != null ? since : now(); } else if (since != null && since < s.dirtySince) s.dirtySince = since;\n    // the waiters hear it NOW', '    // the waiters hear it NOW', 'F7 (a) a failed write owed no more');
+  ok('§3g F7 (a) RED CONTROL: the patch hit the writer', !RA.err, RA.err || '');
+  if (!RA.err) { const ar = sceneA(RA, 'red'); ok('§3g F7 (a) RED CONTROL (a failed write is owed no more): the count waits in memory — a kill now loses it, and the caps read lower than what ran', ar.seq1 === ar.seq0, J(ar)); }
   // (b) a reset owes its notice; the store takes the item into MEMORY at once but lands it only later: the marker keeps the debt
   // until the landing, and the landing clears only the debt it filed — a second reset in between keeps its own
   const sceneB = async (Mod, tag) => {
@@ -2245,8 +2277,8 @@ console.log('\n§3g F7: a failed ledger write arms the next; a reset\'s notice d
     fs.rmSync(LF(d, 'spend-budget.json'));
     let land = null; const landed = new Promise((r) => { land = r; }), inbox = [];
     const store = { add: (key, item) => { inbox.push({ key, ...item }); return { id: 'ut-' + inbox.length }; }, whenWritten: () => landed };
-    Mod.create({ dataDir: d, serverSetting: () => undefined, getUserTodos: () => store, log: () => { } });
-    const owedOf = () => JSON.parse(fs.readFileSync(LF(d, 'spend-budget.born.json'), 'utf8')).noticeOwed;
+    const g2 = Mod.create({ dataDir: d, serverSetting: () => undefined, getUserTodos: () => store, log: () => { } });
+    const owedOf = () => { g2.flush(); return JSON.parse(fs.readFileSync(LF(d, 'spend-budget.born.json'), 'utf8')).noticeOwed; };   // B-574d: the marker's write is the store writer's — read once it is on disk
     const before = owedOf();
     land(); await sleepF7(5);
     return { filed: inbox.filter((i) => i.itemKey === 'spend-ledger-reset').length, before, after: owedOf() };
@@ -2260,101 +2292,40 @@ console.log('\n§3g F7: a failed ledger write arms the next; a reset\'s notice d
     const br = await sceneB(RB, 'red');
     ok('§3g F7 (b) RED CONTROL (cleared at the add): the marker owes nothing while the item is in memory only — a kill now loses the one notice', br.filed === 1 && !br.before, JSON.stringify(br));
   }
-  // r12682 (F7's tiny follow): A PASSING FAILURE IS NO WORSE THAN THE BASE. (c)–(e) on a FAKE CLOCK: the global setTimeout/clearTimeout
-  // replaced inside a SYNCHRONOUS window (no await inside it: nothing else of the suite runs there), each timer kept with the delay it
-  // asked and fired by hand — the pace shown by a TIME, not only by a landing. A placed ENOSPC refuses the ledger's write while `failing`.
-  const fakeClock = () => {
-    const rs = globalThis.setTimeout, rc = globalThis.clearTimeout, live = [], asked = [];
-    globalThis.setTimeout = (fn, ms) => { const t = { fn, ms, unref() { return t; } }; live.push(t); asked.push(ms); return t; };
-    globalThis.clearTimeout = (t) => { const i = live.indexOf(t); if (i >= 0) live.splice(i, 1); };
-    return { live, asked, ms: () => live.map((t) => t.ms), fire: () => { const t = live.shift(); if (t) t.fn(); return !!t; }, restore: () => { globalThis.setTimeout = rs; globalThis.clearTimeout = rc; } };
-  };
-  const failingGuard = (Mod, tag) => {
-    const d = tmpdir(`vs-spend-f7${tag}-`), ledger = LF(d, 'spend-budget.json'), realW = fs.writeFileSync, w = { failing: false };
-    const g = Mod.create({ dataDir: d, serverSetting: () => undefined, getUserTodos: () => null, log: () => { }, persistRetryMs: 1000 });
-    g.flush();
-    const seqOf = () => { try { return JSON.parse(fs.readFileSync(ledger, 'utf8')).seq; } catch { return null; } };
-    fs.writeFileSync = function (p, ...a) { if (w.failing && typeof p === 'string' && p.startsWith(ledger)) throw Object.assign(new Error(`ENOSPC: placed, open '${p}'`), { code: 'ENOSPC' }); return realW.call(this, p, ...a); };
-    return { g, w, seqOf, spend: () => g.note({ reason: 'auto-resume', identity: ID, now: Date.now() }), restore: () => { fs.writeFileSync = realW; } };
-  };
-  // (c) THE PACE GROWS, by the delay each retry asks: the plain write (500 ms), then 1 s, 2, 4, 8, and the ceiling (10 × the first)
-  const sceneC = (Mod, tag) => {
-    const f = failingGuard(Mod, 'c' + tag), ck = fakeClock();
-    try { f.w.failing = true; f.spend(); for (let k = 0; k < 6; k++) ck.fire(); return { asked: ck.asked.slice() }; } finally { ck.restore(); f.restore(); }
-  };
-  const c = sceneC(guardMod, 'cure');
-  ok('§3g F7 (c) r12682 THE PACE GROWS, shown by a TIME: each failed write asks its retry at twice the last — 1 s, 2, 4, 8 — up to the ceiling (10 × the first), never at the first pace for ever',
-    JSON.stringify(c.asked) === JSON.stringify([500, 1000, 2000, 4000, 8000, 10000, 10000]), JSON.stringify(c));
-  const RC = redOf('      const wait = Math.min(PERSIST_RETRY_MAX_MS, PERSIST_RETRY_MS * 2 ** Math.min(persistRetries, 20)); persistRetries += 1;\n', '      const wait = PERSIST_RETRY_MS; persistRetries += 1;   /* RED r12682: a fixed pace */\n', 'r12682 (c) a fixed pace');
-  ok('§3g F7 (c) RED CONTROL: the patch hit the guard', !RC.err, RC.err || '');
-  if (!RC.err) { const cr = sceneC(RC, 'red'); ok('§3g F7 (c) RED CONTROL (a fixed pace): every retry asks the first pace — the time shows it', JSON.stringify(cr.asked) === JSON.stringify([500, 1000, 1000, 1000, 1000, 1000, 1000]), JSON.stringify(cr)); }
-  // (d) A SPEND EVENT DURING A STANDING RETRY — ONE timer always. After ONE failure it asks its write as the base did (500 ms); from
-  // the SECOND failure in a row the pace holds and an event pulls the retry to at most the FIRST pace (1 s here), never the ceiling
-  const sceneD = (Mod, tag) => {
-    const f = failingGuard(Mod, 'd' + tag), ck = fakeClock(), o = {};
-    try {
-      f.w.failing = true; f.spend(); ck.fire(); o.one = ck.ms();       // the plain write failed: ONE failure, its retry (1 s) stands
-      f.spend(); o.oneEvent = ck.ms();                                  // a spend event: its write as the base did
-      ck.fire(); o.two = ck.ms();                                       // that write failed too: the SECOND in a row — the pace holds (2 s)
-      f.spend(); o.pulled = ck.ms();                                    // an event pulls it to the first pace
-      f.spend(); o.again = ck.ms();                                     // another: still one timer, no nearer than the first pace
-      ck.fire(); o.three = ck.ms();                                     // fails: the grown pace (4 s)
-      f.spend(); o.pulled2 = ck.ms();                                   // pulled again: the first pace, never the ceiling
-      f.w.failing = false; const s0 = f.seqOf(); ck.fire(); o.landed = Number(f.seqOf()) > Number(s0); o.after = ck.ms();
-    } finally { ck.restore(); f.restore(); }
-    return o;
-  };
-  const dd = sceneD(guardMod, 'cure'), J = (x) => JSON.stringify(x);
-  ok('§3g F7 (d) r12682 AFTER ONE FAILED WRITE a spend event asks its write AS THE BASE DID (500 ms), the retry it replaces having been the backstop — ONE timer',
-    J(dd.one) === J([1000]) && J(dd.oneEvent) === J([500]), J(dd));
-  ok('§3g F7 (d) r12682 FROM THE SECOND FAILURE IN A ROW the pace holds (2 s, then 4 s) and a spend event pulls the standing retry to the FIRST pace (1 s), never the ceiling; a second event changes nothing — ONE timer always; the disk back, it lands',
-    J(dd.two) === J([2000]) && J(dd.pulled) === J([1000]) && J(dd.again) === J([1000]) && J(dd.three) === J([4000]) && J(dd.pulled2) === J([1000]) && dd.landed && J(dd.after) === J([]), J(dd));
-  const RD = redOf('    if (!retryAt) return;   // the plain write stands\n', '    return;   /* RED r12682: while a retry stands a spend event asks nothing (as at 08dc33284) */\n', 'r12682 (d) no pull');
+  // (c) THE PACE GROWS, by the delay each try asks: the plain write (500 ms), then 1 s, 2, 4 … and the ceiling (60 s)
+  const sceneC = (Writer, tag) => f7World(guardMod, 'c' + tag, Writer, (f) => { f.w.failing = true; f.spend(); for (let k = 0; k < 8; k++) f.fire(); return { asked: f.asked.slice() }; });
+  const c = sceneC(SWF7, 'cure');
+  ok('§3g F7 (c) r12682 THE PACE GROWS, shown by a TIME: each failed write asks its next try at twice the last — 1 s, 2, 4 … — up to the ceiling (60 s), never at the first pace for ever',
+    J(c.asked) === J([500, 1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000]), J(c));
+  const RC = redWriter('src/store-pace.js', 'RETRY_FLOOR_MS * 2 ** Math.min(6, Math.max(0, failures - 1))', 'RETRY_FLOOR_MS', 'r12682 (c) a fixed pace');
+  ok('§3g F7 (c) RED CONTROL: the patch hit the writer\'s pace', !RC.err, RC.err || '');
+  if (!RC.err) { const cr = sceneC(RC, 'red'); ok('§3g F7 (c) RED CONTROL (a fixed pace): every try asks the first pace — the time shows it', J(cr.asked.slice(1)) === J(Array(8).fill(1000)), J(cr)); }
+  // (d) (g) A SPEND EVENT WHILE A TRY STANDS (r12682 / r12724, changed by name in B-574d): it asks nothing nearer and writes nothing — the
+  // same one timer; what may start meanwhile is bounded by the slots the landed ledger booked (test-spend-ledger-slots §3)
+  const sceneD = (Mod, tag) => f7World(Mod, 'd' + tag, SWF7, (f) => {
+    f.w.failing = true; f.spend(); f.fire(); f.fire();   // two failures in a row: the try stands at 2 s
+    const t0 = f.live[0], tries = f.w.tries, arms = f.asked.length; for (let k = 0; k < 7; k++) f.spend();
+    const o = { stands: f.ms(), same: f.live.length === 1 && f.live[0] === t0, arms: f.asked.length - arms, tries: f.w.tries - tries, free: f.g.snapshot().ledgerSlots.free };
+    f.w.failing = false; const s0 = f.seqOf(); f.fire(); return { ...o, landed: Number(f.seqOf()) > Number(s0) };
+  });
+  const dd = sceneD(guardMod, 'cure');
+  ok('§3g F7 (d) (g) AN EVENT LEAVES THE STANDING TRY ALONE: seven turns told while the disk refuses arm nothing and write nothing — ONE timer, the same; the slots they used are gone; the disk back, it lands',
+    dd.same && dd.arms === 0 && dd.tries === 0 && dd.free === 0 && dd.landed && J(dd.stands) === J([2000]), J(dd));
+  const RD = redOf('    persist(bare || runsLow());   // round 4', '    flush();   // round 4', 'r12724 (g) an event writes whatever is due');
   ok('§3g F7 (d) RED CONTROL: the patch hit the guard', !RD.err, RD.err || '');
-  if (!RD.err) { const dr = sceneD(RD, 'red'); ok('§3g F7 (d) RED CONTROL (an event asks nothing while a retry stands): after ONE failure the count waits for the retry, and in a lasting fault for the grown pace — worse than the base', J(dr.oneEvent) === J([1000]) && J(dr.pulled) === J([2000]), J(dr)); }
-  // (e) THE STOP's FLUSH DURING A STANDING RETRY: it writes at once (the count on disk before the exit) and leaves no retry standing;
-  // where the disk still refuses, the one retry it arms is the grown pace
-  const sceneE = (Mod, tag) => {
-    const f = failingGuard(Mod, 'e' + tag), ck = fakeClock(), o = {};
-    try {
-      f.w.failing = true; f.spend(); ck.fire(); o.standing = ck.ms();
-      f.w.failing = false; const s0 = f.seqOf(); f.g.flush(); o.landed = Number(f.seqOf()) > Number(s0); o.after = ck.ms();
-      f.w.failing = true; f.spend(); ck.fire(); f.g.flush(); o.stillFailing = ck.ms();
-    } finally { ck.restore(); f.restore(); }
-    return o;
-  };
+  if (!RD.err) { const dr = sceneD(RD, 'red'); ok('§3g F7 (d) RED CONTROL (an event writes at once): a disk that refuses is asked again at every turn, on the hub\'s loop', dr.tries >= 7, J(dr)); }
+  // (e) THE FLUSH DURING A STANDING TRY writes AT ONCE and leaves no try standing; where the disk still refuses, ONE try at the grown pace
+  const sceneE = (Mod, tag) => f7World(Mod, 'e' + tag, SWF7, (f) => {
+    const o = {}; f.w.failing = true; f.spend(); f.fire(); o.standing = f.ms();
+    f.w.failing = false; const s0 = f.seqOf(); f.g.flush(); o.landed = Number(f.seqOf()) > Number(s0); o.after = f.ms();
+    f.w.failing = true; f.spend(); f.fire(); f.g.flush(); o.timers = f.live.length; o.next = f.again(); return o;
+  });
   const ee = sceneE(guardMod, 'cure');
-  ok('§3g F7 (e) r12682 THE STOP\'s FLUSH during a standing retry writes AT ONCE (the count on disk before the exit) and leaves no retry standing; where the disk still refuses, ONE retry at the grown pace',
-    J(ee.standing) === J([1000]) && ee.landed && J(ee.after) === J([]) && J(ee.stillFailing) === J([2000]), J(ee));
-  const RE = redOf('  const flush = () => { if (timer) { clearTimeout(timer); timer = null; } retryAt = 0; writeNow(); };', '  const flush = () => { if (retryAt) return; if (timer) { clearTimeout(timer); timer = null; } writeNow(); };   /* RED r12682: the flush waits for a standing retry */', 'r12682 (e) the flush defers to the retry');
+  ok('§3g F7 (e) r12682 A FLUSH during a standing try writes AT ONCE (the count on disk before the exit) and leaves no try standing; where the disk still refuses, ONE try at the grown pace',
+    J(ee.standing) === J([1000]) && ee.landed && J(ee.after) === J([]) && ee.timers === 1 && ee.next === 2000, J(ee));
+  const RE = redOf('    try {\n      writer.flushSync([file], o);\n', '    if (!writeCode) try {\n      writer.flushSync([file], o);\n', 'r12682 (e) the flush defers to the try');
   ok('§3g F7 (e) RED CONTROL: the patch hit the guard', !RE.err, RE.err || '');
-  if (!RE.err) { const er = sceneE(RE, 'red'); ok('§3g F7 (e) RED CONTROL (the stop\'s flush waits for the retry): the count is not on disk at the exit', !er.landed, J(er)); }
-  // (g) r12724 (t1): AN EVENT LEAVES ALONE A RETRY DUE SOONER THAN THE FIRST PACE. The fake clock above replaces the timers but not the
-  // time read, so a guard re-arming at every event would keep (d) green: here the TIME READ is faked too (Date.now, inside the same
-  // synchronous window) and the ARMS are counted. Two failures in a row, an event pulls the retry to the first pace (1 s); 400 ms
-  // pass, so it is due in 600 ms; two more events ARM NOTHING, and the same timer stands. RED: a persist that arms without the compare
-  // (each event re-arms, pushing the try back to a full 1 s)
-  const sceneG = (Mod, tag) => {
-    const f = failingGuard(Mod, 'g' + tag), ck = fakeClock(), realNow = Date.now, base = realNow(), o = {};
-    let passed = 0;
-    Date.now = () => base + passed;
-    try {
-      f.w.failing = true; f.spend(); ck.fire();                // ONE failure: the retry (1 s)
-      f.spend(); ck.fire();                                     // its event's plain write fails: the SECOND in a row — the retry (2 s)
-      f.spend();                                                // pulled to the first pace (1 s)
-      const n0 = ck.asked.length, t0 = ck.live[0];
-      passed += 400;                                            // the retry is due in 600 ms: inside the first pace
-      f.spend(); f.spend();
-      o.arms = ck.asked.length - n0; o.same = ck.live.length === 1 && ck.live[0] === t0; o.live = ck.ms();
-    } finally { Date.now = realNow; ck.restore(); f.restore(); }
-    return o;
-  };
-  const gg = sceneG(guardMod, 'cure');
-  ok('§3g F7 (g) r12724 AN EVENT LEAVES ALONE A RETRY DUE SOONER THAN THE FIRST PACE (the time read faked too): two events with the retry due in 600 ms arm NOTHING — the same timer stands',
-    gg.arms === 0 && gg.same && J(gg.live) === J([1000]), J(gg));
-  const RG = redOf('    else if (left > PERSIST_RETRY_MS) arm(PERSIST_RETRY_MS, true);\n', '    else arm(PERSIST_RETRY_MS, true);   /* RED r12724 (t1): arms without the compare */\n', 'r12724 (g) an event re-arms whatever is due');
-  ok('§3g F7 (g) RED CONTROL: the patch hit the guard', !RG.err, RG.err || '');
-  if (!RG.err) { const gr = sceneG(RG, 'red'); ok('§3g F7 (g) RED CONTROL (an event arms without the compare): each event re-arms — the try due in 600 ms is pushed back to a full second', gr.arms === 2 && !gr.same, J(gr)); }
+  if (!RE.err) { const er = sceneE(RE, 'red'); ok('§3g F7 (e) RED CONTROL (the flush waits for the standing try): the count is not on disk at the exit', !er.landed, J(er)); }
   // (f) A SECOND RESET FILED BEFORE THE FIRST LANDING (the stamp compare). A start that could not read the ledger files the debt an
   // earlier process left (#1, killed before its landing); the ledger then found REMOVED at the recheck is reset #2, filed too. #1's
   // landing clears nothing of #2's debt; #2's own landing clears it
@@ -2376,9 +2347,9 @@ console.log('\n§3g F7: a failed ledger write arms the next; a reset\'s notice d
     fs.rmSync(led, { force: true }); unreadable = false;
     await g2.recheckLedger(); g2.flush();
     const owed2 = owedOf();
-    if (lands[0]) lands[0](); await sleepF7(5);
+    if (lands[0]) lands[0](); await sleepF7(5); g2.flush();
     const afterFirst = owedOf();
-    if (lands[1]) lands[1](); await sleepF7(5);
+    if (lands[1]) lands[1](); await sleepF7(5); g2.flush();
     return { owed1, owed2, afterFirst, afterSecond: owedOf(), filed: inbox.filter((i) => i.itemKey === 'spend-ledger-reset').length, lands: lands.length };
   };
   const ff = await sceneF(guardMod, 'cure');
@@ -2443,7 +2414,7 @@ if (!VS_SPEND_PATHS_REAL) console.log('  · §3h (a)–(d), (f)–(h), (r) and t
     const kept = { ...theirs.budget, instance: one(theirs.budget.instance), identities: { ...theirs.budget.identities, [ID.key]: one(theirs.budget.identities[ID.key]) } };
     fs.writeFileSync(LF(dA, 'spend-budget.json'), JSON.stringify({ ...theirs, seq: (theirs.seq || 1) + 1, budget: kept }));
     await ended(kid);
-    const tookA = gA.lockAgain(t3h + 2000);
+    const tookA = gA.lockAgain(t3h + 2000); gA.flush();   // B-574d: no turn starts before the takeover's first write (it books the slots)
     const vA2 = gA.authorize({ reason: 'auto-resume', identity: ID, now: t3h + 2100 });
     const lockNow = JSON.parse(fs.readFileSync(LF(dA, 'spend-budget.lock'), 'utf8'));
     ok('§3h THE KEEPER ENDED: the lock is taken over (it names this process), the held item resolved, unattended turns allowed again — counted from the keeper\'s record PLUS the one noted meanwhile, never the file twice (3)',
@@ -2500,9 +2471,9 @@ if (!VS_SPEND_PATHS_REAL) console.log('  · §3h (a)–(d), (f)–(h), (r) and t
       const kidG = liveKid();
       fs.writeFileSync(LF(dG, 'spend-budget.lock'), lockOf(kidG.pid, PI.identityOf(kidG.pid)));
       const b4 = fs.readFileSync(LF(dG, 'spend-budget.json'), 'utf8');
-      const gG = mk(red, dG, [], []);
+      const gG = mk(askedCopy(red), dG, [], []);   // B-574d: asked once, as the tree's own guard here — refused its first turn it would be for the ledger's write, not let go for the line this copy undoes
       const vG = gG.authorize({ reason: 'auto-resume', identity: ID, now: t3h + 1000 }); gG.note({ reason: 'auto-resume', identity: ID, now: t3h + 1000 }); gG.flush();
-      ok('§3h CONTROL: that copy allows the turn beside a live keeper and writes over its record (RED: two counts on one file)', vG.ok === true && fs.readFileSync(LF(dG, 'spend-budget.json'), 'utf8') !== b4);
+      ok('§3h CONTROL: that copy allows the turn beside a live keeper and writes over its record (RED: two counts on one file)', vG.ok === true && fs.readFileSync(LF(dG, 'spend-budget.json'), 'utf8') !== b4, JSON.stringify([vG.ok, vG.why]));
     }
     // (h) THE EXIT releases the lock: a real hub-like process that keeps a ledger and exits leaves no lock behind
     const dH = tmpdir('vs-spend-3h-exit-');
@@ -2573,7 +2544,7 @@ if (!VS_SPEND_PATHS_REAL) console.log('  · §3h (a)–(d), (f)–(h), (r) and t
     ok('§3h …the OWNER SEES it (r1648 (d)): ONE For-you item for the episode (its words translated by key) and the usage meter\'s state «unlocked»',
       bm.items0 === 1 && bm.open0 === 1 && gateOf(/counts turns nobody typed without the lock of their record/.test(String(bm.itemKey0))) && !!bm.note0 && bm.note0.state === 'unlocked' && bm.note0.error === 'EACCES', JSON.stringify({ items: bm.items0, open: bm.open0, key: bm.itemKey0, note: bm.note0 }));
     ok('§3h …the folder lets it again: the retry MAKES the lock (this process\'s), said, its heartbeat follows, the episode\'s item CLOSES and the meter has nothing to say', gateOf(bm.made) && bm.un1 === null && gateOf(bm.madeSaid) && gateOf(bm.beat) && gateOf(bm.closed) && bm.note1 === null, JSON.stringify({ made: bm.made, un1: bm.un1, madeSaid: bm.madeSaid, beat: bm.beat, closed: bm.closed, note1: bm.note1 }));
-    const redBoot = copyOf('    } else keepUnmade(lk.error, now0);\n', "    } else log(`[spend] data/spend-budget.lock could not be made (${lk.error}) — this process keeps the ledger without it`);\n", 'B-ef83 smalls: the release\'s boot road (never asked again)'); // stale-pins: kept — the RED plants the release's boot line
+    const redBoot = copyOf('    } else keepUnmade(lk.error, now0, lk.stale);\n', "    } else log(`[spend] data/spend-budget.lock could not be made (${lk.error}) — this process keeps the ledger without it`);\n", 'B-ef83 smalls: the release\'s boot road (never asked again)'); // stale-pins: kept — the RED plants the release's boot line
     ok('§3h CONTROL: the anchored copy (the release\'s boot road) is built', !redBoot.err, redBoot.err || '');
     if (!redBoot.err) { const br = await bootUnmade(redBoot); ok('§3h CONTROL: in that copy the refused lock is never asked again — never made, and the owner is told nothing (RED: a second process could take the lock and keep its own count)', !br.retry && !br.made && br.items0 === 0, JSON.stringify({ retry: br.retry, made: br.made, items: br.items0 })); }
     // (n) THE LOCK REMOVED while this process keeps the ledger, and the folder now refuses a new one (r1648 (b)): the release's
@@ -2597,6 +2568,7 @@ if (!VS_SPEND_PATHS_REAL) console.log('  · §3h (a)–(d), (f)–(h), (r) and t
       // the folder writes again: the held retry takes the lock, the record read again (the file's 1)
       const retryN = tN.find((x) => x.ms === guardMod.LOCK_RETRY_MS);
       if (retryN) retryN.fn();
+      gN.flush();   // B-574d: the takeover's first write books the slots
       const vN2 = gN.authorize({ reason: 'auto-resume', identity: ID, now: t3h + 2000 });
       return { vN, vN2, unwritable: snapN && snapN.ledgerLockUnwritable, unmade: snapN && snapN.ledgerLockUnmade, noteN, healed: !!retryN && gN.snapshot().ledgerHeldBy === null && gN.snapshot().ledgerLockUnwritable === null,
         said: logsN.some((l) => l.includes('spend-budget.lock was removed and cannot be written again (EACCES: the folder refuses it)')), named: logsN.some((l) => /names another VibeSpace process/.test(l)),
@@ -2624,7 +2596,7 @@ if (!VS_SPEND_PATHS_REAL) console.log('  · §3h (a)–(d), (f)–(h), (r) and t
       let kept, vO;
       try { kept = gO.lockAgain(Date.now() + 1000); vO = gO.authorize({ reason: 'auto-resume', identity: ID, now: t3h + 1000 }); } finally { undo(); }
       const unwritable = gO.snapshot().ledgerLockUnwritable, causeO = gO.snapshot().ledgerHeldBy ? gO.snapshot().ledgerHeldBy.cause : null;
-      const healed = gO.lockAgain(Date.now() + 2000);
+      const healed = gO.lockAgain(Date.now() + 2000); gO.flush();   // B-574d: its first write books the slots
       const vO2 = gO.authorize({ reason: 'auto-resume', identity: ID, now: t3h + 2000 });
       return { held0, kept, vO, vO2, unwritable, causeO, healed, said: logsO.some((l) => l.includes('the process that kept data/spend-budget.json is gone, and data/spend-budget.lock cannot be written (EACCES: the folder refuses it)')) };
     };
@@ -2649,7 +2621,7 @@ if (!VS_SPEND_PATHS_REAL) console.log('  · §3h (a)–(d), (f)–(h), (r) and t
       !!lq.held && lq.held.cause === 'another-process' && lq.unmade === null && lq.v.ok === false && lq.v.why === 'ledger-held-elsewhere', JSON.stringify({ held: lq.held, unmade: lq.unmade, why: lq.v.why }));
     const redRoot = copyOf("        const cannot = !e || e.code !== 'EEXIST' ? String((e && e.code) || 'lock failed') : null;\n", "        if (!e || e.code !== 'EEXIST') return { took: false, error: String((e && e.code) || 'lock failed') };\n        const cannot = null;\n", 'B-ef83 smalls: the release\'s early return'); // stale-pins: kept — the RED plants the release's early return
     ok('§3h CONTROL: the anchored copy (the release\'s early return at a write error) is built', !redRoot.err, redRoot.err || '');
-    if (!redRoot.err) { const rq = liveBehindRefused(redRoot); ok('§3h CONTROL: in that copy the process keeps the ledger WITHOUT the lock beside the LIVE keeper and allows the turn (RED: two counts on one budget)', rq.v.ok === true && !!rq.unmade && !rq.held, JSON.stringify({ ok: rq.v.ok, unmade: rq.unmade, held: rq.held })); }
+    if (!redRoot.err) { const rq = liveBehindRefused(redRoot); ok('§3h CONTROL: in that copy the process calls the ledger its own WITHOUT the lock, beside the LIVE keeper it does not name (RED: the false state; B-574d: its turn waits all the same — the writer lands nothing over a lock that names another)', !!rq.unmade && !rq.held && rq.v.ok === false && rq.v.why === 'ledger-unwritten', JSON.stringify({ ok: rq.v.ok, why: rq.v.why, unmade: rq.unmade, held: rq.held })); }
     // (m2) r1801's MUST: AT A REAL BOOT the For-you store comes LATER than the guard — the episode's item is FILED once it answers (the
     // existing 60 s ask), never flagged as filed while nothing took it
     const bootNoStore = (mod) => {
@@ -2834,7 +2806,7 @@ if (!VS_SPEND_PATHS_REAL) console.log('  · §3h (a)–(d), (f)–(h), (r) and t
         gR = mk(mod, dR, [], logsR, { lockSchedule: (fn, ms) => { tR.push({ fn, ms }); return tR.length; } });
         v = gR.authorize({ reason: 'auto-resume', identity: ID, now: t3h }); snap = gR.snapshot(); note = typeof gR.ledgerNotice === 'function' ? gR.ledgerNotice() : null;
       } finally { fs.readFileSync = r0; undoW(); }
-      const healed = gR.lockAgain(Date.now() + 1000);
+      const healed = gR.lockAgain(Date.now() + 1000); gR.flush();   // B-574d: its first write books the slots
       const v2 = gR.authorize({ reason: 'auto-resume', identity: ID, now: t3h + 1000 });
       return { v, v2, cause: snap.ledgerHeldBy ? snap.ledgerHeldBy.cause : null, note, healed, said: logsR.some((l) => l.includes('data/spend-budget.lock is there and cannot be read (EACCES), and the folder refuses a new one')), named: logsR.some((l) => /kept by another VibeSpace process/.test(l)) };
     };
@@ -2854,7 +2826,7 @@ if (!VS_SPEND_PATHS_REAL) console.log('  · §3h (a)–(d), (f)–(h), (r) and t
     { const g0 = mk(guardMod, d1, [], []); g0.note({ reason: 'auto-resume', identity: ID, now: t3h }); g0.flush(); }
     const M0 = fs.readFileSync(LF(d1, 'spend-budget.born.json'), 'utf8');
     fs.rmSync(LF(d1, 'spend-budget.json'));
-    const in1 = []; mk(guardMod, d1, in1, []);
+    const in1 = []; mk(guardMod, d1, in1, []).flush();   // (the flush: B-574d — the notice was taken, its debt leaves the marker by the store writer)
     ok('§3h (1) the real loss first: a removed ledger whose marker counted a turn that still counts — said once (reset #1)', resets(in1).length === 1);
     const L1 = fs.readFileSync(LF(d1, 'spend-budget.json'), 'utf8');
     fs.rmSync(LF(d1, 'spend-budget.json'));   // ← the crash: the reset's marker is on disk, the ledger's write never landed
@@ -2902,12 +2874,13 @@ if (!VS_SPEND_PATHS_REAL) console.log('  · §3h (a)–(d), (f)–(h), (r) and t
     fs.writeFileSync(LF(d3, 'spend-budget.born.json'), '{"born":');   // torn
     { const g0 = mk(guardMod, d3, [], []); g0.note({ reason: 'auto-resume', identity: ID, now: t3h + 1000 }); g0.flush(); }   // a boot with the marker held
     fs.writeFileSync(LF(d3, 'spend-budget.born.json'), JSON.stringify({ born: t3h - 9e6, seq: 99, resets: 0 }));   // repaired by hand: a guess
+    const L3 = fs.readFileSync(LF(d3, 'spend-budget.json'), 'utf8');   // the ledger as that boot meets it (B-574d: a start writes at once, numbered above its marker)
     const in3 = [], lg3 = []; const g3 = mk(guardMod, d3, in3, lg3);
     ok('§3h (3) a MARKER REPAIRED BY HAND (write 2 of a guessed 99, no count recorded): SILENT — the journal says it proves no loss',
       resets(in3).length === 0 && !said(lg3) && verdictOf(lg3.some((l) => /is write \d+ of 99 — its marker records no count to compare: nothing is lost/.test(l))), JSON.stringify(lg3));
     if (!redNum.err) {
       const d3r = tmpdir('vs-spend-3h-repaired-red-');
-      fs.writeFileSync(LF(d3r, 'spend-budget.json'), fs.readFileSync(LF(d3, 'spend-budget.json'), 'utf8'));
+      fs.writeFileSync(LF(d3r, 'spend-budget.json'), L3);
       fs.writeFileSync(LF(d3r, 'spend-budget.born.json'), JSON.stringify({ born: t3h - 9e6, seq: 99, resets: 0 }));
       const in3r = []; mk(redNum, d3r, in3r, []);
       ok('§3h (3) CONTROL: with the release\'s rule the hand-repaired marker files «an older copy» (RED: a false notice)', resets(in3r).length === 1);
@@ -2924,7 +2897,7 @@ if (!VS_SPEND_PATHS_REAL) console.log('  · §3h (a)–(d), (f)–(h), (r) and t
     const dN2 = tmpdir('vs-spend-3h-end2-');
     fs.writeFileSync(LF(dN2, 'spend-budget.born.json'), JSON.stringify({ born: t3h - 9e7, seq: 3, resets: 1, noticeOwed: { kind: 'removed', n: 1, at: t3h - 9e7, until: t3h - 1000 } }));
     fs.writeFileSync(LF(dN2, 'spend-budget.json'), JSON.stringify({ v: 1, seq: 3, budget: { v: 1, identities: {}, instance: [], notices: {}, attended: [] } }));
-    const inN2 = [], lgN2 = []; mk(guardMod, dN2, inN2, lgN2);
+    const inN2 = [], lgN2 = []; mk(guardMod, dN2, inN2, lgN2).flush();
     ok('§3h (END) a notice OWED past its end (the store never took it in time) is not filed — untrue by then — and is cleared from the marker',
       resets(inN2).length === 0 && !JSON.parse(fs.readFileSync(LF(dN2, 'spend-budget.born.json'), 'utf8')).noticeOwed && verdictOf(lgN2.some((l) => /no longer said — the turns it lost no longer count/.test(l))), JSON.stringify(lgN2));
   } finally {
@@ -3357,7 +3330,7 @@ console.log('\n§5b a steered notification opens no turn, so it spends no budget
       guard.note({ reason: 'peer-message', identity: id, hold: v.hold, reservation: 'qw-r3-stop' });
       const returned = guard.release({ reservation: 'qw-r3-stop' });
       let allowed = 0;
-      for (let i = 0; i < 400; i++) { const a = guard.authorize({ reason: 'peer-message', identity: id }); if (!a.ok) break; allowed++; guard.note({ reason: 'peer-message', identity: id, hold: a.hold }); }
+      for (let i = 0; i < 400; i++) { const a = guard.authorize({ reason: 'peer-message', identity: id }); if (!a.ok) break; allowed++; guard.note({ reason: 'peer-message', identity: id, hold: a.hold }); if (guard.snapshot().ledgerSlots.free < 1) guard.flush(); }   // B-574d: the booked slots used up ⇒ the next write lands (this loop gives the writer no turn of its own)
       ok('§5d MUST 1: day cap 1 000, 900 spent, one Stop (a reservation returned) ⇒ EXACTLY 100 allowed after it — a give-back keeps what the largest caps could count and forgives no spent turn', returned === true && allowed === 100 && day(guard) === 1000, JSON.stringify({ returned, allowed, day: day(guard) }));
     }
     {
@@ -3475,30 +3448,31 @@ console.log('\n§5b a steered notification opens no turn, so it spends no budget
       ok(`§5e MUST 2 (d3b, ${variant}): 1 500 spent + one reservation, the day caps lowered to 500 / 800, the reservation returned, the caps raised the same day ⇒ the day still reads 1 500 — allowed after the raise ${2000 - raised} = the unpruned ledger's (nothing forgiven; the release, which never returns the unit, says 499)`,
         atSend === 1501 && ret === true && lowered === 1500 && raised === 1500, JSON.stringify({ atSend, ret, lowered, raised, allowedAfterRaise: 2000 - raised }));
     }
-    // MODERATE 3 — the panel's d4 burst: 30 queued wakes and their 30 carries write NOTHING inside the calls; the guard's own
-    // debounce coalesces them (the release: one write per window)
+    // MODERATE 3 — the panel's d4 burst: 30 queued wakes and their 30 carries write NOTHING inside the calls. B-574d (主开发 r15568): a
+    // wake starts only inside the slots the landed ledger booked, so thirty wakes sent in one go are four batches — one write a batch
+    // (never one a wake), each past the batch held by name until the landing; the carries are the same turns: one write for the thirty
     {
-      const dir = tmpdir('vs-spend-r4-burst-');
-      const g = guardMod.create({ dataDir: dir, serverSetting: (k) => ({ 'spend.unattendedPerIdentityHour': 200 })[k], identityOf: () => ID4, log: () => { } });
-      const fsm = require('fs'); const origRename = fsm.renameSync, origST = global.setTimeout;
-      let writes = 0, armed = 0;
-      fsm.renameSync = function (a, b) { if (String(b).endsWith('spend-budget.json')) writes++; return origRename.apply(this, arguments); };
-      global.setTimeout = function (fn, ms) { if (ms === 500) armed++; return origST.apply(this, arguments); };
-      let inSends = 0, inCarries = 0; const rids = [];
-      try {
-        for (let i = 0; i < 30; i++) { const v = g.authorize({ reason: 'peer-message', identity: ID4 }); const w0 = writes; g.note({ reason: 'peer-message', identity: v.identity, hold: v.hold, reservation: 'qw-b-' + i }); inSends += writes - w0; rids.push('qw-b-' + i); }
-        const armedAfterSends = armed;
-        g.flush();
-        const afterSends = writes;
-        for (const rid of rids) { const w0 = writes; g.note({ reason: 'peer-message', identity: ID4, reservation: rid, carried: true }); inCarries += writes - w0; }
-        const armedAfterCarries = armed - armedAfterSends;
-        g.flush();
-        ok('§5e MODERATE 3 (d4 burst): 30 queued wakes — 0 writes of spend-budget.json inside the send calls, ONE debounce armed (one write, the release\'s count); their 30 carries — 0 writes inside, one debounce; the hour 30',
-          inSends === 0 && armedAfterSends === 1 && afterSends === 1 && inCarries === 0 && armedAfterCarries === 1 && writes === 2 && (g.snapshot().budget.identities['slot-1'] || []).length === 30, JSON.stringify({ inSends, armedAfterSends, afterSends, inCarries, armedAfterCarries, writes }));
-      } finally { fsm.renameSync = origRename; global.setTimeout = origST; }
+      const dir = tmpdir('vs-spend-r4-burst-'), P = Object.create(fs); let writes = 0;
+      P.renameSync = (a, b) => { if (String(b).endsWith('spend-budget.json')) writes++; return fs.renameSync(a, b); };
+      const w = require(path.join(REPO, 'src/store-writer.js')).create({ log: { log() { }, warn() { }, error() { } }, fs: P, workerPath: 'no-thread-here' });
+      const g = guardMod.create({ dataDir: dir, writer: w, serverSetting: (k) => ({ 'spend.unattendedPerIdentityHour': 200 })[k], identityOf: () => ID4, log: () => { } });
+      const start = writes, held = []; let inSends = 0, inCarries = 0; const rids = [];
+      for (let i = 0; i < 30 && held.length < 10;) {
+        const w0 = writes, v = g.authorize({ reason: 'peer-message', identity: ID4 });
+        if (v.ok) { g.note({ reason: 'peer-message', identity: v.identity, hold: v.hold, reservation: 'qw-b-' + i }); rids.push('qw-b-' + i); i++; } else held.push(v.why);
+        inSends += writes - w0;
+        if (!v.ok) for (let k = 0; k < 400 && g.snapshot().ledgerSlots.free < 1; k++) await tick(1);   // (the landing)
+      }
+      g.flush();
+      const afterSends = writes - start;
+      for (const rid of rids) { const w0 = writes; g.note({ reason: 'peer-message', identity: ID4, reservation: rid, carried: true }); inCarries += writes - w0; }
+      g.flush();
+      const batches = Math.ceil(30 / A.LEDGER_SLOTS);
+      ok(`§5e MODERATE 3 (d4 burst): 30 queued wakes — 0 writes of spend-budget.json inside the send calls, ONE write a batch of ${A.LEDGER_SLOTS} booked turns (${batches}, never one a wake), each batch's next held by name until it lands; their 30 carries — 0 writes inside, one write; the hour 30`,
+        inSends === 0 && afterSends === batches && held.length === batches - 1 && gateOf(held.every((x) => x === 'ledger-unwritten')) && inCarries === 0 && writes - start === batches + 1 && (g.snapshot().budget.identities['slot-1'] || []).length === 30, JSON.stringify({ inSends, afterSends, held, inCarries, writes: writes - start }));
       const gsrc = read('src/server/spend-guard.js');
       const noteBody = gsrc.slice(gsrc.indexOf('  function note({'), gsrc.indexOf('  function release({'));
-      ok('§5e …the guard\'s note() never writes in the call: no flush() in its body (round 3\'s two synchronous writes per wake are gone)', noteBody.length > 200 && !/\bflush\(\)/.test(noteBody) && verdictOf(/persist\(\);/.test(noteBody)));
+      ok('§5e …the guard\'s note() never writes in the call: no flush() in its body (round 3\'s two synchronous writes per wake are gone)', noteBody.length > 200 && !/\bflush\(\)/.test(noteBody) && verdictOf(/persist\(bare \|\| runsLow\(\)\);/.test(noteBody)));
     }
     // MODERATE 4 — the panel's M7f both ways, and M7g
     {
@@ -3806,7 +3780,7 @@ console.log('\n§5f B-0a33: a reservation is counted where its turn runs — eve
     for (let i = 0; i < 5; i++) W.g.note({ reason: 'peer-message', identity: ID, reservation: 'orphan-' + i, now: W.clock() });
     const before = W.counts();
     W.q = W.mkQ();   // the ladder loads: nothing on disk holds them
-    const atLoad = W.counts(); W.adv(HOUR + MIN); const later = W.counts(); const v = W.spend();
+    const atLoad = W.counts(); W.adv(HOUR + MIN); const later = W.counts(); W.g.flush(); const v = W.spend();
     ok('§5f at LOAD: five waiting stamps no queued entry holds end as «given up» at once — counted in that hour only (5, then 0), no longer said to wait (promised 5 → 0), and the next unattended turn is allowed (the reader\'s d8 ⑥: refused for a week, «5 of them waiting» when nothing waits)',
       before.promisedHour === 5 && atLoad.hour === 5 && atLoad.promisedHour === 0 && later.hour === 0 && v.ok === true && verdictOf(['orphan-0', 'orphan-4'].every((r) => W.g.reservationState(r) === 'reserved')), J({ before, atLoad, later, ok: v.ok }));
     // a live entry keeps its stamp waiting; a crash lost the entry after a carry (the store's write landed, the guard's did not) ⇒ the next sweep lets it go
@@ -3910,8 +3884,8 @@ console.log('\n§5f B-0a33: a reservation is counted where its turn runs — eve
           snapshot: () => ({ open: held ? [] : standing.slice(), resolved: [] }), isHeldUnread: () => held, whenRead: (fn) => { if (!held) { fn(); return true; } waiters.push(fn); return false; } };
         const W4 = world(4, 200, { ut: ut4, log: (l) => lines4.push(String(l)), mod });
         for (const [key, name] of convs) { const e = W4.send(key.split(':')[1], 'x', { key, name }); W4.q.answer(e.id, { mode: 'queued' }); }
-        W4.adv(MIN); const v = W4.g.authorize({ reason: 'job-notification', identity: ID, now: W4.clock() });
-        const owed = waiters.length;
+        W4.adv(MIN); const w0 = waiters.length, v = W4.g.authorize({ reason: 'job-notification', identity: ID, now: W4.clock() });
+        const owed = waiters.length - w0;   // the refusal's own (the start's close of an earlier run's ledger items waits for the read too)
         standing.push({ id: 'mw1', sessionKey: 'antigravity:cid-1', itemKey: 'messages-waiting:cid-1:1', status: 'open' });   // the READ list holds the waiting item
         held = false;
         const realNow = Date.now; Date.now = () => W4.clock();   // the read on the world's OWN clock (its notice's expiry is the world's; the real clock would pass it one day)
@@ -3922,7 +3896,7 @@ console.log('\n§5f B-0a33: a reservation is counted where its turn runs — eve
       ok('§5f B-44f3 THE SEAM AT FOR YOU\'S READ: a refusal while For you is held owes its notice; at the read the «messages waiting» item standing in the READ list speaks — no spending notice filed, the journal line said (printed)',
         hs.refused === 'hour-cap' && hs.owed === 1 && hs.filed.length === 0 && hs.said.length === 1, J(hs));
       const { anchored } = await import('./scratch.mjs');   // the suite's own copy (imported once above — the cached module)
-      let seamCut = null; try { seamCut = require(MUT.write('src/server/spend-guard.js', anchored(read('src/server/spend-guard.js'), '      if (o.waitKey && waitItemOpen(o.waitKey)) {', '      if (false) {', 'B-44f3: the seam not judged at the read'))); } catch (e) { seamCut = { err: e.message }; }
+      let seamCut = null; try { seamCut = askedCopy(require(MUT.write('src/server/spend-guard.js', anchored(read('src/server/spend-guard.js'), '      if (o.waitKey && waitItemOpen(o.waitKey)) {', '      if (false) {', 'B-44f3: the seam not judged at the read')))); } catch (e) { seamCut = { err: e.message }; }
       const hx = seamCut && !seamCut.err ? heldSeam(seamCut) : seamCut;
       ok('§5f CONTROL (the seam not judged again at the read): the spending notice is filed beside the «messages waiting» item — two owner items for one stuck turn', !!hx && !hx.err && hx.filed.length === 1 && hx.filed[0] === 'antigravity:cid-1', J(hx));
     }
@@ -3979,6 +3953,7 @@ console.log('\n§5f B-0a33: a reservation is counted where its turn runs — eve
 }
 
 console.log('\n§5c the charge is debited to the identity the authorization resolved');
+landAtOnce();   // B-574d: from here on a scene spends its turns in one turn of the loop, most on a clock of their own — the write between two of them is placed at the ask (the hold itself = §3f, §5e and test-spend-ledger-slots)
 {
   // A patched copy of the REAL ladder, as a SIBLING of the original (its
   // relative requires — ../backend-caps.js, ./wrapper-files.js — resolve only
@@ -4864,9 +4839,7 @@ console.log('\n§5d five deliveries dispatched in one pass cannot outrun the cei
   {   // NEGATIVE CONTROL: the real guard with the reservation removed
     const m = mutantModule('src/server/spend-guard.js', [[
       `    if (v.ok && key && takeHold) {
-      const hold = \`h\${++holdSeq}\`;
-      pending = A.reservePending(pending, { id: hold, key, at: now });
-      return { ...v, hold };
+      return { ...v, hold: letGo(key, now) };
     }
 `, '']]);
     ok('§5d NEGATIVE CONTROL: the pre-fix guard (no hold) was really built (an unapplied patch is a green control)',
@@ -4952,8 +4925,8 @@ console.log('\n§5e the two calls that must NOT consume the budget: the probe an
   }
   {   // NEGATIVE CONTROL: the real auto-resume with the probe asking for a hold
     const m = mutantModule('src/server/auto-resume.js', [[
-      'if (!spendOk(id, session, ident, kind, null, { hold: false })) return false;',
-      'if (!spendOk(id, session, ident, kind, null, { hold: true })) return false;']]);
+      'if (!spendOk(id, session, ident, kind, probe, { hold: false })) { waitForLedger(id, probe, asFired); return false; }',
+      'if (!spendOk(id, session, ident, kind, probe, { hold: true })) { waitForLedger(id, probe, asFired); return false; }']]);
     ok('§5e NEGATIVE CONTROL: the probe was really made to reserve in the copy',
       !m.err && m.hits === 1, m.err || '');
     if (!m.err) {
@@ -5777,7 +5750,7 @@ console.log('\n§9 fail closed: an authorizer that throws spends nothing (P8)');
   ok('§10 the 80 % notice carries and prints the top producers of its window', gateOf(w) && gateOf(w.producers) && w.producers['job-notification'] === 6 && verdictOf(/Top producers this hour: job-notification ×6, peer-message ×2\./.test(A.noticeText(w))), w && A.noticeText(w));
   // (e) the guard passes the reason through to the stamp (wiring pin + a real charge)
   const gsrc = read('src/server/spend-guard.js');
-  ok('§10 WIRING PIN: spend-guard.note() hands its `reason` to the stamp', verdictOf(/A\.noteUnattendedSpend\(state, \{ identity, at: now, limits: limits\(\), reason, rid: reservation, carried: !!carried, drain: !!drain, ended: !!ended, behind, press \}\)/.test(gsrc)));   // + the reservation's id (lane queued-is-not-woke round 2) + the press id (the attended bulk press's record)
+  ok('§10 WIRING PIN: spend-guard.note() hands its `reason` to the stamp', verdictOf(/A\.noteUnattendedSpend\(state, \{ identity, at: now, limits: limits\(\), reason, rid: reservation, hid: theirs, carried: !!carried, drain: !!drain, ended: !!ended, behind, press \}\)/.test(gsrc)));   // + the reservation's id (lane queued-is-not-woke round 2) + the press id (the attended bulk press's record)
   {
     const dir = tmpdir('vs-spend-reason-');
     const g = guardMod.create({ dataDir: dir, serverSetting: () => undefined, identityOf: () => ({ key: 'sub-G', name: 'G' }), getUserTodos: () => null, log: () => { } });
@@ -6933,7 +6906,7 @@ console.log('— §16 the pool\'s own setting: a turn nobody typed on a conversa
   const GLINE = "      poolWaits: waitsAsked(reason) && poolWaitsOf(session, identity),   // B-87fd (1), the pool's own setting (r5584 P2): of the member named above, after its reading and sign-in were read — no other file\n";
   if (!GSRC.includes(GLINE)) ok('§16 (c) RED built (the guard\'s line that hands the fact)', false);
   else {
-    const ng = mk(MUT.load('src/server/spend-guard.js', anchored(GSRC, GLINE, '', 'the guard\'s fact (r5525)'), 'r5525-today'), [], NOW_FACT);
+    const ng = mk(askedCopy(MUT.load('src/server/spend-guard.js', anchored(GSRC, GLINE, '', 'the guard\'s fact (r5525)'), 'r5525-today')), [], NOW_FACT);
     const nr = turns.map((reason) => ng.authorize({ reason, session: waits, hold: false }));
     ok(`§16 (c) RED: a guard that does not hand the fact lets every one of them go out on the account that bills (${nr.filter((v) => v.ok).length} of ${nr.length})`, nr.length > 0 && verdictOf(nr.every((v) => v.ok === true)), JSON.stringify(nr.map((v) => v.why)));
   }

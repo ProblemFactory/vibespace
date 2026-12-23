@@ -18,6 +18,7 @@
 // conversation has its own link — the differential reads it as partings OWED does not list.
 // Every account and token is made up; each scene is a temp folder of its own; nothing is spawned.
 import { scratchDir, anchored, landedFile, placedWriter } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
+import { askedCopy } from './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already (a red copy's too: askedCopy)
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -467,6 +468,7 @@ console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member
     return { gated: { ok: gated.ok, why: gated.why }, pressOk: press.ok, skipped: (press.skipped || []).map((x) => x.why), held: (press.holds || []).length }; };
   const now = await run(engX);
   const SGold = M.write('src/server/spend-guard.js', anchored(sgText, "return { ...it, nm, identity: nm ? null : identityFor(it.session || null, it.identity || null) }; });", "return { ...it, nm: it.identity ? null : nm, identity: it.identity ? identityFor(it.session || null, it.identity) : (nm ? null : identityFor(it.session || null, null)) }; });", 'the fact asked only for the unnamed'), 'batch-base');
+  askedCopy(require(SGold));
   const engOld = M.load(ENG_REL, withExports(engText.split("require('./spend-guard.js')").join(`require(${JSON.stringify(SGold)})`)), 'batch-base-eng');
   const red = await run(engOld);
   ck(`(A) r6464 2.: a batch holding an unplaced item that arrives with the removed member's identity, among a named one — gated: refused WHOLE by name (${now.gated.why}: the named one is not continued by this batch); a press batch: that item skipped by name (${now.skipped.join(',')}), the named one goes on (${now.held} hold)`, now.gated.ok === false && now.gated.why === 'no-member' && now.skipped.includes('no-member') && now.held === 1, now);
@@ -482,6 +484,7 @@ console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member
     return { other: other.ok ? 'ok' : other.why, bare: bare.ok ? 'ok' : bare.why, handed: handed.ok ? 'ok' : handed.why }; };
   const now = await run(engX);
   const SGany = M.write('src/server/spend-guard.js', anchored(sgText, "      noMember: (reason === 'pool-restart' || reason === 'pool-restart-press') && identityHint && identityHint.key ? null : noMemberFact(session),", "      noMember: identityHint && identityHint.key ? null : noMemberFact(session),", 'a guard without the reason clause'));
+  askedCopy(require(SGany));
   const engAny = M.load(ENG_REL, withExports(engText.split("require('./spend-guard.js')").join(`require(${JSON.stringify(SGany)})`)), 'any-handed-base');
   const red = await run(engAny);
   ck(`(A) r6721: an unplaced conversation — another reason with a handed member is refused «${now.other}», the pool's restart with none handed «${now.bare}», the pool's restart with its landing member is judged under it (${now.handed})`, now.other === 'no-member' && now.bare === 'no-member' && now.handed !== 'no-member', now);
@@ -1065,7 +1068,7 @@ console.log('THE POOL STAGE (r9161 (2)): the rows against the one answer, scene 
 {
   const POOL_ROWS = [];
   for (const m of parityText.matchAll(/^ {2}\['([^']+)', '([^']+)', '([^']+)', '([a-z]+)', (\d+)\]/gm)) if (m[4] === 'pool') POOL_ROWS.push({ resolver: m[1], file: m[2], fn: m[3], n: Number(m[5]) });
-  ck(`the pool stage's rows are read from test-billing-slot-parity's ROWS (${POOL_ROWS.length})`, POOL_ROWS.length === 85, POOL_ROWS.length);   // + U1c's one (the conversation's strip in a list: poolMemberOfSession from memory)   // the cure (r9268): 80 − the five reads it replace; B-ca30 unit 2: + the press plan's two asks and the warned mark's oned + its three asks of the one answer; + B-ca30 unit 1's two asks; + B-0444's one ask of the pool's default (accounts.cliHomes: the home a NEW conversation of a pool would run under, never a bill — a DEFAULT row; 主开发 r12020 A2)
+  ck(`the pool stage's rows are read from test-billing-slot-parity's ROWS (${POOL_ROWS.length})`, POOL_ROWS.length === 86, POOL_ROWS.length);   // B-574d: + the two asks of a restart held for the spend ledger, at its landing; the cure (r9268): 80 − the five reads it replace; B-ca30 unit 2: + the press plan's two asks and the warned mark's oned + its three asks of the one answer; + B-ca30 unit 1's two asks; + B-0444's one ask of the pool's default (accounts.cliHomes: the home a NEW conversation of a pool would run under, never a bill — a DEFAULT row; 主开发 r12020 A2)
   const accText = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
   const CHOOSER_P = {   // the row picks a target (a member to move to, a default to set, a way back): it reads no conversation's payer
     fallbackBackVerdict: 'the way back from a fallback: its verdict on the member to return to', fallbackBackTarget: 'the way back\'s target', fallbackDefaultTarget: 'the fallback\'s target for the default',
@@ -1082,6 +1085,7 @@ console.log('THE POOL STAGE (r9161 (2)): the rows against the one answer, scene 
     'poolCurrentFor|memberRemoved': 'a removed member\'s links, re-pointed off it',
     'poolCurrentFor|sweepNonMemberLinks': 'a link to a member no longer in the pool, swept',
     'linkMemberOf|requestHeldRestart': 'where a held restart LANDS: the new process reads the link (the held member is the one it leaves)',
+    'linkMemberOf|askRestartsAtLanding': 'B-574d: where a restart held for the spend ledger LANDS once that is written: the link the new process reads (the member it holds, its own row, says whether there is still anything to restart)',
     'linkMemberOf|restartLine': 'the restart\'s line: «to» the link the new process reads (its «from» is the held member)',
     'linkMemberOf|terminalMovePlan': 'B-ca30 unit 2: where the press LANDS when its wait wanted no target — the link the new process reads (the member it stays on is the one answer; the same member is «no target», nothing moved)',
     'poolCurrentFor|notePoolAuthFailure': 'the link a sign-in failure\'s eviction re-points (its own road); the member that failed is the one answer (servedMemberOf, its own row) — the pool stage\'s cure (r9268)',

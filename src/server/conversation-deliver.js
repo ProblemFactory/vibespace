@@ -32,6 +32,7 @@ const belt = require('../agent-output-belt.js'); // lane agent-output-sinks: the
 const stashSummary = require('../stash-summary.js'); const { kindOf: stashKindOf } = stashSummary; // PURE: an entry's kind (a peer's by its sender's name, VibeSpace's own by its path)
 const { owedOutcome, LIVE_FALLS, FALL_WHY, RESEND_HELPS, JUMP_LEVELS } = require('../channel-groups.js');   // lane paced-wake-retry: a fall's cause and its words, from the ONE list
 const { RESERVE_TTL_MS } = require('../spend-authorizer.js'); // the park re-judges a parked delivery's authorization once its hold's TTL has passed (lane notify-retry)
+const { sentUnanswered } = require('../delivery-wake.js');   // B-574d (主开发 r16352): the one condition of «it was sent, and nobody can say whether it was read»
 const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4696): THE ONE DOOR for a verdict's words to a caller that is not a person
 
 const STASH_CAP = 30; // per-conversation; oldest fall off
@@ -1679,16 +1680,34 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function saidLift(marked, why, at = clock.now()) {
     if (!marked.length) return 0;
     // law (h): the senders of a kept owed wake are told the TRUTH at the refusal — not woken yet, held, asked again at the lift — where
-    // today's words told them it fell (the fall's notice road: their own stash, read on their next turn)
-    for (const e of marked) for (const to of (isOwed(e) && Array.isArray(e.senders) ? e.senders : []).filter((x) => x && localSessionFor(x))) {
-      const name = (e.meta && (e.meta.name || e.meta.memberName)) || e.fromName || null;
-      try { stashFor(to, { source: 'agent', kind: 'notification', fromName: FROM_NAME, text: `${name ? `Your wake of ${name}` : 'A wake you asked for'} is not sent yet: the spend gate could not judge just now (${why} — its record of turns nobody typed is held, a restart's seconds or another VibeSpace process). It is asked again once, by itself, when that hold lifts. The message is in the group and reaches them on their next turn (free).`, ts: at, held: { kind: 'spend-cap', why: String(why), lift: true } }); } catch (err) { log(`[deliver] the held notice could not reach ${String(to).slice(0, 8)}: ${err && err.message}`); }
-    }
+    // today's words told them it fell (the fall's notice road: their own stash, read on their next turn). B-574d: for the ledger's own write
+    // only once that write has FAILED or hangs, and once a wake — a wait of milliseconds is over before the sender's next turn reads of it,
+    // and a busy hour asks the same wake again at more than one landing. One that fails AFTER the mark is said then (ledgerStuck)
+    const unwritten = why === 'ledger-unwritten', tells = (e) => { if (!unwritten) return true; if (e.unwrittenTold || !require('./spend-guard.js').ledgerWaitsLong()) return false; e.unwrittenTold = at; return true; };
+    for (const e of marked) if (isOwed(e) && Array.isArray(e.senders) && tells(e)) tellSenders(e, why, at);
     for (const e of marked) emitRetry('held', e.cid, e, { why: String(why), lift: true, attempts: Array.isArray(e.attempts) ? e.attempts.length : 0 });
     log(`[deliver] ${marked[0].cid}: ${marked.map((e) => e.id).join(', ')} not woken yet — the spend gate could not judge (${why}); kept, asked again ONCE when that hold lifts`);
     stashChanged(marked[0].cid);
     scheduleRetry();
+    // B-574d: the refusal may be some loop turns old (an ended conversation's wake is asked inside the resume line) — a lift that passed
+    // before this mark stood is said again
+    require('./spend-guard.js').noteGateWait(why);
     return marked.length;
+  }
+  /** the words of a kept owed wake to the agents that asked for it: their own stash, read on their next turn (free) */
+  function tellSenders(e, why, at) {
+    for (const to of e.senders.filter((x) => x && localSessionFor(x))) {
+      const name = (e.meta && (e.meta.name || e.meta.memberName)) || e.fromName || null;
+      try { stashFor(to, { source: 'agent', kind: 'notification', fromName: FROM_NAME, text: `${name ? `Your wake of ${name}` : 'A wake you asked for'} is not sent yet: the spend gate could not judge just now (${why} — its record of turns nobody typed is ${why === 'ledger-unwritten' ? 'not on disk yet' : 'held, a restart\'s seconds or another VibeSpace process'}). It is asked again once, by itself, when that hold lifts. The message is in the group and reaches them on their next turn (free).`, ts: at, held: { kind: 'spend-cap', why: String(why), lift: true } }); } catch (err) { log(`[deliver] the held notice could not reach ${String(to).slice(0, 8)}: ${err && err.message}`); }
+    }
+  }
+  /** B-574d (主开发 r16329): the ledger's write FAILED, or hangs, after a wake was marked for its landing — the senders nothing was said to
+   *  while it was a matter of milliseconds are told now, each wake once */
+  function ledgerStuck() {
+    if (retryClosed) return;
+    const at = clock.now(); let n = 0;
+    for (const q of Object.values(retry)) for (const e of q) if (e && e.waitsLift && e.waitsLift.why === 'ledger-unwritten' && !e.unwrittenTold && isOwed(e) && Array.isArray(e.senders)) { e.unwrittenTold = at; tellSenders(e, 'ledger-unwritten', at); n++; }
+    if (n) handRetry();
   }
   /** the lift of a hold of the family: every wake owed to THAT hold is due now, ONCE (its own road asks the gate again) */
   function gateLifted({ whys = [], at = clock.now() } = {}) {
@@ -1710,6 +1729,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     return n;
   }
   const offGateFree = require('./spend-guard.js').onGateFree(gateLifted);   // r4410 (g): its off handle, taken at the park's close
+  const offLedgerStuck = require('./spend-guard.js').onLedgerStuck(ledgerStuck);
   const producersOf = (e) => (isEnded(e) ? (Array.isArray(e.producers) ? e.producers : [e.producer]) : isOwed(e) ? [e.producer] : []).filter(Boolean);
   /** → {why, by} (by = the producer that said held) | null */
   function heldWhy(e) {
@@ -1929,7 +1949,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** The attempt's first rung: a conversation that runs again leaves its owed wake (the next turn carries the words); else the
    *  oldest owed entry goes to the line (twins merge into it — ONE wake per conversation), marked in flight while there. */
   function attemptEnded(cid, why = null) {
-    const ends = (retry[cid] || []).filter((x) => isEnded(x) && !x.inflight && !x.ho && !x.waitsReadopt && !aside(x));   // a wake that waits for the re-adoption runs at its settle (readoptSettled); a held one (B-f276 1a) at the lift
+    // B-574d: a wake refused at its hand-over's own door waits for the lift ASIDE, its own session on it: a turn that ends on that session
+    // meanwhile is another hand's all the same (otherHandOf) — the mark leaves now, and the lift finds a conversation that runs again
+    if (why === 'turn-end') { const used = (retry[cid] || []).filter((x) => isEnded(x) && !x.inflight && x.waitsLift && x.resumedAs); if (used.length) { for (const x of used) delete x.resumedAs; log(`[deliver] ${cid}: ${otherHandOf(cid, {}, why)} while that wake waited for the spend gate — the words ride that hand's turns`); handRetry(); } }
+    const ends =(retry[cid] || []).filter((x) => isEnded(x) && !x.inflight && !x.ho && !x.waitsReadopt && !aside(x));   // a wake that waits for the re-adoption runs at its settle (readoptSettled); a held one (B-f276 1a) at the lift
     const waiting = (retry[cid] || []).filter((x) => isEnded(x) && !x.inflight && !x.ho && x.waitsReadopt && !aside(x));   // …unless it runs again first (a person resumed it): then that is its answer too
     if (!ends.length && !waiting.length) return;
     if (hostsHeld() && !localSessionFor(cid) && ownerHostOf(cid)) { for (const e of [...ends, ...waiting]) e.nextAt = clock.now() + 30e3; handRetry(); scheduleRetry(); return; }   // B-95fc U1: a held list ENDS NOTHING (bl-jobs: never «running» with nobody to carry it) — asked again after the read
@@ -1973,6 +1996,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         // B-f276 1a: the line found NOTHING BUT KEPT entries (their reach cannot be judged now): the wake stays owed, set aside, and goes
         // when the stash keeps none (or a new delivery brings words) — never ended «nothing is waiting» over entries that wait
         if (r && r.outcome === 'held') { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); const hh = r.code === 'kept' ? null : heldWhy(e); if (r.code === 'not-started' && producersOf(e).some((p) => notStarted.has(p))) startAsked.add(e.id); /* it waits for that start, in memory */ else setAside(e, r.why || 'every entry waiting for it is kept (its reach cannot be judged now)', clock.now(), r.code === 'kept' ? { kept: true } : hh && hh.by ? { by: hh.by } : hh && hh.stash ? { stash: true } : {}); endedAnswers.delete(e.cid); handRetry();   /* no refusal: the row keeps «{n} notices are waiting for it» — true */ stashChanged(e.cid); scheduleRetry(); return; }
+        // B-574d: …and refused at its hand-over's own door, AFTER its reopen and its posting mark: NOTHING was posted — the mark comes off (a hard
+        // kill during the wait reads an owed wake, never «it may have landed»), and the lift hands the frame, rendered anew, to THAT session
+        if (r && r.outcome === 'refused' && r.code === 'spend' && SA.isHeldWhy(r.spendWhy) && r.sessionId) { delete e.posting; markResumed(e, r); }
         if (r && r.outcome === 'refused' && r.code === 'spend' && SA.isHeldWhy(r.spendWhy)) { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); endedAnswers.set(e.cid, { outcome: 'waits', code: 'spend-held', why: r.why || null, until: null, at: clock.now() }); waitLift([e], r.spendWhy); return; }   // B-ef83 unit 1: kept, asked at the lift
         if (r && r.outcome === 'waits') { e.waitsReadopt = true; endedAnswers.set(e.cid, { outcome: 'waits', code: r.code || 'readopt-pending', why: r.why || null, until: null, at: clock.now() }); if (readoptDone) { delete e.waitsReadopt; e.nextAt = clock.now(); } handRetry(); stashChanged(e.cid); scheduleRetry(); return; }
         endEnded(e, r && r.outcome === 'again' ? { outcome: 'failed', why: r.why } : r);
@@ -2389,7 +2415,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       const back = await stampedFor(cid, shown, now, 'the ladder\'s post stamp');   // R4: on disk before the post; r9100 (a): not landed ⇒ not posted
       if (back) { giveBack({ attempted: false }); putBack(cid, shown, back, 'the ladder\'s post'); return; }
       let r;
-      try { r = await deliverToConversation(cid, frame.text, ladderOpts); }
+      try { r = await deliverToConversation(cid, frame.text, { ...ladderOpts, parkTry: true }); }   // parkTry: a try of the park — a miss gives its unit back whatever became of the frame (`missed` below)
       catch (err) { r = { ok: false, reason: err.message }; }
       for (const e of shown) delete e.inflight;
       if (r && r.ok) {
@@ -2590,11 +2616,16 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const p = attemptRetry(cid, why);
     attempting.set(cid, p);
     retryInFlight.add(p);
-    try { await p; } finally { retryInFlight.delete(p); if (attempting.get(cid) === p) attempting.delete(cid); }
+    try { await p; } finally { retryInFlight.delete(p); if (attempting.get(cid) === p) attempting.delete(cid); if (retryClosed) releaseParkedHolds(); }
   }
+  /** B-574d: AT THE STOP (closeRetries) and at an error the hub still sees (server.js), what waits in the park has not run: its place in the
+   *  ceiling goes back before the spend ledger's own stop, or the next start counts it as left open and counts it again when it runs. A post
+   *  in flight keeps its own (it may run) until it comes back */
+  function releaseParkedHolds() { for (const q of Object.values(retry)) for (const e of Array.isArray(q) ? q : []) if (e && !e.inflight) releaseHoldOf(e); }
   function closeRetries() {
     retryClosed = true;
-    try { offGateFree(); } catch { }   // B-ef83 unit 1's cure (r4410 (g)): a closed park hears no lift
+    try { offGateFree(); offLedgerStuck(); } catch { }   // B-ef83 unit 1's cure (r4410 (g)): a closed park hears no lift
+    releaseParkedHolds();
     // line 494's follow (r2695 (2)): A STOP WHILE HELD — what was parked in memory is not written (the file is kept as it is): said, with its count
     if (retryHeld) { const n = Object.values(retry).reduce((a, q) => a + (Array.isArray(q) ? q.length : 0), 0); if (n) log(`[deliver] the retry park stops HELD (data/msg-retry.json could not be read): ${n} deliver${n === 1 ? 'y' : 'ies'} parked during the hold lived in memory only and ${n === 1 ? 'is' : 'are'} not written — the file is kept as it is`); }
     // U4: THE STOP's WRITE IS ONE WRITE (r5235 should) — what the store writer still owes of the park, flushed on its answer lane now; a
@@ -3310,9 +3341,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // against a cap of 2, sequentially 1). Every exit that neither charged the
     // frame nor handed it to the settle queue must give the hold back, and the
     // ladder has NINE such exits plus two throwing catches: enumerating them is
-    // the fragility this `finally` removes. `money.settled` is set by the two
-    // sites that DID take responsibility for it — `spent()` and the predicted-
-    // free rpc branch.
+    // the fragility this `finally` removes. `money.settled` is set by the
+    // sites that DID take responsibility for it — `spent()`, `missed()` and the
+    // predicted-free rpc branch.
     const money = { settled: !charged };
     try {
       // CHARGED WHERE THE FRAME LEAVES US. For rungs 0/1/2 that is the delivery;
@@ -3356,6 +3387,13 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         } catch { return () => { }; }
       };
       const spent = () => { machineTurn(); lastPostAt.set(cid, clock.now()); if (!charged) return; money.settled = true; if (noteSpend) { try { noteSpend(charged); } catch (e) { log('[deliver] spend accounting failed:', e.message); } } };
+      // B-574d (主开发 r16352): A FRAME THAT WENT AND GOT NO VERDICT KEEPS ITS ONE UNIT — it may have started a turn, and the ceiling counts a turn
+      // that may have run. THE ONE CONDITION that marks it «may have been read» for its sender decides this too (delivery-wake `sentUnanswered`),
+      // so the two never part: a frame refused by an answer, one whose write failed by its own error and one that never connected give the unit
+      // back below. The unit alone: the floor's stamp and the machine's turn are a landed post's. A PARKED miss is not this — the park owns its hold —
+      // and no more is a try the park sends up this ladder (`parkTry`, an owed wake for another machine): it is one of many for one wake, and it keeps
+      // the money every parked try has, nothing counted before one lands
+      const missed = (a) => { if (charged && opts.parkTry !== true && sentUnanswered(a)) { money.settled = true; if (noteSpend) { try { noteSpend(charged); } catch (e) { log('[deliver] spend accounting failed:', (e && (e.code || e.name)) || 'error'); } } } return a; };
       // `kind` rides the card (S3 verify F3): a peer's card is never a VibeSpace notice, whatever its name or first sentence.
       // verify r6 (S2): `recorded` = the exact text the CLI's transcript now holds for this delivery — a first-attach rebuild
       // renders THAT record and skips the held card (normalizers.replayCard), never both; the card's own text may be a summary
@@ -3393,7 +3431,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
                 : ' — the socket is not served: the conversation is not running';
           }
           log(`[deliver] local peer post to ${peer.socketPath} failed: ${r.reason} (${where})${verdict}`);
-          return { ok: false, lane: 'message', reason: r.reason, phase: r.phase || null, busy, ...(r.transient ? {} : { notRunning: true }) };
+          return missed({ ok: false, lane: 'message', reason: r.reason, phase: r.phase || null, busy, ...(r.transient ? {} : { notRunning: true }) });
         }
       } catch (e) { if (undo1) undo1(); return { ok: false, reason: e.message }; }
       // rung 1.5: backend-declared RPC lane (REGISTRY-gated: capsOf(backend)
@@ -3543,7 +3581,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
           // (the park keeps what is owed and holds it until the machine replies), its own word beside it (never an ended conversation)
           const away = !undo2 ? markUnreachable(hid) : null;
           if (away) return { ok: false, lane: 'remote-message', hostId: hid, reason: e.message, notRunning: true, unreachable: true, since: away.since };
-          return { ok: false, lane: 'remote-message', hostId: hid, reason: e.message, ...(unanswered ? { unanswered: true } : {}) };
+          return missed({ ok: false, lane: 'remote-message', hostId: hid, reason: e.message, ...(unanswered ? { unanswered: true } : {}) });
         }
       }
       const live = liveWithoutLane(cid);
@@ -3551,9 +3589,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       return { ok: false, reason: 'no live inbox for this conversation on any reachable machine', notRunning: true };   // typed: the conversation is not running (lane notify-retry — `not-reachable` is reserved for an agent that did not accept)
     } finally {
       // …AND THIS IS THE ONLY PLACE IT IS GIVEN BACK. `money.settled` is raised
-      // by the two sites that took responsibility for the hold — `spent()` (it
-      // became a turn) and the predicted-free rpc branch (the settle queue owns
-      // it now). Everything else — the local peer post that failed, the remote
+      // by the sites that took responsibility for the hold — `spent()` (it
+      // became a turn), `missed()` (it may have become one) and the predicted-free
+      // rpc branch (the settle queue owns it now). Everything else — the local peer post that failed, the remote
       // daemon that could not reach the inbox, the "no live inbox anywhere"
       // stash, and both throwing catches — authorized a turn that never
       // happened, and a hold nobody gives back refuses real turns for its whole
@@ -3603,10 +3641,30 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (findRpcPeer(cid)) return true;
     return !!ownerHostOf(cid); // a remote owner MAY be reachable — optimistic preview, the ladder decides for real
   }
+  /** THE LADDER AS EVERY PRODUCER CALLS IT (B-574d, 主开发 r15568 (1)): a delivery refused ONLY because the spend ledger's own write has not
+   *  landed, and which the park did not keep, waits for that landing — a few milliseconds on a storage that answers — and goes through the
+   *  WHOLE ladder again (its jump, its gate, its rungs judged anew), once a landing, never by a timer. Past the bound, or at once while
+   *  that write FAILS, the refusal is the answer and its caller stashes the words, as at every other hold. The park's own retry
+   *  (the inner function) never waits here: its mark is its road. `atLanding: false` = its caller asks again at the landing BY ITSELF (the
+   *  stash's hand-overs) or waited for it BEFORE it took what it delivers (a connection's wake: spend-guard whenLedgerHasRoom): a claim, a
+   *  posting mark or a frame already rendered is never held through the wait — a hub stopped in it would read «it may have landed» at its
+   *  next start, and a «Clear content…» pressed in it would not reach the frame. The words of a waiting delivery are in memory alone: the
+   *  stop ends the waits first (endLandingWaits) and waits for these as for a post in flight, so each caller reaches its stash before the
+   *  last flush; a hub KILLED in that wait loses them, as it does a post on its way */
+  async function deliverAtLanding(cid, text, { atLanding = true, ...opts } = {}) {
+    const SG = require('./spend-guard.js'), by = Date.now() + SG.LEDGER_WAIT_MS;
+    let r = await deliverToConversation(cid, text, opts);
+    const waits = () => atLanding && r && r.ok === false && r.refused === 'spend' && r.why === 'ledger-unwritten' && !r.parked && !r.fell;
+    if (!waits()) return r;
+    const p = (async () => { while (waits() && await SG.whenLedgerLands(by - Date.now())) r = await deliverToConversation(cid, text, opts); })();
+    retryInFlight.add(p);
+    try { await p; } finally { retryInFlight.delete(p); }
+    return r;
+  }
 
   return {
     retryHeldState: () => (retryHeld ? { ...retryHeld } : null), _retryReading: () => retryReading,   // B-f276's remainder: the park held unread (a copy), its read again in flight
-    deliverToConversation, jumpVerdict, peerReachable, liveForWake, unreachableOf, machineAwayOf, machineNameOf: (hid) => { const h = pairingOf(hid).host; return String((h && (h.name || h.id)) || hid || '').slice(0, 80); }, pairingOf: (hid) => pairingOf(hid).reply, stashFor, stashSlot, slotHolders, drainStash, stashCount, stashPeek, stashHealth, onStash,   // stashPeek: COPIES (the engine's boot reconcile); stashHealth: is the file current (withdraw r5); onStash: the ref'd entries' events (stashed / drained / evicted / unwritten)
+    deliverToConversation: deliverAtLanding, jumpVerdict, peerReachable, liveForWake, unreachableOf, machineAwayOf, machineNameOf: (hid) => { const h = pairingOf(hid).host; return String((h && (h.name || h.id)) || hid || '').slice(0, 80); }, pairingOf: (hid) => pairingOf(hid).reply, stashFor, stashSlot, slotHolders, drainStash, stashCount, stashPeek, stashHealth, onStash,   // stashPeek: COPIES (the engine's boot reconcile); stashHealth: is the file current (withdraw r5); onStash: the ref'd entries' events (stashed / drained / evicted / unwritten)
     takeTold,   // B-574d: what a record of delivery names leaves the list at a start
     droppedOf, takeDroppedAgent, seenDropped,   // r10175 (3): the drops at the cap — the agent's line, the person's count
     noteLoadGone,   // r13238 (2): a Codex load that ENDED without landing (its cause; the session's end on each road) — its frames' entries given back now
@@ -3633,7 +3691,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     parkOwedWake, registerOwedWake, registerWakePacer, owedEntries, wakeBlock, fellOwed, fellOwedPart,
     parkEndedWake, registerEndedWake, readoptSettled, noteLateWake, forgetLateStart, endedEntries, endedAnswerOf, stashCids, retryWaitingCount, markEndedPosting, markEndedResumed,   // piece 7: a wake owed to an ENDED conversation — a rung of the park, handed to the hub's resume line
       // lane paced-wake-retry: a wake the pace refused is owed — parked for the window's end
-    onRetry, onTurnEnd, noteTurnEnd, retryPeek, retryEntries, retryTake, registerRetryJudge, holdRetryProducer, claimRetry, retryCount, RETRY_STEPS_MS, RETRY_MAX_MS, RETRY_MAX_ATTEMPTS, RETRY_FLOOR_MS, RETRY_CAP, closeRetries, settleRetries, retryInFlightCount, armStashHandover, handoverArmed, takeArmedHandover, sincePost,   // R3: the hand-over a turn end runs for what the prompt could not carry   // THE RETRY PARK (lane notify-retry): a transient local miss on a live pid, retried at the turn end + on the backoff, ONE authorization
+    onRetry, onTurnEnd, noteTurnEnd, retryPeek, retryEntries, retryTake, registerRetryJudge, holdRetryProducer, claimRetry, retryCount, RETRY_STEPS_MS, RETRY_MAX_MS, RETRY_MAX_ATTEMPTS, RETRY_FLOOR_MS, RETRY_CAP, closeRetries, releaseParkedHolds, settleRetries, retryInFlightCount, armStashHandover, handoverArmed, takeArmedHandover, sincePost,   // R3: the hand-over a turn end runs for what the prompt could not carry   // THE RETRY PARK (lane notify-retry): a transient local miss on a live pid, retried at the turn end + on the backoff, ONE authorization
     _unsettledCount: (cid) => (unsettled.get(cid) || []).length,
     // exposed for the stash-drain sites: a drained message enters the agent's
     // context invisibly — the drain site emits the same card the live lanes do

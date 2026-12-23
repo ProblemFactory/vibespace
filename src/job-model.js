@@ -1216,6 +1216,7 @@ const NOTIF_TAIL = Object.freeze({
   'spend-lock': 'These were held because VibeSpace could not write the lock of its record of turns nobody typed.',
   'spend-lockread': 'These were held because the lock of the record of turns nobody typed was there and could not be read.',
   'spend-ledger': 'These were held because the record of turns nobody typed could not be read.',
+  'spend-unwritten': 'These were held because the record of turns nobody typed was not saved to disk yet.',   // B-574d
   'wrapper-no-steer': 'These were held because this process predates mid-turn notifications.',
   'off': 'These were held while auto-notify was off.',
   'groups-unread': 'These waited while VibeSpace could not read its Task Groups — judged when the store read again.',
@@ -1231,7 +1232,7 @@ const NOTIF_TAIL_DETAIL = Object.freeze({
 });
 function notifTailSentence(items) {
   const list = Array.isArray(items) ? items : [];
-  const SPEND_WHY = { 'ledger-held-elsewhere': 'spend-held', 'ledger-lock-unwritable': 'spend-lock', 'ledger-lock-unreadable': 'spend-lockread', 'ledger-unreadable': 'spend-ledger' };
+  const SPEND_WHY = { 'ledger-held-elsewhere': 'spend-held', 'ledger-lock-unwritable': 'spend-lock', 'ledger-lock-unreadable': 'spend-lockread', 'ledger-unreadable': 'spend-ledger', 'ledger-unwritten': 'spend-unwritten' };
   const kindOf = (h) => (h && h.kind === 'spend-cap' && SPEND_WHY[h.why]) || (h && h.kind === 'not-reachable' && h.unanswered === true && 'unanswered') || (h && h.kind) || 'not-running';   // nobody knows that the agent «did not accept» a frame that got no answer
   const kinds = [...new Set(list.map((n) => kindOf(n && n.held)))];
   const base = kinds.length === 1 && NOTIF_TAIL[kinds[0]] ? NOTIF_TAIL[kinds[0]] : 'These were held until now (' + kinds.join(', ') + ').';

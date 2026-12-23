@@ -57,9 +57,10 @@ const clip = (s, n = 200) => (s == null ? null : String(s).replace(/[\u0000-\u00
 // this record keeps (the child refuses that many before any act — too-many-children), so it is kept as NONE and said, never cut short
 const SET_MAX = 200;
 const CONV_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-/** B-4373 the move a stop cut: the pool's field as the row keeps it → { restartOn, sid, pid, until, noted, at } | null (a malformed one reads as none) */
+/** B-4373 the move a stop cut: the pool's field as the row keeps it → { restartOn, sid, pid, until, noted, at } and, when the ledger let it go under one, `hold` (B-574d) | null (a malformed one reads as none) */
 const poolOf = (p) => (p && typeof p === 'object' && ACCT_RE.test(String(p.restartOn || '')) ? {
   restartOn: String(p.restartOn), sid: p.sid ? clip(p.sid, 80) : null, pid: p.pid ? clip(p.pid, 80) : null, until: Number(p.until) || null, noted: p.noted === true, at: Number(p.at) || null,
+  ...(p.hold ? { hold: clip(p.hold, 80) } : {}),
 } : null);
 /** r14373: the line a move owes, as the row keeps it → { line, pid, move, fromSid } | null (a malformed one reads as none) */
 const OWED_LINES = new Set(['moved', 'cut-back']);   // the pool's two sentences, by code word (usage-pool-engine.js says which)
@@ -175,7 +176,7 @@ function create({ dataDir, writer, log = console, durable = null, quietMax = QUI
         ...(was && Array.isArray(was.set) ? { set: was.set } : {}),   // r11244 A: what the LAST landing carried stands until this move lands
         ...(setOf(checked, k.slice(k.indexOf(':') + 1)) ? { checked: setOf(checked, k.slice(k.indexOf(':') + 1)) } : {}),   // r11328 1: in the SAME one write
         // B-4373 the move a stop cut (r14145): the POOL's own move only — its field in the SAME one write as the 'moving' row (a person's press writes none)
-        ...(pool && typeof pool === 'object' && ACCT_RE.test(String(pool.restartOn || '')) ? { pool: { restartOn: String(pool.restartOn), sid: pool.sid ? clip(pool.sid, 80) : null, pid: pool.pid ? clip(pool.pid, 80) : null, until: Number(pool.until) || null, noted: false, at } } : {}) };
+        ...(pool && typeof pool === 'object' && ACCT_RE.test(String(pool.restartOn || '')) ? { pool: { restartOn: String(pool.restartOn), sid: pool.sid ? clip(pool.sid, 80) : null, pid: pool.pid ? clip(pool.pid, 80) : null, until: Number(pool.until) || null, noted: false, at, ...(pool.hold ? { hold: clip(pool.hold, 80) } : {}) } } : {}) };
       put(k, row);
       const ok = await onDisk();
       if (!ok) { restore(k, was); return { ok: false, code: 'not_durable', said: 'the record of the move could not be written to disk, so nothing was moved' }; }

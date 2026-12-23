@@ -18,6 +18,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { scratch } from './scratch.mjs';   // a suite's OWN scratch folder (/tmp/vs-<name>-<pid>): two runs on one machine never meet
+import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -727,7 +728,7 @@ const EDIT_NO_EDGE_GUARD = [
   "    if (r0 && r0.edgeSpent && r0.edgeSpent === wall) return { ...v, open: false, why: 'already-refuted', wallOpen: true, fired: false };",
   '    // PRE-FIX: no edge-spent guard — every healthy reading re-enters fireNow'];
 // THE FIRE CALL, verbatim, as the anchor both journal controls rewrite around.
-const EDGE_FIRE_CALL = "    const head = `${a.watch ? 'watched' : 'armed'} window reopened (${why})`;\n    const fired = fireNow(id, head, { via: READING_EDGE, wall, member: member ? String(member) : null });   // `member` (U2): an OFFERED reading lifts the cap's hold only on the account it is a reading of";   // B-9a24 U2: the origin is the module's private token
+const EDGE_FIRE_CALL = "    const head = `${a.watch ? 'watched' : 'armed'} window reopened (${why})`;\n    const fired = fireNow(id, head, { via: READING_EDGE, wall, member: member ? String(member) : null, requeue });   // `member` (U2): an OFFERED reading lifts the cap's hold only on the account it is a reading of";   // B-9a24 U2: the origin is the module's private token
 const EDIT_OPTIMISTIC_LOG = [
   EDGE_FIRE_CALL,
   "    const head = `${a.watch ? 'watched' : 'armed'} window reopened (${why})`;\n    log(`[auto-resume] ${id}: ${head} — continuing now`); // PRE-FIX (round 1): said before the attempt, once per reading\n    const fired = fireNow(id, head, { via: READING_EDGE, wall });"];
@@ -2887,7 +2888,7 @@ console.log('\n16. B-9a24 (主开发 r3434 (8)): a restart whose conversation co
   const k = late(AR_MOD);
   ok('16a. a due arm whose conversation is not live yet is KEPT while the restore has not settled; once it is back the tick continues it (one continue, the arm spent)', gateOf(k.keptBefore) && k.sent.join() === 'w1' && !k.armedAfter, JSON.stringify(k));
   PLANTS.clear();
-  const kx = late(MUTX.load('src/server/auto-resume.js', editAnchor(AR_SRC0, '      if (!session) { let settled = true; try { settled = restoreSettled() !== false; } catch { } if (!settled) continue; armed.delete(id); save(); continue; }   // gone: nothing to continue\n', '      if (!session) {' + MARK('16b') + ' armed.delete(id); save(); continue; }          // gone: nothing to continue\n', 'src/server/auto-resume.js')));   // stale-pins: kept (the red copy plants the release's tick on purpose)
+  const kx = late(MUTX.load('src/server/auto-resume.js', editAnchor(AR_SRC0, '      if (!session) { let settled = true; try { settled = restoreSettled() !== false; } catch { } if (!settled) continue; armed.delete(id); ledgerWaits.delete(id); save(); continue; }   // gone: nothing to continue\n', '      if (!session) {' + MARK('16b') + ' armed.delete(id); save(); continue; }          // gone: nothing to continue\n', 'src/server/auto-resume.js')));   // stale-pins: kept (the red copy plants the release's tick on purpose)
   const kxW = plantRead('16b');
   redIf(kxW > 0, `the copy's release tick dropped a not-live arm ${kxW} time(s)`, '16b. RED CONTROL (the release\'s tick: not live = gone): the first tick deletes the arm before the conversation is back — it is never continued — red', !kx.keptBefore && kx.sent.length === 0, JSON.stringify(kx));
   const ks = (() => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ar-')); const m = new Map([['w9', sess()]]); const a = AR_MOD.create({ dataDir: d, activeSessions: m, serverSetting: AR_ON, sendToSession: () => true, log: () => { } }); a.armIfEnabled('w9', m.get('w9'), Date.now() + 60000, '5h'); m.delete('w9'); a.tick(Date.now() + 60000 + GRACE_MS + 1000); const r = a._armed.has('w9'); a.stop(); return r; })();

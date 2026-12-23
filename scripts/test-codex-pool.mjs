@@ -11,6 +11,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { landedFile } from './scratch.mjs';   // (mutant-copy imports scratch.mjs already: no new side effect)
+import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const { waitEverySave } = require('./lib/accounts-landed.cjs');   // B-574d unit 1 (a): accounts.json is the store writer's — each save waited for (the suite's thread)
@@ -463,6 +464,39 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     ok('R5 …and the switch rung still ran', w.current() === w.B);
     ok('R5 …and the wall card says the ceiling refused it (a refusal with a voice)', w.cards.length === 1 && verdictOf(/Not used automatically: the unattended-spend ceiling refused it \(/.test(w.cards[0].text)), JSON.stringify(w.cards));
   }
+  const patchedEngine = (tag, edits) => {
+    let src = read('src/server/usage-pool-engine.js');
+    for (const [from, to] of edits) { if (!src.includes(from)) return null; src = src.split(from).join(to); }
+    const f = copyPath('src/server/usage-pool-engine.js', `${tag}`);
+    writeCopy(f, src);
+    try { return require(f); } finally { /* MUTCP's scratch dir is removed at exit */ }
+  };
+  // (5b) B-574d: HELD ONLY FOR THE SPEND LEDGER'S OWN WRITE — the ladder stays at the credit's rung until that write lands, a few
+  //      milliseconds away: a switch made meanwhile took the warm conversation to another account and left its credit unused
+  {
+    const { ledgerHold } = await import('./lib/ledger-hold.mjs');
+    const heldWall = async (engineModule, end) => {
+      const w = world({ mode: 'auto', held: true, ...(engineModule ? { engineModule } : {}) }), H = ledgerHold(path.join(w.root, 'ledger-held')), on = () => (w.current() === w.A ? 'A' : 'B');
+      for (const k of ['authorize', 'note', 'release', 'keepHoldsWhile']) w.eng.spendGuard[k] = (...a) => H.guard[k](...a);
+      H.useUp(); quietly(() => { w.wall(); w.wall(); });
+      const held = { verbs: w.verbs(), on: on(), armed: w.arms.length };
+      // the account at the instant the held credit is used, or its card says why not: a pass of the pool's own, a turn of the loop later, decides by the readings again
+      let at = null; const see = () => { if (at === null && (w.verbs() > 0 || w.cards.length > 0)) at = on(); };
+      await quietlyAwait(async () => { end(H); for (let i = 0; i < 64; i++) { await null; see(); } for (let i = 0; i < 12; i++) { await new Promise((r) => setImmediate(r)); see(); } });
+      const out = { held, verbs: w.verbs(), on: at || on(), armed: w.arms.length, cards: w.cards.map((c) => c.text) }; H.end(); return out;
+    };
+    const a = await heldWall(null, (H) => H.land()), f = await heldWall(null, (H) => H.refuse('ENOSPC')), s = await heldWall(null, (H) => H.guard.endLandingWaits());
+    ok('R5b warm + auto, held for the ledger\'s write: no verb and NO switch while it is on its way; its landing uses the ONE credit, no switch before it', a.held.verbs === 0 && a.held.on === 'A' && a.verbs === 1 && a.on === 'A' && a.armed === 0, JSON.stringify(a));
+    ok('R5b …that write FAILS: no credit is used, the card says why, and the ladder goes on at once — the pool moves, the wall is noted', f.held.on === 'A' && f.verbs === 0 && f.on === 'B' && f.armed > 0 && f.cards.length === 1 && verdictOf(/Not used automatically: VibeSpace's record of turns nobody typed is not saved to disk yet\./.test(f.cards[0])), JSON.stringify(f));
+    ok('R5b …the hub is told to stop meanwhile: the wall is noted (its continue is on disk with the stop), no card names a failed write', s.verbs === 0 && s.armed > 0 && s.cards.length === 0, JSON.stringify(s));
+    const early = patchedEngine('creditNotWaited', [["(e && e.code) || (e && e.name) || 'error'));\n      return 'consumed';\n", "(e && e.code) || (e && e.name) || 'error'));\n      return 'skipped';\n"]]), lost = patchedEngine('creditNoLadder', [['        walkLadderAfterCredit(session, { resetsAtSec: R, lane, key });\n      }).catch(', '      }).catch(']]);
+    ok('R5b NEGATIVE CONTROL: the patches hit the product source', !!early && !!lost);
+    if (early && lost) {
+      const x = await heldWall(early, (H) => H.land()), y = await heldWall(lost, (H) => H.refuse('ENOSPC'));
+      ok('R5b NEGATIVE CONTROL: the switch run beside the wait moves the warm conversation, and the landing finds its credit no longer its own', x.held.on === 'B' && x.verbs === 0, JSON.stringify(x));
+      ok('R5b NEGATIVE CONTROL: with no ladder behind the wait the wall is forgotten — no switch beside the card, no continue armed', y.on === 'A' && y.armed === 0, JSON.stringify(y));
+    }
+  }
   // (6) NEGATIVE CONTROL: a patched engine without the warmth fork (the verdict told
   //     every conversation it is cold) spends nothing warm with a pool alternative
   {
@@ -511,13 +545,6 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     const routes = {};
     registerResetCreditRoutes({ get: (p, h) => { routes['GET ' + p] = h; }, post: (p, h) => { routes['POST ' + p] = h; } }, { engine: w.eng });
     return (method, id, body = {}, query = {}) => { const res = { code: 200, body: null, status(c) { this.code = c; return this; }, json(o) { this.body = o; return this; } }; quietly(() => routes[`${method} /api/accounts/:id/reset-credit`]({ params: { id }, body, query, headers: {} }, res)); return res; };
-  };
-  const patchedEngine = (tag, edits) => {
-    let src = read('src/server/usage-pool-engine.js');
-    for (const [from, to] of edits) { if (!src.includes(from)) return null; src = src.split(from).join(to); }
-    const f = copyPath('src/server/usage-pool-engine.js', `${tag}`);
-    writeCopy(f, src);
-    try { return require(f); } finally { /* MUTCP's scratch dir is removed at exit */ }
   };
   // (8) ONE ACCOUNT WALL, TWO WARM CONVERSATIONS: ONE credit, and the pool stays
   {
@@ -583,6 +610,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
       quietly(() => w.wall(w.s1, w.nowS + 9000));      // a NEW event inside the floor: cooldown → the switch rung moves the pool to B
       const t = w.eng._resetCreditTries.get(w.A); if (t) { t.at -= 11 * 60e3; if (t.sentAt) t.sentAt -= 11 * 60e3; } // the floor elapsed (wall-clock seam — it runs from the SEND since lane reset-path)
       w.s1._codexResetTriedAt = (w.s1._codexResetTriedAt || 0) - 11 * 60e3;
+      w.eng.spendGuard.flush();   // B-574d: a cap of 1 books one turn ahead, and wall 1 used it — the next one's write has landed in those eleven minutes
       const l3 = quietly(() => w.wall(w.s1, w.nowS + 12345)); // the SAME wrapper — still A's login (codex cannot hot-switch) — walls again
       return { w, l3 };
     };

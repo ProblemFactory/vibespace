@@ -1048,8 +1048,9 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
 
   /** THE BATCH. `limit` = at most this many, earliest stops first (the dialog sends none); `ids` narrows to the rows the
    *  dialog showed; `pressed` = the press its door minted (write-origin pressOf). Returns the batch record at once (refused /
-   *  nothing to do ⇒ already `done`); the paced continues run after it and fill it in. */
-  function resumeBatch({ limit = null, ids = null, pressed = null, markTry = null } = {}) {   // markTry: the reset mark's try — { sid, member, verdict } (主开发 r8808 (1))
+   *  nothing to do ⇒ already `done`; held for the spend ledger's write ⇒ not yet, and it may be refused later); the paced
+   *  continues run after it and fill it in. */
+  function resumeBatch({ limit = null, ids = null, pressed = null, markTry = null, again = null } = {}) {   // markTry: the reset mark's try — { sid, member, verdict } (主开发 r8808 (1)) · again: this very batch asked again by the spend ledger's landing (below; its own call alone)
     if (batchRunning) return { ok: false, why: 'in-flight', batchId: batchRunning };
     // THE PERSON'S OWN ACT (the owner's ruling 2026-11-18, B): the press starts all N, ATTENDED — none counted against the
     // unattended caps, no stamp; every slot still asked before each continue (paid overage refused by name). A batch no door
@@ -1069,7 +1070,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     if (Array.isArray(ids)) { const want = new Set(ids.map(String)); take = take.filter((e) => want.has(e.id)); }
     const k = limit === null || limit === undefined || limit === '' ? take.length : Math.max(0, Math.floor(Number(limit)) || 0);
     const chosen = take.slice(0, k);
-    const batchId = `rb-${(++batchSeq).toString(36)}-${now.toString(36)}`;
+    const batchId = again ? again.batchId : `rb-${(++batchSeq).toString(36)}-${now.toString(36)}`;
     const rec = { ok: true, batchId, at: now, planned: chosen.length, left: take.length - chosen.length, resumed: [], skipped: plan.skipped.slice(), planSkipped: plan.skipped.length, failed: [], stopped: [], stopAsked: null, refused: null, done: false };
     batches.set(batchId, rec);
     while (batches.size > 8) batches.delete(batches.keys().next().value);
@@ -1083,6 +1084,28 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         ? authorizeSpendBatch(chosen.map((e) => ({ id: e.id, session: activeSessions.get(e.id) || null, identity: e.identity || null })), paid.spendReason)
         : { ok: false, why: 'no-gate', detail: 'the batch spend gate is not wired' };
     } catch (e) { v = { ok: false, why: 'gate-error', detail: (e && e.message) || String(e) }; try { global.__vsEvent?.('spend-gate-error', 'bulk-resume:threw'); } catch { } }
+    // B-574d (主开发 r16628): THIS FIRST ASK, held ONLY for the spend ledger's own write (a hub no turn was asked of yet has booked none ahead; a
+    // person's press never meets this hold): the batch is planned and asked again by that landing, whole, under its own number — its record, not
+    // done yet, is the answer now. Ten seconds at most, or that write failed: refused by name, as below. A Stop ends the wait; no second batch beside it
+    const SG = require('./spend-guard.js'), askBy = again ? again.askBy : now + SG.LEDGER_WAIT_MS;
+    if (v && v.ok === false && v.why === 'ledger-unwritten' && askBy > Date.now()) {
+      batchRunning = batchId;
+      const told = new Promise((r) => { stopWakers.set(batchId, () => r(false)); });
+      Promise.race([SG.whenLedgerLands(askBy - Date.now()), told]).then((landed) => {
+        batchRunning = null; stopWakers.delete(batchId);
+        if (rec.stopAsked) {
+          for (const x of chosen) rec.stopped.push({ id: x.id, name: x.name, kind: x.kind, at: x.at });
+          rec.done = true; if (tryId) tryEnded('stopped'); log(`[auto-resume] bulk resume ${batchId}: stopped — ${chosen.length} not started, none held a place yet`); return;
+        }
+        const r = resumeBatch({ limit, ids, pressed, markTry, again: { batchId, askBy: landed ? askBy : 0 } });
+        if (r && r.ok === false) { rec.refused = { why: r.why, detail: r.error || null, identity: null, retryAfter: 0, n: chosen.length }; rec.done = true; if (tryId) tryEnded(r.why); }   // refused before its plan (a record file not read)
+      }).catch((err) => {   // the call at the landing threw (主开发 r16650): the record that stands under this number ends by name, its own if it stood already
+        const b = batches.get(batchId) || rec;
+        if (!b.done) { b.refused = { why: 'gate-error', detail: null, identity: null, retryAfter: 0, n: b.planned }; b.done = true; batchRunning = null; stopWakers.delete(batchId); tryEnded('lost'); }
+        log(`[auto-resume] bulk resume ${batchId} broke at the spend ledger's landing: ${(err && err.code) || (err && err.name) || 'error'}`);
+      });
+      return batchStatus(batchId);
+    }
     // FORM TWO at the press (an account turned to overage since the plan): the guard hands back its items as SKIPPED — by name
     const preSkip = v && v.ok !== false && Array.isArray(v.skipped) ? v.skipped : [];
     if (v && v.ok !== false && Array.isArray(v.holds) && v.holds.length + preSkip.length === chosen.length && preSkip.length) {
@@ -1196,7 +1219,8 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         // credential that cannot serve, the spend control reached. So before EACH deliver the authorizer is asked AGAIN, on the
         // slot that will bill — the gate may have MOVED the conversation (the pool's switch), or not — exactly as attemptFire
         // asks spendOk after its gate. Synchronously, with nothing between: this item's hold goes back and the SAME authorizer
-        // is asked for a batch of one (same reason, same rules), so no other producer slips in. A refusal skips it BY NAME with
+        // is asked for a batch of one (same reason, same rules), so no other producer slips in (but behind the ledger's own
+        // write, below: whoever is asked first at that landing is let go first — the caps hold either way). A refusal skips it BY NAME with
         // the authorizer's own reason, charges nothing (its hold is already back), and the dialog counts it.
         const moved = !!(ident2 && ident2.key && !(h && h.identity && h.identity.key === ident2.key));
         // the breaker on the slot that will bill, AFTER the gate, moved or not (the read's should: moved is judged against the
@@ -1206,7 +1230,17 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         if (h && releaseSpend) { try { releaseSpend(e.id, null, h.hold); } catch (err) { log('[auto-resume] releasing a batch hold failed: ' + err.message); } }
         holdOf.delete(e.id); open.delete(e.id); h = null;
         let v2 = null;
-        try { v2 = authorizeSpendBatch ? authorizeSpendBatch([{ id: e.id, session, identity: bill }], paid.spendReason) : null; } catch (err) { v2 = null; log(`[auto-resume] ${e.id}: re-asking the spend gate on ${journalWordOf(bill && bill.key)} threw: ${err.message}`); try { global.__vsEvent?.('spend-gate-error', 'bulk-resume:re-ask threw'); } catch { } }
+        // B-574d: held ONLY for the spend ledger's own write (a batch no door pressed: its own holds took every place booked ahead) — asked again, as the first ask is,
+        // by that landing, never skipped for it, the rest of the batch behind it. What the conversation became meanwhile is read again on its record's
+        // yes, below. A person's press never meets this hold
+        for (const SG = require('./spend-guard.js'), by = Date.now() + SG.LEDGER_WAIT_MS; ;) {
+          try { v2 = authorizeSpendBatch ? authorizeSpendBatch([{ id: e.id, session, identity: bill }], paid.spendReason) : null; } catch (err) { v2 = null; log(`[auto-resume] ${e.id}: re-asking the spend gate on ${journalWordOf(bill && bill.key)} threw: ${err.message}`); try { global.__vsEvent?.('spend-gate-error', 'bulk-resume:re-ask threw'); } catch { } }
+          if (!v2 || v2.ok !== false || v2.why !== 'ledger-unwritten') break;
+          let landed = false; session._arFiring = true;   // its firing mark stays up for the wait, as for its gate: no other road continues it beside the batch
+          try { landed = await Promise.race([SG.whenLedgerLands(by - Date.now()), stopped]) === true; } finally { session._arFiring = false; }
+          if (!landed || rec.stopAsked) break;
+        }
+        if (v2 && v2.why === 'ledger-unwritten' && rec.stopAsked) { stopRest(i); break; }   // a Stop ends that wait too: not asked again, nothing charged (its hold is back already)
         if (!v2 || v2.ok === false || !Array.isArray(v2.holds) || v2.holds.length !== 1) {
           if (v2 && v2.ok !== false && Array.isArray(v2.holds) && releaseSpend) for (const hx of v2.holds) { try { releaseSpend(e.id, null, hx && hx.hold); } catch { } }   // a malformed answer's holds go back too
           const why = (v2 && v2.why) || 'refused';
@@ -1436,7 +1470,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     emit(id);
   }
 
-  function forget(id) { flying.delete(id); const had = fires.delete(id); if (armed.delete(id) || had) { save(); } }   // r11646: a record in flight is the conversation's no more
+  function forget(id) { flying.delete(id); ledgerWaits.delete(id); const had = fires.delete(id); if (armed.delete(id) || had) { save(); } }   // r11646: a record in flight is the conversation's no more
 
   // ── THE LOOP BREAKER ──────────────────────────────────────────────────────
   /** The identity a fire would land on: the credential SLOT the session's CLI
@@ -1605,11 +1639,12 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *  Harness-neutral by construction: the caller hands over the harness's OWN
    *  normalized snapshot and PURE `windowOpened` reads it.
    *  Returns the verdict's `why` so the caller can journal it. */
-  function noteQuotaReading(id, snapshot, why = 'quota reading', { member = null, onFiled = null } = {}) {
+  function noteQuotaReading(id, snapshot, why = 'quota reading', { member = null, onFiled = null, requeue = null } = {}) {
     const a = armed.get(id);
     if (!a || a.fired) return { open: false, why: 'not-armed', fired: false };
     const v = windowOpened({ snapshot, armedLane: a.lane || null, armedBucket: a.bucket || null, armedScopedName: a.scopedName || null });
     if (!v.open) return { ...v, fired: false };
+    if (owedToLanding(id)) return { ...v, open: false, why: 'owed-to-landing', wallOpen: true, fired: false };   // B-574d: a continue of this wait is held for the spend ledger's write — its landing asks, never each push of a reading (each ask is a journal line)
     // THE EDGE IS SINGLE-SHOT PER WALL (r2, and the reason is measured). A
     // READING IS A CLAIM, AND THE CLI'S ANSWER OUTRANKS IT: the producer that
     // made this one keeps making it — the incident thread is pushed
@@ -1686,7 +1721,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     // `deliver()` prints it, once, immediately after `noteFired` stamps the
     // shot. One continue, one line, and they are the same event.
     const head = `${a.watch ? 'watched' : 'armed'} window reopened (${why})`;
-    const fired = fireNow(id, head, { via: READING_EDGE, wall, member: member ? String(member) : null });   // `member` (U2): an OFFERED reading lifts the cap's hold only on the account it is a reading of
+    const fired = fireNow(id, head, { via: READING_EDGE, wall, member: member ? String(member) : null, requeue });   // `member` (U2): an OFFERED reading lifts the cap's hold only on the account it is a reading of
     // `fired` is `attemptFire`'s contract — delivered OR a gate in flight — and
     // nothing may journal a spend from it; it is returned for the caller's
     // control flow only.
@@ -1699,7 +1734,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *  (PURE offerSnapshot: the plan windows and the armed cap only). Then the reading edge judges it as every reading: the edge's shot,
    *  its gate hold, the breaker, the gate and the spend authorizer all as for the conversation's own reading. A harness whose wait
    *  names a limit lane (codex) is not offered: its writes measure no lane (r5330 (7)). → the edge's verdict { open, why, fired }. */
-  function noteLanesOffered(id, rows, { member = null, hotPct = null, onFiled = null } = {}) {
+  function noteLanesOffered(id, rows, { member = null, hotPct = null, onFiled = null, requeue = null } = {}) {
     const a = armed.get(id);
     if (!a || a.fired) return { open: false, why: 'not-armed', fired: false };
     if (a.lane) return { open: false, why: 'other-harness', fired: false };
@@ -1709,7 +1744,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     if (lane === MODEL_CAP_PLACEHOLDER.limitId || lane === 'model:overage-included') return { open: false, why: 'cap-not-known', fired: false };
     const o = offerSnapshot({ rows, armBucket: a.bucket || null, armLane: lane, armScopedName: a.scopedName || null, armedAt: Number(a.at) || 0, hotPct });
     if (!o.snapshot) return { open: false, why: o.why, fired: false };
-    return noteQuotaReading(id, o.snapshot, 'a reading of its account, offered', { member, onFiled });
+    return noteQuotaReading(id, o.snapshot, 'a reading of its account, offered', { member, onFiled, requeue });
   }
 
   /** THE SPEND CEILING, asked. Returns true when the turn may be paid for.
@@ -1740,9 +1775,29 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     // gives it back
     if (out && v && v.hold) out.hold = v.hold;
     if (!v || v.ok !== false) return true;
+    if (out) out.refusedFor = v.why || null;
     log(`[auto-resume] ${id}: refused ${kind === 'now' ? 'an immediate' : 'a timed'} continue onto ${journalWordOf(ident && ident.key)} (spend budget: ${v.why})`);
     return false;
   }
+  /** B-574d (主开发 r15568 (1)): A CONTINUE HELD FOR THE SPEND LEDGER'S OWN WRITE IS ASKED AGAIN BY THAT WRITE'S LANDING — never by the tick
+   *  (it passes such an arm over) and never dropped: an immediate continue has no later ask of its own (its moment was a pool's switch, a
+   *  reading). Kept in memory, as it was asked, beside the arm it is for: an arm replaced, spent or dropped meanwhile ends it, and what
+   *  the conversation does then is its own event's. A continue the engine's ONE PACED QUEUE asked (`requeue`, handed with the ask) goes back
+   *  to that queue: judged at its turn as it was — on what is filed, no pool pass, no usage read (r5798) — and paced as it was, never
+   *  with every other at once. While a wait stands a reading is no occasion of its own (noteQuotaReading): its landing asks */
+  const ledgerWaits = new Map();   // id → { a: the arm, kind, why, cause, origin, whyJournal, requeue }
+  function waitForLedger(id, asked, fire) { const a = asked && asked.refusedFor === 'ledger-unwritten' ? armed.get(id) : null; if (a) ledgerWaits.set(id, { a, ...fire }); }
+  const owedToLanding = (id) => { const w = ledgerWaits.get(id); return !!w && w.a === armed.get(id); };
+  function ledgerLanded({ whys = [] } = {}) {
+    if (!ledgerWaits.size || !whys.includes('ledger-unwritten')) return;
+    const held = [...ledgerWaits]; ledgerWaits.clear();
+    for (const [id, f] of held) {
+      const session = activeSessions.get(id), a = armed.get(id);
+      if (!session || !a || a !== f.a || a.fired || !enabledFor(session) || session._isStreaming) continue;
+      try { if (f.requeue) f.requeue(); else attemptFire(id, session, a, f.kind, f.why, f.cause, f.origin, f.whyJournal ? { whyJournal: f.whyJournal } : {}); } catch (e) { log(`[auto-resume] ${id}: the continue asked at the spend ledger's landing threw: ${(e && (e.code || e.name)) || 'error'}`); }
+    }
+  }
+  let offGateFree = require('./spend-guard.js').onGateFree(ledgerLanded);   // its off handle, taken at stop()
 
   /** The pre-fire gate broke. It probes fresh quota, re-runs the pool decision
    *  and re-reads the verdict, so an exception means NONE of that happened —
@@ -1818,7 +1873,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     }
     return true;
   }
-  function attemptFire(id, session, a, kind, why, cause = null, origin = null, { claim = false, pressed = null, on = null, out = null, tick = null, refused = null, whyJournal = null } = {}) {
+  function attemptFire(id, session, a, kind, why, cause = null, origin = null, { claim = false, pressed = null, on = null, out = null, tick = null, refused = null, whyJournal = null, requeue = null } = {}) {
     const now = Date.now();
     // B-9a24 U1: the press's test notes ONE press row (its ask, its charge, its end) — never the single road's counted stamp
     const pressId = pressed ? `rc-${pressed.reqId || 0}-${now.toString(36)}` : null;
@@ -1851,7 +1906,9 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     // work, and the identity the continue actually LANDS on must be checked
     // again once the gate has had its say.
     if (pressed && !pressSpend(id, session, ident, pressPaid, out)) return false;   // B-9a24 U1: the press's test asks the attended door
-    if (!pressed) { if (!spendOk(id, session, ident, kind, null, { hold: false })) return false; }
+    const asFired = { kind, why, cause, origin, whyJournal, requeue };   // what the ledger's landing asks again (waitForLedger)
+    const probe = {};
+    if (!pressed) { if (!spendOk(id, session, ident, kind, probe, { hold: false })) { waitForLedger(id, probe, asFired); return false; } }
     if (pressPaid && notePress) { try { notePress(pressId, 1, pressPaid.spendReason); pressNoted = true; } catch (e) { log('[auto-resume] recording the press failed: ' + e.message); } }
     // 主开发 r9062 (6): a hand-off that stops short of the delivery tells it as the delivery's no — a reset mark's try the gate let go ends at
     // once, «not tried», its spent fact given back (as the batch's skip tells it), never only at its hold's end
@@ -1897,7 +1954,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       // round-2 pin measures the distance from `moved` to `continueNoticeFor`.
       const charge = {};
       if (pressPaid && on && key2 !== on) { log(`[auto-resume] ${id}: the press's test is not sent — it would land on another account than the marked one`); return false; }   // r5474: never spent on another member
-      if (pressPaid ? !pressSpend(id, session, ident2, pressPaid, out) : !spendOk(id, session, ident2, kind, charge, { hold: true })) return declined();
+      if (pressPaid ? !pressSpend(id, session, ident2, pressPaid, out) : !spendOk(id, session, ident2, kind, charge, { hold: true })) { waitForLedger(id, charge, asFired); return declined(); }
       // AUTHORIZED, NOT SPENT (r5): from here on, EVERY exit that does not
       // deliver gives the reservation back. The arm survives each of them, so
       // this session is going to ask again — a hold left booked would keep
@@ -2168,12 +2225,13 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       // B-9a24 (主开发 r3434 (8)): «not live» is «gone» only once the boot's restore has SETTLED — a conversation restored LATE (a
       // remote orphan re-adopted after hosts.json read, a pipe re-opened) whose reset passed while the hub was down is due at the
       // first tick, before it is back: its arm is KEPT (not continuing yet is the safe mistake) and fires once it is live again
-      if (!session) { let settled = true; try { settled = restoreSettled() !== false; } catch { } if (!settled) continue; armed.delete(id); save(); continue; }   // gone: nothing to continue
+      if (!session) { let settled = true; try { settled = restoreSettled() !== false; } catch { } if (!settled) continue; armed.delete(id); ledgerWaits.delete(id); save(); continue; }   // gone: nothing to continue
       // the feature was turned off under a live arm: drop the wait, KEEP the
       // breaker (worked:false) — nothing was produced, and a toggle off/on
       // must not hand the loop a fresh budget any more than a deploy may
       if (!enabledFor(session)) { noteRecovered(id, 'disabled', { worked: false }); continue; }
       if (session._isStreaming) { continue; }                        // it is already working — try next tick
+      if (owedToLanding(id)) continue; ledgerWaits.delete(id);   // B-574d: owed to the spend ledger's landing, never asked by the clock
       if (attemptFire(id, session, a, 'timed', null, null, null, { tick: tickCtx })) fired++;
     }
     return fired;
@@ -2188,13 +2246,13 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *  Since 2026-09-07 this runs the breaker AND the same pre-fire gate as the
    *  tick: the incident's 130 continues all came down this path, each one
    *  bypassing the gate that would have re-verdicted the target. */
-  function fireNow(id, why, { cause = null, via = null, wall = null, member = null, whyJournal = null } = {}) {   // B-ae8c (主开发 r11982): `whyJournal` = the journal's twin of the why (each account by its id), beside its words — the journal prints it, the words only where none is handed
+  function fireNow(id, why, { cause = null, via = null, wall = null, member = null, whyJournal = null, requeue = null } = {}) {   // B-ae8c (主开发 r11982): `whyJournal` = the journal's twin of the why (each account by its id), beside its words — the journal prints it, the words only where none is handed · `requeue` (B-574d): the engine's paced queue asked it (ledgerWaits)
     try {
       const a = armed.get(id);
       if (!a || a.fired) return false;
       const session = activeSessions.get(id);
       if (!session || !enabledFor(session) || session._isStreaming) return false;
-      return attemptFire(id, session, a, 'now', why, cause, via ? { via, wall, member } : null, whyJournal ? { whyJournal: String(whyJournal).slice(0, 300) } : {});   // `member` (B-9a24 U2): the account an offered reading is a reading of
+      return attemptFire(id, session, a, 'now', why, cause, via ? { via, wall, member } : null, { requeue, ...(whyJournal ? { whyJournal: String(whyJournal).slice(0, 300) } : {}) });   // `member` (B-9a24 U2): the account an offered reading is a reading of
     } catch (e) { log('[auto-resume] fireNow failed: ' + e.message); return false; }
   }
 
@@ -2259,16 +2317,17 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
 
   function start() {
     if (timer) return;
+    if (!offGateFree) offGateFree = require('./spend-guard.js').onGateFree(ledgerLanded);
     timer = setInterval(() => { try { tick(); } catch (e) { log('[auto-resume] tick failed: ' + e.message); } }, TICK_MS); tickBase = Date.now();
     if (timer.unref) timer.unref();
   }
-  const stop = () => { if (timer) { clearInterval(timer); timer = null; } hold.stop(); };
+  const stop = () => { if (timer) { clearInterval(timer); timer = null; } if (offGateFree) { offGateFree(); offGateFree = null; } ledgerWaits.clear(); hold.stop(); };
   /** 主开发 r7418 (4): THE TICK THAT FIRES AN ARM DUE AT `after` — a timed continue goes at the first tick on or after its time (TICK_MS
    *  grain), so a near arm stated at that tick says the minute it really goes → ms | null (no tick running) */
   const tickAt = (after) => (timer && tickBase ? tickBase + Math.max(0, Math.ceil((Number(after) - tickBase) / TICK_MS)) * TICK_MS : null);
 
   return {
-    armIfEnabled, noteRecovered, forget, setEnabled, statusFor, enabledFor, firesOutOn, firePendingMs: FIRE_PENDING_MS, fireNow, fireNowOnClaim, armedIds, armStamp, tickAt, breakerSays, sayRefusal, tick, start, stop, CONTINUE_PROMPT, continuePromptFor,
+    armIfEnabled, noteRecovered, forget, setEnabled, statusFor, enabledFor, firesOutOn, firePendingMs: FIRE_PENDING_MS, fireNow, fireNowOnClaim, armedIds, armStamp, owedToLanding, tickAt, breakerSays, sayRefusal, tick, start, stop, CONTINUE_PROMPT, continuePromptFor,
     refreshStatus: (id) => emit(id), // lane cli-self-measure: a check that ended re-says every armed conversation's status (its chip drops «checking»)
     bulkCounts, setEnabledAll, stoppedPlan, resumeBatch, batchStatus, stopBatch, canTry, // canTry: 主开发 r8829 (8), the reset mark's pick // lane auto-resume-bulk: the two bulk acts + the plan the dialog shows first
     noteQuotaReading, // the fresh-window edge: a reading that says the wall is gone continues the session NOW

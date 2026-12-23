@@ -40,6 +40,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { scratch } from './scratch.mjs';
+import { unasked } from './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already (`first: true` in §8: one nobody asked)
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -1405,7 +1406,8 @@ const fireRecorded = async (ar, sid, ms = 5000) => { const t0 = Date.now(); whil
   // 1's code, reproduced from source, in the wiring it actually ships in.
   const src = read('src/server/auto-resume.js');
   const NEEDLE = "    if (r0 && r0.edgeSpent && r0.edgeSpent === wall) return { ...v, open: false, why: 'already-refuted', wallOpen: true, fired: false };";
-  const rewired = src.replace(/require\('\.\.\//g, `require('${path.join(REPO, 'src')}/`);
+  const rewired = src.replace(/require\('\.\.\//g, `require('${path.join(REPO, 'src')}/`)
+    .replace(/require\('\.\//g, `require('${path.join(REPO, 'src/server')}/`);   // same-folder requires too (B-574d: ./spend-guard.js at the start)
   const mutated = editAnchor(rewired, NEEDLE, '    // PRE-FIX: no single-shot guard', "src/server/auto-resume.js");
   // THE SETUP ASSERT MUST SEE THE GUARD REPLACEMENT ITSELF. `mutated !== src`
   // was satisfied by the require-rewrite alone, so when this needle drifted
@@ -1413,7 +1415,7 @@ const fireRecorded = async (ar, sid, ms = 5000) => { const t0 = Date.now(); whil
   // became a copy of the SHIPPED module and only the outcome assert noticed —
   // an unpatched control is not a control, and its own setup line must say so.
   ok('control setup: the guard is one identifiable block and the copy resolves its own requires',
-    mutated !== rewired && !/require\('\.\.\//.test(mutated) && !mutated.includes(NEEDLE));
+    mutated !== rewired && !/require\('\.\.?\//.test(mutated) && !mutated.includes(NEEDLE));
   const mdir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-aredge-')); cleanup.push(mdir);
   const mpath = path.join(mdir, 'auto-resume-preedge.cjs');
   fs.writeFileSync(mpath, mutated);
@@ -1577,17 +1579,17 @@ const fireRecorded = async (ar, sid, ms = 5000) => { const t0 = Date.now(); whil
   const NOW0 = Date.now(), H = 3600e3;
   const PACE = 40;
   let world = 0;
-  const mkWorld = ({ cap = 30, sessions, authorize = null, mod = arMod, sendOk = () => true } = {}) => {
+  const mkWorld = ({ cap = 30, sessions, authorize = null, mod = arMod, sendOk = () => true, first = false, log = () => { } } = {}) => {
     const dir = path.join(scratch('arl-bulk'), String(++world));
     fs.mkdirSync(dir, { recursive: true });
     const settings = { 'spend.unattendedPerIdentityHour': cap };
-    const guard = SG.create({ dataDir: dir, serverSetting: (k) => settings[k], identityOf: (s) => (s && s._slot ? { key: s._slot, name: s._slot } : null), log: () => { } });
+    const guard = (first ? unasked : SG.create)({ dataDir: dir, serverSetting: (k) => settings[k], identityOf: (s) => (s && s._slot ? { key: s._slot, name: s._slot } : null), log: () => { } });
     const active = new Map(Object.entries(sessions));
     const sent = [], cleared = [];
     let batchCalls = 0, batchItems = 0, listChanges = 0;
     const calls = [];   // EVERY ask of the authorizer: which items, how many, for which reason (the press's, then each continue's own)
     const ar = mod.create({
-      dataDir: dir, activeSessions: active, serverSetting: () => undefined, log: () => { },
+      dataDir: dir, activeSessions: active, serverSetting: () => undefined, log,
       resumeVerb: () => ({ form: 'message', deliver: (session, text, d) => d.sendChatInput(session, text) }),
       sendToSession: (id, s, text, carried) => { if (!sendOk(id)) return false; sent.push({ id, text, at: Date.now(), note: carried && carried.note }); s._isStreaming = true; return true; },
       fireIdentity: (id, s) => (s && s._slot ? { key: s._slot, name: s._slot } : null),
@@ -1600,7 +1602,7 @@ const fireRecorded = async (ar, sid, ms = 5000) => { const t0 = Date.now(); whil
       onListChange: () => { listChanges++; },
       bulkPaceMs: PACE,
     });
-    const settle = async (rec) => { for (let i = 0; i < 200 && rec && !rec.done; i++) { await new Promise((r) => setTimeout(r, 15)); rec = ar.batchStatus(rec.batchId); } return rec; };
+    const settle = async (rec, turns = 200) => { for (let i = 0; i < turns && rec && !rec.done; i++) { await new Promise((r) => setTimeout(r, 15)); rec = ar.batchStatus(rec.batchId); } return rec; };
     const stamps = () => { const b = guard.snapshot().budget; return Object.values(b.identities || {}).flat().filter((x) => x && (x.reason === 'bulk-resume' || x.reason === 'auto-resume')).length; };
     const tally = () => (guard.snapshot().budget.attended || []).filter((x) => x && x.reason === 'bulk-resume').length;
     return { ar, guard, active, sent, cleared, settle, stamps, tally, counts: () => ({ batchCalls, batchItems, listChanges, calls }) };
@@ -1654,6 +1656,99 @@ const fireRecorded = async (ar, sid, ms = 5000) => { const t0 = Date.now(); whil
   const r3 = mk3(3);
   rr = await r3.settle(r3.ar.resumeBatch());
   ok('§8 CONTROL (the boundary is exact): at a cap of 3 the same batch is authorized and all 3 land', !rr.refused && rr.resumed.length === 3 && r3.stamps() === 3, JSON.stringify(rr));
+  // B-574d: at a limit of three the batch's own three holds take every place the spend ledger booked ahead, so each continue's own ask waits for the
+  // write that books more: asked again by that landing. RED: a batch that skips it for that write drops its first
+  {
+    const from = "          if (!v2 || v2.ok !== false || v2.why !== 'ledger-unwritten') break;\n", src = read('src/server/auto-resume.js');
+    const f = path.join(scratch('arl-bulk-nowait'), 'auto-resume-nowait.js'); fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, editAnchor(src, from, '          break;\n', 'src/server/auto-resume.js').replace(/require\('\.\.\//g, `require('${path.join(REPO, 'src')}/`).replace(/require\('\.\//g, `require('${path.join(REPO, 'src/server')}/`));
+    const rn = mkWorld({ cap: 3, mod: require(f), sessions: { a1: S('A', quota(3)), a2: S('A', quota(2)), a3: S('A', quota(1)) } });
+    const rq = await rn.settle(rn.ar.resumeBatch());
+    ok('§8 B-574d RED: a batch that does not wait for the spend ledger\'s landing skips its first continue for that write, and nobody asks it again', !rq.refused && rq.resumed.length < 3 && verdictOf(rq.skipped.some((x) => x.id === 'a1' && x.reason === 'ledger-unwritten')), JSON.stringify(rq));
+  }
+  // …and a Stop ends that wait at once: every row said stopped, nothing sent, every hold back. RED: a wait no Stop ends answers only at the landing
+  {
+    const heldAtWait = async (mod, stop = true) => {   // stop false: nobody stops it — the write fails, or the ten seconds run out (either answers false)
+      const land = SG.whenLedgerLands; let waits = 0, end = null, w4 = null;
+      w4 = mkWorld({ mod, sessions: { a1: S('A', quota(3)), a2: S('A', quota(2)), a3: S('A', quota(1)) },
+        authorize: (items) => (items.length > 1 ? w4.guard.authorizeBatch({ reason: 'auto-resume', items: items.map((it) => ({ session: it.session, sessionId: it.id, identity: it.identity })) }) : items[0].id === 'a1' ? { ok: false, why: 'ledger-unwritten' } : w4.guard.authorizeBatch({ reason: 'auto-resume', items: [{ session: items[0].session, sessionId: items[0].id, identity: items[0].identity }] })) });
+      SG.whenLedgerLands = () => { waits++; return new Promise((r) => { end = r; }); };
+      try {
+        let rec = w4.ar.resumeBatch();
+        for (let i = 0; i < 400 && !waits; i++) await new Promise((r) => setTimeout(r, 5));
+        const up = [...w4.active.values()].filter((s) => s._arFiring).length;
+        if (stop) w4.ar.stopBatch(rec.batchId); else end(false);
+        for (let i = 0; i < 20 && !rec.done; i++) { await new Promise((r) => setTimeout(r, 15)); rec = w4.ar.batchStatus(rec.batchId); }
+        const early = rec.done;
+        if (end) end(false);
+        rec = await w4.settle(rec);
+        return { waits, up, early, stopped: (rec.stopped || []).map((x) => x.id).sort().join(), skipped: rec.skipped.length, named: rec.skipped.map((x) => `${x.id} ${x.why} ${x.reason}`).join(), resumed: rec.resumed.length, sent: w4.sent.length, first: w4.sent.some((x) => x.id === 'a1'), counted: w4.stamps(), holds: w4.guard.snapshot().holdsOpen, marks: [...w4.active.values()].filter((s) => s._arFiring).length };
+      } finally { SG.whenLedgerLands = land; }
+    };
+    const g4 = await heldAtWait(arMod);
+    ok('§8 B-574d: a Stop while the batch waits for the spend ledger\'s landing ends the wait at once — its firing mark was up for the wait and is down, all three said stopped, nothing sent, every hold given back',
+      g4.waits === 1 && g4.up === 1 && g4.early === true && g4.stopped === 'a1,a2,a3' && g4.skipped === 0 && g4.resumed === 0 && g4.sent === 0 && g4.holds === 0 && g4.marks === 0, JSON.stringify(g4));
+    const from = 'await Promise.race([SG.whenLedgerLands(by - Date.now()), stopped]) === true;', src = read('src/server/auto-resume.js');
+    const f = path.join(scratch('arl-bulk-nostop'), 'auto-resume-nostop.js'); fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, editAnchor(src, from, 'await SG.whenLedgerLands(by - Date.now());', 'src/server/auto-resume.js').replace(/require\('\.\.\//g, `require('${path.join(REPO, 'src')}/`).replace(/require\('\.\//g, `require('${path.join(REPO, 'src/server')}/`));
+    const b4 = await heldAtWait(require(f));
+    ok('§8 B-574d RED: a wait no Stop ends goes on until the landing answers', b4.waits === 1 && b4.early === false, JSON.stringify(b4));
+    // …THE MONEY'S SIDE: that write FAILS, or the ten seconds run out, and nobody stops the batch — the continue never goes without its landing. RED: it goes
+    const f4 = await heldAtWait(arMod, false);
+    ok('§8 B-574d: the spend ledger\'s write fails, or the ten seconds run out: that continue is not sent, its row names the hold, nothing is counted for it — and the rest of the batch goes on',
+      f4.waits === 1 && f4.first === false && f4.named === 'a1 refused ledger-unwritten' && f4.resumed === 2 && f4.sent === 2 && f4.counted === 2 && f4.stopped === '' && f4.holds === 0 && f4.marks === 0, JSON.stringify(f4));
+    const g = path.join(scratch('arl-bulk-goes'), 'auto-resume-goes.js'); fs.mkdirSync(path.dirname(g), { recursive: true });
+    fs.writeFileSync(g, editAnchor(src, '          if (!landed || rec.stopAsked) break;\n', "          if (!landed) { v2 = { ok: true, holds: [{ sessionId: e.id, identity: bill, hold: null }] }; break; }\n", 'src/server/auto-resume.js').replace(/require\('\.\.\//g, `require('${path.join(REPO, 'src')}/`).replace(/require\('\.\//g, `require('${path.join(REPO, 'src/server')}/`));
+    const x4 = await heldAtWait(require(g), false);
+    ok('§8 B-574d RED: a batch that goes without the landing sends a turn no ledger on disk holds a place for', x4.waits === 1 && x4.first === true && x4.sent === 3, JSON.stringify(x4));
+  }
+  // …THE BATCH'S FIRST ASK (主开发 r16628), on a hub nobody asked for a turn yet (its start booked none ahead): the whole batch waits for the one landing that
+  // books for it, under its own number, no second batch beside it. RED: refused whole for a write a few milliseconds away, and nobody asks it again
+  {
+    const three = () => ({ a1: S('A', quota(3)), a2: S('A', quota(2)), a3: S('A', quota(1)) });
+    const firstAsk = async (mod) => {
+      const w5 = mkWorld({ mod, first: true, sessions: three() }), r0 = w5.ar.resumeBatch(), beside = w5.ar.resumeBatch();
+      const now0 = { done: r0.done, refused: r0.refused && r0.refused.why, sent: w5.sent.length, beside: beside.why || null }, end = await w5.settle(r0, 1000);   // a real write: as long as the product itself waits for one
+      return { now0, same: end.batchId === r0.batchId, refused: end.refused && end.refused.why, resumed: end.resumed.length, sent: w5.sent.length, counted: w5.stamps(), holds: w5.guard.snapshot().holdsOpen };
+    };
+    const n5 = await firstAsk(arMod);
+    ok('§8 B-574d: a batch no door pressed is the first ask of a hub: it waits for the landing that books for it, answers its record meanwhile (not done, not refused), a second batch beside it is refused «in-flight», and all three go under the same number, each counted once',
+      n5.now0.done === false && !n5.now0.refused && n5.now0.sent === 0 && n5.now0.beside === 'in-flight' && n5.same && !n5.refused && n5.resumed === 3 && n5.sent === 3 && n5.counted === 3 && n5.holds === 0, JSON.stringify(n5));
+    const h = path.join(scratch('arl-bulk-first'), 'auto-resume-first.js'); fs.mkdirSync(path.dirname(h), { recursive: true });
+    fs.writeFileSync(h, editAnchor(read('src/server/auto-resume.js'), "    if (v && v.ok === false && v.why === 'ledger-unwritten' && askBy > Date.now()) {\n", '    if (false) {\n', 'src/server/auto-resume.js').replace(/require\('\.\.\//g, `require('${path.join(REPO, 'src')}/`).replace(/require\('\.\//g, `require('${path.join(REPO, 'src/server')}/`));
+    const x5 = await firstAsk(require(h));
+    ok('§8 B-574d RED: a first ask that waits for no landing refuses the whole batch, by that name, and nothing goes', x5.now0.done === true && x5.refused === 'ledger-unwritten' && x5.sent === 0, JSON.stringify(x5));
+    const land = SG.whenLedgerLands, ends = [];   // …and its two other ends: a Stop, a write that fails
+    const firstEnds = async (act, { mod = arMod, markTry = null, turns, ...world } = {}) => {
+      const w6 = mkWorld({ mod, first: true, sessions: three(), ...world }); SG.whenLedgerLands = () => new Promise((r) => { ends.push(r); });
+      try { let rec = w6.ar.resumeBatch({ markTry }); const wait = !rec.done; act(w6, rec); rec = await w6.settle(rec, turns); return { wait, done: rec.done, n: rec.refused && rec.refused.n, stopped: rec.stopped.map((x) => x.id).sort().join(), refused: rec.refused && rec.refused.why, sent: w6.sent.length, asks: w6.counts().batchCalls, again: w6.ar.stoppedPlan().running }; } finally { SG.whenLedgerLands = land; }
+    };
+    const st6 = await firstEnds((w6, rec) => w6.ar.stopBatch(rec.batchId)), no6 = await firstEnds(() => ends.pop()(false));
+    ok('§8 B-574d: a Stop in that wait ends it at once, all three said stopped, nothing asked again; a write that fails refuses the batch by name — and either way no batch is left running',
+      st6.wait && st6.stopped === 'a1,a2,a3' && !st6.refused && st6.sent === 0 && st6.asks === 1 && !st6.again && no6.wait && no6.stopped === '' && no6.refused === 'ledger-unwritten' && no6.sent === 0 && no6.asks === 2 && !no6.again, JSON.stringify({ st6, no6 }));
+    const patched = (name, from, to) => {
+      const p = path.join(scratch(name), 'auto-resume-patched.js'); fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, editAnchor(read('src/server/auto-resume.js'), from, to, 'src/server/auto-resume.js').replace(/require\('\.\.\//g, `require('${path.join(REPO, 'src')}/`).replace(/require\('\.\//g, `require('${path.join(REPO, 'src/server')}/`)); return require(p);
+    };
+    const stR = await firstEnds((w6, rec) => w6.ar.stopBatch(rec.batchId), { mod: patched('arl-first-nostop', '        if (rec.stopAsked) {\n          for (const x of chosen)', '        if (false) {\n          for (const x of chosen)') });
+    ok('§8 B-574d RED: a landing that never looks at the Stop asks again for a batch the person stopped, and says none of its rows stopped', stR.wait && stR.asks > 1 && stR.stopped === '', JSON.stringify(stR));
+    const noR = await firstEnds(() => ends.pop()(false), { mod: patched('arl-first-again', 'askBy: landed ? askBy : 0 }', 'askBy }'), turns: 10 });
+    ok('§8 B-574d RED: a write that failed, its time handed on whole, is waited for a second time: the batch is neither refused nor done', noR.wait && !noR.done && !noR.refused && noR.asks === 2 && !!noR.again, JSON.stringify(noR));
+    // …and the call at the landing THROWS (主开发 r16650): before its plan (the record of the first ask stands), and behind its own record. Either way the record under
+    // that number ends refused by name, the reset mark's try is told, and no batch is left running. RED: the old record alone is marked done, with no reason
+    const throws = async (mod) => {
+      const told = [], tryOf = (list) => ({ sid: 'a1', verdict: () => null, ended: (why) => list.push(why) }), toldLate = [], once = (w6) => { Object.defineProperty(w6.active.get('a1'), 'isTmuxView', { configurable: true, get() { delete this.isTmuxView; throw new TypeError('planted'); } }); ends.pop()(true); };
+      const behind = (more) => { let asks = 0; return firstEnds(() => ends.pop()(true), { mod, turns: 20, log: (line) => { if (/authorized as one batch/.test(line)) throw new TypeError('planted'); }, ...more, authorize: (items) => (asks++ ? { ok: true, holds: items.map((it) => ({ sessionId: it.id, identity: it.identity, hold: null })) } : { ok: false, why: 'ledger-unwritten' }) }); };
+      const early = await firstEnds(once, { mod, turns: 20, markTry: tryOf(told) });
+      const late = await behind({ markTry: tryOf(toldLate) }), whole = await behind({});
+      return { early, told: told.join(), late, toldLate: toldLate.join(), whole };
+    };
+    const t6 = await throws(arMod);
+    ok('§8 B-574d: the call at the landing throws, before its plan or behind its own record: that batch ends refused «gate-error» with its count, the try is told «lost» once, nothing is sent, no batch is left running',
+      t6.early.wait && t6.early.done && t6.early.refused === 'gate-error' && t6.early.n === 1 && t6.told === 'lost' && t6.early.sent === 0 && !t6.early.again && t6.late.wait && t6.late.done && t6.late.refused === 'gate-error' && t6.late.n === 1 && t6.toldLate === 'lost' && t6.late.sent === 0 && !t6.late.again && t6.whole.done && t6.whole.refused === 'gate-error' && t6.whole.n === 3 && t6.whole.sent === 0 && !t6.whole.again, JSON.stringify(t6));
+    const tR = await throws(patched('arl-first-throws', "        if (!b.done) { b.refused = { why: 'gate-error', detail: null, identity: null, retryAfter: 0, n: b.planned }; b.done = true; batchRunning = null; stopWakers.delete(batchId); tryEnded('lost'); }\n", '        rec.done = true;\n'));
+    ok('§8 B-574d RED: a catch that marks the first ask\'s record alone says «done» with no reason, tells the try nothing, and leaves the second record open for good', tR.early.done && !tR.early.refused && tR.told === '' && tR.toldLate === '' && !tR.late.done && !!tR.late.again, JSON.stringify(tR));
+  }
   // …and the hour already holds what this batch spent: a single unattended turn on A is now refused
   ok('§8 the batch COUNTS: after it, slot A\'s cap of 3 is spent — a single auto-resume authorization is refused', r3.guard.authorize({ reason: 'auto-resume', identity: { key: 'A', name: 'A' } }).why === 'hour-cap');
 
@@ -1698,7 +1793,8 @@ const fireRecorded = async (ar, sid, ms = 5000) => { const t0 = Date.now(); whil
     const applies = src.includes(needle);
     ok('§8 CONTROL: the re-entry patch applies to the real file', verdictOf(applies));
     if (applies) {
-      src = src.replace(needle, '        let gate = true, gateP = null;\n').replace(/require\('\.\.\//g, `require('${path.join(REPO, 'src')}/`);
+      src = src.replace(needle, '        let gate = true, gateP = null;\n').replace(/require\('\.\.\//g, `require('${path.join(REPO, 'src')}/`)
+        .replace(/require\('\.\//g, `require('${path.join(REPO, 'src/server')}/`);   // same-folder requires too (B-574d: ./spend-guard.js at the start)
       const f = path.join(MD, 'auto-resume-mut.js'); fs.writeFileSync(f, src);
       const bad = await reentry(require(f));
       // (the post-gate `_isStreaming` re-check on both roads still keeps it to ONE send — defence in depth — but the

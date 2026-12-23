@@ -91,6 +91,10 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
     if (!ge || typeof ge.sendToAgent !== 'function') return { ok: false, code: 'unavailable', error: 'agent groups are not available on this instance' };
     if (!target || !target.cid) return { ok: false, code: 'unreachable', error: M.dispatchVerdict({ callerKind: 'session' }).why };
     const cid = target.cid;
+    // B-574d: the compaction is a turn nobody typed. The spend ledger's landing — a few milliseconds on a storage that answers — is waited for
+    // HERE, before any fact of the worker is read and before the brief is posted: held at the spend instead, the brief went out first and the
+    // compaction came behind it. Past the bound, or while that write fails, it is owed to the lift as at every hold (below)
+    if (compactFirst === true) await require('./spend-guard.js').whenLedgerHasRoom();
     const t0 = now();
     const ledger = ge.dispatchLedger || null;
     // verify r2 ②: `--again` sends the SAME text on purpose — a fresh nonce (minted here when the caller gave none) makes
