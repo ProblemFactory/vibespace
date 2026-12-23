@@ -11,6 +11,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { PI } from './lib/ends-by-identity.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
+import { heldEnds } from './lib/held-ends.mjs';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const KEEPER = path.join(dir, '..', 'data', 'bin', 'vibespace-remote-keeper');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-keeper-'));
@@ -24,6 +26,10 @@ const check = (name, cond, extra) => { if (typeof cond !== 'boolean') throw new 
   failed++; console.error(`  ✗ ${name}${extra ? `\n    ${extra}` : ''}`);
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const { endKnown, endRest } = heldEnds((name, answer) => check(name, false, JSON.stringify(answer)));
+// the keeper's own record (<sid>.json) names it and what it runs by number, start and boot; what this suite reads there is read again at its end
+const HELD = [];
+const heldOf = (m, who, what) => { const id = PI.identityFromToken(Number(m[`${who}Pid`]), String(m[`${who}Start`] || ''), String(m.bootId || '')); HELD.push([id, what]); return id; };
 
 function attachSid(sidX, offset) {
   const p = spawn(process.execPath, [KEEPER, 'run', sidX, String(offset)], { env, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -78,6 +84,7 @@ await sleep(1200);
 const tail = a2.out.toString();
 check('sentinel _remote_exit with the real exit code', gateOf(tail.includes('"_remote_exit"')) && verdictOf(tail.includes('"code":7')), JSON.stringify(tail));
 const m2 = meta();
+heldOf(m1, 'keeper', "the first conversation's keeper"); heldOf(m1, 'child', "the first conversation's stand-in");
 check('meta records exited', gateOf(m2) && m2.exited === 7, JSON.stringify(m2));
 await sleep(600);
 const a3 = attach(0);
@@ -90,6 +97,7 @@ const SID2 = 'testsess-2';
 const b1 = spawn(process.execPath, [KEEPER, 'run', SID2, '0', '--', process.execPath, '-e', STUB], { env, stdio: ['pipe', 'pipe', 'pipe'] });
 await sleep(2500);
 const mb = JSON.parse(fs.readFileSync(path.join(tmp, SID2 + '.json'), 'utf8'));
+heldOf(mb, 'keeper', "the second conversation's keeper"); heldOf(mb, 'child', "the second conversation's stand-in");
 const stop = spawn(process.execPath, [KEEPER, 'stop', SID2], { env, stdio: ['ignore', 'pipe', 'pipe'] });
 await new Promise((r) => stop.on('exit', r));
 await sleep(500);
@@ -108,7 +116,8 @@ await sleep(800);
 const mc = JSON.parse(fs.readFileSync(path.join(tmp, SID3 + '.json'), 'utf8'));
 check('fifo mode active', mc.mode === 'fifo', JSON.stringify(mc));
 check('meta records FULL argv', gateOf(Array.isArray(mc.cmd)) && mc.cmd.length >= 3, JSON.stringify(mc.cmd));
-process.kill(mc.keeperPid, 'SIGKILL'); // the B-0343 scenario
+heldOf(mc, 'child', "the third conversation's stand-in");
+endKnown(heldOf(mc, 'keeper', "the third conversation's keeper"), "the third conversation's keeper"); // the B-0343 scenario
 c1.kill('SIGKILL');
 await sleep(600);
 let stubAlive3 = true; try { process.kill(mc.childPid, 0); } catch { stubAlive3 = false; }
@@ -119,6 +128,7 @@ c2.stdin.write('two\n');
 await sleep(1000);
 check('takeover: input flows to the adopted claude', verdictOf(c2.out.toString().includes('echo:two')), JSON.stringify(c2.out.toString()));
 const mc2 = JSON.parse(fs.readFileSync(path.join(tmp, SID3 + '.json'), 'utf8'));
+heldOf(mc2, 'keeper', 'the keeper that took over');
 check('takeover meta: new keeperPid + takenOverAt', mc2.keeperPid !== mc.keeperPid && mc2.takenOverAt > 0, JSON.stringify(mc2));
 c2.stdin.write('quit\n');
 await sleep(2200);
@@ -130,8 +140,8 @@ const SID4 = 'testsess-4';
 const d1 = spawn(process.execPath, [KEEPER, 'run', SID4, '0', '--', process.execPath, '-e', STUB], { env, stdio: ['pipe', 'pipe', 'pipe'] });
 let md = null; // poll (fixed sleeps flake under load — a 7-suite sweep starved this once)
 for (let i = 0; i < 40 && !md; i++) { await sleep(250); try { md = JSON.parse(fs.readFileSync(path.join(tmp, SID4 + '.json'), 'utf8')); } catch { } }
-process.kill(md.keeperPid, 'SIGKILL');
-process.kill(md.childPid, 'SIGKILL');
+endKnown(heldOf(md, 'keeper', "the fourth conversation's keeper"), "the fourth conversation's keeper");
+endKnown(heldOf(md, 'child', "the fourth conversation's stand-in"), "the fourth conversation's stand-in");
 d1.kill('SIGKILL');
 await sleep(500);
 const d2 = spawn(process.execPath, [KEEPER, 'run', SID4, '0', '--', process.execPath, '-e', STUB], { env, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -280,6 +290,7 @@ console.log('— B-a2b0: the age sweep keeps a conversation that may live —');
   check('the no-/proc branch (a stand-in copy whose holders cannot be read): a stray stays, whatever its age (the law\'s own scene above removes it)', NP.includes('np-free.out') && NP.includes('np-free.err'), JSON.stringify(NP));
 }
 
+{ const rest = await endRest(HELD); check(`B-a2fc: the ${rest.held} keepers and stand-ins this suite named are over, each read by its number and its start`, rest.ok, JSON.stringify(rest)); }
 fs.rmSync(tmp, { recursive: true, force: true });
 if (failed) { console.error(`\n${failed} FAILED`); process.exit(1); }
 console.log('\nall remote-keeper tests passed');

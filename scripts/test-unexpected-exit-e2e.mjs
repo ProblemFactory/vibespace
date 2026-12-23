@@ -19,6 +19,8 @@ import { spawn, execFileSync } from 'node:child_process';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
+import { idOf } from './lib/ends-by-identity.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
+import { heldEnds } from './lib/held-ends.mjs';
 // B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
 // /tmp/vt-XXXXXX lies under no root a start names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-unexpected-exit-e2e'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -30,6 +32,7 @@ const { scratch, scratchHome, freePort, vncEnv, endRootedProcesses } = await imp
 const WebSocket = (await import(path.join(LANE_WT, 'node_modules/ws/index.js'))).default;
 let pass = 0, fail = 0;
 const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (extra ? '\n      ' + extra : '')); } return !!c; };
+const { endKnown, endRest } = heldEnds((name, answer) => ok(false, name, JSON.stringify(answer)));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (pred, ms, every = 100) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await pred()) return true; await sleep(every); } return !!(await pred()); };
 const ROOT = scratch('uexv'); fs.mkdirSync(ROOT, { recursive: true });
@@ -48,7 +51,7 @@ const args = process.argv.slice(2);
 if (!args.includes('--output-format')) { if (args.includes('--version')) console.log('2.1.281 (Claude Code)'); process.exit(0); }
 const at = (f) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] : null; };
 const sid = at('--resume') || at('--session-id') || crypto.randomUUID();
-fs.writeFileSync(path.join(${JSON.stringify(STUBS)}, String(process.pid)), JSON.stringify({ sid, resume: !!at('--resume'), argv: args }));
+fs.writeFileSync(path.join(${JSON.stringify(STUBS)}, String(process.pid)), JSON.stringify({ sid, resume: !!at('--resume'), argv: args, starttime: (() => { try { const t = fs.readFileSync('/proc/self/stat', 'latin1'); return t.slice(t.lastIndexOf(')') + 2).split(' ')[19]; } catch { return null; } })() }));
 if (fs.existsSync(${JSON.stringify(path.join(ROOT, 'hup-immune'))})) process.on('SIGHUP', () => { });
 const pd = path.join(process.env.HOME, '.claude', 'projects', process.cwd().replace(/[\\/._]/g, '-'));
 fs.mkdirSync(pd, { recursive: true });
@@ -94,11 +97,13 @@ for (const k of Object.keys(bootEnv)) if (/^(VIBESPACE_API|VIBESPACE_SESSION_TOK
 let journal = '';
 const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: bootEnv, stdio: ['ignore', 'pipe', 'pipe'] });
 srv.stdout.on('data', (d) => { journal += d; }); srv.stderr.on('data', (d) => { journal += d; });
+const wrappersEnded = [];   // [identity, name] of each wrapper a leg ended
 const finish = async () => {
   try { srv.kill('SIGTERM'); } catch { }
   await sleep(800);
   try { endRootedProcesses(ROOT); } catch { }
-  for (const s of stubs()) if (s.alive) { try { process.kill(s.pid, 'SIGKILL'); } catch { } }
+  const rest = await endRest([...stubs().map((s) => [{ pid: s.pid, starttime: s.starttime }, 'a stub CLI']), ...wrappersEnded]);   // B-a2fc (主开发 r16009): the hub's own end came first; what still runs is said, ended and read again
+  ok(rest.ok, `B-a2fc: the ${rest.held} stubs and wrappers of these legs are over, each read by its number and its start`, JSON.stringify(rest));
   fs.writeFileSync(path.join(ROOT, 'journal.txt'), journal);
   console.log(`\n${fail === 0 ? 'ALL PASS' : 'FAILED'} (${pass} passed, ${fail} failed) — tree ${TREE}; journal ${path.join(ROOT, 'journal.txt')}`);
   process.exit(fail ? 1 : 0);
@@ -179,9 +184,9 @@ if (LEGS.includes('W')) {
     const cid = s.stub.sid;
     A.ws.send(JSON.stringify({ type: 'chat-input', sessionId: s.sid, text: 'WORK on it' }));
     await sleep(1500);
-    const wrapper = ppidOf(s.stub.pid);
-    if (!ok(verdictOf(/wrapper/.test(cmdOf(wrapper))), `setup W: the stub's parent is the chat wrapper (pid ${wrapper}: ${cmdOf(wrapper).slice(0, 90)})`)) break leg;
-    try { process.kill(wrapper, 'SIGKILL'); } catch { }
+    const wrapper = ppidOf(s.stub.pid), wrapperId = idOf(wrapper);   // its start first, then what runs under it and whose parent it is
+    if (!ok(gateOf(wrapperId) && verdictOf(/wrapper/.test(cmdOf(wrapper))) && ppidOf(s.stub.pid) === wrapper, `setup W: the stub's parent is the chat wrapper (pid ${wrapper}: ${cmdOf(wrapper).slice(0, 90)})`)) break leg;
+    wrappersEnded.push([wrapperId, 'the chat wrapper of leg W']); endKnown(wrapperId, 'the chat wrapper of leg W');
     const asked = await until(() => asksFor(cid) > 0, 25000);
     const line = journal.split('\n').find((l) => l.includes('[session] exited ' + s.sid)) || '(no exit line)';
     const orphanAlive = (() => { try { process.kill(s.stub.pid, 0); return true; } catch { return false; } })();

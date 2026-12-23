@@ -34,6 +34,7 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 import { checker } from './lib/check.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const R = (p) => require(path.join(REPO, p));
@@ -44,6 +45,7 @@ const { UserTodoManager } = R('src/user-todos.js');
 const { JobManager } = R('src/jobs.js');
 const WRAP_SRC = fs.readFileSync(path.join(REPO, 'data/bin/job-wrapper.js'), 'utf8');
 const { ok, report } = checker();
+const { endKnown } = heldEnds((name, answer) => ok(false, name, answer));
 const PW = ['pw', 'vault', 'verify', 'l3'].join('-');
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 const SENT = (tag) => ['vjv', tag, require('crypto').randomBytes(8).toString('hex')].join('-');   // a stand-in value, joined at run time
@@ -327,10 +329,11 @@ console.log('W2 a wrapper killed (SIGKILL) while the hub was down, then the next
   const id = A.create({ name: 'killed', kind: 'service', restart: 'never', cmd: A.prog4('killed', 2500, 0) }).job.id, job = A.jm.jobs.get(id);
   const up = await A.untilMs(() => job.state === 'up' && A.starts('killed').length === 1, 15000);
   const run = job.runs[job.runs.length - 1] || {}, ctl = A.jm._ctlDir(job, run.startedAt);
-  let wpid = null; try { wpid = JSON.parse(fs.readFileSync(path.join(ctl, 'pid.json'), 'utf8')).pid; } catch { }
+  let wrec = null; try { wrec = JSON.parse(fs.readFileSync(path.join(ctl, 'pid.json'), 'utf8')); } catch { }   // the run's own record: the wrapper's number and its start
+  const wpid = wrec ? wrec.pid : null;
   { const r = require(path.join(REPO, 'src/store-writer.js')).storeWriter().flushSync([A.jm.file, A.jm.notifsFile]); if (r.deferred || (r.left && r.left.length)) console.log('  (the store did not land before the crash point)', r.left); }
   A.end(); A.vault.lock('door');   // the hub is down — its store as the disk holds it; a restart's vault is locked
-  let killed = false; if (Number.isInteger(wpid) && wpid > 1) { try { process.kill(wpid, 'SIGKILL'); killed = true; } catch { } }   // the wrapper THIS suite's engine started
+  const killed = Number.isInteger(wpid) && wpid > 1 && endKnown(wrec, 'the wrapper of W2').ok;   // the wrapper THIS suite's engine started
   let gone = false; for (let i = 0; i < 80 && killed && !gone; i++) { try { process.kill(wpid, 0); await nap(25); } catch { gone = true; } }
   const B = await world('killed2', { from: A }), job2 = B.jm.jobs.get(id);
   const waited = !!job2 && await B.untilMs(() => job2.state === 'waiting' && job2.waitFor === 'vault', 8000);

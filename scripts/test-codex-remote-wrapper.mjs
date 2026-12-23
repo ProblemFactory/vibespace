@@ -15,6 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { PI, endId } from './lib/ends-by-identity.mjs';   // 主开发 r9023: the epipe scene's transport ended by identity
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const KEEPER = path.join(dir, '..', 'data', 'bin', 'vibespace-remote-keeper');
 const WRAPPER = path.join(dir, '..', 'data', 'bin', 'codex-chat-wrapper.js');
@@ -52,6 +53,7 @@ const check = (name, cond, extra) => { if (typeof cond !== 'boolean') throw new 
   failed++; console.error(`  ✗ ${name}${extra ? `\n    ${extra}` : ''}`);
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const { endKnown, endRest } = heldEnds((name, answer) => check(name, false, JSON.stringify(answer)));
 const buf = path.join(tmp, 's.buf');
 const metaF = path.join(tmp, 's.meta');
 const readMeta = () => { try { return JSON.parse(fs.readFileSync(metaF, 'utf8')); } catch { return null; } };
@@ -84,8 +86,11 @@ check('_remote_state connected recorded', verdictOf(readBuf().includes('"_remote
 console.log('— transport death: reconnect, NO re-initialize —');
 const km = JSON.parse(fs.readFileSync(path.join(tmp, SID + '.json'), 'utf8'));
 // kill the wrapper's CHILD (the keeper-run attach = the "ssh"), daemon+stub live on
-const wrapperChild = readMeta().childPid;
-process.kill(wrapperChild, 'SIGKILL');
+const mw = readMeta(), wrapperChild = mw.childPid;   // its record names that child by number, start and boot
+const attachId = PI.identityFromToken(Number(mw.childPid), String(mw.childStart || ''), String(mw.childBoot || ''));
+const farOf = (who) => PI.identityFromToken(Number(km[`${who}Pid`]), String(km[`${who}Start`] || ''), String(km.bootId || ''));   // the keeper's record: itself and the stand-in it runs
+const HELD = [[attachId, "the wrapper's first attach"], [farOf('keeper'), 'the keeper'], [farOf('child'), 'the stand-in app-server']];
+endKnown(attachId, "the wrapper's first attach");
 await sleep(3500); // backoff #1 = 1s, respawn, reattach
 const m2 = readMeta();
 check('reconnected (fresh attach child)', m2.childPid !== wrapperChild && m2.childPid > 0, JSON.stringify({ was: wrapperChild, now: m2.childPid }));
@@ -193,6 +198,7 @@ setInterval(() => {}, 1e3);
   if (ep.closed && epR.closed && failedWrite) check(`RED: the release's wrapper (no listener on the transport's input) ENDS ${epR.code} on that write, before any reconnect (${epR.runs} run)`, epR.code === 1 && !epR.delivered && epR.runs === 1, JSON.stringify(epR));
 }
 
+{ const rest = await endRest([...HELD, [w, 'the first wrapper']]); check(`B-a2fc: the ${rest.held} processes of the first conversation are over, each read by its number and its start`, rest.ok, JSON.stringify(rest)); }
 fs.rmSync(tmp, { recursive: true, force: true });
 if (failed) { console.error(`\n${failed} FAILED`); process.exit(1); }
 console.log('\nall codex-remote-wrapper tests passed');

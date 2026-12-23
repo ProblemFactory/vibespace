@@ -24,6 +24,8 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { writeStub } from './codex-app-server-stub.mjs';
 import { runScenarios, SCENARIOS, S44_RELEASE } from './reset-credit-scenarios.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { procIds } from './lib/ends-by-identity.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
+import { heldEnds } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
 const { waitEverySave } = require('./lib/accounts-landed.cjs');   // B-574d unit 1 (a): accounts.json is the store writer's — a restart world reads what the last life saved
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -34,6 +36,7 @@ const MUTRC = mutantCopies('rcui', REPO);
 
 let pass = 0, fail = 0;
 const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? ' — ' + e : '')); } };
+const { endRest } = heldEnds((name, answer) => ok(name, false, JSON.stringify(answer)));
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -484,7 +487,8 @@ console.log('\n§3 the route over the real engine');
       await new Promise((r) => setTimeout(r, 2600));
       const left = alive(mark2);
       ok('helper belts CONTROL: killing the child alone leaves its own child running after the wall — the row above sees the rule', left.length === 1, JSON.stringify(left));
-      for (const pid of left) { try { process.kill(Number(pid), 'SIGKILL'); } catch { } }
+      { const rest = await endRest(procIds((pid) => fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').trim() === `sleep 300.${mark2}`).map((id) => [id, "the control's own child"]));
+        ok('helper belts CONTROL: B-a2fc: that child is ended by its number and its start, and none is left', rest.ok && rest.held === left.length && alive(mark2).length === 0, JSON.stringify(rest)); }
       const rpcB = stubEnv('belts');
       const noEnv = await HM.consumeResetCreditViaAppServer({ idempotencyKey: 'k-b1', codexCmd: STUB, pressedBy: 'person' });
       const noHome = await HM.consumeResetCreditViaAppServer({ idempotencyKey: 'k-b2', env: { PATH: process.env.PATH, STUB_TABLE: TABLE, STUB_LOG: process.env.STUB_LOG }, codexCmd: STUB, pressedBy: 'person' });

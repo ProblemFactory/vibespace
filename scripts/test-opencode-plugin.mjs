@@ -29,6 +29,7 @@ import { ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesse
 // no lineage to the run). The exit's road ends the roots first too (a crash's or a signal's road); every end it had stays.
 const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): the starts' own temp folder
 import { scratchDir } from './scratch.mjs';   // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): the hub's own home — scripts/hub-home-census.mjs reads a scratch source by scratchDir's own name
@@ -42,6 +43,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MOCK = path.join(REPO, 'scripts/dev/mock-opencode-serve.mjs');
 let pass = 0, fail = 0;
 const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e !== undefined ? ' — ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 600) : '')); } };
+const { endOwn, endKnown, endRest } = heldEnds((name, answer) => { ok(name, false, answer); process.exitCode = 1; });
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // freePort is scratch.mjs's — 主开发 r14070: the helper's pick (scratch.mjs: the band, claimed for this process's life)
@@ -58,14 +60,17 @@ const stubDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ocp-bin-'));
 const STUB = path.join(stubDir, 'opencode');
 fs.writeFileSync(STUB, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(MOCK)} "$@"\n`);
 fs.chmodSync(STUB, 0o755);
-const strays = new Set();
+const strays = new Set();   // the stand-in serves this process spawned, each by its handle
 const tmpDirs = new Set([stubDir]);
 // a gate that litters /tmp on every run is a gate people stop running
 const mkTmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ocp-')); tmpDirs.add(d); return d; };
 process.on('exit', () => {
-  for (const p of strays) { try { process.kill(p, 'SIGKILL'); } catch { } }
+  for (const c of strays) endOwn(c, 'a stand-in serve');
   for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
 });
+
+// the serve a hub of this suite started, by the birth that hub wrote in its record; no record, no end
+const endServeOf = (wt) => { let r = null; try { r = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'opencode-serve.json'), 'utf8')); } catch { } if (r && r.pid) endKnown(PIp.identityFromToken(Number(r.pid), String(r.start || ''), String(r.bootId || '')), 'the serve this hub started'); };
 
 const mkManager = (dir, { serveModule = serve, broadcast = () => { } } = {}) =>
   new PluginManager({ dataDir: dir, broadcast, opencodeServe: serveModule });
@@ -145,7 +150,7 @@ console.log('— ③ a REAL keeper driven by the plugin record');
   const dir = mkTmp();
   let spawns = 0;
   const spawnArgs = [];
-  const spawnImpl = (cmd, args, opts) => { spawns++; spawnArgs.push(args); const c = spawn(cmd, args, opts); strays.add(c.pid); return c; };
+  const spawnImpl = (cmd, args, opts) => { spawns++; spawnArgs.push(args); const c = spawn(cmd, args, opts); strays.add(c); return c; };
   // the REAL install() wiring shape: autostart reads the plugin through the
   // same function cli-env passes
   let pm = null;
@@ -246,7 +251,7 @@ console.log('— ③b the ops kill switch is authoritative over ADOPTION, not ju
   const startOrphan = async () => {
     const port = await freePort();
     const child = spawn(STUB, ['serve', '--port', String(port), '--hostname', '127.0.0.1', '--log-level', 'WARN'], { cwd: dir, env: { ...process.env }, stdio: 'ignore', detached: true });
-    strays.add(child.pid); child.unref();
+    strays.add(child); child.unref();
     for (let i = 0; i < 60; i++) { try { const r = await fetch(`http://127.0.0.1:${port}/global/health`); if (r.ok) break; } catch { } await sleep(200); }
     // the record a hub writes at the spawn tick carries the serve's BIRTH (start + bootId, every record since 2.369.242): the keeper ends
     // only a serve it can prove is its own — a birthless record is parked by name, never signalled (test-opencode-s9's round 9 pins that)
@@ -287,7 +292,7 @@ console.log('— ④ a REAL server: fresh = nothing spawned; enable/replay/disab
   const cleanup = () => {
     endsOf([wt, HUB_HOME]);   // B-1279 (r12768, slice K6): the roots first — what the hub started, by identity
     try { srv?.kill('SIGKILL'); } catch { }
-    try { const r = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'opencode-serve.json'), 'utf8')); if (r.pid) process.kill(r.pid, 'SIGKILL'); } catch { }
+    endServeOf(wt);
     try { execSync(`git worktree remove --force ${wt}`, { cwd: REPO, stdio: 'ignore' }); } catch { }
     try { fs.rmSync(wt, { recursive: true, force: true }); } catch { }
   };
@@ -412,7 +417,7 @@ console.log('— ⑤ the first-use dialog in a real browser');
       try { chrome.kill('SIGKILL'); } catch { }
       endsOf([wt, HUB_HOME]);   // B-1279 (r12768, slice K6): the roots first — what the hub started, by identity
       try { srv.kill('SIGKILL'); } catch { }
-      try { const r = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'opencode-serve.json'), 'utf8')); if (r.pid) process.kill(r.pid, 'SIGKILL'); } catch { }
+      endServeOf(wt);
       try { execSync(`git worktree remove --force ${wt}`, { cwd: REPO, stdio: 'ignore' }); } catch { }
       try { fs.rmSync(wt, { recursive: true, force: true }); } catch { }
       try { fs.rmSync(udd, { recursive: true, force: true }); } catch { }
@@ -552,5 +557,6 @@ console.log('— ⑥ wiring pins');
   ok('ci.mjs runs this suite', verdictOf(/'test-opencode-plugin'/.test(read('scripts/ci.mjs'))));
 }
 
+{ const rest = await endRest([...strays].map((c) => [c, 'a stand-in serve'])); ok(`B-a2fc: the ${rest.held} stand-in serves this suite spawned are over, each read by its handle`, rest.ok, rest); }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

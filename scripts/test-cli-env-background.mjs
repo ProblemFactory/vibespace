@@ -16,6 +16,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -30,6 +31,8 @@ function editAnchor(text, from, to, file, mode = 'one') {
   if (many ? n === 0 : n !== 1) { const shown = re ? String(from) : JSON.stringify(String(from)).slice(0, 100); ok(`ANCHOR (${file}): ${shown} — found ${n} times, ${many ? 'at least one' : 'one'} meant: the copy is not the control it says`, false); }
   return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
 }
+const { endKnown, endRest } = heldEnds((name, answer) => ok(name, false, answer));
+const BORN = [];   // every program an rc of these legs started, by its number and its start: read again at the end
 const DIR = scratch('cli-env-background');   // test-cli-env.mjs's DIR, under this suite's own name
 fs.rmSync(DIR, { recursive: true, force: true });
 
@@ -100,7 +103,8 @@ async function bgLegs(mod, { deathMs = DEATH_MS } = {}) {
   const out = [], leg = (name, pass, detail) => out.push({ name, pass: !!pass, detail });
   const num = (f) => { try { return Number(fs.readFileSync(f, 'utf8').trim()) || 0; } catch { return 0; } };
   const txt = (f) => { try { return fs.readFileSync(f, 'utf8').trim(); } catch { return '(none written)'; } };
-  const reap = (pid, n) => { if (!(pid > 1)) return; try { const cmd = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8'); if (cmd.includes('sleep\u0000' + n)) process.kill(pid, 'SIGKILL'); } catch { } };   // by the pid its own rc wrote, /proc confirming the command line
+  // by the number AND the start its own rc wrote; a program the shell's group kill took before its start was read is over already
+  const reap = (pid, start, n) => { if (!(pid > 1)) return; const id = { pid, starttime: start || null }, what = `the rc's own sleep ${n}`; if (!start && readTask(pid).gone) return; BORN.push([id, what]); endKnown(id, what); };
   let k = 0;
   for (const [sn, sp] of REAL8.SHELLS) {
     const F2 = {};
@@ -109,21 +113,21 @@ async function bgLegs(mod, { deathMs = DEATH_MS } = {}) {
       const h = path.join(DIR, 'homes', `bg-${sn}-${road}-${deathMs}`); fs.rmSync(h, { recursive: true, force: true }); fs.mkdirSync(h, { recursive: true });
       // the rc: its shell's pid, its job-control flag, ONE plain background program (its pid, its group read at once); the bound's
       // rc then never returns (it waits on a second program, killed with the group)
-      const rc = `echo $$ > "$HOME/sh.pid"; case $- in *m*) echo on;; *) echo off;; esac > "$HOME/jc"; sleep ${n} & echo $! > "$HOME/bg.pid"; cut -d' ' -f5 /proc/$!/stat > "$HOME/bg.pgrp"`
-        + (road === 'bound' ? `; sleep ${n + 50} & echo $! > "$HOME/fg.pid"; wait` : '');
+      const rc = `echo $$ > "$HOME/sh.pid"; case $- in *m*) echo on;; *) echo off;; esac > "$HOME/jc"; sleep ${n} & echo $! > "$HOME/bg.pid"; cut -d' ' -f5 /proc/$!/stat > "$HOME/bg.pgrp"; cut -d' ' -f22 /proc/$!/stat > "$HOME/bg.start"`
+        + (road === 'bound' ? `; sleep ${n + 50} & echo $! > "$HOME/fg.pid"; cut -d' ' -f22 /proc/$!/stat > "$HOME/fg.start"; wait` : '');
       fs.writeFileSync(path.join(h, '.zshenv'), 'skip_global_compinit=1\n');
       for (const f of ['.zshrc', '.bash_profile']) fs.writeFileSync(path.join(h, f), rc + '\n');
       const env = { HOME: h, PATH: '/usr/bin:/bin', USER: process.env.USER || 'u', LOGNAME: process.env.LOGNAME || 'u', LANG: 'C.UTF-8' };
       let a = null, at = 0;
       for (const bound of road === 'bound' ? [1500, 6000] : [8000]) {   // a slow start that wrote no program pid inside the first bound is asked again
-        for (const f of ['sh.pid', 'bg.pid', 'bg.pgrp', 'fg.pid', 'jc']) fs.rmSync(path.join(h, f), { force: true });
+        for (const f of ['sh.pid', 'bg.pid', 'bg.pgrp', 'bg.start', 'fg.pid', 'fg.start', 'jc']) fs.rmSync(path.join(h, f), { force: true });
         a = await mod.askShell('vs-bg-none', { shell: sp, env, timeoutMs: bound }); at = Date.now();
         if (num(path.join(h, 'bg.pid')) > 1) break;
       }
       const shp = num(path.join(h, 'sh.pid')), bgp = num(path.join(h, 'bg.pid')), pg = num(path.join(h, 'bg.pgrp')), jc = txt(path.join(h, 'jc'));
       const d = bgp > 1 ? await diedWithin(bgp, at, deathMs) : null;
       F2[road] = { a: `${a.kind}${a.why ? ':' + a.why : ''}`, jc, shp, bgp, pg, d, looks: bgp > 1 ? looksOf(bgp) : 'no program pid written' };
-      reap(bgp, n); reap(num(path.join(h, 'fg.pid')), n + 50);
+      reap(bgp, num(path.join(h, 'bg.start')), n); reap(num(path.join(h, 'fg.pid')), num(path.join(h, 'fg.start')), n + 50);
     }
     const A = F2.answer, B = F2.bound;
     const said = (x) => `answer ${x.a} · job control ${x.jc} · shell ${x.shp} · program ${x.bgp} in group ${x.pg} (${x.pg === x.shp ? "the shell's" : 'NOT the shell\'s'}) · ${x.d === null ? `ALIVE ${deathMs} ms after the answer` : `dead ${x.d} ms after the answer${KILLED_NOT_RUN.has(x.bgp) ? ' (its SIGKILL pending)' : ''}`} · looks ${x.looks}`;
@@ -159,4 +163,5 @@ console.log('⑦ mutants of the shell rung (patched copies outside the tree, jud
 console.log('⑬ an rc\'s PLAIN background program under the person\'s REAL zsh / bash (主开发 r5617) — the product\'s own ask, stand-in homes');
 for (const r of await sleepyTurn(() => bgLegs(CLI))) ok(r.name, r.pass, r.detail);
 
+{ const rest = await endRest(BORN, { ms: DEATH_MS }); ok(`B-a2fc: the ${rest.held} programs these rcs started are over, each read by its number and its start`, rest.ok && rest.held > 0, rest); }
 CHK.report();

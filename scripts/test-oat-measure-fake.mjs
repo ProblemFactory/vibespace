@@ -39,6 +39,8 @@ import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { idOf } from './lib/ends-by-identity.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
+import { heldEnds } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0, skip = 0;
@@ -46,6 +48,8 @@ let pass = 0, fail = 0, skip = 0;
 // passing suite, so with VS_OAT_FAKE_LOG=<file> this suite also appends every line it prints to that file (one line per case)
 if (process.env.VS_OAT_FAKE_LOG) { const tee = fs.openSync(process.env.VS_OAT_FAKE_LOG, 'a'); for (const k of ['log', 'error']) { const o = console[k].bind(console); console[k] = (...a) => { o(...a); try { fs.writeSync(tee, a.join(' ') + '\n'); } catch { } }; } }
 const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? ' — ' + e : '')); } };
+const { endKnown } = heldEnds((name, answer) => ok(name, false, JSON.stringify(answer)));
+const BORN_SINCE = Number((idOf(process.pid) || {}).starttime) || 0;   // this suite's own start: nothing older is its own
 const C = require(path.join(REPO, 'src/cli-caps.js'));
 const K = require(path.join(REPO, 'src/ckpt-switch.js')); // row B-437e U0: the checkpoint switch's verdict + its per-version reader
 const SCRIPT = path.join(REPO, 'scripts/measure-claude-cred-read.mjs');
@@ -238,9 +242,12 @@ if (!haveStrace) {
   const dpid = pidIn(dpf);
   const c0 = hubC.rec?.results?.[0];
   ok('LAW C: a grandchild that left the group (its own session, setsid) is GONE when the run ends — the kernel took it with the tracer (EXITKILL) — and since it OUTLIVED the CLI\'s stdin, the tracer had to be killed: the record did not end by itself ⇒ VOID trace-unfinished, never a PASS (acceptance r3 item 1/2)', !!c0 && c0.void === 'trace-unfinished' && c0.verdict !== 'PASS-and-placed' && hubC.rec.void === 'trace-unfinished' && dpid > 0 && !alive(dpid), JSON.stringify({ void: c0 && c0.void, gap: c0 && c0.traceGap, dpid, alive: dpid ? alive(dpid) : null }));
-  // never leave it behind — but signal only what is PROVEN the fake's: the pid it wrote, still a `sleep 120` (comm + argv), never a bare pid
+  // never leave it behind — but signal only what is PROVEN the fake's. The fake writes a number alone (it runs under the measurement's tracer,
+  // which judges every file it opens: no birth is read there), so the start that number has NOW is read first, then what runs under it (comm +
+  // argv, born since this suite began), and the end goes by the number AND that start (B-a2fc, 主开发 r16009)
   const isOurs = (pid, comm, argWord) => { try { return fs.readFileSync(`/proc/${pid}/comm`, 'utf8').trim() === comm && fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').includes(argWord); } catch { return false; } };
-  if (dpid && alive(dpid) && isOurs(dpid, 'sleep', '120')) { try { process.kill(dpid, 'SIGKILL'); } catch { } }
+  const endOurs = (pid, comm, argWord, what) => { const id = pid > 1 ? idOf(pid) : null; if (id && BORN_SINCE > 0 && Number(id.starttime) >= BORN_SINCE && isOurs(pid, comm, argWord)) endKnown(id, what); };
+  endOurs(dpid, 'sleep', '120', "the fake's program in a session of its own");
   // ── round 4 (acceptance r3) on the REAL tracer — one line per case: what the fake did, what the record held, the verdict ──
   const fakeWrap4 = (tag, mode) => { const d = path.join(tmp, 'w4-' + tag); fs.mkdirSync(d, { recursive: true }); const f = path.join(d, 'claude'); fs.writeFileSync(f, `#!/bin/sh\nexec '${process.execPath}' '${FAKE}' '${mode}' "$@"\n`, { mode: 0o755 }); return f; };
   // the measured BASELINE of a clean run (the good fake, all six variants, above): unfinished halves by name, io_uring setups
@@ -333,7 +340,7 @@ if (!haveStrace) {
   await new Promise((r) => setTimeout(r, 2000));
   let p5 = null; try { p5 = JSON.parse(fs.readFileSync(dh, 'utf8')); } catch { }
   ok('ITEM 5: the measurement child SIGKILLed mid-run ⇒ within 2 s the CLI and its setsid grandchild are GONE — the kernel ended them (pdeathsig took the tracer, EXITKILL its tracees); nothing in the hub had to', r5.sig === 'SIGKILL' && !!p5 && !alive(p5.cli) && !alive(p5.daemon), JSON.stringify({ r5, p5, cli: p5 && alive(p5.cli), daemon: p5 && alive(p5.daemon) }));
-  if (p5) for (const [pid, comm, word] of [[p5.daemon, 'sleep', '120'], [p5.cli, 'node', FAKE]]) if (alive(pid) && isOurs(pid, comm, word)) { try { process.kill(pid, 'SIGKILL'); } catch { } }
+  if (p5) for (const [pid, comm, word, what] of [[p5.daemon, 'sleep', '120', "the ended run's program in a session of its own"], [p5.cli, 'node', FAKE, "the ended run's fake CLI"]]) endOurs(pid, comm, word, what);
   for (const [how, extra] of [['SIGTERM', {}], ['deadline', { deadline: Date.now() + 6000 }]]) {
     const hpf = path.join(tmp, `hang-${how}.pid`); const wh = path.join(tmp, `claude-hang-${how}`); fs.writeFileSync(wh, `#!/bin/sh\nexec '${process.execPath}' '${FAKE}' 'hang:${hpf}' "$@"\n`, { mode: 0o755 });
     const runDir = path.join(tmp, `hub-${how}`, 'cli-self-measure', `run-${process.pid}-c`); fs.mkdirSync(runDir, { recursive: true });
@@ -347,7 +354,7 @@ if (!haveStrace) {
     });
     const hpid = pidIn(hpf);
     ok(`LAW C (${how}): the run ends ITSELF — the CLI it started (pid from the fake) is gone and its run dir removed${how === 'deadline' ? ', by its OWN deadline (no hub timer)' : ''}`, hpid > 0 && !alive(hpid) && !fs.existsSync(runDir) && hr.ms < 45e3, JSON.stringify({ hpid, alive: hpid ? alive(hpid) : null, runDir: fs.existsSync(runDir), ...hr }));
-    if (hpid && alive(hpid) && isOurs(hpid, 'node', FAKE)) { try { process.kill(hpid, 'SIGKILL'); } catch { } }
+    endOurs(hpid, 'node', FAKE, `the fake CLI (${how})`);
   }
 }
 

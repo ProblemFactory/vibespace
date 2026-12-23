@@ -53,6 +53,8 @@ import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, vncEnv, endRootedProcesses } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { idOf } from './lib/ends-by-identity.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
+import { heldEnds } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
 const ixFamily = (chDir) => require(path.join(path.resolve(new URL('..', import.meta.url).pathname), 'src/channel-store.js')).readIndexFamily(chDir);   // B-360d unit 1 (law 8): the channels index ON DISK = index.json + its journal, read by the store's one reader
 const { WebSocket } = require('ws');
@@ -86,8 +88,10 @@ function editAnchor(text, from, to, file, mode = 'one') {
 }
 const info = (s) => console.log('  · ' + s);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let strace = null, hubPid = 0, mounted = false;
-function endHub() { try { if (hubPid) process.kill(hubPid, 'SIGKILL'); } catch { } try { if (strace) strace.kill('SIGKILL'); } catch { } hubPid = 0; strace = null; for (const r of [WORK, HOME, BIN, path.join(MNT, 'trees')]) { try { endRootedProcesses(r); } catch { } } }
+const { endKnown, endRest } = heldEnds((name, answer) => { ok(false, name, answer); process.exitCode = 1; });
+const HUBS = [], HUB_ROOTS = () => [WORK, HOME, BIN, path.join(MNT, 'trees')];   // each hub this suite booted, by its number and its start: read again at the end
+let strace = null, hubId = null, mounted = false;
+function endHub() { if (hubId) endKnown(hubId, 'the hub under strace'); try { if (strace) strace.kill('SIGKILL'); } catch { } hubId = null; strace = null; for (const r of HUB_ROOTS()) { try { endRootedProcesses(r); } catch { } } }
 function cleanup() {
   endHub();
   if (mounted) { try { execFileSync('fusermount', ['-u', MNT], { stdio: 'ignore' }); } catch { try { execFileSync('fusermount', ['-uz', MNT], { stdio: 'ignore' }); } catch { } } mounted = false; }
@@ -188,22 +192,27 @@ async function boot(tag, tree, delayMs, extraEnv = {}, { reuseOf = null, patch =
   strace = spawn('strace', args, { cwd: wt, env: { ...process.env, ...VNC, PATH: BIN + ':' + (process.env.PATH || ''), CLAUDE_CMD: path.join(BIN, 'claude'), PORT: String(PORT), HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', VS_NO_REAL_CLI: '1', STORE_SLOW_OUT: OUT, STORE_SLOW_TAG: tag, STORE_SLOW_TREE: wt, ...extraEnv }, stdio: ['ignore', fd, fd] });
   fs.closeSync(fd);
   let readyAt = 0; while (Date.now() - t0 < 120000) { if (fs.readFileSync(logf, 'utf8').includes('Ready.')) { readyAt = Date.now(); break; } await sleep(100); }
-  try { const kids = fs.readFileSync(`/proc/${strace.pid}/task/${strace.pid}/children`, 'utf8').trim().split(/\s+/).map(Number).filter(Boolean); hubPid = kids.find((p) => { try { return fs.readlinkSync(`/proc/${p}/exe`) === process.execPath; } catch { return false; } }) || 0; } catch { hubPid = 0; }
-  return { tag, wt, wtB, seed, logf, sl, readyAt, bootMs: readyAt ? readyAt - t0 : null, spawnedAt: t0, hub: hubPid };
+  // the hub is strace's own child: each child's start first, then the listing again and the program it runs
+  const kids = () => { try { return fs.readFileSync(`/proc/${strace.pid}/task/${strace.pid}/children`, 'utf8').trim().split(/\s+/).map(Number).filter(Boolean); } catch { return []; } };
+  const isNode = (p) => { try { return fs.readlinkSync(`/proc/${p}/exe`) === process.execPath; } catch { return false; } };
+  const ids = kids().map(idOf).filter(Boolean), again = kids();
+  hubId = ids.find((x) => again.includes(x.pid) && isNode(x.pid)) || null;
+  if (hubId) HUBS.push([hubId, `the hub of ${tag}`]);
+  return { tag, wt, wtB, seed, logf, sl, readyAt, bootMs: readyAt ? readyAt - t0 : null, spawnedAt: t0, hub: hubId ? hubId.pid : 0, hubId };
 }
 const slowOf = (h) => { try { return JSON.parse(fs.readFileSync(path.join(OUT, `slow-${h.tag}-${h.hub}.json`), 'utf8')); } catch { return null; } };
 /** round 3 (law 3): end ONLY the hub (its conversations' dtach sessions live on, as at a real restart) — the strace that
  *  followed it is told to detach (SIGTERM: it lets its tracees go) */
 async function stopHubOnly(h, waitMs = 60000) {
-  const t0 = Date.now(); let comm = ''; try { comm = fs.readFileSync(`/proc/${h.hub}/comm`, 'utf8').trim(); } catch { }
-  if (h.hub && /node|MainThread/.test(comm)) { try { process.kill(h.hub, 'SIGTERM'); } catch { } }
+  const t0 = Date.now();
+  if (h.hubId) endKnown(h.hubId, `the hub of ${h.tag}`, 'SIGTERM');
   while (Date.now() - t0 < waitMs) { try { process.kill(h.hub, 0); } catch { break; } await sleep(50); }
-  try { if (strace) strace.kill('SIGTERM'); } catch { } await sleep(500); strace = null; hubPid = 0;
+  try { if (strace) strace.kill('SIGTERM'); } catch { } await sleep(500); strace = null; hubId = null;
   return Date.now() - t0;
 }
 async function stopHub(h, sig = 'SIGTERM', waitMs = 30000) {
-  const t0 = Date.now(); let comm = ''; try { comm = fs.readFileSync(`/proc/${h.hub}/comm`, 'utf8').trim(); } catch { }
-  if (h.hub && /node|MainThread/.test(comm)) { try { process.kill(h.hub, sig); } catch { } }
+  const t0 = Date.now();
+  if (h.hubId) endKnown(h.hubId, `the hub of ${h.tag}`, sig);
   while (Date.now() - t0 < waitMs) { try { process.kill(h.hub, 0); } catch { break; } await sleep(50); }
   const ms = Date.now() - t0; endHub(); await sleep(300); return ms;
 }
@@ -423,7 +432,7 @@ if (!OTHER && leg('d')) {
       const landedD2 = await indexLanded(h2, { from: h }); info(`(d2) the index landed before the mark: ${JSON.stringify(landedD2)}`);
       const m2 = { id: h.seed.ids[2000], at: Date.now() }; m2.code = await req('POST', `/api/channels/agents/${m2.id}/read`, { at: m2.at });
       const before2 = fs.readFileSync(path.join(dir, 'index.json'));
-      try { process.kill(h2.hub, 'SIGTERM'); } catch { }
+      endKnown(h2.hubId, 'the hub of tree1100b', 'SIGTERM');
       let tmp2 = null; const t2 = Date.now();
       while (Date.now() - t2 < 60000 && !tmp2) { tmp2 = fs.readdirSync(dir).find((f) => /^index\.json\.tmp/.test(f)) || null; if (!tmp2) { try { process.kill(h2.hub, 0); } catch { break; } await sleep(20); } }
       const ended = (() => { try { process.kill(h2.hub, 0); return false; } catch { return true; } })();   // read BEFORE the SIGKILL below
@@ -770,6 +779,10 @@ if (CONTROL && leg('control')) {
     ok(moved.length > 0, `CONTROL (a) is RED before: ${moved.length} main-thread holds ≥ 250 ms were a moved store's write`);
     await stopHub(b5.h);
   }
+}
+{ // B-a2fc (主开发 r16009): what this suite booted, read again at its end by number and start; then its conversations under the four roots
+  const rest = await endRest(HUBS, { ms: 10000 }), first = HUB_ROOTS().flatMap((r) => endRootedProcesses(r)), left = HUB_ROOTS().flatMap((r) => endRootedProcesses(r));
+  ok(rest.ok && left.length === 0, `B-a2fc: the ${rest.held} hubs this suite booted are over, each read by its number and its start, and nothing they started runs on (${first.length} ended here)`, { rest, left });
 }
 const secs = Math.round((Date.now() - T0) / 1000);
 console.log(`\n${fail ? `${fail} FAILED` : 'ALL PASS'} (${pass}${fail ? ` passed, ${fail} failed` : ''}) — ${secs} s; table ${path.join(OUT, 'table.json')}`);

@@ -44,11 +44,13 @@ import { createRequire } from 'node:module';
 import { freePorts, ONBOARDED_SOURCE, withoutVendorKeys, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses, CSP_REPORTS_ENV, scratch } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? ' — ' + e : '')); } };
+const { endKnown } = heldEnds((name, answer) => ok(false, name, JSON.stringify(answer)));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 
@@ -226,7 +228,7 @@ const endWrapper = async (label) => {
   const alive = () => kids.filter((k) => procId(k.p) === k.id);
   await waitFor(() => alive().length === 0, 5000);
   const left = alive();
-  for (const k of left) { try { process.kill(k.p, 'SIGKILL'); } catch { } }
+  for (const k of left) endKnown({ pid: k.p, starttime: Number(k.id) }, k.name);
   ok(left.length === 0, `${label}: it and its stub app-server ended within 5 s of its stop (${kids.length} process(es) held by identity)`, left.map((k) => `${k.name} pid ${k.p} still alive — ended by SIGKILL`).join('; '));
 };
 

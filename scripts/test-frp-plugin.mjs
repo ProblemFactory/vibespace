@@ -60,6 +60,7 @@ import { spawn as spawnChild, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { scratch, freePort } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 
@@ -78,6 +79,8 @@ if (!process.env.VIBESPACE_FRPS_ADDR) {
 
 let failed = 0;
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) console.log(`  ✓ ${n}`); else { failed++; console.error(`  ✗ ${n}${e !== undefined ? '\n      ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 1500) : ''}`); } };
+const { endKnown, endRest } = heldEnds((name, answer) => check(name, false, answer));
+const bornOf = (s) => ({ pid: s.pid, starttime: s.starttime });   // a stand-in frpc's own line: its number and its start
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (process.argv.includes('--hub')) { await hubLegs(); process.exit(failed ? 1 : 0); }
@@ -141,7 +144,7 @@ const dropped = !!m0.dropKnockless && !knockSent;
 const ts = () => { const d = new Date(), z = (n, w) => String(n).padStart(w || 2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()) + '.' + z(d.getMilliseconds(), 3); };
 const L = (line) => fs.appendFileSync(log, ts() + ' ' + line + '\\n');
 const LOGIN = () => { L('[I] [client/service.go:308] try to connect to server...'); L('[I] [client/service.go:328] [fake] login to server success, get run id [fake]'); };
-fs.appendFileSync(${JSON.stringify(SAW)}, JSON.stringify({ pid: process.pid, argv: process.argv.slice(1), knockSha: sha(knock), relaySha: sha(relay), user, conf: text, tokenEnv: Object.keys(process.env).filter((k) => /TOKEN/.test(k)).sort(), envKeys: Object.keys(process.env).sort(), envSha: Object.values(process.env).map(sha).filter(Boolean) }) + '\\n');
+fs.appendFileSync(${JSON.stringify(SAW)}, JSON.stringify({ pid: process.pid, starttime: (() => { try { const t = fs.readFileSync('/proc/self/stat', 'latin1'); return t.slice(t.lastIndexOf(')') + 2).split(' ')[19]; } catch { return null; } })(), argv: process.argv.slice(1), knockSha: sha(knock), relaySha: sha(relay), user, conf: text, tokenEnv: Object.keys(process.env).filter((k) => /TOKEN/.test(k)).sort(), envKeys: Object.keys(process.env).sort(), envSha: Object.values(process.env).map(sha).filter(Boolean) }) + '\\n');
 if (loggedIn) { if (m0.lateLogin) setTimeout(LOGIN, m0.lateLogin); else LOGIN(); } else { L('[I] [client/service.go:308] try to connect to server...'); L("[W] [client/service.go:319] connect to server error: token in login doesn't match token from configuration"); }
 // the incident's cadence (3 fast retries ~200 ms, then 1 s, then the cap — frpc's 20 s scaled to 2 s), until frpc is stopped
 if (dropped) { const gaps = [200, 200, 200, 1000]; let k = 0; const next = () => setTimeout(() => { LOGIN(); next(); }, gaps[k++] || 2000); next(); }
@@ -204,8 +207,9 @@ async function hubLegs() {
   const nextSaw = async (n, ms = 6000) => { for (let i = 0; i < ms / 25; i++) { const all = sawAll(); if (all.length > n) { for (let j = 0; j < 200 && !(await portUp()); j++) await sleep(20); return all[all.length - 1]; } await sleep(25); } return null; };
   const pidOf = () => { try { return Number(fs.readFileSync(path.join(PDIR, 'frpc.pid'), 'utf8')); } catch { return 0; } };
   const alive = (pid) => { try { return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('frpc'); } catch { return false; } };
+  const bornJ = [];   // the upgrade legs' own stand-ins (each leg has a record file of its own)
   /** "the machine went down": frpc killed under the hub (no stop verb), the port free again */
-  const killFrpc = async () => { for (const s of sawAll()) if (alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); } catch { } } for (let i = 0; i < 200 && ((await portUp()) || sawAll().some((s) => alive(s.pid))); i++) await sleep(20); };
+  const killFrpc = async () => { for (const s of sawAll()) endKnown(bornOf(s), 'a stand-in frpc'); for (let i = 0; i < 200 && ((await portUp()) || sawAll().some((s) => alive(s.pid))); i++) await sleep(20); };
   const settingsStore = (() => { let mem = {}; return { read: () => mem, patch: (p) => { mem = { ...mem, ...p }; for (const [k, v] of Object.entries(mem)) if (v === null) delete mem[k]; } }; })();
   // every journal line the plugin writes while the legs run (the token census reads them)
   const logs = [];
@@ -760,7 +764,7 @@ async function hubLegs() {
           if (want.why) check(`j ${tag} …its dropped login (after one try) says why in the right words for a record without frpcKnockless`, !!words && verdictOf(want.why.test(words)), words);
         } finally {
           try { v.stop(); } catch { }
-          for (const s of sawJ()) if (alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); } catch { } }   // the fakes this leg spawned
+          for (const s of sawJ()) { bornJ.push([bornOf(s), `a stand-in frpc (${tag})`]); endKnown(bornOf(s), `a stand-in frpc (${tag})`); }   // the fakes this leg spawned
           for (let i = 0; i < 100 && sawJ().some((s) => alive(s.pid)); i++) await sleep(20);
         }
       }
@@ -771,6 +775,8 @@ async function hubLegs() {
     await killFrpc();
     try { ut.stop(); } catch { }
     console.log = keep.log; console.warn = keep.warn;
+    const rest = await endRest([...sawAll().map((s) => [bornOf(s), 'a stand-in frpc']), ...bornJ]);
+    check(`B-a2fc: the ${rest.held} stand-in frpc of these legs are over, each read by its number and its start`, rest.ok, rest);
   }
 }
 

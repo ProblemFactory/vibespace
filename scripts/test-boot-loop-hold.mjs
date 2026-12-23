@@ -65,6 +65,7 @@ import { createRequire } from 'node:module';
 import { freePorts, scratch, vncEnv, endRootedProcesses } from './scratch.mjs';
 import { writeBootShape } from './boot-shape.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { heldEnds, shBirth, birthsIn } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
 // B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
@@ -80,6 +81,7 @@ const LAW_MS = 250, SESSIONS = Number(process.env.BOOT_SESSIONS) || 13, SCALE = 
 const HOSTED = process.env.GITHUB_ACTIONS === 'true';
 let failed = 0, passed = 0;
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { passed++; console.log(`  ✓ ${n}`); } else { failed++; console.error(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 1200) : ''}`); } };
+const { endKnown, endRest } = heldEnds((name, answer) => { check(name, false, answer); process.exitCode = 1; });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** The control's stall over [at, at + ms] (absolute ms): the longest overlap of one of its own gaps with that span. */
@@ -385,9 +387,8 @@ console.log('⑤ a fake fuser + pgrep that ignore TERM and never answer about a 
 const FAKE = path.join(OUT, 'fake-bin'), HELD = path.join(OUT, 'held-mode'), HELD_PIDS = path.join(OUT, 'held-pids'), CAP = 8000;
 fs.mkdirSync(FAKE, { recursive: true });
 const realOf = (b) => process.env.PATH.split(':').map((d) => path.join(d, b)).find((f) => { try { fs.accessSync(f, fs.constants.X_OK); return true; } catch { return false; } });
-for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(FAKE, b), `#!/bin/sh\nfor a; do case "$a" in */sockets/cw-*) if [ "$(cat ${JSON.stringify(HELD)} 2>/dev/null)" = hang ]; then echo $$ >> ${JSON.stringify(HELD_PIDS)}; trap '' TERM; exec sleep 120; fi;; esac; done\nexec ${realOf(b)} "$@"\n`, { mode: 0o755 });
-const isFake = (p) => { try { return fs.readFileSync(`/proc/${p}/cmdline`, 'utf8').startsWith('sleep\u0000120'); } catch { return false; } }; // a recorded pid is ended only while it is still that fake
-const endHeld = () => { try { for (const p of fs.readFileSync(HELD_PIDS, 'utf8').split('\n').map(Number).filter((n) => n > 1 && isFake(n))) { try { process.kill(p, 'SIGKILL'); } catch { } } } catch { } };
+for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(FAKE, b), `#!/bin/sh\nfor a; do case "$a" in */sockets/cw-*) if [ "$(cat ${JSON.stringify(HELD)} 2>/dev/null)" = hang ]; then ${shBirth(JSON.stringify(HELD_PIDS))}; trap '' TERM; exec sleep 120; fi;; esac; done\nexec ${realOf(b)} "$@"\n`, { mode: 0o755 });
+const endHeld = () => { for (const id of birthsIn(HELD_PIDS)) endKnown(id, 'a fake fuser or pgrep that never answers'); }; // each wrote its own birth: ended only while it is still that process
 process.on('exit', endHeld);
 const heldEnv = { PATH: `${FAKE}:${process.env.PATH}`, VIBESPACE_PROBE_CAP_MS: String(CAP) };
 fs.writeFileSync(HELD, 'hang');
@@ -439,6 +440,7 @@ console.log('⑥ RED control: the pre-fix pair (runChild settles only in its cal
   await stop('SIGKILL');
   fs.writeFileSync(tlsF, tlsReal); fs.writeFileSync(brF, brReal);
   endHeld();
+  { const rest = await endRest(birthsIn(HELD_PIDS).map((id) => [id, 'a fake fuser or pgrep that never answers'])); check(`B-a2fc: the ${rest.held} fake fuser and pgrep that never answered are over, each read by its number and its start`, rest.ok && rest.held > 0, rest); }
   check(`the pre-fix pair has NO listener within 40 s (RED): ${listened ? 'it listened at ' + ms4 + ' ms' : 'none at ' + ms4 + ' ms'}${/worker pool up/.test(log4) ? ' — its log ends past `[safe-fs] worker pool up`, the incident\'s last line' : ''}`, !listened && ms4 >= 40000 && !/running at http/.test(log4));
 }
 

@@ -40,10 +40,13 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { scratchDir } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { procIds } from './lib/ends-by-identity.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
+import { heldEnds } from './lib/held-ends.mjs';
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const require = createRequire(import.meta.url);
 let pass = 0, fail = 0;
 const ok = (c, msg, detail) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${msg}`); } else { fail++; console.log(`  ✗ ${msg}${detail !== undefined ? ' — ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 600) : ''}`); } };
+const { endKnown, endRest } = heldEnds((name, answer) => ok(false, name, answer));
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -129,7 +132,7 @@ async function create(agyCommand, data, binDir = path.join(REPO, 'data/bin')) { 
   const wlog = () => { try { return fs.readFileSync(path.join(BUF, 'agy-wrapper.log'), 'utf8'); } catch { return ''; } };
   return { sent, id, session, journal, wlog, registry };
 }
-const pidsOnSocket = (sock) => fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).filter((d) => { try { return fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').split('\0').includes(sock); } catch { return false; } }).map(Number);
+const onSockets = (socks) => procIds((pid) => { const argv = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0'); return socks.some((s) => argv.includes(s)); });
 const ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
 process.env.AGY_STUB_TRANSCRIPT = '1'; // the fake agy writes agy's own transcript under its HOME (⑤) — the account's root here
@@ -296,9 +299,11 @@ try {
   ok(rows.length === 1 && rows[0].op === 'write' && rows[0].path === path.join(CWD, 'reports', 'summary.md') && verdictOf(fs.existsSync(rows[0].path)),
     'the turn\'s write_file call is ONE Artifacts row (its absolute Path, the file on disk) through the descriptor\'s reader', rows);
 } finally {
-  for (const sock of masters) for (const pid of pidsOnSocket(sock)) { try { process.kill(pid, 'SIGTERM'); } catch { } }
+  const named = (ids) => ids.map((id) => [id, 'a process on a session socket of this suite']), held = onSockets(masters);
+  for (const [id, what] of named(held)) endKnown(id, what, 'SIGTERM');
   await sleep(400);
-  for (const sock of masters) for (const pid of pidsOnSocket(sock)) { try { process.kill(pid, 'SIGKILL'); } catch { } }
+  const rest = await endRest(named([...held, ...onSockets(masters)])), left = onSockets(masters);
+  ok(rest.ok && left.length === 0, `B-a2fc: what held this suite's ${masters.length} session sockets is over (${held.length} process(es), each read by its number and its start)`, { rest, left });
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
