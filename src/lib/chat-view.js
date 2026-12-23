@@ -6177,6 +6177,7 @@ class ChatView {
   }
 
   _onEditMessage(id, fields) {
+    for (const met of this._gapOut || []) met(id, fields);   // 主开发 r16007: EVERY edit is told to a page on its way, also where the card stands in this window: a jump's page brings its own copy of it (chat-view-seek.js _editsMeanwhile)
     // Update stored message
     const msgIdx = this._messages.findIndex(m => m.id === id);
     if (msgIdx < 0) { this._editGapCard?.(id, fields); return; }   // 主开发 r10571 (d): a card drawn on an OLDER page (src/lib/chat-view-seek.js)

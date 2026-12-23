@@ -391,8 +391,10 @@ await leg('§3 the sentence goes with its cards', async () => withDoc(async () =
 await leg('§3 what changes while a page is on its way', async () => {
   // the hub answers with its cards as they stand; the edit made after that comes by the socket BEFORE the page is drawn
   const Q = { requestId: 'r1', toolName: 'Bash', resolved: null }, SENT = { id: 's:h:1', uuid: 'uuid-sent', role: 'user', srcLine: 4312, ts: T0, content: [] };
-  const cross = async (Of) => {
-    let answer = null; const f0 = globalThis.fetch, x = viewOf(Of, { ...ROAD, _markRewoundEl() { } });
+  const QUIET = { ...ROAD, _markRewoundEl() { }, _syncReviewAvailability() { }, _updateRuns() { } };
+  /** `inWindow`: the call A stands in the live window too when the jump is asked (its page reaches 300 lines below the target) */
+  const cross = async (Of, { inWindow = false } = {}) => {
+    let answer = null; const f0 = globalThis.fetch, x = viewOf(Of, { ...QUIET, ...(inWindow ? { _messages: [{ id: 's:u:9' }, callOf('A', { permission: Q })] } : {}) });
     delete x.v._gapFetch;   // the view's own door
     globalThis.fetch = (url) => { x.seen.asks.push(url); return new Promise((r) => { answer = () => r({ ok: true, json: async () => JSON.parse(J(pageWith(4020, 4620, [SENT, lineCard(4316), callOf('A', { permission: Q }), callOf('B', { permission: Q }), lineCard(4320)]).data)) }); }); };
     try {
@@ -410,6 +412,35 @@ await leg('§3 what changes while a page is on its way', async () => {
   ok(J(g.a) === J(['allowed', 'complete']) && g.b === null && g.back === 'rollback' && g.sent === 's:u:uuid-sent' && g.n === 5 && g.left === 0,
     'the question answered in another window and run, a message taken back, a card re-keyed, all while a jump\'s page is on its way: the page drawn after them shows each as it is now; the question nobody answered stays open', g);
   ok(J(r.a) === J([null, 'pending']) && r.back === null && r.sent === 's:h:1', 'RED (nothing kept): the page shows a question that is over, its buttons live, and no edit comes again', r);
+  // 主开发 r16007: THE CALL STANDS IN THE LIVE WINDOW when the jump is asked: its edit is laid there, and the page on its way must hear it too
+  const W = await viewWithout('window-only', [['    for (const met of this._gapOut || []) met(id, fields);', '    if (!this._messages.some((m) => m.id === id)) for (const met of this._gapOut || []) met(id, fields);']]);   // stale-pins: kept — the red copy's own text
+  const w = await cross(ChatView, { inWindow: true }), wr = await cross(W, { inWindow: true }), wo = await cross(W);
+  ok(J(w.a) === J(['allowed', 'complete']) && w.b === null && w.back === 'rollback' && w.n === 5 && w.left === 0, 'the same with the call in the live window when the jump is asked: the page shows its question answered', w);
+  ok(J(wr.a) === J([null, 'pending']) && J(wo.a) === J(['allowed', 'complete']), 'RED (a page on its way told only of the cards the window does not hold): a settled question with live Allow and Deny, though the window had it right', { wr, wo });
+  // every edit is told once, whichever way it goes, and the laying of one page's edits tells no other page
+  const told = [], y = viewOf(ChatView, QUIET); y.v._gapOut = new Set([(id) => told.push(id)]);
+  y.v._onEditMessage('s:u:7', { delivery: 'read' }); y.v._onEditMessage('s:u:elsewhere', { delivery: 'read' }); y.v._editGapCard('s:u:laid', { delivery: 'read' });
+  ok(told.join() === 's:u:7,s:u:elsewhere', 'a page on its way is told each edit once, of a card in the window or not; laying another page\'s edits tells it nothing', told);
+  // THE TWO OTHER ROADS lay them after their draw as the jump does
+  const road = async (Of, which) => withDoc(async () => {
+    const x = await teleport(Of, pageWith(4020, 4620, [lineCard(4316), lineCard(4320), lineCard(4324)]), QUIET), f0 = globalThis.fetch; let answer = null;
+    delete x.v._gapFetch;   // the view's own door
+    const page = which === 'older' ? pageWith(3420, 4020, [lineCard(4000), callOf('A', { permission: Q })]) : pageWith(4620, 5220, [lineCard(4700), callOf('A', { permission: Q })]);
+    globalThis.fetch = () => new Promise((r) => { answer = () => r({ ok: true, json: async () => JSON.parse(J(page.data)) }); });
+    try {
+      const going = which === 'older' ? x.v._loadEarlierGap(x.v._seekSentinel, null, { auto: false }) : x.v._loadLaterGap();
+      for (let i = 0; !answer && i < 50; i++) await tick();
+      x.v._onEditMessage('s:t:toolu_A', { permission: { ...Q, resolved: 'allowed' } });
+      answer(); await going; await tick(20);
+    } finally { globalThis.fetch = f0; }
+    const m = (x.list.cards.find((c) => c.dataset.gapId === 's:t:toolu_A') || {})._rawMsg;
+    return m ? (m.permission.resolved || 'open') : 'not drawn';
+  });
+  const LATER = await seekWithout('drawn-later', [["      if (!this._askStill(rec)) { this._trace?.('gapDown:stale', {}); return; }", "      await new Promise((r) => setTimeout(r, 5)); if (!this._askStill(rec)) { this._trace?.('gapDown:stale', {}); return; }"],
+    ["      if ((markerEl._gapEpoch || 0) !== epoch) {", "      await new Promise((r) => setTimeout(r, 5)); if ((markerEl._gapEpoch || 0) !== epoch) {"]]);
+  const both = [await road(ChatView, 'older'), await road(ChatView, 'newer')], lost = [await road(LATER, 'older'), await road(LATER, 'newer')];
+  ok(both.join() === 'allowed,allowed', 'an older page and a newer one: a question answered while the page is on its way is drawn answered', both);
+  ok(lost.join() === 'open,open', 'RED (a wait between the answer and the draw): the edits are laid before the cards stand, and are lost', lost);
 });
 await leg('§3 a search hit that names no card', async () => {
   const hit = async (Of) => { const x = viewOf(Of), r = await x.v.jumpToFileMatch({ line: 4320, ts: T0 - 5000000 }); clearTimeout(x.v._jumpGuardTimer); return { r: r && r.dataset.msgId, landed: x.seen.landed.map((c) => c.dataset.msgId) }; };
@@ -511,12 +542,13 @@ await leg('§5 an answer half typed', async () => {
   const ASK = { requestId: 'r1', toolName: 'AskUserQuestion' };
   /** the call's card a jump brought, a helper's question on it with a half-typed answer in its box; then `edits`, one after another */
   const typed = async (Of, edits, { controls = '.chat-ask-form', first = { helperAsks: [ASK] } } = {}) => {
-    const x = await teleport(Of, { ok: true, data: { fromLine: 4020, toLine: 4620, totalLines: 9000, messages: [...pageOf(4020, 4320).data.messages, CALL] } }), chips = [], asked = [];
+    const x = await teleport(Of, { ok: true, data: { fromLine: 4020, toLine: 4620, totalLines: 9000, messages: [...pageOf(4020, 4320).data.messages, CALL] } }), chips = [], asked = [], marks = [];
+    x.v._markRewoundEl = (el, kind) => { marks.push(`${el === card}:${kind}`); };
     x.v._patchChipOn = (el, m) => { chips.push(m.taskInfo && m.taskInfo.toolUses); }; x.v._renderers.renderHelperAsks = (el, m) => { asked.push(m.helperAsks.length); };
     const card = x.list.cards.find((c) => c._rawMsg && c._rawMsg.toolCallId === 'toolu_1'), box = { value: 'half an ans' };
     card._rawMsg = { ...card._rawMsg, ...first }; card.slots = [{ dataset: { requestId: 'r1' }, querySelector: (s) => (s.split(', ').includes(controls) ? box : null) }];   // stale-pins: kept — the red copy's own text
     const stays = edits.map((f) => { const n = x.v._editGapCard(CALL.id, f), now = x.list.cards.find((c) => c._rawMsg && c._rawMsg.toolCallId === 'toolu_1'); return n === 1 && now === card; });
-    return { stays: stays.join(), chips: chips.join(), asked: asked.join(), uses: card._rawMsg.taskInfo && card._rawMsg.taskInfo.toolUses };
+    return { stays: stays.join(), chips: chips.join(), asked: asked.join(), marks: marks.join(), uses: card._rawMsg.taskInfo && card._rawMsg.taskInfo.toolUses };
   };
   const RUNS = [{ taskInfo: { status: 'running', toolUses: 3 } }, { taskInfo: { status: 'running', toolUses: 4 } }], OVER = [{ helperAsks: [{ ...ASK, resolved: 'allowed' }] }];
   const g = await typed(ChatView, [...RUNS, ...OVER]), own = await typed(ChatView, [...RUNS, { permission: { ...ASK, resolved: 'allowed' } }], { first: { permission: ASK } }), ran = await typed(ChatView, [{ status: 'complete' }], { first: { permission: ASK } }), ended = await typed(ChatView, [{ taskInfo: { status: 'completed' } }]), plain = await typed(ChatView, [...RUNS, ...OVER], { controls: '.chat-perm-allow' });
@@ -524,6 +556,8 @@ await leg('§5 an answer half typed', async () => {
   ok(own.stays === 'true,true,false' && ran.stays === 'false' && ended.stays === 'false', 'the same for the call\'s own question; a call that ran and a helper that ended with the question still open on the card are drawn again as before', { own, ran, ended });
   const F = await seekWithout('formonly', [["s.querySelector('.chat-ask-form, .chat-perm-allow')", "s.querySelector('.chat-ask-form')"]]), f = await typed(F, RUNS, { controls: '.chat-perm-allow' });   // stale-pins: kept — the red copy's own text
   ok(plain.stays === 'true,true,false' && f.stays === 'false,false', 'a question of two buttons, Allow and Deny, is kept as well (the first press of a command with hidden characters arms the second); RED (only a form kept): a new button at every edit, never armed', { plain, f });
+  const BACK = [{ rewound: 'rollback' }], struck = await typed(ChatView, BACK), U = await seekWithout('unmarked', [['if (next.rewound) this._markRewoundEl(el, next.rewound);', '']]), un = await typed(U, BACK);
+  ok(struck.stays === 'true' && struck.marks === 'true:rollback' && un.stays === 'true' && un.marks === '', 'a message taken back while its question is still open: the element is kept and wears the mark; RED (kept as it was): the record says taken back, the screen does not', { struck, un });
   // the press turned the buttons into its words at once; the hub did not take the answer and draws the question again
   const AGAIN = [{ permission: { ...ASK, resolved: null, redrawn: 1 } }], pressed = { controls: null, first: { permission: { ...ASK, resolved: 'allowed' } } };
   const back = await typed(ChatView, AGAIN, pressed), K = await seekWithout('everyask', [[".filter((s) => s.querySelector('.chat-ask-form, .chat-perm-allow'))", '']]), k = await typed(K, AGAIN, pressed);

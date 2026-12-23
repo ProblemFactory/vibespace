@@ -46,14 +46,20 @@ const doorOf = (R) => {
 };
 const handle = doorOf(RT);
 const MUT = mutantCopies('page-as-held', REPO);
+const linesAt = (tag, lines) => { let cs = read('src/server/card-lines.js'); for (const [from, to] of lines) cs = anchored(cs, from, to, `${tag}: card-lines`); return MUT.write('src/server/card-lines.js', cs, tag, { esm: false }); };
+/** card-lines' copy alone, for a leg that asks the module itself */
+const linesOnly = (tag, lines) => { const M = require(linesAt(tag, lines)); M.wire({ serverSetting: setting }); return M; };
+const PATIENT = ['const CUTS_WAIT_MS = 2000,', 'const CUTS_WAIT_MS = 60000,'];   // the look's bound out of a leg that does not test it: on a loaded machine one of hundreds of looks is late
+/** what the hub said in its journal of pages it did not check, while `run` ran: the word in the brackets */
+const unchecked = async (run) => { const w0 = console.warn, said = []; console.warn = (...x) => { const m = /older page was not checked .*?\(([^()]*)\) — said/.exec(String(x[0])); if (m) said.push(m[1]); else w0(...x); }; try { return { r: await run(), said }; } finally { console.warn = w0; } };
+/** the reader of the file's folds, each ask of it through `over(q, go)` */
+const reading = async (over, run) => { const real = CX.transcriptFoldsAsync; CX.transcriptFoldsAsync = (fp, b, q, ...x) => over(q, () => real(fp, b, q, ...x)); try { return await run(); } finally { CX.transcriptFoldsAsync = real; } };
 /** THE SAME DOOR WITH A CURE TAKEN OUT: `route` / `lines` = the edits of the route's copy and of card-lines' copy → { door, lines } */
 const copyOf = (tag, { route = [], lines = [] }) => {
   let rs = read('src/routes/sessions.js'), at = null;
   for (const [from, to] of route) rs = anchored(rs, from, to, `${tag}: the route`);
   if (lines.length) {
-    let cs = read('src/server/card-lines.js');
-    for (const [from, to] of lines) cs = anchored(cs, from, to, `${tag}: card-lines`);
-    at = MUT.write('src/server/card-lines.js', cs, tag, { esm: false });
+    at = linesAt(tag, lines);
     rs = anchored(rs, "const HELD = require('../server/card-lines.js');", `const HELD = require(${J(at)});`, `${tag}: the route's module`);
   }
   const M = at ? require(at) : CL;
@@ -201,6 +207,32 @@ try {
     ok(Object.values(lost).every((x) => x.includes('O') && x.includes('H')), 'RED (the held id laid over the file\'s card): the open question and the helper\'s are on no page', lost);
   }
   {
+    // THE CONVERSATION BEHIND THE WINDOW BECOMES ANOTHER WHILE ITS PAGE IS READ (/clear, a resume in place): the same session, the same prefix, so
+    // the second guard alone stands here: the seam judged AGAIN at the reply
+    const A3 = asksWorld(), other = sess(), g = {}, r = {}, ONCE = copyOf('judged-once', { route: [["const now = seamOf(), s = now.by === 'live'", "const now = seam, s = now.by === 'live'"]] }).door;
+    for (const [road, go] of Object.entries(ROADS)) for (const [o, door] of [[g, handle], [r, ONCE]]) {
+      const going = go(A3, 0, 13, { door });
+      A3.session.claudeSessionId = A3.session.backendSessionId = other;
+      const cards = (await going).messages || [];
+      A3.session.claudeSessionId = A3.session.backendSessionId = A3.conv;
+      o[road] = [cards.length > 0, cards.filter((m) => m.permission && !m.permission.resolved).length];
+    }
+    ok(Object.values(g).every((x) => J(x) === J([true, 0])), 'the conversation behind the window became another one between the ask and the reply: the page shows the file\'s cards, no question of the list, on every road', g);
+    ok(Object.values(r).every((x) => J(x) === J([true, 1])), 'RED (judged once, as the ask came in): the question of the list that is there now stands on the page of another conversation', r);
+  }
+  {
+    // A LIST THAT BEGINS INSIDE A MESSAGE numbers its blocks from where it begins: the file's first block and the list's first wear one id
+    const sid = sess(), key = `${sid}:m:msg_half`, card = (id, text, x = {}) => ({ id, role: 'assistant', content: [{ type: 'text', text }], ...x }), listOf = (l) => ({ sessionId: sid, messages: l, messageIndex: new Map(l.map((m) => [m.id, m])) });
+    const h = card(key, 'the second part, still being wri'), first = card(key, 'the first part', { srcLine: 6 }), grown = card(key, 'the second part, still being written', { srcLine: 7 }), other = { ...first, content: [{ type: 'thinking', thinking: '' }] };
+    const ANY = linesOnly('any-block', [["(!rk.startsWith('m:') || sameBlock(same, c))", 'true']]), one = (M, c) => M.asHeld(listOf([h]), [c])[0], words = (c) => c.content[0].text;
+    ok(one(CL, first) === first && one(CL, other) === other && words(one(CL, grown)) === words(h) && one(CL, grown).srcLine === 7, 'a message\'s card is the list\'s only when its block is the same one: another block under its id stays the file\'s, the block still being written is the list\'s', { first: words(one(CL, first)), grown: words(one(CL, grown)) });
+    ok(words(one(ANY, first)) === words(h), 'RED (the block not compared): the message\'s first part is gone from the page, its second stands there twice', words(one(ANY, first)));
+    // A BATCH the CLI ran as one record: its earlier members wear the record's id beside their own
+    const U = uid(), typedCard = (id, x) => ({ id: `${sid}:${id}`, role: 'user', content: [{ type: 'text', text: id }], ...x }), batch = [typedCard('h:1', { uuid: uid(), batchOf: U }), typedCard('h:2', { uuid: uid(), batchOf: U }), typedCard(`u:${U}`, { uuid: U })];
+    const LAST = linesOnly('last-only', [['for (const x of new Set([m.uuid, m.batchOf]))', 'for (const x of new Set([m.uuid]))']]), page = [{ ...batch[2], srcLine: 9 }], of = (M) => M.asHeld(listOf(batch), page).map((m) => m.id.slice(m.id.indexOf(':') + 1, m.id.indexOf(':') + 4));
+    ok(J(of(CL)) === J(['h:1', 'h:2', 'u:9']) && J(of(LAST)) === J(['u:9']), 'three messages the CLI ran as one record: the page brings all three of the list, in its order; RED (the earlier members not known): the last one alone', { got: of(CL), red: of(LAST) });
+  }
+  {
     // TWO SENDS THE CLI FOLDED INTO ONE RECORD: both cards of the list, each once, in its order — and a hub-only card's number is no key
     const recs = [...older(3), typed('raise the anchor')], w = world(recs, { from: 6 });
     for (const [msgId, content] of [['w-g1', 'raise the anchor'], ['w-g2', 'and the jib']]) w.mm.processLive({ type: 'user', message: { role: 'user', content }, msgId, timestamp: recs[6].timestamp, _fromWebui: true });
@@ -256,6 +288,7 @@ try {
       'a kept message that draws no card': (b) => [cutRow({ leafUuid: b[9].uuid, rewound: true })],
       'nothing kept': () => [cutRow({ leafUuid: null, rewound: true })],
       'a plain row that cuts nothing': (b) => [cutRow({ leafUuid: b[11].uuid })],
+      'a helper\'s own row': (b) => [{ ...cutRow({ leafUuid: b[5].uuid, rewound: true, cutUuid: b[6].uuid }), isSidechain: true, parent_tool_use_id: 'toolu_side' }],
       'a message withdrawn': (b) => [{ type: 'tombstone', message: { type: 'assistant', uuid: b[7].uuid, message: { id: 'msg_t1' } } }],
     };
     // before the message and into it · around it · inside it · from its call past the row · from what followed it past the row · the row and what follows · behind the row
@@ -273,13 +306,14 @@ try {
     // its own; a row above the page not read; an anchor that draws no card taken for one
     const REDS = {
       'not checked': copyOf('unchecked', { route: [["(page.cards === 'range' || ref.host ? {", '(true ? {']] }),
-      'the heal not read': copyOf('no-heal', { lines: [["if (!n || n.kind !== 'last-prompt'", "if (true || n.kind !== 'last-prompt'"]] }),
-      'the heal only on the next line': copyOf('near-heal', { lines: [['n.line - r.line > HEAL_NEAR', 'n.line - r.line > 1']] }),
-      'a twin is a cut': copyOf('no-twin', { lines: [['const taken = (l) => spans.some((s) => l >= s.start && l < s.end);', 'const taken = () => false;']] }),
-      'a row above not read': copyOf('no-above', { lines: [['(all[i].line >= from || all[i].line > low)', 'all[i].line >= from']] }),
-      'every anchor a card': copyOf('no-bare', { lines: [['if (!mm.messages.some((m) => m.uuid === u)) bare.add(u);', '']] }),
+      'a helper\'s row read': copyOf('helper-row', { lines: [PATIENT, ['const all = ans.rows.filter((r) => !r.side),', 'const all = ans.rows,']] }),
+      'the heal not read': copyOf('no-heal', { lines: [PATIENT, ["if (!n || n.kind !== 'last-prompt'", "if (true || n.kind !== 'last-prompt'"]] }),
+      'the heal only on the next line': copyOf('near-heal', { lines: [PATIENT, ['n.line - r.line > HEAL_NEAR', 'n.line - r.line > 1']] }),
+      'a twin is a cut': copyOf('no-twin', { lines: [PATIENT, ['const taken = (l) => spans.some((s) => l >= s.start && l < s.end);', 'const taken = () => false;']] }),
+      'a row above not read': copyOf('no-above', { lines: [PATIENT, ['(all[i].line >= from || all[i].line > low)', 'all[i].line >= from']] }),
+      'every anchor a card': copyOf('no-bare', { lines: [PATIENT, ['if (!mm.messages.some((m) => m.uuid === u)) bare.add(u);', '']] }),
     };
-    const far = {}, wrong = Object.fromEntries(Object.keys(REDS).map((k) => [k, []]));
+    const door = copyOf('patient', { lines: [PATIENT] }).door, far = {}, wrong = Object.fromEntries(Object.keys(REDS).map((k) => [k, []]));
     for (const [shape, rows] of Object.entries(SHAPES)) {
       const base = [...older(3, 'first'), typed('paint the hull'), said('msg_t1', 'Painting.'), call('msg_t1', `toolu_t${nS}`, 'Bash', { command: 'paint' }), result(`toolu_t${nS}`, 'wet'), typed('and the mast'), said('msg_t2', 'The mast too.')];
       const recs = [...base, ...rows(base), ...older(5, 'later')];
@@ -287,7 +321,7 @@ try {
       const bad = [];
       let n = 0, both = 0;
       for (const [a, b] of WINDOWS) {
-        const range = await ROADS['jump, range'](w, a, b), slab = await ROADS['jump, slab'](w, a, b);
+        const range = await ROADS['jump, range'](w, a, b), slab = await ROADS['jump, slab'](w, a, b, { door });
         if (range.cards !== 'range') bad.push(`[${a},${b}) the range did not answer: ${range.cards || range.error}`);
         const d = differ(range, slab, a, b);
         n += d.struck; both += d.both;
@@ -298,8 +332,9 @@ try {
       far[shape] = n;
       ok(bad.length === 0, `the old slab wears the marks of the range — ${shape} (${n} of ${both} cards over ${WINDOWS.length} windows)`, bad);
     }
-    ok(['the message it names', 'written twice (its twin)', 'only the last message kept', 'nothing kept', 'a message withdrawn'].every((k) => far[k] > 0) && ['healed by the row behind it', 'healed behind a helper\'s record', 'a plain row that cuts nothing', 'a kept message that draws no card'].every((k) => far[k] === 0),
-      'a premise: the range strikes where a row takes back, and nowhere under a healed row, a plain one, and one whose kept message draws no card', far);
+    ok(['the message it names', 'written twice (its twin)', 'only the last message kept', 'nothing kept', 'a message withdrawn'].every((k) => far[k] > 0) && ['healed by the row behind it', 'healed behind a helper\'s record', 'a plain row that cuts nothing', 'a kept message that draws no card', 'a helper\'s own row'].every((k) => far[k] === 0),
+      'a premise: the range strikes where a row takes back, and nowhere under a healed row, a plain one, a helper\'s, and one whose kept message draws no card', far);
+    ok(J(wrong['a helper\'s row read']) === J(['a helper\'s own row']), 'RED (a helper\'s row taken for the conversation\'s): what stood above it is struck', wrong['a helper\'s row read']);
     ok(['the message it names', 'written twice (its twin)', 'only the last message kept', 'nothing kept', 'a message withdrawn'].every((k) => wrong['not checked'].includes(k)), 'RED (the slab as its own lines give it): the marks are not the range\'s', wrong['not checked']);
     ok(J(wrong['the heal not read']) === J(['healed by the row behind it', 'healed behind a helper\'s record']) && J(wrong['the heal only on the next line']) === J(['healed behind a helper\'s record']) && J(wrong['every anchor a card']) === J(['a kept message that draws no card']), 'REDS (the heal behind a row not read, or only on the very next line; an anchor whose record draws no card taken for one): each strikes its own shapes, and no other', wrong);
     ok(J(wrong['a twin is a cut']) === J(['written twice (its twin)']) && J(wrong['a row above not read']) === J(['written twice (its twin)']), 'REDS (a row\'s twin taken for a cut of its own; the row before it, above the page, not read): what came between the two rows is struck', { twin: wrong['a twin is a cut'], above: wrong['a row above not read'] });
@@ -309,8 +344,28 @@ try {
     const turn = (i) => { const t = typed(`round ${i}`), a = said(`msg_round_${i}`, `Round ${i}.`); return [t, a, cutRow({ leafUuid: null, rewound: true, cutUuid: t.uuid })]; };
     const recs = [...older(2), ...Array.from({ length: 12 }, (_, i) => turn(i)).flat(), ...older(5, 'after')], w = world(recs, { from: recs.length - 2 });
     const real = CX.transcriptFoldsAsync, asks = async (go) => { const names = []; CX.transcriptFoldsAsync = (fp, b, q, ...x) => { if (q.kind === 'idLines') names.push(q.uuid); return real(fp, b, q, ...x); }; try { return { r: await go(), names }; } finally { CX.transcriptFoldsAsync = real; } };
-    const last = await asks(() => ROADS['jump, slab'](w, 37, 44)), whole = await asks(() => ROADS['jump, slab'](w, 0, 44)), n = (x) => (x.r.messages || []).filter((m) => m.rewound).length;
+    const { door } = copyOf('patient-names', { lines: [PATIENT] }), last = await asks(() => ROADS['jump, slab'](w, 37, 44, { door })), whole = await asks(() => ROADS['jump, slab'](w, 0, 44, { door })), n = (x) => (x.r.messages || []).filter((m) => m.rewound).length;
     ok(J(last.names) === J([recs[37].uuid]) && n(last) === 2 && whole.names.length === 12 && n(whole) === 24, 'twelve rewinds one behind another: the page of the last one asks for that one name, the page of them all for twelve, each once', { last: [last.names.length, n(last), last.r.fromLine], whole: [whole.names.length, n(whole)] });
+  }
+  const LONG = { waitMs: 60000 };
+  {
+    // THE NOTICE ON A PAGE THAT BEGINS BELOW THE MESSAGE TAKEN BACK says how many it struck here
+    const recs = [...older(3), typed('stow the sails'), said('msg_n1', 'Stowed.'), typed('and the ropes'), said('msg_n2', 'Coiled.'), typed('and the deck'), said('msg_n3', 'Swept.')];
+    const w = world([...recs, cutRow({ leafUuid: recs[5].uuid, rewound: true, cutUuid: recs[6].uuid }), ...older(5, 'after')], { from: 19 });
+    const noticeOf = async (door) => ((await ROADS['jump, slab'](w, 8, 14, { door })).messages || []).find((m) => m.noticeKind === 'rewound');
+    const g = await noticeOf(copyOf('patient-notice', { lines: [PATIENT] }).door), r = await noticeOf(copyOf('own-words', { lines: [PATIENT, ['if (said >= 0 && head.length && ids.length) list[said] =', 'if (false) list[said] =']] }).door), of = (m) => (m ? [m.srcLine, m.content[0].text, m.content[0].rewindData] : null);
+    ok(!!g && g.srcLine === 12 && g.content[0].text === 'Rewound to a message before this view — it and the 4 messages above were taken back (files unchanged)' && g.content[0].rewindData.taken === 4 && g.content[0].rewindData.prompts === 2 && g.content[0].rewindData.before === true,
+      'a page that begins below the message a rewind went back to: the notice says the four messages above it were taken back, two of them typed', of(g));
+    ok(!!r && r.content[0].text !== g.content[0].text && !r.content[0].rewindData.taken, 'RED (the slab\'s own notice left): four messages are struck and the notice says it is not in this view', of(r));
+  }
+  {
+    // A NAME ALREADY BEING ASKED IS WAITED FOR. The last message kept (line 3) is named by a rewind and, in the same look, by the plain row behind
+    // another one; it lies above the page, so the rewind at line 6 (its own message at 4) can touch the page and must be asked
+    const top = [...older(2, 'top'), typed('caulk the seams'), said('msg_c1', 'Caulked.')], mid = older(2, 'mid'), cut = [typed('tar the ropes'), said('msg_c2', 'Tarred.')], X = top[3].uuid;
+    const w = world([...top, cutRow({ leafUuid: X, rewound: true, cutUuid: top[4].uuid }), ...mid, ...cut, cutRow({ leafUuid: mid[3].uuid, rewound: true, cutUuid: cut[0].uuid }), cutRow({ leafUuid: X }), ...older(1, 'then'), cutRow({ leafUuid: X, rewound: true }), ...older(4, 'last')], { from: 22 });
+    const named = async (M) => { const names = []; await reading((q, go) => { if (q.kind === 'idLines') names.push(w.recs.findIndex((r) => r.uuid === q.uuid)); return go(); }, () => M.takenBack({ fp: w.fp, from: 11, to: 18, cards: [{ id: 'x', role: 'user', uuid: cut[0].uuid, srcLine: 11, content: [] }] }, LONG)); return names; };
+    const g = await named(CL), r = await named(linesOnly('name-in-flight', [['    if (!names.has(u)) {', '    if (names.has(u)) { if (!lines.has(u)) lines.set(u, []); return; }\n    {']]));
+    ok(J([...g].sort((a, b) => a - b)) === J([3, 4, 11]) && J([...r].sort((a, b) => a - b)) === J([3, 11]), 'a name two rows of one look ask for is asked once and waited for by both; RED (read as a message with no line while its ask is on the way): the rewind above the page that lies behind it is never looked at', { g, r });
   }
   {
     // (d) the page drew the card by line, THEN the rewind is made: the page's own strike (src/lib/chat-view.js _applyRewound, run as it stands)
@@ -375,6 +430,29 @@ try {
       const going = settle(w); w.session.claudeSessionId = w.session.backendSessionId = sess(); await going;
       not['another conversation by then'] = { stamp: w.session._residentStart || null, lines: w.mm.messages.filter((m) => Number.isFinite(m.srcLine)).length };
     }
+    const born = async (M, session, mm, during = null) => {
+      const w = world(recs.map((r) => ({ ...r })), { session: { _bornHere: true, ...session } });
+      w.mm.recordsFromStart = true;
+      for (const r of recs) feed(w, r);
+      w.mm.processLive(turnEnd);
+      Object.assign(w.mm, mm);
+      const going = M.place(w.session, { background: true });
+      if (during) during(w);
+      await going;
+      return [!!w.session._residentStart, w.mm.messages.filter((m) => Number.isFinite(m.srcLine)).length];
+    };
+    {
+      // EACH OF THE FIVE FACTS ALONE WRONG (主开发 r16007 (f)), and its check alone taken out: the stamp is given
+      const FACTS = { 'not born here': [{ _bornHere: false }, {}, ' && s._bornHere === true'], 'its history not loaded': [{ _historyLoaded: false }, {}, ' && s._historyLoaded === true'],
+        'its first records not seen': [{}, { recordsFromStart: false }, ' && s._normalizer.recordsFromStart === true'], 'its head cut': [{}, { _headCut: 3 }, ' && !(s._normalizer._headCut > 0)'], 'a paired machine\'s': [{ host: 'm1' }, {}, null] };
+      const all = await born(CL, {}, {}), got = {}, out = {};
+      for (const [k, [session, mm, check]] of Object.entries(FACTS)) { got[k] = await born(CL, session, mm); if (check) out[k] = await born(linesOnly(`born-${Object.keys(out).length}`, [[check, '']]), session, mm); }
+      ok(J(all) === J([true, 2]) && Object.values(got).every((x) => J(x) === J([false, 0])), 'one fact alone wrong — not born here, not loaded, its first records not seen, its head cut, a paired machine\'s: no stamp, no line; with all five right it has both', { all, got });
+      ok(Object.keys(out).length === 4 && Object.values(out).every((x) => J(x) === J([true, 2])), 'REDS (one check taken out): that conversation is stamped as if it held its file from the first byte (a paired machine\'s is refused before it comes to this)', out);
+      const moved = (w) => { w.session.claudeSessionId = w.session.backendSessionId = sess(); }, AGAIN = ['  if (session._normalizer !== mm || (session.backendSessionId || session.claudeSessionId || null) !== bsid) return { placed: 0, rekeyed: 0, said: \'none-held\' };', ''];
+      const kept = await born(CL, {}, {}, moved), given = await born(linesOnly('not-asked-again', [AGAIN]), {}, {}, moved);
+      ok(J(kept) === J([false, 0]) && J(given) === J([true, 2]), 'another conversation took the window\'s place while the file was read: nothing; RED (not asked again after the read): the new one wears the old file\'s stamp and its lines', { kept, given });
+    }
     ok(Object.values(not).every((x) => x.stamp === null && x.lines === 0), 'no stamp of its own is given to a conversation that was not born here, nor to a paired machine\'s, nor to one that took the window\'s place meanwhile', not);
   }
 
@@ -426,6 +504,38 @@ try {
     ok(good.takenBack === undefined && n(good) === 3 && below.takenBack === undefined && n(below) === 3, 'a page that was checked wears its marks and says nothing — a line no road can judge ABOVE the page takes nothing back on it', { good: [good.takenBack, n(good)], below: [below.takenBack, n(below)] });
     ok(failed.takenBack === 'unread' && late.takenBack === 'unread' && failed.messages.length === good.messages.length && late.messages.length === good.messages.length && n(failed) === 0 && warned === 2, 'the look failed, or was late: the page comes all the same, with the word that it was not checked, and one line in the journal each', { failed: [failed.takenBack, n(failed)], late: [late.takenBack, n(late)], warned });
     ok(doubt.takenBack === 'unread' && n(doubt) === 3, 'a line below the page no road can judge may be such a row: the marks known are worn, and the page says the rest is not known', { said: doubt.takenBack, n: n(doubt) });
+    {
+      const cards = good.messages.map(({ rewound, ...c }) => c), ask = (M, x = {}, o = LONG) => M.takenBack({ fp: w.fp, from: 4, to: 10, cards, ...x }, o), hit = (r) => r.cards.filter((m) => m.rewound).length;
+      // THE CAUSE IS SAID IN THE JOURNAL BY ITS CODE, never by its words; and whatever fails, the page comes
+      const coded = await unchecked(() => reading((q, go) => (q.kind === 'cutsIn' ? Promise.reject(Object.assign(new Error('words of a path'), { code: 'transcript_reader_restarting' })) : go()), () => ask(CL)));
+      const broken = await unchecked(() => ask(CL, { cards: [null] })), OUT = linesOnly('no-catch', [["  } catch (e) { why = (e && e.code) || 'failed'; } finally { clearTimeout(timer); }", '  } finally { clearTimeout(timer); }']]), thrown = await ask(OUT, { cards: [null] }).then(() => 'answered', (e) => e.name);
+      ok(coded.r.said === 'unread' && J(coded.said) === J(['transcript_reader_restarting']) && broken.r.said === 'unread' && J(broken.said) === J(['failed']) && broken.r.cards.length === 1, 'a look that failed is said in the journal by its code; a strike that throws ends as «not checked», the cards as they came', { coded: coded.said, broken: broken.said });
+      ok(thrown === 'TypeError', 'RED (the strike outside the catch): the check throws, and the page is never answered', thrown);
+      // MORE ROWS THAN THE PAGE'S CARDS ALLOW: the strike runs on the hub's loop
+      const many = Array.from({ length: 600 }, (_, i) => ({ id: `c${i}`, role: 'assistant', uuid: `c-${i}`, srcLine: i, content: [] })), rows = (n) => (q, go) => (q.kind === 'cutsIn' ? Promise.resolve({ rows: Array.from({ length: n }, (_, i) => ({ kind: 'tombstone', line: 700 + i, uuid: i ? `none-${i}` : 'c-5', messageId: null, side: false })) }) : go());
+      const NOCAP = linesOnly('no-cap', [['if (facts && facts.rows.length * cards.length > STRIKE_MAX)', 'if (false)']]), at = (M, n) => unchecked(() => reading(rows(n), () => ask(M, { from: 0, to: 600, cards: many })));
+      const few = await at(CL, 1000), past = await at(CL, 2000), uncapped = await at(NOCAP, 2000);
+      ok(few.r.said === null && hit(few.r) === 1 && past.r.said === 'unread' && hit(past.r) === 0 && J(past.said) === J(['too-many-rows']) && uncapped.r.said === null, 'a thousand messages withdrawn below a page of six hundred cards are read; two thousand are not, and the page says so; RED (no bound): they are all walked on the hub\'s loop', { few: [few.r.said, hit(few.r)], past: [past.r.said, past.said], uncapped: uncapped.r.said });
+      // MORE REWINDS THAN ONE LOOK ASKS: 257 names, and the 256 below the first of them
+      const turn = (i) => { const t = typed(`watch ${i}`); return [t, said(`msg_watch_${i}`, `Watch ${i}.`), cutRow({ leafUuid: null, rewound: true, cutUuid: t.uuid })]; };
+      const W = world([...older(1), ...Array.from({ length: 257 }, (_, i) => turn(i)).flat()], { from: 700 }), lineAt = new Map(W.recs.map((r, i) => [r.uuid, i]));
+      const names = (from) => unchecked(() => reading((q, go) => (q.kind === 'idLines' ? Promise.resolve({ lines: lineAt.has(q.uuid) ? [lineAt.get(q.uuid)] : [] }) : go()), () => ask(CL, { fp: W.fp, from, to: from + 2, cards: [{ id: 'c', role: 'user', uuid: W.recs[from].uuid, srcLine: from, content: [] }] })));
+      const more = await names(2), most = await names(5);
+      ok(more.r.said === 'unread' && J(more.said) === J(['too-many-rewinds']) && most.r.said === null && hit(most.r) === 1, '256 rewinds from a page on are asked, 257 are not: that page says it was not checked', { more: [more.r.said, more.said], most: [most.r.said, hit(most.r)] });
+      // ONE LOOK IN FLIGHT A FILE: five pages of one file, the first look on a storage that does not answer; two of them wait 20 ms, two for long
+      const five = async (M) => {
+        let now = 0, top = 0, n = 0, open = null; const gate = new Promise((r) => { open = r; });
+        return unchecked(() => reading(async (q, go) => { if (q.kind !== 'cutsIn') return go(); n++; top = Math.max(top, ++now); try { await gate; return await go(); } finally { now--; } }, async () => {
+          const first = ask(M), short = [ask(M, {}, { waitMs: 20 }), ask(M, {}, { waitMs: 20 })], rest = [ask(M), ask(M)];
+          const late = (await Promise.all(short)).map((r) => r.said), before = n;
+          open();
+          return { late, before, said: (await Promise.all([first, ...rest])).map((r) => [r.said, hit(r)]), n, top };
+        }));
+      };
+      const one = await five(CL), each = await five(linesOnly('each-its-own', [['  while (LOOKS.has(fp)) {', '  while (false) {']]));
+      ok(J(one.r) === J({ late: ['unread', 'unread'], before: 1, said: [[null, 3], [null, 3], [null, 3]], n: 3, top: 1 }) && J(one.said) === J(['late', 'late']), 'five pages of one file while its storage does not answer: one look is out, two pages say they were not checked and ask for nothing later, the two that waited are checked, one after another', one);
+      ok(each.r.before === 5 && each.r.top === 5, 'RED (each page its own look): five at once on the storage that does not answer', each.r);
+    }
     const range = await withReader(() => Promise.reject(new Error('not asked')), () => ROADS['jump, range'](w, 4, 10));
     ok(range.takenBack === undefined && range.cards === 'range' && n(range) === 4, 'the range\'s own cards need no such look', { said: range.takenBack, n: n(range) });
     const SILENT = copyOf('silent', { route: [['messages: asHeld(back.cards), ...(back.said ? { takenBack: back.said } : {}), fromLine: slab.fromLine', 'messages: asHeld(back.cards), fromLine: slab.fromLine']] });

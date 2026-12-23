@@ -890,6 +890,7 @@ export function installChatSeek(ChatView) {
       el._rawMsg = next;
       if (asks.length) this._renderers.renderHelperAsks(el, next);
       this._patchChipOn?.(el, next);
+      if (next.rewound) this._markRewoundEl(el, next.rewound);   // taken back with its question open: the kept element wears the mark too (r16007)
       return true;
     },
 
@@ -898,7 +899,6 @@ export function installChatSeek(ChatView) {
      *  converter's word for a result whose call has no card in the window) — a still-running card only; a part opened stays open */
     _editGapCard(id, fields) {
       if (!this._messageList || !fields) return 0;
-      for (const met of this._gapOut || []) met(id, fields);   // a page still being read may hold this card as it was (_editsMeanwhile)
       let n = 0;
       try {
       const far = fields.farResult && typeof fields.farResult.toolCallId === 'string' ? fields.farResult : null;
@@ -929,7 +929,8 @@ export function installChatSeek(ChatView) {
     /** 主开发 r15902: AN EDIT THAT COMES WHILE A PAGE IS BEING READ IS NOT LOST. The hub answers with its cards as they stand at that moment; what
      *  changes after it (the question answered in another window, the call's outcome, a message taken back) reaches this page by the socket,
      *  maybe before the answer does, and finds no card: the page then drew a question that is over, its buttons live, and no edit came again.
-     *  So each ask keeps the edits of its time, one a card (a later one over an earlier), and lays them on the cards once its page is drawn:
+     *  So each ask keeps the edits of its time (chat-view _onEditMessage tells it every one, whether its card stands in the window or not; the
+     *  laying itself tells nobody), one a card (a later one over an earlier), and lays them on the cards once its page is drawn:
      *  the drawing follows the answer in the same turn of the loop, this in the next. A card re-keyed meanwhile (`to`: REKEY_PAGE's row) takes
      *  its new id first. → the word that ends it */
     _editsMeanwhile() {

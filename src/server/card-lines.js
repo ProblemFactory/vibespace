@@ -602,26 +602,39 @@ function sameBlock(a, b) {
  *  · A HEALED ROW cuts nothing: the next record of the conversation is a plain explicit row whose message lies inside the cut;
  *  · a last message KEPT whose record draws no card of its uuid (a tool's result, a call) cuts nothing, as the pass has it;
  *  · A ROW ON THIS PAGE: a healed row and a twin lose the notice the slab drew; one whose message lies above says how many it struck here.
- *  Bounded: past `waitMs`, an answer that failed, or a row or a message the reader could not judge → `said: 'unread'`, which the page shows a
+ *  Bounded: past `waitMs`, a look or a strike that failed, more rows than STRIKE_MAX allows the page's cards (the strike walks them on the hub's
+ *  loop), or a row or a message the reader could not judge → `said: 'unread'`, which the page shows a
  *  person in words (src/lib/history-causes.js notCheckedWords): cards on it may have been taken back and wear no mark. A look that was late goes
- *  on in the worker, so the next page finds it read; a message on a line too long for the reader is said so each time. → { cards, said } —
+ *  on in the worker, so the next page finds it read; a message on a line too long for the reader is said so each time. ONE LOOK IN FLIGHT A FILE
+ *  (`oneLook`): a page asked meanwhile waits for it within its own bound, and past it asks for nothing. → { cards, said } —
  *  copies, `cards` untouched. NAMED: a paired machine's page (the caller asks for none), a harness whose cards carry no record uuid; a heal is
  *  known by its message's line, not by its card. A row that names only the last message KEPT (the CLI names both, unless a vendor switch is off)
  *  is read with a stand-in: its marks are the pass's, its notice may be missing, or stand at a twin, where the page begins at it */
-const CUTS_WAIT_MS = 2000, HEAL_NEAR = 64;   // HEAL_NEAR: a heal follows its row at once; the lines between them are read back
+const CUTS_WAIT_MS = 2000, HEAL_NEAR = 64, STRIKE_MAX = 1000000;   // HEAL_NEAR: a heal follows its row at once; the lines between them are read back. STRIKE_MAX: rows times cards of one page
+const LOOKS = new Map();   // a file → its look in flight (never rejects; gone when it ends)
+async function oneLook(fp, over, go) {
+  while (LOOKS.has(fp)) { await LOOKS.get(fp); if (over()) return null; }
+  const run = go();
+  LOOKS.set(fp, run.then(() => { }, () => { }).then(() => { LOOKS.delete(fp); }));
+  return run;
+}
 async function takenBack({ fp, backend = 'claude', from = 0, to = 0, cards = [] } = {}, { waitMs = CUTS_WAIT_MS } = {}) {
   if (!fp || !cards.length || !cardUuidOf(backend)) return { cards, said: null };
-  let timer = null, facts = null;
-  const late = new Promise((res) => { timer = setTimeout(() => res(null), waitMs); });
-  try { facts = await Promise.race([cutFactsOf(fp, backend, from).catch(() => null), late]); } finally { clearTimeout(timer); }
-  if (!facts) { console.warn('[transcript] an older page was not checked for messages taken back later (the look failed, or was late) — said on the page'); return { cards, said: 'unread' }; }
-  return { cards: facts.rows.length ? strikeBy(facts, from, to, cards) : cards, said: facts.doubt ? 'unread' : null };
+  let timer = null, over = false, why = 'late';
+  const late = new Promise((res) => { timer = setTimeout(() => { over = true; res(null); }, waitMs); });
+  try {
+    const facts = await Promise.race([oneLook(fp, () => over, () => cutFactsOf(fp, backend, from)), late]);
+    if (facts && facts.rows.length * cards.length > STRIKE_MAX) why = 'too-many-rows';
+    else if (facts) return { cards: facts.rows.length ? strikeBy(facts, from, to, cards) : cards, said: facts.doubt ? 'unread' : null };
+  } catch (e) { why = (e && e.code) || 'failed'; } finally { clearTimeout(timer); }
+  console.warn(`[transcript] an older page was not checked for messages taken back later (${why}) — said on the page`);
+  return { cards, said: 'unread' };
 }
 /** what the file says of its cuts → { rows: the ones that can touch the page, in the file's order, a rewind's with `heal` (none: nothing from line
  *  `from` on takes anything back), lines: uuid → its record's lines, bare: the last messages kept above `from` whose record draws no card, doubt } */
 async function cutFactsOf(fp, backend, from) {
   const CX = require('../adapters/codex.js'), ans = await CX.transcriptFoldsAsync(fp, backend, { kind: 'cutsIn', from: 0 }, null);
-  const all = ans.rows.filter((r) => !r.side), lines = new Map(), bare = new Set(), asked = new Map();
+  const all = ans.rows.filter((r) => !r.side), lines = new Map(), bare = new Set(), asked = new Map(), names = new Map();   // names: uuid → its ask, in flight or answered
   let doubt = !!(ans.unjudged && ans.unjudged.lines.some((l) => l >= from)), low = from;
   /** the heal's message, when the conversation's next record is the heal's own plain row (a helper's records between them are none of its) */
   const healOf = async (i) => {
@@ -630,13 +643,13 @@ async function cutFactsOf(fp, backend, from) {
     const between = n.line === r.line + 1 ? [] : await CX.readJsonlLineRangeAsync(fp, r.line + 1, n.line);
     return between.every((x) => x && (x.parent_tool_use_id || x.isSidechain)) ? n.leafUuid : null;
   };
-  const linesOf = async (u) => {
-    if (!u || lines.has(u)) return;
-    if (lines.size >= KEYS_MAX) throw new Error('more rewinds than one look asks');
-    lines.set(u, []);
-    const a = await CX.transcriptFoldsAsync(fp, backend, { kind: 'idLines', uuid: u }, null);
-    if (a.unavailable || a.long || a.unjudged) doubt = true;
-    lines.set(u, a.lines || []);
+  const linesOf = async (u) => {   // each name once; a name already asked is waited for, never read as a message with no line
+    if (!u) return;
+    if (!names.has(u)) {
+      if (names.size >= KEYS_MAX) throw Object.assign(new Error('more rewinds than one look asks'), { code: 'too-many-rewinds' });
+      names.set(u, CX.transcriptFoldsAsync(fp, backend, { kind: 'idLines', uuid: u }, null).then((a) => { if (a.unavailable || a.long || a.unjudged) doubt = true; lines.set(u, a.lines || []); }));
+    }
+    await names.get(u);
   };
   for (let more = true; more;) {   // a row above the page is asked only when it lies behind the first message of a row asked before it
     const next = all.map((r, i) => i).filter((i) => !asked.has(i) && all[i].rewound && (all[i].line >= from || all[i].line > low));
