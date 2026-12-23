@@ -41,7 +41,7 @@ function rcloneOutcome(p) {
   return { key: 'Ran · exit {exit}', params: { exit: r.exitCode == null ? '?' : r.exitCode } };
 }
 const rcloneCwd = (p) => (p && p.headers && typeof p.headers['x-rclone-cwd'] === 'string' ? p.headers['x-rclone-cwd'] : null);
-const rcloneTech = (p) => [`rclone ${String((p && p.path) || '')}`.slice(0, 2000), ...(rcloneCwd(p) ? [`in ${rcloneCwd(p)}`.slice(0, 2000)] : [])];
+const rcloneTech = (p) => [`rclone ${String((p && p.path) || '')}`.slice(0, 2000), ...(rcloneCwd(p) ? [`in ${rcloneCwd(p)}`.slice(0, 2000)] : []), ...(p && p.headers && typeof p.headers['x-rclone-lands'] === 'string' ? [`lands at ${p.headers['x-rclone-lands']}`.slice(0, 2000)] : [])];   // B-b9e9: a download that asks says where it lands, links followed
 /** WHY A VENDOR REDIRECT WAS NOT FOLLOWED (src/channel-api.js REDIRECT_WHY + `loop`) — the card's 技术细节 words (B-fc37). */
 const REDIRECT_WHY_WORDS = Object.freeze({
   approval: 'it would need your approval',

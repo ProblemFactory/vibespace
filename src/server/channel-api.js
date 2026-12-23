@@ -34,7 +34,7 @@ const TAIL_BYTES = 4 * 1024 * 1024;      // …read backwards from its end, neve
 const PROPOSALS_KEEP = 200;
 const TOKEN_KEYS = /^(access_token|refresh_token|id_token|tenant_access_token|app_access_token|user_access_token|client_secret|authorization|password|secret)$/i;
 
-function create({ dataDir, engine, conversations = null, streamIdleMs = null, streamHeadMs = null, streamTotalMs = null, keptIndexMax = null, getMounts = () => null, fetchFn = (typeof fetch === 'function' ? fetch : null), now = () => Date.now(), broadcast = () => {}, log = console, writer = null, notice = null, hourFoldMs = 5000, foldTimer = (fn, ms) => setTimeout(fn, ms) /* r5931 (j): the fold's timer, a seam (a suite ends a fold by its effect, never a sleep) */ } = {}) {   // notice: the server's notice to every client (r5809: a call under the hour is SHOWN)
+function create({ dataDir, engine, conversations = null, streamIdleMs = null, streamHeadMs = null, streamTotalMs = null, keptIndexMax = null, getMounts = () => null, downloadPlace = null /* row B-b9e9: async ({ target, cwd, folder }) → where a storage's download lands (channel-download-place.js judge); none handed = no download is a read */, fetchFn = (typeof fetch === 'function' ? fetch : null), now = () => Date.now(), broadcast = () => {}, log = console, writer = null, notice = null, hourFoldMs = 5000, foldTimer = (fn, ms) => setTimeout(fn, ms) /* r5931 (j): the fold's timer, a seam (a suite ends a fold by its effect, never a sleep) */ } = {}) {   // notice: the server's notice to every client (r5809: a call under the hour is SHOWN)
   if (!dataDir) throw new Error('channel-api: dataDir is required');
   const eng = () => (typeof engine === 'function' ? engine() : engine);
   const dir = path.join(dataDir, 'channels');
@@ -768,7 +768,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       decidedAt: p.decidedAt || null, decidedBy: agent ? undefined : p.decidedBy || null, reason: p.reason || null, result: p.result || null, note: p.note || null,
       resubmitOf: p.resubmitOf || null, resubmittedAs: p.resubmittedAs || null,
       ...(p.words ? { words: p.words } : {}),   // r5730 / r5731: the describer's words the hub filed (the card draws them)
-      ...(f.method === 'RCLONE' && f.headers && typeof f.headers['x-rclone-cwd'] === 'string' ? { headers: { 'x-rclone-cwd': f.headers['x-rclone-cwd'] } } : {}),   // r14146 R1: a command's card shows the folder it runs in
+      ...(f.method === 'RCLONE' && f.headers && typeof f.headers['x-rclone-cwd'] === 'string' ? { headers: { 'x-rclone-cwd': f.headers['x-rclone-cwd'], ...(typeof f.headers['x-rclone-lands'] === 'string' ? { 'x-rclone-lands': f.headers['x-rclone-lands'] } : {}) } } : {}),   // r14146 R1: a command's card shows the folder it runs in
     };
   }
   /** r5789 must 1 (lane bl-proposals; the design's line 3): A PICTURE PART's BYTES, for the owner's page only (its route) — read from the
@@ -918,7 +918,9 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   /** B-1e09 (主开发 r14128 §3–§4): AN RCLONE COMMAND on a storage — judged by the PURE lists under the SAME tiers, cards, budget and
    *  audit line as a raw call (the frozen record: method RCLONE, the credential as its host, the command as its path; the caller's
    *  directory rides in a header the digest covers, so an approved card runs where it was asked). A conversation on another machine
-   *  is not served yet (device_road_later). */
+   *  is not served yet (device_road_later).
+   *  Row B-b9e9 (主开发 r16388): A DOWNLOAD IS WRITTEN ON THIS MACHINE, so the place it lands in decides its class, and the hub judges it
+   *  (channel-download-place.js). Not a read there = a change on every step below: the tier, the card, the kept line. */
   async function callRclone(ctx, input, cred, c, tr, line) {
     const asked = { method: 'RCLONE', host: cred, path: String((input.rclone || [])[0] || '').slice(0, 60), query: [] };
     if (input.remote === true) { line(asked, { verdict: 'refused', code: 'device_road_later' }); return { ok: false, code: 'device_road_later', error: 'a direct run for a conversation on another machine is not here yet — a run starts for conversations on this machine only' }; }
@@ -927,25 +929,36 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // r14130 M4 (a): a run with NO absolute folder is refused by name — never the hub's own folder (the CLI always hands one; a card carries its own)
     const cwd = typeof input.cwd === 'string' && path.isAbsolute(input.cwd) && input.cwd.length <= 4096 ? input.cwd : null;
     if (!cwd) { line(asked, { verdict: 'refused', code: 'cwd_refused' }); return { ok: false, code: 'cwd_refused', error: 'the run\'s folder is not an absolute path here — run the command from your own folder (the CLI hands it); nothing ran' }; }
-    const req = { ...v.req, headers: { 'x-rclone-cwd': cwd } };
+    let req = { ...v.req, headers: { 'x-rclone-cwd': cwd } };
     // r14130 M2: NO SHAPE for a command in this unit (a shape over a command line swallows words: one approved command would stand for another)
-    const vd = F.verdict({ tier: tr.tier, cls: v.cls, sensitive: v.sensitive });
+    let cls = v.cls, landsSay = '';
+    if (typeof v.lands === 'string') {
+      let at = null;
+      try { at = typeof downloadPlace === 'function' ? await downloadPlace({ target: v.lands, cwd, folder: typeof input.folder === 'string' ? input.folder : null, file: v.cmd === 'copyto' }) : null; } catch { at = null; }
+      // the card says where the links lead too, in the frozen record (the digest covers it), beside the folder it runs in
+      if (!at || at.ok !== true) { cls = 'write'; req = { ...req, headers: { ...req.headers, 'x-rclone-lands': (at && at.path) || 'a place that could not be told when it was asked' } }; landsSay = ` — this download is a change: ${(at && at.why) || 'where it would land could not be judged now'}`; }
+      // the look is an await: the tier is asked again, and a caller who left files no card
+      if (input.signal && input.signal.aborted) { line(req, { verdict: 'refused', code: 'caller-gone' }); return { ok: false, started: false, code: 'caller-gone', error: 'the asking call ended while the download\'s place was judged — nothing ran' }; }
+      tr = tierNow(ctx, cred);
+      if (tr.tier === 'none') { const no = noTier(ctx); line(req, { verdict: 'refused', code: no.code }); return no; }
+    }
+    const vd = F.verdict({ tier: tr.tier, cls, sensitive: v.sensitive });
     const touch = { op: 'api', adapterId: cred, title: `rclone ${req.path}`.slice(0, 200), kind: c.kind };
-    if (!vd.ok) { line(req, { verdict: 'refused', code: vd.code }); return { ...vd, touch }; }
+    if (!vd.ok) { line(req, { verdict: 'refused', code: vd.code }); return { ...vd, error: `${vd.error}${landsSay}`, touch }; }
     const bs = F.budgetCheck(stamps.get(`${cred}|${ctx.id}`) || [], now(), { perDay: tr.perDay });
     if (!bs.ok) { line(req, { verdict: 'refused', code: bs.code }); return { ...bs, touch }; }
     if (vd.action === 'propose') {
       // r14130 M8: A CARD SHOWS WHAT RUNS — where a card is to be drawn, a word that holds hidden or direction-changing characters is refused
       // by name (the vault run door's own helper and words); only on this road: such a name still lists and reads
-      if ([...input.rclone, cwd].some((x) => HC.hiddenCharsOf(String(x), { max: 1 }).length)) { line(asked, { verdict: 'refused', code: 'hidden_chars' }); return { ok: false, code: 'hidden_chars', error: 'the command holds characters that show differently than they run (control or direction marks) — refused: a card must show what runs', touch }; }
+      if ([...input.rclone, ...Object.values(req.headers)].some((x) => HC.hiddenCharsOf(String(x), { max: 1 }).length)) { line(asked, { verdict: 'refused', code: 'hidden_chars' }); return { ok: false, code: 'hidden_chars', error: 'the command holds characters that show differently than they run (control or direction marks) — refused: a card must show what runs', touch }; }
       if (hold.held()) { line(req, { verdict: 'refused', code: 'api_unread' }); return { ...heldRefusal(), touch }; }
       const waiting = pending().filter((p) => p.cred === cred && p.conv === ctx.id).length;
       if (F.PENDING_MAX <= waiting) { line(req, { verdict: 'refused', code: 'api_budget' }); return { ok: false, code: 'api_budget', error: `${waiting} of your API proposals on this credential wait for the user already — \`vibespace-channels api proposals\` lists them`, touch }; }
       stamps.set(`${cred}|${ctx.id}`, [...bs.stamps, now()]);
-      const id = fileProposal(ctx, cred, c, req, { cls: v.cls, sensitive: v.sensitive, note: typeof input.why === 'string' && input.why.trim() ? input.why.trim().slice(0, 200) : null, why: vd.why, id: newId(), bodyFile: null }).id;
+      const id = fileProposal(ctx, cred, c, req, { cls, sensitive: v.sensitive, note: typeof input.why === 'string' && input.why.trim() ? input.why.trim().slice(0, 200) : null, why: vd.why, id: newId(), bodyFile: null }).id;
       save(); notifyOwner([id]);
       line(req, { verdict: 'proposed', proposal: id });
-      return { ok: false, code: 'api_pending', error: `this command waits for the user's approval (${v.sensitive ? `sensitive: ${v.sensitive}; your tier is ${F.TIER_SAYS[tr.tier] || tr.tier} — only Full trust (write-all) runs a sensitive command without asking` : `a change under ${F.TIER_SAYS[tr.tier] || tr.tier}`})`, proposal: proposalView(state.proposals[id]), touch };
+      return { ok: false, code: 'api_pending', error: `this command waits for the user's approval (${v.sensitive ? `sensitive: ${v.sensitive}; your tier is ${F.TIER_SAYS[tr.tier] || tr.tier} — only Full trust (write-all) runs a sensitive command without asking` : `a change under ${F.TIER_SAYS[tr.tier] || tr.tier}`})${landsSay}`, proposal: proposalView(state.proposals[id]), touch };
     }
     stamps.set(`${cred}|${ctx.id}`, [...bs.stamps, now()]);
     const callAt = Date.now();
@@ -955,8 +968,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const ran = r.started === true;
     // r14146 R4: a command that STARTED is a line that says it ran (exit-N, or ended:<why> — its bound, the caller leaving, a lock); a
     // change's or a delete's line is KEPT as the http road keeps a write's (below: owed until it is on disk)
-    const ranFile = line(req, { verdict: ran ? 'ok' : 'refused', code: rcloneFateCode(r), status: r.exitCode != null ? r.exitCode : null, bytes: r.bytes || 0, ms: r.ms || 0, ...trusted }, v.cls === 'write' && ran ? { keep: true } : undefined);
-    const owed = v.cls === 'write' && ran && !(await lineLanded(ranFile, { until: F.TIMEOUT_MS + callAt })) ? LOG_OWED : null;
+    const ranFile = line(req, { verdict: ran ? 'ok' : 'refused', code: rcloneFateCode(r), status: r.exitCode != null ? r.exitCode : null, bytes: r.bytes || 0, ms: r.ms || 0, ...trusted }, cls === 'write' && ran ? { keep: true } : undefined);
+    const owed = cls === 'write' && ran && !(await lineLanded(ranFile, { until: F.TIMEOUT_MS + callAt })) ? LOG_OWED : null;
     if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran }), ...(ran ? { started: true, ...(r.ended ? { ended: r.ended } : {}), withheld: true } : {}), ...(owed || {}) };
     return { ...r, ...(owed || {}), touch: { ...touch, ...(trusted.trust ? { trust: 'write-all' } : {}) } };
   }

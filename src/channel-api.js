@@ -504,7 +504,7 @@ function keptNameOf(req, headers) {
 // day and still prove nothing against an agent that means harm).
 const RCLONE_VERSION = 'v1.76.1';
 const RCLONE_READ = Object.freeze(['about', 'cat', 'check', 'checksum', 'cryptcheck', 'cryptdecode', 'hashsum', 'help', 'listremotes', 'ls', 'lsd', 'lsf', 'lsjson', 'lsl', 'md5sum', 'sha1sum', 'size', 'tree', 'version']);
-/** the write class. copy / copyto whose source is on the storage and whose destination is not are a DOWNLOAD (a read, `rcloneClassOf`) */
+/** the write class. copy / copyto whose source is on the storage and whose destination is not are a DOWNLOAD (a read by its form, `rcloneClassOf`; the PLACE it lands in is the hub's to judge) */
 const RCLONE_CHANGE = Object.freeze(['copy', 'copyto', 'copyurl', 'mkdir', 'move', 'moveto', 'touch']);
 /** always asks unless Full trust. settier (r14129 (4)): it can make files unreadable until restored and changes what the person pays;
  *  move / moveto join this class when the storage's copy LEAVES the storage (`rcloneClassOf`) */
@@ -749,7 +749,9 @@ const onStorage = (p, remoteName) => typeof p === 'string' && !!remoteName && p.
 /** THE CLASS of a command: { cls: 'read'|'write', sensitive: null|'command'|'leaves' }. The two-ended commands are read from their
  *  first two words after the command, «paths first, flags after», and judged BY CONSTRUCTION (r14130 M1), failing closed:
  *  - a copy or copyto is a DOWNLOAD (a read) only when its source is plainly on the storage AND its destination holds NO COLON AT
- *    ALL (a local path: rclone reads a local name that holds a colon as a remote unless it starts «./» — that one is a change);
+ *    ALL (a local path: rclone reads a local name that holds a colon as a remote unless it starts «./» — that one is a change).
+ *    Row B-b9e9 (主开发 r16388): it is WRITTEN ON THIS MACHINE, so the form alone does not make it a read: `lands` hands its
+ *    destination to the hub, which judges the place (src/server/channel-download-place.js) and makes any other one a change;
  *  - a move or moveto is a PLAIN change only when its destination is plainly on the storage; every other move is sensitive
  *    (whatever its source is spelled as: the storage's copy may leave it). */
 function rcloneClassOf(cmd, args, remoteName) {
@@ -757,7 +759,7 @@ function rcloneClassOf(cmd, args, remoteName) {
   if (RCLONE_SENSITIVE.includes(cmd)) return { cls: 'write', sensitive: 'command' };
   const src = args[1], dst = args[2];
   const readable = typeof src === 'string' && typeof dst === 'string' && src[0] !== '-' && dst[0] !== '-';
-  if (cmd === 'copy' || cmd === 'copyto') return readable && onStorage(src, remoteName) && !dst.includes(':') ? { cls: 'read', sensitive: null } : { cls: 'write', sensitive: null };
+  if (cmd === 'copy' || cmd === 'copyto') return readable && onStorage(src, remoteName) && !dst.includes(':') ? { cls: 'read', sensitive: null, lands: dst } : { cls: 'write', sensitive: null };
   if (cmd === 'move' || cmd === 'moveto') return readable && onStorage(dst, remoteName) ? { cls: 'write', sensitive: null } : { cls: 'write', sensitive: 'leaves' };
   return { cls: 'write', sensitive: null };
 }
@@ -781,7 +783,7 @@ function parseCommandLine(s) {
 /**
  * AN RCLONE COMMAND, judged: `args` = the command and its flags as rclone takes them (the agent's own words, nothing rewritten).
  * `cred.rclone` = { remote, name } (the storage's remote as rclone names it). `paced` = the flags the hub adds for the storage's pace.
- * → { ok, cmd, cls, sensitive, depthAdded, req: {method:'RCLONE', host: cred.id, path: <the command line>, …} } | a refusal by name.
+ * → { ok, cmd, cls, sensitive, lands (a download's destination, else null: its place is not judged here), depthAdded, req: {method:'RCLONE', host: cred.id, path: <the command line>, …} } | a refusal by name.
  */
 function validateRclone(cred, args, { paced = [] } = {}) {
   const rc = cred && cred.rclone && typeof cred.rclone === 'object' ? cred.rclone : null;
@@ -814,9 +816,9 @@ function validateRclone(cred, args, { paced = [] } = {}) {
       return refuse('api_rclone_refused', of ? `the ${of}, read as a remote, carries ${named}, which is not taken here: ${r.why}` : `${named} written in a remote's name is not taken here: ${r.why}`, key ? { setting: key } : {});
     }
   }
-  const { cls, sensitive } = rcloneClassOf(cmd, args, rc.name || 'VS');
+  const { cls, sensitive, lands = null } = rcloneClassOf(cmd, args, rc.name || 'VS');
   const depthAdded = RCLONE_DEEP_LISTINGS.includes(cmd) && !args.slice(1).some((a) => RCLONE_DEPTH_FLAGS.includes(flagNameOf(a)));
-  return { ok: true, cmd, cls, sensitive, depthAdded, req: { method: 'RCLONE', host: cred.id, path: line, query: [], headers: {}, body: null } };
+  return { ok: true, cmd, cls, sensitive, lands, depthAdded, req: { method: 'RCLONE', host: cred.id, path: line, query: [], headers: {}, body: null } };
 }
 /** The flags the hub writes FIRST, right after the command word, in the joined form (r14129 (2)): the storage's own pace (its rate and
  *  its http form) and a depth of one for a listing that recurses by default. First, never last: a dangling flag of the agent's that
@@ -834,7 +836,7 @@ function rcloneDocs(cred, { paced = [], bound = { totalMs: STREAM_TOTAL_MS, outM
     usage: `vibespace-channels api ${cred && cred.id} rclone <command> [paths first, then flags] — the remote as rclone names it: ${rc.remote || '(none)'}`,
     examples: [`vibespace-channels api ${cred && cred.id} rclone lsf ${rc.remote || 'VS:'} --max-depth 2`, `vibespace-channels api ${cred && cred.id} rclone copy ${joinRemote(rc.remote || 'VS:', 'report.pdf')} ./report.pdf`],   // r14130 M9
     read: RCLONE_READ, change: RCLONE_CHANGE, sensitive: RCLONE_SENSITIVE, refused: RCLONE_REFUSED,
-    readNote: 'a copy or copyto is a download (a read) only when its source starts with this storage\'s remote exactly and its destination holds no colon (a local path; write ./name for one that holds a colon) — paths first, flags after; anything else is a change',
+    readNote: 'a copy or copyto is a download (a read) only when its source starts with this storage\'s remote exactly, its destination holds no colon (a local path; write ./name for one that holds a colon), and it lands under your conversation\'s own folder, the temp folder or ~/Downloads (the real place, links followed; not in a settings, key or .git folder, nor over a whole home folder) — paths first, flags after; anything else is a change: a download to any other place on this machine too',
     sensitiveNote: 'always asks unless Full trust: these commands, and every move or moveto whose destination is not plainly on this storage (its remote\'s exact name)',
     alwaysNote: 'no «always allow» is offered for a command: a person who wants no asking sets «Read + write, auto»',
     stdoutNote: 'stdout is read as TEXT; a file\'s bytes come by a copy or copyto to a local path',

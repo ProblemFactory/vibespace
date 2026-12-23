@@ -130,7 +130,7 @@ export async function showApiAccessDialog(app, cred) {
     pick.addEventListener('change', () => { cur = creds.find((c) => c.id === pick.value) || cur; draw(); });
     body.append(el('div', 'dialog-label', t('Credential')), pick);
     // B-1e09 (主开发 r14128 §2): ON A STORAGE ONLY, one sentence — what a grant here lets an agent do (the said limits live in the agent manual)
-    if (Array.isArray(cur.roads) && cur.roads.includes('rclone')) body.appendChild(el('div', 'chan-api-direct chat-status-dim', t('An agent you add here can run rclone on this storage directly, without the mounted folder; VibeSpace supplies the saved sign-in. It can reach whatever that sign-in can reach.')));
+    if (Array.isArray(cur.roads) && cur.roads.includes('rclone')) body.appendChild(el('div', 'chan-api-direct chat-status-dim', t('An agent you add here can run rclone on this storage directly, without the mounted folder; VibeSpace supplies the saved sign-in. It can reach whatever that sign-in can reach. A file it downloads is saved on the VibeSpace machine.')));
     // WHO, AT WHICH TIER
     const rows = (cur.grants || []).map((g) => ({ key: `${g.principal.kind}:${g.principal.id}`, principal: g.principal, tier: g.tier, perDay: g.perDay, allWrite: g.principal.kind === 'everyone' && g.tier !== 'read', onlyWas: g.principal.kind === 'group' && g.principal.only === true }));
     // the chain's cure (C): a Task Group row's «仅本组» rides its principal — true, or false for one stored on and switched off

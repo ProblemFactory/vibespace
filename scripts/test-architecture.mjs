@@ -9144,6 +9144,8 @@ await section(async () => {
     ["src/browser-profiles.js", "fallback = '/tmp' } = {}", "per-user", "the same verdict"],
     ["src/claude-oat-probe.js", "`/tmp/vs-hotsw-${process.pid}`", "unique", "a probe's default root, per process"],
     ["src/exit-proxy.js", "allow: [os.tmpdir(),", "read", "an allow list"],
+    ["src/server/channel-download-place.js", "tmpdir = () => os.tmpdir(),", "read", "row B-b9e9: one of the three places a storage's download is a read in; the judge makes nothing there"],
+    ["src/server/channel-download-place.js", "rTmp = await realOf(tmpdir(), until)", "read", "row B-b9e9: that folder's real path, the same allow list"],
     ["src/fixture-guard.js", "const TMP_ROOTS = ['/tmp', '/var/tmp'];", "read", "THE ONE declaration of what a fixture looks like"],
     ["src/zst-plain.js", "`vibespace-zst-${uid}`", "per-user", "the zst cache is keyed by uid and judged before use (sock-path ensureSocketDir; a planted name is refused by name, B-3767 unit 2)"],
     ["src/hosts.js", "`vs-cm-${process.getuid", "per-user", "the ssh ControlMaster dir is keyed by uid and judged before use (ensureSocketDir; a planted name turns connection sharing off, said once, B-3767 unit 2)"],
