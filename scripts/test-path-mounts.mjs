@@ -160,8 +160,8 @@ authed = true;
   };
   const turns = (n, fn) => setImmediate(() => (n > 1 ? turns(n - 1, fn) : fn()));   // this process holds both ends: by then the hub has read what was written
   const until = async (fn, ms = WAIT) => { const end = Date.now() + ms; for (;;) { if (fn()) return true; if (Date.now() > end) return false; await sleep(5); } };
-  // more than the buffers of the machine on its way, some MB at each connection, to one that does not read. Numbered words, so a piece lost, doubled or out of
-  // its place is seen (none of them holds the end of a head: every fourth byte is a 0 or a 1)
+  // more than ONE connection of the machine holds for a side that does not read (4 MB and 32 MB on a new Linux). A way of several may hold all of it unread: no
+  // scene leans on that. Numbered words, so a piece lost, doubled or out of its place is seen (none of them holds the end of a head: every fourth byte is a 0 or a 1)
   const words = new Uint32Array(10000000); for (let i = 0; i < words.length; i++) words[i] = 10000000 + i;
   const MUCH = Buffer.from(words.buffer);
   // the service: the requests whose connection stands (by their key), the bodies it took whole, the answers it holds back
@@ -178,7 +178,7 @@ authed = true;
     if (u.pathname === '/cut') { res.writeHead(200, { 'content-type': 'text/plain', 'content-length': 4000 }); res.write('0123456789', () => req.socket.end()); return; }
     if (u.pathname === '/torn') { res.writeHead(200, { 'content-type': 'text/plain', 'content-length': 4000 }); res.write('0123456789', () => turns(5, () => req.socket.resetAndDestroy())); return; }
     if (u.pathname === '/quits') { res.writeHead(200, { 'content-length': 2 }); res.end('no', () => turns(5, () => req.socket.resetAndDestroy())); return; }   // answered whole in the middle of an upload, and gone
-    if (u.pathname === '/pours') { res.writeHead(200, { 'content-type': 'text/plain' }); res.write('pours'); res.write(MUCH, (e) => { if (!e) takesAll(req, k); }); return; }   // takes its upload behind its own answer, which it never ends
+    if (u.pathname === '/pours') { res.writeHead(200, { 'content-type': 'text/plain' }); res.write('pours'); holds.set(k, { pours: () => res.write(MUCH), takes: () => takesAll(req, k) }); return; }   // takes its upload behind its own answer, which it never ends
     if (u.pathname === '/hold') { holds.set(k, res); return; }
     if (u.pathname === '/much') { res.writeHead(200, { 'content-length': MUCH.length }); res.end(MUCH); return; }
     takesAll(req, k, () => res.end('taken'));
@@ -269,10 +269,14 @@ authed = true;
       if (link.room) { await until(() => at.gone === 1); await until(() => !ours(link.port), LOOK); link.stops = false; }
       const closed = await until(() => link.closed, ms), ended = closed && await until(() => !held.has(k)); return { all, behind, closed, ended, ...(await closes), came: cameWhole(k, n), went: link.took - link.head };
     },
-    pours: async (mod, link, ms = WAIT, n = 300000) => {   // its page reads no more behind the first word: the rest of the answer stands on its way, and the service takes the upload only behind it
+    // its page reads no more behind the first word: what the hub writes to it stands in that connection's own memory, so the hub stops reading the answer, and the service
+    // takes the upload only once the hub has READ all of it. (That the machine took the answer says nothing: with room for 32 MB at one connection it may hold all of it unread.)
+    pours: async (mod, link, ms = WAIT, n = 300000) => {
       let asked = null; const k = key(); link.owes = () => took.get(k) !== n; const c = posts(await door(mod, link.port, { leftMs: 60, before: [(req, res, next) => { asked = req; next(); }] }), `/pours?k=${k}`, n);
-      c.sock.once('data', () => c.sock.pause()); const got = await until(() => c.got.includes('pours') && asked.readableEnded); c.sock.destroy();
-      const ended = await until(() => !held.has(k), 4 * WAIT); return { got, came: cameWhole(k, n), ended, own: await until(() => !ours(link.port), ms) };
+      const word = await until(() => c.got.includes('pours') && asked.readableEnded && holds.has(k)), up = mine(link.port)[0]; if (!word || !up) { c.sock.destroy(); return { got: false }; }
+      const before = up.bytesRead, all = () => up.bytesRead - before > MUCH.length; holdsBack(asked.socket); holds.get(k).pours(); const got = await until(() => asked.socket.writableNeedDrain) && !all();
+      c.sock.resetAndDestroy(); await until(() => all() || !held.has(k), 4 * WAIT); const read = all(); if (read) holds.get(k).takes();
+      const ended = await until(() => !held.has(k), 4 * WAIT); return { got, read, came: cameWhole(k, n), ended, own: await until(() => !ours(link.port), ms) };
     },
     // on this machine: the service takes nothing more from the start, or from the moment the hub has read all of the upload (`all`), till long past the wait
     rests: async (mod, n, all, how = {}) => {
@@ -460,8 +464,8 @@ authed = true;
     ok(paRed.all && paRed.behind > 150000 && paRed.closed && paRed.ended && paRed.short > 0 && !paRed.came, 'RED (reset by the clock, a copy): what stood on the hub\'s side of it is dropped, and the service never has all of it', JSON.stringify(paRed));
     ok(sl.all && sl.behind > 150000 && sl.closed && sl.own && !sl.came, '…and one whose link stands still from then on is closed when its bound is over, on both sides, never held for good', JSON.stringify(sl));
     ok(slRed.all && !slRed.closed && !slRed.own, 'RED (no look, a copy): both stand', JSON.stringify(slRed));
-    ok(po2.got && po2.came && po2.ended && po2.own, 'a service that answers before it takes the upload, its page gone: the answer is read away, the upload arrives whole, its connection ends, and the hub\'s own with it', JSON.stringify(po2));
-    ok(po2Red.got && !po2Red.came && po2Red.ended && !po2Red.own, 'RED (the answer left unread, a copy): it never takes the upload, and the hub\'s own connection hears no end', JSON.stringify(po2Red));
+    ok(po2.got && po2.read && po2.came && po2.ended && po2.own, 'a service that answers before it takes the upload, its page gone: the answer is read away, the upload arrives whole, its connection ends, and the hub\'s own with it', JSON.stringify(po2));
+    ok(po2Red.got && !po2Red.read && !po2Red.came && po2Red.ended && !po2Red.own, 'RED (the answer left unread, a copy): it never takes the upload, and the hub\'s own connection hears no end', JSON.stringify(po2Red));
     const ofLan = { leftMs: 20, of: { hostId: '__local__', targetHost: LAN } }, here = { leftMs: 20, stillMs: 60 };
     const slowLook = { leftMs: 60000 }, [lLan, lLanRed, lStays, lStaysRed, lAgain, lLate, lLateRed] = await Promise.all([['lan', pfNow, {}, queueLink, ofLan], ['lan-red', pfCopy('untaken: () => up.writableLength };', 'untaken: () => 0 };', 'lan-untold'), {}, queueLink, ofLan],
       ['stays', pfNow, many, pacedLink, here], ['stays-red', pfNow, many, pacedLink, here], ['again', pfNow, { stops: true }, pacedLink, { leftMs: 20 }], ['late', pfNow, {}, () => overLink, slowLook], ['late-red', pfCopy('if (!stands) { sock.once', 'if (!stands && !look) { sock.once', 'second-word-unheard'), {}, () => overLink, slowLook]].map((a) => heldBy(...a)));
