@@ -232,3 +232,19 @@ export function readerShift(rows, mid) {
     + anchorDelta({ rowTop: x.top, rowBottom: x.top, viewportTop: own.top, deltaH: x.gap })
     + anchorDelta({ rowTop: x.top, rowBottom: x.bottom, viewportTop: own.top, deltaH: x.grew }), 0);
 }
+
+/** WHERE THE LIST STOOD BEFORE ITS ROWS SHRANK (B-59ff's follow). Near its end a shorter list has less room to scroll, and the browser has
+ *  taken scrollTop back to it in the layout already: that is no move of the reader's, and counted beside `readerShift` it would be taken
+ *  twice (a long message recalled above the newest one left the reader its height further up). `now` = scrollTop as it reads, `room` = the
+ *  most it can be now, `seen` = the place `seenPlace` keeps, `shrank` = how much shorter the rows are together. */
+export function beforeClamp({ now = 0, room = 0, seen = null, shrank = 0 } = {}) {
+  if (!seen || !(shrank > 0) || now < room - 1) return now;
+  return seen.end ? now + shrank : Math.min(Math.max(seen.top, now), now + shrank);
+}
+/** …and what a scroll event tells of it: { top, end: it stood at the list's end }. An event that lands further UP and at the end is that
+ *  clamp, told before the anchor is asked (whatever read a height in between made the layout early): no person goes up and stays at the
+ *  end, so it changes nothing. */
+export function seenPlace(was, { top = 0, room = 0 } = {}) {
+  const end = top >= room - 1;
+  return end && top < was.top ? was : { top, end };
+}

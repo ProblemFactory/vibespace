@@ -83,7 +83,7 @@ import { track } from './telemetry-client.js';
 import { renderBlocks, placedAttachments, blocksOfRecord } from './channel-blocks-view.js';
 import { renderFacts } from './channel-facts-view.js';   // lane message-facts (B-f066): a message's facts — the summary line, chips, details
 // verify round 3: THE UPWARD PAGE'S VERDICT — a scroll event is displacement; the person's input is intent (PURE)
-import { pageUpVerdict, pageFailSay, isGutterPress, isUpKey, isTypingTarget, wheelTowardOlder, nestedScrollTop, holdUntilAfter, atTail, readerShift, PULL_PX } from './channel-paging.js';
+import { pageUpVerdict, pageFailSay, isGutterPress, isUpKey, isTypingTarget, wheelTowardOlder, nestedScrollTop, holdUntilAfter, atTail, readerShift, beforeClamp, seenPlace, PULL_PX } from './channel-paging.js';
 // §25: the read-only footer's Re-authorize is the account's own re-auth dialog
 import { showReauthAccountDialog, accountEnableDoor } from './channel-account-dialogs.js';
 // PURE, bundled directly (the task-color-seq / quota-model pattern): the
@@ -1429,7 +1429,9 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
   const OWN_MS = 2000;
   const rowH = new WeakMap();   // row → { h: its height, gap: the space above it } as last shown
   const gapAbove = (row) => parseFloat(getComputedStyle(row).marginTop) || 0;
-  let shiftOwed = 0;
+  let shiftOwed = 0, stoodAt = { top: 0, end: true };   // `stoodAt`: where the list stood before a layout took room away (PURE `seenPlace`)
+  const standsAt = () => ({ top: list.scrollTop, room: list.scrollHeight - list.clientHeight });
+  list.addEventListener('scroll', () => { stoodAt = seenPlace(stoodAt, standsAt()); }, { passive: true });
   let ownRow = null, ownAt = 0;
   const own = (e) => { ownRow = e.target && e.target.closest ? e.target.closest('.chanmsg') : null; ownAt = Date.now(); };
   list.addEventListener('pointerdown', own, { capture: true, signal: winInfo._listenerCtl?.signal });
@@ -1446,15 +1448,20 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
       if (!was || !row.isConnected || (row === ownRow && Date.now() - ownAt < OWN_MS)) continue;
       if (now.h !== was.h || now.gap !== was.gap) changed.set(row, { gap: now.gap - was.gap, grew: now.h - was.h });
     }
-    if (!changed.size || !listReady) return;
+    if (!changed.size || !listReady) { const at = standsAt(); stoodAt = { top: at.top, end: at.top >= at.room - 1 }; return; }   // nothing of ours to move: where it stands now is where it stood
     // THE READER'S ROW IS THE ONE AT THE MIDDLE BEFORE THE CHANGE (a row that grew 260 px may span the middle now)
     const at = list.getBoundingClientRect(), zoom = at.height / list.offsetHeight || 1;   // a box is told in the screen's pixels, a size in the page's own
-    const rows = [...list.querySelectorAll(':scope > .chanmsg')].map((x) => { const q = x.getBoundingClientRect(); return { top: (q.top - at.top) / zoom, bottom: (q.bottom - at.top) / zoom, ...changed.get(x) }; });
+    // …AND WHERE THE LIST STOOD THEN: at its end the layout has taken scrollTop back already, by up to what the rows lost
+    const { top: now, room } = standsAt(), shrank = -[...changed.values()].reduce((sum, x) => sum + x.gap + x.grew, 0);
+    const stood = beforeClamp({ now, room, seen: stoodAt, shrank }), cut = stood - now;
+    stoodAt = { top: now, end: now >= room - 1 };
+    const rows = [...list.querySelectorAll(':scope > .chanmsg')].map((x) => { const q = x.getBoundingClientRect(); return { top: (q.top - at.top) / zoom - cut, bottom: (q.bottom - at.top) / zoom - cut, ...changed.get(x) }; });
     const d = readerShift(rows, list.clientHeight / 2);
     if (!d) return;
-    const to = list.scrollTop + d + shiftOwed;
+    const to = stood + d + shiftOwed;
     list.scrollTop = to;
-    shiftOwed = Math.abs(to - list.scrollTop) < 1 ? to - list.scrollTop : 0;   // what a whole pixel could not take is owed to the next; past an end nothing is
+    const top = list.scrollTop; stoodAt = { top, end: top >= room - 1 };
+    shiftOwed = Math.abs(to - top) < 1 ? to - top : 0;   // what a whole pixel could not take is owed to the next; past an end nothing is
   }) : null;
   winInfo._listenerCtl?.signal.addEventListener('abort', () => { if (rowRo) rowRo.disconnect(); });
   function observeRows(container) {

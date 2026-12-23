@@ -50,7 +50,8 @@
 //   (l) A PAGE BEFORE ITS PLACES (B-54e3): a page whose replies and threads are not known yet (the server's late answer, made in the
 //       page over its real one) draws every message and says so in one line; at the word «landed» each row gains its quote, tag or chip IN
 //       PLACE — the same nodes, the reader's row ±1 px, a recalled message inside its fold, a count told meanwhile not taken back
-//   (m) THE ROW AT A PAGE'S SEAM (B-54e3): an older page takes the day line above it away; when it grows later the reader's row ±1 px
+//   (m) THE ROW AT A PAGE'S SEAM (B-54e3): an older page takes the day line above it away; when it grows later the reader's row ±1 px; a row
+//       that folds while the list stands at its newest message leaves it there
 //   (u) A FILE BY ITSELF + A FILE ON A PROPOSAL (lane composer-file-only-send, B-dce6; the fake's files seam
 //       `VIBESPACE_CHANNELS_FAKE_FILES`): a real file input, no words ⇒ one ready chip, the Send live, sent (text '' + the
 //       file in the outbox); the bot-only room PROPOSES with the clip, the card shows the file row and no empty text
@@ -1292,7 +1293,8 @@ console.log("(m) the row at a page's seam grows later: its new gap is counted on
 {
   const pm = await newPage({ lang: 'zh' });
   await pm.evaljs(OPEN('fake-poll', 'fake-poll-big', 'seam', { min: 30, maximize: true }));
-  await sleep(400);
+  const STILL = `(async () => { const l = ${LIST('seam')}; let last = '', still = 0, waited = 0; while (still < 1500 && waited < 12000) { await new Promise((r) => setTimeout(r, 150)); waited += 150; const now = l.scrollHeight + '/' + l.scrollTop; if (now === last) still += 150; else { still = 0; last = now; } } return still; })()`;
+  await pm.evaljs(STILL);   // the trickle's own strips first: they grow rows too
   const at = await pm.evaljs(`(() => { const r = ${LIST('seam')}.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
   const MARK = `(() => { const rows = [...${LIST('seam')}.querySelectorAll(':scope > .chanmsg[data-vid]')]; rows[0].dataset.seam = '1'; return { rows: rows.length, gap: parseFloat(getComputedStyle(rows[0]).marginTop) }; })()`;
   const SEAM = `(() => { const l = ${LIST('seam')}, r = [...l.querySelectorAll(':scope > .chanmsg[data-seam]')].find((x) => x.previousElementSibling && x.previousElementSibling.matches('.chanmsg')); return { rows: l.querySelectorAll(':scope > .chanmsg[data-vid]').length, vid: r ? r.dataset.vid : null, gap: r ? parseFloat(getComputedStyle(r).marginTop) : null }; })()`;
@@ -1301,6 +1303,7 @@ console.log("(m) the row at a page's seam grows later: its new gap is counted on
     was = await pm.evaljs(MARK);
     for (let i = 0; i < 60; i++) { await pm.wheel(at.x, at.y, -600); await sleep(100); seam = await pm.evaljs(SEAM); if (seam.rows > was.rows) break; }
   }
+  await pm.evaljs(STILL);
   const g = seam.vid && await pm.evaljs(`(async () => { const l = ${LIST('seam')}, raf = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), top = l.getBoundingClientRect().top;
     const row = l.querySelector('.chanmsg[data-vid="' + CSS.escape(${J(seam.vid)}) + '"]'); l.scrollTop += row.getBoundingClientRect().top - top - 40; await raf();
     const rows = [...l.querySelectorAll(':scope > .chanmsg[data-vid]')], mid = top + l.clientHeight / 2, reader = rows.find((x) => x.getBoundingClientRect().bottom > mid);
@@ -1309,6 +1312,16 @@ console.log("(m) the row at a page's seam grows later: its new gap is counted on
     add.remove(); await raf(); out.back = Math.round((reader.getBoundingClientRect().top - y0) * 10) / 10; return out; })()`);
   ok(!!g && was.gap === 0 && seam.gap === 8 && gateOf(g.above) && g.grew >= 30 && Math.abs(g.moved) <= 1 && Math.abs(g.followed - g.grew) <= 1 && Math.abs(g.back) <= 1,
     `(m) the seam's row (${was && was.gap} → ${seam.gap} px off the row before it, ${seam.rows} rows) grew by ${g && g.grew} px later: the reader's row moved ${g && g.moved} px (±1), scrollTop followed by ${g && g.followed}, and back ${g && g.back}`, J({ was, seam, g }));
+  // …and at the list's very end (B-59ff's follow): a row above the reader that shrinks takes room away, the browser goes back with it, and
+  // the anchor counts that once: the newest message stays in view
+  for (const early of [false, true]) {   // `early`: a height is read right after the change, so the browser goes back, and tells it, before the anchor is asked
+  const end = await pm.evaljs(`(async () => { const l = ${LIST('seam')}, raf = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), top = l.getBoundingClientRect().top, gone = () => Math.round((l.scrollHeight - l.clientHeight - l.scrollTop) * 10) / 10;
+    l.scrollTop = l.scrollHeight; await raf(); const rows = [...l.querySelectorAll(':scope > .chanmsg[data-vid]')], mid = top + l.clientHeight / 2, reader = rows.find((x) => x.getBoundingClientRect().bottom > mid), host = rows[rows.indexOf(reader) - 2];
+    const y0 = reader.getBoundingClientRect().top, add = document.createElement('div'); add.style.cssText = 'height:200px;flex:none'; host.appendChild(add); await raf();
+    const out = { grown: gone(), held: Math.round((reader.getBoundingClientRect().top - y0) * 10) / 10 }; l.scrollTop = l.scrollHeight; await raf(); const y1 = reader.getBoundingClientRect().top; add.remove(); ${early ? 'void l.scrollHeight; ' : ''}await raf();
+    return { ...out, folded: gone(), moved: Math.round((reader.getBoundingClientRect().top - y1) * 10) / 10 }; })()`);
+  ok(Math.abs(end.grown) <= 1 && Math.abs(end.held) <= 1 && Math.abs(end.folded) <= 1 && Math.abs(end.moved) <= 1, `(m) at the newest message a row above that grows by 200 px and folds again${early ? ', its height read at once,' : ''} leaves the list at its end (${end.folded} px from it) and the reader's row where it was (${end.moved} px, ±1)`, J(end));
+  }
   ok(pm.errors.length === 0, '(m) no page threw', J(pm.errors));
   pm.close();
 }

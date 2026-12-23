@@ -1066,6 +1066,31 @@ console.log('⑮ the upward page: a scroll event pages only on the person\'s inp
     const whole = await load(anchored(ps, 'grew = Number(x.grew) || 0, was', 'grew = Math.round(Number(x.grew) || 0), was', 'a growth in whole pixels'), 'whole');
     ok(landing(noGap) >= 8 && landing(whole) >= 3, `CONTROL: without the gap above a row the reader's row moves ${landing(noGap)} px, by whole pixels ${landing(whole)} px`);
   }
+  // AT THE LIST'S END (B-59ff's follow): rows that shrink take room away, the browser clamps scrollTop in the layout, and the anchor asks from
+  // where the list stood before it. The reader's row stands wherever the room left lets it; at the very end the list stays at its end
+  const folding = (P, forced = false, seed0 = 0x59ff) => {   // `forced`: something read a height before the frame, so the clamp's own scroll event was told first
+    let seed = seed0, worst = 0, ends = 0; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }, view = 700;
+    for (let i = 0; i < 400; i++) {
+      const hs = Array.from({ length: 50 }, () => 60 + Math.floor(rnd() * 240)), roomOf = (xs) => xs.reduce((a, h) => a + h + 2, 0) - view;
+      const st = roomOf(hs) - (i % 2 ? 0 : Math.floor(rnd() * 300)), after = hs.map((h) => (rnd() < 0.1 ? h - Math.floor(rnd() * (h - 30)) : h)), room = roomOf(after), now = Math.min(st, room);
+      const tops = (xs, s) => { let y = -s; return xs.map((h) => { const top = y; y += h; const bottom = y; y += 2; return { top, bottom }; }); };
+      const shrank = hs.reduce((a, h, k) => a + h - after[k], 0), was = P.seenPlace({ top: 0, end: true }, { top: st, room: roomOf(hs) });
+      const stood = P.beforeClamp({ now, room, seen: forced && now !== st ? P.seenPlace(was, { top: now, room }) : was, shrank }), cut = stood - now;
+      const t0 = tops(hs, st), own = t0.findIndex((x) => x.bottom > view / 2), d = P.readerShift(tops(after, now).map((x, k) => ({ top: x.top - cut, bottom: x.bottom - cut, gap: 0, grew: after[k] - hs[k] })), view / 2);
+      const to = Math.min(room, d ? stood + d : now), ideal = Math.min(room, st + tops(after, 0)[own].top - tops(hs, 0)[own].top);
+      worst = Math.max(worst, Math.abs(to - ideal)); if (i % 2 && to === room) ends++;
+    }
+    return { worst, ends };
+  };
+  {
+    const f = folding(PG), early = folding(PG, true), deaf = folding({ ...PG, beforeClamp: ({ now }) => now }), told = folding({ ...PG, seenPlace: (was, x) => ({ top: x.top, end: false }) }, true);
+    ok(f.worst <= 1 && f.ends === 200 && early.worst <= 1 && early.ends === 200, `beforeClamp: 400 lists near their end whose rows shrink — the reader's row stands where the room left lets it (off by ${f.worst} px; ${early.worst} where a layout before the frame told the clamp first), 200 of 200 that stood at the end stay there (${f.ends}, ${early.ends})`, J({ f, early }));
+    const up = { top: 500, end: false }, end = { top: 900, end: true }, sent = PG.seenPlace(end, { top: 950, room: 950 });
+    ok(PG.beforeClamp({ now: 300, room: 900, seen: up, shrank: 200 }) === 300 && PG.beforeClamp({ now: 400, room: 400, seen: up, shrank: 50 }) === 450 && PG.beforeClamp({ now: 700, room: 700, seen: end }) === 700 && PG.beforeClamp({ now: 700, room: 700, shrank: 50 }) === 700
+      && PG.seenPlace(end, { top: 880, room: 950 }).top === 880 && PG.seenPlace(up, { top: 400, room: 400 }) === up && PG.beforeClamp({ now: 950, room: 950, seen: sent, shrank: 30 }) === 980,
+    '…away from the end, past what the rows lost and with nothing lost it says nothing; a person going up is a place, a clamp is none; a window that put itself at the end for a new message stays there while a row above shrinks', J(sent));
+    ok(deaf.worst >= 100 && deaf.ends < 200 && told.worst >= 100 && told.ends < 200, `CONTROL: read from the clamped place the view goes up by as much as ${deaf.worst} px, and ${200 - deaf.ends} of the 200 leave the end; a clamp taken for a person's scroll: ${told.worst} px, ${200 - told.ends}`, J({ deaf, told }));
+  }
   // r2 THE LATE-HEIGHT CENSUS (B-59ff): every writer of a list row's height AFTER its first paint, each with its route —
   // `row anchor` (the window's ONE ResizeObserver over every list row compensates it in the same frame), `fixed box` (a
   // reserved size: the height does not change) or `below` (after every row: nothing under the reader moves). A needle
@@ -1094,7 +1119,8 @@ console.log('⑮ the upward page: a scroll event pages only on the person\'s inp
     const ins = win.split('list.insertBefore(rowsOf(').length - 1 + win.split('row.replaceWith(fresh);').length - 1, obs = win.split('observeRows(list);').length - 1;
     if (ins !== obs) red.push(`channel-window.js: ${ins} row insertions into the list, ${obs} observeRows(list) — an insertion the row anchor never sees`);
     if (!/if \(rowRo && container === list\) for \(const row of list\.querySelectorAll\(':scope > \.chanmsg:not\(\[data-anchor-obs\]\)'\)\) \{ row\.dataset\.anchorObs = '1'; rowRo\.observe\(row\); \}/.test(win)) red.push('channel-window.js: observeRows no longer hands every list row to the row anchor');
-    if (!/const d = readerShift\(rows, list\.clientHeight \/ 2\);\n    if \(!d\) return;\n    const to = list\.scrollTop \+ d \+ shiftOwed;\n    list\.scrollTop = to;/.test(win)) red.push('channel-window.js: the row anchor no longer moves scrollTop by PURE readerShift');
+    if (!/const d = readerShift\(rows, list\.clientHeight \/ 2\);\n    if \(!d\) return;\n    const to = stood \+ d \+ shiftOwed;\n    list\.scrollTop = to;/.test(win)) red.push('channel-window.js: the row anchor no longer moves scrollTop by PURE readerShift');
+    if (!win.includes('stoodAt = seenPlace(stoodAt, standsAt());') || !win.includes('const stood = beforeClamp({ now, room, seen: stoodAt, shrank }), cut = stood - now;')) red.push('channel-window.js: the row anchor asks from the place the layout has taken it back to');
     // to the fraction, and with the gap above the row (B-54e3: a page that gained its quotes at once moved the reader's row 5 px)
     if (!/h: box \? box\.blockSize : row\.offsetHeight, gap: gapAbove\(row\) \};/.test(win) || !win.includes('const gapAbove = (row) => parseFloat(getComputedStyle(row).marginTop) || 0;')) red.push('channel-window.js: the row anchor measures a row in whole pixels, or without the gap above it');
     // a day line taken out moves the row under it and changes no size: its new gap is told where the line goes
@@ -1107,13 +1133,15 @@ console.log('⑮ the upward page: a scroll event pages only on the person\'s inp
   ok(planted.length === 1 && verdictOf(/row insertions/.test(planted[0])), 'CONTROL: a PLANTED unrouted row insertion (no observeRows after it) is RED by name', J(planted));
   for (const [name, from, to, says] of [
     ['a height read in whole pixels', 'h: box ? box.blockSize : row.offsetHeight', 'h: row.offsetHeight', /in whole pixels/],
+    ['the clamped place taken for where the list stood', '    const to = stood + d + shiftOwed;', '    const to = list.scrollTop + d + shiftOwed;', /PURE readerShift/],
+    ['a scroll event that tells the place nothing', 'stoodAt = seenPlace(stoodAt, standsAt());', '', /taken it back to/],
     ['a change thrown away', '    const d = readerShift(rows, list.clientHeight / 2);', '    const d = 0;', /PURE readerShift/],
     ['a day line taken out in silence', '      if (was) rowH.set(next, { ...was, gap: gapAbove(next) });\n', '', /its old gap/],
   ]) { const win = anchored(read('src/lib/channel-window.js'), from, to, name), r = lateCensus((f) => f === 'src/lib/channel-window.js' ? win : read(f)); ok(r.length === 1 && verdictOf(says.test(r[0])), `CONTROL: ${name} is RED by name`, J(r)); }
   const css = read('public/style.css');
   ok(gateOf(/\.chanwin-list \{[^}]*overflow-anchor: none;/.test(css)) && verdictOf(/\.chanmsg-rx \{[^}]*min-height: var\(--reaction-strip-h\)/.test(css)), 'PIN: the list opts out of the browser\'s anchoring (the window\'s ONE mechanism) and a known strip\'s box reserves --reaction-strip-h at first paint');
   // row B-5ab4's chain follow (主开发 r6836 (2)): + pageFailSay — a page this computer could not read is said once
-  const IMPORT_RE = /import \{ pageUpVerdict, pageFailSay, isGutterPress, isUpKey, isTypingTarget, wheelTowardOlder, nestedScrollTop, holdUntilAfter, atTail, readerShift, PULL_PX \} from '\.\/channel-paging\.js';/;
+  const IMPORT_RE = /import \{ pageUpVerdict, pageFailSay, isGutterPress, isUpKey, isTypingTarget, wheelTowardOlder, nestedScrollTop, holdUntilAfter, atTail, readerShift, beforeClamp, seenPlace, PULL_PX \} from '\.\/channel-paging\.js';/;
   ok(gateOf(IMPORT_RE.test(win)) && verdictOf(/if \(!pageUpVerdict\(facts\(cause\)\)\.page\) return;/.test(win)), 'PIN: the window\'s `pageUp` is refused by the PURE verdict — every page goes through it');
   ok(gateOf(/list\.addEventListener\('scroll', \(\) => \{ tail = atTail\(list\); pageUp\('scroll'\); \}\);/.test(win)) && gateOf(/list\.addEventListener\('wheel', \(e\) => \{ if \(wheelTowardOlder\(\{ deltaY: e\.deltaY, ctrlKey: e\.ctrlKey, shiftKey: e\.shiftKey, innerScrollTop: innerScrollTop\(e\.target\) \}\)\) \{ noteInput\(\); pageUp\('wheel'\); \} \}, \{ passive: true \}\);/.test(win)) && gateOf(/pageUp\('pull'\)/.test(win)) && verdictOf(/isGutterPress\(\{ clientX: e\.clientX, left: r\.left, clientWidth: list\.clientWidth \}\)/.test(win)), 'PIN: a scroll event asks as `scroll`, a PLAIN vertical wheel UP (only — round 6: no Ctrl / Shift, not inside a scrolled nested scroller) is on record and asks as `wheel`, a finger pulled down as `pull`; a press counts only on the gutter');
   // verify round 6: the nested-scroller walk feeds the wheel, the finger and the key; the hold is a fact of the verdict, set only by holdUntilAfter
