@@ -483,13 +483,17 @@ function toolLine(name, input) {
 }
 const textBlocks = (content) => (typeof content === 'string' ? [content]
   : Array.isArray(content) ? content.filter((b) => b && (b.type === 'text' || b.type === 'input_text' || b.type === 'output_text') && typeof b.text === 'string').map((b) => b.text) : []);
-/** A typed message the transcript wraps in a tag (a slash command, a system reminder) — the command is shown, the rest is not the person's words. */
-function personText(t) {
+// src/assistant-note.js COMMAND_RECORD_RE, letter for letter (test-message-origin holds the two equal): a command in the other order of its tags, and nothing else
+const COMMAND_RECORD = /^<command-message>[^<]*<\/command-message>\s*<command-name>\s*\/?[^<\s][^<]{0,250}<\/command-name>\s*(?:<command-args>[\s\S]*<\/command-args>\s*)?(?:<skill-format>[^<]*<\/skill-format>\s*)?$/;
+/** A typed message the transcript wraps in a tag (a slash command, in either order of its tags; a system reminder) — the command is shown, the rest is not the
+ *  person's words. `sent`: the person sent it from VibeSpace, so it is their words whatever tag it opens with, but for the machine's own. */
+function personText(t, sent = false) {
   const s = String(t || '').trim();
   if (!s) return null;
-  const cmd = /^<command-name>([^<]{1,200})<\/command-name>(?:[\s\S]*?<command-args>([^<]{0,400})<\/command-args>)?/.exec(s);
-  if (cmd) return (cmd[1].trim() + (cmd[2] ? ' ' + cmd[2].trim() : '')).trim();
-  if (/^<[a-z][\w-]*[\s>]/i.test(s)) return null;
+  if (sent) return /^<(?:task-notification|system-reminder|local-command|vibespace-)/.test(s) ? null : s;
+  const name = /^<command-name>/.test(s) || COMMAND_RECORD.test(s) ? /<command-name>\s*\/?([^<\s][^<]{0,250})<\/command-name>/.exec(s) : null;
+  if (name) { const from = s.indexOf('<command-args>'), to = s.lastIndexOf('</command-args>'); return `/${name[1].trim()} ${from >= 0 ? s.slice(from + 14, to > from ? to : undefined).trim() : ''}`.trim(); }
+  if (/^<(?!command-message>)[a-z][\w-]*[\s>]/i.test(s)) return null;   // …words behind a command's tags are a person's
   if (/^Caveat: /.test(s)) return null;
   return s;
 }
@@ -505,8 +509,9 @@ function rawRecordLines(rec) {
         if (b && b.type === 'text' && String(b.text || '').trim()) out.push({ who: 'agent', text: String(b.text).trim() });
         else if (b && b.type === 'tool_use') out.push({ who: 'tool', text: toolLine(b.name, b.input) });
       }
-    } else if (!rec.isMeta) {
-      for (const t of textBlocks(c)) { const p = personText(t); if (p) out.push({ who: 'you', text: p }); }
+    } else if (!rec.isMeta && !rec.isSynthetic) {   // isSynthetic: the stream's word for isMeta
+      const sent = rec._fromWebui === true || (!!rec.promptSource && rec.promptSource !== 'system' && !rec.origin && !rec.wakeupSource);   // the wrapper's own copy of a sent message, the CLI's stamp on one
+      for (const t of textBlocks(c)) { const p = personText(t, sent); if (p) out.push({ who: 'you', text: p }); }
     }
     return out;
   }

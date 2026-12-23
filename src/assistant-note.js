@@ -89,7 +89,7 @@ const isCompactSummaryText = (text) => String(text || '').trimStart().startsWith
 //   notification  a background-task wake (originKind 'task-notification'), the CLI's scheduler's own prompt
 //                 (wakeupSource ⇒ originKind 'wakeup', B-3d90), the context Codex adds (originKind 'program-note', B-2057); for a record nobody marked typed: a CLI
 //                 synthetic record, or one opening with a CLI / harness tag or a Stop hook's words
-//   command       THE PERSON'S — a slash command they ran (the TUI's own row; drawn as the command bubble)
+//   command       THE PERSON'S — a slash command they ran (the TUI's own row, in either order of its tags; drawn as the command bubble)
 //   interrupt     the CLI's interrupt marker «[Request interrupted by user]» / «… for tool use]» (permission-outcome's
 //                 census rows Jw / Ud, the binary's user-message markers): a turn was stopped (the person's press or the
 //                 product's own stop write the same marker) — the CLI's words, nobody typed it (r2; drawn «Turn stopped», B-3d90)
@@ -101,8 +101,31 @@ const OTHER_WHYS = Object.freeze(['attachment', 'note', 'auto-resume', 'notice',
 const CLI_TAG_RE = /^<(command-name|local-command|task-notification|system-reminder|vibespace-task-context|vibespace-reminder)/; // the renderer's notification shapes (moved here from renderUserMsg)
 const STOP_HOOK_RE = /^(?:A session-scoped Stop hook is now active|Stop hook feedback:)/;
 const INTERRUPT_RE = /^\[Request interrupted by user(?: for tool use)?\]/; // permission-outcome rows Jw / Ud, letter for letter (test-message-origin pins it to the census)
-const COMMAND_NAME_RE = /<command-name>\s*\/?([^<\s]+)\s*<\/command-name>/;
-const COMMAND_ARGS_RE = /<command-args>([\s\S]*?)<\/command-args>/;
+const COMMAND_NAME_RE = /<command-name>\s*\/?([^<\s][^<]{0,250})<\/command-name>/;   // any name: a plugin's has a colon in it, others a hyphen or a space
+// The other order Claude Code writes a command in (seen in records of 2.1.83 to 2.1.354, their shape alone: 主开发 r16545): the message's tag, the
+// name's, what it was given. The record is that and nothing else: words behind it are a person's. With `isMeta` (`isSynthetic` on the stream) it is the
+// program's own line about a skill the agent loaded (the newer ones, a `skill-format` tag behind them): a companion of the turn, which nobody typed
+// (message-manager META_NOTE_RE)
+const COMMAND_RECORD_RE = /^<command-message>[^<]*<\/command-message>\s*<command-name>\s*\/?[^<\s][^<]{0,250}<\/command-name>\s*(?:<command-args>[\s\S]*<\/command-args>\s*)?(?:<skill-format>[^<]*<\/skill-format>\s*)?$/;
+const SKILL_HEAD_RE = /^<command-message>[^<]*<\/command-message>\s*<command-name>[^<]*<\/command-name>\s*(?:<skill-format>[^<]*<\/skill-format>\s*)?/;
+/** the skill a record nobody typed says was loaded → {name, rest: what stands behind its tags}, or null */
+function skillLoadedOf(m) {
+  const s = m && m.synthetic && !m.typed && !m.originKind ? textOf(m).trim() : '', head = SKILL_HEAD_RE.exec(s), name = head && COMMAND_NAME_RE.exec(head[0]);
+  return name ? { name: name[1].trim(), rest: s.slice(head[0].length).trim() } : null;
+}
+/** a command's record → {name (no slash), args: up to the LAST closing tag, for what it was given may hold one (to the end where the record was cut before
+ *  it)}, or null where no name stands in it */
+function commandOf(text) {
+  const s = String(text || ''), name = COMMAND_NAME_RE.exec(s), from = s.indexOf('<command-args>'), to = s.lastIndexOf('</command-args>');
+  return name ? { name: name[1].trim(), args: from >= 0 ? s.slice(from + 14, to > from ? to : undefined).trim() : '' } : null;
+}
+/** …and as the person typed it, `/name` and what it was given; '' where no name stands in it */
+const commandWords = (text) => { const c = commandOf(text); return c ? `/${c.name} ${c.args}`.trim() : ''; };
+/** the words of a person's message as they typed them: a command without its tags; any other `raw`, as it stands */
+const typedWordsOf = (m, raw) => (m && m.role === 'user' && personRow(m).why === 'command' && commandWords(raw)) || raw;
+/** …as a rewind gives them back to the box → {text, command: it is one, so its words here go before the program's own record of it}. `m` null: the message
+ *  is not at hand (a page loaded again before the answer, further back than what it has read), and `raw`, the program's answer, says it by its shape */
+function wordsBack(m, raw) { const text = typedWordsOf(m || { role: 'user', content: [{ type: 'text', text: raw }] }, raw); return { text, command: text !== raw }; }
 function personRow(m) {
   const r = m && typeof m === 'object' ? m : {};
   const other = (why) => ({ person: false, why });
@@ -116,7 +139,7 @@ function personRow(m) {
   if (r.originKind === 'program-note') return other(r.programNote === 'stopped' ? 'interrupt' : 'notification'); // B-2057: a note Codex left in a person's place (codex-turns programsNote)
   const s = text.trim();
   if (!r.typed) {
-    if (r.originKind === 'local-command' || /^<command-name\b/.test(s)) return { person: true, why: 'command' };
+    if (r.originKind === 'local-command' || /^<command-name\b/.test(s) || (!r.synthetic && COMMAND_RECORD_RE.test(s))) return { person: true, why: 'command' };
     if (r.synthetic || CLI_TAG_RE.test(s) || STOP_HOOK_RE.test(s)) return other('notification');
     if (INTERRUPT_RE.test(s)) return other('interrupt');
     if (isCompactSummaryText(s)) return other('compact');
@@ -133,9 +156,8 @@ function turnPreviewOf(m, max = 60) {
   const note = userNoteOf(m);
   if (note) return { preview: '', note: note.what, ...other };
   if (!who.person && isCompactSummaryText(raw)) return { preview: COMPACT_PREVIEW, isCompact: true, ...other }; // never on the person's row: a typed paste of the head is their words (r2)
-  const cmd = who.why === 'command' ? COMMAND_NAME_RE.exec(raw) : null;
   const said = who.why === 'tray-answer' ? String(parseReply(textOf(m)).reply || '').trim() // the answer, never the tray's marker + quote
-    : cmd ? ('/' + cmd[1] + ' ' + ((COMMAND_ARGS_RE.exec(raw) || [])[1] || '')).trim() // the command as the person typed it, never its tags
+    : who.why === 'command' ? commandWords(raw) // the command as the person typed it, never its tags
     : '';
   if (who.why === 'tray-answer' && !said) return null;   // a picture alone answered the card: no words, as a message that is a picture alone
   const s = (said || raw).replace(/\s+/g, ' ');
@@ -144,4 +166,4 @@ function turnPreviewOf(m, max = 60) {
   return { preview: (cut > max / 2 ? s.slice(0, cut) : s.slice(0, max)) + '…', ...other };
 }
 
-module.exports = { NOTE_MARKER, NOTE_TAGS, COMPACT_PREVIEW, PERSON_WHYS, OTHER_WHYS, noteKindOfText, userNoteOf, personRow, turnPreviewOf, isCompactSummaryText };
+module.exports = { NOTE_MARKER, NOTE_TAGS, COMPACT_PREVIEW, PERSON_WHYS, OTHER_WHYS, noteKindOfText, userNoteOf, personRow, skillLoadedOf, commandOf, typedWordsOf, wordsBack, turnPreviewOf, isCompactSummaryText };

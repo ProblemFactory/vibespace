@@ -33,7 +33,7 @@ const { dateOf } = await import(path.join(REPO, 'src/lib/page-time.js'));
 const F = require(path.join(REPO, 'src/rewind-files.js'));
 const K = require(path.join(REPO, 'src/rewind-kept.js'));
 const caps = require(path.join(REPO, 'src/backend-caps.js'));
-const door = require(path.join(REPO, 'src/rewind-door.js'));
+const door = require(path.join(REPO, 'src/rewind-door.js')), { wordsBack } = require(path.join(REPO, 'src/assistant-note.js'));
 const WSRC = fs.readFileSync(path.join(REPO, 'src/lib/rewind-files-words.js'), 'utf8');
 const VSRC = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8');
 const CSS = fs.readFileSync(path.join(REPO, 'public/chat.css'), 'utf8');
@@ -181,7 +181,7 @@ const liftView = (src, words = W) => {
   const a = src.indexOf(FROM), b = src.indexOf(TO, a + 1);
   if (a < 0 || b < 0) throw new Error('lift: the U3 block … the fork comment not found in src/lib/chat-view.js');
   const deps = { backendFeatureCaps: (b2) => ({ checkpoints: caps.capsOf(b2).checkpoints }), rewindPointOf: door.rewindPointOf, newestSeenOf: door.newestSeenOf, inSaidOrder: door.inSaidOrder, isSummary: door.isSummary, rewindPlanOf: door.rewindPlanOf, rewindAnswerOf: door.rewindAnswerOf, t,
-    REWIND_LIFE_MS: door.REWIND_LIFE_MS, POINT_FIELDS: door.POINT_FIELDS, REWIND_REQUEST_PREFIX: door.REWIND_REQUEST_PREFIX, textOf: door.textOf, setTimeout: stubSet, clearTimeout: stubClear, sessionStorage: store,
+    REWIND_LIFE_MS: door.REWIND_LIFE_MS, POINT_FIELDS: door.POINT_FIELDS, REWIND_REQUEST_PREFIX: door.REWIND_REQUEST_PREFIX, textOf: door.textOf, wordsBack, setTimeout: stubSet, clearTimeout: stubClear, sessionStorage: store,
     openClock: () => clock.now, PAGE_START: 0, lateFocus: () => true, document: documentStub, dateOf, REWIND_FILES_ASK_MS: 20000, REWIND_FILES_PRESS_MS: 150000,
     showToast: (m, o) => { said.push([m, o && o.type]); const el = { removed: false, remove() { this.removed = true; } }; toasts.push([m, el, o || {}]); return el; },
     showConfirmDialog: (o) => { said.push(['confirm', o]); return Promise.resolve(view && view._yes); },

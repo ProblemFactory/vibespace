@@ -47,7 +47,7 @@ import { assistantNoteOf } from './chat-run-summary.js'; // lane S3: a run's not
 import { conversationKeys } from '../outbox-chip.js'; // PURE (lane outbox-session-chip): the ids this conversation drafts under — the filter's keys
 import { onOutbox, conversationOutbox } from './outbox-feed.js'; // lane outbox-session-chip: the client's Outbox rows (message proposals + API calls) and the chip's ONE verdict over them
 import { moveVerdict, queueRowSteerable } from '../queue-chips.js'; // PURE (lane midturn-order): a server move, seen from the window this view holds; B-f3d9 U3's follow (主开发 r10778): THE ONE GATE of a steer, the chip's and the strip's
-import { turnPreviewOf } from '../assistant-note.js'; // PURE (B-40f8): THE preview of a user turn — the server's turnMap builders read the same rule
+import { turnPreviewOf, wordsBack } from '../assistant-note.js'; // PURE (B-40f8): THE preview of a user turn — the server's turnMap builders read the same rule; a message's words as a rewind gives them back
 import { collabTrafficStats, collabHeadText, collabRunPart, subAgentStreamLabel } from '../collab-row.js';
 import { TEXT_WINDOW } from '../text-window.js';
 import { createConnectionNotice } from './connection-notice.js'; // a connection state is ONE live notice (lane connection-notice-once)
@@ -2605,7 +2605,7 @@ class ChatView {
     const unbind = () => { this._rewindBound?.delete(ourId); this._keepRewind(ourId, null); };
     if (withConversation) {
       if (!this._rewindBound) this._rewindBound = new Map();
-      const entry = { msgId: msg.id, text: (now.ok ? now : plan).prefillText || '', granularity: row && row.granularity, at: openClock() };
+      const entry = { msgId: msg.id, ...wordsBack(msg, (now.ok ? now : plan).prefillText || ''), granularity: row && row.granularity, at: openClock() };
       this._rewindBound.set(ourId, entry);
       this._keepRewind(ourId, { msgId: msg.id, granularity: entry.granularity });   // the tab keeps its ids: a page reloaded before the answer binds it
       this._rewindLive = ourId;
@@ -2850,7 +2850,7 @@ class ChatView {
       // the hub's mark and the stated expires_at read): none by then is SAID, and an answer after it still binds
       const bind = (id) => {
         if (!this._rewindBound) this._rewindBound = new Map();
-        const entry = { msgId: msg.id, text: (now.ok ? now : plan).prefillText || '', granularity: row && row.granularity, at: openClock() };   // B-c87d: the press's own moment
+        const entry = { msgId: msg.id, ...wordsBack(msg, (now.ok ? now : plan).prefillText || ''), granularity: row && row.granularity, at: openClock() };   // B-c87d: the press's own moment
         this._rewindLate = null;   // a new press: the one before is over for this box
         this._rewindBound.set(id, entry);
         this._keepRewind(id, { msgId: msg.id, granularity: entry.granularity });   // the tab keeps its ids: a page reloaded before the answer binds it
@@ -2896,7 +2896,8 @@ class ChatView {
       this._sayRewindRefusal(a.reason, a.cls, a.text, a.retry); return;
     }
     this._rewindLate = null; this._releaseStruck?.(bound.msgId);   // an older press of this tab on the same message is over with it
-    const put = this._chatInput?.putBack?.(a.prefillText || bound.text) || 'none';   // no words from the CLI: the message's own
+    const own = bound.text ? bound : wordsBack(null, a.prefillText || '');   // no words of its own: a page loaded again before the answer, its message not read yet
+    const put = this._chatInput?.putBack?.((own.command ? '' : a.prefillText) || own.text) || 'none';   // no words from the CLI: the message's own; a command: as it was typed, never its record
     const n = Number(d.taken) || 0;
     // whole sentences, one key each (zh / ja join sentences without a space — a concatenation put one between them).
     // 0 = an echo the hub does not hold: the transcript row draws the cut at the hub's next history REBUILD (the first attach
@@ -3063,7 +3064,7 @@ class ChatView {
     try { e = JSON.parse(sessionStorage.getItem('vs-rewind:' + this.sessionId) || '{}')[id]; } catch { return null; }
     if (!e || typeof e !== 'object' || typeof e.msgId !== 'string') return null;
     const m = (this._messages || []).find((x) => x && x.id === e.msgId);
-    return { msgId: e.msgId, text: m ? textOf(m) : '', granularity: e.granularity };
+    return { msgId: e.msgId, ...wordsBack(m, m ? textOf(m) : ''), granularity: e.granularity };
   }
 
   /** why THIS conversation cannot be rewound though its harness can (B-437e unit 3 — src/server/rewind-requests.js rewindOffOf); null: another reason */

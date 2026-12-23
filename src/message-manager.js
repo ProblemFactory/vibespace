@@ -390,7 +390,7 @@ function syntheticUsage(raw) {
 const TERMINAL_TASK_STATUS = new Set(['completed', 'failed', 'stopped', 'killed']);
 
 // the isMeta companion lines that are never the person's message (r6: the measured shapes, nothing broader)
-const META_NOTE_RE = /^\s*(?:\[Image source: |Base directory for this skill: |Caveat: )/;
+const META_NOTE_RE = /^\s*(?:\[Image source: |Base directory for this skill: |Caveat: |<command-message>[^<]*<\/command-message>\s*<command-name>)/;
 // THE STAMPS OF A CLAUDE USER RECORD (lane minimap-person-rows r2, LAW A′ — one verdict = ONE function over ONE record
 // shape): what _processUser writes on the message it makes of `raw`, and the two rules that give the record no turn of
 // its own. The huge-session JSONL scan (adapters/codex.js _claudeUserTurn) asks this same function and hands personRow
@@ -400,7 +400,7 @@ const META_NOTE_RE = /^\s*(?:\[Image source: |Base directory for this skill: |Ca
 //   text       the record's text blocks, joined
 //   stamps     the message's provenance (originKind / typed / originNote), in _processUser's order
 //   synthetic  a CLI-synthesized record (isSynthetic — hook feedback on the live stream) or a companion line
-//   companion  an isMeta companion line (META_NOTE_RE — «[Image source: …]», a skill's body, «Caveat:»): a dim note,
+//   companion  an isMeta companion line, isSynthetic on the stream (META_NOTE_RE — «[Image source: …]», a skill's body and the tags that name it, «Caveat:»): a dim note,
 //              no turn of its own; never a record the person typed or one with an origin
 //   nudge      the safety stop's nudge (PURE safety-stop): it joins the stop card — no bubble, no turn
 //   peer       {po, said}: a peer delivery's name + PATH (peerOriginOf) and the words it carried (applyPeerOrigin)
@@ -421,7 +421,7 @@ function userRecordOf(raw) {
   const sentKind = raw.originKind || raw._fromWebui ? null : SP.kindFor({ conv: raw.sessionId, at: Date.parse(raw.timestamp), text });
   // B-60a0 U3: a frame VibeSpace's chat-jump rung handed the CLI (kind 'peer' in its sent record) is the PEER's, never typed
   const typed = !!((raw.promptSource && !wakeup && sentKind !== 'auto-resume' && sentKind !== 'peer') || raw._fromWebui || sentKind === 'typed');
-  const companion = raw.isMeta === true && !raw.origin && !typed && META_NOTE_RE.test(text);
+  const companion = (raw.isMeta === true || raw.isSynthetic === true) && !raw.origin && !typed && META_NOTE_RE.test(text);   // isSynthetic: the stream's word for isMeta
   // THE SAFETY STOP'S NUDGE (lane classifier-stop-card): the CLI's note to the MODEL after a classifier stop (isMeta +
   // turnCompanion in the transcript, isSynthetic on the stream). Read from the census TEXT (a transport may drop the
   // flags; the flags only widen who is asked); a sentence the user TYPED (promptSource / ours, no meta stamp), a
@@ -2635,6 +2635,7 @@ class MessageManager extends MessageWindow {
         const att = this._create({ role: 'user', status: 'complete', content: normalizedContent, turnIndex: this.turnIndex });
         att.imageAttachment = true;
         att.synthetic = true;
+        att.startsTurn = false;   // no turn of its own: a rewind's confirm counts none for it (src/rewind-cut.js startsATurn)
         if (emit) this._emit({ op: 'create', message: att });
         return;
       }
@@ -2708,6 +2709,7 @@ class MessageManager extends MessageWindow {
       }
       if (u.synthetic) msg.synthetic = true;
       if (raw.isCompactSummary === true) msg.summary = true;   // a compaction's summary, by its record and not by its words: no rewind takes it (src/rewind-cut.js isSummary)
+      if (metaNote) msg.startsTurn = false;   // …nor for a companion line
       // THE BUBBLE'S IDENTITY (2.369.354): a frame the wrapper holds names this msgId in its queue row — stamped ON the
       // message (the client joins its chip by it; a server-only map is not an identity it can see), the acp/codex stamp
       if (raw._fromWebui && raw.msgId) { msg.webuiMsgId = String(raw.msgId); this.userMessageIds.set(String(raw.msgId), msg.id); }

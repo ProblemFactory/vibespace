@@ -1250,6 +1250,7 @@ export default {
   "Scheduled wake-up": "定时唤醒",
   "Turn stopped": "这一轮已停止",
   "Context added by Codex": "Codex 加入的上下文",
+  "Skill loaded: {name}": "已加载技能：{name}",
   "Context compacted": "上下文已压缩",
   "Interrupted": "已中断",
   "LIVE": "运行中",

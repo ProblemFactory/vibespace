@@ -67,6 +67,14 @@ const RECS = fs.readFileSync(FIXTURE_SRC, 'utf8').trim().split('\n').map((l) => 
 // verbatim file + these two, written in this run's scratch folder)
 RECS.push({ type: 'user', promptSource: 'sdk', wakeupSource: 'loop_wakeup', uuid: 'mo-notification-wakeup', message: { role: 'user', content: 'Check whether the CI run finished and report the result.' }, timestamp: '2026-11-04T20:00:30.000Z' },
   { type: 'user', promptSource: 'system', uuid: 'mo-typed-sysprompt', message: { role: 'user', content: 'Continue with the plan from the last turn.' }, timestamp: '2026-11-04T20:00:31.000Z' });
+// THE OTHER ORDER OF A COMMAND'S TAGS, laid here by its shape alone (主开发 r16545: six records of 2.1.83 to 2.1.354, their words not told): the message's tag
+// first; the older ones bear no flag, the newer ones `isMeta`, `turnCompanion` and a `skill-format` tag: the program's own line about a skill the agent
+// loaded. And a person's words nearest to it: such a record with words behind it, and one they pasted into a message VibeSpace sent
+const cmdRec = (id, content, more = {}) => ({ type: 'user', uuid: id, ...more, message: { role: 'user', content }, timestamp: `2026-11-04T20:00:${32 + (cmdRec.n = (cmdRec.n || 0) + 1)}.000Z` });
+const CMD = '<command-message>shop-tools:tidy-up</command-message>\n<command-name>/shop-tools:tidy-up</command-name>', LOADED = '<command-message>tidy-up</command-message>\n<command-name>tidy-up</command-name>\n<skill-format>true</skill-format>';
+const CMD_RECS = [cmdRec('mo-command-messagefirst', CMD), cmdRec('mo-command-withargs', CMD + '\n<command-args>the second\nshelf, a < b</command-args>'),
+  cmdRec('mo-noturn-skillloaded', LOADED, { isMeta: true, turnCompanion: true }), cmdRec('mo-typed-commandremark', CMD + '\nwhat does this mean?'), cmdRec('mo-typed-commandpaste', CMD, { promptSource: 'sdk' })];
+RECS.push(...CMD_RECS);
 const MUTC = mutantCopies('message-origin', REPO);
 const FIXTURE = path.join(MUTC.dir, 'claude-user-records.jsonl');
 fs.writeFileSync(FIXTURE, RECS.map((r) => JSON.stringify(r)).join('\n') + '\n');
@@ -161,6 +169,7 @@ const pv = (u) => turnRows.find((e) => e.name === u) || {};
 ok('a For-you answer previews its ANSWER — never the tray\'s marker and quote', pv('mo-tray-answer-1').preview === 'B — tonight is fine, tell me when it is done', pv('mo-tray-answer-1'));
 ok('…and one that is a picture alone previews nothing, as a message that is a picture alone', AN.turnPreviewOf({ role: 'user', content: [{ type: 'text', text: '[For you reply #ut-0123456789]\n> filed just now\n> Which one?\n\n' }, { type: 'image' }] }) === null);
 ok('a slash command the person ran previews as "/compact" — never its tags', pv('mo-command-1').preview === '/compact', pv('mo-command-1'));
+ok('…in the other order of its tags too, with what it was given', pv('mo-command-messagefirst').preview === '/shop-tools:tidy-up' && pv('mo-command-withargs').preview === '/shop-tools:tidy-up the second shelf, a < b', [pv('mo-command-messagefirst'), pv('mo-command-withargs')]);
 ok('a note keeps its sentence slot (no text, `note: status`) and a compaction summary says so — both folded', pv('mo-note-1').preview === '' && pv('mo-note-1').note === 'status' && pv('mo-note-1').other === 'note' && pv('mo-compact-1').preview === AN.COMPACT_PREVIEW && pv('mo-compact-1').other === 'compact');
 // the huge-session JSONL scan (the full-extent minimap's turns): the same verdict off the raw records
 const scan = CX.scanJsonlUserTurns(FIXTURE, 'claude');
@@ -176,7 +185,7 @@ ok('a TYPED message that opens with the task tag (block-list content — the sha
 ok('a TYPED paste of the compaction summary\'s head is the person\'s in both builders — their words, never «Context compacted»', gateOf(personIn('mo-typed-compactpaste')) && verdictOf(JSON.parse(twin('mo-typed-compactpaste')[0]).preview.startsWith('This session is being continued')), twin('mo-typed-compactpaste'));
 const noTurn = RECS.filter((r) => expectOf(r.uuid) === 'noturn').map((r) => r.uuid);
 const turned = noTurn.filter((id) => twin(id).some((f) => f !== 'no turn'));
-ok(`the companion lines («[Image source: …]», a skill's body, «Caveat:») and the safety stop's nudge have no turn of their own in either builder (${noTurn.join(', ')})`, noTurn.length === 4 && turned.length === 0, turned.map((id) => [id, ...twin(id)]));
+ok(`the companion lines («[Image source: …]», a skill's body, the tags that name it, «Caveat:») and the safety stop's nudge have no turn of their own in either builder (${noTurn.join(', ')})`, noTurn.length === 5 && turned.length === 0, turned.map((id) => [id, ...twin(id)]));
 const slabCx = slabTurnsOf(CodexMessageManager, CX_RECS), scanCx = scanTurnsOf(CX.scanJsonlUserTurns(CX_FIXTURE, 'codex'));
 const crossCx = disagree(slabCx, scanCx, CX_RECS, idOfCx);
 ok(`THE BUILDERS AGREE (codex): the codex normalizer's turnMap and the huge-session scan give every one of the ${CX_RECS.length} rollout items the same turn, or both none`, crossCx.length === 0, crossCx);
@@ -211,6 +220,46 @@ ok(`…and a person's words never are, however near: ${CX_THEIRS.map((r) => idOf
   const Older = turned("['unknown', 'user_configured'].includes(from.type)", "['unknown'].includes(from.type)", 'note-configured'), left = CX_NOTES.filter((r, i) => whyCx(Older, CX_NOTES)[i] === 'typed').map(idOfCx).join();
   ok('RED (the older name of a source not read as unknown): that note is a bubble again', left === 'cx-notification-configured', left);
 }
+// the other order of a command's tags, each rule of it left out in turn; the records are judged as the normalizer made them
+{
+  const whyOf = (row, Manager = MessageManager) => { const m = new Manager('mo-c'); for (const r of CMD_RECS) m.processLive(r); return m.messages.filter((x) => x.role === 'user').map((x) => row(x).why).join(); };
+  const rowBy = (from, to, tag) => MUTC.load('src/assistant-note.js', anchored(read('src/assistant-note.js'), from, to, tag), tag).personRow;
+  const asIs = whyOf(personRow), unread = whyOf(rowBy(' || (!r.synthetic && COMMAND_RECORD_RE.test(s))', '', 'cmd-unread')), open = whyOf(rowBy('<\\/skill-format>\\s*)?$/;', '<\\/skill-format>\\s*)?/;', 'cmd-open')), unasked = whyOf(rowBy('(!r.synthetic && COMMAND_RECORD_RE', '(COMMAND_RECORD_RE', 'cmd-any'));
+  ok(`a command's record in the other order is the person's command, a skill the agent loaded is nobody's, and words behind such a record are the person's: ${asIs}`, asIs === 'command,command,notification,typed,typed', asIs);
+  ok(`RED (that order not read): typed words, tags and all: ${unread}; (words behind it not asked): ${open}; (whose line it is not asked): ${unasked}`, unread === 'typed,typed,notification,typed,typed' && open === 'command,command,notification,command,typed' && unasked === 'command,command,command,typed,typed', { unread, open, unasked });
+  const Opens = MUTC.load('src/message-manager.js', anchored(read('src/message-manager.js'), '|<command-message>[^<]*<\\/command-message>\\s*<command-name>)/;', ')/;', 'cmd-turn'), 'cmd-turn').MessageManager, turnsBy = (Manager) => { const m = new Manager('mo-t'); for (const r of CMD_RECS) m.processLive(r); return m.turnMap().filter((e) => e.role === 'user').length; };
+  ok(`the line about a loaded skill opens no turn (${turnsBy(MessageManager)} of ${CMD_RECS.length} records do); RED (it is no companion): ${turnsBy(Opens)}, and it would be the person's: ${whyOf(personRow, Opens)}`, turnsBy(MessageManager) === 4 && turnsBy(Opens) === 5 && whyOf(personRow, Opens) === 'command,command,command,typed,typed', [turnsBy(MessageManager), turnsBy(Opens), whyOf(personRow, Opens)]);
+  const { recordKind } = require(path.join(REPO, 'src/turn-state.js')), { recordLines } = require(path.join(REPO, 'src/local-index.js'));
+  const kinds = CMD_RECS.slice(0, 3).map(recordKind).join(), lines = CMD_RECS.slice(0, 3).map((r) => recordLines(r).map((l) => `${l.who}: ${l.text}`).join() || 'nothing');
+  ok(`the journal's word of it is a command's, a loaded skill's a meta line: ${kinds}; \`vibespace chat\` shows the command as it was typed, and nothing of the skill's: ${JSON.stringify(lines)}`, kinds === 'user/command,user/command,user/meta' && JSON.stringify(lines) === JSON.stringify(['you: /shop-tools:tidy-up', 'you: /shop-tools:tidy-up the second\nshelf, a < b', 'nothing']), { kinds, lines });
+  // the stream's word for isMeta is isSynthetic, and neither line is a turn a rewind's confirm counts; a name may hold a space, and what a command was given a closing tag of its own
+  const DOOR = require(path.join(REPO, 'src/rewind-door.js')), ROW = { conversation: true, files: false, granularity: 'message', redo: false, verb: 'rewind_conversation' };
+  const GIVEN = `${'shelf '.repeat(90)}</command-args> and the rest`, ODD = cmdRec('mo-c-odd', `<command-message>tidy</command-message>\n<command-name>/shop-tools:tidy (up)</command-name>\n<command-args>${GIVEN}</command-args>`), LIVE = cmdRec('mo-c-live', LOADED, { isSynthetic: true });
+  const planBy = (Manager) => { const m = new Manager('mo-p'); for (const r of [ODD, CMD_RECS[2], LIVE]) m.processLive(r); const pressed = m.messages.find((x) => x.uuid === 'mo-c-odd') || {}, p = DOOR.rewindPlanOf(ROW, m.messages, pressed.id, { live: true }); return { ok: p.ok, goes: p.count, turns: p.turns, raw: p.prefillText, back: AN.wordsBack(pressed, p.prefillText || '') }; };
+  const mgr = (from, to, tag) => MUTC.load('src/message-manager.js', anchored(read('src/message-manager.js'), from, to, tag), tag).MessageManager;
+  const plan = planBy(MessageManager), counted = planBy(mgr('      if (metaNote) msg.startsTurn = false;', '      ', 'cmd-counted')), deaf = planBy(mgr('(raw.isMeta === true || raw.isSynthetic === true) && !raw.origin && !typed && META_NOTE_RE', 'raw.isMeta === true && !raw.origin && !typed && META_NOTE_RE', 'cmd-stream'));
+  ok(`going back to a command takes one turn, though two lines about a loaded skill stand behind it: ${plan.turns} (${plan.goes} records go); RED (the line not marked): ${counted.turns}; (the stream's word not read): ${deaf.turns}`, plan.ok === true && plan.goes === 3 && plan.turns === 1 && counted.turns === 3 && deaf.turns === 2, { plan, counted, deaf });
+  ok('…and its words come back to the box as they were typed, the name with its space, what it was given whole; the plan holds the record as it stands: tags', plan.back.text === `/shop-tools:tidy (up) ${GIVEN}` && plan.back.command === true && plan.raw.startsWith('<command-message>'), { back: plan.back, raw: plan.raw });
+  const page = read('src/lib/chat-view.js'), giveBack = (s) => (s.match(/\.\.\.wordsBack\((?:msg, \(now\.ok \? now : plan\)\.prefillText \|\| ''|m, m \? textOf\(m\) : '')\)/g) || []).length === 3 && s.includes("const own = bound.text ? bound : wordsBack(null, a.prefillText || '');") && s.includes("putBack?.((own.command ? '' : a.prefillText) || own.text)");
+  ok('…on each of the page\'s three roads to the box, before the program\'s own words for a command; an answer, and a person\'s own text of that look, stay as they stand', verdictOf(giveBack(page)) && AN.typedWordsOf({ role: 'assistant', content: [{ type: 'text', text: CMD }] }, CMD) === CMD && AN.typedWordsOf({ role: 'user', typed: true, content: [{ type: 'text', text: CMD }] }, CMD) === CMD);
+  const again = AN.wordsBack(null, CMD), plain = AN.wordsBack(null, 'the second shelf <i>first</i>');
+  ok('…and a page loaded again before the answer, the message not among those it has read: the program\'s own words say by their shape that they are a command\'s; others stay as they stand', again.text === '/shop-tools:tidy-up' && again.command === true && plain.text === 'the second shelf <i>first</i>' && plain.command === false, { again, plain });
+  const CUT = CMD + '\n<command-args>the first shelf and', local = { role: 'user', synthetic: true, originKind: 'local-command', content: [{ type: 'text', text: CUT }] };
+  ok('a record cut before its closing tag still says what it was given; a name of more than 250 characters is no command\'s', AN.typedWordsOf(local, CUT) === '/shop-tools:tidy-up the first shelf and' && personRow({ role: 'user', content: [{ type: 'text', text: `<command-message>x</command-message>\n<command-name>/${'x'.repeat(300)}</command-name>` }] }).why === 'typed');
+  const pictures = mm.messages.filter((m) => m.imageAttachment);
+  ok(`the pictures of a page the program adds (${pictures.length}) are no turn of a rewind either`, pictures.length > 0 && pictures.every((m) => m.startsTurn === false));
+  const chatOf = (r, lines = recordLines) => lines(r).map((l) => `${l.who}: ${l.text}`).join() || 'nothing', TAGGED = cmdRec('mo-c-tagged', '<b>Mind</b> the second shelf', { promptSource: 'sdk' }), COPY = cmdRec('mo-c-copy', '<b>Mind</b> the shelf', { _fromWebui: true }), WOKEN = cmdRec('mo-c-woken', '<task-notification>one is done</task-notification>', { promptSource: 'sdk' });
+  const shown = [ODD, LIVE, CMD_RECS[3], CMD_RECS[4], TAGGED, COPY, WOKEN].map((r) => chatOf(r)), wanted = [`you: /shop-tools:tidy (up) ${GIVEN}`, 'nothing', `you: ${CMD}\nwhat does this mean?`, `you: ${CMD}`, 'you: <b>Mind</b> the second shelf', 'you: <b>Mind</b> the shelf', 'nothing'];
+  ok('`vibespace chat` shows such a command whole, nothing of the stream\'s line, and a message the person sent as they wrote it, whatever tag it opens with', JSON.stringify(shown) === JSON.stringify(wanted), shown);
+  const LI = (from, to, tag) => MUTC.load('src/local-index.js', anchored(read('src/local-index.js'), from, to, tag), tag).recordLines;
+  const asYou = chatOf(LIVE, LI('} else if (!rec.isMeta && !rec.isSynthetic) {', '} else if (!rec.isMeta) {', 'cmd-you')), asRun = chatOf(CMD_RECS[4], LI('personText(t, sent)', 'personText(t)', 'cmd-pasted'));
+  ok(`RED (the stream's word not read): the skill's line is the person's: ${JSON.stringify(asYou)}; (what they sent not asked): a pasted record is a command they ran: ${JSON.stringify(asRun)}`, asYou === 'you: /tidy-up' && asRun === 'you: /shop-tools:tidy-up', { asYou, asRun });
+  const words = [ODD, LIVE, CMD_RECS[3], CMD_RECS[4]].map(recordKind).join();
+  ok(`the journal's word: a command is what stands whole and unsent, the stream's line a meta one: ${words}`, words === 'user/command,user/meta,user/prompt,user/prompt', words);
+  const shape = (f, name) => (read(f).split('\n').find((l) => l.startsWith(`const ${name} = /^<command-message>`)) || '').split(' = ')[1]?.replace(/;\s*(?:\/\/.*)?$/, '') || null;
+  const shapes = [shape('src/assistant-note.js', 'COMMAND_RECORD_RE'), shape('src/turn-state.js', 'COMMAND_RECORD'), shape('src/local-index.js', 'COMMAND_RECORD')];
+  ok('the two files that import nothing hold the record\'s shape letter for letter', !!shapes[0] && shapes.every((s) => s === shapes[0]), shapes);
+}
 // provenance beats words: a record the person TYPED is theirs whatever it looks like
 const typed = (text) => ({ role: 'user', typed: true, content: [{ type: 'text', text }] });
 const looksLike = [
@@ -231,7 +280,7 @@ ok('an empty / missing record never throws (nothing to fold)', personRow(null).p
 console.log('§2 THE READERS — the renderer and the list ask the verdict; every builder stamps it; nobody keeps a copy');
 {
   const cr = read('src/lib/chat-renderers.js');
-  ok('chat-renderers imports personRow from the PURE module', verdictOf(/^import \{ personRow \} from '\.\.\/assistant-note\.js';/m.test(cr)));
+  ok('chat-renderers imports personRow from the PURE module', verdictOf(/^import \{ personRow, skillLoadedOf, commandOf, typedWordsOf \} from '\.\.\/assistant-note\.js';/m.test(cr)));
   ok('renderUserMsg asks it ONCE and draws the notification card / the command bubble by its word', verdictOf(/const origin = personRow\(msg\);\n\s*const isNotification = origin\.why === 'notification' \|\| origin\.why === 'command';/.test(cr)));
   ok('…and the For-you answer card by its word', verdictOf(/const inboxReply = origin\.why === 'tray-answer' \? parseInboxReply\(rawText\) : null;/.test(cr)));
   ok('the renderer keeps no copy of the notification shapes (they moved into personRow)', !/command-name\|local-command\|task-notification\|system-reminder/.test(cr) && !/A session-scoped Stop hook is now active\/\.test/.test(cr));
@@ -307,6 +356,18 @@ console.log('§2 THE READERS — the renderer and the list ask the verdict; ever
     ok('B-2057: Codex\'s note of a stop is the card «Turn stopped», its text behind the line', stopCard.startsWith('card <details') && stopCard.includes('>Turn stopped</summary>') && stopCard.includes('&lt;turn_aborted&gt;\nThe user interrupted'), stopCard);
     ok('…the surroundings and an AGENTS.md are the card «Context added by Codex», every tag in them escaped', contextCard.startsWith('card <details') && contextCard.includes('>Context added by Codex</summary>') && contextCard.includes('&lt;img src=x') && !contextCard.includes('<img') && contextCard.includes('&lt;environment_context&gt;'), contextCard);
     ok('…and a message that opens with such a note and goes on is the person\'s bubble', theirs.startsWith('you ') && theirs.includes('what does this mean?') && !theirs.includes('chat-hook-summary'), theirs);
+    // a command in the other order of its tags, and the skill the agent loaded
+    const drawRec = (id) => { const R = Object.create(CR0.ChatRenderers.prototype), el = R.renderUserMsg(byUuid.get(id)); return `${/chat-msg-system/.test(el.className) && !/chat-msg-user/.test(el.className) ? 'card' : 'you'} ${el.innerHTML}`; };
+    const cmdCard = drawRec('mo-command-messagefirst'), argsCard = drawRec('mo-command-withargs'), loadedCard = drawRec('mo-noturn-skillloaded');
+    ok('a command in the other order of its tags is drawn as the command, its whole name, what it was given behind the line', cmdCard === 'card <span class="chat-system-text">/shop-tools:tidy-up</span>' && argsCard.includes('<summary class="chat-hook-summary">/shop-tools:tidy-up</summary>') && argsCard.includes('the second\nshelf, a &lt; b</pre>'), { cmdCard, argsCard });
+    ok('…and the skill the agent loaded is one grey line by its name', loadedCard === 'card <span class="chat-system-text">Skill loaded: tidy-up</span>', loadedCard);
+    const quotes = { role: 'user', synthetic: true, content: [{ type: 'text', text: 'Reminder: the person ran <command-name>/tidy-up</command-name> before' }] }, quoting = (CRm) => Object.create(CRm.ChatRenderers.prototype).renderUserMsg(quotes).innerHTML;
+    ok('a line of the program\'s that quotes a command keeps its own words', !quoting(CR0).includes('>/tidy-up<') && quoting(CR0).includes('Reminder: the person ran'), quoting(CR0));
+    // its card is the person's message still: opened in the editor as it was typed, and gone back to
+    const CR2 = await import(pathToFileURL(MUTC.write('src/lib/chat-renderers.js', editAnchor(editAnchor(CRS, "{ of: origin.why === 'command' ? msg : null }", '{ of: null }', 'src/lib/chat-renderers.js'), "from 'marked';", `from ${JSON.stringify(import.meta.resolve('marked'))};`, 'src/lib/chat-renderers.js'), 'cmd-card', { esm: true })).href);
+    const doorsOf = (CRm, id) => { const R = Object.create(CRm.ChatRenderers.prototype), el = R.renderUserMsg(byUuid.get(id)), put = []; el.appendChild = (b) => put.push(b.className); R.backend = 'claude'; R._onRewind = () => { }; R.addRewindBtn(el, el._rawMsg); return { rewind: put.some((c) => /chat-rewind-btn/.test(c)), text: el._rawMsg.content ? R.extractMsgText(el._rawMsg) : null }; };
+    const kept = doorsOf(CR0, 'mo-command-withargs'), lost = doorsOf(CR2, 'mo-command-withargs'), skill = doorsOf(CR0, 'mo-noturn-skillloaded');
+    ok('a command\'s card has «Rewind to here» and opens in the editor as it was typed; the skill\'s line has neither; RED (the card does not keep the message): no button', kept.rewind === true && kept.text === '/shop-tools:tidy-up the second\nshelf, a < b' && skill.rewind === false && skill.text === null && lost.rewind === false && lost.text === null, { kept, lost, skill });
   } finally { globalThis.document = doc0; }
   ok('B-3d90 (3): a record naming its wakeup is never typed; a «system» record with NO origin (unmeasured) keeps today\'s answer — typed, never «not by you» on a reading', byUuid.get('mo-notification-wakeup')?.originKind === 'wakeup' && !byUuid.get('mo-notification-wakeup')?.typed && byUuid.get('mo-typed-sysprompt')?.typed === true && !byUuid.get('mo-typed-sysprompt')?.originKind);
 }
@@ -322,7 +383,7 @@ console.log('§3 MUTANTS — each kind taken out of a copy (in memory) reddens e
     ['notice', [["isVibespaceNotice(r.peerFrom, text, r.peerVia) ? 'notice' : 'peer'", "'peer'"]], ['notice']],
     ['peer', ["  if (r.originKind === 'peer-message') return other(isVibespaceNotice(r.peerFrom, text, r.peerVia) ? 'notice' : 'peer');\n"], ['peer', 'notice']],
     ['notification', ["  if (r.originKind === 'task-notification') return other('notification');\n", "  if (r.originKind === 'wakeup') return other('notification'); // B-3d90 (3): the CLI's scheduler's own prompt (wakeupSource: a scheduled wake-up, a /loop fire)\n", "    if (r.synthetic || CLI_TAG_RE.test(s) || STOP_HOOK_RE.test(s)) return other('notification');\n"], ['notification']],
-    ['command', ["    if (r.originKind === 'local-command' || /^<command-name\\b/.test(s)) return { person: true, why: 'command' };\n"], ['command']],
+    ['command', ["    if (r.originKind === 'local-command' || /^<command-name\\b/.test(s) || (!r.synthetic && COMMAND_RECORD_RE.test(s))) return { person: true, why: 'command' };\n"], ['command']],
     ['interrupt', ["    if (INTERRUPT_RE.test(s)) return other('interrupt');\n"], ['interrupt']],
     ['compact', ["    if (isCompactSummaryText(s)) return other('compact');\n"], ['compact']],
     ['tray-answer', ["  if (parseReply(text)) return { person: true, why: 'tray-answer' };\n"], ['tray-answer']],
@@ -363,7 +424,7 @@ console.log('§3 MUTANTS — each kind taken out of a copy (in memory) reddens e
 }`;
   for (const [what, from, to, file, recs, slab, idOf, want] of [
     ['the scan\'s own task-tag test restored (r1: on text joined from block-list content)', '  const u = userRecordOf(rec);', "  const u = userRecordOf(rec); if (/^\\s*<task-notification>/.test(u.text)) u.stamps = { originKind: 'task-notification' };", FIXTURE, RECS, slabMo, idOfMo, ['mo-typed-tasktag']],
-    ['the scan blind to the companion rule and the nudge (r1)', '  if (u.companion || u.nudge) return null;', '', FIXTURE, RECS, slabMo, idOfMo, ['mo-noturn-imagesource', 'mo-noturn-skill', 'mo-noturn-caveat', 'mo-noturn-nudge']],
+    ['the scan blind to the companion rule and the nudge (r1)', '  if (u.companion || u.nudge) return null;', '', FIXTURE, RECS, slabMo, idOfMo, ['mo-noturn-imagesource', 'mo-noturn-skill', 'mo-noturn-caveat', 'mo-noturn-nudge', 'mo-noturn-skillloaded']],
     ['r1\'s codex scan restored (the wrapper\'s marker alone)', fnBody(cxSrc, 'function _codexUserTurn(rec, line) {').trimEnd() || '\u0000', R1_CODEX, CX_FIXTURE, CX_RECS, slabCx, idOfCx, ['cx-noturn-goal', 'cx-notice-bw', 'cx-peer-frame', 'cx-peer-marker', 'cx-notice-head', 'cx-auto-resume-1', ...CX_NOTES.map(idOfCx)]],
   ]) {
     const scanFn = scanMutant(from, to);

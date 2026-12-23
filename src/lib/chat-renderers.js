@@ -137,7 +137,7 @@ import { btn as textBtn } from './channel-chrome.js'; // the house text button (
 import { renderArtifactCard, patchArtifactCard, showInPorts } from './artifact-card.js'; // lane artifacts-model: a deliverable's ONE card (patched in place)
 import { renderProposalCard, patchProposalCard } from './browser-proposal-card.js'; // lane browser-propose: the agent's proposal, ONE Approve (patched in place)
 import { peerCore, peerCardFold, demoteHeadings, PEER_FOLD_SETTING } from './peer-card-model.js'; // lane peer-card-fold: the ONE fold verdict + preview + demoted headings
-import { personRow } from '../assistant-note.js'; // PURE (lane minimap-person-rows): THE verdict «did the person type this record?» — the minimap's list folds by the same one
+import { personRow, skillLoadedOf, commandOf, typedWordsOf } from '../assistant-note.js'; // PURE (lane minimap-person-rows): THE verdict «did the person type this record?» — the minimap's list folds by the same one
 import { parseReply as parseInboxReply } from '../inbox-reply.js'; // PURE: the For-you reply's marker + quote block (design-user-inbox-reply D1.8) — text-derived, so live and history agree
 
 // WHAT A PERSON TYPED IS TEXT (row B-59eb; 主开发 r16472): its markdown is drawn as ever, its markup is not read. A tag (`<i>`, the `<string>` of
@@ -1076,7 +1076,9 @@ class ChatRenderers {
       // B-3d90 (3): a scheduled wake-up says so — its words behind the expander, never a «You» bubble
       if (msg.originKind === 'wakeup') return this._renderNotificationMsg(rawText, { label: t('Scheduled wake-up'), detail: rawText.trim() });
       if (msg.originKind === 'program-note') return this._renderNotificationMsg(rawText, { label: t('Context added by Codex'), detail: rawText.trim() });   // B-2057: its surroundings, a project's AGENTS.md
-      return this._renderNotificationMsg(rawText);
+      const skill = origin.why === 'notification' ? skillLoadedOf(msg) : null;   // its tags name a skill that the agent loaded: nobody ran a command
+      if (skill) return this._renderNotificationMsg(rawText, { label: t('Skill loaded: {name}', { name: skill.name }), detail: skill.rest });
+      return this._renderNotificationMsg(rawText, { of: origin.why === 'command' ? msg : null });
     }
     // B-3d90 (1, 4): the CLI's compaction summary and its interrupt marker — records nobody typed (personRow) — are
     // system cards: the summary behind the expander, the marker as one line (a stop happened — by the person or by the product; the words are the CLI's)
@@ -1686,10 +1688,11 @@ class ChatRenderers {
     this._appendResetCreditBtn(el, msg);
   }
 
-  _renderNotificationMsg(rawText, { label: named = null, detail: namedDetail = '' } = {}) {
+  /** `of` = the person's own message (a command they ran): its card keeps it, so it can be opened in the editor and gone back to, as a bubble can */
+  _renderNotificationMsg(rawText, { label: named = null, detail: namedDetail = '', of = null } = {}) {
     const el = document.createElement('div');
     el.className = 'chat-msg chat-msg-system chat-system-notification';
-    el._rawMsg = { role: 'system' };
+    el._rawMsg = of || { role: 'system' };
     if (named) { // B-3d90: a record whose verdict names its card (a compaction summary, an interrupt marker, a scheduled prompt)
       el.innerHTML = namedDetail ? `<details class="chat-hook-details"><summary class="chat-hook-summary">${escHtml(named)}</summary><pre class="chat-hook-output">${escHtml(namedDetail)}</pre></details>` : `<span class="chat-system-text">${escHtml(named)}</span>`;
       return el;
@@ -1697,8 +1700,7 @@ class ChatRenderers {
 
     // Extract readable label from tagged content
     let label = '', detail = '';
-    const cmdMatch = rawText.match(/<command-name>\/?(\w+)<\/command-name>/);
-    const argsMatch = rawText.match(/<command-args>([\s\S]*?)<\/command-args>/);
+    const cmd = of ? commandOf(rawText) : null;   // a person's command alone: a line that quotes one is its own text
     const stdoutMatch = rawText.match(/<local-command-stdout>([\s\S]*?)<\/local-command-stdout>/);
     const hookMatch = rawText.match(/^A session-scoped Stop hook is now active with condition: "([\s\S]*?)"/);
     const hookFeedback = rawText.match(/^Stop hook feedback:\s*\[[\s\S]*?\]:\s*([\s\S]*)/);
@@ -1729,9 +1731,9 @@ class ChatRenderers {
       el2.innerHTML = `<details><summary><span class="chat-system-text">${UI_ICONS.clock}${escHtml(label)}</span></summary><pre class="chat-pre">${escHtml(detail)}</pre></details>`;
       return el2;
     }
-    if (cmdMatch) {
-      label = `/${cmdMatch[1]}`;
-      if (argsMatch) detail = argsMatch[1].trim();
+    if (cmd) {
+      label = `/${cmd.name}`;
+      detail = cmd.args;
     } else if (stdoutMatch) {
       // TUI echoes carry raw ANSI (e.g. "Set model to [1mopus[22m") — strip;
       // the CLI backticks the model token since 2.1.257 — the ONE echo module drops the pair
@@ -4083,6 +4085,8 @@ class ChatRenderers {
   extractMsgText(msg) {
     const c = msg.content;
     if (!Array.isArray(c)) return JSON.stringify(msg, null, 2);
+    const raw = c.map((b) => b.text || '').join(''), typed = typedWordsOf(msg, raw);
+    if (typed !== raw) return typed;   // a command as it was typed, never its tags
     return c.map(b => {
       if (b.type === 'text' || b.type === 'thinking' || b.type === 'system_info') return b.text || '';
       if (b.type === 'tool_call') return `[Tool: ${b.toolName}]\n${JSON.stringify(b.input, null, 2)}`;

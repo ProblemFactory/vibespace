@@ -290,6 +290,8 @@ function sendEndsAtLocalReply(session, msg) {
  *  journal is proof, not a digest. */
 const KIND_WORD = /^[a-z_]{1,40}$/;
 const kindWord = (v) => (typeof v === 'string' && KIND_WORD.test(v) ? v : 'other');
+// src/assistant-note.js COMMAND_RECORD_RE, letter for letter (this file imports nothing; test-message-origin holds the two equal)
+const COMMAND_RECORD = /^<command-message>[^<]*<\/command-message>\s*<command-name>\s*\/?[^<\s][^<]{0,250}<\/command-name>\s*(?:<command-args>[\s\S]*<\/command-args>\s*)?(?:<skill-format>[^<]*<\/skill-format>\s*)?$/;
 function recordKind(msg) {
   if (!msg || typeof msg !== 'object') return 'other';
   const sub = msg.parent_tool_use_id || msg.isSidechain ? 'sub:' : '', type = kindWord(msg.type);
@@ -300,9 +302,9 @@ function recordKind(msg) {
   if (Array.isArray(c) && c.some((b) => b && b.type === 'tool_result')) return sub + 'user/tool-result';
   if (LOCAL_REPLY.test(text)) return sub + 'user/local-reply';
   if (/^<local-command-/.test(text)) return sub + 'user/local-note';
-  if (/^<command-name>/.test(text)) return sub + 'user/command';
+  if (/^<command-name>/.test(text) || (!msg.isMeta && !msg.isSynthetic && !msg.promptSource && COMMAND_RECORD.test(text.trim()))) return sub + 'user/command';
   if (msg.isCompactSummary) return sub + 'user/compact-summary';
-  return sub + (msg.isMeta ? 'user/meta' : 'user/prompt');
+  return sub + (msg.isMeta || msg.isSynthetic ? 'user/meta' : 'user/prompt');   // isSynthetic: the stream's word for isMeta
 }
 const KINDS_KEPT = 3;
 /** the parse's ONE writer of `session._lastKinds` (every parsed record, in order; the last KINDS_KEPT kept) */

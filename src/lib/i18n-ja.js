@@ -1249,6 +1249,7 @@ export default {
   "Scheduled wake-up": "スケジュールされた再開",
   "Turn stopped": "ターンが停止しました",
   "Context added by Codex": "Codex が追加したコンテキスト",
+  "Skill loaded: {name}": "スキルを読み込みました：{name}",
   "Context compacted": "コンテキストを圧縮しました",
   "Interrupted": "中断しました",
   "LIVE": "実行中",

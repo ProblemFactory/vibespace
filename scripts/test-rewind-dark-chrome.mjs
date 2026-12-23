@@ -14,6 +14,10 @@
 //   ④ a REAL press on «Rewind»: ONE rewind_conversation to the CLI naming that message's uuid, and no files request at all; the
 //      CLI's answer takes the turns back as today's rewind does (its notice; the messages stay, struck) and puts the first message's words into the empty box; the list and the composer
 //      still where they were; no strip; the floats still at the release's tops; no page exception
+//   ⑤ a command the person ran, its record in the order that names the message first, and the skill the agent loaded for it, both on
+//      the live stream: the command is one line by its name, what it was given behind it, no tag anywhere; the skill is one grey
+//      line. A REAL press on the command's «Rewind to here»: one turn, and its words come back to the box as they were typed. Once
+//      more in Chinese on a phone's width. PNGs only into $VS_UI_SHOTS_DIR (the kit's `--shots`)
 //   CONTROL: a strip row put above the list by hand ⇒ the geometry read sees the list and the composer move (the read is not blind)
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -73,6 +77,12 @@ process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n'
   if (m.type === 'user') {
     n++; const k = n; const c = m.message && m.message.content; const text = typeof c === 'string' ? c : Array.isArray(c) ? c.map((x) => (x && x.text) || '').join('') : '';
     if (m.uuid) { words[m.uuid] = text; talk.push({ uuid: m.uuid, person: true }); }
+    if (text === 'RUN-A-COMMAND') {   // ⑤ the CLI's own two records: the command the person ran, and the skill the agent loaded for it
+      const ran = '5a000000-0000-4000-8000-00000000000' + k, record = '<command-message>shop-tools:tidy-up</command-message>\\n<command-name>/shop-tools:tidy-up</command-name>\\n<command-args>the second shelf, a < b</command-args>';
+      words[ran] = record; talk.push({ uuid: ran, person: true });
+      out({ type: 'user', uuid: ran, session_id: SID, message: { role: 'user', content: record } });
+      out({ type: 'user', uuid: '5b000000-0000-4000-8000-00000000000' + k, session_id: SID, isSynthetic: true, message: { role: 'user', content: '<command-message>tidy-up</command-message>\\n<command-name>tidy-up</command-name>\\n<skill-format>true</skill-format>' } });
+    }
     setTimeout(() => { talk.push({ uuid: 'as-' + k, person: false }); out({ type: 'assistant', uuid: 'as-' + k, session_id: SID, message: { id: 'msg_a' + k, type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', content: [{ type: 'text', text: 'ANSWER-' + k }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } } });
       out({ type: 'result', subtype: 'success', is_error: false, duration_ms: 50, num_turns: 1, result: 'done', session_id: SID, total_cost_usd: 0.01, usage: { input_tokens: 1, output_tokens: 1 } }); }, 150);
     continue;
@@ -220,6 +230,49 @@ try {
     await evalJs(`(() => { document.getElementById('rd-ctl')?.remove(); return true; })()`);
     check('CONTROL: a strip row above the list ⇒ the read sees the list move and the strip there (the geometry legs are not blind)', !sameGeo(before, planted) && planted.strip === true, { before, planted });
   }
+
+  console.log('⑤ a command the person ran, its record with the message named first, and the skill the agent loaded for it');
+  const SHOTS = process.env.VS_UI_SHOTS_DIR, shots = [];
+  const shot = async (name) => { if (!SHOTS) return; await sleep(450); const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.data, 'base64')); shots.push(name); };
+  const BOX = `${VIEW}._container.querySelector('textarea.chat-input')`, TYPED = '/shop-tools:tidy-up the second shelf, a < b';
+  /** the last card of the command as it is drawn, the last line of the skill, and every tag the list shows */
+  const CMD = `([...${VIEW}._messageList.querySelectorAll('.chat-system-notification')].filter((e) => e._rawMsg && e._rawMsg.role === 'user').pop() || null)`;
+  const cards = () => evalJs(`(() => { const c = ${CMD}, s = [...${VIEW}._messageList.querySelectorAll('.chat-system-notification')].filter((e) => e._rawMsg && e._rawMsg.role === 'system').pop();
+    return { name: c && (c.querySelector('summary') || c).textContent, given: c && c.querySelector('pre') ? c.querySelector('pre').textContent : null, door: !!(c && c.querySelector(':scope > .chat-rewind-btn')), skill: s && (s.querySelector('.chat-system-text') || s).textContent, skillDoor: !!(s && s.querySelector(':scope > .chat-rewind-btn')), tags: (${VIEW}._messageList.textContent.match(/<\\/?(?:command|skill)-[a-z]+>/g) || []).length }; })()`);
+  const DRAWN = (skill) => JSON.stringify({ name: '/shop-tools:tidy-up', given: 'the second shelf, a < b', door: true, skill, skillDoor: false, tags: 0 });
+  const empty = () => evalJs(`(() => { const ta = ${BOX}; ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true })); return ta.value === ''; })()`);
+  await empty(); await typeAndSend('RUN-A-COMMAND');
+  const a3 = await waitFor(`/ANSWER-3/.test(${VIEW}._messageList.textContent) && !${VIEW}._chatInput?.isStreaming`, 20000);
+  await sleep(500);
+  const drawn = await cards();
+  check('⑤ the command is one line by its name, what it was given behind it, with «Rewind to here»; the skill the agent loaded is one grey line without it; no tag is shown', a3 && JSON.stringify(drawn) === DRAWN('Skill loaded: tidy-up'), { a3, drawn });
+  const at = await evalJs(`(() => { const c = ${CMD}; if (!c) return null; const d = c.querySelector('details'); if (d) d.open = true; c.scrollIntoView({ block: 'center' }); const r = c.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + 8) }; })()`);
+  if (at) { await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }); await sleep(400); }
+  await shot('command-en-1280.png');
+  const pressed3 = await RCK(`(${CMD} && ${CMD}.querySelector(':scope > .chat-rewind-btn'))`, { scroll: 'center' }), miss3 = RCK.lastMiss;
+  const asks = await waitFor(`!!${DLG}`, 10000), said = asks ? await evalJs(`${DLG}.innerText`) : '';
+  await shot('command-confirm-en-1280.png');
+  check('⑤ a press on it asks for ONE turn: the skill\'s line is none', pressed3 === true && asks && /taken back — 1 turn\./.test(said) && !said.includes('<command-'), { pressed3, miss3, said });
+  const pressed4 = await RCK(`(${DLG} && ${DLG}.querySelector('.dialog-footer .btn-create'))`), miss4 = RCK.lastMiss;
+  const back = await waitFor(`${BOX}.value === ${JSON.stringify(TYPED)}`, 15000);
+  await shot('command-back-en-1280.png');
+  check('⑤ …and «Rewind» puts the command back into the box as it was typed, never the record of it that the CLI answers with', pressed4 === true && back, { pressed4, miss4, box: await evalJs(`${BOX}.value`) });
+  // once more, the page in Chinese at a phone's width
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 1, mobile: true }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await evalJs(`(localStorage.setItem('vibespace.lang', 'zh'), window.__before = true)`); await cdp('Page.reload');
+  const zh = await waitFor(`!window.__before && !!(window.app && app.ws && app.ws.connected && app.sidebar) && !document.getElementById('loading-screen')`, 40000);
+  await evalJs(`window.__sid = ${JSON.stringify(sid)}; app.attachSession(${JSON.stringify(sid)}, 'rewind', ${JSON.stringify(CWD)}, { mode: 'chat', backend: 'claude' }); true`);
+  const open2 = await waitFor(`!!(${VIEW}) && !!${BOX}`, 20000);
+  await sleep(800); await empty();
+  await evalJs(`(${BOX}.focus(), true)`); await cdp('Input.insertText', { text: 'RUN-A-COMMAND' });   // on a touch screen Enter is a new line: its send button
+  const sent = await RCK(`${VIEW}._container.querySelector('.chat-send-btn')`), missed = RCK.lastMiss;
+  const a4 = await waitFor(`/ANSWER-4/.test(${VIEW}._messageList.textContent) && !${VIEW}._chatInput?.isStreaming`, 20000);
+  await sleep(500);
+  const drawnZh = await cards();
+  await shot('command-zh-390.png');
+  check('⑤ the same in Chinese at a phone\'s width', zh && open2 && sent === true && a4 && JSON.stringify(drawnZh) === DRAWN('已加载技能：tidy-up'), { zh, open2, sent, missed, a4, drawnZh });
+  if (SHOTS) console.log(`  PNGs (${shots.length}) in ${SHOTS}: ${shots.join(' ')}`);
+
   check('no page exception in the whole run', pageErrors.length === 0, pageErrors.slice(0, 3));
 } catch (e) {
   failed++;
