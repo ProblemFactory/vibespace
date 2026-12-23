@@ -111,12 +111,12 @@ function fakeTodos() {
     whenRead: (fn) => fn() };
 }
 const CHILDREN = [];
-function rig({ mod = CE, store, todos = fakeTodos(), ask = FOUND, on = true, boundMs, timers, L = ladder(), admits = () => true, putBack = true } = {}) {
+function rig({ mod = CE, store, todos = fakeTodos(), ask = FOUND, on = true, boundMs, timers, L = ladder(), admits = () => true, putBack = true, run = null } = {}) {
   const starts = [], runs = [], shows = [], kids = [], ends = [];
   const counted = { get: (i) => store.get(i), noteReading: (i, r) => store.noteReading(i, r), showLive: (i, p) => { shows.push(i); return store.showLive(i, p); }, readable: () => (typeof store.readable === 'function' ? store.readable() : true), keptIds: () => (typeof store.keptIds === 'function' ? store.keptIds() : []), onLifted: (fn) => (typeof store.onLifted === 'function' ? store.onLifted(fn) : undefined), takeWaiter: (i, c) => store.takeWaiter(i, c), noteWaiter: (i, c) => (putBack ? store.noteWaiter(i, c) : false), noteWake: (i, r) => store.noteWake(i, r) };
   const E = mod.create({ store: counted, userTodos: todos, getDeliver: () => L, getAdmits: () => admits, ...(timers ? { timers } : {}), serverSetting: (k) => (k === 'connections.cliLogins' ? on : undefined), env: ENV, log: quiet, graceMs: 300, ...(boundMs ? { boundMs } : {}),
     ask: typeof ask === 'function' ? ask : async () => ask,
-    starter: () => ({ run: (file, argv, o) => { runs.push({ file, argv, o }); return new Promise((res) => cp.execFile(file, argv, { env: o.env, timeout: o.timeoutMs, maxBuffer: o.maxBuffer }, (e, so, se) => { ends.push(argv[0]); res({ started: true, code: e ? (Number.isInteger(e.code) ? e.code : null) : 0, signal: (e && e.signal) || null, stdout: String(so || ''), stderr: String(se || ''), timedOut: !!(e && e.killed) }); })); } }),
+    starter: () => ({ run: (file, argv, o) => { runs.push({ file, argv, o }); if (run) return run(argv); return new Promise((res) => cp.execFile(file, argv, { env: o.env, timeout: o.timeoutMs, maxBuffer: o.maxBuffer }, (e, so, se) => { ends.push(argv[0]); res({ started: true, code: e ? (Number.isInteger(e.code) ? e.code : null) : 0, signal: (e && e.signal) || null, stdout: String(so || ''), stderr: String(se || ''), timedOut: !!(e && e.killed) }); })); } }),
     childProcess: { spawn: (...a) => { const c = cp.spawn(...a); starts.push(a); CHILDREN.push(c); kids.push(c); return c; } } });
   return { E, todos, starts, runs, shows, kids, ends, L };
 }
@@ -496,17 +496,21 @@ ok(!('conv-r' in S10red.reasons) && S10red.counted.length === 0, 'RED CONTROL (a
 console.log('⑪ (B-574d, 主开发 r16329) THE SPEND LEDGER\'S OWN WRITE: the gated twin waits for it BEFORE its waiter leaves the list on disk — a hub that ends in the wait loses no wake');
 {
   let folder = 0;
+  // the reading's answer is given in this process (no child: what is on trial is the wait behind it), and what follows a reading or a landing is
+  // promises and synchronous writes alone, so a scene looks after some turns of the loop, not after a time; each RED CONTROL looks through the same window
+  const run = async () => ({ started: true, code: 0, signal: null, stdout: J({ standin_holder: 'standin-holder', standin_ticket: 'standin-t1' }), stderr: '', timedOut: false });
+  const turns = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
   const waiting11 = () => ((JSON.parse(fs.readFileSync(path.join(DATA, 'connections.json'), 'utf8')).connections || []).find((x) => x.id === id) || {}).waiters || [];
   /** a reading says signed in while every booked turn is used and the ledger's write is on its way: what a hub KILLED there would find on disk;
    *  then `end`. The stand-in ladder waits for the landing as the hub's does, unless it is told that its caller did */
   const held11 = async (mod, end) => {
-    W(['conv-a']); reset(); touch('approved');
+    W(['conv-a']); reset();
     const SG = require('../src/server/spend-guard.js'), H = ledgerHold(path.join(ROOT, 'l11-' + (++folder))), L = ladder(), say = L.deliverToConversation, inLadder = [];
     L.deliverToConversation = async (cid, text, o) => { inLadder.push(o.atLanding); if (o.atLanding !== false) await SG.whenLedgerLands(5000); return H.free() > 0 ? say(cid, text, o) : { ok: false, refused: 'spend', why: 'ledger-unwritten' }; };
-    H.useUp(); const R = rig({ store, mod, L }); await R.E.read(id, 'person'); await new Promise((r) => setTimeout(r, 40));
-    const out = { onDisk: waiting11(), asked: inLadder.length }, had = store.get(id).lastWake; end(H); await until(() => (store.get(id).lastWake || {}).at !== (had || {}).at || inLadder.length > out.asked, 1000); await new Promise((r) => setTimeout(r, 40));
+    H.useUp(); const R = rig({ store, mod, L, run }); await R.E.read(id, 'person'); await turns();
+    const out = { onDisk: waiting11(), asked: inLadder.length }, had = store.get(id).lastWake; end(H); await until(() => (store.get(id).lastWake || {}).at !== (had || {}).at || inLadder.length > out.asked, 1000); await turns();
     Object.assign(out, { reasons: reasons(L), told: inLadder.join(), stashed: L.stashed.length, waits: [...store.get(id).waiters], after: waiting11() });
-    H.guard.endLandingWaits(); rm('approved'); await endKids(R); return out;
+    H.guard.endLandingWaits(); return out;
   };
   const a = await held11(CE, (H) => H.land());
   ok(J(a.onDisk) === J(['conv-a']) && a.asked === 0 && a.reasons['conv-a'] === 'connection-approved-auto' && a.told === 'false' && a.waits.length === 0,
@@ -522,7 +526,7 @@ console.log('⑪ (B-574d, 主开发 r16329) THE SPEND LEDGER\'S OWN WRITE: the g
   const y = await held11(mutant('await SG.whenLedgerHasRoom(); if (SG.hubEnds()) return', 'await SG.whenLedgerHasRoom(); if (false) return', 'taken-at-the-stop'), (H) => H.guard.endLandingWaits());
   ok(y.waits.length === 0, 'RED CONTROL (a stopping hub that goes on): it takes the waiter off the list and leaves its words to a stash whose last write may be over', y);
   /** the stop has begun and a turn may still be let go: a reading that says signed in arrives in it */
-  const stopped11 = async (mod) => { W(['conv-a']); reset(); touch('approved'); const H = ledgerHold(path.join(ROOT, 'l11-' + (++folder))), L = ladder(); H.guard.endLandingWaits(); const R = rig({ store, mod, L }); await R.E.read(id, 'person'); await new Promise((r) => setTimeout(r, 60)); const out = { free: H.free(), waits: [...store.get(id).waiters], after: waiting11(), reasons: reasons(L) }; rm('approved'); await endKids(R); return out; };
+  const stopped11 = async (mod) => { W(['conv-a']); reset(); const H = ledgerHold(path.join(ROOT, 'l11-' + (++folder))), L = ladder(); H.guard.endLandingWaits(); const R = rig({ store, mod, L, run }); await R.E.read(id, 'person'); await turns(); const out = { free: H.free(), waits: [...store.get(id).waiters], after: waiting11(), reasons: reasons(L) }; return out; };
   const z = await stopped11(CE), zx = await stopped11(mutant('await SG.whenLedgerHasRoom(); if (SG.hubEnds()) return', 'if (!(await SG.whenLedgerHasRoom()) && SG.hubEnds()) return', 'the-stop-with-room'));
   ok(z.free > 0 && J(z.waits) === J(['conv-a']) && J(z.after) === J(['conv-a']) && J(z.reasons) === '{}', '⑪ the stop has begun while turns may still be let go: nobody is taken off the list either', z);
   ok(zx.waits.length === 0, 'RED CONTROL (the stop asked only behind a wait that ended): with room left the waiter is taken off the list of a hub that is ending', zx);
