@@ -673,15 +673,16 @@ async function cutFactsOf(fp, backend, from, to, cards) {
   }));
   // A ROW THAT NAMES NO MESSAGE TAKEN BACK: does a turn it takes stand above the page (`turn`), or any card it takes (`card`: its marks begin there)? The
   // lines of its cut that no row before it took are drawn from the first on, no further than the first turn: a rewind takes back a message, so one stands
-  // right there. Judged by cutOf itself; a mark the few lines drew alone says nothing. A ROW ABOVE THE PAGE is asked for its first card alone, and only for
-  // a row of the page that names the message it kept (`asks`): one that took no card leaves none behind for that row to find. NOTHING FOUND IN AS MANY
-  // LINES AS ARE READ (`out`) is not known, and said where the page leans on it: its own row, or one that met such a row above it (`dim`) and no card
+  // right there. Judged by cutOf itself; a mark the few lines drew alone says nothing. ONLY A ROW ON THE PAGE (`on`) NEEDS ITS TURN, for its
+  // notice. One above or below it is asked for its first card alone, and only where a row from the page on names the message it kept (`asks`): a row that
+  // took no card leaves none behind for that one to find. NOTHING FOUND IN AS MANY LINES AS ARE READ (`out`) is not known, and said where the page leans
+  // on it: the turn of its own row, or the card of a row that names what it kept, also where a row before it ran out (`dim`)
   const spans = [], span = (l) => spans.find((s) => l >= s.start && l < s.end), asks = rows.some((r) => r.rewound && !r.cutUuid && r.leafUuid && r.line >= from);
   for (const r of rows.filter((x) => x.rewound)) {
     const { name, start, healed } = cutStart(r, lines, span);
     if (start === undefined || healed || bare.has(name)) continue;
-    const here = r.line >= from; let out = false, dim = false;
-    for (let a = start, left = TURN_LINES, b; !r.cutUuid && (here || asks) && a < Math.min(from, r.line) && !(here ? r.turn : r.card); a = b) {
+    const on = r.line >= from && r.line < to; let out = false, dim = false;
+    for (let a = start, left = TURN_LINES, b; !r.cutUuid && (on || asks) && a < Math.min(from, r.line) && !(on ? r.turn : r.card); a = b) {
       if (span(a)) { if (span(a).card) r.card = true; dim = dim || span(a).dim; b = span(a).end; continue; }
       if (left <= 0) { out = true; break; }
       b = Math.min(from, r.line, a + 64, ...spans.map((s) => s.start).filter((l) => l > a)); left -= b - a;
@@ -690,7 +691,7 @@ async function cutFactsOf(fp, backend, from, to, cards) {
       const c = cutOf([...(name ? [{ role: 'user', uuid: name }] : []), ...mm.messages.map(({ rewound, ...m }) => m)], { leafUuid: name || null });
       if (c.ids.length) { r.card = true; r.turn = !c.already; }
     }
-    if (here && (out || (dim && name && !r.card))) doubt = true;
+    if ((on && out) || (r.line >= from && name && !r.card && (out || dim))) doubt = true;
     spans.push({ start, end: r.line, card: !!(r.cutUuid || r.card), dim: !r.card && (out || dim) });   // `card`: it took one above the page
   }
   // A REWIND TO THE CONVERSATION's VERY START names no message: on a page with no person's message above its row the slab took the row for a twin, and
