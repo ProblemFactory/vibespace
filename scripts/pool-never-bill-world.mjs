@@ -1,4 +1,4 @@
-// pool-never-bill-world.mjs — THE ONE WORLD of test-pool-never-bill-engine and test-pool-never-bill-engine-restarts (B-7e49, 主开发
+// pool-never-bill-world.mjs — THE ONE WORLD of test-pool-never-bill-engine, test-pool-never-bill-engine-restarts and test-pool-restart-beside-a-fork (B-7e49, 主开发
 // r11415; lane bl-tests-a, 2026-12-12). Every line below is test-pool-never-bill-engine's own, moved word for word: the top-level
 // helpers and the resume line block's head that both halves read (the block's lines at the top level here), with the capture of the
 // hub's restart lines that fills roadSaid. The counts are live bindings: each suite's last line reads them.
