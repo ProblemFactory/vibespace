@@ -782,7 +782,7 @@ console.log('§15 B-6c1a: a record whose runs is not a list never breaks the lis
     const { W, jm, call: callR } = boot(d, { mod });
     jm.jobs.set('jb-6c1a0001', recOf('jb-6c1a0001', { runs: { a: 1 } }));
     jm.jobs.set('jb-6c1a0002', recOf('jb-6c1a0002', { runs: 5 }));
-    jm.jobs.set('jb-6c1a0003', recOf('jb-6c1a0003', { runs: [null, { startedAt: T0 - D, endedAt: T0 - D + 1, exit: 0 }] }));
+    jm.jobs.set('jb-6c1a0003', recOf('jb-6c1a0003', { runs: [null, { startedAt: T0 - D, endedAt: T0 - D + 1, exit: 0, killRec: { by: 'force', left: [[2 ** 22 + 7, 7, 'unread']] }, _kept: 'made up' }] }));
     jm.archive = [{ ...recOf('jb-6c1a0004', { runs: 'x' }), archivedAt: T0 - D, archivedWhy: 'done' }];
     let list = null, arch = null;
     try { list = await callR('GET', '/api/jobs', {}); } catch (e) { list = { threw: String(e && e.message) }; }
@@ -800,6 +800,8 @@ console.log('§15 B-6c1a: a record whose runs is not a list never breaks the lis
   const recordsOnly = (v) => Array.isArray(v) && v.every((r) => r && typeof r === 'object');
   ok(gateOf(recordsOnly(real.detail['jb-6c1a0001'])) && real.detail['jb-6c1a0001'].length === 0 && gateOf(recordsOnly(real.detail['jb-6c1a0002'])) && gateOf(recordsOnly(real.detail['jb-6c1a0003'])) && real.detail['jb-6c1a0003'].length === 1 && verdictOf(recordsOnly(real.detail['jb-6c1a0004'])),
     'B-6c1a: the row\'s DETAIL (live and archived) serves its runs as a list of whole records — the panel\'s detail never meets an object, a number, a string or a null', real.detail);
+  const bareOf = (v) => { const r = (Array.isArray(v) ? v : []).find((x) => x && x.exit === 0); return !!r && !('killRec' in r) && !Object.keys(r).some((k) => k.startsWith('_')); };
+  ok(bareOf(real.detail['jb-6c1a0003']), 'B-dc30: the DETAIL leaves out the record a kill keeps for the next start, and what the engine keeps in memory alone', real.detail['jb-6c1a0003']);
   const WSRC = fs.readFileSync(path.join(ROOT, 'src/server/jobs-wiring.js'), 'utf8'), NEW_RUNS = "(Array.isArray(j.runs) ? j.runs : []).filter((r) => r && typeof r === 'object').map((r) => ({";
   // r11226 S4: the archived answer is built from the record as it stands after the read (`now`)
   const DETAIL = ['runs: runsWhole(now), vaultUses: vaultUsesOf(now) } });', 'runs: runsWhole(job), vaultUses: vaultUsesOf(job) } });'];   // B-a08e (r1665): + every snapshot's vaultUses
@@ -809,6 +811,7 @@ console.log('§15 B-6c1a: a record whose runs is not a list never breaks the lis
   const old = await scene(MJ6.load('src/server/jobs-wiring.js', editAnchor(editAnchor(editAnchor(WSRC, NEW_RUNS, '(j.runs || []).map((r) => ({', "src/server/jobs-wiring.js"), DETAIL[0], 'runs: rec.runs, vaultUses: vaultUsesOf(rec) } });', "src/server/jobs-wiring.js"), DETAIL[1], 'runs: job.runs, vaultUses: vaultUsesOf(job) } });', "src/server/jobs-wiring.js"), 'release'), 'jobs-triage-runs-shape-mut');   // stale-pins: kept — the control writes the release's runs read back into a copy
   ok(!(old.list && old.list.status === 200) || !(old.arch && old.arch.status === 200), 'B-6c1a CONTROL (the release\'s runs read, in a copy): the list FAILS on such a record', { list: old.list && (old.list.status || old.list.threw), arch: old.arch && (old.arch.status || old.arch.threw) });
   ok(!recordsOnly(old.detail['jb-6c1a0001']) && !recordsOnly(old.detail['jb-6c1a0003']), 'B-6c1a CONTROL (the release\'s detail, in the same copy): the detail serves the object as it is and the list with its null', old.detail);
+  ok(!bareOf(old.detail['jb-6c1a0003']) && old.detail['jb-6c1a0003'].some((r) => r && r.killRec), 'B-dc30 CONTROL (the same copy, the list served as it is): the record goes out with it', old.detail['jb-6c1a0003']);
   for (const r of copiesCensus(MJ6.files, MJ6.dir, ROOT, { minCopies: 1, label: 'B-6c1a ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
 }
 
