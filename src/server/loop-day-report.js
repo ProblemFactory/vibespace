@@ -202,7 +202,7 @@ function turnsOf(entries, t, times = new Map()) {
 }
 
 function create({ log = console, census = async () => null, foldCensus = null, sizes = () => ({}), starter = () => require('./child-starter').childStarter().stats(), wallNow = () => Date.now(), watched = () => true,
-  sessions = () => [], browsers = () => null, lost = () => null, upMs = () => process.uptime() * 1000, buffersDir = null, outputs = outputTimes, walkWaitMs = PROCS_WAIT_MS,
+  sessions = () => [], browsers = () => null, threads = () => null, lost = () => null, upMs = () => process.uptime() * 1000, buffersDir = null, outputs = outputTimes, walkWaitMs = PROCS_WAIT_MS,
   elu = (a, b) => performance.eventLoopUtilization(a, b), kids = (signal) => procKids({ signal }), heap = () => { const s = v8.getHeapStatistics(); return { heapUsed: s.used_heap_size, heapLimit: s.heap_size_limit }; },
   rss = () => process.memoryUsage.rss(), keepHours = KEEP_HOURS } = {}) {
   const watchedNow = () => { try { return watched() !== false; } catch { return false; } };
@@ -249,6 +249,7 @@ function create({ log = console, census = async () => null, foldCensus = null, s
     return k;
   }
   const browsersNow = (t) => { try { return browsers(t) || null; } catch { return null; } };
+  const threadsNow = () => { try { return threads() || null; } catch { return null; } };   // B-54e3 (主开发 r16155 B): the thread entries that stand — «?» until the channels engine is made
 
   /** a hold the watchdog booked (src/server/loop-holds.js onEach) into the current hour */
   function onHold(f) { if (f) LDR.holdAdd(cur, { ms: f.ms, verdict: f.verdict, frame: f.frame, boot: !!f.boot, noOurs: f.noOurs === true }); }   // the boot's own hold apart (R5)
@@ -270,7 +271,7 @@ function create({ log = console, census = async () => null, foldCensus = null, s
     const entries = entriesNow();
     const ag = await agesOnce(entries);
     const st0 = starterNow();
-    const rep = { kind: 'hour', hour: h, toMs, busy, engines, upMs: upNow(), mem: memNow(k), turns: turnsNow(toMs, entries, ag.times), agesRead: ag, browsers: browsersNow(toMs), sizes: { ...sizesNow(), ...counts }, starter: st0, vaultDirect: vaultDirectOf(st0) };
+    const rep = { kind: 'hour', hour: h, toMs, busy, engines, upMs: upNow(), mem: memNow(k), turns: turnsNow(toMs, entries, ag.times), agesRead: ag, browsers: browsersNow(toMs), threads: threadsNow(), sizes: { ...sizesNow(), ...counts }, starter: st0, vaultDirect: vaultDirectOf(st0) };
     rep.line = LDR.line(rep);
     kept.push(rep); if (kept.length > keepHours) kept.splice(0, kept.length - keepHours);
     try { log.log(rep.line); } catch { }
@@ -290,7 +291,7 @@ function create({ log = console, census = async () => null, foldCensus = null, s
     const t = wallNow();
     if (!watchedNow()) cur.watched = false;
     const st0 = starterNow();
-    const rep = { kind: 'exit', hour: cur, toMs: t, busy: busySince(eluAt), engines: null, upMs: upNow(), mem: memNow(lastKids), turns: turnsNow(t, entriesNow(), null), agesRead: { read: 0, total: entriesNow().length }, browsers: browsersNow(t), sizes: { ...sizesNow(), ...LC.peek() }, starter: st0, vaultDirect: vaultDirectOf(st0) };
+    const rep = { kind: 'exit', hour: cur, toMs: t, busy: busySince(eluAt), engines: null, upMs: upNow(), mem: memNow(lastKids), turns: turnsNow(t, entriesNow(), null), agesRead: { read: 0, total: entriesNow().length }, browsers: browsersNow(t), threads: threadsNow(), sizes: { ...sizesNow(), ...LC.peek() }, starter: st0, vaultDirect: vaultDirectOf(st0) };
     rep.line = LDR.line(rep);
     try { log.log(rep.line); } catch { }
     return rep;
@@ -309,10 +310,10 @@ function create({ log = console, census = async () => null, foldCensus = null, s
 
 /** server.js's ONE line: the report started beside the watchdog (`witness` = src/server/sync-fs-witness.js's) — each hold its book
  *  books handed to the hour, its hours read by the book's report (⚙ Diagnostics), the census asked of its thread */
-function wire({ witness, sizes, sessions = () => [], socketsDir = null, buffersDir = null, log = console } = {}) {
+function wire({ witness, sizes, threads = () => null, sessions = () => [], socketsDir = null, buffersDir = null, log = console } = {}) {
   const book = witness && typeof witness.holds === 'function' ? witness.holds() : null;
   const keeper = () => { try { return require('./browser-keeper.js').keeper(); } catch { return null; } };
-  const r = create({ log, sizes, sessions, buffersDir,
+  const r = create({ log, sizes, threads, sessions, buffersDir,
     census: () => (witness && typeof witness.census === 'function' ? witness.census() : null),
     watched: () => !!(book && (typeof book.watching !== 'function' || book.watching())),   // R3: no book / no watchdog ⇒ «?»
     lost: () => (book && typeof book.lostCount === 'function' ? book.lostCount() : null),

@@ -516,7 +516,7 @@ function readIndexFamily(dir) {
 /** B-92fc follow (主开发 r3021 (1)): THE STORE's OWN FOLDERS under data/channels — ONE list, and every one of them is made from it
  *  (never an account's id: a purge mark naming one is a bad id, L6). The staged outbox files' folder is its module's own name, pinned equal. */
 const OWN_FOLDERS = Object.freeze({ msgs: 'msgs', archive: 'archive', attachments: 'attachments', outboxFiles: 'outbox-files', files: 'files' });   // outboxFiles = src/channel-outbox-files.js DIR (a SHARED store imports no such module: test-channel-store-forget ⑫ pins them equal)
-function createChannelStore({ dir, now = () => Date.now(), log = console, onWrite = null, writer = null, actsMaxBytes = 8 * 1024 * 1024, stampsBound = STAMPS_BOUND, stampsSlice = STAMPS_SLICE, stampsDebounceMs = undefined, walk = null, heldRetry = null, indexPieces = null, indexSteps = null, indexStallMs = 30000, rewritePause = null, dedupSetsBytes = DEDUP_SETS_BYTES, dedupStep = null, arrivalsMax = ARRIVALS_MAX } = {}) {   // indexPieces (row B-f37d A1): the splitter's bounds, a SUITE's (a wall stand-in) — the hub passes none
+function createChannelStore({ dir, now = () => Date.now(), log = console, onWrite = null, writer = null, actsMaxBytes = 8 * 1024 * 1024, stampsBound = STAMPS_BOUND, stampsSlice = STAMPS_SLICE, stampsDebounceMs = undefined, walk = null, onLoopRead = null, heldRetry = null, indexPieces = null, indexSteps = null, indexStallMs = 30000, rewritePause = null, dedupSetsBytes = DEDUP_SETS_BYTES, dedupStep = null, arrivalsMax = ARRIVALS_MAX } = {}) {   // indexPieces (row B-f37d A1): the splitter's bounds, a SUITE's (a wall stand-in) — the hub passes none
   // lane hub-loop-stalls commit 2: the index reaches the disk through THE STORE WRITER (its own thread; a pace stated for
   // the index's size) — a 21.7 MB index's rename held the owner's main loop 1.3 s median, 58 times in six hours
   const W = () => writer || require('./store-writer.js').storeWriter();
@@ -530,6 +530,13 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     if (!what || (what.kind !== 'append' && what.kind !== 'side')) dropKeptTexts(adapterId, convId);   // B-dbe2 r9003: a conversation's kept-body texts go where its records are removed (the counts' rule)
     if (!what || (what.kind !== 'append' && what.kind !== 'side')) forgetCount(adapterId, convId); if (typeof onWrite !== 'function') return; try { onWrite(adapterId, convId, what); } catch (e) { try { (log.warn || console.warn)('[channels] store write hook threw:', (e && e.message) || e); } catch { } } };
   if (!dir) throw new Error('channel-store: dir is required');
+  /** B-54e3 (主开发 r16194): a read of a conversation's files that HELD THE LOOP, told with its milliseconds (the hour's line counts them:
+   *  src/server/loop-counts.js `read`): `logSet` = the set a writer judges by, made (dedupSet) · `logRead` = every other synchronous read of a
+   *  message log on the hub's roads, a call one read (`toldRead` at the export: the newest records, the count of the unread, one message by its
+   *  id, the oldest) · `sideSet` = the side log's window read and parsed (its own set, the place patches, a trim's or a compaction's fold,
+   *  never the rewrite) · `sidePage` = the side log read for the messages asked. A set over no record and a side log that is not there are no read */
+  const loopRead = (name, t0) => { if (onLoopRead) onLoopRead(name, performance.now() - t0); };
+  const toldRead = (fn) => (...a) => { const t0 = performance.now(); try { return fn(...a); } finally { loopRead('logRead', t0); } };
   const warn = (...a) => { try { (log.warn || log.log || console.warn).apply(log, a); } catch { } };
   /** row B-5ab4 unit 2a: a message log's handle that wrote nothing (a read, or the open that begins a log) closed ONCE — a failed close
    *  is said once (nothing written rides it; its descriptor may stay open), never swallowed (test-fd-close-census) */
@@ -1998,6 +2005,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const key = `${adapterId}/${convId}`;
     let s = dedup.get(key);
     if (s) return touchSet(key, s);
+    const t0 = performance.now();
     s = new Set();
     const bp = new Map();
     // STRICT (r5): this is the WRITE-side reader. A log that cannot be read
@@ -2011,6 +2019,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // phantom message nobody removes. The set is NOT cached on the throw.
     for (const r of readTail(adapterId, convId, { limit: DEDUP_MAX, strict: true })) { s.add(r.vendorId); notePlace(bp, r); }
     keepSet(key, s, bp);
+    if (s.size) loopRead('logSet', t0);
     return s;
   }
   /** row B-5ab4 (主开发 r7287 (2), r7288 (4); r7731 MUST 2; r7787): THE BOUND ON THE SETS IS THEIR WEIGHT — each set weighs DEDUP_SET_BYTES
@@ -3455,11 +3464,13 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  and a compaction fold exactly what readers see), parsed (a line that does not parse is skipped, like `readTail`).
    *  STRICT (the dedup rebuild — the one reader whose answer writes bytes): only ENOENT is empty (invariant 2's r5). */
   function sideWindow(adapterId, convId, { strict = false } = {}) {
+    const t0 = performance.now();
     let tail;
     try { tail = sideTail(sidePath(adapterId, convId), SIDE_READ_BYTES, { strict }); } catch (e) { if (strict) throw e; return { lines: [], cut: false }; }
     if (!tail) return { lines: [], cut: false };
     const out = [];
     for (const line of tail.text.split('\n')) { if (!line) continue; try { out.push(JSON.parse(line)); } catch { } }
+    loopRead('sideSet', t0);
     return { lines: out, cut: !!tail.cut };
   }
   function sideLines(adapterId, convId, opts = {}) { return sideWindow(adapterId, convId, opts).lines; }
@@ -3645,6 +3656,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    * newest are kept when there are more. A line naming another message is skipped WITHOUT parsing its body.
    */
   function readSide(adapterId, convId, { msgs = null, limit = SIDE_READ_MAX, maxBytes = SIDE_READ_BYTES } = {}) {
+    const t0 = performance.now();
     const tail = sideTail(sidePath(adapterId, convId), Math.max(64 * 1024, Number(maxBytes) || SIDE_READ_BYTES));
     if (!tail) return [];
     const text = tail.text;
@@ -3660,6 +3672,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       }
       try { out.push(JSON.parse(line)); } catch { }
     }
+    loopRead('sidePage', t0);
     return out.length > limit ? out.slice(out.length - limit) : out;
   }
   /**
@@ -5881,17 +5894,17 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // B-f276: fn({ file, state: 'loaded' | 'reads-again', q }) after a held family read again (the engine's words + start passes)
     onHeldRead: (fn) => { if (typeof fn === 'function') heldHooks.push(fn); },
     startDamagedEmpty,   // B-f276 1b: the damaged family's one door (a person's choice — the engine's route asks it)
-    appendRecords, readTail, readTailAsync, readPageAsync, countSince, prependRecordsAsync, findRecordAsync, findRecordsAsync, findRecordsBounded, trim, audit, auditLater, auditTail, close,
+    appendRecords, readTail: toldRead(readTail), readTailAsync, readPageAsync, countSince: toldRead(countSince), prependRecordsAsync, findRecordAsync, findRecordsAsync, findRecordsBounded: toldRead(findRecordsBounded), trim, audit, auditLater, auditTail, close,
     dedupCensus,   // row B-5ab4 (主开发 r7288 (1)): the dedup sets' census row (server.js's owners' line)
     keptTextGet, keptTextSet, keptTextCensus, readHeadAsync,   // B-dbe2 r9003: the kept-body texts' memo, its census row (server.js's owners' line), a kept file's head
     // 2026-09-26 (the aggregated IM): backfill, search, attachments
     searchStats: () => ({ ...searchStats }),   // B-360d found holder 3: the search's own counts (files, rows read, fallbacks, rows passed over)
-    prependRecords, oldestRecord, oldestRecordAsync, search: notReadingAsync('a search of the conversations', search), searchSlice: notReadingAsync('a search of the conversations', searchSlice), arrivalsState,   // r12339: the search reads the index (logFilesOf) — refused by name while it is READING
+    prependRecords, oldestRecord: toldRead(oldestRecord), oldestRecordAsync, search: notReadingAsync('a search of the conversations', search), searchSlice: notReadingAsync('a search of the conversations', searchSlice), arrivalsState,   // r12339: the search reads the index (logFilesOf) — refused by name while it is READING
     attachmentGet, attachmentGetAsync, attachmentKnownAsync, attachmentMetaAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, attachmentLedgerTotals, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift, peopleDrop,
     searchMemoRead, searchMemoWrite, searchMemoDrop,
     feedMissRead, feedMissWrite, feedMissDrop,
     // R3 (§23): one record by its vendorId (the attachment's owner), the LRU ledger's coalesced flush
-    findRecord, rewriteRecords, lruFlush, trimAsync,
+    findRecord: toldRead(findRecord), rewriteRecords, lruFlush, trimAsync,
     rewriteRecordsAsync,   // row B-5ab4 unit 2b cure (主开发 r6814): the webhook clear off the loop
     readTailSettled,   // the chain's follow (主开发 r6836 (1)): a page read from the file that stands (the person's window)
     readKeepPageAsync, readKeepPageSettled,   // 主开发 r8656 (1): the keep pass's page by a byte cursor (the deep page), cold

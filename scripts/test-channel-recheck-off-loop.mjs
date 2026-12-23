@@ -16,6 +16,12 @@
 //      the row removed inside it — nothing redrawn (RED without the check after its wait). The pin also reads a thread (threadRead).
 //   ④ WRITTEN MEANWHILE: a message appended under the read is asked at the next pass, not this one; a log the store says was replaced
 //      under both reads is skipped this pass and asked at the next; a side the feed wrote while the vendor answered — ONE recall line.
+//   ⑥ THE THREAD INDEX's WORK, COUNTED for the hour's line (B-54e3, 主开发 r16155 B): each cause of an entry's build and of an index made whole,
+//      driven once and counted once; who asked; the loop's time (a store that stands 40 ms is in it); what stands. RED in copies: the cause of an
+//      entry's going not kept (every build «first»), a write that does not name itself («entry»), a mistyped word («other», never silence).
+//   ⑦ THE READS OF A CONVERSATION's FILES THAT HOLD THE LOOP, COUNTED (主开发 r16194): the set a writer judges by, made at a conversation's
+//      first message; every other read of the log, a call one; the side log's window; the side log for a page. A set that stands is not read again; a set over
+//      no record and a side log that is not there are no read. RED in a copy: a set made and not told.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -55,8 +61,8 @@ const H_NOTE_NEW = "        if (!standsAs(ckey, en0)) continue;   // r10252: aft
 const H_WARM_NEW = "      if (r0.text !== undefined) await threadIxWarm(rec, convId, () => standsAs(ckey, en0));   // r10296: the redraw's thread entry built off the loop first\n      if (!standsAs(ckey, en0)) continue;   // r10296: after the warm's wait\n";
 const H_LINE_NEW = "      if (!standsAs(ckey, en0)) continue;   // B-574d: after the line's write (off the loop) — gone or linked again meanwhile: nothing further\n";   // the release wrote that line on the loop: no wait, so no check
 // BASE: today's threadIxOf (its build inline, before r10296's one helper) — the four other callers' road as the release has it
-const TH_NEW_HEAD = "  /** ROAD 2 (r10025; lane hub-loop-stalls, 主开发 r10296): ONE BUILD of a conversation's thread entry from its stored records (the\n   *  newest THREAD_IX_RECORDS) — threadIxOf hands it its synchronous read (as before: its callers unchanged), the recheck's warm\n   *  (threadIxWarm) the store's async one; the same entry either way */\n  function thIxEntryOf(adapterId, convId, records) {\n    const c = { recs: new Map(), ix: null };\n    const vrec = adapterRecords().adapters.find((x) => x.id === adapterId) || null;\n    const vField = vrec ? nameFieldOf(vrec.kind) : null;   // the name field ONCE for the build (主开发 r7855), never once a record\n    for (const r0 of records) { const r = vrec ? viewOf(vrec, r0, vField) : r0; if (r && r.vendorId) { c.recs.set(String(r.vendorId), r); noteMsgConv(adapterId, convId, String(r.vendorId)); } }\n    return c;\n  }\n  function threadIxOf(adapterId, convId, extra = null) {\n    const k = `${adapterId}/${convId}`;\n    let c = thIx.get(k);\n    if (!c) {\n";
-const TH_OLD_HEAD = "  function threadIxOf(adapterId, convId, extra = null) {\n    const k = `${adapterId}/${convId}`;\n    let c = thIx.get(k);\n    if (!c) {\n      c = { recs: new Map(), ix: null };\n";
+const TH_NEW_HEAD = "  /** ROAD 2 (r10025; lane hub-loop-stalls, 主开发 r10296): ONE BUILD of a conversation's thread entry from its stored records (the\n   *  newest THREAD_IX_RECORDS) — threadIxOf hands it its synchronous read (as before: its callers unchanged), the recheck's warm\n   *  (threadIxWarm) the store's async one; the same entry either way */\n  function thIxEntryOf(adapterId, convId, records) {\n    const c = { recs: new Map(), ix: null, why: 'entry' };   // `why`: what its next index is made for\n    const vrec = adapterRecords().adapters.find((x) => x.id === adapterId) || null;\n    const vField = vrec ? nameFieldOf(vrec.kind) : null;   // the name field ONCE for the build (主开发 r7855), never once a record\n    for (const r0 of records) { const r = vrec ? viewOf(vrec, r0, vField) : r0; if (r && r.vendorId) { c.recs.set(String(r.vendorId), r); noteMsgConv(adapterId, convId, String(r.vendorId)); } }\n    return c;\n  }\n  function threadIxOf(adapterId, convId, extra, by) {   // `by`: who asks, a word of the hour's line (src/loop-day-report.js THREAD_WORDS)\n    const k = `${adapterId}/${convId}`;\n    let c = thIx.get(k);\n    if (!c) {\n";
+const TH_OLD_HEAD = "  function threadIxOf(adapterId, convId, extra, by) {\n    const k = `${adapterId}/${convId}`;\n    let c = thIx.get(k);\n    if (!c) {\n      c = { recs: new Map(), ix: null, why: 'entry' };\n";
 const TH_NEW_BUILD = "      c = thIxEntryOf(adapterId, convId, store.index.live()[k] ? store.readTail(adapterId, convId, { limit: THREAD_IX_RECORDS }) : []);\n";
 const TH_OLD_BUILD = "      const vrec = adapterRecords().adapters.find((x) => x.id === adapterId) || null;\n      const vField = vrec ? nameFieldOf(vrec.kind) : null;   // the name field ONCE for the build (主开发 r7855), never once a record\n      if (store.index.live()[k]) for (const r0 of store.readTail(adapterId, convId, { limit: THREAD_IX_RECORDS })) { const r = vrec ? viewOf(vrec, r0, vField) : r0; if (r && r.vendorId) { c.recs.set(String(r.vendorId), r); noteMsgConv(adapterId, convId, String(r.vendorId)); } }\n";
 const block = (() => { const i = ENG_SRC.indexOf(H_BLOCK_NEW), j = ENG_SRC.indexOf('    for (const k of kept.set) {\n', i); return i >= 0 && j > i ? ENG_SRC.slice(i, j) : null; })();
@@ -226,6 +232,102 @@ console.log('⑤ THE WARM\'s WAIT (r10361): a write to the conversation inside i
     if (!gr.placed || !rr.placed) console.log(`  ⊘ SKIPPED: NOT FORMED — ⑤ the row removed inside the warm's wait: the warm read ${gr.placed} / ${rr.placed}`);
     else ok(!gr.drawn && rr.drawn, `the row removed while the warm reads its room: a redrawn row pushed ${gr.drawn} — RED without the check after the warm's wait, in a copy: ${rr.drawn} (a row drawn for a conversation that no longer stands)`, { gr, rr });
   }
+}
+
+console.log('⑥ THE THREAD INDEX\'s WORK ON THE LOOP, COUNTED (B-54e3, 主开发 r16155 B): each cause once, who asked, the time, what stands');
+{
+  const LC = require(path.join(REPO, 'src/server/loop-counts.js')), WORDS = require(path.join(REPO, 'src/loop-day-report.js')).THREAD_WORDS;
+  const nz = (o) => Object.entries(o).filter(([, n]) => n > 0).map(([k, n]) => `${k} ${n}`).join(', ');
+  const did = async (f, wait = 0) => { LC.take(); const v = await f(); if (wait) await new Promise((r) => setTimeout(r, wait)); const g = LC.take(), e = g.threadEntries, i = g.threadIndexes; return { v, e: nz(e.why), eb: nz(e.by), i: nz(i.why), ib: nz(i.by), ms: e.ms, max: e.maxMs, warms: g.threadWarmsMax }; };
+  const run = async (E0, tag) => {
+    const w = await world(E0, tag), E = w.eng, st = E.store, th = threadOf(w.realT), o = {};
+    const rec = (conv, id, over = {}) => ({ ...w.m, convId: conv, vendorId: id, ...over });
+    const view = (conv, id, more = {}) => E.withView(A, conv, [rec(conv, id)], more), read = () => E.messages(A, OPS, {});
+    const stands = (f) => { const rt = st.readTail; st.readTail = (...a) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40); return rt(...a); }; try { return f(); } finally { st.readTail = rt; } };
+    o.first = await did(() => view('never-seen', 'n1')); o.again = await did(() => view('never-seen', 'n1'));
+    o.page = await did(() => view('never-seen', 'n2')); o.agent = await did(() => view('never-seen', 'n3', { agent: true }));
+    o.many = await did(() => { for (let k = 0; k < 32; k++) view(`c${k}`, `r${k}`); }); o.standing = E.threadIxStanding();
+    o.pushed = await did(() => view('never-seen', 'n1'));
+    read();
+    o.append = await did(async () => { await st.appendRecords(A, OPS, [rec(OPS, 'counted-late', { at: w.clock() })]); read(); });
+    const bare = w.realT(A, OPS, { limit: 40 }).find((r) => r && r.vendorId && !r.threadKey && !r.root && r.kind !== 'system');
+    o.place = await did(async () => { const x = await st.widenPlaces(A, OPS, [{ vendorId: bare.vendorId, threadKey: 'omt_counted' }], { src: 'walk' }); read(); return x.widened.length; }, 20);
+    const oldest = (n) => ({ at: Math.min(...w.realT(A, OPS, { limit: 5000 }).map((r) => Number(r.at) || Infinity)) - n });
+    o.older = await did(async () => { await st.prependRecords(A, OPS, [rec(OPS, 'counted-older', oldest(1000))]); read(); });
+    o.loadOlder = await did(async () => { await st.prependRecords(A, OPS, [rec(OPS, 'counted-older-2', oldest(1000))]); await E.loadOlder(A, OPS, { before: w.clock() + 1000, limit: 1 }); });
+    for (const [k, before] of [['newest', null], ['scrolled', w.clock() + 1000]]) o[k] = await did(async () => { await st.prependRecords(A, OPS, [rec(OPS, 'counted-' + k, oldest(1000))]); await E.messagesAsync(A, OPS, { before, limit: 1 }); });   // a window's two pages from the log
+    o.name = await did(async () => { await E.setAlias(A, String(w.m.author.id), 'Made-up Name'); read(); });
+    o.thread = await did(() => E.threadRead(A, th.conv, th.root)); o.threadAgent = await did(() => E.threadRead(A, th.conv, th.root, { agent: true }));
+    o.trim = await did(() => { const t = st.trim(A, OPS, { days: 36500, maxRecords: 1, floorDays: 0 }); stands(read); return t.removed; });
+    await E.stop(); return o;
+  };
+  const g = await run(ENG, 'counts');
+  ok(g.first.e === 'first 1' && g.first.eb === 'other 1' && g.first.i === 'entry 1' && g.first.ib === 'other 1' && !g.again.e && !g.again.i, `a conversation never read, by an asker that names nobody: one entry («${g.first.e}», by ${g.first.eb}) and one index («${g.first.i}»); asked again, neither («${g.again.e || g.again.i || 'nothing'}»)`, { first: g.first, again: g.again });
+  ok(!g.page.e && g.page.i === 'page 1' && g.agent.i === 'page 1' && g.agent.ib === 'agent 1', `a page with a record outside the entry: the index alone («${g.page.i}»); an agent's: by ${g.agent.ib}`, { page: g.page, agent: g.agent });
+  ok(g.many.e === 'first 32' && g.standing.entries === 32 && g.standing.records === 32 && g.pushed.e === 'pushed-out 1', `32 more conversations: «${g.many.e}», ${g.standing.entries} entries of ${g.standing.records} records stand, and the first one was pushed out («${g.pushed.e}»)`, { many: g.many, standing: g.standing, pushed: g.pushed });
+  ok(!g.append.e && g.append.i === 'append 1' && g.place.v === 1 && !g.place.e && g.place.i === 'place 1', `a message appended, a place widened: the index alone, each by its name («${g.append.i}», «${g.place.i}»)`, { append: g.append, place: g.place });
+  ok(g.older.e === 'older-page 1' && g.loadOlder.e === 'older-page 1' && g.loadOlder.eb === 'older 1' && g.name.e === 'name-given 1' && g.trim.v > 0 && g.trim.e === 'trim 1', `an older page landed («${g.older.e}»; asked by the older page itself: ${g.loadOlder.eb}), a name given («${g.name.e}»), a trim («${g.trim.e}»)`, { older: g.older, loadOlder: g.loadOlder, name: g.name, trim: g.trim });
+  ok(g.newest.e === 'older-page 1' && g.newest.eb === 'page 1' && g.scrolled.e === 'older-page 1' && g.scrolled.eb === 'older 1', `a window's page from the log: its newest by «${g.newest.eb}», one scrolled back to by «${g.scrolled.eb}»`, { newest: g.newest, scrolled: g.scrolled });
+  ok(/\bthread-read 1$/.test(g.thread.i) && /^thread \d+$/.test(g.thread.ib) && g.threadAgent.i === 'thread-read 1' && g.threadAgent.ib === 'agent 1', `one thread read: the second maker's index («${g.thread.i}», by ${g.thread.ib}); an agent's: by ${g.threadAgent.ib}`, { thread: g.thread, threadAgent: g.threadAgent });
+  ok(g.trim.ms >= 39 && g.trim.max >= 39 && g.trim.max <= g.trim.ms && g.first.ms >= 0 && g.first.max !== null, `a store that stands 40 ms under a build is in its time (${Math.round(g.trim.ms)} ms, the longest ${Math.round(g.trim.max)})`, { ms: g.trim.ms, max: g.trim.max });
+  { const w = await world(ENG, 'counts-warm'); w.edit(w.m.vendorId, 'Made-up words, edited'); const r = await did(() => w.recheck()); await w.eng.stop();
+    ok(r.eb === 'redraw 1' && r.warms === 1 && /\bredraw 1\b/.test(r.ib), `a revised row drawn again: its entry built from a read off the loop, one at once (by ${r.eb}, ${r.warms})`, r); }
+  const copy = (from, to, why, tag) => MC.load(ENG_REL, anchored(ENG_SRC, from, to, why), tag);
+  const r1 = await run(copy(" thIxGone.set(k, why);", '', 'why an entry went not kept', 'counts-no-why'), 'counts-red-1');
+  ok(r1.pushed.e === 'first 1' && r1.older.e === 'first 1' && r1.name.e === 'first 1' && r1.trim.e === 'first 1', `RED (why an entry went not kept): every build is «${r1.trim.e}»`, r1);
+  const r2 = await run(MC.load(ENG_REL, anchored(anchored(ENG_SRC, " c.why = 'append';", '', 'an append that does not name itself'), " c.why = 'place';", '', 'a place that does not name itself'), 'counts-unnamed'), 'counts-red-2');
+  ok(r2.append.i === 'entry 1' && r2.place.i === 'entry 1', `RED (a write that does not name itself): «${r2.append.i}», «${r2.place.i}»`, r2);
+  const r3 = await run(MC.load(ENG_REL, anchored(anchored(ENG_SRC, "dropThIx(k, 'name-given')", "dropThIx(k, 'name given')", 'a mistyped cause'), ", by: before === null || before === undefined ? 'page' : 'older' });", ' });', 'a window\'s page that does not say so'), 'counts-mistyped'), 'counts-red-3');
+  ok(r3.scrolled.eb === 'other 1' && r3.newest.eb === 'other 1', `RED (a window's page that does not say so): by «${r3.scrolled.eb}», never the page's`, { newest: r3.newest, scrolled: r3.scrolled });
+  ok(r3.name.e === 'other 1', `RED (a mistyped cause): counted as «${r3.name.e}», never lost in silence`, r3.name);
+  // who asks: every call of the two doors hands a word of the list, and every word of the list is handed somewhere
+  const src = [ENG_SRC, fs.readFileSync(path.join(REPO, 'src/server/channels-outbound.js'), 'utf8')].join('\n');
+  const asked = src.split('\n').filter((l) => /\bthreadIxOf\(/.test(l) && !/function threadIxOf\(/.test(l)).map((l) => (/\bthreadIxOf\([^()]*,\s*(by|'[a-z-]+')\)/.exec(l) || [])[1] || `NONE: ${l.trim().slice(0, 80)}`);
+  const handed = new Set([...asked.filter((x) => x.startsWith("'")).map((x) => x.slice(1, -1)), ...[...src.matchAll(/\bwithView\([^;]*?\bby: '([a-z-]+)' \}/g)].map((m) => m[1]), ...['agent', 'thread'].filter((x) => src.includes(`agent ? 'agent' : '${x === 'agent' ? 'other' : x}'`))]);
+  const judge = (list) => list.every((x) => x === 'by' || WORDS.by.includes(x.slice(1, -1)));
+  ok(asked.length === 6 && judge(asked) && J([...handed].sort()) === J(WORDS.by.filter((x) => x !== 'other').sort()) && !judge([...asked, 'NONE: a call with no word']), `who asks: ${asked.length} calls of the index's door, each with its word; every word of the list is handed (${[...handed].sort().join(', ')})`, { asked, handed: [...handed] });
+}
+
+console.log('⑦ THE READS OF A CONVERSATION\'s FILES THAT HOLD THE LOOP, COUNTED (B-54e3, 主开发 r16194): a set made / the log read / the side log\'s window / the side log for a page');
+{
+  const LC = require(path.join(REPO, 'src/server/loop-counts.js')), KINDS = require(path.join(REPO, 'src/loop-day-report.js')).LOG_READS;
+  const ST_REL = 'src/channel-store.js', ST_SRC = fs.readFileSync(path.join(REPO, ST_REL), 'utf8');
+  const did = async (f) => { LC.take(); const v = await f(), g = LC.take(); return { v, n: KINDS.map((r) => g[`${r}Reads`]).join('/'), read: g.logReadReads, page: g.sidePageReads, ms: g.logSetMs, max: g.logSetMaxMs }; };
+  const w = await world(ENG, 'counts-reads'), E = w.eng, st = E.store, o = {};
+  const rec = (conv, id) => ({ ...w.m, convId: conv, vendorId: id, at: w.clock(), threadKey: null, root: null, replyTo: null });
+  // a log whose every open stands 40 ms, while f runs
+  const slow = async (f) => { const real = fs.openSync; fs.openSync = (p, ...a) => { if (String(p).includes(ANN)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40); return real(p, ...a); }; try { return await f(); } finally { fs.openSync = real; } };
+  o.known = await did(async () => (await st.appendRecords(A, ANN, [{ ...rec(ANN, 'read-0'), at: w.clock() - 2 * 86400e3 }])).appended);
+  const cut = st.trim(A, ANN, { days: 1, maxRecords: 1e6, floorDays: 0 }).removed;   // that one is past the day: the log is written anew, its set goes with it
+  o.first = await did(() => slow(async () => (await st.appendRecords(A, ANN, [rec(ANN, 'read-1')])).appended)); o.next = await did(async () => (await st.appendRecords(A, ANN, [rec(ANN, 'read-2')])).appended);
+  const bare = w.realT(A, OPS, { limit: 40 }).find((r) => r && r.vendorId && !r.threadKey && !r.root && r.kind !== 'system');
+  const wide = (await st.widenPlaces(A, OPS, [{ vendorId: bare.vendorId, threadKey: 'omt_read' }], { src: 'walk' })).widened.length;   // OPS has a side log from here on
+  o.page = await did(() => E.messages(A, OPS, {}).length); o.unread = await did(() => (st.countSince(A, OPS, 0) > 0 ? 1 : 0)); o.one = await did(() => (st.findRecord(A, OPS, bare.vendorId) ? 1 : 0)); o.oldest = await did(() => (st.oldestRecord(A, OPS) ? 1 : 0));
+  await E.stop();
+  ok(o.known.v === 1 && o.known.n === '0/0/0/0' && cut === 1 && o.first.v === 1 && o.first.n === '1/0/0/0' && o.next.v === 1 && o.next.n === '0/0/0/0', `in the hub's engine: a message into a log whose set stands reads nothing (${o.known.n}); the first one after its set went makes it once (${o.first.n}); the next one nothing (${o.next.n})`, { o, cut });
+  ok(o.first.ms >= 39 && o.first.max >= 39 && o.first.max <= o.first.ms, `a log that stands 40 ms is in the set's time (${Math.round(o.first.ms)} ms, the longest ${Math.round(o.first.max)})`, o.first);
+  ok(wide === 1 && o.page.v > 0 && o.page.page >= 1 && o.page.read >= 1, `a page of a conversation with a side log reads both files on the loop (the side log ${o.page.page}, the log ${o.page.read} at one page)`, { wide, page: o.page });
+  ok(['unread', 'one', 'oldest'].every((k) => o[k].v === 1 && o[k].n === '0/1/0/0'), `the unread counted anew, one message by its id, the oldest one: one read of the log each (${o.unread.n}, ${o.one.n}, ${o.oldest.n})`, { unread: o.unread, one: o.one, oldest: o.oldest });
+  // the hub started again over the same folder: nothing of any conversation is in memory
+  const again = async (S, tag) => {
+    const dir = path.join(ROOT, `counts-reads-${tag}`); fs.cpSync(path.join(w.dataDir, 'channels'), dir, { recursive: true });
+    const s = S.createChannelStore({ dir, log: quiet, onLoopRead: LC.read }), r = {};
+    r.first = await did(async () => (await s.appendRecords(A, OPS, [rec(OPS, 'read-3')])).appended); r.next = await did(async () => (await s.appendRecords(A, OPS, [rec(OPS, 'read-4')])).appended);
+    r.copy = await did(async () => (await s.appendRecords(A, OPS, [{ ...rec(OPS, 'read-3'), threadKey: 'omt_copy' }])).widened.length); r.copy2 = await did(async () => (await s.appendRecords(A, OPS, [{ ...rec(OPS, 'read-4'), threadKey: 'omt_copy' }])).widened.length);
+    r.side = await did(() => s.readSide(A, OPS, { msgs: new Set(['read-3']) }).length);
+    r.unread = await did(() => (s.countSince(A, OPS, 0) > 0 ? 1 : 0));
+    r.none = await did(async () => (await s.appendRecords(A, 'made-up-room', [rec('made-up-room', 'read-5')])).appended + s.readSide(A, 'made-up-room', {}).length);
+    return r;
+  };
+  const g = await again(require(path.join(REPO, ST_REL)), 'again');
+  ok(g.first.n === '1/0/0/0' && g.next.n === '0/0/0/0' && g.copy.v === 1 && g.copy.n === '0/0/2/0' && g.copy2.v === 1 && g.copy2.n === '0/0/0/0' && g.side.v === 1 && g.side.n === '0/0/0/1' && g.unread.v === 1 && g.unread.n === '0/1/0/0' && g.none.v === 1 && g.none.n === '0/0/0/0',
+    `after a start: the first message makes the set (${g.first.n}), the next nothing (${g.next.n}); the first copy that names a thread reads the side log twice, its places and its own set (${g.copy.n}), the next one never (${g.copy2.n}); one message's side lines (${g.side.n}); the unread counted anew (${g.unread.n}); a conversation with no file yet: ${g.none.n}`, g);
+  const r1 = await again(MC.load(ST_REL, anchored(ST_SRC, "    if (s.size) loopRead('logSet', t0);\n", '', 'a set made and not told'), 'counts-set-untold'), 'red');
+  ok(r1.first.v === 1 && r1.first.n === '0/0/0/0' && r1.copy.n === '0/0/2/0', `RED (a set made and not told): the first message reads ${r1.first.n}`, r1);
+  const r2 = await again(MC.load(ST_REL, anchored(ST_SRC, 'countSince: toldRead(countSince),', 'countSince,', 'the unread counted anew and not told'), 'counts-unread-untold'), 'red-unread');
+  ok(r2.unread.v === 1 && r2.unread.n === '0/0/0/0' && r2.first.n === '1/0/0/0', `RED (the unread counted anew and not told): ${r2.unread.n}`, r2);
+  const told = [...ST_SRC.matchAll(/\bloopRead\('(\w+)'/g)].map((m) => m[1]).sort();
+  ok(J(told) === J([...KINDS].sort()), `the store tells each kind of the line's list, and no other (${told.join(', ')})`, { told, KINDS });
 }
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);

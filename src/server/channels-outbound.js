@@ -717,7 +717,7 @@ function create(engineCtx) {
     let parentKey = null, parentFacts = null;
     if (v.proposal.replyTo) {
       try {
-        const ix = threadIxOf(adapterId, convId);
+        const ix = threadIxOf(adapterId, convId, null, 'send');
         // quote-vs-topic (2026-09-28): "is the parent inside a thread" is THE classifier's answer (a reply chain — a
         // quote — is not a thread) — the window's tag reads the same one, so the card's placement and the list's tag
         // can never disagree; a thread reply to a message outside any topic records no key (the vendor mints it)

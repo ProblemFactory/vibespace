@@ -162,6 +162,7 @@ const ColdWalk = require('../cold-walk.js');   // B-5ab4 unit 3, C2 (主开发 r
 const Budget = require('../channel-budget.js');   // lane gmail-quota-share: the per-account vendor budget is LEARNED from the vendor's refusals (AIMD, PURE)
 const Files = require('../channel-files.js');   // B-3774 (b): the api door's kept files' folder kind (API_KIND)
 const AA = require('../attachment-auto.js');   // B-5ab4 part B unit 2 (lane bl-vault): a stored message's files fetched by themselves — PURE judgement
+const LC = require('./loop-counts.js');   // B-54e3 (主开发 r16155 B): the thread index's work on the loop, for the hour's line
 const HP = require('./channels-history-pager.js');   // B-5ab4 unit 2's form (主开发 r7755 / r7774 / r7779): the keep pass's account-wide reader of stored history, one conversation's page a step
 const ChannelSettings = require('../channel-settings.js');   // B-df40 part 3: the vendor budget / pace rows SETTING_BOUNDS derives
 // R3 (2026-09-26, "lark图像不能预览吗？"): THE ONE ORDER an attachment request is
@@ -627,7 +628,7 @@ function create(deps = {}) {
 
   // lane channel-threads: ONE write hook — every log writer (a pass, the push lane, a backfill, a trim, the side
   // log) keeps the derived caches (the thread index, the message → conversation map) honest; never a call-site list
-  const store = createChannelStore({ dir: path.join(dataDir, 'channels'), now, log, onWrite: (a, c, w) => onStoreWrite(a, c, w), walk, heldRetry: deps.channelsHeldRetry || null, indexSteps: deps.indexSteps || null, ...(Number(deps.indexStallMs) > 0 ? { indexStallMs: Number(deps.indexStallMs) } : {}) });   // r12339: the hub's wiring reads the index in steps after the port opens (indexSteps); a suite's engine reads it here, as before
+  const store = createChannelStore({ dir: path.join(dataDir, 'channels'), now, log, onWrite: (a, c, w) => onStoreWrite(a, c, w), onLoopRead: LC.read, walk, heldRetry: deps.channelsHeldRetry || null, indexSteps: deps.indexSteps || null, ...(Number(deps.indexStallMs) > 0 ? { indexStallMs: Number(deps.indexStallMs) } : {}) });   // r12339: the hub's wiring reads the index in steps after the port opens (indexSteps); a suite's engine reads it here, as before
   // F1's tiny follow (主开发 r12716 (1)): a durable ask that answered false because the hub's exit only DEFERRED the index (owed: the exit's
   // flush writes it next) is said as that or not at all — the readers keep what they do at a false and say «failed» only when it was one
   const indexDeferred = () => { try { return typeof store.index.deferred === 'function' && store.index.deferred() === true; } catch { return false; } };
@@ -5029,7 +5030,7 @@ function create(deps = {}) {
       if (ks.length > ALIASES_MAX) for (const k of ks.sort((a, b) => (Number(m[a].at) || 0) - (Number(m[b].at) || 0)).slice(0, ks.length - ALIASES_MAX)) delete m[k];
     });
     // the thread index holds viewed records (a quote's author, a pane's participants) — re-derived on the next read
-    for (const k of [...thIx.keys()]) if (k.startsWith(`${adapterId}/`)) thIx.delete(k);
+    for (const k of [...thIx.keys()]) if (k.startsWith(`${adapterId}/`)) dropThIx(k, 'name-given');
     const told = audit({ at: now(), kind: 'author-alias', adapterId, author: id.slice(0, 256), set: !!clean, by });
     notify([], { full: false, extra: { authors: { [adapterId]: { [id]: { alias: clean || null } } } } });
     await told;
@@ -6858,9 +6859,9 @@ function create(deps = {}) {
       const lp = await pageBefore(adapterId, convId, { before, beforeId, limit: n });   // row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): off the loop
       if (lp.failed) return { ok: false, code: 'page-unreadable', error: lp.error };   // the chain's follow (r6836 (2)): never an end that is not the end
       const local = lp.records;
-      if (local.length >= n) return { ok: true, records: withView(rec, local, { convId }), source: joined ? 'joined' : 'local', fetched: 0, exhausted: false };
+      if (local.length >= n) return { ok: true, records: withView(rec, local, { convId, by: 'older' }), source: joined ? 'joined' : 'local', fetched: 0, exhausted: false };
       const c = registry.capsOf(rec.kind);
-      if (c.olderHistory !== 'page' || rec.enabled === false) return { ok: true, records: withView(rec, local, { convId }), source: 'local', fetched: 0, exhausted: true, vendorHasNoOlder: c.olderHistory !== 'page' };
+      if (c.olderHistory !== 'page' || rec.enabled === false) return { ok: true, records: withView(rec, local, { convId, by: 'older' }), source: 'local', fetched: 0, exhausted: true, vendorHasNoOlder: c.olderHistory !== 'page' };
       const e = adapterFor(rec);
       let v = Drain.olderVerdict(olderMemOf(e, convId), now());
       if (v.act === 'join') {
@@ -6869,12 +6870,12 @@ function create(deps = {}) {
         if (!joined) { joined = true; const f = olderFlights.get(key); if (f) { try { await f; } catch {} } continue; }
         v = { act: 'floor', retryAfterMs: Drain.OLDER_FLOOR_MS };
       }
-      if (v.act === 'exhausted') return { ok: true, records: withView(rec, local, { convId }), source: 'memory', fetched: 0, exhausted: true, vendorHasNoOlder: false };
+      if (v.act === 'exhausted') return { ok: true, records: withView(rec, local, { convId, by: 'older' }), source: 'memory', fetched: 0, exhausted: true, vendorHasNoOlder: false };
       if (v.act === 'floor') {
         const s = Math.max(1, Math.ceil(v.retryAfterMs / 1000));
-        return { ok: true, refused: 'older-floor', code: 'older-floor', error: `older history of this conversation was asked from the vendor less than ${Math.ceil(Drain.OLDER_FLOOR_MS / 1000)} s ago — try again in ${s} s`, retryAfterMs: v.retryAfterMs, retryAfterSec: s, records: withView(rec, local, { convId }), source: 'local', fetched: 0, exhausted: false };
+        return { ok: true, refused: 'older-floor', code: 'older-floor', error: `older history of this conversation was asked from the vendor less than ${Math.ceil(Drain.OLDER_FLOOR_MS / 1000)} s ago — try again in ${s} s`, retryAfterMs: v.retryAfterMs, retryAfterSec: s, records: withView(rec, local, { convId, by: 'older' }), source: 'local', fetched: 0, exhausted: false };
       }
-      if (!affordable(rec, e)) return { ...budgetRefusal(rec, e), ok: true, refused: 'vendor-budget', records: withView(rec, local, { convId }), source: 'local', fetched: 0, exhausted: false };
+      if (!affordable(rec, e)) return { ...budgetRefusal(rec, e), ok: true, refused: 'vendor-budget', records: withView(rec, local, { convId, by: 'older' }), source: 'local', fetched: 0, exhausted: false };
       // r7290 (3)(a): the boundary is NEVER «the oldest» of a log not read whole — the page says it could not be read (no vendor ask from no boundary)
       let oldest;
       try { oldest = local.length ? local[0] : (before !== null && before !== undefined ? { at: Number(before), vendorId: beforeId || null } : store.oldestRecord(adapterId, convId)); } catch (err) { if (err && err.code === 'ECHANGED') return { ok: false, code: 'page-unreadable', error: 'this conversation\'s saved messages could not be read whole just now — nothing was asked; try again' }; throw err; }
@@ -6889,7 +6890,7 @@ function create(deps = {}) {
       if (ag.failed) return { ok: false, code: 'page-unreadable', error: ag.error, fetched: (r.records || []).length, appended: w.appended };   // landed, then not read: said
       const again = ag.records;
       const cutoff = retentionOpts().keep ? -Infinity : now() - 90 * 86400e3;   // row B-5ab4 unit 2b: «truncated» = the trim will cut it — never under «keep»
-      return { ok: true, records: withView(rec, again, { convId }), source: 'vendor', fetched: (r.records || []).length, appended: w.appended, exhausted: !!r.exhausted, truncated: (r.records || []).some((x) => Number(x.at) < cutoff) };
+      return { ok: true, records: withView(rec, again, { convId, by: 'older' }), source: 'vendor', fetched: (r.records || []).length, appended: w.appended, exhausted: !!r.exhausted, truncated: (r.records || []).some((x) => Number(x.at) < cutoff) };
     }
   }
 
@@ -9072,6 +9073,14 @@ function create(deps = {}) {
    *  conversation and the index over them, LRU-bounded; kept current by the store's write hook. */
   const thIx = new Map();
   const thIxWarmWatch = new Map();   // r10361 (1): conversation key → { written } while the recheck's warm reads it (threadIxWarm)
+  /** B-54e3 (主开发 r16155 B): WHY A THREAD ENTRY IS BUILT, counted for the hour's line on this road before the road is changed. `thIxGone` =
+   *  the conversations whose entry went, and why: the cause of the next build of each. One not in it was never built since the start (or went
+   *  so long ago that this bounded list let it go): «first» */
+  const thIxGone = new Map(), THREAD_IX_GONE = 4096;
+  let thIxWarms = 0;
+  const dropThIx = (k, why) => { if (!thIx.delete(k)) return; thIxGone.delete(k); thIxGone.set(k, why); if (thIxGone.size > THREAD_IX_GONE) thIxGone.delete(thIxGone.keys().next().value); };
+  const builtThIx = (k, c, by, ms) => { LC.work('threadEntries', { why: thIxGone.get(k) || 'first', by, ms }); thIxGone.delete(k); thIx.set(k, c); if (thIx.size > THREAD_IX_LRU) dropThIx(thIx.keys().next().value, 'pushed-out'); };
+  const threadIxStanding = () => { let records = 0; for (const c of thIx.values()) records += c.recs.size; return { entries: thIx.size, records }; };
   /** `${adapterId}\0${vendorId}` → convId — which conversation holds a message (a Lark reaction event names none). */
   const msgConv = new Map();
   const msgMiss = new Map();   // `${adapterId}\0${vendorId}` → the instant the store search found nothing (verify r1)
@@ -9091,13 +9100,13 @@ function create(deps = {}) {
     if (w.kind === 'append' || w.kind === 'prepend') for (const r of w.fresh || []) if (r && r.vendorId) noteMsgConv(adapterId, convId, String(r.vendorId));
     if (w.kind === 'append') {
       const c = thIx.get(k);
-      if (c) { for (const r of w.fresh || []) if (r && r.vendorId) c.recs.set(String(r.vendorId), r); c.ix = null; }
-    } else if (w.kind === 'prepend' || w.kind === 'trim') thIx.delete(k);
+      if (c) { for (const r of w.fresh || []) if (r && r.vendorId) c.recs.set(String(r.vendorId), r); c.ix = null; c.why = 'append'; }
+    } else if (w.kind === 'prepend' || w.kind === 'trim') dropThIx(k, w.kind === 'trim' ? 'trim' : 'older-page');
     else if (w.kind === 'place') {
       // lane lark-threads (A1): a stored record's place WIDENED (the store's one door) — the thread index re-derives from
       // the patched copies at once, and the widened topics are owed a walk + said to every window (`markPlaces`)
       const c = thIx.get(k);
-      if (c) { for (const p of w.patched || []) { const r0 = c.recs.get(String(p.vendorId)); if (r0) c.recs.set(String(p.vendorId), Thr.applyPlace(r0, p)); } c.ix = null; }
+      if (c) { for (const p of w.patched || []) { const r0 = c.recs.get(String(p.vendorId)); if (r0) c.recs.set(String(p.vendorId), Thr.applyPlace(r0, p)); } c.ix = null; c.why = 'place'; }
       track(markPlaces(adapterId, convId, w.patched || []));
     }
   }
@@ -9133,13 +9142,13 @@ function create(deps = {}) {
    *  newest THREAD_IX_RECORDS) — threadIxOf hands it its synchronous read (as before: its callers unchanged), the recheck's warm
    *  (threadIxWarm) the store's async one; the same entry either way */
   function thIxEntryOf(adapterId, convId, records) {
-    const c = { recs: new Map(), ix: null };
+    const c = { recs: new Map(), ix: null, why: 'entry' };   // `why`: what its next index is made for
     const vrec = adapterRecords().adapters.find((x) => x.id === adapterId) || null;
     const vField = vrec ? nameFieldOf(vrec.kind) : null;   // the name field ONCE for the build (主开发 r7855), never once a record
     for (const r0 of records) { const r = vrec ? viewOf(vrec, r0, vField) : r0; if (r && r.vendorId) { c.recs.set(String(r.vendorId), r); noteMsgConv(adapterId, convId, String(r.vendorId)); } }
     return c;
   }
-  function threadIxOf(adapterId, convId, extra = null) {
+  function threadIxOf(adapterId, convId, extra, by) {   // `by`: who asks, a word of the hour's line (src/loop-day-report.js THREAD_WORDS)
     const k = `${adapterId}/${convId}`;
     let c = thIx.get(k);
     if (!c) {
@@ -9147,13 +9156,13 @@ function create(deps = {}) {
       // never another's; an unknown one's index is built from the records the caller hands (`extra`) alone
       // lane lark-threads (B2/B3): the records through the ONE view door — a quote's author, a pane's participants read the
       // owner's name / the vendor's way, never "app"
+      const t0 = performance.now();
       c = thIxEntryOf(adapterId, convId, store.index.live()[k] ? store.readTail(adapterId, convId, { limit: THREAD_IX_RECORDS }) : []);
-      thIx.set(k, c);
-      if (thIx.size > THREAD_IX_LRU) thIx.delete(thIx.keys().next().value);
+      builtThIx(k, c, by, performance.now() - t0);
     } else { thIx.delete(k); thIx.set(k, c); }
     let added = false;
     for (const r of extra || []) if (r && r.vendorId && !c.recs.has(String(r.vendorId))) { c.recs.set(String(r.vendorId), r); added = true; }
-    if (!c.ix || added) c.ix = Thr.threadIndex([...c.recs.values()], { convId });
+    if (!c.ix || added) { const t0 = performance.now(), why = c.ix ? 'page' : c.why; c.ix = Thr.threadIndex([...c.recs.values()], { convId }); LC.work('threadIndexes', { why, by, ms: performance.now() - t0 }); }
     return c.ix;
   }
   /** ROAD 2 (r10296): THE RECHECK's WARM — the thread entry its redraw of a revised row reads, built OFF the loop by the same build
@@ -9168,10 +9177,11 @@ function create(deps = {}) {
     const watch = { written: false };
     thIxWarmWatch.set(k, watch);
     let got = null;
-    try { got = await store.readTailSettled(rec.id, convId, { limit: THREAD_IX_RECORDS }); } catch { return; } finally { if (thIxWarmWatch.get(k) === watch) thIxWarmWatch.delete(k); }
+    LC.max('threadWarmsMax', ++thIxWarms);
+    try { got = await store.readTailSettled(rec.id, convId, { limit: THREAD_IX_RECORDS }); } catch { return; } finally { thIxWarms--; if (thIxWarmWatch.get(k) === watch) thIxWarmWatch.delete(k); }
     if (!got || got.stale || watch.written || thIx.has(k) || !stands()) return;
-    thIx.set(k, thIxEntryOf(rec.id, convId, got.records || []));
-    if (thIx.size > THREAD_IX_LRU) thIx.delete(thIx.keys().next().value);
+    const t0 = performance.now(), c = thIxEntryOf(rec.id, convId, got.records || []);
+    builtThIx(k, c, 'redraw', performance.now() - t0);   // (the view alone is timed: its read's bytes came off the loop, their parse ran on it between two reads and is in no count)
   }
   /** The account's reaction vocabulary (the adapter's `reactionSet`, cached 6 h; a declaration for Lark and the
    *  fake — no vendor call). Asked in the background; a fold before it lands draws keys as `:key:`. */
@@ -9378,7 +9388,7 @@ function create(deps = {}) {
     if (!ad || typeof ad.keptTextNeeded !== 'function' || !Array.isArray(records)) return records;
     return records.map((x) => (x && !keptHandled.has(x) && ad.keptTextNeeded(x) ? { ...x, text: `${x.text || ''}\n\n${KEPT_LINES.elsewhere}` } : x));
   }
-  function withView(rec, records, { convId = null, agent = false } = {}) {
+  function withView(rec, records, { convId = null, agent = false, by = agent ? 'agent' : 'other' } = {}) {
     // the agent's copy passes the same read-time view as the window's page (lane channel-rich: a bot's name, markup read)
     // — then agentCopy (lark-search-poll verify r3: withoutBlocks — no tree, no formatted body — and the frame rule +
     // the name door re-run on the way out); the window's page = withBlocks (which runs viewsOf itself)
@@ -9398,7 +9408,7 @@ function create(deps = {}) {
     // `fx` lines into `recalledAt` + `versions` (the current body = the newest version; the record stays the original)
     const revOn = revisionsRow(c).how !== 'none';
     const sidesRv = new Map();
-    try { if (th.read !== 'none') ix = threadIxOf(rec.id, cid, base); } catch (err) { log.warn(`[channels] ${rec.id}/${cid}: thread index failed: ${(err && err.message) || err}`); }
+    try { if (th.read !== 'none') ix = threadIxOf(rec.id, cid, base, by); } catch (err) { log.warn(`[channels] ${rec.id}/${cid}: thread index failed: ${(err && err.message) || err}`); }
     try {
       // ONE side read per page (verify r1): the reactions and the thread stats come off the same lines
       const sides = (rxr.read !== 'none' || th.read !== 'none' || factsOn || revOn) ? store.readSide(rec.id, cid, { msgs: new Set(base.map((r) => r && String(r.vendorId))) }) : [];
@@ -9922,7 +9932,7 @@ function create(deps = {}) {
     const k = `${adapterId}/${convId}`;
     if (!keys || !keys.length || stopped) return;
     let ix = null;
-    try { ix = threadIxOf(adapterId, convId); } catch { return; }
+    try { ix = threadIxOf(adapterId, convId, null, 'chips'); } catch { return; }
     const threads = { [k]: {} };
     // lane lark-threads: + whether the thread was ever walked and whether its replies are listed separately — a root that
     // just became a topic (the place door) grows "in thread · open to load" until its walk lands, never "0 replies"
@@ -9976,7 +9986,7 @@ function create(deps = {}) {
     if (g.refusal) return g.refusal;
     const { rec, c } = g;
     if (threadsRow(c).read === 'none') return { ok: false, code: 'not-supported', error: `${rec.label || rec.id} has no threads` };
-    const ix = threadIxOf(adapterId, convId);
+    const by = agent ? 'agent' : 'thread', ix = threadIxOf(adapterId, convId, null, by);
     const id = String(msg || '');
     const tk = topicKeyOf(ix, id);
     const key = tk.key;
@@ -9986,13 +9996,15 @@ function create(deps = {}) {
     const recs = [];
     const cc = thIx.get(`${adapterId}/${convId}`);
     if (cc) recs.push(...cc.recs.values());
+    const t0 = performance.now();
     const v = Thr.threadView(recs, key, { limit: Math.min(200, Math.max(1, Number(limit) || 50)), before: before !== null && before !== undefined ? { at: Number(before), vendorId: beforeId || '' } : null, convId });
+    LC.work('threadIndexes', { why: 'thread-read', by, ms: performance.now() - t0 });   // it makes an index of its own over the same records
     const th = v.thread || ix.threads.get(key);
     const w = walkedAt(en, key);
     return {
       ok: true,
       thread: { key, kind: th.kind, root: th.root, count: th.count, lastAt: th.lastAt, participants: th.participants, walked: !separate || !!w, walkedAt: w, separate },
-      records: withView(rec, v.records, { convId, agent }), exhausted: v.exhausted,
+      records: withView(rec, v.records, { convId, agent, by }), exhausted: v.exhausted,
     };
   }
   /**
@@ -10007,7 +10019,7 @@ function create(deps = {}) {
     const { rec, e, c } = g;
     if (threadsRow(c).listing !== 'separate') return { ok: false, code: 'not-supported', error: `${rec.label || rec.id} lists thread replies with the conversation — there is nothing to walk` };
     if (rec.enabled === false) return { ok: false, code: 'disabled', account: rec.id, error: `${rec.label || rec.id} is disabled` };   // B-7aef: the account's id — the page's «Enable this account» door
-    const ix = threadIxOf(adapterId, convId);
+    const ix = threadIxOf(adapterId, convId, null, 'walk');
     const id = String(msg || '');
     // THE KEY IS THIS CONVERSATION'S (verify r1, IDENTITY): a thread is walked only under a key the conversation's
     // own index names — a record's thread, or a thread key its members declare (a root not loaded is still named
@@ -10375,7 +10387,7 @@ function create(deps = {}) {
       const k = `${rec.id}/${convId}`;
       if (r0.text !== undefined) await threadIxWarm(rec, convId, () => standsAs(ckey, en0));   // r10296: the redraw's thread entry built off the loop first
       if (!standsAs(ckey, en0)) continue;   // r10296: after the warm's wait
-      if (r0.text !== undefined) { try { const v = withView(rec, [r0], { convId })[0]; if (v) (revised[k] || (revised[k] = {}))[vid] = v; } catch (err) { log.warn(`[channels] ${k}: the revised row could not be drawn: ${(err && err.message) || err}`); } }
+      if (r0.text !== undefined) { try { const v = withView(rec, [r0], { convId, by: 'redraw' })[0]; if (v) (revised[k] || (revised[k] = {}))[vid] = v; } catch (err) { log.warn(`[channels] ${k}: the revised row could not be drawn: ${(err && err.message) || err}`); } }
     }
     revSpent.set(rec.id, spent.slice(-Rev.RECHECK_PER_HOUR));
     if (asked) log.log(`[channels] ${rec.id}: the recheck re-read ${asked} stored message(s) by id — ${Object.keys(revised).length + changedKeys.size ? 'a recall / an edit learned' : 'nothing changed'} (${Object.entries(states).map(([k, n]) => `${k} ${n}`).join(', ')})`);
@@ -11569,7 +11581,7 @@ function create(deps = {}) {
   async function aroundOwner(adapterId, convId, opts = {}) {
     const r = await aroundFor(adapterId, convId, { ...opts, by: 'owner' });
     if (!r.ok) return r;
-    return { ok: true, records: withView(r.rec, r.records, { convId: String(convId) }), known: r.known, title: r.title, vendorId: r.vendorId, stored: false };
+    return { ok: true, records: withView(r.rec, r.records, { convId: String(convId), by: 'around' }), known: r.known, title: r.title, vendorId: r.vendorId, stored: false };
   }
 
   /** ONE convCaps LOOKUP PER CONVERSATION IN FLIGHT (verify r3, MONEY — r1's held LOW): every caller that found the
@@ -11746,7 +11758,7 @@ function create(deps = {}) {
     if (!known(adapterId, convId)) return null;
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId) || null;
     // lane channel-threads: the READ SHAPE — each record's place + reactions (§3.5)
-    return withView(rec, store.readTail(adapterId, convId, { before, beforeId, limit }), { convId });
+    return withView(rec, store.readTail(adapterId, convId, { before, beforeId, limit }), { convId, by: 'page' });
   }
   /** row B-5ab4 unit 2b cure (主开发 r6814 MUST 1, law D2): THE WINDOW's PAGE OFF THE LOOP — the route's reader (GET …/messages,
    *  `before` / `beforeId` the store's `(at, vendorId)` boundary). The same gate and read shape as `messages`; the log read by
@@ -11756,7 +11768,7 @@ function create(deps = {}) {
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId) || null;
     const pg = await pageBefore(adapterId, convId, { before, beforeId, limit });
     if (pg.failed) return { ok: false, code: 'page-unreadable', error: pg.error };   // the chain's follow (r6836 (2)): the route says it by name
-    return withView(rec, pg.records, { convId });
+    return withView(rec, pg.records, { convId, by: before === null || before === undefined ? 'page' : 'older' });
   }
 
   // ── failures SPOKEN and RETRACTED by the same producer (fence 8) ─────────
@@ -12597,7 +12609,7 @@ function create(deps = {}) {
     const placeCtx = (principal) => {
       if (!placeBase) {
         let ix = null;
-        try { ix = threadIxOf(rec.id, convId, fresh); } catch (err) { log.warn(`[channels] ${rec.id}/${convId}: the thread index for the place rules failed: ${(err && err.message) || err}`); }
+        try { ix = threadIxOf(rec.id, convId, fresh, 'place-rules'); } catch (err) { log.warn(`[channels] ${rec.id}/${convId}: the thread index for the place rules failed: ${(err && err.message) || err}`); }
         const owner = new Set();
         if (ix) for (const r of ix.byId.values()) if (r && r.author && r.author.isSelf && r.vendorId) owner.add(String(r.vendorId));
         const threadOf = (r) => {
@@ -14212,6 +14224,7 @@ function create(deps = {}) {
     digestWaitMs: ['allow', 'const', 'a constant: how long GET /api/channels waits for the first digest’s warm-up before it builds whole (DIGEST_WAIT_MS, 5 s; a suite’s walk.digestWaitMs) — answers the same held or not; the digest itself says paused'],
     rejudgeConvCaps: ['refused', 'async', 'refused while paused (no allow row): re-judges the conversations of an account — writes rows of the held list'],
     rejudgeStats: ['allow', 'sync', 'the sliced re-judge counters (slices, the longest slice) — reads no family'],
+    threadIxStanding: ['allow', 'sync', 'how many thread entries stand and how many records they hold (the hour’s line) — two numbers of this process’s memory, reads no family'],
     store: ['allow', 'const', 'a constant — answers the same held or not'],
     registry: ['allow', 'const', 'a constant — answers the same held or not'],
     digest: ['allow', 'sync', 'the first screen: while a family is held it carries paused + the held files and the held line — never an empty inbox as the truth'],
@@ -14626,7 +14639,7 @@ function create(deps = {}) {
     // R4 verify r5: the boot GC of a dead boot's stuck wake reservations (a
     // suite drives it by hand — it also runs in `start()`)
     releaseStaleReservations, capZeroDigests,
-    bootSweep, bootSweepStats: () => ({ ...bootSweepStats }), rejudgeConvCaps, rejudgeStats: () => ({ ...rejudgeStats }),   // B-dfa4 cut 3: the boot's one sweep (its legs: parity, a write between two slices)
+    bootSweep, bootSweepStats: () => ({ ...bootSweepStats }), rejudgeConvCaps, rejudgeStats: () => ({ ...rejudgeStats }), threadIxStanding,   // B-dfa4 cut 3: the boot's one sweep (its legs: parity, a write between two slices)
     digestReady, digestWaitMs: DIGEST_WAIT_MS, digestWarm: digestWarmStart, digestWarmStats: () => ({ ...digestWarmStats }),   // B-dfa4 cut 4: the first digest's warm-up (its legs: test-sliced-walk (h))
     rowResumStats: () => ({ ...rowResumStats, running: !!rowKept.resum }),   // B-dfa4 r5450 hold (ii): the row facts' sliced re-sum after a void (its legs: test-sliced-walk (i))
     pendingWindows: () => [...wakeTimers.entries()].map(([k, w]) => { const i = k.lastIndexOf('|'); return { key: i > 0 ? k.slice(0, i) : k, principal: i > 0 ? k.slice(i + 1) : null, kind: w.kind, startedAt: w.startedAt }; }),
