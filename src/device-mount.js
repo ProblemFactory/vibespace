@@ -330,7 +330,7 @@ function bridgeStat({ bridgePort, rel, secret = null }) {
       res.on('data', (d) => { if (body.length < 16384) body += d; });
       res.on('end', () => {
         const len = /getcontentlength>(\d+)</.exec(body), mod = /getlastmodified>([^<]+)</.exec(body);
-        if (res.statusCode === 401) return resolve(null);   // the CALLER is refused: nothing is known of the file (a 403 is the path's own: it leads out of the folder now)
+        if (res.statusCode === 401) return resolve(null);   // the CALLER is refused: nothing is known of the file (a 403 is the path's own: it climbs out of the folder, or an older agent says so of one that leads out)
         resolve(res.statusCode === 207 && len && mod ? { size: Number(len[1]), mtime: mod[1] } : false);
       });
       res.on('error', () => resolve(null));
@@ -349,6 +349,20 @@ const sayUnfenced = (machineId, log) => {
   if (unfencedSaid.size >= 1024) unfencedSaid.delete(unfencedSaid.values().next().value);
   unfencedSaid.add(id);
   log(`device mount: machine ${id} runs an older device agent: the folder it serves for a mount asks for no secret on that machine until its agent is updated`);
+};
+/** 主开发 r15990 B, r16629: a REFUSED FORWARD is said once a machine, served port and code, and again once a forward to that port has stood. The code is one
+ *  of these (its own; else the one an agent's failed connect begins with, for it says no code), or «no code»: never a word out of the reason's text, which
+ *  may be a name or an address. The text is for the words of the mount that failed */
+const REFUSED_CODES = ['link-gone', 'link-lost', 'request-timeout', 'request-not-sent', 'op-not-allowed', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'EADDRNOTAVAIL', 'EACCES', 'EPERM', 'EMFILE', 'ENFILE', 'ENOBUFS', 'ENOMEM'];
+const refusedCode = (e) => REFUSED_CODES.find((c) => c === (e && e.code)) || REFUSED_CODES.find((c) => String((e && e.message) || '').startsWith(`connect ${c} `)) || 'no code';
+const refusedSaid = new Map();   // machine id and served port → the codes said since a forward to it stood
+const refusedKey = (id, port) => `${id} ${port}`;
+const sayRefused = (id, port, e, log) => {
+  const key = refusedKey(id, port), code = refusedCode(e), said = refusedSaid.get(key) || new Set();
+  if (said.has(code)) return;
+  if (!refusedSaid.has(key) && refusedSaid.size >= 1024) refusedSaid.delete(refusedSaid.keys().next().value);
+  refusedSaid.set(key, said.add(code));
+  log(`device mount: a connection to the folder machine ${id} serves was refused (${code})`);
 };
 
 /**
@@ -386,7 +400,15 @@ async function deviceFolderMount({ device, machineId = null, remotePath, mountpo
   // response, which the folder server writes a tick later, has nowhere to go
   // and the client times out with 0 bytes. Node's own http client keeps the
   // socket fully open (keep-alive), which is why it worked and curl didn't.
+  const servedBy = String(machineId || 'not named'); let refusal = '';   // why the machine refused the last connection, for the words of a mount that fails
+  const refusedBy = (e) => { refusal = String((e && e.message) || e).slice(0, 200); sayRefused(servedBy, devicePort, e, log); };
   const bridge = net.createServer({ allowHalfOpen: true }, async (sock) => {
+    // 主开发 r15990 B: the caller's leaving is heard FROM THE START: a forward takes a while, and one that stood for a caller already gone was
+    // asked for its whole read, for nobody, and nothing closed it. Gone is one whose connection is broken off. One that closes in good order looks
+    // the same as one that has said its last word and reads on: it is asked for, and let go once a write finds nobody there
+    let fwd = null, left = false;
+    const over = () => { try { fwd?.close(); } catch {} };
+    sock.once('close', () => { left = true; over(); });
     sock.on('error', () => {});
     sock.on('end', () => {}); // peer half-closed; keep writing the response
     // CRITICAL: attach a data listener IMMEDIATELY (before the async
@@ -399,9 +421,10 @@ async function deviceFolderMount({ device, machineId = null, remotePath, mountpo
     const early = [];
     const onEarly = (d) => { early.push(d); sawGet(d); };
     sock.on('data', onEarly);
-    let fwd;
     try { fwd = await device.tcpForward(devicePort); }
-    catch { try { sock.destroy(); } catch {} return; }
+    catch (e) { refusedBy(e); try { sock.destroy(); } catch {} return; }
+    refusal = ''; refusedSaid.delete(refusedKey(servedBy, devicePort));   // one stands again: the next refusal is news
+    if (left) { over(); return; }
     let gone = false;   // the agent ended it (a refused caller): what the caller still sends goes nowhere, never into a channel nobody reads
     // no end by time: a program that reads a mounted file at its own pace is ordinary, and a mount that lost its read is a stuck folder
     fwd.onData = SLOW.toSocket(fwd, sock);
@@ -410,7 +433,6 @@ async function deviceFolderMount({ device, machineId = null, remotePath, mountpo
     const up = SLOW.fromSocket(fwd, sock);
     for (const d of early) up(d);
     sock.on('data', (d) => { if (gone) return; sawGet(d); up(d); });
-    sock.on('close', () => { try { fwd.close(); } catch {} });
   });
   bridge.on('error', () => {});
   const bridgePort = await orLetGo(new Promise((resolve, reject) => {
@@ -486,7 +508,7 @@ async function deviceFolderMount({ device, machineId = null, remotePath, mountpo
     const releasedF = releaseOwn(); // r1 #1: a mount that came up BROKEN (its listing failed) is a FUSE entry too — released (B-fcc7: its promise rides the error)
     try { bridge.close(); } catch {}
     try { await device.unserveFolder(devicePort); } catch {}
-    throw Object.assign(require('./mount-error-words.js').refusal(rcGone ? 'webdav_mount_exited' : 'webdav_mount_not_up', { detail: stderr.split(secret).join('…').slice(-300) || (rcGone ? 'no message' : 'timeout') }), { released: releasedF });   // B-af94: worded by code
+    throw Object.assign(require('./mount-error-words.js').refusal(rcGone ? 'webdav_mount_exited' : 'webdav_mount_not_up', { detail: `${stderr.split(secret).join('…').slice(-300) || (rcGone ? 'no message' : 'timeout')}${refusal ? ` (${refusal})` : ''}` }), { released: releasedF });   // B-af94: worded by code
   }
   log(`the device's folder is mounted (device:${devicePort} ↔ bridge:${bridgePort})`);
   refresher = heldRefresher({
