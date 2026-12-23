@@ -487,7 +487,7 @@ legs.push(async function W13() {
   /** a look of the view run, then its end waited for: a frame posted, its next look kept, or the plant of a copy after which neither comes read */
   const look = async (r, plant = null) => { const n = r.posts.length; if (!take(r)) return false; await until(() => r.posts.length > n || r.later.length > 0 || (PLANTS.get(plant) || 0) > 0, 2000); return true; };
   const armed = async (S) => {
-    const r = rig({ S });
+    const r = rig({ S, stampLandMs: 150 });   // once the hand-over missed, the turn's end tries the parked report by itself: its posting mark waits too, while the park's writes are held — the product's own bound is three seconds
     try {
       const C = cidOf(130), s = r.goLive(C);
       await r.park(C, 'a made-up report'); r.deliver.stashFor(C, msg('a made-up message')); await r.landed();
