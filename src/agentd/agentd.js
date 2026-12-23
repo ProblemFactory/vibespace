@@ -2108,7 +2108,7 @@ function serveFolder(mux, msg) {
       if (code === 206) h['Content-Range'] = `bytes ${start}-${end}/${size}`;
       res.writeHead(code, h);
       if (req.method === 'HEAD' || size === 0) { res.end(); return; }   // an EMPTY file has no byte to read: a reader asked for bytes 0 to -1 throws, and a throw here ended this agent
-      const rs = fs.createReadStream(abs, { start, end });
+      let rs; try { rs = fs.createReadStream(abs, { start, end }); } catch { res.destroy(); return; }   // …and so would any other end it refuses (a stated size past what a number holds exactly): the asker's connection ends, never this agent
       rs.on('error', () => { try { res.destroy(); } catch { } });
       // 主开发 r15957: the one who asked left before the end — the file is closed with the reply (`pipe` only pauses its source: each request a
       // mount ended in the middle left one open until this agent ended). The socket is heard too: Node 22 says nothing to a reply that still waits its turn on it

@@ -27,7 +27,8 @@
 //     NAME): N requests held in the middle, each holding the shared file once; each ended as a mount ends it (its channel closed); the
 //     agent's sockets for them gone; none of the files is open any more, and it still serves. A second request waiting its turn on the
 //     same connection leaves none either, and an EMPTY file is answered. RED, the release's folder server ⇒ N stay; an empty file asked
-//     ends the agent
+//     ends the agent. A third daemon, two lines cut: a reader that cannot be made (its throw) ends that connection and not the agent; and
+//     the socket's listener kept (RED: twelve small files over one kept connection ⇒ Node warns of too many; with the line it says nothing)
 // Every wait is bounded on what happened.
 // Run: node scripts/test-agentd-debts.mjs
 import fs from 'node:fs';
@@ -67,18 +68,25 @@ const bundle = path.join(T, 'agentd-debts.js');
 execFileSync(path.join(REPO, 'node_modules/.bin/esbuild'), ['src/agentd/agentd.js', '--bundle', '--platform=node', '--external:node-pty', '--external:xlsx', '--preserve-symlinks', `--outfile=${bundle}`, '--log-level=error'], { cwd: REPO });
 const bsrc = fs.readFileSync(bundle, 'utf8').replace(/\b(const|var|let) RELEASE_KEYS = \[[^\]]*\];/, (_, kw) => `${kw} RELEASE_KEYS = [];`);
 const realVersion = (/\bVERSION\s*:\s*"(\d+\.\d+\.\d+)"/.exec(bsrc) || [])[1];
+const EMPTY_LINE = 'req.method === "HEAD" || size === 0';
 const muts = {
   noEmptyStale: bsrc.replace('if (!(pid > 0)) {', 'if (false) {'),
   fifoKept: bsrc.replace(/(\w+)\.closeSync\(errFd\);(\s*)\w+\.closeSync\(inFd\);/, '$1.closeSync(errFd);$2/* the daemon\'s copy of the fifo kept */'),   // the pipe start's (another road closes an inFd too)
   noPidKept: bsrc.replace('for (const fd of [inFd, outFd, errFd])', 'for (const fd of [])'),   // the no-pid road's loop (the spawn's own stdio array is the same three)
-  folderWas: (() => {   // ④: the folder server as 2.369.454 had it — the reply's end not heard, an empty file read like any other (both edits, or none)
+  folderWas: (() => {   // ④: the folder server as 2.369.454 had it — the reply's end not heard, an empty file read like any other, a throw at the reader's making not caught (all three edits, or none)
     const a = bsrc.replace(/\n\s*const left = \(\) => rs\.destroy\(\);\s*res\.once\("close", left\);\s*req\.socket\.once\("close", left\);\s*rs\.once\("close", \(\) => req\.socket\.removeListener\("close", left\)\);/, '');
-    const b = a.replace('req.method === "HEAD" || size === 0', 'req.method === "HEAD"');
+    const b = a.replace(EMPTY_LINE, 'req.method === "HEAD"');
+    const c = b.replace(/let rs;\s*try \{\s*rs = ([\w$]+)\.createReadStream\(abs, \{ start, end \}\);\s*\} catch \{\s*res\.destroy\(\);\s*return;\s*\}/, 'const rs = $1.createReadStream(abs, { start, end });');
+    return a !== bsrc && b !== a && c !== b ? c : bsrc;
+  })(),
+  folderPart: (() => {   // ④: the empty file's own line cut (its reader's making throws, as any end it refuses would), and the line that takes the socket's listener off (both, or none)
+    const a = bsrc.replace(EMPTY_LINE, 'req.method === "HEAD"');
+    const b = a.replace(/rs\.once\("close", \(\) => req\.socket\.removeListener\("close", left\)\);/, '');
     return a !== bsrc && b !== a ? b : bsrc;
   })(),
   writeSwallowed: (() => { const re = /([\w$]+)\.writeSync\(([\w$]+), String\(process\.pid\)\);/g; return (bsrc.match(re) || []).length === 1 ? bsrc.replace(re, 'try { $1.writeSync($2, String(process.pid)); } catch { }') : bsrc; })(),   // the lock's write (the ONE such write) with its error swallowed
 };
-ok(!!realVersion && Object.values(muts).every((m) => m !== bsrc), `(the base: the built bundle ${realVersion}, its release keys emptied; ${Object.keys(muts).length} RED copies, each with its edit applied (the folder server's: both of its cures taken back): ${Object.entries(muts).map(([k, m]) => `${k} ${m !== bsrc ? 'applied' : 'NOT APPLIED'}`).join(', ')})`);
+ok(!!realVersion && Object.values(muts).every((m) => m !== bsrc), `(the base: the built bundle ${realVersion}, its release keys emptied; ${Object.keys(muts).length} RED copies, each with its edit applied (the folder server's two: all three of its lines, two of them): ${Object.entries(muts).map(([k, m]) => `${k} ${m !== bsrc ? 'applied' : 'NOT APPLIED'}`).join(', ')})`);
 const HOMEN = path.join(T, 'home'); fs.mkdirSync(HOMEN, { recursive: true });   // never the person's HOME
 const tok = (p) => [p, '_'].join('') + crypto.randomBytes(12).toString('hex');   // built at run time (no token-shaped literal)
 const install = (name, src) => {
@@ -93,10 +101,11 @@ const install = (name, src) => {
   const read = (f) => { try { return fs.readFileSync(path.join(state, f), 'utf8'); } catch { return null; } };
   return { name, root, state, token, lock: path.join(state, 'agentd.lock'), log: () => read('agentd.log') || '', lockPid: () => { const t = read('agentd.lock'); return t == null ? null : t.trim(); } };
 };
-const start = (d) => {
-  const c = spawn(process.execPath, [path.join(d.root, 'current', 'agentd.js')], { detached: true, stdio: 'ignore', env: { ...process.env, HOME: HOMEN, VIBESPACE_AGENTD_ROOT: d.root, VIBESPACE_DEVICE_ROOT: d.root } });
+const start = (d, { heard = false } = {}) => {   // `heard` (④): its stderr is kept, and its end read when that is drained
+  const c = spawn(process.execPath, [path.join(d.root, 'current', 'agentd.js')], { detached: true, stdio: heard ? ['ignore', 'ignore', 'pipe'] : 'ignore', env: { ...process.env, HOME: HOMEN, VIBESPACE_AGENTD_ROOT: d.root, VIBESPACE_DEVICE_ROOT: d.root } });
   c.unref(); kids.push(c); d.child = c;
-  d.exited = null; c.once('exit', (code, sig) => { d.exited = { code, sig }; });
+  d.err = ''; if (heard) c.stderr.on('data', (b) => { if (d.err.length < 8192) d.err += b; });
+  d.exited = null; c.once(heard ? 'close' : 'exit', (code, sig) => { d.exited = { code, sig }; });
 };
 const PRLIMIT = (() => { try { execFileSync('prlimit', ['--version'], { stdio: 'ignore', timeout: 5000 }); return true; } catch { return false; } })();
 const PROC = process.platform === 'linux' && fs.existsSync('/proc/self/fd');   // ②'s count reads the daemon's own table
@@ -129,11 +138,11 @@ try {
   const E1 = install('empty-aged', bsrc), E2 = install('empty-aged-red', muts.noEmptyStale), E3 = install('empty-fresh', bsrc), E4 = install('word-aged', bsrc);
   const E5 = install('write-fails', bsrc), E6 = install('write-fails-red', muts.writeSwallowed);
   const P1 = install('pipe', bsrc), P2 = install('pipe-fifo-red', muts.fifoKept), P3 = install('pipe-nopid-red', muts.noPidKept);
-  const S1 = install('folder', bsrc), S2 = install('folder-red', muts.folderWas);
+  const S1 = install('folder', bsrc), S2 = install('folder-red', muts.folderWas), S3 = install('folder-part', muts.folderPart);
   const ahead = (d, text) => { fs.writeFileSync(d.lock, text); const t = new Date(Date.now() + 60000); fs.utimesSync(d.lock, t, t); };   // a slow start cannot age it out
   aged(E1, ''); aged(E2, ''); ahead(E3, ''); aged(E4, 'not-a-pid\n');
-  const PIPES = PROC ? [P1, P2, P3, S1, S2] : [];
-  for (const d of [E1, E2, E3, E4, ...PIPES]) start(d);
+  const FOLDERS = PROC ? [S1, S2, S3] : [], PIPES = PROC ? [P1, P2, P3, ...FOLDERS] : [];
+  for (const d of [E1, E2, E3, E4, ...PIPES]) start(d, { heard: FOLDERS.includes(d) });
   if (PRLIMIT) { startNoWrite(E5); startNoWrite(E6); }
   const holds = (d) => d.exited === null && d.lockPid() === String(d.child.pid);
   const pl = {};
@@ -228,12 +237,12 @@ try {
     `RED: handles that STAY (the no-pid road's closes cut), read with the green's own wait: it gives up at its bound (1 s here) and NAMES each one (${stay.named.length}): ${stay.named.slice(0, 3).join(', ')} …`, stay);
   } else console.log(`  – ② SKIPPED BY NAME: the descriptor count reads /proc/<pid>/fd — this machine (${process.platform}) has none`);
 
-  console.log('— ④ A REQUEST ENDED IN THE MIDDLE — the folder server of two real daemons, each file read in the daemon\'s own table');
+  console.log('— ④ A REQUEST ENDED IN THE MIDDLE — the folder server of three real daemons, each file read in the daemon\'s own table');
   if (PROC) {
     const M = 8, share = fs.realpathSync(fs.mkdtempSync(path.join(T, 'share-'))), big = path.join(share, 'big.bin'), small = path.join(share, 'small.txt');
     fs.writeFileSync(path.join(share, 'empty.txt'), '');
     fs.writeFileSync(big, ''); fs.truncateSync(big, 64 * 1024 * 1024);   // a hole: its size, no bytes on the disk — far past the channel's window, so a request nobody credits stands in the middle
-    fs.writeFileSync(small, 'a file read to its end\n');
+    const LAST = 'a file read to its end\n'; fs.writeFileSync(small, LAST);
     /** the daemon's own table: how many handles name a shared file, how many are sockets (null: no table) */
     const tableOf = (d) => {
       const n = { files: 0, sockets: 0 };
@@ -242,49 +251,61 @@ try {
       return n;
     };
     const filesOf = (d) => { const n = tableOf(d); return n ? n.files : -1; };
+    const WARNS = /\d+ close listeners added to \[Socket\]/;   // Node's own word past ten on one emitter
     const run = async (d) => {
       const L = pl[d.name] && pl[d.name].L; if (!L) return { why: 'no link' };
       L.mux.control({ op: 'serve-folder', id: 40, path: share, by: 'system:test' });
       const sf = await L.wait((m) => m.op === 'serve-folder-result' && m.id === 40);
       if (!(sf.port > 0)) return { why: sf };
       /** one request through the link's own tunnel (what a mount's bridge does); → its bytes as they came */
-      const ask = async (chan, name, range = '', times = 1) => {
+      const words = (name, { range = '', method = 'GET', keep = false } = {}) => Buffer.from(`${method} /${name} HTTP/1.1\r\nHost: t\r\n${range ? `Range: ${range}\r\n` : ''}${keep ? '' : 'Connection: close\r\n'}\r\n`);
+      const ask = async (chan, name, o = {}) => {
         const a = { chan, got: '', open: null };
         L.chans.set(chan, (b) => { if (a.got.length < 4096) a.got += b.toString('latin1'); });
         L.mux.control({ op: 'tcp-connect', id: chan, chan, port: sf.port });
         a.open = await L.wait((m) => m.op === 'tcp-open' && m.chan === chan);
-        L.mux.data(chan, Buffer.from(`GET /${name} HTTP/1.1\r\nHost: t\r\n${range ? `Range: ${range}\r\n` : ''}${times > 1 ? '' : 'Connection: close\r\n'}\r\n`.repeat(times)));
+        for (let i = 0; i < (o.times || 1); i++) L.mux.data(chan, words(name, o));
         return a;
       };
-      const whole = async (chan) => { const a = await ask(chan, 'small.txt'); const end = await L.wait((m) => m.op === 'tcp-close' && m.chan === chan); return end.op === 'tcp-close' && /^HTTP\/1\.1 200 /.test(a.got) && a.got.endsWith('a file read to its end\n'); };
+      const ended = async (chan, name, o) => { const a = await ask(chan, name, o); a.end = (await L.wait((m) => m.op === 'tcp-close' && m.chan === chan)).op; return a; };
+      const whole = async (chan) => { const a = await ended(chan, 'small.txt'); return a.end === 'tcp-close' && /^HTTP\/1\.1 200 /.test(a.got) && a.got.endsWith(LAST); };
+      /** twelve small files, one after another, over ONE connection that is kept → how many came whole */
+      const oneByOne = async (chan) => { const o = { keep: true }, a = await ask(chan, 'small.txt', o); let n = 0; for (;;) { if (!(await until(() => a.got.endsWith(LAST), 5000, 5)) || ++n === 12) break; a.got = ''; L.mux.data(chan, words('small.txt', o)); } L.mux.closeChan(chan); return n; };
+      if (d === S3) { const kept = await oneByOne(400), warned = !!(await until(() => WARNS.test(d.err), 5000)), e = await ended(422, 'empty.txt'); return { kept, warned, empty: e.got, end: e.end, again: await whole(423), exited: d.exited }; }
       const first = await whole(400), afterWhole = await until(() => filesOf(d) === 0, 5000);
       const base = tableOf(d), held = [];
-      for (let i = 0; i < M; i++) held.push(await ask(401 + i, 'big.bin', i % 2 ? `bytes=${i * 1048576}-` : ''));   // half whole, half from a place in the file (a mount's read)
+      for (let i = 0; i < M; i++) held.push(await ask(401 + i, 'big.bin', { range: i % 2 ? `bytes=${i * 1048576}-` : '' }));   // half whole, half from a place in the file (a mount's read)
       const began = await until(() => held.every((a) => /^HTTP\/1\.1 20[06] /.test(a.got)) && filesOf(d) >= M, 10000);
       const during = filesOf(d);
       for (const a of held) L.mux.closeChan(a.chan);   // the one who asked leaves: the channel's close, as a mount's bridge sends it
       const left = await until(() => { const n = tableOf(d); return !!n && n.sockets <= base.sockets; }, 10000);   // the agent let both ends of each go: the ends have ARRIVED
       const clean = await until(() => filesOf(d) === 0, d === S1 ? 5000 : 500);
       const r = { first, afterWhole: !!afterWhole, base, began: !!began, during, left: !!left, clean: !!clean, after: filesOf(d), again: await whole(420) };
-      const two = await ask(421, 'big.bin', '', 2);   // two requests at once on one connection: the second waits its turn behind the first
+      const two = await ask(421, 'big.bin', { times: 2, keep: true });   // two requests at once on one connection: the second waits its turn behind the first
       r.queued = !!(await until(() => filesOf(d) === r.after + 2, 5000));
       L.mux.closeChan(two.chan);
       if (d === S1) r.queuedLeft = (await until(() => filesOf(d) === 0, 5000)) ? 0 : filesOf(d);
       else { await until(() => { const n = tableOf(d); return !!n && n.sockets <= base.sockets; }, 10000); r.queuedLeft = filesOf(d); }
+      if (d === S1) { r.kept = await oneByOne(430); r.emptyFrom = (await ended(431, 'empty.txt', { range: 'bytes=0-' })).got.split('\r\n')[0]; r.emptyHead = (await ended(432, 'empty.txt', { method: 'HEAD' })).got.split('\r\n')[0]; }
       const e = await ask(422, 'empty.txt');
       if (d === S1) await L.wait((m) => m.op === 'tcp-close' && m.chan === 422); else await until(() => d.exited, 5000);
+      r.warned = WARNS.test(d.err); r.threw = (/\bERR_[A-Z_]+/.exec(d.err) || [null])[0];
       return { ...r, empty: e.got.split('\r\n')[0], emptyLength: (/\r\nContent-Length: (\d+)/i.exec(e.got) || [])[1], exited: d.exited };
     };
-    const [g4, r4] = await Promise.all([run(S1), run(S2)]);
+    const [g4, r4, p4] = await Promise.all([run(S1), run(S2), run(S3)]);
     ok(g4.first === true && g4.afterWhole === true && r4.first === true && r4.afterWhole === true, '(④ a file read to its end leaves none open, with the cure and without)', { g4, r4 });
     ok(g4.began === true && g4.during === M && g4.left === true && g4.clean === true && g4.after === 0 && g4.again === true,
       `④ ${M} requests held in the middle (${g4.during} handles on the shared file), each ended by the one who asked: ${g4.after} left open once their connections are gone, and the next file is served whole`, g4);
     ok(g4.queued === true && g4.queuedLeft === 0, `④ …and two requests sent at once on one connection, the second still waiting its turn when it ends: ${g4.queuedLeft} left open`, g4);
     ok(g4.empty === 'HTTP/1.1 200 OK' && g4.emptyLength === '0' && g4.exited === null, '④ an EMPTY file is answered, no byte in it, and the agent goes on', g4);
+    ok(g4.emptyFrom === 'HTTP/1.1 416 Range Not Satisfiable' && g4.emptyHead === 'HTTP/1.1 200 OK', '④ …asked from its first byte on it is refused (416), and a HEAD of it is answered', g4);
+    ok(g4.kept === 12 && g4.warned === false, '④ twelve small files, one after another over one kept connection: all whole, and Node warns of no listeners piling up on it', g4);
+    ok(p4.kept === 12 && p4.warned === true, 'RED (the socket\'s listener left on): the same twelve ⇒ Node\'s warning', p4);
+    ok(p4.empty === '' && p4.end === 'tcp-close' && p4.exited === null && p4.again === true, '④ a reader that CANNOT BE MADE (the empty file\'s own line cut: its making throws): that connection ends, the agent goes on and serves the next file', p4);
     ok(r4.began === true && r4.during === M && r4.left === true && r4.clean === false && r4.after === M && r4.again === true,
       `RED (the release's folder server): every one of them stays open (${r4.after} for ${M}), its connection long gone`, r4);
     ok(r4.queued === true && r4.queuedLeft === r4.after + 2, `RED (the same): both of the two stay too (${r4.queuedLeft - r4.after}); that the second one needs the SOCKET heard is Node 22's alone (this is ${process.version})`, r4);
-    ok(!!r4.exited && r4.exited.code !== 0 && r4.empty === '', `RED (the same): one request for an EMPTY file ends the agent (exit ${r4.exited && r4.exited.code})`, r4);
+    ok(!!r4.exited && r4.exited.code === 1 && r4.threw === 'ERR_OUT_OF_RANGE' && r4.empty === '', `RED (the same): one request for an EMPTY file ends the agent by that throw (${r4.threw}, exit ${r4.exited && r4.exited.code})`, r4);
   } else console.log(`  – ④ SKIPPED BY NAME: the count reads /proc/<pid>/fd — this machine (${process.platform}) has none`);
 
   console.log('— ③ THE PID-0 KILL LAW IN THE STREAM MODULES (by line)');
