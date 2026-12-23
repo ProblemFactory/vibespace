@@ -1555,6 +1555,9 @@ function registerWsHandler(wss, ctx) {
           // B-318f (主开发 r9058 (1)): AN ENDED ROW TAKES NO KEYS — while its end runs, and once it was ended and is not proven gone, a person
           // ended it: nothing typed is written into it (its row's own word, «Ending…» / «Ended, not proven gone», says why)
           if (session._ending || session._endState) break;
+          // KEYS ARE A TERMINAL'S (row B-437e unit 3b, 主开发 r15702 (ii)): a chat conversation's input takes our own frames, each made by the door that
+          // checked it; a page's own bytes in there would be any verb its wrapper serves, asked by nobody (a rewind among them). No page sends them
+          if (session.mode === 'chat') { try { ws.send(JSON.stringify({ type: 'error', code: 'not-a-terminal', scope: 'action', sessionId: data.sessionId, error: 'This conversation takes messages, not keys: nothing was sent.', message: 'This conversation takes messages, not keys: nothing was sent.' })); } catch { } break; }
           // Terminal query-response arbitration: with dtach every attached
           // browser client is a full terminal emulator, so an app's query
           // (\e[6n cursor pos, \e]11;? bg color, DA…) is answered by EVERY
@@ -1646,7 +1649,7 @@ function registerWsHandler(wss, ctx) {
         // harness's request in src/server/rewind-requests.js; the answer rides the conversation's stream (`rewind-answer`)
         case 'rewind': {
           const session = activeSessions.get(data.sessionId);
-          const r = require('./server/rewind-requests.js').requestRewind({ session, msgId: data.msgId, lastSeenUuid: data.lastSeenUuid, by: ws._personPage === true ? byOfWs(ws) : null, reqId: typeof data.reqId === 'string' ? data.reqId : null, dryRun: data.dryRun === true, expectTaken: Number.isFinite(data.expectTaken) ? data.expectTaken : null });
+          const r = require('./server/rewind-requests.js').requestRewind({ session, msgId: data.msgId, lastSeenUuid: data.lastSeenUuid, shownTo: data.shownTo, by: ws._personPage === true ? byOfWs(ws) : null, reqId: typeof data.reqId === 'string' ? data.reqId : null, dryRun: data.dryRun === true, expectTaken: Number.isFinite(data.expectTaken) ? data.expectTaken : null });
           try { ws.send(JSON.stringify({ type: 'rewind-result', sessionId: data.sessionId, reqId: data.reqId ?? null, msgId: data.msgId ?? null, ...r })); } catch { }
           break;
         }
@@ -1655,7 +1658,7 @@ function registerWsHandler(wss, ctx) {
           const session = activeSessions.get(data.sessionId), D = require('./server/rewind-files-door.js'), by = ws._personPage === true ? byOfWs(ws) : null;
           const conv = require('./server/rewind-kept-door.js').convKeyOf(session);   // the CONVERSATION's own folder (the kept copies follow it across a resume — r2372 (1))
           const job = data.dryRun === true ? D.filesConfirmOf({ session, msgId: data.msgId, by, hosts, conv })
-            : D.pressFiles({ session, msgId: data.msgId, by, hosts, conv, choice: data.choice, drawn: data.drawn || null, lastSeenUuid: data.lastSeenUuid, expectTaken: Number.isFinite(data.expectTaken) ? data.expectTaken : null, reqId: typeof data.reqId === 'string' ? data.reqId : null });
+            : D.pressFiles({ session, msgId: data.msgId, by, hosts, conv, choice: data.choice, drawn: data.drawn || null, lastSeenUuid: data.lastSeenUuid, shownTo: data.shownTo, expectTaken: Number.isFinite(data.expectTaken) ? data.expectTaken : null, reqId: typeof data.reqId === 'string' ? data.reqId : null });
           const reply = (r) => { try { ws.send(JSON.stringify({ type: 'rewind-files-result', sessionId: data.sessionId, reqId: data.reqId ?? null, msgId: data.msgId ?? null, ...r })); } catch { } };
           job.then((r) => { reply(r); if (data.dryRun !== true) require('./server/rewind-kept-door.js').afterFilesPress(session, conv, r, { broadcastToSession, hosts, msgId: data.msgId, sid: data.sessionId }); }, (e) => { console.error('[rewind-files] the door failed:', e && e.message); reply({ ok: false, reason: 'door-failed', cls: 'failed' }); });   // a throw is said, never a silent page
           break;
@@ -2525,6 +2528,7 @@ function registerWsHandler(wss, ctx) {
                 resumeLoad: session._resumeLoad || null,   // r12881: a Codex resume still loading — a page opened meanwhile draws the same line
                 goal: session._goal || null, goalElapsed: session._goalElapsed || 0, goalStatus: session._goalStatus || null,
                 leftBehind: (() => { try { return require('./server/left-behind-door.js').linesOf(session); } catch { return []; } })(),   // B-69a7 (d): a reload draws them again
+                rewindOff: require('./server/rewind-requests.js').rewindOffOf(session) || null,   // B-437e unit 3: why this one conversation cannot be rewound (null: it can, or it is not known yet)
                 fileCheckpoints: session._fileCheckpoints === true,   // B-437e U3: the conversation's own files fact (U1 sets it) — the page asks the files confirm only then
                 ...takenAnswerOf(session, data.awaiting),   // 主开发 r11504: the page's doubtful sends, answered — which of them this hub took, and how far back it knows
                 shownWord: true,   // C2: this hub reads the page's `view-shown` frames (an older hub never says so: the page sends none)

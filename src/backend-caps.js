@@ -251,10 +251,10 @@ const CLAUDE_WORKTREE = Object.freeze({ supported: true, flag: '--worktree', nam
 //                  claude 2.1.322 — the control request `rewind_conversation {target_message_uuid,
 //                  last_seen_user_message_uuid}`: success {rewound:true, targetMessageUuid, prefillText, …}, a refusal
 //                  {rewound:false, reason, error} names one of 13 reasons (src/rewind-door.js CLAUDE_REWIND_REASONS);
-//                  codex — `thread/rollback {threadId, numTurns}` is in the 0.153.4 table ONLY; `thread/revert
-//                  {threadId, beforeTurnId}` is in every measured table (0.153.4, 0.159.3, 0.163.0) — history only: a new
-//                  «reverted rollout», the thread reloaded, `thread/reverted` pushed; paginated threads only
-//                  (scripts/fixtures/codex-app-server/).
+//                  codex — `thread/revert {threadId, beforeTurnId}` (one run of the real 0.177.3, 2026-12-22): history only,
+//                  answered in 15 to 26 ms, `thread/reverted` told to every client; a thread of the older kind refuses it, and
+//                  every conversation begun since is «paginated» (the thread's own `historyMode`). The row says what the
+//                  harness can; whether the ONE conversation can is its own records' word (`rewindOff` of its message manager).
 //                  opencode: none — its `POST /session/:id/revert` puts the FILES back with the messages
 //                  (snapshot-backed), so it has no conversation-only rewind; antigravity: no programmatic door.
 //   files        — false everywhere in tier one: a rewind NEVER touches the working tree, and the door says so.
@@ -278,6 +278,9 @@ function checkpointsRowOf(row) {
 // ws verb, the normalizer cuts from the CLI's answer and from its transcript row; every person frame carries the CLI
 // record uuid the request names (data/bin/chat-wrapper.js frame_stamp).
 const CLAUDE_CHECKPOINTS = Object.freeze({ conversation: true, files: false, granularity: 'message', redo: false, verb: 'rewind_conversation' });
+// codex's road (B-437e unit 3): the adapter's rewindRequest writes the frame, data/bin/codex-chat-wrapper.js asks the program and
+// records its answer, the normalizer cuts by the turn that record names (src/codex-message-manager.js).
+const CODEX_CHECKPOINTS = Object.freeze({ conversation: true, files: false, granularity: 'turn', redo: false, verb: 'thread/revert' });
 
 // toolAllowlist (lane new-session-form — the New Session form's 「可用工具」 row) names the HARNESS'S OWN per-session
 // tool switch: a flag on its command line, never a VibeSpace rule. null = this harness has none and the row is never
@@ -532,7 +535,7 @@ const BACKEND_CAPS = {
     fork: true,                   // thread/fork (whole-thread fork; the wrapper sends it when CODEX_WEBUI_FORK=1)
     forkTerminal: false,          // 主开发 r13382: its terminal spawn is the vendor's resume of the id — a fork there is refused by name (ws-create)
     forkAtMessage: false,         // thread/fork takes no message boundary — a per-message button here would be a dead control
-    checkpoints: NO_CHECKPOINTS,  // B-437e unit 3a, dark: our wrapper can take a «paginated» conversation back by turn (thread/revert; what we begin is one), but no page offers it until unit 3b turns this row on
+    checkpoints: CODEX_CHECKPOINTS, // B-437e unit 3: thread/revert, by the turn a message began (essay at NO_CHECKPOINTS)
     review: true,                 // review/start: working tree / base branch / commit / custom, inline or detached
     renameWriteback: true,        // set-thread-name → the thread's own name in codex's store
     titleRecord: null,            // no title record (the thread name is OURS, written back) — the ladder's CLI-title rung is absent
@@ -1055,5 +1058,5 @@ function forkMinterOfSession(backend, mode, onThisMachine) {
 module.exports = { SEND_DOOR_TABLE, forkMinterOf, forkMinterOfSession, sendDoors, doorCapsOf, BACKEND_CAPS, capsOf, imageLimitsOf, harnessOfRecord, SUBAGENT_VIEWS, subagentView, globalUsageKeyOf, oauthUsageAccount, contributeCaps, setVerifiedCap, QUEUE_VERBS, LEGACY_QUEUE_VERBS, deriveInputModes, notificationDelivery,
   AUTO_RESUME_FORMS, AUTO_RESUME_OCCASIONS, NO_AUTO_RESUME, deriveAutoResume, deriveMemberBound,
   NO_WORKTREE, worktreeCaps, worktreeRefusal, worktreeSpawnArgs, worktreePick, worktreeLatchWrite,
-  NO_CHECKPOINTS, checkpointsRowOf, CLAUDE_CHECKPOINTS,
+  NO_CHECKPOINTS, checkpointsRowOf, CLAUDE_CHECKPOINTS, CODEX_CHECKPOINTS,
   toolAllowlistCaps, toolAllowlistArgs };

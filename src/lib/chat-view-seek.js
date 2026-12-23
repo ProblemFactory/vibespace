@@ -427,6 +427,7 @@ export function installChatSeek(ChatView) {
     this._trace?.('gapReset', { wasTeleported: this._teleported ? 1 : 0 });
     this._clearWheelCarry?.('gapReset');   // a carried notch is stale after a full-window jump (verifier r1)
     if (this._historyFinal || this._historyFinalRow) this._hideHistoryStatus?.();   // r9822 (d): a jump starts the road anew — the row that stopped it goes (standing, or waiting under a passing error)
+    this._noHole?.();   // B-437e: every road that empties the window comes by here or by the teleport's landing
     this._teleported = false;   // a full-window jump exits teleport mode
     this._gapCursorDown = null;
     this._atStart = false;   // E7: the window moved — the road asks again from its first card
@@ -1294,6 +1295,8 @@ export function installChatSeek(ChatView) {
     this._gapTeleFile = data.file || null;   // the teleported view's lines are lines of this file (its newer and older pages carry it)
     // Replace the entire rendered view with this slab; keep + reset the sentinel.
     this._stopGapSettle?.('teleport');   // (2) ends: the whole view is replaced
+    this._noteShown?.();   // B-437e: what stands last is noted while the window still ends there
+    this._noHole?.();
     this._clearWheelCarry?.('teleport');   // the reader chose a destination — no carried notch rides into it
     this._teleported = true;
     this._updatePosIndicator?.();   // 主开发 r9484 (e): the window's «a–b / n» pill reads no file position — hidden NOW (the jump's own scrolls are programmatic: the scroll handler never reached it, the pill read the window it left)

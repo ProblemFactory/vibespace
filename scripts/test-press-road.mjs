@@ -16,12 +16,14 @@
 //   ⑩ the page's half of a lost Stop: the running line stays and the button is live again
 //   ⑪ the ladder, the end of the process, an end under way, another machine, another harness and the turn mark its reader sets
 //   ⑫ the wiring and the words
+//   ⑬ a rewind (row B-437e): written now or not at all, and once: read twice it would cut twice. No bridge that spoke: refused, at the confirm too
 // RED CONTROLS: copies of the product with ONE edit. PURE of processes: a process number here is one no process can hold, and it has no recorded
 // birth, so the second step is SAID where it would signal (src/adapters/claude-code.js) — that sentence is what the legs read.
 import { anchored } from './scratch.mjs';
 import fs from 'node:fs';
+import path from 'node:path';
 import { checker } from './lib/check.mjs';
-import { read, realTimeout, sleep, until, HEAL_MS, giveConsoleBack, bridge, spawned, setNextBridge, journal, ROAD, PRESS, TYPED, CLAUDE, N, NAMED, REAL, copyOf, inTurn, callOf, askOf, deafAfterAsk } from './lib/bridge-world.mjs';
+import { REPO, require, read, M, realTimeout, sleep, until, HEAL_MS, giveConsoleBack, bridge, spawned, setNextBridge, journal, ROAD, PRESS, TYPED, CLAUDE, N, NAMED, REAL, copyOf, inTurn, world, callOf, askOf, deafAfterAsk } from './lib/bridge-world.mjs';
 
 const { ok, report } = checker();
 const SECOND_MS = 80;   // more than the second step's two seconds on this clock
@@ -246,6 +248,32 @@ console.log('— ⑫ the wiring and the words —');
   const pool = read('src/server/usage-pool-engine.js');
   ok(read('server.js').includes("wss, WS_OPEN, presses: () => require('./src/server/press-road.js'),") && pool.includes('\n  presses = () => null,') && /presses\(\)\.pressStop\(session, id, adapter, \{ origin: 'fallback-stop', replaced: again, lost: \(why, runs\) => \{/.test(pool) && !/adapter\.(formatInterrupt|postInterrupt)\(/.test(pool), 'the stop on a forbidden fallback goes by it, and says «turn stopped» once it was read');
   ok(['zh', 'ja'].every((l) => [REAL.PR.STOP_UNDELIVERED, REAL.PR.MODE_UNDELIVERED].every((s) => read(`src/lib/i18n-${l}.js`).includes(`\n  ${JSON.stringify(s)}: "`))) && [REAL.PR.STOP_UNDELIVERED, REAL.PR.MODE_UNDELIVERED].every((s) => read('src/lib/chat-view.js').includes(`t('${s}')`)), 'both sentences are the page\'s own, in zh and ja');
+}
+
+console.log('— ⑬ a rewind: now or not at all, and once —');
+{
+  const DOOR = 'src/server/rewind-requests.js', DSRC = read(DOOR), RQ = require(path.join(REPO, DOOR)), uuid = (n) => `e2e00000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const door = (from, to, tag) => M.load(DOOR, anchored(DSRC, from, to, tag), tag).requestRewind;
+  const talked = async (more) => { const w = world(REAL, more); await sleep(2);   // its bridge's first byte is not read in the millisecond of what follows
+    w.s._normalizer.messages.push({ id: 'p1', role: 'user', uuid: uuid(1), content: [{ type: 'text', text: 'ask' }] }, { id: 'a1', role: 'assistant', uuid: uuid(2), content: [{ type: 'text', text: 'done' }] }); return w; };
+  const ask = (w, dryRun = false, ofDoor = RQ.requestRewind) => { const r = ofDoor({ session: w.s, msgId: 'p1', lastSeenUuid: uuid(1), by: { kind: 'human' }, reqId: 'rw-road', dryRun }); return r.ok ? 'ok' : r.reason; };
+  const LINE = 'rewind_conversation';
+  const w = await talked({ acks: 'named' }), said = [ask(w, true), w.prog.lines.join(), ask(w), w.prog.lines.join()]; await sleep(HEAL_MS * 2);
+  ok(said.join('|') === `ok||ok|${LINE}` && w.prog.lines.join() === LINE && spawned.length === 0 && !!w.s._rewindOut, 'a bridge that spoke: asked first, nothing is written; pressed, its line goes, once', { said, lines: w.prog.lines, heals: spawned.length }); w.done();
+  // the bridge took it and nothing ever came back: healed for what comes next, the line never written again
+  const silent = async (ofDoor) => { const x = await talked(); ask(x, false, ofDoor); await until(() => spawned.length > 0, 1200); spawned[0]?.connect(); await sleep(HEAL_MS); const got = { lines: x.prog.lines.join(), heals: spawned.length, again: (spawned[0]?.written || []).length }; x.done(); return got; };
+  const dead = await silent(), alone = await silent(door('  rewindWritten(session);\n', '', 'not-looked-after'));
+  ok(dead.lines === LINE && dead.heals === 1 && dead.again === 0, 'nothing comes back from a bridge that had spoken: it is opened again, and the rewind is not written a second time', dead);
+  ok(alone.heals === 0, 'RED (the bridge that took it not looked after): it stays dead for the next message too', alone);
+  // no bridge that forwards it
+  const refused = async (set, ofDoor) => { const x = await talked(), b = set(x) || x.s.pty, got = [ask(x, true, ofDoor), ask(x, false, ofDoor), b ? b.written.length : 0, !!x.s._rewindOut].join(); return { x, b, got }; };
+  const never = await refused((x) => x.on(bridge({ prog: x.prog }))); never.b.connect(); const then = [ask(never.x), never.x.prog.lines.join()].join(); never.x.done();
+  ok(never.got === 'not-connected,not-connected,0,false' && then === `ok,${LINE}`, 'a bridge that never spoke: refused by name, at the confirm and at the press, nothing written and none on its way; once it speaks the next press goes', { got: never.got, then });
+  const cut = await refused((x) => x.on(bridge({ prog: x.prog })), door('  if (closed) return no(closed);\n', '', 'road-unasked')); cut.x.done();
+  ok(cut.got === 'ok,ok,1,true' && cut.x.prog.lines.length === 0, 'RED (the road not asked): written into the bridge that forwards nothing, and the page waits for its answer', { got: cut.got, lines: cut.x.prog.lines });
+  const between = await refused((x) => { x.s.pty = null; x.s._ladder = { tries: 1 }; }), behind = await refused((x) => { x.s._bridgeHeldInputs = { pty: x.s.pty, replaying: true, lines: ['x'] }; }), over = await refused((x) => { x.s.pty = null; x.s._ladder = { stopped: 'the process is gone' }; }), ended = await refused((x) => { x.s.pty = null; x.s._endState = 'not-proven-gone'; });
+  for (const x of [between, behind, over, ended]) x.x.done();
+  ok(between.got === 'not-connected,not-connected,0,false' && behind.got === between.got && over.got === 'stopped,stopped,0,false' && ended.got === over.got, 'between two tries of the re-attach, and while typed lines still go through a bridge just opened: «not connected»; a re-attach given up, an ended conversation: «stopped»', [between.got, behind.got, over.got, ended.got]);
 }
 giveConsoleBack();
 report();

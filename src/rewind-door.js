@@ -39,17 +39,25 @@ const REWIND_REFUSALS = Object.freeze({
   'target-not-found': 'moved', // the page's message is not in the conversation the server holds
   'stopped': 'resume',         // the conversation is not running — nothing to send the request to (never auto-started)
   'turn-running': 'busy',      // a turn runs — stop it first (never a silent interrupt)
+  'turn-due': 'busy',          // none runs, and the next one is about to begin (a command, a goal, a message taken from the queue): its wrapper knows
   'queued': 'busy',            // messages wait in the queue — they would run against a conversation that is no longer there
   'compacting': 'busy',        // a compaction rewrites the history while it runs
+  'not-connected': 'busy',     // the hub's bridge to the program carries nothing right now (src/server/press-road.js closedNow): nothing is written into it
   'pending': 'busy',           // a rewind of this conversation is out and not answered yet — one at a time
   'pending-long': 'busy',      // …for over a minute (a local CLI never expires it): wait, or stop the conversation to rewind again
   'rebuilding': 'busy',        // the server is rebuilding this conversation's history — its array is not whole yet
   'page-behind': 'moved',      // the page that pressed has not seen the conversation's newest message
   'not-the-person': 'cannot',  // only the person's own press (a conversation, a job or an automation key never rewinds)
   'changed-since': 'moved',    // the conversation changed between the confirm's words and the press
+  'older-kind': 'cannot',      // the harness keeps this one conversation in an older form it does not rewind (codex: not «paginated»)
+  'older-program': 'cannot',   // the program that runs it began before it could take messages back: end it and resume it
+  'kind-unsaid': 'cannot',     // the conversation's records have not said yet which of the two it is (nothing is asked on a guess)
+  'queue-unread': 'failed',    // the harness could not say whether messages wait, so nothing was asked of it
+  'unanswered': 'failed',      // asked, and no answer in its time: it may still come, and is marked then
+  'ended': 'failed',           // asked, and the program ended before it answered: a resume shows what stands
 });
 // The door's own reasons (the server's, the plan's) — never a verdict over one message
-const DOOR_REASONS = Object.freeze(['target-not-found', 'pending', 'pending-long', 'rebuilding', 'page-behind', 'not-the-person', 'changed-since']);
+const DOOR_REASONS = Object.freeze(['target-not-found', 'turn-due', 'not-connected', 'pending', 'pending-long', 'rebuilding', 'page-behind', 'not-the-person', 'changed-since', 'older-kind', 'older-program', 'kind-unsaid', 'queue-unread', 'unanswered', 'ended']);
 
 // The 13 refusal reasons of 2.1.322's rewind_conversation (its `jv` table), with the binary's own «may be sent again»
 // (its `Kv` table) and our class. A reason missing here is answered as 'cli-other' with the CLI's own text — never
@@ -109,10 +117,29 @@ function rewindPointOf(checkpoints, msg) {
   return hasDoor(checkpoints) && isPersonPrompt(msg) && !!targetIdOf(checkpoints, msg);
 }
 
+const seenBy = (checkpoints) => (checkpoints.granularity === 'message' ? 'uuid' : 'id');
+function newestSeenAt(checkpoints, list) {
+  const by = seenBy(checkpoints);
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i];
+    if (m && m.role === 'user' && !m.rewound && !m.afloat && m.queueState !== 'removed' && m.queueState !== 'stopped' && typeof m[by] === 'string' && m[by]) return i;
+  }
+  return -1;
+}
+/** The newest of the person's messages in a list (null: none), as a press names it: by its uuid ('message' granularity; see the header), or by our own
+ *  id of it ('turn': a newest one may have no turn of its own yet). */
+function newestSeenOf(checkpoints, messages) {
+  const list = Array.isArray(messages) ? messages : [], at = newestSeenAt(checkpoints, list);
+  return at < 0 ? null : list[at][seenBy(checkpoints)];
+}
+
 /** THE PLAN — what the press takes back, over the conversation's message array as the server holds it.
  *  ids = every live (not yet rewound) message from the target on: the target itself and all after it (the cut is
  *  BEFORE the target — its words go back to the composer). prompts = how many of the person's messages go (the
- *  confirm says it). lastSeenUuid = the newest person's message's uuid ('message' granularity; see the header).
+ *  confirm says it). lastSeenUuid = the newest person's message, by its uuid ('message' granularity; see the header) or by
+ *  our own id of it ('turn': the harness asks for none, the page and the server compare it between themselves).
+ *  A harness that goes back by TURN knows by itself which cards go and how many turns (`state.takenFrom`: a turn → { ids, turns }): a
+ *  card's own turn decides there, never its place (src/codex-message-manager.js).
  *  `state` goes to the verdict UNCHANGED — a caller that states no `live` is refused `stopped` (fail closed: the plan
  *  never says yes where the verdict says no). */
 function rewindPlanOf(checkpoints, messages, targetId, state = {}) {
@@ -122,27 +149,23 @@ function rewindPlanOf(checkpoints, messages, targetId, state = {}) {
   if (!target) return { ok: false, reason: 'target-not-found', cls: REWIND_REFUSALS['target-not-found'] };
   const v = rewindVerdict(checkpoints, target, state);
   if (!v.ok) return v;
+  const own = state.takenFrom ? state.takenFrom(targetIdOf(checkpoints, target)) : null, goes = own && new Set(own.ids);
   const ids = [];
   let prompts = 0, turns = 0;
-  for (let i = at; i < list.length; i++) {
+  for (let i = goes ? 0 : at; i < list.length; i++) {
     const m = list[i];
-    if (!m || m.rewound || m.noticeKind === 'rewound') continue;
+    if (!m || m.rewound || m.noticeKind === 'rewound' || (goes && !goes.has(m.id))) continue;
     ids.push(m.id);
     if (isPersonPrompt(m)) prompts++;
     // EVERY turn that goes — the person's, and the ones somebody else opened (a task notification, a peer's message,
     // the auto-resume continue): the confirm says how many turns the agent forgets
     if (startsATurn(m)) turns++;
   }
-  let lastSeenUuid = null;
-  if (checkpoints.granularity === 'message') {
-    for (let i = list.length - 1; i >= 0; i--) {
-      const m = list[i];
-      if (m && m.role === 'user' && !m.rewound && !m.afloat && m.queueState !== 'removed' && m.queueState !== 'stopped'
-        && typeof m.uuid === 'string' && m.uuid) { lastSeenUuid = m.uuid; break; }
-    }
-    // the PAGE names the newest message IT shows; the server's newer one means the press would cut what it never drew
-    if (state.pageLastSeenUuid !== undefined && state.pageLastSeenUuid !== lastSeenUuid) return { ok: false, reason: 'page-behind', cls: REWIND_REFUSALS['page-behind'] };
-  }
+  const lastSeenUuid = newestSeenOf(checkpoints, list);
+  // the PAGE names the newest message IT shows; the server's newer one means the press would cut what it never drew. From an older part of the
+  // conversation it names the newest CARD it has shown as well (`pageShownTo`, our own id of it): none of theirs may stand past that one
+  const shownTo = state.pageShownTo ? list.findIndex((m) => m && m.id === state.pageShownTo) : -1;
+  if (state.pageLastSeenUuid !== undefined && state.pageLastSeenUuid !== lastSeenUuid && !(shownTo >= 0 && newestSeenAt(checkpoints, list) <= shownTo)) return { ok: false, reason: 'page-behind', cls: REWIND_REFUSALS['page-behind'] };
   return {
     ok: true, reason: null, cls: null,
     granularity: checkpoints.granularity,
@@ -150,7 +173,7 @@ function rewindPlanOf(checkpoints, messages, targetId, state = {}) {
     targetId: targetIdOf(checkpoints, target),
     lastSeenUuid,
     ids, count: ids.length, prompts,
-    turns,                                // what the confirm says goes: every turn from the target on (any opener)
+    turns: own ? own.turns : turns,       // what the confirm says goes: every turn from the target on (any opener)
     files: checkpoints.files === true,    // the row's files fact: tier one never rolls files back, and the confirm says so
     prefillText: textOf(target),
   };
@@ -163,7 +186,8 @@ function textOf(msg) {
 }
 
 /** THE HARNESS'S ANSWER in one shape. `granularity` names the road ('message' = the claude control response body,
- *  'turn' = a JSON-RPC reply {result} | {error}). An error the road itself returned (a control_response of subtype
+ *  'turn' = a JSON-RPC reply {result} | {error}, or {refused: <reason>} where our own wrapper asked nothing: it is the last to
+ *  know that a turn runs or a message waits). An error the road itself returned (a control_response of subtype
  *  'error', an unknown request on an older CLI, a JSON-RPC error) is `cli-error` with its text — said, never dropped. */
 function rewindAnswerOf(granularity, reply) {
   // no answer is never «send it again»: the CLI's one silent road (its process ending) releases the press as not resendable
@@ -184,6 +208,10 @@ function rewindAnswerOf(granularity, reply) {
       text: typeof reply.error === 'string' ? reply.error : null, prefillText: null, ...(reply.target_not_found === true ? { targetNotFound: true } : {}) };
   }
   if (granularity === 'turn') {
+    if (typeof reply.refused === 'string') {
+      const cls = Object.prototype.hasOwnProperty.call(REWIND_REFUSALS, reply.refused) ? REWIND_REFUSALS[reply.refused] : null;
+      return { ok: false, reason: cls ? reply.refused : 'cli-other', cls: cls || 'other', retry: cls === 'busy', text: cls ? null : reply.refused, prefillText: null };
+    }
     if (reply.error) {
       const text = typeof reply.error === 'string' ? reply.error : (typeof reply.error.message === 'string' ? reply.error.message : null);
       return { ok: false, reason: 'cli-error', cls: 'other', retry: false, text, prefillText: null };
@@ -194,4 +222,4 @@ function rewindAnswerOf(granularity, reply) {
   return { ok: false, reason: 'not-offered', cls: 'cannot', retry: false, text: null, prefillText: null };
 }
 
-module.exports = { REWIND_REFUSALS, DOOR_REASONS, CLAUDE_REWIND_REASONS, ANSWER_CLASSES, GRANULARITIES, REWIND_REQUEST_PREFIX, REWIND_LIFE_MS, POINT_FIELDS, targetIdOf, isPersonPrompt, rewindVerdict, rewindPointOf, rewindPlanOf, rewindAnswerOf, cutOf, textOf };
+module.exports = { REWIND_REFUSALS, DOOR_REASONS, CLAUDE_REWIND_REASONS, ANSWER_CLASSES, GRANULARITIES, REWIND_REQUEST_PREFIX, REWIND_LIFE_MS, POINT_FIELDS, targetIdOf, isPersonPrompt, rewindVerdict, rewindPointOf, newestSeenOf, rewindPlanOf, rewindAnswerOf, cutOf, textOf };

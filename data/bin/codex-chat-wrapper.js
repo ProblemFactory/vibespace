@@ -1478,6 +1478,7 @@ function handleNotification(method, params) {
     const jumpStopped = [jumpMeantEnded(jumpDone), jumpStops.delete(jumpDone)].some(Boolean);   // B-60a0 U4 (r14081 R1 / r14090 Q2): a turn a jump interrupted — however late its end
     const normalEnd = status === 'completed' || status === 'success' || !status;
     meta.activeTurnId = null;
+    if (nextTurnDue()) beginDue();   // B-437e unit 3b: no take-back between this end and the begin of the next
     meta.streaming = false;
     activeTurnOwned = false; // the next turn/started decides its own ownership
     if (status === 'interrupted' || status === 'cancelled' || status === 'canceled') emitTaskEvent('turn_aborted', { turn_id: currentTurnId, ...(jumpStopped ? { jump: { level: jumpRestart && jumpRestart.meant === jumpDone ? 'kill' : 'now' } } : {}) });   // B-60a0 U4 (r14080 (ii)): a jump stopped it — the page draws no cancel of the person's, the hub continues nothing
@@ -1785,7 +1786,8 @@ async function maybeStopNudge() {
     if (!d || !d.block || !d.reason) return;
     nudgeTurnActive = true;
     log('stop nudge: starting one bookkeeping turn');
-    await startTurn('<vibespace-reminder>' + d.reason + '</vibespace-reminder>');
+    const id = await startTurn('<vibespace-reminder>' + d.reason + '</vibespace-reminder>');
+    if (id) record('event_msg', { type: 'reminder_turn', turn_id: id });   // B-437e unit 3b: nobody's message began it, and nothing else in these records says so
   } catch (e) { nudgeTurnActive = false; log('stop nudge skipped: ' + e.message); }
 }
 
@@ -1800,10 +1802,11 @@ const SLASH_COMMAND_RE = /^\/(compact|review|model|effort)(?:\s+(.*))?$/s;
 function isWrapperSlashCommand(text) {
   return SLASH_COMMAND_RE.test(String(text || '').trim());
 }
-/** Wrapper-served slash commands (see chat-input). Returns true when consumed. */
+/** Wrapper-served slash commands (see chat-input) → whether it asked for a turn (`starting`). */
 async function applySlashCommand(text, msgId = '') {
   const m = SLASH_COMMAND_RE.exec(String(text || '').trim());
   if (!m) return false;
+  let asked = m[1] === 'compact' || m[1] === 'review';
   const [, cmd, argRaw] = m;
   if (msgId && (cmd === 'compact' || cmd === 'review')) commandOut.set(cmd, { msgId, until: Date.now() + 600000 });
   const arg = (argRaw || '').trim();
@@ -1826,33 +1829,87 @@ async function applySlashCommand(text, msgId = '') {
       emitTaskEvent('command_applied', { command: cmd, value: arg || '(default)' });
     }
   } catch (e) {
+    asked = asked && e.rpcCode === undefined;   // no answer at all: it may run yet
     commandOut.delete(cmd);
     emitTaskEvent('task_failed', { error: `/${cmd} failed: ${e.message}` });
     log(`/${cmd} failed: ${e.message}`);
   }
-  return true;
+  return asked;
 }
 let compactionSeen = false;
-/** B-437e unit 3a: /compact and /review run as a turn of the program's own, and its own item says which: a message that waited may go first */
+/** B-437e unit 3a: /compact and /review run as a turn of the program's own, and its own item says which: a message that waited may go first. A review
+ *  the page's own door asked for is one too, with no message to name (`msgId` '') */
 const commandOut = new Map(), COMMAND_ITEMS = { contextCompaction: 'compact', enteredReviewMode: 'review' };
 function noteCommandTurn(itemType, turnId) {
   const cmd = COMMAND_ITEMS[itemType], c = commandOut.get(cmd);
   if (!c) return;
   commandOut.delete(cmd);
-  if (Date.now() < c.until) { keepIn(steeredIds, c.msgId, 500); sayUserTurn(c.msgId, turnId); }
+  if (c.msgId && Date.now() < c.until) { keepIn(steeredIds, c.msgId, 500); sayUserTurn(c.msgId, turnId); }
 }
 
 /** B-437e unit 3a: A START AND A TAKE-BACK NEVER CROSS. A take-back ends the turn that runs, so nothing begins one while it is out; and a start counts
  *  from its first line (its context goes in before it) to its answer, so no take-back begins meanwhile. Whoever asks «does a turn run» and then starts
  *  waits only where one IS out: a wait for nothing lets a press in between the two */
 let turnStartsAsked = 0;
-async function takeBackOver() { while (revertOut) await revertOut.promise; }
+/** a Stop meanwhile ends the wait at once: what waited does not begin (thrown, so each road says so as at any refusal) */
+function gate() { let open = null; const promise = new Promise((r) => { open = () => r(true); }); return { promise, open }; }
+let stopGate = gate();
+function stopPressed() { heldBack(); const g = stopGate; stopGate = gate(); g.open(); }
+async function takeBackOver() {
+  const stop = stopGate.promise;
+  while (revertOut) if (await Promise.race([revertOut.promise, stop])) throw Object.assign(new Error('stopped while it waited for a rewind'), { stopped: true });
+}
+/** …AND ON TO THE TURN'S OWN BEGIN (unit 3b): the program may answer first and say the begin afterwards (a compaction, a goal set active, a row
+ *  started by hand), and at a turn's end, or as it takes a thread up again, it may have taken what comes next and not begun it yet. Until a turn
+ *  begins one is DUE, BEGIN_DUE_MS at the longest (RESUME_DUE_MS after a resume, which begins its own at once): where none comes after all, a press
+ *  is refused for that long. `begin` answers false where it asked for no turn; one refused by the program has none due, one that got no answer has */
+const BEGIN_DUE_MS = 5000, RESUME_DUE_MS = 3000;
+let turnsBegunCount = 0, beginDueBy = 0;
+function beginDue(ms = BEGIN_DUE_MS) { beginDueBy = Date.now() + ms; }
 async function starting(begin) {
   if (revertOut) await takeBackOver();
+  const before = turnsBegunCount;
+  let due = true;
   turnStartsAsked++;
-  try { return await begin(); } finally { turnStartsAsked--; }
+  try { const r = await begin(); due = r !== false; return r; } catch (e) { due = e.rpcCode === undefined; throw e; } finally { if (due && turnsBegunCount === before) beginDue(); turnStartsAsked--; }
+}
+/** at a turn's end: a message waits (listed, or its add is out or just answered), a goal goes on by itself, or a command of ours has not run yet
+ *  (a message that waits may go before it; else counted at ONE end: one that never runs holds no press for good) */
+function nextTurnDue() {
+  if ((meta.queue && meta.queue.length) || [...queueMeta.values()].some((k) => k.over === null || Date.now() - k.ts < 10000) || (meta.goal && meta.goalStatus === 'active')) return true;
+  const commands = [...commandOut.values()].filter((c) => !c.counted); for (const c of commands) c.counted = true;
+  return commands.length > 0;
 }
 function startTurn(text, attachments = [], msgId = '') { return starting(() => beginTurn(text, attachments, msgId)); }
+/** A PERSON'S MESSAGE MET A TAKE-BACK (unit 3b; the hub refuses one by name before it comes here — this is for what it let through): its bubble says
+ *  that it waits (publishQueue says it again with each list, which holds the program's rows alone) → false: it went back, it goes nowhere. `from`:
+ *  who sent it where that is no person (another conversation's dispatch types /compact) */
+const heldRows = [];
+async function heldByTakeBack(text, attachments, msgId, from) {
+  const row = { id: '', msgId: asString(msgId), from: asString(from), ts: Date.now(), text, attachments: attachmentDescriptors(encodeUserInput(text, attachments)) };
+  heldRows.push(row); publishQueue(meta.queue || [], { force: true });
+  try { await takeBackOver(); } catch (e) { log(`chat-input: ${e.message}`); }
+  const at = heldRows.indexOf(row);
+  if (at < 0) return false;
+  heldRows.splice(at, 1); publishQueue(meta.queue || [], { force: true });   // it waits no more
+  return true;
+}
+/** another conversation's message waits as well: a Stop hands it back by the throw, the program's end by `heldBack` */
+const heldPeers = new Set();
+async function peerHeldByTakeBack(frame) { heldPeers.add(frame); try { await takeBackOver(); } finally { heldPeers.delete(frame); } }
+/** …THE PERSON'S WORDS THAT WAIT GO BACK INTO THE BOX, in one record, the oldest first: at a Stop — no turn began for them, and the hub counts one from
+ *  each send on, so its end is said too — and as the program ends (`exit`), where nothing else holds them. What nobody typed here is never put into
+ *  the person's box: it is dropped, and that is said in a line, which is also what its sender waits for (src/server/worker-dispatch.js) */
+function heldBack(exit = false) {
+  if (exit) for (const c of heldPeers) emitTaskEvent('peer_message_result', { ok: false, reason: 'the agent ended while it waited for a rewind', text: c.text, fromName: c.fromName, kind: c.peerKind });
+  const rows = heldRows.splice(0), own = rows.filter((r) => !r.from), others = rows.filter((r) => r.from);
+  if (!rows.length) return;
+  for (const r of rows) retractUserRecord(r.msgId, `given back by ${exit ? 'the end' : 'Stop'} before it ran`);
+  if (others.length) publishQueue(meta.queue || [], { force: true });   // their bubbles wait no more
+  if (own.length) emitTaskEvent('queue_dropped', { ...droppedRecordFor(own, { dropId: `${process.pid}-${++dropSeq}`, turnId: null }), ...(exit ? { by: 'exit' } : {}) });
+  for (const r of others) emitTaskEvent('task_failed', { error: `${r.text.trim().slice(0, 80)} was not run: ${exit ? 'the agent ended' : 'the conversation was stopped'} while it waited for a rewind` });
+  if (!exit && !meta.activeTurnId) emitTaskEvent('turn_aborted', { turn_id: null });
+}
 /** a turn begun with another conversation's message → the id its record bears: the turn it went into is said of it as of a person's */
 async function startPeerTurn(text) {
   const cid = `peer-${process.pid}-${nextId++}`;
@@ -1863,7 +1920,7 @@ async function startPeerTurn(text) {
 async function beginTurn(text, attachments, msgId) {
   if (!meta.threadId) throw new Error('No threadId available for turn/start');
   const input = encodeUserInput(text, attachments);
-  if (!input.length) return;
+  if (!input.length) return false;
   await injectTaskContextForTurn(); // deliver task context/updates before the turn
   // COMMANDING an effort re-points the THREAD too (TurnStartParams.effort:
   // "Override the reasoning effort for this turn and subsequent turns",
@@ -1898,16 +1955,17 @@ async function beginTurn(text, attachments, msgId) {
   }
   const startedId = resp?.turn?.id || currentTurnId;
   // B-437e unit 3a: two starts at once, and the program put this one INTO the turn that runs: the id it answers with begins no turn
-  if (meta.activeTurnId && turnsBegun.has(meta.activeTurnId) && !turnsBegun.has(startedId)) return;
+  if (meta.activeTurnId && turnsBegun.has(meta.activeTurnId) && !turnsBegun.has(startedId)) return false;   // no turn of its own is due
   // The turn/completed notification can be processed BEFORE this reply's
   // promise resolves (same stdout chunk; notifications are handled
   // synchronously, replies on a microtask) — a turn that already ended must
   // not be re-marked active, or every later chat-input would queue forever.
-  if (completedTurns.has(startedId)) { completedTurns.delete(startedId); return; }
+  if (completedTurns.has(startedId)) { completedTurns.delete(startedId); return startedId; }
   currentTurnId = startedId;
   meta.activeTurnId = currentTurnId;
   meta.streaming = true;
   scheduleMeta();
+  return startedId;
 }
 const completedTurns = new Set();
 
@@ -2227,6 +2285,7 @@ function noteTurnBegun(turnId) {
   const t = asString(turnId);
   if (!t || turnsBegun.has(t)) return;
   keepIn(turnsBegun, t, 200); turnBegunLast = t;
+  turnsBegunCount++; beginDueBy = 0;
 }
 function sayUserTurn(msgId, turnId) {
   const id = asString(msgId), t = asString(turnId);
@@ -2248,19 +2307,21 @@ let revertTellBy = 0;      // answered, its own `thread/reverted` still to come:
 async function takeRevertFrame(msg) {
   const requestId = asString(msg.requestId).slice(0, 80), before = asString(msg.beforeTurnId).slice(0, 80);
   if (!requestId) { log('rewind-thread without a request id — ignored'); return; }
-  const answer = (reply) => record('event_msg', { type: 'rewind_answer', request_id: requestId, before_turn_id: before, ...reply });
-  if (!before) return answer({ refused: 'no-target-id' });
-  if (!meta.threadId) return answer({ refused: 'stopped' });
-  if (revertOut) return answer({ refused: 'pending' });
-  const runs = () => !!meta.activeTurnId || turnStartsAsked > 0;
+  const say = (reply) => record('event_msg', { type: 'rewind_answer', request_id: requestId, before_turn_id: before, ...reply });
+  if (!before) return say({ refused: 'no-target-id' });
+  if (!meta.threadId) return say({ refused: 'stopped' });
+  if (revertOut) return say({ refused: 'pending' });
+  const held = () => (meta.activeTurnId ? 'turn-running' : turnStartsAsked > 0 || Date.now() < beginDueBy ? 'turn-due' : '');   // none runs yet, and one is about to: said as such
   let open = null;
-  const mine = revertOut = { promise: new Promise((r) => { open = r; }), sent: false, told: false };
+  const answer = (reply) => { mine.answered = true; say(reply); };
+  const mine = revertOut = { promise: new Promise((r) => { open = r; }), sent: false, told: false, answered: false, answer };
   try {
-    if (runs()) return answer({ refused: 'turn-running' });
+    let why = held();
+    if (why) return answer({ refused: why });
     let waiting = null;
     try { const listed = await listQueueAll({ timeoutMs: 10000 }); waiting = listed.complete ? listed.rows.length : null; } catch (e) { log(`rewind-thread: the queue could not be read (${e.message}) — nothing is taken back`); }
     if (waiting !== 0) return answer({ refused: waiting ? 'queued' : 'queue-unread' });
-    if (runs()) return answer({ refused: 'turn-running' });
+    if ((why = held())) return answer({ refused: why });
     record('event_msg', { type: 'rewind_out', request_id: requestId, before_turn_id: before, at: Date.now() });
     mine.sent = true;
     const last = turnBegunLast, at = Date.now();   // none runs now: what begins from here on (a goal's next turn) begins once the program has cut
@@ -2381,6 +2442,7 @@ function publishQueue(items, { force = false, fresh = false } = {}) {
   // `fresh` (lane queued-is-not-woke round 4): THIS listing is a real thread/queue/list read, made now — the hub may date it
   // after the turn start it saw; a re-statement of the cached list (the turn-start republish, a resync) is no such evidence
   emitTaskEvent('queue_changed', { items, turn_id: meta.activeTurnId || null, verbs: QUEUE_VERBS_SERVED, ...(fresh ? { fresh: true } : {}) });
+  for (const r of heldRows) if (r.msgId) emitTaskEvent('queued_input', { msg_id: r.msgId, turn_id: null });   // B-437e unit 3b: they wait too, for a take-back
 }
 
 /** RE-STATE THE QUEUE, EVEN IF IT HAS NOT CHANGED (`queue-resync`, 2026-09-09).
@@ -2988,7 +3050,7 @@ async function takeJumpFrame(msg, c, metHold = null) {
   // a frame held through a kill's restart goes BEHIND that kill's message
   const heldFor = (jumpRestartHold ? jumpRestartHold.entry : null) || metHold;
   while (jumpRestartHold) await jumpRestartHold.promise;   // a kill's new process first (one start, one child)
-  if (revertOut) await takeBackOver();   // B-437e unit 3a: as a person's message
+  if (revertOut) await peerHeldByTakeBack({ text: c.text, fromName: c.fromName, peerKind: c.peerKind });   // B-437e unit 3a: as a person's message
   jumpDeadCheck();   // r14198 F3: no process holds the conversation — refused by name (its words back)
   const level = String(msg.jump).slice(0, 12);
   const refuse = (reason) => emitTaskEvent('peer_message_result', { ok: false, mode: 'undelivered', reason, text: c.text, fromName: c.fromName, kind: c.peerKind });
@@ -3863,6 +3925,7 @@ async function handleInput(msg) {
     // the same submission (its own item/completed `userMessage`, or a steer we
     // run over it) must not write a second one.
     noteRecordedUserCid(msg.msgId);
+    if (revertOut && !(await heldByTakeBack(text, attachments, msg.msgId, msg.origin))) return;   // B-437e unit 3b: before anything is asked of it — «does a turn run» too, one may have begun by the time it is over
     // SLASH COMMANDS (P2, design-harness-plugins §1): codex's init carries no
     // command list, so the wrapper serves the ones it can actually honour —
     // /compact runs a REAL compaction (thread/compact/start, verified on
@@ -3898,7 +3961,6 @@ async function handleInput(msg) {
     // review/compact turns, rejects with ActiveTurnNotSteerable and the text
     // was lost. The user record above already renders the bubble; the
     // queued_input event renders a "queued" notice under it.
-    if (revertOut) await takeBackOver();   // B-437e unit 3a: first, then «does a turn run» — one may have begun by the time it is over
     if (meta.threadId && meta.activeTurnId) {
       const cid = msg.msgId || `queued-${process.pid}-${nextId++}`;
       // Register the identity BEFORE the RPC: the app-server answers the add
@@ -3935,6 +3997,7 @@ async function handleInput(msg) {
     return;
   }
   if (msg.type === 'interrupt') {
+    stopPressed();   // B-437e unit 3b: what waits for a take-back does not begin
     if (meta.threadId) {
       // STOP MEANS STOP — on every harness (owner decision 2026-09-07; the ACP
       // wrapper, whose queue is its own, always did this). The app-server
@@ -4058,7 +4121,7 @@ async function handleInput(msg) {
       // it must not lose the message: fall through to the queue/turn lane and
       // SAY SO in the result, so the delivery journal shows what happened.
       let steerFailed = null;
-      if (revertOut) await takeBackOver();   // B-437e unit 3a: as a person's message
+      if (revertOut) await peerHeldByTakeBack({ text, fromName, peerKind });   // B-437e unit 3a: as a person's message
       if (peerKind === 'notification' && meta.activeTurnId) {
         const notifCid = `notif-${process.pid}-${nextId++}`;
         const st = await steerInput(encodeUserInput(text, []), notifCid);
@@ -4295,11 +4358,18 @@ async function handleInput(msg) {
     const target = msg.target;
     if (!target || typeof target !== 'object') throw new Error('Missing review target');
     const delivery = msg.delivery || undefined;
-    const response = await starting(() => request('review/start', {
-      threadId: meta.threadId,
-      target,
-      delivery,
-    }, 120000));
+    // B-437e unit 3b: asked for at the page's own door, it is a command that is out as a typed /review is (nextTurnDue); a detached one runs in a thread of its own
+    // …unless one that still counts is out (its message has the turn to come); one that never ran is over, and is not taken for this one
+    const typed = commandOut.get('review'), door = delivery === 'detached' || (typed && !typed.counted && Date.now() < typed.until) ? null : { msgId: '', until: Date.now() + 600000 };
+    if (door) commandOut.set('review', door);
+    let response;
+    try {
+      response = await starting(() => request('review/start', {
+        threadId: meta.threadId,
+        target,
+        delivery,
+      }, 120000));
+    } catch (e) { if (door && commandOut.get('review') === door) commandOut.delete('review'); throw e; }
     emitTaskEvent('review_started', {
       review_thread_id: response?.reviewThreadId || meta.threadId,
       delivery: delivery || 'inline',
@@ -4319,7 +4389,13 @@ async function handleInput(msg) {
         meta.goal = msg.goal;
         meta.goalStatus = 'active';
         log('Goal set via thread/goal/set: ' + msg.goal.substring(0, 80));
-      } catch (e) { log('thread/goal/set failed: ' + e.message); meta.goal = msg.goal; }
+      } catch (e) {
+        log('thread/goal/set failed: ' + e.message);
+        if (e.stopped) {   // B-437e unit 3b: never sent — the one that stands is said again
+          if (meta.goal) record('event_msg', { type: 'goal_updated', goal: { objective: meta.goal, status: meta.goalStatus || null, timeUsedSeconds: Math.round((meta.goalElapsed || 0) / 1000) } }); else record('event_msg', { type: 'goal_cleared', threadId: meta.threadId });
+          record('event_msg', { type: 'task_failed', error: 'The goal was not changed: ' + e.message });
+        } else meta.goal = msg.goal;
+      }
     } else if (!msg.goal && meta.threadId) {
       try {
         await request('thread/goal/clear', { threadId: meta.threadId }, 30000);
@@ -4462,6 +4538,7 @@ function handleStdoutLine(line) {
     const pending = pendingRequests.get(msg.id);
     if (!pending) return;
     pendingRequests.delete(msg.id);
+    if (pending.method === 'thread/resume' && !msg.error) beginDue(RESUME_DUE_MS);   // B-437e unit 3b: a thread taken up again (a kill's new process too) begins what waits, or its goal, at once
     if (msg.error) pending.reject(Object.assign(new Error(msg.error.message || `JSON-RPC ${msg.id} failed`), { rpcCode: msg.error.code }));   // B-60a0 U4 (r14144 K1): the error's own code kept beside its words
     else { if (THREAD_ASKS.has(pending.method)) takeThreadAtReply(msg.result); pending.resolve(msg.result); }   // r14869: the thread taken at the reply's own line
     return;
@@ -4504,6 +4581,8 @@ function finalizeExit(code, signal) {
   meta.activeTurnId = null;
   meta.childExitCode = code ?? null;
   meta.childExitSignal = signal || null;   // which signal ended the app-server (null = it exited by itself)
+  if (revertOut && !revertOut.answered) revertOut.answer({ refused: !revertOut.sent ? 'stopped' : remoteMayRun ? 'unanswered' : 'ended' });   // B-437e unit 3b: the program ended with a take-back out — said in the last records, never left open
+  heldBack(true);
   scheduleMeta();
   if (writeTimer) clearTimeout(writeTimer);
   if (metaTimer) clearTimeout(metaTimer);

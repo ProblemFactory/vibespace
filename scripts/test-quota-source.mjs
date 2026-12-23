@@ -432,7 +432,7 @@ const cxSess = mkCodex('w-cx', 'cxs-1', (m, s) => {
   BACKEND_CAPS.fakeq = { ...BACKEND_CAPS.codex };
   const reads = [];
   harnesses.register({
-    id: 'fakeq', label: 'FakeQ', kind: 'chat', caps: BACKEND_CAPS.fakeq,
+    id: 'fakeq', label: 'FakeQ', kind: 'chat', caps: BACKEND_CAPS.fakeq, rewind: harnesses.get('codex').rewind,   // the row it copies names a rewind, so its road comes with it
     quota: { ...NULL_QUOTA, probe: 'rpc-rate-limits',
       readLive(s, ms, opts) { reads.push([s._webuiId, ms, !!(opts && opts.fresh)]); return Promise.resolve({ ok: true, key: s._accountId }); },
       settleLive() { } },

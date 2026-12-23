@@ -50,7 +50,8 @@ export function switchModel({ s = {}, want = false, rewind = null, fmt = (ms) =>
   // a harness with no in-place rewind has no files switch; the hub's start fact names one whose rewind has none (not-offered)
   const live = s.status === 'live' && !!s.webuiId, mode = s.webuiMode || s.mode || (live ? 'terminal' : null);
   const f = s.fileCheckpoints && typeof s.fileCheckpoints === 'object' ? s.fileCheckpoints : null;
-  if (!(rewind && rewind.conversation === true) || (mode && mode !== 'chat') || (f && f.why === 'not-offered')) return { offered: false, why: t('Only Claude chat conversations can rewind files.') };
+  // …and so has one that goes back by TURN: the files road names a message by the id its CLI knows (src/rewind-files.js: not-offered there)
+  if (!(rewind && rewind.conversation === true && rewind.granularity === 'message') || (mode && mode !== 'chat') || (f && f.why === 'not-offered')) return { offered: false, why: t('Only Claude chat conversations can rewind files.') };
   const remote = !!s.host;
   const cost = remote
     ? t('Claude keeps a copy of each file it is about to edit, in its own folder on the paired machine. The copies take disk space, about as much as the files edited, for as long as Claude keeps them. Turning it off stops new copies; copies already kept stay there.')

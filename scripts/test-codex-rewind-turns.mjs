@@ -5,6 +5,7 @@
 //   ③ …and live, from the wrapper's `user_turn`  ④ the merge: our copy takes over the turn the program's copy names, and what that copy says of it
 //   ⑤ our own take-back: struck, one notice, the answer      ⑥ a hub that starts again draws the same page, a message that waited too
 //   ⑦ a take-back somebody else made             ⑧ the file it goes on in, known with no walk
+//   ⑨ the press «Rewind to here»: what it says first, the one frame, every refusal by name (the page over it: test-codex-rewind-chrome)
 // THE BYTES ARE THE REAL PROGRAM's (scripts/fixtures/codex-taken-back-0.177.3.json, its `about`): the conversation 11 15 16, taken back
 // before 16, then 17 101. The output ring is laid here in the wrapper's own shapes. No CLI, no process, no vendor call.
 import fs from 'node:fs';
@@ -172,7 +173,7 @@ console.log('— ⑤ our own take-back, live');
   const back = live(mm, [answered]), meta = back.find((o) => o.op === 'meta' && o.subtype === 'rewind-answer'), struck = back.find((o) => o.subtype === 'rewound');
   ok(page(mm.messages) === '15 (15) ~16~ ~(16)~ [back 2/1]', 'answered: the question and all that followed are struck, one notice says how many', page(mm.messages));
   ok(!!meta && meta.data.requestId === 'vsr-1' && meta.data.taken === 2 && meta.data.already === false && meta.data.answer.result.path === `/srv/${A4}` && mm.rewindAskedOut() === null && mm.rewindAnswered('vsr-1'), 'the answer goes to whoever pressed, and no ask is out any more', meta);
-  ok(!!struck && struck.data.ids.length === 2 && struck.data.ids[0] === byNum(mm, 16).id, 'every page is told which messages went', struck);
+  ok(!!struck && struck.data.ids.length === 2 && struck.data.ids[0] === byNum(mm, 16).id && struck.data.requestId === 'vsr-1', 'every page is told which messages went, and by whose press', struck);
   live(mm, R4);
   ok(page(mm.messages) === '15 (15) ~16~ ~(16)~ [back 2/1] 17 (17) 101 (101)' && stamps(mm) === '15:15 16:16 17:17 101:101', 'what is sent afterwards stands below it', page(mm.messages));
   const again = live(mm, [event(later(R4.at(-1).timestamp, 9), 'rewind_answer', { request_id: 'vsr-1', before_turn_id: TURN[16], result: { path: null } })]);
@@ -242,7 +243,7 @@ console.log('— ⑦ a take-back somebody else made');
   const with3 = () => { const mm = managed([]); live(mm, R3); return mm; };
   const back = (fields) => { const mm = with3(), ops = live(mm, [event(DONE_AT, 'thread_reverted', { thread_id: ONE, ...fields })]); return { mm, ops }; };
   const one = back({ after_turn_id: TURN[15] }), all = back({ after_turn_id: null }), none = back({});
-  ok(page(one.mm.messages) === '15 (15) ~16~ ~(16)~ [back 2/1]' && !one.ops.some((o) => o.subtype === 'rewind-answer') && one.ops.some((o) => o.subtype === 'rewound'), 'struck from the first turn after the last one that stands, one notice; it answers nobody\'s press', page(one.mm.messages));
+  ok(page(one.mm.messages) === '15 (15) ~16~ ~(16)~ [back 2/1]' && !one.ops.some((o) => o.subtype === 'rewind-answer') && one.ops.some((o) => o.subtype === 'rewound' && !('requestId' in o.data)), 'struck from the first turn after the last one that stands, one notice; it answers nobody\'s press, and says so', page(one.mm.messages));
   ok(page(all.mm.messages) === '~15~ ~(15)~ ~16~ ~(16)~ [back 5/2]', 'no turn stands: every card of a turn is struck (the fifth: the notice of a field this release has no row for)', page(all.mm.messages));
   ok(page(none.mm.messages) === '15 (15) 16 (16) [back unread]', 'the program could not say which turns stand: nothing is struck, the notice says that it could not be read', page(none.mm.messages));
   const Whose = red(MANAGER, 'this._takeBack({ after, through', 'this._takeBack({ after: undefined, through', 'which').CodexMessageManager, w = managed([], Whose); live(w, [...R3, event(DONE_AT, 'thread_reverted', { thread_id: ONE, after_turn_id: TURN[15] })]);
@@ -288,6 +289,65 @@ console.log('— ⑧ the file it goes on in');
   ok(here === 'the new file, fed 1', 'the answer names it: known at once, with no walk, and the record goes on to the page', here);
   ok(far === 'the one before, fed 1', 'a paired machine\'s path is never taken for a file of this one', far);
   ok(deaf === 'the one before, fed 1', 'RED (the answer\'s path let go): until the next walk the conversation is read from the file before', deaf);
+}
+
+console.log('— ⑨ the press: «Rewind to here»');
+{
+  const DOOR = 'src/server/rewind-requests.js', { requestRewind, rewindOffOf } = require(path.join(REPO, DOOR)), P = require(path.join(REPO, 'src/rewind-cut.js')).REWIND_REQUEST_PREFIX;
+  const kind = (historyMode) => ({ timestamp: R3[0].timestamp, type: 'wrapper_meta', payload: { threadId: ONE, ...(historyMode === undefined ? {} : { historyMode }) } });
+  /** a conversation as the hub holds it, its wrapper's input kept */
+  const sitting = (recs, MM = CodexMessageManager) => { const mm = managed([], MM), wrote = []; live(mm, recs); return { mm, wrote, s: { mode: 'chat', backend: 'codex', pty: { write: (l) => wrote.push(l) }, _normalizer: mm, _isStreaming: false } }; };
+  const press = (at, n, { seen = 16, door = requestRewind, over = {}, ...more } = {}) => door({ session: Object.assign(at.s, over), msgId: byNum(at.mm, n).id, lastSeenUuid: byNum(at.mm, seen).id, by: { kind: 'human' }, reqId: 'rw-u3b-1', ...more });
+  const a = sitting([kind('paginated'), ...R3]), dry = press(a, 16, { dryRun: true });
+  ok(dry.ok && dry.taken === 2 && dry.turns === 1 && dry.files === false && a.wrote.length === 0, 'asked first what would go: two messages, one turn, no file; nothing is written', dry);
+  const out = press(a, 16, { expectTaken: 2 }), id = P + 'rw-u3b-1';
+  ok(out.ok && out.requestId === id && a.wrote.length === 1 && a.wrote[0] === JSON.stringify({ type: 'rewind-thread', requestId: id, beforeTurnId: TURN[16] }) + '\n', 'the press: one frame to the wrapper, naming the turn the message began, under the page\'s own id', a.wrote);
+  ok(press(a, 15).reason === 'pending' && a.wrote.length === 1, 'one at a time: a second press waits for the answer');
+  live(a.mm, [event(ASKED_AT, 'rewind_out', { request_id: id, before_turn_id: TURN[16], at: Date.parse(ASKED_AT) }), event(DONE_AT, 'rewind_answer', { request_id: id, before_turn_id: TURN[16], result: { path: null } })]);
+  const next = press(a, 15, { seen: 15, dryRun: true });
+  ok(page(a.mm.messages) === '15 (15) ~16~ ~(16)~ [back 2/1]' && next.ok && next.taken === 3 && next.turns === 1, 'answered: the next press is free, and counts only what still stands', [page(a.mm.messages), next]);
+  const b = sitting([kind('paginated'), ...R3]), refusals = [['a page that has not shown the newest message', { seen: 15 }, 'page-behind'], ['a running turn', { over: { _isStreaming: true } }, 'turn-running'], ['no process', { over: { _isStreaming: false, pty: null } }, 'stopped']];
+  const got = refusals.map(([, o]) => press(b, 16, o).reason);
+  b.s.pty = { write: (l) => b.wrote.push(l) }; b.mm._queue = [{ id: 'q', msgId: 'm-9' }]; got.push(press(b, 16).reason);
+  ok(got.join() === [...refusals.map(([, , w]) => w), 'queued'].join() && b.wrote.length === 0, 'refused by name, nothing written: a page behind, a running turn, no process, a message that waits', got);
+  const c = sitting([kind('paginated'), ...ringOf(A3, { userTurn: false }), event(later(R3.at(-1).timestamp, 5), 'user_turn', { msg_id: 'm-16', turn_id: TURN[16], began: false })]);
+  ok(press(c, 16).reason === 'not-a-point' && press(c, 15).reason === 'no-target-id' && c.wrote.length === 0, 'a message that joined a running turn, and one whose turn is not known: no place to go back to', [press(c, 16), press(c, 15)]);
+  // a turn a goal began goes too, though no message shows it
+  const goalTurn = [event(later(R3.at(-1).timestamp, 50), 'task_started', { turn_id: TURN[17] }), event(later(R3.at(-1).timestamp, 60), 'task_complete', { turn_id: TURN[17] })];
+  const turnsWith = (MM) => press(sitting([kind('paginated'), ...R3, ...goalTurn], MM), 16, { dryRun: true }).turns;
+  const Blind = red(MANAGER, 'filter(([t, row]) => !row.gone && goes(t))', 'filter(([t, row]) => !row.gone && row.opened && goes(t))', 'goal-turn').CodexMessageManager;
+  ok(turnsWith() === 2 && turnsWith(Blind) === 1, 'a turn no message began is counted in what the person is told (RED: counted by messages alone, one is left out)', [turnsWith(), turnsWith(Blind)]);
+  // VibeSpace's own reminder began a turn after the answer (the person set it so): it goes with that answer, and is no turn the person would count
+  const at17 = (n) => later(R3.at(-1).timestamp, n), NUDGE = '<vibespace-reminder>VibeSpace bookkeeping before you stop: say what you did</vibespace-reminder>';
+  const own = [event(at17(50), 'task_started', { turn_id: TURN[17] }), event(at17(51), 'reminder_turn', { turn_id: TURN[17] })], over = event(at17(60), 'task_complete', { turn_id: TURN[17] });
+  const into = [bubble(at17(52), 'VS-U88 one thing more', 'm-88'), event(at17(53), 'user_turn', { msg_id: 'm-88', turn_id: TURN[17], began: false })];
+  const inFile = recsOf(A3).map((r) => { if (!said(r) || numOf(said(r)) !== '16') return r; const g = JSON.parse(JSON.stringify(r)); g.payload.content[0].text = NUDGE; return g; });   // a rebuild reads it from the program's file, as a message nobody sent
+  const Counted = red(MANAGER, '.filter(counts).length };', '.length };', 'reminder-counted').CodexMessageManager, counts = (MM) => [sitting([kind('paginated'), ...R3, ...own, over], MM).mm.takenFrom(TURN[16]), sitting([kind('paginated'), ...R3, ...own, ...into, over], MM).mm.takenFrom(TURN[16]), managed(inFile, MM).takenFrom(TURN[15])].map((x) => x.turns).join();
+  ok(counts() === '1,2,1' && counts(Counted) === '2,2,2', 'a turn VibeSpace\'s own reminder began counts with the answer it follows, live and read from the file; one the person put a message into counts (RED: every turn counted, the confirm says one more than the person sees)', [counts(), counts(Counted)]);
+  const drawn = managed(inFile).messages.find((m) => m.role === 'user' && (m.content || []).some((c) => (c.text || '').includes(NUDGE)));
+  ok(!!drawn && !isPersonPrompt(drawn) && drawn.startsTurn === false, '…and the reminder itself, drawn from the file, is no message of the person\'s: no place to go back to, not among the messages taken back', drawn);
+  const lost = red(MANAGER, "if (type === 'reminder_turn') { if (event.turn_id) this._turnRow(String(event.turn_id)).reminder = true; return; }", "if (type === 'reminder_turn') return;", 'record-unread').CodexMessageManager;
+  ok(counts(lost) === '2,2,1', 'RED (the wrapper\'s record of it not read): live, where it draws no card, it is counted', counts(lost));
+  // what is said first is what goes: a card's own turn decides, so a message that is in no turn yet is not counted
+  const d = sitting([kind('paginated'), ...R3, bubble(later(R3.at(-1).timestamp, 9), 'VS-U78 on its way', 'm-78')]), byPlace = red(DOOR, 'takenFrom: session._normalizer.takenFrom ? (turnId) => session._normalizer.takenFrom(turnId) : null, ', '', 'by-place').requestRewind;
+  const says = [press(d, 16, { seen: 78, dryRun: true }).taken, press(d, 16, { seen: 78, dryRun: true, door: byPlace }).taken];
+  ok(says.join() === '2,3', 'the number said before the press is the number of cards struck after it (RED: counted from the message on, one more is named than goes)', says);
+  // can THIS conversation be taken back at all
+  const off = (recs) => rewindOffOf(sitting(recs).s), older = sitting([kind('legacy'), ...R3]), unasked = red(DOOR, "  if (off !== null) return no(off || 'kind-unsaid');\n", '', 'off-unasked').requestRewind;
+  ok(off([kind('paginated')]) === null && off([kind('legacy')]) === 'older-kind' && off([kind('unsaid')]) === null && off([kind()]) === 'older-program', 'not one of the older kind; a wrapper that never says the kind is one from before; a program that names none answers the press itself', [off([kind('legacy')]), off([kind('unsaid')]), off([kind()])]);
+  ok(press(older, 16).reason === 'older-kind' && older.wrote.length === 0 && press(older, 16, { door: unasked }).ok === true, 'one of the older kind is refused before anything is written (RED: unasked, the frame goes out)', older.wrote);
+  // the wrapper's output is a ring: its first record may have left it, and an older wrapper would take the ask and never answer
+  const unread = sitting(R3), guess = red(DOOR, "if (off !== null) return no(off || 'kind-unsaid');", 'if (off) return no(off);', 'guessed').requestRewind;
+  ok(rewindOffOf(unread.s) === undefined && press(unread, 16).reason === 'kind-unsaid' && unread.wrote.length === 0 && press(unread, 16, { door: guess }).ok === true, 'a conversation whose kind was not read: said so, nothing written (RED: taken for «it can», the frame goes out)', unread.wrote);
+  const end = (word) => ({ ...R3.at(-1), payload: { ...R3.at(-1).payload, webui_history_mode: word } }), saidAtEnd = (word) => [...R3.slice(0, -1), end(word)];
+  const byEnd = sitting(saidAtEnd('paginated')), rebuilt = managed(S.mergeCodexRecords(recsOf(A3), saidAtEnd('paginated')));
+  ok(R3.at(-1).payload.type === 'task_complete' && rewindOffOf(byEnd.s) === null && press(byEnd, 16).ok === true && off(saidAtEnd('legacy')) === 'older-kind' && rebuilt.rewindOff() === null, 'each turn\'s end says it again, live and in a rebuild beside the program\'s own files', [rewindOffOf(byEnd.s), rebuilt.rewindOff()]);
+  // the normalizer keeps its newest thousand turns; the cards of an older one still say theirs
+  const many = sitting([kind('paginated'), ...R3]), ByMap = red(MANAGER, '[...new Set([...turns.map(([t]) => t), ...cards.map((m) => this._turnOf(m))])].filter(counts).length', 'turns.length', 'by-map-alone').CodexMessageManager, few = sitting([kind('paginated'), ...R3], ByMap);
+  for (const x of [many, few]) x.mm._turns.delete(TURN[16]);
+  ok(many.mm.takenFrom(TURN[15]).turns === 2 && few.mm.takenFrom(TURN[15]).turns === 1, 'a turn known from its cards alone is counted (RED: by the kept turns alone, one is left out)', [many.mm.takenFrom(TURN[15]), few.mm.takenFrom(TURN[15])]);
+  const mm = managed([]), told = live(mm, [kind(), kind(), kind('paginated')]).filter((o) => o.subtype === 'rewind-off').map((o) => o.data.reason);
+  ok(JSON.stringify(told) === '["older-program",null]', 'an open page is told when that changes, once each', told);
 }
 
 report();

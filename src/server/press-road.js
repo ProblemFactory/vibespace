@@ -20,7 +20,7 @@
  * (src/server/usage-pool-engine.js maybeStopOnFallback: a lost one is journalled here and said by the engine, in its own words). `install` is server.js's; without it (a suite's stand-in) a
  * line is written bare, as before.
  */
-const { sendPress, dropPress, takeBack, ending, unreachable } = require('./input-road.js');
+const { sendPress, dropPress, takeBack, ending, unreachable, closedNow, watchStdin } = require('./input-road.js');
 const { wrapperCaps } = require('./wrapper-files.js');
 
 const STOP_UNDELIVERED = 'Stop did not reach the agent: nothing was stopped. Press Stop again.';
@@ -176,4 +176,17 @@ function pressWish(session, sessionId, kind, line, { picked = false } = {}) {
   }, lost: () => { if (wish) console.log(`[${sessionId}] a pick (${wish.code}) was not sent: the conversation ended`); } });
 }
 
-module.exports = { install, pressStop, dropStop, pressMode, pressWish, takesWish, notSaved, STOP_UNDELIVERED, MODE_UNDELIVERED, WISHES };
+/**
+ * A REWIND (row B-437e; src/server/rewind-requests.js writes its line). It goes now or not at all, and ONCE: read twice it would cut twice. So it waits for no
+ * bridge: `rewindClosed` is asked before its plan is drawn, for the confirm and for the press, and `rewindWritten` looks after the bridge that took the
+ * line: one that says nothing within the detector's seconds is healed for what comes next, the line is not written again, and the page's own
+ * minute says that no answer came.
+ */
+const rewindClosed = (session) => (deps ? closedNow(session, deps.road) : null);
+function rewindWritten(session) {
+  if (!deps) return;
+  const { activeSessions, reattachLocalPty, ptyQuietSince } = deps.road, sessionId = [...activeSessions].find(([, s]) => s === session)?.[0];
+  if (sessionId) watchStdin({ activeSessions, sessionId, session, ptyQuietSince, heal: (why) => reattachLocalPty(sessionId, session, why) });
+}
+
+module.exports = { install, pressStop, dropStop, pressMode, pressWish, takesWish, rewindClosed, rewindWritten, notSaved, STOP_UNDELIVERED, MODE_UNDELIVERED, WISHES };

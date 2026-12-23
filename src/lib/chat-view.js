@@ -35,7 +35,7 @@ import { valueWord } from './value-words.js'; // lane ui-language: the message d
 import { SignInCard } from './signin-card.js'; // lane door-signin-card: the humane sign-in card (chat / tour / Manage agents)
 import { waitingTurnOf, signinWallOf } from '../signin-model.js'; // PURE (lane door-signin-fixes): the turn waiting at the wall; which wall a death gets
 import { isAgentMemoryPath, effortDisplay, getBackendMeta, backendFeatureCaps, noteMemoryPaths, initHealthIssues, initFrameOf, notificationDeliveryFor, billingRow, viewIdFor, legacyIdFor, BACKEND_META } from './agent-meta.js';
-import { rewindPointOf, rewindPlanOf, rewindAnswerOf, REWIND_LIFE_MS, POINT_FIELDS, REWIND_REQUEST_PREFIX, textOf } from '../rewind-door.js'; // PURE (B-437e): the rewind door's static half + its plan (the confirm's count)
+import { rewindPointOf, newestSeenOf, rewindPlanOf, rewindAnswerOf, REWIND_LIFE_MS, POINT_FIELDS, REWIND_REQUEST_PREFIX, textOf } from '../rewind-door.js'; // PURE (B-437e): the rewind door's static half + its plan (the confirm's count)
 import { registerCommand, registerKeybinding, runCommand, hasCommand } from './contributions.js';
 // The verb list a wrapper that publishes a queue WITHOUT naming verbs serves —
 // the SAME array the server maps a verb-less sidecar onto (src/server/
@@ -409,7 +409,9 @@ const REKEY_PAGE = [
   ['_keptLines', 'stable', 'a rewind press → the lines it kept'],
   ['_keptSaid', 'stable', 'a rewind press → its words said'],
   ['_leftBehindSaid', 'stable', 'a time → the left-behind words said'],
-  ['_rewindBound', 'stable', 'a rewind request\'s id → its bound'],
+  ['_rewindBound', 'moved', 'a rewind request\'s id → what this page keeps of its press, the message it goes back to among it: that id moves', (v, from, to) => { for (const [k, b] of v._rewindBound || []) if (b && b.msgId === from) { b.msgId = to; v._keepRewind?.(k, b); } }],
+  ['_rewindLate', 'moved', 'a press that ended in no yes, waited for in case its cut comes after all: the id of its message moves', (v, from, to) => { if (v._rewindLate && v._rewindLate.msgId === from) v._rewindLate.msgId = to; }],
+  ['_shownTo', 'moved', 'the newest card this page has shown (_noteShown), by its id: it moves', (v, from, to) => { if (v._shownTo === from) v._shownTo = to; }],
   ['_putBackBusy', 'stable', 'a put-back press in flight'],
   ['_openedDetachedReviews', 'cannot', 'a review thread\'s id'],
   ['_publishedPagesByPath', 'cannot', 'a published page by its path'],
@@ -1579,6 +1581,7 @@ class ChatView {
       } else if (msg.type === 'exited' && msg.sessionId === sessionId) {
         this._hideTyping();
         try { sessionStorage.removeItem('vs-rewind:' + sessionId); } catch { } // B-437e: the process that held the tab's waiting presses ended
+        if (!(msg.mayRun && typeof msg.mayRun === 'object')) this._rewindEnded();   // «may still run» is no end
         this._resumeLoadingEnded();   // r12897 B3: a resume's loading line never counts on over an ended conversation
         this._signinLive = false; // the wall's CLI is gone: a re-send resumes at once
         this._mayRunEnd = false;   // B-f3d9 U2's follow (主开发 r10403 (6)): each exited frame says its own end — only its may-run branch below says none
@@ -1837,6 +1840,7 @@ class ChatView {
     this._loadingHistory = true;
     for (const msg of messages) this._onCreateMessage(msg);
     this._loadingHistory = false;
+    this._settleStruck?.();
 
     // Apply metadata (chatStatus, taskState, pendingPermissions)
     if (meta) {
@@ -2433,6 +2437,7 @@ class ChatView {
   // showed "default" while the session verifiably ran Concise; 2.368.4).
   _applyLiveMeta(meta) {
     if (!meta) return;
+    if ('rewindOff' in meta) this._rewindOff = meta.rewindOff || null;   // B-437e unit 3: why THIS conversation cannot be rewound though its harness can (null: it can)
     if ('fileCheckpoints' in meta) this._fileCheckpoints = meta.fileCheckpoints === true;   // B-437e U3: the conversation's own files fact (U1 sets it) — the files confirm is asked only then
     // THE OP-SEQ ADVERT (perf lane chunk D), carries-the-key guarded like every
     // fact here: a server that stamps its ops says the last seq this socket is
@@ -2556,8 +2561,8 @@ class ChatView {
     const model = confirmModel(facts, { machine: facts.machine || null });
     if (model.kind !== 'files') return false;
     const n = Math.max(1, Number(said.turns) || 1);
-    const body = n === 1 ? t('This message and everything after it are taken back — 1 turn. The agent will no longer remember it.')
-      : t('This message and everything after it are taken back — {n} turns. The agent will no longer remember them.', { n });
+    const body = n === 1 ? t('This message and everything after it are taken back — 1 turn. This cannot be undone, and the agent will no longer remember it.')
+      : t('This message and everything after it are taken back — {n} turns. This cannot be undone, and the agent will no longer remember them.', { n });
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     const box = el('div', 'rewind-files'), name = 'rwf-choice-' + Math.random().toString(36).slice(2, 8);
     const pick = el('div', 'rewind-files-choices');
@@ -2599,13 +2604,13 @@ class ChatView {
     const unbind = () => { this._rewindBound?.delete(ourId); this._keepRewind(ourId, null); };
     if (withConversation) {
       if (!this._rewindBound) this._rewindBound = new Map();
-      const entry = { text: (now.ok ? now : plan).prefillText || '', granularity: row && row.granularity, at: openClock() };
+      const entry = { msgId: msg.id, text: (now.ok ? now : plan).prefillText || '', granularity: row && row.granularity, at: openClock() };
       this._rewindBound.set(ourId, entry);
       this._keepRewind(ourId, { msgId: msg.id, granularity: entry.granularity });   // the tab keeps its ids: a page reloaded before the answer binds it
       this._rewindLive = ourId;
     }
     this.ws.request(
-      { type: 'rewind-files', sessionId: this.sessionId, msgId: msg.id, reqId, choice, drawn: drawnOf(facts), lastSeenUuid: now.ok ? now.lastSeenUuid : plan.lastSeenUuid, expectTaken: said.taken },
+      { type: 'rewind-files', sessionId: this.sessionId, msgId: msg.id, reqId, choice, drawn: drawnOf(facts), ...this._shownNow(row), expectTaken: said.taken },
       (m) => {
         if (!m || m.type !== 'rewind-files-result' || m.sessionId !== this.sessionId || m.reqId !== reqId) return false;
         if (!m.ok) {
@@ -2624,8 +2629,7 @@ class ChatView {
         clearTimeout(this._rewindAnswerTimer);   // the conversation step was ASKED: tier one's minute, from now
         this._rewindAnswerTimer = setTimeout(() => {
           if (this._disposed || this._rewindLive !== ourId) return;
-          settle();
-          showToast(t('The rewind did not answer within a minute — nothing has been taken back yet. Messages can be sent again; a new rewind waits until this one answers.'), { type: 'error' });
+          settle(); this._sayMinuteOver(ourId);
         }, REWIND_LIFE_MS);
         return true;
       },
@@ -2741,10 +2745,16 @@ class ChatView {
     const row = backendFeatureCaps(backend).checkpoints;
     if (this._readOnly) { this._sayRewindRefusal('stopped', 'resume'); return; }   // resumable: «Resume … first»
     if (!rewindPointOf(row, msg)) { showToast(t('This message cannot be rewound to.'), { type: 'error' }); return; }
+    if (this._rewindOff) { this._sayRewindRefusal(this._rewindOff, 'cannot'); return; }   // the harness can, this one conversation cannot
     if (this._rewindInFlight) { this._sayRewindRefusal('pending', 'busy'); return; }  // one at a time (the server says it too)
     if (this._chatInput?.isStreaming) { showToast(t('Stop the current answer first, then rewind.'), { type: 'error' }); return; } // the composer holds the live turn fact
-    const plan = rewindPlanOf(row, this._messages, msg.id, { live: true });   // the page's own: its newest seen uuid
-    if (!plan.ok) { this._sayRewindRefusal(plan.reason, plan.cls); return; }
+    const plan = rewindPlanOf(row, this._messages, msg.id, { live: true });   // the page's own
+    if (!plan.ok) {   // a card this window does not hold was drawn from the conversation's file: after a jump, or above all that the hub holds
+      if (plan.reason === 'target-not-found' && this._awayFromEnd()) this._sayOlderPart();
+      else if (plan.reason === 'target-not-found') showToast(t('This message is too far back in the conversation to be rewound to.'), { type: 'error' });
+      else this._sayRewindRefusal(plan.reason, plan.cls);
+      return;
+    }
     // a frame written while the socket is down would be sent on the reconnect — minutes later on a phone: never queued
     if (!this.ws.connected) { showToast(t('Not connected — nothing was sent. Try again when the connection is back.'), { type: 'error' }); return; }
     // WHAT IS SAID BEFORE THE PRESS COMES FROM THE SERVER'S PLAN (a dry run: the turns that go, the row's files fact)
@@ -2753,7 +2763,7 @@ class ChatView {
     const free = () => { this._rewindInFlight = false; };
     const files = this._fileCheckpoints === true ? this._askRewindFiles(msg) : null;   // B-437e U3: the files dry run beside it — ONLY where the conversation's files fact is on
     this._rewindCancel = this.ws.request(
-      { type: 'rewind', sessionId: this.sessionId, msgId: msg.id, reqId: dryId, lastSeenUuid: plan.lastSeenUuid, dryRun: true },
+      { type: 'rewind', sessionId: this.sessionId, msgId: msg.id, reqId: dryId, ...this._shownNow(row), dryRun: true },
       (m) => {
         if (!m || m.type !== 'rewind-result' || m.sessionId !== this.sessionId || m.reqId !== dryId) return false;
         if (!m.ok) { free(); this._sayRewindRefusal(m.reason, m.cls); return true; }
@@ -2767,15 +2777,40 @@ class ChatView {
     );
   }
 
+  /** THE PANE HOLDS A WINDOW of the conversation: does it end before the conversation does (scrolled far up, or a jump)? */
+  _awayFromEnd() { return !!this._teleported || this._windowEnd < this._total; }
+  /** HOW FAR THIS PAGE HAS SHOWN THE CONVERSATION, which a press names so that nothing unread is cut: the newest of the person's messages in the
+   *  window, and from an older part also the card that stood last while the window still ended there. Noted before it lets its end go
+   *  (_trimEdge, the two jumps): a page that has shown the end is not behind because it was scrolled. A card, not a message of theirs: the last
+   *  turn may be longer than the window. A person's message that comes meanwhile is not drawn, and takes the note away (_onCreateMessage) */
+  _noteShown() { if (!this._awayFromEnd() && !this._holed()) this._shownTo = this._messages?.at(-1)?.id || null; }
+  /** …BUT A PAGE WITH A HOLE IN IT HAS SHOWN NO END: what came while it was out of touch is still on its way (`_missed.out`), or did not come, or did not
+   *  fit below what stands here (_reattachCatchUp), or a card could not be drawn (`_seqPoisoned`). A card that came live since stands below the hole and
+   *  would pass for the end. Such a page names no message, so its press is refused; where nothing more is on its way, that refusal draws the window anew */
+  _holed() { return !!(this._missed || this._seqPoisoned); }
+  /** no hole: what was missed is drawn, or the window is drawn anew from the hub's list (every road that empties it). ONLY THESE TWO take the mark away. The
+   *  row that offered to fetch the missed ones goes too */
+  _noHole() { this._missed = this._catchUp = null; this._behindSaid = false; if (this._historyStatusAbout === 'missed') this._hideHistoryStatus(); }
+  /** the hole is filled by drawing the window anew: at once where the reader follows the end, else when they come back to it (_setPinned). With no
+   *  connection it waits for the next attach, which reads the mark */
+  _fillHole(why) { if (this._readOnly) this.jumpToBottom({ user: false }); else if (this._disconnected) this._seqPoisoned = true; else this._reorderStale(why); }
+  _shownNow(row) {
+    if (this._holed()) return { lastSeenUuid: null };
+    this._noteShown();
+    return { lastSeenUuid: row ? newestSeenOf(row, this._messages) : null, ...(this._awayFromEnd() && this._shownTo ? { shownTo: this._shownTo } : {}) };
+  }
+  _sayOlderPart() { showToast(t('This is an older part of the conversation. Go to the end of the conversation first, then come back to this message and rewind.'), { type: 'error' }); }
+
   /** The confirm, worded from the SERVER's plan `said` ({turns, files}), then the press itself. */
   _confirmRewind(msg, plan, said, files = null) {
+    this._behindSaid = false;   // the hub took this page for one that has shown the end
     if (files && this._confirmRewindFiles(msg, plan, said, files)) return;   // B-437e U3: the files confirm when the server drew a files choice
     const n = Math.max(1, Number(said.turns) || 1);
     const body = said.files !== true                       // the caveat is left out only when the plan SAYS files roll back
-      ? (n === 1 ? t('This message and everything after it are taken back — 1 turn. The agent will no longer remember it. Files on disk are not rolled back: whatever the agent changed stays as it is now.')
-        : t('This message and everything after it are taken back — {n} turns. The agent will no longer remember them. Files on disk are not rolled back: whatever the agent changed stays as it is now.', { n }))
-      : (n === 1 ? t('This message and everything after it are taken back — 1 turn. The agent will no longer remember it.')
-        : t('This message and everything after it are taken back — {n} turns. The agent will no longer remember them.', { n }));
+      ? (n === 1 ? t('This message and everything after it are taken back — 1 turn. This cannot be undone, and the agent will no longer remember it. Files on disk are not rolled back: whatever the agent changed stays as it is now.')
+        : t('This message and everything after it are taken back — {n} turns. This cannot be undone, and the agent will no longer remember them. Files on disk are not rolled back: whatever the agent changed stays as it is now.', { n }))
+      : (n === 1 ? t('This message and everything after it are taken back — 1 turn. This cannot be undone, and the agent will no longer remember it.')
+        : t('This message and everything after it are taken back — {n} turns. This cannot be undone, and the agent will no longer remember them.', { n }));
     // B-437e U1: the hub judged this message older than the start that turned file checkpoints on — the confirm says so, by its time
     const beforeSwitch = files && files.said === 'before-switch' ? beforeSwitchConfirmWords(files.from) : files && files.said === 'before-chain' ? beforeChainConfirmWords(files.from) : null;   // U1b: the span the door judged, by name
     showConfirmDialog({ title: t('Rewind to before this message?'), message: beforeSwitch ? body + ' ' + beforeSwitch : body, confirmText: t('Rewind'), danger: true }).then((yes) => {
@@ -2793,15 +2828,15 @@ class ChatView {
       // the hub's mark and the stated expires_at read): none by then is SAID, and an answer after it still binds
       const bind = (id) => {
         if (!this._rewindBound) this._rewindBound = new Map();
-        const entry = { text: (now.ok ? now : plan).prefillText || '', granularity: row && row.granularity, at: openClock() };   // B-c87d: the press's own moment
+        const entry = { msgId: msg.id, text: (now.ok ? now : plan).prefillText || '', granularity: row && row.granularity, at: openClock() };   // B-c87d: the press's own moment
+        this._rewindLate = null;   // a new press: the one before is over for this box
         this._rewindBound.set(id, entry);
         this._keepRewind(id, { msgId: msg.id, granularity: entry.granularity });   // the tab keeps its ids: a page reloaded before the answer binds it
         this._rewindLive = id;
         clearTimeout(this._rewindAnswerTimer);
         this._rewindAnswerTimer = setTimeout(() => {
           if (this._disposed || this._rewindLive !== id) return;
-          settle();
-          showToast(t('The rewind did not answer within a minute — nothing has been taken back yet. Messages can be sent again; a new rewind waits until this one answers.'), { type: 'error' });
+          settle(); this._sayMinuteOver(id);
         }, REWIND_LIFE_MS);
       };
       const ourId = REWIND_REQUEST_PREFIX + reqId;
@@ -2809,8 +2844,8 @@ class ChatView {
       // ONE request through ws.request: it unhooks itself when the view is gone; its own 15 s wait only unhooks IT (the
       // binding above stays for the answer; the watchdog says what is said)
       const cancel = this._rewindCancel = this.ws.request(
-        // the page names the newest message IT shows (lastSeenUuid): the server refuses a conversation that moved past it
-        { type: 'rewind', sessionId: this.sessionId, msgId: msg.id, reqId, lastSeenUuid: now.ok ? now.lastSeenUuid : plan.lastSeenUuid, expectTaken: said.taken },
+        // the page names what IT has shown (_shownNow): the server refuses a conversation that moved past it
+        { type: 'rewind', sessionId: this.sessionId, msgId: msg.id, reqId, ...this._shownNow(row), expectTaken: said.taken },
         (m) => {
           if (!m || m.type !== 'rewind-result' || m.sessionId !== this.sessionId || m.reqId !== reqId) return false;
           if (!m.ok) { this._rewindBound.delete(ourId); this._keepRewind(ourId, null); settle(); this._sayRewindRefusal(m.reason, m.cls); return true; }
@@ -2830,21 +2865,22 @@ class ChatView {
     this._rewindBound?.delete(d.requestId);
     // B-c87d (r364): the restored words take the keys only if the person did nothing elsewhere since the press — a press bound from
     // before a reload is judged from this page's start
-    const focusBack = () => lateFocus(this._chatInput, { win: this.winInfo, since: Number.isFinite(bound.at) ? bound.at : PAGE_START });
+    const focusBack = () => this._focusAfterRewind(bound);
     this._keepRewind(d.requestId, null);
     if (this._rewindLive === d.requestId) { this._rewindLive = null; this._rewindInFlight = false; clearTimeout(this._rewindAnswerTimer); }
     const a = rewindAnswerOf(bound.granularity, d.answer); // the CLI's reply as it came, read by the row's granularity
-    if (!a.ok) { this._sayRewindRefusal(a.reason, a.cls, a.text, a.retry); return; }
+    if (!a.ok) {
+      if (bound.granularity === 'turn' && (a.reason === 'unanswered' || a.reason === 'cli-error')) this._rewindLate = { ...bound, until: Date.now() + 5 * REWIND_LIFE_MS };   // it may have gone, or go yet
+      this._sayRewindRefusal(a.reason, a.cls, a.text, a.retry); return;
+    }
+    this._rewindLate = null; this._releaseStruck?.(bound.msgId);   // an older press of this tab on the same message is over with it
     const put = this._chatInput?.putBack?.(a.prefillText || bound.text) || 'none';   // no words from the CLI: the message's own
     const n = Number(d.taken) || 0;
     // whole sentences, one key each (zh / ja join sentences without a space — a concatenation put one between them).
     // 0 = an echo the hub does not hold: the transcript row draws the cut at the hub's next history REBUILD (the first attach
     // after a hub restart or a resume, or opening it stopped — a page reload of a live conversation re-reads nothing) — said so
     if (!n && d.already) {   // the cut was drawn already (a rebuild read the CLI's row first): a plain success
-      showToast(put === 'restored' ? t('Rewound to before your message. Your words are back in the box.')
-        : put === 'kept' ? t('Rewound to before your message. The box already had text, so your earlier words were not put back.')
-          : t('Rewound to before your message.'));
-      if (put === 'restored') focusBack();
+      this._sayRewound(put, bound);
       return;
     }
     if (!n) {
@@ -2860,6 +2896,74 @@ class ChatView {
         ? (n === 1 ? t('Rewound — 1 message taken back. The box already had text, so your earlier words were not put back.') : t('Rewound — {n} messages taken back. The box already had text, so your earlier words were not put back.', { n }))
         : (n === 1 ? t('Rewound — 1 message taken back.') : t('Rewound — {n} messages taken back.', { n })));
     if (put === 'restored') focusBack();
+  }
+
+  /** A MINUTE AND NO ANSWER. Where the view was built again meanwhile and begins below the pressed message, or this page is out of touch, nothing here
+   *  says whether it was struck */
+  _sayMinuteOver(id) {
+    const its = this._rewindBound?.get(id)?.msgId;
+    if (this._disconnected || this._holed() || (its && !this._messages.some((m) => m && m.id === its))) { this._sayRewindRefusal('unanswered', 'failed'); return; }
+    showToast(t('The rewind did not answer within a minute — nothing has been taken back yet. Messages can be sent again; a new rewind waits until this one answers.'), { type: 'error' });
+  }
+
+  /** THE CONVERSATION ENDED WITH THIS TAB'S PRESS STILL OUT (B-437e unit 3b): no answer comes any more — said now, not after the minute, and
+   *  never as «nothing was taken back»: whether it was is in the conversation's own files, which a resume reads */
+  _rewindEnded() {
+    if (!this._rewindLive) return;
+    this._rewindBound?.delete(this._rewindLive);
+    this._rewindLive = null; this._rewindInFlight = false; clearTimeout(this._rewindAnswerTimer);
+    this._sayRewindRefusal('ended', 'failed');
+  }
+
+  _focusAfterRewind(bound) { lateFocus(this._chatInput, { win: this.winInfo, since: Number.isFinite(bound.at) ? bound.at : PAGE_START }); }
+  /** Rewound, said with no number, and where the words are */
+  _sayRewound(put, bound) {
+    showToast(put === 'restored' ? t('Rewound to before your message. Your words are back in the box.')
+      : put === 'kept' ? t('Rewound to before your message. The box already had text, so your earlier words were not put back.')
+        : t('Rewound to before your message.'));
+    if (put === 'restored') this._focusAfterRewind(bound);
+  }
+  /** THIS tab's press ended in an error, or in no answer, and its message is struck now all the same (B-437e unit 3b: Codex cuts first, and
+   *  may fail after it, or do it late): that is said, and the words come back as they do at a yes. Not at SOMEBODY ELSE's cut: one that names
+   *  the press it answers (`requestId`), or one that begins at an earlier turn — this press's wait is over then, silently */
+  _settleLateRewind({ ids = [], requestId = null } = {}) {
+    // a cut that answers another press took the message of one of ours that met no answer: ours is over, and no history gives its words back later
+    if (requestId) for (const [id, b] of this._pressesOut()) if (id !== requestId && id !== this._rewindLive && b && ids.includes(b.msgId)) { this._rewindBound?.delete(id); this._keepRewind(id, null); }
+    const late = this._rewindLate;
+    if (!late || !ids.includes(late.msgId)) return;
+    this._rewindLate = null;
+    const own = !requestId && ids.slice(0, ids.indexOf(late.msgId)).every((id) => { const m = this._messages.find((x) => x && x.id === id); return m && m.role !== 'user'; });
+    if (own) this._releaseStruck?.(late.msgId);
+    if (own && Date.now() < late.until) this._sayRewound(this._chatInput?.putBack?.(late.text) || 'none', late);
+  }
+
+  /** the presses of this tab that met no yes yet, the older ones first: those its storage keeps, and those this page bound */
+  _pressesOut() { return new Map([...this._keptRewindIds().map((k) => [k, this._keptRewind(k)]), ...(this._rewindBound || [])]); }
+  /** EVERY PRESS OF THIS TAB on a message that stands struck is over, whether it was answered or not (also: the one a yes has just named): it is
+   *  let go of, so that none is settled a second time. The newest of them is given back, null: none */
+  _releaseStruck(also = null) {
+    let last = null;
+    for (const [id, bound] of this._pressesOut()) {
+      if (!bound || (bound.msgId !== also && !this._messages.some((m) => m && m.id === bound.msgId && m.rewound))) continue;
+      if (!(openClock() - bound.at > 5 * REWIND_LIFE_MS)) last = bound;   // an older one is over for the box, as in the tab's storage
+      this._rewindBound?.delete(id); this._keepRewind(id, null);
+      if (this._rewindLive === id) { this._rewindLive = null; this._rewindInFlight = false; clearTimeout(this._rewindAnswerTimer); }
+    }
+    return last;
+  }
+
+  /** THIS TAB's PRESS IS STILL OUT, or ended in no yes, AND THE HISTORY JUST LOADED HOLDS ITS MESSAGE STRUCK (B-437e unit 3b): the hub started again, or
+   *  this page was loaded again or out of touch, between the press and its answer, and no op says it any more. It is settled as a late one is; a
+   *  cut that began at an earlier message is somebody else's, and so is one that may have. What stood struck before the last «rewound» notice above it is another cut's */
+  _settleStruck() {
+    const last = this._releaseStruck();
+    if (last) this._rewindLate = { ...last, until: Date.now() + REWIND_LIFE_MS };
+    const i = this._rewindLate ? this._messages.findIndex((m) => m && m.id === this._rewindLate.msgId && m.rewound) : -1;
+    if (i < 0) return;
+    let from = i;
+    while (from > 0 && this._messages[from - 1]?.noticeKind !== 'rewound') from--;
+    if (from === 0 && this._windowStart > 0 && this._messages[0].rewound) { this._rewindLate = null; return; }   // struck from the slab's first card on: where that cut began is not known here
+    this._settleLateRewind({ ids: this._messages.slice(from, i + 1).filter((m) => m && m.rewound).map((m) => m.id) });
   }
 
   /** A send refused while a rewind is out (B-437e): what happened to the words and the door (the answer, at most `left` s — then
@@ -2923,18 +3027,33 @@ class ChatView {
       }
     } catch { }
   }
+  /** the presses this tab still keeps, those of the last five minutes: one that met no answer by then is over for the box */
+  _keptRewindIds() {
+    try { return Object.entries(JSON.parse(sessionStorage.getItem('vs-rewind:' + this.sessionId) || '{}')).filter(([, e]) => e && Date.now() - Number(e.at) < 5 * REWIND_LIFE_MS).map(([id]) => id); } catch { return []; }
+  }
   _keptRewind(id) {
     let e = null;
     try { e = JSON.parse(sessionStorage.getItem('vs-rewind:' + this.sessionId) || '{}')[id]; } catch { return null; }
     if (!e || typeof e !== 'object' || typeof e.msgId !== 'string') return null;
     const m = (this._messages || []).find((x) => x && x.id === e.msgId);
-    return { text: m ? textOf(m) : '', granularity: e.granularity };
+    return { msgId: e.msgId, text: m ? textOf(m) : '', granularity: e.granularity };
+  }
+
+  /** why THIS conversation cannot be rewound though its harness can (B-437e unit 3 — src/server/rewind-requests.js rewindOffOf); null: another reason */
+  _rewindOffWords(reason) {
+    return reason === 'older-kind' ? t('This conversation is kept in an older form that cannot be rewound. New conversations can be.')
+      : reason === 'older-program' ? t('This conversation was started before it could be rewound. Terminate it and resume it, then rewind.')
+        : reason === 'kind-unsaid' ? t('It is not known yet whether this conversation can be rewound. Try again in a moment; if this stays, terminate it and resume it.')
+          : null;
   }
 
   /** Every refusal by its name (src/rewind-door.js REWIND_REFUSALS / CLAUDE_REWIND_REASONS — the class words it). */
   _sayRewindRefusal(reason, cls, text, retry = true) {
     const r = String(reason || '');
-    const line = r === 'queued' || r === 'commands_queued' ? t('Messages are waiting in the queue — send or remove them first, then rewind.')
+    const line = this._rewindOffWords(r) ? this._rewindOffWords(r)
+      : r === 'unanswered' ? t('The rewind was not answered. If messages are still taken back, they are marked here then.')
+      : r === 'ended' ? t('The conversation ended before the rewind was answered. Resume it to see which messages still stand.')
+      : r === 'queued' || r === 'commands_queued' ? t('Messages are waiting in the queue — send or remove them first, then rewind.')
       : r === 'compacting' ? t('The conversation is being compacted — rewind when it is done.')
         : r === 'no-target-id' ? t('The agent does not know this message by an id yet — it gets one after VibeSpace restarts or this conversation is resumed; then try again.')
           : r === 'pending-long' ? t('The last rewind has had no answer for over a minute — wait for it, or stop the conversation to rewind again.')
@@ -2943,7 +3062,9 @@ class ChatView {
               : r === 'changed-since' ? t('The conversation changed while you decided — nothing was taken back. Look again, then rewind.')
                 : cls === 'moved' && retry === false ? t('The conversation changed meanwhile — nothing was taken back.')
             : r === 'rebuilding' ? t('The conversation is still loading — try again in a moment.')
-              : r === 'page-behind' ? t('This page has not shown the newest messages yet — wait a moment, then try again.')
+              : r === 'page-behind' ? (this._awayFromEnd() && !this._holed() ? t('This is an older part of the conversation. Go to the end of the conversation first, then come back to this message and rewind.') : t('This page has not shown the newest messages yet — wait a moment, then try again.'))
+              : r === 'turn-due' ? t('The next turn is about to begin, so nothing was taken back. Try again in a moment.')
+              : r === 'not-connected' ? t('VibeSpace is not connected to this conversation right now, so nothing was sent. Try again in a moment.')
                 : r === 'prompt_pending' ? t('Answer what the agent is asking first, then rewind.')
                   : cls === 'other' && !text ? t('The agent refused the rewind.')
           : cls === 'busy' ? t('Stop the current answer first, then rewind.')
@@ -2954,6 +3075,9 @@ class ChatView {
                     : cls === 'other' ? t('The agent refused the rewind: {text}', { text: String(text || r) })
                       : t('This message cannot be rewound to.');
     showToast(line, { type: 'error' });
+    // no wait fills a hole nothing is on its way for; and a page that is behind at its own end a second time was not helped by waiting
+    const again = this._behindSaid; this._behindSaid = r === 'page-behind' && !this._awayFromEnd();
+    if (r === 'page-behind' && ((this._missed && !this._missed.out) || this._seqPoisoned || (again && this._behindSaid && !this._missed))) this._reorderStale('missed');
   }
 
   // Fork a new session from a specific assistant message (the chat fork button).
@@ -3084,7 +3208,7 @@ class ChatView {
     if (canFork) items.push({ label: t('Fork from here'), action: () => this._forkFromMessage(msg.uuid, msg) });
     // «Rewind to here» (B-437e): the hover button's gate to the letter (chat-renderers addRewindBtn)
     if (!this._readOnly && rewindPointOf(backendFeatureCaps(backend).checkpoints, msg) && !(typeof this.sessionId === 'string' && this.sessionId.startsWith('sub-'))) {
-      items.push({ label: t('Rewind to here'), action: () => this._rewindFromMessage(msg) });
+      items.push({ label: t('Rewind to here'), ...(this._rewindOff ? { off: this._rewindOffWords(this._rewindOff) } : { action: () => this._rewindFromMessage(msg) }) });
     }
     if (items.length) items.push({ separator: true });
     items.push({ label: t('Message details'), action: () => this._showMsgMeta(msg, x, y) });
@@ -3415,6 +3539,7 @@ class ChatView {
     });
     if (host) query.set('host', host); // remote transcript: refresh local cache server-side
     if (withStatus) query.set('withStatus', '1');
+    const totalAsked = this._total;
     const askedWith = this._residentMark || null;   // E8 (b) (主开发 r12649): the mark this page goes out with — a refusal acts only while the view still holds it
     if (askedWith) query.set('rs', askedWith);   // E8 (b) (主开发 r12487 (b)): a view's pages are read from the resident it drew — only a view the hub handed a mark sends one
     const res = await fetch(`/api/session-messages?${query.toString()}`);
@@ -3436,7 +3561,8 @@ class ChatView {
     // another list, so no page of it is drawn here: the view is drawn again from the read that stands (the re-anchor), said once
     if (data && data.refused === 'resident-moved') { this._residentMoved(askedWith); throw Object.assign(new Error(t('This history was read again while this window was open, so the window is drawn again from it.')), { code: 'resident-moved' }); }
     if (data && (this._residentMovedFor || this._residentRefused)) { this._residentMovedFor = null; this._residentRefused = null; }   // a page of the drawn resident came: a later move re-anchors again
-    if (applyTotal && typeof data.total === 'number') this._total = data.total; // (a tail fetch applies its own once its slab is the view — r4)
+    // B-437e: a card counted while this page was on its way is past the total it was cut at: that total never takes it back (the window would pass for the end)
+    if (applyTotal && typeof data.total === 'number') this._total = this._total > totalAsked ? Math.max(this._total, data.total) : data.total; // (a tail fetch applies its own once its slab is the view — r4)
     return data;
   }
 
@@ -3448,7 +3574,7 @@ class ChatView {
   // message list — an in-flow row would be picked up by _withViewportAnchor /
   // _trimTop / the ':scope > .chat-msg' insert reference and would shift the
   // very scroll position those paths exist to preserve.
-  _showHistoryStatus(text, { spinner = false, retry = null, retryLabel = null, kind = 'info', autoHideMs = 0, final = false } = {}) {   // E7 step two (主开发 r9479 (3)): `retryLabel` — a row's press that is not a Retry (Open again)
+  _showHistoryStatus(text, { spinner = false, retry = null, retryLabel = null, kind = 'info', autoHideMs = 0, final = false, about = null } = {}) {   // `about`: whose row it is, for _noHole, which takes it down · E7 step two (主开发 r9479 (3)): `retryLabel` — a row's press that is not a Retry (Open again)
     if (this._disposed || !this._container) return;
     // E7 step two's follow (主开发 r9822 (d)) + r10016 MUST B: a row that STOPS the road for good (a cause final for this file, a file
     // that moved) is never ended by a PASSING status while the road stays stopped — standing, or waiting under a passing error: info and
@@ -3461,6 +3587,7 @@ class ChatView {
     else if (!passing) this._historyFinalRow = null;
     this._historyFinalWaits = passing;
     this._historyFinal = !!final;
+    this._historyStatusAbout = about;
     let el = this._historyStatus;
     if (!el || !el.isConnected) {
       el = document.createElement('div');
@@ -3504,7 +3631,7 @@ class ChatView {
   _passHistoryStatus() { const back = this._historyFinalRow; this._hideHistoryStatus(); if (back) this._showHistoryStatus(back.text, back.opts); }
 
   _hideHistoryStatus() {
-    this._historyFinal = false; this._historyFinalWaits = false; this._historyFinalRow = null;
+    this._historyFinal = false; this._historyFinalWaits = false; this._historyFinalRow = null; this._historyStatusAbout = null;
     clearTimeout(this._historyStatusTimer);
     this._historyStatusTimer = null;
     if (this._historyStatus) { this._historyStatus.remove(); this._historyStatus = null; }
@@ -4982,6 +5109,7 @@ class ChatView {
       return Math.max(n, ms.length - kept.length);
     };
     if (side === 'bottom') {
+      this._noteShown?.();   // B-437e: what stands last is noted while the window still ends there
       for (let i = els.length - 1; i >= els.length - n; i--) drop(els[i]);
       this._windowEnd -= cut();
       this._setPinned(false, 'trimBottom'); // the rendered window no longer ends at the live tail (reached only unpinned: a pinned _extendTop never trims — trimSkipPinned)
@@ -5291,6 +5419,7 @@ class ChatView {
     this._pinned = on;
     this._trace(on ? 'pin' : 'unpin', { why: why || '', ...(extra || {}) });
     if (!on) this._syncScrollBtn();
+    else if (this._missed && !this._missed.out && !this._seqPoisoned) this._fillHole('missed');   // B-437e: back at the end, with a hole above it (poisoned: it is being drawn anew)
     return true;
   }
 
@@ -5396,6 +5525,7 @@ class ChatView {
     if (!(at >= 0 && at < msgs.length)) return miss(msgs.length);
 
     // Clear and rebuild DOM
+    this._noteShown?.();   // B-437e: as at a trim
     this._messageList.querySelectorAll('.chat-msg, .chat-msg-system').forEach(el => el.remove());
     this._resetGapAfterJump();
     this._windowGen = (this._windowGen || 0) + 1;   // an extend still in flight drops its slab (B-172e ③)
@@ -5795,6 +5925,7 @@ class ChatView {
     // every path that tells this view of a record (live, a held resume's replay, a reconnect's catch-up, a slab), above the
     // deferral like §26; a restated «streaming» is no record and ends nothing
     this._turnSeqNote({ record: msg });
+    if (this._shownTo && !this._loadingHistory && msg.role === 'user' && this._awayFromEnd()) this._shownTo = null;   // B-437e: a message this older part does not show
 
     // Live message while viewing history: don't render, just track count.
     // Teleport mode is always "viewing history" \u2014 its window accounting is
@@ -6683,6 +6814,7 @@ class ChatView {
     // where three paging incidents came from.
     if (op.subtype === 'rewound') { this._applyRewound(op.data); return; }
     if (op.subtype === 'rewind-answer') { this._onRewindAnswer(op.data); return; }
+    if (op.subtype === 'rewind-off') { this._applyLiveMeta({ rewindOff: op.data?.reason }); return; }
     // THE command list changed mid-session (claude `commands_changed`, ACP
     // `available_commands_update`): REPLACE, never append. An `edit` op on the
     // init card cannot carry this — a complete system card is not re-rendered,
@@ -6746,6 +6878,7 @@ class ChatView {
       const el = this._elements.get(id);
       if (el) this._markRewoundEl(el, kind);
     }
+    this._settleLateRewind(data);
     // 主开发 r15902: A CARD DRAWN BY FILE LINE (a jump's page, an older one, a newer one) is in none of the window's arrays: found by the id it was
     // drawn under, as an edit finds it (_editGapCard). Its record keeps the mark, for a later redraw starts from it
     for (const el of this._messageList?.querySelectorAll?.('.chat-gap-msg[data-gap-id]') || []) {
@@ -8419,7 +8552,9 @@ class ChatView {
         this._armViewReset(msg);
         return;
       }
-      if (this._seqPoisoned && Array.isArray(msg.messages)) {
+      // …and a cut this view missed (B-437e): the catch-up below fetches what came after, and strikes none of the cards that stand here
+      const missedCut = Array.isArray(msg.messages) && msg.messages.some((m) => m && m.rewound && this._messages.some((x) => x && x.id === m.id && !x.rewound));
+      if ((this._seqPoisoned || missedCut) && Array.isArray(msg.messages)) {
         try { this._trace('reattach:heal', { n: msg.messages.length, total: msg.totalCount }); } catch { }
         this._fullViewReset(msg);
         return;
@@ -8546,32 +8681,57 @@ class ChatView {
 
   // Same-epoch reconnect: fetch just the messages we missed while offline — returns the catch-up's own promise (a failure
   // becomes the history status below; it rejects only if that status itself throws), so a caller can await the work
-  _reattachCatchUp() {
-    const missedStart = this._windowEnd;
-    const knownTotal = this._total; // B-4735: what lay past the window but under this was trimmed, never missed (the full extent has it)
+  _reattachCatchUp({ press = false } = {}) {
+    const missedStart = this._windowEnd, from = Math.max(this._windowStart || 0, missedStart - 1);
+    // B-437e: a hole from before, and the window's end has moved since (a card came live, the reader paged down past it): an ask from the end would fit
+    // below what came later and pass over the hole. Only a window drawn anew fills it
+    const hole = this._missed;
+    if (hole && hole.at !== missedStart) { hole.out = false; this._catchUp = null; if (press || this._pinned) this._fillHole('missed-late'); return Promise.resolve(); }
+    const knownTotal = hole ? hole.known : this._total; // B-4735: what lay past the window but under this was trimmed, never missed (the full extent has it)
+    // what came meanwhile is not drawn yet, and the page says so (_holed) until it is. Asked for from the last card that stands here: the answer
+    // begins with that very card, or they do not fit below it. A window that ends in an older part holds no end to miss anything from
+    const ask = this._catchUp = { at: missedStart, known: knownTotal, out: true }; this._shownTo = null;
+    if (hole || (!this._teleported && missedStart >= knownTotal)) this._missed = ask;
     // same stagger rationale as the epoch reset above — N windows × 200
     // messages rendered in one tick is the non-restart reconnect freeze
-    return this._fetchMessages(missedStart, 200).then(msgs => new Promise((res) => setTimeout(() => res(msgs), Math.random() * 400))).then(msgs => {
-      if (!msgs.length) return;
-      this._loadingHistory = true;
-      for (const msg of msgs) this._onCreateMessage(msg);
-      this._loadingHistory = false;
-      // Keep the window accounting in sync: _fetchMessages silently updated
-      // _total from the server, but _windowEnd previously stayed stale — the
-      // rendered window then held more messages than [start,end) claimed, so
-      // the minimap thumb, position indicator, and every index-based jump
-      // (search + minimap) were off by the missed count after a reconnect.
-      this._windowEnd = missedStart + msgs.length;
-      // Server totals can move across a restart (e.g. dedup changes) — clamp so
-      // the window accounting never overshoots (_windowEnd > _total broke the
-      // at-bottom checks and the pos indicator).
-      if (this._total && this._windowEnd > this._total) this._windowEnd = this._total;
-      this._total = Math.max(this._total, this._windowEnd);
+    return this._fetchMessages(from, 200).then(msgs => new Promise((res) => setTimeout(() => res(msgs), Math.random() * 400))).then(msgs => {
+      if (this._disposed || (this._catchUp && this._catchUp !== ask)) return;   // a later ask answers for the page
+      if (this._catchUp && !this._teleported) {   // (none: the window was drawn anew meanwhile, from the hub's list)
+        const n = this._windowEnd - from, own = n > 0 ? this._messages.slice(this._messages.length - n) : [];
+        // THEY FIT where the hub's list, from that card on, is what stands here and then what is missing. Not so: a card came live since (they belong above
+        // it), a message waits at the end (they went above it), a card moved, the end was let go of. Then nothing is drawn, and the page keeps the mark
+        const fits = this._windowEnd >= missedStart && msgs.length >= missedStart - from && own.every((m, i) => !msgs[i] || msgs[i].id === m.id);
+        // …and a cut among them: this fetch strikes none of the cards that stand here, so the window is drawn anew at once, whoever reads it
+        const struck = msgs.some((m, i) => m && m.noticeKind === 'rewound' && from + i >= knownTotal);
+        if (!fits || struck) {
+          ask.out = false; this._missed = ask;
+          if (struck || press || this._pinned) { this._fillHole(struck ? 'missed-cut' : 'missed-late'); return; }
+          this._syncScrollBtn();   // a one-screen view has nothing to scroll: ↓ is its way on
+        } else {
+          this._loadingHistory = true;
+          for (const msg of msgs.slice(own.length)) this._onCreateMessage(msg);
+          this._loadingHistory = false;
+          // Keep the window accounting in sync: _fetchMessages silently updated
+          // _total from the server, but _windowEnd previously stayed stale — the
+          // rendered window then held more messages than [start,end) claimed, so
+          // the minimap thumb, position indicator, and every index-based jump
+          // (search + minimap) were off by the missed count after a reconnect.
+          this._windowEnd = Math.max(this._windowEnd, from + msgs.length);
+          // Server totals can move across a restart (e.g. dedup changes) — clamp so
+          // the window accounting never overshoots (_windowEnd > _total broke the
+          // at-bottom checks and the pos indicator).
+          if (this._total && this._windowEnd > this._total) this._windowEnd = this._total;
+          this._total = Math.max(this._total, this._windowEnd);
+          this._noHole();
+          if (this._pinned && this._windowEnd < this._total) { this._fillHole('missed-late'); return; }   // more than one page holds: the reader follows the end
+        }
+      }
       this._chatMinimap.setViewport(this._windowStart, this._windowEnd, this._total);
       this._updatePosIndicator();
       // Missed user turns also belong on the minimap
-      for (let i = 0; i < msgs.length; i++) {
-        const m = msgs[i];
+      const came = msgs.slice(missedStart - from);
+      for (let i = 0; i < came.length; i++) {
+        const m = came[i];
         if (m.role === 'user' && !m.imageAttachment && !this._chatMinimap.holdsTurn?.(m.ts)) this._chatMinimap.addTurn({ turnIndex: m.turnIndex, startIdx: missedStart + i, ts: m.ts, role: 'user', ...turnPreviewOf(m) }, this._total); // lane minimap-person-rows: the live append's facts (preview + the person-row verdict) — it listed «(empty)», as the person's
         // B-4735: a huge session's (full-extent) minimap takes the missed turns too — addTurn is a no-op there, and the live
         // append's own appendFullTurn never runs for them (the catch-up renders under _loadingHistory); only past knownTotal
@@ -8585,9 +8745,10 @@ class ChatView {
       // Was a bare swallow: the catch-up is exactly the fetch that fills in
       // what happened while the socket was down, so eating its failure leaves
       // a view that looks complete but silently isn't.
-      if (this._disposed) return;
+      if (this._disposed || this._catchUp !== ask) return;   // drawn anew since, or a later ask is out
+      ask.out = false;
       this._showHistoryStatus(t('Couldn\'t load messages received while offline'), {
-        kind: 'error', retry: () => this._reattachCatchUp(),
+        kind: 'error', about: 'missed', retry: () => this._reattachCatchUp({ press: true }),
       });
     });
   }
@@ -8648,6 +8809,7 @@ class ChatView {
     this._elements.clear();
     this._renderedMsgIds.clear();
     this._messages = [];
+    this._windowGen = (this._windowGen || 0) + 1;   // an extend still in flight drops its slab, as at a jump
     this._newMsgCount = 0;
     // The attach payload IS the meta — never re-copy it key by key (a hand-
     // maintained list silently dropped outputStyle/autoResume on the sibling

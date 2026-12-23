@@ -18,6 +18,8 @@
 //      being answered is not drawn again under the person (_keepOpenAsk)
 //   §6 WHAT THE CHAT HIDES IS NOT DRAWN: each element built with the class «hidden» has its own line in public/chat.css; a map with too
 //      few turns goes whole (chat-minimap render)
+//   §7 WHAT CAME WHILE THE PAGE WAS OUT OF TOUCH (chat-view _reattachCatchUp, B-437e): a page that did not draw it whole and in order
+//      keeps a mark (`_missed`), and a rewind pressed on it is refused; the mark goes when the window is drawn anew
 // REDS: each cure taken out of a copy by a string-exact edit, judged on the witness its own legs name.
 import { anchored } from './scratch.mjs';   // FIRST (B-ba47, §113): the re-home before any of the tree's modules
 import fs from 'node:fs';
@@ -163,7 +165,7 @@ await leg('§1 a card put in above it while the reader stands in history', async
 await leg('§1 a reconnect\'s catch-up', async () => {
   const catchUp = async (Of) => {
     const map = Object.assign(Object.create(ChatMinimap.prototype), { _fullExtent: null, _turnMap: [{ ts: NEW_TURN.ts, role: 'user', startIdx: 300 }], _total: 301, _markerByTurn: new Map(), _minimap: { classList: { contains: () => true } }, setViewport() { }, updateThumb() { } });
-    const { v, seen } = viewOf(Of, { _chatMinimap: map, _gapMinimapActive: false, _total: 301, _pinned: false, _onCreateMessage() { }, async _fetchMessages() { return [NEW_TURN]; } });
+    const { v, seen } = viewOf(Of, { _chatMinimap: map, _gapMinimapActive: false, _total: 301, _pinned: false, _onCreateMessage() { }, async _fetchMessages(from) { return [{ id: 's:u:9', role: 'user', ts: live(9).ts }, NEW_TURN].slice(from - 299); } });   // the hub's list from the place it is asked for: 299 is the last card that stands here
     const rnd = Math.random; Math.random = () => 0;   // the catch-up's stagger
     try { await v._reattachCatchUp(); } finally { Math.random = rnd; }
     return { rows: map._turnMap.filter((x) => x.ts === NEW_TURN.ts).length, said: seen.said };
@@ -590,6 +592,89 @@ await leg('§6', async () => {
   ok(g.five === 'true,true,true,5' && g.two === 'false,false,false,2' && g.three === 'true,true,true,3' && g.marks === 3, 'a history of two messages in a view that showed five: the map, its list\'s button and its rows go, the list\'s own scroll bar is back; the third message draws the map of three', g);
   const M = (await import(pathToFileURL(MU.write(MAP_JS, anchored(anchored(read(MAP_JS), "      this._messageList?.classList.remove('chat-minimap-active');\n", '', 'the scroll bar'), '      this._turnMap = turnMap || [];\n', '', 'the rows'), 'few', { esm: true })).href)).ChatMinimap, r = again(M);
   ok(r.two === 'false,false,true,5' && r.three === 'true,true,true,6', 'RED (both taken out): no scroll bar at all, and the next message draws the five old rows again', r);
+});
+
+console.log('\n§7 what came while the page was out of touch');
+await leg('§7', async () => {
+  // Every way the fetch of it can go, and what the window does meanwhile: the hub's own list, asked for from the page's last card. Each row: is it marked while it is out | after | the
+  // cards past the window's first end | its end / the count | how it is drawn anew, if it is | does the row with Retry stand
+  const words = (text) => [{ type: 'text', text }], M = [{ id: 'u1', role: 'user', ts: 5000, turnIndex: 3, content: words('missed while offline') }, { id: 'a1', role: 'assistant', ts: 5001, content: words('the reply') }, { id: 'u2', role: 'user', ts: 5002, turnIndex: 4, content: words('one more') }];
+  const H = Array.from({ length: 10 }, (_, i) => ({ id: 'h' + i, role: 'assistant' })), hub = (...more) => [...H, ...more], CUT = { id: 'cut', role: 'system', noticeKind: 'rewound', ts: 5003, content: [] }, LIVE = { id: 'L', role: 'user', ts: 5004, content: [] }, NEXT = { id: 'N', role: 'assistant', ts: 5005 };
+  const holeOf = async (CV, list, { known = 10, end = 10, pinned = false, meanwhile = null, since = null, far = false, retry = null, again = null, twice = false } = {}) => {
+    const seen = { anew: [], out: null, press: null, asks: 0 }; let page = list;
+    const v = Object.assign(Object.create(CV.prototype), { _messages: H.slice(0, end), _windowStart: 0, _windowEnd: end, _total: known, _shownTo: 'x', _missed: null, _teleported: far, _disposed: false, _readOnly: false, _pinned: pinned, _search: null, _gapMinimapActive: false,
+      async _fetchMessages(from, n) { if (seen.out === null) seen.out = v._missed?.out ? 'marked' : ''; if (++seen.asks === 1) { meanwhile?.(v, live); if (twice) { await v._reattachCatchUp(); throw new Error('gone'); } } if (!page) throw new Error('gone'); v._total = Math.max(v._total, page.length); return page.slice(from, from + n); },
+      _onCreateMessage(m) { if (!v._messages.some((x) => x.id === m.id)) v._messages.push(m); }, _updatePosIndicator() { }, _scrollToBottom() { }, _setStableHeights() { }, _syncScrollBtn() { }, _trace() { }, _chatMinimap: { addTurn() { }, appendFullTurn() { }, setViewport() { } },
+      _showHistoryStatus(text, o) { v._historyStatusAbout = o.about; seen.press = o.retry; }, _hideHistoryStatus() { v._historyStatusAbout = null; seen.press = null; }, _reorderStale(why) { seen.anew.push(why); v._seqPoisoned = true; }, jumpToBottom() { seen.anew.push('the end'); } });
+    const live = (m) => { v._messages.push(m); v._windowEnd++; v._total++; };   // as _onCreateMessage draws a live card at the window's end
+    const rnd = Math.random; Math.random = () => 0;
+    try {
+      await v._reattachCatchUp(); since?.(v, live);
+      if (retry) { const press = seen.press; page = retry; v._hideHistoryStatus(); await press(); }
+      if (again) { page = again; await v._reattachCatchUp(); }
+    } finally { Math.random = rnd; }
+    const cards = v._messages.slice(end).map((m) => m.id);
+    return [seen.out, v._missed && (v._missed.out ? 'out' : 'left'), cards.length > 9 ? `${cards.length} cards` : cards.join(), `${v._windowEnd}/${v._total}`, seen.anew.join(), seen.press && 'row'].map((x) => x || '-').join(' | ');
+  };
+  const comesLive = (v, live) => live(LIVE), endsAt = (n) => (v) => { v._messages.length = n; v._windowEnd = n; };
+  const anew = (cards) => (v) => { v._resetGapAfterJump(); v._messages = cards; v._windowEnd = cards.length; v._total = 13; };   // a jump, a rebuild: the window emptied by the page's own road and drawn from the hub's list
+  const WAYS = [
+    ['drawn whole', hub(...M), {}, 'marked | - | u1,a1,u2 | 13/13 | - | -'],
+    ['none came', hub(), {}, 'marked | - | - | 10/10 | - | -'],
+    ['an answer without the very card asked from (no id of the conversation yet, a list that got shorter)', [], {}, 'marked | left | - | 10/10 | - | -'],
+    ['more than one page holds, the reader higher up: an older part now', hub(...Array.from({ length: 250 }, (_, i) => ({ id: 'n' + i, role: 'assistant' }))), {}, 'marked | - | 199 cards | 209/260 | - | -'],
+    ['more than one page holds, the end followed', hub(...Array.from({ length: 250 }, (_, i) => ({ id: 'n' + i, role: 'assistant' }))), { pinned: true }, 'marked | - | 199 cards | 209/260 | missed-late | -'],
+    ['a card came live above them, the reader higher up', hub(...M), { meanwhile: comesLive }, 'marked | left | L | 11/13 | - | -'],
+    ['…and then back at the end', hub(...M), { meanwhile: comesLive, since: (v) => v._setPinned(true, 'tail') }, 'marked | left | L | 11/13 | missed | -'],
+    ['…and away, and back once more: asked for once', hub(...M), { meanwhile: comesLive, since: (v) => { for (const on of [true, false, true]) v._setPinned(on, 'tail'); } }, 'marked | left | L | 11/13 | missed | -'],
+    ['…and then back at the end, the connection gone', hub(...M), { meanwhile: comesLive, since: (v) => { v._disconnected = true; v._setPinned(true, 'tail'); } }, 'marked | left | L | 11/13 | - | -'],
+    ['…and then paged down past them, and the connection lost and back once more', hub(...M), { meanwhile: comesLive, since: (v, live) => { v._messages.push(M[1], M[2]); v._windowEnd = v._total = 14; live(NEXT); }, again: hub(...M, LIVE, NEXT) }, 'marked | left | L,a1,u2,N | 15/15 | - | -'],
+    ['a card came live above them, the end followed', hub(...M, LIVE), { meanwhile: comesLive, pinned: true }, 'marked | left | L | 11/14 | missed-late | -'],
+    ['nothing missed but the live card itself', hub(LIVE), { meanwhile: comesLive, pinned: true }, 'marked | - | L | 11/11 | - | -'],
+    ['nothing missed, a card live after the answer was cut', hub(), { meanwhile: comesLive, pinned: true }, 'marked | - | L | 11/11 | - | -'],
+    ['they went above a message that waits, the reader higher up', [...H.slice(0, 9), M[1], H[9]], {}, 'marked | left | - | 10/11 | - | -'],
+    ['they went above two that wait, the end followed', [...H.slice(0, 8), M[1], H[8], H[9]], { pinned: true }, 'marked | left | - | 10/11 | missed-late | -'],
+    ['one went above the waiting message live, meanwhile', [...H.slice(0, 9), M[1], H[9]], { meanwhile: (v) => { v._messages.splice(9, 0, M[1]); v._windowEnd++; v._total++; }, pinned: true }, 'marked | - | h9 | 11/11 | - | -'],
+    ['two cards changed places meanwhile', hub(M[0]), { meanwhile: (v) => { v._messages.push(v._messages.splice(8, 1)[0]); } }, 'marked | left | - | 10/11 | - | -'],
+    ['the window drawn anew at the end meanwhile', hub(...M), { meanwhile: anew(hub(...M)) }, 'marked | - | u1,a1,u2 | 13/13 | - | -'],
+    ['the window drawn anew at an older part meanwhile', hub(...M), { meanwhile: anew(H.slice(0, 4)) }, 'marked | - | - | 4/13 | - | -'],
+    ['the reader paged up meanwhile', hub(...M), { meanwhile: endsAt(4) }, 'marked | left | - | 4/13 | - | -'],
+    ['its last card went past its end meanwhile, the end followed', hub(...M), { meanwhile: endsAt(9), pinned: true }, 'marked | left | - | 9/13 | missed-late | -'],
+    ['a window that ended in an older part', hub(...M), { end: 8 }, '- | - | h8,h9,u1,a1,u2 | 13/13 | - | -'],
+    ['…and its fetch failed', null, { end: 8 }, '- | - | - | 8/10 | - | row'],
+    ['a window at a far place of the history', hub(...M), { far: true }, '- | - | - | 10/13 | - | -'],
+    ['not come', null, {}, 'marked | left | - | 10/10 | - | row'],
+    ['not come, Retry brings them', null, { retry: hub(...M) }, 'marked | - | u1,a1,u2 | 13/13 | - | -'],
+    ['not come, a card live since, Retry', null, { since: comesLive, retry: hub(...M, LIVE) }, 'marked | left | L | 11/11 | missed-late | -'],
+    ['not come, the conversation ended since, Retry', null, { since: (v, live) => { live(LIVE); v._readOnly = true; }, retry: hub(...M, LIVE) }, 'marked | left | L | 11/11 | the end | -'],
+    ['not come, the connection lost and back once more', null, { again: hub(...M) }, 'marked | - | u1,a1,u2 | 13/13 | - | -'],
+    ['…and a cut among them, the count known already', null, { since: (v) => { v._total = 14; }, again: hub(...M, CUT) }, 'marked | left | - | 10/14 | missed-cut | row'],
+    ['asked for twice, the first answer fails last', hub(...M), { twice: true }, 'marked | - | u1,a1,u2 | 13/13 | - | -'],
+    ['a cut among them', hub(...M, CUT), {}, 'marked | left | - | 10/14 | missed-cut | -'],
+    ['an older cut, in what the window had let go', [...H.slice(0, 8), CUT, H[9], ...M], { end: 8 }, '- | - | cut,h9,u1,a1,u2 | 13/13 | - | -'],
+  ], wrong = [];
+  for (const [what, list, o, want] of WAYS) { const got = await holeOf(ChatView, list, o); if (got !== want) wrong.push(`${what}: ${got}`); }
+  ok(wrong.length === 0, `what came while the page was out of touch, ${WAYS.length} ways: marked while it is out; drawn only where it fits below what stands here, and let go of then; else the window is drawn anew where the reader follows the end, or comes back to it, and a reader higher up stays`, wrong);
+  const wayOf = (CV, what) => { const w = WAYS.find((x) => x[0] === what); return holeOf(CV, w[1], w[2]).then((got) => (got === w[3] ? '' : got)); };
+  for (const [what, from, to, tag, way] of [
+    ['no mark', '    if (hole || (!this._teleported && missedStart >= knownTotal)) this._missed = ask;\n', '', 'nohole', 'not come'],
+    ['marked for an older part too', '(!this._teleported && missedStart >= knownTotal)', '!this._teleported', 'holeany', '…and its fetch failed'],
+    ['drawn without asking whether they fit', 'const fits = this._windowEnd >= missedStart && msgs.length >= missedStart - from && own.every((m, i) => !msgs[i] || msgs[i].id === m.id);', 'const fits = true;', 'anyfit', 'they went above two that wait, the end followed'],
+    ['a window drawn anew judged by the old ask', 'if (this._catchUp && !this._teleported) {', 'if (!this._teleported) {', 'oldask', 'the window drawn anew at an older part meanwhile'],
+    ['an ask that is over still says it failed', 'if (this._disposed || this._catchUp !== ask) return;', 'if (this._disposed) return;', 'lateask', 'asked for twice, the first answer fails last'],
+    ['the second ask counts from the new total', 'const knownTotal = hole ? hole.known : this._total;', 'const knownTotal = this._total;', 'oldknown', '…and a cut among them, the count known already'],
+    ['any cut taken for a new one', " && from + i >= knownTotal);", ");", 'anycut', 'an older cut, in what the window had let go'],
+    ['back at the end, nothing done', "    else if (this._missed && !this._missed.out && !this._seqPoisoned) this._fillHole('missed');", '', 'nopin', '…and then back at the end'],
+    ['…asked for at every return', ' && !this._missed.out && !this._seqPoisoned)', ' && !this._missed.out)', 'everypin', '…and away, and back once more: asked for once'],
+    ['…asked for with no connection', ' else if (this._disconnected) this._seqPoisoned = true;', '', 'nolinepin', '…and then back at the end, the connection gone'],
+    ['asked from an end that has moved past the hole', 'if (hole && hole.at !== missedStart) {', 'if (false) {', 'pasthole', '…and then paged down past them, and the connection lost and back once more'],
+  ]) { const got = await wayOf(await viewWithout(tag, [[from, to]]), way); ok(got !== '', `RED (${what}): «${way}»: ${got}`); }
+  // the row that offered to fetch them goes with the hole; another's stays. And a card counted while a page of the history was on its way stays counted
+  const rowOf = (about) => { let gone = 0; const v = Object.assign(Object.create(ChatView.prototype), { _missed: { known: 10, out: false }, _behindSaid: true, _historyStatusAbout: about, _setStableHeights() { }, _trace() { }, _hideHistoryStatus() { gone++; } }); v._resetGapAfterJump(); return `${v._missed} ${v._behindSaid} ${gone}`; };
+  ok(rowOf('missed') === 'null false 1' && rowOf(null) === 'null false 0', 'every road that empties the window lets go of the hole and takes down its row, never another\'s', [rowOf('missed'), rowOf(null)]);
+  const countOf = async (CV, came, said) => { const v = Object.assign(Object.create(CV.prototype), { _total: 10, _getSessionIds: () => ({ backend: 'claude', backendSessionId: 'x', cwd: '/w' }) }), f0 = globalThis.fetch; globalThis.fetch = async () => { v._total += came; return { ok: true, json: async () => ({ messages: [], total: said }) }; }; try { await v._fetchMessagePage(5, 5); } finally { globalThis.fetch = f0; } return v._total; };
+  const counts = [await countOf(ChatView, 1, 10), await countOf(ChatView, 0, 7), await countOf(ChatView, 0, 12)].join(), Older = await viewWithout('oldtotal', [['this._total = this._total > totalAsked ? Math.max(this._total, data.total) : data.total;', 'this._total = data.total;']]), redCount = await countOf(Older, 1, 10);
+  ok(counts === '11,7,12' && redCount === 10, `a message counted while a page was on its way stays counted, the hub's own count is taken otherwise (${counts}); RED (the page's older count): ${redCount}, and the window passes for the end`, [counts, redCount]);
 });
 
 report();

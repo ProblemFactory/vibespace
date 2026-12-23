@@ -460,6 +460,14 @@ try {
     ok(!!v1._rekeyCard && hit.id === 'P:u:U' && v1._messages.some((m) => m.id === hit.id) && v2._search._serverSearchResults[0].id === 'P:h:1' && !v2._messages.some((m) => m.id === 'P:h:1')
        && J(v3.stale) === J(['rekey-twin']) && J(v1.stale) === '[]',
       `a search hit kept before the re-key names its card after it (${hit.id}); RED (the list without the search bar's row): the hit names an id no card holds; a view holding both ids re-reads itself (${J(v3.stale)})`, { v3: v3.stale });
+    // (h) A PRESS OF «Rewind to here» KEEPS ITS MESSAGE BY ID (row B-437e unit 3b): one still out (in the tab's storage too), one that ended in no yes, and
+    // the newest card this page has shown. RED (the list without their rows): each goes on naming a card that is not there
+    const heldIds = (rows) => {
+      const v = Object.assign(viewOf(rows, ['P:h:1']), { _rewindBound: new Map([['vsr-1', { msgId: 'P:h:1' }], ['vsr-2', { msgId: 'P:h:2' }]]), _rewindLate: { msgId: 'P:h:1' }, _shownTo: 'P:h:1', kept: [], _keepRewind(id, b) { this.kept.push(`${id}:${b.msgId}`); } });
+      v._rekeyCard?.('P:h:1', 'P:u:U'); return [v._rewindBound.get('vsr-1').msgId, v._rewindBound.get('vsr-2').msgId, v.kept.join('+'), v._rewindLate.msgId, v._shownTo].join();
+    };
+    const hw = heldIds(PG ? PG.REKEY_PAGE : []), hr = heldIds(PG ? PG.REKEY_PAGE.filter((r) => !['_rewindBound', '_rewindLate', '_shownTo'].includes(r[0])) : []);
+    ok(hw === 'P:u:U,P:h:2,vsr-1:P:u:U,P:u:U,P:u:U' && hr === 'P:h:1,P:h:2,,P:h:1,P:h:1', `a rewind's press and the newest card shown move with their card, another press stays (${hw}); RED (the list without their rows): none does (${hr})`, { hw, hr });
     // 主开发 r11038 S2 / r11151 T5 — THE SESSION's HOLDERS, DERIVED NOT TYPED. (a) The session's fields come from the code: the registry
     // (src/session-schema.js SESSION_FIELDS) and every «session.<name> =» (also ||= and ??=) the tree writes; each is a row at «session» or
     // stands in the typed «holds no card id» list (card-lines.js SESSION_NO_CARD) with its why — a NEW field with neither is red by name

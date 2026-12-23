@@ -9789,6 +9789,58 @@ await section(async () => {
   ok(missed.length === 0 && hows(goods, E) === 'ok|ok|ok|ok|ok|ok|unwaited', `§114 CONTROLS: ${Object.keys(reds).length} red forms are named, the forms the tree uses pass${missed.length ? ' — ' + missed.join(' | ') : ''}`, { missed, goods: hows(goods, E) });
 });
 
+// ── §115 (row B-437e unit 3b, 主开发 r15702 (ii)): WHO WRITES INTO A CONVERSATION'S INPUT. A wrapper serves every verb that reaches its input
+// and cannot ask who sent it; the checks — who presses, what stands, what waits — are the hub's doors'. So every write to a session's input is
+// a row here (its file, how many), each a line the hub makes itself. The rows of RAW115 hand on somebody's bytes as they came: a sign-in
+// command's answer (no conversation), and ONE frame of a page, which stands behind the mode: keys are a terminal's. And the frame that takes a
+// Codex conversation back is made in one place, asked by the rewind door alone. Read over the code of server.js and src (git ls-files),
+// comments left out. NOT READ: a person at the machine who attaches to the conversation's own socket (the owner's shell); an input under a name
+// that does not say what it is (`const p = session.pty; p.write(x)`, `session.pty['write'](x)`: none stands today, a review reads for it); what
+// runs outside the hub (data/bin, the plugins: neither holds a conversation's input).
+// CONTROLS: one mistake each planted into the text is named.
+await section(async () => {
+  console.log('\n§115 who writes into a conversation\'s input (row B-437e unit 3b)');
+  const WRITES115 = {
+    'server.js': 1, 'src/harnesses/codex-quota.js': 1, 'src/server/claude-signin.js': 2, 'src/server/conversation-deliver.js': 4, 'src/server/conversation-ops.js': 1, 'src/server/goal-sync.js': 1,
+    'src/server/harness-config-sync.js': 1, 'src/server/input-road.js': 3, 'src/server/jobs-wiring.js': 1, 'src/server/oat-mint.js': 2, 'src/server/permission-answer.js': 1, 'src/server/permission-rules.js': 1, 'src/server/press-road.js': 3, 'src/server/rewind-files-door.js': 1,
+    'src/server/rewind-requests.js': 1, 'src/server/session-stdout.js': 3, 'src/server/undelivered-door.js': 1, 'src/server/usage-pool-engine.js': 5, 'src/server/user-input.js': 1, 'src/ws-handler.js': 8,
+  };
+  const RAW115 = { 'src/server/claude-signin.js': 2, 'src/server/oat-mint.js': 2, 'src/ws-handler.js': 1 }, WS115 = 'src/ws-handler.js', MADE115 = 'src/adapters/codex.js', DOOR115 = 'src/server/rewind-requests.js', SEND115 = 'src/server/user-input.js';
+  const T115 = new Map(['server.js', ...trackedFiles(REPO, 'src').filter((f) => /\.js$/.test(f))].map((f) => [f, read(f)]));
+  /** each place `re` stands in code: a comment's line and what follows a `//` are none */
+  const inCode115 = (text, re) => [...text.matchAll(re)].filter((m) => { const head = text.slice(text.lastIndexOf('\n', m.index) + 1, m.index); return !/^\s*(\/\/|\*|\/\*)/.test(head) && !/(^|\s)\/\//.test(head); });
+  /** the words between a call's brackets, from the opening one; a string is stepped over whole */
+  const argAt115 = (text, open) => { for (let i = open, n = 0; i < text.length; i++) { const c = text[i]; if (c === "'" || c === '"' || c === '`') { i++; while (i < text.length && text[i] !== c) i += text[i] === '\\' ? 2 : 1; } else if (c === '(') n++; else if (c === ')' && --n === 0) return text.slice(open + 1, i).trim(); } return ''; };
+  const judge115 = (T) => {
+    const said = [], raws = {};
+    for (const [f, text] of T) {
+      const at = text.includes('.write') && /[pP]ty/.test(text) ? inCode115(text, /\b\w*[pP]ty\w*\s*(?:\?\.|\.)\s*write\s*(?:\?\.\s*)?\(/g) : [];
+      if (at.length !== (WRITES115[f] || 0)) said.push(`${f}: ${at.length} writes to a session's input, its row says ${WRITES115[f] || 0}`);
+      const raw = at.filter((m) => !/\+ '\\n'$/.test(argAt115(text, m.index + m[0].length - 1)));   // no line of our own making
+      if (raw.length !== (RAW115[f] || 0)) said.push(`${f}: ${raw.length} hand on bytes as they came, its row says ${RAW115[f] || 0}`);
+      raws[f] = raw.map((m) => m.index);
+      const held = inCode115(text, /(?<!function )\bwriteSessionInput\(/g).length; if (held !== (f === SEND115 ? 1 : 0)) said.push(`${f}: writes a typed line ${held} times`);   // session-stdout's one write, asked by the send door alone
+      const verb = inCode115(text, /['"`]rewind-thread['"`]/g).length; if (verb !== (f === MADE115 ? 1 : 0)) said.push(`${f}: makes the take-back frame ${verb} times`);
+      const road = inCode115(text, /\brewindRoad\b/g).length; if (road && f !== DOOR115 && f !== 'src/harnesses/index.js') said.push(`${f}: asks for the rewind's road beside its door`);
+    }
+    for (const f of Object.keys(WRITES115)) if (!T.has(f)) said.push(`${f}: a row for a file that is gone`);
+    // the page's own bytes: from its frame's case to the write, a chat conversation is turned away first
+    const ws = T.get(WS115), from = ws.indexOf("case 'input': {"), way = from > 0 && raws[WS115].length === 1 && raws[WS115][0] > from ? ws.slice(from, raws[WS115][0]) : '';
+    if (!inCode115(way, /if \(session\.mode === 'chat'\) \{[^\n]*code: 'not-a-terminal'[^\n]*break; \}/g).length) said.push(`${WS115}: a page's bytes reach a chat conversation`);
+    return said;
+  };
+  const now115 = judge115(T115), n115 = Object.values(WRITES115).reduce((a, b) => a + b, 0);
+  ok(now115.length === 0, `§115 ${n115} writes to a session's input in ${Object.keys(WRITES115).length} files, each a line of the hub's own making but the named ${Object.values(RAW115).reduce((a, b) => a + b, 0)}; a page's bytes go to a terminal alone; the Codex take-back is made once, for its door${now115.length ? ' — ' + now115.slice(0, 6).join(' | ') : ''}`);
+  const with115 = (f, from, to) => { const t = T115.get(f); if (t.split(from).length !== 2) return ['the planted place stands ' + (t.split(from).length - 1) + ' times']; return judge115(new Map([...T115, [f, t.replace(from, () => to)]])); };
+  const guard115 = (T115.get(WS115).match(/\n[^\n]*code: 'not-a-terminal'[^\n]*/) || [''])[0], line115 = "session.pty.write(out.line + '\\n');";
+  const c115 = {
+    open: guard115 ? with115(WS115, guard115, '') : [], more: with115(DOOR115, line115, `${line115} ${line115}`), bytes: with115(DOOR115, line115, 'session.pty.write(out.line);'), typed: with115(DOOR115, line115, `${line115} writeSessionInput(session, out.line);`),
+    maker: with115('src/server/goal-sync.js', "JSON.stringify({ type: 'set-goal', goal: null,", "JSON.stringify({ type: 'rewind-thread', goal: null,"), road: with115(WS115, "case 'input': {", "case 'input': { rewindRoad('codex');"),
+  };
+  const WANT115 = { open: 'a page\'s bytes reach a chat conversation', more: '2 writes to a session\'s input, its row says 1', bytes: '1 hand on bytes as they came, its row says 0', typed: 'writes a typed line 1 times', maker: 'makes the take-back frame 1 times', road: 'asks for the rewind\'s road beside its door' };
+  ok(Object.keys(WANT115).every((k) => c115[k].length === 1 && c115[k][0].endsWith(WANT115[k])), '§115 CONTROLS: the mode let go, a write beside its row, bytes with no line of ours, a typed line beside the send door, the frame made elsewhere, the road asked beside the door — each named, alone', JSON.stringify(c115));
+});
+
 await sectionsEnd();   // B-2c31: the worker's sections, every one handed over; the check floor
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

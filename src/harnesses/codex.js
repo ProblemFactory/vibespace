@@ -368,6 +368,7 @@ module.exports = {
     form: 'turn-start',
     deliver: (session, text, deps) => !!deps.sendChatInput(session, text),
   },
+  rewind: { request: (plan, opts) => CodexAdapter.rewindRequest(plan, opts) }, // B-437e unit 3: «Rewind to here» = thread/revert, asked by the wrapper
   // SPAWN FACTS (lane dc-ws-create): what src/ws-create.js used to ask as
   // `backend === 'codex'` — rows/hooks of the spawn contract (./index.js SPAWN_ROWS).
   spawn: {

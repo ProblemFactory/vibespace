@@ -670,6 +670,15 @@ console.log('§5d ⑨ (e) the automation end, the stand-asides, the page\'s mark
   await sleep(30);
   activeSessions.delete(tsid); activeSessions.delete(csid);
   ok(tw.length === 0 && cw.length === 1, '⑩b (1) …and a terminal\'s keys into it are written nowhere (the row\'s own word, «Ended, not proven gone», says why) — the same frame into a live row is written (the control)', { ended: tw, live: cw });
+  // row B-437e unit 3b (主开发 r15702 (ii)): a page's own bytes for a CHAT conversation, a wrapper's verb spelled in them: refused by name, nothing
+  // written. RED (a copy whose door does not ask the mode): the wrapper would read it and take the conversation back, asked by nobody
+  const VERB = JSON.stringify({ type: 'rewind-thread', requestId: 'vsr-raw', beforeTurnId: 'turn-1' }) + '\n';
+  const rawInto = async (H, rid) => { const got = [], from = SENT.length; activeSessions.set(rid, { name: 'live chat', mode: 'chat', backend: 'codex', clients: new Map(), socketPath: path.join(SOCKS, 'cw-raw'), pty: { pid: noProcessPid(1), write: (x) => got.push(x), kill() { } } });
+    H.frame({ type: 'input', sessionId: rid, data: VERB }); await sleep(30); activeSessions.delete(rid); return { got, said: SENT.slice(from).filter((x) => x.via === H.tag && x.m && x.m.code === 'not-a-terminal').map((x) => x.m.sessionId) }; };
+  const H_KEYS_CUT = handlerOf(M.load(WS_REL, anchored(WS_SRC, "if (session.mode === 'chat') { try { ws.send(JSON.stringify({ type: 'error', code: 'not-a-terminal',", "if (false) { try { ws.send(JSON.stringify({ type: 'error', code: 'not-a-terminal',", '3b: keys into a chat'), 'keys-cut'), 'keys-cut');
+  const raw = await rawInto(H_REAL, 'sess-7393-1800000000000'), rawRed = await rawInto(H_KEYS_CUT, 'sess-7394-1800000000000');
+  ok(raw.got.length === 0 && JSON.stringify(raw.said) === '["sess-7393-1800000000000"]', 'a page\'s raw bytes for a chat conversation are written nowhere, and the page is told by name', raw);
+  ok(rawRed.got.length === 1 && rawRed.got[0] === VERB, 'RED CONTROL (the mode not asked, a copy): they reach the wrapper\'s input as they came', rawRed);
 }
 {
   // the page: killSession's OWN text (src/lib/session-lifecycle.js) run over a stand-in socket and sidebar — no DOM; the card by text

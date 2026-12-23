@@ -2940,8 +2940,8 @@ class CodexAdapter extends BackendAdapter {
 
   // ── Protocol formatting (called by ws-handler) ──
 
-  formatChatInput(text, msgId) {
-    const stdinPayload = JSON.stringify({ type: 'chat-input', text, msgId });
+  formatChatInput(text, msgId, { origin } = {}) {
+    const stdinPayload = JSON.stringify({ type: 'chat-input', text, msgId, ...(origin ? { origin } : {}) });   // `origin`: another conversation's dispatch typed it; the wrapper never gives its words back to the person (B-437e unit 3b)
     const userMsg = CodexAdapter._buildUserPreview(text, msgId);
     return { stdinPayload, userMsg };
   }
@@ -3046,6 +3046,16 @@ class CodexAdapter extends BackendAdapter {
       return JSON.stringify({ type: 'queue-op', op, id, text });
     }
     return JSON.stringify({ type: 'queue-op', op, id });
+  }
+
+  /** B-437e unit 3: the frame that takes the conversation back to before a turn — under OUR request id, which the wrapper's record of the
+   *  ask and of its answer carry (data/bin/codex-chat-wrapper.js takeRevertFrame) → { line, requestId } */
+  static rewindRequest(plan, { id = null } = {}) {
+    const beforeTurnId = plan && plan.targetId;
+    if (typeof beforeTurnId !== 'string' || !beforeTurnId) throw new Error('rewind: no turn id');
+    const { REWIND_REQUEST_PREFIX } = require('../rewind-cut.js');
+    const requestId = REWIND_REQUEST_PREFIX + (typeof id === 'string' && /^[\w-]{4,40}$/.test(id) ? id : Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
+    return { requestId, line: JSON.stringify({ type: 'rewind-thread', requestId, beforeTurnId }) };
   }
 
   // RE-STATE THE QUEUE (2026-09-09). Not a queue OP — it changes nothing and

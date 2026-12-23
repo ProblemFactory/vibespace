@@ -348,10 +348,10 @@ const HELLO = 'hello team — status please';
 const d1 = await p1.evaljs(DLV(HELLO));
 ok(gateOf(d1) && !d1.noLine && d1.text === '1 waiting · 1 read' && d1.tone === 'waiting' && d1.dotFilled === false && gateOf(d1.whole) && d1.hidden === false, '④b the owner\'s message carries its line: "1 waiting · 1 read" (alpha woken, beta waits), a HOLLOW dot, whole in its row', JSON.stringify(d1));
 ok(gateOf(d1) && d1.title.split('\n').length === 2 && gateOf(d1.title.split('\n').includes("Waiting for beta's next turn")) && verdictOf(d1.title.split('\n').some((l) => /^Read by alpha · \d{2}:\d{2}$/.test(l))), '④b …its title names each recipient\'s state (alpha, woken, with its hand-over clock)', d1 && d1.title);
-// beta's next turn: one typed character into its session makes the next hook call a USER turn (the §22 gate — the
+// beta's next turn: a message a person types into its session (the door an Enter takes; the stub does not read its terminal) makes the next hook call a USER turn (the §22 gate — the
 // invite wake stamped a machine turn), the hook hands the report over (an HTTP answer: the stub records nothing),
 // the marker moves, the broadcast carries it, the line flips
-await p1.evaljs(`(() => { window.app.ws.send({ type: 'input', sessionId: 'sess-grp-${AGENTS[1].key}', data: ' ' }); return 1; })()`);
+await p1.evaljs(`(() => { window.app.ws.send({ type: 'chat-input', sessionId: 'sess-grp-${AGENTS[1].key}', text: 'any news?', msgId: 'typed-beta-1' }); return 1; })()`);
 await sleep(300);
 const pc = await api('GET', '/api/agent/prompt-context', undefined, { Authorization: 'Bearer ' + AGENTS[1].token });
 ok(pc.status === 200 && verdictOf(/hello team/.test(JSON.stringify(pc.body))), '④b beta\'s UserPromptSubmit hook (a typed turn) is handed the report carrying the owner\'s message', JSON.stringify(pc.body).slice(0, 300));

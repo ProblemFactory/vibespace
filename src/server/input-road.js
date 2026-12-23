@@ -93,6 +93,13 @@ function unreachable(session, road) {
  *  as this hub can know. */
 const replaying = (session, pty) => { const held = session._bridgeHeldInputs; return !!(held && held.pty === pty && held.replaying); };   // typed lines still to go through this bridge: half a second after a heal (session-stdout replayHeldInputs)
 const connected = (session, { ptyQuietSince }) => !!session.pty && !session._ladder && (!session.socketPath || !ptyQuietSince(session, Number(session._ptyOpenedAt) || 0));
+/** May a line that is written NOW OR NOT AT ALL be written (a rewind, row B-437e)? null: yes. 'stopped': nothing will take it. 'not-connected': no
+ *  bridge that spoke stands this moment, or typed lines given before it still go through one. Nothing waits for the next one here: a rewind is
+ *  judged by the conversation the person saw at the press, and a waiting one would cut another. */
+function closedNow(session, road) {
+  if (unreachable(session, road)) return 'stopped';
+  return connected(session, road) && !replaying(session, session.pty) ? null : 'not-connected';
+}
 
 /** `a` waits in `owed`, looked after until a bridge takes it or none will: one heal (`a.healed`), one more look. */
 function wait(session, a, { activeSessions, reattachLocalPty, ptyQuietSince }, sessionId) {
@@ -277,4 +284,4 @@ function giveUp(session, why) {
   for (const a of l) tell(a.lost, why);
 }
 
-module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, watchStdin, ending, unreachable, sendAnswer, takesNow, takeBack, sendPress, dropPress, acked, heard, giveUp };
+module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, watchStdin, ending, unreachable, closedNow, sendAnswer, takesNow, takeBack, sendPress, dropPress, acked, heard, giveUp };

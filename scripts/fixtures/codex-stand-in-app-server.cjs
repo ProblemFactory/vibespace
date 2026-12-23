@@ -163,9 +163,30 @@ let threadId = null, turnSeq = 0, itemSeq = 0, qSeq = 0;
 // historyMode; thread/revert { threadId, beforeTurnId } takes that turn and every later one out of the history, answers with the thread
 // (its new file's path) and THEN tells every client `thread/reverted`, the thread's id alone; a turn it does not know is refused with -32600.
 // As the real one, it refuses NEITHER a running turn (ended: interrupted) nor a waiting row. thread/turns/list answers the newest first.
+// $STAND_IN_THREAD=<id>: the thread's id (unit 3b: two conversations of one hub); $STAND_IN_HISTORY_MODE=<kind>: another kind than «paginated».
 // $STAND_IN_TIMED_TURNS=1: turn ids as the program's own, a v7 uuid (its first 48 bits the time); $STAND_IN_REVERT_MS=<n>: the answer comes
 // n ms later; $STAND_IN_REVERT_NOTE_MS=<n>: its word to every client n ms after the answer; $STAND_IN_REVERT_FAILS=1: the turns are gone, and the
 // answer is an error all the same (the source's order: cut, then load what is left). $STAND_IN_REVERT_THEN=<text>: a turn of its own begins in one piece with the answer (as a goal's may). $STAND_IN_TURNS_BEFORE=<id,id>: turns that stood before this process. thread/compact/start runs as a turn of its own (INFERRED from the vendor's «turn not steerable: compact», not measured). $STAND_IN_COMPACT_AFTER=<text>: a turn with that text runs first, the compaction after it. $STAND_IN_STARTS_STEER=1: a turn/start while a turn runs goes INTO that turn, and is answered with an id that begins none (the source's: the answer names the submission). $STAND_IN_LIST_THEN_BACK=<n>: in one piece with the first thread/turns/list's answer the last n turns are taken back by somebody else. $STAND_IN_TURNS_ODD=1: thread/turns/list answers no list. $STAND_IN_STEER_ITEM=1: a steered message shows as an item of the running turn, its client's id on it. A turn whose text holds THEN-BACK-<n> ends and the last n turns are then taken back BY SOMEBODY ELSE (no ask of this client); THEN-BACK-<n>-<k>: and at once k more.
+// B-437e unit 3b: $STAND_IN_BEGIN_LATE_MS=<n>: THE ANSWER AND THE BEGIN APART — a compaction, a review, a goal set active, a row started by hand
+// and a waiting row taken at a turn's end each begin their turn n ms after the answer (or after the row has left the list); the log says {ev: 'late'}.
+// $STAND_IN_REVIEW_TURN=1: review/start runs as a turn of its own (INFERRED, as the compaction). $STAND_IN_REVERT_DIES=1: the turns are gone and the process
+// ends with no answer. $STAND_IN_COMPACT_WAITS=1: a compaction asked while a turn runs is answered at once and runs after that turn (=last: after the rows that wait, too). Else it ends that turn, as the source at 0.177.3 reads (r15440): this one is the order a wrapper must bear as well; $STAND_IN_GOAL_GOES_ON=1:
+// an active goal begins ONE more turn at the end of its first. A resume begins what it begins (the queue's head) as late as the rest.
+// $STAND_IN_BEGIN_HELD=<file>: THE ORDER BY A FILE, not by a clock: the k-th late begin comes once that file holds k bytes, so a press a scene
+// sends before it writes one always lies between the answer and the begin. $STAND_IN_REVIEW_WAITS=1: a review asked while a turn runs, as COMPACT_WAITS.
+// $STAND_IN_DIES_AT_LIST=<file>: once that file exists the process ends at the next thread/queue/list, unanswered. $STAND_IN_REVERT_MAYRUN=1: in the
+// revert's answer's place comes the line a paired machine's keeper writes when it cannot say that the program ended (`_remote_mayrun`).
+const BEGIN_LATE_MS = Number(process.env.STAND_IN_BEGIN_LATE_MS) || 0, REVIEW_TURN = process.env.STAND_IN_REVIEW_TURN === '1', REVERT_DIES = process.env.STAND_IN_REVERT_DIES === '1', COMPACT_WAITS = process.env.STAND_IN_COMPACT_WAITS || '';
+const BEGIN_HELD = process.env.STAND_IN_BEGIN_HELD || '', REVIEW_WAITS = process.env.STAND_IN_REVIEW_WAITS === '1', DIES_AT_LIST = process.env.STAND_IN_DIES_AT_LIST || '', REVERT_MAYRUN = process.env.STAND_IN_REVERT_MAYRUN === '1';
+let goalGoesOn = process.env.STAND_IN_GOAL_GOES_ON === '1', lateBegins = 0;
+const bytesIn = (file) => { try { return fs.statSync(file).size; } catch { return 0; } };
+function late(begins) {
+  if (!BEGIN_LATE_MS && !BEGIN_HELD) { begins(); return; }
+  const k = ++lateBegins, go = () => { lateDrain = null; if (!turn) begins(); };
+  lateDrain = {}; evLog({ ev: 'late' });
+  if (!BEGIN_HELD) { setTimeout(go, BEGIN_LATE_MS); return; }
+  const look = setInterval(() => { if (bytesIn(BEGIN_HELD) >= k) { clearInterval(look); go(); } }, 10);
+}
 const TIMED_TURNS = process.env.STAND_IN_TIMED_TURNS === '1', REVERT_MS = Number(process.env.STAND_IN_REVERT_MS) || 0, REVERT_NOTE_MS = Number(process.env.STAND_IN_REVERT_NOTE_MS) || 0, REVERT_FAILS = process.env.STAND_IN_REVERT_FAILS === '1', TURNS_ODD = process.env.STAND_IN_TURNS_ODD === '1', STEER_ITEM = process.env.STAND_IN_STEER_ITEM === '1', STARTS_STEER = process.env.STAND_IN_STARTS_STEER === '1';
 let backAtList = Number(process.env.STAND_IN_LIST_THEN_BACK) || 0, compactAfter = process.env.STAND_IN_COMPACT_AFTER || '', compactOwed = null;
 const onePiece = (say) => { process.stdout.cork(); say(); process.stdout.uncork(); };   // what is said in it is one write
@@ -201,6 +222,13 @@ function begin(input, cid = null) {
   else if (!/HOLD-/.test(text)) turn.timer = setTimeout(() => end('completed'), TURN_MS);
   return id;
 }
+/** a turn of the program's own that holds no message: its item says which command it is */
+function ownTurn(text, itemType) {
+  const id = nextTurnId(); history.push(id); turn = { id, text, timer: setTimeout(() => end('completed'), TURN_MS) };
+  note('turn/started', { threadId, turn: { id, status: 'inProgress' } });
+  note('item/completed', { threadId, turnId: id, item: { type: itemType, id: 'item-' + (++itemSeq) } });
+  evLog({ ev: 'begin', text });
+}
 function end(status) {
   if (!turn) return;
   clearTimeout(turn.timer);
@@ -208,9 +236,10 @@ function end(status) {
   turn = null;
   note('turn/completed', { threadId, turn: { id, status } });
   if (elseBack && status === 'completed') for (const n of elseBack.slice(1).filter(Boolean)) { takeBack(Math.max(0, history.length - Number(n))); note('thread/reverted', { threadId }); }
-  if (compactOwed) { const go = compactOwed; compactOwed = null; go(); return; }
+  if (compactOwed && !(COMPACT_WAITS === 'last' && queue.length)) { const go = compactOwed; compactOwed = null; go(); return; }
   if (status === 'interrupted' && !DRAIN_AFTER_INTERRUPT_0153) { interrupted = true; save(); return; }   // r14701 (3b) R2: the source's road by default — Interrupted, nothing drained
   save();
+  if (goalGoesOn && goal && goal.status === 'active') { goalGoesOn = false; late(() => begin([{ type: 'text', text: 'GOAL-TURN the goal goes on' }])); return; }
   drain();
 }
 function drain() {
@@ -218,7 +247,7 @@ function drain() {
   if (turn || !queue.length) return;
   const q = queue.shift();
   note('thread/queue/changed', { threadId });
-  begin(q.input, q.clientUserMessageId);
+  late(() => begin(q.input, q.clientUserMessageId));
 }
 load();
 if (!goal && process.env.STAND_IN_GOAL_ACTIVE) { goal = { objective: process.env.STAND_IN_GOAL_ACTIVE, status: 'active' }; save(); }
@@ -266,12 +295,14 @@ process.stdin.on('data', (d) => {
     if (LIST_FAIL_AFTER_RESUME && resumedHere && m.method === 'thread/queue/list') { out({ id: m.id, error: { code: -32603, message: 'thread/queue/list refused after the resume by the stand-in' } }); continue; }
     switch (m.method) {
       case 'initialize': reply({ userAgent: 'codex_cli_rs/0.177.3 (stand-in)' }); break;
-      case 'thread/start': threadId = 'th-stand-in'; reply({ thread: { id: threadId, historyMode: 'paginated' } }); break;
+      case 'thread/start': threadId = process.env.STAND_IN_THREAD || 'th-stand-in'; reply({ thread: { id: threadId, historyMode: process.env.STAND_IN_HISTORY_MODE || 'paginated' } }); break;
       case 'thread/revert': {
         const at = history.indexOf(p.beforeTurnId);
         const told = () => {
           if (at < 0) { out({ id: m.id, error: { code: -32600, message: `turn ${p.beforeTurnId} is not in this thread (the stand-in)` } }); return; }
           takeBack(at);
+          if (REVERT_DIES) process.exit(0);
+          if (REVERT_MAYRUN) { out({ type: '_remote_mayrun', pid: 4242, why: 'unread' }); return; }
           if (REVERT_FAILS) { out({ id: m.id, error: { code: -32603, message: 'what is left could not be loaded (the stand-in)' } }); return; }
           const then = process.env.STAND_IN_REVERT_THEN; if (then) process.stdout.cork();   // as onePiece
           reply({ thread: { id: threadId, path: `/stand-in/rollout-${threadId}_${reverts}.jsonl`, historyMode: 'paginated', turns: [] } });
@@ -282,17 +313,15 @@ process.stdin.on('data', (d) => {
         break;
       }
       case 'thread/compact/start': {
+        if (COMPACT_WAITS && turn) { reply({}); compactOwed = () => late(() => ownTurn('/compact', 'contextCompaction')); break; }
         if (turn) end('interrupted');   // r15440: a compaction ends the running turn itself, said as interrupted (the source at 0.177.3: compact aborts it as Replaced, and every abort is given the status Interrupted)
-        const go = () => onePiece(() => {
-          reply({});
-          const id = nextTurnId(); history.push(id); turn = { id, text: '/compact', timer: setTimeout(() => end('completed'), TURN_MS) };
-          note('turn/started', { threadId, turn: { id, status: 'inProgress' } });
-          note('item/completed', { threadId, turnId: id, item: { type: 'contextCompaction', id: 'item-' + (++itemSeq) } });
-          evLog({ ev: 'begin', text: '/compact' });
-        });
+        const go = () => onePiece(() => { reply({}); late(() => ownTurn('/compact', 'contextCompaction')); });
         if (compactAfter) { const first = compactAfter; compactAfter = ''; compactOwed = go; begin([{ type: 'text', text: first }]); } else go();
         break;
       }
+      case 'review/start':
+        if (REVIEW_WAITS && turn) { reply({ reviewThreadId: threadId }); compactOwed = () => late(() => ownTurn('/review', 'enteredReviewMode')); break; }
+        onePiece(() => { reply({ reviewThreadId: threadId }); if (REVIEW_TURN) late(() => ownTurn('/review', 'enteredReviewMode')); }); break;
       case 'thread/turns/list': {
         if (TURNS_ODD) { reply({}); break; }
         const n = backAtList; backAtList = 0;
@@ -308,7 +337,7 @@ process.stdin.on('data', (d) => {
         reply({ goal });
         note('thread/goal/updated', { threadId, goal });
         evLog({ ev: 'goal', status: goal.status });
-        if (goal.status === 'active' && !turn) begin([{ type: 'text', text: 'GOAL-TURN the goal goes on' }]);
+        if (goal.status === 'active' && !turn) late(() => begin([{ type: 'text', text: 'GOAL-TURN the goal goes on' }]));
         break;
       }
       case 'turn/start': { if (STARTS_STEER && turn) { reply({ turn: { id: nextTurnId() } }); note('item/started', { threadId, turnId: turn.id, item: { type: 'userMessage', id: 'item-' + (++itemSeq), content: p.input || [], ...(p.clientUserMessageId ? { clientId: p.clientUserMessageId } : {}) } }); break; } const id = begin(p.input || [], p.clientUserMessageId || null); reply({ turn: { id } }); break; }
@@ -337,12 +366,13 @@ process.stdin.on('data', (d) => {
         break;
       }
       case 'thread/queue/list': { const n = resumedHere ? ++listsAfterResume : 0;
+        if (DIES_AT_LIST && fs.existsSync(DIES_AT_LIST)) process.exit(0);
         if (n && (DRAIN_AT_LIST === n || (DRAIN_AFTER_DELETE && drainNextList)) && queue.length && !turn) { drainNextList = false; const q = queue.shift(); save(); const id = 'turn-' + (++turnSeq); turn = { id, text: textOf(q.input), timer: null, heldItems: q, heldFrom: n }; interrupted = false; note('thread/queue/changed', { threadId }); note('turn/started', { threadId, turn: { id, status: 'inProgress' } }); evLog({ ev: 'drain-at-list', n }); evLog({ ev: 'begin', text: turn.text }); }
         if (LIST_WITNESS && n) evLog({ ev: 'list', n, rows: queue.length }); reply({ data: queue.slice(), nextCursor: null }); if (n) setImmediate(() => onListAfterResume(n)); break; }
       case 'thread/queue/delete': { const n = queue.length; queue = queue.filter((q) => q.id !== p.queuedSubmissionId); reply({ deleted: queue.length < n }); break; }
       case 'thread/queue/update': { const q = queue.find((x) => x.id === p.queuedSubmissionId); if (!q) { out({ id: m.id, error: { code: -32600, message: 'no such queued submission' } }); break; } q.input = p.input || q.input; reply({ queuedSubmission: q }); break; }
       case 'thread/queue/reorder': { const ids = Array.isArray(p.queuedSubmissionIds) ? p.queuedSubmissionIds : []; queue = ids.map((id) => queue.find((q) => q.id === id)).filter(Boolean); reply({}); break; }
-      case 'thread/queue/start': { if (START_DROPS) { const k = queue.length; queue = queue.filter((x) => x.id !== p.queuedSubmissionId); evLog({ ev: 'dropped', rows: k - queue.length }); reply({ turn: null }); break; } if (START_SILENT) { reply({ turn: { id: 'turn-silent' } }); break; } if (START_REFUSE_INTERRUPTED && interrupted) { out({ id: m.id, error: { code: -32600, message: 'the thread was interrupted (the stand-in\'s own refusal: 0.177.3 gives none for that cause)' } }); break; } if (turn) { out({ id: m.id, error: { code: -32600, message: 'a turn is running' } }); break; } const q = p.queuedSubmissionId ? queue.find((x) => x.id === p.queuedSubmissionId) : queue[0]; if (q) { queue = queue.filter((x) => x !== q); const id = begin(q.input, q.clientUserMessageId); reply({ turn: { id } }); } else reply({ turn: null }); break; }
+      case 'thread/queue/start': { if (START_DROPS) { const k = queue.length; queue = queue.filter((x) => x.id !== p.queuedSubmissionId); evLog({ ev: 'dropped', rows: k - queue.length }); reply({ turn: null }); break; } if (START_SILENT) { reply({ turn: { id: 'turn-silent' } }); break; } if (START_REFUSE_INTERRUPTED && interrupted) { out({ id: m.id, error: { code: -32600, message: 'the thread was interrupted (the stand-in\'s own refusal: 0.177.3 gives none for that cause)' } }); break; } if (turn) { out({ id: m.id, error: { code: -32600, message: 'a turn is running' } }); break; } const q = p.queuedSubmissionId ? queue.find((x) => x.id === p.queuedSubmissionId) : queue[0]; if (q) { queue = queue.filter((x) => x !== q); if (BEGIN_LATE_MS) { reply({ turn: null }); late(() => begin(q.input, q.clientUserMessageId)); break; } const id = begin(q.input, q.clientUserMessageId); reply({ turn: { id } }); } else reply({ turn: null }); break; }
       default: reply({});
     }
     if (/^thread\/queue\//.test(m.method)) save();

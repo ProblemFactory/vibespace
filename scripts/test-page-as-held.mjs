@@ -470,7 +470,7 @@ try {
     const el = (id) => ({ dataset: { gapId: id }, _rawMsg: { id }, isConnected: true, struck: null });
     const struck = (text) => {
       const strike = new Function(`return ({ ${text} });`)()._applyRewound, gap = [el('p:t:one'), el('p:t:two')], win = el('p:t:three');
-      const view = { _messages: [{ id: 'p:t:three' }], _elements: new Map([['p:t:three', win]]), _markRewoundEl(x, kind) { x.struck = kind; }, _messageList: { querySelectorAll: (sel) => (sel === '.chat-gap-msg[data-gap-id]' ? gap : []) } };
+      const view = { _messages: [{ id: 'p:t:three' }], _elements: new Map([['p:t:three', win]]), _markRewoundEl(x, kind) { x.struck = kind; }, _settleLateRewind() { }, _messageList: { querySelectorAll: (sel) => (sel === '.chat-gap-msg[data-gap-id]' ? gap : []) } };
       strike.call(view, { ids: ['p:t:one', 'p:t:three'], kind: 'rollback' });
       return [win.struck, gap[0].struck, gap[0]._rawMsg.rewound ?? null, gap[1].struck];
     };

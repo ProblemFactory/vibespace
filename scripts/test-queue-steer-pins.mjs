@@ -554,14 +554,15 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
       // minutes, and a wrapper killed inside that window would otherwise leave
       // a claim standing over a message it never sent.
       ok('WIRING PIN: the retraction precedes the await, not the return', cw9.indexOf("retractUserRecord(msg.msgId, 'served by the wrapper as a slash command')") < cw9.indexOf('await starting(() => applySlashCommand(text, msg.msgId));'));
-      ok('WIRING PIN: every path where the submission never lands AS WRITTEN retracts — turn/start, thread/queue/add, an explicit remove, the Stop sweep, a wrapper-served slash command, an EDIT, a jump\'s act ended unrun',
-        (cw9.match(/retractUserRecord\(/g) || []).length === 8
+      ok('WIRING PIN: every path where the submission never lands AS WRITTEN retracts — turn/start, thread/queue/add, an explicit remove, the Stop sweep, a wrapper-served slash command, an EDIT, a jump\'s act ended unrun, a Stop while it waited for a rewind',
+        (cw9.match(/retractUserRecord\(/g) || []).length === 9
         && /retractUserRecord\(entry\.cid, why\);   \/\/ it never reaches the app-server/.test(cw9)   // B-60a0 U4: a jump's act ended, its row known gone (jumpEnd)
         && /retractUserRecord\(msg\.msgId \|\| cid, 'thread\/queue\/add failed: '/.test(cw9)
         && /retractUserRecord\(msg\.msgId, 'turn\/start failed: '/.test(cw9)
         && /retractUserRecord\(item\.clientUserMessageId, 'removed from the queue before it ran'\)/.test(cw9)
         && /retractUserRecord\(cid, 'dropped by Stop before it ran'\)/.test(cw9)
         && /retractUserRecord\(msg\.msgId, 'served by the wrapper as a slash command'\)/.test(cw9)
+        && /retractUserRecord\(r\.msgId, `given back by /.test(cw9)   // B-437e unit 3b: heldBack
         && /retractUserRecord\(cid, 'edited before it ran'\)/.test(cw9),
         (cw9.match(/retractUserRecord\([^)]*\)/g) || []).join(' | '));
       ok('…and a retraction is only ever emitted for a record we actually wrote', /if \(!msgId \|\| !recordedUserCids\.has\(msgId\)\) return false;/.test(cw9));

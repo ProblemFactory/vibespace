@@ -397,7 +397,7 @@ inputModes: {
 | harness | 对话回溯 | 文件回滚 | 粒度 | 重做 |
 |---|---|---|---|---|
 | claude | `rewind_conversation{target_message_uuid}`、`/branch`（在此处分叉对话） | `rewind_files` + spawn 时 `enableFileCheckpointing` | message uuid | 消息选择器 |
-| codex | `thread/rollback{threadId,numTurns}`（只在 0.153.4 表里）/ `thread/revert{threadId,beforeTurnId}`（0.159.3 起唯一的一个：只改历史，新建 reverted rollout 并重载 thread，推 `thread/reverted`；只支持 paginated thread） | — | turn | — |
+| codex | `thread/rollback{threadId,numTurns}`（只在 0.153.4 表里）/ `thread/revert{threadId,beforeTurnId}`（0.159.3 起唯一的一个：只改历史，新建 reverted rollout 并重载 thread，推 `thread/reverted`；只支持 paginated thread；0.163.0 起新开的对话都是；2026-12-22 接上：B-437e unit 3） | — | turn | — |
 | opencode | `POST /session/:id/revert{messageID}` | 同一动作（snapshot 支撑） | message | `unrevert` |
 | gemini | `/rewind`（对话+代码 / 只对话 / 只代码） | 影子 git repo | 交互列表 | — |
 

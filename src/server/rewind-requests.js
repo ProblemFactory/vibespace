@@ -12,6 +12,7 @@ const { capsOf } = require('../backend-caps.js');
 const { rewindPlanOf, REWIND_REFUSALS, REWIND_LIFE_MS } = require('../rewind-door.js');
 const { conversationInTurn } = require('../account-pool-auto.js'); // PURE: a turn paused on the person is still a turn
 const { rewindRoad } = require('../harnesses/index.js');            // the descriptor's road (B-437e entry condition 3)
+const { rewindClosed, rewindWritten } = require('./press-road.js');  // is there a bridge that takes the line now?
 
 /** The state the verdict reads, from the facts the stdout consumers own (the same facts the pool's defer reads). */
 function rewindStateOf(session) {
@@ -84,10 +85,15 @@ function goalFenceOf(session, action, now = Date.now()) {
   return { ok: false, code: 'rewind_out', left, error: `A rewind is on its way — the goal was not changed. Change it after the rewind answers (in ${left} s at the latest), or stop the conversation.` };
 }
 
+/** WHY THIS ONE CONVERSATION CANNOT, though its harness can (B-437e unit 3) — its message manager says it from the
+ *  conversation's own records → a REWIND_REFUSALS reason; null: it can; undefined: they have not said yet (the page is told
+ *  what is known alone, and a press is refused `kind-unsaid`: an older wrapper would take the ask and never answer). */
+function rewindOffOf(session) { const n = session && session._normalizer; return n && typeof n.rewindOff === 'function' ? n.rewindOff() : null; }
+
 /** One press — or its DRY RUN (`dryRun`: the plan's words for the confirm, nothing written). Returns the frame for the
  *  page that pressed: `{ ok: true, requestId?, dryRun?, taken, turns, files }`, or `{ ok: false, reason, cls }`. Writes
  *  nothing on a refusal or a dry run. `by` = who asks (only the person: {kind:'human'}). */
-function requestRewind({ session, msgId, lastSeenUuid, by, dryRun = false, expectTaken = null, roadOf = rewindRoad, now = Date.now(), reqId = null }) {
+function requestRewind({ session, msgId, lastSeenUuid, shownTo = null, by, dryRun = false, expectTaken = null, roadOf = rewindRoad, now = Date.now(), reqId = null }) {
   const no = (reason) => ({ ok: false, reason, cls: REWIND_REFUSALS[reason] || 'cannot' });
   // WHO: the person's own press through the owner's road (/ws takes the owner's cookie only). A rewind destroys later
   // turns — no conversation, job or automation credential may ask it (refused by name; no other door names it)
@@ -99,10 +105,14 @@ function requestRewind({ session, msgId, lastSeenUuid, by, dryRun = false, expec
   const messages = session._normalizer && Array.isArray(session._normalizer.messages) ? session._normalizer.messages : null;
   if (!messages) return no('stopped');
   if (session._rebuildPromise) return no('rebuilding');  // the history is being rebuilt: the array is not whole yet
+  const off = rewindOffOf(session);
+  if (off !== null) return no(off || 'kind-unsaid');
   const out0 = rewindOut(session, now);                 // one rewind at a time — past the minute the words name the Stop door
   if (out0) return no(now - outAt(session, out0) >= REWIND_LIFE_MS ? 'pending-long' : 'pending');
+  const closed = rewindClosed(session);                 // no bridge that forwards it: said now, at the confirm and at the press — never written into one and never kept for the next
+  if (closed) return no(closed);
   // the page names the newest message IT shows: a conversation that moved past it is refused, never cut unseen
-  const plan = rewindPlanOf(row, messages, String(msgId || ''), { ...rewindStateOf(session), pageLastSeenUuid: typeof lastSeenUuid === 'string' ? lastSeenUuid : null });
+  const plan = rewindPlanOf(row, messages, String(msgId || ''), { ...rewindStateOf(session), takenFrom: session._normalizer.takenFrom ? (turnId) => session._normalizer.takenFrom(turnId) : null, pageLastSeenUuid: typeof lastSeenUuid === 'string' ? lastSeenUuid : null, pageShownTo: typeof shownTo === 'string' ? shownTo : null });
   if (!plan.ok) return no(plan.reason);
   // THE ROAD IS THE HARNESS'S OWN (its descriptor's rewind.request) — never chosen by the row's granularity word
   const road = roadOf(session.backend);
@@ -116,8 +126,9 @@ function requestRewind({ session, msgId, lastSeenUuid, by, dryRun = false, expec
   try { out = road.request(plan, { id: typeof reqId === 'string' ? reqId : null }); } catch { return no('no-target-id'); } // the page's own id: it binds it before it sends
   try { session.pty.write(out.line + '\n'); } catch { return no('stopped'); }
   session._rewindOut = { id: out.requestId, at: now }; // one rewind at a time (rewindOut)
+  rewindWritten(session);
   try { session._normalizer.noteRewindPressed?.({ id: out.requestId, at: now, lastId: (messages[messages.length - 1] || {}).id || null }); } catch { } // the late answer's bound, and the moment
   return { ok: true, requestId: out.requestId, ...said };
 }
 
-module.exports = { rewindStateOf, requestRewind, personOfUpgrade, rewindOut, conversationOut, setFilesOut, filesOutOf, rewindFenceLeft, goalFenceOf };
+module.exports = { rewindStateOf, requestRewind, rewindOffOf, personOfUpgrade, rewindOut, conversationOut, setFilesOut, filesOutOf, rewindFenceLeft, goalFenceOf };

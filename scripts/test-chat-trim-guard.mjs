@@ -558,7 +558,7 @@ if (typeof globalThis.requestAnimationFrame !== 'function') globalThis.requestAn
     const NAMED = {
       'chat-view.js': { jumpToPendingAsk: [2, 'the waiting chip; the stream label\'s «waiting»'], land: [1, 'landOnItem — every For-you door'],
         jumpToIndex: [4, 'the minimap; the search\'s paged-in hit; its Retry; jumpToPendingAsk\'s paged-in ask'], _jumpToFileTime: [1, 'the minimap (a time)'],
-        jumpToBottom: [5, '↓ on a slab; ↓ paged out; a send paged out; the resume re-tail (nobody\'s press: user false); its Retry'], jumpToFileMatch: [1, 'the search\'s full-file road'], _landOnHeader: [2, 'the run bar: its click, its top'] },
+        jumpToBottom: [6, '↓ on a slab; ↓ paged out; a send paged out; the resume re-tail (nobody\'s press: user false); its Retry; the end of a read-only conversation that was not drawn whole (_fillHole, nobody\'s press: user false)'], jumpToFileMatch: [1, 'the search\'s full-file road'], _landOnHeader: [2, 'the run bar: its click, its top'] },
       'chat-view-seek.js': { _seekTeleport: [3, 'jumpToFileMatch\'s road; the «Couldn\'t jump there» Retry of a bare jump; _jumpToFileTime\'s road'], _jumpToFileTime: [1, 'the same press made again by its own Retry (主开发 r15270 (7)): stamped by its first line'], jumpToFileMatch: [1, 'a search hit\'s press made again by the «Couldn\'t jump there» Retry (r15270 (7)): stamped by the Retry'], jumpToIndex: [1, '_jumpToFileTime\'s road for a turn whose row has no line yet (主开发 r15242 (b)): inside the minimap\'s door'] },
       'chat-search.js': { _jumpToSearchResult: [3, 'its landing (E5: the first page\'s newest hit, or the seek\'s wanted hit on whichever page it comes); ↑ / ↓ between hits; a stale press\'s jump back makes the newest landing again (主开发 r9914 (ii), a road inside the search\'s door)'], _jumpToFileMatch: [2, 'its road by line (E5: a hit past the window the hub holds); a held hit\'s at road by its own line (E7 step four unit C, 主开发 r11663)'], _jumpToIndex: [1, 'its paged-in road'] },
       'chat-minimap.js': { _jumpToIndex: [3, 'its click / drag — the minimap\'s index wiring'], _jumpToTime: [3, 'its click / drag — the minimap\'s time wiring'] },
@@ -1404,7 +1404,7 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
     const calls = { add: 0, full: [], status: 0 };
     const v = Object.assign(Object.create(CV.prototype), {
       _windowEnd: windowEnd, _windowStart: 0, _total: total, _disposed: false, _pinned: false, _search: null, _gapMinimapActive: gap,
-      _fetchMessages: async () => missed, _onCreateMessage() { }, _updatePosIndicator() { }, _showHistoryStatus() { calls.status++; }, _trace() { },
+      _messages: [{ id: 'last' }], _fetchMessages: async () => [{ id: 'last' }, ...missed], _onCreateMessage() { }, _updatePosIndicator() { }, _showHistoryStatus() { calls.status++; }, _trace() { },
       _chatMinimap: { addTurn() { calls.add++; }, appendFullTurn(t, o) { calls.full.push({ t, o }); }, setViewport() { } },
     });
     const rnd = Math.random; Math.random = () => 0;   // the catch-up's own stagger (Math.random() × 400 ms) at 0: the leg awaits the work, never a sleep

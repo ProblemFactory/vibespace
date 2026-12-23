@@ -125,7 +125,7 @@ function applyRewound(messages, ids, kind = 'rollback') {
 }
 
 /** THE normalized op both harnesses emit (one shape for the view). */
-function rewoundOp({ harness, toMessageId = null, numTurns = null, ids = [], kind = 'rollback', ts = 0 }) {
+function rewoundOp({ harness, toMessageId = null, numTurns = null, ids = [], kind = 'rollback', ts = 0, requestId = null }) {
   return {
     op: 'meta',
     subtype: 'rewound',
@@ -136,6 +136,7 @@ function rewoundOp({ harness, toMessageId = null, numTurns = null, ids = [], kin
       ids: ids.slice(),
       kind: REWOUND_KINDS.includes(kind) ? kind : 'rollback',
       ts: ts || Date.now(),
+      ...(requestId ? { requestId } : {}),   // the press whose yes this cut is (Codex): no other page's press takes it for its own
     },
   };
 }

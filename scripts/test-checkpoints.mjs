@@ -103,7 +103,7 @@ const caps = require(path.join(REPO, 'src/backend-caps.js'));
 const door = require(path.join(REPO, 'src/rewind-door.js'));
 const ops = require(path.join(REPO, 'src/rewind-ops.js'));
 
-// The two shapes the roads will declare (U2 claude, U3 codex) — the model is proven on them before any row says true.
+// The two shapes the roads declare (U2 claude, U3 codex) — the model is proven on them.
 const MSG_ROW = Object.freeze({ conversation: true, files: false, granularity: 'message', redo: false, verb: 'rewind_conversation' });
 const TURN_ROW = Object.freeze({ conversation: true, files: false, granularity: 'turn', redo: false, verb: 'thread/revert' });
 const KEYS = ['conversation', 'files', 'granularity', 'redo', 'verb'];
@@ -125,10 +125,12 @@ say('— §1 the row');
     ok(verdictOf(law), `${id}: checkpoints has the closed key set, files:false (tier one), a true row names granularity + verb, a false row neither`, JSON.stringify(row));
   }
   ok(ids.length >= 5 && verdictOf(['claude', 'codex', 'opencode', 'antigravity', 'shell'].every((id) => ids.includes(id))), 'the census saw every declared harness', ids.join(','));
-  // A row turns true with its road (never a dead control): claude's road is U2; codex's (thread/revert) is U3.
+  // A row turns true with its road (never a dead control): claude's is rewind_conversation, codex's thread/revert.
   ok(caps.capsOf('claude').checkpoints === caps.CLAUDE_CHECKPOINTS && JSON.stringify(caps.CLAUDE_CHECKPOINTS) === JSON.stringify(MSG_ROW),
     'claude offers the door — the row is the shape the model was proven on (message granularity, rewind_conversation)');
-  ok(verdictOf(rows.filter(([id]) => id !== 'claude').every(([, r]) => r && r.conversation === false)), 'every other harness is off until its road is built (codex: U3)');
+  ok(caps.capsOf('codex').checkpoints === caps.CODEX_CHECKPOINTS && JSON.stringify(caps.CODEX_CHECKPOINTS) === JSON.stringify(TURN_ROW),
+    'codex offers the door — by the turn a message began, thread/revert (its road: test-codex-rewind-turns ⑨)');
+  ok(verdictOf(rows.filter(([id]) => id !== 'claude' && id !== 'codex').every(([, r]) => r && r.conversation === false)), 'every other harness is off until its road is built');
   const bent = caps.contributeCaps('test-checkpoints-bent', { checkpoints: { conversation: true, files: true, granularity: 'message', redo: false, verb: 'x' } });
   const partial = caps.contributeCaps('test-checkpoints-partial', { checkpoints: { conversation: true } });
   const fine = caps.contributeCaps('test-checkpoints-fine', { checkpoints: { conversation: true, files: false, granularity: 'turn', redo: false, verb: 'x/revert' } });
@@ -241,11 +243,21 @@ function laws(D) {
   if (p6.ok || p6.reason !== 'stopped') bad.push('plan:fails-closed');
   if (p5.ok || p5.reason !== 'turn-running') bad.push('plan:verdict-inside');
   // the turn road: the target is named by its turn id, the cut is the target and all after it (the mid-turn steer goes
-  // with its turn), no uuid is named. (rewind-ops' rewoundByTurns — the reader of codex's OWN rollback record — counts a
-  // steered message as a turn: a finding for the codex unit, U3, which names the turn by id instead.)
+  // with its turn); the newest message is named by OUR id of it, since the harness asks for none. (rewind-ops' rewoundByTurns — the
+  // reader of an older codex's rollback record — counts a steered message as a turn; the turn road names the turn by its id.)
   const pt = D.rewindPlanOf(TURN_ROW, m, 'c:3', { live: true });
   if (!pt.ok || pt.targetId !== 'T-2' || JSON.stringify(pt.ids) !== JSON.stringify(['c:3', 'c:4', 'c:5', 'c:6', 'c:7', 'c:8']) || pt.prompts !== 2) bad.push(`plan:turn-road (${pt.ids})`);
-  if (pt.lastSeenUuid !== null) bad.push('plan:turn-no-uuid');
+  if (pt.lastSeenUuid !== 'c:7') bad.push(`plan:turn-last-seen (${pt.lastSeenUuid})`);
+  // …and where the harness's own reader knows which cards a turn takes with it, that is the plan: never the place on the page
+  const po = D.rewindPlanOf(TURN_ROW, m, 'c:3', { live: true, takenFrom: (t) => (t === 'T-2' ? { ids: ['c:3', 'c:6'], turns: 5 } : null) });
+  if (!po.ok || JSON.stringify(po.ids) !== '["c:3","c:6"]' || po.count !== 2 || po.turns !== 5) bad.push(`plan:turn-own-cards (${po.ids}, ${po.turns})`);
+  const behind = (seen) => D.rewindPlanOf(TURN_ROW, m, 'c:3', { live: true, pageLastSeenUuid: seen });
+  if (behind('c:3').reason !== 'page-behind' || behind(null).reason !== 'page-behind' || !behind('c:7').ok) bad.push('plan:turn-page-behind');
+  // …from an older part of the conversation the page names the newest CARD it has shown as well: none of the person's messages may stand past it
+  for (const [row, seen] of [[TURN_ROW, 'c:3'], [MSG_ROW, 'U-b']]) {
+    const part = (shownTo) => { const x = D.rewindPlanOf(row, m, 'c:3', { live: true, pageLastSeenUuid: seen, pageShownTo: shownTo }); return x.ok ? 'ok' : x.reason; }, got = ['c:8', 'c:7', 'c:6', 'c:404', null].map(part).join();
+    if (got !== 'ok,ok,page-behind,page-behind,page-behind') bad.push(`plan:shown-to-the-newest-card (${got})`);
+  }
   // the answer
   const okA = D.rewindAnswerOf('message', { rewound: true, targetMessageUuid: 'U-b', prefillText: 'second ask', precedingAssistantUuid: 'A-1' });
   if (!okA.ok || okA.prefillText !== 'second ask' || okA.targetUuid !== 'U-b') bad.push('answer:ok');
@@ -264,7 +276,11 @@ function laws(D) {
   if (!D.rewindAnswerOf('turn', { result: { thread: {} } }).ok) bad.push('answer:rpc-ok');
   const re = D.rewindAnswerOf('turn', { error: { code: -32600, message: 'thread/revert only supports paginated threads' } });
   if (re.ok || re.reason !== 'cli-error' || !/paginated/.test(re.text || '')) bad.push('answer:rpc-error');
-  for (const a of [un, er, re]) if (!D.ANSWER_CLASSES.includes(a.cls)) bad.push(`answer:class-closed (${a.cls})`);
+  // our own wrapper asked nothing: it names one of OUR reasons, and a word this door does not know is kept
+  const rf = D.rewindAnswerOf('turn', { refused: 'turn-running' }), rq = D.rewindAnswerOf('turn', { refused: 'queue-unread' }), rw = D.rewindAnswerOf('turn', { refused: 'a-new-word' });
+  if (rf.ok || rf.reason !== 'turn-running' || rf.cls !== 'busy' || rf.retry !== true || rq.ok || rq.cls !== 'failed' || rq.retry !== false) bad.push('answer:refused-by-our-wrapper');
+  if (rw.ok || rw.reason !== 'cli-other' || rw.text !== 'a-new-word') bad.push('answer:refused-unknown-kept');
+  for (const a of [un, er, re, rf, rq, rw]) if (!D.ANSWER_CLASSES.includes(a.cls)) bad.push(`answer:class-closed (${a.cls})`);
   return bad;
 }
 
@@ -307,8 +323,9 @@ say('— §5 red controls');
   const SRC = read('src/rewind-door.js');
   const MUTANTS = [
     ['the verdict forgets a running turn', "  if (state.turnRunning) return no('turn-running');\n", '', 'verdict:turn running'],
-    ['the cut lands AFTER the target', '  for (let i = at; i < list.length; i++) {', '  for (let i = at + 1; i < list.length; i++) {', 'plan:cut-before-target'],
+    ['the cut lands AFTER the target', '  for (let i = goes ? 0 : at; i < list.length; i++) {', '  for (let i = goes ? 0 : at + 1; i < list.length; i++) {', 'plan:cut-before-target'],
     ['the newest uuid counts a taken-back message', "if (m && m.role === 'user' && !m.rewound && !m.afloat", "if (m && m.role === 'user' && !m.afloat", 'plan:last-seen-live'],
+    ['any card the page has shown is taken for the newest', '!(shownTo >= 0 && newestSeenAt(checkpoints, list) <= shownTo)', '!(shownTo >= 0)', 'plan:shown-to-the-newest-card'],
     ['an unknown CLI reason is dropped', "reason: row ? why : 'cli-other'", 'reason: row ? why : null', 'answer:unknown-kept'],
   ];
   let i = 0;
@@ -374,7 +391,7 @@ function roadLaws(MM = createMessageManager, D = DOOR) {
     ['a turn paused on the person', { _turnState: 'requires_action' }, p2 && p2.id, 'turn-running'],
     ['a compaction', { _streamingKind: 'compacting' }, p2 && p2.id, 'compacting'],
     ['no process', { pty: null }, p2 && p2.id, 'stopped'],
-    ['another harness (its row is off)', { backend: 'codex' }, p2 && p2.id, 'not-offered'],
+    ['another harness (its row is off)', { backend: 'opencode' }, p2 && p2.id, 'not-offered'],
     ['an agent card', {}, mm.messages.find((m) => m.role === 'assistant')?.id, 'not-a-point'],
     ['a message nobody holds', {}, 'nope', 'target-not-found'],
   ];
@@ -392,6 +409,8 @@ function roadLaws(MM = createMessageManager, D = DOOR) {
   if (rb.ok || rb.reason !== 'rebuilding') bad.push(`door:rebuilding (${rb.reason})`);
   const rp = requestRewind({ by: HUMAN, session, msgId: p2 && p2.id, lastSeenUuid: U(1) });
   if (rp.ok || rp.reason !== 'page-behind') bad.push(`door:page-behind (${rp.reason})`);
+  const part = [mm.messages[mm.messages.length - 1].id, p1.id].map((shownTo) => { const x = requestRewind({ by: HUMAN, session, msgId: p2 && p2.id, lastSeenUuid: U(1), shownTo, dryRun: true }); return x.ok ? 'ok' : x.reason; }).join();
+  if (part !== 'ok,page-behind') bad.push(`door:the-newest-card-shown (${part})`);
   const rn = requestRewind({ by: HUMAN, session, msgId: p2 && p2.id });
   if (rn.ok || rn.reason !== 'page-behind') bad.push(`door:no-page-uuid-is-behind (${rn.reason})`);
   if (written.length) bad.push(`door:refusal-writes-nothing (${written.length})`);
@@ -843,8 +862,8 @@ say('— §8 red controls (U2)');
 say('— §9 the page\'s door');
 {
   // lift a block of methods out of a class body in a real file (between two method heads), as a class over injected names
-  const lift = (file, from, to, deps) => {
-    const src = read(file);
+  const lift = (file, from, to, deps, edit = null) => {
+    const src = edit ? anchored(read(file), ...edit) : read(file);
     const a = src.indexOf(from), b = src.indexOf(to, a + 1);
     if (a < 0 || b < 0) throw new Error(`lift: ${from} … ${to} not found in ${file}`);
     const names = Object.keys(deps);
@@ -862,7 +881,7 @@ say('— §9 the page\'s door');
     return e;
   };
   const doc = { createElement: () => el() };
-  const TURN_ROW = Object.freeze({ conversation: true, files: false, granularity: 'turn', redo: false, verb: 'thread/rollback' });
+  const TURN_ROW = Object.freeze({ conversation: true, files: false, granularity: 'turn', redo: false, verb: 'thread/revert' });
   const metaCaps = (b) => ({ checkpoints: b === 'turn-harness' ? TURN_ROW : caps.capsOf(b).checkpoints });
   const R = lift('src/lib/chat-renderers.js', '  addRewindBtn(el, msg) {', '  extractMsgText(msg) {',
     { rewindPointOf: door.rewindPointOf, backendFeatureCaps: metaCaps, UI_ICONS: { rewind: '<svg/>' }, t: T, document: doc });
@@ -881,7 +900,8 @@ say('— §9 the page\'s door');
   if (drawn({ ...person, originKind: 'peer-message' })) bad.push('button:peer');
   if (drawn({ ...person, rewound: 'rollback' })) bad.push('button:struck');
   if (drawn({ ...person, batchOf: U(99) })) bad.push('button:batch-member');
-  if (drawn(person, { backend: 'codex' })) bad.push('button:row-off-harness');
+  if (drawn(person, { backend: 'opencode' })) bad.push('button:row-off-harness');
+  if (drawn(person, { backend: 'codex' }) || drawn({ ...person, turnId: 'T-1', startsTurn: false }, { backend: 'codex' }) || !drawn({ ...person, turnId: 'T-1' }, { backend: 'codex' })) bad.push('button:by-turn-only-where-one-began');
   if (drawn(person, { sessionId: 'sub-x' })) bad.push('button:sub-agent-viewer');
   if (drawn(person, {}, 'chat-msg chat-gap-msg')) bad.push('button:gap-slab-copy');
   live = false; if (drawn(person)) bad.push('button:read-only-view'); live = true;
@@ -897,8 +917,8 @@ say('— §9 the page\'s door');
   const advance = (ms) => { clock.now += ms; for (const x of clock.timers.filter((y) => y.at <= clock.now)) { stubClear(x.id); x.fn(); } };
   let held = null;   // view._yes === 'hold': the confirm stays open until held(yes)
   const store = { m: new Map(), dead: false, getItem(k) { return this.m.has(k) ? this.m.get(k) : null; }, setItem(k, v) { if (!this.dead) this.m.set(k, String(v)); }, removeItem(k) { this.m.delete(k); }, get length() { return this.m.size; }, key(i) { return [...this.m.keys()][i] ?? null; } };
-  const V = lift('src/lib/chat-view.js', '  _rewindFromMessage(msg) {', '  // Fork a new session from a specific assistant message (the chat fork button).',
-    { backendFeatureCaps: metaCaps, rewindPointOf: door.rewindPointOf, rewindPlanOf: door.rewindPlanOf, rewindAnswerOf: door.rewindAnswerOf, t: T,
+  const LIFTED = ['src/lib/chat-view.js', '  _rewindFromMessage(msg) {', '  // Fork a new session from a specific assistant message (the chat fork button).',
+    { backendFeatureCaps: metaCaps, rewindPointOf: door.rewindPointOf, newestSeenOf: door.newestSeenOf, rewindPlanOf: door.rewindPlanOf, rewindAnswerOf: door.rewindAnswerOf, t: T,
       REWIND_LIFE_MS: door.REWIND_LIFE_MS, POINT_FIELDS: door.POINT_FIELDS, REWIND_REQUEST_PREFIX: door.REWIND_REQUEST_PREFIX, textOf: door.textOf, setTimeout: stubSet, clearTimeout: stubClear, sessionStorage: store,
       // B-c87d: chat-view's rewind answer focuses the composer through the late-focus door (its own gate: test-late-focus); here a
       // stand-in door that takes the keys, over the scene's clock
@@ -906,7 +926,8 @@ say('— §9 the page\'s door');
       showToast: (m, o) => said.push([m, o && o.type]),
       sendRefusedWords: new Function('t', 'return ' + (() => { const cv0 = read('src/lib/chat-view.js'), a = cv0.indexOf('function sendRefusedWords(m) {'); return cv0.slice(a, cv0.indexOf('\n}\n', a) + 2); })())(T),
       pressRefusedWords: new Function('t', 'return ' + (() => { const cv0 = read('src/lib/chat-view.js'), a = cv0.indexOf('function pressRefusedWords(m) {'); return cv0.slice(a, cv0.indexOf('\n}\n', a) + 2); })())(T),   // 主开发 r11325 G3
-      showConfirmDialog: (o) => { said.push(['confirm', o]); return view._yes === 'hold' ? new Promise((res) => { held = res; }) : Promise.resolve(view._yes); } });
+      showConfirmDialog: (o) => { said.push(['confirm', o]); return view._yes === 'hold' ? new Promise((res) => { held = res; }) : Promise.resolve(view._yes); } }];
+  const V = lift(...LIFTED), redV = (...edit) => lift(...LIFTED, edit);
   const reqs = [];
   const view = new V();
   // the real ChatInput.putBack, lifted, over a fake textarea
@@ -970,6 +991,8 @@ say('— §9 the page\'s door');
     poll_tool_result_target: /cannot be rewound/, target_splits_tool_call: /cannot be rewound/, delivered_poll_events_in_range: /cannot be rewound/,
     persist_failed: /did not go through/, expired: /did not go through/, usage_limited: /usage limit/, 'cli-error': /refused the rewind: the CLI words/, 'no-answer': /did not go through/,
     'not-the-person': /Only you can rewind/, 'changed-since': /changed while you decided/,
+    'older-kind': /kept in an older form that cannot be rewound/, 'older-program': /Terminate it and resume it, then rewind\.$/, 'kind-unsaid': /^It is not known yet whether this conversation can be rewound\./, 'queue-unread': /did not go through/, unanswered: /was not answered/, ended: /^The conversation ended before the rewind was answered\. Resume it/,
+    'turn-due': /^The next turn is about to begin, so nothing was taken back\. Try again in a moment\.$/, 'not-connected': /^VibeSpace is not connected to this conversation right now, so nothing was sent\. Try again in a moment\.$/,
   };
   const classOf = (r) => door.REWIND_REFUSALS[r] || (door.CLAUDE_REWIND_REASONS[r] || {}).cls || (r === 'cli-error' ? 'other' : 'failed');
   for (const [reason, rx] of Object.entries(WORDS)) {
@@ -979,6 +1002,9 @@ say('— §9 the page\'s door');
   said.length = 0; view._sayRewindRefusal('cli-other', 'other', null);
   if (!said[0] || /cli-other/.test(said[0][0])) bad.push('view:no-internal-id-in-words');
   const allReasons = [...Object.keys(door.REWIND_REFUSALS), ...Object.keys(door.CLAUDE_REWIND_REASONS)];
+  // the harness can, this one conversation cannot: said at the press, nothing asked
+  { const n = reqs.length; view._rewindInFlight = false; view._rewindOff = 'older-kind'; said.length = 0; view._rewindFromMessage(person); await tick();
+    if (reqs.length !== n || view._rewindInFlight || said.length !== 1 || !/older form/.test(said[0][0])) bad.push('view:a-conversation-that-cannot-says-so'); view._rewindOff = null; }
   if (allReasons.some((x) => !(x in WORDS))) bad.push(`view:a-reason-without-pinned-words (${allReasons.filter((x) => !(x in WORDS))})`);
   // cancel sends nothing; a closed view's late answer says nothing
   const n0 = reqs.length; view._yes = false; view._rewindInFlight = false; view._rewindFromMessage(person); await tick();
@@ -1021,7 +1047,7 @@ say('— §9 the page\'s door');
     const d = reqs[reqs.length - 1]; d.match({ type: 'rewind-result', sessionId: 'sess-1', reqId: d.msg.reqId, ok: true, dryRun: true, taken, turns: 2, files: false }); await tick();
     const pq = reqs[reqs.length - 1]; pq.match({ type: 'rewind-result', sessionId: 'sess-1', reqId: pq.msg.reqId, ok: true, requestId, taken, prompts: 2 });
   };
-  await press('vsr-late');
+  view._behindSaid = true; await press('vsr-late'); if (view._behindSaid !== false) bad.push('view:a-page-the-hub-took-is-behind-no-more');
   said.length = 0; advance(door.REWIND_LIFE_MS - 1);
   if (said.length || !view._rewindInFlight) bad.push('view:no-word-before-the-life-ends');
   advance(1);
@@ -1029,6 +1055,12 @@ say('— §9 the page\'s door');
   said.length = 0; box._textarea.value = '';
   view._onRewindAnswer({ requestId: 'vsr-late', answer: { rewound: true, targetMessageUuid: U(31), prefillText: 'ask' }, taken: 3 });
   if (box._textarea.value !== 'ask' || !said.some((x) => /Rewound — 3 messages taken back\. Your words are back in the box\./.test(x[0])) || view._rewindBound.has('vsr-late')) bad.push('view:a-late-answer-binds');
+  // …and over a page that is out of touch, or did not get what came meanwhile: nothing here says that it was not taken back
+  for (const over of [{ _disconnected: true }, { _missed: { known: 1, out: false } }]) {
+    await press('vsr-apart'); said.length = 0; Object.assign(view, over); advance(door.REWIND_LIFE_MS); const told = said.map((x) => x[0]).join(' ');
+    if (!/The rewind was not answered\. If messages are still taken back, they are marked here then\.$/.test(told) || /nothing has been taken back/.test(told)) bad.push(`view:a-minute-over-out-of-touch (${told})`);
+    Object.assign(view, { _disconnected: false, _missed: null }); view._onRewindAnswer({ requestId: 'vsr-apart', answer: { refused: 'unanswered' }, taken: 0 }); said.length = 0; box._textarea.value = '';
+  }
   // never «0 messages»: an echo the hub does not hold cuts nothing live (the next history load draws it) — said so; no
   // words from the CLI ⇒ the message's own
   await press('vsr-zero', 4); said.length = 0; box._textarea.value = '';
@@ -1063,6 +1095,117 @@ say('— §9 the page\'s door');
   await press('vsr-turn', 1, turnMsg); said.length = 0;
   view._onRewindAnswer({ requestId: 'vsr-turn', answer: { error: { message: 'boom' } }, taken: 0 });
   if (!said[0] || !/refused the rewind: boom/.test(said[0][0])) bad.push(`view:read-by-the-row-granularity (${said[0] && said[0][0]})`);
+  // Codex cuts first and may fail after it, or do it late: the message of a press that ended so is struck all the same — said then, the words back
+  box._textarea.value = ''; said.length = 0; view._settleLateRewind({ ids: ['another'] });
+  if (said.length || box._textarea.value) bad.push('view:a-late-cut-of-another-message-says-nothing');
+  view._settleLateRewind({ ids: ['pt', 'at'] });
+  if (box._textarea.value !== 'turn ask' || !said.some((x) => /^Rewound to before your message\. Your words are back in the box\.$/.test(x[0]))) bad.push(`view:a-late-cut-gives-the-words-back (${said.map((x) => x[0])}, «${box._textarea.value}»)`);
+  box._textarea.value = ''; said.length = 0; view._settleLateRewind({ ids: ['pt'] });
+  if (said.length || box._textarea.value) bad.push('view:…once');
+  for (const [id, answer, owed] of [['vsr-silent', { refused: 'unanswered' }, true], ['vsr-busy', { refused: 'turn-running' }, false], ['vsr-old', { refused: 'unanswered' }, false]]) {
+    await press(id, 1, turnMsg); view._onRewindAnswer({ requestId: id, answer, taken: 0 }); if (id === 'vsr-old' && view._rewindLate) view._rewindLate.until = 0;
+    box._textarea.value = ''; said.length = 0; view._settleLateRewind({ ids: ['pt'] });
+    if ((box._textarea.value === 'turn ask') !== owed || (said.length > 0) !== owed) bad.push(`view:a-late-cut-after ${id} (${said.map((x) => x[0])}, «${box._textarea.value}»)`);
+  }
+  await press('vsr-one', 1, turnMsg); view._onRewindAnswer({ requestId: 'vsr-one', answer: { refused: 'unanswered' }, taken: 0 }); await press('vsr-two', 1, turnMsg);   // a new press: the one before is over for this box
+  box._textarea.value = ''; said.length = 0; view._settleLateRewind({ ids: ['pt'] }); if (said.length || box._textarea.value) bad.push('view:a-new-press-ends-the-late-one');
+  view._onRewindAnswer({ requestId: 'vsr-two', answer: { result: {} }, taken: 1 }); box._textarea.value = '';
+  // SOMEBODY ELSE's cut takes the same message (another page's press, Codex's own terminal): nothing is given back, and the wait is over
+  view._messages = [{ ...turnMsg, id: 'early', turnId: 'T-0' }, { id: 'line', role: 'system', content: [] }, turnMsg];
+  for (const [what, cut, owed] of [['it names the press it answers', { ids: ['pt'], requestId: 'vsr-theirs' }, false], ['it begins at an earlier message', { ids: ['early', 'line', 'pt'] }, false], ['it begins above what this page holds', { ids: ['unloaded', 'pt'] }, false], ['a line of its own turn stands before it', { ids: ['line', 'pt'] }, true]]) {
+    await press('vsr-mine', 1, turnMsg); view._onRewindAnswer({ requestId: 'vsr-mine', answer: { refused: 'unanswered' }, taken: 0 }); const waited = !!view._rewindLate;
+    box._textarea.value = ''; said.length = 0; view._settleLateRewind(cut);
+    if (!waited || view._rewindLate || (box._textarea.value === 'turn ask') !== owed || (said.length > 0) !== owed) bad.push(`view:whose-cut-it-is: ${what} (${waited}, ${said.map((x) => x[0])}, «${box._textarea.value}»)`);
+  }
+  // …and a press that met NO answer is over with it too, so no history gives its words back later. One still out keeps its own answer, and so does the one the cut names
+  for (const [what, live, by, stays] of [['no answer in its minute', false, 'vsr-theirs', false], ['still out', true, 'vsr-theirs', true], ['the cut answers it', false, 'vsr-lost', true]]) {
+    await press('vsr-lost', 1, turnMsg); if (!live) view._rewindLive = null; view._settleLateRewind({ ids: ['pt'], requestId: by }); const has = view._rewindBound.has('vsr-lost'), kept = view._keptRewindIds().includes('vsr-lost');
+    if (has !== stays || kept !== stays) bad.push(`view:a-press-with-no-answer-is-over-at-their-cut: ${what} (${has}, ${kept})`);
+    view._rewindBound.delete('vsr-lost'); view._keepRewind('vsr-lost', null); stubClear(view._rewindAnswerTimer); view._rewindLive = null; view._rewindInFlight = false;
+  }
+  // …one that the tab alone keeps as well (this page was loaded again since the press). RED: the presses this page bound, alone
+  for (const [what, View, want] of [['kept by the tab', V, false], ['RED CONTROL', redV('for (const [id, b] of this._pressesOut()) if', 'for (const [id, b] of (this._rewindBound || [])) if'), true]]) {
+    await press('vsr-tab', 1, turnMsg); view._rewindBound = new Map(); view._rewindLive = null; stubClear(view._rewindAnswerTimer); View.prototype._settleLateRewind.call(view, { ids: ['pt'], requestId: 'vsr-theirs' });
+    if (view._keptRewindIds().includes('vsr-tab') !== want) bad.push(`view:a-press-the-tab-keeps-is-over-at-their-cut: ${what}`);
+    view._keepRewind('vsr-tab', null); view._rewindInFlight = false;
+  }
+  // A MINUTE AND NO ANSWER, where the view was built again meanwhile and begins below the pressed message: never «nothing has been taken back yet»
+  await press('vsr-gone', 1, turnMsg); { const was = view._messages; view._messages = [{ id: 'later', role: 'assistant', content: [] }]; said.length = 0; advance(door.REWIND_LIFE_MS); view._messages = was; }
+  if (said.length !== 1 || !/^The rewind was not answered\. If messages are still taken back, they are marked here then\.$/.test(said[0][0]) || view._rewindInFlight || !view._rewindBound.has('vsr-gone')) bad.push(`view:a-minute-over-below-its-message (${said.map((x) => x[0])})`);
+  view._rewindBound.delete('vsr-gone'); view._keepRewind('vsr-gone', null); said.length = 0;
+  // THE HUB STARTED AGAIN, or this page was loaded again, between the press and its answer: the history read then holds the message struck, and no op says so any more
+  {
+    const struck = (m) => ({ ...m, rewound: 'rollback' }), CUTLINE = { id: 'cut', role: 'system', noticeKind: 'rewound', content: [] }, first = { ...turnMsg, id: 'early', turnId: 'T-0' };
+    const again = (v2, from) => { const b = new CI(); b._textarea = { value: '', dispatchEvent() { } }; b.focus = () => { }; return Object.assign(v2, { sessionId: 'sess-1', _readOnly: false, _disposed: false, _chatInput: b, _getSessionIds: view._getSessionIds, ws: view.ws, _messages: from }); };
+    /** one press (`how` it stands when the history comes), the history → [the words in the box, how often it is said, whether a press is still out], then the same history once more */
+    const read2 = async (how, history, { View = V, reloaded = false, twice = false, start = 0, minutes = 0 } = {}) => {
+      store.m.delete('vs-rewind:sess-1'); view._rewindBound = new Map(); view._rewindLate = null; view._rewindLive = null; view._messages = [first, turnMsg];
+      if (twice) await press('vsr-older', 1, turnMsg);   // it met no answer
+      await press('vsr-h', 1, turnMsg); if (how) view._onRewindAnswer({ requestId: 'vsr-h', answer: how, taken: how.result ? 1 : 0 });
+      if (minutes) for (const b of view._rewindBound.values()) b.at -= minutes * 60000;
+      const v = reloaded ? again(new View(), history) : Object.assign(view, { _messages: history }); v._windowStart = start; v._chatInput._textarea.value = ''; said.length = 0;
+      const settle = View === V ? () => v._settleStruck() : () => View.prototype._settleStruck.call(v); settle();
+      const got = [v._chatInput._textarea.value, said.length, !!v._rewindInFlight]; settle(); if (said.length !== got[1]) got.push('said again'); stubClear(view._rewindAnswerTimer); view._rewindInFlight = false; return JSON.stringify(got);
+    };
+    const GAVE = '["turn ask",1,false]', NOTHING = '["",0,false]', here = [first, struck(turnMsg), CUTLINE], above = [struck({ id: 'line', role: 'system', content: [] }), struck(turnMsg), CUTLINE], NO = { refused: 'unanswered' };
+    for (const [what, got, want] of [
+      ['the press still out, its message struck', await read2(null, here), GAVE], ['…on a page loaded again', await read2(null, here, { reloaded: true }), GAVE],
+      ['a press that met no answer', await read2(NO, here), GAVE], ['its message stands: the press is still out', await read2(null, [first, turnMsg]), '["",0,true]'],
+      ['the cut began at an earlier message: somebody else\'s, and this press is over', await read2(null, [struck(first), struck(turnMsg), CUTLINE]), NOTHING],
+      ['an earlier message was struck by another cut before it', await read2(null, [struck(first), { ...CUTLINE, id: 'cut0' }, struck(turnMsg), CUTLINE]), GAVE],
+      ['answered with a yes: said already, an older press on the same message with it', await read2({ result: {} }, here, { twice: true }), NOTHING],
+      ['pressed six minutes ago, on a page left open', await read2(null, here, { minutes: 6 }), NOTHING], ['four minutes ago', await read2(null, here, { minutes: 4 }), GAVE],
+      ['struck from the first card this page was given, with more above it: where that cut began is not known', await read2(null, above, { start: 7 }), NOTHING], ['the same cards, and nothing above them', await read2(null, above), GAVE], ['more above, and the cut begins here', await read2(null, here, { start: 7 }), GAVE],
+    ]) if (got !== want) bad.push(`view:the-history-settles-a-press: ${what} (${got})`);
+    await read2(null, [first, turnMsg]); const kept = JSON.parse(store.getItem('vs-rewind:sess-1') || '{}'); for (const k of Object.keys(kept)) kept[k].at = Date.now() - 6 * door.REWIND_LIFE_MS; store.setItem('vs-rewind:sess-1', JSON.stringify(kept));
+    { const old = again(new V(), here); said.length = 0; old._settleStruck(); if (!Object.keys(kept).length || said.length || old._chatInput._textarea.value) bad.push(`view:a-press-of-six-minutes-ago-is-over (${said.map((x) => x[0])})`); }
+    // RED: the older press not let go of at the yes; the cut's own beginning not looked for
+    const Kept = redV('    this._rewindLate = null; this._releaseStruck?.(bound.msgId);', '    '), ofKept = view._onRewindAnswer; view._onRewindAnswer = Kept.prototype._onRewindAnswer;
+    const twiceSaid = await read2({ result: {} }, here, { twice: true }); view._onRewindAnswer = ofKept;
+    if (twiceSaid !== GAVE) bad.push(`view:RED CONTROL an older press kept after a yes says nothing (${twiceSaid})`);
+    const whole = await read2(null, [struck(first), { ...CUTLINE, id: 'cut0' }, struck(turnMsg), CUTLINE], { View: redV("while (from > 0 && this._messages[from - 1]?.noticeKind !== 'rewound') from--;", 'from = 0;') });
+    if (whole !== NOTHING) bad.push(`view:RED CONTROL every struck message taken for one cut gives the words back (${whole})`);
+    const slab = await read2(null, above, { start: 7, View: redV('if (from === 0 && this._windowStart > 0 && this._messages[0].rewound) { this._rewindLate = null; return; }', '') }); view._windowStart = undefined;
+    if (slab !== GAVE) bad.push(`view:RED CONTROL a cut from above the slab taken for this press gives its words back (${slab})`);
+    store.m.delete('vs-rewind:sess-1'); view._rewindBound = new Map(); view._rewindLate = null; view._messages = [turnMsg];
+    // THE CONVERSATION ENDED with this tab's press still out: said once, and the door is free; no press out: nothing (whether an end IS one, the handler asks: test-midturn-order §15 (6))
+    await press('vsr-end', 1, turnMsg); said.length = 0; view._rewindEnded(); const onEnd = [said.length, /^The conversation ended before the rewind was answered\./.test((said[0] || [])[0] || ''), view._rewindInFlight, clock.timers.length];
+    view._rewindEnded(); if (JSON.stringify(onEnd) !== '[1,true,false,0]' || said.length !== 1) bad.push(`view:the-end-is-said-once (${JSON.stringify(onEnd)}, ${said.length})`);
+    store.m.delete('vs-rewind:sess-1');
+  }
+  // FAR UP IN A LONG CONVERSATION the page holds a window that ends before the conversation does. What it has shown there still counts as shown
+  {
+    const card = (n) => ({ id: 'w' + n, role: 'user', turnId: 'T-' + n, content: [{ type: 'text', text: 'ask ' + n }] }), work = (n) => ({ id: 'w' + n, role: 'assistant', content: [] });
+    // the last turn is longer than the window: at the end it holds none of the person's messages, so only the card that stands last there says how far the page has shown
+    const all = [...[1, 2, 3].map(card), work(4), work(5)], at = (from, to, over = {}) => Object.assign(view, { _messages: all.slice(from, to), _windowStart: from, _windowEnd: to, _total: 5, _teleported: false }, over);
+    const asked = async (msg) => { const n = reqs.length; view._rewindInFlight = false; said.length = 0; view._rewindFromMessage(msg); await tick(); const q = reqs[n]; view._rewindInFlight = false; return q ? `${q.msg.lastSeenUuid}>${q.msg.shownTo || ''}` : `not asked: ${said.map((x) => x[0]).join()}`; };
+    view._shownTo = null; at(0, 5); const whole = await asked(all[1]); at(3, 5); view._noteShown(); at(0, 2); const up = await asked(all[1]);   // the end is let go of only after it was noted (_trimEdge)
+    view._shownTo = null; at(0, 2); const never = await asked(all[1]);
+    if (whole !== 'w3>' || up !== 'w2>w5' || never !== 'w2>') bad.push(`view:what-was-shown-stays-shown (${[whole, up, never]})`);
+    at(0, 0, { _teleported: true }); const gap = await asked(all[1]); at(3, 5); const above = await asked(all[1]); said.length = 0; at(0, 3); view._sayRewindRefusal('page-behind', 'moved'); const behind = (said[0] || [])[0]; said.length = 0; at(0, 5); view._sayRewindRefusal('page-behind', 'moved');
+    const OLDER = /This is an older part of the conversation\. Go to the end of the conversation first, then come back to this message and rewind\.$/;
+    if (!OLDER.test(gap) || !/This message is too far back in the conversation to be rewound to\.$/.test(above) || !OLDER.test(behind) || !/not shown the newest messages/.test((said[0] || [])[0])) bad.push(`view:the-older-part-says-so (${[gap, above, behind, (said[0] || [])[0]].join(' | ')})`);
+    const Now = redV('...(this._awayFromEnd() && this._shownTo ? { shownTo: this._shownTo } : {}) };', '};'), own = view._shownNow; view._shownNow = Now.prototype._shownNow; at(3, 5); view._noteShown(); at(0, 2); const red = await asked(all[1]); view._shownNow = own; delete view._shownNow;
+    if (red !== 'w2>') bad.push(`view:RED CONTROL what was shown is not named (${red})`);
+    // A PAGE WITH A HOLE: what came while it was out of touch is still asked for, or did not come whole, and a card stands below that place. It names no
+    // message of theirs, so the hub refuses, and it notes no end. Where nothing more is on its way that refusal builds the view again
+    const heals = [], sees = async (over) => { at(0, 5, over); view._shownTo = null; const q = await asked(all[1]); view._noteShown(); const n = view._shownTo; said.length = 0; heals.length = 0; view._behindSaid = false; view._sayRewindRefusal('page-behind', 'moved'); return `${q} ${n || '-'} ${heals.join() || '-'} ${/^This page has not shown the newest messages yet/.test((said[0] || [])[0] || '')}`; };
+    view._reorderStale = (why) => heals.push(why);
+    const HOLES = [['whole', {}, 'w3> w5 - true'], ['asked for', { _missed: { known: 4, out: true } }, 'null> - - true'], ['left out', { _missed: { known: 4, out: false } }, 'null> - missed true'], ['…in an older part of it too', { _missed: { known: 4, out: false }, _windowEnd: 4 }, 'null> - missed true'], ['a card that could not be drawn', { _seqPoisoned: true }, 'null> - missed true']];
+    for (const [what, over, want] of HOLES) { const got = await sees({ _missed: null, _seqPoisoned: false, ...over }); if (got !== want) bad.push(`view:a-page-with-a-hole: ${what} (${got})`); }
+    const Blind = redV('    if (this._holed()) return { lastSeenUuid: null };\n', ''); view._shownNow = Blind.prototype._shownNow; at(0, 5, { _missed: { known: 4, out: false }, _seqPoisoned: false }); const passes = await asked(all[1]); delete view._shownNow;
+    if (passes !== 'w3>') bad.push(`view:RED CONTROL a page with a hole names the card below it (${passes})`);
+    // whole as far as it knows, and refused as behind twice running at its own end: waiting did not help, it is built again. Another refusal between, an older part, or
+    // what is still on its way: no
+    const twice = (reasons, over = {}) => { at(0, 5, { _missed: null, _seqPoisoned: false, _behindSaid: false, ...over }); heals.length = 0; for (const r of reasons) view._sayRewindRefusal(r, 'moved'); return heals.length; };
+    const again = [twice(['page-behind']), twice(['page-behind', 'page-behind']), twice(['page-behind', 'turn-running', 'page-behind']), twice(['page-behind', 'page-behind'], { _windowEnd: 4 }), twice(['page-behind', 'page-behind'], { _missed: { known: 4, out: true } })].join();
+    if (again !== '0,1,0,0,0') bad.push(`view:behind-twice-running-is-built-again (${again})`);
+    const Waits = redV(' || (again && this._behindSaid && !this._missed)', ''); view._sayRewindRefusal = Waits.prototype._sayRewindRefusal; const waits = twice(['page-behind', 'page-behind']); delete view._sayRewindRefusal;
+    if (waits !== 0) bad.push(`view:RED CONTROL told to wait for ever (${waits})`);
+    delete view._reorderStale;
+    Object.assign(view, { _windowStart: undefined, _windowEnd: undefined, _total: undefined, _teleported: undefined, _shownTo: undefined, _missed: undefined, _seqPoisoned: undefined, _behindSaid: undefined, _rewindInFlight: false }); said.length = 0;
+  }
+  box._textarea.value = '';
   view._getSessionIds = keepIds; view._messages = keepMsgs;
   // ONE LIFE (3): THE TAB KEEPS THE BINDING — a page reloaded before the CLI's answer (a NEW view, nothing in memory) binds
   // it: the success said, the words back, the tab's entry gone. Its RED CONTROL: a storage that keeps nothing (its plant
@@ -1216,7 +1359,7 @@ say('— §9 the page\'s door');
     // press on this road) refused by name is SAID, once, by the window that pressed, its button given back. RED: this tip (nothing said)
     const SRW = new Function('t', 'return ' + sl(CVT, 'function sendRefusedWords(m) {', '\n}\n') + '\n}')(T);
     const PRW = new Function('t', 'return ' + sl(CVT, 'function pressRefusedWords(m) {', '\n}\n') + '\n}')(T);   // 主开发 r11325 G3: a press's own words
-    const vDeps = { backendFeatureCaps: metaCaps, rewindPointOf: door.rewindPointOf, rewindPlanOf: door.rewindPlanOf, rewindAnswerOf: door.rewindAnswerOf, t: T, REWIND_LIFE_MS: door.REWIND_LIFE_MS, POINT_FIELDS: door.POINT_FIELDS, REWIND_REQUEST_PREFIX: door.REWIND_REQUEST_PREFIX, textOf: door.textOf, setTimeout: stubSet, clearTimeout: stubClear, sessionStorage: store, openClock: () => clock.now, PAGE_START: 0, lateFocus: () => true, showToast: (m, o) => said.push([m, o && o.type]), showConfirmDialog: () => Promise.resolve(false), sendRefusedWords: SRW, pressRefusedWords: PRW };
+    const vDeps = { backendFeatureCaps: metaCaps, rewindPointOf: door.rewindPointOf, newestSeenOf: door.newestSeenOf, rewindPlanOf: door.rewindPlanOf, rewindAnswerOf: door.rewindAnswerOf, t: T, REWIND_LIFE_MS: door.REWIND_LIFE_MS, POINT_FIELDS: door.POINT_FIELDS, REWIND_REQUEST_PREFIX: door.REWIND_REQUEST_PREFIX, textOf: door.textOf, setTimeout: stubSet, clearTimeout: stubClear, sessionStorage: store, openClock: () => clock.now, PAGE_START: 0, lateFocus: () => true, showToast: (m, o) => said.push([m, o && o.type]), showConfirmDialog: () => Promise.resolve(false), sendRefusedWords: SRW, pressRefusedWords: PRW };
     const actLaw = (V2) => { const b = fresh(); b._sentAwaiting.set('mA', { text: '', attachments: [], action: true }); const btn = { disabled: true }; const v = Object.assign(new V2(), { _chatInput: b, _messageList: { querySelectorAll: () => [btn] } }); said.length = 0; const put = v._giveRefusedBack({ code: 'send-refused', reason: 'no_session', msgId: 'mA', error: 'x' }); return { put, said: said.map((x) => x[0]), kinds: said.map((x) => x[1]), btnDisabled: btn.disabled }; };
     const al = actLaw(V);
     ok(al.put === 'action' && al.said.length === 1 && al.said[0] === 'This conversation is not running here any more. Nothing was done.' && al.kinds[0] === 'error' && al.btnDisabled === false,
@@ -1831,7 +1974,7 @@ say('— §9 the page\'s door');
     const three = (V2) => { const out = []; for (const [value, editing] of [['', false], ['typing', false], ['q', true]]) { const b = fresh(CI, value); if (editing) { b._editingQueueId = 'q-3'; b._editDraftBefore = ''; } b._sentAwaiting.set('m3', { text: 'w', attachments: [] }); const v = Object.assign(new V2(), { _chatInput: b }); said.length = 0; v._giveRefusedBack({ code: 'input-rejected', msgId: 'm3' }); out.push((said[0] || [''])[0]); } return out; };
     const t3 = three(V);
     ok(t3[0] === 'Your message was not sent; it is back in the box.' && t3[1] === 'Your message was not sent; it is back in the box, in front of what you typed since.' && t3[2] === 'Your message was not sent; it is in your draft, not in the queued message you are editing.', '§9 r6573 (5): the three first-words lines — back in the box · in front of what you typed since · in your draft, not in the queued message — each said where the words went', JSON.stringify(t3));
-    const ONEWORD = liftText(anchored(CVT, "put === 'prefixed' ? t('Your message was not sent; it is back in the box, in front of what you typed since.') : t('Your message was not sent; it is in your draft, not in the queued message you are editing.'))", "t('Your message was not sent; it is back in the box.'))", 'one sentence for every landing'), '  _rewindFromMessage(msg) {', '  // Fork a new session from a specific assistant message (the chat fork button).', { backendFeatureCaps: metaCaps, rewindPointOf: door.rewindPointOf, rewindPlanOf: door.rewindPlanOf, rewindAnswerOf: door.rewindAnswerOf, t: T, REWIND_LIFE_MS: door.REWIND_LIFE_MS, POINT_FIELDS: door.POINT_FIELDS, REWIND_REQUEST_PREFIX: door.REWIND_REQUEST_PREFIX, textOf: door.textOf, setTimeout: stubSet, clearTimeout: stubClear, sessionStorage: store, openClock: () => clock.now, PAGE_START: 0, lateFocus: () => true, showToast: (m, o) => said.push([m, o && o.type]), showConfirmDialog: () => Promise.resolve(false), sendRefusedWords: () => '', pressRefusedWords: () => '' });
+    const ONEWORD = liftText(anchored(CVT, "put === 'prefixed' ? t('Your message was not sent; it is back in the box, in front of what you typed since.') : t('Your message was not sent; it is in your draft, not in the queued message you are editing.'))", "t('Your message was not sent; it is back in the box.'))", 'one sentence for every landing'), '  _rewindFromMessage(msg) {', '  // Fork a new session from a specific assistant message (the chat fork button).', { backendFeatureCaps: metaCaps, rewindPointOf: door.rewindPointOf, newestSeenOf: door.newestSeenOf, rewindPlanOf: door.rewindPlanOf, rewindAnswerOf: door.rewindAnswerOf, t: T, REWIND_LIFE_MS: door.REWIND_LIFE_MS, POINT_FIELDS: door.POINT_FIELDS, REWIND_REQUEST_PREFIX: door.REWIND_REQUEST_PREFIX, textOf: door.textOf, setTimeout: stubSet, clearTimeout: stubClear, sessionStorage: store, openClock: () => clock.now, PAGE_START: 0, lateFocus: () => true, showToast: (m, o) => said.push([m, o && o.type]), showConfirmDialog: () => Promise.resolve(false), sendRefusedWords: () => '', pressRefusedWords: () => '' });
     const r3 = three(ONEWORD);
     ok(r3[1] === r3[0] && r3[2] === r3[0], 'RED CONTROL: a view with one sentence for every landing tells a person whose words went in front of their typing, or into an edit\'s draft, that they are «back in the box» — the leg above is red on it');
     view._chatInput = box;
@@ -1874,12 +2017,22 @@ say('— §9 the page\'s door');
   view._yes = false; said.length = 0; view._rewindFromMessage(person); await tick();
   const qy = reqs[reqs.length - 1]; qy.match({ type: 'rewind-result', sessionId: 'sess-1', reqId: qy.msg.reqId, ok: true, dryRun: true, taken: 3, turns: 2, files: true }); await tick();
   const cy = said.find((x) => x[0] === 'confirm');
-  if (!cy || /Files on disk/.test(cy[1].message) || !/2 turns\. The agent will no longer remember them\.$/.test(cy[1].message)) bad.push('view:files-roll-back-no-caveat');
+  if (!cy || /Files on disk/.test(cy[1].message) || !/2 turns\. This cannot be undone, and the agent will no longer remember them\.$/.test(cy[1].message)) bad.push('view:files-roll-back-no-caveat');
   // the button is re-asked on an edit to ANY field a point is judged on — the door's list is what its two readers read
   const readers = read('src/rewind-cut.js').split('function isPersonPrompt(msg) {')[1].split('\n}\n')[0] + read('src/rewind-door.js').split('function targetIdOf(checkpoints, msg) {')[1].split('\n}\n')[0];
   const readFields = [...new Set([...readers.matchAll(/\bmsg\.([a-zA-Z]+)/g)].map((m) => m[1]))];
   if (readFields.some((f) => !door.POINT_FIELDS.includes(f)) || readFields.length < 8) bad.push(`view:point-fields-cover-the-readers (${readFields.filter((f) => !door.POINT_FIELDS.includes(f))})`);
   ok(bad.length === 0, 'the page\'s door: the button only on a rewind point (not without a uuid, an agent card, a peer\'s message, a struck one, a batch member, a harness whose row is off, a sub-agent viewer, a gap slab\'s copy, a read-only view), follows the uuid and the batch; busy and read-only say so with no dialog; the confirm names the count and that files stay (danger); ONE ws.request (self-unhooking, 15 s said) carrying the page\'s newest uuid; one at a time; only OUR answer acts — the REAL putBack fills only an empty box; the CLI\'s refusal is worded; every reason has its own pinned words; cancel and a closed view send nothing', bad.join(' | '));
+  // A CUT THIS VIEW MISSED (no answer as a resume: the ring let it go): the hub's own slab shows a card struck that stands here, so the view is built again from it, by
+  // the tree's own lines. The catch-up would fetch what came after and strike nothing. RED: the lines as they were
+  {
+    const SRCV = read('src/lib/chat-view.js'), lines = /const missedCut = [^\n]*\n\s*if \(\(this\._seqPoisoned \|\| missedCut\)[\s\S]*?\n {6}\}/.exec(SRCV)?.[0] || '';
+    const built = (src, slab, held = [{ id: 'a' }, { id: 'b' }]) => { const v = { _messages: held, _seqPoisoned: false, _trace() { }, n: 0, _fullViewReset() { this.n++; } }; new Function('msg', src).call(v, { messages: slab }); return v.n; };
+    const got = [[{ id: 'a' }, { id: 'b', rewound: 'rollback' }], [{ id: 'a' }, { id: 'b' }], [{ id: 'z', rewound: 'rollback' }], undefined].map((s) => built(lines, s)).join() + '/' + built(lines, [{ id: 'b', rewound: 'rollback' }], [{ id: 'b', rewound: 'rollback' }]);
+    const red = built(anchored(lines, '(this._seqPoisoned || missedCut)', '(this._seqPoisoned)', 'the poisoned view alone'), [{ id: 'b', rewound: 'rollback' }]);
+    ok(!!lines && got === '1,0,0,0/0', 'a cut missed while the connection was gone: the view is built again from the hub\'s own answer; with no cut, one it holds struck already, or one of cards it does not hold, it is not', got);
+    ok(red === 0, 'RED (the poisoned view alone): the card goes on standing', red);
+  }
   // the WIRING the lifted methods hang on (each a line of the product; a removed one is red here)
   const cv = read('src/lib/chat-view.js'), cr = read('src/lib/chat-renderers.js');
   const wires = [
@@ -1893,12 +2046,21 @@ say('— §9 the page\'s door');
       && /\.\.\.\(r && r\.i18n \? \{ i18n: r\.i18n \} : \{\}\) \}\)\);/.test(read('src/routes/design.js')) && /\.\.\.\(r && r\.i18n \? \{ i18n: r\.i18n \} : \{\}\) \}\)\);/.test(read('src/routes/doc.js'))
       && /if \(r\.i18n && r\.i18n\.key\) return t\(r\.i18n\.key, r\.i18n\.params \|\| \{\}\);/.test(read('src/lib/design-window.js')) && /if \(r && r\.i18n && r\.i18n\.key\) return \{ words: t\(r\.i18n\.key, r\.i18n\.params \|\| \{\}\), kind: 'failed' \};/.test(read('src/lib/doc-window-model.js'))],
     ['the ws case answers the refusal by name, scoped to the action, with the seconds left', /if \(!r\.ok && r\.code === 'rewind_out'\) \{ try \{ ws\.send\(JSON\.stringify\(\{ type: 'error', code: 'rewind-out', scope: 'action',[^\n]*left: r\.left/.test(read('src/ws-handler.js'))],
+    ['a message struck after its press had ended in no yes gives its words back', /if \(el\) this\._markRewoundEl\(el, kind\);\n    \}\n    this\._settleLateRewind\(data\);/.test(cv)
+      && /\n    this\._loadingHistory = false;\n    this\._settleStruck\?\.\(\);\n/.test(cv)],
+    ['what this page has shown is noted before its window lets the end go: a trim and the two jumps', cv.split('this._noteShown?.();').length === 3 && read('src/lib/chat-view-seek.js').split('this._noteShown?.();').length === 2],
+    ['a person\'s message that an older part does not show takes that note away', /\n    if \(this\._shownTo && !this\._loadingHistory && msg\.role === 'user' && this\._awayFromEnd\(\)\) this\._shownTo = null;/.test(cv)],
+    ['a window drawn anew has no hole, and a page asked for before it draws nothing into it: the two jumps, the view built again, the teleport\'s landing', cv.split('    this._resetGapAfterJump();\n').length === 4 && /\n    this\._messages = \[\];\n    this\._windowGen = \(this\._windowGen \|\| 0\) \+ 1;/.test(cv)
+      && (([reset, landing]) => reset && landing)([/\n {4}_resetGapAfterJump\(\) \{\n(?: {4}[^\n]*\n)*? {4}this\._noHole\?\.\(\);/, /\n {4}this\._noteShown\?\.\(\);[^\n]*\n {4}this\._noHole\?\.\(\);/].map((re) => re.test(read('src/lib/chat-view-seek.js'))))],
+    ['what the page has shown reaches both doors', /requestRewind\(\{ session, msgId: data\.msgId, lastSeenUuid: data\.lastSeenUuid, shownTo: data\.shownTo, by:/.test(read('src/ws-handler.js')) && /drawn: data\.drawn \|\| null, lastSeenUuid: data\.lastSeenUuid, shownTo: data\.shownTo, expectTaken:/.test(read('src/ws-handler.js')) && read('src/server/rewind-files-door.js').split('requestRewind({ session, msgId, lastSeenUuid, shownTo, by,').length === 5],
     ['the stream\'s answer reaches the view', /if \(op\.subtype === 'rewind-answer'\) \{ this\._onRewindAnswer\(op\.data\); return; \}/.test(cv)],
+    ['why this one conversation cannot be rewound reaches the view: at its attach, and live', /rewindOff: require\('\.\/server\/rewind-requests\.js'\)\.rewindOffOf\(session\) \|\| null,/.test(read('src/ws-handler.js'))
+      && /if \('rewindOff' in meta\) this\._rewindOff = meta\.rewindOff \|\| null;/.test(cv) && /if \(op\.subtype === 'rewind-off'\) \{ this\._applyLiveMeta\(\{ rewindOff: op\.data\?\.reason \}\); return; \}/.test(cv)],
     ['an edit to a field a point is judged on (a uuid, a batch, …) redraws the door', /if \(POINT_FIELDS\.some\(\(k\) => k in fields\)\) this\._renderers\.patchRewindBtn\(this\._elements\.get\(id\), msg\);/.test(cv)],
     ['a struck message loses its door', /_markRewoundEl\(el, kind\) \{\n    el\?\.querySelector\?\.\(':scope > \.chat-rewind-btn'\)\?\.remove\(\);/.test(cv)],
     ['a read-only view loses every door', /this\._readOnly = true;\n    this\._messageList\?\.querySelectorAll\?\.\('\.chat-rewind-btn'\)\.forEach\(\(b\) => b\.remove\(\)\);/.test(cv)],
     ['a closed view stops its answer timer and its request', /dispose\(\) \{\n    this\._statusBar\?\.dispose\?\.\(\);\n    clearTimeout\(this\._rewindAnswerTimer\); this\._rewindCancel\?\.\(\);/.test(cv)],
-    ['the touch … menu row under the same gate', /rewindPointOf\(backendFeatureCaps\(backend\)\.checkpoints, msg\)[^\n]*\n\s*items\.push\(\{ label: t\('Rewind to here'\)/.test(cv)],
+    ['the touch … menu row under the same gate, off with its reason where this conversation cannot', /rewindPointOf\(backendFeatureCaps\(backend\)\.checkpoints, msg\)[^\n]*\n\s*items\.push\(\{ label: t\('Rewind to here'\), \.\.\.\(this\._rewindOff \? \{ off: this\._rewindOffWords\(this\._rewindOff\) \}/.test(cv)],
   ];
   const offWires = wires.filter(([, ok]) => !ok).map(([n]) => n);
   ok(offWires.length === 0, `the wiring: ${wires.map(([n]) => n).join(' · ')}`, offWires.join(' | '));

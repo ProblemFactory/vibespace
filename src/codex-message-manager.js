@@ -19,6 +19,7 @@ const { markRefusal, refusalBy } = require('./model-refusal.js'); // B-e243: the
 const { MessageWindow } = require('./message-window.js'); // the ordered card list + its window arithmetic (dc-twins M10)
 const { agentName, collabSummaryText } = require('./collab-row');
 const { rewoundByTurns, applyRewound, rewoundOp } = require('./rewind-ops.js');
+const { noteKindOfText } = require('./assistant-note.js');
 const { isPersonPrompt } = require('./rewind-cut.js');
 const { turnOfItem, programsOwn, opensTurn, beganAfter, takenBack } = require('./codex-turns.js'); // PURE (B-437e unit 3a): the turn a record names, and which turns a take-back took
 const { offerOf, offerResolution } = require('./reset-credit.js'); // PURE: the reset-credit offer a peer card may carry (design-reset-credits §5) + its resolution (lane reset-path R3)
@@ -164,6 +165,8 @@ function peerRecordOf(item, content, recorded = null) {   // recorded: the route
 //     plain message's auto-resume label
 const GOAL_CONTINUE = 'Continue working toward the active thread goal';
 // r11607 T4: a person's send id in every spelling userItemOf reads (its `webuiMsgId` line below) — the goal filter's two conditions read it
+/** VibeSpace's own words before a stop, which the wrapper begins a turn with (data/bin/codex-chat-wrapper.js maybeStopNudge): of a record, or of the card it drew */
+const isReminder = (x) => noteKindOfText(asArray(x.content).map((b) => (b && b.text) || '').join('')) === 'status';
 const personSendIdOf = (item) => item.webui_msg_id || item.webuiMsgId || item.client_msg_id || item.clientMsgId || null;
 const SP = require('./sent-provenance.js'); // B-9a2e (PURE): what VibeSpace itself sent — a rollout keeps no mark of who typed
 /** `ctx` = {conv, at}: the record's conversation and instant (no ctx ⇒ no record is asked — today's answer). */
@@ -535,10 +538,11 @@ class CodexMessageManager extends MessageWindow {
       agentPath: '',
     };
     // B-437e unit 3a (see _turnOf): the turns of this view, the turn each card belongs to, and what the wrapper said of a message
-    this._turns = new Map();          // turn → { n: its place in the order begun (undefined: its begin was not read), opened: the words it began with were read, gone: taken back, awaits: cards that belong to it once it begins }
+    this._turns = new Map();          // turn → { n: its place in the order begun (undefined: its begin was not read), opened: the words it began with were read, gone: taken back, awaits: cards that belong to it once it begins, reminder: VibeSpace's own reminder began it }
     this._turnN = 0;
     this._turnNow = '';               // the turn a card drawn now belongs to
     this._itemTurn = '';              // …unless the item it is drawn from names its own
+    this._askedIn = null;             // the last turn begun when our own take-back was asked
     this._drawnSince = [];            // the cards drawn since the last record that named a turn
     this._compacting = [];            // «Compacting context…», until the compaction itself says which turn it runs as
     this._standsAfter = undefined;    // the last turn that stood after the last take-back somebody else made
@@ -1074,6 +1078,7 @@ class CodexMessageManager extends MessageWindow {
       // reaches the composer. codex declares no terminal-bound subset.
       if (emit) this._emit({ op: 'meta', subtype: 'slash-commands', data: { commands: this._status.slashCommands, terminal: [] } });
     }
+    if (payload.threadId || payload.historyMode) this._noteHistoryKind(payload.historyMode, emit);
     if (payload.model) this._status.model = payload.model;
     if (payload.permissionMode) this._status.permissionMode = payload.permissionMode;
     if (payload.contextWindow) this._status.contextWindow = payload.contextWindow;
@@ -1347,11 +1352,12 @@ class CodexMessageManager extends MessageWindow {
   // message belongs to the turn that runs when it is drawn. A message belongs to the turn its evidence names: its record's metadata (the
   // program's own copy; ours has it from the merge), or the wrapper's `user_turn`, which may come before its bubble or after it. On the
   // message itself: `turnId` = that turn BEGAN with it, so a take-back may name it; `startsTurn: false` = it joined one (steered) or its words
-  // are the program's, no place to go back to. A turn whose begin was not read says neither.
+  // are the program's, no place to go back to. A turn whose begin was not read says neither. A card drawn while a take-back is out, and no turn
+  // begun since the ask, is of none (unit 3b: a Stop's line, a refusal's): the turns that may go were over when it was drawn.
   _turnOf(msg) { return msg.turnId || this._inTurn.get(msg.id) || ''; }
   _placeOf(turnId) { return (this._turns.get(turnId) || {}).n; }
   _drawnInTurn(id) {
-    const turn = this._itemTurn || this._turnNow;
+    const turn = this._itemTurn || (this._askedIn === this._turnNow && this.rewindAskedOut() ? '' : this._turnNow);
     if (turn) this._inTurn.set(id, turn);
     if (!this._itemTurn && this._drawnSince.length < 500) this._drawnSince.push(id);
   }
@@ -1392,7 +1398,8 @@ class CodexMessageManager extends MessageWindow {
   _noteTurnOf(item, msg, ours = false) {
     const named = turnOfItem(item); if (!ours) this._turnNamed(named);
     const row = named ? this._turnRow(named) : null, md = item.internal_chat_message_metadata_passthrough;
-    const began = programsOwn(item) ? false : md && typeof md.webui_began === 'boolean' ? md.webui_began : !ours && row && row.n !== undefined ? !row.opened : null;
+    let began = programsOwn(item) ? false : md && typeof md.webui_began === 'boolean' ? md.webui_began : !ours && row && row.n !== undefined ? !row.opened : null;
+    if (row && began === true && !personSendIdOf(item) && isReminder(item)) { row.reminder = true; began = false; }   // VibeSpace's own words: no place to go back to
     if (row && (ours ? began === true : opensTurn(item))) row.opened = true;   // a copy of ours stands where it was sent, not where it went in
     if (msg && ours && row && row.n === undefined && typeof began === 'boolean') { row.awaits.push([msg.id, began]); return; }
     if (msg) this._joinTurn(msg, named || (ours ? '' : this._turnNow), began, false);
@@ -2297,7 +2304,7 @@ class CodexMessageManager extends MessageWindow {
     const answer = event.result ? { result: event.result } : event.error ? { error: event.error } : { refused: String(event.refused || '') };
     const already = !!event.result && (this.rewindAnswered(requestId) || !!(this._turns.get(before) || {}).gone);
     this._rewindAnswers = [...(this._rewindAnswers || []).slice(-15), requestId];
-    const taken = event.result && !already ? this._takeBack({ before, through: event.through_turn_id, since: event.begun_since, at: event.since_at }, emit) : 0;
+    const taken = event.result && !already ? this._takeBack({ before, through: event.through_turn_id, since: event.begun_since, at: event.since_at }, emit, false, requestId) : 0;
     if (emit) this._emit({ op: 'meta', subtype: 'rewind-answer', data: { requestId, answer, taken, already } });
   }
   /** `unsure`: our own ask ended in an error, which does not say that nothing went (the program may cut, then fail): what it lists now decides,
@@ -2308,18 +2315,41 @@ class CodexMessageManager extends MessageWindow {
     if (after !== undefined) { this._standsAfter = after; this._takeBack({ after, through: event.through_turn_id, since: event.begun_since, at: event.since_at }, emit, event.unsure === true || known); }
     else if (event.unsure !== true) this._rewoundNotice([], 0, true, emit);
   }
-  _takeBack(which, emit, quiet = false) {
+  _whatGoes(which) {
     const goes = takenBack(which, (t) => this._placeOf(t));
-    const cards = this.messages.filter((m) => !m.rewound && m.noticeKind !== 'rewound' && goes(this._turnOf(m))), turns = [...this._turns].filter(([t, row]) => !row.gone && goes(t));
+    return { goes, cards: this.messages.filter((m) => !m.rewound && m.noticeKind !== 'rewound' && goes(this._turnOf(m))), turns: [...this._turns].filter(([t, row]) => !row.gone && goes(t)) };
+  }
+  /** what a press would take (the confirm's numbers): the ids of the cards, and how many turns — a goal's too, that no message began, and one
+   *  known from its cards alone (`_turns` keeps the newest thousand). VIBESPACE'S OWN REMINDER before a stop is a turn to the program and none to
+   *  the person: it goes with the answer it follows and is not counted, unless a message was put into it */
+  takenFrom(turnId) {
+    const { cards, turns } = this._whatGoes({ before: turnId }), joined = cards.filter((m) => m.role === 'user' && !isReminder(m)).map((m) => this._turnOf(m));
+    const counts = (t) => !(this._turns.get(t) || {}).reminder || joined.includes(t);
+    return { ids: cards.map((m) => m.id), turns: [...new Set([...turns.map(([t]) => t), ...cards.map((m) => this._turnOf(m))])].filter(counts).length };
+  }
+  // CAN THIS ONE CONVERSATION BE TAKEN BACK (unit 3b): the program does it for a «paginated» thread alone, and the wrapper says the thread's
+  // kind: in `wrapper_meta`, and again at each turn's end (`webui_history_mode`; its output is a ring, and the first is the oldest in it). A
+  // `wrapper_meta` that names a thread and no kind is a wrapper's from before the update, which knows no such ask; `unsaid`: the program names
+  // no kind, and answers the press itself. `null`: it can. `undefined`: NOT READ, which is not «it can» — an older wrapper's own word may have
+  // left the ring long ago; the page shows only what is known, and a press waits for a word.
+  _noteHistoryKind(word, emit) {
+    const was = this.rewindOff() || null;
+    this._historyKind = typeof word === 'string' ? word : '';
+    const reason = this.rewindOff();
+    if (emit && reason !== was) this._emit({ op: 'meta', subtype: 'rewind-off', data: { reason } });
+  }
+  rewindOff() { const k = this._historyKind; return k === undefined ? undefined : k === '' ? 'older-program' : k === 'paginated' || k === 'unsaid' ? null : 'older-kind'; }
+  _takeBack(which, emit, quiet = false, requestId = null) {
+    const { goes, cards, turns } = this._whatGoes(which);
     if (quiet && !cards.length && !turns.length) return 0;
     const prompts = cards.filter(isPersonPrompt).length;
     for (const [, row] of turns) row.gone = true;
     if (which.before) this._turnRow(which.before).gone = true;
     if (goes(this._turnNow)) { this._turnNow = ''; this._drawnSince.length = 0; }
-    return this._rewoundNotice(applyRewound(this.messages, cards.map((m) => m.id), 'rollback'), prompts, false, emit);
+    return this._rewoundNotice(applyRewound(this.messages, cards.map((m) => m.id), 'rollback'), prompts, false, emit, requestId);
   }
   /** one notice where the page stands → how many it struck. English fallback + the numbers, as the other harness's (src/message-manager.js _processRewindCut): the page words both alike */
-  _rewoundNotice(ids, prompts, unread, emit) {
+  _rewoundNotice(ids, prompts, unread, emit, requestId = null) {
     const n = ids.length, msg = this._create({
       role: 'system', status: 'complete', noticeKind: 'rewound',
       content: [{ type: 'system_info', text: n ? `Rewound to before your message — ${n} message${n === 1 ? '' : 's'} taken back (files unchanged)` : unread ? 'The conversation was rewound here — which messages it took back could not be read' : 'The conversation was rewound here — what it took back is not in this view',
@@ -2327,7 +2357,7 @@ class CodexMessageManager extends MessageWindow {
     });
     if (emit) {
       this._emit({ op: 'create', message: msg });
-      if (n) this._emit(rewoundOp({ harness: 'codex', toMessageId: ids[0], ids, kind: 'rollback', ts: this._currentTs }));
+      if (n) this._emit(rewoundOp({ harness: 'codex', toMessageId: ids[0], ids, kind: 'rollback', ts: this._currentTs, requestId }));
     }
     return n;
   }
@@ -2341,6 +2371,7 @@ class CodexMessageManager extends MessageWindow {
 
   _routeEvent(event, emit) {
     const type = event.type;
+    if (event.webui_history_mode) this._noteHistoryKind(event.webui_history_mode, emit);   // B-437e unit 3b: a turn's end says it again
     // r12881 (lane lg-providers, 主开发 r12883): THE WRAPPER's WORD ON A RESUME THAT LOADS. «loading» / «loaded» are the hub's live line
     // (src/server/stdout/codex-events.js — never a card); a resume that ENDED before it landed (the app-server's exit, the person's
     // cancel, an answer too large to read) and an answer too large to read outside a resume are ONE notice each, its words the page's
@@ -2367,8 +2398,9 @@ class CodexMessageManager extends MessageWindow {
     // covers both reads (§6 union survey; verified on the owner's two real
     // rollouts that carry the record).
     if (type === 'thread_rolled_back') return this._processRolledBack(event, emit);
+    if (type === 'reminder_turn') { if (event.turn_id) this._turnRow(String(event.turn_id)).reminder = true; return; }   // B-437e unit 3b: the wrapper began it with VibeSpace's own reminder, which draws no card as it runs
     if (type === 'user_turn') return this._processUserTurn(event, emit);   // B-437e unit 3a: the wrapper says which turn a message belongs to
-    if (type === 'rewind_out') { this._rewindAsked = { id: String(event.request_id || ''), at: Number(event.at) || 0, seenAt: Date.now() }; return; }
+    if (type === 'rewind_out') { this._rewindAsked = { id: String(event.request_id || ''), at: Number(event.at) || 0, seenAt: Date.now() }; this._askedIn = this._turnNow; return; }
     if (type === 'rewind_answer') return this._processThreadRewindAnswer(event, emit);
     if (type === 'thread_reverted') return this._processThreadReverted(event, emit);
 

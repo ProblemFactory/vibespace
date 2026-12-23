@@ -1,0 +1,211 @@
+#!/usr/bin/env node
+// test-codex-rewind-chrome — row B-437e unit 3b (主开发 r15503): «Rewind to here» IN A CODEX CONVERSATION, in a real page. A throwaway hub in
+// a git worktree (own data/, a scratch HOME) + headless chrome over raw CDP (test-rewind-dark-chrome's skeleton); `codex` is a stand-in: its
+// app-server is scripts/fixtures/codex-stand-in-app-server.cjs (the shapes measured on the real 0.177.3) behind the REAL codex-chat-wrapper,
+// through the REAL create path. No real codex, no vendor.
+//   ① three messages typed and answered: each of the person's messages carries the door, no answer does
+//   ② a real press on the second one's: the confirm says «2 turns» and that files on disk are not rolled back; nothing is asked yet
+//   ③ «Rewind»: ONE thread/revert, naming the turn that message began; it and all below it are struck on the page, one notice, its words in
+//      the empty box; the page read again draws the same
+//   ④ the next message goes on from there, unstruck; while a turn runs the door asks nothing and says what to do first; a page's own bytes for
+//      the agent program (a rewind written by hand) are refused by the hub: the door is the only road
+//   ⑤ a conversation kept in the older form: the press says that it cannot be rewound and asks nothing; on a phone the menu's row is off
+//      (no press) and says why
+//   ⑦ one that answers after seconds: a message sent meanwhile is refused by name and stays in the box, and goes once the answer is there; the
+//      conversation ended with a press still out: that is said, not «nothing was taken back»
+//   ⑧ VibeSpace's own reminder at the end of an answer (off in the scenes above) is a turn nobody typed: the confirm counts it with the answer it
+//      follows, pressed above it and below it, and it goes and stays with that answer
+//   ⑥ on a phone, in Chinese: the row in the message's menu; what was taken back, struck there too
+// PNGs only into $VS_UI_SHOTS_DIR (the kit's `--shots`), one a scene, language and width.
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { freePorts, scratchDir, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, CHROME_STORE, realClicker } from './scratch.mjs';
+import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
+import { armWatchdog } from './suite-watchdog.mjs';
+import { startChrome } from './cdp-page-target.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';
+import { checker } from './lib/check.mjs';
+const require = createRequire(import.meta.url), repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
+if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
+const { ok, report } = checker(), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (fn, ms = 15000, step = 150) => { const t = Date.now() + ms; for (;;) { let v = null; try { v = await fn(); } catch { } if (v) return v; if (Date.now() > t) return null; await sleep(step); } };
+const ZH = (await import('../src/lib/i18n-zh.js')).default, SHOTS = process.env.VS_UI_SHOTS_DIR || null;
+
+const TMP = scratchDir('stmp-codex-rewind-chrome'); fs.chmodSync(TMP, 0o700);
+const VNC_ENV = await vncEnv(), [PORT, CDP_PORT] = await freePorts(2);
+const root = mintRoot('codex-rewind-wt'), wt = path.join(root, 't'), home = path.join(root, 'home'), bin = path.join(root, 'stub'), chromeHome = path.join(root, 'chrome-home');
+const MAIN = path.join(home, 'work', 'shop'), OLDER = path.join(home, 'work', 'older'), SLOW = path.join(home, 'work', 'slow'), TOLD = path.join(home, 'work', 'told');
+for (const d of [bin, chromeHome, MAIN, OLDER, SLOW, TOLD, path.join(home, '.claude', 'projects'), path.join(home, '.claude', 'sessions'), path.join(home, '.config'), path.join(home, '.vibespace')]) fs.mkdirSync(d, { recursive: true });
+
+// ── the stand-in codex: the version it is asked for, or the stand-in app-server under this scene's switches (its folder says which) ──
+const CAP = { [MAIN]: path.join(bin, 'cap-main'), [OLDER]: path.join(bin, 'cap-older'), [SLOW]: path.join(bin, 'cap-slow'), [TOLD]: path.join(bin, 'cap-told') }; for (const d of Object.values(CAP)) fs.mkdirSync(d, { recursive: true });
+fs.writeFileSync(path.join(bin, 'codex'), `#!${process.execPath}
+if (process.argv[2] !== 'app-server') { process.stdout.write('codex-cli 0.177.3\\n'); process.exit(0); }
+const older = process.cwd() === ${JSON.stringify(OLDER)}, slow = process.cwd() === ${JSON.stringify(SLOW)}, told = process.cwd() === ${JSON.stringify(TOLD)};
+Object.assign(process.env, { STAND_IN_TIMED_TURNS: '1', STAND_IN_TURN_MS: '80', STAND_IN_CAPTURE_DIR: older ? ${JSON.stringify(CAP[OLDER])} : slow ? ${JSON.stringify(CAP[SLOW])} : told ? ${JSON.stringify(CAP[TOLD])} : ${JSON.stringify(CAP[MAIN])},
+  STAND_IN_THREAD: older ? '019b0000-0000-7000-8000-00000000c0b2' : slow ? '019b0000-0000-7000-8000-00000000c0b3' : told ? '019b0000-0000-7000-8000-00000000c0b4' : '019b0000-0000-7000-8000-00000000c0b1', ...(older ? { STAND_IN_HISTORY_MODE: 'legacy' } : {}), ...(slow ? { STAND_IN_REVERT_MS: '8000' } : {}) });
+require(${JSON.stringify(path.join(repo, 'scripts/fixtures/codex-stand-in-app-server.cjs'))});
+`, { mode: 0o755 });
+/** every request that conversation's app-server got */
+const asked = (cwd, method) => fs.readdirSync(CAP[cwd]).flatMap((f) => fs.readFileSync(path.join(CAP[cwd], f), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return {}; } })).filter((m) => m.method === method).map((m) => m.params);
+
+// ── the hub and the browser ──
+execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
+for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
+fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules')); fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
+// VibeSpace's own reminder at the end of an answer is a turn more, and the stand-in repeats it: off here, so the page holds what the scenes send and no more; scene ⑧ switches it on for itself
+fs.writeFileSync(path.join(wt, 'data', 'settings.json'), JSON.stringify({ 'agents.stopBookkeepingNudge': false }));
+const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: home, CODEX_CMD: path.join(bin, 'codex'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' } });
+const { child: chrome } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--password-store=basic',
+  '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${path.join(root, 'chrome')}`, 'about:blank'], { stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: TMP }), HOME: chromeHome } });
+let ended = false; const end = () => { if (ended) return; ended = true; try { chrome.kill('SIGKILL'); } catch { } };
+process.on('exit', end);
+const pend = new Map(), pageErrors = [];
+armWatchdog({ capMs: 240e3, exit: () => { end(); process.exit(1); }, pending: () => [...pend.keys()].map((id) => `CDP call #${id}`) });
+await hub.ready();
+const WebSocket = require('ws');
+const target = await until(async () => (await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json()).find((x) => x.type === 'page'), 30000, 250);
+if (!target) { console.error('✗ chrome never exposed a CDP page target'); process.exit(1); }
+const sock = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 }); await new Promise((r) => sock.on('open', r));
+let seq = 0;
+sock.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } if (m.method === 'Runtime.exceptionThrown') pageErrors.push(m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text || 'unknown'); });
+const cdp = (method, params = {}) => new Promise((res, rej) => { const id = ++seq, tm = setTimeout(() => { pend.delete(id); rej(new Error('cdp timeout: ' + method)); }, 20000); pend.set(id, (m) => { clearTimeout(tm); m.error ? rej(new Error(m.error.message)) : res(m.result); }); sock.send(JSON.stringify({ id, method, params })); });
+const ev = async (expression) => { const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('page threw: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text)); return r.result.value; };
+const press = realClicker({ evalJs: ev, cdp }), shots = [];
+const shot = async (name) => { if (!SHOTS) return; await sleep(450); const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.data, 'base64')); shots.push(name); };
+
+// ── the page ──
+let lang = 'en'; const t = (k, p = {}) => (lang === 'zh' ? ZH[k] || k : k).replace(/\{(\w+)\}/g, (m, x) => (x in p ? String(p[x]) : m));
+const VIEW = `([...(window.app.sessions?.values?.() || [])].find((v) => v && v._messageList && v.sessionId === window.__sid))`;
+/** the person's message with these words (its answer repeats them: the first one in the page is the person's) */
+const MSG = (words) => `([...${VIEW}._messageList.querySelectorAll('.chat-msg')].find((e) => e._rawMsg && e._rawMsg.role === 'user' && e.textContent.includes(${JSON.stringify(words)})))`;
+const DLG = () => `([...document.querySelectorAll('.dialog-footer')].map((f) => f.parentElement).find((d) => d && d.getClientRects().length > 0 && d.innerText.includes(${JSON.stringify(t('Rewind to before this message?'))})) || null)`;
+const BOX = `${VIEW}._container.querySelector('textarea.chat-input')`, toasts = () => ev(`[...document.querySelectorAll('.global-toast')].map((e) => e.textContent).join(' | ')`);
+/** the list as it is drawn: each message's words, a struck one between ~ */
+const drawn = () => ev(`[...${VIEW}._messageList.querySelectorAll('.chat-msg')].filter((e) => e.getClientRects().length > 0 && e._rawMsg && (e._rawMsg.role === 'user' || e._rawMsg.role === 'assistant' || e.classList.contains('chat-msg-rewind-notice'))).map((e) => { const s = e.classList.contains('chat-msg-rewind-notice') ? '[' + e.textContent.trim() + ']' : (e._rawMsg.role === 'assistant' ? 'A: ' : '') + e._rawMsg.content.map((c) => c.text || '').join('').replace('working on: ', ''); return e.classList.contains('chat-msg-rewound') ? '~' + s + '~' : s; })`);
+await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
+async function page(width, height, mobile, to) {
+  lang = to;
+  await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: mobile, maxTouchPoints: mobile ? 5 : 1 });
+  await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` }); await sleep(300);
+  await ev(`(localStorage.setItem('vibespace.lang', ${JSON.stringify(to)}), window.__before = true)`); await cdp('Page.reload');
+  return until(() => ev(`!window.__before && !!(window.app && app.ws && app.ws.connected && app.sidebar) && !document.getElementById('loading-screen')`), 40000, 250);   // the page after the reload, never the one before
+}
+const open = async (sid, name, cwd) => { await ev(`(window.__sid = ${JSON.stringify(sid)}, app.attachSession(${JSON.stringify(sid)}, ${JSON.stringify(name)}, ${JSON.stringify(cwd)}, { mode: 'chat', backend: 'codex' }), true)`); return until(() => ev(`!!${VIEW} && !!${BOX}`), 20000); };
+const type = async (text) => { await ev(`(${BOX}.focus(), true)`); await cdp('Input.insertText', { text }); for (const k of ['rawKeyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type: k, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); };
+const answered = (words) => until(() => ev(`/working on: ${words}/.test(${VIEW}._messageList.textContent) && !${VIEW}._chatInput?.isStreaming`), 20000);
+const over = async (words) => { const at = await ev(`(() => { const m = ${MSG(words)}; if (!m) return null; m.scrollIntoView({ block: 'center' }); const r = m.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`); if (at) await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at }); await sleep(350); };
+const door = (words) => press(`(${MSG(words)} && ${MSG(words)}.querySelector(':scope > .chat-rewind-btn'))`, { scroll: 'center' });
+const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); await new Promise((r) => ws.on('open', r));
+const frames = []; ws.on('message', (d) => { try { frames.push(JSON.parse(String(d))); } catch { } });
+const create = async (cwd, reqId) => { ws.send(JSON.stringify({ type: 'create', backend: 'codex', mode: 'chat', cwd, reqId })); const f = await until(() => frames.find((m) => m?.type === 'created' && m.reqId === reqId) || frames.find((m) => m?.type === 'created' && m.cwd === cwd), 20000); return f && f.sessionId; };
+const ONE = 'Set up the shop page', TWO = 'Add a basket with a total', THREE = 'Now write tests for it', FOUR = 'Add only the basket icon';
+
+try {
+  const up = await page(1280, 800, false, 'en'), sid = await create(MAIN, 'cr-main'), opened = up && sid ? await open(sid, 'Shop page', MAIN) : false;
+  ok(!!sid && !!opened, 'a Codex conversation begins through the real create path and opens in the page', { up, sid, opened, frames: frames.slice(-3) });
+
+  console.log('① the door, on the person\'s messages');
+  let all = true; for (const words of [ONE, TWO, THREE]) { await type(words); all = !!await answered(words) && all; }
+  const doors = () => ev(`[...${VIEW}._messageList.querySelectorAll('.chat-msg')].filter((e) => e.querySelector(':scope > .chat-rewind-btn')).map((e) => e._rawMsg.role + ': ' + e._rawMsg.content.map((c) => c.text || '').join(''))`);
+  const want = [ONE, TWO, THREE].map((w) => 'user: ' + w), three = await until(async () => { const d = await doors(); return JSON.stringify(d) === JSON.stringify(want) ? d : null; }, 8000);
+  ok(all && !!three, 'each of the three carries it, no answer does', await doors());
+  await over(TWO);
+  const sees = await ev(`(() => { const b = ${MSG(TWO)}.querySelector(':scope > .chat-rewind-btn'), r = b.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { shown: !!hit && b.contains(hit), title: b.title }; })()`);
+  ok(sees.shown && sees.title === t('Rewind to here — take this message and everything after it back (files stay as they are)'), 'with the pointer on the message it is drawn, nothing over it, and says what it does', sees);
+  await shot('offer-en-1280.png');
+
+  console.log('② what is said before anything is asked');
+  const p1 = await door(TWO), dlg = await until(() => ev(`(() => { const d = ${DLG()}; return d && { hint: [...d.querySelectorAll('.dialog-hint')].map((p) => p.textContent).join(' '), ok: d.querySelector('.btn-create')?.textContent }; })()`), 10000);
+  ok(p1 === true && !!dlg && dlg.hint === t('This message and everything after it are taken back — {n} turns. This cannot be undone, and the agent will no longer remember them. Files on disk are not rolled back: whatever the agent changed stays as it is now.', { n: 2 }) && dlg.ok === t('Rewind') && asked(MAIN, 'thread/revert').length === 0, 'two turns go, and files on disk stay as they are; Codex is asked nothing yet', { p1, miss: press.lastMiss, dlg });
+  await shot('confirm-en-1280.png');
+
+  console.log('③ the press');
+  const began = await ev(`${VIEW}._messages.find((m) => m.role === 'user' && m.content.some((c) => c.text === ${JSON.stringify(TWO)})).turnId`), p2 = await press(`(${DLG()} && ${DLG()}.querySelector('.btn-create'))`);
+  const back = [ONE, 'A: ' + ONE, `~${TWO}~`, `~A: ${TWO}~`, `~${THREE}~`, `~A: ${THREE}~`, `[${t('↶ Rewound to before your message — {n} messages taken back. Files were not rewound.', { n: 4 })}]`];
+  const same = async (list) => !!await until(async () => JSON.stringify(await drawn()) === JSON.stringify(list), 10000), cut = await same(back), box = await ev(`${BOX}.value`), said = asked(MAIN, 'thread/revert');
+  ok(p2 === true && said.length === 1 && !!began && said[0].beforeTurnId === began, 'ONE thread/revert, naming the turn that message began', { p2, miss: press.lastMiss, began, said });
+  ok(cut && box === TWO, 'it and everything below it are struck, one notice says how many, and its words are back in the empty box', { drawn: await drawn(), box });
+  await ev(`(${VIEW}._messageList.scrollTop = ${VIEW}._messageList.scrollHeight, true)`); await shot('taken-back-en-1280.png');
+  // the same cut, had this page's press ended with no answer and its connection been gone when it came: the history says it, no op does
+  const late = await ev(`(() => { const v = ${VIEW}, m = v._messages.find((x) => x.rewound && x.role === 'user'), b = ${BOX}; b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); v._rewindLate = { msgId: m.id, text: ${JSON.stringify(TWO)}, granularity: 'turn', until: Date.now() + 60000 };
+    v._fullViewReset({ messages: v._messages.slice(), totalCount: v._total, isStreaming: false }); return { box: ${BOX}.value, waits: !!v._rewindLate }; })()`);
+  ok(late.box === TWO && late.waits === false && await same(back), 'a page that reads the cut from the history gives the words back too', late);
+  await page(1280, 800, false, 'en'); const reopened = await open(sid, 'Shop page', MAIN);
+  ok(!!reopened && await same(back), 'the page read again draws the same', await drawn());
+
+  console.log('④ on from there');
+  await ev(`(() => { const b = ${BOX}; b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`); await type(FOUR); const four = await answered(FOUR), on = [...back, FOUR, 'A: ' + FOUR];
+  ok(!!four && await same(on), 'the next message stands below the notice, unstruck', await drawn());
+  // a page's own bytes for a chat conversation, while nothing runs: a rewind written by hand, no door asked
+  const standing = await ev(`${VIEW}._messages.find((m) => m.role === 'user' && m.content.some((c) => c.text === ${JSON.stringify(FOUR)})).turnId`); ws.send(JSON.stringify({ type: 'input', sessionId: sid, data: JSON.stringify({ type: 'rewind-thread', requestId: 'by-hand', beforeTurnId: standing }) + '\n' }));
+  const refused = await until(() => frames.find((f) => f && f.type === 'error' && f.code === 'not-a-terminal' && f.sessionId === sid), 6000); await sleep(700);
+  ok(!!standing && !!refused && asked(MAIN, 'thread/revert').length === 1 && await same(on), 'bytes a page writes for the agent program are refused by name: Codex is asked nothing, nothing is struck', { standing, refused, asked: asked(MAIN, 'thread/revert') });
+  await type('HOLD-1 a long answer'); await until(() => ev(`!!${VIEW}._chatInput?.isStreaming`), 10000); await over(ONE);
+  const p3 = await door(ONE), busy = await until(async () => { const s = await toasts(); return s.includes(t('Stop the current answer first, then rewind.')) ? s : null; }, 8000);
+  ok(p3 === true && !!busy && asked(MAIN, 'thread/revert').length === 1 && asked(MAIN, 'turn/interrupt').length === 0, 'while a turn runs: it says what to do first, asks Codex nothing and stops nothing', { p3, miss: press.lastMiss, toasts: await toasts() });
+
+  console.log('⑤ a conversation kept in the older form');
+  const old = await create(OLDER, 'cr-older'), CANNOT = 'This conversation is kept in an older form that cannot be rewound. New conversations can be.';
+  const there = !!old && await open(old, 'Older one', OLDER); await type(ONE); await answered(ONE); await until(() => ev(`!!${MSG(ONE)}?.querySelector(':scope > .chat-rewind-btn')`), 8000); await over(ONE);
+  const p4 = await door(ONE), cannot = await until(async () => { const s = await toasts(); return s.includes(t(CANNOT)) ? s : null; }, 8000);
+  ok(!!there && p4 === true && !!cannot && asked(OLDER, 'thread/revert').length === 0, 'the press says that this one cannot be rewound, and that new ones can; Codex is asked nothing', { p4, miss: press.lastMiss, toasts: await toasts() });
+
+  console.log('⑦ one that answers after seconds');
+  const late1 = await create(SLOW, 'cr-slow'), far = !!late1 && await open(late1, 'Slow one', SLOW); for (const words of [ONE, TWO]) { await type(words); await answered(words); }
+  const rewind = async (words) => { const n = asked(SLOW, 'thread/revert').length, d1 = await door(words); await until(() => ev(`!!${DLG()}`), 10000); const d2 = await press(`(${DLG()} && ${DLG()}.querySelector('.btn-create'))`); return d1 === true && d2 === true && !!await until(() => asked(SLOW, 'thread/revert').length === n + 1, 8000); };
+  const out = await rewind(TWO); await type(FOUR);
+  const HELD = t('A rewind is on its way — your message was not sent; it is back in the box. Send it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s: '~' }).split('~')[0];
+  const held = await until(async () => { const s = await toasts(); return s.includes(HELD) ? s : null; }, 4500), kept = await ev(`${BOX}.value`), starts = asked(SLOW, 'turn/start').length; await shot('held-en-1280.png');
+  ok(far && out && !!held && kept === FOUR && starts === 2, 'a message sent while the rewind is out is not sent: that is said, and its words are back in the box', { far, out, miss: press.lastMiss, toasts: await toasts(), kept, starts });
+  const slowBack = [ONE, 'A: ' + ONE, `~${TWO}~`, `~A: ${TWO}~`, `[${t('↶ Rewound to before your message — {n} messages taken back. Files were not rewound.', { n: 2 })}]`], came = await same(slowBack), still = await ev(`${BOX}.value`);
+  const both = await until(async () => (await toasts()).includes(t('Rewound — {n} messages taken back. The box already had text, so your earlier words were not put back.', { n: 2 })), 6000);
+  ok(came && still === FOUR && !!both, 'the answer comes: what was taken back is struck, and the words in the box stay the ones that were refused', { drawn: await drawn(), still, toasts: await toasts() });
+  await ev(`(() => { const b = ${BOX}; b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`); await type(FOUR);
+  ok(!!await answered(FOUR) && await same([...slowBack, FOUR, 'A: ' + FOUR]) && asked(SLOW, 'turn/start').length === 3, 'then the message goes', await drawn());
+  const again = await rewind(FOUR), ENDED = t('The conversation ended before the rewind was answered. Resume it to see which messages still stand.'); ws.send(JSON.stringify({ type: 'kill', sessionId: late1 }));
+  const over7 = await until(async () => { const s = await toasts(); return s.includes(ENDED) ? s : null; }, 20000); await shot('ended-en-1280.png');
+  ok(again && !!over7 && !over7.includes(t('The conversation changed meanwhile — nothing was taken back. Try again.')), 'the conversation ended with a rewind out: that is said, never that nothing was taken back', { again, miss: press.lastMiss, toasts: await toasts() });
+
+  console.log('⑧ VibeSpace\'s own reminder after an answer is counted with the answer it follows');
+  // the setting as a person switches it, for this scene only: one reminder in a conversation, after the answer that ends next
+  const reminders = (on) => ev(`fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'agents.stopBookkeepingNudge': ${on} }) }).then((r) => r.status)`);
+  const told = await create(TOLD, 'cr-told'), seen8 = !!told && await open(told, 'Reminded one', TOLD); await type(ONE); await answered(ONE);
+  const sw = await reminders(true); await type(TWO); await answered(TWO);
+  const its = await until(async () => { const d = (await drawn()).filter((x) => /VibeSpace bookkeeping/.test(x)); return d.length && !await ev(`!!${VIEW}._chatInput?.isStreaming`) ? d : null; }, 15000);
+  const swOff = await reminders(false); await type(THREE); await answered(THREE);
+  const hintNow = async (words) => { const p = await door(words), h = await until(() => ev(`(() => { const d = ${DLG()}; return d && [...d.querySelectorAll('.dialog-hint')].map((p) => p.textContent).join(' '); })()`), 10000); return { p, miss: press.lastMiss, h }; };
+  const ends8 = async (yes) => { const p = await press(`(${DLG()} && ${DLG()}.querySelector('${yes ? '.btn-create' : '.btn-cancel'}'))`); await until(() => ev(`!${DLG()}`), 5000); return p === true; };
+  const NOT = 'Files on disk are not rolled back: whatever the agent changed stays as it is now.', one8 = t('This message and everything after it are taken back — 1 turn. This cannot be undone, and the agent will no longer remember it. ' + NOT), two8 = t('This message and everything after it are taken back — {n} turns. This cannot be undone, and the agent will no longer remember them. ' + NOT, { n: 2 });
+  const above = await hintNow(TWO); await shot('reminder-confirm-en-1280.png'); const shut8 = await ends8(false), turns8 = asked(TOLD, 'turn/start').length;
+  ok(!!seen8 && sw === 200 && swOff === 200 && !!its && its.length === 1 && turns8 === 4 && above.p === true && above.h === two8 && shut8 && asked(TOLD, 'thread/revert').length === 0, 'pressed above it: four turns ran, three of them a person\'s; the confirm says 2 turns, the reminder\'s own is not counted beside the answer it follows', { seen8, sw, swOff, its, turns8, above, shut8 });
+  const below = await hintNow(THREE), went = await ends8(true), third = await until(async () => { const d = await drawn(); return d.includes(`~${THREE}~`) ? d : null; }, 10000), first8 = asked(TOLD, 'thread/revert');
+  ok(below.p === true && below.h === one8 && went && !!third && third.filter((x) => /VibeSpace bookkeeping/.test(x)).every((x) => !x.startsWith('~')) && third.includes(TWO) && first8.length === 1, 'pressed below it: 1 turn, and the reminder\'s answer stands with the message above', { below, went, third: third || await drawn(), first8 });
+  await ev(`(() => { const b = ${BOX}; b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  const upper = await hintNow(TWO), went2 = await ends8(true), whole = await until(async () => { const d = await drawn(); return d.includes(`~${TWO}~`) ? d : null; }, 10000), second8 = asked(TOLD, 'thread/revert');
+  ok(upper.p === true && upper.h === one8 && went2 && !!whole && whole.slice(0, 2).join('|') === `${ONE}|A: ${ONE}` && whole.slice(2).every((x) => /^[~[]/.test(x)) && whole.some((x) => x.startsWith('~') && /VibeSpace bookkeeping/.test(x)) && second8.length === 2 && second8[1].beforeTurnId !== second8[0].beforeTurnId, 'then above it: 1 turn, and the reminder\'s answer goes with the message it followed', { upper, went2, whole: whole || await drawn(), second8 });
+  await shot('reminder-taken-back-en-1280.png');
+
+  console.log('⑤ ⑥ on a phone, in Chinese');
+  const menuOf = async (words) => { const p = await press(`(${MSG(words)} && ${MSG(words)}.querySelector('.chat-msg-more'))`, { scroll: 'center' });
+    const row = await until(() => ev(`(() => { const e = [...document.querySelectorAll('.chat-msg-menu > *')].find((x) => x.textContent.includes(${JSON.stringify(t('Rewind to here'))})); if (!e) return null; const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { text: e.textContent, shown: !!hit && e.contains(hit), off: e.getAttribute('aria-disabled') === 'true' || /disabled|\\boff\\b/.test(e.className), cls: e.className }; })()`), 8000);
+    return { p, miss: press.lastMiss, row }; };
+  const shut = async () => { await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(300); };
+  await page(390, 844, true, 'zh'); await open(old, 'Older one', OLDER); const off = await menuOf(ONE);
+  ok(off.p === true && !!off.row && off.row.shown && off.row.off && off.row.text.includes(t(CANNOT)), 'the older one: the row in the message\'s menu is off and says why', off);
+  await shot('older-zh-390.png'); await shut();
+  await page(390, 844, true, 'zh'); await open(sid, 'Shop page', MAIN);
+  const zhBack = [...on.slice(0, 6), `[${t('↶ Rewound to before your message — {n} messages taken back. Files were not rewound.', { n: 4 })}]`, FOUR, 'A: ' + FOUR], zhSame = !!await until(async () => JSON.stringify((await drawn()).slice(0, zhBack.length)) === JSON.stringify(zhBack), 10000);
+  ok(zhSame, 'what was taken back is struck there too, the notice in Chinese', await drawn());
+  await ev(`(document.querySelector('.chat-msg-rewind-notice')?.scrollIntoView({ block: 'center' }), true)`); await shot('taken-back-zh-390.png');
+  const live = await menuOf(FOUR);
+  ok(live.p === true && !!live.row && live.row.shown && !live.row.off && live.row.text.trim() === t('Rewind to here'), 'and the row stands in the menu of a message that can be gone back to', live);
+  await shot('offer-zh-390.png');
+  ok(pageErrors.length === 0, 'no page exception in the whole run', pageErrors.slice(0, 3));
+} catch (e) { ok(false, 'the suite threw: ' + ((e && e.stack) || e)); }
+if (SHOTS) console.log(`  PNGs (${shots.length}) in ${SHOTS}: ${shots.join(' ')}`);
+report();

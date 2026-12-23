@@ -187,12 +187,12 @@ async function filesConfirmOf({ session, msgId, by, hosts = null, stat = null, d
 /** THE PRESS with a choice → {ok, steps, outcome, results} | a refusal. «both» = tier one's dry run first (nothing written when
  *  the conversation step would be refused), the files, then the conversation; the files step asks the dry run again and refuses
  *  `changed-since` when it is not what the confirm drew (`drawn`) */
-async function pressFiles({ session, msgId, by, choice, drawn = null, lastSeenUuid = null, expectTaken = null, reqId = null, conv = null, keepOpts = {}, hosts = null, stat = null, dryMs = DRY_MS, pressMs = PRESS_MS, holdMs = PRESS_HOLD_MS } = {}) {
+async function pressFiles({ session, msgId, by, choice, drawn = null, lastSeenUuid = null, shownTo = null, expectTaken = null, reqId = null, conv = null, keepOpts = {}, hosts = null, stat = null, dryMs = DRY_MS, pressMs = PRESS_MS, holdMs = PRESS_HOLD_MS } = {}) {
   const f = factsOf(session, msgId, by);
   if (f.ok === false) return f;
   if (typeof choice !== 'string' || !Object.prototype.hasOwnProperty.call(F.STEPS, choice)) return { ok: false, reason: 'not-a-choice', cls: F.FILES_REFUSALS['not-a-choice'] };
   if (choice === 'conversation') {   // the conversation only: tier one's own door, as it is
-    const r = requestRewind({ session, msgId, lastSeenUuid, by, expectTaken, reqId, now: Date.now() });
+    const r = requestRewind({ session, msgId, lastSeenUuid, shownTo, by, expectTaken, reqId, now: Date.now() });
     return r.ok ? { ok: true, steps: F.STEPS.conversation, results: { conversation: { ...r, asked: true } }, outcome: F.outcomeOf(F.STEPS.conversation, { conversation: r }) } : { ...r, step: 'conversation' };   // r2245 (10): tier one's refusal, said in its words
   }
   if (session._fileCheckpoints !== true) return { ok: false, reason: 'files-off', cls: F.FILES_REFUSALS['files-off'] };   // the switch off (or the CLI started without it)
@@ -200,7 +200,7 @@ async function pressFiles({ session, msgId, by, choice, drawn = null, lastSeenUu
   if (conv == null) return { ok: false, reason: 'not-started', cls: 'cannot' };   // r4423: no addressable id yet (a pending fork) — nothing kept, nothing put back
   if (rewindOut(session, Date.now())) return { ok: false, reason: 'pending', cls: REWIND_REFUSALS.pending };
   if (F.STEPS[choice].includes('conversation')) {   // «both»: the conversation's whole verdict BEFORE anything is written
-    const c = requestRewind({ session, msgId, lastSeenUuid, by, dryRun: true, now: Date.now() });
+    const c = requestRewind({ session, msgId, lastSeenUuid, shownTo, by, dryRun: true, now: Date.now() });
     if (!c.ok) return { ...c, step: 'conversation' };   // r2245 (10): the CONVERSATION's refusal — the page says it in tier one's words
     if (Number.isFinite(expectTaken) && expectTaken !== c.taken) return { ok: false, reason: 'changed-since', cls: REWIND_REFUSALS['changed-since'] || F.FILES_REFUSALS['changed-since'], step: 'conversation' };
   }
@@ -218,7 +218,7 @@ async function pressFiles({ session, msgId, by, choice, drawn = null, lastSeenUu
     if (!drawnOk(drawn) || !F.sameDrawOf(drawn, now2)) return { ok: false, reason: 'changed-since', cls: F.FILES_REFUSALS['changed-since'], files: j.judged, plus: j.dry.plus, minus: j.dry.minus };
     if (F.STEPS[choice].includes('conversation')) {   // its reader: the conversation asked AGAIN right before the files — what moved during the judge (an agent's own message) refuses here, nothing put back
       setFilesOut(session, null);   // this press's own mark aside for ONE synchronous dry run (no await between: nothing slips in)
-      const c2 = requestRewind({ session, msgId, lastSeenUuid, by, dryRun: true, now: Date.now() });
+      const c2 = requestRewind({ session, msgId, lastSeenUuid, shownTo, by, dryRun: true, now: Date.now() });
       setFilesOut(session, mark);
       if (!c2.ok) return { ...c2, step: 'conversation' };
       if (Number.isFinite(expectTaken) && expectTaken !== c2.taken) return { ok: false, reason: 'changed-since', cls: REWIND_REFUSALS['changed-since'] || F.FILES_REFUSALS['changed-since'], step: 'conversation' };
@@ -247,7 +247,7 @@ async function pressFiles({ session, msgId, by, choice, drawn = null, lastSeenUu
       results.files = { ...a, sent: ask.sent };
       if (v.steps.includes('conversation') && results.files.ok) {
         release();   // the files are back: the conversation step is tier one's own press (its own mark, its own checks)
-        const r = requestRewind({ session, msgId, lastSeenUuid, by, expectTaken, reqId, now: Date.now() });   // the page's own id (tier one's: bound before it sends)
+        const r = requestRewind({ session, msgId, lastSeenUuid, shownTo, by, expectTaken, reqId, now: Date.now() });   // the page's own id (tier one's: bound before it sends)
         results.conversation = r.ok ? { ...r, asked: true } : r;
       }
       return { ok: true, steps: v.steps, results, outcome: F.outcomeOf(v.steps, results, { cli: cliOf(session) }) };

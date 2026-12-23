@@ -9,13 +9,18 @@
 //   REFUSED the program's own refusal comes back in its words; an error, or no answer, does not say that nothing went: what stands is read
 //   MEANWHILE a message, a review or a goal sent while the take-back is out begins its turn after it, and waits where a turn runs by then
 //   ELSE    a take-back somebody else made: the last turn that stands, and what was begun meanwhile; ours is never taken for it
+//   DUE     a turn asked for whose begin the program has not said yet: no take-back goes in between, whichever way it came to be due
+//   STOP    what waits for a take-back does not begin after a Stop: a person's words come back, another conversation's go back to its sender
+//   ENDED   the program ends with a take-back out: that is said in the last records, and the words of what waited for it come back
+//   REMINDER VibeSpace's own turn after an answer: it waits for a take-back as a message does, and the records say which turn it is
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
-import { REPO, read, until, sleep, recOf, person, makeStart, runSections } from './lib/codex-jump-legs.mjs';
+import { REPO, read, until, sleep, recOf, person, makeStart, runSections, frame as jumpFrame } from './lib/codex-jump-legs.mjs';
 const require = createRequire(import.meta.url);
 const { ok, report } = checker();
 const ROOT = scratch('codex-rewind-wrapper');
@@ -44,7 +49,7 @@ const page = (messages) => messages.map((m) => {
   const s = m.role === 'user' ? n : `(${n})`; return m.rewound ? `~${s}~` : s;
 }).filter(Boolean).join(' ');
 const codexRecs = (w) => w.recs.filter((r) => r && r.payload);
-const live = (w) => { const mm = new CodexMessageManager('w-live'); for (const r of codexRecs(w)) mm.processLive(r); return mm; };
+const live = (w, Manager = CodexMessageManager) => { const mm = new Manager('w-live'); for (const r of codexRecs(w)) mm.processLive(r); return mm; };
 const again = (w) => { const mm = new CodexMessageManager('w-again'); mm.convertHistory(mergeCodexRecords([], codexRecs(w))); return mm; };
 const turnOf = (mm, n) => { const m = mm.messages.find((x) => x.role === 'user' && new RegExp(`VS-U${n}\\b`).test(x.content.map((c) => c.text || '').join(''))); return m ? (m.turnId || (m.startsTurn === false ? 'joined' : null)) : 'not drawn'; };
 
@@ -77,6 +82,16 @@ section('TURNS — which turn each message belongs to', async (ok) => {
   const drained = await until(() => d.events('user_turn').some((p) => p.msg_id === 'm-2'), 8000), two = d.events('user_turn').find((p) => p.msg_id === 'm-2');
   ok(drained && !!two && two.turn_id === begun(d)[1] && two.began === true, 'one that waited and went by itself began the next turn', { two, begun: begun(d) });
   await d.end();
+  // its steer refused: it goes on waiting, and begins a turn of its own after all
+  const refused = async (tag, script) => {
+    const x = start(tag, { script, env: { STAND_IN_REFUSE: 'turn/steer' } }); await x.up(); await x.running('HOLDMS-3000- ' + ask(1), 'm-1'); x.send(person(ask(2), 'm-2'));
+    const items = () => (x.events('queue_changed').at(-1) || {}).items || []; await until(() => items().length === 1, 6000); x.send({ type: 'queue-op', op: 'steer', id: (items()[0] || {}).id });
+    const no = await until(() => x.events('queue_op_result').find((p) => p.op === 'steer'), 6000); await until(() => x.events('user_turn').some((p) => p.msg_id === 'm-2'), 8000);
+    const own = x.events('user_turn').find((p) => p.msg_id === 'm-2') || {}, got = { no: !!no && no.ok, its: begun(x).indexOf(own.turn_id), began: own.began }; await x.end(); return got;
+  };
+  const [n, nr] = await Promise.all([refused('turns-steer-refused'), refused('turns-steer-refused-red', mut('steeredIds.delete(clientUserMessageId);', '', 'steer-refused'))]);
+  ok(n.no === false && n.its === 1 && n.began === true, 'one whose steer was refused goes on waiting and begins the next turn', n);
+  ok(nr.its === 1 && nr.began === false, 'RED (held for steered all the same): its own turn is no place to go back to', nr);
   const c = start('turns-command'); await three(c); await turn(c, '/compact', 'm-c');
   const its = c.events('user_turn').find((p) => p.msg_id === 'm-c'); c.send(frame('vsr-c', begun(c)[2])); await until(() => answersOf(c).length > 0, 6000);
   const mc = live(c), text = (m) => (m.content || []).map((x) => x.text || '').join(''), gone = (re) => mc.messages.filter((m) => re.test(text(m))).map((m) => !!m.rewound).join();
@@ -95,7 +110,7 @@ section('TURNS — which turn each message belongs to', async (ok) => {
     x.send({ type: 'interrupt' }); const stopped = await until(() => ended(x) > 0, 2500); x.send(frame('vsr-s', begun(x)[0])); await until(() => answersOf(x).length > 0, 6000);
     const got = { stopped: !!stopped, begun: begun(x).length, said: x.events('user_turn').map((p) => `${p.turn_id === begun(x)[0]}:${p.began}`).join(), live: page(live(x).messages), again: page(again(x).messages) }; await x.end(); return got;
   };
-  const [s2, s2r] = await Promise.all([atOnce('turns-steered-start'), atOnce('turns-steered-red', mut('if (meta.activeTurnId && turnsBegun.has(meta.activeTurnId) && !turnsBegun.has(startedId)) return;', '', 'start-id'))]);
+  const [s2, s2r] = await Promise.all([atOnce('turns-steered-start'), atOnce('turns-steered-red', mut('if (meta.activeTurnId && turnsBegun.has(meta.activeTurnId) && !turnsBegun.has(startedId)) return false;', '', 'start-id'))]);
   ok(s2.stopped && s2.begun === 1 && s2.said === 'true:true,true:false' && s2.live === '~1~ ~(1)~ ~2~ [back 4/1]' && s2.again === s2.live, 'another conversation\'s message started into a running turn: it joined that turn, Stop ends that turn, and both go with it', s2);
   ok(!s2r.stopped, 'RED (the id of the answer taken for the turn that runs): Stop names a turn that never began, and nothing ends', s2r);
 });
@@ -138,7 +153,7 @@ section('NEVER — what a press must not do', async (ok) => {
   const by = (x, id) => (answersOf(x).find((p) => p.request_id === id) || {}).refused || null;
   ok(ran && by(w, 'vsr-run') === 'turn-running' && by(w, 'vsr-none') === 'no-target-id' && reverts(w).length === 0 && ended(w) === 1 && w.events('rewind_out').length === 0, 'a turn runs: refused, and the turn goes on; no turn named: refused', answersOf(w));
   await w.end();
-  const red = start('never-red', { script: mut('const runs = () => !!meta.activeTurnId || turnStartsAsked > 0;', 'const runs = () => false;', 'runs') });
+  const red = start('never-red', { script: mut("const held = () => (meta.activeTurnId ? 'turn-running' : turnStartsAsked > 0 || Date.now() < beginDueBy ? 'turn-due' : '');", "const held = () => '';", 'runs') });
   await red.up(); await turn(red, ask(1), 'm-1'); await red.running('HOLD-B ' + ask(2), 'm-2'); red.send(frame('vsr-run', begun(red)[0]));
   const cut = await until(() => ended(red) >= 2, 6000);
   ok(cut && reverts(red).length === 1, 'RED (whether a turn runs not asked): the program takes it back all the same, and the running turn ends with it', { ended: ended(red), reverts: reverts(red) });
@@ -159,8 +174,8 @@ section('NEVER — what a press must not do', async (ok) => {
   await p.end();
   // a message and a press in one piece: the message was first, and no line lies between its «no turn runs» and its start
   const both = async (tag, script) => { const x = start(tag, { script }); await three(x); together(x, person(ask(4), 'm-4'), frame('vsr-w', begun(x)[2])); await until(() => answersOf(x).length > 0 && ended(x) >= 4, 8000); const got = { a: answersOf(x)[0], asked: reverts(x).length, ended: ended(x) }; await x.end(); return got; };
-  const [g, gr] = await Promise.all([both('never-together'), both('never-together-red', mut('if (revertOut) await takeBackOver();   // B-437e unit 3a: first, then', 'await takeBackOver();   // B-437e unit 3a: first, then', 'waits-for-nothing'))]);
-  ok(g.a.refused === 'turn-running' && g.asked === 0 && g.ended === 4, 'a message and a press in one piece: the message\'s turn runs, the press is refused', g);
+  const [g, gr] = await Promise.all([both('never-together'), both('never-together-red', mut('if (revertOut && !(await heldByTakeBack(', 'if (!(await heldByTakeBack(', 'waits-for-nothing'))]);
+  ok(/^turn-(due|running)$/.test(g.a.refused) && g.asked === 0 && g.ended === 4, 'a message and a press in one piece: the message\'s turn is on its way, the press is refused', g);
   ok(!!gr.a.result && gr.asked === 1, 'RED (a wait where none is out): the press goes in between', gr);
 });
 
@@ -199,9 +214,18 @@ section('MEANWHILE — a message sent while a take-back is out', async (ok) => {
     const evs = w.evs(), back = evs.findIndex((e) => e.ev === 'reverted'), gone = ((evs[back] || {}).gone || []).length, its = evs.findIndex((e) => e.ev === 'begin' && /VS-U4/.test(e.text)), drawn = page(live(w).messages);
     await w.end(); return { back, gone, its, drawn };
   };
-  const NOWAIT = mut('while (revertOut) await revertOut.promise;', '', 'no-wait'), [w, r] = await Promise.all([scene('meanwhile'), scene('meanwhile-red', NOWAIT)]);
+  const NOWAIT = mut("while (revertOut) if (await Promise.race([revertOut.promise, stop])) throw Object.assign(new Error('stopped while it waited for a rewind'), { stopped: true });", '', 'no-wait'), [w, r] = await Promise.all([scene('meanwhile'), scene('meanwhile-red', NOWAIT)]);
   ok(w.back >= 0 && w.its > w.back && w.gone === 2 && w.drawn === '1 (1) ~2~ ~(2)~ ~3~ ~(3)~ 4 [back 4/2] (4)', 'its turn begins after the take-back, and it is not struck', w);
   ok(r.its >= 0 && r.its < r.back && r.gone === 3, 'RED (nothing waits): its turn begins first, and the program takes it back with the others', r);
+  // …two of them, and the take-back ends well: both go, in the order they were sent
+  const two = async (tag, script) => {
+    const x = start(tag, { script, env: { STAND_IN_REVERT_MS: '1500', STAND_IN_STARTS_STEER: '1' } }); await three(x); x.send(frame('vsr-2', begun(x)[1])); await until(() => x.events('rewind_out').length > 0, 4000);
+    x.send(person(`HOLDMS-900- ${ask(4)}`, 'm-4')); x.send(person(ask(5), 'm-5')); await until(() => answersOf(x).length > 0 && ended(x) >= 4, 8000);
+    const got = { sent: x.rpc().filter((q) => q.method === 'turn/start').map((q) => (/VS-U(\d+)/.exec(JSON.stringify(q.params.input)) || [])[1]).join(''), said: x.events('user_turn').slice(3).map((p) => `${p.msg_id}:${p.began}`).join(), page: page(live(x).messages) }; await x.end(); return got;
+  };
+  const [t2, t2r] = await Promise.all([two('meanwhile-two'), two('meanwhile-two-red', mut('heldRows.splice(at, 1);', 'heldRows.splice(at);', 'all-at-one'))]);
+  ok(t2.sent === '12345' && t2.said === 'm-4:true,m-5:false' && /~\(3\)~ 4 5 \[back 4\/2\]/.test(t2.page), 'two messages that waited both go once it is over, in their order', t2);
+  ok(t2r.sent === '1234', 'RED (the first takes the other off the list with it): the second goes nowhere', t2r);
   // …the other doors that begin a turn: a review, a goal
   const doors = async (tag, script) => {
     const x = start(tag, { script, env: { STAND_IN_REVERT_MS: '1500' } }); await three(x); x.send(frame('vsr-d', begun(x)[1])); await until(() => x.events('rewind_out').length > 0, 4000);
@@ -217,9 +241,22 @@ section('MEANWHILE — a message sent while a take-back is out', async (ok) => {
     x.send(person(ask(4), 'm-4')); x.send({ type: 'peer-message', text: ask(5), fromName: 'alpha', cardText: null, kind: 'peer' }); const went = (m) => x.rpc().filter((q) => q.method === m).length; await until(() => went('thread/queue/add') + went('turn/start') >= 5, 8000);
     const got = { started: went('turn/start'), queued: went('thread/queue/add') }; await x.end(); return got;
   };
-  const [q, qr] = await Promise.all([late('late'), late('late-red', mut('async function takeBackOver() { while (revertOut) await revertOut.promise; }\nasync function starting(begin) {\n  if (revertOut) await takeBackOver();', 'async function takeBackOver() { }\nasync function starting(begin) {\n  while (revertOut) await revertOut.promise;', 'asked-before'))]);
+  const [q, qr] = await Promise.all([late('late'), late('late-red', MUT.write(WREL, anchored(anchored(WSRC, "while (revertOut) if (await Promise.race([revertOut.promise, stop])) throw Object.assign(new Error('stopped while it waited for a rewind'), { stopped: true });", '', 'asked-before'), 'async function starting(begin) {\n  if (revertOut) await takeBackOver();', 'async function starting(begin) {\n  while (revertOut) await revertOut.promise;', 'asked-before'), 'asked-before'))]);
   ok(q.started === 3 && q.queued === 2, 'a turn runs once it is over: a person\'s message and another conversation\'s wait for its end', q);
   ok(qr.started === 5 && qr.queued === 0, 'RED (whether a turn runs asked before it is over alone): both go into that turn', qr);
+  // …and a message that jumps the queue: it waits, then stops the turn that runs by then and goes first; where none runs it begins a turn of its own
+  const jump = async (tag, then, script) => {
+    const x = start(tag, { script, env: { STAND_IN_REVERT_MS: '1500', ...(then ? { STAND_IN_REVERT_THEN: 'HOLD-G ' + ask(8) } : {}) } }); await three(x); x.send(frame('vsr-j', begun(x)[1])); await until(() => x.events('rewind_out').length > 0, 4000);
+    x.send(jumpFrame('now', ask(6))); const went = (m) => x.rpc().filter((q) => q.method === m).length; await until(() => x.events('peer_message_result').length > 0 && (then ? went('turn/start') + went('turn/interrupt') >= 4 : ended(x) >= 4), 10000);
+    const card = x.recs.map((q) => q.payload).find((q) => q && q.webui_peer) || {}, own = x.events('user_turn').find((q) => q.msg_id === card.webui_queue_id) || {};
+    const got = { ok: (x.events('peer_message_result')[0] || {}).ok, started: went('turn/start'), stopped: went('turn/interrupt'), its: own.turn_id === begun(x)[3] && own.began === true, page: page(live(x).messages) }; await x.end(); return got;
+  };
+  const [j, jr, k, kr] = await Promise.all([jump('jump', true), jump('jump-red', true, mut('if (revertOut) await peerHeldByTakeBack({ text: c.text, fromName: c.fromName, peerKind: c.peerKind });   // B-437e unit 3a: as a person\'s message\n  jumpDeadCheck();', 'jumpDeadCheck();', 'jump-wait')),
+    jump('jump-wake', false), jump('jump-wake-red', false, mut('c.record(true, await startPeerTurn(c.text), c.text);', "c.record(true, (await startPeerTurn(c.text), ''), c.text);", 'jump-wake'))]);
+  ok(j.ok === true && j.started === 3 && j.stopped === 1, 'a message that jumps the queue waits too: the turn that runs once it is over is stopped for it', j);
+  ok(jr.started === 4 && jr.stopped === 0, 'RED (it does not wait): it goes into that turn', jr);
+  ok(k.ok === true && k.started === 4 && k.stopped === 0 && k.its && /~\(3\)~ \[back 4\/2\]/.test(k.page) && !/~6~|~\(6\)~/.test(k.page), 'where none runs it begins a turn of its own, and its card says which', k);
+  ok(kr.ok === true && !kr.its, 'RED (its card without the id it was sent under): which turn it began is not known', kr);
 });
 
 section('ELSE — a take-back somebody else made', async (ok) => {
@@ -251,7 +288,134 @@ section('ELSE — a take-back somebody else made', async (ok) => {
   await p.end();
 });
 
-await runSections(SECTIONS, [[0, 1, 2], [3, 4, 5]], ok);
+section('DUE — a turn asked for, its begin still to come', async (ok) => {
+  const laidFor = (tag, interrupted = true, rows = [ask(9)]) => { const d = path.join(ROOT, tag + '-state'); fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, 'state.json'), JSON.stringify({ queue: rows.map((text, i) => ({ id: `qs-${i + 1}`, input: [{ type: 'text', text }], clientUserMessageId: `m-${9 - i}` })), qSeq: rows.length, turnSeq: 0, itemSeq: 0, goal: null, interrupted })); return { STAND_IN_STATE_DIR: d }; };
+  const fourth = async (x, ms) => { await three(x); await x.running(`HOLDMS-${ms}- ${ask(4)}`, 'm-4'); }, over = (x, n) => until(() => ended(x) > n, 12000);
+  // each way a turn comes to be due, and the ONE line of the wrapper that says so there. The begin itself waits for the scene (STAND_IN_BEGIN_HELD): the press always lies before it
+  const WAYS = {
+    compact: ['a compaction', 'ANSWER', async (x) => { await three(x); x.send(person('/compact', 'm-c')); }],
+    review: ['a review', 'ANSWER', async (x) => { await three(x); x.send(person('/review', 'm-c')); }],
+    goal: ['a goal set active', 'ANSWER', async (x) => { await three(x); x.send({ type: 'set-goal', goal: 'ship it' }); }],
+    hand: ['a waiting message started by hand', 'ANSWER', async (x) => { await x.up(); x.send({ type: 'queue-op', op: 'run-now', id: 'qs-1' }); }, (tag) => laidFor(tag)],
+    resumed: ['the queue\'s head, taken as a conversation is resumed', 'RESUME', async (x) => { await x.up(); }, (tag) => ({ ...laidFor(tag, false), CODEX_WEBUI_RESUME_ID: 'th-stand-in' })],
+    waited: ['a waiting message taken at a turn\'s end', 'END', async (x) => { await fourth(x, 1500); x.send(person(ask(5), 'm-5')); await over(x, 3); }],
+    inherited: ['one that waited before this wrapper came, taken at a turn\'s end', 'QUEUE', async (x) => { await x.up(); await over(x, 0); }, (tag) => ({ ...laidFor(tag, false, [`HOLDMS-1500- ${ask(9)}`, ask(8)]), CODEX_WEBUI_RESUME_ID: 'th-stand-in' }), true],
+    adding: ['one whose add is still out at the turn\'s end', 'ADD', async (x) => { await fourth(x, 8000); x.send(person(ask(5), 'm-5')); await over(x, 3); }, () => ({ STAND_IN_END_ON_ADD: 'm-5' })],
+    goalOn: ['the next turn of an active goal', 'GOAL', async (x) => { await x.up(); x.send({ type: 'set-goal', goal: 'ship it' }); await over(x, 0); }, () => ({ STAND_IN_GOAL_GOES_ON: '1', STAND_IN_TURN_MS: '400' }), true],
+    ends: ['a compaction that ended the running turn', 'DUE', async (x) => { await fourth(x, 8000); x.send(person('/compact', 'm-c')); await over(x, 3); }],   // the program's own order: the turn ends as interrupted, the compaction begins later
+    behind: ['a compaction that waited for a turn\'s end', 'COMMANDS', async (x) => { await fourth(x, 7000); x.send(person('/compact', 'm-c')); await over(x, 3); }, () => ({ STAND_IN_COMPACT_WAITS: '1' })],   // answered longer ago than a begin may be due
+    door: ['a review the page\'s own door asked for, that waited for a turn\'s end', 'DOOR', async (x) => { await fourth(x, 7000); x.send({ type: 'review-start', target: { type: 'uncommittedChanges' } }); await over(x, 3); }, () => ({ STAND_IN_REVIEW_WAITS: '1' })],
+    again: ['the same after a typed /review that never ran', 'OLD', async (x) => { await x.up(); x.send(person('/review', 'm-old')); await until(() => x.rpc().some((q) => q.method === 'review/start'), 4000); await WAYS.door[2](x); }, () => ({ STAND_IN_REVIEW_WAITS: '1', STAND_IN_REVIEW_TURN: '0' })],
+    last: ['a compaction that a waiting message went before', 'COMMANDS', async (x) => { await fourth(x, 1500); x.send(person(`HOLDMS-900- ${ask(5)}`, 'm-5')); await until(() => x.events('queued_input').length > 0, 4000); x.send(person('/compact', 'm-c')); await over(x, 4); }, () => ({ STAND_IN_COMPACT_WAITS: 'last' }), true],
+  };   // the last mark: a begin comes late before the one the way is for, and is let through
+  const CUT = {
+    ANSWER: ['if (due && turnsBegunCount === before) beginDue(); turnStartsAsked--;', 'turnStartsAsked--;'], RESUME: ['beginDue(RESUME_DUE_MS);', ';'], END: ['if (nextTurnDue()) beginDue();', ''], QUEUE: ['(meta.queue && meta.queue.length) || ', ''],
+    ADD: [' || [...queueMeta.values()].some((k) => k.over === null || Date.now() - k.ts < 10000)', ''], GOAL: [" || (meta.goal && meta.goalStatus === 'active')) return true;", ') return true;'], COMMANDS: ['return commands.length > 0;', 'return false;'],
+    DOOR: ["if (door) commandOut.set('review', door);", ''], OLD: ['(typed && !typed.counted && Date.now() < typed.until) ? null', 'typed ? null'], DUE: [' || Date.now() < beginDueBy', ''],
+  }, WITHOUT = Object.fromEntries(Object.entries(CUT).map(([k, [from, to]]) => [k, mut(from, to, `due-${k.toLowerCase()}`)]));
+  const COMMANDS = ['compact', 'review', 'ends', 'behind', 'last'], scene = async (way, script) => {
+    const [, , go, env, second] = WAYS[way], tag = `due-${way}${script ? '-red' : ''}`, held = path.join(ROOT, tag + '-held'); fs.writeFileSync(held, second ? '.' : '');
+    const x = start(tag, { script, env: { STAND_IN_BEGIN_HELD: held, STAND_IN_REVIEW_TURN: '1', ...(env ? env(tag) : {}) } }); await go(x);
+    const late = await until(() => x.evs().filter((e) => e.ev === 'late').length > (second ? 1 : 0), 8000); await sleep(150); const before = begun(x).length; x.send(frame('vsr-due', begun(x)[1] || 'turn-x')); await until(() => answersOf(x).length > 0, 6000);
+    const a = answersOf(x)[0] || {}, asked = reverts(x).length, still = begun(x).length === before; fs.appendFileSync(held, '..'); await until(() => begun(x).length > before, 6000);
+    if (COMMANDS.includes(way)) await until(() => x.events('user_turn').some((p) => p.msg_id === 'm-c'), 3000);
+    const own = x.events('user_turn').find((p) => p.msg_id === 'm-c') || {}, got = { late: !!late && still, why: a.refused || null, asked, began: begun(x).length - before, its: begun(x).indexOf(own.turn_id) === before && own.began === false }; await x.end(); return got;
+  };
+  // four conversations at a time: a machine that is busy with twenty of them reads a press later than the five seconds a turn may be due. Those that wait seven seconds come first
+  const names = Object.keys(WAYS), LONG = ['behind', 'door', 'again'], order = [...LONG, ...names.filter((n) => !LONG.includes(n))].flatMap((n) => [[n, false], [n, true]]), green = {}, red = {};
+  for (let i = 0; i < order.length; i += 4) await Promise.all(order.slice(i, i + 4).map(async ([n, cut]) => { (cut ? red : green)[n] = await scene(n, cut ? WITHOUT[WAYS[n][1]] : undefined); }));
+  for (const n of names) ok(green[n].late && green[n].why === 'turn-due' && green[n].asked === 0 && green[n].began === 1, `${WAYS[n][0]} the program has not begun yet: refused, said as a turn about to begin, nothing asked, and it begins`, green[n]);
+  for (const n of names) ok(red[n].late && red[n].asked === 1, `RED (${WAYS[n][0]}; the line that says it is due, ${WAYS[n][1]}, left out): the take-back goes through`, red[n]);
+  const its = COMMANDS.map((n) => green[n]);
+  ok(its.every((g) => g.its), 'a compaction and a review sent as commands belong to the turn they run as, and began none', its);
+  // …and where none begins after all, a press is held no longer than that
+  const none = async (tag, script) => {
+    const x = start(tag, { script, env: { ...laidFor(tag), STAND_IN_START_DROPS: '1' } }); await x.up(); x.send({ type: 'queue-op', op: 'run-now', id: 'qs-1' }); await until(() => x.events('queue_op_result').length > 0, 6000);
+    const why = () => { const a = answersOf(x).at(-1) || {}; return a.refused || (a.error ? 'asked' : null); }; x.send(frame('vsr-1', 'turn-x')); await until(() => answersOf(x).length > 0, 6000); const first = why();
+    await sleep(5300); x.send(frame('vsr-2', 'turn-x')); await until(() => answersOf(x).length > 1, 6000); const got = { first, then: why(), asked: reverts(x).length }; await x.end(); return got;
+  };
+  const [e, er] = await Promise.all([none('due-never'), none('due-never-red', mut('const BEGIN_DUE_MS = 5000,', 'const BEGIN_DUE_MS = 600000,', 'due-long'))]);
+  ok(e.first === 'turn-due' && e.then === 'asked' && e.asked === 1 && er.first === 'turn-due' && er.then === 'turn-due', 'a turn asked for that never begins holds a press for five seconds, and no longer; RED (without that bound): refused for good', { e, red: er });
+  // a command that asks for no turn holds nothing
+  const model = async (tag, script) => { const x = start(tag, { script }); await three(x); x.send(person('/model gpt-5', 'm-m')); await until(() => x.events('command_applied').length > 0, 6000); await sleep(100); x.send(frame('vsr-m', begun(x)[2])); await until(() => answersOf(x).length > 0, 6000); const a = answersOf(x)[0] || {}; await x.end(); return { went: !!a.result, why: a.refused || null }; };
+  const [m, mr] = await Promise.all([model('due-none'), model('due-none-red', mut("let asked = m[1] === 'compact' || m[1] === 'review';", 'let asked = true;', 'any-command'))]);
+  ok(m.went && mr.why === 'turn-due', 'a command that begins no turn (/model) holds no press; RED (each command waited for): refused for a turn that never comes', { m, red: mr });
+});
+
+section('STOP — what waits for a take-back goes back', async (ok) => {
+  const MREL = 'src/codex-message-manager.js', Flat = MUT.load(MREL, anchored(read(MREL), "(this._askedIn === this._turnNow && this.rewindAskedOut() ? '' : this._turnNow)", 'this._turnNow', 'last-turn'), 'last-turn').CodexMessageManager;
+  const scene = async (tag, script, deaf = false) => {
+    const x = start(tag, { script, env: { STAND_IN_REVERT_MS: '3000' } }); await three(x); x.send(frame('vsr-z', begun(x)[1])); await until(() => x.events('rewind_out').length > 0, 4000);
+    x.send(person(ask(4), 'm-4')); x.send({ type: 'peer-message', text: ask(5), fromName: 'alpha', cardText: null, kind: 'peer' }); x.send(person(ask(6), 'm-6')); x.send({ type: 'set-goal', goal: 'ship it' });
+    const chips = () => [4, 6].map((n) => (live(x).messages.find((q) => q.role === 'user' && new RegExp(`VS-U${n}\\b`).test((q.content || []).map((c) => c.text || '').join(''))) || {}).queueState || null).join(); await until(() => chips() === 'queued,queued', 1000); const waits = chips(), cleared = x.events('goal_cleared').length;
+    x.send({ type: 'interrupt' }); await until(() => answersOf(x).length > 0, 8000); if (deaf) await until(() => begun(x).length > 3, 8000); else await sleep(700); const at = (type) => x.recs.findIndex((q) => q.payload && q.payload.type === type), aborted = x.events('turn_aborted');
+    const got = { waits, records: x.events('queue_dropped').length, back: ((x.events('queue_dropped')[0] || {}).items || []).map((i) => `${i.msgId}: ${i.text}`).join(), over: aborted.length === 1 && aborted[0].turn_id === null && at('turn_aborted') > at('queue_dropped') && at('turn_aborted') < at('rewind_answer'),
+      goal: { asked: x.evs().some((e) => e.ev === 'goal'), stands: x.events('goal_cleared').length - cleared, said: x.events('task_failed').some((p) => /^The goal was not changed/.test(p.error)) }, soon: at('queue_dropped') >= 0 && at('queue_dropped') < at('rewind_answer'), peer: x.events('peer_message_result').map((p) => `${p.ok}: ${p.text || ''}`).join(), begun: begun(x).length, then: chips(), page: page(live(x).messages), again: page(again(x).messages), flat: page(live(x, Flat).messages) }; await x.end(); return got;
+  };
+  const [s, r, rw, ro, rg] = await Promise.all([scene('stop'), scene('stop-red', mut('stopPressed();   // B-437e unit 3b', '// B-437e unit 3b', 'stop'), true),
+    scene('stop-red-chips', mut("for (const r of heldRows) if (r.msgId) emitTaskEvent('queued_input', { msg_id: r.msgId, turn_id: null });", '', 'chips')),
+    scene('stop-red-over', mut("  if (!exit && !meta.activeTurnId) emitTaskEvent('turn_aborted', { turn_id: null });\n", '', 'over')), scene('stop-red-goal', mut('if (e.stopped) {', 'if (false) {', 'goal'))]);
+  ok(s.waits === 'queued,queued' && rw.waits !== s.waits, 'two messages that wait for a take-back say so, each on its bubble; RED (not said again with the next list): not both', { s, red: rw });
+  ok(s.records === 1 && s.back === `m-4: ${ask(4)},m-6: ${ask(6)}` && s.soon && s.then === 'removed,removed' && s.begun === 3, 'a Stop gives a person\'s words back at once, in one record and in their order, and they begin no turn', s);
+  ok(s.over && !ro.over, 'the hub counts a turn from each send on: that it is over is said too; RED (not said): the conversation goes on «working»', { s, red: ro });
+  ok(!s.goal.asked && s.goal.stands === 1 && s.goal.said && !rg.goal.said, 'a goal that waited is not set: the one that stands is said again, and why; RED (as any refusal): the page goes on with one that Codex never got', { s: s.goal, red: rg.goal });
+  ok(s.peer === `false: ${ask(5)}`, 'another conversation\'s message is handed back to its sender, with its words', s);
+  ok(s.page === '1 (1) ~2~ ~(2)~ ~3~ ~(3)~ 4 6 [back 4/2]' && s.again === s.page, 'the take-back itself goes its way, and the lines a Stop draws meanwhile are not counted with what went: live and after a restart of the hub', s);
+  ok(/\[back [5-9]\/2\]$/.test(s.flat), 'RED (those lines taken for the last turn\'s): more is said to be taken back than the person was told', s.flat);
+  ok(r.begun > 3 && r.back === '', 'RED (the Stop not heard by what waits): a turn begins after it all the same', r);
+  // another conversation's dispatch typed /compact here: no person wrote it, so it never comes into the person's box
+  const typed = async (tag, script) => {
+    const x = start(tag, { script, env: { STAND_IN_REVERT_MS: '2500' } }); await three(x); x.send(frame('vsr-y', begun(x)[1])); await until(() => x.events('rewind_out').length > 0, 4000);
+    x.send(person(ask(4), 'm-4')); x.send({ ...person('/compact', 'm-d'), origin: 'dispatch' }); const chip = () => (live(x).messages.find((q) => q.role === 'user' && /^\/compact/.test((q.content || []).map((c) => c.text || '').join(''))) || {}).queueState || null;
+    await until(() => chip() === 'queued', 1500); const waits = chip(); x.send({ type: 'interrupt' }); await until(() => answersOf(x).length > 0, 8000);
+    const got = { waits, back: x.events('queue_dropped').flatMap((d) => (d.items || []).map((i) => i.msgId)).join(), said: x.events('task_failed').map((p) => p.error).join(' | '), then: chip(), ran: x.rpc().some((q) => q.method === 'thread/compact/start') }; await x.end(); return got;
+  };
+  const [y, yr] = await Promise.all([typed('stop-dispatch'), typed('stop-dispatch-red', mut('own = rows.filter((r) => !r.from), others = rows.filter((r) => r.from);', 'own = rows, others = [];', 'whose'))]);
+  ok(y.waits === 'queued' && y.back === 'm-4' && y.said === '/compact was not run: the conversation was stopped while it waited for a rewind' && y.then === null && !y.ran, 'a command another conversation\'s dispatch typed is dropped at a Stop, and that is said in a line; the person\'s own words alone come into the box', y);
+  ok(yr.back === 'm-4,m-d', 'RED (whose it is not asked): the command stands in the person\'s box', yr);
+});
+
+section('ENDED — the program ends with a take-back out', async (ok) => {
+  const scene = async (tag, script) => { const x = start(tag, { script, env: { STAND_IN_REVERT_DIES: '1' } }); await three(x); x.send(frame('vsr-d', begun(x)[1])); const gone = await until(() => x.gone(), 8000); await sleep(150); const mm = live(x); return { gone: !!gone, answers: answersOf(x), out: !!mm.rewindAskedOut(), page: page(mm.messages) }; };
+  const [d, r] = await Promise.all([scene('ended'), scene('ended-red', mut('if (revertOut && !revertOut.answered) revertOut.answer(', 'if (false) revertOut.answer(', 'ended'))]);
+  ok(d.gone && d.answers.length === 1 && d.answers[0].refused === 'ended' && !d.out && d.page === '1 (1) 2 (2) 3 (3)', 'its last records say that it ended first: none is out any more, and nothing is struck on a guess', d);
+  ok(r.gone && r.answers.length === 0 && r.out, 'RED (not said): the records end with one out for good', r);
+  // …the other two words of that last record: it ended before it was asked anything; a paired machine's may still run
+  const word = async (tag, env, script) => { const x = start(tag, { script, env }); await three(x); if (env.STAND_IN_DIES_AT_LIST) fs.writeFileSync(env.STAND_IN_DIES_AT_LIST, ''); x.send(frame('vsr-w', begun(x)[1])); const gone = await until(() => x.gone(), 8000); await sleep(150); const mm = live(x); return { gone: !!gone, asked: reverts(x).length, said: answersOf(x).map((p) => p.refused).join(), out: !!mm.rewindAskedOut(), page: page(mm.messages) }; };
+  const DIES = (tag) => ({ STAND_IN_DIES_AT_LIST: path.join(ROOT, tag + '-dies') }), FAR = { VIBESPACE_REMOTE_SID: 'cx-rewind', STAND_IN_REVERT_MAYRUN: '1' }, STANDS = '1 (1) 2 (2) 3 (3)', plain = mut("refused: !revertOut.sent ? 'stopped' : remoteMayRun ? 'unanswered' : 'ended'", "refused: 'ended'", 'one-word');
+  const [st, sr, un, ur] = await Promise.all([word('ended-stopped', DIES('ended-stopped')), word('ended-stopped-red', DIES('ended-stopped-red'), plain), word('ended-far', FAR), word('ended-far-red', FAR, plain)]);
+  ok(st.gone && st.said === 'stopped' && st.asked === 0 && !st.out && st.page === STANDS && sr.said === 'ended', 'it ended before the program was asked: «stopped», for nothing can have gone; RED (one word for all): «ended»', { st, red: sr });
+  ok(un.gone && un.said === 'unanswered' && un.asked === 1 && !un.out && un.page === STANDS && ur.said === 'ended', 'the program of a paired machine may still run, and do it: «unanswered»; RED (one word for all): «ended»', { un, red: ur });
+  // …a message that waited for it, and a second press refused meanwhile
+  const held = async (tag, script) => {
+    const x = start(tag, { script, env: { STAND_IN_REVERT_DIES: '1', STAND_IN_REVERT_MS: '1500' } }); await three(x); x.send(frame('vsr-d', begun(x)[1])); await until(() => x.events('rewind_out').length > 0, 4000); x.send(person(ask(4), 'm-4')); x.send({ type: 'peer-message', text: ask(5), fromName: 'alpha', cardText: null, kind: 'peer' }); x.send({ ...person('/compact', 'm-d'), origin: 'dispatch' }); x.send(frame('vsr-e', begun(x)[0]));
+    await until(() => x.gone(), 8000); await sleep(150); const d = x.events('queue_dropped')[0] || {}; return { answers: answersOf(x).map((a) => `${a.request_id}: ${a.refused}`).join(), by: d.by || null, back: (d.items || []).map((i) => `${i.msgId}: ${i.text}`).join(), peer: x.events('peer_message_result').map((p) => `${p.ok}: ${p.text || ''}`).join(), said: x.events('task_failed').map((p) => p.error).join(' | '), begun: begun(x).length };
+  };
+  const [h, hr] = await Promise.all([held('ended-held'), held('ended-held-red', mut('  heldBack(true);\n', '', 'held'))]);
+  ok(h.answers === 'vsr-e: pending,vsr-d: ended' && h.by === 'exit' && h.back === `m-4: ${ask(4)}` && h.peer === `false: ${ask(5)}` && h.said === '/compact was not run: the agent ended while it waited for a rewind' && h.begun === 3, 'the words of a message that waited for it come back with its end, another conversation\'s go back to its sender, a dispatch\'s command is said to be dropped; the press refused meanwhile does not count as its answer', h);
+  ok(hr.back === '' && hr.peer === '' && hr.begun === 3, 'RED (not given back): the messages are in no turn and with nobody', hr);
+});
+
+section('REMINDER — VibeSpace\'s own turn after an answer', async (ok) => {
+  // the hub's answer to «may this conversation stop»: one reminder, for the answer the scene names, and not before the scene lets it go
+  const scene = async (tag, { stop = false, script } = {}) => {
+    let asked = 0, let1 = null; const go = new Promise((r) => { let1 = r; });
+    const srv = http.createServer(async (q, res) => { const mine = q.url === '/api/agent/stop-check' && ++asked === 3; if (mine) await go; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(mine ? { block: true, reason: 'VibeSpace bookkeeping before you stop: HOLDMS-300- say what you did' } : {})); });
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const x = start(tag, { script, env: { STAND_IN_REVERT_MS: '1200', VIBESPACE_API: `http://127.0.0.1:${srv.address().port}`, VIBESPACE_SESSION_TOKEN: 'a-scene' } });
+    await three(x); await until(() => asked === 3, 4000); x.send(frame('vsr-r', begun(x)[1])); await until(() => x.events('rewind_out').length > 0, 4000); let1(); await sleep(300);
+    if (stop) x.send({ type: 'interrupt' }); await until(() => answersOf(x).length > 0, 6000); if (stop) await sleep(500); else await until(() => begun(x).length > 3 && ended(x) > 3, 6000);
+    const evs = x.evs(), back = evs.findIndex((e) => e.ev === 'reverted'), its = evs.findIndex((e) => e.ev === 'begin' && /bookkeeping/.test(e.text)), got = { asked, after: its > back && back >= 0, begun: begun(x).length, said: x.events('reminder_turn').map((p) => begun(x).indexOf(p.turn_id)).join(), gone: ((evs[back] || {}).gone || []).length };
+    await x.end(); srv.closeAllConnections?.(); srv.close(); return got;
+  };
+  const [g, r, s] = await Promise.all([scene('reminder'), scene('reminder-red', { script: mut("while (revertOut) if (await Promise.race([revertOut.promise, stop])) throw Object.assign(new Error('stopped while it waited for a rewind'), { stopped: true });", '', 'reminder-no-wait') }), scene('reminder-stop', { stop: true })]);
+  ok(g.asked >= 3 && g.after && g.begun === 4 && g.said === '3' && g.gone === 2, 'one asked for while a take-back is out begins after it, and the records name its turn: nobody\'s message began it', g);
+  ok(!r.after && r.gone === 3, 'RED (it does not wait): it begins first, and the take-back takes it with the others', r);
+  ok(s.begun === 3 && s.said === '', 'a Stop while it waits: it does not begin', s);
+});
+
+await runSections(SECTIONS, [[0, 1, 2], [3, 4, 5], [6], [7, 8, 9]], ok);
 { const met = ALL.filter((w) => w.inputLost && w.inputLost.length).map((w) => ({ scene: path.basename(w.d), met: w.inputLost }));
   ok(met.length === 0, `every frame a leg wrote went to a wrapper still to read it (${ALL.length} scenes)`, met); }
 report();
