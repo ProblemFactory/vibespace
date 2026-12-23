@@ -401,17 +401,16 @@ class AccountManager {
       srcDir: this._acctDir(be, id), dirName: c.subsDirName + '/' + id, envVar: c.spawnEnvVar,
       files: c.files.slice(), symlinks: { ...(c.remoteSymlinks || {}) }, ensureTargets: [...(c.ensureTargets || [])],
       probe: c.probe ? { ...c.probe } : null,
-      look: c.heldLook || null, who: () => this._shippedAs(be, id, a),   // B-9f45: whose sign-in is there, and whose this one is
+      look: c.heldLook || null, who: () => this._shippedAs(be, id),   // B-9f45: whose sign-in is there, and whose this one is
       ...(c.keychainSensitive ? { shippable: !this._localOnlyClaudeSub(a) } : {}),
     };
   }
-  /** WHOSE SIGN-IN A SHIP SENDS (row B-9f45) → { email, orgId }: its folder's own identity by the harness's one rule (this run's one
-   *  read of it), else the row's word — its address, or a name that is one — as evaluateOnHost reads it (a word names no organisation) */
-  _shippedAs(be, id, a) {
+  /** WHOSE SIGN-IN A SHIP SENDS (row B-9f45) → { email, seat, orgId } or null: its folder's own identity by the harness's one rule. A typed
+   *  address, or a name that is one, is never answered: src/account-identity.js's word — it decides nothing until a folder confirms it (a
+   *  typo refused every start there, and no sign-in could end that) */
+  _shippedAs(be, id) {
     const c = this._credsOf(be);
-    let f = null;
-    try { f = typeof c.folderIdentityOf === 'function' ? c.folderIdentityOf(this._acctDir(be, id), RR, { tied: this._tiedFn(id) }) : null; } catch { f = null; }
-    return f && f.email ? { email: f.email, orgId: f.orgId || null } : { email: a.email || (String(a.name || '').includes('@') ? a.name : null), orgId: null };
+    try { return (typeof c.folderIdentityOf === 'function' && c.folderIdentityOf(this._acctDir(be, id), RR, { tied: this._tiedFn(id) })) || null; } catch { return null; }
   }
   subCredsPath(id) { return path.join(this.subDir(id), '.credentials.json'); }
   codexSubDir(id) { return path.join(this._codexSubsDir, id); }

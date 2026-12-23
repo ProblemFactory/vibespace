@@ -386,7 +386,7 @@ console.log('\n⑧ the cures\' behaviour (round wldn7whag):');
   const routes = require(path.join(REPO, 'src/server/account-usage-routes.js'));
   const mkApp = () => { const h = { get: new Map(), post: new Map() }; const add = (m) => (p, ...f) => h[m].set(p, f[f.length - 1]); return { h, app: { get: add('get'), post: add('post'), put() { }, delete() { }, patch() { }, use() { }, locals: {} } }; };
   const call = (fn, req = {}) => { let code = 200, body = null; const res = { status(c) { code = c; return this; }, json(b) { body = b; return this; } }; const p = fn({ params: {}, query: {}, body: {}, headers: {}, ...req }, res); return Promise.resolve(p).then(() => ({ code, body })); };
-  const wire = (am, hosts = null) => { const { app, h } = mkApp(); routes.create({ app, rootDir: REPO, HOST: '127.0.0.1', CLAUDE_CMD: 'claude', NODE_CMD: 'node', CLAUDE_SUBSCRIPTION_LOGIN_HELPER: '/nonexistent/helper.js', activeSessions: new Map(), auth: { enabled: false }, engine: { clearSealedOrders: () => { } }, serverSetting: () => null, recordUsageAttribution: () => { }, liveAccountIdSet: () => new Set(), buildClaudeSubscriptionLoginCommand: () => 'claude auth login', getAccounts: () => am, getHosts: () => hosts, getMounts: () => null, getTelemetry: () => null, getUsageHistory: () => null, getLoginExpiryWatch: () => null }); return h; };
+  const wire = (am, hosts = null, mod = routes) => { const { app, h } = mkApp(); mod.create({ app, rootDir: REPO, HOST: '127.0.0.1', CLAUDE_CMD: 'claude', NODE_CMD: 'node', CLAUDE_SUBSCRIPTION_LOGIN_HELPER: '/nonexistent/helper.js', activeSessions: new Map(), auth: { enabled: false }, engine: { clearSealedOrders: () => { } }, serverSetting: () => null, recordUsageAttribution: () => { }, liveAccountIdSet: () => new Set(), buildClaudeSubscriptionLoginCommand: () => 'claude auth login', getAccounts: () => am, getHosts: () => hosts, getMounts: () => null, getTelemetry: () => null, getUsageHistory: () => null, getLoginExpiryWatch: () => null }); return h; };
   const quiet = async (fn) => { const o = console.log, w = console.warn; console.log = () => { }; console.warn = () => { }; try { return await fn(); } finally { console.log = o; console.warn = w; } };
   // (a) THE FOLD: a readable same-account row is folded into; an unreadable one is never folded into, and the answer SAYS it
   const amR = new AccountManager({ dataDir: fs.mkdtempSync(path.join(ROOT, 'fold-')), safeFs: door, platform: 'linux' });
@@ -412,6 +412,23 @@ console.log('\n⑧ the cures\' behaviour (round wldn7whag):');
   const r3 = await quiet(() => call(hS.get.get('/api/hosts/:id/accounts-status'), { params: { id: 'h1' } }));
   door.deadUnder.clear();
   ck('(b) the backfill: the row read now takes the host\'s address; the row that could not be read takes NOTHING (and is named)', amS.get(HR).email === 'hr@example.test' && !amS.get(HU).email && Array.isArray(r3.body && r3.body.foldUnjudged) && r3.body.foldUnjudged.some((x) => x.id === HU), JSON.stringify({ HR: amS.get(HR).email, HU: amS.get(HU).email || null, unjudged: r3.body && r3.body.foldUnjudged }));
+  // (b2) THE HOST's FOLD (row B-9f45): two rows are one account only when the folder there holds what its OWN row is signed in as. A folder
+  // that holds ANOTHER account's sign-in — a wrong sign-in made there, or one the person is about to replace — is no second record of that
+  // account; a row that names nobody yet still is. RED (the release's route, a copy): the look at that machine alone made one row of two people
+  const foldThere = async (mod) => {
+    const amF = new AccountManager({ dataDir: fs.mkdtempSync(path.join(ROOT, 'there-')), safeFs: door, platform: 'linux' });
+    const { id: ONE } = amF.createSubscription({ name: 'Person One' }); signIn(amF, ONE, 73); amF.finalizeSubscription(ONE);
+    const { id: TWO } = amF.createSubscription({ name: 'Person Two' }); signIn(amF, TWO, 74); amF.finalizeSubscription(TWO);
+    const { id: NEWER } = amF.createSubscription({ name: 'Unnamed' }); fs.writeFileSync(path.join(amF.subDir(NEWER), '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: ACCESS, refreshToken: REFRESH, expiresAt: Date.now() + 36e5 } }));
+    await amF.displayRefresh(NEWER);
+    const moved = [], there = { get: () => ({ transport: 'ssh', name: 'h' }), accountsStatus: async () => ({ platform: 'linux', hostSubs: [ONE, NEWER], hostSubEmails: { [ONE]: emailOf(74), [NEWER]: emailOf(73) } }), renameHostSubDir: async (_, from, to) => { moved.push([from, to]); return true; } };
+    const r = await quiet(() => call(wire(amF, there, mod).get.get('/api/hosts/:id/accounts-status'), { params: { id: 'h1' } })), name = (id) => ({ [ONE]: 'one', [TWO]: 'two', [NEWER]: 'unnamed' })[id];
+    return { rows: [ONE, TWO, NEWER].filter((id) => amF.get(id)).map(name).join(), one: (amF.list().accounts.find((x) => x.id === ONE) || {}).email || null, moved: moved.map((m) => m.map(name).join('→')).join(), verdict: r.body && r.body.verdicts && r.body.verdicts[ONE] ? r.body.verdicts[ONE].reason : null };
+  };
+  const ROUTE = 'src/server/account-usage-routes.js', noGuard = mutantCopies('acctfold', REPO).load(ROUTE, anchored(fs.readFileSync(path.join(REPO, ROUTE), 'utf8'), '          if (!readNow(rec) || (own && own !== em)) continue;\n', '', 'the fold\'s own-row guard'), 'fold-anyone');
+  const f1 = await foldThere(routes), f2 = await foldThere(noGuard);
+  ck('(b2) the host\'s fold: a folder there that holds ANOTHER account\'s sign-in folds nothing — both people\'s rows stay, its row keeps its own address, the verdict names it; a row that names nobody is still folded into the account it is', f1.rows === 'one,two' && f1.one === emailOf(73) && f1.moved === 'unnamed→one' && f1.verdict === 'held-identity-mismatch', JSON.stringify(f1));
+  ck('(b2) RED (the release\'s route, a copy): the look at that machine folds one person\'s row into the other\'s', !/one,two/.test(f2.rows) && f2.rows !== '', JSON.stringify(f2));
   // (c) THE UNDECIDED LINK, both harnesses: a kept link counts only while its address is the machine login's present one
   const { setupUsage } = require(path.join(REPO, 'src/usage-routes.js'));
   const LD = fs.mkdtempSync(path.join(ROOT, 'link-'));

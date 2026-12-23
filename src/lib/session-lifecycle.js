@@ -522,13 +522,14 @@ export function installSessionLifecycle(App, ctx = {}) {
           const now = Date.now(), at = (this._burstToastAt ??= {}), last = at[msg.code], pressed = sessionMode === 'chat' && !!resumeId && !fork && (!!winInfo?._joinedByPress || !(quiet || amongMany));
           if (pressed || last === undefined || now - last > 30000) { at[msg.code] = now; showToast(text, { type: 'error' }); }
         }
-        else if (heldDoor) showToast(text, { type: 'error', duration: 12000, action: heldDoor });
+        else if (heldDoor) { const k = held.hostId + ' ' + held.accountId, now = Date.now(), at = (this._heldToastAt ||= {}); if (!at[k] || now - at[k] > 30000) { at[k] = now; showToast(text, { type: 'error', duration: 12000, action: heldDoor }); } }   // …and ONE toast for a burst of them (a resume-all), as above
         else if (msg.code === 'cli-missing') { try { openCliMissingDialog(this, msg); } catch { showToast(text, { type: 'error' }); } }
         // B-ce65 (its read, 4): a refusal names its DOOR — the sidebar opens on its Remote tab at the row of the mount that is down
         else if (msg.code === 'mount_down' && msg.waitsFor && !msg.held) showToast(text, { type: 'error', action: { label: t('Show in Remote'), run: () => this._openMountsAt(msg.waitsFor) } });
         else showToast(text, { type: 'error' });
         if (sessionMode === 'chat' && resumeId && !fork && !/^sess-\d/.test(resumeId)) {   // B-a5a4 (5): every chat harness (it was claude's alone — viewSession reads any backend)
           rescueViewOnly();
+          if (heldDoor) { this.sessions.get(winInfo.id)?._showActBar?.(heldDoor); return true; }   // B-9f45: the history says the sentence; its act stands over the Resume bar as long as it does
           // an account the create refused (a resume that never asked — the sidebar card, resume-all; lane
           // resume-account-door): the rescued window's bar says it with its doors, on fresh facts
           if (/^Account error: /.test(String(msg.message || '')) && this.resumeAccountCheck) {   // B-a5a4 follow-up: the server's message, never its translation

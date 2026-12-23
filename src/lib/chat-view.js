@@ -9477,6 +9477,25 @@ class ChatView {
     this._resumeBar = bar;
   }
 
+  // A refused resume's ONE act as a button over the Resume bar (row B-9f45: «Log in on {host} as “{name}”…»): the sentence that names it
+  // stands in the history, the Resume bar stays for the press after it
+  _showActBar(act) {
+    const container = this._container;
+    if (!container || !act) return;
+    this._actBar?.remove();
+    const bar = document.createElement('div');
+    bar.className = 'chat-resume-bar chat-act-bar';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'chat-resume-btn held-login-door';
+    btn.textContent = act.label;
+    btn.onclick = act.run;
+    bar.append(btn);
+    const before = [this._resumeBar, this._statusBar?.element].find((el) => el && el.parentNode === container) || null;
+    container.insertBefore(bar, before);
+    this._actBar = bar;
+  }
+
   // THE HUMANE SIGN-IN CARD in the chat (lane door-signin-card): the session
   // exited not-logged-in — instead of a dead-end «run /login» bar, mount the
   // sign-in card (SignInCard drives the CLI login itself). The waiting message

@@ -322,7 +322,7 @@ module.exports = {
       who(out) {
         const m = /^jwt ([A-Za-z0-9_-]+)=*$/m.exec(String(out || '')), c = m ? jwtPayload(`.${m[1]}`) : null, s = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
         const auth = c && typeof c === 'object' ? c['https://api.openai.com/auth'] : null;
-        return { email: s(c && c.email), orgId: s(auth && auth.chatgpt_account_id) };
+        return { email: s(c && c.email), seat: s(auth && auth.chatgpt_user_id) || s(auth && auth.user_id), orgId: s(auth && auth.chatgpt_account_id) };   // codexFolderIdentity's three, the same claims
       },
     },
     sharedHome() { return process.env.CODEX_HOME || path.join(os.homedir(), '.codex'); },

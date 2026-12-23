@@ -237,10 +237,11 @@ function sshLadder(c) {
             };
           };
           // B-9f45 (主开发 r16537), WHOSE SIGN-IN THAT FOLDER HOLDS NOW — one short read of the ONE folder about to be written, by the
-          // program's own description (creds.heldLook), before a byte of ours is sent, for a picked account and the default alike:
+          // program's own description (creds.heldLook), before our login is sent, for a picked account and the default alike:
           // newest-wins per FILE kept another person's newer login there and billed it under this account's name. The one comparison
-          // (src/account-identity.js): the address, and the organization only where both sides name one. A machine that did not answer,
-          // or an answer that names nobody, is NO READING: null, the start goes on. It reads files on that machine alone.
+          // (src/account-identity.js): the person and the organization where both sides name both, else the address, and the organization
+          // only where both name one. A machine that did not answer, or a side that names nobody, is NO READING: null, the start goes on.
+          // It reads files on that machine alone.
           const otherLoginThere = async (h, rc) => {
             if (!rc.look || typeof rc.who !== 'function') return null;
             let there = null, mine = null;
@@ -323,14 +324,20 @@ function sshLadder(c) {
             // sides refreshed within the skew window (NTP makes this ~ms).
             // B-9f45: with no login there EVERY file of the account goes first, not the login's alone — a settings file left from an
             // earlier sign-in, newer than ours, stayed beside our login and named another account over it (the look above would then
-            // refuse a folder this very ship had filled)
+            // refuse a folder this very ship had filled). A login file that cannot be READ is no such file: nothing is removed then
             const heal = rc.probe
-              ? [`if ! grep -qE '${rc.probe.marker}' "${rdir}/${rc.probe.file}" 2>/dev/null; then rm -f ${(rc.files || []).map((f) => `"${rdir}/${f}"`).join(' ')}; fi`]
+              ? [`if [ ! -e "${rdir}/${rc.probe.file}" ] || { [ -r "${rdir}/${rc.probe.file}" ] && ! tr -d "\\n\\r" < "${rdir}/${rc.probe.file}" | grep -qE '${rc.probe.marker}'; }; then rm -f ${(rc.files || []).map((f) => `"${rdir}/${f}"`).join(' ')}; fi`]
               : [];
+            // B-9f45: THE ACCOUNT'S OTHER FILES LAND ONLY WHERE ITS LOGIN LANDS. A login there newer than ours stays (newest wins); where the
+            // look could not say whose it is, our settings file beside it would say from then on that it is this account's — the one state
+            // no look can see, made by this very ship. Ours is dated by a mark in the folder (its second, as tar keeps it)
+            const beside = rc.probe && files.includes(rc.probe.file) ? files.filter((f) => f !== rc.probe.file) : [];
+            const ours = beside.length ? (await fs.promises.stat(path.join(rc.srcDir, rc.probe.file))).mtime.toISOString().replace(/[-T:]/g, '').replace(/^(\d{12})(\d\d).*/, '$1.$2') : '';
+            const kept = beside.length ? [`o="${rdir}/.ours-$$"; x=; TZ=UTC touch -t ${ours} "$o" && [ "${rdir}/${rc.probe.file}" -nt "$o" ] && x="${beside.map((f) => `--exclude=${f}`).join(' ')}"; rm -f "$o"`] : [];
             // GNU-tar-only flag; no `|| tar -x` fallback — the first tar already
             // consumed the ssh stdin stream, a fallback would extract nothing
             // and silently spawn with missing creds. Non-GNU hosts fail LOUD.
-            const script = [`umask 077`, `mkdir -p "${rdir}"`, ...heal, `tar -x --keep-newer-files -C "${rdir}"`, ...(rc.ensureTargets || []), ...links].join('; ');
+            const script = [`umask 077`, `mkdir -p "${rdir}"`, ...heal, ...kept, `tar -x --keep-newer-files${beside.length ? ' $x' : ''} -C "${rdir}"`, ...(rc.ensureTargets || []), ...links].join('; ');
             await execFileAsync('ssh', [...hosts.sshArgs(h), '--', script], { env: hosts.sshEnv(), input: tar, timeout: 20000 });
             return acctFolderAssign(rc.envVar, rdir);
           };

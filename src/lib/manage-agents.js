@@ -4691,7 +4691,7 @@ export function installManageAgents(App, ctx = {}) {
             run(login.command);
             showToast(t('Sign in as “{name}” in the terminal — this login lives ON {host} only; the machine’s own login is untouched.', { name: a?.name, host: hostLabel }), { duration: 7000 });
           } });
-        }
+        } else if (isSub && selectedHost && !a?.pooled) items.splice(1, 0, { label: t('Log in on {host} as “{name}”…', { host: hostLabel, name: a?.name || '' }), action: () => { done(); this._loginOnHostAs({ hostId: selectedHost, hostLabel, id, name: a?.name || '' }); } });   // B-9f45: whoever its folder there is signed in as (one address in two organizations shows no mismatch here)
         // Re-login on THIS machine (2.332.0): most useful when the row shows
         // signed-out (idle refresh-token expiry, external revocation) — but
         // also offered while logged in, for rotating to a different login.

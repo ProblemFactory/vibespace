@@ -382,6 +382,11 @@ app.get('/api/hosts/:id/accounts-status', async (req, res) => {
           const all = accounts.decisionList({ since }).accounts || [];
           const rec = all.find((x) => x.id === dirId);
           if (!rec) continue;
+          // B-9f45: ONLY A ROW THAT IS NOT ANOTHER ACCOUNT ALREADY. A folder there that holds ANOTHER account's sign-in than its row's own is
+          // no second record of one account: folding it merged two people's accounts into one row, on the first look at that machine
+          // (evaluateOnHost names it, held-identity-mismatch). A row whose own sign-in could not be read now is not judged at all
+          const own = String(rec.email || (/^\S+@\S+\.\S+$/.test(String(rec.name || '').trim()) ? rec.name : '')).trim().toLowerCase();
+          if (!readNow(rec) || (own && own !== em)) continue;
           if (!rec.email && readNow(rec)) { try { accounts.setEmail(dirId, email); } catch { } }
           const dup = all.find((x) => x.id !== dirId && oauthUsageAccount(x) && readNow(x)
             && String(x.email || (String(x.name || '').includes('@') ? x.name : '')).trim().toLowerCase() === em);

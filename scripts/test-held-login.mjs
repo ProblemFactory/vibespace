@@ -3,22 +3,26 @@
 // With «ship subscription logins» on, a start on an ssh machine sends the account's login into its own folder there, NEWEST WINS per file:
 // a login another person had left in that folder, newer than ours, stayed — the conversation ran and billed on it under this account's name.
 // The ship now reads the ONE folder it is about to write (creds.heldLook, over the same ssh) and refuses by name when its sign-in is another
-// account's, before a byte is sent. The REAL src/spawn/ssh.js ladder (terminal, and the chat's keeper road) over a stand-in ssh that runs
+// account's, before a login is sent. The REAL src/spawn/ssh.js ladder (terminal, and the chat's keeper road) over a stand-in ssh that runs
 // each command by sh in a scratch home whose PATH holds file tools ALONE; the REAL account store, the REAL tar.
 //   ① another account's sign-in there, newer or older, Claude and Codex, picked and default ⇒ refused by name, the folder untouched, no
 //      login sent. RED (the ship without the look, a copy): the start goes on and that folder's login is the other's
-//   ② the same account ⇒ the start goes on, the newer file kept, file by file, as before; one address in two organizations ⇒ refused, and
-//      an organization only ONE side names refuses nothing
-//   ③ NO READING ⇒ the start goes on: a machine that did not answer the look, a folder that names nobody, no folder, an account that names nobody
+//   ② the same account ⇒ the start goes on, the newer login kept, as before; one address in two organizations ⇒ refused, and an
+//      organization only ONE side names refuses nothing; one person in one organization under a changed address ⇒ goes on
+//   ③ NO READING ⇒ the start goes on: a machine that did not answer the look, a folder that names nobody, no folder, an account whose own
+//      folder names nobody (an address typed for it decides nothing). A login of nobody's name that stays there gets NO settings file of
+//      ours beside it. RED (both files sent, a copy): the ship itself makes the state no look can see
 //   ④ no LOGIN there (none, a wiped file, one a sign-out blanked) beside another's newer settings file ⇒ our account's files land whole,
-//      and the next start is taken. RED (the release's heal, a copy): the next start is refused over a folder this ship had filled
+//      and the next start is taken. RED (the release's heal, a copy): the next start is refused over a folder this ship had filled. On a
+//      Mac the login is in its Keychain: there the settings file is the reading
 //   ⑤ THE ACT THE REFUSAL NAMES ENDS IT: a folder with our newer login under another's newer settings file is refused; the REAL page act's
 //      command — the REAL sign-in helper, the Codex line, a stand-in program — run there leaves a folder the next start takes
-//   ⑥ WHAT NO LOOK CAN SEE, held so the handbook stays true: another's newer login under OUR newer settings file goes on as ours
-//   ⑦ a chat still RUNNING there is attached to, with nothing sent; a new one is refused before the sweep that ends other writers. RED (a
-//      copy that refuses at once): the running one is locked out
+//   ⑥ WHAT NO LOOK CAN SEE, held so the handbook stays true: another's newer login under OUR settings file goes on as ours; ⑤'s act ends it
+//   ⑦ a chat still RUNNING there is attached to, with no login sent; a new one is refused before the sweep that ends other writers, and
+//      before the device agent is asked for anything. RED (a copy that refuses at once): the running one is locked out
 //   ⑧ the look reads files on that machine alone (① to ④ ran without any other program on its PATH) and no token leaves it
-//   ⑨ the page: the refusal is a button for the one act; the machine's «Add account…» offers it for such an account (the release hid it)
+//   ⑨ the page: the refusal is a button for the one act — on the toast (one for a burst), in the failed window's body, over a brought-back
+//      conversation's Resume bar; the machine's «Add account…» offers it for such an account (the release hid it), and so does each row's ⋯
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,11 +44,15 @@ const SSH_REL = 'src/spawn/ssh.js', SSH_SRC = fs.readFileSync(path.join(REPO, SS
 const MC = mutantCopies('held-login', REPO);
 const SCR = scratchDir('held-login');
 const shq = (x) => `'${String(x).split("'").join(`'\\''`)}'`;
+const between = (src, a, b, what) => { const i = src.indexOf(a), j = i < 0 ? -1 : src.indexOf(b, i + a.length); if (i < 0 || j < 0 || src.indexOf(a, i + 1) >= 0) throw new Error(`the product's own text is not found once: ${what}`); return src.slice(i, j); };
+const tt = (s, p = {}) => s.replace(/\{(\w+)\}/g, (m, k) => (p[k] !== undefined ? p[k] : m));
+process.env.CODEX_HOME = path.join(SCR, 'home-codex');   // a ChatGPT account's folder links the machine's shared one: never this machine's own
 
 // ── the machine: a scratch home, and a PATH of file tools alone (a look that asked a vendor, or ran an agent program, would find none) ──
 const which = (c) => cp.spawnSync('sh', ['-c', `command -v ${c}`], { encoding: 'utf8' }).stdout.trim();
 const BIN = path.join(SCR, 'bin'); fs.mkdirSync(BIN);
 for (const t of ['sh', 'tr', 'grep', 'head', 'cut', 'tar', 'mkdir', 'rm', 'ln', 'touch', 'cat']) { const w = which(t); if (w.startsWith('/')) fs.symlinkSync(w, path.join(BIN, t)); }
+const MAC = path.join(SCR, 'mac'); fs.mkdirSync(MAC); fs.writeFileSync(path.join(MAC, 'uname'), '#!/bin/sh\necho Darwin\n', { mode: 0o755 });   // the same machine, saying it is a Mac
 let mseq = 0;
 const machine = () => { const home = path.join(SCR, `m${++mseq}`); fs.mkdirSync(path.join(home, '.vibespace'), { recursive: true }); return home; };
 
@@ -53,28 +61,32 @@ const A = 'first@example.invalid', B = 'other@example.invalid', NOW = Math.floor
 const am = new AccountManager({ dataDir: path.join(SCR, 'data'), onChange: () => { } });
 const file = (dir, name, value, at) => { fs.mkdirSync(dir, { recursive: true }); const f = path.join(dir, name); fs.writeFileSync(f, typeof value === 'string' ? value : JSON.stringify(value)); fs.utimesSync(f, at, at); };
 const jwt = (claims) => ['h', Buffer.from(JSON.stringify(claims)).toString('base64url'), 'SIGNATURE-PART'].join('.');
-/** a Claude sign-in: `login` = whose token the login file holds (null: no such file; '' = blanked by a sign-out), `cfg` = whose address its settings file names */
-const claudeIn = (dir, { login, cfg, org = null, at = MID, cfgAt = at, own = null, pretty = false }) => {
+/** a Claude sign-in: `login` = whose token the login file holds (null: no such file; '' = blanked by a sign-out), `cfg` = whose address its
+ *  settings file names, `seat` = that person's id, `refresh: false` = a long-lived token, `mcp` = its MCP servers' tokens beside it */
+const claudeIn = (dir, { login, cfg, org = null, at = MID, cfgAt = at, own = null, pretty = false, seat = `seat-${cfg}`, refresh = true, mcp = false }) => {
   const say = (v) => (pretty ? JSON.stringify(v, null, 2) : v);
-  if (login !== null) file(dir, '.credentials.json', say({ claudeAiOauth: { accessToken: login ? `access-of-${login}` : '', refreshToken: login ? `refresh-of-${login}` : '', expiresAt: login ? (NOW + 3600) * 1000 : 0, refreshTokenExpiresAt: (NOW + 9e5) * 1000, scopes: ['user:inference'], ...(own ? { email: own } : {}) } }), at);
-  if (cfg !== undefined) file(dir, '.claude.json', say({ hasCompletedOnboarding: true, projects: { '/x': { oauthAccount: 'a decoy' } }, ...(cfg ? { oauthAccount: { accountUuid: `seat-${cfg}`, emailAddress: cfg, ...(org ? { organizationUuid: org } : {}) } } : {}) }), cfgAt);
+  if (login !== null) file(dir, '.credentials.json', say({ claudeAiOauth: { accessToken: login ? `access-of-${login}` : '', refreshToken: login && refresh ? `refresh-of-${login}` : '', expiresAt: login ? (NOW + 3600) * 1000 : 0, refreshTokenExpiresAt: (NOW + 9e5) * 1000, scopes: ['user:inference'], ...(own ? { email: own } : {}) }, ...(mcp ? { mcpOAuth: { 'srv|1': { serverName: 'srv', accessToken: 'access-of-a-server' } } } : {}) }), at);
+  if (cfg !== undefined) file(dir, '.claude.json', say({ hasCompletedOnboarding: true, projects: { '/x': { oauthAccount: 'a decoy' } }, ...(cfg ? { oauthAccount: { accountUuid: seat, emailAddress: cfg, ...(org ? { organizationUuid: org } : {}) } } : {}) }), cfgAt);
 };
-const codexIn = (dir, { who, org = null, at = MID }) => file(dir, 'auth.json', { auth_mode: 'chatgpt', tokens: { id_token: jwt({ email: who, 'https://api.openai.com/auth': { chatgpt_account_id: org || undefined } }), access_token: `access-of-${who}`, refresh_token: `refresh-of-${who}` } }, at);
+const codexIn = (dir, { who, org = null, seat = null, at = MID }) => file(dir, 'auth.json', { auth_mode: 'chatgpt', tokens: { id_token: jwt({ email: who, 'https://api.openai.com/auth': { chatgpt_account_id: org || undefined, chatgpt_user_id: seat || undefined } }), access_token: `access-of-${who}`, refresh_token: `refresh-of-${who}` } }, at);
 const claudeAcct = (o = {}) => { const s = am.createSubscription({ name: o.name || 'Work' }); claudeIn(s.dir, { login: A, cfg: A, ...o }); if (o.org) am._noteLoginTie(s.id, { fresh: true }); return { id: s.id, dir: s.dir, backend: 'claude', there: (home) => path.join(home, '.vibespace', 'subs', s.id) }; };
 const codexAcct = (o = {}) => { const s = am.createCodexSubscription({ name: 'Work GPT' }); codexIn(s.dir, { who: A, ...o }); return { id: s.id, dir: s.dir, backend: 'codex', there: (home) => path.join(home, '.vibespace', 'codex-subs', s.id) }; };
 const snap = (dir) => { try { return fs.readdirSync(dir).sort().map((f) => { const p = path.join(dir, f), st = fs.lstatSync(p); return [f, st.mtimeMs, st.isFile() ? fs.readFileSync(p, 'utf8') : fs.readlinkSync(p)]; }); } catch { return null; } };
 /** whose login the program would read in that folder now */
 const runsOn = (acct, home) => { try { const j = JSON.parse(fs.readFileSync(path.join(acct.there(home), acct.backend === 'codex' ? 'auth.json' : '.credentials.json'), 'utf8')); return String(acct.backend === 'codex' ? j.tokens.access_token : j.claudeAiOauth.accessToken).replace('access-of-', ''); } catch { return null; } };
 
+/** whose address the settings file there names now (a Claude folder) */
+const cfgOf = (acct, home) => { try { return JSON.parse(fs.readFileSync(path.join(acct.there(home), '.claude.json'), 'utf8')).oauthAccount?.emailAddress || null; } catch { return null; } };
+
 /** one start on the real ladder → { refused, started, line, calls, looks, sentLogin, swept } */
-const start = async (acct, home, { Lm = SL, mode = 'terminal', pick = true, data = {}, look = 'answers', keeper = null, agentd = null, spawnAccount = null } = {}) => {
+const start = async (acct, home, { Lm = SL, mode = 'terminal', pick = true, data = {}, look = 'answers', keeper = null, agentd = null, spawnAccount = null, mac = false } = {}) => {
   const calls = [], said = [], swept = [], descr = CREDS[acct.backend];
   const isLook = (s) => s.includes(descr.heldLook.script);
   const execFileAsync = (prog, args, { input, encoding = 'buffer' } = {}) => new Promise((res, rej) => {
-    const script = prog === 'ssh' ? String(args[args.length - 1]) : null, call = { prog, script, look: script !== null && isLook(script), input: input != null, out: '' };
+    const script = prog === 'ssh' ? String(args[args.length - 1]) : null, call = { prog, args, script, look: script !== null && isLook(script), input: input != null, out: '' };
     calls.push(call);
     if (call.look && look === 'no answer') { rej(new Error('ssh: connect to host: Connection timed out')); return; }
-    const p = cp.execFile(script === null ? prog : path.join(BIN, 'sh'), script === null ? args : ['-c', script], { encoding, timeout: 20000, env: script === null ? process.env : { HOME: home, PATH: BIN } },
+    const p = cp.execFile(script === null ? prog : path.join(BIN, 'sh'), script === null ? args : ['-c', script], { encoding, timeout: 20000, env: script === null ? process.env : { HOME: home, PATH: mac ? `${MAC}:${BIN}` : BIN } },
       (e, out) => { call.out = String(out || ''); if (e) rej(e); else res(call.look && look === 'noise' ? Buffer.from('Welcome to this machine\n') : out); });
     p.stdin.on('error', () => { }); p.stdin.end(input != null ? input : undefined);
   });
@@ -89,18 +101,20 @@ const start = async (acct, home, { Lm = SL, mode = 'terminal', pick = true, data
   const ans = await Lm[mode]({ ctx, execFileAsync, ws: { send: (m) => said.push(JSON.parse(m)) }, data: { reqId: 7, hostId: 'ssh-m', ...(pick ? { accountId: acct.id } : {}), ...data }, id: 'sess-1-1', backend: acct.backend, SP: {}, sessionMode: mode, session,
     cwd: '/home/u/p', spawnAccount: account, integrationOn: false, spawnBrowserPre: '', needsClaudeLoginHelper: false, sweepOpts: () => ({ sweep: (rid, q) => { swept.push(rid); return `: ${q(rid)}`; } }), h, shq, rcmd: prog, rargs: [], spawnCmd: prog, spawnArgs: [], spawnEnvPairs: [], spawnCwd: '/home/u/p' });
   const looks = calls.filter((c) => c.look);
-  return { refused: said.find((m) => m.type === 'error') || null, started: !!ans, line: ans ? String((ans.spawnArgs || []).slice(-1)[0] || '') : '', calls, looks, sentLogin: calls.some((c) => c.prog === 'tar' || (c.script !== null && c.input && c.script.includes('tar -x'))), swept: swept.length };
+  return { refused: said.find((m) => m.type === 'error') || null, started: !!ans, args: (ans && ans.spawnArgs) || [], line: ans ? String((ans.spawnArgs || []).slice(-1)[0] || '') : '', calls, looks, swept: swept.length,
+    sentLogin: calls.some((c) => (c.prog === 'tar' && c.args.includes(acct.dir)) || (c.script !== null && c.input && c.script.includes('tar -x --keep-newer-files'))) };   // the account's folder packed, or its ship: the chat's own tools go the same way and are no login
 };
 const isHeld = (r, name, who) => !!r.refused && r.refused.code === 'held_login_other' && !r.started && !r.sentLogin && r.refused.reqId === 7
-  && r.refused.message.startsWith('Account error: ') && [name, who, 'the box', `Log in on the box as “${name}”…`].every((x) => r.refused.message.includes(x));
+  && r.refused.message === 'Account error: ' + tt(r.refused.i18n.key, r.refused.i18n.params) && [name, who, 'the box', `Log in on the box as “${name}”…`].every((x) => r.refused.message.includes(x));
 const short = (r) => ({ refused: r.refused && (r.refused.code || r.refused.message), started: r.started, sentLogin: r.sentLogin, looks: r.looks.length });
 
 // the RED copies of the ladder
 const LOOK = 'const other = await otherLoginThere(h, rc);', EARLY = "if (e && e.code === 'held_login_other') heldBy = e; else {";
-const HEAL = "? [`if ! grep -qE '${rc.probe.marker}' \"${rdir}/${rc.probe.file}\" 2>/dev/null; then rm -f ${(rc.files || []).map((f) => `\"${rdir}/${f}\"`).join(' ')}; fi`]";
+const HEAL = between(SSH_SRC, '? [`if [ ! -e "${rdir}/', '\n', 'the heal');
 const OLD_HEAL = "? [`if [ -f \"${rdir}/${rc.probe.file}\" ] && ! grep -qE '${rc.probe.marker}' \"${rdir}/${rc.probe.file}\"; then rm -f \"${rdir}/${rc.probe.file}\"; fi`]";
 const noLook = MC.load(SSH_REL, anchored(SSH_SRC, LOOK, 'const other = null;', 'the ship without its look'), 'no-look');
 const oldHeal = MC.load(SSH_REL, anchored(SSH_SRC, HEAL, OLD_HEAL, 'the release\'s heal'), 'old-heal');
+const bothFiles = MC.load(SSH_REL, anchored(SSH_SRC, '...heal, ...kept,', "...heal, 'x=',", 'the ship that sends the settings file whatever stays there'), 'both-files');
 const refusesAtOnce = MC.load(SSH_REL, anchored(SSH_SRC, EARLY, "if (e && e.code === 'held_login_other') { await refuseHeld(e, ra); return; } else {", 'the chat that refuses at once'), 'at-once');
 
 console.log("— ① another account's sign-in in that account's folder there");
@@ -123,22 +137,26 @@ console.log("— ① another account's sign-in in that account's folder there");
 console.log('— ② the same account there, and organizations');
 {
   const c = claudeAcct(), x = codexAcct(), rows = [];
-  for (const acct of [c, x]) for (const [age, at] of [['newer', NEW], ['older', OLD]]) {
+  for (const [acct, age, at, o] of [[c, 'newer', NEW], [c, 'older', OLD], [c, 'newer', NEW, { cfgAt: OLD }], [c, 'newer', NEW, { pretty: true, mcp: true }], [x, 'newer', NEW], [x, 'older', OLD]]) {
     const home = machine(), dir = acct.there(home);
-    if (acct === c) claudeIn(dir, { login: A, cfg: A.toUpperCase(), at }); else codexIn(dir, { who: A, at });
+    if (acct === c) claudeIn(dir, { login: A, cfg: A.toUpperCase(), at, ...o }); else codexIn(dir, { who: A, at });
     const main = acct === c ? '.credentials.json' : 'auth.json', r = await start(acct, home), kept = Math.round(fs.statSync(path.join(dir, main)).mtimeMs / 1000);
     rows.push({ what: `${acct.backend} ${age}`, good: r.started && !r.refused && r.sentLogin && kept === (age === 'newer' ? NEW : MID) && runsOn(acct, home) === A, kept, r: short(r) });
   }
-  ok(rows.every((q) => q.good), "this account's own sign-in there (one address, whatever its letters' case): the start goes on, a newer file there is kept (a renewal made on that machine), an older one replaced", rows.filter((q) => !q.good));
+  ok(rows.every((q) => q.good), "this account's own sign-in there (one address, whatever its letters' case): the start goes on, a newer login there is kept (a renewal made on that machine; written over many lines, or with its servers' tokens beside it, too), an older one replaced", rows.filter((q) => !q.good));
   // the organization: a Claude account whose own folder names one (its tie noted, as the page's sign-in does), and Codex's workspace
-  const co = claudeAcct({ name: 'Seat', org: 'org-1' }), xo = codexAcct({ org: 'ws-1' }), orgs = [];
+  const co = claudeAcct({ name: 'Seat', org: 'org-1' }), xo = codexAcct({ org: 'ws-1', seat: 'user-1' }), orgs = [];
   for (const [acct, org, want] of [[co, 'org-2', 'refused'], [co, 'org-1', 'on'], [co, null, 'on'], [c, 'org-2', 'on'], [xo, 'ws-2', 'refused'], [xo, 'ws-1', 'on'], [xo, null, 'on'], [x, 'ws-2', 'on']]) {
     const home = machine(), dir = acct.there(home);
     if (acct.backend === 'claude') claudeIn(dir, { login: A, cfg: A, org, at: NEW }); else codexIn(dir, { who: A, org, at: NEW });
     const r = await start(acct, home);
     orgs.push({ what: `${acct.backend} there: ${org}`, good: want === 'on' ? r.started && !r.refused : isHeld(r, acct === co ? 'Seat' : 'Work GPT', A) && / in another organization\./.test(r.refused.message), r: short(r) });
   }
-  ok(orgs.every((q) => q.good), 'one address in ANOTHER organization is refused, and the sentence says so; an organization only one side names refuses nothing', orgs.filter((q) => !q.good));
+  // one person in one organization, whose address changed; and a login that names ITSELF beside another's settings file: that file's organization is not its own
+  for (const [what, acct, plant] of [['Claude, the same person and organization', co, (d) => claudeIn(d, { login: A, cfg: 'renamed@example.invalid', seat: `seat-${A}`, org: 'org-1', at: NEW })],
+    ['Codex, the same person and workspace', xo, (d) => codexIn(d, { who: 'renamed@example.invalid', seat: 'user-1', org: 'ws-1', at: NEW })],
+    ['a login that names itself', co, (d) => claudeIn(d, { login: A, own: A, cfg: B, org: 'org-2', at: NEW })]]) { const home = machine(); plant(acct.there(home)); const r = await start(acct, home); orgs.push({ what, good: r.started && !r.refused && runsOn(acct, home) !== null, r: short(r) }); }
+  ok(orgs.length === 11 && orgs.every((q) => q.good), 'one address in ANOTHER organization is refused, and the sentence says so; an organization only one side names refuses nothing; the same person in the same organization under a changed address goes on; a login that names itself is judged by itself', orgs.filter((q) => !q.good));
 }
 
 console.log('— ③ no reading: the start goes on as before');
@@ -146,22 +164,40 @@ console.log('— ③ no reading: the start goes on as before');
   const c = claudeAcct(), x = codexAcct(), rows = [];
   const nobody = am.createSubscription({ name: 'No name' }); claudeIn(nobody.dir, { login: A, cfg: null });
   const n = { id: nobody.id, dir: nobody.dir, backend: 'claude', there: (home) => path.join(home, '.vibespace', 'subs', nobody.id) };
+  const typed = claudeAcct({ cfg: null, name: 'typed@example.invalid' }); am.setEmail(typed.id, 'typed@example.invalid');
+  const typo = claudeAcct({ name: 'Typo' }); am.setEmail(typo.id, 'typed@example.invalid');
   for (const [what, acct, plant, o] of [
     ['the machine did not answer the look (Claude)', c, (d) => claudeIn(d, { login: B, cfg: B, at: OLD }), { look: 'no answer' }], ['the machine did not answer the look (Codex)', x, (d) => codexIn(d, { who: B, at: OLD }), { look: 'no answer' }],
     ['an answer that is no reading', c, (d) => claudeIn(d, { login: B, cfg: B, at: OLD }), { look: 'noise' }],
     ['no folder there', c, () => { }, {}], ['no folder there (Codex)', x, () => { }, {}],
     ['a login whose settings file names nobody', c, (d) => claudeIn(d, { login: B, cfg: null, at: OLD }), {}], ['a login with no settings file', c, (d) => claudeIn(d, { login: B, at: OLD }), {}],
     ['a Codex sign-in by key, naming nobody', x, (d) => file(d, 'auth.json', { auth_mode: 'apikey' }, OLD), {}], ['a login file that is no JSON', x, (d) => file(d, 'auth.json', '{"tokens": {"id_token": "', OLD), {}],
-    ['an account that names nobody itself', n, (d) => claudeIn(d, { login: B, cfg: B, at: OLD }), {}],
-  ]) { const home = machine(); plant(acct.there(home)); const r = await start(acct, home, o); rows.push({ what, good: r.started && !r.refused && r.sentLogin && r.looks.length === 1 && runsOn(acct, home) === A, r: short(r) }); }
-  ok(rows.every((q) => q.good), `never refused on a guess: ${rows.map((q) => q.what).join('; ')} — the login is sent and the start goes on`, rows.filter((q) => !q.good));
+    ["a long-lived token beside another's settings file", c, (d) => claudeIn(d, { login: B, cfg: B, refresh: false, at: OLD }), {}],
+    ['an account that names nobody itself', n, (d) => claudeIn(d, { login: B, cfg: B, at: OLD }), {}], ['an account whose address was only typed', typed, (d) => claudeIn(d, { login: B, cfg: B, at: OLD }), {}],
+    ["an account's own sign-in there, another address typed for it", typo, (d) => claudeIn(d, { login: A, cfg: A, at: OLD }), {}],
+  ]) { const home = machine(); plant(acct.there(home)); const r = await start(acct, home, o); rows.push({ what, good: r.started && !r.refused && r.sentLogin && r.looks.length === 1 && runsOn(acct, home) === A && (acct !== c || cfgOf(c, home) === A), r: short(r), cfg: cfgOf(acct, home) }); }
+  ok(rows.every((q) => q.good), `never refused on a guess: ${rows.map((q) => q.what).join('; ')} — the login is sent, lands with its settings file, and the start goes on`, rows.filter((q) => !q.good));
+  // the login there is NEWER and stays: whose it is the look could not say, so no settings file of ours goes beside it
+  const stay = async (Lm) => {
+    const out = [];
+    for (const [what, plant, look] of [['a login that names nobody', { login: B, cfg: null, at: NEW, cfgAt: OLD }, 'answers'], ['a machine that did not answer', { login: B, cfg: B, at: NEW, cfgAt: OLD }, 'no answer']]) {
+      const home = machine(); claudeIn(c.there(home), plant);
+      const r1 = await start(c, home, { look, Lm }), named = cfgOf(c, home), r2 = await start(c, home, { Lm }), left = fs.readdirSync(c.there(home)).sort().join();
+      out.push({ what, first: r1.started && runsOn(c, home) === B, named, second: r2.refused ? r2.refused.code : r2.started, left });
+    }
+    return out;
+  };
+  const kept = await stay(SL), red = await stay(bothFiles);
+  ok(kept.every((q) => q.first && q.left === '.claude.json,.credentials.json') && kept[0].named === null && kept[0].second === true && kept[1].named === B && kept[1].second === 'held_login_other',
+    "a newer login of nobody's name stays, and our settings file does not go beside it: once the machine answers, the next start says whose it is", kept);
+  ok(red.every((q) => q.first && q.named === A && q.second === true), "RED (the settings file sent whatever stays there, a copy): the ship itself puts this account's name beside the other's login, and no later look can tell", red);
 }
 
 console.log("— ④ no login there, another's settings file left behind");
 {
   const c = claudeAcct(), rows = [], reds = [], oldMarker = [];
-  const there = [['no login file', { login: null }], ['a wiped login file', { wiped: true }], ['a login blanked by a sign-out', { login: '' }]];
-  const plant = (d, o) => { claudeIn(d, { login: o.wiped ? null : o.login, cfg: B, at: NEW }); if (o.wiped) file(d, '.credentials.json', '{}', NEW); };
+  const there = [['no login file', { login: null }], ['a wiped login file', { wiped: true }], ['a login blanked by a sign-out', { login: '' }], ["…with its MCP servers' tokens left in it", { login: '', mcp: true }]];
+  const plant = (d, o) => { claudeIn(d, { login: o.wiped ? null : o.login, mcp: o.mcp, cfg: B, at: NEW }); if (o.wiped) file(d, '.credentials.json', '{}', NEW); };
   for (const [what, o] of there) {
     const home = machine(); plant(c.there(home), o);
     const r1 = await start(c, home), cfg = JSON.parse(fs.readFileSync(path.join(c.there(home), '.claude.json'), 'utf8')), r2 = await start(c, home);
@@ -172,13 +208,14 @@ console.log("— ④ no login there, another's settings file left behind");
   ok(reds.every((q) => q.first && q.on === A && q.second), "RED (the release's heal, a copy: the login's file alone, and only where one stands): our login lands beside the other's settings file, and the next start is refused over a folder this ship had filled", reds);
   { const home = machine(); plant(c.there(home), { login: '' }); const acct = am.resolveForSpawn(c.id, 'claude', { remote: true }); acct.remoteCreds.probe.marker = 'accessToken'; const r = await start(c, home, { spawnAccount: acct }); oldMarker.push(r.started, runsOn(c, home)); }
   ok(oldMarker[0] === true && oldMarker[1] === '', "RED (the release's mark of a login — the word alone): a login blanked by a sign-out there counted as one, kept ours out, and the start ran signed out", oldMarker);
+  const mac = async (cfg, on) => { const home = machine(); claudeIn(c.there(home), { login: null, cfg, at: NEW }); return start(c, home, { mac: on }); };
+  const m1 = await mac(B, true), m2 = await mac(A, true), m3 = await mac(B, false);
+  ok(isHeld(m1, 'Work', B) && [m2, m3].every((r) => r.started && !r.refused), "on a Mac, whose Keychain holds the login out of sight, the settings file is the reading: another's is refused, this account's goes on; on any other machine the same folder holds no login", [m1, m2, m3].map(short));
 }
 
 console.log('— ⑤ the act the refusal names ends it');
 const { getBackendMeta } = await import('../src/lib/agent-meta.js');
 const MA_SRC = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8'), SLC_SRC = fs.readFileSync(path.join(REPO, 'src/lib/session-lifecycle.js'), 'utf8');
-const between = (src, a, b, what) => { const i = src.indexOf(a), j = i < 0 ? -1 : src.indexOf(b, i + a.length); if (i < 0 || j < 0 || src.indexOf(a, i + 1) >= 0) throw new Error(`the page's own text is not found once: ${what}`); return src.slice(i, j); };
-const tt = (s, p = {}) => s.replace(/\{(\w+)\}/g, (m, k) => (p[k] !== undefined ? p[k] : m));
 /** the REAL page act (src/lib/manage-agents.js _loginOnHostAs) over a stand-in terminal → what it opened, watched and said */
 const act = (args) => {
   const got = { opened: [], watched: [], said: [] };
@@ -197,17 +234,18 @@ const act = (args) => {
   fs.writeFileSync(path.join(prog, 'codex'), `#!/bin/sh\n[ "$1 $2" = "login --device-auth" ] || exit 9\ncat '${SEED}/codex/auth.json' > "$CODEX_HOME/auth.json"\n`, { mode: 0o755 });
   fs.symlinkSync(process.execPath, path.join(prog, 'node'));
   const c = claudeAcct({ at: NEW, cfgAt: OLD }), x = codexAcct(), rows = [];
-  for (const [acct, plant] of [[c, (d) => claudeIn(d, { login: A, cfg: B, at: MID, cfgAt: NEW })], [c, (d) => claudeIn(d, { login: B, cfg: B, at: NEW })], [x, (d) => codexIn(d, { who: B, at: NEW })]]) {
+  for (const [acct, plant, unseen] of [[c, (d) => claudeIn(d, { login: A, cfg: B, at: MID, cfgAt: NEW })], [c, (d) => claudeIn(d, { login: B, cfg: B, at: NEW })], [x, (d) => codexIn(d, { who: B, at: NEW })],
+    [c, (d) => claudeIn(d, { login: B, cfg: A, at: NOW - 30 }), true]]) {   // the last: ⑥'s folder, which no look refuses — the same act from the machine's menu
     const home = machine(), dir = acct.there(home); plant(dir);
     fs.mkdirSync(path.join(home, '.vibespace', 'bin'), { recursive: true }); fs.copyFileSync(path.join(REPO, 'data/bin/vibespace-claude-subscription-login.mjs'), path.join(home, '.vibespace', 'bin', 'vibespace-claude-subscription-login.mjs'));
-    const r1 = await start(acct, home), hl = (r1.refused && r1.refused.heldLogin) || {};
+    const r1 = await start(acct, home), was = runsOn(acct, home), hl = unseen ? { hostId: 'ssh-m', hostName: 'the box', accountId: acct.id, name: 'Work' } : (r1.refused && r1.refused.heldLogin) || {};
     const done = act({ hostId: hl.hostId, hostLabel: hl.hostName, id: hl.accountId, name: hl.name, backend: hl.backend }), opened = done.opened[0] || {};
     const run = cp.spawnSync('sh', ['-c', String(opened.initialCommand || 'exit 8')], { env: { HOME: home, PATH: `${prog}:${BIN}` }, encoding: 'utf8', timeout: 20000 });
     const r2 = await start(acct, home), r3 = await start(acct, home, { mode: 'chat', pick: false });
-    rows.push({ good: r1.refused && r1.refused.code === 'held_login_other' && opened.hostId === 'ssh-m' && done.watched.length === (acct === c ? 1 : 0) && run.status === 0 && r2.started && !r2.refused && r3.started && !r3.refused && runsOn(acct, home) === A,
+    rows.push({ good: (unseen ? r1.started && was === B : !!r1.refused && r1.refused.code === 'held_login_other') && opened.hostId === 'ssh-m' && done.watched.length === (acct === c ? 1 : 0) && run.status === 0 && r2.started && !r2.refused && r3.started && !r3.refused && runsOn(acct, home) === A,
       what: acct.backend, r: [short(r1), run.status, run.stderr.slice(0, 200), short(r2), short(r3)] });
   }
-  ok(rows.length === 3 && rows.every((q) => q.good === true), "the button's own command, run on that machine (the real sign-in helper; the Codex line; a stand-in program that writes a sign-in's files): the folder is this account's again and the next starts are taken — from our newer login under another's newer settings file, from the other's sign-in whole, and Codex", rows.filter((q) => q.good !== true));
+  ok(rows.length === 4 && rows.every((q) => q.good === true), "the button's own command, run on that machine (the real sign-in helper; the Codex line; a stand-in program that writes a sign-in's files): the folder is this account's again and the next starts are taken — from our newer login under another's newer settings file, from the other's sign-in whole, Codex, and the one state no look can see", rows.filter((q) => q.good !== true));
 }
 
 console.log('— ⑥ what no look can see');
@@ -226,11 +264,15 @@ console.log('— ⑦ a conversation still running there');
   const attach = { data: { ...RESUME, keeperSid: 'sess-9-9' }, mode: 'chat' };
   const agentd = { lockedWhy: () => null, ensureAgentdOnHost: async () => { }, agentdDir: path.join(SCR, 'agentd'), attachBundle: '/n/attach.js' };
   const a1 = await start(c, held(), attach), a2 = await start(c, held(), { mode: 'chat', pick: false, data: RESUME, keeper: { sid: 'sess-8-8', kind: 'agentd' }, agentd });
+  const said1 = readable(a1.line), cfg2 = JSON.parse(fs.readFileSync(a2.args[a2.args.indexOf('--config') + 1], 'utf8'));
+  let setUp = 0; const n0 = await start(c, held(), { mode: 'chat', pick: false, data: RESUME, agentd: { ...agentd, ensureAgentdOnHost: async () => { setUp++; } } });
   const n1 = await start(c, held(), { mode: 'chat', data: RESUME }), mine = machine(); claudeIn(c.there(mine), { login: A, cfg: A, at: NEW });
   const n2 = await start(c, mine, { mode: 'chat', data: RESUME }), red = await start(c, held(), { ...attach, Lm: refusesAtOnce });
-  ok([a1, a2].every((r) => r.started && !r.refused && !r.sentLogin && r.swept === 0), 'a chat still RUNNING there is attached to, by the card or by the look for it: nothing is sent, nothing swept, and nothing starts', [short(a1), short(a2)]);
+  ok([a1, a2].every((r) => r.started && !r.refused && !r.sentLogin && r.swept === 0) && /vibespace-remote-keeper" run '?sess-9-9'? /.test(said1) && !said1.includes('--caps mayrun -- ') && cfg2.sid === 'sess-8-8' && !('spawn' in cfg2),
+    'a chat still RUNNING there is attached to — that very conversation, by the card or by the look for it: no login is sent, nothing swept, and no program starts', [short(a1), said1.slice(-160), short(a2), cfg2.sid]);
+  ok(isHeld(n0, 'Work', B) && n0.swept === 0 && setUp === 0, 'on the device road a new start is refused before the device agent is asked for', [short(n0), setUp]);
   ok(isHeld(n1, 'Work', B) && n1.swept === 0 && n2.started && !n2.refused && n2.swept > 0, 'a new start of it is refused BEFORE the sweep that ends its other writers (the same start on our own sign-in sweeps)', [short(n1), n1.swept, short(n2), n2.swept]);
-  ok(!!red.refused && !red.started, 'RED (a copy that refuses at once): the running chat is locked out', short(red));
+  ok(!!red.refused && red.refused.code === 'held_login_other' && !red.started, 'RED (a copy that refuses at once): the running chat is locked out', short(red));
 }
 
 console.log('— ⑧ what the look reads, and what leaves that machine');
@@ -252,17 +294,41 @@ console.log("— ⑨ the page: the refusal's button, and the machine's own menu"
   const DOOR = between(SLC_SRC, "        const held = msg.code === 'held_login_other'", '        // r11208 S3', "the refusal's button");
   const doorOf = (msg) => { const got = []; const d = new Function('msg', 't', `${DOOR}\nreturn heldDoor;`).call({ _loginOnHostAs: (a) => got.push(a) }, msg, tt); if (d) d.run(); return { label: d && d.label, got }; };
   const d1 = doorOf(card), d2 = doorOf({ type: 'error', code: 'mount_down' });
-  ok(d1.label === 'Log in on the box as “Work”…' && card.message.includes(`“${d1.label}”`) && JSON.stringify(d1.got) === JSON.stringify([{ hostId: 'ssh-m', hostLabel: 'the box', id: 'sub-1', name: 'Work', backend: 'claude' }]) && !d2.label
-    && (SLC_SRC.match(/\bheldDoor\) /g) || []).length === 2, "the refusal's button carries the act's own name as the sentence says it, and starts that act for that account on that machine; it stands on the toast and in the window's body; another refusal has none", { d1, d2 });
+  ok(d1.label === 'Log in on the box as “Work”…' && card.message.includes(`“${d1.label}”`) && JSON.stringify(d1.got) === JSON.stringify([{ hostId: 'ssh-m', hostLabel: 'the box', id: 'sub-1', name: 'Work', backend: 'claude' }]) && !d2.label,
+    "the refusal's button carries the act's own name as the sentence says it, and starts that act for that account on that machine; another refusal has none", { d1, d2 });
+  // where it stands: the toast (ONE for a burst of refused starts), the failed window's body, over the Resume bar of a conversation brought back as history
+  const toasts = [], TOAST = between(SLC_SRC, '        else if (heldDoor) {', "        else if (msg.code === 'cli-missing')", 'the toast').trim().replace(/^else /, '');
+  const toast = new Function('heldDoor', 'held', 'text', 'showToast', TOAST), page = {};
+  for (const [h, a] of [['ssh-m', 'sub-1'], ['ssh-m', 'sub-1'], ['ssh-m', 'sub-2'], ['ssh-n', 'sub-1']]) toast.call(page, { label: 'L', run() { } }, { hostId: h, accountId: a }, card.message, (m, o) => toasts.push(o.action.label === 'L' && m === card.message));
+  const el = (tag) => ({ tag, kids: [], style: {}, parentNode: null, append(...k) { for (const q of k) { q.parentNode = this; this.kids.push(q); } }, appendChild(q) { this.append(q); }, insertBefore(q, b) { q.parentNode = this; this.kids.splice(b ? this.kids.indexOf(b) : this.kids.length, 0, q); }, remove() { if (this.parentNode) this.parentNode.kids.splice(this.parentNode.kids.indexOf(this), 1); this.parentNode = null; } });
+  const doc = { createElement: el }, door = { label: 'L', run() { } }, content = el('div');
+  new Function('heldDoor', 'winInfo', 'document', between(SLC_SRC, "        if (heldDoor) { const d = document.createElement('div');", '\n', "the failed window's body"))(door, { content }, doc);
+  const inBody = content.kids[0] && content.kids[0].kids[0], BACK = between(SLC_SRC, '          if (heldDoor) { this.sessions.get(winInfo.id)', '\n', 'the brought-back window'), shown = [];
+  const goesOn = new Function('heldDoor', 'winInfo', `${BACK}\nreturn 'the account check';`), views = { sessions: new Map([['w1', { _showActBar: (x) => shown.push(x) }]]) };
+  const back = [goesOn.call(views, door, { id: 'w1' }), goesOn.call(views, null, { id: 'w1' })];
+  const CV = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8'), showBar = new Function('document', `return {${between(CV, '  _showActBar(act) {', '\n  }\n', "the act's bar")}\n  }};`)(doc)._showActBar;
+  const box = el('div'), resume = el('resume'), status = el('status'), view = { _container: box, _resumeBar: resume, _statusBar: { element: status } }; box.append(resume, status);
+  showBar.call(view, { label: 'first', run() { } }); showBar.call(view, door);
+  const order = box.kids.map((k) => k.tag), inBar = box.kids[0].kids[0];
+  ok(toasts.length === 3 && toasts.every(Boolean) && !!inBody && inBody.textContent === 'L' && inBody.onclick === door.run && back[0] === true && back[1] === 'the account check' && shown.length === 1 && shown[0] === door
+    && order.join() === 'div,resume,status' && inBar.textContent === 'L' && inBar.onclick === door.run, "it stands on the toast (one for a burst, one for each account and machine), in the failed window's body, and over the Resume bar of a conversation brought back as history", { toasts, inBody: !!inBody, back, shown: shown.length, order });
   const LOOP = between(MA_SRC, "        for (const sa of claudeAccts.filter((x) => x.type === 'subscription')) {", "        items.push({ label: t('New subscription — log in on {host}…'", "the machine's menu");
   const OTHER = '          if (!other && hostSubIds.includes(sa.id)) continue;', OLD_SKIP = '          if (hostSubIds.includes(sa.id)) continue;';
+  const own = { 'sub-1': 'here@example.invalid', 'sub-4': 'here@example.invalid' };   // the machine's OWN login: of the refused account's address, and of one that has no folder there
   const menu = (text) => { const items = [], acts = []; new Function('items', 'claudeAccts', 'hostSubIds', 'hostOwnEmail', 'acctEmailOf', 'racct', 't', 'done', 'hostLabel', 'selectedHost', text)
-    .call({ _loginOnHostAs: (a) => acts.push(a) }, items, [{ id: 'sub-1', name: 'Work', type: 'subscription' }, { id: 'sub-2', name: 'Home', type: 'subscription' }, { id: 'sub-3', name: 'New', type: 'subscription' }], ['sub-1', 'sub-2'], null, () => null,
+    .call({ _loginOnHostAs: (a) => acts.push(a) }, items, [{ id: 'sub-1', name: 'Work', type: 'subscription' }, { id: 'sub-2', name: 'Home', type: 'subscription' }, { id: 'sub-3', name: 'New', type: 'subscription' }, { id: 'sub-4', name: 'Own', type: 'subscription' }], ['sub-1', 'sub-2'], 'here@example.invalid', (a) => own[a.id] || null,
       { verdicts: { 'sub-1': { usable: false, reason: 'held-identity-mismatch' }, 'sub-2': { usable: true } } }, tt, () => { }, 'the box', 'ssh-m'); for (const i of items) i.action(); return { labels: items.map((i) => i.label), acts }; };
   const m1 = menu(LOOP), m2 = menu(anchored(LOOP, OTHER, OLD_SKIP, "the release's skip"));
   ok(m1.labels.join() === 'Log in on the box as “Work”…,Log in on the box as “New”…' && m1.acts[0].id === 'sub-1' && m1.acts[0].hostId === 'ssh-m' && m2.labels.join() === 'Log in on the box as “New”…',
-    "the machine's «Add account…» offers the act for an account whose folder there holds another's sign-in, and still not for one that is right there; RED (the release's skip): it was hidden exactly then", { m1, m2 });
+    "the machine's «Add account…» offers the act for an account whose folder there holds another's sign-in, and still not for one that is right there or is the machine's own login; RED (the release's skip): it was hidden exactly then", { m1, m2 });
+  // each account row's ⋯ on that machine: a Claude row's (whoever its folder there is signed in as) and a ChatGPT row's
+  const rowItem = (a, o) => { const items = [{ label: 'Check' }], acts = []; new Function('items', 'a', 'id', 'isSub', 'selectedHost', 'hostLabel', 't', 'done', between(MA_SRC, a, '   // B-9f45', "a row's ⋯")).call({ _loginOnHostAs: (x) => acts.push(x) }, items, { name: 'Work', ...o.row }, 'sub-1', true, o.host, 'the box', tt, () => { });
+    const it = items.find((x) => x.label !== 'Check'); if (it) it.action(); return { label: it ? it.label : null, act: acts[0] || null }; };
+  const CLAUDE_ROW = 'if (isSub && selectedHost && !a?.pooled) items.splice(1, 0,', CODEX_ROW = "if (selectedHost && !a?.pooled) items.push({ label: t('Log in on {host} as";
+  const rowsOf = [CLAUDE_ROW, CODEX_ROW].map((a) => [rowItem(a, { host: 'ssh-m' }), rowItem(a, { host: null }), rowItem(a, { host: 'ssh-m', row: { pooled: true } })]);
+  ok(rowsOf.every(([on, here, pool]) => on.label === 'Log in on the box as “Work”…' && on.act && on.act.id === 'sub-1' && on.act.hostId === 'ssh-m' && here.label === null && pool.label === null) && rowsOf[0][0].act.backend === undefined && rowsOf[1][0].act.backend === 'codex',
+    "each account row's ⋯ on that machine offers the same act, Claude's and ChatGPT's; on this machine, or for a pool, it does not", rowsOf);
   const wc = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
-  ok((wc.match(/\bheldLoginCard\(\{ reqId: data\.reqId, h: hosts\.get\(data\.hostId\), account: /g) || []).length === 2 && !/actually belongs to \$\{/.test(wc), "the create's own look (shipping off) says the same refusal, with the same act, at both its places");
+  ok((wc.match(/\bheldLoginCard\(\{ reqId: data\.reqId, h: hosts\.get\(data\.hostId\), account: (?:accounts\.get\(data\.accountId\)|spawnAccount), backend, other: \{ email: v\.dirEmail \} \}\)/g) || []).length === 2 && !/actually belongs to \$\{/.test(wc), "the create's own look (shipping off) says the same refusal, with the same act, at both its places");
 }
 report();
