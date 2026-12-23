@@ -957,7 +957,7 @@ try {
       // it), and a search hit naming the record's id lands on it — a window card or a drawn older card (src/lib/chat-search.js cardElOf, by
       // both names). RED (the landing by one name, as before this follow): «another card»
       const CSRC = read('src/lib/chat-search.js');
-      const landOf = (src) => { const a = src.indexOf('export function cardKeyOf('), b = src.indexOf('/** why a span was not searched', a); const body = anchored(anchored(src.slice(a, b), 'export function cardKeyOf(', 'function cardKeyOf(', 'the module form'), 'export function cardElOf(', 'function cardElOf(', 'the module form'); return new Function('cardNames', `${body}\nreturn cardElOf;`)(HC.cardNames); };
+      const landOf = (src) => { const a = src.indexOf('export function cardKeyOf('), b = src.indexOf('/** why a span was not searched', a); const body = anchored(anchored(anchored(src.slice(a, b), 'export function hitCardOf(', 'function hitCardOf(', 'the module form'), 'export function cardKeyOf(', 'function cardKeyOf(', 'the module form'), 'export function cardElOf(', 'function cardElOf(', 'the module form'); return new Function('cardNames', `${body}\nreturn cardElOf;`)(HC.cardNames); };
       const LAND = landOf(CSRC), LAND_RED = landOf(anchored(CSRC, '    if (cardNames({ id: d.msgId || d.cardId, uuid }).some((n) => cardKeyOf(n) === want)) return el;', '    if (cardKeyOf(d.msgId || d.cardId) === want) return el;', 'the landing by one name'));
       const S = hub8({ old: false }), pageS = livePage(S, EDIT_REAL), s1 = turn(S.mm, 1), hashS = s1.id;
       await CL.place(S.session);   // no older page: the turn's end re-keys it — this page slept past the ring: its `lines` op never reached it
