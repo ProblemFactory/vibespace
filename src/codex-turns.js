@@ -12,10 +12,14 @@ function turnOfItem(item) {
   const md = metaOf(item), t = (md && md.turn_id) || item.turn_id;
   return typeof t === 'string' ? t : '';
 }
+/** who supplied a part of a record, by the program's own word (0.177.3: ContentItemProvenance), where that is not a person: its own context, what
+ *  an AGENTS.md says (mostly in ONE record with its surroundings), a skill's text, a tool's, the settings' instructions. Left out:
+ *  `user`, `unknown`, and any name not known here */
+const PROGRAMS_PARTS = new Set(['harness', 'agents_md', 'skills', 'tool', 'developer_instructions']);
 /** every word of a user record is the PROGRAM's (its surroundings, its «interrupted» note): it begins no turn and is no message to go back to */
 function programsOwn(item) {
   const md = metaOf(item), of = md && md.content_item_metadata;
-  return Array.isArray(of) && of.length > 0 && of.every((c) => c && c.provenance && c.provenance.type === 'harness');
+  return Array.isArray(of) && of.length > 0 && of.every((c) => c && c.provenance && PROGRAMS_PARTS.has(c.provenance.type));
 }
 /** the words Codex begins a goal's next turn with: nobody's message, in a user's or a developer's record, whoever it says wrote them */
 const GOAL_WORDS = 'Continue working toward the active thread goal';

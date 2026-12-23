@@ -101,6 +101,22 @@ console.log('— ② which message began which turn, from the files');
   ok(all.every(([n, s]) => s === want[n]), 'each question bears its own turn, in all eight files of the real run', all.filter(([n, s]) => s !== want[n]));
   const users = managed(recsOf(A1)).messages.filter((m) => m.role === 'user'), places = users.filter(isPersonPrompt);
   ok(users.length === 4 && !numOf(users[0]) && places.map(numOf).join() === '11,12,13', 'the surroundings the program writes first in a turn are no message of the person\'s: no turn, no place to go back to', users.map((m) => [numOf(m), m.turnId, m.startsTurn]));
+  // …and what an AGENTS.md says, which Codex puts before them in that record under a source of its own (`agents_md`; laid here by its source, 0.177.3: the recorded run had none). Read as a person's words it would begin the turn, and the message would not
+  const withAgents = (type) => recsOf(A1).map((r) => {
+    if (!said(r) || said(r).role !== 'user' || numOf(said(r))) return r;
+    const s = JSON.parse(JSON.stringify(r)), md = s.payload.internal_chat_message_metadata_passthrough;
+    s.payload.content.unshift({ type: 'input_text', text: '# AGENTS.md instructions for /srv/stand-in\n\n<INSTRUCTIONS>\nIndent with tabs.\n</INSTRUCTIONS>' });
+    md.content_item_kinds.unshift('agents_md.instructions'); md.content_item_metadata.unshift({ provenance: { type } }); return s;
+  });
+  const PLAIN = '|11:11 12:12 13:13', head = (mm) => { const u = mm.messages.find((m) => m.role === 'user'); return `${isPersonPrompt(u) ? 'a place' : ''}|${stamps(mm)}`; };
+  const agents = withAgents('agents_md'), withOurs = (store) => stamps(managed(store.mergeCodexRecords(agents, ringOf(A1, { userTurn: false }))));   // …with our own copies of the messages, whose turns the merge tells
+  const Alone = MUT.write(TURNS, anchored(read(TURNS), 'PROGRAMS_PARTS.has(c.provenance.type)', "c.provenance.type === 'harness'", 'harness-alone'), 'harness-alone');
+  const alone = (file) => red(file, "require('./codex-turns.js')", `require(${JSON.stringify(Alone)})`, 'harness-alone'), wrong = [head(managed(agents, alone(MANAGER).CodexMessageManager)), withOurs(alone(STORE))];
+  ok(head(managed(agents)) === PLAIN && `|${withOurs(S)}` === PLAIN, 'with an AGENTS.md before them in that record: the first message still began its turn, from the files alone and beside our own copy of it, and the record is no place to go back to', [head(managed(agents)), withOurs(S)]);
+  ok(wrong.join(' / ') === 'a place|11:joined 12:12 13:13 / 11:joined 12:12 13:13', 'RED (the program\'s own context alone known as its words, by the normalizer and by the merge): the instructions are a place to go back to, and the first message is none', wrong);
+  const OTHERS = ['skills', 'tool', 'developer_instructions'];
+  ok(OTHERS.every((type) => head(managed(withAgents(type))) === PLAIN), 'the same for each other source Codex names as its own: a skill, a tool, the settings\' instructions', OTHERS.map((type) => head(managed(withAgents(type)))));
+  ok(['user', 'unknown', 'a-later-name'].every((type) => head(managed(withAgents(type))) !== PLAIN), 'a part of a person\'s, of nobody known, or of a name not known here: never taken for the program\'s words');
   const joinedBy = (recs, k, words = 'VS-U900 and this too') => { const i = recs.findIndex((r) => said(r) && said(r).role === 'user' && numOf(said(r)) === k); const s = JSON.parse(JSON.stringify(recs[i])); s.payload.content[0].text = words; s.timestamp = later(s.timestamp, 4); return [...recs.slice(0, i + 1), s, ...recs.slice(i + 1)]; };
   const steered = managed(joinedBy(recsOf(A1), '12'));
   ok(stamps(steered) === '11:11 12:12 900:joined 13:13' && !isPersonPrompt(byNum(steered, 900)) && isPersonPrompt(byNum(steered, 12)), 'a message steered into a running turn joined it: no turn of its own, no place to go back to', stamps(steered));
