@@ -38,6 +38,7 @@ const zlib = require('zlib');
 // Node builtins only, so the daemon bundle still carries this module.
 const { isCliProcess } = require('./cli-identity');
 const PI = require('./proc-identity');   // B-55ac: a row's start is written and read in its one token form
+const { shellOf } = require('./assistant-note'); // PURE: a line run in the program's own shell
 const { deliveredRecordKind, opensWithCliFrame } = require('./notification-senders'); // PURE: a record nobody typed (its origin stamp) never names a session
 
 const NAME_MAX = 80;
@@ -270,10 +271,13 @@ function titleLinesOf(text) {
  *  so the ssh script's NC lines and the daemon snapshot name a thread exactly
  *  like the local listing): first line that is not an injected instruction
  *  block (AGENTS.md, <environment_context>, <recommended_plugins>…), ≤120
- *  chars; a message that IS an injected block names nothing. */
+ *  chars; a message that IS an injected block names nothing. A line run in Codex's own shell names it as it was typed
+ *  (`!ls`); its tags around a picture (the file's place in one) name nothing. */
 function deriveCodexSessionName(text) {
   const value = String(text || '').trim();
   if (!value) return '';
+  const ran = shellOf(value);
+  if (ran) return `!${ran.line}`.split('\n', 1)[0].slice(0, 120);
   const lowerValue = value.toLowerCase();
   const injectedBlockMarkers = [
     '# agents.md instructions for ',
@@ -311,6 +315,7 @@ function deriveCodexSessionName(text) {
     || /^<\/(environment_context|permissions instructions|apps_instructions|skills_instructions|plugins_instructions|recommended_plugins|collaboration_mode)/.test(line)
     || /^## (JavaScript REPL|Skills|Plugins)\b/.test(line)
     || /^<\/?[A-Z_]+>$/.test(line)
+    || /^<(?:image|image name=.*|\/image)>$/.test(line)
   );
   const firstLine = value
     .split('\n')

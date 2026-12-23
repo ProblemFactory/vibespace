@@ -71,7 +71,7 @@ const read = (f) => { if (!readMemo.has(f)) { let t = ''; try { t = fs.readFileS
 // module's own pattern: a reader drops what it cannot see (every format character, the fillers, the variation
 // selectors, the controls) and reads a separator as a space; a tag that survives that is LIVE. The names are pinned
 // equal to channel-record's list (a drift between the two is red).
-const READER_NAMES = ['system-reminder', 'persisted-output', 'task-notification', 'local-command-stdout', 'command-name', 'command-message', 'command-args', 'skill-format', 'cross-session-message'];
+const READER_NAMES = ['system-reminder', 'persisted-output', 'task-notification', 'local-command-stdout', 'command-name', 'command-message', 'command-args', 'skill-format', 'bash-input', 'bash-stdout', 'bash-stderr', 'user_shell_command', 'cross-session-message'];
 const READER_DROP = /[\p{Cf}\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u3164\uFE00-\uFE0F\uFFA0\u{E0100}-\u{E01EF}\u0000-\u0008\u000E-\u001F\u007F-\u009F]/gu;
 const READER_RE = new RegExp(`<\\/?(?:${READER_NAMES.join('|')}|vibespace-[a-z0-9-]+)(?:\\s[^<>]*)?>`, 'i');
 const readerSees = (t) => String(t == null ? '' : t).replace(READER_DROP, '').replace(/[\u2028\u2029]/g, ' ');

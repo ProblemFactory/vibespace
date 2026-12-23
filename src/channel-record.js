@@ -149,7 +149,7 @@ const MAX_RAW_BYTES = 8 * 1024;
  * to stop a stranger from spelling one of these.
  */
 const FRAME_TAGS = ['system-reminder', 'persisted-output', 'task-notification',
-  'local-command-stdout', 'command-name', 'command-message', 'command-args', 'skill-format',
+  'local-command-stdout', 'command-name', 'command-message', 'command-args', 'skill-format', 'bash-input', 'bash-stdout', 'bash-stderr', 'user_shell_command',
   'cross-session-message' /* apps-joint r1 F7: the CLI's own peer-message envelope — a vendor's .desktop Name spelled it to an agent */];
 // LINEAR (verify round 3, 2026-09-27): the tail used to be `(\s[^<>]*)?\s*>` — `[^<>]*` and `\s*` both eat a
 // whitespace run, so `<system-reminder` + 64 KiB of spaces cost 1.7 s (quadratic: every split of the run tried

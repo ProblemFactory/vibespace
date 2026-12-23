@@ -137,40 +137,149 @@ import { btn as textBtn } from './channel-chrome.js'; // the house text button (
 import { renderArtifactCard, patchArtifactCard, showInPorts } from './artifact-card.js'; // lane artifacts-model: a deliverable's ONE card (patched in place)
 import { renderProposalCard, patchProposalCard } from './browser-proposal-card.js'; // lane browser-propose: the agent's proposal, ONE Approve (patched in place)
 import { peerCore, peerCardFold, demoteHeadings, PEER_FOLD_SETTING } from './peer-card-model.js'; // lane peer-card-fold: the ONE fold verdict + preview + demoted headings
-import { personRow, skillLoadedOf, commandOf, typedWordsOf } from '../assistant-note.js'; // PURE (lane minimap-person-rows): THE verdict «did the person type this record?» — the minimap's list folds by the same one
+import { personRow, skillLoadedOf, commandOf, shellOf, shellSaid, typedWordsOf } from '../assistant-note.js'; // PURE (lane minimap-person-rows): THE verdict «did the person type this record?» — the minimap's list folds by the same one
 import { parseReply as parseInboxReply } from '../inbox-reply.js'; // PURE: the For-you reply's marker + quote block (design-user-inbox-reply D1.8) — text-derived, so live and history agree
 
 // WHAT A PERSON TYPED IS TEXT (row B-59eb; 主开发 r16472): its markdown is drawn as ever, its markup is not read. A tag (`<i>`, the `<string>` of
 // `Map<string>`), a comment, an entity (`&lt;`) or a line in the form of a link's definition (`[note]: …`) left the bubble without a word, or became
 // something else in it; each stands there as it was typed now, as it does in the message list and in a confirm that quotes it. The one form still
-// read is an address in angle brackets, `<https://…>`: a link (`<file:line>` is a name). A line that begins with a tag no longer ends the paragraph
+// read is an address in angle brackets, `<https://…>` or `<a@x.example>`: a link (`<file:line>` is a name). A line that begins with a tag no longer ends the paragraph
 // above it either, unless a table begins there. An address, a link's title and a picture's words stay as marked reads them, an entity in them too
-// marked writes a text anew for each `<…>` in it before it reads it: one so large that this would hold the page is not read, it stands as words
-const TYPED_READ_MAX = 1e9;   // characters times `<…>`, in one text (a paragraph, a list's item, a heading): about 200 000 characters with 5 000 tags
-function typedInline(src, tokens = []) {   // `this`: marked's lexer of one message
-  if (src.length * src.split('<').length <= TYPED_READ_MAX) return Object.getPrototypeOf(this).inlineTokens.call(this, src, tokens);
-  tokens.push({ type: 'text', raw: src, text: escHtml(src) });
+// marked reads a text over again for each sign in it that may begin something: a paste whose reading would hold the page is not read, it stands as words. All of
+// one message is paid from ONE SUM, each thing at what it was measured to cost. Paid before a text (a paragraph, a list's item, a heading, a cell, the words in bold)
+// is read: what its signs and its length tell (typedCost). Paid as it is read: emphasis, an address, an e-mail address, for what marked goes over to find their end;
+// each place in a text and each block marked stops at; a table by its rows; what stands in a list's item or in a quote by its lines. A text that takes more than is
+// left stands as words, and what comes behind it shares half as much. In a text a form nobody weighed is held twice: by THE CLOCK, asked at each of those stops, past
+// TYPED_HOLD the sum counts as spent; and by THE LENGTH, for what marked does between two stops: a text longer than TYPED_LONG is not read, whatever stands in it.
+// A block is held by neither while it is read: a list, a quote and a table are one step each. So their time grows as the message does and no faster (THREE), and a
+// message of more than TYPED_LINES lines has no lists
+const TYPED_READ_MAX = 2e8, TYPED_LONG = 20000;   // about nanoseconds of a test machine: a fifth of a second; characters
+const TYPED_HOLD = 1000;   // milliseconds from a message's first block
+const TYPED_LINES = 60000;   // marked makes four rules anew for each item of a list: about a fifth of a second
+const TYPED_DEEP = 50;   // lists and quotes in one another, emphasis in emphasis: what stands deeper is words
+let typedLeft = TYPED_READ_MAX, typedMost = TYPED_READ_MAX, typedUntil = Infinity;   // the message being read; an address that runs on across a CJK mark is read anew (_cjkAutolink) from what its message left
+const typedNow = () => performance.now();
+/** pays; true where the sum is spent, or the time is up (then nothing is left for what comes behind, either) */
+function typedSpent(cost) {
+  if (typedNow() > typedUntil) typedLeft = typedMost = 0;
+  return (typedLeft -= cost) < 0;
+}
+/** what a text costs by the signs in it that take its whole length, or their own, each at what it was measured to (2026-12-23, texts of 4 000 to 64 000 characters) */
+function typedCost(src) {
+  if (src.length > TYPED_LONG) return Infinity;
+  const ticks = new Set(); let far = 0, near = 0;   // far: times the text's length
+  for (const { 0: sign, 1: gap, 2: slash, 3: run, 4: escaped, 5: blanks, 6: bang, index } of src.matchAll(/(?:\\|(?<! ) {2,})(\n\s*)|(\\?)(`+)|\\(\S?)|\]\((\s*)|(!?)\[(?=(?:\\.|\[(?:\\.|[^\[\]\\])*\]|[^\[\]\\`])*`)|~+|</gu)) {
+    if (gap) near += index + sign.length === src.length ? 2.5 * sign.length ** 2 : 3 * gap.length * (gap.split('\n').length - 1);   // a line break: all the blanks behind it are read, at each such break among them; where nothing else follows it is none, and each blank before it is a place to stop at
+    else if (run) { ticks.add(run.length); far += 0.15 * (run.length + 1) / 2 + (slash && run.length > 1 ? 11 : 0); }   // the first of a run behind a backslash is a sign, what is left of the run closes nothing
+    else if (escaped !== undefined) far += /[\p{P}\p{S}]/u.test(escaped) ? 0.15 : 0;
+    else if (blanks !== undefined) { far += 8 * (blanks.length + 1); near += 2.5 * blanks.length ** 2; }   // a link's title may begin behind each of the blanks before its address
+    else if (bang !== undefined) far += bang ? 40 : 20;   // code in a link's words, be it behind a bracket in them: its `]` ends nothing, the words are looked for to the end, twice (a picture's four times)
+    else far += sign === '<' ? 0.15 : 5;
+  }
+  return near + (far + 11 * ticks.size) * src.length;   // code: of the runs of one length only the last can miss its end
+}
+const typedWords = (raw) => ({ type: 'text', raw, text: escHtml(raw) }), typedRest = (raw) => ({ type: 'paragraph', raw, text: raw, tokens: [typedWords(raw)] });
+function typedInline(src, tokens = []) {   // `this`: marked's lexer
+  const from = tokens.length, deep = this.typedIn || 0, { typedStar } = this;
+  if (typedStar) { this.typedStar = null; typedStar(src); }   // the words in emphasis: marked has found its end
+  else if (typedLeft < 0) typedLeft = typedMost /= 2;   // the blocks took more than there was
+  const cost = typedCost(src);
+  if (deep < TYPED_DEEP && cost <= typedLeft) {
+    typedLeft -= cost; this.typedIn = deep + 1;
+    try { Object.getPrototypeOf(this).inlineTokens.call(this, src, tokens); } finally { this.typedIn = deep; }
+    if (typedLeft >= 0) return tokens;
+    tokens.length = from; typedLeft = typedMost /= 2;   // it took more than was left: it stands as words, and what comes behind it shares half as much (so all of it is twice the sum at most)
+  }
+  tokens.push(typedWords(src));
   return tokens;
 }
+function typedBlocks(src, tokens = []) {   // …and what stands in a list's item or in a quote: marked has read its lines, and reads them again for each such block in it
+  const deep = (this.typedDeep || 0) + 1, cost = 3000 * src.split('\n').length + 10 * src.length;
+  if (deep < TYPED_DEEP && cost <= typedLeft) {
+    typedLeft -= cost; this.typedDeep = deep;
+    try { return Object.getPrototypeOf(this).blockTokens.call(this, src, tokens); } finally { this.typedDeep = deep - 1; }
+  }
+  tokens.push(typedRest(src));
+  this.state.top = true;   // as marked's own leaves it: what stands behind the list is a paragraph again
+  return tokens;
+}
+// where a line may end the paragraph above it: marked's own rule is asked there, about that line and the one below it alone. (Asked of all that follows, as marked
+// does, it reads the rest of the message for each `-` that stands alone in a line.) A table is asked for in the same two lines, a heading by an underline in 2 000 characters
+const TYPED_LINE = /\n(?= *(?:\n|$)| {0,3}[-*_#>`~+1<]|[^\n]*\n {0,3}[-:|])/g, TWO_LINES = /^[^\n]*(?:\n[^\n]*(?:\n|$)|$)/, UNDERLINE = /\n(?: {0,3}(=+|-+) *(?:\n|$)|\s*\n)/;
+// THREE: in its rules for a paragraph, a quote and a table marked looks behind each `~` of a run for the line's end; three begin a fence as well as more do
+const THREE = ({ block, inline }) => ({ inline, block: { ...block, ...Object.fromEntries(['paragraph', 'blockquote', 'table'].map((k) => [k, new RegExp(block[k].source.replaceAll('~{3,}', '~~~'), block[k].flags)])) } });
+let typedRules = null, typedLists = true;
 const TYPED_MD = new Marked({ tokenizer: {
-  space() { this.lexer.inlineTokens = typedInline; return false; },   // the first rule marked asks, in front of every block
+  space(src) {   // the first rule marked asks in front of every block
+    const { lexer } = this;
+    if (lexer.inlineTokens !== typedInline) { Object.assign(lexer, { inlineTokens: typedInline, blockTokens: typedBlocks }); typedLeft = typedMost = TYPED_READ_MAX; typedUntil = typedNow() + TYPED_HOLD; this.rules = typedRules ||= THREE(this.rules); typedLists = src.split('\n').length <= TYPED_LINES; }   // a message begins
+    if (src.length < 2 || !typedSpent(3000)) return false;   // marked's own rule goes on (one character handed back here it would take for a line break, and drop)
+    typedLeft = typedMost /= 2;
+    return typedRest(src);   // the rest of the message, of an item or of a quote
+  },
+  escape(src) {   // …and at every place it stops at in a text
+    const { lexer } = this;
+    if (lexer.inlineTokens !== typedInline) { lexer.inlineTokens = typedInline; typedLeft -= typedCost(src); }   // a text by itself: more words of the message read last
+    return typedSpent(1000) ? typedWords(src) : false;
+  },
   html() { }, tag() { }, def() { },   // no token: the next rule reads the same characters, the last one as words
-  autolink(src) { return /^<(?:(?:https?|ftp|file):\/\/|mailto:[^\s<>]+@)/i.test(src) ? false : undefined; },   // false: marked's own rule
-  url(src) { const at = /^(?:(?:https?|ftp):\/\/|www\.)[^\s<">]*?(?='\/?>|[\s<">]|$)/i.exec(src); return at ? Object.getPrototypeOf(this).url.call(this, at[0]) : false; },   // marked's rule, up to the quote or bracket of a tag it stands in
-  inlineText(src) { const cap = this.rules.inline.text.exec(src); return cap ? { type: 'text', raw: cap[0], text: escHtml(cap[0]) } : undefined; },   // marked's keeps an entity as one
-  paragraph(src) {
-    const { paragraph: rule, table } = this.rules.block;
-    let end = rule.exec(src)?.[0].length;
-    if (!end) return undefined;
-    while (src.startsWith('\n<', end)) {
-      const rest = src.slice(end + 1);
-      if (/[:|]/.test(table.exec(rest)?.[2] || '')) break;
-      end += 1 + rule.exec(rest)[0].length;
+  list() { return typedLists ? false : undefined; },
+  autolink(src) { return /^<(?:(?:https?|ftp|file):\/\/|mailto:[^\s<>]+@|[\w.!#$%&'*+/=?^`{|}~-]+@)/i.test(src) ? false : undefined; },
+  table(src) {
+    const queue = this.lexer.inlineQueue, n = queue.length, is = Object.getPrototypeOf(this).table.call(this, TWO_LINES.exec(src)[0]);
+    queue.length = n;   // …asked for its answer alone
+    if (!is) return undefined;
+    const { 0: raw, 3: rows = '' } = this.rules.block.table.exec(src), cost = 1000 * is.header.length * rows.split('\n').length;   // a short row is filled up to the first one's columns
+    typedLeft -= 10 * raw.length;   // gone over for its rows, be it read or not
+    if (cost > typedLeft) return undefined;
+    typedLeft -= cost;
+    return false;
+  },
+  lheading(src) {   // an empty line comes first, or no such line soon: none
+    const head = src.length > 2000 ? src.slice(0, src.lastIndexOf('\n', 1999) + 1) : src, line = UNDERLINE.exec(head);   // whole lines: one that is cut could look like an underline
+    typedLeft -= 10 * (line ? line.index : head.length);   // asked at each line of a list's item
+    return line?.[1] && typedLists ? false : undefined;   // where no list is read a `-` alone in a line is no underline either
+  },
+  emStrong(src, masked, prev = '') {
+    const { emStrongLDelim: opener, punctuation } = this.rules.inline, is = opener.exec(src);
+    if (!is || (is[3] && /[\p{L}\p{N}]/u.test(prev)) || ((is[1] || is[2]) && prev && !punctuation.exec(prev))) return undefined;   // marked's own reasons to look for no end
+    const { lexer } = this, pay = lexer.typedStar = (read) => { const runs = read.match(is[0][0] === '*' ? /\*+/g : /_+/g) || []; typedLeft -= 190 * (runs.length + 2) + 6 * runs.join('').length + 8 * read.length + 10 * is[0].length; };
+    const token = Object.getPrototypeOf(this).emStrong.call(this, src, masked, prev);   // held against each run of stars or underscores up to the one that closes it (paid before the words in it are read), or to the end
+    if (lexer.typedStar === pay) { lexer.typedStar = null; pay(src); }
+    return token;
+  },
+  url(src) {   // marked's rule, up to the quote or bracket of a tag it stands in
+    const at = /^(?:(?:https?|ftp):\/\/|www\.)(?=[a-z0-9-])[^\s<">]*?(?='\/?>|[\s<">]|$)/i.exec(src);
+    if (!at) return false;
+    const [link] = at, cutAt = (end) => { const open = link.indexOf('(', link.lastIndexOf(')', end - 1) + 1); return open < 0 || open > end ? end : open; };   // at the first `(` nothing closes
+    let cost = 10 * link.length;
+    for (let end = cutAt(link.length); cost <= typedLeft && "?!.,:;*_'\"~)".includes(link[end - 1]); cost += 2.5 * link.length) {   // marked takes the marks behind an address off one by one, an entity at once, and reads all of it again for each
+      const from = link[end - 1] === ';' ? link.lastIndexOf('&', end - 1) : -1, shut = link[end - 1] === ')';
+      end = from > 0 && /^&[a-z0-9]+;$/i.test(link.slice(from, end)) ? from : end - 1;
+      if (shut) end = cutAt(end);
     }
-    const raw = src.slice(0, end), text = raw.replace(/\n$/, '');
-    return { type: 'paragraph', raw, text, tokens: this.lexer.inline(text) };
+    typedLeft -= cost;
+    return typedLeft < 0 ? undefined : Object.getPrototypeOf(this).url.call(this, link);
+  },
+  inlineText(src) {
+    const cap = this.rules.inline.text.exec(src);
+    if (!cap) return undefined;
+    typedLeft -= 6 * /^(?:[`~]+|[^`~])[\w.!#$%&'*+/=?^`{|}~-]*(?:@[\w.-]*)?/.exec(src)[0].length;   // wherever the words are cut an e-mail address may begin, before an `@` at each letter
+    return typedWords(cap[0]);   // marked's keeps an entity as one
+  },
+  paragraph(src) {
+    const { paragraph: rule, table } = this.rules.block, ends = (two) => (two[0] === '<' ? /[:|]/.test(table.exec(two)?.[2] || '') : rule.exec('x\n' + two)[0].length === 1);
+    let end = src.length;
+    TYPED_LINE.lastIndex = 1;
+    for (let at; (at = TYPED_LINE.exec(src)?.index);) if ((typedLeft -= 2000) < 0 || ends(TWO_LINES.exec(src.slice(at + 1))[0])) { end = at; break; }
+    TYPED_LINE.lastIndex = 0;
+    const raw = src.slice(0, end);
+    return { type: 'paragraph', raw, text: raw, tokens: this.lexer.inline(raw) };
   },
 } });
+
+const IN_NAME = String.raw`(?:(?![\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}])[\p{L}\p{N}_%]|\/(?!&gt;))`;   // what may follow an apostrophe in a file's name
+const FILE_URL_RE = new RegExp(String.raw`(?<![\w/])file:\/\/?(?:'(?=${IN_NAME})|(?!&(?:lt|gt|quot|#39(?!;${IN_NAME}));)[^\s<>"'${'`'}])+`, 'giu');
 
 // An href or a link's text read back out of HTML (marked's and the sanitizer's entities, a numeric one) — escHtml'd again
 // wherever it is written.
@@ -1700,7 +1809,8 @@ class ChatRenderers {
 
     // Extract readable label from tagged content
     let label = '', detail = '';
-    const cmd = of ? commandOf(rawText) : null;   // a person's command alone: a line that quotes one is its own text
+    const sh = of ? shellOf(rawText) : null, said = of ? null : shellSaid(rawText);   // row B-59eb: a line the person ran in the program's own shell, and what it said
+    const cmd = of && !sh ? commandOf(rawText) : null;   // a person's command alone: a line that quotes one is its own text
     const stdoutMatch = rawText.match(/<local-command-stdout>([\s\S]*?)<\/local-command-stdout>/);
     const hookMatch = rawText.match(/^A session-scoped Stop hook is now active with condition: "([\s\S]*?)"/);
     const hookFeedback = rawText.match(/^Stop hook feedback:\s*\[[\s\S]*?\]:\s*([\s\S]*)/);
@@ -1717,7 +1827,7 @@ class ChatRenderers {
     // a <task-notification> block when a background task/workflow completes —
     // previously invisible (see the normalizer's origin.kind note), now a
     // first-class dim card naming the task + status, full payload expandable.
-    const taskNotif = rawText.match(/<task-notification>[\s\S]*?<\/task-notification>/);
+    const taskNotif = !sh && said === null && rawText.match(/<task-notification>[\s\S]*?<\/task-notification>/);   // …never what a line in the shell printed
     let labelIcon = ''; // SVG prefix rendered outside escHtml (label text is escaped)
     if (taskNotif) {
       const tag = (name) => { const m = rawText.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`)); return m ? m[1].trim() : ''; };
@@ -1731,7 +1841,15 @@ class ChatRenderers {
       el2.innerHTML = `<details><summary><span class="chat-system-text">${UI_ICONS.clock}${escHtml(label)}</span></summary><pre class="chat-pre">${escHtml(detail)}</pre></details>`;
       return el2;
     }
-    if (cmd) {
+    if (sh) {
+      const head = sh.line.split('\n', 1)[0].substring(0, 80), cut = head !== sh.line;
+      label = `!${head}${cut ? '…' : ''}`;
+      detail = [cut ? `!${sh.line}` : '', stripAnsi(sh.said).trimEnd()].filter(Boolean).join('\n\n');
+    } else if (said !== null) {
+      const words = stripAnsi(said), head = words.trim().split('\n', 1)[0].substring(0, 80), cut = head !== words.trim();
+      label = head ? head + (cut ? '…' : '') : t('(no output)');
+      if (cut) detail = words;
+    } else if (cmd) {
       label = `/${cmd.name}`;
       detail = cmd.args;
     } else if (stdoutMatch) {
@@ -3102,7 +3220,7 @@ class ChatRenderers {
       html = conversationLinksHtml(html, { known: (id) => (this._subagentKnown ? this._subagentKnown(id) : true), t, escHtml }); // lane agy-subagent-cards: [x](conversation://<id>) opens that subagent
       html = this._wrapTables(html);
       html = this._markOpenFences(text, html, typed ? TYPED_MD : marked); // lane chat-mermaid: a fence still being streamed stays code
-      html = this.linkify(html, { vsLinks });
+      html = this.linkify(html, { vsLinks, md: typed ? TYPED_MD : marked });
       if (vsLinks && streaming) html = streamTailWords(html, text);   // a door still being written stays words
       html = this._schemeAnchors(html, { vsLinks });   // lane setting-doors pick 1 (+ the option): [x](vibespace://settings/<key>) → the setting span (after linkify: its words are never re-linked)
       return notesAfterBlocks(html);   // lane mask-value-shape r6 (m7): a code block / span reads as written — the note follows it
@@ -3501,7 +3619,7 @@ class ChatRenderers {
     return end;
   }
   /** An <a>…</a> whose HREF holds a belt's mark → its words + the note; else null (the anchor's own rules run). */
-  _maskedAnchor(a) {
+  _maskedAnchor(a, md) {
     // THE EXACT-TAG LAW (2026-11-15): the open tag the tree writes — href, marked's optional title, the hook's target + rel — each value a
     // QUOTED run (a raw `>` inside a value is accounted for, never ends the tag); any other open tag stays the sanitizer's own anchor
     const open = SANITIZED_ANCHOR_OPEN_RE.exec(a);
@@ -3515,7 +3633,7 @@ class ChatRenderers {
     // r5 (M1): an autolink whose CJK marks all sit inside BALANCED full-width pairs is ONE token — marked's own anchor stays (the base's).
     // r6 (m6): one that runs on across an UNPAIRED CJK mark is cut THERE, and each URL before a cut keeps MARKED's anchor — never the text
     // road's run (it stops at an ASCII `)` / `'`: r5 linked `…/Foo_(bar)，然后` as `…/Foo_(bar`). An http(s) autolink only (the URL run's own scheme)
-    if (/^https?:/i.test(inner) && CJK_STOP_RE.test(inner) && unescHtml(inner) === dec) { const cut = this._cjkAutolink(inner); if (cut !== null) return cut; }
+    if (/^https?:/i.test(inner) && CJK_STOP_RE.test(inner) && unescHtml(inner) === dec) { const cut = this._cjkAutolink(inner, md); if (cut !== null) return cut; }
     const mask = linkMask(raw) || linkMask(dec);
     return mask ? this._maskedWords(inner, mask) : null;
   }
@@ -3524,8 +3642,9 @@ class ChatRenderers {
    *  bracket; a trailing dash / curly quote / ellipsis shed) → null when there is none (ONE token: the caller keeps
    *  marked's anchor), else its HTML — each URL run before a cut re-autolinked by MARKED (ONE parseInline over the runs, U+2029 between
    *  them: a blank to marked's url rule, never inside an autolink), a run a belt masked inside = its words + the note, the prose between
-   *  the runs words. Linear: each character is read by one sticky run or one scheme search. */
-  _cjkAutolink(words) {
+   *  the runs words. Linear: each character is read by one sticky run or one scheme search. `reader`: the one that drew the message (a typed one's words
+   *  stay as typed here too) */
+  _cjkAutolink(words, reader = marked) {
     const runs = [], gaps = []; let at = 0;
     for (;;) {
       CJK_CUT_AT.lastIndex = at; CJK_CUT_AT.exec(words); const cut = CJK_CUT_AT.lastIndex;
@@ -3539,7 +3658,7 @@ class ChatRenderers {
     }
     const masks = runs.map((r) => linkMask(unescHtml(r)));
     const plain = runs.filter((r, i) => !masks[i]).map((r) => unescHtml(r));
-    const md = plain.length ? sanitizeHtml(marked.parseInline(plain.join('\u2029'))).split('\u2029') : [];   // sanitized as renderMarkdown's own parse (U+2029 is text to it)
+    const md = plain.length ? sanitizeHtml(reader.parseInline(plain.join('\u2029'))).split('\u2029') : [];   // sanitized as renderMarkdown's own parse (U+2029 is text to it)
     if (md.length !== plain.length) return null;   // marked read the runs otherwise: keep its anchor whole (never a guess)
     let k = 0;
     return runs.map((r, i) => (masks[i] ? this._maskedToken(r, masks[i]) : md[k++].replace(/<a\b[\s\S]*?<\/a>/gi, (a) => this._pathAnchor(a))) + gaps[i]).join('');
@@ -3624,10 +3743,11 @@ class ChatRenderers {
   /**
    * A bare `file:` URL in text (Antigravity's tool output: «the full output in a file at file:///…») is ONE path span,
    * the URL as written its label. Before, the path rule linked its `///…` tail. Runs before the path pass, which skips
-   * the span it makes.
+   * the span it makes. The text is escaped: a bracket or a quote ends it in that form too. An apostrophe, raw or escaped, belongs to a name
+   * before a letter (`Bob's`) or a slash; not before the slash of a tag's end, nor before a letter of a script written without blanks (`'file:///a.txt'里`).
    */
   linkifyFileUrls(text) {
-    return this._linkifyBareText(text, (txt) => txt.replace(/(?<![\w/])file:\/\/?(?:(?!&(?:lt|gt|quot|#39(?!;[\w%]));)[^\s<>"'`])+/gi, (raw) => {   // the text is escaped: a bracket or a quote ends it in that form too (`Bob's` is a name)
+    return this._linkifyBareText(text, (txt) => txt.replace(FILE_URL_RE, (raw) => {
       const fmask = linkMask(raw); if (fmask) return this._maskedToken(raw, fmask);   // r3 (I): a file: URL a belt masked inside is words + the note
       const url = this.cleanPath(raw);
       const fp = fileUrlPath(unescHtml(url));
@@ -3665,7 +3785,7 @@ class ChatRenderers {
    */
   linkify(html, opts = {}) {
     return html.replace(/(<a[\s>][\s\S]*?<\/a>)|(<code[\s>][\s\S]*?<\/code>)|(<[^>]*>)|([^<]+)/gi, (match, anchor, code, tag, text) => {
-      if (anchor) { const masked = this._maskedAnchor(match); if (masked) return masked; } // lane mask-value-shape: a link a belt masked inside is words + the note
+      if (anchor) { const masked = this._maskedAnchor(match, opts.md); if (masked) return masked; } // lane mask-value-shape: a link a belt masked inside is words + the note
       if (anchor) return this._pathAnchor(match); // a path anchor is a path span; any other <a>...</a> untouched
       if (code) {
         // Linkify paths/URLs inside <code> blocks while preserving the <code> wrapper

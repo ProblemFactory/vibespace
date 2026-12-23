@@ -68,7 +68,7 @@ class Row {
   get summary() { return (this._f & SUMMARY) !== 0; }   // a compaction's summary (src/rewind-cut.js isSummary): asked while the card had its words
   get typed() { return (this._f & TYPED) !== 0; }
   get batchOf() { return this._f & BATCH ? this._r.side.get(this._r.idAt[this._i]).batchOf : null; }
-  get startsTurn() { return this._f & NO_OPENER ? false : undefined; }   // read by those readers; written on a companion line and on a page's pictures (message-manager)
+  get startsTurn() { return this._f & NO_OPENER ? false : undefined; }   // read by those readers; written on a companion line, on a page's pictures and on what a line in the terminal's shell said (message-manager)
   get queueState() { return this._f & NEVER_RAN ? 'removed' : null; }
 }
 

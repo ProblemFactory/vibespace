@@ -17,6 +17,7 @@ const { rewoundByRecord, applyRewound, rewoundOp } = require('./rewind-ops.js');
 const { cutOf, withPress, pressesAmong, isPersonPrompt, REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX } = require('./rewind-cut.js'); // B-437e: the person's rewind, in record order (the cut only — the device bundles this file)
 const { workflowNameFromAck, shortWorkflowName } = require('./workflow-name.js');
 const { markRefusal, refusalBy } = require('./model-refusal.js'); // B-e243: the vendor refused the conversation's model — the card's mark
+const { shellSaid } = require('./assistant-note.js'); // PURE: the record of what a line run in the terminal's own shell said
 const { VIBESPACE_NOTICE_HEAD } = require('./notification-senders.js'); // PURE: the head our notifications open with (S3 verify F3: a peer record's PATH, peerOriginOf)
 const { offerOf, offerResolution } = require('./reset-credit.js'); // PURE: the reset-credit offer a peer card may carry (design-reset-credits §5) + its resolution (lane reset-path R3)
 const { refOf: channelRefOf } = require('./channel-ref.js'); // PURE (B-c127): a channel notice's conversation — `peerChannel`
@@ -2710,6 +2711,7 @@ class MessageManager extends MessageWindow {
       if (u.synthetic) msg.synthetic = true;
       if (raw.isCompactSummary === true) msg.summary = true;   // a compaction's summary, by its record and not by its words: no rewind takes it (src/rewind-cut.js isSummary)
       if (metaNote) msg.startsTurn = false;   // …nor for a companion line
+      if (!msg.typed && shellSaid(u.text) !== null) msg.startsTurn = false;   // …nor for what a line in the terminal's shell said (the line is the turn)
       // THE BUBBLE'S IDENTITY (2.369.354): a frame the wrapper holds names this msgId in its queue row — stamped ON the
       // message (the client joins its chip by it; a server-only map is not an identity it can see), the acp/codex stamp
       if (raw._fromWebui && raw.msgId) { msg.webuiMsgId = String(raw.msgId); this.userMessageIds.set(String(raw.msgId), msg.id); }

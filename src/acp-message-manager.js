@@ -778,6 +778,7 @@ class AcpMessageManager extends MessageWindow {
     // `userMessageIds`. Same stamp as the codex normalizer.
     if (msgId) { msg.webuiMsgId = msgId; this.userMessageIds.set(msgId, msg.id); }
     if (own) Object.assign(msg, own);
+    else if (msgId) msg.typed = true;   // sent from VibeSpace: the person's words, whatever tag they open with (message-manager userRecordOf's stamp)
     this._lastPromptText = text;
     if (emit) this._emit({ op: 'create', message: msg });
   }

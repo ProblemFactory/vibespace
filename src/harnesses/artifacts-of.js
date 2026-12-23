@@ -27,6 +27,9 @@ const { parseReply, uncut: uncutText } = require('../inbox-reply-text.js'); // P
 function authorOf(msg, text, ours) {
   const who = NOTE().personRow(msg);
   if (who.why === 'compact' || msg.originKind === 'program-note') return null;   // B-2057: what Codex adds of itself (a project's AGENTS.md) hands nobody a page
+  if (!msg.typed && NOTE().shellSaid(text) !== null) return null;   // what a line in the terminal's own shell said: a page's address in it is nobody's showing
+  const ran = msg.typed ? null : NOTE().shellOf(text);
+  if (ran && ran.said && !pageLinksIn(ran.line).length) return null;   // …nor in what Codex's one record says such a line said
   return who.person && (ours || !CMM().opensWithServerFrame(text)) ? 'user' : '';
 }
 function claudeAuthor(r) {
@@ -36,6 +39,8 @@ function claudeAuthor(r) {
   if (u.peer) MM().applyPeerOrigin(msg, u.peer.po, u.peer.said);
   return authorOf(msg, u.text, !!r._fromWebui);
 }
+/** of Codex's one record of a line run in its own shell, the line: what it said is nobody's showing beside an address in the line itself either (row B-59eb) */
+const ownWords = (p, texts) => ((CMM().userItemOf(p) || {}).webuiMsgId ? texts : texts.map((s) => { const ran = NOTE().shellOf(s); return ran && ran.said ? ran.line : s; }));
 function codexAuthor(p) {
   const u = CMM().userItemOf(p);
   if (!u) return null; // the goal's auto-continue: never a message
@@ -83,7 +88,7 @@ const PATCH_LINE = /^\*\*\* (Add|Update) File: (.+)$/gm;
 const CHANGE_OP = { add: 'write', update: 'edit' };
 function codex(record) {
   const p = record && record.type === 'response_item' && record.payload;
-  if (p && p.type === 'message') { const texts = textBlocks(p.content, ['output_text', 'input_text']); return p.role === 'user' && texts.some((s) => pageLinksIn(s).length) ? said(codexAuthor(p), texts) : presentOps(texts); } // a reply / a user-role message by its provenance
+  if (p && p.type === 'message') { const texts = textBlocks(p.content, ['output_text', 'input_text']); return p.role === 'user' && texts.some((s) => pageLinksIn(s).length) ? said(codexAuthor(p), ownWords(p, texts)) : presentOps(texts); } // a reply / a user-role message by its provenance
   if (!p || p.name !== 'apply_patch' || (p.type !== 'custom_tool_call' && p.type !== 'function_call')) return [];
   const id = p.call_id || p.id || null;
   const out = [];

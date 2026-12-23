@@ -292,6 +292,21 @@ const KIND_WORD = /^[a-z_]{1,40}$/;
 const kindWord = (v) => (typeof v === 'string' && KIND_WORD.test(v) ? v : 'other');
 // src/assistant-note.js COMMAND_RECORD_RE, letter for letter (this file imports nothing; test-message-origin holds the two equal)
 const COMMAND_RECORD = /^<command-message>[^<]*<\/command-message>\s*<command-name>\s*\/?[^<\s][^<]{0,250}<\/command-name>\s*(?:<command-args>[\s\S]*<\/command-args>\s*)?(?:<skill-format>[^<]*<\/skill-format>\s*)?$/;
+// src/assistant-note.js's two shapes of a line run in the program's own shell, letter for letter (the same check)
+const CX_SHELL = ['<user_shell_command>\n<command>\n', '\n</command>\n<result>\n', '\n</result>\n</user_shell_command>'];
+/** → {line, said: what Codex's record says came of it, '' in Claude's}, or null */
+function shellOf(text) {
+  const s = String(text || '').trim(), mid = s.startsWith(CX_SHELL[0]) && s.endsWith(CX_SHELL[2]) ? s.indexOf(CX_SHELL[1]) : -1;
+  const own = mid < 0 && s.startsWith('<bash-input>') && s.indexOf('</bash-input>') === s.length - 13;
+  const line = (own ? s.slice(12, -13) : mid > 0 ? s.slice(CX_SHELL[0].length, mid) : '').trim();
+  return line ? { line, said: own ? '' : s.slice(mid + CX_SHELL[1].length, -CX_SHELL[2].length) } : null;
+}
+/** what Claude Code's record says such a line said → its words ('' where it said nothing), or null where it is no such record. A tag in the words stays
+ *  theirs: the two parts meet where the one's end first stands right before the other's beginning */
+function shellSaid(text) {
+  const s = String(text || '').trim(), meet = s.startsWith('<bash-stdout>') && s.endsWith('</bash-stderr>') ? /<\/bash-stdout>\s*<bash-stderr>/.exec(s) : null;
+  return meet && [s.slice(13, meet.index), s.slice(meet.index + meet[0].length, -14)].map((x) => x.replace(/^\n+/, '').trimEnd()).filter(Boolean).join('\n');
+}
 function recordKind(msg) {
   if (!msg || typeof msg !== 'object') return 'other';
   const sub = msg.parent_tool_use_id || msg.isSidechain ? 'sub:' : '', type = kindWord(msg.type);
@@ -301,8 +316,8 @@ function recordKind(msg) {
   const c = msg.message && msg.message.content, text = userTextOf(msg);
   if (Array.isArray(c) && c.some((b) => b && b.type === 'tool_result')) return sub + 'user/tool-result';
   if (LOCAL_REPLY.test(text)) return sub + 'user/local-reply';
-  if (/^<local-command-/.test(text)) return sub + 'user/local-note';
-  if (/^<command-name>/.test(text) || (!msg.isMeta && !msg.isSynthetic && !msg.promptSource && COMMAND_RECORD.test(text.trim()))) return sub + 'user/command';
+  if (/^<local-command-/.test(text) || !msg.promptSource && shellSaid(text) !== null) return sub + 'user/local-note';   // …what a line in the terminal's own shell said
+  if (/^<command-name>/.test(text) || (!msg.isMeta && !msg.isSynthetic && !msg.promptSource && (COMMAND_RECORD.test(text.trim()) || shellOf(text)))) return sub + 'user/command';
   if (msg.isCompactSummary) return sub + 'user/compact-summary';
   return sub + (msg.isMeta || msg.isSynthetic ? 'user/meta' : 'user/prompt');   // isSynthetic: the stream's word for isMeta
 }

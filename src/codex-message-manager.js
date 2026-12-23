@@ -162,7 +162,7 @@ function peerRecordOf(item, content, recorded = null) {   // recorded: the route
 //   → null (no message: the goal's auto-continue, an item with no text or picture)
 //   | {content, webuiMsgId, queueMsgId, peer, stamps} — peer = a peer / notification record (its content = the words the
 //     card shows); stamps = the message's provenance: the peer card's originKind + name + PATH + group + channel, a
-//     plain message's auto-resume label, or the note CODEX left itself (B-2057: src/codex-turns.js programsNote)
+//     plain message's auto-resume label, `typed` where VibeSpace sent it for the person, or the note CODEX left itself (B-2057: src/codex-turns.js programsNote)
 const GOAL_CONTINUE = 'Continue working toward the active thread goal';
 // r11607 T4: a person's send id in every spelling userItemOf reads (its `webuiMsgId` line below) — the goal filter's two conditions read it
 /** VibeSpace's own words before a stop, which the wrapper begins a turn with (data/bin/codex-chat-wrapper.js maybeStopNudge): of a record, or of the card it drew */
@@ -172,8 +172,12 @@ const SP = require('./sent-provenance.js'); // B-9a2e (PURE): what VibeSpace its
 /** `ctx` = {conv, at}: the record's conversation and instant (no ctx ⇒ no record is asked — today's answer). */
 function userItemOf(item, ctx = null) {
   if (!personSendIdOf(item) && asArray(item.content).map((b) => b.text || '').join('').includes(GOAL_CONTINUE)) return null; // the goal's auto-continue: never a message (its state: _processResponseMessage) — 主开发 r11504 (a NAMED EXCEPTION): a record carrying a person's send id (the hub's own record of a send it took) is the person's message; the goal's own continue carries none
-  const content = [];
-  for (const block of asArray(item.content)) {
+  const content = [], parts = asArray(item.content), textAt = (i) => (parts[i] && parts[i].type === 'input_text' ? parts[i].text || '' : '');
+  // Codex's own words around a picture (its protocol's models.rs): a tag before it, with the file's name and place, and one behind it. Only the whole of them, around
+  // a picture this chat draws: a tag alone is a word of the person's (row B-59eb)
+  const tagsAt = (i) => !!parts[i] && parts[i].type === 'input_image' && String(parts[i].image_url || '').startsWith('data:') && /^<image(?: name=[^\n]*)?>$/.test(textAt(i - 1)) && textAt(i + 1) === '</image>';
+  for (const [i, block] of parts.entries()) {
+    if (block.type === 'input_text' && (tagsAt(i + 1) || tagsAt(i - 1))) continue;
     if (block.type === 'input_text') content.push({ type: 'text', text: block.text || '' });
     if (block.type === 'input_image' && block.image_url) {
       const match = /^data:([^;,]+);base64,(.+)$/.exec(block.image_url);
@@ -205,7 +209,8 @@ function userItemOf(item, ctx = null) {
   if (note) return { content, webuiMsgId, queueMsgId, peer: false, stamps: { originKind: 'program-note', programNote: note } };
   // VibeSpace's continue prompt after a wall — labelled, not "you typed this" (2.369.32)
   if (sentKind === 'peer' || sentKind === 'notice') return { content, webuiMsgId, queueMsgId, peer: true, stamps: { originKind: 'peer-message', peerFrom: null, peerVia: sentKind === 'notice' ? 'notification' : 'peer' } };   // words with no frame and no head: the record alone names the card
-  const stamps = item.webui_origin === 'auto-resume' || sentKind === 'auto-resume' ? { originKind: 'auto-resume', ...(typeof item.webui_origin_note === 'string' && item.webui_origin_note ? { originNote: item.webui_origin_note } : {}) } : {};
+  const stamps = item.webui_origin === 'auto-resume' || sentKind === 'auto-resume' ? { originKind: 'auto-resume', ...(typeof item.webui_origin_note === 'string' && item.webui_origin_note ? { originNote: item.webui_origin_note } : {}) }
+    : webuiMsgId || sentKind === 'typed' ? { typed: true } : {};   // sent from VibeSpace: the person's words, whatever tag they open with (message-manager userRecordOf's stamp)
   return { content, webuiMsgId, queueMsgId, peer: false, stamps };
 }
 

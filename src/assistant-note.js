@@ -89,7 +89,8 @@ const isCompactSummaryText = (text) => String(text || '').trimStart().startsWith
 //   notification  a background-task wake (originKind 'task-notification'), the CLI's scheduler's own prompt
 //                 (wakeupSource ⇒ originKind 'wakeup', B-3d90), the context Codex adds (originKind 'program-note', B-2057); for a record nobody marked typed: a CLI
 //                 synthetic record, or one opening with a CLI / harness tag or a Stop hook's words
-//   command       THE PERSON'S — a slash command they ran (the TUI's own row, in either order of its tags; drawn as the command bubble)
+//   command       THE PERSON'S — a slash command they ran (the TUI's own row, in either order of its tags; drawn as the command bubble), or a line
+//                 they ran in the program's own shell (`!ls`, shellOf; what it said, a record of its own in Claude Code, is the program's: shellSaid)
 //   interrupt     the CLI's interrupt marker «[Request interrupted by user]» / «… for tool use]» (permission-outcome's
 //                 census rows Jw / Ud, the binary's user-message markers): a turn was stopped (the person's press or the
 //                 product's own stop write the same marker) — the CLI's words, nobody typed it (r2; drawn «Turn stopped», B-3d90)
@@ -119,8 +120,25 @@ function commandOf(text) {
   const s = String(text || ''), name = COMMAND_NAME_RE.exec(s), from = s.indexOf('<command-args>'), to = s.lastIndexOf('</command-args>');
   return name ? { name: name[1].trim(), args: from >= 0 ? s.slice(from + 14, to > from ? to : undefined).trim() : '' } : null;
 }
-/** …and as the person typed it, `/name` and what it was given; '' where no name stands in it */
-const commandWords = (text) => { const c = commandOf(text); return c ? `/${c.name} ${c.args}`.trim() : ''; };
+// A LINE THE PERSON RAN IN THE PROGRAM'S OWN SHELL (`!ls`, row B-59eb): Claude Code writes the line and what it said as two records of their own, Codex both in
+// one (its source of 2026-12: codex-rs/core/src/user_shell_command.rs). Each is the record and nothing else: words behind it are a person's. ONE TEXT in three
+// files, letter for letter (test-message-origin holds them equal): src/turn-state.js and src/local-index.js import nothing
+const CX_SHELL = ['<user_shell_command>\n<command>\n', '\n</command>\n<result>\n', '\n</result>\n</user_shell_command>'];
+/** → {line, said: what Codex's record says came of it, '' in Claude's}, or null */
+function shellOf(text) {
+  const s = String(text || '').trim(), mid = s.startsWith(CX_SHELL[0]) && s.endsWith(CX_SHELL[2]) ? s.indexOf(CX_SHELL[1]) : -1;
+  const own = mid < 0 && s.startsWith('<bash-input>') && s.indexOf('</bash-input>') === s.length - 13;
+  const line = (own ? s.slice(12, -13) : mid > 0 ? s.slice(CX_SHELL[0].length, mid) : '').trim();
+  return line ? { line, said: own ? '' : s.slice(mid + CX_SHELL[1].length, -CX_SHELL[2].length) } : null;
+}
+/** what Claude Code's record says such a line said → its words ('' where it said nothing), or null where it is no such record. A tag in the words stays
+ *  theirs: the two parts meet where the one's end first stands right before the other's beginning */
+function shellSaid(text) {
+  const s = String(text || '').trim(), meet = s.startsWith('<bash-stdout>') && s.endsWith('</bash-stderr>') ? /<\/bash-stdout>\s*<bash-stderr>/.exec(s) : null;
+  return meet && [s.slice(13, meet.index), s.slice(meet.index + meet[0].length, -14)].map((x) => x.replace(/^\n+/, '').trimEnd()).filter(Boolean).join('\n');
+}
+/** …and as the person typed it, `/name` and what it was given, or `!` and the line; '' where it is neither */
+const commandWords = (text) => { const sh = shellOf(text), c = sh ? null : commandOf(text); return sh ? `!${sh.line}` : c ? `/${c.name} ${c.args}`.trim() : ''; };
 /** the words of a person's message as they typed them: a command without its tags; any other `raw`, as it stands */
 const typedWordsOf = (m, raw) => (m && m.role === 'user' && personRow(m).why === 'command' && commandWords(raw)) || raw;
 /** …as a rewind gives them back to the box → {text, command: it is one, so its words here go before the program's own record of it}. `m` null: the message
@@ -139,8 +157,8 @@ function personRow(m) {
   if (r.originKind === 'program-note') return other(r.programNote === 'stopped' ? 'interrupt' : 'notification'); // B-2057: a note Codex left in a person's place (codex-turns programsNote)
   const s = text.trim();
   if (!r.typed) {
-    if (r.originKind === 'local-command' || /^<command-name\b/.test(s) || (!r.synthetic && COMMAND_RECORD_RE.test(s))) return { person: true, why: 'command' };
-    if (r.synthetic || CLI_TAG_RE.test(s) || STOP_HOOK_RE.test(s)) return other('notification');
+    if (r.originKind === 'local-command' || /^<command-name\b/.test(s) || (!r.synthetic && COMMAND_RECORD_RE.test(s)) || (!r.synthetic && shellOf(s))) return { person: true, why: 'command' };
+    if (r.synthetic || CLI_TAG_RE.test(s) || STOP_HOOK_RE.test(s) || shellSaid(s) !== null) return other('notification');
     if (INTERRUPT_RE.test(s)) return other('interrupt');
     if (isCompactSummaryText(s)) return other('compact');
   }
@@ -156,9 +174,11 @@ function turnPreviewOf(m, max = 60) {
   const note = userNoteOf(m);
   if (note) return { preview: '', note: note.what, ...other };
   if (!who.person && isCompactSummaryText(raw)) return { preview: COMPACT_PREVIEW, isCompact: true, ...other }; // never on the person's row: a typed paste of the head is their words (r2)
+  const out = who.why === 'notification' ? shellSaid(raw)?.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '').trim() : null; // what a line in the terminal's shell said, without its tags and its colours
+  if (out === '') return { preview: '', ...other };   // …nothing: the list says so in the reader's language
   const said = who.why === 'tray-answer' ? String(parseReply(textOf(m)).reply || '').trim() // the answer, never the tray's marker + quote
     : who.why === 'command' ? commandWords(raw) // the command as the person typed it, never its tags
-    : '';
+    : out || '';
   if (who.why === 'tray-answer' && !said) return null;   // a picture alone answered the card: no words, as a message that is a picture alone
   const s = (said || raw).replace(/\s+/g, ' ');
   if (s.length <= max) return { preview: s, ...other };
@@ -166,4 +186,4 @@ function turnPreviewOf(m, max = 60) {
   return { preview: (cut > max / 2 ? s.slice(0, cut) : s.slice(0, max)) + '…', ...other };
 }
 
-module.exports = { NOTE_MARKER, NOTE_TAGS, COMPACT_PREVIEW, PERSON_WHYS, OTHER_WHYS, noteKindOfText, userNoteOf, personRow, skillLoadedOf, commandOf, typedWordsOf, wordsBack, turnPreviewOf, isCompactSummaryText };
+module.exports = { NOTE_MARKER, NOTE_TAGS, COMPACT_PREVIEW, PERSON_WHYS, OTHER_WHYS, noteKindOfText, userNoteOf, personRow, skillLoadedOf, commandOf, shellOf, shellSaid, typedWordsOf, wordsBack, turnPreviewOf, isCompactSummaryText };

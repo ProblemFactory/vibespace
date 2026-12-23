@@ -481,10 +481,27 @@ function toolLine(name, input) {
   const first = Object.values(i).find((v) => typeof v === 'string' && v);
   return first ? `${n}: ${oneLine(first, 140)}` : n;
 }
+// Codex's own words around a picture (src/codex-message-manager.js userItemOf's rule): the closing tag of a pair is nobody's (no picture is shown here, so any one between the two does); the opening one personText drops
+const afterPicture = (c, i) => c[i].text === '</image>' && !!c[i - 1] && c[i - 1].type === 'input_image' && !!c[i - 2] && /^<image(?: name=[^\n]*)?>$/.test(c[i - 2].text || '');
 const textBlocks = (content) => (typeof content === 'string' ? [content]
-  : Array.isArray(content) ? content.filter((b) => b && (b.type === 'text' || b.type === 'input_text' || b.type === 'output_text') && typeof b.text === 'string').map((b) => b.text) : []);
+  : Array.isArray(content) ? content.filter((b, i) => b && (b.type === 'text' || b.type === 'input_text' || b.type === 'output_text') && typeof b.text === 'string' && !afterPicture(content, i)).map((b) => b.text) : []);
 // src/assistant-note.js COMMAND_RECORD_RE, letter for letter (test-message-origin holds the two equal): a command in the other order of its tags, and nothing else
 const COMMAND_RECORD = /^<command-message>[^<]*<\/command-message>\s*<command-name>\s*\/?[^<\s][^<]{0,250}<\/command-name>\s*(?:<command-args>[\s\S]*<\/command-args>\s*)?(?:<skill-format>[^<]*<\/skill-format>\s*)?$/;
+// src/assistant-note.js's two shapes of a line run in the program's own shell, letter for letter (the same check)
+const CX_SHELL = ['<user_shell_command>\n<command>\n', '\n</command>\n<result>\n', '\n</result>\n</user_shell_command>'];
+/** → {line, said: what Codex's record says came of it, '' in Claude's}, or null */
+function shellOf(text) {
+  const s = String(text || '').trim(), mid = s.startsWith(CX_SHELL[0]) && s.endsWith(CX_SHELL[2]) ? s.indexOf(CX_SHELL[1]) : -1;
+  const own = mid < 0 && s.startsWith('<bash-input>') && s.indexOf('</bash-input>') === s.length - 13;
+  const line = (own ? s.slice(12, -13) : mid > 0 ? s.slice(CX_SHELL[0].length, mid) : '').trim();
+  return line ? { line, said: own ? '' : s.slice(mid + CX_SHELL[1].length, -CX_SHELL[2].length) } : null;
+}
+/** what Claude Code's record says such a line said → its words ('' where it said nothing), or null where it is no such record. A tag in the words stays
+ *  theirs: the two parts meet where the one's end first stands right before the other's beginning */
+function shellSaid(text) {
+  const s = String(text || '').trim(), meet = s.startsWith('<bash-stdout>') && s.endsWith('</bash-stderr>') ? /<\/bash-stdout>\s*<bash-stderr>/.exec(s) : null;
+  return meet && [s.slice(13, meet.index), s.slice(meet.index + meet[0].length, -14)].map((x) => x.replace(/^\n+/, '').trimEnd()).filter(Boolean).join('\n');
+}
 /** A typed message the transcript wraps in a tag (a slash command, in either order of its tags; a system reminder) — the command is shown, the rest is not the
  *  person's words. `sent`: the person sent it from VibeSpace, so it is their words whatever tag it opens with, but for the machine's own. */
 function personText(t, sent = false) {
@@ -493,7 +510,10 @@ function personText(t, sent = false) {
   if (sent) return /^<(?:task-notification|system-reminder|local-command|vibespace-)/.test(s) ? null : s;
   const name = /^<command-name>/.test(s) || COMMAND_RECORD.test(s) ? /<command-name>\s*\/?([^<\s][^<]{0,250})<\/command-name>/.exec(s) : null;
   if (name) { const from = s.indexOf('<command-args>'), to = s.lastIndexOf('</command-args>'); return `/${name[1].trim()} ${from >= 0 ? s.slice(from + 14, to > from ? to : undefined).trim() : ''}`.trim(); }
-  if (/^<(?!command-message>)[a-z][\w-]*[\s>]/i.test(s)) return null;   // …words behind a command's tags are a person's
+  const ran = shellOf(s);   // …a line run in the program's own shell
+  if (ran) return `!${ran.line}`;
+  // …what such a line said is not the person's; words behind a command's tags, such a line's or what it said are
+  if (shellSaid(s) !== null || /^<(?!(?:command-message|bash-input|bash-stdout|user_shell_command)>)[a-z][\w-]*[\s>]/i.test(s)) return null;
   if (/^Caveat: /.test(s)) return null;
   return s;
 }
@@ -522,7 +542,7 @@ function rawRecordLines(rec) {
   if (rec.type === 'queue_changed' && Array.isArray(rec.items)) return [{ who: 'note', text: rec.items.length ? `${rec.items.length} message(s) held until the running turn ends` : 'nothing held' }];
   // acp-events (data/bin/acp-wrapper.js, agy-wrapper.js): {type:'acp', kind, …}
   if (rec.type === 'acp') {
-    if (rec.kind === 'user') { for (const t of textBlocks(rec.content)) { const p = personText(t); if (p) out.push({ who: 'you', text: p }); } return out; }
+    if (rec.kind === 'user') { for (const t of textBlocks(rec.content)) { const p = personText(t, !!rec.msgId && !rec.peer); if (p) out.push({ who: 'you', text: p }); } return out; }
     if (rec.kind === 'prompt_end') return [{ who: 'turn', text: rec.error && rec.error.message ? `turn ended (${oneLine(rec.error.message, 120)})` : 'turn ended' }];
     if (rec.kind === 'notice' && rec.text) return [{ who: 'note', text: oneLine(rec.text, 200) }];
     if (rec.kind === 'permission_request') return [{ who: 'note', text: `the agent asks: ${oneLine((rec.toolCall && (rec.toolCall.title || rec.toolCall.kind)) || 'a tool', 120)} — answer it on the hub's page (vibespace chat cannot answer a permission ask)` }];
@@ -534,7 +554,7 @@ function rawRecordLines(rec) {
   // codex (data/bin/codex-chat-wrapper.js): {timestamp, type: 'response_item'|'event_msg', payload}
   const p = rec.payload && typeof rec.payload === 'object' ? rec.payload : null;
   if (p && rec.type === 'response_item') {
-    if (p.type === 'message' && p.role === 'user') { for (const t of textBlocks(p.content)) { const q = personText(t); if (q) out.push({ who: 'you', text: q }); } return out; }
+    if (p.type === 'message' && p.role === 'user') { for (const t of textBlocks(p.content)) { const q = personText(t, !!(p.webui_msg_id || p.webuiMsgId || p.client_msg_id || p.clientMsgId)); if (q) out.push({ who: 'you', text: q }); } return out; }
     if (p.type === 'message' && p.role === 'assistant') { for (const t of textBlocks(p.content)) if (t.trim()) out.push({ who: 'agent', text: t.trim() }); return out; }
     if (p.type === 'agent_message' && typeof (p.text || p.message) === 'string') return [{ who: 'agent', text: String(p.text || p.message).trim() }];
     if (p.type === 'function_call') return [{ who: 'tool', text: oneLine(p.name || 'tool', 160) }];

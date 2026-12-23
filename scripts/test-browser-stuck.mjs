@@ -240,7 +240,7 @@ function a2Holes(mod) {
   // #1: the frame FOLD is channel-record's — the tags + both patterns pinned by source, and the fold equal to inertFrameLine
   // over a seeded corpus of frame-shaped lines (the only difference allowed: pageText's own bound and invisible strip)
   // (#1's source pins — browser-stuck.js copies channel-record's FRAME_OPEN_RE line and its supporting constants (src/channel-record.js): MOVED to the fast scripts/test-browser-stuck-pins.mjs — lane lg-text-legs-2, B-94d3: a leg that reads only source text runs in every lane's gate)
-  let seed = 7; const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+  let seed = 7; const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >>> 8) % n; };   // (its low bits repeat after a few draws: how many lines fold then hung on how long the list of names is)
   const bits = ['<', '</', '< /', '>', ' ', 'a', '"', '=', 'x=1', ...CR.FRAME_TAGS, 'vibespace-note', 'VIBESPACE-X', 'system-reminder', '<system-reminder', '</system-reminder>', '<persisted-output >'];
   const diffs = []; let folded = 0;
   for (let i = 0; i < 3000; i++) {
