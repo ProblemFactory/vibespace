@@ -3012,6 +3012,7 @@ scripts/test-history-pager-orders.mjs — HEAVY (the deep page's order law, r876
 src/transcript-rescue-worker.js (NEW, r10041 line 7 / r10125 / r10792) — the rescue's own one-worker pool: EVERY call against the transcript's folder (look, ownOpen, backup, rewrite, swap, remove); the hub's shared word read last before a rename ⇒ kb-bugfix-invariants
 src/lib/rescue-marks.js (NEW, r10125 (iii)) — «Rescuing» on every page's card from the sessions answer's `rescues`; what a page tells is ONE pure function, tellOf (r10990); the late word the card's own line ⇒ kb-bugfix-invariants
 src/jobs.js _termOwe · _termWent · _termDue · _removedStopsAgain + src/lib/jobs-layout.js termOwedNote + data/bin/job-wrapper.js intentLate + scripts/test-job-stop-sent.mjs (NEW, fast) — a stop's clock runs from a signal that was SENT; one that did not go is OWED by name and tried again (r15427) ⇒
+scripts/test-browser-orphans-leases.mjs (NEW, fast) — ⑪ of test-browser-orphans moved word for word (主开发 r16284): a lease's or a mediated session's driver daemon, judged by its profile's browser (the pure verdict; the real keeper over a planted table, a red copy each)
 
 ## TASK → FILE MAP (moved verbatim from CLAUDE.md "Common Tasks → File Location Map", lane claude-md-diet)
 
