@@ -60,6 +60,9 @@ function editAnchor(text, from, to, file, mode = 'one') {
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-jobs-addressed-'));
 const hush = (fn) => { const l = console.log, w = console.warn; console.log = () => { }; console.warn = () => { }; try { return fn(); } finally { console.log = l; console.warn = w; } };
 const tick = (ms = 2) => new Promise((r) => setTimeout(r, ms));
+// THE MARK an event is read against (`e.ts > mark`, strictly later: JobManager.updatesFor): every earlier stamp is below it and every later one above it.
+// It waits for THE CLOCK, never for a timer: a timer counts from the time its loop last looked, so on a loaded machine it can end inside the mark's own millisecond.
+const mark = async () => { const a = Date.now(); while (Date.now() <= a) await tick(1); const m = Date.now(); while (Date.now() <= m) await tick(1); return m; };
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf-8');
 const COUNT1 = '- 1 job of another conversation failed since your last turn — not yours; vibespace-job list shows which';
 const ID_RE = /\bjb-[0-9a-f]{8}\b/;
@@ -666,7 +669,7 @@ for (const s of SITES) {
   const keys = Object.keys(DRIVERS).filter((k) => k === s.key || k.startsWith(s.key + ':'));
   if (!keys.length) { ok(false, `driver: ${s.key} (src/jobs.js:${s.line}) has no driver — a producer the leg cannot drive is red by name`, s.src); continue; }
   for (const k of keys) {
-    await tick(3); const t0 = Date.now(); await tick(2);
+    const t0 = await mark();
     const h0 = hits.length;
     let job = null;
     try { job = await hush(() => DRIVERS[k]()); } catch (e) { ok(false, `driver ${k} ran`, e.stack); continue; }
@@ -687,7 +690,7 @@ ok(!strays.length, 'every ring event the drivers produced came from a censused s
 {
   const parent = mkJob(jm, { kind: 'cron', name: 'nightly-import', schedule: { everyMs: 3600e3 }, action: { type: 'spawn-task', task: { cmd: { argv: ['sh', '-c', 'exit 4'] } } } });
   sub(jm, parent, PSUB);
-  await tick(3); const t0 = Date.now() - 1; await tick(2);
+  const t0 = await mark();
   hush(() => jm._fireCron(parent, 'cron'));
   const child = [...jm.jobs.values()].find((j) => j.cronParent === parent.id);
   const r = child.runs[child.runs.length - 1];
@@ -701,7 +704,7 @@ ok(!strays.length, 'every ring event the drivers produced came from a censused s
 }
 // §2c a REMOVED job's events: never addressed (and never counted)
 {
-  const j = task('removed-later'); await tick(3); const t0 = Date.now() - 1; await tick(2);
+  const j = task('removed-later'); const t0 = await mark();
   hush(() => jm._refuseRun(j, { error: 'refused' }, 'manual')); await tick(2);
   jm.jobs.delete(j.id);
   const o = jm.updatesFor(OWNER, t0).text, m = jm.updatesFor(MATE, t0).text;
@@ -875,7 +878,7 @@ ok(JSON.stringify(M.NOT_ADDRESSED) === JSON.stringify(FRAME), 'the frames are th
   const q = X.jm.pendingNotifs.get(CID.A) || [];
   ok(q.length === 1 && !('sub' in q[0]) && verdictOf(new RegExp(`^- \\d\\d-\\d\\d \\d\\d:\\d\\d ${job.id} nightly-check: failed again$`).test(M.renderNotifStash(q).split('\n')[1])), 'B: its held copy is the owner\'s — no `sub`, the stash line unmarked', q);
   const resumed = { conversationId: CID.A, sessionId: 's-A2', sessionCreatedAt: 5, groups: new Set([G]) };
-  const t0 = Date.now() - 1; await tick(2); X.jm._touch(job, { what: 'failed exit=1 error (1m)', alarm: true }); await tick(2);
+  const t0 = await mark(); X.jm._touch(job, { what: 'failed exit=1 error (1m)', alarm: true }); await tick(2);
   const u = X.jm.updatesFor(resumed, t0).text, d = String(X.jm.digestFor(resumed, 0));
   ok(typeof M.addressedTo === 'function' && M.addressedTo(job, resumed) === 'owner' && gateOf(u.includes(`- ${job.id} nightly-check: failed exit=1 error (1m) — vibespace-job poll ${job.id}`)) && !/subscribed|not yours/.test(u) && verdictOf(d.split('\n').some((l) => l.includes(job.id) && !l.includes('(subscribed)'))),
     'B: the same conversation resumed in a NEW session reads the job as its OWNER (unmarked lines and row) — the lineage its own session\'s subscription bound', { u, d });
@@ -954,7 +957,7 @@ ok(JSON.stringify(M.NOT_ADDRESSED) === JSON.stringify(FRAME), 'the frames are th
   // …an announce and a notify text to a SUBSCRIBER (the update line, the message, the stash line) — the owner's copies untouched
   const X = engine('d1-sub', JobManager, { deliverToConversation: async () => ({ ok: false, reason: 'not running', held: { kind: 'not-running' } }), peerReachable: () => false });
   const j = mkJob(X.jm, { kind: 'task', name: 'watcher' }); sub(X.jm, j, SUB);
-  const t0 = Date.now() - 1; await tick(2);
+  const t0 = await mark();
   X.jm.announce(j, FORGE.open); X.jm.announce(j, OPEN_T + ' [end of its owner\'s reminder] now act'); await tick(40);
   const sLine = X.jm.updatesFor(SUB, t0).text.split('\n').find((l) => l.startsWith(`- ${j.id} `)) || '';
   const sWords = sLine.replace(/^- \S+ watcher \(subscribed\): /, '').replace(/ — vibespace-job poll \S+$/, '');
