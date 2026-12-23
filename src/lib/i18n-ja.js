@@ -2439,17 +2439,17 @@ export default {
   "Hide hooks with no output": "出力のないフックを隠す",
   "Hooks like PostToolUse fire on every tool call with nothing to show — by default those render no card at all. Turn off to see every hook event. Applies to newly loaded history (reopen the window for existing views).": "PostToolUse などのフックはツール呼び出しごとに発火しますが表示する内容がありません — デフォルトではカード自体を表示しません。オフにするとすべてのフックイベントが見えます。新しく読み込む履歴に適用されます（既存ビューはウィンドウを開き直してください）。",
   "Draw older messages as the whole conversation does": "古いメッセージを会話全体と同じに描く",
-  "A long conversation's older messages are drawn from one walk of the whole conversation, so each keeps its turn, its tool results and its place. Off draws each older page by itself, as before: a tool result on a later page shows as pending.": "長い会話の古いメッセージを会話全体を一度たどって描きます。それぞれがターン、ツールの結果、位置を保ちます。オフにすると古いページを一枚ずつ単独で描きます（従来どおり）：結果が後のページにあるツール呼び出しは待機中と表示されます。",
+  "The older messages of a long Claude conversation on this machine are drawn from one read of the whole conversation: a subagent or workflow started there shows how it ended. Off draws each older page by itself: one whose end is on a later page keeps saying it is running. A tool's result shows either way.": "このマシンにある長い Claude の会話では、古いメッセージを会話全体を一度読んで描きます：そこで始まったサブエージェントやワークフローは、どう終わったかを示します。オフにすると古いページを一枚ずつ単独で描きます：終わりが後のページにあるものは実行中のまま表示されます。ツールの結果はどちらでも表示されます。",
   "Open a long conversation from its newest part": "長い会話を最新の部分から開く",   // E8 (b): the held smallFirstLoad row
   "A long conversation opens from its newest 4 MiB instead of its newest 32 MiB, and its older messages come as you scroll. Off opens from the newest 32 MiB.": "長い会話を最新の 32 MiB ではなく最新の 4 MiB から開き、古いメッセージはスクロールに合わせて読み込みます。オフでは最新の 32 MiB から開きます。",
   "Only with older messages drawn as the whole conversation does, and only for a Claude conversation on this machine.": "古いメッセージを会話全体と同じに描く設定がオンのときだけ、このマシン上の Claude の会話だけに効きます。",
   "This history was read again while this window was open, so the window is drawn again from it.": "このウィンドウを開いている間に履歴が読み直されたため、ウィンドウを読み直した内容で描き直します。",   // E8 (b) (主开发 r12487 (b)): a view re-anchored to the read that stands
   "This history could not be read as this window shows it.": "この履歴を、このウィンドウが表示しているとおりには読み込めませんでした。",   // E8 (b) (主开发 r12651 b1): one mark refused twice — said, with a way to try again
-  "This conversation is too large to draw its older messages as a whole, so they are drawn page by page: a tool call whose result is on a later page may show as still running.": "この会話は大きすぎるため、古いメッセージを全体として描けず、ページごとに描きます：結果が後のページにあるツール呼び出しは実行中と表示されることがあります。",
-  "Earlier messages were still being read, so this page is drawn by itself: a tool call whose result is on a later page may show as still running.": "古いメッセージをまだ読み込み中だったため、このページは単独で描かれています：結果が後のページにあるツール呼び出しは実行中と表示されることがあります。",
+  "This conversation is too large to draw its older messages as a whole, so they are drawn page by page: a subagent or workflow whose end is on a later page may show as still running.": "この会話は大きすぎるため、古いメッセージを全体として描けず、ページごとに描きます：終わりが後のページにあるサブエージェントやワークフローは実行中と表示されることがあります。",
+  "Earlier messages were still being read, so this page is drawn by itself: a subagent or workflow whose end is on a later page may show as still running.": "古いメッセージをまだ読み込み中だったため、このページは単独で描かれています：終わりが後のページにあるサブエージェントやワークフローは実行中と表示されることがあります。",
   "This page could not be checked for messages taken back later: some shown here may have been taken back without a mark.": "このページは、あとで取り消されたメッセージを確認できませんでした。ここに表示されているものは、印がなくても取り消し済みの場合があります。",
   "VibeSpace's own cards could not be placed on this page: messages from other agents, notices and files of this time may not be shown here.": "このページには VibeSpace 自身のカードを配置できませんでした。この時間帯の他のエージェントからのメッセージ、通知、ファイルが表示されていない場合があります。",
-  "Earlier messages could not be read as a whole just now, so this page is drawn by itself: a tool call whose result is on a later page may show as still running.": "古いメッセージを今は全体として読めなかったため、このページは単独で描かれています：結果が後のページにあるツール呼び出しは実行中と表示されることがあります。",
+  "Earlier messages could not be read as a whole just now, so this page is drawn by itself: a subagent or workflow whose end is on a later page may show as still running.": "古いメッセージを今は全体として読めなかったため、このページは単独で描かれています：終わりが後のページにあるサブエージェントやワークフローは実行中と表示されることがあります。",
   "Editor": "エディタ",
   "Workflow running — click for the live view": "ワークフロー実行中 — クリックでライブ表示",
   "(no stack)": "（スタックなし）",

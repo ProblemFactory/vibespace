@@ -524,7 +524,7 @@ const SETTINGS_SCHEMA = {
   'history.rangeCards': {
     type: 'boolean', default: false,   // OFF in the release .436 (主开发 r9345): the candidate's hosted run read two regressions with it on; both have their cure (E8 unit 8), and the default waits for the owner's word (主开发 r16750)
     label: t('Draw older messages as the whole conversation does'),
-    description: t('A long conversation\'s older messages are drawn from one walk of the whole conversation, so each keeps its turn, its tool results and its place. Off draws each older page by itself, as before: a tool result on a later page shows as pending.'),
+    description: t('The older messages of a long Claude conversation on this machine are drawn from one read of the whole conversation: a subagent or workflow started there shows how it ended. Off draws each older page by itself: one whose end is on a later page keeps saying it is running. A tool\'s result shows either way.'),
     category: t('Chat'), tier: 'advanced',
   },
   'history.smallFirstLoad': {   // E8 (b) (主开发 r12233 / r12261): the first load's bound — read by src/adapters/codex.js firstLoadTailOf alone

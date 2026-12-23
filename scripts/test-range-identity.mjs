@@ -803,8 +803,8 @@ console.log('§16 PAST THE BUDGET (主开发 r8943 (A)): the pass stopped and it
   // THE PAGE says it in plain words, once a window for each cause, where those older pages begin
   const wo = HC.rangeNoteWords('over-budget'), wl = HC.rangeNoteWords('late');
   const wn = HC.rangeNoteWords('lane');
-  ok(/too large/.test(wo) && /page by page/.test(wo) && /still being read/.test(wl) && !/drawn in full/.test(wl) && /could not be read as a whole/.test(wn) && HC.rangeNoteWords('range') === null && HC.rangeNoteWords('device') === null && HC.rangeNoteWords(undefined) === null,
-    `the page's sentences: «${wo}» · «${wl}» · «${wn}» (the late one promises nothing of the next page); a range, a paired machine's slab, an older hub's answer: none`);
+  ok(/too large/.test(wo) && /page by page/.test(wo) && /still being read/.test(wl) && !/drawn in full/.test(wl) && /could not be read as a whole/.test(wn) && [wo, wl, wn].every((w) => / a subagent or workflow whose end is on a later page may show as still running\.$/.test(w)) && HC.rangeNoteWords('range') === null && HC.rangeNoteWords('device') === null && HC.rangeNoteWords(undefined) === null,
+    `the page's sentences: «${wo}» · «${wl}» · «${wn}» (the late one promises nothing of the next page; what such a page may leave unsaid is the end of a helper: a tool's result it asks for by itself, 主开发 r16782); a range, a paired machine's slab, an older hub's answer: none`);
   const SKs = read('src/lib/chat-view-seek.js');
   ok(/const saidOnce = data && data\.cards === 'over-budget' && !!this\._messageList\.querySelector\('\.chat-range-note\[data-range-note="over-budget"\]'\);/.test(SKs) && /if \(words && !saidOnce\) \{/.test(SKs) && /this\._messageList\.insertBefore\(note, insRef\);/.test(SKs),
     'the page draws the sentence where the page it came with begins: past the budget once among the drawn pages, a late or a lane-failed page at each such page');

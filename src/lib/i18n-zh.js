@@ -2439,17 +2439,17 @@ export default {
   "Hide hooks with no output": "隐藏无输出的 hook",
   "Hooks like PostToolUse fire on every tool call with nothing to show — by default those render no card at all. Turn off to see every hook event. Applies to newly loaded history (reopen the window for existing views).": "PostToolUse 这类 hook 每次工具调用都触发但没有可展示内容——默认完全不渲染卡片。关闭此项可看到每个 hook 事件。对新加载的历史生效（已打开的视图需重开窗口）。",
   "Draw older messages as the whole conversation does": "按整段对话绘制较早的消息",
-  "A long conversation's older messages are drawn from one walk of the whole conversation, so each keeps its turn, its tool results and its place. Off draws each older page by itself, as before: a tool result on a later page shows as pending.": "长对话中较早的消息由整段对话的一次遍历绘制，每条都保留它的轮次、工具结果和位置。关闭后每一页较早的消息单独绘制，同以前一样：结果在后一页的工具调用会显示为等待中。",
+  "The older messages of a long Claude conversation on this machine are drawn from one read of the whole conversation: a subagent or workflow started there shows how it ended. Off draws each older page by itself: one whose end is on a later page keeps saying it is running. A tool's result shows either way.": "本机上较长的 Claude 对话，较早的消息由整段对话的一次读取绘制：在那里启动的子代理或工作流会显示它是怎样结束的。关闭后每一页较早的消息单独绘制：结束在后面某一页的子代理或工作流会一直显示为运行中。工具的结果在两种情况下都会显示。",
   "Open a long conversation from its newest part": "从最新部分打开长会话",   // E8 (b): the held smallFirstLoad row
   "A long conversation opens from its newest 4 MiB instead of its newest 32 MiB, and its older messages come as you scroll. Off opens from the newest 32 MiB.": "长会话从最新的 4 MiB 打开，而不是最新的 32 MiB，较早的消息随滚动加载。关闭时从最新的 32 MiB 打开。",
   "Only with older messages drawn as the whole conversation does, and only for a Claude conversation on this machine.": "仅在按整段对话绘制较早消息的设置开启时生效，且仅适用于本机上的 Claude 会话。",
   "This history was read again while this window was open, so the window is drawn again from it.": "此窗口打开期间，这段历史被重新读取，因此窗口按新的读取重新绘制。",   // E8 (b) (主开发 r12487 (b)): a view re-anchored to the read that stands
   "This history could not be read as this window shows it.": "无法按此窗口所显示的内容读取这段历史。",   // E8 (b) (主开发 r12651 b1): one mark refused twice — said, with a way to try again
-  "This conversation is too large to draw its older messages as a whole, so they are drawn page by page: a tool call whose result is on a later page may show as still running.": "这个会话太大，无法把较早的消息作为整体绘制，所以逐页绘制：结果在后一页的工具调用可能显示为仍在运行。",
-  "Earlier messages were still being read, so this page is drawn by itself: a tool call whose result is on a later page may show as still running.": "较早的消息仍在读取，所以这一页单独绘制：结果在后一页的工具调用可能显示为仍在运行。",
+  "This conversation is too large to draw its older messages as a whole, so they are drawn page by page: a subagent or workflow whose end is on a later page may show as still running.": "这个会话太大，无法把较早的消息作为整体绘制，所以逐页绘制：结束在后面某一页的子代理或工作流可能显示为仍在运行。",
+  "Earlier messages were still being read, so this page is drawn by itself: a subagent or workflow whose end is on a later page may show as still running.": "较早的消息仍在读取，所以这一页单独绘制：结束在后面某一页的子代理或工作流可能显示为仍在运行。",
   "This page could not be checked for messages taken back later: some shown here may have been taken back without a mark.": "这一页没能核对后来收回的消息：这里显示的内容可能已经收回，却没有标出。",
   "VibeSpace's own cards could not be placed on this page: messages from other agents, notices and files of this time may not be shown here.": "这一页没能放入 VibeSpace 自己的卡片：这段时间里其他 agent 的消息、通知和文件可能没有显示在这里。",
-  "Earlier messages could not be read as a whole just now, so this page is drawn by itself: a tool call whose result is on a later page may show as still running.": "较早的消息此刻无法作为整体读取，所以这一页单独绘制：结果在后一页的工具调用可能显示为仍在运行。",
+  "Earlier messages could not be read as a whole just now, so this page is drawn by itself: a subagent or workflow whose end is on a later page may show as still running.": "较早的消息此刻无法作为整体读取，所以这一页单独绘制：结束在后面某一页的子代理或工作流可能显示为仍在运行。",
   "Editor": "编辑器",
   "Workflow running — click for the live view": "工作流运行中 — 点击查看实时详情",
   "(no stack)": "（无堆栈）",

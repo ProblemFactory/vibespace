@@ -138,9 +138,9 @@ export function slabCardsToReplace(msgs, drawn, { lines = null } = {}) {
  *  was asked (`late`), or the walk's lane failing it (`lane`: a worker gone, its deadline, a busy turn) — those two said at EACH such
  *  page, promising nothing of the next. → the words, or null (every other answer) */
 export function rangeNoteWords(cards) {
-  if (cards === 'over-budget') return t('This conversation is too large to draw its older messages as a whole, so they are drawn page by page: a tool call whose result is on a later page may show as still running.');
-  if (cards === 'late') return t('Earlier messages were still being read, so this page is drawn by itself: a tool call whose result is on a later page may show as still running.');
-  if (cards === 'lane') return t('Earlier messages could not be read as a whole just now, so this page is drawn by itself: a tool call whose result is on a later page may show as still running.');
+  if (cards === 'over-budget') return t('This conversation is too large to draw its older messages as a whole, so they are drawn page by page: a subagent or workflow whose end is on a later page may show as still running.');
+  if (cards === 'late') return t('Earlier messages were still being read, so this page is drawn by itself: a subagent or workflow whose end is on a later page may show as still running.');
+  if (cards === 'lane') return t('Earlier messages could not be read as a whole just now, so this page is drawn by itself: a subagent or workflow whose end is on a later page may show as still running.');
   return null;
 }
 
