@@ -60,7 +60,8 @@ const RECONCILE_WAIT_MS = KN.LIST_TIMEOUT_MS + 1000;
 /** r3786: the codes a start of a conversation's browser is told by (once, in the agent's answer; on its card while they stand) */
 const RECONCILE_CODE = 'kept_reconcile_unfinished';
 // r4099: a browser handed PAST the doors' bound is NOT KEPT too (RECONCILE_CODE) — said by hold 5's own words
-const NOT_KEPT_CODES = Object.freeze(['kept_note_unwritten', 'kept_note_timeout', 'kept_note_unreadable', RECONCILE_CODE]);
+// (r15944: past the reconcile's bound, or the conversations' records' — each its own code, K.isHandedBefore)
+const NOT_KEPT_CODES = Object.freeze(['kept_note_unwritten', 'kept_note_timeout', 'kept_note_unreadable', RECONCILE_CODE, 'kept_records_unfinished']);
 
 const namedError = (code, msg, extra = {}) => { const e = new Error(msg); e.code = code; Object.assign(e, extra); return e; };
 
@@ -125,7 +126,8 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
   const lateAsked = new WeakMap();   // r4094: a live session the LATE DOOR refused → the flight it waits for (its re-ask is the same wait)
   /** r3786: what a START of a key's browser is told by — bk → { code, at, said } (NOT_KEPT_CODES: not kept; RECONCILE_CODE: a
    *  resume handed a new browser past the start's reconcile's bound). Memory only, and that is the safe side: lost at a restart, the
-   *  folder is what the release keeps (a note never written leaves no row by a note; nothing is removed by this map) */
+   *  folder is what the release keeps (a note never written leaves no row by a note; nothing is removed by this map). r15980: a told word
+   *  (TOLD_CODES) set at a create is lost the same way when the hub starts anew before the browser's first start: the journal alone has it */
   const startNotes = new Map();
   // r3786: the BINDINGS' lift (read again, or rebuilt from the records) reconciles too — a binding the rebuild could not know is made again
   // from its folder's note (this data folder's file only)
@@ -879,10 +881,11 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
     if (!K.isParentKey(k)) return { kept: true };
     // r4099: a key a door handed PAST its bound is NOT KEPT: no note is written in its folder (nothing names the conversation there), and
     // the keeper starts it without its folder — hold 5's road and words
-    if (KN.isNotKept(k)) { const sn0 = startNotes.get(k); setStartNote(k, { code: RECONCILE_CODE, at: now(), said: false, unstarted: !!(sn0 && sn0.unstarted) }); changed(); return { kept: false, code: RECONCILE_CODE }; }
+    if (KN.isNotKept(k)) { const sn0 = startNotes.get(k), code = KN.notKeptCode(k); setStartNote(k, { code, at: now(), said: false, unstarted: !!(sn0 && sn0.unstarted) }); changed(); return { kept: false, code }; }
     const conv = KN.conversationDecided(k) || convOf(k) || '';
     const r = await KN.ensureNote(dirOf(k), k, conv, { timeoutMs: noteWriteMs, now, ...(noteFs ? { fsp: noteFs } : {}) });
-    if (r.ok) { const sn = startNotes.get(k); if (sn && NOT_KEPT_CODES.includes(sn.code)) { startNotes.delete(k); changed(); } return { kept: true, wrote: !!r.wrote }; }
+    // (r15944: a kept browser's word is its FIRST start's — told to the agent, it leaves the card at the next start)
+    if (r.ok) { const sn = startNotes.get(k); if (sn && (sn.said || NOT_KEPT_CODES.includes(sn.code))) { startNotes.delete(k); changed(); } return { kept: true, wrote: !!r.wrote }; }
     setStartNote(k, { code: r.code, at: now(), said: false });
     log.warn?.(`[browser-kept] ${k}: ${r.code} — its folder's note could not be written (${r.why || 'past its bound'}): its browser starts WITHOUT its folder this time (not kept: a sign-in made in it ends with it)`);
     changed();
@@ -892,18 +895,21 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
   function setStartNote(k, v) { startNotes.delete(k); startNotes.set(k, v); if (startNotes.size > KN.NOT_KEPT_MAX) startNotes.delete(startNotes.keys().next().value); }
   /** r3786: a start's code, told ONCE in the agent's answer (the card keeps saying it while it stands) → the code | null */
   function takeStartNote(bk) { const sn = startNotes.get(String(bk || '')); if (!sn || sn.said) return null; sn.said = true; return sn.code; }
+  /** r15944: the word of a KEPT browser's first start (K.TOLD_CODES) → its code | null; THE fact carries it to the card */
+  function startWord(bk) { const sn = startNotes.get(String(bk || '')); return sn && K.TOLD_CODES.includes(sn.code) ? sn.code : null; }
   /** r3786 / r4099 (hold 3): a door that handed a conversation a NEW browser past its reconcile's bound — that browser is NOT KEPT (no note,
-   *  no binding: the conversation's place stays empty for its own folder), said by hold 5's words (the agent once, the card while it stands) */
+   *  no binding: the conversation's place stays empty for its own folder), said by hold 5's words (the agent once, the card while it stands).
+   *  r15944: …past the bound of the conversations' records the same, by its own code; a TOLD code is only said: that browser is kept */
   function noteStartCode(bk, code) {
-    const k = String(bk || ''); if (!K.isParentKey(k) || code !== RECONCILE_CODE) return false;
-    KN.markNotKept(k);   // the note module's one list (the choke point and the start gate read it)
+    const k = String(bk || ''), told = K.TOLD_CODES.includes(code); if (!K.isParentKey(k) || !(told || K.isHandedBefore(code))) return false;
+    if (!told) KN.markNotKept(k, code);   // the note module's one list (the choke point and the start gate read it)
     setStartNote(k, { code, at: now(), said: false }); changed(); return true;
   }
   /** r4145 (3): the keeper could not start a browser handed past the bound (rung C: its link IS its folder) — the card says what is true:
    *  not started, and not in this run of the conversation (its next resume gets its own) */
   function startRefused(bk) {
     const k = String(bk || ''); if (!K.isParentKey(k) || !KN.isNotKept(k)) return false;
-    setStartNote(k, { code: RECONCILE_CODE, at: now(), said: true, unstarted: true }); changed(); return true;
+    setStartNote(k, { code: KN.notKeptCode(k), at: now(), said: true, unstarted: true }); changed(); return true;
   }
   /** r3786 (LAW 4, the boot sweep's first rule): THE STORE's VERDICT of the list — the keys it names (a row, or a true note read at the
    *  last reconcile); null = UNKNOWN (held, rebuilding, or the reconcile not finished): the boot sweep spares every key-named folder */
@@ -969,7 +975,7 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
   const bindingsRecovered = () => { try { const bb = bindingsOf(); return typeof bb.recoveredFacts === 'function' ? bb.recoveredFacts() : null; } catch { return null; } };
   return { noteStart, noteTabs, noteStop, noteDeliberate, latestOf, has, keys, get, brief, list, limits, forget, adopted, sweep, checkThere /* B-7a30 r2: the acts' door */, recheckAll /* B-7a30 r2: the tick's pass */, boot, shutdown, dirOf, file, lastSweep: () => lastSweep, _load: load, _measure: measure,
     heldFacts, heldWords, recoveredFacts, bindingsHeld, bindingsRecovered, _hold: hold, _rebuild: rebuildFromFolders,   // r3585
-    reconcile, reconciled, startOrder, startGate, takeStartNote, noteStartCode, startRefused, keyVerdict, notedKeys, _reconcileState: () => recState,   // r3786 / r3961
+    reconcile, reconciled, startOrder, startGate, takeStartNote, noteStartCode, startWord, startRefused, keyVerdict, notedKeys, _reconcileState: () => recState,   // r3786 / r3961
     setRestore, consumeRestore, afterReopen, whenWritten /* B-0248 unit 2: the list on disk */ }; // lane B
 }
 

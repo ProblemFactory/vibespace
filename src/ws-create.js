@@ -262,8 +262,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
   // rung that farms orphans is the very problem this feature exists to end.
   // The live set is passed EXPLICITLY — `sweep(null)` means "I could not
   // enumerate" and deliberately removes nothing.
-  setTimeout(() => {
-    try { browserEnvOf()?.sweep(new Set([...activeSessions.values()].map((s) => s && s._browserKey).filter(Boolean))); } catch { }
+  // 主开发 r15710: …and the conversations' RECORDS are waited for, however long their storage takes (this sweep has no person waiting and
+  // runs once: asked before their fill's end it would remove nothing, for the hub's whole life). The live set is taken after that wait
+  setTimeout(async () => {
+    try { await browserEnvOf()?.recordsRead(); browserEnvOf()?.sweep(new Set([...activeSessions.values()].map((s) => s && s._browserKey).filter(Boolean))); } catch { }
   }, 20000).unref?.();
 
   // B-f698 verify r1: conversation → the promise its in-flight resume settles (see the resume guard)
@@ -1658,6 +1660,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               if (kp && integrationOn && typeof kp.taskGroupReadFor === 'function') { const rp = kp.taskGroupReadFor({ cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups }); if (rp) await rp; }
               if (kp && integrationOn) {
                 forkParentKey = priorHolder ? (beside || prior) : (data.fork && be0) ? be0.priorKeyFor(data.forkedFromId || data.resumeId) : '';
+                // 主开发 r15710: past the records' bound (startKeyOrder waited above), or where one does not read, a parent no store names is «not
+                // known» — the fork starts without its parent's profile, and is told (r15944: the journal, its first start's word, its card)
+                if (data.fork && be0 && !forkParentKey && !priorHolder && !data.browserProfileId && typeof be0.recordOrder === 'function' && be0.recordOrder(data.forkedFromId || data.resumeId).code) { console.warn(`[browser] ${id}: fork_profile_unread — the conversations' records were not all read when this conversation was forked: whether its parent has a browser profile is not known; it starts without one`); try { liveKeptStore()?.noteStartCode?.(bk.key, 'fork_profile_unread'); } catch { } }
                 // the Task-Group rung asks the store with the facts a create has (cwd + the dialog's taskId)
                 const taskGroupDefault = kp.taskGroupDefaultFor({ cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups });
                 // THE verdict (the keeper's ONE helper — the B-f276 remainder, its read r2 S2: the same for a create judged now and
@@ -1762,7 +1767,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               if (bk.origin === 'resume-unknown') {
                 console.warn(`[browser] ${id}: resuming ${String(data.resumeId).slice(0, 8)} but no previous browser key was recorded — minted ${bk.key} (this conversation's earlier browser, if any, is not reused)`);
                 // r3786 (hold 3): past the start's reconcile's bound — TOLD BY NAME (its code: the agent's first browser answer, the card)
-                if (keptOrder && keptOrder.code) { console.warn(`[browser] ${id}: ${keptOrder.code} — the kept browsers' notes were not read to their end within their bound when this conversation resumed; its earlier browser, if it had one, was not found in time and ${bk.key} is a new one, NOT KEPT (no binding, no note: its own kept browser stays its own)`); spawnKeyNotKept = true; try { require('./server/browser-kept-note.js').markNotKept(bk.key); } catch { } try { liveKeptStore()?.noteStartCode?.(bk.key, keptOrder.code); } catch { } }   // r4145 (5): marked in the note module even with no live store
+                // r15944: the reading ENDED and a record does not read: a new key, KEPT as it always was, and told (never «not kept» in every life of the hub)
+                if (keptOrder && keptOrder.code && keptOrder.kept) { console.warn(`[browser] ${id}: ${keptOrder.code} — ${keptOrder.what}: a browser this conversation had before, if it had one, was not found; ${bk.key} is a new one, kept as any other`); try { liveKeptStore()?.noteStartCode?.(bk.key, keptOrder.code); } catch { } }
+                else if (keptOrder && keptOrder.code) { console.warn(`[browser] ${id}: ${keptOrder.code} — ${keptOrder.what || 'the kept browsers\' notes'} were not read to their end within their bound when this conversation resumed; its earlier browser, if it had one, was not found in time and ${bk.key} is a new one, NOT KEPT (no binding, no note: its own kept browser stays its own)`); spawnKeyNotKept = true; try { require('./server/browser-kept-note.js').markNotKept(bk.key, keptOrder.code); } catch { } try { liveKeptStore()?.noteStartCode?.(bk.key, keptOrder.code); } catch { } }   // r4145 (5): marked in the note module even with no live store
               }
             }
             if (be.pairs.length) spawnEnvPairs.push(...be.pairs);

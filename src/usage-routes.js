@@ -1649,24 +1649,22 @@ function listRecentCodexJsonlFiles(limit = 24) {
 
 // threadId → accountId from session-meta (codex quota is PER ACCOUNT — each
 // snapshot must land in the bucket of the account its session billed to).
-let _codexAcctMapCache = null;
 function codexThreadAccountMap() {
-  // META_DIR lives on the (possibly NFS) workspace — same cost class as
-  // usage-history's _metaMap, same fix: 60s TTL (attribution of a snapshot
-  // to an account tolerates a minute of staleness).
-  if (_codexAcctMapCache && Date.now() - _codexAcctMapCache.at < 60000) return _codexAcctMapCache.map;
-  const map = {};
-  let files = [];
-  try { files = fs.readdirSync(META_DIR); } catch {}
-  for (const fn of files) {
-    if (!fn.endsWith('.json')) continue;
-    try {
-      const m = JSON.parse(fs.readFileSync(path.join(META_DIR, fn), 'utf-8'));
-      if ((m.backend || 'claude') === 'codex' && m.backendSessionId) map[m.backendSessionId] = m.accountId || null;
-    } catch {}
-  }
-  _codexAcctMapCache = { at: Date.now(), map };
-  return map;
+  // META_DIR lives on the (possibly NFS) workspace: asked as ONE INDEX, from the record door's memory (src/server/session-records.js,
+  // 主开发 r15710) — the release listed the folder and read every record of it here, on the hub's loop, once a minute. `unread(thread)`: its
+  // account is NOT KNOWN — the records are still being read after the start (one read so far may name the account it had BEFORE), or no
+  // record read names it and one that does not read may. Never «no record», which is this machine's own login
+  const r = require('./server/session-records.js').recordsOf(META_DIR).read(), threadAcct = {};
+  for (const x of r.rows) if (x.backend === 'codex' && x.backendSessionId) threadAcct[x.backendSessionId] = x.accountId;
+  return { threadAcct, unread: (thread) => r.filling || (!(thread in threadAcct) && r.couldName(thread)), filling: r.filling, why: r.why };
+}
+let _codexUnfiledSaid = false;   // r15944: one journal line an episode (it ends when every record reads)
+/** the readings a pass filed nowhere because a record does not READ (not «not yet»): said once — their account's figures age until it reads */
+function sayCodexUnfiled(n, { filling, why }) {
+  if (!why) _codexUnfiledSaid = false;
+  if (!n || filling || !why || _codexUnfiledSaid) return;
+  _codexUnfiledSaid = true;
+  console.warn(`[usage] ${n} Codex reading(s) are filed under no account: ${why}, so whose they are is not known — filed once it reads`);
 }
 
 // Overall freshest snapshot (back-compat) + per-account buckets keyed by
@@ -1751,9 +1749,9 @@ function summarizeCodexRateLimits() {
     if (key) keep(key, readCodexWrapperRateLimit(id), 'codex-rate-limits');
   }
   {
-    const threadAcct = codexThreadAccountMap();
+    const map = codexThreadAccountMap(), { threadAcct, unread } = map;
     const recentFiles = listRecentCodexJsonlFiles();
-    let freshEnough = 0;
+    let freshEnough = 0, unfiled = 0;
     for (const entry of recentFiles) {
       const tid = codexThreadIdOf(entry.path);   // B-437e unit 1 A: THE one name rule — a conversation taken back in Codex's own terminal goes on in a file that names it FIRST; its own copy of the pattern read no id there, and the reading was filed under the machine's own sign-in
       const snapshot = readLatestCodexRateLimitFromJsonl(entry.path);
@@ -1769,10 +1767,12 @@ function summarizeCodexRateLimits() {
       const live = thread ? liveByThread[thread] || null : null;
       const t0 = live ? Number(live.createdAt) || 0 : 0;
       const ownLine = !!live && t0 > 0 && (Number(snapshot.fetchedAt) || 0) >= t0;
+      if (!live && thread && unread(thread)) { unfiled++; continue; }   // 主开发 r15710: whose thread this is is not known yet — filed nowhere this time (the next ask, 30 s on, reads the file again)
       const key = live ? (ownLine ? codexKeyOf(live._accountId || null, live) : null) : codexKeyOf(thread ? (threadAcct[thread] || null) : null, null);
       if (key) keep(key, snapshot, 'codex-rollout');
       if (snapshot.fetchedAt && (now - snapshot.fetchedAt) < 5 * 60 * 1000 && ++freshEnough >= 3) break;
     }
+    sayCodexUnfiled(unfiled, map);
   }
   let overall = null;
   for (const s of Object.values(byAccount)) if (!overall || (s.fetchedAt || 0) > (overall.fetchedAt || 0)) overall = s;

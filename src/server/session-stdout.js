@@ -790,8 +790,9 @@ function settleWrapperMeta(metaPath, maxMs, done) {
 // hub held its loop on this rename, 4 holds ≥ 1 s in six hours) — the latest text not yet on disk is kept HERE and
 // readSessionMeta answers it (this process reads its own write); a meta's FIRST version (a new socket) is written
 // synchronously, so a kill can never leave a live socket without its meta. Directory scanners that read the files
-// themselves (browser-env, usage-routes, channels liveness, boot-restore, weekly-lanes-unfold) may see a version up to
-// one write old (≤ META_DEBOUNCE_MS + the 500 ms gap + the write) — the census row says so.
+// themselves (boot-restore, the usage ledger's repair and re-bake, weekly-lanes-unfold) may see a version up to
+// one write old (≤ META_DEBOUNCE_MS + the 500 ms gap + the write) — the census row says so. (r15710: whoever else needs a
+// fact of every record asks this door's index, below.)
 const META_DEBOUNCE_MS = 100;
 const pendingMeta = new Map();    // file → the latest meta TEXT not yet on disk
 const writingMeta = new Map();    // file → the text the writer's thread is writing now
@@ -825,6 +826,14 @@ function keptMetaCensus() {
   let chars = 0; for (const t of keptMeta.values()) chars += t.length;
   return require('../cache-bounds.js').cacheRow('conversation records', { bytes: chars, count: keptMeta.size, unit: 'records', basis: 'their characters' });
 }
+/** r15710's second unit: WHOEVER NEEDS A FACT OF EVERY RECORD asks this door's index (src/server/session-records.js), never the folder. It
+ *  reads the records held here; its one fill, after the start, hands this door the folder's list (a first write then lists nothing) */
+const recordIndex = require('./session-records.js').serve(META_DIR, {
+  texts: () => [...pendingMeta, ...[...keptMeta].filter(([fp]) => !pendingMeta.has(fp))],
+  has: (sock) => { const fp = path.join(META_DIR, sock + '.json'); return pendingMeta.has(fp) || keptMeta.has(fp); },
+  readOff: (sock) => readSessionMetaOff(sock),
+  listed: (names) => { listedMetaDirs.add(META_DIR); for (const n of names) if (!_metaTombstones.has(n.slice(0, -5))) knownMeta.add(path.join(META_DIR, n)); },
+});
 const storeWriter = () => require('../store-writer.js').storeWriter();
 /** B-574d (lane bl-jobs, slice «session-and-job-records»; the family's ruling (b)): THE EXIT TOMB's record is made ONCE at a
  *  conversation's END — by every real teardown (a person's close or kill, an agent's end, a crash); at worst a MASS STOP, N tombs in
@@ -1217,6 +1226,7 @@ function writeSessionMeta(sockName, meta, { durable = false, sync = false, prev 
     const r = storeWriter().flushSync([fp]);
     if (r.left.length) console.warn(`[session] ${sockName}: its meta could not be written before its rename (${r.left[0].why}) — kept in memory, retried`);
     knownMeta.add(fp); keptMeta.delete(fp);   // r15710: its caller renames the file next — the record is no longer here to answer
+    recordIndex.askAgain(sockName, fp, text);   // …and to who asks for every record it stands as it was until the folder, asked after this turn, says so
   } else {
     pendingMeta.set(fp, text);
     storeWriter().dirty(fp, { name: 'session-meta.write', debounceMs: META_DEBOUNCE_MS, ...(durable ? { rank: 0 } : {}),
@@ -1251,7 +1261,7 @@ function deleteSessionMetaNow(sockName) {
   _metaTombstones.set(sockName, Date.now());
   if (_metaTombstones.size > 4096) _metaTombstones.delete(_metaTombstones.keys().next().value);
   const fp = path.join(META_DIR, sockName + '.json');
-  pendingMeta.delete(fp); keptMeta.delete(fp); knownMeta.delete(fp); leavingMeta.delete(fp); metaSeq.set(fp, (metaSeq.get(fp) || 0) + 1 /* r10208: bumped, never reset to 0: a record read in hand before a delete never matches again */); owedPatch.delete(fp); doneOwing(fp); stalledMeta.delete(fp);   // (the patch's counter, owed keys, own tries, word and stall fact go with the file)
+  recordIndex.gone(fp); pendingMeta.delete(fp); keptMeta.delete(fp); knownMeta.delete(fp); leavingMeta.delete(fp); metaSeq.set(fp, (metaSeq.get(fp) || 0) + 1 /* r10208: bumped, never reset to 0: a record read in hand before a delete never matches again */); owedPatch.delete(fp); doneOwing(fp); stalledMeta.delete(fp);   // (the patch's counter, owed keys, own tries, word and stall fact go with the file)
   try { storeWriter().forget(fp); } catch {}   // its pending write dropped; one in flight lands BEFORE the unlink, never after
   try { fs.unlinkSync(fp); } catch {}
 }

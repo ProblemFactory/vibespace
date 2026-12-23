@@ -1582,15 +1582,19 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
   //      before the start (or with no start known) is the thread's EARLIER process — filed nowhere (the record names the live
   //      one by then). A pooled thread no live conversation holds is filed nowhere. The rule's 'unknown' answer (no spawn
   //      stamp, no ledger row that names the start) names nobody: filed nowhere. Every live codex conversation names its thread,
-  //      a terminal one too. Each world loads a FRESH copy of usage-routes (its thread map is a 60 s module cache); each
-  //      refusal has its RED copy; «nowhere» = no bucket at all.
+  //      a terminal one too. Each world loads a FRESH copy of usage-routes; each refusal has
+  //      its RED copy; «nowhere» = no bucket at all.
+  //      主开发 r15710: the thread's recorded account comes from the records' one index (src/server/session-records.js; no door on a
+  //      scratch folder: the folder itself). A record not read yet (the fill after a start), or one that does not read, is «not known»:
+  //      filed nowhere, never under this machine's own login, never under the account an OLDER record of the thread names.
   {
     const { anchored } = await import('./scratch.mjs');
     const SRC = read('src/usage-routes.js');
     const TH = '0193a1b2-c3d4-4e5f-8a9b-0c1d2e3f4a5b';
     const roll = async (o, mut = null) => {
       const f = copyPath('src/usage-routes.js', mut ? mut.tag : 'rollout');
-      writeCopy(f, mut ? anchored(SRC, mut.from, mut.to, mut.why) : SRC);
+      const base = o.passes ? anchored(SRC, 'if (now - _codexRateLimitCacheAt < 30000) return', 'if (false) return', 'no red: each ask is a pass') : SRC;
+      writeCopy(f, mut ? anchored(base, mut.from, mut.to, mut.why) : base);
       const { setupUsage } = require(f);
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-cxroll-')); worlds.push(root);
       const prevHome = process.env.CODEX_HOME; process.env.CODEX_HOME = path.join(root, 'shared-codex');
@@ -1604,7 +1608,11 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
       const cacheDir = path.join(root, 'data', 'usage-cache'); fs.mkdirSync(cacheDir, { recursive: true });
       const buffers = path.join(root, 'data', 'session-buffers'); fs.mkdirSync(buffers, { recursive: true });   // no sidecar: the rollout is the only reading
       const metaDir = path.join(root, 'data', 'session-meta'); fs.mkdirSync(metaDir, { recursive: true });
-      fs.writeFileSync(path.join(metaDir, 'm1.json'), JSON.stringify({ backend: 'codex', backendSessionId: TH, accountId: ids[o.meta] }));   // the thread's RECORDED account
+      const recText = JSON.stringify({ backend: 'codex', backendSessionId: TH, accountId: ids[o.meta] });
+      if (!o.rec) fs.writeFileSync(path.join(metaDir, 'm1.json'), recText);   // the thread's RECORDED account
+      else if (o.rec === 'damaged') fs.writeFileSync(path.join(metaDir, 'm1.json'), recText.slice(0, -4));   // …its bytes name the thread and do not parse ('none': no record at all)
+      // …or a hub whose fill after the start has not ended: the record door's index holds the thread's OLDER record, the newer one's read stands
+      else if (o.rec === 'filling') { for (const n of ['cw-1-100.json', 'cw-2-200.json']) fs.writeFileSync(path.join(metaDir, n), recText); require('../src/server/session-records.js').serve(metaDir, { texts: () => [[path.join(metaDir, 'cw-1-100.json'), recText]], has: (s) => s === 'cw-1-100', readOff: () => new Promise(() => { }) }); }
       // r6842 (lane bl-tests-a): a suite's reading never depends on the hour it runs — the rollout's day folder is the day of its OWN
       // line (codex files a rollout under its session's day), never the clock's today; `dayAt` plants another day (the leg below)
       const now = Date.now(), nowS = Math.floor(now / 1000), d = new Date(o.dayAt != null ? o.dayAt : now - (o.lineAgo || 0));
@@ -1617,6 +1625,11 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
       const app = { get: (p, h) => { routes['GET ' + p] = h; }, post: (p, h) => { routes['POST ' + p] = h; }, put() { }, delete() { }, use() { }, locals: {} };
       quietly(() => setupUsage({ app, accounts: wam, hosts: null, usageHistory: { scan() { }, warm() { } }, activeSessions: sessions, serverSetting: () => undefined, ensureDir: (dd) => fs.mkdirSync(dd, { recursive: true }), USAGE_CACHE_FILE: path.join(root, 'data', 'usage-cache.json'), USAGE_CACHE_DIR: cacheDir, CODEX_SESSIONS_DIR: path.join(root, 'codex-sessions'), META_DIR: metaDir, AVAILABLE_MODELS: [], BUFFERS_DIR: buffers, apiDerivedWindow: () => null, establishedWindows: () => null }));
       const res = { body: null, json(x) { this.body = x; return this; }, status() { return this; } };
+      if (o.passes) {   // r15944: the journal's lines of several passes, the thread's record as each finds it
+        const w = console.warn, l0 = console.log, lines = []; let said = []; console.log = () => { };
+        for (const text of o.passes) { fs.writeFileSync(path.join(metaDir, 'm1.json'), text === 'whole' ? recText : recText.slice(0, -4)); said = []; console.warn = (...a) => said.push(a.join(' ')); try { await routes['GET /api/usage']({ query: {}, headers: {} }, res); } finally { console.warn = w; } lines.push(said.filter((l) => l.startsWith('[usage] ') && l.includes('Codex reading(s) are filed under no account'))); }
+        console.log = l0; return lines;
+      }
       await quietlyAwait(() => routes['GET /api/usage']({ query: {}, headers: {} }, res));
       const acc = (res.body && res.body.codexAccounts) || {};
       const nameOf = (key) => (Object.entries(ids).find(([, id]) => id === key) || [key === '__global_codex__' ? 'global' : 'other:' + key])[0];
@@ -1649,6 +1662,13 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
       // the walk that keeps today's folder only, files it nowhere
       { name: 'r6842: a rollout in YESTERDAY\'s local day folder (a planted day: the second before today\'s local midnight) is read the same — filed under A', o: { meta: 'A', live: null, lineAgo: 10000, dayAt: (() => { const m = new Date(); m.setHours(0, 0, 0, 0); return m.getTime() - 1000; })() }, want: 'A',
         red: { tag: 'rolltoday', why: 'r6842: a walk that keeps today\'s folder only', from: '  const cutoff = new Date(Date.now() - 14 * 86400000);', to: '  const cutoff = new Date(Date.now());', redWant: 'nowhere' } },
+      // 主开发 r15710: the account NOT KNOWN is not «no account»
+      { name: 'r15710: a thread no record names, every record read: this machine\'s own login (unchanged)', o: { meta: 'A', rec: 'none', live: null, lineAgo: 10000 }, want: 'global', red: null },
+      { name: 'r15710: a thread whose record is damaged (its bytes name the thread): its account is not known — filed nowhere', o: { meta: 'A', rec: 'damaged', live: null, lineAgo: 10000 }, want: 'nowhere',
+        red: { tag: 'rollunread', why: 'r15710: a record that does not read taken as «no record»', from: '      if (!live && thread && unread(thread)) { unfiled++; continue; }', to: '', redWant: 'global' } },
+      { name: 'r15710: the records still being read after a start, an older one of the thread names A: a newer one may name another account — filed nowhere', o: { meta: 'A', rec: 'filling', live: null, lineAgo: 10000 }, want: 'nowhere',
+        red: { tag: 'rollhalf', why: 'r15710: judged on the records read so far', from: 'unread: (thread) => r.filling || (', to: 'unread: (thread) => (', redWant: 'A' } },
+      { name: 'r15710: …and a LIVE conversation\'s own line is filed all the same (its account is its own, no record is asked)', o: { meta: 'P', rec: 'filling', live: { acct: 'P', held: 'A' }, lineAgo: 10000 }, want: 'A', red: null },
     ];
     for (const c of CASES) {
       let got = null, err = null;
@@ -1659,6 +1679,12 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
       try { redGot = await roll(c.o, c.red); } catch (e) { redErr = e.message; }
       ok(`B-87fd rollout RED (${c.red.why}): the copy files it under ${c.red.redWant} — the leg sees it`, redGot === c.red.redWant, redErr || `filed: ${redGot}`);
     }
+    // 主开发 r15944: what is filed nowhere because a record does not read is said ONCE an episode — its account's figures age until it reads
+    const EP = { meta: 'A', rec: 'none', live: null, lineAgo: 10000, passes: ['damaged', 'damaged', 'whole', 'damaged'] };
+    const ep = await roll(EP), counts = (x) => x.map((l) => l.length).join();
+    ok('r15944: a Codex reading filed nowhere because a record is damaged: one journal line an episode, naming the record (said · not again · it reads · said anew)', counts(ep) === '1,0,0,1' && /^\[usage\] 1 Codex reading\(s\) are filed under no account: m1\.json could not be read \(did not parse\), so whose they are is not known/.test(ep[0][0]), JSON.stringify(ep));
+    const epQ = await roll(EP, { tag: 'unfiledquiet', why: 'r15944: nobody says it', from: '    sayCodexUnfiled(unfiled, map);\n', to: '' }), epL = await roll(EP, { tag: 'unfiledloud', why: 'r15944: said at each pass', from: '  _codexUnfiledSaid = true;\n', to: '' });
+    ok('r15944 RED (nobody says it · said at each pass): both seen', counts(epQ) === '0,0,0,0' && counts(epL) === '1,1,0,1', `${counts(epQ)} · ${counts(epL)}`);
   }
   for (const d of worlds) fs.rmSync(d, { recursive: true, force: true });   // the rung worlds' homes (each a raw mint named d): ended here, by name (§84)
 }

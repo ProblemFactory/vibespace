@@ -1689,8 +1689,8 @@ unknown, and journals that once.
 resume, so one conversation owns many webui keys. `browserKey` (`bk-<8 hex>`) is
 minted ONCE, recorded in `session-meta`, restored by all three boot-restore
 paths, and recovered on resume from **`data/browser-env/bindings.json`**
-(`src/server/browser-bindings.js`, r5) first, then through the join this repo
-already has (`reading-repair._sessionKeyMap`). **The binding store exists
+(`src/server/browser-bindings.js`, r5) first, then through the conversations'
+records (their one index, `src/server/session-records.js`). **The binding store exists
 because the join alone never served the product's own Terminate → Resume**:
 the kill path and the pty-exit path UNLINK the session-meta file, so rounds 1–4
 recovered the key only while the previous webui session was still alive —

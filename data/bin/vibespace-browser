@@ -476,6 +476,7 @@ function printKept(r) {
   if (r.restored && r.restored.text) console.error(`note: ${r.restored.text} [browser_restored]`);
   if (r.kept && typeof r.kept === 'object' && r.kept.text) console.error(`note: ${r.kept.text} [browser_kept]`);
   if (r.notKept && typeof r.notKept === 'object' && r.notKept.text) console.error(`note: ${r.notKept.text} [browser_not_kept]`); // verify r2 (D6): a helper's first answer
+  if (r.startNote && typeof r.startNote === 'object' && r.startNote.text) console.error(`note: ${r.startNote.text} [${r.startNote.code}]`); // r15944: a kept browser's first start, told once
   // lane profile-lock-roll (L2): this command's attach found the session's bound tab gone with a replaced browser (or closed)
   // and bound a tab BEFORE the verb ran — said once, here; the verb's own answer follows
   if (r.rebound && typeof r.rebound === 'object' && r.rebound.text) console.error(`note: ${r.rebound.text} [tab_rebound]`);

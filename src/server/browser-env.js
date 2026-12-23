@@ -942,24 +942,17 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     const ks = keptKeySet(); if (ks && ks.has(K)) return true;
     return false;
   }
-  /** r3079: the conversations' records AS READ → `{ keys, known, why }`. `known: false` when the listing of session-meta/ fails (anything
-   *  but «no such folder»: a data folder with no conversation yet) or a record cannot be read or parsed (a record removed between the
-   *  listing and its read is a conversation that ended — known). The boot sweep removes nothing on an unknown read; the mint's
-   *  fresh-key rule keeps reading only the keys it found (an unknown list names nothing there, as before). */
+  /** the conversations' records, asked as ONE INDEX (src/server/session-records.js, 主开发 r15710): in the hub from the record door's memory
+   *  (no call on session-meta/ on the loop), in a process with no such door the folder itself */
+  const records = () => require('./session-records.js').recordsOf(path.join(dataDir, 'session-meta'));
+  /** r3079: the conversations' records AS READ → `{ keys, known, why }`. `known: false` while the records are still being read after the
+   *  start, when the listing of session-meta/ failed (anything but «no such folder»: a data folder with no conversation yet) or a record
+   *  could not be read or parsed (a record removed between the listing and its read is a conversation that ended — known). The boot sweep
+   *  removes nothing on an unknown read; the mint's fresh-key rule keeps reading only the keys it found (an unknown list names nothing
+   *  there, as before — a start of a conversation waits for the records first: startKeyOrder). */
   function metaKeysRead() {
-    const keys = new Set();
-    let names = [];
-    try { names = fs.readdirSync(path.join(dataDir, 'session-meta')); }
-    catch (e) { return e && e.code === 'ENOENT' ? { keys, known: true, why: null } : { keys, known: false, why: `the listing failed (${(e && e.code) || 'unreadable'})` }; }
-    let why = null;
-    for (const n of names) {
-      if (!n.endsWith('.json')) continue;
-      try {
-        const m = JSON.parse(fs.readFileSync(path.join(dataDir, 'session-meta', n), 'utf8'));
-        if (m && B.isBrowserKey(m.browserKey)) keys.add(String(m.browserKey));
-      } catch (e) { if (!e || e.code !== 'ENOENT') why = why || `${n} could not be read (${(e && e.code) || 'did not parse'})`; }
-    }
-    return { keys, known: !why, why };
+    const r = records().read();
+    return { keys: new Set(r.rows.filter((x) => B.isBrowserKey(x.browserKey)).map((x) => String(x.browserKey))), known: r.known, why: r.why };
   }
   function liveKeysFromMeta() { return metaKeysRead().keys; }
 
@@ -968,10 +961,10 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
    * A conversation owns many webui session keys over its life (`ws-create`
    * mints `sess-<seq>-<ms>` inside the same `create` case that handles resume),
    * so the browser key has to be recovered from the conversation, not from the
-   * webui id. The join already exists and is REFERENCED rather than re-spelled:
-   * `reading-repair._sessionKeyMap` reads `data/session-meta` and answers
-   * conversation id → `[{key, at}]` (the webui key is derived from the FILE
-   * NAME, so it survives any field going missing).
+   * webui id. The join is the records' index (src/server/session-records.js):
+   * a record's conversation id, its webui key and its moment (both derived
+   * from the FILE NAME, so they survive any field going missing) and the
+   * conversation its browser key may answer for.
    *
    * Newest first, because a conversation's most recent carrier is the one whose
    * browser is still around. A key that was minted but never written (a create
@@ -983,11 +976,37 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
    * lift's, or one asked again after an unknown) ended, or its bound is over; THEN a resume's prior key is asked (its binding may have
    * been made again from its folder's note meanwhile) → { prior, code } — `code` (kept_reconcile_unfinished) when the wait ended unknown:
    * the create tells by name if it mints
+   * 主开发 r15710: the conversations' RECORDS are waited for beside it (their fill after the start, its own bound — both waits at once). Past
+   * it, a resume whose key no store names while a record not read yet may be ITS record is «not known», never «it had none»: its new browser
+   * is NOT KEPT (kept_records_unfinished). r15944: once the reading has ENDED and a record still does not read, the new browser is KEPT, as
+   * it always was, and told (`kept`, record_unread) — never «not kept» in every life of the hub. r15980: said only after ONE MORE LOOK, in
+   * the same wait, at what the storage refused (the list: `ready`; a record: `look`). `what`, for the journal, names the store
    */
   async function startKeyOrder({ resumeId = '' } = {}) {
-    let code = null;
+    let code = null, what = null, kept = false;
+    const from = performance.now(), id = String(resumeId || ''), recordsRead = Promise.resolve(records().ready(from)).catch(() => null);
     if (typeof keptReady === 'function') { try { const r = await keptReady(); if (r && r.done === false) code = r.code || 'kept_reconcile_unfinished'; } catch { code = 'kept_reconcile_unfinished'; } }
-    return { prior: resumeId ? priorKeyFor(String(resumeId)) : '', code };
+    const read = await recordsRead;
+    let prior = id ? priorKeyFor(id) : '';
+    if (!code && id && !prior) {
+      let o = recordOrder(id, { ended: !!(read && read.ended) });
+      if (o.code && o.done) { const look = await records().look(from); prior = priorKeyFor(id); o = prior ? { done: true } : recordOrder(id, { ended: look.ended }); }
+      if (o.code) { code = o.code; what = o.what; kept = o.done; }
+    }
+    return { prior, code, what, kept };
+  }
+  /** may the record of this conversation (which no store names) be one that was not read? → { done: true }: no
+   *  · { done: false, waiting, code, what }: one NOT READ YET may (`waiting`: a look is out inside its bound — a door that cannot wait asks
+   *    again in a moment): what is handed now is not kept
+   *  · { done: true, code, what }: a record that does not read, or a folder that does not list, may, asked once more: the door goes on as it
+   *    always did there, and says so
+   *  `ended` = what the asker's own wait saw (left out: only whether, as it stands now) · `late` = a door that cannot wait: the index says */
+  function recordOrder(conversationId, { ended = null, late = false } = {}) {
+    const id = String(conversationId || ''), R = records(), r = id ? R.read() : null;
+    if (!r || !r.couldName(id)) return { done: true };
+    const now = late ? R.late(id) : { ended: ended === null ? !r.filling : ended, waiting: false };
+    if (!now.ended) return { done: false, waiting: now.waiting, code: 'kept_records_unfinished', what: 'the conversations\' records' };
+    return { done: true, code: 'record_unread', what: r.why };
   }
   function priorKeyFor(conversationId) {
     if (!conversationId) return '';
@@ -999,28 +1018,17 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     if (bound) return bound;
     // RUNG 2: the meta join — a store that predates the binding file, or a
     // live session whose binding write failed and was journalled.
-    let map;
-    try { map = require('../reading-repair.js')._sessionKeyMap(dataDir); } catch { return ''; }
-    const list = (map && map.get(String(conversationId))) || [];
-    const sorted = [...list].sort((a, b) => (b.at || 0) - (a.at || 0));
-    for (const e of sorted) {
-      // `sess-<seq>-<ms>` ⇒ `cw-<seq>-<ms>.json` (2.304.0: the socket name is
-      // DERIVED from the id, which is why the file name is enough).
-      const file = path.join(dataDir, 'session-meta', 'cw-' + String(e.key).slice('sess-'.length) + '.json');
-      try {
-        const m = JSON.parse(fs.readFileSync(file, 'utf8'));
-        // r7: the same rule rung 1 was written under — a record that may not
-        // BIND this conversation (a live fork still naming its parent, an
-        // implicit fork naming an id its key was not decided for) may not
-        // answer for it here either.
-        if (m && B.isBrowserKey(m.browserKey) && browserBindings.bindableIdOf(m) === String(conversationId)) return String(m.browserKey);
-      } catch { }
-    }
-    return '';
+    // r7: the same rule rung 1 was written under (`bindableId`) — a record that
+    // may not BIND this conversation (a live fork still naming its parent, an
+    // implicit fork naming an id its key was not decided for) may not answer
+    // for it here either.
+    const id = String(conversationId);
+    const mine = records().read().rows.filter((r) => r.key && r.conversationId === id && r.bindableId === id && B.isBrowserKey(r.browserKey));
+    return mine.length ? String(mine.sort((a, b) => (b.at || 0) - (a.at || 0))[0].browserKey) : '';
   }
 
   return {
-    envFor, checkFloor, floorState, repointPin, resolvedProfileDir, sweep, priorKeyFor, startKeyOrder /* r3961 */, liveKeysFromMeta, keyNamed, bindings, childConfigFor,
+    envFor, checkFloor, floorState, repointPin, resolvedProfileDir, sweep, recordsRead: () => records().whole() /* r15710: the fill's end — the boot sweep waits for it */, priorKeyFor, startKeyOrder /* r3961 */, recordOrder, liveKeysFromMeta, keyNamed, bindings, childConfigFor,
     // lane browser-resume (§3.9): is keeping on, and the keys the kept store names (the routes' adopt + the suites)
     keepOn: () => keeping(), keptKeys: () => keptKeySet(),
     // B-f7ab: the late key (src/server/browser-key.js) names WHY `envFor` gave nothing — this switch off, before it asks

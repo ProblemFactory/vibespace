@@ -33,14 +33,21 @@ function livenessReader({ liveSessions = () => [], readUserState = () => ({}), c
   const archivedCids = () => { try { const st = readUserState() || {}; const arr = st.archivedSessions || []; if (arr === archOf && archSet) return archSet; archOf = arr; return (archSet = new Set(arr.map((k) => { const v = String(k); return v.includes(':') ? v.slice(v.indexOf(':') + 1) : v; }))); } catch { return new Set(); } };
   const transcriptOf = (cid) => { try { return !!found(cid); } catch { return true; } };
   const dirReadable = () => { try { for (const d of dirs()) fs.readdirSync(d); return true; } catch { return false; } };
-  let metas = null, metasAt = 0;
-  const metaOf = (cid) => {   // conversation id → this machine's session-meta (a 5 s memo: a sweep asks once per member)
+  let metas = null, metasAt = 0, couldName = () => true;
+  // conversation id → this machine's session-meta (a 5 s memo: a sweep asks once per member), from the records' ONE INDEX (session-records.js,
+  // 主开发 r15710: the door's memory, no call on the folder on the loop). null = its owner is not known: no record names it, or one not read
+  // yet (the fill after a start, a record that does not read) may — a second record of it can say another machine. Never «gone» on that.
+  // r15944: nothing is read, and nothing kept, while the fill is out — the half read then would be judged as the whole once it has ended
+  const metaOf = (cid) => {
     if (!metaDir) return null;
+    const R = require('./session-records.js').recordsOf(metaDir);
+    if (R.filling()) return null;
     if (!metas || now() - metasAt > 5000) {
-      metas = new Map(); metasAt = now();
-      try { for (const f of fs.readdirSync(metaDir)) { if (!f.endsWith('.json')) continue; try { const m = JSON.parse(fs.readFileSync(path.join(metaDir, f), 'utf-8')) || {}; for (const id of [m.claudeSessionId, m.backendSessionId]) if (id) metas.set(String(id), m); } catch { } } } catch { }
+      const r = R.read();
+      metas = new Map(); metasAt = now(); couldName = r.couldName;
+      for (const m of r.rows) for (const id of [m.claudeSessionId, m.backendSessionId]) if (id) metas.set(String(id), m);
     }
-    return metas.get(cid) || null;
+    return couldName(cid) ? null : metas.get(cid) || null;
   };
   const ownerOf = (cid) => {
     try { const idx = convIndex(); const c = idx && idx.lookup(cid); if (c && Object.keys(c.hosts || {}).length) return idx.ownerHost(cid) ? 'remote' : 'unknown'; } catch { return 'unknown'; }

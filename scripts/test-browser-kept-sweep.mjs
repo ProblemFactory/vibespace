@@ -750,9 +750,9 @@ ok(N26cx.left.includes(NOTE), 'RED CONTROL (a late landing left in place): a bro
   ok(u.ok && u.changed && !('profile' in c) && c.headed === false && Array.isArray(c.args) && (fs.statSync(cfg).mode & 0o777) === 0o600 && v.ok && !v.changed && JSON.parse(fs.readFileSync(other, 'utf8')).profile === '/var/empty/vs-work-profile',
     'a start NOT KEPT on rung D: the session\'s own generated config loses only the `profile` naming its kept folder (written whole, 0600, before the start); a config naming any other folder is left alone', { u, v, c });
   const KP = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8'), RB = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8'), CLI = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-browser'), 'utf8');
-  const G1 = "      const g = ks && typeof ks.startGate === 'function' ? await ks.startGate(bk) : { kept: false, code: 'kept_reconcile_unfinished' };", G2 = "    const browser = await start(p.id, { why: resume === 'user' ? 'resumed by the user' : (created ? 'first verb' : 'verb') });";
+  const G1 = "      const g = ks && typeof ks.startGate === 'function' ? await ks.startGate(bk) : { kept: false, code: notKeptMark };", G2 = "    const browser = await start(p.id, { why: resume === 'user' ? 'resumed by the user' : (created ? 'first verb' : 'verb') });";
   const gateFirst = (x) => x.indexOf(G1) > 0 && x.indexOf(G1) < x.indexOf(G2) && x.includes("require('./browser-kept-note.js').unkeepConfig(cfg, keptDirFor(bk))") && x.includes("{ ok: false, why: 'its link is its folder' }");
-  ok(gateFirst(KP) && !gateFirst(anchored(KP, G1, '      const g = { kept: true };', 'r3786 the keeper that starts without the gate')) && RB.includes("...(e.startNote ? { notKept: { text: require('../browser-kept.js').startNoteText(e.startNote) } } : {}),") && CLI.includes('if (r.notKept && typeof r.notKept === \'object\' && r.notKept.text) console.error(`note: ${r.notKept.text} [browser_not_kept]`);'),
+  ok(gateFirst(KP) && !gateFirst(anchored(KP, G1, '      const g = { kept: true };', 'r3786 the keeper that starts without the gate')) && RB.includes("...require('../browser-kept.js').startNoteAnswer(e.startNote), handles:") && CLI.includes('if (r.notKept && typeof r.notKept === \'object\' && r.notKept.text) console.error(`note: ${r.notKept.text} [browser_not_kept]`);'),
     'WIRING: the keeper asks the gate BEFORE the browser starts on its folder (rung D: its config un-kept; rung C, whose link IS the folder: refused by name); the route hands the agent its words, and the tool prints them (RED: the keeper that starts without the gate)', null);
 }
 
@@ -1280,7 +1280,7 @@ console.log('㊴ r4099: PAST ITS BOUND A DOOR HANDS A BROWSER THAT IS NOT KEPT �
     return { inside: inside.ok ? 'handed' : inside.why, handed: !!NEW, recorded: recorded.length, told, card: card && card.kind, ...(await ending(s, NEW, f0, after)) };
   };
   const Lv = await lateRun(BKr);
-  const Lx = await lateRun(MUT.load('src/server/browser-key.js', anchored(BKS, '    const notKeptNow = !!(order && order.done === false);\n', '    const notKeptNow = false;\n', 'r4094 the mint, kept and in the record'), 'kept-sweep-late-mint'));
+  const Lx = await lateRun(MUT.load('src/server/browser-key.js', anchored(BKS, '    const notKeptNow = !!(order && order.done === false), toldNow = !notKeptNow && recs.code ? recs : null;\n', '    const notKeptNow = false, toldNow = null;\n', 'r4094 the mint, kept and in the record'), 'kept-sweep-late-mint'));
   ok(!!Lv.after && Lv.after.verbKey === 'its running browser' && !Lv.after.verbMinted && Lv.after.forkPin === 'its own kept browser', '(i b) r4145 (6): AFTER the reconcile, the conversation still running its not-kept browser: a verb goes by the session\'s own key — its running browser, nothing minted, no second browser on the old folder; a fork asks the conversation\'s prior key and gets its OWN kept browser (whose pin it copies; the not-kept browser\'s ends with it)', Lv.after);
   ok(Lv.inside === 'kept_reconciling' && Lv.handed && Lv.recorded === 0 && Lv.told === 'kept_reconcile_unfinished' && Lv.card === 'not-kept' && Lv.gate === false && Lv.noteNew === false && Lv.bound === 'its OWN old browser' && Lv.oldLeft && Lv.newLeft === false
     && Lx.bound === 'the NEW browser' && !Lx.oldLeft,
@@ -1302,7 +1302,7 @@ console.log('㊴ r4099: PAST ITS BOUND A DOOR HANDS A BROWSER THAT IS NOT KEPT �
   ok(Cv2.order === 'kept_reconcile_unfinished' && Cv2.origin === 'resume-unknown' && Cv2.gate === false && Cv2.noteNew === false && Cv2.bound === 'its OWN old browser' && Cv2.oldLeft && Cv2.newLeft === false && Cx2.bound === 'the NEW browser' && !Cx2.oldLeft,
     '(ii) THE CREATE\'s DOOR past its bound: a resume-unknown key, NOT KEPT and in no record — the reconcile binds the conversation\'s own folder, the sweep keeps it — RED (the key in the record): the old folder ends', { Cv2, Cx2 });
   const WC4 = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
-  const R1 = "spawnKeyNotKept = true; try { require('./server/browser-kept-note.js').markNotKept(bk.key); } catch { } try { liveKeptStore()?.noteStartCode?.(bk.key, keptOrder.code); }", R2 = '            ...(spawnKeyNotKept ? { browserKey: undefined, browserKeyFor: undefined, browserEnv: undefined } : {}),\n          }, { bulk: !!(data.resume && data.bulk === true) });';   // law 9 (B-574d, r6559): the create's record passes its bulk option
+  const R1 = "spawnKeyNotKept = true; try { require('./server/browser-kept-note.js').markNotKept(bk.key, keptOrder.code); } catch { } try { liveKeptStore()?.noteStartCode?.(bk.key, keptOrder.code); }", R2 = '            ...(spawnKeyNotKept ? { browserKey: undefined, browserKeyFor: undefined, browserEnv: undefined } : {}),\n          }, { bulk: !!(data.resume && data.bulk === true) });';   // law 9 (B-574d, r6559): the create's record passes its bulk option
   const createRule = (x) => x.includes(R1) && x.includes(R2) && x.indexOf(R2) > x.indexOf('            browserKey: session._browserKey || undefined,');
   ok(createRule(WC4) && !createRule(anchored(WC4, R2, '          }, { bulk: !!(data.resume && data.bulk === true) });', 'r4094 the create\'s key in its record')), 'WIRING: ws-create, past its bound, tells, marks the key NOT KEPT, and its record drops the key (after the field that writes it) — RED (the key in the record)', null);
   // the SECOND BELT: the bindings' ONE writer (record) binds no key the note module marks not kept — whoever writes a record with it
@@ -1311,6 +1311,7 @@ console.log('㊴ r4099: PAST ITS BOUND A DOOR HANDS A BROWSER THAT IS NOT KEPT �
   ok(Bt.refused && Bt.bound === '' && Btx.bound !== '', 'the bindings\' writer binds no key handed past the bound (a second belt beside the doors) — RED (no belt): a record with that key takes the conversation\'s place', { Bt, Btx });
 }
 
+const KPS5 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
 console.log('㊵ r4145: THE FOLLOW — a running conversation\'s own kept folder is not in the size bound\'s line; «not kept» leaves no row and no tabs; the words where a browser handed past the bound cannot start; the record and the mark with no live store');
 {
   // (1) the size bound: OLD bound to a RUNNING conversation (its browser now another key), OTHER bound to one that is not; both measured 3 GB,
@@ -1347,19 +1348,50 @@ console.log('㊵ r4145: THE FOLLOW — a running conversation\'s own kept folder
   const R2x = await rowRun(MUT.load('src/server/browser-kept.js', anchored(anchored(anchored(KSRC, "    if (KN.isNotKept(bk)) return null;   // r4145 (2): a browser handed past the bound is NOT KEPT — it leaves no row and no tabs\n", '', 'r4099 a row for it'), "    if (KN.isNotKept(bk)) return false;   // r4145 (2): not kept — its tabs' addresses and titles are written nowhere\n", '', 'r4099 its tabs'), "    if (KN.isNotKept(bk)) return null;   // r4145 (2): not kept — no row\n", '', 'r4099 its stop'), 'kept-sweep-not-kept-row'));
   ok(!R2.row && !R2.tabsWritten && R2x.row && R2x.tabsWritten, '(2) a browser handed past the bound leaves NO ROW and NO TABS in the kept list (its start, its tabs, its stop) — RED (today\'s notes): a row with its tabs\' addresses and titles', { R2, R2x });
   // (3) where it cannot start (rung C: its link IS its folder): the keeper's words say it will not start in this run, the card says «Not started»
-  const KPS = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+  const KPS = KPS5;
   const ZH5 = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), JA5 = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
   const W3 = "so it was not started, and it will not start in this run of the conversation: the conversation's next resume gets its own kept browser`); }";
   const refusedRun = (KS) => { const dir = noteWorld({}); const o = startOver(dir, KS); const K = freshKey(); o.S.noteStartCode(K, 'kept_reconcile_unfinished'); if (typeof o.S.startRefused === 'function') o.S.startRefused(K); const b = o.S.brief(K); try { o.S.shutdown(); } catch { } return BF.startNoteWords(BF.browserFactFor({ browserKey: K, variant: BF.MANAGED_RUNGS[0] }, { kept: b, now: Date.now() })); };
-  const w3 = refusedRun(KS0), w3x = refusedRun(MUT.load('src/server/browser-kept.js', anchored(KSRC, "    setStartNote(k, { code: RECONCILE_CODE, at: now(), said: true, unstarted: true }); changed(); return true;\n", '    return false;\n', 'r4099 the refusal unsaid'), 'kept-sweep-unstarted'));
+  const w3 = refusedRun(KS0), w3x = refusedRun(MUT.load('src/server/browser-kept.js', anchored(KSRC, "    setStartNote(k, { code: KN.notKeptCode(k), at: now(), said: true, unstarted: true }); changed(); return true;\n", '    return false;\n', 'r4099 the refusal unsaid'), 'kept-sweep-unstarted'));
   ok(KPS.includes(W3) && KPS.includes('try { ks?.startRefused?.(bk); }') && /^Not started: VibeSpace had not finished reading/.test(w3) && /^Not kept:/.test(w3x) && ZH5.includes('"Not started: VibeSpace had not finished reading') && JA5.includes('"Not started: VibeSpace had not finished reading'),
     '(3) on a rung whose link IS its folder a browser handed past the bound is refused with what is TRUE — it will not start in this run of the conversation, its next resume gets its own (never «ask again») — and the card says «Not started: …» (zh, ja) — RED (no refusal noted): the card says «Not kept: its sign-ins end with it» of a browser that never ran', { w3, w3x });
   // (4) and (5): the create's record drops the not-kept browser's pairs with its key; the mark is made in the note module even with no live store,
   // and the keeper's gate reads that mark when it has no store (ws-create and the keeper need a whole hub: read in their text)
   const WC5 = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
-  const R4 = '...(spawnKeyNotKept ? { browserKey: undefined, browserKeyFor: undefined, browserEnv: undefined } : {}),', R5 = "spawnKeyNotKept = true; try { require('./server/browser-kept-note.js').markNotKept(bk.key); } catch { }", R5k = "const notKeptMark = B.isBrowserKey(bk) && require('./browser-kept-note.js').isNotKept(bk);";
-  ok(WC5.includes(R4) && WC5.includes(R5) && KPS.includes(R5k) && KPS.includes("const g = ks && typeof ks.startGate === 'function' ? await ks.startGate(bk) : { kept: false, code: 'kept_reconcile_unfinished' };"),
+  const R4 = '...(spawnKeyNotKept ? { browserKey: undefined, browserKeyFor: undefined, browserEnv: undefined } : {}),', R5 = "spawnKeyNotKept = true; try { require('./server/browser-kept-note.js').markNotKept(bk.key, keptOrder.code); } catch { }", R5k = "const notKeptMark = B.isBrowserKey(bk) ? require('./browser-kept-note.js').notKeptCode(bk) : null;";
+  ok(WC5.includes(R4) && WC5.includes(R5) && KPS.includes(R5k) && KPS.includes("const g = ks && typeof ks.startGate === 'function' ? await ks.startGate(bk) : { kept: false, code: notKeptMark };"),
     'WIRING (4)(5): the create\'s record drops the not-kept browser\'s environment pairs with its key; the key is marked in the note module even with no live store, and the keeper\'s gate reads that mark when it has no store', null);
+}
+
+// ── B-54e3 (主开发 r15944): WHICH STORE HAD NOT BEEN READ IS SAID, and «not known» of a KEPT browser is told too. The conversations' records
+// are the second store a start waits for (src/server/session-records.js): past their bound the browser is not kept, by their own code; once
+// they are read and one does not read, the new browser is KEPT, as it always was, and told; a fork whose parent's profile was not known is told
+console.log('B-54e3 r15944: the start\'s word names its own cause — the kept browsers or the conversations\' records; a kept browser is told once and stays kept');
+{
+  const card = (o, k, pin = null) => BF.startNoteWords(BF.browserFactFor({ browserKey: k, variant: BF.MANAGED_RUNGS[0] }, { profiles: [{ id: 'p-made-up', label: 'made up' }], pin: pin ? { profileId: 'p-made-up', at: 1, origin: 'chosen' } : null, kept: o.S.brief(k), startWord: o.S.startWord(k), now: Date.now() }));
+  const run = async (KS, code) => {
+    const k = freshKey(), o = startOver(noteWorld({ folders: [[k, null]] }), KS), noted = o.S.noteStartCode(k, code), before = { mark: KNM.notKeptCode(k), card: card(o, k), pinned: card(o, k, true) };
+    const first = await o.S.startGate(k), told = o.S.takeStartNote(k), again = o.S.takeStartNote(k), after = card(o, k); await o.S.startGate(k);
+    const out = { noted, ...before, kept: first.kept, gate: first.code || null, told, again, after, next: card(o, k), note: fs.existsSync(path.join(o.S.dirOf(k), NOTE)) };
+    if (!first.kept) { o.S.startRefused(k); out.refused = card(o, k); }
+    try { o.S.shutdown(); } catch { }
+    return out;
+  };
+  const rec = await run(KS0, 'kept_records_unfinished'), old = await run(KS0, 'kept_reconcile_unfinished');
+  ok(rec.noted && rec.mark === 'kept_records_unfinished' && !rec.kept && rec.gate === 'kept_records_unfinished' && !rec.note && rec.told === rec.gate && rec.again === null && /its conversations' records when it was handed$/.test(rec.card) && /^Not started: .*its conversations' records/.test(rec.refused) && /finished reading its conversations' records when it was handed \(kept_records_unfinished\)/.test(KB.startNoteText(rec.told))
+    && old.gate === 'kept_reconcile_unfinished' && /its kept browsers when it was handed$/.test(old.card) && /^Not started: .*its kept browsers/.test(old.refused), 'handed past the RECORDS\' bound: not kept, and the gate, the agent\'s answer and the card (not kept, not started) name the records; past the kept browsers\' bound they name those, as before', { rec, old });
+  const wrong = await run(MUT.load('src/server/browser-kept.js', anchored(KSRC, 'code = KN.notKeptCode(k); setStartNote', 'code = RECONCILE_CODE; setStartNote', 'r4099 one code for both'), 'kept-sweep-one-code'), 'kept_records_unfinished');
+  ok(wrong.gate === 'kept_reconcile_unfinished', 'RED (one code for both stores): the start says the kept browsers were not read', wrong);
+  const unread = await run(KS0, 'record_unread'), fork = await run(KS0, 'fork_profile_unread');
+  ok([unread, fork].every((x) => x.noted && x.mark === null && x.kept && x.note && x.again === null && x.after === x.card && x.next === '') && /^A new browser: a conversation's record could not be read/.test(unread.card) && /^Its parent's browser profile was not known when it was forked/.test(fork.card) && unread.pinned === unread.card && fork.pinned === '' && /kept as any other$/.test(KB.startNoteText('record_unread')) && /was not known when this conversation was forked \(fork_profile_unread/.test(KB.startNoteText('fork_profile_unread')),
+    'a record that does not READ, a fork whose parent\'s profile was not known: the browser is KEPT (its note written, no mark), told once to the agent and on the card until its next start; the fork\'s words leave when a profile is chosen', { unread, fork });
+  const never = await run(MUT.load('src/server/browser-kept.js', anchored(KSRC, 'if (!told) KN.markNotKept(k, code);', 'KN.markNotKept(k, code);', 'told and not kept'), 'kept-sweep-told-not-kept'), 'record_unread');
+  ok(!never.kept && !never.note, 'RED (the mark set whatever the code): the new browser of a conversation whose record does not read is not kept, at each start', never);
+  const a1 = KB.startNoteAnswer('record_unread'), a2 = KB.startNoteAnswer('kept_records_unfinished'), RT = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8'), CLI = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-browser'), 'utf8');
+  ok(a1.startNote && a1.startNote.code === 'record_unread' && !a1.notKept && a2.notKept && !a2.startNote && !Object.keys(KB.startNoteAnswer(null)).length && RT.includes("...require('../browser-kept.js').startNoteAnswer(e.startNote), handles:") && RT.includes('kept_records_unfinished: 503,') && CLI.includes('console.error(`note: ${r.startNote.text} [${r.startNote.code}]`);')
+    && KPS5.includes('if (!u.ok && KB.isHandedBefore(g.code)) {') && KPS5.includes('startWord = (ks && ks.startWord?.(bk)) || null;'), 'the agent\'s answer carries a kept browser\'s word as its own note, never «[browser_not_kept]»; the route, the tool and the keeper hand it on', { a1, a2 });
+  const D = ['zh', 'ja'].map((l) => fs.readFileSync(path.join(REPO, `src/lib/i18n-${l}.js`), 'utf8')), said = [rec.card, rec.refused, unread.card, fork.card];
+  ok(said.every((w) => w && D.every((d) => d.includes(JSON.stringify(w) + ':'))) && fs.readFileSync(path.join(REPO, 'src/lib/browser-trace-view.js'), 'utf8').includes(`k.notKept === 'kept_records_unfinished' ? t(${JSON.stringify(rec.card)})`), 'each of the four lines has its zh and ja words, and the panel\'s chip says the records\' one', said);
 }
 
 // ── B-574d «browser-stores» commit 1 (lane nl-migrations, 主开发 r5101): THE BINDINGS ARE MEMORY-AUTHORITATIVE — one document a file

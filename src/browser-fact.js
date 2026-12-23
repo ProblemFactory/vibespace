@@ -154,7 +154,11 @@ function browserFactFor(session, view) {
   // r3786 / r4099 (holds 5 and 3): what the START of its own browser is told by — NOT KEPT, by hold 5's words: its folder's note could not be
   // written, or it was handed past the kept reconcile's bound (kept_reconcile_unfinished) — the card and the live view say it (startNoteWords)
   // r4145 (3): a browser handed past the bound that could not start here at all (its link IS its folder) says THAT, not «its sign-ins end with it»
-  const startNote = managed && kv && kv.notKept ? (kv.notKept === 'kept_reconcile_unfinished' ? (kv.unstarted === true ? 'not-started-reconcile' : 'not-kept-reconcile') : 'not-kept') : null;
+  // r15944: the store that had not been read is named (the kept browsers, the conversations' records); and what a KEPT browser's first start
+  // is told (`startWord`): a new one because a record does not read · a fork whose parent's profile was not known (until one is chosen)
+  const before = { kept_reconcile_unfinished: 'reconcile', kept_records_unfinished: 'records' }[kv && kv.notKept] || null, word = managed ? v.startWord : null;
+  const startNote = managed && kv && kv.notKept ? (before ? (kv.unstarted === true ? 'not-started-' : 'not-kept-') + before : 'not-kept')
+    : word === 'record_unread' ? 'new-record-unread' : word === 'fork_profile_unread' && !pinned ? 'fork-profile-unread' : null;
   const own = managed ? { label: pinned && PIN_RUNGS.includes(variant) && !atts.some((a) => str(a.profileId) === pinned.id) ? pinned.label : null, state: stateOf(v.own).state, ...(kept ? { kept } : {}), ...(startNote ? { startNote } : {}) } : null;
   const fact = { v: 1, key: bk, pinned, pinGone, pinCleared, using, own, lastUsed, differs, input, live: !!liveRef, liveRef: liveRef || null };
   // lane browser-stuck (2026-09-28): the page is held by a dialog / not responding — the dialog watch's fact, carried as
@@ -290,13 +294,18 @@ function keptLineWords(fact, tIn) {
 }
 
 /** r3786 (hold 5): the words where the person looks at the conversation's own browser (its live view, its newest chat card) when its
- *  start was NOT KEPT — its note unwritten, or handed past the kept reconcile's bound (r4099: hold 5's words both) ('' otherwise) */
+ *  start was NOT KEPT — its note unwritten, or handed past the kept reconcile's bound (r4099: hold 5's words both) — and (r15944) when a
+ *  kept one's first start is told something ('' otherwise) */
 function startNoteWords(fact, tIn) {
   const t = typeof tIn === 'function' ? (s, p) => tIn(s, p) : fill;
   const n = fact && fact.own && fact.own.startNote;
   if (n === 'not-kept') return t('Not kept: its sign-ins end with it — the note that keeps them could not be written in its folder');
   if (n === 'not-kept-reconcile') return t('Not kept: its sign-ins end with it — VibeSpace had not finished reading its kept browsers when it was handed');
   if (n === 'not-started-reconcile') return t("Not started: VibeSpace had not finished reading its kept browsers, and here this browser cannot run without its kept folder — the conversation's next resume gets its own browser");
+  if (n === 'not-kept-records') return t("Not kept: its sign-ins end with it — VibeSpace had not finished reading its conversations' records when it was handed");
+  if (n === 'not-started-records') return t("Not started: VibeSpace had not finished reading its conversations' records, and here this browser cannot run without its kept folder — the conversation's next resume gets its own browser");
+  if (n === 'new-record-unread') return t("A new browser: a conversation's record could not be read, so the browser this conversation had before, if it had one, was not found");
+  if (n === 'fork-profile-unread') return t("Its parent's browser profile was not known when it was forked — choose it with «Agent browser profile…» if it should use it");
   return '';
 }
 /** 主开发 r15311 (2): A START WHOSE TIME RAN OUT, in the page's language: the hub's very words inside its refusal are the keys

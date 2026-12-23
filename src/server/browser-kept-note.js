@@ -210,9 +210,11 @@ const conversationDecided = (key) => decided.get(String(key || '')) || '';
 // record is bound by nothing after a restart either
 // ONE BOUND, ONE RULE (r4145): this list and the kept store's start notes are each bounded at NOT_KEPT_MAX, the oldest first out
 const NOT_KEPT_MAX = 4096;
-const notKept = new Set();
-function markNotKept(key) { const k = String(key || ''); if (!KEY_RE.test(k)) return false; notKept.delete(k); notKept.add(k); if (notKept.size > NOT_KEPT_MAX) notKept.delete(notKept.values().next().value); return true; }
+// (r15944: with WHY, the code of the store that had not been read — said by the gate, the card and the agent's answer alike)
+const notKept = new Map();
+function markNotKept(key, code = 'kept_reconcile_unfinished') { const k = String(key || ''); if (!KEY_RE.test(k)) return false; notKept.delete(k); notKept.set(k, code); if (notKept.size > NOT_KEPT_MAX) notKept.delete(notKept.keys().next().value); return true; }
 const isNotKept = (key) => notKept.has(String(key || ''));
+const notKeptCode = (key) => notKept.get(String(key || '')) || null;
 
 // ── r3786 (hold 8): THE FOLDERS OF TODAY HAVE NO NOTE ──
 /**
@@ -297,4 +299,4 @@ async function unkeepConfig(configPath, keptDir, { fsp = fs.promises } = {}) {
   } catch (e) { return { ok: false, why: String((e && e.code) || (e && e.message) || 'failed') }; }
 }
 
-module.exports = { NOTE_NAME, NOTE_WRITE_MS, LIST_TIMEOUT_MS, NOT_KEPT_MAX, ensureNote, join, conversationDecided, markNotKept, isNotKept, noteExisting, listFolders, unkeepConfig };
+module.exports = { NOTE_NAME, NOTE_WRITE_MS, LIST_TIMEOUT_MS, NOT_KEPT_MAX, ensureNote, join, conversationDecided, markNotKept, isNotKept, notKeptCode, noteExisting, listFolders, unkeepConfig };

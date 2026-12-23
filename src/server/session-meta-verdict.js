@@ -22,6 +22,8 @@ const factsOf = (sock) => unread.get(sock) || null;
  *  own read: no second read) so a sweep can ask whether they name an id */
 const anyUnreadable = () => { for (const f of unread.values()) if (!f.torn) return true; return false; };
 const namedByTorn = (id) => { const s = String(id || ''); if (!s) return false; for (const f of unread.values()) if (f.torn && typeof f.text === 'string' && f.text.includes(s)) return true; return false; };
+/** r15944: the torn records' bytes as they stand NOW (the texts themselves, never copied) — for who keeps rows read beside them */
+const tornTexts = () => [...unread.values()].filter((f) => f.torn && typeof f.text === 'string').map((f) => f.text);
 /** the sweeps' ONE question (r3137 (2), r3141): keep `id`? — yes while any record could not be read at all (it may name anything),
  *  or when a kept torn record's bytes name it */
 // r3199: the ids of records that read again THIS run — a conversation left un-adopted at its start (its record unread then) keeps its
@@ -40,4 +42,4 @@ function rows() {
   }
   return Object.freeze(out);
 }
-module.exports = { UNREAD, unreadMeta, isUnread, mark, clear, isMarked, factsOf, anyUnreadable, namedByTorn, keeps, liftedId, rows };
+module.exports = { UNREAD, unreadMeta, isUnread, mark, clear, isMarked, factsOf, anyUnreadable, namedByTorn, tornTexts, keeps, liftedId, rows };

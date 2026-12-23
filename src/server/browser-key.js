@@ -163,6 +163,8 @@ const noteBeside = (conversationId, key) => { BESIDE.set(conversationId, key); }
 /** r3961 (hold 3 (b)): the late door's refusal while the kept folders' reconcile runs inside its bound (hub-side words: the device
  *  bundle's src/browser-profiles.js is not touched) */
 const KEPT_RECONCILING = Object.freeze({ ok: false, code: 'no_browser_key', why: 'kept_reconciling', error: 'VibeSpace is still reading its kept browsers (their folders\' notes) after its start — a browser handed now could be a new one over this conversation\'s own kept browser', remedy: 'ask again in a moment — it waits at most about 20 seconds' });
+/** 主开发 r15710: the same refusal while the conversations' records are read after the start (src/server/session-records.js: its own bound) */
+const RECORDS_READING = Object.freeze({ ok: false, code: 'no_browser_key', why: 'records_reading', error: 'VibeSpace is still reading its conversations\' records — a browser handed now could be a new one beside this conversation\'s own browser', remedy: 'ask again in a moment — it waits at most a few seconds' });
 function create({ browserEnv = () => null, keeper = () => null, activeSessions = new Map(), integrationEnabled = () => true,
   readMeta = () => null, persistMeta = null, onLiveFactsChanged = null, log = console } = {}) {
   const be = () => { try { return browserEnv() || null; } catch { return null; } };
@@ -224,8 +226,14 @@ function create({ browserEnv = () => null, keeper = () => null, activeSessions =
     // inside its bound the first browser command is refused by name, «ask again in a moment» (the re-ask is the same wait: the session is
     // the holder); past it the door goes on, and a key it MINTS is told by name (the kept store's start word)
     const ks0 = (() => { const kk = kp(); try { return kk && typeof kk.keptStore === 'function' ? kk.keptStore() : null; } catch { return null; } })();
-    const order = !v.reuse && ks0 && typeof ks0.startOrder === 'function' ? ks0.startOrder(session) : { done: true };
+    let order = !v.reuse && ks0 && typeof ks0.startOrder === 'function' ? ks0.startOrder(session) : { done: true };
     if (order && order.done === false && order.waiting) return refused(session, f.id, KEPT_RECONCILING);
+    // 主开发 r15710: …and the same for the conversations' RECORDS (the second place that names a conversation's key): while a record not read yet
+    // may be this conversation's, «none found» is «not known» — refused while a look is out in its bound, past it handed NOT KEPT as above.
+    // r15944 / r15980: once one was refused at a second look too, the key is KEPT as it always was, and told (record_unread)
+    const recs = (!v.reuse && typeof e.recordOrder === 'function' && e.recordOrder(v.conversationId, { late: true })) || { done: true };
+    if (recs.done === false && recs.waiting) return refused(session, f.id, RECORDS_READING);
+    if (recs.done === false && !(order && order.done === false)) order = recs;
     // the spawn's own ladder: a conversation's key is kept (the resume rung), else minted
     const bk = B.browserKeyFor({ prior: v.reuse, resume: true, fork: false, mint: mintKey });
     // the spawn's pin ladder: the conversation's own pin (a kept key) > the Task Group default > the instance default
@@ -287,7 +295,7 @@ function create({ browserEnv = () => null, keeper = () => null, activeSessions =
     let persisted = false;
     // r4099: a key handed PAST the kept reconcile's bound is NOT KEPT — written into no session record (so nothing binds it: the conversation's
     // place stays empty for its own folder's note), told by name below (hold 5's words)
-    const notKeptNow = !!(order && order.done === false);
+    const notKeptNow = !!(order && order.done === false), toldNow = !notKeptNow && recs.code ? recs : null;
     if (!notKeptNow && f.meta && f.meta.webuiSessionId && typeof persistMeta === 'function') {
       try { persistMeta(session, patch); persisted = true; } catch (err) { try { log.warn?.(`[browser] ${f.id}: the late browser key was not persisted — ${err && err.message}`); } catch { } }
     }
@@ -296,10 +304,12 @@ function create({ browserEnv = () => null, keeper = () => null, activeSessions =
     const origin = bk.origin === 'conversation' ? 'conversation' : 'new';
     try {
       log.log?.(`[browser] ${f.id}: had no browser key (it started before per-session browsers, or while they were off) — ${origin === 'conversation' ? `gave it its conversation's key ${bk.key} back` : `minted ${bk.key}`} for conversation ${v.conversationId.slice(0, 8)} on its first browser use (rung ${env.variant}${late.profileId ? `; pin ${late.profileId} ${late.origin}, ${late.source === 'witness' ? 'the pick its spawn witnessed at the start' : late.source === 'conversation' ? 'its conversation\'s own' : 'the default the user has now — a landing'}` : late.source === 'witness' ? '; no default was in force at its start' : ''})`
-        + (persisted ? (bound === bk.key ? '' : ` — the binding was NOT recorded (the store holds ${bound || 'nothing'} for it; the next resume decides from there)`) : notKeptNow ? ' — NOT KEPT (handed past the kept reconcile\'s bound): written into no record, it takes no binding' : ' — no session record to persist it to: this process keeps it, a later resume mints its own'));
+        + (persisted ? (bound === bk.key ? '' : ` — the binding was NOT recorded (the store holds ${bound || 'nothing'} for it; the next resume decides from there)`) : notKeptNow ? ` — NOT KEPT (handed before ${order.what || 'the kept browsers\' notes'} were read to their end): written into no record, it takes no binding` : ' — no session record to persist it to: this process keeps it, a later resume mints its own'));
     } catch { /* never throws */ }
     try { global.__vsMetric?.('browser-key-late', 1); } catch { }
-    if (notKeptNow && ks0 && typeof ks0.noteStartCode === 'function') { try { ks0.noteStartCode(bk.key, order.code); log.warn?.(`[browser] ${f.id}: ${order.code} — the kept browsers' notes were not read to their end within their bound when this conversation got its browser key; ${bk.key} is a new one, NOT KEPT (no binding, no note: its own kept browser, if it has one, stays its own)`); } catch { /* the store says its own */ } }   // r3961 / r4099 (hold 3 (b)): not kept, told by name
+    if (notKeptNow) { try { require('./browser-kept-note.js').markNotKept(bk.key, order.code); } catch { /* the store's own mark below */ } }   // marked in the note module even with no live store (ws-create's rule)
+    if (notKeptNow && ks0 && typeof ks0.noteStartCode === 'function') { try { ks0.noteStartCode(bk.key, order.code); log.warn?.(`[browser] ${f.id}: ${order.code} — ${order.what || 'the kept browsers\' notes'} were not read to their end within their bound when this conversation got its browser key; ${bk.key} is a new one, NOT KEPT (no binding, no note: its own kept browser, if it has one, stays its own)`); } catch { /* the store says its own */ } }   // r3961 / r4099 (hold 3 (b)): not kept, told by name
+    if (toldNow) { try { log.warn?.(`[browser] ${f.id}: ${toldNow.code} — ${toldNow.what}: a browser this conversation had before, if it had one, was not found; ${bk.key} is a new one, kept as any other`); ks0?.noteStartCode?.(bk.key, toldNow.code); } catch { /* the store says its own */ } }   // r15944
     try { onLiveFactsChanged?.(); } catch { /* optional */ }
     return { ok: true, key: bk.key, minted: true, origin, variant: env.variant, conversationId: v.conversationId };
   }
