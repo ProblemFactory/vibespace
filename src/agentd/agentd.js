@@ -2095,9 +2095,16 @@ function folderRefusal(req, secret) {
   if (secret === null) return 0;   // an older hub gave none: served as before, behind the Host rule
   return require('../pairing-token.js').sameToken((/^Bearer ([A-Za-z0-9_-]{1,200})$/i.exec(String(req.headers.authorization || '')) || [])[1] || '', secret) ? 0 : 401;
 }
+const NO_READ = { ENOENT: 404, ENOTDIR: 404, ELOOP: 404, EACCES: 403, EPERM: 403 };   // a file that was there when it was looked at, and does not open
+const JUDGED = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);   // a judged path is free of links: it is opened as one
+const REAL = process.platform === 'win32' ? 'utf8' : 'buffer';   // a real path is taken in bytes, for a name need not be UTF-8; in words on Windows, whose long paths are opened by words alone
+const under = (dir, name) => (typeof dir === 'string' ? path.join(dir, name) : Buffer.concat([dir, Buffer.from(path.sep + name)]));
+const standsIn = (at, dir) => { const b = Buffer.from(at), d = Buffer.from(dir), sep = Buffer.from(path.sep), pfx = d.subarray(-1).equals(sep) ? d : Buffer.concat([d, sep]); return b.equals(d) || b.subarray(0, pfx.length).equals(pfx); };
+const named = (fd) => fs.readlinkSync(`/proc/self/fd/${fd}`, 'buffer');   // an open file's own path, where the system says it
+const caseless = (p) => String(p).toLowerCase().normalize('NFC');
 const _xmlEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 function _davHref(rel, isDir) {
-  const parts = rel.split('/').filter(Boolean).map(encodeURIComponent);
+  const parts = rel.split(path.sep).filter(Boolean).map(encodeURIComponent);
   let h = '/' + parts.join('/');
   if (isDir && !h.endsWith('/')) h += '/';
   return h || '/';
@@ -2115,9 +2122,16 @@ function serveFolder(mux, msg) {
   // strip a trailing slash — the confinement below uses `root + path.sep`, so a
   // root ending in '/' becomes a DOUBLE-slash prefix that no real subpath
   // matches → every file 403s (real userW Mac→VibeSpace pull bug)
-  const root = (String(msg.path || '').replace(/\/+$/, '')) || '/';
-  try { if (!path.isAbsolute(root) || !fs.statSync(root).isDirectory()) throw new Error('not a directory'); }
-  catch (e) { mux.control({ op: 'serve-folder-result', id: msg.id, error: e.message }); return; }
+  const asked = (String(msg.path || '').replace(/\/+$/, '')) || '/';
+  const failed = (e) => mux.control({ op: 'serve-folder-result', id: msg.id, error: `${(e && e.code) || 'ENOTDIR'}: ${asked}` });   // the code, and the path as it was asked: never where that leads
+  // 主开发 r15990 C: THE FOLDER ITSELF, the links on its own way followed ONCE, now. Every file below is held against it by its real path; held against the
+  // path as it was asked, a share behind a link (a linked home, a Mac's /tmp) refused everything it was asked for. A real path is the SYSTEM's own
+  // reply, here and below
+  let root; try {
+    const real = path.isAbsolute(asked) ? fs.realpathSync.native(asked, REAL) : ''; root = String(real);
+    if (!Buffer.from(root).equals(Buffer.from(real))) { failed({ code: 'EILSEQ' }); return; }   // its name is no UTF-8: what is left of it in words may be another folder's
+    if (!root || !fs.statSync(root).isDirectory()) { failed(null); return; }
+  } catch (e) { failed(e); return; }
   const secret = msg.secret === undefined || msg.secret === null ? null : msg.secret;
   if (secret !== null && !(typeof secret === 'string' && FOLDER_SECRET_RE.test(secret))) { mux.control({ op: 'serve-folder-result', id: msg.id, error: 'its secret is not one' }); return; }   // never served open instead
   const http = require('http');
@@ -2127,32 +2141,40 @@ function serveFolder(mux, msg) {
     let rel = '/';
     try { rel = decodeURIComponent(req.url.split('?')[0]).replace(/\/+$/, ''); } catch { }
     const abs = path.join(root, rel || '/');
-    // confine within root (+ symlink-escape guard via nearest existing
-    // ancestor). root='/' needs its own prefix — '/'+sep is '//' which no
+    // confine within root. root='/' needs its own prefix — '/'+sep is '//' which no
     // real subpath starts with (every file of a '/' share 403'd)
-    const rootPfx = root === path.sep ? path.sep : root + path.sep;
+    const rootPfx = root.endsWith(path.sep) ? root : root + path.sep;
     if (abs !== root && !abs.startsWith(rootPfx)) { res.writeHead(403); res.end(); return; }
-    const contained = (p) => { let pr = p; for (;;) { try { const r = fs.realpathSync(pr); return r === root || r.startsWith(rootPfx); } catch { const up = path.dirname(pr); if (up === pr) return false; pr = up; } } };
-    if (!contained(abs)) { res.writeHead(403); res.end(); return; }
+    // → { at: its real path, st: what stands there } for what stands in the share, else null: 404 for all of that, wherever it leads and whether something
+    // stands there or not. The real path is the system's own answer, and that answer is what is looked at, listed and opened: never the path as it was asked
+    const inside = (p) => { try { const at = fs.realpathSync.native(p, REAL), st = standsIn(at, root) && fs.lstatSync(at); return st && !st.isSymbolicLink() ? { at, st } : null; } catch { return null; } };
+    const found = inside(abs);
     const relFromRoot = path.relative(root, abs);
     if (req.method === 'OPTIONS') {
       res.writeHead(200, { DAV: '1', Allow: 'OPTIONS, PROPFIND, HEAD, GET', 'MS-Author-Via': 'DAV', 'Content-Length': 0 });
       res.end(); return;
     }
+    if (!found && ['PROPFIND', 'GET', 'HEAD'].includes(req.method)) { res.writeHead(404); res.end(); return; }
     if (req.method === 'PROPFIND') {
-      let st; try { st = fs.statSync(abs); } catch { res.writeHead(404); res.end(); return; }
+      const { at: file, st } = found;
       const depth = req.headers.depth === '0' ? 0 : 1;
-      const out = [_davEntry(_davHref(relFromRoot, st.isDirectory()), path.basename(abs) || '/', st)];
+      const out = [_davEntry(_davHref(relFromRoot, st.isDirectory()), path.basename(relFromRoot ? abs : asked) || '/', st)];
       if (depth === 1 && st.isDirectory()) {
-        let names = []; try { names = fs.readdirSync(abs); } catch { }
-        for (const name of names) { try { const cst = fs.statSync(path.join(abs, name)); out.push(_davEntry(_davHref(path.join(relFromRoot, name), cst.isDirectory()), name, cst)); } catch { } }
+        let names = []; try { names = fs.readdirSync(file); } catch { }   // names alone: asked for with their kinds, one entry that cannot be looked at takes the whole list with it on a file system that keeps no kinds
+        for (const name of names) {
+          try {
+            const one = under(file, name); let cst = fs.lstatSync(one);
+            if (cst.isSymbolicLink()) { const to = inside(one); if (!to) continue; cst = to.st; }   // a link that leads out of the share is not there when it is asked for: its target's kind, size and date are not told here either
+            out.push(_davEntry(_davHref(path.join(relFromRoot, name), cst.isDirectory()), name, cst));
+          } catch { }
+        }
       }
       const body = `<?xml version="1.0" encoding="utf-8"?>\n<D:multistatus xmlns:D="DAV:">${out.join('')}</D:multistatus>`;
       res.writeHead(207, { 'Content-Type': 'application/xml; charset=utf-8', 'Content-Length': Buffer.byteLength(body) });
       res.end(body); return;
     }
     if (req.method === 'GET' || req.method === 'HEAD') {
-      let st; try { st = fs.statSync(abs); } catch { res.writeHead(404); res.end(); return; }
+      const { at: file, st } = found;
       if (st.isDirectory()) { res.writeHead(403); res.end(); return; } // clients list via PROPFIND
       const size = st.size;
       let start = 0, end = size - 1, code = 200;
@@ -2165,24 +2187,35 @@ function serveFolder(mux, msg) {
       }
       const h = { 'Content-Type': 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, 'Last-Modified': new Date(st.mtimeMs).toUTCString() };
       if (code === 206) h['Content-Range'] = `bytes ${start}-${end}/${size}`;
-      res.writeHead(code, h);
-      if (req.method === 'HEAD' || size === 0) { res.end(); return; }   // an EMPTY file has no byte to read: a reader asked for bytes 0 to -1 throws, and a throw here ended this agent
-      let rs; try { rs = fs.createReadStream(abs, { start, end }); } catch { res.destroy(); return; }   // …and so would any other end it refuses (a stated size past what a number holds exactly): the asker's connection ends, never this agent
-      rs.on('error', () => { try { res.destroy(); } catch { } });
+      if (req.method === 'HEAD' || size === 0) { res.writeHead(code, h); res.end(); return; }   // an EMPTY file has no byte to read: a reader asked for bytes 0 to -1 throws, and a throw here ended this agent
+      const refuse = (status) => { res.writeHead(status, { 'Content-Length': 0 }); res.end(); };
+      // the open file's own path is held against the folder once more. A disk that ignores case says a name as it was looked up first: the folder's own path is
+      // asked for the same way then, and counts where it is the served one but for its case
+      const stillIn = (fd) => {
+        let at; try { at = named(fd); } catch { return true; }
+        if (standsIn(at, root)) return true;
+        try { const dir = fs.openSync(root, JUDGED); try { const own = named(dir); return caseless(own) === caseless(root) && standsIn(at, own); } finally { fs.closeSync(dir); } } catch { return false; }
+      };
+      const cut = () => { (res.socket || req.socket).destroy(); };   // a reply that still waits its turn on the connection holds no socket yet, and `res.destroy()` would end nothing: what waited before it ends with it
+      let rs; try { rs = fs.createReadStream(file, { flags: JUDGED, start, end }); } catch { cut(); return; }   // …and so would any other end it refuses (a stated size past what a number holds exactly): the asker's connection ends, never this agent
+      // 主开发 r15990 D: its head goes out once the file is OPEN, so one that cannot be opened is answered by a status, not by a connection that ends without a
+      // word. And a file that is shorter by now than its head said: that connection ends, else the asker waits on it for the rest, or takes the next reply for it
+      rs.on('error', (e) => { if (res.headersSent) { cut(); return; } refuse(NO_READ[e && e.code] || 500); });
+      rs.once('end', () => { if (rs.bytesRead !== end - start + 1) cut(); });
       // 主开发 r15957: the one who asked left before the end — the file is closed with the reply (`pipe` only pauses its source: each request a
       // mount ended in the middle left one open until this agent ended). The socket is heard too: Node 22 says nothing to a reply that still waits its turn on it
       const left = () => rs.destroy();
       res.once('close', left); req.socket.once('close', left); rs.once('close', () => req.socket.removeListener('close', left));
-      rs.pipe(res); return;
+      rs.once('open', (fd) => { if (!stillIn(fd)) { rs.destroy(); refuse(404); return; } res.writeHead(code, h); rs.pipe(res); }); return;
     }
     res.writeHead(405, { Allow: 'OPTIONS, PROPFIND, HEAD, GET' }); res.end();
   });
-  srv.on('error', (e) => { try { mux.control({ op: 'serve-folder-result', id: msg.id, error: e.message }); } catch { } });
+  srv.on('error', (e) => { try { failed(e); } catch { } });
   srv.listen(0, '127.0.0.1', () => {
     const port = srv.address().port;
     folderServers.set(port, { server: srv, root, links: new Set([mux]), aloneAt: null });
-    log(`serve-folder (webdav) ${root} on 127.0.0.1:${port}${secret === null ? ' (the hub gave it no secret)' : ''}`);
-    mux.control({ op: 'serve-folder-result', id: msg.id, port, root });
+    log(`serve-folder (webdav) ${asked} on 127.0.0.1:${port}${secret === null ? ' (the hub gave it no secret)' : ''}`);
+    mux.control({ op: 'serve-folder-result', id: msg.id, port, root: asked });
   });
 }
 

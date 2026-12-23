@@ -649,7 +649,7 @@ console.log('⑧ L7 — THE CENSUS OF EVERY REPLY END ON THE SIBLING ROADS: each
     { reads: true, file: 'src/webdav.js', needle: 'return stream.pipe(res);', road: 'a WebDAV read (held by the one reader, its range alone)', cut: 'fileReader: before the head a 404 (gone) or 500 with the body\'s headers withdrawn, destroyed after; a file shorter by now than its stat said: destroyed (the length it promised is not there)', proof: 'const stream = fileReader(target, res, { start, end });' },
     { file: 'src/routes/browser-trace.js', needle: 'res.sendFile(path.resolve(fp));', road: 'a trace\'s frame (send)', cut: 'the library, as above', proof: 'res.sendFile(path.resolve(fp));' },
     { file: 'src/server/frame-host.js', needle: 'res.sendFile(path.relative(f.dir, real)', road: 'a frame host\'s file (send)', cut: 'the library, as above', proof: 'res.sendFile(path.relative(f.dir, real)' },
-    { reads: true, file: 'src/agentd/agentd.js', needle: 'rs.pipe(res); return;', road: 'the AGENT\'s own file server (its end with the reply: 主开发 r15957)', cut: 'a read error destroys', proof: "rs.on('error', () => { try { res.destroy(); } catch { } });" },
+    { reads: true, file: 'src/agentd/agentd.js', needle: 'rs.pipe(res); }); return;', road: 'the AGENT\'s own file server (its end with the reply: 主开发 r15957)', cut: 'its head goes out once the file is open: before it a status with no byte (主开发 r15990 D), after it a read error destroys, and a file shorter than its head said too', proof: "rs.on('error', (e) => { if (res.headersSent) { cut(); return; }" },
     { file: 'src/interface/relay.js', needle: 'a.pipe(res, { end: false });', road: 'NOT a file: an answer relayed from another server', cut: 'out of this census by its kind', proof: 'a.pipe(res, { end: false });' },
     { file: 'src/server/egress-proxy.js', needle: 'ur.pipe(res);', road: 'NOT a file: an upstream answer (the egress proxy)', cut: 'out of this census by its kind', proof: 'ur.pipe(res);' },
     { file: 'src/server/path-mounts.js', needle: 'ur.pipe(res);', road: 'NOT a file: an upstream answer (a path mount)', cut: 'out of this census by its kind', proof: 'ur.pipe(res);' },
@@ -682,10 +682,10 @@ console.log('⑧ L7 — THE CENSUS OF EVERY REPLY END ON THE SIBLING ROADS: each
   // THE ONE WHO ASKED LEFT (主开发 r15957): `pipe` only pauses its source, so a file read into a reply is closed with that reply — by the
   // train's reader, or by its rule beside a reader of the site's own (src/server/file-reply.js fileReader / endsWithReply, on the very
   // name the site pipes), or in the agent's own bundle by its own lines. A row that reads a file here says so (`reads`), and a site with a
-  // file's reader made on its line or within the eight above it, whose row does not, is named. LIMITS: src/ alone is walked, and a `.pipe(res` alone is seen — a pipeline, a
+  // file's reader made on its line or within the nine above it, whose row does not, is named. LIMITS: src/ alone is walked, and a `.pipe(res` alone is seen — a pipeline, a
   // reader's `data` written by hand or a reply under another name is not
   const codeOf = (l) => (/^\s*(\/\/|\*|\/\*)/.test(l) ? '' : l.replace(/\s\/\/\s.*$/, ''));
-  const above = (text, line) => text.split('\n').slice(Math.max(0, line - 9), line).map(codeOf).join('\n');
+  const above = (text, line) => text.split('\n').slice(Math.max(0, line - 10), line).map(codeOf).join('\n');
   const rowOf = (s) => ENDS.find((e) => e.file === s.file && s.text.includes(e.needle));
   const heard = (s, text) => {
     const near = above(text, s.line), name = (/(\w+)\.pipe\(/.exec(s.text) || [])[1];

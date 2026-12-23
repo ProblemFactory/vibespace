@@ -76,7 +76,7 @@ const muts = {
   folderWas: (() => {   // ④: the folder server as 2.369.454 had it — the reply's end not heard, an empty file read like any other, a throw at the reader's making not caught (all three edits, or none)
     const a = bsrc.replace(/\n\s*const left = \(\) => rs\.destroy\(\);\s*res\.once\("close", left\);\s*req\.socket\.once\("close", left\);\s*rs\.once\("close", \(\) => req\.socket\.removeListener\("close", left\)\);/, '');
     const b = a.replace(EMPTY_LINE, 'req.method === "HEAD"');
-    const c = b.replace(/let rs;\s*try \{\s*rs = ([\w$]+)\.createReadStream\(abs, \{ start, end \}\);\s*\} catch \{\s*res\.destroy\(\);\s*return;\s*\}/, 'const rs = $1.createReadStream(abs, { start, end });');
+    const c = b.replace(/let rs;\s*try \{\s*rs = ([\w$]+)\.createReadStream\((file\d*), \{ flags: \w+, start, end \}\);\s*\} catch \{\s*cut\d*\(\);\s*return;\s*\}/, 'const rs = $1.createReadStream($2, { start, end });');
     return a !== bsrc && b !== a && c !== b ? c : bsrc;
   })(),
   folderPart: (() => {   // ④: the empty file's own line cut (its reader's making throws, as any end it refuses would), and the line that takes the socket's listener off (both, or none)

@@ -266,10 +266,10 @@ try {
     ok(right.status === 207 && right.body.includes('hello.txt'), 'the mount program\'s own request passes (the folder is listed)', right.status);
     const st = await DMOUNT.bridgeStat({ bridgePort: m1.h.bridgePort, rel: 'hello.txt', secret: s1 }), st0 = await DMOUNT.bridgeStat({ bridgePort: m1.h.bridgePort, rel: 'hello.txt' });
     ok(!!st && st.size === CONTENT.length && st0 === null, 'the hub\'s own stat of a held file passes with it; without it nothing is known of the file (never «not a file»)', { st, st0 });
-    const statOf = (mod, rel) => mod.bridgeStat({ bridgePort: m1.h.bridgePort, rel, secret: s1 }), ONLY = 'if (res.statusCode === 401) return resolve(null);', out = await statOf(DMOUNT, 'leads-out.txt'), none1 = await statOf(DMOUNT, 'not-there.txt');
-    ok(out === false && none1 === false, 'a path that leads out of the folder now is «not a file» to it, as one that is not there: the agent\'s 403 to the right caller is about the path', { out, none1 });
+    const statOf = (mod, rel) => mod.bridgeStat({ bridgePort: m1.h.bridgePort, rel, secret: s1 }), ONLY = 'if (res.statusCode === 401) return resolve(null);', UP = '../beside.txt', out = await statOf(DMOUNT, 'leads-out.txt'), none1 = await statOf(DMOUNT, 'not-there.txt'), up = await statOf(DMOUNT, UP);
+    ok(out === false && none1 === false && up === false, 'a path that leads out of the folder now is «not a file» to it, as one that is not there, and as one that climbs out by its words: the agent\'s 403 to the right caller is about the path', { out, none1, up });
     if (DM_SRC.split(ONLY).length !== 2) ok(false, 'ANCHOR: the one place that reads a refusal of the caller', DM_SRC.split(ONLY).length - 1);
-    else { const r = await statOf(MUT.load(DM_REL, DM_SRC.replace(ONLY, 'if (res.statusCode === 401 || res.statusCode === 403) return resolve(null);'), 'any-refusal'), 'leads-out.txt'); ok(r === null, 'RED: a module that reads every refusal so knows nothing of that path', r); }
+    else { const r = await statOf(MUT.load(DM_REL, DM_SRC.replace(ONLY, 'if (res.statusCode === 401 || res.statusCode === 403) return resolve(null);'), 'any-refusal'), UP); ok(r === null, 'RED: a module that reads every refusal so knows nothing of that path', r); }
     // four scenes that need nothing of each other, beside each other: each waits for mounts of its own
     const refresher = async () => {
       // the refresher of held files: a program holds hello.txt under the mount point (a list of processes of this suite's own making, never the machine's)
