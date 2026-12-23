@@ -1813,16 +1813,27 @@ console.log('⑤ negative controls (patched scratch copies)');
   R2.deliver.stashFor(R2.CID, { source: 'agent', kind: 'peer', fromName: 'Ada', text: 'hi' });
   const r2 = await R2.view.handOver('w1');
   ok(!r2.ok && R2.view.summaryFor(R2.s) === null, 'CONTROL take-before-deliver: the refusal LOSES the notice (② "exactly as they were" can go red)');
-  // the in-flight guard removed: two clicks bill twice
+  // the in-flight guard removed ALONE: the second click finds the words in the first one's hands and leaves them (r15703), so nothing goes out
+  // twice — but it ends the first one's mark: nothing is said to be in flight while its post runs, and the refusal names no hand-over
   const anchor3 = "    if (cur) return { ok: false, code: 'in_flight',";
   if (!src.includes(anchor3)) throw new Error('mutation anchor missing: no-guard');
   const NoGuard = MUT.load('src/server/stash-handover.js', editAnchor(src, anchor3, "    if (false) return { ok: false, code: 'in_flight',", "src/server/stash-handover.js", 'first'), 'no-guard');
-  const R3 = rig({ deferPost: true, handoverModule: NoGuard });
+  const R3a = rig({ deferPost: true, handoverModule: NoGuard });
+  R3a.deliver.stashFor(R3a.CID, { source: 'agent', kind: 'peer', fromName: 'Ada', text: 'msg-1' });
+  const a1 = R3a.view.handOver('w1'); await sleep(5); const a2 = await R3a.view.handOver('w1');
+  const midway = R3a.view.inFlight(R3a.CID);
+  R3a.release(); await a1;
+  ok(R3a.posts.length === 1 && midway === false && !a2.ok && a2.id === undefined, 'CONTROL the in-flight guard removed alone: one post, but nothing is said to be in flight while it runs and the refusal names no hand-over (②b\'s first sentence and ②c\'s refusal can go red)', { posts: R3a.posts.length, midway, a2 });
+  // …and with it the look at another answer's claim: two clicks bill twice
+  const anchor3b = "free = (e) => !!e && !e.ho;\n";
+  if (!src.includes(anchor3b)) throw new Error('mutation anchor missing: no-guard-no-look');
+  const NoGuardNoLook = MUT.load('src/server/stash-handover.js', editAnchor(editAnchor(src, anchor3, "    if (false) return { ok: false, code: 'in_flight',", "src/server/stash-handover.js", 'first'), anchor3b, "free = (e) => !!e;\n", "src/server/stash-handover.js"), 'no-guard-no-look');
+  const R3 = rig({ deferPost: true, handoverModule: NoGuardNoLook });
   R3.deliver.stashFor(R3.CID, { source: 'agent', kind: 'peer', fromName: 'Ada', text: 'msg-1' });
   const q1 = R3.view.handOver('w1'); await sleep(5); const q2 = R3.view.handOver('w1'); await sleep(5);
   R3.release(); await sleep(5); R3.release(); await sleep(5);
   await Promise.all([q1, q2]);
-  ok(R3.posts.length === 2 && R3.ledger.length === 2, 'CONTROL the in-flight guard removed: two concurrent clicks are TWO posts and TWO ledger rows (②b can go red)', { posts: R3.posts.length, ledger: R3.ledger });
+  ok(R3.posts.length === 2 && R3.ledger.length === 2, 'CONTROL the in-flight guard and the look at another answer\'s claim removed: two concurrent clicks are TWO posts and TWO ledger rows (②b can go red)', { posts: R3.posts.length, ledger: R3.ledger });
   // the claim removed: the injection race delivers twice
   const anchor4 = "    if (shownStashed.length && typeof d.claimStash === 'function') releases.push(d.claimStash(cid, shownStashed, id));\n";
   if (!src.includes(anchor4)) throw new Error('mutation anchor missing: no-claim');
