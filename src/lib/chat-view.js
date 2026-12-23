@@ -397,7 +397,7 @@ const REKEY_PAGE = [
   ['_renderedMsgIds', 'moved', 'the ids drawn: the member moves'],
   ['the older cards the at road drew (.chat-gap-msg)', 'moved', 'a card drawn ABOVE the window from an older page, which may name a typed message by the id the conversation held (主开发 r11222 (3), src/server/card-lines.js asHeld): its element\'s data-gap-id and data-card-id move with the re-key', (v, from, to) => {
     const list = v._messageList && typeof v._messageList.querySelectorAll === 'function' ? v._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]') : [];
-    for (const g of list) if (g && g.dataset && g.dataset.gapId === from) { g.dataset.gapId = to; if (g.dataset.cardId === from) g.dataset.cardId = to; }
+    for (const g of list) if (g && g.dataset && g.dataset.gapId === from) { g.dataset.gapId = to; if (g.dataset.cardId === from) g.dataset.cardId = to; if (g._rawMsg && g._rawMsg.id === from) g._rawMsg.id = to; }   // its record too: a press names the card by it
   }],
   ['_liveHeadIds', 'moved', 'the live heads\' ids (collab cards): the member moves'],
   ['_peerOpen', 'moved', 'the open peer cards\' ids: the member moves (an `id#which` fold key is a tool or exit card\'s)'],
@@ -864,7 +864,7 @@ class ChatView {
     // native menu everywhere else; long-press synthesizes contextmenu on touch.
     this._messageList.addEventListener('contextmenu', (e) => {
       const msgEl = e.target.closest('.chat-msg');
-      if (!msgEl || !msgEl.dataset.msgId) return;
+      if (!msgEl) return;
       const onStrip = e.clientX - msgEl.getBoundingClientRect().left <= 18;
       // TOUCH (design-mobile-gaps #5): a long-press on the message's CHROME —
       // its gutter, a toggle (Input / Output / Thinking), a picture — opens ONE
@@ -877,8 +877,7 @@ class ChatView {
       // button (chat-renderers addMsgMoreBtn). A mouse keeps the native menu off
       // the strip (copy text…) exactly as before.
       if (!onStrip && !this.app?.isTouch) return;
-      const id = isNaN(+msgEl.dataset.msgId) ? msgEl.dataset.msgId : +msgEl.dataset.msgId;
-      const msg = this._messages.find(m => m.id === id || String(m.id) === String(msgEl.dataset.msgId));
+      const msg = this._recordOf(msgEl);
       if (!msg) return;
       e.preventDefault();
       if (this.app?.isTouch) this._showMsgMenu(msg, e.clientX, e.clientY);
@@ -1029,7 +1028,7 @@ class ChatView {
         else if (this._windowStart > 0) this._extendTop();
         else this._maybeSeekEarlier();                         // registered tail exhausted → seek gap
         if (this._landsByLine('up')) this._dropUnasked('up');  // a road that asks nothing now leaves nothing to wait for
-      } else if (e.deltaY > 0 && list.scrollHeight - list.clientHeight > 50 && (roomDown < 10 || px > roomDown)
+      } else if (e.deltaY > 0 && (this._teleported || list.scrollHeight - list.clientHeight > 50) && (roomDown < 10 || px > roomDown)
           && (this._teleported || this._windowEnd < this._total)) { // nothing later (the live tail): nothing to carry, nothing to page (inc-mvl02dkn-gop0)
         // THE BOUNCE (inc-msor3oax, still reproducing on 2.305.0): with a
         // fresh batch's heights unresolved the list has NO scrollable range
@@ -1041,7 +1040,9 @@ class ChatView {
         // guard covered the SCROLL handler, but a collapsed list produces NO
         // scroll events — the wheel handler is the only path that runs, and
         // it was unguarded. Requiring a REAL scrollable range is what makes
-        // the bottom edge distinguishable from the top edge at all.
+        // the bottom edge distinguishable from the top edge at all. (A jumped-to
+        // page is no window that could be yanked: it is read on by file line, and
+        // among folded steps it may be shorter than the view.)
         // BOTTOM edge mirror of the top-edge fix above: parked at max
         // scrollTop, wheel events keep coming but scroll events DON'T — the
         // window-mode branch was missing here, so scrolling back down through
@@ -2787,7 +2788,7 @@ class ChatView {
     if (this._rewindOff) { this._sayRewindRefusal(this._rewindOff, 'cannot'); return; }   // the harness can, this one conversation cannot
     if (this._rewindInFlight) { this._sayRewindRefusal('pending', 'busy'); return; }  // one at a time (the server says it too)
     if (this._chatInput?.isStreaming) { showToast(t('Stop the current answer first, then rewind.'), { type: 'error' }); return; } // the composer holds the live turn fact
-    const plan = rewindPlanOf(row, this._messages, msg.id, { live: true });   // the page's own
+    const plan = rewindPlanOf(row, this._planOver(msg), msg.id, { live: true });   // the page's own
     if (!plan.ok) {   // a card this window does not hold was drawn from the conversation's file: after a jump, or above all that the hub holds
       if (plan.reason === 'target-not-found' && this._awayFromEnd()) this._sayOlderPart();
       else if (plan.reason === 'target-not-found') showToast(t('This message is too far back in the conversation to be rewound to.'), { type: 'error' });
@@ -2815,6 +2816,20 @@ class ChatView {
       { isAlive: () => !this._disposed, timeoutMs: 15000, onTimeout: () => { this._rewindCancel?.(); if (this._disposed) return; free(); showToast(t('No answer to the rewind yet — the conversation is as you see it.'), { type: 'error' }); } },
     );
   }
+
+  /** THE RECORD OF A DRAWN CARD, whichever road drew it: the window's by its id, one drawn by its file line (`.chat-gap-msg`, in none of the window's
+   *  arrays) by the record its element keeps. null: no card (a sentence of the page's own) */
+  _recordOf(el) {
+    if (el.classList.contains('chat-gap-msg')) return el._gapRecord || el._rawMsg || null;
+    const id = el.dataset.msgId;
+    return (id && this._messages.find((m) => String(m.id) === id)) || null;
+  }
+  /** 主开发 r16782: NO DOOR OFFERS WHAT THE PRESS REFUSES. A message can be rewound to where the hub's list holds it: every card of this window, and one
+   *  drawn by its file line that the hub itself said it holds (`inList`: src/server/card-lines.js asHeld) */
+  _rewindHeld(msg) { return msg.inList === true || this._messages.some((m) => m.id === msg.id); }
+  /** …and what the page's own look before the press is read over: the window's cards, or that one card alone. What else goes, how many turns, and
+   *  the newest of them are the hub's to say either way (the dry run) */
+  _planOver(msg) { return msg.inList === true && !this._messages.some((m) => m.id === msg.id) ? [msg] : this._messages; }
 
   /** THE PANE HOLDS A WINDOW of the conversation: does it end before the conversation does (scrolled far up, or a jump)? */
   _awayFromEnd() { return !!this._teleported || this._windowEnd < this._total; }
@@ -2873,7 +2888,7 @@ class ChatView {
       if (this._disposed) { showToast(t('The window was closed — nothing was sent.'), { type: 'error' }); return; }
       if (!this.ws.connected) { showToast(t('Not connected — nothing was sent. Try again when the connection is back.'), { type: 'error' }); return; }
       const row = backendFeatureCaps(this._getSessionIds().backend).checkpoints;
-      const now = rewindPlanOf(row, this._messages, msg.id, { live: true });
+      const now = rewindPlanOf(row, this._planOver(msg), msg.id, { live: true });
       const reqId = 'rw-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       this._rewindInFlight = true;
       const settle = () => { this._rewindInFlight = false; this._rewindLive = null; clearTimeout(this._rewindAnswerTimer); };
@@ -3272,7 +3287,7 @@ class ChatView {
       && !(typeof this.sessionId === 'string' && this.sessionId.startsWith('sub-'));
     if (canFork) items.push({ label: t('Fork from here'), action: () => this._forkFromMessage(msg.uuid, msg) });
     // «Rewind to here» (B-437e): the hover button's gate to the letter (chat-renderers addRewindBtn)
-    if (!this._readOnly && rewindPointOf(backendFeatureCaps(backend).checkpoints, msg) && !(typeof this.sessionId === 'string' && this.sessionId.startsWith('sub-'))) {
+    if (!this._readOnly && this._rewindHeld(msg) && rewindPointOf(backendFeatureCaps(backend).checkpoints, msg) && !(typeof this.sessionId === 'string' && this.sessionId.startsWith('sub-'))) {
       items.push({ label: t('Rewind to here'), action: () => this._rewindFromMessage(msg) });   // where this conversation cannot, the press says why, as the button's does
     }
     if (items.length) items.push({ separator: true });
@@ -7523,10 +7538,12 @@ class ChatView {
     const needs = oldEl.querySelector?.(':scope > .cn-cards');
     const needsFocus = needs && needs.contains(document.activeElement) ? document.activeElement : null;
     if (needs) newEl.append(needs);
-    const wasRendered = oldEl.offsetParent != null;   // loose: a detached / display:none / non-DOM node reads null or undefined
+    const many = this._swapMany || null;   // hundreds in one task (_rerenderVisible): nothing is measured between two of them, their heights are reserved together at the end
+    const wasRendered = !many && oldEl.offsetParent != null;   // loose: a detached / display:none / non-DOM node reads null or undefined
     oldEl.replaceWith(newEl);
     if (needsFocus && needsFocus.isConnected) { try { needsFocus.focus({ preventScroll: true }); } catch { } }
     if (wasRendered) this._reserveFreshHeights([newEl], { live: true });
+    else if (many && !newEl.classList.contains('chat-run-collapsed')) many.push(newEl);
     this._gapSettle?.swap(oldEl, newEl);   // B-3e8b: the newer card's height change is the settle watch's (from the old card's)
     // Only re-point the map when it really pointed HERE: a gap-loaded element
     // is not in `_elements` at all, and clobbering a different live element's
@@ -8046,6 +8063,13 @@ class ChatView {
     const drawn = el.getClientRects().length > 0;
     if (run && !drawn) this._setRunOpen(run, false); // r3: a failed show leaves no mark — a run opened for nothing closes again
     return drawn;
+  }
+
+  /** WHERE A CARD STANDS ON THE SCREEN: itself, or, folded in a closed run (display:none: no place of its own), that run's head */
+  _standsAt(el) {
+    if (!el || el.offsetParent !== null || !el.classList?.contains('chat-run-collapsed')) return el;
+    const run = this._runs?.find((r) => !r.open && r.members?.includes(el));
+    return run && run.header.isConnected ? run.header : el;
   }
 
   /** THE WAITING CHIP's click (lane S1): go to the ask the user must answer — the first one, or
@@ -10172,11 +10196,15 @@ class ChatView {
 
   // Re-render every rendered message in place — for mode toggles that change
   // the per-message DOM STRUCTURE (compact mode builds a different wrapper in
-  // wrapMsg at render time). Gap-loaded (.chat-gap-msg) elements aren't in
-  // _elements and keep the old structure until reloaded — accepted (rare
-  // mid-history toggle). Run open/closed memory transfers across the swap.
+  // wrapMsg at render time). The cards drawn by their file line (.chat-gap-msg)
+  // stand in no array of the window: they are redrawn after these, by their own
+  // one redraw (chat-view-seek.js _redrawGapCard; 主开发 r16782: a card is a card
+  // however it was drawn). Run open/closed memory transfers across the swap.
   _rerenderVisible() {
     if (!this._elements || this._disposed) return;
+    const older = [...this._messageList.querySelectorAll(':scope > .chat-gap-msg[data-gap-id]')], many = [];
+    if (older.length) this._gapSettle?.flush();
+    const reader = older.length && !this._pinned ? this._gapReaderCard?.() : null;   // every height above them changes: who reads among the older pages keeps the card they read
     for (const [id, oldEl] of [...this._elements]) {
       const msg = oldEl._rawMsg;
       if (!msg || !oldEl.isConnected) continue;
@@ -10191,8 +10219,17 @@ class ChatView {
       } catch {}
       if (!newEl) continue;
       this._swapMessageEl(oldEl, newEl, id);
+      if (reader && reader.el === oldEl) reader.el = newEl;
     }
+    this._swapMany = many;
+    for (const g of older) { try { const el = this._redrawGapCard?.(g); if (el && reader && reader.el === g) reader.el = el; } catch { } }
+    this._swapMany = null;
+    if (many.length) this._reserveFreshHeights(many);
     this._updateRuns();
+    if (reader && reader.el.isConnected) {
+      const at = this._standsAt(reader.el), d = at.offsetTop - this._messageList.scrollTop - (at === reader.el ? reader.top : Math.max(0, reader.top));
+      if (Math.abs(d) >= 1) { this._traceExpect('rerender:reader'); this._messageList.scrollTop += d; }
+    }
   }
 
   /** The pass's VIEWPORT ANCHOR (read before it mutates): the topmost visible element and its distance from the view's top,
@@ -10318,7 +10355,7 @@ class ChatView {
       // first, claude tool-name map as the fallback; pinned by test-fold-ux)
       const memberKind = (el) => messageKind(el._rawMsg, { toolCard: el.classList.contains('chat-msg-tool-result'), isMemoryPath });
       const kindOf = (el) => {
-        if (!el.classList?.contains('chat-msg') || el.classList.contains('chat-gap-msg')) return null;
+        if (!el.classList?.contains('chat-msg')) return null;   // a card drawn by its file line folds with its steps as the window's do (主开发 r16782: a card is a card however it was drawn); a sentence of the page's own has no record and stays
         // display:none'd cards are invisible glue — 'skip' (never break a run)
         // B-2adb's follow-up: ONE list of the records a CSS rule hides whole (a chat setting's body class, or always — a superseded
         // record) — the needs cards' (chat-needs-card.js HIDDEN_RECORDS), never a twin kept here
@@ -10620,6 +10657,7 @@ class ChatView {
   _setRunOpen(run, open) {
     if (!run?.header) return;
     if (!this._runsMutating) this._armScrollFine(open ? 'runOpen' : 'runClose'); // B-a7a9: every scroll event for 2 s after a toggle outside a pass — armed BEFORE the toggle (r2)
+    if (!this._runsMutating) { this._gapSettle?.flush?.(); this._gapSettle?.wrote?.('runToggle'); }   // the person's own change of height, while an older page still settles: it answers for itself, or the steps just opened were taken for rows that grew above and scrolled away
     run.open = !!open;
     run.header.classList.toggle('open', run.open);
     const n = run.members.length;

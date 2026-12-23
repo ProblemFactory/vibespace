@@ -4133,7 +4133,7 @@ class ChatRenderers {
   }
 
   addOpenInEditorBtn(el) {
-    if (!el._rawMsg) return;
+    if (!el._rawMsg || el.querySelector?.(':scope > .chat-open-editor-btn')) return;   // once an element: a card drawn by line is dressed as it is made, and again as it takes the old one's place (chat-view _swapMessageEl)
     const msg = el._rawMsg;
     // Skip tool messages (they have their own open-in-editor buttons)
     if (msg.role === 'tool') return;
@@ -4223,7 +4223,7 @@ class ChatRenderers {
   addRewindBtn(el, msg) {
     if (!this._onRewind || !el || el.querySelector(':scope > .chat-rewind-btn')) return;
     if (this._canRewind && !this._canRewind()) return;                  // a read-only / history view: nothing to rewind here
-    if (el.classList?.contains?.('chat-gap-msg')) return;              // a gap slab's copy is no message of the live array
+    if (el.classList?.contains?.('chat-gap-msg') && msg?.inList !== true) return;   // 主开发 r16782: a card drawn by its file line has the door only where the hub's list holds it (its own word, src/server/card-lines.js asHeld)
     if (!rewindPointOf(backendFeatureCaps(this.backend).checkpoints, msg)) return;
     if (typeof this.sessionId === 'string' && this.sessionId.startsWith('sub-')) return;
     const btn = document.createElement('button');

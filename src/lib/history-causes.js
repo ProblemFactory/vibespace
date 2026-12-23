@@ -55,7 +55,7 @@ export function searchFailedWords(code) {
  *  (src/server/card-lines.js place, 主开发 r11614 T1), so no page ever holds that record's id as a card beside them. The rule reads no switch: with history.rangeCards off it drops only a
  *  second copy of one record. TWO PLACES OF THE FILE ARE TWO CARDS (主开发 r16180): a program started again writes a stretch of its conversation once more, ids and
  *  all, and a record may come back with other words; a card whose name a drawn card of another LINE holds is drawn, under a name with its own line
- *  (placeId). `lines` = the held names whose card's line is known, a Map (a window's card says none: where its list holds the name, the hub has
+ *  (placeId), and says no more that the hub's list holds it (`inList`: the list has the other place). `lines` = the held names whose card's line is known, a Map (a window's card says none: where its list holds the name, the hub has
  *  named the page's card already, src/server/card-lines.js asHeld). PURE but for its two arguments. */
 export function slabCardsToDraw(msgs, held, { lines = null } = {}) {
   const kinds = held instanceof Map;
@@ -67,7 +67,7 @@ export function slabCardsToDraw(msgs, held, { lines = null } = {}) {
     const by = gap ? (held.has(id) ? id : null) : names.length ? (held.has(names[0]) ? names[0] : names.length > 1 && asCard(names[1]) ? names[1] : null) : null;
     if (by !== null) {
       const own = isElsewhere(msg, lines ? lines.get(by) : null) ? placeId(id, msg.srcLine) : id;
-      if (gap || (own !== id && !held.has(own))) { out.push(own !== id ? { ...msg, id: own } : msg); if (kinds) held.set(own, 'id'); else held.add(own); }
+      if (gap || (own !== id && !held.has(own))) { out.push(own !== id ? { ...msg, id: own, ...(msg.inList ? { inList: false } : {}) } : msg); if (kinds) held.set(own, 'id'); else held.add(own); }
       continue;   // one card, whichever name came first
     }
     out.push(msg);

@@ -1305,6 +1305,33 @@ say('— §9 the page\'s door');
     view._rewindEnded(); if (JSON.stringify(onEnd) !== '[1,true,false,0]' || said.length !== 1) bad.push(`view:the-end-is-said-once (${JSON.stringify(onEnd)}, ${said.length})`);
     store.m.delete('vs-rewind:sess-1');
   }
+  // A CARD DRAWN BY ITS FILE LINE (.chat-gap-msg) stands in none of this window's arrays. NO DOOR OFFERS WHAT THE PRESS REFUSES (主开发 r16782): the hub's own word on the
+  // card (`inList`: its list holds it) opens the button, the phone's row and the press, all three; without it there is none, and what is pressed all the same says why
+  {
+    const was = { _getSessionIds: view._getSessionIds, _messages: view._messages, _rewindBound: view._rewindBound, _windowEnd: view._windowEnd, _total: view._total }, GAP = 'chat-msg chat-gap-msg';
+    let rows = []; const MENU = ['src/lib/chat-view.js', '  _showMsgMenu(msg, x, y) {', '  _showMsgMeta(msg, x, y) {', { t: T, copyText: async () => { }, showToast: () => { }, backendFeatureCaps: metaCaps, rewindPointOf: door.rewindPointOf, showContextMenu: (x, y, items) => { rows = items; return { classList: { add() { } } }; } }], Menu = lift(...MENU);
+    Object.assign(view, { _getSessionIds: () => ({ backend: 'claude' }), winInfo: { backend: 'claude' }, _renderers: { extractMsgText: () => 'ask' }, _messages: convo2, _windowEnd: 3, _total: 3 });
+    const phone = (msg, View = Menu) => { rows = []; View.prototype._showMsgMenu.call(view, msg, 0, 0); return rows.some((x) => x.label === 'Rewind to here'); };
+    /** pressed, and the hub's plan taken: the frame that goes out, or what is said instead */
+    const pressed = async (msg) => {
+      const n = reqs.length; Object.assign(view, { _yes: true, _rewindInFlight: false, _rewindLive: null, _rewindBound: new Map() }); said.length = 0; view._rewindFromMessage(msg); await tick();
+      const q = reqs[n]; if (q) { q.match({ type: 'rewind-result', sessionId: 'sess-1', reqId: q.msg.reqId, ok: true, dryRun: true, taken: 9, turns: 4, files: false }); await tick(); await tick(); }
+      const p = reqs[n + 1]; stubClear(view._rewindAnswerTimer); store.m.delete('vs-rewind:sess-1'); view._rewindInFlight = false;
+      return p ? `${p.msg.msgId} ${p.msg.expectTaken} ${p.msg.expectTurns}` : said.map((x) => x[0]).join();
+    };
+    const far = { ...person, id: 'far', uuid: U(41) }, HELD = { ...far, inList: true }, TOO = 'This message is too far back in the conversation to be rewound to.', doors = async (msg, cls = GAP) => JSON.stringify([!!drawn(msg, {}, cls), phone(msg), await pressed(msg)]);
+    for (const [what, got, want] of [['the hub\'s list holds it', await doors(HELD), '[true,true,"far 9 4"]'], ['above all that the list holds', await doors(far), `[false,false,"${TOO}"]`], ['its name given to a later place of the file', await doors({ ...far, inList: false }), `[false,false,"${TOO}"]`],
+      ['a card of this window', await doors(person, 'chat-msg'), '[true,true,"p1 9 4"]'], ['the window\'s own message, drawn by line too', await doors({ ...person, inList: true }), '[true,true,"p1 9 4"]'], ['a held card that is no message of the person\'s', JSON.stringify([!!drawn({ ...HELD, originKind: 'peer-message' }, {}, GAP), phone({ ...HELD, originKind: 'peer-message' })]), '[false,false]']])
+      if (got !== want) bad.push(`view:a-card-drawn-by-line: ${what} (${got})`);
+    // RED: as it was, no button on any such card while the phone offered it on every one; the button on every one; the press that looks among this window's cards alone
+    const LINE = "if (el.classList?.contains?.('chat-gap-msg') && msg?.inList !== true) return;", RLIFT = ['src/lib/chat-renderers.js', '  addRewindBtn(el, msg) {', '  extractMsgText(msg) {', { rewindPointOf: door.rewindPointOf, backendFeatureCaps: metaCaps, UI_ICONS: { rewind: '<svg/>' }, t: T, document: doc }];
+    const button = (to, msg) => { const X = lift(...RLIFT, [LINE, to]), x = Object.assign(new X(), { _onRewind() { }, _canRewind: () => true, backend: 'claude', sessionId: 'sess-1' }), host = el(GAP); x.addRewindBtn(host, msg); return !!host.querySelector(':scope > .chat-rewind-btn'); };
+    const Offers = lift(...MENU, ['this._rewindHeld(msg) && ', '']), Here = redV('msg.inList === true && !this._messages.some((m) => m.id === msg.id) ? [msg] : this._messages;', 'this._messages;'), own = view._planOver; view._planOver = Here.prototype._planOver;
+    const here = await pressed(HELD); view._planOver = own; delete view._planOver;
+    const reds = JSON.stringify([button("if (el.classList?.contains?.('chat-gap-msg')) return;", HELD), phone(far, Offers), button('', far), here]);   // stale-pins: kept — the red copy's own text
+    if (reds !== `[false,true,true,"${TOO}"]`) bad.push(`view:RED CONTROL a card drawn by line offers what the press refuses, or refuses what it could (${reds})`);
+    Object.assign(view, was); view._rewindLive = null;
+  }
   // FAR UP IN A LONG CONVERSATION the page holds a window that ends before the conversation does. What it has shown there still counts as shown
   {
     const card = (n) => ({ id: 'w' + n, role: 'user', turnId: 'T-' + n, content: [{ type: 'text', text: 'ask ' + n }] }), work = (n) => ({ id: 'w' + n, role: 'assistant', content: [] });

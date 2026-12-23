@@ -1565,7 +1565,8 @@ const GROW_BELOW = (control) => `(async () => { ${READ_TOP}
   const g = window.__v._gapSettle, card = window.__lnCard; await paint();
   const top0 = topCard(), foot = list.scrollTop + list.clientHeight, old = card && card.isConnected ? card.offsetTop : null;
   if (!g || !top0 || old == null) return { why: !g ? 'the settle watch had ended before the row grew' : 'no card to read' };
-  let row = null; for (const el of list.children) if (!el._isSeekSentinel && el !== top0 && el.offsetHeight > 0 && el.offsetTop > foot && el.offsetTop + el.offsetHeight < old) { row = el; break; }
+  // a card, never a run's head: steps of an older page stand folded, a head is a line of text whose box lets nothing grow in it, and a rebuild makes it anew
+  let row = null; for (const el of list.children) if (el.classList.contains('chat-msg') && el !== top0 && el.offsetHeight > 0 && el.offsetTop > foot && el.offsetTop + el.offsetHeight < old) { row = el; break; }
   if (!row) return { why: 'no row between the view and the card read before the landing' };
   const line = Math.round(g.line() - list.scrollTop); ${control ? 'g.line = () => old;' : ''}
   const at = () => top0.getBoundingClientRect().top - lt(), at0 = at(), h0 = row.offsetHeight, pad = document.createElement('div'); pad.style.height = '${GROW_PX}px'; row.appendChild(pad);

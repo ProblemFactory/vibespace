@@ -168,7 +168,7 @@ const REKEY_HOLDERS = [
   row('mm', '_addedKinds', 'stable', 'record kinds → a count'),
   row('mm', '_bgTasks', 'stable', 'background task levels'),
   row('mm', '_ledger', 'stable', 'the pass\'s mint ledger (src/history-pass.js): ids as MINTED — a re-key mints nothing, and the CLI\'s own record of a stamped prompt is drawn by _cliUserUuids (moved above), never minted again'),
-  row('mm', '_noteFold', 'cannot', 'the pass\'s fold note: a function (its folds are hook and safety-stop cards)'),
+  row('mm', '_noteFold', 'cannot', 'the pass\'s fold note: a function (its folds are hook, safety-stop and page-picture cards)'),
   row('mm', 'recordsFromStart', 'cannot', BOOL),
   row('mm', 'derivedArtifacts', 'cannot', 'a rebuild\'s artifact rows (tool ops)'),
   row('mm', 'artifactSlab', 'cannot', 'a rebuild\'s slab bounds (lines)'),
@@ -602,6 +602,9 @@ function rekeyMay(session) {
  *  number its blocks otherwise). A typed message's record (`u:`) is every held card that wears it — two sends the CLI folded into one record,
  *  the earlier members of a batch — in the list's order, each once a page. Its uuid rides with it, so a page that took the re-key first still
  *  knows the two names are one card (src/lib/history-causes.js cardNames). `mm`: the live conversation's normalizer; `cards`: the page's.
+ *  AND IT SAYS SO: `inList: true` rides on every card that went out as a held one, and on no other. A press that only the list can answer
+ *  («Rewind to here») is offered on a card drawn by line where that word stands, and nowhere else (主开发 r16782: no door offers what the
+ *  press refuses)
  *  TWO PLACES OF THE FILE ARE TWO CARDS (主开发 r16180): `from` = the line the list begins at (its stamp's; null: not known, by the name as before). A card read
  *  from a line above it is none of the list's, whatever name it wears: it stays what the file says, and where the list holds that name it goes
  *  out under one of its own (placeOf). BUT FOR ONE THE LIST HAS FROM THE OUTPUT RING ALONE (`ring`, the stamp's word: src/session-store.js _seamCut; a page of a jump is asked without it, for
@@ -614,7 +617,7 @@ function asHeld(mm, cards, { from = null, ring = null } = {}) {
     if (sent.has(h.id)) return;
     sent.add(h.id);
     const { srcLine, ...rest } = c.rewound && !h.rewound ? { ...h, rewound: c.rewound } : h;
-    out.push(Number.isFinite(c.srcLine) ? { ...rest, srcLine: c.srcLine } : rest);
+    out.push(Number.isFinite(c.srcLine) ? { ...rest, srcLine: c.srcLine, inList: true } : { ...rest, inList: true });
   };
   for (const c of cards) {
     if (c && Number.isFinite(from) && Number.isFinite(c.srcLine) && c.srcLine < from) { const h = ring ? ofRing(mm, ring, c, sent) : null; if (h) put(h, c); else out.push(placeOf(mm, c, c.srcLine, wornBy)); continue; }

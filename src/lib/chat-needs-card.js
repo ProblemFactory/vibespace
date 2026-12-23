@@ -1063,7 +1063,7 @@ export class NeedsCards {
     const byLine = async (hit, last = true) => {
       const back = view._teleported ? null : backOf(); // what the reader had before the jump that rebuilds the window (a page drawn by its lines has no index to go back to)
       view._noteUserNav?.('jumpToAsk'); // stamped as the jump starts, as every press that jumps by a line
-      const got = await ours(view.jumpToFileMatch({ ...hit, stale: gone, again: () => this.land(item) }));
+      const asked = { ...hit, stale: gone, again: () => this.land(item) }, got = await ours(view.jumpToFileMatch(asked)); // (`asked.line`: a record the file holds twice is shown at the place the list has, row B-54e3)
       if (gone()) return null;
       const el = got && !last && hit.id != null && !view._searchCardEl(hit.id) ? null : got; // (the jump takes the card nearest the line where its page holds none of that name)
       if (!el) {
@@ -1074,7 +1074,7 @@ export class NeedsCards {
         if (back && !miss) await putBack(back); // its page was drawn, and no card of it is the record's
         return gone() ? null : last ? unfound() : undefined;
       }
-      this._lineHit = { ...hit, filing };
+      this._lineHit = { ...hit, line: asked.line, filing };
       if (show(el)) { if (isCard) this._dockMark(); return 'record'; } // (no card stands on a page read by its lines: an open one is answered in the strip)
       if (back) await putBack(back);
       return gone() ? null : unfound();

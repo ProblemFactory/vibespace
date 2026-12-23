@@ -65,6 +65,7 @@ check('the sticky (user-opened) mark rides EVERY element swap — ONE helper, an
   && /_swapMessageEl\(oldEl, newEl, id\) \{/.test(cv)
   && (cv.match(/this\._swapMessageEl\(/g) || []).length === 5 // the 5th (lane exit-calls-in-history): the live Machines card upgrading a pending Bash call (an `exitCard` edit); the 4th site (2.369.118): a live Workflow card — since inc-mudv05ja only the in-place patch's structural fallback
   && (cv.match(/\.replaceWith\(/g) || []).length === 2
+  && !/\.replaceWith\(/.test(read('src/lib/chat-view-seek.js')) && (read('src/lib/chat-view-seek.js').match(/this\._swapMessageEl\(/g) || []).length === 1   // a card drawn by its file line takes the old one's place by the same helper (its one redraw, _redrawGapCard; 主开发 r16782)
   && (cv.match(/oldEl\.replaceWith\(newEl\);/g) || []).length === 1
   && (cv.match(/old\.replaceWith\(chip\);/g) || []).length === 1
   && /_patchAgentChip\(id\) \{[\s\S]{0,1600}const old = label\.querySelector\(':scope > \.chat-task-status-chip'\);[\s\S]{0,400}old\.replaceWith\(chip\);/.test(cv));
@@ -72,7 +73,7 @@ check('inc-mudv05ja WIRING: the runs observer classifies through foldPassMode; t
   /if \(list && foldPassMode\(records\) === 'raf'\) \{/.test(cv) && !/records\.every\(\(r\) =>\s*r\.type === 'childList' && r\.removedNodes\.length === 0/.test(cv)
   && /for \(const c of RUN_CLASSES\) if \(oldEl\.classList\?\.contains\(c\)\) newEl\.classList\.add\(c\);/.test(cv)
   && /if \(i >= 0\) run\.members\[i\] = newEl;/.test(cv)
-  && /const wasRendered = oldEl\.offsetParent != null;[\s\S]{0,120}oldEl\.replaceWith\(newEl\);[\s\S]{0,240}?if \(wasRendered\) this\._reserveFreshHeights\(\[newEl\], \{ live: true \}\);/.test(cv)   // int360: the needs-you focus hand-back (chat-needs-you-card) sits between the swap and the reserve — the ORDER stays pinned
+  && /const wasRendered = !many && oldEl\.offsetParent != null;[\s\S]{0,120}oldEl\.replaceWith\(newEl\);[\s\S]{0,240}?if \(wasRendered\) this\._reserveFreshHeights\(\[newEl\], \{ live: true \}\);/.test(cv)   // int360: the needs-you focus hand-back (chat-needs-you-card) sits between the swap and the reserve — the ORDER stays pinned
   // THE LAW (.388, the train's seam): a LIVE append reserves the card's real height BEFORE the card is counted. midturn-order's
   // delivery order (r2 F4) put the window's growth — `const tail = this._windowEnd >= this._total;` — between the reserve and
   // the count, inside the same block; the order the law needs holds

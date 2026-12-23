@@ -307,8 +307,9 @@ await leg('§5', async () => {
   const methodOf = (src, head, end) => { const i = src.indexOf(head), j = i < 0 ? -1 : src.indexOf(end, i); return j < 0 ? null : src.slice(i, j) + end.replace(/,?\n$/, ''); };
   const objOf = (...ms) => new Function(`return ({\n${ms.join(',\n')}\n});`)();
   const seekText = methodOf(SK_SRC, '    _editGapCard(id, fields) {\n', '\n  },\n'), editText = methodOf(CV_SRC, '  _onEditMessage(id, fields) {\n', '\n  }\n');
+  const again = [methodOf(SK_SRC, '    _redrawGapCard(old, rec = old._gapRecord || old._rawMsg, { mark = old._gapMark } = {}) {\n', '\n    },\n'), methodOf(CV_SRC, '  _swapMessageEl(oldEl, newEl, id) {\n', '\n  }\n')];   // the one redraw, and the view's one swap
   const elOf = (msg) => {
-    const el = { _rawMsg: msg, dataset: {}, isConnected: true, cls: new Set(['chat-gap-msg']), details: [{ open: false }, { open: false }], parent: null,
+    const el = { _rawMsg: msg, dataset: {}, isConnected: true, cls: new Set(['chat-gap-msg']), details: [{ open: false }, { open: false }], parent: null, get classList() { const c = this.cls; return { contains: (k) => c.has(k), add: (k) => { c.add(k); } }; },
       querySelectorAll(sel) { return sel === 'details' ? this.details : []; },
       replaceWith(n) { const K = this.parent.kids, i = K.indexOf(this); K[i] = n; n.parent = this.parent; n.isConnected = true; this.isConnected = false; this.parent = null; } };
     return el;
@@ -318,12 +319,12 @@ await leg('§5', async () => {
     const mine = elOf(run); mine.dataset.gapId = run.id; mine._gapMark = 'drawn'; mine.details[0].open = true;
     const other = elOf({ ...run, id: `${PREFIX}:t:toolu_01E5zz0000000000000001`, toolCallId: 'toolu_01E5zz0000000000000001', content: [{ ...run.content[0], toolCallId: 'toolu_01E5zz0000000000000001' }] }); other.dataset.gapId = other._rawMsg.id;
     for (const e of [other, mine]) { e.parent = list; list.kids.push(e); }
-    const view = Object.assign(objOf(seekText, editSrc), { _messageList: list, _messages: [], _renderGapMsg: (m) => elOf(m), _trace: () => { } });
+    const view = Object.assign(objOf(seekText, editSrc, ...again), { _messageList: list, _messages: [], _renderGapMsg: (m) => elOf(m), _applyElementMarks: () => { }, _renderers: { addWrapToggles() { }, addOpenInEditorBtn() { } }, _trace: () => { } });
     view._onEditMessage(hub[0].id, hub[0].fields);
     return { list, mine, other, now: list.kids[1] };
   };
   const g = page(editText);
-  ok(!!seekText && !!editText && g.now !== g.mine && J(toolView(g.now._rawMsg)) === J(toolView(wrun)) && g.now.dataset.gapId === run.id && g.now._gapMark === 'drawn' && g.now.details[0].open === true && g.list.kids[0] === g.other && g.other._rawMsg.status === 'pending',
+  ok(!!seekText && !!editText && again.every(Boolean) && g.now !== g.mine && J(toolView(g.now._rawMsg)) === J(toolView(wrun)) && g.now.dataset.gapId === run.id && g.now._gapMark === 'drawn' && g.now.details[0].open === true && g.list.kids[0] === g.other && g.other._rawMsg.status === 'pending',
     `the drawn card is completed IN PLACE — as the whole conversion of the grown file draws it (${g.now._rawMsg.status}: «${g.now._rawMsg.content[0].output}»), its place, its mark and its opened part kept; another call's card untouched`, { now: toolView(g.now._rawMsg), whole: toolView(wrun) });
   const r2 = page(anchored(editText, 'if (msgIdx < 0) { this._editGapCard?.(id, fields); return; }', 'if (msgIdx < 0) return;', 'the release\'s edit'));
   ok(r2.now === r2.mine && r2.now._rawMsg.status === 'pending', `RED CONTROL — the release's page: an edit for a card outside the window's array is dropped; the drawn card stays «running…» (${r2.now._rawMsg.status})`);
@@ -606,7 +607,8 @@ await leg('§13', () => {
   const methodOf = (src, head, end) => { const i = src.indexOf(head), j = i < 0 ? -1 : src.indexOf(end, i); return j < 0 ? null : src.slice(i, j) + end.replace(/,?\n$/, ''); };
   const objOf = (...ms) => new Function(`return ({\n${ms.join(',\n')}\n});`)();
   const seekText = methodOf(SK_SRC, '    _editGapCard(id, fields) {\n', '\n  },\n'), editText = methodOf(CV_SRC, '  _onEditMessage(id, fields) {\n', '\n  }\n');
-  const elOf = (msg) => ({ _rawMsg: msg, dataset: {}, isConnected: true, cls: new Set(['chat-gap-msg']), details: [{ open: false }], parent: null,
+  const again = [methodOf(SK_SRC, '    _redrawGapCard(old, rec = old._gapRecord || old._rawMsg, { mark = old._gapMark } = {}) {\n', '\n    },\n'), methodOf(CV_SRC, '  _swapMessageEl(oldEl, newEl, id) {\n', '\n  }\n')];   // the one redraw, and the view's one swap
+  const elOf = (msg) => ({ _rawMsg: msg, dataset: {}, isConnected: true, cls: new Set(['chat-gap-msg']), details: [{ open: false }], parent: null, get classList() { const c = this.cls; return { contains: (k) => c.has(k), add: (k) => { c.add(k); } }; },
     querySelectorAll(sel) { return sel === 'details' ? this.details : []; },
     replaceWith(n) { const K = this.parent.kids, i = K.indexOf(this); K[i] = n; n.parent = this.parent; n.isConnected = true; this.isConnected = false; this.parent = null; } });
   const page = (seek) => {
@@ -615,12 +617,12 @@ await leg('§13', () => {
     const mine = elOf(said('mine')), other = elOf(said('other'));
     mine.dataset.gapId = mine._rawMsg.id; mine._gapMark = 'drawn'; mine.details[0].open = true; other.dataset.gapId = other._rawMsg.id;
     for (const e of [other, mine]) { e.parent = list; list.kids.push(e); }
-    const view = Object.assign(objOf(seek, editText), { _messageList: list, _messages: [], _renderGapMsg: (m) => elOf(m), _trace: () => { } });
+    const view = Object.assign(objOf(seek, editText, ...again), { _messageList: list, _messages: [], _renderGapMsg: (m) => elOf(m), _applyElementMarks: () => { }, _renderers: { addWrapToggles() { }, addOpenInEditorBtn() { } }, _trace: () => { } });
     view._onEditMessage(mine._rawMsg.id, { content: [{ type: 'text', text: 'the words edited' }] });
     return { mine, other, now: list.kids[1] };
   };
   const g = page(seekText);
-  ok(!!seekText && !!editText && g.now !== g.mine && g.now._rawMsg.content[0].text === 'the words edited' && g.now._rawMsg.id === g.mine._rawMsg.id && g.now.dataset.gapId === g.mine.dataset.gapId && g.now._gapMark === 'drawn' && g.now.details[0].open === true && g.other._rawMsg.content[0].text === 'the words other',
+  ok(!!seekText && !!editText && again.every(Boolean) && g.now !== g.mine && g.now._rawMsg.content[0].text === 'the words edited' && g.now._rawMsg.id === g.mine._rawMsg.id && g.now.dataset.gapId === g.mine.dataset.gapId && g.now._gapMark === 'drawn' && g.now.details[0].open === true && g.other._rawMsg.content[0].text === 'the words other',
     `a live edit of a drawn gap card by its own id: the card is redrawn in place with the edit («${g.now._rawMsg.content[0].text}»), its id, mark and opened part kept; another card untouched`);
   const gr = page(anchored(seekText, "if (String(old.dataset.gapId || '') !== String(id)) continue;", 'continue;', 'the own-id branch cut'));
   ok(gr.now === gr.mine && gr.now._rawMsg.content[0].text === 'the words mine', 'RED CONTROL — the own-id branch cut: the edit is dropped, the drawn card keeps its old words');

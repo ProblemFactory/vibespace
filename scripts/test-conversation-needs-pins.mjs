@@ -411,6 +411,7 @@ console.log("THE ZOOM UNITS' DOOR CENSUS — every scrollTop / scrollLeft write 
     ['chat-view.js', 'list.scrollTop = keep ? a.offsetTop - keep[1] : a === anchorEl ? a.offsetTop - anchor.delta : a.offsetTop;', 'offsetTops less offsetTop-based deltas', 1],
     ['chat-view.js', 'list.scrollTop = run.header.offsetTop;', 'an offsetTop', 1],
     ['chat-view.js', 'this._messageList.scrollBy({ top: dir * Math.max(40, Math.round(this._messageList.clientHeight * 0.9)) });', 'a page: the clientHeight', 1],
+    ['chat-view.js', "this._traceExpect('rerender:reader'); this._messageList.scrollTop += d;", "the reader's card after a redraw: d is its offsetTop less scrollTop, less its saved offset (both layout)", 1],
     ['chat-minimap.js', 'list.scrollTop = list.scrollHeight;', 'the scrollHeight', 2],
   ];
   const WRITE = /\.scroll(?:Top|Left)\s*[-+]?=(?!=)|\.scroll(?:By|To)\(/g;

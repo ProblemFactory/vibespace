@@ -1301,7 +1301,8 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
       // 主开发 r16875 (S3): A PAGE'S MARK IS ITS OWN ASK'S. A page asked before a jump comes home after it, with a newer one on its way
       const RedSeek = await (async () => { const { installChatSeek } = await import(mutantCopies('trim-guard-seek', REPO).write('src/lib/chat-view-seek.js',
         anchored(anchored(anchored(sk, 'if (markerEl._gapLoading === mine) markerEl._gapLoading = false;', 'markerEl._gapLoading = false;', 'the mark up'), 'if (this._gapDownLoading === mine) this._gapDownLoading = false;', 'this._gapDownLoading = false;', 'the mark down'),
-          'seedOut = seedLine != null && seedLine - list.scrollTop > list.clientHeight;', 'seedOut = false;', 'the seed line'), 'seek-red')); class Red extends ChatView { } installChatSeek(Red); return Red.prototype; })();
+          'seedOut = seedLine != null && seedLine - list.scrollTop > list.clientHeight;', 'seedOut = false;', 'the seed line'),
+          'seek-red')); class Red extends ChatView { } installChatSeek(Red); return Red.prototype; })();
       const NONE = { ok: true, data: { fromLine: 4000, toLine: 6000, totalLines: 9000, messages: [] } };
       const crossed = async (proto) => { let home = null; const v = Object.setPrototypeOf(road((n) => (n === 1 ? new Promise((r) => { home = r; }) : NOW), { _historyAt: true, _installSeekSentinel() { return this._seekSentinel; }, _setStableHeights() { }, _hideHistoryStatus() { } }), proto);
         spin(v, -300, 2); v._resetGapAfterJump(); v._teleported = true; v._seekSentinel._gapCursor = 3000;   // the jump, and the part it drew
@@ -1320,16 +1321,23 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
       ok(`unit (r16875 S4): a page dropped as stale, a newer page that failed and the first older page of an ordinary view that failed leave nothing kept; a road up that asks again one task later keeps it for that page ([kept, after, pages asked] ${J(ends)})`,
         J(ends) === J({ stale: [1500, 0, 1], newerFailed: [1500, 0, 1], firstOfALiveView: [1500, 0, 1], askedAgain: [1500, 1500, 2] }), J(ends));
       // …and THE SETTLE WATCH'S LINE in a view with the setting off (nothing here names a road by id): twelve rows of 400 px, the card read before the landing at 4000
-      const settled = (proto, { at, row }) => { const RO = globalThis.ResizeObserver; globalThis.ResizeObserver = class { observe() { } unobserve() { } disconnect() { } };
+      const settled = (proto, { at, row, top = 0, folded = null }) => { const RO = globalThis.ResizeObserver; globalThis.ResizeObserver = class { observe() { } unobserve() { } disconnect() { } };
         try {
           const rows = Array.from({ length: 12 }, () => ({ isConnected: true, offsetHeight: 400, children: [], getElementsByTagName: () => [], get offsetTop() { return rows.slice(0, rows.indexOf(this)).reduce((n, r) => n + r.offsetHeight, 0); } }));
           const list = { scrollTop: at, clientHeight: 700, children: rows, style: {}, addEventListener() { }, removeEventListener() { } }; for (const r of rows) r.parentNode = r.offsetParent = list;
-          const v = Object.assign(Object.create(proto), { _messageList: list, _trace() { }, _traceExpect() { } }); v._watchGapSettle({ el: rows[10], top: 0 });
+          const v = Object.assign(Object.create(proto), { _messageList: list, _trace() { }, _traceExpect() { } }); if (folded != null) Object.defineProperties(rows[10], { offsetTop: { value: 0 }, offsetParent: { value: null } }); v._watchGapSettle({ el: rows[10], top }, folded != null ? rows[folded] : rows[10]);
           rows[row].offsetHeight += 258; v._gapSettle.flush(); const moved = list.scrollTop - at; v._stopGapSettle('leg'); return moved;
         } finally { if (RO === undefined) delete globalThis.ResizeObserver; else globalThis.ResizeObserver = RO; } };
       const P = ChatView.prototype, OUT = { at: 1400, row: 7 }, sets = { under: settled(P, OUT), above: settled(P, { at: 1400, row: 1 }), inView: settled(P, { at: 3600, row: 9 }), underRed: settled(RedSeek, OUT) };
       ok(`unit (r16875 S4): the landing gave back more than the view's height: a row growing UNDER the view, over the card read before it, moves nothing on the screen; one above the view is answered; with that card still in the view, the row over it is answered as before. RED (the line of that card kept): the screen moves 258 px (${J(sets)})`,
         J(sets) === J({ under: 0, above: 258, inView: 258, underRed: 258 }), J(sets));
+      // …A CARD THAT STANDS BELOW THE VIEW'S TOP IS READ FROM ITS OWN TOP: asked at the very top, it stood 60 px under it (the road's row, the list's
+      // edge), and the card right over it ended below a line 60 px above it. The same for the head a card was folded into by that page
+      const RedLine = await (async () => { const { installChatSeek } = await import(mutantCopies('trim-guard-line', REPO).write('src/lib/chat-view-seek.js',
+        anchored(sk, 'stand.offsetTop - (stand === reader.el ? Math.min(0, reader.top) : 0)', 'reader.el.offsetTop - reader.top', 'the line above the card'), 'line-red')); class Red extends ChatView { } installChatSeek(Red); return Red.prototype; })();   // stale-pins: kept — the red copy's own text
+      const EDGE = { at: 3500, row: 9, top: 60 }, HEAD = { at: 3100, row: 8, top: 60, folded: 9 }, over = { edge: settled(P, EDGE), itself: settled(P, { ...EDGE, row: 10 }), deep: settled(P, { at: 4100, row: 10, top: -100 }), head: settled(P, HEAD), edgeRed: settled(RedLine, EDGE), headRed: settled(RedLine, HEAD) };
+      ok(`unit: a picture that loads in the card right over the one being read, before any scroll, leaves what is read where it stands (the list goes 258 px with it), also where that card was folded into a run's head by the page; the card itself growing moves nothing. RED (the line as far above the card as it stood under the view's top; a folded card's own place): not answered (${J(over)})`,
+        J(over) === J({ edge: 258, itself: 0, deep: 0, head: 258, edgeRed: 0, headRed: 0 }), J(over));
     } finally { if (!win0) delete globalThis.window; }
     v = mk({}); wheel(v, -700); wheel(v, 120);
     ok('unit: a reversal clears the carry and says so', !v._wheelCarry && v._wheelCarryDir === null && verdictOf(v._traces.some((t) => t.tag === 'wheelCarry:clear' && t.why === 'reversal')));

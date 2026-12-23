@@ -678,6 +678,8 @@ console.log('§11 THE ROUTE\'s ROAD (src/transcript-service.js gapSlabAt with `r
       `the lane is asked with the hub's own inputs: the sent rows (${q0 && Array.isArray(q0.sent) ? q0.sent.length : '?'} rows), chat.hideEmptyHooks as the hub reads it (${q0 && q0.hideEmptyHooks}), 4 MiB a page, the conversation's prefix and thread; a downward read says so`, asks.map((a) => a.q));
     const n0 = asks.length; let devErr = null; try { await slab('\u0000device:box', 10, 20); } catch (e) { devErr = e; }
     ok(!!devErr && devErr.code === 'device-unreachable' && asks.length === n0, `a paired machine's file asks no lane: E1's device road answers (here no machine answers — its refusal by name, ${devErr && devErr.code})`);
+    const copy = await svc.gapSlabAt({ ...ref, host: 'box' }, A.fp, 10, 20, { prefix: PREFIX, ranges: true });   // the same file as asks[0]'s, held here as that machine's copy
+    ok(copy.cards === 'device' && copy.messages.length > 0 && asks.length === n0 && n0 > 0, `…nor does the hub's own copy of a paired machine's file (its list has no stamp): E1's slab, said «${copy.cards}», while this machine's own file asked the lane`, { cards: copy.cards, n: (copy.messages || []).length, asks: asks.length - n0 });
     const lane = TW.runOp('convert', { fp: A.fp, backend: 'codex', q: { prefix: PREFIX, threadId: SID, kind: 'range', a: 0, b: 4 }, page: { bytes: 4096, ms: 60000 } }).result;
     CX.transcriptConvertAsync = async () => ({ noPass: 'harness' });
     const cx = await slab(A.fp, 10, 20);
@@ -746,9 +748,9 @@ console.log('§13 THE PAGE\'s REPLACE-IN-PLACE RULE (the ten lines §4 find 11; 
   const SKs = read('src/lib/chat-view-seek.js');
   const iRep = SKs.indexOf('for (const msg of slabCardsToReplace(msgs, drawn, { lines: '), iIns = SKs.indexOf('const insRef = markerEl._gapAnchor && markerEl._gapAnchor.parentNode === this._messageList');
   const gapHeld = HC.slabCardsToDraw([{ id: 'gap:t:toolu_e4gap0000001' }], new Set(['gap:t:toolu_e4gap0000001'])).length;   // E1's rule: a «gap:» id is drawn again
-  ok(gapHeld === 1 && /if \(msg && msg\.id != null && replacedIds\.has\(String\(msg\.id\)\)\) continue;/.test(SKs) && /old\.replaceWith\(el\); replacedIds\.add\(String\(msg\.id\)\);/.test(SKs),
+  ok(gapHeld === 1 && /if \(msg && msg\.id != null && replacedIds\.has\(String\(msg\.id\)\)\) continue;/.test(SKs) && /el = old && old\.isConnected \? this\._redrawGapCard\(old, msg, \{ mark: cardMark\(msg\) \}\) : null;\s+if \(!el\) continue;\s+replacedIds\.add\(String\(msg\.id\)\);/.test(SKs),
     `a card replaced in place is never drawn again — E1's draw rule draws a held «gap:» id again (${gapHeld}), so the page skips what it replaced (the scene's find: two far cards in a history view)`);
-  ok(iRep > 0 && iIns > iRep && /if \(markerEl\._gapAnchor === old\) markerEl\._gapAnchor = el;/.test(SKs) && /if \(reader && reader\.el === old\) reader\.el = el;/.test(SKs) && /if \(opens\[i\]\) d\.open = true;/.test(SKs) && /el\.dataset\.gapId = msg\.id; el\._gapMark = cardMark\(msg\); \}/.test(SKs) && /^\d+:[0-9a-f]+$/.test(HC.cardMark(rangeCard || {})),
+  ok(iRep > 0 && iIns > iRep && /if \(this\._seekSentinel\?\._gapAnchor === old\) this\._seekSentinel\._gapAnchor = el;/.test(SKs) && /if \(reader && reader\.el === old\) reader\.el = el;/.test(SKs) && /if \(opens\[i\]\) d\.open = true;/.test(SKs) && /el\.dataset\.gapId = msg\.id; el\._gapMark = cardMark\(msg\); \}/.test(SKs) && /^\d+:[0-9a-f]+$/.test(HC.cardMark(rangeCard || {})),
     'the page: a range\'s answer replaces the older cards it drew whose copy differs (in place) BEFORE the place to insert is taken (the anchor and the reader\'s card follow the new element, an open part stays open); each drawn card keeps a short mark of its copy, never its whole content');
 }
 

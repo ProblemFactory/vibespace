@@ -987,6 +987,74 @@ check(`F5 (lane Q verify): the stalled run WRITES AGAIN ⇒ its card is back to 
   f5back?.back?.text === '⟳ 运行中' && !/\bwarn\b/.test(f5back.back.cls) && f5back.backMs <= 22000 && f5back.tracked === true && f5back.stalledFlag === false && f5back.inRunning === true, JSON.stringify(f5back));
 check('CONTROL (the pre-fix drop, done by hand on the twin run): its files were written at the same instant, but untracked it still reads 已中断 after the same wait — the leg sees the defect',
   f5back?.twin?.text === '已中断' && gateOf(/\bwarn\b/.test(f5back.twin.cls)) && f5back.twinTracked === false, JSON.stringify(f5back));
+// ── A CARD IS A CARD HOWEVER IT WAS DRAWN (主开发 r16782; lane lg-vault-file, E8's small unit of the cards) ──────────────────
+// An older page's cards are drawn by their file line (chat-view-seek.js _renderGapMsg) and stand in none of the window's own arrays. They
+// folded with no run, a right-click on their strip opened nothing, and switching the compact mode left them in the other form. Here the first
+// cards of the fold fixture's own window, its long tool run among them, are taken out of the window and drawn again that way, in their place;
+// the same questions are then asked of them as of the window's own (the right-click is the browser's own `contextmenu`, sent at a point the page itself says lies on the card's strip). The page's words are whatever its language is:
+// a label is compared with the one the window's own run had
+const oldCards = (ev) => ev(`(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), app = window.app;
+    const win = app.viewSession(${JSON.stringify(SID)}, ${JSON.stringify(CWD)}, 'fold ux'), find = () => { const x = app.sessions.get(win.id); return x && x._messageList && x._messageList.querySelector(':scope > .chat-msg[data-tool-id="toolu_b0"]') ? x : null; };   // the window opened here, never one that was restored
+    let v = null; for (let i = 0; i < 80 && !((v = find()) && (v._runs || []).length >= 2); i++) await sleep(250);
+    if (!v) return { err: 'no view of the fold fixture' };
+    await sleep(600);
+    const list = v._messageList, runOf = (el) => (v._runs || []).find((r) => r.members.includes(el)) || null, labelOf = (r) => (r ? r.header.querySelector('.chat-run-label').textContent.trim() : null);
+    const own = runOf(list.querySelector(':scope > .chat-msg[data-tool-id="toolu_b0"]')), was = { label: labelOf(own), members: own ? own.members.length : 0 };
+    v._extendTop = async () => { };   // the window's own road up would bring the same cards back
+    // the head of a run pressed while a page above still settles (its watch answers for the card read as that page landed, here the one right below the run)
+    const pressHead = async () => {
+      const r = () => runOf(own.members[0]), top = () => Math.round(r().header.getBoundingClientRect().top); v._setPinned(false, 'leg'); if (r().open) { r().header.click(); await sleep(200); }
+      list.scrollTop = r().header.offsetTop - 100; await sleep(300);
+      let below = own.members[own.members.length - 1].nextElementSibling; while (below && !below.offsetHeight) below = below.nextElementSibling;
+      v._watchGapSettle({ el: below, top: 0 }); await sleep(200);
+      const was = top(); r().header.click(); await sleep(500); const res = { open: !!r().open, moved: top() - was, high: own.members.reduce((h, el) => h + el.offsetHeight, 0) };
+      v._stopGapSettle('leg'); r().header.click(); await sleep(200); return res;
+    };
+    const press = own ? await pressHead() : null;
+    const cut = v._messages.findIndex((m) => m.role === 'assistant' && JSON.stringify(m.content).includes('All done.')) + 1, next = cut > 0 && v._messages[cut] && v._elements.get(v._messages[cut].id);
+    if (!next) return { err: 'the fixture is not in the window', cut };
+    const recs = v._messages.splice(0, cut).map((m, i) => { const el = v._elements.get(m.id); if (el) el.remove(); v._elements.delete(m.id); v._renderedMsgIds.delete(m.id); return { ...JSON.parse(JSON.stringify(m)), srcLine: i }; });
+    v._windowStart += cut;
+    const draw = (ms) => { const first = v._elements.get(v._messages[0].id); return ms.map((m) => { const el = v._renderGapMsg(m); if (el) list.insertBefore(el, first); return el; }).filter(Boolean); };   // looked for at each call: the mode's switch below redraws the window's cards too
+    v._setStableHeights(true);   // as every older page is drawn (chat-view-seek.js _loadEarlierGap)
+    draw(recs); const shown = (el) => el.getClientRects().length > 0;
+    v._updateRuns(); await sleep(400);
+    const cards = () => [...list.querySelectorAll(':scope > .chat-gap-msg[data-gap-id]')], tools = () => cards().filter((el) => el.dataset.toolId), run = runOf(tools()[0]);
+    const fold = { was, now: { label: labelOf(run), members: run ? run.members.length : 0 }, tools: tools().length, hidden: tools().filter((el) => !shown(el)).length, words: cards().filter((el) => !el.dataset.toolId && shown(el)).length };
+    // the mode switched, by the setting itself: the form of each card that shows words, an older page's and the window's
+    const compact = (el) => !!el.querySelector(':scope > .chat-compact-msg'), forms = () => { const w = [...v._elements.values()].filter((el) => el._rawMsg && el._rawMsg.role === 'assistant'), o = cards().filter((el) => el._rawMsg && el._rawMsg.role === 'assistant'); return { older: [o.filter(compact).length, o.length], own: [w.filter(compact).length, w.length], hidden: tools().filter((el) => !shown(el)).length }; };
+    const on = app.settings.get('chat.compactMode') !== false, look = [forms()];
+    for (const x of [!on, on]) { app.settings.set('chat.compactMode', x); await sleep(500); look.push(forms()); }
+    // one pass over a long page: the same cards again and again under new ids, to 2,000 and more; read five times, the middle one said
+    const many = draw(Array.from({ length: 70 }, (_, k) => recs.map((m) => ({ ...m, id: m.id + '-' + k }))).flat()), ms = [];
+    v._updateRuns(); for (let i = 0; i < 5; i++) { const t = performance.now(); v._updateRuns(); void list.offsetHeight; ms.push(performance.now() - t); }
+    const pass = { cards: cards().length, runs: (v._runs || []).length, ms: Math.round(ms.sort((a, b) => a - b)[2] * 10) / 10 };
+    // …and the mode switched while a person reads in the middle of them: the card they read stays where it is. The browser's own scroll anchoring
+    // is off, so what is read is what the chat's own code does; \`placeless\` = the reader's card not looked for, as before
+    const mid = cards().filter((el) => el._rawMsg && el._rawMsg.role === 'assistant')[70], anchoring = list.style.overflowAnchor; list.style.overflowAnchor = 'none'; v._setPinned(false, 'leg');
+    const switched = async (x) => {
+      list.scrollTop = list.querySelector('[data-gap-id="' + CSS.escape(mid.dataset.gapId) + '"]').offsetTop - 60; await sleep(300);
+      const c = Object.getPrototypeOf(v)._gapReaderCard.call(v), id = c.el.dataset.gapId, now = () => Math.round(list.querySelector('[data-gap-id="' + CSS.escape(id) + '"]').offsetTop - list.scrollTop - c.top);
+      const t = performance.now(); app.settings.set('chat.compactMode', x); void list.offsetHeight; const took = Math.round(performance.now() - t), at = now(); await sleep(500); return { ms: took, at, later: now() };
+    };
+    const reads = [await switched(!on), await switched(on)]; v._gapReaderCard = () => null; const placeless = [await switched(!on)]; delete v._gapReaderCard; app.settings.set('chat.compactMode', on); await sleep(300); list.style.overflowAnchor = anchoring;
+    for (const el of many) el.remove(); v._updateRuns(); await sleep(300);
+    const say = cards().find((el) => el._rawMsg && el._rawMsg.role === 'assistant'); say.scrollIntoView({ block: 'center' }); await sleep(300);
+    const b = say.getBoundingClientRect(), x = b.left + 5, y = b.top + Math.min(12, b.height / 2);
+    document.querySelectorAll('.msg-meta-pop').forEach((p) => p.remove());
+    const under = document.elementFromPoint(x, y), hit = say.contains(under);
+    (hit ? under : say).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: x, clientY: y })); await sleep(200);
+    const pops = [...document.querySelectorAll('.msg-meta-pop')], details = { hit, n: pops.length, model: pops.some((p) => p.textContent.includes('claude-fable-5')) }; pops.forEach((p) => p.remove());
+    // a jumped-to page that folds to less than the view cannot be scrolled: the wheel alone can ask for the lines below it
+    const kids = [...list.children].slice(1), was2 = v._teleported; let asks = 0; v._maybeSeekLater = () => { asks++; }; v._teleported = true;
+    for (const k of kids) k.style.display = 'none';
+    const range = list.scrollHeight - list.clientHeight; list.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }));
+    const short = { range, pages: !!v._canPaginate, asks }; v._teleported = was2; delete v._maybeSeekLater; for (const k of kids) k.style.display = '';
+    return { fold, look, pass, on, details, press, reads, placeless, short };
+  })()`);
+
+let oldRed = null;   // the older cards' leg on the patched page below: read there, judged at the end
 // ── lane run-fold-channel-compact (the owner, 2026-10-20 01:4xZ, two screenshots of one run 「▸ 5 条 Bash · 1 ✕」 closed
 // and 「▾」 open — identical: 「这个地方展开和收起是完全一样的，这是对的吗」). The run's channel-search cards carry
 // conversation rows, the §26 exemption kept them WHOLE inside the fold, and the fold hid one small card. The witness's
@@ -1125,7 +1193,16 @@ check('a REAL press on a compact row still jumps — the read row opens its conv
 `;
   check('control: the lane\'s toggle is in chat-view.js exactly once (the patched copy drops it — the pre-lane rule)', CVSRC.split(LANE).length === 2);
   const MUT = mutantCopies('fold-ux-channel-compact', repo);
-  const bundleText = await buildPatchedBundle(MUT, 'src/lib/chat-view.js', CVSRC.split(LANE).join(''), 'pre-lane');
+  // …and, for the leg of the older cards (at the end), five lines as they were before it: the fold passes them by, the strip asks for
+  // the window's own id, the mode's switch redraws the window's cards alone, a run's head pressed says nothing to the watch of a page that
+  // settles, a wheel down on a page that cannot be scrolled asks nothing
+  const BEFORE = [["if (!el.classList?.contains('chat-msg')) return null;", "if (!el.classList?.contains('chat-msg') || el.classList.contains('chat-gap-msg')) return null;"],   // stale-pins: kept — the red copy's own text
+    ['      const msg = this._recordOf(msgEl);\n', '      const msg = this._messages.find((m) => String(m.id) === String(msgEl.dataset.msgId));\n'],   // stale-pins: kept — the red copy's own text
+    ['    for (const g of older) { try { const el = this._redrawGapCard?.(g); if (el && reader && reader.el === g) reader.el = el; } catch { } }\n', ''],
+    ["    if (!this._runsMutating) { this._gapSettle?.flush?.(); this._gapSettle?.wrote?.('runToggle'); }", ''],
+    ['(this._teleported || list.scrollHeight - list.clientHeight > 50) && (roomDown < 10', 'list.scrollHeight - list.clientHeight > 50 && (roomDown < 10']];   // stale-pins: kept — the red copy's own text
+  check('control: each of the older cards\' five lines is in chat-view.js exactly once', verdictOf(BEFORE.every(([from]) => CVSRC.split(from).length === 2)));
+  const bundleText = await buildPatchedBundle(MUT, 'src/lib/chat-view.js', BEFORE.reduce((t, [from, to]) => t.split(from).join(to), CVSRC.split(LANE).join('')), 'pre-lane');
   for (const row of copiesCensus(MUT.files, MUT.dir, repo, { minCopies: 1, label: 'channel-compact ' })) check(row.name, verdictOf(row.pass), row.detail);
   const t2 = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?about:blank`, { method: 'PUT' })).json();
   const s2 = new WebSocket(t2.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
@@ -1159,6 +1236,7 @@ check('a REAL press on a compact row still jumps — the read row opens its conv
   check('…and the probe is not vacuous there: the closed run has its header, the plain card is folded, every touched card shows its rows (the pre-lane form)',
     gateOf(kC?.header) && !kC.open && kC.cards[CH_PLAIN].display === 'none' && verdictOf(cardsOf(kC, TOUCHED).every((c) => c.rowsVis === c.rows && c.rows > 0 && c.bodiesVis === 2 && !c.compact)), JSON.stringify({ header: kC?.header, plain: kC?.cards?.[CH_PLAIN]?.display }));
   console.log(`    pre-lane (patched bundle): the owner's run ${kC?.runH} px closed vs ${kO?.runH} px open`);
+  oldRed = await oldCards(eval2);
   try { s2.close(); } catch {}
   try { await fetch(`http://127.0.0.1:${CDP_PORT}/json/close/${t2.id}`); } catch {}
   try { await fetch(`http://127.0.0.1:${CDP_PORT}/json/activate/${target.id}`); } catch {}
@@ -1406,6 +1484,32 @@ for (const [size, metrics] of [[1280, D1280], [390, P390]]) {
 }
 await cdp('Emulation.clearDeviceMetricsOverride', {});
 await evaljs(`localStorage.removeItem('vibespace.lang'); true`);
+await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });   // the page was last loaded as a phone's
+for (let i = 0; i < 100; i++) { if (await evaljs('!!(window.app && window.app.ready && window.app.wm)').catch(() => false)) break; await sleep(300); }
+await evaljs('window.app.ready.then(() => true)').catch(() => {});
+await sleep(900);
+
+// ── the older cards, on the page as it is (its red was read on the patched page above) ──
+{
+  const g = await oldCards(evaljs), r = oldRed, NT = NBASH + 1, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  check(`OLDER CARDS fold with their steps: the run drawn by its file lines is ONE closed run as the window's was (「${g?.fold?.now.label}」, ${g?.fold?.now.members} cards), none of its ${g?.fold?.tools} cards on the screen, the words around it are`,
+    gateOf(g?.fold) && g.fold.was.members === NT && !!g.fold.was.label && same(g.fold.now, g.fold.was) && g.fold.tools === NT && g.fold.hidden === NT && g.fold.words === 3, JSON.stringify(g?.err || g?.fold));
+  check(`…RED (the fold passes them by, as before): the same cards stand whole, ${r?.fold ? r.fold.tools - r.fold.hidden : '?'} of ${r?.fold?.tools} on the screen, in no run`, gateOf(r?.fold) && r.fold.tools === NT && r.fold.hidden === 0 && r.fold.now.members === 0, JSON.stringify(r?.err || r?.fold));
+  const all = (l, on) => l.older[0] === (on ? l.older[1] : 0) && l.own[0] === (on ? l.own[1] : 0) && l.older[1] === 2 && l.own[1] > 0;
+  check(`OLDER CARDS follow the compact mode at its switch, both ways, as the window's own do (${JSON.stringify(g?.look?.map((l) => [l.older.join('/'), l.own.join('/')]))}), and stay folded`,
+    gateOf(g?.look) && g.look.length === 3 && [g.on, !g.on, g.on].every((on, i) => all(g.look[i], on)) && g.look.every((l) => l.hidden === NT), JSON.stringify(g?.look));
+  check(`…RED (the window's cards alone, as before): after the switch the older ones stand in the other form (${JSON.stringify(r?.look?.map((l) => [l.older.join('/'), l.own.join('/')]))})`,
+    gateOf(r?.look) && r.look.length === 3 && all(r.look[0], r.on) && r.look[1].own[0] === (r.on ? 0 : r.look[1].own[1]) && r.look[1].older[0] === (r.on ? 2 : 0), JSON.stringify(r?.look));
+  check(`OLDER CARDS answer a right-click on their strip: the message's details open (${g?.details?.n}, its model named: ${g?.details?.model}); RED (asked by the window's own id): the same click opens nothing (${r?.details?.n})`,
+    gateOf(g?.details?.hit) && g.details.n === 1 && g.details.model === true && gateOf(r?.details?.hit) && r.details.n === 0, JSON.stringify({ g: g?.details, r: r?.details }));
+  check(`A RUN'S HEAD PRESSED while an older page above still settles stays under the pointer (${g?.press?.moved} px; ${g?.press?.high} px of steps opened below it); RED (the watch not told): it is carried ${r?.press?.moved} px away`,
+    gateOf(g?.press?.open) && g.press.high > 400 && Math.abs(g.press.moved) <= 2 && gateOf(r?.press?.open) && r.press.moved < -200, JSON.stringify({ g: g?.press, r: r?.press }));
+  check(`THE COMPACT MODE switched in the middle of ${g?.pass?.cards} older cards: the card being read stays where it was, at once and half a second later (${JSON.stringify(g?.reads?.map((x) => [x.at, x.later]))} px, ${JSON.stringify(g?.reads?.map((x) => x.ms))} ms); RED (that card not looked for): it goes ${g?.placeless?.[0].at} px away`,
+    gateOf(g?.reads) && g.reads.length === 2 && g.reads.every((x) => Math.abs(x.at) <= 1 && Math.abs(x.later) <= 2) && gateOf(g?.placeless) && Math.abs(g.placeless[0].at) > 200, JSON.stringify({ reads: g?.reads, placeless: g?.placeless }));
+  check(`A JUMPED-TO PAGE THAT CANNOT BE SCROLLED (${g?.short?.range} px of range): a wheel down asks for the lines below it (${g?.short?.asks}); RED (a range asked for first): it asks nothing (${r?.short?.asks})`,
+    gateOf(g?.short?.pages) && g.short.range <= 50 && g.short.asks === 1 && gateOf(r?.short?.pages) && r.short.range <= 50 && r.short.asks === 0, JSON.stringify({ g: g?.short, r: r?.short }));
+  console.log(`    one pass of the fold over a long page: ${g?.pass?.ms} ms (${g?.pass?.cards} older cards in ${g?.pass?.runs} runs); before, passing them by: ${r?.pass?.ms} ms`);
+}
 
 check('zero uncaught page exceptions during the whole flow', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));
 

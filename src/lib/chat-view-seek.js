@@ -29,10 +29,13 @@ const GAP_SETTLE_BURST_MS = 50;   // scroll moves this close together are one bu
 /** 主开发 r16180, TWO PLACES OF THE FILE ARE TWO CARDS. The line a drawn older card was read from, for a compare with a page of `file`: null where the card
  *  says none, or was read from another file (a history that moved: its lines are not this one's) */
 const gapLineOf = (el, file = null) => (el.dataset.line && (el._lineFile || null) === (file || null) ? Number(el.dataset.line) : null);
-/** …a drawn older card gives its name up to a later place of the file: its own line in its name from here on */
+/** …a drawn older card gives its name up to a later place of the file: its own line in its name from here on, in its record too. The hub's list holds the
+ *  later place and not this one (`inList`), so its «Rewind to here» goes: pressed, it would take the conversation back to the other */
 function nameByPlace(el) {
   const id = placeId(el.dataset.gapId, Number(el.dataset.line));
-  el.dataset.gapId = id; el.dataset.cardId = id; if (el._rawMsg) el._rawMsg = { ...el._rawMsg, id };
+  el.dataset.gapId = id; el.dataset.cardId = id;
+  for (const k of ['_rawMsg', '_gapRecord']) if (el[k]) el[k] = { ...el[k], id, inList: false };
+  el.querySelector?.(':scope > .chat-rewind-btn')?.remove();
   onlyTheLater(el);
 }
 /** …and what is still told of a call (its progress, its question, its helper's lines) finds its card by the call's id: the later place's alone */
@@ -103,9 +106,23 @@ export function installChatSeek(ChatView) {
     this._loadLaterGap();
   },
 
+    /** A PAGE READ BY LINE THAT FOLDS SHORT ASKS FOR THE NEXT ONE, as the window's own two roads grow by height (chat-view _extendTop, _extendBottom). Its
+     *  steps stand folded, so 2,000 lines may be one line of a head: a turn of the wheel brought that line and no more, a finger at the edge got no
+     *  further scroll event, and a jump among steps landed on a pane with nowhere to go. So where less than a view stands on the side asked for
+     *  and steps of this page (`els`) are folded, the next page is asked at once, eight in a row at most; what the wheel is still owed (`due`) waits
+     *  for it. → is the next one to be asked */
+    _foldedShort(dir, els, due = 0) {
+      const list = this._messageList, row = this._foldedRow || (this._foldedRow = { up: 0, down: 0 });
+      const there = dir === 'up' ? list.scrollTop : list.scrollHeight - list.scrollTop - list.clientHeight;
+      const on = there < list.clientHeight && row[dir] < 7 && els.some((el) => el.classList.contains('chat-run-collapsed'));
+      row[dir] = on ? row[dir] + 1 : 0;
+      if (on) { if (due > 0) this._addWheelCarry?.(dir, due); this._trace?.('gapFolded', { dir, there: Math.round(there), row: row[dir] }); }
+      return on;
+    },
+
     async _loadLaterGap() {
       const _t0 = performance.now();
-    let past = false;   // the next lines are asked at once when this ask is over
+    let past = false, ended = false;   // the next lines are asked at once when this ask is over; or there are none (for now)
     const atEnd = () => { const l = this._messageList; return l.scrollHeight - l.scrollTop - l.clientHeight < 300; };   // …of a reader who still stands there
     const mine = this._gapDownLoading = {};   // THIS ask's mark: a page asked since keeps its own (its Retry asks beside one still out)
     try {
@@ -144,7 +161,7 @@ export function installChatSeek(ChatView) {
         // the file's end the cursor stays (r16182): its last line may be half written, which reads as nothing, and is whole at the next ask
         const said = data?.toLine > this._gapCursorDown ? this._sayNotChecked?.(data, null, 'below', true) : null;   // 主开发 r16333: the hub's own cards of those lines, where it could not place them
         if (data?.toLine > this._gapCursorDown && data.toLine < data.totalLines) { this._gapCursorDown = data.toLine; past = atEnd(); }
-        else { this._gapDownIdleUntil = Date.now() + 3000; this._gapDownSaid = said; } // reached file end (for now)
+        else { this._gapDownIdleUntil = Date.now() + 3000; this._gapDownSaid = said; ended = true; } // reached file end (for now)
         this._trace?.('gapDown:end', { cursor: this._gapCursorDown }); return;
       }
       const appended = [], held = new Map([...this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')].map((g) => [g.dataset.gapId, g]));
@@ -157,9 +174,11 @@ export function installChatSeek(ChatView) {
       }
       this._sayNotChecked?.(data, appended[0] || null, 'below', !appended.length);   // before this page's first card
       this._reserveFreshHeights?.(appended);   // measured heights (see _loadEarlierGap)
-      this._applyWheelCarry?.('down', 'gapDown:carry');
+      this._updateRuns?.();   // folded before the kept notch is given back (as above)
+      const owed = this._wheelCarryDir === 'down' ? this._wheelCarry || 0 : 0, gave = this._applyWheelCarry?.('down', 'gapDown:carry');
       this._gapCursorDown = Number.isFinite(data.toLine) ? data.toLine : this._gapCursorDown;
-      if (this._gapBounds && this._gapCursorDown >= this._gapBounds.totalLines) this._gapDownIdleUntil = Date.now() + 3000;
+      if (this._gapBounds && this._gapCursorDown >= this._gapBounds.totalLines) { this._gapDownIdleUntil = Date.now() + 3000; ended = true; }
+      else if (this._foldedShort?.('down', appended, owed - (gave || 0))) past = true;
       this._trimGapDom('top');
       this._trace?.('gapDown:done', { n: msgs.length, cursor: this._gapCursorDown, st: Math.round(this._messageList.scrollTop), sh: this._messageList.scrollHeight });
       this._scheduleAxSync?.('gapDown'); // the reader's band lands with the slab (chat-view.js _syncAxExposure)
@@ -168,9 +187,13 @@ export function installChatSeek(ChatView) {
     } finally {
       if (this._gapDownLoading === mine) this._gapDownLoading = false;
       if (past && !this._disposed) this._maybeSeekLater();
+      else if (ended && this._noWayToScroll?.()) this._loadEarlierGap(this._seekSentinel, null, { via: 'folded' });   // a jump among the last steps: what stands above fills the pane
       this._carryRoadOver?.('down');   // nothing landed and nothing asked again: no wheel px wait for a later page
     }
   },
+
+    /** Is a jumped-to pane, its steps folded, so short that it cannot be scrolled at all? No key and no finger tells of an edge then */
+    _noWayToScroll() { const l = this._messageList; return !!this._teleported && !this._disposed && l.scrollHeight - l.clientHeight <= 50 && !!l.querySelector(':scope > .chat-run-collapsed'); },
 
     _trimGapDom(side, cap = 3400, keep = 2400) {
     const list = this._messageList;
@@ -279,7 +302,7 @@ export function installChatSeek(ChatView) {
      *  typically far less (contiguous rows' rounding telescopes). A row added meanwhile is seeded by its first report; a removed one leaves the observer.
      *  Bounded: the slab leaves (_dropGapSlab), a jump's reset, a teleport, the view's dispose, a newer slab, or the first
      *  scroll or settle after GAP_SETTLE_CEIL_MS from the insert (read in a frame and in the callback: no timer). */
-    _watchGapSettle(reader = null) {
+    _watchGapSettle(reader = null, stands = null) {
     if (typeof ResizeObserver !== 'function') return;
     this._stopGapSettle('newSlab');
     const list = this._messageList, t0 = performance.now(), last = new WeakMap();
@@ -298,7 +321,12 @@ export function installChatSeek(ChatView) {
     // …but not of a card the landing took OUT of the view (E8 unit 8: a landing by line gives back up to four viewports): what is read now is
     // what the wheel asked to see, so the line is the view's top. Seeded with that card, the line lay up to three viewports BELOW the view,
     // and every row that grew down there, seen by no one, moved what was being read
-    const seedLine = reader && reader.el && reader.el.isConnected ? reader.el.offsetTop - reader.top : null, seedOut = seedLine != null && seedLine - list.scrollTop > list.clientHeight;
+    // …AND A CARD THAT STANDS BELOW THE VIEW's TOP is read from its own top. A page is asked at the very top, where the card stands under the
+    // row of the road and the list's edge: with the line that much above it, the card right over it ended below the line, and a picture
+    // loading there pushed what was read down, answered by no one. `stands`: the head of the closed run the card was folded into by this
+    // page (_standsAt), put where the card was; the line is the head's top, and no card is kept for a rebuild (heads are made anew by it)
+    const stand = reader && reader.el && (stands || reader.el);
+    const seedLine = stand && stand.isConnected ? stand.offsetTop - (stand === reader.el ? Math.min(0, reader.top) : 0) : null, seedOut = seedLine != null && seedLine - list.scrollTop > list.clientHeight;
     const fr = { at: list.scrollTop, before: seedLine != null && !seedOut ? Math.max(list.scrollTop, seedLine) : list.scrollTop, moved: -Infinity, raf: 0, seed: reader && reader.el && !seedOut ? reader.el : null };
     let rebaseQueued = false, stW = 0;   // a stamped write not yet re-seeded (`wrote` → `rebase`, below)
     // THE RULE BESIDE THE CLOCK (B-bc22, 主开发 r5206 — r4599's law with facts for the clock: «while the rows that notch brought in
@@ -492,7 +520,7 @@ export function installChatSeek(ChatView) {
     // an explicit user gesture (retry click) passes auto:false and bypasses it.
     if (auto) {
       const why = this._autoPagingBlocked();
-      if (why) { this._trace?.('gapSkip', { why, via }); return; }
+      if (why && !(via === 'folded' && (why === 'settling' || why === 'no-input'))) { this._trace?.('gapSkip', { why, via }); return; }   // (the page before folded short: the same act goes on, _foldedShort)
     }
     // Tail mode: load the registered tail to completion first — the sentinel
     // loads history BELOW line tailStartLine, which must sit above a fully
@@ -505,7 +533,7 @@ export function installChatSeek(ChatView) {
     // at once. Under the switch alone — the switch off, the release's road
     if (auto && (this._historyAt === true || markerEl._gapRetryAt === Infinity) && Date.now() < (markerEl._gapRetryAt || 0)) { this._trace?.('gapSkip', { why: 'retry-wait', via }); return; }   // r10462 (4): after a final row nothing asks by itself
     const mine = markerEl._gapLoading = {};   // THIS ask's mark (主开发 r16875 (S3)): a jump forgets it, and the answer that comes after the jump never takes the mark of the page asked since, whose wheel px wait for it
-    let late = false;
+    let late = false, more = false;   // `more`: this page folded short, the next is asked when this ask is over
     const epoch0 = markerEl._gapEpoch || 0, jumps0 = this._gapJumps || 0;   // r9479 (5): what an info await is checked against
     const origLabel = btn ? btn.textContent : '';
     if (btn) { btn.disabled = true; btn.textContent = t('Loading…'); }
@@ -672,13 +700,11 @@ export function installChatSeek(ChatView) {
           for (const g of this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')) drawnEls.set(g.dataset.gapId, g);
           const drawn = new Map([...drawnEls].map(([id, g]) => [id, g._gapMark || '']));
           for (const msg of slabCardsToReplace(msgs, drawn, { lines: new Map([...drawnEls].map(([id, g]) => [id, gapLineOf(g, data.file)])) })) {
-            const old = drawnEls.get(String(msg.id)), el = old && old.isConnected ? this._renderGapMsg(msg) : null;
+            const old = drawnEls.get(String(msg.id)), el = old && old.isConnected ? this._redrawGapCard(old, msg, { mark: cardMark(msg) }) : null;
             if (!el) continue;
-            if (this._keepOpenAsk?.(old, msg)) { replacedIds.add(String(msg.id)); continue; }   // r15270 (10): a question being answered stays under the person
-            const opens = [...old.querySelectorAll('details')].map((d) => d.open);
-            [...el.querySelectorAll('details')].forEach((d, i) => { if (opens[i]) d.open = true; });
-            el._lineFile = (data && data.file) || null; old.replaceWith(el); replacedIds.add(String(msg.id));
-            if (markerEl._gapAnchor === old) markerEl._gapAnchor = el;
+            replacedIds.add(String(msg.id));
+            if (el === old) continue;   // r15270 (10): a question being answered stays under the person
+            el._lineFile = (data && data.file) || null; if (Number.isFinite(msg.srcLine)) el.dataset.line = msg.srcLine;   // this page's file, and the line there
             if (reader && reader.el === old) reader.el = el;
           }
         }
@@ -717,6 +743,9 @@ export function installChatSeek(ChatView) {
           this._messageList.insertBefore(note, insRef);
         }
         said = this._sayNotChecked?.(data, insRef, 'above', !inserted.length && !replacedIds.size) || null;   // 主开发 r15902: at this page's own edge, where a reader going up meets it first
+        // FOLD FIRST, as a page of the window does (inc-mub8xwrb-z57x): the steps of this page stand folded before the landing measures it. Folded
+        // 180 ms later, the page shrank under a reader who had just been given what the wheel asked for
+        this._updateRuns?.();
       });
       // Next (older) slab inserts above the one we just added
       if (firstInserted || said) markerEl._gapAnchor = firstInserted || said;   // a page of no new card: the older ones go above its sentence
@@ -749,20 +778,21 @@ export function installChatSeek(ChatView) {
       // exactly one carried notch from where it was
       let rest = 0;
       if (reader && reader.el.isConnected) {
-        const list = this._messageList, d = (reader.el.offsetTop - list.scrollTop) - reader.top;
+        const list = this._messageList, at = this._standsAt?.(reader.el) || reader.el, top = at === reader.el ? reader.top : Math.max(0, reader.top), d = (at.offsetTop - list.scrollTop) - top;   // folded with the steps this page brought above it: its head stands in its place, and in sight (deep inside a long card there is no such place in a head)
         if (Math.abs(d) >= 1) {
           this._traceExpect?.('gapUp:reader'); list.scrollTop += d;
-          rest = Math.max(0, (reader.el.offsetTop - list.scrollTop) - reader.top);
+          rest = Math.max(0, (at.offsetTop - list.scrollTop) - top);
           this._trace?.('gapUp:reader', { px: Math.round(d), rest: Math.round(rest) });
         }
       }
       // the carried wheel-up notch lands here too (the seek path used to eat it)
-      this._applyWheelCarry?.('up', 'gapUp:carry', { less: rest });
+      const owed = this._wheelCarryDir === 'up' ? this._wheelCarry || 0 : 0, gave = this._applyWheelCarry?.('up', 'gapUp:carry', { less: rest });
+      more = markerEl._gapCursor > 0 && !!this._foldedShort?.('up', inserted, owed - rest - (gave || 0));
       this._trace?.('gapUp:done', { n: msgs.length, from: data.fromLine, anchored: anchoredOk, st: Math.round(this._messageList.scrollTop), sh: this._messageList.scrollHeight, dsh: this._messageList.scrollHeight - scrollHeightBefore, kids: this._messageList.childElementCount });
       this._scheduleAxSync?.('gapUp'); // the reader's band lands with the slab (chat-view.js _syncAxExposure)
       // (2) the slab's rows settle above the reader: ONE authority answers each size change — a TAIL-MODE slab, the one that
       // runs with stable heights (a teleported view keeps content-visibility and its own landing regime: not measured, not changed)
-      if (!this._teleported) this._watchGapSettle(reader);   // (2) seeded with (1)'s card: the card being read when the slab landed
+      if (!this._teleported) this._watchGapSettle(reader, reader && this._standsAt ? this._standsAt(reader.el) : null);   // (2) seeded with (1)'s card: the card being read when the slab landed, or the head it stands folded in
       if (this._teleported) this._trimGapDom('bottom');
       if (markerEl._gapCursor <= 0) this._finishSeek(markerEl, btn);
     } catch (e) {
@@ -774,7 +804,7 @@ export function installChatSeek(ChatView) {
       endLoad();
       if (markerEl._gapLoading === mine) markerEl._gapLoading = false;
       if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = origLabel; }
-      if (late && !this._disposed) this._maybeSeekEarlier();
+      if (more && !this._disposed) this._loadEarlierGap(markerEl, null, { via: 'folded' }); else if (late && !this._disposed) this._maybeSeekEarlier();
       this._carryRoadOver?.('up');   // as in _loadLaterGap
     }
   },
@@ -964,7 +994,7 @@ export function installChatSeek(ChatView) {
       try {
       const far = fields.farResult && typeof fields.farResult.toolCallId === 'string' ? fields.farResult : null;
       for (const old of [...this._messageList.querySelectorAll('.chat-gap-msg')]) {
-        const m = old._rawMsg; if (!m || !old.isConnected) continue;
+        const m = old._gapRecord || old._rawMsg; if (!m || !old.isConnected) continue;
         let next = null;
         if (far) {
           if (m.toolCallId !== far.toolCallId || m.status !== 'pending') continue;
@@ -975,17 +1005,27 @@ export function installChatSeek(ChatView) {
           if (String(old.dataset.gapId || '') !== String(id)) continue;
           next = { ...m, ...fields };
         }
-        if (old.dataset.gapId) next.id = old.dataset.gapId;   // re-keyed since it was drawn: its record's own id is the old one
-        if (this._keepOpenAsk?.(old, next)) { n++; continue; }
-        const el = this._renderGapMsg(next); if (!el) continue;
-        el.dataset.gapId = old.dataset.gapId || ''; el._gapMark = old._gapMark; el._lineFile = old._lineFile;
-        const opens = [...old.querySelectorAll('details')].map((d) => d.open);
-        [...el.querySelectorAll('details')].forEach((d, i) => { if (opens[i]) d.open = true; });
-        old.replaceWith(el); n++;
+        if (this._redrawGapCard(old, next)) n++;
       }
       } catch (e) { this._trace?.('gapEdit:failed', { id: String(id), why: (e && e.message) || String(e) }); }   // never into the op loop: a throw there poisons the view's sequence
       return n;
   },
+
+    /** THE ONE REDRAW OF A CARD DRAWN BY ITS FILE LINE, in place: an edit of it, a newer copy a later page brings (`mark`: that copy's own), the chat's look
+     *  changed. A question being answered stays under the person, a part they opened stays open, and the element takes the old one's place by the
+     *  one door every swap goes through (chat-view _swapMessageEl), so a card folded with its steps stays folded. → the element that stands, or null */
+    _redrawGapCard(old, rec = old._gapRecord || old._rawMsg, { mark = old._gapMark } = {}) {
+      if (!rec) return null;
+      const id = old.dataset.gapId, next = id && String(rec.id) !== id ? { ...rec, id } : rec;   // re-keyed since it was drawn: its record's own id is the old one
+      if (this._keepOpenAsk?.(old, next)) return old;
+      const el = this._renderGapMsg(next); if (!el) return null;
+      const opens = [...old.querySelectorAll('details')].map((d) => d.open);
+      [...el.querySelectorAll('details')].forEach((d, i) => { if (opens[i]) d.open = true; });
+      this._swapMessageEl(old, el);
+      el._gapMark = mark; el._gapUuid = next.uuid || old._gapUuid || null;   // the swap laid the old card's over them
+      if (this._seekSentinel?._gapAnchor === old) this._seekSentinel._gapAnchor = el;   // the next older page goes above it still
+      return el;
+    },
 
     /** 主开发 r15902: AN EDIT THAT COMES WHILE A PAGE IS BEING READ IS NOT LOST. The hub answers with its cards as they stand at that moment; what
      *  changes after it (the question answered in another window, the call's outcome, a message taken back) reaches this page by the socket,
@@ -1037,6 +1077,7 @@ export function installChatSeek(ChatView) {
     // (E7 step two, 主开发 r9479: a road that moved files goes on from it, _atRoadTopId)
     if (msg.id) { el.dataset.gapId = msg.id; el._gapMark = cardMark(msg); }
     onlyTheLater(el);
+    if (msg.role === 'system') el._gapRecord = msg;   // the renderer keeps a stub on such a card (renderSystemMsg): its details, and an edit of it, need the record
     el._gapUuid = msg.uuid || null;
     if (Number.isFinite(msg.srcLine)) el.dataset.line = msg.srcLine;
     if (msg.ts) el.dataset.ts = msg.ts;
@@ -1077,18 +1118,24 @@ export function installChatSeek(ChatView) {
     // prefix, and break at the first element below the viewport — this ran
     // getBoundingClientRect on EVERY rendered message per scroll frame
     // (thousands in a teleport slab; audit round-3).
-    const els = list.querySelectorAll('.chat-msg');
+    // A card folded with its steps has no box (its rect is 0 at 0): it is seen where its run's head is, so the heads are read with the cards
+    // (told by its class: a rect is asked of what has one, or a page of steps would be measured whole in each scroll frame)
+    const els = list.querySelectorAll('.chat-msg, .chat-run-header'), boxed = (r) => r.width > 0 || r.height > 0, inRun = (el) => el.classList.contains('chat-run-collapsed');
     let start = Math.min(this._visStartIdx || 0, Math.max(0, els.length - 1));
     // The remembered index may now be past the viewport (scrolled up) — walk
     // back while the element at start is still below the viewport top.
-    while (start > 0 && els[start].getBoundingClientRect().bottom >= lr.top) start--;
-    let firstVisible = -1;
+    for (let r; start > 0 && (inRun(els[start]) || (r = els[start].getBoundingClientRect(), !boxed(r) || r.bottom >= lr.top));) start--;
+    let firstVisible = -1, head = null;
     for (let i = start; i < els.length; i++) {
-      const el = els[i];
-      const rc = el.getBoundingClientRect();
+      const el = els[i], isHead = el.classList.contains('chat-run-header'), folded = !isHead && inRun(el);
+      if (folded && !head) continue;
+      const rc = folded ? head : el.getBoundingClientRect();
+      if (isHead) head = rc;
+      else if (!folded && !boxed(rc)) continue;
       if (rc.top > lr.bottom) break; // document order: everything after is below the viewport
       if (rc.bottom < lr.top) continue; // above the viewport
       if (firstVisible < 0) firstVisible = i;
+      if (isHead) continue;
       const ts = Number(el.dataset.ts) || this._tsOfRenderedEl(el);
       if (!ts || ts > ceil) continue;
       if (minTs == null || ts < minTs) minTs = ts;
@@ -1243,7 +1290,7 @@ export function installChatSeek(ChatView) {
     const center = () => {
       if (!el.isConnected) return;
       const lr = list.getBoundingClientRect();
-      const rc = el.getBoundingClientRect();
+      const rc = (this._standsAt?.(el) || el).getBoundingClientRect();   // a card folded with its steps has no place of its own (its rect is 0 at 0, and the hold ran the view up by it, twelve times)
       this._traceExpect?.('landStable');
       // `fit` (verify-r6 K1: an approval card is landed WHOLE — its request above its Allow): the element centred when it
       // fits the viewport, its top at the viewport's top when it does not; the default keeps the element's top at the
@@ -1442,18 +1489,21 @@ export function installChatSeek(ChatView) {
     this._scrollBtn.classList.remove('hidden'); // "return to latest" affordance
     const target = this._gapElForLine(line) || firstInserted;
     const said = this._sayNotChecked?.(data, target);   // 主开发 r15902: right above the card the person lands on — a jump's page begins hundreds of lines higher
+    this._updateRuns?.();   // folded before the target's place is read: 180 ms later the target would move, or be folded itself
     if (said && target === firstInserted) marker._gapAnchor = said;   // it stays this page's: the older pages go above it
     // Scroll to the target SYNCHRONOUSLY (before the browser paints) so the jump
     // doesn't flash the top of the slab then visibly scroll down. Heights are
     // stable (content-visibility forced off above), so this lands correctly.
     if (target) {
       const lr = this._messageList.getBoundingClientRect();
-      const rc = target.getBoundingClientRect();
+      const rc = (this._standsAt?.(target) || target).getBoundingClientRect();
       this._traceExpect?.('teleport');
       this._messageList.scrollTop += this._toListPx(rc.top - lr.top - lr.height / 2);   // THE ZOOM UNITS (主开发 r5703/r5808): through the list's door
     }
     this._trace?.('teleport:done', { n: msgs.length, from: data.fromLine, to: data.toLine, st: Math.round(this._messageList.scrollTop), sh: this._messageList.scrollHeight, target: target ? 1 : 0 });
     this._scheduleAxSync?.('teleport'); // the reader's band lands with the slab (chat-view.js _syncAxExposure)
+    this._foldedRow = null;   // a page of steps may fold to less than a view: its pane is filled, downward, or upward where the file ends
+    if (data.toLine < data.totalLines) { if (this._foldedShort?.('down', els)) this._maybeSeekLater(); } else if (this._noWayToScroll?.()) this._loadEarlierGap(marker, null, { via: 'folded' });
     this._lastTeleportRefused = false;   // r10339: THIS call landed (an older call that ended stale meanwhile set the flag for itself)
     return target;
   },
@@ -1514,7 +1564,7 @@ export function installChatSeek(ChatView) {
       this._programmaticScroll = true;
       this._traceExpect?.('nearTs');
       this._trace?.('nearTs', { diff: Math.round(bestDiff) });
-      best.scrollIntoView({ block: 'center' });
+      (this._standsAt?.(best) || best).scrollIntoView({ block: 'center' });
       setTimeout(() => { this._programmaticScroll = false; }, 60);
       this._reportVisibleTsRange();
       return true;

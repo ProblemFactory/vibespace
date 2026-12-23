@@ -2639,6 +2639,7 @@ class MessageManager extends MessageWindow {
       if (isPageImages) {
         const last = this._lastPlaced(); // lane midturn-order: never an afloat message
         if (last && last.imageAttachment && !(this._listFacts && this._listFacts.shut === last)) {
+          this._noteFold?.(last);   // E4: the page that draws the card takes this record's pictures too; the page below draws none for them (主开发 r16782)
           last.content = last.content.concat(normalizedContent);
           if (emit) this._emit({ op: 'edit', id: last.id, fields: { content: last.content, status: 'complete' } });
           return;

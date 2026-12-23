@@ -48,7 +48,7 @@ const viewWithout = async (tag, edits) => { let src = read(VIEW_JS); for (const 
 
 // ── the stand-in list: cards in order; `wiped` = how many were taken out of it ──
 class Card {
-  constructor(d = {}, { gap = false, raw = null } = {}) { this.dataset = { ...d }; this.gap = gap; this._rawMsg = raw; this.isConnected = false; this.list = null; this.style = {}; const card = this; this.classList = { add(c) { if (c === 'chat-gap-msg') card.gap = true; }, remove() { } }; }
+  constructor(d = {}, { gap = false, raw = null } = {}) { this.dataset = { ...d }; this.gap = gap; this._rawMsg = raw; this.isConnected = false; this.list = null; this.style = {}; const card = this, cls = new Set(); this.classList = { add(c) { if (c === 'chat-gap-msg') card.gap = true; else cls.add(c); }, remove(c) { cls.delete(c); }, contains: (c) => (c === 'chat-gap-msg' ? card.gap : cls.has(c)) }; }
   remove() { if (!this.list) return; this.list.cards = this.list.cards.filter((x) => x !== this); this.list.wiped++; this.isConnected = false; this.list = null; }
   replaceWith(el) { const l = this.list; l.cards = l.cards.map((x) => (x === this ? el : x)); el.list = l; el.isConnected = true; this.list = null; this.isConnected = false; }
   querySelectorAll(sel) { return sel === '.chat-permission-inline' ? this.slots || [] : []; }   // `slots`: the questions drawn on it (§5)
@@ -76,6 +76,7 @@ class List {
     if (sel === '[data-card-id]') return this.cards.filter((c) => c.dataset.cardId != null);
     if (sel === '[data-msg-id], [data-card-id]') return this.cards.filter((c) => c.dataset.msgId != null || c.dataset.cardId != null);
     if (sel === '.chat-msg' || sel === '.chat-msg, .chat-msg-system') return [...this.cards];
+    if (sel === ':scope > .chat-run-collapsed') return this.cards.filter((c) => c.classList.contains('chat-run-collapsed'));
     throw new Error(`the stand-in list was asked «${sel}»: a selector it does not know`);
   }
   get ids() { return this.cards.map((c) => c.dataset.msgId || c.dataset.cardId).join(' '); }
@@ -91,7 +92,7 @@ const viewOf = (Of, over = {}) => {
   const v = Object.assign(Object.create(Of.prototype), {
     sessionId: 's', _messageList: list, _elements: new Map(list.cards.map((c) => [c.dataset.msgId, c])), _renderedMsgIds: new Set(), _messages: [{ id: 's:u:7' }, { id: 's:u:8' }, { id: 's:u:9' }],
     _total: 300, _windowStart: 250, _windowEnd: 300, _windowGen: 1, _residentGen: 0, _teleported: false, _gapMinimapActive: true, _gapMapFile: 'the-file', _loadingHistory: false, _canPaginate: true,
-    _noteUserNav() { }, _trace() { }, _traceExpect() { }, _reportVisibleTsRange() { }, _scheduleAxSync() { }, _updatePosIndicator() { }, _setStableHeights() { }, _stopGapSettle() { }, _clearWheelCarry() { }, _hideHistoryStatus() { },
+    _noteUserNav() { }, _trace() { }, _traceExpect() { }, _reportVisibleTsRange() { }, _scheduleAxSync() { }, _updatePosIndicator() { }, _setStableHeights() { }, _updateRuns() { }, _stopGapSettle() { }, _clearWheelCarry() { }, _hideHistoryStatus() { },
     _beginHistoryLoad(text) { let out = true; seen.loading.push(text); return () => { if (out) seen.ended++; out = false; }; }, _showHistoryStatus(text, o = {}) { seen.said.push(text); seen.rows.push({ text, ...o }); }, _setPinned(on) { seen.pins.push(on); }, _atLiveTail() { return false; }, _toListPx(d) { return d; },
     _scrollBtn: { classList: { remove() { }, add() { } } }, _gapQueryBase() { return 'cwd=x&id=y'; }, revealRecord() { return true; }, _applyElementMarks() { }, _tsOfRenderedEl() { return 0; },
     _scrollElStable(el) { seen.landed.push(el); },
@@ -497,6 +498,10 @@ await leg('§3 a stretch the file holds twice', async () => withDoc(async () => 
   const swap = async (Of) => { const x = await teleport(Of, (url) => (/endLine=/.test(url) ? pageWith(3420, 4020, [say(3500, 'the lamp is out')], { cards: 'range' }) : JUMP), ROAD); await x.v._loadEarlierGap(x.v._seekSentinel, null, { auto: false }); return x.list.cards.filter((c) => c._rawMsg.role === 'assistant').map((c) => `${c.dataset.line} ${c._rawMsg.content[0].text}`); };
   const s = await swap(ChatView), r = await swap(await seekWithout('replace-by-name', [[', { lines: new Map([...drawnEls].map(([id, g]) => [id, gapLineOf(g, data.file)])) }', '']]));
   ok(J(s) === J(['3500 the lamp is out', '4304 the lamp is lit']) && J(r) === J(['3500 the lamp is out']), 'a page of the range that brings the name with other words from another line: both stand; RED (replaced by the name alone): the first one stands in the second one\'s place, whose words are gone', { s, r });
+  // …and the card put in the old one's place says the line of THIS page, beside this page's file: a file that moved has it at another line
+  const moved = async (Of) => { const x = await teleport(Of, (url) => (/endLine=/.test(url) ? pageWith(3420, 4020, [say(3500, 'the lamp is out')], { cards: 'range', file: MAPS }) : JUMP), ROAD); for (const c of x.list.cards) c._lineFile = 'f:before'; await x.v._loadEarlierGap(x.v._seekSentinel, null, { auto: false }); return x.list.cards.filter((c) => c._rawMsg.role === 'assistant').map((c) => `${c.dataset.line} ${c._lineFile}`).join(); };
+  const lm = await moved(ChatView), rlm = await moved(await seekWithout('old-line', [[' if (Number.isFinite(msg.srcLine)) el.dataset.line = msg.srcLine;   // this page\'s file, and the line there', '']]));
+  ok(lm === `3500 ${MAPS}` && rlm === `3500 ${MAPS},4304 ${MAPS}`, 'a card replaced by a page of another file says that file and its line there; RED (the line kept): a line of the one file beside the name of the other, and the card is drawn a second time', { lm, rlm });
   // …and lines compare within ONE file alone: every card of a page says the file its line counts in, so the pages of one file keep its places apart; a card drawn from another
   // file (a history that moved while it was open: the road goes on by a record's id in the present one) goes by the name, so what was carried over is not drawn again
   const within = async (Of, before = null) => {
@@ -546,6 +551,49 @@ await leg('§3 a page that crosses a trim, a line inside a long message', async 
   const i = await inside(ChatView), ri = await inside(await seekWithout('inside', [["keep = '&follows=1'; this._trace?.('teleport:inside', { line, from: r.data.fromLine }); continue;", '']]));
   ok(J(i) === J({ asks: 2, line: 4320, kept: false, from: 4020 }), 'a jump whose line lies in such a message asks once more, as a page that keeps it: the line\'s own card is the landing, and the older page ends above it', i);
   ok(ri.asks === 1 && ri.line === null && ri.kept === true, 'RED (not asked again): the page begins far past the line, and the press is answered with nothing', ri);
+}));
+// steps stand folded on a page read by line too (chat-view _updateRuns), so a page of 600 lines may be one line of a head
+await leg('§3 a page that folds short', async () => withDoc(async () => {
+  /** the list by its heights: a card 20 px, a run of folded steps 20 px whole (its head); it scrolls within them */
+  class Folds extends List {
+    get scrollHeight() { return this.cards.reduce((h, c, i) => h + (folded(c) && i && folded(this.cards[i - 1]) ? 0 : 20), 0); }
+    set scrollHeight(v) { }
+    get scrollTop() { return Math.max(0, Math.min(this.st || 0, this.scrollHeight - this.clientHeight)); }
+    set scrollTop(v) { this.st = v; this.st = this.scrollTop; }
+  }
+  const folded = (c) => c.classList.contains('chat-run-collapsed');
+  /** a view whose hub answers `pages(from, to)`, 600 lines an ask; the file ends at `total` */
+  const view = (Of, pages, total = 90000) => {
+    const x = viewOf(Of, { ...ROAD, _applyWheelCarry: Of.prototype._applyWheelCarry, _autoPagingBlocked: () => 'no-input',   // nobody has just turned the wheel: the jump, or the page before, is what asks
+      _withViewportAnchor(fn) { const l = x.list, below = l.scrollHeight - l.scrollTop; fn(); l.scrollTop = l.scrollHeight - below; return true; },
+      _updateRuns() { for (const c of x.list.cards) if (c._rawMsg && c._rawMsg.role === 'tool') c.classList.add('chat-run-collapsed'); },
+      async _gapFetch(url) { const n = (k) => +(new RegExp(`${k}=(\\d+)&`).exec(url) || [])[1], to = n('endLine'), from = Number.isFinite(to) ? Math.max(0, to - 600) : x.seen.asks.length ? n('startLine') : 4020, end = Math.min(total, Number.isFinite(to) ? to : from + 600); x.seen.asks.push(Number.isFinite(to) ? 'up' : 'down'); return pageWith(from, end, pages(from, end), { totalLines: total }); } });
+    x.list = x.v._messageList = new Folds(x.list.cards); return x;
+  };
+  const steps = (from, to) => Array.from({ length: 10 }, (_, i) => callOf(`f${from + i * 50}`, { srcLine: from + i * 50, ts: T0 + from + i, status: 'complete' })).filter((m) => m.srcLine < to), texts = (from) => Array.from({ length: 40 }, (_, i) => lineCard(from + i * 4));
+  const idle = async (x) => { for (let i = 0; i < 80; i++) await new Promise((r) => setImmediate(r)); clearTimeout(x.v._cvRestoreTimer); return { asks: x.seen.asks.slice(1).join(' '), cards: x.list.cards.length, high: x.list.scrollHeight }; };
+  const jump = async (Of, pages, total) => { const x = view(Of, pages, total); await x.v._seekTeleport(4320); return idle(x); };
+  const DOWN = (n) => Array(n).fill('down').join(' '), UP = (n) => Array(n).fill('up').join(' ');
+  const text = (at) => (from) => (from === at ? texts(from) : steps(from, 1e9));
+  const near = await jump(ChatView, text(5220)), none = await jump(ChatView, steps), last = await jump(ChatView, text(2820), 4620);
+  ok(near.asks === DOWN(2) && near.high === 820, 'a jump among steps: its page is one line of a head, and the pages below it are asked by themselves till there is something to scroll', near);
+  ok(none.asks === DOWN(7) && none.high === 20, 'steps and nothing else: eight pages, the jump\'s own among them, and no more', none);
+  ok(last.asks === UP(2) && last.high === 820, 'a jump among the last steps of the file: nothing stands below, so the pages above it fill the pane', last);
+  /** a reader at the top of a page of texts turns the wheel 120 px up; the page above is steps, the one above that holds texts */
+  const wheel = async (Of) => {
+    const x = view(Of, (from) => (from === 3420 ? steps(from, 1e9) : texts(from))); await x.v._seekTeleport(4320); await idle(x); x.seen.asks.length = 1;
+    x.list.scrollTop = 0; const below = x.list.scrollHeight; Object.assign(x.v, { _wheelCarry: 120, _wheelCarryDir: 'up', _foldedRow: null });
+    await x.v._loadEarlierGap(x.v._seekSentinel, null, { via: 'folded' }); const i = await idle(x);
+    return { asks: i.asks, moved: x.list.scrollHeight - x.list.scrollTop - below, left: x.v._wheelCarry };
+  };
+  const w = await wheel(ChatView);
+  ok(J(w) === J({ asks: UP(2), moved: 120, left: 0 }), 'a turn of the wheel above which steps stand folded: the next page is asked for the same turn, and the reader is moved by the 120 px turned, no more and no less', w);
+  const R = await seekWithout('short', [["if (this._foldedShort?.('down', els)) this._maybeSeekLater();", ''], ["else if (this._noWayToScroll?.()) this._loadEarlierGap(marker, null, { via: 'folded' });", 'else { }'], ["more = markerEl._gapCursor > 0 && !!this._foldedShort?.('up', inserted, owed - rest - (gave || 0));", '']]);
+  const rn = await jump(R, text(5220)), rl = await jump(R, text(2820), 4620), rw = await wheel(R);
+  ok(rn.asks === '' && rn.high === 20 && rl.asks === '' && rl.high === 20, 'RED (nothing asked): the jump lands on one line of a head in an empty pane that cannot be scrolled', { rn, rl });
+  ok(rw.asks === UP(1) && rw.moved === 20, 'RED: the wheel brings the head and stops there, 100 px short', rw);
+  const E = await seekWithout('row-no-end', [['row[dir] < 7 && ', '']]), re = await jump(E, steps, 12000);
+  ok(re.asks.split(' ').filter((a) => a === 'down').length > 8, 'RED (no bound): a long stretch of steps is read to its end for one jump', re.asks.split(' ').length);
 }));
 await leg('§3 the sentence goes with its cards', async () => withDoc(async () => {
   const UNREAD = { takenBack: 'unread' }, page = pageWith(4020, 4620, [lineCard(4316), lineCard(4320), lineCard(4324)]);
@@ -769,9 +817,12 @@ await leg('§5', async () => {
   ok(r.n === 0 && r.status === 'pending', 'RED (the id not set where a card is drawn): the edit finds no card, the screen keeps the old state', r);
 });
 await leg('§5 a card re-keyed since it was drawn', async () => {
-  const after = async (Of) => { const x = await teleport(Of, pageWith(4020, 4620, [lineCard(4316), { ...lineCard(4320), id: 's:h:1' }])); x.v._onLinesOp({ rekeys: [{ from: 's:h:1', to: 's:u:R' }] }); x.v._editGapCard('s:u:R', { delivery: 'read' }); const c = x.list.cards[1]; return { gap: c.dataset.gapId, card: c.dataset.cardId, edit: c._rawMsg.delivery }; };
-  const g = await after(ChatView), r = await after(await seekWithout('oldid', [['if (old.dataset.gapId) next.id = old.dataset.gapId;', '']]));
-  ok(J(g) === J({ gap: 's:u:R', card: 's:u:R', edit: 'read' }) && r.card === 's:h:1', 'an edit after the re-key draws the card again under its new id, both its names; RED: a search hit\'s landing looks for a name the card has lost', { g, r });
+  const after = async (Of) => { const x = await teleport(Of, pageWith(4020, 4620, [lineCard(4316), { ...lineCard(4320), id: 's:h:1' }])); x.v._onLinesOp({ rekeys: [{ from: 's:h:1', to: 's:u:R' }] }); x.v._editGapCard('s:u:R', { delivery: 'read' }); const c = x.list.cards[1]; return { gap: c.dataset.gapId, card: c.dataset.cardId, rec: c._rawMsg.id, edit: c._rawMsg.delivery }; };
+  const REC = " if (g._rawMsg && g._rawMsg.id === from) g._rawMsg.id = to; }", BELT = ['next = id && String(rec.id) !== id ? { ...rec, id } : rec;', 'next = rec;'];
+  const { installChatSeek } = await import(pathToFileURL(MU.write(SEEK_JS, anchored(read(SEEK_JS), ...BELT, 'the drawn name'), 'oldid', { esm: true })).href), V = await viewWithout('oldrec', [[REC, ' }']]);
+  class W extends V { } installChatSeek(W);
+  const g = await after(ChatView), kept = await after(V), r = await after(W);
+  ok(J(g) === J({ gap: 's:u:R', card: 's:u:R', rec: 's:u:R', edit: 'read' }) && J(kept) === J(g) && r.rec === 's:h:1', 'an edit after the re-key draws the card again under its new id: both its names, and the record a press reads (moved with the names; the redraw takes the drawn name where a record was not); RED (neither): a rewind pressed there names a message the hub no longer knows', { g, kept, r });
 });
 await leg('§5 an answer half typed', async () => {
   const ASK = { requestId: 'r1', toolName: 'AskUserQuestion' };
@@ -797,16 +848,16 @@ await leg('§5 an answer half typed', async () => {
   const AGAIN = [{ permission: { ...ASK, resolved: null, redrawn: 1 } }], pressed = { controls: null, first: { permission: { ...ASK, resolved: 'allowed' } } };
   const back = await typed(ChatView, AGAIN, pressed), K = await seekWithout('everyask', [[".filter((s) => s.querySelector('.chat-ask-form, .chat-perm-allow'))", '']]), k = await typed(K, AGAIN, pressed);
   ok(back.stays === 'false' && k.stays === 'true', 'an answer the hub did not take: the question is drawn again with its buttons; RED (kept whatever stands on it): the card says «allowed» and cannot be answered any more', { back, k });
-  const R = await seekWithout('typed', [['if (this._keepOpenAsk?.(old, next)) { n++; continue; }', '']]), r = await typed(R, RUNS);
+  const R = await seekWithout('typed', [['if (this._keepOpenAsk?.(old, next)) return old;', '']]), r = await typed(R, RUNS);
   ok(r.stays === 'false,false', 'RED (drawn again under the person): a new element, the typed words gone with the old one', r);
-  ok((read(SEEK_JS).match(/this\._keepOpenAsk\?\.\(old, (next|msg)\)/g) || []).length === 2, 'wiring: both roads that draw an older card again ask it (an edit, a page of the range read again)');
+  ok((read(SEEK_JS).match(/this\._keepOpenAsk\?\.\(old, next\)/g) || []).length === 1 && (read(SEEK_JS).match(/this\._redrawGapCard\(old, /g) || []).length === 2 && /this\._redrawGapCard\?\.\(g\)/.test(read(VIEW_JS)), 'wiring: the one redraw asks it, and every road that draws an older card again goes through that redraw (an edit, a page of the range read again, the compact mode switched)');
 });
 
 await leg('§5 a card drawn again in place', async () => {
   // a sent file's link, a tool's state: the card's element is made anew by the view's one swap (_swapMessageEl), which knows an older card's page too
   const again = async (Of) => {
     const x = await teleport(Of, pageWith(4020, 4620, [lineCard(4316), CALL], { file: MAPS })), old = x.list.cards.find((c) => c._rawMsg && c._rawMsg.toolCallId === 'toolu_1'), el = new Card({ toolId: 'toolu_1' }, { raw: old._rawMsg });
-    Object.assign(x.v, { _runExpanded: new Set(), _runStickyOpen: new Set() }); old.classList.contains = (c) => c === 'chat-gap-msg' && old.gap; x.v._swapMessageEl(old, el); const stands = el.list === x.list;
+    Object.assign(x.v, { _runExpanded: new Set(), _runStickyOpen: new Set() }); x.v._swapMessageEl(old, el); const stands = el.list === x.list;
     const said = (c) => ({ line: c.dataset.line, file: c._lineFile, gap: c.dataset.gapId, card: c.dataset.cardId, mark: !!c._gapMark && c._gapMark === old._gapMark, uuid: c._gapUuid, older: c.gap }), n = x.v._editGapCard(CALL.id, { status: 'complete' });
     return { was: said(old), now: said(el), stands, n };
   };

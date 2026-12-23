@@ -1546,15 +1546,16 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   /** E4 STAGE 1 (主开发 r8146 / r8154; the ten lines §1 / §5 / §7): THE RANGE's CARDS — the lines [fromLine, toLine) of a LOCAL claude
    *  transcript as the WHOLE conversion draws them: the converter's own pass in the transcript pool's lane 'convert' (src/history-pass.js
    *  through src/adapters/codex.js transcriptConvert), with the hub's own inputs (the conversation's sent rows, chat.hideEmptyHooks).
-   *  At most RANGE_BYTES of records a range (the lane moves the start up, or a downward read's end down: the answer says its lines).
+   *  At most RANGE_BYTES of records a range (the lane moves the start up, or a downward read's end down: the answer says its lines), and
+   *  beside them the lines that fold into one of its cards from below, 64 a card, a document's page pictures among them.
    *  The pass walks the file to its end before its first range (about 2 s a GiB at the probe's rate); an answer later than `waitMs` is
    *  NOT waited for — { notHere: 'late' }, the route answers E1's slab and the pass goes on. A paired machine's file: { notHere } at
    *  once; a harness whose converter has no pass (the lane says it: noPass) and a conversation past the lane's budget, by name. An
    *  UNSEEDED resident (`seeded` false: numbered from 0 at its stamp) keeps E1's exit at the stamp (`cutKey`) on this side, so no range
    *  card's id meets a resident card's. gapSlabAt's own road (its door: one reply, one consume) → { messages, fromLine, toLine } | { notHere } */
   async function rangeCardsOf(ref, fp, fromLine, toLine, { prefix = 'gap', down = false, cutKey = null, seeded = false, keptFrom = null, waitMs = RANGE_WAIT_MS, ceil = null } = {}) {
-    if (isDeviceHandle(fp)) return { notHere: 'device' };
     const r = norm(ref);
+    if (isDeviceHandle(fp) || r.host) return { notHere: 'device' };   // the hub's own copy of such a file too (主开发 r16782, row 8): its list has no stamp, so nobody could say where these cards end and the list begins
     const q = { kind: 'range', a: fromLine, b: toLine, ...(down ? { down: true } : {}), ...(Number.isFinite(ceil) ? { ceil } : {}), ...(seeded ? { seeded: true } : {}), ...(keptFrom ? { keptFrom: { byte: keptFrom.byte, hash: keptFrom.hash } } : {}), keep: keepOpt(), maxBytes: RANGE_BYTES, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow() };
     // E4 law (b), 主开发 r9600: ONE WALK A CONVERSATION — a walk of this pass in flight (an attach's, a first turn's) is JOINED within this
     // page's own wait (a person waits here: the walk's pages go first from now, law c), then the range is asked; past the wait: «late»

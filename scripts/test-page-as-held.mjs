@@ -15,6 +15,8 @@
 //   §7 A MESSAGE THE LOADED PART KEEPS (a call of it waits), over several pages above: its name is told to each of them (主开发 r16099)
 //   §8 TWO PLACES OF THE FILE ARE TWO CARDS (主开发 r16180): a stretch written a second time, ids and all, and a record that comes back with other words —
 //      both stand, each where its line is, on the two roads up; a search finds both, each hit by the name of the card at its line
+//   §9 A DOCUMENT's PAGE PICTURES (主开发 r16782): records of pictures alone, one behind another, are one card; wherever a page or the loaded part
+//      begins between two of them, each picture is shown, once
 // REDS: each cure taken out of a copy by a string-exact edit and asked over the same route (`copyOf`), beside the legs it holds up.
 import { anchored } from './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
@@ -130,8 +132,8 @@ const feed = (w, rec) => {
 const opens = (w, id, tool, input, x = {}) => w.mm.processLive({ type: 'control_request', request_id: `q-${id}`, request: { subtype: 'can_use_tool', tool_name: tool, input, tool_use_id: id, ...x } });
 const answers = (w, id, yes) => w.mm.processLive({ type: 'control_response', response: { subtype: 'success', request_id: `q-${id}`, response: yes ? { behavior: 'allow', updatedInput: {} } : { behavior: 'deny', message: 'no' } } });
 const callCard = (cards, id) => (cards || []).find((m) => m && m.toolCallId === id) || null;
-/** a card without its line, its keys in one order: what is compared */
-const bare = (c) => { if (!c) return null; const { srcLine, ...rest } = JSON.parse(J(c)); return J(Object.fromEntries(Object.keys(rest).sort().map((k) => [k, rest[k]]))); };
+/** a card without its line and without the hub's word that its list holds it, its keys in one order: what is compared */
+const bare = (c) => { if (!c) return null; const { srcLine, inList, ...rest } = JSON.parse(J(c)); return J(Object.fromEntries(Object.keys(rest).sort().map((k) => [k, rest[k]]))); };
 const lineOf = (w, uuid) => w.recs.findIndex((r) => r.uuid === uuid);
 
 /** A CONVERSATION WITH FOUR ASKS: six older lines, the resident from line 6 */
@@ -199,11 +201,16 @@ try {
       const t = cards.find((m) => m.uuid === A2.typedUuid), h = A2.mm.messages.find((m) => m.uuid === A2.typedUuid);
       ok(!!t && bare(t) === bare(h) && t.srcLine === 6, `${road}: the typed message is the list's own card, with the line the file gives it (${t && t.srcLine})`, { got: t && t.id, held: h.id });
     }
+    // «Rewind to here» on a card drawn by its line goes by the hub's own word (主开发 r16782): each card of the list wears it, no other does; a slab's page above the list wears none
+    const wears = {}, WORDLESS = copyOf('no-word', { lines: [['{ ...rest, srcLine: c.srcLine, inList: true } : { ...rest, inList: true }', '{ ...rest, srcLine: c.srcLine } : rest']] });   // stale-pins: kept — the red copy's own text
+    for (const [road, go] of Object.entries(ROADS)) { const cards = (await go(A2, 0, 13)).messages || [], has = (m) => A2.mm.messages.some((x) => x.id === m.id); wears[road] = [cards.filter((m) => m.inList === true).length, cards.filter((m) => (m.inList === true) !== has(m)).length, cards.filter((m) => !has(m)).length > 0]; }
+    ok(Object.entries(wears).every(([road, [n, off, above]]) => n >= 5 && off === 0 && (above || road.startsWith('newer'))), 'a card says that the hub\'s list holds it where it does, on every road, and a card from above the list never does', wears);
+    ok(!A2.mm.messages.some((m) => 'inList' in m) && ((l) => l.length >= 5 && l.every((m) => !m.inList))((await ROADS['jump, range'](A2, 0, 13, { door: WORDLESS.door })).messages || []), 'the word is the page\'s copy\'s alone, never on the list\'s own cards; RED (a copy that does not say it): no card of the page can offer the rewind');
     // THE TWO CARES: what goes out is a copy, and the line beside it is the one this page's converter read — where the list holds another
     const h = A2.mm.messages.find((m) => m.uuid === A2.typedUuid), q = held('O'), was = [h.srcLine, q.srcLine];
     const page = [{ id: `${A2.sid}:u:${A2.typedUuid}`, uuid: A2.typedUuid, role: 'user', srcLine: 6, content: [] }, { id: q.id, toolCallId: A2.ids.O, role: 'tool', content: [] }];
     const cares = (M) => { h.srcLine = 3; q.srcLine = 12; try { const [t, c] = M.asHeld(A2.mm, page); return { copies: t !== h && c !== q, ids: t.id === h.id && c.id === q.id, lines: [t.srcLine ?? null, c.srcLine ?? null], left: [h.srcLine, q.srcLine] }; } finally { for (const [m, l] of [[h, was[0]], [q, was[1]]]) if (l === undefined) delete m.srcLine; else m.srcLine = l; } };
-    const g = cares(CL), OWN = copyOf('own-object', { lines: [['out.push(Number.isFinite(c.srcLine) ? { ...rest, srcLine: c.srcLine } : rest);', 'out.push(h);']] }), o = cares(OWN.lines);
+    const g = cares(CL), OWN = copyOf('own-object', { lines: [['out.push(Number.isFinite(c.srcLine) ? { ...rest, srcLine: c.srcLine, inList: true } : { ...rest, inList: true });', 'out.push(h);']] }), o = cares(OWN.lines);
     ok(g.copies && g.ids && J(g.lines) === J([6, null]) && J(g.left) === J([3, 12]), 'what goes out is a copy, its line the one the page was read at (a call\'s card, which the converter gives none, has none); the list\'s own cards are not touched', g);
     ok(!o.copies && J(o.lines) === J([3, 12]), 'RED (the hub\'s own object handed out): the page takes the list\'s own objects and the list\'s own lines', o);
     // RED: THE ID ALONE LAID OVER THE FILE'S CARD, as before — no ask on the page
@@ -805,6 +812,47 @@ try {
     };
     const FIXED = copyOf('line-at-the-ask', { route: [['return st && !st.ahead && st.byte === seam.stamp.byte && String(st.ino) === String(seam.stamp.ino) ? gap.tailStartLine : null; };', 'return gap && gap.ceiling === \'stamp\' ? gap.tailStartLine : null; };']] }), m1 = await meanwhile(), m2 = await meanwhile(FIXED.door);
     ok(J(m1) === J([6, 0]) && J(m2) === J([6, 6]), 'the list loaded anew from further up while a page is read: the page\'s cards keep the names that list knows them by; RED (the line it began at when the page was asked): all six go out under other names, and are drawn beside it', { m1, m2 });
+  }
+  console.log('§9 A DOCUMENT\'S PAGE PICTURES, a page or the loaded part begun between two of its records');
+  {
+    const PASS = require(path.join(REPO, 'src/history-pass.js'));
+    const picture = (k) => ({ type: 'user', uuid: uid(), timestamp: at(), isMeta: true, message: { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: `page-${k}` } }] } });
+    // a document read for each question: one to three records of pictures behind the call's answer; at each fourth two documents at once, the second one's answer between the pictures
+    const recs = [], turns = []; let p = 0;
+    for (let i = 0; i < 24; i++) {
+      const m = `msg_doc${i}`, C = `toolu_doc${i}`, two = i % 4 === 3, read1 = (id, f) => call(m, id, 'Read', { file_path: `/tmp/harbour/${f}.pdf` }), t = { a: recs.length, first: p };
+      recs.push(typed(`read sheet ${i}`), read1(C, i), ...(two ? [read1(`${C}b`, `${i}-b`)] : []), result(C, 'read')); t.from = recs.length;
+      recs.push(picture(p++), ...(two ? [result(`${C}b`, 'read'), picture(p++)] : Array.from({ length: i % 4 }, () => picture(p++)))); t.to = recs.length;
+      recs.push(said(`${m}z`, `sheet ${i} is read.`)); turns.push({ ...t, b: recs.length, last: p });
+    }
+    const names = (from, to) => Array.from({ length: to - from }, (_, k) => `page-${from + k}`), shown = (cards) => cards.filter((m) => m.imageAttachment).flatMap((m) => m.content.map((b) => b.data));
+    let byte = 0; const entries = recs.map((r, line) => { const l = J(r), e = { line, start: byte, rec: JSON.parse(l) }; byte += Buffer.byteLength(l) + 1; return e; }), entryAt = (k) => entries[k] || null;
+    const residentOf = (seed, from, to) => { const mm = createMessageManager('claude', 'gap'); mm.recordsFromStart = false; if (seed) mm.applySeed(seed); mm.convertHistory(recs.slice(from, to).map((r) => JSON.parse(J(r)))); return shown(mm.messages); };
+    /** each turn cut at each line from its first picture to its last → how often its pictures are not shown each once, in their order: two pages that meet there; a page and the
+     *  loaded part (seeded, unseeded); a page, the next one, and the loaded part begun one line further down */
+    const missed = (P) => {
+      const pass = P.createPass({ backend: 'claude', prefix: 'gap', every: 512, window: 16 }).feed(entries).finish(), page = (a, b, o) => shown(P.rangeAt(pass, entryAt, a, b, o).messages), out = { cuts: 0, pages: 0, seam: 0, between: 0 };
+      for (const t of turns) for (let e = t.from; e < t.to; e++) {
+        const want = J(names(t.first, t.last)), seed = PASS.seedAt(pass, entryAt, e, t.b); out.cuts++;
+        if (J([...page(t.a, e), ...page(e, t.b)]) !== want) out.pages++;
+        for (const s of [seed, null]) if (J([...page(t.a, e, { ceil: e, seededBelow: !!s }), ...residentOf(s, e, t.b)]) !== want) out.seam++;
+        if (e + 1 < t.to) { const o = { ceil: e + 1, seededBelow: true }; if (J([...page(t.a, e, o), ...page(e, e + 1, o), ...residentOf(null, e + 1, t.b)]) !== want) out.between++; }
+      }
+      return out;
+    };
+    const HP = read('src/history-pass.js'), red = (tag, from, to) => missed(MUT.load('src/history-pass.js', anchored(HP, from, to, tag), tag)), good = missed(PASS);
+    ok(good.cuts === 54 && good.pages + good.seam + good.between === 0, `${turns.length} turns cut at each of ${good.cuts} lines among their pictures: each picture is shown once, in its order, where two pages meet, where a page meets the loaded part, and with a page between`, good);
+    const none = red('no-later-pictures', 'm.imageAttachment === true ? !useCeil || l < ceil : folding', 'm.imageAttachment !== true && folding'), all = red('past-the-ceiling', 'm.imageAttachment === true ? !useCeil || l < ceil : folding', 'm.imageAttachment === true || folding'), whole = red('the-pass-s-copy', '  if (useCeil) for (const m of minted) if (m.imageAttachment === true && (folded(m).some((l) => l >= ceil) || folded(m).length >= FOLD_LINES_MAX)) atSeam.add(m.id);', '');
+    ok(none.pages > 10 && none.between > 0, 'RED (as it was: the page above does not take the later pictures): they are on neither page', none);
+    ok(all.seam > 10 && whole.seam > 0, 'RED (taken past the line the loaded part begins at; the whole file\'s copy of the card handed out there): they stand on the page and in the loaded part', { all, whole });
+    // …and by the route, the loaded part begun at a picture, small pages up to the file's first line, both roads
+    const climbed = async (from, count, on) => {
+      const w = world(recs, { from }), roads = new Set(); w.mm.convertHistory(recs.slice(from).map((r) => JSON.parse(J(r)))); let pics = shown(w.mm.messages);
+      for (let end = from, i = 0; end > 0 && i < 60; i++) { const r = await ask(w, { ...(on ? { at: '1' } : {}), endLine: String(end), count: String(count) }, { on }); if (!Array.isArray(r.messages)) return { refused: r }; roads.add(r.cards || 'slab'); pics = [...shown(r.messages), ...pics]; end = r.fromLine < end ? r.fromLine : 0; }
+      return { pics, roads: [...roads].join() };
+    };
+    const walks = {}; for (const [i, count] of [[6, 2], [6, 3], [23, 9]]) for (const on of [true, false]) { const x = await climbed(turns[i].from + 1, count, on); walks[`${i}, ${count} lines, ${on ? 'by line' : 'old slab'}`] = [x.roads || x.refused, J(x.pics) === J(names(0, p))]; }
+    ok(Object.entries(walks).every(([k, [road, whole2]]) => whole2 && road === (k.endsWith('by line') ? 'range' : 'slab')), 'read by the route in pages of two, three and nine lines, on both roads: every picture of the file, once, in its order', walks);
   }
 } catch (e) { ok(false, 'the suite ran to its end', (e && e.stack) || String(e)); }
 finally { try { pool.close(); } catch { } }

@@ -190,7 +190,7 @@ function ledgerView(ledger, L, liveLine, marks = null) {
  *  (test-range-identity §10b) */
 const vals = (m) => [...(m || new Map()).values()];
 const CODE_CHANGE_SEED_MAX = 256;   // 主开发 r9612: the code-change keys a seed carries (the most recent): past it a later record of an older change draws as before
-const FOLD_LINES_MAX = 64;          // the lines a pass keeps a card for its later folds (a hook's, a safety stop's: one or two in practice)
+const FOLD_LINES_MAX = 64;          // the lines a pass keeps a card for its later folds (a hook's, a safety stop's: one or two in practice; a document's page pictures: a record a read)
 const CARRIED = [
   { name: 'pendingToolCalls', ids: (mm) => vals(mm.pendingToolCalls).map((v) => v && v.msgId), word: 'window', why: 'a result whose call lies above the stamp is the older page\'s: the range pairs it (stage 1\'s far feed); the resident drops a result with no call of its own' },
   { name: 'taskMsgByToolUse', ids: (mm) => vals(mm.taskMsgByToolUse), word: 'window', why: 'a task card above the stamp closes on its older page through the range\'s live copy (stage 2a); the resident has no card to close and draws none' },
@@ -247,7 +247,7 @@ const CONVERTER_LOCALS = [
   { name: '(a temporary)', why: 'a set spread or iterated in the same expression ([...new Set(x)], for (… of new Set(x))): it lives for that expression only' },
 ];
 const RUN_STATE = [
-  { name: 'messages', why: 'the cards themselves, in their order: the window\'s own list (messageIndex is its index), never a key a later record folds by' },
+  { name: 'messages', why: 'the cards themselves, in their order: the window\'s own list (messageIndex is its index), never a key a later record folds by; the last one placed takes a document\'s next page pictures by its place alone, which the page above draws (pass.folds)' },
   { name: '_queue', why: 'the wrapper\'s prompt queue as last published (the hub\'s live queue, replaced whole at each publish): never a transcript\'s fold, never a card' },
 ];
 /** the ids the carried fields name (their cards stay FULL in the window, whatever their age) — exactly the table's */
@@ -333,7 +333,7 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
   const marks = new Map();   // E4 stage 2a: ord → { k: the mark, at: the line of the record that set it }
   if (ledger) mm._ledger = ledgerView(ledger, Infinity, () => liveLine, marks);
   const checkpoints = [], results = new Map();
-  // 主开发 r9612 (must two): THE LINES THAT FOLDED INTO A CARD (a hook's longer output, a safety stop's other half): a page that draws the
+  // 主开发 r9612 (must two): THE LINES THAT FOLDED INTO A CARD (a hook's longer output, a safety stop's other half, a document's next page pictures): a page that draws the
   // card takes them past its end, as the whole does — the page below (or the seeded resident) draws nothing for them
   const folds = new Map();
   mm._noteFold = (card) => { if (!card || typeof card.id !== 'string') return; let a = folds.get(card.id); if (!a) folds.set(card.id, (a = [])); if (a.length < FOLD_LINES_MAX && a[a.length - 1] !== liveLine) a.push(liveLine); };
@@ -442,9 +442,14 @@ function rangeIn(pass, entryAt, a, b, { ceil = null, seededBelow = false } = {})
   // beside an UNSEEDED resident the page directly above takes none and the resident draws the record again: the attach unit's rule
   // (line 8: an unseeded resident reads no range page at all) leaves no such seam; until it stands that scene is open. At most
   // FOLD_LINES_MAX lines a card: a sixty-fifth completing line is not drawn (a named limit)
+  // A DOCUMENT's PAGE PICTURES (主开发 r16782): records of pictures alone, one behind another, are ONE card, the first one's, so a page that begins at the
+  // second draws nothing for it. The page above takes them as a hook's, but only up to the resident's first line: a resident, seeded or not, draws the
+  // ones from there on in a card of its own (the seed names no such card), and the pass's own copy, which holds them all, is not this page's
   const folding = !useCeil || seededBelow === true;
-  if (folding && pass.folds) {
-    const fl = [...new Set(minted.flatMap((m) => pass.folds.get(m.id) || []).filter((l) => l >= k && !far.includes(l)))].sort((x, y) => x - y);
+  const folded = (m) => (pass.folds && pass.folds.get(m.id)) || [], taken = (m) => folded(m).filter((l) => l >= k && (m.imageAttachment === true ? !useCeil || l < ceil : folding));
+  if (useCeil) for (const m of minted) if (m.imageAttachment === true && (folded(m).some((l) => l >= ceil) || folded(m).length >= FOLD_LINES_MAX)) atSeam.add(m.id);   // (past the bound no line is noted: where the rest stand is not known)
+  {
+    const fl = [...new Set(minted.flatMap(taken).filter((l) => !far.includes(l)))].sort((x, y) => x - y);
     for (const l of fl) { const r = fresh(entryAt(l)); if (r) feedS(mm, r); }
   }
   // E4 stage 2a (主开发 r9280 (3)): THE CUTS PAST THE RANGE's END — a card the range drew unmarked takes the mark the pass set it by a

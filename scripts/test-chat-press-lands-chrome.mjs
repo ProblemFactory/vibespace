@@ -79,7 +79,7 @@ const CURES = {
     [SEEK, 'if (!el && !this._atShowsWhole?.()) {', 'if (false) {'],
     [VIEW_JS, 'if (!(at >= 0 && at < msgs.length)) return miss(msgs.length);', ''],
     [VIEW_JS, 'const targetEl = this._elements.get(msgs[at].id) || allMsgs[at] || null;', 'const targetEl = allMsgs[at] || null;'],
-    [SEEK, 'if (this._keepOpenAsk?.(old, next)) { n++; continue; }', ''],   // (d)'s: the two scenes never meet
+    [SEEK, 'if (this._keepOpenAsk?.(old, next)) return old;', ''],   // (d)'s: the two scenes never meet
   ],
   id: [[SEEK, 'if (msg.id) { el.dataset.gapId = msg.id; el._gapMark = cardMark(msg); }', "window.__idCtl = 'id reverted';"],
     [NEEDS, 'const at = await this._anchorLine(item, gone, read);', 'const at = -1;']],   // (f)'s first: what the list does not hold is said to have no record
