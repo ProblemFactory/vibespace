@@ -8,7 +8,7 @@
 //   ① LOCKED, FIRST: a locked vault answers no kept id, opens nothing, and refuses by its name exactly as the release does.
 //   ② ONE OPEN for a page of a 5,000-message chat and for forty chats after it, twice over; the rows equal the release's.
 //      CONTROL (the release's road: the token store hands no `ownIds`, both adapters read the sign-in): two opens a message — red.
-//   ③ WHEN THEY GO: a renewal, another sign-in, a lock (then an unlock), a disconnect. CONTROLS: the sealed text not compared (another
+//   ③ WHEN THEY GO: a renewal, another sign-in, a lock (then an unlock), a disconnect, an account removed and added again. CONTROLS: the sealed text not compared (another
 //      sign-in is answered with the ids of the one before) — red; the lock not asked (a kept id answers while locked) — red.
 //   ④ THE VAULT's «last used» of the channels' key moves when a sign-in itself is opened, never when a page is drawn.
 //   ⑤ WHAT IS HANDED: the two ids, plain and bounded, whatever a pick answers; an instance with no vault; which adapters ask.
@@ -92,7 +92,7 @@ async function hub(engine, tag, { big = BIG, chats = CHATS, vault = true } = {})
   const convs = [[L, 'oc_big', big], [S, 'C0ROOM', SLACK_MSGS], ...Array.from({ length: chats }, (_, i) => [L, `oc_${i}`, CHAT_MSGS])];
   for (const [a, c, n] of convs) eng.store.appendRecords(a, c, messagesOf(a, c, n));
   await eng.store.index.update(() => { for (const [a, c] of convs) Object.assign(eng.store.index.entry(a, c), { title: `Chat ${c}`, kind: 'group', lastAt: clk.t - 5 * 86400e3, unread: 0, readAt: clk.t, convCaps: { read: 'yes', sendAs: [], why: null, at: clk.t } }); });
-  const h = { dir, v, eng, handed, chats,
+  const h = { dir, v, eng, handed, account,
     rec: (id) => eng.adapterRecords().adapters.find((r) => r.id === id),
     live: async (id) => { await eng.revisionsPassOf(id); },   // the engine makes the account's adapter (nothing fresh in the scene: no message is asked for again)
     page: (a, c) => counted(eng, () => eng.messages(a, c, { limit: 50 })),
@@ -224,6 +224,9 @@ console.log('⑤ what is handed, and to whom');
   const N = await hub(ENG, 'no-vault', { big: 60, chats: 1, vault: false });
   const p = N.page(L, 'oc_big');
   ok(p.opens === 1 && mine(p.value) === 10 && N.page(L, 'oc_0').opens === 0, 'an instance with no vault: one open, then none', { opens: p.opens, mine: mine(p.value) });
+  await N.eng.remove(L);
+  await N.eng.store.adapters.update((t) => { t.adapters.push(N.account(L, 'lark', 'Lark again', larkSignIn({ openId: 'ou_p1' }))); }); await N.live(L);
+  ok(N.handed.get(L).tokens.ownIds((x) => ({ id: x.openId, tenant: x.tenantKey })).id === 'ou_p1', 'an account REMOVED and added again under the same id: the new sign-in\'s own ids, never the removed one\'s');
   const text = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
   const files = fs.readdirSync(path.join(REPO, 'src/channels')).filter((f) => f.endsWith('.js')).sort();
   const askers = files.filter((f) => /\btokens\.ownIds\(/.test(text(`src/channels/${f}`)));

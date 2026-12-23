@@ -946,6 +946,8 @@ function createChannelRegistry({ channelSettings } = {}) {
    * undeclared methods throw `not-supported`, bare throws become typed,
    * `convCaps` is narrowed to `caps`, and `history()` is checked for the two
    * promises it makes (no unasked-for records; `reachedAnchor` present).
+   * `deps.tokens` = the account's token store {read, write, clear, ownIds?}: `ownIds(pick)` → {id, tenant} | null is OPTIONAL — the
+   * sign-in's two plain ids, kept by its sealed text and never by the caller's pick (the first pick of a sealed text answers for it).
    */
   function create(kind, record, deps = {}) {
     const mod = get(kind);

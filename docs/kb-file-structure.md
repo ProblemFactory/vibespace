@@ -14483,8 +14483,9 @@ and kept beside the identity of what it was read from: the SEALED TEXT itself (`
 (a renewal, another sign-in), no sealed text (a disconnect), a lock and an unlock each end it. LOCKED answers null, always: the adapter then asks `read()`
 itself and is refused by its name, the vault noting whom it stopped, as before. A sign-in that cannot be opened keeps nothing. Only the two ids and that
 sealed text outlive the turn; nothing is written. A field of the contract for every adapter, read by the two that declare own ids (Lark `selfId` /
-`selfTenant`, Slack the same); an adapter that declares none is untouched. So the vault's «last used» of a channel's sign-in is noted when the sign-in itself
-is opened (a fetch, a send, a renewal, a changed sign-in read for the first time) and no longer each time a page is drawn. Gate: test-channel-own-ids.
+`selfTenant`, Slack the same); an adapter that declares none is untouched. So the vault's «last used» of the channels' store (ONE for the store, every
+account of it) is noted when a sign-in itself is opened (a fetch, a send, a renewal, a changed sign-in read for the first time) and no longer each time a
+page is drawn. Gate: test-channel-own-ids.
 
 **P1b (2026-09-16): both adapters declare `receive:'push'` and build their
 `live` half in `create()` from the closures they already own** — Lark over
