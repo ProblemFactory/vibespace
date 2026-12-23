@@ -473,6 +473,29 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     ok(rs.pushed === 0 && rs.bare === 0 && rs.then && rs.ended === 1, '…its card is said once: its words stand through each try, no push at the tries that change nothing, one when the log reads again and its files are asked for', rs);
     ok(rw.first && !rw.other, 'RED (the whole account waits, as before): the other conversation\'s file stands behind a log that is not its own', rw);
     ok(rp.bare >= 4 && rp.then, `RED (the words go by the clock): ${rp.bare} tries begin with a card that says nothing`, rp);
+    // THE QUIET ACCOUNT (主开发 r16498): one try refused, the log reads again, and nothing comes after it, no message and no press: the worker's OWN timer asks again at that log's
+    // time. And an account switched off says no wait: nothing is tried there
+    const quietScene = async (E0, tag, off = false) => {
+      const real = globalThis.setTimeout, wakes = []; globalThis.setTimeout = (fn, ms, ...a) => { const t = real(fn, ms, ...a); if (/autoWake = null/.test(String(fn))) wakes.push({ fn, ms, t }); return t; };
+      try {
+        const clock = { skew: 0 }, R = await rig(`log-quiet-${tag}`, [{ name: 'a.pdf', stated: 1 * MB, real: 16 }], { E0, seams: OPEN, pass: false, clock, onWorld: (W) => { W.roomEmpty = true; } });
+        const m = R.W.recs[0], made = REC.makeRecord({ adapterId: 'pics', convId: 'room', vendorId: m.vendorId, at: m.at, author: m.author, text: m.text, attachments: m.attachments, threadKey: 'room', raw: {} });
+        let looks = 0, shut = true; R.eng.store.lookUpRecord = async () => { looks++; return shut ? { record: null, unread: 'EIO' } : { record: made, unread: null }; };
+        const waits = () => (R.eng.autoView('pics').waiting || {}).code === 'saved-messages-unread';
+        await R.eng.pass('pics', { force: true }); R.eng.attachmentsAuto('pics', 'room', [made], { by: 'live' });
+        const out = { first: await settle(() => looks === 1 && waits() && R.eng.autoView('pics').queued === 1) };
+        if (off) { await R.eng.setEnabled('pics', false); out.off = waits(); await R.eng.setEnabled('pics', true); out.on = waits(); try { R.eng.stop(); } catch { /* stopped */ } return out; }
+        out.armed = await settle(() => wakes.length > 0, tag === 'red' ? 150 : FACT_MS); const w = wakes.at(-1); shut = false;
+        if (w) { out.five = Math.round(w.ms / 1000) === 5; clearTimeout(w.t); clock.skew += w.ms + 10; w.fn(); } else clock.skew += 3600e3;   // its time has come: the timer's own function, by nobody's hand
+        out.then = await settle(() => R.W.calls.includes('f0') && R.eng.autoView('pics').queued === 0, w ? FACT_MS : 150); try { R.eng.stop(); } catch { /* stopped */ } return out;
+      } finally { globalThis.setTimeout = real; }
+    };
+    const qs = await quietScene(ENG, 'own'), qr = await quietScene(MUT.load('src/server/channels-engine.js', anchored(src, ', ...[...x.logs.values()].map((h) => h.until)]).filter(', ']).filter(', 'no timer for a log'), 'log-unread-no-timer'), 'red');
+    ok(qs.first && qs.armed && qs.five && qs.then, 'a quiet account: the log could not be read once, nothing comes after it, and the worker\'s own timer fetches the file five seconds later', qs);
+    ok(qr.first && !qr.armed && !qr.then, 'RED (no timer for that log): on a quiet account the file waits for good', qr);
+    const qo = await quietScene(ENG, 'off', true), qor = await quietScene(MUT.load('src/server/channels-engine.js', anchored(src, 'st.logs.size && (autoRecOf(id) || {}).enabled !== false)', 'st.logs.size)', 'the words stay'), 'log-unread-off'), 'off-red', true);
+    ok(qo.first && !qo.off && qo.on, 'the account switched off: «some files wait» ends with the switch, and is said again once it is on', qo);
+    ok(qor.first && qor.off, 'RED: an account that is off says «it tries again by itself»', qor);
     // A WAIT THAT ENDS BY THE CLOCK ALONE was said to nobody: the vendor's «slow down» is over, its file is tried again, and the card's words are gone with a push
     const slowScene = async (E0, tag) => {
       const clock = { skew: 0 }, R = await rig(`slow-over-${tag}`, [{ name: 'a.pdf', stated: 1 * MB, real: 16, say: '429' }], { E0, seams: OPEN, clock }), code = () => (R.eng.autoView('pics').waiting || {}).code || null, nap = (n) => new Promise((r) => setTimeout(r, n));
@@ -794,7 +817,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     out.asked = await settle(() => R.W.calls.includes('f9'), ms); await settle(() => words() === null, tag === 'transfer' ? 200 : ms); out.during = words(); open();
     out.end = await settle(() => (view().kept || {}).files >= 2 && words() === null, ms); out.disk = await settle(() => (view().paused || {}).why === 'low', tag === 'silent' ? 150 : ms); stop(R); return out;
   };
-  const [bs1, bs2, bs3, bs4] = await Promise.all([besideScene(ENG, 'own'), besideScene(copyOf([['        if (!pick && hold && behind) { st.asideUntil = now() + AA.wakeAfter(st.holdWaits); st.holdWaits++; continue; }\n', '']], 'the held aside stops the account'), 'account', { ms: 150 }),
+  const [bs1, bs2, bs3, bs4] = await Promise.all([besideScene(ENG, 'own'), besideScene(copyOf([['        if (!pick && hold && behind) { st.asideUntil = now() + AA.wakeAfter(st.holdWaits); st.holdWaits++; st.paused = null; autoTell(id); continue; }', '        ']], 'the held aside stops the account'), 'account', { ms: 150 }),
     besideScene(copyOf([['if (first && box.begins) box.begins(); ', '']], 'the words end with the transfer'), 'transfer'), besideScene(copyOf([['(autoStOf(id).asideUntil > now() && autoQOf(id).length ? null', '(autoStOf(id).asideUntil > now() ? null']], 'the held aside is silent'), 'silent')]);
   ok(bs1.cut && bs1.waits && bs1.paused === null && bs1.words === 'saved-messages-unread' && bs1.next, 'r16460 (c): a cut file that waits for room, beside a conversation whose log cannot be read: the next small file is fetched at once, and the card says the log', bs1);
   ok(bs1.asked && bs1.during === null && bs1.end, '…the log reads: the card\'s words are gone while the file still comes', bs1);

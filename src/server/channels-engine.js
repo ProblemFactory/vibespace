@@ -7877,7 +7877,7 @@ function create(deps = {}) {
   const AUTO_SAYS_NOTHING = '[null,null,0]';   // `autoCardKey` of a card with no words of a wait
   const autoStOf = (id) => { let x = autoSt.get(id); if (!x) { x = { paused: null, slowUntil: 0, waitCode: null, said: false, lowUntil: 0, lowWaits: 0, holdWaits: 0, logs: new Map(), asideUntil: 0, told: AUTO_SAYS_NOTHING }; autoSt.set(id, x); } return x; };
   // B-54e3 (主开发 r16460 (c)): A CONVERSATION WHOSE LOG COULD NOT BE READ just now is set aside whole, its files with it (`logs`: conversation → { until, n }): five seconds,
-  // twice as long at each refusal in a row, five minutes at the most. Every other file of the account goes on at once; its own stay in the queue, in their order
+  // twice as long at each refusal in a row, five minutes at the most. Every other file of the account goes on at once; its own stay in the queue, the one that was tried at its end
   const AUTO_LOG_WAIT_S = 5, AUTO_LOG_WAIT_MAX_S = 300;
   const autoHeard = (id, x) => { const h = autoStOf(id).logs.get(x.conv); return !h || h.until <= now(); };   // its log is not waited for
   const autoFree = (id) => autoQOf(id).find((x) => autoHeard(id, x)) || null;   // the queue's first file that can go
@@ -8067,7 +8067,8 @@ function create(deps = {}) {
           hold = hold || h;
         }
         // B-54e3 (r16460 (c)): only the aside is held, beside files that wait for a log — it waits for its room by itself, and the account stays open for the next file
-        if (!pick && hold && behind) { st.asideUntil = now() + AA.wakeAfter(st.holdWaits); st.holdWaits++; continue; }
+        if (!pick && hold && behind) { st.asideUntil = now() + AA.wakeAfter(st.holdWaits); st.holdWaits++; st.paused = null; autoTell(id); continue; }   // …and its card says no pause of before (r16498)
+        if (!pick && !hold) continue;   // nothing to take and nothing held (another account's wait let a file in behind a log meanwhile): no pause, the next turn judges it anew (r16498)
         st.paused = pick ? null : hold;
         // (d): the pause's WAKE asks no vendor — it reads the disk — and grows slower while nothing changes
         if (!pick) { st.lowUntil = Math.max(st.lowUntil, now() + AA.wakeAfter(st.holdWaits)); st.holdWaits++; } else st.holdWaits = 0;
@@ -8246,7 +8247,7 @@ function create(deps = {}) {
   const autoSay = (id) => { const e = live.get(id); if (e && e.passing) { e.cardOwed = true; return; } notify([]); };
   /** what the account's fetch waits for, as its card says it: the vendor's or the share's time (the pace's idle time has no words); else a log that could not be read, for as
    *  long as a file stands behind it — by the files, never by the clock, so the words stand through each try of it and whatever else is fetched meanwhile */
-  const autoLogWait = (id) => { const st = autoSt.get(id), f = autoInflight.get(id); let until = 0; if (st && st.logs.size) for (const x of f ? [...autoQOf(id), f] : autoQOf(id)) { const h = st.logs.get(x.conv); if (h && !(until && until <= h.until)) until = h.until; } return until; };   // → until when, 0: none
+  const autoLogWait = (id) => { const st = autoSt.get(id), f = autoInflight.get(id); let until = 0; if (st && st.logs.size && (autoRecOf(id) || {}).enabled !== false) for (const x of f ? [...autoQOf(id), f] : autoQOf(id)) { const h = st.logs.get(x.conv); if (h && !(until && until <= h.until)) until = h.until; } return until; };   // → until when, 0: none, and none while the account is off: nothing is tried then (r16498; the switch says it itself)
   const autoWaitOf = (id) => { const st = autoSt.get(id); return st && st.slowUntil > now() && st.waitCode !== 'pace' ? st.waitCode : autoLogWait(id) ? 'saved-messages-unread' : null; };
   const autoCardKey = (id) => { const st = autoSt.get(id), w = autoWaitOf(id); return st ? JSON.stringify([st.paused, w, w && w !== 'saved-messages-unread' ? st.slowUntil : 0]) : AUTO_SAYS_NOTHING; };   // the vendor's wait with its time, which the card names
   /** the card's words are pushed when they are not the ones last pushed (`told`; a wait that ran out by the clock alone was said to nobody yet) */

@@ -675,7 +675,8 @@ console.log('⑨ a fetch or a thread\'s walk that does not come to its end');
     ['if (!fresh.length || removedUnder(rec)) throw err; cut = err; }', 'throw err; }'], ['tell(); return orOwed(rec, freshRecs.length', 'return orOwed(rec, freshRecs.length'], ['tell(); return orOwed(rec, landed.fresh.length', 'return orOwed(rec, landed.fresh.length'],
   ].reduce((src, [was, is]) => anchored(src, was, is, 'what a cut fetch brought, told'), ENG_SRC), 'cut-in-silence');
   const [g, r] = await Promise.all([[ENG, 'cut'], [SILENT, 'cut-silent']].map(([E, tag]) => Promise.all(CASES.map(([road, how]) => cut(E, `${tag}-${road}-${how}`, road, how)))));
-  ok(g.every((x, i) => x.set && !x.first && x.then && x.asks >= CASES[i][2] && (CASES[i][1] !== 'row' || x.no === 1)) && g.every((x) => x.woke === 1 && x.after === 1), `what it stored wakes its watcher, and the same message again as a copy does not: ${says(g)}`, g);
+  // (a fetch whose account is switched off answers its asker at once and ends behind that answer: its wake is counted once the next fetch has come and gone)
+  ok(g.every((x, i) => x.set && !x.first && x.then && x.asks >= CASES[i][2] && (CASES[i][1] !== 'row' || x.no === 1)) && g.every((x, i) => (x.woke === 1 || CASES[i].slice(0, 2).join() === 'fetch,off') && x.after === 1), `what it stored wakes its watcher, and the same message again as a copy does not: ${says(g)}`, g);
   ok(g.every((x) => x.place === null), 'its place in the conversation stays where it was: the next one asks from there', g);
   ok(r.every((x, i) => x.set && !x.first && x.then && x.asks >= CASES[i][2] && x.woke === 0 && x.after === 0), `RED, thrown as it came: nobody is ever told of it: ${says(r)}`, r);
 
@@ -685,7 +686,7 @@ console.log('⑨ a fetch or a thread\'s walk that does not come to its end');
     let asks = 0; const page = async () => (road === 'fetch' && !asks++ ? { records: [], anchor: 'a0', reachedAnchor: true, complete: true } : { records: [rec], anchor: 'a1', reachedAnchor: true, complete: true });
     const w = await world(E, tag, ONE, { settings: { 'channels.pushCoalesceSeconds': 0 }, verbs: () => (road === 'walk' ? { threadHistory: page } : { history: page }) });
     const out = { set: await watch(w, { kind: 'keyword', value: 'outage' }) };
-    if (road === 'fetch') { await w.eng.refresh(A, ROOM); w.now = NOW + 10 * MIN; }   // its place first: only a fetch from a place says what the push missed
+    if (road === 'fetch') { await w.eng.refresh(A, ROOM); w.now = NOW + MIN; }   // its place first: only a fetch from a place says what the push missed — and only while the push lane counts as alive (90 s after its last word)
     out.told = await (road === 'walk' ? w.eng.threadRefresh(A, ROOM, `${ROOM}-m1`) : w.eng.refresh(A, ROOM)).then((r) => (r.ok ? 'whole' : r.code), (e) => e.code);
     await w.eng.settleWakes(); out.woke = w.woke.length; await w.end(); return out;
   };
@@ -707,7 +708,7 @@ console.log('⑨ a fetch or a thread\'s walk that does not come to its end');
       throw new CH.ChannelError('rate-limited', 'made up', { retryable: true, detail: { retryAfterSec: 77 } });
     };
     const w = await world(E, tag, ONE, { settings: { 'channels.pushCoalesceSeconds': 0 }, verbs: () => (road === 'walk' ? { threadHistory: page } : { history: page }) }), out = { set: await watch(w, { kind: 'keyword', value: 'outage' }) };
-    if (road === 'fetch') { await w.eng.refresh(A, ROOM); w.now = NOW + 10 * MIN; }
+    if (road === 'fetch') { await w.eng.refresh(A, ROOM); w.now = NOW + MIN; }
     const r = await (road === 'walk' ? w.eng.threadRefresh(A, ROOM, `${ROOM}-m1`) : w.eng.refresh(A, ROOM)).catch((e) => ({ threw: e.code }));
     out.says = r.threw || r.code || (r.ok ? 'whole' : 'none'); out.wait = r.retryAfterSec || null; out.asks = asks; await w.eng.settleWakes(); out.woke = w.woke.length; await w.end(); return out;
   };
@@ -717,7 +718,13 @@ console.log('⑨ a fetch or a thread\'s walk that does not come to its end');
   ok(cr.every((x) => x.set && x.says !== 'rate-limited' && x.asks === 3) && cr[0].wait !== 77, 'RED, the note\'s refusal thrown over it: the disk is named, and the service\'s time is lost', cr);
 
   // the walk's refusal names the SYSTEM's own word (`errno`: the timer owes that walk and the pass fails), never a fault of the program
-  const named = async (E, tag, code) => { const w = await world(E, tag, ONE, { verbs: () => ({ threadHistory: async () => { throw Object.assign(new TypeError('made up'), { code }); } }) }), r = await w.eng.threadRefresh(A, ROOM, `${ROOM}-m1`); await w.end(); return `${r.ok} ${r.errno || 'none'}`; };
+  // (from the LOG: what an adapter throws is the vendor's by then, src/channels/index.js wrap)
+  const named = async (E, tag, code) => {
+    const rec = msg(ROOM, 'named', 26, 'brook', 'one more', { threadKey: `${ROOM}-top`, root: `${ROOM}-m1`, replyTo: `${ROOM}-m1` });
+    const w = await world(E, tag, ONE, { verbs: () => ({ threadHistory: async () => ({ records: [rec], anchor: 'a1', reachedAnchor: true, complete: true }) }) });
+    w.eng.store.appendRecords = async () => { throw Object.assign(new TypeError('made up'), { code }); };
+    const r = await w.eng.threadRefresh(A, ROOM, `${ROOM}-m1`); await w.end(); return `${r.ok} ${r.errno || 'none'}`;
+  };
   const ANY_E = engineWith('a-program-fault-is-a-disk', '/^E(?!RR_)[A-Z]/.test(String(err.code))', '/^E[A-Z]/.test(String(err.code))');
   const [disk, fault, faultRed] = await Promise.all([named(ENG, 'errno-disk', 'EIO'), named(ENG, 'errno-fault', 'ERR_INVALID_ARG_TYPE'), named(ANY_E, 'errno-red', 'ERR_INVALID_ARG_TYPE')]);
   ok(disk === 'false EIO' && fault === 'false none', 'a walk ended by the disk names it; one ended by a fault of the program names none', { disk, fault });
