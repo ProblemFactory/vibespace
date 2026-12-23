@@ -359,6 +359,14 @@ try {
     ok(!!r && r.content[0].text !== g.content[0].text && !r.content[0].rewindData.taken, 'RED (the slab\'s own notice left): four messages are struck and the notice says it is not in this view', of(r));
   }
   {
+    // A REWIND TO THE CONVERSATION's VERY START (its row names no message), on a page that begins behind the person's message: the slab took the row for a twin
+    const talk = [...older(3), typed('strike the tent'), said('msg_v1', 'Struck.')], row = () => cutRow({ leafUuid: null, rewound: true }), one = world([...talk, row(), ...older(5, 'after')], { from: 16 }), two = world([...talk, row(), row(), ...older(5, 'after')], { from: 16 });
+    const says = async (M, w, a, b) => { const mm = createMessageManager('claude', 'gap'); mm.convertHistory(await CX.readJsonlLineRangeAsync(w.fp, a, b)); return (await M.takenBack({ fp: w.fp, from: a, to: b, cards: mm.messages }, LONG)).cards.map((m) => (m.noticeKind === 'rewound' ? `notice ${m.srcLine} of ${m.content[0].rewindData.taken}${/^gap:h:/.test(m.id) ? '' : m.id}` : `${m.srcLine}${m.rewound ? ' gone' : ''}`)); };
+    const g = await says(CL, one, 7, 11), all = await says(CL, one, 6, 11), twin = await says(CL, two, 7, 12), r = await says(linesOnly('no-word', [['if (said < 0 && here && r.notice && ids.length) {', 'if (false) {']]), one, 7, 11);
+    ok(J(g) === J(['7 gone', 'notice 8 of 1', '9', '10']) && J(all) === J(['6 gone', '7 gone', 'notice 8 of 2', '9', '10']) && J(twin) === J(['7 gone', 'notice 8 of 1', '10', '11']), 'a rewind to the very start, on a page that begins behind the person\'s message: the answer is struck and the notice stands under it, once, though the row is written twice', { g, all, twin });
+    ok(J(r) === J(['7 gone', '9', '10']), 'RED (as the slab reads its own lines): the answer is struck and nothing says why', r);
+  }
+  {
     // A NAME ALREADY BEING ASKED IS WAITED FOR. The last message kept (line 3) is named by a rewind and, in the same look, by the plain row behind
     // another one; it lies above the page, so the rewind at line 6 (its own message at 4) can touch the page and must be asked
     const top = [...older(2, 'top'), typed('caulk the seams'), said('msg_c1', 'Caulked.')], mid = older(2, 'mid'), cut = [typed('tar the ropes'), said('msg_c2', 'Tarred.')], X = top[3].uuid;

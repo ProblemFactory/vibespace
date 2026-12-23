@@ -623,7 +623,7 @@ async function takenBack({ fp, backend = 'claude', from = 0, to = 0, cards = [] 
   let timer = null, over = false, why = 'late';
   const late = new Promise((res) => { timer = setTimeout(() => { over = true; res(null); }, waitMs); });
   try {
-    const facts = await Promise.race([oneLook(fp, () => over, () => cutFactsOf(fp, backend, from)), late]);
+    const facts = await Promise.race([oneLook(fp, () => over, () => cutFactsOf(fp, backend, from, to, cards)), late]);
     if (facts && facts.rows.length * cards.length > STRIKE_MAX) why = 'too-many-rows';
     else if (facts) return { cards: facts.rows.length ? strikeBy(facts, from, to, cards) : cards, said: facts.doubt ? 'unread' : null };
   } catch (e) { why = (e && e.code) || 'failed'; } finally { clearTimeout(timer); }
@@ -631,8 +631,8 @@ async function takenBack({ fp, backend = 'claude', from = 0, to = 0, cards = [] 
   return { cards, said: 'unread' };
 }
 /** what the file says of its cuts → { rows: the ones that can touch the page, in the file's order, a rewind's with `heal` (none: nothing from line
- *  `from` on takes anything back), lines: uuid → its record's lines, bare: the last messages kept above `from` whose record draws no card, doubt } */
-async function cutFactsOf(fp, backend, from) {
+ *  `from` on takes anything back) and `notice` (below), lines: uuid → its record's lines, bare: the last messages kept above `from` whose record draws no card, doubt } */
+async function cutFactsOf(fp, backend, from, to, cards) {
   const CX = require('../adapters/codex.js'), ans = await CX.transcriptFoldsAsync(fp, backend, { kind: 'cutsIn', from: 0 }, null);
   const all = ans.rows.filter((r) => !r.side), lines = new Map(), bare = new Set(), asked = new Map(), names = new Map();   // names: uuid → its ask, in flight or answered
   let doubt = !!(ans.unjudged && ans.unjudged.lines.some((l) => l >= from)), low = from;
@@ -669,6 +669,13 @@ async function cutFactsOf(fp, backend, from) {
     mm.convertHistory(await CX.readJsonlLineRangeAsync(fp, above[0], above[0] + 1));
     if (!mm.messages.some((m) => m.uuid === u)) bare.add(u);
   }));
+  // A REWIND TO THE CONVERSATION's VERY START names no message: on a page with no person's message above its row the slab took the row for a twin, and
+  // struck what stood there without a word. Its notice, as the converter draws it, for strikeBy to lay where the row is no twin
+  await Promise.all(rows.filter((r) => r.rewound && r.hasLeaf && !r.leafUuid && !r.cutUuid && r.line >= from && r.line < to && !cards.some((c) => c.noticeKind === 'rewound' && c.srcLine === r.line)).map(async (r) => {
+    const mm = require('../normalizers.js').createMessageManager(backend, 'cut');
+    mm.convertHistory([{ type: 'user', message: { role: 'user', content: 'what stood above' } }, ...(await CX.readJsonlLineRangeAsync(fp, r.line, r.line + 1))]);
+    r.notice = mm.messages.find((m) => m.noticeKind === 'rewound') || null;
+  }));
   return { rows, lines, bare, doubt };
 }
 /** the marks of the lines [from, to), laid anew over copies of its cards (PURE) */
@@ -677,7 +684,7 @@ function strikeBy({ rows, lines, bare }, from, to, cards) {
   const taken = (l) => spans.some((s) => l >= s.start && l < s.end);
   const strike = (ids, kind) => { const want = new Set(ids); for (const m of list) if (want.has(m.id) && !m.rewound) m.rewound = kind; };
   rows.forEach((r) => {
-    const here = r.line >= from && r.line < to, said = here ? list.findIndex((m) => m.noticeKind === 'rewound' && m.srcLine === r.line) : -1;
+    const here = r.line >= from && r.line < to; let said = here ? list.findIndex((m) => m.noticeKind === 'rewound' && m.srcLine === r.line) : -1;
     const below = said >= 0 ? said : here ? list.findIndex((m) => m.srcLine > r.line) : -1, above = r.line < from ? [] : below < 0 ? list : list.slice(0, below);
     if (r.kind === 'tombstone') { strike(rewoundByRecord(above, { uuid: r.uuid, messageId: r.messageId }), 'superseded'); return; }
     const name = r.cutUuid || r.leafUuid, at = (lines.get(name) || []).filter((l) => l < r.line);
@@ -696,6 +703,7 @@ function strikeBy({ rows, lines, bare }, from, to, cards) {
     strike(ids, 'rollback');
     if (!c.already || !r.cutUuid) spans.push({ start, end: r.line });   // a twin that names only the last message kept takes what came since, as cutOf has it
     if (c.already) { if (said >= 0) gone.add(list[said]); return; }
+    if (said < 0 && here && r.notice && ids.length) { said = above.length; list.splice(said, 0, { ...r.notice, id: String(cards[0].id).split(':')[0] + r.notice.id.slice(3), turnIndex: list[said - 1].turnIndex }); }
     if (said >= 0 && head.length && ids.length) list[said] = { ...list[said], content: [{ ...list[said].content[0], text: `Rewound to a message before this view — it and the ${ids.length} message${ids.length === 1 ? '' : 's'} above were taken back (files unchanged)`, rewindData: { ...list[said].content[0].rewindData, taken: ids.length, prompts, before: true } }] };
   });
   return list.filter((m) => !gone.has(m));
