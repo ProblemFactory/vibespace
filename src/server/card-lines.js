@@ -611,7 +611,7 @@ function sameBlock(a, b) {
  *  known by its message's line, not by its card. A row that names only the last message KEPT (the CLI names both, unless a vendor switch is off)
  *  or, for a rewind to the very start, nobody, is a twin or a cut by whether a TURN begins above the page that no earlier cut took: the lines there are
  *  drawn and asked by the same rule. Taken above the page and no turn (a hook's card before the first message) is not counted in a notice's words */
-const CUTS_WAIT_MS = 2000, HEAL_NEAR = 64, STRIKE_MAX = 1000000, TURN_LINES = 1024;   // HEAL_NEAR: a heal follows its row at once; the lines between them are read back. STRIKE_MAX: rows times cards of one page. TURN_LINES: how far a turn above the page is looked for (none in them: the row is read as a twin)
+const CUTS_WAIT_MS = 2000, HEAL_NEAR = 64, STRIKE_MAX = 1000000, TURN_LINES = 1024;   // HEAL_NEAR: a heal follows its row at once; the lines between them are read back. STRIKE_MAX: rows times cards of one page. TURN_LINES: how far a turn above the page is looked for (none in them: the row is read as a twin, and the page says it was not checked)
 const LOOKS = new Map();   // a file → its look in flight (never rejects; gone when it ends)
 async function oneLook(fp, over, go) {
   while (LOOKS.has(fp)) { await LOOKS.get(fp); if (over()) return null; }
@@ -673,20 +673,22 @@ async function cutFactsOf(fp, backend, from, to, cards) {
   }));
   // A ROW THAT NAMES NO MESSAGE TAKEN BACK: does a turn it takes stand above the page (`turn`), or any card it takes (`card`: its marks begin there)? The
   // lines of its cut that no row before it took are drawn from the first on, no further than the first turn: a rewind takes back a message, so one stands
-  // right there. Judged by cutOf itself; a mark the few lines drew alone says nothing
+  // right there. Judged by cutOf itself; a mark the few lines drew alone says nothing. A row above the page is asked too: one that took no card (none was
+  // drawn since the message it kept) leaves none behind for the next row to find. No turn in as many lines as are read: not known, and said
   const spans = [], span = (l) => spans.find((s) => l >= s.start && l < s.end);
   for (const r of rows.filter((x) => x.rewound)) {
     const { name, start, healed } = cutStart(r, lines, span);
     if (start === undefined || healed || bare.has(name)) continue;
-    for (let a = start, left = TURN_LINES, b; !r.cutUuid && r.line >= from && a < from && left > 0 && !r.turn; left -= b - a, a = b) {
+    for (let a = start, left = TURN_LINES, b; !r.cutUuid && a < Math.min(from, r.line) && left > 0 && !r.turn; left -= b - a, a = b) {
       if (span(a)) { if (span(a).card) r.card = true; b = span(a).end; left += b - a; continue; }
-      b = Math.min(from, a + 64, ...spans.map((s) => s.start).filter((l) => l > a));
+      b = Math.min(from, r.line, a + 64, ...spans.map((s) => s.start).filter((l) => l > a));
       const mm = require('../normalizers.js').createMessageManager(backend, 'cut');
       mm.convertHistory((await CX.readJsonlLineRangeAsync(fp, a, b)).filter((x) => !x.isSidechain && !x.parent_tool_use_id));   // a helper's records are none of the conversation's
       const c = cutOf([...(name ? [{ role: 'user', uuid: name }] : []), ...mm.messages.map(({ rewound, ...m }) => m)], { leafUuid: name || null });
       if (c.ids.length) { r.card = true; r.turn = !c.already; }
+      if (!r.turn && left <= b - a && b < Math.min(from, r.line)) doubt = true;
     }
-    spans.push({ start, end: r.line, card: !!(r.cutUuid || r.card || r.line < from) });   // `card`: it took one above the page
+    spans.push({ start, end: r.line, card: !!(r.cutUuid || r.card) });   // `card`: it took one above the page
   }
   // A REWIND TO THE CONVERSATION's VERY START names no message: on a page with no person's message above its row the slab took the row for a twin, and
   // struck what stood there without a word. Its notice's card, for strikeBy to lay in its own words where the row is no twin
