@@ -37,6 +37,8 @@
 //      a first round reads · ㉓ a kicked round left out: what a kick owes beside the pools is done, the next ask decides · ㉔ an owed
 //      ask made while a kicked round reads. Each number has its red copy; no leg holds the bound of what is remembered (ASKED_MOST)
 //      nor that a round left out keeps no text (nothing outside the helper sees either).
+//   ㉕ WHAT A PAGE SHOWS (B-54e3 U1b): an account's reading from the folder's kept reply — nothing asked on the loop, the hub's own write at once, an unread
+//      account looked at anew off it; what decides asks the file.   ㉖ the two window files of an account: read once, then held.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -869,16 +871,17 @@ console.log('⑱ THE POOL\'S OWN ROUNDS: the 30-second pass, an owed kick and th
 /** a copy of the engine with the named edits, one after another */
 const engCopy = (edits, tag) => { const F = 'src/server/usage-pool-engine.js', most = edits.slice(0, -1).reduce((s, [a, b]) => editAnchor(s, a, b, F), ENG_SRC); return { AccountManager, engMod: require(copyOf(F, most, ...edits[edits.length - 1], tag)) }; };
 /** the asks on the loop and the asks off it, over the whole of `fn` (turns of the loop in it) */
-const over = async (w, fn) => {
+const overLoop = async (root, fn) => {
   const real = {}; let off = 0;
-  for (const k of ['readFile', 'readlink', 'stat', 'readdir', 'open']) { real[k] = fs.promises[k]; fs.promises[k] = function (p, ...r) { if (typeof p === 'string' && path.resolve(p).startsWith(w.root + path.sep)) off++; return real[k].call(this, p, ...r); }; }
-  counting = { root: w.root, epoch: 0, by: new Map(), writes: [] };
+  for (const k of ['readFile', 'readlink', 'stat', 'readdir', 'open']) { real[k] = fs.promises[k]; fs.promises[k] = function (p, ...r) { if (typeof p === 'string' && path.resolve(p).startsWith(root + path.sep)) off++; return real[k].call(this, p, ...r); }; }
+  counting = { root, epoch: 0, by: new Map(), writes: [] };
   const o = console.log, wa = console.warn; console.log = console.warn = () => { };
   try { await fn(); } finally { console.log = o; console.warn = wa; Object.assign(fs.promises, real); }
   const c = counting; counting = null;
-  const rows = [...c.by].map(([k, m]) => [path.relative(w.root, k.slice(k.indexOf('\0') + 1)), [...m].map(([q, n]) => q + '×' + n).join('+')]);
-  return { on: rows.length, off, rows: rows.slice(0, 8) };
+  const rows = [...c.by].map(([k, m]) => [path.relative(root, k.slice(k.indexOf('\0') + 1)), [...m].map(([q, n]) => q + '×' + n).join('+')]);
+  return { on: rows.length, off, rows: rows.slice(0, 8), under: (re) => rows.filter((r) => re.test(r[0])) };
 };
+const over = (w, fn) => overLoop(w.root, fn);
 const fresh = (E) => { E._poolAutoLast.clear(); E._poolEvalAt.clear(); };
 /** a kick of the pools and its round, to the end */
 const kicked = async (E, o) => { quiet(() => E.kickPoolEval(o)); await turn(); await turn(); await E._poolRoundsSettled(); await turn(); };
@@ -1087,6 +1090,102 @@ const owedMeanwhile = async (mods) => {
   ok(r.reads > 0 && r.evaluated === 1 && r.held === 0, `a compaction's end while a usage record's round reads: ${r.evaluated} evaluation, held by no gate`, r);
   const x = await owedMeanwhile(engCopy([['{ if (!kick) _poolEvalPending.kick = false; return; }', '{ return; }']], 'owed-unheard'));
   ok(x.reads > 0 && x.evaluated === 0 && x.held === 1, 'RED CONTROL: an engine that does not hear it runs the round as a kick, and the gate holds it', x);
+}
+
+console.log('㉕ WHAT A PAGE SHOWS OF AN ACCOUNT\'S READING COMES FROM THE FOLDER\'S KEPT REPLY — nothing asked on the loop; what decides asks the file');
+{
+  const UW = require(path.join(REPO, 'src/usage-cache-write.js')), UF = require(path.join(REPO, 'src/usage-cache-folder.js'));
+  const quietly = async (fn) => { const o = console.log, wa = console.warn; console.log = console.warn = () => { }; try { return await fn(); } finally { console.log = o; console.warn = wa; } };
+  const w = world({ S: 4, M: 3 }), E = w.eng, folder = UF.forDir(w.cacheDir), [A, B] = w.ids, fileOf = (id) => path.join(w.cacheDir, id + '.json');
+  const at = (id) => { const r = E.shownUsageCache(id); return r && r.fetchedAt; }, put = (id, t) => fs.writeFileSync(fileOf(id), JSON.stringify({ fetchedAt: t, source: 'on-demand', fiveHour: { utilization: 0.5, resetsAt: Math.floor(Date.now() / 1000) + 3600 } }));
+  await folder.fresh(); await turn();
+  const show = (X, W0) => { for (const id of W0.ids) X.shownUsageCache(id); for (const s of W0.sessions.values()) X.shownCacheFactsOf(s); };
+  const READINGS = /^data\/usage-cache(\/|$)/, shown = await overLoop(w.root, async () => show(E, w)), files = shown.under(READINGS);
+  ok(files.length === 0 && w.ids.every((id) => typeof at(id) === 'number'), `every member's reading and every conversation's cache facts, as a list shows them: ${files.length} asks of the readings on the loop`, files);
+  const judged = await overLoop(w.root, async () => { E.cacheFactsOf([...w.sessions.values()][0]); });
+  ok(judged.under(READINGS).length === 1, `the same facts for the pool's own hold ask the account's file (${judged.under(READINGS).length})`, judged.rows);
+  { // a TTL the conversation's own record stated decides alone: its account's file is not read for it
+    const s = { ...[...w.sessions.values()][0], _lastRequestAt: Date.now() - 1000, _cacheFact: { ttlSec: 3600 } };
+    await turn(); let f = null; const n = await overLoop(w.root, async () => { f = E.cacheFactsOf(s); });
+    ok(f.ttlSource === 'record' && f.cacheTtlSec === 3600 && n.under(READINGS).length === 0, 'a conversation whose last record stated its cache\'s time: no reading is asked for it', { f, rows: n.rows });
+  }
+  const t1 = Date.now() - 5000;
+  quiet(() => UW.writeCacheObject({ cacheDir: w.cacheDir, key: A, obj: { fetchedAt: t1, source: 'on-demand', fiveHour: { utilization: 0.4, resetsAt: Math.floor(Date.now() / 1000) + 3600 } }, source: 'on-demand' }));
+  ok(at(A) === t1, 'a reading the hub writes is shown in the same turn');
+  const t2 = Date.now() - 4000, was = at(B); put(B, t2);
+  const before = at(B); await folder.fresh();
+  ok(before === was && at(B) === t2, 'a reading another process writes is shown from the folder\'s next refresh on, never before');
+  // AN ACCOUNT THAT DOES NOT READ: null, never an old reading; its file asked anew off the loop, once a reply, and what that read finds stands
+  fs.writeFileSync(fileOf(B), '{torn'); await folder.fresh();
+  const five = await overLoop(w.root, async () => { for (let i = 0; i < 5; i++) at(B); await E._shownReadsSettled(); });
+  ok(at(B) === null && five.under(READINGS).length === 0 && five.off === 1 && !!UW.readingUnread(B), `a file that does not parse: shown as no reading, looked at once off the loop however often it is shown (${five.under(READINGS).length} on / ${five.off} off), and the account is marked unread`, five.rows);
+  put(B, t2); await quietly(() => folder.fresh());
+  const stillHeld = at(B); await quietly(() => E._shownReadsSettled());
+  ok(stillHeld === null && !UW.readingUnread(B) && at(B) === t2, 'the file reads again: a marked account stays unshown until its file was looked at anew, then its mark is lifted and it is shown');
+  { // the folder's own four answers
+    const d = path.join(tmpdir('vs-kept-'), 'usage-cache'); fs.mkdirSync(path.join(d, 'dir.json'), { recursive: true }); fs.writeFileSync(path.join(d, 'a.json'), '{"fetchedAt":1}');
+    const r = quiet(() => UF.create(d, { log() { } })), none = quiet(() => UF.create(path.join(d, 'a.json'), { log() { } }));   // `none`: a folder that never listed
+    ok(r.kept('a.json').text === '{"fetchedAt":1}' && r.kept('b.json').none === true && r.kept('dir.json').unread === 'EISDIR' && none.kept('a.json').unread === 'ENOTDIR', 'the folder\'s reply on one file: its text · not there · could not be read · the folder never answered', [r.kept('b.json'), r.kept('dir.json'), none.kept('a.json')]);
+    const U = UW.UNREAD_READING;
+    ok(UW.shownReading(r.kept('b.json'), 'leg-b') === null && UW.shownReading(r.kept('dir.json'), 'leg-dir') === U && UW.shownReading(none.kept('a.json'), 'leg-a') === U && !UW.readingUnread('leg-dir'), '…told apart: no reading is null, a file or a folder that does not answer is UNREAD, and nobody is marked by showing');
+  }
+  const eager = copyOf('src/server/usage-pool-engine.js', ENG_SRC, '  const r = usageWrite.shownReading(usageFolder.kept(usageWrite.cacheFileName(id)), id);\n', '  const r = readRawReading(id);\n', 'shows-the-file');
+  const wr = world({ S: 4, M: 3, mods: { AccountManager, engMod: require(eager) } }); await turn();
+  const red = await overLoop(wr.root, async () => show(wr.eng, wr));
+  ok(red.under(READINGS).length > 0, `RED CONTROL: a copy that shows the file asks it on the loop (${red.under(READINGS).length} asks)`);
+  const SRV = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), AR = fs.readFileSync(path.join(REPO, 'src/server/account-usage-routes.js'), 'utf8');
+  ok(gateOf(/setupSessions\(\{[^\n]*cacheFactsOf: shownCacheFactsOf,/.test(SRV)) && gateOf(/setupUsage\(\{[^\n]*\bshownUsageCache\b/.test(SRV)) && gateOf(/readCacheFor: \(k\) => shownUsageCache\(k\)/.test(SRV)) && AR.split('return null; } }, shownOf,').length === 3,
+    'the hub hands these readers to the session list, the usage answer, the bulk resume\'s cost and the two after-the-fact usage reads');
+  // WHO ASKS IT: it is for showing. A switch, a spend, a hold and the base of a write ask the file — so a new asker is named here with what it shows
+  const ASKERS = [
+    ['src/server/usage-pool-engine.js', /\bshownUsageCache\((?!id\) \{)/, 3, 'a wall\'s word (is the window unknown), its room line, the on-demand Codex answer'],
+    ['src/server/usage-pool-engine.js', /read: shownUsageCache\b/, 1, 'the session list\'s cache facts'],
+    ['src/usage-routes.js', /\bshownOf\(/, 3, 'is this reading newer, the claim\'s fallback answer, the on-demand rows'],
+    ['src/server/stream-wall.js', /\bshown\(/, 2, 'has a read been made since this wall, its room line'],
+    ['src/server/after-turn-read.js', /\bshown\(/, 1, 'when an account with no door record was last read: the floor\'s base'],
+    ['server.js', /\bshownUsageCache\(/, 1, 'the bulk resume\'s cost, as its dialog shows it']];
+  const askers = ASKERS.map(([f, re, n]) => [f, n, fs.readFileSync(path.join(REPO, f), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l) && re.test(l)).length]);
+  ok(askers.every(([, n, got]) => n === got), `every asker of a shown reading is named with what it shows (${ASKERS.length} rows): a switch, a spend, a hold and a write\'s base ask the file`, askers.filter(([, n, got]) => n !== got));
+}
+
+console.log('㉖ AN ACCOUNT\'S TWO WINDOW FILES ARE READ ONCE AND THEN HELD — this process is their one writer; a judgement of the file reads the file');
+{
+  const UWp = path.join(REPO, 'src/usage-cache-write.js'), UW = require(UWp), RL = require(path.join(REPO, 'src/reading-lag.js')), WS = require(path.join(REPO, 'src/window-stamp.js'));
+  const w = world({ S: 2, M: 5 }), E = w.eng, [A, B] = w.ids, wk = Math.floor(Date.now() / 1000) + 3 * 86400, stampOf = (r) => JSON.stringify({ sevenDay: r, fiveHour: null, scoped: {}, at: Date.now(), source: 'api' });
+  for (const id of w.ids) { fs.writeFileSync(path.join(w.cacheDir, RL.windowSidecarName(id)), stampOf(wk)); fs.writeFileSync(path.join(w.cacheDir, RL.apiWindowSidecarName(id)), JSON.stringify({ sevenDay: wk, scoped: {}, at: Date.now(), ring: [] })); }
+  const SIDE = /\/\.(window|apiwin)-/, realNow = Date.now; let ahead = 0; Date.now = () => realNow() + ahead;   // the guard's own five-second memo runs out between two asks
+  try {
+    const ask = async () => { ahead += 6000; await turn(); return (await overLoop(w.root, async () => { E.establishedWindows(); for (const id of w.ids) E.apiDerivedWindow(id); })).under(SIDE); };
+    const n = [await ask(), await ask(), await ask()];
+    const both = w.ids.flatMap((id) => [RL.windowSidecarName(id), RL.apiWindowSidecarName(id)]), first = n[0].map(([f]) => path.basename(f));
+    ok(both.every((f) => first.includes(f)) && n[0].every(([, how]) => how === 'readFileSync×1') && n[1].length === 0 && n[2].length === 0 && w.ids.every((id) => E.establishedWindows()[id].sevenDay === wk && E.apiDerivedWindow(id).sevenDay === wk), `every account's window and its witness, asked every few seconds: ${n.map((x) => x.length).join(' → ')} asks on the loop for ${w.ids.length} accounts and their pool, each file once`, n);
+    quiet(() => { WS.writeWindowStamp(w.cacheDir, A, { sevenDay: wk + 86400, fiveHour: null, scoped: {}, at: Date.now(), source: 'api' }, null); UW.writeSidecar(w.cacheDir, RL.apiWindowSidecarName(A), { sevenDay: wk + 86400, scoped: {}, at: Date.now(), ring: [] }); });
+    const own = await ask();
+    ok(own.length === 0 && E.establishedWindows()[A].sevenDay === wk + 86400 && E.apiDerivedWindow(A).sevenDay === wk + 86400, 'a window the hub writes is what the next ask answers, with no read');
+    fs.writeFileSync(path.join(w.cacheDir, RL.windowSidecarName(B)), stampOf(wk + 2 * 86400));   // by hand, behind the hub's back
+    const held = WS.readWindowStamp(w.cacheDir, B).sevenDay, onDisk = WS.readWindowStamp(w.cacheDir, B, { fresh: true }).sevenDay, after = WS.readWindowStamp(w.cacheDir, B).sevenDay;
+    ok(held === wk && onDisk === wk + 2 * 86400 && after === onDisk, 'a judgement of the file (`fresh`) reads the disk, and what it found is what every later ask answers');
+  } finally { Date.now = realNow; }
+  const legs = (M) => {
+    const d = tmpdir('vs-side-'), f = path.join(d, '.window-x'), g = path.join(d, '.apiwin-y'), s = path.join(d, '.slot-z'), J = (v) => JSON.stringify(v), out = {};
+    const code = (p) => { try { return M.readSidecar(p); } catch (e) { return e.code || e.name; } }, val = (p) => { const x = code(p); return x && typeof x === 'object' ? x.v : x; };
+    out.none = code(f); fs.writeFileSync(f, J({ v: 1 })); out.noneKept = code(f);   // «not there» is an answer that stands until this process writes
+    M.writeSidecar(d, '.window-x', { v: 2 }); out.written = val(f);
+    { const mine = code(f); if (typeof mine === 'object') mine.v = 99; out.apart = val(f); }   // what one asker does to its answer reaches no other
+    fs.mkdirSync(g); out.failed = code(g); fs.rmdirSync(g); fs.writeFileSync(g, '{torn'); out.torn = code(g); fs.writeFileSync(g, J({ v: 3 })); out.read = val(g);   // neither a failed read nor torn bytes are held
+    fs.writeFileSync(s, J({ v: 4 })); out.slot = [val(s)]; fs.writeFileSync(s, J({ v: 5 })); out.slot.push(val(s));
+    return out;
+  };
+  const r = legs(UW);
+  ok(r.none === 'ENOENT' && r.noneKept === 'ENOENT' && r.written === 2 && r.apart === 2 && r.failed === 'EISDIR' && r.torn === 'SyntaxError' && r.read === 3 && r.slot.join() === '4,5', 'what is held: a text that parsed, or «not there»; never a failed read, never torn bytes, never another side file; each ask its own copy', r);
+  const WSRC = fs.readFileSync(UWp, 'utf8'), KEEP = '  if (KEPT_SIDE_RE.test(path.basename(String(file)))) keepSide(path.resolve(String(file)), String(text));';
+  const deaf = legs(require(copyOf('src/usage-cache-write.js', WSRC, KEEP, '', 'side-deaf')));
+  ok(deaf.written === 'ENOENT', 'RED CONTROL: a copy that does not hear its own write goes on answering what it read before it', deaf);
+  const forgets = copyOf('src/usage-cache-write.js', WSRC, '  if (!fresh && _keptSide.has(f)) {', '  if (false) {', 'side-forgets'), F = require(forgets), saved = UW.readSidecar;
+  const wf = world({ S: 2, M: 5 }); for (const id of wf.ids) fs.writeFileSync(path.join(wf.cacheDir, RL.windowSidecarName(id)), stampOf(wk));
+  UW.readSidecar = F.readSidecar;
+  try { for (const id of wf.ids) WS.readWindowStamp(wf.cacheDir, id); const n = countRun(wf.root, () => { for (const id of wf.ids) WS.readWindowStamp(wf.cacheDir, id); }); ok(n.asks === wf.ids.length, `RED CONTROL: a copy that holds nothing reads every account's file at every ask (${n.asks})`); }
+  finally { UW.readSidecar = saved; }
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

@@ -70,6 +70,7 @@ function create({ app, rootDir, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN, g
   // not answer is left out: no account is moved; what it owed is decided by the 30-second pass, which asks for every automatic pool
   const sweepReads = RR.lane('the pools\' sweep for removed members');
   const poolReads = RR.lane('the pools\' round');
+  const shownReads = RR.lane('an account\'s reading a page could not show');   // B-54e3 U1b: shownUsageCache's look at the file
   let roundsOut = Promise.resolve();   // every round asked so far has decided or was left out (a leg waits for it)
   const poolRound = (fn) => {
     const p = poolReads.ahead(fn).catch((e) => { console.warn('[pool] a round of the pools failed:', (e && (e.code || e.name)) || 'error'); return { ran: false }; });
@@ -1132,6 +1133,25 @@ function usageReadingLabelOf(key) {
   }
   return labelOf(k);
 }
+/** WHAT A SURFACE SHOWS OF AN ACCOUNT's READING (B-54e3 U1b, 主开发 r15710) — from the folder's kept reply, never the disk on the loop: at
+ *  most one refresh (30 s) behind another process's write, the hub's own writes in it at once. For a list, a card's word, a page. NEVER for a switch, a
+ *  spend, a hold or a base to write over: those ask the file (readRawReading, poolReadCache). An account it finds UNREAD is asked anew
+ *  OFF THE LOOP, once a reply of the folder: that read marks it, lifts its mark or writes its waiting readings, as a surface's own read did.
+ *  → the reading, or null (none, or not read now) */
+const _askedAnew = new WeakMap(), _noReply = {};   // a reply of the folder → the accounts looked at anew since it
+let shownOut = Promise.resolve();                  // every such look has ended (a leg waits for it)
+function shownUsageCache(id) {
+  const r = usageWrite.shownReading(usageFolder.kept(usageWrite.cacheFileName(id)), id);
+  if (r !== usageWrite.UNREAD_READING) return r;
+  const since = usageFolder.reply() || _noReply;
+  if (!_askedAnew.has(since)) _askedAnew.set(since, new Set());
+  if (!_askedAnew.get(since).has(id)) {
+    _askedAnew.get(since).add(id);
+    const look = shownReads.ahead(() => { readRawReading(id); }, { texts: [path.join(USAGE_CACHE_DIR, usageWrite.cacheFileName(id))] }).catch(() => { });
+    shownOut = Promise.all([shownOut, look]).then(() => { });
+  }
+  return null;
+}
 function readRawUsageCache(id) {
   const r = readRawReading(id);
   return r === usageWrite.UNREAD_READING ? null : r;   // r3136: the stamp/window readers keep «nothing» for a failed read, as before
@@ -1903,12 +1923,14 @@ windowStamp.onStampWritten((dir, key, w) => {
     if (_ownWin && _ownWinKeys.has(key)) { if (w && typeof w === 'object' && (w.sevenDay || w.fiveHour || (w.scoped && Object.keys(w.scoped).length))) _ownWin[key] = w; else delete _ownWin[key]; }
   } catch { }
 });
+/** B-54e3 U1b: the readings folder's names from its kept reply (the hub's own new file is in it at once) — no reply yet: the disk, as before */
+const readingNamesNow = () => usageWrite.listCacheDir(USAGE_CACHE_DIR, usageFolder.reply() ? { via: usageFolder.via } : {});
 function establishedWindows() {
   const now = Date.now();
   if (_ownWin && now - _ownWinAt < OWN_WINDOW_TTL_MS) return _ownWin;
   const out = {};
   let files = [];
-  try { files = usageWrite.listCacheDir(USAGE_CACHE_DIR); } catch { }
+  try { files = readingNamesNow(); } catch { }
   // every member with a cache file — AND (B-6a92) every account of the roster, so one known only by its window STAMP (no reading
   // yet) has its established window too: without it the guard had no evidence for that member and WROTE another account's numbers
   // on it (the stamp is read through its ONE reader; no name is built here)
@@ -1968,7 +1990,7 @@ const API_WITNESS_K = 3;      // consecutive agreeing candidates before a phase 
 const API_WITNESS_RING = 8;   // candidates the sidecar remembers (≥ K + a few foreign ones to break a run)
 function readApiWitnessFile(key) {
   try {
-    const w = usageWrite.readCacheJson(path.join(USAGE_CACHE_DIR, readingLag.apiWindowSidecarName(key)), { via: RR });   // B-403e: once per run
+    const w = usageWrite.readSidecar(path.join(USAGE_CACHE_DIR, readingLag.apiWindowSidecarName(key)));   // B-54e3 U1b: from memory once read or written here — this process is its one writer
     return w && typeof w === 'object' ? w : null;
   } catch { return null; }
 }
@@ -2002,7 +2024,7 @@ function noteHeldWindow(key, f) { _heldWin.delete(key); _heldWin.set(key, heldFa
 function warmHeldWindows(list) {
   const keys = new Set();
   for (const a of (list || [])) if (a && typeof a.id === 'string' && a.id) keys.add(a.id);
-  try { for (const fn of usageWrite.listCacheDir(USAGE_CACHE_DIR)) if (fn.endsWith('.json') && !fn.startsWith('__models__') && !fn.startsWith('.')) keys.add(fn.slice(0, -5)); } catch { }
+  try { for (const fn of readingNamesNow()) if (fn.endsWith('.json') && !fn.startsWith('__models__') && !fn.startsWith('.')) keys.add(fn.slice(0, -5)); } catch { }
   for (const k of keys) { try { releaseClockHold(k, readApiWitnessFile(k)); noteHeldWindow(k, null); } catch { } }
   try { _ownWin = null; _ownWinAt = 0; establishedWindows(); } catch { }
   return keys.size;
@@ -2059,7 +2081,6 @@ function noteApiDerivedWindow(key, ev, session, { outcome = 'write', producer = 
     // it, and a witness run would otherwise stamp a 'model cap' family into the
     // sidecar that the naming ladder then reads back as a NAMED cap
     if (ev.kind === 'scoped' && String(ev.scopedName).toLowerCase() === String(quotaModel.MODEL_CAP_PLACEHOLDER.name).toLowerCase()) return null;
-    RR.forget(path.join(USAGE_CACHE_DIR, readingLag.apiWindowSidecarName(key)));   // B-403e: a read before the sidecar is REWRITTEN looks again
     const raw = readApiWitnessFile(key) || {};
     const ring = (Array.isArray(raw.ring) ? raw.ring.filter((e) => e && Number(e.resetsAt) > 0) : []).slice(-(API_WITNESS_RING - 1));
     const named = othersOf(key, names).slice(0, 4);   // B-6a92: whose window the guard found it to name — never a name of the row's own account (r8 rule 1)
@@ -4475,11 +4496,11 @@ function demoteWalledAccount(session, sigs0) {
     if (dest.id !== member.id) noteSessionWall(session._webuiId, dest.id, now, wallLaneOf(b.kind, b.scopedName, !!b.guessed));
     // a GUESSED 5h wall on a «no 5h» member names no window it cannot know (lane no-5h-window r3): no label at all —
     // `unknownWindow` says so, and the card's sentence words it (r4: the raw English token reached the zh card)
-    const unknownWindow = !!(b.kind !== 'scoped' && b.guessed && b.kind === 'fiveHour' && quotaModel.fiveHourAbsent(readRawUsageCache(dest.id)));
+    const unknownWindow = !!(b.kind !== 'scoped' && b.guessed && b.kind === 'fiveHour' && quotaModel.fiveHourAbsent(shownUsageCache(dest.id)));   // B-54e3 U1b: the mark just written, from the kept reply
     const bucketWord = b.kind === 'scoped' ? b.scopedName : unknownWindow ? null : BUCKET_LABEL[b.kind] || b.kind;
     let until = 0;
     try {
-      const c = usageWrite.readCacheJson(path.join(USAGE_CACHE_DIR, String(dest.id).replace(/[^\w.-]/g, '_') + '.json'), { via: RR });
+      const c = shownUsageCache(dest.id) || {};
       const bk = b.kind === 'scoped' ? (c.scopedWeekly || []).find((x) => String(x?.name || '').toLowerCase() === b.scopedName) : c[b.kind];
       until = (Number(bk?.resetsAt) || 0) * 1000;
     } catch { }
@@ -5157,7 +5178,7 @@ async function refreshCodexForPerson({ key = null, sessionId = null, timeoutMs =
     const reason = String((r && r.reason) || 'unknown');
     return { ok: false, code: /within \d+ms/.test(reason) ? 'timeout' : (r && r.holderUnknown) ? 'holder_unknown' : (r && r.archived) ? 'archived' : 'refused', key: k, name: nameOf(k), sessionId: s._webuiId, timeoutMs, error: reason };
   }
-  let c = null; try { c = readRawUsageCache(k); } catch { c = null; }
+  let c = null; try { c = shownUsageCache(k); } catch { c = null; }   // B-54e3 U1b: what the read just wrote is in the kept reply
   // a window that has not STARTED (quota-model: its "reset" slides with the clock) names no deadline — B-8b12;
   // the toast then says "starts on first use", never a reset instant that is not one
   const win = (b) => (b && typeof b === 'object' ? { usedPercent: Number.isFinite(Number(b.usedPercent)) ? Number(b.usedPercent) : (Number.isFinite(Number(b.utilization)) ? Math.round(Number(b.utilization) * 1000) / 10 : null), resetsAt: quotaModel.bucketCounts(b) && Number(b.resetsAt) > 0 ? Number(b.resetsAt) : null, notStarted: b.state === 'empty', windowMinutes: Number(b.windowMinutes) > 0 ? Number(b.windowMinutes) : null } : null);
@@ -7625,15 +7646,16 @@ function flushRequestStamps() {
  *    restored, resumed or forked with no stamp it is `'unseen'` (the time of its last request is not known). A
  *    terminal-mode session is unchanged: no stream, no record, no compaction it could tell — the pty stamp and the
  *    inferred TTL. */
-function cacheFactsOf(session, now = Date.now()) {
+function cacheFactsOf(session, now = Date.now(), { read = readRawUsageCache } = {}) {
   const s = session || {};
   const harness = s.backend || 'claude';
   let acct = null; try { acct = s._accountId ? accounts.get(s._accountId) : null; } catch { acct = null; }
   const apiKey = !!acct && (acct.type || 'api') === 'api';
-  let onCredits = false; try { const k0 = usageCacheKeyFor(s); onCredits = !!k0 && overageState(readRawUsageCache(k0)).inUse === 'yes'; } catch { onCredits = false; }   // B-87fd (3) (A): no member reads no cache (never a file named for nobody)
-  const inferredTtl = cacheTtlSecFor({ harness, apiKey, onCredits });
   const fact = Number(s._lastRequestAt) && s._cacheFact && typeof s._cacheFact === 'object' ? s._cacheFact : null;
   const recordTtl = fact && Number(fact.ttlSec) > 0 ? Number(fact.ttlSec) : null;
+  // the billing state's inference — asked only while no record has stated a TTL (B-54e3 U1b: a stated one decides alone, its file is not read)
+  let onCredits = false; if (!recordTtl) { try { const k0 = usageCacheKeyFor(s); onCredits = !!k0 && overageState(read(k0)).inUse === 'yes'; } catch { onCredits = false; } }   // B-87fd (3) (A): no member reads no cache (never a file named for nobody)
+  const inferredTtl = recordTtl ? null : cacheTtlSecFor({ harness, apiKey, onCredits });
   const cacheTtlSec = recordTtl || inferredTtl;
   const ttlSource = recordTtl ? 'record' : inferredTtl ? 'inferred' : null;
   // a request OUT (never a turn paused on the owner) and the instant it went out — warm for one TTL from it
@@ -7658,6 +7680,8 @@ function cacheFactsOf(session, now = Date.now()) {
     cacheObserved: (fact && fact.observed) || null, cacheReadTokens: fact ? tokens(fact.read) : null, cacheCreatedTokens: fact ? tokens(fact.created) : null,
     unknownWhy: streamed && !lastRequestAt && !(inFlight && turnStartedAt) ? (s._bornHere === true ? 'no-request' : 'unseen') : null };
 }
+/** B-54e3 U1b: the same facts as the session list shows them — the account's reading from the folder's kept reply, never the disk */
+function shownCacheFactsOf(session, now = Date.now()) { return cacheFactsOf(session, now, { read: shownUsageCache }); }
 /** Warm = a request is in flight OR its prompt cache has not gone cold (warmCache over
  *  cacheFactsOf — the SAME facts the pool's warm-cache hold reads); `inTurn` beside it. */
 function conversationWarmth(session, now = Date.now()) {
@@ -13427,14 +13451,15 @@ function maybeStopOnFallback(session, id, from, to) {
     liveCostDropCounts: () => Object.fromEntries(liveCostDrops), // r12966 (3): the live costs dropped for a key of nothing, by cause
     refreshCodexForPerson, // lane reset-path R4: the usage menu's codex ⟳, answered at its round trip
     settleResetCreditByRead, settleResetCreditByReading, // verify r1: the unknown consume — a reading settles an unanswered attempt; the session path's read before a press
-    resetCreditRung, resetCreditOffer, poolAlternativeFor, conversationWarmth, cacheFactsOf, noteModelRequest, noteCompacted, persistRequestStamp, flushRequestStamps, resetCreditPreview, consumeResetCreditFor, creditIdentityFor, heldPoolMemberFor, heldPoolUnknown, requestHeldRestart, sendColdRestart, claimColdRestarts, sweepResetCreditAsks, _resetCreditAsks, _resetCreditPending, _resetCreditTries, _resetCreditTriesHeld: () => _resetCreditTriesHeld, _resetCreditTriesReading: () => _resetCreditTriesReading, _writeResetCreditViaHelper: writeResetCreditViaHelper, catchUpResetCreditFromBuffer, // verify r10: the stdout consumer's attach reads the wrapper's buffer file back for this session's open attempts // r2: the credit's identity (the member the process HOLDS), the per-identity attempt record (WALL-CLOCK floor — a suite winds `.at` back instead of sleeping, the _poolAutoLast seam); p2: the manual use (src/routes/reset-credit.js) — the preview the dialog shows and the one writer the auto rung shares; THE RESET-CREDIT RUNG (design-reset-credits §4): the verdict's consumer, the offer the wall/arm cards carry, and its two inputs
+    resetCreditRung, resetCreditOffer, poolAlternativeFor, conversationWarmth, cacheFactsOf, shownCacheFactsOf, noteModelRequest, noteCompacted, persistRequestStamp, flushRequestStamps, resetCreditPreview, consumeResetCreditFor, creditIdentityFor, heldPoolMemberFor, heldPoolUnknown, requestHeldRestart, sendColdRestart, claimColdRestarts, sweepResetCreditAsks, _resetCreditAsks, _resetCreditPending, _resetCreditTries, _resetCreditTriesHeld: () => _resetCreditTriesHeld, _resetCreditTriesReading: () => _resetCreditTriesReading, _writeResetCreditViaHelper: writeResetCreditViaHelper, catchUpResetCreditFromBuffer, // verify r10: the stdout consumer's attach reads the wrapper's buffer file back for this session's open attempts // r2: the credit's identity (the member the process HOLDS), the per-identity attempt record (WALL-CLOCK floor — a suite winds `.at` back instead of sleeping, the _poolAutoLast seam); p2: the manual use (src/routes/reset-credit.js) — the preview the dialog shows and the one writer the auto rung shares; THE RESET-CREDIT RUNG (design-reset-credits §4): the verdict's consumer, the offer the wall/arm cards carry, and its two inputs
     probeQuotaForKey, quotaSourceFor, quotaBackendFor, // S4 caps-routed quota probe + the per-harness QuotaSignalSource lookup (functional seams for test-quota-source)
     usageReadingKnownOf, usageReadingLabelOf, // r3349: the reading file's known names and the item's label (the legs ask production's own)
-    overageState, readRawUsageCache, reserveFloorPct, overageMemberIds, creditsMemberIds, spendGuard, // the ONE overage reader, the two voluntary-move bars (D2/D3) and THE SPEND CEILING (§4.4c)
+    overageState, readRawUsageCache, shownUsageCache, reserveFloorPct, overageMemberIds, creditsMemberIds, spendGuard, // the ONE overage reader, the two voluntary-move bars (D2/D3) and THE SPEND CEILING (§4.4c)
     apiDerivedWindow, noteApiDerivedWindow, apiWitnessEligibility, API_WITNESS_K, establishedWindows, inLagShadow, recentRepointRow, lastRepointRow, // B-855a: the two identity witnesses the panel probe is checked against (the API one a ring of K eligible readings) + the ⟳ control-rung eligibility test
     repairIdentityAnchors, // B-855a c2: the STANDING identity repair (boot + POST /api/usage/repair-identity)
     oatIdentity, oatIdentityAttach, oatRebind, oatAnswer, tokenSpentBy, tokenGenOf, readingRoad, oatRoadOf, // lane oat-identity-postcheck: the long-lived token's identity post-check (the account routes wire its store hook + the re-bind door + the owner's answer); tokenGenOf = WHICH token a reading was produced with (lane oat-identity-fix)
     _poolPass: poolPass,   // B-ca30 unit 1 (r9431 must 3): the 30-second pass, for the leg that drives it
+    _shownReadsSettled: () => shownOut,   // B-54e3 U1b: a leg waits for the look a page's unread account asked for
     _poolRoundsSettled: () => roundsOut,   // B-54e3: a leg waits for a kick's or a flip's round (its files are read off the loop first)
     closeTerminalPayingItems,   // B-ca30 unit 1: the terminal-paying item's end (the pool's pass calls it; its legs too)
     terminalMovePlan, pressTerminalMove,   // B-ca30 unit 2: the press on that item (its plan, read-only; the press), handed to the routes

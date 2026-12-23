@@ -94,6 +94,30 @@ function readCacheObject(cacheDir, key) {
 function readCacheJson(file, { via = null } = {}) { return JSON.parse(via ? via.readText(file) : fs.readFileSync(file, 'utf-8')); }
 function listCacheDir(dir, { via = null } = {}) { return via ? via.readdir(dir) : fs.readdirSync(dir); }
 
+/** AN ACCOUNT's TWO WINDOW FILES STAY IN MEMORY (B-54e3 U1b, 主开发 r15710) — `.window-<key>` (its established window) and
+ *  `.apiwin-<key>` (the API's witness of it). The reading guard asks both at every few readings of every turn, and each ask was a read on
+ *  the hub's loop, on the data share. ONE PROCESS WRITES THEM, this one (writeSidecar; the identity repair's own replace), and both say
+ *  their write at noteWritten — so the text last written or read here IS the file: the disk is asked once a file, then memory answers.
+ *  Kept is a text that PARSED, or «not there»; a read that failed or torn bytes are never kept: the next ask reads again. Every ask
+ *  parses anew (a caller may change what it was handed). `fresh` = the disk, asked now, what it says kept: for the identity repair (at
+ *  the start, then hourly), a migration, and the stamp's writer — whose judgement is of the file. Throws as readCacheJson does.
+ *  Another file beside them (`.slot-`, `.window-refused`) is never kept. */
+const KEPT_SIDE_RE = /^\.(?:window|apiwin)-(?!refused)/;
+const KEPT_SIDE_MAX = 8192;   // two small files an account: far past any roster; the oldest is dropped, and read again when asked
+const _keptSide = new Map();  // the file (resolved) → its text · null = not there
+function keepSide(f, text) { _keptSide.delete(f); _keptSide.set(f, text); if (_keptSide.size > KEPT_SIDE_MAX) _keptSide.delete(_keptSide.keys().next().value); }
+function readSidecar(file, { fresh = false } = {}) {
+  const f = path.resolve(file);
+  if (!fresh && _keptSide.has(f)) {
+    const t = _keptSide.get(f);
+    if (t === null) throw Object.assign(new Error(`ENOENT: not there when last read or written, '${f}'`), { code: 'ENOENT' });
+    return JSON.parse(t);
+  }
+  let text = null;
+  try { const v = readCacheJson(f, { via: { readText: (p) => (text = fs.readFileSync(p, 'utf-8')) } }); if (KEPT_SIDE_RE.test(path.basename(f))) keepSide(f, text); return v; }
+  catch (e) { if (e && e.code === 'ENOENT' && KEPT_SIDE_RE.test(path.basename(f))) keepSide(f, null); throw e; }
+}
+
 // ── lifting a stored object into the typed model ────────────────────────────
 
 /** Which harness shape is this legacy object? By its FIELDS, never by the key
@@ -438,7 +462,10 @@ const _onWritten = new Set();
 function onWritten(fn) { if (typeof fn === 'function') _onWritten.add(fn); return () => _onWritten.delete(fn); }
 // `replace`: the write is a repair's REPLACE (writeCacheObject replace:true, the repair's fallback) — it stands over any reading a read in
 // flight took (r2120 (1)); a reading's write stands only when it is not older than what the read saw
-function noteWritten(file, text, { replace = false } = {}) { for (const fn of _onWritten) { try { fn(file, text, { replace }); } catch { } } }
+function noteWritten(file, text, { replace = false } = {}) {
+  if (KEPT_SIDE_RE.test(path.basename(String(file)))) keepSide(path.resolve(String(file)), String(text));   // B-54e3 U1b: a window file just written is what its readers are handed from now on (readSidecar)
+  for (const fn of _onWritten) { try { fn(file, text, { replace }); } catch { } }
+}
 function atomicWrite(file, text, { replace = false } = {}) {
   fs.writeFileSync(file + '.tmp', text);
   fs.renameSync(file + '.tmp', file);
@@ -657,6 +684,18 @@ function readReading(file, key, { via = null } = {}) {
   }
   if (k != null) clearUnread(k);
   return v;
+}
+/** WHAT A SURFACE SHOWS OF AN ACCOUNT's READING (B-54e3 U1b, 主开发 r15710) — readReading's three answers (the reading · null = no reading ·
+ *  UNREAD_READING) from the folder's KEPT REPLY, never the disk: `kept` = src/usage-cache-folder.js kept(name), what the folder's one
+ *  reader last read off the loop, the hub's own writes in it at once. For a page, a list, a card's word — NEVER for a switch, a spend or a
+ *  hold, which ask the file (readReading). NO EFFECT: it marks nobody, lifts no mark, writes no waiting reading; an account that is
+ *  marked, or whose readings still wait, is UNREAD here whatever the reply holds — its caller asks the file anew, off the loop. */
+function shownReading(kept, key) {
+  const k = key != null ? String(key) : null;
+  if (k != null && (_unread.has(k) || _owed.has(k))) return UNREAD_READING;
+  if (!kept || kept.unread) return UNREAD_READING;
+  if (typeof kept.text !== 'string') return null;
+  try { return JSON.parse(kept.text); } catch { return UNREAD_READING; }
 }
 const _replaying = new Set();
 const _owedWriteSaid = new Map();   // F4: key → the code of a failed replayed write already said this episode (said once a code)
@@ -1033,8 +1072,8 @@ function writeSidecar(cacheDir, name, payload) {
 module.exports = {
   cacheFileFor, isCacheFileName, fileKeyWordOf, readCacheObject, readCacheJson, listCacheDir,
   backendOfCacheObject, liftCacheObject, limitsOfCache,
-  writeCacheObject, writeReading, writeSidecar, refusalWords,
-  readingUnread, readReading, UNREAD_READING, restartUnknowns, onUnreadLifted, onUnreadMarked, setAsideReading, unreadKeys, onStartedAgain, cacheFileName, // r3136: unknown, never «no reading»; after torn bytes, each fact until stated
+  writeCacheObject, writeReading, writeSidecar, readSidecar, refusalWords,
+  readingUnread, readReading, shownReading, UNREAD_READING, restartUnknowns, onUnreadLifted, onUnreadMarked, setAsideReading, unreadKeys, onStartedAgain, cacheFileName, // r3136: unknown, never «no reading»; after torn bytes, each fact until stated
   carryUnmeasuredLimits, retireUnnamedScopes, markPlanAbsent, windowChangeOf, onWindowChange, PASSIVE_WITNESSES, onReading, onVendorReset, noteVendorResets, noteDirectWrite, onLanesRead, lanesReadAt,
   onWritten, noteWritten,
   DERIVED_KEYS,

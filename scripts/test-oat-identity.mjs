@@ -41,6 +41,11 @@ const compileAs = (rel, text) => { const fn = path.join(REPO, rel); const m = ne
 
 const M = require(path.join(REPO, 'src/oat-identity-model.js'));
 const readingLag = require(path.join(REPO, 'src/reading-lag.js'));
+/** B-54e3 U1b: an account's window file laid (or taken away) by this suite's own hand is SAID to the cache module, as its one writer says
+ *  it — the product keeps the text it last read or wrote; nobody else writes these files */
+const USAGE_WRITE = require(path.join(REPO, 'src/usage-cache-write.js'));
+const sideSaid = (f) => { try { USAGE_WRITE.readSidecar(f, { fresh: true }); } catch { } };
+const laySide = (f, text) => { fs.writeFileSync(f, text); sideSaid(f); };
 const { LATE_MS } = require(path.join(REPO, 'src/record-lateness.js'));
 const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
 waitEverySave(AccountManager);
@@ -835,7 +840,7 @@ console.log('§7 the REAL producer (usage-pool-engine recordRateLimitEvent) — 
     const td = new UserTodoManager({ dataDir: path.join(root, 'todos'), expirySweepMs: 0 });
     const sessions = new Map();
     const writeCache = (id, r) => fs.writeFileSync(path.join(cd, id + '.json'), JSON.stringify({ fetchedAt: Date.now() - 60000, source: 'cli-usage', sevenDay: { utilization: 0.1, resetsAt: r } }));
-    const stamp = (id, w) => fs.writeFileSync(path.join(cd, readingLag.windowSidecarName(id)), JSON.stringify({ at: Date.now() - 3600e3, source: 'on-demand', fiveHour: null, scoped: {}, ...w }));
+    const stamp = (id, w) => laySide(path.join(cd, readingLag.windowSidecarName(id)), JSON.stringify({ at: Date.now() - 3600e3, source: 'on-demand', fiveHour: null, scoped: {}, ...w }));
     const login = (id) => fs.writeFileSync(path.join(a.subDir(id), '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'tok-' + id, refreshToken: 'r-' + id, expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 30 * 86400e3, subscriptionType: 'max' } }), { mode: 0o600 });
     const mkEngine = () => engMod.create({
       app: { get() { }, post() { }, put() { }, delete() { }, patch() { }, use() { }, locals: {} }, rootDir: root, USAGE_CACHE_DIR: cd, activeSessions: sessions,
@@ -1407,7 +1412,7 @@ console.log('§7 the REAL producer (usage-pool-engine recordRateLimitEvent) — 
       ['a writer in scripts/ (a new tool)', 'scripts/restamp-windows.mjs › restampAll', added('scripts/restamp-windows.mjs', "import fs from 'node:fs'; import path from 'node:path';\nexport function restampAll(dir, keys) { for (const k of keys) fs.writeFileSync(path.join(dir, `.window-${k}`), '{}'); }\n")],
       ['a writer in the shipped statusline (data/bin) through its mirror of the name', 'data/bin/vibespace-usage › restampOwn', before('data/bin/vibespace-usage', 'function ownWindowOf(key) {', 'function restampOwn(key, w) { fs.writeFileSync(path.join(CACHE_DIR, windowSidecarName(key)), JSON.stringify(w)); }')],
       ['the BLIND SPOT: a file whose only `.window-` sits after a `data/*.json` string', 'src/blind-spot-plant.js › restampBlind', added('src/blind-spot-plant.js', BLIND)],
-      ['the ONE reader writes', 'src/window-stamp.js › readWindowStamp', (f) => plantIn(f, 'src/window-stamp.js', 'function readWindowStamp(cacheDir, key) {\n', 'function readWindowStamp(cacheDir, key) {\n  fs.utimesSync(path.join(cacheDir, windowSidecarName(key)), new Date(), new Date());\n')],
+      ['the ONE reader writes', 'src/window-stamp.js › readWindowStamp', (f) => plantIn(f, 'src/window-stamp.js', 'function readWindowStamp(cacheDir, key, { fresh = false } = {}) {\n', 'function readWindowStamp(cacheDir, key, { fresh = false } = {}) {\n  fs.utimesSync(path.join(cacheDir, windowSidecarName(key)), new Date(), new Date());\n')],
       ['a declared read-only row writes through its own path variable (no new row)', 'data/bin/vibespace-usage › ownWindowOf', (f) => plantIn(f, 'data/bin/vibespace-usage', "    const w = JSON.parse(fs.readFileSync(path.join(CACHE_DIR, windowSidecarName(key)), 'utf-8'));", "    const p = path.join(CACHE_DIR, windowSidecarName(key)); const w = JSON.parse(fs.readFileSync(p, 'utf-8')); fs.writeFileSync(p, JSON.stringify(w));")],
       ['a declared row gains a row (the refusal log\'s function writes a stamp)', 'data/bin/vibespace-usage › noteWindowRefusal', (f) => plantIn(f, 'data/bin/vibespace-usage', "    const f = path.join(CACHE_DIR, '.window-refused.ndjson');", "    const f = path.join(CACHE_DIR, '.window-refused.ndjson'); fs.writeFileSync(path.join(CACHE_DIR, '.window-' + key), '{}');")],
       ['a DOM selector taken out of the DOM call is a row again', 'src/lib/terminal.js › _addSettingsButton', (f) => plantIn(f, 'src/lib/terminal.js', ".querySelector('.window-controls')", ".querySelector(['.window-controls'][0])")],
@@ -1450,7 +1455,7 @@ console.log('§7 the REAL producer (usage-pool-engine recordRateLimitEvent) — 
     ok(s3.producer === 'oat:5' && s3.login && s3.login.sevenDay === OWN && s3.login.at === 100, '…a token stamp over it carries the SAME identity on (never the null stamp\'s window)', s3);
     WS.writeWindowStamp(d, k, { ...win(THIRD), at: 400 }, 'repair:oat:5');
     ok(WS.readWindowStamp(d, k).login?.sevenDay === OWN, '…and so does the repair\'s');
-    fs.writeFileSync(file, '[1,2]'); ok(WS.readWindowStamp(d, k) === null && WS.readWindowStamp(d, 'sub-absent') === null, 'the ONE reader: an array / an absent file ⇒ null');
+    fs.writeFileSync(file, '[1,2]'); ok(WS.readWindowStamp(d, k, { fresh: true }) === null && WS.readWindowStamp(d, 'sub-absent') === null, 'the ONE reader: an array / an absent file ⇒ null');
   });
   // ── §9c THE PURE CLASSES (oat-identity-model): unknown / repair stamps judged like legacy ones; the lost identity ──
   await guard9(async () => {
@@ -1665,8 +1670,8 @@ console.log('§7 the REAL producer (usage-pool-engine recordRateLimitEvent) — 
       w.writeCache(A, W_A); w.writeCache(P, W_C);
       am9.setOat(A, tok('PS')); await sleep(3);
       const repairSeeded = (wv, at) => ({ sevenDay: wv, fiveHour: null, scoped: {}, at, source: 'api', verifiedAt: at, verifiedBy: 'rate-limit-events', scopedRule: 'same-phase-as-7d', n: 6, of: 6, seededBy: 'identity-repair:hourly' });
-      fs.writeFileSync(path.join(w.cd, readingLag.windowSidecarName(A)), JSON.stringify(repairSeeded(W_A, Date.now())));
-      fs.writeFileSync(path.join(w.cd, readingLag.windowSidecarName(P)), JSON.stringify(repairSeeded(W_C, Date.now() - 86400e3)));
+      laySide(path.join(w.cd, readingLag.windowSidecarName(A)), JSON.stringify(repairSeeded(W_A, Date.now())));
+      laySide(path.join(w.cd, readingLag.windowSidecarName(P)), JSON.stringify(repairSeeded(W_C, Date.now() - 86400e3)));
       await sleep(3);
       am9.setOat(P, tok('PE'));
       const eng = w.mkEngine(); eng.oatIdentityAttach(); const v = tapV(eng);

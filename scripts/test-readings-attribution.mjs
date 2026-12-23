@@ -112,13 +112,18 @@ const { SlotTransitions } = require(path.join(REPO, 'src/slot-transitions.js'));
 const { loginState, accountLoginState, OAT_TTL_MS } = require(path.join(REPO, 'src/login-state.js'));
 const repair = require(path.join(REPO, 'src/reading-repair.js'));
 const readingLag = require(path.join(REPO, 'src/reading-lag.js'));
+/** B-54e3 U1b: an account's window file laid (or taken away) by this suite's own hand is SAID to the cache module, as its one writer says
+ *  it — the product keeps the text it last read or wrote; nobody else writes these files */
+const USAGE_WRITE = require(path.join(REPO, 'src/usage-cache-write.js'));
+const sideSaid = (f) => { try { USAGE_WRITE.readSidecar(f, { fresh: true }); } catch { } };
+const laySide = (f, text) => { fs.writeFileSync(f, text); sideSaid(f); };
 const quotaModel = require(path.join(REPO, 'src/quota-model.js'));
 /** The established window lives in a SIDECAR beside the cache (r2), because the
  *  snapshot is rebuilt wholesale by every reading producer — including the
  *  shipped statusline hook, whose ordinary 8 s write used to delete it. Every
  *  fixture stamps it the way refreshViaCliPanel does. */
 const stampWindow = (cacheDir, id, win) =>
-  fs.writeFileSync(path.join(cacheDir, readingLag.windowSidecarName(id)), JSON.stringify({ at: Date.now(), source: 'on-demand', ...win }));
+  laySide(path.join(cacheDir, readingLag.windowSidecarName(id)), JSON.stringify({ at: Date.now(), source: 'on-demand', ...win }));
 const readWindow = (cacheDir, id) => { try { return JSON.parse(fs.readFileSync(path.join(cacheDir, readingLag.windowSidecarName(id)), 'utf8')); } catch { return null; } };
 
 const cleanup = [];
@@ -1829,7 +1834,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
       const c = w2.readCache(id);
       c.ownWindow = { sevenDay: w2.WIN[id], fiveHour: null, scoped: { fable: w2.WIN[id] }, at: Date.now(), source: 'on-demand' };
       w2.writeCache(id, c);
-      fs.rmSync(path.join(w2.cacheDir, readingLag.windowSidecarName(id)), { force: true });
+      { const f = path.join(w2.cacheDir, readingLag.windowSidecarName(id)); fs.rmSync(f, { force: true }); sideSaid(f); }
     }
     const before2 = [w2.LINK, w2.SPARE, w2.ACCT_F].map((id) => !!w2.readCache(id).ownWindow);
     for (const id of [w2.LINK, w2.SPARE, w2.ACCT_F]) runTool(preFixTool, w2, id, w2.WIN[id], Math.round(w2.readCache(id).sevenDay.utilization * 100));
@@ -1848,7 +1853,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
         const c = w3.readCache(id);
         c.ownWindow = { sevenDay: w3.WIN[id], fiveHour: null, scoped: { fable: w3.WIN[id] }, at: Date.now(), source: 'on-demand' };
         w3.writeCache(id, c);
-        fs.rmSync(path.join(w3.cacheDir, readingLag.windowSidecarName(id)), { force: true });
+        { const f = path.join(w3.cacheDir, readingLag.windowSidecarName(id)); fs.rmSync(f, { force: true }); sideSaid(f); }
       }
       runTool(halfTool, w3, w3.LINK, w3.WIN[w3.LINK], Math.round(w3.readCache(w3.LINK).sevenDay.utilization * 100));
       ok('§15 …CONTROL for the control: with ONLY the storage reverted, the current `out` shape carries the window through anyway (the two decisions are independent)',
@@ -4101,7 +4106,7 @@ esac
     mm(A, 2, { kind: 'sevenDay', rawType: 'seven_day', scopedName: null, status: 'allowed', utilization: 0.26, resetsAt: WA, overage: {} }),
     mm(A, 1, { kind: 'scoped', rawType: 'seven_day_fable', scopedName: 'fable', status: 'allowed', utilization: 0.07, resetsAt: WA, overage: {} }),  // a scoped own reading: re-admitted on the same-phase rule
   ].join('\n') + '\n');
-  const sidecar = (id, w) => fs.writeFileSync(path.join(cache, readingLag.windowSidecarName(id)), JSON.stringify(w));
+  const sidecar = (id, w) => laySide(path.join(cache, readingLag.windowSidecarName(id)), JSON.stringify(w));
   sidecar(A, { sevenDay: WF, fiveHour: null, scoped: { fable: WF }, at: at(12), source: 'on-demand' });            // polluted by the foreign panel
   sidecar(B, { sevenDay: WB, fiveHour: null, scoped: { fable: WB }, at: at(1), source: 'api', verifiedAt: at(1) }); // already API-anchored: the negative control
   sidecar(C, { sevenDay: WC, fiveHour: null, scoped: { fable: WC }, at: at(1), source: 'on-demand' });             // agrees, but only a panel's word

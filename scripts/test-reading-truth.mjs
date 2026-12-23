@@ -36,6 +36,13 @@ const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
 const TS = require(path.join(REPO, 'src/turn-state.js'));
 const { TMP_ROOTS, FIXTURE_CWD_PREFIX } = require(path.join(REPO, 'src/fixture-guard.js'));   // the scratch helper's root, whatever TMPDIR says
 const readingLag = require(path.join(REPO, 'src/reading-lag.js'));
+/** B-54e3 U1b: an account's window file laid (or taken away) by this suite's own hand is SAID to the cache module, as its one writer says
+ *  it — the product keeps the text it last read or wrote; nobody else writes these files */
+const USAGE_WRITE = require(path.join(REPO, 'src/usage-cache-write.js'));
+const sideSaid = (f) => { try { USAGE_WRITE.readSidecar(f, { fresh: true }); } catch { } };
+const laySide = (f, text) => { fs.writeFileSync(f, text); sideSaid(f); };
+/** …and a READING laid by this suite's hand is in the folder's kept reply at once, as a write of the hub's own is (the reply's own next read is 30 s away) */
+const layReading = (f, text) => { fs.writeFileSync(f, text); USAGE_WRITE.noteWritten(f, text); };
 const MUT = mutantCopies('reading-truth', REPO);
 const FX = JSON.parse(read('scripts/fixtures/reading-truth-episode.json'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -66,7 +73,7 @@ function mkWorld(engMod = realEng, { autoResume = null } = {}) {
   const writeCache = (id, c) => fs.writeFileSync(path.join(cacheDir, id + '.json'), JSON.stringify(c));
   const readCache = (id) => { try { return JSON.parse(fs.readFileSync(path.join(cacheDir, id + '.json'), 'utf8')); } catch { return null; } };
   writeCache(MA, cache(FX.before.MA, R7)); writeCache(MB, cache(FX.before.MB, R7)); writeCache(MC, cache(0.5, R7MC));
-  for (const [id, r] of [[MA, R7], [MB, R7], [MC, R7MC]]) fs.writeFileSync(path.join(cacheDir, readingLag.windowSidecarName(id)), J({ at: Date.now(), source: 'on-demand', sevenDay: r }));
+  for (const [id, r] of [[MA, R7], [MB, R7], [MC, R7MC]]) laySide(path.join(cacheDir, readingLag.windowSidecarName(id)), J({ at: Date.now(), source: 'on-demand', sevenDay: r }));
   const sessions = new Map();
   const app = { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} };
   const eng = engMod.create({
@@ -101,7 +108,7 @@ function mkWorld(engMod = realEng, { autoResume = null } = {}) {
       : { status: 'allowed', rateLimitType: 'seven_day', utilization: u7, resetsAt: r7, unifiedWindows: { seven_day: { utilization: u7, resets_at: r7 }, seven_day_overage_included: { utilization: cap, resets_at: rcap } } } })),
     answer: (model) => quiet(() => eng.noteModelRequest(session, { type: 'assistant', message: { model, usage: { input_tokens: 5, output_tokens: 5 } } })),   // an answered request of this turn
     capOf: (id) => { const c = readCache(id); const l = (c && Array.isArray(c.scopedWeekly) ? c.scopedWeekly : []).find((x) => /fable/i.test(String(x && x.name))); return l ? l.utilization : null; },
-    stampCap: (id, r7, rcap) => fs.writeFileSync(path.join(cacheDir, readingLag.windowSidecarName(id)), J({ at: Date.now(), source: 'on-demand', sevenDay: r7, scoped: { fable: rcap } })),
+    stampCap: (id, r7, rcap) => laySide(path.join(cacheDir, readingLag.windowSidecarName(id)), J({ at: Date.now(), source: 'on-demand', sevenDay: r7, scoped: { fable: rcap } })),
   };
   return W;
 }
@@ -246,7 +253,7 @@ console.log('THE EPISODE ROWS (invented, each of a shape the owner\'s instance s
   // first low number lands on the member being left for hours. The shape: the turn pin kept the left member while the next
   // requests already spent the new one's credential (P0) — and the left member had no established window for the guard.
   const W = mkWorld();
-  fs.rmSync(path.join(W.root, 'data', 'usage-cache', readingLag.windowSidecarName(W.MA)), { force: true });   // no evidence on the left member
+  { const f = path.join(W.root, 'data', 'usage-cache', readingLag.windowSidecarName(W.MA)); fs.rmSync(f, { force: true }); sideSaid(f); }   // no evidence on the left member
   W.out(); await sleep(3); W.reading(0.61);              // its own number, this turn
   W.move(W.MC); await sleep(3);                          // the hard move, mid-turn (the conversation still streams)
   W.out(); await sleep(3); W.reading(0.04, W.R7MC + 7 * 86400);   // the next request of the same turn: the new member's just-reset number (its NEW window)
@@ -488,11 +495,11 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
     if (!again && globalCache) fs.writeFileSync(path.join(cacheDir, '__global__.json'), J(globalCache({ RO, RV })));   // the hub's own login's file, written BEFORE the engine is made
     if (withGlobal && !again) {
       fs.writeFileSync(path.join(cacheDir, '__global__.json'), J({ fetchedAt: Date.now() - 60000, source: 'cli-usage', sevenDay: { utilization: 0.81, resetsAt: RO }, ...(globalOrg ? { orgUuid: globalOrg } : {}) }));   // r8 `globalOrg`: the hub's login's organisation on file
-      fs.writeFileSync(path.join(cacheDir, readingLag.windowSidecarName('__global__')), J({ at: Date.now(), source: 'on-demand', sevenDay: RO }));
+      laySide(path.join(cacheDir, readingLag.windowSidecarName('__global__')), J({ at: Date.now(), source: 'on-demand', sevenDay: RO }));
     }
-    if (!again) for (const [id, r] of [[V, RV], [O, ROo]]) fs.writeFileSync(path.join(cacheDir, readingLag.windowSidecarName(id)), J({ at: Date.now(), source: 'on-demand', sevenDay: r, ...(id === O && oStamp ? oStamp : {}) }));   // 2.369.422 `oStamp`: more of Orin's stamp (its proof)
+    if (!again) for (const [id, r] of [[V, RV], [O, ROo]]) laySide(path.join(cacheDir, readingLag.windowSidecarName(id)), J({ at: Date.now(), source: 'on-demand', sevenDay: r, ...(id === O && oStamp ? oStamp : {}) }));   // 2.369.422 `oStamp`: more of Orin's stamp (its proof)
     // r5: each row's API witness established on its own window, as a row that has read before holds it (the panel's door judges against it)
-    if (!again) for (const [id, r] of [[V, RV], [O, ROo]]) fs.writeFileSync(path.join(cacheDir, readingLag.apiWindowSidecarName(id)), J({ sevenDay: r, scoped: {}, at: Date.now() - 7200e3, sessionId: null, source: 'rate-limit-events', n: 3, ring: [] }));
+    if (!again) for (const [id, r] of [[V, RV], [O, ROo]]) laySide(path.join(cacheDir, readingLag.apiWindowSidecarName(id)), J({ sevenDay: r, scoped: {}, at: Date.now() - 7200e3, sessionId: null, source: 'rate-limit-events', n: 3, ring: [] }));
     const sessions = new Map();
     const app = { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} };
     const eng = engMod.create({ app, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions, wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { },
@@ -747,8 +754,8 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
   // 2.369.422: the restarted world holds no row (no clock hold); the poll's law stands — no file read on a poll
   // NO FILE IS READ ON A POLL (ruled in 2; r6 ruled 3 and 4): a RESTARTED hub — a fresh engine over the held scene, warmed by its
   // start's identity repair — then ten polls, each its own run, the clock carried past the window list's 5 s memo halfway, each
-  // poll followed by the window list (as the guard asks it): no poll reads a stamp or a witness sidecar, and the stamp-only
-  // member's stamp (Vela: no cache file) is never read again. PREMISES: the counter sees the sidecar's own road; the memo WAS crossed
+  // poll followed by the window list (as the guard asks it): no poll and no list reads a stamp or a witness sidecar (B-54e3 U1b: both
+  // stay in memory once read). PREMISES: the counter sees a read of the file itself; the memo WAS crossed (the list is another object)
   const T0 = held(realEng, { ownReading: false });
   const T = held(realEng, { again: T0 });
   await quietA(() => T.eng.repairIdentityAnchors('boot'));
@@ -756,19 +763,17 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
   const realRead = fs.readFileSync, realNow = Date.now, seen = [];
   let phase = 'poll';
   fs.readFileSync = function (p0, ...a) { try { if (typeof p0 === 'string' && SIDE.some((x) => path.basename(p0).startsWith(x))) seen.push(phase + ' ' + path.basename(p0)); } catch { } return realRead.call(this, p0, ...a); };
-  let premise = 0, tWu = null;
+  let premise = 0, tWu = null; const lists = new Set();
   try {
-    await sleep(1); phase = 'premise'; T.eng.apiDerivedWindow(T.V, { witness: true }); premise = seen.length; seen.length = 0;   // the sidecar's own road is seen
+    await sleep(1); phase = 'premise'; sideSaid(path.join(T.cacheDir, readingLag.apiWindowSidecarName(T.V))); premise = seen.length; seen.length = 0;   // a read of the file itself is seen
     for (let i = 0; i < 10; i++) {
       await sleep(1);
       if (i === 5) Date.now = () => realNow() + 6000;   // past the window list's 5 s memo
       phase = 'poll'; tWu = sideOf((await T.usage()), T.V);
-      phase = 'list'; T.eng.establishedWindows();
+      phase = 'list'; lists.add(T.eng.establishedWindows());
     }
   } finally { fs.readFileSync = realRead; Date.now = realNow; }
-  const vS = readingLag.windowSidecarName(T.V), oS = readingLag.windowSidecarName(T.O);
-  const pollReads = seen.filter((x) => x.startsWith('poll ')), vReads = seen.filter((x) => x === 'list ' + vS), crossed = seen.filter((x) => x === 'list ' + oS).length;
-  ok('B-6a92 NO FILE READ ON A POLL: after a restart warmed at its start, ten polls read no stamp and no witness sidecar, the stamp-only member\'s stamp is never re-read across the 5 s memo, and nothing is «unknown» (2.369.422: no hold) (premises: the counter sees a sidecar read; the memo was crossed — a cache-file member\'s stamp re-read)', premise > 0 && crossed > 0 && pollReads.length === 0 && vReads.length === 0 && !tWu, { premise, crossed, pollReads: pollReads.slice(0, 6), vReads: vReads.length, tWu });
+  ok('B-6a92 NO FILE READ ON A POLL: after a restart warmed at its start, ten polls and the window list after each read no stamp and no witness sidecar, across the list\'s 5 s memo too (B-54e3 U1b: both stay in memory), and nothing is «unknown» (2.369.422: no hold) (premises: the counter sees a read of the file; the memo was crossed — the list was made anew)', premise > 0 && lists.size === 2 && seen.length === 0 && !tWu, { premise, lists: lists.size, seen: seen.slice(0, 6), tWu });
   // ═══ 2.369.422 HOTFIX (主开发 r5407 / r5410): B-6a92's «row that ARRIVES on another account's instant» (r2540 / r2543 / r2561) RESTATED ═══
   // The standing check is gone (the vendor states weekly resets on the hour): every scene below holds NOBODY; the r2855 label rule
   // (the ring's own) and the pool's held mark for a file that cannot be read (r3630) stand as they were
@@ -783,10 +788,10 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
     const arrive = async (engMod, { v, vProven = false, oProven = false, logins = null, vNone = false, rowOrg = null, routesMod = null, vStampJ = null, vWitJ = null, oStampJ = null, oWitJ = null, cli = binCount } = {}) => {
       const A0 = held(realEng, { ro: roP, logins, rowOrg });
       const d = A0.cacheDir;
-      if (vNone) for (const f of [readingLag.windowSidecarName(A0.V), readingLag.apiWindowSidecarName(A0.V)]) fs.rmSync(path.join(d, f), { force: true });
-      else { fs.writeFileSync(path.join(d, readingLag.windowSidecarName(A0.V)), vStampJ || stampOf(v, 60e3, vProven)); fs.writeFileSync(path.join(d, readingLag.apiWindowSidecarName(A0.V)), vWitJ || witOf(v, 60e3)); }
-      fs.writeFileSync(path.join(d, readingLag.windowSidecarName(A0.O)), oStampJ || stampOf(roP, 3600e3, oProven));
-      fs.writeFileSync(path.join(d, readingLag.apiWindowSidecarName(A0.O)), oWitJ || witOf(roP, 3600e3));
+      if (vNone) for (const f of [readingLag.windowSidecarName(A0.V), readingLag.apiWindowSidecarName(A0.V)]) { fs.rmSync(path.join(d, f), { force: true }); sideSaid(path.join(d, f)); }
+      else { laySide(path.join(d, readingLag.windowSidecarName(A0.V)), vStampJ || stampOf(v, 60e3, vProven)); laySide(path.join(d, readingLag.apiWindowSidecarName(A0.V)), vWitJ || witOf(v, 60e3)); }
+      laySide(path.join(d, readingLag.windowSidecarName(A0.O)), oStampJ || stampOf(roP, 3600e3, oProven));
+      laySide(path.join(d, readingLag.apiWindowSidecarName(A0.O)), oWitJ || witOf(roP, 3600e3));
       const A = held(engMod, { again: A0, cli, routesMod });
       const said = [], o = console.log, w = console.warn; console.log = (...a) => said.push(a.join(' ')); console.warn = () => { };
       try { await A.eng.repairIdentityAnchors('boot'); } finally { console.log = o; console.warn = w; }
@@ -825,14 +830,14 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
     // (source own-panel); a run of scoped events only (the week kept) leaves its label the panel's — the standing check never
     // compares it as exact
     const XL = held(realEng, { ro: roP });
-    fs.writeFileSync(path.join(XL.cacheDir, readingLag.apiWindowSidecarName(XL.V)), J({ sevenDay: XL.RV, scoped: {}, at: Date.now() - 60e3, sessionId: null, source: 'own-panel', n: 1, ring: [] }));
+    laySide(path.join(XL.cacheDir, readingLag.apiWindowSidecarName(XL.V)), J({ sevenDay: XL.RV, scoped: {}, at: Date.now() - 60e3, sessionId: null, source: 'own-panel', n: 1, ring: [] }));
     const scopedRun = (E, X) => { for (let i = 0; i < E.API_WITNESS_K + 1; i++) quiet(() => E.noteApiDerivedWindow(X.V, { resetsAt: X.RV + 5, kind: 'scoped', scopedName: 'opus' }, null, { producer: 'login' })); };
     scopedRun(XL.eng, XL);
     const xlW = XL.wit() || {};
     const KEPTW = "      const keptWeek = Number(w.sevenDay) > 0 && !agreeing.some((e) => e.kind === 'sevenDay') && !readingLag.eventPreciseWitness(raw);\n";
     const engKeptW = require(MUT.write(ENG, anchored(esrc, KEPTW, '      const keptWeek = false;\n', 'b6a92-si-kept-week'), 'b6a92-si-kept-week'));
     const XLx = held(engKeptW, { ro: roP });
-    fs.writeFileSync(path.join(XLx.cacheDir, readingLag.apiWindowSidecarName(XLx.V)), J({ sevenDay: XLx.RV, scoped: {}, at: Date.now() - 60e3, sessionId: null, source: 'own-panel', n: 1, ring: [] }));
+    laySide(path.join(XLx.cacheDir, readingLag.apiWindowSidecarName(XLx.V)), J({ sevenDay: XLx.RV, scoped: {}, at: Date.now() - 60e3, sessionId: null, source: 'own-panel', n: 1, ring: [] }));
     scopedRun(XLx.eng, XLx);
     const xlxW = XLx.wit() || {};
     ok('B-6a92 r2855 A ROUNDED INSTANT NEVER TAKES THE EXACT LABEL THROUGH A KEPT VALUE: a run of scoped events over a witness whose week a panel read stated keeps that week and its label (own-panel) — never «rate-limit-events»; the run\'s own scoped window is written',
@@ -856,8 +861,8 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
           // «started again», its caps unstated) or AFTER it (the file cannot be read at the move)
           if (unread === 'before' && k === H) { fs.writeFileSync(path.join(cacheDir, k + '.json'), '{"fetchedAt": 1, "fiveHour": {'); continue; }
           if (unread === 'after' && k === H) { fs.writeFileSync(path.join(cacheDir, k + '.json'), J({ fetchedAt: Date.now() - 60e3, source: 'cli-usage', fiveHour: { utilization: 0.2, resetsAt: nS + 3600 }, sevenDay: { utilization: 0.3, resetsAt: nS + 3 * 86400 } })); continue; }
-          fs.writeFileSync(path.join(cacheDir, readingLag.windowSidecarName(k)), stampOf(INST, 60e3, false));
-          fs.writeFileSync(path.join(cacheDir, readingLag.apiWindowSidecarName(k)), witOf(INST, 60e3));
+          laySide(path.join(cacheDir, readingLag.windowSidecarName(k)), stampOf(INST, 60e3, false));
+          laySide(path.join(cacheDir, readingLag.apiWindowSidecarName(k)), witOf(INST, 60e3));
           fs.writeFileSync(path.join(cacheDir, k + '.json'), J({ fetchedAt: Date.now() - 60e3, source: 'cli-usage', fiveHour: { utilization: 0.2, resetsAt: nS + 3600 }, sevenDay: { utilization: 0.3, resetsAt: INST } }));
         }
         fs.writeFileSync(path.join(cacheDir, M + '.json'), J({ fetchedAt: Date.now() - 60e3, source: 'cli-usage', fiveHour: { utilization: 0.1, resetsAt: nS + 3600 }, sevenDay: { utilization: 0.6, resetsAt: nS + 2 * 86400 } }));
@@ -915,7 +920,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
         const cacheDir = path.join(dataDir, 'usage-cache'); fs.mkdirSync(cacheDir, { recursive: true });
         const nS = Math.floor(Date.now() / 1000), INST = nS + 3 * 86400 + 5 * 3600 + 41;
         if (unread) fs.writeFileSync(path.join(cacheDir, H + '.json'), '{"fetchedAt": 1, "fiveHour": {');   // r3630: Hale's usage file cannot be read (torn bytes), no shared instant
-        else for (const k of [H, Z]) { fs.writeFileSync(path.join(cacheDir, readingLag.windowSidecarName(k)), stampOf(INST, 60e3, false)); fs.writeFileSync(path.join(cacheDir, readingLag.apiWindowSidecarName(k)), witOf(INST, 60e3)); }
+        else for (const k of [H, Z]) { laySide(path.join(cacheDir, readingLag.windowSidecarName(k)), stampOf(INST, 60e3, false)); laySide(path.join(cacheDir, readingLag.apiWindowSidecarName(k)), witOf(INST, 60e3)); }
         const eng = engMod.create({ app: { get() { }, post() { }, put() { }, patch() { }, delete() { }, use() { }, locals: {} }, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: new Map(), wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { },
           serverNotice() { }, serverSetting: () => undefined, getAccounts: () => am, getHosts: () => null, getUsageHistory: () => null, recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter }, getAutoResume: () => null, getQuotaProbe: () => null });
         await quietA(() => eng.repairIdentityAnchors('boot'));
@@ -942,8 +947,8 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
         const dd = endScratchAtExit(fs.mkdtempSync(path.join(TMP_ROOTS[0], FIXTURE_CWD_PREFIX + 'rtruth-si-rep-')));
         const cache = path.join(dd, 'usage-cache'), anchors = path.join(dd, 'usage-anchors'); fs.mkdirSync(cache, { recursive: true }); fs.mkdirSync(anchors, { recursive: true });
         const nowMs = Date.now(), WO = Math.floor(nowMs / 1000) + 4 * 86400 + 7 * 3600 + 17;   // Orin's instant, to the second
-        fs.writeFileSync(path.join(cache, readingLag.windowSidecarName('acct-orin')), J({ sevenDay: WO, fiveHour: null, scoped: {}, at: nowMs - 3600e3, source: 'api', verifiedAt: nowMs - 3600e3, verifiedBy: 'rate-limit-events', producer: 'login' }));   // event-precise (a ring's): r2688 compares only these
-        if (velaStamp) fs.writeFileSync(path.join(cache, readingLag.windowSidecarName('acct-vela')), J(velaStamp(WO, nowMs)));
+        laySide(path.join(cache, readingLag.windowSidecarName('acct-orin')), J({ sevenDay: WO, fiveHour: null, scoped: {}, at: nowMs - 3600e3, source: 'api', verifiedAt: nowMs - 3600e3, verifiedBy: 'rate-limit-events', producer: 'login' }));   // event-precise (a ring's): r2688 compares only these
+        if (velaStamp) laySide(path.join(cache, readingLag.windowSidecarName('acct-vela')), J(velaStamp(WO, nowMs)));
         // Vela's WRITTEN readings were Orin's (filed while it had no window to contradict): five rate-limit moves on Orin's instant
         const rows = Array.from({ length: 5 }, (_, i) => ({ ts: nowMs - (20 - i * 3) * 3600e3, fetchedAt: nowMs - (20 - i * 3) * 3600e3, source: 'rate-limit-event', accountId: 'acct-vela', identityKey: 'id-vela', buckets: { sevenDay: { u: 0.3 + i * 0.05, resetsAt: WO } } }));
         fs.writeFileSync(path.join(anchors, 'anchors-id-vela.ndjson'), rows.map((r) => J(r)).join('\n') + '\n');
@@ -1039,7 +1044,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
   // ring at a move — a FRESH engine over that folder: both are free at the start, no press; the start says it once a row
   const started = async (engMod) => {
     const W0 = held(realEng, { rv: HOUR, ro: HOUR, logins: { V: VELA, O: ORIN } });
-    const put = (id, foreign) => { const f = path.join(W0.cacheDir, readingLag.apiWindowSidecarName(id)), w = JSON.parse(fs.readFileSync(f, 'utf8')); fs.writeFileSync(f, J({ ...w, foreign })); };
+    const put = (id, foreign) => { const f = path.join(W0.cacheDir, readingLag.apiWindowSidecarName(id)), w = JSON.parse(fs.readFileSync(f, 'utf8')); laySide(f, J({ ...w, foreign })); };
     put(W0.V, { names: [W0.O], phase: HOUR, at: Date.now() - 3600e3, n: 0, by: 'same-instant' });
     put(W0.O, { names: [W0.V], phase: HOUR, at: Date.now() - 3600e3, n: 6 });
     const W = held(engMod, { again: W0 });
@@ -1249,7 +1254,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
     const mNoRel = esrc.includes(REL) ? require(MUT.write(ENG, esrc.split(REL).join('  if (true) {'), 'a423-release-refused')) : null;
     const W0 = held(realEng, { rv: HOUR, ro: HOUR, logins: { V: VELA, O: ORIN } });
     const f0 = path.join(W0.cacheDir, readingLag.apiWindowSidecarName(W0.V)), w0 = JSON.parse(fs.readFileSync(f0, 'utf8'));
-    fs.writeFileSync(f0, J({ ...w0, foreign: { names: [W0.O], phase: HOUR, at: Date.now() - 3600e3, n: 0, by: 'same-instant' } }));
+    laySide(f0, J({ ...w0, foreign: { names: [W0.O], phase: HOUR, at: Date.now() - 3600e3, n: 0, by: 'same-instant' } }));
     const W = mNoRel ? held(mNoRel, { again: W0 }) : null;
     const said = [];   // the release's failure is a warning: both streams are read here (hush keeps the log only)
     if (W) { const o = console.log, w = console.warn; console.log = (...x) => said.push(x.join(' ')); console.warn = (...x) => said.push(x.join(' ')); try { await W.eng.repairIdentityAnchors('boot'); } finally { console.log = o; console.warn = w; } }
@@ -1338,8 +1343,8 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
       const W = (await mkB(engMod));
       const cx = { backend: 'codex', mode: 'chat', host: null, _webuiId: 'b-cx', claudeSessionId: null, _accountId: null, pty: { write() { } }, name: 'cx' };
       W.sessions.set('b-cx', cx);
-      fs.writeFileSync(path.join(W.cacheDir, '__global_codex__.json'), J({ fetchedAt: Date.now() - 3600e3, source: 'codex', sevenDay: { utilization: 0.1, resetsAt: HB } }));
-      fs.writeFileSync(path.join(W.cacheDir, readingLag.windowSidecarName('__global_codex__')), J({ at: Date.now(), source: 'on-demand', sevenDay: HB }));
+      layReading(path.join(W.cacheDir, '__global_codex__.json'), J({ fetchedAt: Date.now() - 3600e3, source: 'codex', sevenDay: { utilization: 0.1, resetsAt: HB } }));
+      laySide(path.join(W.cacheDir, readingLag.windowSidecarName('__global_codex__')), J({ at: Date.now(), source: 'on-demand', sevenDay: HB }));
       await quietA(() => W.eng.repairIdentityAnchors('hourly'));   // the established-window memo dropped: the guard reads the folder as it is now
       const arch = path.join(W.root, 'data', 'archive', 'readings-window-mismatch.ndjson');
       const archN = () => { try { return fs.readFileSync(landedFile(arch), 'utf8').split('\n').filter((l) => /codex:/.test(l)).length; } catch { return 0; } };
@@ -1365,7 +1370,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
       const old = (Date.now() - 3600e3) / 1000;
       for (const [k, r] of [['sub-vela', HB], ['sub-orin', NB]]) {
         const f = path.join(cdir, k + '.json'); fs.writeFileSync(f, J({ fetchedAt: Date.now() - 3600e3, source: 'cli-usage', sevenDay: { utilization: 0.2, resetsAt: r } })); fs.utimesSync(f, old, old);
-        fs.writeFileSync(path.join(cdir, readingLag.windowSidecarName(k)), J({ at: Date.now(), source: 'on-demand', sevenDay: r }));
+        laySide(path.join(cdir, readingLag.windowSidecarName(k)), J({ at: Date.now(), source: 'on-demand', sevenDay: r }));
       }
       const tp = path.join(dir, 'vibespace-usage'); fs.writeFileSync(tp, toolText);
       const shortEnv = {}; for (const k of ['PATH', 'HOME', 'TMPDIR', 'TZ', 'LANG']) if (process.env[k] != null) shortEnv[k] = process.env[k];   // r5575 (4): never the runner's link variable, never the person's own statusline command
@@ -1387,7 +1392,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
       const cx = { backend: 'codex', mode: 'chat', host: null, _webuiId: 'b-cxa', claudeSessionId: null, _accountId: cxId, pty: { write() { } }, name: 'cxa' };
       W.sessions.set('b-cxa', cx);
       fs.writeFileSync(path.join(W.cacheDir, cxId + '.json'), J({ fetchedAt: Date.now() - 3600e3, source: 'codex', sevenDay: { utilization: 0.1, resetsAt: HB } }));
-      fs.writeFileSync(path.join(W.cacheDir, readingLag.windowSidecarName(cxId)), J({ at: Date.now(), source: 'on-demand', sevenDay: HB }));
+      laySide(path.join(W.cacheDir, readingLag.windowSidecarName(cxId)), J({ at: Date.now(), source: 'on-demand', sevenDay: HB }));
       await quietA(() => W.eng.repairIdentityAnchors('hourly'));
       const arch = path.join(W.root, 'data', 'archive', 'readings-window-mismatch.ndjson');
       const rows = [];
@@ -1420,8 +1425,8 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
     const ONE_H = "windows: establishedWindowsOf(hk), groupOf: windowGroupOf", mAllH = esrcB.split(ONE_H).length === 2 ? require(MUT.write(ENG, esrcB.split(ONE_H).join("windows: establishedWindows(), groupOf: windowGroupOf"), 'b423-all-harness-table')) : null;   // stale-pins: kept (the red puts the release table back)
     const oneH = async (engMod) => {
       const W = (await mkB(engMod)), XB = NB + 5 * 3600;
-      fs.writeFileSync(path.join(W.cacheDir, '__global_codex__.json'), J({ fetchedAt: Date.now() - 3600e3, source: 'codex', sevenDay: { utilization: 0.1, resetsAt: XB } }));
-      fs.writeFileSync(path.join(W.cacheDir, readingLag.windowSidecarName('__global_codex__')), J({ at: Date.now(), source: 'on-demand', sevenDay: XB }));
+      layReading(path.join(W.cacheDir, '__global_codex__.json'), J({ fetchedAt: Date.now() - 3600e3, source: 'codex', sevenDay: { utilization: 0.1, resetsAt: XB } }));
+      laySide(path.join(W.cacheDir, readingLag.windowSidecarName('__global_codex__')), J({ at: Date.now(), source: 'on-demand', sevenDay: XB }));
       await quietA(() => W.eng.repairIdentityAnchors('hourly'));
       quiet(() => W.eng.recordRateLimitEvent(convB(W, 'b-oneh'), { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.37, resetsAt: XB } }));
       await sleep(3);
@@ -1506,7 +1511,7 @@ if (READING_TRUTH_FIVE_HOUR) {
     const file = (id) => path.join(dir, id + '.json');
     const base = (has5, r5, u5, r7) => ({ fetchedAt: nowMs - 600e3, source: 'passive', ...(has5 ? { fiveHour: { utilization: u5, resetsAt: r5 } } : { fiveHourAbsent: nowMs - 6 * 3600e3 }), sevenDay: { utilization: 0.3, resetsAt: r7 } });
     fs.writeFileSync(file(X), J(base(fromHas, RX5, 0.9, RX7))); fs.writeFileSync(file(Pm), J(base(toHas, RP5, 0.4, RP7)));
-    for (const [id, r7] of [[X, RX7], [Pm, RP7]]) fs.writeFileSync(path.join(dir, readingLag.windowSidecarName(id)), J({ at: nowMs, source: 'on-demand', sevenDay: r7 }));
+    for (const [id, r7] of [[X, RX7], [Pm, RP7]]) laySide(path.join(dir, readingLag.windowSidecarName(id)), J({ at: nowMs, source: 'on-demand', sevenDay: r7 }));
     const old = new Date(nowMs - 3600e3); for (const id of [X, Pm]) fs.utimesSync(file(id), old, old);   // past the tool's own throttle
     const link = path.join(dir, 'link-sess-sl');
     const render = (rl) => { try { execFileSync(process.execPath, [tool], { input: J({ session_id: 'sess-sl', rate_limits: rl }), encoding: 'utf8', env: slEnv(dir, link) }); } catch { } };
@@ -1575,7 +1580,7 @@ if (READING_TRUTH_FIVE_HOUR) {
     const file = (id) => path.join(dir, id + '.json');
     for (const m of Object.values(M)) {
       fs.writeFileSync(file(m.id), J({ fetchedAt: nowMs - 600e3, source: 'passive', ...(m.r5 ? { fiveHour: { utilization: 0.1, resetsAt: m.r5 } } : { fiveHourAbsent: nowMs - 6 * 3600e3 }), sevenDay: { utilization: 0.3, resetsAt: m.r7 } }));
-      fs.writeFileSync(path.join(dir, readingLag.windowSidecarName(m.id)), J({ at: nowMs, source: 'on-demand', sevenDay: m.r7 }));
+      laySide(path.join(dir, readingLag.windowSidecarName(m.id)), J({ at: nowMs, source: 'on-demand', sevenDay: m.r7 }));
     }
     const link = path.join(dir, 'link-sess-sls');
     const render = (rl) => { const old = new Date(Date.now() - 3600e3); for (const m of Object.values(M)) fs.utimesSync(file(m.id), old, old); try { execFileSync(process.execPath, [tool], { input: J({ session_id: 'sess-sls', rate_limits: rl }), encoding: 'utf8', env: slEnv(dir, link) }); } catch { } };

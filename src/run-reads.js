@@ -323,15 +323,16 @@ function readAhead(want, waitMs, fsp, land) {
   });
 }
 /** A LANE of rounds that read ahead (rounds that ask about the same files share one). `ahead(fn)` answers { ran: true, value: fn's
- *  answer } or { ran: false }; what `fn` throws is thrown. `roundWord` is the code's own word for the round in the journal — never a person's word. */
+ *  answer } or { ran: false }; what `fn` throws is thrown. `roundWord` is the code's own word for the round in the journal — never a person's word.
+ *  `texts` = the round names its files itself: exactly those texts are read ahead, nothing the lane or the process asked before (U1b). */
 function lane(roundWord, { waitMs = ROUND_WAIT_MS, log = (m) => console.warn(m), fsp = fs.promises } = {}) {
   const mine = new Map();   // «kind\0path» → when a round of this lane last asked it
   const rounds = [];        // when its last three rounds ran
   let missed = 0;
-  async function ahead(fn) {
+  async function ahead(fn, { texts = null } = {}) {
     const kept = Date.now() - KEEP_MS, old = Math.min(kept, rounds.length < 3 ? -Infinity : rounds[0]);
     for (const [k, at] of mine) if (at < old) mine.delete(k);
-    const want = rounds.length ? [...mine.keys()] : [...asked].filter(([, at]) => at >= kept).map(([k]) => k);
+    const want = texts ? texts.map((p) => 'text\0' + path.resolve(p)) : rounds.length ? [...mine.keys()] : [...asked].filter(([, at]) => at >= kept).map(([k]) => k);
     const r = await readAhead(want, waitMs, fsp, (got) => {
       if (missed) { log(`[read-ahead] ${roundWord}: its files answer again (rounds left out: ${missed})`); missed = 0; }
       const m = scope();

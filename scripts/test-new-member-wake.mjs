@@ -80,6 +80,11 @@ const IS_CONTINUE = (t) => typeof t === 'string' && !!CONTINUE_PROMPT && typeof 
 const engMod = require(path.join(REPO, 'src/server/usage-pool-engine.js'));
 const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
 const readingLag = require(path.join(REPO, 'src/reading-lag.js'));
+/** B-54e3 U1b: an account's window file laid (or taken away) by this suite's own hand is SAID to the cache module, as its one writer says
+ *  it — the product keeps the text it last read or wrote; nobody else writes these files */
+const USAGE_WRITE = require(path.join(REPO, 'src/usage-cache-write.js'));
+const sideSaid = (f) => { try { USAGE_WRITE.readSidecar(f, { fresh: true }); } catch { } };
+const laySide = (f, text) => { fs.writeFileSync(f, text); sideSaid(f); };
 const { capsOf } = require(path.join(REPO, 'src/backend-caps.js')); // §8c′: hotness is a CAPABILITY verdict, not the user's checkbox
 
 const cleanup = [];
@@ -473,7 +478,7 @@ console.log('\n§2 "no reading" is a refusal to act, never a verdict of 0%');
   {
     const w = await base();
     const foreignWeekly = w.R7 + 3 * 86400;  // a different weekly PHASE
-    const sidecar = (id, weekly) => fs.writeFileSync(path.join(w.cacheDir, readingLag.windowSidecarName(id)), JSON.stringify({ sevenDay: weekly, fiveHour: w.R5, scoped: {}, at: Date.now(), source: 'on-demand' }));
+    const sidecar = (id, weekly) => laySide(path.join(w.cacheDir, readingLag.windowSidecarName(id)), JSON.stringify({ sevenDay: weekly, fiveHour: w.R5, scoped: {}, at: Date.now(), source: 'on-demand' }));
     sidecar(w.NEW, w.R7);                    // the newcomer's OWN established window
     sidecar(w.PANDY, foreignWeekly);         // and somebody else's
     w.writeCache(w.NEW, { ...w.healthy(), sevenDay: { utilization: 0.1, resetsAt: foreignWeekly } });
@@ -487,7 +492,7 @@ console.log('\n§2 "no reading" is a refusal to act, never a verdict of 0%');
     // …and the incident's own case still acts: a brand-new member has no
     // established window of its own, so there is nothing to contradict.
     const w2 = await base();
-    fs.writeFileSync(path.join(w2.cacheDir, readingLag.windowSidecarName(w2.PANDY)), JSON.stringify({ sevenDay: w2.R7, fiveHour: w2.R5, scoped: {}, at: Date.now() }));
+    laySide(path.join(w2.cacheDir, readingLag.windowSidecarName(w2.PANDY)), JSON.stringify({ sevenDay: w2.R7, fiveHour: w2.R5, scoped: {}, at: Date.now() }));
     w2.writeCache(w2.NEW, w2.healthy());
     const r2 = w2.eng.onMemberReadingFresh(w2.NEW, 'manual refresh');
     ok('…but a member with NO established window of its own has nothing to contradict — that is the incident\'s own case and it must still act',

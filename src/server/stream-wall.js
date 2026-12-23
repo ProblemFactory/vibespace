@@ -107,7 +107,7 @@ function roomNotice(room) {
     text: `${room.name}: weekly limit ${room.usedPct} % used — switch this conversation's model to continue` };
 }
 
-function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../usage-cache-write.js'), door = null, wrapperMetaOf = null, wrapperMetaPrime = null, wrapperMetaRenew = null, now = Date.now, log = (l) => console.log(l) } = {}) {
+function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../usage-cache-write.js'), shownOf = null, door = null, wrapperMetaOf = null, wrapperMetaPrime = null, wrapperMetaRenew = null, now = Date.now, log = (l) => console.log(l) } = {}) {
   const lastWall = new WeakMap();   // session → the wall it last wrote (the notice and its prompt_end are ONE wall)
   const restarted = new WeakSet();  // r6160 (2): sessions whose wrapper said it starts its process again (config) since their last turn began
   const lastModel = new WeakMap();  // session → the model the stream last named (agy's `usage` record)
@@ -116,6 +116,9 @@ function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../us
   const said = new Set();
   const once = (k, line) => { if (!said.has(k)) { said.add(k); log(line); } };
   const quotaOf = (be) => { try { return harnessOf(be)?.quota || null; } catch { return null; } };
+  // B-54e3 U1b: what the account's reading says for a WORD or for «read since this wall» — from the folder's kept reply (the engine's
+  // shownUsageCache: the hub writes these readings itself, and its writes are in it at once); the base a wall is written over asks the file
+  const shown = (key) => (typeof shownOf === 'function' ? shownOf(key) : usageWrite.readCacheObject(cacheDir, key));
 
   /** THE ONE-SHOT: one on-demand read of account `key` for this wall (the door's own gates apply). */
   function readOnce(key, sig, say) {
@@ -128,13 +131,13 @@ function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../us
     // the ledger above is the hub's memory; a restart forgets it, and the wall replayed at attach (still live) would read the
     // account AGAIN. The rule on disk (lane usage-predict): a wall measured at or before the account's last read — its
     // recorded reading or the door's last run (src/door-reads.js) — was answered already
-    if (doorReads.lastReadAt(cacheDir, key, usageWrite) >= sig.measuredAt) return null;
+    if (doorReads.lastReadAt(cacheDir, key, { readCacheObject: (_dir, k) => shown(k) }) >= sig.measuredAt) return null;
     fired.push({ key, limitId: sig.limitId, resetsAt: sig.resetsAt });
     if (fired.length > 512) fired.shift();
     return Promise.resolve().then(() => door.read(key, { wall: true })).then((r) => {
       if (r && r.ok) {
         log(`[stream-wall] ${journalWordOf(key)}: the wall's re-check read ${r.limits} limit(s) — measured numbers replace the stream's 100 %`);
-        const room = say ? roomOf((usageWrite.readCacheObject(cacheDir, key) || {}).limits, sig.limitId, now()) : null;
+        const room = say ? roomOf((shown(key) || {}).limits, sig.limitId, now()) : null;
         if (room) { try { say(roomNotice(room)); } catch { } }
       } else if (r && r.code === 'turn-started') {
         disarmed.set(key, 'the judge saw a turn');

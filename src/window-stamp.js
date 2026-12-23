@@ -25,11 +25,13 @@ const PRODUCER = /^(login|oat:(\d+|\?)|repair:(login|oat:(\d+|\?)|legacy|unknown
 /** a producer the ONE writer accepts: login · oat:<gen> · repair:<source> · null (unknown) */
 function isWindowProducer(p) { return p === null || (typeof p === 'string' && PRODUCER.test(p)); }
 
-/** THE ONE READER: the account's `.window-` stamp, or null (absent, unreadable, not an object) */
-function readWindowStamp(cacheDir, key) {
+/** THE ONE READER: the account's `.window-` stamp, or null (absent, unreadable, not an object). B-54e3 U1b: from memory once this
+ *  process has read or written it (the cache module's readSidecar: nobody else writes it); `fresh` = the file as it stands on disk NOW,
+ *  for a judgement OF the file (the identity repair, a migration, the writer's carry below) */
+function readWindowStamp(cacheDir, key, { fresh = false } = {}) {
   // through the cache module's reader (lane lg-store-writes, B-0248 U6.3), required here as the writer below is (no cycle at load)
   // MG1 (r2929): inside a migration's run a stamp there and unread (or torn) throws — not run; every other reader keeps «null»
-  try { const j = require('./usage-cache-write.js').readCacheJson(path.join(cacheDir, windowSidecarName(key))); return j && typeof j === 'object' && !Array.isArray(j) ? j : null; } catch (e) { require('./migration-reads.js').absentOr(e, windowSidecarName(key)); return null; }
+  try { const j = require('./usage-cache-write.js').readSidecar(path.join(cacheDir, windowSidecarName(key)), { fresh }); return j && typeof j === 'object' && !Array.isArray(j) ? j : null; } catch (e) { require('./migration-reads.js').absentOr(e, windowSidecarName(key)); return null; }
 }
 
 /** THE ONE WRITER. `producer` is mandatory (see above; undefined or malformed ⇒ throws). The stamp's own `producer` /
@@ -39,7 +41,7 @@ function writeWindowStamp(cacheDir, key, stamp, producer) {
   if (!isWindowProducer(producer)) throw new Error('not a .window- producer: ' + String(JSON.stringify(producer)).slice(0, 60));
   if (!key || !stamp || typeof stamp !== 'object' || Array.isArray(stamp)) throw new Error('a .window- stamp is an object on a key');
   const { producer: _p, login: _l, ...rest } = stamp;
-  const carried = producer === 'login' ? null : identityCarry(readWindowStamp(cacheDir, key));
+  const carried = producer === 'login' ? null : identityCarry(readWindowStamp(cacheDir, key, { fresh: true }));
   const written = { ...rest, producer, ...(carried ? { login: carried } : {}) };
   const ok = require('./usage-cache-write.js').writeSidecar(cacheDir, windowSidecarName(key), written);
   if (ok) for (const fn of _hearers) { try { fn(cacheDir, key, written); } catch { } }

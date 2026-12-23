@@ -467,7 +467,7 @@ console.log('⑪ THE WALL\'S RESTART RE-READ (the research\'s finding), closed b
   const r2 = mkWall().onRecord(wsess(), NOTICE, { modelOf: () => 'gemini-4-argon-high' });
   await (r2 && r2.oneShot);
   ok('…the hub restarts (a new road: its ledger forgotten) and the wall is replayed 2 min later ⇒ NO second read', runsOf(E5) === w0 + 1 && (!r2 || r2.oneShot === null), JSON.stringify(r2 && { oneShot: r2.oneShot }));
-  const SWm = mutant('src/server/stream-wall.js', '    if (doorReads.lastReadAt(cacheDir, key, usageWrite) >= sig.measuredAt) return null;\n', '');
+  const SWm = mutant('src/server/stream-wall.js', '    if (doorReads.lastReadAt(cacheDir, key, { readCacheObject: (_dir, k) => shown(k) }) >= sig.measuredAt) return null;\n', '');
   clock.t = wallAt + 3 * 60e3;
   door = mkDoor();   // a fresh door (its minute's pace is the hub's memory too)
   const r3 = mkWall(SWm).onRecord(wsess(), NOTICE, { modelOf: () => 'gemini-4-argon-high' });

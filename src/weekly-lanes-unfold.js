@@ -132,7 +132,7 @@ function weeklyOnly(ev) {
  *  the plan week, else its first scoped window (the two share a reset on
  *  every account measured). null = no established window. */
 function establishedWeekly(cacheDir, key) {
-  const sc = require('./window-stamp.js').readWindowStamp(cacheDir, key); // the sidecar's ONE reader (lane oat-identity-fix-r3)
+  const sc = require('./window-stamp.js').readWindowStamp(cacheDir, key, { fresh: true }); // the sidecar's ONE reader (lane oat-identity-fix-r3); a migration judges the file on disk
   if (!sc) return null;
   if (Number(sc.sevenDay) > 0) return Number(sc.sevenDay);
   const first = Object.values(sc.scoped && typeof sc.scoped === 'object' ? sc.scoped : {}).map(Number).find((n) => n > 0);

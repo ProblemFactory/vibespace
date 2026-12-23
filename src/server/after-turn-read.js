@@ -38,7 +38,7 @@ const { journalWordOf } = require('../account-pool-auto.js');   // r12999 (B-ae8
 const FLOOR_MS = 5 * 60 * 1000;   // the owner's 2026-12-01 ruling: at most one after-turn read in five minutes an account
 const OWED_MARGIN_MS = 1000;   // 主开发 r7628 (2): the owed read's timer is armed this far PAST the floor's end — a runtime timer may fire a few ms early; two automatic reads of one account are never closer than the floorling: at most ONE read in five minutes an account
 
-function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usageWrite = require('../usage-cache-write.js'), now = Date.now, bootAt = null, conversationsOf = null,
+function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usageWrite = require('../usage-cache-write.js'), shownOf = null, now = Date.now, bootAt = null, conversationsOf = null,
   setTimer = (fn, ms) => { const t = setTimeout(fn, ms); if (t && typeof t.unref === 'function') t.unref(); return t; }, clearTimer = (t) => clearTimeout(t),
   log = (l) => console.log(l), floorMs = FLOOR_MS,
   movingOf = (k) => { try { const J = require('./conversation-move.js').shared(); return J ? J.runningWith(k) : false; } catch { return false; } } } = {}) {   // B-4373 slice 1a (主开发 r10992 Q3, r11128 M4: only while a move of the account RUNS)
@@ -67,11 +67,12 @@ function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usage
    *  cache's own time, read ONCE an account in this life — so the first turn's end after an update never reads inside a read made
    *  minutes before it; the first run of the door then writes the record, and the record rules. */
   const cold = new Map();   // account → its usage cache's fetchedAt, read once while it has no door record
+  const shown = (key) => (typeof shownOf === 'function' ? shownOf(key) : usageWrite.readCacheObject(cacheDir, key));   // B-54e3 U1b: from the folder's kept reply (the hub writes these readings itself) — never the disk at a turn's end
   const lastRunOf = (key) => {
     if (typeof doorReads.unreadOf === 'function' && doorReads.unreadOf(cacheDir, key, { nowMs: now() })) return null;
     const d = doorReads.readDoorReads(cacheDir, key, { nowMs: now() });
     if (d) return Number(d.lastAt) || 0;
-    if (!cold.has(key)) { let at = 0; try { at = Number((usageWrite.readCacheObject(cacheDir, key) || {}).fetchedAt) || 0; } catch { at = 0; } cold.set(key, at); }
+    if (!cold.has(key)) { let at = 0; try { at = Number((shown(key) || {}).fetchedAt) || 0; } catch { at = 0; } cold.set(key, at); }
     return cold.get(key);
   };
   /** THE FLOOR's END for the account: five minutes after its last run of the door (any caller, its own record) and, in this life, on the

@@ -621,7 +621,7 @@ ok(gateOf(/get_usage/.test(adapter)) && !VENDOR.test(adapter), 'claude-code adap
     'src/server/account-usage-routes.js': { n: 1, gates: [/usageDoor\.read\(req\.params\.id, \{ person: !isAgentBearer\(req\) \}\)/] },
     'src/server/stream-wall.js': { n: 1, gates: [/door\.read\(key, \{ wall: true \}\)/, /od\.onWallSignal === true/, /Math\.abs\(t - sig\.measuredAt\) <= LIVE_MS/,
       /fired\.some\(\(f\) => f\.key === key && f\.limitId === sig\.limitId && Math\.abs\(f\.resetsAt - sig\.resetsAt\) <= SAME_RESET_S\)/, /disarmed\.set\(key,/, /if \(disarmed\.has\(key\)\)/,
-      /if \(doorReads\.lastReadAt\(cacheDir, key, usageWrite\) >= sig\.measuredAt\) return null;/] },
+      /if \(doorReads\.lastReadAt\(cacheDir, key, \{ readCacheObject: \(_dir, k\) => shown\(k\) \}\) >= sig\.measuredAt\) return null;/] },
     'src/server/after-turn-read.js': { n: 1, gates: [/door\.read\(key, \{ afterTurn: true \}\)/, /return od && od\.afterTurn === true \? String\(session\._accountId\) : null;/,
       // the owner's ruling of 2026-12-01 (主开发 r7310 / r7315 / r7628 / r7659): the floor of five minutes, from the door's own record of its last run (any caller) and the
       // steady clock (at the owed read's fire too, r7659 (1)); the turn's account kept at its start; a read since the turn ended leaves nothing owed; ONE owed read an account,

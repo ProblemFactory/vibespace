@@ -197,7 +197,7 @@ function getOAuthToken(callback) {
   return token;
 }
 
-function setupUsage({ app, accounts, hosts, spendGuard = null, claimPressTest = null, markTryRowFor = null, markTryWithdrawn = null, heldFiveHourFor = null, usageHistory, activeSessions, serverSetting, ensureDir, USAGE_CACHE_FILE, USAGE_CACHE_DIR, CODEX_SESSIONS_DIR, META_DIR, AVAILABLE_MODELS, BUFFERS_DIR, apiDerivedWindow, establishedWindows, repairIdentityAnchors, probeUsageForAccountKey, onMemberReadingFresh, CLAUDE_CMD, cliCmds = null }) {
+function setupUsage({ app, accounts, hosts, spendGuard = null, claimPressTest = null, markTryRowFor = null, markTryWithdrawn = null, heldFiveHourFor = null, shownUsageCache = null, usageHistory, activeSessions, serverSetting, ensureDir, USAGE_CACHE_FILE, USAGE_CACHE_DIR, CODEX_SESSIONS_DIR, META_DIR, AVAILABLE_MODELS, BUFFERS_DIR, apiDerivedWindow, establishedWindows, repairIdentityAnchors, probeUsageForAccountKey, onMemberReadingFresh, CLAUDE_CMD, cliCmds = null }) {
 const https = require('https');
 function readUsageCache() {
   try {
@@ -377,6 +377,8 @@ const resetClaims = require('./usage-reset-claim.js').at(path.dirname(USAGE_CACH
 // files' boot read and the codex seed read its kept reply (no file call of their own); the ingestion runs when a refresh brings
 // its reply (ONE CLOCK: the reader's 30-s refresh, a request's, the anchor sweep's); a held folder keeps the last reply, its age said
 const usageFolder = require('./usage-cache-folder.js').forDir(USAGE_CACHE_DIR, { log: (m) => console.log(m) });
+// B-54e3 U1b: an account's reading for an ANSWER (never a base to write over): the engine's shownUsageCache — this folder's kept reply
+const shownOf = typeof shownUsageCache === 'function' ? shownUsageCache : (key) => usageWrite.readCacheObject(USAGE_CACHE_DIR, key);
 resetClaims.onChange(() => { try { accounts._notify?.(); } catch { } });   // every device redraws at once (the accounts frame re-reads usage)
 
 // ── §ban-safety: background /api/oauth/usage polling is OPT-IN, default OFF ───
@@ -1730,7 +1732,7 @@ function summarizeCodexRateLimits() {
   for (const [key, snap] of Object.entries(byAccount)) {
     if (!/^(cxs-[\w-]+|__global_codex__)$/.test(key)) continue;
     if ((seededAt[key] || 0) >= (Number(snap.fetchedAt) || 0)) continue;
-    const cur = usageWrite.readCacheObject(USAGE_CACHE_DIR, key);
+    const cur = shownOf(key);   // B-54e3 U1b: the folder's kept reply (asked anew just before this answer) — only «is mine newer»; the write reads its own base
     if (cur && (Number(cur.fetchedAt) || 0) >= (Number(snap.fetchedAt) || 0)) continue;
     usageWrite.writeCacheObject({
       cacheDir: USAGE_CACHE_DIR, key, obj: snap, set: setOf[key] || null,
@@ -1776,7 +1778,7 @@ app.post('/api/accounts/:id/reset-claim', (req, res) => {
   // GATED ON THE HARNESS ROW (r2, MUST 6): a claim is for the lanes that go through the pool's ONE reading door — Claude's
   // typed limits (src/backend-caps.js oauthUsage). Another harness's readings (Codex, Antigravity) are refused BY NAME.
   if (!isGlobal && !oauthUsageAccount(acct)) return res.status(409).json({ error: `a reset claim is for Claude accounts' limits — ${acct.backend || 'this'} account readings do not take one`, code: 'no_claim_door', backend: acct.backend || null });
-  const raw = isGlobal ? _rateLimitCache : (_accountUsage[key] || usageWrite.readCacheObject(USAGE_CACHE_DIR, key));
+  const raw = isGlobal ? _rateLimitCache : (_accountUsage[key] || shownOf(key));   // B-54e3 U1b: the same reply _accountUsage was filled from
   const lanes = req.body && req.body.lanes === 'all' ? 'all' : (Array.isArray(req.body && req.body.lanes) ? req.body.lanes.slice(0, 16).map(String) : []);
   const r = resetClaims.claim(key, lanes, raw);
   if (!r.ok && r.code === 'reset_claims_unread') return res.status(503).json({ error: r.error, code: r.code });   // r3003 (b): the claims could not be read — refused by name
@@ -1871,7 +1873,7 @@ function onDemandReadings() {
   try {
     for (const a of (accounts.list().accounts || [])) {
       if (!a || !a.id || !harnesses.get(a.backend || 'claude')?.quota?.onDemand) continue;
-      const c = usageWrite.readCacheObject(USAGE_CACHE_DIR, a.id);
+      const c = shownOf(a.id);   // B-54e3 U1b: the kept reply, asked anew just before this answer
       const reads = doorReads.todayOf(doorReads.readDoorReads(USAGE_CACHE_DIR, a.id), Date.now());   // how often its CLI was asked today, by whom
       const row = doorReads.homeAccountEntry(c, reads);   // law A3: an account read today with no reading yet is still served — its count is shown
       if (row) out[a.id] = row;

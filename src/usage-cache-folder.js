@@ -153,7 +153,15 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
       return reply.texts.get(n);
     },
   };
-  const api = { dir: DIR, via, refresh, fresh, tick, start, stop, state, noteWritten, onReply(fn) { if (typeof fn === 'function') listeners.add(fn); return () => listeners.delete(fn); }, reply: () => reply };
+  /** ONE reading file as the kept reply has it, for what a surface SHOWS (B-54e3 U1b, usage-cache-write.js shownReading) — never the disk:
+   *  { text } · { none: true } the folder answered and the file is not in it · { unread: code } the file could not be read, or the
+   *  folder has not answered yet: never told as «no reading» */
+  function kept(name) {
+    if (!reply) return { unread: failed ? failed.code : 'not-replying' };
+    if (reply.texts.has(name)) return { text: reply.texts.get(name) };
+    return skipped.has(name) ? { unread: skipped.get(name) } : { none: true };
+  }
+  const api = { dir: DIR, via, kept, refresh, fresh, tick, start, stop, state, noteWritten, onReply(fn) { if (typeof fn === 'function') listeners.add(fn); return () => listeners.delete(fn); }, reply: () => reply };
   if (fillSync) {
     // THE BOOT'S ONE SYNCHRONOUS PASS (the boot read this folder synchronously before: the ingestion at setupUsage)
     try {

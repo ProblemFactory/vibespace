@@ -1515,7 +1515,8 @@ function _apiPhaseRun({ dataDir, roster = null, accounts = null, id = 'sidecars-
     if (!apiwin || !(Number(apiwin.sevenDay) > 0) || weeklyNear(apiwin.sevenDay, api) === false) {
       // the live ring of candidates is carried (it is evidence the engine keeps, not a verdict)
       // …and a HOLD (B-6a92: the row's own window unknown, by the other account) is carried: nothing here is the row's own read
-      _writeAtomic(apiwinPath, JSON.stringify({ sevenDay: api, scoped: {}, at: now, sessionId: null, source: 'repair', n: ev.top.n, of: ev.total, ring: Array.isArray(apiwin && apiwin.ring) ? apiwin.ring : [] }));   // 2.369.423 (主开发 r5442's should): no hold is carried — nothing holds a row by a clock any more
+      const witness = JSON.stringify({ sevenDay: api, scoped: {}, at: now, sessionId: null, source: 'repair', n: ev.top.n, of: ev.total, ring: Array.isArray(apiwin && apiwin.ring) ? apiwin.ring : [] });   // 2.369.423 (主开发 r5442's should): no hold is carried — nothing holds a row by a clock any more
+      _writeAtomic(apiwinPath, witness); _usageWrite.noteWritten(apiwinPath, witness);   // B-54e3 U1b: said to who keeps it in memory
       row.apiwin = apiwin ? 'restamped' : 'stamped';
     }
     // ② THE CACHE SNAPSHOT — what the roster row and the pool read
@@ -1593,7 +1594,9 @@ function _apiPhaseRun({ dataDir, roster = null, accounts = null, id = 'sidecars-
   return { cacheDir, archiveDir, report, ids, account };
 }
 /** the account's three files read where the judgement asks them (the release's own readers, through the cache module) */
-const FILES_NOW = Object.freeze({ apiwin: (f) => _readCacheJson(f), cur: (f) => _readCacheJson(f), sc: (cacheDir, key) => windowStamp.readWindowStamp(cacheDir, key) });
+// B-54e3 U1b: the two window files are asked of the DISK here (`fresh`), and what it says is what the hub's readers are handed from
+// then on (the witness of every account judged here, the stamp of one with evidence to judge it by)
+const FILES_NOW = Object.freeze({ apiwin: (f) => { try { return _usageWrite.readSidecar(f, { fresh: true }); } catch (e) { MR.absentOr(e, f); return null; } }, cur: (f) => _readCacheJson(f), sc: (cacheDir, key) => windowStamp.readWindowStamp(cacheDir, key, { fresh: true }) });
 /** one account's archived moves, appended in its own turn — what was moved is archived even when a later write throws (B-574d (F5));
  *  (主开发 r5013 (a)) the append's own failure never replaces the pass's error and report */
 function _archiveMoves(R, archived, threw) {
