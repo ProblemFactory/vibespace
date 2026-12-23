@@ -199,6 +199,7 @@ const bypassAutoAllow = require('../../server/bypass-auto-allow'); // (spelled f
 const { ClaudeCodeAdapter } = require('../../adapters/claude-code.js');
 const { isTurnState, turnStateEffect, noteTurnFlight, noteRequestSent, sendsRequest, noteSubRequestSent, sendsSubRequest, sendEndsAtLocalReply, stopsAtLocalReply, noteRecordKind } = require('../../turn-state.js');
 const { userChannelKind, userChannelRecord, userFilePaths } = require('../../user-channel.js');
+const { servedByThirdParty } = require('../../provider-ids.js');   // PURE (r16017 (a)): whose model a served one is
 const { nextStampIn } = require('../../record-lateness.js'); // PURE: the late-record rule's look-ahead (lane-hot-switch)
 const { parseSetModelEcho } = require('../../model-echo.js'); // the ONE /model echo parser (shared with the status bar + card label)
 const { lockFrame } = require('../../server/stream-wall.js'); // (spelled from src/) lane fable-52-cli-321 F1: the lock's frame, told to every client when the parse moves its target
@@ -1131,7 +1132,8 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             // through the engine's granular consumer, which also retires a
             // standing fallback stamp when something else answers (2026-09-13)
             noteServedModel(session, msg.message.model, msg, 'parse');
-            try { noteModelSeen(session._servedModel); } catch { }
+            // r16017 (a): a third party's model is not learned: the learned list is offered on the plain sign-in, which may not serve it
+            try { if (!servedByThirdParty(session)) noteModelSeen(session._servedModel); } catch { }
             // Latch a target-less lock (locked before any model was known —
             // restored sessions, pre-first-reply locks): first main-thread
             // served model becomes the target, else repin no-ops forever.

@@ -899,10 +899,16 @@ function keepModelsAside(f, buf) {
   }
   return false;
 }
+// r16017 (a): A THIRD PARTY's CONVERSATION TEACHES NO MODEL — its names are not the plain sign-in's. The rule is the hub's (src/provider-ids.js
+// isThirdPartyAccount), spelled again because this script runs alone on a machine too: a provider record's id that is none of the built-in ones
+// (src/model-providers.js PRESETS). test-usage-side-files §2 holds the two equal
+const BUILT_IN_PROVIDERS = ['pv-anthropic-subscription', 'pv-google-subscription', 'pv-anthropic-api', 'pv-openai-chatgpt'];
+const isThirdPartyAccount = (id) => /^pv-[a-z0-9][a-z0-9-]{0,63}$/.test(id) && !BUILT_IN_PROVIDERS.includes(id);
 function learnModel(p) {
   const m = p && p.model;
   const id = m && (m.id || (typeof m === 'string' ? m : null));
   if (!id || typeof id !== 'string' || !/^claude-/.test(id)) return; // only full ids
+  if (isThirdPartyAccount(String(process.env.VIBESPACE_ACCOUNT_KEY || ''))) return;
   const label = (m.display_name || id);
   const f = path.join(CACHE_DIR, '__models__.json');
   // (B-f276, lane lg-providers s1126) the list's read HELD as the hub's (src/server/cli-env.js noteModelSeen): a list that parses

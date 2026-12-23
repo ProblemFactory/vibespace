@@ -25,4 +25,10 @@ function isThirdPartyAccount(id) {
 // firstPartyProviderOf mints `pv-<harness>-subscription` for a roster row (no record) — no ledger row carries it (an
 // account's id is acct-/sub-/cxs-/pool-…); and an account RECORD that names a provider (`providerId`, accountProviderId's
 // second leg) has no writer today. A writer of either must come here first.
-module.exports = { isThirdPartyAccount };
+/** DOES A THIRD PARTY ANSWER THIS CONVERSATION (r16017 (a)): its account is a provider's record, or it is a pool's conversation whose
+ *  process was started on one (`_heldPoolMember`: a provider's key rides the start's environment, so that process stays on it for its
+ *  life). The learned models list asks it: a name only a third party serves is never offered on the plain sign-in. The status line hook
+ *  (data/bin/vibespace-usage) spells isThirdPartyAccount again: a built-in record added is added there (test-usage-side-files §2). */
+const servedByThirdParty = (s) => !!s && (isThirdPartyAccount(s._accountId) || isThirdPartyAccount(s._heldPoolMember));
+
+module.exports = { isThirdPartyAccount, servedByThirdParty };

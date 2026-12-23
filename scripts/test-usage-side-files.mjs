@@ -191,15 +191,52 @@ const idsOf = (f) => { landed(f); return JSON.parse(fs.readFileSync(f, 'utf8')).
   ok(JSON.stringify(idsOf(F2)) === '["claude-b-3"]', 'CONTROL (the tip\'s read, run): an unreadable list is written over with ONE id — the two it held gone', idsOf(F2));
 }
 
+console.log('§1b whose model it is (r16017 (a)): a name only a third-party provider serves is never learned for the plain sign-in');
+{
+  const CSJ_REL = 'src/server/stdout/claude-stream-json.js', CSJ_SRC = fs.readFileSync(path.join(REPO, CSJ_REL), 'utf8');
+  const PV = 'pv-0123456789ab', RULE = 'if (!servedByThirdParty(session)) noteModelSeen(session._servedModel);';
+  // THE ROAD WHOLE: an assistant record on the conversation's stream → the real claude parse → the real writer → the list's file. The
+  // engine is a stand-in but for the one call the parse reads back (the served model's latch)
+  const learnedBy = (Mod, tag) => {
+    const R = mk(tag), F = modelsOf(R), env = envOf(CE, R);
+    const consumer = Mod.create({ activeSessions: new Map(), CLAUDE_STREAM_TYPES: new Set(['assistant']), _seenStreamTypes: new Set(), USAGE_SCANNER_PATH: '', checkClaudeGoalStatus() { },
+      engine: new Proxy({}, { get: (_, k) => (k === 'noteServedModel' ? (s, m) => { s._servedModel = m; } : () => undefined) }),
+      noteModelSeen: (id) => env.noteModelSeen(id), sbSeenFirst: () => false, hosts: null, usageHistory: null, pagesRef: {}, brainRef: null });
+    const served = (id, model, facts) => {
+      const session = { mode: 'chat', backend: 'claude', buffer: '', clients: new Map(), name: 'a made-up conversation', sockName: 'cw-' + tag + '-' + id, ...facts };
+      const pty = { onData(fn) { this.fn = fn; }, onExit() { }, write() { } };
+      consumer.attach(session, tag + '-' + id, pty, { feedLive() { }, broadcastToSession() { }, broadcastActiveSessions() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, updateSessionTodos() { }, applyTaskToolUpdate() { }, emitTaskListTodos() { } });
+      pty.fn(JSON.stringify({ type: 'assistant', uuid: 'u-' + id, message: { id: 'msg_' + id, role: 'assistant', model, content: [{ type: 'text', text: 'made up' }] } }) + '\n');
+      return session._servedModel === model;
+    };
+    const latched = [
+      served('own', 'my-gateway-large', {}),                                              // the plain sign-in (a person's own gateway answers it)
+      served('acct', 'claude-made-up-1', { _accountId: 'sub-0a1b2c' }),                   // an account of the roster
+      served('pool', 'claude-made-up-2', { _accountId: 'pool-0a1b2c', _heldPoolMember: 'sub-0a1b2c' }),   // a pool on a member of its own
+      served('pv', 'provider-only-large', { _accountId: PV }),                            // a provider's own conversation
+      served('fallback', 'provider-only-small', { _accountId: 'pool-0a1b2c', _heldPoolMember: PV }),      // a pool standing on its fallback provider
+    ];
+    return { latched, ids: idsOf(F) };
+  };
+  const a = learnedBy(require(path.join(REPO, CSJ_REL)), 'served-by');
+  ok(a.latched.every(Boolean) && JSON.stringify(a.ids) === '["my-gateway-large","claude-made-up-1","claude-made-up-2"]',
+    'WHO SERVED IT DECIDES: the plain sign-in, a roster account and a pool on its own member teach the list; a provider\'s conversation and a pool standing on its fallback provider teach nothing (each conversation keeps its own served model)', a);
+  const red = (tag, to) => learnedBy(M.load(CSJ_REL, anchored(CSJ_SRC, RULE, to, tag), 'served-by-' + tag), 'served-by-' + tag).ids;
+  const all = red('no-rule', 'noteModelSeen(session._servedModel);');
+  ok(JSON.stringify(all) === '["my-gateway-large","claude-made-up-1","claude-made-up-2","provider-only-large","provider-only-small"]', 'CONTROL (the release\'s line, run): both of the provider\'s names are on the plain sign-in\'s list', all);
+  const acctOnly = red('account-only', "if (!/^pv-/.test(String(session._accountId || ''))) noteModelSeen(session._servedModel);");
+  ok(JSON.stringify(acctOnly) === '["my-gateway-large","claude-made-up-1","claude-made-up-2","provider-only-small"]', 'CONTROL (judged by the conversation\'s account alone, run): the pool standing on its fallback provider still teaches the provider\'s name', acctOnly);
+}
+
 console.log('§2 the learned models list — the statusline hook (data/bin/vibespace-usage learnModel), run as a child');
 const HOOK = path.join(REPO, 'data/bin/vibespace-usage');
 const PRELOAD = path.join(mk('preload'), 'eio.cjs');
 fs.writeFileSync(PRELOAD, "const fs = require('fs'), path = require('path'); const f = path.resolve(process.env.PLACED_EIO_FILE || '/none'), real = fs.readFileSync;\nfs.readFileSync = function (p, ...a) { if (typeof p === 'string' && path.resolve(p) === f) throw Object.assign(new Error('EIO (placed)'), { code: 'EIO' }); return real.call(this, p, ...a); };\n");
 const PRELOAD_HALF = path.join(path.dirname(PRELOAD), 'half.cjs');
 fs.writeFileSync(PRELOAD_HALF, "const fs = require('fs'), path = require('path'); const f = path.resolve(process.env.PLACED_HALF_FILE || '/none'), real = fs.readFileSync; let n = 0;\nfs.readFileSync = function (p, ...a) { const b = real.call(this, p, ...a); if (typeof p === 'string' && path.resolve(p) === f && n++ === 0 && Buffer.isBuffer(b)) return b.subarray(0, Math.max(1, b.length >> 1)); return b; };\n");
-const runHook = (script, dir, id, mode = null) => {   // mode: 'eio' (a placed EIO on the list's reads) | 'half' (its FIRST read answers half the bytes: a writer mid-write)
+const runHook = (script, dir, id, mode = null, more = {}) => {   // mode: 'eio' (a placed EIO on the list's reads) | 'half' (its FIRST read answers half the bytes: a writer mid-write)
   const f = path.join(dir, '__models__.json'), pre = mode === 'eio' ? ['-r', PRELOAD] : mode === 'half' ? ['-r', PRELOAD_HALF] : [];
-  const env = { PATH: process.env.PATH, HOME: dir, VS_NO_REAL_CLI: '1', VIBESPACE_USAGE_CACHE: dir, ...(mode === 'eio' ? { PLACED_EIO_FILE: f } : mode === 'half' ? { PLACED_HALF_FILE: f } : {}) };
+  const env = { PATH: process.env.PATH, HOME: dir, VS_NO_REAL_CLI: '1', VIBESPACE_USAGE_CACHE: dir, ...(mode === 'eio' ? { PLACED_EIO_FILE: f } : mode === 'half' ? { PLACED_HALF_FILE: f } : {}), ...more };
   return spawnSync(process.execPath, [...pre, script], { input: JSON.stringify({ model: { id, display_name: id } }), env, encoding: 'utf8', timeout: 20000 });
 };
 {
@@ -221,6 +258,22 @@ const runHook = (script, dir, id, mode = null) => {   // mode: 'eio' (a placed E
     fs.writeFileSync(oneLook, anchored(HOOK_SRC, "      if (!again || !again.equals(buf)) return;\n", '', 'the hook judged torn after one read'));
     const DO = mk('hook-onelook-data'), FO = path.join(DO, '__models__.json'); runHook(oneLook, DO, 'claude-l-1'); runHook(oneLook, DO, 'claude-l-2'); runHook(oneLook, DO, 'claude-l-3', 'half');
     ok(JSON.stringify(idsOf(FO)) === '["claude-l-3"]' && asides(FO).length === 1, 'CONTROL (torn after ONE read, run): the same half read is set aside and the list starts again with one id — the hub\'s ids gone', { ids: idsOf(FO), asides: asides(FO) }); }
+  { // r16017 (a), the hook's half: a terminal conversation on a provider names its account to the hook (VIBESPACE_ACCOUNT_KEY)
+    const D3 = mk('hook-provider'), F3 = path.join(D3, '__models__.json'), RULE = "  if (isThirdPartyAccount(String(process.env.VIBESPACE_ACCOUNT_KEY || ''))) return;\n";
+    const pv = runHook(HOOK, D3, 'claude-provider-1', null, { VIBESPACE_ACCOUNT_KEY: 'pv-0123456789ab' }), none = !fs.existsSync(F3);
+    runHook(HOOK, D3, 'claude-own-1', null, { VIBESPACE_ACCOUNT_KEY: 'sub-0a1b2c' }); runHook(HOOK, D3, 'claude-own-2', null, { VIBESPACE_ACCOUNT_KEY: 'pv-anthropic-subscription' });
+    ok(pv.status === 0 && none && JSON.stringify(idsOf(F3)) === '["claude-own-1","claude-own-2"]', 'A PROVIDER\'s terminal conversation teaches the hook\'s list nothing (no file made); a roster account\'s does, and one under a built-in record\'s id', { status: pv.status, none, ids: idsOf(F3) });
+    // (r16038) THE HOOK's SPELLING IS THE HUB's RULE: the same answer for every built-in record's id, a third party's, the ids of a roster and what is no id
+    const { PRESETS } = require(path.join(REPO, 'src/model-providers.js')), HUBS = require(path.join(REPO, 'src/provider-ids.js')).isThirdPartyAccount;
+    const spelled = (src) => new Function(src.split('\n').filter((l) => /^const (BUILT_IN_PROVIDERS|isThirdPartyAccount) = /.test(l)).join('\n') + '\nreturn isThirdPartyAccount;')();   // eslint-disable-line no-new-func — the hook's own two lines
+    const KEYS = [...PRESETS.map((p) => p.id), 'pv-0123456789ab', 'pv-anthropic', 'pv-anthropic-subscription-2', 'pv-', 'pv-Upper', 'pv-' + 'a'.repeat(64), 'pv-' + 'a'.repeat(65), 'sub-0a1b2c', 'pool-0a1b2c', '__global__', ''];
+    const apart = (src) => { const f = spelled(src); return KEYS.filter((k) => f(k) !== HUBS(k)); };
+    ok(PRESETS.length > 0 && PRESETS.every((p) => !HUBS(p.id)) && HUBS('pv-0123456789ab') && apart(HOOK_SRC).length === 0, 'the hook and the hub answer alike for every built-in record\'s id, a third party\'s, a roster account\'s and what is no id', apart(HOOK_SRC));
+    const wider = apart(anchored(HOOK_SRC, " && !BUILT_IN_PROVIDERS.includes(id);", ';', 'the hook judged by the prefix')), shorter = apart(anchored(HOOK_SRC, ", 'pv-anthropic-api'", '', 'a built-in record the hook does not know'));
+    ok(JSON.stringify(wider) === JSON.stringify(PRESETS.map((p) => p.id)) && JSON.stringify(shorter) === '["pv-anthropic-api"]', 'CONTROL (the hook\'s first form, every id with the prefix; its list one short): they part on the built-in records\' ids, by name', { wider, shorter });
+    const noRule = path.join(mk('hook-no-provider-rule'), 'vibespace-usage'); fs.writeFileSync(noRule, anchored(HOOK_SRC, RULE, '', 'the hook without the provider rule'));
+    const D4 = mk('hook-provider-red'); runHook(noRule, D4, 'claude-provider-1', null, { VIBESPACE_ACCOUNT_KEY: 'pv-0123456789ab' });
+    ok(JSON.stringify(idsOf(path.join(D4, '__models__.json'))) === '["claude-provider-1"]', 'CONTROL (the release\'s hook, run): the provider\'s name is learned', fs.readdirSync(D4)); }
   const tipHook = path.join(mk('hook-tip'), 'vibespace-usage');
   fs.writeFileSync(tipHook, anchored(HOOK_SRC, "  try { buf = fs.readFileSync(f); } catch (e) { if (!e || e.code !== 'ENOENT') return; }\n", "  try { buf = fs.readFileSync(f); } catch (e) { buf = Buffer.from('[]'); }   // THE TIP: a failed read is an empty list\n", 'the hook tip read'));
   const D2 = mk('hook-tip-data'), F2 = path.join(D2, '__models__.json');
