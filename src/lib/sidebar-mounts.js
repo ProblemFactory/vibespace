@@ -74,6 +74,8 @@ export function thrownText(e, fallback = '') {
   return MW.wordsFor(e && e.code, (e && e.body && e.body.params) || {}, { t: tr, lang: resolveLang() }) || (e && e.message) || fallback;
 }
 export function pullErrorText(m) { return mountErrorText(m); }
+/** 主开发 r16131 (b): what a MOUNTED pull says of itself (`says`: codes of the same table), a sentence each, in the reader's language */
+export function pullSaysTexts(m) { return m && m.live && Array.isArray(m.says) ? m.says.map((c) => mountErrorText({ errorCode: c })).filter(Boolean) : []; }
 /** B-1754's follow (r5954): a push row's or a push answer's own state (`said`: { code, params }), in the reader's language */
 export function pushSaidText(said) { return said ? mountErrorText({ errorCode: said.code, errorParams: said.params || {} }) : ''; }
 /** B-1754 (3): a push mount whose program on that machine takes its pass in its own words alone (its manual's one road — the
@@ -1732,6 +1734,7 @@ export function installSidebarMounts(Sidebar) {
         held.textContent = pullErrorText(m);
         row.append(held);
       }
+      if (m.dir === 'pull') for (const words of pullSaysTexts(m)) { const says = document.createElement('div'); says.className = 'mounts-errline'; says.textContent = words; row.append(says); }   // 主开发 r16131 (b): as text (a phone has no hover)
       for (const s of (m.dir === 'pull' && Array.isArray(m.shares) ? m.shares : [])) {   // B-844b r5/r6: a HOLDER says it shares its folder — each waiting row, by which way it nests
         // r8c (read 8 #5): an OUTER waiting row ('over') cannot mount over a folder that holds this mount point — it says remove one of the two
         const shl = document.createElement('div');

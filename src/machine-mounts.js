@@ -483,7 +483,9 @@ class MachineMounts {
     const shares = [...this._held].filter(([, h]) => h.otherId === m.id).map(([id, h]) => { const o = this._state.mounts.find((x) => x.id === id) || {}; let name = null; try { name = this.hosts.get(o.hostId).name || o.hostId; } catch (e) { name = e && e.code === 'hosts-unread' ? String(o.hostId || '') : null; } return { machine: name == null ? '' : String(name), removed: name == null, remotePath: String(o.remotePath || ''), kind: h.kind }; });
     // 主开发 09:24Z: a pull row's words with no code recorded beside them are found BY THEIR WORDS, as a cloud row's are (codeOfWords)
     const byWords = !(pc && pc.words === error) && error ? MW.codeOfWords(error) : null;
-    return { id: m.id, dir: 'pull', hostId: m.hostId, remotePath: m.remotePath, mountpoint: m.mountpoint, live: this._live.has(m.id), online: this._online(m.hostId), createdAt: m.createdAt, error, ...(shares.length ? { shares } : {}),
+    // 主开发 r16131 (b): what a MOUNTED row's person must know, by code — its machine's agent is older (the folder is open there) · its mount program was refused
+    const live = this._live.get(m.id), says = live ? [...(live.fenced === false ? ['folder_open_older'] : []), ...(live.refused && live.refused() ? ['folder_refused'] : [])] : [];
+    return { id: m.id, dir: 'pull', hostId: m.hostId, remotePath: m.remotePath, mountpoint: m.mountpoint, live: this._live.has(m.id), online: this._online(m.hostId), createdAt: m.createdAt, error, ...(shares.length ? { shares } : {}), ...(says.length ? { says } : {}),
       ...(pc && pc.words === error ? { errorCode: pc.code, errorParams: pc.params || {} } : byWords ? { errorCode: byWords.code, errorParams: byWords.params } : {}) };
   }
 
@@ -1251,6 +1253,7 @@ class MachineMounts {
         // sweep's pending branch remounts while the machine is linked (only THIS chain's entry: a newer one is left alone).
         // r1 #5: a chain that died YOUNG keeps the sweep's 5-min backoff (no remount every sweep, each one a folder server
         // asked of the device)
+        onRefused: () => { if (entry && this._live.get(rec.id) === entry) this._notify(); },   // 主开发 r16131 (b): the row says it at once
         onGone: (gone = {}) => {
           if (!entry || this._live.get(rec.id) !== entry) return;
           this._live.delete(rec.id);
@@ -1262,7 +1265,7 @@ class MachineMounts {
       // r1 #4: the machine's link closed while this mount was being made (onMachineUnlinked saw no live chain) — let it go now
       if (!this._online(rec.hostId)) { try { await h.teardown(); } catch { } throw MW.refusal('machine_went_offline'); }
       if (!this._state.mounts.some((m) => m.id === rec.id)) { try { await h.teardown(); } catch { } return; }   // cure 2: removed while it was being mounted (B-844b: canRelease keeps a folder another record now holds)
-      entry = { teardown: h.teardown, released: h.released, mountpoint: rec.mountpoint, at: Date.now() };
+      entry = { teardown: h.teardown, released: h.released, mountpoint: rec.mountpoint, at: Date.now(), fenced: h.fenced, refused: h.refused };
       this._live.set(rec.id, entry);
       this._stampLanding(rec);   // B-844b (read 2): the record live LAST holds its folder after a restart (the rank in _recheckPairs); B-574d (r4796 M2): saved only when it can move that rank
       this._bare?.delete(rec.id);   // B-fcc7: mounted — its bare folder's verdict goes (shadowedBy)

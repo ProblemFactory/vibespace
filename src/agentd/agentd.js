@@ -2024,12 +2024,14 @@ const REVERSE_REAP_MS = 10 * 60 * 1000;
 const _reverseReaper = setInterval(() => {
   const now = Date.now();
   for (const [port, L] of reverseListeners) {
+    if (L.owner && L.owner._dead) { L.owner = null; L.disownedAt = now; }   // a dead link owns nothing (reapFolders says how one comes to)
     if (L.owner || !L.disownedAt) continue;
     if (now - L.disownedAt < REVERSE_REAP_MS) continue;
     try { L.server.close(); } catch { }
     reverseListeners.delete(port);
     log('reaped stale reverse listener on ' + port + ' (disowned >10min)');
   }
+  reapFolders(now);
 }, 60000);
 if (_reverseReaper.unref) _reverseReaper.unref();
 function reverseListen(mux, msg) {
@@ -2062,7 +2064,25 @@ function reverseListen(mux, msg) {
 // keep-alive connection after a clamped 206; the webdav backend requests sane
 // ranges and reads cleanly. Verbs: OPTIONS / PROPFIND (Depth 0/1) / HEAD / GET
 // (Range). Zero deps — pure node http + fs + string XML (mirrors src/webdav.js).
-const folderServers = new Map(); // port → { server, root }
+const folderServers = new Map(); // port → { server, root, links, aloneAt }
+// 主开发 r15982 (1): WHOSE A SERVED FOLDER IS. The links that use it hold it: the one that asked for it, and each that opens a connection to its
+// port (a mount goes on by its old port over its hub's next link). With none left it waits as long as a reverse listener does, then it is
+// closed: a hub that restarted asks a new one for each mount and knows nothing of the old, and a mount torn down because the link dropped
+// cannot say so over it. A standing mount's hub looks at its folder every 90 s, so one in use is held again long before
+function holdFolder(port, mux) { const s = folderServers.get(port); if (s) { s.links.add(mux); s.aloneAt = null; } }
+const leaveFolder = (s, mux, now) => { if (s.links.delete(mux) && !s.links.size) s.aloneAt = now; };
+function leaveFolders(mux) { for (const s of folderServers.values()) leaveFolder(s, mux, Date.now()); }
+/** A link this agent's heartbeat gave up is still read while its socket stands: what its hub had sent into a network that stood still comes later,
+ *  and a `tcp-connect` among it would hold the folder for good, for a link's end is told once. So a dead link is let go at each look too */
+function reapFolders(now) {
+  for (const [port, s] of folderServers) {
+    for (const mux of [...s.links]) if (mux._dead) leaveFolder(s, mux, now);
+    if (s.aloneAt === null || now - s.aloneAt < REVERSE_REAP_MS) continue;
+    try { s.server.close(); } catch { }
+    folderServers.delete(port);
+    log(`closed the folder server on ${port}: no link has held it for ${REVERSE_REAP_MS / 60000} min`);
+  }
+}
 // 主开发 r15982: WHO MAY READ IT. The port stands on this machine's loopback, where every account and every page knocks. (1) A `Host` that is
 // no loopback literal is refused on EVERY serve: a page may read a loopback port by a name of its own turned to 127.0.0.1 (a page that names
 // the loopback itself passes this one: only (2) closes it). (2) A serve the
@@ -2160,7 +2180,7 @@ function serveFolder(mux, msg) {
   srv.on('error', (e) => { try { mux.control({ op: 'serve-folder-result', id: msg.id, error: e.message }); } catch { } });
   srv.listen(0, '127.0.0.1', () => {
     const port = srv.address().port;
-    folderServers.set(port, { server: srv, root });
+    folderServers.set(port, { server: srv, root, links: new Set([mux]), aloneAt: null });
     log(`serve-folder (webdav) ${root} on 127.0.0.1:${port}${secret === null ? ' (the hub gave it no secret)' : ''}`);
     mux.control({ op: 'serve-folder-result', id: msg.id, port, root });
   });
@@ -3538,6 +3558,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
           // already reaches arbitrary hosts for the exit SOCKS, and this target
           // is chosen per-forward by the machine's owner, not a general proxy.
           const host = (msg.host && /^[A-Za-z0-9._:-]{1,255}$/.test(String(msg.host))) ? String(msg.host) : '127.0.0.1';
+          if (host === '127.0.0.1') holdFolder(port, mux);
           const tsock = net.connect({ host, port });
           tsock.setNoDelay(true); // the picture's input hop (VNC / xpra): a small write never waits ~40 ms for the server's delayed ACK
           const chanT = msg.chan;
@@ -3664,6 +3685,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
       // reconnecting server re-owns it and remote mounts heal in place. Stamp
       // disownedAt so the reaper can reclaim it if it's never re-owned.
       for (const L of reverseListeners.values()) { if (L.owner === mux) { L.owner = null; L.disownedAt = Date.now(); } }
+      leaveFolders(mux);   // …and the folders it held wait as those do
       // close THIS connection's SOCKS egress servers — an open egress must not
       // outlive the server that asked for it (ExitManager re-creates on reconnect)
       for (const [port, s] of socksServers) { if (s.owner === mux) { try { s.server.close(); } catch { } socksServers.delete(port); } }

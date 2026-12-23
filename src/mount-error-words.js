@@ -64,6 +64,8 @@ const WORDS = Object.freeze({
   machine_offline_start: i18nKey('machine is offline — start its daemon first'),
   machine_not_listed: i18nKey('this machine is not in the machines list now — pair it again before mounting here, or unmount this mount'),   // r3813 (part one's words follow): a machine NOT LISTED is not «offline» — no daemon start helps
   mount_not_empty: i18nKey('this folder is not empty, so the machine’s folder cannot be mounted over it — move its files out, then press Remount now'),
+  folder_open_older: i18nKey('this machine’s device agent is an older one, so while this folder is mounted other accounts and programs on that machine can read it too — update the device agent there'),   // 主开发 r16131 (b): a MOUNTED pull's row, its machine's agent of before the folder's secret
+  folder_refused: i18nKey('this machine refuses what the mount asks for, so its files cannot be read here — unmount it, then mount the folder again'),   // …its mount program answered 401
   mount_point_releasing: i18nKey('a pull just removed from this folder is still being let go — it is tried again by itself'),
   mount_point_unchecked: i18nKey('this folder could not be checked yet (it did not answer) — it is tried again by itself'),
   mount_point_add_unchecked: i18nKey('this folder did not answer when checked — nothing was added; try again, or pick another folder'),

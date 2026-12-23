@@ -620,7 +620,7 @@ console.log('④ the conversions: a storage path is never read on the main threa
   ok(gateOf(/function localDuBytes\(p\) \{\n\s*return fs\.promises\.stat\(p\)/.test(src('src/routes/files.js'))) && verdictOf(/let busy = false; \/\/ one measurement at a time/.test(src('src/routes/files.js'))), 'the explorer\'s copy progress (every 1.2 s): an async stat, one at a time');
   { const dav = src('src/webdav.js'), handler = dav.slice(dav.indexOf("app.use('/dav', async (req, res) =>"));
     ok(gateOf(dav.includes("app.use('/dav', async (req, res) =>")) && !/fs\.\w+Sync\(/.test(handler), '/dav: the route makes no sync fs call — every verb over the share is async fs'); }
-  ok(verdictOf(/await fs\.promises\.mkdir\(mountpoint, \{ recursive: true \}\);/.test(src('src/device-mount.js'))), 'the device folder mount point: an async mkdir (a stale FUSE path right after the lazy unmount)');
+  ok(verdictOf(/await orLetGo\(fs\.promises\.mkdir\(mountpoint, \{ recursive: true \}\)\);/.test(src('src/device-mount.js'))), 'the device folder mount point: an async mkdir (a stale FUSE path right after the lazy unmount)');
 }
 
 console.log('⑤ the via-safefs files are started off the main thread');

@@ -17,7 +17,7 @@
 //      mount program that was refused is said once in the hub's journal. RED: the same bridge before a copy that asks nothing; copies of
 //      the module, one a claim
 //   ⑤ AN OLDER AGENT (a copy with none of it, and no such word in its hello): it is sent no secret, it serves as before, the hub's journal
-//      says so once by the machine's id, and again when it is older once more; RED: a hub's client that asks no capability; a module that
+//      says so once by the machine's id, and again when it is older once more; the mount says it to its owner (its row); RED: a hub's client that asks no capability; a module that
 //      never forgets what it said. An ask that is held while the link changes: the hello read is that of the link it goes out on, both
 //      ways; RED: a client that reads it before the ask
 //   ⑥ NOWHERE ELSE: no secret of this run in the hub's log, its act lines, its data folder, the agent's log and records, or the text of a
@@ -312,10 +312,12 @@ try {
       const AGAIN = 'said401 = true; ';
       if (DM_SRC.split(AGAIN).length !== 2) ok(false, 'ANCHOR: the one place that marks the refusal as said', DM_SRC.split(AGAIN).length - 1);
       else {
-        const mR = await Promise.all([mount({ device: A, machineId: 'm-one', mountpoint: mp('refused'), rcloneBin: REFUSED }), mount({ device: A, machineId: 'm-one', mountpoint: mp('refused-again'), rcloneBin: REFUSED }, MUT.load(DM_REL, DM_SRC.replace(AGAIN, ''), 'says-again'))]);
+        let heard = 0;
+        const mR = await Promise.all([mount({ device: A, machineId: 'm-one', mountpoint: mp('refused'), rcloneBin: REFUSED, onRefused: () => { heard++; } }), mount({ device: A, machineId: 'm-one', mountpoint: mp('refused-again'), rcloneBin: REFUSED }, MUT.load(DM_REL, DM_SRC.replace(AGAIN, ''), 'says-again'))]);
         minted.push(...mR.map((m) => m.rec.secret).filter(Boolean));
         await until(() => saidOf('refused') >= 1 && saidOf('refused-again') >= 2);
         ok(saidOf('refused') === 1 && saidOf('one') === 0 && !refusals().some((l) => l.includes(T)), 'a mount program whose requests are refused stands and reads nothing: the hub\'s journal says it once, by its mount\'s id and without its folder, and of no other', { refused: saidOf('refused'), one: saidOf('one'), said: refusals() });
+        ok(heard === 1 && mR[0].h.refused() === true && m1.h.refused() === false && m1.h.fenced === true, 'the mount says it to its owner too, once, at that moment (the mount\'s row is drawn from it), and one that was not refused says nothing', { heard, refused: mR[0].h.refused(), other: m1.h.refused(), fenced: m1.h.fenced });
         ok(saidOf('refused-again') >= 2, 'RED: a module that does not mark it says it at every refusal', saidOf('refused-again'));
       }
     };
@@ -332,7 +334,7 @@ try {
     const serves = sent[dO.name].filter((m) => m.op === 'serve-folder');
     ok(serves.length === 2 && serves.every((m) => !('secret' in m)) && [o1, o2].every((o) => o.rec.secret === null && o.rec.argv[0] === 'mount' && /^http:/.test(o.rec.env.RCLONE_CONFIG_VSDEV_URL || '')), 'it is sent no secret, and its mount program is handed none', serves.map((m) => Object.keys(m)));
     const plain = await knock(o1.h.bridgePort);
-    ok(plain.status === 207 && plain.body.includes('hello.txt'), 'it serves as before: no mount is refused for an older end', plain.status);
+    ok(plain.status === 207 && plain.body.includes('hello.txt') && [o1, o2].every((o) => o.h.fenced === false && o.h.refused() === false), 'it serves as before: no mount is refused for an older end, and each says that its folder asks for no secret (its row\'s sentence)', { status: plain.status, fenced: [o1, o2].map((o) => o.h.fenced) });
     const said = hubLog.slice(from).filter((l) => l.includes('older device agent'));
     ok(said.length === 1 && said[0].includes('m-older') && said[0].includes('asks for no secret'), 'the hub\'s journal says it once over two mounts, by the machine\'s id', said);
     const oldLines = (id) => hubLog.slice(from).filter((l) => l.includes('older device agent') && l.includes(`machine ${id} `)).length;

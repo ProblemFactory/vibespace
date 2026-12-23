@@ -360,9 +360,10 @@ const sayUnfenced = (machineId, log) => {
  *  vfsCacheDir  optional per-mount vfs cache dir
  *  log          logger — its lines name no folder (B-ae8c, 主开发 r15183): the caller's logger says which mount, by its record's id
  *  machineId    the machine's id, for this hub's journal alone (an older agent is said by it)
- * @returns {Promise<{ mountpoint, devicePort, bridgePort, teardown }>}
+ *  onRefused    called once when the folder's server refuses the mount program (the mount stands and reads nothing)
+ * @returns {Promise<{ mountpoint, devicePort, bridgePort, teardown, released(), fenced, refused() }>}
  */
-async function deviceFolderMount({ device, machineId = null, remotePath, mountpoint, rcloneBin, vfsCacheDir, log = () => {}, onGone = null, preCleaned = false, canRelease = null, heldChild = null }) {   // heldChild: the caller's witness of a child whose end may never be heard (B-323e)
+async function deviceFolderMount({ device, machineId = null, remotePath, mountpoint, rcloneBin, vfsCacheDir, log = () => {}, onGone = null, onRefused = null, preCleaned = false, canRelease = null, heldChild = null }) {   // heldChild: the caller's witness of a child whose end may never be heard (B-323e)
   let refresher = null, tornDown = false; // heldRefresher, once the mount is up
   const sawGet = (d) => { if (refresher && d.indexOf('GET ') !== -1) refresher.sawRead(); };
   // 1) ask the device to serve the folder over WebDAV on its own loopback
@@ -374,6 +375,8 @@ async function deviceFolderMount({ device, machineId = null, remotePath, mountpo
   if (!sf || !sf.port) throw require('./mount-error-words.js').refusal('serve_folder_failed', { detail: String((sf && sf.error) || 'no port') });
   const devicePort = sf.port, fenced = sf.fenced === true;
   if (fenced) unfencedSaid.delete(String(machineId || 'not named')); else sayUnfenced(machineId, log);
+  // 主开发 r15982 (1): a step below that fails before the mount program starts lets the folder and its bridge go (they stood as long as the link)
+  const orLetGo = (step) => step.catch((e) => { try { bridge.close(); } catch { } Promise.resolve().then(() => device.unserveFolder(devicePort)).catch(() => { }); throw e; });
 
   // 2) bridge a LOCAL loopback port → tcp-forward → the device's HTTP server.
   // One tcpForward per accepted connection (rclone http opens several).
@@ -410,10 +413,10 @@ async function deviceFolderMount({ device, machineId = null, remotePath, mountpo
     sock.on('close', () => { try { fwd.close(); } catch {} });
   });
   bridge.on('error', () => {});
-  const bridgePort = await new Promise((resolve, reject) => {
+  const bridgePort = await orLetGo(new Promise((resolve, reject) => {
     bridge.on('error', reject);
     bridge.listen(0, '127.0.0.1', () => resolve(bridge.address().port));
-  });
+  }));
 
   // 3) rclone WEBDAV mount the bridge (read-only). The webdav backend (not the
   // plain http backend) is deliberate — the http backend requests a fixed 128MB
@@ -426,8 +429,8 @@ async function deviceFolderMount({ device, machineId = null, remotePath, mountpo
   // offline with no way back). Lazy-unmount + kill the exact orphan (B-1ea6:
   // argv ELEMENTS, never a substring — a prefix mount point named another
   // mount's daemon; the /proc pass off the loop; the kill re-checked at the signal).
-  if (!preCleaned) await releaseStale(mountpoint, { log, held: heldChild }); // machine-mounts _up released it before it asked the machine anything (B-fcc7 r2)
-  await fs.promises.mkdir(mountpoint, { recursive: true }); // lane hub-fuse-sync-guard: a stale FUSE mount point right after the lazy unmount — never a sync call from the loop
+  if (!preCleaned) await orLetGo(releaseStale(mountpoint, { log, held: heldChild })); // machine-mounts _up released it before it asked the machine anything (B-fcc7 r2)
+  await orLetGo(fs.promises.mkdir(mountpoint, { recursive: true })); // lane hub-fuse-sync-guard: a stale FUSE mount point right after the lazy unmount — never a sync call from the loop
   // /proc fd links name the REAL path; resolve it before the mount covers it
   let realMp = mountpoint; try { realMp = await fs.promises.realpath(mountpoint); } catch { }
   // the mount daemon's env is BUILT (lane spawn-env-debts): the rclone rule of src/mounts.js — never the hub's whole env
@@ -445,12 +448,13 @@ async function deviceFolderMount({ device, machineId = null, remotePath, mountpo
   const cv = deviceCacheVerdict({ dir: vfsCacheDir || null, network: onNet });
   if (cv.why === 'network') log(`device mount: its vfs cache ${cv.dir} sits on a network filesystem — kept there (minimal mode holds only files being written)`);
   const args = pullMountArgs(mountpoint, cv.dir);
-  const rc = spawn(rcloneBin, args, { env, detached: true, stdio: ['ignore', 'ignore', 'pipe'] });
+  let rc;
+  try { rc = spawn(rcloneBin, args, { env, detached: true, stdio: ['ignore', 'ignore', 'pipe'] }); } catch (e) { await orLetGo(Promise.reject(e)); }   // some failures of a start are thrown at once (no memory for it, a path that is no program's), the others said below
   rc.on('error', (e) => console.warn(`[device-mount] the pull mount's rclone could not be started: ${(e && e.code) || e}`));   // ckpt61 cure 2: the hub survives a start that fails (the road's own failure words owed: the next unit)
   let stderr = '', said401 = false;   // the last words alone, and never cut inside a word it must not say (the folder's secret: taken out below)
   if (rc.stderr) rc.stderr.on('data', (d) => {
     stderr = (stderr + d.toString()).slice(-8192);
-    if (!said401 && /\b401 Unauthorized\b/i.test(stderr)) { said401 = true; log(`device mount: the folder's server refused the mount program (401): its reads there fail`); }   // a mount may stand and read nothing (which one: the caller's logger says its record's id)
+    if (!said401 && /\b401 Unauthorized\b/i.test(stderr)) { said401 = true; log(`device mount: the folder's server refused the mount program (401): its reads there fail`); if (typeof onRefused === 'function') { try { onRefused(); } catch { } } }   // a mount may stand and read nothing (which one: the caller's logger says its record's id)
   });   // ckpt61 cure 3: none after a start that failed at once (the wait below says it did not come up)
   rc.unref();
   // rclone gone = the mount is gone: the refresher stops and the journal says so. B-fcc7: and the mount point is RELEASED
@@ -500,7 +504,7 @@ async function deviceFolderMount({ device, machineId = null, remotePath, mountpo
     setTimeout(() => { try { bridge.close(); } catch {} }, 500);
     try { await device.unserveFolder(devicePort); } catch {}
   };
-  return { mountpoint, devicePort, bridgePort, teardown, released: () => released };   // released(): the lazy unmount's promise once begun (B-fcc7)
+  return { mountpoint, devicePort, bridgePort, teardown, released: () => released, fenced, refused: () => said401 };   // released(): the lazy unmount's promise once begun (B-fcc7) · fenced, refused(): what the mount's row says (主开发 r16131 (b))
 }
 
 /** One open + close per file in a CHILD (never node fs on the mount): the kernel drops the inode's cached pages on open; nothing is

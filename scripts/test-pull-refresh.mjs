@@ -438,7 +438,7 @@ try {
     check('no /proc ⇒ nothing found, nothing signalled (the fusermount pass alone)', (await mountDaemonsOf(mac, { procRoot: path.join(tmp, 'no-proc') })).length === 0);
     const dsrc = fs.readFileSync(new URL('../src/device-mount.js', import.meta.url), 'utf8');
     check('the pre-clean goes through killMountDaemons; no sync /proc walk and no substring match is left in the file',
-gateOf(/if \(!preCleaned\) await releaseStale\(mountpoint, \{ log, held: heldChild \}\);[^\n]*\n  await fs\.promises\.mkdir\(mountpoint/.test(dsrc)) && gateOf(/if \(\(await lazyUnmount\(mountpoint, \{ say: log, ms, held \}\)\) === 'hung'\) throw [^\n]*\n  return killMountDaemons\(mountpoint/.test(dsrc)) && !/readdirSync\('\/proc'\)/.test(dsrc) && !/cmd\.includes\(mountpoint\)/.test(dsrc));
+gateOf(/if \(!preCleaned\) await orLetGo\(releaseStale\(mountpoint, \{ log, held: heldChild \}\)\);[^\n]*\n  await orLetGo\(fs\.promises\.mkdir\(mountpoint/.test(dsrc)) && gateOf(/if \(\(await lazyUnmount\(mountpoint, \{ say: log, ms, held \}\)\) === 'hung'\) throw [^\n]*\n  return killMountDaemons\(mountpoint/.test(dsrc)) && !/readdirSync\('\/proc'\)/.test(dsrc) && !/cmd\.includes\(mountpoint\)/.test(dsrc));
     // RED CONTROL: the release's predicate (a substring of the joined command line) in a patched copy — the leg goes red
     const SRC = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../src');
     const body = /function isMountDaemonOf\(argv, mountpoint\) \{\n[\s\S]*?\n\}\n/;
@@ -1642,6 +1642,16 @@ gateOf(/if \(!preCleaned\) await releaseStale\(mountpoint, \{ log, held: heldChi
         const landed = fs.existsSync(path.join(mpFree, 'up.txt')); try { fs.rmSync(path.join(mpFree, 'up.txt'), { force: true }); } catch { }
         check('CONTROL §17 (small 1; no door, the release): the same PUT lands in the bare folder (red)', putC.status >= 200 && putC.status < 300 && verdictOf(landed), String(putC.status));
       } finally { MMx.registerPullDoor(null); await new Promise((res) => srvD.close(res)); }
+      // 主开发 r16131 (b): what a MOUNTED row says: its machine's older agent (the folder is open there), its mount program refused
+      const says = async (fenced) => {
+        const m = mm2, was = m.broadcast; let no = false, refuse = null, told = 0; m.broadcast = () => { told++; };
+        DMX.deviceFolderMount = async (o) => { refuse = () => { no = true; o.onRefused(); }; return { mountpoint: o.mountpoint, devicePort: 1, bridgePort: 1, teardown: async () => { }, released: () => null, fenced, refused: () => no }; };
+        await m._up(recF); const up = rowOf('mm-free2').says; told = 0; refuse(); const after = rowOf('mm-free2').says, n = told;
+        m._live.delete('mm-free2'); const gone = rowOf('mm-free2').says; m.broadcast = was; return { up, after, n, gone };
+      };
+      const older = await says(false), newer = await says(true);
+      check('§17 (r16131 b) a mounted row whose machine runs an older device agent says so, by code; one whose agent keeps the folder\'s secret says nothing; not mounted, neither speaks', verdictOf(JSON.stringify(older.up) === '["folder_open_older"]') && newer.up === undefined && older.gone === undefined && newer.gone === undefined, JSON.stringify({ older, newer }));
+      check('§17 (r16131 b) …a mount program that is refused is said on the row too, and the pages are told at once', verdictOf(JSON.stringify(newer.after) === '["folder_refused"]') && JSON.stringify(older.after) === '["folder_open_older","folder_refused"]' && older.n === 1 && newer.n === 1, JSON.stringify({ older, newer }));
       // the page's words for the codes: the client words each, a zh and a ja row each
       const SB = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'src/lib/sidebar-mounts.js'), 'utf8');
       const ZH = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'src/lib/i18n-zh.js'), 'utf8'), JA = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'src/lib/i18n-ja.js'), 'utf8');
@@ -1649,6 +1659,7 @@ gateOf(/if \(!preCleaned\) await releaseStale\(mountpoint, \{ log, held: heldChi
       const MWt = require('../src/mount-error-words.js');
       const keys = [MWt.WORDS.mount_not_empty, ...['who_machine', 'who_removed', 'same_held', 'inside_held', 'over_held'].map((k) => MWt.PARTS[k])];
       check('§17 (small 5) the pull row words its codes in the reader\'s language (not empty; a held row\'s in use, nested both ways, by a named or a removed machine) — a zh and a ja row each; the dot\'s title reads them', keys.length === 6 && gateOf(keys.every((k) => ZH.includes(JSON.stringify(k) + ':') && JA.includes(JSON.stringify(k) + ':'))) && gateOf(/m\.error \? escHtml\(pullErrorText\(m\)\)/.test(SB)) && verdictOf(SB.includes('export function pullErrorText(m) { return mountErrorText(m); }')), JSON.stringify(keys));
+      check('§17 (r16131 b) the page draws them under a mounted pull as text, by the same table', gateOf(SB.includes("if (m.dir === 'pull') for (const words of pullSaysTexts(m)) {")) && SB.includes("m && m.live && Array.isArray(m.says) ? m.says.map((c) => mountErrorText({ errorCode: c })).filter(Boolean) : []") && ['folder_open_older', 'folder_refused'].every((c) => !!MWt.WORDS[c]));
       // (4) + the guard over the REAL chain
       const rc = await releasedChain;
       check('§17 A (small 4) the REAL chain: released() is nothing before its teardown, then the lazy unmount\'s promise (ok, one fusermount); a chain told another record holds its folder ends its rclone and KEEPS the folder (kept, no fusermount)', !!(rc.own && rc.own.before === null && rc.own.result === 'ok' && rc.own.fuses === 1 && rc.own.rcloneGone && rc.kept && rc.kept.result === 'kept' && rc.kept.fuses === 0 && rc.kept.rcloneGone), JSON.stringify(rc));
