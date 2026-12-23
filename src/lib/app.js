@@ -1793,7 +1793,10 @@ class App {
       const here = () => !!hostId && !!document.getElementById('input-account')?.selectedOptions[0]?.dataset.here;
       const held = () => { if (!this._acctRefused()) return false; if (!hostId || here()) this.refreshAccounts(); else if (this._hostAcctWarmAt) this._hostAcctWarmAt[hostId] = 0; this._nsFollowAccounts?.();
         const why = this._acctRefused(); if (!why) return false; const asked = !!hostId && !here() && this._hostAcctWarmState?.[hostId] === 'pending';
-        showToast(asked ? t('Cannot create yet: {why}. {host} is being asked again — press Create again in a moment', { why, host: this._hostLabel(hostId) }) : t('Cannot create yet: {why}', { why }), { type: 'error' }); this._nsReveal?.('account'); return true; };
+        // B-9f45: its folder there holds another account's sign-in — the refusal carries the ONE act that ends it, by its name in Manage agents; the form is kept behind it
+        const id = document.getElementById('input-account').value, host = hostId ? this._hostLabel(hostId) : '', name = this._accounts?.accounts?.find((a) => a.id === id)?.name || '';
+        const action = hostId && this._hostVerdicts?.[hostId]?.[id]?.reason === 'held-identity-mismatch' ? { label: t('Log in on {host} as “{name}”…', { host, name }), run: () => { this.hideDialogs({ keepNs: true }); this._loginOnHostAs({ hostId, hostLabel: host, id, name, backend }); } } : null;
+        showToast(asked ? t('Cannot create yet: {why}. {host} is being asked again — press Create again in a moment', { why, host }) : t('Cannot create yet: {why}', { why }), { type: 'error', ...(action ? { action, duration: 12000 } : {}) }); this._nsReveal?.('account'); return true; };
       if (held()) return idle();
       // A typo'd/nonexistent cwd used to fail opaquely at spawn time (pty chdir
       // error → instant "terminated"; remote silently fell back to $HOME).
@@ -2479,7 +2482,7 @@ class App {
           else if ((v ? (v.usable && v.how === 'oat') : !!a.oat) && !oatExpiredBy(a)) opts.push([a.id, a.name + ' ' + t('· via long-lived token')]);
           // B-8703 follow (主开发 r976): the billing menu's ONE verdict — a signed-in account the verdict lets through is not refused here
           else if (oatDeadFor(a, v)) opts.push([a.id, a.name + ' — ' + t('long-lived token expired'), refusedThere]);
-          // (also where logins are sent there: the newer file on the machine stays then, so the start could run on somebody else's login)
+          // (also where logins are sent there: the ship refuses that start by name, B-9f45)
           else if (v && v.reason === 'held-identity-mismatch') opts.push([a.id, a.name + ' — ' + t('host login belongs to {email}', { email: v.dirEmail || '?' }), refusedThere]);
           // !a.localOnly: macOS Keychain-backed logins never ship (PR #23) —
           // the verdict path already blocks via reason 'local-only-mac'

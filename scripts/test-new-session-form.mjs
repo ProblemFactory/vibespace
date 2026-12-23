@@ -426,17 +426,23 @@ console.log('⑥ what Create sends — the v3 choices give the v2 form\'s bytes 
   const app = rd('src/lib/app.js'), cut = (a, b) => { const i = app.indexOf(a), j = i < 0 ? -1 : app.indexOf(b, i); return i < 0 || j < 0 || app.indexOf(a, i + 1) >= 0 ? '' : app.slice(i, j); };
   const REF = cut('  _acctRefused() {\n', '\n  }\n').replace('  _acctRefused() {\n', ''), HELD = cut('      const here = () => !!hostId &&', '      if (held()) return idle();\n');
   const say = (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v && v[k] != null ? v[k] : '')), HERE = '“Work” runs on this machine only.';
-  const press = (dataset, { hostId = 'h1', hidden = false, ref = REF, held = HELD, text = 'Default (Work) — this machine only' } = {}) => { const said = [], did = [];
-    const els = { 'input-account': { selectedOptions: [{ textContent: text, dataset }] }, 'row-account': { style: { display: hidden ? 'none' : '' } } }, document = { getElementById: (id) => els[id] || null };
-    const self = { _hostAcctWarmAt: { h1: 7 }, _hostAcctWarmState: { h1: 'pending' }, _hostLabel: () => 'Box', refreshAccounts() { did.push('accounts'); }, _nsFollowAccounts() { did.push(self._hostAcctWarmAt.h1 ? 'follow' : 'machine'); }, _nsReveal(r) { did.push(r); } };
+  const acts = [], press = (dataset, { hostId = 'h1', hidden = false, ref = REF, held = HELD, text = 'Default (Work) — this machine only', id = '', verdicts = {} } = {}) => { const said = [], did = [];
+    const els = { 'input-account': { value: id, selectedOptions: [{ textContent: text, dataset }] }, 'row-account': { style: { display: hidden ? 'none' : '' } } }, document = { getElementById: (id) => els[id] || null };
+    const self = { _hostAcctWarmAt: { h1: 7 }, _hostAcctWarmState: { h1: 'pending' }, _hostLabel: () => 'Box', refreshAccounts() { did.push('accounts'); }, _nsFollowAccounts() { did.push(self._hostAcctWarmAt.h1 ? 'follow' : 'machine'); }, _nsReveal(r) { did.push(r); },
+      _hostVerdicts: { h1: verdicts }, _accounts: { accounts: [{ id: 'a1', name: 'Work' }] }, hideDialogs(o) { did.push(JSON.stringify(o)); }, _loginOnHostAs(o) { did.push(JSON.stringify(o)); } };
     self._acctRefused = new Function('document', ref).bind(self, document);
-    const no = new Function('document', 'hostId', 'showToast', 't', held + '\n    return held();').call(self, document, hostId, (w) => said.push(w), say); return [no, said.join(), did.join()].join(' | '); };
+    const no = new Function('document', 'hostId', 'backend', 'showToast', 't', held + '\n    return held();').call(self, document, hostId, 'claude', (w, o) => { said.push(w); if (o && o.action) { acts.push(o.action.label); o.action.run(); } }, say); return [no, said.join(), did.join()].join(' | '); };
   const DEF = { refused: '1', here: HERE }, ASKED = '. Box is being asked again — press Create again in a moment', got = [press(DEF), press({ refused: '1' }, { text: 'Work — not logged in on Box' }), press(DEF, { hidden: true }), press({})];
   ok(!!REF && !!HELD && eq(got, ['true | Cannot create yet: ' + HERE + ' | accounts,follow,account', 'true | Cannot create yet: Work — not logged in on Box' + ASKED + ' | machine,account', 'false |  | ', 'false |  | ']),
     '⑧ such a Default holds the press on its own sentence, the accounts read again and no machine asked; an account its machine refused has that machine asked anew, as before; a harness without accounts is held by nothing left in the hidden row', got);
   const red = [press(DEF, { ref: anchored(REF, ' if (o?.dataset.here) return o.dataset.here;', '', 'the option\'s own sentence') }), press(DEF, { held: anchored(HELD, '!!hostId && !here() &&', '!!hostId &&', 'the machine that is not asked') }),
     press(DEF, { hidden: true, ref: anchored(REF, "    if (document.getElementById('row-account')?.style.display === 'none') return '';\n", '', 'the row not shown') })];
   ok(red[0].startsWith('true | Cannot create yet: Default (Work) — this machine only |') && red[1].includes(ASKED) && red[2].startsWith('true | '), '⑧ RED each of the three taken out: the mark alone is said, the machine is said to be asked, a harness without accounts is held', red);
+  // another account's sign-in is kept there for the one picked (B-9f45): the held press carries the one act that ends it, and the form is kept behind it
+  const THEIRS = { id: 'a1', text: 'Work — host login belongs to other@example.com', verdicts: { a1: { usable: false, reason: 'held-identity-mismatch' } } }, none = acts.length, it = press({ refused: '1' }, THEIRS), label = acts.splice(0).join();
+  const bare = press({ refused: '1' }, { ...THEIRS, held: anchored(HELD, "=== 'held-identity-mismatch'", "=== 'no such word'", 'the machine\'s word') });
+  ok(none === 0 && label === 'Log in on Box as “Work”…' && it.endsWith(' | machine,{"keepNs":true},{"hostId":"h1","hostLabel":"Box","id":"a1","name":"Work","backend":"claude"},account') && acts.length === 0 && bare.endsWith(' | machine,account'),
+    '⑧ where another account\'s sign-in is kept there, the held press is a button for the one act that ends it, by the name Manage agents gives it, and the form is kept behind it; RED (that word not read): the sentence alone', [label, it, bare]);
 }
 
 console.log(`\n${fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`}`);
