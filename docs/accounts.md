@@ -128,10 +128,13 @@ When a session on a remote host uses a VibeSpace account:
   subscription logins to remote hosts"**; VibeSpace then streams the credential
   dir over ssh-stdin into a private `0700` dir on the host (per-file
   newest-wins, so a token the host refreshed is never overwritten by a stale
-  copy). A macOS Keychain-backed login is never shipped even with this option,
-  because copying its fallback could fork a rotating refresh token. Use **Log
-  in on \<host\> as this account…** instead; VibeSpace runs the same interactive
-  login helper on that host and keeps the result there.
+  copy). When that dir holds another account's sign-in, nothing is sent and
+  nothing starts: the refusal names whose it is, and its **Log in on \<host\> as
+  “\<account\>”…** button puts this account's own sign-in there. A macOS
+  Keychain-backed login is never shipped even with this option, because copying
+  its fallback could fork a rotating refresh token. Use the same **Log in on
+  \<host\> as “\<account\>”…** instead; VibeSpace runs the interactive login
+  helper on that host and keeps the result there.
 - Deleting an account best-effort removes its key file / creds dirs from every
   registered host.
 

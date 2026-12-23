@@ -13,6 +13,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 
 const { mk } = require('./lazy.js');
+const IDENT = require('../account-identity.js');   // PURE (row B-87fd unit 2): the ONE «same account?» comparison
 const AT = require('../routes/account-tails.js');   // B-ee0a: the no-vault credential door's person check; a paired machine's CLI-key tail kept
 
 // The only=pivots answer (B-f95d ②): the asked crosses + the words that qualify them (as of / partial).
@@ -382,14 +383,19 @@ app.get('/api/hosts/:id/accounts-status', async (req, res) => {
           const all = accounts.decisionList({ since }).accounts || [];
           const rec = all.find((x) => x.id === dirId);
           if (!rec) continue;
-          // B-9f45: ONLY A ROW THAT IS NOT ANOTHER ACCOUNT ALREADY. A folder there that holds ANOTHER account's sign-in than its row's own is
-          // no second record of one account: folding it merged two people's accounts into one row, on the first look at that machine
-          // (evaluateOnHost names it, held-identity-mismatch). A row whose own sign-in could not be read now is not judged at all
-          const own = String(rec.email || (/^\S+@\S+\.\S+$/.test(String(rec.name || '').trim()) ? rec.name : '')).trim().toLowerCase();
-          if (!readNow(rec) || (own && own !== em)) continue;
+          // B-9f45: ONLY ROWS THAT ARE ONE ACCOUNT. A folder there that holds ANOTHER account's sign-in than its row's own is no second record
+          // of one account: folding it merged two people's accounts into one row, on the first look at that machine (evaluateOnHost names
+          // it, held-identity-mismatch). A row SIGNED IN HERE is the account its sign-in names, and that alone: one that names nobody is
+          // folded with nothing (an address typed for it, or this backfill, decides nothing), nor is one whose typed address differs from
+          // it; one address in two organizations is two accounts. A row not signed in here goes by its typed address, or a name that is
+          // one. A row whose own sign-in could not be read now is not judged at all
+          const wordOf = (x) => String(x.email || (/^\S+@\S+\.\S+$/.test(String(x.name || '').trim()) ? x.name : '')).trim().toLowerCase();
+          const whoIs = (x) => accounts.identityRecordOf(x.id, { since });
+          const isIt = (x) => { if (!x.loggedIn) return wordOf(x) === em; const w = whoIs(x); return !!w && w.address === em && !w.conflict; };
+          if (!readNow(rec) || (wordOf(rec) && wordOf(rec) !== em)) continue;
           if (!rec.email && readNow(rec)) { try { accounts.setEmail(dirId, email); } catch { } }
-          const dup = all.find((x) => x.id !== dirId && oauthUsageAccount(x) && readNow(x)
-            && String(x.email || (String(x.name || '').includes('@') ? x.name : '')).trim().toLowerCase() === em);
+          if (rec.loggedIn && !isIt(rec)) continue;
+          const dup = all.find((x) => x.id !== dirId && oauthUsageAccount(x) && readNow(x) && isIt(x) && IDENT.sameAccount(whoIs(rec), whoIs(x)) !== 'different');
           if (dup) {
             // A Darwin VibeSpace marks these records local-only even when this
             // particular copy lives on a Linux host. Be conservative: check

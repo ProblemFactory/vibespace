@@ -2902,7 +2902,7 @@ export function installManageAgents(App, ctx = {}) {
         if (!a?.pooled && a?.loggedIn && (!a.email || a.emailDeclared)) items.push({ label: a.email ? t('edit email') : t('set email…'), action: doEmail });
         items.push({ label: t('Models…'), title: t('The model provider of this account and the models it may use'), action: () => openAccountModelsDialog({ accountId: id, name: a?.name || '', onTest: (model) => doTest(model) }) });
         if (!selectedHost) items.push(...this._excludeFromPoolItems(a, codexAccts, refresh)); // one click off a pool (B-ad05)
-        if (selectedHost && !a?.pooled) items.push({ label: t('Log in on {host} as “{name}”…', { host: hostLabel, name: a?.name || '' }), action: () => { done(); this._loginOnHostAs({ hostId: selectedHost, hostLabel, id, name: a?.name || '', backend: 'codex' }); } });   // B-9f45: its own folder there, whoever it is signed in as now
+        if (selectedHost && ctx.racct?.verdicts?.[id]?.how === 'ship') items.push({ label: t('Log in on {host} as “{name}”…', { host: hostLabel, name: a?.name || '' }), action: () => { done(); this._loginOnHostAs({ hostId: selectedHost, hostLabel, id, name: a?.name || '', backend: 'codex' }); } });   // B-9f45: its own folder there, whoever it is signed in as now — only where starts there use that folder (a login that is sent)
         items.push(...this._rulesAndChecksItems('codex', { accountId: id, accountName: a?.name || '', selectedHost }));
         items.push({ separator: true }, { label: t('Remove account'), action: doDelete });
         showContextMenu(r.left, r.bottom + 4, items);
@@ -4198,7 +4198,7 @@ export function installManageAgents(App, ctx = {}) {
         ? ` <span class="acct-linked-hint" title="${t('Runs on {host} through its long-lived token (nothing rotates, no login is shipped).', { host: escHtml(hostLabel) })}">${t('· via long-lived token')}</span>`
         : blocked ? ` <span class="acct-blocked-hint" title="${a.localOnly
           ? t('This macOS Keychain-backed login stays on this machine. Log in as this account on {host} instead; copying it can invalidate rotating OAuth credentials.', { host: escHtml(hostLabel) })
-          : t('Runs on this machine only. For {host}: use “Log in on {host} as this account…” in the row’s menu (a per-account login held on the host), or turn on “Ship subscription logins to remote hosts”.', { host: escHtml(hostLabel) })}">${t('· this machine only')}</span>` : '';
+          : t('Runs on this machine only. For {host}: use “Log in on {host} as “{name}”…” in the row’s menu (a per-account login held on the host), or turn on “Ship subscription logins to remote hosts”.', { host: escHtml(hostLabel), name: escHtml(a.name || '') })}">${t('· this machine only')}</span>` : '';
       // Provenance + user note tags (2.201.0, real report: a key imported
       // from a host read as live-shared FROM it — say where it came from and
       // that it's an independent copy)
@@ -4684,14 +4684,7 @@ export function installManageAgents(App, ctx = {}) {
         // leaves; §ban-safety-clean, unlike shipping). Coexists with the
         // machine's global login. Once it lands, sessions on that host can
         // pick this account directly.
-        if (isSub && selectedHost && keyRow.dataset.blocked) {
-          items.splice(1, 0, { label: t('Log in on {host} as this account…', { host: hostLabel }), action: () => {
-            const login = remoteClaudeSubscriptionLoginCommand(id);
-            this._watchHostLogin(selectedHost, hostLabel, id, login.attempt);
-            run(login.command);
-            showToast(t('Sign in as “{name}” in the terminal — this login lives ON {host} only; the machine’s own login is untouched.', { name: a?.name, host: hostLabel }), { duration: 7000 });
-          } });
-        } else if (isSub && selectedHost && !a?.pooled) items.splice(1, 0, { label: t('Log in on {host} as “{name}”…', { host: hostLabel, name: a?.name || '' }), action: () => { done(); this._loginOnHostAs({ hostId: selectedHost, hostLabel, id, name: a?.name || '' }); } });   // B-9f45: whoever its folder there is signed in as (one address in two organizations shows no mismatch here)
+        if (isSub && selectedHost && !a?.pooled) items.splice(1, 0, { label: t('Log in on {host} as “{name}”…', { host: hostLabel, name: a?.name || '' }), action: () => { done(); this._loginOnHostAs({ hostId: selectedHost, hostLabel, id, name: a?.name || '' }); } });   // B-9f45: whoever its folder there is signed in as (one address in two organizations shows no mismatch here)
         // Re-login on THIS machine (2.332.0): most useful when the row shows
         // signed-out (idle refresh-token expiry, external revocation) — but
         // also offered while logged in, for rotating to a different login.

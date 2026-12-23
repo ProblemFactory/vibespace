@@ -11,18 +11,20 @@
 //      organization only ONE side names refuses nothing; one person in one organization under a changed address ⇒ goes on
 //   ③ NO READING ⇒ the start goes on: a machine that did not answer the look, a folder that names nobody, no folder, an account whose own
 //      folder names nobody (an address typed for it decides nothing). A login of nobody's name that stays there gets NO settings file of
-//      ours beside it. RED (both files sent, a copy): the ship itself makes the state no look can see
+//      ours beside it. RED (both files sent, a copy): the ship itself makes the state no look can see. One that makes way for ours takes the
+//      settings file beside it along. RED (that file left, a copy): the next start is refused over a folder this ship had filled
 //   ④ no LOGIN there (none, a wiped file, one a sign-out blanked) beside another's newer settings file ⇒ our account's files land whole,
-//      and the next start is taken. RED (the release's heal, a copy): the next start is refused over a folder this ship had filled. On a
+//      and the next start is taken. RED (that file left, a copy): the next start is refused over a folder this ship had filled. On a
 //      Mac the login is in its Keychain: there the settings file is the reading
 //   ⑤ THE ACT THE REFUSAL NAMES ENDS IT: a folder with our newer login under another's newer settings file is refused; the REAL page act's
 //      command — the REAL sign-in helper, the Codex line, a stand-in program — run there leaves a folder the next start takes
 //   ⑥ WHAT NO LOOK CAN SEE, held so the handbook stays true: another's newer login under OUR settings file goes on as ours; ⑤'s act ends it
 //   ⑦ a chat still RUNNING there is attached to, with no login sent; a new one is refused before the sweep that ends other writers, and
 //      before the device agent is asked for anything. RED (a copy that refuses at once): the running one is locked out
-//   ⑧ the look reads files on that machine alone (① to ④ ran without any other program on its PATH) and no token leaves it
+//   ⑧ the look reads files on that machine alone (its scripts start file tools and nothing else) and no token leaves it
 //   ⑨ the page: the refusal is a button for the one act — on the toast (one for a burst), in the failed window's body, over a brought-back
-//      conversation's Resume bar; the machine's «Add account…» offers it for such an account (the release hid it), and so does each row's ⋯
+//      conversation's Resume bar with its reason; the machine's «Add account…» offers it for such an account (the release hid it), and so
+//      does each row's ⋯. With shipping off the create's own look knows an account by its own sign-in, not by a typed address alone
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -110,11 +112,9 @@ const short = (r) => ({ refused: r.refused && (r.refused.code || r.refused.messa
 
 // the RED copies of the ladder
 const LOOK = 'const other = await otherLoginThere(h, rc);', EARLY = "if (e && e.code === 'held_login_other') heldBy = e; else {";
-const HEAL = between(SSH_SRC, '? [`if [ ! -e "${rdir}/', '\n', 'the heal');
-const OLD_HEAL = "? [`if [ -f \"${rdir}/${rc.probe.file}\" ] && ! grep -qE '${rc.probe.marker}' \"${rdir}/${rc.probe.file}\"; then rm -f \"${rdir}/${rc.probe.file}\"; fi`]";
 const noLook = MC.load(SSH_REL, anchored(SSH_SRC, LOOK, 'const other = null;', 'the ship without its look'), 'no-look');
-const oldHeal = MC.load(SSH_REL, anchored(SSH_SRC, HEAL, OLD_HEAL, 'the release\'s heal'), 'old-heal');
-const bothFiles = MC.load(SSH_REL, anchored(SSH_SRC, '...heal, ...kept,', "...heal, 'x=',", 'the ship that sends the settings file whatever stays there'), 'both-files');
+const bothFiles = MC.load(SSH_REL, anchored(SSH_SRC, '...heal, ...kept,', "...heal, 'set --',", 'the ship that sends the settings file whatever stays there'), 'both-files');
+const leavesBeside = MC.load(SSH_REL, anchored(SSH_SRC, 'else rm -f ${beside.map((f) => `"${rdir}/${f}"`).join(\' \')}; ', '', 'the ship that leaves the file beside a login it replaces'), 'leaves-beside');
 const refusesAtOnce = MC.load(SSH_REL, anchored(SSH_SRC, EARLY, "if (e && e.code === 'held_login_other') { await refuseHeld(e, ra); return; } else {", 'the chat that refuses at once'), 'at-once');
 
 console.log("— ① another account's sign-in in that account's folder there");
@@ -191,6 +191,19 @@ console.log('— ③ no reading: the start goes on as before');
   ok(kept.every((q) => q.first && q.left === '.claude.json,.credentials.json') && kept[0].named === null && kept[0].second === true && kept[1].named === B && kept[1].second === 'held_login_other',
     "a newer login of nobody's name stays, and our settings file does not go beside it: once the machine answers, the next start says whose it is", kept);
   ok(red.every((q) => q.first && q.named === A && q.second === true), "RED (the settings file sent whatever stays there, a copy): the ship itself puts this account's name beside the other's login, and no later look can tell", red);
+  // the login there is NOT newer: ours lands in its place, and the settings file beside it, however new, goes with it
+  const lands = async (Lm) => {
+    const out = [];
+    for (const [what, o, look] of [["a long-lived token, nobody's by the settings file beside it", { refresh: false }, 'answers'], ['a machine that did not answer', {}, 'no answer']]) {
+      const home = machine(); claudeIn(c.there(home), { login: B, cfg: B, at: OLD, cfgAt: NEW, ...o });
+      const r1 = await start(c, home, { look, Lm }), on = runsOn(c, home), named = cfgOf(c, home), r2 = await start(c, home, { Lm }), left = fs.readdirSync(c.there(home)).sort().join();
+      out.push({ what, first: r1.started && on === A, named, second: r2.refused ? r2.refused.code : r2.started, left });
+    }
+    return out;
+  };
+  const both = await lands(SL), half = await lands(leavesBeside);
+  ok(both.every((q) => q.first && q.named === A && q.second === true && q.left === '.claude.json,.credentials.json'), "an older login makes way for ours with the newer settings file beside it: the folder is this account's whole, and the next start is taken", both);
+  ok(half.every((q) => q.first && q.named === B && q.second === 'held_login_other'), "RED (that settings file left where it was, a copy): our login stands beside the other's name, and the next start is refused over a folder this ship had filled", half);
 }
 
 console.log("— ④ no login there, another's settings file left behind");
@@ -204,8 +217,8 @@ console.log("— ④ no login there, another's settings file left behind");
     rows.push({ what, good: r1.started && !r1.refused && runsOn(c, home) === A && cfg.oauthAccount.emailAddress === A && r2.started && !r2.refused, r: [short(r1), short(r2)] });
   }
   ok(rows.every((q) => q.good), `${rows.map((q) => q.what).join('; ')}: the account's login AND its settings file land, and the next start is taken`, rows.filter((q) => !q.good));
-  for (const [, o] of there.slice(0, 2)) { const home = machine(); plant(c.there(home), o); const r1 = await start(c, home, { Lm: oldHeal }), r2 = await start(c, home, { Lm: oldHeal }); reds.push({ first: r1.started, on: runsOn(c, home), second: isHeld(r2, 'Work', B) }); }
-  ok(reds.every((q) => q.first && q.on === A && q.second), "RED (the release's heal, a copy: the login's file alone, and only where one stands): our login lands beside the other's settings file, and the next start is refused over a folder this ship had filled", reds);
+  for (const [, o] of there.slice(0, 2)) { const home = machine(); plant(c.there(home), o); const r1 = await start(c, home, { Lm: leavesBeside }), r2 = await start(c, home, { Lm: leavesBeside }); reds.push({ first: r1.started, on: runsOn(c, home), second: isHeld(r2, 'Work', B) }); }
+  ok(reds.every((q) => q.first && q.on === A && q.second), "RED (that settings file left where it was, a copy — as the release did): our login lands beside the other's settings file, and the next start is refused over a folder this ship had filled", reds);
   { const home = machine(); plant(c.there(home), { login: '' }); const acct = am.resolveForSpawn(c.id, 'claude', { remote: true }); acct.remoteCreds.probe.marker = 'accessToken'; const r = await start(c, home, { spawnAccount: acct }); oldMarker.push(r.started, runsOn(c, home)); }
   ok(oldMarker[0] === true && oldMarker[1] === '', "RED (the release's mark of a login — the word alone): a login blanked by a sign-out there counted as one, kept ours out, and the start ran signed out", oldMarker);
   const mac = async (cfg, on) => { const home = machine(); claudeIn(c.there(home), { login: null, cfg, at: NEW }); return start(c, home, { mac: on }); };
@@ -284,8 +297,12 @@ console.log('— ⑧ what the look reads, and what leaves that machine');
     rows.push({ built: RC.isBuilt(look.script || ''), read: CREDS[acct.backend].heldLook.who(look.out || ''), leak: /access-of|refresh-of|SIGNATURE-PART/.test(look.out || ''), refused: isHeld(r, acct === c ? 'Work' : 'Work GPT', B) });
   }
   ok(rows.every((q) => q.built && !q.leak && q.refused && q.read.email === B), "the look's answer names the account and holds no token and no signature; its line is the one builder's form (any login shell reads it alike); a file written over many lines is read too", rows);
-  ok(!/\b(?:curl|wget|nc|node|python3?|claude|codex) /.test(CREDS.claude.heldLook.script + CREDS.codex.heldLook.script) && !fs.readdirSync(BIN).some((f) => ['curl', 'wget', 'node', 'claude', 'codex'].includes(f)) && which('tar') !== '',
-    'it reads files on that machine alone: every start above ran where no other program could be found, and the scripts name none');
+  // every word that stands where sh starts a program (a line's start, after | ; & ( and the keywords), assignments aside: file tools and the
+  // shell's own, nothing else — a form, not a list of what is forbidden
+  const FILE_TOOLS = ['tr', 'grep', 'head', 'cut', 'uname', 'printf', 'if', 'then', 'elif', 'else', 'fi', 'exit'];
+  const startsOf = (script) => [...new Set([...script.matchAll(/(?<=(?:^|[|;&(]|\b(?:if|then|elif|else|do)\b)\s*)([a-z][\w./-]*)(?![\w./-]*=)/g)].map((m) => m[1]))];
+  const run = [startsOf(CREDS.claude.heldLook.script), startsOf(CREDS.codex.heldLook.script)], planted = startsOf(`${CREDS.codex.heldLook.script} | curl -d @- x`);
+  ok(run.every((w) => w.includes('tr') && w.includes('grep') && w.every((x) => FILE_TOOLS.includes(x))) && planted.includes('curl'), 'it reads files on that machine alone: its scripts start file tools and nothing else (a planted line that sends the answer away is seen)', { run, planted });
 }
 
 console.log("— ⑨ the page: the refusal's button, and the machine's own menu");
@@ -304,14 +321,14 @@ console.log("— ⑨ the page: the refusal's button, and the machine's own menu"
   const doc = { createElement: el }, door = { label: 'L', run() { } }, content = el('div');
   new Function('heldDoor', 'winInfo', 'document', between(SLC_SRC, "        if (heldDoor) { const d = document.createElement('div');", '\n', "the failed window's body"))(door, { content }, doc);
   const inBody = content.kids[0] && content.kids[0].kids[0], BACK = between(SLC_SRC, '          if (heldDoor) { this.sessions.get(winInfo.id)', '\n', 'the brought-back window'), shown = [];
-  const goesOn = new Function('heldDoor', 'winInfo', `${BACK}\nreturn 'the account check';`), views = { sessions: new Map([['w1', { _showActBar: (x) => shown.push(x) }]]) };
-  const back = [goesOn.call(views, door, { id: 'w1' }), goesOn.call(views, null, { id: 'w1' })];
+  const goesOn = new Function('heldDoor', 'winInfo', 'text', `${BACK}\nreturn 'the account check';`), views = { sessions: new Map([['w1', { _showActBar: (x) => shown.push(x) }]]) };
+  const back = [goesOn.call(views, door, { id: 'w1' }, card.message), goesOn.call(views, null, { id: 'w1' }, card.message)];
   const CV = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8'), showBar = new Function('document', `return {${between(CV, '  _showActBar(act) {', '\n  }\n', "the act's bar")}\n  }};`)(doc)._showActBar;
   const box = el('div'), resume = el('resume'), status = el('status'), view = { _container: box, _resumeBar: resume, _statusBar: { element: status } }; box.append(resume, status);
-  showBar.call(view, { label: 'first', run() { } }); showBar.call(view, door);
-  const order = box.kids.map((k) => k.tag), inBar = box.kids[0].kids[0];
-  ok(toasts.length === 3 && toasts.every(Boolean) && !!inBody && inBody.textContent === 'L' && inBody.onclick === door.run && back[0] === true && back[1] === 'the account check' && shown.length === 1 && shown[0] === door
-    && order.join() === 'div,resume,status' && inBar.textContent === 'L' && inBar.onclick === door.run, "it stands on the toast (one for a burst, one for each account and machine), in the failed window's body, and over the Resume bar of a conversation brought back as history", { toasts, inBody: !!inBody, back, shown: shown.length, order });
+  showBar.call(view, { label: 'first', run() { } }); showBar.call(view, shown[0]);
+  const order = box.kids.map((k) => k.tag), [why, inBar] = box.kids[0].kids;
+  ok(toasts.length === 3 && toasts.every(Boolean) && !!inBody && inBody.textContent === 'L' && inBody.onclick === door.run && back[0] === true && back[1] === 'the account check' && shown.length === 1
+    && order.join() === 'div,resume,status' && why.textContent === card.message && why.className === 'chat-resume-note' && inBar.textContent === 'L' && inBar.onclick === door.run, "it stands on the toast (one for a burst, one for each account and machine), in the failed window's body, and over the Resume bar of a conversation brought back as history — there with its reason beside it, for each window of the burst", { toasts, inBody: !!inBody, back, shown: shown.length, order, why: why && why.textContent });
   const LOOP = between(MA_SRC, "        for (const sa of claudeAccts.filter((x) => x.type === 'subscription')) {", "        items.push({ label: t('New subscription — log in on {host}…'", "the machine's menu");
   const OTHER = '          if (!other && hostSubIds.includes(sa.id)) continue;', OLD_SKIP = '          if (hostSubIds.includes(sa.id)) continue;';
   const own = { 'sub-1': 'here@example.invalid', 'sub-4': 'here@example.invalid' };   // the machine's OWN login: of the refused account's address, and of one that has no folder there
@@ -322,13 +339,19 @@ console.log("— ⑨ the page: the refusal's button, and the machine's own menu"
   ok(m1.labels.join() === 'Log in on the box as “Work”…,Log in on the box as “New”…' && m1.acts[0].id === 'sub-1' && m1.acts[0].hostId === 'ssh-m' && m2.labels.join() === 'Log in on the box as “New”…',
     "the machine's «Add account…» offers the act for an account whose folder there holds another's sign-in, and still not for one that is right there or is the machine's own login; RED (the release's skip): it was hidden exactly then", { m1, m2 });
   // each account row's ⋯ on that machine: a Claude row's (whoever its folder there is signed in as) and a ChatGPT row's
-  const rowItem = (a, o) => { const items = [{ label: 'Check' }], acts = []; new Function('items', 'a', 'id', 'isSub', 'selectedHost', 'hostLabel', 't', 'done', between(MA_SRC, a, '   // B-9f45', "a row's ⋯")).call({ _loginOnHostAs: (x) => acts.push(x) }, items, { name: 'Work', ...o.row }, 'sub-1', true, o.host, 'the box', tt, () => { });
+  const rowItem = (a, o) => { const items = [{ label: 'Check' }], acts = []; new Function('items', 'a', 'id', 'isSub', 'selectedHost', 'hostLabel', 't', 'done', 'ctx', between(MA_SRC, a, '   // B-9f45', "a row's ⋯")).call({ _loginOnHostAs: (x) => acts.push(x) }, items, { name: 'Work', ...o.row }, 'sub-1', true, o.host, 'the box', tt, () => { }, { racct: o.host ? { verdicts: { 'sub-1': { usable: true, how: o.how || 'ship' } } } : null });
     const it = items.find((x) => x.label !== 'Check'); if (it) it.action(); return { label: it ? it.label : null, act: acts[0] || null }; };
-  const CLAUDE_ROW = 'if (isSub && selectedHost && !a?.pooled) items.splice(1, 0,', CODEX_ROW = "if (selectedHost && !a?.pooled) items.push({ label: t('Log in on {host} as";
-  const rowsOf = [CLAUDE_ROW, CODEX_ROW].map((a) => [rowItem(a, { host: 'ssh-m' }), rowItem(a, { host: null }), rowItem(a, { host: 'ssh-m', row: { pooled: true } })]);
-  ok(rowsOf.every(([on, here, pool]) => on.label === 'Log in on the box as “Work”…' && on.act && on.act.id === 'sub-1' && on.act.hostId === 'ssh-m' && here.label === null && pool.label === null) && rowsOf[0][0].act.backend === undefined && rowsOf[1][0].act.backend === 'codex',
-    "each account row's ⋯ on that machine offers the same act, Claude's and ChatGPT's; on this machine, or for a pool, it does not", rowsOf);
+  const CLAUDE_ROW = 'if (isSub && selectedHost && !a?.pooled) items.splice(1, 0,', CODEX_ROW = "if (selectedHost && ctx.racct?.verdicts?.[id]?.how === 'ship') items.push({ label: t('Log in on {host} as";
+  const rowsOf = [CLAUDE_ROW, CODEX_ROW].map((a) => [rowItem(a, { host: 'ssh-m' }), rowItem(a, { host: null }), rowItem(a, { host: 'ssh-m', row: { pooled: true }, how: 'pool-local-only' })]), linkedGpt = rowItem(CODEX_ROW, { host: 'ssh-m', how: 'host-login' });
+  ok(rowsOf.every(([on, here, pool]) => on.label === 'Log in on the box as “Work”…' && on.act && on.act.id === 'sub-1' && on.act.hostId === 'ssh-m' && here.label === null && pool.label === null) && rowsOf[0][0].act.backend === undefined && rowsOf[1][0].act.backend === 'codex' && linkedGpt.label === null && !MA_SRC.includes("t('Log in on {host} as this account…'"),
+    "each account row's ⋯ on that machine offers the same act by the one name the refusal says, Claude's and ChatGPT's — ChatGPT's only where a start uses that folder (its login is sent), never where it runs on the machine's own; on this machine, or for a pool, it does not", { rowsOf, linkedGpt });
   const wc = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
   ok((wc.match(/\bheldLoginCard\(\{ reqId: data\.reqId, h: hosts\.get\(data\.hostId\), account: (?:accounts\.get\(data\.accountId\)|spawnAccount), backend, other: \{ email: v\.dirEmail \} \}\)/g) || []).length === 2 && !/actually belongs to \$\{/.test(wc), "the create's own look (shipping off) says the same refusal, with the same act, at both its places");
+  // …and that look hands the RAW record, whose address is only ever typed: an account signed in here with nothing typed is known by its sign-in
+  const ACC = 'src/accounts.js', typedOnly = MC.load(ACC, anchored(fs.readFileSync(path.join(REPO, ACC), 'utf8'), 'norm(authNow.email || a.email || ', 'norm(a.email || ', "the verdict's typed address"), 'typed-only').AccountManager;
+  const c = claudeAcct(), at = (email) => ({ subscription: {}, codex: {}, hostSubs: [c.id], hostSubEmails: { [c.id]: email }, transport: 'ssh' }), raw = am.get(c.id);
+  const v1 = am.evaluateOnHost(raw, at(B), {}), v2 = am.evaluateOnHost(raw, at(A), {}), v3 = typedOnly.prototype.evaluateOnHost.call(am, raw, at(B), {});
+  ok(!raw.email && v1.usable === false && v1.reason === 'held-identity-mismatch' && v1.dirEmail === B && v2.usable && v2.how === 'host-held' && v2.heldVerified, "with shipping off, an account signed in here with nothing typed is refused over another's sign-in there, and runs on its own", { v1, v2 });
+  ok(v3.usable === true && v3.how === 'host-held', "RED (the release's look, the typed address alone): that start ran on the other's sign-in", v3);
 }
 report();

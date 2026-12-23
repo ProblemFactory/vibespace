@@ -2246,12 +2246,15 @@ class AccountManager {
     if (hostFacts && this._credsOf(backend).localOnly) return { usable: false, how: null, reason: 'this-machine-only', linked: false, held: false, heldVerified: false };   // _resolveHomeSpawn refuses it there (it said «ship» wherever the setting was on)
     const isSub = this._acctType(a) === 'subscription' || !this._credsOf(backend).supportsApiKeys;
     const norm = (v) => String(v || '').trim().toLowerCase();
-    const acctEmail = norm(a.email || (String(a.name || '').includes('@') ? a.name : ''));
     if (!isSub) {
       // API keys are the sanctioned programmatic path — always shippable
       return { usable: true, how: hostFacts ? 'ship' : 'local-env', reason: null, linked: false, held: false, heldVerified: false };
     }
     const authNow = this._readAuthFor(backend, a.id);
+    // B-9f45: the address its own SIGN-IN names, then a typed one, then a name that is one — the list row's order. The create hands the RAW
+    // record, whose address is only ever typed: an account signed in here with nothing typed had none, so another's sign-in in its folder
+    // there was not seen and the start ran on it (shipping off)
+    const acctEmail = norm(authNow.email || a.email || (String(a.name || '').includes('@') ? a.name : ''));
     const loggedIn = !!authNow.loggedIn && !authNow.oatFile; // our long-lived-token file is the token's road ('oat'), not a login to ship
     // Hosts KNOWN to hold this account's own login (noteHostLogins write-
     // through) minus the host being evaluated: "signed in SOMEWHERE else" is

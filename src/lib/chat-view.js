@@ -9477,8 +9477,8 @@ class ChatView {
     this._resumeBar = bar;
   }
 
-  // A refused resume's ONE act as a button over the Resume bar (row B-9f45: «Log in on {host} as “{name}”…»): the sentence that names it
-  // stands in the history, the Resume bar stays for the press after it
+  // A refused resume's ONE act as a button over the Resume bar (row B-9f45: «Log in on {host} as “{name}”…»), beside the refusal's own
+  // sentence (`why`); the Resume bar stays for the press after it
   _showActBar(act) {
     const container = this._container;
     if (!container || !act) return;
@@ -9490,7 +9490,10 @@ class ChatView {
     btn.className = 'chat-resume-btn held-login-door';
     btn.textContent = act.label;
     btn.onclick = act.run;
-    bar.append(btn);
+    const note = document.createElement('div');
+    note.className = 'chat-resume-note';
+    note.textContent = act.why || '';
+    bar.append(note, btn);
     const before = [this._resumeBar, this._statusBar?.element].find((el) => el && el.parentNode === container) || null;
     container.insertBefore(bar, before);
     this._actBar = bar;

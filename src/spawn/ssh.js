@@ -322,22 +322,23 @@ function sshLadder(c) {
             // first so the valid local copy restores it. Known residual risk:
             // clock skew between machines can misorder newest-wins when both
             // sides refreshed within the skew window (NTP makes this ~ms).
-            // B-9f45: with no login there EVERY file of the account goes first, not the login's alone — a settings file left from an
-            // earlier sign-in, newer than ours, stayed beside our login and named another account over it (the look above would then
-            // refuse a folder this very ship had filled). A login file that cannot be READ is no such file: nothing is removed then
+            // B-9f45: the marker is read over the file as one line; a login file that cannot be READ is no such file and stays
             const heal = rc.probe
-              ? [`if [ ! -e "${rdir}/${rc.probe.file}" ] || { [ -r "${rdir}/${rc.probe.file}" ] && ! tr -d "\\n\\r" < "${rdir}/${rc.probe.file}" | grep -qE '${rc.probe.marker}'; }; then rm -f ${(rc.files || []).map((f) => `"${rdir}/${f}"`).join(' ')}; fi`]
+              ? [`if [ -r "${rdir}/${rc.probe.file}" ] && ! tr -d "\\n\\r" < "${rdir}/${rc.probe.file}" | grep -qE '${rc.probe.marker}'; then rm -f "${rdir}/${rc.probe.file}"; fi`]
               : [];
-            // B-9f45: THE ACCOUNT'S OTHER FILES LAND ONLY WHERE ITS LOGIN LANDS. A login there newer than ours stays (newest wins); where the
-            // look could not say whose it is, our settings file beside it would say from then on that it is this account's — the one state
-            // no look can see, made by this very ship. Ours is dated by a mark in the folder (its second, as tar keeps it)
-            const beside = rc.probe && files.includes(rc.probe.file) ? files.filter((f) => f !== rc.probe.file) : [];
+            // B-9f45: THE ACCOUNT'S OTHER FILES GO WITH ITS LOGIN, never by their own age. A login there newer than ours stays (newest wins), and
+            // ours stay out: where the look could not say whose it is, our settings file beside it would say from then on that it is this
+            // account's — the one state no look can see, made by this very ship. A login there that is not newer (or is none) makes way for
+            // ours, and what stands beside it goes with it: another's settings file, newer than ours, stayed beside our login, and the next
+            // start was refused over a folder this ship had filled. Ours is dated by a mark in the folder (its second, as tar keeps it); no
+            // mark ⇒ neither
+            const beside = rc.probe && files.includes(rc.probe.file) ? rc.files.filter((f) => f !== rc.probe.file) : [];
             const ours = beside.length ? (await fs.promises.stat(path.join(rc.srcDir, rc.probe.file))).mtime.toISOString().replace(/[-T:]/g, '').replace(/^(\d{12})(\d\d).*/, '$1.$2') : '';
-            const kept = beside.length ? [`o="${rdir}/.ours-$$"; x=; TZ=UTC touch -t ${ours} "$o" && [ "${rdir}/${rc.probe.file}" -nt "$o" ] && x="${beside.map((f) => `--exclude=${f}`).join(' ')}"; rm -f "$o"`] : [];
+            const kept = beside.length ? [`set --; o="${rdir}/.ours-$$"; if TZ=UTC touch -t ${ours} "$o"; then if [ "${rdir}/${rc.probe.file}" -nt "$o" ]; then set -- ${beside.map((f) => `--exclude=${f}`).join(' ')}; else rm -f ${beside.map((f) => `"${rdir}/${f}"`).join(' ')}; fi; fi; rm -f "$o"`] : [];
             // GNU-tar-only flag; no `|| tar -x` fallback — the first tar already
             // consumed the ssh stdin stream, a fallback would extract nothing
             // and silently spawn with missing creds. Non-GNU hosts fail LOUD.
-            const script = [`umask 077`, `mkdir -p "${rdir}"`, ...heal, ...kept, `tar -x --keep-newer-files${beside.length ? ' $x' : ''} -C "${rdir}"`, ...(rc.ensureTargets || []), ...links].join('; ');
+            const script = [`umask 077`, `mkdir -p "${rdir}"`, ...heal, ...kept, `tar -x --keep-newer-files${beside.length ? ' "$@"' : ''} -C "${rdir}"`, ...(rc.ensureTargets || []), ...links].join('; ');
             await execFileAsync('ssh', [...hosts.sshArgs(h), '--', script], { env: hosts.sshEnv(), input: tar, timeout: 20000 });
             return acctFolderAssign(rc.envVar, rdir);
           };

@@ -62,6 +62,21 @@ check('HELD+LINKED both → held WINS (2.243.2 precedence: dir creds are determi
   return v.usable && v.how === 'host-held' && v.held && v.linked;
 })()));
 
+// row B-9f45: the create hands the RAW record, whose address is only ever TYPED: an account signed in HERE with nothing typed had none, so
+// another's sign-in in its folder there was not seen (shipping off) and the start ran on it. Its own sign-in's address decides, a typed one
+// only where that names none
+console.log('── the row\'s own sign-in names it ──');
+{
+  const signedIn = (name, email) => { const s = accounts.createSubscription({ name }); fs.writeFileSync(path.join(accounts.subDir(s.id), '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'tok', refreshToken: 'ref', expiresAt: Date.now() + 3600e3 } })); fs.writeFileSync(path.join(accounts.subDir(s.id), '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: email } })); return s; };
+  const own = signedIn('Own', 'own@example.com'), typed = signedIn('Typed', 'really@example.com'); accounts.setEmail(typed.id, 'typed@example.com');
+  const at = (a, email) => evalV(a, F({ hostSubs: [a.id], hostSubEmails: { [a.id]: email } }));
+  check('(premise: the raw record of the first names no address)', !accounts.get(own.id).email);
+  check('signed in here, nothing typed: another\'s sign-in in its folder there → refused loudly', verdictOf((() => { const v = at(own, 'stranger@example.com'); return !v.usable && v.reason === 'held-identity-mismatch' && v.dirEmail === 'stranger@example.com'; })()));
+  check('…its own there → host-held (verified); the machine\'s own login of its address → host-login', verdictOf((() => { const v = at(own, 'OWN@example.com'), w = evalV(own, F({ subscription: { email: 'own@example.com' } })); return v.usable && v.how === 'host-held' && v.heldVerified && w.usable && w.how === 'host-login'; })()));
+  check('another address typed for it: its sign-in\'s decides, as in the list (its own there → host-held; the typed one\'s → refused)', verdictOf((() => { const v = at(typed, 'really@example.com'), w = at(typed, 'typed@example.com'); return v.usable && v.how === 'host-held' && !w.usable && w.reason === 'held-identity-mismatch'; })()));
+  for (const x of [own, typed]) accounts.remove(x.id);
+}
+
 console.log('── not-on-this-host vs never-signed-in ──');
 accounts.noteHostLogins('host-nov', [subOut.id]);
 check('no login HERE but held elsewhere → not-on-this-host (+otherHosts)', verdictOf((() => {

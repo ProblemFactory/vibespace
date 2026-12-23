@@ -414,21 +414,33 @@ console.log('\n⑧ the cures\' behaviour (round wldn7whag):');
   ck('(b) the backfill: the row read now takes the host\'s address; the row that could not be read takes NOTHING (and is named)', amS.get(HR).email === 'hr@example.test' && !amS.get(HU).email && Array.isArray(r3.body && r3.body.foldUnjudged) && r3.body.foldUnjudged.some((x) => x.id === HU), JSON.stringify({ HR: amS.get(HR).email, HU: amS.get(HU).email || null, unjudged: r3.body && r3.body.foldUnjudged }));
   // (b2) THE HOST's FOLD (row B-9f45): two rows are one account only when the folder there holds what its OWN row is signed in as. A folder
   // that holds ANOTHER account's sign-in — a wrong sign-in made there, or one the person is about to replace — is no second record of that
-  // account; a row that names nobody yet still is. RED (the release's route, a copy): the look at that machine alone made one row of two people
+  // account; a row signed in HERE whose login names nobody is nobody's (a typed address decides nothing), on either side; one address in
+  // two organizations is two accounts. A row not signed in here is still folded into the account its folder there holds. RED (the
+  // release's fold, a copy): the look at that machine alone made one row of each of those pairs
   const foldThere = async (mod) => {
-    const amF = new AccountManager({ dataDir: fs.mkdtempSync(path.join(ROOT, 'there-')), safeFs: door, platform: 'linux' });
-    const { id: ONE } = amF.createSubscription({ name: 'Person One' }); signIn(amF, ONE, 73); amF.finalizeSubscription(ONE);
-    const { id: TWO } = amF.createSubscription({ name: 'Person Two' }); signIn(amF, TWO, 74); amF.finalizeSubscription(TWO);
-    const { id: NEWER } = amF.createSubscription({ name: 'Unnamed' }); fs.writeFileSync(path.join(amF.subDir(NEWER), '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: ACCESS, refreshToken: REFRESH, expiresAt: Date.now() + 36e5 } }));
-    await amF.displayRefresh(NEWER);
-    const moved = [], there = { get: () => ({ transport: 'ssh', name: 'h' }), accountsStatus: async () => ({ platform: 'linux', hostSubs: [ONE, NEWER], hostSubEmails: { [ONE]: emailOf(74), [NEWER]: emailOf(73) } }), renameHostSubDir: async (_, from, to) => { moved.push([from, to]); return true; } };
-    const r = await quiet(() => call(wire(amF, there, mod).get.get('/api/hosts/:id/accounts-status'), { params: { id: 'h1' } })), name = (id) => ({ [ONE]: 'one', [TWO]: 'two', [NEWER]: 'unnamed' })[id];
-    return { rows: [ONE, TWO, NEWER].filter((id) => amF.get(id)).map(name).join(), one: (amF.list().accounts.find((x) => x.id === ONE) || {}).email || null, moved: moved.map((m) => m.map(name).join('→')).join(), verdict: r.body && r.body.verdicts && r.body.verdicts[ONE] ? r.body.verdicts[ONE].reason : null };
+    const amF = new AccountManager({ dataDir: fs.mkdtempSync(path.join(ROOT, 'there-')), safeFs: door, platform: 'linux' }), id = {}, there = {};
+    const row = (name, how, onHost = null) => { const s = amF.createSubscription({ name }); id[name] = s.id; how(s.id); if (onHost) there[s.id] = emailOf(onHost); };
+    const here = (n, org = null) => (x) => { signIn(amF, x, n); if (org) fs.writeFileSync(path.join(amF.subDir(x), '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: emailOf(n), accountUuid: 'person-' + n, organizationUuid: org } })); amF.finalizeSubscription(x); };
+    const nobody = (typed = null) => (x) => { signIn(amF, x, 90); fs.unlinkSync(path.join(amF.subDir(x), '.claude.json')); if (typed) amF.setEmail(x, emailOf(typed)); }, notHere = () => { };
+    row('one', here(73), 74); row('two', here(74));                     // a folder there of another account
+    row('three', here(78)); row('unnamed', nobody(), 78);               // signed in here, naming nobody
+    row('org-a', here(75, 'org-a')); row('org-b', here(75, 'org-b'), 75);   // one address, two organizations
+    row('typed', nobody(76)); row('typed-there', notHere, 76);          // the other row's address only typed, beside a login of nobody's name
+    row('bare', notHere, 73);                                           // no login here: the account its folder there holds
+    for (const x of Object.values(id)) await amF.displayRefresh(x);
+    const nameOf = (x) => Object.keys(id).find((k) => id[k] === x), moved = [];
+    const h = { get: () => ({ transport: 'ssh', name: 'h' }), accountsStatus: async () => ({ platform: 'linux', hostSubs: Object.keys(there), hostSubEmails: { ...there } }), renameHostSubDir: async (_, from, to) => { moved.push(`${nameOf(from)}→${nameOf(to)}`); return true; } };
+    const r = await quiet(() => call(wire(amF, h, mod).get.get('/api/hosts/:id/accounts-status'), { params: { id: 'h1' } }));
+    const stands = (k) => !!amF.get(id[k]), emailNow = (k) => (amF.list().accounts.find((x) => x.id === id[k]) || {}).email || null;
+    return { pairs: [['one', 'two'], ['three', 'unnamed'], ['org-a', 'org-b'], ['typed', 'typed-there']].map((q) => q.filter(stands).length).join(), bare: stands('bare'), one: emailNow('one'), unnamed: emailNow('unnamed'), moved: moved.join(), verdict: r.body && r.body.verdicts && r.body.verdicts[id.one] ? r.body.verdicts[id.one].reason : null };
   };
-  const ROUTE = 'src/server/account-usage-routes.js', noGuard = mutantCopies('acctfold', REPO).load(ROUTE, anchored(fs.readFileSync(path.join(REPO, ROUTE), 'utf8'), '          if (!readNow(rec) || (own && own !== em)) continue;\n', '', 'the fold\'s own-row guard'), 'fold-anyone');
-  const f1 = await foldThere(routes), f2 = await foldThere(noGuard);
-  ck('(b2) the host\'s fold: a folder there that holds ANOTHER account\'s sign-in folds nothing — both people\'s rows stay, its row keeps its own address, the verdict names it; a row that names nobody is still folded into the account it is', f1.rows === 'one,two' && f1.one === emailOf(73) && f1.moved === 'unnamed→one' && f1.verdict === 'held-identity-mismatch', JSON.stringify(f1));
-  ck('(b2) RED (the release\'s route, a copy): the look at that machine folds one person\'s row into the other\'s', !/one,two/.test(f2.rows) && f2.rows !== '', JSON.stringify(f2));
+  const ROUTE = 'src/server/account-usage-routes.js', ROUTE_SRC = fs.readFileSync(path.join(REPO, ROUTE), 'utf8'), at0 = ROUTE_SRC.indexOf('          const wordOf = (x) =>'), at1 = ROUTE_SRC.indexOf('          if (dup) {', at0);
+  const RELEASE_FOLD = "          if (!rec.email && readNow(rec)) { try { accounts.setEmail(dirId, email); } catch { } }\n          const dup = all.find((x) => x.id !== dirId && oauthUsageAccount(x) && readNow(x)\n            && String(x.email || (String(x.name || '').includes('@') ? x.name : '')).trim().toLowerCase() === em);\n";
+  const oldFold = mutantCopies('acctfold', REPO).load(ROUTE, anchored(ROUTE_SRC, at0 > 0 && at1 > at0 ? ROUTE_SRC.slice(at0, at1) : 'the fold is not where this suite reads it', RELEASE_FOLD, 'the host route\'s fold'), 'release-fold');
+  const f1 = await foldThere(routes), f2 = await foldThere(oldFold);
+  ck('(b2) the host\'s fold: a folder there that holds ANOTHER account\'s sign-in, a login here that names nobody (either row), one address in two organizations — each pair stays two rows; the row keeps its own address and the verdict names it; the unnamed one takes the folder\'s address, no more', f1.pairs === '2,2,2,2' && f1.one === emailOf(73) && f1.unnamed === emailOf(78) && f1.verdict === 'held-identity-mismatch', JSON.stringify(f1));
+  ck('(b2) …and a row not signed in here is still folded into the account its folder there holds — that one alone', f1.bare === false && f1.moved === 'bare→one', JSON.stringify(f1));
+  ck('(b2) RED (the release\'s fold, a copy): the look at that machine makes one row of each of the four pairs', f2.pairs === '1,1,1,1', JSON.stringify(f2));
   // (c) THE UNDECIDED LINK, both harnesses: a kept link counts only while its address is the machine login's present one
   const { setupUsage } = require(path.join(REPO, 'src/usage-routes.js'));
   const LD = fs.mkdtempSync(path.join(ROOT, 'link-'));

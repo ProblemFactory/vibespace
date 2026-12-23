@@ -194,10 +194,10 @@ const DEBT = [
   // (the engine's three rows LEFT with identity unit 4, 主开发 r3011: its groups ask the one comparison)
   // the machine login's link: the organisation first
   ['_usageGlobalLink', 'false-merge', 'seats-one-org'],
-  // the record alone (a.email, or a name with «@»): one address in two organisations is one account; a declared address that differs
-  // splits; a RENAMED row with no declared address has nothing to compare — the host check links none (reloginResolve's three rows
-  // LEFT with identity unit 3: it asks the one comparison)
-  ['evaluateOnHost', 'false-merge', 'one-address-two-orgs'], ['evaluateOnHost', 'proven-split', 'same-declared-conflict'], ['evaluateOnHost', 'proven-split', 'same-renamed'],
+  // an address alone (the row's own sign-in's, else the typed one, else a name that is one): one address in two organisations is one
+  // account (its two «proven-split» rows LEFT with row B-9f45: the raw record's address was only the typed one; reloginResolve's three
+  // rows LEFT with identity unit 3: it asks the one comparison)
+  ['evaluateOnHost', 'false-merge', 'one-address-two-orgs'],
 ];
 // doors not judged in-process — each with why (this list only falls too)
 const UNJUDGED = {
@@ -245,7 +245,7 @@ const RIGHT = {
   // identity unit 3: the relogin on the one comparison — one-address-two-orgs and strangers-renamed now rightly DIFFERENT; same-no-org
   // falls to «unproven» (ask) by ruling (b): one address with no organisation named proves no account
   reloginResolve: ['same-both-org', 'same-one-org', 'same-renamed', 'seats-one-org', 'one-address-two-orgs', 'strangers', 'strangers-renamed'],
-  evaluateOnHost: ['same-both-org', 'same-one-org', 'same-no-org', 'seats-one-org', 'strangers', 'strangers-renamed'],
+  evaluateOnHost: ['same-both-org', 'same-one-org', 'same-no-org', 'same-declared-conflict', 'same-renamed', 'seats-one-org', 'strangers', 'strangers-renamed'],   // row B-9f45: the row's own sign-in names it, whatever was typed or renamed
   _usageGlobalLink: ['same-both-org', 'same-one-org', 'same-no-org', 'same-declared-conflict', 'same-renamed', 'one-address-two-orgs', 'strangers', 'strangers-renamed'],
   // identity unit 4 (主开发 r3011): the engine's groups on the one comparison — same-one-org, seats-one-org and seats-org-only now
   // right; same-no-org (an address with no organisation proves no account, Q4) and same-declared-conflict (ruling [1]) fall APART
@@ -280,7 +280,8 @@ const DOOR_MARKS = {
   evaluateOnHost: { 'evaluateOnHost(': { 'src/accounts.js': 1, 'src/ws-create.js': 2, 'src/routes/account-tails.js': 1, 'src/server/account-usage-routes.js': 1 } },
   _usageGlobalLink: { '_usageGlobalLink = ': { 'src/usage-routes.js': 4 } },
   usageIdentityGroups: { 'usageIdentityGroups(': { 'src/server/usage-pool-engine.js': 3 }, 'groupKeyOf(': { 'src/server/usage-pool-engine.js': 3 }, 'identityGroupsOf(': { 'src/server/usage-pool-engine.js': 2 } },   // + its PURE grouping (unit 4); groupKeyOf( 3: the release's key the B-6a92 door read is gone (r5264: the hold and its door read ONE notion, rowOwnOf)
-  sameAccount: { 'sameAccount(': { 'src/account-identity.js': 2, 'src/accounts.js': 1, 'src/server/usage-pool-engine.js': 1 }, 'identityRecordOf(': { 'src/account-identity.js': 1, 'src/accounts.js': 6, 'src/server/usage-pool-engine.js': 4 } },   // + the move search's seeded read of an untied row (r2915); engine 4: + B-6a92's door at every press reading the kept facts (主开发 r5481 (2): the other rows' logins, the row's own identity on file — in memory, no file read; r5516 (3): the row's own harness)
+  sameAccount: { 'sameAccount(': { 'src/account-identity.js': 2, 'src/accounts.js': 1, 'src/server/usage-pool-engine.js': 1, 'src/spawn/ssh.js': 1, 'src/server/account-usage-routes.js': 1 }, 'identityRecordOf(': { 'src/account-identity.js': 1, 'src/accounts.js': 6, 'src/server/usage-pool-engine.js': 4, 'src/spawn/ssh.js': 1, 'src/server/account-usage-routes.js': 1 } },   // row B-9f45: ssh.js = the ship's look at the folder it is about to write (only «different» refuses); account-usage-routes = the host route's fold (one of its rows signed in here by what its sign-in names).
+    // + the move search's seeded read of an untied row (r2915); engine 4: + B-6a92's door at every press reading the kept facts (主开发 r5481 (2): the other rows' logins, the row's own identity on file — in memory, no file read; r5516 (3): the row's own harness)
   'usage-anchors identityKeyFor (alone)': { 'identityKeyFor(': { 'src/reading-repair.js': 1, 'src/usage-anchors.js': 1, 'src/server/usage-pool-engine.js': 1 } },
   // two of identityVerdict's four are a NAMESAKE: the mac helper's code-signing verdict (agentd), not an account door
   'oat-mint-model identityVerdict': { 'identityVerdict(': { 'src/oat-mint-model.js': 1, 'src/server/oat-mint.js': 1, 'src/mac-helper-identity.js': 1, 'src/agentd/stream-mac.js': 1 } },

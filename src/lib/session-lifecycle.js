@@ -529,7 +529,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         else showToast(text, { type: 'error' });
         if (sessionMode === 'chat' && resumeId && !fork && !/^sess-\d/.test(resumeId)) {   // B-a5a4 (5): every chat harness (it was claude's alone — viewSession reads any backend)
           rescueViewOnly();
-          if (heldDoor) { this.sessions.get(winInfo.id)?._showActBar?.(heldDoor); return true; }   // B-9f45: the history says the sentence; its act stands over the Resume bar as long as it does
+          if (heldDoor) { this.sessions.get(winInfo.id)?._showActBar?.({ ...heldDoor, why: text }); return true; }   // B-9f45: the sentence and its act, over the Resume bar (the history can be drawn after the failed start, and a burst has one toast: the bar says why by itself)
           // an account the create refused (a resume that never asked — the sidebar card, resume-all; lane
           // resume-account-door): the rescued window's bar says it with its doors, on fresh facts
           if (/^Account error: /.test(String(msg.message || '')) && this.resumeAccountCheck) {   // B-a5a4 follow-up: the server's message, never its translation
@@ -2059,7 +2059,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           // signing in" in a CW-H200 session's menu = looked like a broken
           // account)
           const others = (v.otherHosts || []).map((h) => this._hostNamesKnown?.[h] || h).join(', ');
-          return t('“{name}” isn’t logged in on {host} — it’s logged in on {others}. Use “Log in on host as this account” for {host} (Manage agents), or run the session on {others}.', { name: a.name, host: rHostName || t('this machine'), others: others || '?' });
+          return t('“{name}” isn’t logged in on {host} — it’s logged in on {others}. In Manage agents, use “Log in on {host} as “{name}”…”, or run the session on {others}.', { name: a.name, host: rHostName || t('this machine'), others: others || '?' });
         }
         if (v.reason === 'never-signed-in') return t('“{name}” never finished signing in — complete its login in Manage agents first.', { name: a.name });
         if (v.reason === 'dial-no-ship') return t('Subscription logins can’t ship to a paired device — log in on the device, or use an API-key account');
