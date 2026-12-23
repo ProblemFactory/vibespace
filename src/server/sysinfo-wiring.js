@@ -143,7 +143,8 @@ async function remoteProcs(hostId) {
     const r = await dm.procList();
     if (r?.procs) return { host: hostId, ...r };
   } catch { /* fall through to the ssh rung */ }
-  const out = await hosts._hostShell(h, sysinfo.TABLE_SCRIPT, { timeoutMs: 10000 });   // B-55ac: the starts and the table in ONE call
+  // B-55ac: the starts and the table in ONE call
+  const out = await hosts._hostShell(h, sysinfo.TABLE_SCRIPT, { timeoutMs: 10000 });
   const { rows: all, starts } = sysinfo.parseTable(out);
   if (!all.length) throw new Error('process listing returned nothing usable');
   // no CPU sampling on the ssh rung (stateless per call) — ps lifetime % only

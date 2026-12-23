@@ -36,6 +36,7 @@ if (process.env.VS_SWEEP_HOLDER) {
 }
 
 const require = createRequire(import.meta.url);
+const startOf = (pid) => require('../src/proc-identity.js').startToken(pid) || 'l1';   // B-55ac: an end names its process by number AND start (a pid that is not there: any start)
 const { sweepWriters: sweepWritersRaw, sweepSharedLegs, parseSwept, fdScanShellFns, cliIdentityShellFns } = require('../src/writer-sweep.js');
 const { harnessOf: harnessOfWS } = require('../src/harnesses/index.js');
 // dc-harness-store (2.369.213): the holder legs are each descriptor's
@@ -1340,7 +1341,6 @@ if (fs.existsSync('/proc/self')) {
 
   // ── the REMOTE script, run for real (it is transport-agnostic text) ──
   const { killPidShell } = require('../src/hosts.js');
-  const startOf = (pid) => require('../src/proc-identity.js').startToken(pid) || 'l1';   // B-55ac: an end names its process by number AND start (a pid that is not there: any start)
   // A non-zero exit is a RESULT here (a failing `kill` is the one thing the
   // script is allowed to report that way) — read it, never throw out of the
   // section: an exception is not a red assertion.

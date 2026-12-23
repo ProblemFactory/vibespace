@@ -58,6 +58,7 @@ const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const K = require('../src/server/browser-keeper.js');
 const F = require('../src/browser-facts.js');
+const PI = require('../src/proc-identity.js');
 // row B-456e U1 (主开发 r9826 / r9829): THE PROCESSES THIS SUITE PLANTS stand for this hub's own daemons — `sleep`s spawned before
 // their data folder exists, carrying no launch config — so its keepers are handed that one fact (src/hub-mark.js recordProof's seam);
 // every liveness is still read by pid + start, and a pid that names no process is still gone
