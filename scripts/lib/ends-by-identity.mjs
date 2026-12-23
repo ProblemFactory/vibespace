@@ -288,8 +288,9 @@ function argsAt(t, i) {
  *  argument — SIGTERM by default — or a pid read inline through nested calls), and every started kill / pkill / killall / fuser. Not a
  *  site of the NUMBER class: the zero probe; the pid off a child handle bound in that file to a spawn / fork / execFile / exec ('handle').
  *  主开发 r16016: 'self' is a pass, and the narrowest one: the first argument, as written, is process.pid and nothing else. A name that
- *  was given it, process.ppid, or any expression around it stays a NUMBER; a minus before it is a GROUP. NOT SEEN: a file whose own
- *  `process` is not node's, or that writes process.pid (no suite does either).
+ *  was given it, process.ppid, or any expression that holds it stays a NUMBER; a minus before it is a GROUP. NOT SEEN: this call where
+ *  `process` is not node's own. Several suites hand a made-up process to product text (test-job-hub-main, test-discovery-spawn,
+ *  test-stop-tree, test-stop-record and others); none of them writes this call in it, and no suite writes process.pid.
  *  主开发 r12299: «handle» is NO PASS any more — a kill call aimed at a handle's plain pid is a lack the law already names, and after the
  *  reap it is a bare number: a class of its own with a ratchet of its own (handleLawCensus, scripts/fixtures/handle-kill-debt.json); its
  *  passes are the handle's own kill method and endChild.
@@ -367,7 +368,10 @@ export const PLANTED = Object.freeze({
     'a name given process.pid': "const me = process.pid;\nprocess.kill(me, 'SIGKILL');\n",
     'a number read from a file': "process.kill(Number(fs.readFileSync(f, 'utf8')), 'SIGKILL');\n",
     'process.ppid': "process.kill(process.ppid, 'SIGTERM');\n",
-    'an expression around it': "process.kill(pid || process.pid, 'SIGTERM');\n",
+    'an expression that ends with it': "process.kill(pid || process.pid, 'SIGTERM');\n",
+    'an expression that begins with it': "process.kill(process.pid + 1, 'SIGTERM');\n",
+    'parentheses around it': "process.kill((process.pid), 'SIGTERM');\n",
+    'the parent\'s own number written into a child\'s text': "const child = `process.kill(${process.pid}, 'SIGTERM')`;\n",
   }),
   selfGroup: "process.kill(-process.pid, 'SIGKILL');\n",
   ringOneArg: DOOR_IMPORT + "process.kill(rec.pid);\n",                                                         // SIGTERM by default
