@@ -964,9 +964,11 @@ const lin = machine('dev-lin', { platform: 'linux', env: { PATH: '/usr/bin' }, f
 const CAPS = { 'dev-mac': ['browser-serve', 'browser-builds', 'browser-remove'], 'dev-win': ['browser-serve', 'browser-builds', 'browser-remove'], 'dev-lin': ['browser-serve', 'browser-builds'] };
 const MACH = { 'dev-mac': mac, 'dev-win': win, 'dev-lin': lin };
 const devices = {};
-const GATE = { remove: null }; // verify r1: hold a machine's `remove` answer (the op has run there) — a start racing a delete
+const GATE = { remove: null, at: 0 }; // verify r1: hold a machine's `remove` answer (the op has run there) — a start racing a delete; `at` = how many have come to stand here
+// …and the start is asked once the op STANDS here, never at the first file it took: until its folder is gone whole that machine refuses a start by name (profile_busy), which is another scene (at a load of 39 the control met it)
+const removeStands = async (n) => { for (let i = 0; i < 500 && GATE.at === n; i++) await new Promise((r) => setTimeout(r, 10)); return GATE.at > n; };
 for (const [id, mm] of Object.entries(MACH)) {
-  const self = { connect: async () => ({ info: { capabilities: CAPS[id] } }), _request: async ({ action, params }) => { const r = await S.runBrowserServeOp(mm.bs, action, params); if (action === 'remove' && GATE.remove) await GATE.remove; return { result: r }; } };
+  const self = { connect: async () => ({ info: { capabilities: CAPS[id] } }), _request: async ({ action, params }) => { const r = await S.runBrowserServeOp(mm.bs, action, params); if (action === 'remove' && GATE.remove) { GATE.at++; await GATE.remove; } return { result: r }; } };
   devices[id] = {
     browserServe: (action, params) => DeviceManager.prototype.browserServe.call(self, action, params),
     tcpForward: async (port) => {
@@ -1666,13 +1668,13 @@ console.log('— ⑤ verify r1');
   const raceOnce = async (base) => {
     const pr = k.createProfile({ label: 'Race ' + Math.random().toString(16).slice(2, 6), host: 'dev-mac' }, owner);
     const own = path.join(mac.home, '.agent-browser', 'vs-' + pr.id); fs.mkdirSync(path.join(own, 'Default'), { recursive: true }); fs.writeFileSync(path.join(own, 'Default', 'Cookies'), 'logins');
-    let rel; GATE.remove = new Promise((r) => { rel = r; });
+    let rel; GATE.remove = new Promise((r) => { rel = r; }); const was = GATE.at;
     const dP = call(base, 'DELETE', `/api/browser/profiles/${pr.id}`);
-    for (let i = 0; i < 200 && fs.existsSync(path.join(own, 'Default', 'Cookies')); i++) await new Promise((r) => setTimeout(r, 10));
+    const stood = await removeStands(was);
     let st; try { st = await k.start(pr.id, { why: 'attach' }); } catch (e) { st = { thrown: e.code }; }
     rel(); GATE.remove = null;
     const d = await dP;
-    const res = { st, d, kept: !!k.profile(pr.id), running: mac.st.running.has('vs-' + pr.id) };
+    const res = { stood, st, d, kept: !!k.profile(pr.id), running: mac.st.running.has('vs-' + pr.id) };
     if (res.kept) { try { await k.stop(pr.id, { why: 'user' }); } catch { /* none */ } try { k.removeProfile(pr.id); } catch { /* none */ } }
     return res;
   };
@@ -1689,22 +1691,22 @@ console.log('— ⑤ verify r1');
     res.json({ ...k.removeProfile(req.params.id, { unpin }), unpinned: u.cleared, ...(m ? { machine: m } : {}) });`);
   const APIr = await serve(Rr);
   const rc = await raceOnce(APIr);
-  ok(rc.st.state === 'ready' && rc.d.status === 409 && rc.d.json.code === 'running' && gateOf(rc.kept) && verdictOf(rc.running), 'CONTROL (the machine asked BEFORE the record goes): the start lands in between — the folder\'s logins are gone there, yet the Delete answers 409 running and the profile stays listed', { st: rc.st, d: rc.d.json });
+  ok(gateOf(rc.stood) && rc.st.state === 'ready' && rc.d.status === 409 && rc.d.json.code === 'running' && gateOf(rc.kept) && verdictOf(rc.running), 'CONTROL (the machine asked BEFORE the record goes): the start lands in between — the folder\'s logins are gone there, yet the Delete answers 409 running and the profile stays listed', { stood: rc.stood, st: rc.st, d: rc.d.json });
   setupWith(R);
   const r1 = await raceOnce(API);
-  ok(r1.st.thrown === 'not-found' && r1.d.status === 200 && gateOf(r1.d.json.machine) && r1.d.json.machine.removed === true && !r1.kept && !r1.running, 'a Delete racing an agent\'s first command: the record went first (that start is not-found), the folder there deleted, nothing runs there', { st: r1.st, d: r1.d.json });
+  ok(gateOf(r1.stood) && r1.st.thrown === 'not-found' && r1.d.status === 200 && gateOf(r1.d.json.machine) && r1.d.json.machine.removed === true && !r1.kept && !r1.running, 'a Delete racing an agent\'s first command: the record went first (that start is not-found), the folder there deleted, nothing runs there', { stood: r1.stood, st: r1.st, d: r1.d.json });
   // the panel's Delete… (forget) takes the same order
   const T2 = require('../src/server/browser-trace.js');
   const tr2 = T2.create({ dataDir: DATA, homeDir: HOME, keeper: k, log, sweepEveryMs: 3600e3 });
   const pf = k.createProfile({ label: 'Forget race', host: 'dev-mac' }, owner);
   fs.mkdirSync(path.join(mac.home, '.agent-browser', 'vs-' + pf.id), { recursive: true });
-  let relf; GATE.remove = new Promise((r) => { relf = r; });
+  let relf; GATE.remove = new Promise((r) => { relf = r; }); const wasF = GATE.at;
   const fP = tr2.forgetProfile(pf.id, {});
-  for (let i = 0; i < 200 && fs.existsSync(path.join(mac.home, '.agent-browser', 'vs-' + pf.id)); i++) await new Promise((r) => setTimeout(r, 10));
+  const stoodF = await removeStands(wasF);
   let sf; try { sf = await k.start(pf.id, { why: 'attach' }); } catch (e) { sf = { thrown: e.code }; }
   relf(); GATE.remove = null;
   const fr = await fP;
-  ok(sf.thrown === 'not-found' && gateOf(fr.ok) && gateOf(fr.machine) && fr.machine.removed === true && !k.profile(pf.id) && !mac.st.running.has('vs-' + pf.id), 'the panel\'s Delete… racing a start: the same order (record first, then the machine)', { sf, fr: fr && fr.machine });
+  ok(gateOf(stoodF) && sf.thrown === 'not-found' && gateOf(fr.ok) && gateOf(fr.machine) && fr.machine.removed === true && !k.profile(pf.id) && !mac.st.running.has('vs-' + pf.id), 'the panel\'s Delete… racing a start: the same order (record first, then the machine)', { stoodF, sf, fr: fr && fr.machine });
   try { tr2.stop?.(); } catch { /* none */ }
   // F3 · THIS computer's never-started profile: the restart route still answers 404 "no browser record" (no launch, no `cold`)
   const here = k.createProfile({ label: 'Here' }, owner);
