@@ -6177,7 +6177,7 @@ await section(async () => {
 
 // §85 A PID IS NEVER AN IDENTITY (B-1cc6, lane pid-identity-census, 2026-10-08). This box's pids wrapped ≥ 3 times since
 // the 09-17 boot; a pid recorded hours ago can name a stranger. Every process.kill / kill - / pkill / killall / tail --pid
-// in the server, the daemon, data/bin, the gate, the image entrypoint and the device installer (r8020) is a ROW of scripts/pid-identity-census.mjs:
+// in the server, the daemon, data/bin, the gate, the image entrypoint, the device installer (r8020) and the update (B-55ac) is a ROW of scripts/pid-identity-census.mjs:
 // what it signals → what proves the pid (src/proc-identity.js, a starttime, a fresh scan, the spawn handle) or EXEMPT why.
 await section(async () => {
   const C = await import('./pid-identity-census.mjs');
@@ -6200,6 +6200,7 @@ await section(async () => {
     ['agentd kill without _childProven', noProof !== at && red85(af, noProof), true],
     ['an unlisted kill -0 in a shell string', red85('src/x.js', 'const s = `kill -0 "$P" && echo up`;\n'), true],
     ['an unlisted dashless quoted signal to a variable (the release installer\'s own form, r8037)', red85('scripts/vibespace-agentd-install.sh', '        kill "$OLDPID" 2>/dev/null || true\n'), true],
+    ['the update\'s bare signal by a file\'s number, planted back (B-55ac: `kill "$(cat data/server.pid)"`)', (() => { const [uf, ut] = files85.find(([f]) => f === 'scripts/update.sh') || []; const t = ut ? ut.replace('node scripts/hub-stop.mjs || STOP=$?', 'kill "$(cat data/server.pid)" || STOP=$?') : ''; return !!ut && t !== ut && red85(uf, t); })(), true],
     ['a comment naming process.kill(pid)', red85('src/x.js', '// process.kill(pid) alone is never enough\n'), false],
     // B-5ee1 (lane pid-identity-close): `unknown` is retired — a row of that kind is RED; a `legacy` row must name its retire date
     ['an `unknown` row (no recorded pid is signalled without its proof)', C.judgeCensus([['src/x.js', "process.kill(m.pid, 'SIGTERM');\n"]], [['src/x.js', "process.kill(m.pid, 'SIGTERM')", 'unknown', 'cmdline only', 'x']]).red.length > 0, true],
@@ -9213,7 +9214,7 @@ await section(async () => {
     return { fresh, miscount, stale: ROWS110.filter((_, i) => !hits.has(i)).map(([f, n]) => `${f} «${n}»`) };
   };
   // the product: its code, its CLIs, and the shell it ships (the supervisor, the installers, the docker entry, the Ctrl+G helper)
-  const product110 = trackedFiles(REPO, 'src', 'server.js', 'data/bin', 'run.sh', 'install.sh', 'editor-helper.sh', 'deploy/docker', 'scripts/update.sh', 'scripts/install-service.sh', 'scripts/vibespace-agentd-install.sh')
+  const product110 = trackedFiles(REPO, 'src', 'server.js', 'data/bin', 'run.sh', 'install.sh', 'editor-helper.sh', 'deploy/docker', 'scripts/update.sh', 'scripts/hub-stop.mjs', 'scripts/install-service.sh', 'scripts/vibespace-agentd-install.sh')
     .filter((f) => /\.(?:js|mjs|cjs|sh)$/.test(f) || /^data\/bin\/[^.]+$/.test(f) || f === 'server.js');
   const read110 = (f) => { try { const t = fs.readFileSync(path.join(REPO, f), 'utf8'); return t.includes('\0') ? '' : t; } catch { return ''; } };
   const texts110 = product110.map((f) => [f, read110(f)]);

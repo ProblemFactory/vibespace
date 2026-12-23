@@ -2986,6 +2986,7 @@ export default {
   "Updating VibeSpace": "VibeSpace を更新中",
   "Reload now": "今すぐリロード",
   "Update complete — reloading…": "更新完了——リロード中…",
+  "Updated, but the server was not restarted: it still runs the version before. The log below says why and what to do.": "更新しましたが、サーバーは再起動されておらず、以前のバージョンのまま動いています。理由と対処は下のログをご覧ください。",
   "ignored — this instance uses SSO login": "無視されます —— このインスタンスは SSO ログインを使用します",
   "Stage": "ダイナミックデスクトップ",
   "Stage — sessions materialize here with their workspace": "ダイナミックデスクトップ——セッションがワークスペースと共にここに現れます",

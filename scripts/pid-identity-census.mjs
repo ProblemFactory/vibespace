@@ -17,7 +17,7 @@ import path from 'path';
 import { execFileSync } from 'child_process';
 import { gitEnvFrom } from './git-env.mjs';
 
-export const SITE = /process\.kill\(|\bkill -(?:[0-9A-Z]|\$\{?)|\bkill \$\{?[A-Za-z_]|\bkill "\$\{?[A-Za-z_]|\bpkill\b|\bkillall\b|tail --pid|\['kill'|\('kill'/;   // B-0bd4 U1 (F): + the DASHLESS `kill $P` (a TERM by default) the ssh kill hid behind
+export const SITE = /process\.kill\(|\bkill -(?:[0-9A-Z]|\$\{?)|\bkill \$\{?[A-Za-z_]|\bkill "\$\{?[A-Za-z_]|\bkill "?\$\(|\bpkill\b|\bkillall\b|tail --pid|\['kill'|\('kill'/;   // B-0bd4 U1 (F): + the DASHLESS `kill $P` (a TERM by default) the ssh kill hid behind; B-55ac: + `kill "$(cat <file>)"`, a file's number straight into a signal (the update's own, unseen here until then)
 const COMMENT = /^\s*(\/\/|\/?\*|#)/;
 const OP = 'data/bin/vibespace-opencode-op', RK = 'data/bin/vibespace-remote-keeper', CI = 'scripts/ci.mjs', AG = 'src/agentd/agentd.js', IN = 'scripts/vibespace-agentd-install.sh';
 // [file, needle, kind, guard|why, signals, win = 12 lines above, sites = 1]
@@ -104,6 +104,9 @@ export const ROWS = [
   ['src/peer-messaging.js', "try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }", 'probe', 'a peer\'s lock liveness', 'nothing'],
   ['src/plugins/frp.js', "try { process.kill(pid, 'SIGTERM'); } catch { }   // THAT process only", 'starttime', 'const start = startOf\\(pid\\);', 'the person\'s own take-over (B-1217 its round, 主开发 r2175 (1)): the pid file\'s process read again — its number, its start and that it is a relay client — in the same tick as the signal; never the watch, the boot, a timer or a token', 4],
   ['src/plugins/frp.js', "if (pid) { try { process.kill(pid, 'SIGTERM')", 'starttime', 'ownRunPid\\(\\)', 'its OWN run: the pid and start time it recorded at its start (B-1217 — another instance\'s client is never signalled)', 4],
+  // B-55ac: two commands PRINTED for the person about an old device agent on ANOTHER machine — this hub sends nothing
+  ['src/dial-health.js', "'launchctl bootout gui/$(id -u)/cc.vibespace.device.device-<x>', 'kill $(cat ~/.vibespace/device@<x>/state/agentd.lock)'", 'user', 'a command shown to the person, to type on a Mac whose agent this hub cannot reach', 'a pid the person names'],
+  ['src/dial-health.js', "'systemctl --user disable --now vibespace-device-device-<x>.service', 'kill $(cat ~/.vibespace/device@<x>/state/agentd.lock)'", 'user', 'the same, on Linux', 'a pid the person names'],
   ['src/plugins/proc.js', 'function pidAlive(pid) { try { process.kill(pid, 0)', 'probe', 'plugin liveness', 'nothing'],
   ['src/plugins/tailscale.js', "try { process.kill(pid, 'SIGTERM'); }", 'scan', 'tsOurDaemonPid\\(\\)', 'its tailscaled (looked up now)', 4],
   // B-55ac: the two rows of kind `scan` of this machine's presses (Terminate in src/routes/sessions.js, an orphaned listener's Kill in
@@ -162,6 +165,7 @@ export const RECORDS = [
   ['jobs pid.json', 'data/bin/job-wrapper.js', 'bootId: bootId()', 'pid+starttime+bootId'],
   ['agentd session meta childPid', AG, 'startTime: born.token', 'birth token (l<ticks> | u<lstart, C locale, UTC: B-0bd4 U1> | w<FILETIME>: B-0bd4 U0, the Windows birth); an unread one said (birth: unread), never signalled'],
   ['agentd own pid file state/agentd.pid (+ state/agentd.birth)', AG, "JSON.stringify({ pid: process.pid, start: born.token, boot: PI.bootToken()", 'B-0bd4 U1 (r6740): the agent\'s own birth beside its bare pid file — whoever ends an agent by its pid proves it by this record'],
+  ['data/hub-run.json, the server\'s own mark', 'src/server/hub-memory.js', 'pid: self.pid, starttime: self.starttime, bootId: self.bootId', 'pid+starttime+bootId (B-55ac: what scripts/hub-stop.mjs proves this folder\'s server by; data/server.pid beside it is a number alone and counts only with its file\'s time AND the server\'s shape)'],
   ['browser-profiles.json browsers{} (keeper)', 'src/server/browser-keeper.js', 'starttime', 'pid+starttime'],
   ['a paired machine\'s <ns>.webmcp.json (the process a launch\'s WebMCP pair was laid on)', 'src/browser-serve.js', '{ pid: info.pid, starttime: born }', 'never signalled (asked only whether that very process stands): pid+starttime; not written where no start can be read'],
   ['desktop serve record pids/starts', 'src/desktop-serve.js', 'rec.starts[part]', 'pid+starttime'],
@@ -205,8 +209,8 @@ export function judgeCensus(files, rows = ROWS) {
   for (const r of rows) if (used.has(r)) counts[r[2]] = (counts[r[2]] || 0) + 1;
   return { rows: out, red, dead, counts };
 }
-/** The census scope, read off a checkout: src/**.js, server.js, data/bin/* (TRACKED), scripts/ci.mjs, the image entrypoint, and (主开发 r8020)
- *  the device installer the hub serves to every paired machine. */
+/** The census scope, read off a checkout: src/**.js, server.js, data/bin/* (TRACKED), scripts/ci.mjs, the image entrypoint, (主开发 r8020)
+ *  the device installer the hub serves to every paired machine, and (B-55ac) run.sh, the update and its stop of the server. */
 export function censusFiles(repo) {
   const out = [];
   const walk = (d) => { for (const e of fs.readdirSync(path.join(repo, d), { withFileTypes: true })) { const p = path.posix.join(d, e.name); if (e.isDirectory()) { if (p !== 'src/client') walk(p); } else if (/\.(c?js|mjs)$/.test(e.name)) out.push(p); } };
@@ -217,7 +221,7 @@ export function censusFiles(repo) {
   // are the src/ rows. The git env is sanitized: the census runs inside the pre-push hook (GIT_DIR / GIT_INDEX_FILE)
   const tracked = execFileSync('git', ['-C', repo, 'ls-files', '-z', '--', 'data/bin'], { encoding: 'utf8', env: gitEnvFrom(process.env), maxBuffer: 1 << 24 }).split('\0');
   for (const p of tracked) if (/^data\/bin\/[^/]+$/.test(p) && p !== 'data/bin/vibespace-agentd.js' && fs.existsSync(path.join(repo, p)) && fs.statSync(path.join(repo, p)).isFile()) out.push(p);
-  out.push('server.js', 'scripts/ci.mjs', 'deploy/docker/entrypoint.sh', 'scripts/vibespace-agentd-install.sh');
+  out.push('server.js', 'scripts/ci.mjs', 'deploy/docker/entrypoint.sh', 'scripts/vibespace-agentd-install.sh', 'run.sh', 'scripts/update.sh', 'scripts/hub-stop.mjs');   // B-55ac: the update and what stops the server for it (it signals through signalIdentity: no row)
   return out.filter((p) => fs.existsSync(path.join(repo, p))).sort().map((p) => [p, fs.readFileSync(path.join(repo, p), 'utf8')]);
 }
 export function recordsJudge(repo) {

@@ -1494,6 +1494,11 @@ class App {
       if (!v) { wasDown = true; setPhase(t('Restarting the service…')); }
       else if (startVersion && v.version !== startVersion) { reload(t('Updated to v{v} — reloading…', { v: v.version })); return; }
       else if (v && (wasDown || (restartSeen && exitM && exitM[1] === '0'))) { reload(t('Update complete — reloading…')); return; }
+      // B-55ac: the new version is here and NOTHING was stopped (scripts/update.sh could not tell for certain which process is
+      // this server, or found none): never «already up to date» — the log's own lines say why and what to do
+      else if (exitM && exitM[1] === '0' && /still runs the version before/.test(st.log)) {
+        done = true; setPhase(t('Updated, but the server was not restarted: it still runs the version before. The log below says why and what to do.'), 'ob-warn'); return;
+      }
       // Finished, exit 0, but no restart happened at all (no service manager
       // branch of update.sh) — nothing to reload onto; just confirm.
       else if (exitM && exitM[1] === '0' && !restartSeen && Date.now() - t0 > 8000) {

@@ -10,6 +10,8 @@
 //     + its status answered by CDP Fetch — never a real update) across a REAL
 //     restart onto a slow-booting server: the dialog says the server is
 //     starting and the page reloads only after the server is ready;
+//   ②b an update that landed and stopped nothing (scripts/update.sh's own line, its exit 0): the dialog says that the server still
+//     runs the version before — it used to say «Already up to date» (B-55ac);
 //   ③ GET /api/layouts never answers (CDP Fetch holds it): the splash climbs
 //     the retry ladder (a short one via window.__vsBootLadderTest), then shows
 //     the reason in words + Reload; one boot-stuck telemetry event lands on
@@ -149,6 +151,21 @@ const judgeUpdate = (o, pfx) => [
   [`${pfx}② …and the reloaded page loads by itself`, o.pageReadyAt && o.pageReadyAt >= o.navAt, o],
 ];
 
+// ── ②b an update that stopped nothing (B-55ac) ──
+// the update's own words, read off scripts/update.sh: every line it can end with when scripts/hub-stop.mjs signalled no process
+const LEFT_LINES = [...fs.readFileSync(path.join(repo, 'scripts/update.sh'), 'utf8').matchAll(/echo "(✓ Updated\.[^"]*still runs the version before[^"]*)"/g)].map((m) => m[1]);
+async function legLeftRunning(line) {
+  const out = { line, navs: navs.length };
+  await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/api/self-update*' }] });
+  onPaused = (p) => fulfillJson(p.requestId, /\/status/.test(p.request.url) ? { log: `== now at abc1234\n${line}\n__UPDATE_EXIT:0\n`, running: false } : { success: true });
+  await evalJs('void app._runSelfUpdate()');
+  out.said = await until(`(() => { const m = document.querySelector('.su-msg.ob-warn, .su-msg.ob-ok, .su-msg.ob-bad'); return m && { text: m.textContent, cls: m.className, log: document.querySelector('.selfupd-log')?.textContent || '' }; })()`, { timeout: 15000 });
+  await shot('2b-left-running.png');
+  await cdp('Fetch.disable'); onPaused = null;
+  out.navs = navs.length - out.navs;
+  return out;   // the next leg opens the page anew: the dialog goes with it
+}
+
 // ── ③ a request that never answers ──
 async function legHang() {
   const out = { lines: [] };
@@ -186,6 +203,10 @@ try {
   for (const [n, c, e] of judgeMidBoot(m, '')) check(n, verdictOf(c), e);
   const u = await legUpdate('fix');
   for (const [n, c, e] of judgeUpdate(u, '')) check(n, verdictOf(c), e);
+  check(`②b the update script has a line for each way it stops nothing, and each says so (${LEFT_LINES.length})`, LEFT_LINES.length === 2, LEFT_LINES);
+  const left = await legLeftRunning(LEFT_LINES[LEFT_LINES.length - 1]);
+  check(`②b an update that stopped nothing: the dialog says the server still runs the version before, never «Already up to date», and shows the update's own line; the page is not reloaded («${left.said?.text}»)`,
+    left.said?.text === 'Updated, but the server was not restarted: it still runs the version before. The log below says why and what to do.' && left.said.cls === 'su-msg ob-warn' && left.said.log.includes(left.line) && left.navs === 0, left);
   const h = await legHang();
   check(`③ the splash climbed the ladder in words (${h.lines.slice(0, 2).join(' | ').slice(0, 160)})`, verdictOf(h.lines.some((l) => /^Waiting for the server \(\/api\/layouts: no answer within 1 s\) — trying again in 1 s$/.test(l))), h.lines);
   check(`③ …then the reason in words + Reload after ${(h.ms / 1000).toFixed(1)} s: "${h.lines[h.lines.length - 1]}"`, h.btn === 'Reload now' && gateOf(/^The server did not answer \/api\/layouts \(no answer within 1 s\) after 5 tries\.$/.test(h.lines[h.lines.length - 1] || '')) && h.held >= 5, h); // five boot tries (+ the custom-grid buttons' own ask, off the splash path)

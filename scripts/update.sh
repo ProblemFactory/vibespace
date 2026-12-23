@@ -165,13 +165,23 @@ if systemctl --user is-enabled vibespace >/dev/null 2>&1; then
   echo "== restarting vibespace.service"
   systemctl --user restart vibespace
   echo "✓ Updated and restarted. Agent sessions survive (dtach); the UI reconnects momentarily."
-elif [ "${VIBESPACE_SUPERVISED:-}" = "1" ] && [ -f data/server.pid ] && kill -0 "$(cat data/server.pid)" 2>/dev/null; then
+elif [ "${VIBESPACE_SUPERVISED:-}" = "1" ]; then
   # Container / run.sh path: a supervisor loop respawns the server when it
-  # exits — kill the pid and it comes back on the new code. dtach agent
-  # sessions share the PID namespace and survive.
-  echo "== restarting supervised server (pid $(cat data/server.pid))"
-  kill "$(cat data/server.pid)"
-  echo "✓ Updated and restarted. The supervisor respawns the server in ~2s; the UI reconnects momentarily."
+  # exits — ask it to stop and it comes back on the new code. dtach agent
+  # sessions share the PID namespace and survive. B-55ac: the number in
+  # data/server.pid is no process (it is handed out again once its own has
+  # ended) — scripts/hub-stop.mjs signals only THIS folder's server, proven by
+  # what the server wrote of itself, once, and answers what it found. The page
+  # reads «still runs the version before» (src/lib/app.js): keep those words.
+  STOP=0; node scripts/hub-stop.mjs || STOP=$?
+  case "$STOP" in
+    0) echo "✓ Updated and restarted. The supervisor respawns the server in ~2s; the UI reconnects momentarily." ;;
+    5) echo "✓ Updated. The server is still stopping: it comes back on the new version as soon as it has ended." ;;
+    4) echo "✓ Updated. The files here name no server that runs now. If one does, it still runs the version before:"
+       echo "  stop that server process yourself and its supervisor starts it again (agent sessions survive; a container's own restart ends them)." ;;
+    *) echo "✓ Updated. Which process is the running server could not be told for certain, so none was stopped: it still runs the version before."
+       echo "  Stop that server process yourself and its supervisor starts it again (agent sessions survive; a container's own restart ends them)." ;;
+  esac
 else
   echo "✓ Updated. No systemd service found — restart your server process manually,"
   echo "  or install the service: ./scripts/install-service.sh"
