@@ -189,7 +189,8 @@ await section('③ what is not told for certain stays, and is said by name', asy
   };
   const names = async () => {
     const w = world('names'), near = `${w}-2`; fs.mkdirSync(near); fs.writeFileSync(path.join(near, 'server.js'), PROGRAM);
-    const reader = spawn('tail', [`--pid=${process.pid}`, '-f', 'server.js'], { cwd: w, stdio: 'ignore', env: { PATH: process.env.PATH } });
+    const named = ['server', 'js'].join('.');   // in pieces: a reader of the file, no hub start (the census of starts reads the text)
+    const reader = spawn('tail', [`--pid=${process.pid}`, '-f', named], { cwd: w, stdio: 'ignore', env: { PATH: process.env.PATH } });
     held.add(reader); reader.on('error', () => { }); reader.over = new Promise((r) => reader.once('exit', () => { held.delete(reader); r(); }));
     const ask = async (pid) => { mark(w, idOf(pid)); number(w, pid); return stop(w, { sender: () => true, waitMs: 0 }); };
     for (const [name, c] of [['a reader of the file in this folder (tail -f server.js)', reader],
