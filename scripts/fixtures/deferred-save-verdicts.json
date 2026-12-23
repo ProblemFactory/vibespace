@@ -21,9 +21,47 @@
   "readers": "none: the hub is ending"
  },
  {
-  "key": "jobs · src/jobs.js · JobManager._actEndedRun · _save()",
+  "key": "jobs · src/jobs.js · JobManager._leftSwap · _save()",
   "verdict": "none",
   "why": "an ended run's row amended"
+ },
+ {
+  "key": "jobs · src/jobs.js · JobManager._killNoted · _save()",
+  "verdict": "rides",
+  "why": "B-dc30: the kill's signal waits for its record's landing, at most KILL_RECORD_MS; past it the stop goes all the same and the run's log says what a restart now would not know.",
+  "at": "src/jobs.js:W.durable(this.file, { timeoutMs: ms, answer: (ok) => {",
+  "crash": "before it no signal went; after it the next start looks",
+  "readers": "the next start's one look, which judges by what stands"
+ },
+ {
+  "key": "jobs · src/jobs.js · JobManager._killWhose · _dirty = true",
+  "verdict": "none",
+  "why": "whose kill it is, joined"
+ },
+ {
+  "key": "jobs · src/jobs.js · JobManager._killAnswered · _save()",
+  "verdict": "none",
+  "why": "the kill's answer, already given"
+ },
+ {
+  "key": "jobs · src/jobs.js · JobManager._killOver · _save()",
+  "verdict": "none",
+  "why": "a finished kill's record goes"
+ },
+ {
+  "key": "jobs · src/jobs.js · JobManager._killTreeAct > finish · _save()",
+  "verdict": "none",
+  "why": "what a kill left, numbers alone"
+ },
+ {
+  "key": "jobs · src/jobs.js · JobManager._killStands · _save()",
+  "verdict": "none",
+  "why": "a start's words, said again else"
+ },
+ {
+  "key": "jobs · src/jobs.js · JobManager._adoptAndReplay · _save()",
+  "verdict": "none",
+  "why": "a start's look, made again else"
  },
  {
   "key": "jobs · src/jobs.js · JobManager._unreadRetry · _dirty = true",

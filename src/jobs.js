@@ -289,6 +289,7 @@ const WEDGE_MS = 3000;
 const CLEAR_SHAPE_ASKS = 4;   // B-6eab: the shape asks one clear of a run's kept processes makes at most (each a child of the walk)
 const KILL_ACT_MS = 3000;
 const KILL_ACT_SETTLE_MS = 100;   // B-6eab (c): an act's shape asks end this much inside its bound — its judge and its signals after them, so the act is done before its bound (a press's answer waits to the bound)   // B-6eab (主开发 r11363 (c)): a kill act's ONE bound, counted from its start — the shapes it judges by are asked off the loop within it; a press is answered within it
+const KILL_RECORD_MS = 500, KILL_LEFT_MAX = 256, KILL_OWNER = 'its owner forced its stop';   // B-dc30: how long a kill's signal waits for its record's landing at most; how many processes that record names; why a kill that names no grace went
 const SHAPE_AGAIN_MS = 100, SHAPE_AGAIN_MAX_MS = 500, SHAPE_ROOM_MS = 200;   // B-54fd (主开发 r16510): the pause before what an act could not judge is asked about again — doubled each time up to the larger one; no ask is begun with less than the last of the act's bound left (its child needs a start)
 const SHAPE_TREES = 32, SHAPE_TREES_MS = 100;   // B-54fd: how many of what it left have what they started listed at each of those asks, and the time all of that takes at most or so (the hub's loop): past it «read only in part» is said
 const SHAPES_KEPT = 4096;   // B-6eab: shapes kept by number and start (live only, never saved; the oldest go first)
@@ -3781,10 +3782,13 @@ class JobManager {
   _killAct(job, run, stamp, inGroup, onDone) {
     const cur = job._killAct;
     // the follow's K6 (主开发 r11626): a press while an act runs JOINS it — answered when it is done, with its own words
-    if (cur && cur.run === run && !cur.done) { if (onDone) cur.joined.push(onDone); return true; }
+    if (cur && cur.run === run && !cur.done) { if (onDone) cur.joined.push(onDone); this._killWhose(job, run); return true; }
     const act = job._killAct = { run, at: now(), done: false, walkDone: false, left: null, asking: 0, markOut: false, r: null, waiters: [], joined: [], onDone };
     act.marked = (left) => this._actMarked(job, act, left);   // K4: what the run's mark walk could not judge — the row and the reply hear it
-    act.p = this._killTree(job, stamp, { group: inGroup, at: act.at, run, act }).then((t) => {   // K6: the act's OWN run (never re-read after an await)
+    act.p = new Promise((res, rej) => this._killNoted(job, run, stamp, (over) => {   // B-dc30: its record first
+      act.over = over;
+      try { res(this._killTree(job, stamp, { group: inGroup, at: act.at, run, act })); } catch (e) { rej(e); }   // K6: the act's OWN run (never re-read after an await)
+    })).then((t) => {
       const leaderAlone = !!(inGroup || t.hubInGroup);   // never the group's signal over a hub, or over a process not judged (K3: nor one born during the judge)
       const live = this._verifyAlive(stamp), sent = live ? PI.signalIdentity(stamp, 'SIGKILL', { group: !leaderAlone, what: `job ${job.id}`, ...this._actRead(stamp) }) : { ok: false, why: live === null ? 'unknown' : 'gone' };   // r12779 B3: ONE read, right before the signal (the proof and the signal share it)
       if (run && !sent.ok) run._tryWhy = sent.why;   // r15508 (c)
@@ -3794,6 +3798,7 @@ class JobManager {
       act.r = r; act.done = true;
       if (r && r.ok) this._termWent(job, run, false); else if (job._stopForce) this._termOwe(job, run);   // 主开发 r15478: a forced stop whose kill did not go is owed by name too (the pass forces it again)
       this._actSay(act, false);
+      this._killAnswered(job, run, r);
       if (r && r.ok && act.left && act.left.unjudged) this._actEndedRun(job, act);
       this._actWake(act);
       return r;
@@ -3808,7 +3813,7 @@ class JobManager {
     for (const f of act.joined) { try { f(act.r, { joined: true, late }); } catch { } }
   }
   /** a reply waiting on the act goes once the act is done AND its mark walk answered (K4) */
-  _actWake(act) { if (act.done && act.walkDone) for (const w of act.waiters.splice(0)) { try { w(); } catch { } } }
+  _actWake(act) { if (act.done && act.walkDone) { for (const w of act.waiters.splice(0)) { try { w(); } catch { } } if (act.over) act.over(); } }
   /** the follow's K4: the run's mark walk answered — what it could not judge is counted on the act (`left`, with the tree's; none given: a walk
    *  that could not be acted on), said on the run's row (its words again while it runs; the ended run's own row amended) and in a reply still waiting */
   _actMarked(job, act, left = null) {
@@ -3827,12 +3832,16 @@ class JobManager {
     act.r = { ...was, ...left };
     if (!was.ok) return;   // no word of this act stands on the row
     this._actSay(act, true);
+    this._killAnswered(job, act.run, act.r);
     this._actEndedRun(job, act, was);
   }
   /** K4: the act's run already ENDED when its count came — its own row amended (never left «stopped by force» over what is left; B-54fd: nor
    *  «not stopped whole» once nothing is). `was`: the answer the row's words may have been made of — what it said left is taken out first */
   _actEndedRun(job, act, was = null) {
-    const run = act.run, left = this._actLeft(act.r), old = was ? this._actLeft(was) : '';
+    this._leftSwap(job, act.run, was ? this._actLeft(was) : '', this._actLeft(act.r));
+  }
+  /** …the words of an ended run's row: what they said left (`old`, their end) out, what is left (`left`) in — a count that came, or a start's look (B-dc30) */
+  _leftSwap(job, run, old, left) {
     if (!run || !run.endedAt) return;
     const w = run.forced || '', own = !!old && w.endsWith(old), head = own ? w.slice(0, -old.length) : w;
     if (!left && !own) return;
@@ -3846,12 +3855,162 @@ class JobManager {
     return `${left ? `${left}; ` : ''}${out.join(', and ')} — it goes on`;
   }
   /** B-6eab: the words of a group's act — what the run's end says (`job._forced`): never «killed» for what it held back (主开发 r11363 (b)) */
-  _actWords(r) { return `${r && r.leaderAlone ? 'its wrapper was killed (its process group held a process the group\'s signal may not reach)' : 'its process group was killed'}${this._actLeft(r)}`; }
+  _actWords(r) { return `${this._actWhat(r)}${this._actLeft(r)}`; }
+  _actWhat(r) { return r && r.leaderAlone ? 'its wrapper was killed (its process group held a process the group\'s signal may not reach)' : 'its process group was killed'; }
   _actLeft(r) {   // B-54fd (4): each by its own reason — `execd`: another program since its judge; `under`: itself read, one above it not; `later`: first seen since the last ask, as the log says it; `asking`: not the act's last word on them
     const u = (r && r.unjudged) || 0, x = Math.min(u, (r && r.execd) || 0), b = Math.min(u - x, (r && r.later) || 0), one = u === 1, its = one ? 'its' : 'their';
     if (!u) return '';
     const why = [...(x + b < u ? [`${its} shape ${r.under ? `or the shape of one above ${one ? 'it' : 'them'} was not read` : 'could not be read'}`] : []), ...(x ? [x === u ? `${its} program changed after ${one ? 'it was' : 'they were'} judged` : `the program of ${x} changed after it was judged`] : []), ...(b ? [`${b === u ? '' : `${b} `}first seen since the last ask`] : [])].join(', ');
     return `; ${u} process${one ? '' : 'es'} it could not judge ${one ? 'is' : 'are'} left running${r.asking ? ' for now' : ''} (${why}: never killed blind)${r.asking ? ' — asked about again' : ''}`;
+  }
+  /** B-dc30 (主开发 r16764, r16768): A KILL THAT WENT IS KNOWN TO THE NEXT START. What a forced end left is asked about again for some
+   *  seconds, and who asked for it lives in this process alone: a hub that restarted meanwhile kept «left running for now» on an ended run's
+   *  row for good, and told a task's owner «the machine restarted while it ran — start it again» over a stop a person had forced. So each kill
+   *  keeps ONE RECORD on its run (`run.killRec`, in jobs.json): whose it is (`by`: force · stop · limit · until, with its reason `why`), this
+   *  hub's life (`hub`) and the machine's boot, what went (`went`, `what`), the words the row holds of what it left (`said`), and WHAT IT
+   *  LEFT by number and start (`left`: until the act's first answer, what stood under the wrapper; numbers alone, never a name).
+   *  THE RECORD BEFORE THE SIGNAL: asked of the store writer at the press, the signal waits for its landing at most KILL_RECORD_MS — past it, or
+   *  refused, the kill goes all the same and the run's log says that a restart now would not know of it. A RECORD OF A KILL WHOSE SIGNAL THEN
+   *  NEVER WENT IS HARMLESS: the start judges by what stands, by number, start and boot, never by the record's word alone.
+   *  It goes with the act's last answer and the run's judged end, whichever is later; a kill that did not go keeps it (its next try asks nothing
+   *  of the disk again). THE START THAT FINDS ONE looks ONCE — ending nothing — writes the run's words and its log's line, and takes it away. */
+  _killMine(run) { const k = run && run.killRec; return k && typeof k === 'object' && k.hub === this._bootAt ? k : null; }
+  /** …one an earlier life left (null: none); one that is no record reads as an empty one: a kill was asked, and nothing of it is known */
+  _killWas(run) { const k = run && run.killRec; return !k || this._killMine(run) ? null : typeof k === 'object' && !Array.isArray(k) ? k : {}; }
+  /** whose kill it is — as the run's end would be judged: a person's forced press, joined to a kill in flight, makes it theirs */
+  _killWhose(job, run) {
+    const k = this._killMine(run); if (!k) return;
+    const why = run._killWhy || '';
+    k.by = job._untilHit ? 'until' : !why ? 'force' : job._stopRequested || !job._timedOut ? 'stop' : 'limit'; k.why = why || KILL_OWNER; this._dirty = true;
+  }
+  _killNoted(job, run, stamp, go) {
+    const had = this._killMine(run);
+    let over = () => { }, gone = false, waited = false;
+    const once = (cause = '') => {
+      if (gone) return;
+      gone = true;
+      if (cause) { const what = `its kill's record ${cause} — it is signalled all the same; a VibeSpace that restarts before the kill is over will not know of it`; this.d.log(`[jobs] ${job.id}: ${what}`); this._runLogLine(this._runLogFile(job, run), `[jobs] stop: ${what}`); }
+      if (waited) setImmediate(() => go(over)); else go(over);   // a landing answered inside the hub's exit (one synchronous run) sends nothing, never half a kill: the record is on disk, the next start says it
+    };
+    try {
+      if (!run || run.endedAt) return once();
+      const k = had || (run.killRec = { at: now(), hub: this._bootAt, boot: bootId(), by: 'force', why: KILL_OWNER, went: false, what: '', said: '', left: [] });
+      this._killWhose(job, run);
+      if (stamp) { const t = PI.treeOf([Number(stamp.pid)], { since: Number(stamp.starttime) || 0 }); this._killLeft(run, [...t.filter((m) => m.pid !== Number(stamp.pid)), ...k.left.map(([pid, starttime, why]) => ({ pid, starttime, why }))]); if (t.cut) k.cut = true; }
+      k._out = (k._out || 0) + 1;
+      let done = false; over = () => { if (done) return; done = true; k._out--; this._killOver(run); };
+      if (had) return once();   // tried before: its record is asked already
+      if (this._unread && this._unread.store) return once('could not be kept: the jobs file has not been read yet');
+      this._save({ storeOnly: true });
+      const ms = this.d.killRecordMs ?? KILL_RECORD_MS, W = this._writer();
+      if (!(ms > 0)) return once();   // a suite's seam: asked, never waited for
+      W.durable(this.file, { timeoutMs: ms, answer: (ok) => {
+        if (ok) return once();
+        let n = null; try { n = W.whyNotDurable(this.file); } catch { n = null; }
+        once(n && n.why === 'failed' ? `could not be written (${n.code || 'a write error'})` : `did not reach the disk in ${ms / 1000} s`);
+      } });
+      waited = true;
+    } catch (e) { once(`could not be kept (${(e && e.code) || 'error'})`); }
+  }
+  /** what a kill left, by number and start with why — its tree's, and (`mark`) what carries its run's mark; each answer takes the place of the one before */
+  _killLeft(run, list, mark = false) {
+    const k = this._killMine(run); if (!k) return;
+    k[mark ? '_mark' : '_tree'] = list.map((m) => [Number(m.pid), Number(m.starttime), m.why || '']);
+    k.left = [...new Map([...(k._tree || []), ...(k._mark || [])].map((e) => [`${e[0]}:${e[1]}`, e])).values()];
+    if (k.left.length > KILL_LEFT_MAX) { k.left.length = KILL_LEFT_MAX; k.cut = true; }
+  }
+  /** an answer of the kill (`r`: an act's; `what`: a scope's): on its record, saved at once */
+  _killAnswered(job, run, r, what = '') {
+    const k = this._killMine(run); if (!k) return;
+    if (r && r.ok) { k.went = true; k.what = what || k.what || this._actWhat(r); k.said = this._actLeft(r); }
+    this._save({ storeOnly: true });
+  }
+  /** its record goes: nothing of the kill is out, and its run's end is judged */
+  _killOver(run) { const k = this._killMine(run); if (k && !k._out && run.endedAt) { delete run.killRec; this._save({ storeOnly: true }); } }
+  /** THE START's ONE LOOK at what a record names, by this machine's own process table: number, start and boot (PI.aliveIdentity: one stat line each, at
+   *  most KILL_LEFT_MAX), then what those that stand started since (PI.treeOf, bounded). Another boot: all ended. What cannot be read — an entry, a
+   *  process, the record — counts as left, never as ended. Nothing is signalled */
+  _killLook(k) {
+    const out = { here: [], bad: 0, unread: false, cut: !!k.cut }, mine = bootId();
+    if (k.boot && mine && k.boot !== mine) return { ...out, cut: false };
+    if (!Array.isArray(k.left)) return { ...out, unread: true };
+    out.bad = Math.max(0, k.left.length - KILL_LEFT_MAX);
+    for (const e of k.left.slice(0, KILL_LEFT_MAX)) {
+      const [pid, starttime, why] = Array.isArray(e) ? e : [];
+      if (!(Number.isInteger(pid) && pid > 1 && Number(starttime) > 0)) { out.bad++; continue; }
+      if (PI.aliveIdentity({ pid, starttime, bootId: k.boot }) !== false) out.here.push({ pid, starttime, why: String(why || '') });
+    }
+    if (out.here.length) {
+      const at = new Set(out.here.map((m) => m.pid)), t = PI.treeOf(out.here.slice(0, SHAPE_TREES).map((m) => m.pid), { maxMs: Math.max(5, Math.ceil(SHAPE_TREES_MS / Math.min(out.here.length, SHAPE_TREES))) });
+      for (const m of t) if (!at.has(m.pid)) { at.add(m.pid); out.here.push({ pid: m.pid, starttime: m.starttime, why: 'new' }); }
+      if (t.cut || out.here.length > SHAPE_TREES) out.cut = true;
+    }
+    return out;
+  }
+  /** …what it found, in the words of the row (`left`: '' — nothing stands) and of the run's own log, which a kill cut short by the restart never wrote */
+  _killFound(job, run, k, { stands = false } = {}) {
+    const l = this._killLook(k), n = l.here.length + l.bad, went = k.went === true, one = n === 1, count = (w) => l.here.filter((m) => m.why === w).length;
+    const torn = l.bad ? ` (${l.bad} of ${n} named by an entry that could not be read)` : '';
+    const left = l.unread ? '; what it left is not known (its record could not be read): it may still run'
+      : !n ? '' : went && !l.bad ? `${this._actLeft({ unjudged: n, execd: count('name'), under: count('under'), later: count('new') })} — VibeSpace restarted before ${one ? 'it was' : 'they were'} asked about again`
+        : `; ${n} process${one ? '' : 'es'} it had listed still run${one ? 's' : ''}${torn}`;
+    const why = typeof k.why === 'string' && k.why ? k.why : 'its kill was asked', what = went && typeof k.what === 'string' && k.what ? k.what : 'VibeSpace restarted before its kill had answered';
+    const asked = Array.isArray(k.left) ? k.left.length : 0;
+    if (asked || l.unread || !went || stands) {
+      const names = l.here.slice(0, 8).map((m) => `${PI.commOf(m.pid) || 'process'} ${m.pid}`).join(', ') + (l.here.length > 8 ? ` and ${l.here.length - 8} more` : '');
+      const line = `VibeSpace restarted before ${went ? 'its kill was over' : stands ? 'its kill went' : 'its kill had answered'} (${why}) — ${stands ? 'at this start its wrapper still stands; ' : ''}${l.unread ? 'what it left is not known (its record could not be read): it may still run' : `it had named ${asked} process${asked === 1 ? '' : 'es'}: ${n ? `${n} still run${one ? 's' : ''}${count('new') ? ' (what they started since among them)' : ''}${names ? ` — ${names}` : ''}${torn}` : `none still ${asked === 1 ? 'runs' : 'run'}`}`}${l.cut ? ' — its list was read only in part: more may be left' : ''}. This start ended nothing${n || l.unread ? ': what is left can be ended by hand, by its number, if it is yours and no VibeSpace hub' : ''}`;
+      this._runLogLine(this._runLogFile(job, run), `[jobs] stop: ${line}`);
+      this.d.log(`[jobs] ${job.id}: a kill the last hub did not see the end of — ${stands ? 'its wrapper still stands, ' : ''}${l.unread ? 'its record could not be read' : `${n} of ${asked} named still run`} (its run's own log says which); nothing ended by this start`);
+    }
+    return { left, n, unread: l.unread, words: `${left ? 'not stopped whole' : 'stopped by force'}: ${why} — ${what}${left}` };
+  }
+  /** THE START, a run whose end was judged before the hub went: its row says what stands now, never «for now» */
+  _killAtStart(job) {
+    if (this.readOnly) return false;
+    let any = false;
+    for (const run of job.runs || []) {
+      const k = run && run.endedAt ? this._killWas(run) : null;
+      if (!k) continue;
+      const f = this._killFound(job, run, k);
+      if (run.forced) this._leftSwap(job, run, typeof k.said === 'string' ? k.said : '', f.left); else if (f.left) run.forced = M.clip(f.words, 400);
+      delete run.killRec; any = true;
+    }
+    return any;
+  }
+  /** …a run not judged yet, at its judge: whose end it was. THEIRS where the signal went, where nothing recorded another end, or where the end is a
+   *  SIGKILL's or a stop's by its own record — else it ended by itself before any signal: judged as it ended. → { by, words, tell } | null */
+  _killJudged(job, run, exit) {
+    if (run.stood) { delete run.stood; delete run.forced; }   // the look's word on a run that stood: over with its end
+    const s = run._killStood; delete run._killStood;
+    const k = this._killWas(run) || (s && !run.killRec && !job._stopRequested ? s : null);   // `s`: it stood at the start, its kill gone — it ended since
+    if (!k) return null;
+    const theirs = k.went === true || !exit || (exit.code == null && !exit.signal) || exit.signal === 'SIGKILL' || exit.code === 137 || !!exit.stop, by = ['force', 'limit', 'until'].includes(k.by) ? k.by : 'stop';
+    const f = this._killFound(job, run, k);
+    delete run.killRec;
+    if (!theirs) return null;
+    return { by, words: f.words, tell: k === s || by === 'limit' || by === 'until' ? null : `stopped: ${by === 'force' ? 'its owner forced its stop' : 'its owner stopped it, and it was killed at the end of its grace'} (VibeSpace restarted meanwhile)${f.unread ? '; what it left may still run' : f.n ? `; ${f.n} process${f.n === 1 ? '' : 'es'} it started still run${f.n === 1 ? 's' : ''}, named in its log` : ''}` };
+  }
+  /** …a start's word of a kill, on the row's own list */
+  _killSays(job, what) {
+    this._touch(job, { what });
+  }
+  /** …a run whose wrapper STANDS: the kill did not go, or has not ended it yet. Said — on its row, in its log, to its owner — and never done again by a
+   *  start: a person's press is. A limit or a marker whose signal had not gone is this life's to judge again, as ever */
+  _killStands(job, run) {
+    const k = this._killWas(run);
+    if (!k || this.readOnly) return;
+    const went = k.went === true, own = k.by !== 'limit' && k.by !== 'until';
+    delete run.killRec;
+    if (went || own) {
+      this._killFound(job, run, k, { stands: true });
+      const why = typeof k.why === 'string' && k.why ? k.why : 'its kill was asked';
+      const what = `not stopped whole: ${why} — ${went ? `its kill went, and its wrapper still stood when VibeSpace restarted${own ? ': stop it again if it stays' : ''}` : 'VibeSpace restarted before its kill went, and it still runs: stop it again'}`;
+      run.forced = what; run.stood = true;
+      if (went) run._killStood = k;   // in memory alone: its end, met in this life, is that kill's
+      this._killSays(job, what);
+      if (!went && job.kind === 'task') this._notifyOwner(job, { what: `NOT stopped: ${k.by === 'force' ? 'its owner forced its stop' : 'its owner stopped it'}, but VibeSpace restarted before its kill went — it still runs`, noWake: true });
+    }
+    this._save();
   }
   /** B-c134 A STOP ENDS THE WHOLE TREE IT STARTED — where the wrapper cannot: a FORCE stop and the ladder's kill step SIGKILL it (its
    *  own stop step, which ends its tree through its one table, never runs). The tree under the wrapper read FIRST (PI.treeOf — the
@@ -3901,6 +4060,7 @@ class JobManager {
     // and start, and `_askLeft` ends it once it is judged. No time for a further ask: left, said, as before
     const root = Number(stamp.pid), since = Number(stamp.starttime) || 0, gone = new Set(execd.map((m) => m.pid)), count = (l) => ({ asking: 0, unjudged: l.length, execd: l.filter((m) => m.why === 'name').length, under: l.filter((m) => m.why === 'under').length, later: l.filter((m) => m.why === 'new').length });
     const first = [...t.filter((m) => held.has(m.pid) && !sure.held.has(m.pid) && !gone.has(m.pid)).map((m) => ({ ...m, why: this._whyLeft(m, safe.unknown) })), ...execd.map((m) => ({ ...m, why: 'name' }))].filter((m) => m.pid !== root);
+    this._killLeft(run0, first);   // B-dc30: saved in this turn, beside the signals (_killAnswered)
     const bornInGroup = born.filter((m) => m.pgid === Number(stamp.pid)).length;
     const secondCut = !!fresh.cut && !t.cut;   // r11921 (R3): a second listing cut by its bound where the first was whole — a member not judged
     const hubInGroup = t.some((m) => held.has(m.pid) && m.pgid === Number(stamp.pid)) || bornInGroup > 0 || secondCut;   // the caller's group SIGKILL goes to the leader alone
@@ -3920,7 +4080,7 @@ class JobManager {
     const kin = first.length || marks ? this._kin([root]) : null;
     if (kin) { kin.note(t); kin.note(fresh); for (const m of t) if (!held.has(m.pid)) kin.settle(`${m.pid}:${m.starttime}`, m.comm, same(m)); }
     const more = first.length && this._shapePause(0, room()) ? this._askLeft({ job, left: first, until, asked, kin, since, wrapper: root, act, deep: true }) : null;
-    if (act && more) { act.asking = first.length; more.then((x) => { act.asking = 0; this._actCount(job, act, count(x.left)); }).catch((e) => this.d.log(`[jobs] ${job.id}: what its forced end left could not be counted anew (${(e && (e.code || e.name)) || 'error'})`)); }   // its tree's count, before the mark walk's answer
+    if (act && more) { act.asking = first.length; more.then((x) => { act.asking = 0; this._killLeft(run0, x.left); this._actCount(job, act, count(x.left)); }).catch((e) => this.d.log(`[jobs] ${job.id}: what its forced end left could not be counted anew (${(e && (e.code || e.name)) || 'error'})`)); }   // its tree's count, before the mark walk's answer
     // B-d8f4 (9), 主开发 r1745: the walk for what carries the run's mark runs OFF the hub's main thread (a child through the starter —
     // _walkMarked); what it finds ends when it answers. The press, the grace's timer and the tick that asked never wait on it: the
     // tree above is ended NOW, and nothing but this stop waits for the walk
@@ -3947,6 +4107,7 @@ class JobManager {
     // B-54fd: the mark's own left are asked about again too (themselves alone: what carries the mark), beside the tree's; then the line, once — each
     // process counted once, whichever of the two met it
     if (act) act.markOut = leftE.length > 0;
+    if (leftE.length) { this._killLeft(run0, leftE, true); this._save({ storeOnly: true }); }   // B-dc30: the mark's own left are out too
     const none = { left: [], ended: [], refused: [], hubs: new Set(), odd: new Set(), cut: false };
     const [tr, mr] = more || (leftE.length && this._shapePause(0, room())) ? await Promise.all([more || { ...none, left: first }, leftE.length ? this._askLeft({ job, left: leftE, until, asked: askedE, kin, since, wrapper: w0 }) : none]) : [{ ...none, left: first }, { ...none, left: leftE }];
     const acted = new Set([tr, mr].flatMap((x) => [...x.ended, ...x.refused].map((e) => e.key)).concat([...byMark]));   // ended by the asking or by the walk, or refused to the asking: neither left nor spared
@@ -3965,6 +4126,7 @@ class JobManager {
       + (leftT.length ? this._leftWords(leftT, asked) : '') + (leftM.length ? this._leftWords(leftM, askedE, ' carrying its run\'s mark') : '') + (leftT.length || leftM.length ? ' — what is left can be ended by hand, by its number, if it is yours and no VibeSpace hub' : '')   // B-6eab (主开发 r11363 (b)), 主开发 r11636 · B-54fd (4): how many, by how many asks in how long, which, and each by its own reason
       + (marked.ended ? ` — ${require('./server/marked-walk.js').endedWords(marked.ended)}: what left its group may be left` : '');   // B-d8f4 (9): an ended walk SAID, the stop going on with what it found
     if (n || escaped || hubsL || later.length || leftT.length || leftM.length || refused.length || unjudged || t.cut || tr.cut || mr.cut || mscan.cut || mscan.unread || ww.ours > 0 || ww.ending > 0 || marked.ended) { this.d.log(`[jobs] ${job.id}: ${line}`); this._runLogLine(this._runLogFile(job, run0), `[jobs] stop: ${line}`); }
+    this._killLeft(run0, leftT); this._killLeft(run0, leftM, true);
     if (act) act.marked(count([...leftT, ...leftM]));   // the follow's K4: what it could not judge reaches the run's row and the reply, not the log alone
     return n + escaped + later.length;
     };
@@ -4445,10 +4607,10 @@ class JobManager {
   _escalate(job, scope, why, forRun) {
     if (forRun && !this._runLive(job, forRun)) return false;
     const run = forRun || (job.runs && job.runs[job.runs.length - 1]);
-    if (run) delete run._tryWhy;   // r15508 (c)
+    if (run) { delete run._tryWhy; run._killWhy = why || null; }   // r15508 (c); B-dc30: whose kill it is, for its record
     const hm = this._hubIsMain(job, run, { act: true });
     if (hm) { this._hubMainRefusal(job, run, 'its kill', hm === 'unread'); return false; }   // B-2c5c: THE MAIN DOOR — never its scope, never its wrapper
-    if (why && run && run._termNone) why = 'no stop signal could be sent to its wrapper';   // 主开发 r15427: «did not end on SIGTERM» only where one went
+    if (why && run && run._termNone) run._killWhy = why = 'no stop signal could be sent to its wrapper';   // 主开发 r15427: «did not end on SIGTERM» only where one went
     const said = (what, unjudged = 0) => { if (why && run && !run.endedAt) job._forced = { run: run.startedAt, words: `${unjudged ? 'not stopped whole' : 'stopped by force'}: ${why} — ${what}` }; };   // B-6eab (b): never «stopped» while one it could not judge runs
     if (!scope || !scope.dir) return this._killGroup(job, 'SIGKILL', null, { onDone: (r) => { if (r && r.ok) said(this._actWords(r), r.unjudged); } });   // B-6eab: said when the act is done — what it did
     const k = job._scopeKilled && job._scopeKilled.unit === scope.unit ? job._scopeKilled : null;
@@ -4459,13 +4621,19 @@ class JobManager {
     }
     if (k && !['refused', 'unread', 'nokill'].includes(k.r)) return true; // its kill in flight or landed: the next rung waits its step
     const rec = job._scopeKilled = { unit: scope.unit, at: k ? k.at : now() };
-    if (!k) { const st = this._readStamp(job); if (this._verifyAlive(st)) this._killTree(job, st).catch((e) => this.d.log(`[jobs] ${job.id}: its kill of what left its scope could not be acted on (${(e && e.message) || e})`)); }   // B-c134: what moved out of the scope dies with it (read first; B-6eab: judged by shapes read off the loop)
+    const st = k ? null : this._readStamp(job);   // B-c134: what moved out of the scope dies with it (read first; B-6eab: judged by shapes read off the loop) — B-dc30: both after the kill's record
     const ko = {};
     // r9097: the writer reads its scope for a hub by its shape, every call. 主开发 r15427's find: this line's answer stood INSIDE that remark since
     // then — a kill refused or not read was never written again, and the end never said that its scope was killed
     // 主开发 r15508 (b): …and a FORCED stop whose scope's kill was refused or not read owes it by name until it goes (the pass asks again);
     // r15520 (c): so does one whose scope cannot be killed whole (no cgroup.kill: an older kernel), until the wedge step above
-    rec.p = this._killScope(scope, ko, this._runWrapper(job, run)).then((r) => { rec.r = r; if (r === 'killed' || r === 'hub') this._termWent(job, run, false); else if (job._stopForce && (r === 'refused' || r === 'unread' || r === 'nokill')) this._termOwe(job, run, { why: r }); if (r === 'killed') said('its scope was killed'); else if (r === 'hub') said(this._hubScopeWords(ko)); });   // B-2c5c
+    rec.p = new Promise((res, rej) => this._killNoted(job, run, st, (over) => {
+      try {
+        const tree = st && this._verifyAlive(st) ? this._killTree(job, st).catch((e) => this.d.log(`[jobs] ${job.id}: its kill of what left its scope could not be acted on (${(e && e.message) || e})`)) : null;
+        const p = this._killScope(scope, ko, this._runWrapper(job, run));
+        Promise.allSettled([tree, p]).then(over); p.then(res, rej);
+      } catch (e) { rej(e); }
+    })).then((r) => { rec.r = r; if (r === 'killed' || r === 'hub') this._termWent(job, run, false); else if (job._stopForce && (r === 'refused' || r === 'unread' || r === 'nokill')) this._termOwe(job, run, { why: r }); if (r === 'killed') said('its scope was killed'); else if (r === 'hub') said(this._hubScopeWords(ko)); if (r === 'killed' || r === 'hub') this._killAnswered(job, run, { ok: true }, r === 'hub' ? this._hubScopeWords(ko) : 'its scope was killed'); });   // B-2c5c
     return true;
   }
   /** 主开发 r15427 / r15478 (P2): A STOP'S CLOCK RUNS FROM A SIGNAL THAT WAS SENT. A soft signal asked and NOT sent (this machine's list of
@@ -6639,9 +6807,12 @@ class JobManager {
 
   // ── boot: adopt-first, then replay ──────────────────────────────────────
   _adoptAndReplay() {
+    let looked = false;
     for (const job of this.jobs.values()) {
+      try { if (this._killAtStart(job)) looked = true; } catch (e) { this.d.log(`[jobs] ${job.id}: what its last kill left could not be looked at (${(e && e.code) || 'error'})`); }   // B-dc30
       try { this._bootAdoptOne(job); } catch (e) { this.d.log(`[jobs] adopt failed for ${job.id}:`, e.message); }
     }
+    if (looked) this._save({ storeOnly: true });   // B-dc30: the words and the record's removal, in one write
     // one-shot collapse of pre-2.343.3 per-fire child records — row B-1ec1 slice A (主开发 r14283): at the FIRST PASS, on the answers
     // its read awaited (_collapseOld); nothing is read on the boot for it
     this._collapseOwed = true;
@@ -6711,6 +6882,7 @@ class JobManager {
       // (the record handed to the writer), with the spawned-at fill the judge below makes for a stamped run: a Stop then signals it, the
       // hub's stop keeps it, a press is answered as for a running job (a hard kill in the spawn's one write left the mark on disk)
       { const run0 = job.runs && job.runs[job.runs.length - 1]; if (run0 && run0.diskWait) { delete run0.diskWait; if (run0.spawnedAt == null) run0.spawnedAt = Number(stamp.startedAt) || Number(run0.startedAt) || now(); this._save({ storeOnly: true }); } }
+      this._killStands(job, runB);   // B-dc30
       // r3228: its publish is the forwards' ONE reconcile after the Ports list's own replay (src/port-forward.js restore → forwardsReconcile)
       return;
     }
@@ -6794,6 +6966,13 @@ class JobManager {
    *  env-restart is the base's interruption — and resets the count (the same road). The verdict's reasoning rides the run. */
   _bootNoExit(job, run, v) {
     const ends = !!(run && !run.endedAt);
+    // B-dc30: A KILL OF OURS ENDED IT, never the machine's restart — a task by the ONE judge (its cause, its words, its owner's notice); a service is
+    // down as ever, by its own name. An out-of-memory end this judge measured stays one where no signal is known to have gone
+    const kw = ends ? this._killWas(run) : null;
+    if (kw && !(v.cause === 'oom' && kw.went !== true)) {
+      if (job.kind === 'task') { this._finalizeRun(job, run, { code: null, endedAt: Number(kw.at) || now() }, 'boot'); return; }
+      const j = this._killJudged(job, run, null); run.forced = M.clip(j.words, 400); v = { cause: 'interrupted' }; this._killSays(job, run.forced);
+    } else if (kw) delete run.killRec;
     if (ends) {
       run.endedAt = (v.cause === 'oom' && v.at) || now(); run.exit = null; run.cause = v.cause;
       if (v.why) run.memoryJudge = { why: v.why, jobAnonMb: v.jobAnonMb, anonMb: v.anonMb, fileMb: v.fileMb, usedMb: v.usedMb, limitMb: v.limitMb, ...(v.oomKills !== undefined ? { oomKills: v.oomKills } : {}) };
@@ -7312,6 +7491,9 @@ class JobManager {
     // lane jobs-browser (B-dbc1): the run is over — what it held as its conversation (its browser lease + window) is released
     try { this.d.onRunEnded?.(job, run); } catch { }
     this._wordGone(job, run);   // 主开发 r12417 R2: its stop's word and its wrapper's stopping go with it (memory, off the loop)
+    const kj = this._killJudged(job, run, exit);   // B-dc30: a kill the last hub made or asked — what its flags would have said here
+    if (kj) { if (kj.by === 'limit') job._timedOut = true; else if (kj.by === 'until') job._untilHit = true; else job._stopRequested = true; job._forced = { run: run.startedAt, words: kj.words }; }
+    this._killOver(run);
     // B-cac2: a start asked while this run's stop ran (or a restart) is taken HERE — after the release above (a browser the run held is
     // let go first; test-jobs-browser pins that order), before every road out below
     const startAsked = !!job._startAfterStop; delete job._startAfterStop;
@@ -7412,6 +7594,7 @@ class JobManager {
         // owner auto-notify honors the same quiet-success law: routine scheduled
         // success never messages anyone; agent-stopped ('interrupted') skips too
         // — the owner just did it and a message would echo their own action.
+        if (!tellOwner && kj && kj.tell && job.state === 'interrupted') this._notifyOwner(job, { what: kj.tell, noWake: true });   // B-dc30: a start's word — the press's own answer was lost with the hub
         if (tellOwner) this._notifyOwner(job, { what: evText, wake: 'result', ...(forYouEnd ? { personTold: true } : {}) });   // B-2566: a --notify-user end was said by name
       });
     }
@@ -8475,6 +8658,7 @@ class JobManager {
     const scope = run && !run.endedAt ? this._runScope(job, run) : null; // round 4: the cgroup rung's group is its scope
     // B-6eab (主开发 r11363 (b)): a forced stop that held back a process it could not judge says so on the run's end — never «stopped»
     const forcedLeft = (r, o = {}) => { if (r && r.ok && (r.unjudged || o.joined || o.late) && run && !run.endedAt) job._forced = { run: run.startedAt, words: `${r.unjudged ? 'not stopped whole' : 'stopped by force'}: its owner forced its stop — ${this._actWords(r)}` }; };   // the follow's K6 (主开发 r11626): a press that JOINED a kill in flight (the ladder's) gets its own words; B-54fd: `late` — counted anew, so its words are made anew, none left too
+    if (force && run) run._killWhy = null;   // B-dc30
     const hadProc = force && scope ? this._escalate(job, scope, undefined, run) : force ? this._killGroup(job, 'SIGKILL', null, { onDone: forcedLeft }) : this._termRun(job, run, sa); // round 7: its intent first
     if (force) { job._stopForce = true; if (hadProc && run) delete run._termOwed; else if (this._runLive(job, run)) this._termOwe(job, run); }   // 主开发 r15478: the way out taken: the soft signal is owed no more; a kill that could not be sent is owed by name
     const owes = this._termOwes(run);   // 主开发 r15427 (P2): a signal that did not go starts no clock and arms no hard step

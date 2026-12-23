@@ -105,7 +105,7 @@ console.log('§13 B-25a2\'s round (主开发 r9010 (e)): THE ENGINE\'s HARD STEP
   const writerScene = async (Mod, tag, road, opts = {}) => {
     const dd = path.join(D, `r9097-${tag}`); fs.mkdirSync(dd, { recursive: true });
     fs.writeFileSync(path.join(KF, 'cgroup.kill'), '');
-    const jm = new Mod.JobManager({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: () => { }, apiBase: 'http://127.0.0.1:9', memoryRungs: [], hubCgroup: '/not/this/hub', reapReadMs: 2000, reapConfirmMs: 5 });
+    const jm = new Mod.JobManager({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: () => { }, apiBase: 'http://127.0.0.1:9', memoryRungs: [], hubCgroup: '/not/this/hub', reapReadMs: 2000, reapConfirmMs: 5, killRecordMs: 0 });   // B-dc30: the kill's record asked, never waited for (test-job-kill-restart's to judge)
     const scope = { unit: `jobs-r9097-${tag}.scope`, dir: KF, cg: '/fake/r9097' };
     const keep = {}; for (const k of ['statRest', 'hubShapedIn', 'keptByChain', 'identityOf', 'signalIdentity', 'starttimeOf']) keep[k] = PI[k];
     const sent = [];

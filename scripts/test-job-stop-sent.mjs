@@ -83,7 +83,7 @@ async function world(JM, tag, { kind = 'service', job = {}, run = {}, deps = {},
   fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify({ pid, starttime: null, lstart: JOB_AT, lform: 'u', bootId: PI.bootIdOf(), startedAt: at, ...stamp }));
   if (bound) fs.writeFileSync(path.join(ctl, 'bound.json'), JSON.stringify(bound));
   const logs = []; let casts = 0;
-  const jm = new JM({ dataDir: dd, broadcast() { casts++; }, notifyUser() { return { ok: true }; }, log: (...a) => logs.push(a.join(' ')), apiBase: 'http://127.0.0.1:9', memoryRungs: [], stopWordRoot: null, doorRetryMs: 1, memorySample: { stopMs: STOP_MS }, ...deps });
+  const jm = new JM({ dataDir: dd, broadcast() { casts++; }, notifyUser() { return { ok: true }; }, log: (...a) => logs.push(a.join(' ')), apiBase: 'http://127.0.0.1:9', memoryRungs: [], stopWordRoot: null, doorRetryMs: 1, killRecordMs: 0 /* B-dc30: a kill's record asked, never waited for (test-job-kill-restart's to judge) */, memorySample: { stopMs: STOP_MS }, ...deps });
   jm._spawnRun = () => { };   // a start beside it is never made
   jm._idAnswer = { ok: true, how: 'ps' };
   if (boot) boot(pid);
@@ -731,7 +731,7 @@ const RO = without([
   ["    if (this.jobs.get(job.id) !== job) { o.removed = true; (this._removedStops || (this._removedStops = new Map())).set(job, run); }", "    ;", 'a removed job forgotten'],
   [" else if (job._stopForce) this._termOwe(job, run);", '', 'a forced stop unsaid'],
   ["(run._termOwed || (job._stopRequested && !job._termAt))) this._termOwe(", "run._termOwed) this._termOwe(", 'an early stop unsaid'],
-  ["    rec.p = this._killScope(scope, ko, this._runWrapper(job, run)).then((r) => {", "    this._killScope(scope, ko, this._runWrapper(job, run))   // .then((r) => {", 'the scope kill\'s answer in a remark'],
+  ["    })).then((r) => { rec.r = r;", "    })); ((r) => { rec.r = r;", 'the scope kill\'s answer heard by nobody'],
   ["if (waits && !this._unreadStopped) say(true);", "if (waits) say(true);", 'a stopped engine still speaks'],
 ], 'red-roads');
 const RX = await removedScene(RO, 'redremoved'), RF = await forceUnsentScene(RO, 'redforce'), RE = await earlyScene(RO, 'redearly'), RK = await scopeAnswerScene(RO, 'redscope'), RV = await takenBackScene(RO, 'redover', ['over']);
@@ -739,11 +739,11 @@ ok(RV.over.told.length === 2, 'RED (a stopped engine still speaks, the same copy
 ok(RX.removed && RX.signals.length === 0, 'RED (a removed job forgotten): its stop is never sent and the process runs on, tracked nowhere — the law above bites', RX);
 ok(!RF.waits && RF.sent === 0, 'RED (a forced stop unsaid): nothing was sent and the reply reads as stopped — the law above bites', RF);
 ok(RE.row === null, 'RED (an early stop unsaid): the row says nothing of a stop nobody can send — the law above bites', RE);
-ok(RK.writes === 1 && RK.words === '', 'RED (the scope kill\'s answer in a remark — the release): a refused kill is never written again and the end says nothing — the law above bites', RK);
+ok(RK.writes === 1 && RK.words === '', 'RED (the scope kill\'s answer heard by nobody — the release, where it stood in a remark): a refused kill is never written again and the end says nothing — the law above bites', RK);
 const RS = await statScene(without([
   ["    if (this._termOwes(run)) return;\n    job._termAt = job._termAt || now();", "    job._termAt = job._termAt || now();", 'a limit\'s clock with no signal'],
   ["    if (alive && stop && this._termOwes(lastRun)) return this._rmWaits(", "    if (false) return this._rmWaits(", 'a record dropped over an owed stop'],
-  ["    if (why && run && run._termNone) why = 'no stop signal could be sent to its wrapper';", '', 'the hard step\'s old words'],
+  ["    if (why && run && run._termNone) run._killWhy = why = 'no stop signal could be sent to its wrapper';", '', 'the hard step\'s old words'],
 ], 'red-stat'), 'redstat');
 ok(RS.limit.steps > 0 && RS.limit.killed !== '' && !RS.rm.kept && /it did not end on SIGTERM/.test(RS.gone.words), 'RED (a limit\'s clock · a record dropped · the old words, one copy): the limit\'s scope is killed though no signal went, the removal drops a running job\'s record, and the end claims a SIGTERM — the laws above bite', { limit: RS.limit, rm: RS.rm, gone: RS.gone });
 const VERDICT = "{ const v = this._verifyAlive(stamp); if (v === null && run) run._unknownWhy = 'stat'; return v === null ? null : !!v; }", ACT_VERDICT = '{ const v = this._verifyAlive(stamp); return v === null ? null : !!v; }';

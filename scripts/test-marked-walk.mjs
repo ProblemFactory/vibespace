@@ -546,6 +546,7 @@ try {
       const logs = [], sent = [], sentAt = [], asks = [], marks = [], dones = [];   // `sentAt`: each signal by its offset AND the start it was judged by
       const jm = new Mod.JobManager({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: (...a) => logs.push(a.join(' ')), apiBase: 'http://127.0.0.1:9', memoryRungs: [], ...deps });
       jm._hubAncestors = () => new Set(); jm._runLogLine = (f, l) => logs.push(l); jm._runLogFile = () => null; jm._runScope = () => null; jm._verifyAlive = () => true; jm._runWrapper = () => WR7;
+      jm._killNoted = (j, r, st, go) => go(() => { });   // B-dc30: a kill's record, before its signal (test-job-kill-restart's to judge) — its own tree read would take one of this scene's
       const run = { startedAt: T7 }, job = { id: `jb-b6eabf-${tag}`, kind: 'task', runs: [run] };
       const keep = {}; for (const k of ['treeOf', 'membersOf', 'signalIdentity', 'keptOut', 'pgidOf', 'hubShapedIn', 'keptByChain', 'statRest', 'starttimeOf']) keep[k] = PI[k];
       const ctx = { rows: members.slice(), job, run, jm, starts, dones, sent };
@@ -949,7 +950,7 @@ try {
     ok(k6ar.marks.join() === `VIBESPACE_JOB_RUN=jb-b6eabf-own-run-red:${T7 + 999}`, 'RED (the job\'s last run read after the await, in a copy): the walk looks for the new run\'s mark (the law above bites)', { marks: k6ar.marks });
     // K6 (b) A PRESS WHILE AN ACT RUNS JOINS IT — answered when it is done, with its own words (`joined`). RED: this tip's line (the press dropped)
     const joinThen = async (ctx) => { ctx.jm._killAct(ctx.job, ctx.run, { pid: WR7, starttime: 1 }, false, (x, o = {}) => ctx.dones.push({ unjudged: (x && x.unjudged) || 0, late: !!o.late, joined: !!o.joined })); };
-    const DROPS = copy7('    if (cur && cur.run === run && !cur.done) { if (onDone) cur.joined.push(onDone); return true; }\n', '    if (cur && cur.run === run && !cur.done) return true;   /* RED: a press while an act runs is dropped */\n', 'K6: the joined press dropped', 'b6eabf-drops');
+    const DROPS = copy7('    if (cur && cur.run === run && !cur.done) { if (onDone) cur.joined.push(onDone); this._killWhose(job, run); return true; }\n', '    if (cur && cur.run === run && !cur.done) return true;   /* RED: a press while an act runs is dropped */\n', 'K6: the joined press dropped', 'b6eabf-drops');
     const k6b = await actScene(REAL7, 'join', { members: [[M7, WR7, WR7]], then: joinThen }), k6br = await actScene(DROPS, 'join-red', { members: [[M7, WR7, WR7]], then: joinThen });
     ok(k6b.dones.some((d) => d.joined) && k6b.dones.some((d) => !d.joined), 'K6 A PRESS WHILE AN ACT RUNS joins it: answered when the act is done, with its own words (its onDone, marked joined)', { dones: k6b.dones });
     ok(!k6br.dones.some((d) => d.joined), 'RED (this tip\'s line, in a copy): the second press\'s words never come (the law above bites)', { dones: k6br.dones });
