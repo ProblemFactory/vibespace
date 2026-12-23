@@ -185,6 +185,7 @@ ok(TABLE.rows.every((c) => LIVE_CODES.has(c)), 'every row of the table names a c
 
 // ①b THE ENDING (r3123): every code of the tree ending in unread / unreadable, whatever its status — classed by groups, each with its why
 const LEFT_ALONE = [
+  ['own', 'row B-55ac (主开发 r16039): an end pressed on a page whose process could not be checked at the press — nothing signalled, refused by its own sentence (src/server/page-end.js, proc-identity\'s for a paired machine; zh / ja); no list is held', ['end_unread']],
   ['own', 'B-1e09 (主开发 r14146, lane lg-providers): a storage\'s saved sign-in that could not be decrypted for a direct rclone run (a damaged record, not a list VibeSpace holds) — src/mounts.js runDirect / directReadyOf refuse that one run by this code in their own sentence (nothing ran; 409 on the agent\'s route), never a held list', ['mount-unreadable']],
   ['own', 'row B-1ec1 slice A (主开发 r14118 S1 / r14210): a removal with a stop whose run\'s process record has not been read yet — the stop WAITS (nothing signalled) and the removal is refused by its own sentence (the job and its record kept); the command prints it, the page never sends a stop with its ✕; no list is held', ['record_unread']],
   ['own', 'row B-456e (主开发 r11074 T4): the doubt\'s answer pressed during «away» — the keeper\'s door words it by its own words (this data folder\'s mark, or its old place, could not be read; read again at the next start; the question stays open), never a held list', ['question_unread']],

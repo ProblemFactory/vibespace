@@ -978,16 +978,21 @@ export function installSessionLifecycle(App, ctx = {}) {
     }
   },
 
-  async killPid(pid, host) {
+  async killPid(pid, host, start) {
     // host: an EXTERNAL/tmux session discovered on a REMOTE machine — its pid
     // lives there; the local-only route 400'd silently forever (real report:
     // terminate一直不成功). Failures now surface as a toast either way.
+    // start (B-55ac): the start the row carried beside the number — the hub ends that very process or refuses by name (`null`: the row
+    // carried none; a request with no `start` at all is an older page's)
+    const again = () => (host ? this.sidebar?._loadRemoteHost?.(host, { fresh: true }) : this.sidebar?.refresh?.());
     try {
-      const r = await fetch('/api/kill-pid', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid, host: host || undefined }) });
+      const r = await fetch('/api/kill-pid', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid, start: start || null, host: host || undefined }) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok || j.error) showToast(j.error || t('Terminate failed'), { type: 'error' });
-      else {
-        showToast(t('Terminated'));
+      if (!r.ok || j.error) {
+        showToast((j.i18n && j.i18n.key ? t(j.i18n.key, i18nParams(j.i18n)) : j.error) || t('Terminate failed'), { type: 'error' });
+        if (j.code === 'end_moved') again();   // the row was old: its list is read again, as the sentence says
+      } else {
+        showToast(j.gone ? t('It had already ended') : t('Terminated'));
         // The server invalidated the host's discovery cache; the sidebar's
         // remote-zone cache has no TTL — force one fresh load so the card
         // flips to STOPPED without a manual ⟳.

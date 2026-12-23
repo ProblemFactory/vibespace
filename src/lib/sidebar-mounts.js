@@ -1929,10 +1929,13 @@ export function installSidebarMounts(Sidebar) {
               kb.title = tr('Kill this orphaned process');
               kb.onclick = async () => {
                 try {
-                  const kr = await api('/api/ports/kill-orphan', { method: 'POST', body: JSON.stringify({ pid: p.pid }) });
-                  if (kr?.error) throw new Error(kr.error);
-                  showToast(tr('Orphaned process killed')); render();
-                } catch (e) { showToast(e.message, { type: 'error' }); }
+                  const kr = await api('/api/ports/kill-orphan', { method: 'POST', body: JSON.stringify({ pid: p.pid, start: p.pidStart || null }) });   // B-55ac: the process the row showed — its number and its start
+                  showToast(kr?.gone ? tr('It had already ended') : tr('Orphaned process killed')); render();
+                } catch (e) {   // api() throws a refusal, its whole answer on `body`
+                  const w = e.body?.i18n;
+                  showToast(w?.key ? tr(w.key, w.params || {}) : e.message, { type: 'error' });
+                  if (e.code === 'end_moved') render();   // the row was old: the ports are read again, as the sentence says
+                }
               };
               r.append(lbl, kb); return r;
             }

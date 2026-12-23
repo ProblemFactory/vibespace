@@ -162,6 +162,7 @@ const { fdScanShellFns, cliIdentityShellFns } = require('./writer-sweep');
 // sysinfo-wiring's signalProc embeds the same text, so there is no per-site
 // reason left to get wrong.
 const { pidAliveShellFn } = require('./cli-identity');
+const PI = require('./proc-identity.js'), PE = require('./server/page-end.js');   // B-55ac: an end pressed on a page names the process, not its number alone
 // lane lg-remote-hardening (B-7f0b, q-042 D6): a machine's ssh host-key pin — its file, its options, its refusal by name
 const HK = require('./host-keys.js');
 
@@ -1783,12 +1784,13 @@ class HostManager {
    *  identity); device link first, ssh fallback (dial machines have no ssh).
    *  FOUR outcomes since r5 — VS_OK / VS_GONE are the only ones that return,
    *  VS_NOTAGENT and VS_UNKNOWN both THROW, because "nothing was signalled" is
-   *  never a success (see killPidShell for the busybox `ps -p` incident). */
-  async killRemotePid(id, pid, { by = 'system:hosts' } = {}) {
+   *  never a success (see killPidShell for the busybox `ps -p` incident).
+   *  B-55ac: `start` is the start the row carried beside the number — a number alone ends nothing, on either road; a number that is
+   *  another process's now, and a process that could not be checked there, are refused by name (src/server/page-end.js). */
+  async killRemotePid(id, pid, { start, by = 'system:hosts' } = {}) {
     const h = this.get(id);
-    const p = parseInt(pid, 10);
-    if (!Number.isFinite(p) || p <= 1) throw new Error('bad pid');
-    const cmd = killPidShell(p);
+    const { pid: p, start: at } = PE.askedEnd(pid, start, { machine: h.name || h.id });
+    const cmd = killPidShell(p, at);
     let out = '';
     if (h.transport === 'dial' || this.dataPlaneOn?.()) {
       try { const dm = await this.deviceBounded(id); out = String((await dm.runCmd('sh', ['-c', cmd], { timeoutMs: 10000, by })).stdout || ''); }
@@ -1801,6 +1803,10 @@ class HostManager {
     // as the finding "not an agent", which we did not make. It is checked
     // FIRST so a future caller cannot reach the generic `kill failed:` line
     // and paste a token at the user instead of an explanation.
+    if (out.includes('VS_MOVED') || out.includes('VS_UNPROVEN')) {
+      if (out.includes('VS_MOVED')) this.invalidateDiscovery(id);   // the row is old: the list is read again
+      throw PE.endRefusal(out.includes('VS_MOVED') ? 'end_moved' : 'end_unread', { pid: p, machine: h.name || h.id });
+    }
     if (out.includes('VS_UNKNOWN')) throw new Error('that PID is running on the host but its command line could not be read there — nothing was terminated');
     if (out.includes('VS_NOTAGENT')) throw new Error('that PID is not a claude/codex process on the host');
     if (!out.includes('VS_OK') && !out.includes('VS_GONE')) throw new Error('kill failed: ' + out.trim().slice(0, 120));
@@ -4408,9 +4414,12 @@ class HostManager {
       # none where the host has no timeout: an unbounded cd into a dead mount would hold the whole list)
       vs_t0=$(date +%s); vs_seen='|'; command -v timeout >/dev/null 2>&1 && vs_to=1 || vs_to=
       vs_real() { [ -n "$1" ] && [ -n "$vs_to" ] || return 0; case "$vs_seen" in *"|$1|"*) return 0 ;; esac; vs_seen="$vs_seen$1|"; [ $(( $(date +%s) - vs_t0 )) -lt 4 ] || return 0; case "$1" in /*) ;; *) return 0 ;; esac; case "$1" in *[[:cntrl:]]*|*\\\\*) return 0 ;; esac; vs_r=$(timeout -k 1 2 sh -c 'cd -P -- "$1" 2>/dev/null && pwd -P' _ "$1" </dev/null 2>/dev/null); case "$vs_r" in ''|*[[:cntrl:]]*) return 0 ;; esac; printf 'R %s\\t%s\\n' "$1" "$vs_r"; return 0; }
+      # LT = B-55ac: the start of a live lock's process, read HERE, where the lock states none itself (a Mac's): the row's Terminate
+      # hands number and start back (discovery-facts lockStart)
+      ${PI.startTokShellFn()}
       find "$HOME"/.claude/sessions -maxdepth 1 -name '*.json' 2>/dev/null | while read -r f; do
         pid=$(basename "$f" .json)
-        kill -0 "$pid" 2>/dev/null && { echo "LOCK $(cat "$f")"; vs_real "$(grep -o '"cwd":"[^"]*"' "$f" 2>/dev/null | head -n 1 | cut -d'"' -f4)"; }
+        kill -0 "$pid" 2>/dev/null && { echo "LOCK $(cat "$f")"; vs_real "$(grep -o '"cwd":"[^"]*"' "$f" 2>/dev/null | head -n 1 | cut -d'"' -f4)"; grep -Eq '"procStart": *"?[0-9]' "$f" 2>/dev/null || { vs_st=$(vs_start_tok "$pid"); [ -n "$vs_st" ] && echo "LT $pid $vs_st"; }; }
       done
       # -printf is GNU-only — on macOS/BSD ssh hosts it errored into the
       # 2>/dev/null and the WHOLE remote history silently vanished (audit
@@ -4526,7 +4535,11 @@ ${codexOpenRolloutsShell()}
           // just executed here) → legacy ssh script → stale cache. All three
           // rungs stay exercised; capability-gating degrades old daemons.
           let claimed = null;
-          if ((await dm.connect?.())?.info?.capabilities?.includes?.('discovery-claims')) {
+          // B-55ac: finished cards are taken only from an agent whose cards carry their process's start (`discovery-pid-start`); an
+          // older one's never would, and the row's Terminate would be refused for ever: its snapshot holds the whole lock, whose own
+          // start is read here
+          const caps = (await dm.connect?.())?.info?.capabilities;
+          if (caps?.includes?.('discovery-claims') && caps.includes('discovery-pid-start')) {
             try {
               const res = await deadline(dm.discoveryClaims({ hostId: h.id, hostName: h.name }), 15000, 'device-claims');
               if (res?.error) throw new Error(res.error);
@@ -4639,14 +4652,23 @@ ${codexOpenRolloutsShell()}
  *
  *  Exit status: every branch ends 0 except a failing `kill`, which is the ONE
  *  thing the caller does want to hear about (`_ssh` rejects a non-zero exit) —
- *  a FINDING never decides the status (the r2 lesson), only the ACT does. */
-function killPidShell(pid) {
-  const p = Number(pid);
+ *  a FINDING never decides the status (the r2 lesson), only the ACT does.
+ *
+ *  THE PROCESS IS NAMED BY ITS NUMBER AND ITS START (B-55ac, 主开发 r16039): «is it a claude?» passes for another conversation's
+ *  claude that was given the number since the page drew its row. `start` = the token the row carried; the verdict is the product's
+ *  own (`vs_same_proc`, src/proc-identity.js), asked before the kind and once more in the line that signals. Two more outcomes:
+ *  `VS_MOVED` (the number is another process's now), `VS_UNPROVEN` (it could not be checked — a `ps` that cannot answer reads as
+ *  «gone» there, so «gone» is believed only where `vs_alive` finds nothing either). Neither signals anything. */
+function killPidShell(pid, start) {
+  const p = Number(pid), t = PI.shownStart(start);
   // The pid is interpolated into shell text: it must be a number, here, at the
   // one place that builds the text — never "the caller validated it".
   if (!Number.isInteger(p) || p <= 1) throw new Error('bad pid');
+  if (!t) throw new Error('no start of that process');   // …and so its start: the one form, which holds no quote
   return `${cliIdentityShellFns()}
 ${pidAliveShellFn()}
+${PI.procIdentityShellFns()}
+vs_not_it() { case "$VS_SAME_WHY" in pid-recycled) echo VS_MOVED ;; zombie) echo VS_GONE ;; gone) if vs_alive ${p}; then echo VS_UNPROVEN; else echo VS_GONE; fi ;; *) echo VS_UNPROVEN ;; esac; }
 vs_known() {
   # Did we manage to READ anything about this pid? The same two sources
   # vs_is_cli uses, in the same order, through the same capture — so
@@ -4657,7 +4679,8 @@ vs_known() {
   [ -n "$vs_c_v" ]
 }
 if ! vs_alive ${p}; then echo VS_GONE
-elif vs_is_cli ${p} claude || vs_is_cli ${p} codex; then kill -TERM ${p} && echo VS_OK
+elif ! vs_same_proc ${p} '${t}'; then vs_not_it
+elif vs_is_cli ${p} claude || vs_is_cli ${p} codex; then if vs_same_proc ${p} '${t}'; then kill -TERM ${p} && echo VS_OK; else vs_not_it; fi
 elif vs_known ${p}; then echo VS_NOTAGENT
 else echo VS_UNKNOWN
 fi`;

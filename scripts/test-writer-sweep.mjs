@@ -1340,6 +1340,7 @@ if (fs.existsSync('/proc/self')) {
 
   // ── the REMOTE script, run for real (it is transport-agnostic text) ──
   const { killPidShell } = require('../src/hosts.js');
+  const startOf = (pid) => require('../src/proc-identity.js').startToken(pid) || 'l1';   // B-55ac: an end names its process by number AND start (a pid that is not there: any start)
   // A non-zero exit is a RESULT here (a failing `kill` is the one thing the
   // script is allowed to report that way) — read it, never throw out of the
   // section: an exception is not a red assertion.
@@ -1354,27 +1355,27 @@ if (fs.existsSync('/proc/self')) {
   ok(gateOf(retiredSays.includes('VS_OK')) && !alive2(rVictim),
     'NEGATIVE CONTROL: the pre-r4 remote script KILLS `tail -f …/.claude/projects/<id>.jsonl` and reports success — a reader terminated on a machine the user cannot see',
     { out: retiredSays });
-  const shippedClaudePath = runKill(killPidShell(rClaudePath.pid));
-  const shippedCodexPath = runKill(killPidShell(rCodexPath.pid));
+  const shippedClaudePath = runKill(killPidShell(rClaudePath.pid, startOf(rClaudePath.pid)));
+  const shippedCodexPath = runKill(killPidShell(rCodexPath.pid, startOf(rCodexPath.pid)));
   await new Promise((r) => setTimeout(r, 300));
   ok(gateOf(shippedClaudePath.includes('VS_NOTAGENT')) && verdictOf(alive2(rClaudePath)),
     'the shipped remote script REFUSES a pid whose argv merely NAMES a claude transcript, and the reader survives', { out: shippedClaudePath });
   ok(gateOf(shippedCodexPath.includes('VS_NOTAGENT')) && verdictOf(alive2(rCodexPath)),
     '…and the same for a codex rollout path (the retired rule matched `*codex*` there too)', { out: shippedCodexPath });
-  const killedClaude = runKill(killPidShell(wClaude.pid));
-  const killedCodex = runKill(killPidShell(wCodex.pid));
+  const killedClaude = runKill(killPidShell(wClaude.pid, startOf(wClaude.pid)));
+  const killedCodex = runKill(killPidShell(wCodex.pid, startOf(wCodex.pid)));
   await new Promise((r) => setTimeout(r, 300));
   ok(gateOf(killedClaude.includes('VS_OK')) && !alive2(wClaude),
     'POSITIVE CONTROL: a REAL claude CLI is still terminated by the shipped script (the narrowing did not break Terminate)', { out: killedClaude });
   ok(gateOf(killedCodex.includes('VS_OK')) && !alive2(wCodex),
     '…and a real codex CLI too (both names go through the shared identity)', { out: killedCodex });
   const deadPid = Number(fs.readFileSync('/proc/sys/kernel/pid_max', 'utf8').trim()) + 1;
-  ok(verdictOf(runKill(killPidShell(deadPid)).includes('VS_GONE')),
+  ok(verdictOf(runKill(killPidShell(deadPid, 'l1')).includes('VS_GONE')),
     'a pid that is not there still answers VS_GONE — the caller\'s three outcomes are unchanged');
-  ok(gateOf(killPidShell(4242).includes(cliIdentityShellFns())) && !/\*claude\*\|\*codex\*/.test(killPidShell(4242)),
+  ok(gateOf(killPidShell(4242, 'l1').includes(cliIdentityShellFns())) && !/\*claude\*\|\*codex\*/.test(killPidShell(4242, 'l1')),
     'the remote Terminate script embeds THE shared identity VERBATIM and carries no whole-argv case');
   let badPidRejected = false;
-  try { killPidShell('7; kill -9 -1'); } catch { badPidRejected = true; }
+  try { killPidShell('7; kill -9 -1', 'l1'); } catch { badPidRejected = true; }
   ok(verdictOf(badPidRejected), 'the script builder rejects a non-integer pid AT the place that builds shell text (never "the caller validated it")');
 
   // …and the script through the METHOD that ships it. A builder used by a
@@ -1394,10 +1395,10 @@ if (fs.existsSync('/proc/self')) {
   const rMethod = reader(ktx), wMethod = realCli('claude', 'bin2'); // a SECOND real CLI: same name, own dir
   { const t = Date.now(); while ([rMethod, wMethod].some((p) => !kprocs.find((e) => e.p === p) || !kReady(kprocs.find((e) => e.p === p))) && Date.now() - t < 10000) await new Promise((r) => setTimeout(r, 20)); }
   let methodRefused = '';
-  try { await hm.killRemotePid('h1', rMethod.pid); } catch (e) { methodRefused = e.message; }
+  try { await hm.killRemotePid('h1', rMethod.pid, { start: startOf(rMethod.pid) }); } catch (e) { methodRefused = e.message; }
   ok(gateOf(/not a claude\/codex process/.test(methodRefused)) && verdictOf(alive2(rMethod)),
     'killRemotePid ITSELF (the shipped method, device link stubbed to run the script here) refuses the reader — the builder is really wired, not just exported', { methodRefused });
-  const methodKilled = await hm.killRemotePid('h1', wMethod.pid).catch((e) => ({ error: e.message }));
+  const methodKilled = await hm.killRemotePid('h1', wMethod.pid, { start: startOf(wMethod.pid) }).catch((e) => ({ error: e.message }));
   await new Promise((r) => setTimeout(r, 300));
   ok(methodKilled?.success === true && !alive2(wMethod),
     '…and terminates a real CLI through that same method', { methodKilled });
@@ -1413,7 +1414,7 @@ if (fs.existsSync('/proc/self')) {
   const killLayer = sessionsMod.router.stack.find((l) => l.route?.path === '/api/kill-pid');
   const callKill = (pid) => new Promise((resolve) => {
     const res = { code: 200, status(c) { this.code = c; return this; }, json(b) { resolve({ code: this.code, body: b }); } };
-    Promise.resolve(killLayer.route.stack[0].handle({ body: { pid } }, res)).catch((e) => resolve({ code: 0, body: { error: String(e) } }));
+    Promise.resolve(killLayer.route.stack[0].handle({ body: { pid, start: startOf(pid) } }, res)).catch((e) => resolve({ code: 0, body: { error: String(e) } }));
   });
   ok(!!killLayer, 'the /api/kill-pid route is reachable through the real router (the handler below is the shipped one)');
   // NEGATIVE CONTROL for the local branch: the retired comm rule, verbatim.
@@ -1437,7 +1438,7 @@ if (fs.existsSync('/proc/self')) {
   const codeOnly2 = (t) => t.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*|#)/.test(l)).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
   ok(gateOf(/isCliProcess\(pid, 'claude'\)/.test(sessSrc)) && gateOf(/isCliProcess\(pid, 'codex'\)/.test(sessSrc)) && !/isProcessClaude/.test(sessSrc),
     'WIRING PIN: /api/kill-pid\'s local branch asks the shared predicate for BOTH names, and the comm-substring import is gone from the route module');
-  ok(gateOf(/const cmd = killPidShell\(p\);/.test(hostsSrc2)) && !/\*claude\*\|\*codex\*/.test(codeOnly2(hostsSrc2)),
+  ok(gateOf(/const cmd = killPidShell\(p, at\);/.test(hostsSrc2)) && !/\*claude\*\|\*codex\*/.test(codeOnly2(hostsSrc2)),
     'WIRING PIN: killRemotePid builds its script from killPidShell, and no copy of the retired whole-argv case survives in hosts.js CODE');
   ok(gateOf(/\*claude\*\|\*codex\*/.test(retiredKillShell(1234))) && verdictOf(/comm/.test(String(retiredComm))),
     'NEGATIVE CONTROL: both pins name shapes that really exist — they FIRE on the verbatim pre-r4 remote line and on the retired comm rule');
@@ -1602,7 +1603,8 @@ console.log(JSON.stringify({ argv: [0, 1, 2].map((i) => procArgv(pid, i)), isCli
 // exe are both unreadable is VS_UNKNOWN, never "gone" and never "not an agent".
 if (fs.existsSync('/proc/self')) {
   const { spawn, spawnSync } = await import('node:child_process');
-  const { killPidShell: kps } = require('../src/hosts.js');
+  const { killPidShell: kpsOf } = require('../src/hosts.js');
+  const kps = (pid) => kpsOf(pid, require('../src/proc-identity.js').startToken(pid) || 'l1');   // B-55ac: number AND start
   const bbPath = ['/usr/bin/busybox', '/bin/busybox'].find((p) => fs.existsSync(p));
   const bdir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-bbkill-'));
   const btx = path.join(bdir, '.claude', 'projects', '-w', 'rid.jsonl');
@@ -1674,8 +1676,8 @@ fi`;
     return `C=$(ps -p ${p} -o args= 2>/dev/null)\nif [ -z "$C" ]; then echo VS_GONE\nelif vs_is_cli ${p} claude || vs_is_cli ${p} codex; then kill -TERM ${p} && echo VS_OK\nelse echo VS_NOTAGENT\nfi`;
   })) : null;
   await new Promise((r) => setTimeout(r, 250));
-  ok(!bbPath || (unkOut === 'VS_UNKNOWN' && verdictOf(bAlive(bReaderUnk))),
-    'no /proc AND a `ps` that cannot answer ⇒ VS_UNKNOWN: the pid is known ALIVE (kill -0) and NOTHING about it could be read, so the script says so instead of guessing — and the process survives',
+  ok(!bbPath || (unkOut === 'VS_UNPROVEN' && verdictOf(bAlive(bReaderUnk))),   // B-55ac: the start is asked first, and cannot be read there either
+    'no /proc AND a `ps` that cannot answer ⇒ VS_UNPROVEN: the pid is known ALIVE (kill -0) and NOTHING about it could be read, so the script says so instead of guessing — and the process survives',
     { out: unkOut });
   ok(!bbPath || unkCtl === 'VS_GONE',
     'NEGATIVE CONTROL: the pre-r5 decision block on that SAME machine shape answers VS_GONE — the outcome the fourth verdict exists to stop', { out: unkCtl });
@@ -1687,7 +1689,7 @@ fi`;
   hm5._state.hosts = [{ id: 'h5', name: 'h5', transport: 'dial', host: 'x', user: 'u' }];
   hm5.invalidateDiscovery = () => { };
   const stubOut = (text) => { hm5.deviceBounded = async () => ({ async runCmd() { return { stdout: text }; } }); };
-  const callKill5 = async (text) => { stubOut(text); try { return { ok: await hm5.killRemotePid('h5', 4242) }; } catch (e) { return { err: e.message }; } };
+  const callKill5 = async (text) => { stubOut(text); try { return { ok: await hm5.killRemotePid('h5', 4242, { start: 'l1' }) }; } catch (e) { return { err: e.message }; } };
   const unknownReply = await callKill5('VS_UNKNOWN\n');
   ok(gateOf(/could not be read/.test(unknownReply.err || '')) && !unknownReply.ok,
     'killRemotePid THROWS on VS_UNKNOWN with an explanation — never {success:true}, and never the generic `kill failed: <token>` line', { unknownReply });
@@ -1933,6 +1935,8 @@ if (fs.existsSync('/proc/self')) {
       why: 'START-TIME READ (vs_same_proc, the sh twin of startToken — B-5ee1, lane pid-identity-close — no-/proc rung): a VALUE compared to the recorded birth; an unanswerable `ps` yields no token = "gone" = never signalled, the safe direction.' },
     { file: 'src/proc-identity.js', needle: `vs_sp_old=$(ps -p "$1" -o lstart= 2>/dev/null`,
       why: 'START-TIME READ (vs_same_proc, B-0bd4 U1 / r6855): the sh twin of legacyLstartOf — an earlier release\'s p birth read again in this shell\'s own locale and zone; equal ⇒ same, else unknown.' },
+    { file: 'src/proc-identity.js', needle: `vs_st_t=$(LC_ALL=C LANG=C TZ=UTC0 ps -p "$1" -o lstart= 2>/dev/null`,
+      why: 'START-TIME READ (vs_start_tok, B-55ac — the ssh listing\'s reader of a live lock\'s start, no-/proc rung): a VALUE a row carries to its Terminate; an unanswerable `ps` yields no start, and an end with no start is refused by name.' },
     { file: 'data/bin/vibespace-opencode-op', needle: `spawnSync('ps', ['-p', String(pid), '-o', 'lstart=']`,
       why: 'START-TIME READ (B-0bd4 U2 part H, 主开发 r8599): the OpenCode op\'s copy of startToken\'s no-procfs rung — the op ships to a host as one file. It asks for a VALUE, the process\'s start, compared with the recorded birth BEFORE a signal; an empty answer yields no token, which never proves the process ours (never a signal), and ps finding no such pid reads gone. Never an existence test.' },
     { file: 'data/bin/vibespace-remote-keeper', needle: `spawnSync('ps', ['-p', String(pid), '-o', 'lstart=']`,
@@ -2237,7 +2241,7 @@ if (fs.existsSync('/proc/self')) {
     ['writer-sweep.fdScanShellFns()', fdScanShellFns()],
     ['writer-sweep.writerSweepScript(claude)', writerSweepScript('rid-sweep', shq)],
     ['writer-sweep.writerSweepScript(codex)', writerSweepScript('rid-sweep', shq, { backend: 'codex', protectSids: ['sess-1'] })],
-    ['hosts.killPidShell(4242)', kpsSweep(4242)],
+    ['hosts.killPidShell(4242, l1)', kpsSweep(4242, 'l1')],
     ['hosts.codexOpenRolloutsShell()', corSweep()],
     ['sysinfo-wiring.signalVerdictScript(4242,TERM)', signalVerdictScript(4242, 'TERM')],
   ];

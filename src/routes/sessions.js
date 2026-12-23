@@ -791,16 +791,17 @@ function setup(ctx) {
   });
 
   router.post('/api/kill-pid', async (req, res) => {
-    const { pid, host } = req.body;
+    const { pid, start, host } = req.body;   // B-55ac: number AND start, as the row carried them — a number alone ends nothing (src/server/page-end.js)
     if (!pid || typeof pid !== 'number') return res.status(400).json({ error: 'pid required' });
+    const PE = require('../server/page-end.js');
     try {
       if (host) {
         // remote EXTERNAL/tmux session: the pid lives ON the host — validate
         // and kill THERE. The local-only path failed silently forever, and a
         // colliding LOCAL pid could even pass the claude check and kill the
         // wrong process (real report: terminate一直不成功).
-        await hosts.killRemotePid(String(host), pid, { by: require('../device-audit.js').byOfReq(req) });
-        return res.json({ success: true });
+        const r = await hosts.killRemotePid(String(host), pid, { start, by: require('../device-audit.js').byOfReq(req) });
+        return res.json({ success: true, gone: !!r.gone });
       }
       // THE SAME QUESTION AS THE REMOTE BRANCH ABOVE, SO THE SAME RULE (B-3185
       // r4). `hostId` is a parameter, never a branch — but this route WAS a
@@ -814,13 +815,15 @@ function setup(ctx) {
       // itself `claude-…`. isCliProcess is the sweep's own rule; codex is
       // accepted because the remote branch always did and the sidebar lists
       // both backends' external sessions.
-      if (!isCliProcess(pid, 'claude') && !isCliProcess(pid, 'codex')) {
-        return res.status(400).json({ error: 'PID is not a claude/codex process' });
-      }
-      try { require('../server/unexpected-exit').markAskedByPid(pid, 'user-kill'); } catch { } // B-f698 verify r1: a user kill is never "unexpected"
-      process.kill(pid, 'SIGTERM');
-      res.json({ success: true });
-    } catch (err) { res.status(500).json({ error: err.message }); }
+      const r = PE.endShown(PE.askedEnd(pid, start), {
+        what: 'an agent a page showed',
+        test: (pid) => {
+          if (!isCliProcess(pid, 'claude') && !isCliProcess(pid, 'codex')) throw Object.assign(new Error('PID is not a claude/codex process'), { status: 400 });
+        },
+        before: (pid) => { try { require('../server/unexpected-exit').markAskedByPid(pid, 'user-kill'); } catch { } }, // B-f698 verify r1: a user kill is never "unexpected"
+      });
+      res.json({ success: true, gone: r.gone });
+    } catch (err) { res.status(err.status || 500).json(PE.endRefusalBody(err) || { error: err.message }); }
   });
 
   // Short response cache: discovery spawns subprocesses (pgrep/tmux) and

@@ -369,6 +369,10 @@
    "kind": "not-a-start",
    "why": "spawnSync --setup / --setup-plan (:43-44). One-shot (agentd.js:901)."
   },
+  "scripts/test-page-named-ends.mjs": {
+   "kind": "not-a-start",
+   "why": "spawnSync of agentd.js --discovery-snapshot-child in its section on the lists. That mode is one-shot and returns"
+  },
   "scripts/test-pair-dialog-ui.mjs": {
    "kind": "not-a-start",
    "why": "its root-handed start runs the agent once in its one-shot --write-policy mode (spawnSync, line 610), which writes the list and returns"

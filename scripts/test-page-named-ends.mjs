@@ -112,7 +112,7 @@ ok(!!far.none.body && !!far.none.body.i18n && far.none.body.i18n.params?.machine
 });
 
 await section('§ 2 the script itself', async () => {
-  const shells = [['sh'], ['bash'], ['zsh'], ['dash']].filter(([s]) => spawnSync('sh', ['-c', `command -v ${s}`]).status === 0);
+  const shells = [['sh'], ['bash'], ['zsh'], ['dash']].filter(([s]) => spawnSync('sh', ['-c', `command -v ${s}`]).status === 0 || console.log(`  · SKIP ${s}: not here`));
   const bb = ['/usr/bin/busybox', '/bin/busybox'].find((p) => fs.existsSync(p));
   if (bb) shells.push([bb, 'sh']); else console.log('  · SKIP busybox\'s shell: not here');
   const B = far.B, stranger = here.B.start, said = [], took = [];
@@ -177,9 +177,10 @@ await section('§ 3 an orphaned listener', async () => {
 
 await section('§ 4 the lists hand the page the start', async () => {
   const A = await claude('listed A'), B = await claude('listed B');
-  const lockDir = path.join(HOME, '.claude', 'sessions'), lock = (c, sid, more) => fs.writeFileSync(path.join(lockDir, `${c.pid}.json`), JSON.stringify({ pid: c.pid, sessionId: sid, cwd: '/w/listed', startedAt: 1, ...more }));
+  const lockDir = path.join(HOME, '.claude', 'sessions'), lock = (c, sid, more) => fs.writeFileSync(path.join(lockDir, `${c.pid}.json`), JSON.stringify({ pid: c.pid, sessionId: sid, cwd: '/w/listed', startedAt: Date.now(), ...more }));
   lock(A, 'conv-a', { procStart: A.start.slice(1) });   // Linux: the CLI states its start itself
   lock(B, 'conv-b', {});                                // a lock that states none (a Mac's)
+  const C = await claude('listed C'); lock(C, 'conv-c', { startedAt: Date.now() - 3600e3 });   // …and one an hour older than the process that holds its number now
   const SS = require('../src/session-store.js'); SS.setTmuxPanes([]);
   const local = await SS.discoverClaudeSessions({ activeSessions: new Map(), webuiPids: new Set() }), of = (rows, sid) => rows.find((s) => s.sessionId === sid) || {};
   ok(of(local, 'conv-a').pid === A.pid && of(local, 'conv-a').pidStart === A.start && of(local, 'conv-b').pid === B.pid && of(local, 'conv-b').pidStart === B.start, 'this machine\'s list: both rows carry number and start (the lock\'s own, else read there)', local);
@@ -189,12 +190,27 @@ await section('§ 4 the lists hand the page the start', async () => {
   hm._ssh = async (h, script) => runHere(['sh'], script.split('/proc/').join(`${ROOT}/no-proc/`));   // …and a machine with no process folder
   const mac = await hm.discoverSessions('h2', { ttlMs: 0 });
   ok(/^u[A-Z]/.test(String(of(mac, 'conv-b').pidStart)) && PI.shownStart(of(mac, 'conv-b').pidStart) !== null, 'the ssh list of a machine with no process folder: ps\'s start, in the one form', of(mac, 'conv-b'));
+  ok(of(mac, 'conv-c').pid === C.pid && of(mac, 'conv-c').pidStart === undefined, '…and a lock older than the process that holds its number now: that start is another\'s, the row carries none', of(mac, 'conv-c'));
   const snap = spawnSync(process.execPath, [path.join(REPO, 'src/agentd/agentd.js'), '--discovery-snapshot-child'], { encoding: 'utf8', timeout: 60000, env: { PATH: process.env.PATH, HOME } });
   let facts = null; try { facts = JSON.parse(snap.stdout); } catch { }
   const DF = require('../src/discovery-facts.js'), dev = facts ? DF.interpretDiscoveryLines(DF.synthesizeDiscoveryLines(facts), { hostId: 'h1', hostName: 'far-one', claimJsonls: SS.claimJsonls }) : [];
   ok(of(dev, 'conv-a').pidStart === A.start && of(dev, 'conv-b').pidStart === B.start, 'a device\'s own snapshot: the same two rows, the same starts', { dev, err: String(snap.stderr).slice(0, 300) });
   const older = facts ? DF.interpretDiscoveryLines(DF.synthesizeDiscoveryLines({ ...facts, locks: facts.locks.map(({ startTok, ...l }) => l) }), { hostId: 'h1', hostName: 'far-one', claimJsonls: SS.claimJsonls }) : [];
   ok(of(older, 'conv-a').pidStart === A.start && of(older, 'conv-b').pid === B.pid && of(older, 'conv-b').pidStart === undefined, 'an older device agent\'s snapshot: the lock\'s own start still counts; a lock that states none gives a row with no start (its end is refused by name)', older);
+  // the hub's own road to a paired machine: an agent whose finished cards carry the start is asked for them; an OLDER one says
+  // `discovery-claims` alone and its cards carry none — it is asked for its snapshot, whose lock states the start itself (Linux)
+  const asked = [], wasDevice = hm.deviceBounded, card = { sessionId: 'conv-a', cwd: '/w/listed', status: 'remote-running', host: 'h1', pid: A.pid };
+  const agent = (caps, cards) => async () => ({ connect: async () => ({ info: { capabilities: caps } }), discoveryClaims: async () => { asked.push('cards'); return { sessions: cards }; },
+    discoverySnapshot: async () => { asked.push('snapshot'); return { ...facts, locks: facts.locks.map(({ startTok, ...l }) => l) }; } });
+  const listBy = async (m, caps, cards) => { asked.length = 0; m.deviceBounded = agent(caps, cards); const rows = await m.discoverSessions('h1', { ttlMs: 0 }); return { start: of(rows, 'conv-a').pidStart, pid: of(rows, 'conv-a').pid, asked: asked.join(' ') }; };
+  const byOld = await listBy(hm, ['discovery-claims'], [card]), byNew = await listBy(hm, ['discovery-claims', 'discovery-pid-start'], [{ ...card, pidStart: A.start }]);
+  hm.deviceBounded = wasDevice;
+  ok(byOld.pid === A.pid && byOld.start === A.start && byOld.asked === 'snapshot', 'a paired machine with an OLDER agent: its row carries the start its lock states, so its Terminate still ends it', byOld);
+  ok(byNew.pid === A.pid && byNew.start === A.start && byNew.asked === 'cards', '…an agent whose finished cards carry it is asked for those, once', byNew);
+  const HMc = mutantCopies('page-named-ends-list', REPO).load('src/hosts.js', anchored(read('src/hosts.js'), " && caps.includes('discovery-pid-start')", '', 'any-claims'), 'any-claims').HostManager;
+  const hmc = new HMc({ dataDir: fs.mkdirSync(path.join(ROOT, 'hmc'), { recursive: true }) }); hmc._state.hosts = hm._state.hosts;
+  const byAny = await listBy(hmc, ['discovery-claims'], [card]);
+  ok(byAny.pid === A.pid && byAny.start === undefined && byAny.asked === 'cards', 'CONTROL (a copy that takes an older agent\'s finished cards): the row carries no start, every Terminate there would be refused ⇒ RED', byAny);
   const DFm = DF.interpretDiscoveryLines(`LOCK ${JSON.stringify({ pid: B.pid, sessionId: 'conv-b', cwd: '/w/listed' })}\nLT ${B.pid} l1; true\n`, { hostId: 'h1', hostName: 'far-one', claimJsonls: SS.claimJsonls });
   ok(of(DFm, 'conv-b').pidStart === undefined, 'a start line of another form is no start', DFm);
   // from the list to the press: what a row carries ends that very process

@@ -19183,4 +19183,9 @@ export default {
   "VibeSpace keeps trying by itself (looks so far: {n}). Press Stop to try at once. To force it, run this in the shell of a VibeSpace conversation: {cmd}": "VibeSpace 会自己继续尝试（已查看 {n} 次）。按停止可立即再试。要强制停止，请在 VibeSpace 对话的命令行里运行：{cmd}",
   "A forced stop reads the same list: where it never answers, end the job by hand on this machine.": "强制停止读的是同一份列表：如果它一直没有回应，请在这台机器上手动结束这个任务。",
   "A restart of VibeSpace forgets this stop.": "VibeSpace 重启后会忘记这次停止。",
+  "Nothing was ended: this page is older than VibeSpace and did not say which process it showed. Reload the page, then try again.": "没有结束任何进程：这个页面比 VibeSpace 旧，没有说明它显示的是哪个进程。请重新加载页面后再试。",   // B-55ac (lane bl-tests-a): an end pressed on a page names the process by its number and its start
+  "Nothing was ended: when this process started could not be read, so it cannot be told from another program that has its number now. If it still runs, end it by hand.": "没有结束任何进程：读不到这个进程的启动时间，无法确认它的编号现在是不是属于别的程序。如果它仍在运行，请手动结束它。",
+  "Nothing was ended: the process this row showed is gone and its number belongs to another program now. The list is read again.": "没有结束任何进程：这一行显示的进程已经不在了，它的编号现在属于另一个程序。列表正在重新读取。",
+  "Nothing was ended: it could not be checked that this is still the process the row showed. Try again; if it still runs, end it by hand.": "没有结束任何进程：无法确认这仍是该行显示的那个进程。请再试一次；如果它仍在运行，请手动结束它。",
+  "It had already ended": "它已经自行结束了",
 };

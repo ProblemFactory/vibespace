@@ -24,6 +24,7 @@ const net = require('net');
 const fs = require('fs');
 const path = require('path');
 const { probeProto } = require('./plugins');
+const PI = require('./proc-identity.js'), PE = require('./server/page-end.js');   // B-55ac: an end pressed on a page names the process, not its number alone
 
 const LOCAL_ID = '__local__'; // machine #0 — this instance itself
 /** S-ports follow (主开发 r12169 F1 (b) / r12173 S3): THE ONE REFUSAL of a forward removed meanwhile — its start overtaken, or its row gone
@@ -592,23 +593,24 @@ class PortForwardManager {
    *  eating 12GB for a day). /proc/<pid>/cwd readlink ends " (deleted)". */
   _classifyOrphan(p) {
     if (!p.pid) return p;
-    try {
-      if (fs.readlinkSync(`/proc/${p.pid}/cwd`).endsWith(' (deleted)')) p.orphan = true;
-    } catch { }
+    if (!this._deletedCwdOf(p.pid)) return p;
+    const start = PI.startToken(p.pid);   // B-55ac: the start the row's Kill hands back, read between two looks at the folder — both of one process, or no orphan
+    if (this._deletedCwdOf(p.pid)) { p.orphan = true; p.pidStart = start || null; }
     return p;
   }
+  /** /proc/<pid>/cwd's folder where it was deleted, else '' (the folder stands, or it could not be read) */
+  _deletedCwdOf(pid) { try { const cwd = fs.readlinkSync(`/proc/${pid}/cwd`); return cwd.endsWith(' (deleted)') ? cwd : ''; } catch { return ''; } }
 
-  /** Kill a LOCAL orphaned listener — re-verifies the deleted-cwd condition at
-   *  kill time so the route can never be pointed at an arbitrary process. */
-  killOrphan(pid) {
-    pid = Number(pid);
-    if (!Number.isInteger(pid) || pid <= 1) throw new Error('bad pid');
+  /** Kill a LOCAL orphaned listener — the process the row showed, by its number AND its start (B-55ac, src/server/page-end.js), and
+   *  only while its folder is still a deleted one: the route can never be pointed at an arbitrary process. */
+  killOrphan(pid, start) {
     let cwd = '';
-    try { cwd = fs.readlinkSync(`/proc/${pid}/cwd`); } catch { throw new Error('process is gone already'); }
-    if (!cwd.endsWith(' (deleted)')) throw new Error('refusing: the process cwd still exists (not an orphan)');
-    process.kill(pid, 'SIGTERM');
-    this.log(`killed orphaned listener pid ${pid} (cwd ${cwd})`);   // B-ae8c (r11931): the WHOLE folder — the person who removes it needs all of it; its private part is masked at the doors that carry the journal off the machine
-    return { ok: true };
+    const r = PE.endShown(PE.askedEnd(pid, start), {
+      what: 'an orphaned listener a page showed',
+      test: (n) => { cwd = this._deletedCwdOf(n); if (!cwd) throw new Error('refusing: the process cwd still exists, or could not be read (not an orphan)'); },
+    });
+    if (!r.gone) this.log(`killed orphaned listener pid ${pid} (cwd ${cwd})`);   // B-ae8c (r11931): the WHOLE folder — the person who removes it needs all of it; its private part is masked at the doors that carry the journal off the machine
+    return r;
   }
 
   /** Start a forward (idempotent by hostId+remotePort). Binds a local port and

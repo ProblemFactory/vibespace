@@ -135,7 +135,6 @@ console.log('— §6c every kill door is declared: an actor marked before the ki
     'src/server/vault-run-door.js': [3, 'vibespace-vault run (lane vault-run-door; declared by lane vault-manual-and-lock): its OWN child\'s process group (SIGTERM, SIGKILL after the grace — a timeout, a lock, the caller gone, the run\'s end) with the child handle as its fallback, and a stray carrying the run\'s mark found by a fresh /proc scan — never a pid read from a file'],
     'src/server/sysinfo-wiring.js': [1, 'actor user-signal: the System panel'],
     'src/server/hub-port.js': [1, 'not a conversation: the hub\'s OWN end (endSelf: process.kill(process.pid, \'SIGTERM\') — its normal shutdown, the stores flushed), the ONE site of every end the separation\'s port module makes (a bad start, no interface within the re-join bound, a refused join)'],
-    'src/routes/sessions.js': [1, 'actor user-kill: /api/kill-pid'],
     'src/server/session-stdout.js': [3, 'attach: reattachLocalPty + an abandoned device open-session'],
     'src/server/bridge-watch.js': [2, "attach: shutdown's endAttachPtys + orphaned dtach -a clients (alias)"],
     'src/pty-duck.js': [1, "attach: a device handle's pty duck"],
@@ -162,7 +161,6 @@ console.log('— §6c every kill door is declared: an actor marked before the ki
     'src/plugins/frp.js': [2, 'not a conversation: plugins (the frpc daemon it started; and the person\'s own take-over of a relay client it did not start — B-1217 its round)'],
     'src/plugins/tailscale.js': [1, 'not a conversation: plugins (the tailscaled it started)'],
     'src/server/plugin-loader.js': [2, 'not a conversation: plugin children'],
-    'src/port-forward.js': [1, 'not a conversation: port forwards'],
     'src/remote-fs.js': [6, 'not a conversation: file transfers; B-23e5 r2411 (3): an ssh write past the device road\'s 30 s bound; B-bcb8\'s save unit: a second send ends with that one bound (its share, a second timer: the first one\'s line is pinned verbatim); 主开发 r10134 (the stream class\'s follow): a pull whose local writer failed ends its ssh child at once (its cat is only paused by the pipe); 主开发 r10848 R3: a zip whose output faulted is ended by its handle there and then'],
     'src/server/file-reply.js': [1, 'not a conversation: the zip download\'s archive program, ended when its client leaves (主开发 r10528 R1: the zip\'s end moved here from src/routes/files.js, which holds one call fewer)'],
     'src/routes/files.js': [8, 'not a conversation: file transfers (r10528 R1: −1 — the zip download\'s kill moved to src/server/file-reply.js zipReply; ckpt61 cure 3: + a failed folder copy ends whichever side still runs; B-e0df, 主开发 r6513 (b): + a failed file transfer ends both its children; B-e0df round 3\'s cure, 主开发 r7147 (2): + a Cancel the ssh merge cannot hear ends its child by its handle; row B-420a, 主开发 r9362 (b): + a Cancel the ssh machine\'s staged copy cannot hear ends its child by its handle)'],
@@ -216,7 +214,10 @@ console.log('— §6c every kill door is declared: an actor marked before the ki
     ['src/ws-handler.js', "session._exitAsked = { by: 'terminate', at: Date.now() };", ['standing = await endLocalDtach();', 'else await endRemoteHalf();', 'if (session.pty && !holderOwn) session.pty.kill();']],   // B-318f: the two roads' signals are called here (their helpers stand above the mark, as B-c134's readers do)
     ['src/adapters/claude-code.js', "session._exitAsked = { by: 'interrupt', at: Date.now() };", ["PI.signalIdentity(session._childIdentity, 'SIGINT'"]],   // B-0bd4 U1: the interrupt's ONE signal (no birth: none at all)
     ['src/server/sysinfo-wiring.js', "markAskedByPid(pid, 'user-signal', { refreshOnly: sig === 'CONT' })", ["process.kill(pid, 'SIG' + sig)"]],
-    ['src/routes/sessions.js', "markAskedByPid(pid, 'user-kill')", ["process.kill(pid, 'SIGTERM')"]],
+    // B-55ac: /api/kill-pid's one signal (src/server/page-end.js endShown, by number AND start) — the route hands its mark in as `before`,
+    // and the end calls it between the verdict and the signal
+    ['src/routes/sessions.js', 'PE.endShown(PE.askedEnd(pid, start), {', ["before: (pid) => { try { require('../server/unexpected-exit').markAskedByPid(pid, 'user-kill'); } catch { } }"]],
+    ['src/server/page-end.js', 'if (before) before(asked.pid);', ["PI.signalIdentity(id, 'SIGTERM'"]],
     ['src/ws-create.js', "session._exitAsked = { by: 'fork-resumed-parent', at: Date.now() };", ["process.kill(Number(lock.pid), 'SIGKILL')"]],
   ];
   const serverFiles = (root) => {

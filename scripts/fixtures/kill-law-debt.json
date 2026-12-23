@@ -58,7 +58,7 @@
 "scripts/test-desktop-vnc-fit.mjs": 2,
 "scripts/test-dir-slice-remote.mjs": 4,
 "scripts/test-exit-access-ui.mjs": 1,
-"scripts/test-exit-forensics-pins.mjs": 5,
+"scripts/test-exit-forensics-pins.mjs": 4,
 "scripts/test-exit-forensics.mjs": 14,
 "scripts/test-fork-restore.mjs": 3,
 "scripts/test-fork-resumed-parent.mjs": 1,

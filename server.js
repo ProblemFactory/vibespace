@@ -1267,10 +1267,10 @@ app.post('/api/port-forward/:id/proto', async (req, res) => {
   try { res.json(await portForwards.setProtoOverride(String(req.params.id), (req.body || {}).proto ?? null, { now: true })); }
   catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }); }
 });
-// Kill a LOCAL orphaned listener (B-16d9): killOrphan re-verifies the
+// Kill a LOCAL orphaned listener (B-16d9), by its number AND start (B-55ac): killOrphan re-verifies the
 // deleted-cwd condition at kill time, so this can't target a healthy process.
 app.post('/api/ports/kill-orphan', (req, res) => {
-  try { res.json(portForwards.killOrphan((req.body || {}).pid)); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }); }
+  try { const b = req.body || {}; res.json(portForwards.killOrphan(b.pid, b.start)); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code, i18n: e.i18n } : {}) }); }
 });
 // On-demand EXIT (task #164): let an agent borrow a machine's network / run a command on it for ONE command.
 // Who may, per machine: two lists (lane-pairing ⑥, PURE src/exit-reach.js) — the routes are src/server/exit-routes.js.

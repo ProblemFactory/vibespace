@@ -506,7 +506,7 @@ export function installSidebarWorkbench(Sidebar) {
         // pid travels from the host's lock file → Terminate on an EXTERNAL
         // remote card can reach killRemotePid (without it the card's confirm
         // dialog ended in a silent no-op — real report, 2.191.0)
-        pid: s.pid || undefined,
+        pid: s.pid || undefined, pidStart: s.pidStart || undefined,   // B-55ac: …and the start, so its Terminate names the process, not the number alone
         // LAST-KNOWN marker (campaign finding): hosts.discoverSessions serves a
         // previous scan tagged {stale, staleAt} when the machine is
         // unreachable. The whitelist dropped both fields, so an hours-old
@@ -621,7 +621,7 @@ export function installSidebarWorkbench(Sidebar) {
         // 400s silently (the exact bug fixed on the card's own Terminate in
         // 2.191.0); killPid surfaces its own failure toast either way.
         if (s.webuiId) this.app.killSession(s.webuiId, undefined, { endTree: true });   // B-c134: a person's terminate-and-archive ends the background tree
-        else if (s.pid) this.app.killPid(s.pid, s.host);
+        else if (s.pid) this.app.killPid(s.pid, s.host, s.pidStart);
       }
       const ended = termList.map((s) => s.sessionId || s.backendSessionId);   // B-70f9 ②: ONE notice for the jobs they still run — terminated and archived together
       // archive as a batch — toggle the set directly, single state push + render

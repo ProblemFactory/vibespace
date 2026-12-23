@@ -165,7 +165,7 @@ export function registerSessionCardMenu() {
       if (!ok) return;
       if (wg) await wg.save();   // the grants first: a schedule that fires right after the end reads them
       if (s.webuiId) c.app.endConversation(s.webuiId, undefined, { endTree: true });   // B-70f9 ②: a person's Terminate — the kill, then the notice of its running jobs · B-c134: it ends the background tree
-      else if (s.pid) { c.app.killPid(s.pid, s.host); c.app.noticeOwnedJobs?.([s.sessionId]); }
+      else if (s.pid) { c.app.killPid(s.pid, s.host, s.pidStart); c.app.noticeOwnedJobs?.([s.sessionId]); }
     },
   });
   // ── the card's right-click menu, group by group (explicit separators) ──
@@ -1186,7 +1186,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       if (!ok) return;
       if (wg) await wg.save();
       if (s.webuiId) app.endConversation(s.webuiId, undefined, { endTree: true });   // B-70f9 ②: a person's Terminate — the kill, then the notice of its running jobs · B-c134: it ends the background tree
-      else if (s.pid) { app.killPid(s.pid, s.host); app.noticeOwnedJobs?.([s.sessionId]); }
+      else if (s.pid) { app.killPid(s.pid, s.host, s.pidStart); app.noticeOwnedJobs?.([s.sessionId]); }
     };
     actionsDiv.appendChild(terminateBtn);
   }

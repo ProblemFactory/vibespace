@@ -282,7 +282,7 @@ console.log('⑥ r951, THE LAW of item 4: a machine that replied is never called
   const hub = (HM, { replies = true, list = true } = {}) => {
     const m = new HM({ dataDir: fs.mkdtempSync(path.join(tmp, 'hub-')) });
     m._state.hosts.push({ id: 'hD', name: 'gpu-a', transport: 'dial' });
-    m.deviceBounded = async () => { if (!replies) throw new Error('gpu-a: connect timed out'); return { connect: async () => ({ info: { capabilities: ['discovery-claims'] } }), discoveryClaims: walking, discoverySnapshot: walking }; };
+    m.deviceBounded = async () => { if (!replies) throw new Error('gpu-a: connect timed out'); return { connect: async () => ({ info: { capabilities: ['discovery-claims', 'discovery-pid-start'] } }), discoveryClaims: walking, discoverySnapshot: walking }; };
     m._ssh = async () => { throw new Error('ssh: connect to host gpu-a port 22: Connection timed out'); };
     if (list) m._discoveryCache.set('hD', { at: 5000, sessions: [{ sessionId: 's1' }, { sessionId: 's2', staleAt: 3000 }] });
     return m;
@@ -404,7 +404,7 @@ console.log('⑦ r1044, the follow: the door\'s default, a re-scan keeps its cod
     const pushRun = async (wiring) => {
       const hub = new HostManager({ dataDir: fs.mkdtempSync(path.join(tmp, 'push-')) });
       hub._state.hosts.push({ id: 'hD', name: 'gpu-a', transport: 'dial' });
-      hub.deviceBounded = async () => ({ connect: async () => ({ info: { capabilities: ['discovery-claims'] } }), discoveryClaims: async () => ({ sessions: [{ sessionId: 's1', hostName: 'gpu-a' }, { sessionId: 's2', hostName: 'gpu-a' }] }) });
+      hub.deviceBounded = async () => ({ connect: async () => ({ info: { capabilities: ['discovery-claims', 'discovery-pid-start'] } }), discoveryClaims: async () => ({ sessions: [{ sessionId: 's1', hostName: 'gpu-a' }, { sessionId: 's2', hostName: 'gpu-a' }] }) });
       hub._ssh = async () => { throw new Error('no ssh in this leg'); };
       const fired = [], pushed = [];
       new Function('hosts', 'discDirtyTimers', 'wss', 'bcastAll', 'setTimeout', wiring)(hub, new Map(), { clients: { size: 1 } }, (m) => pushed.push(m), (fn) => { fired.push(fn); return 1; });
@@ -435,7 +435,7 @@ console.log('⑧ r1044, the next part: a device that said its walk is still runn
     const m = new HM({ dataDir: fs.mkdtempSync(path.join(tmp, 'walk2-')) });
     m._state.hosts.push({ id: 'hW', name: 'gpu-a', transport: 'dial' });
     const asked = { claims: 0, snapshot: 0, ssh: 0 };
-    m.deviceBounded = async () => ({ connect: async () => ({ info: { capabilities: ['discovery-claims'] } }),
+    m.deviceBounded = async () => ({ connect: async () => ({ info: { capabilities: ['discovery-claims', 'discovery-pid-start'] } }),
       discoveryClaims: () => { asked.claims++; return refuse(code)(); }, discoverySnapshot: () => { asked.snapshot++; return refuse(code)(); } });
     m._ssh = async () => { asked.ssh++; throw new Error('ssh: connect to host gpu-a port 22: Connection timed out'); };
     if (last) m._discoveryCache.set('hW', { at: 5000, sessions: [{ sessionId: 's1' }] });

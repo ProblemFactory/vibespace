@@ -1292,9 +1292,10 @@ export function installSidebarRail(Sidebar) {
                   const kb = document.createElement('button');
                   kb.className = 'mounts-icon-btn'; kb.innerHTML = PORT_ICONS.x; kb.dataset.tip = tr('Kill this orphaned process');
                   kb.onclick = async () => {
-                    const kr = await api('/api/ports/kill-orphan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid: p.pid }) });
-                    if (kr?.error) showToast(kr.error, { type: 'error' });
-                    else { showToast(tr('Orphaned process killed')); scan.onclick(); }
+                    const kr = await api('/api/ports/kill-orphan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid: p.pid, start: p.pidStart || null }) });   // B-55ac: the process the row showed — its number and its start
+                    if (!kr || kr.error) showToast(kr?.i18n?.key ? tr(kr.i18n.key, kr.i18n.params || {}) : kr?.error || tr('Terminate failed'), { type: 'error' });   // null: no answer came
+                    else showToast(kr.gone ? tr('It had already ended') : tr('Orphaned process killed'));
+                    if (kr && (!kr.error || kr.code === 'end_moved')) scan.onclick();
                   };
                   pr.appendChild(kb);
                   return pr;

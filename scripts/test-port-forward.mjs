@@ -254,10 +254,11 @@ try {
     check('flagged orphan with its pid', !!(mine?.orphan && mine?.pid === proc.pid), JSON.stringify(mine));
     // guard: killOrphan refuses a HEALTHY process (our own test runner)
     let refused = '';
-    try { pf.killOrphan(process.pid); } catch (e) { refused = e.message; }
+    const startOf = (pid) => require('../src/proc-identity.js').startToken(pid);   // B-55ac: an end names its process by number AND start
+    try { pf.killOrphan(process.pid, startOf(process.pid)); } catch (e) { refused = e.message; }
     check('killOrphan refuses a healthy process', verdictOf(/refusing/.test(refused)), refused);
     // and kills the real orphan
-    const kr = pf.killOrphan(proc.pid);
+    const kr = pf.killOrphan(proc.pid, mine?.pidStart);   // (the row's own start: scripts/test-page-named-ends.mjs holds the pair's law)
     const gone = await new Promise((r) => { proc.on('exit', () => r(true)); setTimeout(() => r(false), 5000); });
     check('killOrphan terminates the orphan', !!kr.ok && verdictOf(gone));
   } else {

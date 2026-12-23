@@ -514,6 +514,7 @@ const I_RECV = {
   // 429 body's account name, cap and next free slot, never a notice's words); the handback verdict's `reason` is a spend
   // reason CODE (browser-handback | browser-handback-idle), compared, never shown
   'src/server/mounts-plugins-wiring.js|w': ['words', 'Remove dial-out\'s notice for a process the teardown LEFT (B-a40d, 主开发 r8749): the tree\'s own sentence (proc-identity notReadWords / noBirthWords / differsWords: a program name or «pid N» and the machine\'s name, fixed sentences) — the source of a notice, never a copy of a record\'s text'],
+  'src/server/page-end.js|w': ['words', 'B-55ac: the refusal of an end pressed on a page — one of the file\'s own four fixed sentences, or proc-identity\'s noBirthWords / notReadWords with «pid N» and the paired machine\'s name; never a record\'s text'],
   'src/lib/stash-strip.js|w': ['words', 'a PURE outcome\'s sentence (handOverRefusalWords: a refusal code + an account name, a cap, a time)'],
   'src/server/browser-handback.js|verdict': ['words', 'a PURE verdict\'s spend-reason CODE (announceVerdict: which reason the ladder is asked under)'],
   'src/lib/browser-trace-view.js|st': ['browser profile', 'a Stop\'s toast words (stopToastOf, B-346d r9923): the profile label inside the words the keeper\'s reply chose'], 'src/lib/browser-trace-view.js|f': ['browser profile', 'a profile / its file'], 'src/lib/browser-trace-view.js|o': ['browser profile', 'an orphan profile dir'],
@@ -829,6 +830,10 @@ const I_RECV = {
   'src/dial-facts.js|exact': ['host', 'the paired machine\'s own name in the already_paired refusal (the machine rename, U2)'],
   'src/dial-facts.js|holder': ['host', 'the machine whose name a new pairing\'s device id twins, named in the name_taken refusal (the machine rename\'s second follow, r11573 H3)'],
   'src/lib/sidebar-mounts.js|r': ['host', 'the machine\'s new name in the rename\'s own toast (the machine rename, U2)'],
+  // B-55ac: the refusal of an end pressed on a page (src/server/page-end.js): its sentence's key and parameters, the page's own translation
+  'src/lib/session-lifecycle.js|j': ['words', 'B-55ac: /api/kill-pid\'s refusal, one of page-end.js\'s fixed sentences by its key («pid N» and a paired machine\'s name its only parameters)'],
+  'src/lib/sidebar-mounts.js|e.body': ['words', 'B-55ac: /api/ports/kill-orphan\'s refusal, one of page-end.js\'s fixed sentences by its key'],
+  'src/lib/sidebar-rail.js|kr': ['words', 'B-55ac: the same refusal, drawn by the Ports panel'],
   'src/lib/sidebar-mounts.js|holder': ['host', 'the machine rename\'s follow (G2, r11541): the machine whose name a typed one folds to, named in the rename dialog\'s taken line'],
   'src/lib/sidebar-mounts.js|was': ['host', 'the machine rename\'s follow (G3, r11541): the machine that kept a typed name as a former name, named in the rename dialog\'s note line'],
   'src/server/exit-routes.js|was': ['host', 'a renamed machine\'s name in the audit query\'s «renamed» refusal (the machine rename, U2)'],

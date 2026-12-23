@@ -37,6 +37,7 @@ const zlib = require('zlib');
 // discovery CO leg run in shell (src/cli-identity.js holds both spellings).
 // Node builtins only, so the daemon bundle still carries this module.
 const { isCliProcess } = require('./cli-identity');
+const PI = require('./proc-identity');   // B-55ac: a row's start is written and read in its one token form
 const { deliveredRecordKind, opensWithCliFrame } = require('./notification-senders'); // PURE: a record nobody typed (its origin stamp) never names a session
 
 const NAME_MAX = 80;
@@ -891,10 +892,23 @@ function pidLooksClaude(pid) {
   return isCliProcess(pid, 'claude');
 }
 
+/** B-55ac: THE START OF THE PROCESS A LOCK NAMES, for the row a page draws (its Terminate hands number AND start back, and only that
+ *  very process is ended) → a token in src/proc-identity.js's form | null (unknown: the row's end is refused by name). First the lock's
+ *  OWN `procStart` (the CLI wrote it at its start: /proc stat field 22 — Linux only); else the start the machine that listed the lock
+ *  read beside it: `startTok` in a device's snapshot, an `LT <pid> <token>` line of the ssh listing (a Mac's lock carries no such field).
+ *  A start read NOW is that of whatever holds the number now: one born AFTER the lock was written (`startedAt`; ps's text only — a tick
+ *  is no clock time) did not write it, and the row gets none. The margin: ps's whole seconds. */
+function lockStart(lock, startOf = null) {
+  const own = lock && lock.procStart != null ? String(lock.procStart) : '';
+  if (/^\d{1,20}$/.test(own)) return 'l' + own;
+  const now = PI.shownStart(lock && lock.startTok) || PI.shownStart(startOf && startOf.get(Number(lock && lock.pid))) || null;
+  return now && now[0] === 'u' && Date.parse(now.slice(1) + ' UTC') > Number(lock.startedAt) + 5000 ? null : now;
+}
+
 
 /**
  * interpretDiscoveryLines — the ONE interpretation of the discovery fact
- * lines (LOCK/J/H/N/T/C/HC/NC/SC/CO/K) into resumable session cards. It was ~120 lines
+ * lines (LOCK/LT/J/H/N/T/C/HC/NC/SC/CO/K) into resumable session cards. It was ~120 lines
  * inline in hosts.discoverSessions; extracting it (R5 step 2 of
  * docs/design-three-tier.md) lets the DEVICE compute its own claims (the
  * `discovery.v2` op) with the byte-identical logic the server used to run
@@ -915,6 +929,7 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
   const codexOpen = new Set(); // thread ids held open by a codex process (S3: CO lines)
   const codexAgent = new Map(); // rollout path -> SC tokens (sub-agent classification, 2026-09-24)
   const tailIds = new Map(); // jsonl path -> [sessionIds in tail, last = current writer]
+  const startOf = new Map(); // B-55ac: a live lock's pid -> the start THAT machine read (LT lines: a lock that carries none itself)
   const realOf = new Map(); // B-16d7: a listed cwd -> the real path THAT machine resolved (R lines; only when they differ)
   for (const line of out.split('\n')) {
     if (line.startsWith('K ')) {
@@ -931,6 +946,7 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
       continue;
     }
     if (line.startsWith('LOCK ')) { try { locks.push(JSON.parse(line.slice(5))); } catch {} }
+    else if (line.startsWith('LT ')) { const m = /^LT (\d+) (.+?)\r?$/.exec(line); if (m && PI.shownStart(m[2])) startOf.set(Number(m[1]), m[2]); }
     else if (line.startsWith('J ')) {
       const m = line.match(/^J ([\d.]+) (\d+) (.+)$/);
       if (m) jsonls.push({ mtime: parseFloat(m[1]) * 1000, size: +m[2], path: m[3] });
@@ -1033,7 +1049,7 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
       matchedLocks.add(w.lock);
       // pid rides to the card so Terminate can reach killRemotePid (2.191.0
       // — without it the EXTERNAL card's confirm ended in a silent no-op)
-      sessions.push({ sessionId: jid, cwd: w.lock.cwd, status: 'remote-running', host: hostId, hostName: hostName, mtime: jm.mtime, pid: Number(w.lock.pid) || undefined, keeperSid: (keeperBySession.get(jid) || keeperBySession.get(w.lock.sessionId))?.sid });
+      sessions.push({ sessionId: jid, cwd: w.lock.cwd, status: 'remote-running', host: hostId, hostName: hostName, mtime: jm.mtime, pid: Number(w.lock.pid) || undefined, pidStart: lockStart(w.lock, startOf) || undefined, keeperSid: (keeperBySession.get(jid) || keeperBySession.get(w.lock.sessionId))?.sid });
     }
     // Locks with no JSONL yet (brand-new session, nothing flushed): list by
     // the lock's own sessionId instead of dropping them (or, before this fix,
@@ -1041,7 +1057,7 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
     for (const l of g.locks) {
       if (matchedLocks.has(l) || !l.sessionId || runningIds.has(l.sessionId)) continue;
       runningIds.add(l.sessionId);
-      sessions.push({ sessionId: l.sessionId, cwd: l.cwd || null, status: 'remote-running', host: hostId, hostName: hostName, mtime: l.startedAt || Date.now(), pid: Number(l.pid) || undefined, keeperSid: keeperBySession.get(l.sessionId)?.sid });
+      sessions.push({ sessionId: l.sessionId, cwd: l.cwd || null, status: 'remote-running', host: hostId, hostName: hostName, mtime: l.startedAt || Date.now(), pid: Number(l.pid) || undefined, pidStart: lockStart(l, startOf) || undefined, keeperSid: keeperBySession.get(l.sessionId)?.sid });
     }
   }
   for (const j of jsonls) {
@@ -1260,7 +1276,7 @@ module.exports = {
   snapshotChildVerdict, snapshotReply, DISCOVERY_ANSWER_MS, DISCOVERY_STUCK_MS,
   pickLockFiles, DISCOVERY_LOCKS_MAX, DISCOVERY_LOCK_FILE_MAX, DISCOVERY_CODEX_OPEN_MAX, DISCOVERY_CHILD_MAX_BYTES, // B-5278 unit 2, part 3
   cwdsToResolve, realCwdsOf, // B-16d7: one list for both roads, the device's bounded resolver
-  extractTailIds, nameFromUserRecord, nameFromUserLine, nameFromText, titleFromRecord, titleFromText, titleLinesOf, TITLE_NEEDLE, TITLE_HEAD_BYTES, TITLE_TAIL_BYTES, pidLooksClaude, interpretDiscoveryLines, synthesizeDiscoveryLines, NAME_MAX,
+  extractTailIds, nameFromUserRecord, nameFromUserLine, nameFromText, titleFromRecord, titleFromText, titleLinesOf, TITLE_NEEDLE, TITLE_HEAD_BYTES, TITLE_TAIL_BYTES, pidLooksClaude, lockStart, interpretDiscoveryLines, synthesizeDiscoveryLines, NAME_MAX,
   // S3 (codex facts + zstd rollouts)
   deriveCodexSessionName, nameFromCodexUserLine,
   // codex thread classification (2026-09-24): ONE rule for local/daemon/ssh

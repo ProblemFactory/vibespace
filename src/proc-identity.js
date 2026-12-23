@@ -778,6 +778,15 @@ function identityFromToken(pid, token, bootId) {
   return { pid: Number(pid), starttime: null, bootId: '' };
 }
 
+/** B-55ac: A START A ROW ON A PAGE CARRIES, in the two forms a listing writes it now — 'l' + the kernel's start ticks, or 'u' + the
+ *  start text read in the C locale and UTC (a machine with no procfs) → the token, else null (no start: the process is not proven).
+ *  The one form is also what makes it safe as a word of the far script (hosts.js killPidShell): no quote, no control character */
+const shownStart = (t) => (typeof t === 'string' && (/^l\d{1,20}$/.test(t) || (t[0] === 'u' && LSTART_FORM.test(t.slice(1)))) ? t : null);
+/** …and its sh reader for the ssh listing: `vs_start_tok <pid>` prints that token, or nothing (gone, or not readable there) */
+function startTokShellFn() {
+  return `vs_start_tok() { if [ -r "/proc/$1/stat" ]; then vs_st_s=$(cat "/proc/$1/stat" 2>/dev/null); vs_st_t=$(printf '%s\\n' "\${vs_st_s##*) }" | cut -d' ' -f20); case "$vs_st_t" in ''|*[!0-9]*) ;; *) printf 'l%s\\n' "$vs_st_t" ;; esac; else vs_st_t=$(LC_ALL=C LANG=C TZ=UTC0 ps -p "$1" -o lstart= 2>/dev/null | sed 's/^ *//;s/ *$//;s/  */ /g'); [ -n "$vs_st_t" ] && printf 'u%s\\n' "$vs_st_t"; fi; return 0; }`;
+}
+
 /** THE SH TWIN (B-5ee1): `vs_same_proc <pid> <token> [bootId]` returns 0 only while <pid> is still the process whose
  *  start token (startToken's form) was recorded; else 1 with $VS_SAME_WHY = pid-recycled | gone | zombie |
  *  unknown-identity | unknown. Linux: /proc/<pid>/stat field 22 counted from the LAST ') ' (comm may hold one) +
@@ -938,7 +947,7 @@ module.exports = { hubShapedIn,
   childTreeOf, keptByChain, hubChain, hubChainListed, actListing, treeOf, endTree, treeLine, treeNotice, TREE_NOTICE, keepOut, keptOut,
   PROC_ROOT, UNPROVABLE, WITHHELD_KEY, LEGACY_LINE,
   hasProc, startReadableNow, startReadable, START_PROBE_MS, setProcRoot, LSTART_FORM, fromListing, readOnce, bootIdOf, starttimeOf, stateOf, commOf, pgidOf, ppidOf, statOf, statRest, envOf, identityOf, judge, sameProcess, aliveIdentity, signalIdentity, membersOf, walkWords, sparedOf, clearPoll, reportOnce, startToken,
-  bootToken, tokenVerdict, tokenVerdicts, processListing, identityFromToken, procIdentityShellFns, sshTerminateScript, withheldWords, noBirthWords, notReadWords, differsWords, secondStepWords, killAnswerOutcome, legacyOnce,
+  bootToken, tokenVerdict, tokenVerdicts, processListing, identityFromToken, shownStart, startTokShellFn, procIdentityShellFns, sshTerminateScript, withheldWords, noBirthWords, notReadWords, differsWords, secondStepWords, killAnswerOutcome, legacyOnce,
   wallStartOf, birthReading, winBirthOf, birthToken, WIN_BIRTH_MS, powershellPath, startTokenOf, birthOf, psBirthEnv,
   _resetReported: () => { _reported.clear(); _legacySaid.clear(); },
 };

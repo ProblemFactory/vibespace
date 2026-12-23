@@ -19182,4 +19182,9 @@ export default {
   "VibeSpace keeps trying by itself (looks so far: {n}). Press Stop to try at once. To force it, run this in the shell of a VibeSpace conversation: {cmd}": "VibeSpace が自動で試し続けます（確認 {n} 回）。停止を押すとすぐに試します。強制停止するには、VibeSpace の会話のシェルで次を実行してください：{cmd}",
   "A forced stop reads the same list: where it never answers, end the job by hand on this machine.": "強制停止も同じ一覧を読みます。一覧が応答しないままなら、このマシン上でジョブを手動で終了してください。",
   "A restart of VibeSpace forgets this stop.": "VibeSpace を再起動すると、この停止は忘れられます。",
+  "Nothing was ended: this page is older than VibeSpace and did not say which process it showed. Reload the page, then try again.": "何も終了していません：このページは VibeSpace より古く、どのプロセスを表示していたかを伝えていません。ページを再読み込みしてから、もう一度お試しください。",   // B-55ac (lane bl-tests-a): an end pressed on a page names the process by its number and its start
+  "Nothing was ended: when this process started could not be read, so it cannot be told from another program that has its number now. If it still runs, end it by hand.": "何も終了していません：このプロセスの開始時刻を読み取れず、その番号を今持っている別のプログラムと区別できません。まだ動いている場合は、手動で終了してください。",
+  "Nothing was ended: the process this row showed is gone and its number belongs to another program now. The list is read again.": "何も終了していません：この行が示していたプロセスはもうなく、その番号は今は別のプログラムのものです。一覧を読み直しています。",
+  "Nothing was ended: it could not be checked that this is still the process the row showed. Try again; if it still runs, end it by hand.": "何も終了していません：この行が示していたプロセスのままかどうかを確認できませんでした。もう一度お試しください。まだ動いている場合は、手動で終了してください。",
+  "It had already ended": "すでに終了していました",
 };

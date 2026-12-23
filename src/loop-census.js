@@ -188,6 +188,7 @@ const OWNERS = Object.freeze([
       name('left-behind|left-behind-door|left-behind-line'),   // B-69a7: what a stopped turn's command tool left running — the read (SHARED; the hub and the device agent) and the hub's door
       name('line-bound'),   // row B-54e3: the one line bound and its carry (PURE) — the transcript's readers first (the folds, the task scan, the rescue); the usage walk takes it too
       name('managed-claude-settings'),   // lane lg-providers (主开发 23:45Z): does the machine's managed Claude settings set a key helper, credential or address (the create, the provider Test)
+      name('page-end'),   // row B-55ac: an end a person presses on a page, by the process's number AND start (this machine's; the refusals of every door)
       name('usage-walker|design-fs|window-live-wiring|exit-call|exit-facts|unexpected-exit|account-material|login-shell|remote-cli|login-state|conversation-ops|conversation-facts|sessions|sessions-(?:assemble|sweep|sweep-worker)|session-(?:brain|stdout|store|schema|meta-verdict)|desktop-(?:access|backends|display|fit|pin|serve|stream|viewers|webrtc)')] },
 ].map((o) => Object.freeze({ ...o, rules: Object.freeze(o.rules) })));
 // THE SHARED HELPERS — ONE short list: modules that hold NO state and belong to nobody. The walk passes a helper's frame

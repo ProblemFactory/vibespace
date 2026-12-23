@@ -96,7 +96,7 @@ export const ROWS = [
   ['src/proc-identity.js', 'const kill = opts.kill || ((p, s) => process.kill(p, s));', 'identity', "verdict !== 'same'", 'THE choke point: a recorded identity judged same now'],
   ['src/hosts.js', '[ -n "$cpid" ] && kill -0 "$cpid" 2>/dev/null || continue', 'probe', 'a remote session child — listing only', 'nothing'],
   ['src/hosts.js', 'kill -0 "$pid" 2>/dev/null && { echo "LOCK', 'probe', 'a remote lock — listing only', 'nothing'],
-  ['src/hosts.js', 'kill -TERM ${p} && echo VS_OK', 'scan', 'vs_is_cli \\$\\{p\\}', 'a remote CLI the owner named (vs_is_cli, same shell)'],
+  ['src/hosts.js', 'kill -TERM ${p} && echo VS_OK', 'starttime', "then if vs_same_proc \\$\\{p\\} '\\$\\{t\\}'; then kill", 'a remote CLI the owner named: its number and the start its row carried, proven again on the signal\'s own line (B-55ac; vs_is_cli beside it)', 0],
   ['src/mounts.js', 'try { process.kill(pid, 0); return Math.floor(process.uptime() * 100); }', 'probe', 'cpu-ticks fallback on no-/proc', 'nothing'],
   ['src/machine-mounts.js', 'const kernel = () => { try { process.kill(pid, 0); return false; }', 'probe', 'B-323e (lane bl-machines-b): heldChild\'s witness with no /proc, or for a pid /proc says nothing of — a held probe child still there; a recycled pid reads ALIVE, which keeps the single flight held (fail closed: no second child stacked); only a DEAD pid releases it', 'nothing'],
   ['src/opencode-serve.js', "try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }", 'probe', 'the serve record\'s liveness (verdict reads cmdline beside it)', 'nothing'],
@@ -106,8 +106,8 @@ export const ROWS = [
   ['src/plugins/frp.js', "if (pid) { try { process.kill(pid, 'SIGTERM')", 'starttime', 'ownRunPid\\(\\)', 'its OWN run: the pid and start time it recorded at its start (B-1217 — another instance\'s client is never signalled)', 4],
   ['src/plugins/proc.js', 'function pidAlive(pid) { try { process.kill(pid, 0)', 'probe', 'plugin liveness', 'nothing'],
   ['src/plugins/tailscale.js', "try { process.kill(pid, 'SIGTERM'); }", 'scan', 'tsOurDaemonPid\\(\\)', 'its tailscaled (looked up now)', 4],
-  ['src/port-forward.js', "process.kill(pid, 'SIGTERM');", 'scan', "readlinkSync\\(`/proc/\\$\\{pid\\}/cwd`\\)", 'an orphan the owner named (cwd (deleted), read now)', 8],
-  ['src/routes/sessions.js', "process.kill(pid, 'SIGTERM');", 'scan', 'isCliProcess\\(pid', 'a CLI the owner named (cmdline read in the same request)', 8],
+  // B-55ac: the two rows of kind `scan` of this machine's presses (Terminate in src/routes/sessions.js, an orphaned listener's Kill in
+  // src/port-forward.js: a bare number and the kind of what holds it) LEFT — both end through src/server/page-end.js → signalIdentity
   // B-b2d3 step 2 (主开发 r5028 / r5032, lane nl-starts): the duplicate retire's row of kind `scan` (a `pgrep -f <socket path>`, SIGTERM to every
   // pid it named) LEFT WITH THE SEARCH — the retire now signals only its held records through proc-identity's signalIdentity (its own row)
   ['src/server/boot-restore.js', '[ -n "$P" ] && kill -0 "$P" 2>/dev/null || exit 4', 'probe', 'a remote liveness read', 'nothing'],

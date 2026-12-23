@@ -9,7 +9,8 @@ const { readWholeSync, readExactSync } = require('./read-exact.js');   // r7700:
 const { LINE_BOUND, lineCarry } = require('./line-bound.js');   // row B-54e3: the one line bound and its carry (the task scan)
 const os = require('os');
 const { execFile } = require('child_process');
-const { extractTailIds, nameFromUserRecord, titleFromText, titleLinesOf, TITLE_NEEDLE, TITLE_HEAD_BYTES, TITLE_TAIL_BYTES } = require('./discovery-facts');
+const { extractTailIds, nameFromUserRecord, titleFromText, titleLinesOf, TITLE_NEEDLE, TITLE_HEAD_BYTES, TITLE_TAIL_BYTES, lockStart } = require('./discovery-facts');
+const PI = require('./proc-identity.js');   // B-55ac: the start a running row carries beside its number
 // THE process reader (B-3185): identity, and since 2026-09-09 the two
 // process-tree facts this sweep used to buy with one child process per item.
 const { isCliProcess, hasProcfs, readPpid, readChildPids } = require('./cli-identity.js');
@@ -2417,10 +2418,17 @@ async function discoverClaudeSessions({ activeSessions, webuiPids = new Set(), d
     // fallback + the firstRunning cwd pick depend on stable entry order)
     const probed = await Promise.all(lockDatas.map(async (data) => {
       try {
+        // B-55ac: the START the row carries beside its number — read BEFORE the kind is asked, so a number handed on in between is refused at the press
+        const pidStart = lockStart(data) || (!devSnap && hasProcfs() ? PI.startToken(data.pid) : '') || null;
         if (!devSnap && !(await isLockClaude(data))) return null; // B-2104: procStart file-read, ps only as fallback (device facts arrive pre-verified)
-        return { data, tmuxTarget: await findTmuxTargetAsync(data.pid, paneMap) };
+        return { data, pidStart, tmuxTarget: await findTmuxTargetAsync(data.pid, paneMap) };
       } catch { return null; }
     }));
+    // …on a hub with no /proc (a Mac): one listing for every lock that states no start of its own, never a fork a lock; unread = no start
+    if (!devSnap && !hasProcfs() && probed.some((h) => h && !h.pidStart)) {
+      const rows = await PI.processListing().catch(() => null);
+      for (const h of probed) { const r = h && !h.pidStart && rows ? rows.get(Number(h.data.pid)) : null; if (r) h.pidStart = lockStart(h.data, new Map([[Number(h.data.pid), 'u' + String(r.lstart).replace(/\s+/g, ' ')]])); }
+    }
     for (const hit of probed) {
       if (!hit) continue;
       // a live lock that names no cwd (a stub CLI's, another CLI version's) is no session we can place: skipped, never
@@ -2429,7 +2437,7 @@ async function discoverClaudeSessions({ activeSessions, webuiPids = new Set(), d
       const projDirName = cwdToProjectDir(hit.data.cwd);
       const claudeSessionId = webuiPidToSessionId.get(hit.data.pid) || null;
       if (!runningByProjDir.has(projDirName)) runningByProjDir.set(projDirName, []);
-      runningByProjDir.get(projDirName).push({ lock: hit.data, tmuxTarget: hit.tmuxTarget, assigned: false, claudeSessionId });
+      runningByProjDir.get(projDirName).push({ lock: hit.data, pidStart: hit.pidStart, tmuxTarget: hit.tmuxTarget, assigned: false, claudeSessionId });
     }
   }
 
@@ -2512,7 +2520,7 @@ async function discoverClaudeSessions({ activeSessions, webuiPids = new Set(), d
         const firstRunning = runningEntries.find(e => !e.assigned);
         const cwd = (firstRunning?.lock.cwd) || meta.cwd || recoverCwdFromProjDir(projDir);
 
-        let status = 'stopped', pid = null, tmuxTarget = null;
+        let status = 'stopped', pid = null, pidStart = null, tmuxTarget = null;
         const match = claims.get(sessionId)?.entry || null;
         // Also check if any active webui session claims this claudeSessionId (covers race during resume)
         let isWebuiSession = false;
@@ -2525,7 +2533,7 @@ async function discoverClaudeSessions({ activeSessions, webuiPids = new Set(), d
         if (match) {
           status = isWebuiSession ? 'live'
             : match.tmuxTarget ? 'tmux' : 'external';
-          pid = match.lock.pid;
+          pid = match.lock.pid; pidStart = match.pidStart;
           tmuxTarget = match.tmuxTarget || null;
           match.assigned = true;
         }
@@ -2536,7 +2544,7 @@ async function discoverClaudeSessions({ activeSessions, webuiPids = new Set(), d
           claudeSessionId: sessionId,
           sessionId,
           cwd,
-          pid,
+          pid, ...(pidStart ? { pidStart } : {}),
           startedAt: mtime,
           status,
           name: meta.name || '',
@@ -2568,7 +2576,7 @@ async function discoverClaudeSessions({ activeSessions, webuiPids = new Set(), d
           backend: 'claude',
           backendSessionId: entry.lock.sessionId,
           claudeSessionId: entry.lock.sessionId,
-          sessionId: entry.lock.sessionId, cwd: entry.lock.cwd, pid: entry.lock.pid,
+          sessionId: entry.lock.sessionId, cwd: entry.lock.cwd, pid: entry.lock.pid, ...(entry.pidStart ? { pidStart: entry.pidStart } : {}),
           startedAt: entry.lock.startedAt || Date.now(),
           status: (webuiPids.has(entry.lock.pid) || [...activeSessions.values()].some(s => s.claudeSessionId === entry.lock.sessionId)) ? 'live'
             : entry.tmuxTarget ? 'tmux' : 'external', name: '',
