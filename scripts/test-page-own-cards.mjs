@@ -146,15 +146,20 @@ const clearedMeanwhile = async (by) => {
   return (await ROADS.older(v, 0, 8, true)).messages.filter((m) => m.peerGroup).map((m) => [m.content[0].text, m.peerCleared || false]);
 };
 
+// a section that throws is a red of its own, and the sections after it still run
+const section = async (fn) => { try { await fn(); } catch (e) { ok(false, `the section threw, its later legs did not run: ${e && e.stack}`); } };
+
 try {
   console.log('§1 THE TABLE: every kind a store gives back, in its place');
-  {
+  await section(async () => {
     const N_LINES = 40, FROM = 24, recs = chat(minutes(N_LINES));
-    // each kind at five moments: before the first record, inside an older page, where two pages meet (line 16), right above the loaded part, inside it
-    const MOMENTS = [-5, 10, 15, 23, 30], names = Object.keys(KINDS), many = names.filter((k) => k !== 'the counted line');
-    const fill = (s) => { for (const m of MOMENTS) many.forEach((k, i) => KINDS[k](s, when(m) + 10000 + i * 5000, `${k} of minute ${m}`)); };
+    // each kind at five moments: before the first record, inside an older page, where two pages meet (line 16), right above the loaded part, inside it; a
+    // deliverable at the last four: of a time before a file's first record the whole load draws none (src/artifacts.js cardPlacement: the chip is its home),
+    // the older pages lay it at the head (§2, the last leg)
+    const MOMENTS = [-5, 10, 15, 23, 30], names = Object.keys(KINDS), many = names.filter((k) => k !== 'the counted line'), momentsOf = (k) => (k === 'a deliverable' ? MOMENTS.slice(1) : MOMENTS);
+    const fill = (s) => { for (const m of MOMENTS) many.forEach((k, i) => { if (momentsOf(k).includes(m)) KINDS[k](s, when(m) + 10000 + i * 5000, `${k} of minute ${m}`); }); };
     const w = await world(recs, { from: FROM, stores: fill }), W = await world(recs, { stores: fill, live: false });
-    ok(many.every((k) => W.list().filter((m) => kindOf(m) === k).length === MOMENTS.length) && W.list().filter((m) => !kindOf(m)).length === N_LINES, 'a premise: the whole file\'s load draws each kind at its five moments, and every record', many.map((k) => [k, W.list().filter((m) => kindOf(m) === k).length]));
+    ok(many.every((k) => W.list().filter((m) => kindOf(m) === k).length === momentsOf(k).length) && W.list().filter((m) => !kindOf(m)).length === N_LINES, 'a premise: the whole file\'s load draws each kind at its moments, and every record', many.map((k) => [k, W.list().filter((m) => kindOf(m) === k).length]));
     const cell = async (name, kinds, x, X) => {
       const got = {};
       const see = async (road, on, cards, a, b) => { for (const k of kinds) { const g = sigs(x, cards, k), want = sigs(X, segment(X, a, b), k); (got[k] = got[k] || []).push(J(g) === J(want) ? null : { road, on, missing: want.filter((s) => !g.includes(s)).slice(0, 2), more: g.filter((s) => !want.includes(s)).slice(0, 2), n: [g.length, want.length] }); } };
@@ -177,11 +182,11 @@ try {
     }
     // the ids: a store's card goes by the id its maker gives it, on the page as in the list, and no page mints one id twice
     const pages = (await upward(w, 24, true)).flatMap((r) => r.messages || []), part = (m) => String(m.id).slice(String(m.id).indexOf(':') + 1), own = pages.filter((m) => /^(gm|bs|bp|af):/.test(part(m)));
-    ok(own.length === 4 * 4 && own.every((m) => String(m.id).startsWith(`${w.sid}:`)) && own.every((m) => W.list().some((x) => part(x) === part(m))) && new Set(pages.map((m) => m.id)).size === pages.length, 'a store\'s card wears the id its maker gives it, under this conversation\'s own prefix, and no two cards of the pages share one', { own: own.length, all: pages.length, ids: new Set(pages.map((m) => m.id)).size });
-  }
+    ok(own.length === 4 * 4 - 1 && own.every((m) => String(m.id).startsWith(`${w.sid}:`)) && own.every((m) => W.list().some((x) => part(x) === part(m))) && new Set(pages.map((m) => m.id)).size === pages.length, 'a store\'s card wears the id its maker gives it, under this conversation\'s own prefix, and no two cards of the pages share one', { own: own.length, all: pages.length, ids: new Set(pages.map((m) => m.id)).size });
+  });
 
   console.log('§2 EACH ONCE, WHEREVER TWO PAGES MEET');
-  {
+  await section(async () => {
     const FROM = 12, N_LINES = 16, group = 'a group\'s message';
     /** groups at these moments; a page's cut at every line of the older part: how often each card stands over the two pages and the list, and
      *  whether they stand in the whole load's order (`of`: the cards that order is asked of) */
@@ -209,10 +214,10 @@ try {
     ok(fell.off.length === 0, 'a file whose times go back: each card stands once, on one page or in the list', fell.off);
     const head = await over([null, null, ...minutes(N_LINES).slice(2)], [when(-3), when(0), when(1) + 1000]);
     ok(head.off.length === 0, 'a card older than the file\'s first time stands once, on the page of the file\'s head', head.off);
-  }
+  });
 
   console.log('§3 THE PILE GOES ONLY WHERE THE OLDER PAGES CAN BRING THE CARDS');
-  {
+  await section(async () => {
     const recs = chat(minutes(16)), names = Object.keys(KINDS).filter((k) => k !== 'a deliverable'), fill = (s) => names.forEach((k, i) => KINDS[k](s, when(3) + 10000 + i * 5000, `${k} long ago`));
     const pile = (w) => w.list().filter((m) => kindOf(m)).map(kindOf).sort();
     const served = await world(recs, { from: 8, stores: fill });
@@ -230,17 +235,17 @@ try {
     N.setBrowserCardSource(listOf(BROWSER)); N.setWritesLostSource(listOf(LOST));
     ok(cards.filter(kindOf).length === 2, 'a stopped conversation\'s own window keeps them', cards.map(kindOf));
     // another agent, whose load says no line of its start: Codex's rollout, and one whose wrapper writes its own
-    for (const [backend, rec] of [['codex', (i) => ({ timestamp: new Date(when(i)).toISOString(), type: 'event_msg', payload: { type: 'user_message', message: `ask ${i}` } })], ['gemini', (i) => ({ type: 'acp', ts: new Date(when(i)).toISOString(), method: 'session/update', params: {} })]]) {
+    for (const [backend, rec] of [['codex', (i) => ({ timestamp: new Date(when(i)).toISOString(), type: 'event_msg', payload: { type: 'user_message', message: `ask ${i}` } })], ['opencode', (i) => ({ type: 'acp', ts: new Date(when(i)).toISOString(), method: 'session/update', params: {} })]]) {
       const s = { backend, backendSessionId: sess(), cwd: CWD, clients: new Map(), _normalizer: null }, sid = sess();
       s._normalizer = N.createMessageManager(backend, sid, {}); fill(s);
       await N.rebuildHistory(s, sid, [rec(8), rec(9)], {});
       const got = s._normalizer.messages.filter((m) => kindOf(m)).map(kindOf).sort();
       ok(['a group\'s message', 'a browser session\'s start', 'a settled proposal'].every((k) => got.includes(k)), `${backend}: its load keeps them above its first record`, got);
     }
-  }
+  });
 
   console.log('§4 WHAT STILL WAITS STAYS IN THE LIST');
-  {
+  await section(async () => {
     const recs = chat(minutes(16)), offer = { accountKey: 'acc-1', accountLabel: 'harbour', scope: 'week', resetAt: when(9999), available: 1, mode: 'ask' };
     const waits = (s) => { for (const st of ['open', 'approved', 'failed']) put(PROPOSALS, s, proposal(st, when(2))); put(PROPOSALS, s, proposal('rejected', when(4))); };
     const w = await world(recs, { from: 8, stores: waits }), states = (cards) => cards.filter((m) => m.noticeKind === 'browser-proposal').map((m) => m.content[0].state).sort();
@@ -256,10 +261,10 @@ try {
     const h = await world(recs, { from: 8, stores: (s) => KINDS['a group\'s message'](s, when(4) + 10000, 'between the two'), records: (r) => [handed, ...r] });
     const hp = (await upward(h, 8, true)).flatMap((r) => r.messages || []);
     ok(h.list().filter((m) => m.queueState === 'undelivered').length === 1 && !h.list().some((m) => m.peerGroup) && hp.filter((m) => m.peerGroup).length === 1 && !hp.some((m) => m.queueState), 'a message that was not delivered stays in the list; a card of the time between it and the first record is an older page\'s', { list: h.list().slice(0, 3).map((m) => m.queueState || kindOf(m) || m.role), page: hp.filter((m) => kindOf(m)).map(kindOf) });
-  }
+  });
 
   console.log('§5 TWO DEVICES WITH DIFFERENT LOADED PARTS');
-  {
+  await section(async () => {
     const recs = chat(minutes(40)), names = Object.keys(KINDS).filter((k) => k !== 'the counted line');
     const fill = (s) => [-2, 5, 11, 19, 27, 36].forEach((m) => names.forEach((k, i) => KINDS[k](s, when(m) + 10000 + i * 5000, `${k} of minute ${m}`)));
     const w = await world(recs, { from: 24, stores: fill }), W = await world(recs, { stores: fill, live: false }), want = J(sigs(W, W.list()));
@@ -274,10 +279,10 @@ try {
       for (let l = j.fromLine, i = 0; l > 0 && i < 9; i++) { const r = await ROADS.older(w, Math.max(0, l - 5), l, on); b.above(r.messages || []); if (!(r.fromLine < l)) break; l = r.fromLine; }
       ok(J(sigs(w, a.cards)) === want && J(sigs(w, b.cards)) === want, `each shows every card once, in the whole load's order (${on ? 'the range\'s cards' : 'the old slab'})`, { a: a.cards.length, b: b.cards.length, want: W.list().length });
     }
-  }
+  });
 
   console.log('§6 THE LIST\'S OWN CARDS OF NO RECORD, ON A PAGE THAT REACHES INTO THE LIST');
-  {
+  await section(async () => {
     const recs = chat(minutes(24)), w = await world(recs, { from: 8 }), mm = w.session._normalizer, more = [];
     /** a record as the live stream brings it: a typed message through the page's send and the wrapper's stamp, an answer as the CLI prints it */
     const live = (r) => {
@@ -343,10 +348,10 @@ try {
     mm.processLive({ type: 'result', subtype: 'success', is_error: false, uuid: hex(77), timestamp: when(29), origin: { kind: 'peer', from: 'uds:/tmp/cc/7.sock', name: 'bob', msg_id: 'pm-77', body: 'a word from another window' } });
     const fromResult = w.list().find((m) => m.originKind === 'peer-message' && m.content[0].text === 'a word from another window'), behindIt = fromResult ? laid([rec(9)], [rec(9), fromResult, b0]) : null;
     ok(!!fromResult && fromResult.uuid === null && J(behindIt) === J([[1, b0.id]]), 'a peer\'s message drawn from a turn\'s result names no record: a card behind it at the list\'s end is laid', { card: fromResult && [fromResult.id, fromResult.uuid], behindIt });
-  }
+  });
 
   console.log('§7 A REWIND');
-  {
+  await section(async () => {
     // lines 0-3 a talk, 4-7 what was taken back, 8 the CLI's row (it says no time), 9-19 what came after; the load begins at line 14
     const base = chat(minutes(8)), row = { type: 'last-prompt', explicit: true, rewound: true, sessionId: 's', leafUuid: base[3].uuid, cutUuid: base[4].uuid }, recs = [...base, row, ...chat(minutes(20)).slice(9)];
     const fill = (s) => { for (const [m, k] of [[2, 'stands'], [5, 'inside'], [7, 'before the press'], [8, 'after the press']]) { KINDS['a group\'s message'](s, when(m) + 10000, `${k}, a word`); KINDS['a browser session\'s start'](s, when(m) + 20000, k); KINDS['a deliverable'](s, when(m) + 30000, k); } };
@@ -371,10 +376,10 @@ try {
     const again = HOMES.layIn(first, [{ card: { id: 'x' }, pos: 9, at: when(5), came: when(5) }], { presses: [{ at: when(4), target: 't4' }, { at: when(8), target: 't4' }] }).map(([i, c]) => [i, c.rewound || null]);
     ok(J(again) === J([[1, null]]), 'a message taken back a second time draws no second notice: its first press counts', again);
     ok(J(lay(open, 5, [4, 8])) === J([[2, null]]), 'a page that ends with a notice: its press is the first one after what stands above it', lay(open, 5, [4, 8]));
-  }
+  });
 
   console.log('§8 THE SEARCH');
-  {
+  await section(async () => {
     const recs = chat(minutes(40)), WORD = 'lanternfish', KK = ['a group\'s message', 'a notice of VibeSpace\'s own', 'a browser session\'s start', 'a deliverable'];
     const fill = (s) => [-2, 6, 15, 23, 30].forEach((m) => KK.forEach((k, i) => KINDS[k](s, when(m) + 10000 + i * 5000, `${WORD} ${i} of minute ${m}`)));
     const w = await world(recs, { from: 24, stores: fill }), mm = w.session._normalizer, hits = [];
@@ -388,10 +393,10 @@ try {
     const lost = [];
     for (const on of SETTINGS) for (const h of old) { const start = Math.max(0, h.line - 3), r = await ROADS.jump(w, start, start + 6, on); if (!(r.messages || []).some((m) => m.id === h.id)) lost.push([on, h.line, h.id]); }
     ok(old.length > 0 && lost.length === 0, 'the jump to the hit\'s line reads a page that holds the very card', lost.slice(0, 4));
-  }
+  });
 
   console.log('§9 WHAT CHANGES AFTER THE LOAD');
-  {
+  await section(async () => {
     const recs = chat(minutes(16)), ops = [], group = 'a group\'s message', file = 'a deliverable';
     const w = await world(recs, { from: 8, stores: (s) => { KINDS[group](s, when(3), 'a word to clear'); KINDS['a settled proposal'](s, when(4) + 10000); KINDS[file](s, when(5) + 10000, 'plan'); } }), mm = w.session._normalizer, n0 = w.list().length;
     const page = async () => (await ROADS.older(w, 0, 8, true)).messages.filter((m) => kindOf(m)), before = await page(), idOf = (k) => before.find((m) => kindOf(m) === k).id;
@@ -417,9 +422,9 @@ try {
     const n2 = w.list().length, back = when(1) + 5000;
     N.feedBrowserCard(w.session, late(back, 'born now')); N.feedProposalCard(w.session, { ...told, id: 'bl-0000000b', at: back });
     ok(J(w.list().slice(n2).map((m) => m.noticeKind)) === J(['browser-session', 'browser-proposal']) && (await page()).filter((m) => m.ts === back).length === 0, 'a card born after the load by a clock that was set back stands at the end of the list, on no older page', { n: w.list().length - n2 });
-  }
+  });
 
-  {
+  await section(async () => {
     // the ring keeps the newest messages alone, and a clear may come while a load runs: the words go from every card that shows them
     const recs = chat(minutes(16)), group = 'a group\'s message', texts = async (w) => (await ROADS.older(w, 0, 8, true)).messages.filter((m) => m.peerGroup).map((m) => [m.content[0].text, m.peerCleared || false]);
     const w = await world(recs, { from: 8, stores: (s) => { KINDS[group](s, when(3), 'a word to clear'); KINDS[group](s, when(5), 'a word to keep'); } }), key = w.session._groupCards[0].k;
@@ -433,10 +438,10 @@ try {
     mm.onOp((op) => ops.push(op)); N.patchArtifactCard(mm, svc(['new address']), { pages: true }); N.patchArtifactCard(mm, svc(['new address']), { pages: true });
     const svcs = (await ROADS.older(x, 0, 8, true)).messages.filter((m) => m.noticeKind === 'artifact');
     ok(svcs.length === 1 && J(svcs[0].content[0].forwards) === J(['new address']) && ops.length === 1 && ops[0].op === 'edit' && ops[0].id === svcs[0].id, 'a service whose address changed says the new one on its page, and the page that drew it is told once; a card with no moment is on no page', { cards: svcs.map((m) => m.content[0]), ops });
-  }
+  });
 
   console.log('§10 WHO MAY SEE THEM, WHAT A PAGE READS, AND A LOOK THAT FAILED IS SAID');
-  {
+  await section(async () => {
     const recs = chat(minutes(24)), names = Object.keys(KINDS).filter((k) => k !== 'the counted line'), fill = (s) => names.forEach((k, i) => KINDS[k](s, when(3) + 10000 + i * 5000, `${k} long ago`));
     const w = await world(recs, { from: 12, stores: fill }), other = await world(chat(minutes(4)), {}), own = (r) => (r.messages || []).filter(kindOf);
     const strangers = [await ask(w, { at: '1', endLine: '12', count: '12', sid: other.sid }, { door: shipped }), await ask(w, { at: '1', endLine: '12', count: '12', sid: '' }, { door: shipped })];
@@ -473,10 +478,10 @@ try {
     const other2 = N.createMessageManager('codex', sess(), {}); KINDS['a group\'s message'](x.session, when(20), 'a word'); N.placeGroupCard(other2, x.session._groupCards.at(-1).card);
     const got = LINES.ownCards(other2, [{ id: 'c1', role: 'user', srcLine: 11 }], { from: 11, to: 14, end: 12, backend: 'codex' });
     ok(other2.messages.length === 1 && J(got) === J({ messages: [{ id: 'c1', role: 'user', srcLine: 11 }] }), 'a page of an agent whose cards name no record is given nothing', got);
-  }
+  });
 
   console.log('§11 RED COPIES');
-  {
+  await section(async () => {
     const loader = (tag, edits) => { const M = MUT.load('src/normalizers.js', changed('src/normalizers.js', edits, tag), tag); M.setProposalCardSource(listOf(PROPOSALS)); return M; };
     const recs = chat(minutes(24)), group = 'a group\'s message', fill = (s) => [3, 8].forEach((m) => KINDS[group](s, when(m) + 10000, `word of ${m}`));
     /** how often each of the two messages stands over two pages that meet at line `cut` and the list */
@@ -508,6 +513,6 @@ try {
     const homesOf = (tag, from, to) => MUT.write('src/card-homes.js', changed('src/card-homes.js', [[from, to]], tag), tag, { esm: false });
     const behind = doorWith('behind-only', { lines: [["const HOMES = require('../card-homes.js');", `const HOMES = require(${J(homesOf('behind-only', 'else if (i === null) wait.push({ m });', 'else if (i === null) return;'))});`]] }), below = async (door) => (await ROADS.jump(z, 16, 20, true, { door })).messages.filter((m) => m.peerGroup).length;
     ok(await below(handle) === 1 && await below(behind) === 0, 'RED (such a card laid behind a record alone, never above one): the page that begins right below it has it not', [await below(handle), await below(behind)]);
-  }
+  });
 } catch (e) { ok(false, `the suite threw: ${e && e.stack}`); } finally { try { pool.close(); } catch { } }
 report();
