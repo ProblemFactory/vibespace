@@ -486,8 +486,12 @@ function create(record = {}, deps = {}) {
     if (token.revokedAt) throw new ChannelError('auth-expired', 'Slack refused this token (revoked or the app was removed) — paste a new one with Re-authorize', { retryable: false, detail: { why: 'token-revoked' } });
     return token.access_token;
   }
-  const selfId = () => { const t = readToken().token || {}; return typeof t.user === 'string' ? t.user : null; };
-  const selfTeam = () => { const t = readToken().token || {}; return typeof t.team === 'string' && t.team.length <= 64 ? t.team : null; };
+  // lane hub-loop-stalls (主开发 r16030): the sign-in's two plain ids, asked once a record drawn — the token store's kept ones
+  // (`tokens.ownIds`, the engine's tokensFor), else (a locked vault, a store without them) the sign-in itself
+  const idsOfToken = (t) => ({ id: typeof t.user === 'string' ? t.user : null, tenant: typeof t.team === 'string' && t.team.length <= 64 ? t.team : null });
+  const ownIds = () => (tokens && typeof tokens.ownIds === 'function' ? tokens.ownIds(idsOfToken) : null) || idsOfToken(readToken().token || {});
+  const selfId = () => ownIds().id;
+  const selfTeam = () => ownIds().tenant;
   const scopesHeld = () => ((readToken().token || {}).scopes || []).map(String);
 
   // ── the setup report (the first real install's probe list, by name) ──

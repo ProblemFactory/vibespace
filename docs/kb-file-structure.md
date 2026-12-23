@@ -1300,6 +1300,7 @@ src/server/channels-engine.js — + (B-f37d A2) each account's boot re-judge a l
 src/server/channels-engine.js — + (B-166e part 2) `clientSwapCheck()`: a preset naming another OAuth client is SAID once a swap — one item a preset, door the next account's Re-authorize, closed at 0; memo = what was SAID `clientSwaps[row|key]={to,named,itemId,sig,stuck?}`, rule PURE `clientSwapStep`
 src/server/channels-engine.js — + (B-166e part 2) the swap check runs at a presets reload / vault event, boot, a sign-in landing, remove, enable, disconnect, rename, a dead sign-in set / cleared; one running + one queued; nothing while the vault is locked
 src/server/channels-engine.js — + (B-166e smalls) a refused redraw (`stuck`) / a full tray said once; a preset with no account left drops its memo; an open client-swap item no memo holds closes (the sweep, and a reopen via `userTodos.onStatus` checks at once)
+src/server/channels-engine.js — + (hub-loop-stalls, r16030) `tokensFor(rec).ownIds(pick)`: the sign-in's two plain ids (own id, own organization) kept by the sealed text and the vault's epoch; locked = null; the views and the thread index open no sign-in ⇒ «THE SIGN-IN's TWO PLAIN IDS»
 src/server/channels-engine.js — + (B-166e smalls 2) every close of the client-swap item says WHY first (`closeWhy`: rule / superseded / sweep, own lines kept; no account left: the out-of-date words); the rule's close clears `sig` + `stuck` when its why was drawn; the sweep's failure warns
 src/server/channels-engine.js — + (B-5ab4 unit 1) attachment(): a kept file first; a fetched body STREAMED into the kept door (bound: the release's 100 MB until the shared disk floor; a said length over it refused before a byte); keptStates ⇒ kb-file-structure.md
 src/server/channels-engine.js — + (B-5ab4 unit 2) attachmentsAuto: a stored message's files FETCHED BY THEMSELVES — the door only queues; one worker through attachment(by 'auto'); the keep pass; the floor / share / pager seams HOLD until their readers are in the base ⇒ kb-file-structure.md
@@ -14426,7 +14427,8 @@ fresh the token record looks; a refresh the vendor refuses (`invalid_grant`, a
 dead grant) is STAMPED on the token record (`invalidGrantAt`) and answered
 `needs-reauth` from then on instead of being retried every pass; the token is
 the ENGINE's (`deps.tokens.read/write/clear`, encrypted at rest by the engine's
-own secret-box), never written by the adapter anywhere else; Lark pages
+own secret-box; `deps.tokens.ownIds(pick)` = THE SIGN-IN's TWO PLAIN IDS, below),
+never written by the adapter anywhere else; Lark pages
 `im/v1/messages` NEWEST-FIRST to the stored anchor across several `history()`
 calls of ONE pass (a continuation is recognised by the anchor the previous
 call returned; `FIRST_INGEST_MAX` bounds a fresh chat; both `page_token` and
@@ -14472,6 +14474,17 @@ judged by its own `EGRESS` both ways, every other `(file, host)` by an allowlist
 WITH a reason seeded with gmail-sync + mounts, dead entries red, IPv4/loopback
 and RFC 2606 hosts exempt, a host held in a VARIABLE stated as the boundary) +
 test-channel-adapter-contract.
+
+**THE SIGN-IN's TWO PLAIN IDS (`tokensFor(rec).ownIds(pick)`, src/server/channels-engine.js; lane hub-loop-stalls, 主开发 r16030).** Whose a message is
+(`isSelf`) and which organization is the account's own (`external`) are asked of the adapter for EVERY record a page draws and for every record a thread
+index is built from (THREAD_IX_RECORDS, 5,000, in one turn). Lark and Slack know both from the sign-in, and `read()` opens the account's whole sealed
+sign-in each time. `ownIds(pick)` answers `{ id, tenant }` — what `pick(token)` says of the two, plain text of at most 256 characters or null — opened ONCE
+and kept beside the identity of what it was read from: the SEALED TEXT itself (`rec.auth.tokenEnc`), the vault's provider and its epoch. Another sealed text
+(a renewal, another sign-in), no sealed text (a disconnect), a lock and an unlock each end it. LOCKED answers null, always: the adapter then asks `read()`
+itself and is refused by its name, the vault noting whom it stopped, as before. A sign-in that cannot be opened keeps nothing. Only the two ids and that
+sealed text outlive the turn; nothing is written. A field of the contract for every adapter, read by the two that declare own ids (Lark `selfId` /
+`selfTenant`, Slack the same); an adapter that declares none is untouched. So the vault's «last used» of a channel's sign-in is noted when the sign-in itself
+is opened (a fetch, a send, a renewal, a changed sign-in read for the first time) and no longer each time a page is drawn. Gate: test-channel-own-ids.
 
 **P1b (2026-09-16): both adapters declare `receive:'push'` and build their
 `live` half in `create()` from the closures they already own** — Lark over

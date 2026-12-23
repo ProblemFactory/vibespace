@@ -1362,7 +1362,12 @@ function create(record = {}, deps = {}) {
     rememberPerson(id, { name: p.name || '', enName: alt.enName || '', nickname: alt.nickname || '', jobTitle: alt.jobTitle || '', deptIds: [], why: null }, Number(p.at) || 0);
   }
   /** The account's own open_id: the consent's, else the one resolved later (memo) — null = not known. */
-  const selfOpenId = () => ((readToken().token || {}).openId || memo.self || null);
+  const selfOpenId = () => (ownIds().id || memo.self || null);
+  /** lane hub-loop-stalls (主开发 r16030): the consent's two plain ids (own open_id, own organization), asked once a record drawn: from the
+   *  token store's kept ones (`tokens.ownIds`, the engine's tokensFor), else — a locked vault, a store without them — the sign-in itself.
+   *  A refresh carries both over unchanged, so a token held unsaved names the same two */
+  const idsOfToken = (t) => ({ id: t.openId || null, tenant: t.tenantKey || null });
+  const ownIds = () => (tokens && typeof tokens.ownIds === 'function' ? tokens.ownIds(idsOfToken) : null) || idsOfToken(readToken().token || {});
 
   const topicForbidden = new Map();   // convId -> until (a 230071 "this group does not support replies in threads", remembered)
   // lane lark-search-poll: the SINGLE chats this adapter learned of (a feed hit's `is_p2p_chat`, a describe) — U7: the
@@ -1634,7 +1639,7 @@ function create(record = {}, deps = {}) {
   /** lane lark-threads (B4): the ACCOUNT's own organization — the consent's user_info `tenant_key` when the token holds
    *  it, else learned (no call) from the chat members' answer (the owner's own row) or one of the owner's own messages. */
   let learnedTenant = null;
-  const selfTenant = () => ((readToken().token || {}).tenantKey || learnedTenant || null);
+  const selfTenant = () => (ownIds().tenant || learnedTenant || null);
   const learnTenant = (memberId, tenantKey) => { const me = selfOpenId(); if (me && String(memberId) === me && typeof tenantKey === 'string' && tenantKey && tenantKey.length <= 64) learnedTenant = tenantKey; };
   const MEMBERS_OWN_COPY_MS = 60e3;   // round wwb543hm7 (b): a proposal reuses a member list read in the last minute
   /** lane lark-threads (B1): a DISSOLVED chat (232009) — its members are asked again only after this, and said ONCE. */

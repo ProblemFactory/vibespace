@@ -945,8 +945,30 @@ function create(deps = {}) {
         return { token: null, why: `token-undecryptable: ${(e && e.message) || e}` };
       }
     };
+    // lane hub-loop-stalls (主开发 r16023 / r16030): THE SIGN-IN's TWO PLAIN IDS, KEPT. Every record a page draws and every record a
+    // thread index is built from (up to 5,000 in one turn) asks its adapter who the account is and which organization is its own, and
+    // each ask opened the whole sealed sign-in on the loop: seconds, in bursts, all day. `ownIds(pick)` = what `pick(token)` says of the
+    // two, opened ONCE and kept while the record holds the very SEALED TEXT they were read from, under the vault's same epoch: another
+    // sign-in, a renewal, a disconnect, a lock and an unlock each end it. Kept are the two ids and that sealed text, never anything
+    // opened. LOCKED, or no sign-in at all: null, always — the caller asks `read()` itself and is refused by its name, as before. A
+    // sign-in that cannot be opened keeps nothing: both ids null, one try an ask, as before
+    let ids = null;   // { sealed, vault, epoch, id, tenant }
+    const plainId = (x) => (typeof x === 'string' && x && x.length <= 256 ? x : null);
+    const ownIds = (pick) => {
+      const sealed = (rec.auth || {}).tokenEnc || null, v = vaultForDir(dataDir), epoch = v && typeof v.epoch === 'function' ? v.epoch() : null;
+      if (ids && (ids.sealed !== sealed || ids.vault !== v || ids.epoch !== epoch)) ids = null;
+      if (!sealed || (v && v.state() === 'locked')) { ids = null; return null; }
+      if (!ids) {
+        const { token } = read();
+        if (!token) return { id: null, tenant: null };
+        const p = pick(token) || {};
+        ids = { sealed, vault: v, epoch, id: plainId(p.id), tenant: plainId(p.tenant) };
+      }
+      return { id: ids.id, tenant: ids.tenant };
+    };
     return {
       read,
+      ownIds,
       /** `meta.consent` = a human consent (the adapter's exchange); `meta.supersedes` = the refresh token the writer READ
        *  (a refresh's persist, an invalid_grant stamp): the write lands ONLY while the store holds that token at APPLY
        *  time (verify r6: a compare-and-swap inside the serialized door — the r5 re-read-then-enqueue relied on there
