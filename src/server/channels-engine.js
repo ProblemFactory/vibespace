@@ -11980,7 +11980,7 @@ function create(deps = {}) {
   async function markRead(adapterId, convId, at = null) {
     if (!known(adapterId, convId)) return false;
     let changed = false, found = false;
-    const upTo = Number.isFinite(at) ? at : null;
+    const upTo = Number.isFinite(at) ? at : null, stood = Number((store.index.live()[`${adapterId}/${convId}`] || {}).readAt) || 0;
     // B-54e3: the log is read off the loop first — its newest record, or, for a mark up to an instant, the newest that are counted past it
     await withCountedTail(adapterId, convId, upTo === null ? 1 : COUNT_RECORDS, async (records, meanwhile) => {
       const self = selfIdOf({ id: adapterId }), newest = records[records.length - 1];
@@ -11989,8 +11989,10 @@ function create(deps = {}) {
         if (!en) return;
         found = true;
         const heard = meanwhile();
-        // never back: a later mark may have been written while this one read
-        const stamp = upTo !== null ? upTo : Math.max(newest ? (Number(newest.at) || 0) : 0, Number(en.readAt) || 0, selfAtOf(heard, self));
+        // the newest record's own instant, also where the mark stood later (a row is born read up to its listing: what was written before that
+        // and is brought after this press is unread) — never back behind a mark written while this one read
+        const stands = Number(en.readAt) || 0, least = newest && stands === stood ? 0 : stands;
+        const stamp = upTo !== null ? upTo : Math.max(newest ? (Number(newest.at) || 0) : 0, least, selfAtOf(heard, self));
         const unread = countOf(en.key, upTo === null ? heard : [...records, ...heard], stamp, self);   // a plain mark: all that was read is read; what came meanwhile is not
         changed = en.readAt !== stamp || en.unread !== unread;
         en.readAt = stamp;

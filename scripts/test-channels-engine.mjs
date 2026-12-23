@@ -442,7 +442,7 @@ function dayStartClock() {
 {
   const esrc = engineSource(REPO);
   const PRE = anchored(anchored(esrc,
-    "Math.max(newest ? (Number(newest.at) || 0) : 0, Number(en.readAt) || 0, selfAtOf(heard, self));\n        const unread = countOf(en.key, upTo === null ? heard : [...records, ...heard], stamp, self);",
+    "Math.max(newest ? (Number(newest.at) || 0) : 0, least, selfAtOf(heard, self));\n        const unread = countOf(en.key, upTo === null ? heard : [...records, ...heard], stamp, self);",
     "now();\n        const unread = unreadPast(store.readTail(adapterId, convId, { limit: COUNT_RECORDS }), stamp, self);", 'the mark of the loop: now(), and the log counted from its tail'),
     "    if (changed) notify([`${adapterId}/${convId}`]);", "    notify([`${adapterId}/${convId}`]);", 'the mark of the loop: told every time');   // B-f32b: the broadcast names the key
   ok(PRE !== esrc && gateOf(/: now\(\);\n\s+const unread = unreadPast\(store\.readTail/.test(PRE)) && verdictOf(/\n    notify\(\[`\$\{adapterId\}\/\$\{convId\}`\]\);/.test(PRE)),
@@ -720,7 +720,7 @@ function dayStartClock() {
 
   // ⑦b NEGATIVE CONTROL — the r2 spelling `Math.max(now(), newest.at)`.
   const esrc = engineSource(REPO);
-  const PRE = esrc.replace("Math.max(newest ? (Number(newest.at) || 0) : 0, Number(en.readAt) || 0, selfAtOf(heard, self));", "Math.max(now(), Number(newest && newest.at) || 0);");
+  const PRE = esrc.replace("Math.max(newest ? (Number(newest.at) || 0) : 0, least, selfAtOf(heard, self));", "Math.max(now(), Number(newest && newest.at) || 0);");
   ok(PRE !== esrc, 'NEGATIVE CONTROL setup: the r2 stamp was reconstructed from the shipped bytes');
   const engCopy = patchPath('src/server', 'channels-engine');
   writeCopy(engCopy, PRE);
@@ -3860,10 +3860,12 @@ console.log('\n⑱ lane channel-threads §5: the agent\'s thread read, its walk 
   const L1 = "      replies: all.length > THREAD_REPLIES_MAX ? all.slice(all.length - THREAD_REPLIES_MAX) : all,";
   const L2 = '  let replies = (e.all || e.replies).map((id) => ix.byId.get(id)).filter(Boolean);';
   const thrCopy = MUTE.write('src/channel-thread.js', editAnchor(editAnchor(thrSrc, L1, '      replies: all.slice(0, THREAD_REPLIES_MAX),', "src/channel-thread.js"), L2, '  let replies = e.replies.map((id) => ix.byId.get(id)).filter(Boolean);', "src/channel-thread.js"), 'oldest-500');
-  const esrcB = engineSource(REPO);
-  const IMP = "const Thr = require('../channel-thread.js');";
+  // B-54e3: the index is made in src/server/channel-places.js, off the loop — the copy of the engine stands over a copy of that file too
+  const esrcB = engineSource(REPO), PLC = 'src/server/channel-places.js', PLREQ = "require('./channel-places.js')";
+  const IMP = "const Thr = require('../channel-thread.js');", OVER = `const Thr = require(${JSON.stringify(thrCopy)});`;
+  const plcCopy = MUTE.write(PLC, editAnchor(fs.readFileSync(path.join(REPO, PLC), 'utf-8'), IMP, OVER, PLC), 'places-oldest-500', { esm: false });
   ok(thrSrc.split(L1).length === 2 && thrSrc.split(L2).length === 2 && esrcB.split(IMP).length === 3, 'CONTROL setup: the newest-500 list, the full-list view and the engine family\'s two imports of the index (the engine + channels-outbound.js) are each present once');
-  const pre = await bigRun(MUTE.load('src/server/channels-engine.js', esrcB.replaceAll(IMP, `const Thr = require(${JSON.stringify(thrCopy)});`), 'thr-oldest-500'), 'pre');
+  const pre = await bigRun(MUTE.load('src/server/channels-engine.js', anchored(esrcB.replaceAll(IMP, OVER), PLREQ, `require(${JSON.stringify(plcCopy)})`, 'the engine over that index'), 'thr-oldest-500'), 'pre');
   ok(pre.rewalk >= 3 && pre.lastOnPage === 'b-000500', `CONTROL: bound to the pre-fix index the same re-walk spends ${pre.rewalk} vendor calls (paging back to reply 500) and the "newest" page ends at ${pre.lastOnPage} — the leg above would be red`, JSON.stringify(pre));
 }
 // (a'') verify r3 (MONEY/completeness — r2's held LOW): A WALK CUT MID-WAY, THEN A RESTART. The walk's anchor is
@@ -4748,6 +4750,7 @@ console.log('\n㉑ verify r3 (money/memory): the per-account memories — the ce
     dueNow: 'a Set of the account\'s conversation keys — bounded by its conversations, emptied by the pass',
     seenEvents: 'the push lane\'s event-id memory — PUSH_EVENT_DEDUP_MAX, oldest first',
     pushBatch: 'the coalesced push batch — one row per conversation, nulled at its flush',
+    counted: 'B-54e3: the conversations whose first pushed batch since the start was counted from their log — an id each, the account\'s own conversations',
     waiters: 'the refresh requests\' promises — the drain\'s queue cap, deleted when each settles',
     sleepers: 'the paced sleeps a stop / drop must wake — deleted when each wakes',
     older: 'rule 19\'s older-history memory — one row per conversation of the account',
@@ -6259,7 +6262,10 @@ console.log('\n㉓ lane lark-threads: a thread born after its root was stored');
   await eng.pass('larky');
   await eng.settleWakes();
   const rootA = rootOf(eng, 'oc_gtm', 'om_post');
-  const thrEv = events.slice(ev0).filter((m) => m.threads && m.threads['larky/oc_gtm'] && m.threads['larky/oc_gtm'].omt_gtm1);
+  // B-54e3: the chip is told when the index lands, off the loop — waited for before the next pass (none in FACT_A ms: the leg is red)
+  const FACT_A = 5000, told = () => events.slice(ev0).filter((m) => m.threads && m.threads['larky/oc_gtm'] && m.threads['larky/oc_gtm'].omt_gtm1);
+  for (let i = 0; i < FACT_A / 10 && !told().length; i++) await sleep(10);
+  const thrEv = told();
   const owed = enL(eng, 'oc_gtm').threadOwed || {};
   ok(gateOf(W.calls.recent.includes('oc_gtm')) && rootA.threadKey === 'omt_gtm1' && rootA.text === 'the post', '(A) the TIMER\'s recheck (rule 22a) re-lists the newest page and the place door WIDENS the stored root: it heads omt_gtm1 now (its words untouched)', JSON.stringify({ recent: W.calls.recent, root: rootA.threadKey }));
   ok(thrEv.length >= 1 && thrEv[0].threads['larky/oc_gtm'].omt_gtm1.root === 'om_post' && thrEv[0].threads['larky/oc_gtm'].omt_gtm1.walked === false && thrEv[0].threads['larky/oc_gtm'].omt_gtm1.separate === true, '(A) ONE `threads` broadcast names the new topic, its root and "not walked yet" — every open window grows the chip in place (no reload)', JSON.stringify(thrEv.map((m) => m.threads)));

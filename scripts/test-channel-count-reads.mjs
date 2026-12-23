@@ -5,7 +5,7 @@
 //   ② TWO CONVERSATIONS WHOSE DISK DOES NOT ANSWER, AND A THIRD THAT IS WELL: opened (the page and the mark-read), a message pushed, one sent, one
 //      answered, their threads asked for — no read on the loop; what cannot be told is told by its name; who asks again starts no second read;
 //      the third is answered whole. RED: the mark's count and the pushed batch's count on the loop; a read that keeps its place in the line.
-//   ③ THE COUNT ITSELF: a message that lands while the mark is read stays unread; one that stands in what was read is counted once, whether its push
+//   ③ THE COUNT ITSELF: a plain mark stands at the newest message; a message that lands while the mark is read stays unread; one that stands in what was read is counted once, whether its push
 //      waits for its flush, its writer has no answer yet, or its fetch asks for another page; one that no batch brings is counted all the same: its
 //      fetch refused at the next page, its write told as failed, the count itself not read, its ids let go; a log that cannot be read marks nothing
 //      and says so, and the next press works. RED each.
@@ -103,6 +103,19 @@ console.log('③ the count itself');
     await w.end(); return out;
   };
   const all1 = Promise.all([during(ENG, 'count-during'), during(engineWith('no-ear', 'await write(t.records, () => others(heard));', 'await write(t.records, () => []);'), 'count-during-red')]);
+
+  // where a plain mark comes to stand: at the newest message, also from a mark that stood later — and behind no mark written while it read
+  const marks = async (E, tag) => {
+    const w = await world(E, tag, ONE); await firstIn(w, 12);
+    await w.eng.markRead(A, ROOM, T0 + 40 * MIN); const far = w.row(ROOM).readAt === T0 + 40 * MIN;
+    await w.eng.markRead(A, ROOM); const back = w.row(ROOM).readAt === T0 + 12 * MIN;
+    await w.push(ROOM, msg(ROOM, 'behind', 20, 'ada', 'written before that later mark')); const heard = await until(() => w.row(ROOM).lane.firstSeenTotal === 2), news = w.row(ROOM).unread;
+    const h = gate(w.file[ROOM].log, { at: 'close', only: true }), p = look(w.eng.markRead(A, ROOM)), held = await until(() => h.holds());
+    await w.eng.markRead(A, ROOM, T0 + 50 * MIN); h.go(); await until(() => p.ended);
+    const out = { far, back, heard, news, held, marked: p.value, stays: w.row(ROOM).readAt === T0 + 50 * MIN }; await w.end(); return out;
+  };
+  const LEAST = 'least = newest && stands === stood ? 0 : stands;';
+  const all0 = Promise.all([marks(ENG, 'count-marks'), marks(engineWith('mark-never-back', LEAST, 'least = stands;'), 'count-marks-red'), marks(engineWith('mark-always-back', LEAST, 'least = newest ? 0 : stands;'), 'count-marks-twice')]);
 
   // the account's own message, from its phone: the row is counted again past it; one more lands under that read and stands in it
   const own = async (E, tag) => {
@@ -248,6 +261,10 @@ console.log('③ the count itself');
   const [g, n] = await all1;
   ok(g.counted0 && g.marked === true && g.unread === 1 && g.readAt, 'a message that lands while the mark is read stays unread', g);
   ok(n.counted0 && n.unread === 0, 'RED, what came meanwhile not heard: it is marked read by a press that never saw it', n);
+  const [mk, mn, ma] = await all0;
+  ok(mk.far && mk.back && mk.heard && mk.news === 1 && mk.held && mk.marked === true && mk.stays, 'a plain mark stands at the newest message, also from a mark that stood later: what comes from before that one is unread; a later mark written while it read stays', mk);
+  ok(mn.far && !mn.back && mn.heard && mn.news === 0, 'RED, never back: a message that comes from before the later mark is read by nobody and in no count', mn);
+  ok(ma.back && ma.held && !ma.stays, 'RED, always back: the later mark is undone by the one that read before it', ma);
   const [o, t] = await all2;
   ok(o.zero && o.one && o.unread === 2, 'after an own message: the one the log holds past it, and the one that landed under the read — two', o);
   ok(t.zero && t.one && t.unread === 3, 'RED, what stands in the read counted once more: three', t);

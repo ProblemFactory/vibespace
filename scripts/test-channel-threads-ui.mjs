@@ -1248,6 +1248,8 @@ console.log('(l) a page drawn before its replies and threads are known: they com
     };
     return 1;
   })()`);
+  // the layout may have brought the room's window with it, drawn before the page above listened: the scene opens it anew
+  await pl.evaljs(`(() => { let n = 0; for (const [id, w] of [...window.app.wm.windows]) { const s = w && w._openSpec; if (s && s.action === 'openChannel' && s.convId === 'fake-poll-big') { window.app.wm.closeWindow(id); n++; } } return n; })()`);
   const o = await pl.evaljs(OPEN('fake-poll', 'fake-poll-big', 'late', { min: 30, maximize: true }));
   await sleep(1500);   // the first trickle
   const v = await pl.evaljs(`(async () => {

@@ -582,8 +582,10 @@ async function rebuildUnderFault(PS, name, code) {
 // (the r2 shape) must strand the oldest records and forget them in the set.
 {
   const src = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf-8');
-  const PRE = editAnchor(src, '      while (end > 0 && out.length < want) {', '      while (end === size) {', "src/channel-store.js");
-  ok(PRE !== src, 'NEGATIVE CONTROL setup: the one-window reader was reconstructed from the shipped bytes');
+  // B-54e3: two readers — the page's, and the one the dedup set is made by (off the loop, by its own windows): each pinned to its first window
+  const ONE_PAGE = editAnchor(src, '      while (end > 0 && out.length < want) {', '      while (end === size) {', "src/channel-store.js");
+  const PRE = editAnchor(ONE_PAGE, '      while (end > 0 && out.length < want && read < maxBytes) {', '      while (end > 0 && !read) {', "src/channel-store.js");
+  ok(PRE !== ONE_PAGE && ONE_PAGE !== src, 'NEGATIVE CONTROL setup: the one-window readers were reconstructed from the shipped bytes');
   const pf = MUTCS.write('src/channel-store.js', PRE, 'prefix');
   try {
     const PS = require(pf);
