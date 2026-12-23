@@ -18,9 +18,10 @@
 //   ⑤ THE MODE CHIP THROUGH THE RING AND A RESUME (lane agy-harness-fixes-2 — the owner 2026-10-25): a REAL press opens the
 //     🔒 chip's four agy modes, a real press picks «bypassPermissions» (the wrapper restarts on it), a 1.2 MB reply cuts the
 //     journal's head (no `session` record left), a reload over it still shows the mode and a press still opens the four; a
-//     status saying `permissionModes: []` leaves the declared list; then the page's own restart (kill → resume with the
-//     conversation's saved config — none for the mode) ⇒ the resumed chat says bypassPermissions, says why in one line,
-//     and agy replies under always-proceed (--dangerously-skip-permissions).
+//     status saying `permissionModes: []` leaves the declared list; then the page's own restart (it names the run it ended, the
+//     hub hands that run's mode on) ⇒ the resumed chat says bypassPermissions, agy replies under always-proceed
+//     (--dangerously-skip-permissions), and no line explains it; then a plain Resume by the window's button with no pick saved ⇒
+//     nobody asks for a mode, agy runs in the conversation's own and the chat says why in one line.
 //   ⑥ THE MODELS ANTIGRAVITY REPORTED (lane agy-models-report — the owner 2026-11-10: «不应该从 Antigravity 自己汇报吗？»):
 //     data/cli-models.json planted before the server started = the machine's own login reported 16 rows (Gemini, Claude,
 //     GPT-OSS — agy's order) 5 min ago, so the floor holds. The New Session model field draws EXACTLY those rows under
@@ -371,8 +372,8 @@ try {
   const m3 = await openMenu('__agym');
   check('a status saying permissionModes: [] (what a cut journal used to send) leaves the declared list: a real press still opens the four', JSON.stringify(m3.items) === JSON.stringify(FOUR), m3);
   await evalJs(`document.querySelectorAll('.chat-status-dropdown').forEach((d) => d.remove()); true`);
-  // THE RESUME, by the page's own road: restartConversationInPlace = kill → (exited) → resumeSession with the conversation's
-  // saved config — which holds no mode (the chip's pick is saved nowhere), so the create carries the instance default ''
+  // THE RESTART, by the page's own road: restartConversationInPlace = kill → (exited) → resumeSession, which names the run it ended:
+  // the hub lays that run's mode over the new start (主开发 r15027, src/resume-continuity.js restartCarry)
   const cid = sideOf(mSid)?.sessionId || null;
   const before = await evalJs(`[...app.sessions.values()].filter((v) => v && v._messageList).map((v) => v.sessionId)`);
   await evalJs(`app.restartConversationInPlace({ webuiId: ${JSON.stringify(mSid)}, backendSessionId: ${JSON.stringify(cid)}, backend: 'antigravity', cwd: ${JSON.stringify(CWD)}, webuiMode: 'chat' }); true`);
@@ -383,14 +384,36 @@ try {
   let fact = null; try { fact = JSON.parse(fs.readFileSync(path.join(BUFS, 'agy-conversation-modes', cid + '.json'), 'utf8')); } catch { }
   for (let i = 0; i < 40 && sideOf(rSid)?.agentMode !== 'bypassPermissions'; i++) await sleep(250);
   // the old session's sidecar is NOT the source (another wid; the hub's teardown deletes it — measured here: an agy one can
-  // still be on disk after the restart); the resumed session's OWN sidecar says the mode, from the conversation's fact file
-  check('…a NEW session (its own sidecar, another wid) whose sidecar says bypassPermissions — read from the conversation\'s mode file {mode: bypassPermissions}, never from the old session', rSid !== mSid && sideOf(rSid)?.agentMode === 'bypassPermissions' && sideOf(rSid)?.sessionId === cid && fact?.mode === 'bypassPermissions', { resumed: sideOf(rSid) && { agentMode: sideOf(rSid).agentMode, sessionId: sideOf(rSid).sessionId }, fact, oldSidecarOnDisk: fs.existsSync(path.join(BUFS, mSid + '.json')) });
+  // still be on disk after the restart); the resumed session's OWN sidecar says the mode, and the conversation's mode file holds it
+  check('…a NEW session (its own sidecar, another wid) whose sidecar says bypassPermissions, as the conversation\'s mode file does {mode: bypassPermissions} — never the old session\'s', rSid !== mSid && sideOf(rSid)?.agentMode === 'bypassPermissions' && sideOf(rSid)?.sessionId === cid && fact?.mode === 'bypassPermissions', { resumed: sideOf(rSid) && { agentMode: sideOf(rSid).agentMode, sessionId: sideOf(rSid).sessionId }, fact, oldSidecarOnDisk: fs.existsSync(path.join(BUFS, mSid + '.json')) });
   await chipSays('__agyr', '/bypassPermissions/');
   const rc = await permChip('__agyr');
   const said = /bypassPermissions/.test(rc?.raw || rc?.text || '') ? null : await evalJs(`fetch('/api/session-messages?backend=antigravity&backendSessionId=' + encodeURIComponent(${JSON.stringify(cid)}) + '&cwd=' + encodeURIComponent(${JSON.stringify(CWD)}) + '&withStatus=1').then((r) => r.json()).then((j) => ({ status: j.chatStatus, n: (j.messages || []).length, bar: (() => { const v = ${viewOf('__agyr')}; return v ? { perm: v._statusBar._statusPermMode, list: v._statusBar._permissionModes } : null; })() })).catch((e) => String(e))`);
   check(`the resumed chat's chip says «${rc && rc.text}» — its own mode, never «default»`, verdictOf(/bypassPermissions/.test(rc?.raw || rc?.text || '')), { rc, said, sidecars: fs.readdirSync(BUFS).filter((f) => f.endsWith('.json')).map((f) => [f, sideOf(f.slice(0, -5))?.agentMode, sideOf(f.slice(0, -5))?.sessionId === cid]) });
   check('…and agy really runs with every tool approved: the next reply comes under always-proceed (--dangerously-skip-permissions)', verdictOf(await turn(rSid, '__agyr', 'after the resume', /always-proceed\): [\s\S]*after the resume/)));
-  check('…and the chat says why, ONE line: «Resumed in this conversation\'s own mode: bypassPermissions»', verdictOf(await waitFor(`(() => { const v = ${viewOf('__agyr')}; return !!v && (v._messageList.textContent.match(/Resumed in this conversation's own mode: bypassPermissions/g) || []).length === 1; })()`, 8000)));
+  const ownLines = `(() => { const v = ${viewOf('__agyr')}; return v ? (v._messageList.textContent.match(/Resumed in this conversation's own mode: bypassPermissions/g) || []).length : -1; })()`;
+  const handed = hub.log().split('\n').filter((l) => l.includes(`[session] restart antigravity ${String(cid).slice(0, 8)}: `)), quiet = await evalJs(ownLines);
+  check('…and that start was HANDED the mode, the ended run\'s own (the hub\'s line of the restart says so): nothing to explain, so the chat says no line', handed.length === 1 && gateOf(handed[0].includes(': permission=bypassPermissions(run) ')) && quiet === 0, { handed, quiet });
+  // A PLAIN RESUME THAT ASKS FOR NO MODE: that run ended, then its window's own button, a REAL press (no run named). The chip's pick is saved with the
+  // conversation and a Resume asks for it (主开发 r15027), so it is taken away first by the writer the gear's «Default» uses: the wrapper is asked for nothing
+  const KEY = JSON.stringify({ backend: 'antigravity', backendSessionId: cid }), pickOf = `((app.sidebar.getSessionConfig(${KEY}) || {}).permission || '')`;
+  const picked = await evalJs(pickOf);
+  await evalJs(`app.killSession(${JSON.stringify(rSid)}, ${JSON.stringify(cid)}); true`);
+  const over = await waitFor(`(() => { const v = ${viewOf('__agyr')}; return !!(v && v._resumeBar && v._resumeBar.querySelector('.chat-resume-btn')); })()`, 20000);
+  await evalJs(`app.sidebar.setSessionConfig(${KEY}, { ...(app.sidebar.getSessionConfig(${KEY}) || {}), permission: '' }); true`);
+  const left = await evalJs(pickOf);
+  await sleep(500);   // the ended program's files flushed (the page's own restart waits 400 ms there)
+  const known = await evalJs(`[...app.sessions.values()].filter((v) => v && v._messageList).map((v) => v.sessionId)`);
+  const rb = over ? await evalJs(`(() => { const v = ${viewOf('__agyr')}; for (const [id, w] of app.wm.windows) if (w.element && w.element.contains(v._messageList)) { app.wm.focusWindow(id); break; }
+    const r = v._resumeBar.querySelector('.chat-resume-btn').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; })()`) : null;
+  if (rb && rb.w) await press(rb.x, rb.y);
+  let pSid = null;
+  for (let i = 0; i < 120 && !pSid; i++) { pSid = await evalJs(`([...app.sessions.values()].find((v) => v && v._messageList && !${JSON.stringify(known)}.includes(v.sessionId))?.sessionId) || null`); if (!pSid) await sleep(250); }
+  if (pSid) await evalJs(`window.__agyr = ${JSON.stringify(pSid)}; true`);   // the conversation's window from here on (⑥ presses its model chip)
+  for (let i = 0; i < 40 && sideOf(pSid)?.agentMode !== 'bypassPermissions'; i++) await sleep(250);
+  check('A PLAIN RESUME by the window\'s own button, the saved pick (it was bypassPermissions) taken away first: a NEW session, in the conversation\'s own mode — read from its mode file, for nobody asked',
+    picked === 'bypassPermissions' && left === '' && !!pSid && pSid !== rSid && sideOf(pSid)?.agentMode === 'bypassPermissions' && sideOf(pSid)?.sessionId === cid, { picked, left, over, rb, pSid, resumed: sideOf(pSid) && { agentMode: sideOf(pSid).agentMode, sessionId: sideOf(pSid).sessionId } });
+  check('…and the chat says why, ONE line: «Resumed in this conversation\'s own mode: bypassPermissions»', verdictOf(await waitFor(`${ownLines} === 1`, 8000)), await evalJs(ownLines));
   console.log('⑥ the models Antigravity reported (the New Session field + a chat\'s model menu)');
   const PNGD = process.env.VS_AGY_MODELS_PNG_DIR || null;
   const shotTo = async (name) => { if (!PNGD) return; fs.mkdirSync(PNGD, { recursive: true }); const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(PNGD, name), Buffer.from(r.data, 'base64')); };
