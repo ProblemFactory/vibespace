@@ -201,8 +201,8 @@ registerWebdav(app, { tokens: mountTokens });
 // Proxied requests must reach unblocker with their body UNREAD — express.json
 // consuming a proxied JSON POST forwarded a body-less request that hung the
 // target on Content-Length (inc-mt2bpw2f: page rendered, every button dead).
-// Skip here rather than mount unblocker earlier: auth must keep covering /proxy/. lane webhook-l1-server: /hook/<slug> + the pairing read their OWN raw bytes after their refusals.
-const jsonBody = express.json({ limit: '50mb' }), OWN_BODY_RE = /^\/(?:proxy\/|sealed\/|hook\/|api\/channels\/webhook\/[^/]+\/pair$|api\/feedback\/forward$|api\/peer-link\/(?:pair|ask)$|api\/frontend\/pair$|api\/frontend\/v1\/[a-z]{2,16}(?:\.[a-z]{2,16})?$)/; // lane feedback-forward: the hub's forward door reads ≤ 64 KB AFTER its token
+// Skip here rather than mount unblocker earlier: auth must keep covering /proxy/. A mounted service's (/svc/) the same: its JSON was read here and never came. lane webhook-l1-server: /hook/<slug> + the pairing read their OWN raw bytes after their refusals.
+const jsonBody = express.json({ limit: '50mb' }), OWN_BODY_RE = /^\/(?:proxy\/|sealed\/|svc\/|hook\/|api\/channels\/webhook\/[^/]+\/pair$|api\/feedback\/forward$|api\/peer-link\/(?:pair|ask)$|api\/frontend\/pair$|api\/frontend\/v1\/[a-z]{2,16}(?:\.[a-z]{2,16})?$)/; // lane feedback-forward: the hub's forward door reads ≤ 64 KB AFTER its token
 app.use((req, res, next) => (OWN_BODY_RE.test(req.path) || (persistenceRouter.ownsBody && persistenceRouter.ownsBody(req.path)) ? next() : jsonBody(req, res, next)));   // lane sidebar-echo-order r13 (law C): the ops door reads its own body — skipped here by its parser's OWN match (the router's), never a second expression
 
 app.get('/xterm.css', (req, res) => {

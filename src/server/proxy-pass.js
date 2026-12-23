@@ -351,13 +351,15 @@ function headFits(status, headers) {
   if (!(Number.isInteger(status) && status >= 100 && status <= 999)) return false;
   try { for (const [k, v] of Object.entries(headers || {})) { http.validateHeaderName(k); for (const x of Array.isArray(v) ? v : [v]) http.validateHeaderValue(k, x); } return true; } catch { return false; }
 }
-/** the head as it is written, three things of a site's put right. (a) THE NAME OF A DOWNLOAD FIRST: Node writes a Content-Disposition that comes
+/** the head as it is written, three things of another party's put right, in an answer handed back and in a request passed on alike. (a) THE NAME OF A DOWNLOAD FIRST: Node writes a Content-Disposition that comes
  *  after a Content-Length by another road (read as UTF-8, then cut to one byte a letter), on which bytes that pass every check become a line's
  *  end, so a site could write header lines of its own into the hub's answer (a Set-Cookie on the hub's address among them); before the length
- *  the site's bytes go out as they came. (b) A TRANSFER CODING THAT IS NOT «chunked» frames nothing: the browser would wait for an end that is
+ *  the site's bytes go out as they came. A page's fetch may write that header too, and the lines were then the page's own in the hub's request:
+ *  a whole second request among them. (b) A TRANSFER CODING THAT IS NOT «chunked» frames nothing: the browser would wait for an end that is
  *  never said, so it is dropped and Node frames the answer itself. (c) TRAILERS are never handed on: the promise of them is dropped (Node
- *  throws at one on an answer of a stated length). The two other doors that write another's head read it here too: a mounted service's answer
- *  (path-mounts.js) and a site's behind the hub's forwarder (egress-proxy.js) */
+ *  throws at one on an answer of a stated length). The two other doors that write another's head read it here too, both ways: a mounted service's
+ *  (path-mounts.js) and the hub's forwarder's (egress-proxy.js). (Node's reader refuses a request whose transfer coding is not «chunked», so no
+ *  request loses its framing here) */
 function headOf(from) {
   const h = 'content-disposition' in from ? { 'content-disposition': from['content-disposition'], ...from } : { ...from };
   if (h['transfer-encoding'] !== undefined && !/(?:^|\W)chunked(?:$|\W)/i.test(String(h['transfer-encoding']))) delete h['transfer-encoding'];
@@ -463,7 +465,7 @@ function answered(Unblocker, config, { langOf = () => 'en', log = console, now =
   const own = { ...config }, asks = new WeakMap();   // the browser's answer, or its socket → its ask
   const inst = new Unblocker(own), steps = own.responseMiddleware || [];
   const cookies = Unblocker.cookies({ prefix: own.prefix, processContentTypes: [] }).handleResponse;   // the package's own cookie step, on one line alone
-  own.requestMiddleware = [function known(data) { const ask = asks.get(data.clientResponse || data.clientSocket); if (ask) ask.data = data; delete data.headers.trailer; }, ...(own.requestMiddleware || [])];   // `pipe` hands no trailers on, and Node throws at the promise of them where nobody hears it
+  own.requestMiddleware = [function known(data) { const ask = asks.get(data.clientResponse || data.clientSocket); if (ask) ask.data = data; data.headers = headOf(data.headers); }, ...(own.requestMiddleware || [])];   // a page's lines, put right as a site's are, before any step of the door reads them
   own.responseMiddleware = [function everyStep(data) {
     const res = data.clientResponse, ask = asks.get(res);
     if (ask.gone) { data.clientResponse = ANSWERED; return data.remoteResponse.destroy(); }   // the browser left while the site was answering

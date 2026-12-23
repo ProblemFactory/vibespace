@@ -205,9 +205,9 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
       let left = false;
       const upFailed = (e) => { if (left) return; stats.errors++; upstreamRefused(target.hostname, e); const said = e && /^proxy_/.test(String(e.code || '')) ? { type: 'text/plain; charset=utf-8', body: page502({ sentence: e.message, code: e.code }) } : heard(target.hostname, Number(target.port) || 80, e); try { if (said) { res.writeHead(502, { 'Content-Type': said.type, 'Content-Length': Buffer.byteLength(said.body), Connection: 'close' }); res.end(said.body); } else { res.writeHead(502, { Connection: 'close' }); res.end(`egress proxy: upstream ${target.hostname} failed — ${e.message}\n`); } } catch { /* gone */ } };
       if (v.error) return upFailed(v.error);
-      const headers = { ...req.headers };
+      const headers = headOf(req.headers);   // a page's lines, put right as a site's are: a download's name behind a length could end its line, and the rest be read as a second request, past the list of allowed sites
       delete headers['proxy-connection']; delete headers['proxy-authorization'];
-      headers.connection = 'close'; delete headers.trailer;   // `pipe` hands no trailers on, and Node throws at the promise of them where nobody hears it
+      headers.connection = 'close';
       const send = (opts, via = null) => {
         const up = http.request({ ...opts, method: req.method, headers, timeout: connectTimeoutMs }, (ur) => {
           // B-8b87 cure: an http(s) upstream's 407 is never passed to the browser (it would raise its own login prompt for the PROXY) —

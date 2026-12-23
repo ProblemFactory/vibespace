@@ -98,18 +98,18 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
     if (!t.rec?.pathPublic && !requestAuthed(req)) return res.status(401).json({ error: 'this service requires a VibeSpace login (the mount is not public)' });
     if (!t.rec?.pathPublic && require('../write-origin.js').svcArrivalRefused(req, res, require('../landing-lang.js').landingLang)) return;   // B-9d93 (主开发 r11764 F3): a private mount, arrived at from elsewhere as a page
     if (!t.localPort) return res.status(502).json({ error: `/svc/${p.name} is mounted but its forward is not active (machine offline?)` });
-    const headers = { ...req.headers };
+    if (req.socket.destroyed) return;   // the caller left before anything was asked of the service: nobody would hear it leave again
+    const headers = headOf(req.headers);   // framed as its caller framed it, its length or its chunks (nobody reads the body before this door: server.js OWN_BODY_RE). A GET's or a DELETE's body sent with neither is read by the service as the next request of that connection
     require('../signin-table.js').dropSignIn(headers);   // B-9d93 U1 (主开发 r11743): the hub's own sign-in never rides to the service (read above)
-    delete headers['content-length']; // stream re-chunks
     headers.host = `127.0.0.1:${t.localPort}`;
     headers['x-forwarded-prefix'] = `/svc/${p.name}`;
     headers['x-forwarded-proto'] = req.protocol || 'http';
     headers['x-forwarded-host'] = req.headers.host || '';
     // ANOTHER'S HEAD NEVER ENDS THE HUB: Node throws at a line or a status it refuses to write, and thrown inside a request's or an answer's own event it is heard
-    // by nobody (server.js then ends the process). A caller's promise of trailers goes no further (`pipe` hands none on); a service's head is written as a
-    // site's is (proxy-pass.js headOf / headFits), and one that cannot be written, or no answer at all (a 101 nobody asked for), is this door's own 502
-    delete headers.trailer;
-    const failed = (why) => { if (!res.headersSent) res.status(502).json({ error: `service at /svc/${p.name} unreachable: ${why}` }); else try { res.destroy(); } catch { } };
+    // by nobody (server.js then ends the process). A caller's head is written as a page's is at the Web view, a service's as a site's (proxy-pass.js headOf /
+    // headFits); one that cannot be written, or no answer at all (a 101 nobody asked for), is this door's own 502
+    let left = false;
+    const failed = (why) => { if (left) return; if (!res.headersSent) res.status(502).json({ error: `service at /svc/${p.name} unreachable: ${why}` }); else try { res.destroy(); } catch { } };
     const up = http.request({ host: '127.0.0.1', port: t.localPort, method: req.method, path: p.rest, headers }, (ur) => {
       const h = headOf(ur.headers);
       // absolute-path redirects come back under the mount (fixes the classic
@@ -125,6 +125,8 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
     });
     up.on('error', (e) => failed(e.message));
     up.on('close', () => { if (!res.headersSent) failed('it ended without an answer'); });
+    // A CALLER THAT IS GONE ENDS THE SERVICE'S SIDE TOO (a stream nobody listens to stood for good); a request it handed over whole is written whole first
+    res.on('close', () => { if (res.writableFinished) return; left = true; if (up.writableEnded && !up.writableFinished) up.once('finish', () => up.destroy()); else up.destroy(); });
     req.pipe(up);
   }
 
