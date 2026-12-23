@@ -28,6 +28,8 @@
 // holds number, start and boot, and whether THIS plugin's start went through sudo. Stop sends ONE soft signal by that identity, waits
 // for the end, and only then forgets the program; the highest rights are asked only where the record says the start had them.
 // Where the machine hides root's processes nothing is found: this folder's own socket is asked before anything is called stopped.
+// A START THAT ENDS IN ITS FIRST SECONDS is said on the row with the last line it wrote, and where a changed setting had ended another one
+// for it, that one's form is started again (r16499). What sudo would allow is asked in the form that lists and runs nothing.
 // The plugin contract (create(h) → verbs, the host handle h) is described in src/plugins.js.
 const fs = require('fs');
 const path = require('path');
@@ -76,8 +78,11 @@ const NOT_ENDED = {
 /** what a start lacks on this machine, by its code: a Start answers it, and it stands on the row until one can be met (r16446) */
 const LACKS = {
   tunnel_no_program: 'tailscaled not installed — run install first',
-  tunnel_no_device: 'kernel mode needs /dev/net/tun + NET_ADMIN (or sudo) — none available; use auto or userspace',
+  tunnel_no_device: 'kernel mode needs /dev/net/tun — this machine has none; use auto or userspace',
+  tunnel_no_rights: 'kernel mode is started through sudo, which gave this hub no administrator rights without a typed password; use auto or userspace',
 };
+/** the first seconds of a start (r16499): one that ends within them is said on the row. Longer than a slow sudo takes to refuse */
+const FIRST_MS = 30000;
 
 module.exports = {
   id: 'tailscale',
@@ -134,19 +139,30 @@ module.exports = {
       s.once('error', (e) => end(!(e && (e.code === 'ENOENT' || e.code === 'ECONNREFUSED'))));
     });
     let notEnded = null; // the last Stop that did not end it → {code, pid}: said on the row while that program runs
-    let unmet = null; // what the last start, or the last changed setting, lacked on this machine → {code}: said on the row until one can be met, or a Stop
+    let heldSetting; // the number of the program that a changed setting's Stop did not end: that setting is not in force while it runs (null = one this machine hides)
+    let unmet = null; // what the last start, or the last changed setting, lacked on this machine, or that it ended at once or could not be made → {code, said, why, back}: said on the row until one can be met, or a Stop
+    let newest = null; // the newest start this hub made → {pid, asked, form, until}: `asked` = an order of this hub asked it to end, `until` = the end of its first seconds
     const lacking = (code) => { unmet = { code }; return Object.assign(new Error(LACKS[code]), { code }); };
+    /** what the row says of it now: a start that ended, or was not made, is over once one runs again (another VibeSpace of this home may start it),
+     *  except where that one is the form before */
+    const lackNow = () => {
+      if (!unmet) return {};
+      const up = !!tsOurDaemonPid() || !!(kept && kept.unread), { back, ...lack } = unmet;
+      return up && !back && !LACKS[lack.code] ? {} : { notInForce: { ...lack, ...(up && back ? { back } : {}) } };
+    };
     const refuseEnd = (code, pid) => { notEnded = { code, pid }; return Object.assign(new Error(NOT_ENDED[code](pid)), notEnded); };
     /** ends it: ONE soft signal by its identity, then waits until it is over — throws by name, and the caller forgets nothing */
     const endOurs = async (id, rec) => {
       const who = PI.identityFromToken(id.pid, id.start, id.bootId);
       const over = () => ['gone', 'zombie', 'pid-recycled'].includes(PI.judge(who).verdict);
+      const mine = newest || {}; mine.asked = true;   // its end is this order's: no start that failed (r16499). By no number: one program a folder, and the listing may name the child of the sudo that was started
       let sent = PI.signalIdentity(who, 'SIGTERM', { what: 'tailscaled' }), late = false;
       if (!sent.ok && sent.why === 'not-ours' && rec.sudo && Number.isInteger(id.pid) && /^l\d+$/.test(id.start)) {
         const r = await run('sudo', ['-n', '/bin/sh', '-c', ROOT_END, 'vibespace-stop', String(id.pid), id.start], 5000);
         late = r.late;   // its own bound ran out: nobody refused, and it may have signalled — the end is waited for
         sent = { ok: r.code === 0 || late, why: r.code === WITHHELD ? 'withheld' : 'not-ours' };
       }
+      if (!sent.ok && !over()) mine.asked = false;
       if (!sent.ok && !over()) throw refuseEnd(sent.why === 'not-ours' ? 'tunnel_not_allowed' : 'tunnel_birth_unknown', id.pid);   // refused by the system, or withheld here
       const until = Date.now() + (Number(h.opts.tunnelEndMs) > 0 ? Number(h.opts.tunnelEndMs) : END_WAIT_MS);
       while (!over()) {
@@ -158,7 +174,7 @@ module.exports = {
     // one before it only where that one is of its own kind and nothing was asked in between: one signal, one program. Every other one waits
     // behind the last. `n` = its place; `off` = the place of a person's Off that is the last press and whose program no order has ended yet, one that
     // was refused included (r16446), else 0; `spawnedAt` = the last place asked for when the newest program was spawned. A changed setting
-    // ('again') and the hub's own start ('boot') are no press
+    // ('again'), the hub's own start ('boot') and the return to the form before ('back') are no press
     let last = null, asks = 0, off = 0, spawnedAt = 0;
     const order = (kind, go) => {
       const n = ++asks, before = last && last.run;
@@ -188,22 +204,57 @@ module.exports = {
     const sudoAvailable = async (signal) => (await run('sudo', ['-n', 'true'], 3000, signal)).code === 0;
     /** the tunnel device: is there one, and may this user open it itself (root and sudo open it without this user's rights) */
     const device = () => { try { fs.accessSync('/dev/net/tun', fs.constants.R_OK | fs.constants.W_OK); return { there: true, open: true }; } catch { return { there: fs.existsSync('/dev/net/tun'), open: false }; } };
-    /** can a start with the full tunnel go out: the device is there, and a hub that is not root starts it through sudo, whatever this user may
-     *  open itself (r16446: the usual Linux lets every user open the device, and the start then failed). 'auto' takes it only where sudo says
-     *  yes to anything: a wrong yes ends the running one and starts none, a wrong no costs the proxy's narrower road. For 'kernel', chosen by
-     *  name, sudo is then asked for this program alone (a rule may allow no more), and where it gives no answer in time nobody refused: this
-     *  user's own right to the device decides */
-    const tunUsable = async (daemon, d, pref) => {
-      if (!d.there || process.getuid?.() === 0) return d.there;
+    const stateDir = () => path.join(tsDir(), 'state'), logFile = () => path.join(tsDir(), 'tailscaled.log');
+    /** the program's arguments: the full tunnel, or the proxy alone */
+    const argsOf = (kernel) => [
+      `--statedir=${stateDir()}`,
+      `--socket=${tsSock()}`,
+      ...(kernel ? [] : ['--tun=userspace-networking', `--socks5-server=localhost:${SOCKS_PORT}`, `--outbound-http-proxy-listen=localhost:${SOCKS_PORT + 1}`]),
+    ];
+    /** can a start with the full tunnel go out → { yes, only, lacks }. The device is there, and a hub that is not root starts it through sudo,
+     *  whatever this user may open itself (r16446: the usual Linux lets every user open the device, and the start then failed). 'auto' takes it
+     *  only where sudo says yes to anything: a wrong yes ends the running one, a wrong no costs the proxy's narrower road. For 'kernel', chosen
+     *  by name, sudo is then asked for this start alone, word for word, in the form that lists and runs nothing (r16499; `only` = its rule
+     *  allows no more: no Stop can end it), and where it gives no answer in time nobody refused: this user's own right to the device decides */
+    const tunAsk = async (daemon, d, pref) => {
+      if (!d.there) return { yes: false, lacks: 'tunnel_no_device' };
+      if (process.getuid?.() === 0) return { yes: true };
       const may = async (...what) => { const r = await run('sudo', ['-n', ...what], 3000); return r.late ? null : r.code === 0; };
-      let yes = await may('true');
-      if (yes === false && pref === 'kernel') yes = await may(daemon, '--version');
-      return yes === null ? pref === 'kernel' && d.open : yes;
+      let yes = await may('true'), only = false;
+      if (yes === false && pref === 'kernel') yes = only = await may('-l', daemon, ...argsOf(true));
+      return { yes: yes === null ? pref === 'kernel' && d.open : yes, only: only === true, lacks: 'tunnel_no_rights' };
     };
     const wanted = () => h.setting('mode') || 'auto';
     /** the networking mode a start would go out in: 'auto' (default — kernel if a usable tun exists, else userspace), 'kernel' (the full
-     *  tunnel, or nothing), 'userspace' (proxy-only — never touches the pod's routing table) → { pref, kernel, lacks, there } */
-    const modeFor = async (daemon) => { const pref = wanted(), d = device(), tunOk = pref === 'userspace' ? false : await tunUsable(daemon, d, pref); return { pref, kernel: tunOk, lacks: pref === 'kernel' && !tunOk, there: d.there }; };
+     *  tunnel, or nothing: `lacks` = its code), 'userspace' (proxy-only — never touches the pod's routing table) → { pref, kernel, only, lacks, there } */
+    const modeFor = async (daemon) => { const pref = wanted(), d = device(), a = pref === 'userspace' ? { yes: false } : await tunAsk(daemon, d, pref); return { pref, kernel: a.yes, only: !!a.only, lacks: pref === 'kernel' && !a.yes ? a.lacks : null, there: d.there }; };
+    /** what the started program, or the sudo before it, wrote last since its start: one line of plain characters, cut at 200; '' = nothing */
+    const lastWords = async (from) => {
+      try {
+        const { size } = await fs.promises.stat(logFile()), got = [];
+        if (size > from) for await (const c of fs.createReadStream(logFile(), { start: Math.max(from, size - 4096), end: size - 1 })) got.push(c);
+        const plain = (l) => l.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(/[\p{C}\p{Zl}\p{Zp}]+/gu, ' ').trim();
+        return [...(Buffer.concat(got).toString('utf-8').split('\n').map(plain).filter(Boolean).pop() || '')].slice(0, 200).join('');
+      } catch { return ''; }
+    };
+    const notBack = (e) => { console.warn(`[plugins] tailscale: it is not started again as it ran before: ${(e && e.code) || 'no code'}`); h.notify(); };
+    /** THE FIRST SECONDS OF A START (r16499). One that ends within them, by no order of this hub, is said on the row with what it wrote last; where
+     *  a changed setting had ended another one for it, that one's `form` is started again, once. An end that somebody asked for (it answers 0,
+     *  or a soft signal took it) is said too, and brings nothing back → (failed, why) => what its end does; `why` = the system's own code where
+     *  there was no program to end */
+    const firstSeconds = (pid, from, form) => {
+      const at = Date.now(), mine = newest = { pid, asked: false, form, until: at + (Number(h.opts.tunnelFirstMs) >= 0 ? Number(h.opts.tunnelFirstMs) : FIRST_MS) };
+      return (failed, why) => {
+        if (newest !== mine || mine.asked || Date.now() >= mine.until) return;
+        const lack = unmet = why === undefined ? { code: 'tunnel_start_ended' } : { code: 'tunnel_not_started', why };
+        if (why === undefined) {
+          console.warn(`[plugins] tailscale: the program that was started ended again after ${Date.now() - at} ms`);
+          lastWords(from).then((said) => { if (said) lack.said = said; if (said && unmet === lack) h.notify(); });
+        }
+        h.notify();
+        if (form && failed) order('back', () => act.back(mine, lack, form)).catch(notBack);
+      };
+    };
     // User-tuned `tailscale up` flags (free text, whitespace-separated). Only
     // tokens starting with '-' or their following values are kept, and a small
     // denylist blocks flags we own (--socket/--tun/--socks5-server/up itself).
@@ -234,9 +285,10 @@ module.exports = {
      *  a heal (Tailscale's header in resolv.conf, verdict false) is logged once → { ok, verdict, healed, error } */
     const applyDns = (why, { tries = 20, gapMs = 500 } = {}) => {
       if (dnsRun) return dnsRun;
-      const v = dnsVerdict();
-      const run = ourCli(['set', DNS.acceptDnsArg(v)]);
-      if (!run) return Promise.resolve({ ok: false, verdict: v, healed: false, error: 'the tailscale CLI is not installed' });
+      let v, run;   // read again at each try: the one that runs NOW is asked, and the form before may have come back meanwhile (r16499)
+      const read = () => { v = dnsVerdict(); run = ourCli(['set', DNS.acceptDnsArg(v)]); return !!run; };
+      const none = () => ({ ok: false, verdict: v, healed: false, error: 'the tailscale CLI is not installed' });
+      if (!read()) return Promise.resolve(none());
       dnsRun = new Promise((resolve) => {
         const attempt = (left) => execFile(run[0], run[1], { timeout: 5000 }, (err, _out, errOut) => {
           if (!err) {
@@ -244,7 +296,7 @@ module.exports = {
             names.at = 0; // the daemon answers: the name table is read at the next lookup
             return resolve({ ok: true, verdict: v, healed: v.heal });
           }
-          if (left > 1 && tsOurDaemonPid()) return setTimeout(() => attempt(left - 1), gapMs);
+          if (left > 1 && tsOurDaemonPid()) return setTimeout(() => (read() ? attempt(left - 1) : resolve(none())), gapMs);
           const error = (String(errOut || '').trim() || err.message || '').split('\n').pop().slice(0, 200);
           console.warn(`[tailscale] ${why}: set ${DNS.acceptDnsArg(v)} failed — ${error}`);
           resolve({ ok: false, verdict: v, healed: false, error });
@@ -357,32 +409,29 @@ module.exports = {
     // what each order does once its turn has come: verbs.start, verbs.stop and applySettings only put it in the line
     const act = {
       /** `beside`: ours ran beside a foreign one until now, and a changed setting starts it anew — a foreign one refuses only a NEW start.
-       *  `wished`: is it still wished on, asked on the line above the spawn (the hub's own start: its looks take their time) */
-      async start({ beside = false, wished = null } = {}) {
+       *  `wished`: is it still wished on, asked on the line above the spawn (the hub's own start: its looks take their time). `back`: the form
+       *  of the one a changed setting ended for this start. `form`: that form itself, started again: no setting is asked, and none is in it */
+      async go({ beside = false, wished = null, back = null, form = null } = {}) {
         const foreign = await systemTailscaled();   // it finds ours too, where our file was lost
         // this folder's own socket is asked before anything is spawned (r16251): where the machine hides the process, a start over a living one
         // (every restart of the hub makes one) would put a second program beside it and write its number over the living one's
         const ours = !!tsOurDaemonPid();
-        if (ours || await stillAnswers()) { const rec0 = h.rec(); if (!rec0.desiredUp) { rec0.desiredUp = true; h.save(); } applyDns('start'); return { running: true, ...(ours ? {} : { unread: true }) }; }
+        if (ours || await stillAnswers()) { const rec0 = h.rec(); if (!rec0.desiredUp) { rec0.desiredUp = true; h.save(); } if (unmet && !unmet.back && !LACKS[unmet.code]) unmet = null; applyDns('start'); return { running: true, ...(ours ? {} : { unread: true }) }; }
         if (foreign && !beside) throw new Error('a system tailscaled is already running — this machine is managed outside VibeSpace');   // ours is asked first (r16272)
         const daemon = await tsBinNow('tailscaled');
         if (!daemon) throw lacking('tunnel_no_program');
         // the socket-path census (src/sock-path.js, lane-pairing ④): tailscaled's socket lives under the plugin root —
         // a path over the platform's sun_path is refused HERE by name, never a daemon that dies with `bind: invalid argument`
         { const fit = sockFits(); if (!fit.fits) throw new Error(`tailscaled's socket path would be ${fit.bytes} bytes (${tsSock()}) — over this platform's ${fit.max}-byte unix-socket limit; move the VibeSpace home to a shorter path`); }
-        const stateDir = path.join(tsDir(), 'state');
-        fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+        fs.mkdirSync(stateDir(), { recursive: true, mode: 0o700 });
+        const from = await fs.promises.stat(logFile()).then((s) => s.size, () => 0);   // what it writes stands behind this
         // the newest mode at the spawn: one changed while the tunnel device was asked for is read again
-        let mode; do { mode = await modeFor(daemon); } while (mode.pref !== wanted());
-        if (mode.lacks) throw lacking('tunnel_no_device');
+        let mode = form; if (!form) do { mode = await modeFor(daemon); } while (mode.pref !== wanted());
+        if (mode.lacks) throw lacking(mode.lacks);
         if (wished && !wished()) return { off: true };
-        const logFd = fs.openSync(path.join(tsDir(), 'tailscaled.log'), 'a');
+        const logFd = fs.openSync(logFile(), 'a');
         const kernel = mode.kernel;
-        const args = [
-          `--statedir=${stateDir}`,
-          `--socket=${tsSock()}`,
-          ...(kernel ? [] : ['--tun=userspace-networking', `--socks5-server=localhost:${SOCKS_PORT}`, `--outbound-http-proxy-listen=localhost:${SOCKS_PORT + 1}`]),
-        ];
+        const args = argsOf(kernel);
         // kernel mode needs NET_ADMIN: root directly, else passwordless sudo
         const useSudo = kernel && process.getuid?.() !== 0;
         const cmd = useSudo ? 'sudo' : daemon;
@@ -390,20 +439,29 @@ module.exports = {
         // tailscaled's env is BUILT (lane spawn-env-debts): its state + socket ride argv (--statedir / --socket); it dials
         // the tailnet's control plane, so the egress door (the operator's proxy + trust roots) — never the hub's tokens
         const child = spawn(cmd, argv, { env: serviceEnv(process.env, { egress: true }), detached: true, stdio: ['ignore', logFd, logFd] });
-        spawnedAt = asks; unmet = null;   // every setting changed up to now is in it: the mode was read on the lines above
-        child.on('error', (e) => console.warn(`[plugins] tailscale: tailscaled could not be started: ${(e && e.code) || e}`));   // ckpt61 cure 2: the hub survives a start that fails (the road's own failure words owed: the next unit)
+        heldSetting = undefined;   // of a program that is over
+        if (!form) { spawnedAt = asks; unmet = null; }   // every setting changed up to now is in it: the mode was read on the lines above
+        const ended = firstSeconds(child.pid || null, from, back);
+        child.on('error', (e) => { console.warn(`[plugins] tailscale: tailscaled could not be started: ${(e && e.code) || e}`); if (!child.pid) ended(true, String((e && e.code) || '')); });   // no program at all: the form before comes back
+        child.once('exit', (code, signal) => ended(signal ? !/^SIG(TERM|INT|HUP)$/.test(signal) : code !== 0));
         try { fs.closeSync(logFd); } catch { }   // ALSO CURED (ckpt61 cure 3): the child holds its own copy — the hub's leaked one handle a start
         child.unref();
         const born = child.pid ? PI.startTokenOf(child.pid) : null;   // its birth, read while the hub holds its handle: Stop goes by it, never by the number alone
         if (child.pid) writePid(child.pid);
         const rec = h.rec();
-        if (born) rec.run = { pid: child.pid, start: born.token || null, bootId: PI.bootToken(), sudo: useSudo, at: Date.now() }; else delete rec.run;
+        if (born) rec.run = { pid: child.pid, start: born.token || null, bootId: PI.bootToken(), sudo: useSudo, ...(mode.only ? { only: true } : {}), at: Date.now() }; else delete rec.run;   // `only`: sudo's rule allows this start and no more
         rec.desiredUp = true;
         rec.mode = kernel ? 'kernel' : 'userspace';
         h.save();
         applyDns('start'); // the persisted prefs may say accept-dns (an older plugin, a manual `up`) — the verdict wins
         setTimeout(() => h.notify(), 1500);
         return { starting: true, mode: rec.mode };
+      },
+      /** every start: where the system refused it before anything was spawned (its folder or its log cannot be written), the row says so with the
+       *  system's own word, whoever asked. A lack has said itself (`lacking`) */
+      async start(what) {
+        const was = newest;
+        try { return await act.go(what); } catch (e) { if (newest === was && e.code && !LACKS[e.code]) unmet = { code: 'tunnel_not_started', why: String(e.code) }; throw e; }
       },
       /** «stopped» only when it ended: a refusal (NOT_ENDED) leaves the file, the record and the wish to have it on as they are. `anew`: a changed
        *  setting ends it to start it again — the wish stays unless a person's last press is an Off */
@@ -413,7 +471,7 @@ module.exports = {
         if (id) await endOurs(id, take(id));
         else if (tsOurDaemonPid()) throw refuseEnd('tunnel_birth_unknown', pid);   // ours, and its start could not be read now: no signal goes by a number alone
         else if (await stillAnswers()) throw refuseEnd('tunnel_hidden', null);
-        notEnded = unmet = null;
+        notEnded = unmet = null; heldSetting = undefined;
         try { fs.unlinkSync(tsPidFile()); } catch { }
         const rec = h.rec();
         delete rec.run;
@@ -426,7 +484,8 @@ module.exports = {
        *  runs, except where the setting before it could not be met and it is still wished on: this one is then tried. A person's last press has the
        *  last word (r16446): after an Off it stays off, one that was refused before the change included. What the start would lack is looked for
        *  BEFORE the running one is ended: it runs on as it was, and the row says why. One that runs with the full tunnel where sudo now refuses
-       *  is ended through that same sudo: its Stop says what stands in the way */
+       *  is ended through that same sudo: its Stop says what stands in the way. The form of the one it ends goes with the start: where that start
+       *  ends in its first seconds, or is not made at all, it is started again (`back`) */
       async again(n) {
         const waiting = () => { const rec = h.peek(); return !!(unmet && !off && rec.desiredUp && rec.enabled !== false); };
         const runsFull = () => { const pid = tsOurDaemonPid(); return pid ? !pidArgv(pid).includes('--tun=userspace-networking') : h.peek().mode === 'kernel'; };   // by its own words; hidden from this hub: by our last start
@@ -436,11 +495,27 @@ module.exports = {
         if (!off) {
           const daemon = await tsBinNow('tailscaled'); if (!daemon) throw lacking('tunnel_no_program');
           const mode = await modeFor(daemon), full = ran && mode.there && runsFull();
-          if (mode.lacks && !full && mode.pref === wanted()) throw lacking('tunnel_no_device');   // one changed meanwhile stands behind this one
+          if (mode.lacks && !full && mode.pref === wanted()) throw lacking(mode.lacks);   // one changed meanwhile stands behind this one
         }
         unmet = null;   // this one can be met, or nothing is to start
-        await act.stop({ anew: true });
-        if (off) off = 0; else await act.start({ beside: ran });   // that Off is done: its program is over, ended here or by itself
+        const young = newest && newest.form && newest.pid === (tsOurDaemonPid() || newest.pid) && Date.now() < newest.until;
+        const form = young ? { ...newest.form, beside: ran } : ran ? { kernel: runsFull(), only: !!(h.peek().run || {}).only, beside: true } : null;   // one still in its own first seconds has not shown that it stays: the form before it goes on
+        try { await act.stop({ anew: true }); } catch (e) { heldSetting = e.pid; throw e; }
+        const was = newest;
+        try { if (off) off = 0; else await act.start({ beside: ran, back: form }); } catch (e) {   // that Off is done: its program is over, ended here or by itself
+          // nothing was started for the setting, and the one that ran is over (sudo gives its answer only now, the device went away, the folder
+          // cannot be written): the row says why, and the form before comes back as after a start that ended at once
+          if (newest === was && form && unmet) await act.back(was, unmet, form).catch(notBack);
+          throw e;
+        }
+      },
+      /** the start of a changed setting ended in its first seconds, or was not made: the form that ran before is started again, unless anything was
+       *  asked for or started since that says otherwise. The changed setting stays written, and the row says so */
+      async back(failed, lack, form) {
+        const wished = () => { const rec = h.peek(); return newest === failed && !off && !!rec.desiredUp && rec.enabled !== false; };
+        if (!wished()) return;
+        lack.back = true; let r = {};   // written before the start: a reading made just after the spawn finds it said (`lackNow` shows it with one that runs alone)
+        try { r = await act.start({ beside: form.beside, wished, form }); } finally { lack.back = !!r.starting; h.notify(); }
       },
       /** the hub's own start: its wish is read again in its turn, and just before the spawn — an Off asked while the hub was still looking has
        *  the last word (r16446) */
@@ -460,8 +535,9 @@ module.exports = {
         // if running, restart into the new mode (login persists in the statedir): the stop (it waits for the program's end), then the start.
         // One that did not end, that this machine hides, or that the new setting could not start again runs on as it was, said on its row; one a
         // person turned off stays off
-        order('again', act.again).catch((e) => { console.warn(`[plugins] tailscale: the changed networking settings are not in force yet: ${(e && e.code) || 'no code'}`); h.notify(); });
+        const run = order('again', act.again).catch((e) => { console.warn(`[plugins] tailscale: the changed networking settings are not in force yet: ${(e && e.code) || 'no code'}`); h.notify(); });
         h.notify();
+        return run;   // over once this change has had its turn
       },
 
       config(patch) {
@@ -473,8 +549,10 @@ module.exports = {
       // B-574d: ONE install a folder at a time; the archive's road to bin/ = program-land.js (both programs, or neither)
       async install() { return inst.install(); },
 
-      /** a Start the machine lacks something for is a wish all the same (r16446): the row says what, and the next setting that can be met starts it */
-      start() { return order('start', () => act.start().catch((e) => { if (e && LACKS[e.code]) { h.rec().desiredUp = true; h.save(); h.notify(); } throw e; })); },
+      /** a Start the machine lacks something for, or refuses, is a wish all the same (r16446): the row says what, and the next setting that can be met starts it.
+       *  Pressed while a refused Off stands, it takes that Off back (the row's «Keep it on», r16499): what the Off was refused with is over. What a
+       *  changed setting's Stop was refused with is not, whichever of the two came first: that setting is still not in force */
+      start() { const taken = !!off; return order('start', () => act.start().then((r) => { if (taken && r.running && notEnded) { if (notEnded.pid !== heldSetting) notEnded = null; h.notify(); } return r; }).catch((e) => { if (e && e.code && unmet) { h.rec().desiredUp = true; h.save(); h.notify(); } throw e; })); },
 
       // boot: enabled + desiredUp ⇒ start (the manager's default rule); a daemon of OURS that outlived the server (a
       // VibeSpace upgrade restarts only the server) gets the DNS verdict — an old install self-heals here
@@ -491,7 +569,7 @@ module.exports = {
           const r = await order('boot', act.boot);
           if (r.off) return;
           console.log(`[plugins] boot replay: ${r.starting ? 'starting tailscale' : r.unread ? "tailscale already runs: this folder's own socket answers" : 'tailscale already runs'}`);
-        } catch (e) { console.warn('[plugins] boot replay tailscale failed:', e.message); if (e && LACKS[e.code]) h.notify(); }
+        } catch (e) { console.warn('[plugins] boot replay tailscale failed:', e.message); if (unmet) h.notify(); }
       },
 
       /** a tailnet name (full MagicDNS, or the bare host label) → { name, ip, ips } | null — OUR daemon's peers only */
@@ -532,8 +610,8 @@ module.exports = {
        *  `tailscale status --json` on every snapshot): sync, NO child — the last statusAsync() answer with this record's own rows
        *  read fresh; before the first one, what the files say, `checking: true` */
       status() {
-        const rec = h.peek();
-        const rows = { desiredUp: !!rec.desiredUp, modePref: h.setting('mode') || 'auto', upFlags: h.setting('upFlags') || '', socksPort: SOCKS_PORT, ...(notEnded && (notEnded.pid ? notEnded.pid === tsOurDaemonPid() : !!(kept && kept.unread)) ? { notEnded } : {}), ...(unmet ? { notInForce: unmet } : {}), ...(inst.refusal() ? { installRefused: inst.refusal() } : {}) };   // 主开发 r15540: why the last install was refused — a code, the page words it
+        const rec = h.peek(), only = rec.run && rec.run.only ? rec.run.pid : null;
+        const rows = { desiredUp: !!rec.desiredUp, modePref: h.setting('mode') || 'auto', upFlags: h.setting('upFlags') || '', socksPort: SOCKS_PORT, ...(notEnded && (notEnded.pid ? notEnded.pid === tsOurDaemonPid() : !!(kept && kept.unread)) ? { notEnded: { ...notEnded, ...(off ? { off: true } : {}) } } : {}), ...lackNow(), ...(only && only === tsOurDaemonPid() ? { startOnly: { pid: only } } : {}), ...(inst.refusal() ? { installRefused: inst.refusal() } : {}) };   // 主开发 r15540: why the last install was refused — a code, the page words it
         if (kept) return { ...kept, ...rows };
         const pid = tsOurDaemonPid();
         return { installed: !!tsBin('tailscaled'), tunAvailable: fs.existsSync('/dev/net/tun'), ...rows, running: !!pid, mode: pid ? (rec.mode || 'userspace') : (rec.mode || null), checking: true };
@@ -543,7 +621,7 @@ module.exports = {
        *  holds is killed) and WRITES NOTHING — a later ask is the only one that answers. */
       async statusAsync({ signal } = {}) {
         const live = () => { if (signal && signal.aborted) throw (signal.reason || new Error('aborted')); };
-        const rec = h.peek();
+        const rec = h.peek(), word = unmet;
         const installed = !!(await tsBinNow('tailscaled', signal)); live();
         const sysPid = await systemTailscaled(signal); live();
         const sudoOk = await sudoAvailable(signal); live();
@@ -588,6 +666,9 @@ module.exports = {
           }
         }
         live(); // an ask abandoned at its bound writes nothing
+        // what this reading met: one that runs, or none, where the form before had come back and no order is on its way. Over for good is the word that
+        // stood when the reading began, never one that came meanwhile
+        if (word && word === unmet && !LACKS[word.code] && (tsOurDaemonPid() || out.unread ? !word.back : word.back && !last)) unmet = null;
         kept = out;
         return out;
       },

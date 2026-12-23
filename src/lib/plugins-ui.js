@@ -14,6 +14,8 @@ import { pluginCategoryOf } from './settings-schema.js';
 import { decisionLineOf, paintDecisionLine, liveDecisionLine } from './decision-readout.js'; // lane decision-spend-readout: the judge's money as the row's second line
 import { pluginGitCredOf } from '../plugin-cred-state.js'; // hotfix 2.369.368: the ONE reader of /api/integrations/plugin-git's answer shape ({ integration: view })
 import { fleetPluginWords } from './browser-build-model.js'; // lane fleet-plugin-catalog: the cluster's plugin — its row fact + the panel's fleet line
+/** a start of Tailscale that ended at once, or could not be made (r16499): what stands now and the way on, then what its log or this machine said last */
+const afterStart = (x) => ' ' + (x.back ? t('It was started again as it ran before. Its settings are tried again at its next start: to keep it as it runs now, choose there the networking that ran before.') : t('To try once more, turn it off and then on; another networking in its settings may stay up.')) + (x.said ? ' ' + t('The last line of its log: {said}', { said: x.said }) : '') + (x.why ? ' ' + t('This machine answered: {why}', { why: x.why }) : '');
 /** B-1217 (lane bl-machines-b; its round, 主开发 r2175): a relay refusal's words by its CODE on every door — the plugin card, a
  *  forward's publish, the instance's address — in the page's language (never the hub's English); a held list by its code (2.369.417's
  *  held words); another answer's own words otherwise */
@@ -29,7 +31,10 @@ export function relayRefusalWords(x) {
     : c === 'tunnel_still_running' ? t('Tailscale was asked to end and still runs (pid {pid}); nothing harder was tried. Turn it off again in a minute; if it stays, end it on this machine: «ps -p {pid} -o args» shows what it is.', { pid: x.pid })
     : c === 'tunnel_birth_unknown' ? t('Tailscale still runs (pid {pid}): this machine did not show when it started just then, so nothing was signalled. Turn it off again; if this stays, «ps -p {pid} -o args» on this machine shows what it is.', { pid: x.pid })
     : c === 'tunnel_end_unanswered' ? t('Tailscale still runs (pid {pid}): this machine gave no answer in time when VibeSpace asked, with administrator rights, to end it. Turn it off again; if this stays, «sudo kill {pid}» on this machine ends it.', { pid: x.pid })   // r16446: nobody refused
-    : c === 'tunnel_no_device' ? t('This machine gave Tailscale no tunnel device (/dev/net/tun, and the right to use it), so the Kernel networking is not in force. Choose Auto or Userspace in its settings.')
+    : c === 'tunnel_no_device' ? t('This machine gave Tailscale no tunnel device (/dev/net/tun), so the Kernel networking is not in force. Choose Auto or Userspace in its settings.')
+    : c === 'tunnel_no_rights' ? t('The Kernel networking is started with administrator rights, and this machine gave VibeSpace none without a typed password, so it is not in force. Choose Auto or Userspace in its settings.')   // r16499: the device is there; sudo is the cause
+    : c === 'tunnel_start_ended' ? t('Tailscale was started and ended again within seconds.') + afterStart(x)
+    : c === 'tunnel_not_started' ? t('Tailscale could not be started.') + afterStart(x)
     : c === 'tunnel_no_program' ? t('The Tailscale program was not found on this machine when it was to be started, so nothing new was started. If its row shows an Install button, press that first; then turn Tailscale off and on again.')
     : c === 'tunnel_hidden' ? t('Tailscale may still run for this VibeSpace: this machine does not show which process holds its socket, so nothing was ended. On this machine, «sudo ps axww -o pid,args | grep "[p]lugins/tailscale/tailscaled.sock"» lists it: the line of tailscaled that names the socket in this VibeSpace\'s own folder is the one, and «sudo kill» with its number ends it. If that command ran without an error and the list shows none, nothing runs: delete that leftover tailscaled.sock.')
     : c === 'relay_revoked' ? t('This instance’s relay token was revoked — mint a new one in Plugins › Public URLs and send its registration line to the relay admin')
@@ -361,7 +366,16 @@ export function installPluginsUI(App) {
           if (isTunnel && p.notEnded) {   // B-55ac: a Stop that did not end it (a press, or a settings change that restarts it) — said on the row while that program runs
             tone = 'warn';
             const on = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: relayRefusalWords(p.notEnded) }); on.dataset.notEnded = p.notEnded.code;
+            if (p.notEnded.off) {   // r16499: a person's Off was refused and still stands; one press takes it back (the switch reads on, so its only press is another Off)
+              const keep = document.createElement('button'); keep.className = 'mounts-btn'; keep.textContent = t('Keep it on');
+              keep.onclick = (ev) => { ev.stopPropagation(); act(async () => { await api('enabled', { body: JSON.stringify({ enabled: true }) }); await api('start'); }); };
+              on.append(' ', t('As long as this Off stands, a changed networking setting tries to end Tailscale once more, and then leaves it off.'), ' ', keep);
+            }
             if (fact) { const both = document.createElement('div'); both.append(fact, on); fact = both; } else fact = on;
+          }
+          if (isTunnel && p.startOnly && !p.notEnded) {   // r16499: said from its start on, not only once a Stop fails
+            const so = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: t('This Tailscale runs with administrator rights, and this machine lets VibeSpace start it and do nothing more to it: VibeSpace cannot end it, and may not be able to log it in. «sudo kill {pid}» on this machine ends it.', { pid: p.startOnly.pid }) }); so.dataset.startOnly = String(p.startOnly.pid);
+            if (fact) { const both = document.createElement('div'); both.append(fact, so); fact = both; } else fact = so;
           }
           if (isTunnel && p.notInForce) {   // B-55ac (r16446): a start or a changed setting this machine lacks something for — true of one that runs on as it was, and of one that is off
             if (!tone) tone = 'warn';
@@ -389,7 +403,7 @@ export function installPluginsUI(App) {
               if (!ok) { cb.checked = true; return; }
               return act(async () => { await api('enabled', { body: JSON.stringify({ enabled: false }) }); if (running || isTunnel) await api('stop'); });   // Tailscale's Stop also where the row does not say «running» yet: a start on its way is ended behind it (r16446)
             }
-            return act(async () => { await api('enabled', { body: JSON.stringify({ enabled: true }) }); if (!running) await api('start'); });
+            return act(async () => { await api('enabled', { body: JSON.stringify({ enabled: true }) }); if (!running || isTunnel) await api('start'); });   // Tailscale's Start also where the row says «running»: it takes a refused Off back (r16499)
           };
           if (!p.checking && !p.installed && p.mode !== 'system' && !(isRelay && p.configured === false)) {
             install = document.createElement('button'); install.className = 'mounts-btn plugin-install'; install.textContent = t('Install');

@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// B-55ac (主开发 r16446, lane bl-tests-a): WHO WISHED TAILSCALE ON. An Off that was refused was forgotten: a networking setting changed
+// B-55ac (主开发 r16446 / r16499, lane bl-tests-a): WHO WISHED TAILSCALE ON. An Off that was refused was forgotten: a networking setting changed
 // after it ended the program and started it again. The hub's own start at its boot read the wish before two looks and never after: an Off
 // asked meanwhile was undone. And a Start pressed behind a changed setting, beside a foreign Tailscale, was refused after ours had been
 // ended.
-//   ① a person's Off has the last word: refused, then a setting is changed; asked while the hub's own start still looks for its program
+//   ① a person's Off has the last word: refused, then a setting is changed (the row says that it stands, until a Start takes it back); asked
+//      while the hub's own start still looks for its program
 //   ② a Start pressed while a changed setting ends ours beside a foreign one: ours comes back in the new setting, and the Start says so
 // Every «while» below is held open by a flag the leg itself takes away, never by a time.
 // What a Stop ends and what it says: test-tailscale-stop; two orders at once: test-tailscale-orders; a setting this machine cannot meet:
@@ -18,7 +19,7 @@ const ok = (name, cond, detail) => {
   if (typeof cond !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof cond}, not a boolean`);
   if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}${detail !== undefined ? ' — ' + JSON.stringify(detail) : ''}`); }
 };
-const { REPO, REAL, tmp, LOG, LONG, SHORT, linesOf, runs, flag, box, onPath, copy, manager, waits, change, recOf, said, journal, notInForce, leg, started, tally, born, stranger } = tailscaleBox({ name: 'tailscale-wish', ok });
+const { REPO, REAL, tmp, LOG, LONG, SHORT, linesOf, runs, flag, box, onPath, copy, manager, waits, change, settled, recOf, said, journal, notInForce, leg, started, tally, born, stranger } = tailscaleBox({ name: 'tailscale-wish', ok });
 
 const terms = () => linesOf('terms.log').length;
 
@@ -26,12 +27,19 @@ const terms = () => linesOf('terms.log').length;
  *  pressed between the two; `again` = this one starts it anew */
 const refusedOffLeg = (def, { on = false, again = on } = {}) => leg('①', async () => {
   flag('holds', true); box(0); const pm = manager(def, { endMs: SHORT }), s = await started(pm);
-  const off = await said(() => pm.stop('tailscale')), kept = recOf(pm).desiredUp; await until(() => terms() > 0);
-  if (on) await said(() => pm.start('tailscale'));   // … and the person changes their mind: on again, answered while it still runs
+  const row = () => (pm.status('tailscale') || {}).notEnded || null, off = await said(() => pm.stop('tailscale')), kept = recOf(pm).desiredUp, rowOff = row(); await until(() => terms() > 0);
+  if (on) await said(() => pm.start('tailscale'));   // … and the person changes their mind (the row's «Keep it on»): answered while it still runs
+  const rowOn = row();
   waits(pm, LONG); change(pm, 'kernel'); await until(() => terms() > 1); flag('holds', false);
   if (again) await born(2); else await until(() => !recOf(pm).run);   // the record is forgotten and the wish written in one step
   const wanted = recOf(pm).desiredUp, then = tally().run.length, after = await said(() => pm.stop('tailscale'));   // it stands behind the setting's order: answered, that one is done
-  return { off, kept, terms: terms(), over: !runs(s.daemon), wanted, then, after, starts: tally().starts, last: tally().last, told: notInForce().length };
+  return { off, kept, rowOff, rowOn, terms: terms(), over: !runs(s.daemon), wanted, then, after, starts: tally().starts, last: tally().last, told: notInForce().length };
+});
+/** an Off met its bound, and so did the Stop of a setting changed after it (`first` = before it); the program runs on, and «Keep it on» is pressed */
+const keptOverSettingLeg = (def, first = false) => leg('①', async () => {
+  flag('holds', true); box(0); const pm = manager(def, { endMs: SHORT }), s = await started(pm), row = () => (pm.status('tailscale') || {}).notEnded || null;
+  if (first) { change(pm, 'kernel'); await settled(pm); } const off = await said(() => pm.stop('tailscale')); if (!first) { change(pm, 'kernel'); await settled(pm); } const before = row(), press = await said(() => pm.start('tailscale'));
+  return { off, before, press, after: row(), pid: s.daemon.pid, wanted: recOf(pm).desiredUp, told: notInForce().length, ...tally() };
 });
 /** the hub's own start still looks for its program when the person turns the card off: the switch alone, or the switch and the Stop behind it.
  *  Its own verb is run here and below: it is awaited, and no reading of the card asks for the program and the device beside it */
@@ -79,6 +87,14 @@ console.log('① a person\'s Off has the last word');
   ok('Off met its bound: refused, the program and the wish left as they were (the leg\'s own footing)', !r.off.out && r.off.code === 'tunnel_still_running' && r.kept === true, r);
   ok('… then a changed setting: the program is ended and NOTHING is started, off is what is kept', r.terms === 2 && r.over === true && r.starts === 1 && r.wanted === false && !!r.after.out && r.after.out.stopped === true && r.told === 0, r);
   const on = await refusedOffLeg(REAL, { on: true });
+  ok('… the row says that this Off still stands, until a Start takes it back: then it says nothing of it', !!r.rowOff && r.rowOff.code === 'tunnel_still_running' && r.rowOff.off === true && !!r.rowOn && r.rowOn.off === true && !!on.rowOff && on.rowOff.off === true && on.rowOn === null, { r, on });
+  const cs = await refusedOffLeg(copy('off-unsaid', ['...(off ? { off: true } : {})', ''], ['if (taken && r.running && notEnded)', 'if (false)']), { on: true });
+  ok('RED CONTROL: a copy that says neither leaves the refusal standing, and not whose it is', !!cs.rowOff && cs.rowOff.off === undefined && !!cs.rowOn, cs);
+  for (const first of [false, true]) {
+    const ks = await keptOverSettingLeg(REAL, first), ck = await keptOverSettingLeg(copy(`any-cleared-${first}`, ['if (notEnded.pid !== heldSetting) notEnded = null;', 'notEnded = null;']), first);
+    ok(`… a setting changed ${first ? 'before' : 'after'} that Off met the same refusal: that Start takes the Off back, and the row still says that Tailscale was not ended for the setting`, !!ks.before && ks.before.off === true && !!ks.press.out && ks.press.out.running === true && !!ks.after && ks.after.code === 'tunnel_still_running' && ks.after.pid === ks.pid && ks.after.off === undefined && ks.starts === 1 && ks.run.length === 1 && ks.wanted === true && ks.told === 1, ks);
+    ok('RED CONTROL: a copy that clears it with any Start says nothing of a setting that is not in force', !!ck.before && ck.after === null && ck.starts === 1, ck);
+  }
   ok('… and where the person pressed Start after that Off, the setting starts it anew: the last press, not the Off', on.starts === 2 && on.then === 1 && on.over === true && on.wanted === true && !on.last.includes('--tun=userspace-networking'), on);
   const c = await refusedOffLeg(copy('off-forgotten', ['if (off) off = 0; else await act.start(', 'await act.start(']), { again: true });
   const d = await offDoneLeg(REAL), cd = await offDoneLeg(copy('off-kept', ['if (off) off = 0; else await', 'if (!off) await']), true);
@@ -109,6 +125,10 @@ console.log('① a person\'s Off has the last word');
   const t = await table(OFF), ct = await table(OFF.replace('running || isTunnel', 'running'));
   ok('Off on Tailscale\'s card asks for the Stop also where the row does not say «running» yet: a start on its way is ended behind it; another card as before', JSON.stringify(t) === '["enabled,stop","enabled,stop","enabled,stop","enabled"]', t);
   ok('RED CONTROL: a page that asks only where the row says «running» leaves that start to run', ct[1] === 'enabled', ct);
+  const onFrom = "await api('enabled', { body: JSON.stringify({ enabled: true }) }); if (!running", j = UI.indexOf(onFrom), jEnd = UI.indexOf("await api('start');", j), ON = UI.slice(j, jEnd + "await api('start');".length);
+  const o = UI.split(onFrom).length === 2 && jEnd > j && jEnd - j < 160 ? await table(ON) : [], co = await table(ON.replace('!running || isTunnel', '!running'));
+  ok('On on Tailscale\'s card asks for the Start also where the row says «running»: a refused Off is taken back by it; another card as before (r16499)', JSON.stringify(o) === '["enabled,start","enabled,start","enabled","enabled,start"]', o);
+  ok('RED CONTROL: a page that asks only where nothing runs leaves that Off standing', co[0] === 'enabled', co);
 }
 
 console.log('② a Start behind a changed setting, beside a foreign one');
