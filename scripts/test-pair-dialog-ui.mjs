@@ -44,12 +44,24 @@ import { bootWorld, CHROME, sleep, rectCensusJs, labelRowCensusJs, LABEL_FIX_REV
 import { mutantCopies } from './mutant-copy.mjs';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { PI } from './lib/ends-by-identity.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 const DF = createRequire(import.meta.url)(path.join(REPO, 'src/dial-facts.js'));
 
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 const T0 = Date.now();
 let pass = 0, fail = 0;
 const ok = (c, n, d) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (d !== undefined ? '\n    ' + (typeof d === 'string' ? d : JSON.stringify(d)) : '')); } };
+// B-a2fc (主开发 r16009): an agent this suite stops goes by ITS OWN birth record (<root>/state/agentd.birth: its number, its start, its
+// boot), never by the number in its lock file; an end that was not sent is a red, and at the suite's end each is read again
+const { endKnown, endRest } = heldEnds((name, answer) => ok(false, name, answer));
+const stopped = [];
+const stopAgent = (root) => {
+  let b = null; try { b = JSON.parse(fs.readFileSync(path.join(root, 'state', 'agentd.birth'), 'utf8')); } catch { }
+  const id = b && PI.identityFromToken(Number(b.pid), String(b.start || ''), String(b.boot || '')), what = `the agent under ${path.basename(root)}`;
+  if (id) stopped.push([id, what]);
+  return endKnown(id, what, 'SIGTERM');
+};
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -312,13 +324,13 @@ try {
     const onDevice = JSON.parse(fs.readFileSync(`${root2}/state/dial.json`, 'utf8'));
     ok(onDevice.token === cur.j.dialToken, 'the holder\'s dial.json still carries the OLD token (nothing was pushed)');
     // its next dial is refused by name
-    try { process.kill(W.lockPid(root2), 'SIGTERM'); } catch { }
+    stopAgent(root2);
     await sleep(500);
     W.startDaemon(root2, cur.j.dialUrl, cur.j.dialToken);
     let refused = null; for (let i = 0; i < 80 && !refused; i++) { const h = await W.hostRow('uimac'); if (h?.dial?.lastRefusal?.code === 'token-mismatch' && h.dial.lastRefusal.at > cur.j.generation && h.dial.generation === 4) refused = h; else await sleep(250); }
     ok(!!refused && !refused.online, 'the holder\'s next dial is REFUSED (token mismatch) — the rotation locked it out', refused && refused.dial);
     // and WITH the choice: the route pushes the new dial.json to the connected device (the trusted-device case)
-    try { process.kill(W.lockPid(root2), 'SIGTERM'); } catch { }
+    stopAgent(root2);
     await sleep(500);
     const cur2 = await W.api('POST', '/api/device/dial-pair', { deviceId: 'uimac', base: W.BASE });
     fs.writeFileSync(`${root2}/state/dial.json`, JSON.stringify({ url: cur2.j.dialUrl, token: cur2.j.dialToken }), { mode: 0o600 });
@@ -338,7 +350,7 @@ try {
       await E.evalJs(`app.sidebar._showDevicePairDialog((app.sidebar._hostsData?.hosts || []).find((h) => h.id === 'host-dial-uimac')); true`);
       await E.waitFor(`!!document.querySelector('#device-pair-dialog .device-pair-keep input') && document.querySelectorAll('#device-pair-dialog .dap-row').length > 1`, 8000);
       const gen0 = (await W.hostRow('uimac'))?.dial?.generation;
-      try { process.kill(W.lockPid(root2), 'SIGTERM'); } catch { }
+      stopAgent(root2);
       let off = false; for (let i = 0; i < 80 && !off; i++) { off = !(await W.hostRow('uimac'))?.online; if (!off) await sleep(250); }
       await E.evalJs(`(() => { const b = document.querySelector('#device-pair-dialog .device-pair-keep input'); b.checked = true; return true; })()`);
       await E.realClick(`#device-pair-dialog .device-pair-go`);
@@ -390,7 +402,7 @@ try {
     let urlR = ''; for (let i = 0; i < 40; i++) { try { urlR = JSON.parse(fs.readFileSync(`${rp.root}/state/dial.json`, 'utf8')).url; } catch { } if (urlR && urlR !== rp.dialUrl) break; await sleep(250); }
     ok(urlR === DF.dialUrlOf(relayBase, 'relaymac'), `F1: the device's dial.json keeps the relay (${urlR}) — never ws://127.0.0.1`, urlR);
     await E.evalJs(`document.querySelector('#device-pair-dialog .dialog-close')?.click(); true`);
-    try { process.kill(W.lockPid(rp.root), 'SIGTERM'); } catch { }
+    stopAgent(rp.root);
     // verify-r5 C1: a device that DIALS an address VibeSpace did not offer — paired on this server's LAN row, its daemon
     // started on the relay's URL instead (a hand-edited dial.json; equally a leaked command's holder stating an address
     // of its own choosing): the sheet words it as the DEVICE's CLAIM. verify-r6 L1: and never checks it — the command's
@@ -408,7 +420,7 @@ try {
       const pickC = await E.evalJs(`(() => { const rows = [...document.querySelectorAll('#device-pair-dialog .dap-row')]; const r = rows.find((x) => x.querySelector('input').checked); const tag = r && r.querySelector('.dap-own'); const cr = rows.find((x) => x.querySelector('input').dataset.base === ${JSON.stringify(relayBase)}); const ct = cr && cr.querySelector('.dap-claim'); return r ? { kind: r.dataset.kind, base: r.querySelector('input').dataset.base || null, own: tag ? tag.textContent : null, claimRow: cr ? { kind: cr.dataset.kind, checked: cr.querySelector('input').checked, words: ct ? ct.textContent : null } : null } : null; })()`);
       ok(gateOf(pickC) && pickC.base === lanBase && pickC.own === 'the address of this device\'s current command' && gateOf(pickC.claimRow) && pickC.claimRow.checked === false && pickC.claimRow.words === 'the address this device says it connects through — VibeSpace did not offer it, so it is not checked: choose it only if it is yours', 'C1 / verify-r6 L1: the sheet keeps the command\'s base CHECKED and shows the address the device STATES as its CLAIM, on its own row, UNCHECKED — "choose it only if it is yours" (r5: the claim checked, so one Generate minted it; pre-r5: "the address this device connects through", as a fact)', pickC);
       await E.evalJs(`document.querySelector('#device-pair-dialog .dialog-close')?.click(); true`);
-      try { process.kill(W.lockPid(cp.root), 'SIGTERM'); } catch { }
+      stopAgent(cp.root);
     }
     relay.close();
   }
@@ -479,7 +491,7 @@ try {
     ok(JSON.parse(mints(E).at(-1).body).expect === 'existing' && gateOf(/^A new command for "racemac" — the device that was connected has been disconnected/.test(e2.head)) && r2.dial.generation === 2, 'A1: the knowing Replace sends expect=existing and re-pairs (generation 2; the connected device is cut and the head says so)', { head: e2.head, gen: r2.dial.generation });
     ok(verdictOf(await P.waitFor(`/^这条命令已经失效 — .* 又为 "racemac" 生成了一条更新的/.test(document.querySelector('#device-pair-dialog .device-pair-replaced')?.textContent || '') && !!document.querySelector('#device-pair-dialog .device-pair-replaced').offsetParent`, 6000)), 'A1: window 1\'s command sheet now says 这条命令已经失效 — a newer one was generated (pre-fix: it kept showing "Paired as" with a dead command)', await view(P));
     for (const Q of [P, E]) await Q.evalJs(`document.querySelector('#device-pair-dialog .dialog-close')?.click(); true`);
-    try { process.kill(W.lockPid(rootR), 'SIGTERM'); } catch { }
+    stopAgent(rootR);
     // the route alone (an older client, the API): expect=new on a paired name ⇒ 409, nothing minted
     const api409 = await W.api('POST', '/api/device/dial-pair', { deviceId: 'racemac', base: W.BASE, expect: 'new' });
     ok(api409.status === 409 && api409.j.code === 'already_paired' && (await W.hostRow('racemac')).dial.generation === 2, 'A1: POST dial-pair {expect:new} on a paired name ⇒ 409 already_paired, nothing minted', api409);
@@ -570,7 +582,7 @@ try {
     const g2 = await generate(Q2);
     ok(g2.nav === 'Win32' && g2.chip === 'Windows' && want !== 'Windows', 'CONTROL (F7): the pre-fix sheet hands the device the Windows (PowerShell) form from a Windows browser — the F7 leg goes red', g2);
     await Q2.cdp('Page.close').catch(() => {});
-    try { process.kill(W.lockPid(po.root), 'SIGTERM'); } catch { }
+    stopAgent(po.root);
   }
   // ── verify-r4 F8: an OFFLINE device that worked (relaymac, its daemon stopped after the F1 leg — a laptop asleep):
   // Generate would leave it refused when it comes back until the new command runs on it. Pre-fix nothing said so
@@ -667,5 +679,6 @@ try {
 } catch (e) {
   fail++; console.error('  ✗ threw:', e.stack || e.message);
 }
+{ const rest = await endRest(stopped); ok(rest.ok, `B-a2fc: the ${rest.held} agents this suite stopped are over, each read by its number and its start`, rest); }
 console.log(fail ? `\n${fail} FAILED (${pass} passed) · ${((Date.now() - T0) / 1000).toFixed(1)} s` : `\nALL PASS (${pass}) · ${((Date.now() - T0) / 1000).toFixed(1)} s`);
 process.exit(fail ? 1 : 0);

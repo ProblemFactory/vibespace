@@ -872,7 +872,8 @@ const listed = (mod, pid, opts) => (mod && mod.judgeScratch ? mod.judgeScratch(o
     const R = mkRoot('daemons'), DR = path.join(R, 'd'), OTHER = path.join(mkRoot('daemons-other'), 'd');
     fs.mkdirSync(path.join(DR, 'state'), { recursive: true }); fs.mkdirSync(path.join(DR, '9.9.9'), { recursive: true });
     const BUNDLE = path.join(DR, '9.9.9', 'agentd.js'); fs.writeFileSync(BUNDLE, 'setInterval(() => { }, 1e6);\n');
-    const run = (argv, env) => { const c = spawn(process.execPath, argv, { cwd: QUIET_CWD, env: { ...QUIET_ENV, ...env }, stdio: 'ignore', detached: true }); c.unref(); plant(c.pid); return c.pid; };
+    const held = new Map();   // B-a2fc (主开发 r16009): the stand-ins of this leg by their handles — a number read from a file only LOOKS one up
+    const run = (argv, env) => { const c = spawn(process.execPath, argv, { cwd: QUIET_CWD, env: { ...QUIET_ENV, ...env }, stdio: 'ignore', detached: true }); c.unref(); plant(c.pid); held.set(c.pid, c); return c.pid; };
     const TITLE = "process.title = 'vibespace-device'; setInterval(() => { }, 1e6);";
     const A = run(['-e', TITLE], { VIBESPACE_AGENTD_ROOT: DR }), B = run([BUNDLE], { VIBESPACE_AGENTD_ROOT: DR });
     const C = run(['-e', 'setInterval(() => { }, 1e6);'], { VIBESPACE_AGENTD_ROOT: DR }), D = run(['-e', TITLE], { VIBESPACE_DEVICE_ROOT: OTHER });
@@ -882,7 +883,7 @@ const listed = (mod, pid, opts) => (mod && mod.judgeScratch ? mod.judgeScratch(o
     const alive = (pid) => { const st = procStat(pid); return !!st && st.state !== 'Z' && st.state !== 'X'; };
     // endRootedProcesses LISTS a daemon rooted by nothing but its root env (signal 0): its title hides argv, HOME and cwd are `/`
     ok(gateOf(endRootedProcesses(R, { signal: 0 }).includes(A)) && !endRootedProcesses(R, { signal: 0 }).includes(D), 'B-442c: endRootedProcesses names a title-rewritten daemon by its VIBESPACE_*_ROOT env (cwd and HOME `/`, argv hidden) — and not another root\'s');
-    try { process.kill(Number(fs.readFileSync(path.join(DR, 'state', 'agentd.pid'), 'utf8')), 'SIGKILL'); } catch { }   // the pre-fix killDaemons
+    endOwn(held.get(Number(fs.readFileSync(path.join(DR, 'state', 'agentd.pid'), 'utf8'))), 'the daemon the pid file names');   // the pre-fix killDaemons: that one process and no other
     sleepSync(150);
     ok(!alive(A) && verdictOf(alive(B)), `CONTROL (the pre-fix suite's kill, the pid file only): the daemon it names is gone and the re-exec child it never named survives (pid ${B}) — the incident's orphan`);
     const ended = endDaemonsOf(DR, { passes: 2, settleMs: 50 });

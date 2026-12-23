@@ -34,6 +34,8 @@ import { bootWorld, CHROME, sleep, rectCensusJs, REPO, labelRowCensusJs, LABEL_F
 import { mutantCopies } from './mutant-copy.mjs';
 import { parse as acornParse } from 'acorn';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { PI } from './lib/ends-by-identity.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 const T0 = Date.now();
 let pass = 0, fail = 0;
@@ -68,6 +70,16 @@ const sayRedPress = (leg) => {
   } catch (x) { console.log(`    [a red press on page P: ${leg}] — its words could not be printed: ${(x && x.message) || x}`); }
 };
 const ok = (c, n, d) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (d !== undefined ? '\n    ' + (typeof d === 'string' ? d : JSON.stringify(d)) : '')); if (!firstRedSaid && PAGE) firstRedSaid = sayFirstRed(n); else if (PAGE && /(^|: )a real click/i.test(n)) sayRedPress(n); } };
+// B-a2fc (主开发 r16009): an agent this suite stops goes by ITS OWN birth record (<root>/state/agentd.birth: its number, its start, its
+// boot), never by the number in its lock file; an end that was not sent is a red, and at the suite's end each is read again
+const { endKnown, endRest } = heldEnds((name, answer) => ok(false, name, answer));
+const stopped = [];
+const stopAgent = (root) => {
+  let b = null; try { b = JSON.parse(fs.readFileSync(path.join(root, 'state', 'agentd.birth'), 'utf8')); } catch { }
+  const id = b && PI.identityFromToken(Number(b.pid), String(b.start || ''), String(b.boot || '')), what = `the agent under ${path.basename(root)}`;
+  if (id) stopped.push([id, what]);
+  return endKnown(id, what, 'SIGTERM');
+};
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -682,11 +694,13 @@ try {
     await P.evalJs(`document.querySelector('#exit-runs-dialog .dialog-close')?.click(); true`);
   }
   ok(P.errors.length === 0 && P2.errors.length === 0, 'no page exception', [...P.errors, ...P2.errors].slice(0, 3));
-  try { process.kill(W.lockPid(pair.root), 'SIGTERM'); } catch { }
+  stopAgent(pair.root);
+  for (let i = 0; i < 60 && stopped.some(([id]) => PI.aliveIdentity(id)); i++) await sleep(50);   // its own soft end first
 } catch (e) {
   fail++; console.error('  ✗ threw:', e.stack || e.message);
   if (!firstRedSaid && PAGE) firstRedSaid = sayFirstRed('threw: ' + String(e && e.message).slice(0, 120));
 }
 if (firstRedSaid) await Promise.race([firstRedSaid, sleep(15000).then(() => console.log('    [the first red leg on page P] — the page did not answer in 15 s'))]);
+{ const rest = await endRest(stopped); ok(rest.ok, `B-a2fc: the agent this suite stopped is over, read by its number and its start (${rest.held})`, rest); }
 console.log(fail ? `\n${fail} FAILED (${pass} passed) · ${((Date.now() - T0) / 1000).toFixed(1)} s` : `\nALL PASS (${pass}) · ${((Date.now() - T0) / 1000).toFixed(1)} s`);
 process.exit(fail ? 1 : 0);

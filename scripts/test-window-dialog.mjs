@@ -23,7 +23,8 @@ import { scratch, CHROME_STORE, CHROME_QUIET, withoutVendorKeys } from './scratc
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { endChild, idOf, endId, holdGroup, endGroup, signalGroup } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its own processes ended SIGTERM first, by their handles
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): the answer of an end is read
+import { PI, endChild, idOf, endId, endIds, procIds, holdGroup, endGroup, signalGroup } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its own processes ended SIGTERM first, by their handles
 // B-1279 (主开发 r9624): a temp folder of the run's OWN for every start through the one scrub — under the start's own root,
 // private, removed with the suite (never the machine's shared temp folder)
 const ownTmp = (r) => { const d = path.join(String(r), 'run-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; };
@@ -73,7 +74,9 @@ const kids = new Set();
 const recs = new Map();
 const term = (c) => { const g = recs.get(c); if (g) signalGroup(g, 'SIGTERM'); else { try { c.kill('SIGTERM'); } catch { } } };
 // xpra's own Xvfb outlives a killed xpra: every process whose argv names this scratch dir is ours by evidence
-const sweep = () => { for (const d of fs.readdirSync('/proc')) { if (!/^\d+$/.test(d) || Number(d) === process.pid) continue; let c = ''; try { c = fs.readFileSync(`/proc/${d}/cmdline`, 'utf8'); } catch { continue; } if (c.includes(S + '/')) { try { process.kill(Number(d), 'SIGKILL'); } catch { } } } };
+// (B-a2fc, 主开发 r16009: its start read before the judgment and after it, and again at the signal)
+const sweep = () => endIds(procIds((pid) => fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(S + '/')));
+const { endKnown, endRest } = heldEnds((name, answer) => ok(false, name, answer));
 const cleanup = () => { for (const c of kids) { const g = recs.get(c); if (g) endGroup(g, 'SIGKILL'); else { try { c.kill('SIGKILL'); } catch { } } } sweep(); };
 process.on('exit', cleanup); for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { cleanup(); process.exit(1); });
 fs.mkdirSync(path.join(S, 'xpra'), { recursive: true });
@@ -394,6 +397,8 @@ if (process.env.VS_PORTAL_PNG_DIR && viewerDisplay) {
 }
 const census = () => { D.refreshSessions(); return D.sessionCensus([pc.pid], { fresh: true }); };
 const members = census();
+// B-a2fc (主开发 r16009): each member's start is read, THEN the session is listed once more: an identity is a member's only when the later listing names it
+const memberBorn = members.map((p) => idOf(p)).filter(Boolean), listedAgain = new Set(census()), memberIds = memberBorn.filter((id) => listedAgain.has(id.pid));
 const comm = (p) => { try { return fs.readFileSync(`/proc/${p}/comm`, 'utf8').trim(); } catch { return '?'; } };
 const portalPids = members.filter((p) => /^xdg-desktop-por/.test(comm(p)));
 ok(portalPids.length >= 2, `③ the bus ACTIVATED the portal + its gtk backend IN ITS OWN SESSION: ${members.map((p) => comm(p)).join(', ')}`);
@@ -430,11 +435,11 @@ if (CHROME) {
 }
 // the keeper's teardown shape: the bus leader's session, signalled — then nothing of the companion is left
 term(pc);
-for (const p of members) { try { process.kill(p, 'SIGTERM'); } catch { } }
+for (const id of memberIds) endKnown(id, `the companion's ${comm(id.pid)}`, 'SIGTERM');
 await sleep(1500);
-const alive = members.filter((p) => D.pidAlive(p) && comm(p) !== 'zombie');
+const alive = memberIds.filter((id) => PI.aliveIdentity(id)).map((id) => id.pid);
 const um = await D.unmountUnder(path.join(S, 'app1', 'portal'));
-ok(alive.length === 0, `③ the companion dies with its session (${members.length} pids, ${alive.length} alive; FUSE mounts unmounted: ${um.length})`, alive.map((p) => `${p}:${comm(p)}`));
+ok(alive.length === 0, `③ the companion dies with its session (${memberIds.length} pids, ${alive.length} alive; FUSE mounts unmounted: ${um.length})`, alive.map((p) => `${p}:${comm(p)}`));
 term(f1.c);
 // r7304 / r7311 (lane bl-windows — the dead display sockets): its own processes end SIGTERM first (xpra ends its own Xvfb, which then
 // removes its socket and lock), a bounded wait, the hard end only after — the exit hook's cleanup stays the last resort; then xpra's
@@ -442,5 +447,6 @@ term(f1.c);
 for (const c of kids) endChild(c, 'SIGTERM', { group: true });
 { const t = Date.now() + 5000; while (Date.now() < t && [...kids].some((c) => c.exitCode === null && c.signalCode === null)) await sleep(100); }
 for (const c of kids) endChild(c, 'SIGKILL', { group: true });
+{ const rest = await endRest([...kids].map((c) => [c, path.basename(String(c.spawnfile))])); ok(rest.ok, `B-a2fc: nothing this suite started runs on (${rest.held} of its own)`, rest); }
 { const r = await XL.removeEndedDisplayFiles({ display: x.display, serverPid: x.child.pid, serverStart: xStart }); if (r.removed && r.removed.length) console.log(`  · ${r.said}`); }
 done();

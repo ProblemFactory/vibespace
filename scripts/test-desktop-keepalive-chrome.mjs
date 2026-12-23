@@ -17,6 +17,8 @@ import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // 主开发 r9160 (1): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf } from './lib/check.mjs';
+import { PI } from './lib/ends-by-identity.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
@@ -51,9 +53,16 @@ const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: srvEnv, stdio
 // chrome WITH its own background throttling (the point of ①)
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1400,900', `--user-data-dir=${scratch('dkp-chrome')}`, 'about:blank'], { env: oneScrub(path.join(home, 'chrome-home')), stdio: 'ignore' });
 const VNC_DISPLAY = VNC_ENV.VIBESPACE_VNC_DISPLAY, VNC_PORT = VNC_ENV.VIBESPACE_VNC_PORT;
-const ourXvnc = () => fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).map(Number).filter((pid) => {
-  try { const a = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0'); return /^X(tiger)?vnc$/.test(path.basename(a[0])) && a.includes(VNC_DISPLAY) && a[a.indexOf('-rfbport') + 1] === VNC_PORT; } catch { return false; }
-});
+// B-a2fc (主开发 r16009), test-desktop-app-window's form: the X server THIS run caused, by the server's OWN record (src/vnc.js: data/vnc.json — its
+// number and its start) while it still is that process AND its argv is an Xvnc naming our per-run display and port; never a listing of /proc.
+// The record lands a moment after the start (the store writer): waited for, bounded
+const ourXvnc = () => until(() => {
+  const r = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'vnc.json'), 'utf8')), id = { pid: Number(r.pid), starttime: r.start };
+  if (PI.aliveIdentity(id) !== true) return null;
+  const a = fs.readFileSync(`/proc/${id.pid}/cmdline`, 'utf8').split('\0');
+  return /^X(tiger)?vnc$/.test(path.basename(a[0])) && a.includes(VNC_DISPLAY) && a[a.indexOf('-rfbport') + 1] === VNC_PORT ? id : null;
+}, 10000, 200);
+const { endKnown } = heldEnds((name, answer) => check(name, false, answer));
 // B-1279 / B-442c (主开发 r9074): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of what it started
 // holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs endRootedProcesses: the
 // run's lineage, the session keeper by its socket under the root, the device daemon by its birth record); a second end finds none
@@ -122,7 +131,7 @@ await A.evalJs(`window.__toasts = []; new MutationObserver((ms) => { for (const 
 const wroteEmpty = await A.evalJs('navigator.clipboard.writeText("").then(() => true, (e) => "ERR " + e.name)');
 const emptied = await A.evalJs('navigator.clipboard.readText().then((t) => t, (e) => "ERR " + e.name)');
 check(`the clipboard is EMPTY before the press (write ${JSON.stringify(wroteEmpty)}, read back ${JSON.stringify(emptied)}) — the no-text road by construction, not by the browser`, wroteEmpty === true && emptied === '', { wroteEmpty, emptied });
-for (const pid of ourXvnc()) { try { process.kill(pid, 'SIGKILL'); } catch { } }
+endKnown(await ourXvnc(), 'the VNC server of this run');
 const down = await until(async () => { const s = await state(); return s && s.status !== 'Connected' ? s : null; }, 15000, 100);
 check('killing the VNC server drops the stream (the window leaves "Connected")', !!down, await state());
 await A.evalJs(`(() => { const w = [...app.wm.windows.values()].find((x) => x._isDesktop); w.content.querySelector('.desktop-paste').click(); return true; })()`);
@@ -154,12 +163,12 @@ const boxNow = () => A.evalJs(`(() => { const w = [...app.wm.windows.values()].f
 if (wrote2 === true && held2 === '') console.log(`  ⚠ SKIP ③ the clipboard-WITH-text press: this browser keeps no clipboard text (the write took, the read-back is "")`);
 else {
   check(`③ the planted text is in the clipboard before the second drop (write ${JSON.stringify(wrote2)}, read back ${JSON.stringify(held2)})`, wrote2 === true && held2 === TEXT2, { wrote2, held2 });
-  const pids2 = ourXvnc();
-  check(`③ the stream was back after ② and a VNC server of this run is there to drop (${pids2.length})`, !!back && pids2.length >= 1, { back: !!back, pids2 });
+  const second = await ourXvnc();
+  check(`③ the stream was back after ② and a VNC server of this run is there to drop (${second ? second.pid : 'none'})`, !!back && !!second, { back: !!back, second });
   const box0 = await boxNow();
   check('③ no paste box is open before the second press (② closed its box with its Send)', box0 === false, box0);
   await A.evalJs('window.__toasts = []; true');
-  for (const pid of pids2) { try { process.kill(pid, 'SIGKILL'); } catch { } }
+  endKnown(second, 'the second VNC server of this run');
   const down2 = await until(async () => { const s = await state(); return s && s.status !== 'Connected' ? s : null; }, 15000, 100);
   check('③ a second drop of the stream (the with-text press is made while it reconnects)', !!down2, await state());
   const pressed2 = await A.evalJs(clip(`navigator.clipboard.readText().then((t) => { if (t !== ${JSON.stringify(TEXT2)}) return 'moved: ' + t; const w = [...app.wm.windows.values()].find((x) => x._isDesktop); w.content.querySelector('.desktop-paste').click(); return true; }, (e) => 'ERR ' + e.name)`));

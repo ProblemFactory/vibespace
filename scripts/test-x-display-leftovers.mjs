@@ -423,7 +423,7 @@ try {
       'scripts/test-remoteapp-launch.mjs': "endChild(c, 'SIGTERM', { group: true })",   // r7311
       'scripts/test-window-dialog.mjs': "endChild(c, 'SIGTERM', { group: true })",   // r7311
       'scripts/test-window-target.mjs': "endChild(k, 'SIGTERM', { group: true })",   // r7311: lane E's viewer
-      'scripts/test-window-targets.mjs': "process.kill(c.pid, 'SIGTERM')",   // r7620 K6: started through a lookup (binOnPath)
+      'scripts/test-window-targets.mjs': "endOwn(c, nameOf(c), 'SIGTERM')",   // r7620 K6: started through a lookup (binOnPath); B-a2fc (主开发 r16009): through the handle, its answer read
     });
     const codeOf = (t) => t.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
     // B-7e49 (lane bl-ci): each file's verdict is judged once by its text — the planted variants below change one file, the rest

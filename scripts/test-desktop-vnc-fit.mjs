@@ -37,6 +37,8 @@ import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE
 const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { idOf } from './lib/ends-by-identity.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 
@@ -89,14 +91,17 @@ const serverLines = (re) => { try { return fs.readFileSync(SERVER_LOG, 'utf8').s
 bootServer();
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--disable-background-timer-throttling', '--window-size=1400,900', `--user-data-dir=${scratch('deskfit-chrome')}`, 'about:blank'], { env: chromeEnv, stdio: 'ignore' });
 const storeIds = () => { try { return Object.keys(JSON.parse(fs.readFileSync(path.join(wt, 'data/desktop-apps.json'), 'utf8')).apps); } catch { return []; } };
-const recordedPids = () => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(wt, 'data/desktop-apps.json'), 'utf8')).apps).flatMap((a) => Object.values(a.pids || {})).filter(Boolean); } catch { return []; } };
+// B-a2fc (主开发 r16009): a recorded app's part goes by its number AND the start the keeper wrote beside it (data/desktop-apps.json: pids, starts)
+const recordedIds = () => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(wt, 'data/desktop-apps.json'), 'utf8')).apps).flatMap((a) => Object.entries(a.pids || {}).filter(([, pid]) => idOf(pid)).map(([part, pid]) => ({ pid: Number(pid), starttime: (a.starts || {})[part] ?? null }))); } catch { return []; } };
+const { endKnown } = heldEnds((name, answer) => { check(name, false, answer); process.exitCode = 1; });   // the exit code too: these ends run on the exit's road, where the count is already printed
 const cleanup = () => {
   endsOf([wt, home]);   // B-1279 (r12768, slice B1): the roots first — what the hub started, by identity
   try { chrome.kill('SIGKILL'); } catch {}
   try { srv?.kill('SIGKILL'); } catch {}
-  for (const p of recordedPids()) { try { process.kill(p, 'SIGKILL'); } catch {} }
+  for (const id of recordedIds()) endKnown(id, 'a recorded app\'s part');
   // the keeper's own belt: whatever still carries THIS worktree's session markers (an Xvnc/xterm a failed leg left)
-  try { for (const [, pids] of D.markerCensus('VIBESPACE_DESKTOP_APP', storeIds())) for (const p of pids) { try { process.kill(p, 'SIGKILL'); } catch {} } } catch {}
+  // — each one's start is read first, then the marker once more on that number (what was listed may be another process by now)
+  try { for (const [app, pids] of D.markerCensus('VIBESPACE_DESKTOP_APP', storeIds())) for (const p of pids) { const id = idOf(p); if (id && D.environHas(p, `VIBESPACE_DESKTOP_APP=${app}`)) endKnown(id, `a process carrying the marker of ${app}`); } } catch {}
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
   for (const d of [scratch('deskfit-chrome'), noVncBin, home]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
 };

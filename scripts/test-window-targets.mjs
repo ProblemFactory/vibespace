@@ -106,14 +106,15 @@ import { createRequire } from 'node:module';
 import { scratch } from './scratch.mjs';
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { endChild } from './lib/ends-by-identity.mjs';   // 主开发 r14719, row B-a2fc slice B: an END through the handle
+import { heldEnds, shBirth, birthsIn } from './lib/held-ends.mjs';   // 主开发 r14719 / r16009, row B-a2fc: an END through the handle, or by the number AND the start
 const require = createRequire(import.meta.url);
 
 let pass = 0, fail = 0, skipped = 0;
 const ok = (c, name, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.error(`  ✗ ${name}${extra !== undefined ? '\n    ' + (typeof extra === 'string' ? extra : JSON.stringify(extra)) : ''}`); } };
-// 主开发 r14719 (2), row B-a2fc slice B (lane bl-tests-a): an END of this suite's own child goes through its HANDLE (endChild) and its
-// answer is READ — sent, or the handle's own exit already in; an end that sent nothing to a child still standing is a red by name
-const endOwn = (c, signal = 'SIGKILL') => { const r = endChild(c, signal); if (!r.ok && c && c.exitCode === null && c.signalCode === null) ok(false, `END NOT SENT: ${signal} to this suite's own child ${c.pid} — ${r.why} (its exit is not in)`, r); return r; };
+// 主开发 r14719 (2) / r16009, row B-a2fc: an END of this suite's own child goes through its HANDLE and its answer is READ — sent, or the
+// handle's own exit already in; an end that sent nothing to a child still standing is a red by name, on the exit's road too
+const { endOwn, endKnown, endRest } = heldEnds((name, answer) => { ok(false, name, answer); process.exitCode = 1; });
+const running = (c) => c.exitCode === null && c.signalCode === null, nameOf = (c) => path.basename(String(c.spawnfile));
 const skip = (why) => { skipped++; console.log(`  ⚠ SKIP: ${why}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const run = (bin, args, env = process.env, timeout = 8000) => new Promise((res) => execFile(bin, args, { env, timeout, encoding: 'utf8' }, (err, stdout, stderr) => res({ err, stdout: String(stdout || ''), stderr: String(stderr || '') })));
@@ -135,8 +136,7 @@ sweepLegacy(repo, ['src/server'], /^vs-wte-mut-(\d+)\.js$/);   // what a pre-fix
 fs.mkdirSync(dir, { recursive: true });
 const children = new Set();
 const cleanup = () => {
-  for (const c of children) { try { process.kill(c.pid, 'SIGTERM'); } catch { } }
-  setTimeout(() => { for (const c of children) { try { process.kill(c.pid, 'SIGKILL'); } catch { } } }, 300).unref?.();
+  for (const c of children) endOwn(c, nameOf(c), 'SIGTERM');   // the exit's road (a throw): soft, an X server then takes its own socket and lock away; the plain road ended and read them before
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch { }
 };
 process.on('exit', cleanup);
@@ -310,7 +310,7 @@ console.log('§2b the cancellable injection (lane E verify r2, L5): killed by IT
   ok(typePid > 0 && !typeAlive && verdictOf(decoyAlive), `the cancel killed THE child the lease owned (pid ${typePid} gone) and nothing else — the same-named decoy (pid ${decoy.pid}) still runs`);
   const keyup = lines.find((l) => / keyup /.test(l)) || '';
   ok(gateOf(r.released) && r.released.via === 'xdotool' && gateOf(/\bU0068\b/.test(keyup)) && gateOf(/\bU0057\b/.test(keyup)) && gateOf(/\bReturn\b/.test(keyup)) && verdictOf(/\bShift_L\b/.test(keyup)), `…then the release pass: no display for XTEST here, so \`xdotool keyup\` of every key the text could hold (${keyup.split(' ').slice(2, 9).join(' ')} …)`);
-  endOwn(decoy);
+  endOwn(decoy, 'the decoy');
   // the TIMEOUT kill releases too (the old fixed timeout killed a long type mid-text and left the key held)
   fs.writeFileSync(log, '');
   const k = await WT.injectKey({ bins: { xdotool: fake }, xenv: xenv0, chord: WT.parseChord('ctrl+s'), timeout: 200 });
@@ -362,14 +362,14 @@ console.log('§2b the cancellable injection (lane E verify r2, L5): killed by IT
     const srcWf = fs.readFileSync(require.resolve('../src/window-targets.js'), 'utf8');
     const srcDf = fs.readFileSync(require.resolve('../src/desktop-display.js'), 'utf8');
     // ① killed from OUTSIDE (SIGTERM to the injection's own pid) mid-type
-    const klog = path.join(dir, 'f18a-kill.log');
-    const kxdo = fx('kill-xdo', `echo "$$ $*" >> ${JSON.stringify(klog)}\ncase " $* " in *" keyup "*|*" mouseup "*) exit 0;; esac\nexec sleep 5`);
+    const klog = path.join(dir, 'f18a-kill.log'), kborn = path.join(dir, 'f18a-kill.born');   // B-a2fc (主开发 r16009): the fake writes its own birth before its line
+    const kxdo = fx('kill-xdo', `${shBirth(JSON.stringify(kborn))}\necho "$$ $*" >> ${JSON.stringify(klog)}\ncase " $* " in *" keyup "*|*" mouseup "*) exit 0;; esac\nexec sleep 5`);
     const killOutside = async (M) => {
-      fs.writeFileSync(klog, '');
+      fs.writeFileSync(klog, ''); fs.writeFileSync(kborn, '');
       const p = M.injectType({ bins: { xdotool: kxdo }, xenv: { PATH: process.env.PATH }, text: 'hello World' });
       let pid = 0;
       for (let i = 0; i < 100 && !pid; i++) { await sleep(20); pid = Number((fs.readFileSync(klog, 'utf8').split('\n').find((l) => / type /.test(l)) || '0').split(' ')[0]); }
-      if (pid) process.kill(pid, 'SIGTERM');
+      if (pid) endKnown(birthsIn(kborn).find((x) => x.pid === pid) || { pid, starttime: null }, 'the injection\'s own program', 'SIGTERM');
       const r = await p;
       return { r, pid, keyup: fs.readFileSync(klog, 'utf8').split('\n').find((l) => / keyup /.test(l)) || '' };
     };
@@ -1549,7 +1549,7 @@ console.log('§4 the engine over a fake keeper + the routes');
       const cu = await f5(Eu.plain);
       ok(!(cu.during.unmatched === 1 && cu.during.undecided === 1 && cu.groupRowUndecided), `control (F5) FAILS: the fault is counted as nobody (${JSON.stringify(cu.during)})`);
       for (const E of [Eu.plain, Eu.win, Eu.desk]) E.shutdown();
-      endOwn(sleeper);
+      endOwn(sleeper, 'the live number of the tier-3 row');
       for (const r of copiesCensus(MUTW.files, MUTW.dir, repo, { minCopies: 1 + sites.filter((x) => !x.annotated).length + 5 })) ok(verdictOf(r.pass), '§5 tree: ' + r.name, r.pass ? undefined : r.detail);
     }
     // THE REQUEST (D3) over a stub ladder
@@ -1839,6 +1839,9 @@ console.log('§DLG an app\'s dialog is part of its window — the plan, the snap
   } catch (e) { fail++; console.error('  ✗ §DLG engine threw:', e.stack || e.message); }
 }
 
+for (const c of children) endOwn(c, nameOf(c), 'SIGTERM');
+for (const t = Date.now() + 3000; Date.now() < t && [...children].some(running);) await sleep(25);
+{ const rest = await endRest([...children].map((c) => [c, nameOf(c)])); ok(rest.ok, `B-a2fc: nothing this suite started runs on (${rest.held} of its own, ${rest.stood.length} ended hard)`, rest); }
 console.log(`\n${pass} passed, ${fail} failed, ${skipped} skipped`);
 cleanup();
 process.exit(fail ? 1 : 0);

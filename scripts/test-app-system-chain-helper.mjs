@@ -35,6 +35,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { scratch } from './scratch.mjs';
+import { idOf } from './lib/ends-by-identity.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by a handle, or by the number AND the start
 
 const require = createRequire(import.meta.url);
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -237,7 +239,7 @@ await leg('§4', async () => {
     ...D,
     xFilesRoot: root,   // r7369 (lane bl-windows): the teardown's display-files judgement looks in this suite's scratch, never the shared /tmp
     hostFacts: async () => ({ hostId: null, bins: { fakex: '/bin/true' }, [['xp', 'ra'].join('')]: null /* B-7e49: the key ASSEMBLED, as the tier rule's own suites do (test-ci-gate-hosts §8c) — the host derivation reads program words, and this null field starts no display program: the suite starts none */, browsers: {}, office: { exec: null, path: null, program: null, confinement: null, modules: null }, at: Date.now() }),
-    RECIPES: Object.freeze({ 'fake-x': async (ctx) => { const c = await D.spawnDetached('sleep', ['600'], { env: ctx.base, logFd: ctx.logFd, name: 'fake-x' }).spawned; kids.push(c.pid); ctx.onPart('x', c, { display: FAKE_DISPLAY, port: 1, alsoServer: true }); return { display: FAKE_DISPLAY, port: 1, shared: false, wm: false }; } }),
+    RECIPES: Object.freeze({ 'fake-x': async (ctx) => { const c = await D.spawnDetached('sleep', ['600'], { env: ctx.base, logFd: ctx.logFd, name: 'fake-x' }).spawned; kids.push([c, 'a stand-in display']); ctx.onPart('x', c, { display: FAKE_DISPLAY, port: 1, alsoServer: true }); return { display: FAKE_DISPLAY, port: 1, shared: false, wm: false }; } }),
     waitForListen: async () => ({ ok: true }), listenerHeldBy: () => true,
     enumerateWindows: async () => ({ ok: true, why: null, windows: [] }), displaySize: async () => ({ ok: true, width: 1280, height: 800 }), applyWindowPlan: async () => ({ ok: true }),
   };
@@ -267,9 +269,15 @@ await leg('§4', async () => {
   await a.ds.stop(a.rec.id, { why: 'user' });
   ok(await until(() => { try { process.kill(a.P, 0); return false; } catch { return true; } }, 8000), 'Stop: the keeper\'s group kill ends the app (no sudo or helper left in between to outlive it)');
   const b = await launch(FORK_SUDO, 'fork');
+  // B-a2fc (主开发 r16009): the app behind the forking sudo is no child of this suite and no part the keeper records: its start is read here,
+  // and it is this leg's own when its session is the one the keeper led (P's) — never a number alone
+  const appBorn = idOf(Number(b.app && b.app.pid)), appOurs = !!appBorn && procOf(appBorn.pid).sid === b.P;
+  ok(appOurs, 'the app behind the forking sudo is in the keeper\'s session, its number and its start known to this leg', { app: b.app && b.app.pid, P: b.P, appBorn });
   ok(b.P && b.app && Number(b.app.pid) !== b.P && b.proc && fs.realpathSync(b.proc.exe || '/') !== sleepBin, `CONTROL — a sudo that forks (no !use_pty): P (${b.P}) is sudo's process, the app (${b.app && b.app.pid}) a child of it — the drop-in is load-bearing`, { P: b.P, app: b.app, exe: b.proc && b.proc.exe });
   await b.ds.stop(b.rec.id, { why: 'user' });
-  for (const p of [...kids, Number(b.app && b.app.pid)]) { try { process.kill(p, 'SIGKILL'); } catch { /* gone */ } }
+  const { endRest } = heldEnds((name, answer) => ok(false, name, answer));
+  const rest = await endRest([...kids, [appOurs ? appBorn : null, 'the app behind the forking sudo']]);
+  ok(rest.ok, `B-a2fc: nothing of §4 runs on (${rest.held} known, ${rest.stood.length} ended here)`, rest);
 });
 
 } finally {

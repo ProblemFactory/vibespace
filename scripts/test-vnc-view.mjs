@@ -23,6 +23,8 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { PI } from './lib/ends-by-identity.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const read = (f) => fs.readFileSync(path.join(repo, f), 'utf8');
@@ -39,6 +41,15 @@ function editAnchor(text, from, to, file, mode = 'one') {
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// B-a2fc (主开发 r16009): a stand-in goes by its number AND its start — the one VncManager recorded with it (_own), or the one the stand-in
+// wrote itself — SIGTERM first (it takes its own lock away), then what still runs is named, ended and read again
+const { endKnown, endRest } = heldEnds((name, answer) => ok(false, name, answer));
+const ownX = (v) => (v._own ? { pid: v._own.pid, starttime: v._own.start } : null);
+const endSoft = async (held, ms = 1500) => {
+  for (const [id, what] of held) endKnown(id, what, 'SIGTERM');
+  for (const t = Date.now() + ms; Date.now() < t && held.some(([id]) => PI.aliveIdentity(id));) await sleep(25);
+  return endRest(held);
+};
 
 if (!fs.existsSync(path.join(repo, 'src/lib/build-version.js'))) { console.error('  ✗ src/lib/build-version.js missing — run `npm run build` first (the client modules import telemetry-client, which imports it)'); process.exit(1); }
 
@@ -523,10 +534,10 @@ process.on('SIGTERM', () => { try { fs.unlinkSync(lock(n)); } catch {} process.e
     // positive control: the preferred display free ⇒ it is the one taken (the historic name is kept when it can be)
     const p0 = await freePort();
     const v0 = mk({ VncManager }, p0);
-    const s0 = await v0.ensureRunning(); if (v0._own) started.push(v0._own.pid);
+    const s0 = await v0.ensureRunning(); if (v0._own) started.push([ownX(v0), 'the X server on the preferred display']);
     try { require('../src/store-writer.js').storeWriter().flushSync([path.join(dataDir, 'vnc.json')]); } catch { }   // B-574d (r4935): vnc.json rides the store writer and the start waits on no landing — landed before the file is read
     ok(gateOf(s0.running) && v0.display === ':7' && JSON.parse(fs.readFileSync(path.join(dataDir, 'vnc.json'), 'utf8')).display === ':7', 'the preferred display free ⇒ the Desktop takes it and records it (data/vnc.json)');
-    try { process.kill(v0._own.pid, 'SIGTERM'); } catch {}
+    endKnown(ownX(v0), 'the X server on the preferred display', 'SIGTERM');
     for (let i = 0; i < 40 && locks().length; i++) await sleep(25);
     // an X server already holds the preferred display (a desktop app's -displayfd Xvfb took it first)
     fs.writeFileSync(path.join(xdir, '.X7-lock'), '1');
@@ -534,7 +545,7 @@ process.on('SIGTERM', () => { try { fs.unlinkSync(lock(n)); } catch {} process.e
     const v = mk({ VncManager }, port);
     let st = null, err = null;
     try { st = await v.ensureRunning(); } catch (e) { err = e.message; }
-    if (v._own) started.push(v._own.pid);
+    if (v._own) started.push([ownX(v), 'the X server on the display it picked']);
     try { require('../src/store-writer.js').storeWriter().flushSync([path.join(dataDir, 'vnc.json')]); } catch { }   // B-574d (r4935): vnc.json rides the store writer and the start waits on no landing — landed before the file is read
     const rec = (() => { try { return JSON.parse(fs.readFileSync(path.join(dataDir, 'vnc.json'), 'utf8')); } catch { return null; } })();
     ok(!!st && gateOf(st.running) && v.display !== ':7' && gateOf(/^:\d+$/.test(v.display)) && v.singletonFacts().display === v.display, `the preferred :7 held ⇒ the Desktop starts on the display the X server picked (${v.display}), and the desktop-singleton rung reads it`, { st, err, display: v.display });
@@ -552,11 +563,11 @@ process.on('SIGTERM', () => { try { fs.unlinkSync(lock(n)); } catch {} process.e
     const pv = mk(pre, pport);
     let perr = null;
     try { await pv.ensureRunning(); } catch (e) { perr = e.message; }
-    if (pv._own) started.push(pv._own.pid);
+    if (pv._own) started.push([ownX(pv), 'the control\'s X server']);
     ok(!!perr && gateOf(/VNC server failed to start/.test(perr)) && !(await portListening(pport)), 'CONTROL: without the -displayfd fallback the Desktop cannot start while its display is held (the B-956d report)', perr);
   } finally {
-    for (const pid of started) { try { process.kill(pid, 'SIGTERM'); } catch { } }
-    await sleep(100);
+    const rest = await endSoft(started);
+    ok(rest.ok, `B-a2fc: the ${rest.held} X servers of this leg are over, each read by its number and its start`, rest);
     try { fs.rmSync(dataDir, { recursive: true, force: true }); fs.rmSync(xdir, { recursive: true, force: true }); } catch { }
   }
 }
@@ -702,7 +713,7 @@ console.log('\nspawn-env-census: the Desktop\'s Xvnc and its session never see t
   const { SERVICE_ENV_KEEP } = req('../src/agent-env.js');
   const xdir = scratch('vncenv-x'), bin = path.join(xdir, 'bin'), saw = path.join(xdir, 'saw.jsonl');
   fs.mkdirSync(bin, { recursive: true });
-  const rec = (role, body) => `#!${process.execPath}\nconst fs = require('fs'), crypto = require('crypto');\nconst sha = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');\nfs.appendFileSync(${JSON.stringify(saw)}, JSON.stringify({ role: ${JSON.stringify(role)}, pid: process.pid, keys: Object.keys(process.env).sort(), sha: Object.values(process.env).map(sha), display: process.env.DISPLAY || null }) + '\\n');\nprocess.on('SIGTERM', () => process.exit(0));\n${body}\n`;
+  const rec = (role, body) => `#!${process.execPath}\nconst fs = require('fs'), crypto = require('crypto');\nconst sha = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');\nfs.appendFileSync(${JSON.stringify(saw)}, JSON.stringify({ role: ${JSON.stringify(role)}, pid: process.pid, starttime: (() => { try { const t = fs.readFileSync('/proc/self/stat', 'latin1'); return t.slice(t.lastIndexOf(')') + 2).split(' ')[19]; } catch { return null; } })(), keys: Object.keys(process.env).sort(), sha: Object.values(process.env).map(sha), display: process.env.DISPLAY || null }) + '\\n');\nprocess.on('SIGTERM', () => process.exit(0));\n${body}\n`;
   fs.writeFileSync(path.join(xdir, 'fake-xserver'), rec('xvnc', "const a = process.argv.slice(2); require('net').createServer((c) => c.end()).listen(Number(a[a.indexOf('-rfbport') + 1]), '127.0.0.1', () => fs.writeSync(Number(a[a.indexOf('-displayfd') + 1]), '57\\n'));"), { mode: 0o755 });
   fs.writeFileSync(path.join(bin, 'dbus-launch'), rec('session', 'setInterval(() => {}, 1000);'), { mode: 0o755 });
   fs.writeFileSync(path.join(bin, 'xfce4-session'), rec('xfce4-session', ''), { mode: 0o755 });
@@ -720,8 +731,9 @@ console.log('\nspawn-env-census: the Desktop\'s Xvnc and its session never see t
     try { await v.ensureRunning(); } catch (e) { return { err: e.message }; }
     for (let i = 0; i < 100 && sawAll().length < 2; i++) await sleep(30);
     const all = sawAll();
-    for (const s of all) { try { process.kill(s.pid, 'SIGTERM'); } catch { } }
+    const rest = await endSoft(all.map((s) => [{ pid: s.pid, starttime: s.starttime }, `the stand-in ${s.role} (${tag})`]));
     v.stop();
+    ok(rest.ok, `B-a2fc: the ${rest.held} stand-ins of the «${tag}» run are over, each read by the start it wrote`, rest);
     return { xvnc: all.find((s) => s.role === 'xvnc') || null, session: all.find((s) => s.role === 'session') || null, display: v.display };
   };
   try {

@@ -18,6 +18,8 @@ import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9478): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { idOf } from './lib/ends-by-identity.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 const require = createRequire(import.meta.url);
 const VNC_ENV = await vncEnv();
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -58,11 +60,13 @@ delete srvEnv.DBUS_SESSION_BUS_ADDRESS; // never the owner's session bus (the ap
 delete srvEnv.AT_SPI_BUS_ADDRESS;
 const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: srvEnv, stdio: 'ignore' });
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1200,800', `--user-data-dir=${scratch('deskapp-notify-chrome')}`, 'about:blank'], { env: oneScrub(path.join(home, 'chrome-home')), stdio: 'ignore' });
-const recordedPids = () => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(wt, 'data/desktop-apps.json'), 'utf8')).apps).flatMap((a) => Object.values(a.pids || {})).filter(Boolean); } catch { return []; } };
+// B-a2fc (主开发 r16009): a recorded app's part goes by its number AND the start the keeper wrote beside it (data/desktop-apps.json: pids, starts)
+const recordedIds = () => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(wt, 'data/desktop-apps.json'), 'utf8')).apps).flatMap((a) => Object.entries(a.pids || {}).filter(([, pid]) => idOf(pid)).map(([part, pid]) => ({ pid: Number(pid), starttime: (a.starts || {})[part] ?? null }))); } catch { return []; } };
+const { endKnown } = heldEnds((name, answer) => { check(name, false, answer); process.exitCode = 1; });   // the exit code too: these ends run on the exit's road, where the count is already printed
 const cleanup = () => {
   try { chrome.kill('SIGKILL'); } catch {}
   try { srv.kill('SIGKILL'); } catch {}
-  for (const p of recordedPids()) { try { process.kill(p, 'SIGKILL'); } catch {} }
+  for (const id of recordedIds()) endKnown(id, 'a recorded app\'s part');
   for (const root of [wt, home]) { try { endRootedProcesses(root); } catch {} } // the private bus's activated services (the sink, the portal) by evidence
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
   try { fs.rmSync(scratch('deskapp-notify-chrome'), { recursive: true, force: true }); } catch {}
@@ -137,6 +141,10 @@ await sleep(300);
 const menu = more && await evalJs(`[...document.querySelectorAll('.context-menu')].map((m) => m.textContent).join(' | ')`);
 check('the window\'s ⋯ offers Notifications', verdictOf(/Notifications/.test(menu || '')), menu);
 
+{ // B-a2fc (主开发 r16009), the form of B-1279's other desktop suites: what the hub started is ended by identity while the hub lives, and read again
+  const endsOf = () => [wt, home].flatMap((r) => endRootedProcesses(r)), first = endsOf(), again = endsOf();
+  check(`B-1279: what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${srv.pid} ${first.includes(srv.pid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`, first.includes(srv.pid) && again.length === 0, { first, again });
+}
 console.log(`\ntest-desktop-app-notify: ${pass} passed, ${failed} failed`);
 if (!failed) console.log(`ALL PASS (${pass})`);
 process.exit(failed ? 1 : 0);

@@ -75,6 +75,7 @@ const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return en
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9478): THE ONE SCRUB of every hub and Chrome this suite starts
 import zhDict from '../src/lib/i18n-zh.js';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): the answer of an end is read
 import { idOf, endId, endIdsGraced } from './lib/ends-by-identity.mjs';   // 主开发 r5980: a process is signalled only by its pid AND its start time
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 // P8-2 (2026-09-21): xpra is wired and wins the default ladder when installed; this suite drives the noVNC picture, so the
@@ -198,7 +199,9 @@ let srv = null;
 const bootServer = () => { srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: srvEnv, stdio: 'ignore' }); return srv; };
 bootServer();
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--disable-background-timer-throttling', '--window-size=1400,900', `--user-data-dir=${scratch('deskapp-chrome')}`, 'about:blank'], { env: oneScrub(path.join(home, 'chrome-home')), stdio: 'ignore' });
-const recordedPids = () => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(wt, 'data/desktop-apps.json'), 'utf8')).apps).flatMap((a) => Object.values(a.pids || {})).filter(Boolean); } catch { return []; } };
+// B-a2fc (主开发 r16009): a recorded app's part goes by its number AND the start the keeper wrote beside it (data/desktop-apps.json: pids, starts)
+const recordedIds = () => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(wt, 'data/desktop-apps.json'), 'utf8')).apps).flatMap((a) => Object.entries(a.pids || {}).filter(([, pid]) => idOf(pid)).map(([part, pid]) => ({ pid: Number(pid), starttime: (a.starts || {})[part] ?? null }))); } catch { return []; } };
+const { endKnown } = heldEnds((name, answer) => { check(name, false, answer); process.exitCode = 1; });   // the exit code too: these ends run on the exit's road, where the count is already printed
 // the singleton's X server THIS run caused — B-1279 (主开发 r8061): by the server's OWN record (src/vnc.js: data/vnc.json — the display,
 // the port, the pid and its start) when that pid is still the recorded process AND its own argv is an Xvnc naming our per-run display
 // and port; never a listing of /proc
@@ -223,7 +226,7 @@ const cleanup = () => {
   try { chrome.kill('SIGKILL'); } catch {}
   try { srv?.kill('SIGKILL'); } catch {}
   try { ctlSrv?.kill('SIGKILL'); } catch {}
-  for (const p of recordedPids()) { try { process.kill(p, 'SIGKILL'); } catch {} } // a failed leg leaves no X server behind
+  for (const id of recordedIds()) endKnown(id, 'a recorded app\'s part'); // a failed leg leaves no X server behind
   if (HAVE_DTACH) { try { endStub(); } catch {} } // r9438: §E's stub agent + its dtach master by THEIR OWN record (each start read again at the signal), never a pattern
   for (const id of [...ourXvnc().map((p) => idOf(p)).filter(Boolean), ...kin]) endId(id, 'SIGTERM'); // …nor the singleton it caused (a SIGKILLed server runs no shutdown; SIGTERM lets Xvnc remove its own lock + socket after we are gone — the reaper is the net)
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}

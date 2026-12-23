@@ -56,6 +56,8 @@ import { freePorts, scratch, scratchHome, vncEnv, ONBOARDED_SOURCE, CHROME_STORE
 const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { idOf } from './lib/ends-by-identity.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const D = require('../src/desktop-display.js');
@@ -164,14 +166,18 @@ const ORIGIN = `http://127.0.0.1:${PORT}`;
 const waitServer = async () => { for (let i = 0; i < 120; i++) { try { const r = await fetch(`${ORIGIN}/api/home`); if (r.ok || r.status) return true; } catch { await sleep(250); } } return false; };
 const j = async (method, p, body) => { const r = await fetch(`${ORIGIN}${p}`, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); let b = null; try { b = await r.json(); } catch {} return { status: r.status, body: b }; };
 const recordedApps = () => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(wt, 'data/desktop-apps.json'), 'utf8')).apps); } catch { return []; } };
-const recordedPids = () => recordedApps().flatMap((a) => Object.values(a.pids || {})).filter(Boolean);
+// B-a2fc (主开发 r16009): a recorded app's part goes by its number AND the start the keeper wrote beside it (data/desktop-apps.json: pids, starts)
+const recordedIds = () => { try { return recordedApps().flatMap((a) => Object.entries(a.pids || {}).filter(([, pid]) => idOf(pid)).map(([part, pid]) => ({ pid: Number(pid), starttime: (a.starts || {})[part] ?? null }))); } catch { return []; } };
+const { endKnown } = heldEnds((name, answer) => { check(name, false, answer); process.exitCode = 1; });   // the exit code too: these ends run on the exit's road, where the count is already printed
 const appDir = (id) => path.join(wt, 'data', 'desktop-apps', id);
 const markerHits = () => {
   const ids = recordedApps().map((a) => a.id).filter(Boolean);
   const needles = [...ids.map((id) => `VIBESPACE_DESKTOP_APP=${id}`), ...ids.map((id) => `XAUTHORITY=${path.join(appDir(id), 'Xauthority')}`)];
   const hit = [];
   if (!needles.length) return hit;
-  for (const d of fs.readdirSync('/proc')) { if (!/^\d+$/.test(d) || Number(d) === process.pid) continue; if (needles.some((n) => D.environHas(Number(d), n))) hit.push(Number(d)); }
+  const carries = (pid) => needles.some((n) => D.environHas(pid, n));
+  // B-a2fc (主开发 r16009): → identities. Its start is read once the marker is seen, and the marker read AGAIN on that number: what carries it is that very process
+  for (const d of fs.readdirSync('/proc')) { if (!/^\d+$/.test(d) || Number(d) === process.pid || !carries(Number(d))) continue; const id = idOf(d); if (id && carries(id.pid)) hit.push(id); }
   return hit;
 };
 let chrome = null;
@@ -181,10 +187,10 @@ const cleanup = () => {
   for (const s of sockets) { try { s.close(); } catch {} }
   try { chrome?.kill('SIGKILL'); } catch {}
   try { srv?.kill('SIGKILL'); } catch {}
-  for (const p of recordedPids()) { try { process.kill(p, 'SIGKILL'); } catch {} }
+  for (const id of recordedIds()) endKnown(id, 'a recorded app\'s part');
   const swept = markerHits();
-  for (const p of swept) { try { process.kill(p, 'SIGKILL'); } catch {} }
-  if (swept.length) console.log(`  (exit sweep reaped ${swept.length} process(es) still carrying this run's marker: ${swept.join(', ')})`);
+  for (const id of swept) endKnown(id, 'a process still carrying this run\'s marker');
+  if (swept.length) console.log(`  (exit sweep reaped ${swept.length} process(es) still carrying this run's marker: ${swept.map((id) => id.pid).join(', ')})`);
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
   for (const d of [home, docs, chromeDir, nolo]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
 };
