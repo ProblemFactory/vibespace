@@ -413,6 +413,9 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
     check('…inside the CLI\'s <cross-session-message> envelope too', gateOf(env) && env.lines[0].from === 'alpha');
     const sm = GC.readReport(framed(MENTION, 1, [L('alpha', '@[lane-beta](c-1234) please look')]));
     check('a structured mention in the words is words (tolerant of group-chat-ui\'s format)', gateOf(sm) && sm.lines[0].text === '@[lane-beta](c-1234) please look');
+    // what VibeSpace puts on the line itself is not the sender's: the @s between the name and the words, the ask for an answer behind them
+    const ASKED = ' (alpha (Opus) asked to be woken by your reply — a plain reply wakes them once; --wake is not needed)', at = GC.readReport(framed(MENTION, 3, [L('alpha (Opus) [mentions: you (c-1), beta (dev) (c-2), +1 more]', 'note: look (soon)' + ASKED), L('beta', 'an [mentions: x]: of my own'), L('gamma', 'I (alpha) asked to be woken by your reply')]));
+    check('the @s and the ask for an answer, VibeSpace\'s own on the line, are neither the sender\'s name nor the words; the like of them inside the words is words', gateOf(at) && at.lines.map((l) => `${l.from}|${l.text}`).join('\n') === 'alpha (Opus)|note: look (soon)\nbeta|an [mentions: x]: of my own\ngamma|I (alpha) asked to be woken by your reply', JSON.stringify(at && at.lines));
     check('a report QUOTED inside somebody\'s words (not at the start) is never read', GC.readReport(CLI_HEAD + 'look at this:\n' + framed(MENTION, 1, [L('alpha', 'hi')]).slice(CLI_HEAD.length)) === null);
     check('an unknown author ("unknown", the engine\'s placeholder) is no sender', GC.readReport(framed(MENTION, 1, [L('unknown', 'hi')])).lines[0].from === null);
     check('a text over the read bound (64 KiB) is not a report (bounded)', GC.readReport(framed(MENTION, 1, [L('alpha', 'x'.repeat(70000))])) === null);

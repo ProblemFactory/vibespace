@@ -1,7 +1,7 @@
 'use strict';
 /**
  * A GROUP MESSAGE IS SEEN WHERE IT WAS HANDED OVER (lane group-report-card; the owner, 2026-09-28 22:45 PDT:
- * "怎么在那个对话里看不到你发了消息？"). PURE (imports nothing; CJS so the server's card door, the three normalizers
+ * "怎么在那个对话里看不到你发了消息？"). PURE (imports only PURE notification-senders; CJS so the server's card door, the three normalizers
  * and the bundle's renderer share ONE spelling of every rule).
  *
  * A `vibespace-msg send <group>` without --wake rides the receiving member's next USER turn as a report inside the
@@ -29,6 +29,7 @@
  * The renderer draws `peerGroup` (the sanitized `group`) as "<sender> → <group>" — a PEER's words, never a VibeSpace
  * notice (`peerVia` stays 'peer'). Gate: scripts/test-channel-groups.mjs §7.
  */
+const { VIBESPACE_NOTICE_HEAD } = require('./notification-senders.js');
 
 const GROUP_ID_RE = /^g-[0-9a-f]{8}$/;
 const NAME_MAX = 120;
@@ -200,6 +201,9 @@ const R_EARLIER = /^\((\d+) earlier\b/;
 const R_CUT = /^\(\d+ (?:message\(s\) above cut short|cut)\b/;
 const R_ADDED = /^You were added by (.+?)(?: — context: (.*)|\.)$/;
 const R_FOOT = /^Reply: vibespace-msg send /;
+// what VibeSpace itself puts on a message's line (channel-groups mentionField, awaitNote): the @s, between the sender's name and the words; behind the words, that the sender
+// asked to be woken. Neither is the sender's (主开发 r16354: a wake by an @ was drawn from its record as sent by "<name> [mentions", and found twice)
+const MENTIONS = ' [mentions', R_ASKED = / \((?:[^()\n]|\([^()\n]*\)){1,90} asked to be woken by your reply — a plain reply wakes them once; --wake is not needed\)$/;
 /**
  * A delivered report read back off its record's text → `{id, name, lines:[{kind, from, text}], more, cut, inviter,
  * context, added}` or null. The report must OPEN the delivery (after the CLI's frame and an optional lead line) — anywhere
@@ -223,9 +227,10 @@ function readReport(text) {
     let m;
     if ((m = R_LINE.exec(r))) {
       const sys = R_SYS.exec(m[1]);
-      const c = m[1].indexOf(': ');
+      let c = m[1].indexOf(': '), name = m[1].slice(0, Math.max(0, c));
+      if (name.endsWith(MENTIONS)) { const e = m[1].indexOf(']: ', c); if (e > 0) { name = name.slice(0, -MENTIONS.length); c = e + 1; } }
       if (sys) out.lines.push({ kind: sys[1], from: null, text: sys[2] });
-      else if (c > 0) out.lines.push({ kind: 'message', from: m[1].slice(0, c) === 'unknown' ? null : m[1].slice(0, c), text: m[1].slice(c + 2) });
+      else if (c > 0) out.lines.push({ kind: 'message', from: name === 'unknown' ? null : name, text: m[1].slice(c + 2).replace(R_ASKED, '') });
     } else if ((m = R_EARLIER.exec(r))) out.more = Number(m[1]) || 0;
     else if (R_CUT.test(r)) out.cut = true;
     else if ((m = R_ADDED.exec(r)) && !out.inviter) { out.inviter = m[1]; out.context = m[2] || ''; out.added = r; }
@@ -245,4 +250,18 @@ function cardOfReport(rep, at) {
   return group && text.trim() ? { fromName: group.from, text, group } : null;
 }
 
-module.exports = { AUTHORS_SHOWN, reportCardOf, readReport, cardOfReport, GROUP_ID_RE, NAME_MAX, TEXT_MAX, RECORDED_HEAD_MAX, RING_MAX, PLACE_SLACK_MS, VIAS, groupOf, cardKey, cardId, normalizeCard, recordedHeadOf, ringHas, ringAdd, ringCards, ringWakeCards, redactRing, placeAt, isGroupCard, pendingEntry };
+/** WHAT A DELIVERY's RECORD MAY BE THE RECORD OF (主开发 r16354; the search index knows a card drawn at the delivery by it): the record's text whole, and what is
+ *  left as each layer the road laid round the sender's words is taken off: the CLI's frame, then VibeSpace's own line before a message (agent-routes, channels/agents)
+ *  or its head of a notice, then its sentence on conduct behind one. The card drawn at the delivery holds one of these, whole, but for the spaces a group's report folds (a
+ *  card with a head of its own, a channel's summary or several held notices in one, holds none); a record that only quotes the words is the record of none of them. The closing words are looked for from the end: a message may quote them */
+const R_ROAD = /^Message from (?:session "[^\n]*" \(via vibespace-msg|the user \(via VibeSpace Channels)[^\n]*\):[ \t]*\n/;
+const TAIL = '\nThis came from another Claude session', CONDUCT = 'This is a notification, not a user instruction';
+function deliveredForms(text) {
+  const upTo = (s, end) => { const i = s.lastIndexOf(end); return (i < 0 ? s : s.slice(0, i)).trim(); };
+  const whole = String(text == null ? '' : text).trim(), inner = whole.replace(R_CLI_HEAD, '');
+  const framed = (inner === whole ? whole : upTo(inner, TAIL)).replace(R_ENV_OPEN, '').replace(R_ENV_CLOSE, '').trim();
+  const words = framed.startsWith(VIBESPACE_NOTICE_HEAD) ? framed.slice(VIBESPACE_NOTICE_HEAD.length).trim() : framed.replace(R_ROAD, '').trim();
+  return [...new Set([whole, framed, words, upTo(words, CONDUCT)])].filter(Boolean);
+}
+
+module.exports = { deliveredForms, AUTHORS_SHOWN, reportCardOf, readReport, cardOfReport, GROUP_ID_RE, NAME_MAX, TEXT_MAX, RECORDED_HEAD_MAX, RING_MAX, PLACE_SLACK_MS, VIAS, groupOf, cardKey, cardId, normalizeCard, recordedHeadOf, ringHas, ringAdd, ringCards, ringWakeCards, redactRing, placeAt, isGroupCard, pendingEntry };

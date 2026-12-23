@@ -221,4 +221,11 @@ function liveWalk(msgs, from, sent, afloatCount = 0, walked = null) {
   return { send, from: Math.min(firstOpen >= 0 ? firstOpen : msgs.length, floatStart), passed };
 }
 
-module.exports = { MAX_ROW_BYTES, liveWalk, isFinal, FINAL_STATES, MAX_ARTIFACT_BYTES, SNIPPET_SIDE, HITS_SHOWN, segment, termsOf, queryFor, highlightTerms, capUtf8, textOf, kindOf, htmlText, artifactTextOf, snippetOf, rankRows, isCjk };
+/** A CARD OF NO RECORD's NAME (a row's `mid`): `s<count>`, its place in the count of the list it stands in (src/message-window.js _nextId), or `n:<number>`, its place
+ *  among the notices kept since the hub's start (src/normalizers.js dueId). The next list counts anew: there the name says another card, or none. `x:<row>` is the
+ *  index's own name for such a row once its first name says another card (src/search-index-worker.js insertMessages) */
+const bareMid = (mid) => /^(?:s\d+(?:\.\d+)?|n:(?:\d+|dropped)|x:\d+)$/.test(String(mid || ''));
+/** …so where a card that STANDS is named to the index (the hub's list of what it holds), such a name goes with the card's moment: another list's card of the name is not it */
+const heldName = (mid, ts) => (bareMid(mid) ? `${mid} ${Number(ts) || 0}` : mid);
+
+module.exports = { bareMid, heldName, MAX_ROW_BYTES, liveWalk, isFinal, FINAL_STATES, MAX_ARTIFACT_BYTES, SNIPPET_SIDE, HITS_SHOWN, segment, termsOf, queryFor, highlightTerms, capUtf8, textOf, kindOf, htmlText, artifactTextOf, snippetOf, rankRows, isCjk };

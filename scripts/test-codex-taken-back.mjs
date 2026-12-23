@@ -348,6 +348,7 @@ async function indexOf(sid, over = {}) {
   return {
     read: async () => { S.listCodexThreads({ activeSessions: new Map() }); await ix.backfill(); },
     found: async (...ns) => { const got = []; for (const n of ns) got.push((await ix.search({ q: `VS-U${n}` })).hits.length); return got.join(' '); },
+    ask: (op, x) => ix.call(op, x),
     close: () => ix.close({ final: true }),
   };
 }
@@ -395,6 +396,17 @@ console.log('— ⑪ the search over every conversation: a taken-back turn is fo
   const got2 = await Promise.all([ONE, TWO].map((id) => S.codexTakenBackSpans(id))), spans = got2.map((x) => x.spans), when = (n, k) => Date.parse(FIX[n].map((l) => JSON.parse(l)).find((r) => r.type === 'response_item' && JSON.stringify(r).includes(`VS-U${k} `)).timestamp), inside = (ss, t) => ss.some((s) => t > s.after && t < s.before);
   ok(got2.every((x) => x.missed === null) && spans[0].length === 2 && spans[1].length === 1 && [[A1, 12], [A1, 13], [A2, 14], [A3, 16]].every(([n, k]) => inside(spans[0], when(n, k))) && ![[A1, 11], [A3, 15], [A4, 17], [A4, 101]].some(([n, k]) => inside(spans[0], when(n, k))) && inside(spans[1], when(B1, 41)) && !inside(spans[1], when(B2, 43)),
     'when the taken-back turns were written is read from the files: every one of them lies in a span, the file passed over too, and no turn that stands does', spans);
+  // a message another session sent has no record of its own: its card is named by the list it stands in (`s<count>`), and the row goes with the turns unless that very card stands (主开发 r16354)
+  const told = async (later) => {
+    const live = new Map(), ix = await indexOf(ONE, { activeSessions: () => live }), ts = when(A1, 12) + 1;
+    await lay([A1]); await ix.read();
+    await ix.ask('appendMessages', { sid: ONE, host: '', backend: 'codex', msgs: [{ mid: 'w:s3', ts, role: 'user', who: 'peer', content: [{ type: 'text', text: 'VS-U77 from another session' }] }] });
+    live.set('w', { backend: 'codex', backendSessionId: ONE, host: '', _normalizer: { messages: [{ id: 'w:s3', ts: ts + later, role: 'user' }] } });
+    fs.writeFileSync(at(A3), textOf(A3)); await ix.read();
+    const got = await ix.found(77, 13, 15); await ix.close(); return got;
+  };
+  const itself = await told(0), another = await told(5);
+  ok(itself === '1 0 1' && another === '0 0 1', `a message told among the turns taken back: found while its card stands (${itself} of 77 13 15), and not for another list's card of the same name (${another})`, { itself, another });
 }
 
 console.log('— ⑫ a long one: its files share one bound, and the older pages go on where the held part begins');

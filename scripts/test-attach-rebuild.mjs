@@ -4048,7 +4048,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
     } finally { Date.now = realNow; }
   };
   const s2 = await arrived(NZ, 'green');
-  const s2Red = await arrived(nzCopy('drain-time', 'ringNotice(session, e.card, mm.injectPeerCard(asOwn(e.card)), e.at)', 'ringNotice(session, e.card, mm.injectPeerCard(asOwn(e.card)))'), 'red');   // stale-pins: kept — the red's replacement (the release's drain), not an anchor
+  const s2Red = await arrived(nzCopy('drain-time', 'ringNotice(session, e.card, mm.injectPeerCard(asOwn({ ...e.card, cameAt: e.at })), e.at)', 'ringNotice(session, e.card, mm.injectPeerCard(asOwn(e.card)))'), 'red');   // stale-pins: kept — the red's replacement (the release's drain), not an anchor
   ok(s2.ringAt === s2.at && s2.iNotice >= 0 && s2.iQ2 > s2.iNotice, 'C1 (r7351 S2): a notice queued while a rebuild ran keeps its ARRIVAL time — the next rebuild places it before the turn recorded after it arrived', J(s2));
   ok(s2Red.ringAt === s2Red.at + 60000 && s2Red.iNotice > s2Red.iQ2, 'C1 RED CONTROL (the drain\'s time): the notice lands a minute late, after that turn', J(s2Red));
   // ⑬ r7351 S4: THE RE-POINT — an offer resolved AFTER a first rebuild (on the card that rebuild drew) stays resolved at the next one;

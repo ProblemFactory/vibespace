@@ -199,6 +199,7 @@ function feedPeerCardNow(session, card) {
   const own = NR.isOwnNotice(card);
   if (!session._historyLoaded && card && !card.msgId && !own) {   // C1: only a `recorded` card is held now — an own notice has the ring
     const held = session._heldPeerCards || (session._heldPeerCards = []);
+    card = { ...card, cameAt: Date.now() };   // 主开发 r16354: drawn now, and at each rebuild that finds no record of it: one card, one moment
     held.push(card);
     if (held.length > HELD_PEER_CARDS_CAP) {
       // verify r6: the bound drops the OLDEST and says so (once at the first drop, then every 32nd — a storm never floods the journal)
@@ -838,7 +839,7 @@ function drainQueue(session, mm, ctx = null) {
   while (session._rebuildQueue?.length) {
     const e = session._rebuildQueue.shift();
     try {
-      if (e.kind === 'peer') { if (mm.injectPeerCard) { if (NR.isOwnNotice(e.card)) ringNotice(session, e.card, mm.injectPeerCard(asOwn(e.card)), e.at); else replayCard(mm, e.card, ctx); } }   // C1: an own notice fed while the rebuild ran is ringed — at its ARRIVAL (r7351 S2)
+      if (e.kind === 'peer') { if (mm.injectPeerCard) { if (NR.isOwnNotice(e.card)) ringNotice(session, e.card, mm.injectPeerCard(asOwn({ ...e.card, cameAt: e.at })), e.at); else replayCard(mm, { ...e.card, cameAt: e.at }, ctx); } }   // C1: an own notice fed while the rebuild ran is ringed — at its ARRIVAL (r7351 S2)
       else if (e.kind === 'bcard') placeBrowserCard(mm, e.card, { emit: true, late: e.late }); // a card the rebuild's markers already held is the same id — never twice
       else if (e.kind === 'gclear') clearGroupCards(mm, e.keys, e.text);
       else if (e.kind === 'gcard') placeGroupCard(mm, e.card, { emit: true }); // lane group-report-card: the ring's card is the same id — never twice

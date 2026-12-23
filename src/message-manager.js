@@ -584,7 +584,7 @@ class MessageManager extends MessageWindow {
   // record never crosses stdout, and its body-less result.origin is skipped).
   // No containment dedup: the delivery site posts once per fire (same-body
   // repeats are legitimate — the 2.362.2 review lesson).
-  injectPeerCard({ fromName, text, msgId = null, resetCredit = null, kind = null, group = null, exitRun = null, channel = null, belongsTo = null, i18n = null, at = null, ownNotice = false }) {
+  injectPeerCard({ fromName, text, msgId = null, resetCredit = null, kind = null, group = null, exitRun = null, channel = null, belongsTo = null, i18n = null, at = null, ownNotice = false, cameAt = null }) {
     // C1 (stage C, r7047): `at` = a PLACEMENT BY TIME inside a history conversion (src/normalizers.js, VibeSpace's own notices kept on the
     // conversation): the card takes its own instant, and says no op — the rebuild's clients take the slab, as for every rebuilt record
     const placing = Number.isFinite(at) && at > 0;
@@ -609,7 +609,7 @@ class MessageManager extends MessageWindow {
     if (msgId && this._peerMsgIds.has(msgId)) return null;
     this._notePeerMsgId(msgId);
     this._leaveRecord();
-    this._currentTs = placing ? at : Date.now();
+    this._currentTs = placing ? at : Number(cameAt) || Date.now();   // `cameAt`: a card drawn some time after it came, or drawn again, says its one moment still (主开发 r16354: the search index knows it by that)
     // r7067 (b): VibeSpace's OWN notice (`ownNotice`, src/normalizers.js — the ring's card) takes the number of the turn it fell in and
     // never one of its own: the turns keep the transcript's numbers whether it is drawn or not. Every other card is its own turn marker.
     if (!ownNotice) this.turnIndex++;

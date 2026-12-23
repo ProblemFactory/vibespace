@@ -202,8 +202,10 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
   const whoWrote = (m) => { const v = AN.personRow(m); return v.person ? null : v.why; };
   /** THE ONE BUILDER of a card's row (the walk's and the re-key fallback's, 主开发 r11151 T7) */
   const rowOf = (m, body) => ({ mid: m.id, ts: m.ts, role: m.role, content: [{ type: 'text', text: body }], ...(m.peerGroup ? { peerGroup: { id: m.peerGroup.id } } : m.originKind === 'peer-message' ? { peerCard: true } : {}), ...(m.role === 'user' ? { who: whoWrote(m) } : {}) });
-  /** row B-8685: the hash ids a live conversation's cards still hold (a typed message the CLI has not written yet) — never healed away */
-  const typedHeld = (mm) => { const out = []; for (const m of (mm && mm.messages) || []) { const id = String((m && m.id) || ''), i = id.indexOf(':'); if (i >= 0 && id.startsWith('h:', i + 1)) out.push(id); } return out.slice(-4096); };
+  /** a card id's record part (`<prefix>:<record part>`), as the index keeps it */
+  const nameOf = (id) => { const s = String(id || ''), i = s.indexOf(':'); return i < 0 ? '' : s.slice(i + 1); };
+  /** row B-8685: the hash ids a live conversation's cards still hold (a typed message the CLI has not written yet), and, each with its moment, the names of its cards of no record that say what was said to the agent (主开发 r16354) — never healed away */
+  const typedHeld = (mm) => { const out = []; for (const m of (mm && mm.messages) || []) { let id = String((m && m.id) || ''); const name = nameOf(id); if (M.bareMid(name)) { if (m.role !== 'user') continue; id += M.heldName(name, m.ts).slice(name.length); } else if (!name.startsWith('h:')) continue; out.push(id); } return out.slice(-4096); };
   /** Called by session-stdout's feedLive gate for every live record: the
    *  session's NEW complete cards go to the index ~1.5 s later. Never throws. */
   function noteLive(session) {
@@ -262,13 +264,14 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       }
       cur.from = posOf(walk.from);
       // 主开发 r16001: what the older pages lay is no card of the list, and still this conversation's words: sent once the load is whole, then the ones that joined or changed since
-      // (主开发 r16333). Their rows are taken out first: the index keeps the row it has of a card's id, and a kept card may say something new under its own (a notice's
-      // counts from one again with each start of the hub)
+      // (主开发 r16333). Their rows are taken out first: the index keeps the row it has of a card's id, and a kept card may say something new under its own (a group's
+      // message cleared). Never a notice's: its number counts from one again with each start of the hub, and the row that has it may be another's (r16354: set aside at the write)
       const dues = mm.olderDues && !session._rebuildQueue ? [...mm.olderDues.values()].filter((d) => d.rev > (cur.aside || 0)) : [];
       if (dues.length) {
         cur.aside = mm.olderDues.rev;
         const said = require('../normalizers.js').drawDues(mm, dues, session.backend || undefined).flatMap(({ card }) => { const body = M.textOf(card); return body ? [[card, rowOf(card, body)]] : []; });
-        if (said.length) call('dropMessages', { sid, host: session.host || '', mids: said.map(([c]) => c.id) }).catch(() => { cur.aside = -1; });
+        const own = said.map(([c]) => c.id).filter((id) => !M.bareMid(nameOf(id)));
+        if (own.length) call('dropMessages', { sid, host: session.host || '', mids: own }).catch(() => { cur.aside = -1; });
         for (const [c, row] of said) { outCards.push(c); out.push(row); }
       }
       if (!out.length) { heal(); return; }
