@@ -6144,6 +6144,11 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const folder = file ? HMK.dataFolderOfLineage({ config: file }) : null;
     return { ours: false, sure: here === false && !!file, elsewhere: here === false && !!folder, folder };
   }
+  /** A NUMBER IS NO DRIVER: a session says «active» by the number in a file, and after its driver was cut off that number can be any process's by now, one born after the record's open
+   *  among them. Where the driver gave no answer of its own (`silent`), only a driver of the process table with that very number and start says that one runs there: the one test of
+   *  the sweep, of a failed start and of a conversation's own start (round 629). The number can be ANOTHER session's driver's by now, too: a row that names another namespace than
+   *  `ns` is none (one that names none counts, as in the sweep). `rows`: a table that WAS read; `start` null (not read): by its number */
+  const driverIn = (rows, pid, start, ns) => rows.some((x) => x && x.pid === pid && (start == null || String(x.starttime) === String(start)) && /agent-browser/.test(path.basename(String((x.argv || [])[0]))) && [undefined, null, '', ns].includes((x.env || {}).AGENT_BROWSER_NAMESPACE));
   /** WHAT ANSWERS in this profile's own session before a launch → {pid, starttime, ours, sure, folder} | null (no socket there, the common start: one look; or nothing that
    *  answers for itself: a session says «active» by the number in a file, and after a driver was cut off that number can be any process's (`silent`). The open decides
    *  then, as before). Where a machine reads no starts nothing could be told apart: not asked there */
@@ -6188,29 +6193,32 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         return { session: ns || 'default', answered: !!(i && i.ok), active: !!(i && i.active), pid, socketDir: i && i.socketDir ? String(i.socketDir) : null, starttime: pid ? await launchStart(pid) : null, silent: !!(i && i.silent) };
       })();
       const a = await Promise.race([ask, late]).finally(() => clearTimeout(timer));
-      if (!a || a.late || !a.answered) out = { what: 'silent', late: !!(a && a.late) };
-      else if (!a.active || !a.pid) out = { what: 'none' };
+      const ownFolder = !!a && !!runDir && a.socketDir === runDir;
+      // r10204 (8): a table that did not answer (within what is left) is NOT READ — its Chrome is said as not read, never as none; neither is an empty one that says `unread` (round 629 C2, as the sweep has it)
+      const tableOf = async (d) => { let tm = null; try { const rows = await Promise.race([(daemonTable || F.daemonRows)(), new Promise((res) => { tm = setTimeout(() => res(null), left()); if (tm && typeof tm.unref === 'function') tm.unref(); })]); if (Array.isArray(rows) && !rows.unread) return { tableRead: true, stands: driverIn(rows, d.pid, d.starttime, rec.ns), row: (O.daemonsFromRows(rows) || []).find((x) => x.pid === d.pid && String(x.starttime) === String(d.starttime)) || null }; } catch { /* not read */ } finally { clearTimeout(tm); } return { tableRead: false, stands: false, row: null }; };
+      // row B-5a6d, round 629 (C1): the driver gave no answer of its own, so its number is asked of the table FIRST: no driver has it ⇒ nothing stands there (it was told as «a driver process
+      // found in its folder»); the table not read ⇒ one that did not answer, never a number put on a record or said to be a driver
+      const t = a && a.answered && a.active && a.pid && a.silent ? await tableOf(a) : null;
+      if (!a || a.late || !a.answered || (t && !t.tableRead)) out = { what: 'silent', late: !!(a && a.late) };
+      else if (!a.active || !a.pid || (t && !t.stands)) out = { what: 'none' };
       else {
-        const ownFolder = !!runDir && a.socketDir === runDir;
-        const v = O.namespaceVerdict([a], { runDir, recStart: openAt, tableRead: true });
-        if (!v.prove.length) out = { what: 'found', pid: a.pid, starttime: a.starttime, ownFolder };
+        const v = O.namespaceVerdict([a], { runDir, recStart: openAt, tableRead: true }), d = v.prove[0] || null;
+        const { row, tableRead } = d || (eph && ownFolder) ? t || await tableOf(a) : { row: null, tableRead: false };
+        // row B-5a6d: the folder and the moment are a copy's of this data folder too, started in the same second: one that runs with a launch file which is not this data folder's is
+        // left, by the sweep's own rule: a folder not read before is read here, inside this failure's bound, and one still not read is no proof (nor is a row that says nothing of a
+        // driver without an answer). Asked of one older than this open too where the record is a conversation's: that one keeps its number (below)
+        const file = row && row.env ? row.env.AGENT_BROWSER_CONFIG : null;
+        if (file && hubFactsOf().configHere(file) === null) await boundedRead(readConfigDir(file, { again: true }), left());
+        const theirs = (!!file && hubFactsOf().configHere(file) !== true) || (a.silent && !row);
+        if (!d) out = { what: 'found', pid: a.pid, starttime: a.starttime, ownFolder, theirs };
         else {
-          const d = v.prove[0];
-          // r10204 (8): a table that did not answer (within what is left) is NOT READ — its Chrome is said as not read, never as none
-          let row = null, tableRead = false;
-          { let tm = null; try { const rows = await Promise.race([(daemonTable || F.daemonRows)(), new Promise((res) => { tm = setTimeout(() => res(null), left()); if (tm && typeof tm.unref === 'function') tm.unref(); })]); if (Array.isArray(rows)) { tableRead = true; row = (O.daemonsFromRows(rows) || []).find((x) => x.pid === d.pid && String(x.starttime) === String(d.starttime)) || null; } } catch { row = null; } finally { clearTimeout(tm); } }
-          // row B-5a6d: the folder and the moment are a copy's of this data folder too, started in the same second: one that runs with a launch file which is not this data folder's is
-          // left, by the sweep's own rule: a folder not read before is read here, inside this failure's bound, and one still not read is no proof
-          const file = row && row.env ? row.env.AGENT_BROWSER_CONFIG : null;
-          if (file && hubFactsOf().configHere(file) === null) await boundedRead(readConfigDir(file, { again: true }), left());
-          const theirs = (!!file && hubFactsOf().configHere(file) !== true) || (a.silent && !row);   // …nor is a number the driver itself did not answer for, and no driver of the table has (the sweep's rule)
           if (!theirs) noteDoor(rec.profileId, 'a failed start: the daemon its own open started', d.pid);   // named BEFORE it acts
           const r = theirs ? 'theirs' : await endProcess(d.pid, d.starttime, { termMs: soft(1500), site: 'the keeper: a failed start (the daemon its own open started)' });
           if (r === 'ended' || r === 'gone') {
             let chromeLeft = 0;
             for (const x of ((row && row.chrome) || [])) { if (!x || x.starttime == null) continue; if (left() > 0) await endProcess(x.pid, x.starttime, { termMs: soft(1000), site: 'the keeper: a failed start (its daemon\'s Chrome)' }); else chromeLeft++; }
             out = { what: 'ended', pid: d.pid, chromeUnread: !tableRead, chromeNotFound: tableRead && !row, chromeLeft };   // r10382 (3): answered, no row ⇒ not found
-          } else out = { what: 'found', pid: d.pid, starttime: d.starttime, ownFolder: true, survived: r === 'survived' };
+          } else out = { what: 'found', pid: d.pid, starttime: d.starttime, ownFolder: true, survived: r === 'survived', theirs };
         }
       }
     }
@@ -6234,7 +6242,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if (!eph && openAt == null && prev && prev.openUnresolved && runDir && prev.socketDir === runDir) {   // (r15769: one with no moment as it is, too)
       rec.socketDir = prev.socketDir; rec.starttime = prev.starttime == null || String(prev.starttime) === '' ? null : prev.starttime; rec.pid = null; rec.openUnresolved = true; inherited = true;
     }
-    if (eph && out.what === 'found' && out.ownFolder && out.pid && out.starttime != null) { rec.pid = out.pid; rec.starttime = out.starttime; }
+    if (eph && out.what === 'found' && out.ownFolder && !out.theirs && out.pid && out.starttime != null) { rec.pid = out.pid; rec.starttime = out.starttime; }   // round 629: never another's, which this failure has just left standing: a Stop of this record would end it
     // the row's clause (law 3) from what was READ — the module's PURE openLeftFor (主开发 r10382 (2) and (4))
     { const ol = openLeftFor(out, { eph, runDir, at: now() }); if (ol) rec.openLeft = ol; }
     // said ONCE, in the journal (law 4); the row's own words come from rec.openLeft, after the driver's sentence (law 3)
@@ -6323,6 +6331,23 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         log.warn?.(`[browser] ephemeral ${profileId}: NOT started again — its recorded daemon (pid ${prev.pid}) is still that process: ${words}`);
         throw namedError(silent ? 'browser_not_answering' : (code0 || 'browser_not_answering'), words);
       }
+      // row B-5a6d, round 629: A NUMBER IS NO DRIVER, here too. One that was cut off leaves its session's file, and the number in it can be another program's by now: taken for the daemon,
+      // it went on the record with that program's own start, and the next Stop ended it. Where the driver gives no answer of its own it is taken only as the very process the record
+      // kept, or as a driver of the process table; else nobody answers there, and this start goes on to its launch. The table not read: refused by name, and the number is on no record
+      let nobody = null;
+      if (info && info.active && info.silent && Number.isInteger(info.pid)) {
+        const st = await launchStart(info.pid), kept = !!prev && prev.pid === info.pid && st != null && String(prev.starttime) === String(st);
+        if (!kept && F.startsReadable()) {   // where a machine reads no starts nothing is ever signalled by a number: as before
+          const t = await boundedRead((daemonTable || F.daemonRows)(), FAILED_OPEN_MS), rows = t && !t.e && Array.isArray(t.v) && !t.v.unread ? t.v : null;
+          if (!rows) {
+            const words = 'the browser driver of this conversation gives no answer, and the list of this machine\'s processes could not be read, so whether it still runs is not known. Nothing was started and nothing was ended; run the command again';
+            if (prev) reg.browsers[profileId] = prev; else { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = words; }
+            commit(); log.warn?.(`[browser] ephemeral ${profileId}: NOT started — ${words}`);
+            throw namedError('browser_not_answering', words);
+          }
+          if (!driverIn(rows, info.pid, st, ns)) { nobody = info.pid; info = { ...info, active: false }; }
+        }
+      }
       let adopted = false;
       let openAtE = null, runDirE = null;   // 主开发 r9685 (row B-d62d): the launched road's open moment and run folder
       if (info && info.active && Number.isInteger(info.pid)) {
@@ -6407,6 +6432,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
           throw namedError(r.code === 'browser_cli_unconfirmed' ? r.code : /binary_absent/.test(text) ? 'binary_absent' : 'launch_failed', told); // B-7a30: the door's refusal keeps its name
         }
         try { info = await rt.info(null, { extraEnv: env0 }); } catch { info = null; }
+        if (nobody != null && info && info.silent && info.pid === nobody) info = { ...info, active: false };   // the same number, and still no answer: the open brought no driver up
       }
       if (!info || !info.active) {
         rec.state = 'failed'; rec.endedAt = now(); rec.lastError = 'the daemon did not report itself active after open';
@@ -8200,7 +8226,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (!lk.ok) { const e = failed(lk.code, lk.error); e.holderPid = lk.holderPid; if (lk.endable === true) e.endable = true; if (lk.mine === true) e.mine = true; throw e; }
       // row B-5a6d: …and before anything is written for this launch, what answers in this profile's own session already
       const runDirN = runDirOf(rec.socketRoot || B.socketRootFor({ home: rtEnv.HOME || homeDir, xdgRuntimeDir: typeof rtEnv.XDG_RUNTIME_DIR === 'string' && rtEnv.XDG_RUNTIME_DIR ? rtEnv.XDG_RUNTIME_DIR : null, socketDir: null }).root, ns);
-      const notOurs = (d) => { rec.openLeft = { what: 'stranger', kind: 'named', pid: d.pid, starttime: d.starttime, ...(d.folder ? { folder: d.folder } : {}), ...(d.opened ? { opened: true } : {}), at: now() }; log.warn?.(`[browser] ${profileId}: NOT started — a driver answers in its session (pid ${d.pid}) that is not proven ours${d.folder ? `: its launch file is of ${d.folder}` : ''}; ${d.opened ? 'the start had sent its browser to an empty page before that was found' : 'nothing opened in it'}, nothing ended`); return Object.assign(failed('driver_not_ours', notOursText(p, d, true), notOursText(p, d, false)), { holderPid: d.pid, why: d.elsewhere ? 'elsewhere' : 'unproven', ...(d.opened ? { opened: true } : {}) }); };
+      const notOurs = (d) => { rec.openLeft = { what: 'stranger', kind: 'named', pid: d.pid, starttime: d.starttime, ...(d.folder ? { folder: d.folder } : {}), ...(d.opened ? { opened: true } : {}), at: now() }; log.warn?.(`[browser] ${profileId}: NOT started — a driver answers in its session (pid ${d.pid}) that is not proven ours${d.folder ? ': it runs with another data folder\'s launch file' : ''}; ${d.opened ? 'the start had sent its browser to an empty page before that was found' : 'nothing opened in it'}, nothing ended`); return Object.assign(failed('driver_not_ours', notOursText(p, d, true), notOursText(p, d, false)), { holderPid: d.pid, why: d.elsewhere ? 'elsewhere' : 'unproven', ...(d.opened ? { opened: true } : {}) }); };
       const stood = await standsBefore(p, ns, prevRec, runDirN);
       if (stood && !stood.ours) throw notOurs(stood);
       { const gs = await geoStoreAt(p, stockEnv && stockEnv.geolocation); if (!gs.ok) throw failed('browser_place_not_held', `"${p.label}" was not started: its location setting could not be written into its browser profile — ${gs.why}; it never runs where a site could read this machine's location`); }   // B-9584 U2c: FAIL CLOSED AT THE BROWSER (the profile's own stored denial), before its Chrome starts
@@ -8854,10 +8880,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     // r9766: NOT READ IS NEVER EMPTY — a table that threw or could not be read keeps every unanswered session LEFT (named, no pid)
     let ds = [], tableRead = true, rows0 = [];
     try { const rows = await (daemonTable || F.daemonRows)(); tableRead = Array.isArray(rows) && !rows.unread; rows0 = Array.isArray(rows) ? rows : []; ds = O.daemonsFromRows(rows); } catch { ds = []; tableRead = false; }
-    // row B-5a6d: A NUMBER IS NO DRIVER — a session says «active» by the number in a file, and after its driver was cut off that number can be any process's by now, one
-    // born after this record's open among them: this sweep ended it. Where the driver itself gave no answer and no driver of a table that was read has that number and
-    // start, nothing stands there; a table not read keeps it left and named. (A driver of ours that hangs has its row, and is ended as before)
-    for (const a of answers) if (a.silent && a.pid && !rows0.some((x) => x && x.pid === a.pid && String(x.starttime) === String(a.starttime) && /agent-browser/.test(path.basename(String((x.argv || [])[0]))))) { if (tableRead) a.active = false; else a.answered = false; }
+    // row B-5a6d: A NUMBER IS NO DRIVER (driverIn): this sweep ended the process that had the number. No driver of a table that was read has it: nothing stands there; a table
+    // not read keeps it left and named. (A driver of ours that hangs has its row, and is ended as before)
+    for (const a of answers) if (a.silent && a.pid && !driverIn(rows0, a.pid, a.starttime, rec.ns)) { if (tableRead) a.active = false; else a.answered = false; }
     // r9766 (a): a lease's session name repeats across the profiles one conversation leases — the table row must be of THIS namespace (a row
     // that carries none is matched by its session, as before: named, never signalled)
     for (const a of answers) if (!a.answered) { const d = ds.find((x) => x.env && x.env.AGENT_BROWSER_SESSION === a.session && (x.env.AGENT_BROWSER_NAMESPACE == null || x.env.AGENT_BROWSER_NAMESPACE === rec.ns)); if (d) a.tablePid = d.pid; }
@@ -12919,11 +12944,11 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // (the default target of a live view opened before its first command). `stream status` under its
       // pairs would SPAWN a background daemon on the real 0.38.1 (measured) that nobody records — so only
       // the launch-free `session info` is asked: a daemon an escaped command (or a pre-C3 session) already
-      // runs under those very pairs is SHOWN, none ⇒ `no-browser` (not-started), and the view waits.
+      // runs under those very pairs is SHOWN, none ⇒ `no-browser` (not-started), and the view waits. (`silent`, row B-5a6d: a number in its file and no driver's own answer is none)
       if (!e) {
         let info = null;
         try { info = typeof rt.info === 'function' ? await rt.info(null, { extraEnv: S.pairsToEnv(target.envPairs) }) : null; } catch { info = null; }
-        if (!info || !info.active) return { ok: false, port: null, code: 'no-browser', state: 'not-started', error: 'this conversation has not opened its browser yet — its next command starts it' };
+        if (!info || !info.active || info.silent) return { ok: false, port: null, code: 'no-browser', state: 'not-started', error: 'this conversation has not opened its browser yet — its next command starts it' };
       }
       const r = await rt.streamPort(null, { extraEnv: S.pairsToEnv(target.envPairs) });
       return r.ok ? { ok: true, port: r.port, error: null, code: null } : { ok: false, port: null, code: (r.code === 'browser_cli_gone' || r.code === 'browser_cli_unconfirmed') ? r.code : 'stream_unavailable', error: r.error };
@@ -13108,7 +13133,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (!Array.isArray(pairs) || !pairs.length) return { ok: false, code: 'not_managed', error: 'this browser has no recorded pairs on this server' };
       if (!e) { // no record of ours: only a daemon that already runs under these pairs is asked (the launch-free `session info` first — lane P verify's rule)
         let info = null; try { info = typeof rt.info === 'function' ? await rt.info(null, { extraEnv: S.pairsToEnv(pairs) }) : null; } catch { info = null; }
-        if (!info || !info.active) return { ok: false, code: 'browser_stopped', error: 'the browser is not running — its size is set when it runs again' };
+        if (!info || !info.active || info.silent) return { ok: false, code: 'browser_stopped', error: 'the browser is not running — its size is set when it runs again' };   // `silent` (row B-5a6d): a number in its file and no driver's own answer: a `set` would start one that nobody records
       }
       r = await rt.exec(null, argv, { extraEnv: S.pairsToEnv(pairs), timeout: 15000 });
     } else {

@@ -12364,10 +12364,15 @@ INVARIANTS:
   than the open (a copy's start in the same second). A NUMBER IS NO DRIVER, at the ends too: a Stop's sweep, the look for what a failed start left, and a failed start
   itself ended whatever process had the number in the session's file, were it born after the record's open: a driver was cut off, its number went to somebody's program, and
   the Stop ended that. Where the driver gave no answer for itself, only a driver of the process table with that very number and start is ended (one of ours that hangs has its
-  row); a table that was read and has none says that nothing stands there, one not read keeps it named and left. WHAT A PERSON SEES: the row and the message name the
-  process, why, and the one act (end it on the machine, then start again), in three languages; the row alone names the other data folder: an agent is told
-  that it is another VibeSpace's, never where that one lies. Where the open had gone there, every one of these says so: that browser was sent to an empty page. A launch file that names no VibeSpace folder (a person's own) is said as not proven, never as another VibeSpace's. The row names a process that stands or none: once it is gone it says so (`strangerNow`, read at each view). A file not read is no proof and
-  is not remembered as one: the next start reads it again. NAMED LIMITS: a conversation's own temporary browser adopts what answers under its own pairs, by design; a
+  row); a table that was read and has none says that nothing stands there, one not read keeps it named and left. A CONVERSATION'S OWN START asks the same (round 629): where the
+  driver gave no answer of its own its number is taken (where the machine reads process starts) only as the very process the record before it kept (number and start), or as a driver of the table (`driverIn`, one
+  test with the sweep and the failed start: that number, that start, the driver's program, and no other session's: the number can be another conversation's driver's by now); else nobody answers there and the start goes on to its launch; the table not read: refused (`browser_not_answering`), and the number is on no record. It took the bare
+  number, wrote it down with that program's own start, and the next Stop ended the program. Nor does a failed start of a conversation put another folder's driver on its record, one it
+  has just spared or one that stood there first. The live view and the page's size, asked for a conversation with no record, take such a number for no browser. WHAT A PERSON SEES: the row and the message name the
+  process, why, and the one act (end it on the machine, in a terminal window of VibeSpace there, then start again), in three languages; the row alone names the other data folder:
+  an agent is told, and the journal says, that it is another VibeSpace's, never where that one lies. Where the open had gone there, every one of these says so: that browser was sent to an empty page. A launch file that names no VibeSpace folder (a person's own) is said as not proven, never as another VibeSpace's. The row names a process that stands or none: once it is gone it says so (`strangerNow`, read at each view). A file not read is no proof and
+  is not remembered as one: the next start reads it again. NAMED LIMITS: a conversation's own temporary browser adopts a driver that ANSWERS under its own pairs, by design; a failed start whose driver
+  did answer while the process table was not read ends it by its folder and moment, its launch file not known (a failed start must not leave its own driver holding the profile); a
   paired machine's start is ruled by that machine's owner question (row B-456e); the socket folder of a Chrome that VibeSpace opens itself
   is named by the profile too, and that road is not judged; a stranger that came up after this start's open and answers it is taken for this start's own, for its age says
   so (two VibeSpaces over copies of one folder, the same profile, the same moment), and so is one whose file was not read where the open's own moment was not; a stranger that
@@ -12376,7 +12381,7 @@ INVARIANTS:
   the folder (a Stop's, live or not, and the look before a start for what a FAILED start left) ends a driver there by the folder and the moment, as before, unless it runs with another folder's file: one
   started by hand there meanwhile carries none; where a machine reads
   no process starts (macOS) nothing can be told apart and nothing is asked; an own driver that carries no launch file, and that no record names, is refused: a person
-  ends it once. Suite: scripts/test-browser-driver-proof.mjs, each law with its red copy.
+  ends it once. Suites: scripts/test-browser-driver-proof.mjs and its half scripts/test-browser-driver-number.mjs (a number is no driver), each law with its red copy.
 - **A browser's own children (a named limit, 主开发 r11198):** nothing of VibeSpace ends a browser's child (a renderer, the zygote, the GPU process): the keeper ends the browser's main by its pid and start, and every reader skips `--type=` processes on purpose; a child ends by the browser's own design when its channel to the main closes, and one stopped or stuck in the kernel at that moment outlives it, reparented to init, and is seen only as memory — no record, socket or held end's tree read names it.
 - **The row says what is true (law 3):** after the driver's own sentence (record 3281), one clause per case and kind — ended; not answered
   (named: the next Stop or start ends it once it answers; a conversation's own: it ends by itself when idle, or that conversation's next start takes

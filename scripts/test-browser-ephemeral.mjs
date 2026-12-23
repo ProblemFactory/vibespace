@@ -2560,7 +2560,7 @@ console.log('— ⑧ MULTIVIEW: the real keeper — the per-conversation cap (he
     const ksrc = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
     // 2.369.183: the attachment guard is lane H's (naive study 2 finding 3) — P's own copy of it merged into it
     const G1 = "    if (!reg.browsers[p.id] || reg.browsers[p.id].state !== 'ready') return { ok: false, port: null, code: 'browser_stopped', state: reg.browsers[p.id] ? reg.browsers[p.id].state : 'not-started', error: `\"${p.label}\"'s browser is not running — the agent's next browser command starts it again, and this view reconnects then` };\n";
-    const G2 = "        if (!info || !info.active) return { ok: false, port: null, code: 'no-browser', state: 'not-started', error: 'this conversation has not opened its browser yet — its next command starts it' };\n";
+    const G2 = "        if (!info || !info.active || info.silent) return { ok: false, port: null, code: 'no-browser', state: 'not-started', error: 'this conversation has not opened its browser yet — its next command starts it' };\n";
     const G3 = 'taskGroup: groupCapOf(bk), setting:';
     ok(gateOf(ksrc.includes(G1)) && gateOf(ksrc.includes(G2)) && verdictOf(ksrc.includes(G3)), 'NEGATIVE CONTROL setup: the three guards are found in src/server/browser-keeper.js');
     const mk = (src, tag, extra) => MK.load('src/server/browser-keeper.js', src, tag).create({ ...socketPlaces(), homeDir: fakeHome, env: () => rtEnv, broadcast: null, serverSetting: (x) => settings[x], getTelemetry: () => null, liveKeys: () => live, facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3, ...extra });

@@ -427,7 +427,7 @@ function humanRefusalText(code, facts = {}, tIn) {
     // row B-5a6d: a start refused over a driver that is not proven VibeSpace's own (`why`: elsewhere | unproven; `opened`: it had sent that browser to an empty page by then)
     case 'driver_not_ours': { const pid = Number.isInteger(f.pid) ? f.pid : '?', page = f.opened === true ? ' ' + t('By the time this was found, that browser had been sent to an empty page.') : '';
       return (f.why === 'elsewhere' ? t('“{label}” was not started: a browser of another VibeSpace folder already answers for it (process {pid}). Stop it in that VibeSpace, or end it by hand if that one is gone, then try again.', { label, pid })
-        : t('“{label}” was not started: something already answers for it (process {pid}), and VibeSpace cannot prove that it started it. End it on the machine VibeSpace runs on, then try again.', { label, pid })) + page; }
+        : t('“{label}” was not started: something already answers for it (process {pid}), and VibeSpace cannot prove that it started it. End it on the machine VibeSpace runs on (a VibeSpace terminal window there will do), then try again.', { label, pid })) + page; }
     case 'browser_unstable': return t('Its browser keeps closing — press Stop on its row first, then try again.');
     case 'cap': return t('{n} browsers are running on this computer — the most it runs at once. Stop one, then Browse yourself again.', { n: num(f.n) || 6 });
     case 'not_browsing': return t('You are not browsing “{label}” any more.', { label });

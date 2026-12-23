@@ -308,7 +308,7 @@ function namespaceVerdict(answers = [], { runDir = '', recStart = null, tableRea
     if (!a.answered) {   // r9551 (F1): A STALE SOCKET FILE IS NOT A DAEMON — no process of that session in a table THAT WAS READ: nothing stands
       // r9766 (b): the words by what the ask saw — its bound ran out (timedOut), a refusal of its own, or not known; NOT READ IS NEVER
       // EMPTY: a table that could not be read keeps the session LEFT and named (no pid), never «nothing stands»
-      const asked = a.timedOut === true ? 'it did not answer its session info within its bound (a page\'s own dialog may hold it)' : a.timedOut === false ? 'it refused its session info' : 'it did not answer its session info';
+      const asked = a.silent === true && pid ? `its session names process ${pid}, which may be another program's by now, and its driver gave no answer of its own` : a.timedOut === true ? 'it did not answer its session info within its bound (a page\'s own dialog may hold it)' : a.timedOut === false ? 'it refused its session info' : 'it did not answer its session info';
       if (Number.isInteger(a.tablePid) && a.tablePid > 1) leave.push({ session, pid: a.tablePid, why: `${asked}: not proven, left` });
       else if (tableRead === false) leave.push({ session, pid: null, why: `${asked}, and the process table could not be read${runDir ? ` (its socket file ${runDir}/${session}.sock)` : ''}: not proven, left` });   // r9923 (the round's should): the file named — the person's way out on a hub with no /proc
       continue;
