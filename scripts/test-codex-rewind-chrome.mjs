@@ -103,7 +103,9 @@ const door = (words) => press(`(${MSG(words)} && ${MSG(words)}.querySelector(':s
 const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); await new Promise((r) => ws.on('open', r));
 const frames = []; ws.on('message', (d) => { try { frames.push(JSON.parse(String(d))); } catch { } });
 const create = async (cwd, reqId) => { ws.send(JSON.stringify({ type: 'create', backend: 'codex', mode: 'chat', cwd, reqId })); const f = await until(() => frames.find((m) => m?.type === 'created' && m.reqId === reqId) || frames.find((m) => m?.type === 'created' && m.cwd === cwd), 20000); return f && f.sessionId; };
-const ONE = 'Set up the shop page', TWO = 'Add a basket with a total', THREE = 'Now write tests for it', FOUR = 'Add only the basket icon';
+const ONE = 'Set up the shop page', TWO = 'Add a basket with a total', THREE = 'Now write tests for it', FOUR = 'Add only the basket icon', LONG = 'See ' + 'a_long_file_name_'.repeat(5);
+/** how far below the reader's place the conversation goes on, in px: under 50 the reader is at its end */
+const DOWN = `Math.round(${VIEW}._messageList.scrollHeight - ${VIEW}._messageList.scrollTop - ${VIEW}._messageList.clientHeight)`;
 
 try {
   const up = await page(1280, 800, false, 'en'), sid = await create(MAIN, 'cr-main'), opened = up && sid ? await open(sid, 'Shop page', MAIN) : false;
@@ -120,8 +122,8 @@ try {
   await shot('offer-en-1280.png');
 
   console.log('② what is said before anything is asked');
-  const p1 = await door(TWO), dlg = await until(() => ev(`(() => { const d = ${DLG()}; return d && { hint: [...d.querySelectorAll('.dialog-hint')].map((p) => p.textContent).join(' '), ok: d.querySelector('.btn-create')?.textContent }; })()`), 10000);
-  ok(p1 === true && !!dlg && dlg.hint === t('This message and everything after it are taken back — {n} turns. This cannot be undone, and the agent will no longer remember them. Files on disk are not rolled back: whatever the agent changed stays as it is now.', { n: 2 }) && dlg.ok === t('Rewind') && asked(MAIN, 'thread/revert').length === 0, 'two turns go, and files on disk stay as they are; Codex is asked nothing yet', { p1, miss: press.lastMiss, dlg });
+  const p1 = await door(TWO), dlg = await until(() => ev(`(() => { const d = ${DLG()}; const h = d && [...d.querySelectorAll('.dialog-hint')].map((p) => p.textContent); return d && { hint: h[0], more: h.slice(1), down: ${DOWN}, ok: d.querySelector('.btn-create')?.textContent }; })()`), 10000);
+  ok(p1 === true && !!dlg && dlg.hint === t('This message and everything after it are taken back — {n} turns. This cannot be undone, and the agent will no longer remember them. Files on disk are not rolled back: whatever the agent changed stays as it is now.', { n: 2 }) && dlg.more.length === (dlg.down < 50 ? 0 : 1) && dlg.ok === t('Rewind') && asked(MAIN, 'thread/revert').length === 0, 'two turns go, and files on disk stay as they are; Codex is asked nothing yet', { p1, miss: press.lastMiss, dlg });
   await shot('confirm-en-1280.png');
 
   console.log('③ the press');
@@ -178,17 +180,23 @@ try {
   const sw = await reminders(true); await type(TWO); await answered(TWO);
   const its = await until(async () => { const d = (await drawn()).filter((x) => /VibeSpace bookkeeping/.test(x)); return d.length && !await ev(`!!${VIEW}._chatInput?.isStreaming`) ? d : null; }, 15000);
   const swOff = await reminders(false); await type(THREE); await answered(THREE);
-  const hintNow = async (words) => { const p = await door(words), h = await until(() => ev(`(() => { const d = ${DLG()}; return d && [...d.querySelectorAll('.dialog-hint')].map((p) => p.textContent).join(' '); })()`), 10000); return { p, miss: press.lastMiss, h }; };
+  const hintNow = async (words) => { const p = await door(words), hs = await until(() => ev(`(() => { const d = ${DLG()}; return d && [...d.querySelectorAll('.dialog-hint')].map((p) => p.textContent); })()`), 10000); return { p, miss: press.lastMiss, h: hs && hs[0], more: hs && hs.slice(1), down: await ev(DOWN) }; };
+  /** what the confirm says beside the number to a reader who is not at the end: the newest of the agent's messages still standing, by the page's own list */
+  const NEWEST = async () => t('The newest of the agent\'s messages that is taken back: “{text}”', { text: await ev(`${VIEW}._messages.filter((m) => m.role === 'assistant' && !m.rewound && m.content.some((c) => c.text)).at(-1).content.map((c) => c.text || '').join('').trim()`) });
+  const tall = (height) => cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height, deviceScaleFactor: 1, mobile: false });
   const ends8 = async (yes) => { const p = await press(`(${DLG()} && ${DLG()}.querySelector('${yes ? '.btn-create' : '.btn-cancel'}'))`); await until(() => ev(`!${DLG()}`), 5000); return p === true; };
   const NOT = 'Files on disk are not rolled back: whatever the agent changed stays as it is now.', one8 = t('This message and everything after it are taken back — 1 turn. This cannot be undone, and the agent will no longer remember it. ' + NOT), two8 = t('This message and everything after it are taken back — {n} turns. This cannot be undone, and the agent will no longer remember them. ' + NOT, { n: 2 });
-  const above = await hintNow(TWO); await shot('reminder-confirm-en-1280.png'); const shut8 = await ends8(false), turns8 = asked(TOLD, 'turn/start').length;
+  await tall(460); const above = await hintNow(TWO), newest8 = await NEWEST(); await shot('reminder-confirm-en-1280.png'); const shut8 = await ends8(false); await tall(800); const turns8 = asked(TOLD, 'turn/start').length;
   ok(!!seen8 && sw === 200 && swOff === 200 && !!its && its.length === 1 && turns8 === 4 && above.p === true && above.h === two8 && shut8 && asked(TOLD, 'thread/revert').length === 0, 'pressed above it: four turns ran, three of them a person\'s; the confirm says 2 turns, the reminder\'s own is not counted beside the answer it follows', { seen8, sw, swOff, its, turns8, above, shut8 });
+  ok(above.down >= 50 && !!above.more && above.more.length === 1 && above.more[0] === newest8 && newest8.includes(THREE), 'the reader is not at the end: the confirm names the newest message that goes, in one line', { above, newest8 });
   const below = await hintNow(THREE), went = await ends8(true), third = await until(async () => { const d = await drawn(); return d.includes(`~${THREE}~`) ? d : null; }, 10000), first8 = asked(TOLD, 'thread/revert');
   ok(below.p === true && below.h === one8 && went && !!third && third.filter((x) => /VibeSpace bookkeeping/.test(x)).every((x) => !x.startsWith('~')) && third.includes(TWO) && first8.length === 1, 'pressed below it: 1 turn, and the reminder\'s answer stands with the message above', { below, went, third: third || await drawn(), first8 });
   await ev(`(() => { const b = ${BOX}; b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
   const upper = await hintNow(TWO), went2 = await ends8(true), whole = await until(async () => { const d = await drawn(); return d.includes(`~${TWO}~`) ? d : null; }, 10000), second8 = asked(TOLD, 'thread/revert');
   ok(upper.p === true && upper.h === one8 && went2 && !!whole && whole.slice(0, 2).join('|') === `${ONE}|A: ${ONE}` && whole.slice(2).every((x) => /^[~[]/.test(x)) && whole.some((x) => x.startsWith('~') && /VibeSpace bookkeeping/.test(x)) && second8.length === 2 && second8[1].beforeTurnId !== second8[0].beforeTurnId, 'then above it: 1 turn, and the reminder\'s answer goes with the message it followed', { upper, went2, whole: whole || await drawn(), second8 });
   await shot('reminder-taken-back-en-1280.png');
+  // for the phone below: an answer with one long word stands at this conversation's end
+  await ev(`(() => { const b = ${BOX}; b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`); await type(LONG); const long8 = await answered(LONG);
 
   console.log('⑤ ⑥ on a phone, in Chinese');
   const menuOf = async (words) => { const p = await press(`(${MSG(words)} && ${MSG(words)}.querySelector('.chat-msg-more'))`, { scroll: 'center' });
@@ -199,6 +207,13 @@ try {
   const p9 = !!row9.row && await press(`([...document.querySelectorAll('.chat-msg-menu > *')].find((x) => x.textContent.includes(${JSON.stringify(t('Rewind to here'))})))`), why9 = await until(async () => { const s = await toasts(); return s.includes(t(CANNOT)) ? s : null; }, 8000);
   ok(row9.p === true && !!row9.row && row9.row.shown && !row9.row.off && row9.row.text.trim() === t('Rewind to here') && p9 === true && !!why9 && asked(OLDER, 'thread/revert').length === 0, 'the older one: the row in the message\'s menu can be pressed, and the press says why it cannot be rewound; Codex is asked nothing', { row9, p9, miss: press.lastMiss, toasts: await toasts() });
   await shot('older-zh-390.png'); await shut();
+  // far up on a phone: the confirm names the newest message that goes
+  await page(390, 560, true, 'zh'); await open(told, 'Reminded one', TOLD); const upFar = await menuOf(ONE);
+  const pf = !!upFar.row && await press(`([...document.querySelectorAll('.chat-msg-menu > *')].find((x) => x.textContent.includes(${JSON.stringify(t('Rewind to here'))})))`), farDlg = await until(() => ev(`(() => { const d = ${DLG()}; if (!d) return null; const h = [...d.querySelectorAll('.dialog-hint')], b = d.querySelector('.dialog-body'), wide = () => !b || b.scrollWidth > b.clientWidth + 1, is = wide();
+    h.at(-1).style.overflowWrap = 'normal'; const unbroken = wide(); h.at(-1).style.overflowWrap = ''; return { hints: h.map((p) => p.textContent), wide: is, unbroken, down: ${DOWN} }; })()`), 10000), newestFar = await NEWEST();
+  ok(pf === true && !!long8 && !!farDlg && farDlg.down >= 50 && farDlg.hints.length === 2 && farDlg.hints[1] === newestFar && newestFar.includes(LONG), 'far up: the confirm names the newest message that goes, in Chinese', { upFar, pf, long8, miss: press.lastMiss, farDlg, newestFar });
+  ok(!!farDlg && farDlg.wide === false && farDlg.unbroken === true, 'its long word is broken inside the dialog (left whole, it would run out of it)', farDlg);
+  await shot('confirm-far-up-zh-390.png'); await ends8(false);
   await page(390, 844, true, 'zh'); await open(sid, 'Shop page', MAIN);
   const zhBack = [...on.slice(0, 6), `[${t('↶ Rewound to before your message — {n} messages taken back. Files were not rewound.', { n: 4 })}]`, FOUR, 'A: ' + FOUR], zhSame = !!await until(async () => JSON.stringify((await drawn()).slice(0, zhBack.length)) === JSON.stringify(zhBack), 10000);
   ok(zhSame, 'what was taken back is struck there too, the notice in Chinese', await drawn());

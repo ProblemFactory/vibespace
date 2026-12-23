@@ -5121,6 +5121,8 @@ export default {
   "This message and everything after it are taken back — {n} turns. This cannot be undone, and the agent will no longer remember them. Files on disk are not rolled back: whatever the agent changed stays as it is now.": "このメッセージとそれ以降をすべて取り消します — {n} ターン。この操作は元に戻せず、エージェントはもう覚えていません。ディスク上のファイルは戻りません：エージェントが変更したファイルは今のままです。",
   "This message and everything after it are taken back — 1 turn. This cannot be undone, and the agent will no longer remember it.": "このメッセージとそれ以降をすべて取り消します — 1 ターン。この操作は元に戻せず、エージェントはもう覚えていません。",
   "This message and everything after it are taken back — {n} turns. This cannot be undone, and the agent will no longer remember them.": "このメッセージとそれ以降をすべて取り消します — {n} ターン。この操作は元に戻せず、エージェントはもう覚えていません。",
+  "The newest of your messages that is taken back: “{text}”": "取り消されるあなたのメッセージのうち最新のもの：「{text}」",
+  "The newest of the agent's messages that is taken back: “{text}”": "取り消されるエージェントのメッセージのうち最新のもの：「{text}」",
   "Only you can rewind a conversation, from its own window.": "会話を戻せるのは、あなたがその会話のウィンドウから操作したときだけです。",
   "Not connected — nothing was sent. Try again when the connection is back.": "接続がありません — 何も送信していません。接続が戻ってからもう一度お試しください。",
   "The window was closed — nothing was sent.": "ウィンドウが閉じられました — 何も送信していません。",

@@ -9,7 +9,8 @@
 // Gated on the harness's `checkpoints` row (src/backend-caps.js), never on a backend id.
 
 const { capsOf } = require('../backend-caps.js');
-const { rewindPlanOf, REWIND_REFUSALS, REWIND_LIFE_MS } = require('../rewind-door.js');
+const { rewindPlanOf, newestGoingOf, REWIND_REFUSALS, REWIND_LIFE_MS } = require('../rewind-door.js');
+const { personRow, turnPreviewOf } = require('../assistant-note.js');   // PURE: who wrote a user row, and what of it a person reads
 const { conversationInTurn } = require('../account-pool-auto.js'); // PURE: a turn paused on the person is still a turn
 const { rewindRoad } = require('../harnesses/index.js');            // the descriptor's road (B-437e entry condition 3)
 const { rewindClosed, rewindWritten } = require('./press-road.js');  // is there a bridge that takes the line now?
@@ -23,6 +24,17 @@ function rewindStateOf(session) {
     compacting: s._streamingKind === 'compacting',
     queued: Array.isArray(s._normalizer && s._normalizer._queue) ? s._normalizer._queue.length : 0,
   };
+}
+
+/** The words of a user row that a person wrote, as they read it (a card's answer as the answer, a command as typed). null: it is passed over — no person
+ *  wrote it (the tree's one verdict, personRow), or it never reached the agent (src/queue-chips.js says which). '': nothing can be quoted — a picture
+ *  alone; one that may not have arrived; one that joined a turn and bears no send of ours, which Codex may have written itself */
+const NEVER_REACHED = new Set(['removed', 'undelivered', 'dismissed', 'resent']);
+function personWords(m) {
+  if (m.noticeKind || m.afloat || NEVER_REACHED.has(m.queueState) || !personRow(m).person) return null;
+  if (m.queueState === 'unconfirmed' || (m.startsTurn === false && !m.webuiMsgId)) return '';
+  const p = turnPreviewOf(m, 4000);
+  return (p && p.preview) || '';
 }
 
 /** Is the socket behind this upgrade a PERSON on this instance's own page? No bearer of any kind (an agent's vsst_, a job's
@@ -91,7 +103,7 @@ function goalFenceOf(session, action, now = Date.now()) {
 function rewindOffOf(session) { const n = session && session._normalizer; return n && typeof n.rewindOff === 'function' ? n.rewindOff() : null; }
 
 /** One press — or its DRY RUN (`dryRun`: the plan's words for the confirm, nothing written). Returns the frame for the
- *  page that pressed: `{ ok: true, requestId?, dryRun?, taken, turns, files }`, or `{ ok: false, reason, cls }`. Writes
+ *  page that pressed: `{ ok: true, requestId?, dryRun?, taken, turns, files, newest? }` (newest: the dry run's), or `{ ok: false, reason, cls }`. Writes
  *  nothing on a refusal or a dry run. `by` = who asks (only the person: {kind:'human'}). */
 function requestRewind({ session, msgId, lastSeenUuid, shownTo = null, by, dryRun = false, expectTaken = null, expectTurns = null, roadOf = rewindRoad, now = Date.now(), reqId = null }) {
   const no = (reason) => ({ ok: false, reason, cls: REWIND_REFUSALS[reason] || 'cannot' });
@@ -119,7 +131,7 @@ function requestRewind({ session, msgId, lastSeenUuid, shownTo = null, by, dryRu
   if (!road) return no('not-offered');
   // what the page says BEFORE the press comes from THIS plan (the dry run writes nothing)
   const said = { taken: plan.count, turns: plan.turns, files: plan.files };
-  if (dryRun) return { ok: true, dryRun: true, ...said };
+  if (dryRun) return { ok: true, dryRun: true, ...said, newest: newestGoingOf(messages, plan.ids, plan.targetMsgId, personWords) };   // the page that asks may not hold it
   // the press carries the numbers its confirm said: a conversation that changed between the two is refused, never cut. The turns beside the cards: a
   // turn may have drawn none, and theirs is the number the person read
   if ((Number.isFinite(expectTaken) && expectTaken !== plan.count) || (Number.isFinite(expectTurns) && expectTurns !== plan.turns)) return no('changed-since');

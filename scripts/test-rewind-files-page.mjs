@@ -22,7 +22,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createRequire } from 'node:module';
 import { anchored } from './scratch.mjs';
-import { checker } from './lib/check.mjs';
+import { checker, verdictOf } from './lib/check.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -222,7 +222,7 @@ const serverFrames = async (hex8, { now, msgAt }) => {
 };
 const attachFrame = async (now) => { const sent = []; await KD.sendKeptLines({ readyState: 1, send: (x) => sent.push(JSON.parse(x)) }, 'sess-1', { ...KO, now }); return sent[0] || null; };
 const tierOne = (reqs) => reqs.find((q) => q.msg.type === 'rewind' && q.msg.dryRun === true);
-const dryAnswer = (q) => q.match({ type: 'rewind-result', sessionId: 'sess-1', reqId: q.msg.reqId, ok: true, dryRun: true, taken: 3, turns: 2, files: false });
+const dryAnswer = (q, over = {}) => q.match({ type: 'rewind-result', sessionId: 'sess-1', reqId: q.msg.reqId, ok: true, dryRun: true, taken: 3, turns: 2, files: false, ...over });
 {
   const V = liftView(VSRC);
   // DARK: one request, today's confirm word for word
@@ -243,6 +243,16 @@ const dryAnswer = (q) => q.match({ type: 'rewind-result', sessionId: 'sess-1', r
   ok(two === 'rewind,rewind-files' && fq.msg.dryRun === true && !!fc && !!fc[1].extra && radios.map((r) => r.value).join() === 'conversation,files,both' && radios.find((r) => r.checked).value === 'both'
     && !/Files on disk are not rolled back/.test(fc[1].message) && fc[1].extra.innerText.includes(t('changed since the agent\'s last edit')),
     '② THE FILES FACT ON: the files dry run beside tier one\'s; the files confirm — its radio group of the server\'s choices, ITS default checked, each file\'s state', { two, radios: radios.map((r) => [r.value, r.checked]) });
+  // a reader who is not at the end: the files confirm names the newest message that goes, as the conversation's own does
+  const namedBy = async (View, pinned) => {
+    s = fresh(View, { files: true }); view = s.v; said.length = 0; Object.assign(s.v, { _yes: false, _pinned: pinned, _windowEnd: 3, _total: 3 });
+    s.v._rewindFromMessage(person); await tick(); const q = s.reqs.find((x) => x.msg.type === 'rewind-files');
+    dryAnswer(tierOne(s.reqs), { newest: { yours: true, text: 'two' } }); q.match({ type: 'rewind-files-result', sessionId: 'sess-1', reqId: q.msg.reqId, ...FILES() }); await tick(); await tick();
+    const x = said.find((y) => y[0] === 'confirm'); return x && x[1].extra ? [].concat(x[1].message).slice(1).join() || '-' : 'no files confirm';
+  };
+  const named = [await namedBy(V, false), await namedBy(V, true), await namedBy(liftView(anchored(VSRC, 'message: this._confirmText(body, said), extra: box', 'message: body, extra: box', 'page: the files confirm says the number alone')), false)];
+  ok(named[0] === t('The newest of your messages that is taken back: “{text}”', { text: 'two' }) && named[1] === '-', '② THE FILES CONFIRM names the newest message that goes to a reader who is not at the end, and to nobody else', named);
+  ok(verdictOf(named[2] === '-'), 'RED ② (the files confirm without it): the number of turns alone', named);
   // the files ask unanswered within its bound: today's confirm (the conversation step never held past it)
   s = fresh(V, { files: true }); view = s.v; said.length = 0; s.v._yes = false;
   s.v._rewindFromMessage(person); await tick();

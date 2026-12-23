@@ -2581,7 +2581,7 @@ class ChatView {
     box.appendChild(ul);
     box.appendChild(el('p', 'dialog-hint rewind-files-keep', model.keep.words));
     if (model.keep.rows.length) { const ku = el('ul', 'dialog-list'); for (const k of model.keep.rows) ku.appendChild(el('li', null, k.short ? `${k.short} — ${k.words}` : k.words)); box.appendChild(ku); }
-    showConfirmDialog({ title: t('Rewind to before this message?'), message: body, extra: box, confirmText: t('Rewind'), danger: true }).then((yes) => {
+    showConfirmDialog({ title: t('Rewind to before this message?'), message: this._confirmText(body, said), extra: box, confirmText: t('Rewind'), danger: true }).then((yes) => {
       this._rewindInFlight = false;                // the confirm's hold ends here
       if (!yes) return;
       const chosen = box.querySelector('input[type="radio"]:checked');
@@ -2807,7 +2807,20 @@ class ChatView {
   }
   _sayOlderPart() { showToast(t('This is an older part of the conversation. Go to the end of the conversation first, then come back to this message and rewind.'), { type: 'error' }); }
 
-  /** The confirm, worded from the SERVER's plan `said` ({turns, files}), then the press itself. */
+  /** Does the reader see the conversation's end? By the place itself, not by the pin: a jump lets go of the pin where the view still ends there, and a search
+   *  keeps it where the view was moved off. A view that is not laid out is asked for its pin */
+  _seesTheEnd() {
+    const l = this._messageList;
+    return l && l.clientHeight > 0 ? this._atLiveTail(l.scrollTop, l.scrollHeight, l.clientHeight) : !!this._pinned && !this._awayFromEnd();
+  }
+  /** The confirm's text: `body`, and to a reader who is not at the end of the conversation the newest message that goes, by the hub's plan (`newest`): this
+   *  window may not hold it, and a number of turns alone says nothing of what stands below */
+  _confirmText(body, said) {
+    const last = said.newest, text = last && typeof last.text === 'string' ? last.text : '';
+    if (!text || this._seesTheEnd()) return body;
+    return [body, last.yours ? t('The newest of your messages that is taken back: “{text}”', { text }) : t('The newest of the agent\'s messages that is taken back: “{text}”', { text })];
+  }
+  /** The confirm, worded from the SERVER's plan `said` ({turns, files, newest}), then the press itself. */
   _confirmRewind(msg, plan, said, files = null) {
     this._behindSaid = false;   // the hub took this page for one that has shown the end
     if (files && this._confirmRewindFiles(msg, plan, said, files)) return;   // B-437e U3: the files confirm when the server drew a files choice
@@ -2819,7 +2832,7 @@ class ChatView {
         : t('This message and everything after it are taken back — {n} turns. This cannot be undone, and the agent will no longer remember them.', { n }));
     // B-437e U1: the hub judged this message older than the start that turned file checkpoints on — the confirm says so, by its time
     const beforeSwitch = files && files.said === 'before-switch' ? beforeSwitchConfirmWords(files.from) : files && files.said === 'before-chain' ? beforeChainConfirmWords(files.from) : null;   // U1b: the span the door judged, by name
-    showConfirmDialog({ title: t('Rewind to before this message?'), message: beforeSwitch ? body + ' ' + beforeSwitch : body, confirmText: t('Rewind'), danger: true }).then((yes) => {
+    showConfirmDialog({ title: t('Rewind to before this message?'), message: this._confirmText(beforeSwitch ? body + ' ' + beforeSwitch : body, said), confirmText: t('Rewind'), danger: true }).then((yes) => {
       this._rewindInFlight = false;                // the confirm's hold ends here
       if (!yes) return;
       if (this._disposed) { showToast(t('The window was closed — nothing was sent.'), { type: 'error' }); return; }

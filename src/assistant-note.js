@@ -136,6 +136,7 @@ function turnPreviewOf(m, max = 60) {
   const said = who.why === 'tray-answer' ? String(parseReply(textOf(m)).reply || '').trim() // the answer, never the tray's marker + quote
     : cmd ? ('/' + cmd[1] + ' ' + ((COMMAND_ARGS_RE.exec(raw) || [])[1] || '')).trim() // the command as the person typed it, never its tags
     : '';
+  if (who.why === 'tray-answer' && !said) return null;   // a picture alone answered the card: no words, as a message that is a picture alone
   const s = (said || raw).replace(/\s+/g, ' ');
   if (s.length <= max) return { preview: s, ...other };
   const cut = s.lastIndexOf(' ', max);

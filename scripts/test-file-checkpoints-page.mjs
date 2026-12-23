@@ -275,7 +275,7 @@ ok(RW.pressRefusalWords('before-switch') === t('This message was sent before thi
   const M4 = await wordsWith("  if (c.state === 'measured' && c.verdict === 'SAME') return", "  if (false) return", 'the checked branch');
   const r4 = states(M4).checkedSame;
   ok(r4.door === null && !/has been checked/.test(r4.stateLine), 'RED CONTROL: the checked branch gone ⇒ a build the hub has checked SAME loses its sentence and its restart door (① catches it)', r4);
-  const V3 = liftView(anchored(VSRC, "message: beforeSwitch ? body + ' ' + beforeSwitch : body,", 'message: body,', 'the confirm\'s sentence'));
+  const V3 = liftView(anchored(VSRC, "message: this._confirmText(beforeSwitch ? body + ' ' + beforeSwitch : body, said),", 'message: this._confirmText(body, said),', 'the confirm\'s sentence'));
   const r3 = await confirmWith(V3, { ...plain, said: 'before-switch', from: AT });
   ok(!!r3.conf && r3.conf.message === today, 'RED CONTROL: the confirm\'s sentence gone ⇒ a before-switch message reads today\'s words alone (③ catches it)', r3.conf && r3.conf.message);
 }

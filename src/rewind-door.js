@@ -133,6 +133,25 @@ function newestSeenOf(checkpoints, messages) {
   return at < 0 ? null : list[at][seenBy(checkpoints)];
 }
 
+/** THE NEWEST MESSAGE THAT GOES, in one short line: the confirm names it to a reader who is not at the end of the conversation. The last of `ids` that
+ *  is the person's own message or has words of the agent's; the pressed one is not told again. `personWords(m)` is the caller's reading of a user row: its
+ *  words, or null for one that no person wrote (another sender's, a notice, a stop's mark). null: nothing else goes, or the newest of them is the
+ *  person's and has no words (a picture alone): an older one is never called the newest */
+const NEWEST_CHARS = 120;
+function newestGoingOf(messages, ids, targetMsgId, personWords) {
+  const list = Array.isArray(messages) ? messages : [], goes = new Set(ids);
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i];
+    if (!m || m.id === targetMsgId || !goes.has(m.id)) continue;
+    const yours = m.role === 'user', words = yours ? personWords(m) : m.role === 'assistant' ? textOf(m) : null;
+    if (words === null) continue;
+    const all = [...words.slice(0, 16 * NEWEST_CHARS).replace(/\s+/g, ' ').trim()];
+    if (all.length) return { yours, text: all.length > NEWEST_CHARS ? all.slice(0, NEWEST_CHARS - 1).join('') + '…' : all.join('') };
+    if (yours) return null;
+  }
+  return null;
+}
+
 /** THE PLAN — what the press takes back, over the conversation's message array as the server holds it.
  *  ids = every live (not yet rewound) message from the target on: the target itself and all after it (the cut is
  *  BEFORE the target — its words go back to the composer). prompts = how many of the person's messages go (the
@@ -222,4 +241,4 @@ function rewindAnswerOf(granularity, reply) {
   return { ok: false, reason: 'not-offered', cls: 'cannot', retry: false, text: null, prefillText: null };
 }
 
-module.exports = { REWIND_REFUSALS, DOOR_REASONS, CLAUDE_REWIND_REASONS, ANSWER_CLASSES, GRANULARITIES, REWIND_REQUEST_PREFIX, REWIND_LIFE_MS, POINT_FIELDS, targetIdOf, isPersonPrompt, rewindVerdict, rewindPointOf, newestSeenOf, rewindPlanOf, rewindAnswerOf, cutOf, textOf };
+module.exports = { newestGoingOf, REWIND_REFUSALS, DOOR_REASONS, CLAUDE_REWIND_REASONS, ANSWER_CLASSES, GRANULARITIES, REWIND_REQUEST_PREFIX, REWIND_LIFE_MS, POINT_FIELDS, targetIdOf, isPersonPrompt, rewindVerdict, rewindPointOf, newestSeenOf, rewindPlanOf, rewindAnswerOf, cutOf, textOf };

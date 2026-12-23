@@ -5122,6 +5122,8 @@ export default {
   "This message and everything after it are taken back — {n} turns. This cannot be undone, and the agent will no longer remember them. Files on disk are not rolled back: whatever the agent changed stays as it is now.": "这条消息和它之后的所有内容会被收回 —— {n} 个回合。收回后无法撤销，agent 不再记得它们。磁盘上的文件不会回退：agent 改过的文件保持现在的样子。",
   "This message and everything after it are taken back — 1 turn. This cannot be undone, and the agent will no longer remember it.": "这条消息和它之后的所有内容会被收回 —— 1 个回合。收回后无法撤销，agent 不再记得它。",
   "This message and everything after it are taken back — {n} turns. This cannot be undone, and the agent will no longer remember them.": "这条消息和它之后的所有内容会被收回 —— {n} 个回合。收回后无法撤销，agent 不再记得它们。",
+  "The newest of your messages that is taken back: “{text}”": "收回的你的消息里最新的一条：“{text}”",
+  "The newest of the agent's messages that is taken back: “{text}”": "收回的 agent 消息里最新的一条：“{text}”",
   "Only you can rewind a conversation, from its own window.": "只有你本人能在对话自己的窗口里回退它。",
   "Not connected — nothing was sent. Try again when the connection is back.": "没有连接 —— 什么也没发出。连接恢复后再试。",
   "The window was closed — nothing was sent.": "窗口已关闭 —— 什么也没发出。",

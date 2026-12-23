@@ -128,6 +128,7 @@ const TURNED = RECS.filter((r) => !['attachment', 'noturn'].includes(expectOf(r.
 ok(`the attach slab's turnMap: \`other\` on exactly the ${turnRows.filter((e) => e.other).length} turns nobody typed, never on the person's ${turnRows.filter((e) => !e.other).length}`, turnRows.length === TURNED.length + live.length && badTurns.length === 0, { n: turnRows.length, badTurns });
 const pv = (u) => turnRows.find((e) => e.name === u) || {};
 ok('a For-you answer previews its ANSWER — never the tray\'s marker and quote', pv('mo-tray-answer-1').preview === 'B — tonight is fine, tell me when it is done', pv('mo-tray-answer-1'));
+ok('…and one that is a picture alone previews nothing, as a message that is a picture alone', AN.turnPreviewOf({ role: 'user', content: [{ type: 'text', text: '[For you reply #ut-0123456789]\n> filed just now\n> Which one?\n\n' }, { type: 'image' }] }) === null);
 ok('a slash command the person ran previews as "/compact" — never its tags', pv('mo-command-1').preview === '/compact', pv('mo-command-1'));
 ok('a note keeps its sentence slot (no text, `note: status`) and a compaction summary says so — both folded', pv('mo-note-1').preview === '' && pv('mo-note-1').note === 'status' && pv('mo-note-1').other === 'note' && pv('mo-compact-1').preview === AN.COMPACT_PREVIEW && pv('mo-compact-1').other === 'compact');
 // the huge-session JSONL scan (the full-extent minimap's turns): the same verdict off the raw records

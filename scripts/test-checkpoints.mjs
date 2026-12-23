@@ -228,6 +228,17 @@ function laws(D) {
     if (p.prefillText !== 'second ask') bad.push(`plan:prefill (${p.prefillText})`);
     if (p.count !== p.ids.length) bad.push('plan:count');
   }
+  // THE NEWEST MESSAGE THAT GOES, named to a reader who is not at the end: the person's own or the agent's, in one short line. A step of the agent without words and a row no
+  // person wrote are passed over; a message of the person's without words (a picture alone) ends the look: an older one is never called the newest
+  {
+    const c = (id, role, text, over = {}) => ({ id, role, content: [text === null ? { type: 'tool_use', name: 'Read' } : { type: 'text', text }], ...over });
+    const l = [c('k1', 'user', 'ask'), c('k2', 'assistant', 'the answer'), c('k3', 'user', 'and\n  then'), c('k4', 'assistant', null), c('k5', 'user', '<task-notification>', { originKind: 'task-notification' })];
+    const of = (ids, from = 'k1', list = l) => { const n = D.newestGoingOf(list, ids, from, (m) => (m.originKind ? null : m.content.filter((x) => x.type === 'text').map((x) => x.text).join('\n'))); return n ? `${n.yours ? 'yours' : 'agent'}:${n.text}` : '-'; }, every = l.map((x) => x.id);
+    const got = [of(every), of(['k1', 'k2']), of(every, 'k3'), of(['k1']), of([])].join(' | '), cut = of(['k1', 'k2'], 'k1', [l[0], c('k2', 'assistant', '\u{1F600}'.repeat(500))]), bare = of(['k1', 'k2', 'k6'], 'k1', [l[0], l[1], { id: 'k6', role: 'user', content: [{ type: 'image' }] }]);
+    if (got !== 'yours:and then | agent:the answer | agent:the answer | - | -') bad.push(`plan:the-newest-that-goes (${got})`);
+    if (cut !== `agent:${'\u{1F600}'.repeat(119)}…`) bad.push(`plan:the-newest-in-one-short-line (${[...cut].length})`);
+    if (bare !== '-') bad.push(`plan:a-picture-alone-is-the-newest (${bare})`);
+  }
   // after the cut is marked (the view's own marking), a second press skips what is gone and names the newest LIVE uuid
   const m2 = convo();
   ops.applyRewound(m2, ['c:7', 'c:8'], 'rollback');
@@ -326,6 +337,9 @@ say('— §5 red controls');
     ['the cut lands AFTER the target', '  for (let i = goes ? 0 : at; i < list.length; i++) {', '  for (let i = goes ? 0 : at + 1; i < list.length; i++) {', 'plan:cut-before-target'],
     ['the newest uuid counts a taken-back message', "if (m && m.role === 'user' && !m.rewound && !m.afloat", "if (m && m.role === 'user' && !m.afloat", 'plan:last-seen-live'],
     ['any card the page has shown is taken for the newest', '!(shownTo >= 0 && newestSeenAt(checkpoints, list) <= shownTo)', '!(shownTo >= 0)', 'plan:shown-to-the-newest-card'],
+    ['a row no person wrote ends the look for the newest that goes', 'if (words === null) continue;', 'if (words === null) return null;', 'plan:the-newest-that-goes'],
+    ['an older message is called the newest where a picture alone goes last', '    if (yours) return null;\n', '', 'plan:a-picture-alone-is-the-newest'],
+    ['a card that stays is named as the newest that goes', ' || !goes.has(m.id)', '', 'plan:the-newest-that-goes'],
     ['an unknown CLI reason is dropped', "reason: row ? why : 'cli-other'", 'reason: row ? why : null', 'answer:unknown-kept'],
   ];
   let i = 0;
@@ -443,6 +457,22 @@ function roadLaws(MM = createMessageManager, D = DOOR) {
   // and writes nothing
   const dr = requestRewind({ by: HUMAN, session, msgId: p2 && p2.id, lastSeenUuid: U(3), dryRun: true });
   if (!dr.ok || dr.dryRun !== true || dr.files !== false || dr.turns !== 1 || dr.taken !== rewindPlan(mm, p2).count || written.length || rewindOut(session)) bad.push(`door:dry-run-says-the-plan (${JSON.stringify(dr)})`);
+  // …and the newest message that goes beside the pressed one, from the hub's own list: the page's window may not hold it
+  const drOf = (m) => { const x = requestRewind({ by: HUMAN, session, msgId: m && m.id, lastSeenUuid: U(3), dryRun: true }); return x.newest ? `${x.newest.yours ? 'yours' : 'agent'}:${x.newest.text}` : x.newest; };
+  if (drOf(p2) !== 'agent:reply two' || drOf(p1) !== 'agent:reply two') bad.push(`door:dry-run-names-the-newest-that-goes (${drOf(p2)}, ${drOf(p1)})`);
+  // …whose it is, by the tree's one verdict (personRow): a stop's mark, a reminder of VibeSpace's own and a message taken out of the queue are nobody's words; an answer to a card is the answer itself
+  const late = (...rows) => { const n = mm.messages.length; rows.forEach(([text, over], i) => mm.messages.push({ id: `late-${i}`, role: 'user', content: [{ type: 'text', text }], ...over })); try { return drOf(p2); } finally { mm.messages.length = n; } };
+  const whose = [late(['[Request interrupted by user]'], ['<vibespace-reminder>keep the board</vibespace-reminder>']), late(['[For you reply #ut-0123456789]\n> Which one?\n\nthe blue one'])].join(' | ');
+  if (whose !== 'agent:reply two | yours:the blue one') bad.push(`door:whose-the-newest-is (${whose})`);
+  // …one that never reached the agent is passed over; one that had started when Stop came did reach it; of one that may not have arrived nothing is said
+  const reached = [...['removed', 'undelivered', 'dismissed', 'resent'].map((queueState) => late(['not read', { queueState }])), late(['waits', { afloat: true }]), late(['had started', { queueState: 'stopped' }]), late(['perhaps', { queueState: 'unconfirmed' }])].join(' | ');
+  if (reached !== `${'agent:reply two | '.repeat(5)}yours:had started | `) bad.push(`door:only-what-reached-the-agent-is-the-newest (${reached})`);
+  // …and nothing where whose words they are cannot be said: Codex's own note stands in a user's record, in a turn it did not begin, as a message steered in by another program does; one this instance sent is known
+  const unsure = [late(['<turn_aborted> the note of a stop', { startsTurn: false }]), late(['into the running turn', { startsTurn: false, webuiMsgId: 'w-1' }])].join(' | ');
+  if (unsure !== ' | yours:into the running turn') bad.push(`door:the-programs-own-note-is-nobodys-words (${unsure})`);
+  // …an answer to a card that is a picture alone has no words: the card's own are not the person's
+  const pictured = late(['[For you reply #ut-0123456789]\n> Which one?\n\n']);
+  if (pictured !== null) bad.push(`door:a-picture-alone-answers-a-card (${pictured})`);
   // the press carries the numbers its confirm said: a conversation that changed in between is refused, nothing written
   const cs = requestRewind({ by: HUMAN, session, msgId: p2 && p2.id, lastSeenUuid: U(3), expectTaken: dr.taken + 1 });
   if (cs.ok || cs.reason !== 'changed-since' || written.length) bad.push(`door:changed-since (${cs.reason})`);
@@ -811,6 +841,11 @@ say('— §8 red controls (U2)');
     ['the CLI\'s heal row not read', "    if (this._pendingRowCut && raw.explicit === true && raw.rewound !== true && this._namesThePendingCut(raw.leafUuid)) { this._pendingRowCut = null; return; }", '', 'reload:heal-row-cancels'],
     ['the stamp is not read', "      case 'frame_stamp': return this._processFrameStamp(raw, emit);", "      case 'frame_stamp-x': return this._processFrameStamp(raw, emit);", 'stamp:uuid-on-bubble'],
     ['the wrapper\'s record is not read', "      case 'rewind_out': if (typeof raw.request_id === 'string') this._rewindAsked = { id: raw.request_id, at: Number(raw.at) || 0, seenAt: Date.now(), lastId: (this.messages[this.messages.length - 1] || {}).id || null }; return;", '', 'door:a-hub-restart-reads-the-mark-back'],
+    ['every user row is the person\'s words', " || !personRow(m).person) return null;", ") return null;", 'door:whose-the-newest-is', 'src/server/rewind-requests.js'],
+    ['one that never reached the agent is the newest', " || NEVER_REACHED.has(m.queueState)", '', 'door:only-what-reached-the-agent-is-the-newest', 'src/server/rewind-requests.js'],
+    ['the program\'s own note is the person\'s words', " || (m.startsTurn === false && !m.webuiMsgId)", '', 'door:the-programs-own-note-is-nobodys-words', 'src/server/rewind-requests.js'],
+    ['a card\'s own words are the answer', "  if (who.why === 'tray-answer' && !said) return null;", '', 'door:a-picture-alone-answers-a-card', 'src/assistant-note.js'],
+    ['the dry run names nothing', "newest: newestGoingOf(messages, plan.ids, plan.targetMsgId, personWords) };", "newest: null };", 'door:dry-run-names-the-newest-that-goes', 'src/server/rewind-requests.js'],
     ['the hub\'s mark lapses at the minute', "  if (said) return said;", "  if (said && now - said.at < REWIND_LIFE_MS) return said;", 'door:held-while-the-request-lives', 'src/server/rewind-requests.js'],
     ['the press marks nothing before its record', "  session._rewindOut = { id: out.requestId, at: now }; // one rewind at a time (rewindOut)", '', 'send:the-window-before-the-record', 'src/server/rewind-requests.js'],
     ['a late answer strikes what was sent after the request', "    const cut = echo && this.messages.some((m) => m && m.uuid === echo) ? this._processRewindCut({ targetUuid: echo, untilId: asked && asked.lastId }, emit) : null;",
@@ -851,7 +886,8 @@ say('— §8 red controls (U2)');
       const cut = file === 'src/rewind-cut.js' ? compileAt(file, planted) : null;
       const mmMod = file === 'src/message-manager.js' ? compileAt(file, planted) : cut ? compileAt('src/message-manager.js', read('src/message-manager.js'), { './rewind-cut.js': cut }) : null;
       const MM = mmMod ? (backend, id, opts) => new mmMod.MessageManager(id, opts) : createMessageManager;
-      const door = file === 'src/server/rewind-requests.js' ? compileAt(file, planted) : realDoor;
+      const door = file === 'src/server/rewind-requests.js' ? compileAt(file, planted)
+        : file === 'src/assistant-note.js' ? compileAt('src/server/rewind-requests.js', read('src/server/rewind-requests.js'), { '../assistant-note.js': compileAt(file, planted) }) : realDoor;
       const ui = compileAt('src/server/user-input.js', file === 'src/server/user-input.js' ? planted : read('src/server/user-input.js'), { './rewind-requests.js': door });
       bad = roadLaws(MM, { requestRewind: door.requestRewind, rewindOut: door.rewindOut, rewindFenceLeft: door.rewindFenceLeft, createUserInputSender: ui.createUserInputSender });
     } catch (e) { bad = [`threw: ${e.message}`]; }
@@ -1192,6 +1228,21 @@ say('— §9 the page\'s door');
     if (!OLDER.test(gap) || !/This message is too far back in the conversation to be rewound to\.$/.test(above) || !OLDER.test(behind) || !/not shown the newest messages/.test((said[0] || [])[0])) bad.push(`view:the-older-part-says-so (${[gap, above, behind, (said[0] || [])[0]].join(' | ')})`);
     const Now = redV('...(this._awayFromEnd() && this._shownTo ? { shownTo: this._shownTo } : {}) };', '};'), own = view._shownNow; view._shownNow = Now.prototype._shownNow; at(3, 5); view._noteShown(); at(0, 2); const red = await asked(all[1]); view._shownNow = own; delete view._shownNow;
     if (red !== 'w2>') bad.push(`view:RED CONTROL what was shown is not named (${red})`);
+    // THE NEWEST MESSAGE THAT GOES is named to a reader who is not at the end: scrolled up in a window that ends with the conversation, or in an older part of it. At the end the confirm is as it was
+    view._atLiveTail = lift('src/lib/chat-view.js', '  _atLiveTail(scrollTop, scrollHeight, clientHeight) {', '  /** THE PIN CHANGES IN ONE PLACE', {}).prototype._atLiveTail;   // the page's own measure of the end
+    const worded = async (over, newest, C = null) => {
+      at(0, 5, over); if (C) view._confirmText = C.prototype._confirmText; view._yes = false; view._rewindInFlight = false; said.length = 0; const n = reqs.length; view._rewindFromMessage(all[1]); await tick();
+      const q = reqs[n]; if (q) q.match({ type: 'rewind-result', sessionId: 'sess-1', reqId: q.msg.reqId, ok: true, dryRun: true, taken: 4, turns: 2, files: true, newest }); await tick();
+      const x = said.find((s) => s[0] === 'confirm'), m = x && x[1].message; delete view._confirmText; view._yes = true;
+      return Array.isArray(m) && /taken back — 2 turns/.test(m[0]) ? m.slice(1).join(' / ') : typeof m === 'string' && /taken back — 2 turns/.test(m) ? 'the number alone' : `no confirm (${said.map((s) => s[0])})`;
+    };
+    const YOURS = { yours: true, text: 'and then' }, AGENTS = { yours: false, text: 'the answer' }, UP = { _pinned: false }, END = { _pinned: true }, OLDEST = { _pinned: true, _windowEnd: 4 }, list = (scrollTop) => ({ scrollTop, scrollHeight: 1000, clientHeight: 400, querySelectorAll: () => [] });
+    const says = [await worded(END, YOURS), await worded(UP, YOURS), await worded(UP, AGENTS), await worded(OLDEST, AGENTS), await worded(UP, null)].join(' | '), placed = [await worded({ _pinned: false, _messageList: list(600) }, YOURS), await worded({ _pinned: true, _messageList: list(100) }, YOURS)].join(' | ');
+    view._messageList = undefined;
+    if (says !== 'the number alone | The newest of your messages that is taken back: “and then” | The newest of the agent\'s messages that is taken back: “the answer” | The newest of the agent\'s messages that is taken back: “the answer” | the number alone') bad.push(`view:the-confirm-names-the-newest-that-goes (${says})`);
+    if (placed !== 'the number alone | The newest of your messages that is taken back: “and then”') bad.push(`view:the-end-is-read-from-the-place-not-the-pin (${placed})`);
+    const Mute = redV("if (!text || this._seesTheEnd()) return body;", 'return body;'), mute = await worded(UP, YOURS, Mute), Shut = redV('if (!text || this._seesTheEnd())', 'if (!text || this._pinned)'), shut = await worded(OLDEST, AGENTS, Shut); view._pinned = undefined;
+    if (mute !== 'the number alone' || shut !== 'the number alone') bad.push(`view:RED CONTROL the number alone for a reader who is not at the end (${mute} | ${shut})`);
     // A PAGE WITH A HOLE: what came while it was out of touch is still asked for, or did not come whole, and a card stands below that place. It names no
     // message of theirs, so the hub refuses, and it notes no end. Where nothing more is on its way that refusal builds the view again
     const heals = [], sees = async (over) => { at(0, 5, over); view._shownTo = null; const q = await asked(all[1]); view._noteShown(); const n = view._shownTo; said.length = 0; heals.length = 0; view._behindSaid = false; view._sayRewindRefusal('page-behind', 'moved'); return `${q} ${n || '-'} ${heals.join() || '-'} ${wordsOf(said[0])}`; }, wordsOf = (x) => (/^This page has not shown the newest messages yet/.test((x || [])[0] || '') ? 'wait' : /^This page had missed newer messages, so it is being read again\. Look at them, then rewind\.$/.test((x || [])[0] || '') ? 'anew' : '?');
