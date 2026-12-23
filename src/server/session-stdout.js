@@ -570,7 +570,10 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // Detach path: dtach socket still alive → the session survives, only this
     // attach PTY died. Do NOT tear down watchers/normalizer listeners here —
     // the session keeps running and clients stay attached.
-    if (cleanupOnExit && session.socketPath && fs.existsSync(session.socketPath)) {
+    // ONLY «NOT THERE» ENDS A CONVERSATION HERE (主开发 r16411; the boot's late road judges so since r6829): a disk that answers this look with an error says nothing about
+    // its process, and `existsSync` says no for every error — read as an end, it took the row, the record and the buffer of a living one
+    const notThere = (p) => { try { fs.statSync(p); return false; } catch (e) { return !!e && e.code === 'ENOENT'; } };
+    if (cleanupOnExit && session.socketPath && !notThere(session.socketPath)) {
       // Stale PTY (a replacement was already attached, e.g. broken-stdin
       // recovery): must not null the fresh pty or schedule re-attach.
       if (!isCurrent) return;

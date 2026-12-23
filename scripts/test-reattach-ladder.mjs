@@ -35,6 +35,9 @@
 //      way's fault is planted, waiting on the fault's own fact; the red is read after EXACTLY ONE fired step (not counted, no next step
 //      scheduled). A CONTROL places the old race by a hold between the count and the plant (a step fired first): the red copy then
 //      reads tries 2 — what the divided clock (×1/50, a 20 ms first step) let a loaded box do at b9537e8a9.
+//   §9 (主开发 r16411) A DISK THAT ANSWERS WITH AN ERROR ENDS NOTHING: the bridge of a living conversation goes, and the look at its socket's
+//      file meets EIO. The row stays, the ladder's next step is armed, and once the disk answers that step connects. Only «not there» ends
+//      it. RED: the release's look, which says no for every error — «exited», the row gone.
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of this suite's code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -84,12 +87,12 @@ const noCountFallback = require(MUT.write(SSF, editAnchor(SSX, "try { localAttac
  *  step ran 20 ms after the run's first try by the wall clock, and a loaded box let it fire before the plant: a road with no fault
  *  ran and its end was counted — tries 2 where the red wants 1, 7 where the cure wants 6; tree:test-reattach-ladder at b9537e8a9.) */
 const LADDER_STEP = 'onNotStarted: notStarted';
-const heldLadder = async (fn) => {
+const heldLadder = async (fn, { scale = 50 } = {}) => {
   const real = globalThis.setTimeout, held = [];
   globalThis.setTimeout = (f, ms, ...a) => {
     const whole = Number.isInteger(ms) && ms >= 1000 && ms <= 5000 && ms % 1000 === 0;
     if (whole && typeof f === 'function' && String(f).includes(LADDER_STEP)) { held.push({ f, a, ms, fired: false }); return { ref() { return this; }, unref() { return this; }, hasRef: () => false }; }
-    return real(f, whole ? ms / 50 : ms, ...a);
+    return real(f, whole ? ms / scale : ms, ...a);
   };
   const steps = {
     pending: () => held.filter((h) => !h.fired).length,
@@ -133,7 +136,7 @@ async function deviceOf(script) {
   return { dm, dev, end: () => { try { dm.stop?.(); } catch { } try { hubEnd.emit('close'); devEnd.emit('close'); } catch { } } };
 }
 /** One world: an engine of `mod` (the real module or the copy), the stood-in parts, a session on the device road. */
-async function world(mod, { script, verdict = false, seed = null, session: extra = {} }) {
+async function world(mod, { script, verdict = false, seed = null, session: extra = {}, rootDir = REPO }) {
   const D = await deviceOf(script);
   const ctl = { useDevice: true, failStart: false, failedStarts: 0 };   // §8: the road the timer's re-attach takes, and a placed fault at its start
   const frames = [], sessions = new Map(), events = [], judged = [], kept = [];
@@ -142,7 +145,7 @@ async function world(mod, { script, verdict = false, seed = null, session: extra
     keepGoneStopped: (x) => { events.push('keep'); kept.push({ id: x && x.id, liveAtKeep: sessions.has(x && x.id) }); return { kept: true }; },
   });
   const eng = mod.create({
-    rootDir: REPO, BUFFERS_DIR: path.join(ROOT, 'buffers'), META_DIR: path.join(ROOT, 'meta'), DTACH_CMD: 'dtach-is-never-run-here', USAGE_SCANNER_PATH: '',
+    rootDir, BUFFERS_DIR: path.join(ROOT, 'buffers'), META_DIR: path.join(ROOT, 'meta'), DTACH_CMD: 'dtach-is-never-run-here', USAGE_SCANNER_PATH: '',
     CLAUDE_STREAM_TYPES: new Set(), _seenStreamTypes: new Set(), activeSessions: sessions, engine: {}, checkClaudeGoalStatus: () => { },
     broadcastToSession: (s, id, m) => { frames.push({ id, ...m }); if (m && m.type === 'exited') events.push('exited'); }, broadcastActiveSessions: () => { events.push('list'); },
     noteModelSeen: () => { }, noteHarnessModels: () => { }, recordUsageAttribution: () => { },
@@ -346,6 +349,40 @@ for (const [way, setup, redMod] of [
   ok(`CONTROL (the old race, by a hold PLACED between the count and the plant): a step fired before the fault runs a road with no fault, its end COUNTED (${W.early}), and the red copy reads tries ${W.session._reattachAttempts} after its one faulted step — never 1: the misreading a step before the plant makes, which the held steps above rule out`,
     W.early === true && W.session._reattachAttempts === 2 && W.ctl.failedStarts === 1, { tries: W.session._reattachAttempts, starts: W.ctl.failedStarts, opens: W.D.dev.opens });
   W.end();
+}
+
+console.log('§9 (r16411) A DISK THAT ANSWERS WITH AN ERROR ENDS NOTHING — only «not there» does');
+{
+  const anyError = require(MUT.write(SSF, editAnchor(SSX, 'if (cleanupOnExit && session.socketPath && !notThere(session.socketPath)) {', 'if (cleanupOnExit && session.socketPath && fs.existsSync(session.socketPath)) {', SSF), 'any-error-is-gone'));
+  /** the two looks at ONE path as a disk with a fault answers them: stat throws the error, exists says no */
+  const faulty = (p, code, fn) => {
+    const stat = fs.statSync, exists = fs.existsSync, at = (x) => String(x) === p; let asked = 0;
+    fs.statSync = (x, ...a) => { if (at(x)) { asked++; throw Object.assign(new Error(`${code}: a made-up disk`), { code }); } return stat(x, ...a); };
+    fs.existsSync = (x) => { if (at(x)) { asked++; return false; } return exists(x); };
+    try { fn(); return asked; } finally { fs.statSync = stat; fs.existsSync = exists; }
+  };
+  const run = async (mod, tag, how) => {
+    const rootDir = path.join(ROOT, `root-${tag}`); fs.mkdirSync(rootDir, { recursive: true });   // an end writes its tomb under the root: never the repo's
+    const W = await world(mod, { script: ['connect'], verdict: true, rootDir }), out = {};
+    await heldLadder(async (steps) => {
+      const d = duckOf();
+      W.eng.setupSessionPty(W.session, W.id, d);
+      d.say(PREAMBLE + 'said while it lived\r\n');
+      if (how === 'not there') { fs.rmSync(W.sock); d.end({ exitCode: 0 }); out.asked = 1; } else out.asked = faulty(W.sock, how, () => d.end({ exitCode: 0 }));
+      await turns(6);
+      Object.assign(out, { exited: W.exited().length, live: W.sessions.has(W.id), tries: W.session._reattachAttempts || 0, armed: steps.pending(), opens: W.D.dev.opens });
+      if (out.armed) { await steps.fire(); out.back = await settled(W, () => !!W.session.pty && W.session._ladder === null); out.sent = W.send(W.id, 'are you there').ok === true; }
+    }, { scale: 1 });   // the device's own 5 s to answer an open stays whole: its step here must connect, however busy the machine
+    W.end(); return out;
+  };
+  for (const code of ['EIO', 'ENOTCONN']) {
+    const g = await run(realSS, code, code);
+    ok(`${code} at the look: nothing is told, the row stays, the ladder's next step is armed; the disk answers, that step connects and a message goes`, g.asked === 1 && g.exited === 0 && g.live && g.tries === 1 && g.armed === 1 && g.opens === 0 && g.back === true && g.sent === true, g);
+  }
+  const n = await run(realSS, 'enoent', 'not there');
+  ok('its socket\'s file is not there: it ended, told once, out of the live list, no step armed (as before)', n.exited === 1 && !n.live && n.armed === 0, n);
+  const r = await run(anyError, 'red', 'EIO');
+  ok('RED CONTROL (the release\'s look, no for every error): EIO ends a living conversation — told, its row gone, nothing connects again', r.asked >= 1 && r.exited === 1 && !r.live && r.armed === 0, r);
 }
 
 OPS.provide({ socketOwnedNow: undefined, keepGoneStopped: undefined });
