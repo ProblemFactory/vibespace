@@ -25,9 +25,9 @@ const ok = (name, cond, detail) => {
 const { REAL, tmp, SOCK, LOG, LONG, SHORT, modeKey, OPTS, linesOf, runs, flag, box, onPath, copy, manager, waits, change, recOf, said, notInForce, leg, started, tally, born, stranger, running, connectWas, uidWas } = tailscaleBox({ name: 'tailscale-orders', ok });
 
 const ending = () => until(() => linesOf('terms.log').length > 0), looking = () => until(() => linesOf('which.log').includes('tailscaled'));
-/** a press while another is held open, then the hold taken away: → its answer. A copy that waits for nobody (`red`) answers before that; ours
- *  waits, whatever the moment */
-const pressIn = async (pm, verb, hold, red) => { let told = false; const p = said(() => pm[verb]('tailscale')).then((r) => { told = true; return r; }); if (red) await until(() => told); else await sleep(50); flag(hold, false); return p; };
+/** a press while another is held open, then the hold taken away: → its answer, and how many programs had been started by then (`starts`). A copy
+ *  that waits for nobody (`red`) answers before that; ours waits, whatever the moment */
+const pressIn = async (pm, verb, hold, red) => { let told = false; const p = said(() => pm[verb]('tailscale')).then((r) => { told = true; return { ...r, starts: tally().starts }; }); if (red) await until(() => told); else await sleep(50); flag(hold, false); return p; };
 /** the program stands on PATH alone; a second setting is changed while the first one's Stop waits for the end. `n` = the starts this one makes */
 const twoChangesLeg = (def, n = 2) => leg('①', async () => {
   onPath(true); flag('holds', true); flag('slow-which', true); box(0); const pm = manager(def, { mode: 'auto' }), s = await started(pm), first = tally();
@@ -119,8 +119,10 @@ console.log('① two orders at once');
 
   const p = await stopInStartLeg(REAL);
   ok('a Stop pressed while a Start is on its way: the start is ended, nothing runs, off', !!p.start.out && !!p.stop.out && p.stop.out.stopped === true && p.run.length === 0 && p.number === 0 && p.wanted === false, p);
-  const cp = await stopInStartLeg(NO_LINE, true);
-  ok('RED CONTROL: a copy whose Stop does not wait says stopped, and the program starts', !!cp.stop.out && cp.run.length === 1, cp);
+  // the scene is that copy's Stop answered while the Start still looks for its program. That look is the plugin's own and has its bound (five
+  // seconds): on a machine under load it can end first, the Stop then meets a running program and ends it. Such a scene is made again, twice at most
+  let cp; for (let i = 0; i < 3 && !(cp && cp.stop.starts === 0); i++) cp = await stopInStartLeg(NO_LINE, true);
+  ok('RED CONTROL: a copy whose Stop does not wait says stopped, and the program starts', cp.stop.starts === 0 && !!cp.stop.out && cp.run.length === 1, cp);
 
   const n = await newestLeg(REAL);
   ok('the mode changed while a Start asks for the tunnel device: it goes out in the new one', n.asks > 0 && n.mode === 'userspace' && n.starts === 1 && n.last.includes('--tun=userspace-networking'), n);
