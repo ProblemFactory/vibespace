@@ -1197,22 +1197,25 @@ console.log('㉕ WHAT A PAGE SHOWS OF AN ACCOUNT\'S READING COMES FROM THE FOLDE
       write(waits, 0.5, T); fs.rmSync(fileIn(waits)); fs.mkdirSync(fileIn(waits)); write(waits, 0.6, T + 1);   // a reading the reply holds, and a newer one that waits
       const claims = [await claim(none), await claim(torn), await claim(waits)];
       // the write-through: an account whose file reads and cannot be written, one reading of it waiting — three answers, half a minute apart
-      const cx = 'cxs-' + '0123456789ab'; write(cx, 0.4, T, 'codex'); const text = fs.readFileSync(fileIn(cx), 'utf8'); fs.rmSync(fileIn(cx)); fs.mkdirSync(fileIn(cx)); write(cx, 0.6, T + 1, 'codex'); fs.rmdirSync(fileIn(cx)); fs.writeFileSync(fileIn(cx), text);
+      const cx = 'cxs-' + '0123456789ab'; write(cx, 0.4, T, 'codex'); const text = fs.readFileSync(fileIn(cx), 'utf8'); fs.rmSync(fileIn(cx)); fs.mkdirSync(fileIn(cx)); write(cx, 0.6, T + 2, 'codex'); fs.rmdirSync(fileIn(cx)); fs.writeFileSync(fileIn(cx), text);
+      // …and its live conversation holds one newer than the file's: the look that passes over a file as new already (B-54e3 H2, `seededAt`) does not answer here, the waiting one does
+      const side2 = path.join(x.dataDir, 'buffers', 'leg-codex-2.json'); fs.writeFileSync(side2, JSON.stringify({ rateLimits: { limitId: 'codex', primary: { usedPercent: 50, windowDurationMins: 300, resetsAt: Math.floor(T / 1000) + 3600 } }, rateLimitsFetchedAt: T + 1 }));
+      live.set('leg-codex-2', { backend: 'codex', mode: 'chat', _accountId: cx, createdAt: T - 1000 }); await require(path.join(REPO, 'src/server/side-facts.js')).loadSideFile(side2);
       const owed = [], count = () => (UW.readingUnread(cx) || { owed: 0 }).owed; owed.push(count());
       fs.renameSync = function (a, b) { if (path.resolve(String(b)) === fileIn(cx)) throw Object.assign(new Error('no space'), { code: 'ENOSPC' }); return mv.apply(this, arguments); };
       try { for (let i = 1; i <= 3; i++) { Date.now = () => now0() + i * 31000; await call('GET /api/usage'); await quietly(() => X._shownReadsSettled()); owed.push(count()); } } finally { fs.renameSync = mv; Date.now = now0; }
       await quietly(() => fx.fresh()); X.shownUsageCache(cx); await quietly(() => X._shownReadsSettled()); const end = X.shownUsageCache(cx);
       const mended = (() => { try { return JSON.parse(fs.readFileSync(fileIn(cxTorn), 'utf8')).fetchedAt === T; } catch { return false; } })();
-      return { claims, owed, landed: count() === 0 && !!end && end.fetchedAt === T + 1, mended };
+      return { claims, owed, landed: count() === 0 && !!end && end.fetchedAt === T + 2, mended };
     };
     const red = (from, to, tag) => answers(require(copyOf(RT, RTS, from, to, tag)));
     const a1 = await answers(require(path.join(REPO, RT)));
     ok(a1.claims.join() === '409 no-reading,409 reading-not-read,marked', 'a claim on an account with no reading, on one not read just now, and on one whose newer reading waits: told apart by name, and the third is judged by the reading its file held', a1.claims);
-    ok(a1.owed.join() === '1,1,1,1' && a1.landed, `an account whose file cannot be written, one reading of it waiting: three usage answers later ${a1.owed[3]} waits (no copy of the stored one is laid behind it), and it is written once the file takes writes`, a1);
+    ok(a1.owed.join() === '1,1,1,1' && a1.landed, `an account whose file cannot be written, one reading of it waiting: three usage answers later ${a1.owed[3]} waits (nothing is laid behind it), and it is written once the file takes writes`, a1);
     const OWED = '    if (usageWrite.readingsWait(key)) continue;', r4 = await red(OWED, '    if (cur === usageWrite.UNREAD_READING) continue;', 'torn-stays');
     ok(a1.mended && !r4.mended && r4.owed.join() === '1,1,1,1', 'a Codex reading file that does not parse, nothing waiting for it: the usage answer writes the live conversation\'s reading, which starts the file again; RED CONTROL: a copy that passes over every account not read leaves it torn', { mended: a1.mended, red: r4 });
     const r1 = await red(OWED, '', 'writes-through'), r2 = await red('  if (raw === usageWrite.UNREAD_READING) raw = usageWrite.shownReading(usageFolder.kept(usageWrite.cacheFileName(key)), null);', '', 'claim-waits'), r3 = await red("  if (raw === usageWrite.UNREAD_READING) return res.status(409)", "  if (raw === 'never') return res.status(409)", 'claim-unsaid');
-    ok(r1.owed.join() === '1,2,3,4', `RED CONTROL: a copy that writes through all the same lays the stored reading behind the waiting one at each answer (${r1.owed.join(' → ')}; at eight the oldest goes)`, r1.owed);
+    ok(r1.owed.join() === '1,2,3,4', `RED CONTROL: a copy that writes through all the same lays the conversation's reading behind the waiting one at each answer (${r1.owed.join(' → ')}; at eight the oldest goes)`, r1.owed);
     ok(r2.claims[2] === '409 reading-not-read' && r3.claims[1] === '409 no-reading', 'RED CONTROL: a copy that does not look at what the reply holds refuses the third; one without the refusal by name tells the second it has no reading yet', { r2: r2.claims, r3: r3.claims });
   }
   const eager = copyOf('src/server/usage-pool-engine.js', ENG_SRC, '  const r = usageWrite.shownReading(usageFolder.kept(name), id);\n', '  const r = readRawReading(id);\n', 'shows-the-file');
