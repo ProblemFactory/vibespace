@@ -232,6 +232,9 @@ else await (async () => {
     await came(`the page at ${at}`, `innerWidth === ${w} && innerHeight === ${h} && matchMedia('(pointer: coarse)').matches === ${!mouse} && !app._viewportSwitch.pending()`, 5000);
     await atRest(`at ${at}`, o);
   };
+  /** a surface that a press or a call has opened: drawn, and at rest there */
+  const onShow = async (sel, what) => { await came(`${what}, open`, `[...document.querySelectorAll(${JSON.stringify(sel)})].some((e) => e.getClientRects().length > 0)`, 5000); await atRest(`${what} open`); };
+  const MORE = ['.mnav-more-menu', 'the ⋯ menu'], PLUS = ['.context-menu.mobile-sheet', 'the «+» sheet'];
 
   /** The scene on the page: THREE desktops, the second active and named «工作» (the chip's badge «2» — its PLACE, r3), the ring at
    *  `ring`, one files window titled `title`. */
@@ -353,7 +356,7 @@ else await (async () => {
     const plus = now.find((r) => r.door === 'new');
     ok(!scene.filesIcon && !!plus && gateOf(plus.reached) && plus.taps === 2 && !plus.dialog,
       `⑪ L1 Files is TWO taps away with nothing waiting — a TAP on «+» (no long press) opens the «+» sheet, its Files row the explorer; no folder icon on the bar (LAW 3) — every drawn door: ${roadSay(now)}`, now);
-    await tap('#mobile-nav-new'); await sleep(250); await settle();
+    await tap('#mobile-nav-new'); await onShow(...PLUS); await settle();
     const sh = await evalJs(`(() => { const m = document.querySelector('.context-menu.mobile-sheet'); if (!m) return null; const rows = [...m.querySelectorAll(':scope > .context-menu-item')], first = rows[0], btn = document.getElementById('mobile-nav-new');
       return { rows: rows.map((r) => r.textContent.trim()), lead: !!first && first.classList.contains('mnav-sheet-lead'), color: first ? getComputedStyle(first).color : '', weight: first ? getComputedStyle(first).fontWeight : '',
         accent: getComputedStyle(btn).color, plain: rows[1] ? getComputedStyle(rows[1]).color : '', popup: btn.getAttribute('aria-haspopup') }; })()`);
@@ -364,9 +367,9 @@ else await (async () => {
     await shot('after-en-360-empty-new-session-2taps.png');
     ok(verdictOf(ns), `⑪ L1 New session is ${lead ? 'TWO taps away: «+», then its first row' : 'ONE tap away: «+» itself'} — the New Session dialog${lead ? ' (the tap\'s old act, one row in)' : ''}`);
     await reset(); await sleep(250); await settle();
-    await tap('#mobile-nav-new'); await sleep(150); const t1 = await evalJs(`!!document.querySelector('.context-menu.mobile-sheet')`);
+    await tap('#mobile-nav-new'); await onShow(...PLUS); const t1 = await evalJs(`!!document.querySelector('.context-menu.mobile-sheet')`);
     await tap('#mobile-nav-new'); await sleep(150); const t2 = await evalJs(`!!document.querySelector('.context-menu.mobile-sheet')`);
-    await longPress('#mobile-nav-new'); await sleep(150); const t3 = await evalJs(`document.querySelectorAll('.context-menu.mobile-sheet').length === 1 && !${NEW_SESSION}`);
+    await longPress('#mobile-nav-new'); await onShow(...PLUS); const t3 = await evalJs(`document.querySelectorAll('.context-menu.mobile-sheet').length === 1 && !${NEW_SESSION}`);
     ok(gateOf(t1) && !t2 && verdictOf(t3), `⑪ L1 a second tap on «+» closes its sheet (open: ${t1} → ${t2}); a long press opens the same sheet, once, no dialog (${t3})`, { t1, t2, t3 });
     await reset(); await sleep(250);
     await evalJs(`(() => { const b = document.getElementById('mobile-nav-new'); window.__pttTap = b.onclick; b.onclick = () => app.showNewSessionDialog(); return true; })()`);
@@ -387,15 +390,15 @@ else await (async () => {
     const MINI_R6 = `(() => { document.querySelectorAll('.ut-mini-popover').forEach((x) => x.remove()); const p = document.createElement('div'); p.className = 'ut-mini-popover'; p.dataset.popover = '1'; p.style.position = 'fixed'; p.style.top = '0px'; p.style.left = '0px'; p.textContent = 'mini'; document.body.appendChild(p); return true; })()`;
     const GEO = (sel) => `(() => { const s = document.querySelector(${JSON.stringify(sel)}); if (!s || !s.getClientRects().length) return null; const b = s.getBoundingClientRect(); return { top: Math.round(b.top * 10) / 10, bottom: Math.round(b.bottom * 10) / 10, vh: innerHeight }; })()`;
     const REG = [
-      ['the Settings popover (⚙ on the trailing bar)', '.global-settings-popover', async () => { await tap('#mobile-nav-gear'); await sleep(350); }, 48],
-      ['the Usage popup (its chip\'s own opener)', '#usage-popup:not(.hidden)', async () => { await evalJs(`(document.getElementById('mobile-nav-usage').click(), true)`); await sleep(350); }, 48],
-      ['the mini inbox (its rule — a stand-in at an opener\'s inline top)', '.ut-mini-popover', async () => { await evalJs(MINI_R6); await sleep(150); }, 48],
-      ['the For-you tray (the column\'s own rule)', '#user-todos-popup:not(.hidden)', async () => { await tap('#mobile-nav-todos'); await sleep(350); }, null],
+      ['the Settings popover (⚙ on the trailing bar)', '.global-settings-popover', () => tap('#mobile-nav-gear'), 48],
+      ['the Usage popup (its chip\'s own opener)', '#usage-popup:not(.hidden)', () => evalJs(`(document.getElementById('mobile-nav-usage').click(), true)`), 48],
+      ['the mini inbox (its rule — a stand-in at an opener\'s inline top)', '.ut-mini-popover', () => evalJs(MINI_R6), 48],
+      ['the For-you tray (the column\'s own rule)', '#user-todos-popup:not(.hidden)', () => tap('#mobile-nav-todos'), null],
     ];
     const regRun = async (trayTop, tag) => {
       const out = [];
       for (const [name, sel, open, w] of REG) {
-        await reset(); await sleep(200); await settle(); await open(); await settle();
+        await reset(); await sleep(200); await settle(); await open(); await onShow(sel, name); await settle();
         out.push([name, await evalJs(GEO(sel)), w ?? trayTop]);
         if (tag && name.startsWith('the Settings')) await shot(`${tag}.png`);
       }
@@ -465,7 +468,7 @@ else await (async () => {
       ok(b.text === OWNER, `${lang} ${vw} px: the title is the window's own, as typed («${b.text}»)`, b.text);
       await shot(`after-${lang}-${vw}.png`);
       if (!(await tap('#mobile-nav-overflow'))) { ok(false, `${lang} ${vw} px: a «⋯» to open`); continue; }
-      await sleep(300);
+      await onShow(...MORE);
       const rows = await evalJs(MORE_ROWS);
       const desk = await evalJs(`document.querySelector('#mobile-nav-desktops .mnav-badge:not(.hidden)')?.textContent || ''`); // the active desktop's PLACE (three desktops, the second)
       const want = lang === 'zh' ? [['desktops', '桌面', '2/3 · 工作'], ['usage', '用量', '37 %'], ['gear', '设置', '']] : [['desktops', 'Desktops', '2/3 · 工作'], ['usage', 'Usage', '37 %'], ['gear', 'Settings', '']];
@@ -613,7 +616,7 @@ else await (async () => {
   {
     const b = await bar();
     judgeBar(b, '360 px, the vault locked', { wantFolded: ['desktops', 'usage', 'vault', 'gear'] });
-    await tap('#mobile-nav-overflow'); await sleep(300);
+    await tap('#mobile-nav-overflow'); await onShow(...MORE);
     const rows = await evalJs(MORE_ROWS), lock = rows.find((r) => r.key === 'vault');
     ok(rows.map((r) => r.key).join() === 'desktops,usage,vault,gear' && lock?.label === 'Vault locked' && lock.h >= 44 && lock.fs >= 16, `…its ⋯ lists the lock after the ring, before ⚙ — «${lock?.label}» ${lock?.h}/${lock?.fs} (${rows.map((r) => r.key).join(' · ')})`, rows);
     await clear();
@@ -643,7 +646,7 @@ else await (async () => {
     ok(gateOf(b.folded.includes('gear')) && gateOf(l0.gear.locked) && gateOf(l0.more.shown) && gateOf(l0.more.cls) && l0.more.color === red && gateOf(l0.more.mark?.svg) && l0.more.mark.w > 0 && l0.more.mark.color === red && l0.more.title === 'More — Vault locked',
       `⑨ locked, 360 px, the owner's title, ⚙ folded: the ⋯ wears ⚙'s lock — the red (${l0.more.color}), the mark (${JSON.stringify(l0.more.mark)}), «${l0.more.title}»`, { l0, folded: b.folded });
     await shot('after-en-360-locked.png');
-    await tap('#mobile-nav-overflow'); await sleep(300);
+    await tap('#mobile-nav-overflow'); await onShow(...MORE);
     const l1 = await evalJs(LOUD);
     ok(!!l1.row && gateOf(l1.row.marked) && l1.row.mark?.w > 0 && l1.row.color === red && verdictOf(l1.vaultRow), `⑨ …its Settings row «${l1.row?.label}» wears the mark and the red (${l1.row?.color}); the «Vault locked» row stays`, l1);
     ok(l1.r2Row === false, '⑨ CONTROL: r2\'s ⚙ row (the chip\'s FIRST svg — the plain cog) judged by the same predicate carries no mark — RED', l1.r2Row);
@@ -671,7 +674,7 @@ else await (async () => {
     ok(gateOf(g1.strip) && g1.navTop > 48 && g1.menuTop >= g1.navBottom && gateOf(g1.moreOnTop) && 48 < g1.navBottom, `⑨ the lock's strip moves the bar down (its top ${g1.navTop}): the ⋯ menu opens UNDER it (menu top ${g1.menuTop} ≥ bar bottom ${g1.navBottom}), the ⋯ on top — CONTROL: r2's sheet at the stylesheet's 48 px covered the bar (48 < ${g1.navBottom})`, g1);
     await tap('#mobile-nav-overflow'); await sleep(200);
     ok(!(await evalJs(`!!document.querySelector('.mnav-more-menu')`)), '⑨ …so the ⋯\'s second press reaches it and closes the menu (under the strip too)');
-    await tap('#mobile-nav-overflow'); await sleep(300);
+    await tap('#mobile-nav-overflow'); await onShow(...MORE);
     const menu0 = await evalJs(`(window.__ptMenu = document.querySelector('.mnav-more-menu'), !!window.__ptMenu)`);
     await vault(false); await atRest('the lock gone'); await settle();
     const l2 = await evalJs(LOUD), same = await evalJs(`document.querySelector('.mnav-more-menu') === window.__ptMenu`), g2 = await evalJs(GEO);
@@ -702,20 +705,20 @@ else await (async () => {
   const shut = () => evalJs(`(() => { document.querySelector('#vault-unlock-dialog .vault-later')?.click(); document.querySelectorAll('.global-settings-popover, .context-menu').forEach((x) => x.remove()); document.querySelectorAll('.usage-popup').forEach((x) => x.classList.add('hidden')); return true; })()`);
   const SURF = (sel) => `(() => { const s = document.querySelector(${JSON.stringify(sel)}), nav = document.getElementById('mobile-nav').getBoundingClientRect(); if (!s || !s.getClientRects().length) return null; return { top: Math.round(s.getBoundingClientRect().top), navBottom: Math.round(nav.bottom) }; })()`;
   const under = (g) => !!g && g.top >= g.navBottom && g.top <= g.navBottom + 8;
-  const fromMore = (key) => async () => { await tap('#mobile-nav-overflow'); await sleep(300); await tap(`(document.querySelector('.mnav-more-menu .context-menu-item[data-key="${key}"]'))`); await sleep(400); };
+  const fromMore = (key) => async () => { await tap('#mobile-nav-overflow'); await onShow(...MORE); await tap(`(document.querySelector('.mnav-more-menu .context-menu-item[data-key="${key}"]'))`); };
   const SURFACES = [
-    ['the «+» sheet', '.context-menu.mobile-sheet:not(.mnav-more-menu):not(.mdesk-menu)', async () => { await longPress('#mobile-nav-new'); await sleep(400); }], // a long press brings no click: its hold ends 600 ms after the lift
-    ['the ⋯ menu', '.context-menu.mnav-more-menu', async () => { await tap('#mobile-nav-overflow'); await sleep(300); }],
+    ['the «+» sheet', '.context-menu.mobile-sheet:not(.mnav-more-menu):not(.mdesk-menu)', () => longPress('#mobile-nav-new')], // a long press brings no click: its hold ends 600 ms after the lift
+    ['the ⋯ menu', '.context-menu.mnav-more-menu', () => tap('#mobile-nav-overflow')],
     ['the Desktops sheet (⋯ → Desktops)', '.context-menu.mdesk-menu', fromMore('desktops')],
     ['the Usage popup (⋯ → Usage)', '#usage-popup:not(.hidden)', fromMore('usage')],
     // a locked ⚙ press opens the unlock dialog first (lane vault-locked-loud) — the popover itself, opened by its own function
-    ['the Settings popover', '.global-settings-popover', async () => { await evalJs(`(app._showGlobalSettings(document.getElementById('mobile-nav-gear')), true)`); await sleep(300); }],
+    ['the Settings popover', '.global-settings-popover', () => evalJs(`(app._showGlobalSettings(document.getElementById('mobile-nav-gear')), true)`)],
   ];
   await device(360, 780); await drawnAt(); await dress({ title: OWNER }); await shut();
   await vault(true); await atRest('the lock drawn'); await settle();
   for (const [name, sel, open] of SURFACES) {
     await shut(); await settle();
-    await open();
+    await open(); await onShow(sel, name);
     const g1 = await evalJs(SURF(sel));
     await vault(false); await atRest('the lock gone'); await settle();
     const g2 = await evalJs(SURF(sel));
@@ -729,7 +732,7 @@ else await (async () => {
   await evalJs(`(() => { const st = document.createElement('style'); st.id = 'ptt-r3-top'; st.textContent = '.context-menu.mobile-sheet{top:48px !important} .usage-popup{top:48px !important}'; document.head.appendChild(st); return true; })()`);
   {
     const red = [];
-    for (const [name, sel, open] of SURFACES.filter(([n]) => /Desktops|Usage/.test(n))) { await shut(); await open(); const g = await evalJs(SURF(sel)); red.push([name, g]); }
+    for (const [name, sel, open] of SURFACES.filter(([n]) => /Desktops|Usage/.test(n))) { await shut(); await open(); await onShow(sel, name); const g = await evalJs(SURF(sel)); red.push([name, g]); }
     ok(red.length === 2 && verdictOf(red.every(([, g]) => !!g && g.top < g.navBottom)), `⑨b CONTROL — r3's rules on the page: ${red.map(([n, g]) => `${n} at ${g?.top} over the bar (bottom ${g?.navBottom})`).join('; ')} — RED`, red);
   }
   await evalJs(`(document.getElementById('ptt-r3-top')?.remove(), true)`);
@@ -753,14 +756,14 @@ else await (async () => {
   const roomOk = (g, flush) => !!g && g.bottom <= g.vh - 12 + 0.5 && g.last <= g.bottom + 0.5 && g.scrolls && (flush ? Math.abs(g.top - g.navBottom) <= 1 : g.top >= g.navBottom - 0.5 && g.top <= g.navBottom + 8);
   const MINI = `(() => { document.querySelectorAll('.ut-mini-popover').forEach((x) => x.remove()); const p = document.createElement('div'); p.className = 'ut-mini-popover'; p.dataset.popover = '1'; p.style.position = 'fixed'; p.style.top = '0px'; p.style.left = '0px'; document.body.appendChild(p); return true; })()`;
   const MINI_NAME = 'the mini inbox (its rule — a stand-in .ut-mini-popover at an opener\'s inline top: a session window\'s chip opens it, this scene has none)';
-  const ROOMS = [...SURFACES, [MINI_NAME, '.ut-mini-popover', () => evalJs(MINI)], ['the title switcher', '.mobile-win-switcher', async () => { await tap('#mobile-nav-title'); await sleep(400); }]];
+  const ROOMS = [...SURFACES, [MINI_NAME, '.ut-mini-popover', () => evalJs(MINI)], ['the title switcher', '.mobile-win-switcher', () => tap('#mobile-nav-title')]];
   const SLUG = { 'the «+» sheet': 'plus', 'the ⋯ menu': 'more', 'the Desktops sheet (⋯ → Desktops)': 'desktops', 'the Usage popup (⋯ → Usage)': 'usage', 'the Settings popover': 'settings', [MINI_NAME]: 'mini', 'the title switcher': 'switcher' };
   const shutAll = async () => { await shut(); await evalJs(`(() => { document.querySelectorAll('.ut-mini-popover, .mobile-win-switcher').forEach((x) => (x._close ? x._close() : x.remove())); return true; })()`); };
   const lockedAt = {};
   const roomRun = async (lang) => {
     for (const [name, sel, open] of ROOMS) for (const lockedFirst of [true, false]) {
       await shutAll(); await vault(lockedFirst); await atRest('the lock\'s change drawn'); await settle();
-      await open(); await sleep(150); await settle();
+      await open(); await onShow(sel, name); await settle();
       const a = await evalJs(ROOMGEO(sel));
       if (lockedFirst && ['settings', 'plus', 'usage', 'switcher', 'more'].includes(SLUG[name]) && (lang === 'en' || SLUG[name] === 'plus' || SLUG[name] === 'settings')) await shot(`after-${lang}-360-locked-${SLUG[name]}-tall.png`);
       await vault(!lockedFirst); await atRest('the lock\'s change drawn'); await settle();
@@ -789,7 +792,7 @@ else await (async () => {
         if (r.cssRules) walk(r.cssRules); } }; for (const sh of document.styleSheets) { try { walk(sh.cssRules); } catch { } } return saved.map(([r]) => r.selectorText); })()`;
     const back = await evalJs(R4ROOM), over = [];
     for (const [name, sel, open] of ROOMS.filter(([, x]) => x !== '.mobile-win-switcher')) {
-      await shutAll(); await vault(true); await atRest('the lock drawn'); await settle(); await open(); await sleep(150); await settle();
+      await shutAll(); await vault(true); await atRest('the lock drawn'); await settle(); await open(); await onShow(sel, name); await settle();
       const g = await evalJs(ROOMGEO(sel)); if (g && g.bottom > g.vh - 12 + 0.5) over.push([name, g]);
       if (SLUG[name] === 'settings') await shot('before-en-360-locked-settings-tall-r4.png');
     }
@@ -802,7 +805,7 @@ else await (async () => {
     // CONTROL — r4's switcher: no rule (placed once, at open, from the bar's bottom then)
     await shutAll(); await vault(true); await atRest('the lock drawn'); await settle();
     await evalJs(`(() => { const saved = window.__pttSw = []; const walk = (rules) => { for (const r of rules) { if (r instanceof CSSStyleRule && /mobile-win-switcher/.test(r.selectorText)) { saved.push([r, r.style.cssText]); r.style.cssText = ''; } if (r.cssRules) walk(r.cssRules); } }; for (const sh of document.styleSheets) { try { walk(sh.cssRules); } catch { } } return saved.length; })()`);
-    await tap('#mobile-nav-title'); await sleep(400);
+    await tap('#mobile-nav-title'); await onShow('.mobile-win-switcher', 'the title switcher');
     const s1 = await evalJs(ROOMGEO('.mobile-win-switcher'));
     await vault(false); await atRest('the lock gone'); await settle();
     const s2 = await evalJs(ROOMGEO('.mobile-win-switcher'));
@@ -859,7 +862,7 @@ else await (async () => {
     const how = mouse ? 'a mouse' : 'a finger';
     await device(360, 780, { mouse }); await drawnAt(); await settle(); await closeAll();
     // a row INSERTED above: [desktops, usage, gear] — another client's lock lands mid-press
-    await press('#mobile-nav-overflow', mouse); await sleep(200);
+    await press('#mobile-nav-overflow', mouse); await onShow(...MORE);
     const k0 = await evalJs(KEYS), p0 = await rowAt('gear');
     await evalJs('window.__ran = []; true');
     const mid0 = await pressThrough(p0, mouse, () => vault(true));
@@ -867,7 +870,7 @@ else await (async () => {
     ok(k0 === 'desktops,usage,gear' && mid0 === k0 && ran0.join() === 'settings', `⑩ ${how}: a press down on «Settings», another client's lock lands mid-press (the rows held: ${mid0}), the lift ⇒ ${ran0.join(',') || 'nothing'} ran — Settings, never the «Vault locked» row inserted above it`, { k0, mid0, ran0 });
     await closeAll(); await sleep(200); await settle();
     // a row REMOVED above: [desktops, usage, vault, gear] — an unlock lands mid-press
-    await press('#mobile-nav-overflow', mouse); await sleep(200);
+    await press('#mobile-nav-overflow', mouse); await onShow(...MORE);
     const k1 = await evalJs(KEYS), p1 = await rowAt('gear');
     await evalJs('window.__ran = []; true');
     const mid1 = await pressThrough(p1, mouse, () => vault(false));
@@ -877,7 +880,7 @@ else await (async () => {
   }
   // THE MENU IS PATCHED, NOT REBUILT: six fold changes with it open — the same node, the staying rows the same nodes, listeners flat
   await device(360, 780); await drawnAt(); await settle(); await closeAll();
-  await tap('#mobile-nav-overflow'); await sleep(250);
+  await tap('#mobile-nav-overflow'); await onShow(...MORE);
   const keys0 = await evalJs(`(() => { window.__m0 = document.querySelector('.mnav-more-menu'); window.__r0 = Object.fromEntries([...window.__m0.children].map((e) => [e.dataset.key, e])); return Object.keys(window.__r0).join(','); })()`);
   const listeners = async (expr, depth) => { const o = (await cdp('Runtime.evaluate', { expression: expr })).result?.result; if (!o?.objectId) return -1; const r = await cdp('DOMDebugger.getEventListeners', { objectId: o.objectId, depth }); return r.result?.listeners ? r.result.listeners.length : -1; };
   // the menu's whole subtree (its own + every row's), and the window's and the document's OWN listeners (a press guard would sit there)
@@ -894,7 +897,7 @@ else await (async () => {
   const ringBack = async () => {
     await evalJs(`(() => { const c = document.getElementById('mobile-nav-usage'); c.classList.add('hidden'); c.innerHTML = ''; return true; })()`);
     await sleep(200); await settle(); await closeAll();
-    await tap('#mobile-nav-overflow'); await sleep(250);
+    await tap('#mobile-nav-overflow'); await onShow(...MORE);
     const k = await evalJs(KEYS), p = await rowAt('gear');
     await evalJs('window.__ran = []; true');
     const mid = await pressThrough(p, false, () => setRing(37));
@@ -921,7 +924,7 @@ else await (async () => {
   /** a MOUSE pressed on «Settings», dragged off the menu and released there; then another client's lock */
   const dragOff = async () => {
     await device(360, 780, { mouse: true }); await drawnAt(); await settle(); await closeAll();
-    await press('#mobile-nav-overflow', true); await sleep(250);
+    await press('#mobile-nav-overflow', true); await onShow(...MORE);
     const k = await evalJs(KEYS), p = await rowAt('gear'); await evalJs('window.__ran = []; true');
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y });
     await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button: 'left', buttons: 1, clickCount: 1 });
@@ -947,7 +950,7 @@ else await (async () => {
   {
     // a finger's press CANCELLED (touchcancel) mid-change: the rows catch up at the cancel, the menu follows, nothing runs
     await device(360, 780); await drawnAt(); await settle(); await closeAll();
-    await tap('#mobile-nav-overflow'); await sleep(250);
+    await tap('#mobile-nav-overflow'); await onShow(...MORE);
     const k = await evalJs(KEYS), p = await rowAt('gear'); await evalJs('window.__ran = []; true');
     await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] }); await sleep(40);
     await vault(true); await sleep(250);
@@ -1161,7 +1164,7 @@ else await (async () => {
   // ⇒ still named, and the row's press BRINGS it (driven by a real tap)
   await device(360, 780); await load('en');
   const hintNow = async () => { await clear(); await evalJs(`app.phoneHome?.show?.(); true`); await sleep(250); await longPress('#mobile-nav-new'); return filesHint(); };
-  const pressRow = async () => { await tap(FILES_ROW); await sleep(600); };
+  const pressRow = async () => { await tap(FILES_ROW); await came('the explorer the Files row brings', `app.wm.windows.get(app.wm.activeWindowId)?.type === 'files' && !document.querySelector('.context-menu.mobile-sheet')`, 5000); await atRest('that explorer shown'); };
   {
     const a = await explorerAt(deep), b = await explorerAt(notes, { close: false });
     const h1 = await hintNow(); await clear();
