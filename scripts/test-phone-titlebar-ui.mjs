@@ -125,6 +125,7 @@ const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr
 if (!CHROME) skip('no chrome/chromium on this box — every leg needs one');
 else await (async () => {
   fakeHome = scratchHome('phone-titlebar-ui-home', fs);
+  fs.writeFileSync(path.join(fakeHome, 'a.txt'), 'a\n');   // the explorer opens this home: one file its list shows (the folders above begin with a dot)
   const wt = path.join(ROOT, 'wt');
   const PORT = await freePort(), CDP = await freePort();
   execFileSync('git', ['-C', repo, 'worktree', 'add', '--detach', wt, 'HEAD'], { stdio: 'ignore' }); worktrees.add(wt);
@@ -185,6 +186,9 @@ else await (async () => {
   // loadPage's sender answers the CDP RESULT; this suite's cdp answers the whole message — the two-line adapter (B-1217 (13))
   const cdpResult = async (method, params) => { const m = await cdp(method, params); if (m.error) throw new Error(`${method}: ${m.error.message}`); return m.result || {}; };
   const waitFor = async (expr, ms = 10000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await evalJs(expr)) return true; } catch (e) { if (deadPage(e)) throw e; } await sleep(120); } try { return !!(await evalJs(expr)); } catch (e) { if (deadPage(e)) throw e; return false; } };
+  /** 主开发 r16649: a wait whose answer is READ. What has not come by its bound is a red by its name, and the count says nothing of one that came. (The dress
+   *  waited ten seconds, each time, for a row of a folder that shows none, and its answer went nowhere) */
+  const came = async (what, expr, ms) => { const yes = await waitFor(expr, ms); if (!yes) ok(false, `the scene did not come: ${what}, in ${ms / 1000} s`); return yes; };
   await cdp('Runtime.enable'); await cdp('Page.enable');
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE }); // §47: a returning user — no first-run wizard
   const device = async (w, h, { mouse = false } = {}) => {
@@ -198,7 +202,7 @@ else await (async () => {
       await evalJs(`(() => { ${lang ? `localStorage.setItem('vibespace.lang', '${lang}')` : `localStorage.removeItem('vibespace.lang')`}; return 1; })()`);
       await loadPage(cdpResult, `http://127.0.0.1:${PORT}/`, { fatal: deadPage });
     }
-    await waitFor(`!document.getElementById('loading-screen')`, 15000); await sleep(1200);
+    await came('the page behind its loading screen', `!document.getElementById('loading-screen')`, 15000); await sleep(1200);
   };
   const tapAt = async (x, y) => { await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await sleep(60); await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(350); };
   const centre = (sel) => evalJs(`(() => { const e = ${sel.startsWith('(') ? sel : `document.querySelector(${JSON.stringify(sel)})`}; if (!e) return null; const b = e.getBoundingClientRect(); return b.width && b.height ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : null; })()`);
@@ -218,11 +222,11 @@ else await (async () => {
     await sleep(500);
     await evalJs(`(() => { const w = app.openFileExplorer(); return !!w; })()`);
     // the explorer names its window after its folder once the listing lands — the conversation's name goes on after that
-    await waitFor(`[...app.wm.windows.values()].some((w) => w.type === 'files' && w._explorer?.currentPath && w.element.querySelectorAll('.file-item').length > 0)`, 10000);
+    await came(`the files window of «${title}» with its list`, `[...app.wm.windows.values()].some((w) => w.type === 'files' && w._explorer?.currentPath && w.element.querySelectorAll('.file-item').length > 0)`, 10000);
     await sleep(400);
     await evalJs(`(() => { const w = [...app.wm.windows.values()].find((x) => x.type === 'files'); app.wm.setTitle(w.id, ${JSON.stringify(title)}); app.goToWinId?.(w.id); app._updateMobileNavTitle(); return true; })()`);
     await setRing(ring);
-    await waitFor(`document.getElementById('mobile-nav-title').textContent.startsWith(${JSON.stringify(title)})`, 5000);
+    await came(`the bar's title «${title}»`, `document.getElementById('mobile-nav-title').textContent.startsWith(${JSON.stringify(title)})`, 5000);
     await sleep(300); await settle();
   };
   /** the ring drawn by the poll's own chip markup (usage-meter.js — the scratch hub holds no quota reading) */
@@ -266,7 +270,7 @@ else await (async () => {
     const open = await (await fetch(`http://127.0.0.1:${PORT}/api/user-todos`)).json().catch(() => null);
     const idsOpen = (open?.todos?.open || open?.open || []).map((i) => i.id);
     for (let i = 0; i < idsOpen.length; i += 100) await fetch(`http://127.0.0.1:${PORT}/api/user-todos/resolve-many`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: idsOpen.slice(i, i + 100), status: 'done' }) }).catch(() => null);
-    await waitFor(`!document.querySelector('#mobile-nav-todos .ut-count')`, 8000);
+    await came('the attention list empty on the bar', `!document.querySelector('#mobile-nav-todos .ut-count')`, 8000);
     return idsOpen;
   };
   const r6Legs = async () => {
@@ -301,7 +305,7 @@ else await (async () => {
         let taps = 1, reached = await evalJs(IS_FILES), says = [];
         const dialog = await evalJs(NEW_SESSION);
         if (!reached) { says = await evalJs(MARK_FILES); if (says.length) { await tap('[data-ptt-files]'); taps = 2; reached = await waitFor(IS_FILES, 6000); } }
-        if (d === '#mobile-nav-new' && tag && reached) { await waitFor(`(${IS_FILES}) && app.wm.windows.get(app.wm.activeWindowId).element.querySelectorAll('.file-item').length > 0`, 6000); await sleep(300); await shot(`${tag}-plus-tap2.png`); }
+        if (d === '#mobile-nav-new' && tag && reached) { await came('the files window of the + menu with its list', `(${IS_FILES}) && app.wm.windows.get(app.wm.activeWindowId).element.querySelectorAll('.file-item').length > 0`, 6000); await sleep(300); await shot(`${tag}-plus-tap2.png`); }
         out.push({ door: d.replace('#mobile-nav-', ''), says, dialog, reached, taps });
       }
       await reset(); await sleep(250);
@@ -551,7 +555,7 @@ else await (async () => {
     let k = 0;
     for (const [s, d] of band.over.concat(band.under, band.acc)) {
       await evalJs(`(() => { const w = [...app.wm.windows.values()].find((x) => x.type === 'files'); app.wm.setTitle(w.id, ${JSON.stringify(s)}); app._updateMobileNavTitle(); return true; })()`);
-      await waitFor(`document.getElementById('mobile-nav-title').textContent === ${JSON.stringify(s)}`, 3000); await sleep(150); await settle();
+      await came(`the bar's title «${s}»`, `document.getElementById('mobile-nav-title').textContent === ${JSON.stringify(s)}`, 3000); await sleep(150); await settle();
       const b = await bar();
       const gearFolds = b.folded.includes('gear');
       ok(gateOf(b.title.whole) && gearFolds === d > -1 / 64, `«${s}» (${d >= 0 ? '+' : ''}${d.toFixed(4)} px against the room ⚙ leaves): ⚙ ${gearFolds ? 'folds' : 'stands'}, the title WHOLE (${b.title.fullW} in ${b.title.w}, over by ${b.title.over.toFixed(4)})`, say(b));
@@ -1037,7 +1041,7 @@ else await (async () => {
   await shot('after-en-360-plus-menu.png');
   await tap(FILES_ROW);
   ok(verdictOf(await waitFor(`app.wm.windows.get(app.wm.activeWindowId)?.type === 'files'`, 8000)), 'its Files row opens the explorer');
-  await waitFor(`[...app.wm.windows.values()].some((w) => w.type === 'files' && w.element.querySelectorAll('.file-item').length > 0)`, 8000); await sleep(400);
+  await came('the files window of the Files row with its list', `[...app.wm.windows.values()].some((w) => w.type === 'files' && w.element.querySelectorAll('.file-item').length > 0)`, 8000); await sleep(400);
   await evalJs(`app.phoneHome?.show?.(); true`); await sleep(300);
   await longPress('#mobile-nav-new');
   const hint1 = await filesHint();
@@ -1061,7 +1065,7 @@ else await (async () => {
   const explorerAt = async (dir, { close = true } = {}) => {
     if (close) { await evalJs(`(() => { for (const id of [...app.wm.windows.keys()]) app.wm.requestClose(id); return true; })()`); await sleep(400); }
     await evalJs(`(() => !!app.openFileExplorer(${JSON.stringify(dir)}))()`);
-    await waitFor(`[...app.wm.windows.values()].some((w) => w.type === 'files' && w._explorer?.currentPath === ${JSON.stringify(dir)} && w.element.querySelectorAll('.file-item').length > 0)`, 10000); await sleep(300);
+    await came(`the files window at its folder (${path.basename(dir)}) with its list`, `[...app.wm.windows.values()].some((w) => w.type === 'files' && w._explorer?.currentPath === ${JSON.stringify(dir)} && w.element.querySelectorAll('.file-item').length > 0)`, 10000); await sleep(300);
     return evalJs(`[...app.wm.windows.values()].find((w) => w.type === 'files' && w._explorer?.currentPath === ${JSON.stringify(dir)})?.id || null`);
   };
   // the hint as it RENDERS: each character of the name (or, for r3's markup, of the whole line) against the box that clips it
@@ -1170,7 +1174,7 @@ else await (async () => {
   {
     const a = await explorerAt(deep);
     await evalJs(`(() => !!app.openFile(${JSON.stringify(path.join(deep, 'a.txt'))}, 'a.txt'))()`);
-    await waitFor(`[...app.wm.windows.values()].some((w) => w.type !== 'files')`, 8000); await sleep(400);
+    await came('the window of the opened file', `[...app.wm.windows.values()].some((w) => w.type !== 'files')`, 8000); await sleep(400);
     const grouped = await evalJs(`(() => { const host = [...app.wm.windows.values()].find((w) => w.type !== 'files'), ex = app.wm.windows.get(${JSON.stringify(a)}); app.wm.createTabChain(host, ex, { show: false }); return !!ex._tabChain && ex._tabChain.tabs[0] === host.id && ex._tabChain.tabs[ex._tabChain.active] === host.id && ex.content.classList.contains('tab-hidden'); })()`);
     await sleep(300);
     const h = await hintNow();
