@@ -72,6 +72,7 @@ const SR = require('../store-read.js');   // r3003 (c), lane hub-loop-stalls: st
 const HOLD = require('../store-read-hold.js');   // …and its hold (lane bl-jobs's helper): a failed read held, never read as «nothing remembered»
 const { CLEARED_TEXT } = require('../record-clear.js');   // "Clear content…": the sentence a cleared record's copy reads
 const S = require('../stash-summary.js');
+const { sentUnanswered } = require('../delivery-wake.js');   // PURE: a frame that went and got no verdict
 const { capsOf, notificationDelivery } = require('../backend-caps.js');
 const WF = require('./wrapper-files.js');   // r10175 (4): the advert word — the HELD copy of the side file's caps (r10645 R6: heldWrapperCaps)
 /** r10175 (4) / r10645 (the must): does THIS conversation's strip say «typed turns only»? A SENTENCE IS SAID ONLY ON WHAT IS KNOWN: its harness
@@ -419,7 +420,9 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       }
       // the frame WRITTEN and then the post failed (a write-phase timeout): it may have landed — the chain ENDS (the round's should: a
       // second post 30 s later is a second billed turn for one notice); the notices ride the next prompt, as a refusal's do
-      if (r && r.code === 'unreachable' && ((r.phase === 'write' && r.error === 'timeout') || r.unanswered === true)) { log.log?.(`[stash] ${cid}: the hand-over's frame was written but the post did not complete (phase write) — it may have reached the agent: not posted again; the notices ride its next prompt`); quiet(cid, 'refused'); return; }
+      if (r && r.code === 'unreachable' && r.unanswered === true) { log.log?.(`[stash] ${cid}: the hand-over's frame was written but the post did not complete (phase write) — it may have reached the agent: not posted again; the notices ride its next prompt`);
+        // QUIET at the newest notice the frame CARRIED: one stashed while it was out rode nothing — it was surely not sent, and gets a look of its own
+        quiet(cid, 'refused', handed); if (owedOf(cid).some((n) => (Number(n && n.ts) || 0) > handed)) next = [0, null]; return; }
       // B-574d: the frame came BACK while the hand-over waited for its record — refused by the agent's own wrapper: posted again it would be refused again, billed
       if (r && r.cameBack) { log.log?.(`[stash] ${cid}: the agent handed the message of hand-over ${r.id} back undelivered — not posted again; the notices ride its next prompt`); quiet(cid, 'refused'); return; }
       // A CONVERSATION THAT RUNS AND WHOSE POST FAILS EVERY TIME is not looked at for ever (round 497): so many misses in a row end the chain, as a refusal does
@@ -885,9 +888,9 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
         // timed out here, or a paired machine's answer was lost) MAY have been read — its job notices say so from here on, in their own file,
         // and are owed no wake any more: no chain, no new session, no next start posts them again by itself (a second billed turn for one
         // notice); a prompt or a later frame carries them
-        const unanswered = !!r && ((r.phase === 'write' && r.reason === 'timeout') || r.unanswered === true);
+        const unanswered = sentUnanswered(r);
         if (unanswered && jobsText && jm && typeof jm.noteUnanswered === 'function') jm.noteUnanswered(cid, jobs);
-        return { ok: false, code: 'unreachable', id, error: (r && r.reason) || 'the agent could not be reached — the notices keep waiting for its next turn', phase: (r && r.phase) || null, unanswered: !!(r && r.unanswered) };   // B-6721: a frame written before a timeout, or a device's post sent and never answered, may have landed
+        return { ok: false, code: 'unreachable', id, error: (r && r.reason) || 'the agent could not be reached — the notices keep waiting for its next turn', phase: (r && r.phase) || null, unanswered };   // B-6721: a frame written before a timeout, or a device's post sent and never answered, may have landed
       }
       // DELIVERED. THE RECORD OF DELIVERY IS HANDED FIRST (B-574d, 主开发 r15056), with the originals: the entries themselves, still standing
       // CLAIMED in the list, the park and the jobs' file (the claim is the holding form: a typed turn passes them by, a second press is

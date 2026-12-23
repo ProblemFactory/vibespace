@@ -1423,15 +1423,18 @@ function heldDigest(pending) {
   let total = 0;
   for (const [cid, list] of entries) {
     if (!Array.isArray(list) || !list.length) continue;
+    // A FRAME NEVER ANSWERED FOR (jobs.js noteUnanswered) IS A KIND OF ITS OWN HERE, whatever first held the notice (主开发 r16352): its
+    // sentence is true of it alone. `reason` = the newest of the OTHERS; the newest marked one only where nothing else waits
     const kinds = {};
-    let newest = null;
+    let newest = null, sent = null;
     for (const n of list) {
-      const h = (n && n.held) || { kind: 'not-reachable' };
-      kinds[h.kind] = (kinds[h.kind] || 0) + 1;
-      if (!newest || Number(n.ts) >= Number(newest.ts)) newest = n;
+      const h = (n && n.held) || { kind: 'not-reachable' }, mark = h.unanswered === true, k = mark ? 'unanswered' : h.kind;
+      kinds[k] = (kinds[k] || 0) + 1;
+      if (mark) { if (!sent || Number(n.ts) >= Number(sent.ts)) sent = n; }
+      else if (!newest || Number(n.ts) >= Number(newest.ts)) newest = n;
     }
     total += list.length;
-    byConversation[cid] = { count: list.length, kinds, reason: (newest && newest.held) || { kind: 'not-reachable' } };
+    byConversation[cid] = { count: list.length, kinds, reason: ((newest || sent) && (newest || sent).held) || { kind: 'not-reachable' } };
   }
   return { total, byConversation };
 }

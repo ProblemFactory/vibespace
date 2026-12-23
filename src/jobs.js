@@ -337,7 +337,7 @@ function heldOf(r, reason) {
     if (Number(r.retryAfter) > 0) out.retryAfter = Number(r.retryAfter);
     if (r.capUnset === true) out.capUnset = true;   // B-0a33 (3): an empty cap, said as itself (never «ceiling (0)»)
   }
-  if (r && r.unanswered === true) { out.maybeDelivered = true; out.unanswered = true; }   // the job's own FIRST post went and was never answered for: it may have been read (noteUnanswered's mark)
+  if (DW.sentUnanswered(r)) { out.maybeDelivered = true; out.unanswered = true; }   // the job's own FIRST post went and was never answered for: it may have been read (noteUnanswered's mark)
   return out;
 }
 // newest first: by the archive instant, then by the terminal instant — one
@@ -2716,7 +2716,7 @@ class JobManager {
     // an UNKNOWN start (after a restart): this filing's own instant — a person's close of what it filed stands (r1861 (a): the refile is once a machine)
     (this._machineAwaySince || (this._machineAwaySince = new Map())).set(hid, Number(since) > 0 ? Number(since) : now());
     (this._machineAwaySaid || (this._machineAwaySaid = new Set())).add(hid);
-    try { return this.d.noticeMachineAway({ hid, n: w.n, convs: w.convs, since, ...(wordless ? { wordless } : {}) }) || null; }
+    try { return this.d.noticeMachineAway({ hid, n: w.n, convs: w.convs, since, ...(w.sent ? { sent: w.sent } : {}), ...(wordless ? { wordless } : {}) }) || null; }
     catch (e) { this.d.log(`[jobs] ${hid}: the «results wait for a machine» For-you item was not filed — ${e && e.message}`); return null; }
   }
   /** B-2566's remainder (r1277 (6)): the conversation's machine is NO LONGER PAIRED (the park refused its held wake by name) — its
@@ -2774,7 +2774,7 @@ class JobManager {
   _machineWordlessWritten(hid) {
     let code = null;
     for (const q of this.pendingNotifs.values()) for (const e of q || []) {
-      if (e && e.held && e.held.kind === 'machine-away' && e.held.hostId === hid && !e.held.maybeDelivered && (e.held.wordless === 'agent_older' || e.held.wordless === 'no_link')) code = e.held.wordless;
+      if (this._heldForMachine(e, hid) && (e.held.wordless === 'agent_older' || e.held.wordless === 'no_link')) code = e.held.wordless;
     }
     return code;
   }
@@ -2799,14 +2799,18 @@ class JobManager {
     }
     return said;
   }
-  /** the notices owed to the conversations of machine `hid` while it cannot be reached → {n, convs} */
+  /** a notice first held for machine `hid` that still waits. One whose frame was never answered for (`unanswered`) is owed no wake any more,
+   *  yet it WAITS (主开发 r16352): the machine's item counts it, as the conversation's item does (wakeSettled) */
+  _heldForMachine(e, hid) { return !!e && !!e.held && e.held.kind === 'machine-away' && e.held.hostId === hid && (!e.held.maybeDelivered || e.held.unanswered === true); }
+  /** the notices that wait for the conversations of machine `hid` while it cannot be reached → {n, convs, sent}: `sent` = those of them whose
+   *  frame was never answered for (they go out no more by themselves: the item says so) */
   _machineAwayOwed(hid) {
-    let n = 0; const convs = new Set();
+    let n = 0, sent = 0; const convs = new Set();
     for (const [cid, q] of this.pendingNotifs) for (const e of q || []) {
-      if (!e || !e.held || e.held.kind !== 'machine-away' || e.held.hostId !== hid || e.held.maybeDelivered) continue;
-      n++; convs.add(cid);
+      if (!this._heldForMachine(e, hid)) continue;
+      n++; convs.add(cid); if (e.held.unanswered === true) sent++;
     }
-    return { n, convs: convs.size };
+    return { n, convs: convs.size, sent };
   }
   /** a machine's item is over when nothing owed waits for it (handed over, drained), or when the machine has given its word for every
    *  conversation held for it (the ladder: no mark, no wake still held for it — r1277: never the link's word alone). Asked of every
@@ -2913,7 +2917,8 @@ class JobManager {
     if (at - (this._dropNoticeAt.get(cid) || 0) < DROP_NOTICE_EVERY_MS) return false;
     const jobs = [...new Set(dropped.map((e) => (e && e.jobName) || (e && e.jobId) || 'job'))].slice(0, 5);
     try {
-      const r = this.d.noticeDropped({ cid, n, cap: NOTIF_STASH_CAP, jobs, every: DROP_NOTICE_EVERY_MS });
+      const sent = dropped.filter((e) => e && e.held && e.held.maybeDelivered === true).length;   // may have reached the agent: the item never calls those «never delivered»
+      const r = this.d.noticeDropped({ cid, n, cap: NOTIF_STASH_CAP, jobs, every: DROP_NOTICE_EVERY_MS, ...(sent ? { sent } : {}) });
       this._dropNoticeAt.set(cid, (r && r.recent && Number(r.at)) || at);
       return !(r && r.recent);
     } catch (e) { this.d.log(`[jobs] ${cid}: the dropped-notification notice was not filed — ${e && e.message}`); return false; }
@@ -3139,6 +3144,7 @@ class JobManager {
   noteUnanswered(cid, entries) {
     const mine = (Array.isArray(entries) ? entries : []).filter((n) => n && typeof n === 'object');
     for (const n of mine) n.held = { ...(n.held || { kind: 'not-running' }), maybeDelivered: true, unanswered: true };
+    for (const hid of new Set(mine.map((n) => (n.held.kind === 'machine-away' && n.held.hostId) || null))) if (hid && this._machineAwayFiled().has(hid)) this._machineAway(hid);   // its machine's item still counts them, and says now that they go out no more by themselves
     if (mine.length) this._notifsChanged(cid);
   }
   /** A CLAIM on entries a hand-over is about to deliver (channel-jump verify, 2026-09-27; the ladder's stash has the

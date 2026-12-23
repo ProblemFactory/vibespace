@@ -142,7 +142,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
     },
     // B-dfb4: notifications to a conversation fell off the 30-entry stash cap — ONE For-you notice (≤ 1 per conversation
     // per hour, decided by the engine), filed under the owner conversation like notifyUser's asks, worded per device
-    noticeDropped: ({ cid, n, cap, jobs, every = 0 }) => {
+    noticeDropped: ({ cid, n, cap, jobs, every = 0, sent = 0 }) => {
       // verify r1: the hour survives a restart — the store keeps when this notice was last FILED (`createdAt`: a first
       // filing or a reopen), open or resolved (the snapshot keeps every item resolved within the hour)
       const said = (() => { const s = userTodos.snapshot(); return [...s.open, ...s.resolved].find((i) => i.sessionKey === `claude:${cid}` && i.origin === 'jobs' && i.i18n && i.i18n.text && /^Background Work notifications for this conversation were dropped/.test(i.i18n.text.key)); })();
@@ -157,7 +157,9 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
         sessionName: sessName ? `${sessName} · Background Work` : 'Background Work',
         i18n: {
           text: { key: 'Background Work notifications for this conversation were dropped — {cap} were already waiting, the most it keeps', params: { cap } },
-          detail: [{ key: '{n} dropped, never delivered (from: {jobs}). The {cap} still waiting reach the agent with its next turn; the Background Work panel lists them.', params: { n, cap, jobs: names } }],
+          detail: [!sent ? { key: '{n} dropped, never delivered (from: {jobs}). The {cap} still waiting reach the agent with its next turn; the Background Work panel lists them.', params: { n, cap, jobs: names } }
+            : sent >= n ? { key: '{n} dropped that may have been delivered already (from: {jobs}). The {cap} still waiting reach the agent with its next turn; the Background Work panel lists them.', params: { n, cap, jobs: names } }
+              : { key: '{n} dropped, {sent} of them may have been delivered already (from: {jobs}). The {cap} still waiting reach the agent with its next turn; the Background Work panel lists them.', params: { n, sent, cap, jobs: names } }],
         },
       });
     },
@@ -180,7 +182,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
         sessionName: sessName ? `${sessName} · Background Work` : 'Background Work',
         i18n: {
           text: { key: 'Background Work notices are waiting — this conversation was not running when they came' },
-          detail: [{ key: 'VibeSpace hands them to the agent as soon as the conversation runs again — or open the conversation and send anything: they ride your message. The Background Work panel lists them.' },
+          detail: [{ key: 'VibeSpace hands over what it has not sent yet as soon as the conversation runs again — or open the conversation and send anything: everything that waits rides your message. The Background Work panel lists them.' },
             { key: 'A notice that was sent once and got no answer is not sent again by itself: it goes with your next message.' }],   // true before and after the hand-over: the item stands while such a one waits (wakeSettled)
         },
       });
@@ -204,7 +206,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
     // (its own itemKey), never one a conversation or a job; its count grows in place while it is open. A person's close stands for the
     // outage: an item a person closed after this outage began (createdAt ≥ since) is kept closed. The words say what waits, why, and what a person
     // can do — open the machine; nothing to press (no button opens a laptop). Closed by the agent when the machine replies.
-    noticeMachineAway: function noticeMachineAway({ hid, n, convs, since, wordless = null }) {
+    noticeMachineAway: function noticeMachineAway({ hid, n, convs, since, sent = 0, wordless = null }) {
       if (userTodos.isHeldUnread?.()) { userTodos.whenRead(() => jm._machineAway(hid), 'the «results wait for a machine» item'); return null; }
       const key = `jobs-machine-away:${hid}`;
       const machine = (() => { try { return deliver.machineNameOf(hid); } catch { return String(hid); } })();
@@ -217,7 +219,8 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
               : { key: '{n} Background Work result(s) wait for {convs} conversation(s) on {machine} — it has been silent since {since}', params: { n: String(n), convs: String(convs), machine, since: { at: Number(since) } } },
           detail: [wordless === 'agent_older' ? { key: 'They are handed over when each conversation can take them. Update VibeSpace’s device agent on {machine} so it can say whether its conversations run.', params: { machine } }
             : wordless === 'no_link' ? { key: 'They are handed over when each conversation can take them. Pair {machine} with VibeSpace’s device agent so it can say whether its conversations run.', params: { machine } }
-              : { key: 'They are kept in order and go out by themselves when {machine} replies — nothing is lost or billed meanwhile. To let them through, open {machine} and keep VibeSpace’s device agent running there.', params: { machine } }],
+              : { key: 'They are kept in order and go out by themselves when {machine} replies — nothing is lost or billed meanwhile. To let them through, open {machine} and keep VibeSpace’s device agent running there.', params: { machine } },
+            ...(sent ? [{ key: 'A notice that was sent once and got no answer is not sent again by itself: it goes with your next message.' }] : [])],
         },
       });
       return (it && it.id) || null;

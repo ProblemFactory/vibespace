@@ -187,21 +187,23 @@ export function deliveryReasonWords(line, { t } = {}) {
 export function heldText(digest, { t, cid = null } = {}) {
   const tr = typeof t === 'function' ? t : (s, p) => String(s).replace(/\{(\w+)\}/g, (_, k) => (p && p[k] !== undefined ? p[k] : `{${k}}`));
   if (!digest) return '';
-  let count = 0, reason = null;
-  if (cid) { const e = digest.byConversation && digest.byConversation[cid]; if (!e) return ''; count = e.count; reason = e.reason; }
+  let count = 0, reason = null, sent = 0;   // `sent`: those whose frame was never answered for — the digest's own kind (job-model heldDigest)
+  if (cid) { const e = digest.byConversation && digest.byConversation[cid]; if (!e) return ''; count = e.count; reason = e.reason; sent = Number((e.kinds || {}).unanswered) || 0; }
   else {
     count = Number(digest.total) || 0;
     // the most common kind across conversations names the sentence
     const tally = {};
     for (const e of Object.values(digest.byConversation || {})) for (const [k, n] of Object.entries(e.kinds || {})) tally[k] = (tally[k] || 0) + n;
+    sent = tally.unanswered || 0; delete tally.unanswered;
     const top = Object.entries(tally).sort((a, b) => b[1] - a[1])[0];
-    if (top) reason = Object.values(digest.byConversation || {}).map((e) => e.reason).find((r) => r && r.kind === top[0]) || { kind: top[0] };
+    if (top) reason = Object.values(digest.byConversation || {}).map((e) => e.reason).find((r) => r && r.kind === top[0] && r.unanswered !== true) || { kind: top[0] };
   }
   if (!count) return '';
   const head = count === 1 ? tr('1 notification held') : tr('{n} notifications held', { n: count });
   const kind = (reason && reason.kind) || 'not-reachable';
   let why;
-  if (reason && reason.unanswered === true) why = tr('it was sent and no answer came back, so the agent may have it already; it goes with the conversation’s next prompt or a hand-over');   // whatever first held it: no resume and no look sends it again by itself (jobs.js noteUnanswered)
+  // sent and never answered for: no resume and no look sends it again by itself (jobs.js noteUnanswered) — said of those alone, by their count, beside the others' own sentence
+  if (sent >= count) why = count === 1 ? tr('it was sent and no answer came back, so the agent may have it already; it goes with the conversation’s next prompt or a hand-over') : tr('they were sent and no answer came back, so the agent may have them already; they go with the conversation’s next prompt or a hand-over');
   else if (kind === 'spend-cap') {
     const who = (reason && reason.identity) || tr('this account');
     const cap = reason && reason.cap != null ? reason.cap : null;
@@ -220,7 +222,8 @@ export function heldText(digest, { t, cid = null } = {}) {
   else if (kind === 'retrying') why = tr('the agent did not accept it at once; posted again when its turn ends');
   else if (kind === 'not-reachable') why = tr('the agent did not accept it (busy or unreachable); delivered with the conversation’s next prompt or a hand-over');
   else why = tr('the conversation has no live inbox right now; delivered when it next resumes');
-  return `${head} — ${why}`;
+  const some = !sent || sent >= count ? '' : ' · ' + (sent === 1 ? tr('1 of them was sent and no answer came back, so the agent may have it already; that one goes with the conversation’s next prompt or a hand-over') : tr('{n} of them were sent and no answer came back, so the agent may have them already; those go with the conversation’s next prompt or a hand-over', { n: sent }));
+  return `${head} — ${why}${some}`;
 }
 
 // ── THE MEMORY BOUND (lane jobs-memory-bound, F6 of B-7f9e) — the card's words over the snapshot's facts: memoryMb (THE

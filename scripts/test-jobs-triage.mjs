@@ -586,6 +586,14 @@ console.log('§11 B-dfb4: notifications dropped at the 30-entry stash cap are SA
   ok(after.length === 1, 'an hour later the next eviction says it again (the notice is back in For you)', after);
   for (let i = 0; i < 31; i++) jm._stashNotif('conv-other', job(i), { what: 'x' + i }, 'not reachable');
   ok(todos.forSession(['claude:conv-other']).filter((i) => i.origin === 'jobs').length === 1, '…and the window is PER conversation (another conversation\'s first eviction is said at once)');
+  // 主开发 r16352: one whose frame was never answered for gives way first — told, named in the journal, and never called «never delivered»
+  for (let i = 0; i < 30; i++) jm._stashNotif('conv-sent', { id: 'j-sent-' + i, name: 'sent-' + i, state: 'done', notifyLog: [] }, { what: 'r' + i }, 'not reachable');
+  jm.noteUnanswered('conv-sent', jm.peekNotifs('conv-sent').filter((n) => n.jobId === 'j-sent-7'));
+  jm._stashNotif('conv-sent', job(33), { what: 'one more' }, 'not reachable');
+  jm._sayDropped('conv-mixed', 2, [{ jobId: 'a', jobName: 'job a', held: { kind: 'not-running', maybeDelivered: true } }, { jobId: 'b', jobName: 'job b', held: { kind: 'not-running' } }]);
+  const dropOf = (cid) => (todos.forSession(['claude:' + cid]).filter((i) => i.origin === 'jobs')[0] || {}).detail || '', fell = logs.filter((l) => l.includes('conv-sent: 1 oldest waiting')), left = jm.peekNotifs('conv-sent');
+  ok(left.length === 30 && !left.some((n) => n.jobId === 'j-sent-7') && left.some((n) => n.jobId === 'j-sent-0') && fell.length === 1 && /\(j-sent-7 \S+ — a may-have-landed copy, gave way first\)/.test(fell[0]) && /^1 dropped that may have been delivered already \(from: sent-7\)/.test(dropOf('conv-sent')) && /^2 dropped, 1 of them may have been delivered already \(from: job a, job b\)/.test(dropOf('conv-mixed')),
+    'thirty waiting, one of them sent and never answered for, and one more: THAT one falls (never the oldest), the journal names it, and the notice says that it may have been delivered', { fell, sent: dropOf('conv-sent'), mixed: dropOf('conv-mixed') });
   W.shutdown?.();
   todos.stop();
 
@@ -967,7 +975,7 @@ console.log('§12 B-2566: a failure of a job whose owner conversation is not run
     { conversationItem: one, waitItems: waitItems(R, A).length, named: awayItems(R, A).length });
   R.jm._stashNotif(A, task(R, 'jb-away-ok', 'export', A, { state: 'done' }), { what: 'done exit=0 ok (1m)' }, 'no live inbox', { held: { kind: 'not-running' } });
   const other = R.jm.sayWakeWaiting(A);
-  okP(!!other && waitItems(R, A).length === 1 && waitItems(R, A)[0].i18n.detail.length === 2 && /not sent again by itself: it goes with your next message/.test(waitItems(R, A)[0].i18n.detail[1].key), '…while ANOTHER notice (a success) waiting for the same away conversation still files it, as today; it says what becomes of one that was sent and got no answer', { conversationItem: other, waitItems: waitItems(R, A).length });
+  okP(!!other && waitItems(R, A).length === 1 && waitItems(R, A)[0].i18n.detail.length === 2 && /hands over what it has not sent yet /.test(waitItems(R, A)[0].i18n.detail[0].key) && /not sent again by itself: it goes with your next message/.test(waitItems(R, A)[0].i18n.detail[1].key), '…while ANOTHER notice (a success) waiting for the same away conversation still files it, as today; it says what becomes of one that was sent and got no answer', { conversationItem: other, waitItems: waitItems(R, A).length });
   failOf(R, j1);   // the SAME words within ten minutes: the duplicate the floor suppresses — still a failure, COUNTED
   failOf(R, j1, 'failed exit=2 error (1m)');   // other words inside the 30 s floor: stashed, counted
   await settle(() => j1.awayFail.count === 3 && /: 3$/.test((awayItems(R, A)[0] || {}).text || ''));
@@ -1410,6 +1418,22 @@ console.log('§12 B-2566: a failure of a job whose owner conversation is not run
     okP(/its agent is older and cannot say whether they run/.test(said.text) && said.status === 'open' && said.items === 1 && /Update VibeSpace’s device agent/.test(said.detail) && afterLanding === 'open' && machineItems(R)[0].status === 'done',
       'r1397 (1): a machine that cannot give its word — its item says WHY in place (its agent is older; update it), stays while its results wait (a landing on the machine is the link\'s word alone), and goes when they went out', { said, afterLanding, final: machineItems(R)[0].status });
     R.stop();
+  }
+  {
+    // 主开发 r16352: a notice first held for its machine whose frame was then never answered for STILL WAITS — the machine's item counts it,
+    // says that it goes out no more by itself, stands at a settle, and goes when it leaves. RED: skipped as any may-have-landed copy
+    const sentLeg = async (tag, wmod) => {
+      const R = rig('machine-sent-' + tag, wmod), S = cidOf(0xfa11), at = () => { const i = machineItems(R)[0]; return { status: i.status, n: i.i18n.text.params.n, lines: i.i18n.detail.length, last: i.i18n.detail.slice(-1)[0].key }; };
+      R.down.set(S, 'h-b'); R.hostsDown.set('h-b', Date.now() - 2 * HOUR);
+      failOf(R, task(R, 'jb-s', 'render-s', S)); await settle(() => machineItems(R).length === 1);
+      const held = at(); R.jm.noteUnanswered(S, R.jm.peekNotifs(S)); const marked = at();
+      R.jm._machineAwaySettle(); const settled = at(); R.jm.drainNotifs(S); const left = at(); R.stop();
+      return { held, marked, settled, left };
+    };
+    const g = await sentLeg('green', wiring), r = await sentLeg('red', wiringWith(anchored(JSRC, ' && (!e.held.maybeDelivered || e.held.unanswered === true); }', ' && !e.held.maybeDelivered; }', 'r16352-machine-skips-the-sent'), 'r16352-machine-skips-the-sent'));
+    okP(g.held.lines === 1 && g.marked.status === 'open' && g.marked.n === '1' && g.marked.lines === 2 && /not sent again by itself/.test(g.marked.last) && g.settled.status === 'open' && g.left.status === 'done',
+      'r16352: a notice held for its machine, then sent and never answered for, is still counted by the machine\'s item, which says so and goes when it leaves', g);
+    okP(r.settled.status === 'done', 'RED CONTROL: skipped there (a copy of the engine) ⇒ the machine\'s item goes while that notice still waits', r);
   }
   {
     // r1730 (3): the wordless MARK belongs to a FILED item — a machine whose item was never filed (inside its grace) keeps none, so a

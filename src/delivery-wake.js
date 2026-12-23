@@ -274,4 +274,10 @@ function resumedRefusedLine(what = [], at = null, { code = 'handover_failed', wh
   return { key: 'Resumed {when} to deliver: {what} — but the hand-over was refused: {why}', params: { what: names.slice(0, 3).join(', ') || '—', why: String(why || '').slice(0, 200) }, at: Number(at) || null, refused: { code } };
 }
 
-module.exports = { WAKE_REASONS, peerLead, resumedRefusedLine, JOB_KINDS, RESTART_REASON, ENDED_REASON, AFTER_ERROR_REASON, BY_ITSELF_REASON, GRANT_FIELD, GRANT_REFUSAL, GRANT_REFUSAL_CREATE, owesWake, endedHow, endedRule, whoEnded, wakeChoiceRows, deliveryResumeVerdict, gate, FRAME_TAIL, senderWords, journalWords, waitingRow, resumedLine };
+/** THE ONE CONDITION of «it was sent, and nobody can say whether it was read» (主开发 r16352): a post whose frame WENT and got no verdict — its
+ *  write timed out on this machine (after the connect: src/peer-messaging.js), or a paired machine's answer was lost. `r` = the ladder's
+ *  answer. It decides the MARK on the job notices the frame carried (jobs.js `heldOf` / `noteUnanswered`); whoever counts the turn such a
+ *  frame may have started asks it too, so the two cannot part. A PARKED answer is not this: the retry park posts it again by its own table. */
+function sentUnanswered(r) { return !!r && r.ok !== true && r.parked !== true && (r.unanswered === true || (r.phase === 'write' && r.reason === 'timeout')); }
+
+module.exports = { sentUnanswered, WAKE_REASONS, peerLead, resumedRefusedLine, JOB_KINDS, RESTART_REASON, ENDED_REASON, AFTER_ERROR_REASON, BY_ITSELF_REASON, GRANT_FIELD, GRANT_REFUSAL, GRANT_REFUSAL_CREATE, owesWake, endedHow, endedRule, whoEnded, wakeChoiceRows, deliveryResumeVerdict, gate, FRAME_TAIL, senderWords, journalWords, waitingRow, resumedLine };

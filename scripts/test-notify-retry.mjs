@@ -2363,7 +2363,7 @@ section('\n§B-6721 a notice stashed while its conversation was not running: For
     ok(w.tries === 1 && w.armed === 0 && w.owed === 0 && w.waits === 1 && w.billed === 0, '(j) a write-phase TIMEOUT (the frame handed to the socket, no verdict) ENDS the chain — one attempt, nothing re-armed; the notice still waits for the next prompt, owed no wake', JSON.stringify(w));
     const ep = await writeRun(SH, 'EPIPE');
     ok(ep.tries === 1 && ep.armed >= 1, '(j) …a write that FAILED by its own error (EPIPE: the frame cannot have landed) steps on as before', JSON.stringify(ep));
-    const SHwrite = MB.load('src/server/stash-handover.js', anchored(SHSRC, "      if (r && r.code === 'unreachable' && ((r.phase === 'write' && r.error === 'timeout') || r.unanswered === true)) {", "      if (false) {", 'B-6721: a written frame retried'), 'sh-writephase');
+    const SHwrite = MB.load('src/server/stash-handover.js', anchored(SHSRC, "      if (r && r.code === 'unreachable' && r.unanswered === true) {", "      if (false) {", 'B-6721: a written frame retried'), 'sh-writephase');
     const wr = await writeRun(SHwrite);
     ok(wr.tries === 1 && wr.armed >= 1, 'RED control: without the rule the chain steps on after a written frame (what keeps its next look from a second post is the notice\'s own mark — test-handover-memory-held §10)', JSON.stringify(wr));
   }
