@@ -14037,6 +14037,7 @@ export default {
   "you have {n} accounts": "你有 {n} 个账号",
   "this folder is a git repository": "这个文件夹是 git 仓库",
   "Cannot create yet: {why}": "还不能创建：{why}",
+  "Cannot create yet: {why}. {host} is being asked again — press Create again in a moment": "还不能创建：{why}。正在重新询问 {host} — 请稍后再按「创建」",
   "Change this": "改这一项",
   "What it may use": "能用什么",
   "Built in · always on": "内置 · 一直开着",

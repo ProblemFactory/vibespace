@@ -4116,13 +4116,15 @@ export function installManageAgents(App, ctx = {}) {
     // Host-side per-account logins (2.199.0): ids with a live creds dir on
     // the selected host (~/.vibespace/subs/<id>) — usable there directly.
     const hostSubIds = selectedHost ? (racct?.hostSubs || []) : [];
-    this._hostSubsKnown = { ...(this._hostSubsKnown || {}), ...(selectedHost ? { [selectedHost]: hostSubIds } : {}) };
+    const told = !!selectedHost && !!racct && !racct.error;   // the machine answered: a reply that carries an error says nothing of it, and is no reading
+    if (told) this._hostSubsKnown = { ...(this._hostSubsKnown || {}), [selectedHost]: hostSubIds };
     // Share the FRESH machine-login identity with the billing switcher's
     // cache (2.240.1, userN's "左右状态不一致": the roster probed the truth —
     // the host's machine login had CHANGED — while the switcher's page-old
     // warm cache kept the previous identity, labeling the WRONG account
     // "uses the host's own login". One fact, one store, freshest write wins.)
-    if (selectedHost && racct) {
+    if (told) {
+      if (this._hostAcctWarmErr) delete this._hostAcctWarmErr[selectedHost];   // the mark of an ask that failed before ends with it (New Session: such a row holds no press)
       this._hostOwnEmailKnown = { ...(this._hostOwnEmailKnown || {}), [selectedHost]: hostOwnEmail };
       this._hostAcctWarmAt = { ...(this._hostAcctWarmAt || {}), [selectedHost]: Date.now() };
       this._hostAcctWarmState = { ...(this._hostAcctWarmState || {}), [selectedHost]: 'done' };

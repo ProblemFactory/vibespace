@@ -384,5 +384,41 @@ console.log('⑥ what Create sends — the v3 choices give the v2 form\'s bytes 
   ok(gateOf(blk.includes("this._nsAdmitsAsk = null; this._loadNsAdmits(")) && !run(noAsk).keptAnswer, 'CONTROL (B-a858): a re-read that drops the admission answer without asking again (the first cut) loses the profiles open to the picked group — RED', run(noAsk));
 }
 
+// ⑦ THE ACCOUNT ROW'S THIRD VALUE (lane bl-ci, rounds 626 / 631): an account that cannot be used is disabled, and marked `refused` only where somebody ANSWERED so — the hub about this computer, the
+// machine about itself. That mark is what holds Create; a machine whose newest ask failed answers nothing, whatever it said before. The row's own code (app.js updateAcctRow) over a plain list
+{
+  const app = rd('src/lib/app.js'), from = app.indexOf('    const updateAcctRow = () => {\n'), body = app.slice(from, app.indexOf('    this._updateAcctRow = updateAcctRow;'));
+  const LX = require(path.join(REPO, 'src/login-expiry.js')), say = (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v && v[k] != null ? v[k] : ''));
+  const fresh = () => ({ _hostVerdicts: {}, _hostAcctWarmState: { h1: 'done' }, _hostAcctWarmErr: {} });
+  const row = (acct, { host = '', ship = false, state = fresh(), text = body } = {}) => {
+    const opt = () => ({ value: '', textContent: '', disabled: false, dataset: {} }), sel = { options: [], value: '', dataset: {}, set innerHTML(v) { this.options = []; }, appendChild(o) { this.options.push(o); } };
+    const els = { 'input-backend': { value: 'claude' }, 'input-host': { value: host } }, doc = { getElementById: (id) => els[id] || null, createElement: opt };
+    const self = { ...state, _accounts: { accounts: [{ id: 'a1', name: 'Work', type: 'subscription', backend: 'claude', ...acct }] }, _nsHosts: [{ id: 'h1', name: 'Box', transport: 'ssh' }], settings: { get: () => ship }, _warmHostAccountCache() {} };
+    new Function('document', 'acctRow', 'acctSel', 't', 'billingRow', 'backendFeatureCaps', 'showToast', 'oatExpiredBy', 'oatDeadFor', text + '\n    updateAcctRow();')
+      .call(self, doc, { style: {} }, sel, say, () => ({ defaultIdField: 'd', globalLogin: 'Subscription', cliLogin: 'CLI', pickLogin: 'Subscription', pickLoginHost: '', planSuffix: '', hostLogin: true, longLivedToken: true }), () => ({ accounts: true }), () => {}, LX.oatExpiredBy, LX.oatDeadFor);
+    const o = sel.options.find((x) => x.value === 'a1'); return o ? [o.textContent, o.disabled ? 'disabled' : 'offered', o.dataset.refused ? 'refused' : '-'].join(' | ') : '(no row)';
+  };
+  const DEAD = { oat: true, oatDaysLeft: -1, loggedIn: false }, HERE = { loggedIn: true }, OTHER = { usable: false, reason: 'held-identity-mismatch', dirEmail: 'other@example.com' }, GONE = { usable: false, reason: 'oat-expired' }, NOT = { usable: false, reason: 'not-on-this-host' };
+  const said = (v, failed) => ({ ...fresh(), _hostVerdicts: { h1: { a1: v } }, _hostAcctWarmErr: failed ? { h1: 'not reached' } : {} });
+  const three = (failed, text = body) => [row(DEAD, { host: 'h1', state: said(GONE, failed), text }), row(HERE, { host: 'h1', state: said(OTHER, failed), text }), row(HERE, { host: 'h1', state: said(NOT, failed), text })];
+  const EXP = 'Work — long-lived token expired | disabled | ', OWN = 'Work — host login belongs to other@example.com | disabled | ', NO = 'Work — not logged in on Box | disabled | ';
+  ok(row(DEAD) === EXP + 'refused' && row({ ...DEAD, oatDaysLeft: 0 }).includes('| offered |') && row(HERE).includes('| offered |'), '⑦ an expired long-lived sign-in on this computer is refused, and holds Create; its last day, and a login, are offered', [row(DEAD), row({ ...DEAD, oatDaysLeft: 0 }), row(HERE)]);
+  ok(eq(three(false), [EXP + 'refused', OWN + 'refused', NO + 'refused']), '⑦ what a machine says of itself is refused: the expired sign-in, the login there that belongs to somebody else, the account not signed in there', three(false));
+  ok(row(HERE, { host: 'h1', ship: true, state: said(OTHER) }) === OWN + 'refused' && row(HERE, { host: 'h1', ship: true, state: said(NOT) }).includes('| offered |'), '⑦ where logins are sent there, the one that belongs to somebody else is refused still (the newer file on the machine stays); the account not signed in there is offered', [row(HERE, { host: 'h1', ship: true, state: said(OTHER) }), row(HERE, { host: 'h1', ship: true, state: said(NOT) })]);
+  ok(eq(three(true), [EXP + '-', OWN + '-', NO + '-']), '⑦ …and where the newest ask of that machine failed, its words stand, none of the three is refused: the press goes, as in the release', three(true));
+  const old = anchored(body, "verdictsCold || (onHost && !!this._hostAcctWarmErr?.[hostId]) ? 'asked' : true;", "verdictsCold ? 'asked' : true;", 'the newest ask that failed');
+  ok(eq(three(true, old), [EXP + 'refused', OWN + 'refused', NO + 'refused']), '⑦ RED (the rule without that mark): the answer from before holds all three', three(true, old));
+  // Manage agents reads the same machine into the same places: its answer ends the mark of an ask that failed before; a reply that carries an error is no reading, and marks nothing as read
+  const ma = rd('src/lib/manage-agents.js'), lay = ma.slice(ma.indexOf("    const hostSubIds = selectedHost ? (racct?.hostSubs || []) : [];\n"), ma.indexOf('    // Machine sections (2.245.0)'));
+  const reads = (racct, state, text = lay) => { const self = { ...state }; new Function('selectedHost', 'racct', 'hostOwnEmail', text).call(self, 'h1', racct, ''); return self; };
+  const back = { verdicts: { a1: NOT }, hostSubs: [] }, lost = () => ({ ...said(NOT, true), _hostAcctWarmState: { h1: 'error' } }), after = (text) => row(HERE, { host: 'h1', state: reads(back, lost(), text) });
+  ok(row(HERE, { host: 'h1', state: lost() }) === NO + '-' && after() === NO + 'refused', '⑦ the form\'s ask failed, then Manage agents reads that machine: the row is refused again, and holds Create', [row(HERE, { host: 'h1', state: lost() }), after()]);
+  const keeps = anchored(lay, '      if (this._hostAcctWarmErr) delete this._hostAcctWarmErr[selectedHost];', '      ', 'the mark ended by a fresh answer');
+  ok(after(keeps) === NO + '-', '⑦ RED (the mark left standing): the fresh answer holds nothing', after(keeps));
+  const none = (racct, text) => { const s = reads(racct, { _hostAcctWarmState: {}, _hostAcctWarmErr: {}, _hostVerdicts: {}, _hostSubsKnown: { h1: ['a1'] } }, text); return [s._hostAcctWarmState.h1 || '-', JSON.stringify(s._hostSubsKnown.h1)].join(' '); };
+  const taken = anchored(lay, '!!racct && !racct.error;', '!!racct;', 'the reply that carries an error');
+  ok(none({ error: 'not reached' }) === '- ["a1"]' && none(null) === '- ["a1"]' && none(back) === 'done []' && none({ error: 'not reached' }, taken) === 'done []', '⑦ a machine that Manage agents could not reach is not written down as read; RED (the reply taken all the same): «done», with nothing known of it', [none({ error: 'not reached' }), none(null), none(back), none({ error: 'not reached' }, taken)]);
+}
+
 console.log(`\n${fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`}`);
 process.exit(fail ? 1 : 0);

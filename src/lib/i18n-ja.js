@@ -14036,6 +14036,7 @@ export default {
   "you have {n} accounts": "アカウントが {n} 個あります",
   "this folder is a git repository": "このフォルダーは git リポジトリです",
   "Cannot create yet: {why}": "まだ作成できません：{why}",
+  "Cannot create yet: {why}. {host} is being asked again — press Create again in a moment": "まだ作成できません：{why}。{host} にもう一度問い合わせています — 少し待ってからもう一度「作成」を押してください",
   "Change this": "これを変更",
   "What it may use": "使えるもの",
   "Built in · always on": "組み込み · 常にオン",
