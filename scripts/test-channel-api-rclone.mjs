@@ -475,6 +475,13 @@ console.log('⑪c B-1e09: the real-binary section — only on the box\'s named o
     // …and the kinds that stand on another remote (a setting named remote or upstreams): a rule of their own wants that remote whole
     const onOther = (providers || []).filter((p) => (p.Options || []).some((o) => /^(?:remote|upstreams)$/.test(o.Name))).map((p) => p.Name).sort();
     ok(JSON.stringify(onOther) === JSON.stringify([...F.RCLONE_STANDS_ON, 'combine'].sort()), 'r16166: the kinds that stand on another remote are the ones the rule knows (and a combine, which opens its parts as they are written): is one new? read in the vendor\'s source how it joins its path, then write it in RCLONE_STANDS_ON', onOther);
+    // r16217 (a): what «whole» leans on, measured over local folders alone: the outer path is rooted before the join (a climb stays under the inner remote), an
+    // inner word the program cannot parse opens nothing, and a path behind half a remote DOES open the storage by a word nobody wrote (the class the rule closes)
+    const door = (w) => F.validateRclone({ id: 'mount:s1', rclone: { name: 'VS', remote: 'VS:' } }, ['lsf', w]).ok === true, words = { climb: `:alias,remote="VS:${dir}/a":../b`, unread: `:alias,remote="a b,x y=1:":../VS,description=x:${dir}`, brought: `:alias,remote=.:VS,description=x:${dir}` };
+    const opened = Object.fromEntries(Object.entries(words).map(([k, w]) => [k, { door: door(w), out: lines(run(['lsf', w])).join(' ') }]));
+    ok(JSON.stringify(opened.climb) === JSON.stringify({ door: true, out: 'deep.txt' }) && opened.unread.door === false && /^ERR /.test(opened.unread.out) && opened.brought.door === false && opened.brought.out === 'a/ top.txt', 'r16217: a climb in the outer path stays under the inner remote (taken); an inner word rclone cannot parse opens nothing, and half an inner remote opens the storage from the path (both refused at the door)', opened);
+    // …and (b): a flag's name in another spelling is no flag of the program's
+    ok(/^ERR /.test(run(['lsf', `VS:${dir}`, '--max_depth=1'])) && /^ERR /.test(run(['lsf', `VS:${dir}`, '--Max-Depth=1'])) && !/^ERR /.test(run(['lsf', `VS:${dir}`, '--max-depth=1'])), 'r16217: the program knows no --max_depth and no --Max-Depth, --max-depth alone', null);
     if (said && said.gone.length) console.log(`  · read once, and no longer in the program: ${said.gone.join(' ')}`);
     // …and a command's own flags (`help flags` does not list them): the rule by the end of a name would refuse one that ends so
     const own = {}, mute = [];

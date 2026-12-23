@@ -558,29 +558,38 @@ const RCLONE_PLACE_SETTING = Object.freeze({
   role_arn: 'the request for a role is signed with the saved keys and goes to Amazon, whoever this storage belongs to',
   remote: RCLONE_ANOTHER, remotes: RCLONE_ANOTHER, upstreams: RCLONE_ANOTHER,   // alias, crypt, union and the like
   auth: RCLONE_ELSEWHERE, site: RCLONE_ELSEWHERE, upload_prefix: RCLONE_ELSEWHERE, connection_string: RCLONE_ELSEWHERE,   // swift, filescom, cloudinary, azureblob and azurefiles
+  // jottacloud's two (`tokenURL`, `configVersion`: where the sign-in is renewed), sugarsync's folder (an address), netstorage's (written in front of the host), the two Azure kinds' (this machine)
+  tokenurl: RCLONE_ELSEWHERE, configversion: RCLONE_ELSEWHERE, root_id: RCLONE_ELSEWHERE, protocol: RCLONE_ELSEWHERE, use_emulator: RCLONE_ELSEWHERE,
 });
 const RCLONE_PLACE_FLAG = Object.freeze({
   '--webdav-vendor': RCLONE_PLACE_SETTING.vendor, '--webdav-auth-redirect': RCLONE_PLACE_SETTING.auth_redirect, '--s3-role-arn': RCLONE_PLACE_SETTING.role_arn,
   // rclone's own error text advises this one, so somebody will meet the refusal: it says what to do instead
   '--allow-https-downgrade': 'the saved sign-in would follow a redirect from https to http, readable on the way (rclone\'s own words advise this flag): tell the user, who can save the address this storage answers at over https',
   '--swift-auth': RCLONE_ELSEWHERE, '--filescom-site': RCLONE_ELSEWHERE, '--cloudinary-upload-prefix': RCLONE_ELSEWHERE, '--azureblob-connection-string': RCLONE_ELSEWHERE, '--azurefiles-connection-string': RCLONE_ELSEWHERE,
+  '--jottacloud-tokenURL': RCLONE_ELSEWHERE, '--jottacloud-configVersion': RCLONE_ELSEWHERE, '--sugarsync-root-id': RCLONE_ELSEWHERE, '--netstorage-protocol': RCLONE_ELSEWHERE, '--azureblob-use-emulator': RCLONE_ELSEWHERE, '--azurefiles-use-emulator': RCLONE_ELSEWHERE,
+  '--koofr-provider': RCLONE_ELSEWHERE,   // another provider's address in the place of the saved one
   '--zoho-region': RCLONE_ELSEWHERE,   // its region is the END of the address (accounts.zoho.<region>), so any word there is another party's
 });
+/** rclone's flags are in small letters but these two (jottacloud's settings hold a capital) */
+const RCLONE_CAPITAL_FLAGS = Object.freeze(Object.keys(RCLONE_PLACE_FLAG).filter((f) => /[A-Z]/.test(f)));
 /** …and the flags that end so and are LET THROUGH → why */
 const RCLONE_PLACE_KEPT = Object.freeze({ '--s3-download-url': 'a file is asked for there with no signature at all', '--s3-use-accelerate-endpoint': 'a yes or no: the vendor\'s own address' });
-/** a region is one of the vendor's own addresses — as long as it is letters, digits and dashes */
-const RCLONE_REGION_FLAG = /^--[a-z0-9]+-region$/, RCLONE_REGION = /^[A-Za-z0-9-]*$/;
-/** …the same three as settings: a remote's word does not say its kind, a flag does */
-const RCLONE_AS_A_FLAG = Object.freeze({ region: '--s3-region or --onedrive-region', download_url: '--s3-download-url', use_accelerate_endpoint: '--s3-use-accelerate-endpoint' });
+/** a region is one of the vendor's own addresses, and an account of the two Azure kinds is the first piece of one (https://<account>.blob.core.windows.net) — as
+ *  long as it is letters, digits and dashes. qingstor's zone is held the same way: its library takes it, and that one is not read here */
+const RCLONE_PIECE_FLAG = /^--(?:[a-z0-9]+-region|azure(?:blob|files)-account|qingstor-zone)$/, RCLONE_PIECE = /^[A-Za-z0-9-]*$/;
+const RCLONE_PIECE_WHY = 'a region, a zone or an account is letters, digits and dashes here; any other word could name another address';
+/** …three of these as settings, and S3's provider (its habits there, another address in koofr): a remote's word does not say its kind, a flag does */
+const RCLONE_AS_A_FLAG = Object.freeze({ provider: '--s3-provider', region: '--s3-region or --onedrive-region', download_url: '--s3-download-url', use_accelerate_endpoint: '--s3-use-accelerate-endpoint' });
 /** why a flag is refused for the place it names, or null (`value`: what is joined to it, or null) */
 function rcloneFlagPlace(name, value) {
   if (Object.hasOwn(RCLONE_PLACE_FLAG, name)) return RCLONE_PLACE_FLAG[name];
-  if (RCLONE_REGION_FLAG.test(name)) return value === null || RCLONE_REGION.test(value) ? null : 'a region is letters, digits and dashes; any other word could name another address';
+  if (RCLONE_PIECE_FLAG.test(name)) return value === null || RCLONE_PIECE.test(value) ? null : RCLONE_PIECE_WHY;
   return name.startsWith('--') && RCLONE_PLACE_END.test(name) && !Object.hasOwn(RCLONE_PLACE_KEPT, name) ? RCLONE_ELSEWHERE : null;
 }
 /** the same of a setting written in a remote's word or as an option of `backend` */
-function rcloneSettingPlace(key) {
+function rcloneSettingPlace(key, value = '') {
   const k = key.toLowerCase();
+  if (k === 'account' || k === 'zone') return RCLONE_PIECE.test(value) ? null : RCLONE_PIECE_WHY;
   if (Object.hasOwn(RCLONE_PLACE_SETTING, k)) return RCLONE_PLACE_SETTING[k];
   if (Object.hasOwn(RCLONE_AS_A_FLAG, k)) return `the kind of storage is not read here, and such a name can be another address in one of them: write it as a flag (${RCLONE_AS_A_FLAG[k]}), where it is judged as one`;
   return RCLONE_PLACE_END.test(k) ? RCLONE_ELSEWHERE : null;
@@ -598,13 +607,14 @@ const flagNameOf = (a) => { const i = a.indexOf('='); return i > 0 ? a.slice(0, 
 /** `--name-transform [file,|dir,|all,]command=<program>`: a program for every name (rclone takes the word in any case) */
 const RCLONE_TRANSFORM_RUNS = /(?:^|,)\s*command\s*(?:=|$)/i;
 /** THE SETTINGS WRITTEN IN A REMOTE'S OWN WORD, as rclone reads one (fs/fspath Parse): `name,key=value,key="value":path`, a quote inside doubled.
- *  → { settings: [[key, value]], path: what stands behind the closing colon, or null }; no settings for a local path (no colon in it), a plain
+ *  → { name, settings: [[key, value]], path: what stands behind the closing colon, or null }; no settings for a local path (no colon in it), a plain
  *  `name:path` or a web address (a `/` or a `:` before the first comma). */
 function readRemote(word) {
-  if (!word.includes(':')) return { settings: [], path: null };
+  if (!word.includes(':')) return { name: '', settings: [], path: null };
   const out = [], n = word.length;
   let i = word[0] === ':' ? 1 : 0;
   while (i < n && !':,/\\'.includes(word[i])) i++;
+  const name = word.slice(0, i);
   while (word[i] === ',') {
     let j = i + 1, key = '', value = '';
     while (j < n && !':,='.includes(word[j])) key += word[j++];
@@ -617,19 +627,26 @@ function readRemote(word) {
     out.push([key, value]);
     i = j;
   }
-  return { settings: out, path: word[i] === ':' ? word.slice(i + 1) : null };
+  return { name, settings: out, path: word[i] === ':' ? word.slice(i + 1) : null };
 }
 // ── r16166's round: A REMOTE THAT STANDS ON ANOTHER ONE ──
 // READ at v1.76.1: these kinds join their own path to the remote behind them (crypt and chunker change it first), and what comes out is PARSED AGAIN as a remote
 // (fs/fspath JoinRootPath). `:alias,remote=.:VS,url=…:` so opens «VS,url=…:», which stands in no word of the command. THE RULE: the inner remote stands WHOLE in
-// the word's own setting (a name with its closing colon, or a path from the root) and holds no `..`, which the join would take away with what stands before it.
-// What comes out then begins with that remote, letter for letter up to its colon, whatever the path and the other settings hold: nothing opens that was not read
-// here. None written = refused too (crypt, hasher and cache would open their path alone, archive take it for the remote, a union its old setting `remotes`), and so
-// is one behind white space: trimmed, it would be another word than the one read.
+// the word's own setting, a path from the root or a remote that THE PROGRAM can parse: a name and setting names in its own letters, a closing colon. The join keeps
+// such a one letter for letter up to its colon, and makes the path behind it absolute first, so that no `..` in the path climbs out (path.go makeAbsolute):
+// nothing opens that was not read here. One it cannot parse it would clean as a plain path. None written = refused too (crypt, hasher and cache would open their
+// path alone, archive take it for the remote, a union its old setting `remotes`).
 const RCLONE_STANDS_ON = Object.freeze(['alias', 'archive', 'cache', 'chunker', 'compress', 'crypt', 'hasher', 'union']);
 const RCLONE_STANDS_ON_WORD = new RegExp(`^:(${RCLONE_STANDS_ON.join('|')})[,:]`, 'i'), RCLONE_STANDS_ON_FLAG = new RegExp(`^--(${RCLONE_STANDS_ON.join('|')})-(?:remote|upstreams)$`);
-const wholeRemote = (w) => !/^[\s\u0085]/.test(w) && !/(?:^|\/)\.\.(?:\/|$)/.test(w) && (w[0] === '/' || readRemote(w).path !== null);
-/** the value of the setting (or of its flag) that names what a remote of this kind stands on. archive cuts its own by the length of a CLEANED copy: there it is a
+/** a remote's name (a kind's behind a colon) and a setting's, in the letters rclone parses: path.go configNameRe and isConfigParam. A name that ends in a dash is
+ *  refused though it takes some */
+const RCLONE_NAME = /^:?[\w\p{L}\p{N}.+@](?:[\w\p{L}\p{N}.+@ -]*[\w\p{L}\p{N}.+@])?$/u, RCLONE_KEY = /^[0-9A-Za-z_.]+$/;
+function wholeRemote(w) {
+  if (/(?:^|[/:])\.\.(?:[/:]|$)/.test(w)) return false;
+  const { name, settings, path: rest } = readRemote(w);
+  return w[0] === '/' || (rest !== null && RCLONE_NAME.test(name) && settings.every(([k]) => RCLONE_KEY.test(k)));
+}
+/** the value of the setting that names what a remote of this kind stands on. archive cuts its own by the length of a CLEANED copy: there it is a
  *  plain one, with no settings and nothing to clean */
 function innerWhole(kind, value) {
   if (kind === 'union') { const items = listItems(value); return items.length > 0 && items.every(wholeRemote); }
@@ -640,11 +657,13 @@ function halfInner(word, settings) {
   const kind = ((RCLONE_STANDS_ON_WORD.exec(word) || [])[1] || '').toLowerCase(), given = kind ? settings.filter(([k]) => k === (kind === 'union' ? 'upstreams' : 'remote')) : [];
   return kind && !(given.length > 0 && given.every(([, v]) => innerWhole(kind, v))) ? kind : null;
 }
-const innerWhy = (kind) => `the remote it stands on is not written whole${kind === 'archive' ? ' and plain' : ''}. rclone joins the path to it and reads the two again, so half a remote could come out as another one, with settings of its own. Write it whole in the same word, ${kind === 'union' ? 'upstreams="VS:folder /srv/folder"' : kind === 'archive' ? 'remote="VS:folder/x.zip"' : 'remote="VS:folder"'}: a name with its colon${kind === 'archive' ? ' and no settings' : ''}, or a path from the root, with no «..» in it${kind === 'archive' ? ', no «//» and no «/./»' : ''}`;
+const innerForm = (kind) => (kind === 'union' ? 'upstreams="VS:folder /srv/folder"' : kind === 'archive' ? 'remote="VS:folder/x.zip"' : 'remote="VS:folder"');
+const innerWhy = (kind) => `the remote it stands on is not written whole${kind === 'archive' ? ' and plain' : ''}. rclone joins the path to it and reads the two again, so half a remote could come out as another one, with settings of its own. Write it whole in the same word, ${innerForm(kind)}: a name with its colon${kind === 'archive' ? ' and no settings' : ''}, or a path from the root, with no «..» in it${kind === 'archive' ? ', no «//» and no «/./»' : ''}`;
 /** a name rclone can read a remote by (its own characters, no colon first): what the hub handed answers to such a name */
 const RCLONE_NAMED = /^[\w\p{L}\p{N}.+@ -]+,/u;
-/** the flags whose value is a LIST of remotes (a union's, a combine's); every other flag that takes a remote takes one */
-const RCLONE_LIST_FLAGS = Object.freeze(['--union-upstreams', '--combine-upstreams']);
+/** the flags whose value is a LIST of remotes (a combine's; a union's is refused); every other flag that takes a remote takes one, whole (READ at v1.76.1:
+ *  --compare-dest and --copy-dest add each value as it is, registry.go Option.Set; a list of cells only from the environment) */
+const RCLONE_LIST_FLAGS = Object.freeze(['--combine-upstreams']);
 /** a word, and what stands after its first `=` (`name=remote`, `key=value`): the second is a remote of its own where the word is an entry or an option.
  *  `sure`: rclone reads it so. It cuts a word at its first `=` in an entry of a combine and in an option of `backend` (`cut`), nowhere else: elsewhere the rest
  *  is read for what runs a program (as ever), never for the place, so `:webdav,vendor=other,url="…":` is the caller's own remote and not one named «other» */
@@ -652,7 +671,8 @@ const withAfterEquals = (w, cut = false) => [{ w, sure: true }, { w: w.slice(w.i
 /** AN OPTION OF `backend` (`-o key=value`, `--option`; joined, tight or the next word, `-o` also last in a cluster of switches) → its key, or null.
  *  READ at v1.69.3 and v1.76.1: the s3 backend's `set` takes every key as a setting of the storage; the drive backend's `shortcut` opens the value of `target` as a remote */
 const RCLONE_OPTION = new RegExp(`^(?:--option=|-[${RCLONE_BOOL_SHORT}]*o=?)(.+)$`, 's'), RCLONE_OPTION_NEXT = new RegExp(`^(?:--option|-[${RCLONE_BOOL_SHORT}]*o)$`);
-function optionKeyOf(a, prev) { const o = RCLONE_OPTION_NEXT.test(prev) ? a : (RCLONE_OPTION.exec(a) || [])[1]; return o ? flagNameOf(o) : null; }
+const optionOf = (a, prev) => (RCLONE_OPTION_NEXT.test(prev) ? a : (RCLONE_OPTION.exec(a) || [])[1] || '');
+function optionKeyOf(a, prev) { const o = optionOf(a, prev); return o ? flagNameOf(o) : null; }
 /** the items of a list, as rclone reads one: apart by a space, an item in double quotes whole (a quote inside doubled) */
 function listItems(list) {
   const items = [], n = list.length;
@@ -691,7 +711,7 @@ function rcloneSettingRefusal(key, value = '', paced = []) {
 function rcloneRemoteRefusal(word, paced = [], deep = 0, sure = true) {
   const { settings } = readRemote(word), supplied = sure && RCLONE_NAMED.test(word), entry = word[0] !== ':' || /^:combine,/i.test(word);
   for (const [key, value] of settings) {
-    const why = rcloneSettingRefusal(key, value, paced) || (supplied ? rcloneSettingPlace(key) : null);
+    const why = rcloneSettingRefusal(key, value, paced) || (supplied ? rcloneSettingPlace(key, value) : null);
     if (why) return { setting: key, why };
     if (!/[,:]/.test(value)) continue;
     if (deep >= 4) return { setting: key, why: 'remotes written inside one another this deep are not read here' };
@@ -706,11 +726,17 @@ const plainName = (s) => (/^[\w.-]{1,60}$/.test(s) ? s : null);
  *  agent's own copy, r14129 (2): of a flag given twice the LAST wins, so the hub's comes first and the agent's would undo it). */
 function rcloneFlagRefusal(a, paced = []) {
   if (typeof a !== 'string' || a.length < 2 || a[0] !== '-' || a === '--') return null;
-  const name = flagNameOf(a), head = ['--rc', '--metrics', '--dump'].find((h) => name.startsWith(h));
+  const name = flagNameOf(a), plain = name.toLowerCase().replace(/_/g, '-'), head = ['--rc', '--metrics', '--dump'].find((h) => name.startsWith(h));
+  // a long flag of rclone's is in small letters and dashes (two are not: named first), and it reads no other spelling (v1.76.1 sets pflag no way to fold a name): said, never let by
+  const capital = RCLONE_CAPITAL_FLAGS.find((f) => f.toLowerCase() === plain);
+  if (capital) return { flag: capital, why: RCLONE_PLACE_FLAG[capital] };
+  if (a.startsWith('--') && plain !== name) return rcloneFlagRefusal(plain + a.slice(name.length), paced) || { flag: plainName(name) || '--…', why: `a flag of rclone is written in small letters and dashes${plainName(plain) ? `: ${plain}` : ''}` };
   if (RCLONE_FLAG_REFUSED[name]) return { flag: name, why: RCLONE_FLAG_REFUSED[name] };
   if (head) return { flag: plainName(name) || head, why: RCLONE_FLAG_REFUSED[head] };
   if (name === '--name-transform' && RCLONE_TRANSFORM_RUNS.test(a.slice(name.length + 1))) return { flag: `${name} with «command»`, why: RCLONE_RUNS_A_STEP };
-  if (/^-[A-Za-z]{2,}$/.test(a) && a.includes('i') && [...a.slice(1)].every((c) => RCLONE_BOOL_SHORT.includes(c))) return { flag: a, why: RCLONE_FLAG_REFUSED['-i'] };
+  if (/^-[A-Za-z]{2,}$/.test(name) && name.includes('i') && [...name.slice(1)].every((c) => RCLONE_BOOL_SHORT.includes(c))) return { flag: name, why: RCLONE_FLAG_REFUSED['-i'] };   // `-vi=true` too
+  const stands = RCLONE_STANDS_ON_FLAG.exec(name);   // --crypt-remote and the like: such a word is taken only with its own setting, so they could do nothing
+  if (stands) return { flag: name, why: `a remote of that kind is taken only with the remote it stands on in its own word: :${stands[1]},${innerForm(stands[1])}:` };
   const place = rcloneFlagPlace(name, a.length > name.length ? a.slice(name.length + 1) : null);
   if (place) return { flag: plainName(name) || '--…', why: place };
   if (paced.includes(name)) return { flag: name, why: 'this storage\'s own pace is set by VibeSpace (the folder shares the provider\'s allowance) — run without it' };
@@ -767,29 +793,24 @@ function validateRclone(cred, args, { paced = [] } = {}) {
   const line = commandLine(args);
   if (line.length > RCLONE_LINE_MAX) return refuse('api_rclone_refused', `the command is too long (its line over ${RCLONE_LINE_MAX} characters)`);
   for (const [i, a] of args.entries()) {
-    const before = i ? args[i - 1] : '', judged = before === '--name-transform' || RCLONE_REGION_FLAG.test(before);   // the two whose VALUE is judged, as the next word too
+    const before = i ? args[i - 1] : '', judged = before === '--name-transform' || RCLONE_PIECE_FLAG.test(before);   // those whose VALUE is judged, as the next word too
     const r = i ? (judged && rcloneFlagRefusal(`${before}=${a}`, paced)) || rcloneFlagRefusal(a, paced) : null;
     if (r) return refuse('api_rclone_refused', `the flag ${r.flag} is not taken here: ${r.why}`, { flag: r.flag.split(' ')[0] });
   }
   for (const [i, a] of args.entries()) {
     if (!i) continue;
     const prev = args[i - 1], flag = a[0] === '-' ? flagNameOf(a) : null, own = !flag ? a : a.includes('=') ? a.slice(flag.length + 1) : '', listed = RCLONE_LIST_FLAGS.includes(prev);
-    const option = cmd === 'backend' ? optionKeyOf(a, prev) : null, whyNot = option ? (Object.hasOwn(RCLONE_SETTING_REFUSED, option) ? RCLONE_SETTING_REFUSED[option] : rcloneSettingPlace(option)) : null;
+    const option = cmd === 'backend' ? optionKeyOf(a, prev) : null, whyNot = option ? (Object.hasOwn(RCLONE_SETTING_REFUSED, option) ? RCLONE_SETTING_REFUSED[option] : rcloneSettingPlace(option, optionOf(a, prev).slice(option.length + 1))) : null;
     if (whyNot) return refuse('api_rclone_refused', `${plainName(option) ? `the option ${option}` : 'an option'} is not taken here: ${whyNot}`, plainName(option) ? { setting: option } : {});
     // a flag's value, joined, or a word of its own, each also after its first `=` (an option's value); the word after a list's flag is that list
     // whatever it starts with (a combine's name may be a dash)
-    for (const { w, sure } of [...(RCLONE_LIST_FLAGS.includes(flag) ? remotesInList(own, flag === '--combine-upstreams') : withAfterEquals(own, !!option && own[0] !== ':')), ...(listed ? remotesInList(a, prev === '--combine-upstreams') : [])]) {
+    for (const { w, sure } of [...(RCLONE_LIST_FLAGS.includes(flag) ? remotesInList(own, true) : withAfterEquals(own, !!option && own[0] !== ':')), ...(listed ? remotesInList(a, true) : [])]) {
       const r = rcloneRemoteRefusal(w, paced, 0, sure);
       if (!r) continue;
       if (r.half) return refuse('api_rclone_refused', `a remote of the kind ${r.half} is not taken like this: ${r.why}`);
       // not every flag takes a remote: a flag's value is said as what it is, and a name only when it is a plain word
       const key = plainName(r.setting), named = key ? `the setting ${key}` : 'a setting', of = flag && !listed ? `value of ${plainName(flag) || 'a flag'}` : prev[0] === '-' && !prev.includes('=') ? `word after ${plainName(prev) || 'a flag'}` : w !== own ? 'part of a word after its «=»' : null;
       return refuse('api_rclone_refused', of ? `the ${of}, read as a remote, carries ${named}, which is not taken here: ${r.why}` : `${named} written in a remote's name is not taken here: ${r.why}`, key ? { setting: key } : {});
-    }
-    // --alias-remote and the like, joined or with the next word (whatever that starts with): the inner remote of such a kind, whole here too
-    for (const [name, value] of [[prev, a], [a.includes('=') ? flag || '' : '', own]]) {
-      const stands = RCLONE_STANDS_ON_FLAG.exec(name);
-      if (stands && !innerWhole(stands[1], value)) return refuse('api_rclone_refused', `the value of ${name} is not taken like this: ${innerWhy(stands[1])}`);
     }
   }
   const { cls, sensitive } = rcloneClassOf(cmd, args, rc.name || 'VS');
@@ -818,9 +839,9 @@ function rcloneDocs(cred, { paced = [], bound = { totalMs: STREAM_TOTAL_MS, outM
     stdoutNote: 'stdout is read as TEXT; a file\'s bytes come by a copy or copyto to a local path',
     cutNote: `${RCLONE_RESULT_ON_STDOUT.join(', ')} print their result on stdout: such a run is ENDED at the output's cut (a file's bytes come by a copy to a local path; a listing by a narrower path or depth); every other command goes on past it`,   // r14146 R2 (b)
     logNote: 'the log of a run comes back as its stderr, filtered (-v and -vv are fine); --log-file, --syslog and --log-systemd are refused',   // r14146 R6
-    flagsRefused: { ...RCLONE_FLAG_REFUSED, '--rc…': RCLONE_FLAG_REFUSED['--rc'], '--metrics…': RCLONE_FLAG_REFUSED['--metrics'], '--dump…': RCLONE_FLAG_REFUSED['--dump'], '--name-transform command=…': RCLONE_RUNS_A_STEP, ...RCLONE_PLACE_FLAG, [`a flag that ends in ${RCLONE_PLACE_ENDS.join(', ')}`]: RCLONE_ELSEWHERE },
-    flagsKept: { ...RCLONE_PLACE_KEPT, '--<kind>-region, but zoho\'s': 'the vendor\'s own address of that region (letters, digits and dashes)' },
-    settingsRefused: { 'global.… / override.…': rcloneSettingRefusal('global.x'), ...RCLONE_SETTING_REFUSED, ...RCLONE_PLACE_SETTING, ...Object.fromEntries(Object.keys(RCLONE_AS_A_FLAG).map((k) => [k, rcloneSettingPlace(k)])), [`one that ends in ${RCLONE_PLACE_ENDS.join(', ')}`]: RCLONE_ELSEWHERE },   // in a remote's own name (`name,key=value:path`), and as an option of `backend`
+    flagsRefused: { ...RCLONE_FLAG_REFUSED, '--rc…': RCLONE_FLAG_REFUSED['--rc'], '--metrics…': RCLONE_FLAG_REFUSED['--metrics'], '--dump…': RCLONE_FLAG_REFUSED['--dump'], '--name-transform command=…': RCLONE_RUNS_A_STEP, ...RCLONE_PLACE_FLAG, [`a flag that ends in ${RCLONE_PLACE_ENDS.join(', ')}`]: RCLONE_ELSEWHERE, '--alias-remote, --crypt-remote, --union-upstreams and the like': 'a remote that stands on another one names it in its own word' },
+    flagsKept: { ...RCLONE_PLACE_KEPT, '--<kind>-region, but zoho\'s': 'the vendor\'s own address of that region (letters, digits and dashes)', '--azureblob-account, --azurefiles-account, --qingstor-zone': 'the vendor\'s own address of that account or zone (letters, digits and dashes)' },
+    settingsRefused: { 'global.… / override.…': rcloneSettingRefusal('global.x'), ...RCLONE_SETTING_REFUSED, ...RCLONE_PLACE_SETTING, ...Object.fromEntries(Object.keys(RCLONE_AS_A_FLAG).map((k) => [k, rcloneSettingPlace(k)])), 'account and zone, with more than letters, digits and dashes': RCLONE_PIECE_WHY, [`one that ends in ${RCLONE_PLACE_ENDS.join(', ')}`]: RCLONE_ELSEWHERE },   // in a remote's own name (`name,key=value:path`), and as an option of `backend`
     pacedFlags: paced.length ? { flags: paced.map(flagNameOf), why: 'this storage\'s own pace is set by VibeSpace: your copy of these flags is refused' } : null,
     listings: 'ls, lsl and tree recurse by default: with no depth given (--max-depth, --level for tree, -R) they get a depth of one, and the answer says so',
     bounds: { runMs: bound.totalMs, stdoutBytes: bound.outMax, runsAtOnce: oneAtATime ? 1 : 3, out: 'no --out on this road: stdout comes back as text; a file\'s bytes come by a copy to a local path' },
