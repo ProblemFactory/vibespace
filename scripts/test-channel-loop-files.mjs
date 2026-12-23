@@ -690,13 +690,31 @@ console.log('⑨ a fetch or a thread\'s walk that does not come to its end');
     await w.eng.settleWakes(); out.woke = w.woke.length; await w.end(); return out;
   };
   const NOTE = ['  async function checkDemotion(rec) {\n', "  async function checkDemotion(rec) {\n    throw Object.assign(new Error('made up'), { code: 'EIO' });\n"];   // the note's write refused, whatever it would say
-  const TOLD_AT = '    tell();   // P2: the funnel (B-54e3, 主开发 r16411: before the demotion\'s write, which a disk may refuse — that costs no wake)\n', THEN = '    if (judged) await checkDemotion(rec);\n';
+  const TOLD_AT = '    tell();   // P2: the funnel (B-54e3, 主开发 r16411: before the demotion\'s write, which a disk may refuse — that costs no wake)\n', THEN = '    if (judged) await (cut ? checkDemotion(rec).catch(noteUnwritten(rec)) : checkDemotion(rec));   // …and beside a cut it never takes the place of what cut the fetch (主开发 r16460 (b))\n';
   const AT_WALK = "    tell();\n    if (landed.fresh.length && lane.via === 'push' && lane.carryContent) {\n", END_WALK = '    notify([`${adapterId}/${convId}`]);\n    notifyThreads(adapterId, convId, [key]);\n';
   const noted = (more, tag) => M.load(ENG_REL, [NOTE, ...more].reduce((src, [was, is]) => anchored(src, was, is, 'the note of a push that misses, refused'), ENG_SRC), tag);
   const NOTED = noted([], 'note-refused'), NOTED_FIRST = noted([[TOLD_AT + THEN, THEN + TOLD_AT], [AT_WALK, AT_WALK.replace('    tell();\n', '')], [END_WALK, `    tell();\n${END_WALK}`]], 'note-before-the-telling');
   const [n, nr] = await Promise.all([[NOTED, 'noted'], [NOTED_FIRST, 'noted-red']].map(([E, tag]) => Promise.all(['fetch', 'walk'].map((road) => missed(E, `${tag}-${road}`, road)))));
   ok(n.every((x) => x.set && x.told !== 'whole' && x.woke === 1), 'a disk that refuses the note of a push that misses: the message wakes its watcher, by a fetch and by a walk', n);
   ok(nr.every((x) => x.set && x.told !== 'whole' && x.woke === 0), 'RED, the note first (the release): the message stands in the log and nobody is told', nr);
+
+  // …and beside a CUT that note's refusal never takes the place of what cut it (主开发 r16460 (b)): the service's own refusal is what comes out, its time with it
+  const both = async (E, tag, road) => {
+    const rec = msg(ROOM, 'both', 6000, 'brook', 'a word about the outage', road === 'walk' ? { threadKey: `${ROOM}-top`, root: `${ROOM}-m1`, replyTo: `${ROOM}-m1` } : {}); let asks = road === 'walk' ? 1 : 0;
+    const page = async () => {   // a fetch's place first, then the page with the message, then the refusal
+      if (++asks === 1) return { records: [], anchor: 'a0', reachedAnchor: true, complete: true };
+      if (asks === 2) return { records: [rec], anchor: 'a1', reachedAnchor: false, complete: true };
+      throw new CH.ChannelError('rate-limited', 'made up', { retryable: true, detail: { retryAfterSec: 77 } });
+    };
+    const w = await world(E, tag, ONE, { settings: { 'channels.pushCoalesceSeconds': 0 }, verbs: () => (road === 'walk' ? { threadHistory: page } : { history: page }) }), out = { set: await watch(w, { kind: 'keyword', value: 'outage' }) };
+    if (road === 'fetch') { await w.eng.refresh(A, ROOM); w.now = NOW + 10 * MIN; }
+    const r = await (road === 'walk' ? w.eng.threadRefresh(A, ROOM, `${ROOM}-m1`) : w.eng.refresh(A, ROOM)).catch((e) => ({ threw: e.code }));
+    out.says = r.threw || r.code || (r.ok ? 'whole' : 'none'); out.wait = r.retryAfterSec || null; out.asks = asks; await w.eng.settleWakes(); out.woke = w.woke.length; await w.end(); return out;
+  };
+  const INSTEAD = noted([['checkDemotion(rec).catch(noteUnwritten(rec)) : checkDemotion(rec));   // …and', 'checkDemotion(rec) : checkDemotion(rec));   // …and'], ['await (landed.cut ? checkDemotion(rec).catch(noteUnwritten(rec)) : checkDemotion(rec));', 'await checkDemotion(rec);']], 'note-in-place-of-the-cut');
+  const [c, cr] = await Promise.all([[NOTED, 'both'], [INSTEAD, 'both-red']].map(([E, tag]) => Promise.all(['fetch', 'walk'].map((road) => both(E, `${tag}-${road}`, road)))));
+  ok(c.every((x) => x.set && x.says === 'rate-limited' && x.asks === 3 && x.woke === 1) && c[0].wait === 77, 'a fetch and a walk cut by their service, the note refused by the disk beside it: each ends by the service\'s own refusal, and what it stored wakes its watcher', c);
+  ok(cr.every((x) => x.set && x.says !== 'rate-limited' && x.asks === 3) && cr[0].wait !== 77, 'RED, the note\'s refusal thrown over it: the disk is named, and the service\'s time is lost', cr);
 
   // the walk's refusal names the SYSTEM's own word (`errno`: the timer owes that walk and the pass fails), never a fault of the program
   const named = async (E, tag, code) => { const w = await world(E, tag, ONE, { verbs: () => ({ threadHistory: async () => { throw Object.assign(new TypeError('made up'), { code }); } }) }), r = await w.eng.threadRefresh(A, ROOM, `${ROOM}-m1`); await w.end(); return `${r.ok} ${r.errno || 'none'}`; };

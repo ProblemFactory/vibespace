@@ -1053,8 +1053,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   const holdLine = (line, key) => new Promise((go) => { inLine(line, key, () => new Promise((end) => go(end))); });
   /** is a write of this account waiting or in flight (its removal waits for them, purgeOne's settle) */
   const lineOf = (adapterId) => { const pre = `${adapterId}/`; for (const l of [logLine, sideLine]) for (const k of l.keys()) if (k.startsWith(pre)) return true; return false; };
-  /** is an append of this conversation (none named = of any of this account's) waiting or in flight: a message that is not found meanwhile may be
-   *  one of its (the engine's `onPushEvent`: a reaction pushed right beside its message) */
+  /** is any work in the LINE of this conversation's log (none named = of any of this account's) waiting or in flight: an append, and as well an older page, a
+   *  step of a trim or of another rewrite, a clear. A message that is not found meanwhile may be one an append is saving (the engine's `onPushEvent`: a reaction pushed
+   *  right beside its message); beside the others the answer is only «not known yet», and the service sends the event again */
   const appending = (adapterId, convId = null) => { if (convId !== null) return logLine.has(`${adapterId}/${convId}`); const pre = `${adapterId}/`; for (const k of logLine.keys()) if (k.startsWith(pre)) return true; return false; };
   // AT MOST TWO of these writes sit on the process's four file threads at once: a data folder that stopped answering never takes them all
   // (every other file call, and the name look-ups, share them)

@@ -18611,7 +18611,7 @@ export default {
   "Automatic attachment download: paused — the disk's free space could not be read": "自动下载附件：已暂停 — 无法读取磁盘的剩余空间",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
   "Automatic attachment download: waiting — {vendor} asked to slow down ({n} s)": "自动下载附件：等待中 — {vendor} 要求放慢速度（{n} 秒）",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
   "Automatic attachment download: waiting — {vendor} refused the last fetch; it tries again ({n} s)": "自动下载附件：等待中 — {vendor} 拒绝了上一次下载；稍后重试（{n} 秒）",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
-  "Automatic attachment download: waiting — the saved messages could not be read just now; it tries again ({n} s)": "自动下载附件：等待中 — 暂时读不到已保存的消息；稍后重试（{n} 秒）",   // B-54e3 (r16411)
+  "Automatic attachment download: some files wait — the saved messages could not be read just now; it tries again by itself": "自动下载附件：部分文件等待中 — 暂时读不到已保存的消息；它会自己再试",   // B-54e3 (r16411)
   "Automatic attachment download: waiting — the background share of {vendor}'s minute is spent ({n} s)": "自动下载附件：等待中 — {vendor} 每分钟额度中留给后台的份额已用完（{n} 秒）",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
   "Attachments kept: 1 file · {size}": "已保留的附件：1 个文件 · {size}",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
   "Attachments kept: {n} files · {size}": "已保留的附件：{n} 个文件 · {size}",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)

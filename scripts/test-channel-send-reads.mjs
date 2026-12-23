@@ -358,6 +358,20 @@ console.log('④ «could not be read» is not «not there»');
   ok(bnr.every((x) => x.waits && x.first !== UNREAD), 'RED, only the log\'s line of work is asked: acknowledged and gone', bnr);
   ok(ur.every((x) => x === 'kept'), 'a message that lands while its reaction is looked up: the reaction is kept', ur); ok(urr.every((x) => x !== 'kept' && x !== UNREAD), 'RED, asked only before the look: acknowledged as one on a message nobody stored', urr);
 
+  // …and what an earlier look remembered of it (no such message; or not looked for, its log too large) is no answer while a message is being saved (主开发 r16460 (a))
+  const recalled = async (E, tag, capped) => {
+    const NEW = 'oc_again', w = await world(E, tag, MADE[ROOM], LARK), st = w.eng.store, index = st.index, update = index.update, find = st.locateMessage; let go; const row = new Promise((r) => { go = r; });
+    if (capped) st.locateMessage = async () => ({ convId: null, capped: true });
+    const out = { before: await hand(w, rx('rx-11', `${NEW}-new`)), still: await hand(w, rx('rx-12', `${NEW}-new`)) }; st.locateMessage = find;
+    index.update = (...a) => row.then(() => update.apply(index, a)); const put = look(w.push(NEW, msg(NEW, 'new', 40, 'ada', 'the first line')));   // its row waits: it is being saved
+    out.first = await hand(w, rx('rx-13', `${NEW}-new`)); out.waits = !put.ended;
+    index.update = update; go(); out.stored = await until(() => put.ended) && !put.code; out.again = await hand(w, rx('rx-13', `${NEW}-new`)); await w.end(); return out;
+  };
+  const MEMORY_FIRST = M.load(ENG_REL, anchored(ENG_SRC, 'if ((stands(missAt) || stands(cappedAt)) && beingSaved(rec.id)) return', 'if (false) return', 'what was remembered answers first'), 'memory-first');
+  const [rc, rcr] = await Promise.all([[ENG, 'recalled'], [MEMORY_FIRST, 'recalled-red']].map(([E, tag]) => Promise.all([false, true].map((capped, i) => recalled(E, `${tag}-${i}`, capped))))), FOUND = [['missed', 'remembered'], ['capped', 'capped']];
+  ok(rc.every((x, i) => x.before === FOUND[i][0] && x.still === FOUND[i][1] && x.waits && x.first === UNREAD && x.stored && x.again === 'kept'), 'a reaction whose message an earlier look did not find, or did not look for, pushed again while that message is being saved: not acknowledged; sent again, it is kept', rc);
+  ok(rcr.every((x, i) => x.waits && x.first === FOUND[i][1]), 'RED, what was remembered answers first: acknowledged and gone', rcr);
+
   // …and an account whose logs are larger than one search reads: the smaller log behind the large one is read, and what was not looked into is no miss
   const TWO = ['two', [[ROOM, talk(ROOM), byLine(ROOM)], [FILED, filed(FILED), byLine(FILED)]]], BOUND = ['vendorId, { maxBytes = 64 * 1024 * 1024 } = {}) {\n    const id = String(vendorId || \'\');\n    if (!id) return { convId: null', 'vendorId, { maxBytes = 32 * 1024 } = {}) {\n    const id = String(vendorId || \'\');\n    if (!id) return { convId: null'];
   const large = async (E, tag) => {

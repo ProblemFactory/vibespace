@@ -422,8 +422,8 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const v = f4.v;
     ok(f4.ok && R.W.calls.length === 1 && v.queued === 1, `the vendor's «slow down» (429) is obeyed for its stated time — the file stays queued, the card says waiting${f4.ok ? '' : ` — NOT SAID within ${FACT_LOOKS} looks`}`, { view: v, looks: f4.looks });
   }
-  { // B-54e3 (主开发 r16411): THE MESSAGE'S LOG COULD NOT BE READ just now — this computer's disk, no failure of the file: it waits its time at the END of the
-    // queue, the account's other file goes on meanwhile, and once the log reads it is fetched by itself
+  { // B-54e3 (主开发 r16411): THE MESSAGE'S LOG COULD NOT BE READ just now — this computer's disk, no failure of the file: it goes to the END of the
+    // queue and its conversation waits (at most five minutes: a turn here is longer), the next file is tried first then, and once the log reads it is fetched by itself
     const src = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8'), LINE = /\n    if \(code === 'saved-messages-unread'\) \{ const q = [^\n]*q\.push\(it\); return; \}\n/.exec(src)[0];
     const copy = (to, tag) => MUT.load('src/server/channels-engine.js', anchored(src, LINE, to, tag), tag);
     const blindLog = async (E0, tag) => {
@@ -432,16 +432,72 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
       st.lookUpRecord = async (a, c, m) => { bad = bad || String(m); if (shut && String(m) === bad) { looks++; return { record: null, unread: 'EIO' }; } return find(a, c, m); };
       await R.eng.pass('pics', { force: true });
       const spec = (m) => ({ account: 'pics', kind: 'pics', conv: 'room', msg: m, msgAt: Date.UTC(2026, 10, 30, 12, 0, Number(m.slice(1))), att: `f${m.slice(1)}` }), own = tag === 'own', out = { waited: await settle(() => looks >= 1 && (tag === 'failure' || R.eng.autoView('pics').waiting !== null)), says: (R.eng.autoView('pics').waiting || {}).code || null };
-      const other = bad === 'm0' ? 'f1' : 'f0', turn = async (done) => { clock.skew += 6000; R.eng.attachmentsAuto('pics', 'room', st.readTail('pics', 'room', { limit: 10 }), { by: 'keep' }); return settle(done, own ? FACT_MS : 150); };   // a red's turn is a look: what must not come
-      for (let k = 0; k < 6; k++) { const n = looks; await turn(() => looks > n); }
+      const other = bad === 'm0' ? 'f1' : 'f0', turn = async (done) => { clock.skew += 301e3; R.eng.attachmentsAuto('pics', 'room', st.readTail('pics', 'room', { limit: 10 }), { by: 'keep' }); return settle(done, own ? FACT_MS : 150); };   // a red's turn is a look: what must not come
+      for (let k = 0; k < (tag === 'failure' ? 2 : 6); k++) { const n = looks; await turn(() => looks > n); }   // the failure's red waits each of its turns out: nothing comes
       const rec = await st.files.recordOf(spec(bad)); out.other = R.W.calls.includes(other); out.counted = !!(rec && rec.over); out.looks = looks; out.early = R.W.calls.length;
-      shut = false; for (let k = 0; k < 3 && !R.W.calls.includes(`f${bad.slice(1)}`); k++) await turn(() => R.W.calls.includes(`f${bad.slice(1)}`));
+      shut = false; for (let k = 0; k < (tag === 'failure' ? 1 : 3) && !R.W.calls.includes(`f${bad.slice(1)}`); k++) await turn(() => R.W.calls.includes(`f${bad.slice(1)}`));
       out.then = R.W.calls.includes(`f${bad.slice(1)}`); try { R.eng.stop(); } catch { /* stopped */ } return out;
     };
-    const u = await blindLog(ENG, 'own'), uf = await blindLog(copy('\n', 'log-unread-is-a-failure'), 'failure'), uh = await blindLog(copy(LINE.replace('q.push(it)', 'q.unshift(it)'), 'log-unread-at-the-head'), 'head');
+    const [u, uf, uh] = await Promise.all([blindLog(ENG, 'own'), blindLog(copy('\n', 'log-unread-is-a-failure'), 'failure'), blindLog(copy(LINE.replace('q.push(it)', 'q.unshift(it)'), 'log-unread-at-the-head'), 'head')]);   // each its own rig and clock
     ok(u.waited && u.says === 'saved-messages-unread' && u.other && !u.counted && u.looks >= 4 && u.early === 1 && u.then, 'a file whose message\'s log cannot be read just now: not counted against it however often, the other file fetched meanwhile, and it is fetched once the log reads', u);
     ok(uf.counted && !uf.then, 'RED (counted as the file\'s failure): its record says so and no turn asks for it again', uf);
     ok(!uh.counted && !uh.other, 'RED (put back at the head): the other file waits for as long as that log cannot be read', uh);
+    // …and ONLY THAT CONVERSATION waits (主开发 r16460 (c)): another's file goes on at once; one try a wait for its whole log — five seconds, twice as long at each refusal in a
+    // row, five minutes at the most — and the card's words are pushed when they change, never at each try
+    const roomScene = async (E0, tag) => {
+      let T = null; const ms = tag === 'account' ? 150 : FACT_MS, clock = { get skew() { return T === null ? 0 : T - Date.now(); } };   // from the hand on the engine's clock stands, and the leg moves it
+      const R = await rig(`log-room-${tag}`, [{ name: 'a.pdf', stated: 1 * MB, real: 16 }, { name: 'b.pdf', stated: 1 * MB, real: 16 }], { E0, seams: OPEN, pass: false, clock, onWorld: (W) => { W.room2 = Promise.resolve(); W.roomEmpty = true; } });
+      const made = {}, rec = (convId, m) => { made[m.vendorId] = REC.makeRecord({ adapterId: 'pics', convId, vendorId: m.vendorId, at: m.at, author: m.author, text: m.text, attachments: m.attachments, threadKey: convId, raw: {} }); return made[m.vendorId]; };
+      const two = R.W.recs.map((m) => rec('room', m)), other = rec('room2', { ...R.W.recs[0], vendorId: 'm9', text: 'c.pdf', attachments: [{ id: 'f9', name: 'c.pdf', mime: 'application/pdf', bytes: 1 * MB }] });
+      let looks = 0, bare = 0, shut = true; R.eng.store.lookUpRecord = async (a, c, m) => { if (shut && c === 'room') { looks++; if (!waits()) bare++; return { record: null, unread: 'EIO' }; } return { record: made[m] || null, unread: null }; };
+      const nap = (ms) => new Promise((r) => setTimeout(r, ms)), kick = () => R.eng.attachmentsAuto('pics', 'room', two, { by: 'keep' }), waits = () => (R.eng.autoView('pics').waiting || {}).code === 'saved-messages-unread';
+      const pushes = () => R.bc.filter((m) => m && m.type === 'channels-updated' && !(m.changedKeys || []).length).length;
+      await R.eng.pass('pics', { force: true }); T = Date.now(); kick();
+      const out = { first: await settle(() => looks >= 1 && waits()) && looks === 1 };
+      R.eng.attachmentsAuto('pics', 'room2', [other], { by: 'live' }); out.other = await settle(() => R.W.calls.includes('f9') && (R.eng.autoView('pics').kept || {}).files >= 1, ms);   // the clock stands: at once, or not (and the card's kept line, a push of its own, is said)
+      if (tag === 'account') { try { R.eng.stop(); } catch { /* stopped */ } return out; }
+      const back = () => R.eng.autoView('pics').queued === 2 && waits();   // the try's end is folded: its file stands in the queue again
+      await settle(back, ms); await nap(60); const p0 = pushes(); bare = 0; out.waits = [];
+      for (const s of [5, 10, 20, 40, 80, 160, 300, 300]) {
+        const n = looks; T += s * 1000 - 1000; kick(); await nap(20); const early = looks - n;   // a LOOK: a second before its time nothing is asked
+        T += 1010; kick(); await settle(() => looks > n && back(), ms); out.waits.push(early === 0 && looks === n + 1 ? s : `${s}: ${early} early, ${looks - n} in all`);
+      }
+      await nap(60); out.pushed = pushes() - p0; out.bare = bare; const p1 = pushes();   // `bare`: tries the card had no words at
+      for (const f of ['f0', 'f1']) Object.defineProperty(R.W.script, f, { get() { throw new CH.ChannelError('transport', 'the connection dropped (a stand-in)'); } });   // nothing lands at the end: what is pushed is the end of the wait
+      shut = false; T += 301e3; kick(); out.then = await settle(() => ['f0', 'f1'].every((x) => R.W.calls.includes(x)) && R.eng.autoView('pics').queued === 0, ms); await nap(60); out.ended = pushes() - p1;
+      try { R.eng.stop(); } catch { /* stopped */ } return out;
+    };
+    const ACCOUNT_WAITS = "\n    if (code === 'saved-messages-unread') { const q = autoQOf(rec.id); st.waitCode = code; st.slowUntil = now() + 5000; if (!q.some((x) => AA.keyOf(x) === AA.keyOf(it))) q.push(it); return; }\n";
+    const [rs, rw, rp] = await Promise.all([roomScene(ENG, 'own'), roomScene(copy(ACCOUNT_WAITS, 'log-unread-holds-the-account'), 'account'), roomScene(MUT.load('src/server/channels-engine.js', anchored(src, 'if (h && !(until && until <= h.until)) until = h.until;', 'if (h && h.until > now()) until = h.until;', 'the words by the clock'), 'log-unread-by-the-clock'), 'pushes')]);
+    ok(rs.first && rs.other && rs.waits.every((x) => typeof x === 'number'), 'a log that cannot be read holds its own conversation only: another conversation\'s file is fetched at once; one try a wait for all its files, five seconds, twice as long each time, five minutes at the most', rs);
+    ok(rs.pushed === 0 && rs.bare === 0 && rs.then && rs.ended === 1, '…its card is said once: its words stand through each try, no push at the tries that change nothing, one when the log reads again and its files are asked for', rs);
+    ok(rw.first && !rw.other, 'RED (the whole account waits, as before): the other conversation\'s file stands behind a log that is not its own', rw);
+    ok(rp.bare >= 4 && rp.then, `RED (the words go by the clock): ${rp.bare} tries begin with a card that says nothing`, rp);
+    // A WAIT THAT ENDS BY THE CLOCK ALONE was said to nobody: the vendor's «slow down» is over, its file is tried again, and the card's words are gone with a push
+    const slowScene = async (E0, tag) => {
+      const clock = { skew: 0 }, R = await rig(`slow-over-${tag}`, [{ name: 'a.pdf', stated: 1 * MB, real: 16, say: '429' }], { E0, seams: OPEN, clock }), code = () => (R.eng.autoView('pics').waiting || {}).code || null, nap = (n) => new Promise((r) => setTimeout(r, n));
+      const pushes = () => R.bc.filter((m) => m && m.type === 'channels-updated' && !(m.changedKeys || []).length).length, out = { waits: await settle(() => code() === 'rate-limited') };
+      await nap(60); const p0 = pushes(), n = R.W.calls.length; Object.defineProperty(R.W.script, 'f0', { get() { throw new CH.ChannelError('transport', 'the connection dropped (a stand-in)'); } });
+      clock.skew += 20e3; R.eng.attachmentsAuto('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 10 }), { by: 'keep' });
+      out.asked = await settle(() => R.W.calls.length > n && R.eng.autoView('pics').queued === 0); out.ended = await settle(() => pushes() > p0, tag === 'own' ? FACT_MS : 150); out.code = code(); try { R.eng.stop(); } catch { /* stopped */ } return out;
+    };
+    // A CONVERSATION WITH NO FILE LEFT here (the size went Off under its wait) is set aside no more: its next file's log reads, and the card says nothing
+    const leftScene = async (E0, tag) => {
+      let size = 200, shut = true, looks = 0; const clock = { skew: 0 }, R = await rig(`log-left-${tag}`, [{ name: 'a.pdf', stated: 1 * MB, real: 16 }], { E0, seams: OPEN, pass: false, clock, mb: () => size }), find = R.eng.store.lookUpRecord;
+      R.eng.store.lookUpRecord = async (a, c, m) => { if (shut) { looks++; return { record: null, unread: 'EIO' }; } return find(a, c, m); };
+      const code = () => (R.eng.autoView('pics').waiting || {}).code || null, view = () => R.eng.autoView('pics'), hand = () => R.eng.attachmentsAuto('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 10 }), { by: 'keep' });
+      await R.eng.pass('pics', { force: true }); const out = { waits: await settle(() => looks >= 1 && code() === 'saved-messages-unread') };
+      const pushes = () => R.bc.filter((m) => m && m.type === 'channels-updated' && !(m.changedKeys || []).length).length, p0 = pushes();
+      clock.skew += 6e3; hand(); size = 0; out.drained = await settle(() => view().queued === 0 && pushes() > p0); size = 200; shut = false;   // the file judged under Off, its end folded: the card's words went with a push
+      hand(); out.code = code(); out.then = await settle(() => R.W.calls.includes('f0')); try { R.eng.stop(); } catch { /* stopped */ } return out;   // read in the hand's own turn
+    };
+    const AT_PICK = '        autoTell(id);   // the card\'s paused line: ';
+    const [so, sr, lo, lr] = await Promise.all([slowScene(ENG, 'own'), slowScene(MUT.load('src/server/channels-engine.js', anchored(src, AT_PICK, '        st.told = autoCardKey(id);   // the card\'s paused line: ', 'the words read at the pick'), 'words-read-at-the-pick'), 'pick'),
+      leftScene(ENG, 'own'), leftScene(MUT.load('src/server/channels-engine.js', anchored(src, '        autoLogsLeft(id);\n', '', 'an old wait stays'), 'old-wait-stays'), 'stays')]);
+    ok(so.waits && so.asked && so.ended && so.code === null, 'a «slow down» that ran out by the clock, its file then tried and failed: the card\'s words are gone with a push', so);
+    ok(sr.waits && sr.asked && !sr.ended, 'RED (the words last said are read at the pick): no push, the page keeps «asked to slow down»', sr);
+    ok(lo.waits && lo.drained && lo.code === null && lo.then, 'the size went Off under a log\'s wait: the conversation\'s next file brings no words of it back', lo);
+    ok(lr.waits && lr.drained && lr.code === 'saved-messages-unread', 'RED (the old wait stays): the card says «could not be read» of a log that reads', lr);
   }
   {
     let asked = 0; const R = await rig('door', files, { seams: { ...OPEN, floorHold: () => { asked++; return new Promise(() => {}); } } });   // a floor read that never answers
@@ -654,7 +710,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   // own door, its wait past, a kick — the worker returns. Both runs on a copy that only COUNTS the loop's turns and leaves at 20 000 (the
   // red spins without a wait; the bound ends it — the suite never hangs)
   const TURNS = ["  async function autoRun() {\n    for (;;) {\n      if (stopped) return;\n", "  async function autoRun() {\n    for (;;) {\n      globalThis.__autoTurns = (globalThis.__autoTurns || 0) + 1;\n      if (globalThis.__autoTurns > 20000) { globalThis.__autoSpun = true; return; }   // the leg's TURN BOUND\n      if (stopped) return;\n"];
-  const READY_NOW = "      const t = now(), ready = [...autoQ.keys()].filter((id) => { const r0 = autoRecOf(id); if (!r0 || r0.enabled === false) return false; const s = autoStOf(id); return (autoQOf(id).length || autoAsideOf(id).length) && s.slowUntil <= t && s.lowUntil <= t; });\n";
+  const READY_NOW = "      const t = now(), ready = [...autoQ.keys()].filter((id) => { const r0 = autoRecOf(id); if (!r0 || r0.enabled === false) return false; const s = autoStOf(id); return (autoFree(id) || autoFreeAside(id)) && s.slowUntil <= t && s.lowUntil <= t; });\n";
   const offScene = async (E0, tag) => {
     const clock = { skew: 0 };
     const R = await rig(`off-${tag}`, [{ name: 'a.pdf', stated: 1 * MB, real: 32 }], { E0, clock });   // the seams HOLD: the file stays queued, paused
@@ -672,7 +728,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   };
   const off1 = await offScene(copyOf([TURNS], 'the turns counted'), 'own');
   ok(!off1.spun && off1.turns >= 1 && off1.turns <= 3 && off1.yielded && off1.queued === 1 && off1.calls === 0, 'r7437 (1): an account switched OFF is not «ready» — the kicked worker RETURNS at once (a turn or two), its one queue object kept for a re-enable, nothing asked', off1);
-  const off2 = await offScene(copyOf([TURNS, [READY_NOW, "      const t = now(), ready = [...autoQ.keys()].filter((id) => { const s = autoStOf(id); return (autoQOf(id).length || autoAsideOf(id).length) && s.slowUntil <= t && s.lowUntil <= t; });\n"]], 'the off account ready'), 'red');
+  const off2 = await offScene(copyOf([TURNS, [READY_NOW, "      const t = now(), ready = [...autoQ.keys()].filter((id) => { const s = autoStOf(id); return (autoFree(id) || autoFreeAside(id)) && s.slowUntil <= t && s.lowUntil <= t; });\n"]], 'the off account ready'), 'red');
   ok(off2.spun && off2.turns > 20000, 'RED (this tip: an account that is off is «ready» and its turn says «continue» before any wait): the loop turns 20 000 times without leaving — the hub\'s loop held for ever', off2);
   // r7437 (2) — THE FILE IN FLIGHT IS IN THE SHADOW: its body held, the hub restarts; the restart's START owes it, its pass fetches it
   const flightScene = async (E0, tag) => {
@@ -718,8 +774,34 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   };
   const as1 = await asideScene(ENG, 'own');
   ok(JSON.stringify(as1.order) === '["f0","f1"]' && as1.f1 === 2 && as1.f0 === 1 && as1.aside === 1, 'r7437 (7): the aside\'s SMALLEST need is asked first — the 1 MB cut\'s one more try goes with 2 MB of room, the 3 MB cut (the head) still held', as1);
-  const as2 = await asideScene(copyOf([["          const item = list === autoQOf(id) ? list[0] : AA.asidePick(list);\n", "          const item = list[0];\n"]], 'the aside\'s head only'), 'red', { red: true });
+  const as2 = await asideScene(copyOf([["          const item = list === autoQOf(id) ? autoFree(id) : autoFreeAside(id);\n", "          const item = list[0];\n"]], 'the aside\'s head only'), 'red', { red: true });
   ok(JSON.stringify(as2.order) === '["f0","f1"]' && as2.f1 === 1, 'RED (this tip: the aside\'s head only): the held head stops the smaller entry behind it, though there is room for it', as2);
+  // B-54e3 (主开发 r16460 (c)) — A HELD ASIDE BESIDE A LOG THAT CANNOT BE READ: a cut file waits for room, another conversation's log does not read — a file of a third kind, small and
+  // readable, goes at once; and the card's words end as the file begins, not after its whole transfer
+  const besideScene = async (E0, tag, { ms = FACT_MS } = {}) => {
+    const clock = { skew: 0 }, disk = { free: FL + 10 * MB }, needs = []; let shut = true, open = null; const gate = new Promise((r) => { open = r; });
+    const floorHold = async ({ need = 0 } = {}) => { needs.push(Number(need) || 0); return disk.free - (Number(need) || 0) < FL ? { why: 'low', free: disk.free, floor: FL } : null; };
+    const R = await rig(`beside-log-${tag}`, [{ name: 'big.bin', stated: null, real: 4 * MB, enospcAt: 3 * MB, enospcTimes: 1 }], { E0, mb: -1, streamed: true, clock, seams: { floorHold, share: () => null }, onWorld: (W) => { W.room2 = Promise.resolve(); W.script.f9 = { name: 'f9.pdf', stated: 1 * MB, real: 16, gate }; } });
+    const cut = await settle(() => R.eng.autoView('pics').aside === 1), find = R.eng.store.lookUpRecord, view = () => R.eng.autoView('pics'), words = () => (view().waiting || {}).code || null;
+    const made = (convId, m, att) => REC.makeRecord({ adapterId: 'pics', convId, vendorId: m, at: R.W.recs[0].at + 1000, author: R.W.recs[0].author, text: m, attachments: [{ id: att, name: `${att}.pdf`, mime: 'application/pdf', bytes: 1 * MB }], threadKey: convId, raw: {} }), recs = { m8: made('room', 'm8', 'f8'), m9: made('room2', 'm9', 'f9') };
+    R.eng.store.lookUpRecord = async (a, c, m) => (shut && c === 'room2' ? { record: null, unread: 'EIO' } : recs[m] ? { record: recs[m], unread: null } : find(a, c, m));
+    disk.free = FL + 2 * MB; clock.skew += 7 * 60e3; needs.length = 0;   // room for a small file, none for the cut one
+    R.eng.attachmentsAuto('pics', 'room2', [recs.m9], { by: 'live' });
+    const out = { cut, waits: await settle(() => words() === 'saved-messages-unread' && needs.filter((n) => n > 2 * MB).length >= 2) };   // refused, and the turn after it asked room for the cut one
+    await sleep(60); out.paused = (view().paused || {}).why || null; out.words = words();
+    R.eng.attachmentsAuto('pics', 'room', [recs.m8], { by: 'live' }); out.next = await settle(() => R.W.calls.includes('f8'), ms);
+    shut = false; clock.skew += 4 * 60e3; R.eng.attachmentsAuto('pics', 'room2', [recs.m9], { by: 'keep' });   // the log's wait is over, the cut file's five minutes are not
+    out.asked = await settle(() => R.W.calls.includes('f9'), ms); await settle(() => words() === null, tag === 'transfer' ? 200 : ms); out.during = words(); open();
+    out.end = await settle(() => (view().kept || {}).files >= 2 && words() === null, ms); out.disk = await settle(() => (view().paused || {}).why === 'low', tag === 'silent' ? 150 : ms); stop(R); return out;
+  };
+  const [bs1, bs2, bs3, bs4] = await Promise.all([besideScene(ENG, 'own'), besideScene(copyOf([['        if (!pick && hold && behind) { st.asideUntil = now() + AA.wakeAfter(st.holdWaits); st.holdWaits++; continue; }\n', '']], 'the held aside stops the account'), 'account', { ms: 150 }),
+    besideScene(copyOf([['if (first && box.begins) box.begins(); ', '']], 'the words end with the transfer'), 'transfer'), besideScene(copyOf([['(autoStOf(id).asideUntil > now() && autoQOf(id).length ? null', '(autoStOf(id).asideUntil > now() ? null']], 'the held aside is silent'), 'silent')]);
+  ok(bs1.cut && bs1.waits && bs1.paused === null && bs1.words === 'saved-messages-unread' && bs1.next, 'r16460 (c): a cut file that waits for room, beside a conversation whose log cannot be read: the next small file is fetched at once, and the card says the log', bs1);
+  ok(bs1.asked && bs1.during === null && bs1.end, '…the log reads: the card\'s words are gone while the file still comes', bs1);
+  ok(bs1.disk, '…and with the queue empty the cut file\'s room is asked at once: the card says the disk', bs1);
+  ok(bs4.end && !bs4.disk, 'RED (its own wait goes on beside an empty queue): nothing says the disk', bs4);
+  ok(bs2.cut && bs2.waits && bs2.paused === 'low' && !bs2.next, 'RED (the held aside stops the account): the small file waits for minutes', bs2);
+  ok(bs3.asked && bs3.during === 'saved-messages-unread' && bs3.end, 'RED (the words end with the transfer): «could not be read» for as long as the file comes', bs3);
   // r7503 (1) — A THROW INSIDE THE FOLD: the kept files' door's read REJECTS (a store that does not answer) for a fetch by itself — the file
   // is counted as a failure by itself and owed as a retry (its place): never a file in nothing
   const throwScene = async (E0, tag) => {
@@ -983,7 +1065,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   };
   const PUSH_QUIET_MS = 250;   // a LOOK after the facts (a formation check: nothing may come in it), never a bound on a fact
   const pp = await pausePushed(ENG, 'own');
-  const NOPUSH = MUT.load('src/server/channels-engine.js', anchored(ESRC, "        if (!stopped && autoCardKey(id) !== said) autoSay(id);   // the card's paused line: pushed when it changes\n", '', 'the paused line not pushed'), 'no-push');
+  const NOPUSH = MUT.load('src/server/channels-engine.js', anchored(ESRC, "        autoTell(id);   // the card's paused line: pushed when it changes; and a wait the clock ended, before the next file comes\n", '', 'the paused line not pushed'), 'no-push');
   const pr = await pausePushed(NOPUSH, 'red', { red: true });
   // 主开发 r14538: the leg and the copy PRINT their facts — the counts before and after, the view's facts, the scene's formation
   console.log(`  · the push scene (主开发 r14538): own ${JSON.stringify(pp)} · red copy ${JSON.stringify(pr)}`);
@@ -1620,7 +1702,7 @@ console.log('⑦ THE ACCOUNT CARD\'s LINE (r6592 F1 / A8): said only while the f
   ok([null, undefined, {}, { mb: 200, paused: null, waiting: null, queued: 0 }, { mb: 0, paused: { why: 'low', free: GB, floor: 5 * GB } }, { mb: 200, waiting: { code: 'rate-limited', sec: 0 } }].every((v) => say(v) === ''),
     'said ONLY while held: running, OFF (the size 0), no view, a wait already over — no line');
   { const v = { mb: 200, paused: null, waiting: { code: 'saved-messages-unread', sec: 5 } }, three = [say(v), say(v, mkT(ZH)), say(v, mkT(JA))];   // B-54e3 (r16411)
-    ok(three[0] === 'Automatic attachment download: waiting — the saved messages could not be read just now; it tries again (5 s)' && new Set(three).size === 3 && three.every((x) => /5/.test(x) && !/Lark/.test(x)), 'waiting on this computer\'s own disk (the message\'s log could not be read): said as that in three languages, never as the vendor\'s', three); }
+    ok(three[0] === 'Automatic attachment download: some files wait — the saved messages could not be read just now; it tries again by itself' && new Set(three).size === 3 && three.every((x) => x && !/5|Lark/.test(x)), 'waiting on this computer\'s own disk (the message\'s log could not be read): said as that in three languages, never as the vendor\'s', three); }
   ok(say({ mb: 200, paused: null, waiting: { code: 'pace', sec: 1 } }) === '' && say({ mb: 200, waiting: { code: 'pace', sec: 1 } }, mkT(ZH)) === '' && say({ mb: 200, waiting: { code: 'pace', sec: 1 } }, mkT(JA)) === '',
     'the form (r8000): waiting on the pace\'s idle time — NO line (a wait of milliseconds; the card says the account\'s own reads), in en / zh / ja');
   for (const [d, name] of [[ZH, 'zh'], [JA, 'ja']]) {

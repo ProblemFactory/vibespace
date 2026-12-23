@@ -3575,7 +3575,7 @@ function create(deps = {}) {
     }).catch((err) => { tell(); return orOwed(rec, freshRecs.length ? [convId] : [])((cut && cut.err) || err); });   // B-54e3: a row the index refused is news all the same — the next fetch meets a copy
     if (rowGone) { if (cut && cut.err) throw cut.err; return { appended, duplicates, anchorMoved: false, complete, judged, missed, readAt: 0, why: 'the row left the index during its walk' }; }
     tell();   // P2: the funnel (B-54e3, 主开发 r16411: before the demotion's write, which a disk may refuse — that costs no wake)
-    if (judged) await checkDemotion(rec);
+    if (judged) await (cut ? checkDemotion(rec).catch(noteUnwritten(rec)) : checkDemotion(rec));   // …and beside a cut it never takes the place of what cut the fetch (主开发 r16460 (b))
     // the change feed's COVERAGE MEASUREMENT: what this fetch appended, judged against what the feed saw (§2.8)
     if (freshRecs.length) { try { feedSample(rec, e, freshRecs); } catch (err) { log.warn(`[channels] ${rec.id}: the change feed's measurement failed: ${(err && err.message) || err}`); } }
     if (cut) {   // B-54e3: what it stored is told; from here a cut fetch asks the vendor nothing and ends as it was ended
@@ -6559,6 +6559,7 @@ function create(deps = {}) {
     if (!stopped) notify([]);
     return true;
   }
+  const noteUnwritten = (rec) => (err) => { log.warn(`[channels] ${rec.id}: the note of a push that misses messages could not be written (${(err && (err.code || err.name)) || 'error'}) — the fetch ends by what cut it`); };
   /** The push switch and the exclusivity CLAIM (`PUT /api/channels/adapters/:id`
    *  `{push:{enabled?, claimedExclusive?}}`). A re-declaration is THE ONE
    *  thing that clears a demotion: counters zeroed, the lane retried ONCE
@@ -6801,6 +6802,7 @@ function create(deps = {}) {
     if (why === 'removed') walkForget(id);   // U1's cure (r7111): a removed account's walk timer and memories go with it
     if (why === 'removed') { const r0 = adapterRecords().adapters.find((x) => x.id === id); fullerForget(r0 ? r0.kind : String(id).split(':')[0]); }   // r14105 W2: a new orphan of the kind may stand now
     if (why === 'removed') oldMailDrops.set(id, (oldMailDrops.get(id) || 0) + 1);   // r14105 W3: the older mails' start writes no state past this drop
+    if (why === 'removed') for (const m of [locateMinute, locateUnread, locateOut]) m.delete(id);   // B-54e3 (主开发 r16460 (d)): its minute's looks for a message go too — an account made anew under its id has its own
     if (why === 'removed') autoForget(id);   // B-5ab4 unit 2 (r7503 (2)): nothing of the fetch by itself stays of a removed account
     if (why === 'removed') { (oldMail ? oldMail.drop(id) : oldMailFiles.oldMailDrop(id)).catch(() => { }); oldMailForget(id); }   // U3c unit B (r10956 note): through the live driver's own drop, on the SAME files instance   // r9873 U3b (主开发 r10434 line 2): a removed account drops the older mails' run's state and its owner marks at the removal
     if (why === 'removed') { dueRestarts.delete(id); dueFailed.delete(id); dueMerging.delete(id); dueIx.delete(id); dueBuilding.delete(id); censusIx.delete(id); censusBuilding.delete(id); censusRestarts.delete(id); try { dueRechecking.delete(id); } catch { } }   // B-dfa4 cut 3c: the due index's per-account maps
@@ -7872,7 +7874,14 @@ function create(deps = {}) {
   const autoInflight = new Map();   // r7437 (2): adapterId → the file IN FLIGHT (picked, its end not yet folded) — part of the shadow
   const autoQMax = AA.QUEUE_MAX;   // the queue's ONE bound: what it holds, and where the keep pass yields to live work (half of it)
   let autoBusy = false, autoWake = null, autoWakeAt = 0;
-  const autoStOf = (id) => { let x = autoSt.get(id); if (!x) { x = { paused: null, slowUntil: 0, waitCode: null, said: false, lowUntil: 0, lowWaits: 0, holdWaits: 0 }; autoSt.set(id, x); } return x; };
+  const AUTO_SAYS_NOTHING = '[null,null,0]';   // `autoCardKey` of a card with no words of a wait
+  const autoStOf = (id) => { let x = autoSt.get(id); if (!x) { x = { paused: null, slowUntil: 0, waitCode: null, said: false, lowUntil: 0, lowWaits: 0, holdWaits: 0, logs: new Map(), asideUntil: 0, told: AUTO_SAYS_NOTHING }; autoSt.set(id, x); } return x; };
+  // B-54e3 (主开发 r16460 (c)): A CONVERSATION WHOSE LOG COULD NOT BE READ just now is set aside whole, its files with it (`logs`: conversation → { until, n }): five seconds,
+  // twice as long at each refusal in a row, five minutes at the most. Every other file of the account goes on at once; its own stay in the queue, in their order
+  const AUTO_LOG_WAIT_S = 5, AUTO_LOG_WAIT_MAX_S = 300;
+  const autoHeard = (id, x) => { const h = autoStOf(id).logs.get(x.conv); return !h || h.until <= now(); };   // its log is not waited for
+  const autoFree = (id) => autoQOf(id).find((x) => autoHeard(id, x)) || null;   // the queue's first file that can go
+  const autoFreeAside = (id) => (autoStOf(id).asideUntil > now() && autoQOf(id).length ? null : AA.asidePick(autoAsideOf(id).filter((x) => autoHeard(id, x))));   // …and the aside's: its own wait is one beside the queue's files, none once they are gone
   // r7334 N3: ONE queue object an account (and one aside), made once and NEVER replaced while the engine lives — every reader asks the
   // map again after a wait, so a file handed while another is in flight lands in the object the worker takes from
   const autoQOf = (id) => { let q = autoQ.get(id); if (!q) { q = []; autoQ.set(id, q); } return q; };
@@ -7912,7 +7921,7 @@ function create(deps = {}) {
     const cur = AA.autoMBOf(autoSetting()), k0 = AA.keepRead(rec.autoKeep), raised = !!(k0 && AA.isRaise(k0.mb, cur));
     keepEvent(rec, { t: 'raise', mb: cur });
     const st = autoStOf(rec.id);
-    if (raised) { st.lowUntil = 0; st.lowWaits = 0; st.holdWaits = 0; }
+    if (raised) { st.lowUntil = 0; st.asideUntil = 0; st.lowWaits = 0; st.holdWaits = 0; }
     if (fresh) { keepEvent(rec, { t: 'arrival' }); st.holdWaits = 0; }   // (d): the floor's wake starts over at an arrival or a raise only
   }
   /** THE SIZE (r7197 (b)): ONLY the one stored value means no limit — any other negative or unreadable number reads as the default (the
@@ -8034,34 +8043,35 @@ function create(deps = {}) {
   }
   /** r7197 MUST 1: THE ROOM of a by-itself fetch — before its first byte the floor is asked with what the file NEEDS, every 64 MiB after
    *  with nothing more; `box.hold` keeps the hold that cut it (its two numbers, said by the pause) */
-  const autoRoomFor = (need, box = {}) => { let first = true; return async () => { const n = first ? need : 0; first = false; const h = await seamFloor({ need: n }); box.hold = h || null; return !h; }; };
+  const autoRoomFor = (need, box = {}) => { let first = true; return async () => { if (first && box.begins) box.begins(); const n = first ? need : 0; first = false; const h = await seamFloor({ need: n }); box.hold = h || null; return !h; }; };
   async function autoRun() {
     for (;;) {
       if (stopped) return;
       // r7437 (1): EVERY TURN OF THIS LOOP EITHER AWAITS OR LEAVES — an account that is switched off or gone is not READY (its one queue
       // object stays for a re-enable; the re-enable itself kicks this worker, r7503 (3)), so no turn reaches «continue» before a wait
-      const t = now(), ready = [...autoQ.keys()].filter((id) => { const r0 = autoRecOf(id); if (!r0 || r0.enabled === false) return false; const s = autoStOf(id); return (autoQOf(id).length || autoAsideOf(id).length) && s.slowUntil <= t && s.lowUntil <= t; });
+      const t = now(), ready = [...autoQ.keys()].filter((id) => { const r0 = autoRecOf(id); if (!r0 || r0.enabled === false) return false; const s = autoStOf(id); return (autoFree(id) || autoFreeAside(id)) && s.slowUntil <= t && s.lowUntil <= t; });
       if (!ready.length) { for (const [id, e0] of live) if (e0 && e0.autoPaceFrom != null && !autoQOf(id).length && !autoAsideOf(id).length && !autoInflight.has(id)) e0.autoPaceFrom = null;   // r8656 (3): the queue empty — the turn's count starts again at the next file
-        const waits = [...autoSt.values()].flatMap((x) => [x.slowUntil, x.lowUntil]).filter((u) => u > t); if (waits.length) autoResumeIn(Math.min(...waits) - t); return; }
+        const waits = [...autoSt.values()].flatMap((x) => [x.slowUntil, x.lowUntil, x.asideUntil, ...[...x.logs.values()].map((h) => h.until)]).filter((u) => u > t); if (waits.length) autoResumeIn(Math.min(...waits) - t); return; }
       for (const id of ready) {
         const rec = autoRecOf(id), st = autoStOf(id);
         if (!rec || rec.enabled === false) continue;
         // the ASIDE first (a file a low disk cut: its one more try needs room above the floor greater than what it got) — its SMALLEST need
         // (r7437 (7): a smaller entry behind a held one is tried when there is room for it) — then the queue's head; a held aside never
         // stops the account's other files (r7334 N4)
-        let pick = null, hold = null;
+        let pick = null, hold = null, behind = false;   // `behind`: the queue holds files, and every one of them waits for a log
         for (const list of [autoAsideOf(id), autoQOf(id)]) {
-          const item = list === autoQOf(id) ? list[0] : AA.asidePick(list);
-          if (!item) continue;
+          const item = list === autoQOf(id) ? autoFree(id) : autoFreeAside(id);
+          if (!item) { behind = list === autoQOf(id) && list.length > 0; continue; }
           const h = await seamFloor({ need: item.need ?? AA.needOf(item.stated, autoSetting(), { memoryMax: autoMemoryMax(rec) }) });
           if (!h) { pick = { list, item }; break; }
           hold = hold || h;
         }
-        const said = autoCardKey(id);
+        // B-54e3 (r16460 (c)): only the aside is held, beside files that wait for a log — it waits for its room by itself, and the account stays open for the next file
+        if (!pick && hold && behind) { st.asideUntil = now() + AA.wakeAfter(st.holdWaits); st.holdWaits++; continue; }
         st.paused = pick ? null : hold;
         // (d): the pause's WAKE asks no vendor — it reads the disk — and grows slower while nothing changes
         if (!pick) { st.lowUntil = Math.max(st.lowUntil, now() + AA.wakeAfter(st.holdWaits)); st.holdWaits++; } else st.holdWaits = 0;
-        if (!stopped && autoCardKey(id) !== said) autoSay(id);   // the card's paused line: pushed when it changes
+        autoTell(id);   // the card's paused line: pushed when it changes; and a wait the clock ended, before the next file comes
         if (!pick) continue;
         // the pace's idle time, or its turn — read AFTER the floor (the form's heavy read at 40f85ea58: read before it, a busy pace hid
         // a low disk's pause, the card's own word): nothing is taken from the queue while the account's own reads use the pace
@@ -8071,9 +8081,9 @@ function create(deps = {}) {
         if (i < 0) continue;
         pick.list.splice(i, 1);
         autoInflight.set(id, pick.item);   // r7437 (2): IN FLIGHT — in the shadow until its end is folded (the span stands: no write here)
-        const said2 = autoCardKey(id);
         try { await autoOne(rec, pick.item, st); } catch (e0) { await autoThrew(rec, pick.item, e0); } finally { autoInflight.delete(id); }   // r7503 (1): a throw folds too
-        if (!stopped && autoCardKey(id) !== said2) autoSay(id);   // waiting on the vendor, the disk's stop, or their end: pushed when the card's words change
+        autoLogsLeft(id);
+        autoTell(id);   // waiting on the vendor, the disk's stop, or their end: pushed when the card's words change (`autoOne` says the end of a log's wait itself, as the file begins)
         autoShadow(rec);   // its END folded (kept, a find, a retry, back in the queue or aside): the shadow written once, if it changed
       }
     }
@@ -8105,10 +8115,12 @@ function create(deps = {}) {
     }
     if (v.v !== 'fetch' && v.v !== 'aside') return;
     const bound = v.bound ?? Math.min(AA.boundOf(size), mem ?? Infinity);
-    const need = it.need ?? AA.needOf(it.stated, size, { memoryMax: mem }), box = {};
+    const need = it.need ?? AA.needOf(it.stated, size, { memoryMax: mem });
+    const box = { begins: () => { if (st.logs.delete(it.conv)) autoTell(rec.id); } };   // the file begins (on a road that is not streamed: it is here), so its log was read: the card says it now, not after a long transfer
     const r = await attachment(rec.id, it.conv, it.att, { msg: it.msg, by: 'auto', bound, room: autoRoomFor(need, box), gate: (r0, e0) => seamShare(r0, e0) });
-    if (r && r.ok) { st.slowUntil = 0; st.waitCode = null; st.lowWaits = 0; return; }
+    if (r && r.ok) { st.logs.delete(it.conv); st.slowUntil = 0; st.waitCode = null; st.lowWaits = 0; return; }
     const code = r && r.code;
+    if (code !== 'saved-messages-unread') st.logs.delete(it.conv);
     if (code === 'too-large' && r.cut) return autoMark(spec, r.cut.by === 'memory' ? AA.memoryFind(r.cut.bytes, r.cut.bound, now()) : AA.cutFind(r.cut.bound, r.cut.bytes, now()));   // A7: cut at the size (or the memory bound) — remembered
     if (code === 'disk-low') {
       // r7197 MUST 1 / r7334 N4: THE DISK STOPPED IT — never asked again at once. Its cut is on its record (the bytes it got, its tries):
@@ -8128,9 +8140,9 @@ function create(deps = {}) {
     // the vendor's «slow down», its back-off, the share or the minute's budget: obeyed for its stated time, the file back at the head of the
     // LIVE queue object
     if (['rate-limited', 'backoff', 'vendor-budget', 'background-share', 'budget'].includes(code)) { st.waitCode = code; st.slowUntil = now() + Math.max(1, Number(r.retryAfterSec) || 60) * 1000; autoQOf(rec.id).unshift(it); return; }
-    // B-54e3 (主开发 r16411): THIS COMPUTER could not read the message's log just now — no failure of the file, and three of them never stop it. It waits the
-    // refusal's own time and goes to the END of the queue: one log that stays unreadable holds none of the account's other files for good (each of its files costs one wait a round)
-    if (code === 'saved-messages-unread') { const q = autoQOf(rec.id); st.waitCode = code; st.slowUntil = now() + Math.max(1, Number(r.retryAfterSec) || 5) * 1000; if (!q.some((x) => AA.keyOf(x) === AA.keyOf(it))) q.push(it); return; }
+    // B-54e3 (主开发 r16411): THIS COMPUTER could not read the message's log just now — no failure of the file, and three of them never stop it. It goes to the END of the
+    // queue and its conversation is set aside (`logs`): one try a wait for the whole log, and no other file waits for it
+    if (code === 'saved-messages-unread') { const q = autoQOf(rec.id), n = (st.logs.get(it.conv) || { n: 0 }).n; st.logs.set(it.conv, { n: n + 1, until: now() + Math.min(AUTO_LOG_WAIT_MAX_S, AUTO_LOG_WAIT_S * 2 ** Math.min(n, 10)) * 1000 }); if (!q.some((x) => AA.keyOf(x) === AA.keyOf(it))) q.push(it); return; }
     // r7334 N2: a file that left the queue unfetched for a reason that is NOT a find (a transport cut, a vendor's or a store's error, a
     // remembered refusal) is COUNTED on its record — at FAIL_MAX (3) by itself it is a find, its tile says so, and only a person's open
     // or a raise asks again; below it a RETRY, folded at the next fresh arrival only
@@ -8232,7 +8244,15 @@ function create(deps = {}) {
    *  card change is HELD (`e.cardOwed`) and said by that pass's own next paced broadcast or its end, as a whole digest; outside one it
    *  goes at once. The cache law kept (said by a push, never left unsaid), and a running pass's pace law kept. */
   const autoSay = (id) => { const e = live.get(id); if (e && e.passing) { e.cardOwed = true; return; } notify([]); };
-  const autoCardKey = (id) => { const st = autoSt.get(id); return st ? JSON.stringify([st.paused, st.slowUntil > now() && st.waitCode !== 'pace' ? st.waitCode : null]) : '[null,null]'; };   // the pace's idle time has no words
+  /** what the account's fetch waits for, as its card says it: the vendor's or the share's time (the pace's idle time has no words); else a log that could not be read, for as
+   *  long as a file stands behind it — by the files, never by the clock, so the words stand through each try of it and whatever else is fetched meanwhile */
+  const autoLogWait = (id) => { const st = autoSt.get(id), f = autoInflight.get(id); let until = 0; if (st && st.logs.size) for (const x of f ? [...autoQOf(id), f] : autoQOf(id)) { const h = st.logs.get(x.conv); if (h && !(until && until <= h.until)) until = h.until; } return until; };   // → until when, 0: none
+  const autoWaitOf = (id) => { const st = autoSt.get(id); return st && st.slowUntil > now() && st.waitCode !== 'pace' ? st.waitCode : autoLogWait(id) ? 'saved-messages-unread' : null; };
+  const autoCardKey = (id) => { const st = autoSt.get(id), w = autoWaitOf(id); return st ? JSON.stringify([st.paused, w, w && w !== 'saved-messages-unread' ? st.slowUntil : 0]) : AUTO_SAYS_NOTHING; };   // the vendor's wait with its time, which the card names
+  /** the card's words are pushed when they are not the ones last pushed (`told`; a wait that ran out by the clock alone was said to nobody yet) */
+  const autoTell = (id) => { const st = autoSt.get(id), k = autoCardKey(id); if (!st || stopped || st.told === k) return; st.told = k; autoSay(id); };
+  /** a conversation with no file left here (kept meanwhile, the size Off) is set aside no more: its next file finds no old wait */
+  const autoLogsLeft = (id) => { const st = autoSt.get(id); if (!st || !st.logs.size) return; const here = new Set([...autoQOf(id), ...autoAsideOf(id)].map((x) => x.conv)); for (const c of [...st.logs.keys()]) if (!here.has(c)) st.logs.delete(c); };
   // ── B-3774 (b), lane lg-providers (主开发 r7855 / r8076): THE API DOOR's STREAMED READ, the engine's part — the person's size for files
   //    fetched by themselves IS its bound (one call; Off = none); the body lands through the files door under the account's own `api-`
   //    folder (the agent's conversation, the call's id): counted apart («fetched by agents»), never trimmed by the attachments' limit
@@ -8279,7 +8299,7 @@ function create(deps = {}) {
     try { g = await store.files.get(spec); } catch { g = null; }
     return g && g.file ? { file: g.file, bytes: Number(g.record && g.record.kept && g.record.kept.bytes) || 0, name: (g.record && g.record.name) || s.name, mime: (g.record && g.record.mime) || s.mime } : null;
   }
-  const autoView = (adapterId) => { const st = autoSt.get(adapterId), t = now(); return { mb: AA.autoMBOf(autoSetting()), queued: (autoQ.get(adapterId) || []).length, aside: (autoAside.get(adapterId) || []).length, paused: st && st.paused ? st.paused : null, waiting: st && st.slowUntil > t ? { code: st.waitCode, sec: Math.ceil((st.slowUntil - t) / 1000) } : null, keep: (autoRecOf(adapterId) || {}).autoKeep || null, kept: autoTallyOf(adapterId), unread: (keepUnread.get(adapterId) || new Set()).size, agents: apiTally.get(adapterId) || null }; };   // unread: r8539 (1); agents: B-3774 (b), «fetched by agents», its own figure
+  const autoView = (adapterId) => { const st = autoSt.get(adapterId), t = now(), code = autoWaitOf(adapterId), until = code === 'saved-messages-unread' ? autoLogWait(adapterId) : st ? st.slowUntil : 0; return { mb: AA.autoMBOf(autoSetting()), queued: (autoQ.get(adapterId) || []).length, aside: (autoAside.get(adapterId) || []).length, paused: st && st.paused ? st.paused : null, waiting: code || until > t ? { code: code || st.waitCode, sec: Math.max(1, Math.ceil((until - t) / 1000)) } : null, keep: (autoRecOf(adapterId) || {}).autoKeep || null, kept: autoTallyOf(adapterId), unread: (keepUnread.get(adapterId) || new Set()).size, agents: apiTally.get(adapterId) || null }; };   // unread: r8539 (1); agents: B-3774 (b), «fetched by agents», its own figure
   const attInflight = new Map();   // `${adapterId}/${convId}/${msg}/${attId}` -> Promise of the answer
   const attRefused = new Map();    // same key -> {code, error, retryAfterSec, until} (a VENDOR's refusal, remembered)
   /** THE ONE WRITE of a remembered refusal (r7334's should): a fetch by itself adds its own «\0auto» keys beside a person's, and an entry
@@ -9250,7 +9270,7 @@ function create(deps = {}) {
   const msgMiss = new Map();   // `${adapterId}\0${vendorId}` → the instant the store search found nothing (verify r1)
   const locateMinute = new Map();   // adapterId → [instants of store searches in the last 60 s]
   const locateUnread = new Map();   // …and of those that came back not known
-  const locateOut = new Map();   // …and how many are out now
+  const locateOut = new Map();   // …and how many are out now ({ n }: one object an account, gone with it — a look still out then writes nothing for the next account of its id)
   const msgCapped = new Map();   // `${adapterId}\0${vendorId}` → the instant a search found nothing and had passed a log by: no miss, but the next event of it is no reason to go through them all again
   const noteMsgConv = (adapterId, convId, vendorId) => {
     const k = `${adapterId}\u0000${vendorId}`;
@@ -10343,7 +10363,7 @@ function create(deps = {}) {
     if (landed.fresh.length && lane.via === 'push' && lane.carryContent) {
       const since = Number((rec.push && rec.push.contentSince) || 0);
       const judged = landed.fresh.filter((r) => Number(r.at) >= since).length;
-      if (judged) { const p = pushRow(rec); p.samples = caps.pushSamplesAdd(p.samples, { at: now(), n: judged, p: judged }); p.missRate = caps.pushMissRate(p.samples, now()).rate; await checkDemotion(rec); }
+      if (judged) { const p = pushRow(rec); p.samples = caps.pushSamplesAdd(p.samples, { at: now(), n: judged, p: judged }); p.missRate = caps.pushMissRate(p.samples, now()).rate; await (landed.cut ? checkDemotion(rec).catch(noteUnwritten(rec)) : checkDemotion(rec)); }
     }
     notify([`${adapterId}/${convId}`]);
     notifyThreads(adapterId, convId, [key]);
@@ -11150,26 +11170,30 @@ function create(deps = {}) {
     if (hit) return { convId: hit, why: null };
     const t = now();
     const missAt = msgMiss.get(k);
+    const cappedAt = msgCapped.get(k), stands = (at) => !!at && t - at < MSG_MISS_TTL_MS;
+    // what an earlier look remembered is an answer only while nothing is being saved (主开发 r16460 (a)): the message may be in that very write, and its event comes again
+    if ((stands(missAt) || stands(cappedAt)) && beingSaved(rec.id)) return { convId: null, why: 'unread', unread: BEING_SAVED };
     if (missAt && t - missAt < MSG_MISS_TTL_MS) return { convId: null, why: 'remembered' };
     const blind = (locateUnread.get(rec.id) || []).filter((x) => t - x < 60e3);
     if (blind.length >= LOCATE_PER_MIN) return { convId: null, why: 'unread', unread: 'asked too often' };
-    const cappedAt = msgCapped.get(k);
-    if (cappedAt && t - cappedAt < MSG_MISS_TTL_MS) return { convId: null, why: 'capped' };
+    if (stands(cappedAt)) return { convId: null, why: 'capped' };
     const calls = (locateMinute.get(rec.id) || []).filter((x) => t - x < 60e3);
-    if (calls.length >= LOCATE_PER_MIN && locateOut.get(rec.id) > 0) return { convId: null, why: 'unread', unread: 'asked too often' };   // some are out, and may come back not known: they are no looks of the minute then
+    if (calls.length >= LOCATE_PER_MIN && (locateOut.get(rec.id) || { n: 0 }).n > 0) return { convId: null, why: 'unread', unread: 'asked too often' };   // some are out, and may come back not known: they are no looks of the minute then
     if (calls.length >= LOCATE_PER_MIN) { locateMinute.set(rec.id, calls); return { convId: null, why: 'locate-budget' }; }
     calls.push(t); locateMinute.set(rec.id, calls);
     // B-54e3: a log could not be read, or a message is being saved — no miss, so none is remembered, and no look of this minute
+    const out = locateOut.get(rec.id) || { n: 0 }; locateOut.set(rec.id, out);
     const notKnown = (why) => {
+      if (locateOut.get(rec.id) !== out) return { convId: null, why: 'unread', unread: why };   // the account went meanwhile
       const l = locateMinute.get(rec.id) || [], i = l.indexOf(t); if (i >= 0) l.splice(i, 1);
       locateUnread.set(rec.id, [...(locateUnread.get(rec.id) || []).filter((x) => t - x < 60e3), t]);
       return { convId: null, why: 'unread', unread: why };
     };
     const saving = beingSaved(rec.id);   // asked BEFORE the look (onPushEvent's reason)
-    locateOut.set(rec.id, (locateOut.get(rec.id) || 0) + 1);
+    out.n++;
     let c = null, capped = false;
     try { ({ convId: c, capped } = await store.locateMessage(rec.id, messageId)); } catch (err) { return notKnown((err && err.code) || 'error'); }
-    finally { locateOut.set(rec.id, locateOut.get(rec.id) - 1); }
+    finally { out.n--; }
     if (!c && msgConv.has(k)) return { convId: msgConv.get(k), why: null };   // it landed under the look
     if (c) { noteMsgConv(rec.id, c, messageId); msgMiss.delete(k); return { convId: c, why: null }; }
     if (saving || beingSaved(rec.id)) return notKnown(BEING_SAVED);
