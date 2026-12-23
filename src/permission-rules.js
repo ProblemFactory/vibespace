@@ -178,8 +178,9 @@ function claudeRulesFromSettings(settings, { maxRules = 200 } = {}) {
     if (!(key in perm)) continue;
     const v = perm[key];
     if (v == null) continue;
-    if (rules.length >= maxRules) { truncated = true; break; }
-    rules.push({ kind: 'value', key: `permissions.${key}`, value: Array.isArray(v) ? v.join(', ') : String(v) });
+    // never cut (lane bl-design): `maxRules` bounds what a page draws, and these three say what the CLI DOES. Cut behind 200 rules, a folder's «skip every question»
+    // read as «no mode set», and an automation key that allows the built-in mode alone opened a conversation there
+    rules.push({ kind: 'value', key: `permissions.${key}`, value: Array.isArray(v) ? v.join(', ') : String(v), ...(key !== 'additionalDirectories' && typeof v !== 'string' ? { odd: true } : {}) });   // `odd`: no word, so what the CLI makes of it is not known
   }
   return { rules, truncated, hasPermissions: true };
 }
@@ -195,19 +196,21 @@ function claudeRulesRecord(reads, { cwd = null, host = null, scope = 'session', 
   for (const r of asArray(reads)) {
     const meta = CLAUDE_LAYERS.find((l) => l.id === r.layer) || { id: r.layer, label: r.layer, short: r.layer, scope: '' };
     const base = { id: meta.id, label: meta.label, short: meta.short, scope: meta.scope, file: r.file || null, present: !!r.present, note: null, rules: [] };
-    if (r.error) { base.note = r.error; layers.push(base); continue; }
+    // drop-in files (managed-settings.d/) are their OWN sources, each with its path, and they stand whether their base file is there or not; one that was not read says so
+    const dropIn = (d, more) => ({ id: meta.id + ':drop-in', label: meta.label + ' (drop-in)', short: meta.short, scope: meta.scope, file: d.file || null, present: true, note: null, rules: [], ...more });
+    for (const d of asArray(r.dropIns)) {
+      const g = claudeRulesFromSettings(d.settings, { maxRules });
+      truncated = truncated || g.truncated;
+      layers.push(dropIn(d, { note: g.hasPermissions ? (g.rules.length ? null : 'permissions block is empty') : 'no permissions block', rules: g.rules }));
+    }
+    for (const d of asArray(r.dropInsUnread)) layers.push(dropIn(d, { unread: true, note: d.error || null }));
+    if (r.error) { base.note = r.error; if (r.unread) base.unread = true; layers.push(base); continue; }   // `unread`: the CLI may well read what this reader did not (claudeDefaultMode)
     if (!r.present) { base.note = i18nKey('not present'); layers.push(base); continue; }
     const got = claudeRulesFromSettings(r.settings, { maxRules });
     truncated = truncated || got.truncated;
     base.rules = got.rules;
     if (!got.hasPermissions) base.note = i18nKey('no permissions block');
     else if (!got.rules.length) base.note = i18nKey('permissions block is empty');
-    // drop-in files (managed-settings.d/) are their OWN sources: each keeps its path
-    for (const d of asArray(r.dropIns)) {
-      const g = claudeRulesFromSettings(d.settings, { maxRules });
-      truncated = truncated || g.truncated;
-      layers.push({ id: meta.id + ':drop-in', label: meta.label + ' (drop-in)', short: meta.short, scope: meta.scope, file: d.file || null, present: true, note: g.hasPermissions ? (g.rules.length ? null : 'permissions block is empty') : 'no permissions block', rules: g.rules });
-    }
     layers.push(base);
   }
   // report in resolution order, most authoritative LAST (matches the CLI)
@@ -575,6 +578,8 @@ function ruleTreeSummary(record, { t } = {}) {
  * → { ok: true, backend: 'claude', cwd, mode, layer: {id, short, label, file} | null, disabledBy: {…} | null }
  *   `mode: 'default'` with `layer: null` = no layer sets one (the built-in default); `disabledBy` names the layer that
  *   switched a resolved bypassPermissions off (`layer` still names the one that asked for it).
+ * → { ok: false, reason: 'settings-unread', …, layer, note } where the file that has the last word was not read by us though the CLI may read it (over our
+ *   size, past the drop-ins' count, an error that is not the CLI's too): what it sets is not known, and it is never «sets nothing».
  * → { ok: false, reason, backend, cwd, mode: 'default', layer: null, disabledBy: null } for a record that is not ok
  *   (unavailable — its reason travels) or not claude's: NOTHING resolved — a caller must not read `mode` as a fact.
  */
@@ -589,15 +594,18 @@ function claudeDefaultMode(record) {
   const layers = asArray(rec.layers).filter(isObj);
   if (!layers.length || !layers.every((l) => claudeLayer(l.id))) return { ok: false, reason: 'unsupported-harness', ...base };
   const where = (l) => ({ id: l.id, short: l.short || l.id, label: l.label || l.id, file: l.file || null });
-  let mode = CLAUDE_DEFAULT_MODE, layer = null, disabledBy = null;
+  let mode = CLAUDE_DEFAULT_MODE, layer = null, disabledBy = null, unread = null;
   for (const l of layers) {
+    if (l.unread) unread = { layer: where(l), note: l.note || null };
     if (!l.present) continue;
     for (const r of asArray(l.rules)) {
       if (!isObj(r) || r.kind !== 'value') continue;
-      if (r.key === 'permissions.defaultMode' && typeof r.value === 'string' && r.value.trim()) { mode = r.value.trim(); layer = where(l); }
+      if (r.odd) { unread = { layer: where(l), note: `${r.key} holds no word` }; continue; }
+      if (r.key === 'permissions.defaultMode' && typeof r.value === 'string' && r.value.trim()) { mode = r.value.trim(); layer = where(l); unread = null; }
       if (r.key === 'permissions.disableBypassPermissionsMode' && String(r.value).trim() === 'disable' && !disabledBy) disabledBy = where(l);
     }
   }
+  if (unread) return { ok: false, reason: 'settings-unread', ...base, ...unread };
   if (disabledBy && mode === 'bypassPermissions') return { ok: true, ...base, mode: CLAUDE_DEFAULT_MODE, layer, disabledBy };
   return { ok: true, ...base, mode, layer, disabledBy };
 }

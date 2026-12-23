@@ -62,6 +62,7 @@ console.log('① PURE src/conversation-spec.js — the closed open spec, the cal
     [{ cwd: '/x', name: 'n'.repeat(61) }, 'bad_name:name'], [{ cwd: '/x', name: 'n'.repeat(60) }, 'ok'], [{ cwd: '/x', name: 'a‮b' }, 'bad_name:name'], [{ cwd: '/x', name: '   ' }, 'bad_name:name'],
     [{ cwd: '/x', model: 'claude-opus-5-5' }, 'ok'], [{ cwd: '/x', model: 'opus; rm -rf' }, 'bad_model:model'], [{ cwd: '/x', effort: 'ultracode' }, 'ok'], [{ cwd: '/x', effort: 'X H' }, 'bad_effort:effort'],
     [{ cwd: '/x', backend: 'shell', mode: 'terminal', effort: 'high' }, 'bad_effort:effort'], [{ cwd: '/x', permissionMode: 'yolo' }, 'bad_permission_mode:permissionMode'],
+    [{ cwd: '/x', permissionMode: 'default' }, 'ok'], [{ cwd: '/x', backend: 'shell', mode: 'terminal', permissionMode: 'default' }, 'bad_permission_mode:permissionMode'],
     [{ cwd: '/x', backend: 'shell', mode: 'terminal', permissionMode: 'plan' }, 'bad_permission_mode:permissionMode'], [{ cwd: '/x', taskId: 'g-1234' }, 'bad_task:taskId'],
     [{ cwd: '/x', accountId: '../etc' }, 'bad_account:accountId'], [null, 'bad_spec:null'],
   ];

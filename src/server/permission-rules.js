@@ -56,6 +56,10 @@ const harnesses = require('../harnesses');
  *  config; anything past this is not one, and reading it whole into the server
  *  is the class of bug the byte-cap law exists for. */
 const SETTINGS_MAX_BYTES = 1 << 20;
+/** How many files of managed-settings.d/ are read, in their order. */
+const DROP_INS_MAX = 50;
+/** The refusals the CLI meets too (the same user, the same path): it leaves that file out of its settings as we do. Any other error is this read's alone. */
+const CLI_TOO = Object.freeze(['ENOTDIR', 'EACCES', 'EPERM', 'ELOOP']);
 /** How long one bounded `codex app-server` config read may take. */
 const CODEX_READ_TIMEOUT_MS = 20000;
 /** An oracle's output is shown in a modal; cap what we read out of it. */
@@ -92,14 +96,14 @@ function create({ activeSessions, adapterRegistry, accounts, agentEnv, buffersDi
   async function readOneSettings(file) {
     try {
       const st = await fsp.stat(file);
-      if (!st.isFile()) return { present: false };
-      if (st.size > SETTINGS_MAX_BYTES) return { present: true, error: `file is ${st.size} bytes — too large to be a settings file (cap ${SETTINGS_MAX_BYTES})` };
+      if (!st.isFile()) return st.isDirectory() ? { present: false } : { present: false, unread: true, error: 'not a plain file' };
+      if (st.size > SETTINGS_MAX_BYTES) return { present: true, unread: true, error: `file is ${st.size} bytes — too large to be a settings file (cap ${SETTINGS_MAX_BYTES})` };
       const raw = await fsp.readFile(file, 'utf-8');
-      try { return { present: true, settings: JSON.parse(raw) }; }
+      try { return { present: true, settings: JSON.parse(raw.replace(/^\uFEFF/, '')) }; }
       catch (e) { return { present: true, error: `not valid JSON (${e.message}) — the CLI ignores a settings file it cannot parse` }; }
     } catch (e) {
       if (e && e.code === 'ENOENT') return { present: false };
-      return { present: false, error: `${e.code || 'read failed'}: ${e.message}` };
+      return { present: false, ...(CLI_TOO.includes(e.code) ? {} : { unread: true }), error: `${e.code || 'read failed'}: ${e.message}` };
     }
   }
 
@@ -120,15 +124,19 @@ function create({ activeSessions, adapterRegistry, accounts, agentEnv, buffersDi
       const entry = { layer: l.id, file: l.file, dir: l.dir, dropInDir: l.dropInDir, ...got };
       // managed-settings.d/ — each drop-in file is its own source with its own path
       if (l.dropInDir) {
-        const dropIns = [];
+        const dropIns = [], unread = [];
         let names = [];
-        try { names = (await fsp.readdir(l.dropInDir)).filter((n) => n.endsWith('.json')).sort(); } catch { names = []; }
-        for (const n of names.slice(0, 50)) {
+        try { names = (await fsp.readdir(l.dropInDir)).filter((n) => n.endsWith('.json')).sort(); }
+        catch (e) { names = []; if (!CLI_TOO.includes(e.code) && e.code !== 'ENOENT') unread.push({ file: l.dropInDir, error: `${e.code || 'read failed'}: ${e.message}` }); }
+        for (const n of names.slice(DROP_INS_MAX)) unread.push({ file: path.join(l.dropInDir, n), error: `not read — past the first ${DROP_INS_MAX} files of its folder` });
+        for (const n of names.slice(0, DROP_INS_MAX)) {
           const f = path.join(l.dropInDir, n);
           const g = await readOneSettings(f);
           if (g.present && !g.error) dropIns.push({ file: f, settings: g.settings });
+          else if (g.unread) unread.push({ file: f, error: g.error });
         }
         if (dropIns.length) entry.dropIns = dropIns;
+        if (unread.length) entry.dropInsUnread = unread;
       }
       reads.push(entry);
     }

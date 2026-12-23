@@ -762,13 +762,18 @@ function openLimitsVerdict(limits, spec = {}, { realpath = null } = {}) {
  * layer follows the cwd, hence AFTER openLimitsVerdict) and judges the RESOLVED mode against the key's list. `resolved` =
  * {ok, mode, layer: {short, file} | null, disabledBy, cwd} (PURE src/permission-rules.js claudeDefaultMode); null or
  * `ok: false` = nothing resolved (no resolver wired, another harness): the harness's own `default` stands, as
- * openLimitsVerdict already judged it. → { ok: true, mode, resolved } | { ok: false, code: 'permission_not_allowed', field:
+ * openLimitsVerdict already judged it. ONE «not ok» REFUSES (lane bl-design): `settings-unread`, a file the CLI may read and the hub did not, so what
+ * would run is not known. → { ok: true, mode, resolved } | { ok: false, code: 'permission_not_allowed', field:
  * 'permissionModes', why, resolved } — the why names the resolved mode and the layer that set it:
  * «the CLI's own setting (project, /x/.claude/settings.json) is bypassPermissions; this key allows default, acceptEdits».
  */
 function permissionResolvedVerdict(limits, resolved) {
   const L = limitsOf(limits) || limitsOf(DEFAULT_LIMITS);
   const r = resolved && typeof resolved === 'object' && resolved.ok === true ? resolved : null;
+  if (!r && resolved && resolved.reason === 'settings-unread') {
+    const at = resolved.layer && typeof resolved.layer === 'object' ? resolved.layer : {};
+    return { ok: false, code: LIMIT_CODES.permissionModes, field: 'permissionModes', why: `the CLI's own setting is not known: ${clean(at.file, 300) || 'a settings file'} was not read (${clean(resolved.note, 160) || 'no reason given'}); this key allows ${L.permissionModes.join(', ')}`, resolved: { ...resolved, mode: null } };
+  }
   if (!r) return { ok: true, mode: HARNESS_DEFAULT, resolved: null };
   const mode = str(r.mode).trim() || HARNESS_DEFAULT;
   if (L.permissionModes.includes(mode)) return { ok: true, mode, resolved: r };

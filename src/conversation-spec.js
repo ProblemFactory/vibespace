@@ -139,7 +139,7 @@ function openSpecVerdict(spec, tables) {
   }
   if (has(s, 'permissionMode') && s.permissionMode !== undefined) {
     const known = list(row.permissionModes);
-    if (!isStr(s.permissionMode) || !known.includes(s.permissionMode)) return no('bad_permission_mode', 'permissionMode', known.length ? `the permission mode is one of ${known.join(', ')}` : `${backend} takes no permission mode`);
+    if (!isStr(s.permissionMode) || !(known.includes(s.permissionMode) || (known.length && s.permissionMode === 'default'))) return no('bad_permission_mode', 'permissionMode', known.length ? `the permission mode is one of ${known.join(', ')}` : `${backend} takes no permission mode`);
     out.permissionMode = s.permissionMode;
   }
   if (has(s, 'taskId') && s.taskId !== undefined) { const t = taskIdVerdict(s.taskId); if (!t.ok) return t; out.taskId = t.taskId; }

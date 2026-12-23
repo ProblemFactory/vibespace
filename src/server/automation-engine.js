@@ -860,14 +860,18 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // q-049 M2 (lane automation-open-permission-resolve): no permission mode named ⇒ the CLI's own setting runs — resolved for
     // the REAL folder just judged (the folder judge runs FIRST: a folder outside the roots reads no config at all) and judged
     // against the key's list; a mode the open named was judged above by openLimitsVerdict
+    let judged = null;
     if (!eff.permissionMode && typeof openFacts.permissionDefault === 'function') {
       let resolved = null;
       try { resolved = await openFacts.permissionDefault(v.cwd, eff.backend); }
       catch (e) { return { ...named(A.LIMIT_CODES.permissionModes, `the CLI's own permission setting for ${v.cwd} could not be read (${String((e && e.message) || e).slice(0, 120)}) — this key allows only what that setting is`, { field: 'permissionModes', limits: k.limits }), args }; }
       const pv = A.permissionResolvedVerdict(k.limits, resolved);
       if (!pv.ok) return { ...named(pv.code, pv.why, { field: pv.field, limits: k.limits, resolved: { mode: pv.resolved.mode, layer: pv.resolved.layer || null } }), args };
+      if (pv.resolved) judged = pv.mode;
     }
-    return { ok: true, args: { ...args, cwd: v.cwd } };
+    // WHAT WAS JUDGED IS WHAT RUNS (lane bl-design): the start names the judged mode (`--permission-mode`, which goes before every settings file). Left to the files, a
+    // conversation ran under whatever they held a moment later, and wherever the CLI reads them otherwise than this hub does
+    return { ok: true, args: { ...args, cwd: v.cwd, ...(judged ? { permission: judged } : {}) } };
   }
 
   // ── THE USE ──

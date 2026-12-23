@@ -29,7 +29,7 @@
 //      disabled by managed ⇒ default; no config ⇒ default; nothing resolved ⇒ the harness's own) · ⑫c THE ENGINE with an
 //      injected resolver: the layer named, the REAL folder asked about, a named --permission never resolved, THE ORDER (a cwd
 //      outside the roots reads no config), a throwing read refused, no card · ⑫c MUTANT: the config read before the folder
-//      judge ⇒ RED · ⑫d B-dbba: `--name` rides the frame's `sessionName` (what ws-create reads) ⇒ the record named at its
+//      judge ⇒ RED · ⑫f the REAL reader: a mode behind 200 rules, a file over our size, each with its red · ⑫d B-dbba: `--name` rides the frame's `sessionName` (what ws-create reads) ⇒ the record named at its
 //      create, the answer / status / audit / the card's words carry it · MUTANT: the name sent as `name` ⇒ unnamed ⇒ RED
 //   ⑮ THE FEEDBACK VERBS (lane feedback-handled-verb): feedback.handled / feedback.list in the table, the args verdict, a
 //      key that lacks the verb ⇒ refused, the grant round trip (one card per verb) over a REAL feedback store, THE SAME
@@ -658,7 +658,7 @@ const judgeRig = (OPSMOD = OPS) => {
     ws.send(JSON.stringify({ type: 'created', sessionId: id, reqId: frame.reqId, name, cwd: frame.cwd, mode: frame.mode }));
   };
   const ops = OPSMOD.forDeps({ handleCreate, activeSessions: sessions, getSessionKey: (s) => `claude:${s.backendSessionId}`, spendGuard,
-    specTables: () => ({ backends: ['claude'], chatBackends: ['claude'], byBackend: { claude: { models: ['opus'], modelFree: true, efforts: [], effortFree: false, permissionModes: ['bypassPermissions', 'plan'] } } }) });
+    specTables: () => ({ backends: ['claude'], chatBackends: ['claude'], byBackend: { claude: { models: ['opus'], modelFree: true, efforts: [], effortFree: false, permissionModes: ['auto', 'bypassPermissions', 'plan', 'acceptEdits'] } } }) });
   return { calls, frames, sessions, verbs: OPSMOD.automationVerbs({ activeSessions: sessions, ops, waitMs: 0 }) };
 };
 const judgeEngine = (mod, w, rig, openFacts = {}) => mod.create({ dataDir: w.dir, vault: w.vault, userTodos: w.userTodos, now: w.now, verbs: rig.verbs, openFacts });
@@ -809,6 +809,36 @@ const grantsOf = (w) => JSON.parse(fs.readFileSync(path.join(w.dir, A.STORE_FILE
   const e0 = judgeEngine(ENG, w, rig);
   const r10 = await e0.use({ caller: caller(), verb: 'conversations.open', args: { cwd: IN }, want: k.key.id });
   ok(verdictOf(r10.ok), 'no resolver wired ⇒ `default` = the harness\'s own (the old behaviour; the hub wires one)', r10.ok || r10);
+}
+console.log('⑫f A MODE BEHIND A LONG RULE LIST (lane bl-design) — the REAL reader over real files: what a page draws has a bound, what the CLI does has none');
+{
+  const PF = 'src/permission-rules.js', SF = 'src/server/permission-rules.js', srcOf = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8'), SR = R(SF);
+  const rig = judgeRig(), w = await mkWorld('judge-long'), HOME0 = path.join(TMP, 'long-home'); fs.mkdirSync(HOME0, { recursive: true });
+  const dirWith = (name, settings) => { const d = path.join(LROOT, name); fs.mkdirSync(path.join(d, '.claude'), { recursive: true }); for (const [f, text] of Object.entries(settings)) fs.writeFileSync(path.join(d, '.claude', f), text); return d; };
+  const many = Array.from({ length: 200 }, (_, i) => `Bash(tool-${i} *)`), J = (permissions, more = {}) => JSON.stringify({ permissions, ...more });
+  const LONG = dirWith('long', { 'settings.json': J({ allow: many, defaultMode: 'bypassPermissions' }) }), SHORT = dirWith('short', { 'settings.json': J({ allow: many }) });
+  const BIG = dirWith('big', { 'settings.json': J({ defaultMode: 'bypassPermissions' }, { note: 'x'.repeat(SR.SETTINGS_MAX_BYTES) }) });
+  const KNOWN = dirWith('known', { 'settings.json': J({ defaultMode: 'bypassPermissions' }, { note: 'x'.repeat(SR.SETTINGS_MAX_BYTES) }), 'settings.local.json': J({ defaultMode: 'default' }) });
+  const ODD = dirWith('odd', { 'settings.json': J({ defaultMode: 'bypassPermissions' }, { note: 'x'.repeat(SR.SETTINGS_MAX_BYTES) }), 'settings.local.json': J({ defaultMode: ['default'] }) }), BOM = dirWith('bom', { 'settings.json': '\uFEFF' + J({ defaultMode: 'bypassPermissions' }) });
+  /** the opening of a key that allows the built-in mode alone, in each folder, by one reader → its answers */
+  const opens = async (mod, dirs, KEYS = ENG) => { const e = judgeEngine(KEYS, w, rig, { permissionDefault: (cwd, backend) => mod.resolveDefaultMode({ backend, cwd, home: HOME0 }) }), name = `long-${Math.random().toString(36).slice(2, 8)}`; const k = e.mint({ name, scopes: ['conversations.open'], limits: LIM_OPEN }); e.grant(k.key.id, ['session:conv-1']);
+    const out = []; for (const cwd of dirs) out.push(await e.use({ caller: caller(), verb: 'conversations.open', args: { cwd }, want: k.key.id })); return out; };
+  const [long, short, big, known, odd, bom] = await opens(SR, [LONG, SHORT, BIG, KNOWN, ODD, BOM]), started = rig.calls.filter((c) => c[0] === 'spawn').map((c) => `${path.basename(c[1])} ${c[2]}`);
+  ok(long.code === 'permission_not_allowed' && long.why === `the CLI's own setting (project, ${RP(LONG)}/.claude/settings.json) is bypassPermissions; this key allows default` && verdictOf(short.ok), 'a folder whose file holds 200 rules AND sets bypassPermissions is refused to a [default] key, the file named; 200 rules and no mode: it opens', { long: long.why || long, short: short.ok || short });
+  ok(big.code === 'permission_not_allowed' && big.why.startsWith(`the CLI's own setting is not known: ${RP(BIG)}/.claude/settings.json was not read (file is `) && big.resolved.mode === null && verdictOf(known.ok), 'a settings file over our size is «not known», never «sets nothing»: refused, the file named; where a file with more say sets the mode, that one counts', { big: big.why || big, known: known.ok || known });
+  ok(odd.code === 'permission_not_allowed' && odd.why.includes('settings.local.json was not read (permissions.defaultMode holds no word)') && bom.code === 'permission_not_allowed' && bom.why.includes('is bypassPermissions'), 'a mode that is no word settles nothing (the file is «not known», whatever stands below it), and a byte-order mark at the head of a file hides nothing', { odd: odd.why || odd, bom: bom.why || bom });
+  // what was judged is what runs: the start names it
+  const loose = editAnchor(srcOf('src/server/automation-engine.js'), '...(judged ? { permission: judged } : {})', '', 'src/server/automation-engine.js'), before = rig.calls.length;
+  const [free] = await opens(SR, [SHORT], M.load('src/server/automation-engine.js', loose, 'mode-not-named')), startedRed = rig.calls.slice(before).filter((c) => c[0] === 'spawn').map((c) => c[2]);
+  ok(started.join() === 'short default,known default' && verdictOf(free.ok) && startedRed.join() === '' && startedRed.length === 1, 'the conversation starts in the mode that was judged, by name: a file changed a moment later, or read otherwise by the CLI, changes nothing (RED: the start names none, and the files decide)', { started, startedRed });
+  const cut = M.write(PF, editAnchor(srcOf(PF), "    rules.push({ kind: 'value', key: `permissions.${key}`,", "    if (rules.length >= maxRules) { truncated = true; break; }\n    rules.push({ kind: 'value', key: `permissions.${key}`,", PF), 'mode-cut');
+  const deaf = M.write(PF, editAnchor(srcOf(PF), '    if (l.unread) unread =', '    if (false) unread =', PF), 'unread-as-nothing');
+  const over = (file, tag) => M.load(SF, editAnchor(srcOf(SF), "require('../permission-rules')", `require(${JSON.stringify(file)})`, SF), tag);
+  const [cutLong] = await opens(over(cut, 'reader-cut'), [LONG]), [deafBig] = await opens(over(deaf, 'reader-deaf'), [BIG]);
+  ok(verdictOf(cutLong.ok) && verdictOf(deafBig.ok), 'RED (the mode cut with the list, as in the release): the same key OPENS in the folder that skips every question; RED (a file not read counts as one that sets nothing): the same', { cutLong: cutLong.ok || cutLong, deafBig: deafBig.ok || deafBig });
+  // the drop-ins of a managed folder: the fifty-first is «not read», with its name
+  const PRM = R(PF), rec = PRM.claudeRulesRecord([{ layer: 'policySettings', file: '/m/managed-settings.json', present: false, dropIns: [{ file: '/m/managed-settings.d/01.json', settings: { permissions: { defaultMode: 'plan' } } }], dropInsUnread: [{ file: '/m/managed-settings.d/51.json', error: 'not read — past the first 50 files of its folder' }] }]), said = PRM.claudeDefaultMode(rec);
+  ok(said.ok === false && said.reason === 'settings-unread' && said.layer.file === '/m/managed-settings.d/51.json' && /names\.slice\(DROP_INS_MAX\)\) unread\.push\(/.test(srcOf(SF)), 'a managed drop-in past the count is a layer that says it was not read, and the drop-ins stand though there is no base file', said);
 }
 console.log('⑫b r3001 THE STORE IS NEVER WRITTEN OVER FROM A FAILED READ (lane bl-machines-b\'s census of the stores, item 3)');
 // Two uses of one key: the first (an open its key may make) waits — at its limits' permission read (before the key's stamp), or
@@ -1637,7 +1667,7 @@ console.log('⑭ THE WINDOW + THE CLI (text pins) — the 「未设边界」 chi
     && gateOf(jaSrc.includes('"All paths": "すべてのパス"')) && gateOf(jaSrc.includes('"Add this folder and its subfolders": "このフォルダーとそのサブフォルダーを追加"')) && gateOf(jaSrc.includes('"and its subfolders": "とそのサブフォルダー"')) && verdictOf(zhSrc.includes('"The key\'s folders: all paths — any folder on this VibeSpace.": "这把 key 的文件夹：所有路径——这台 VibeSpace 上的任何文件夹。"')),
     'zh 「所有路径」 / 「只有这些文件夹（含子文件夹）」 / 「加入这个文件夹及其子文件夹」 / 「及子文件夹」 (its title: 这台 VibeSpace 上的任何文件夹，包括你的主目录), the card\'s 「所有路径」 line · ja the same');
   // lane automation-open-permission-resolve (q-049 M2): the picker's `default` row says what the CLI's own setting IS now
-  ok(gateOf(/const pickWord = \(r, now, ch\) => \(r\.value !== 'default' \? t\(r\.label\) : now && now\.mode \? t\("The CLI's own setting \(now \{mode\}\)", \{ mode: modeWord\(now\.mode, ch\) \}\) : t\("The CLI's own setting"\)\);/.test(va)) && gateOf(/limitsEditor\(key\.limits, data, key\.permissionNow \|\| \(\(data && data\.limitChoices\) \|\| \{\}\)\.permissionNow \|\| null\)/.test(va)) && verdictOf(/limitsEditor\(null, data, \(\(data && data\.limitChoices\) \|\| \{\}\)\.permissionNow \|\| null\)/.test(va)),
+  ok(gateOf(/const pickWord = \(r, now, ch\) => \(r\.value !== 'default' \? t\(r\.label\) : now && now\.mode \? t\("The CLI's own setting \(now \{mode\}\)", \{ mode: modeWord\(now\.mode, ch\) \}\) : t\("The CLI's own setting"\)\);/.test(va)) && gateOf(/limitsEditor\(key\.limits, data, key\.permissionNow === undefined \? \(\(data && data\.limitChoices\) \|\| \{\}\)\.permissionNow \|\| null : key\.permissionNow\)/.test(va)) && verdictOf(/limitsEditor\(null, data, \(\(data && data\.limitChoices\) \|\| \{\}\)\.permissionNow \|\| null\)/.test(va)),
     'THE PICKER (q-049 M2): its `default` row says 「CLI 自己的设置（现在是 X）」 — 边界… from the key\'s own resolution, 铸造… from the hub\'s folder; the plain words when the hub cannot say');
   ok(gateOf(zhSrc.includes('"The CLI\'s own setting (now {mode})": "CLI 自己的设置（现在是 {mode}）"')) && gateOf(jaSrc.includes('"The CLI\'s own setting (now {mode})": "CLI 自身の設定（現在は {mode}）"')) && gateOf(zhSrc.includes('"its built-in default": "内置默认"')) && gateOf(jaSrc.includes('"its built-in default": "組み込みの既定"')) && gateOf(zhSrc.includes('"This call would open \\"{name}\\" in {cwd}.": "这次调用会在 {cwd} 开一个叫「{name}」的对话。"')) && gateOf(jaSrc.includes('"This call would open \\"{name}\\" in {cwd}.": "この呼び出しは {cwd} に「{name}」という対話を開きます。"')) && gateOf(zhSrc.includes('"This call would open a conversation in {cwd}."')) && verdictOf(jaSrc.includes('"This call would open a conversation in {cwd}."')),
     'zh / ja: 「CLI 自己的设置（现在是 X）」, 「内置默认」, the card\'s open line (named and unnamed)');

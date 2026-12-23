@@ -256,7 +256,7 @@ export function showEditDialog(key, data, { refresh } = {}) {
     el('div', 'vw-ak-hint vw-ak-grant-hint', t('A verb you add works at once wherever this key is granted — a grant is for the key and a conversation, not for each verb; a verb you take away is refused from its next call.')));
   const limWrap = el('div', 'vw-ak-limwrap');
   if (!key.limits.cwdRoots.length) limWrap.append(el('div', 'vw-ak-hint vw-ak-first', t('This key has no folders yet — what you save here becomes its bounds. Until you set at least one folder, every conversation it would open is refused.')));
-  const ed = limitsEditor(key.limits, data, key.permissionNow || ((data && data.limitChoices) || {}).permissionNow || null);   // q-049 M2: resolved for the key's first folder
+  const ed = limitsEditor(key.limits, data, key.permissionNow === undefined ? ((data && data.limitChoices) || {}).permissionNow || null : key.permissionNow);   // q-049 M2: resolved for the key's first folder (null: not known there, and never the hub's own folder's in its place)
   limWrap.append(el('div', 'vw-ak-sec', t('What the conversations it opens may use')), ed.node);
   body.append(limWrap);
   limitsFollowOpen(vp.boxes, limWrap);
