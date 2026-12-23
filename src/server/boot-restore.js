@@ -157,6 +157,7 @@ const storeWriter = () => require('../store-writer.js').storeWriter();
 function keptMetaOfSession(s, id) {
   return { webuiSessionId: id, backend: s.backend || 'claude', backendSessionId: s.backendSessionId || s.claudeSessionId || null,
     claudeSessionId: s.claudeSessionId || null, name: s.name || '', cwd: s.cwd || '', mode: s.mode || 'terminal', accountId: s._accountId || null,
+    permissionMode: s._permissionMode || null,   // the mode it ran in (a key's resume is judged by it: round 561)
     createdAt: s.createdAt || null, host: s.host || null, ...(s._nameExplicit === true ? { nameExplicit: true } : {}),   // THE NAME LADDER: the record says whether its name was GIVEN
     ...forkFactsOf(s) };
 }

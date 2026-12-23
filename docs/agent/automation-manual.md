@@ -35,7 +35,9 @@ vibespace-api audit [--key <name|id>] [--since <ISO time>] [--limit N]   this co
 - **Limits.** A key that opens conversations carries the user's **limits**: the folders they may open in, the accounts, the
   permission modes, the models and the modes (chat / terminal). `keys` prints them under each such key. An open outside them
   is refused by name before anything is charged or spawned, and the refusal prints the key's limits — ask inside them, or
-  ask the user to change them (the Vault window's Limits…). A key minted before limits existed prints `none set`.
+  ask the user to change them (the Vault window's Limits…). A key minted before limits existed prints `none set`. The
+  permission modes also judge the conversations a key resumes. They are the modes a conversation runs in, and no more: the
+  folder's own allow rules and hooks still apply in every mode, and where they allow everything it asks nothing.
 
 ## Calling a verb
 
@@ -116,7 +118,7 @@ vibespace-api conversations propose <target>[,<target>…] --why "…"   propose
   needed; the user's card says what you would open) and — it waits up to 20 s for it — the conversation's own id (`claudeSessionId`,
   `sessionKey`). Still `pending: true`? Poll `conversations status <sess-…>` before you bind or invite it.
 - Only these choices cross: backend, mode, cwd, name (≤ 60 characters), model, effort, permission mode (the backend's own
-  values — a refused one is named: `bad_model`, `bad_effort`, `bad_permission_mode`, …), Task Group, account or pool.
+  values, and for claude and codex `default`, their built-in one — a refused one is named: `bad_model`, `bad_effort`, `bad_permission_mode`, …), Task Group, account or pool.
   Codex's levels are the ones its own CLI lists for the model (the same list the person's menu shows): a level that model does
   not take is `effort_not_for_model`; `effort_unread` = the hub has not read Codex's list yet — open without `--effort`, or ask again.
   A resume, a fork, a remote machine or extra CLI arguments are not an automation's to ask for.
@@ -129,7 +131,7 @@ vibespace-api conversations propose <target>[,<target>…] --why "…"   propose
 |---|---|
 | `cwd_outside_roots` | the folder is not inside one of the key's folders (a folder covers its subfolders; `folders all paths` = any folder here). It counts by its REAL path: `..` and a link out of a folder are outside; a folder that does not exist is refused too. Inside, the conversation opens in the real folder |
 | `account_not_allowed` | the account is not one of the key's. With no `--pool`, the account judged is the default one the open would bill (`subscription` = the CLI's own login) |
-| `permission_not_allowed` | the permission mode is not one of the key's. No `--permission` = the CLI's own setting for that folder (its `permissions.defaultMode` across the user / project / managed settings files, `disableBypassPermissionsMode` honoured): the hub resolves it and the RESOLVED mode must be in the key's list — the refusal names it and the layer: «the CLI's own setting (project, <file>) is bypassPermissions; this key allows default». Name a mode the key lists, or ask the user to change the key or that folder's settings. A settings file the hub could not read whole is refused the same way, with its name; the conversation starts in the judged mode, whatever the files say later |
+| `permission_not_allowed` | the permission mode is not one of the key's. No `--permission` = the CLI's own setting for that folder (its `permissions.defaultMode` across the user / project / managed settings files, `disableBypassPermissionsMode` honoured): the hub resolves it and the RESOLVED mode must be in the key's list — the refusal names it and the layer: «the CLI's own setting (project, <file>) is bypassPermissions; this key allows default». Name a mode the key lists, or ask the user to change the key or that folder's settings. A settings file the hub could not read whole is refused the same way, with its name, however many modes the key allows: name a mode the key lists, and that file is not asked. The conversation starts in the judged mode, whatever the files say later. A resume: the mode the conversation ran in, judged the same way |
 | `model_not_allowed` | the model is not one of the key's; no `--model` = the instance's default model, else `default` |
 | `mode_not_allowed` | the mode is not one of the key's (a key opens chat unless the user ticked terminal) |
 
@@ -137,7 +139,8 @@ vibespace-api conversations propose <target>[,<target>…] --why "…"   propose
   then `  this key's limits: folders /var/tmp/lanes (with subfolders) · accounts pool-… · permission modes default, bypassPermissions · models any · modes chat` (exit 1).
 
 **Resuming an ended conversation.** `conversations resume <target>` starts an ended conversation again, the way a person's
-Resume press does: the same conversation, with its own saved settings. Nothing is sent into it and nothing is billed: it waits
+Resume press does: the same conversation, with its own saved settings, in the permission mode it ran in and without
+the instance's extra arguments. Nothing is sent into it and nothing is billed: it waits
 for its next message. The background tasks it had started ended with its process, and the resume does not restart them (the
 answer's `note` says so).
 
@@ -162,6 +165,10 @@ answer's `note` says so).
   - `queue_kept`, `queue_unknown`: messages still wait in its thread's queue (codex) — or its record does not say the queue was
     read — and a resume could run them.
   - `timer_marked`: reserved for a CLI timer mark; nothing writes that mark yet.
+  - `permission_not_allowed`: the permission mode it ran in is not one of the key's (the user adds it: the Vault window's
+    Edit…); or its record does not say which it was and its folder's own setting is outside the key's list or cannot be read,
+    or its harness has none that can be named; or a sandbox or an approval was picked for it by hand, which goes over every
+    mode. The user can then resume it from its window.
   - `resume_failed`: the start itself failed; the answer gives the reason (a signed-out account, no transcript here, …).
   - After each of these refusals a person can still resume it from its window.
 

@@ -9,7 +9,7 @@
  * not an automation's to ask for (none is in FIELDS).
  *   openSpecVerdict(spec, tables) → {ok: true, spec} | {ok: false, code, field, why}
  *       tables = {backends: [ids], chatBackends: [ids], byBackend: {<id>: {models, modelFree, efforts, effortFree,
- *       permissionModes}}} — the harness registry + its spawn rows (src/harness-settings.js), handed in by the ORCH caller
+ *       permissionModes, permissionBuiltIn}}} — the harness registry + its spawn rows (src/harness-settings.js), handed in by the ORCH caller
  *   nameVerdict(name) · taskIdVerdict(id) · groupVerdict(ref) · targetVerdict(target) · membersVerdict(list)
  *   byVerdict(by) → {ok: true, by} | refusal — WHO asks: {kind: 'human', actBy} (a browser sign-in, ws._actBy) ·
  *       {kind: 'agent', cid} (a conversation's own route) · {kind: 'automation', key, keyName?, subject, cid?, sessionKey?}
@@ -138,8 +138,9 @@ function openSpecVerdict(spec, tables) {
     if (pair) return no('effort_not_for_model', 'effort', pair.message.replace(/^Effort not changed: /, ''));   // agent-facing: the fact, no «not changed» (nothing was yet)
   }
   if (has(s, 'permissionMode') && s.permissionMode !== undefined) {
-    const known = list(row.permissionModes);
-    if (!isStr(s.permissionMode) || !(known.includes(s.permissionMode) || (known.length && s.permissionMode === 'default'))) return no('bad_permission_mode', 'permissionMode', known.length ? `the permission mode is one of ${known.join(', ')}` : `${backend} takes no permission mode`);
+    // the word for the harness's own mode (`default`) is taken only where its row names one: another harness would be handed a mode it does not have
+    const known = [...list(row.permissionModes), ...(isStr(row.permissionBuiltIn) && row.permissionBuiltIn ? [row.permissionBuiltIn] : [])];
+    if (!isStr(s.permissionMode) || !known.includes(s.permissionMode)) return no('bad_permission_mode', 'permissionMode', known.length ? `the permission mode is one of ${known.join(', ')}` : `${backend} takes no permission mode`);
     out.permissionMode = s.permissionMode;
   }
   if (has(s, 'taskId') && s.taskId !== undefined) { const t = taskIdVerdict(s.taskId); if (!t.ok) return t; out.taskId = t.taskId; }

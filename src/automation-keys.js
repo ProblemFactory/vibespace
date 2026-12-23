@@ -685,7 +685,7 @@ function limitsPlan(raw, scopes = []) {
     if (!lim.permissionModes.length) return bad(`a key that opens conversations names at least one permission mode (${HARNESS_DEFAULT} = the harness's own)`);
     if (lim.models !== 'any' && !lim.models.length) return bad('a key that opens conversations names its models (or any)');
     if (!lim.modes.length) return bad('a key that opens conversations names chat, terminal or both');
-  }
+  } else if ((Array.isArray(scopes) ? scopes : []).includes('conversations.resume') && !lim.permissionModes.length) return bad('a key that resumes conversations names at least one permission mode');
   return { ok: true, limits: lim };
 }
 /**

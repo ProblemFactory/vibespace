@@ -165,7 +165,7 @@ function specTables() {
     const vals = (r) => (r && Array.isArray(r.options) ? r.options.map((o) => o && o.value).filter((x) => typeof x === 'string' && x) : []);
     const m = via('model'), e = via('effort'), p = via('permissionMode');
     const ui = (() => { try { const u = require('../harnesses').get(id)?.ui; return u ? { effortLevels: u.effortLevels === undefined ? undefined : u.effortLevels, modelEffort: u.modelEffort || null } : null; } catch { return null; } })();   // the model / effort verdict's facts (lane lg-providers, r5749)
-    byBackend[id] = { models: vals(m), modelFree: !m || !!m.combobox, efforts: vals(e), effortFree: !!(e && e.combobox), permissionModes: vals(p), ui };
+    byBackend[id] = { models: vals(m), modelFree: !m || !!m.combobox, efforts: vals(e), effortFree: !!(e && e.combobox), permissionModes: vals(p), permissionBuiltIn: (p && p.apply.builtIn) || null, ui };
     // 主开发 r14916: A HARNESS WHOSE LEVELS ITS CLI STATES PER MODEL (ui.effortLevels 'model-catalog': codex) — the open spec READS them
     // from the one source the menus read (catalogLevels, below), never the spawn row's static list: a level the CLI added opens
     if (ui && ui.effortLevels === 'model-catalog') byBackend[id].effortsOf = (model) => catalogLevels(id, ui, model);
@@ -629,8 +629,9 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
   archive = null, nameLanded = null, asksOf = () => [], resolveAsks = () => ({ changed: [], unknown: [] }), turnOf = () => 'idle', deadOf = () => null, listFacts = null,
   // the manager design's piece 4 (conversations.resume): the hub's one line of resumes nobody pressed (src/server/resume-line.js), an
   // ended conversation's kept facts ({goal, timerMark, mode, cwd, hostId}), the archived list, its harness's row (src/resume-line.js
-  // harnessRowOf: {resumeContinues, headless}), and the desktop of the row that shows it (or null — the hub never picks one)
-  resumeLine = null, resumeFactsOf = () => null, isArchived = () => false, resumeRowOf = () => ({ resumeContinues: 'unread', headless: false }), rowDesktopOf = () => null, proposals = null, browsers = null } = {}) {
+  // harnessRowOf: {resumeContinues, headless}), and the desktop of the row that shows it (or null — the hub never picks one). `listedRow(key)` = its row in the
+  // conversation list ({cwd, host}, the one the reopen starts it from), asked where no kept record names its folder
+  resumeLine = null, resumeFactsOf = () => null, listedRow = async () => null, isArchived = () => false, resumeRowOf = () => ({ resumeContinues: 'unread', headless: false }), rowDesktopOf = () => null, proposals = null, browsers = null } = {}) {
   const O = () => ops || sharedOps;
   const idOf = (s) => (s && (s.backendSessionId || s.claudeSessionId)) || null;
   const keyOf = (s) => { const cid = idOf(s); return cid ? `${(s && s.backend) || 'claude'}:${cid}` : null; };
@@ -860,13 +861,21 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       const verdict = require('../resume-line.js').resumeVerdict({ ...(facts || { goal: 'unknown', timerMark: null, mode: null }), archived }, row || { resumeContinues: 'unread', headless: false });
       if (!verdict.ok) return { ok: false, code: verdict.code, why: verdict.why, noticeName: label };
       if (!resumeLine) return { ok: false, code: 'not_ready', why: 'the resume line is not wired yet' };
-      const q = resumeLine.submit({ target: d.sessionKey, by: ctx.keyId, payload: { cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || null, actBy: `automation:${ctx.keyId}` } });
+      // THE MODE IT COMES BACK IN (round 561, 主开发 r16199 M1): judged by the KEY'S list as its opening was (the engine's reopenMode), and handed to the start. Without
+      // it the reopen took the gear's or the instance's setting, normally none, and the CLI its folder's: a key for the built-in mode alone ended its own
+      // conversation, resumed it, and had one that skips every question
+      let at = { cwd: (facts && facts.cwd) || null, hostId: (facts && facts.hostId) || null };   // (no kept record: an old conversation, known by its transcript alone — its folder is the list's)
+      if (!at.cwd) { try { const l = await listedRow(d.sessionKey); if (l) at = { cwd: l.cwd || null, hostId: at.hostId || l.hostId || l.host || null }; } catch { /* not listed: its folder is not known, and the judge says so */ } }
+      const mode = typeof ctx.reopenMode === 'function' ? await ctx.reopenMode({ backend, ranIn: facts && typeof facts.permission === 'string' ? facts.permission : null, builtIn: (specTables().byBackend[backend] || {}).permissionBuiltIn || null, ...at }) : { ok: false, code: 'not_ready', why: 'this key\'s limits cannot be judged here' };
+      if (!mode || !mode.ok) return { ok: false, code: (mode && mode.code) || 'permission_not_allowed', why: (mode && mode.why) || 'its permission mode could not be judged', ...(mode && mode.field ? { field: mode.field } : {}), noticeName: label };
+      const q = resumeLine.submit({ target: d.sessionKey, by: ctx.keyId, payload: { cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || null, actBy: `automation:${ctx.keyId}`, judged: { permission: mode.mode || null } } });
       if (!q.ok) return { ok: false, code: q.code, why: `${q.count} of this key's resumes wait their turn — ask again once one of them has started (conversations status names it live)`, count: q.count, noticeName: label };
       const base = { target: d.conversationId, sessionKey: d.sessionKey, link: `vibespace://conversation/${d.sessionKey}`, desktop: (() => { try { return rowDesktopOf(d.sessionKey) || null; } catch { return null; } })(), note };
-      if (q.position > 0) return { ok: true, queued: true, position: q.position, next: `conversations status ${d.sessionKey} answers once it runs; asking again keeps its place`, ...base };
+      const ran = mode.mode && !q.joined ? { permission: mode.mode } : {};   // (joined to a start another asker put in the line: that one's mode, not told here)
+      if (q.position > 0) return { ok: true, queued: true, position: q.position, next: `conversations status ${d.sessionKey} answers once it runs; asking again keeps its place`, ...ran, ...base };
       const r = await q.result;
-      if (!r || !r.ok) return { ok: false, code: 'resume_failed', why: `${(r && r.why) || 'the create gave no reason'} — a person can resume it from its window`, noticeName: label };
-      return { ok: true, sessionId: r.sessionId, ...(r.already ? { already: true } : {}), ...base };
+      if (!r || !r.ok) return { ok: false, code: r && r.code === 'permission_not_allowed' ? r.code : 'resume_failed', why: `${(r && r.why) || 'the create gave no reason'} — a person can resume it from its window`, noticeName: label };
+      return { ok: true, sessionId: r.sessionId, ...(r.already ? { already: true } : ran), ...base };   // (already: a page's start, or a person's in flight — the mode is that one's, not told here)
     },
     // B-2083 unit A (主开发 r5167 / r5180): set or clear the target's POOL PIN through the person's pin road's ONE writer (the `pin` its
     // owner hands over — pinConversation). A member of the target's own pool is judged first by the MONEY LAW (PURE pinMoneyVerdict

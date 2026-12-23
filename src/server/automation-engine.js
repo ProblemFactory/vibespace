@@ -846,6 +846,37 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     try { d = (typeof openFacts.defaults === 'function' && openFacts.defaults(backend)) || {}; } catch { d = {}; }
     return { backend, mode: a.mode || 'chat', cwd: a.cwd, accountId: a.pool || d.accountId || null, model: a.model || d.model || null, permissionMode: a.permission || null };
   }
+  /** THE FOLDER'S OWN MODE, read anew and judged against the key's list → { ok: true, mode } (null: nothing resolved — another harness — so the harness's own
+   *  stands) | the named refusal. Asked where no mode is known: an opening that names none, a resume whose record names none. */
+  async function folderMode(k, cwd, backend, way = '') {
+    let resolved = null;
+    try { resolved = await openFacts.permissionDefault(cwd, backend); }
+    catch (e) { return named(A.LIMIT_CODES.permissionModes, `the CLI's own permission setting for ${cwd} could not be read (${String((e && e.message) || e).slice(0, 120)}) — this key allows only what that setting is`, { field: 'permissionModes', limits: k.limits }); }
+    const pv = A.permissionResolvedVerdict(k.limits, resolved);
+    const on = way && !pv.ok && pv.resolved.reason === 'settings-unread' ? way : '';
+    if (!pv.ok) return named(pv.code, `${pv.why}${on}`, { field: pv.field, limits: k.limits, resolved: { mode: pv.resolved.mode, layer: pv.resolved.layer || null } });
+    return { ok: true, mode: pv.resolved ? pv.mode : null };
+  }
+  /** THE MODE A KEY'S RESUME BRINGS A CONVERSATION BACK IN (round 561, 主开发 r16199 M1), judged by the key's list as its opening is: the mode it RAN in, as its
+   *  kept record says it (`ranIn`), else its folder's own setting, read anew. → { ok: true, mode } (null: another harness's own) | a named refusal: a mode
+   *  outside the list, or one nobody can tell (no record, a folder on another machine). The start names it, so what is judged is what runs.
+   *  `ranIn`: '' = the record says it ran with none named; null = the record says nothing of it. `builtIn`: the harness's word for its own mode, null = it has none */
+  async function reopenMode(k, { backend = 'claude', ranIn = null, builtIn = null, cwd = null, hostId = null } = {}) {
+    const L = A.limitsOf(k.limits) || A.limitsOf(A.DEFAULT_LIMITS), allows = `this key allows ${L.permissionModes.join(', ') || 'none'}`;
+    const no = (why, said = `; ${allows}`) => named(A.LIMIT_CODES.permissionModes, `${why}${said}. A person can resume it from its window`, { field: 'permissionModes' });
+    const ran = typeof ranIn === 'string' ? ranIn.trim().slice(0, 80) : '';
+    if (ran) return L.permissionModes.includes(ran) ? { ok: true, mode: ran } : no(`it ran in the permission mode ${ran}`);
+    if (typeof openFacts.permissionDefault !== 'function') return no('the permission mode it ran in is not known');
+    const here = !!cwd && !hostId, own = await folderMode(k, here ? String(cwd) : '', backend);
+    const unsaid = 'its record does not say which permission mode it ran in';
+    if (here && !own.ok) return no(`${unsaid}, and ${own.why}`, '');
+    if (!here && (!own.ok || own.mode !== null)) return no(`${unsaid}, and its folder's own setting cannot be read here`);   // (this machine's answer told one thing: its settings files decide)
+    if (own.mode !== null) return { ok: true, mode: own.mode };
+    // A HARNESS WITHOUT SUCH FILES: its built-in mode by its word; where it has no word the start names none, and Antigravity's wrapper then brings the conversation
+    // back in the mode IT keeps for it, «Never ask» among them: so only where the record says that none was in force
+    if (!builtIn && ranIn !== '') return no(`${unsaid}, and a start cannot name its harness's own mode`);
+    return L.permissionModes.includes(A.HARNESS_DEFAULT) ? { ok: true, mode: builtIn } : no('it runs in its harness\'s own permission mode');
+  }
   /** → { ok: true, args } (the open's args — its cwd the REAL folder judged, so the judged path is the opened one) | the
    *  named refusal, carrying the key's limits (names only: what the caller may ask for instead). */
   async function limitsJudge(k, args) {
@@ -862,12 +893,9 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // against the key's list; a mode the open named was judged above by openLimitsVerdict
     let judged = null;
     if (!eff.permissionMode && typeof openFacts.permissionDefault === 'function') {
-      let resolved = null;
-      try { resolved = await openFacts.permissionDefault(v.cwd, eff.backend); }
-      catch (e) { return { ...named(A.LIMIT_CODES.permissionModes, `the CLI's own permission setting for ${v.cwd} could not be read (${String((e && e.message) || e).slice(0, 120)}) — this key allows only what that setting is`, { field: 'permissionModes', limits: k.limits }), args }; }
-      const pv = A.permissionResolvedVerdict(k.limits, resolved);
-      if (!pv.ok) return { ...named(pv.code, pv.why, { field: pv.field, limits: k.limits, resolved: { mode: pv.resolved.mode, layer: pv.resolved.layer || null } }), args };
-      if (pv.resolved) judged = pv.mode;
+      const own = await folderMode(k, v.cwd, eff.backend, ' — name one of them (--permission <mode>) and the opening does not ask that file');   // not known is refused, however many modes the key allows
+      if (!own.ok) return { ...own, args };
+      judged = own.mode;
     }
     // WHAT WAS JUDGED IS WHAT RUNS (lane bl-design): the start names the judged mode (`--permission-mode`, which goes before every settings file). Left to the files, a
     // conversation ran under whatever they held a moment later, and wherever the CLI reads them otherwise than this hub does
@@ -979,7 +1007,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // its own) — the key's own opens and the grant's reach bound what it reaches, never the caller's say-so
     // + the GRANT'S REACH this use rides (lane key-instance-scope: the widest of the caller's always-grants, else the once-grant's — useVerdict)
     const reach = (target) => { const v = A.reachVerdict({ keyId: key.id, caller: caller.conversationId, target, opened: openedAtStamp, reach: verdict.reach, reachRows: verdict.reachRows }); if (v.ok && v.by === 'opener' && target && target.webuiId && target.conversationId) noteOpened({ keyId: key.id, webuiId: target.webuiId, conversationId: target.conversationId }); return v; };
-    try { result = await impl(runArgs, { caller, keyId: key.id, scopes: Array.isArray(key.scopes) ? key.scopes.slice() : [], identity: A.identityOf(key.id), grant: verdict.grant, reach }); }   // scopes: lane login-request-card (a refusal teaches only a verb the key holds)
+    try { result = await impl(runArgs, { caller, keyId: key.id, scopes: Array.isArray(key.scopes) ? key.scopes.slice() : [], identity: A.identityOf(key.id), grant: verdict.grant, reach, reopenMode: (facts) => reopenMode(keyById(key.id) || key, facts) }); }   // scopes: lane login-request-card (a refusal teaches only a verb the key holds)
     catch (e) { return done({ ...named('failed', String((e && e.message) || e).slice(0, 200)), args: v0.args }, key.id, asked ? { ask: asked } : {}); }
     // THE OPENER'S ROW: a successful open is remembered by the key that made it (the webui id now, the conversation id when known)
     if (verb === 'conversations.open' && result && result.ok && result.sessionId) noteOpened({ keyId: key.id, webuiId: String(result.sessionId), conversationId: result.claudeSessionId ? String(result.claudeSessionId) : null });
@@ -992,7 +1020,9 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // (a passing hold never costs the owner a grant); the 429's `bucket` names the hold by its code, as every spend refusal's does
     const heldOnce = held && result && result.ok === false && result.code === 'spend_refused' && SA.isHeldWhy(result.bucket) ? { once: release() } : {};
     if (!result || result.ok === false) return done({ ...named((result && result.code) || 'failed', result && result.code === 'spend_refused' && SA.isHeldWhy(result.bucket) ? `${agentSpendWords({ why: result.bucket })} — nothing was spent${heldOnce.once === 'released' ? ' and the grant is kept' : ''}; ask again shortly` : result && result.why), ...keep, args: v0.args }, key.id, { ...heldOnce, ...(asked ? { ask: asked } : {}), ...(noticeName ? { noticeName } : {}) });   // B-ef83 unit 2 (b) (主开发 r4606): a held 429 names the hold — never another process's pid and host — WHATEVER the grant's kind (keyed on the held family alone)
-    done({ ok: true, args: v0.args }, key.id, asked ? { ask: asked } : {});
+    // WHAT RAN, never only what was asked: the mode the limits judged (an opening's, a resume's) is the audit line's
+    const ranMode = runArgs.permission || (result && typeof result.permission === 'string' ? result.permission : null);
+    done({ ok: true, args: ranMode ? { ...v0.args, permission: ranMode } : v0.args }, key.id, asked ? { ask: asked } : {});
     return { ok: true, keyId: key.id, key: key.name, verb, result, ms: now() - t0 };
   }
 

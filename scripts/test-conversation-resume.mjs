@@ -49,12 +49,15 @@ fs.mkdirSync(DIR, { recursive: true });
 
 // the open spec's tables for the ONE billed control (a conversations.open of claude) — not a list of every harness
 const TABLES = { backends: ['claude'], chatBackends: ['claude'], byBackend: {
-  claude: { models: ['opus'], modelFree: true, efforts: ['high'], effortFree: true, permissionModes: ['auto', 'bypassPermissions', 'plan', 'acceptEdits'] } } };
+  claude: { models: ['opus'], modelFree: true, efforts: ['high'], effortFree: true, permissionModes: ['auto', 'bypassPermissions', 'plan', 'acceptEdits'], permissionBuiltIn: 'default' } } };
 const CHAT = { goal: 'none', queue: 0, timerMark: null, mode: 'chat', cwd: '/w/proj', hostId: null, kept: true };   // a goal stated none, a queue READ empty
 
 /** THE SPEND LEDGER as the real guard keeps it: every stamp (the instance's, each identity's, the attended presses) + the disk copy */
 const ledger = (W) => { const b = W.guard.snapshot().budget; return { instance: b.instance.length, identities: Object.values(b.identities).reduce((n, a) => n + a.length, 0), attended: (b.attended || []).length, reasons: b.instance.map((s) => s.reason) }; };
 const rows = (L) => L.instance + L.identities + L.attended;
+
+/** The key's judge of the mode a resume comes back in (the engine's reopenMode; its laws and reds: test-automation-keys ⑫g): this key allows the built-in one. */
+const judgeMode = async () => ({ ok: true, mode: 'default' });
 
 let nW = 0;
 /** One world: the real verbs, seam, reopen road, line and spend guard; `answer` = what the stand-in create answers. */
@@ -88,7 +91,7 @@ function world({ ir = IR, facts = {}, archived = [], reachable = null, rowOf = (
   W.verbs = OPS.automationVerbs({ activeSessions: W.activeSessions, ops: W.ops, waitMs: 0, resumeLine: W.line, resumeFactsOf: (k) => facts[k] || null,
     isArchived: (k) => archived.includes(k), resumeRowOf: rowOf, deadOf: (t) => W.ended.get(t) || null,
     ...(layouts ? { rowDesktopOf: (k) => require(path.join(REPO, 'src/resume-line.js')).rowDesktopOf(layouts, k) } : {}) });
-  W.ctx = (keyId = 'ak1') => ({ caller: { conversationId: 'mgr-1', sessionKey: 'claude:mgr-1', groups: [] }, keyId,
+  W.ctx = (keyId = 'ak1') => ({ caller: { conversationId: 'mgr-1', sessionKey: 'claude:mgr-1', groups: [] }, keyId, reopenMode: judgeMode,
     reach: (t) => (!reachable || reachable.includes(t.conversationId)) ? { ok: true } : { ok: false, code: 'not_granted', why: 'the key does not reach that conversation' } });
   W.resume = (target, keyId) => W.verbs['conversations.resume']({ target }, W.ctx(keyId));
   /** an ENDED conversation the stores still name (the real deadOf reads user-state + the Task Groups) */
@@ -354,7 +357,7 @@ console.log('— ⑦ THE RECORD OF THE LAST END, READ (a real boot-restore; the 
     const line = RL.createResumeLine({ start: RL.startThrough({ reopen: (i, o) => reopen.reopen(i, o) }), log: () => { } });
     const verbs = OPS.automationVerbs({ activeSessions, ops, waitMs: 0, resumeLine: line, resumeFactsOf: RL.factsReaderOver({ buffersDir: BUF, road, readJson }),
       resumeRowOf: (b) => harnessRowOf(capsOf(b)), deadOf: (t) => { const k = String(t), i = k.indexOf(':'); return { conversationId: k.slice(i + 1), sessionKey: k, name: null, groups: [] }; } });
-    const ctx = { caller: { conversationId: 'mgr-1', sessionKey: 'claude:mgr-1', groups: [] }, keyId: 'ak1', reach: () => ({ ok: true }) };
+    const ctx = { caller: { conversationId: 'mgr-1', sessionKey: 'claude:mgr-1', groups: [] }, keyId: 'ak1', reach: () => ({ ok: true }), reopenMode: judgeMode };
     return { creates, ended, restarted, resume: (key) => verbs['conversations.resume']({ target: key }, ctx), kept: (key) => br.keptRecordOf(key) };
   };
   const E = readerWorld();
@@ -464,14 +467,14 @@ console.log('— ⑥ THE WIRING');
   const ops = fs.readFileSync(path.join(REPO, 'src/server/conversation-ops.js'), 'utf8');
   const body = ops.slice(ops.indexOf("'conversations.resume': async"), ops.indexOf("'groups.invite': async"));
   const ir = fs.readFileSync(path.join(REPO, 'src/server/inbox-reopen.js'), 'utf8');
-  const CODES = ['not_ended', 'archived', 'needs_a_page', 'goal_active', 'timer_marked', 'goal_unknown', 'line_full', 'resume_failed'];
+  const CODES = ['not_ended', 'archived', 'needs_a_page', 'goal_active', 'timer_marked', 'goal_unknown', 'line_full', 'resume_failed', 'permission_not_allowed'];
   const route = fs.readFileSync(path.join(REPO, 'src/routes/automation.js'), 'utf8');
   ok(CODES.every((c) => Number.isInteger(K.CODES[c]) && new RegExp(`\\b${c}: '`).test(route)) && K.CODES.line_full === 429 && K.CODES.resume_failed === 503 && K.CODES.goal_active === 409,
     'every refusal of the verb has its status at the door (409 · line_full 429 · resume_failed 503) and its words', CODES.map((c) => [c, K.CODES[c]]));
   const CLI = require(path.join(REPO, 'data/bin/vibespace-api'));
   const t1 = CLI.typed(['conversations', 'resume', 'claude:c-1']), t2 = CLI.typed(['conversations', 'resume']);
   ok(t1.verb === 'conversations.resume' && t1.args.target === 'claude:c-1' && /takes <target>/.test(t2.error || '') && /vibespace-api conversations resume <target> .*nothing is sent, nothing billed/.test(CLI.USAGE)
-    && ['not_ended', 'archived', 'needs_a_page', 'goal_active', 'timer_marked', 'goal_unknown', 'line_full'].every((c) => CLI.USAGE.includes(c)), 'the CLI: `vibespace-api conversations resume <target>`, its usage naming every refusal', { t1, t2 });
+    && ['not_ended', 'archived', 'needs_a_page', 'goal_active', 'timer_marked', 'goal_unknown', 'line_full', 'permission_not_allowed'].every((c) => CLI.USAGE.includes(c)), 'the CLI: `vibespace-api conversations resume <target>`, its usage naming every refusal', { t1, t2 });
   ok(body.length > 200 && !/spendGuard|authorize\(|noteSpend/.test(body) && /await open\(spec\.data, \{ kind: 'human'/.test(ir), 'no spend in the verb\'s road: the handler asks no guard, the reopen opens as a person\'s create (no spend reason added)');
 }
 

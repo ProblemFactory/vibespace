@@ -116,8 +116,8 @@ function create({ activeSessions, adapterRegistry, accounts, agentEnv, buffersDi
    * unless a CLAUDE_CONFIG_DIR was really set for the session; pointing it at
    * an account dir would show a directory that holds no settings at all.
    */
-  async function readClaudeRules({ cwd = '', home = os.homedir(), configDir = '', flagSettings = '', scope = 'session', host = null } = {}) {
-    const layers = PR.claudeSettingsPaths({ cwd, home, platform: process.platform, configDir, sep: path.sep, flagSettings });
+  async function readClaudeRules({ cwd = '', home = os.homedir(), configDir = '', flagSettings = '', managed = '', scope = 'session', host = null } = {}) {
+    const layers = PR.claudeSettingsPaths({ cwd, home, platform: process.platform, configDir, sep: path.sep, flagSettings, managed });
     const reads = [];
     for (const l of layers) {
       const got = await readOneSettings(l.file);
@@ -440,12 +440,12 @@ function create({ activeSessions, adapterRegistry, accounts, agentEnv, buffersDi
 // backend id — another harness answers `ok: false` (nothing resolved). ONE reader, built on first use (create() spawns
 // nothing). Read-only like everything here.
 let defaultModeReader = null;
-async function resolveDefaultMode({ backend = 'claude', cwd = '', home = os.homedir(), configDir = '' } = {}) {
+async function resolveDefaultMode({ backend = 'claude', cwd = '', home = os.homedir(), configDir = '', managed = '' } = {}) {
   const caps = capsOf(backend).permissionRules || {};
   const scope = cwd ? 'session' : 'instance';
   if (caps.source !== 'settings-files') return PR.claudeDefaultMode(PR.unavailable(backend, 'unsupported-harness', 'this harness keeps no permission settings files to resolve a default mode from', { cwd: cwd || null, scope }));
   defaultModeReader = defaultModeReader || create({});
-  return PR.claudeDefaultMode(await defaultModeReader.readClaudeRules({ cwd: cwd || '', home, configDir, scope, host: null }));
+  return PR.claudeDefaultMode(await defaultModeReader.readClaudeRules({ cwd: cwd || '', home, configDir, managed, scope, host: null }));
 }
 
 module.exports = { create, resolveOracleCmd, resolveDefaultMode, SETTINGS_MAX_BYTES, ORACLE_MAX_BYTES, CODEX_READ_TIMEOUT_MS };

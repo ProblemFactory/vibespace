@@ -634,7 +634,7 @@ console.log('⑩ THE STORE HELD UNREAD (the hold\'s law, 主开发 2026-11-19 05
       deadOf: (t) => (t === OLD ? { conversationId: OLD, sessionKey: `claude:${OLD}`, name: 'Old', groups: [] } : null),
       resumeFactsOf: () => ({ goal: 'none', timerMark: null, mode: 'chat', queue: 0, cwd: '/tmp' }), resumeRowOf: () => ({ resumeContinues: 'nothing', headless: true }),
       resumeLine: { submit: () => { submits++; return { ok: true, position: 1 }; } } });
-    const r = await verbs[verb](args, { caller: { conversationId: CALLER, sessionKey: `claude:${CALLER}`, name: 'Manager' }, keyId: 'K-1', reach: reachBy(A) });
+    const r = await verbs[verb](args, { caller: { conversationId: CALLER, sessionKey: `claude:${CALLER}`, name: 'Manager' }, keyId: 'K-1', reach: reachBy(A), reopenMode: async () => ({ ok: true, mode: 'default' }) });
     return { r, ended: ended.length, submits };
   };
   const listed = (x) => !!(x.r && Array.isArray(x.r.conversations) && x.r.conversations.some((c) => c.key === `claude:${CID}`));

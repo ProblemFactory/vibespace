@@ -130,8 +130,8 @@ function joinPath(sep, ...parts) {
  *   here would point the view at a directory that holds no settings at all).
  * @returns {Array<{id,label,short,scope,file,dir,dropInDir}>}
  */
-function claudeSettingsPaths({ cwd = '', home = '', platform = 'linux', configDir = '', sep = '/', flagSettings = '' } = {}) {
-  const managedDir = CLAUDE_MANAGED_DIR[platform] || CLAUDE_MANAGED_DIR.linux;
+function claudeSettingsPaths({ cwd = '', home = '', platform = 'linux', configDir = '', sep = '/', flagSettings = '', managed = '' } = {}) {
+  const managedDir = managed || CLAUDE_MANAGED_DIR[platform] || CLAUDE_MANAGED_DIR.linux;   // `managed`: a folder handed in (a test's, never this machine's)
   const userDir = configDir || joinPath(sep, home, '.claude');
   const out = [];
   for (const l of CLAUDE_LAYERS) {
@@ -584,6 +584,8 @@ function ruleTreeSummary(record, { t } = {}) {
  *   (unavailable — its reason travels) or not claude's: NOTHING resolved — a caller must not read `mode` as a fact.
  */
 const CLAUDE_DEFAULT_MODE = 'default';
+/** The CLI's other word for a mode, read as the mode (`manual` is its alias of the built-in one: src/agent-tool-rules.js ASK_RULE_MODES). */
+const CLAUDE_MODE_ALIAS = Object.freeze({ __proto__: null, manual: CLAUDE_DEFAULT_MODE });
 function claudeDefaultMode(record) {
   const rec = isObj(record) ? record : null;
   const base = { backend: rec && rec.backend ? String(rec.backend) : 'claude', cwd: rec && rec.cwd ? rec.cwd : null, mode: CLAUDE_DEFAULT_MODE, layer: null, disabledBy: null };
@@ -600,8 +602,9 @@ function claudeDefaultMode(record) {
     if (!l.present) continue;
     for (const r of asArray(l.rules)) {
       if (!isObj(r) || r.kind !== 'value') continue;
+      // ui-words: why a verdict refuses — said to the agent whose key was refused, drawn on no page
       if (r.odd) { unread = { layer: where(l), note: `${r.key} holds no word` }; continue; }
-      if (r.key === 'permissions.defaultMode' && typeof r.value === 'string' && r.value.trim()) { mode = r.value.trim(); layer = where(l); unread = null; }
+      if (r.key === 'permissions.defaultMode' && typeof r.value === 'string' && r.value.trim()) { mode = CLAUDE_MODE_ALIAS[r.value.trim()] || r.value.trim(); layer = where(l); unread = null; }
       if (r.key === 'permissions.disableBypassPermissionsMode' && String(r.value).trim() === 'disable' && !disabledBy) disabledBy = where(l);
     }
   }

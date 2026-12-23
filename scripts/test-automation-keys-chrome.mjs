@@ -360,6 +360,10 @@ try {
   await click('.vw-ak-mint');
   await until(visible('#vault-ak-mint'), 5000);
   await typeInto('#vault-ak-mint .vw-ak-name', 'Opener');
+  // 恢复一个对话 alone (主开发 r16199 M1): its resumes are judged by the permission modes, so those are shown and nothing else of the limits
+  const secsSeen = () => evalJs(`[...document.querySelectorAll('#vault-ak-mint .vw-ak-limits .vw-ak-sec')].filter((e) => e.getClientRects().length > 0).map((e) => e.textContent).join('|')`), tickResume = () => evalJs(`document.querySelector('#vault-ak-mint input[value="conversations.resume"]').click()`);
+  const secs0 = await secsSeen(); await tickResume(); const secs1 = await until(`(() => { const x = [...document.querySelectorAll('#vault-ak-mint .vw-ak-limits .vw-ak-sec')].filter((e) => e.getClientRects().length > 0).map((e) => e.textContent).join('|'); return x || null; })()`, 3000), modesShown = await evalJs(`[...document.querySelectorAll('#vault-ak-mint .vw-ak-perms input')].filter((e) => e.getClientRects().length > 0).length`); await tickResume(); const secs2 = await secsSeen();
+  check('ticking 恢复一个对话 alone shows the permission modes and no folder, account, model or mode; unticked, nothing', secs0 === '' && secs1 === '权限模式' && modesShown > 0 && secs2 === '', { secs0, secs1, modesShown, secs2 });
   await evalJs(`document.querySelector('#vault-ak-mint input[value="conversations.open"]').click()`);
   const mintDefaultRow = await until(`(() => { const i = document.querySelector('#vault-ak-mint .vw-ak-perms input[value="default"]'); return i ? { words: i.parentNode.textContent, title: i.parentNode.title, now: i.parentNode.dataset.now } : null; })()`, 5000);
   check('铸造…: the `default` row says what the CLI\'s own setting is NOW for the hub\'s own folder — no settings file there ⇒ 「CLI 自己的设置（现在是 内置默认）」', gateOf(mintDefaultRow) && mintDefaultRow.words === 'CLI 自己的设置（现在是 内置默认）' && mintDefaultRow.now === 'default' && verdictOf(/没有设置文件/.test(mintDefaultRow.title)), mintDefaultRow);

@@ -10345,6 +10345,9 @@ button.vw-chip { cursor: pointer; }
 .vw-ak-name { padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text); font: inherit; }
 /* lane automation-open-limits: the limits editor (铸造… / 边界…), the row's limits line + 「无边界」 chip, the audit view (审计…) */
 .vw-ak-limits { display: flex; flex-direction: column; gap: 4px; }
+/* a key that resumes and does not open: its permission modes alone (vault-automation limitsFollowOpen) */
+.vw-ak-permpart { display: flex; flex-direction: column; gap: 4px; }
+.vw-ak-modes-only > .vw-ak-sec, .vw-ak-modes-only > .vw-ak-first, .vw-ak-modes-only .vw-ak-limits > :not(.vw-ak-permpart) { display: none; }
 .vw-ak-limits .vw-ak-sec { margin-top: 4px; font-weight: 500; color: var(--text-secondary); }
 .vw-ak-roots, .vw-ak-perms, .vw-ak-modes, .vw-ak-models, .vw-ak-accts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .vw-ak-accts[hidden], .vw-ak-models[hidden], .vw-ak-limwrap[hidden] { display: none; }

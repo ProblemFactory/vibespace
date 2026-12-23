@@ -43,7 +43,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
   taskFor = () => null, log = console.log, keptOf = (key) => require('./boot-restore.js').keptRecordOf(key) } = {}) {
   const inflight = new Map(); // conversation key → the reopen in flight
 
-  async function run(item, by, accountId = null) {
+  async function run(item, by, accountId = null, judged = null) {
     const key = String(item.sessionKey || '');
     if (!conversationOfKey(key)) return reopenCreate({ key }); // the PURE refusal by name
     const open = typeof getOpenConversation === 'function' ? getOpenConversation() : null;
@@ -95,6 +95,14 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
       if (held && held.accountId) spec.data.accountId = held.accountId;
     }
     if (accountId) spec.data.accountId = String(accountId);   // piece 7: the account the delivery's gate judged, and no other
+    // A KEY'S RESUME (主开发 r16199 M1) starts in the mode the key's limits judged — never the gear's or the instance's setting — and without the instance's extra
+    // arguments: a «skip every question» flag among them goes before any mode, and no opening of a key carries them. A person's reopen has no `judged`
+    if (judged) {
+      // …and a sandbox or an approval a person picked by hand for it goes over EVERY mode (Codex): the mode judged is then not what runs, so it is refused, never dropped
+      const tp = require('../backend-caps.js').toolAllowlistArgs({ backend: conv.backend, pick: spec.data.tools });
+      if (tp.kind === 'sandbox' && tp.dirty) return { ok: false, code: 'permission_not_allowed', why: `its sandbox or its approvals were picked by hand (${[tp.sandbox, tp.approval].filter(Boolean).join(', ')}), and that goes over any permission mode` };
+      spec.data.permissionMode = judged.permission || undefined; spec.data.extraArgs = undefined;
+    }
     const sock = headlessCreator(by);
     // THE SEAM (src/server/conversation-ops.js openConversation): with a socket it runs the ws create case itself,
     // byte-identical — a person's reopen, so no spend gate and no spec judging (those are an automation's)
@@ -119,10 +127,10 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
 
   /** `accountId` (the manager design's piece 7): the account a DELIVERY's gate judged — the reopen spawns on exactly that one
    *  (never the pool's or the default's other pick: a limit on the paying account means wait, never a turn elsewhere). */
-  function reopen(item, { by = null, accountId = null } = {}) {
+  function reopen(item, { by = null, accountId = null, judged = null } = {}) {
     const key = String((item && item.sessionKey) || '');
-    if (inflight.has(key)) return inflight.get(key);
-    const p = run(item || {}, by, accountId).finally(() => inflight.delete(key));
+    if (inflight.has(key)) return judged ? inflight.get(key).then((r) => (r && r.ok ? { ...r, already: true } : r)) : inflight.get(key);   // a key's resume that meets another's start did not start it: `already`, and no mode told
+    const p = run(item || {}, by, accountId, judged).finally(() => inflight.delete(key));
     inflight.set(key, p);
     return p;
   }

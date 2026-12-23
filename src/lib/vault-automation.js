@@ -46,7 +46,9 @@ const verbWord = (verb) => { const s = SCOPES.find((x) => x.verb === verb); retu
 const whenText = (ms) => when(ms, { seconds: true });
 const failWords = (r) => t('Not done — {reason}', { reason: (r && (r.error || r.code)) || t('server unreachable') });
 const post = (url, body = {}) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-const OPEN_VERB = 'conversations.open';
+const OPEN_VERB = 'conversations.open', RESUME_VERB = 'conversations.resume';
+/** The verbs a key's limits judge: an opening by all of them, a resume by its permission modes. */
+const limited = (scopes) => scopes.includes(OPEN_VERB) || scopes.includes(RESUME_VERB);
 const FRESH_LIMITS = { cwdRoots: [], accounts: [], permissionModes: ['default'], models: 'any', modes: ['chat'] };   // PURE DEFAULT_LIMITS — a fresh key's
 const MODE_WORDS = { chat: () => t('Chat'), terminal: () => t('Terminal') };
 const SUBSCRIPTION = 'subscription';
@@ -71,7 +73,7 @@ function choiceRows(rows, held) {
   for (const v of Array.isArray(held) ? held : []) if (!out.some((x) => x.value === v)) out.push({ value: v, label: v, backends: [] });
   return out;
 }
-const choiceWord = (r) => (r.value === 'default' ? t("The CLI's own setting") : t(r.label));   // q-049 M2: `default` = no --permission flag (this machine's CLI decides) — not a cap
+const choiceWord = (r) => (r.value === 'default' ? t("The CLI's own setting") : t(r.label));   // q-049 M2: `default` = the mode the CLI's own settings give in that folder: the hub reads it, judges it, and starts the conversation in it by name
 // lane automation-open-permission-resolve (q-049 M2): the PICKER's `default` row says what the CLI's own setting IS right now —
 // the hub resolves it for the key's first folder (the hub's own folder for a fresh key): 「CLI 自己的设置（现在是 X）」; X = the
 // harness table's word for the resolved mode (its built-in default when no settings file sets one). The hub judges the same.
@@ -189,7 +191,10 @@ function limitsEditor(initial, data, now = null) {
   const permHarnesses = [...new Set((ch.permissionModes || []).map((r) => r.backend))];
   const whose = (r) => (r.backends.length && r.backends.length < permHarnesses.length ? ` · ${r.backends.map((b) => (BACKEND_META[b] && BACKEND_META[b].label) || b).join(', ')}` : '');
   const permBoxes = choiceRows(ch.permissionModes, L.permissionModes).map((r) => { const p = limitPick(r.value, pickWord(r, now, ch) + whose(r), (L.permissionModes || []).includes(r.value)); if (r.value === 'default' && now) { p.node.title = nowTitle(now); p.node.dataset.now = now.mode; } permList.append(p.node); return p.cb; });
-  box.append(el('div', 'vw-ak-sec', t('Permission modes')), permList);
+  const permPart = el('div', 'vw-ak-permpart');   // (alone on the page while the key resumes and does not open: limitsFollowOpen)
+  permPart.append(el('div', 'vw-ak-sec', t('Permission modes')), permList,
+    el('div', 'vw-ak-hint', t("A folder's own allow rules and hooks still apply in every mode: where they allow everything, a conversation asks nothing. A conversation this key resumes starts in the mode it ran in, if that mode is ticked here.")));
+  box.append(permPart);
   // MODELS — any, or chips: the harness tables' models + another id typed in
   const modelAny = limitPick('any', t('Any model'), L.models === 'any', 'vw-ak-pick vw-ak-model-any');
   const modelList = el('div', 'vw-ak-models');
@@ -234,11 +239,12 @@ function verbPicks(held = []) {
   }
   return { node: verbs, boxes };
 }
-/** The limits shown while 开一个对话 is ticked (absent, never greyed, otherwise) — 铸造… and 编辑… alike. */
+/** The limits shown while 开一个对话 is ticked (absent, never greyed, otherwise) — 铸造… and 编辑… alike; while only 恢复一个对话 is, the permission
+ *  modes alone (主开发 r16199 M1: its resumes are judged by them). */
 function limitsFollowOpen(boxes, limWrap) {
-  const openCb = boxes.find((b) => b.value === OPEN_VERB);
-  const syncLim = () => { limWrap.hidden = !(openCb && openCb.checked); };
-  if (openCb) openCb.addEventListener('change', syncLim);
+  const on = (verb) => boxes.some((b) => b.value === verb && b.checked);
+  const syncLim = () => { limWrap.hidden = !on(OPEN_VERB) && !on(RESUME_VERB); limWrap.classList.toggle('vw-ak-modes-only', !on(OPEN_VERB)); };
+  for (const b of boxes) if (b.value === OPEN_VERB || b.value === RESUME_VERB) b.addEventListener('change', syncLim);
   syncLim();
 }
 
@@ -269,7 +275,7 @@ export function showEditDialog(key, data, { refresh } = {}) {
   cancel.onclick = () => close();
   const doSave = async () => {
     const scopes = vp.boxes.filter((b) => b.checked).map((b) => b.value);
-    const r = await post(`/api/automation/keys/${encodeURIComponent(key.id)}/edit`, { scopes, ...(scopes.includes(OPEN_VERB) ? { limits: ed.value() } : {}) });
+    const r = await post(`/api/automation/keys/${encodeURIComponent(key.id)}/edit`, { scopes, ...(limited(scopes) ? { limits: ed.value() } : {}) });
     if (!r || !r.ok) { showToast(failWords(r), { type: 'error' }); return false; }
     showToast(t('Saved'));
     close();
@@ -807,7 +813,7 @@ export function showMintDialog({ refresh, data = null } = {}) {
   cancel.onclick = () => close();
   const doMint = async () => {
     const scopes = boxes.filter((b) => b.checked).map((b) => b.value);
-    const r = await post('/api/automation/keys', { name: name.value, scopes, ...(scopes.includes(OPEN_VERB) ? { limits: ed.value() } : {}) });
+    const r = await post('/api/automation/keys', { name: name.value, scopes, ...(limited(scopes) ? { limits: ed.value() } : {}) });
     if (!r || !r.ok) { showToast(failWords(r), { type: 'error' }); return false; }
     showToast(t('Minted — its value stays sealed in the vault'));
     close();

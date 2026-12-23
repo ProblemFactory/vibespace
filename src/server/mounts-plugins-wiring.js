@@ -532,6 +532,7 @@ const automation = require('./automation-engine.js').create({ dataDir: path.join
     resolveAsks: (ids, by) => userTodos.setStatusMany(ids, 'dismissed', by),
     turnOf: require('./turn-facts.js').turnOf,
     resumeLine, resumeFactsOf,
+    listedRow: (key) => require('../routes/sessions').sessionRow(key),   // the reopen's own `discover` (server.js): one row, asked of the sweep's worker
     isArchived: isArchivedKey,
     resumeRowOf,
     // the desktop's NAME is a person's words reaching an agent: ONE call of the belt, as a line (the peer-text census row of vibespace-api)

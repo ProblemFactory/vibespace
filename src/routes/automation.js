@@ -108,7 +108,7 @@ function registerAutomationRoutes(app, { engine, callerOf, subjects = () => ({ s
   const liveOf = (subj) => new Set((((subj || {}).sessions) || []).map((x) => x && x.subject).filter(Boolean));
   app.get('/api/automation/keys', person(async () => {
     const l = engine.list();
-    for (const k of l.keys) if (k.scopes.includes('conversations.open')) k.permissionNow = await nowOf(k.limits && Array.isArray(k.limits.cwdRoots) ? k.limits.cwdRoots[0] : null);
+    for (const k of l.keys) if (k.scopes.includes('conversations.open')) k.permissionNow = await nowOf(k.limits && Array.isArray(k.limits.cwdRoots) ? k.limits.cwdRoots[0] : null); else k.permissionNow = null;   // (a key that opens nothing has no folder to say a mode of)
     const subj = subjects(), live = liveOf(subj);
     // lane vault-key-row-compact: an ENDED grant says so (dim, 已结束) and carries the conversation's name when the sidebar kept one
     let names = null;

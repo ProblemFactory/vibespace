@@ -42,7 +42,7 @@ function editAnchor(text, from, to, file, mode = 'one') {
 const SPEC = require(path.join(ROOT, 'src/conversation-spec.js'));
 const OPS = require(path.join(ROOT, 'src/server/conversation-ops.js'));
 const TABLES = { backends: ['claude', 'shell'], chatBackends: ['claude'], byBackend: {
-  claude: { models: ['opus', 'sonnet'], modelFree: true, efforts: ['low', 'high', 'max'], effortFree: true, permissionModes: ['auto', 'bypassPermissions', 'plan', 'acceptEdits'] },
+  claude: { models: ['opus', 'sonnet'], modelFree: true, efforts: ['low', 'high', 'max'], effortFree: true, permissionModes: ['auto', 'bypassPermissions', 'plan', 'acceptEdits'], permissionBuiltIn: 'default' },
   shell: { models: [], modelFree: true, efforts: [], effortFree: false, permissionModes: [] } } };
 const MKWORKER = { backend: 'claude', mode: 'chat', name: 'lane foo', cwd: '/var/tmp/vibespace-lanes', model: 'opus', effort: 'xhigh', permissionMode: 'bypassPermissions', taskId: 'T-260101-example-tasks', accountId: 'pool-000000000100' };
 const AUTO = { kind: 'automation', key: 'ak1', keyName: 'dispatch', subject: 'session:c0ffee', cid: 'c0ffee', sessionKey: 'claude:c0ffee' };
@@ -68,6 +68,12 @@ console.log('① PURE src/conversation-spec.js — the closed open spec, the cal
   ];
   const bad = rows.filter(([s, want]) => code(s) !== want).map(([s, want]) => ({ s, want, got: code(s) }));
   ok(bad.length === 0, `${rows.length} specs, each refusal NAMED by its code and field (a resume / fork / host / extra-args field is not an automation's to ask for)`, bad);
+  // THE WORD FOR A HARNESS'S OWN MODE (round 561, 主开发 r16199 (a)), over the REAL tables: taken where its spawn row names one, refused by name elsewhere (the release's answer)
+  const REAL = OPS.specTables(), takes = (spec) => REAL.backends.filter((id) => spec.openSpecVerdict({ cwd: '/x', backend: id, mode: 'terminal', permissionMode: 'default' }, REAL).ok).sort().join();
+  const moded = REAL.backends.filter((id) => REAL.byBackend[id].permissionModes.length).sort().join();
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const everywhere = mutantCopies('convops-word', ROOT).load('src/conversation-spec.js', editAnchor(read('src/conversation-spec.js'), "...(isStr(row.permissionBuiltIn) && row.permissionBuiltIn ? [row.permissionBuiltIn] : [])", "...(list(row.permissionModes).length ? ['default'] : [])", 'src/conversation-spec.js'), 'word-everywhere');
+  ok(takes(SPEC) === 'claude,codex' && takes(everywhere) === moded && moded.split(',').length > 2, "«default» is a mode of Claude and Codex, whose CLIs have a word for it, and of no other harness (RED: taken wherever there is a mode, it reaches wrappers that have none by that name)", { takes: takes(SPEC), red: takes(everywhere), moded });
   const by = (b) => { const r = SPEC.byVerdict(b); return r.ok ? r.by.kind : r.code; };
   ok(by({ kind: 'human', actBy: 'human:abc' }) === 'human' && by({ kind: 'agent', cid: 'c1' }) === 'agent' && by(AUTO) === 'automation' && by({ kind: 'automation', key: 'k' }) === 'bad_by' && by({ kind: 'root' }) === 'bad_by' && by({ kind: 'automation', key: 'k', subject: 'session:x', sessionKey: 'nope' }) === 'bad_by',
     'byVerdict: human / agent / automation (an automation names its key and a session: / group: / external subject; a malformed field is refused)');

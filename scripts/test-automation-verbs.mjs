@@ -203,6 +203,8 @@ try {
   check('③b conversations resume (the ENDED worker, by its conversation id): exit 0 — LIVE AGAIN on the same conversation, its CLI started with --resume <id>, the note says nothing was sent',
     rs.code === 0 && gateOf(/^sess-/.test(String(RSID))) && (!started || RSID === RS.sessionId) && !!resumedStub && verdictOf(/nothing was sent to it/.test(String(RS.note))),
     { rs: rs.json || rs.err, live: RSID || 'NOT in the live list within 30 s of the answer', stub: resumedStub ? 'started with --resume' : 'NO CLI started with --resume <id> within 30 s' });
+  // r16199 M1: the mode it ran in (this stub's init says «default» of itself, whatever its flag asked) is in the ARGUMENTS the resumed CLI receives
+  check('③b …and the resumed CLI is told the mode it ran in, by name: --permission-mode default, and no flag that skips every question', !!resumedStub && gateOf(resumedStub.args.join(' ').includes('--permission-mode default')) && !resumedStub.args.includes('--dangerously-skip-permissions'), resumedStub && resumedStub.args);
   await sleep(3000);   // past the spend guard's write debounce and the wrapper's start
   const after = ledger();
   // the zero-frames check is judged only once that CLI EXISTS (before, a resume that had not started yet passed it with no CLI at all)
@@ -282,6 +284,8 @@ try {
   const IW = inside.json || {};
   check('open INSIDE it ⇒ exit 0, the worker opened there (its cwd = the folder), charged to that key',
     inside.code === 0 && gateOf(/^sess-/.test(String(IW.sessionId))) && IW.cwd === fs.realpathSync(LANE) && stubs().length === spawnsBefore + 1, inside);
+  const insideStub = stubs().find((x) => x.sid === IW.claudeSessionId);
+  check('…and its CLI is told the judged mode though the call named none: --permission-mode default in the arguments it received', !!insideStub && verdictOf(insideStub.args.join(' ').includes('--permission-mode default')), insideStub && insideStub.args);
   const ie = await cli(['conversations', 'end', '--key', 'one-root', IW.sessionId], C.token);
   const rvk = await req('POST', `/api/automation/keys/${LKEY}/revoke`);
   check('…and the key ends what it opened (then it is revoked: one key holds open again for ⑤)', ie.code === 0 && rvk.status === 200, { ie, rvk: rvk.status });

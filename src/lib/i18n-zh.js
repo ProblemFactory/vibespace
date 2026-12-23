@@ -12829,6 +12829,7 @@ export default {
   "The key's folders: {roots} (with their subfolders).": "这把 key 的文件夹：{roots}（含子文件夹）。", // lane key-folder-picker-all
   "Audit…": "审计…", // lane automation-open-limits
   "What the conversations it opens may use": "它开的对话能用什么", // lane automation-open-limits
+  "A folder's own allow rules and hooks still apply in every mode: where they allow everything, a conversation asks nothing. A conversation this key resumes starts in the mode it ran in, if that mode is ticked here.": "不管哪种模式，文件夹自己的允许规则和钩子都照样生效：它们要是允许一切，对话就什么都不问。这把 key 恢复一个对话时，按那个对话原来的模式启动，前提是这里勾选了那种模式。", // lane bl-design (r16199)
   "waiting for the relay admin to register it": "等待中继管理员登记", // lane relay-token-per-instance
   "the relay holds another token — send the registration line again": "中继上登记的是另一个 token——把登记行再发给管理员", // lane relay-token-per-instance
   "the relay revoked it — mint a new token": "中继已吊销它——铸造一个新 token", // lane relay-token-per-instance

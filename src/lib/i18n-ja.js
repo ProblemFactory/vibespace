@@ -12828,6 +12828,7 @@ export default {
   "The key's folders: {roots} (with their subfolders).": "このキーのフォルダー：{roots}（サブフォルダーを含む）。", // lane key-folder-picker-all
   "Audit…": "監査ログ…", // lane automation-open-limits
   "What the conversations it opens may use": "開く会話が使えるもの", // lane automation-open-limits
+  "A folder's own allow rules and hooks still apply in every mode: where they allow everything, a conversation asks nothing. A conversation this key resumes starts in the mode it ran in, if that mode is ticked here.": "どのモードでも、フォルダー自身の許可ルールとフックはそのまま有効です。すべてを許可している場合、会話は何も確認しません。このキーが再開する会話は、実行していたモードがここで選ばれていれば、そのモードで始まります。", // lane bl-design (r16199)
   "waiting for the relay admin to register it": "リレー管理者の登録待ち", // lane relay-token-per-instance
   "the relay holds another token — send the registration line again": "リレーには別のトークンが登録されています — 登録行をもう一度送ってください", // lane relay-token-per-instance
   "the relay revoked it — mint a new token": "リレーが取り消しました — 新しいトークンを発行してください", // lane relay-token-per-instance

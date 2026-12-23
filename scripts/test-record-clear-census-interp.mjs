@@ -797,6 +797,7 @@ const I_RECV = {
   'src/server/hub-act-ask.js|v': ['host', 'the verdict\'s reason / kind (PURE hub-act-policy askVerdict: a closed word) in the refusal sentence — the machine\'s own list'],
   // ── design q-046 (lane automation-keys-core) ──
   'src/lib/vault-automation.js|key': ['host', 'an automation key\'s NAME (the owner\'s own words, typed in 铸造…) in a dialog\'s title — the key\'s own record, never a record\'s text'],
+  'src/automation-keys.js|resolved': ['host', 'round 561 (主开发 r16199 M3): why the hub did not read a CLI\'s settings file, in a key\'s refusal — the reader\'s own words, a size or an error code, never the file\'s text and never a record\'s'],
   'src/server/automation-engine.js|plan.record': ['host', 'a key\'s NAME in the mint refusal sentence (a second live key of that name) — the owner\'s own words'],
   'src/server/automation-engine.js|key': ['host', 'an automation key\'s NAME on its first-use card — the owner\'s own words, never a record\'s text; its log line names the key by its id (B-ae8c, 主开发 r11969)'],
   'src/server/automation-engine.js|pick.works': ['host', 'B-3190 follow-up: the KEY granted to the caller now (its id and NAME) in the pick\'s «Task Groups unreadable» sentence — an automation key\'s name, the owner\'s own words, never a record\'s text'],
