@@ -59,7 +59,16 @@ process.env.VIBESPACE_AGENTD_ROOT = path.join(home, 'agentd-root');
 process.on('exit', () => { try { endDaemonsAndWait(path.join(home, 'agentd-root')); } catch { } for (const d of [home, dataDir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } });
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 const { DeviceManager } = require(REPO + '/src/agentd/client.js');
-const dm = new DeviceManager({ dataDir, bundlePath: path.join(REPO, 'data/bin/vibespace-agentd.js'), version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });
+// the agent as it is built, with a head that only its walk child runs: while REFUSE stands, a read of the main transcript is refused as a failing disk refuses it (B-41bc; no right can place that: it is asked at the open)
+const REFUSE = path.join(home, 'refuse-the-read'), OWN = path.join(proj, SID + '.jsonl'), AGENT = path.join(home, 'agentd-with-a-refused-read.js');
+{
+  const built = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-agentd.js'), 'utf8'), at = built.startsWith('#!') ? built.indexOf('\n') + 1 : 0, strict = /^\s*['"]use strict['"]/.test(built.slice(at)) ? "'use strict';\n" : '';
+  const head = `if (process.argv.includes('--usage-scan-child')) (() => { const fs = require('fs'), open = fs.openSync, read = fs.readSync, of = new Map();
+fs.openSync = function (p) { const fd = open.apply(this, arguments); of.set(fd, String(p)); return fd; };
+fs.readSync = function (fd) { if (of.get(fd) === ${JSON.stringify(OWN)} && fs.existsSync(${JSON.stringify(REFUSE)})) throw Object.assign(new Error('EIO: placed by the suite'), { code: 'EIO' }); return read.apply(this, arguments); }; })();\n`;
+  fs.writeFileSync(AGENT, built.slice(0, at) + strict + head + built.slice(at));
+}
+const dm = new DeviceManager({ dataDir, bundlePath: AGENT, version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });
 await dm.connect();
 
 const opCursor = path.join(home, 'op-cursor.json');
@@ -127,6 +136,19 @@ ok(r4l.length === 2 && verdictOf(r4l.some((l) => JSON.parse(l).be === 'codex')),
   const h4 = await dm.usageScan({ cursorFile: opCursor, hubCursor: h2.cursors });
   conn0.info.capabilities = caps0;
   ok(h4.since === 'unsupported' && h4.ndjson.split('\n').filter(Boolean).length === 3, 'an older daemon (no capability): it walks from its OWN cursor file (r3\'s — the 3 events since) — the answer says unsupported (the hub says since-unsupported once)', h4.ndjson.split('\n').filter(Boolean).length);
+  // 主开发 r16603 (f): one read refused, over the real link: a hub that hears it, a hub put back to an older release (it asks without `saysUnread`), then the newer one again — one agent, each ask answered as it was asked
+  {
+    const TOTAL = 1400, cxFile = path.join(cxDir, `rollout-2026-08-11T00-00-00-${TID}.jsonl`), from = (await dm.usageScan({ cursorFile: hubFile, hubCursor: h2.cursors })).cursors, rowsOf = (t) => t.split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.rid);
+    const older = async (cursors) => { const got = []; const r = await dm._streamOp({ op: 'usage-scan', cursorFile: hubFile, hubCursor: true, stdin64: Buffer.from(JSON.stringify(cursors)).toString('base64') }, { onData: (b) => got.push(b), timeoutMs: 60000 }); const lines = Buffer.concat(got).toString('utf8').split('\n').filter(Boolean); let man = null; try { man = JSON.parse(lines[lines.length - 1]); } catch { } return { code: r.code, man: man && man.__cursors__ ? man : null, rows: rowsOf(lines.join('\n')).length }; };
+    fs.appendFileSync(OWN, rec()); fs.appendFileSync(cxFile, JSON.stringify({ timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { input_tokens: 100, cached_input_tokens: 0, output_tokens: 5 }, total_token_usage: { total_tokens: TOTAL } } } }) + '\n');
+    fs.writeFileSync(REFUSE, ''); let u1 = null, o1 = null, u2 = null; try { u1 = await dm.usageScan({ cursorFile: hubFile, hubCursor: from }); o1 = await older(from); u2 = await dm.usageScan({ cursorFile: hubFile, hubCursor: u1.cursors }); } finally { fs.rmSync(REFUSE, { force: true }); }
+    const r1 = rowsOf(u1.ndjson), saidOwn = (u) => !!u && u.code === 'EIO' && u.place === OWN && u.more === undefined;
+    ok(saidOwn(u1.unread) && r1.length === 1 && r1[0].be === 'codex' && saidOwn(u2.unread) && u2.ndjson === '', `one transcript's read refused, a hub that hears it: named (${JSON.stringify(u1.unread)}), the other agent's new row in, and so at each ask`);
+    ok(o1.code === 1 && o1.man === null, `…a hub put back asks the same agent: its walk ends by the refused read (exit ${o1.code}), as an older agent's did, and hands over no cursors`);
+    const o2 = await older(u1.cursors), u3 = await dm.usageScan({ cursorFile: hubFile, hubCursor: u1.cursors });
+    ok(o2.code === 0 && !!o2.man && !('__unread__' in o2.man) && o2.rows === 1 && u3.unread === false && rowsOf(u3.ndjson).length === 1, `…the disk mended: that file's row comes once to either, the older hub is told nothing of it, the newer one «everything was read»`);
+    h2.cursors = u3.cursors;
+  }
   // B-41bc unit 3 (主开发 r16491): a storage that refuses, asked of the real daemon: what it could not list is named, the rest is in
   const cxRoot = path.join(home, '.codex', 'sessions');
   if (process.getuid && process.getuid() === 0) console.log('  - SKIP the refused folder: root lists any folder');

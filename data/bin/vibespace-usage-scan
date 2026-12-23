@@ -379,7 +379,7 @@ function treeHere(root, out) {
     for (const e of names) {
       const rel = path.join(dir, e.name); let kind = e;
       out.push(rel);
-      if (!e.isFile() && !e.isDirectory()) { try { kind = fs.statSync(path.join(root, rel)); } catch { kind = null; } }
+      if (!e.isFile() && !e.isDirectory()) { try { kind = fs.statSync(path.join(root, rel)); } catch (err) { kind = null; if (!/^(?:ENOENT|ENOTDIR|ELOOP)$/.test(String(err && err.code))) whole = false; } }   // the walker's holeAt: a folder may stand behind it
       if (kind && kind.isDirectory()) dirs.push(rel);
     }
   }

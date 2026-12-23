@@ -229,8 +229,9 @@ function unreadNorm(x) {
   if (x === false) return false;
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.floor(v) : 0);   // whatever another machine sends, this never throws
   const n = x ? num(x.n) : 0; if (!(n > 0)) return null;
+  // a place is one line of text on the owner's page: no control character, and no mark that turns the direction of the words round it
   const all = Array.isArray(x.places), first = all ? x.places[0] : x.place, more = all ? x.places.length - 1 : num(x.more);
-  const place = typeof first === 'string' ? first.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 1024) : '';
+  const place = typeof first === 'string' ? first.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g, ' ').slice(0, 1024) : '';
   return { n, code: (typeof x.code === 'string' ? x.code : '').replace(/[^\w .-]/g, '').slice(0, 48) || 'error', ...(place ? { place, ...(more > 0 ? { more, ...(all ? num(x.more) > 0 : x.over === true) ? { over: true } : {} } : {}) } : {}) };
 }
 // the hub's journal line for it: the code alone, never the place

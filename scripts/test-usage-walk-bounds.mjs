@@ -565,13 +565,14 @@ console.log('⑨ B-41bc unit 3 (主开发 r16491): what a device\'s walk left un
   const roll = (dir, n, tid) => put(path.join(dir, `rollout-2026-11-20T10-00-0${n}-${tid}.jsonl`), J({ timestamp: TS, type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { input_tokens: 10, output_tokens: 1 }, total_token_usage: { total_tokens: 11 * n } } } }) + '\n');
   const day20 = path.join(cx9, '2026', '11', '20'), day21 = path.join(cx9, '2026', '11', '21'), TID3 = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2d', TID4 = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2e';
   roll(path.dirname(day20), 4, TID4); roll(day20, 1, TID); roll(day21, 2, TID2); roll(path.join(h, 'elsewhere', '22'), 3, TID3); fs.symlinkSync(path.join(h, 'elsewhere'), path.join(cx9, '2026', 'linked'));
-  // the storage's refusal, placed before the program's own code runs, in this process and in a child: one folder's list or one file's read. Node's recursive list asks its folders past `fs`, so the
+  // the storage's refusal, placed before the program's own code runs, in this process and in a child: one folder's list, one name's stat, one file's read, or its reads past its first 8 MiB. Node's recursive list asks its folders past `fs`, so the
   // refusal of one of them is given to that call as Node gives it: the whole of it
   const pre = path.join(tmp, 'refuse.cjs');
   fs.writeFileSync(pre, `const fs = require('fs');
-const place = (verb, at, code) => { const real = { readdirSync: fs.readdirSync, openSync: fs.openSync, readSync: fs.readSync }, of = new Map(), no = () => { throw Object.assign(new Error(code + ': placed by the suite'), { code }); };
+const place = (verb, at, code) => { const real = { readdirSync: fs.readdirSync, statSync: fs.statSync, openSync: fs.openSync, readSync: fs.readSync }, of = new Map(), no = () => { throw Object.assign(new Error(code + ': placed by the suite'), { code }); };
   if (verb === 'list') fs.readdirSync = function (p, o) { if (String(p) === at || (o && o.recursive && at.startsWith(String(p)))) no(); return real.readdirSync.apply(this, arguments); };
-  else { fs.openSync = function (p) { const fd = real.openSync.apply(this, arguments); of.set(fd, String(p)); return fd; }; fs.readSync = function (fd) { if (of.get(fd) === at) no(); return real.readSync.apply(this, arguments); }; }
+  else if (verb === 'stat') fs.statSync = function (p) { if (String(p) === at) no(); return real.statSync.apply(this, arguments); };
+  else { fs.openSync = function (p) { const fd = real.openSync.apply(this, arguments); of.set(fd, String(p)); return fd; }; fs.readSync = function (fd, b, off, len, pos) { if (of.get(fd) === at && (verb !== 'past' || pos >= 8 << 20)) no(); return real.readSync.apply(this, arguments); }; }
   return () => Object.assign(fs, real); };
 module.exports = { place };
 if (process.env.VS_REFUSE_FOR_TEST) place(...JSON.parse(process.env.VS_REFUSE_FOR_TEST));
@@ -593,6 +594,14 @@ if (process.env.VS_REFUSE_FOR_TEST) place(...JSON.parse(process.env.VS_REFUSE_FO
   ok(newHub.code === 0 && J(newHub.man.__unread__) === J({ n: 1, code: 'EIO', place: f1 }) && idsOf(newHub.lines) === '11,22,33,44,req_u2' && idsOf(rest) === 'req_u1', '⑨ …a hub that hears it: that file alone is left, and named; the others are in; read again, its row comes, once', { unread: newHub.man && newHub.man.__unread__, rows: idsOf(newHub.lines), rest: idsOf(rest) });
   const part = kid(['--says-unread', '--max-out', '1']); ok(part.code === 0 && part.man.__more__ === true && part.man.__unread__ === null, '⑨ a walk stopped on its bound with nothing refused so far does not say «everything was read»', part.man && { more: part.man.__more__, unread: part.man.__unread__ });
 
+  // 主开发 r16603 (f): refused in the MIDDLE of a file, in a real child: the rows of the piece that was read are in, its cursor stands after that piece's last whole line, the rest comes once
+  {
+    const hm = homeOf('unread-middle'), big = path.join(projOf(hm, '-home-u-nine'), SID1 + '.jsonl'), envM = { HOME: hm, CODEX_HOME: path.join(hm, '.codex') }, filler = (J({ type: 'user', pad: 'x'.repeat(1 << 20) }) + '\n').repeat(9);
+    put(big, rec('req_m1') + filler + rec('req_m2'));
+    const mid = kid(['--says-unread'], ['past', big, 'EIO'], undefined, envM), at = mid.man ? mid.man.__cursors__[big].offset : -1, after = mid.man ? walk(W, hm, { cursors: mid.man.__cursors__ }).events : [];
+    ok(mid.code === 0 && idsOf(mid.lines) === 'req_m1' && J(mid.man.__unread__) === J({ n: 1, code: 'EIO', place: big }) && at > 1 << 20 && at < 8 << 20 && fs.readFileSync(big)[at - 1] === 10 && idsOf(after) === 'req_m2', '⑨ …refused in the middle of a file, a first piece of it read: that piece\'s rows are in, its cursor stands behind its last whole line, the file is named, and the next walk reads on from there', { code: mid.code, rows: idsOf(mid.lines), at, after: idsOf(after), unread: mid.man && mid.man.__unread__ });
+  }
+
   // (b) one day folder of Codex's: that day alone, in the agent's walker and in the scanner for a machine with no agent; the list otherwise in Node's own order, a link followed; a list with a hole prunes nothing
   const NodeList = M.load('src/usage-walker.js', anchored(WSRC, '  tree: (dir) => treeHere(dir),\n', `  tree: (dir) => ${NODE_LIST},\n`, 'node-list'), 'node-list'), gone = path.join(day21, `rollout-2026-11-21T10-00-00-${TID}.jsonl`), kept = { [gone]: { offset: 5, lastRid: 'x' } };
   const DeepFirst = M.load('src/usage-walker.js', anchored(WSRC, '      if (kind !== null && kind.isDirectory()) dirs.push(rel);', '      if (kind !== null && kind.isDirectory()) dirs.unshift(rel);', 'deep-first'), 'deep-first'), inOrder = J(walk(NodeList, h).events), deep = walk(DeepFirst, h).events;
@@ -605,6 +614,32 @@ if (process.env.VS_REFUSE_FOR_TEST) place(...JSON.parse(process.env.VS_REFUSE_FO
     const s = run(SCANNER), sr = run(redScan);
     ok(s.r.code === 0 && s.r.lines.join('\n') === w.events.join('\n') && s.cursors === J(w.cursors) && idsOf(sr.r.lines) === 'req_u1,req_u2', `⑨ …the shipped scanner the same (${code}), its cursors byte for byte — RED (Node's list): none of Codex`, { rows: idsOf(s.r.lines), red: idsOf(sr.r.lines), same: s.cursors === J(w.cursors) });
   }
+  // 主开发 r16603 (a): a LINK among the rollouts whose stat is refused has a hole behind it, in both programs: the other folders are in and nothing is pruned (a folder may stand there)
+  const link9 = path.join(cx9, '2026', 'linked'), live21 = path.join(day21, `rollout-2026-11-20T10-00-02-${TID2}.jsonl`), behind = path.join(link9, '22', `rollout-2026-11-22T10-00-00-${TID}.jsonl`), keptL = { [gone]: { offset: 5, lastRid: 'x' }, [live21]: { offset: 0 } };
+  const redLink = path.join(tmp, 'vibespace-usage-scan-link'); fs.writeFileSync(redLink, anchored(fs.readFileSync(SCANNER, 'utf8'), "catch (err) { kind = null; if (!/^(?:ENOENT|ENOTDIR|ELOOP)$/.test(String(err && err.code))) whole = false; }", 'catch { kind = null; }', 'scanner link'));
+  const scanWith = (file, cursors, refuse) => { const cf = path.join(h, 'scan9l.json'); fs.writeFileSync(cf, J(cursors)); const r = kid([], refuse, [file], { VIBESPACE_USAGE_CURSOR: cf }); return { code: r.code, rows: r.lines.join('\n'), cursors: fs.readFileSync(cf, 'utf8') }; };
+  for (const code of ['EIO', 'EACCES']) {
+    const w = refusing('stat', link9, code, () => walk(W, h, { cursors: keptL, prune: true })), s = scanWith(SCANNER, keptL, ['stat', link9, code]), sr = scanWith(redLink, keptL, ['stat', link9, code]), full = walk(W, h, { cursors: keptL, prune: true });
+    ok(idsOf(w.events) === '11,22,44,req_u1,req_u2' && gone in w.cursors && !(gone in full.cursors) && J(w.unread || null) === J(code === 'EIO' ? { n: 1, code, places: [link9], more: 0 } : null), `⑨ a linked folder whose stat is refused (${code}): the others are in, nothing pruned${code === 'EIO' ? ', and it is named' : ''}`, { rows: idsOf(w.events), gone: gone in w.cursors, unread: w.unread || null });
+    ok(s.code === 0 && s.rows === w.events.join('\n') && s.cursors === J(w.cursors) && !(gone in JSON.parse(sr.cursors)), `⑨ …the shipped scanner the same (${code}), its cursors byte for byte — RED (the refusal swallowed): the list told whole, a cursor pruned by it`, { same: s.cursors === J(w.cursors), red: Object.keys(JSON.parse(sr.cursors)).length });
+  }
+  // …and a link that leads NOWHERE is no hole: a dead link stops the pruning of no list, in either program
+  const deadScan = path.join(tmp, 'vibespace-usage-scan-dead'); fs.writeFileSync(deadScan, anchored(fs.readFileSync(SCANNER, 'utf8'), "if (!/^(?:ENOENT|ENOTDIR|ELOOP)$/.test(String(err && err.code))) whole = false; }", 'whole = false; }', 'scanner dead link'));
+  const DeadHole = M.load('src/usage-walker.js', anchored(WSRC, 'const holeAt = (e) => !!unansweredOf(e) || RIGHTS.has(systemOf(e));', 'const holeAt = () => true;', 'dead-hole'), 'dead-hole');
+  for (const code of ['ENOENT', 'ENOTDIR', 'ELOOP']) {
+    const [w, wr] = [W, DeadHole].map((Lib) => refusing('stat', link9, code, () => walk(Lib, h, { cursors: keptL, prune: true }))), s = scanWith(SCANNER, keptL, ['stat', link9, code]), sr = scanWith(deadScan, keptL, ['stat', link9, code]);
+    ok(!(gone in w.cursors) && live21 in w.cursors && !w.unread && s.code === 0 && s.rows === w.events.join('\n') && s.cursors === J(w.cursors) && gone in wr.cursors && gone in JSON.parse(sr.cursors), `⑨ a link that leads nowhere (${code}): nothing is said, and the list prunes as ever, in both programs — RED (any refusal a hole): the cursor of a file that is gone stays`, { gone: gone in w.cursors, scan: s.cursors === J(w.cursors), red: [gone in wr.cursors, gone in JSON.parse(sr.cursors)], unread: w.unread || null });
+  }
+  // 主开发 r16603 (b): a day folder REFUSED FOR ITS RIGHTS is said where cursors stand under it (an earlier walk read it, so the newest usage is missing), as a refused root is; where none stand, «everything was read» (the legs above)
+  const Silent = M.load('src/usage-walker.js', anchored(WSRC, ' lostUnder(rollouts.missed || [], codexDir);', '', 'rights-silent'), 'rights-silent'), read9 = walk(W, h).cursors;
+  const askR9 = (Lib, verb, at, cursors) => { const u = refusing(verb, at, 'EACCES', () => walk(Lib, h, { cursors, prune: true })).unread; return u ? `${u.n} ${u.code} ${u.places.join()}` : '-'; }, year9 = path.join(cx9, '2026');
+  const barred = [askR9(W, 'list', day20, read9), askR9(W, 'list', year9, read9), askR9(W, 'stat', link9, read9), askR9(W, 'stat', link9, { [behind]: { offset: 5 } }), askR9(W, 'list', day20, { [gone]: { offset: 5 } }), askR9(W, 'list', day20, { [day20 + '1/x.jsonl']: { offset: 5 } }), askR9(Silent, 'list', day20, read9)];
+  ok(J(barred) === J([`1 EACCES ${day20}`, `1 EACCES ${year9}`, `1 EACCES ${link9}`, `1 EACCES ${link9}`, '-', '-', '-']), '⑨ a folder of the rollouts refused for its rights, read before: named, one that holds the day folders and a linked one too; with no cursor under it (a neighbour\'s, a longer name\'s): not — RED (not asked): silent', barred);
+  // …a folder that LISTS and lets none of its files be asked (its right to be searched is gone): the files an earlier walk read are named, the others not
+  const MuteFile = M.load('src/usage-walker.js', anchored(WSRC, ' lostFile(e, fp); continue; }', ' continue; }', 'file-silent'), 'file-silent'), shut = [askR9(W, 'stat', live21, read9), askR9(W, 'stat', live21, {}), askR9(W, 'stat', live21, { [gone]: { offset: 5 } }), askR9(MuteFile, 'stat', live21, read9)];
+  ok(live21 in read9 && J(shut) === J([`1 EACCES ${live21}`, '-', '-', '-']), '⑨ a rollout whose stat is refused for its rights, read before: named; one no walk had read: not — RED (not asked): silent', shut);
+  const barredKid = [read9, {}].map((c) => { const cf = path.join(h, 'rights9.json'); fs.writeFileSync(cf, J(c)); const r = kid(['--says-unread'], ['list', day20, 'EACCES'], [AGENT, '--usage-scan-child', cf]); return r.man ? r.man.__unread__ : r.code; });
+  ok(J(barredKid) === J([{ n: 1, code: 'EACCES', place: day20 }, false]), '⑨ …and so says the agent\'s walk child to its hub', barredKid);
 
   // (c) the push: told once, told again when it changes or when the hub asks anew; a line of its own, no row and no ack; an older hub is told nothing
   const U1 = { n: 1, code: 'EIO', place: f1 }, man = (x, rows = 0) => Array.from({ length: rows }, (_, i) => J({ rid: 'p' + i, ts: 1 }) + '\n').join('') + J({ __cursors__: { f: { offset: 9 } }, ...x }) + '\n';
@@ -623,9 +658,9 @@ if (process.env.VS_REFUSE_FOR_TEST) place(...JSON.parse(process.env.VS_REFUSE_FO
   // (d) another machine's words: a code's characters alone, a bounded place, a count that is one
   const long = '/srv/' + 'p'.repeat(5000), nu = (x) => J(AC.unreadNorm(x));
   ok(nu(false) === 'false' && nu(undefined) === 'null' && nu({ n: 0, code: 'EIO' }) === 'null' && nu('x') === 'null' && nu({ n: 3, code: 'EIO', places: ['/a', '/b'], more: 0 }) === J({ n: 3, code: 'EIO', place: '/a', more: 1 }) && nu({ n: 60, code: 'EIO', places: ['/a', '/b'], more: 4 }) === J({ n: 60, code: 'EIO', place: '/a', more: 1, over: true })
-    && nu(AC.unreadNorm({ n: 60, code: 'EIO', places: ['/a', '/b'], more: 4 })) === J({ n: 60, code: 'EIO', place: '/a', more: 1, over: true }) && nu({ n: 1, code: 'E\nIO «x»\u001b[1m', place: '/a\nb' }) === J({ n: 1, code: 'EIO x1m', place: '/a b' }) && AC.unreadNorm({ n: 1, code: 'EIO', place: long }).place.length === 1024 && nu({ n: 1 }) === J({ n: 1, code: 'error' })
+    && nu(AC.unreadNorm({ n: 60, code: 'EIO', places: ['/a', '/b'], more: 4 })) === J({ n: 60, code: 'EIO', place: '/a', more: 1, over: true }) && nu({ n: 1, code: 'E\nIO «x»\u001b[1m', place: '/a\nb' }) === J({ n: 1, code: 'EIO x1m', place: '/a b' }) && nu({ n: 1, code: 'EIO', place: '/a\u202eb\u2066c\u2069d\u200fe\u061cf\u0085g\u2028h/中é' }) === J({ n: 1, code: 'EIO', place: '/a b c d e f g h/中é' }) && AC.unreadNorm({ n: 1, code: 'EIO', place: long }).place.length === 1024 && nu({ n: 1 }) === J({ n: 1, code: 'error' })
     && [{ n: 1, code: { toString: 1 } }, { n: 1, code: ['EIO'], place: { a: 1 }, more: { valueOf: 1 } }, { n: 1.5, places: [] }].every((x) => nu(x) === J({ n: 1, code: 'error' })) && [{ n: { valueOf: 1, toString: 1 } }, { n: '7' }, { n: -3 }, { n: NaN }, { n: Infinity }, [], null, true].every((x) => nu(x) === 'null'),
-    '⑨ what the hub takes of another machine\'s words: the count, a code\'s characters, the first place within 1024 characters and how many more; the same read twice; words of any other shape throw nothing', [nu({ n: 1, code: 'E\nIO «x»\u001b[1m', place: '/a\nb' }), nu({ n: 60, code: 'EIO', places: ['/a', '/b'], more: 4 })]);
+    '⑨ what the hub takes of another machine\'s words: the count, a code\'s characters, the first place within 1024 characters, no mark in it that turns the text round it, and how many more; the same read twice; words of any other shape throw nothing', [nu({ n: 1, code: 'E\nIO «x»\u001b[1m', place: '/a\nb' }), nu({ n: 60, code: 'EIO', places: ['/a', '/b'], more: 4 })]);
 
   // (e) the hub: kept with since when, said in its journal once by the code alone, gone when a walk reads all (or the agent does not say); the push, and a harvest
   const { HostManager } = require('../src/hosts.js'), { DeviceManager } = require('../src/agentd/client.js');

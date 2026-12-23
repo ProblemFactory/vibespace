@@ -107,6 +107,12 @@ try {
     check(`the conversations' folder it may no longer list: named by a line of its own (${JSON.stringify(shut)})`, JSON.stringify(shut) === JSON.stringify({ unread: { n: 1, code: 'EACCES', place: PROJ }, seq: false, rows: 0 }));
     check('…given back: «everything was read», told once more', !!mended && mended.unread === false && left.length === 4, JSON.stringify(left));
   }
+  // 主开发 r16603 (f): the same agent asked by a hub put back to an older release (its watch without `saysUnread`): its rows come, no line it would not know; asked by the newer one again: told anew
+  acking = true; const toldBefore = left.length; const olderAsk = await dm._request({ op: 'usage-events-watch', timeoutMs: 20000 });
+  fs.appendFileSync(jsonl, rec('r5')); for (let i = 0; i < 60 && !got.some((e) => e.rid === 'r5'); i++) await sleep(250);
+  await sleep(500); const toOlder = left.length - toldBefore, rowIn = got.some((e) => e.rid === 'r5');
+  const newerAsk = await dm._request({ op: 'usage-events-watch', saysUnread: true, timeoutMs: 20000 }); nudge(3); const again = await told(toldBefore + 1);
+  check('asked by an older hub: the new row comes, and nothing of what a walk left; by the newer one again: told anew', !(olderAsk && olderAsk.error) && !(newerAsk && newerAsk.error) && rowIn && toOlder === 0 && !!again && again.unread === false, JSON.stringify({ olderAsk, newerAsk, rowIn, toOlder, left }));
   if (failed) { try { console.error('--- daemon log tail ---\n' + fs.readFileSync(path.join(ROOT, 'agentd.out'), 'utf8').slice(-1500)); } catch { } }
 } finally {
   try { await dm.stop?.(); } catch { }

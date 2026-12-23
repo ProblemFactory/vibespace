@@ -498,7 +498,7 @@
   "scripts/test-usage-scan-op.mjs": {
    "kind": "meets",
    "ender": "endDaemonsAndWait",
-   "start": "const dm = new DeviceManager({ dataDir, bundlePath: path.join(REPO, 'data/bin/vibespace-agentd.js'), version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });"
+   "start": "const dm = new DeviceManager({ dataDir, bundlePath: AGENT, version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });"
   },
   "scripts/test-usage-walk-bounds.mjs": {
    "kind": "not-a-start",

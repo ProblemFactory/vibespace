@@ -240,6 +240,8 @@ const unansweredOf = (e) => { const code = systemOf(e); return code && !LASTING.
 /** A refusal of rights says nothing of a folder nobody ever read; at a root an earlier walk READ (its cursors hold files under it) the newest usage is
  *  missing (B-41bc unit 2, 主开发 r16491) */
 const RIGHTS = new Set(['EACCES', 'EPERM']);
+/** a link among the rollouts whose stat failed: a folder may stand behind it, so the list has a hole there — but for one that leads nowhere */
+const holeAt = (e) => !!unansweredOf(e) || RIGHTS.has(systemOf(e));
 const PLACES_MAX = 50;   // the places a walk names (`unread.places`)
 const HERE = Object.freeze({
   list: (dir) => fs.readdirSync(dir),
@@ -274,7 +276,7 @@ async function treeOff(root) {
     for (const e of names) {
       const rel = path.join(dirs[i], e.name);
       out.push(rel);
-      const kind = e.isFile() || e.isDirectory() ? e : (ask(), await fs.promises.stat(path.join(root, rel)).catch((err) => { if (unansweredOf(err)) hole(err, rel); return null; }));
+      const kind = e.isFile() || e.isDirectory() ? e : (ask(), await fs.promises.stat(path.join(root, rel)).catch((err) => { if (holeAt(err)) hole(err, rel); return null; }));
       if (kind && kind.isDirectory()) dirs.push(rel);
     }
   }
@@ -291,7 +293,7 @@ function treeHere(root) {
     for (const e of names) {
       const rel = path.join(dir, e.name); let kind = e;
       out.push(rel);
-      if (!e.isFile() && !e.isDirectory()) { try { kind = fs.statSync(path.join(root, rel)); } catch (err) { kind = null; if (unansweredOf(err)) hole(err, rel); } }
+      if (!e.isFile() && !e.isDirectory()) { try { kind = fs.statSync(path.join(root, rel)); } catch (err) { kind = null; if (holeAt(err)) hole(err, rel); } }
       if (kind !== null && kind.isDirectory()) dirs.push(rel);
     }
   }
@@ -408,6 +410,13 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
   };
   const missed = (e, place = null) => unread(unansweredOf(e), place || (e && e.path) || null);
   const lost = (e, root) => { const code = RIGHTS.has(systemOf(e)) ? systemOf(e) : null; if (code && Object.keys(cursors).some((k) => k.startsWith(root + path.sep))) unread(code, root); };   // a root's own list refused for its rights
+  // …and so is a folder INSIDE it (one day's of Codex's), where cursors stand under that folder (主开发 r16603); the cursors gone through once, however many are refused
+  const lostUnder = (holes, root) => {
+    const barred = holes.filter((h) => RIGHTS.has(systemOf(h.err))), held = new Set(); if (!barred.length) return;
+    for (const k of Object.keys(cursors)) for (let d = path.dirname(k); d.startsWith(root + path.sep) && !held.has(d); d = path.dirname(d)) held.add(d);
+    for (const h of barred) if (held.has(h.place)) unread(systemOf(h.err), h.place);
+  };
+  const lostFile = (e, fp) => { if (RIGHTS.has(systemOf(e)) && Object.prototype.hasOwnProperty.call(cursors, fp)) unread(systemOf(e), fp); };   // …and one of its files, where a folder lists and lets nothing in it be asked: a cursor of its own says an earlier walk read it
   const passedOver = (bytes) => { run.notRead.records++; run.notRead.bytes += bytes; };   // row B-54e3: a line past the bound, counted once
   const late = () => { if (T0 === null) T0 = now(); return now() - T0 >= Number(maxMs); };
   const spent = () => run.full || (run.full = bounded && run.readAny && (!needEvent || run.events > 0) && (run.out >= Number(maxOutBytes) || late()));
@@ -584,7 +593,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
   // difference; rollouts report no cache-write counts (cw 0).
   const codexDir = codexSessionsDir || path.join(process.env.CODEX_HOME || path.join(home, '.codex'), 'sessions');
   let rollouts = [], codexRead = false;
-  if (!leave(codexDir)) { _saidBlocked.delete(codexDir); try { rollouts = yield* disk('tree', codexDir); for (const h of rollouts.missed || []) missed(h.err, h.place); codexRead = !rollouts.missed; } catch (e) { missed(e, codexDir); lost(e, codexDir); leave(codexDir); } }   // left in the middle of the listing: said as every folder left
+  if (!leave(codexDir)) { _saidBlocked.delete(codexDir); try { rollouts = yield* disk('tree', codexDir); for (const h of rollouts.missed || []) missed(h.err, h.place); lostUnder(rollouts.missed || [], codexDir); codexRead = !rollouts.missed; } catch (e) { missed(e, codexDir); lost(e, codexDir); leave(codexDir); } }   // left in the middle of the listing: said as every folder left
   if (prune && codexRead) {   // B-5278 (L2): by the proof
     const listed = new Set(rollouts.map((rel) => path.join(codexDir, String(rel))));
     for (const k of goneKeys([].concat(...keysUnder(cursors, codexDir).values()), listed)) { delete cursors[k]; run.pruned++; }
@@ -596,7 +605,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
     if (isFixtureSid(m[1])) continue; // synthetic thread id — same rule, both harnesses
     const fp = path.join(codexDir, String(rel));
     if (yield* op(codexDir)) break;
-    let st; try { st = yield* disk('stat', fp); } catch (e) { missed(e, fp); continue; }
+    let st; try { st = yield* disk('stat', fp); } catch (e) { missed(e, fp); lostFile(e, fp); continue; }
     if (!st.isFile()) continue;
     const zst = !!m[2];
     if (zst && !ZSTD_OK) continue; // this runtime cannot read compressed rollouts
