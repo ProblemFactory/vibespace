@@ -2902,7 +2902,8 @@ export function installManageAgents(App, ctx = {}) {
         if (!a?.pooled && a?.loggedIn && (!a.email || a.emailDeclared)) items.push({ label: a.email ? t('edit email') : t('set email…'), action: doEmail });
         items.push({ label: t('Models…'), title: t('The model provider of this account and the models it may use'), action: () => openAccountModelsDialog({ accountId: id, name: a?.name || '', onTest: (model) => doTest(model) }) });
         if (!selectedHost) items.push(...this._excludeFromPoolItems(a, codexAccts, refresh)); // one click off a pool (B-ad05)
-        if (selectedHost && ctx.racct?.verdicts?.[id]?.how === 'ship') items.push({ label: t('Log in on {host} as “{name}”…', { host: hostLabel, name: a?.name || '' }), action: () => { done(); this._loginOnHostAs({ hostId: selectedHost, hostLabel, id, name: a?.name || '', backend: 'codex' }); } });   // B-9f45: its own folder there, whoever it is signed in as now — only where starts there use that folder (a login that is sent)
+        const how = selectedHost ? ctx.racct?.verdicts?.[id]?.how : null, sent = how === 'ship' || (how === 'host-login' && allowSubRemote && this.sidebar?._hostsData?.hosts?.find((h) => h.id === selectedHost)?.transport !== 'dial');
+        if (sent) items.push({ label: t('Log in on {host} as “{name}”…', { host: hostLabel, name: a?.name || '' }), action: () => { done(); this._loginOnHostAs({ hostId: selectedHost, hostLabel, id, name: a?.name || '', backend: 'codex' }); } });   // B-9f45: its own folder there, whoever it is signed in as now — only where starts there use that folder: a login that is sent, which with shipping on it is on a machine whose own login is this account too
         items.push(...this._rulesAndChecksItems('codex', { accountId: id, accountName: a?.name || '', selectedHost }));
         items.push({ separator: true }, { label: t('Remove account'), action: doDelete });
         showContextMenu(r.left, r.bottom + 4, items);

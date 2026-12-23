@@ -387,15 +387,17 @@ app.get('/api/hosts/:id/accounts-status', async (req, res) => {
           // of one account: folding it merged two people's accounts into one row, on the first look at that machine (evaluateOnHost names
           // it, held-identity-mismatch). A row SIGNED IN HERE is the account its sign-in names, and that alone: one that names nobody is
           // folded with nothing (an address typed for it, or this backfill, decides nothing), nor is one whose typed address differs from
-          // it; one address in two organizations is two accounts. A row not signed in here goes by its typed address, or a name that is
-          // one. A row whose own sign-in could not be read now is not judged at all
+          // it; one address in two organizations is two accounts, and two rows both signed in here are one only where that is SURE
+          // (sameAccount's «same»: an organization one of them does not name proves nothing). A row not signed in here goes by its
+          // typed address, or a name that is one. A row whose own sign-in could not be read now is not judged at all
           const wordOf = (x) => String(x.email || (/^\S+@\S+\.\S+$/.test(String(x.name || '').trim()) ? x.name : '')).trim().toLowerCase();
           const whoIs = (x) => accounts.identityRecordOf(x.id, { since });
           const isIt = (x) => { if (!x.loggedIn) return wordOf(x) === em; const w = whoIs(x); return !!w && w.address === em && !w.conflict; };
           if (!readNow(rec) || (wordOf(rec) && wordOf(rec) !== em)) continue;
           if (!rec.email && readNow(rec)) { try { accounts.setEmail(dirId, email); } catch { } }
           if (rec.loggedIn && !isIt(rec)) continue;
-          const dup = all.find((x) => x.id !== dirId && oauthUsageAccount(x) && readNow(x) && isIt(x) && IDENT.sameAccount(whoIs(rec), whoIs(x)) !== 'different');
+          const isOne = (x) => { const v = IDENT.sameAccount(whoIs(rec), whoIs(x)); return rec.loggedIn && x.loggedIn ? v === 'same' : v !== 'different'; };
+          const dup = all.find((x) => x.id !== dirId && oauthUsageAccount(x) && readNow(x) && isIt(x) && isOne(x));
           if (dup) {
             // A Darwin VibeSpace marks these records local-only even when this
             // particular copy lives on a Linux host. Be conservative: check

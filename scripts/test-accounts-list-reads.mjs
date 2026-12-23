@@ -415,7 +415,8 @@ console.log('\n⑧ the cures\' behaviour (round wldn7whag):');
   // (b2) THE HOST's FOLD (row B-9f45): two rows are one account only when the folder there holds what its OWN row is signed in as. A folder
   // that holds ANOTHER account's sign-in — a wrong sign-in made there, or one the person is about to replace — is no second record of that
   // account; a row signed in HERE whose login names nobody is nobody's (a typed address decides nothing), on either side; one address in
-  // two organizations is two accounts. A row not signed in here is still folded into the account its folder there holds. RED (the
+  // two organizations is two accounts, and so are two rows signed in here where one names no organization (RED: a copy that folds what is only
+  // not proven different); two of one person in one organization are one. A row not signed in here is still folded into the account its folder there holds. RED (the
   // release's fold, a copy): the look at that machine alone made one row of each of those pairs
   const foldThere = async (mod) => {
     const amF = new AccountManager({ dataDir: fs.mkdtempSync(path.join(ROOT, 'there-')), safeFs: door, platform: 'linux' }), id = {}, there = {};
@@ -426,21 +427,25 @@ console.log('\n⑧ the cures\' behaviour (round wldn7whag):');
     row('three', here(78)); row('unnamed', nobody(), 78);               // signed in here, naming nobody
     row('org-a', here(75, 'org-a')); row('org-b', here(75, 'org-b'), 75);   // one address, two organizations
     row('typed', nobody(76)); row('typed-there', notHere, 76);          // the other row's address only typed, beside a login of nobody's name
+    row('org-c', here(77, 'org-c')); row('no-org', here(77), 77);       // one address, and one of the two names no organization
     row('bare', notHere, 73);                                           // no login here: the account its folder there holds
+    row('twin-a', here(79, 'org-t')); row('twin-b', here(79, 'org-t'), 79);   // one person, one organization, twice
     for (const x of Object.values(id)) await amF.displayRefresh(x);
     const nameOf = (x) => Object.keys(id).find((k) => id[k] === x), moved = [];
     const h = { get: () => ({ transport: 'ssh', name: 'h' }), accountsStatus: async () => ({ platform: 'linux', hostSubs: Object.keys(there), hostSubEmails: { ...there } }), renameHostSubDir: async (_, from, to) => { moved.push(`${nameOf(from)}→${nameOf(to)}`); return true; } };
     const r = await quiet(() => call(wire(amF, h, mod).get.get('/api/hosts/:id/accounts-status'), { params: { id: 'h1' } }));
     const stands = (k) => !!amF.get(id[k]), emailNow = (k) => (amF.list().accounts.find((x) => x.id === id[k]) || {}).email || null;
-    return { pairs: [['one', 'two'], ['three', 'unnamed'], ['org-a', 'org-b'], ['typed', 'typed-there']].map((q) => q.filter(stands).length).join(), bare: stands('bare'), one: emailNow('one'), unnamed: emailNow('unnamed'), moved: moved.join(), verdict: r.body && r.body.verdicts && r.body.verdicts[id.one] ? r.body.verdicts[id.one].reason : null };
+    return { pairs: [['one', 'two'], ['three', 'unnamed'], ['org-a', 'org-b'], ['typed', 'typed-there'], ['org-c', 'no-org']].map((q) => q.filter(stands).length).join(), bare: stands('bare'), twin: stands('twin-b'), one: emailNow('one'), unnamed: emailNow('unnamed'), moved: moved.join(), verdict: r.body && r.body.verdicts && r.body.verdicts[id.one] ? r.body.verdicts[id.one].reason : null };
   };
   const ROUTE = 'src/server/account-usage-routes.js', ROUTE_SRC = fs.readFileSync(path.join(REPO, ROUTE), 'utf8'), at0 = ROUTE_SRC.indexOf('          const wordOf = (x) =>'), at1 = ROUTE_SRC.indexOf('          if (dup) {', at0);
   const RELEASE_FOLD = "          if (!rec.email && readNow(rec)) { try { accounts.setEmail(dirId, email); } catch { } }\n          const dup = all.find((x) => x.id !== dirId && oauthUsageAccount(x) && readNow(x)\n            && String(x.email || (String(x.name || '').includes('@') ? x.name : '')).trim().toLowerCase() === em);\n";
-  const oldFold = mutantCopies('acctfold', REPO).load(ROUTE, anchored(ROUTE_SRC, at0 > 0 && at1 > at0 ? ROUTE_SRC.slice(at0, at1) : 'the fold is not where this suite reads it', RELEASE_FOLD, 'the host route\'s fold'), 'release-fold');
-  const f1 = await foldThere(routes), f2 = await foldThere(oldFold);
-  ck('(b2) the host\'s fold: a folder there that holds ANOTHER account\'s sign-in, a login here that names nobody (either row), one address in two organizations — each pair stays two rows; the row keeps its own address and the verdict names it; the unnamed one takes the folder\'s address, no more', f1.pairs === '2,2,2,2' && f1.one === emailOf(73) && f1.unnamed === emailOf(78) && f1.verdict === 'held-identity-mismatch', JSON.stringify(f1));
-  ck('(b2) …and a row not signed in here is still folded into the account its folder there holds — that one alone', f1.bare === false && f1.moved === 'bare→one', JSON.stringify(f1));
-  ck('(b2) RED (the release\'s fold, a copy): the look at that machine makes one row of each of the four pairs', f2.pairs === '1,1,1,1', JSON.stringify(f2));
+  const FOLDS = mutantCopies('acctfold', REPO), oldFold = FOLDS.load(ROUTE, anchored(ROUTE_SRC, at0 > 0 && at1 > at0 ? ROUTE_SRC.slice(at0, at1) : 'the fold is not where this suite reads it', RELEASE_FOLD, 'the host route\'s fold'), 'release-fold');
+  const notProven = FOLDS.load(ROUTE, anchored(ROUTE_SRC, "? v === 'same' : v !== 'different'", "? v !== 'different' : v !== 'different'", 'the fold\'s own word'), 'not-proven');
+  const f1 = await foldThere(routes), f2 = await foldThere(oldFold), f3 = await foldThere(notProven);
+  ck('(b2) the host\'s fold: a folder there that holds ANOTHER account\'s sign-in, a login here that names nobody (either row), one address in two organizations or with one of them not named — each pair stays two rows; the row keeps its own address and the verdict names it; the unnamed one takes the folder\'s address, no more', f1.pairs === '2,2,2,2,2' && f1.one === emailOf(73) && f1.unnamed === emailOf(78) && f1.verdict === 'held-identity-mismatch', JSON.stringify(f1));
+  ck('(b2) …and a row not signed in here is still folded into the account its folder there holds, and a second row of one person in one organization into the first — those two alone', f1.bare === false && f1.twin === false && f1.moved === 'bare→one,twin-b→twin-a', JSON.stringify(f1));
+  ck('(b2) RED (the release\'s fold, a copy): the look at that machine makes one row of each of the five pairs', f2.pairs === '1,1,1,1,1', JSON.stringify(f2));
+  ck('(b2) RED (a copy that folds what is only not proven different): the pair with one organization unnamed becomes one row', f3.pairs === '2,2,2,2,1', JSON.stringify(f3));
   // (c) THE UNDECIDED LINK, both harnesses: a kept link counts only while its address is the machine login's present one
   const { setupUsage } = require(path.join(REPO, 'src/usage-routes.js'));
   const LD = fs.mkdtempSync(path.join(ROOT, 'link-'));

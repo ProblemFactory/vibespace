@@ -300,7 +300,8 @@ function sshLadder(c) {
             // the account's creds DIR to the host over an ssh-stdin tar stream
             // (channel-encrypted, lands in a 0700 dir), symlink the shared
             // subdirs, and point the env var at the remote copy. NEWEST WINS
-            // per file (tar --keep-newer-files, GNU; verified exit 0): OAuth
+            // for the login file (tar --keep-newer-files, GNU; verified exit 0;
+            // the account's other files go with it, below): OAuth
             // refresh tokens ROTATE, so after a remote session refreshes, the
             // HOST copy holds the live token — blindly re-shipping the stale
             // local copy would invalid_grant the account there. No rm -rf

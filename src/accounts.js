@@ -2253,8 +2253,9 @@ class AccountManager {
     const authNow = this._readAuthFor(backend, a.id);
     // B-9f45: the address its own SIGN-IN names, then a typed one, then a name that is one — the list row's order. The create hands the RAW
     // record, whose address is only ever typed: an account signed in here with nothing typed had none, so another's sign-in in its folder
-    // there was not seen and the start ran on it (shipping off)
-    const acctEmail = norm(authNow.email || a.email || (String(a.name || '').includes('@') ? a.name : ''));
+    // there was not seen and the start ran on it (shipping off). OUR long-lived-token file is no sign-in: a settings file beside it
+    // names whoever signed in there before
+    const acctEmail = norm((!authNow.oatFile && authNow.email) || a.email || (String(a.name || '').includes('@') ? a.name : ''));
     const loggedIn = !!authNow.loggedIn && !authNow.oatFile; // our long-lived-token file is the token's road ('oat'), not a login to ship
     // Hosts KNOWN to hold this account's own login (noteHostLogins write-
     // through) minus the host being evaluated: "signed in SOMEWHERE else" is

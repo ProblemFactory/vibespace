@@ -126,9 +126,9 @@ When a session on a remote host uses a VibeSpace account:
   the host → "Log in on host…") so the work bills to that machine's own login.
   If you understand the risk and still want it, enable **Settings → "Ship
   subscription logins to remote hosts"**; VibeSpace then streams the credential
-  dir over ssh-stdin into a private `0700` dir on the host (per-file
-  newest-wins, so a token the host refreshed is never overwritten by a stale
-  copy). When that dir holds another account's sign-in, nothing is sent and
+  dir over ssh-stdin into a private `0700` dir on the host (the newer login
+  wins, so a token the host refreshed is never overwritten by a stale copy; the
+  account's settings file goes with its login). When that dir holds another account's sign-in, nothing is sent and
   nothing starts: the refusal names whose it is, and its **Log in on \<host\> as
   “\<account\>”…** button puts this account's own sign-in there. A macOS
   Keychain-backed login is never shipped even with this option, because copying
