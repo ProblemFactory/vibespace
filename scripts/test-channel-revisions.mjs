@@ -148,7 +148,7 @@ function mkEngine(ENGM, dataDir, { clock = dayStartClock(), refuse = false, rost
   registry.register(fk);
   const eng = ENGM.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, registry, broadcast: () => {}, userTodos: new UserTodoManager({ dataDir, now: clock }), deliver, now: clock, log: log || { log() {}, warn() {}, error() {} }, liveSessions: () => (roster ? roster() : [{ cid: 'agent-1', name: 'Worker', groups: [] }, { cid: 'agent-2', name: 'Other', groups: [] }]), readMembership, ...(heldBound ? { heldBound } : {}), ...(onTakeWait ? { onTakeWait } : {}) });
   const recall = (...vids) => { const j = JSON.parse(fs.readFileSync(REVS, 'utf8')); for (const v of vids) j.revisions[v] = { state: 'recalled' }; fs.writeFileSync(REVS, J(j)); };
-  const tail = (c) => { const m = eng.messages(A, c, { limit: 5 }); return m.records || m; };
+  const tail = async (c) => { const m = await eng.messagesAsync(A, c, { limit: 5 }); return m.records || m; };
   const recOf = () => eng.adapterRecords().adapters.find((r) => r.id === A);
   const woke = (c) => ((eng.store.index.live()[`${A}/${c}`] || {}).wokeFor || []);
   const recalled = (c, vid) => !!Rev.recalledAtOf(eng.store.readSide(A, c, { msgs: new Set([vid]) }).filter((x) => x && x.k === 'fx'));
@@ -167,8 +167,8 @@ async function directLeg(ENGM, tag) {
   const w = mkEngine(ENGM, dataDir);
   await w.eng.pass(A, { force: true });
   await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(AGENT)], watchers: [{ principal: AGENT }] });
-  const [m6, m7, m8] = w.tail(OPS).slice(-3);
-  const n8 = w.tail(ANN).slice(-1)[0];
+  const [m6, m7, m8] = (await w.tail(OPS)).slice(-3);
+  const n8 = (await w.tail(ANN)).slice(-1)[0];
   await w.eng.onFresh(w.recOf(), OPS, [m7, m8], { origin: 'test' });
   const rows = w.woke(OPS).map((x) => ({ ...x }));
   w.recall(m7.vendorId, m6.vendorId, n8.vendorId);
@@ -212,7 +212,7 @@ async function twiceLeg(ENGM, tag) {
   await w.eng.pass(A, { force: true });
   const GRP0 = { kind: 'group', id: 'G' };
   await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(AGENT), acc(GRP0)], watchers: [{ principal: AGENT }] });
-  const m8 = w.tail(OPS).slice(-1)[0];
+  const m8 = (await w.tail(OPS)).slice(-1)[0];
   await w.eng.onFresh(w.recOf(), OPS, [m8], { origin: 'test' });
   w.clock.advance(5 * 60e3);
   await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(AGENT), acc(GRP0)], watchers: [{ principal: GRP0 }] });
@@ -241,7 +241,7 @@ async function digestLeg(ENGM, tag) {
   const w = mkEngine(ENGM, path.join(ROOT, tag));
   await w.eng.pass(A, { force: true });
   await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT)], watchers: [{ principal: AGENT, notify: 'digest', digestMinutes: 30 }] });
-  const o = w.tail(OPS).slice(-1)[0], a = w.tail(ANN).slice(-1)[0];
+  const o = (await w.tail(OPS)).slice(-1)[0], a = (await w.tail(ANN)).slice(-1)[0];
   await w.eng.onFresh(w.recOf(), OPS, [o], { origin: 'test' });
   await w.eng.onFresh(w.recOf(), ANN, [a], { origin: 'test' });
   const held = w.delivered.length;
@@ -276,7 +276,7 @@ async function refusedLeg(ENGM, tag) {
   const w = mkEngine(ENGM, path.join(ROOT, tag), { refuse: true });
   await w.eng.pass(A, { force: true });
   await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(AGENT)], watchers: [{ principal: AGENT }] });
-  const m8 = w.tail(OPS).slice(-1)[0];
+  const m8 = (await w.tail(OPS)).slice(-1)[0];
   await w.eng.onFresh(w.recOf(), OPS, [m8], { origin: 'test' });
   const rows = rowsOf(w, OPS);
   w.recall(m8.vendorId);
@@ -297,7 +297,7 @@ async function nextTurnLeg(ENGM, tag) {
   const w = mkEngine(ENGM, dataDir);
   await w.eng.pass(A, { force: true });
   await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(AGENT)], watchers: [{ principal: AGENT, delivery: 'next-turn' }] });
-  const [m6, m7, m8] = w.tail(OPS).slice(-3);
+  const [m6, m7, m8] = (await w.tail(OPS)).slice(-3);
   await w.eng.onFresh(w.recOf(), OPS, [m7, m8], { origin: 'test' });
   const rows = rowsOf(w, OPS);
   w.recall(m7.vendorId, m6.vendorId);
@@ -331,7 +331,7 @@ async function mixedLeg(ENGM, tag) {
   const w = mkEngine(ENGM, path.join(ROOT, tag));
   await w.eng.pass(A, { force: true });
   await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(AGENT), acc(AGENT2)], watchers: [{ principal: AGENT, delivery: 'next-turn' }, { principal: AGENT2 }] });
-  const [m6, m8] = [w.tail(OPS).slice(-3)[0], w.tail(OPS).slice(-1)[0]];
+  const [m6, m8] = [(await w.tail(OPS)).slice(-3)[0], (await w.tail(OPS)).slice(-1)[0]];
   await w.eng.onFresh(w.recOf(), OPS, [m8], { origin: 'test' });
   const rows = rowsOf(w, OPS).sort();
   w.recall(m8.vendorId, m6.vendorId);
@@ -352,7 +352,7 @@ async function capLeg(ENGM, tag) {
   await w.eng.pass(A, { force: true });
   const access = [acc(AGENT), acc(AGENT2)];
   await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access, watchers: [{ principal: AGENT }] });
-  const m8 = w.tail(OPS).slice(-1)[0];
+  const m8 = (await w.tail(OPS)).slice(-1)[0];
   await w.eng.onFresh(w.recOf(), OPS, [m8], { origin: 'test' });
   await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access, watchers: [{ principal: AGENT2, delivery: 'next-turn' }] });
   const flood = Array.from({ length: 45 }, (_, i) => ({ ...m8, id: `${m8.id}-f${i}`, vendorId: `${m8.vendorId}-f${i}`, at: Number(m8.at) - (i + 1) * 60e3 }));
@@ -386,7 +386,7 @@ async function carryLeg(ENGM, tag, how) {
   const w = mkEngine(ENGM, path.join(ROOT, tag), { roster: () => live });
   await w.eng.pass(A, { force: true });
   await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP, delivery: 'next-turn' }] });
-  const [m7, m8] = w.tail(OPS).slice(-2);
+  const [m7, m8] = (await w.tail(OPS)).slice(-2);
   await w.eng.onFresh(w.recOf(), OPS, [m7], { origin: 'test' });   // nobody live ⇒ parked on the next-turn road
   const parked = ((w.eng.store.index.live()[`${A}/${OPS}`] || {}).pending || []).length;
   const rows0 = rowsOf(w, OPS);
@@ -544,7 +544,7 @@ console.log('⑧ B-43bc: a member still being read is read first — the wake an
     const { st, w } = mkWorld(ENGM, tag, 'read');
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP }] });
-    const m8 = w.tail(OPS).slice(-1)[0];
+    const m8 = (await w.tail(OPS)).slice(-1)[0];
     await w.eng.onFresh(w.recOf(), OPS, [m8], { origin: 'test' });
     const woke = w.woke(OPS).map((x) => x.cid);
     st.state = 'unread';   // the member's Task Groups answer is being read again (a boot, a row edit)
@@ -558,7 +558,7 @@ console.log('⑧ B-43bc: a member still being read is read first — the wake an
     const { st, w } = mkWorld(ENGM, tag, 'read');
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP }] });
-    const m8 = w.tail(OPS).slice(-1)[0];
+    const m8 = (await w.tail(OPS)).slice(-1)[0];
     st.state = 'unread';   // the hit lands while the member's Task Groups are still being read
     await w.eng.onFresh(w.recOf(), OPS, [m8], { origin: 'test' });
     const delivered = w.delivered.map((d) => d.cid);
@@ -611,7 +611,7 @@ console.log('⑧ B-43bc: a member still being read is read first — the wake an
     const { st, w } = mkWorld2(ENGM, tag, { 'agent-1': { state: 'read', stuck: true }, 'agent-2': { state: 'out' } });
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [VIA('agent-1')] });
-    const m8 = w.tail(OPS).slice(-1)[0];
+    const m8 = (await w.tail(OPS)).slice(-1)[0];
     st.m['agent-1'].state = 'unread';
     await w.eng.onFresh(w.recOf(), OPS, [m8], { origin: 'test' });
     const then = recs(w, 'agent-1', m8);
@@ -628,7 +628,7 @@ console.log('⑧ B-43bc: a member still being read is read first — the wake an
     const { st, w } = mkWorld(ENGM, tag, 'read', { stuck: true });
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP }] });
-    const m8 = w.tail(OPS).slice(-1)[0];
+    const m8 = (await w.tail(OPS)).slice(-1)[0];
     await w.eng.onFresh(w.recOf(), OPS, [m8], { origin: 'test' });
     st.state = 'unread';
     w.recall(m8.vendorId);
@@ -676,7 +676,7 @@ console.log('⑧ B-43bc: a member still being read is read first — the wake an
     const { st, w } = mkWorld2(ENGM, tag, { 'agent-1': { state: 'read', stuck: true, carry: true }, 'agent-2': { state: 'out' } });
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP }] });
-    const m8 = w.tail(OPS).slice(-1)[0];
+    const m8 = (await w.tail(OPS)).slice(-1)[0];
     st.m['agent-1'].state = 'unread';
     await w.eng.onFresh(w.recOf(), OPS, [m8], { origin: 'test' });
     const then = recs(w, 'agent-1', m8);
@@ -699,7 +699,7 @@ console.log('⑧ B-43bc: a member still being read is read first — the wake an
     const { st, w } = mkWorld2(ENGM, tag, { 'agent-1': { state: 'read', stuck: true }, 'agent-2': { state: 'out' } });
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP }] });
-    const [m7, m8] = w.tail(OPS).slice(-2);
+    const [m7, m8] = (await w.tail(OPS)).slice(-2);
     st.m['agent-1'].state = 'unread';
     await w.eng.onFresh(w.recOf(), OPS, [m8], { origin: 'test' });
     const pending = ((w.eng.store.index.live()[`${A}/${OPS}`] || {}).pending || []).filter((p) => p && p.record && p.record.id === m8.id).length;
@@ -721,7 +721,7 @@ console.log('⑧ B-43bc: a member still being read is read first — the wake an
     const { st, w } = mkWorld2(ENGM, tag, { 'agent-1': { state: 'read', stuck: true }, 'agent-2': { state: 'read', stuck: true } });
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [VIA('agent-1'), VIA('agent-2')] });
-    const m8 = w.tail(OPS).slice(-1)[0];
+    const m8 = (await w.tail(OPS)).slice(-1)[0];
     st.m['agent-1'].state = 'unread';
     await w.eng.onFresh(w.recOf(), OPS, [m8], { origin: 'test' });   // agent-2 reached, agent-1 kept
     const first = [recs(w, 'agent-1', m8), recs(w, 'agent-2', m8)];
@@ -746,7 +746,7 @@ console.log('⑧ B-43bc: a member still being read is read first — the wake an
     const { st, w } = mkWorld2(ENGM, tag, { 'agent-1': { state: 'read', stuck: true }, 'agent-2': { state: 'out' } });
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [VIA('agent-1')] });
-    const m8 = w.tail(OPS).slice(-1)[0];
+    const m8 = (await w.tail(OPS)).slice(-1)[0];
     st.m['agent-1'].state = 'unread';
     await w.eng.onFresh(w.recOf(), OPS, [m8], { origin: 'test' });
     const said = saidKept(st, 'wake', 'agent-1');
@@ -770,7 +770,7 @@ console.log('⑧ B-43bc: a member still being read is read first — the wake an
     const { st, w } = mkWorld2(ENGM, tag, { 'agent-1': { state: 'read', stuck: true }, 'agent-2': { state: 'out' } }, { bound: { convs: 1, perConv: 2 } });
     await w.eng.pass(A, { force: true });
     for (const c of [ANN, OPS]) await w.eng.setGrain(A, { kind: 'conversation', convId: c }, { access: [acc(GRP)], watchers: [VIA('agent-1')] });
-    const ops = w.tail(OPS).slice(-5), ann = w.tail(ANN).slice(-1);
+    const ops = (await w.tail(OPS)).slice(-5), ann = (await w.tail(ANN)).slice(-1);
     st.m['agent-1'].state = 'unread';
     await w.eng.onFresh(w.recOf(), ANN, ann, { origin: 'test' });   // kept in the first conversation …
     for (const r of ops.slice(0, 4)) await w.eng.onFresh(w.recOf(), OPS, [r], { origin: 'test' });   // … the second evicts it (1 conversation); 4 kept, 2 a conversation
@@ -800,7 +800,7 @@ console.log('⑧ B-43bc: a member still being read is read first — the wake an
     const { st, w } = mkWorld2(ENGM, tag, { 'agent-1': { state: 'read', stuck: true }, 'agent-2': { state: 'out' } });
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP }, VIA('agent-1')] });
-    const [m7, m8] = w.tail(OPS).slice(-2);
+    const [m7, m8] = (await w.tail(OPS)).slice(-2);
     st.m['agent-1'].state = 'unread';
     await w.eng.onFresh(w.recOf(), OPS, [m8], { origin: 'test' });
     const pending = ((w.eng.store.index.live()[`${A}/${OPS}`] || {}).pending || []).filter((p) => p && p.record && p.record.id === m8.id).length;
@@ -827,11 +827,11 @@ console.log('⑧ B-43bc: a member still being read is read first — the wake an
     const { st, w } = mkWorld2(ENGM, tag, { 'agent-1': { state: 'read' }, 'agent-2': { state: 'out' } }, { bound: { handedPer: 1, sayMs: 60e3 } });
     await w.eng.pass(A, { force: true });
     for (const c of [OPS, ANN]) await w.eng.setGrain(A, { kind: 'conversation', convId: c }, { access: [acc(GRP)], watchers: [VIA('agent-1')] });
-    const [m6, m7, m8] = w.tail(OPS).slice(-3);
+    const [m6, m7, m8] = (await w.tail(OPS)).slice(-3);
     for (const r of [m6, m7, m8]) await w.eng.onFresh(w.recOf(), OPS, [r], { origin: 'test' });   // each name holds one: m6, then m7 forgotten — nothing waits for them
     const first = st.logged.filter((m) => m.includes('the hand-over mark forgot')).length;
     w.clock.advance(61e3);   // the window passes; the evictions have stopped
-    await w.eng.onFresh(w.recOf(), ANN, w.tail(ANN).slice(-1), { origin: 'test' });   // the mark's next write (new names: nothing forgotten) says the last count
+    await w.eng.onFresh(w.recOf(), ANN, (await w.tail(ANN)).slice(-1), { origin: 'test' });   // the mark's next write (new names: nothing forgotten) says the last count
     const lines = st.logged.filter((m) => m.includes('the hand-over mark forgot'));
     const out = { first, lines: lines.length, last: (/forgot (\d+) record/.exec(lines[lines.length - 1] || '') || [])[1] || null, routine: lines.every((m) => m.includes('nothing waits for any more — routine')), warned: st.warned.filter((m) => m.includes('the hand-over mark')).length, handed: [m6, m7, m8].map((r) => recs(w, 'agent-1', r)) };
     await w.eng.stop();
@@ -851,7 +851,7 @@ console.log('⑧ B-43bc: a member still being read is read first — the wake an
     const { st, w } = mkWorld2(ENGM, tag, { 'agent-1': { state: 'read', stuck: true }, 'agent-2': { state: 'out' } }, { bound: { handedPer: 1 } });
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP }, VIA('agent-1')] });
-    const [m7, m8] = w.tail(OPS).slice(-2);
+    const [m7, m8] = (await w.tail(OPS)).slice(-2);
     st.m['agent-1'].state = 'unread';
     await w.eng.onFresh(w.recOf(), OPS, [m8], { origin: 'test' });
     st.m['agent-1'].state = 'read';
@@ -880,7 +880,7 @@ console.log('⑧ B-43bc: a member still being read is read first — the wake an
     const { st, w } = mkWorld2(ENGM, tag, { 'agent-1': { state: 'read', stuck: true }, 'agent-2': { state: 'out' } });
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP }, VIA('agent-1')] });
-    const [m7, m8] = w.tail(OPS).slice(-2);
+    const [m7, m8] = (await w.tail(OPS)).slice(-2);
     st.m['agent-1'].state = 'unread';
     await w.eng.onFresh(w.recOf(), OPS, [m8], { origin: 'test' });   // the group's pending row; the via row kept
     st.m['agent-1'].state = 'read';   // the read lands — its signal not yet run
@@ -905,7 +905,7 @@ console.log('⑧ B-43bc: a member still being read is read first — the wake an
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT)] });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP }] });
-    const [o1, o2] = w.tail(OPS).slice(-2);
+    const [o1, o2] = (await w.tail(OPS)).slice(-2);
     await w.eng.onFresh(w.recOf(), OPS, [o1], { origin: 'test' });   // the group's wake hands o1 to agent-1 (no digest watches yet)
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [] });
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT)], watchers: [{ principal: AGENT, notify: 'digest', digestMinutes: 30 }] });
@@ -928,7 +928,7 @@ console.log('⑧ B-43bc: a member still being read is read first — the wake an
     const { st, w } = mkWorld2(ENGM, tag, { 'agent-1': { state: 'read', stuck: true }, 'agent-2': { state: 'out' } }, { bound: { perConv: 2 } });
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [] });
-    const sent = w.tail(OPS).slice(-3);
+    const sent = (await w.tail(OPS)).slice(-3);
     await w.eng.store.index.update(() => { const e2 = w.eng.store.index.entry(A, OPS, { create: false }); e2.sentBy = { 'agent:agent-1': sent.map((r) => String(r.vendorId)) }; }, { durable: true });
     st.m['agent-1'].state = 'unread';
     const reacted = await Promise.all(sent.map((r) => w.eng.react(A, OPS, r.vendorId, 'rocket')));

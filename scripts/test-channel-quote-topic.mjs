@@ -193,7 +193,7 @@ ok(verdictOf(RENDER_ROWS.filter((r) => QUOTE_ROWS.includes(r.id)).every((r) => r
   await eng.pass('fake-poll', { force: true });
   delete process.env.VIBESPACE_CHANNELS_FAKE_BIG;
   const rooms = ['fake-poll-ops', 'fake-poll-announce', 'fake-poll-big'];
-  const page = rooms.flatMap((c) => eng.messages('fake-poll', c, { limit: 200 }).map((r) => ({ ...r, room: c })));
+  const page = []; for (const c of rooms) page.push(...(await eng.messagesAsync('fake-poll', c, { limit: 200 })).map((r) => ({ ...r, room: c })));
   const chainRecs = page.filter((r) => r.threadKey && !String(r.threadKey).startsWith('fthr_'));
   const topicRecs = page.filter((r) => r.threadKey && String(r.threadKey).startsWith('fthr_'));
   const drawn = page.map((r) => ({ vid: r.vendorId, room: r.room, kind: r.place ? r.place.kind : 'plain', ...drawRow(Pane, r.place || null) }));
@@ -247,8 +247,8 @@ async function engineLeg(EngMod, name) {
   const tq = await eng.propose(AG, A, C, { text: 'a topic ON a quote', replyTo: 'om_q', placement: 'thread' });
   R.threadOnQuote = tq.ok ? { placement: tq.proposal.placement, threadKey: tq.proposal.threadKey || null } : `${tq.code}`;
   R.read = {};
-  for (const id of ['om_q', 'om_p', 'om_t1', 'om_nowhere']) { const r = eng.threadRead(A, C, id); R.read[id] = `${r.ok ? 'ok' : 'refused'}:${r.code || ''}:${(r.thread && r.thread.key) || ''}:${(r.records || []).length}`; }
-  const ar = eng.readThreadFor(AG, A, C, 'om_q');
+  for (const id of ['om_q', 'om_p', 'om_t1', 'om_nowhere']) { const r = await eng.threadRead(A, C, id); R.read[id] = `${r.ok ? 'ok' : 'refused'}:${r.code || ''}:${(r.thread && r.thread.key) || ''}:${(r.records || []).length}`; }
+  const ar = await eng.readThreadFor(AG, A, C, 'om_q');
   R.agentNote = ar && ar.note;
   const walks0 = calls.threadHistory;
   const wq = await eng.threadRefresh(A, C, 'om_q');

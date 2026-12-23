@@ -61,7 +61,7 @@ function mkEngine(ENGM, dataDir, { clock = dayStartClock(), refuse = false, rost
   registry.register(fk);
   const eng = ENGM.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, registry, broadcast: () => {}, userTodos: new UserTodoManager({ dataDir, now: clock }), deliver, now: clock, log: log || { log() {}, warn() {}, error() {} }, liveSessions: () => (roster ? roster() : [{ cid: 'agent-1', name: 'Worker', groups: [] }, { cid: 'agent-2', name: 'Other', groups: [] }]), readMembership, ...(heldBound ? { heldBound } : {}), ...(onTakeWait ? { onTakeWait } : {}) });
   const recall = (...vids) => { const j = JSON.parse(fs.readFileSync(REVS, 'utf8')); for (const v of vids) j.revisions[v] = { state: 'recalled' }; fs.writeFileSync(REVS, J(j)); };
-  const tail = (c) => { const m = eng.messages(A, c, { limit: 5 }); return m.records || m; };
+  const tail = async (c) => { const m = await eng.messagesAsync(A, c, { limit: 5 }); return m.records || m; };
   const recOf = () => eng.adapterRecords().adapters.find((r) => r.id === A);
   const woke = (c) => ((eng.store.index.live()[`${A}/${c}`] || {}).wokeFor || []);
   const recalled = (c, vid) => !!Rev.recalledAtOf(eng.store.readSide(A, c, { msgs: new Set([vid]) }).filter((x) => x && x.k === 'fx'));
@@ -111,7 +111,7 @@ console.log('① the take race: two chains, one ladder await, ONE start');
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT)], watchers: [{ principal: AGENT, notify: 'digest', digestMinutes: 30 }] });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP }] });
-    const m8 = w.tail(OPS).slice(-1)[0];
+    const m8 = (await w.tail(OPS)).slice(-1)[0];
     const fresh = w.eng.onFresh(w.recOf(), OPS, [m8], { origin: 'test' });   // the group's wake STARTS and is held in its ladder await; the account digest parks m8
     await in1;
     const second = w.eng.flushScope(A, 'account', null, 'agent:agent-1');   // the SECOND chain arrives inside the window
@@ -160,7 +160,7 @@ console.log('① the take race: two chains, one ladder await, ONE start');
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT)], watchers: [{ principal: AGENT, notify: 'digest', digestMinutes: 30 }] });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP }] });
-    const [m7, m8] = w.tail(OPS).slice(-2);
+    const [m7, m8] = (await w.tail(OPS)).slice(-2);
     await w.eng.onFresh(w.recOf(), OPS, [m8], { origin: 'test' });   // the group has no live member: m8 waits as its row; the digest parks it too
     live['agent-1'] = ['G'];
     const first = w.eng.flushScope(A, 'account', null, 'agent:agent-1');   // the DIGEST starts first and is held in its ladder await
@@ -202,7 +202,7 @@ console.log('① the take race: two chains, one ladder await, ONE start');
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT)], watchers: [{ principal: AGENT, notify: 'digest', digestMinutes: 30 }] });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP }] });
-    const m8 = w.tail(OPS).slice(-1)[0];
+    const m8 = (await w.tail(OPS)).slice(-1)[0];
     const fresh = w.eng.onFresh(w.recOf(), OPS, [m8], { origin: 'test' });   // the group's wake takes m8 and is held
     await in1;
     const d1 = await w.eng.flushScope(A, 'account', null, 'agent:agent-1');   // the digest waits 200 ms, runs out, keeps its row
@@ -248,7 +248,7 @@ console.log('① the take race: two chains, one ladder await, ONE start');
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT)], watchers: [{ principal: AGENT, notify: 'digest', digestMinutes: 30 }] });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP }] });
-    const [m7, m8] = w.tail(OPS).slice(-2);
+    const [m7, m8] = (await w.tail(OPS)).slice(-2);
     await w.eng.onFresh(w.recOf(), OPS, [m8], { origin: 'test' });   // the group's row and the digest's row both hold m8
     live['agent-1'] = ['G'];
     const first = w.eng.flushScope(A, 'account', null, 'agent:agent-1');   // the DIGEST takes m8 and is held
@@ -298,7 +298,7 @@ console.log('① the take race: two chains, one ladder await, ONE start');
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT)], watchers: [{ principal: AGENT, notify: 'digest', digestMinutes: 30 }] });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP }] });
-    const [m7, m8] = w.tail(OPS).slice(-2);
+    const [m7, m8] = (await w.tail(OPS)).slice(-2);
     await w.eng.onFresh(w.recOf(), OPS, [m8], { origin: 'test' });
     live['agent-1'] = ['G'];
     const first = w.eng.flushScope(A, 'account', null, 'agent:agent-1');   // the digest takes m8 and is held (#0)
@@ -336,7 +336,7 @@ console.log('① the take race: two chains, one ladder await, ONE start');
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT)], watchers: [{ principal: AGENT, notify: 'digest', digestMinutes: 30 }] });
     for (const c of [OPS, ANN]) await w.eng.setGrain(A, { kind: 'conversation', convId: c }, { access: [acc(GRP)], watchers: [{ principal: GRP }] });
-    const o = w.tail(OPS).slice(-1)[0], a = w.tail(ANN).slice(-1)[0];
+    const o = (await w.tail(OPS)).slice(-1)[0], a = (await w.tail(ANN)).slice(-1)[0];
     const f1 = w.eng.onFresh(w.recOf(), OPS, [o], { origin: 'test' }); await entered[0];   // the Ops room's group wake holds o in flight (#0)
     const f2 = w.eng.onFresh(w.recOf(), ANN, [a], { origin: 'test' }); await entered[1];   // the announcements' group wake holds a in flight (#1)
     const pendD = (c, rec) => ((w.eng.store.index.live()[`${A}/${c}`] || {}).pending || []).filter((p) => p && p.record && p.record.id === rec.id && p.for === 'agent:agent-1').length;
@@ -373,7 +373,7 @@ console.log('① the take race: two chains, one ladder await, ONE start');
     });
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP }] });
-    const [r0, r] = w.tail(OPS).slice(-2);
+    const [r0, r] = (await w.tail(OPS)).slice(-2);
     const pend = (rec, pk) => ((w.eng.store.index.live()[`${A}/${OPS}`] || {}).pending || []).filter((p) => p && p.record && p.record.id === rec.id && p.for === pk).length;
     const f0 = w.eng.onFresh(w.recOf(), OPS, [r0], { origin: 'test' }); await entered[0];   // a blocker: the group's wake for r0 holds the chain (#0)
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT)], watchers: [{ principal: AGENT, notify: 'digest', digestMinutes: 30 }] });   // the digest watches from now on (r0 is not its)
@@ -520,7 +520,7 @@ console.log('③ THE FAMILY\'S FINDS IN THE ENGINE (fast; round w5y5digbw items 
     });
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(GRP)], watchers: [{ principal: GRP, notify: 'digest', digestMinutes: 30 }] });
-    const m = w.tail(OPS).slice(-1)[0];
+    const m = (await w.tail(OPS)).slice(-1)[0];
     await w.eng.onFresh(w.recOf(), OPS, [m], { origin: 'test' });   // G's row holds m (the window not yet over)
     const rowG = () => ((w.eng.store.index.live()[`${A}/${OPS}`] || {}).pending || []).filter((p) => p && p.record && p.record.id === m.id && p.for === 'group:G').length;
     const rowBefore = rowG();
@@ -573,7 +573,7 @@ console.log('③ THE FAMILY\'S FINDS IN THE ENGINE (fast; round w5y5digbw items 
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT)], watchers: [{ principal: AGENT, notify: 'digest', digestMinutes: 30 }] });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP }] });
-    const m7 = w.tail(ANN).slice(-1)[0], m8 = w.tail(OPS).slice(-1)[0];
+    const m7 = (await w.tail(ANN)).slice(-1)[0], m8 = (await w.tail(OPS)).slice(-1)[0];
     await w.eng.onFresh(w.recOf(), ANN, [m7], { origin: 'test' });   // the digest's row for Announcements' m7
     const fresh = w.eng.onFresh(w.recOf(), OPS, [m8], { origin: 'test' });   // the group's wake takes m8 and is held
     await in1;
@@ -608,7 +608,7 @@ console.log('④ THE HAND-OVER CLEARS THE SAME RECEIVER\'S OTHER ROWS — a cont
     const w = mkEngine(ENGM, dataDir, { roster, answer: (k) => (refused && k === 0 ? { ok: false, reason: 'the spend cap is reached (planted)', refused: 'cap' } : null), stashAnswer: refused ? () => ({ stored: false, why: 'held in memory only (planted)' }) : null });
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT), acc(GRP)], watchers: [{ principal: AGENT, notify: 'digest', digestMinutes: 30 }, { principal: GRP, notify: 'digest', digestMinutes: 30 }] });
-    const m = w.tail(OPS).slice(-1)[0];
+    const m = (await w.tail(OPS)).slice(-1)[0];
     await w.eng.onFresh(w.recOf(), OPS, [m], { origin: 'test' });   // both digests hold m
     const before = { own: pendFor(w, m, 'agent:agent-1'), group: pendFor(w, m, 'group:G') };
     const g = await w.eng.flushScope(A, 'account', null, 'group:G');
@@ -645,7 +645,7 @@ console.log('④ THE HAND-OVER CLEARS THE SAME RECEIVER\'S OTHER ROWS — a cont
     const w = mkEngine(ENGM, dataDir, { roster, gate: (k) => (k === 0 ? (entered(), gate1) : null), heldBound: { takeWaitMs: 200 }, stashAnswer: memory ? () => ({ stored: false, why: 'held in memory only (planted)' }) : null });
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT)], watchers: [{ principal: AGENT, notify: 'digest', digestMinutes: 30 }] });
-    const [r, m] = w.tail(OPS).slice(-2);
+    const [r, m] = (await w.tail(OPS)).slice(-2);
     await w.eng.onFresh(w.recOf(), OPS, [r], { origin: 'test' });   // agent-1's digest holds r
     const first = w.eng.flushScope(A, 'account', null, 'agent:agent-1');   // it takes r and is held
     await in1;
@@ -700,7 +700,7 @@ console.log('⑤ round wig9owq5o — THE NEXT-TURN PENDING STASH KEEPS A ROW THE
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT)], watchers: [{ principal: AGENT, notify: 'digest', digestMinutes: 30 }] });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP, delivery: 'next-turn' }] });
-    const m = w.tail(OPS).slice(-1)[0];
+    const m = (await w.tail(OPS)).slice(-1)[0];
     await w.eng.onFresh(w.recOf(), OPS, [m], { origin: 'test' });   // G has no live member: its row of m waits; the digest holds m too
     live['agent-1'] = ['G'];
     const rowBefore = pendFor(w, m, 'group:G');

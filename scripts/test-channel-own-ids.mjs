@@ -48,6 +48,13 @@ const counted = (eng, fn) => {
   const t = process.hrtime.bigint(), value = fn(), ms = Number(process.hrtime.bigint() - t) / 1e6;
   return { value, opens: nonces.filter((x) => held.has(x)).length, ms };
 };
+/** …the same over an ask that is awaited: a page's log is read off the loop */
+const countedAsync = async (eng, fn) => {
+  const held = new Set(eng.adapterRecords().adapters.map((r) => String((r.auth || {}).tokenEnc || '').split('.')[0]).filter(Boolean));
+  nonces = [];
+  const t = process.hrtime.bigint(), value = await fn(), ms = Number(process.hrtime.bigint() - t) / 1e6;
+  return { value, opens: nonces.filter((x) => held.has(x)).length, ms };
+};
 
 // ── the scene ──
 const PW = 'correct horse battery staple';
@@ -95,7 +102,7 @@ async function hub(engine, tag, { big = BIG, chats = CHATS, vault = true } = {})
   const h = { dir, v, eng, handed, account,
     rec: (id) => eng.adapterRecords().adapters.find((r) => r.id === id),
     live: async (id) => { await eng.revisionsPassOf(id); },   // the engine makes the account's adapter (nothing fresh in the scene: no message is asked for again)
-    page: (a, c) => counted(eng, () => eng.messages(a, c, { limit: 50 })),
+    page: (a, c) => countedAsync(eng, () => eng.messagesAsync(a, c, { limit: 50 })),
     unlock: async () => { const r = await v.unlock(PW, {}); if (!r.ok) throw new Error(`harness: the made-up vault did not open (${r.code || 'no code'})`); },
     seal: (id, token) => { const r = h.rec(id); r.auth = { ...r.auth, tokenEnc: eng.secrets.seal(JSON.stringify(token)) }; } };
   await h.live(L); await h.live(S);
@@ -118,7 +125,7 @@ const noLock = M.load(FILE, anchored(anchored(SRC, ' || ids.epoch !== epoch)) id
 console.log('① a locked vault, first');
 const W = await hub(ENG, 'cure'), X = await hub(release, 'release', { chats: 3 });
 {
-  const a = W.page(L, 'oc_0'), b = X.page(L, 'oc_0'), sa = W.page(S, 'C0ROOM'), sb = X.page(S, 'C0ROOM');
+  const a = await W.page(L, 'oc_0'), b = await X.page(L, 'oc_0'), sa = await W.page(S, 'C0ROOM'), sb = await X.page(S, 'C0ROOM');
   ok(a.value.length === 50 && a.opens + sa.opens === 0 && mine(a.value) + mine(sa.value) === 0 && abroad(a.value) + abroad(sa.value) === 0, 'LOCKED: a Lark page and a Slack page are drawn, nothing is opened, no message is said to be the owner\'s own', { rows: a.value.length, opens: a.opens + sa.opens });
   ok(same(a.value, b.value) && same(sa.value, sb.value), 'LOCKED: both pages equal the release\'s, row for row');
   const w = waiters(W), x = waiters(X);
@@ -135,17 +142,17 @@ await W.unlock(); await X.unlock();
 let openedAt = null;
 {
   openedAt = clk.t;
-  const a = W.page(L, 'oc_big'), b = X.page(L, 'oc_big');
+  const a = await W.page(L, 'oc_big'), b = await X.page(L, 'oc_big');
   ok(a.opens === 1, `a page of a ${BIG}-message chat, its thread index built from every one: ONE open of the sign-in (the longest single page ${a.ms.toFixed(0)} ms here; the release's road ${b.ms.toFixed(0)} ms)`, { opens: a.opens });
   ok(b.opens >= 2 * BIG, `CONTROL, the release's road: ${b.opens} opens for the same page — red`, { opens: b.opens });
   ok(same(a.value, b.value) && mine(a.value) === 10 && abroad(a.value) > 0, `the page equals the release's, row for row (${mine(a.value)} of 50 the owner's own, ${abroad(a.value)} from another organization)`, { mine: mine(a.value), abroad: abroad(a.value) });
   clk.t += 60e3;
   let n = 0, longest = 0;
-  for (let round = 0; round < 2; round++) for (let i = 0; i < CHATS; i++) { const p = W.page(L, `oc_${i}`); n += p.opens; longest = Math.max(longest, p.ms); if (mine(p.value) !== 10) n += 1e6; }
-  const again = W.page(L, 'oc_big');
+  for (let round = 0; round < 2; round++) for (let i = 0; i < CHATS; i++) { const p = await W.page(L, `oc_${i}`); n += p.opens; longest = Math.max(longest, p.ms); if (mine(p.value) !== 10) n += 1e6; }
+  const again = await W.page(L, 'oc_big');
   ok(n + again.opens === 0, `${CHATS} chats of ${CHAT_MSGS} messages, twice over (more than the kept thread indexes), then the first page again: no open (the longest ${longest.toFixed(0)} ms, the first page again ${again.ms.toFixed(0)} ms)`, { opens: n + again.opens });
-  const sa = W.page(S, 'C0ROOM'), sb = X.page(S, 'C0ROOM');
-  ok(sa.opens === 1 && sb.opens >= 2 * 50 && W.page(S, 'C0ROOM').opens === 0, `Slack the same: one open, then none (the release's road: ${sb.opens})`, { cure: sa.opens, release: sb.opens });
+  const sa = await W.page(S, 'C0ROOM'), sb = await X.page(S, 'C0ROOM');
+  ok(sa.opens === 1 && sb.opens >= 2 * 50 && (await W.page(S, 'C0ROOM')).opens === 0, `Slack the same: one open, then none (the release's road: ${sb.opens})`, { cure: sa.opens, release: sb.opens });
   ok(same(sa.value, sb.value) && mine(sa.value) === 10, 'Slack\'s page equals the release\'s, row for row', { mine: mine(sa.value) });
   const list = counted(W.eng, () => W.eng.digest());
   ok(list.opens === 0, 'the channels\' list: no open', { opens: list.opens });
@@ -157,7 +164,7 @@ console.log('④ the vault\'s «last used»');
   const at = () => W.v.lastUse('channels').at, slackAt = at();
   ok(slackAt === openedAt + 60e3, 'it stands at the last open of a sign-in', { lastUsed: slackAt, opened: openedAt + 60e3 });
   clk.t += 60e3;
-  W.page(L, 'oc_big'); W.page(S, 'C0ROOM'); X.page(L, 'oc_0');
+  await W.page(L, 'oc_big'); await W.page(S, 'C0ROOM'); await X.page(L, 'oc_0');
   ok(at() === slackAt && X.v.lastUse('channels').at === clk.t, 'pages drawn a minute later leave it where it stood (the release\'s road moves it with every page)', { cure: at(), release: X.v.lastUse('channels').at });
   W.handed.get(L).tokens.read();
   ok(at() === clk.t, 'the sign-in itself read (what a fetch, a send and a renewal do): it moves', { lastUsed: at() });
@@ -167,39 +174,39 @@ console.log('③ when the kept ids go');
 {
   // a RENEWAL through the token store's own writer; the sign-in before it named no organization (an older consent)
   for (const h of [W, X]) h.seal(L, larkSignIn({ tenantKey: null }));
-  const before = W.page(L, 'oc_1'), beforeX = X.page(L, 'oc_1');
+  const before = await W.page(L, 'oc_1'), beforeX = await X.page(L, 'oc_1');
   ok(before.opens === 1 && abroad(before.value) === 0 && mine(before.value) === 10 && same(before.value, beforeX.value), 'a sign-in that names no organization: read once, nobody is said to be from another one', { opens: before.opens, abroad: abroad(before.value) });
   for (const h of [W, X]) { const r = await h.handed.get(L).tokens.write(larkSignIn(), { expiresAt: clk.t + 3600e3, scopes: ['im:message'] }); if (!r.written) throw new Error('harness: the renewal was not stored'); }
-  const after = W.page(L, 'oc_1'), afterX = X.page(L, 'oc_1');
-  ok(after.opens === 1 && abroad(after.value) > 0 && same(after.value, afterX.value) && W.page(L, 'oc_1').opens === 0, 'A RENEWAL: the new sealed text is read once, its organization known on the very next page', { opens: after.opens, abroad: abroad(after.value) });
+  const after = await W.page(L, 'oc_1'), afterX = await X.page(L, 'oc_1');
+  ok(after.opens === 1 && abroad(after.value) > 0 && same(after.value, afterX.value) && (await W.page(L, 'oc_1')).opens === 0, 'A RENEWAL: the new sealed text is read once, its organization known on the very next page', { opens: after.opens, abroad: abroad(after.value) });
   // ANOTHER SIGN-IN: another person's ids
   for (const h of [W, X]) h.seal(L, larkSignIn({ openId: 'ou_p1' }));
-  const other = W.page(L, 'oc_2'), otherX = X.page(L, 'oc_2');
+  const other = await W.page(L, 'oc_2'), otherX = await X.page(L, 'oc_2');
   const selves = (rows) => [...new Set(rows.filter((r) => r.author.isSelf).map((r) => r.author.id))];
   ok(other.opens === 1 && same(selves(other.value), ['ou_p1']) && same(other.value, otherX.value), 'ANOTHER SIGN-IN: the new one\'s ids at once, never the ones before', { opens: other.opens, selves: selves(other.value) });
   // A LOCK, with the ids kept; then an unlock
   for (const h of [W, X]) h.v.lock('door');
-  const held = W.page(L, 'oc_2'), heldX = X.page(L, 'oc_2'), stopped = waiters(W);
+  const held = await W.page(L, 'oc_2'), heldX = await X.page(L, 'oc_2'), stopped = waiters(W);
   ok(held.opens === 0 && mine(held.value) === 0 && W.handed.get(L).tokens.ownIds(() => ({ id: 'x' })) === null && same(held.value, heldX.value) && same(stopped, waiters(X)) && stopped.actors.some(([who]) => who === 'Lark work'), 'LOCKED again with the ids kept: they do not answer, nothing is opened, the vault names who it stopped, the page equals the release\'s', { opens: held.opens, mine: mine(held.value), stopped });
   for (const h of [W, X]) await h.unlock();
-  const open = W.page(L, 'oc_2');
-  ok(open.opens === 1 && same(open.value, other.value) && W.page(L, 'oc_2').opens === 0, 'UNLOCKED: read again once, then kept', { opens: open.opens });
+  const open = await W.page(L, 'oc_2');
+  ok(open.opens === 1 && same(open.value, other.value) && (await W.page(L, 'oc_2')).opens === 0, 'UNLOCKED: read again once, then kept', { opens: open.opens });
   // A DISCONNECT, by the engine's own door
   const old = W.handed.get(L).tokens;
   for (const h of [W, X]) { await h.eng.disconnect(L); await h.live(L); }
-  const gone = W.page(L, 'oc_2'), goneX = X.page(L, 'oc_2');
+  const gone = await W.page(L, 'oc_2'), goneX = await X.page(L, 'oc_2');
   ok(gone.opens === 0 && old.ownIds(() => ({ id: 'x' })) === null && W.handed.get(L).tokens.ownIds(() => ({ id: 'x' })) === null && mine(gone.value) === 0 && same(gone.value, goneX.value), 'DISCONNECTED: no id is left, in the token store it was read through or in the new one', { opens: gone.opens, mine: mine(gone.value) });
-  const slack = W.page(S, 'C0ROOM');
+  const slack = await W.page(S, 'C0ROOM');
   ok(mine(slack.value) === 10, 'the other account\'s own ids stand (each account keeps its own)');
 
   // the controls
   const A = await hub(noSealed, 'no-sealed', { big: 60, chats: 1 });
-  await A.unlock(); A.page(L, 'oc_big');
+  await A.unlock(); await A.page(L, 'oc_big');
   A.seal(L, larkSignIn({ openId: 'ou_p1' }));
-  ok(same(selves(A.page(L, 'oc_0').value), [ME]), 'CONTROL: the sealed text not compared — another sign-in is answered with the ids of the one before: red');
+  ok(same(selves((await A.page(L, 'oc_0')).value), [ME]), 'CONTROL: the sealed text not compared — another sign-in is answered with the ids of the one before: red');
   const B = await hub(noLock, 'no-lock', { big: 60, chats: 1 });
-  await B.unlock(); B.page(L, 'oc_big'); B.v.lock('door');
-  const was = waiters(B).refusals, leak = B.page(L, 'oc_0');
+  await B.unlock(); await B.page(L, 'oc_big'); B.v.lock('door');
+  const was = waiters(B).refusals, leak = await B.page(L, 'oc_0');
   ok(mine(leak.value) === 10 && waiters(B).refusals === was, 'CONTROL: the lock not asked — the kept ids answer while the vault is locked, and it names nobody: red', { mine: mine(leak.value), refusals: waiters(B).refusals - was });
   A.eng.stop(); B.eng.stop();
 }
@@ -222,8 +229,8 @@ console.log('⑤ what is handed, and to whom');
   const shut = counted(W.eng, () => [1, 2].map(() => t.ownIds(() => { picked++; return { id: 'x' }; })));
   ok(same(shut.value, [{ id: null, tenant: null }, { id: null, tenant: null }]) && picked === 0 && shut.opens === 2, 'a sign-in that cannot be opened: both null, nothing handed to the pick, nothing kept — one try an ask, as at the release', { value: shut.value, tries: shut.opens });
   const N = await hub(ENG, 'no-vault', { big: 60, chats: 1, vault: false });
-  const p = N.page(L, 'oc_big');
-  ok(p.opens === 1 && mine(p.value) === 10 && N.page(L, 'oc_0').opens === 0, 'an instance with no vault: one open, then none', { opens: p.opens, mine: mine(p.value) });
+  const p = await N.page(L, 'oc_big');
+  ok(p.opens === 1 && mine(p.value) === 10 && (await N.page(L, 'oc_0')).opens === 0, 'an instance with no vault: one open, then none', { opens: p.opens, mine: mine(p.value) });
   await N.eng.remove(L);
   await N.eng.store.adapters.update((t) => { t.adapters.push(N.account(L, 'lark', 'Lark again', larkSignIn({ openId: 'ou_p1' }))); }); await N.live(L);
   ok(N.handed.get(L).tokens.ownIds((x) => ({ id: x.openId, tenant: x.tenantKey })).id === 'ou_p1', 'an account REMOVED and added again under the same id: the new sign-in\'s own ids, never the removed one\'s');

@@ -1620,9 +1620,9 @@ async function engineSite(records) {
   const rr = await eng.setReach('im', convId, { principal: { kind: 'agent', id: 'cid-r', name: 'Reader' }, level: 'visible' });
   if (!rr || !rr.ok) throw new Error('setReach: ' + JSON.stringify(rr));
   const A = agent('cid-r', 'Reader');
-  const read = eng.readFor(A, 'im', convId, {});
+  const read = await eng.readForAsync(A, 'im', convId, {});
   const search = await eng.searchFor(A, 'obey', { adapterId: 'im' });
-  const thread = eng.readThreadFor(A, 'im', convId, records[0].vendorId, {});
+  const thread = await eng.readThreadFor(A, 'im', convId, records[0].vendorId, {});
   const printed = (list) => (list || []).map((x) => `${x.author && x.author.name}: ${x.text}`).join('\n');
   const searchMax = search.ok ? Math.max(0, ...search.results.map((x) => String(x.text || '').length)) : -1;   // the agent's search spans every conversation it may see
   return { read: read.ok ? printed(read.records) : `read refused: ${JSON.stringify(read)}`, search: search.ok ? printed(search.results) : `search refused: ${JSON.stringify(search)}`, thread: thread && thread.ok ? printed(thread.records) : (thread && thread.code === 'not-supported' ? null : `thread refused: ${JSON.stringify(thread)}`), readOk: !!read.ok, searchOk: !!search.ok, searchMax };

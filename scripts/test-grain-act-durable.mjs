@@ -266,7 +266,7 @@ if (process.argv[2] === '--child') {
     const roomWatchers = ((eng.store.index.live()[KEY] || {}).watchers || []).map((x) => x && x.principal && x.principal.id);
     // the wake, by the reader that fires: two fresh messages on the room — only the one the watcher's filter names is held for it
     const rec = eng.adapterRecords().adapters.find((r) => r.id === A);
-    const base = (() => { const m = eng.messages(A, C, { limit: 1 }); return ((m && m.records) || m || [])[0] || {}; })();
+    const m0 = await eng.messagesAsync(A, C, { limit: 1 }), base = ((m0 && m0.records) || m0 || [])[0] || {};
     const fresh = [{ ...base, id: `${C}-b526c-1`, vendorId: 'b526c-1', text: 'deploy at noon', at: clock() }, { ...base, id: `${C}-b526c-2`, vendorId: 'b526c-2', text: 'lunch at noon', at: clock() + 1 }];
     await eng.onFresh(rec, C, fresh, { origin: 'test' });
     if (eng.settleWakes) await eng.settleWakes();

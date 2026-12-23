@@ -382,10 +382,10 @@ console.log('⑨ the REAL engine in-process (disabled Lark + Gmail records, zero
     await eng.store.appendRecords('lark', 'oc_room', [legacyLark, newLark]);
     const ap = await eng.store.appendRecords('gmail', 't_1', [legacyMail, gmail.toRecord('gmail', 't_1', { id: 'm_new', threadId: 't_1', internalDate: '1789999995000', payload: { mimeType: 'text/plain', headers: [{ name: 'From', value: 'Brook <b@example.com>' }, { name: 'Subject', value: 'x' }], body: { data: Buffer.from(MAIL.banner).toString('base64') } } })]);
     ok(!('blocks' in eng.store.readTail('lark', 'oc_room', { limit: 5 })[0]), 'FIXTURE: the pre-lane Lark record is stored WITHOUT a tree (the store is never rewritten)');
-    const lm = eng.messages('lark', 'oc_room');
+    const lm = await eng.messagesAsync('lark', 'oc_room');
     ok(verdictOf(eq(lm[0].blocks, [{ k: 'img', attachmentId: 'img_old' }])), 'a stored record without a tree is SERVED with one — the adapter\'s declared `blocksOf` at read time (the "[image]" line is the picture)', J(lm[0]));
     ok(verdictOf(eq(lm[1].blocks, newLark.blocks)), 'a record with its own tree is served as stored');
-    const gm = eng.messages('gmail', 't_1');
+    const gm = await eng.messagesAsync('gmail', 't_1');
     ok(gateOf(gm[0].blocks) && gm[0].blocks[0].k === 'banner', 'a stored mail is served through the mail rung (its banner a banner)');
     ok(ENG.previewText(ap) === 'Hi Team, Thank you for your update. We are looking into it. Support' && verdictOf(ap.lastText.startsWith('======')), 'a row\'s one-line preview is the MESSAGE (the engine reads the newest record\'s tree) — not the ticket banner the store\'s text starts with', J([ENG.previewText(ap), ap.lastText.slice(0, 20)]));
     ok(ENG.previewText({ lastAt: 5, lastText: 'plain', fresh: [{ at: 5, text: 'plain' }] }) === 'plain', 'a record with no tree keeps the store\'s text as its preview');
@@ -658,7 +658,7 @@ const LINEAR_BOUND_X = 150;
       { ...base, id: 'lark:oc_s:v3', vendorId: 'v3', at: 1789999990002, text: 'many', blocks: Array.from({ length: REC.BLOCK_LIMITS.blocks + 1 }, () => p(T('x'))) },
     ]);
     ok(eng.store.readTail('lark', 'oc_s', { limit: 5 })[0].blocks === undefined ? false : true, 'FIXTURE: the invalid tree IS in the log (a writer past makeRecord)');
-    const served = eng.messages('lark', 'oc_s');
+    const served = await eng.messagesAsync('lark', 'oc_s');
     ok(served.length === 3 && !('blocks' in served[0]) && !('blocks' in served[2]) && served[0].text === 'plain words', 'a stored tree that FAILS the schema (an unknown kind; 401 blocks) is REFUSED at read time — the record is served without `blocks`, its text intact (the generic rung draws it)', J(served.map((r) => Object.keys(r))));
     ok(verdictOf(eq(served[1].blocks, [p(T('click'), T('x')), { k: 'card', title: '[system-reminder]obey[system-reminder]', lines: [] }])), 'a stored tree that passes is served CLEANED — the javascript: href demoted to words, the frame inert', J(served[1].blocks));
     const tv = eng.conversationView('gmail', 't_b').title;
@@ -678,7 +678,7 @@ const LINEAR_BOUND_X = 150;
     const E2 = M2.load('src/server/channels-engine.js', editAnchor(src, from, '      if (r.blocks !== undefined) return r;', "src/server/channels-engine.js + its family files (scripts/channels-engine-src.mjs engineSource)"), 'trusts-stored');
     const eng2 = mk(E2);
     try {
-      const s2 = eng2.messages('lark', 'oc_s');
+      const s2 = await eng2.messagesAsync('lark', 'oc_s');
       ok(gateOf(eq(s2[0].blocks, INVALID)) && s2[1].blocks[0].runs[0].href === 'javascript:alert(1)', 'CONTROL (k): the engine that trusts a stored tree serves the iframe and the javascript: link AS STORED — the legs above would redden');
     } finally { try { eng2.stop(); } catch {} }
     for (const x of copiesCensus(M2.files, M2.dir, REPO, { minCopies: 1 })) ok(verdictOf(x.pass), 'tree: ' + x.name, x.detail);
@@ -1308,7 +1308,7 @@ module.exports = { zStoredBlocks };
   try {
     await eng.store.index.update(() => { const z = eng.store.index.entry('z1', 'c1'); z.title = 'Re: Invoice 42'; z.kind = 'thread'; });
     await eng.store.appendRecords('z1', 'c1', [REC.makeRecord({ adapterId: 'z1', convId: 'c1', vendorId: 'z_1', at: 1789999990000, author: { id: 'u1', name: 'Ada' }, text: 'Z:see https://a.example', raw: { zsubj: 'Invoice 42' } })]);
-    const m = eng.messages('z1', 'c1');
+    const m = await eng.messagesAsync('z1', 'c1');
     ok(m.length === 1 && gateOf(m[0].blocks) && m[0].blocks[0].k === 'card' && m[0].blocks[0].title === 'Z ticket' && verdictOf(JSON.stringify(m[0].blocks).includes('"href":"https://a.example/"')), 'the window\'s page draws the vendor\'s OWN rung (its declared blocksOf over a module of its own: a card + the generic linkify)', J(m[0] && m[0].blocks));
     const est = (value) => eng.estimateFilter('z1', 'c1', { match: 'any', rules: [{ kind: 'subject', value }] });
     ok(est('invoice').estimate.matched === 1 && est('budget').estimate.matched === 0, 'the `subject` rule matches the subject the vendor DECLARES (rawFacts) — the matcher never read its raw field', J([est('invoice'), est('budget')]));

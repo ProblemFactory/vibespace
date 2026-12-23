@@ -272,7 +272,7 @@ let flowState = null;
   v.calls.length = 0;
   await eng.refresh('gmail', 'thr_ops_0001');
   await within(eng.idle('gmail'), 'eng.idle(gmail) after refresh()');   // refresh() resolves at its answer — the request's pass ends here, not after a sleep
-  const msgs = eng.messages('gmail', 'thr_ops_0001', { limit: 50 });
+  const msgs = await eng.messagesAsync('gmail', 'thr_ops_0001', { limit: 50 });
   ok(msgs.length === 2 && msgs[0].vendorId === 'msg_ops_a' && msgs[1].vendorId === 'msg_ops_b', `tracking ingested the thread's two messages oldest-first (${msgs.map((m) => m.vendorId).join(',')})`);
   ok(msgs[0].text === 'the nightly job was slow again, can someone look at the queue?' && msgs[0].author.name === 'Ada' && msgs[0].author.id === 'ada@example.com' && msgs[0].author.isSelf === false, 'the text is the text/plain part (the html sibling ignored); the author parsed from From');
   ok(msgs[1].author.isSelf === true && msgs[1].attachments.length === 1 && msgs[1].attachments[0].name === 'queue-graph.pdf' && msgs[1].attachments[0].bytes === 48213 && msgs[1].attachments[0].id === 'part:1', 'the authorizing user\'s own message is isSelf; an attachment is named by its PART (`part:1` — a Gmail attachmentId outgrows the record, 2026-09-26)');
@@ -305,14 +305,14 @@ let flowState = null;
   const hist = v.calls.filter((c) => c.path.endsWith('/history'));
   ok(hist.length === 1 && hist[0].q.startHistoryId === '500100' && hist[0].q.historyTypes === 'messageAdded', 'a quiet pass costs ONE history.list from the mailbox cursor (§6.3: cheap when nothing changed)');
   ok(!v.calls.some((c) => /\/threads\/thr_ops_0001$/.test(c.path) && c.q.format === 'full'), 'NEGATIVE CONTROL: no thread was fetched when history named no change');
-  ok(eng.messages('gmail', 'thr_ops_0001', { limit: 50 }).length === 2, 'and nothing was appended');
+  ok((await eng.messagesAsync('gmail', 'thr_ops_0001', { limit: 50 })).length === 2, 'and nothing was appended');
 
   // the thread grows: history names it, ONE thread read, ONE new record, the untracked thread is ignored
   clock += gmail.MAILBOX_MEMO_MS + 1000;
   v.state.history = 'grew'; v.state.grown = true;
   v.calls.length = 0;
   await eng.pass('gmail', { force: true });
-  const after = eng.messages('gmail', 'thr_ops_0001', { limit: 50 });
+  const after = await eng.messagesAsync('gmail', 'thr_ops_0001', { limit: 50 });
   ok(after.length === 3 && after[2].vendorId === 'msg_ops_c' && after[2].text === 'fixed & deployed\nBrook' && after[2].author.name === 'brook@example.com', `history.list named the thread ⇒ one thread read ⇒ the one new message appended, an HTML-only body flattened to text (${JSON.stringify(after[2].text)})`);
   ok(v.calls.filter((c) => /\/threads\/thr_ops_0001$/.test(c.path) && c.q.format === 'full').length === 1 && !v.calls.some((c) => /thr_untracked_0009/.test(c.path)), 'exactly one thread read; a thread history named that discovery never listed (outside the scope) was never fetched');
   ok(eng.store.index.snapshot().conversations['gmail/thr_ops_0001'].anchor === 'msg_ops_c', 'the anchor moved to the new newest');
@@ -325,7 +325,7 @@ let flowState = null;
   v.calls.length = 0;
   await eng.pass('gmail', { force: true });
   ok(gateOf(v.calls.some((c) => c.path.endsWith('/history'))) && gateOf(v.calls.some((c) => c.path.endsWith('/profile'))) && v.calls.filter((c) => /\/threads\/thr_ops_0001$/.test(c.path) && c.q.format === 'full').length === 1, 'a 404 on history.list RESEEDS from the profile and walks every thread once');
-  ok(eng.messages('gmail', 'thr_ops_0001', { limit: 50 }).length === 3, 'the re-read appended nothing (dedup by message id)');
+  ok((await eng.messagesAsync('gmail', 'thr_ops_0001', { limit: 50 })).length === 3, 'the re-read appended nothing (dedup by message id)');
   v.state.history = 'empty';
 
   // a thread the vendor no longer serves is SKIPPED, never a frozen pass
@@ -1394,12 +1394,12 @@ console.log('\n⑳ design 010 S6: Gmail\'s full search — messages.list?q=, a m
     const ag = await E.searchFor(AG, 'deploy', { full: true, adapterId: 'gmail' });
     const agReads = metaReads();
     const rowBefore = JSON.stringify(E.store.index.peek('gmail/thr_ops_0001'));
-    const nOps = E.messages('gmail', 'thr_ops_0001', { limit: 50 }).length;
+    const nOps = (await E.messagesAsync('gmail', 'thr_ops_0001', { limit: 50 })).length;
     clock += 25e3; v.calls.length = 0;
     const hit = own.ok ? own.hits.find((h) => h.vendorId === 'msg_arch_55') : null;
     const around = hit ? await E.aroundOwner('gmail', 'thr_archive_9', { vendorId: hit.vendorId, at: hit.at }) : null;
     const aroundReads = v.calls.filter((c) => /\/threads\//.test(c.path)).map((c) => c.q.format);
-    return { own, ownReads, lists, ag, agReads, around, aroundReads, same: rowBefore === JSON.stringify(E.store.index.peek('gmail/thr_ops_0001')) && nOps === E.messages('gmail', 'thr_ops_0001', { limit: 50 }).length, archiveBorn: !!E.store.index.peek('gmail/thr_archive_9') || (E.messages('gmail', 'thr_archive_9', { limit: 50 }) || []).length > 0 };
+    return { own, ownReads, lists, ag, agReads, around, aroundReads, same: rowBefore === JSON.stringify(E.store.index.peek('gmail/thr_ops_0001')) && nOps === (await E.messagesAsync('gmail', 'thr_ops_0001', { limit: 50 })).length, archiveBorn: !!E.store.index.peek('gmail/thr_archive_9') || (await E.messagesAsync('gmail', 'thr_archive_9', { limit: 50 }) || []).length > 0 };
   };
   // a FRESH engine connected through the same consent loopback (the one above was disconnected by an earlier leg)
   const connectFresh = async (M, tag) => {
@@ -1412,7 +1412,7 @@ console.log('\n⑳ design 010 S6: Gmail\'s full search — messages.list?q=, a m
     return E;
   };
   const e1 = await connectFresh(ENG, 'eng-s6');
-  ok(verdictOf(e1.messages('gmail', 'thr_ops_0001', { limit: 50 }).some((m) => m.vendorId === 'msg_ops_b')), 'setup: the fresh engine holds thr_ops_0001 (msg_ops_b among its stored messages)');
+  ok(verdictOf((await e1.messagesAsync('gmail', 'thr_ops_0001', { limit: 50 })).some((m) => m.vendorId === 'msg_ops_b')), 'setup: the fresh engine holds thr_ops_0001 (msg_ops_b among its stored messages)');
   const d = await drive(e1);
   const ids = d.own.ok ? d.own.hits.map((h) => h.vendorId).join() : null;
   ok(gateOf(d.own.ok) && JSON.stringify(d.lists) === JSON.stringify([{ max: '10', page: null }, { max: '10', page: 'gp-2' }]), 'the owner\'s press: messages.list with the words as `q` (no scope query — the whole mailbox), 10 a page, the second page on its token (2 a press)', JSON.stringify(d.lists));
@@ -1517,7 +1517,7 @@ console.log('\n⑳ design 010 S6: Gmail\'s full search — messages.list?q=, a m
   const e2 = await connectFresh(EC, 'eng-s6-ctl');
   const dc = await drive(e2);
   e2.stop();
-  ok(gateOf(e2.messages('gmail', 'thr_ops_0001', { limit: 50 }).some((m) => m.vendorId === 'msg_ops_b')) && dc.ownReads === 'msg_arch_55,msg_arch_56,msg_gone,msg_ops_b,msg_ops_d' && dc.agReads.split(',').length === 4, 'CONTROL: the engine copy without the hints reads the held hit on the owner\'s press and the hidden thread\'s hits on the agent\'s --full — the legs above would be RED', JSON.stringify({ own: dc.ownReads, ag: dc.agReads }));
+  ok(gateOf((await e2.messagesAsync('gmail', 'thr_ops_0001', { limit: 50 })).some((m) => m.vendorId === 'msg_ops_b')) && dc.ownReads === 'msg_arch_55,msg_arch_56,msg_gone,msg_ops_b,msg_ops_d' && dc.agReads.split(',').length === 4, 'CONTROL: the engine copy without the hints reads the held hit on the owner\'s press and the hidden thread\'s hits on the agent\'s --full — the legs above would be RED', JSON.stringify({ own: dc.ownReads, ag: dc.agReads }));
   for (const x of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 3, label: '⑳ ' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
 }
 
@@ -1810,7 +1810,7 @@ console.log('\n㉒ lane gmail-anchor-churn: the anchor is a message the vendor w
       await e2.pass('gmail', { force: true });
       rows.push({ k: cv.st.k, anchor: anchorNow(), moved: anchorNow() !== a0, reads: reads() - r0, warns: warns.length - w0 });
     };
-    const stored = () => e2.messages('gmail', CT, { limit: 100 }).map((m) => m.vendorId);
+    const stored = async () => (await e2.messagesAsync('gmail', CT, { limit: 100 })).map((m) => m.vendorId);
     return { e2, cv, warns, first, rows, poll, stored, anchorNow };
   }
   const sum = (rows, k) => rows.reduce((a, r) => a + (k === 'moved' ? (r.moved ? 1 : 0) : r[k]), 0);
@@ -1839,7 +1839,7 @@ console.log('\n㉒ lane gmail-anchor-churn: the anchor is a message the vendor w
   for (let i = 0; i < 5; i++) await yours.poll();
   const pre = await churnRig(gPre, 'draft', 'pre');
   for (let i = 0; i < 5; i++) await pre.poll();
-  const draftsY = yours.stored().filter((id) => /^d-/.test(id)).length, draftsP = pre.stored().filter((id) => /^d-/.test(id)).length;
+  const draftsY = (await yours.stored()).filter((id) => /^d-/.test(id)).length, draftsP = (await pre.stored()).filter((id) => /^d-/.test(id)).length;
   ok(yours.first.anchor === 'm-b' && sum(yours.rows, 'moved') === 0 && yours.anchorNow() === 'm-b', `yours: ONE anchor — the newest non-draft (m-b, the sent reply before the draft) — through 5 polls (${line(yours)})`, JSON.stringify(yours.first));
   ok(sum(yours.rows, 'warns') === 0 && yours.warns.length === 0, `yours: 0 warns over 5 polls (${yours.warns.length})`, yours.warns[0]);
   ok(sum(yours.rows, 'reads') === 0, `yours: 0 thread reads over 5 polls — a draft saved in the mail app is no news (${sum(yours.rows, 'reads')})`);
@@ -1865,7 +1865,7 @@ console.log('\n㉒ lane gmail-anchor-churn: the anchor is a message the vendor w
   await unk.poll();                                      // poll 8: held again
   const r1to8 = unk.rows.map((r) => r.reads).join('');
   ok(r1to8 === '11100010', `held after ${gmail.LOST_HOLD_AT} lost anchors: polls 1–3 read, 4–6 do not, poll 7 reads (a delivered message joined), poll 8 does not (${r1to8} · ${line(unk)})`);
-  ok(verdictOf(unk.stored().includes('m-r')), 'the delivered message was ingested at poll 7 — the hold delays no mail Gmail delivered');
+  ok(verdictOf((await unk.stored()).includes('m-r')), 'the delivered message was ingested at poll 7 — the hold delays no mail Gmail delivered');
   ok(unk.warns.length === 3 && gateOf(/no longer in the thread/.test(unk.warns[0])) && gateOf(/no longer in the thread/.test(unk.warns[1])) && verdictOf(/lost its anchor 3 times within an hour — it is read again when a delivered or sent message joins it/.test(unk.warns[2])), `the words: 2 lost-anchor lines + ONE hold line, then silence (${unk.warns.length})`, unk.warns.join(' | '));
   await unk.poll({ gapMs: gmail.LOST_WINDOW_MS + 61e3 });   // the hold's hour passes
   ok(unk.rows[unk.rows.length - 1].reads === 1 && unk.warns.length === 3, `past the hour the hold lapses: the mention reads the thread again (still silent: the hold was said) (${line(unk)})`);
@@ -1956,7 +1956,7 @@ console.log('\n㉓ lane gmail-draft-not-a-message: a DRAFT-labelled message is a
     await get(`${r.flow.redirectUri}/?state=${new URL(r.flow.consentUrl).searchParams.get('state')}&code=auth-code-draft`);
     const row = () => (e2.store.index.snapshot().conversations || {})[`gmail/${CT}`] || {};
     for (let i = 0; i < 100 && !row().anchor; i++) await sleep(20);   // the pass connect() kicked: discovery + the first walk
-    return { e2, row: row(), stored: e2.messages('gmail', CT, { limit: 100 }) };
+    return { e2, row: row(), stored: await e2.messagesAsync('gmail', CT, { limit: 100 }) };
   }
   const D = await draftRig(gmail, 'fix');
   const kinds = D.stored.map((m) => `${m.vendorId}:${m.kind || 'mail'}${m.draftState ? '/' + m.draftState : ''}`);
@@ -2047,8 +2047,8 @@ console.log('\n㉔ B-2f6c: a Disconnect keeps the mailbox cursor — the re-auth
     await settle(4);
     const firstReads = mb.calls.filter((c) => /\/threads\/[^/]+$/.test(c.path) && c.q.format === 'full').length;
     const known = [...mb.threads.keys()];
-    const stored = () => { const s = new Set(); for (const t of mb.threads.keys()) for (const m of e2.messages('gmail', t, { limit: 500 }) || []) s.add(m.vendorId); return s; };
-    const out = { firstReads, before: stored().size, named: known.filter((id) => (e2.store.index.entry('gmail', id, { create: false }) || {}).named === true).length };
+    const stored = async () => { const s = new Set(); for (const t of mb.threads.keys()) for (const m of await e2.messagesAsync('gmail', t, { limit: 500 }) || []) s.add(m.vendorId); return s; };
+    const out = { firstReads, before: (await stored()).size, named: known.filter((id) => (e2.store.index.entry('gmail', id, { create: false }) || {}).named === true).length };
     // the refresh dies (the client the account's token was issued under is no longer what it refreshes with — B-166e);
     // threads 0–4 gain mail, thread 5 none (the price of a LOST cursor: it is read once too)
     mb.refresh = 'dead';
@@ -2075,7 +2075,7 @@ console.log('\n㉔ B-2f6c: a Disconnect keeps the mailbox cursor — the re-auth
     } else if (road === 'rebind') await land(await e2.reauthorize('gmail', { clientPreset: 'org1' }));
     else await land(await e2.reauthorize('gmail', {}));
     await settle(8);
-    const got = stored();
+    const got = await stored();
     out.lost = adds.filter((id) => !got.has(id));
     out.lostKnown = knownAdds.filter((id) => !got.has(id)).length;
     out.reads = mb.calls.filter((c) => /\/threads\/[^/]+$/.test(c.path) && c.q.format === 'full').length - r0;

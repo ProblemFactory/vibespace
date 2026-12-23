@@ -156,8 +156,8 @@ const A = 'fake-poll', C = 'fake-poll-ops', KEY = `${A}/${C}`;
   await eng.pass(A, { force: true });
   // hidden by default: absent from list, read = not-found, and IDENTICAL to a nonexistent id
   ok(verdictOf(eng.listFor(AG).conversations.every((c) => c.adapterId !== A)), 'a fresh conversation is absent from the agent\'s list');
-  const hidden = eng.readFor(AG, A, C, {});
-  const nowhere = eng.readFor(AG, A, 'no-such-conversation', {});
+  const hidden = await eng.readForAsync(AG, A, C, {});
+  const nowhere = await eng.readForAsync(AG, A, 'no-such-conversation', {});
   ok(JSON.stringify(hidden) === JSON.stringify(nowhere) && hidden.code === 'not-found', 'a HIDDEN conversation and a NONEXISTENT one give byte-identical answers');
   // THE §17 NEGATIVE CONTROL: user grant + assignment grant, un-assign
   await eng.setReach(A, C, { principal: { kind: 'agent', id: 'agent-1', name: 'Worker' }, level: 'visible' });
@@ -170,7 +170,7 @@ const A = 'fake-poll', C = 'fake-poll-ops', KEY = `${A}/${C}`;
   const rowsAfter = ownRows(eng, KEY);
   ok(rowsAfter.length === 1 && JSON.stringify(rowsAfter[0]) === userBefore, 'NEGATIVE CONTROL: removing the access removes ONLY its own row — the user grant is byte-identical');
   ok(eng.reachFor(AG, eng.adapterRecords().adapters.find((r) => r.id === A), eng.store.index.snapshot().conversations[KEY]).level === 'visible', '…and the agent still sees the conversation');
-  ok(gateOf(eng.listFor(AG).conversations.some((c) => c.key === KEY && c.level === 'visible')) && verdictOf(eng.readFor(AG, A, C, {}).ok), 'now listed and readable');
+  ok(gateOf(eng.listFor(AG).conversations.some((c) => c.key === KEY && c.level === 'visible')) && verdictOf((await eng.readForAsync(AG, A, C, {})).ok), 'now listed and readable');
   const audit = eng.store.auditTail().filter((l) => l.kind === 'acl').map((l) => [l.op, l.origin]);
   ok(JSON.stringify(audit) === JSON.stringify([['grant', 'user'], ['grant', 'access'], ['revoke', 'access']]), 'every grant change is an audit line with who/why', JSON.stringify(audit));
   // R4: TWO principals with access — removing ONE takes exactly its own row
@@ -183,7 +183,7 @@ const A = 'fake-poll', C = 'fake-poll-ops', KEY = `${A}/${C}`;
   await eng.setAccess(A, { kind: 'conversation', convId: C }, []);
   // remove the user row
   await eng.setReach(A, C, { principal: { kind: 'agent', id: 'agent-1' }, level: null });
-  ok(ownRows(eng, KEY).length === 0 && eng.readFor(AG, A, C, {}).code === 'not-found', 'removing the user grant hides it again');
+  ok(ownRows(eng, KEY).length === 0 && (await eng.readForAsync(AG, A, C, {})).code === 'not-found', 'removing the user grant hides it again');
 
   // REQUEST flow: requestable → request → For-you item → approve ⇒ exactly ONE grant
   // lane channel-agent-watch W2: a group chat is in the account's directory by default (requestable by its title) — the
@@ -195,7 +195,7 @@ const A = 'fake-poll', C = 'fake-poll-ops', KEY = `${A}/${C}`;
   await eng.setAgentDirectory(A, { groups: true });
   await eng.setReach(A, C, { principal: { kind: 'group', id: 'g1', name: 'Ops' }, level: 'requestable' });
   const groupBefore = JSON.stringify(ownRows(eng, KEY));
-  ok(gateOf(eng.listFor(AG).conversations.some((c) => c.key === KEY && c.level === 'requestable')) && eng.readFor(AG, A, C, {}).code === 'not-found', 'requestable: listed as such, still not readable');
+  ok(gateOf(eng.listFor(AG).conversations.some((c) => c.key === KEY && c.level === 'requestable')) && (await eng.readForAsync(AG, A, C, {})).code === 'not-found', 'requestable: listed as such, still not readable');
   const rq = await eng.request(AG, A, C, 'I need to see the ops room to answer the alert');
   ok(gateOf(rq.ok) && rq.request.status === 'open' && verdictOf(rq.request.todoId), 'the request is filed with a For-you item');
   const item = userTodos.get(rq.request.todoId);
@@ -207,7 +207,7 @@ const A = 'fake-poll', C = 'fake-poll-ops', KEY = `${A}/${C}`;
   ok(gateOf(dec.ok) && gateOf(dec.grant) && dec.grant.origin === 'request' && dec.grant.level === 'visible' && dec.grant.principal.id === 'agent-1', 'approval writes EXACTLY ONE visible grant for (that agent, that conversation) with origin request');
   ok(rowsNow.length === 2 && JSON.stringify(rowsNow.filter((g) => g.origin !== 'request')) === groupBefore, 'NEGATIVE CONTROL: the group\'s requestable default is byte-identical after the approval');
   ok(userTodos.get(rq.request.todoId).status === 'done' && userTodos.get(rq.request.todoId).resolvedBy === 'allowed', 'the request\'s For-you item is resolved by the producer — `allowed` (lane chat-needs-you-card: the card\'s record says «approved»)');
-  ok(gateOf(eng.readFor(AG, A, C, {}).ok) && eng.listFor(AG).conversations.find((c) => c.key === KEY).level === 'visible', 'the agent now reads it');
+  ok(gateOf((await eng.readForAsync(AG, A, C, {})).ok) && eng.listFor(AG).conversations.find((c) => c.key === KEY).level === 'visible', 'the agent now reads it');
   ok(eng.listFor({ ...AG, id: 'agent-2' }).conversations.find((c) => c.key === KEY).level === 'requestable', 'another member of the group is still only requestable (the approval touched no default)');
   ok(!(await eng.decideRequest(rq.request.id, true)).ok, 'deciding twice is refused');
   // verify-r6 Q1: two decisions IN FLIGHT at once (Deny in one window, Approve in another) — both used to pass the
@@ -355,13 +355,13 @@ console.log('§2c agents never receive HTML: the agent route census + every agen
     const dataDir = path.join(ROOT, `html-${label}`);
     const eng = E.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, log: { log() {}, warn() {}, error() {} }, liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: ['g1'] }] });
     await eng.pass('fake-push', { force: true });
-    const owner = eng.messages('fake-push', 'fake-push-mail', { limit: 200 });
+    const owner = await eng.messagesAsync('fake-push', 'fake-push-mail', { limit: 200 });
     const ownerBodies = (Array.isArray(owner) ? owner : []).filter((r) => (r.attachments || []).some((a) => a.role === 'body')).length;
     await eng.setScopeAssignment('fake-push', { kind: 'account' }, { principal: { kind: 'agent', id: 'agent-1', name: 'Worker' }, mode: 'all' });
     const answers = {};
     answers.list = eng.listFor(AG);
     const convs = (answers.list.conversations || []).filter((c) => c.adapterId === 'fake-push');
-    for (const c of convs) answers[`read:${c.id}`] = eng.readFor(AG, 'fake-push', c.id, { limit: 200 });
+    for (const c of convs) answers[`read:${c.id}`] = await eng.readForAsync(AG, 'fake-push', c.id, { limit: 200 });
     answers.search = await eng.searchFor(AG, 'mail', {});
     answers.status = eng.statusFor(AG, null);
     answers.access = eng.accessFor(AG);
@@ -592,8 +592,8 @@ const MU = mutantU('chan-acl-u5', REPO);
   ok(stored.length >= 1000 && pages.length >= 6 && gateOf(pages.every((p) => p.n <= 200)) && dup === 0 && missing.length === 0 && seen.length === stored.length && pages[pages.length - 1].older === 0 && !pages[pages.length - 1].next
     && pages[0].older === stored.length - pages[0].n,
     `§U the agent walks the conversation (${stored.length} stored records) from its newest to its first by pages of at most 200: no record twice, none missing; each page says how many older records stand on disk and the id that asks the next`, { pages: pages.length, first: pages[0], last: pages[pages.length - 1], dup, missing: missing.length });
-  const RED = []; const rel = eng.readFor(AG, A, C, { limit: 200 }); RED.push(...(rel.records || []).map((r) => r.vendorId));
-  ok(RED.length === 200 && stored.length > 200 && !RED.includes(stored[0]) && rel.older === undefined, 'RED CONTROL: the release\'s read (the newest 200 only, no boundary, no count) never reaches the first stored record — the walk above is red on it', { got: RED.length, stored: stored.length });
+  const RED = new Set(); for (const p of pages) for (const r of ((await eng.readForAsync(AG, A, C, { limit: 200 })).records || [])) { void p; RED.add(r.vendorId); }
+  ok(RED.size === 200 && stored.length > 200 && !RED.has(stored[0]), 'RED CONTROL: as many reads that hand no boundary (the newest 200 each time) never reach the first stored record — the walk above is red on them', { reads: pages.length, got: RED.size, stored: stored.length });
   // the grants at EVERY page: a principal that may not read the conversation is refused, byte for byte the not-found of no conversation
   const AG2 = { kind: 'agent', id: 'agent-9', name: 'Stranger', groups: [], msgLevelFor: () => 'none' };
   const nowhere = JSON.stringify(await eng.readForAsync(AG2, A, 'no-such-conversation', { limit: 200 }));

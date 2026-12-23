@@ -6054,7 +6054,7 @@ console.log('\n§10c a next-turn watch\'s stored hits ride the free stash at boo
     const site = grain === 'account' ? { kind: 'account' } : { kind: 'conversation', convId: ROPS };
     const watcher = { principal: RG, delivery, ...(notify ? { notify, digestMinutes: 30 } : {}) };
     await eng.setGrain(RA, site, { access: [{ principal: RG, authority: 'draft' }], watchers: [watcher] });
-    const m = eng.messages(RA, ROPS, { limit: 3 }); const recs = (m.records || m).slice(-1);
+    const m = await eng.messagesAsync(RA, ROPS, { limit: 3 }); const recs = (m.records || m).slice(-1);
     await eng.onFresh(eng.adapterRecords().adapters.find((r) => r.id === RA), ROPS, recs, { origin: 'test' });
     await eng.settleWakes();
     const pendNow = () => ((eng.store.index.live()[`${RA}/${ROPS}`] || {}).pending || []);
@@ -6115,7 +6115,7 @@ console.log('\n§10c a next-turn watch\'s stored hits ride the free stash at boo
       deliver: { deliverToConversation: async (cid, text, o) => { billed.push({ cid, reason: o && o.spendReason }); return { ok: true, lane: 'message' }; }, stashFor: (cid, e) => { if (failing) throw new Error('ENOSPC: no space left on device'); stashed.push({ cid, lines: linesOf(e.text) }); return { stored: true }; } } });
     await eng.pass(RA, { force: true });
     await eng.setGrain(RA, { kind: 'conversation', convId: ROPS }, { access: [{ principal: RG, authority: 'draft' }], watchers: [{ principal: RG, delivery }] });
-    const m = eng.messages(RA, ROPS, { limit: 3 }); const recs = (m.records || m);
+    const m = await eng.messagesAsync(RA, ROPS, { limit: 3 }); const recs = (m.records || m);
     const [older, newer] = recs.slice(-2);
     const who = (r) => `from ${r.author && r.author.name} at`;
     const rec = eng.adapterRecords().adapters.find((r) => r.id === RA);
@@ -6198,7 +6198,7 @@ console.log('\n§10c a next-turn watch\'s stored hits ride the free stash at boo
     const get = (p) => { let out; const res = { json: (o) => { out = o; return res; }, status: () => res }; const cl = console.log; console.log = () => {}; try { routes[`GET ${p}`]({ headers: { authorization: 'Bearer vsst_m1' }, query: {}, body: {} }, res); } finally { console.log = cl; } return (out && out.context) || ''; };
     await eng.pass(RA, { force: true });
     await eng.setGrain(RA, { kind: 'conversation', convId: ROPS }, { access: [{ principal: RG, authority: 'draft' }], watchers: [{ principal: RG, delivery: 'next-turn' }] });
-    const m = eng.messages(RA, ROPS, { limit: 3 }); const older = (m.records || m).slice(-2, -1)[0];
+    const m = await eng.messagesAsync(RA, ROPS, { limit: 3 }); const older = (m.records || m).slice(-2, -1)[0];
     await eng.onFresh(eng.adapterRecords().adapters.find((r) => r.id === RA), ROPS, [older], { origin: 'test' });
     await eng.settleWakes();
     const pendNow = () => ((eng.store.index.live()[`${RA}/${ROPS}`] || {}).pending || []).length;

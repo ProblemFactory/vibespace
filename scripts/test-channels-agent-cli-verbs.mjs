@@ -84,7 +84,7 @@ const LONG_BYTES = Buffer.alloc(4096, 7);
 const server = http.createServer((req, res) => {
   const chunks = [];
   req.on('data', (c) => chunks.push(c));
-  req.on('end', () => {
+  req.on('end', async () => {
     const url = new URL(req.url, 'http://x');
     const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf-8')) : null;
     calls.push({ method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body, auth: req.headers.authorization || null });
@@ -92,7 +92,7 @@ const server = http.createServer((req, res) => {
     if (req.headers.authorization !== 'Bearer vsst_test') return send(401, { error: 'unknown session token' });
     if (url.pathname === '/api/agent/channels/list') return send(200, listAnswer ? listAnswer(url) : { ok: true, conversations: [VISIBLE, READONLY] });
     if (url.pathname === '/api/agent/channels/read') {
-      if (readAnswer) { const r = readAnswer(url); return send(r && r.ok ? 200 : 404, r); }
+      if (readAnswer) { const r = await readAnswer(url); return send(r && r.ok ? 200 : 404, r); }
       // lane channel-threads: the server's PLACE words + reactions line (spec §5.1), and a thread never walked here
       if (url.searchParams.get('conv') === 'fake-poll/threads') {
         const conversation = { key: 'fake-poll/threads', adapterId: 'fake-poll', id: 'threads', title: 'Weekly sync', polledAt: 1000 };
@@ -690,7 +690,7 @@ console.log('\n㉑ lane channels-proposals-recall: proposals [--all] · recall <
       { vendorId: 'm-mine-old', convId: C, at: t - 30 * 3600e3, author: self, text: 'yesterday\'s plan' },
       { vendorId: 'm-mine-[[fake:lost]]', convId: C, at: t - 600e3, author: self, text: 'lost in transit' },
     ]);
-    const peer = (eng.messages(A, C, { limit: 200 }) || []).find((r) => r && r.author && !r.author.isSelf && r.vendorId);
+    const peer = (await eng.messagesAsync(A, C, { limit: 200 }) || []).find((r) => r && r.author && !r.author.isSelf && r.vendorId);
     return { eng, revf, peerId: peer ? peer.vendorId : null };
   };
   const split = (conv) => { const i = String(conv || '').indexOf('/'); return [conv.slice(0, i), conv.slice(i + 1)]; };
@@ -699,7 +699,7 @@ console.log('\n㉑ lane channels-proposals-recall: proposals [--all] · recall <
     recallAnswer = (b) => eng.proposeRecall(AG, ...split(b.conv), { msg: b.msg, why: b.why || null });
   };
   const outbox = (eng) => Object.values(eng.store.outbox.snapshot().proposals);
-  const recalledText = async (eng, id) => { const r = await eng.readFor(AG, A, C, { limit: 200 }); const m = ((r && r.records) || []).find((x) => x.vendorId === id); return m ? (m.revisionText || '') : null; };
+  const recalledText = async (eng, id) => { const r = await eng.readForAsync(AG, A, C, { limit: 200 }); const m = ((r && r.records) || []).find((x) => x.vendorId === id); return m ? (m.revisionText || '') : null; };
   ok(RECALL_ROUTE_STATUS.get('not-visible') === 404 && RECALL_ROUTE_STATUS.get('not-yours') === 409 && RECALL_ROUTE_STATUS.size >= 7, `setup: the recall route's own status table parsed from src/agent-routes.js (${RECALL_ROUTE_STATUS.size} codes)`);
   ok(CAPS.recallRowOf(LARK_CAPS) && CAPS.recallRowOf(LARK_CAPS).windowSec === 86400 && LARK_CAPS.revisions.recall === true, 'the capability rule: Lark declares the WRITE half (`canRecall`, the vendor\'s 24 h window) beside the READ half (`revisions.recall`)');
   let refused = null;
@@ -1073,7 +1073,7 @@ console.log('\n㉔ lane channel-reauth-visible: a dead sign-in is named by list 
   };
   const drive = async (eng, conv) => {
     listAnswer = () => eng.listFor(AG, {});
-    readAnswer = (url) => { const k = String(url.searchParams.get('conv') || ''); const i = k.indexOf('/'); return eng.readFor(AG, k.slice(0, i), k.slice(i + 1), { limit: 20 }); };
+    readAnswer = (url) => { const k = String(url.searchParams.get('conv') || ''); const i = k.indexOf('/'); return eng.readForAsync(AG, k.slice(0, i), k.slice(i + 1), { limit: 20 }); };
     searchAnswer = (url) => eng.searchFor(AG, String(url.searchParams.get('q') || ''), { limit: 20 });
     const list = await run(['list']), read = await run(['read', conv.key]), search = await run(['search', 'zzz-nothing-matches']);
     listAnswer = null; readAnswer = null; searchAnswer = null;

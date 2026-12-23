@@ -174,7 +174,7 @@ async function askLeg(EM, tag) {
     const C = Object.keys(e.store.index.live()).filter((k) => k.startsWith(`${A}/`)).map((k) => k.slice(A.length + 1)).sort()[0];
     const ga = await e.setGrain(A, { kind: 'account' }, { access: [{ principal: AGENT, authority: 'draft' }] });
     const gw = await e.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [{ principal: AGENT, delivery: 'wake' }] });
-    const got = e.messages(A, C, { limit: 1 }), r0 = (got.records || got)[0];
+    const got = await e.messagesAsync(A, C, { limit: 1 }), r0 = (got.records || got)[0];
     const t0 = Date.now() + 60e3;
     const mk = (vid, who, dt) => ({ ...r0, id: `${r0.id}-${vid}`, vendorId: vid, at: t0 + dt, author: { id: who, name: who, isSelf: false, isBot: false }, text: `a new line (${vid})`, replyTo: null, root: null, threadKey: null });
     await e.onFresh(rec, C, [mk('own-1', 'u-ada', 0)], { origin: 'test' }); await e.settleWakes();

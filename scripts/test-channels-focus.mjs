@@ -322,7 +322,7 @@ let SPEC = null;
   const readers = [ids[5], ids[15], ids[25]];
   const R = agent('cid-reader', 'Reader');
   for (const id of readers) await eng.setReach('im', id, { principal: { kind: 'agent', id: 'cid-reader', name: 'Reader' }, level: 'visible' });
-  for (const id of readers) ok(verdictOf(eng.readFor(R, 'im', id, {}).ok), `FIXTURE: the agent reads ${id} through readFor (the agent route's door)`);
+  for (const id of readers) ok(verdictOf((await eng.readForAsync(R, 'im', id, {})).ok), `FIXTURE: the agent reads ${id} through readFor (the agent route's door)`);
   await drainIndex(eng);
   const awaitingId = ids[40];
   await eng.store.outbox.update((ob) => { ob.proposals = ob.proposals || {}; ob.proposals['p-fixture'] = { id: 'p-fixture', key: `im/${awaitingId}`, adapterId: 'im', convId: awaitingId, state: 'awaiting-approval', text: 'draft', draftedBy: { kind: 'agent', id: 'cid-a9' }, at: clock, updatedAt: clock }; });
@@ -385,7 +385,7 @@ console.log('③ the stamp, the wake\'s name, the owner\'s own message');
   // the stamp
   await eng.setReach('im', 'c00', { principal: { kind: 'agent', id: 'cid-r1', name: 'Reader One' }, level: 'visible' });
   const e0 = events.length;
-  const r1 = eng.readFor(agent('cid-r1', 'Reader One'), 'im', 'c00', {});
+  const r1 = await eng.readForAsync(agent('cid-r1', 'Reader One'), 'im', 'c00', {});
   await drainIndex(eng);
   const en = eng.store.index.peek(K);
   const newest = eng.store.readTail('im', 'c00', { limit: 1 })[0];
@@ -393,17 +393,17 @@ console.log('③ the stamp, the wake\'s name, the owner\'s own message');
   const bc = events.slice(e0).filter((m) => m.type === 'channels-updated');
   ok(bc.length === 1 && bc[0].partial === true && JSON.stringify(bc[0].changedKeys) === JSON.stringify([K]) && bc[0].digest.conversations.length === 1 && bc[0].digest.conversations[0].touch.read.name === 'Reader One', 'ONE partial broadcast of THAT row carries it (the panel repaints with no fetch)', JSON.stringify(bc.map((m) => m.changedKeys)));
   const e1 = events.length;
-  eng.readFor(agent('cid-r1', 'Reader One'), 'im', 'c00', { since: newest.at });
+  await eng.readForAsync(agent('cid-r1', 'Reader One'), 'im', 'c00', { since: newest.at });
   await drainIndex(eng);
   ok(events.length === e1 && eng.store.index.peek(K).agentReads[0].at === clock, 'the SAME tail read again inside a minute is not news: no write, no broadcast (an agent\'s read loop is not a broadcast loop)');
   clock += 61e3;
-  eng.readFor(agent('cid-r1', 'Reader One'), 'im', 'c00', {});
+  await eng.readForAsync(agent('cid-r1', 'Reader One'), 'im', 'c00', {});
   await drainIndex(eng);
   ok(events.length === e1 + 1 && eng.store.index.peek(K).agentReads[0].at === clock, '…past the minute it is re-stamped (a new "read N min ago")');
-  const hidden = eng.readFor(agent('cid-stranger', 'Stranger'), 'im', 'c00', {});
+  const hidden = await eng.readForAsync(agent('cid-stranger', 'Stranger'), 'im', 'c00', {});
   await drainIndex(eng);
   ok(hidden.code === 'not-found' && !eng.store.index.peek(K).agentReads.some((r) => r.id === 'cid-stranger'), 'a HIDDEN read never stamps (the uniform not-found leaves no trace)');
-  for (let k = 0; k < 7; k++) { await eng.setReach('im', 'c00', { principal: { kind: 'agent', id: `cid-p${k}`, name: `P${k}` }, level: 'visible' }); clock += 1000; eng.readFor(agent(`cid-p${k}`, `P${k}`), 'im', 'c00', {}); await drainIndex(eng); }
+  for (let k = 0; k < 7; k++) { await eng.setReach('im', 'c00', { principal: { kind: 'agent', id: `cid-p${k}`, name: `P${k}` }, level: 'visible' }); clock += 1000; await eng.readForAsync(agent(`cid-p${k}`, `P${k}`), 'im', 'c00', {}); await drainIndex(eng); }
   const five = eng.store.index.peek(K).agentReads;
   ok(five.length === 5 && five[0].id === 'cid-p6' && verdictOf(five.every((r, i) => i === 0 || five[i - 1].at >= r.at)), 'at most FIVE principals are kept, newest first', JSON.stringify(five.map((r) => r.id)));
   const onDisk = () => { eng.store.index.flush(); return JSON.parse(fs.readFileSync(path.join(eng.store.dir, 'index.json'), 'utf-8')).conversations[K].agentReads; };
@@ -543,12 +543,12 @@ console.log('⑤ negative controls (patched copies in this run\'s scratch dir)')
   const plainFive = await load('plain-five', '  if (page && !kept.includes(page)) kept[kept.length - 1] = page;\n', '');
   ok(plainFive.readsOf(plainFive.keptReads([{ id: 'w', name: 'Worker', at: 1, upTo: 7 }, ...[2, 3, 4, 5, 6].map((at) => ({ id: `s${at}`, at, upTo: 0, lineAt: 0 }))], 5)).read === null, 'CONTROL: the plain newest five — five searches and the read of the page is gone');
   // an engine that stamps BEFORE the reach check
-  const STAMP_AT = "    if (!ACL.canSee(reachFor(ctx, rec, en).level)) return ACL.notFound();\n    const n = Math.min(200, Math.max(1, Number(limit) || 50));\n    let records = store.readTail(adapterId, convId, { limit: n });";
-  ok(verdictOf(ENGINE_SRC.includes(STAMP_AT)), 'CONTROL setup: readFor\'s reach check is spelled once');
-  const early = MUT.load('src/server/channels-engine.js', ENGINE_SRC.replace(STAMP_AT, "    stampAgentRead([en.key], ctx, 0);\n" + STAMP_AT), 'stamp-first');
+  const STAMP_AT = "    if (!ACL.canSee(reachFor(ctx, c0.rec, c0.en).level)) return ACL.notFound();\n    const n = Math.min(200, Math.max(1, Number(limit) || 50));\n";
+  ok(verdictOf(ENGINE_SRC.includes(STAMP_AT)), 'CONTROL setup: the agent read\'s reach check (readForAsync) is spelled there');
+  const early = MUT.load('src/server/channels-engine.js', ENGINE_SRC.replace(STAMP_AT, "    stampAgentRead([c0.en.key], ctx, 0);\n" + STAMP_AT), 'stamp-first');
   const W = makeWorld(1);
   const { eng } = await engine('ctl-stamp', W, { engineMod: early });
-  eng.readFor(agent('cid-stranger', 'Stranger'), 'im', 'c00', {});
+  await eng.readForAsync(agent('cid-stranger', 'Stranger'), 'im', 'c00', {});
   await drainIndex(eng);
   ok(verdictOf((eng.store.index.peek('im/c00').agentReads || []).some((r) => r.id === 'cid-stranger')), 'CONTROL: an engine that stamps before the reach check leaves a HIDDEN reader\'s trace — the hidden-read leg reddens on it');
   eng.stop();

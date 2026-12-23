@@ -252,7 +252,7 @@ async function wakeWorlds() {
   const sc = await c.e.setAccess(c.A, c.C, [{ principal: GRP, authority: 'draft' }], { except: LEFT });
   await c.e.setWatchers(c.A, c.C, [{ principal: GRP, notify: 'wake', mode: 'all', dailyWakeCap: 50 }]);
   await c.ingest(4);
-  out.accessLeftOut = { set: sc.ok, calls: c.ladder.calls.slice(), m1Reads: c.e.readFor({ kind: 'agent', id: 'm1', groups: ['g1'] }, c.A, 'ops', {}).ok === true, m2Reads: c.e.readFor({ kind: 'agent', id: 'm2', groups: ['g1'] }, c.A, 'ops', {}).ok === true };
+  out.accessLeftOut = { set: sc.ok, calls: c.ladder.calls.slice(), m1Reads: (await c.e.readForAsync({ kind: 'agent', id: 'm1', groups: ['g1'] }, c.A, 'ops', {})).ok === true, m2Reads: (await c.e.readForAsync({ kind: 'agent', id: 'm2', groups: ['g1'] }, c.A, 'ops', {})).ok === true };
   for (const w of [a, b, c]) { try { w.e.stop(); } catch { } }
   return out;
 }

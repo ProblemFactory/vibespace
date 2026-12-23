@@ -145,18 +145,19 @@ console.log('① THE COUNT AND THE EQUALITY: no tail read on the loop; the asks,
     const registry = CH.createChannelRegistry();
     registry.register(FAKE.makeFakeAdapter({ kind: 'fake-poll', receive: 'poll', sendAs: ['user'], now: () => T_PIN, revisionsFile: path.join(pinW.dataDir, 'revisions.json') }));
     const eng = ENGM.create({ dataDir: pinW.dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, registry, broadcast: () => {}, userTodos: new UserTodoManager({ dataDir: pinW.dataDir, now: () => T_PIN }), deliver: { deliverToConversation: async () => ({ ok: true }), stashFor: () => ({ stored: true }) }, now: () => T_PIN, log: quiet, liveSessions: () => [] });
-    const reads = [], realT = eng.store.readTail;
+    const reads = [], realT = eng.store.readTail, realS = eng.store.readTailSettled;   // both roads of a tail: the page's own (awaited), the thread entry's
     eng.store.readTail = (a, c, o) => { reads.push(`${a}/${c}:${(o && o.limit) || ''}`); return realT(a, c, o); };
-    const pages = [OPS, ANN].map((c) => { const m = eng.messages(A, c, { limit: 20 }); return m.records || m; });
+    eng.store.readTailSettled = (a, c, o) => { reads.push(`${a}/${c}:${(o && o.limit) || ''}`); return realS(a, c, o); };
+    const pages = []; for (const c of [OPS, ANN]) { const m = await eng.messagesAsync(A, c, { limit: 20 }); pages.push(m.records || m); }
     // r10361 (4): a caller of the thread entry OTHER than the page view — the thread read (cc.recs only), in a restart of its own
     const th = threadOf(realT);
-    const tread = th ? J(eng.threadRead(A, th.conv, th.root)) : null;
+    const tread = th ? J(await eng.threadRead(A, th.conv, th.root)) : null;
     await eng.stop();
     return { pages: J(pages), reads, tread, th: th ? `${th.conv}:${th.root}` : null };
   };
   const pn = await pinRead(ENG), pb = await pinRead(BASE);
   ok(pn.reads.length >= 4 && J(pn.reads) === J(pb.reads) && pn.pages === pb.pages && pn.pages.length > 100 && !!pn.tread && pn.tread === pb.tread && pn.th === pb.th,
-    `threadIxOf's other callers unchanged: two rooms' pages through messages() and the thread read of ${pn.th} — the same rows, the same thread, the same tail reads in the same order (${pn.reads.join(', ')}) as today's threadIxOf (its build inline)`, { reads: [pn.reads, pb.reads], same: pn.pages === pb.pages });
+    `threadIxOf's other callers unchanged: two rooms' pages and the thread read of ${pn.th} — the same rows, the same thread, the same tail reads in the same order (${pn.reads.join(', ')}) as today's threadIxOf (its build inline)`, { reads: [pn.reads, pb.reads], same: pn.pages === pb.pages });
 }
 
 console.log('② REMOVED MEANWHILE: a row gone during its tail read is asked nothing; gone while the vendor answers, nothing is written');
@@ -213,7 +214,7 @@ console.log('⑤ THE WARM\'s WAIT (r10361): a write to the conversation inside i
       let placed = false;
       w.afterTail = async (c, o) => { if (!isWarm(c, o)) return; w.afterTail = null; placed = true; await w.eng.store.appendRecords(A, th.conv, [late]); };
       await w.recheck();
-      const tr = w.eng.threadRead(A, th.conv, th.root);
+      const tr = await w.eng.threadRead(A, th.conv, th.root);
       const out = { placed, ok: !!(tr && tr.ok), has: !!(tr && Array.isArray(tr.records) && tr.records.some((r) => r && r.vendorId === late.vendorId)), n: tr && tr.records ? tr.records.length : null };
       await w.eng.stop(); return out;
     };
@@ -242,23 +243,23 @@ console.log('⑥ THE THREAD INDEX\'s WORK ON THE LOOP, COUNTED (B-54e3, 主开�
   const run = async (E0, tag) => {
     const w = await world(E0, tag), E = w.eng, st = E.store, th = threadOf(w.realT), o = {};
     const rec = (conv, id, over = {}) => ({ ...w.m, convId: conv, vendorId: id, ...over });
-    const view = (conv, id, more = {}) => E.withView(A, conv, [rec(conv, id)], more), read = () => E.messages(A, OPS, {});
-    const stands = (f) => { const rt = st.readTail; st.readTail = (...a) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40); return rt(...a); }; try { return f(); } finally { st.readTail = rt; } };
+    const view = (conv, id, more = {}) => E.withView(A, conv, [rec(conv, id)], more), read = () => E.messagesAsync(A, OPS, {});
+    const stands = async (f) => { const rt = st.readTail; st.readTail = (...a) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40); return rt(...a); }; try { return await f(); } finally { st.readTail = rt; } };
     o.first = await did(() => view('never-seen', 'n1')); o.again = await did(() => view('never-seen', 'n1'));
     o.page = await did(() => view('never-seen', 'n2')); o.agent = await did(() => view('never-seen', 'n3', { agent: true }));
     o.many = await did(() => { for (let k = 0; k < 32; k++) view(`c${k}`, `r${k}`); }); o.standing = E.threadIxStanding();
     o.pushed = await did(() => view('never-seen', 'n1'));
-    read();
-    o.append = await did(async () => { await st.appendRecords(A, OPS, [rec(OPS, 'counted-late', { at: w.clock() })]); read(); });
+    await read();
+    o.append = await did(async () => { await st.appendRecords(A, OPS, [rec(OPS, 'counted-late', { at: w.clock() })]); return read(); });
     const bare = w.realT(A, OPS, { limit: 40 }).find((r) => r && r.vendorId && !r.threadKey && !r.root && r.kind !== 'system');
-    o.place = await did(async () => { const x = await st.widenPlaces(A, OPS, [{ vendorId: bare.vendorId, threadKey: 'omt_counted' }], { src: 'walk' }); read(); return x.widened.length; }, 20);
+    o.place = await did(async () => { const x = await st.widenPlaces(A, OPS, [{ vendorId: bare.vendorId, threadKey: 'omt_counted' }], { src: 'walk' }); await read(); return x.widened.length; }, 20);
     const oldest = (n) => ({ at: Math.min(...w.realT(A, OPS, { limit: 5000 }).map((r) => Number(r.at) || Infinity)) - n });
-    o.older = await did(async () => { await st.prependRecords(A, OPS, [rec(OPS, 'counted-older', oldest(1000))]); read(); });
+    o.older = await did(async () => { await st.prependRecords(A, OPS, [rec(OPS, 'counted-older', oldest(1000))]); return read(); });
     o.loadOlder = await did(async () => { await st.prependRecords(A, OPS, [rec(OPS, 'counted-older-2', oldest(1000))]); await E.loadOlder(A, OPS, { before: w.clock() + 1000, limit: 1 }); });
     for (const [k, before] of [['newest', null], ['scrolled', w.clock() + 1000]]) o[k] = await did(async () => { await st.prependRecords(A, OPS, [rec(OPS, 'counted-' + k, oldest(1000))]); await E.messagesAsync(A, OPS, { before, limit: 1 }); });   // a window's two pages from the log
-    o.name = await did(async () => { await E.setAlias(A, String(w.m.author.id), 'Made-up Name'); read(); });
+    o.name = await did(async () => { await E.setAlias(A, String(w.m.author.id), 'Made-up Name'); await read(); });
     o.thread = await did(() => E.threadRead(A, th.conv, th.root)); o.threadAgent = await did(() => E.threadRead(A, th.conv, th.root, { agent: true }));
-    o.trim = await did(() => { const t = st.trim(A, OPS, { days: 36500, maxRecords: 1, floorDays: 0 }); stands(read); return t.removed; });
+    o.trim = await did(async () => { const t = st.trim(A, OPS, { days: 36500, maxRecords: 1, floorDays: 0 }); await stands(read); return t.removed; });
     await E.stop(); return o;
   };
   const g = await run(ENG, 'counts');
@@ -302,7 +303,7 @@ console.log('⑦ THE READS OF A CONVERSATION\'s FILES THAT HOLD THE LOOP, COUNTE
   o.first = await did(() => slow(async () => (await st.appendRecords(A, ANN, [rec(ANN, 'read-1')])).appended)); o.next = await did(async () => (await st.appendRecords(A, ANN, [rec(ANN, 'read-2')])).appended);
   const bare = w.realT(A, OPS, { limit: 40 }).find((r) => r && r.vendorId && !r.threadKey && !r.root && r.kind !== 'system');
   const wide = (await st.widenPlaces(A, OPS, [{ vendorId: bare.vendorId, threadKey: 'omt_read' }], { src: 'walk' })).widened.length;   // OPS has a side log from here on
-  o.page = await did(() => E.messages(A, OPS, {}).length); o.unread = await did(() => (st.countSince(A, OPS, 0) > 0 ? 1 : 0)); o.one = await did(() => (st.findRecord(A, OPS, bare.vendorId) ? 1 : 0)); o.oldest = await did(() => (st.oldestRecord(A, OPS) ? 1 : 0));
+  o.page = await did(async () => (await E.messages(A, OPS, {})).length); o.unread = await did(() => (st.countSince(A, OPS, 0) > 0 ? 1 : 0)); o.one = await did(() => (st.findRecord(A, OPS, bare.vendorId) ? 1 : 0)); o.oldest = await did(() => (st.oldestRecord(A, OPS) ? 1 : 0));
   await E.stop();
   ok(o.known.v === 1 && o.known.n === '0/0/0/0' && cut === 1 && o.first.v === 1 && o.first.n === '1/0/0/0' && o.next.v === 1 && o.next.n === '0/0/0/0', `in the hub's engine: a message into a log whose set stands reads nothing (${o.known.n}); the first one after its set went makes it once (${o.first.n}); the next one nothing (${o.next.n})`, { o, cut });
   ok(o.first.ms >= 39 && o.first.max >= 39 && o.first.max <= o.first.ms, `a log that stands 40 ms is in the set's time (${Math.round(o.first.ms)} ms, the longest ${Math.round(o.first.max)})`, o.first);

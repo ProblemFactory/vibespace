@@ -57,7 +57,7 @@ function mkEngine(ENGM, dataDir, { clock = dayStartClock(), refuse = false, rost
   registry.register(fk);
   const eng = ENGM.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, registry, broadcast: () => {}, userTodos: new UserTodoManager({ dataDir, now: clock }), deliver, now: clock, log: log || { log() {}, warn() {}, error() {} }, liveSessions: () => (roster ? roster() : [{ cid: 'agent-1', name: 'Worker', groups: [] }, { cid: 'agent-2', name: 'Other', groups: [] }]), readMembership, ...(heldBound ? { heldBound } : {}), ...(onTakeWait ? { onTakeWait } : {}) });
   const recall = (...vids) => { const j = JSON.parse(fs.readFileSync(REVS, 'utf8')); for (const v of vids) j.revisions[v] = { state: 'recalled' }; fs.writeFileSync(REVS, J(j)); };
-  const tail = (c) => { const m = eng.messages(A, c, { limit: 5 }); return m.records || m; };
+  const tail = async (c) => { const m = await eng.messagesAsync(A, c, { limit: 5 }); return m.records || m; };
   const recOf = () => eng.adapterRecords().adapters.find((r) => r.id === A);
   const woke = (c) => ((eng.store.index.live()[`${A}/${c}`] || {}).wokeFor || []);
   const recalled = (c, vid) => !!Rev.recalledAtOf(eng.store.readSide(A, c, { msgs: new Set([vid]) }).filter((x) => x && x.k === 'fx'));
@@ -105,7 +105,7 @@ console.log('① B-1ca5\'s REMAINDER — THREE CHAINS, THEN A RESTART: the door 
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT)], watchers: [{ principal: AGENT, notify: 'digest', digestMinutes: 30 }] });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP }] });
-    const [m2, m] = w.tail(OPS).slice(-2);   // m2: another message of this conversation (the week-apart road's)
+    const [m2, m] = (await w.tail(OPS)).slice(-2);   // m2: another message of this conversation (the week-apart road's)
     await w.eng.onFresh(w.recOf(), OPS, [m], { origin: 'test' });   // G has no live member yet: its row of m waits; the digest holds m too
     live['agent-1'] = ['G'];
     const first = w.eng.flushScope(A, 'account', null, 'agent:agent-1');   // CHAIN 1: the digest takes m, held in its ladder
@@ -176,7 +176,7 @@ console.log('② B-1ca5\'s REMAINDER — THE DOOR KEYS THE RECORD: a stored copy
     const w = mkEngine(ENGM, path.join(ROOT, tag), { roster });
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP }] });
-    const m = w.tail(OPS).slice(-1)[0];
+    const m = (await w.tail(OPS)).slice(-1)[0];
     const en = () => w.eng.store.index.live()[`${A}/${OPS}`] || {};
     await w.eng.onFresh(w.recOf(), OPS, [m], { origin: 'test' });   // G has no live member yet: its row of m waits
     const row = (en().pending || []).find((p) => p && p.record && p.record.id === m.id && p.for === 'group:G');
@@ -213,7 +213,7 @@ console.log('③ B-1ca5 follow (r1273, 1) — THE DOOR\'S READ TOUCHES NOTHING: 
     const w = mkEngine(ENGM, path.join(ROOT, tag));
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT)], watchers: [{ principal: AGENT, notify: 'digest', digestMinutes: 30 }] });
-    const m = w.tail(OPS).slice(-1)[0];
+    const m = (await w.tail(OPS)).slice(-1)[0];
     await w.park(OPS, Array.from({ length: 100 }, (_, i) => ({ record: { ...m, id: `${m.id}-nt${i}`, vendorId: `${m.vendorId}-nt${i}` }, why: [], at: w.clock(), road: 'next-turn', for: 'agent:agent-1' })));
     const key = `${A}/${OPS}`;
     let touched = 0;
@@ -247,7 +247,7 @@ console.log('④ B-1ca5 follow (r1273, 3 + 4) — A START THAT FAILS AFTER THE L
     const w = mkEngine(ENGM, dataDir, { roster, answer: (k) => (k === 0 ? { ok: false, reason: 'the spend cap is reached (planted)', refused: 'cap' } : null), stashThrows: () => ++stashCalls === 1 });
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP }] });
-    const m = w.tail(OPS).slice(-1)[0];
+    const m = (await w.tail(OPS)).slice(-1)[0];
     const owed = (ww) => ((ww.eng.store.index.live()[`${A}/${OPS}`] || {}).pending || []).filter((p) => p && p.record && p.record.id === m.id && p.for === 'group:G').length;
     const door = (ww) => ww.woke(OPS).filter((x) => x && x.door === 1 && x.rid === String(m.id)).length;
     await w.eng.onFresh(w.recOf(), OPS, [m], { origin: 'test' });   // G's wake: the ladder REFUSES, the stash refuses too
@@ -295,7 +295,7 @@ console.log('⑤ B-1ca5 follow (r1273, 5) — THE DOOR COMPARES THE SAME CUT THE
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AL)], watchers: [{ principal: AL, notify: 'digest', digestMinutes: 30 }] });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP }] });
-    const m = w.tail(OPS).slice(-1)[0];
+    const m = (await w.tail(OPS)).slice(-1)[0];
     await w.eng.onFresh(w.recOf(), OPS, [m], { origin: 'test' });   // G has no live member yet: its row of m waits; the digest holds m
     await w.eng.flushScope(A, 'account', null, `agent:${LC}`);   // the digest HANDS m to the long-keyed agent
     if (w.eng.settleWakes) await w.eng.settleWakes();
@@ -331,7 +331,7 @@ console.log('⑥ B-1ca5 follow (r1273, 2) — A RECORD WITH NO VENDOR ID HAS A D
     const w = mkEngine(ENGM, dataDir, { roster });
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP }] });
-    const m = w.tail(OPS).slice(-1)[0];
+    const m = (await w.tail(OPS)).slice(-1)[0];
     const nv = { ...m, id: `${m.id}-novid`, text: 'a record with no vendor id' };
     delete nv.vendorId;
     const row = { record: nv, why: [], at: w.clock(), road: 'wake', for: 'group:G' };

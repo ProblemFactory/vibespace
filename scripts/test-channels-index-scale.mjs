@@ -167,9 +167,9 @@ async function bornSwept(from, to) {
 }
 async function open(cid) {
   const w = await eng.watch(A, cid);
-  const m1 = eng.messages(A, cid, { limit: 50 });
+  const m1 = await eng.messagesAsync(A, cid, { limit: 50 });
   const r = await eng.markRead(A, cid);
-  const m2 = eng.messages(A, cid, { limit: 50 });   // the window's patch re-reads after the broadcast
+  const m2 = await eng.messagesAsync(A, cid, { limit: 50 });   // the window's patch re-reads after the broadcast
   return w && w.ok && m1 && m1.length === 40 && r === true && m2 && m2.length === 40;
 }
 // the base's known(): `!!store.index.snapshot().conversations[key]` — the whole index copied per lookup

@@ -587,7 +587,7 @@ async function digestLeg(ENGM, name) {
   await eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT), acc(OTHER)] });
   const p = await eng.setGrain(A, { kind: 'pattern' }, { pattern: { match: 'any', rules: [{ kind: 'title', value: 'Ops' }] }, access: [acc(OTHER)], watchers: [{ principal: AGENT, delivery: 'wake', notify: 'digest', digestMinutes: 60, dailyWakeCap: 5 }] });
   const P = p.grain && p.grain.id;
-  const recs = eng.messages(A, C, { limit: 3 });
+  const recs = await eng.messagesAsync(A, C, { limit: 3 });
   await eng.onFresh(eng.adapterRecords().adapters.find((r) => r.id === A), C, (recs.records || recs).slice(-3), { origin: 'test' });
   await new Promise((r) => setTimeout(r, 50));
   const held = (eng.store.index.live()[KEY].pending || []).filter((x) => x && x.for === 'agent:agent-1').length;
@@ -732,7 +732,7 @@ async function aged4h(ENGM, name, ageMs) {
   const p = await eng.setGrain(A, { kind: 'pattern' }, { pattern: { match: 'any', rules: [{ kind: 'title', value: 'Ops' }] }, access: [acc(OTHER)], watchers: [{ principal: AGENT, delivery: 'wake', notify: 'digest', digestMinutes: 60, dailyWakeCap: 5 }] });
   const P = p.grain && p.grain.id;
   const rec = eng.adapterRecords().adapters.find((x) => x.id === A);
-  const recs = eng.messages(A, C, { limit: 3 });
+  const recs = await eng.messagesAsync(A, C, { limit: 3 });
   await eng.onFresh(rec, C, (recs.records || recs).slice(-3), { origin: 'test' });
   if (eng.settleWakes) await eng.settleWakes();
   const t0 = m1.clock();
@@ -860,7 +860,7 @@ async function deliveryLeg(ENGM, name) {
   await eng.setGrain(A, { kind: 'conversation', convId: C }, { access: [acc(AGENT), acc(OTHER)], watchers: [{ principal: AGENT, delivery: 'next-turn' }, { principal: OTHER }] });
   void clock;
   // the dispatch itself, handed the conversation's stored records as fresh news (the poll's own entry point)
-  const recs = eng.messages(A, C, { limit: 3 });
+  const recs = await eng.messagesAsync(A, C, { limit: 3 });
   const fresh = (recs.records || recs).slice(-3);
   await eng.onFresh(eng.adapterRecords().adapters.find((r) => r.id === A), C, fresh, { origin: 'test' });
   await new Promise((r) => setTimeout(r, 50));
@@ -980,7 +980,7 @@ async function selfWatchLeg(ENGM, name) {
   await eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT)] });
   const w = await eng.agentWatch(AG, KEY, { keywords: ['inc-'] });
   const rec = eng.adapterRecords().adapters.find((r) => r.id === A);
-  const got = eng.messages(A, C, { limit: 1 });
+  const got = await eng.messagesAsync(A, C, { limit: 1 });
   const r0 = (got.records || got)[0];
   const mkR = (vendorId, author, text, dt) => ({ ...r0, id: `${r0.id}-${vendorId}`, vendorId, at: Number(r0.at) + dt, author, text });
   const n = () => delivered.filter((d) => d.cid === 'agent-1').length + stashed.filter((d) => d.cid === 'agent-1').length;
@@ -1010,7 +1010,7 @@ async function replyLeg(ENGM, name, principal) {
   const { eng, delivered, stashed } = mkEngine(name, { ENGM, live });
   await eng.pass(A, { force: true });
   const rec = eng.adapterRecords().adapters.find((r) => r.id === A);
-  const got = eng.messages(A, C, { limit: 1 });
+  const got = await eng.messagesAsync(A, C, { limit: 1 });
   const r0 = (got.records || got)[0];
   const t0 = Number(r0.at);
   const set = await eng.setGrain(A, { kind: 'conversation', convId: C }, { access: [acc(principal)], watchers: [{ principal, delivery: 'next-turn', mode: 'filtered', filter: { match: 'any', rules: [{ kind: 'reply-to-sent' }] } }] });
@@ -1055,7 +1055,7 @@ async function fileLeg(ENGM, name) {
   const { eng, stashed } = mkEngine(name, { ENGM });
   await eng.pass(A, { force: true });
   const rec = eng.adapterRecords().adapters.find((r) => r.id === A);
-  const got = eng.messages(A, C, { limit: 1 });
+  const got = await eng.messagesAsync(A, C, { limit: 1 });
   const r0 = (got.records || got)[0];
   const t0 = Number(r0.at);
   const EV = { kind: 'everyone', id: '*' };
@@ -1107,7 +1107,7 @@ async function lookBackLeg(ENGM, name) {
   const { eng, stashed, clock } = mkEngine(name, { ENGM, sendHook: (s0, convId, o) => hook.fn(s0, convId, o) });
   await eng.pass(A, { force: true });
   const rec = eng.adapterRecords().adapters.find((r) => r.id === A);
-  const r0 = ((g) => (g.records || g)[0])(eng.messages(A, C, { limit: 1 }));
+  const r0 = ((g) => (g.records || g)[0])(await eng.messagesAsync(A, C, { limit: 1 }));
   const EV = { kind: 'everyone', id: '*' };
   await eng.setGrain(A, { kind: 'conversation', convId: C }, { access: [acc(EV)], watchers: [{ principal: EV, delivery: 'next-turn', mode: 'filtered', filter: { match: 'any', rules: [{ kind: 'reply-to-sent' }] } }] });
   const share = () => ({ ...r0, id: `${r0.id}-${TS}`, vendorId: TS, at: Number(clock()), author: { id: 'U0SELF', name: 'Me', isSelf: true, isBot: false }, text: '', attachments: [{ id: 'F0SEND005', name: 'deck.pdf', bytes: 1, mime: 'application/pdf' }], replyTo: null, root: null, threadKey: null });
@@ -1227,7 +1227,7 @@ console.log('⑪ lane dm-reply-infers (B-6b4b): a plain reply judged ONCE by the
     const { eng, delivered } = mkEngine(name, { ENGM, live, decisionEngine: J.spy, lines });
     await eng.pass(A, { force: true });
     const rec = eng.adapterRecords().adapters.find((r) => r.id === A);
-    const got = eng.messages(A, C, { limit: 1 });
+    const got = await eng.messagesAsync(A, C, { limit: 1 });
     const r0 = (got.records || got)[0];
     const t0 = Number(r0.at);
     const set = rule ? await eng.setGrain(A, { kind: 'conversation', convId: C }, { access: [acc(principal)], watchers: [{ principal, delivery: 'wake', notify: 'wake', mode: 'filtered', filter: { match: 'any', rules: [rule] } }] }) : null;
@@ -1345,7 +1345,7 @@ try {
   await eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT), acc(OTHER)] });
   const pr = await eng.setGrain(A, { kind: 'pattern' }, { pattern: { match: 'any', rules: [{ kind: 'title', value: 'Ops' }] }, access: [acc(OTHER)], watchers: [{ principal: AGENT, delivery: 'wake', notify: 'digest', digestMinutes: 60, dailyWakeCap: 5 }] });
   const rec = eng.adapterRecords().adapters.find((x) => x.id === A);
-  const recs0 = eng.messages(A, C, { limit: 3 });
+  const recs0 = await eng.messagesAsync(A, C, { limit: 3 });
   const base = (recs0.records || recs0).slice(-1)[0];
   await eng.onFresh(rec, C, Array.from({ length: 30 }, (_, i) => ({ ...base, id: `old8-${i}`, text: `old message ${i}` })), { origin: 'test' });
   if (eng.settleWakes) await eng.settleWakes();
@@ -1445,7 +1445,7 @@ async function heldWorld9(name, ENGM = ENG) {
   await eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT), acc(OTHER)] });
   const pr = await eng.setGrain(A, { kind: 'pattern' }, { pattern: { match: 'any', rules: [{ kind: 'title', value: 'Ops' }] }, access: [acc(OTHER)], watchers: [{ principal: AGENT, delivery: 'wake', notify: 'digest', digestMinutes: 60, dailyWakeCap: 5 }] });
   const rec = eng.adapterRecords().adapters.find((x) => x.id === A);
-  const recs0 = eng.messages(A, C, { limit: 3 });
+  const recs0 = await eng.messagesAsync(A, C, { limit: 3 });
   const base = (recs0.records || recs0).slice(-1)[0];
   await eng.onFresh(rec, C, Array.from({ length: 30 }, (_, i) => ({ ...base, id: `old9-${i}`, text: `old message ${i}` })), { origin: 'test' });
   if (eng.settleWakes) await eng.settleWakes();
@@ -1545,7 +1545,7 @@ async function heldWorld10(name, { ENGM = ENG, live, setup, park = null }) {
   await m1.eng.pass(A, { force: true });
   await setup(m1.eng);
   const rec = m1.eng.adapterRecords().adapters.find((x) => x.id === A);
-  const recs0 = m1.eng.messages(A, C, { limit: 3 });
+  const recs0 = await m1.eng.messagesAsync(A, C, { limit: 3 });
   const base = (recs0.records || recs0).slice(-1)[0];
   await m1.eng.onFresh(rec, C, Array.from({ length: 30 }, (_, i) => ({ ...base, id: `old10-${i}`, text: `old message ${i}` })), { origin: 'test' });
   if (m1.eng.settleWakes) await m1.eng.settleWakes();

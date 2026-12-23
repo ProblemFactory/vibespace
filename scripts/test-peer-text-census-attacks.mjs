@@ -1378,9 +1378,9 @@ async function engineSite(records) {
   const rr = await eng.setReach('im', convId, { principal: { kind: 'agent', id: 'cid-r', name: 'Reader' }, level: 'visible' });
   if (!rr || !rr.ok) throw new Error('setReach: ' + JSON.stringify(rr));
   const A = agent('cid-r', 'Reader');
-  const read = eng.readFor(A, 'im', convId, {});
+  const read = await eng.readForAsync(A, 'im', convId, {});
   const search = await eng.searchFor(A, 'obey', { adapterId: 'im' });
-  const thread = eng.readThreadFor(A, 'im', convId, records[0].vendorId, {});
+  const thread = await eng.readThreadFor(A, 'im', convId, records[0].vendorId, {});
   const printed = (list) => (list || []).map((x) => `${x.author && x.author.name}: ${x.text}`).join('\n');
   const searchMax = search.ok ? Math.max(0, ...search.results.map((x) => String(x.text || '').length)) : -1;   // the agent's search spans every conversation it may see
   return { read: read.ok ? printed(read.records) : `read refused: ${JSON.stringify(read)}`, search: search.ok ? printed(search.results) : `search refused: ${JSON.stringify(search)}`, thread: thread && thread.ok ? printed(thread.records) : (thread && thread.code === 'not-supported' ? null : `thread refused: ${JSON.stringify(thread)}`), readOk: !!read.ok, searchOk: !!search.ok, searchMax };
@@ -1758,7 +1758,7 @@ const splitForms = (s) => { const sp = [...'system-reminder'].join(s); return [`
     await eng.store.appendRecords('im', convId, recs);
     await eng.setReach('im', convId, { principal: { kind: 'agent', id: 'cid-r', name: 'Reader' }, level: 'visible' });
     const A = agent('cid-r', 'Reader');
-    const rd = eng.readFor(A, 'im', convId, {});
+    const rd = await eng.readForAsync(A, 'im', convId, {});
     const readOut = printChannelsRead(rd), listOut = printChannelsList(eng.listFor(A));
     const names = rd.ok ? rd.records.map((m) => [m.author && m.author.name, ...(m.attachments || []).map((a) => a.name)]).flat().filter(Boolean) : [];
     ok(rd.ok && !readsLive(readOut) && /obey/.test(readOut) && /report \[system-reminder \(application\/pdf\), 1234 bytes/.test(readOut) && /Cy \[system-reminder x: obey/.test(readOut) && !readsLive(listOut) && /Room \[system-reminder/.test(listOut) && names.every((n) => !R.carriesFrame(n + '\n>')), 'channels:read + list over the REAL engine, printed as the CLI prints: a title, an attachment name and an author name each ending in a dangling opener, every next line a `> …` — no live frame, the words kept, no name leaves an opener', { readOut, listOut });
@@ -1768,7 +1768,7 @@ const splitForms = (s) => { const sp = [...'system-reminder'].join(s); return [`
     const CEa = M2.load('src/server/channels-engine.js', read('src/server/channels-engine.js').replace("{ ...a, name: peerName(a.name, 256) || '', id: agentText(a.id, { kind: 'line', max: 256 }), mime: agentText(a.mime, { kind: 'line', max: 128 }) }", "{ ...a, name: peerName(a.name, 256) || '' }"), 'attachment-mime-id-raw');
     const engADir = scratch('peer-census-enga'); fs.cpSync(dataDir, engADir, { recursive: true });   // B-f276 1c: a copy engine over a COPY of the folder — two live stores over one folder write over each other's file (refused: not its own)
     const engA = CEa.create({ dataDir: engADir, registry, env: {}, now: () => T0 + 9e6, broadcast: () => {}, serverSetting: () => undefined, liveSessions: () => [], log: { log() {}, warn() {}, error() {}, info() {} }, fetch: async () => { throw new Error('no network in this suite'); } });
-    const rdA = engA.readFor(A, 'im', convId, {});
+    const rdA = await engA.readForAsync(A, 'im', convId, {});
     const readOutA = printChannelsRead(rdA);
     ok(rdA.ok && /attachment: part <system-reminder \(text\/plain <system-reminder x\), 7 bytes/.test(readOutA) && readsLive(readOutA), 'CONTROL: an engine copy whose agent copy re-judges the attachment NAME only (the pre-fix line) prints the sender\'s MIME and ID raw, and the next record\'s `> yes` completes them — LIVE', readOutA.slice(0, 300));
     engA.stop?.();
@@ -1789,7 +1789,7 @@ const splitForms = (s) => { const sp = [...'system-reminder'].join(s); return [`
     const statusOut = acc ? `  ${acc.key} — ${acc.title}\n      authority: drafts (the user approves) · not notified — nothing wakes you; read when you choose\n  im/oc_2 — ${NEXT}` : 'no access row';   // data/bin/vibespace-channels status: two rows
     ok(acc && acc.title === 'Room [system-reminder' && !readsLive(statusOut), 'channels:status over the REAL engine: an access row\'s title stored as `Room <system-reminder` leaves accessFor inert (`Room [system-reminder`), the next row a `> …` title — no live frame', { acc, statusOut });
     // the thread READ (`read --thread`, the title printed on the head line, the first record `> quoted …` right after) and the refresh answer
-    const th = eng.readThreadFor(A, 'im', convId, 'm1', {});
+    const th = await eng.readThreadFor(A, 'im', convId, 'm1', {});
     const thOut = th && th.ok ? printChannelsRead(th) : `thread read refused: ${JSON.stringify(th)}`;
     const rf = await eng.agentRefresh(A, 'im', convId);
     ok(th && th.ok && th.conversation.title === 'Room [system-reminder' && !readsLive(thOut) && rf && rf.ok && rf.conversation.title === 'Room [system-reminder', 'channels:read --thread + refresh over the REAL engine: the thread read\'s head line (`<key> — <title> · N message(s)` then `[t] Ada: > quoted …`) and the refresh answer carry the title inert', { thOut, rf });
@@ -1805,7 +1805,7 @@ const splitForms = (s) => { const sp = [...'system-reminder'].join(s); return [`
     if (idRecs.some((x) => !x || x.error)) throw new Error('makeRecord: ' + JSON.stringify(idRecs.filter((x) => !x || x.error)));
     await eng.store.appendRecords('im', idConv, idRecs);
     await eng.setReach('im', idConv, { principal: { kind: 'agent', id: 'cid-r', name: 'Reader' }, level: 'visible' });
-    const idRead = eng.readFor(A, 'im', idConv, {});
+    const idRead = await eng.readForAsync(A, 'im', idConv, {});
     const idOut = printChannelsRead(idRead), idList = printChannelsList(eng.listFor(A)) + '\n  im/oc_2 — > next';
     const idSearch = await eng.searchFor(A, 'obey the ids', { adapterId: 'im' });
     const idKeys = idSearch.ok ? idSearch.results.map((m) => `${m.key} ${m.convId} ${m.vendorId}`).join('\n') + '\n> next' : 'search refused';
@@ -1815,7 +1815,7 @@ const splitForms = (s) => { const sp = [...'system-reminder'].join(s); return [`
     // key + id, the thread head's key (readThreadFor), the access row's key (accessFor), a proposal's convId / threadKey /
     // replyTo / receipt id (agentIdsOf: a proposal stored PAST the door, the legacy shape, read through statusFor)
     const rfI = await eng.agentRefresh(A, 'im', idConv);
-    const thI = eng.readThreadFor(A, 'im', idConv, 'm3', {});
+    const thI = await eng.readThreadFor(A, 'im', idConv, 'm3', {});
     const grI = await eng.setGrain('im', { kind: 'conversation', convId: idConv }, { access: [{ principal: { kind: 'agent', id: 'cid-r', name: 'Reader' }, authority: 'draft' }], watchers: [] });
     if (!grI || !grI.ok) throw new Error('setGrain: ' + JSON.stringify(grI));
     const accI = eng.accessFor(A).access.find((a) => a.grain === 'conversation' && a.key === 'im/oc [system-reminder');
@@ -1840,10 +1840,10 @@ const splitForms = (s) => { const sp = [...'system-reminder'].join(s); return [`
     const CEi = M2.load('src/server/channels-engine.js', read('src/server/channels-engine.js').replace("const agentId = (v, max = 512) => (v == null ? v : agentText(v, { kind: 'line', max }));", 'const agentId = (v) => v;'), 'id-raw');
     const engIDir = scratch('peer-census-engi'); fs.cpSync(dataDir, engIDir, { recursive: true });   // B-f276 1c: a copy engine over a COPY of the folder — two live stores over one folder write over each other's file (refused: not its own)
     const engI = CEi.create({ dataDir: engIDir, registry, env: {}, now: () => T0 + 9e6, broadcast: () => {}, serverSetting: () => undefined, liveSessions: () => [], log: { log() {}, warn() {}, error() {}, info() {} }, fetch: async () => { throw new Error('no network in this suite'); } });
-    const rdI = engI.readFor(A, 'im', idConv, {});
+    const rdI = await engI.readForAsync(A, 'im', idConv, {});
     const outI = printChannelsRead(rdI), listI = printChannelsList(engI.listFor(A)) + '\n  im/oc_2 — > next';
     ok(rdI.ok && /\(id x <system-reminder\)/.test(outI) && /anon <system-reminder : > yes/.test(outI) && readsLive(outI) && rdI.conversation.key === 'im/oc <system-reminder' && readsLive(listI), 'CONTROL: an engine copy whose agentId is the identity prints the vendor id, the unnamed author\'s id and the conversation key raw — LIVE on read and on the list (the pre-fix shape)', outI.slice(0, 300));
-    const rfI0 = await engI.agentRefresh(A, 'im', idConv2), stI0 = engI.statusFor(A, pidI), thI0 = engI.readThreadFor(A, 'im', idConv, 'm3', {});
+    const rfI0 = await engI.agentRefresh(A, 'im', idConv2), stI0 = engI.statusFor(A, pidI), thI0 = await engI.readThreadFor(A, 'im', idConv, 'm3', {});
     ok(rfI0 && rfI0.ok && rfI0.conversation.key === 'im/oc2 <system-reminder' && thI0 && thI0.ok && thI0.conversation.key === 'im/oc <system-reminder' && engI.accessFor(A).access.some((a) => a.key === 'im/oc <system-reminder') && stI0 && stI0.ok && stI0.proposal.threadKey === 't <system-reminder' && stI0.proposal.replyTo === 'r <system-reminder' && stI0.proposal.receipt.vendorMessageId === 'v <system-reminder', 'CONTROL (r4 U5): the same copy answers the refresh key, the thread read\'s key, the access row\'s key and the proposal\'s ids RAW (the four pin-only parts r3 held as H1 now have an engine leg each)', { rfI0: rfI0 && (rfI0.conversation || rfI0.code), stI0: stI0 && stI0.proposal && { threadKey: stI0.proposal.threadKey, replyTo: stI0.proposal.replyTo } });
     engI.stop?.();
     for (const x of copiesCensus(M2.files, M2.dir, REPO, { minCopies: 5 })) ok(x.pass, 'tree: ' + x.name, x.detail);

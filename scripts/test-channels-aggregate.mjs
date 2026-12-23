@@ -1196,7 +1196,8 @@ console.log('⑥b twenty concurrent agent refreshes: every "ok" is a real fetch 
   const called = (id) => (W.calls.history.get(id) || 0) - (before.get(id) || 0);
   const liars = ids.filter((id, i) => answers[i].ok && !answers[i].pending && (called(id) !== 1 || answers[i].appended !== 1));
   ok(gateOf(answers.every((a) => a.ok && !a.pending)) && liars.length === 0, `each of 20 concurrent refreshes fetched ITS conversation once and counted its one new message (liars: ${liars.length})`, JSON.stringify(liars.slice(0, 4).map((id) => ({ id, calls: called(id), answer: answers[ids.indexOf(id)] }))));
-  ok(verdictOf(ids.every((id) => (eng.readFor(A, 'many', id).records || []).some((r) => r.vendorId === `${id}-burst`))), '…and a read right after shows every one of them');
+  const readBack = []; for (const id of ids) readBack.push((((await eng.readForAsync(A, 'many', id)) || {}).records || []).some((r) => r.vendorId === `${id}-burst`));
+  ok(verdictOf(readBack.length === 20 && readBack.every(Boolean)), '…and a read right after shows every one of them');
   await eng.settleWakes();
   // CONTROL: the shipped refresh (take whatever the single-flight pass answered) lies again
   const burst = async (ENGmod, label) => {

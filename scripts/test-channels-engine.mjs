@@ -2940,12 +2940,12 @@ console.log('⑰ the generic messages reader answers only a KNOWN conversation (
   const MSG = { path: '/api/channels/:adapterId/:convId/messages', params: { adapterId: G.GROUP_ADAPTER_ID, convId: gid } };
   const { eng } = mkEngine({ name: 'messages-gate' });
   await eng.pass(A, { force: true });
-  const known = eng.messages(A, C, { limit: 5 });
+  const known = await eng.messagesAsync(A, C, { limit: 5 });
   ok(gateOf(Array.isArray(known)) && known.length > 0, `a KNOWN conversation (an adapter record + its index row) reads its records (${Array.isArray(known) ? known.length : known})`);
   await eng.store.appendRecords(G.GROUP_ADAPTER_ID, gid, [groupRec()]);
   ok(eng.store.readTail(G.GROUP_ADAPTER_ID, gid, { limit: 5 }).length === 1, 'FIXTURE: the shared store holds the agent-group record (readable by path)');
-  ok(eng.messages(G.GROUP_ADAPTER_ID, gid, { limit: 5 }) === null, 'messages() answers null for the group log — the engine knows no such conversation (the groups engine reads it, folded)');
-  ok(eng.messages(A, 'no-such-conv', { limit: 5 }) === null && eng.messages('no-such-adapter', C, { limit: 5 }) === null, 'null for an unknown conversation of a known adapter and for an unknown adapter alike');
+  ok(await eng.messagesAsync(G.GROUP_ADAPTER_ID, gid, { limit: 5 }) === null, 'messages() answers null for the group log — the engine knows no such conversation (the groups engine reads it, folded)');
+  ok(await eng.messagesAsync(A, 'no-such-conv', { limit: 5 }) === null && await eng.messagesAsync('no-such-adapter', C, { limit: 5 }) === null, 'null for an unknown conversation of a known adapter and for an unknown adapter alike');
   const r = await call(eng, 'GET', MSG);
   ok(r.status === 404 && verdictOf(/No such conversation/.test(String(r.body && r.body.error))), 'GET /api/channels/groups/<gid>/messages → 404 "No such conversation"', JSON.stringify(r));
   const rk = await call(eng, 'GET', { path: MSG.path, params: { adapterId: A, convId: C } });
@@ -2963,7 +2963,7 @@ console.log('⑰ the generic messages reader answers only a KNOWN conversation (
   engines.push(pre);
   await pre.pass(A, { force: true });
   await pre.store.appendRecords(G.GROUP_ADAPTER_ID, gid, [groupRec()]);
-  const raw = pre.messages(G.GROUP_ADAPTER_ID, gid, { limit: 5 });
+  const raw = await pre.messagesAsync(G.GROUP_ADAPTER_ID, gid, { limit: 5 });
   const rp = await call(pre, 'GET', MSG);
   ok(gateOf(Array.isArray(raw)) && raw.length === 1 && gateOf(/FINANCE-MAILBOX/.test(raw[0].text)) && rp.status === 200 && verdictOf(/FINANCE-MAILBOX/.test(JSON.stringify(rp.body))),
     'NEGATIVE CONTROL: without the gate the reader (and its route) serve the group log\'s original words by path — the 404 leg above would go red', JSON.stringify({ raw: raw && raw.length, status: rp.status }));
@@ -3390,7 +3390,7 @@ console.log('\n⑰ lane channel-threads: the read shape (place + reactions), the
   const A = 'fake-poll', C = 'fake-poll-ops';
   const { eng, events } = mkEngine({ name: 'threads-rx', now: dayStartClock() });
   await eng.pass(A, { force: true });
-  const page = eng.messages(A, C, { limit: 50 });
+  const page = await eng.messagesAsync(A, C, { limit: 50 });
   const reply = page.find((r) => r.replyTo);
   const root = page.find((r) => r.place && r.place.thread && r.place.thread.isRoot && r.place.thread.count > 0);
   ok(gateOf(reply) && gateOf(reply.place) && gateOf(reply.place.quote) && reply.place.quote.of === reply.replyTo && reply.place.quote.loaded === true && typeof reply.place.quote.text === 'string', 'messages() serves each reply WITH its place: the quote of what it answers (author + first line, loaded)', JSON.stringify(reply && reply.place));
@@ -3406,7 +3406,7 @@ console.log('\n⑰ lane channel-threads: the read shape (place + reactions), the
   await sleep(350);
   const patchMsg = events.find((m) => m.type === 'channels-updated' && m.patches && m.patches[`${A}/${C}`]);
   ok(!!patchMsg && Object.keys(patchMsg.patches[`${A}/${C}`]).length >= 1 && patchMsg.partial === true, 'ONE broadcast carries the folded lists (`patches`) for the conversation — the result, not a dirty signal', JSON.stringify(patchMsg && Object.keys(patchMsg.patches[`${A}/${C}`])));
-  const withRx = eng.messages(A, C, { limit: 50 }).filter((r) => r.reactions);
+  const withRx = (await eng.messagesAsync(A, C, { limit: 50 })).filter((r) => r.reactions);
   const mineOne = withRx.find((r) => r.reactions.some((x) => x.mine));
   ok(withRx.length >= 1 && verdictOf(withRx.every((r) => r.reactions.every((x) => x.count > 0 && Array.isArray(x.by) && (x.glyph || x.customImage || x.label)))), `the page now carries the folded reactions (${withRx.length} messages) with glyph / label from the vocabulary and the owner's by-list`);
   ok(!mineOne || verdictOf(mineOne.reactions.find((x) => x.mine).by.some((b) => b.id === 'u-me')), '`mine` is the account\'s own user (selfId from the adapter), judged at fold time');
@@ -3440,7 +3440,7 @@ console.log('\n⑰ lane channel-threads: the read shape (place + reactions), the
   const bogus = await eng.emojiImage(A, 'thumbsup');
   ok(gateOf(img.ok) && gateOf(fs.existsSync(img.file)) && trav.code === 'not-found' && bogus.code === 'not-found', 'a CUSTOM emoji\'s picture is fetched into the account\'s cache; a traversal key and a non-custom key are not-found (attack 22) before any path');
   // the agent's copy: no `by`, the words
-  const agentPage = eng.withView(A, C, eng.store.readTail(A, C, { limit: 50 }), { agent: true });
+  const agentPage = await eng.withView(A, C, eng.store.readTail(A, C, { limit: 50 }), { agent: true });
   const ar = agentPage.find((r) => r.reactions);
   ok(gateOf(ar) && gateOf(ar.reactions.every((x) => !('by' in x) && !('byTruncated' in x))) && typeof ar.reactionsText === 'string' && !JSON.stringify(agentPage).includes('"by"') && verdictOf(agentPage.every((r) => !r.blocks)), 'the AGENT\'s copy (attack 12): reactions WITHOUT by / byTruncated, the words line, no render tree — "by" appears nowhere in its JSON');
   ok(verdictOf(agentPage.some((r) => r.placeText && (r.placeText.line || r.placeText.tag))), 'the agent\'s copy words the place (↳ replying to … / [thread …])');
@@ -3456,9 +3456,9 @@ console.log('\n⑰ lane channel-threads: the read shape (place + reactions), the
   ok(bad.appended === 0, 'a 64 KiB emoji name is refused by validateSide before the store sees it');
   // THE THREAD VIEW — local only
   const tk = root ? root.vendorId : null;
-  const tv = tk ? eng.threadRead(A, C, tk) : null;
+  const tv = tk ? await eng.threadRead(A, C, tk) : null;
   ok(gateOf(tv) && gateOf(tv.ok) && tv.records[0].vendorId === tk && tv.thread.count === tv.records.length - 1 && tv.thread.walked === true, 'threadRead: the root + its replies from the LOCAL log (an inline listing needs no walk)', JSON.stringify(tv && tv.thread));
-  const nl = eng.threadRead(A, C, 'om_not_loaded');
+  const nl = await eng.threadRead(A, C, 'om_not_loaded');
   ok(gateOf(nl.ok) && nl.code === 'thread-not-loaded' && nl.records.length === 0, 'a message the log does not hold ⇒ thread-not-loaded (records [], walked false)');
   const wr = await eng.threadRefresh(A, C, tk || 'x');
   ok(!wr.ok && wr.code === 'not-supported', 'a thread walk on an adapter whose replies ride the listing ⇒ not-supported (501) — nothing to walk');
@@ -3470,7 +3470,7 @@ console.log('\n⑰ lane channel-threads: the read shape (place + reactions), the
   const older = { ...eng.store.readTail(A, C, { limit: 1 })[0], vendorId: 'om_backfilled_0', at: 1000, replyTo: null, threadKey: null, id: `${A}:${C}:om_backfilled_0` };
   delete older.root;
   await eng.store.prependRecords(A, C, [older]);
-  const tv2 = tk ? eng.threadRead(A, C, tk) : null;
+  const tv2 = tk ? await eng.threadRead(A, C, tk) : null;
   ok(gateOf(tv2) && gateOf(tv2.ok) && tv2.thread.count === tv.thread.count, 'the thread index survives a backfill (the store\'s write hook drops the cache; the next read rebuilds it whole)');
 }
 // the THREAD WALK + the REACTION EVENT through a scripted adapter shaped like Lark (replies NOT in the listing,
@@ -3503,13 +3503,13 @@ console.log('\n⑰ lane channel-threads: the read shape (place + reactions), the
   // a topic whose head is in the log, whose replies only the thread listing holds
   await eng.store.appendRecords('th-poll', C, [REC.makeRecord({ adapterId: 'th-poll', convId: C, vendorId: 'om_head', at: Number(head.at) + 1, threadKey: 'omt_w', text: 'topic', author: { id: 'u-ada', name: 'Ada' } })]);
   for (let i = 1; i <= 3; i++) THR.push(REC.makeRecord({ adapterId: 'th-poll', convId: C, vendorId: `om_r${i}`, at: Number(head.at) + 1 + i, replyTo: 'om_head', root: 'om_head', threadKey: 'omt_w', text: `reply ${i}`, author: { id: 'u-cass', name: 'Cass' } }));
-  const before = eng.threadRead('th-poll', C, 'om_head');
+  const before = await eng.threadRead('th-poll', C, 'om_head');
   ok(gateOf(before.ok) && before.thread.count === 0 && before.thread.walked === false && before.thread.separate === true, 'a separately-listed thread never walked: count 0 and walked false — the chip says "open to load", never a number the vendor did not confirm');
   const w1 = await eng.threadRefresh('th-poll', C, 'om_head');
   ok(gateOf(w1.ok) && w1.appended === 3 && walkCalls === 1, 'the pane\'s open walks the thread ONCE (paced, metered) and appends its replies to the CONVERSATION\'s log', JSON.stringify(w1));
   const w2 = await eng.threadRefresh('th-poll', C, 'om_head');
   ok(!w2.ok && w2.code === 'thread-floor' && w2.retryAfterSec > 0 && walkCalls === 1, 'a second open inside the floor: thread-floor with the wait, NO vendor call (attack 8)');
-  const after = eng.threadRead('th-poll', C, 'om_head');
+  const after = await eng.threadRead('th-poll', C, 'om_head');
   ok(after.thread.count === 3 && after.thread.walked === true && after.records.map((r) => r.vendorId).join() === 'om_head,om_r1,om_r2,om_r3', 'the thread view now holds the root + the three replies oldest-first, walked', JSON.stringify(after.thread));
   // (verify r1: the key must be one this conversation names — a topic head declaring `omt_other` is in the log)
   await eng.store.appendRecords('th-poll', C, [REC.makeRecord({ adapterId: 'th-poll', convId: C, vendorId: 'om_head_other', at: Number(head.at) + 50, threadKey: 'omt_other', text: 'another topic', author: { id: 'u-ada', name: 'Ada' } })]);
@@ -3727,15 +3727,15 @@ console.log('\n⑱ lane channel-threads §5: the agent\'s thread read, its walk 
   await eng.store.appendRecords('th-agent', C, [REC.makeRecord({ adapterId: 'th-agent', convId: C, vendorId: 'om_head', at: Number(head.at) + 1, threadKey: 'omt_w', text: 'topic', author: { id: 'u-ada', name: 'Ada' } })]);
   for (let i = 1; i <= 3; i++) THR.push(REC.makeRecord({ adapterId: 'th-agent', convId: C, vendorId: `om_r${i}`, at: Number(head.at) + 1 + i, replyTo: 'om_head', root: 'om_head', threadKey: 'omt_w', text: `reply ${i}`, author: { id: 'u-cass', name: 'Cass' } }));
   const AG = { kind: 'agent', id: 'agent-1', name: 'Worker', groups: ['g1'], msgLevelFor: () => 'none' };
-  const hid = eng.readThreadFor(AG, 'th-agent', C, 'om_head');
+  const hid = await eng.readThreadFor(AG, 'th-agent', C, 'om_head');
   const hidW = await eng.agentThreadRefresh(AG, 'th-agent', C, 'om_head');
   ok(hid.code === 'not-found' && hidW.code === 'not-found' && walkCalls === 0, 'an agent without reach: the thread read AND the walk answer the uniform not-found — no vendor call');
   await eng.setReach('th-agent', C, { principal: { kind: 'agent', id: 'agent-1', name: 'Worker' }, level: 'visible' });
-  const t1 = eng.readThreadFor(AG, 'th-agent', C, 'om_head');
+  const t1 = await eng.readThreadFor(AG, 'th-agent', C, 'om_head');
   ok(gateOf(t1.ok) && t1.thread.walked === false && t1.thread.count === 0 && gateOf(/thread not loaded here — the user's window loads it/.test(t1.note)) && walkCalls === 0, 'attack 9: the agent\'s read of a never-walked thread says walked:false and NEVER walks it (0 vendor calls)', JSON.stringify(t1.thread));
   const w1 = await eng.agentThreadRefresh(AG, 'th-agent', C, 'om_head');
   ok(gateOf(w1.ok) && w1.appended === 3 && walkCalls === 1, '`refresh --thread` is the door: ONE walk, its replies appended', JSON.stringify(w1));
-  const t2 = eng.readThreadFor(AG, 'th-agent', C, 'om_head');
+  const t2 = await eng.readThreadFor(AG, 'th-agent', C, 'om_head');
   ok(gateOf(t2.ok) && t2.thread.walked === true && t2.records.length === 4 && gateOf(t2.records.every((r) => !r.blocks)) && t2.records.filter((r) => r.placeText && /↳ replying to Ada: "topic" \(id om_head\) · in thread omt_w/.test(r.placeText.line || '')).length === 3, 'after the walk the agent reads root + 3 replies, each reply with its place in words, no render tree', JSON.stringify(t2.records.map((r) => r.placeText)));
   const w2 = await eng.agentThreadRefresh(AG, 'th-agent', C, 'om_head');
   ok(!w2.ok && w2.code === 'thread-floor' && walkCalls === 1, 'a second agent walk inside the floor ⇒ thread-floor, no vendor call');
@@ -3746,7 +3746,7 @@ console.log('\n⑱ lane channel-threads §5: the agent\'s thread read, its walk 
   THR.push({ ...head2 });
   for (let i = 1; i <= 2; i++) THR.push(REC.makeRecord({ adapterId: 'th-agent', convId: C, vendorId: `om_s${i}`, at: Number(head.at) + 100 + i, replyTo: 'om_head2', root: 'om_head2', threadKey: 'omt_w2', text: `answer ${i}`, author: { id: 'u-cass', name: 'Cass' } }));
   const w18 = await eng.agentThreadRefresh(AG, 'th-agent', C, 'om_head2');
-  const t18 = eng.readThreadFor(AG, 'th-agent', C, 'om_head2');
+  const t18 = await eng.readThreadFor(AG, 'th-agent', C, 'om_head2');
   ok(gateOf(w18.ok) && w18.appended === 2 && t18.thread.count === 2 && t18.records.filter((r) => r.vendorId === 'om_head2').length === 1, 'attack 18: a walk answer that includes the root dedups against the log\'s copy — 2 appended, count 2 (the root is not a reply), the root drawn once', JSON.stringify([w18.appended, t18.thread, t18.records.map((r) => r.vendorId)]));
   // verify r1 (IDENTITY, HIGH): ANOTHER CHAT'S THREAD KEY. Lark answers a thread listing by `container_id` whatever
   // chat the caller names, and its toRecord stamps the CALLER's convId — so `refresh C --thread <omt_ of chat Y>`
@@ -3757,8 +3757,8 @@ console.log('\n⑱ lane channel-threads §5: the agent\'s thread read, its walk 
   const wcY = walkCalls;
   const xw = await eng.agentThreadRefresh(AG, 'th-agent', C, 'omt_Y');
   const xo = await eng.threadRefresh('th-agent', C, 'omt_Y');
-  const xr = eng.readFor(AG, 'th-agent', C, { limit: 200 });
-  const xt = eng.threadRead('th-agent', C, 'omt_Y');
+  const xr = await eng.readForAsync(AG, 'th-agent', C, { limit: 200 });
+  const xt = await eng.threadRead('th-agent', C, 'omt_Y');
   ok(xw.code === 'not-found' && xo.code === 'thread-not-loaded' && walkCalls === wcY && !JSON.stringify(xr).includes('private reply') && xt.code === 'thread-not-loaded', 'verify r1: a thread key this conversation never named is refused BY NAME (owner: thread-not-loaded; agent: the uniform not-found) with NO vendor call — another chat\'s replies never land in this log', JSON.stringify([xw.code, xo.code, walkCalls - wcY]));
   // the BELT: a walk record the adapter stamped with ANOTHER conversation is dropped and counted, never appended
   const head3 = REC.makeRecord({ adapterId: 'th-agent', convId: C, vendorId: 'om_head3', at: Number(head.at) + 300, threadKey: 'omt_w3', text: 'third topic', author: { id: 'u-ada', name: 'Ada' } });
@@ -3783,7 +3783,7 @@ console.log('\n⑱ lane channel-threads §5: the agent\'s thread read, its walk 
     await engX.pass('th-agent', { force: true });
     await engX.setReach('th-agent', C, { principal: { kind: 'agent', id: 'agent-1', name: 'Worker' }, level: 'visible' });
     const cw = await engX.agentThreadRefresh(AG, 'th-agent', C, 'omt_Y');
-    const cr = engX.readFor(AG, 'th-agent', C, { limit: 200 });
+    const cr = await engX.readForAsync(AG, 'th-agent', C, { limit: 200 });
     ok(gateOf(cw.ok) && cw.appended === 2 && verdictOf(JSON.stringify(cr).includes('private reply')), 'CONTROL: the copy with the raw-id fallback walks chat Y\'s thread into C and the agent reads Y\'s replies — the leg above would be red', JSON.stringify(cw));
   }
 }
@@ -3838,7 +3838,7 @@ console.log('\n⑱ lane channel-threads §5: the agent\'s thread read, its walk 
     const c1 = calls;
     off += 61e3;
     const w2 = await eng.threadRefresh(K, C, root.vendorId);
-    const page = eng.threadRead(K, C, root.vendorId, { limit: 50 });
+    const page = await eng.threadRead(K, C, root.vendorId, { limit: 50 });
     // THE CURSOR ACROSS A RESTART: a new engine over the same data, the adapter's in-memory walk state gone — the next
     // walk re-anchors on the LOG's newest reply (one call when nothing is new), never a re-walk from scratch
     eng.stop(); walks.clear();
@@ -3914,18 +3914,18 @@ console.log('\n⑱ lane channel-threads §5: the agent\'s thread read, its walk 
     const boot = () => { const registry = CH.createChannelRegistry(); registry.register(modFor()); const x = EM.create({ dataDir, registry, env: {}, broadcast: () => {}, log: { log() {}, warn() {}, error() {} }, now: () => Date.now() + off }); engines.push(x); return x; };
     let eng = boot();
     for (let i = 0; i < 4; i++) await eng.pass(K, { force: true });
-    const count = () => eng.threadRead(K, C, root.vendorId, { limit: 1 }).thread.count;
-    const before = count();
+    const count = async () => (await eng.threadRead(K, C, root.vendorId, { limit: 1 })).thread.count;
+    const before = await count();
     failOn = calls + 3;
     const w1 = await eng.threadRefresh(K, C, root.vendorId);
     const cutOnDisk = (() => { try { const ixf = ixFamily(path.join(dataDir, 'channels')); const en = ixf.conversations[`${K}/${C}`]; return en && en.threadCuts && en.threadCuts[TK] ? en.threadCuts[TK].stopAt : null; } catch { return null; } })();
-    const afterCut = count();
+    const afterCut = await count();
     failOn = 0; off += 61e3;
     if (restart) { eng.stop(); eng = boot(); }
     const c0 = calls;
     const w2 = await eng.threadRefresh(K, C, root.vendorId);
     const second = calls - c0;
-    const afterWalk = count();
+    const afterWalk = await count();
     const cutLeft = !!((eng.store.index.peek(`${K}/${C}`) || {}).threadCuts || {})[TK];
     off += 61e3;
     const c1 = calls;
@@ -3995,7 +3995,7 @@ console.log('\n⑱ lane channel-threads §5: the agent\'s thread read, its walk 
     engines.push(eng);
     await eng.pass(K, { force: true });
     await eng.threadRefresh(K, C, root.vendorId);   // the pane's open: ONE page (the newest 50)
-    let oldest = eng.threadRead(K, C, root.vendorId, { limit: 50 }).records.find((r) => r.vendorId !== root.vendorId);
+    let oldest = (await eng.threadRead(K, C, root.vendorId, { limit: 50 })).records.find((r) => r.vendorId !== root.vendorId);
     const press = async (wait = 61e3) => {
       off += wait;
       const c0 = calls;
@@ -4200,7 +4200,7 @@ console.log('\n⑱ lane channel-threads §5: the agent\'s thread read, its walk 
     await sleep(400);
     const secondHour = lines();
     await eng.setReach(A, CID, { principal: AGP, level: 'hidden' });
-    const gone = eng.readFor(AG, A, CID, { limit: 5 });
+    const gone = await eng.readForAsync(AG, A, CID, { limit: 5 });
     offset += 3700e3;
     await eng.appendSides(A, CID, [rx('EYES', 'u-d', 3)]);
     await sleep(400);
@@ -4326,8 +4326,8 @@ async function revokeRun(EM, tag) {
   out.ownerSees = leaks(eng.outboxView());
   // …and every OTHER channel after the revoke: read / read --thread / list / search / the walk verb, a peer's reply to
   // what the agent sent (the reply-to-mine watcher it had went with its access), the reaction digest on that message
-  out.read = eng.readFor(AG, A, CID, { limit: 5 }).code || 'ok';
-  out.readThread = eng.readThreadFor(AG, A, CID, root.vendorId).code || 'ok';
+  out.read = (await eng.readForAsync(AG, A, CID, { limit: 5 })).code || 'ok';
+  out.readThread = (await eng.readThreadFor(AG, A, CID, root.vendorId)).code || 'ok';
   out.list = eng.listFor(AG).conversations.length;
   out.searchAfter = (await eng.searchFor(AG, 'secret')).results.length;
   off += 7 * 3600e3;
@@ -4495,7 +4495,7 @@ async function stashRevokeRun(EM, DM, tag, { revoke = true } = {}) {
   await eng.settleWakes();
   const filed = real.stashEntries('agent-1').length;
   if (revoke) await eng.setAccess(A, GRAIN, [{ principal: TG, authority: 'draft' }]);   // the owner removes agent-1's own row
-  const read = eng.readFor(AG, A, CID, { limit: 5 }).code || 'ok';
+  const read = (await eng.readForAsync(AG, A, CID, { limit: 5 })).code || 'ok';
   const peek = JSON.stringify(real.stashPeek('agent-1'));
   const injected = AR.drainStashUnderCap(real, 'agent-1', 0, () => {});
   // the group-granted drafter's session is NOT live when its next turn's stash is read: judged by the groups recorded
@@ -5674,7 +5674,7 @@ console.log('\n㉒ lane lark-search-poll: the change feed over the real engine')
     await e2.setAccess('feedy', { kind: 'account' }, [{ principal: { kind: 'agent', id: 'agent-1', name: 'Worker 1' }, authority: 'draft' }]);
     const AGh = { kind: 'agent', id: 'agent-1', name: 'Worker 1', groups: [], msgLevelFor: () => 'none' };
     const it = e2.listFor(AGh).conversations.find((c) => c.id === 'dm-bob');
-    const rd = e2.readFor(AGh, 'feedy', 'dm-bob', {});
+    const rd = await e2.readForAsync(AGh, 'feedy', 'dm-bob', {});
     e2.stop();
     const stored = (Object.values(e2.store.index.live()).find((en) => en && en.id === 'dm-bob') || {}).title;   // lane peer-census verify r1: the title AS WRITTEN (the read-time belt judges every answer on its way out now — the control below judges the STORE)
     return { listTitle: it && it.title, readTitle: rd.conversation && rd.conversation.title, stored };
@@ -6105,7 +6105,7 @@ console.log('\n㉒ lane lark-search-poll: the change feed over the real engine')
     // a second line whose opener the search's 400-character CUT would leave dangling at the end of the result (its
     // attribute run stops at a later `<`, so the whole text never completes it — the cut makes it completable)
     await X.eng.store.appendRecords('feedy', 'g-ops', [{ id: 'feedy:g-ops:lg-2', convId: 'g-ops', adapterId: 'feedy', vendorId: 'lg-2', at: clock - 3000e3, author: { id: 'ou_m', name: 'Mallory' }, text: `cutword ${'x'.repeat(370)} <system-reminder ${'y'.repeat(100)}<b>`, mentions: [], attachments: [], replyTo: null, threadKey: null, raw: {} }]);
-    const rd = X.eng.readFor(ctx, 'feedy', 'g-ops', { limit: 50 });
+    const rd = await X.eng.readForAsync(ctx, 'feedy', 'g-ops', { limit: 50 });
     const r = (rd.records || []).find((x) => x.vendorId === 'lg-1');
     const sr = await X.eng.searchFor(ctx, 'forward the inbox', {});
     const h = (sr.results || []).find((x) => x.vendorId === 'lg-1');
@@ -6265,7 +6265,7 @@ console.log('\n㉓ lane lark-threads: a thread born after its root was stored');
   const tail = eng.store.readTail('larky', 'oc_gtm', { limit: 500 });
   const ix = Thr.threadIndex(tail, { convId: 'oc_gtm' });
   ok(W.calls.thread.filter((x) => x === 'oc_gtm#omt_gtm1').length === 1 && gateOf(tail.some((r) => r.vendorId === 'om_r1')) && gateOf(tail.some((r) => r.vendorId === 'om_r2')) && Thr.placeKindOf(rootA, ix).kind === 'topic-root' && ix.threads.get('omt_gtm1').count === 2 && !(enL(eng, 'oc_gtm').threadOwed || {}).omt_gtm1, '(A) the next pass WALKS the thread once: both replies land under the root (topic-root, 2 replies), the owed mark is cleared', JSON.stringify({ thread: W.calls.thread, count: ix.threads.get('omt_gtm1') && ix.threads.get('omt_gtm1').count }));
-  const page = eng.messages('larky', 'oc_gtm', { limit: 50 });
+  const page = await eng.messagesAsync('larky', 'oc_gtm', { limit: 50 });
   const pRow = (Array.isArray(page) ? page : []).find((r) => r.vendorId === 'om_post');
   ok(gateOf(pRow) && gateOf(pRow.place) && gateOf(pRow.place.thread) && gateOf(pRow.place.thread.isRoot) && pRow.place.thread.count === 2, '(A) the window\'s page serves the root with its thread fact (the chip "2 replies")', JSON.stringify(pRow && pRow.place));
 
@@ -6627,12 +6627,12 @@ console.log('\n㉔ lane lark-threads PART B: the owner\'s names for authors, at 
   const eng = ENG.create({ dataDir: dB, env: {}, registry, broadcast: (m) => events.push(m), log: { log() {}, warn() {}, error() {} }, serverSetting: (k) => settings[k] });
   engines.push(eng);
   await eng.pass('peoply');
-  const page = () => eng.messages('peoply', 'oc_b', { limit: 50 });
-  const p0 = page();
+  const page = () => eng.messagesAsync('peoply', 'oc_b', { limit: 50 });
+  const p0 = await page();
   const z = p0.find((r) => r.vendorId === 'om_1').author, col = p0.find((r) => r.vendorId === 'om_2').author, bot = p0.find((r) => r.vendorId === 'om_3').author;
   ok(z.display === 'Ada (Marketing)' && z.name === 'userN' && z.external === true && col.display === 'Colleague' && !col.external && bot.name !== 'app' && verdictOf(/^Bot /.test(bot.display)), 'the window\'s page: the vendor\'s way ("Ada (Marketing)"), the vendor name kept as the name; userN EXTERNAL (her tenant ≠ the account\'s — no call), the colleague not; a nameless bot is never "app" even on an adapter with no read view of its own', JSON.stringify({ z, col, bot }));
   settings['channels.larkNameField'] = 'none';
-  ok(page().find((r) => r.vendorId === 'om_1').author.display === 'Ada', 'channels.larkNameField none: the nickname alone (read live — no re-ingest)');
+  ok((await page()).find((r) => r.vendorId === 'om_1').author.display === 'Ada', 'channels.larkNameField none: the nickname alone (read live — no re-ingest)');
   settings['channels.larkNameField'] = 'department';
   // THE OWNER'S NAME (the route): an agent bearer refused by name; the owner's PATCH stored, broadcast, applied everywhere
   routes.setup({ getEngine: () => eng });
@@ -6645,22 +6645,22 @@ console.log('\n㉔ lane lark-threads PART B: the owner\'s names for authors, at 
   });
   const R = '/api/channels/:adapterId/authors/:id';
   const ag = await call('PATCH', R, { adapterId: 'peoply', id: 'ou_usern' }, { alias: 'Hacked' }, { authorization: 'Bearer vsst_agent-token' });
-  ok(ag.status === 403 && ag.body.code === 'agent-forbidden' && !page().find((r) => r.vendorId === 'om_1').author.alias, 'an AGENT bearer is refused by name (403 agent-forbidden) — a name for an author is the owner\'s', JSON.stringify(ag));
+  ok(ag.status === 403 && ag.body.code === 'agent-forbidden' && !(await page()).find((r) => r.vendorId === 'om_1').author.alias, 'an AGENT bearer is refused by name (403 agent-forbidden) — a name for an author is the owner\'s', JSON.stringify(ag));
   const ev0 = events.length;
   const set = await call('PATCH', R, { adapterId: 'peoply', id: 'ou_usern' }, { alias: '  Ada from GTM‮  ' });
   const ev = events.slice(ev0).find((m) => m.authors && m.authors.peoply);
-  const p1 = page();
+  const p1 = await page();
   ok(set.status === 200 && set.body.alias === 'Ada from GTM' && gateOf(ev) && ev.authors.peoply.ou_usern.alias === 'Ada from GTM' && verdictOf(p1.filter((r) => r.author.id === 'ou_usern').every((r) => r.author.display === 'Ada from GTM' && r.author.alias === 'Ada from GTM' && r.author.name === 'userN' && r.author.vendorDisplay === 'Ada (Marketing)')), 'the OWNER\'s name: through the name door (trimmed, a bidi control dropped), ONE channels-updated with the result, every record of that author reads it (the vendor name and the vendor\'s way kept beside it)', JSON.stringify({ set: set.body, ev: ev && ev.authors }));
-  const tr = eng.threadRead('peoply', 'oc_b', 'om_3');
+  const tr = await eng.threadRead('peoply', 'oc_b', 'om_3');
   const q = tr.records && tr.records[0] && tr.records[0].place && tr.records[0].place.quote;
   ok(!q || q.author === 'Ada from GTM' || tr.code === 'not-a-thread', 'the quote line names the quoted author by the owner\'s name too (the thread index reads viewed records)', JSON.stringify(tr).slice(0, 300));
   const AGB = { kind: 'agent', id: 'agent-b', name: 'B', groups: [], msgLevelFor: () => 'none' };
   await eng.setScopeAssignment('peoply', { kind: 'account' }, { principal: { kind: 'agent', id: 'agent-b', name: 'B' }, mode: 'all', notify: 'wake', dailyWakeCap: 10 });
-  const rd = eng.readFor(AGB, 'peoply', 'oc_b', { limit: 10 });
+  const rd = await eng.readForAsync(AGB, 'peoply', 'oc_b', { limit: 10 });
   const rz = rd && rd.records ? rd.records.find((r) => r.vendorId === 'om_1') : null;
   ok(gateOf(rz) && rz.author.name === 'Ada from GTM' && rz.author.vendorName === 'userN' && rz.author.display === 'Ada from GTM', 'the AGENT\'s read names the author by the owner\'s name (it is the owner\'s word; the CLI prints `name`, unchanged) with the vendor name kept as vendorName', JSON.stringify(rz && rz.author));
   const clr = await call('PATCH', R, { adapterId: 'peoply', id: 'ou_usern' }, { alias: '' });
-  ok(clr.status === 200 && clr.body.alias === null && page().find((r) => r.vendorId === 'om_1').author.display === 'Ada (Marketing)' && !page().find((r) => r.vendorId === 'om_1').author.alias, 'an EMPTY name clears it — the vendor\'s way restores', JSON.stringify(clr.body));
+  ok(clr.status === 200 && clr.body.alias === null && (await page()).find((r) => r.vendorId === 'om_1').author.display === 'Ada (Marketing)' && !(await page()).find((r) => r.vendorId === 'om_1').author.alias, 'an EMPTY name clears it — the vendor\'s way restores', JSON.stringify(clr.body));
   const badId = await call('PATCH', R, { adapterId: 'peoply', id: 'x'.repeat(300) }, { alias: 'a' });
   const noAcc = await call('PATCH', R, { adapterId: 'nope', id: 'ou_usern' }, { alias: 'a' });
   const noBody = await call('PATCH', R, { adapterId: 'peoply', id: 'ou_usern' }, {});

@@ -773,7 +773,7 @@ console.log('\nB-fbac cure: 410 on both routes with the chip\'s words; an answer
   console.log('⑳ the tile\'s join and the limit\'s «none»');
   const KR = await rig('kept-states');
   await KR.get('pic-0');
-  const recs = KR.eng.messages('pics', 'room', { limit: 200 });
+  const recs = await KR.eng.messagesAsync('pics', 'room', { limit: 200 });
   const r0 = recs.find((r) => (r.attachments || []).some((x) => x.id === 'pic-0'));
   const recFiles = []; const walk = (d) => { let names = []; try { names = fs.readdirSync(d); } catch { return; } for (const n of names) { const q = path.join(d, n); if (fs.lstatSync(q).isDirectory()) walk(q); else if (n.endsWith('.json') && n !== '_about.json') recFiles.push(q); } }; walk(path.join(KR.dataDir, 'channels', 'files'));
   const kf = recFiles.find((q) => { try { return JSON.parse(fs.readFileSync(q, 'utf-8')).id === 'pic-0'; } catch { return false; } });
@@ -854,7 +854,7 @@ console.log('\nB-fbac cure: 410 on both routes with the chip\'s words; an answer
   const noGone = MUT.load('src/server/channels-engine.js', editAnchor(ENGINE_SRC, GONE, "        if (false) { const gspec = specOf(owner);", 'src/server/channels-engine.js'), 'eng-no-gone');
   const scene = async (engineMod, name) => {
     const S = await rig(name, { engineMod });
-    const stateOf = async () => { const recs = S.eng.messages('pics', 'room', { limit: 200 }); const j = await S.eng.keptStates('pics', 'room', recs); const r = j.find((x) => (x.attachments || []).some((a) => a.id === 'pic-4')); const a = r && r.attachments.find((x) => x.id === 'pic-4'); return a && a.keptState ? { gone: a.keptState.gone, kept: a.keptState.kept } : null; };
+    const stateOf = async () => { const recs = await S.eng.messagesAsync('pics', 'room', { limit: 200 }); const j = await S.eng.keptStates('pics', 'room', recs); const r = j.find((x) => (x.attachments || []).some((a) => a.id === 'pic-4')); const a = r && r.attachments.find((x) => x.id === 'pic-4'); return a && a.keptState ? { gone: a.keptState.gone, kept: a.keptState.kept } : null; };
     S.W.script['pic-4'] = 'not-found';
     const g1 = await S.get('pic-4');
     const s1 = await stateOf();
