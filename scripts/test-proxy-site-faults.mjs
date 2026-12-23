@@ -370,11 +370,12 @@ await section('⑥', async () => {
   const holds = await lasting(require(copy('  const late = setTimeout(() => socket.destroy(), boundMs);', '  const late = setTimeout(() => { }, boundMs);', 'the bound of a refused socket', 'refused-stands')), H.own('/nosocket')); await new Promise((r) => setTimeout(r, 600)); await three(H);
   ok(JSON.stringify(held) === JSON.stringify(['HTTP/1.1 404 ', 'HTTP/1.1 502 ', 'HTTP/1.1 400 ']) && !holds.over(), '⑥ a refused socket whose browser never ends its side: over at the bound, the site\'s no, a site that cannot be reached, an address that names no site; RED (no bound, in a copy): after three bounds and three later pages it stands', [held, holds.text, holds.over()]); holds.sock.destroy();
   });
-  // the package throws once its request is made (a header Node writes only beside a chunked body): the door is told, and nothing of the request is left
+  // the package throws once its request is made (a header Node writes only beside a chunked body): the door is told, and nothing of the request is left.
+  // The hub takes that header out of every request (headOf), so a step of the scene's own, behind the hub's, puts it back
   await section('⑥ a request half made', async () => {
   const half = async (M) => {
     const agent = new http.Agent(), dial = agent.createConnection.bind(agent), lines = []; agent.createConnection = (...a) => { const l = dial(...a); lines.push(l); return l; };
-    const s = await stand(M, {}, { httpAgent: agent }), w = wire(s, `GET ${H.own('/silentsocket')} HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nTrailer: x\r\n\r\n`); await until(() => w.how, 'its end'); return { thrown: s.thrown, both: () => [lines.length, lines.every((l) => l.destroyed)] };
+    const s = await stand(M, {}, { httpAgent: agent, requestMiddleware: [(data) => { data.headers.trailer = 'x'; }] }), w = wire(s, `GET ${H.own('/silentsocket')} HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n`); await until(() => w.how, 'its end'); return { thrown: s.thrown, both: () => [lines.length, lines.every((l) => l.destroyed)] };
   };
   const cut = await half(PPM); await until(() => cut.both()[1], 'the end of what was asked'); const left = await half(require(copy(' made.destroy(); }', ' }', 'the end of a request half made', 'half-made'))); await three(H);
   ok(cut.thrown.length === 1 && cut.both()[0] === 1 && left.thrown.length === 1 && left.both()[0] === 1 && !left.both()[1], '⑥ the package throws once its request is made: the door is told, and the connection to the site is over; RED (in a copy): three later pages have come and gone, and it stands there', [cut.thrown, cut.both(), left.thrown, left.both()]);

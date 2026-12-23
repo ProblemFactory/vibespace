@@ -542,6 +542,9 @@ console.log('— ⑭ on a paired machine: each of its files is fetched under its
   const FAR = path.join(HOME, 'far'), farDay = path.join(FAR, '.codex', 'sessions', '2026', '12', '22'), COPIES = path.join(REPO, 'data', 'remote-jsonl');   // the copies' folder is the running tree's (the finder's root), here this run's own
   const sh = (cmd) => execFileSync('sh', ['-c', cmd], { env: { PATH: process.env.PATH, HOME: FAR }, cwd: FAR, maxBuffer: 64 * 1048576 });
   const farLay = (files) => { fs.rmSync(farDay, { recursive: true, force: true }); fs.mkdirSync(farDay, { recursive: true }); for (const f of files) { const [n, text] = Array.isArray(f) ? f : [f, textOf(f)]; fs.writeFileSync(path.join(farDay, n), text); } };
+  // another file put under a name that stands, as a program does it: written beside and renamed over, so its number is another one (deleted and written anew, a
+  // disk may give the number out again within the same second)
+  const farOver = ([n, text]) => { fs.writeFileSync(path.join(farDay, n + '.new'), text); fs.renameSync(path.join(farDay, n + '.new'), path.join(farDay, n)); };
   const inWorker = () => new Promise((res, rej) => { const w = new Worker(`require('node:worker_threads').parentPort.postMessage(require(${JSON.stringify(path.join(REPO, ADAPTER))}).codexConversationFiles(${JSON.stringify(ONE)}))`, { eval: true }); w.once('message', (m) => { res(m); w.terminate(); }); w.once('error', rej); });
   const made = [], quiet = console.warn, clock = Date.now; let k = 0, asked = [], broken = null, slip = 0;
   const machine = (rung, HM = HostManager) => {
@@ -593,7 +596,7 @@ console.log('— ⑭ on a paired machine: each of its files is fetched under its
       fs.statSync = function (p, ...a) { if (String(p).startsWith(path.join(COPIES, m.id)) && /extractCodexThreadMeta/.test(new Error().stack)) read.add(path.basename(String(p))); return stat.call(this, p, ...a); };
       pool.call = function (op, ...a) { ops.push(op); return poolCall.call(this, op, ...a); };
       const heard = () => ops.filter((op) => op === 'goesOnFrom').length;
-      try { const got = await m.fetch(), asks = heard(), copies = m.copies().length, seen = read.size; if (next) farLay(next); await m.fetch(); return { got, copies, read: seen, asks, again: heard() - asks }; } finally { pool.call = poolCall; fs.statSync = stat; fs.rmSync(path.join(COPIES, m.id), { recursive: true, force: true }); }
+      try { const got = await m.fetch(), asks = heard(), copies = m.copies().length, seen = read.size; if (next) farOver(next); await m.fetch(); return { got, copies, read: seen, asks, again: heard() - asks }; } finally { pool.call = poolCall; fs.statSync = stat; fs.rmSync(path.join(COPIES, m.id), { recursive: true, force: true }); }
     };
     const never = await heads([A1]), find = CX.store.remoteFind; CX.store.remoteFind = copyOf('src/harnesses/codex.js', '        if (!laterNames(id, names).length) return null;', '', 'its head asked all the same').store.remoteFind;
     const all = await heads([A1]).finally(() => { CX.store.remoteFind = find; });
@@ -606,7 +609,7 @@ console.log('— ⑭ on a paired machine: each of its files is fetched under its
     ok(byWorker.again === 0 && everyLook.asks === 2 && everyLook.again === 2, `at the next look no head is asked for (${byWorker.again}): a copy's is written once; RED (not kept): ${everyLook.again}`, { byWorker, everyLook });
     // …but another file under the same name has another head: this one goes on from the first file
     const lines4 = [...FIX[A4]], head4 = JSON.parse(lines4[0]); head4.payload.history_base = JSON.parse(FIX[A3][0]).payload.history_base; lines4[0] = JSON.stringify(head4);
-    const other = [A1, A3, [A4, lines4.join('\n') + '\n']], anew = await heads([A1, A3, A4], HostManager, other), Keeps = copyOf(HOSTS, ' && rf.replaced) rf.replaced(', ' && false) rf.replaced(', 'the old head kept').HostManager, old = await heads([A1, A3, A4], Keeps, other);
+    const other = [A4, lines4.join('\n') + '\n'], anew = await heads([A1, A3, A4], HostManager, other), Keeps = copyOf(HOSTS, ' && rf.replaced) rf.replaced(', ' && false) rf.replaced(', 'the old head kept').HostManager, old = await heads([A1, A3, A4], Keeps, other);
     ok(anew.asks === 2 && anew.again === 1 && old.asks === 2 && old.again === 0, `a file replaced under its name: its new head is asked for (${anew.again}); RED (the old one kept): ${old.again}`, { anew, old });
     const far = machine('slab'); await lay([]); farLay([A1, A3, A4]);
     broken = A3; console.warn = () => { };
