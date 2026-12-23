@@ -63,11 +63,12 @@ export function cardElOf(list, id, hit = null) {
 /** 主开发 r16180, TWO PLACES OF THE FILE ARE TWO CARDS (a program started again writes a stretch of its conversation once more, ids and all): is the drawn
  *  card `el` another place's than this `hit`'s? A hit the hub's list does not hold says its own card's line: a card of another line is not it, nor is a
  *  window's card (it says no line) where the hit stands above the line the window's list begins at (`from`, said to a view of a conversation; a
- *  live one's hits come named by the hub). A hit the list holds is no card read from above that line. The old way's hits name a match's line: by id alone */
+ *  live one's hits come named by the hub). A hit the list holds is no card read from above that line, nor one of another line where the hit's is its card's
+ *  own (`lineOwn`). The old way's hits name a match's line: by id alone */
 export function elsewhere(el, hit) {
   if (!hit || hit.oldWay || hit.hubOnly) return false;
   const l = lineIn(el, hit), known = Number.isFinite(l), from = Number.isFinite(hit.from) ? hit.from : -Infinity;
-  if (Number.isFinite(hit.index)) return known && l < from;
+  if (Number.isFinite(hit.index)) return known && (hit.lineOwn === true ? l !== hit.line : l < from);
   return Number.isFinite(hit.line) && (known ? l !== hit.line : hit.line < from);
 }
 /** the line, in the hit's own file, a drawn card was read from: NaN where it says none, or was read from another file (a history that moved) */

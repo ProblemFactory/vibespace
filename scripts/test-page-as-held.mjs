@@ -43,8 +43,9 @@ const LIVE = new Map();
 let rangeOn = true;
 const setting = (k) => (k === 'history.rangeCards' ? rangeOn : undefined);
 CL.wire({ serverSetting: setting });
+let reader = (x) => new SS.SessionMessages(x, undefined, {});   // a view's own read of its conversation
 const doorOf = (R) => {
-  R.setup({ activeSessions: LIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), BUFFERS_DIR: path.join(HOME, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: setting });
+  R.setup({ activeSessions: LIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => reader(x), BUFFERS_DIR: path.join(HOME, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: setting });
   return R.router.stack.filter((x) => x.route && x.route.path === '/api/session-history-gap' && x.route.methods.get).pop().route.stack[0].handle;
 };
 const handle = doorOf(RT);
@@ -737,18 +738,27 @@ try {
     const ONEHIT = copyOf('hits-by-the-name', { route: [['HELD.hitsApart(listOf(), page, { from: listFrom() }); ', '']] }), one = await hitsOf(wA, text, ONEHIT.door);
     ok(one.hits.length === 2 && one.hits[0].id === one.hits[1].id, 'RED (the hits not named by their place): two hits of one name, and a press on the older one lands on the loaded part\'s card', one);
     // A VIEW OF A CONVERSATION: its list is not the hub's to name by, so the answer says the line it begins at, and the page judges its cards by it
-    const vid = `view-${sess()}`; LIVE.delete(wA.sid); SS.noteViewStamp(vid, wA.conv, wA.session._residentStart);
-    const view = await hitsOf({ ...wA, sid: vid }, text); LIVE.set(wA.sid, wA.session);
-    ok(view.from === fromA && view.hits.length === 2 && view.hits[1].line === at1 && !view.hits[1].held, `a view's search says the line its loaded part begins at (${view.from}), and its older hit names no place in the list`, view);
+    // (the read of this small file made to begin at the stamp, as the read of a file longer than its loaded part does)
+    const service = (tag, from, to) => ["require('../transcript-service')", `require(${J(MUT.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), from, to, tag), tag, { esm: false }))})`];
+    const NOFROM = copyOf('a-view-not-asked-its-line', { route: [service('a-view-not-asked-its-line', "const begins = typeof listFrom === 'function' ? listFrom() : gap && gap.ceiling === 'stamp' ? lo : null,", 'const begins = null,')] });
+    const vid = `view-${sess()}`, whole = reader; let view = null, viewR = null; LIVE.delete(wA.sid); SS.noteViewStamp(vid, wA.conv, wA.session._residentStart);
+    reader = (x) => { const sm = whole(x), all = sm.raw.bind(sm); sm.raw = () => all().slice(fromA); return sm; };
+    try { view = await hitsOf({ ...wA, sid: vid }, text); viewR = await hitsOf({ ...wA, sid: vid }, text, NOFROM.door); } finally { reader = whole; LIVE.set(wA.sid, wA.session); }
+    ok(view.from === fromA && J(view.hits.map((h) => [h.line, h.held])) === J([[at2, true], [at1, false]]), `a view's search says the line its loaded part begins at (${view.from}), and its older hit names no place in the list`, view);
+    ok(J(viewR.hits.map((h) => [h.line, h.held])) === J([[at2, true], [at1, true]]), 'RED (the line not asked): the older hit goes out as the loaded part\'s card', viewR);
     // THE LIST HOLDS BOTH PLACES ITSELF (a conversation loaded whole, its cards without a line): it numbers the second one itself, while the search names each hit by its own record
     const hitsIn = async (w, q, door) => { const r = await ask(w, { search: q, page: '1', asker: `a${++nS}` }, { on: false, ...(door ? { door } : {}) }); return (r.hits || []).map((h) => [h.line, h.index ?? null, h.id === (w.mm.messages[h.index] || {}).id]); };
     const loaded = (recs) => { const w = world(recs, { from: 2 }); w.mm.convertHistory(recs.slice(2)); return w; }, placesOf = (w, t) => w.mm.messages.flatMap((m, i) => (String(wordOf(m)).includes(t) ? [i] : []));
     const SAME = loaded(recsA), recsC = FILES[2][1], OTHERW = loaded(recsC), back1 = recsC.findIndex((x) => x.message.content[0].text === 'back: ringing.'), back2 = recsC.findIndex((x) => x.message.content[0].text === 'back: ringing, said again.');
     const [s1, s2] = placesOf(SAME, text), [o1, o2] = placesOf(OTHERW, 'back: ringing'), inA = await hitsIn(SAME, text), inC = await hitsIn(OTHERW, 'back: ringing'), inC2 = await hitsIn(OTHERW, 'said again');
     ok(s1 < s2 && o1 < o2 && J(inA) === J([[at2, s2, true], [at1, s1, true]]) && J(inC) === J([[back2, o2, true], [back1, o1, true]]) && J(inC2) === J([[back2, o2, true]]), 'a list that holds both places: each hit goes out as the card of its own place, by its place in the list, whether the words are the same or not, and where only the second has them', { inA, inC, inC2, want: [s1, s2, o1, o2] });
-    const JOIN = copyOf('join-by-the-name', { route: [["require('../transcript-service')", `require(${J(MUT.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), 'cardsFor(p, hits).forEach((i, x) => {', 'hits.map((h) => at.get(cardKeyOf(h.id))).forEach((i, x) => {', 'a hit\'s card by the name alone'), 'join-by-the-name', { esm: false }))})`]] });
+    const JOIN = copyOf('join-by-the-name', { route: [service('join-by-the-name', 'cardsFor(p, hits).forEach((i, x) => {', 'hits.map((h) => at.get(cardKeyOf(h.id))).forEach((i, x) => {')] });
     const nameA = await hitsIn(SAME, text, JOIN.door), nameC = await hitsIn(OTHERW, 'said again', JOIN.door);
     ok(J(nameA).includes(J([at2, s1, true])) && J(nameC).includes(J([back2, o1, true])), 'RED (by the name alone): the second place\'s hit goes out as the first one\'s card, and words of the second alone as a card that does not hold them', { nameA, nameC });
+    // …AND ON A FIRST PAGE THAT ENDS BETWEEN THE TWO PLACES: its one hit is the second place's; the first one's card is the list's own word on that page, at no line of the second
+    const cutPage = async (w, q, door) => { const real = CX.transcriptSearchAsync; CX.transcriptSearchAsync = async (...x) => { const r = await real(...x); return { ...r, hits: r.hits.slice(0, 1) }; }; try { return await hitsIn(w, q, door); } finally { CX.transcriptSearchAsync = real; } };
+    const FIRSTOF = copyOf('the-first-of-its-record', { route: [service('the-first-of-its-record', 'theirs = first ? held.filter(', 'theirs = false ? held.filter(')] }), part = await cutPage(SAME, text), partR = await cutPage(SAME, text, FIRSTOF.door);
+    ok(J(part) === J([[at2, s2, true], [2, s1, true]]) && J(partR) === J([[at2, s2, true], [at2, s1, true]]), 'a first page that ends between the two places: its hit goes out as the second place\'s card; RED (the first card of the record that holds the words): the first place\'s card goes out with the second one\'s line', { part, partR });
     // A LIST THAT HOLDS CARDS FROM ABOVE ITS OWN STAMP (the output kept beside the file reached further up: session-store.js `ahead`): its names are the cards', whatever the line
     const talkOf = (w) => older(8, `${w}${nS}`), upTo = (x, n) => seen(x).filter((t) => /^\d+ /.test(t) && Number(t.split(' ')[0]) >= n).length;
     const recsH = talkOf('ring'), H = world(recsH, { from: 10 }); H.mm.convertHistory(recsH.slice(6)); H.session._residentStart.ahead = true;
@@ -757,7 +767,7 @@ try {
     // THE LIST IS LOADED ANEW WHILE A PAGE IS READ: what it holds, and the line it begins at, are judged when the page goes out
     const recsN = talkOf('anew'), meanwhile = async (door) => {
       const w = world(recsN, { from: 10 }), next = createMessageManager('claude', w.sid, { threadId: w.conv }); w.mm.convertHistory(recsN.slice(10)); next.convertHistory(recsN.slice(4));
-      const r = await reading((q, go) => { if (q.kind === 'cutsIn') { w.session._normalizer = next; w.session._residentStart = { ...w.session._residentStart, byte: bytesTo(recsN, 4) }; } return go(); }, () => ask(w, { endLine: '10', count: '6' }, { on: false, ...(door ? { door } : {}) }));
+      const r = await reading((q, go) => { if (q.kind === 'cutsIn') { w.session._normalizer = next; w.session._residentStart = { ...w.session._residentStart, byte: bytesTo(recsN, 4) }; } return go(); }, () => ask(w, { endLine: '10', count: '7' }, { on: false, ...(door ? { door } : {}) }));   // seven lines, six cards: the first line may go on a message from above it, the next page's
       return [(r.messages || []).length, (r.messages || []).filter((m) => String(m.id).includes('@L')).length];
     };
     const FIXED = copyOf('line-at-the-ask', { route: [['return st && !st.ahead && st.byte === seam.stamp.byte && String(st.ino) === String(seam.stamp.ino) ? gap.tailStartLine : null; };', 'return gap && gap.ceiling === \'stamp\' ? gap.tailStartLine : null; };']] }), m1 = await meanwhile(), m2 = await meanwhile(FIXED.door);

@@ -69,6 +69,7 @@ class List {
     if (sel === '.chat-gap-msg' || sel === ':scope > .chat-gap-msg') return this.cards.filter((c) => c.gap);
     if (sel === '.chat-gap-msg[data-gap-id]') return this.cards.filter((c) => c.gap && c.dataset.gapId != null);
     if (sel === '.chat-msg:not(.chat-gap-msg)') return this.cards.filter((c) => !c.gap);
+    if (sel === '[data-card-id]') return this.cards.filter((c) => c.dataset.cardId != null);
     if (sel === '[data-msg-id], [data-card-id]') return this.cards.filter((c) => c.dataset.msgId != null || c.dataset.cardId != null);
     if (sel === '.chat-msg' || sel === '.chat-msg, .chat-msg-system') return [...this.cards];
     throw new Error(`the stand-in list was asked «${sel}»: a selector it does not know`);

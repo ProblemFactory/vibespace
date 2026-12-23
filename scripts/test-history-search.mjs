@@ -654,6 +654,20 @@ SECT.push(['⑪', Date.now()]);
     hs.map((x) => [keyOf(x.id), x.line, x.index, x.hubOnly || false]));
   ok((r.hits || []).length === hs.length - 2 && !(r.hits || []).some((x) => x.hubOnly) && (r.hits || []).every((x) => !Number.isFinite(x.index)),
     `RED (a copy that searches the file only): ${(r.hits || []).length} hits, no peer card, no place in the hub's list`);
+  // 主开发 r16180: TWO HITS OF ONE CARD — the file holds a stretch twice, the list begins at the second place and nothing says its line: a peer's card behind
+  // that card stands where the LATER hit does
+  const TW = maker(), CSIDT = 'e5e50000-0000-4000-8000-0000000a0011', SIDT = 'e5e50000-0000-4000-8000-0000000b0011';
+  TW.person('who keeps the quay?'); TW.said('msg_e5d0000201', text('a lantern keeper')); TW.person('good'); TW.said('msg_e5d0000202', text('good indeed'));
+  const half = TW.recs.length; TW.recs.push(...TW.recs.map((x) => JSON.parse(J(x))));
+  const { fp: twice } = written(path.join(PROJ_REL, CSIDT + '.jsonl'), TW.recs), TMM = liveOf(TW.recs.slice(half), SIDT), PEERT = TMM.injectPeerCard({ fromName: 'a peer', text: 'a lantern from a peer', kind: 'peer' });
+  ACTIVE.set(SIDT, { backend: 'claude', claudeSessionId: CSIDT, backendSessionId: CSIDT, host: null, cwd: CWD, _normalizer: TMM, _historyLoaded: true });
+  try {
+    const placed = async (TSm) => (await svcOf(TSm).searchPage({ backend: 'claude', sessionId: CSIDT, cwd: CWD, memo: {} }, twice, QK, { prefix: SIDT })).hits.map((h) => [h.line, h.index, h.hubOnly === true]);
+    const OLDER = MUT.load(SVC_REL, anchored(SVC_SRC, 'if (k && !lineOf.has(k)) lineOf.set(k, h.line);', 'if (k) lineOf.set(k, h.line);', 'the older hit\'s line kept'), 'older-line');   // stale-pins: kept — the red copy's own text
+    const x = TMM.messages.findIndex((m) => keyOf(m.id) === 'm:msg_e5d0000201'), p = TMM.messages.indexOf(PEERT), t = await placed(require(path.join(REPO, SVC_REL))), o = await placed(OLDER);
+    ok(x >= 0 && p > x && J(t) === J([[half + 1, p, true], [half + 1, x, false], [1, x, false]]) && J(o) === J([[half + 1, x, false], [1, p, true], [1, x, false]]),
+      `two hits of one card: the peer's card behind it stands at the later one's line (${half + 1}); RED (the older hit's line kept): at the older one's (1), below the card it follows`, { t, o, x, p });
+  } finally { ACTIVE.delete(SIDT); fs.rmSync(twice, { force: true }); }
 }
 
 console.log('§⑫ A PAIRED MACHINE: today\'s device search, said as the old way');
@@ -1157,11 +1171,13 @@ SECT.push(['⑱', Date.now()]);
       ['a view\'s hit above the line its window begins at', hit(1, { from: 4 }), [win, first], first], ['a view\'s hit the window holds', hit(5, { index: 1, from: 4 }), [first, win], win], ['the second of two of one name', hit(5), [first, second], second],
       ['the old way\'s hit, whose line is its match\'s', hit(7, { oldWay: true }), [second], second], ['no card of its line stands there: by its name', hit(2), [second], second],
       ['one page holds both and numbered the second itself', hit(5), [first, numbered], numbered], ['…and the first of them', hit(1), [first, numbered], first], ['two cards of its line, neither of its name', hit(5), [first, numbered, besides], null],
-      ['a card read from another file, its line that file\'s', hit(5, { file: 'f:here' }), [moved], moved]];
+      ['a card read from another file, its line that file\'s', hit(5, { file: 'f:here' }), [moved], moved], ['a hit the list holds, its line its card\'s own, beside a page\'s card of another line', hit(5, { index: 1, lineOwn: true }), [first, second], second]];
     const lands = (CSm) => CASES.map(([, h, els]) => says(CSm.hitCardOf({ querySelectorAll: () => els }, h))), want = CASES.map((c) => says(c[3])), got = lands(CS);
     const LOOSE = await bundleSearch(anchored(CS_SRC, '  if (!hit || hit.oldWay || hit.hubOnly) return false;\n', '  return false;\n', 'a landing by the name alone')), red = lands(LOOSE);
     ok(J(got) === J(want), `${CASES.length} presses over a stretch drawn twice, each on the card of its hit's own place`, CASES.map(([what], i) => [what, got[i], want[i]]).filter((x) => x[1] !== x[2]));
-    ok(J(CASES.map((c) => c[0]).filter((_, i) => red[i] !== want[i])) === J([CASES[3][0], CASES[4][0], CASES[5][0], CASES[8][0], CASES[10][0]]), 'RED (by the name alone): a view\'s hits and the second of two land on the other place', red);
+    ok(J(CASES.map((c) => c[0]).filter((_, i) => red[i] !== want[i])) === J([CASES[3][0], CASES[4][0], CASES[5][0], CASES[8][0], CASES[10][0], CASES[12][0]]), 'RED (by the name alone): a view\'s hits and the second of two land on the other place', red);
+    const redO = lands(await bundleSearch(anchored(CS_SRC, 'known && (hit.lineOwn === true ? l !== hit.line : l < from)', 'known && l < from', 'a held hit\'s own line not read')));   // stale-pins: kept — the red copy's own text
+    ok(J(CASES.map((c) => c[0]).filter((_, i) => redO[i] !== want[i])) === J([CASES[12][0]]), 'RED (a held hit\'s own line not read): it lands on the page\'s card of the other place', redO);
     const ONLYL = await bundleSearch(anchored(CS_SRC, 'lineIn(el, hit) === hit.line && messageOf', '/@L\\d/.test(el.dataset.cardId) && lineIn(el, hit) === hit.line && messageOf', 'only a name that says its line')), redL = lands(ONLYL);
     const placed = (CSm) => [[hit(5), [first, numbered]], [hit(5, { index: 1 }), [first, numbered]], [hit(5, { file: 'f:here' }), [moved]], [hit(2), [second]]].map(([h, els]) => says(CSm.placeCardOf({ querySelectorAll: () => els }, h)));
     ok(J(CASES.map((c) => c[0]).filter((_, i) => redL[i] !== want[i])) === J([CASES[8][0], CASES[10][0]]), 'RED (a page\'s own number not read as the message\'s): the second place lands on the first', redL);
