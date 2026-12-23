@@ -534,7 +534,7 @@ console.log('— ⑤ the laws of the kept head, for this store');
   const late = lifeOf(CONV3, 'sess-agy-late', dir); late.feed(journal3.slice(0, 1000000)); HD.endLife(late.s); late.feed(journal3.slice(1000000)); await late.s._headChain;
   ok(late.s.buffer.length <= 1200000 && names(dir, 'sess-agy-late') === '', 'a conversation that ended before its ring\'s first cut writes no head either', names(dir, 'sess-agy-late'));
   const aged = dirOf('aged'); for (const x of ['.head', '.head.1']) fs.writeFileSync(path.join(aged, `sess-agy-old${x}`), '{}\n');
-  const swept = WF.sweepAgedWrapperFiles(aged, { cutoff: Date.now() + 60000, isActive: () => false });
+  const swept = await WF.sweepAgedWrapperFiles(aged, { cutoff: Date.now() + 60000, isActive: () => false });
   const EXPORTS = src('src/routes/persistence.js'), named = (text) => /session-buffers|BUFFERS_DIR|buffersDir/.test(text);
   ok(swept === 2 && !named(EXPORTS) && EXPORTS.includes("router.post('/api/config/export'") && named(src('server.js')), `the age sweep takes both names (${swept}); the file the settings export is made in names no buffers' folder (the same question finds it in server.js)`, swept);
   // a keep that failed: the conversation held whole, the reason said once, its cuts still drawn
