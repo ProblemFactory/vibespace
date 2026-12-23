@@ -91,7 +91,7 @@ const viewOf = (Of, over = {}) => {
     _scrollBtn: { classList: { remove() { }, add() { } } }, _gapQueryBase() { return 'cwd=x&id=y'; }, revealRecord() { return true; }, _applyElementMarks() { }, _tsOfRenderedEl() { return 0; },
     _scrollElStable(el) { seen.landed.push(el); },
     _installSeekSentinel() { return this._seekSentinel || (this._seekSentinel = {}); },
-    _renderers: { renderUserMsg: (m) => new Card({}, { raw: m }), renderAssistantMsg: (m) => new Card({}, { raw: m }), renderToolMsg: (m) => new Card({}, { raw: m }), renderSystemMsg: () => null, addWrapToggles() { }, addOpenInEditorBtn() { }, renderHelperAsks() { } },
+    _renderers: { renderUserMsg: (m) => new Card({}, { raw: m }), renderAssistantMsg: (m) => new Card({}, { raw: m }), renderToolMsg: (m) => new Card(m.toolCallId ? { toolId: m.toolCallId } : {}, { raw: m }), renderSystemMsg: () => null, addWrapToggles() { }, addOpenInEditorBtn() { }, renderHelperAsks() { } },
     _chatMinimap: { lineNear: () => null },
     async _gapFetch(url) { seen.asks.push(url); return { ok: false, data: null }; },
     ...over,
@@ -377,8 +377,17 @@ await leg('§3 a trim of a long page', async () => withDoc(async () => {
   const ALL = '4300 4304 A B 4320 4324', b = await below(ChatView), a = await above(ChatView);
   ok(b.cut === '4300 4304 A B' && b.cursor === 4320 && b.again === ALL, 'the page\'s end is dropped between two calls: the part dropped begins at a card with a file line, and read again every card stands once, in order', b);
   ok(a.cut === 'A B 4320 4324' && a.cursor === 4320 && a.again === ALL, 'its beginning is dropped right before the calls: the older page read again goes above them, each card once', a);
-  const R = await seekWithout('trim', [["if (side === 'bottom') while (n > 0 && !els[els.length - n].dataset.line) n--;", ''], ['marker._gapAnchor = els[top] || first;', 'marker._gapAnchor = first;']]), rb = await below(R), ra = await above(R);   // stale-pins: kept — the red copy's own text
+  const R = await seekWithout('trim', [["if (side === 'bottom') while (n > 0 && (!lineAt(els.length - n) || lineAt(els.length - n) === lineAt(els.length - n - 1))) n--;\n    else while (n > 0 && lineAt(n - 1) && lineAt(n - 1) === lineFrom(n)) n--;", ''], ['marker._gapAnchor = els[top] || first;', 'marker._gapAnchor = first;']]), rb = await below(R), ra = await above(R);   // stale-pins: kept — the red copy's own text
   ok(rb.again === '4300 4304 A 4320 4324' && ra.again === 'A B 4300 4304 4320 4324', 'RED (as released): the second call is on no page any more, though it may hold a question that waits; the older cards stand below the calls', { rb, ra });
+  // 主开发 r16180: a call's card says its file line now, so one line may hold several cards: a cut between two of them would bring one a second time, or lose it
+  const ONE = [lineCard(4300), { id: 's:m:msg_T', role: 'assistant', srcLine: 4304, ts: T0, status: 'complete', content: [{ type: 'text', text: 'hauling' }] }, callOf('A', { srcLine: 4304 }), lineCard(4320), lineCard(4324)], EACH = '4300 4304 4304 4320 4324';
+  const inside = async (Of, side) => {
+    const x = await teleport(Of, (url) => { const b = +(/startLine=(\d+)&/.exec(url) || [])[1], e = +(/endLine=(\d+)/.exec(url) || [])[1]; return b > 4300 ? pageWith(b, 4620, ONE.filter((m) => m.srcLine >= b)) : e ? pageWith(4020, e, ONE.filter((m) => m.srcLine < e)) : pageWith(4020, 4620, ONE); }, ROAD);
+    x.v._trimGapDom(side, 0, side === 'bottom' ? 2 : 3); const cut = names(x.list); await (side === 'bottom' ? x.v._loadLaterGap() : x.v._loadEarlierGap(x.v._seekSentinel, null, { auto: false })); return { cut, again: names(x.list) };
+  };
+  const low = await inside(ChatView, 'bottom'), high = await inside(ChatView, 'top'), LOW = await seekWithout('cut-below', [[' || lineAt(els.length - n) === lineAt(els.length - n - 1))) n--;', ')) n--;']]), HIGH = await seekWithout('cut-above', [['else while (n > 0 && lineAt(n - 1) && lineAt(n - 1) === lineFrom(n)) n--;', '']]), lowRed = await inside(LOW, 'bottom'), highRed = await inside(HIGH, 'top');
+  ok(low.cut === '4300 4304 4304' && low.again === EACH && high.cut === '4304 4304 4320 4324' && high.again === EACH, 'a record that drew words and a call is dropped or kept whole, and read again each card stands once', { low, high });
+  ok(lowRed.again === '4300 4304 4304 4304 4320 4324' && highRed.again === '4300 4304 4320 4324', 'REDS (cut between the two): its words stand twice below, and are on no page above', { lowRed, highRed });
 }));
 // 主开发 r16099: a page that brings no card (a helper's records, written among an older file's own) was taken for the file's end, and nothing below it could be scrolled to
 await leg('§3 lines below that draw no card', async () => withDoc(async () => {
@@ -415,11 +424,13 @@ await leg('§3 a stretch the file holds twice', async () => withDoc(async () => 
     const x = await teleport(Of, (url) => (/endLine=/.test(url) ? pageWith(3420, 4020, [say(3500), run(3504)]) : /follows=1/.test(url) ? DOWN : JUMP), ROAD);
     await x.v._loadLaterGap(); const n = x.v._editGapCard('s:t:toolu_A', { status: 'complete' }), done = x.list.cards.filter((c) => c._rawMsg.toolCallId && c._rawMsg.status === 'complete').map((c) => c.dataset.line).join();
     await x.v._loadEarlierGap(x.v._seekSentinel, null, { auto: false });
-    return { cards: at(x.list), n, done };
+    return { cards: at(x.list), n, done, calls: x.list.cards.filter((c) => c.dataset.toolId).map((c) => c.dataset.line).join() };
   };
   const g = await walk(ChatView), HIGH = ['3500 s:m:msg_A@L3500', '3504 s:t:toolu_A@L3504'], REST = ['4300 s:u:L4300', '4304 s:m:msg_A@L4304', '4308 s:t:toolu_A@L4308', '4320 s:u:L4320', '4700 s:m:msg_A', '4704 s:t:toolu_A'];
   ok(J(g.cards) === J([...HIGH, ...REST]) && g.n === 1 && g.done === '4704', 'a jump, a page down and a page up meet one message and one call at three places of the file: each stands three times, no two of one name, the lowest under the name an edit comes by', g);
-  const up = await walk(await seekWithout('name-up', [['slabCardsToDraw(msgs, held, { lines })', 'slabCardsToDraw(msgs, held)']])), down = await walk(await seekWithout('name-down', [['if (el && above && isElsewhere(msg, gapLineOf(above, data.file))) nameByPlace(above);', '']]));   // stale-pins: kept — the red copy's own text
+  const every = await walk(await seekWithout('calls-by-id', [["function onlyTheLater(el) { if (/@L\\d+$/.test(el.dataset.gapId || '')) delete el.dataset.toolId; }", 'function onlyTheLater() { }']]));
+  ok(g.calls === '4704' && every.calls === '3504,4308,4704', 'what is still told of the call finds the lowest card alone by the call\'s id; RED (each keeps it): the first of three cards takes it', { calls: g.calls, red: every.calls });
+  const up = await walk(await seekWithout('name-up', [['slabCardsToDraw(msgs, held, { lines })', 'slabCardsToDraw(msgs, held)']])), down = await walk(await seekWithout('name-down', [['if (above && isElsewhere(msg, gapLineOf(above, data.file))) nameByPlace(above);', '']]));   // stale-pins: kept — the red copy's own text
   ok(J(up.cards) === J(REST), 'RED (a page up by the name alone, as released): the first place is not drawn', up);
   ok(down.n === 2 && down.done === '4308,4704', 'RED (a page down that names nothing): two cards of one name, and an edit of the call changes both', down);
   // …and the range's newer copy of a card replaces that card, never another place's

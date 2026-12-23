@@ -66,19 +66,27 @@ export function cardElOf(list, id, hit = null) {
  *  live one's hits come named by the hub). A hit the list holds is no card read from above that line. The old way's hits name a match's line: by id alone */
 export function elsewhere(el, hit) {
   if (!hit || hit.oldWay || hit.hubOnly) return false;
-  const l = el.dataset && el.dataset.line ? Number(el.dataset.line) : NaN, known = Number.isFinite(l), from = Number.isFinite(hit.from) ? hit.from : -Infinity;
+  const l = lineIn(el, hit), known = Number.isFinite(l), from = Number.isFinite(hit.from) ? hit.from : -Infinity;
   if (Number.isFinite(hit.index)) return known && l < from;
   return Number.isFinite(hit.line) && (known ? l !== hit.line : hit.line < from);
 }
-/** THE HIT's CARD WHERE A JUMP LANDED: by its id, or the ONE card of the hit's message at the hit's own line, under the id a page gives the parts of a
- *  message begun above it (`@L<the page's line>`, src/history-seam.js exitId; 主开发 r16099). Two cards of one record: which is not known, so none.
- *  Its own place first (elsewhere); a card by the name alone only where no card of the hit's line stands there */
+/** the line, in the hit's own file, a drawn card was read from: NaN where it says none, or was read from another file (a history that moved) */
+function lineIn(el, hit) { return el.dataset && el.dataset.line && !(el._lineFile && hit.file && el._lineFile !== hit.file) ? Number(el.dataset.line) : NaN; }
+/** THE CARD OF THE HIT's OWN PLACE, drawn already or by a jump: by its id, else the ONE card of its message at its own line, whatever that page calls it. A search
+ *  names a hit by its own record; a page gives the parts of a message begun above it its line (`@L<line>`, src/history-seam.js exitId; 主开发 r16099),
+ *  and one that holds both places numbers the second itself (`X` at line 10, `X.1` at line 110; 主开发 r16180). Two cards of one record: which is not
+ *  known, so none */
 const messageOf = (id) => cardKeyOf(id).replace(/@L\d+/, '').replace(/\.\d+$/, '');
-export function hitCardOf(list, hit) {
-  const own = cardElOf(list, hit.id, hit); if (own) return own;
-  const at = [...list.querySelectorAll('[data-card-id]')].filter(({ dataset: d }) => /@L\d/.test(d.cardId) && Number(d.line) === hit.line && messageOf(d.cardId) === messageOf(hit.id));
-  return at.length === 1 ? at[0] : at.length ? null : cardElOf(list, hit.id);
+function cardsAt(list, hit) {
+  const own = !hit.oldWay && !hit.hubOnly && Number.isFinite(hit.line) && (!Number.isFinite(hit.index) || hit.lineOwn === true);   // else its line is not its card's own
+  return own ? [...list.querySelectorAll('[data-card-id]')].filter((el) => lineIn(el, hit) === hit.line && messageOf(el.dataset.cardId) === messageOf(hit.id)) : [];
 }
+export function placeCardOf(list, hit) {
+  const own = cardElOf(list, hit.id, hit); if (own) return own;
+  const at = cardsAt(list, hit); return at.length === 1 ? at[0] : null;
+}
+/** …AND WHERE A JUMP LANDED: a card by the name alone too, only where no card of the hit's line stands there */
+export function hitCardOf(list, hit) { return placeCardOf(list, hit) || (cardsAt(list, hit).length ? null : cardElOf(list, hit.id)); }
 /** why a span was not searched, in a person's words (the hub's code words: src/transcript-search.js, src/adapters/codex.js,
  *  src/transcript-service.js; a cap of this page's own) */
 export function notSearchedWhyWords(why) {
@@ -226,7 +234,7 @@ class ChatSearch {
     // its `.n`) is landed on, on whichever page it comes; hit 0 lands like any other (E1: the release jumped only `i > 0`). A hit that
     // never comes: the newest one, as a typed search lands
     const base = mid ? String(mid).replace(/\.\d+$/, '') : '';
-    const want = !mid ? null : (m) => { const k = cardKeyOf(m && m.id); return !!k && (k === mid || k === base || k.replace(/\.\d+$/, '') === base || k.endsWith(':' + mid)); };
+    const want = !mid ? null : (m) => { const k = cardKeyOf(m && m.id).replace(/@L\d+/, ''); return !!k && (k === mid || k === base || k.replace(/\.\d+$/, '') === base || k.endsWith(':' + mid)); };
     await this._executeSearch(query, { want });
     return (this._serverSearchResults || []).length;
   }
@@ -617,7 +625,7 @@ class ChatSearch {
     // in; a hit past what the hub holds lands BY LINE — E4's jump read round its line (whole=1), then the card whose id equals the hit's
     // (chat-view-seek jumpToFileMatch). Until lane bl-chat-a's E7 step one (paging by id) is taken, a landing is by line and an id compare.
     const hit = results[idx];
-    const drawn = hit.id ? cardElOf(this._messageList, hit.id, hit) : null;
+    const drawn = hit.id ? placeCardOf(this._messageList, hit) : null;
     if (drawn) { this._expandEl(drawn); this._revealInEl(drawn); return; }
 
     // E7 STEP FOUR UNIT C (主开发 r11659 / r11663): A HELD HIT BY ITS OWN LINE — with this view's road by line open, a hit the hub holds
@@ -660,7 +668,7 @@ class ChatSearch {
         try { atEl = this._jumpToFileMatch ? await this._jumpToFileMatch({ ...hit, held: true, since: pressAt }) : null; } finally { out.delete(press); }
         await again();
         if (press !== this._landPress) return;   // r9687 (a): a newer press has landed while this jump was out
-        const own = atEl && hit.id ? cardElOf(this._messageList, hit.id, hit) : null;
+        const own = atEl && hit.id ? placeCardOf(this._messageList, hit) : null;
         if (own) { this._expandEl(own); this._revealInEl(own); return; }
         if (actedSince()) return;   // r11745: the person acted since the press — that act stands, no fallback (a stale refusal alone takes the index road)
         road = 'index';
@@ -714,7 +722,7 @@ class ChatSearch {
     const { windowStart: newStart } = this._getWindowBounds();
     const relIdx = msgIndex - newStart;
     const allMsgs = this._messageList.querySelectorAll('.chat-msg:not(.chat-gap-msg)');
-    const targetEl = (hit.id ? cardElOf(this._messageList, hit.id, hit) : null) || ((relIdx >= 0 && relIdx < allMsgs.length) ? allMsgs[relIdx] : null);   // E5: the card whose id equals the hit's, first
+    const targetEl = (hit.id ? placeCardOf(this._messageList, hit) : null) || ((relIdx >= 0 && relIdx < allMsgs.length) ? allMsgs[relIdx] : null);   // E5: the card whose id equals the hit's, first
     this._expandEl(targetEl);
     this._revealInEl(targetEl);
   }

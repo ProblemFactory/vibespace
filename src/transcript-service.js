@@ -1189,9 +1189,9 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   /** did the message `key`, one of whose records stands at `line`, begin ABOVE that line? The nearest record above that is a part of a message (a call's
    *  result may stand between two of them; a helper's is none of ours) says so; none within the second look: not known, so «yes», the
    *  rule as it was. Asked of a read downward, and of any page of one message alone (gapSlabAt) */
-  async function beganAbove(fp, line, key) {
+  async function beganAbove(ref, fp, line, key) {
     for (const back of [16, 1024]) {
-      const from = Math.max(0, line - back), parts = (await readJsonlLineRangeAsync(fp, from, line)).filter((rec) => !isSubagentMessage(rec) && SEAM.runKeyOf(rec));
+      const from = Math.max(0, line - back), parts = (await linesOf(ref, fp, from, line)).filter((rec) => !isSubagentMessage(rec) && SEAM.runKeyOf(rec));
       if (parts.length) return SEAM.runKeyOf(parts[parts.length - 1]) === key;
       if (!from) return false;
     }
@@ -1284,7 +1284,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (fromLine > 0 && records.length) {
       const lead = SEAM.leadingRun(records, { runs: runsIn(norm(ref)) });
       if (lead.n && (snapEnd || lead.whole)) {
-        let above; try { above = await beganAbove(fp, fromLine, lead.key); } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }
+        let above; try { above = await beganAbove(ref, fp, fromLine, lead.key); } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }
         if (!above) Object.assign(lead, { n: 0, whole: false });
         else if (snapEnd && follows && !lead.whole) { going = { key: lead.key, line: fromLine }; lead.n = 0; }
       }
@@ -1394,7 +1394,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   const HUB_ONLY = /^s\d+(?:\.\d+)?$/;   // a card minted outside any record (src/message-window.js _nextId's s-fallback): no transcript record
   /** a card id's record part — `<prefix>:<recordKey>[.n]` without its prefix (a live card's is the hub session's, a jump read's «gap») */
   const cardKeyOf = (id) => { const s = String(id == null ? '' : id), i = s.indexOf(':'); return i < 0 ? '' : s.slice(i + 1); };
-  async function searchPage(ref, fp, q, { before = null, prefix = 'gap', gap = null, signal = null, asker = null, lineOwn = false } = {}) {
+  async function searchPage(ref, fp, q, { before = null, prefix = 'gap', gap = null, signal = null, asker = null, lineOwn = false, listFrom = null } = {}) {
     const r = norm(ref), query = String(q == null ? '' : q);
     if (r.host || !fp) return oldWayPage(ref, fp, query, gap);
     // B-437e unit 1 B2: a page of a conversation in several files reads ONE of them, the newest below `before`; the next page goes on in the one before it
@@ -1404,7 +1404,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (x && x.superseded) return { superseded: true };   // a newer ask of this conversation took its place: dropped, never queued
     if (!x || x.stopped) return { stopped: true };        // the asker hung up
     const page = { hits: Array.isArray(x.hits) ? x.hits : [], covered: Array.isArray(x.covered) ? x.covered : null, notSearched: Array.isArray(x.notSearched) ? x.notSearched : [], more: !!x.more, before: x.more && Number.isFinite(x.before) ? x.before : null };
-    await joinResident(ref, page, query, { gap, first: !Number.isFinite(before), lineOwn });
+    await joinResident(ref, page, query, { gap, first: !Number.isFinite(before), lineOwn, listFrom });
     return page;
   }
   /** THE WINDOW THE HUB HOLDS, joined to one page (above). Read only when the page reaches it (its span past the resident's first line),
@@ -1416,7 +1416,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  placed by its line (else the anchor rule below), with its index; a card whose record part a disk hit of this page carries is skipped
    *  (never counted twice; a later page's copy the page keeps once, by its id). The streaming reply, whose record is not a whole line yet,
    *  is found so. */
-  async function joinResident(ref, page, q, { gap = null, first = true, lineOwn = false } = {}) {
+  async function joinResident(ref, page, q, { gap = null, first = true, lineOwn = false, listFrom = null } = {}) {
     const lo = gap && Number.isFinite(gap.tailStartLine) ? gap.tailStartLine : 0;   // the resident's first line (the whole file: no gap)
     const span = page.covered;
     if (span && !(span[1] > lo)) return;   // this page lies wholly below what the hub holds
@@ -1428,8 +1428,32 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const list = mm.messages, at = new Map(), lineOf = new Map();
     for (let i = 0; i < list.length; i++) { const k = cardKeyOf(list[i] && list[i].id); if (k && !at.has(k)) at.set(k, i); }
     const posOf = (i) => (typeof mm.posOf === 'function' ? mm.posOf(i) : i);   // E8 cut (i): every index said is a position
-    for (const h of page.hits) { if (gap && gap.ceiling === 'stamp' && h.line < lo) continue; const k = cardKeyOf(h.id), i = at.get(k); if (i !== undefined) { h.index = posOf(i); if (lineOwn) h.lineOwn = true; } if (k) lineOf.set(k, h.line); }   // E7 step four unit C (r11659): a disk hit's line is its own record's
     const N = q.toLowerCase(), CT = require('./card-search-text.js');
+    // 主开发 r16180: TWO PLACES OF THE FILE ARE TWO CARDS. A hit above the line the list begins at (`listFrom`, the route's word on it) is none of the list's
+    const begins = typeof listFrom === 'function' ? listFrom() : gap && gap.ceiling === 'stamp' ? lo : null, partOf = (id) => { const k = cardKeyOf(id); return /[@.]/.test(k) ? k.replace(/@L\d+/, '').replace(/\.\d+$/, '') : k; };
+    const holds = (i) => { try { return String(CT.cardSearchText(list[i], CT.formOf(mm)) || '').toLowerCase().includes(N); } catch { return true; } };
+    const said = new Map(); let mine = null;   // a message → its hits on this page; → its cards in the list, read at the first need
+    for (const h of page.hits) if (begins === null || !(h.line < begins)) { const p = partOf(h.id); said.set(p, [...(said.get(p) || []), h]); }
+    const cardsOf = (p) => { if (!mine) { mine = new Map(); list.forEach((m, i) => { const x = partOf(m && m.id); if (x) mine.set(x, [...(mine.get(x) || []), i]); }); } return mine.get(p) || []; };
+    /** the cards of the list one message's hits stand for, hit by hit (undefined: not held). By the name, as ever. WHERE THE LIST HOLDS BOTH PLACES ITSELF it numbered
+     *  them itself (`X`, then `X.1`) while a search names each hit by its own record: two hits of one name, a card of another line, or one without the
+     *  words. Then by the lines the cards know; else in the file's order, where as many cards hold the words; else the one card left that holds them */
+    const cardsFor = (p, hits) => {
+      const named = hits.map((h) => at.get(cardKeyOf(h.id))), cards = p ? cardsOf(p) : [], once = (l) => !l.includes(undefined) && new Set(l).size === l.length;
+      if (!cards.length || (cards.length === 1 && hits.length === 1 && named[0] !== undefined)) return named;
+      if (once(named) && named.every((i, x) => (Number.isFinite(list[i].srcLine) ? list[i].srcLine === hits[x].line : holds(i)))) return named;
+      const byLine = hits.map((h) => cards.find((i) => list[i].srcLine === h.line)); if (once(byLine)) return byLine;
+      const held = cards.filter(holds), nth = (h) => Number((/\.(\d+)$/.exec(cardKeyOf(h.id)) || [])[1] || 0);
+      if (held.length === hits.length) { const order = hits.slice().sort((a, b) => a.line - b.line || nth(a) - nth(b)); return hits.map((h) => held[order.indexOf(h)]); }
+      const left = held.filter((i) => !named.includes(i));
+      return named.map((i) => (i !== undefined && !holds(i) && left.length === 1 ? left[0] : i));
+    };
+    for (const [p, hits] of said) cardsFor(p, hits).forEach((i, x) => {
+      const h = hits[x]; if (i !== undefined && cardKeyOf(list[i].id) !== cardKeyOf(h.id)) h.id = list[i].id;
+      const k = cardKeyOf(h.id);
+      if (i !== undefined) { h.index = posOf(i); if (lineOwn) h.lineOwn = true; }   // E7 step four unit C (r11659): a disk hit's line is its own record's
+      if (k) lineOf.set(k, h.line);
+    });
     const seam = first && N ? { top: span ? span[1] : -Infinity, form: CT.formOf(mm) } : null;   // r9484 (c): the first page only (above)
     let anchor = null;
     for (let i = 0; i < list.length; i++) {

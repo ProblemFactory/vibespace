@@ -661,7 +661,8 @@ try {
     /** the older pages of three lines, from the loaded part up, each laid as the window lays it */
     const climb = async (at, door) => { let cards = list.slice(), n = 0; for (let end = 11; end > 0 && n < 12; n++) { const r = await ask(w, { ...(at ? { at: '1' } : {}), endLine: String(end), count: '3' }, { on: at, ...(door ? { door } : {}) }); if (!Array.isArray(r.messages)) return { n, refused: r }; cards = [...HC.slabCardsToDraw(r.messages, new Set(cards.map((m) => m.id))), ...cards]; end = r.fromLine < end ? r.fromLine : 0; } return { n, words: wordsOf(cards.filter((m) => m.id.includes(K))), twice: cards.length - new Set(cards.map((m) => m.id)).size }; };
     const slab = await climb(false), byId = await climb(true);
-    const FIRST = copyOf('first-page-alone', { route: [['const cutKey = toLine > gap.tailStartLine ? null :', 'const cutKey = toLine !== gap.tailStartLine ? null :'], ["require('../transcript-service')", `require(${J(MUT.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), 'cutKey: toLine <= ceilLine ? cutKey : null', 'cutKey: toLine === ceilLine ? cutKey : null', 'told to the first page alone'), 'first-page-alone', { esm: false }))})`]] });
+    const BYNAME = ['if (c && Number.isFinite(from) && Number.isFinite(c.srcLine) && c.srcLine < from) {', 'if (false) {'];   // …and its place not told by its line either (§8)
+    const FIRST = copyOf('first-page-alone', { route: [['const cutKey = toLine > gap.tailStartLine ? null :', 'const cutKey = toLine !== gap.tailStartLine ? null :'], ["require('../transcript-service')", `require(${J(MUT.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), 'cutKey: toLine <= ceilLine ? cutKey : null', 'cutKey: toLine === ceilLine ? cutKey : null', 'told to the first page alone'), 'first-page-alone', { esm: false }))})`]], lines: [BYNAME] });
     const slab1 = await climb(false, FIRST.door), byId1 = await climb(true, FIRST.door);
     ok([slab, byId].every((x) => x.n > 1 && J(x.words) === FOUR && x.twice === 0), 'every page above it draws its parts under names the list does not hold, by the old slab and by the at road: each part stands once, in order', { slab, byId });
     ok([slab1, byId1].every((x) => x.n > 1 && x.words && !x.words.includes('Part 1.')), 'RED (its name told to the page right above alone): the next page mints the first part under the name the list\'s third part wears, and it is left out', { slab1, byId1 });
@@ -678,28 +679,34 @@ try {
     const FILES = [
       ['a stretch copied whole', [...near('a', 1), ...S1, ...near('b', 1), ...again(S1), ...near('c', 1)], 14, [14, 19, 24]],
       ['a copy that ends inside a message', [...near('d', 1), ...S2, ...near('e', 1), ...again(S2.slice(0, 9)), ...near('f', 1)], 14, [14, 19, 23]],
-      ['a record come back under its message with other words', [...near('g', 1), ...S3, ...near('h', 1), said(S3[6].message.id, 'back: ringing, said again.'), ...near('i', 1)], 14, [14, 15]],
+      ['a record come back under its message with other words', [...near('g', 1), ...S3, ...near('h', 1), typed('back: what was that?'), said(S3[6].message.id, 'back: ringing, said again.'), ...near('i', 1)], 15, [15, 16]],
     ];
     /** what stands in the file at each line that draws a card, in a person's words: a call by its command */
     const wordsAt = (recs) => recs.flatMap((x, line) => { const b = x.message.content; return typeof b === 'string' ? [`${line} ${b}`] : b[0].type === 'text' ? [`${line} ${b[0].text}`] : b[0].type === 'tool_use' ? [`${line} ${b[0].input.command}`] : []; });
     const wordOf = (m) => { const b = m.content[0]; return m.role === 'tool' ? b.input.command : b.text; };
     /** the older pages of `count` lines from the loaded part up, each laid as the window lays it: by the names it holds and the lines it knows (`lined`) */
     const climb = async (w, from, count, on, { door, lined = true } = {}) => {
-      let cards = w.mm.messages.map((m) => ({ m })), n = 0;
+      let cards = w.mm.messages.map((m) => ({ m })), n = 0; const pages = [];
       for (let end = from; end > 0 && n < 40; n++) {
         const r = await ask(w, { ...(on ? { at: '1' } : {}), endLine: String(end), count: String(count) }, { on, ...(door ? { door } : {}) });
         if (!Array.isArray(r.messages)) return { n, refused: r };
         const held = new Map(), lines = new Map();
         for (const c of cards) { HC.holdNames(held, c.m); if (c.gap && Number.isFinite(c.m.srcLine)) lines.set(c.m.id, c.m.srcLine); }
         cards = [...HC.slabCardsToDraw(r.messages, held, lined ? { lines } : {}).map((m) => ({ m, gap: true })), ...cards];
+        pages.push([r.fromLine, end]);
         end = r.fromLine < end ? r.fromLine : 0;
       }
-      return { n, cards };
+      return { n, cards, pages };
     };
     const seen = (x) => (x.cards || []).map((c) => (c.gap ? `${c.m.srcLine} ` : '') + wordOf(c.m));
     const wanted = (recs, from) => wordsAt(recs).map((t) => (Number(t.split(' ')[0]) < from ? t : t.slice(t.indexOf(' ') + 1)));
-    /** the range's cards say a call once in a file, at its first place (the whole's own numbering): its second place above the loaded part shows none, a limit */
-    const once = (recs, from, words) => { const first = new Set(), out = new Set(); recs.forEach((x, i) => { const b = x.message.content[0]; if (b && b.type === 'tool_use') { if (first.has(b.id) && i < from) out.add(`${i} ${b.input.command}`); first.add(b.id); } }); return words.filter((t) => !out.has(t)); };
+    /** a call is drawn ONCE, at its first place, where one converter reads both: the range's cards above the loaded part (one numbering for the whole file), a page of
+     *  the old slab that holds both; its second place shows none there, a limit */
+    const once = (recs, words, spans) => {
+      const out = new Set();
+      for (const [a, b] of spans) { const met = new Set(); recs.slice(a, b).forEach((x, i) => { const c = x.message.content[0]; if (!c || c.type !== 'tool_use') return; if (met.has(c.id)) out.add(`${a + i} ${c.input.command}`); met.add(c.id); }); }
+      return words.filter((t) => !out.has(t));
+    };
     const NAME = copyOf('by-the-name', { lines: [['if (c && Number.isFinite(from) && Number.isFinite(c.srcLine) && c.srcLine < from) {', 'if (false) {']] });
     const NOLINE = copyOf('a-call-no-line', { lines: [['if (c && Number.isFinite(from) && Number.isFinite(c.srcLine) && c.srcLine < from) {', "if (c && c.role !== 'tool' && Number.isFinite(from) && Number.isFinite(c.srcLine) && c.srcLine < from) {"]] });
     const bad = [], tally = { n: 0, name: 0, noLine: 0, blind: 0 }, worlds = [];
@@ -708,7 +715,7 @@ try {
       for (const x of recs.slice(from)) feed(w, x);
       const want = wanted(recs, from);
       for (const on of [false, true]) for (const count of [3, 7, 60]) {
-        const good = on ? once(recs, from, want) : want, x = await climb(w, from, count, on), got = seen(x), ids = (x.cards || []).map((c) => c.m.id);
+        const x = await climb(w, from, count, on), good = once(recs, want, on ? [[0, from]] : x.pages || []), got = seen(x), ids = (x.cards || []).map((c) => c.m.id);
         tally.n++;
         if (J(got) !== J(good) || new Set(ids).size !== ids.length) bad.push([what, from, on ? 'by line' : 'old slab', count, x.refused || { not: good.filter((t) => !got.includes(t)), more: got.filter((t) => !good.includes(t)), twice: ids.length - new Set(ids).size }]);
         // RED copies, at one size: the hub that names by the name alone, one that knows no line of a call, and a page that reads the names alone
@@ -727,12 +734,34 @@ try {
     const both = await hitsOf(wA, text), cardAt = (line) => up.find((c) => c.m.srcLine === line);
     ok(both.hits.length === 2 && both.hits[0].line === at2 && both.hits[0].held && both.hits[1].line === at1 && !both.hits[1].held && both.hits[1].id === cardAt(at1).m.id && both.hits[0].id !== both.hits[1].id && both.from === null,
       `a search finds the words at both places: the loaded part's by its place in the list, the first one's under the name its card wears on the page (${both.hits.map((h) => h.line).join(', ')})`, { both, card: cardAt(at1) && cardAt(at1).m.id });
-    const ONEHIT = copyOf('hits-by-the-name', { route: [['HELD.hitsApart(listOf(), page, { from: listFrom }); ', '']] }), one = await hitsOf(wA, text, ONEHIT.door);
+    const ONEHIT = copyOf('hits-by-the-name', { route: [['HELD.hitsApart(listOf(), page, { from: listFrom() }); ', '']] }), one = await hitsOf(wA, text, ONEHIT.door);
     ok(one.hits.length === 2 && one.hits[0].id === one.hits[1].id, 'RED (the hits not named by their place): two hits of one name, and a press on the older one lands on the loaded part\'s card', one);
     // A VIEW OF A CONVERSATION: its list is not the hub's to name by, so the answer says the line it begins at, and the page judges its cards by it
     const vid = `view-${sess()}`; LIVE.delete(wA.sid); SS.noteViewStamp(vid, wA.conv, wA.session._residentStart);
     const view = await hitsOf({ ...wA, sid: vid }, text); LIVE.set(wA.sid, wA.session);
     ok(view.from === fromA && view.hits.length === 2 && view.hits[1].line === at1 && !view.hits[1].held, `a view's search says the line its loaded part begins at (${view.from}), and its older hit names no place in the list`, view);
+    // THE LIST HOLDS BOTH PLACES ITSELF (a conversation loaded whole, its cards without a line): it numbers the second one itself, while the search names each hit by its own record
+    const hitsIn = async (w, q, door) => { const r = await ask(w, { search: q, page: '1', asker: `a${++nS}` }, { on: false, ...(door ? { door } : {}) }); return (r.hits || []).map((h) => [h.line, h.index ?? null, h.id === (w.mm.messages[h.index] || {}).id]); };
+    const loaded = (recs) => { const w = world(recs, { from: 2 }); w.mm.convertHistory(recs.slice(2)); return w; }, placesOf = (w, t) => w.mm.messages.flatMap((m, i) => (String(wordOf(m)).includes(t) ? [i] : []));
+    const SAME = loaded(recsA), recsC = FILES[2][1], OTHERW = loaded(recsC), back1 = recsC.findIndex((x) => x.message.content[0].text === 'back: ringing.'), back2 = recsC.findIndex((x) => x.message.content[0].text === 'back: ringing, said again.');
+    const [s1, s2] = placesOf(SAME, text), [o1, o2] = placesOf(OTHERW, 'back: ringing'), inA = await hitsIn(SAME, text), inC = await hitsIn(OTHERW, 'back: ringing'), inC2 = await hitsIn(OTHERW, 'said again');
+    ok(s1 < s2 && o1 < o2 && J(inA) === J([[at2, s2, true], [at1, s1, true]]) && J(inC) === J([[back2, o2, true], [back1, o1, true]]) && J(inC2) === J([[back2, o2, true]]), 'a list that holds both places: each hit goes out as the card of its own place, by its place in the list, whether the words are the same or not, and where only the second has them', { inA, inC, inC2, want: [s1, s2, o1, o2] });
+    const JOIN = copyOf('join-by-the-name', { route: [["require('../transcript-service')", `require(${J(MUT.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), 'cardsFor(p, hits).forEach((i, x) => {', 'hits.map((h) => at.get(cardKeyOf(h.id))).forEach((i, x) => {', 'a hit\'s card by the name alone'), 'join-by-the-name', { esm: false }))})`]] });
+    const nameA = await hitsIn(SAME, text, JOIN.door), nameC = await hitsIn(OTHERW, 'said again', JOIN.door);
+    ok(J(nameA).includes(J([at2, s1, true])) && J(nameC).includes(J([back2, o1, true])), 'RED (by the name alone): the second place\'s hit goes out as the first one\'s card, and words of the second alone as a card that does not hold them', { nameA, nameC });
+    // A LIST THAT HOLDS CARDS FROM ABOVE ITS OWN STAMP (the output kept beside the file reached further up: session-store.js `ahead`): its names are the cards', whatever the line
+    const talkOf = (w) => older(8, `${w}${nS}`), upTo = (x, n) => seen(x).filter((t) => /^\d+ /.test(t) && Number(t.split(' ')[0]) >= n).length;
+    const recsH = talkOf('ring'), H = world(recsH, { from: 10 }); H.mm.convertHistory(recsH.slice(6)); H.session._residentStart.ahead = true;
+    const HEAD = copyOf('ahead-unread', { route: [['return st && !st.ahead && st.byte', 'return st && st.byte']] }), h1 = await climb(H, 10, 7, false), h2 = await climb(H, 10, 7, false, { door: HEAD.door });
+    ok(J(seen(h1)) === J(wanted(recsH, 6)) && upTo(h2, 6) === 4, 'a list that holds four cards from above its stamp: the older pages leave them to it, each stands once; RED (that word not read): all four are drawn a second time', { h1: seen(h1), again: upTo(h2, 6) });
+    // THE LIST IS LOADED ANEW WHILE A PAGE IS READ: what it holds, and the line it begins at, are judged when the page goes out
+    const recsN = talkOf('anew'), meanwhile = async (door) => {
+      const w = world(recsN, { from: 10 }), next = createMessageManager('claude', w.sid, { threadId: w.conv }); w.mm.convertHistory(recsN.slice(10)); next.convertHistory(recsN.slice(4));
+      const r = await reading((q, go) => { if (q.kind === 'cutsIn') { w.session._normalizer = next; w.session._residentStart = { ...w.session._residentStart, byte: bytesTo(recsN, 4) }; } return go(); }, () => ask(w, { endLine: '10', count: '6' }, { on: false, ...(door ? { door } : {}) }));
+      return [(r.messages || []).length, (r.messages || []).filter((m) => String(m.id).includes('@L')).length];
+    };
+    const FIXED = copyOf('line-at-the-ask', { route: [['return st && !st.ahead && st.byte === seam.stamp.byte && String(st.ino) === String(seam.stamp.ino) ? gap.tailStartLine : null; };', 'return gap && gap.ceiling === \'stamp\' ? gap.tailStartLine : null; };']] }), m1 = await meanwhile(), m2 = await meanwhile(FIXED.door);
+    ok(J(m1) === J([6, 0]) && J(m2) === J([6, 6]), 'the list loaded anew from further up while a page is read: the page\'s cards keep the names that list knows them by; RED (the line it began at when the page was asked): all six go out under other names, and are drawn beside it', { m1, m2 });
   }
 } catch (e) { ok(false, 'the suite ran to its end', (e && e.stack) || String(e)); }
 finally { try { pool.close(); } catch { } }

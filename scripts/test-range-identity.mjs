@@ -622,7 +622,7 @@ console.log('§5 the replicated slab is E1\'s own (src/transcript-service.js gap
     'const lineOf = (rec, dflt) => (rec && Number.isFinite(rec.__line) ? rec.__line : dflt);',
     'const lead = SEAM.leadingRun(records, { runs: runsIn(norm(ref)) });',
     'if (lead.n && (snapEnd || lead.whole)) {',
-    'above = await beganAbove(fp, fromLine, lead.key);',
+    'above = await beganAbove(ref, fp, fromLine, lead.key);',
     'if (!above) Object.assign(lead, { n: 0, whole: false });',
     'if (lead.whole) runCut = { key: lead.key, line: fromLine };',
     'else if (lead.n) { records = records.slice(lead.n); from = lineOf(records[0], fromLine); }',

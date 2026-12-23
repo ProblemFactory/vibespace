@@ -165,8 +165,9 @@ function setup(ctx) {
     const causeOf = (e) => (e && SEAM_CAUSES.has(e.code) ? e.code : null);   // r1243 / r1461: which door refused, when again (the pure answer below)
     if (refused) return readerRefused(refused);
     // 主开发 r16180: TWO PLACES OF THE FILE ARE TWO CARDS. The line the asking window's own list begins at, where a stamp says it: a card, or a hit, of a line
-    // above it is none of that list's, though it wears the same name (a program started again writes a stretch of its conversation once more)
-    const listFrom = gap && gap.ceiling === 'stamp' ? gap.tailStartLine : null;
+    // above it is none of that list's, though it wears the same name (a program started again writes a stretch of its conversation once more). Asked at
+    // the reply, of the stamp as it stands: a list loaded anew meanwhile begins elsewhere, one that holds cards from above its stamp (`ahead`) at no line
+    const listFrom = () => { const st = gap && gap.ceiling === 'stamp' ? seamOf().stamp : null; return st && !st.ahead && st.byte === seam.stamp.byte && String(st.ino) === String(seam.stamp.ino) ? gap.tailStartLine : null; };
     // 主开发 r10702 (c), law 1 at the search bar: a page ask that carries the road's mark (`file`) of ANOTHER file — an adopted fork, a
     // replaced file — is refused BY NAME before any read, with the present mark (the bar searches again in the present file, said). Every
     // page ask reads its file's mark, a file the hub holds whole `always` (its own machine only: a paired machine's road gets no mark),
@@ -184,11 +185,11 @@ function setup(ctx) {
       // two windows or devices of one person searching one conversation never end each other's search. Any other shape is ignored
       const asker = typeof req.query.asker === 'string' && /^[0-9a-f]{8,32}$/.test(req.query.asker) ? req.query.asker : null;
       let page;
-      try { page = await transcripts.searchPage(ref, fp, String(req.query.search), { before: req.query.before !== undefined && Number.isInteger(b) && b >= 0 ? b : null, prefix: seam.prefix, gap, signal: ac.signal, asker, lineOwn: createTranscriptService.rangeCardsOn(serverSetting) }); }
+      try { page = await transcripts.searchPage(ref, fp, String(req.query.search), { before: req.query.before !== undefined && Number.isInteger(b) && b >= 0 ? b : null, prefix: seam.prefix, gap, signal: ac.signal, asker, listFrom, lineOwn: createTranscriptService.rangeCardsOn(serverSetting) }); }
       catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); return res.status(code ? 503 : 502).json({ error: code || 'search-failed', code: code || 'search-failed' }); }   // a cause by its code word, never «no match»
       if (page && page.stopped) return res.end();   // nobody to answer
-      if (gap && page && !page.oldWay && !page.superseded) { await HELD.dueLines(listOf(), { fp, backend: ref.backend, end: gap.tailStartLine }); HELD.hitsApart(listOf(), page, { from: listFrom }); HELD.findOwn(listOf(), page, req.query.search, { end: gap.tailStartLine, first: req.query.before === undefined, backend: ref.backend, ...whose() }); }   // 主开发 r16001 (f): the stores' cards above the list
-      if (page && Array.isArray(page.hits) && listFrom !== null && seam.by === 'view') page.windowFrom = listFrom;   // …a view's list is not held here: the page is told the line, and judges its own cards by it
+      if (gap && page && !page.oldWay && !page.superseded) { await HELD.dueLines(listOf(), { fp, backend: ref.backend, end: gap.tailStartLine }); HELD.hitsApart(listOf(), page, { from: listFrom() }); HELD.findOwn(listOf(), page, req.query.search, { end: gap.tailStartLine, first: req.query.before === undefined, backend: ref.backend, ...whose() }); }   // 主开发 r16001 (f): the stores' cards above the list
+      if (page && Array.isArray(page.hits) && seam.by === 'view' && listFrom() !== null) page.windowFrom = listFrom();   // …a view's list is not held here: the page is told the line, and judges its own cards by it
       return res.json(gap && gap.file && page && Array.isArray(page.hits) ? { ...page, file: gap.file } : page);   // E5: never the query (ruling (5)); 主开发 r10742 (2): the page names the file it was read from (its mark)
     }
     // 主开发 r10462 (1): THE ROAD's END IS KNOWN FROM THE REPLY — an ask that still carries the road's word (a page opened under it) and finds no
@@ -214,7 +215,7 @@ function setup(ctx) {
     // ONLY for the session of THIS conversation, judged again at the reply by the seam's own decision (seamOf): the ask's `sid` may name any
     // session, and a fork holds the same records, so its open question would be shown here. `checked`: a page of the old slab wears what
     // the file's own rows took back; `takenBack: 'unread'` = not known in time, said on the page in words
-    const asHeld = (cards) => { const mm = listOf(); return mm ? HELD.asHeld(mm, cards, { from: listFrom }) : cards; };
+    const asHeld = (cards) => { const mm = listOf(); return mm ? HELD.asHeld(mm, cards, { from: listFrom() }) : cards; };
     const checked = async (page) => (page.cards === 'range' || ref.host ? { cards: page.messages, said: null } : HELD.takenBack({ fp, backend: ref.backend, from: page.fromLine, to: page.toLine, cards: page.messages }));
     // …AND WHAT NO FILE GIVES BACK STANDS IN ITS PLACE AMONG THEM (主开发 r16001): `dueLines` learns the lines off the loop, `withOwn` lays the cards in the reply
     const OWN = { fp, backend: ref.backend, end: gap.tailStartLine }, dueLines = () => HELD.dueLines(listOf(), OWN);

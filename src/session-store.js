@@ -1812,6 +1812,7 @@ class SessionMessages {
     }
     let anchor = firstHit >= 0 ? firstHit - 1 : jsonl.length - 1;
     const inserts = new Map(); // jsonl index (-1 = before all) → [records]
+    let ahead = false;   // the ring holds a message from above the tail's first one it shares (_seamCut)
     let anyInsert = false;
     for (const msg of parsed) {
       if (msg.type === 'control_request' && msg.request?.tool_use_id) { this._pendingPerms[msg.request.tool_use_id] = msg; }
@@ -1828,6 +1829,7 @@ class SessionMessages {
           if (userAtOrAfter(jsonlPos, jsonl, msg.timestamp)) continue;   // B-299b A5 r2: the kept greatest user stamp
         }
       }
+      if (anchor < firstHit && (msg.type === 'user' || msg.type === 'assistant') && (msg.uuid || msg.message?.id)) ahead = true;
       const list = inserts.get(anchor) || inserts.set(anchor, []).get(anchor);
       list.push(msg);
       anyInsert = true;
@@ -1842,7 +1844,7 @@ class SessionMessages {
       }
       this._all = all;
     }
-    _mergeMemo.set(jsonl, { buffer, kept, all: this._all, perms: { ...this._pendingPerms }, helperResults: this._helperResults });
+    _mergeMemo.set(jsonl, { buffer, kept, all: this._all, perms: { ...this._pendingPerms }, helperResults: this._helperResults, ahead });
     this._display = this._all.filter(isDisplayMessage);
     this._drawHanded(session, historySessionId);
     this._seamCut(jsonl, historySessionId);   // E1 (主开发 r7068): the resident starts at a run start, stamped
@@ -1855,7 +1857,8 @@ class SessionMessages {
    *  with the ids a full load gives (src/history-seam.js). THE EXIT: the whole tail is one message ⇒ nothing is dropped and `runCut`
    *  names its key (the slab below mints that key's cards apart). What stands between a message's parts (a call's result, a person's words) goes with it; nothing
    *  that waits for a person does: a message with a call no record answers is held (leadCut), and a permission, or a message not yet taken,
-   *  is no record of the file. Shared arrays are never touched: `_all` / `_display` are filtered copies. */
+   *  is no record of the file. Shared arrays are never touched: `_all` / `_display` are filtered copies. `ahead` = the merge put messages of the output
+   *  ring in front of the tail's: that list holds cards from above its stamp, so no line says where it begins (src/routes/sessions.js listFrom). */
   _seamCut(jsonl, historySessionId) {
     this._residentStart = null;
     const cached = historySessionId ? _jsonlCache.get(historySessionId) : null;   // the tail entry the rebuild converted: the cache's, else its handoff
@@ -1864,7 +1867,7 @@ class SessionMessages {
     const cut = entry.spanStart > 0 ? SEAM.leadCut(jsonl) : { k: 0, runCut: null, held: false };   // r7092 (a): a tail from byte 0 skips nothing; r8097: THE ONE RULE (the unstamped ceiling keeps it on the file)
     const k = cut.k;
     const byte = k && Number.isFinite(entry.starts[k]) ? entry.starts[k] : entry.spanStart;
-    this._residentStart = { ino: entry.ino, dev: entry.dev, byte, skipped: k, runCut: cut.runCut, held: !!cut.held };
+    this._residentStart = { ino: entry.ino, dev: entry.dev, byte, skipped: k, runCut: cut.runCut, held: !!cut.held, ...((_mergeMemo.get(jsonl) || {}).ahead ? { ahead: true } : {}) };
     if (!k) return;
     const gone = new Set(jsonl.slice(0, k));
     this._all = this._all.filter((x) => !gone.has(x));

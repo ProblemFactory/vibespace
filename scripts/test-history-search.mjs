@@ -644,7 +644,7 @@ SECT.push(['⑪', Date.now()]);
   const svcOf = (TSm) => TSm.createTranscriptService({ activeSessions: ACTIVE, createSessionMessages: (sh) => new SS.SessionMessages(sh, undefined, {}), hosts: null });
   const kref = () => ({ backend: 'claude', sessionId: CSID, cwd: CWD, memo: {} });
   const g = await svcOf(require(path.join(REPO, SVC_REL))).searchPage(kref(), KF.fp, QK, { prefix: SIDKEY });
-  const FILEONLY = MUT.load(SVC_REL, anchored(SVC_SRC, '    await joinResident(ref, page, query, { gap, first: !Number.isFinite(before), lineOwn });\n', '', 'the file only'), 'file-only');
+  const FILEONLY = MUT.load(SVC_REL, anchored(SVC_SRC, '    await joinResident(ref, page, query, { gap, first: !Number.isFinite(before), lineOwn, listFrom });\n', '', 'the file only'), 'file-only');
   const r = await svcOf(FILEONLY).searchPage(kref(), KF.fp, QK, { prefix: SIDKEY });
   const hs = g.hits || [], at = (id) => hs.findIndex((x) => x.id === id), line = (k) => (hs.find((x) => keyOf(x.id) === k) || {}).line;
   const p1 = hs[at(PEER1.id)], p2 = hs[at(PEER2.id)];
@@ -770,7 +770,7 @@ SECT.push(['⑭', Date.now()]);
     const names = Object.keys(free);
     try { return new Function(...names, `return (${src});`)(...names.map((k) => free[k])); } catch { return null; }
   };
-  const cardEl = methodOf(SEEK_SRC, '    _searchCardEl(id, hit = null) {', '\n  });\n}', { cardElOf: CS.cardElOf });
+  const cardEl = methodOf(SEEK_SRC, '    _searchCardEl(id, hit = null, landed = false) {', '\n  });\n}', { cardElOf: CS.cardElOf, placeCardOf: CS.placeCardOf, hitCardOf: CS.hitCardOf });
   const jumpOf = (SRC) => methodOf(SRC, '    async jumpToFileMatch(match) {', '    _scrollToNearestTs(', { cardElOf: CS.cardElOf });
   const HL = 2400, HT = T0 + 9999;
   const el = (d) => ({ dataset: d, isConnected: true });
@@ -788,7 +788,7 @@ SECT.push(['⑭', Date.now()]);
   };
   const real = jumpOf(SEEK_SRC);
   let M14 = anchored(SEEK_SRC, '    const byId = () => (match.id ? this._searchCardEl(match.id, match) : null);', '    const byId = () => null;', 'no id compare');
-  M14 = anchored(M14, '    const target = byId() || (match.id ? this._searchCardEl(match.id) : this._nearestElByTs(match.ts)) || this._gapElForLine(line);', '    const target = byId() || this._nearestElByTs(match.ts) || this._gapElForLine(line);', 'the time neighbour');
+  M14 = anchored(M14, '    const target = byId() || (match.id ? this._searchCardEl(match.id, match, true) : this._nearestElByTs(match.ts)) || this._gapElForLine(line);', '    const target = byId() || this._nearestElByTs(match.ts) || this._gapElForLine(line);', 'the time neighbour');
   const g = await landWith(real), r = await landWith(jumpOf(M14));
   ok(typeof cardEl === 'function' && typeof real === 'function' && J(g.v.asked) === J([HL]) && g.got === SLAB[1] && g.v.landed === SLAB[1]
      && /let start = Math\.max\(0, line - 300\), r = null;/.test(SEEK_SRC) && /&startLine=\$\{start\}&count=600&whole=1/.test(SEEK_SRC) && /el\.dataset\.cardId = String\(msg\.id\)/.test(SEEK_SRC),
@@ -1152,14 +1152,25 @@ SECT.push(['⑱', Date.now()]);
     ok(J(bar) === J([[5, 4], [1, 4]]) && J(barRed) === J([[5, 4]]), 'the bar keeps both, each with the line the window\'s list begins at; RED (by the name alone): one', { bar, barRed });
     // what is drawn: the first place and the second one on pages read by line (under the page's own names, or the conversation's), the window's card (it says no line)
     const card = (id, line = null, own = 'cardId') => ({ dataset: { [own]: id, ...(line === null ? {} : { line: String(line) }) }, isConnected: true }), says = (el) => (el ? `${el.dataset.line || 'the window\'s'} ${el.dataset.cardId || el.dataset.msgId}` : null);
-    const first = card(idAt('gap'), 1), second = card(idAt('gap'), 5), named = card(idAt(SIDKEY, 1), 1), later = card(idAt(SIDKEY), 5), win = card(idAt(SIDKEY), null, 'msgId'), hit = (line, x = {}) => ({ id: idAt('gap'), line, ...x });
+    const first = card(idAt('gap'), 1), second = card(idAt('gap'), 5), named = card(idAt(SIDKEY, 1), 1), later = card(idAt(SIDKEY), 5), numbered = card(`${idAt('gap')}.1`, 5), besides = card(`${idAt('gap')}.2`, 5), moved = Object.assign(card(idAt('gap'), 9), { _lineFile: 'f:before' }), win = card(idAt(SIDKEY), null, 'msgId'), hit = (line, x = {}) => ({ id: idAt('gap'), line, ...x });
     const CASES = [['the first place, under the name with its line', hit(1), [named, later], named], ['the second one beside it', hit(5), [named, later], later], ['one the hub named by its place', hit(1, { id: idAt(SIDKEY, 1) }), [win, named], named],
       ['a view\'s hit above the line its window begins at', hit(1, { from: 4 }), [win, first], first], ['a view\'s hit the window holds', hit(5, { index: 1, from: 4 }), [first, win], win], ['the second of two of one name', hit(5), [first, second], second],
-      ['the old way\'s hit, whose line is its match\'s', hit(7, { oldWay: true }), [second], second], ['no card of its line stands there: by its name', hit(2), [second], second]];
+      ['the old way\'s hit, whose line is its match\'s', hit(7, { oldWay: true }), [second], second], ['no card of its line stands there: by its name', hit(2), [second], second],
+      ['one page holds both and numbered the second itself', hit(5), [first, numbered], numbered], ['…and the first of them', hit(1), [first, numbered], first], ['two cards of its line, neither of its name', hit(5), [first, numbered, besides], null],
+      ['a card read from another file, its line that file\'s', hit(5, { file: 'f:here' }), [moved], moved]];
     const lands = (CSm) => CASES.map(([, h, els]) => says(CSm.hitCardOf({ querySelectorAll: () => els }, h))), want = CASES.map((c) => says(c[3])), got = lands(CS);
     const LOOSE = await bundleSearch(anchored(CS_SRC, '  if (!hit || hit.oldWay || hit.hubOnly) return false;\n', '  return false;\n', 'a landing by the name alone')), red = lands(LOOSE);
     ok(J(got) === J(want), `${CASES.length} presses over a stretch drawn twice, each on the card of its hit's own place`, CASES.map(([what], i) => [what, got[i], want[i]]).filter((x) => x[1] !== x[2]));
-    ok(J(CASES.map((c) => c[0]).filter((_, i) => red[i] !== want[i])) === J([CASES[3][0], CASES[4][0], CASES[5][0]]), 'RED (by the name alone): a view\'s hits and the second of two land on the other place', red);
+    ok(J(CASES.map((c) => c[0]).filter((_, i) => red[i] !== want[i])) === J([CASES[3][0], CASES[4][0], CASES[5][0], CASES[8][0], CASES[10][0]]), 'RED (by the name alone): a view\'s hits and the second of two land on the other place', red);
+    const ONLYL = await bundleSearch(anchored(CS_SRC, 'lineIn(el, hit) === hit.line && messageOf', '/@L\\d/.test(el.dataset.cardId) && lineIn(el, hit) === hit.line && messageOf', 'only a name that says its line')), redL = lands(ONLYL);
+    const placed = (CSm) => [[hit(5), [first, numbered]], [hit(5, { index: 1 }), [first, numbered]], [hit(5, { file: 'f:here' }), [moved]], [hit(2), [second]]].map(([h, els]) => says(CSm.placeCardOf({ querySelectorAll: () => els }, h)));
+    ok(J(CASES.map((c) => c[0]).filter((_, i) => redL[i] !== want[i])) === J([CASES[8][0], CASES[10][0]]), 'RED (a page\'s own number not read as the message\'s): the second place lands on the first', redL);
+    const NOFILE = await bundleSearch(anchored(CS_SRC, ' && !(el._lineFile && hit.file && el._lineFile !== hit.file) ?', ' ?', 'a line of another file read as the hit\'s'));
+    ok(J(placed(CS)) === J([says(numbered), says(first), says(moved), null]) && J(placed(NOFILE)) === J([says(numbered), says(first), null, null]), 'before a jump: the card of the hit\'s own place or none; a hit the list holds, whose line may be its match\'s, goes by its name; a card read from another file by its name (RED: its line read as this file\'s, and it is not found)', [placed(CS), placed(NOFILE)]);
+    // the global search's landing (search-window.js: seek with the record's name): a live conversation's hits come named by the hub, the first place under the name with its line
+    const sought = async (CSm) => { const b = pageOf(CSm); await withFetch(async () => answer({ hits: [hitP(5, 50), { ...hitP(4, 45), id: `${hitP(4, 45).id}@L45` }], covered: [0, 60], notSearched: [], more: false, before: null }), () => b.seek('lantern', { mid: 'msg_e5p0000004' })); return b.landed; };
+    const s1 = await sought(CS), s2 = await sought(await bundleSearch(anchored(CS_SRC, "cardKeyOf(m && m.id).replace(/@L\\d+/, '');", 'cardKeyOf(m && m.id);', 'the wanted card by the name as it stands')));
+    ok(J(s1) === J([1]) && J(s2) === J([0]), 'a landing by the record\'s name finds the hit the hub named with its line; RED (the name as it stands): the newest hit instead', { s1, s2 });
   }
   // E7 STEP FOUR UNIT C (主开发 r11659 / r11663): A HELD HIT's ROAD (the REAL _jumpToSearchResult). A hit the hub holds (its `index`) whose
   // line is its card's own (`lineOwn`), the view's road open: THE AT ROAD's read by that line (jumpToFileMatch handed `held: true`), then

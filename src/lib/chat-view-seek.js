@@ -4,7 +4,7 @@ import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, cardMark, holdNam
 import { anchorOf, anchorable, backRoad, rowCode } from '../history-at.js';   // PURE (E7 step one, 主开发 r9141): the window's anchor — its first card that carries an id
 import { askState, isWaiting } from '../helper-ask.js';   // PURE (lane S1): is a question on a card still waiting for the person (_keepOpenAsk)
 import { placeId } from '../history-seam.js';   // PURE: a card's name with its own file line
-import { cardElOf } from './chat-search.js';   // E5 (主开发 r9267 (9)): a search hit's landing compares the card's id — the one compare
+import { cardElOf, placeCardOf, hitCardOf } from './chat-search.js';   // E5 (主开发 r9267 (9)): a search hit's landing compares the card's id — the one compare
 
 // THE CARD A PERSON IS READING STAYS WHERE IT IS WHEN HISTORY ARRIVES OR SETTLES ABOVE IT; every notch moves the view exactly
 // its own distance, once (主开发 r2251 / r2395; the block's hosted run, test-chat-paging gap-up-hold-1). Measured (three probes,
@@ -33,7 +33,10 @@ const gapLineOf = (el, file = null) => (el.dataset.line && (el._lineFile || null
 function nameByPlace(el) {
   const id = placeId(el.dataset.gapId, Number(el.dataset.line));
   el.dataset.gapId = id; el.dataset.cardId = id; if (el._rawMsg) el._rawMsg = { ...el._rawMsg, id };
+  onlyTheLater(el);
 }
+/** …and what is still told of a call (its progress, its question, its helper's lines) finds its card by the call's id: the later place's alone */
+function onlyTheLater(el) { if (/@L\d+$/.test(el.dataset.gapId || '')) delete el.dataset.toolId; }
 /**
  * ChatView gap-seek mixin — the huge-JSONL continuous-scroll machinery
  * (sentinel, bidirectional slab loading, teleport jumps, stable-height
@@ -146,8 +149,9 @@ export function installChatSeek(ChatView) {
       const appended = [], held = new Map([...this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')].map((g) => [g.dataset.gapId, g]));
       for (const msg of msgs) {
         if (msg.aside && held.has(String(msg.id))) continue;   // 主开发 r16001: two pages that meet beside a card of no record both bring it (src/card-homes.js layHeld)
-        const el = this._renderGapMsg(msg), above = held.get(String(msg.id));
-        if (el && above && isElsewhere(msg, gapLineOf(above, data.file))) nameByPlace(above);   // 主开发 r16180: two places of the file are two cards, and the later one keeps the name, as on the road up
+        const above = held.get(String(msg.id));
+        if (above && isElsewhere(msg, gapLineOf(above, data.file))) nameByPlace(above);   // 主开发 r16180: two places of the file are two cards, and the later one keeps the name, as on the road up (before it is drawn: what a person opened is kept by the name)
+        const el = this._renderGapMsg(msg);
         if (el) { el._lineFile = data.file || null; this._messageList.appendChild(el); appended.push(el); } // below viewport — no compensation
       }
       this._sayNotChecked?.(data, appended[0] || null, 'below', !appended.length);   // before this page's first card
@@ -181,8 +185,11 @@ export function installChatSeek(ChatView) {
     if (side === 'bottom') { for (let i = els.length - 1; i >= 0 && n < want; i--) { if (pos[i].top < zone.bottom) break; n++; } }
     else { for (let i = 0; i < els.length && n < want; i++) { if (pos[i].bottom > zone.top) break; n++; } }
     // 主开发 r15902: A CARD WITHOUT A FILE LINE (a call's) IS NEVER LOST BETWEEN TWO PAGES. The part dropped below begins at a card that has one, for
-    // the next page is read from that line: a call before it would be in no page again, and it may hold a question that waits
-    if (side === 'bottom') while (n > 0 && !els[els.length - n].dataset.line) n--;
+    // the next page is read from that line: a call before it would be in no page again, and it may hold a question that waits. …NOR IS A RECORD CUT IN TWO
+    // (主开发 r16180: a call's card says its line now): the cards of one line go together, for the page that brings them back begins, or ends, at a line
+    const lineAt = (i) => (els[i] && els[i].dataset.line) || null, lineFrom = (i) => { while (i < els.length && !lineAt(i)) i++; return lineAt(i); };
+    if (side === 'bottom') while (n > 0 && (!lineAt(els.length - n) || lineAt(els.length - n) === lineAt(els.length - n - 1))) n--;
+    else while (n > 0 && lineAt(n - 1) && lineAt(n - 1) === lineFrom(n)) n--;
     if (!n) { this._trace?.('trimGap', { side, removed: 0, why: 'zone', left: els.length, st: Math.round(list.scrollTop), sh: list.scrollHeight }); return; }
     if (side === 'bottom') {
       // dropping BELOW the viewport — no scroll shift; rewind the down-cursor
@@ -1018,6 +1025,7 @@ export function installChatSeek(ChatView) {
     // card a jump (or a newer page below it) had brought. With it the mark of the copy drawn (E4: the replace rule) and its record's id
     // (E7 step two, 主开发 r9479: a road that moved files goes on from it, _atRoadTopId)
     if (msg.id) { el.dataset.gapId = msg.id; el._gapMark = cardMark(msg); }
+    onlyTheLater(el);
     el._gapUuid = msg.uuid || null;
     if (Number.isFinite(msg.srcLine)) el.dataset.line = msg.srcLine;
     if (msg.ts) el.dataset.ts = msg.ts;
@@ -1428,7 +1436,7 @@ export function installChatSeek(ChatView) {
     if (asked && this._jumpMiss && !match.id && !this._atShowsWhole?.()) return null;
     // unit C (r11663 (b)): a held card is found BY ID or not at all — its caller takes the index road (never a neighbour by time or line)
     if (match.held === true) { const own = byId(); if (own) { this._scrollElStable(own); this._reportVisibleTsRange(); } return own; }
-    const target = byId() || (match.id ? this._searchCardEl(match.id) : this._nearestElByTs(match.ts)) || this._gapElForLine(line);
+    const target = byId() || (match.id ? this._searchCardEl(match.id, match, true) : this._nearestElByTs(match.ts)) || this._gapElForLine(line);
     if (target) { this._scrollElStable(target); this._reportVisibleTsRange(); }
     return target;
   },
@@ -1453,7 +1461,8 @@ export function installChatSeek(ChatView) {
     return false;
   },
 
-    /** E5 (主开发 r9267 (9)): the drawn card whose id equals a search hit's — a window card or a jump read's (chat-search.js cardElOf) */
-    _searchCardEl(id, hit = null) { return cardElOf(this._messageList, id, hit); },
+    /** E5 (主开发 r9267 (9)): the drawn card whose id equals a search hit's — a window card or a jump read's (chat-search.js cardElOf); with the `hit`, the card
+     *  of its own place in the file (主开发 r16180), and where a jump `landed` one by the name alone last */
+    _searchCardEl(id, hit = null, landed = false) { return !hit ? cardElOf(this._messageList, id) : (landed ? hitCardOf : placeCardOf)(this._messageList, hit); },
   });
 }

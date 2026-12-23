@@ -180,6 +180,13 @@ console.log('§2 the resident starts at a run start (src/session-store.js _seamC
   ok(R.entry.messages.length === R.records.length + R.stamp.skipped && R.entry.messages.slice(R.stamp.skipped).every((r, i) => r === R.records[i]), 'the shared tail array is never touched (a filtered copy); the kept records are the tail\'s, in order');
   const others = R.entry.messages.slice(0, R.stamp.skipped).filter((r) => (SEAM.runKeyOf(r) || SEAM.runKeyOf(before)) !== SEAM.runKeyOf(before));
   ok(others.length === 0, `r7092 (d), r16099: what was skipped is one message, with what stands between its parts, and no part of another (${others.length} others) — §3b cuts at every line; the real hold is §12 (an open ask at the tail's top)`);
+  // 主开发 r16180: THE OUTPUT KEPT BESIDE THE FILE MAY REACH FURTHER UP THAN THE TAIL: its messages stand in front of the tail's first one, so the list holds
+  // cards from above its own stamp, and the stamp says so (`ahead`: the route then asks no line where that list begins)
+  const talk = conversation(6), K = 18, tail = () => ({ messages: talk.slice(K), starts: talk.slice(K).map((_, i) => 4000 + i * 100), spanStart: 4000, spanEnd: 4000 + (talk.length - K) * 100, ino: 1, dev: 1 });
+  const merged = (ring, tag, entry = tail()) => { const sm = new SS.SessionMessages({ backend: 'claude', mode: 'chat', claudeSessionId: tag, backendSessionId: tag, cwd: '/tmp', clients: new Map(), buffer: ring.map((r) => JSON.stringify(r)).join('\n') + '\n' }, undefined, {}); sm._takenEntry = entry; try { sm._ensureParsed(); } finally { sm._takenEntry = null; } return { ahead: sm._residentStart && sm._residentStart.ahead, first: sm._all.indexOf(talk[K]), n: sm._all.length }; };
+  const own = tail(), up = merged(talk.slice(K - 3), 'seam-2d', own), again = merged(talk.slice(K - 3), 'seam-2d', own), level = merged(talk.slice(K), 'seam-2e'), later = merged([...talk.slice(K + 2), ...message('msg_unwritten', 2, { tools: false })], 'seam-2f'), apart = merged(message('msg_unwritten2', 2, { tools: false }), 'seam-2g');
+  ok(talk[K].type === 'user' && typeof talk[K].message.content === 'string' && up.ahead === true && up.first === 3 && JSON.stringify(again) === JSON.stringify(up), 'the output kept beside the file begins three messages above the tail: they stand in front of it, and the stamp says it, at a second reading too', JSON.stringify({ up, again }));
+  ok([level, later, apart].every((x) => x.ahead === undefined && x.first === 0) && later.n === talk.length - K + 2 && apart.n === later.n, 'one that begins at the tail\'s first message, inside it, or holds only what the file has not yet: nothing stands in front, and the stamp says nothing', JSON.stringify({ level, later, apart }));
 }
 
 console.log('§3 parity: the resident + every older slab = the whole conversion');
@@ -498,7 +505,7 @@ console.log('§8 the landing and the page');
   const a = await SMALL.searchJsonlFull(fp, 'claude', 'answer msg_land');
   ok((a.matches || [])[0] && a.matches[0].key === 'm:msg_land', 'an assistant line\'s key is its message id');
   const cs = read('src/lib/chat-search.js');
-  ok(/const want = !mid \? null : \(m\) => \{ const k = cardKeyOf\(m && m\.id\); return !!k && \(k === mid \|\| k === base/.test(cs) && /await this\._executeSearch\(query, \{ want \}\);/.test(cs) && /const i = want \? this\._serverSearchResults\.findIndex\(want\) : /.test(cs) && !/if \(i > 0\)/.test(cs),
+  ok(/const want = !mid \? null : \(m\) => \{ const k = cardKeyOf\(m && m\.id\)\.replace\(\/@L\\d\+\/, ''\); return !!k && \(k === mid \|\| k === base/.test(cs) && /await this\._executeSearch\(query, \{ want \}\);/.test(cs) && /const i = want \? this\._serverSearchResults\.findIndex\(want\) : /.test(cs) && !/if \(i > 0\)/.test(cs),
     'the landing compares the card id\'s record part (E5: every page ask\'s hit carries its card\'s id; E1: the key) on whichever page it comes, and takes hit 0 like any other (src/lib/chat-search.js seek)');
   ok(/failed = \(body && typeof body\.code === 'string' && body\.code\) \|\| 'unknown'/.test(cs) && /searchFailedWords\(failed\)/.test(cs), 'a search that could not finish says its cause, never «No results»');
   const rs = read('src/routes/sessions.js');
