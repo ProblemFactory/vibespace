@@ -600,6 +600,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     const hostSubHeld = (x) => { const v = vOf(x); if (v) return v.usable && v.how === 'host-held'; return bill.hostLogin && (app._hostSubsKnown?.[rHost] || []).includes(x.id); };
     const subBlocked = (x) => {
       if (x.type === 'provider') return !!rHost;   // a third-party provider runs on this machine only (lane lg-providers U5 r1)
+      if (rHost && x.hereOnly) return true;   // its harness sends no sign-in to another machine (antigravity)
       const v = vOf(x);
       // B-8703 follow (主开发 r919): ONE verdict with the billing menu — a dead long-lived token is not offered as a choice, a
       // LOCAL conversation's too (it was offered there with no word, saved for the resume, then refused by the server)
@@ -615,6 +616,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     // have one, honest about being a GUESS while the probe is out.
     const blockedNote = (x) => {
       const v = vOf(x);
+      if (rHost && x.hereOnly) return [t('this machine only'), t('“{name}” runs on this machine only. On another machine, pick that machine’s own login.', { name: x.name || '?' })];
       if (v?.reason === 'held-identity-mismatch') return [t('host login belongs to {email}', { email: v.dirEmail || '?' }), t('The login held on this machine for this account belongs to someone else — re-run “Log in on host as this account”.')];
       if (v?.reason === 'not-on-this-host') return [t('not logged in on this machine'), t('This account is signed in elsewhere — log it in on this machine, or run the session where it is signed in.')];
       if (v?.reason === 'never-signed-in') return [t('never finished signing in'), t('Complete this account’s login in Manage agents first.')];

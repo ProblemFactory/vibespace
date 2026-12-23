@@ -2402,8 +2402,9 @@ class App {
       const hostName = hostRec?.name || hostId;
       const cliLoginLabel = !onHost ? t(bill.pickLogin)
         : bill.pickLoginHost ? t(bill.pickLoginHost) : t(bill.cliLogin) + ' @ ' + hostName + bill.planSuffix;
+      const awayOnly = (a) => onHost && !!a?.hereOnly;   // its sign-in never leaves this machine (the row's `hereOnly`): the create refuses it there, so the list says it
       const opts = [
-        ['', t('Default ({name})', { name: defName })],
+        awayOnly(list.find(a => a.id === defId)) ? ['', t('Default ({name})', { name: defName }) + ' — ' + t('this machine only'), true] : ['', t('Default ({name})', { name: defName })],
         ['subscription', cliLoginLabel], // the CLI's global login (on the host for remote sessions)
       ];
       // Subscription accounts for a REMOTE host — SAME semantics as the billing
@@ -2450,6 +2451,7 @@ class App {
           else opts.push([a.id, a.name + (a.currentName ? ` → ${a.currentName}` : ' · ' + t('pool'))]);
           continue;
         }
+        if (awayOnly(a)) { opts.push([a.id, a.name + ' — ' + t('this machine only'), true]); continue; }
         if (a.type === 'subscription') {
           // B-360d: a sign-in not read yet (or that could not be read) is offered with its state in words — never left out as
           // «signed out»; the spawn's own placement decides it fresh

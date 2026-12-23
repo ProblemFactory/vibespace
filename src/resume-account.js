@@ -36,6 +36,7 @@ function rowServes(a, { host = null, verdicts = null, logins = null } = {}) {
     // a pool switches a credentials dir on THIS machine — it never runs on a host (evaluateOnHost 'pool-local-only')
     if (isPool(a)) return { ok: false, why: 'remote-cannot-ship', since: null };
     if (a.type === 'provider') return { ok: false, why: 'remote-cannot-ship', since: null };   // a third-party provider runs on this machine only (lane lg-providers U5 r1)
+    if (a.hereOnly) return { ok: false, why: 'remote-cannot-ship', since: null };   // its sign-in never leaves this machine (antigravity): known from the row, no answer of the machine needed
     const v = verdicts && verdicts[a.id];
     if (!v) return { ok: true, unjudged: true }; // the host has not answered yet: no claim (the create judges)
     if (oatDeadFor(a, v)) return { ok: false, why: 'oat-expired', since: null };   // B-8703 follow: the lists' ONE verdict
@@ -74,6 +75,7 @@ function rowServes(a, { host = null, verdicts = null, logins = null } = {}) {
  *   poolAvailable false ⇒ no pool is offered (default: a pool may serve a conversation on this machine)
  *   defaults     { defaultAccountId, machineLogin: { loggedIn }, hostVerdicts: id → evaluateOnHost verdict }
  * → { ok: true } | { ok: false, why, account: { id, name }, since, viaDefault, doors: [relogin?, switch] }
+ *   (a row's `hereOnly` = its harness sends no sign-in to another machine: refused there, that machine's own login offered)
  */
 function resumeAccountVerdict({ pinned = {}, accounts = [], loginStates = null, poolAvailable, defaults = {} } = {}) {
   const backend = pinned.backend || 'claude';
@@ -105,8 +107,11 @@ function resumeAccountVerdict({ pinned = {}, accounts = [], loginStates = null, 
   add(rows.find((a) => a.id === defaults.defaultAccountId), 'default');
   for (const a of rows.filter((x) => !isPool(x)).sort(byRoster)) add(a, 'account');
   if (!host && defaults.machineLogin && defaults.machineLogin.loggedIn && (!heldBy || heldBy === MACHINE_LOGIN)) to.push({ id: MACHINE_LOGIN, name: null, kind: 'machine' });
+  // an account that never leaves this machine: the one that runs THERE is that machine's own login (nothing in Manage agents would help, so no such door)
+  const away = !!(host && row && row.hereOnly);
+  if (away) to.push({ id: MACHINE_LOGIN, name: null, kind: 'machine' });
   const doors = [];
-  if (row) doors.push({ kind: 'relogin', accountId: row.id, via: isPool(row) || judged.why === 'remote-cannot-ship' ? 'manage' : 'login' });
+  if (row && !away) doors.push({ kind: 'relogin', accountId: row.id, via: isPool(row) || judged.why === 'remote-cannot-ship' ? 'manage' : 'login' });
   doors.push({ kind: 'switch', to });
   return { ok: false, why: judged.why, account: { id, name: row ? row.name || id : null }, since: judged.since ?? null, viaDefault, ...(host ? { host } : {}), ...(heldBy && heldBy === id ? { held: true } : {}), doors };   // cure 3: held = the pinned account IS the holder (a stale pick is not)
 }

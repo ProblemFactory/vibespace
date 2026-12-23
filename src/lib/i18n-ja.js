@@ -13103,6 +13103,7 @@ export default {
   "This provider’s model runs the agent’s tools in its conversations — pick one you trust": "このプロバイダーのモデルは会話の中でエージェントのツールを動かします——信頼できるものを選んでください", // lane lg-providers
   "Paste the key again": "キーをもう一度貼り付けてください", // lane lg-providers
   "Save the key and test again": "キーを保存してもう一度テスト", // lane lg-providers
+  "“{name}” runs on this machine only. On another machine, pick that machine’s own login.": "「{name}」はこのマシンでのみ動きます。別のマシンでは、そのマシン自身のログインを選んでください。",
   "A third-party model runs on this machine only for now — start the conversation here": "サードパーティのモデルは今のところこのマシンでのみ動きます——会話はここで始めてください", // lane lg-providers
   "Something went wrong": "問題が発生しました", // lane lg-providers
   "Pick a model first — the test asks the provider with it": "先にモデルを選んでください——テストはそのモデルでプロバイダーに問い合わせます", // lane lg-providers

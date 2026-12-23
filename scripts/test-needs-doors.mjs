@@ -1025,7 +1025,7 @@ const fn = (m, k) => !!(CL && CL[m] && typeof CL[m][k] === 'function');
     .call({ _hostNamesKnown: {} }, a, tt, (x) => (host ? verdicts[x.id] : null) || null, oatDeadFor, oatExpiredBy, host, host || '', bill, no, no, host ? 'ssh' : null, false, false);
   const props = (body) => (x, host, verdicts) => new Function('x', 'vOf', 'oatDeadFor', 'oatExpiredBy', 'rHost', 'bill', 'hostLinked', 'hostSubHeld', 'rTransport', 'shipSubs', body)
     (x, (y) => (host ? verdicts[y.id] : null) || null, oatDeadFor, oatExpiredBy, host, bill, no, no, host ? 'ssh' : null, false);
-  const note = (x, host, verdicts) => new Function('x', 'vOf', 'oatDeadFor', 't', 'verdictsCold', 'warmState', bnM[1])(x, (y) => (host ? verdicts[y.id] : null) || null, oatDeadFor, tt, false, null);
+  const note = (x, host, verdicts) => new Function('x', 'vOf', 'oatDeadFor', 't', 'verdictsCold', 'warmState', 'rHost', bnM[1])(x, (y) => (host ? verdicts[y.id] : null) || null, oatDeadFor, tt, false, null, host);
   const sub = (id, o) => ({ id, name: id, type: 'subscription', backend: 'claude', ...o });
   const LOCAL = [sub('dead', { oat: true, oatDaysLeft: -2, loggedIn: false }), sub('dead-signed-in', { oat: true, oatDaysLeft: -2, loggedIn: true }), sub('live', { oat: true, oatDaysLeft: 30, loggedIn: false }), sub('last-day', { oat: true, oatDaysLeft: 0, loggedIn: false })];
   const REMOTE = [sub('r-expired', { oat: true, oatDaysLeft: -1 }), sub('r-stale', { oat: true, oatDaysLeft: -1 }), sub('r-linked', { loggedIn: true })];
@@ -1047,6 +1047,39 @@ const fn = (m, k) => !!(CL && CL[m] && typeof CL[m][k] === 'function');
     && now.filter((r) => !r.dead).every((r) => r.resume === 'serves'),
     'B-8703 follow: ONE verdict for both lists AND the resume\'s (src/resume-account.js) — over the same seven accounts (local and remote) the billing menu and Session Properties offer and refuse the same ones; a dead long-lived token (local and not signed in, the host\'s «oat-expired», a usable-oat verdict whose days ran out) is refused by all three, with the menu\'s sentence and Properties\' mark; a token on its LAST day (0 days left) serves in all three, as on the server', { now, apart: apart(now) });
   ok(pre.length === 7 && apart(pre).join() === 'dead,r-stale', 'CONTROL: Session Properties\' rule before the follow (its oatDeadFor line out) — the two lists apart on the local dead token and the stale usable verdict, by name', apart(pre));
+  // AN ACCOUNT WHOSE SIGN-IN NEVER LEAVES THIS MACHINE (an Antigravity one: its row's `hereOnly`, scripts/test-agy-harness.mjs ⑧ — the create refuses it on
+  // another machine whatever «Ship subscription logins» says). With that setting on, New Session, the billing menu and Session Properties offered it there;
+  // with it off they told of the setting, which would not help. Every list says «this machine only», with no answer of the machine needed; here it is offered
+  const APS = fs.readFileSync(path.join(REPO, 'src/lib/app.js'), 'utf8');
+  const nsM = /\n(      const (?:awayOnly = [^\n]*\n      const )?opts = \[\n[\s\S]*?)\n      (?:const unsure = |for \(const \[v, label, disabled\] of opts\))/.exec(APS);
+  const work = { id: 'agy-w', name: 'Work', type: 'subscription', backend: 'antigravity', loggedIn: true, facts: null, localOnly: false, hereOnly: true };
+  const formRows = (body, host, ship, rows, defId) => {
+    const p = { t: tt, bill: { hostLogin: false, longLivedToken: false }, onHost: !!host, hostId: host || '', hostName: host || '', hostRec: null, list: rows, defId, defName: (rows.find((r) => r.id === defId) || {}).name || 'Google login', cliLoginLabel: 'Google login', oatDeadFor, oatExpiredBy, same: false, prev: '' };
+    return new Function(...Object.keys(p), body + '\nreturn opts;').call({ settings: { get: () => ship } }, ...Object.values(p));
+  };
+  const shipOn = (body, x, host) => new Function('a', 't', 'vOf', 'oatDeadFor', 'oatExpiredBy', 'rHostId', 'rHostName', 'bill', 'hostLinked', 'hostSubHeld', 'rTransport', 'shipSubs', 'shipBlocked', body).call({}, x, tt, () => null, oatDeadFor, oatExpiredBy, host, host || '', bill, no, no, host ? 'ssh' : null, true, false);
+  const propsOn = (body, x, host) => new Function('x', 'vOf', 'oatDeadFor', 'oatExpiredBy', 'rHost', 'bill', 'hostLinked', 'hostSubHeld', 'rTransport', 'shipSubs', body)(x, () => null, oatDeadFor, oatExpiredBy, host, bill, no, no, host ? 'ssh' : null, true);
+  const HERE = '“Work” runs on this machine only. On another machine, pick that machine’s own login.';
+  const told = (row) => { if (!nsM) return null;
+    const there = formRows(nsM[1], 'host-b', true, [row], row.id), off = formRows(nsM[1], 'host-b', false, [row], undefined), here = formRows(nsM[1], '', false, [row], row.id);
+    return { form: there.find((o) => o[0] === row.id) || null, formOff: off.find((o) => o[0] === row.id) || null, byDefault: there[0], noDefault: off[0], hereRow: here.find((o) => o[0] === row.id) || null, hereDefault: here[0],
+      menu: [shipOn(sbM[1], row, 'host-b'), billing(row, 'host-b', {}), shipOn(sbM[1], row, null)], props: [propsOn(spM[1], row, 'host-b'), props(spM[1])(row, 'host-b', {}), propsOn(spM[1], row, null)].map(Boolean), note: note(row, 'host-b', {}) };
+  };
+  const nowHere = told(work), REL = told({ ...work, hereOnly: undefined });
+  ok(!!nowHere && JSON.stringify([nowHere.form, nowHere.formOff]) === JSON.stringify([['agy-w', 'Work — this machine only', true], ['agy-w', 'Work — this machine only', true]])
+    && JSON.stringify([nowHere.byDefault, nowHere.noDefault, nowHere.hereDefault, nowHere.hereRow]) === JSON.stringify([['', 'Default (Work) — this machine only', true], ['', 'Default (Google login)'], ['', 'Default (Work)'], ['agy-w', 'Work (subscription)']]),
+    'New Session: an account that never leaves this machine is listed for another machine as «this machine only» and cannot be picked, «Ship subscription logins» on or off; a Default that names it says so too; on this machine both are offered as before', nowHere);
+  ok(!!nowHere && JSON.stringify([nowHere.menu, nowHere.props, nowHere.note]) === JSON.stringify([[HERE, HERE, null], [true, true, false], ['this machine only', HERE]]),
+    'the billing menu and Session Properties: refused on another machine with ONE sentence that names what runs there (that machine\'s own login), never the ship setting; offered on this machine', nowHere);
+  ok(!!REL && JSON.stringify([REL.form, REL.byDefault, REL.menu[0], REL.props[0]]) === JSON.stringify([['agy-w', 'Work (subscription)'], ['', 'Default (Work)'], null, false]) && String(REL.menu[1]).includes('Ship subscription logins'),
+    'CONTROL: the row without its field (the release\'s) — with the setting on all three offer it on the other machine, and with it off the menu names the setting, which would not help', REL);
+  // the stopped conversation's own popover leaves such a row out on another machine (never a grey row), as it does a third party's — but the one saved there stays, with its sentence
+  const SCS = fs.readFileSync(path.join(REPO, 'src/lib/session-card.js'), 'utf8');
+  const awM = /\n        const awayOnly = (\(a\) => [^;]+);[^\n]*\n        const savedPv = ([^;]+);\n/.exec(SCS), flM = /\.\.\.acctList\.(filter\([^\n]*?=== savedPv\))\.map\(/.exec(SCS), whM = /note\.textContent = (savedPv\.type === 'provider' \? [^;]+); pop\.appendChild\(note\)/.exec(SCS);
+  const popRows = (host, saved) => { const f = new Function('s', 'acctList', 'overrides', 'tr', `const awayOnly = ${awM[1]}; const savedPv = ${awM[2]}; return { rows: acctList.${flM[1]}.map((a) => a.id), said: savedPv ? ${whM[1]} : null };`); return f({ host }, [work, { id: 'agy-x', name: 'X', type: 'subscription' }, { id: 'pv-1', name: 'P', type: 'provider' }], { account: saved }, tt); };
+  const pops = awM && flM && whM ? [popRows(null, 'agy-w'), popRows('host-b', ''), popRows('host-b', 'agy-w'), popRows('host-b', 'pv-1')] : null;
+  ok(JSON.stringify(pops) === JSON.stringify([{ rows: ['agy-w', 'agy-x', 'pv-1'], said: null }, { rows: ['agy-x'], said: null }, { rows: ['agy-w', 'agy-x'], said: HERE }, { rows: ['agy-x', 'pv-1'], said: 'A third-party model runs on this machine only for now — start the conversation here' }]),
+    'a stopped conversation\'s settings: on another machine the account is left out of the list; saved there already, it stays with the sentence; on this machine it is a choice as before', pops);
   // r919 item 4: the «On resume» row WRAPS when doors join it (two accounts, a phone) — the row the door loop draws carries sp-doors, the
   // sheet wraps that row. The tooltip names the button by its own words (the round's catch: one source of the label)
   const loopM = /\n(    for \(const x of accts\) if \(oatDeadFor\(x, vOf\(x\)\)\) \{[^\n]*\}\n)/.exec(SPS);

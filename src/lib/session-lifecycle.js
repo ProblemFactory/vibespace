@@ -2036,6 +2036,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       // a THIRD-PARTY provider runs on this machine only — never offered to a session on another one (the switch would
       // end the session first and the create refuse it — lane lg-providers U5 r1)
       if (a.type === 'provider') return rHostId ? t('A third-party model runs on this machine only for now — start the conversation here') : null;
+      if (rHostId && a.hereOnly) return t('“{name}” runs on this machine only. On another machine, pick that machine’s own login.', { name: a.name });   // its harness sends no sign-in anywhere (antigravity)
       const isSub = !bill.apiKeys || (a.type || 'api') === 'subscription';
       if (!isSub) return null; // API keys always ship
       const v = vOf(a);

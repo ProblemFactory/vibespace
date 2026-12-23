@@ -660,7 +660,7 @@ class AccountManager {
     return accs.map((a) => {
         const type = this._acctType(a);
         const backend = this._acctBackend(a);
-        const base = { id: a.id, name: publicNameOf(a), type, backend, source: a.source, originHost: a.originHost || null, note: a.note || null, hostLogins: a.hostLogins || null, createdAt: a.createdAt, localOnly: this._localOnlyClaudeSub(a), ...(/^pv-[a-z0-9][a-z0-9-]{0,63}$/.test(String(a.providerId || '')) && !builtInProviderOf(a.providerId) ? { providerId: a.providerId } : {}) /* this login is a third party's (model-providers accountProviderId): New Session never sends it the harness's own model */, ...(a.serve ? { serve: { ...a.serve }, inPools: this.poolsWithMember(a.id).length > 0 } : {}) }; // inPools: a lapse's words differ for an account no pool lists (verify r2 ③)
+        const base = { id: a.id, name: publicNameOf(a), type, backend, source: a.source, originHost: a.originHost || null, note: a.note || null, hostLogins: a.hostLogins || null, createdAt: a.createdAt, localOnly: this._localOnlyClaudeSub(a), ...(/^pv-[a-z0-9][a-z0-9-]{0,63}$/.test(String(a.providerId || '')) && !builtInProviderOf(a.providerId) ? { providerId: a.providerId } : {}) /* this login is a third party's (model-providers accountProviderId): New Session never sends it the harness's own model */, ...(this._credsOf(backend)?.localOnly ? { hereOnly: true } : {}) /* its harness never sends a sign-in to another machine (antigravity): every list that names a machine says «this machine only» */, ...(a.serve ? { serve: { ...a.serve }, inPools: this.poolsWithMember(a.id).length > 0 } : {}) }; // inPools: a lapse's words differ for an account no pool lists (verify r2 ③)
         // POOLED FIRST, for every backend (2.369.18): the codex branch used to
         // run before this one, so a codex pool listed as a bare ChatGPT login
         // — no `pooled`/`current`/`memberOptions`/`auto` — and every client
@@ -2211,7 +2211,8 @@ class AccountManager {
    *           'host-held'  host-side ~/.vibespace/subs/<id> dir (nothing ships)
    *           'host-login' the host's own CLI login IS this account (email)
    *   reason (when !usable): 'never-signed-in' | 'ship-disabled' |
-   *           'dial-no-ship' | 'held-identity-mismatch'
+   *           'dial-no-ship' | 'held-identity-mismatch' |
+   *           'this-machine-only' (the harness's creds.localOnly: the create refuses it there by name, whatever the ship setting says)
    * PRECEDENCE (2.243.2 lesson): host-held beats email-linked — the dir's
    * creds are the named account deterministically, while the host's config
    * email goes stale right after a /login switch (2.114.1 class). And when
@@ -2230,6 +2231,7 @@ class AccountManager {
       const ok = !!this.poolCurrent(a.id) && !!this._readAuthFor(backend, a.id).loggedIn;   // B-e381: the pool's link read through its OWN harness
       return { usable: ok, how: 'local-env', reason: ok ? null : 'pool-no-target', linked: false, held: false, heldVerified: false };
     }
+    if (hostFacts && this._credsOf(backend).localOnly) return { usable: false, how: null, reason: 'this-machine-only', linked: false, held: false, heldVerified: false };   // _resolveHomeSpawn refuses it there (it said «ship» wherever the setting was on)
     const isSub = this._acctType(a) === 'subscription' || !this._credsOf(backend).supportsApiKeys;
     const norm = (v) => String(v || '').trim().toLowerCase();
     const acctEmail = norm(a.email || (String(a.name || '').includes('@') ? a.name : ''));

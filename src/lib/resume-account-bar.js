@@ -93,7 +93,7 @@ export function resumeAccountBar(verdict, { backend = 'claude', hostName = '', r
   const sel = document.createElement('select');
   sel.className = 'session-config-select';
   sel.setAttribute('aria-label', words.switch);
-  const machine = billingRow(backend).globalLogin;
+  const machine = (verdict.host && billingRow(backend).pickLoginHost) || billingRow(backend).globalLogin;   // on another machine: that machine's own login, in New Session's words
   for (const c of sw.to) {
     const o = document.createElement('option');
     o.value = c.id;

@@ -13104,6 +13104,7 @@ export default {
   "This provider’s model runs the agent’s tools in its conversations — pick one you trust": "这个提供方的模型会在对话里操作 agent 的工具——请选你信任的", // lane lg-providers
   "Paste the key again": "重新粘贴密钥", // lane lg-providers
   "Save the key and test again": "保存密钥并重新测试", // lane lg-providers
+  "“{name}” runs on this machine only. On another machine, pick that machine’s own login.": "“{name}”只能在本机运行。在另一台机器上，请选那台机器自己的登录。",
   "A third-party model runs on this machine only for now — start the conversation here": "第三方模型目前只能在本机运行——请在本机开始这段对话", // lane lg-providers
   "Something went wrong": "出了点问题", // lane lg-providers
   "Pick a model first — the test asks the provider with it": "请先选一个模型——测试要用它向提供方发问", // lane lg-providers

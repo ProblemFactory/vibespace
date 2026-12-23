@@ -1101,7 +1101,8 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
         // the ONE exception to «left out» below: the conversation's OWN saved pick is that provider — its row stays, by its name
         // (never the raw pv- id in «Custom…»), and one line under it says why a resume there is refused (the resume path refuses
         // it in the same words, session-lifecycle); the person can pick another account here
-        const savedPv = s.host ? acctList.find((a) => a.type === 'provider' && a.id === overrides.account) || null : null;
+        const awayOnly = (a) => !!s.host && (a.type === 'provider' || !!a.hereOnly);   // …and an account whose sign-in never leaves this machine (the row's `hereOnly`)
+        const savedPv = acctList.find((a) => awayOnly(a) && a.id === overrides.account) || null;
         const acctOpts = [
           { value: 'subscription', label: tr(billingRow(backend).switchLogin) },
           // Pooled pseudo-account (either backend): names its CURRENT target —
@@ -1109,7 +1110,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
           // class as the New Session dialog's fix)
           // a third-party provider runs on this machine only: a card that carries another machine LEAVES ITS ROW OUT (the create
           // refuses it there by name, provider-remote) — never a grey row with a hint (the coordinator, 21:50Z)
-          ...acctList.filter((a) => !(a.type === 'provider' && s.host) || a === savedPv).map(a => ({ value: a.id, label: (a.pooled || a.type === 'pooled') ? a.name + (a.currentName ? ` → ${a.currentName}` : ' · ' + tr('pool'))
+          ...acctList.filter((a) => !awayOnly(a) || a === savedPv).map(a => ({ value: a.id, label: (a.pooled || a.type === 'pooled') ? a.name + (a.currentName ? ` → ${a.currentName}` : ' · ' + tr('pool'))
             : a.type === 'provider' ? tr('{name} (third party)', { name: a.name })   // lane lg-providers chain cure: as New Session / Session Properties name it
             : a.type === 'subscription' ? `${a.name} (${tr('subscription')})` : (a.tail ? `${a.name} — API …${a.tail}` : a.name) })),
         ];
@@ -1138,7 +1139,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
           note.dataset.heldWhy = heldBy;
           pop.appendChild(note);
         } else pop.appendChild(makeRow(tr('Account'), acctOpts, 'account'));
-        if (savedPv) { const note = document.createElement('div'); note.className = 'session-config-note chat-status-dim'; note.textContent = tr('A third-party model runs on this machine only for now — start the conversation here'); pop.appendChild(note); }
+        if (savedPv) { const note = document.createElement('div'); note.className = 'session-config-note chat-status-dim'; note.textContent = savedPv.type === 'provider' ? tr('A third-party model runs on this machine only for now — start the conversation here') : tr('“{name}” runs on this machine only. On another machine, pick that machine’s own login.', { name: savedPv.name }); pop.appendChild(note); }
       }
     };
 
