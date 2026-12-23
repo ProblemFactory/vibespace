@@ -47,7 +47,7 @@ await section('§ 1 the page', async () => {
   ok(m1.toasts[0][0] === `«${PE.WORDS.end_moved}»` && m1.toasts[0][1] === 'error' && JSON.stringify(m1.reads) === '[["here, anew"]]' && JSON.stringify(m2.reads) === '[["h1",{"fresh":true}]]', 'a moved number: said in the reader\'s language, and that machine\'s list is read anew, never the one the hub keeps for some seconds', { m1, m2 });
   ok(/^«No stop was sent to «pid 41» on far-one/.test(u1.toasts[0][0]) && u1.reads.length === 0 && u1.doors.length === 0, 'an unread start on a paired machine: its sentence with its values', u1);
   const n1 = await run(body('end_no_start', far), [41, 'h1', null]), n2 = await run(body('end_no_start', { ...far, agentOld: true }), [41, 'h1', null]), n3 = await run(body('end_no_start'), [41, undefined, null]);
-  ok(/on far-one, .*The list is read again: try once more\./.test(n1.toasts[0][0]) && JSON.stringify(n1.reads) === '[["h1",{"fresh":true}]]' && n1.doors.length === 0, 'a paired machine\'s row with no start (one of the list the release before wrote): the list is read again there too, and the person is asked to press once more', n1);
+  ok(/on far-one, .*The list is being read again, .*try again then\./.test(n1.toasts[0][0]) && JSON.stringify(n1.reads) === '[["h1",{"fresh":true}]]' && n1.doors.length === 0, 'a paired machine\'s row with no start (one of the list the release before wrote): the list is read again there too, and the person is asked to try again then', n1);
   ok(/the VibeSpace agent on far-one is too old to say when a process started/.test(n2.toasts[0][0]) && JSON.stringify(n2.doors) === '[["update","h1"]]' && n2.reads.length === 0, '…one whose machine\'s agent is too old to say it: said as that, with «Update its agent…» beside it', n2);
   ok(n3.toasts[0][0] === `«${PE.WORDS.end_no_start}»` && n3.reads.length === 0 && n3.doors.length === 0, '…and one of this machine keeps its own sentence', n3);
   const kept = await pageOf(anchored(text, 'this.sidebar?._retryRebuild?.()', 'this.sidebar?.refresh?.()', 'a plain poll'))(body('end_moved'), [41, undefined, 'l77']);
@@ -78,7 +78,7 @@ await section('§ 2 a paired machine', async () => {
     return hm;
   };
   const press = async (hm, out, start = 'l77', pid = 41) => { answer = out; asked = []; hm.anew = 0; try { return { ...(await hm.killRemotePid('h1', pid, { start, by: 'user' })), anew: hm.anew, asked: asked.length }; } catch (e) { return { threw: e.message, code: e.code, agentOld: e.agentOld, machine: e.i18n?.params?.machine, anew: hm.anew, asked: asked.length }; } };
-  const hm = managed(require(`../${HOSTS}`), 'hm'), BANNER = 'VS_OK is what we say here: all is VS_GONE home\n';
+  const { killPidShell } = require(`../${HOSTS}`), hm = managed(require(`../${HOSTS}`), 'hm'), BANNER = 'VS_OK is what we say here: all is VS_GONE home\n';
   const said = [
     ['the end was sent', `${BANNER}VS_OK\n`, (r) => r.success === true && r.gone === false && r.anew === 1],
     ['it had ended already', 'VS_OK\nVS_GONE\n', (r) => r.success === true && r.gone === true && r.anew === 1],
@@ -90,6 +90,7 @@ await section('§ 2 a paired machine', async () => {
   ];
   const run = async (m) => { const out = []; for (const [name, text, right] of said) { const r = await press(m, text); out.push([name, right(r) && r.asked === 1, r]); } return out; };
   const now = await run(hm);
+  ok(killPidShell(41, 'l1').startsWith('echo\n'), 'the script prints an empty line ahead of its word: a login text with no newline at its end stays on a line of its own');
   ok(now.every(([, right]) => right), `the machine's answer is a whole line, the last of them, and a moved number has its list read anew (${said.length} answers)`, now.filter(([, right]) => !right));
   const loose = M.write(PAGE_END, anchored(read(PAGE_END), "String(out || '').split('\\n').map((l) => l.trim()).filter((l) => may.includes(l)).pop() || null;", "may.find((w) => String(out || '').includes(w)) || null;", 'anywhere'), 'anywhere');
   const wasOf = await run(managed(M.load(HOSTS, anchored(read(HOSTS), "require('./server/page-end.js')", `require(${JSON.stringify(loose)})`, 'that copy'), 'anywhere'), 'hm-loose'));
@@ -99,7 +100,7 @@ await section('§ 2 a paired machine', async () => {
 
   // A ROW WITH NO START. Right after the hub's own update the list kept on disk is drawn, which the release before wrote
   const old = await press(hm, 'VS_OK\n', null);
-  ok(old.code === 'end_no_start' && !old.agentOld && old.anew === 1 && old.asked === 0 && /when this process started on far-one.*The list is read again/.test(old.threw), 'a row of a list this hub has not read itself: refused by name, the list is read anew, nothing is sent', old);
+  ok(old.code === 'end_no_start' && !old.agentOld && old.anew === 1 && old.asked === 0 && /when this process started on far-one.*The list is being read again/.test(old.threw), 'a row of a list this hub has not read itself: refused by name, the list is read anew, nothing is sent', old);
   // …an older agent on a Mac, from its list to the press: the lock states no start and neither does its agent
   caps = ['discovery-claims']; locks = [{ pid: 41, sessionId: 'conv-a', cwd: '/w/listed', startedAt: 1766500000000 }, { pid: 42, sessionId: 'conv-b', cwd: '/w/other', startedAt: 1766500000000, procStart: '99' }];
   const rows = await hm.discoverSessions('h1', { ttlMs: 0 }), of = (sid) => rows.find((s) => s.sessionId === sid) || {};
@@ -107,6 +108,20 @@ await section('§ 2 a paired machine', async () => {
   const told = await press(hm, 'VS_OK\n', of('conv-a').pidStart || null), other = await press(hm, 'VS_OK\n', null, 42);
   ok(told.code === 'end_no_start' && told.agentOld === true && told.asked === 0 && told.anew === 0 && /agent on far-one is too old/.test(told.threw) && PE.endRefusalBody(PE.endRefusal('end_no_start', { pid: 41, machine: 'far-one', agentOld: true })).agentOld === true, '…its press is refused by name, says the agent is too old and hands the page that agent\'s update; nothing is sent', told);
   ok(other.code === 'end_no_start' && !other.agentOld && other.anew === 1, '…never of a row whose start is known by now: that page\'s list was old, and it is read again', other);
+  // the person updates the agent, as told, and presses again: the kept list is still the older agent's
+  await hm.discoverSessions('h1', { ttlMs: 0 }); caps = ['discovery-claims', 'discovery-pid-start'];
+  const since = await press(hm, 'VS_OK\n', null);
+  ok(since.code === 'end_no_start' && !since.agentOld && since.anew === 1 && since.asked === 0 && /The list is being read again/.test(since.threw), '…and once that agent is updated it is no longer called too old: the list is read again', since);
+  const held = M.load(HOSTS, anchored(read(HOSTS), "return !(Array.isArray(caps) && caps.includes('discovery-pid-start')); }", 'return true; }', 'the list alone'), 'list-alone'), hm2 = managed(held, 'hm-held');
+  caps = ['discovery-claims']; locks = [{ pid: 41, sessionId: 'conv-a', cwd: '/w/listed', startedAt: 1766500000000 }]; await hm2.discoverSessions('h1', { ttlMs: 0 }); caps = ['discovery-claims', 'discovery-pid-start'];
+  const still = await press(hm2, 'VS_OK\n', null);
+  ok(still.agentOld === true && still.anew === 0, 'RED (a copy that asks its kept list alone): the updated agent is still called too old, at every press', still);
+  // …and while that update is being put on it, its connection answers only when it is done, in minutes: the question has one bound, over the whole of it
+  const inUpdate = async (Mod, name) => { const m = managed(Mod, name); caps = ['discovery-claims']; await m.discoverSessions('h1', { ttlMs: 0 }); m.deviceBounded = async () => ({ connect: () => new Promise(() => { }) }); return Promise.race([m._startUntold('h1', 41, 40), new Promise((done) => setTimeout(done, 600, 'still waiting'))]); };
+  const unbound = M.load(HOSTS, anchored(read(HOSTS), 'await Promise.race([asked, new Promise((done) => setTimeout(done, ms).unref())])', 'await asked', 'no bound'), 'no-bound');
+  const bound = await inUpdate(require(`../${HOSTS}`), 'hm-update'), waits = await inUpdate(unbound, 'hm-unbound');
+  ok(bound === true, 'an agent whose update is still running: the press is answered, by what its list said', bound);
+  ok(waits === 'still waiting', 'RED (a copy with a bound on the connection\'s handle alone): the press waits as long as the update does, without a word', waits);
   caps = ['discovery-claims', 'discovery-pid-start']; locks = [{ pid: 41, sessionId: 'conv-a', cwd: '/w/listed', startTok: undefined }];
   await hm.discoverSessions('h1', { ttlMs: 0 });
   const unread = await press(hm, 'VS_OK\n', null);
@@ -114,6 +129,15 @@ await section('§ 2 a paired machine', async () => {
 });
 
 await section('§ 3 where a start comes from', async () => {
+  // an end this machine refuses at its first verdict is a line of the journal, by code and number: the page's toast alone held it. The
+  // verdict is this suite's, so no process is asked about and none is signalled
+  const JOURNAL = "    if (verdict !== 'gone' && verdict !== 'zombie') console.warn(`[page-end] ${codeOf(verdict)}: pid ${asked.pid} not signalled`);";
+  const refusedBy = (end) => { const lines = [], codes = [], judge = PI.judge, warn = console.warn; console.warn = (l) => lines.push(String(l));
+    try { for (const verdict of ['pid-recycled', 'unknown', 'gone', 'zombie']) { PI.judge = () => ({ verdict, cur: null }); try { codes.push(end.endShown({ pid: 41, start: 'l1' }).gone); } catch (e) { codes.push(e.code); } } } finally { PI.judge = judge; console.warn = warn; } return { lines, codes }; };
+  const said = refusedBy(PE), mute = refusedBy(M.load(PAGE_END, anchored(read(PAGE_END), JOURNAL, '', 'no line'), 'no-line'));
+  ok(JSON.stringify(said) === JSON.stringify({ lines: ['[page-end] end_moved: pid 41 not signalled', '[page-end] end_unread: pid 41 not signalled'], codes: ['end_moved', 'end_unread', true, true] }), 'an end refused here at the first verdict is a line of the journal, by code and number; one already gone is no refusal and none', said);
+  ok(mute.lines.length === 0 && mute.codes.join() === said.codes.join(), 'RED (a copy without that line): the refusal stands and nothing is written', mute);
+
   // a lock that states none (a Mac's): the start read now is that of whatever holds the number now, so one born after the lock was written
   // did not write it. The margin is ps's whole seconds
   const T = 'uTue Dec 15 23:01:05 2026', born = Date.parse('Tue Dec 15 23:01:05 2026 UTC'), at = (ms, more = {}) => DF.lockStart({ pid: 41, startedAt: born - ms, startTok: T, ...more });
@@ -130,7 +154,7 @@ await section('§ 3 where a start comes from', async () => {
   const noFolder = (text, tag) => M.load(STORE, anchored(anchored(text, 'const { isCliProcess, hasProcfs, readPpid, readChildPids } = require(\'./cli-identity.js\');', 'const { isCliProcess, readPpid, readChildPids } = require(\'./cli-identity.js\'), hasProcfs = () => false;', `${tag}: no process folder`), '!(await isLockClaude(data))', 'false', `${tag}: the kind is not asked`), tag);
   const listing = PI.processListing, list = async (Mod) => {
     let asks = 0; PI.processListing = async () => { asks++; return new Map([process.pid, process.ppid].map((p) => [p, { stat: 'S', lstart: 'Tue Dec 15  23:01:05 2026' }])); };
-    try { Mod.setTmuxPanes([]); const rows = await Mod.discoverClaudeSessions({ activeSessions: new Map(), webuiPids: new Set() }), of = (sid) => rows.find((s) => s.sessionId === sid) || {}; return { asks, own: of('conv-own'), late: of('conv-late') }; } finally { PI.processListing = listing; }
+    try { Mod.useTmuxReader(async () => ''); const rows = await Mod.discoverClaudeSessions({ activeSessions: new Map(), webuiPids: new Set() }), of = (sid) => rows.find((s) => s.sessionId === sid) || {}; return { asks, own: of('conv-own'), late: of('conv-late') }; } finally { PI.processListing = listing; }
   };
   const mac = await list(noFolder(read(STORE), 'no-folder'));
   ok(mac.own.pid === process.pid && mac.own.pidStart === T && mac.asks === 1, 'a hub with no process folder: a lock that states no start gets it from the listing, asked once for both', mac);

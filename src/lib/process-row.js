@@ -12,17 +12,22 @@ export function rowPress(row, table) {
 /** An opened row is that process's: pid 41 of another machine is another process, and so is pid 41 once the number has come to another
  *  one — the row closes with the process it was opened for, never under a pointer that is about to press. */
 export const rowKey = (host, row) => `${host || ''}:${(row && row.pid) || 0}:${(row && row.start) || ''}`;
-/** A row opened while its process had no start stays open when a reading of that machine brings one: its sentence promises the buttons at
- *  that very moment (主开发 r16314). By the number: until then there was no button to press by mistake, and a process just born may run
- *  another program a moment later. A reading that failed closes nothing; one that no longer holds the number closes the row, or it
- *  would open by itself under whoever has that number later. `opened`: the Set of keys; `table`: this reading of `host`. */
-export function carryOpened(opened, host, table) {
-  if (!table || !Array.isArray(table.procs)) return;
-  const own = `${host || ''}:`, now = new Map(table.procs.map((p) => [String(p.pid), p]));
+/** A row opened while its process had no start stays open when the next reading of that machine brings one: its sentence promises the buttons
+ *  at that very moment (主开发 r16314). By the number: until then there was no button to press by mistake, and a process just born may run
+ *  another program a moment later. A reading that failed closes nothing; one that no longer holds the number closes the row, and so does
+ *  a gap (the panel opened anew, another machine's table in between, or a minute with no good reading: no `before`), or it would open by itself under whoever
+ *  has that number later. `opened`: the Set of keys; `before`: the last good reading of `host`, a recent one, or null; `after`: this reading of it. */
+export function carryOpened(opened, host, before, after) {
+  if (!read(after)) return;
+  const own = `${host || ''}:`, was = new Set(read(before) ? before.procs.filter((p) => !p.start).map((p) => String(p.pid)) : []), now = new Map(after.procs.map((p) => [String(p.pid), p]));
   for (const key of [...opened]) {
-    const pid = key.startsWith(own) && /^(\d+):$/.exec(key.slice(own.length)), p = pid && now.get(pid[1]);
-    if (!pid || (p && !p.start)) continue;   // another machine's, one whose start is known, one still without
+    const pid = key.startsWith(own) && /^(\d+):$/.exec(key.slice(own.length));
+    if (!pid) continue;   // another machine's, or one whose start is known
+    const p = was.has(pid[1]) ? now.get(pid[1]) : null;
+    if (p && !p.start) continue;
     opened.delete(key);
     if (p) opened.add(rowKey(host, p));
   }
 }
+/** a reading that brought a table: a machine whose listing failed answers an EMPTY one beside its error (src/sysinfo.js listProcs) */
+export const read = (table) => !!table && !table.error && Array.isArray(table.procs);

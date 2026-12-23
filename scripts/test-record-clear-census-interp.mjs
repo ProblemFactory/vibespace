@@ -519,7 +519,7 @@ const I_RECV = {
   // 429 body's account name, cap and next free slot, never a notice's words); the handback verdict's `reason` is a spend
   // reason CODE (browser-handback | browser-handback-idle), compared, never shown
   'src/server/mounts-plugins-wiring.js|w': ['words', 'Remove dial-out\'s notice for a process the teardown LEFT (B-a40d, 主开发 r8749): the tree\'s own sentence (proc-identity notReadWords / noBirthWords / differsWords: a program name or «pid N» and the machine\'s name, fixed sentences) — the source of a notice, never a copy of a record\'s text'],
-  'src/server/page-end.js|w': ['words', 'B-55ac: the refusal of an end pressed on a page — one of the file\'s own four fixed sentences, or proc-identity\'s noBirthWords / notReadWords with «pid N» and the paired machine\'s name; never a record\'s text'],
+  'src/server/page-end.js|w': ['words', 'B-55ac: the refusal of an end pressed on a page — one of the file\'s own fixed sentences, two of them with the paired machine\'s name, or proc-identity\'s notReadWords with «pid N» and that name; never a record\'s text'],
   'src/lib/stash-strip.js|w': ['words', 'a PURE outcome\'s sentence (handOverRefusalWords: a refusal code + an account name, a cap, a time)'],
   'src/server/browser-handback.js|verdict': ['words', 'a PURE verdict\'s spend-reason CODE (announceVerdict: which reason the ladder is asked under)'],
   'src/lib/browser-trace-view.js|st': ['browser profile', 'a Stop\'s toast words (stopToastOf, B-346d r9923): the profile label inside the words the keeper\'s reply chose'], 'src/lib/browser-trace-view.js|f': ['browser profile', 'a profile / its file'], 'src/lib/browser-trace-view.js|o': ['browser profile', 'an orphan profile dir'],

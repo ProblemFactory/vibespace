@@ -188,9 +188,10 @@ ok(verdictOf(snapChild.jsonls[0].tailIds?.includes(SID)), 'tail-id enrichment su
   process.on('exit', endBoth);
   for (const end = Date.now() + 15000; Date.now() < end && !stand.every((c) => isCliProcess(c.pid, 'claude'));) await new Promise((r) => setTimeout(r, 20));
   const starts = stand.map((c) => PI.startToken(c.pid)), lock = (c, sid, more) => write(path.join(home, '.claude', 'sessions', `${c.pid}.json`), JSON.stringify({ pid: c.pid, sessionId: sid, cwd: '/w/listed', startedAt: Date.now(), ...more }));
-  lock(stand[0], 'conv-bare', {}); lock(stand[1], 'conv-own', { procStart: starts[1].slice(1) });
+  const own = Number(starts[1].slice(1)) + 1;   // what the lock states is not what the agent would read: the card tells which of the two it carries
+  lock(stand[0], 'conv-bare', {}); lock(stand[1], 'conv-own', { procStart: String(own) });
   const cards = (await dm.discoveryClaims({ hostId: 'host-t', hostName: 'BoxT' })).sessions, of = (sid) => cards.find((s) => s.sessionId === sid) || {};
-  ok(stand.every((c, i) => /^l\d+$/.test(starts[i]) && of(['conv-bare', 'conv-own'][i]).pid === c.pid && of(['conv-bare', 'conv-own'][i]).pidStart === starts[i]), 'each finished card carries its process\'s number and start: the lock\'s own, else the one the agent read');
+  ok(/^l\d+$/.test(starts[0]) && of('conv-bare').pid === stand[0].pid && of('conv-bare').pidStart === starts[0] && of('conv-own').pid === stand[1].pid && of('conv-own').pidStart === `l${own}`, 'each finished card carries its process\'s number and start: the lock\'s own, else the one the agent read');
   ok((await dm.connect()).info.capabilities.includes('discovery-pid-start'), 'the agent says so in its hello (discovery-pid-start): a hub asks an older one for its snapshot');
   endBoth();
   for (const c of stand) if (c.exitCode === null && c.signalCode === null) await new Promise((r) => c.once('exit', r));

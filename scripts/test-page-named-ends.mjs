@@ -127,7 +127,7 @@ ok(no.code === 403 && /permission denied/.test(no.body.error) && !no.body.succes
 
 await section('§ 2 a paired machine', async () => {
 far = await door('a paired machine', { host: 'h1' });
-ok(!!far.none.body && !!far.none.body.i18n && far.none.body.i18n.params?.machine === 'far-one' && /when this process started on far-one.*The list is read again: try once more/.test(far.none.body.error), 'a paired machine: a row with no start is told what to do, with the machine\'s name', far.none);
+ok(!!far.none.body && !!far.none.body.i18n && far.none.body.i18n.params?.machine === 'far-one' && /when this process started on far-one.*The list is being read again/.test(far.none.body.error), 'a paired machine: a row with no start is told what to do, with the machine\'s name', far.none);
 });
 
 await section('§ 2 the script itself', async () => {
@@ -238,11 +238,11 @@ await section('§ 4 the lists hand the page the start', async () => {
   ok(byNew.pid === A.pid && byNew.start === A.start && byNew.asked === 'cards', '…an agent whose finished cards carry it is asked for those, once', byNew);
   // AN OLDER AGENT ON A MAC, from its list to the press: the lock states no start, and the agent says none beside it
   const macList = await listBy(hm, ['discovery-claims'], [card]), macRow = of(await hm.discoverSessions('h1'), 'conv-b');
+  const told = await press({ pid: macRow.pid || B.pid, start: macRow.pidStart || null, host: 'h1' });   // asked of that same agent, which still says none
   hm.deviceBounded = wasDevice;
-  const told = await press({ pid: macRow.pid || B.pid, start: macRow.pidStart || null, host: 'h1' });
   ok(macList.asked === 'snapshot' && macRow.pid === B.pid && macRow.pidStart === undefined, 'an older agent\'s machine whose locks state no start (a Mac): the conversation is listed, its row has none', macRow);
   ok(refused(told, 'end_no_start') && told.body.agentOld === true && /agent on far-one is too old to say when a process started/.test(told.body.error) && await lives(B), '…its Terminate is refused by name and names the door that mends it, that agent\'s update; the process lives', told);
-  const HMc = mutantCopies('page-named-ends-list', REPO).load('src/hosts.js', anchored(read('src/hosts.js'), " && caps.includes('discovery-pid-start')", '', 'any-claims'), 'any-claims').HostManager;
+  const HMc = mutantCopies('page-named-ends-list', REPO).load('src/hosts.js', anchored(read('src/hosts.js'), "caps?.includes?.('discovery-claims') && caps.includes('discovery-pid-start')", "caps?.includes?.('discovery-claims')", 'any-claims'), 'any-claims').HostManager;
   const hmc = new HMc({ dataDir: fs.mkdirSync(path.join(ROOT, 'hmc'), { recursive: true }) }); hmc._state.hosts = hm._state.hosts;
   const byAny = await listBy(hmc, ['discovery-claims'], [card]);
   ok(byAny.pid === A.pid && byAny.start === undefined && byAny.asked === 'cards', 'CONTROL (a copy that takes an older agent\'s finished cards): the row carries no start, every Terminate there would be refused ⇒ RED', byAny);

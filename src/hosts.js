@@ -1889,8 +1889,11 @@ class HostManager {
   async killRemotePid(id, pid, { start, by = 'system:hosts' } = {}) {
     const h = this.get(id);
     const machine = h.name || h.id;
-    let asked; try { asked = PE.askedEnd(pid, start, { machine, agentOld: this._startUntold(id, pid) }); }
-    catch (e) { if (e.code === 'end_no_start' && !e.agentOld) this.invalidateDiscovery(id); throw e; }   // an old row (主开发 r16325): the list is read again, as its sentence says
+    let asked; try { asked = PE.askedEnd(pid, start, { machine }); }
+    catch (e) {   // a row with no start (主开发 r16325): that machine's agent is too old to say one, or the row is old: its list is read again
+      if (e.code === 'end_no_start') { if (await this._startUntold(id, pid)) throw PE.endRefusal('end_no_start', { pid, machine, agentOld: true }); this.invalidateDiscovery(id); }
+      throw e;
+    }
     const { pid: p, start: at } = asked;
     const cmd = killPidShell(p, at);
     let out = '';
@@ -1918,11 +1921,15 @@ class HostManager {
     return { success: true, gone: word === 'VS_GONE' };
   }
   /** B-55ac: does this process's row carry no start BECAUSE that machine's agent is too old to say one? Only the list THIS run of the hub
-   *  read answers it (a row of the list kept on disk may be an earlier release's: false, it is read again). */
-  _startUntold(id, pid) {
+   *  read answers it (a row of the list kept on disk may be an earlier release's: false, it is read again). And the agent is asked NOW: it
+   *  may have been updated since that list, as this very refusal says to do; then the row is old too. */
+  async _startUntold(id, pid, ms = 6000) {
     const read = this._discoveryCache.get(id);
-    return !!(read && read.agentOld && (read.sessions || []).some((s) => s && Number(s.pid) === Number(pid) && !s.pidStart));
-  }
+    if (!(read && read.agentOld && (read.sessions || []).some((s) => s && Number(s.pid) === Number(pid) && !s.pidStart))) return false;
+    // one bound over the WHOLE question: while an update is being put on that machine its agent's connection answers when it is done, in minutes
+    const asked = (async () => (await (await this.deviceBounded(id, ms)).connect?.())?.info?.capabilities)();
+    const caps = await Promise.race([asked, new Promise((done) => setTimeout(done, ms).unref())]).catch(() => null);   // it cannot be asked now: as the list was read
+    return !(Array.isArray(caps) && caps.includes('discovery-pid-start')); }
 
   /** CAN THIS MACHINE BE REACHED — asked at most once a minute (lane hub-dies-dead-ssh-host). The host rung's FIRST
    *  question for a paired ssh machine (dirComplete / dirSlice / its recent folders / its home), so a machine that

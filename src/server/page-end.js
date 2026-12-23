@@ -44,7 +44,7 @@ const SENT_WORDS = Object.freeze({
 /** …and a row of a PAIRED MACHINE that carries no start (主开发 r16325). It is an old row (a list an earlier VibeSpace kept on disk, drawn
  *  until the machine is read again), or the machine's agent is too old to say one: then its update is the one door that mends it, and
  *  the page draws that door beside the words (`agentOld`). Neither sends the person to the other computer at the first press. */
-const FAR_ROW_OLD = i18nKey('Nothing was ended: the list did not say yet when this process started on {machine}, so it cannot be told from another program that has its number now. The list is read again: try once more. If this comes back, end it on that machine.');
+const FAR_ROW_OLD = i18nKey('Nothing was ended: the list did not say yet when this process started on {machine}, so it cannot be told from another program that has its number now. The list is being read again, which can take a minute: try again then. If this still comes back, end it on that machine.');
 const FAR_AGENT_OLD = i18nKey('Nothing was ended: the VibeSpace agent on {machine} is too old to say when a process started. Update the agent, then try again.');
 /** WHO MAY PRESS (主开发 r16058): a route that ends or signals a process of a machine answers a person's press on a page of this hub
  *  alone, by the hub's one verdict of a person (src/routes/vault.js personVerdict, as the vault's doors ask it). A conversation's, a
@@ -83,12 +83,12 @@ const endRefusalBody = (err) => (err && Object.hasOwn(WORDS, String(err.code)) ?
  *  scripts, Terminate's (src/hosts.js killRemotePid) and the process table's (src/server/sysinfo-wiring.js) — 主开发 r16314 / r16325. */
 const farWord = (out, may) => String(out || '').split('\n').map((l) => l.trim()).filter((l) => may.includes(l)).pop() || null;
 
-function askedEnd(pid, start, { machine = null, sent = false, agentOld = false } = {}) {
+function askedEnd(pid, start, { machine = null, sent = false } = {}) {
   const n = Number(pid);
   if (!Number.isInteger(n) || n <= 1) throw Object.assign(new Error('bad pid'), { status: 400 });
   if (start === undefined) throw endRefusal('end_page_old', { sent });
   const token = PI.shownStart(start);
-  if (!token) throw endRefusal('end_no_start', { pid: n, machine, sent, agentOld });
+  if (!token) throw endRefusal('end_no_start', { pid: n, machine, sent });
   return { pid: n, start: token };
 }
 

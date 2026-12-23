@@ -130,7 +130,7 @@ await section('§ 1 this machine', async () => {
 await section('§ 2 a paired machine', async () => {
   agent = async () => ({ procs: [], total: 0, sampled: false });
   far = await door('a paired machine', 'far');
-  ok(/when this process started on far-one.*The list is read again: try once more/.test(String(far.said[0][2].threw)) && far.said[0][2].i18n.params?.machine === 'far-one', 'a paired machine: a row with no start is told what to do, with the machine\'s name', far.said[0][2]);
+  ok(/when this process started on far-one.*The list is being read again/.test(String(far.said[0][2].threw)) && far.said[0][2].i18n.params?.machine === 'far-one', 'a paired machine: a row with no start is told what to do, with the machine\'s name', far.said[0][2]);
   agent = null;   // the same machine with no agent: its script goes over ssh
   const A = await stand('over ssh: A'), B = await stand('over ssh: B');
   sent.length = 0;
