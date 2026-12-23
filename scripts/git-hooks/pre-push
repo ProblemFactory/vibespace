@@ -437,7 +437,7 @@ if [ "$skip_fast" = "0" ]; then
   # stop's words, never a red about the tree. A red is 1.
   fast_not_green() {
     case "$1" in
-      4|129|130|143) echo "[ci] NO VERDICT — the fast tier was stopped from outside; push blocked, push again" >&2 ;;
+      4|129|130|143) echo "[ci] NO VERDICT — the fast tier, or a suite of it, was stopped from outside; push blocked, push again" >&2 ;;
       *) echo "[ci] GATE RED — push blocked" >&2 ;;
     esac
   }

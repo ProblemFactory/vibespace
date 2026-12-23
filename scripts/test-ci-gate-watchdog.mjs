@@ -213,7 +213,7 @@ c.on('close', (code) => { console.log('its child left with ' + code); process.ex
   const noParent = plant('no-parent', `require(${J(M.write('scripts/suite-stop.cjs', anchored(STOPSRC, 'if (!m || Number(m[2]) !== process.ppid) return false;', 'if (!m) return false;', 'whose child it is, unasked'), 'no-parent'))}).arm();\n`, '.cjs');
   // two copies of the runner: one takes the line whoever's word it carries, and calls its own stop an outside one; one reads a stop by the death alone and keeps no list of its own (the runner before)
   const anyWord = await import(pathToFileURL(M.write('scripts/ci.mjs', anchored(anchored(CISRC, '.includes(`${SUITE_STOP_MARK} ${word} ${sig}`)', '.some((l) => l.startsWith(SUITE_STOP_MARK) && l.endsWith(sig))', 'any word'), "(child.killed ? 'STOPPED BY THIS RUNNER — no verdict' : 'STOPPED FROM OUTSIDE — no verdict')", "'STOPPED FROM OUTSIDE — no verdict'", 'whose stop, unasked'), 'any-word', { esm: true })).href);
-  const before = await import(pathToFileURL(M.write('scripts/ci.mjs', anchored(anchored(CISRC, ', stopped = stoppedFromOutside(r);', ', stopped = killedFromOutside(r);', 'by the death alone'), '      if (r.killedFromOutside) { stopped.push(s.name);', '      if (false) { stopped.push(s.name);', 'no list of its own'), 'before', { esm: true })).href);
+  const before = await import(pathToFileURL(M.write('scripts/ci.mjs', anchored(anchored(CISRC, ', stopped = stoppedFromOutside(r);', ', stopped = killedFromOutside(r);', 'by the death alone'), '      if (r.killedFromOutside) { const w = stoppedName(s.name, r);', '      if (false) { const w = stoppedName(s.name, r);', 'no list of its own'), 'before', { esm: true })).href);
   // …and a copy of the module that never forgets the signal: a red a turn after it would be told as a stop
   const noForget = plant('no-forget', `require(${J(M.write('scripts/suite-stop.cjs', anchored(STOPSRC, 'try { return Reflect.apply(base, this, [name, ...args]); } finally { by = \'\'; }', 'return Reflect.apply(base, this, [name, ...args]);', 'the signal never forgotten'), 'no-forget'))}).arm();\n`, '.cjs');
   const later = plant('later', `process.on('SIGTERM', () => setTimeout(() => process.exit(1), 20));\n` + HOLD);
@@ -240,6 +240,7 @@ c.on('close', (code) => { console.log('its child left with ' + code); process.ex
   plant('test-st-armed', `process.on('SIGTERM', () => { console.log('  ends its hub'); process.exit(1); });\n` + SENT + HOLD);
   plant('test-st-zero', `process.on('SIGTERM', () => process.exit(0));\n` + SENT + HOLD);
   plant('test-st-bare', SENT + HOLD);
+  plant('test-st-said-red', `process.on('SIGTERM', () => process.exit(1));\nconsole.log('  ✗ planted: one');\nconsole.log('  ✗ planted: two');\n` + SENT + HOLD);
   // it took the signal as a scene of its own, went on, and is red by itself a turn later
   plant('test-st-late-red', `process.on('SIGTERM', () => setTimeout(() => { console.log('  ✗ planted: a red after the signal'); console.log('1 FAILED (0 passed)'); process.exit(1); }, 20));\n` + SENT + HOLD);
   plant('test-st-before', `process.on('SIGTERM', () => process.exit(1));\n` + SENT + HOLD);
@@ -253,7 +254,7 @@ c.on('close', (code) => { console.log('its child left with ' + code); process.ex
   };
   // the budget's end must find the suite UP (its listener said the line): a start slower than the first budget gets a larger one
   const byBudget = async () => { for (const budgetMs of [1200, 6000, 24000]) { const r = await run(CI, 'test-st-budget', { lane: 6, budgetMs }); if (r.full.includes(`${STOP.MARK} SIGTERM`) || budgetMs === 24000) return r; } return null; };
-  const [ar, ze, ba, la, old, bud, our, ourToo] = await Promise.all([run(CI, 'test-st-armed'), run(CI, 'test-st-zero', { lane: 2 }), run(CI, 'test-st-bare', { lane: 3 }), run(CI, 'test-st-late-red', { lane: 4 }), run(before, 'test-st-before', { lane: 5 }), byBudget(), run(CI, 'test-st-ours', { lane: 7, ours: true }), run(anyWord, 'test-st-ours-too', { lane: 8, ours: true })]);
+  const [ar, ze, ba, la, old, bud, our, ourToo, sr] = await Promise.all([run(CI, 'test-st-armed'), run(CI, 'test-st-zero', { lane: 2 }), run(CI, 'test-st-bare', { lane: 3 }), run(CI, 'test-st-late-red', { lane: 4 }), run(before, 'test-st-before', { lane: 5 }), byBudget(), run(CI, 'test-st-ours', { lane: 7, ours: true }), run(anyWord, 'test-st-ours-too', { lane: 8, ours: true }), run(CI, 'test-st-said-red', { lane: 9 })]);
   const head = (r) => String(r.lines[0]).trim().split('\n')[0];
   ok(!ar.ok && ar.killedFromOutside === true && /^⊘ test-st-armed STOPPED FROM OUTSIDE — no verdict \(\d+ms, SIGTERM\)/.test(head(ar)) && ar.exit.status === 1 && !/[0-9a-f]{24}/.test(ar.full) && ar.full.includes(`${STOP.MARK} SIGTERM`),
     `a suite that armed a listener and left with 1 is STOPPED, its kept output holds the line without the word: ${head(ar)}`);
@@ -276,9 +277,12 @@ c.on('close', (code) => { console.log('its child left with ' + code); process.ex
       refusal: (s) => (rows[s.name].length > 1 ? '' : 'one try each here'), run: async (s) => { const k = tries.get(s.name) || 0; tries.set(s.name, k + 1); return rows[s.name][k]; } });
     return { ...res, said, ledgerLines: fs.existsSync(ledger) ? fs.readFileSync(ledger, 'utf-8').trim().split('\n').length : 0, logs: fs.readdirSync(path.join(root, `fail-${tag}`)).sort() };
   };
-  const T = await tier(CI, { 'test-st-armed': [ar], 'test-st-bare': [ba], 'test-st-late-red': [la], 'test-st-again': [la, ar], 'test-st-green': [green] }, 'now'), T0 = await tier(before, { 'test-st-before': [old], 'test-st-bare': [ba], 'test-st-green': [green] }, 'before');
-  ok(T.stopped.join() === 'test-st-armed,test-st-bare' && T.reds.join() === 'test-st-late-red,test-st-again' && T.timings.map((x) => x.name).join() === 'test-st-green' && T.logs.includes('5709ed01.test-st-armed.1.log'),
+  const T = await tier(CI, { 'test-st-armed': [ar], 'test-st-bare': [ba], 'test-st-said-red': [sr], 'test-st-late-red': [la], 'test-st-again': [la, ar], 'test-st-green': [green] }, 'now'), T0 = await tier(before, { 'test-st-before': [old], 'test-st-bare': [ba], 'test-st-green': [green] }, 'before');
+  const SR = 'test-st-said-red (2 red lines before the stop)';
+  ok(T.stopped.join() === `test-st-armed,test-st-bare,${SR}` && T.reds.join() === 'test-st-late-red,test-st-again' && T.timings.map((x) => x.name).join() === 'test-st-green' && T.logs.includes('5709ed01.test-st-armed.1.log'),
     `the fast tier: the stopped suites stand on a list of their own, their output kept, and the tier goes on to the real red (stopped: ${T.stopped.join(', ')} · red: ${T.reds.join(', ')})`);
+  ok(T.said.some((l) => l === `  · ${SR} was stopped from outside — no verdict, and not retried`) && T.said.some((l) => l === '  · test-st-armed was stopped from outside — no verdict: no red of the suite, and not retried'),
+    'r16497 (a): a suite that had said red legs and was then stopped is named with their count, and «no red of the suite» stands only beside one that had said none');
   ok(T.ledgerLines === 0 && T.said.some((l) => /test-st-again: red on its first try; its retry was stopped from outside — red by its first/.test(l)), 'a retry stopped from outside: the row is red by its first try, and the rerun ledger holds no «red again»');
   ok(T0.stopped.length === 0 && T0.reds.join() === 'test-st-before,test-st-bare', `RED COPY (the runner before): both stops are among the reds (${T0.reds.join(', ')})`);
   const close = (o) => CI.fastClosing({ ran: 3, hangDir: '/x', env: { GITHUB_ACTIONS: 'true' }, ...o }), textOf = (r) => r.out.map(([, l]) => l).join('\n');
@@ -286,6 +290,9 @@ c.on('close', (code) => { console.log('its child left with ' + code); process.ex
   ok(cs.code === 4 && cb.code === 1 && cg.code === null && !/RED/.test(textOf(cs)) && /FAST TIER ABORTED — NO VERDICT: 2 of its suites were stopped from outside \(test-a, test-b\)/.test(textOf(cs)) && textOf(cs).includes('::error title=fast stopped::2 stopped, no verdict: test-a, test-b')
     && /✗ test-r — release gate is RED/.test(textOf(cb)) && /STOPPED FROM OUTSIDE, no verdict: test-a/.test(textOf(cb)) && !/✗[^\n]*test-a/.test(textOf(cb)),
     'the closing: a stop alone is exit 4 with no word of a red; beside a red it is exit 1, each on its own line; none ⇒ no code');
+  const csr = textOf(close({ reds: [], stopped: ['test-a', SR] }));
+  ok(/no verdict: test-a, test-st-said-red \(2 red lines before the stop\) — /.test(csr) && !/no red of the suite/.test(csr) && csr.includes(`::error title=fast stopped::2 stopped, no verdict: test-a, ${SR}`) && /no red of the suite, no green/.test(textOf(cs)),
+    '…and in the closing and the hosted job\'s line: the count stands there, and never the words «no red of the suite» beside it (they stand where none had said one)');
   ok(co.code === 4 && /\nTHE NAMED FAST SET ABORTED \(not the fast tier\) — NO VERDICT: 1 of its suites was stopped from outside \(test-a\)[^\n]* — a gap/.test(textOf(co)) && !/FAST TIER ABORTED/.test(textOf(co)), '…a named set\'s stop is said of the named set, with an isolated run\'s gap');
   for (const x of copiesCensus(M.files, M.dir, REPO, { minCopies: 3, label: '§13 ' })) ok(x.pass, x.pass ? x.name : `${x.name} — ${x.detail}`);
 }

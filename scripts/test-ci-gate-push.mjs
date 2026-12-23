@@ -108,7 +108,7 @@ console.log('\n§4 the pre-push hook, end to end');
   fs.writeFileSync(path.join(repo, 'FAST_RED'), 'stopped\n');
   const rStop = runHook(A);
   try { fs.unlinkSync(path.join(repo, 'FAST_RED')); } catch { }
-  ok(rStop.status === 1 && /NO VERDICT — the fast tier was stopped from outside; push blocked/.test(rStop.out) && !/GATE RED/.test(rStop.out) && !rStop.calls.some((c) => c.mode === 'heavy-launch'),
+  ok(rStop.status === 1 && /NO VERDICT — the fast tier, or a suite of it, was stopped from outside; push blocked/.test(rStop.out) && !/GATE RED/.test(rStop.out) && !rStop.calls.some((c) => c.mode === 'heavy-launch'),
     'r16435: a fast tier that ended 4 (a suite stopped from outside) BLOCKS the push and never calls it a red about the tree', { status: rStop.status });
   const fnText = (/\n {2}fast_not_green\(\) \{\n[\s\S]*?\n {2}\}\n/.exec(hookSrc) || [''])[0];
   const told = spawnSync('bash', ['-c', `${fnText}\nfor c in 4 129 130 143 1 2 3; do printf '%s ' "$c" >&2; fast_not_green "$c"; done`], { encoding: 'utf-8', env: GIT_ENV });

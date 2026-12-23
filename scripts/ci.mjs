@@ -2725,6 +2725,11 @@ export const stopSaidOf = (stderr, word) => (word && OUTSIDE_SIGNALS.find((sig) 
  *  the line — any other signal — is a fact about the code under test, as above). */
 export const stoppedFromOutside = (r) => killedFromOutside(r) || !!(r && OUTSIDE_SIGNALS.includes(r.said) && Number.isInteger(r.status) && r.status !== 0 && !(r.error && r.error.code === 'ETIMEDOUT'));
 
+/** A stopped suite's name in a closing (r16497 (a)): with the count of the ✗ lines it had said before the stop, the name alone when it had said none.
+ *  It has no verdict either way; «no red of the suite» is said beside a name alone, never beside its red lines. */
+export const stoppedName = (name, r) => { const n = (String((r && r.full) || '').match(/^[ \t]*✗ /gm) || []).length; return n ? `${name} (${n} red line${n > 1 ? 's' : ''} before the stop)` : name; };
+const saidRed = (names) => names.some((x) => / red lines? before the stop\)$/.test(x));
+
 // A SUITE THE GATED COMMIT DOES NOT CONTAIN IS AN ABSENCE, NOT A RED (round
 // 6). Both tiers take the suite TABLE from the ci.mjs that is RUNNING and the
 // suite SOURCES from the commit being gated, and those are two different
@@ -3744,6 +3749,9 @@ export const FIRST_TRY_TITLE = 'ci-first-try-red';
 const ghEscOf = (t) => String(t).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');   // a workflow command's message (GitHub's rule)
 export const firstTryAnnotation = (job, flaky) => { const xs = [...new Set((flaky || []).filter(Boolean))]; return xs.length ? `::warning title=${FIRST_TRY_TITLE}::${ghEscOf(`${job} (${xs.length}): ${xs.join(', ')}`)}` : `::notice title=${FIRST_TRY_TITLE}::${job} (0):`; };
 export const heavyRedAnnotation = (job, failed) => (failed && failed.length ? `::error title=${job}::${ghEscOf(`${failed.length} red: ${failed.join(', ')}`)}` : '');
+/** r16497 (d): an aborted shard's suites that ended RED by themselves and got no second try — a title of their own: FIRST_TRY_TITLE means red, then green at its retry. */
+export const UNTRIED_TITLE = 'ci-red-not-tried-again';
+export const untriedAnnotation = (job, names) => (names && names.length ? `::warning title=${UNTRIED_TITLE}::${ghEscOf(`${job} (${names.length}): ${names.join(', ')}`)}` : '');
 /** r16435: the suites of a hosted job that a stop ended (from outside, or this runner's own as its run was stopped) — on the run page beside its reds, never among them; stoppedInNotes reads it back. */
 export const stoppedAnnotation = (job, names) => (names && names.length ? `::error title=${job} stopped::${ghEscOf(`${names.length} stopped, no verdict: ${names.join(', ')}`)}` : '');
 /** PURE: a job's annotations → { placed: [{ name, n }] } | { err } — at most ONE note of THIS job (its part's name first); none = none placed,
@@ -3810,7 +3818,7 @@ export function fastClosing({ only = null, reds, stopped = [], flaky = [], skipp
   // a workflow command's message escapes %, CR and LF (GitHub's rule); suite names hold none, the escape keeps it so
   const ghEsc = (t) => String(t).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
   if (reds.length && env && env.GITHUB_ACTIONS) out.push(['log', `::error title=fast${part ? ` ${part.i}/${part.n}` : ''}::${ghEsc(`${reds.length} red: ${reds.join(', ')}`)}`]);
-  if (stopped.length) out.push(['err', `\n[ci] STOPPED FROM OUTSIDE, no verdict: ${stopped.join(', ')} — a signal this runner did not send ended ${stopped.length > 1 ? 'them' : 'it'}; no red of the suite, no green (the whole output: ${hangDir})`]);
+  if (stopped.length) out.push(['err', `\n[ci] STOPPED FROM OUTSIDE, no verdict: ${stopped.join(', ')} — a signal this runner did not send ended ${stopped.length > 1 ? 'them' : 'it'}; ${saidRed(stopped) ? 'the red lines said before it stand in the output, judged by nobody' : 'no red of the suite'}, no green (the whole output: ${hangDir})`]);
   if (stopped.length && env && env.GITHUB_ACTIONS) out.push(['log', stoppedAnnotation(`fast${part ? ` ${part.i}/${part.n}` : ''}`, stopped)]);
   if (reds.length && only) { out.push(['err', fastOnlyRed(reds, skippedLegs, gap)]); return { out, code: 1 }; }   // U1a: the named set's red is of its own kind
   if (reds.length) { out.push(['err', `\n✗ ${reds.join(', ')}${gap ? ` — apart from these reds, ${gap}` : ''} — release gate is RED, do not push${skipCount(skippedLegs)}${placedCount(skippedLegs)}\n`]); return { out, code: 1 }; }   // gap: an isolated run's rows not run (fastGapWords) // (B-4829: the verdict line carries the skip count)
@@ -6723,7 +6731,7 @@ export function redsInNotes(notes, jobName) {
   if (!Array.isArray(notes)) return { err: 'its annotations are not a list' };
   const base = jobBaseOf(jobName);
   const mine = notes.filter((x) => x && x.annotation_level === 'failure' && x.title === base && /^\d+ red: /.test(String(x.message || '').trim()));
-  if (!mine.length) return { err: 'red with no line of the gate naming its reds (a build or install red, a cancel, a job cut before its closing)' };
+  if (!mine.length) return { none: true, err: 'red with no line of the gate naming its reds (a build or install red, a cancel, a job cut before its closing)' };
   if (mine.length > 1) return { err: `${mine.length} red lines of the gate` };
   const m = /^(\d+) red: (.+)$/.exec(String(mine[0].message).trim()), names = m ? namesOfList(m[2]) : [];
   if (!m || names.length !== Number(m[1])) return { err: 'an unreadable red line of the gate' };
@@ -6737,20 +6745,30 @@ export function outOfTimeInNotes(notes, jobName) {
   const mine = notes.filter((x) => x && x.annotation_level === 'failure' && x.title === 'ci-heavy-out-of-time' && String(x.message || '').trim().startsWith(`${base} `));
   return mine.length ? String(mine[0].message).trim().slice(base.length + 1) : null;
 }
+/** The names of ONE line that counts them: none ⇒ null; two lines, or a count that is not its names ⇒ { err } — never a guess. */
+const countedIn = (mine, re, what) => {
+  if (!mine.length) return null;
+  const m = mine.length === 1 ? re.exec(String(mine[0].message || '').trim()) : null, names = m ? namesOfList(m[2]) : [];
+  return m && names.length === Number(m[1]) ? { names } : { err: mine.length > 1 ? `${mine.length} ${what}s of the gate` : `an unreadable ${what} of the gate` };
+};
 /** PURE (r16435): a job's annotations → { names } | { err } | null — the suites its gate says a stop ended (stoppedAnnotation's one line);
  *  null when it says none. They have NO verdict: neither red nor green of that job. */
 export function stoppedInNotes(notes, jobName) {
   if (!Array.isArray(notes)) return null;
   const mine = notes.filter((x) => x && x.annotation_level === 'failure' && x.title === `${jobBaseOf(jobName)} stopped`);
-  if (!mine.length) return null;
-  const m = mine.length === 1 ? /^(\d+) stopped, no verdict: (.+)$/.exec(String(mine[0].message || '').trim()) : null, names = m ? namesOfList(m[2]) : [];
-  return m && names.length === Number(m[1]) ? { names } : { err: mine.length > 1 ? `${mine.length} «stopped» lines of the gate` : 'an unreadable «stopped» line of the gate' };
+  return countedIn(mine, /^(\d+) stopped, no verdict: (.+)$/, '«stopped» line');
+}
+/** PURE (r16497 (d)): …and the suites it says were red on a first try and not tried again (untriedAnnotation's one line, its job's name first). */
+export function untriedInNotes(notes, jobName) {
+  if (!Array.isArray(notes)) return null;
+  const base = `${jobBaseOf(jobName)} (`;
+  return countedIn(notes.filter((x) => x && x.title === UNTRIED_TITLE && String(x.message || '').trim().startsWith(base)), /^\S+(?: \d+\/\d+)? \((\d+)\): (.+)$/, `«${UNTRIED_TITLE}» line`);
 }
 /** A job that runs suites (the fast parts, the heavy shards, each node major) — the jobs that say their ledger. */
 export const SUITE_JOB_RE = /^fast(?: \d+\/\d+)?(?: node \d+)?$|^heavy \d+\/\d+(?: node \d+)?$/;
 const RED_CONCLUSIONS = new Set(['failure', 'cancelled', 'timed_out', 'startup_failure', 'action_required']);
 /** THE RUN's READING → { ok, runId, attempt, sha, jobs: [{ name, conclusion, red, skipped, suite, attempt, reds, firstTry, placed, notRead,
- *  stopped, earlier: [{ attempt, conclusion, reds, firstTry, placed, stopped, notRead }] }] } | { ok: false, why }. `reds` / `firstTry` are null where the
+ *  stopped, untried, earlier: [{ attempt, conclusion, reds, firstTry, placed, stopped, untried, notRead }] }] } | { ok: false, why }. `reds` / `firstTry` are null where the
  *  job's words could not be read (`notRead` says why); `earlier` are the job's RED runs at attempts before the one it ran at. gh only. */
 export function hostedReading({ runId, repoRoot = repo, ghJson = ghApiJson } = {}) {
   const no = (why) => ({ ok: false, why });
@@ -6793,8 +6811,13 @@ export function hostedReading({ runId, repoRoot = repo, ghJson = ghApiJson } = {
     row.outOfTime = outOfTimeInNotes(notes, row.name);   // the shard law's deadline: what this job read, and what it did not
     const st = stoppedInNotes(notes, row.name);   // r16435: the suites a stop ended — no verdict of theirs in this run of the job
     if (st && st.err) row.notRead.push(st.err); else row.stopped = st ? st.names : [];
+    const ut = untriedInNotes(notes, row.name);   // r16497 (d)
+    if (ut && ut.err) row.notRead.push(ut.err); else row.untried = ut ? ut.names : [];
     if (!row.red) row.reds = [];
-    else { const rd = redsInNotes(notes, row.name); if (rd.err && !row.outOfTime && !(row.stopped || []).length) row.notRead.push(rd.err); else row.reds = rd.err ? [] : rd.names; }   // OUT OF TIME, or a stop, with no named red: read, its reds none
+    else {   // OUT OF TIME, or a stop, with NO LINE of reds: read, its reds none — any other fault of that line (two of them, a count not its names) is NOT READ beside a stop too (r16497 (b))
+      const rd = redsInNotes(notes, row.name), told = row.outOfTime || (row.stopped || []).length || (row.untried || []).length;
+      if (rd.err && !(rd.none && told)) row.notRead.push(rd.err); else row.reds = rd.err ? [] : rd.names;
+    }
     const pl = placedInNotes(notes, row.name);
     if (!pl.err) row.placed = pl.placed;
     row.machine = machineInNotes(notes);   // r13138: the browser and the runner image it named (its own two notices)
@@ -6861,9 +6884,12 @@ export function hostedReadingSaid(rd) {
   if (placed.size) lines.push(`[ci]   passed with placed lines (${placed.size}): ${list(placed)}`);
   const outOfTime = ran.filter((x) => x.outOfTime);   // the shard law's deadline: suites with NO READING — the run's reading is not whole
   if (outOfTime.length) lines.push(`[ci]   OUT OF TIME (${outOfTime.length}): ${outOfTime.map((x) => `${x.name} — ${x.outOfTime}`).join(' · ')}`);
-  const stoppedAt = new Map();   // r16435: a suite that a stop ended has no verdict of that job run — said by name, and a job whose LAST run holds one is not wholly read
-  for (const x of ran) { for (const n of x.stopped || []) add(stoppedAt, n, x.name); for (const e of x.earlier || []) for (const n of e.stopped || []) add(stoppedAt, n, `${x.name} at attempt ${e.attempt}`); }
-  if (stoppedAt.size) lines.push(`[ci]   STOPPED, no verdict (${stoppedAt.size}): ${list(stoppedAt)}`);
+  // r16435: a suite that a stop ended has no verdict of that job run, and one red on a first try got no second (r16497 (d)) — each said by name; a job whose LAST run holds one is not wholly read
+  for (const [field, words] of [['stopped', 'STOPPED, no verdict'], ['untried', 'red on a first try, not tried again']]) {
+    const m = new Map();
+    for (const x of ran) { for (const n of x[field] || []) add(m, n, x.name); for (const e of x.earlier || []) for (const n of e[field] || []) add(m, n, `${x.name} at attempt ${e.attempt}`); }
+    if (m.size) lines.push(`[ci]   ${words} (${m.size}): ${list(m)}`);
+  }
   if (notRead.length) lines.push(`[ci]   NOT READ (${notRead.length}): ${notRead.join(' · ')}`);
   const rerun = ran.filter((x) => x.earlier && x.earlier.length);
   if (rerun.length) lines.push(`[ci]   re-run after a red attempt (${rerun.length}): ${rerun.map((x) => `${x.name} (${x.earlier.map((e) => `attempt ${e.attempt}: ${e.conclusion}`).join(', ')})`).join(', ')} — their red runs' words are read above`);
@@ -6878,7 +6904,7 @@ export function hostedReadingSaid(rd) {
     for (const e of x.earlier || []) if (e.machine) add(machines, keyOf(e.machine), `${x.name} at attempt ${e.attempt}`);
   }
   if (machines.size) lines.push(`[ci]   the browser · the runner image, by each suite job's own notices (${machines.size}): ${list(machines)}`);
-  return { lines, code: notRead.length || outOfTime.length || ran.some((x) => (x.stopped || []).length) ? 3 : 0 };
+  return { lines, code: notRead.length || outOfTime.length || ran.some((x) => (x.stopped || []).length || (x.untried || []).length) ? 3 : 0 };
 }
 
 // Keep the last N results (with their logs). A red older than that stops
@@ -7241,7 +7267,7 @@ export async function runFastLanes(plan, { placed = null, lanes = 1, keepGoing =
       if (r.absent) { absent.push(s.name); continue; }
       if (r.ok) { timings.push({ name: s.name, ms: r.ms, lane: String(lane) }); noteSkips(s, r, 1); continue; }
       if (failDir) writeFailLog(failDir, sha, s, r, 1); // its whole output — ci.yml's fast job uploads it (test-ci-gate §2i)
-      if (r.killedFromOutside) { stopped.push(s.name); log(`  · ${s.name} was stopped from outside — no verdict: no red of the suite, and not retried`); continue; }   // r16435
+      if (r.killedFromOutside) { const w = stoppedName(s.name, r); stopped.push(w); log(`  · ${w} was stopped from outside — no verdict${w === s.name ? ': no red of the suite' : ''}, and not retried`); continue; }   // r16435
       const pl = placed ? placed(s, r) : null;   // U2: EVERY ✗ line placed, the run its own counted red (L1–L3) — PLACED by name, NOT retried; asked on the FIRST try only
       if (pl) {
         for (const l of placedSaid(s.name, pl)) log(l);
@@ -7750,7 +7776,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
           // supersession kills instead of queueing (round 2 ①a). Retry-once
           // exists for a flaky FIXTURE (another checkout squatting :3987), and
           // its answer here is discarded anyway: this run writes no verdict.
-          if (abandoned()) (r.killedFromOutside ? stoppedHere : untried).push(s.name);   // r16435: the lane breaks right below — its name is kept
+          if (abandoned()) { if (r.killedFromOutside) stoppedHere.push(stoppedName(s.name, r)); else untried.push(s.name); }   // r16435: the lane breaks right below — its name is kept
           abandonedWhy = abandoned();
           if (abandonedWhy) { console.log(`\n[ci:heavy] stopping: ${abandonedWhy}`); break; }
           // RETRY ONCE. This tier's verdict BLOCKS the next push, and many of
@@ -7851,7 +7877,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
       { const a = placedAnnotation(shard ? `heavy ${shard.i}/${shard.n}` : 'heavy', placedLegs, { always: placedTable.entries.length > 0 }); if (a && process.env.GITHUB_ACTIONS) console.log(a); }   // U2 L4: the hosted job says its placed lines
       if (process.env.GITHUB_ACTIONS && build.ok) { const job = shard ? `heavy ${shard.i}/${shard.n}` : 'heavy'; console.log(firstTryAnnotation(job, flaky)); const e = heavyRedAnnotation(job, failed); if (e) console.log(e); }   // r5670 (2): the shard's first-try reds (its FLAKY list, «(0):» too) and its reds, from its own ledger — a BUILD red says neither: no suite ran, the reading says NOT READ
     } else if ((stoppedHere.length || failed.length || untried.length) && process.env.GITHUB_ACTIONS) {   // r16435: an aborted shard says what it had found, and what the stop ended
-      for (const a of [firstTryAnnotation(jobName, [...flaky, ...untried]), heavyRedAnnotation(jobName, failed), stoppedAnnotation(jobName, stoppedHere)]) if (a) console.log(a);
+      for (const a of [firstTryAnnotation(jobName, flaky), heavyRedAnnotation(jobName, failed), untriedAnnotation(jobName, untried), stoppedAnnotation(jobName, stoppedHere)]) if (a) console.log(a);
     }
     for (const tm of dlTimers) clearTimeout(tm);
     if (outOfTime.at) { const read = new Set([...timings.map((x) => x.name), ...outOfTime.stopped, ...absent]); outOfTime.notReached = heavy.map((x) => x.name).filter((x) => !read.has(x)); }   // every suite with no reading and not stopped
