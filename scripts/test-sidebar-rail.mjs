@@ -225,9 +225,13 @@ try {
   // filter matches the FULL cmd (the title attr), not the displayed basename —
   // `sh -c "node …"` rows legitimately show 'sh' while matching 'node'
   check('search filters the table', verdictOf(await evalJs(`(() => { const rows = [...document.querySelectorAll('.rail-panel-system .prc-row')]; return rows.length > 0 && rows.every((r) => (r.querySelector('.prc-name')?.title || '').toLowerCase().includes('node')); })()`)));
-  await evalJs(`document.querySelector('.rail-panel-system .prc-row')?.click()`);
-  await sleep(200);
-  check('row expands to detail with kill actions', verdictOf(await evalJs(`!!document.querySelector('.rail-panel-system .prc-detail .prc-act[data-sig="TERM"]') || !!document.querySelector('.rail-panel-system .prc-detail .empty-hint')`)));
+  // a row with no chip: the hub's own row carries «server» and a sentence in the buttons' place, and so does a row whose start is not known (B-55ac)
+  const TERM_BTN = `!!document.querySelector('.rail-panel-system .prc-detail .prc-act[data-sig="TERM"]')`;
+  for (let i = 0; i < 80 && !(await evalJs(TERM_BTN)); i++) {
+    await evalJs(`(() => { if (!document.querySelector('.rail-panel-system .prc-detail')) [...document.querySelectorAll('.rail-panel-system .prc-row')].find((r) => !r.querySelector('.prc-chip'))?.click(); })()`);
+    await sleep(250);
+  }
+  check('row expands to detail with kill actions', verdictOf(await evalJs(TERM_BTN)));
   await evalJs(`(() => { const s = document.querySelector('.rail-panel-system .prc-search'); s.value = ''; s.dispatchEvent(new Event('input')); })()`);
   await sleep(300);
 

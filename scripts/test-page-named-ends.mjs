@@ -171,7 +171,7 @@ await section('§ 3 an orphaned listener', async () => {
   ok(await ended(A) && right.ok === true && right.gone === false && !over(B) && lines.some((l) => l.includes(`pid ${A.pid}`)), 'the right pair ends A, and A alone, and the journal names it', { right, lines });
   const again = kill(A.pid, A.start);
   ok(again.ok === true && again.gone === true, 'pressed again: it had already ended, said as that', again);
-  const route = read('server.js');
+  const route = read('src/server/page-end.js');   // orphanRoute, which server.js mounts (scripts/test-process-table-pins.mjs drives it)
   ok(route.includes('res.json(portForwards.killOrphan(b.pid, b.start));') && !/killOrphan\([^)]*\bpid\)/.test(route), 'the route hands the number and the start');
 });
 

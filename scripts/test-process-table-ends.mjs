@@ -10,9 +10,9 @@
 //   § 3  that script itself every shell here, a machine with no process folder, one where nothing can be read
 //   § 4  the lists          each row carries its process's start; a number handed out again between two reads never joins one
 //                           process's words to another's start; an older agent's rows carry none, and no script fills the gap
-//   § 5  who may press      a person on this page alone: a credential of any kind is refused by name, at all three routes
-//   § 6  the page           hands the start back, offers nothing on a row without one, and says why
-// Every stand-in is this suite's own child, ended by its handle; what still runs at the end is said by name.
+//   § 5  who may press      a person on this page alone: a credential of any kind is refused by name, and the process lives on
+// What needs no process (the three routes' gate, the order of the two reads, the page's row and words) is scripts/test-process-table-pins.mjs's,
+// a quick suite. Every stand-in is this suite's own child, ended by its handle; what still runs at the end is said by name.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile, spawn, spawnSync } from 'node:child_process';
@@ -43,8 +43,8 @@ const held = [];
 const over = (c) => c.exitCode !== null || c.signalCode !== null;
 const stateOf = (c) => { try { const s = fs.readFileSync(`/proc/${c.pid}/stat`, 'utf8'); return s.slice(s.lastIndexOf(')') + 2)[0]; } catch { return ''; } };
 const until = async (f, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end && !f();) await sleep(20); return !!f(); };
-async function stand(what) {
-  const c = spawn('sleep', ['600'], { cwd: ROOT, stdio: 'ignore' });
+async function stand(what, more = {}) {
+  const c = spawn('sleep', ['600'], { cwd: ROOT, stdio: 'ignore', ...more });
   held.push([c, what]);
   await until(() => { try { return fs.readFileSync(`/proc/${c.pid}/cmdline`, 'utf8').startsWith('sleep\0'); } catch { return over(c); } }, 15000);
   c.start = PI.startToken(c.pid);
@@ -107,6 +107,13 @@ async function door(name, host) {
   ok(/no such process/.test(String(gone.threw)) && /no such process/.test(String(goneStop.threw)), `${name}: one that has ended already is said as that, for a stop and for a pause`, { gone, goneStop });
   const odd = [await press(host, 1, 'TERM', B.start), await press(host, B.pid, 'USR1', B.start), await press(host, `${B.pid}; true`, 'TERM', A0(B))];
   ok(odd.every((r) => typeof r.threw === 'string') && await untouched(B, false), `${name}: the first process, another signal and a number that is none are refused as before`, odd);
+  // a number the system would hand to many: 0 is the hub's own group, -1 everybody, a negative one that process's group (this one leads its
+  // own). 0 and -1 are pressed with signals that end nobody, should a door ever let one through
+  const G = await stand(`${name}: one that leads a group`, { detached: true }), many = [];
+  sent.length = 0;
+  for (const [n, sig] of [[0, 'CONT'], [-1, 'CONT'], [-G.pid, 'CONT'], [-G.pid, 'STOP'], [-G.pid, 'TERM'], [-G.pid, 'KILL']]) many.push([n, sig, await press(host, n, sig, G.start)]);
+  ok(many.every(([, , r]) => r.threw === 'bad pid') && sent.length === 0 && await untouched(G, false), `${name}: 0, -1 and the negative of a living process's number are refused, nothing is sent, and that process is untouched`, { many, sent: sent.length, state: stateOf(G), signal: G.signalCode });
+  endOwn(G, `${name}: the one that leads a group`);
   return { B, said };
 }
 /** (another process's start, for a press whose number is not one) */
@@ -203,7 +210,17 @@ await section('§ 4 the lists', async () => {
   const was = hosts._hostShell;
   hosts._hostShell = async (h, script) => runHere(['sh'], script.split('/proc/').join(`${ROOT}/no-proc/`));   // a machine with no process folder
   const mac = await wiring.remoteProcs('far');
+  // the account's LOGIN SHELL gets the command first, and it may be no POSIX one (主开发 r16314): the same list under each that is here
+  const here_ = (s) => spawnSync('sh', ['-c', `command -v ${s}`]).status === 0, odd = ['fish', 'tcsh', 'csh'].filter(here_), by = [], raw = [];
+  for (const s of ['sh', 'bash', 'zsh', 'dash', 'ksh'].filter(here_).concat(odd)) {
+    hosts._hostShell = async (h, script) => runHere([s], script);
+    const r = await wiring.remoteProcs('far').catch((e) => ({ threw: e.message }));
+    by.push([s, r.threw || of(r, B).start === B.start]);
+  }
   hosts._hostShell = was;
+  for (const s of odd) raw.push([s, of({ procs: SI.parseTable(runHere([s], SI.TABLE_SCRIPT)).rows }, B).start === B.start]);
+  ok(by.length >= 2 && by.every(([, right]) => right === true), `the list over ssh is the same under every login shell here (${by.map(([s]) => s).join(', ')})`, by);
+  if (odd.length) ok(raw.every(([, right]) => right === false), `CONTROL (the script handed as it is to ${odd.join(', ')}): no such row ⇒ RED`, raw); else console.log('  · SKIP the control of the login shells: no fish, csh or tcsh here');
   ok(/^u[A-Z]/.test(String(of(mac, B).start)) && PI.shownStart(of(mac, B).start) !== null, 'the list over ssh of a machine with no process folder: ps\'s start, in the one form', of(mac, B));
 
   // A NUMBER HANDED OUT AGAIN BETWEEN THE TWO READS. The listing shows A2 (its words); by the next read the number is B's. The kernel's
@@ -243,34 +260,13 @@ await section('§ 5 who may press', async () => {
   ok(moved.code === 409 && moved.body.code === 'end_moved' && !!moved.body.i18n && old.code === 409 && old.body.code === 'end_page_old' && await untouched(B, false), 'a person\'s press of the wrong pair, and one of an older page: the refusal reaches the page with its name and its key', { moved, old });
   const right = wiring.signalRoute ? await ask(wiring.signalRoute, { host: '', pid: B.pid, start: B.start, sig: 'KILL' }, PAGE) : {};
   ok(right.code === 200 && right.body.ok === true && right.body.gone === true && await took(B, 'KILL'), 'a person\'s press of the right pair is answered as before', right);
-  const server = read('server.js'), sessions = read('src/routes/sessions.js');
-  ok(server.includes("app.post('/api/sysinfo/signal', signalRoute);"), 'the hub mounts that very function');
-  // the rule is the route's kind, not this panel's: whatever takes a process's number from a page asks it first
-  const PE = require('../src/server/page-end.js'), after = (src, at, n = 260) => { const i = src.indexOf(at); return i < 0 ? '' : src.slice(i, i + n); };
-  ok(typeof PE.personsPress === 'function' && /personsPress\(req, res\)/.test(after(server, "app.post('/api/ports/kill-orphan'")) && /personsPress\(req, res\)/.test(after(sessions, "router.post('/api/kill-pid'")), 'the two other routes that end a process a page showed ask the same question first');
-  const SR = require('../src/routes/sessions.js');
-  SR.setup({ activeSessions: new Map(), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: () => ({}), BUFFERS_DIR: ROOT, PERMISSION_MODES: [], execFileSync: () => { throw new Error('no program from this suite'); }, hosts, accounts: null, sessionAuth: () => ({}), serverSetting: () => undefined });
-  const kill = SR.router.stack.find((l) => l.route?.path === '/api/kill-pid').route.stack[0].handle, K = await stand('one a script asks Terminate for');
-  const kills = []; for (const [name, headers, code] of who) kills.push([name, code, await ask(kill, { pid: K.pid, start: K.start }, headers)]);
-  ok(kills.every(([, code, r]) => r.code === 403 && r.body.code === code) && await untouched(K, false), 'Terminate on a conversation refuses the same five by the same names', kills);
-});
-
-await section('§ 6 the page', async () => {
-  const src = read('src/lib/sidebar-rail.js');
-  ok(/const host = dataHost, pid = p\.pid, start = p\.start \|\| null;/.test(src) && /fetchJson\('\/api\/sysinfo\/signal', \{[^\n]*body: JSON\.stringify\(\{ host, pid, start, sig \}\)/.test(src), 'the press hands back the number and the start of the row it was made on, both taken before the question is asked');
-  const F = await import('../src/lib/process-row.js').catch((e) => ({ missing: String(e && e.message) }));
-  ok(typeof F.rowPress === 'function', 'what a row offers is one function', F.missing || Object.keys(F));
-  if (typeof F.rowPress === 'function') {
-    const row = { pid: 41, start: 'l77', state: 'S' };
-    ok(F.rowPress(row, { starts: true }).buttons === true && F.rowPress(row, { starts: true }).why === null, 'a row with its start offers the signals');
-    const none = F.rowPress({ pid: 41, state: 'S' }, { starts: true }), far = F.rowPress({ pid: 41, state: 'S' }, { host: 'far', starts: false }), old = F.rowPress({ pid: 41, state: 'S' }, { host: 'far' });
-    ok([none, far, old].every((r) => r.buttons === false) && none.why === 'unread' && far.why === 'unread' && old.why === 'older', 'a row without one offers none, and which of the two reasons it is: not read there, or an agent too old to say it', { none, far, old });
-    ok(F.rowKey('far', row) !== F.rowKey('far', { ...row, start: 'l78' }) && F.rowKey('far', row) !== F.rowKey('', row), 'an opened row is that process\'s: when its number comes to another one, the row closes with it');
-  }
-  const why = [...src.matchAll(/tr\('((?:The VibeSpace agent on this machine is too old to say when a process started|When this process started is not known)[^']*)'\)/g)].map((m) => m[1]);
-  ok(why.length === 2 && why.some((w) => w.includes('gets its start time at the next reading of the list')) && /!may\.buttons \? `<span class="[^"]*prc-why" data-why="\$\{may\.why\}">\$\{escHtml\(why\)\}<\/span>`/.test(src) && /data-why="older"\]'\)\?\.after\(agentUpdateDoor\(dataHost,/.test(src), 'the row draws that reason in the buttons\' place (one born between the two reads is told it gets its start at the next reading), and beside an older agent\'s its own «Update its agent…»', why);
-  for (const lang of ['zh', 'ja']) { const words = read(`src/lib/i18n-${lang}.js`); ok([...why, ...Object.values(require('../src/server/page-end.js').SENT_WORDS || { none: 'missing' })].every((k) => words.includes(`  ${JSON.stringify(k)}: "`)), `each sentence has its ${lang} words`); }
-  ok(/r\.code === 'end_moved'/.test(src) && /tr\(r\.i18n\.key, r\.i18n\.params \|\| \{\}\)/.test(src), 'a refusal is said in the reader\'s language, and a moved number has the list read again');
+  // CONTROL: the gate taken out of a copy — the same credential then ends the very process the leg above found untouched
+  const M = mutantCopies('process-table-gate', REPO), PAGE_END = 'src/server/page-end.js';
+  const open = M.write(PAGE_END, anchored(read(PAGE_END), '  if (v.ok) return true;\n', '  return true;   // PLANTED: no person is asked for\n', 'no gate'), 'no-gate');
+  const ungated = M.load(WIRING, anchored(read(WIRING), "const PE = require('./page-end.js');", `const PE = require(${JSON.stringify(open)});`, 'the copy asks that copy'), 'no-gate').create({ getHosts: () => hosts });
+  SI.useStarter(null);
+  const V = await stand('the control\'s one'), by = await ask(ungated.signalRoute, { host: '', pid: V.pid, start: V.start, sig: 'KILL' }, who[0][1]);
+  ok(by.code === 200 && await took(V, 'KILL'), 'CONTROL (a copy whose gate asks for nobody): a conversation\'s credential ENDS the process ⇒ RED', by);
 });
 
 for (const [c, what] of held) if (!over(c)) endOwn(c, what);

@@ -30,7 +30,7 @@ import { clearedText } from './record-clear-ui.js';
 import { Chart, LineController, LineElement, PointElement, CategoryScale, LinearScale, Tooltip, Filler } from 'chart.js';
 import { enterSubmits } from './chat-enter-keys.js';
 import { agentUpdateDoor } from './agent-update-door.js';   // B-55ac: «Update its agent…» beside the reason on an older agent's row
-import { rowPress, rowKey } from './process-row.js';   // B-55ac: what a row of the process table offers, PURE
+import { rowPress, rowKey, carryOpened } from './process-row.js';   // B-55ac: what a row of the process table offers, PURE
 import { railLabels, railUsed, RAIL_DONE } from '../day-one.js'; // lane door-day-one-landing: the rail's words for the first week
 // Self-contained registration (idempotent) — the rail must not depend on the
 // usage-dashboard module having run its own Chart.register first.
@@ -999,6 +999,7 @@ export function installSidebarRail(Sidebar) {
         if (loading) { data = null; drawTable(); }
         const r = await fetchJson('/api/sysinfo/procs' + (hostId ? `?host=${encodeURIComponent(hostId)}` : ''));
         if (my !== seq || !root.isConnected) return; // stale response after a switch
+        if (dataHost === hostId) carryOpened(this._prcExpanded, hostId, data, r);   // B-55ac: a row opened before its start was known stays open when it comes
         data = r || { error: tr('Machine unreachable') };
         dataHost = hostId;
         // don't yank a text selection out from under a copy-in-progress in

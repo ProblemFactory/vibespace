@@ -9,6 +9,7 @@ const sysinfo = require('../sysinfo');
 const { pidAliveShellFn } = require('../cli-identity');
 const PI = require('../proc-identity.js');
 const PE = require('./page-end.js');
+const RC = require('../remote-command.js');   // the one road a command takes to another machine's login shell
 
 // Signal a process — the ONE user-facing kill path for every machine. sig is
 // enum-whitelisted and pid integer-validated BEFORE any shell string is built.
@@ -66,6 +67,14 @@ if vs_same_proc ${p} '${t}' && kill -${sig} ${p} 2>/dev/null; then `
     + (ENDS.has(sig) ? `sleep 0.5; if vs_same_proc ${p} '${t}'; then echo OK-ALIVE; else case "$VS_SAME_WHY" in pid-recycled|zombie) echo OK-GONE ;; *) if vs_alive ${p}; then echo OK-ALIVE; else echo OK-GONE; fi ;; esac; fi; `
       : 'echo OK; ')
     + `else case "$VS_SAME_WHY" in same) if vs_alive ${p}; then echo EPERM; else echo ESRCH; fi ;; pid-recycled) echo VS_MOVED ;; zombie) echo ESRCH ;; gone) if vs_alive ${p}; then echo VS_UNPROVEN; else echo ESRCH; fi ;; *) echo VS_UNPROVEN ;; esac; fi`;
+}
+
+/** WHAT THAT SCRIPT ANSWERED → its word | null: the LAST line that is, whole, one of the words this signal's script can end in. A login
+ *  shell may print ahead of it (a banner, a profile's own echo): a word inside such a line is nobody's answer (主开发 r16314), and an
+ *  end never takes a bare OK, the word of a pause or a resume. */
+function signalVerdictWord(out, sig) {
+  const may = [...(ENDS.has(sig) ? ['OK-GONE', 'OK-ALIVE'] : ['OK']), 'VS_MOVED', 'VS_UNPROVEN', 'EPERM', 'ESRCH'];
+  return String(out || '').split('\n').map((l) => l.trim()).filter((l) => may.includes(l)).pop() || null;
 }
 
 function create({ getHosts }) {
@@ -143,8 +152,8 @@ async function remoteProcs(hostId) {
     const r = await dm.procList();
     if (r?.procs) return { host: hostId, ...r };
   } catch { /* fall through to the ssh rung */ }
-  // B-55ac: the starts and the table in ONE call
-  const out = await hosts._hostShell(h, sysinfo.TABLE_SCRIPT, { timeoutMs: 10000 });
+  // B-55ac: the starts and the table in ONE call, run by a POSIX shell whatever the account's login shell is
+  const out = await hosts._hostShell(h, RC.remoteCommand(sysinfo.TABLE_SCRIPT), { timeoutMs: 10000 });
   const { rows: all, starts } = sysinfo.parseTable(out);
   if (!all.length) throw new Error('process listing returned nothing usable');
   // no CPU sampling on the ssh rung (stateless per call) — ps lifetime % only
@@ -189,13 +198,14 @@ async function signalProc(hostId, pidRaw, sigRaw, { start, by = 'system:sysinfo'
     try { out = String((await dm.runCmd('sh', ['-c', script], { timeoutMs: 8000, by })).stdout || ''); }
     catch (e) { throw new Error('device link failed mid-signal (it may or may not have landed) — check the table and retry: ' + e.message); }
   } else out = String(await hosts._hostShell(h, script, { timeoutMs: 10000, by }));
-  if (out.includes('VS_MOVED')) throw PE.endRefusal('end_moved', { pid, machine, sent });
-  if (out.includes('VS_UNPROVEN')) throw PE.endRefusal('end_unread', { pid, machine, sent });
-  if (out.includes('EPERM')) throw new Error("permission denied (another user's process)");
-  if (out.includes('ESRCH')) throw new Error('no such process (already gone)');
-  if (out.includes('OK-GONE')) return { ok: true, gone: true };
-  if (out.includes('OK-ALIVE')) return { ok: true, gone: false };
-  if (out.includes('OK')) return { ok: true };
+  const word = signalVerdictWord(out, sig);
+  if (word === 'VS_MOVED') throw PE.endRefusal('end_moved', { pid, machine, sent });
+  if (word === 'VS_UNPROVEN') throw PE.endRefusal('end_unread', { pid, machine, sent });
+  if (word === 'EPERM') throw new Error("permission denied (another user's process)");
+  if (word === 'ESRCH') throw new Error('no such process (already gone)');
+  if (word === 'OK-GONE') return { ok: true, gone: true };
+  if (word === 'OK-ALIVE') return { ok: true, gone: false };
+  if (word === 'OK') return { ok: true };
   throw new Error('signal verdict unreadable: ' + out.slice(0, 120));
 }
 
@@ -209,4 +219,4 @@ async function signalRoute(req, res) {
 
   return { sysinfo, remoteSysinfo, remoteProcs, signalProc, signalRoute };
 }
-module.exports = { create, signalVerdictScript, PROC_SIGS };
+module.exports = { create, signalVerdictScript, signalVerdictWord, PROC_SIGS };

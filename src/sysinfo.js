@@ -364,11 +364,10 @@ function joinSeen(rows, seen) {
 }
 // THE ssh ROAD's TWO READS IN ONE CALL (a machine with no agent), in the same order: every start, then the table. One `cat` and one
 // `sed` for the whole of /proc, never a program a process; where there is no such folder, ps's own text. A `ps` that knows no such
-// column prints nothing there: the table stands, without starts.
+// column prints nothing there: the table stands, without starts. ONE LINE, for the hub sends it through src/remote-command.js: a login
+// shell that is no POSIX one (fish, csh) hands it to `sh` as it is (主开发 r16314; the release's plain `ps` needed no such care).
 const TABLE_MARK = 'VS-PROC-TABLE';
-const TABLE_SCRIPT = `if [ -r /proc/self/stat ]; then cat /proc/[0-9]*/stat 2>/dev/null | LC_ALL=C sed -n 's/^\\([0-9][0-9]*\\) (.*) \\([^ ]* \\)\\{19\\}\\([0-9][0-9]*\\) .*/\\1 \\3/p'; else ${STARTS_ENV.join(' ')} ps axo ${STARTS_PS} 2>/dev/null; fi
-echo ${TABLE_MARK}
-ps axo ${PS_COLUMNS}`;
+const TABLE_SCRIPT = `if [ -r /proc/self/stat ]; then cat /proc/[0-9]*/stat 2>/dev/null | LC_ALL=C sed -n 's/^\\([0-9][0-9]*\\) (.*) \\([^ ]* \\)\\{19\\}\\([0-9][0-9]*\\) .*/\\1 \\3/p'; else ${STARTS_ENV.join(' ')} ps axo ${STARTS_PS} 2>/dev/null; fi; echo ${TABLE_MARK}; ps axo ${PS_COLUMNS}`;
 /** what that script answered → { rows, starts } */
 function parseTable(text) {
   const t = String(text || ''), at = t.indexOf(TABLE_MARK + '\n');

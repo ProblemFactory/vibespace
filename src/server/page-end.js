@@ -12,6 +12,7 @@
  *
  *   personsPress(req, res)            a route that takes a process from a page asks this first: a person on a page of this hub →
  *                                     true; any credential, a script, another site → answered 403 by name, false
+ *   orphanRoute(portForwards)         POST /api/ports/kill-orphan, whole: the person first, then the manager's killOrphan
  *   askedEnd(pid, start, {machine, sent})   what the page asked → { pid, start } | throws by name (nothing was signalled)
  *   endShown(asked, {signal, …})      this machine's end: the verdict, the door's own test, the signal → { ok: true, gone }
  *   endRefusal(code, {pid, machine, sent})  the refusal the doors throw: an Error with { status, code, i18n }
@@ -53,6 +54,13 @@ function personsPress(req, res, { verdict = (r) => require('../routes/vault.js')
   res.status(403).json({ error: PRESS_WORDS[code], code });
   return false;
 }
+/** POST /api/ports/kill-orphan — {pid, start}: a person's press on an orphaned listener of this machine; `portForwards.killOrphan` proves
+ *  the deleted folder once more, so it reaches no healthy process. A function of its own, so that a suite can drive its gate. */
+const orphanRoute = (portForwards) => (req, res) => {
+  if (!personsPress(req, res)) return;
+  try { const b = req.body || {}; res.json(portForwards.killOrphan(b.pid, b.start)); }
+  catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code, i18n: e.i18n } : {}) }); }
+};
 /** `machine`: a paired machine's name — there the two sentences every other stop of a paired machine already says are said (one voice) */
 function endRefusal(code, { pid = null, machine = null, sent = false } = {}) {
   const far = machine && pid && !sent ? { end_no_start: PI.noBirthWords, end_unread: PI.notReadWords }[code] : null;
@@ -87,4 +95,4 @@ function endShown(asked, { signal = 'SIGTERM', sent = false, what = 'a process a
   return r.ok ? { ok: true, gone: false } : not(r.why);
 }
 
-module.exports = { personsPress, askedEnd, endShown, endRefusal, endRefusalBody, WORDS, SENT_WORDS, PRESS_WORDS };
+module.exports = { personsPress, orphanRoute, askedEnd, endShown, endRefusal, endRefusalBody, WORDS, SENT_WORDS, PRESS_WORDS };

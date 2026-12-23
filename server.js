@@ -1266,10 +1266,7 @@ app.post('/api/port-forward/:id/proto', async (req, res) => {
 });
 // Kill a LOCAL orphaned listener (B-16d9), by its number AND start (B-55ac): killOrphan re-verifies the
 // deleted-cwd condition at kill time, so this can't target a healthy process.
-app.post('/api/ports/kill-orphan', (req, res) => {
-  if (!require('./src/server/page-end.js').personsPress(req, res)) return;   // 主开发 r16058: a person's press on a page of this hub alone
-  try { const b = req.body || {}; res.json(portForwards.killOrphan(b.pid, b.start)); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code, i18n: e.i18n } : {}) }); }
-});
+app.post('/api/ports/kill-orphan', require('./src/server/page-end.js').orphanRoute(portForwards));   // 主开发 r16058: a person's press on a page of this hub alone
 // On-demand EXIT (task #164): let an agent borrow a machine's network / run a command on it for ONE command.
 // Who may, per machine: two lists (lane-pairing ⑥, PURE src/exit-reach.js) — the routes are src/server/exit-routes.js.
 const { ExitProxyManager } = require('./src/exit-proxy');
