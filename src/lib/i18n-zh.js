@@ -13263,6 +13263,7 @@ export default {
   "{n} cannot come back yet: VibeSpace cannot tell which family their first model belongs to": "{n} 个还不能移回：VibeSpace 分不清它们原来的模型属于哪个系列", // lane lg-providers B-d578 F3b (r3338 (2) (4))
   "{n} could not be moved back: their record names another provider than the one they run on": "{n} 个没能移回：它们的记录写的是另一个提供方，而不是它们正在用的那个", // lane lg-providers B-d578 F3b (r3338 (2) (4))
   "{n} cannot move back by a press — VibeSpace does not know the model they came from; pick a model for each in Session Properties": "{n} 个对话无法通过这次按动移回——VibeSpace 不知道它们原来用的模型；请在会话属性里为每个对话选择一个模型", // lane lg-providers B-d578 fallback F3b (r3319 (5))
+  "Already on the way: {n} — each conversation says in its own line where it went": "已在移动途中的对话：{n} 个——去了哪里，会在各自的对话里说明", // lane lg-store-writes B-574d (主开发 r16799)
   "Nothing moved — no conversation waits any more": "没有移动——已经没有等待的对话", // lane lg-providers B-d578 fallback F2 cure
   "Pool \"{pool}\": 1 conversation moved to {provider} — every member is out.": "号池「{pool}」：1 个对话已移到 {provider}——所有成员都不可用。", // lane lg-providers B-d578 fallback F2
   "Pool \"{pool}\": {n} conversations moved to {provider} — every member is out.": "号池「{pool}」：{n} 个对话已移到 {provider}——所有成员都不可用。", // lane lg-providers B-d578 fallback F2

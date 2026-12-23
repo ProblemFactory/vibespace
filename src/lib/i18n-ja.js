@@ -13262,6 +13262,7 @@ export default {
   "{n} cannot come back yet: VibeSpace cannot tell which family their first model belongs to": "{n} 件はまだ戻せません：VibeSpace は元のモデルがどの系統か判別できません", // lane lg-providers B-d578 F3b (r3338 (2) (4))
   "{n} could not be moved back: their record names another provider than the one they run on": "{n} 件は戻せませんでした：記録が、いま動いているのとは別のプロバイダーを指しています", // lane lg-providers B-d578 F3b (r3338 (2) (4))
   "{n} cannot move back by a press — VibeSpace does not know the model they came from; pick a model for each in Session Properties": "{n} 件の会話はこの操作では戻せません — VibeSpace は元のモデルを知りません。セッションのプロパティでそれぞれにモデルを選んでください", // lane lg-providers B-d578 fallback F3b (r3319 (5))
+  "Already on the way: {n} — each conversation says in its own line where it went": "すでに移動中の会話：{n} 件 — 行き先はそれぞれの会話の中で伝えます", // lane lg-store-writes B-574d (主开发 r16799)
   "Nothing moved — no conversation waits any more": "何も移していません — もう待っている会話はありません", // lane lg-providers B-d578 fallback F2 cure
   "Pool \"{pool}\": 1 conversation moved to {provider} — every member is out.": "プール「{pool}」：会話 1 件を {provider} に移しました — どのメンバーも使えません。", // lane lg-providers B-d578 fallback F2
   "Pool \"{pool}\": {n} conversations moved to {provider} — every member is out.": "プール「{pool}」：会話 {n} 件を {provider} に移しました — どのメンバーも使えません。", // lane lg-providers B-d578 fallback F2

@@ -298,6 +298,7 @@ export const ROWS = Object.freeze([
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'askRestartsAtLanding', 'pool', 1],   // B-574d: a restart held for the spend ledger, asked again at its landing — where it lands now
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'askRestartsAtLanding', 'pool', 1],   // …and whether that still differs from the member it holds
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'restartLine', 'pool', 1],
+  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'wayNow', 'pool', 1],   // B-574d (主开发 r16801): where a restart ahead of a person's press takes the conversation, for the door's words
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'restartLine', 'pool', 1],
   ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'applyCrossMove', 'pool', 1],   // B-87fd r6039 (2): where the link points before the move (its undo's target)
   ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'waited', 'pool', 1],
@@ -628,6 +629,7 @@ export const CONSUMERS = Object.freeze({
   "askSpend@src/server/conversation-ops.js": {"file": "src/server/conversation-ops.js", "fields": ["identity"], "why": "an automation's open asks the guard (asked again at the landing): the verdict, which echoes its identity to the opener's words"},
   "askRestartsAtLanding": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "the pool's restarts held for the spend ledger, handed to sendColdRestart again at the landing: linkMemberOf and heldPoolMemberFor only say where each lands now and that it still differs from the member it holds; returns nothing"},
   "sendColdRestart": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-87fd r5804 the restart's door: linkMemberOf + wallKeyFor name the slot its one count is charged to (spendGuard.authorize); returns {sent, affected, page, hub, waits} — conversations and roads, no account"},
+  "wayNow": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-574d (主开发 r16801): the place a move or a restart on its way takes the conversation to — linkMemberOf names the member a plain restart lands on; answered to the press's door as a place (its id and label), never a spend's account"},
   "applyCrossMove": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-87fd r6039 (2) the cross move: poolCurrentFor reads where the conversation's link points BEFORE the move, only to put it back on a wait; returns {moved, why, pending?} — no account leaves it"},
   "go": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-87fd r6083 (d) the cross move's go (a closure in applyCrossMove): poolCurrentFor asks whether the link still names what it named when the move was made — a person's pin since is never written over; returns true or the reason it was not made"},
   "waited": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-87fd r6039 (2) the cross move's undo (a closure in applyCrossMove): poolCurrentFor asks whether the link still names the move's member before it is put back; returns nothing"},

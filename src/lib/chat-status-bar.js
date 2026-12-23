@@ -664,7 +664,7 @@ export class ChatStatusBar {
     let r = null;
     try { r = await fetchJson(fs.request.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fs.request.body) }); } finally { this._fbBusy = false; this.render(); }
     if (!r || r.error || r.ok === false) { showToast(t('Could not move it — {reason}', { reason: (r && (r.error || r.code)) || t('server unreachable') }), { type: 'error' }); return; }
-    const said = fs.request.kind === 'to'
+    const said = fs.request.kind === 'to' || (Number(r.already) > 0 && r.toLabel)   // a «Move back» too, wherever it is on its way to (主开发 r16801)
       ? (Number(r.already) > 0   // (r4199 (4)) pressed after another page did: already on its way — never «could not move it»
         ? [{ text: t('This conversation is already on its way to {provider}', { provider: r.toLabel || r.to }), type: 'info' }]   // (r4204) the place the HUB answered, never the one this page assumed
         : [{ text: t('This conversation is queued to move to {provider} — it restarts there now if it is idle, or when its turn is over', { provider: fs.request.provider }), type: 'success' }])

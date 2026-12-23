@@ -123,7 +123,7 @@ console.log('— ⑤ the wiring');
     && S.includes("if (c && !c.ready) { const why = fallbackNotReadyWords(c.notReady, t); if (why) showToast(why"),
     '⑤ the switch and the list ride the dialog\'s ONE save (Claude pools only), the switch starts from the pool\'s own (never unless allow), the ninth is refused in words, a provider that cannot start says why at its press');
   ok(R.includes("app.post('/api/accounts/:poolId/fallback/move-back', (req, res) => {") && R.includes("const who = require('../routes/vault.js').personVerdict(req);")
-    && R.includes("res.json({ ok: true, queued: (r && r.queued) || 0, already: (r && r.already) || 0, noModel: (r && r.noModel) || 0, lapsed: (r && r.lapsed) || 0, familyUnknown: (r && r.familyUnknown) || 0, otherRecord: (r && r.otherRecord) || 0 });") && S.includes("'/fallback/move-back', { method: 'POST'")
+    && R.includes("res.json({ ok: true, queued: (r && r.queued) || 0, already: (r && r.already) || 0, noModel: (r && r.noModel) || 0, lapsed: (r && r.lapsed) || 0, familyUnknown: (r && r.familyUnknown) || 0, otherRecord: (r && r.otherRecord) || 0, ...(r && r.to ? { to: r.to, toLabel: r.toLabel } : {}) });") && S.includes("'/fallback/move-back', { method: 'POST'")
     && read('src/lib/pool-priority-model.js').includes("t('{n} cannot move back by a press — VibeSpace does not know the model they came from; pick a model for each in Session Properties', { n: nm })"),
     '⑤ the press is a person\'s (the tree\'s one verdict for a sign-in that is not the page\'s); its reply says QUEUED and how many, and how many could not move (no first model) in words');
 }
@@ -373,7 +373,8 @@ console.log('— ⑨ the conversation\'s own press in its status strip (r3918)')
   ok(z.none, '⑨ (r3918 (c) (d)) with no member able to take it back the strip says why and draws NO press; with no fact, nothing', z.b);
   ok(z.queued, '⑨ (r4199 (6)) a conversation whose move back is already queued: the strip says where it runs, the bill and «on its way back to Team Max» — and offers NO second press', z.q);
   const BAR4 = read('src/lib/chat-status-bar.js'), CSS4 = read('public/chat.css');
-  ok(BAR4.includes("t('This conversation is already on its way to {provider}', { provider: r.toLabel || r.to })") && BAR4.includes("? (Number(r.already) > 0")
+  ok(BAR4.includes("t('This conversation is already on its way to {provider}', { provider: r.toLabel || r.to })") && BAR4.includes("const said = fs.request.kind === 'to' || (Number(r.already) > 0 && r.toLabel)") && BAR4.includes("? (Number(r.already) > 0")
+    && read('src/lib/user-todos-actions.js').includes("under = al ? t('Already on the way: {n} — each conversation says in its own line where it went', { n: al }) : ''")   // (主开发 r16801) the For-you item's Allow once: those on their way already, apart
     && BAR4.includes("if (!one) { const iFb = ordered.findIndex((c) => c.key === 'fallback'); if (iFb >= 0) { const [fb] = ordered.splice(iFb, 1); ordered.unshift(fb, mark('row-break-fallback', 'chat-status-rowbreak')); } }")
     && CSS4.includes('.chat-status-bar.chat-status-two-rows > .chat-status-fallback.chat-status-fallback[data-chip] { flex: 1 1 100%; }')
     && CSS4.includes('.chat-status-bar > .chat-status-fallback.chat-status-fallback[data-chip] > span.chat-status-fb-words { white-space: normal; overflow: visible; text-overflow: clip;'),

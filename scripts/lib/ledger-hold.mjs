@@ -32,6 +32,8 @@ export function ledgerHold(dir, { Guard = require(path.join(REPO, 'src/server/sp
     useUp() { kept = kept || new Map(); let n = 0; while (free() > 0 && n < 99) { guard.authorize({ reason: 'job-notification', session: null, identity: { key: 'made-up-other', name: 'Other' } }); n++; } return n; },
     /** the write kept back lands now; the lift's listeners run after this call returns (a microtask) */
     land() { code = null; const k = kept; kept = null; for (const [f, o] of k || []) real.dirty(f, o); real.flushSync([file, marker], { waitedBy: 'a leg' }); },
+    /** from now on a write is kept back again, with nothing used up: there is room, and the next landing is as far off as a slow storage makes it */
+    keep() { kept = kept || new Map(); },
     /** the write kept back is refused by the disk with this code (the writer tries again at its own pace, or at land()) */
     refuse(c = 'ENOSPC') { code = c; const k = kept; kept = null; for (const [f, o] of k || []) real.dirty(f, o); real.flushSync([file], { waitedBy: 'a leg' }); },
     /** the scene is over: nothing of this guard is written, tried again or said from now on */
