@@ -1244,7 +1244,7 @@ class MachineMounts {
       const remotePath = String(rec.remotePath || '').replace(/\/+$/, '') || '/';
       let entry = null;
       const h = await DM.deviceFolderMount({
-        device, remotePath, mountpoint: rec.mountpoint,
+        device, machineId: rec.hostId, remotePath, mountpoint: rec.mountpoint,
         rcloneBin: this.rcloneBin(), log: this._logOf(rec), preCleaned: true, heldChild,   // B-323e: the witness of a child whose end may never be heard
         canRelease: () => !this._otherHolds(rec),   // B-844b: a pull removed and added again on this folder — the new record's mount stays
         // B-fcc7: its rclone exited — the mount point is already released (lazy unmount); the row says so at once, the

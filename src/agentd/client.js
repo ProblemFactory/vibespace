@@ -1228,7 +1228,7 @@ class DeviceManager {
    *  (`human:` / `agent:` / `job:` / `system:`) — or it is refused HERE, in-process, `act_without_by`, logged and NEVER sent;
    *  every act that IS sent is ONE audit line (op, by, summary, ok / code, the redacted output head, ms). `audit: false` =
    *  the caller writes the line itself (a stream's line is written at its end — `_streamOp`). */
-  async _request(payload, { audit = true, consent = false, asked, on = null, bound = 0 } = {}) {   // `bound` (r10878 (3) P3): the hub's own wait, never sent
+  async _request(payload, { audit = true, consent = false, asked, on = null, bound = 0, forLink = null } = {}) {   // `bound` (r10878 (3) P3): the hub's own wait, never sent; `forLink` (r15982): what the very link it goes out on is told besides, read at the send
     const act = DA.needsBy(payload);
     if (act && !DA.validBy(payload.by)) return this._refuseAct(payload);
     // r10878 (2): `on` = the link this request belongs to (a stream's own): sent on THAT link only — never on a newer link, never a new
@@ -1256,7 +1256,7 @@ class DeviceManager {
         return m.error ? reject(replyError(m)) : resolve(m);
       });
       // a request over the line's bound is never sent (the Mux refuses it by name: control-line-too-large) — the caller's refusal
-      try { conn.mux.control({ ...payload, id }); } catch (e) {
+      try { conn.mux.control({ ...payload, ...(forLink ? forLink(conn) : null), id }); } catch (e) {
         conn.pending.delete(id);
         if (line) this._act(payload, { ok: false, code: (e && e.code) || 'request-not-sent', ms: Date.now() - t0, ...askFacts(facts) });
         if (e && e.code === 'control-line-too-large' && !e.params) e.params = { op: payload.op, size: AC.sizeOf(e.bytes), cap: AC.sizeOf(e.cap) };   // r310 (3): worded by code on the page
@@ -2565,7 +2565,14 @@ class DeviceManager {
   // ── device-folder-mount: serve a device folder over HTTP (the daemon binds
   // 127.0.0.1:<port>), returns {port}. The server tcp-forwards that port and
   // rclone-http-mounts it. unserveFolder tears the server down. ──
-  serveFolder(path, { by } = {}) { return this._request({ op: 'serve-folder', path, by }); }
+  /** 主开发 r15982: `secret` (32 random bytes, base64url) — the agent's server answers nobody without it. Given only to an agent whose hello
+   *  names 'folder-secret' (an older one serves as before): the answer's `fenced` says which. The hello read is that of the link the request
+   *  goes out on, at the send itself: an ask may stand before it, and the link may be another one by then. No judge, ask or act line holds it */
+  async serveFolder(path, { by, secret = null } = {}) {
+    let fenced = false;
+    const r = await this._request({ op: 'serve-folder', path, by }, { forLink: (conn) => { fenced = !!secret && !!conn.info?.capabilities?.includes?.('folder-secret'); return fenced ? { secret } : null; } });
+    return { ...r, fenced };
+  }
   unserveFolder(port) { return this._request({ op: 'unserve-folder', port }); }
 
   // on-demand egress: the device serves a SOCKS5 proxy on its loopback, the

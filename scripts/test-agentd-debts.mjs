@@ -258,7 +258,7 @@ try {
       const sf = await L.wait((m) => m.op === 'serve-folder-result' && m.id === 40);
       if (!(sf.port > 0)) return { why: sf };
       /** one request through the link's own tunnel (what a mount's bridge does); → its bytes as they came */
-      const words = (name, { range = '', method = 'GET', keep = false } = {}) => Buffer.from(`${method} /${name} HTTP/1.1\r\nHost: t\r\n${range ? `Range: ${range}\r\n` : ''}${keep ? '' : 'Connection: close\r\n'}\r\n`);
+      const words = (name, { range = '', method = 'GET', keep = false } = {}) => Buffer.from(`${method} /${name} HTTP/1.1\r\nHost: 127.0.0.1\r\n${range ? `Range: ${range}\r\n` : ''}${keep ? '' : 'Connection: close\r\n'}\r\n`);
       const ask = async (chan, name, o = {}) => {
         const a = { chan, got: '', open: null };
         L.chans.set(chan, (b) => { if (a.got.length < 4096) a.got += b.toString('latin1'); });

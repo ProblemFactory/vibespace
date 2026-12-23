@@ -10,6 +10,7 @@ const net = require('net');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { serviceEnv, RCLONE_ENV_KEEP } = require('./agent-env.js');
 const { rcloneMountArgs } = require('./mount-argv.js');   // THE mount argv — the hub's builder (lane mount-argv-dir-cache)
@@ -207,10 +208,10 @@ async function releaseStale(mountpoint, { log = () => {}, ms = UNMOUNT_MS, held 
  * mtime has whole-second precision, so a second same-size write within that
  * second has no new stat. A newly found held file gets one pass too (it may
  * have changed between its read and our first look).
- * The device not answering HELD_QUIET_PASSES passes in a row is said once in
+ * The device not answering (or refusing the hub) HELD_QUIET_PASSES passes in a row is said once in
  * the journal and slows the pass to a minute (no spinning on an offline
  * machine); its first answer says so and restores the tick.
- * @param o { mountpoint (real path), statRemote(abs)→{size,mtime} | false (answered, not a file) | null (no answer), invalidate(abs[]), procRoot?, tickMs?, scanGapMs?, scanDelayMs?, log? }
+ * @param o { mountpoint (real path), statRemote(abs)→{size,mtime} | false (answered, not a file) | null (no answer, or refused), invalidate(abs[]), procRoot?, tickMs?, scanGapMs?, scanDelayMs?, log? }
  */
 function heldRefresher({ mountpoint, statRemote, invalidate, procRoot = '/proc', tickMs = HELD_TICK_MS,
   scanGapMs = HELD_SCAN_GAP_MS, scanDelayMs = HELD_SCAN_DELAY_MS, log = () => {} }) {
@@ -286,7 +287,7 @@ function heldRefresher({ mountpoint, statRemote, invalidate, procRoot = '/proc',
     }
     for (const [abs, moved] of cand) if (!outgrown.has(abs.replace(/-(wal|shm)$/, ''))) { stale.push(abs); if (moved) changed++; }
     if (asked && !answered) {
-      if (++silent === HELD_QUIET_PASSES) log(`pull refresh: the device has not answered ${silent} passes — ${held.size} held file(s) may read stale; checking once a minute`);
+      if (++silent === HELD_QUIET_PASSES) log(`pull refresh: the device has not answered ${silent} passes, or refused them — ${held.size} held file(s) may read stale; checking once a minute`);
     } else if (answered) {
       if (silent >= HELD_QUIET_PASSES) log(`pull refresh: the device answers again — the mount refreshes every ${tickMs / 1000} s`);
       silent = 0;
@@ -318,6 +319,37 @@ function heldRefresher({ mountpoint, statRemote, invalidate, procRoot = '/proc',
   };
 }
 
+/** The DEVICE's stat of one path through a mount's own bridge (a Depth-0 PROPFIND): uncached, never the FUSE mount (a wedged mount must not
+ *  hang the threadpool). `secret` = the folder's own (主开发 r15982). → {size, mtime} | false (no such answer) | null (no answer, or the folder's server refused us) */
+function bridgeStat({ bridgePort, rel, secret = null }) {
+  return new Promise((resolve) => {
+    const req = http.request({ host: '127.0.0.1', port: bridgePort, method: 'PROPFIND', path: '/' + String(rel).split(path.sep).map(encodeURIComponent).join('/'), headers: { Depth: '0', ...(secret ? { Authorization: `Bearer ${secret}` } : {}) }, agent: false, timeout: 8000 }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (d) => { if (body.length < 16384) body += d; });
+      res.on('end', () => {
+        const len = /getcontentlength>(\d+)</.exec(body), mod = /getlastmodified>([^<]+)</.exec(body);
+        if (res.statusCode === 401) return resolve(null);   // the CALLER is refused: nothing is known of the file (a 403 is the path's own: it leads out of the folder now)
+        resolve(res.statusCode === 207 && len && mod ? { size: Number(len[1]), mtime: mod[1] } : false);
+      });
+      res.on('error', () => resolve(null));
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => resolve(null));
+    req.end();
+  });
+}
+
+// 主开发 r15982: a machine whose agent is older than the folder's secret is said once in this hub's journal, by its id
+const unfencedSaid = new Set();
+const sayUnfenced = (machineId, log) => {
+  const id = String(machineId || 'not named');
+  if (unfencedSaid.has(id)) return;
+  if (unfencedSaid.size >= 1024) unfencedSaid.delete(unfencedSaid.values().next().value);
+  unfencedSaid.add(id);
+  log(`device mount: machine ${id} runs an older device agent: the folder it serves for a mount asks for no secret on that machine until its agent is updated`);
+};
+
 /**
  * @param {object} o
  *  device       a connected DeviceManager (hosts.device(id) or deviceForDial(id))
@@ -326,15 +358,21 @@ function heldRefresher({ mountpoint, statRemote, invalidate, procRoot = '/proc',
  *  rcloneBin    path to the rclone binary
  *  vfsCacheDir  optional per-mount vfs cache dir
  *  log          logger — its lines name no folder (B-ae8c, 主开发 r15183): the caller's logger says which mount, by its record's id
+ *  machineId    the machine's id, for this hub's journal alone (an older agent is said by it)
  * @returns {Promise<{ mountpoint, devicePort, bridgePort, teardown }>}
  */
-async function deviceFolderMount({ device, remotePath, mountpoint, rcloneBin, vfsCacheDir, log = () => {}, onGone = null, preCleaned = false, canRelease = null, heldChild = null }) {   // heldChild: the caller's witness of a child whose end may never be heard (B-323e)
+async function deviceFolderMount({ device, machineId = null, remotePath, mountpoint, rcloneBin, vfsCacheDir, log = () => {}, onGone = null, preCleaned = false, canRelease = null, heldChild = null }) {   // heldChild: the caller's witness of a child whose end may never be heard (B-323e)
   let refresher = null, tornDown = false; // heldRefresher, once the mount is up
   const sawGet = (d) => { if (refresher && d.indexOf('GET ') !== -1) refresher.sawRead(); };
   // 1) ask the device to serve the folder over WebDAV on its own loopback
-  const sf = await device.serveFolder(remotePath, { by: 'system:device-mount' }); // lane device-act-audit: a pull mount's folder server
+  // THE FOLDER'S SECRET (主开发 r15982): made here for this one serve, held in this call's memory alone. It leaves it by three roads: the
+  // link's serve-folder, the mount program's ENVIRONMENT (never its argv), and the header of each request to the bridge below. A caller of
+  // the bridge without it gets the agent's own 401: the bridge only carries what it is handed
+  const secret = crypto.randomBytes(32).toString('base64url');
+  const sf = await device.serveFolder(remotePath, { by: 'system:device-mount', secret }); // lane device-act-audit: a pull mount's folder server
   if (!sf || !sf.port) throw require('./mount-error-words.js').refusal('serve_folder_failed', { detail: String((sf && sf.error) || 'no port') });
-  const devicePort = sf.port;
+  const devicePort = sf.port, fenced = sf.fenced === true;
+  if (fenced) unfencedSaid.delete(String(machineId || 'not named')); else sayUnfenced(machineId, log);
 
   // 2) bridge a LOCAL loopback port → tcp-forward → the device's HTTP server.
   // One tcpForward per accepted connection (rclone http opens several).
@@ -361,10 +399,11 @@ async function deviceFolderMount({ device, remotePath, mountpoint, rcloneBin, vf
     try { fwd = await device.tcpForward(devicePort); }
     catch { try { sock.destroy(); } catch {} return; }
     fwd.onData = (b) => { try { sock.write(b); } catch {} };
-    fwd.onClose = () => { try { sock.end(); } catch {} };
+    let gone = false;   // the agent ended it (a refused caller): what the caller still sends goes nowhere, never into a channel nobody reads
+    fwd.onClose = () => { gone = true; try { sock.end(); } catch {} };
     sock.off('data', onEarly);
     for (const d of early) fwd.write(d);
-    sock.on('data', (d) => { sawGet(d); fwd.write(d); });
+    sock.on('data', (d) => { if (gone) return; sawGet(d); fwd.write(d); });
     sock.on('close', () => { try { fwd.close(); } catch {} });
   });
   bridge.on('error', () => {});
@@ -393,6 +432,7 @@ async function deviceFolderMount({ device, remotePath, mountpoint, rcloneBin, vf
     RCLONE_CONFIG_VSDEV_TYPE: 'webdav',
     RCLONE_CONFIG_VSDEV_URL: `http://127.0.0.1:${bridgePort}`,
     RCLONE_CONFIG_VSDEV_VENDOR: 'other',
+    ...(fenced ? { RCLONE_CONFIG_VSDEV_BEARER_TOKEN: secret } : {}),
   } });
   // The cache (lane vfs-cache-local, the STANDING SWEEP law): vfs-cache-mode minimal caches only files open for writing;
   // no caller passes vfsCacheDir, so rclone's own default ($XDG_CACHE_HOME/rclone, local home) applies. A passed dir on a
@@ -404,8 +444,11 @@ async function deviceFolderMount({ device, remotePath, mountpoint, rcloneBin, vf
   const args = pullMountArgs(mountpoint, cv.dir);
   const rc = spawn(rcloneBin, args, { env, detached: true, stdio: ['ignore', 'ignore', 'pipe'] });
   rc.on('error', (e) => console.warn(`[device-mount] the pull mount's rclone could not be started: ${(e && e.code) || e}`));   // ckpt61 cure 2: the hub survives a start that fails (the road's own failure words owed: the next unit)
-  let stderr = '';
-  if (rc.stderr) rc.stderr.on('data', (d) => { stderr += d.toString().slice(0, 2000); });   // ckpt61 cure 3: none after a start that failed at once (the wait below says it did not come up)
+  let stderr = '', said401 = false;   // the last words alone, and never cut inside a word it must not say (the folder's secret: taken out below)
+  if (rc.stderr) rc.stderr.on('data', (d) => {
+    stderr = (stderr + d.toString()).slice(-8192);
+    if (!said401 && /\b401 Unauthorized\b/i.test(stderr)) { said401 = true; log(`device mount: the folder's server refused the mount program (401): its reads there fail`); }   // a mount may stand and read nothing (which one: the caller's logger says its record's id)
+  });   // ckpt61 cure 3: none after a start that failed at once (the wait below says it did not come up)
   rc.unref();
   // rclone gone = the mount is gone: the refresher stops and the journal says so. B-fcc7: and the mount point is RELEASED
   // at once — the lazy unmount (a child), the bridge closed, the device's folder server let go — and the owner told
@@ -436,29 +479,12 @@ async function deviceFolderMount({ device, remotePath, mountpoint, rcloneBin, vf
     const releasedF = releaseOwn(); // r1 #1: a mount that came up BROKEN (its listing failed) is a FUSE entry too — released (B-fcc7: its promise rides the error)
     try { bridge.close(); } catch {}
     try { await device.unserveFolder(devicePort); } catch {}
-    throw Object.assign(require('./mount-error-words.js').refusal(rcGone ? 'webdav_mount_exited' : 'webdav_mount_not_up', { detail: stderr.slice(-300) || (rcGone ? 'no message' : 'timeout') }), { released: releasedF });   // B-af94: worded by code
+    throw Object.assign(require('./mount-error-words.js').refusal(rcGone ? 'webdav_mount_exited' : 'webdav_mount_not_up', { detail: stderr.split(secret).join('…').slice(-300) || (rcGone ? 'no message' : 'timeout') }), { released: releasedF });   // B-af94: worded by code
   }
   log(`the device's folder is mounted (device:${devicePort} ↔ bridge:${bridgePort})`);
   refresher = heldRefresher({
     mountpoint: realMp, log,
-    // the DEVICE's stat through our own bridge (Depth-0 PROPFIND): uncached,
-    // never the FUSE mount (a wedged mount must not hang the threadpool)
-    statRemote: (abs) => new Promise((resolve) => {
-      const rel = path.relative(realMp, abs).split(path.sep).map(encodeURIComponent).join('/');
-      const req = http.request({ host: '127.0.0.1', port: bridgePort, method: 'PROPFIND', path: '/' + rel, headers: { Depth: '0' }, agent: false, timeout: 8000 }, (res) => {
-        let body = '';
-        res.setEncoding('utf8');
-        res.on('data', (d) => { if (body.length < 16384) body += d; });
-        res.on('end', () => {
-          const len = /getcontentlength>(\d+)</.exec(body), mod = /getlastmodified>([^<]+)</.exec(body);
-          resolve(res.statusCode === 207 && len && mod ? { size: Number(len[1]), mtime: mod[1] } : false);
-        });
-        res.on('error', () => resolve(null));
-      });
-      req.on('timeout', () => req.destroy());
-      req.on('error', () => resolve(null));
-      req.end();
-    }),
+    statRemote: (abs) => bridgeStat({ bridgePort, rel: path.relative(realMp, abs), secret: fenced ? secret : null }),
     invalidate: openHeld,
   });
 
@@ -497,4 +523,4 @@ function waitMounted(mp, timeoutMs) {
   });
 }
 
-module.exports = { deviceFolderMount, heldRefresher, pullMountArgs, PULL_ROW, isMountDaemonOf, mountDaemonsOf, killMountDaemons, releaseStale, lazyUnmount, UNMOUNT_MS, unmountStuckOf: (mp) => stuckAt(mp), openHeld, waitMounted };
+module.exports = { deviceFolderMount, heldRefresher, pullMountArgs, PULL_ROW, isMountDaemonOf, mountDaemonsOf, killMountDaemons, releaseStale, lazyUnmount, UNMOUNT_MS, unmountStuckOf: (mp) => stuckAt(mp), openHeld, waitMounted, bridgeStat };

@@ -168,7 +168,7 @@ function rcloneMountArgs({ row, remote, mountpoint, cacheDir = null, cacheGB = 1
     args.push('--log-level', LOG_LEVEL, ...vol,
       '--vfs-cache-mode', readOnly ? row.vfsCacheMode.ro : row.vfsCacheMode.rw, ...(readOnly ? ['--read-only'] : []),
       ...dirCacheArgs(row), '--timeout', row.timeouts.timeout, '--contimeout', row.timeouts.contimeout);
-  } else if (row && row.pull) {
+  } else if (row && row.pull) {   // no --log-level: rclone's own default, NOTICE. The program's environment holds the folder's secret (主开发 r15982): never DEBUG here, it may print a remote's settings
     args.push('--read-only', ...dirCacheArgs(row), '--vfs-cache-mode', 'minimal', '--timeout', '30s', '--contimeout', '10s', '--attr-timeout', '1s');
     if (cacheDir) args.push('--cache-dir', cacheDir);
   } else {
