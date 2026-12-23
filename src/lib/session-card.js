@@ -948,7 +948,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     const backBtn = document.createElement('button');
     backBtn.className = 'session-detail-btn session-detail-btn-primary';
     backBtn.innerHTML = ICON.terminal + ' ' + tr('Resume in Terminal');
-    backBtn.onclick = (e) => { e.stopPropagation(); app.resumeSession(s.sessionId, s.cwd, customName || s.name, { ...agentOpts }); };
+    backBtn.onclick = (e) => { e.stopPropagation(); app.resumeSession(s.sessionId, s.cwd, customName || s.name, { ...agentOpts, mode: 'terminal' }); };
     actionsDiv.appendChild(backBtn);
   } else if (s.status === 'stopped') {
     const savedMode = state.getSessionMode(s);

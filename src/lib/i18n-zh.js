@@ -19432,6 +19432,15 @@ export default {
   "VibeSpace cannot make sure which process it is, so it does not end it. Only you can end it there.": "VibeSpace 无法确认它是哪个进程，所以不会去结束它。只有你能在那台机器上结束它。",
   "It was started as process {pid}; check that this is still that program before you end it.": "它启动时的进程号是 {pid}；结束之前，请先确认这个号现在仍属于那个程序。",
   "This conversation still runs in a terminal on {machine}, so nothing was started. Go back into it with “Resume in Terminal” on its card, or terminate it there first.": "这个对话还在 {machine} 的终端里运行，所以没有启动任何程序。在它的卡片上用「以终端方式恢复」回到那个终端，或者先在那里终止它。",   // row B-fb3d (主开发 r16737): a chat beside it is refused (src/spawn/dial-hold.js)
-  "This conversation still runs in a terminal on another machine, so nothing was started. Go back into it with “Resume in Terminal” on its card, or terminate it there first.": "这个对话还在另一台机器的终端里运行，所以没有启动任何程序。在它的卡片上用「以终端方式恢复」回到那个终端，或者先在那里终止它。",
-  "it still runs in a terminal on its machine — the words wait until somebody goes back into it": "它还在自己那台机器的终端里运行——有人回到那个终端之前，这些话先等着",
+  "This conversation still runs in a terminal on {machine}, on another account than the one chosen for it, so nothing was started. Go back into it as it runs with “Resume in Terminal” on its card, or terminate it there first.": "这个对话还在 {machine} 的终端里运行，用的不是为它选的那个账号，所以没有启动任何程序。在它的卡片上用「以终端方式恢复」原样回到那个终端，或者先在那里终止它。",
+  "This conversation still runs in a terminal on {machine}, on an account VibeSpace does not know, so nothing was started. Go back into it as it runs with “Resume in Terminal” on its card, or terminate it there first.": "这个对话还在 {machine} 的终端里运行，VibeSpace 不知道它用的是哪个账号，所以没有启动任何程序。在它的卡片上用「以终端方式恢复」原样回到那个终端，或者先在那里终止它。",
+  "The program of this conversation still runs on {machine}, where nobody can read or answer it, so nothing was started. Resume it from its window and confirm to end it first, or terminate it on its card.": "这个对话的程序还在 {machine} 上运行，但没有人能看到或回应它，所以没有启动任何程序。在它的窗口里恢复并确认先结束它，或者在它的卡片上终止它。",
+  "{machine} isn’t responding — couldn’t verify whether this conversation is still running there. Retry in a moment.": "{machine} 没有响应——无法确认这个对话是否还在那里运行。请稍后重试。",
+  "another machine": "另一台机器",
+  "Another machine": "另一台机器",
+  "End the program that still runs?": "结束还在运行的程序？",
+  "This conversation’s program still runs on {machine}, but nobody can read or answer it. If it is in the middle of a turn, that turn is cut.": "这个对话的程序还在 {machine} 上运行，但没有人能看到或回应它。如果它正在执行一轮，那一轮会被中断。",
+  "End it and resume": "结束它并恢复",
+  "it still runs in a terminal on its machine — the words wait until somebody goes back into it": "这个对话还在它那台机器的终端里运行——有人回到那个终端之前，这些话先等着",
+  "its program still runs on its machine, where nobody can read or answer it — the words wait until somebody ends it": "这个对话的程序还在它那台机器上运行，但没有人能看到或回应它——有人结束它之前，这些话先等着",
 };

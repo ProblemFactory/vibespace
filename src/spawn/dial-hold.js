@@ -399,10 +399,25 @@ function parseFind(stdout) {
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 const HELD_GONE_KEY = i18nKey('No program on {machine} runs this conversation any more; nothing was started. Resume it again to start it.');
 const HELD_RUNS_KEY = i18nKey('This conversation still runs in a terminal on {machine}, so nothing was started. Go back into it with “Resume in Terminal” on its card, or terminate it there first.');
-const HELD_RUNS_UNNAMED_KEY = i18nKey('This conversation still runs in a terminal on another machine, so nothing was started. Go back into it with “Resume in Terminal” on its card, or terminate it there first.');
-/** a chat asked for beside the terminal of the same conversation that still runs there: its writer sweep would end that program */
-const HELD_RUNS = 'held-running';
-const heldRuns = (h) => { const n = givenName(h); return n ? { code: HELD_RUNS, message: HELD_RUNS_KEY.replace(/\{machine\}/g, () => n), i18n: { key: HELD_RUNS_KEY, params: { machine: n } } } : { code: HELD_RUNS, message: HELD_RUNS_UNNAMED_KEY, i18n: { key: HELD_RUNS_UNNAMED_KEY, params: {} } }; };
+const HELD_OTHER_KEY = i18nKey('This conversation still runs in a terminal on {machine}, on another account than the one chosen for it, so nothing was started. Go back into it as it runs with “Resume in Terminal” on its card, or terminate it there first.');
+const HELD_UNKNOWN_KEY = i18nKey('This conversation still runs in a terminal on {machine}, on an account VibeSpace does not know, so nothing was started. Go back into it as it runs with “Resume in Terminal” on its card, or terminate it there first.');
+const HELD_LOST_KEY = i18nKey('The program of this conversation still runs on {machine}, where nobody can read or answer it, so nothing was started. Resume it from its window and confirm to end it first, or terminate it on its card.');
+const MUTE_KEY = i18nKey('{machine} isn’t responding — couldn’t verify whether this conversation is still running there. Retry in a moment.');
+const ANOTHER = i18nKey('another machine'), ANOTHER_FIRST = i18nKey('Another machine');   // …in a sentence, and as its first word
+/** NO START ENDS A PROGRAM THAT LIVES AND WHOSE END NOBODY ASKED FOR (主开发 r16737, r16746): the terminal of the same conversation still runs there · …and no window can be opened on it */
+const HELD_RUNS = 'held-running', HELD_LOST = 'held-lost';
+/** where that is, for a sentence → { machine: the name a person gave it, else «another machine», words: that one is an interface word (src/lib/stopped-why.js i18nParams) } */
+const placeOf = (h, first = false) => { const n = givenName(h); return n ? { machine: n, words: null } : { machine: first ? ANOTHER_FIRST : ANOTHER, words: ['machine'] }; };
+const refusalAt = (h, code, key) => { const at = placeOf(h, key.startsWith('{machine}')); return { code, message: key.replace(/\{machine\}/g, () => at.machine), i18n: { key, params: { machine: at.machine }, ...(at.words ? { words: at.words } : {}) } }; };
+/** `why`: the account asked for is why it is not gone back into: 'other' = it runs on another one, 'unknown' = this hub does not know which */
+const heldRuns = (h, why = null) => refusalAt(h, HELD_RUNS, why === 'other' ? HELD_OTHER_KEY : why === 'unknown' ? HELD_UNKNOWN_KEY : HELD_RUNS_KEY);
+/** …`heldSid`: which one, so that the page can ask the person and name it in the yes; `hostId`: on which machine, for a page that named none (the create inferred it) */
+const heldLost = (h, sid) => ({ ...refusalAt(h, HELD_LOST, HELD_LOST_KEY), heldSid: String(sid), hostId: h.id });
+/** the look was not answered: never read as «nothing runs there» */
+const heldMute = (h) => refusalAt(h, 'keeper-probe-failed', MUTE_KEY);
+/** THE END A PERSON's PRESS ASKS FOR BEFORE ITS START (主开发 r16746): `endHeld` of a create: true = whichever terminal of this conversation runs there (a Restart, a move to another
+ *  account), or the very holder a person was asked about → that, else null. Never a create nobody pressed (`press`: false) */
+const endAskedOf = (data, { press = true } = {}) => (press && data && (data.endHeld === true || (typeof data.endHeld === 'string' && sidOk(data.endHeld))) ? data.endHeld : null);
 /** a machine's name where it is one a person gave → else null: a record made without a name wears the pairing's own id, and no sentence says an id */
 const givenName = (h) => { const n = h && typeof h.name === 'string' ? h.name.trim() : ''; return n && n !== h.id && n !== `host-dial-${h.deviceId}` && !(n === h.deviceId && /^grad-/.test(n)) ? n : null; };
 /** THE WAY BACK (主开发 r16712 / r16717): a create that names a holder (`heldSid`: the press on the card of a terminal that still runs on its paired
@@ -411,6 +426,6 @@ const givenName = (h) => { const n = h && typeof h.name === 'string' ? h.name.tr
 const wayBackOf = (data, { dial = false } = {}) => (!data || data.heldSid == null ? null
   : { sid: dial && data.mode !== 'chat' && data.hostId && data.resume && data.resumeId && !data.fork && typeof data.heldSid === 'string' && sidOk(data.heldSid) ? data.heldSid : null });
 /** …and its refusal where no program of that conversation is met there any more */
-const heldGone = (machine) => ({ code: 'held-gone', message: HELD_GONE_KEY.replace(/\{machine\}/g, () => String(machine)), i18n: { key: HELD_GONE_KEY, params: { machine: String(machine) } } });
+const heldGone = (h) => refusalAt(h, 'held-gone', HELD_GONE_KEY);
 
-module.exports = { wayBackOf, heldGone, heldRuns, givenName, HELD_RUNS, startSpec, againSpec, stopSpec, stopOf, findSpec, parseStop, parseFind, stopped, sidOk, WORDS, HELD_WORD, UNREAD_WORD, EXIT_ENDED, EXIT_CLIENT_LOST, EXIT_NO_ROAD, OVER, overOf, _texts: { LAUNCH, START, AGAIN, STOP, FIND, INNER } };
+module.exports = { wayBackOf, heldGone, heldRuns, heldLost, heldMute, endAskedOf, placeOf, givenName, HELD_RUNS, HELD_LOST, startSpec, againSpec, stopSpec, stopOf, findSpec, parseStop, parseFind, stopped, sidOk, WORDS, HELD_WORD, UNREAD_WORD, EXIT_ENDED, EXIT_CLIENT_LOST, EXIT_NO_ROAD, OVER, overOf, _texts: { LAUNCH, START, AGAIN, STOP, FIND, INNER } };

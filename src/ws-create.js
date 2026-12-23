@@ -338,11 +338,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // It only attaches (src/spawn/dial.js), so it carries no account: one saved with the conversation would end that program and start anew.
           // From here it is an adopted process (`keeperSid`), as a chat's
           if (data.heldSid != null) {
-            let dial = true; try { dial = hosts.get(data.hostId).transport === 'dial'; } catch { }   // a list not read is refused by its own words below
-            const way = HOLD.wayBackOf(data, { dial });
-            if (!way.sid) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...HOLD.heldGone(machineNameOf(data.hostId)) })); break; }
+            let heldOn = null; try { heldOn = hosts.get(data.hostId); } catch { }   // a list not read is refused by its own words below
+            const way = HOLD.wayBackOf(data, { dial: !heldOn || spawnFor(heldOn).id === 'dial' });
+            if (!way.sid) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...HOLD.heldGone(heldOn) })); break; }
             data.keeperSid = way.sid; data.ignoreNoConvo = true;
-            for (const k of ['accountId', 'poolPin', 'restartOf']) delete data[k];
+            for (const k of ['accountId', 'poolPin', 'restartOf', 'endHeld']) delete data[k];
           }
           // ...and the guard below waves a request through only for a fork that something MINTS, never for the word alone
           if (capsOf(backend).streamProtocol && data.resume && data.resumeId && !forkMinter) {
@@ -2358,7 +2358,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             effort: session._effort || null,
             modelOrigin: session._modelOrigin || null, // B-6b6d: which fact the spawn's model/effort came from — a restart must not turn an honest
             effortOrigin: session._effortOrigin || null, // "this conversation's own value" row into a guess
-            valuesNotKnown: session._valuesNotKnown === true || undefined, // B-fb3d: …or that nobody has read what it runs with (the way back into a running program)
+            valuesNotKnown: session._valuesNotKnown || undefined, // B-fb3d: …or that nobody has read what it runs with (the way back into a running program)
             startedByKey: typeof session._startedByKey === 'boolean' ? session._startedByKey : undefined, // r16359: …and whether a key started it
             savedAtStart: session._savedAtStart || null, // r15096: …kept in the record, so a hub restart in between knows it (boot-restore)
             picks: session._picks,   // 主开发 r15027: what the conversation still owes of its stated picks, or that none are owed (a restart of the hub asks again)
@@ -2515,7 +2515,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 effort: session._effort || null,
                 modelOrigin: session._modelOrigin || null,
                 effortOrigin: session._effortOrigin || null,
-                valuesNotKnown: session._valuesNotKnown === true || undefined,
+                valuesNotKnown: session._valuesNotKnown || undefined,
                 startedByKey: typeof session._startedByKey === 'boolean' ? session._startedByKey : undefined,
                 savedAtStart: session._savedAtStart || null,
                 outputStyle: session._outputStyle || null,

@@ -9182,6 +9182,7 @@ await section(async () => {
     ["src/sock-path.js", "const TMP_BASE = '/tmp';", "per-user", "vs-dev-<uid>"],
     ["src/spawn/ssh.js", "'vs-tok-'", "unique", "mkdtemp"],
     ["src/spawn/dial-hold.js", "K=\"/tmp/vs-$S\"", "unique", "a held terminal's socket on its PAIRED machine, by the terminal's own id (row B-fb3d): dtach makes it, and it is used only where it is a socket of this very user and the holder on record is that process"],
+    ["src/discovery-facts.js", "sockDir = '/tmp'", "read", "row B-fb3d: does that held terminal's socket stand, and is it this user's? A stat by the machine's own list of what it holds; nothing is made there"],
     ["src/ssh-key.js", "'vs-key-'", "unique", "mkdtemp"],
     ["src/usage-routes.js", "function probeCwdOf(probeConfigDir)", "read", "a cwd, nothing made"],
     ["data/bin/vibespace-window", "`vibespace-window-${typeof process.getuid", "per-user", "the window CLI's shot folder, this user's (B-3767)"],

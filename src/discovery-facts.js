@@ -29,7 +29,7 @@
  * scripts/test-writer-sweep.mjs drives the same live pids through both).
  */
 const fs = require('fs');
-const { readWholeSync, readExactSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
+const { readWholeSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const { spawnSync } = require('child_process');
 const path = require('path');
 const zlib = require('zlib');
@@ -939,7 +939,7 @@ function heldProgramsOf(home, { sockDir = '/tmp', uid = typeof process.getuid ==
   let names = []; try { names = fs.readdirSync(root).filter((n) => HELD_SID.test(n)); } catch (e) { return e && e.code === 'ENOENT' ? { holds: [], left: 0 } : null; }
   const left = Math.max(0, names.length - HELD_MARKS_MAX);
   if (left) names = names.map((n) => [n, changed(n)]).sort((a, b) => b[1] - a[1]).slice(0, HELD_MARKS_MAX).map((x) => x[0]);
-  const linesOf = (f) => { let fd = null; try { fd = fs.openSync(f, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0)); if (!fs.fstatSync(fd).isFile()) return []; const b = Buffer.alloc(HELD_FILE_MAX); return b.toString('utf-8', 0, readExactSync(fd, b, 0, HELD_FILE_MAX, 0)).split('\n'); } catch { return []; } finally { if (fd !== null) fs.closeSync(fd); } };
+  const linesOf = (f) => { try { return fs.statSync(f).isFile() ? readHeadText(f, HELD_FILE_MAX).split('\n') : []; } catch { return []; } };   // never a pipe: its open waits for a writer
   const holds = [];
   for (const sid of names) {
     try {

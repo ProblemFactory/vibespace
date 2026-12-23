@@ -312,8 +312,8 @@ console.log('⑨b a wake whose conversation still runs in a terminal of its mach
 {
   // row B-fb3d (主开发 r16737 (3)): the create refuses a chat beside that terminal (test-dial-terminal-back), and the reopen hands the refusal's code on. Here the REAL start (src/server/delivery-wake.js) over the
   // real park and the real line: the wake ends by that name, the words wait, the row can say why, and no clock asks again
-  const WK = require(path.join(REPO, 'src/server/delivery-wake.js')), RL = require(path.join(REPO, 'src/server/resume-line.js')), no = require(path.join(REPO, 'src/spawn/dial-hold.js')).heldRuns({ id: 'h-1', name: 'box-p', deviceId: 'd-1' });
-  const run = async (tag, X, mod = WK) => {
+  const WK = require(path.join(REPO, 'src/server/delivery-wake.js')), RL = require(path.join(REPO, 'src/server/resume-line.js')), HD = require(path.join(REPO, 'src/spawn/dial-hold.js')), AT = { id: 'h-1', name: 'box-p', deviceId: 'd-1' };
+  const run = async (tag, X, mod = WK, no = HD.heldRuns(AT)) => {
     const R = rig(tag); let reopens = 0;
     const orch = mod.create({ resumeLine: RL.createResumeLine({ start: (e) => e.payload.run(e), log: () => { } }), getStashHandover: () => R.view, now: () => R.c.now,
       seams: { keyOf: (cid) => ({ sessionKey: `claude:${cid}` }), factsOf: async () => ({ goal: 'none', timerMark: null, queue: 0, mode: 'chat', cwd: '/w', hostId: 'h-1', kept: true, stopReason: 'dead-socket-at-boot', stoppedAt: R.c.now - 60e3, endedBy: null, accountId: null }),
@@ -325,7 +325,9 @@ console.log('⑨b a wake whose conversation still runs in a terminal of its mach
   };
   const g = await run('held-running', CID(34)), WSRC = fs.readFileSync(path.join(REPO, 'src/server/delivery-wake.js'), 'utf8');
   ok(g.reopens === 1 && g.owed === 0 && g.stash >= 1 && g.posts === 1 && g.charged === 0 && JSON.stringify(g.ends) === '[["failed","held-running"]]' && g.row === 'held-running' && g.said, 'one try, also hours later; nothing charged; the words wait, the row names the reason and the journal has the sentence', g);
-  const x = await run('held-running-red', CID(35), mutantCopies('peer-state-held-mute', REPO).load('src/server/delivery-wake.js', anchored(WSRC, "...(r && r.code === 'held-running' ? { code: r.code } : {}), ", '', 'held-mute'), 'held-mute'));
+  const l = await run('held-lost', CID(36), WK, HD.heldLost(AT, 'h-7'));   // (r16746) one no window can reach: nobody is there to be asked, so it ends the same way by its own name
+  ok(l.reopens === 1 && l.owed === 0 && l.stash >= 1 && l.charged === 0 && JSON.stringify(l.ends) === '[["failed","held-lost"]]' && l.row === 'held-lost' && l.said, '…and by its own name where no window can reach that program', l);
+  const x = await run('held-running-red', CID(35), mutantCopies('peer-state-held-mute', REPO).load('src/server/delivery-wake.js', anchored(WSRC, "...(r && /^held-(running|lost)$/.test(r.code || '') ? { code: r.code } : {}), ", '', 'held-mute'), 'held-mute'));
   ok(x.reopens === 1 && JSON.stringify(x.ends) === '[["failed",null]]' && x.row !== 'held-running', '⑨b RED CONTROL (the name dropped, a copy): the row can only say that the resume failed', x);
 }
 

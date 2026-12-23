@@ -197,8 +197,11 @@ function savedByHub(note, id, config) {
 
 /** What a live session runs with, as the hub holds it now → the note, or null (no session; a record the hub could not read; a run whose values it never knew). */
 function runValuesOf(s) {
-  if (!s || typeof s !== 'object' || s._metaUnread || s._valuesNotKnown === true) return null;   // (B-fb3d: it went back into a program that ran already, and nobody has read what that one runs with)
+  if (!s || typeof s !== 'object' || s._metaUnread) return null;
   const word = (v) => (typeof v === 'string' && v ? v : null);
+  // B-fb3d: it went back into a program that ran already, and nobody has read what that one runs with: known of it is at most whose account it is (`accountOnly`), an
+  // account's id or, by the word «own-login», that machine's own login: that one is SAID, for a blank is «not known»
+  if (s._valuesNotKnown) { const on = word(s._accountId) || (s._valuesNotKnown === 'own-login' ? 'subscription' : null); return on ? { backend: word(s.backend) || 'claude', ids: [s.claudeSessionId, s.backendSessionId].filter((x) => word(x)), accountId: on, accountOnly: true } : null; }
   return {
     backend: word(s.backend) || 'claude', ids: [s.claudeSessionId, s.backendSessionId].filter((x) => word(x)),
     permission: word(s._permissionMode), effort: word(s._effort), effortOrigin: word(s._effortOrigin),
@@ -220,14 +223,14 @@ function keptRunValues(meta, { id = '', at = 0 } = {}) {
   if (meta.webuiSessionId !== id) return no('the record kept is another run\'s');
   const made = Number(meta.createdAt) || 0, minted = Number((/^sess-\d+-(\d+)$/.exec(id) || [])[1]) || 0;
   if (at ? made !== at : !minted || made < minted) return no('the record kept has another start');
-  if (meta.valuesNotKnown === true) return no('it had gone back into a program that ran already, and nobody read what that one ran with');   // B-fb3d
+  if (meta.valuesNotKnown) { const run = runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _accountId: meta.accountId, _valuesNotKnown: meta.valuesNotKnown }); return run ? { run } : no('it had gone back into a program that ran already, and nobody read what that one ran with'); }   // B-fb3d
   if (!('permissionMode' in meta)) return no('its record does not say what it ran with');   // (an older one, or of a run whose own record could not be read)
   return { run: runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _permissionMode: meta.permissionMode, _effort: meta.effort, _effortOrigin: meta.effortOrigin,
     _accountId: meta.accountId, name: meta.name, _nameExplicit: meta.nameExplicit === true, _savedAtStart: meta.savedAtStart, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _openedMode: meta.openedMode }) };
 }
 /** …and what a kept record holds for it (boot-restore keptMetaOfSession): nothing where the hub could not read the run's own record */
 function keptRunFacts(s) {
-  const v = runValuesOf(s); if (!v) return {};
+  const v = runValuesOf(s); if (!v || v.accountOnly) return {};
   return { permissionMode: v.permission, effort: v.effort, effortOrigin: v.effortOrigin, savedAtStart: v.saved, ...(v.savedAtFallback === null ? {} : { savedAtFallback: v.savedAtFallback }), ...(v.byKey === null ? {} : { startedByKey: v.byKey }) };
 }
 
@@ -247,6 +250,7 @@ function restartCarry(data, run, { strictest = '', accounts = false, bound = fal
   const ask = data && data.restartOf;
   if (!ask || typeof ask !== 'object' || typeof ask.run !== 'string' || !ask.run) return null;
   const states = new Set(Array.isArray(ask.states) ? ask.states.filter((k) => RESTART_STATES.includes(k)) : []);
+  const paid = run && run.accountOnly === true && run.backend === (data.backend || 'claude') && run.ids.includes(data.resumeId) ? run.accountId : ''; if (run && run.accountOnly) run = null;   // B-fb3d: a run of which this hub knows what paid it, and nothing else
   const r = run && run.backend === (data.backend || 'claude') && run.ids.includes(data.resumeId) ? run : null;
   const out = {}, from = {};
   let effortOrigin = null, nameExplicit = null;
@@ -275,6 +279,7 @@ function restartCarry(data, run, { strictest = '', accounts = false, bound = fal
   if (states.has('account')) { from.account = 'stated'; if (loginSaid) out.accountId = 'subscription'; if (loginSaid && now && now.account) out.savedPicks = { ...now, account: then ? then.account : '' }; }
   else if (r && accounts && (bound || standsIn || !moved('account'))) { out.accountId = r.accountId || 'subscription'; from.account = standsIn ? 'stands-in' : 'run'; }   // no account = this machine's own login, SAID (silence means the instance's default account)
   else if (accounts && picked && !standsIn) { out.accountId = now.account; from.account = r ? 'picked' : 'saved'; }   // …over the account a restart nobody pressed names (the pool's own)
+  else if (paid && accounts && !data.accountId) { out.accountId = paid; from.account = 'run'; }   // B-fb3d: nobody named another
   else from.account = standsIn ? 'stands-in' : data.accountId ? 'saved' : 'none';
   if (from.account === 'stands-in') out.savedPicks = { ...now, account: then ? then.account : '' };   // r15159: the pick was not applied, only put off: the new run notes what was saved BEFORE it, so the next restart after its login is signed in lands on it
   const lands = ('accountId' in out ? out.accountId : data.accountId) || '';

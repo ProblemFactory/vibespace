@@ -19431,6 +19431,15 @@ export default {
   "VibeSpace cannot make sure which process it is, so it does not end it. Only you can end it there.": "どのプロセスか確かめられないため、VibeSpace は終了させません。そのマシン上で終了できるのはあなただけです。",
   "It was started as process {pid}; check that this is still that program before you end it.": "起動時のプロセス番号は {pid} です。終了する前に、その番号が今もそのプログラムのものか確かめてください。",
   "This conversation still runs in a terminal on {machine}, so nothing was started. Go back into it with “Resume in Terminal” on its card, or terminate it there first.": "{machine} のターミナルでこの会話がまだ動いているため、何も起動していません。カードの「ターミナルで再開」でそのターミナルに戻るか、先にそこで終了してください。",   // row B-fb3d (主开发 r16737): a chat beside it is refused (src/spawn/dial-hold.js)
-  "This conversation still runs in a terminal on another machine, so nothing was started. Go back into it with “Resume in Terminal” on its card, or terminate it there first.": "別のマシンのターミナルでこの会話がまだ動いているため、何も起動していません。カードの「ターミナルで再開」でそのターミナルに戻るか、先にそこで終了してください。",
-  "it still runs in a terminal on its machine — the words wait until somebody goes back into it": "自分のマシンのターミナルでまだ動いています——誰かがそのターミナルに戻るまで、言葉は待っています",
+  "This conversation still runs in a terminal on {machine}, on another account than the one chosen for it, so nothing was started. Go back into it as it runs with “Resume in Terminal” on its card, or terminate it there first.": "{machine} のターミナルでこの会話がまだ動いていて、選ばれたものとは別のアカウントを使っているため、何も起動していません。カードの「ターミナルで再開」で今のままそのターミナルに戻るか、先にそこで終了してください。",
+  "This conversation still runs in a terminal on {machine}, on an account VibeSpace does not know, so nothing was started. Go back into it as it runs with “Resume in Terminal” on its card, or terminate it there first.": "{machine} のターミナルでこの会話がまだ動いていて、どのアカウントを使っているか VibeSpace には分からないため、何も起動していません。カードの「ターミナルで再開」で今のままそのターミナルに戻るか、先にそこで終了してください。",
+  "The program of this conversation still runs on {machine}, where nobody can read or answer it, so nothing was started. Resume it from its window and confirm to end it first, or terminate it on its card.": "この会話のプログラムは {machine} でまだ動いていますが、誰も画面を見ることも応答することもできないため、何も起動していません。ウィンドウで再開して先に終了することに同意するか、カードで終了してください。",
+  "{machine} isn’t responding — couldn’t verify whether this conversation is still running there. Retry in a moment.": "{machine} が応答しません——この会話がまだそこで動いているか確認できませんでした。少ししてからもう一度お試しください。",
+  "another machine": "別のマシン",
+  "Another machine": "別のマシン",
+  "End the program that still runs?": "まだ動いているプログラムを終了しますか？",
+  "This conversation’s program still runs on {machine}, but nobody can read or answer it. If it is in the middle of a turn, that turn is cut.": "この会話のプログラムは {machine} でまだ動いていますが、誰も画面を見ることも応答することもできません。ターンの途中なら、そのターンは中断されます。",
+  "End it and resume": "終了して再開",
+  "it still runs in a terminal on its machine — the words wait until somebody goes back into it": "この会話は、そのマシンのターミナルでまだ動いています——誰かがそのターミナルに戻るまで、メッセージは待機します",
+  "its program still runs on its machine, where nobody can read or answer it — the words wait until somebody ends it": "この会話のプログラムは、そのマシンでまだ動いていますが、誰も画面を見ることも応答することもできません——誰かが終了するまで、メッセージは待機します",
 };

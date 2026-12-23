@@ -130,7 +130,7 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
   /** can a Resume find this CLI's held program again? true = by its own lock file · false = never (a plain shell) · 'ask' = only by the
    *  conversation's id on the machine's record */
   const resumableOf = (backend) => (terminalOnly(backend || 'claude') ? false : locksOf(backend || 'claude') ? true : 'ask');
-  const ranOn = new Map();   // holder → { account: the one its window ran on, deviceId }, as this hub saw it: a window that goes by itself takes its record along. Gone with its program (`isOver`); one that ends with no window here to see it leaves its two names until this hub's next start
+  const ranOn = new Map();   // holder → { account: the one its window ran on, own: that machine's own login, deviceId }, as this hub saw it: a window that goes by itself takes its record along. Gone with its program (`isOver`); one that ends with no window here to see it leaves its two names until this hub's next start
   const called = new Map();  // holder → its terminal's name, for the notice of a machine that asks first: its window's as last seen here, or its kept record's
   const nameOf = (sid) => { const w = windowOf(sid); return (w && w[1].name) || called.get(String(sid)) || null; };
   const owedNow = new Map();   // holder → who owes its end in this hub's life: true (a Terminate, a window that went), or the removal of its machine (`removedBy`'s own record)
@@ -150,7 +150,7 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
     const s = activeSessions.get(id);
     if (!s || s._metaUnread) return !roads().done || listings().some((u) => u.id === id || u.sock === id) ? 'coming' : undefined;
     if (s.mode === 'chat' || !s.keeperSid || !s._dialDeviceId) return null;
-    if (!ranOn.has(String(s.keeperSid))) ranOn.set(String(s.keeperSid), { account: s._accountId || null, deviceId: s._dialDeviceId });   // the first window's: one that met the program again changed nothing of it
+    if (!ranOn.has(String(s.keeperSid))) ranOn.set(String(s.keeperSid), { account: s._accountId || null, own: !s._accountId && s._valuesNotKnown !== true, deviceId: s._dialDeviceId });   // the first window's: one that met the program again changed nothing of it
     if (s.name) called.set(String(s.keeperSid), String(s.name));
     return { sid: String(s.keeperSid), resumable: resumableOf(s.backend) };
   }
@@ -306,9 +306,9 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
     const t = userTodos; if (!t || typeof t.add !== 'function') return true;
     if (t.isHeldUnread?.()) { t.whenRead?.(() => { if (unjudged.has(sid)) tell(sid, h, pid); }, 'a program on a paired machine that cannot be judged'); return false; }
     if (t.filedEver(INBOX_KEY, itemOf(sid))) return true;
-    const name = nameOf(sid), text = name && name !== PLAIN_NAME ? { key: UNJUDGED_KEY, params: { name: String(name), machine: h.name } } : { key: UNJUDGED_PLAIN_KEY, params: { machine: h.name } };
+    const name = nameOf(sid), at = HOLD.placeOf(h), machine = at.words ? { key: at.machine } : at.machine, text = name && name !== PLAIN_NAME ? { key: UNJUDGED_KEY, params: { name: String(name), machine } } : { key: UNJUDGED_PLAIN_KEY, params: { machine } };
     const detail = [{ key: UNJUDGED_WHY_KEY }, ...(pid ? [{ key: UNJUDGED_PID_KEY, params: { pid: String(pid) } }] : [])];
-    const fill = (w) => w.key.replace(/\{(\w+)\}/g, (m, k) => (w.params && w.params[k] !== undefined ? w.params[k] : m));
+    const fill = (w) => w.key.replace(/\{(\w+)\}/g, (m, k) => (w.params && w.params[k] !== undefined ? (w.params[k] && w.params[k].key) || w.params[k] : m));
     try { t.add(INBOX_KEY, { origin: 'machines', kind: 'notice', urgency: 'normal', by: 'agent', sessionName: 'Machines', text: fill(text), detail: detail.map(fill).join('\n'), i18n: { text, detail }, itemKey: itemOf(sid) }); log(`${sid}: nobody can judge its program on ${h.id} — said in For you, once`); return true; }
     catch (e) { log(`${sid}: that nobody can judge its program could not be said in For you: ${(e && (e.code || e.name)) || 'error'}`); return false; }
   }
@@ -490,7 +490,7 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
   });
 
   /**
-   * The living holder of a conversation there → { sid } attach to it (the way back: with `account`, the one this hub knows it runs on, or null) · {} none, a start may follow · or why neither: { window } a live window of
+   * The living holder of a conversation there → { sid } attach to it (with `account`, the one this hub knows it runs on; the way back's may be null: not known) · {} none, a start may follow · or why neither: { window } a live window of
    * this hub holds it (the live guard's fields: a CLI whose conversation this hub never learned passes that guard) · { coming } its window may
    * still be on its way back at this start, or a start is under way there (its program not on record yet) · { mayWrite: pid } the machine
    * answered, and a program that may write this conversation could not be judged, or had to go first and was not confirmed gone, or is a listed
@@ -498,28 +498,30 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
    * the machine's record to name: this hub's own records (what is owed, a window's kept one) are the cause, the machine did answer · { refused } the ask refused by name for good (no
    * shell there), in the refusal's own words · null no answer. A listed record that cannot be read at all (`unsure`), or roads «not known» for
    * this whole start: a living holder is still met, and nothing is ended.
-   * WHAT MAY NOT STAND BESIDE A START is ended here, by its record, as the act of who asks (the writer sweep's place, src/writer-sweep.js): a
-   * holder of this conversation that cannot be attached to, one whose end was asked for already, one that runs on another `account` than the
-   * one asked for (as a chat's: an account picked, or saved with the conversation, starts anew — but a program this hub knows to run on that
-   * very account is met again), and a program of THIS hub that no window holds and whose conversation nobody can tell — it may be this one;
-   * such a one of another hub is left. One a live window holds is neither ended nor started beside.
+   * A holder that is met says whose account it runs on, as far as this hub knows: `account` = that one's id, `own` = that machine's own login, neither = not known.
+   * NO START ENDS A PROGRAM THAT LIVES AND WHOSE END NOBODY ASKED FOR (主开发 r16737, r16746): { held, why } it runs there, and not on the `account` that was
+   * asked for: 'other' = on another one, 'unknown' = this hub does not know on which (a chat's question, `look`, tells no why: whatever it runs on) ·
+   * { lost } it runs there and no window can be opened on it. WHAT IS ENDED HERE, by its record, as the act of who asks, before the start goes on: a holder
+   * of this conversation whose end was asked for already (owed), or is asked for by this very press (`end`: true = whichever it is, else that holder alone),
+   * and a program of THIS hub that is owed an end, that no window holds and whose conversation nobody can tell — it may be this one. One such a press
+   * could not end is owed it, as a Terminate's is. One a live window holds is neither ended nor started beside.
    * A HOLDER WHOSE END IS STILL OUT (`ending`; its window went by itself meanwhile) is waited for, then all of it is asked again: ended ⇒ a start;
    * owed ⇒ as every one owed, above; refused by the machine ⇒ met again. `onWait(ms)`: told as that wait begins, with its bound, and with 0 as it is over. Over the bound, or
    * another one out by then: it may write, and nothing is started. No order is written for a holder a new window holds.
    * `back` (主开发 r16717): THE WAY BACK, a press on the card of that very program, which named its holder. Nothing is ended for it and nothing may be
    * started after it: a living holder of this conversation is met whatever account it runs on, and whatever end was owed it (a person goes back
    * to it: `take` lets that end go); {} says that there is none any more.
-   * `look`: THE CHAT'S QUESTION before its writer sweep, which would end such a program: { sid } a living one that a window could be opened on and whose end
-   * nobody asked for, whatever account it runs on (the chat is refused); {} none, or one that is to end: the sweep's. Nothing is ended for it.
+   * `look`: THE CHAT'S QUESTION before its writer sweep, which would end such a program: it attaches to none, so a living one is { held } whatever it runs on.
+   * One whose conversation nobody can tell is not asked about (the sweep's, as before).
    */
-  async function find(hostId, conversationId, { by = 'system:spawn', backend = 'claude', account = null, back = null, look = false, waited = false, onWait = null, settled = false } = {}) {
-    const again = (more) => find(hostId, conversationId, { by, backend, account, back, look, waited, onWait, settled, ...more });
+  async function find(hostId, conversationId, { by = 'system:spawn', backend = 'claude', account = null, back = null, look = false, end = null, waited = false, onWait = null, settled = false } = {}) {
+    const again = (more) => find(hostId, conversationId, { by, backend, account, back, look, end, waited, onWait, settled, ...more });
     try {
       const h = hosts.get(hostId);
       for (const w of bridge?.goneNow?.(h.deviceId) || []) await oweGone(w);
       const dm = await hosts.deviceBounded(hostId, 15000);
       const spec = HOLD.findSpec({ conversationId, locks: locksOf(backend) });
-      const r = HOLD.parseFind((await dm.runCmd(spec.cmd, spec.args, { timeoutMs: 15000, by }))?.stdout);
+      const r = HOLD.parseFind((await dm.runCmd(spec.cmd, spec.args, { timeoutMs: 15000, by, consent: true }))?.stdout);   // the create is the consent (as src/server/remote-cli.js): one fixed text that only reads. Never the STOP below
       if (!r) return null;
       const named = [...r.live, ...r.lost, ...r.unread];
       const mayWrite = (sid, pid = null) => { const p = pid || r.pids[sid]; return p ? { mayWrite: p } : { coming: true }; };   // no pid on record yet: a start under way there
@@ -544,25 +546,30 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
       const apart = way && named.find((sid) => way.stays(sid)); if (apart) return mayWrite(apart);
       if (r.unread.length) return mayWrite(r.unread[0]);
       const kept = await orphans(), left = kept.list.filter(({ m }) => leftOn(m, h.deviceId)), due = await owedOf(h.deviceId, left), owed = new Map(due.rows.map((o) => [o.sid, o])), over = (sid) => owed.has(sid) && !owed.get(sid).unfound;
-      const runsOnIt = (sid) => !account || ranOn.get(sid)?.account === account || left.some(({ m }) => m.keeperSid === sid && m.accountId === account);
-      // what cannot be read just now may name them: the folder of owed ends any of them (none is met again either), a kept record its own holder — as one on
-      // this account, as one of this hub. One no client can reach is ended all the same
-      const found = [...r.live, ...r.noid.filter((sid) => !windowOf(sid))], notKnown = (sids) => { const sid = sids.find((x) => r.pids[x]); return sid ? { mayWrite: r.pids[sid] } : { dark: true }; };
+      /** what this hub knows it to run on: an account's id, 'subscription' = that machine's own login, null = not known */
+      const paysOf = (sid) => { const w1 = ranOn.get(sid), m = (left.find((x) => x.m.keeperSid === sid) || {}).m; return (w1 && w1.account) || (m && m.accountId) || ((w1 ? w1.own : m && 'accountId' in m && m.valuesNotKnown !== true) ? 'subscription' : null); };
+      const runsOnIt = (sid) => !account || paysOf(sid) === account, asked = (sid) => end === true || end === sid;   // `asked`: this very press asks for its end
+      // what cannot be read just now may name them: the folder of owed ends any of them (none is met again either), a kept record one whose conversation nobody
+      // can tell as this hub's own
+      const noid = look ? [] : r.noid.filter((sid) => !windowOf(sid)), found = [...r.live, ...noid], notKnown = (sids) => { const sid = sids.find((x) => r.pids[x]); return sid ? { mayWrite: r.pids[sid] } : { dark: true }; };
       const near = look ? [...r.live, ...r.lost] : found; if (due.unread && near.length) return notKnown(near);
-      if (look) { const sid = r.live.find((x) => !over(x)), lost = r.lost.find((x) => !over(x)); return sid ? { sid } : lost ? mayWrite(lost) : {}; }
-      const met = back ? r.live.find((sid) => sid === back) || r.live[0] : r.live.find((sid) => !over(sid) && runsOnIt(sid));
-      if (met) return { sid: met, ...(back ? { account: ranOn.has(met) ? ranOn.get(met).account : (left.find(({ m }) => m.keeperSid === met) || { m: {} }).m.accountId || null } : {}) };
-      if (back) return r.lost.length ? mayWrite(r.lost[0]) : {};   // it lives there and no client can reach it: said as that
-      const dim = found.filter((sid) => !over(sid) && kept.mayName(sid)); if (dim.length) return notKnown(dim);
-      const ends = [...r.live, ...r.lost, ...r.noid.filter((sid) => owed.has(sid))];
+      const met = look ? null : back ? r.live.find((sid) => sid === back) || r.live[0] : r.live.find((sid) => !over(sid) && !asked(sid) && runsOnIt(sid));
+      if (met) { const on = paysOf(met), id = on === 'subscription' ? null : on; return { sid: met, ...(id || back ? { account: id } : {}), ...(on === 'subscription' ? { own: true } : {}) }; }
+      if (back) return r.lost.length ? { lost: r.lost[0] } : {};
+      const unasked = (sid) => !over(sid) && !asked(sid), runs = r.live.find(unasked), lost = r.lost.find(unasked);
+      if (runs) return { held: runs, ...(look ? {} : { why: paysOf(runs) ? 'other' : 'unknown' }) };
+      if (lost && !r.lost.some(asked)) return { lost };   // (two of them, and the yes was about one: that one is ended, then the other is said)
+      const dim = noid.filter((sid) => !over(sid) && kept.mayName(sid)); if (dim.length) return notKnown(dim);
+      const ends = [...[...r.live, ...r.lost].filter((sid) => !unasked(sid)), ...(look ? [] : r.noid.filter((sid) => owed.has(sid)))];
       const notNow = ends.find((sid) => !way || way.unsure || way.coming(sid) || way.stays(sid) || windowOf(sid)); if (notNow) return mayWrite(notNow);
       for (const sid of ends) {
-        const { a } = await askStop(hostId, sid, { by, connectMs: 8000 });
-        if (!HOLD.stopped(a)) { log(`${sid}: it may hold ${String(conversationId).slice(0, 8)} and its end was not confirmed (${a ? a.answer : 'no answer'}) — nothing is started beside it`); return a ? mayWrite(sid, a.pid) : null; }
-        log(`${sid}: ended first (${a.answer}${owed.has(sid) ? ', its end was owed' : ''}) — ${String(conversationId).slice(0, 8)} is started anew`);
+        const { a, refused } = await askStop(hostId, sid, { by, connectMs: 8000 });
+        if (!HOLD.stopped(a) && !over(sid) && asked(sid) && !(a && (a.answer === 'NOBIRTH' || a.answer === 'UNREAD') && !a.left)) await owe(sid, h.deviceId, 'the start that asked for its end did not see it end', { by });   // as a Terminate's (src/ws-handler.js heldAsk)
+        if (!HOLD.stopped(a)) { log(`${sid}: it may hold ${String(conversationId).slice(0, 8)} and its end was not confirmed (${a ? a.answer : 'no answer'}) — nothing is started beside it`); return a || refused ? mayWrite(sid, a && a.pid) : null; }
+        log(`${sid}: ended first (${a.answer}${over(sid) ? ', its end was owed' : asked(sid) ? ', as this press asked' : ', its end was owed'}) — ${String(conversationId).slice(0, 8)} is started anew`);
         await owed.get(sid)?.done();
       }
-      return {};
+      return lost ? { lost } : {};
     } catch (e) {
       log(`the look for a holder of ${String(conversationId).slice(0, 8)} was not answered: ${(e && (e.code || e.name)) || 'error'}`);
       return e && e.code === 'windows_no_shell' ? { refused: { code: e.code, message: e.message, i18n: { key: NO_SHELL_KEY, params: { shell: (e.params && e.params.shell) || 'sh' } } } } : null;

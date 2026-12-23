@@ -853,6 +853,7 @@ const I_RECV = {
   'src/dial-facts.js|holder': ['host', 'the machine whose name a new pairing\'s device id twins, named in the name_taken refusal (the machine rename\'s second follow, r11573 H3)'],
   'src/lib/sidebar-mounts.js|r': ['host', 'the machine\'s new name in the rename\'s own toast (the machine rename, U2)'],
   // B-55ac: the refusal of an end pressed on a page (src/server/page-end.js): its sentence's key and parameters, the page's own translation
+  'src/lib/session-lifecycle.js|msg': ['host', 'row B-fb3d (主开发 r16746): a refused create\'s sentence as its key and parameters — the confirm takes the machine\'s name alone (i18nParams(msg.i18n).machine)'],
   'src/lib/session-lifecycle.js|j': ['words', 'B-55ac: /api/kill-pid\'s refusal, one of page-end.js\'s fixed sentences by its key («pid N» and a paired machine\'s name its only parameters)'],
   'src/lib/sidebar-mounts.js|e.body': ['words', 'B-55ac: /api/ports/kill-orphan\'s refusal, one of page-end.js\'s fixed sentences by its key'],
   'src/lib/sidebar-rail.js|kr': ['words', 'B-55ac: the same refusal, drawn by the Ports panel'],

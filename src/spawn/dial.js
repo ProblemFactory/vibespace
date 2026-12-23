@@ -211,13 +211,17 @@ function dialLadder(c) {
                 return true;
               };
               // A LOOK FOR A LIVING HOLDER (B-fb3d; dial-holds.js `find`) that lets nothing start, by its own words → true: the socket is answered
+              const endAsked = HOLD.endAskedOf(data, { press: !(ws && ws._headless) });   // a person's press that says so: a Restart, a move to another account, the yes of the question about one nobody can reach
               const heldSays = (k) => {
                 const no = (m) => { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...m })); return true; };
                 if (k && k.window) { return no({ code: 'resume-already-live', ...k.window, message: 'This conversation is already running in a live session — opening that instead of starting a second copy.' }); }
                 if (k && k.coming) { return no({ code: 'resume-in-flight', message: 'This conversation is already being resumed — its window opens when that finishes.' }); }
-                if (k && k.mayWrite) { return no(sweepBlock({ unproven: [k.mayWrite] }, h.name)); }
-                if (k && k.dark) { return no(holdDark(h.name)); }   // the machine answered; what this hub owes there, or a record it kept, could not be read
-                return k ? false : no({ code: 'keeper-probe-failed', message: `${h.name} isn’t responding — couldn’t verify whether this conversation is still running there. Retry in a moment.` });
+                const at = HOLD.placeOf(h), there = (m) => (at.words ? { ...m, i18n: { ...m.i18n, words: at.words } } : m);   // a machine nobody named is no id in a sentence
+                if (k && k.mayWrite) { return no(there(sweepBlock({ unproven: [k.mayWrite] }, at.machine))); }
+                if (k && k.dark) { return no(there(holdDark(at.machine))); }   // the machine answered; what this hub owes there, or a record it kept, could not be read
+                // it lives there and nobody asked for its end (主开发 r16737, r16746): refused by name, nothing started, nothing ended
+                if (k && (k.held || k.lost)) { console.log(`[dial] the held terminal ${k.held || k.lost} runs ${String(data.resumeId).slice(0, 8)}${k.lost ? ' and no window can reach it' : ''} — nothing is started beside it`); return no(k.held ? HOLD.heldRuns(h, k.why) : HOLD.heldLost(h, k.lost)); }
+                return k ? false : no(HOLD.heldMute(h));
               };
   async function terminal() {
             // TERMINAL-on-dial (B-0d70): the device runs claude/codex in a
@@ -251,8 +255,9 @@ function dialLadder(c) {
               // words: the look not answered (the chat's); a live window of this hub holds it, or its window is still on its way back at this
               // start (the live guard's own two, src/ws-create.js: the page opens that window); a program there that may write it and could
               // not be judged or ended (the writer sweep's). None ⇒ the chat's writer sweep. AN ACCOUNT, picked or SAVED with the
-              // conversation (the page sends both the same way), starts anew, as a chat's does: the held program that is found is ended
-              // first, by its record — unless this hub's own record says it runs on that very account. THE LIMIT: a NEW conversation of a CLI
+              // conversation (the page sends both the same way): one this hub's own record says runs on that very account is attached to; any
+              // other is refused by name, and so is one no window can reach (主开发 r16746: no start ends a program that lives unless a press
+              // asked for that end: `endAsked`, or an end owed since). THE LIMIT: a NEW conversation of a CLI
               // with no lock file of its own is on no record — a codex one meets the sweep, which ends a held program no live window of this
               // hub holds and resumes the conversation; of a CLI with neither, one this hub still owes an end is ended there.
               // THE WAY BACK (主开发 r16712 / r16717): a press on the card of a program that runs there named its holder (`back`: src/ws-create.js took the
@@ -261,18 +266,18 @@ function dialLadder(c) {
               if (data.resume && data.resumeId && !data.fork && dialBridge.holds && /^[\w-]+$/.test(data.resumeId)) {
                 // an end of that program is still out (a Terminate whose window went by itself meanwhile): waited for, and the window that waits says so (row B-ce17)
                 const wait = (o) => { try { ws.send(JSON.stringify({ type: 'create-waiting', reqId: data.reqId, what: 'end', waitsFor: h.name, ...o })); } catch { } };
-                const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, account: data.accountId || null, back, onWait: (ms) => wait(ms ? { ms } : { done: true }) });
+                const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, account: data.accountId || null, back, end: endAsked, onWait: (ms) => wait(ms ? { ms } : { done: true }) });
                 if (k && k.refused) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...k.refused })); return; }   // refused by name for good (no shell on that Windows machine): its own words, never «retry in a moment»
                 if (heldSays(k)) return;
                 if (k.sid) { heldSid = k.sid; console.log(`[dial] the held terminal ${k.sid} runs ${data.resumeId.slice(0, 8)} — attaching, nothing started`); }
-                if (k.sid && back) {   // the program's own account, as this hub has it on record, or not known; what else it runs with nobody has read: never this start's
-                  session._accountId = k.account; session._billingHow = null; session._authAtSpawn = null; session._valuesNotKnown = true;
+                if (k.sid) {   // the program's own account, as this hub has it on record, or not known; what else it runs with nobody has read: never this start's
+                  session._accountId = k.account || null; session._billingHow = null; session._authAtSpawn = k.own ? 'remote-global' : null; session._valuesNotKnown = k.own ? 'own-login' : true;
                   session._permissionMode = null; session._effort = null; session._modelOrigin = null; session._effortOrigin = null;
                 }
               }
               if (back && !heldSid) {
                 console.log(`[dial] no program there runs ${String(data.resumeId).slice(0, 8)} any more — the way back is refused, nothing started`);
-                ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...HOLD.heldGone(h.name) })); hosts.invalidateDiscovery(h.id); return;   // its card is drawn anew
+                ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...HOLD.heldGone(h) })); hosts.invalidateDiscovery(h.id); return;   // its card is drawn anew
               }
               if (!heldSid && hasWriterSweep(backend) && (await sweepBeforeResume()) === null) return;
               // shell terminal: run the DEVICE user's own login shell, not the
@@ -315,7 +320,7 @@ function dialLadder(c) {
                 const again = { ...HOLD.againSpec({ sid: holdSid }), ...screen };
                 const bridgePort = await dialBridge.ensure({ sid: id, deviceId: h.deviceId });   // after the setup: a bridge whose window is not live within minutes is given up
                 // this window holds it now: no owed end may meet it. Not cleared on disk ⇒ nothing is opened (the program would be ended under it); a start that fails below owes it again. An id made just now can owe nothing
-                if (heldSid && dialBridge.holds && !(oweBack = await dialBridge.holds.take(holdSid, h.deviceId))) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...holdDark(h.name) })); return; }
+                if (heldSid && dialBridge.holds && !(oweBack = await dialBridge.holds.take(holdSid, h.deviceId))) { heldSays({ dark: true }); return; }
                 const cfg = {
                   tcp: { port: bridgePort },
                   hub: { port: PORT },
@@ -403,11 +408,10 @@ function dialLadder(c) {
                 } catch { }
               }
               // A TERMINAL OF THIS CONVERSATION THAT STILL RUNS THERE (B-fb3d) is not started beside, and the sweep below would END it: a chat that anybody asks for (the
-              // history window's Resume, a reply in For you, «Resume all», a wake) is refused by name. One whose end is owed is the sweep's, as before
+              // history window's Resume, a reply in For you, «Resume all», a wake) is refused by name. One whose end is owed, or that this very press asks to end, is ended first, by its record
               if (!dialKeeperSid && data.resume && data.resumeId && !data.fork && dialBridge?.holds && /^[\w-]+$/.test(data.resumeId)) {
-                const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, look: true });
+                const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, look: true, end: endAsked });
                 if (!(k && k.refused) && heldSays(k)) return;   // (no shell on that Windows machine: it holds no terminal either)
-                if (k && k.sid) { console.log(`[dial] the held terminal ${k.sid} runs ${data.resumeId.slice(0, 8)} — a chat beside it is refused, nothing started`); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...HOLD.heldRuns(h) })); return; }
               }
               if (!dialKeeperSid && (await sweepBeforeResume()) === null) return;   // never for a pipe-ATTACH (above, beside its text)
               try {
