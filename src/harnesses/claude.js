@@ -372,7 +372,8 @@ module.exports = {
     probe: { file: '.credentials.json', marker: '"claudeAiOauth": *[{][^{}]*("accessToken": *"[^"]|[{])' },
     // WHOSE SIGN-IN AN ACCOUNT'S FOLDER ON ANOTHER MACHINE HOLDS (row B-9f45) — asked by the one road that sends a login there
     // (src/spawn/ssh.js), before that login is sent. `script` runs THERE by sh over "$d" (the folder) and prints only the names a
-    // sign-in is known by, never a token; no login in the folder prints nothing. `who` reads them by claudeFolderIdentity's order: the
+    // sign-in is known by, never a token; no login in the folder prints nothing. Its first line begins on a line of its own, whatever a
+    // start file of that machine printed before it. `who` reads them by claudeFolderIdentity's order: the
     // login's own address where it names one, else the settings file's — beside a refresh token alone (a long-lived token is nobody's by
     // it); a person's id and an organisation only from a settings file of that same address. On a Mac the login itself is in the
     // Keychain, out of sight, so there the settings file alone is the reading
@@ -381,11 +382,12 @@ module.exports = {
         + 's=$(tr -d "\\n\\r" 2>/dev/null < "$d/.claude.json" | grep -o "\\"oauthAccount\\": *{[^{}]*" | head -n 1); '
         + 'if printf %s "$o" | grep -q "\\"accessToken\\": *\\"[^\\"]"; then printf %s "$o" | grep -q "\\"refreshToken\\": *\\"[^\\"]" || s=; '
         + 'elif [ "$(uname -s 2>/dev/null)" = Darwin ]; then :; else exit 0; fi; '
-        + 'printf "own %s\\n" "$(printf %s "$o" | grep -o "\\"email\\(Address\\)*\\": *\\"[^\\"]*" | head -n 1)"; '
+        + 'printf "\\nown %s\\n" "$(printf %s "$o" | grep -o "\\"email\\(Address\\)*\\": *\\"[^\\"]*" | head -n 1)"; '
         + 'printf "cfg %s\\n" "$(printf %s "$s" | grep -o "\\"emailAddress\\": *\\"[^\\"]*" | head -n 1)"; '
         + 'printf "sid %s\\n" "$(printf %s "$s" | grep -o "\\"accountUuid\\": *\\"[^\\"]*" | head -n 1)"; '
         + 'printf "org %s\\n" "$(printf %s "$s" | grep -o "\\"organizationUuid\\": *\\"[^\\"]*" | head -n 1)"',
-      who(out) {
+      who(out) {   // null: an answer that holds none of the script's lines, so no reading (nothing at all = no login there)
+        if (String(out || '').trim() && !/^own /m.test(String(out))) return null;
         const said = (k) => { const m = new RegExp(`^${k} "[A-Za-z]+": *"([^"]+)$`, 'm').exec(String(out || '')); return m ? m[1].trim() || null : null; };
         const own = said('own'), cfg = said('cfg'), one = !!cfg && (!own || own.toLowerCase() === cfg.toLowerCase());
         return { email: own || cfg, seat: one ? said('sid') : null, orgId: one ? said('org') : null };

@@ -92,6 +92,15 @@ function tooLongCard({ data, h, bytes, base, lengthOf }) {
   if (!best || fit < 1) return card(START_TOO_LONG_WHOLE, { machine });
   return card(START_TOO_LONG, { machine, piece: best.words, chars: String(best.chars), fit: String(fit) }, ['piece']);
 }
+// B-9f45 (主开发 r16642 (C5)): a look that gave no reading lets the start go on; a newer sign-in of somebody else there is then billed
+// under this account's name, so the journal says it: by a code and two ids, never an address and never the fault's own words (they name
+// the machine's), once a machine and code
+const LOOKS_SAID = new Set();
+const sayNoLook = (code, h, account) => {
+  const k = `${h && h.id} ${code}`; if (LOOKS_SAID.has(k) || LOOKS_SAID.size >= 500) return;
+  LOOKS_SAID.add(k); console.warn(`[remote] ${code}: machine ${h && h.id}, account ${account && account.id} — whether another account's sign-in is kept there could not be read, the start went on`);
+};
+
 function sshLadder(c) {
   const { ctx, execFileAsync, ws, data, id, backend, sessionMode, session, cwd, spawnAccount, integrationOn,
     spawnBrowserPre, needsClaudeLoginHelper, sweepOpts, h, shq, rcmd, rargs } = c;
@@ -247,11 +256,13 @@ function sshLadder(c) {
             let there = null, mine = null;
             try {
               const said = await execFileAsync('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', RC.remoteCommand(`${RC.decodeArg('d', 1)}; d="$HOME/.vibespace/$d"; ${rc.look.script}`, [rc.dirName])], { env: hosts.sshEnv(), timeout: 15000 });
-              there = rc.look.who(String(said)); mine = rc.who();
-            } catch { return null; }
-            const rec = (auth) => IDENT.identityRecordOf({ harness: backend, auth });
-            if (!there || !mine || IDENT.sameAccount(rec(mine), rec(there)) !== 'different') return null;
-            return { email: there.email, sameAddress: rec(mine).address === rec(there).address };
+              try { there = rc.look.who(String(said)); mine = rc.who(); } catch { }
+            } catch { sayNoLook('held_look_no_answer', h, spawnAccount); return null; }
+            if (!there) { sayNoLook('held_look_no_reading', h, spawnAccount); return null; }   // an answer that is none of the look's
+            const rec = (auth) => IDENT.identityRecordOf({ harness: backend, auth }), a = rec(mine), b = rec(there);
+            if (!mine || IDENT.sameAccount(a, b) !== 'different') return null;
+            const sameAddress = a.address === b.address;
+            return { email: there.email, sameAddress, otherOrg: sameAddress && !!a.org && !!b.org && a.org !== b.org };   // the verdict's own reason, for the sentence
           };
           // Remote account key distribution: the env-pair channel is OUT for
           // secrets (the inner command is argv on BOTH sides — local ssh proc +
@@ -359,7 +370,7 @@ function sshLadder(c) {
     if (!ra0 || !ra0.tokName) return;
     try { await execFileAsync('ssh', [...hosts.sshArgs(h), '--', RC.remoteCommand(`${RC.decodeArg('t', 1)}; rm -f "$HOME/.vibespace/bin/$t"`, [ra0.tokName])], { env: hosts.sshEnv(), timeout: 15000 }); } catch { }
   };
-  const refuseHeld = async (e, ra0) => { ws.send(JSON.stringify(heldLoginCard({ reqId: data.reqId, h, account: spawnAccount, backend, other: e.other }))); await dropShipped(ra0); };   // B-9f45
+  const refuseHeld = async (e, ra0) => { ws.send(JSON.stringify(heldLoginCard({ reqId: data.reqId, h, account: spawnAccount, backend, other: e.other, ws }))); await dropShipped(ra0); };   // B-9f45
   // 主开发 r15710 (3): the create is refused AFTER this ladder (its record did not land, or the spawn failed) — what was laid for this start goes:
   // its token file there, the attach's own file here
   const takeBack = async (ra0) => { if (session._agentdCfgFile) fs.promises.unlink(session._agentdCfgFile).catch(() => { }); await dropShipped(ra0); };

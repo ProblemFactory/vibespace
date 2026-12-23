@@ -905,7 +905,7 @@ function remoteClaudeSubscriptionLoginCommand(id) {
   // credentials before the interactive terminal/security session ends.
   return {
     attempt,
-    command: `mkdir -p "${dir}" && node "$HOME/.vibespace/bin/vibespace-claude-subscription-login.mjs" --config-dir "${dir}" --claude claude --attempt "${attempt}"`,
+    command: `mkdir -p "${dir}" && node "$HOME/.vibespace/bin/vibespace-claude-subscription-login.mjs" --config-dir "${dir}" --claude claude --attempt "${attempt}" --forget-before`,   // B-9f45: a name left there from before goes with a sign-in that is done
   };
 }
 
@@ -2262,8 +2262,10 @@ export function installManageAgents(App, ctx = {}) {
     draw();
   },
 
-  /** SIGN IN ON {host} AS ONE NAMED ACCOUNT, into its own folder there — the machine's «+ Add account…» item, a ChatGPT row's ⋯ on that
-   *  machine, and the button on a start refused because that folder holds another account's sign-in (row B-9f45): one act for all three */
+  /** SIGN IN ON {host} AS ONE NAMED ACCOUNT, into its own folder there — the machine's «+ Add account…» item, a Claude row's ⋯ and a ChatGPT
+   *  row's ⋯ on that machine, and the button on a start refused because that folder holds another account's sign-in (row B-9f45): one act for
+   *  all four. For Claude it is `claude auth login` with CLAUDE_CONFIG_DIR set to that folder (the helper), so it writes the login AND the
+   *  settings file that names its account — not a `/login` inside a conversation, which writes the login alone */
   _loginOnHostAs({ hostId, hostLabel, id, name, backend = 'claude' }) {
     const home = getBackendMeta(backend)?.hostSignIn || null, login = home ? remoteHomeLoginCommand(home, id) : remoteClaudeSubscriptionLoginCommand(id);
     if (login.attempt) this._watchHostLogin(hostId, hostLabel, id, login.attempt);   // the Claude helper's own completion mark; a program's own command leaves none
@@ -2284,8 +2286,12 @@ export function installManageAgents(App, ctx = {}) {
     // OAuth login takes ≥15-30s and still lands after the baseline.
     let baseSig = null;
     let tries = 0;
+    let latest = null;   // the machine's newest answer
     const complete = (machineLoginChanged) => {
       clearInterval(this._hostLoginWatch); this._hostLoginWatch = null;
+      // B-9f45: the answer that ended the watch is the newest word on that machine's accounts — a conversation refused over the sign-in that
+      // stood there before asks again on it: its bar turns back into Resume, and the act's own bar goes (not where that answer still says no)
+      if (latest?.verdicts) { this._hostVerdicts = { ...(this._hostVerdicts || {}), [hostId]: latest.verdicts }; const of = accountId && latest.verdicts[accountId]?.usable !== false ? `${hostId} ${accountId}` : ''; for (const v of this.sessions?.values?.() || []) v?._signInDone?.(of); }
       if (machineLoginChanged) (this._hostLoginSeenAt ||= {})[hostId] = Date.now();
       showToast(t('✓ Login on {host} updated', { host: hostLabel }), { duration: 5000 });
       // Refresh the open Agents surface in place, else reopen it (the wizard
@@ -2305,7 +2311,7 @@ export function installManageAgents(App, ctx = {}) {
       }
       let cur = null;
       try { cur = await fetchJson(`/api/hosts/${encodeURIComponent(hostId)}/accounts-status`); } catch { return; }
-      sayHostFoldUnjudged(hostId, cur);   // B-360d: the host's fold could not compare these rows — said
+      latest = cur; sayHostFoldUnjudged(hostId, cur);   // B-360d: the host's fold could not compare these rows — said
       if (accountId && loginAttempt) {
         const loginStatus = cur?.hostSubLoginStatus?.[accountId];
         // A named-account helper owns its exact completion signal (PR #23).

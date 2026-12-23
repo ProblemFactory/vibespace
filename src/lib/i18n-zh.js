@@ -3808,6 +3808,7 @@ export default {
   'Loop lag': '事件循环延迟',
   'The login held on {host} for “{name}” actually belongs to {email} — in Manage agents, use “Log in on {host} as “{name}”…”.': '{host} 上为“{name}”持有的登录实际属于 {email} — 请在「管理 agent」里使用「以“{name}”在 {host} 上登录…」。',
   'Nothing was started: the sign-in kept on {machine} for “{name}” belongs to {other}. In Manage agents, use “Log in on {machine} as “{name}”…” and sign in with “{name}”, then start again.': '没有启动任何会话：{machine} 上为“{name}”保存的登录属于 {other}。请在「管理 agent」里使用「以“{name}”在 {machine} 上登录…」，用“{name}”登录，然后再启动。',
+  'Nothing was started: the sign-in kept on {machine} for “{name}” belongs to another account. In Manage agents, use “Log in on {machine} as “{name}”…” and sign in with “{name}”, then start again.': '没有启动任何会话：{machine} 上为“{name}”保存的登录属于另一个账号。请在「管理 agent」里使用「以“{name}”在 {machine} 上登录…」，用“{name}”登录，然后再启动。',
   'Nothing was started: the sign-in kept on {machine} for “{name}” is {other} in another organization. In Manage agents, use “Log in on {machine} as “{name}”…” and sign in with “{name}”, then start again.': '没有启动任何会话：{machine} 上为“{name}”保存的登录是 {other}，但属于另一个组织。请在「管理 agent」里使用「以“{name}”在 {machine} 上登录…」，用“{name}”登录，然后再启动。',
   'host login belongs to {email}': '主机登录属于 {email}',
   'This test bills “{name}” via its login held on {host}. Note: claude’s /status will show the MACHINE’s identity there — that display doesn’t follow relocated logins; the billed account is “{name}”.': '本测试以“{name}”计费(经其在 {host} 上持有的登录)。注意: claude 的 /status 会显示机器自身的身份——该显示不跟随重定位的登录; 实际计费账号是“{name}”。',

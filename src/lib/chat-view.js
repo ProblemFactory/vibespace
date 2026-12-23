@@ -9496,8 +9496,11 @@ class ChatView {
     bar.append(note, btn);
     const before = [this._resumeBar, this._statusBar?.element].find((el) => el && el.parentNode === container) || null;
     container.insertBefore(bar, before);
+    bar._of = act.of || null;
     this._actBar = bar;
   }
+  /** a sign-in on another machine is done (manage-agents _watchHostLogin; `of` = «machine account»): the act's bar for it goes, and the account bar asks again */
+  _signInDone(of) { if (this._actBar && this._actBar._of === of) this._actBar.remove(); this._reaskAccount?.(); }
 
   // THE HUMANE SIGN-IN CARD in the chat (lane door-signin-card): the session
   // exited not-logged-in — instead of a dead-end «run /login» bar, mount the
@@ -9663,11 +9666,11 @@ class ChatView {
     if (this._statusBar?.element && this._statusBar.element.parentNode === container) container.insertBefore(bar, this._statusBar.element);
     else container.appendChild(bar);
     this._resumeBar = bar;
-    const onAccounts = (msg) => {
-      if (msg?.type !== 'accounts-updated') return;
+    const onAccounts = (msg) => { if (msg?.type === 'accounts-updated') ask(); };
+    const ask = this._reaskAccount = () => {   // …and `_signInDone` asks it on that machine's fresh answer
       if (!bar.isConnected || this._resumeBar !== bar) { this.ws.offGlobal(onAccounts); return; }
       const v = this.app._resumeAccountVerdict?.(ids);
-      if (!v || v.ok) { this.ws.offGlobal(onAccounts); bar.remove(); this._resumeBar = null; this._showResumeBar(); }
+      if (!v || v.ok) { this.ws.offGlobal(onAccounts); bar.remove(); this._actBar?.remove(); this._resumeBar = null; this._showResumeBar(); }
     };
     this.ws.onGlobal(onAccounts);
   }

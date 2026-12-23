@@ -155,9 +155,32 @@ export function writeLoginStatus(configDir, status, options) {
   return atomicWritePrivate(path.resolve(configDir), LOGIN_STATUS_FILE, JSON.stringify(safe), options);
 }
 
+/**
+ * THE NAME THAT STOOD THERE BEFORE THIS SIGN-IN (row B-9f45; `--forget-before`, given by the one command that signs an account in on
+ * another machine). `claude auth login` under CLAUDE_CONFIG_DIR writes both files of the folder: the login, and the settings file that
+ * names its account. Should a build write the login alone (as a `/login` typed inside a conversation does), the settings file would go
+ * on naming whoever signed in there before, and the next start would be refused over a sign-in that is right. So that name is MARKED
+ * before the program runs, and it goes once the login there is a NEW one with the mark still standing: the program's own record replaces
+ * the whole of it. It is not taken away beforehand: a sign-in somebody cancelled would leave the other account's login with no name
+ * beside it, the one state no look can see. A program that ended well and changed no login takes the mark out and leaves the name, as a
+ * failed one does; a killed one leaves both. On a Mac the old login is the Keychain's (the file is a copy, and may be older): where that
+ * tells none, there is nothing to compare and the name stays. One limit: a program that writes the login alone and signs the OTHER account
+ * in once more, or renews its login, cannot be told from the right one.
+ */
+const BEFORE = 'vibespaceBeforeSignIn';
+function nameBefore(dir, change) {
+  try {
+    const file = JSON.parse(fs.readFileSync(path.join(dir, '.claude.json'), 'utf8'));
+    const named = file?.oauthAccount;
+    if (named && typeof named === 'object' && change(file, named)) atomicWritePrivate(dir, '.claude.json', JSON.stringify(file, null, 2));
+  } catch { /* no settings file, or one that is no valid JSON (the look on that folder may still find a name in it): not this helper's to write */ }
+}
+const tokenBy = (read) => { try { return read().claudeAiOauth.accessToken; } catch { return null; } };   // compared here, said nowhere
+
 export function runLogin({
   configDir,
   claudeCmd,
+  forgetBefore = false,
   platform = process.platform,
   env = process.env,
   spawn = spawnSync,
@@ -169,6 +192,24 @@ export function runLogin({
 
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   fs.chmodSync(dir, 0o700);
+  const had = forgetBefore ? tokenBy(() => (platform === 'darwin' ? readKeychain(dir, { env }) : readCredentialsFile(dir))) : null;
+  if (forgetBefore) nameBefore(dir, (file, named) => { named[BEFORE] = true; return true; });
+  let code = null;
+  try {
+    code = signIn({ dir, claudeCmd, platform, env, spawn, readKeychain });
+  } finally {
+    if (forgetBefore) nameBefore(dir, (file, named) => {
+      if (named[BEFORE] !== true) return false;   // the program wrote its own record
+      const now = code === 0 ? tokenBy(() => readCredentialsFile(dir)) : null;
+      if (now && now !== had && (had || platform !== 'darwin')) delete file.oauthAccount; else delete named[BEFORE];
+      return true;
+    });
+  }
+  if (code === 0) output('VibeSpace: subscription credentials saved.');
+  return code;
+}
+
+function signIn({ dir, claudeCmd, platform, env, spawn, readKeychain }) {
   const login = spawn(claudeCmd, ['auth', 'login', '--claudeai'], {
     env: {
       ...env,
@@ -189,7 +230,6 @@ export function runLogin({
     readCredentialsFile(dir);
     fs.chmodSync(path.join(dir, '.credentials.json'), 0o600);
   }
-  output('VibeSpace: subscription credentials saved.');
   return 0;
 }
 
@@ -197,13 +237,15 @@ function parseArgs(argv) {
   let configDir = null;
   let claudeCmd = null;
   let attempt = null;
+  let forgetBefore = false;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--config-dir') configDir = argv[++i] || null;
     else if (argv[i] === '--claude') claudeCmd = argv[++i] || null;
     else if (argv[i] === '--attempt') attempt = argv[++i] || null;
+    else if (argv[i] === '--forget-before') forgetBefore = true;
     else throw new Error('Usage: --config-dir <path> --claude <path>');
   }
-  return { configDir, claudeCmd, attempt };
+  return { configDir, claudeCmd, attempt, forgetBefore };
 }
 
 const isMain = process.argv[1]

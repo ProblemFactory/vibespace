@@ -112,11 +112,16 @@ const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 /** THE REFUSAL OF A START WHOSE ACCOUNT'S FOLDER ON THAT MACHINE HOLDS ANOTHER ACCOUNT's SIGN-IN (row B-9f45, 主开发 r16537): one set of
  *  words for the ship's own look (src/spawn/ssh.js) and for the create's look with shipping off (src/ws-create.js). It names whose sign-in is there
  *  and the ONE act that ends it, by its name on the page; `heldLogin` carries that act's facts, so the page draws it as a button. Its
- *  message keeps the «Account error: » head the page's resume reads. `sameAddress`: one address, another organisation. */
+ *  message keeps the «Account error: » head the page's resume reads. `other` = { email, sameAddress, otherOrg }: the organization is said only
+ *  where both sides name one and they differ (`otherOrg`), never for one address alone. THE OTHER SIGN-IN's ADDRESS IS FOR THE OWNER's PAGE
+ *  (主开发 r16642 (C2)): a create with no page behind its socket (`_headless` — an automation's open, a For-you reply, a pool's restart)
+ *  hands its answer to a caller or a journal line, so it is told the code and this account's name alone. */
 const HELD_OTHER = i18nKey('Nothing was started: the sign-in kept on {machine} for “{name}” belongs to {other}. In Manage agents, use “Log in on {machine} as “{name}”…” and sign in with “{name}”, then start again.');
 const HELD_OTHER_ORG = i18nKey('Nothing was started: the sign-in kept on {machine} for “{name}” is {other} in another organization. In Manage agents, use “Log in on {machine} as “{name}”…” and sign in with “{name}”, then start again.');
-function heldLoginCard({ reqId, h, account, backend, other }) {
-  const key = other.sameAddress ? HELD_OTHER_ORG : HELD_OTHER, params = { machine: String((h && h.name) || ''), name: String((account && account.name) || ''), other: String(other.email || '') };
+const HELD_OTHER_UNNAMED = i18nKey('Nothing was started: the sign-in kept on {machine} for “{name}” belongs to another account. In Manage agents, use “Log in on {machine} as “{name}”…” and sign in with “{name}”, then start again.');
+function heldLoginCard({ ws, reqId, h, account, backend, other }) {
+  const said = !(ws && ws._headless === true) && other.email && (other.otherOrg || !other.sameAddress) ? String(other.email) : null;
+  const key = !said ? HELD_OTHER_UNNAMED : other.otherOrg ? HELD_OTHER_ORG : HELD_OTHER, params = { machine: String((h && h.name) || ''), name: String((account && account.name) || ''), ...(said ? { other: said } : {}) };
   return { type: 'error', reqId, code: 'held_login_other', message: 'Account error: ' + key.replace(/\{(\w+)\}/g, (m, k) => (params[k] !== undefined ? params[k] : m)), i18n: { key, params },
     heldLogin: { hostId: (h && h.id) || null, hostName: params.machine, accountId: (account && account.id) || null, name: params.name, backend } };
 }

@@ -511,7 +511,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // looked, the two doors) — never a toast alone; the failed-RESUME rescue below stays exactly as it is
         // B-9f45: another account's sign-in is kept there for this account — the ONE act that ends it, on the refusal itself
         const held = msg.code === 'held_login_other' && msg.heldLogin && msg.heldLogin.hostId && msg.heldLogin.accountId ? msg.heldLogin : null;
-        const heldDoor = held ? { label: t('Log in on {host} as “{name}”…', { host: held.hostName, name: held.name }), run: () => this._loginOnHostAs({ hostId: held.hostId, hostLabel: held.hostName, id: held.accountId, name: held.name, backend: held.backend }) } : null;
+        const heldDoor = held ? { label: t('Log in on {host} as “{name}”…', { host: held.hostName, name: held.name }), of: `${held.hostId} ${held.accountId}`, run: () => this._loginOnHostAs({ hostId: held.hostId, hostLabel: held.hostName, id: held.accountId, name: held.name, backend: held.backend }) } : null;
         // r11208 S3: the agent tools' landing refused a start — ONE toast for a burst of refused starts (a resume-all after a restart), not one each.
         // 主开发 r16145 (a): A REFUSAL OF A PERSON'S PRESS ALWAYS REACHES THAT PERSON. The burst's clock is one per code (one refusal never hides
         // another kind). It holds a toast back for a start that is no chat resume (new, fork, terminal: its window keeps the sentence), for one of many that one act started
@@ -529,7 +529,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         else showToast(text, { type: 'error' });
         if (sessionMode === 'chat' && resumeId && !fork && !/^sess-\d/.test(resumeId)) {   // B-a5a4 (5): every chat harness (it was claude's alone — viewSession reads any backend)
           rescueViewOnly();
-          if (heldDoor) { this.sessions.get(winInfo.id)?._showActBar?.({ ...heldDoor, why: text }); return true; }   // B-9f45: the sentence and its act, over the Resume bar (the history can be drawn after the failed start, and a burst has one toast: the bar says why by itself)
+          if (heldDoor) this.sessions.get(winInfo.id)?._showActBar?.({ ...heldDoor, why: text });   // B-9f45: the sentence and its act, over the Resume bar (the history can be drawn after the failed start, and a burst has one toast: the bar says why by itself); the account check below keeps its own doors (another account)
           // an account the create refused (a resume that never asked — the sidebar card, resume-all; lane
           // resume-account-door): the rescued window's bar says it with its doors, on fresh facts
           if (/^Account error: /.test(String(msg.message || '')) && this.resumeAccountCheck) {   // B-a5a4 follow-up: the server's message, never its translation

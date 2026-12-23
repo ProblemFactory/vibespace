@@ -278,11 +278,23 @@ try {
     'sub-a1b2c3': { state: 'error', attempt: 'vslogin-test-1234' },
   });
   const manageAgentsSource = fs.readFileSync(path.join(process.cwd(), 'src/lib/manage-agents.js'), 'utf8');
+  // EVERY REMOTE SIGN-IN DOOR USES THE HELPER (row B-9f45 folded the named account's doors into ONE act): its command is built in one
+  // place and asked by two callers, the new subscription's form and the act; each named account's door goes through the act
   assert.equal(
     (manageAgentsSource.match(/remoteClaudeSubscriptionLoginCommand\(/g) || []).length,
-    4,
-    'all three remote per-account login entry points must use the helper',
+    3,
+    'the helper\'s command: its builder, the new subscription\'s form, and the one act that signs a named account in on a machine',
   );
+  const lifecycleSource = fs.readFileSync(path.join(process.cwd(), 'src/lib/session-lifecycle.js'), 'utf8');
+  assert.match(manageAgentsSource, /\n  _loginOnHostAs\(\{ hostId, hostLabel, id, name, backend = 'claude' \}\) \{\n[^\n]*: remoteClaudeSubscriptionLoginCommand\(id\);\n[^\n]*\n    this\.openSignInTerminal\(undefined, \{ hostId, initialCommand: login\.command \}\);\n/, 'the one act types the helper\'s command into that machine\'s terminal');
+  assert.match(manageAgentsSource, /async _addSubscription\([\s\S]{0,6000}?const login = remoteClaudeSubscriptionLoginCommand\(created\.id\);/, 'a new subscription on a machine: the same command');
+  for (const [src, door, what] of [
+    [manageAgentsSource, /this\._loginOnHostAs\(\{ hostId: selectedHost, hostLabel, id: sa\.id, name: sa\.name \}\)/g, 'the machine\'s «Add account…» item'],
+    [manageAgentsSource, /if \(isSub && selectedHost && !a\?\.pooled\)[^\n]*this\._loginOnHostAs\(\{ hostId: selectedHost, hostLabel, id, name: a\?\.name \|\| '' \}\)/g, 'a Claude row\'s menu'],
+    [manageAgentsSource, /this\._loginOnHostAs\(\{ hostId: selectedHost, hostLabel, id, name: a\?\.name \|\| '', backend: 'codex' \}\)/g, 'a ChatGPT row\'s menu'],
+    [lifecycleSource, /const heldDoor = held \? \{[^\n]*run: \(\) => this\._loginOnHostAs\(\{ hostId: held\.hostId,/g, 'the button on a refused start'],
+  ]) assert.equal((src.match(door) || []).length, 1, `${what} goes through the one act`);
+  assert.equal([manageAgentsSource, lifecycleSource].reduce((n, s) => n + (s.match(/\b_loginOnHostAs\(\{ hostId: /g) || []).length, 0), 4, 'four doors, and no fifth unnamed here');
   assert.doesNotMatch(manageAgentsSource, /CLAUDE_SECURESTORAGE_CONFIG_DIR=.*claude (?:auth login|\/login)/);
   assert.match(manageAgentsSource, /loginStatus\.attempt !== loginAttempt/);
   assert.match(manageAgentsSource, /loginStatus\.state === 'success'\) complete\(false\)/);
