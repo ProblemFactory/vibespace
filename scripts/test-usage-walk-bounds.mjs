@@ -30,6 +30,10 @@
 //     its walker, handed the map without sid, walks exactly as with it — events and cursors.
 //   ⑥ B-5278 (b): ONE RECORD OVER THE LINE (its raw line 64 KiB of text, a 9 KB model and path, over a stand-in 4 KiB line) is pushed,
 //     acked and never walked again — the push goes on. CONTROL: the producer's name cap cut, in a copy: refused at every walk.
+//   ⑨ WHAT A DEVICE's WALK LEFT UNREAD IS TOLD (B-41bc unit 3, 主开发 r16491): the agent's walk child whose hub hears it goes on past a file
+//     whose read is refused and names it (an older hub's ends by it, as before); one refused day folder costs that day alone, never all of
+//     Codex, in the agent and in the shipped scanner, the list otherwise in Node's own order; the push tells it once, and again when it
+//     changes or the hub asks anew; the hub keeps it with since when, its journal says the code alone, once. Each with its red.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -182,7 +186,7 @@ console.log('② the push: the rest is walked after THAT batch\'s ack, never bef
   const L5 = loopOf(AC, [stdout(1, {})]); L5.st.dead = true; L5.st.runWalk(); L5.st.kick(); L5.due(5000);
   ok(L5.walks.length === 0, 'a dead link walks nothing');
   const AG = read('src/agentd/agentd.js');
-  ok(AG.includes('AC.usagePushLoop(st, {') && AG.includes("String(AC.PUSH_WALK_MS), '--clock-read'],") && AG.includes('{ windowsHide: true, timeout: AC.PUSH_WALK_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024, env: spawnEnv() }, cb),') && AG.includes('if (st && st.acked) st.acked(msg.seq);'),
+  ok(AG.includes('AC.usagePushLoop(st, {') && AG.includes("String(AC.PUSH_WALK_MS), '--clock-read', ...(st.saysUnread ? ['--says-unread'] : [])],") && AG.includes('{ windowsHide: true, timeout: AC.PUSH_WALK_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024, env: spawnEnv() }, cb),') && AG.includes('if (st && st.acked) st.acked(msg.seq);'),
     `the agent runs that loop: its walk child under ${AC.sizeOf(AC.PUSH_WALK_BYTES)} / ${AC.PUSH_WALK_MS / 1000} s counted from its first line read, ${AC.PUSH_WALK_TIMEOUT_MS / 60000} min for the child (a listing of minutes, then its reading), the ack handed to it`);
   const LoopCut = M.load('src/agentd/answer-caps.js', anchored(read('src/agentd/answer-caps.js'), '    if (wait > 0) { if (!st.waitTimer)', '    if (false) { if (!st.waitTimer)', 'loop-wait'), 'loop-wait');
   const L6 = loopOf(LoopCut, [stdout(3, { __more__: true }), stdout(2, {})]); L6.st.runWalk(); L6.st.kick(); L6.due(1500);
@@ -552,6 +556,112 @@ console.log('⑧ B-54e3: a usage record past the line bound is passed over, neve
   ok(yb.rids === 'req_b1 req_b2' && yb.nr && yb.nr.records === 1 && yb.n >= 3 && ybr.n < yb.n && ybr.rids === yb.rids,
     `⑧ a 17 MiB record past the bound, walked in process with a 4 MiB budget: the loop given back ${yb.n} times (a budget point at each 8 MiB chunk while passing over), the records around it walked — RED (points only at a line's end): ${ybr.n}`);
   for (const x of copiesCensus(M8.files, M8.dir, REPO, { minCopies: 1, label: '' })) ok(x.pass, x.name + (x.pass ? '' : ' — ' + x.detail));
+}
+
+console.log('⑨ B-41bc unit 3 (主开发 r16491): what a device\'s walk left unread is told to its hub; one refused day folder costs that day alone');
+{
+  const J = JSON.stringify, h = homeOf('unread'), p9 = projOf(h, '-home-u-nine'), cx9 = cxDirOf(h), f1 = path.join(p9, SID1 + '.jsonl'), NODE_LIST = 'fs.readdirSync(dir, { recursive: true })';
+  put(f1, rec('req_u1')); put(path.join(p9, SID2 + '.jsonl'), rec('req_u2'));
+  const roll = (dir, n, tid) => put(path.join(dir, `rollout-2026-11-20T10-00-0${n}-${tid}.jsonl`), J({ timestamp: TS, type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { input_tokens: 10, output_tokens: 1 }, total_token_usage: { total_tokens: 11 * n } } } }) + '\n');
+  const day20 = path.join(cx9, '2026', '11', '20'), day21 = path.join(cx9, '2026', '11', '21'), TID3 = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2d', TID4 = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2e';
+  roll(path.dirname(day20), 4, TID4); roll(day20, 1, TID); roll(day21, 2, TID2); roll(path.join(h, 'elsewhere', '22'), 3, TID3); fs.symlinkSync(path.join(h, 'elsewhere'), path.join(cx9, '2026', 'linked'));
+  // the storage's refusal, placed before the program's own code runs, in this process and in a child: one folder's list or one file's read. Node's recursive list asks its folders past `fs`, so the
+  // refusal of one of them is given to that call as Node gives it: the whole of it
+  const pre = path.join(tmp, 'refuse.cjs');
+  fs.writeFileSync(pre, `const fs = require('fs');
+const place = (verb, at, code) => { const real = { readdirSync: fs.readdirSync, openSync: fs.openSync, readSync: fs.readSync }, of = new Map(), no = () => { throw Object.assign(new Error(code + ': placed by the suite'), { code }); };
+  if (verb === 'list') fs.readdirSync = function (p, o) { if (String(p) === at || (o && o.recursive && at.startsWith(String(p)))) no(); return real.readdirSync.apply(this, arguments); };
+  else { fs.openSync = function (p) { const fd = real.openSync.apply(this, arguments); of.set(fd, String(p)); return fd; }; fs.readSync = function (fd) { if (of.get(fd) === at) no(); return real.readSync.apply(this, arguments); }; }
+  return () => Object.assign(fs, real); };
+module.exports = { place };
+if (process.env.VS_REFUSE_FOR_TEST) place(...JSON.parse(process.env.VS_REFUSE_FOR_TEST));
+`);
+  const { place } = require(pre), refusing = (verb, at, code, fn) => { const undo = place(verb, at, code); try { return fn(); } finally { undo(); } };
+  const kid = (args, refuse = null, program = [AGENT, '--usage-scan-child', path.join(h, 'none-cursor.json')], env = {}) => {
+    const r = spawnSync(process.execPath, ['-r', pre, ...program, ...args], { encoding: 'utf8', env: { ...process.env, HOME: h, CODEX_HOME: path.join(h, '.codex'), ...env, ...(refuse ? { VS_REFUSE_FOR_TEST: J(refuse) } : {}) }, timeout: 30000 });
+    const lines = String(r.stdout || '').split('\n').filter(Boolean); let last = null; try { last = JSON.parse(lines[lines.length - 1]); } catch { } const man = last && last.__cursors__ ? last : null;
+    return { code: r.status, man, lines: man ? lines.slice(0, -1) : lines };
+  };
+  const idsOf = (lines) => lines.map((l) => JSON.parse(l).rid.split(':').pop()).sort().join(), all = walk(W, h);
+
+  // (a) the agent's walk child
+  const plain = kid([]), asked = kid(['--says-unread']);
+  ok(plain.code === 0 && !('__unread__' in plain.man) && asked.man && asked.man.__unread__ === false && J(plain.lines) === J(asked.lines) && J(plain.man.__cursors__) === J(asked.man.__cursors__) && idsOf(plain.lines) === '11,22,33,44,req_u1,req_u2',
+    '⑨ the walk child of a hub that hears it says «everything was read» (false); of an older hub it says nothing; the same rows and cursors', { plain: plain.man && Object.keys(plain.man), asked: asked.man && asked.man.__unread__ });
+  const oldHub = kid([], ['read', f1, 'EIO']), newHub = kid(['--says-unread'], ['read', f1, 'EIO']), rest = newHub.man ? walk(W, h, { cursors: newHub.man.__cursors__ }).events : [];
+  ok(oldHub.code === 1 && oldHub.man === null, '⑨ one transcript whose read is refused, an older hub: the walk ends by it, as before (nobody would hear what it left)', { code: oldHub.code });
+  ok(newHub.code === 0 && J(newHub.man.__unread__) === J({ n: 1, code: 'EIO', place: f1 }) && idsOf(newHub.lines) === '11,22,33,44,req_u2' && idsOf(rest) === 'req_u1', '⑨ …a hub that hears it: that file alone is left, and named; the others are in; read again, its row comes, once', { unread: newHub.man && newHub.man.__unread__, rows: idsOf(newHub.lines), rest: idsOf(rest) });
+  const part = kid(['--says-unread', '--max-out', '1']); ok(part.code === 0 && part.man.__more__ === true && part.man.__unread__ === null, '⑨ a walk stopped on its bound with nothing refused so far does not say «everything was read»', part.man && { more: part.man.__more__, unread: part.man.__unread__ });
+
+  // (b) one day folder of Codex's: that day alone, in the agent's walker and in the scanner for a machine with no agent; the list otherwise in Node's own order, a link followed; a list with a hole prunes nothing
+  const NodeList = M.load('src/usage-walker.js', anchored(WSRC, '  tree: (dir) => treeHere(dir),\n', `  tree: (dir) => ${NODE_LIST},\n`, 'node-list'), 'node-list'), gone = path.join(day21, `rollout-2026-11-21T10-00-00-${TID}.jsonl`), kept = { [gone]: { offset: 5, lastRid: 'x' } };
+  const DeepFirst = M.load('src/usage-walker.js', anchored(WSRC, '      if (kind !== null && kind.isDirectory()) dirs.push(rel);', '      if (kind !== null && kind.isDirectory()) dirs.unshift(rel);', 'deep-first'), 'deep-first'), inOrder = J(walk(NodeList, h).events), deep = walk(DeepFirst, h).events;
+  ok(inOrder === J(all.events) && all.events.length === 6 && J(deep) !== inOrder && idsOf(deep) === idsOf(all.events), '⑨ the rollouts are listed in the order of Node\'s own recursive list, a linked folder in its place and one that lies beside the day folders in its own — RED (each folder\'s own folders first): another order', { mine: all.events.length });
+  for (const code of ['EACCES', 'EIO']) {
+    const w = refusing('list', day20, code, () => walk(W, h, { cursors: kept, prune: true })), red = refusing('list', day20, code, () => walk(NodeList, h, { cursors: kept, prune: true }));
+    ok(idsOf(w.events) === '22,33,44,req_u1,req_u2' && J(w.unread || null) === J(code === 'EIO' ? { n: 1, code, places: [day20], more: 0 } : null) && gone in w.cursors && idsOf(red.events) === 'req_u1,req_u2', `⑨ a day folder that does not list (${code}): the other days are in${code === 'EIO' ? ', and it is named' : ''} — RED (Node's list): no Codex usage of that machine at all`, { rows: idsOf(w.events), red: idsOf(red.events), unread: w.unread || null });
+    const cf = path.join(h, 'scan9.json'), run = (file) => { fs.writeFileSync(cf, J(kept)); const r = kid([], ['list', day20, code], [file], { VIBESPACE_USAGE_CURSOR: cf }); return { r, cursors: fs.readFileSync(cf, 'utf8') }; };
+    const redScan = path.join(tmp, 'vibespace-usage-scan-node-list'); fs.writeFileSync(redScan, anchored(fs.readFileSync(SCANNER, 'utf8'), 'try { codexRead = treeHere(CODEX_DIR, rollouts); } catch { }', 'try { rollouts = fs.readdirSync(CODEX_DIR, { recursive: true }); codexRead = true; } catch { }', 'scanner node list'));
+    const s = run(SCANNER), sr = run(redScan);
+    ok(s.r.code === 0 && s.r.lines.join('\n') === w.events.join('\n') && s.cursors === J(w.cursors) && idsOf(sr.r.lines) === 'req_u1,req_u2', `⑨ …the shipped scanner the same (${code}), its cursors byte for byte — RED (Node's list): none of Codex`, { rows: idsOf(s.r.lines), red: idsOf(sr.r.lines), same: s.cursors === J(w.cursors) });
+  }
+
+  // (c) the push: told once, told again when it changes or when the hub asks anew; a line of its own, no row and no ack; an older hub is told nothing
+  const U1 = { n: 1, code: 'EIO', place: f1 }, man = (x, rows = 0) => Array.from({ length: rows }, (_, i) => J({ rid: 'p' + i, ts: 1 }) + '\n').join('') + J({ __cursors__: { f: { offset: 9 } }, ...x }) + '\n';
+  const pushes = (Lib, says = true) => {
+    const st = { seq: 0, pendingCursors: new Map(), saysUnread: says, unreadTold: null }, out = []; let commits = 0, line = true;
+    const one = (x, rows = 0) => { const n = out.length; Lib.usagePushWalked(st, man(x, rows), (o) => { if (!line && 'unread' in o) return false; out.push(o); return true; }, () => { commits++; }); return out.slice(n).map((o) => ('unread' in o ? `unread ${o.unread === false ? 'none' : o.unread.code} ${o.batch.length} ${'seq' in o}` : `rows ${o.batch.length}`)).join(' + ') || '-'; };
+    const got = [one({ __unread__: U1 }, 2), one({ __unread__: U1 }), one({ __unread__: null }), one({ __unread__: false }), one({ __unread__: false })]; st.unreadTold = null; got.push(one({ __unread__: false })); line = false; got.push(one({ __unread__: U1 })); line = true; got.push(one({ __unread__: U1 }));
+    return { said: got.join(' | '), commits };
+  };
+  const pu = pushes(AC), pr = pushes(M.load('src/agentd/answer-caps.js', anchored(read('src/agentd/answer-caps.js'), 'if (told !== null && told !== st.unreadTold)', 'if (told !== null)', 'told-each-time'), 'told-each-time')), po = pushes(AC, false);
+  ok(pu.said === 'unread EIO 0 false + rows 2 | - | - | unread none 0 false | - | unread none 0 false | - | unread EIO 0 false' && pu.commits === 7, '⑨ the push tells what a walk left once, «none» once it reads all, both again to a hub that asks anew, and again after a line that did not take it; its cursor waits for no ack of it', pu);
+  ok(pr.said.startsWith('unread EIO 0 false + rows 2 | unread EIO 0 false | '), 'RED (told at each walk): the same line at every walk', pr.said); ok(po.said === 'rows 2 | - | - | - | - | - | - | -', '⑨ an older hub (it did not ask) is told nothing', po.said);
+  const AG9 = read('src/agentd/agentd.js'), CL9 = read('src/agentd/client.js');
+  ok(AG9.includes("if (msg.saysUnread === true) args.push('--says-unread');") && AG9.includes("Object.assign(this._usageEvWatch, { saysUnread: msg.saysUnread === true, unreadTold: null });") && AG9.includes("rs.child.on('close', () => { if (this._usageEvWatch) this._usageEvWatch.unreadTold = null; });") && CL9.split("op: 'usage-events-watch', saysUnread: true").length === 3 && CL9.includes("{ op: 'usage-scan', cursorFile, saysUnread: true, "), '⑨ this hub asks for it at both watches and at the harvest\'s walk; the agent asks its walk child so, and forgets what it told at every new watch and after a harvest\'s walk');
+
+  // (d) another machine's words: a code's characters alone, a bounded place, a count that is one
+  const long = '/srv/' + 'p'.repeat(5000), nu = (x) => J(AC.unreadNorm(x));
+  ok(nu(false) === 'false' && nu(undefined) === 'null' && nu({ n: 0, code: 'EIO' }) === 'null' && nu('x') === 'null' && nu({ n: 3, code: 'EIO', places: ['/a', '/b'], more: 0 }) === J({ n: 3, code: 'EIO', place: '/a', more: 1 }) && nu({ n: 60, code: 'EIO', places: ['/a', '/b'], more: 4 }) === J({ n: 60, code: 'EIO', place: '/a', more: 1, over: true })
+    && nu(AC.unreadNorm({ n: 60, code: 'EIO', places: ['/a', '/b'], more: 4 })) === J({ n: 60, code: 'EIO', place: '/a', more: 1, over: true }) && nu({ n: 1, code: 'E\nIO «x»\u001b[1m', place: '/a\nb' }) === J({ n: 1, code: 'EIO x1m', place: '/a b' }) && AC.unreadNorm({ n: 1, code: 'EIO', place: long }).place.length === 1024 && nu({ n: 1 }) === J({ n: 1, code: 'error' })
+    && [{ n: 1, code: { toString: 1 } }, { n: 1, code: ['EIO'], place: { a: 1 }, more: { valueOf: 1 } }, { n: 1.5, places: [] }].every((x) => nu(x) === J({ n: 1, code: 'error' })) && [{ n: { valueOf: 1, toString: 1 } }, { n: '7' }, { n: -3 }, { n: NaN }, { n: Infinity }, [], null, true].every((x) => nu(x) === 'null'),
+    '⑨ what the hub takes of another machine\'s words: the count, a code\'s characters, the first place within 1024 characters and how many more; the same read twice; words of any other shape throw nothing', [nu({ n: 1, code: 'E\nIO «x»\u001b[1m', place: '/a\nb' }), nu({ n: 60, code: 'EIO', places: ['/a', '/b'], more: 4 })]);
+
+  // (e) the hub: kept with since when, said in its journal once by the code alone, gone when a walk reads all (or the agent does not say); the push, and a harvest
+  const { HostManager } = require('../src/hosts.js'), { DeviceManager } = require('../src/agentd/client.js');
+  const hubOf = (HM = HostManager) => {
+    const hm = new HM({ dataDir: fs.mkdtempSync(path.join(tmp, 'hub9-')) }); hm.setDialToken('m9', 'x'.repeat(64)); const id = hm.findByDeviceId('m9').id, rows = [], acks = []; let handler = null;
+    hm.onUsageEvents = (_h, text) => { rows.push(text); return true; };
+    hm._armDirtyPush(id, { watchDiscovery: () => Promise.resolve(), watchSessionEvents: () => Promise.resolve(), watchUsageEvents: (cb) => { handler = cb; return Promise.resolve(); }, ackUsageEvents: (q) => acks.push(q) });
+    const D = new DeviceManager({ dataDir: path.join(tmp, 'dm9'), bundlePath: path.join(tmp, 'none.js'), version: '1.0.0', transport: { kind: 'stream', hostToken: () => 'x', getStream: () => null } }); let answer = {};
+    D.connect = async () => ({ info: { capabilities: ['usage-scan', 'usage-scan-hub-cursor'] } }); D._streamOp = async (_q, { onData }) => { onData(Buffer.from(J({ __cursors__: {}, __cursorsFrom__: 'hub', ...answer }) + '\n')); return { code: 0 }; }; hm.deviceBounded = async () => D;
+    return { hm, id, rows, acks, push: (m) => handler(m), harvest: async (a) => { answer = a; await hm.harvestUsage(id, { force: true, scannerPath: SCANNER, ledger: null }); return hm.usageLeftOf(id); } };
+  };
+  const said9 = [], warn9 = console.warn; console.warn = (...a) => { said9.push(a.join(' ')); }; const now9 = Date.now;
+  try {
+    const q = hubOf(); let at = 5000; Date.now = () => at; const left = () => J(q.hm.usageLeftOf(q.id));
+    q.push({ batch: [], unread: U1 }); const first = left(); at = 9000; q.push({ batch: [], unread: { ...U1, n: 2, more: 1 } }); const second = left(), lines = said9.filter((l) => /left part of the conversations' folders unread/.test(l)); q.push({ batch: [], unread: false }); const none = left();
+    q.push({ batch: ['{"rid":"p1","ts":1}'], seq: 3 }); Date.now = now9;
+    ok(first === J({ ...U1, since: 5000 }) && second === J({ ...U1, n: 2, more: 1, since: 5000 }) && none === 'null' && lines.length === 1 && lines[0].includes('(EIO)') && !lines[0].includes(f1) && q.rows.length === 1 && J(q.acks) === '[3]', '⑨ the hub keeps what a push told, since when, until a walk read everything; its journal says it once, by the code, never the place; no row and no ack hangs on it', { first, second, none, lines, rows: q.rows.length, acks: q.acks });
+    const got = [await q.harvest({ __unread__: U1 }), await q.harvest({ __unread__: null, __more__: true }), await q.harvest({ __unread__: false }), await q.harvest({ __unread__: U1 }), await q.harvest({})].map((x) => (x ? x.code : null));
+    ok(J(got) === J(['EIO', 'EIO', null, 'EIO', null]), '⑨ a harvest the same: kept, kept by a part that says nothing yet, gone when all was read, or when the agent is one that does not say', got);
+    // a fault in taking its word holds none of the rows that follow it: they are taken and acked
+    const HeldBy = M.load('src/hosts.js', anchored(read('src/hosts.js'), 'try { this._usageLeft(id, AC.unreadNorm(m.unread)); } catch { } if', 'this._usageLeft(id, AC.unreadNorm(m.unread)); if', 'its word holds the rows'), 'its-word-holds').HostManager;
+    const after = (HM) => { const z = hubOf(HM); z.hm._usageLeft = () => { throw new Error('made up'); }; z.push({ batch: [], unread: U1 }); z.push({ batch: ['{"rid":"p2","ts":1}'], seq: 7 }); return `${z.rows.length} ${J(z.acks)}`; }, okAfter = after(), redAfter = after(HeldBy);
+    ok(okAfter === '1 [7]' && redAfter === '1 []', '⑨ a fault in taking what a machine left unread holds none of the rows that follow — RED (inside the same try): they are taken and never acked, so they come again for ever', { okAfter, redAfter });
+    // the scanner answers in the walk's place: it does not say what it left, so nothing is said any more
+    q.push({ batch: [], unread: U1 }); const D9 = await q.hm.deviceBounded(); D9.usageScan = async () => { throw new Error('made up: lacks usage-scan'); }; D9.runCmd = async () => ({ stdout: h }); D9.fsWrite = async () => ({}); D9.runStream = async () => ({ code: 0 });
+    const stood = q.hm.usageLeftOf(q.id), byScanner = async () => { await q.hm.harvestUsage(q.id, { force: true, scannerPath: SCANNER, ledger: null }); const l = q.hm.usageLeftOf(q.id); return l && l.n; };
+    const gone9 = await byScanner(); D9.runStream = async () => { q.push({ batch: [], unread: { ...U1, n: 4 } }); return { code: 0 }; }; const meanwhile = await byScanner();
+    ok(!!stood && gone9 === null && meanwhile === 4, '⑨ a harvest the scanner answers (the walk failed): what an earlier walk left is no longer said; what a push tells while the scanner runs is', { stood, gone9, meanwhile });
+    // the owner's door hands it on: the route's own text, over this hub
+    const UR = read('src/usage-routes.js'), at0 = UR.indexOf('let _harvestLease = 0;'), DOOR9 = UR.slice(at0, UR.indexOf('\n});\n', at0) + 5), HAND = 'const left = hosts.usageLeftOf ? hosts.usageLeftOf(id) : null; if (left) out[id] = { ...out[id], unread: left };';
+    const asked9 = async (text) => { let go = null, body = null; new Function('app', 'hosts', 'usageHistory', 'path', 'USAGE_CACHE_DIR', text)({ post: (p, f) => { go = f; } }, { list: () => [{ id: 'm-a' }, { id: 'm-b' }, { id: 'm-c' }], harvestUsage: async (id) => { if (id === 'm-b') throw new Error('made up'); return { added: 2 }; }, usageLeftOf: (id) => (id === 'm-c' ? null : { ...U1, since: 5 }) }, {}, path, tmp); await go({ body: {} }, { json: (b) => { body = b; } }); return J(body); };
+    const door9 = await asked9(DOOR9), doorRed = await asked9(anchored(DOOR9, HAND, '', 'the door says nothing'));
+    ok(door9 === J({ hosts: { 'm-a': { added: 2, unread: { ...U1, since: 5 } }, 'm-b': { error: 'made up', unread: { ...U1, since: 5 } }, 'm-c': { added: 2 } } }) && doorRed === J({ hosts: { 'm-a': { added: 2 }, 'm-b': { error: 'made up' }, 'm-c': { added: 2 } } }), '⑨ the harvest\'s answer to the owner\'s page hands it on, beside a harvest that failed too, and says nothing of a machine that left nothing — RED (that line gone): nobody is told', { door9, doorRed });
+    q.push({ batch: [], unread: U1 }); const removed = q.hm.remove(q.id); ok(q.hm.usageLeftOf(q.id) === null, '⑨ a machine that is removed takes it along'); await removed;
+  } finally { console.warn = warn9; Date.now = now9; }
+  fs.rmSync(tmp, { recursive: true, force: true });
 }
 
 report();

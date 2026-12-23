@@ -410,7 +410,7 @@ html, body {
 .usage-empty { text-align: center; color: var(--text-dim); padding: 40px; }
 .usage-ledger-note { color: var(--text-secondary); font-size: 12px; margin: -6px 0 12px; } /* B-9428 r4: a partial / as-of answer, said */
 .usage-ledger-note-early, .usage-ledger-note-fill-failed, .usage-ledger-note-walk-stands, .usage-ledger-note-walk-fails { color: var(--yellow); } /* B-cdad: an early answer's partial line — never read as the whole */
-.usage-ledger-note-walk-where { overflow-wrap: anywhere; } /* B-41bc: a folder's path, whole on a phone too */
+.usage-ledger-note-walk-where, .usage-harvest-unread { overflow-wrap: anywhere; } /* B-41bc: a folder's path, whole on a phone too */
 .usage-tile-p { font-size: 9px; color: var(--yellow); margin-top: 1px; } /* B-cdad: «so far» under each total an early answer shortens */
 .udash-panel-p, .usage-section-p { margin-left: 6px; font-size: 9px; font-weight: 500; color: var(--yellow); } /* B-cdad: an early answer's panel / section — never read as the whole */
 .usage-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: 8px; margin-bottom: 14px; }

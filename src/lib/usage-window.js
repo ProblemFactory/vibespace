@@ -9,7 +9,7 @@ import { showContextMenu } from './utils.js';
 import { escHtml, fetchJson, showToast, copyText, heldWordsOf } from './utils.js';
 import { createBackendIconHtml, getBackendMeta } from './agent-meta.js';
 import { registerWindowType } from './window-types.js';
-import { ledgerNoteEl, ledgerNote, ledgerLoadingOf, isEarlyPartial, exportOf, soonerOf, ownAsks } from './usage-ledger-note.js'; // B-9428 r4: a partial / as-of answer says so under the totals; ledger-boot-load follow-up: LOADING is a state
+import { ledgerNoteEl, ledgerNote, ledgerLoadingOf, isEarlyPartial, exportOf, soonerOf, ownAsks, harvestUnreadWords } from './usage-ledger-note.js'; // B-9428 r4: a partial / as-of answer says so under the totals; ledger-boot-load follow-up: LOADING is a state
 import { tailOf } from './account-tails.js'; // B-ba7d: a usage row carries no key tail — the person's read does
 import { costWords, unpricedOf, unpricedModels, priceKeyOf, keepUnpriced, alsoPrices, rateProblem, pricesTornWords, pricesHeldOf, usageCsvLines, pricesHeldInLists } from './usage-cost-words.js'; // PURE (B-d578 P1-b): a cost with an unknown part says so
 import { onHeldLists } from './held-lists.js'; // r3837 (1): the family's own signal — the window follows the prices' hold
@@ -124,6 +124,7 @@ export function openUsageWindow(app, opts = {}) {
     range: '30d', backend: '', account: '', metric: 'cost', data: null, loading: false, view: 'dash',
     loadError: null,   // a FAILED load must never render as "no usage recorded"
     harvestErrors: [], // per-machine ledger-harvest failures — stale remote data must SAY it's stale
+    harvestUnread: [], // …and what a machine's last walk could not read (B-41bc unit 3): its other usage is in
     customFrom: isoDay(Date.now() - 7 * DAY), customTo: isoDay(Date.now()),
     acctOptions: null, // account rows from the last UNFILTERED load — the chip set must not shrink while filtered
     device: '',        // DEVICE filter: '' all · 'local' · a host id (2.128.0)
@@ -348,6 +349,13 @@ export function openUsageWindow(app, opts = {}) {
         .join(' · ');
       root.appendChild(warn);
     }
+    if (state.harvestUnread?.length && state.view !== 'pricing') {
+      const box = document.createElement('div'); box.className = 'usage-warn usage-harvest-unread';
+      for (const h of state.harvestUnread) {
+        const row = document.createElement('div'); row.textContent = harvestUnreadWords(h, { t, host: (state.deviceOptions || []).find((r) => r.key === h.id)?.name || h.id, stamp: (ms) => stampAt(ms, { words: true }) }); box.appendChild(row);
+      }
+      root.appendChild(box);
+    }
     // r3145 unit 2: the person's prices HELD (the costs say «prices not known») or started again from the defaults after torn bytes —
     // said once, in place, at the window's head (the editor's view too)
     PRICES_HELD = pricesHeldOf(state.data);
@@ -465,9 +473,10 @@ export function openUsageWindow(app, opts = {}) {
     state.harvestErrors = Object.entries(r?.hosts || {})
       .filter(([, x]) => x?.error)
       .map(([id, x]) => ({ id, error: x.error }));
+    state.harvestUnread = Object.entries(r?.hosts || {}).filter(([, x]) => x?.unread && !x.error).map(([id, x]) => ({ id, ...x.unread }));
     const added = Object.values(r?.hosts || {}).reduce((s, x) => s + (x?.added || 0), 0);
     if (added) load();
-    else if (state.harvestErrors.length) render();
+    else if (state.harvestErrors.length || state.harvestUnread.length) render();
   }).catch(() => {});
   return winInfo;
 }

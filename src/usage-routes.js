@@ -691,6 +691,7 @@ app.post('/api/usage-stats/harvest-hosts', async (req, res) => {
       try {
         out[id] = await hosts.harvestUsage(id, { force: !!req.body?.force, scannerPath, ledger: usageHistory }); // lane ledger-dedup-law F2: {added, appended, duplicates, since} | {added: 0, throttled}
       } catch (e) { out[id] = { error: String(e.message || e).slice(0, 160) }; }
+      const left = hosts.usageLeftOf ? hosts.usageLeftOf(id) : null; if (left) out[id] = { ...out[id], unread: left };   // B-41bc unit 3: what its last walk could not read, for the owner's page
     }
   } finally { _harvestLease = 0; }
   res.json({ hosts: out });

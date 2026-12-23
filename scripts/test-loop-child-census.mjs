@@ -61,7 +61,7 @@ console.log('the loop-child census — every synchronous child / tree walk in sr
     ['src/cli-identity.js', 'procArgv', 'child-ref:execFileSync', 1, FALLBACK, 'B-f64b: the default of its `execImpl` (a suite injects one): `ps -p <pid> -o args=` only where there is NO /proc (macOS / BSD) — on Linux a pid /proc cannot read is gone, no second program (the boot\'s walk held 33 s on one ps per exited pid)'],
     ['src/cli-identity.js', 'parentIndex', 'child-ref:execFileSync', 1, FALLBACK, 'the default of its `execImpl`: ONE `ps -eo pid=,ppid=` per sweep for the whole table — NO-/proc fallback only'],
     ['src/usage-routes.js', '_readOAuthCreds', 'child:execFileSync', 1, FALLBACK, 'macOS only (the keychain\'s `security`): never runs on Linux; module scope since r2575 (the machine login\'s kept read), never on its past-life pass'],
-    ['src/usage-walker.js', 'tree', 'walk', 1, OFF, 'B-54e3 H1 (主开发 r15710): the usage walk\'s HERE table — it answers a walk with no hook only, the device agent\'s own child; the hub\'s walk (usage-history\'s scan, the one caller there) carries one and is answered off the loop: test-usage-walk-parity «H1» counts no synchronous call'],
+    ['src/usage-walker.js', 'treeHere', 'walk', 1, OFF, 'B-54e3 H1 (主开发 r15710): the listing of the usage walk\'s HERE table — it answers a walk with no hook only, the device agent\'s own child; the hub\'s walk (usage-history\'s scan, the one caller there) carries one and is answered off the loop: test-usage-walk-parity «H1» counts no synchronous call'],
     // DEBT — on the hub's loop; the conversions follow in this order (主开发 23:0xZ): timer / boot / per spawn-attach first, then a person's act
     ['src/task-groups.js', 'TaskGroupManager._listContextFiles > walk', 'walk', 1, DEBT, 'per prompt — for every belonged group (contextDirSignature, a 4 s cache) and per context listing'],
     ['src/usage-history.js', 'UsageHistory._loadSteps', 'walk', 1, DEBT, 'boot — stepped (it yields the loop each slice) + a shard rebuild; the usage-ledger-walk lane\'s ground'],
@@ -100,11 +100,11 @@ console.log('the loop-child census — every synchronous child / tree walk in sr
   // B-54e3 H1 (主开发 r15710): ONE SITE of a file the hub loads too — the usage walk's synchronous listing answers a walk with no hook; it is
   // off the hub's loop only while the hub's one call of the walk hands its hook, so that call is read here
   const uhText = fs.readFileSync(path.join(REPO, 'src/usage-history.js'), 'utf8');
-  const offSites = (text) => { const t = text.split('runUsageWalk({'); return new Set(t.length === 2 && t[1].split('\n      });')[0].includes('\n        onBudget: async () => {') ? ['src/usage-walker.js|tree'] : []); };
+  const offSites = (text) => { const t = text.split('runUsageWalk({'); return new Set(t.length === 2 && t[1].split('\n      });')[0].includes('\n        onBudget: async () => {') ? ['src/usage-walker.js|treeHere'] : []); };
   const badOffOf = (sites) => ROWS.filter((x) => x[4] === OFF && !OFF_HOMES.test(x[0]) && !sites.has(x[0] + '|' + x[1]));
   const badOff = badOffOf(offSites(uhText)), badFallback = ROWS.filter((x) => x[4] === FALLBACK && !/\/proc|macOS|BSD|darwin/.test(x[5]));
   const unhooked = badOffOf(offSites(uhText.replace('\n        onBudget: async () => {', '\n        budgetHook: async () => {'))).map((x) => x[0] + '|' + x[1]);
-  ok(`RED (the hub's call of the walk with no hook): the walk's listing is named as a row on the hub's loop (${unhooked})`, unhooked.length === 1 && unhooked[0] === 'src/usage-walker.js|tree', unhooked);
+  ok(`RED (the hub's call of the walk with no hook): the walk's listing is named as a row on the hub's loop (${unhooked})`, unhooked.length === 1 && unhooked[0] === 'src/usage-walker.js|treeHere', unhooked);
   ok('every OFF-LOOP row lives in a file that runs outside the hub\'s process (the device agent, its CLI, the forked measurement, the job-logs remover\'s child) or is the usage walk\'s listing, whose hub call hands its hook; every FALLBACK row names its guard (/proc, macOS / BSD)', !badOff.length && !badFallback.length, { badOff: badOff.map((x) => x[0] + '|' + x[1]), badFallback: badFallback.map((x) => x[0] + '|' + x[1]) });
   // 主开发 r15331 (3): src/tree-copy.js is the device agent's alone — a hub file that loads it again puts its walk back on the hub's loop. RED:
   // a planted loader is named

@@ -243,7 +243,7 @@ const RIGHTS = new Set(['EACCES', 'EPERM']);
 const PLACES_MAX = 50;   // the places a walk names (`unread.places`)
 const HERE = Object.freeze({
   list: (dir) => fs.readdirSync(dir),
-  tree: (dir) => fs.readdirSync(dir, { recursive: true }),
+  tree: (dir) => treeHere(dir),
   stat: (fp) => fs.statSync(fp),
   whole: (fp) => fs.readFileSync(fp),
   open: (fp) => fs.openSync(fp, 'r'),
@@ -276,6 +276,23 @@ async function treeOff(root) {
       out.push(rel);
       const kind = e.isFile() || e.isDirectory() ? e : (ask(), await fs.promises.stat(path.join(root, rel)).catch((err) => { if (unansweredOf(err)) hole(err, rel); return null; }));
       if (kind && kind.isDirectory()) dirs.push(rel);
+    }
+  }
+  return out;
+}
+/** …and the same here and now (B-41bc unit 3, 主开发 r16491): Node's own `readdirSync(dir, { recursive: true })` gives up the whole list for one folder in it that does not list,
+ *  so a device agent lost all of Codex's usage for one day's folder. The same names in the same order, the same holes said */
+function treeHere(root) {
+  const out = [], dirs = ['']; let first = true;
+  const hole = (err, rel) => { (out.missed = out.missed || []).push({ err, place: path.join(root, rel) }); };
+  while (dirs.length) {
+    const dir = dirs.shift(); let names;
+    try { names = fs.readdirSync(path.join(root, dir), { withFileTypes: true }); } catch (err) { if (first) throw err; if (err && err.code !== 'ENOENT') hole(err, dir); continue; } finally { first = false; }
+    for (const e of names) {
+      const rel = path.join(dir, e.name); let kind = e;
+      out.push(rel);
+      if (!e.isFile() && !e.isDirectory()) { try { kind = fs.statSync(path.join(root, rel)); } catch (err) { kind = null; if (unansweredOf(err)) hole(err, rel); } }
+      if (kind !== null && kind.isDirectory()) dirs.push(rel);
     }
   }
   return out;
@@ -319,7 +336,7 @@ function driveSync(steps) {
 function runUsageWalk(opts = {}) {
   const hooked = typeof opts.onBudget === 'function';
   const budget = hooked && Number(opts.budgetBytes) > 0 ? Number(opts.budgetBytes) : Infinity;
-  const steps = walkSteps(opts, { spent: 0, budget, ops: 0, opsBudget: hooked ? (Number(opts.budgetOps) > 0 ? Number(opts.budgetOps) : WALK_OPS) : Infinity, goesOn: hooked });
+  const steps = walkSteps(opts, { spent: 0, budget, ops: 0, opsBudget: hooked ? (Number(opts.budgetOps) > 0 ? Number(opts.budgetOps) : WALK_OPS) : Infinity, goesOn: hooked || opts.goesOn === true });   // goesOn: its answer's `unread` is told to somebody (the hub's own; a device's child whose hub asked for it, B-41bc unit 3)
   if (!hooked) return driveSync(steps);
   return driveYielding(steps, opts.onBudget, typeof opts.aroundCall === 'function' ? opts.aroundCall : null);
 }
@@ -449,10 +466,10 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
       while (pos < size && !leave(dir)) {
         const want = Math.min(CHUNK, size - pos);
         const buf = Buffer.alloc(want);
-        // B-41bc (主开发 r16491): IN A HUB A READ THE SYSTEM REFUSES COSTS ITS OWN FILE ALONE — said as left unread (any code of the system's: the file was
+        // B-41bc (主开发 r16491): WHERE WHAT IS LEFT IS HEARD (a hub's walk; a device's child whose hub asks) A READ THE SYSTEM REFUSES COSTS ITS OWN FILE ALONE — said as left unread (any code of the system's: the file was
         // opened, so this is no matter of its rights), its cursor after the last whole line of the pieces before, the walk on beside it. It ended the walk: as long as one file
-        // could not be read, no conversation's usage was recorded. A walk with no hook (a child's, on another machine) still ends by it: what it left
-        // unread does not reach its hub yet, and a fault of the program (no code of the system) ends both
+        // could not be read, no conversation's usage was recorded. A walk nobody hears (`goesOn` not set: an older hub's child, the backfill) still ends
+        // by it, and a fault of the program (no code of the system) ends each
         let n; try { n = yield* disk('read', fd, buf, want, pos); } catch (e) { const code = meter.goesOn ? systemOf(e) : null; if (!code) throw e; unread(code, fp); break; }   // r7700: the counted reader — the walk moves by the count
         if (n <= 0) break;
         const facts = carry.push(buf.subarray(0, n), pos);
@@ -568,7 +585,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
   const codexDir = codexSessionsDir || path.join(process.env.CODEX_HOME || path.join(home, '.codex'), 'sessions');
   let rollouts = [], codexRead = false;
   if (!leave(codexDir)) { _saidBlocked.delete(codexDir); try { rollouts = yield* disk('tree', codexDir); for (const h of rollouts.missed || []) missed(h.err, h.place); codexRead = !rollouts.missed; } catch (e) { missed(e, codexDir); lost(e, codexDir); leave(codexDir); } }   // left in the middle of the listing: said as every folder left
-  if (prune && codexRead) {   // B-5278 (L2): by the proof (a runtime whose listing does not go deeper lists no rollout: nothing dropped)
+  if (prune && codexRead) {   // B-5278 (L2): by the proof
     const listed = new Set(rollouts.map((rel) => path.join(codexDir, String(rel))));
     for (const k of goneKeys([].concat(...keysUnder(cursors, codexDir).values()), listed)) { delete cursors[k]; run.pruned++; }
   }

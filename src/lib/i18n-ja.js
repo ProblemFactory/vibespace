@@ -18279,6 +18279,7 @@ export default {
   "A range that starts after {time} can be exported now": "{time} より後に始まる期間なら、今すぐエクスポートできます",
   "A shorter range, of newer days alone, can be exported now": "新しい日だけの短い期間なら、今すぐエクスポートできます",
   "The file is made without the newest usage, and every row of it says so": "ファイルに最新の使用量は含まれず、各行にその旨が入ります",
+  "{host}: part of its usage could not be read, since {time}": "{host}：{time} から使用量の一部を読み込めません",   // B-41bc unit 3: a paired machine
   "without the newest usage": "最新の使用量を含みません",   // a cell of that file
   "not in the ledger yet — a disk the usage is read from does not answer": "まだ台帳に未記帳 — 使用量の読み込み元のディスクが応答していません",   // B-54e3 (主开发 r16052): a usage walk that stands on a disk, said
   // record 3128's hole (lane hub-loop-stalls, 主开发 r8906): a month whose newest usage waits on its paired machine

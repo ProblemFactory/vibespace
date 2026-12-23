@@ -249,10 +249,11 @@ if (process.argv.includes('--usage-scan-child')) {
     if (process.argv.includes('--clock-read')) opts.clock = 'read';
     if (!argN('--max-out') && !argN('--max-ms')) opts.needEvent = true;
     opts.prune = true;   // B-5278 (L2): the map this walk hands on (the hub's kept cursor, the push cursor) = the files on disk
+    const says = process.argv.includes('--says-unread'); if (says) opts.goesOn = true;   // B-41bc unit 3: the hub hears what a walk left unread, so a file whose read is refused costs itself alone (an older hub does not: the walk ends by it, as before)
     if (argN('--line-bound-for-test')) require('./../usage-walker.js')._setWalkLineBoundForTest(argN('--line-bound-for-test'));   // r9291 (5): a suite's small bound (the hub never hands it)
     const r = runUsageWalk(opts);
     process.stdout.on('error', () => process.exit(1));
-    const lines = r.events.concat(JSON.stringify({ __cursors__: r.cursors, __cursorFile__: r.cursorFile, ...(fromHub ? { __cursorsFrom__: 'hub' } : {}), ...(r.more ? { __more__: true } : {}), ...(r.oversize ? { __oversize__: r.oversize } : {}), ...(r.notRead ? { __notRead__: r.notRead } : {}) }));   // row B-54e3: its records past the line bound
+    const lines = r.events.concat(JSON.stringify({ __cursors__: r.cursors, __cursorFile__: r.cursorFile, ...(fromHub ? { __cursorsFrom__: 'hub' } : {}), ...(r.more ? { __more__: true } : {}), ...(r.oversize ? { __oversize__: r.oversize } : {}), ...(r.notRead ? { __notRead__: r.notRead } : {}), ...(says ? { __unread__: require('./answer-caps.js').unreadNorm(r.unread || (r.more ? null : false)) } : {}) }));   // row B-54e3: its records past the line bound
     process.stdout.write(lines.join('\n') + '\n', () => process.exit(0));
   } catch (e) { console.error(e.message); process.exit(1); }
   return;
@@ -2834,6 +2835,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
             const cursorFile = msg.cursorFile || path.join(STATE, 'usage-push-cursor.json');
             const st = { cursorFile, running: false, again: false, seq: 0, pendingCursors: new Map(), watches: [] };
             this._usageEvWatch = st;
+            st.saysUnread = msg.saysUnread === true;   // B-41bc unit 3: this hub keeps what a walk left unread
             st.commit = (cur) => {   // the cursor file, written temp-plus-rename (a walk with no new events, or the hub's ack)
               try {
                 fs.mkdirSync(path.dirname(cursorFile), { recursive: true });
@@ -2849,7 +2851,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
             // walk stopped on its bound has the rest walked after THAT batch's ack; the batch law is usagePushWalked (B-7f0b D8)
             const AC = require('./answer-caps.js');
             AC.usagePushLoop(st, {
-              walk: (cb) => require('child_process').execFile(process.execPath, [__filename, '--usage-scan-child', cursorFile, '--max-out', String(AC.PUSH_WALK_BYTES), '--max-ms', String(AC.PUSH_WALK_MS), '--clock-read'],
+              walk: (cb) => require('child_process').execFile(process.execPath, [__filename, '--usage-scan-child', cursorFile, '--max-out', String(AC.PUSH_WALK_BYTES), '--max-ms', String(AC.PUSH_WALK_MS), '--clock-read', ...(st.saysUnread ? ['--says-unread'] : [])],
                 { windowsHide: true, timeout: AC.PUSH_WALK_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024, env: spawnEnv() }, cb),
               send: (obj) => mux.control(obj), commit: st.commit, log,
             });
@@ -2858,6 +2860,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
               path.join(process.env.CODEX_HOME || path.join(home, '.codex'), 'sessions')], kick, 'usage-events-watch');
             st.runWalk(); // initial drain so the subscriber starts complete
           }
+          Object.assign(this._usageEvWatch, { saysUnread: msg.saysUnread === true, unreadTold: null });   // …a hub that asks again (a restart, a link anew) is told at the next walk, whole or not
           mux.control({ op: 'usage-events-watching', id: msg.id });
         } catch (e) { mux.control({ op: 'usage-events-watching', id: msg.id, error: e.message }); }
         return;
@@ -3517,7 +3520,10 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
         // B-5278 (L1): the hub's harvest bound (an older hub names none: the walk takes the scanner's own 32 MiB / 60 s)
         if (Number(msg.maxBytes) > 0) args.push('--max-out', String(Math.floor(Number(msg.maxBytes))));
         if (Number(msg.maxMs) > 0) args.push('--max-ms', String(Math.floor(Number(msg.maxMs))));
+        if (msg.saysUnread === true) args.push('--says-unread');   // B-41bc unit 3
         startStreamChild(msg, process.execPath, args);
+        // …its answer is the later word on what stands unread, so the push tells its own anew at its next walk (told once, it would stay silent on a refusal that came back)
+        { const rs = streamChans.get(msg.chan); if (rs) rs.child.on('close', () => { if (this._usageEvWatch) this._usageEvWatch.unreadTold = null; }); }
         return;
       }
       // ── M4: TCP forward (the VNC-bridge shape): byte channel ↔ a LOCAL

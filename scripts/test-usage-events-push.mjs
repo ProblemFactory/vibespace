@@ -28,7 +28,7 @@ const ROOT = path.join(tmp, 'agentd');
 process.env.VIBESPACE_AGENTD_ROOT = ROOT;
 const fakeHome = path.join(tmp, 'home');
 const proj = path.join(fakeHome, '.claude', 'projects', '-home-u-x');
-fs.mkdirSync(proj, { recursive: true });
+fs.mkdirSync(proj, { recursive: true }); fs.mkdirSync(path.join(fakeHome, '.codex', 'sessions'), { recursive: true });
 process.env.HOME = fakeHome;
 const dataDir = path.join(tmp, 'data'); fs.mkdirSync(dataDir, { recursive: true });
 
@@ -63,10 +63,11 @@ const conn = await dm.connect();
 check('hello-ack advertises usage-events', verdictOf(conn.info.capabilities.includes('usage-events')));
 
 try {
-  const got = []; // parsed events
+  const got = [], left = []; // parsed events · what the machine says it left unread (B-41bc unit 3)
   let acking = true;
   await dm.watchUsageEvents((m) => {
     for (const line of m.batch || []) { try { got.push(JSON.parse(line)); } catch { } }
+    if ('unread' in m) left.push({ unread: m.unread, seq: 'seq' in m, rows: (m.batch || []).length });
     if (m.seq != null && acking) dm.ackUsageEvents(m.seq);
   });
   // initial drain
@@ -94,6 +95,18 @@ try {
   await sleep(800);
   let after = ''; try { after = fs.readFileSync(cursorFile, 'utf8'); } catch { }
   check('…but the cursor did NOT advance without the ack (two-phase preserved)', after === before);
+  // B-41bc unit 3 (主开发 r16491): the first walk of a hub that asks says «everything was read», once; a folder it read before and may no longer list is named by a line of its own
+  check(`the push said once that everything was read (${JSON.stringify(left)})`, JSON.stringify(left) === '[{"unread":false,"seq":false,"rows":0}]');
+  const PROJ = path.dirname(proj), nudge = (k) => fs.writeFileSync(path.join(fakeHome, '.codex', 'sessions', `nudge-${k}.txt`), String(k)), told = async (n) => { for (let i = 0; i < 60 && left.length < n; i++) await sleep(250); return left[n - 1] || null; };
+  // …and once more after a harvest's walk: its answer is the later word at the hub, so the push does not stay silent on what it told before it
+  await dm.usageScan({ hubCursor: {} }); nudge(0); const anew = await told(2);
+  check('…told anew at the first walk after a harvest', !!anew && anew.unread === false && left.length === 2, JSON.stringify(left));
+  if (process.getuid && process.getuid() === 0) console.log('  - SKIP the refused folder: root lists any folder');
+  else {
+    let shut = null; fs.chmodSync(PROJ, 0); try { nudge(1); shut = await told(3); } finally { fs.chmodSync(PROJ, 0o755); } nudge(2); const mended = await told(4);
+    check(`the conversations' folder it may no longer list: named by a line of its own (${JSON.stringify(shut)})`, JSON.stringify(shut) === JSON.stringify({ unread: { n: 1, code: 'EACCES', place: PROJ }, seq: false, rows: 0 }));
+    check('…given back: «everything was read», told once more', !!mended && mended.unread === false && left.length === 4, JSON.stringify(left));
+  }
   if (failed) { try { console.error('--- daemon log tail ---\n' + fs.readFileSync(path.join(ROOT, 'agentd.out'), 'utf8').slice(-1500)); } catch { } }
 } finally {
   try { await dm.stop?.(); } catch { }

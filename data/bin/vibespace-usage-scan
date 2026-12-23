@@ -369,8 +369,24 @@ function scanBufferWith(data, cur, onLine) {   // → false when the run's bound
 // cursor; input INCLUDES cached → fresh = difference; no cache-write counts.
 const CODEX_DIR = path.join(process.env.CODEX_HOME || path.join(HOME, '.codex'), 'sessions');
 let rollouts = [], codexRead = false;
-try { rollouts = fs.readdirSync(CODEX_DIR, { recursive: true }); codexRead = true; } catch { }
-if (codexRead) {   // B-5278: by the proof (a runtime whose listing does not go deeper lists no rollout: nothing dropped)
+// B-41bc (主开发 r16491): folder by folder — Node's own recursive list gives up the whole of it for one folder that does not list, and all of
+// Codex's usage with it. The same names in the same order (src/usage-walker.js treeHere) → true: every folder of it was listed
+function treeHere(root, out) {
+  const dirs = ['']; let first = true, whole = true;
+  while (dirs.length) {
+    const dir = dirs.shift(); let names;
+    try { names = fs.readdirSync(path.join(root, dir), { withFileTypes: true }); } catch (err) { if (first) throw err; if (err.code !== 'ENOENT') whole = false; continue; } finally { first = false; }
+    for (const e of names) {
+      const rel = path.join(dir, e.name); let kind = e;
+      out.push(rel);
+      if (!e.isFile() && !e.isDirectory()) { try { kind = fs.statSync(path.join(root, rel)); } catch { kind = null; } }
+      if (kind && kind.isDirectory()) dirs.push(rel);
+    }
+  }
+  return whole;
+}
+try { codexRead = treeHere(CODEX_DIR, rollouts); } catch { }
+if (codexRead) {   // B-5278: by the proof
   const listed = new Set(rollouts.map((rel) => path.join(CODEX_DIR, String(rel))));
   for (const k of goneKeys([].concat(...keysUnder(CODEX_DIR).values()), listed)) delete cursors[k];
 }

@@ -18280,6 +18280,7 @@ export default {
   "A range that starts after {time} can be exported now": "从 {time} 之后开始的时间段，现在就可以导出",
   "A shorter range, of newer days alone, can be exported now": "更短、只含较新日期的时间段，现在就可以导出",
   "The file is made without the newest usage, and every row of it says so": "导出的文件不含最新的用量，每一行都会注明",
+  "{host}: part of its usage could not be read, since {time}": "{host}：自 {time} 起有一部分用量读不出来",   // B-41bc unit 3: a paired machine
   "without the newest usage": "不含最新的用量",   // a cell of that file
   "not in the ledger yet — a disk the usage is read from does not answer": "尚未入账——读取用量所需的磁盘没有回应",   // B-54e3 (主开发 r16052): a usage walk that stands on a disk, said
   // record 3128's hole (lane hub-loop-stalls, 主开发 r8906): a month whose newest usage waits on its paired machine

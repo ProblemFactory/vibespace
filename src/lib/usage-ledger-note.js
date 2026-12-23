@@ -40,6 +40,7 @@ export const LEDGER_NOTE_WORDS = {
   walkWhereMore: 'Could not be read: {place}, and {n} more',
   exportSooner: 'A range that starts after {time} can be exported now',   // …and the export, while the older days are missing too (r16562)
   exportNewer: 'A shorter range, of newer days alone, can be exported now',
+  hostUnread: '{host}: part of its usage could not be read, since {time}',   // B-41bc unit 3: a paired machine's last walk
   fillReading: 'Reading the rest… {n} s',
   fillNotBack: 'The rest did not come back in {n} s — these totals and every panel below still leave it out',
   fillFailed: 'The rest could not be read ({why}) — these totals and every panel below still leave it out',
@@ -73,6 +74,10 @@ export const soonerOf = (d, stamp = (ms) => String(ms)) => { const w = d && d.wa
 /** B-54e3 (主开发 r16052): what is said of a walk the answer did not wait for (`walk`: { since, stands, failed }): a disk that does not answer; else a reading that fails each
  *  time (r16419), since when; else still reading */
 const walkLine = (walk, stamp) => { const s = walk && walk.stands; return s ? { kind: 'walk-stands', words: s.place === 'data' ? LEDGER_NOTE_WORDS.walkStandsData : LEDGER_NOTE_WORDS.walkStands, vars: { time: stamp(s.since) } } : walk && walk.failed ? { kind: 'walk-fails', words: LEDGER_NOTE_WORDS.walkFails, vars: { time: stamp(walk.failed.since) } } : { kind: 'early', words: LEDGER_NOTE_WORDS.earlyWalk, vars: {} }; };
+/** what could not be read, of { place, more?, over? } → {words, vars} */
+const whereOf = (f) => ({ words: f.more ? LEDGER_NOTE_WORDS.walkWhereMore : LEDGER_NOTE_WORDS.walkWhere, vars: { place: String(f.place), n: `${Number(f.more) || 0}${f.over ? '+' : ''}` } });
+/** B-41bc unit 3 (主开发 r16491): what a paired machine's last walk could not read (`u`: { since, place?, more?, over? }), in one line for the head of the window */
+export const harvestUnreadWords = (u, { t = (s) => s, host = '', stamp = (ms) => String(ms) } = {}) => { const w = u.place ? whereOf(u) : null; return t(LEDGER_NOTE_WORDS.hostUnread, { host, time: stamp(u.since) }) + (w ? ' · ' + t(w.words, w.vars) : ''); };
 /** B-cdad: the early answer's lines → [{kind, words, vars}]; `fill` = the window's second ask: {at} while it runs (its waited time
  *  is said from `sayMs`), {failed: 'timeout' | words, waitedMs} when it did not land; `stamp(ms)` = the caller's ONE formatter of a time
  *  (the window hands page-time's sentence form — this PURE module builds none) */
@@ -83,7 +88,7 @@ export function earlyNote(d, { fill = null, now = Date.now(), sayMs = 3000, stam
   if (Number.isFinite(e.olderBefore)) out.push({ kind: 'early', words: LEDGER_NOTE_WORDS.earlyOlder, vars: { time: stamp(e.olderBefore) } });
   if (Number(e.rowsUnread) > 0) out.push({ kind: 'early', words: LEDGER_NOTE_WORDS.earlySlots, vars: { n: Number(e.rowsUnread), k: Number(e.slotsUnread) || 0 } });
   if (e.walk || d.walk) out.push(walkLine(d.walk, stamp));
-  const f = d.walk && !d.walk.stands && d.walk.failed; if (f && f.place) out.push({ kind: 'walk-where', words: f.more ? LEDGER_NOTE_WORDS.walkWhereMore : LEDGER_NOTE_WORDS.walkWhere, vars: { place: String(f.place), n: `${Number(f.more) || 0}${f.over ? '+' : ''}` } });
+  const f = d.walk && !d.walk.stands && d.walk.failed; if (f && f.place) out.push({ kind: 'walk-where', ...whereOf(f) });
   const sooner = soonerOf(d, stamp); if (sooner) out.push({ kind: 'export', ...sooner });
   if (fill && fill.failed) out.push({ kind: 'fill-failed', words: fill.failed === 'timeout' ? LEDGER_NOTE_WORDS.fillNotBack : LEDGER_NOTE_WORDS.fillFailed, vars: { n: Math.round((Number(fill.waitedMs) || 0) / 1000), why: String(fill.failed).slice(0, 160) } });
   else if (fill && Number.isFinite(fill.at) && now - fill.at >= sayMs) out.push({ kind: 'fill-reading', words: LEDGER_NOTE_WORDS.fillReading, vars: { n: Math.floor((now - fill.at) / 1000) } });

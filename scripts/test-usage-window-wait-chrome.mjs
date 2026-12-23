@@ -19,7 +19,8 @@
 //      beside a standing walk is asked again too
 //   ⑦ A FILE THAT CANNOT BE READ (B-41bc, 主开发 r16491): the line names it, whole inside the window; the figures the hub has can be exported and
 //      the button says «partial», there and in ⑥; the file reads again: the lines go with no press
-// Pictures (①②③⑥⑦ at desktop width and at a phone's, en and zh): the kit's --shots folder (VS_UI_SHOTS_DIR), else a scratch folder.
+//   ⑧ WHAT A PAIRED MACHINE COULD NOT READ (B-41bc unit 3): its line at the head of the window, the path whole inside it
+// Pictures (①②③⑥⑦⑧ at desktop width and at a phone's, en and zh): the kit's --shots folder (VS_UI_SHOTS_DIR), else a scratch folder.
 // Requires google-chrome (SKIP without). Run: node scripts/test-usage-window-wait-chrome.mjs
 import fs from 'node:fs';
 import http from 'node:http';
@@ -91,6 +92,7 @@ require(path.join(repo, 'src/server/account-usage-routes.js')).create({ app: new
 const LOG = [];
 const hold = () => { let release; const p = new Promise((r) => { release = r; }); return { p, release }; };
 let redPage = false;   // the next page is given the RED window
+let harvestSays = '{"hosts":{}}';   // what the paired machines' harvest answers the window (⑧)
 let holdEarly = null, holdFill = null, failFill = 0;   // failFill: so many whole asks are refused by name
 const srv = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
@@ -107,7 +109,7 @@ const srv = http.createServer(async (req, res) => {
     await handlers['GET /api/usage-stats']({ query: q, on() { } }, { writableEnded: false, status(c) { code = c; return this; }, json(b) { asked.requests = b.totals ? b.totals.requests : null; if (res.writableEnded || res.destroyed) return; res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(b)); } });
     return;
   }
-  if (u.pathname === '/api/usage-stats/harvest-hosts') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{"hosts":{}}'); return; }
+  if (u.pathname === '/api/usage-stats/harvest-hosts') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(harvestSays); return; }
   if (u.pathname.startsWith('/brand/')) { const f = path.join(repo, 'public', path.normalize(u.pathname)); if (f.startsWith(path.join(repo, 'public/brand/')) && fs.existsSync(f)) { res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); res.end(fs.readFileSync(f)); return; } }
   res.writeHead(404, { 'Content-Type': 'application/json' }); res.end('{"error":"not in this harness"}');
 });
@@ -237,6 +239,14 @@ try {
       await shot(`${++n}-file-unread-${width}-${lang}`, width);
       P.open = open0; uh._lastScanAt = 0; const e7b = await until(`(() => { const v = ${VIEW}; return v.tiles >= 8 && !v.where && v.soFar === 0; })()`, 30000);
       ok(e7b, `${tag} ⑦: the file reads again, the lines are gone with no press`, await view()); }
+    // ⑧ WHAT A PAIRED MACHINE COULD NOT READ (B-41bc unit 3): its own line at the head of the window, the path whole inside it; a machine whose harvest failed says that alone
+    { const place = '/srv/' + 'a-long-folder-name/'.repeat(8) + 'rollout-1.jsonl', since = Date.now() - 36e5, unread = { n: 3, code: 'EIO', place, more: 2, since };
+      harvestSays = JSON.stringify({ hosts: { 'box-one': { added: 0, unread }, 'box-two': { error: 'made up: it does not answer', unread }, 'box-three': { added: 0 } } });
+      await ev(`(() => { window.__bounds = { fill: 60000, walk: 1500, walkMost: 1500 }; return window.__open(); })()`);
+      const BOX = `(() => { const r = document.getElementById('win'), b = r.querySelector('.usage-harvest-unread'); return b ? { rows: [...b.children].map((x) => x.textContent), fits: b.scrollWidth <= b.clientWidth && b.getBoundingClientRect().right <= r.getBoundingClientRect().right, tiles: r.querySelectorAll('.usage-tile').length, soFar: r.querySelectorAll('.usage-tile-p').length } : null; })()`;
+      const e8 = await until(`(() => { const v = ${BOX}; return !!v && v.tiles >= 8; })()`, 20000), v8 = await ev(BOX); harvestSays = '{"hosts":{}}';
+      ok(e8 && v8.rows.length === 1 && v8.rows[0].startsWith('box-one') && v8.rows[0].includes(place) && v8.rows[0].includes(lang === 'zh' ? '另有 2 处' : 'and 2 more') && v8.fits, `${tag} ⑧: «${v8 && v8.rows[0]}», whole inside the window`, v8);
+      await shot(`${++n}-machine-unread-${width}-${lang}`, width); }
     if (lang === 'en' && width === 'desktop') {
       await standing(36e5);
       // the WHOLE answer beside the standing walk is drawn: the disk's line alone, no line of the early answer (its older days) any more

@@ -970,7 +970,7 @@ class DeviceManager {
               // triggered usage harvest) — the daemon-side watch survives, but
               // a RESTARTED daemon starts unwatched; idempotent either way
               if (this._onDiscoveryDirty) this._request({ op: 'discovery-watch' }).catch(() => { });
-              if (this._onUsageEvents) this._request({ op: 'usage-events-watch' }).catch(() => { });
+              if (this._onUsageEvents) this._request({ op: 'usage-events-watch', saysUnread: true }).catch(() => { });
               if (this._onSessionEvents) this._request({ op: 'session-events-watch' }).catch(() => { }); // session-brain step 2 re-arm
               for (const w of this._windowWatches?.values() || []) w.rearm(); // lane machine-app-crop: a followed window is followed again (and re-pinned)
               for (const sid of [...(this._streamWatches?.keys() || [])]) this._rearmStream(sid); // lane stream-p1a-transport: a stream outlives a link blip (its media never rode it) — this link owns its pushes again
@@ -1803,7 +1803,7 @@ class DeviceManager {
     this._onUsageEvents = onBatch;
     const conn = await this.connect();
     if (!conn.info?.capabilities?.includes?.('usage-events')) throw new Error('daemon lacks usage-events (capabilities gate)');
-    const r = await this._request({ op: 'usage-events-watch', timeoutMs: 20000 });
+    const r = await this._request({ op: 'usage-events-watch', saysUnread: true, timeoutMs: 20000 });   // saysUnread (B-41bc unit 3): a chunk with `unread` and no seq says what a walk left unread (false: nothing)
     if (r?.error) throw new Error(r.error); // an error-ack resolves — never swallow it
     return true;
   }
@@ -2546,21 +2546,21 @@ class DeviceManager {
     const useHub = !!(hubCursor && typeof hubCursor === 'object' && canHub);
     // B-5278: the harvest's bound for the walk (L1; an older agent ignores it), and the map without the sid it re-derives (L2)
     const lim = bound && Number(bound.maxBytes) > 0 ? { maxBytes: Math.floor(Number(bound.maxBytes)), ...(Number(bound.maxMs) > 0 ? { maxMs: Math.floor(Number(bound.maxMs)) } : {}) } : {};
-    const r = await this._streamOp({ op: 'usage-scan', cursorFile, ...lim, ...(useHub ? { hubCursor: true, stdin64: Buffer.from(JSON.stringify(AC.cursorsWithoutSid(hubCursor))).toString('base64') } : {}) }, { onData: (buf) => chunks.push(buf) });
+    const r = await this._streamOp({ op: 'usage-scan', cursorFile, saysUnread: true, ...lim, ...(useHub ? { hubCursor: true, stdin64: Buffer.from(JSON.stringify(AC.cursorsWithoutSid(hubCursor))).toString('base64') } : {}) }, { onData: (buf) => chunks.push(buf) });
     if (r.error) throw new Error(r.error);
     if (r.truncated) throw new Error('usage-scan stream truncated');
     if (r.code !== 0) throw new Error('usage-scan exit ' + r.code);
     const lines = Buffer.concat(chunks).toString('utf-8').split('\n').filter((l) => l.trim());
-    let cursors = null, cf = null, from = null, more = false, oversize = 0, notRead = null;
+    let cursors = null, cf = null, from = null, more = false, oversize = 0, notRead = null, unread = null;
     if (lines.length) {
       try {
         const last = JSON.parse(lines[lines.length - 1]);
-        if (last && last.__cursors__) { cursors = last.__cursors__; cf = last.__cursorFile__ || null; from = last.__cursorsFrom__ || null; more = last.__more__ === true; oversize = Number(last.__oversize__) > 0 ? Math.floor(Number(last.__oversize__)) : 0; notRead = AC.notReadNorm(last.__notRead__); lines.pop(); }
+        if (last && last.__cursors__) { cursors = last.__cursors__; cf = last.__cursorFile__ || null; from = last.__cursorsFrom__ || null; more = last.__more__ === true; oversize = Number(last.__oversize__) > 0 ? Math.floor(Number(last.__oversize__)) : 0; notRead = AC.notReadNorm(last.__notRead__); unread = AC.unreadNorm(last.__unread__); lines.pop(); }
       } catch { }
     }
     if (!cursors) throw new Error('usage-scan output missing cursor manifest');
     if (useHub && from !== 'hub') throw new Error('usage-scan: the daemon did not walk from the hub cursor it was handed');
-    return { ndjson: lines.length ? lines.join('\n') + '\n' : '', cursors, cursorFile: cf, since: useHub ? 'hub' : hubCursor ? 'unsupported' : 'device', more, oversize, ...(notRead ? { notRead } : {}) };
+    return { ndjson: lines.length ? lines.join('\n') + '\n' : '', cursors, cursorFile: cf, since: useHub ? 'hub' : hubCursor ? 'unsupported' : 'device', more, oversize, ...(notRead ? { notRead } : {}), ...(unread === null ? {} : { unread }) };   // unread (B-41bc unit 3): false, it read everything; absent, an agent that does not say
   }
 
   /** loopback TCP forward on the device: returns {write, close, onData, onClose}. A server that speaks first (an RFB

@@ -1310,6 +1310,7 @@ class HostManager {
   remove(id) {
     this._refuseIfUnread('removing a machine');   // remainder of B-f276: a held hosts.json takes no change
     try { if (this._realCwds) this._realCwds.delete(id); } catch { }   // B-16d7: a removed machine's real folders go with it
+    if (this._usageLeftOf) this._usageLeftOf.delete(id);
     const h = this.get(id);
     // uploaded per-host key files are ours to clean up
     const uploadedKey = h.keyPath && h.keyPath.startsWith(this._sshDir) && h.keyPath.endsWith(`${id}.key`) ? h.keyPath : null;   // (not a key STORE's file: test-key-file-law names those by `keyFile`)
@@ -2610,6 +2611,7 @@ class HostManager {
       let held = false, landing = []; // a chunk of this push (≤ 500 events each; the LAST carries the seq) was not made durable; r8: the chunks still landing
       dm.watchUsageEvents?.((m) => {
         try {
+          if (m && m.unread !== undefined) { try { this._usageLeft(id, AC.unreadNorm(m.unread)); } catch { } if (m.seq == null && !(m.batch || []).length) return; }   // B-41bc unit 3: a line of its own, no row and no ack — and no fault of it holds the rows that follow
           const text = (m.batch || []).join('\n');
           // B-5278 (r557 (6)): the batch's left-out count is said at its ACK — once; a batch left unacked is sent again, unsaid till then
           const said = () => { if (m.seq != null && Number(m.oversize) > 0) console.warn(AC.droppedSaid((dm._machineName && dm._machineName()) || id, Math.floor(Number(m.oversize)), 'usage push')); if (m.seq != null && AC.notReadNorm(m.notRead)) console.warn(AC.notReadSaid((dm._machineName && dm._machineName()) || id, AC.notReadNorm(m.notRead), 'usage push')); };   // row B-54e3: an older agent sends none — nothing said
@@ -4298,6 +4300,16 @@ class HostManager {
     this._usageHarvestAt.set(id, 0); // the throttle never counts a failed run; the backoff above is the pause
   }
   _harvestLanded(id) { if (this._usageHarvestFail) this._usageHarvestFail.delete(id); }
+  /** B-41bc unit 3 (主开发 r16491): WHAT A MACHINE's LAST WALK LEFT UNREAD, as its agent told it (`said`: { n, code, place?, more?, over? }; false: it read
+   *  everything; null: an agent that does not say, so nothing is known of it) — kept with since when, for the owner's page (`usageLeftOf`); the journal
+   *  says the code alone, once until a walk reads everything */
+  _usageLeft(id, said) {
+    const kept = this._usageLeftOf || (this._usageLeftOf = new Map()), was = kept.get(id);
+    if (!said) { kept.delete(id); return; }
+    if (!was) console.warn(AC.unreadSaid(id, said));
+    kept.set(id, { ...said, since: was ? was.since : Date.now() });
+  }
+  usageLeftOf(id) { return (this._usageLeftOf && this._usageLeftOf.get(id)) || null; }
   async harvestUsage(id, { force = false, scannerPath, minIntervalMs, ledger = null } = {}) {
     const h = this.get(id);
     const ingest = (text, { cursors = null, since = null, oversize = 0, notRead = null } = {}) => {
@@ -4358,8 +4370,10 @@ class HostManager {
             if (!this._sinceSaid.has(id)) { this._sinceSaid.add(id); console.warn(`[usage] ${id}: since-unsupported — its device agent cannot walk from the hub's cursor (an older daemon): each harvest re-reads the window since the device's own cursor and the ledger keeps none of it twice (0 bytes), until the device agent is updated`); }
           }
           got = { text: r.ndjson, cursors: r.cursors || null, since: r.since || 'device', oversize: r.oversize || 0, notRead: r.notRead || null };
+          if (r.unread !== undefined || !r.more) this._usageLeft(id, r.unread === undefined ? null : r.unread);   // a walk stopped on its bound with nothing refused says nothing yet: what is kept stands
         }
         if (!got) { // an older daemon (no usage-scan op) / the op failed: ship the scanner (it keeps its own cursor on the device)
+          this._usageLeft(id, null);   // the scanner does not say what it leaves: what an earlier walk said is no longer known to stand. Before it runs: a push that tells it anew meanwhile stands
           const home = (await dm.runCmd('sh', ['-c', 'echo "$HOME"'], { by: 'system:usage-harvest' })).stdout.trim();
           const scanPath = home + '/.vibespace/bin/vibespace-usage-scan';
           await dm.fsWrite(scanPath, script, { by: 'system:usage-harvest' }); // fsWrite mkdirs the parent
@@ -4383,6 +4397,7 @@ class HostManager {
       if (got) { this._harvestLanded(id); return ingest(got.text, got); }
     }
     const L = this.usageHarvestLimits || USAGE_HARVEST_LIMITS, B = usageScanBound(L);
+    this._usageLeft(id, null);   // …nor does it here
     return new Promise((resolve, reject) => {
       const child = execFile('ssh', [...this.sshArgs(h, { multiplex: true }), '--',
         'umask 077; mkdir -p "$HOME/.vibespace/bin"; cat > "$HOME/.vibespace/bin/vibespace-usage-scan"; ' + REMOTE_PRELUDE + `VIBESPACE_USAGE_SCAN_MAX_BYTES=${B.maxBytes} VIBESPACE_USAGE_SCAN_MAX_MS=${B.maxMs} node "$HOME/.vibespace/bin/vibespace-usage-scan"`],

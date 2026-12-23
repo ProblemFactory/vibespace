@@ -1237,13 +1237,15 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
     const flowDir = path.join(d, sidO(2), 'subagents', 'workflows'), rows = [
       ['the project folder\'s listing', refuse('list', d), 5], ['a conversation\'s agents\' listing', refuse('list', path.join(d, sidO(1), 'subagents')), 8],
       ['a workflow\'s listing', refuse('list', path.join(flowDir, 'wf_o')), 8], ['a transcript\'s stat', refuse('stat', main1), 7],
-      ['the rollouts\' folder', (v, p) => { if ((v === 'tree' || v === 'list') && p === cx) throw refusal('EIO'); }, 4]];
+      ['the rollouts\' folder', (v, p) => { if ((v === 'tree' || v === 'list') && p === cx) throw refusal('EIO'); }, 4], ['one day folder of the rollouts', refuse('list', path.join(cx, '2026', '12', '02')), 8]];
     for (const [what, place, n] of rows) { const x = await both(place); ok(gateOf(x.off.w) && gateOf(x.here.w) && said(x.off.w) === said(x.here.w) && x.off.w.events.length === n && x.off.left === 0, `H1 ${what} refused: the same ${n} events and cursors from both forms`, { off: x.off.err && x.off.err.message, here: x.here.err && x.here.err.message, n: x.off.w && x.off.w.events.length }); }
     const io = await both(refuse('read', main1, 'EIO'));
-    // B-41bc: in the hub's form it costs its own file alone, as an open refused does, and is said; a child's walk, whose answer does not carry that yet, ends by the disk's word
+    // B-41bc: in the hub's form it costs its own file alone, as an open refused does, and is said; a walk with no hook ends by the disk's word, but for one whose caller is told what it left (`goesOn`: a device's child, B-41bc unit 3)
     const unread = (w) => (w && w.unread ? w.unread.code : null), told = { off: io.off.err && io.off.err.message, here: io.here.err && io.here.err.message, left: io.off.left, n: io.off.w && io.off.w.events.length, unread: unread(io.off.w) };
     ok(io.off.err === null && told.n === 5 && unread(io.off.w) === 'EIO' && io.off.left === 0 && !io.off.w.cursors[main1].offset, `H1 a read that fails in the middle of a file, in the hub's form: that file is left where its cursor stood and said, the rest counted (${told.n} events), the open file closed`, told);
     ok(io.here.err && io.here.err.code === 'EIO', 'H1 …and in the form with no hook it ends the walk by the disk\'s own word (its caller keeps the older cursors)', told);
+    const goes = await watched(async (o) => { const { onBudget, budgetBytes, ...rest } = o; return walkO({ ...rest, goesOn: true }); }, {}, refuse('read', main1, 'EIO'));
+    ok(goes.err === null && said(goes.w) === said(io.off.w) && J(goes.w.unread) === J(io.off.w.unread), 'H1 …and where that caller asks to be told (`goesOn`) it goes on as the hub\'s: the same events, cursors and places left', goes.err && goes.err.message);
     // …and the agents whose project that file alone could tell wait with it, refused at its open or at its read: their rows come once, under their project
     const shut = await both(refuse('open', main1, 'EIO')), folders = (w) => w.events.map((l) => JSON.parse(l)).filter((e) => e.origin !== 'main').map((e) => e.cwd).join(), read = (w) => walkO({ home: h, codexSessionsDir: cx, cursors: w.cursors });
     const mendedO = [io.off.w, shut.off.w, shut.here.w].map((w) => { const x = read(w); return `${folders(w)}|${w.events.length + x.events.length}|${folders(x)}`; }), atOnce = await watched(redO('if (dark) { unread(dark.code, dark.place); continue; }', '', 'agents-at-once'), {}, refuse('read', main1, 'EIO'));

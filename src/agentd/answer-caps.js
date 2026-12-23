@@ -126,6 +126,9 @@ function usagePushWalked(st, stdout, send, commit, { maxLines, maxText, now = Da
   if (!manifest || !manifest.__cursors__) return { chunks: 0 };
   const more = manifest.__more__ === true, oversize = Number(manifest.__oversize__) > 0 ? Math.floor(Number(manifest.__oversize__)) : 0;
   const notRead = notReadNorm(manifest.__notRead__);   // row B-54e3: rides the last chunk beside oversize
+  // B-41bc unit 3: what the walk left unread goes as a line of its own, when it is not what this hub was told last — no row hangs on it, so nothing is acked
+  const left = st.saysUnread ? unreadNorm(manifest.__unread__) : null, told = left === null ? null : JSON.stringify(left);
+  if (told !== null && told !== st.unreadTold) { try { if (send({ op: 'usage-events', batch: [], unread: left }) !== false) st.unreadTold = told; } catch { } }
   if (!lines.length && !oversize && !notRead) { commit(manifest.__cursors__); return { committed: true, more, chunks: 0 }; }   // no new events: nothing to lose
   const seq = ++st.seq;
   st.pendingCursors.set(seq, manifest.__cursors__);
@@ -219,6 +222,21 @@ function notReadOf(text) {
   let o = null; try { o = JSON.parse(last); } catch { return null; }
   return notReadNorm(o && o.__notRead__);
 }
+// B-41bc unit 3 (主开发 r16491): WHAT A DEVICE's WALK LEFT UNREAD because its storage refused it — the walker's own `unread` ({ n, code, places, more }), or the
+// form that travels: { n, code, place?, more?, over? } (the first place, how many more; `over`: more than the walk names) · false: asked, and it read
+// everything · null: not told (an agent before this one). ANOTHER MACHINE's WORDS: the code goes into the journal, so only a code's characters pass
+function unreadNorm(x) {
+  if (x === false) return false;
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.floor(v) : 0);   // whatever another machine sends, this never throws
+  const n = x ? num(x.n) : 0; if (!(n > 0)) return null;
+  const all = Array.isArray(x.places), first = all ? x.places[0] : x.place, more = all ? x.places.length - 1 : num(x.more);
+  const place = typeof first === 'string' ? first.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 1024) : '';
+  return { n, code: (typeof x.code === 'string' ? x.code : '').replace(/[^\w .-]/g, '').slice(0, 48) || 'error', ...(place ? { place, ...(more > 0 ? { more, ...(all ? num(x.more) > 0 : x.over === true) ? { over: true } : {} } : {}) } : {}) };
+}
+// the hub's journal line for it: the code alone, never the place
+function unreadSaid(machine, u) {
+  return `[usage] ${machine || 'a machine'}: its walk left part of the conversations' folders unread (${u.code}): what it read is in, the rest is read by a later walk (said once until one reads them all)`;
+}
 // the hub's journal line for a walk's records past the line bound (droppedSaid's form: each road says it once)
 function notReadSaid(machine, nr, road) {
   const n = nr.records, mb = Math.round((nr.bytes || 0) / 1048576);
@@ -229,4 +247,4 @@ function droppedSaid(machine, n, road) {
   return `[usage] ${machine || 'a machine'}: ${n} usage record${n === 1 ? '' : 's'} left out of its ${road || 'walk'} — an id longer than 256 bytes is no vendor id (B-5278); ${n === 1 ? 'its' : 'their'} tokens are not counted`;
 }
 
-module.exports = { MiB, FRAME_MAX, LINE_MAX, SMALL, CAPS, BOUNDED_CAPS, PRODUCER_BOUNDS, PASSIVE_FILES_MAX, PASSIVE_FILE_MAX, passivePick, capOf, sizeOf, refusalOf, PUSH_LINES, PUSH_TEXT, PUSH_WALK_BYTES, PUSH_WALK_MS, PUSH_ACK_WAIT_MS, PUSH_WALK_TIMEOUT_MS, pushChunksOf, usagePushWalked, usagePushWaitMs, usagePushAcked, usagePushLoop, droppedSaid, notReadNorm, notReadOf, notReadSaid, cursorsWithoutSid, oversizeOf };
+module.exports = { MiB, FRAME_MAX, LINE_MAX, SMALL, CAPS, BOUNDED_CAPS, PRODUCER_BOUNDS, PASSIVE_FILES_MAX, PASSIVE_FILE_MAX, passivePick, capOf, sizeOf, refusalOf, PUSH_LINES, PUSH_TEXT, PUSH_WALK_BYTES, PUSH_WALK_MS, PUSH_ACK_WAIT_MS, PUSH_WALK_TIMEOUT_MS, pushChunksOf, usagePushWalked, usagePushWaitMs, usagePushAcked, usagePushLoop, droppedSaid, notReadNorm, notReadOf, notReadSaid, unreadNorm, unreadSaid, cursorsWithoutSid, oversizeOf };

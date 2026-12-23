@@ -71,6 +71,7 @@ ok(JSON.stringify(opLines) === JSON.stringify(refLines), 'op events BYTE-IDENTIC
 ok(gateOf(r1.cursors) && Object.keys(r1.cursors).length === 3, 'cursor manifest covers all walked files (claude + codex)');
 ok(r1.cursorFile === opCursor, 'manifest names the cursor file');
 ok(!fs.existsSync(opCursor), 'daemon did NOT persist the cursor (two-phase: commit is the server’s move)');
+ok(r1.unread === false, 'the op says it read everything (B-41bc unit 3)');
 
 // server-style commit over the device link, then incremental
 await dm.fsWrite(opCursor + '.tmp', JSON.stringify(r1.cursors), { by: 'system:test' });
@@ -126,6 +127,14 @@ ok(r4l.length === 2 && verdictOf(r4l.some((l) => JSON.parse(l).be === 'codex')),
   const h4 = await dm.usageScan({ cursorFile: opCursor, hubCursor: h2.cursors });
   conn0.info.capabilities = caps0;
   ok(h4.since === 'unsupported' && h4.ndjson.split('\n').filter(Boolean).length === 3, 'an older daemon (no capability): it walks from its OWN cursor file (r3\'s — the 3 events since) — the answer says unsupported (the hub says since-unsupported once)', h4.ndjson.split('\n').filter(Boolean).length);
+  // B-41bc unit 3 (主开发 r16491): a storage that refuses, asked of the real daemon: what it could not list is named, the rest is in
+  const cxRoot = path.join(home, '.codex', 'sessions');
+  if (process.getuid && process.getuid() === 0) console.log('  - SKIP the refused folder: root lists any folder');
+  else {
+    fs.appendFileSync(path.join(proj, SID + '.jsonl'), rec()); fs.chmodSync(cxRoot, 0); let hx = null; try { hx = await dm.usageScan({ cursorFile: hubFile, hubCursor: h2.cursors }); } finally { fs.chmodSync(cxRoot, 0o755); }
+    ok(gateOf(hx.unread) && hx.unread.n === 1 && hx.unread.code === 'EACCES' && hx.unread.place === cxRoot && hx.ndjson.split('\n').filter(Boolean).length === 1, `a sessions folder it may no longer list: named (${JSON.stringify(hx.unread)}), the other agent\'s new row in`);
+    const hy = await dm.usageScan({ cursorFile: hubFile, hubCursor: hx.cursors }); ok(hy.unread === false && hy.ndjson === '', 'given back: everything read, no row twice');
+  }
 }
 
 // capability gate: an old daemon (no usage-scan capability in its hello-ack)
