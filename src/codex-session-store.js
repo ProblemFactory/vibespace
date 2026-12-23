@@ -253,7 +253,9 @@ function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, onNo
  *  later still adopts where the release's road allows (a conversation the picker has not given an id). */
 const NOT_YET_ASKS = 6, ASK_GAP_MS = 5000;
 const THREAD_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-function deviceOwnThreadAsk({ deviceOf, sid, now = Date.now }) {
+// `opened(at)` (row B-16eb): when that machine opened this terminal, by its own clock, as an answer says it. Told while its program is on the terminal
+// that started it: one that came back to a held program (src/spawn/dial-hold.js) goes out with no id, and is answered «not-held» from then on
+function deviceOwnThreadAsk({ deviceOf, sid, now = Date.now, opened = null }) {
   let notYet = 0, fellBack = false, inFlight = false, lastAt = -Infinity;
   const counted = () => { if (fellBack) return {}; if (++notYet >= NOT_YET_ASKS) { fellBack = true; return { fallback: true }; } return {}; };
   return () => {
@@ -262,7 +264,7 @@ function deviceOwnThreadAsk({ deviceOf, sid, now = Date.now }) {
     if (!dm || typeof dm.codexOwnThread !== 'function') return counted();   // no link up: counted
     inFlight = true; lastAt = now();
     return Promise.resolve().then(() => dm.codexOwnThread(sid)).then((a) => {
-      const st = a && a.state;
+      const st = a && a.state; if (typeof opened === 'function' && Number(a && a.openedAt) > 0) opened(Number(a.openedAt));
       if (st === 'own' && typeof a.threadId === 'string' && THREAD_ID_RE.test(a.threadId)) return { threadId: a.threadId };
       if (st === 'no-procfs') return { noRoad: true };
       if (st === 'not-held' || st === 'unread' || !st) return counted();

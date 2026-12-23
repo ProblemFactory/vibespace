@@ -123,7 +123,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return null;
   },
 
-  createSession({ cwd, name, model, permission, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, extraTaskBinds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null }) {
+  createSession({ cwd, name, model, permission, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null }) {
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act — the press a road hands on (r558), else NOW; nobody on this page started it: the page's start
     const createArgs = arguments[0] || {}; // B-864f: the create as it was asked — a window that waits for the vault replays it whole
     try { track('event', `session-create:${backend || 'claude'}:${mode || 'default'}`); } catch {}
@@ -273,6 +273,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       // lane new-session-form: EVERY group the New Session form picked, in the order picked (the server's _initialGroupIds,
       // meta taskIds); its presence also says "the form judged the browser profile by these groups" (ws-create)
       taskIds: Array.isArray(taskIds) ? taskIds : undefined,
+      joinIds: fork && Array.isArray(joinIds) && joinIds.length ? joinIds : undefined, // row B-16eb: the other groups a fork joins (fork-groups.js): the hub owes them once the fork has its own id
       tools: tools && typeof tools === 'object' ? tools : undefined, // lane new-session-form: the 「可用工具」 pick (each adapter judges it)
       accountId: accountId || undefined, // billing identity: undefined=server default, 'subscription', or acct-… key id
       modelLock: modelLock || undefined, // #6 lock v2: the server re-pins the target model after any fallback
@@ -613,16 +614,8 @@ export function installSessionLifecycle(App, ctx = {}) {
         else if (name && name.trim() && !resumeId && !terminalOnly(backend) && !ephemeral) {
           (this._pendingCreateNames ??= new Map()).set(msg.sessionId, name.trim());
         }
-        // Session created "in" a task — bind once the backend session id shows
-        // up in active-sessions (unknown at creation for claude; folder
-        // auto-include already covers tasks with linked folders, this makes
-        // the explicit tag stick for folder-less tasks too).
-        // A FORK also carries `extraTaskBinds` (every other group its source is
-        // tagged with — forkGroupPlan) and waits PAST its source's id: until
-        // the harness announces the fork's own id the live row carries the
-        // parent's, and binding then would tag the parent instead.
-        const bindIds = [...new Set([taskId, ...(Array.isArray(taskIds) ? taskIds : []), ...(extraTaskBinds || [])].filter(Boolean))];
-        if (bindIds.length) this.sidebar?._registerPendingTaskBind?.(msg.sessionId, bindIds, { notId: fork ? (backendSessionId || resumeId || null) : null });
+        // The groups it was started in are THE HUB's to add (row B-16eb): it knows when the conversation's own id is known, and whether
+        // that conversation began in this window. This page kept a list of its own and added by it: an older one brought back joined.
         if (msg.mode === 'chat' || sessionMode === 'chat') {
           const chatView = new ChatView(winInfo, this.ws, msg.sessionId, this);
           chatView._saidShown = true;   // C2: the hub counts the creating page as showing the window it opened
@@ -2405,9 +2398,9 @@ export function installSessionLifecycle(App, ctx = {}) {
     // 相同的group里"). The fork inherits EVERY group its source is explicitly
     // tagged with — read off the sidebar's store, never the DOM. The first
     // rides the spawn as `taskId` (the server's _initialGroupId: the task
-    // context from the first turn); the rest are pending binds written once
-    // the fork's own id appears (chat: the stream parser; terminal: the lock
-    // capture, src/claude-lock-capture.js). Folder auto-include needs nothing
+    // context from the first turn); the rest are `joinIds` of the same create
+    // (row B-16eb: the hub adds the fork to every one once it has its own id;
+    // src/lib/fork-groups.js). Folder auto-include needs nothing
     // (same cwd). The star is NOT inherited (not asked for).
     const forkGroups = forkGroupPlan(this.sidebar?._getSessionTasks?.(sessionInfo) || []);
     this.createSession({
@@ -2428,7 +2421,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       forkAtUuid: resumeAt || undefined,
       forkTitle: forkName,
       taskId: forkGroups.taskId || undefined,
-      extraTaskBinds: forkGroups.pendingBinds,
+      joinIds: forkGroups.joinIds,
     });
   },
 

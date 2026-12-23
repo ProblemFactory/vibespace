@@ -4849,6 +4849,20 @@ export default {
   "Each was made by a conversation that was started in the group and that the group's list does not show: it was taken out, or it went on under another id. Such a job can no longer use the group's browser profiles and machines.": "每一个都由在该组里启动、但组的名单里没有的对话创建（它被移出了，或者换了编号继续）。这样的任务不能再使用该组的浏览器配置和机器。",   // row B-34bd
   "{job} — {group}": "{job} — {group}",   // row B-34bd
   "To give it back, add that conversation to the group again. Where it went on under another id, have a conversation of the group make the job anew.": "要恢复权限，请把那个对话重新加入该组。如果它换了编号继续，请让组里的一个对话重新创建这个任务。",   // row B-34bd
+  // row B-16eb: how a conversation's start stands in the Task Group its window was opened into (the board's row, the group's Members)
+  "Started here, not added: this conversation is older than the window": "在这里打开，没有加入：这个对话比窗口更早",
+  "Put here before the window showed it, not added: this conversation is older than the window": "窗口显示它之前就放在这里，没有加入：这个对话比窗口更早",
+  "Started here. Checking that this conversation began in this window.": "在这里打开。正在确认这个对话是不是在这个窗口里开始的。",
+  "Checking that this conversation began in this window.": "正在确认这个对话是不是在这个窗口里开始的。",
+  "Add to {group}": "加入“{group}”",
+  "Counted as begun here": "视为在这里开始的",
+  "Nothing can tell whether this conversation began in this window, so the Task Group counts it as begun here.": "没有办法确认这个对话是不是在这个窗口里开始的，所以任务组把它视为在这里开始的。",
+  "That machine's agent is older; for windows opened after its update this is known.": "那台机器的代理版本较旧；代理更新之后再打开的窗口就能确认。",
+  "That machine's agent was restarted or updated while this window was open; for windows opened since then this is known.": "这个窗口打开期间，那台机器的代理重启或更新过；那之后打开的窗口就能确认。",
+  "That machine is reached without a VibeSpace agent; with one this is known.": "那台机器上没有连接 VibeSpace 代理；有代理就能确认。",
+  "The disk that keeps this conversation does not say when a file was made.": "保存这个对话的磁盘不记录文件的创建时间。",
+  "VibeSpace was started with another Claude folder than the one in your home folder.": "VibeSpace 启动时用的 Claude 文件夹不是你主目录里的那个。",
+  "This conversation's id does not say when it began.": "这个对话的编号里没有开始时间。",
   "The turn this question was about has ended — nothing was stopped; the message is still queued.": "这个问题所针对的那一轮已经结束 —— 没有停止任何东西；这条消息仍在队列中。",
   "That message is no longer queued — nothing was stopped or sent.": "这条消息已不在队列中 —— 没有停止任何东西，也没有发送。",
   // B-f3d9 U2 (主开发 r10243): an error inside a turn that went on; the wait's words (the running turn's age, the starts the stream showed); the stopped words where no undelivered door is served

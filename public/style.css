@@ -160,6 +160,13 @@ html, body {
 .session-card-cwd::before { content: '\200e'; content: '\200e' / ""; }
 /* a stopped row's WHY (lane dead-socket-keeps-chat-meta): «its process ended while the server was down» — one muted line */
 .session-card-why { font-size: calc(9px * var(--ui-font-scale, 1)); color: var(--text-dim); font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* row B-16eb: how a conversation's start stands in the group it is drawn under — the words WRAP whole, the one press under or beside them */
+.session-card-start { flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-top: 2px; font-size: calc(10px * var(--ui-font-scale, 1)); line-height: 1.4; color: var(--text-secondary); }
+.session-card-start[data-start="cannot"] { color: var(--text-dim); }
+.session-card-start-words { min-width: 0; overflow-wrap: anywhere; }
+.session-card-start-add { font: inherit; max-width: 100%; padding: 0 6px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: transparent; color: var(--accent); cursor: pointer; overflow-wrap: anywhere; text-align: start; }
+.session-card-start-add:hover { background: var(--bg-hover); }
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .session-card-start { font-size: 12px; } .session-card-start-add { min-height: 44px; padding: 0 12px; } }
 /* Connection-status dot (left of the name): LIVE/TMUX green, EXTERNAL amber, STOPPED dim */
 /* Connection status as a TOP-RIGHT corner dot on the backend icon (2.224.0
    structural merge — the standalone dot + gap left the row; the mode badge
@@ -5314,6 +5321,7 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 .task-detail-session { display: flex; align-items: center; gap: 6px; padding: 2px 0; min-width: 0; }
 .task-detail-session.via-folder { opacity: 0.65; }
 .task-detail-session-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-detail-session.not-added { flex-wrap: wrap; } .task-detail-session.not-added .task-detail-hint { overflow-wrap: anywhere; min-width: 0; } /* row B-16eb: the line of one that was started here and is not in it wraps whole */
 .task-detail-session-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-dim); flex-shrink: 0; }
 .task-detail-session-dot[data-status="live"], .task-detail-session-dot[data-status="tmux"] { background: var(--green); }
 .task-detail-session-dot[data-status="external"] { background: var(--yellow, #e5c07b); }

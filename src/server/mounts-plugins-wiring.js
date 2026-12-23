@@ -71,7 +71,7 @@ const keptOwnerRow = (cid, owner = null) => {   // row B-34bd: by what the conve
 function stoppedOwnerWhere(cid, owner = null) {
   const { onOtherMachine } = require('../task-membership.js');
   const kept = keptOwnerRow(cid, owner), unread = !!(kept && kept.unread), paused = !!(kept && kept.paused), row = unread ? null : kept;
-  const init = owner && Array.isArray(owner.initialGroupIds) ? owner.initialGroupIds.filter((x) => typeof x === 'string' && x) : [];
+  const init = ownerStartGroups(owner);
   const recHost = owner && onOtherMachine(owner.hostId) ? String(owner.hostId) : null;   // M2: the record's machine stands
   // r12518 A3: a MACHINE a source names is never dropped — a kept row with a machine and an EMPTY folder still gives its machine
   const machine = recHost || (row && onOtherMachine(row.host) ? String(row.host) : null);
@@ -81,9 +81,16 @@ function stoppedOwnerWhere(cid, owner = null) {
   if (machine || unread) return at(null, machine);
   return null;
 }
+/** THE GROUPS A STOPPED OWNER WAS STARTED IN, as the job's record holds them. Row B-16eb: a record made before that was asked at the job's making (agent-routes, startGroupsCounted) holds the start's list whatever
+ *  the window showed; where the owner's id carries its time, one from before its window began was brought back there, and that start is not its own. An id that carries none (Claude's, a machine's whose clock is
+ *  another): its record stands as written, a named limit */
+const ownerStartGroups = (owner) => {
+  const TM = require('../task-membership.js'), init = owner && Array.isArray(owner.initialGroupIds) ? owner.initialGroupIds.filter((x) => typeof x === 'string' && x) : [];
+  return init.length && !TM.onOtherMachine(owner.hostId) && require('../claude-lock-capture.js').begunSince(TM.ownerBorn(owner), owner.sessionCreatedAt) === false ? [] : init;
+};
 const stoppedOwnerTasks = (tasks, cid, owner = null) => {
   const where = stoppedOwnerWhere(cid, owner), known = where && where.cwd ? where : null;
-  const init = owner && Array.isArray(owner.initialGroupIds) ? owner.initialGroupIds : [];
+  const init = ownerStartGroups(owner);
   const ids = stoppedOwnerGroupIds(tasks, cid, known || (init.length ? { initialGroupIds: init } : null), require('../task-membership.js').ownerSince(owner));
   if (!known) Object.defineProperty(ids, 'partial', { value: true, enumerable: false });   // no folder known: the membership by folder cannot be judged
   if (where && where.keptUnread) Object.defineProperty(ids, 'keptUnread', { value: true, enumerable: false });   // r12505 M3 (a): the list not yet read — said by its own cause
@@ -2175,4 +2182,4 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
     // lane engine-distribution (P4, §5.4): THE FLEET'S ENGINE PLUGIN at boot — ONE job after the listen, never on the boot path
     bootEngineDistribution: () => { if (!engineDistribution) return; engineDistribution.bootFleet().then((r) => { const line = engineDistribution.bootLine(r); if (line) console.log(line); }, (e) => console.warn(`[plugins] the fleet's engine plugin boot job failed — ${e && e.message}`)); } };
 }
-module.exports = { create, storedRowOf, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, BROWSER_SOCKET_BASE_ENV, ownerKeysOf, stoppedOwnerGroupIds, stoppedOwnerTasks, stoppedOwnerWhere, conversationKeysIn, rcloneConfImport };
+module.exports = { create, storedRowOf, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, BROWSER_SOCKET_BASE_ENV, ownerKeysOf, ownerStartGroups, stoppedOwnerGroupIds, stoppedOwnerTasks, stoppedOwnerWhere, conversationKeysIn, rcloneConfImport };

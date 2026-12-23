@@ -374,7 +374,7 @@ function registerWsHandler(wss, ctx) {
     adapterRegistry, pty, path, fs, os, ensureDir, hosts,
     accounts, scheduleCtxSync, activeSessionsPayload,
     USAGE_STATUSLINE_CMD, userStatuslineCmd, otelEnv, telemetry,
-    sendUserInput, getExitProxy = () => null, getDesign = () => null, setCustomName = null,
+    sendUserInput, getExitProxy = () => null, getDesign = () => null, setCustomName = null, patchSessionMeta = null,
   } = ctx;
 
   // ROW B-422c (主开发 r1243 item 2): A PAGE TOLD «NOT LOADED» IS NOTIFIED when the session store next loads that history (its one
@@ -1122,6 +1122,8 @@ function registerWsHandler(wss, ctx) {
     handleCreate, endSession: endSessionSettled, activeSessions, getSessionKey, WS_OPEN,   // B-318f (a): the body, its end always settled
     deviceOf: (hostId) => (hosts && typeof hosts.connectedDevice === 'function' ? hosts.connectedDevice(hostId) : null),   // settleBegun: the machine's link as it stands, never a connect
     keepBegun: (s) => { if (s.sockName) writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), begunId: s._begunId }, { durable: true }); },
+    keepStart: (s, facts, id) => void patchSessionMeta(s.sockName, facts, { owner: id, durable: true }),   // row B-16eb: what a start owes its groups, and what is known of whose conversation the window shows (the store tries again and says so)
+    listChanged: broadcastActiveSessions,   // …an answer landed: the list's ONE notify point runs the birth pass, then tells the pages
     rename: (data) => ConversationOps.renameSession({ activeSessions, setCustomName, writeSessionMeta, readSessionMeta, broadcastActiveSessions, getSessionKey }, data),
   };
   ConversationOps.provide(convOpsOwn); // the routes' and the automation engine's seams reach THIS server's create / rename / end

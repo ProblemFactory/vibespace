@@ -204,7 +204,7 @@ function create({
     if (!target) return 'none';
     if (by === G.OWNER) return 'messageable';
     const sender = sessionOf(by);
-    return msgAcl.levelFor({ cid: target.cid, groups: target.groups || [], reachability: target.reachability || null }, sender ? sender.groups || [] : [], groupSetting);
+    return msgAcl.levelFor({ cid: target.cid, groups: target.groupsIn || target.groups || [], reachability: target.reachability || null }, sender ? sender.groups || [] : [], groupSetting);
   }
   /** verify r1 ④ (lane worker-dispatch): `by` and `to` BOTH belong to one Task Group — a compaction of another
    *  conversation is a Task-Group act (the owner put them in one group as co-workers), never an opened-reach one
@@ -213,7 +213,7 @@ function create({
     if (!by || !to || by === to) return false;
     const a = sessionOf(by), b = sessionOf(to);
     if (!a || !b) return false;
-    return GM.sharesGroup(a.groups, b.groups);   // B-96a4: by living groups: an archived one joins nobody
+    return GM.sharesGroup(a.groups, b.groupsIn || b.groups);   // B-96a4: by living groups: an archived one joins nobody; row B-16eb: nobody reaches in by a start that is still asked about (roster-pass reachedIn)
   }
   /** THE DISPATCH LEDGER (verify r1 ②, lane worker-dispatch): what each brief (its key = sha256 of sender | worker |
    *  text, minted by src/server/worker-dispatch.js) already did — `compactAt` the instant `/compact` was typed for it,

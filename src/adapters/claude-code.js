@@ -88,6 +88,17 @@ function normalizeExtraArgs(extraArgs = []) {
   }
   return { xa, dropped };
 }
+/** PURE (row B-16eb): do these extra args BRING AN EARLIER CONVERSATION BACK — a flag of the CLI's own a person typed into a start (`--resume`, `--continue`, a pull request's, a web one's; in
+ *  short form too, with its value on it or beside `-p`)? The hub's own resume never comes this way (`resumeId`), and a chat's id alone tells nobody that it is an old one.
+ *  A word that is the VALUE of another flag is none, however it begins. VALUE_FLAGS holds ONLY flags known to take one: one in it that takes none would hide a resume right behind it. It is written from knowledge
+ *  and compared with no installed copy yet: to be checked against the program's own help (row B-0848). Behind a flag that is not in it the word is read, the safe side: not added, one press adds it */
+const BACK_FLAGS = new Set([CLAUDE_RESUME_FLAG, '--continue', '--from-pr', '--teleport']);
+const VALUE_FLAGS = new Set([...CHAT_TRANSPORT_ARGS.filter((a) => a.length > 1).map((a) => a[0]), '--model', '--fallback-model', '--effort', '--agent', '--agents', '--settings', '--setting-sources', '--system-prompt', '--system-prompt-file', '--append-system-prompt', '--append-system-prompt-file', '--permission-mode',
+  '--mcp-config', '--add-dir', '--allowedTools', '--allowed-tools', '--disallowedTools', '--disallowed-tools', '--tools', '--betas', '--plugin-dir', '--session-id', '--json-schema', '--max-budget-usd', '--max-turns', '--name', '-n', '--debug-file']);
+const bringsBackIn = (xa) => {
+  for (let i = 0; i < xa.length; i++) { const a = xa[i]; if (typeof a !== 'string') continue; if (BACK_FLAGS.has(a.split('=')[0]) || /^-p*[cr]/.test(a)) return true; if (VALUE_FLAGS.has(a)) i++; }
+  return false;
+};
 /** PURE: the person's own settings FILE in normalized extra args (`--settings <v>` whose value is not an inline JSON object), or
  *  null — the start whose defaults stand down, and the one a subscription pick may set aside (unit «billing pick alive») */
 function settingsFileIn(xa) {
@@ -132,6 +143,8 @@ class ClaudeCodeAdapter extends BackendAdapter {
   /** the person's own settings FILE this start's extra args carry (null = none, or an inline JSON object) — the create asks it
    *  BEFORE the one build, so only such a start waits on the machine's key-helper fact (src/billing-pick.js) */
   ownSettingsFile(extraArgs) { return settingsFileIn(normalizeExtraArgs(Array.isArray(extraArgs) ? extraArgs : []).xa); }
+  /** …and do they bring an earlier conversation back: such a start began nothing that a Task Group of its window takes (row B-16eb) */
+  bringsBack(extraArgs) { return bringsBackIn(normalizeExtraArgs(Array.isArray(extraArgs) ? extraArgs : []).xa); }
 
 
   /**

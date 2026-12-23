@@ -4849,6 +4849,20 @@ export default {
   "Each was made by a conversation that was started in the group and that the group's list does not show: it was taken out, or it went on under another id. Such a job can no longer use the group's browser profiles and machines.": "どれも、グループ内で開始されたもののグループの一覧にはない会話が作成しました（外されたか、別の ID で続いています）。こうしたジョブは、グループのブラウザープロファイルとマシンをもう使えません。",   // row B-34bd
   "{job} — {group}": "{job} — {group}",   // row B-34bd
   "To give it back, add that conversation to the group again. Where it went on under another id, have a conversation of the group make the job anew.": "元に戻すには、その会話をもう一度グループに加えてください。別の ID で続いている場合は、グループの会話にジョブを作り直させてください。",   // row B-34bd
+  // row B-16eb: how a conversation's start stands in the Task Group its window was opened into (the board's row, the group's Members)
+  "Started here, not added: this conversation is older than the window": "ここで開きましたが、追加していません。この会話はウィンドウより前のものです",
+  "Put here before the window showed it, not added: this conversation is older than the window": "ウィンドウに表示される前にここへ置かれましたが、追加していません。この会話はウィンドウより前のものです",
+  "Started here. Checking that this conversation began in this window.": "ここで開きました。この会話がこのウィンドウで始まったか確認しています。",
+  "Checking that this conversation began in this window.": "この会話がこのウィンドウで始まったか確認しています。",
+  "Add to {group}": "「{group}」に追加",
+  "Counted as begun here": "ここで始まったものとして数えています",
+  "Nothing can tell whether this conversation began in this window, so the Task Group counts it as begun here.": "この会話がこのウィンドウで始まったかを確認する方法がないため、タスクグループではここで始まったものとして数えます。",
+  "That machine's agent is older; for windows opened after its update this is known.": "そのマシンのエージェントは古いバージョンです。更新後に開いたウィンドウなら確認できます。",
+  "That machine's agent was restarted or updated while this window was open; for windows opened since then this is known.": "このウィンドウが開いている間に、そのマシンのエージェントが再起動または更新されました。その後に開いたウィンドウなら確認できます。",
+  "That machine is reached without a VibeSpace agent; with one this is known.": "そのマシンには VibeSpace エージェントなしで接続しています。エージェントがあれば確認できます。",
+  "The disk that keeps this conversation does not say when a file was made.": "この会話を保存しているディスクは、ファイルの作成日時を記録しません。",
+  "VibeSpace was started with another Claude folder than the one in your home folder.": "VibeSpace は、ホームフォルダーのものとは別の Claude フォルダーで起動されています。",
+  "This conversation's id does not say when it began.": "この会話の ID には開始日時が含まれていません。",
   "The turn this question was about has ended — nothing was stopped; the message is still queued.": "この質問の対象だったターンは終了しました —— 何も停止していません。メッセージはまだキューにあります。",
   "That message is no longer queued — nothing was stopped or sent.": "そのメッセージはもうキューにありません —— 何も停止せず、送信もしていません。",
   // B-f3d9 U2 (主开发 r10243): an error inside a turn that went on; the wait's words (the running turn's age, the starts the stream showed); the stopped words where no undelivered door is served

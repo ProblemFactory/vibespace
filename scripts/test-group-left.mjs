@@ -59,6 +59,8 @@ const PURE = require('../src/task-membership.js');
 const TITLE = 'Harbour works', OBJECTIVE = 'the harbour objective, told to its members';
 const keyOf = (s, id) => (s.claudeSessionId || s.backendSessionId ? `${s.backend}:${s.claudeSessionId || s.backendSessionId}` : `webui:${id}`);
 const idOf = (s) => s.claudeSessionId || s.backendSessionId || null;
+/** its window's own start began it: what the hub has asked and keeps of such a one (`_begunId`; a terminal's transcript, a machine's agent), here of whatever id it has. Not copied by a spread: said again of a copy */
+const begunHere = (s) => Object.defineProperty(s, '_begunId', { get() { return idOf(this); }, set() { }, enumerable: false, configurable: true });
 
 /** One world: the real store, the real Task Group routes and agent routes on a stand-in app, and the conversations. */
 function world(tag, { TG = TaskGroupManager, OPS = null, WIRE = TGW, AR = setupAgentRoutes, names = TGW.memberNames, manager = false, landed = null, deps = {} } = {}) {
@@ -76,7 +78,8 @@ function world(tag, { TG = TaskGroupManager, OPS = null, WIRE = TGW, AR = setupA
     sessionStatusKey: keyOf, serverSetting: (k) => (manager && k === 'agents.allowGroupManagement' ? true : undefined), scheduleCtxSync: () => { }, remoteCtxBaseFor: () => null, ...deps });
   const g = tg.create({ title: TITLE, objective: OBJECTIVE });
   /** a conversation of this hub, its folder in no group; `into`: the groups its start named */
-  const conv = (id, name, { into = [], own = `c-${id}` } = {}) => { const s = { agentToken: 'vsst_' + id, backend: 'claude', claudeSessionId: own, backendSessionId: own, cwd, name, host: null, mode: 'terminal', createdAt: 1, _initialGroupId: into[0] || null, _initialGroupIds: into }; if (into.length) s._birthBind = { groupId: into[0], groupIds: into, by: null }; active.set(id, s); return s; };
+  // (row B-16eb: each conversation here BEGAN in its window, under whatever id it has at the moment; those that did not have a suite of their own, test-older-conversation-start)
+  const conv = (id, name, { into = [], own = `c-${id}` } = {}) => { const s = { agentToken: 'vsst_' + id, backend: 'claude', claudeSessionId: own, backendSessionId: own, cwd, name, host: null, mode: 'terminal', createdAt: 1, _initialGroupId: into[0] || null, _initialGroupIds: into }; if (into.length) s._birthBind = { groupId: into[0], groupIds: into, by: null }; begunHere(s); active.set(id, s); return s; };
   const press = (route, req = {}) => new Promise((resolve, reject) => {
     let code = 200; const res = { status: (c) => { code = c; return res; }, json: (o) => { resolve({ code, out: o }); return res; }, setHeader: () => res };
     const h = routes[route]; if (!h) { reject(new Error('no route ' + route)); return; }
@@ -121,7 +124,7 @@ const W = world('one'), { tg, gid, as, press, active, convOps } = W;
 const started = W.conv('w-started', 'Started here', { into: [gid] }), added = W.conv('w-added', 'Added later'), stays = W.conv('w-stays', 'Stays', { into: [gid] });
 const WHO = [['w-started', started], ['w-added', added]];
 convOps.settleBirthGroups();
-await press('POST /api/tasks/:id/bind', { params: { id: gid }, body: { sessionKey: keyOf(added, 'w-added') } });
+await press('POST /api/tasks/:id/bind', { params: { id: gid }, body: { sessionKey: keyOf(added, 'w-added'), press: true } });
 const wasIn = WHO.map(([id, s]) => W.listed(s, id));
 
 /** what each reader of ② says of one conversation → { name: counted in? } */
@@ -164,7 +167,7 @@ const NAMES_IT = {
   'src/server/boot-restore.js': [4, 'the record read back at a start of VibeSpace (④)'],
   'src/server/card-lines.js': [1, 'the field\'s row: which records follow an id change'],
   'src/server/migrations.js': [1, 'the one-shot repair of the lists: a job\'s record of its owner\'s start groups (⑲)'],
-  'src/server/mounts-plugins-wiring.js': [6, 'which of the groups it IS in names a report: found in the store\'s answer first'],
+  'src/server/mounts-plugins-wiring.js': [5, 'which of the groups it IS in names a report: found in the store\'s answer first'],
   'src/server/roster-pass.js': [1, 'the fingerprint of what the roster read'],
   'src/server/session-stdout.js': [1, 'the session\'s record written'],
   'src/session-schema.js': [1, 'the field\'s own row'],
@@ -296,12 +299,12 @@ const byAutomation = (w, id, ROUTE = require('../src/routes/automation.js')) => 
 });
 const AN_AUTOMATION = { key: 'k1', name: 'a made-up automation', session: null }, LATER = () => Date.now() + 3600000;
 const BACK = [
-  ['a person adds it', (w, s, id) => w.press('POST /api/tasks/:id/bind', at(w, keyOf(s, id))), { person: 'in', agent: 'in', archive: 'in' }],
+  ['a person adds it', (w, s, id) => w.press('POST /api/tasks/:id/bind', at(w, keyOf(s, id), { press: true })), { person: 'in', agent: 'in', archive: 'in' }],
   ['the same route, asked with an agent\'s token', (w, s, id) => w.as(w.mgr, 'POST /api/tasks/:id/bind', at(w, keyOf(s, id))), NOT_OVER_A_PERSON],
   ['a conversation the person named «Group manager» adds it', (w, s, id) => w.as(w.mgr, 'POST /api/agent/group-admin', { body: { bind: { id: w.gid, sessionKey: keyOf(s, id) } } }), NOT_OVER_A_PERSON],
   ['an automation\'s key adds it, by its own door', (w, s, id) => byAutomation(w, id), NOT_OVER_A_PERSON],
   ['the add its own start still owed, that start being older than the press', (w, s) => settleNow(w, s, null, 1), LATE],
-  ['the same add, made by the page that started it', (w, s, id) => { s.createdAt = 1; return w.press('POST /api/tasks/:id/bind', at(w, keyOf(s, id), { start: id })); }, LATE],
+  ['the same add, made by a page of an older release that started it', (w, s, id) => { s.createdAt = 1; return w.press('POST /api/tasks/:id/bind', at(w, keyOf(s, id), { start: id })); }, { person: 'page_older', agent: 'page_older', archive: 'page_older' }],
   ['an agent\'s token writes the whole member list back, with it', (w, s, id) => w.as(w.mgr, 'PATCH /api/tasks/:id', { params: { id: w.gid }, body: { sessions: [...w.tg.get(w.gid).sessions, keyOf(s, id)] } }), NOT_OVER_A_PERSON],
   ['a person resumes it later, from a page whose own list still names the group', (w, s) => settleNow(w, s, null, LATER()), { person: 'held', agent: 'in', archive: 'in' }],
   ['an automation starts it in the group, later', (w, s) => settleNow(w, s, AN_AUTOMATION, LATER()), { person: 'held', agent: 'in', archive: 'in' }],
@@ -327,7 +330,7 @@ const wrong = (rows) => rows.filter((r) => !r.formed || r.said !== r.want).map((
   const older = wrong(await backOf('back-red-4', { TG: rulesWith("by === 'start' ? older(m) && m.by !== 'person'", "by === 'start' ? older(m)", 'a-resume-undoes') }));
   ok(older.length === 2 && older.every((l) => /, (?:later|from a page whose own list still names the group) · taken out by person: in/.test(l)), '⑧ RED (a start that lifts a person\'s older mark): the resume from a page that has not heard of the removal puts the conversation back', older);
   const anyStart = wrong(await backOf('back-red-2', { TG: rulesWith("by === 'start' ? older(m) && m.by !== 'person'", "by === 'start' ? true", 'any-start-undoes') })).filter((l) => !older.includes(l));
-  ok(anyStart.length === 6 && anyStart.every((l) => /still owed|made by the page/.test(l)), '⑧ RED (a start\'s own add lifts every mark): the add that lands late undoes the press made after that start, from the hub and from the page', anyStart);
+  ok(anyStart.length === 3 && anyStart.every((l) => /still owed/.test(l)), '⑧ RED (a start\'s own add lifts every mark): the add that lands late undoes the press made after that start', anyStart);
 }
 
 {
@@ -512,28 +515,28 @@ function idChange(tag, { TG, jobs = stoppedOwnerGroupIds } = {}) {
 // ── ⑩ before it has an id of its own ────────────────────────────────────────────────────────────────────────────────────
 async function early(tag, OPS) {
   const w = world(tag, { OPS }), s = w.conv('sess-early', 'Taken out at once', { into: [w.gid], own: null }), t = w.conv('sess-added', 'Added at once', { own: null }), warned = [], cw = console.warn;
-  await w.press('POST /api/tasks/:id/unbind', at(w, 'claude:sess-early')); await w.press('POST /api/tasks/:id/bind', at(w, 'claude:sess-added'));   // the names a page gives them
+  await w.press('POST /api/tasks/:id/unbind', at(w, 'claude:sess-early')); await w.press('POST /api/tasks/:id/bind', at(w, 'claude:sess-added', { press: true }));   // the names a page gives them
   const o = { out: inOf(w, s, 'sess-early'), added: inOf(w, t, 'sess-added') };
   s.claudeSessionId = s.backendSessionId = 'c-early'; t.claudeSessionId = t.backendSessionId = 'c-added';
   console.warn = (...a) => warned.push(a.join(' ')); try { w.ops.settleBirthGroups(); } finally { console.warn = cw; }
   o.outWithId = inOf(w, s, 'sess-early'); o.addedWithId = w.listed(t, 'sess-added') && inOf(w, t, 'sess-added');
   const late = await w.press('POST /api/tasks/:id/bind', at(w, 'claude:c-early', { start: 'sess-early' }));
-  o.page = `${late.code} ${late.out.success === true} ${late.out.takenOut === true}`; o.after = inOf(w, s, 'sess-early'); o.names = [...w.tg.earlyKeys()].length; o.said = warned.length;
+  o.page = `${late.code} ${late.out.code}`; o.after = inOf(w, s, 'sess-early'); o.names = [...w.tg.earlyKeys()].length; o.said = warned.length;
   return o;
 }
 {
-  const r = await early('early'), want = { out: false, added: true, outWithId: false, addedWithId: true, page: '200 true true', after: false, names: 0, said: 0 };
-  ok(JSON.stringify(r) === JSON.stringify(want), '⑩ taken out (or added) before it has an id of its own: true at once, and still true with its id — its start\'s own adds, the hub\'s and the page\'s, find the press and are no failure', r);
+  const r = await early('early'), want = { out: false, added: true, outWithId: false, addedWithId: true, page: '409 page_older', after: false, names: 0, said: 0 };
+  ok(JSON.stringify(r) === JSON.stringify(want), '⑩ taken out (or added) before it has an id of its own: true at once, and still true with its id — the add its start owes finds the press and is no failure, and the late add of a page of an older release is answered with «reload this page»', r);
   const red = await early('early-red', opsWith('try { settleTakenOut(active); }', 'try { void active; }', 'early-names-stay'));
-  ok(red.out === false && red.outWithId === true, '⑩ RED (what was done under the early name is not carried to the id): the start\'s own add puts it back', red);
+  ok(red.out === false && red.outWithId === true, '⑩ RED (what was done under the early name is not carried to the id): by its start it is in again', red);
 }
 
 // ── ⑪ a terminal whose machine opened a new program ─────────────────────────────────────────────────────────────────────
 /** the hub's own let-go (src/server/boot-restore.js), cut from its source by its first and last line, over this world's sessions */
 const bootSrc = text('src/server/boot-restore.js'), piece = (from, to) => { const i = bootSrc.indexOf(from), j = i < 0 ? -1 : bootSrc.indexOf(to, i); if (j < 0) throw new Error('boot-restore has no ' + from); return bootSrc.slice(i, j + to.length); };
-const letGoOver = (active, records) => new Function('activeSessions', 'birthBindOwed', 'spawnOf', 'patchSessionMeta', 'recaptureIds', 'require', 'console',
+const letGoOver = (active, records) => new Function('activeSessions', 'birthBindOwed', 'begunNotOf', 'spawnOf', 'patchSessionMeta', 'recaptureIds', 'require', 'console',
   `${piece('const LET_GO_KEPT', ';')}\n${piece('const letGoPatchOf = ', '});')}\n${piece('function letGoThreadsOf(', '\n}\n')}\n${piece('function letGoThread(id, s, program) {', '\n}\n')}\nreturn letGoThread;`)(
-  active, require('../src/task-membership.js').birthBindOwed, () => ({ threadBaseline: () => null }), (sock, patch) => { records.push({ sock, patch }); return Promise.resolve(true); }, () => { }, () => ({ letGo() { } }), { log() { } });
+  active, PURE.birthBindOwed, require('../src/claude-lock-capture.js').begunNotOf, () => ({ threadBaseline: () => null }), (sock, patch) => { records.push({ sock, patch }); return Promise.resolve(true); }, () => { }, () => ({ letGo() { } }), { log() { } });
 /** the time of it, as the session's record is written (src/server/session-stdout.js) and as the next start of VibeSpace reads it: their own words */
 const written = new Function('s', `return ${/\bletGoAt: ([^,\n]+),/.exec(text('src/server/session-stdout.js'))[1]};`), readBack = new Function('meta', `return ${/_letGoAt: ([^\n]*?), \/\//.exec(bootSrc)[1]};`);
 const NEW_PROGRAM = { cmd: 'a-stand-in', args: ['resume'] }, NEXT_LEGS = {
@@ -547,7 +550,7 @@ async function nextThread(tag, leg, { OPS, TG } = {}) {
   const let1 = letGoOver(w.active, records)('t1', s, NEW_PROGRAM); w.ops.settleBirthGroups(); const between = inOf(w, s, 't1');
   if (leg.when === 'after') { s._letGoAt -= 50; await leg.act(w); }
   // …and VibeSpace starts anew before the new program has an id: a session made from its record
-  const kept = JSON.parse(JSON.stringify(records[0].patch)), t = { ...s, _birthBind: null, _letGoThreads: kept.letGoThreads, _letGoAt: readBack(JSON.parse(JSON.stringify({ letGoAt: written(s) }))), _initialGroupIds: [w.gid] }; t._birthBind = require('../src/task-membership.js').birthBindOwed(t); w.active.set('t1', t); w.ops.settleBirthGroups();
+  const kept = JSON.parse(JSON.stringify(records[0].patch)), t = begunHere({ ...s, _letGoThreads: kept.letGoThreads, _letGoAt: readBack(JSON.parse(JSON.stringify({ letGoAt: written(s) }))), _initialGroupIds: [w.gid] }); Object.assign(t, PURE.startBack(t, kept)); w.active.set('t1', t); w.ops.settleBirthGroups();
   t.backendSessionId = 'th-b'; w.ops.settleBirthGroups(); const next = inOf(w, t, 't1'), onList = w.listed(t, 't1'), by = (markOf(w, 'codex:th-b') || {}).by || null, before = inOf(w, { ...t, backendSessionId: 'th-a', _initialGroupIds: [w.gid] }, 't1');
   w.tg.bind(w.gid, 'codex:th-b'); w.ops.settleBirthGroups();
   return { formed: formed && let1 && s.backendSessionId === null && Number.isFinite(kept.letGoAt), between, next, onList, by, addedAgain: inOf(w, t, 't1'), before };
@@ -562,7 +565,7 @@ async function nextThread(tag, leg, { OPS, TG } = {}) {
   ok(red2.formed && red2.next === false, '⑪ RED (every mark follows, whenever it was made): a press on the old conversation takes the new one out', red2);
   // a person puts the terminal back BETWEEN two programs, on its row, before the next one has an id
   const between = async (tag, OPS) => { const w = world(tag, { OPS }), s = w.conv('t2', 'A terminal', { into: [w.gid] }); Object.assign(s, { backend: 'codex', backendSessionId: 'th-a', claudeSessionId: null, sockName: 'cw-t2' }); w.ops.settleBirthGroups(); await w.press('POST /api/tasks/:id/unbind', at(w, 'codex:th-a')); for (const m of w.tg.get(w.gid).left) m.at -= 50;
-    letGoOver(w.active, [])('t2', s, NEW_PROGRAM); w.ops.settleBirthGroups(); const o = { out: inOf(w, s, 't2') }; o.code = (await w.press('POST /api/tasks/:id/bind', at(w, 'codex:t2', { webuiId: 't2' }))).code; o.back = inOf(w, s, 't2'); s.backendSessionId = 'th-c'; w.ops.settleBirthGroups(); return { ...o, next: inOf(w, s, 't2'), before: markOf(w, 'codex:th-a') !== null }; };
+    letGoOver(w.active, [])('t2', s, NEW_PROGRAM); w.ops.settleBirthGroups(); const o = { out: inOf(w, s, 't2') }; o.code = (await w.press('POST /api/tasks/:id/bind', at(w, 'codex:t2', { webuiId: 't2', press: true }))).code; o.back = inOf(w, s, 't2'); s.backendSessionId = 'th-c'; w.ops.settleBirthGroups(); return { ...o, next: inOf(w, s, 't2'), before: markOf(w, 'codex:th-a') !== null }; };
   const opsSrc = text('src/server/conversation-ops.js'), LOOP = /\n    for \(const early of \[\.\.\.tasks\.earlyKeys\(\)\]\) \{\n[\s\S]*?\n    \}(?=\n)/.exec(opsSrc)[0], FOLLOWED = '\n      LEFT_FOLLOWED.set(s, key);\n    }', late = CUT.load('src/server/conversation-ops.js', anchored(anchored(opsSrc, LOOP, '', 'out of its place'), FOLLOWED, FOLLOWED + LOOP, 'behind the thread before'), 'the-thread-before-first');
   const put = await between('put-back'), putRed = await between('put-back-red', late);
   ok(JSON.stringify(put) === '{"out":false,"code":200,"back":true,"next":true,"before":true}' && putRed.back === true && putRed.next === false, '⑪ a person puts the terminal back between two of its programs: what it runs next is in, the thread before stays out (RED: the marks of the thread before are carried on first, and the press is undone)', { put, putRed });
@@ -596,7 +599,7 @@ const toldOf = (w) => w.tg.list().find((g) => g.id === w.gid);
 function pageOf(src, sent = []) {
   const cut = (head) => { const i = src.indexOf(`proto.${head}`), j = i < 0 ? -1 : src.indexOf('{', i + `proto.${head}`.length); let d = 0; for (let k = j; k >= 0 && k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && --d === 0) return `${head.replace(' = ', ': ')} ${src.slice(j, k + 1)}`; } throw new Error('the page has no ' + head); };
   const i = src.indexOf('  const leftSets = new WeakMap()'), j = src.indexOf('  /** B-06de: a group\'s folder rows FOR MEMBERSHIP', i); if (i < 0 || j < 0) throw new Error('the page has no block of names');
-  const heads = ['_memberFolderRecs = function(task)', '_getTaskSessionKeys = function(task, allSessions)', '_getSessionTasks = function(sessionOrKey)', '_getSessionTaskGroups = function(s)', '_lostByMachine = function(task, allSessions, withKeys = false)', '_taskBind = function(id, sessionOrKey, start = null)', '_taskUnbind = function(id, sessionOrKey)', '_statusKeyOf = function(s)', 'getSessionStatus = function(sessionOrKey)', '_taskAttention = function(task, allSessions)'];
+  const heads = ['_memberFolderRecs = function(task)', '_getTaskSessionKeys = function(task, allSessions)', '_getSessionTasks = function(sessionOrKey)', '_getSessionTaskGroups = function(s)', '_lostByMachine = function(task, allSessions, withKeys = false)', '_taskBind = function(id, sessionOrKey)', '_taskUnbind = function(id, sessionOrKey)', '_statusKeyOf = function(s)', 'getSessionStatus = function(sessionOrKey)', '_taskAttention = function(task, allSessions)'];
   const args = { ...PURE, stripCwdHostLabel: (c) => String(c || '').replace(/^[^:]+: (?=\/)/, ''), sent };
   return new Function(...Object.keys(args), `const proto = {};\n${src.slice(i, j)}\n${(/^  const rowOf = .*$/m.exec(src) || ['throw new Error("the page has no rowOf")'])[0]}\nreturn Object.assign(proto, { _folderRec: folderOf, ${heads.map(cut).join(',\n')}, _taskApi: (method, url, body) => { sent.push({ url, body }); }, _getSessionStateKey: (s) => (typeof s === 'string' ? s : s.sessionKey || (s.backend || 'claude') + ':' + (s.backendSessionId || s.claudeSessionId || s.id)), _getLegacySessionId: (s) => (typeof s === 'string' ? '' : s.sessionId || s.backendSessionId || null), _tasks: [] });`)(...Object.values(args));
 }
@@ -623,7 +626,7 @@ function pageOf(src, sent = []) {
   ok(JSON.stringify([...p._getTaskSessionKeys(early2, [rows[3]])]) === '["webui:sess-first"]' && p._membersOf(early2, [rows[3]]).get('webui:sess-first').s === rows[3] && p._getSessionTasks(rows[3]).length === 1 && farAway([]) === 1 && farAway(['claude:c-far']) === 0, '⑬ one added before it had an id shows as itself; one on another machine that was taken out is not counted as left behind by the folder', { keys: [...p._getTaskSessionKeys(early2, [rows[3]])], far: [farAway([]), farAway(['claude:c-far'])] });
   // a terminal let go under a release that kept neither a mark nor the time: nothing says who took its thread out, only that the list does not hold it
   const older = (tag, OPS) => { const w = world(tag, { OPS }), s = w.conv('t4', 'A terminal', { into: [w.gid] }); Object.assign(s, { backend: 'codex', backendSessionId: 'th-a', claudeSessionId: null, sockName: 'cw-t4' }); w.ops.settleBirthGroups(); const formed = w.listed(s, 't4'); w.tg.get(w.gid).sessions = []; letGoOver(w.active, [])('t4', s, NEW_PROGRAM); s._letGoAt = null; s.backendSessionId = 'th-d'; w.ops.settleBirthGroups(); return { formed, next: inOf(w, s, 't4'), by: (markOf(w, 'codex:th-d') || {}).by || null, page: pageOf(pageSrc)._membersOf(toldOf(w), [liveRow(s, 't4', w)]).size }; };
-  const old1 = older('older'), old2 = older('older-red', opsWith('D().tasks.leaveStart?.(', 'void (', 'nobody-says-so'));
+  const old1 = older('older'), old2 = older('older-red', opsWith('if (!v.groupIds.includes(g)) { try { D().tasks.leaveStart?.(', 'if (!v.groupIds.includes(g)) { try { void (', 'nobody-says-so'));
   ok(JSON.stringify(old1) === '{"formed":true,"next":false,"by":"update","page":0}' && old2.next === true && old2.page === 0, '⑬ let go under a release that kept no marks, its thread out of the list: what it runs next is out at the hub as on the page (RED: the hub counts it in by its start)', { old1, old2 });
 }
 
@@ -673,7 +676,7 @@ async function forks(tag, opts = {}) {
   // the other way round: a person took the source out; a tick on its fork's row adds the fork, and the source stays out
   const w = world('fork-added'), src = w.conv('s2', 'Its source', { into: [w.gid] }); w.ops.settleBirthGroups(); w.tg.unbind(w.gid, keyOf(src, 's2')); const f = w.forkOf(src, 'sess-f3'), out0 = inOf(w, f, 'sess-f3'), r2 = await pressRow(w, '_taskBind', liveRow(f, 'sess-f3'));
   ok(out0 === false && r2.code === 200 && inOf(w, f, 'sess-f3') === true && inOf(w, src, 's2') === false && (markOf(w, keyOf(src, 's2')) || {}).by === 'person', '⑮ a tick on a fork\'s row adds the fork; its source, whom a person took out, stays out', { out0, code: r2.code, fork: inOf(w, f, 'sess-f3'), source: inOf(w, src, 's2') });
-  { const w3 = world('fork-added-red'), s3 = w3.conv('s2', 'Its source', { into: [w3.gid] }); w3.ops.settleBirthGroups(); w3.tg.unbind(w3.gid, keyOf(s3, 's2')); await pressRow(w3, '_taskBind', liveRow(w3.forkOf(s3, 'sess-f3'), 'sess-f3'), anchored(pageSrc, "...(start ? { webuiId: start, start } : rowOf(sessionOrKey)) });", '...(start ? { webuiId: start, start } : {}) });', 'the tick keeps it to itself'));
+  { const w3 = world('fork-added-red'), s3 = w3.conv('s2', 'Its source', { into: [w3.gid] }); w3.ops.settleBirthGroups(); w3.tg.unbind(w3.gid, keyOf(s3, 's2')); await pressRow(w3, '_taskBind', liveRow(w3.forkOf(s3, 'sess-f3'), 'sess-f3'), anchored(pageSrc, "{ sessionKey, press: true, ...rowOf(sessionOrKey) });", '{ sessionKey, press: true });', 'the tick keeps it to itself'));
     ok(inOf(w3, s3, 's2') === true, '⑮ RED (a tick that does not say which row): the source a person took out is back in', {}); }
   await sourceOut(); await startedHere(); await toldInTime(); await doors(); await ended();
   // …and a fork of a «Group manager» that names nobody names itself
@@ -696,7 +699,7 @@ async function sourceOut() {
 /** started in the group, no id yet: the page's row says so */
 async function startedHere() {
   const w = world('started-here'), s = w.conv('sess-h1', 'Started here a moment ago', { into: [w.gid], own: null }), row = liveRow(s, 'sess-h1'), see = (src = pageSrc) => { const p = pageOf(src), g = toldOf(w); p._tasks = [g]; return { board: [...p._getTaskSessionKeys(g, [row])], card: p._getSessionTaskGroups(row).length === 1, ticked: p._getSessionTasks(row).length === 1 }; };
-  const hub = inOf(w, s, 'sess-h1'), page = see(), red = see(anchored(pageSrc, 'started: early && early.started && early.started.length ? new Set(early.started) : null };', 'started: null };', 'the page is not told')), code = (await pressRow(w, '_taskUnbind', row)).code, after = [inOf(w, s, 'sess-h1'), see()];
+  const hub = inOf(w, s, 'sess-h1'), page = see(), red = see(anchored(pageSrc, 'started: started.length ? new Set(started) : null };', 'started: null };', 'the page is not told')), code = (await pressRow(w, '_taskUnbind', row)).code, after = [inOf(w, s, 'sess-h1'), see()];
   ok(hub === true && JSON.stringify(page) === '{"board":["webui:sess-h1"],"card":true,"ticked":true}' && code === 200 && JSON.stringify(after) === '[false,{"board":[],"card":false,"ticked":false}]' && !red.card && red.board.length === 0,
     '⑮ one that was started in the group and has no id yet stands under it on the board, ticked on its card, as every reader of the hub counts it; «Remove» takes it out of both (RED: a page that is not told where it was started draws it outside)', { hub, page, code, after, red });
 }
@@ -931,7 +934,7 @@ async function spellings(tag, opts = {}) {
     const w = world(tag + Object.keys(o).length, { ...opts, manager: true }), id = 'sess-n1', s = w.conv(id, 'Called many things', { into: [w.gid], own: 'c-sess-n1' }), row = {}; w.ops.settleBirthGroups();
     await w.press('POST /api/tasks/:id/unbind', at(w, spell(id))); row.out = inOf(w, s, id) === false && !w.listed(s, id);
     const again = await w.as(w.mgr, 'POST /api/tasks/:id/bind', at(w, spell(id))); row.agent = again.code === 409 && inOf(w, s, id) === false;
-    await w.press('POST /api/tasks/:id/bind', at(w, spell(id))); row.back = w.listed(s, id) && (w.tg.get(w.gid).left || []).length === 0;
+    await w.press('POST /api/tasks/:id/bind', at(w, spell(id), { press: true })); row.back = w.listed(s, id) && (w.tg.get(w.gid).left || []).length === 0;
     await w.press('PATCH /api/tasks/:id', { params: { id: w.gid }, body: { sessions: [spell(id)] } }); row.whole = JSON.stringify(w.tg.get(w.gid).sessions) === JSON.stringify([keyOf(s, id)]) && inOf(w, s, id) === true;
     const c = w.tg.create({ title: 'Another', sessions: [spell(id)] }); row.made = JSON.stringify(c.sessions) === JSON.stringify([keyOf(s, id)]);
     o[name] = row;
@@ -984,7 +987,7 @@ async function spellings(tag, opts = {}) {
   const instance = (tag, doc = store(), more = []) => { const root = path.join(ROOT, tag), data = path.join(root, 'data'); fs.mkdirSync(path.join(data, 'session-meta'), { recursive: true }); fs.writeFileSync(path.join(data, 'task-groups.json'), JSON.stringify(doc)); for (const [n, t] of [...RECORDS, ...more]) fs.writeFileSync(path.join(data, 'session-meta', n), t); return { root, data }; };
   const ROWS = [['claude', UUID], ['claude', 'c-person'], ['claude', 'c-one', 'sess-1-1'], ['codex', 'c-six', 'sess-6-6'], ['claude', 'sess-2-2', 'sess-2-2'], ['claude', 'c-three', 'sess-3-3'], ['claude', 'c-four', 'sess-4-4'], ['claude', 'c-one', 'sess-5-5'], ['claude', 'sess-7-7', 'sess-7-7']].map(([b, id, webuiId = null]) => ({ sessionKey: `${b}:${id}`, sessionId: id, webuiId, cwd: '/nowhere' }));
   const board = (task, rows = ROWS) => { const p = pageOf(pageSrc); p._tasks = [task]; return rows.map((r) => p._getSessionTaskGroups(r).length === 1); };
-  const sessOf = (r) => { const m = r.webuiId ? JSON.parse(RECORDS.find(([n]) => n === `cw-${r.webuiId.slice(5)}.json`)[1]) : {}, own2 = m.backendSessionId || m.claudeSessionId || (r.webuiId ? null : r.sessionId); return { backend: r.sessionKey.split(':')[0], claudeSessionId: own2, backendSessionId: own2, cwd: '/nowhere', host: null, _initialGroupId: m.taskId || null, _initialGroupIds: spawnGroupIds(m), _forkRequested: !!m.forkRequested, _forkSourceId: m.forkSourceId, forkedFrom: [] }; };
+  const sessOf = (r) => { const m = r.webuiId ? JSON.parse(RECORDS.find(([n]) => n === `cw-${r.webuiId.slice(5)}.json`)[1]) : {}, own2 = m.backendSessionId || m.claudeSessionId || (r.webuiId ? null : r.sessionId); return { backend: r.sessionKey.split(':')[0], claudeSessionId: own2, backendSessionId: own2, _begunId: own2, cwd: '/nowhere', host: null, _initialGroupId: m.taskId || null, _initialGroupIds: spawnGroupIds(m), _forkRequested: !!m.forkRequested, _forkSourceId: m.forkSourceId, forkedFrom: [] }; };
   /** the board before, the hub after (the index and the walk), each row; `road`: through the live store, or the file alone */
   const MIGRATION = (rootDir, tasks) => require('../src/server/migrations.js').create({ rootDir, serverNotice() { }, tasks }).MIGRATIONS.find((m) => m.id === '2026-12-task-group-member-names');
   const run = async (tag, { TG = TaskGroupManager, MIG = require('../src/server/migrations.js'), live = true, twice = false } = {}) => {

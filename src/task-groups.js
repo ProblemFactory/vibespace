@@ -110,7 +110,7 @@ const os = require('os');
 const { readExactSync, readWholeSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const TC = require('./task-context.js'); // PURE: the Context table's rows, resolution, derivations, budget plan (lane task-group-context)
 const { pickColorSeq } = require('./task-color-seq');
-const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, LEFT_MAX, leftKey, leftMarks, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, laterMove, laterBound, laterName, laterSince, laterDoubt, laterSeed, ownerSince, LATER_MAX, conversationOf, sameConversation, memberNames, startStands, leftUnarchived, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
+const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, startAnswer, LEFT_MAX, leftKey, leftMarks, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, laterMove, laterBound, laterName, laterSince, laterDoubt, laterSeed, ownerSince, LATER_MAX, conversationOf, sameConversation, memberNames, startStands, leftUnarchived, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
 const { markOut, markReading, splitGroups, holdsMark } = require('./grant-model.js'); // PURE (row B-96a4): an archived group's id in a grant's list
 const belt = require('./agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a progress note / detail a reader sees never carries a credential in the clear
 // lane cli-call-timeouts: one TASK.md mirror write's bound (each op through SafeFs / fs.promises) and the retry after a miss
@@ -146,6 +146,7 @@ function memberSig(tasks) {
 // …a group as task-membership's one question reads it (`dirs`: its folders, asked only when the list and the marks leave it open)
 const memberRowOf = (t, dirs) => ({ id: t.id, sessions: new Set(Array.isArray(t.sessions) ? t.sessions : []), left: leftIndex(t.left), dirs });
 const startedIn = (one, many) => new Set([...(Array.isArray(many) ? many : []), one].filter((x) => typeof x === 'string' && x));
+const NO_START = Object.freeze({ started: new Set(), early: null, reading: false });   // row B-16eb: an ask without its start (_startAlone)
 const OUTSIDE_ID = /^T-[\w-]{1,60}$/;   // an id a file or a bundle may bring (never one that holds grant-model's sign: row B-96a4)
 const DISCOVER = (r) => !!r && Array.isArray(r.tags) && r.tags.includes('discover');
 const RELATIVE_FIND = (r) => DISCOVER(r) && !r.ref && typeof r.path === 'string' && !ROOTED_ROW(r.path);   // …one whose folder hangs on what is on disk
@@ -438,7 +439,7 @@ function sanitizeStrArray(arr, cap = 200) {
 const noneFitWords = (n, gid = '') => `none fit inline — ${n} line${n === 1 ? '' : 's'}; \`vibespace-task ${gid}show\` prints the newest`;
 
 class TaskGroupManager {
-  constructor({ dataDir, onChange, readUserState, getSetting, isPathShadowed, mirrorFs, mirrorBoundMs, sigBoundMs, isLiveKey, liveNames = null, borrowedNameOf = null, startsOwed = null, grants = null, homeDir, unreadNotice = null, unreadRetry = null, hostRealOf = null, writer = null }) {
+  constructor({ dataDir, onChange, readUserState, getSetting, isPathShadowed, mirrorFs, mirrorBoundMs, sigBoundMs, isLiveKey, liveNames = null, borrowedNameOf = null, startsOwed = null, startOf = null, startAsk = null, grants = null, homeDir, unreadNotice = null, unreadRetry = null, hostRealOf = null, writer = null }) {
     // B-16d7: (hostId, cwd) → the real path THAT machine resolved for a cwd it listed (src/hosts.js realCwdOf), or null
     this._hostRealOf = typeof hostRealOf === 'function' ? hostRealOf : () => null;
     this._writerDep = writer;   // lane lg-store-writes U5: the store writer (a suite's stand-in), else the process's
@@ -489,6 +490,8 @@ class TaskGroupManager {
     this._liveNames = typeof liveNames === 'function' ? liveNames : () => null;
     this._borrowedNameOf = typeof borrowedNameOf === 'function' ? borrowedNameOf : () => null;
     this._startsOwed = typeof startsOwed === 'function' ? startsOwed : () => null;   // → Set of the ids whose start's own add is still to come (the lists' repair)
+    // row B-16eb: `startOf(startGroups)` → { name: `webui:<id>`, is, begun(): claude-lock-capture's words } of the live session whose start's own list that is; `startAsk` → the promise of the answer it waits for, or null
+    this._startOf = typeof startOf === 'function' ? startOf : () => null; this._startAsk = typeof startAsk === 'function' ? startAsk : () => null;
     this._archLive = new Set();
     this._archOwed = new Map();   // the census cure (finding 3): archived keys whose unbind is not on disk yet — kept OUT of the baseline (B-0248 step 3: key → the generation of its unbind)
     this._archSeen = null;
@@ -2419,6 +2422,9 @@ class TaskGroupManager {
     // whether a path it depended on is not read yet — a site that would REVOKE / END / DROP on «not a member» does
     // nothing while it is up and re-judges at the store's signal when the read lands (a grant may refuse: it is asked again)
     if (Array.isArray(ans) && this.membershipUnread(args)) { Object.defineProperty(ans, 'unread', { value: true, enumerable: false }); this._handedUnread = true; }
+    // row B-16eb: …and so it is while a group holds it by nothing but its start, and whether the start began it is still being asked. `asking` names those: a door that lets someone REACH IN by them refuses
+    const asks = Array.isArray(ans) ? this._startAlone(args || {}, ans) : [];
+    if (asks.length) { Object.defineProperty(ans, 'unread', { value: true, enumerable: false }); Object.defineProperty(ans, 'asking', { value: asks.map((t) => t.id), enumerable: false }); this._handedStart = true; }
     return ans;
   }
 
@@ -2430,6 +2436,7 @@ class TaskGroupManager {
     const gs = this.groupsForSession(args) || [];
     const ids = [...gs.map((g) => g.id), ...this.archivedMarks(args)];
     if (gs.unread) Object.defineProperty(ids, 'unread', { value: true, enumerable: false });
+    if (gs.asking) Object.defineProperty(ids, 'asking', { value: gs.asking, enumerable: false });   // row B-16eb
     return ids;
   }
 
@@ -2466,7 +2473,8 @@ class TaskGroupManager {
   }
   /** what the one question is asked with (isMemberOf), of a call's own arguments */
   _askOf({ sessionKey, alsoKeys, cwd, realCwd, hostId, initialGroupId, initialGroupIds }) {
-    return { keys: this._askedKeys(sessionKey, alsoKeys), own: this._ownName(initialGroupIds), started: startedIn(initialGroupId, initialGroupIds), cwds: [cwd, this._realHere(cwd, realCwd, hostId)].filter(Boolean), hostId };
+    const st = this._startSeen({ initialGroupId, initialGroupIds });
+    return { keys: this._askedKeys(sessionKey, alsoKeys, st.early), own: this._ownName(initialGroupIds), started: st.started, cwds: [cwd, this._realHere(cwd, realCwd, hostId)].filter(Boolean), hostId };
   }
   /** …of the groups `rows` (the index's, or memberRowOf's), those a folder not read yet could make the ask's */
   _mayHold(a, rows) {
@@ -2627,23 +2635,43 @@ class TaskGroupManager {
 
   /** row B-34bd: the names an ask speaks for — its key, and the other spellings of the SAME conversation (`alsoKeys`: a stopped job's
    *  owner, known by its bare id alone): one question, so that a mark under one of them is the answer for all */
-  _askedKeys(sessionKey, alsoKeys) { return [...new Set([sessionKey, ...(Array.isArray(alsoKeys) ? alsoKeys : [])].filter((k) => typeof k === 'string' && k))]; }
+  _askedKeys(sessionKey, alsoKeys, early = null) { return [...new Set([sessionKey, ...(Array.isArray(alsoKeys) ? alsoKeys : []), early].filter((k) => typeof k === 'string' && k))]; }
   /** row B-34bd: the ask of a fork that has no id of its own yet speaks its source's name. Every ask of a live session hands that session's
    *  OWN start list (`_initialGroupIds`, one array a session: ws-create, boot-restore), so the hub knows whose ask it is by that list
    *  → its own name, `webui:<id>`, or null: whoever took the SOURCE out decided about the source, so the ask must know the two apart (askedAs) */
   _ownName(initialGroupIds) { if (!Array.isArray(initialGroupIds)) return null; try { return this._borrowedNameOf(initialGroupIds) || null; } catch { return null; } }
 
+  /** row B-16eb: WHAT AN ASK'S START COUNTS FOR (task-membership startAnswer: the page asks the same), taken once an ask and before its answer's key is built. Every ask of a live session hands that
+   *  session's own start list, so the hub knows whose it is (as _ownName does) → { started: Set of the groups it counts for, early: the name of its window, where an entry somebody made before it had an
+   *  id waits in a list, reading: is it still being asked whether the conversation began in that window }. An ask that hands another list (a job's record, a stopped one's) is taken as it says */
+  _startSeen({ initialGroupId, initialGroupIds } = {}) {
+    let st = null; try { st = Array.isArray(initialGroupIds) ? this._startOf(initialGroupIds) : null; } catch { st = null; }
+    const a = startAnswer(st ? st.is : 'none'), early = st && this.earlyKeys().has(st.name) && startAnswer(st.begun()).reading ? st.name : null;
+    return { started: a.counts ? startedIn(initialGroupId, initialGroupIds) : new Set(), early, reading: a.reading || !!early };
+  }
+  /** …the groups of the answer `ans` that nothing but that open question holds (the list, a folder: neither does) → [group] */
+  _startAlone(a, ans) {
+    if (!ans.length || !this._startSeen(a).reading) return [];
+    let sure = null; try { sure = this._memberAnswer(a, false, NO_START); } catch { sure = null; }
+    if (!sure) sure = this._groupsForSessionWalk(a, false, NO_START);
+    return ans.filter((t) => !sure.includes(t));
+  }
+  /** …the wait for it (conversation-ops startAsked) → a promise, or null: nothing is asked, or its next ask is not due */
+  _startWait(a) { try { return Array.isArray(a.initialGroupIds) ? this._startAsk(a.initialGroupIds) || null : null; } catch { return null; } }
+  /** …the answer is here: whoever kept, or was refused, on «still being read» judges anew (the signal names no group: a write of the lists has named its own) */
+  startSettled() { if (this._handedStart) { this._handedStart = false; this._notify([]); } }
+
   /** the index's answer: the living groups, or (`archived`, row B-96a4) the archived ones; one kept entry holds both */
-  _memberAnswer({ sessionKey, alsoKeys, cwd, realCwd, hostId, initialGroupId, initialGroupIds } = {}, archived = false) {
+  _memberAnswer({ sessionKey, alsoKeys, cwd, realCwd, hostId, initialGroupId, initialGroupIds } = {}, archived = false, st = this._startSeen({ initialGroupId, initialGroupIds })) {
     for (const v of [sessionKey, cwd, realCwd, hostId]) if (v != null && typeof v !== 'string') return null;   // a shape the index does not key
     if (alsoKeys != null && !Array.isArray(alsoKeys)) return null;
     const ix = this._memberIndex();
     if (!ix) return null;
     if (archived && !ix.archived.length) return [];
-    const spawned = [...startedIn(initialGroupId, initialGroupIds)].sort();
+    const spawned = [...st.started].sort();
     const real = this._realHere(cwd, realCwd, hostId);
     const cwds = [cwd, real && real !== cwd ? real : null].filter(Boolean);
-    const keys = this._askedKeys(sessionKey, alsoKeys), own = this._ownName(initialGroupIds);
+    const keys = this._askedKeys(sessionKey, alsoKeys, st.early), own = this._ownName(initialGroupIds);
     const key = JSON.stringify([keys.length > 1 ? keys : keys[0] || '', cwds, spawned, ...(own ? [own] : [])]);
     const hkey = onOtherMachine(hostId) ? `${key}\u0001${hostId}` : key;   // B-06de: the machine is part of the answer
     let hit = ix.results.get(hkey);
@@ -2696,12 +2724,14 @@ class TaskGroupManager {
   membershipRead(args = {}, { boundMs = DECIDE_BOUND_MS } = {}) {
     let keys = [];
     try { keys = this._memberNeeds(args || {}); } catch { keys = []; }
-    return keys.length ? this.groupsForSessionDecided(args, { boundMs }).then(() => true, () => false) : null;
+    return keys.length || this._startWait(args || {}) ? this.groupsForSessionDecided(args, { boundMs }).then(() => true, () => false) : null;
   }
 
   async groupsForSessionDecided(args = {}, { boundMs = DECIDE_BOUND_MS } = {}) {
     const a = args || {};
     const until = Date.now() + Math.max(0, Number(boundMs) || 0);
+    const start = this._startWait(a);   // row B-16eb: whether its window's start began it: asked now, and waited for inside the same bound
+    if (start) { let t = null; await Promise.race([Promise.resolve(start).catch(() => null), new Promise((r) => { t = setTimeout(r, Math.max(0, until - Date.now())); })]); clearTimeout(t); }
     for (let round = 0; round < 8; round++) {   // a relative row asks its next candidate only once the previous one answered
       let keys = [];
       try { keys = this._memberNeeds(a); } catch { keys = []; }
@@ -2784,15 +2814,14 @@ class TaskGroupManager {
 
   // THE WALK — membership as it was asked before the index, kept as the index's answer on any doubt and as its
   // equality pin (scripts/test-groups-sweep-on-change.mjs: every call shape ≡ the walk over seeded stores)
-  _groupsForSessionWalk({ sessionKey, alsoKeys, cwd, realCwd, hostId, initialGroupId, initialGroupIds } = {}, archived = false) {
-    const spawnedInto = startedIn(initialGroupId, initialGroupIds);
+  _groupsForSessionWalk({ sessionKey, alsoKeys, cwd, realCwd, hostId, initialGroupId, initialGroupIds } = {}, archived = false, st = this._startSeen({ initialGroupId, initialGroupIds })) {
     const real = this._realHere(cwd, realCwd, hostId);
     const cwds = [cwd, real && real !== cwd ? real : null].filter(Boolean);
-    const out = [], keys = this._askedKeys(sessionKey, alsoKeys), own = this._ownName(initialGroupIds);
+    const out = [], keys = this._askedKeys(sessionKey, alsoKeys, st.early), own = this._ownName(initialGroupIds);
     for (const t of Object.values(this._state.tasks)) {
       if (!!t.archived !== archived) continue;
       // lane task-group-context: the 自动发现会话 rows (recursive) — B-06de: of the conversation's OWN machine
-      if (isMemberOf(memberRowOf(t, () => this.memberFoldersOf(t)), { keys, own, started: spawnedInto, cwds, hostId })) out.push(t);
+      if (isMemberOf(memberRowOf(t, () => this.memberFoldersOf(t)), { keys, own, started: st.started, cwds, hostId })) out.push(t);
     }
     return out.sort(archived ? byAge : (a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   }
@@ -3666,11 +3695,12 @@ class TaskGroupManager {
    *  every group a person, or an agent, had taken the thread before it out of BY THEN — a COPY, that thread stays the conversation it was,
    *  and what is done to it later is its own. A listed one is in, one marked itself stays as it is; asked again (the next start of the hub)
    *  it says the same. No time known (a record of an older release, which kept no marks): nothing. → the group ids that changed */
-  leftFollows(fromKey, toKey, at) {
+  leftFollows(fromKey, toKey, at, { byPress = false } = {}) {
     if (this._unread || !Number.isFinite(at)) return [];
     const ids = [];
     for (const t of Object.values(this._state.tasks)) {
       if (!Array.isArray(t.left) || (Array.isArray(t.sessions) && t.sessions.includes(toKey))) continue;
+      if (byPress && !['person', 'agent'].includes(leftIndex(t.left).get(String(fromKey || '')))) continue;   // row B-16eb: that thread was older than the window: the mark that says so is its own
       const r = leftRekey(t.left, String(fromKey || ''), String(toKey || ''), { copyAt: at });
       if (r.moved) { this._setLeft(t, r); t.updatedAt = Date.now(); ids.push(t.id); }
     }
@@ -3687,6 +3717,21 @@ class TaskGroupManager {
     const r = leftWith(t.left, [k], { by: 'update', at: Date.now() }); if (!r.moved) return false;
     this._setLeft(t, r); t.updatedAt = Date.now(); this._save(); this._notify([id]); return true;
   }
+  /** row B-16eb: is the conversation `name` on the list of group `id` (by any spelling) */
+  lists(id, name) { const t = this._state.tasks[id]; return !!t && Array.isArray(t.sessions) && t.sessions.some((k) => sameConversation(k, String(name || ''))); }
+  /** …the groups whose list holds the window `name` (`webui:<id>`) itself: an entry made before it had an id */
+  earlyGroups(name) { return this.earlyKeys().has(name) ? Object.values(this._state.tasks).filter((t) => t && Array.isArray(t.sessions) && t.sessions.includes(name)).map((t) => t.id) : []; }
+  /** …and has somebody taken it out of group `id`, or is that group gone or set aside: then nothing is said of its start there */
+  startSilent(id, name) { const t = this._state.tasks[id], by = t ? leftIndex(t.left).get(String(name || '')) : null; return !t || !!t.archived || (!!by && by !== 'update'); }
+  /** row B-16eb: the entry somebody made for a window before it had an id (`webui:<id>`) leaves the lists: that window shows a conversation that was there before it, and by the entry it would come in.
+   *  No mark: nobody took it out → the group ids it stood in (the window's record keeps them: conversation-ops settleTakenOut) */
+  dropEarly(name) {
+    const k = String(name || ''), ids = [];
+    if (this._unread || !k.startsWith('webui:')) return ids;
+    for (const t of Object.values(this._state.tasks)) if (t && Array.isArray(t.sessions) && t.sessions.includes(k)) { t.sessions = t.sessions.filter((x) => x !== k); t.updatedAt = Date.now(); ids.push(t.id); }
+    if (ids.length) { this._save(); this._notify(ids); }
+    return ids;
+  }
   /** is `name` (a conversation's, or its live session's) out of the start in group `id` — by any mark, the ones a page is not told of too */
   outOfStart(id, name) { const t = this._state.tasks[id]; return !!t && Array.isArray(t.left) && t.left.length > 0 && leftIndex(t.left).has(String(name)); }
 
@@ -3699,8 +3744,9 @@ class TaskGroupManager {
    *  the key they were written under. A HELD store refuses by name before anything moves.
    *  row B-34bd: WHO WAS TAKEN OUT MOVES WITH THE MEMBERS (the mark names the new key and keeps the old among its names: a job made before the
    *  change asks by that one). Where the new key is marked itself, that stands: an id change puts nobody back.
+   *  `members` false (row B-16eb): the lists' entries stay, all else moves.
    *  → { memberships, backlog, log, left, ids: [group id], tell() } (counts) */
-  rekeyConversation(fromKey, toKey, { at = Date.now() } = {}) {
+  rekeyConversation(fromKey, toKey, { at = Date.now(), members = true } = {}) {
     this._refuseUnread('moving a conversation to its new id');
     const out = { memberships: 0, backlog: 0, log: 0, left: 0, ids: [], tell: () => { } };
     const f = String(fromKey || ''), to = String(toKey || '');
@@ -3708,7 +3754,8 @@ class TaskGroupManager {
     const swap = (list) => (list.includes(to) ? list.filter((k) => k !== f) : list.map((k) => (k === f ? to : k))), kept = this._laterMoved(f, to, at);
     for (const t of Object.values(this._state.tasks)) {
       let touched = false;
-      if (Array.isArray(t.sessions) && t.sessions.includes(f)) {
+      if (!members && Array.isArray(t.sessions) && t.sessions.includes(f)) { }   // row B-16eb: whose conversation the window shows is still being asked, or it is an older one: this entry stays under the window's own name
+      else if (Array.isArray(t.sessions) && t.sessions.includes(f)) {
         // what a person said of the id it has now stands, and an agent's press too, unless this entry is itself an add (`webui:<id>`: made while the session
         // had no id); a mark nobody pressed (an archive's, the update's) goes, as at any add
         const by = leftIndex(t.left).get(to), stays = by === 'person' || (by === 'agent' && !f.startsWith('webui:')); t.sessions = stays ? t.sessions.filter((k) => k !== f) : swap(t.sessions); out.memberships++; touched = true;

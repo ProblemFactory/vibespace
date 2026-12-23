@@ -2,7 +2,7 @@
 // A FORK JOINS ITS SOURCE'S GROUPS — THE SOURCE-TEXT LEGS (fast, text only — lane lg-text-legs-3, B-94d3 part three). MOVED
 // VERBATIM from the heavy scripts/test-fork-groups.mjs, whose PURE plan, the DRIVEN real methods (lifted from the source and
 // run), the mutant copies and the browser legs stay there: ④ the wiring + the census over src/lib (one fork create, the
-// _doForkSession callers, the created handler, ws-create's group, the PURE module imported by both consumers, the store's
+// _doForkSession callers, the create's groups, ws-create's own, the PURE module imported by both consumers, the store's
 // notify). Each reads the file it pins BY NAME, so ci.mjs's affected rule selects this suite on a change of that file.
 // Run: node scripts/test-fork-groups-pins.mjs
 import './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
@@ -20,7 +20,6 @@ const ok = (cond, name, detail = '') => { if (typeof name !== 'string') throw ne
 const FG_PATH = path.join(REPO, 'src/lib/fork-groups.js');
 
 const lifeSrc = rd('src/lib/session-lifecycle.js');
-const tasksSrc = rd('src/lib/sidebar-tasks.js');
 
 console.log('④ WIRING + census');
 {
@@ -45,16 +44,19 @@ console.log('④ WIRING + census');
   }
   ok(forkCreates.length === 1 && forkCreates[0].startsWith('session-lifecycle.js:') && lifeSrc.slice(0, lifeSrc.indexOf('async _doForkSession(')).split('\n').length < Number(forkCreates[0].split(':')[1]), 'CENSUS: exactly ONE client createSession({…}) names a `fork` key (the one in _doForkSession) — a second fork path would bypass the plan', forkCreates.join(' '));
   ok(doForkCallers.every((f) => f === 'session-lifecycle.js' || f === 'app.js') && doForkCallers.length >= 3, 'CENSUS: _doForkSession is called only from session-lifecycle.js / app.js', doForkCallers.join(' '));
-  ok(/const bindIds = \[\.\.\.new Set\(\[taskId, \.\.\.\(Array\.isArray\(taskIds\) \? taskIds : \[\]\), \.\.\.\(extraTaskBinds \|\| \[\]\)\]\.filter\(Boolean\)\)\];/.test(lifeSrc)
-    && /this\.sidebar\?\._registerPendingTaskBind\?\.\(msg\.sessionId, bindIds, \{ notId: fork \? \(backendSessionId \|\| resumeId \|\| null\) : null \}\);/.test(lifeSrc),
-    'the `created` handler registers taskId + the New Session form\'s taskIds (lane new-session-form) + extraTaskBinds, guarded by the fork source id');
+  // row B-16eb: the groups a conversation was started in are THE HUB's to add; this page keeps no list of its own and adds none later (an older one brought back in the window joined by it)
+  ok(/joinIds: fork && Array\.isArray\(joinIds\) && joinIds\.length \? joinIds : undefined,/.test(lifeSrc) && /taskId: forkGroups\.taskId \|\| undefined,\n\s+joinIds: forkGroups\.joinIds,/.test(lifeSrc),
+    'a fork\'s create carries every group of its source: the first as `taskId`, the others as `joinIds`');
+  ok(/if \(data\.fork && Array\.isArray\(data\.joinIds\)\) \{ const all = \[\.\.\.new Set\(\[\.\.\.spawnGroups, \.\.\.spawnGroupIds\(\{ taskIds: data\.joinIds \}\)\]\)\];/.test(rd('src/ws-create.js')), '…and the hub owes it all of them, each id judged by the one rule');
+  ok(!/_registerPendingTaskBind|_processPendingTaskBinds|extraTaskBinds/.test(fs.readdirSync(libDir).filter((n) => n.endsWith('.js')).map((n) => fs.readFileSync(path.join(libDir, n), 'utf8')).join('\n')) && lifeSrc.split('_taskBind(').length === 1,
+    'CENSUS: no page keeps such an add for later, and the create\'s own answer adds none');
   ok(/fork: fork\|\|undefined, cols:120, rows:30, reqId,\n\s+taskId: taskId \|\| \(Array\.isArray\(taskIds\) && taskIds\[0\]\) \|\| undefined,/.test(lifeSrc)
     && /const spawnGroups = spawnGroupIds\(data\);/.test(rd('src/ws-create.js')) && /_initialGroupId: spawnGroups\[0\] \|\| null,/.test(rd('src/ws-create.js'))
     && /const TASK_ID_RE = \/\^T-\[\\w-\]\{1,60\}\$\/;/.test(rd('src/new-session-spec.js')),
     'the ws create message carries `taskId` (+ the form\'s `taskIds`) and ws-create turns it into `_initialGroupId` — the same id shape, judged in src/new-session-spec.js (the task context from the first turn — no spawn ENV carries it)');
   ok(!/VIBESPACE_TASK_ID/.test(fs.readFileSync(FG_PATH, 'utf8').replace(/VIBESPACE_TASK_ID[\s/]+has had no producer/, '')) && !/spawns VIBESPACE_TASK_ID/.test(lifeSrc),
     'no text claims a VIBESPACE_TASK_ID spawn env (its producer left in the Task refactor P2)');
-  ok(/import \{ mergePendingBind, pendingBindVerdict, sweepPendingBinds \} from '\.\/fork-groups\.js';/.test(tasksSrc)
+  ok(/import \{ pendingBindVerdict \} from '\.\/fork-groups\.js';/.test(rd('src/lib/new-session-form.js'))
     && /import \{ forkGroupPlan \} from '\.\/fork-groups\.js';/.test(lifeSrc), 'both consumers import the ONE pure module');
   ok(!/^import|require\(/m.test(fs.readFileSync(FG_PATH, 'utf8')), 'fork-groups.js imports nothing (PURE)');
   ok(/if \(back\) \{\n[\s\S]{0,360}this\._notify\(id\);/.test(rd('src/task-groups.js')),   // lane task-group-fanout: it names the group (the delta's)

@@ -560,12 +560,12 @@ console.log(JSON.stringify({ procs: (r.procs || []).length, ok: (r.procs || []).
   const wcG = rd('src/ws-create.js'), brG = rd('src/server/boot-restore.js'), adG = rd('src/agentd/agentd.js'), bgG = rd('src/dial-session-bridge.js');
   ok(/env: msg\.env, manualCredit: true, sid \}\);/.test(bgG)
      && /\} else if \(codexRoad === 'picker' && session\._agentdSession && hosts && typeof hosts\.connectedDevice === 'function'\) \{/.test(wcG)
-     && /ownAsync: codexStore\.deviceOwnThreadAsk\(\{ deviceOf: \(\) => hosts\.connectedDevice\(session\.host\), sid: id \}\)/.test(wcG)
+     && /ownAsync: codexStore\.deviceOwnThreadAsk\(\{ deviceOf: \(\) => hosts\.connectedDevice\(session\.host\), sid: id, opened: \(at\) => OPS\.openedThere\(id, session, at\) \}\)/.test(wcG)
      && /if \(session\.backendSessionId\) \{ delete session\._codexPicking; return; \}/.test(wcG)
-     && /ownAsync: CSd\.deviceOwnThreadAsk\(\{ deviceOf: \(\) => hosts\.connectedDevice\(s\.host\), sid: id \}\)/.test(brG)
+     && /ownAsync: CSd\.deviceOwnThreadAsk\(\{ deviceOf: \(\) => hosts\.connectedDevice\(s\.host\), sid: id, opened: \(at\) => require\('\.\/conversation-ops\.js'\)\.openedThere\(id, s, at\) \}\)/.test(brG)
      && /OWN_ROOTS\.open\(\{ sid, pid: proc\.pid, hub: linkHub, openedAt, birth: require\('\.\/\.\.\/discovery-facts\.js'\)\.rootBirthAsync\(proc\.pid\) \}\)/.test(adG)
-     && adG.split('const openedAt = Date.now();').length === 2 && /const openedAt = Date\.now\(\);[^\n]*\n\s+const proc = pty\(\)\.spawn\(cmd, args \|\| \[\], \{/.test(adG) && adG.includes('procfs: true }), openedAt: rec.openedAt }));')
-     && /OWN_ROOTS\.exit\(own\);/.test(adG) && /const rec = OWN_ROOTS\.heldFor\(msg\.sid, linkHub\);/.test(adG)
+     && adG.split('const openedAt = Date.now();').length === 2 && /const openedAt = Date\.now\(\);[^\n]*\n\s+const proc = pty\(\)\.spawn\(cmd, args \|\| \[\], \{/.test(adG) && adG.includes("say = (a) => reply(DF.ownThreadAnswerOf({ ...a, openedAt: rec ? rec.openedAt : null }));")
+     && /OWN_ROOTS\.exit\(own\);/.test(adG) && /\brec = OWN_ROOTS\.heldFor\(msg\.sid, linkHub\);/.test(adG)
      && /linkHub = typeof msg\.hubPub === 'string' && msg\.hubPub \? msg\.hubPub : null;/.test(adG),
     'B-7e2d r14696 / r14710 (D8, moved here): the bridge opens under its own id; the create and the restore arm the device witness for a terminal on a paired machine; a running picker stops once the device gave the id; the agent records the root with its link\'s hub at the open, and the time read just before its program starts (round 572: a thread begun there is no older), drops it through the table at the exit, and answers only for this link\'s hub, with that time');
   // r14722 (MUST): A PICK ALREADY IN FLIGHT NEVER OVERWRITES THE THREAD THE DEVICE PROVED — the create picker's own adoption lines, lifted

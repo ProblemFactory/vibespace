@@ -909,6 +909,7 @@ console.log('⑦ round 2 — session-meta\'s writes in two columns (a binding / 
     ['src/server/boot-restore.js', 'create > keepPicks', 1, 0, '主开发 r15027 (src/stated-picks.js): a conversation\'s stated picks still owed, or landed — patched off the loop, durable (a pick is a person\'s act; it lands once)'],
     ['src/server/boot-restore.js', 'create > readoptOrphanKeeperSessions', 0, 1, 'a re-adopted socket\'s FIRST version — written synchronously by construction'], ['src/server/boot-restore.js', 'create > idRecapture > adoptRestoredThread', 2, 0, 'r10208: patched off the loop, durable (the one-read write kept for a caller with no patch) — a codex thread id — a binding (B-7e2d F3/F4: the ONE adoption body of the restore\'s two roads, the witness and the picker; 主开发 r15104: the recapture stands in a scope of its own, the same writes)'],
     ['src/server/boot-restore.js', 'create > letGoThread', 1, 0, 'B-7e2d\'s follow (主开发 r15077 / r15081): a paired Codex terminal\'s thread id let go when a new program was opened under it — a binding; its device is asked again only after this write answered'],
+    ['src/server/boot-restore.js', 'create > restoreSessionsBody > registerEach', 1, 0, 'row B-16eb (lane lg-providers): what a window of an older release still owes its Task Groups, put in its record at the first start of this one — a binding'],
     ['src/server/boot-restore.js', 'create > restoreSessionsBody > finish', 0, 2,'r10208: patched off the loop (the one-read write kept for a caller with no patch) — apiKeySource — restated at every init (B-cd4b unit 3: the backfill is armed in finish, after the last registration batch)'], ['src/server/boot-restore.js', 'create > restoreSessionsBody > registerEach > writeSessionMeta', 0, 1, 'the LATE registration\'s held-start write (persistNoStart over the record in hand, handed it as the earlier record: lane hub-loop-stalls unit 2 of (g), cure r6829) — the same paced write as persistNoStart\'s own'], ['src/server/boot-restore.js', 'create > pinFromHand', 0, 1, 'the LATE registration\'s pin written back into the meta over the record in hand (lane hub-loop-stalls unit 2 of (g), follow r6695 (1)) — the same paced write as the registration\'s write-back (PinRecord.writeBack)'], ['src/server/boot-restore.js', 'create > restoreSessionsBody > lateRegisterNow', 0, 1, 'apiKeySource of a survivor registered LATE (its files read past the probes\' cap; lane hub-loop-stalls unit 2 of (g), r6456) — the backfill\'s same paced write for that one survivor, restated at every init'], ['src/pool-pin-record.js', 'writeBack', 0, 1, 'lane lg-group-parents B-526c unit 2 (r1070 / r1094): the pin record\'s decision written back into the meta at a boot — the PIN ONLY over the copy as it stands (a pending sibling write kept), paced, the record stays'], ['src/server/boot-restore.js', 'create > retireDeadSocket', 1, 0, '{sync: true} — renamed to .orphan right after (round 2: a paced write landed after the rename and re-created a live-looking meta)'],
     ['src/server/boot-restore.js', 'persistNoStart', 0, 1, 'a derived marker (no-start)'], ['src/server/channel-touches.js', 'create > persist', 0, 1, 'the witness ring'],
     ['src/server/channels-wiring.js', 'create > flushGroupCards', 0, 1, 'the dedup ring of group cards — a kill inside the pace loses a card (never a double)'], ['src/server/conversation-ops.js', 'renameSession', 1, 0, 'the person\'s rename'],
@@ -929,6 +930,7 @@ console.log('⑦ round 2 — session-meta\'s writes in two columns (a binding / 
     ['src/ws-create.js', 'createWsCreateHandler > createBody > onAdopt', 1, 0, 'the claude conversation id after new / fork — a binding'], ['src/ws-create.js', 'createWsCreateHandler > createBody > adoptCodexThread', 1, 0, 'a codex thread id — a binding (B-7e2d: one body for the witness and the picker)'],
     ['src/ws-create.js', 'createWsCreateHandler > createBody', 0, 1, 'a conversation\'s record as its start left it — paced: its first version landed before anything was started (主开发 r15710 (3), landFirstRecord), and this call\'s answer is waited for by no one'],
     ['src/ws-handler.js', 'registerWsHandler > keepBegun', 1, 0, 'round 572 (lane bl-design): the id of the conversation this window\'s own start began — a binding (without it a restart asks again)'],
+    ['src/ws-handler.js', 'registerWsHandler > keepStart', 1, 0, 'row B-16eb (lane lg-providers): what a window\'s start still owes its Task Groups, and the kept answer that its conversation is older — a binding, patched off the loop'],
     ['src/ws-handler.js', 'registerWsHandler > handleMessage', 7, 1, 'durable: the model pick, the lock, the lock\'s target, effort, the response style, the goal, the effort a model change sets back to automatic (lane lg-providers, r5749: a binding, cleared before the new model reaches the CLI — no one waits for it) — the lock, its target and the style answered after the disk; the pick, effort and the goal told to the CLI at once, a failed write said by the not-durable error frame (round 3: the pick\'s promise had been dropped) · paced: a stale editor record\'s clear'],
   ];
   const AC2 = require(path.join(REPO, 'node_modules/acorn'));
@@ -1023,12 +1025,14 @@ console.log('⑦ round 2 — session-meta\'s writes in two columns (a binding / 
     'server.js|route:POST /api/sessions/:id/msg-reachability': [1, 'the reach level — answered after the disk'],
     'src/routes/editor.js|registerEditorRoutes > route:POST /api/editor/open': [1, 'the editor opens after the disk'],
     'src/ws-handler.js|registerWsHandler > keepBegun': [0, 'round 572: a binding — no one waits (a failed write is said by writeSessionMeta\'s own warning, and a restart asks again)'],
+    'src/ws-handler.js|registerWsHandler > keepStart': [0, 'row B-16eb: a binding — no one waits (a failed write is said by the record\'s own warning; the group\'s list holds who came in, and a restart asks the rest again)'],
     'src/ws-handler.js|registerWsHandler > handleMessage': [6, 'the lock, its target and the response style answered after the disk; the model pick, effort and the goal told to the CLI at once, a failed write said by the not-durable error frame'],
     'src/server/session-stdout.js|create > liftMeta': [0, 'r3137: the changes that waited, saved at the read — no one waits on it (a failure said by writeSessionMeta)'],
     'src/server/stdout/acp-events.js|create > attach > noteMode': [1, 'the permission mode — the ack after the disk'],
     'src/server/stdout/claude-stream-json.js|create > attach': [2, 'the person\'s permission mode — the ack after the disk; the mode the CLI says it runs in — where its bare word left «plan» the pages hear it after the disk (r15788), an init\'s own record tells them; the ids it adopts are bindings no one waits for'],
     'src/server/boot-restore.js|create > letGoThread': [1, 'B-7e2d\'s follow (r15081): the record loses the id BEFORE the device is asked again — the ask waits for this write\'s answer'],
     'src/server/boot-restore.js|create > keepPicks': [0, '主开发 r15027: what a conversation owes of its stated picks, or that they landed — no one waits (a lost one asks again at the next start: only empty fields are filled)'],
+    'src/server/boot-restore.js|create > restoreSessionsBody > registerEach': [0, 'row B-16eb: a binding at boot — no one waits (lost, the next start reads the older record the same way)'],
     'src/server/boot-restore.js|create > armRestoredCapture > onAdopt': [0,'a binding at boot — no one waits'], 'src/server/boot-restore.js|create > idRecapture > adoptRestoredThread': [0, 'a binding at boot — no one waits'],
     'src/server/conversation-ops.js|renameSession': [0, 'the person\'s rename — shown at once, NOT waited for (a failed write is said by writeSessionMeta\'s own warning, never to the person — named, not hidden)'],
     'src/ws-create.js|createWsCreateHandler > createBody > onAdopt': [0, 'a binding — no one waits'], 'src/ws-create.js|createWsCreateHandler > createBody > adoptCodexThread': [0, 'a binding — no one waits'],
@@ -1627,8 +1631,13 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/server/conversation-ops.js", "{ grant: 'through a grant of this key', instance: ", 1, "other"],   // the reach's WORDS by kind (`groups` = the words of a Task Group grant): no ids
           ["src/server/conversation-ops.js", "{ s, id, conversationId: idOf(s), sessionKey: keyO", 1, "roster"],
           ["src/server/conversation-ops.js", "{ s: null, id: null, conversationId: d.conversatio", 1, "roster"],
+          // row B-16eb: what a session's record keeps of its start — what it owes, what was found of the conversation it shows (asked while the store is READ: the birth pass waits for a held one)
+          ["src/server/conversation-ops.js", "{ ...(begunNotOf(s) || { is: word, why: 'before' }", 1, "record"],
+          ["src/server/conversation-ops.js", "{ is: 'older', why: 'before', groups: [] }", 1, "record"],
+          ["src/server/conversation-ops.js", "{ ...s._birthBind, groupIds: [...new Set([...(s._b", 1, "record"],
+          ["src/server/conversation-ops.js", "{ id: cid, is: own === false ? 'older' : 'cannot',", 1, "record"],
           ["src/server/exit-routes.js", "{ sessions, groups }", 1, "answer"],
-          ["src/server/groups-engine.js", "{ cid: target.cid, groups: target.groups || [], re", 1, "narrows"],
+          ["src/server/groups-engine.js", "{ cid: target.cid, groups: target.groupsIn || targ", 1, "narrows"],
           ["src/server/groups-engine.js", "{ type: 'channel-groups-updated', changed, groups,", 1, "answer"],
           ["src/server/groups-engine.js", "{ groups: [], reads: 0 }", 1, "other"],
           ["src/server/groups-engine.js", "{ groups: w }", 1, "answer"],
@@ -1647,7 +1656,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/server/migrations.js", "{ groups: 0, rows: 0, folders: 0, notes: 0, merged", 1, "other"],
           ["src/server/mounts-plugins-wiring.js", "{ sessions, groups, archived }", 1, "answer"],   // row B-96a4: + the archived groups' names, for a grant that still names one
           ["src/server/mounts-plugins-wiring.js", "{ conversationId: cid, sessionKey, name, groups, i", 1, "roster"],   // lane lg-group-parents (restack 415): endedKeyOf carries the record's lineage
-          ["src/server/roster-pass.js", "{ cid, name: s.name || null, groups, inherited, we", 1, "roster"],   // lane lg-group-parents (restack 415): the roster row carries the lineage
+          ["src/server/roster-pass.js", "{ cid, name: s.name || null, groups, ...(into ? { ", 1, "roster"],   // lane lg-group-parents (restack 415): the roster row carries the lineage
           ["src/server/search-index.js", "{ groups: copiesOf(null, { cachedOnly: true }), wh", 2, "other"],
           ["src/server/search-index.js", "{ groups: copiesOf(null), whole: true }", 1, "other"],
           ["src/server/search-index.js", "{ groups, whole: !partial.length }", 1, "other"],
@@ -1663,6 +1672,10 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/window-reach.js", "{ everyone: { checked: !!allRow, by: allRow ? allR", 1, "answer"],
           ["src/server/session-stdout.js", "{ host: s.host, hostName: s.hostName, keeperSid: s", 1, "record"],   // r3199 (lane bl-chat-c): a torn record restated whole carries the LIVE conversation's own groups (its session's, never read from the held store)
           ["src/ws-create.js", "{ groupId: spawnGroups[0], groupIds: spawnGroups.s", 1, "record"],
+          ["src/ws-create.js", "{ groupId: all[0], groupIds: all, by: null }", 1, "record"],   // row B-16eb: a fork's other groups, owed as the first is
+          ["src/ws-create.js", "{ taskIds: data.joinIds }", 1, "named"],
+          ["src/ws-create.js", "{ id: String(data.resumeId), is: 'older', why: 're", 1, "record"],
+          ["src/ws-create.js", "{ id: null, is: 'older', why: 'typed', groups: [] ", 1, "record"],
           ["src/ws-create.js", "{ name: session.name, nameExplicit: session._nameE", 1, "record"],
         ];
         const walkB = (d, out = []) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const rel = path.posix.join(d, e.name); if (e.isDirectory()) { if (rel !== 'src/lib' && rel !== 'src/agentd') walkB(rel, out); } else if (e.name.endsWith('.js')) out.push(rel); } return out; };

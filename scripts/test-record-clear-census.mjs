@@ -1303,7 +1303,6 @@ const CACHES = {
   'src/lib/session-props.js|ownedJobsMemo': 'conversation id → the owned-jobs rows of its last /api/jobs read (B-70f9 ②: id, name, clearedAt, state) — dropped on every jobs-updated (a clear\'s included) and re-asked; a cleared job paints clearedText() (G2, for-you-jobs verify r1)',
   'src/lib/session-props.js|browserSessionCounts': 'query → a count of browser sessions',
   'src/lib/session-props.js|histRows': 'Session Properties\' history (r10600): an entry\'s key (its kind + its time) → its row element; the row shows the record through fillRow (a cleared entry in the cleared words: isCleared / clearedText), every status of the conversation refetches and patches it, a gone entry\'s row is removed and its open menu closed',
-  'src/lib/sidebar-tasks.js|_pendingTaskBinds': 'webuiId → Task Group ids to bind',
   'src/lib/sidebar-tasks.js|leftSets': 'row B-34bd: a group answer\'s own `left` list → the same session keys as a Map (a WeakMap — gone with the answer, never words)',
   'src/lib/sidebar-tasks.js|rowAsks': 'row B-34bd: a list of rows the board draws → for each row the names and the folders its membership is asked by (a WeakMap — gone with the list, never words)',
   'src/lib/jobs-layout.js|ATTENTION_FAILED': 'a constant set of states',

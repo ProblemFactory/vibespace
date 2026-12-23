@@ -818,6 +818,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             const refusedFork = forkRefusalOf(data, backend, machineNameOf(data.hostId));
             if (refusedFork) { ws.send(JSON.stringify({ type: 'error', code: refusedFork.code, reqId: data.reqId, message: refusedFork.message, i18n: refusedFork.i18n })); break; }
           }
+          let forkMinted = null;   // row B-16eb: the id of the fork minted for this create
           if (data.fork && data.resume && data.resumeId && !data.hostId && typeof harnessOf(backend).store?.forkSession === 'function') {
             let forked;
             try { forked = await harnessOf(backend).store.forkSession(data.resumeId, { cwd }); }
@@ -828,6 +829,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             console.log(`[session] ${backend} fork minted ${forked.id} from ${data.resumeId}`);
             data.forkedFromId = data.resumeId;
             data.resumeId = forked.id;
+            forkMinted = forked.id;
           }
           // ── RESUME CONTINUITY LADDER (B-6b6d, owner ruling 2026-09-07) ──
           // explicit pick > the CONVERSATION's own last value > instance
@@ -1422,6 +1424,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // int346 (new-session-form × open-task-binds): EVERY group the create names (`taskIds`, in the order picked) is
             // bound through that ONE writer — a New Session ticked into two groups is a member of both
             _birthBind: spawnGroups.length ? { groupId: spawnGroups[0], groupIds: spawnGroups.slice(), by: null } : null,
+            // row B-16eb: a resume shows a conversation that was there before this window: its start began none of it, known here and asked of nobody (claude-lock-capture begunWord). A fork a store minted
+            // for this very create is its own, whatever time its id carries
+            _begunNot: data.fork ? null : data.resume && data.resumeId ? { id: String(data.resumeId), is: 'older', why: 'resumed', groups: [] } : typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs) ? { id: null, is: 'older', why: 'typed', groups: [] } : null,
+            _begunId: forkMinted,
             // Billing identity badge (the key itself only lives in the spawn
             // env); a linked account spawns via the host's login but IS that
             // account — keep its identity (2.241.0)
@@ -1510,6 +1516,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               stated: data._stated, reads: { model: typeof harness?.store?.lastTurnModel === 'function', effort: typeof harness?.store?.lastTurnEffort === 'function' } }),
             sockName, socketPath, buffer: '',
           };
+          // row B-16eb: the OTHER groups a fork joins (src/lib/fork-groups.js) come with its create, in a field of their own (`taskIds` says besides that a form judged the browser profile): owed by its start as the first is,
+          // and added by the one writer once the fork has its own id. They came later, from the page that opened it, and were lost with it
+          if (data.fork && Array.isArray(data.joinIds)) { const all = [...new Set([...spawnGroups, ...spawnGroupIds({ taskIds: data.joinIds })])]; if (all.length) session._birthBind = { groupId: all[0], groupIds: all, by: null }; }
           { const c0 = session.clients.get(ws); if (c0) c0.caps = clientCaps(data); }   // C3 (r8894): the creating page's entry keeps its create's caps words (history-let-go: its window may be let go)
           if ((carry && carry.nameExplicit === false) || keptGiven === false) session._nameExplicit = false;   // r15027: a carried «Session N» stays nobody's word
           if (convIdField) session[convIdField] = data.resumeId || null;
@@ -2370,6 +2379,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             agentToken: session.agentToken || null,
             taskId: session._initialGroupId || null, // group spawned into (meta key kept for back-compat)
             taskIds: session._initialGroupIds && session._initialGroupIds.length ? session._initialGroupIds : undefined, // lane new-session-form: every group, in selection order
+            startOwes: session._birthBind || null, begunNot: session._begunNot || undefined, begunId: session._begunId || undefined, openedThere: session._openedThere || undefined,   // row B-16eb: what the start still owes its groups, and what is known of whose conversation it shows (boot-restore reads them back; conversation-ops keepStart writes them after)
             toolPick: session._toolPick || undefined, // lane new-session-form: the 「可用工具」 pick survives a restart (Session Properties / a resume re-passes it)
             accountId: session._accountId || null, // billing identity (badge restore across server restarts)
             // THE READING'S ROAD IS A FACT OF THE SESSION (lane oat-identity-fix-r3, verify r3 F-R1): HOW it billed, WHICH road
@@ -2549,7 +2559,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // codex-own-thread, asked by this conversation's id alone; the device judges the terminal it opened under that id). An agent
             // without the op, or a machine with no process file system: the picker, as the release does
             codexStore.armCodexWitness({ id, session, activeSessions, wrapperOf: () => null,
-              ownAsync: codexStore.deviceOwnThreadAsk({ deviceOf: () => hosts.connectedDevice(session.host), sid: id }),
+              ownAsync: codexStore.deviceOwnThreadAsk({ deviceOf: () => hosts.connectedDevice(session.host), sid: id, opened: (at) => OPS.openedThere(id, session, at) }),
               onAdopt: (threadId) => adoptCodexThread(threadId, codexStore.keptThreadEntryOf(threadId)), onNoBirth: startCodexPicker, announce: broadcastActiveSessions });
           } else if (codexRoad === 'picker') startCodexPicker();
 

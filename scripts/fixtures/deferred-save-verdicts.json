@@ -513,7 +513,7 @@
   "key": "task-groups · src/task-groups.js · TaskGroupManager.unbindKeys · _save()",
   "verdict": "waits",
   "why": "both unbind routes answer once on disk; noteArchived keeps an unlanded unbind out of its baseline",
-  "at": "src/server/task-groups-wiring.js:try { const p = memberPress(req); onDisk(res, { success: true, task: tasks.unbind(req.params.id, p.key, { by: p.bearer ? 'agent' : 'person' }) }); }",
+  "at": "src/server/task-groups-wiring.js:try { const p = memberPress(req), task = tasks.unbind(req.params.id, p.key, { by: p.bearer ? 'agent' : 'person' }); if (p.s) convOps.startEnds(p.s, p.id, req.params.id); onDisk(res, { success: true, task }); }",
   "branch": "src/task-groups.js:  if (saved) return { status: 200, body };",
   "stops": "the «done», and noteArchived's baseline"
  },
@@ -531,6 +531,11 @@
   "key": "task-groups · src/task-groups.js · TaskGroupManager.leaveStart · _save()",
   "verdict": "none",
   "why": "lost at a crash: counted in"
+ },
+ {
+  "key": "task-groups · src/task-groups.js · TaskGroupManager.dropEarly · _save()",
+  "verdict": "none",
+  "why": "the next pass drops it again"
  },
  {
   "key": "task-groups · src/task-groups.js · TaskGroupManager._liftUnarchived · _save()",

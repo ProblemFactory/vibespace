@@ -41,7 +41,7 @@ const cliCall = require('./cli-call.js'); // lane cli-call-timeouts: the hub's h
 const { stopNudgeVerdict, turnStartOf } = require('./stop-nudge.js'); // B-a8f0: a turn that bookkept itself stops free (PURE)
 const { artifactsIntroLine } = require('./harnesses/artifacts-of.js'); // PURE: the one Artifacts sentence (lane artifacts-prompt-hint)
 const { renderReminderLine, AGENT_DOC_TOPICS, CHANNELS_REMINDER_SEG } = require('./agent-cli-registry.js'); // PURE: THE agent CLI registry — the reminder's segments, the docs topics (lane cli-registry)
-const { liveForkPending, addressableId, memberNameOf } = require('./claude-lock-capture.js'); // verify r3 (lane channel-withdraw): a pending fork carries its PARENT's conversation id — never an owner of a channel draft
+const { liveForkPending, addressableId, memberNameOf, startGroupsCounted } = require('./claude-lock-capture.js'); // verify r3 (lane channel-withdraw): a pending fork carries its PARENT's conversation id — never an owner of a channel draft
 const convOps = require('./server/conversation-ops.js'); // lane automation-verbs (design q-046 L2): the conversation verbs' seams (the manager's bind, an agent's group invite; the automation door)
 const stashSummary = require('./stash-summary.js'); // the stash's kinds, spelled once (a reaction digest is not a channel message)
 const { VIBESPACE_NOTICE_HEAD, stashKindOf, withoutNoticeHead } = require('./notification-senders.js'); // lane S3: a stashed VibeSpace notification drains under the head that names VibeSpace as its speaker — decided by the entry's PATH (`kind`), never its sender's name (S3 verify F3)
@@ -1948,7 +1948,7 @@ function findVisible(jm, caller, ref) { return findVisibleIn([...jm.jobs.values(
 // COORDINATION boundary, not a security one (same-OS-user agents could always
 // reach the raw CLI sockets); it exists so groups stay quiet by default.
 const msgAcl = require('./msg-acl.js');
-const { groupIdsFor } = require('./server/roster-pass.js');
+const { groupIdsFor, reachedIn } = require('./server/roster-pass.js');
 const _msgRate = new Map(); // senderCid|targetKey → {ts, h}
 // the identical-text floor compares a DIGEST (lane-redact verify r9): the map kept the last message's TEXT per pair — a group
 // message's words in the server's memory, pruned only past 500 pairs, that "Clear content…" of the message never reaches
@@ -1987,7 +1987,7 @@ function _msgEndpoints(exceptId) {
     // parent was refused `ambiguous`. ONE predicate with server.js's roster (`liveSessions`): addressableId.
     const cid = addressableId(t);
     if (!cid) continue;
-    const groups = [...groupIdsFor(tasks, { sessionKey: sessionStatusKey(t, tid), cwd: t.cwd, hostId: t.host || null, initialGroupId: t._initialGroupId, initialGroupIds: t._initialGroupIds })];   // row B-96a4: marked ones too — whoever asks «the same group» asks the model (sharesGroup, livingOf)
+    const groups = reachedIn(groupIdsFor(tasks, { sessionKey: sessionStatusKey(t, tid), cwd: t.cwd, hostId: t.host || null, initialGroupId: t._initialGroupId, initialGroupIds: t._initialGroupIds }));   // row B-96a4: marked ones too — whoever asks «the same group» asks the model (sharesGroup, livingOf)
     out.push({ id: tid, t, cid, groups, reachability: t._msgReachability || null });
   }
   return out;
@@ -3200,7 +3200,7 @@ app.post('/api/agent/jobs', answersEveryThrow(async function jobsCreateRoute(req
       ...(typeof a.session.cwd === 'string' && a.session.cwd ? { cwd: a.session.cwd } : {}), ...(a.session.host || a.session.hostId ? { hostId: String(a.session.host || a.session.hostId) } : {}),
       // UNIT B (r12441 B3): the Task Groups the conversation was STARTED INTO — the live road hands them to its membership (the window before the
       // group's own bind lands, or a bind that never did); recorded beside the folder so the stopped road agrees
-      ...((() => { const g = [...new Set([...(Array.isArray(a.session._initialGroupIds) ? a.session._initialGroupIds : []), a.session._initialGroupId].filter((x) => typeof x === 'string' && x))]; return { initialGroupIds: g }; })()),   // ALWAYS recorded (none: []): a job with no such field was made before this record
+      initialGroupIds: startGroupsCounted(a.session),   // ALWAYS recorded (none: []): a job with no such field was made before this record. Row B-16eb: none where its window shows an older conversation (claude-lock-capture startWord)
     },
   };
   // lane vault-job-road (L0's acceptance, «no silent failures»): a body field this route does not copy is refused BY NAME —

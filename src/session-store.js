@@ -528,22 +528,28 @@ async function findSessionJsonlPathAsync(claudeSessionId, cwd, { call = (fn) => 
   return null;
 }
 
+/** …one walk for all who ask while it runs (row B-16eb): several terminals restored at one start asked for one walk of the whole tree each, one after another. A file that was there before
+ *  the walk began is in it, and an older conversation's was */
+let indexOut = null;
+const oneTranscriptIndex = () => (indexOut || (indexOut = claudeTranscriptIndex().finally(() => { indexOut = null; })));
 /** DID THIS CONVERSATION BEGIN AT OR AFTER `since` (ms), by where its CLI writes it (its id carries no time)? One begun in a window has no transcript before its first prompt, and after it none older
  *  than the window; an older one brought back goes on in its own file. The window's own folder is asked first, then the one read of the whole tree says where the file stands: the CLI names a
  *  folder by rules of its own (a link followed, a space). That tree is the home's own: where the hub's environment names another configuration folder, a file that is not in it proves
- *  nothing (server/handed-sweep.js refuses to judge by it there too). → true · false · null: not known (that, a folder not read, a storage that gives no answer, a file system that keeps no birth time) */
-async function transcriptBegunSince(claudeSessionId, cwd, since, { fsp = fs.promises, index = claudeTranscriptIndex, pathOf = transcriptPathOf, hung = (fp) => C().fileStorageHung(fp), pause = (ms) => new Promise((r) => setTimeout(r, ms)), configDir = process.env.CLAUDE_CONFIG_DIR || '', homeConfig = path.join(os.homedir(), '.claude') } = {}) {
+ *  nothing (server/handed-sweep.js refuses to judge by it there too). → true · false · null: not known (that, a folder not read, a storage that gives no answer, a file system that keeps no birth time).
+ *  `because(kind, at)` names what no later look will change (row B-16eb): 'other-config' · 'no-birth' · 'birth-moves' (its birth is its last change, made `at`: so it is where a storage keeps none, and for a
+ *  file just made; whoever asks tells them apart by a second look) */
+async function transcriptBegunSince(claudeSessionId, cwd, since, { because = () => { }, fsp = fs.promises, index = oneTranscriptIndex, pathOf = transcriptPathOf, hung = (fp) => C().fileStorageHung(fp), pause = (ms) => new Promise((r) => setTimeout(r, ms)), configDir = process.env.CLAUDE_CONFIG_DIR || '', homeConfig = path.join(os.homedir(), '.claude') } = {}) {
   if (!claudeSessionId || !(Number(since) > 0)) return null;
   const GONE = 'gone', look = async (fp) => {
     if (hung(fp)) return null;   // the memory calls it the storage's: no stat
-    try { const st = await fsp.stat(fp); return st.birthtimeMs > 0 && st.birthtimeMs < st.ctimeMs ? st.birthtimeMs >= Number(since) : null; }   // (a birth the last change stands in for is none)
+    try { const st = await fsp.stat(fp), born = st.birthtimeMs > 0 && st.birthtimeMs < st.ctimeMs; if (!born) because(st.birthtimeMs > 0 ? 'birth-moves' : 'no-birth', st.ctimeMs); return born ? st.birthtimeMs >= Number(since) : null; }   // (a birth the last change stands in for is none)
     catch (e) { return e && e.code === 'ENOENT' ? GONE : null; }
   };
   const own = pathOf(claudeSessionId, cwd), there = own ? await look(own) : GONE;
   if (there !== GONE) return there;
   let ix = await index();
   for (let i = 0; i < 5 && ix.late; i++) { await pause(400); ix = await index(); }   // another walk of this tree is out: asked again a moment later
-  if (!ix.has(claudeSessionId)) return ix.ok && (!configDir || path.resolve(configDir) === path.resolve(homeConfig)) ? true : null;
+  if (!ix.has(claudeSessionId)) { const here = !configDir || path.resolve(configDir) === path.resolve(homeConfig); if (!here) because('other-config'); return ix.ok && here ? true : null; }
   const at = ix.at(claudeSessionId), found = at ? await look(at) : false;   // (a paired machine's copy alone: no conversation of this computer)
   return found === GONE ? null : found;
 }

@@ -209,14 +209,14 @@ console.log('④ the wiring');
   ok(sites >= 15 && missing.length === 0, `every groupsForSession ask that passes the spawn group passes the list too (${sites} sites)`, missing.join(' '));
   ok(census('tasks.groupsForSession({ sessionKey: k, cwd: s.cwd, initialGroupId: s._initialGroupId })') === 1, 'CONTROL: a planted ask without the list is caught');
   const life = rd('src/lib/session-lifecycle.js');
-  ok(gateOf(/taskIds: Array\.isArray\(taskIds\) \? taskIds : undefined,/.test(life)) && verdictOf(/const bindIds = \[\.\.\.new Set\(\[taskId, \.\.\.\(Array\.isArray\(taskIds\) \? taskIds : \[\]\), \.\.\.\(extraTaskBinds \|\| \[\]\)\]\.filter\(Boolean\)\)\];/.test(life)), 'the page sends taskIds and binds the session to EVERY group picked once its id exists');
+  ok(gateOf(/taskIds: Array\.isArray\(taskIds\) \? taskIds : undefined,/.test(life)) && verdictOf(/_birthBind: spawnGroups\.length \? \{ groupId: spawnGroups\[0\], groupIds: spawnGroups\.slice\(\), by: null \} : null,/.test(rd('src/ws-create.js'))), 'the page sends taskIds, and the hub owes the conversation EVERY group picked once its id exists (row B-16eb: the page adds none by itself)');
   ok(verdictOf(/tools: savedCfg\.tools,/.test(life)), 'a resume re-passes the conversation\'s 可用工具 pick (the CLI records none of it)');
   const app = rd('src/lib/app.js');
   ok(gateOf(/taskId: taskIds\[0\] \|\| undefined,\s*\n\s*taskIds,\s*\n\s*tools: v\.tools \|\| undefined,/.test(rd('src/lib/new-session-model.js'))) && gateOf(/taskIds: this\._nsTaskIds\?\.\(\) \|\| \[\], tools: this\._nsToolPick\?\.\(\) \|\| undefined,/.test(app)) && verdictOf(/this\.createSession\(\{ \.\.\.plan\.payload, onCreateResult/.test(app)), 'Create sends the groups in order + the tools pick (through the PURE createPlan — lane new-session-layout-v3-build)');
   const form = rd('src/lib/new-session-form.js');
   const writes = [...form.matchAll(/method: '(PUT|POST|PATCH|DELETE)'/g)].map((m) => m[1]);
   ok(gateOf(eq([...writes].sort(), ['POST', 'PUT'])) && gateOf(/\/api\/channels\/adapters\/\$\{encodeURIComponent\(acc\.id\)\}\/access`, \{ method: 'PUT'/.test(form)) && gateOf(/withCreateAccess\(st\.access, cid\)/.test(form)) && verdictOf(/\/api\/automation\/keys\/\$\{encodeURIComponent\(key\.id\)\}\/grants`, \{ method: 'POST'[^\n]*subjects: \[`session:\$\{cid\}`\], reach: 'opened' \}/.test(form)), 'the right column writes TWO stores, each through its existing route: the account grain\'s access list (the stamp it read rides as `base`) and — r5746 unit two — the automation keys\' grants (POST …/grants: the new conversation, the narrowest reach)');
-  ok(verdictOf(/pendingBindVerdict\(p, live\)/.test(form)), 'the access row waits for the conversation\'s OWN id (the task binds\' own rule)');
+  ok(verdictOf(/pendingBindVerdict\(p, live\)/.test(form)), 'the access row waits for the conversation\'s OWN id (src/lib/fork-groups.js)');
 }
 
 console.log('⑤ the folder follows its Task Group until the person edits (lane new-session-group-folder-link)');

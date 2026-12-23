@@ -95,6 +95,9 @@ const LIVE_SESSION_FACTS = Object.freeze({
   // row B-34bd: { fork, started: [group id] } while the conversation has no id of its own (task-membership earlyFact): the Task Groups' lists ask by it
   // whose row this is and where it was started; it goes once, with the id, so it GATES
   early: { digest: (v) => (v ? `${v.fork ? 'fork' : 'first'} ${(v.started || []).join(' ')}` : '') },
+  // row B-16eb: { is: 'asking' | 'older' | 'cannot', groups, put?, why?, late? } once it has its id (or is known older before one, by a flag of its start), where a Task Group's start list is about it (task-membership startFact): the groups' lists ask by it, and its row there
+  // says it in one line. It moves a few times at most, all in its first minutes, so it GATES
+  start: { digest: (v) => (v ? [v.is, (v.groups || []).join(' '), (v.put || []).join(' '), v.why || '', v.late ? 'late' : ''].join('|') : '') },
   accountId: { digest: null }, accountName: { digest: null }, accountTail: { digest: null },
   auth: { digest: null },                             // object (source/name/poolTarget)
   todo: { digest: null },                             // object, changes per TodoWrite
@@ -591,7 +594,7 @@ class Sidebar {
       if (sessionsDiv.dataset.lazy && sessionsDiv.dataset.lazy !== 'rendered') {
         sessionsDiv.innerHTML = '';
         sessionsDiv.style.minHeight = '';
-        for (const s of items) sessionsDiv.appendChild(this._buildSessionCard(s));
+        for (const s of items) sessionsDiv.appendChild(this._buildSessionCard(s, sessionsDiv._lazyOpts || {}));   // under its group, with what it says there (row B-16eb: «not added» and its press)
         sessionsDiv.dataset.lazy = 'rendered';
       }
       return true;
@@ -1374,8 +1377,6 @@ class Sidebar {
     this._merge();
     this.app?.layoutManager?.paintOfferDoors?.({ judge: true }); // the resume-all door's count follows the list; its merges alone judge a door off the page (B-6352)
     for (const v of this.app?.sessions?.values?.() || []) { try { v?._refreshResumeNote?.(); } catch { } }   // B-882d (主开发 r7701 (3)): an ended window's bar says its row's sentence once the row arrives
-    // Sessions created "in" a task get bound once their backend id appears
-    this._processPendingTaskBinds?.();
     // Task ⚠ badges depend on the session list (folder auto-include + blocked
     // key resolution) — re-evaluate; signature-guarded, so usually a no-op
     this.refreshTaskAttention?.();
@@ -1707,7 +1708,7 @@ class Sidebar {
             const task = this._taskById(dd.key);
             if (task) {
               const taskSessions = [...this._membersOf(task, sessions).values()].map((m) => m.s).filter(Boolean);
-              if (taskSessions.length) { this._renderMobileTaskDetail(task.title, taskSessions, sessions); return; }
+              if (taskSessions.length || this._startedOlder(task, sessions).length) { this._renderMobileTaskDetail(task.title, taskSessions, sessions, task.id); return; }
             }
           }
         }

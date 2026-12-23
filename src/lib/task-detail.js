@@ -939,7 +939,19 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
       row.appendChild(out);
       list.appendChild(row);
     }
-    if (!keys.length) list.innerHTML = `<div class="empty-hint">${escHtml(t('Tag sessions from their card (Tasks row) or drag a card onto this task in the sidebar'))}</div>`;
+    // row B-16eb: …and who was started here and is not in it (sidebar-tasks _startLineOf): its own line and the one press, under the members and never counted with them
+    for (const s of sidebar._startedOlder ? sidebar._startedOlder(task, all) : []) {
+      const says = sidebar._startLineOf(task, s), row = document.createElement('div');
+      row.className = 'task-detail-session task-detail-member not-added'; row.dataset.key = sidebar._memberKey(s);
+      row.innerHTML = `<span class="task-detail-session-dot" data-status="${escHtml(s.status || 'unknown')}"></span>`
+        + `<span class="task-detail-session-name">${escHtml(sidebar.getCustomName(s) || s.name || s.webuiName || row.dataset.key)}</span><span class="task-detail-hint">${escHtml(says.text)}</span>`;
+      const add = document.createElement('button');
+      add.type = 'button'; add.className = 'task-detail-btn'; add.textContent = says.add;
+      add.onclick = () => sidebar._taskBind(taskId, s);
+      row.appendChild(add);
+      list.appendChild(row);
+    }
+    if (!keys.length && !list.children.length) list.innerHTML = `<div class="empty-hint">${escHtml(t('Tag sessions from their card (Tasks row) or drag a card onto this task in the sidebar'))}</div>`;
     host.appendChild(list);
   };
 
@@ -997,7 +1009,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
   app.ws.onGlobal(onTasksMsg);
   // row B-34bd: WHO IS IN IT CAN CHANGE WITH THE SESSION LIST ALONE (one started here, a fork: no id a list could hold yet) — asked again 300 ms after a list
   // came (one question a burst), and only the count and the members' own tab are drawn, only when they moved
-  const membersSig = () => (task ? JSON.stringify([...sidebar._membersOf(task, sidebar._allSessions || [])].map(([k, m]) => [k, m.via, !!m.s])) : '');
+  const membersSig = () => (task ? JSON.stringify([[...sidebar._membersOf(task, sidebar._allSessions || [])].map(([k, m]) => [k, m.via, !!m.s]), (sidebar._startedOlder ? sidebar._startedOlder(task, sidebar._allSessions) : []).map((s) => sidebar._memberKey(s))]) : '');
   let sigWas = membersSig(), listTimer = null;
   const onListMsg = (msg) => {
     if (msg.type !== 'active-sessions' || listTimer) return;

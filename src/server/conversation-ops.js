@@ -20,8 +20,10 @@
  *   bindConversation(target, taskId, by, {note, noteSession})   the task store's bind (+ the caller's activity line)
  *   settleBirthGroups()                     lane open-task-binds: every live conversation opened INTO a Task Group (ws-create's
  *                                           `_birthBind` — the New Session window's Task, an automation's --task, a fork's
- *                                           first group) is bound through bindConversation once it has its own id (PURE
- *                                           src/task-membership.js birthBindVerdict); server.js asks it at the session list's
+ *                                           groups) is bound through bindConversation once it has its own id (PURE
+ *                                           src/task-membership.js birthBindVerdict), and only where that start BEGAN the
+ *                                           conversation it shows (row B-16eb, settleBegun: an older one brought back in the
+ *                                           window joins by a person's press alone); server.js asks it at the session list's
  *                                           ONE notify point (broadcastActiveSessions — every id adoption broadcasts)
  *   endConversation(target, by, {reply})    ws-handler's kill body; `by` → the subject its device teardown audits
  *   inviteToGroup(group, members, by, opts) the agent-groups engine's invite (`by.cid` = the inviter)
@@ -45,14 +47,18 @@ const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4
 const crypto = require('crypto');
 const { capsOf } = require('../backend-caps');
 const SPEC = require('../conversation-spec.js');
-const { birthBindVerdict, startAskedAt } = require('../task-membership.js'); // PURE (lane open-task-binds): a birth group is a membership
-const { liveForkPending, waitingForkOf, addressableId, begunSince, begunIdOf, transcriptBegan } = require('../claude-lock-capture.js');   // a fork that still carries its source's id has none of its own
+const { birthBindVerdict, birthBindWithout, sameConversation, startAskedAt } = require('../task-membership.js'); // PURE (lane open-task-binds): a birth group is a membership
+const { liveForkPending, waitingForkOf, addressableId, begunSince, begunIdOf, begunNotOf, begunWord, startWord, transcriptBegan } = require('../claude-lock-capture.js');   // a fork that still carries its source's id has none of its own
 const { runValuesOf, savedByHub } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
 const PICKS = require('../stated-picks.js'); // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
 /** An error in a journal line: its CODE, else its class NAME, else «error» — never its message (a store's error names its file). Bound to a name before the line is written: a caught error handed on inside a journal call counts as printed (test-journal-names, r14812). */
 const errWord = (e) => (e && (e.code || e.name)) || 'error';
 const LEFT_FOLLOWED = new WeakMap();   // row B-34bd: live session → the name its terminal's earlier thread's marks were carried on to (settleTakenOut: once a name)
-const BEGUN_ASKS = new WeakMap(), BEGUN_AGAIN_MS = 60 * 1000, BEGUN_WAIT_MS = 5000;   // settleBegun: live session → { cid, again, p }
+const BEGUN_ASKS = new WeakMap(), BEGUN_UNHELD_MS = 75 * 1000, BEGUN_AGAIN_MS = 60 * 1000, BEGUN_WAIT_MS = 5000;   // settleBegun: live session → { cid, again, tries, p, … }
+// row B-16eb: where a group waits for the answer it is asked again on a clock of its own, not only when the session list changes: these steps, the last one from then on. A machine that is not linked
+// costs nothing to look at (its link is in memory), so it is looked at every quarter of a minute at the least; a prompt asks at once, two seconds after the last answer at the soonest. A machine whose agent holds no
+// terminal of that name is asked for BEGUN_UNHELD_MS before that is an answer: after a restart of VibeSpace its terminal is opened anew a while after the link is back (the wrapper's retry: half a minute at the most)
+const BEGUN_LADDER_MS = [2000, 5000, 15000, 60000, 300000], BEGUN_LINK_MS = 15000, BEGUN_PROMPT_MS = 2000, BEGUN_SAID_TRIES = 3;
 let listSaid = false;   // a throw of what follows the session list, said once
 let settleOwed = false;   // row B-34bd: a pass that met the lists' one-shot repair waits for its end (settleBirthGroups), once
 
@@ -295,7 +301,7 @@ function opsOver(getDeps) {
         if (m.type === 'created' && m.sessionId) {   // detach NOW: the creator socket is the session's first client
           const s = D().activeSessions && D().activeSessions.get(m.sessionId);
           try { if (s && s.clients && typeof s.clients.delete === 'function') s.clients.delete(sink); } catch { }
-          if (s && s._birthBind && birthBy) s._birthBind.by = birthBy;   // lane open-task-binds: who bound it, for the group's activity line
+          if (s && s._birthBind && birthBy) { s._birthBind.by = birthBy; keepStart(s, m.sessionId); }   // lane open-task-binds: who bound it, for the group's activity line (row B-16eb: a restart says it too)
         }
         settle(m);
       },
@@ -397,6 +403,7 @@ function opsOver(getDeps) {
     const key = bindKeyOf(target);
     const own = !by || by.kind === 'human';
     const task = tasks.bind(taskId, key, start === undefined ? { by: own ? 'person' : 'agent' } : { by: 'start', since: start });
+    if (start === undefined) for (const [id, s] of D().activeSessions?.entries?.() || []) if (s && s._birthBind && (key === `webui:${id}` || sameConversation(key, addressableId(s)))) startEnds(s, id, taskId);   // row B-16eb: somebody put it there: its start owes that add no more
     if (note) { try { tasks.addProgress(taskId, { note, session: noteSession }); } catch { } }
     return task;
   }
@@ -466,8 +473,8 @@ function opsOver(getDeps) {
 
   /** THE BIRTH GROUP IS A MEMBERSHIP (lane open-task-binds — the owner 2026-10-23: the lanes an automation opened with --task
    *  were in no group's panel, while the agent's own groupsForSession counted the group: two truths). Every live conversation
-   *  carrying `_birthBind` is bound through bindConversation the moment it has its OWN id (a fork waits past its source's: liveForkPending), then
-   *  the mark goes — bound or refused (a deleted group), never asked twice. An automation's open names who bound it (the same
+   *  carrying `_birthBind` is bound through bindConversation once it has its OWN id (a fork waits past its source's: liveForkPending) and is known to have begun by that start (row B-16eb), then
+   *  the mark goes — bound, refused (a deleted group), or older than the window — and its record says so (keepStart). An automation's open names who bound it (the same
    *  activity line conversations.bind writes); a window's open writes none (the owner's own bind route writes none). → the
    *  number bound.
    *  row B-34bd: WHO WAS TAKEN OUT IS HEARD HERE FIRST, before any add of this pass: what was done to a conversation while it had no id
@@ -482,18 +489,29 @@ function opsOver(getDeps) {
     if (!active || typeof active.entries !== 'function' || !D().tasks) return 0;
     if (D().tasks.unreadState?.()) return 0;   // THE STORE HELD UNREAD (lane bl-windows): the birth binds WAIT (kept on the sessions) for the lift — never consumed and lost
     if (D().tasks.isRepairing?.()) { if (!settleOwed) { settleOwed = true; D().tasks.whenWhole(() => { settleOwed = false; settleBirthGroups(); }); } return 0; }   // row B-34bd: the lists' one-shot repair reads its records: asked again at its end
-    let n = 0;
+    let n = 0, left = 0;
     try { settleTakenOut(active); } catch (err) { console.warn(`[tasks] who was taken out of a Task Group before it had an id did not follow yet (${(err && err.code) || 'an error'})`); }
     for (const [id, s] of active.entries()) {
+      if (s && !s._birthBind) firstShown(id, s);
       if (!s || !s._birthBind) continue;
       const v = birthBindVerdict(s, { forkPending: require('../claude-lock-capture.js').liveForkPending(s) });   // 主开发 r15201: a Codex fork keeps the raw flag for life — its adoption is read, never the flag
       if (!v.bind) continue;
+      // row B-16eb: ONLY WHAT THIS START BEGAN JOINS. Not known now: the add waits, the start counts meanwhile, and it is asked on a clock of its own. An older one a person brought back in the
+      // window is not added: out of that start, by name, so that every reader hears it from the store's one verdict. Where nothing can tell, the release's rule stands: it is added
+      const word = startWord(s), cid = s.backendSessionId || s.claudeSessionId, key = `${s.backend || 'claude'}:${cid}`;
+      if (word === 'asking') { settleBegun(id, s).catch(() => { }); continue; }
       const { by, follows } = s._birthBind, asked = v.groupIds;
       s._birthBind = null;
+      if (word !== 'own') s._begunNot = { ...(begunNotOf(s) || { is: word, why: 'before' }), id: cid, groups: word === 'older' ? asked.filter((g) => !D().tasks.lists?.(g, key)) : asked };   // (one that lists it already is no news: a resume names those)
+      if (word === 'older') {
+        for (const g of asked) { try { if (D().tasks.leaveStart?.(g, key)) left++; } catch (err) { console.warn(`[tasks] ${id}: that its conversation is older than its start in ${g} was not kept — ${(err && err.code) || 'an error'}`); } }
+        keepStart(s, id);
+        continue;
+      }
       // 主开发 r15104 (a): the thread this terminal ran before was let go — a group a person took THAT one out of does not take the new one
       // (nor does a group deleted since). Taken out BY THEN: that thread set aside (archived), or taken out later, is its own (row B-34bd)
       if (follows) v.groupIds = v.groupIds.filter((g) => { try { return D().tasks.startStands(g, follows, s._letGoAt); } catch { return false; } });
-      for (const g of asked) if (!v.groupIds.includes(g)) { try { D().tasks.leaveStart?.(g, `${s.backend || 'claude'}:${s.backendSessionId || s.claudeSessionId}`); } catch { } }   // row B-34bd
+      for (const g of asked) if (!v.groupIds.includes(g)) { try { D().tasks.leaveStart?.(g, key); } catch { } }   // row B-34bd
       for (const groupId of v.groupIds) {   // int346: every group the create named (new-session-form's taskIds), the same writer each
         try {
           bindConversation({ webuiId: id }, groupId, by ? { kind: 'automation', key: by.key } : { kind: 'human', actBy: null },
@@ -501,26 +519,51 @@ function opsOver(getDeps) {
           n++;
         } catch (e) { if (e.code !== 'taken_out') console.warn(`[tasks] ${id}: its group ${groupId} was not bound — ${e.message}`); }
       }
+      keepStart(s, id);
     }
     // row B-34bd: a page drew it in the group by its start, and the session list this pass rides names it by its id: the list that holds that id goes first
-    if (n) { try { D().membersLanded?.(); } catch { } }
+    if (n || left) { try { D().membersLanded?.(); } catch { } }
     return n;
   }
+  /** WHAT A START OWES IS IN ITS SESSION'S RECORD (row B-16eb, S1): written when it changes, and only once the groups' own list is on disk — a hub that ends between the two still
+   *  owes the add, and says it again (a second add of a member is none, and nobody taken out since comes back by it) */
+  function keepStart(s, id) {
+    const keep = () => { try { if (s.sockName && typeof D().keepStart === 'function') D().keepStart(s, { startOwes: s._birthBind || null, begunNot: s._begunNot || null }, id); } catch (err) { console.warn(`[tasks] ${id}: what its start owes its Task Groups is not in its record (${(err && err.code) || 'an error'}); a restart asks again`); } };
+    const tasks = D().tasks;
+    if (tasks && typeof tasks.persisted === 'function') tasks.persisted((saved) => { if (saved !== false) keep(); }); else keep();
+  }
+  /** …a flag of the program's own brought an older conversation back in a window that owes no group: the first id it shows is that one's (begunNotOf: a null id), the next its own */
+  function firstShown(id, s) { const cid = s._begunNot && s._begunNot.id === null ? addressableId(s) : null; if (cid) { s._begunNot = { ...s._begunNot, id: cid }; keepStart(s, id); } }
+  /** …one group more is owed (a fork's other groups, posted by a page whose create could not carry them: task-groups-wiring startAdd) */
+  function startGains(s, id, g) { if (s && s._birthBind) { s._birthBind = { ...s._birthBind, groupIds: [...new Set([...(s._birthBind.groupIds || [s._birthBind.groupId]), g])] }; keepStart(s, id); } }
+  /** a person, or an agent, put the conversation of window `s` in group `g`, or took it out: the start owes that add no more */
+  function startEnds(s, id, g) {
+    if (!s || !s._birthBind || !(s._birthBind.groupIds || [s._birthBind.groupId]).includes(g)) return;
+    s._birthBind = birthBindWithout(s._birthBind, [g]); keepStart(s, id);
+  }
   /** (above) one pass over the live conversations: nothing is asked of the store where nothing waits (earlyKeys: once a revision). What was done to a
-   *  terminal BETWEEN two programs, under its `webui:<id>`, is heard before the marks of the program before are carried on: a person who put it back meant it */
+   *  terminal BETWEEN two programs, under its `webui:<id>`, is heard before the marks of the program before are carried on: a person who put it back meant it.
+   *  row B-16eb: a window a person put in a group before it had an id is that group's by the conversation it begins: the entry moves to that one, waits while it is asked whose it is,
+   *  and brings no older one in: it leaves the list, and the window's record keeps that it was put there (`put`); but for a window known older before its id by a flag of its start, whose conversation is the one meant. Who was taken out moves in every case: out is the safe side */
   function settleTakenOut(active) {
     const tasks = D().tasks;
     if (typeof tasks.leftFollows !== 'function' || typeof tasks.earlyKeys !== 'function') return;
     for (const early of [...tasks.earlyKeys()]) {
       const id = early.slice('webui:'.length), s = active.get(id), own = s && !liveForkPending(s) ? s.backendSessionId || s.claudeSessionId : null;
-      if (own) tasks.rekeyConversation(early, `${s.backend || 'claude'}:${own}`).tell();
+      if (!own) continue;
+      // (known older from the create, by a flag: whoever put it there meant that one, and no other could be meant)
+      const word = begunWord(s), moves = word === 'own' || word === 'cannot' || s._begunNot?.id === null, held = word === 'cannot' ? tasks.earlyGroups(early) : [];   // `held`: said on its row there too, that nothing can tell
+      tasks.rekeyConversation(early, `${s.backend || 'claude'}:${own}`, { members: moves }).tell();
+      if (word === 'asking') { settleBegun(id, s).catch(() => { }); continue; }
+      const put = moves ? held : tasks.dropEarly(early);
+      if (put.length) { const not = begunNotOf(s) || { is: 'older', why: 'before', groups: [] }; s._begunNot = { ...not, id: own, put: [...new Set([...(not.put || []), ...put])] }; keepStart(s, id); }
     }
     for (const [id, s] of active.entries()) {
       const gone = Array.isArray(s._letGoThreads) ? s._letGoThreads[s._letGoThreads.length - 1] : null;
       if (!gone || liveForkPending(s)) continue;
       const own = s.backendSessionId || s.claudeSessionId, key = own ? `${s.backend || 'claude'}:${own}` : `webui:${id}`;
       if (LEFT_FOLLOWED.get(s) === key) continue;
-      if (own !== gone) tasks.leftFollows(`${s.backend || 'claude'}:${gone}`, key, s._letGoAt);
+      if (own !== gone) tasks.leftFollows(`${s.backend || 'claude'}:${gone}`, key, s._letGoAt, { byPress: s._letGoOlder === true });   // …of a thread that was older than the window: what somebody pressed, never the mark that says it was older
       LEFT_FOLLOWED.set(s, key);
     }
   }
@@ -670,33 +713,94 @@ function opsOver(getDeps) {
   }
   /** DID THREAD `threadId` BEGIN IN THE TERMINAL `sid` OF A PAIRED MACHINE? Codex alone, the one program whose id shows in a terminal there: its id's time against the open's, as that
    *  machine's agent says it, both by that machine's own clock (this one's may be minutes off). It stands here, with the one who asks: the store of Codex threads rides the
-   *  machine's agent, and the rule it asks would bring the hub's own files along. → true · false · null: not known (no link, another thread, an agent that does not say) */
-  async function deviceThreadBegan(dm, sid, threadId) {
-    const a = dm && typeof dm.codexOwnThread === 'function' ? await dm.codexOwnThread(sid) : null;
-    return a && a.state === 'own' && a.threadId === threadId ? begunSince(threadId, a.openedAt) : null;
+   *  machine's agent, and the rule it asks would bring the hub's own files along. The agent says when it opened that terminal beside EVERY state of its answer (row B-16eb): the thread this
+   *  window shows may have come by another road (a machine with no process file system names none); where it names another thread, nothing is told of this one. → true · false · null: not known (no link); `because(kind)`: why nothing will tell */
+  async function deviceThreadBegan(dm, sid, threadId, { because = () => { }, kept = 0, opened = () => { } } = {}) {
+    if (!dm || typeof dm.codexOwnThread !== 'function') return null;
+    let a = null; try { a = await dm.codexOwnThread(sid); } catch (e) { if (e && e.code === 'host_needs_daemon') { because('agent-older'); return null; } throw e; }
+    if (!a || typeof a !== 'object') return null;
+    if (a.openedAt === undefined) { because('agent-older'); return null; }        // an agent of before that field
+    const said = Number(a.openedAt) > 0 ? Number(a.openedAt) : 0, at = said || (a.state === 'not-held' ? Number(kept) || 0 : 0); if (said) opened(said);
+    if (!at) { because('not-held'); return null; }   // …it holds no terminal of that name: not opened yet, after a restart of VibeSpace or of that machine's link (settleBegun waits BEGUN_UNHELD_MS for it) — or one that came back to a held program, whose start nobody here had heard
+    if (a.state === 'own' && a.threadId !== threadId) return null;   // …its program holds another thread now: the hub hears of that one by its own road, and this id is told by nothing here
+    const began = begunSince(threadId, at); if (began === null) because('no-time'); return began;
   }
+  /** WHEN THAT MACHINE STARTED THIS WINDOW'S PROGRAM, by its own clock, kept with the window's record the first time an answer says it (the witness of its thread asks from the start:
+   *  codex-session-store deviceOwnThreadAsk; a word of its own in the record, no add waits for it). Row B-fb3d: a paired terminal's program outlives its link and a restart of VibeSpace, and the terminal that comes back to it goes out with no id:
+   *  the machine answers «not-held» from then on, for as long as that program runs, and an older conversation brought back in it by then would be told by nobody */
+  function openedThere(id, s, at) {
+    if (!s || !s.host || !(Number(at) > 0) || s._openedThere === at) return;
+    s._openedThere = at;
+    try { if (s.sockName && typeof D().keepStart === 'function') D().keepStart(s, { openedThere: at }, id); } catch (err) { console.warn(`[tasks] ${id}: when its machine started its program is not in its record (${(err && err.code) || 'an error'}); a restart reads its machine again`); }
+  }
+  /** does a Task Group wait for the answer: an add the start owes, or an entry under the window's own name */
+  const groupWaits = (id, s) => { try { return !!s._birthBind || !!(D().tasks && D().tasks.earlyKeys?.().has(`webui:${id}`)); } catch { return !!s._birthBind; } };
   /** DID THIS WINDOW'S START BEGIN THE CONVERSATION IT SHOWS (round 572), where begunIdOf cannot tell: asked where the facts live, one ask at a time for an id. A paired machine's own agent says it for a
-   *  terminal there, the transcript for an id its lock told. An id that is the start's own is kept with the record (`begunId`), so a restart knows it; an older one is that for good; «not known»
-   *  is asked again, a minute later at the soonest. → Promise of the id, or null (an older conversation's, or not known) */
-  function settleBegun(id, s) {
-    const cid = addressableId(s), known = begunIdOf(s), was = s && BEGUN_ASKS.get(s);
+   *  terminal there, the transcript for an id its lock told. FOUR OUTCOMES (row B-16eb, 主开发 r16470 S3), each heard by the birth pass:
+   *    its own           kept with the record (`begunId`), so a restart knows it
+   *    older             kept too (`begunNot`), that for good
+   *    not known now     a fact is on its way (a link down, a walk out, a terminal not opened again yet): asked again, on a clock of its own where a group waits for it (BEGUN_LADDER_MS), else a minute later at the soonest
+   *    cannot be known   decided once, from the answer's own shape (`because`), kept, never asked again, said once
+   *  `now`: a prompt asks at once. → Promise of the id, or null (an older conversation's, or not known) */
+  function settleBegun(id, s, { now = false } = {}) {
+    const cid = addressableId(s), known = begunIdOf(s), was = s && BEGUN_ASKS.get(s), same = !!(was && was.cid === cid);
     if (known !== undefined) return Promise.resolve(known);
-    if (was && was.cid === cid && (!was.again || Date.now() < was.again)) return was.p;
-    const ask = { cid, again: 0, said: !!(was && was.said), p: null }, there = () => (s.host ? deviceThreadBegan(typeof D().deviceOf === 'function' ? D().deviceOf(s.host) : null, id, cid) : transcriptBegan(s, cid));
+    if (begunNotOf(s)) return Promise.resolve(null);
+    if (same && (!was.again || (Date.now() < was.again && !(now && Date.now() >= was.at + BEGUN_PROMPT_MS)))) { if (was.again && !was.timer && groupWaits(id, s)) later(id, s, was); return was.p; }
+    if (same && was.timer) clearTimeout(was.timer);
+    const ask = { cid, again: 0, at: 0, tries: same ? was.tries : 0, said: same && was.said, moved: same ? was.moved : null, unheld: same ? was.unheld : 0, timer: null, p: null }; let kind = null, unheld = false;
+    const because = (k, at) => { if (k === 'not-held') { unheld = true; ask.unheld = ask.unheld || Date.now(); if (Date.now() - ask.unheld >= BEGUN_UNHELD_MS) kind = 'not-its-terminal'; } else if (k !== 'birth-moves') kind = k; else if (ask.moved !== null && ask.moved !== at) kind = 'no-birth'; else ask.moved = at; };   // a birth that is the last change, at two looks with a change between them: that storage keeps none
+    const there = () => (s.host ? (s._agentdSession ? deviceThreadBegan(typeof D().deviceOf === 'function' ? D().deviceOf(s.host) : null, id, cid, { because, kept: s._openedThere, opened: (at) => openedThere(id, s, at) }) : (because('no-agent'), null)) : transcriptBegan(s, cid, because));
     ask.p = Promise.resolve().then(there).catch(() => null).then((own) => {
-      if (own === null) ask.again = Date.now() + BEGUN_AGAIN_MS;
-      if (own === null && !ask.said) { ask.said = true; console.warn(`[conversations] ${id}: whether its conversation began in it is not known now; a key that opened it does not reach it until it is`); }
-      const live = D().activeSessions; if (live && live.get(id) !== s) return null;   // it ended meanwhile: nothing is written for it
-      if (own === true && addressableId(s) !== cid) ask.again = 1;   // …it shows another one now: this answer is asked anew once that id is back
-      if (own !== true || addressableId(s) !== cid) return null;
-      s._begunId = cid;
-      try { if (typeof D().keepBegun === 'function') D().keepBegun(s); } catch (err) { console.warn(`[conversations] ${id}: that its conversation began here is not in its record (${(err && err.code) || 'an error'}); a restart asks again`); }
-      return cid;
+      ask.at = Date.now(); if (!unheld) ask.unheld = 0;   // (its link was lost since: that time begins anew)
+      const live = D().activeSessions;
+      if (live && live.get(id) !== s) { ask.again = Infinity; endedAsking(id, s); return null; }   // it ended meanwhile: nothing is written for it
+      if (addressableId(s) !== cid) { ask.again = 1; return null; }   // …it shows another one now: this answer is asked anew once that id is back
+      const waits = groupWaits(id, s);
+      if (own === null && kind === null) {
+        ask.tries++; ask.again = ask.at + BEGUN_AGAIN_MS;
+        if (!ask.said) { ask.said = true; console.warn(`[conversations] ${id}: whether its conversation began in it is not known now; ${waits ? 'the Task Groups it was started in count it meanwhile, and ' : ''}a key that opened it does not reach it until it is`); }
+        if (waits) later(id, s, ask);
+        if (waits && ask.tries === BEGUN_SAID_TRIES) startHeard();   // …long enough to be said on its row
+        return null;
+      }
+      if (own === true) {
+        s._begunId = cid;
+        try { if (typeof D().keepBegun === 'function') D().keepBegun(s); } catch (err) { console.warn(`[conversations] ${id}: that its conversation began here is not in its record (${(err && err.code) || 'an error'}); a restart asks again`); }
+      } else {
+        s._begunNot = { id: cid, is: own === false ? 'older' : 'cannot', why: own === false ? 'before' : kind, groups: [] };
+        if (own !== false) console.warn(`[conversations] ${id}: whether its conversation began in it cannot be known (${kind})${waits ? ': the Task Groups it was started in count it, as before' : ''}; it is not asked again`);
+        keepStart(s, id);
+      }
+      if (waits) startHeard();
+      return own === true ? cid : null;
     });
     BEGUN_ASKS.set(s, ask);
     return ask.p;
   }
-  return { settleBegun, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, handPick, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
+  /** …its window left the live ones before that was known, and a group waited for it (its start owed it one, or somebody had put the window in one): nobody asks after an end, so none of them has it. The journal says so once (its last ask, or the clock's next step, meets that end) */
+  const endedAsking = (id, s) => { if (groupWaits(id, s)) console.warn(`[tasks] ${id}: its window left the live ones before it was known whether its conversation began in it: the Task Groups it was started in, or put in before it showed its id, do not have it; a person can add the conversation`); };
+  /** …the next step of its clock (one timer a window) */
+  function later(id, s, ask) {
+    const wait = BEGUN_LADDER_MS[Math.min(Math.max(ask.tries, 1), BEGUN_LADDER_MS.length) - 1], unlinked = s.host && typeof D().deviceOf === 'function' && !D().deviceOf(s.host), ms = unlinked ? Math.min(wait, BEGUN_LINK_MS) : wait;
+    ask.again = Date.now() + ms;
+    ask.timer = setTimeout(() => { ask.timer = null; ask.again = 1; const live = D().activeSessions; if (BEGUN_ASKS.get(s) !== ask) return; if (live && live.get(id) !== s) endedAsking(id, s); else if (live && addressableId(s) === ask.cid && groupWaits(id, s)) settleBegun(id, s).catch(() => { }); }, ms);
+    ask.timer.unref?.();
+  }
+  /** an answer is here: the birth pass hears it, and the pages and whoever kept on «still being read» after it (server.js: the session list's one notify point runs the pass first) */
+  function startHeard() {
+    try { if (typeof D().listChanged === 'function') D().listChanged(); else settleBirthGroups(); } catch (err) { console.warn(`[tasks] what a start's answer changes was not told (${(err && err.code) || 'an error'})`); }
+    try { D().tasks?.startSettled?.(); } catch { }
+  }
+  /** row B-16eb: the store's deciding door asks for the answer it would wait for (task-groups groupsForSessionDecided) → that promise, or null: none is on its way */
+  function startAsked(id, s) {
+    if (!s || begunWord(s) !== 'asking' || !groupWaits(id, s)) return null;
+    const p = settleBegun(id, s, { now: true }), ask = BEGUN_ASKS.get(s);
+    return ask && !ask.again ? p : null;
+  }
+  /** …and is it long enough on its way to be said on the row */
+  const startLate = (s) => { const ask = s && BEGUN_ASKS.get(s); return !!ask && ask.tries >= BEGUN_SAID_TRIES; };
+  return { settleBegun, openedThere, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, handPick, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
 }
 const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */

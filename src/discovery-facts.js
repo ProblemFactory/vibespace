@@ -793,14 +793,15 @@ function ownCodexThread({ birth, sessionsDir = null, listHolders = listOpenCodex
   return { state: 'none' };
 }
 /** B-7e2d (主开发 r14696): WHAT CROSSES THE LINK — the one shape of codex-own-thread's answer, whatever the walk child printed: a known
- *  state, and for 'own' a thread id of the rollout name's form with its kind, and when this machine opened the terminal by its own clock (`openedAt`, round 572: whether the thread began there); anything else (a line not understood, an id of another
+ *  state, and for 'own' a thread id of the rollout name's form with its kind, and beside every state when this machine opened the terminal, by its own clock (`openedAt`, rounds 572 and 612: whether the thread began there); anything else (a line not understood, an id of another
  *  form) is 'unread' — never 'none', never a path. PURE. */
 const OWN_STATES = new Set(['own', 'ambiguous', 'unread', 'none', 'no-procfs']);
 const OWN_TID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function ownThreadAnswerOf(a) {
+  const openedAt = a && Number.isSafeInteger(a.openedAt) && a.openedAt > 0 ? a.openedAt : null;   // beside EVERY state (row B-16eb): the hub knows the thread's id by another road too, and compares it with this. null: this agent did not open that terminal; no field at all: an agent of before this
   const st = a && typeof a === 'object' && OWN_STATES.has(a.state) ? a.state : 'unread';
-  if (st !== 'own') return { state: st };
-  return typeof a.threadId === 'string' && OWN_TID_RE.test(a.threadId) ? { state: 'own', threadId: a.threadId, kind: 'primary', ...(Number.isSafeInteger(a.openedAt) && a.openedAt > 0 ? { openedAt: a.openedAt } : {}) } : { state: 'unread' };
+  if (st !== 'own') return { state: st, openedAt };
+  return typeof a.threadId === 'string' && OWN_TID_RE.test(a.threadId) ? { state: 'own', threadId: a.threadId, kind: 'primary', openedAt } : { state: 'unread', openedAt };
 }
 /** B-7e2d (主开发 r14710 (4)): ONE HOLDER ROW AS THE JUDGE NEEDS IT — the thread's id, the holder's pid, start and boot, its chain
  *  (at most 8 hops of { pid, start }) and its kind; NO path. → the row | null (a row of another shape). PURE. */

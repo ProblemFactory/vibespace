@@ -8,7 +8,7 @@
 //     is the roster's index (a Map by cid, the first entry of a cid as `find` answered).
 //   · THE MEMO IS NEVER THE ANSWER WHEN SOMETHING THE ROSTER READS HAS CHANGED SINCE IT WAS BUILT: every read checks the
 //     FINGERPRINT — exactly the session fields the builder reads (the map's ids and order, the addressable id, the status
-//     key, the name, the cwd, the initial groups, the reachability) and the Task Groups' change counter (TaskGroupManager
+//     key, the name, the cwd, the initial groups, whether they count (row B-16eb), the reachability) and the Task Groups' change counter (TaskGroupManager
 //     rev(): every save and notify moves it) — a few µs over the live conversations, against a build's Task-Group walk per
 //     conversation. A write is seen by the very next read — before any broadcast, inside one synchronous run, in a
 //     continuation queued before the write.
@@ -21,12 +21,17 @@
 // `builds()` counts the builds (the drill's counting roster).
 
 const { stillReading } = require('../grant-model.js');   // PURE (row B-96a4)
+const { startWord } = require('../claude-lock-capture.js');
 
 /** The live roster of the session map (moved from server.js `liveSessions`, unchanged): every addressable conversation, its
  *  Task Groups, its webui id and reachability — and the FINGERPRINT of what it reads. */
 /** row B-96a4 — A LIVE CONVERSATION'S GROUP IDS AS THE GRANT DOORS TAKE THEM, for the roster and the agent routes (one line, both): the store's
  *  memberIds — its archived groups ride it, marked (grant-model), and its `unread` flag. A stand-in store of a suite holds records alone. */
 const groupIdsFor = (tasks, a) => (typeof tasks.memberIds === 'function' ? tasks.memberIds(a) : ((gs) => Object.assign(gs.map((g) => g.id), gs.unread ? { unread: true } : {}))(tasks.groupsForSession(a) || []));
+
+/** row B-16eb — …AND BY WHICH OF THEM ANOTHER MAY REACH IN: while it is still being asked whether a window's start began the conversation it shows, a group that holds it by that start alone (`asking`)
+ *  lets nobody of the group reach it: refused, asked again a moment later. What it is told and may do itself goes on (`groups`) */
+const reachedIn = (ids) => (Array.isArray(ids.asking) ? ids.filter((g) => !ids.asking.includes(g)) : [...ids]);
 
 function sessionRoster({ sessions, tasks, addressableId, statusKey }) {
   const heads = () => {
@@ -46,12 +51,12 @@ function sessionRoster({ sessions, tasks, addressableId, statusKey }) {
   // row B-96a4: `groupsReading: true` = an ARCHIVED group's folder is what is still being read: every row but one that leaves out that
   // group is judged as ever, and a delivery such a row held back is kept the same way
   const build = () => heads().map(([id, s, cid]) => {
-    let groups = [], unread = false, inherited = [];
-    try { const ids = groupIdsFor(tasks(), { sessionKey: statusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }); groups = [...ids]; unread = !!ids.unread; } catch { unread = true; }   // B-a64a's follow (主开发 r9318 (3)): a groups read that THROWS is unread, never «in no group» (the API prune ends shapes on a known none)
+    let groups = [], unread = false, inherited = [], into = null;
+    try { const ids = groupIdsFor(tasks(), { sessionKey: statusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }); groups = [...ids]; unread = !!ids.unread; if (ids.asking) into = reachedIn(ids); } catch { unread = true; }   // B-a64a's follow (主开发 r9318 (3)): a groups read that THROWS is unread, never «in no group» (the API prune ends shapes on a known none)
     // lane lg-group-parents U3c: the ancestors of those groups (the ONE reader) — the channel doors' lineage; `groups` stays own
     // (msg-acl's «the same group» and group-visibility read only it — rule ④)
     try { const tk = tasks(); inherited = tk && typeof tk.grantGroupsOf === 'function' ? tk.grantGroupsOf(groups).inherited : []; } catch { inherited = null; }   // the restack's cure: a read that throws is UNKNOWN (null ⇒ groupsUnreadable downstream), never «no parents»
-    return { cid, name: s.name || null, groups, inherited, webuiId: id, reachability: s._msgReachability || null, ...(unread ? { groupsUnread: true } : {}), ...(stillReading(groups) ? { groupsReading: true } : {}) };
+    return { cid, name: s.name || null, groups, ...(into ? { groupsIn: into } : {}), inherited, webuiId: id, reachability: s._msgReachability || null, ...(unread ? { groupsUnread: true } : {}), ...(stillReading(groups) ? { groupsReading: true } : {}) };
   });
   /** B-43bc — THE DECIDING DOOR FOR THE ROSTER: before a channels delivery judges a member (a wake, a recall note, a reaction
    *  digest), the live conversations (`cids`, or all) whose membership facts were never read are READ — the Task Groups'
@@ -77,7 +82,7 @@ function sessionRoster({ sessions, tasks, addressableId, statusKey }) {
     try { const tk = tasks(); t = tk && typeof tk.rev === 'function' ? tk.rev() : 0; } catch { t = 0; }
     let fp = String(t);
     for (const [id, s, cid] of heads()) {
-      fp += '\n' + JSON.stringify([id, cid, statusKey(s, id), s.name || null, s.cwd == null ? null : s.cwd, s._initialGroupId == null ? null : s._initialGroupId, s._initialGroupIds || null, s._msgReachability || null]);
+      fp += '\n' + JSON.stringify([id, cid, statusKey(s, id), s.name || null, s.cwd == null ? null : s.cwd, startWord(s), s._initialGroupId == null ? null : s._initialGroupId, s._initialGroupIds || null, s._msgReachability || null]);
     }
     return fp;
   };
@@ -92,6 +97,7 @@ function createRosterPass(build, { fingerprint = null } = {}) {
     if (!e || typeof e !== 'object') return e;
     if (Array.isArray(e.groups)) Object.freeze(e.groups);
     if (Array.isArray(e.inherited)) Object.freeze(e.inherited);   // lane lg-group-parents U3c
+    if (Array.isArray(e.groupsIn)) Object.freeze(e.groupsIn);
     return Object.freeze(e);
   };
   const load = () => {
@@ -123,4 +129,4 @@ function createRosterPass(build, { fingerprint = null } = {}) {
   return { read, sessionOf, pass, invalidate, builds: () => builds };
 }
 
-module.exports = { createRosterPass, sessionRoster, groupIdsFor };
+module.exports = { createRosterPass, sessionRoster, groupIdsFor, reachedIn };

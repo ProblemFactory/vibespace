@@ -116,13 +116,13 @@ function baseTree() {
     return dst;
   } catch { return null; }
 }
-/** A mutant of roster-pass.js ALONE (it requires the PURE grant model and nothing else: this tree's own, by its path): the patched module beside this tree's own wiring — the memo's
+/** A mutant of roster-pass.js ALONE (it requires the PURE grant model and, for what is known of a window's start, claude-lock-capture, nothing else: this tree's own two, by their paths): the patched module beside this tree's own wiring — the memo's
  *  life and the freeze read `RP` directly, a fingerprint mutant hands its `sessionRoster` to this tree's wiring. */
 function rpMutant(name, edits) {
   let src = fs.readFileSync(path.join(HEAD_T, 'src/server/roster-pass.js'), 'utf8');
   for (const [a, b] of edits) { if (!src.includes(a)) throw new Error(`mutant ${name}: anchor not in roster-pass.js: ${a.slice(0, 90)}`); src = src.replace(a, b); }
-  const need = "require('../grant-model.js')"; if (src.split('require(').length !== 2 || !src.includes(need)) throw new Error(`mutant ${name}: roster-pass.js requires more than the grant model`);
-  src = src.replace(need, () => `require(${JSON.stringify(path.join(HEAD_T, 'src/grant-model.js'))})`);
+  const need = ['grant-model.js', 'claude-lock-capture.js'].map((f) => [`require('../${f}')`, `require(${JSON.stringify(path.join(HEAD_T, 'src', f))})`]); if (src.split('require(').length !== need.length + 1 || !need.every(([was]) => src.includes(was))) throw new Error(`mutant ${name}: roster-pass.js requires more than the grant model and what is known of a window's start`);
+  for (const [was, own] of need) src = src.replace(was, () => own);
   const d = path.join(ROOT, 'rp-mutants', name); fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(d, 'roster-pass.js'), src);
   const RP = createRequire(path.join(d, 'x.js'))('./roster-pass.js');
@@ -721,7 +721,7 @@ const MUTANTS = [
   ['a failed walk forgets what it read', 'src/session-store.js', [["has: (id) => names.has(String(id) + '.jsonl') };", "has: (id) => ok && names.has(String(id) + '.jsonl') };"]], 'tree:whole-vs-unreadable'],
   ['a stuck walk said every sweep', 'src/session-store.js', [['  if (!e || e.said) return;', '  if (!e) return;']], 'tree:hung'],
   // lane lg-group-parents U3c: an entry also freezes its lineage (`inherited`) between its groups and itself
-  ['entries not frozen', 'rp', [['    if (Array.isArray(e.groups)) Object.freeze(e.groups);\n    if (Array.isArray(e.inherited)) Object.freeze(e.inherited);   // lane lg-group-parents U3c\n    return Object.freeze(e);', '    return e;']], 'frozen'],
+  ['entries not frozen', 'rp', [['    if (Array.isArray(e.groups)) Object.freeze(e.groups);\n    if (Array.isArray(e.inherited)) Object.freeze(e.inherited);   // lane lg-group-parents U3c\n    if (Array.isArray(e.groupsIn)) Object.freeze(e.groupsIn);\n    return Object.freeze(e);', '    return e;']], 'frozen'],
   ['no leading edge', 'src/server/channels-wiring.js', [['    const wait = lastEnd + sweepGapMs - now();', '    const wait = Math.max(lastEnd + sweepGapMs - now(), sweepGapMs);']], 'gap:leading-edge'],
   ['no gap (a write queues a sweep)', 'src/server/channels-wiring.js', [['    const wait = lastEnd + sweepGapMs - now();', '    const wait = 0;']], 'gap:burst'],
 ];

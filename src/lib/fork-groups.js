@@ -20,32 +20,29 @@
 //    `_initialGroupId` + the session-meta `taskId`, so the task context is
 //    right from the first turn; no spawn ENV carries it — VIBESPACE_TASK_ID
 //    has had no producer since the Task refactor P2);
-//    the rest are PENDING binds, written once the fork's own id appears.
+//    the rest are `joinIds`, sent with the same create (row B-16eb): THE HUB
+//    owes the fork's membership of every one of them (`_birthBind`, in the
+//    session's record) and adds it once the fork has its own id. Until
+//    row B-16eb this page kept them in a list of its own and wrote them later:
+//    a page closed before the fork's first message lost them.
 //    Archived groups are skipped (a fork is a NEW conversation; an archived
 //    group is closed, and the server's groupsForSession ignores it anyway).
 //    Duplicates and ids outside the server's `T-…` shape are dropped (the
 //    server refuses such a `taskId` silently — ws-create's validation).
 //
-// ② pendingBindVerdict(entry, live) — when a pending bind may be written.
-//    A claude fork resumes the PARENT's id (`--fork-session`) and a codex
-//    fork its parent's thread id: until the harness announces the fork's own
-//    id (chat: the stream parser; a TERMINAL fork: the lock capture,
-//    src/claude-lock-capture.js), the live row's backendSessionId IS THE
-//    SOURCE'S. Binding then would
-//    tag the parent (a no-op — it is already a member) and consume the entry,
-//    so the fork itself would never be tagged. An entry therefore carries the
-//    id it must NOT bind (`notId`, the fork source) and waits past it. A plain
-//    new-session-in-group entry has `notId: null` and binds on the first id,
-//    exactly as before. An entry whose session was LISTED and then left the
-//    live list (the fork died before its own id appeared) is dropped at once
-//    — `seen` — instead of waiting for the >20 cap sweep.
+// ② pendingBindVerdict(entry, live) — when something this page keeps for a
+//    conversation by its id may be written (the New Session form's ticks,
+//    new-session-form.js; Task Groups are the hub's since row B-16eb).
+//    Until the harness announces a new conversation's id the live row has none,
+//    and a fork's row carries its SOURCE's (`notId`: the id an entry must not
+//    take). An entry whose session was LISTED and then left the live list (it
+//    died before its own id appeared) is dropped at once — `seen`.
 
 export const TASK_ID_RE = /^T-[\w-]{1,60}$/;
-export const PENDING_BIND_CAP = 20; // the sweep threshold _processPendingTaskBinds always had
 
 /** @param {Array<object|string>} sourceGroups  Task Group rows (or bare ids)
  *  the fork's SOURCE is explicitly tagged with, in store order.
- *  @returns {{taskId: string|null, pendingBinds: string[]}} */
+ *  @returns {{taskId: string|null, joinIds: string[]}} */
 export function forkGroupPlan(sourceGroups) {
   const ids = [];
   for (const g of Array.isArray(sourceGroups) ? sourceGroups : []) {
@@ -55,37 +52,16 @@ export function forkGroupPlan(sourceGroups) {
     if (typeof id !== 'string' || !TASK_ID_RE.test(id) || ids.includes(id)) continue;
     ids.push(id);
   }
-  return { taskId: ids[0] || null, pendingBinds: ids.slice(1) };
+  return { taskId: ids[0] || null, joinIds: ids.slice(1) };
 }
 
-/** Merge new task ids into a pending entry (a second registration for the
- *  same webuiId ADDS, never replaces — the old one-slot Map replaced).
- *  @returns {{taskIds: string[], notId: string|null}|null} */
-export function mergePendingBind(prev, taskIds, notId = null) {
-  const add = (Array.isArray(taskIds) ? taskIds : [taskIds]).filter((id) => typeof id === 'string' && id);
-  const merged = [...(prev?.taskIds || [])];
-  for (const id of add) if (!merged.includes(id)) merged.push(id);
-  if (!merged.length) return prev || null;
-  return { taskIds: merged, notId: (notId ? String(notId) : null) || prev?.notId || null, ...(prev?.seen ? { seen: true } : {}) };
-}
-
-/** @param {{taskIds: string[], notId: string|null}} entry
+/** @param {{notId?: string|null, seen?: boolean}} entry
  *  @param {object|undefined} live  the active-sessions row for the entry's webuiId
- *  @returns {{wait: true, why: string} | {wait: false, drop: true, why: 'gone'} | {wait: false, sessionKey: string, taskIds: string[]}} */
+ *  @returns {{wait: true, why: string} | {wait: false, drop: true, why: 'gone'} | {wait: false, sessionKey: string}} */
 export function pendingBindVerdict(entry, live) {
   if (!live) return entry?.seen ? { wait: false, drop: true, why: 'gone' } : { wait: true, why: 'not-listed' };
   const bsid = live.backendSessionId || live.claudeSessionId || '';
   if (!bsid) return { wait: true, why: 'no-id' };
   if (entry?.notId && bsid === entry.notId) return { wait: true, why: 'fork-source-id' };
-  return { wait: false, sessionKey: `${live.backend || 'claude'}:${bsid}`, taskIds: [...(entry?.taskIds || [])] };
-}
-
-/** Which pending entries to drop: only past the cap, and only those whose
- *  session is gone from the live list (a live fork waiting for its first
- *  input keeps its entry however long that takes). */
-export function sweepPendingBinds(webuiIds, liveIds, cap = PENDING_BIND_CAP) {
-  const ids = [...(webuiIds || [])];
-  if (ids.length <= cap) return [];
-  const live = new Set(liveIds || []);
-  return ids.filter((id) => !live.has(id));
+  return { wait: false, sessionKey: `${live.backend || 'claude'}:${bsid}` };
 }

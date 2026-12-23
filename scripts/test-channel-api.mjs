@@ -963,7 +963,7 @@ module.exports = { ...adapter, consent: Object.freeze({ mode: 'ephemeral', landi
       out.redRanFetch = (await ranScene(RedRanFetch, 'red-ran-fetch')).approve.words;
       const RedStopped = MUT.load('src/server/channel-api.js', mutate(OSRC0, "    endOwnShapes(ctx, cred, tr);   // r9318 (2): a stopped conversation's shape ends at its own known not-member read\n", ''), 'a64a-stopped-outlives');
       out.redStopped = await stoppedScene(RedStopped, 'red-stopped');
-      const RedRoster = MUT.load('src/server/roster-pass.js', mutate(textOf('src/server/roster-pass.js'), 'unread = !!ids.unread; } catch { unread = true; }', 'unread = !!ids.unread; } catch { }'), 'a64a-roster-throw-none');
+      const RedRoster = MUT.load('src/server/roster-pass.js', mutate(textOf('src/server/roster-pass.js'), 'if (ids.asking) into = reachedIn(ids); } catch { unread = true; }', 'if (ids.asking) into = reachedIn(ids); } catch { }'), 'a64a-roster-throw-none');
       out.redRoster = JSON.stringify(rosterOf(RedRoster).map((x) => ({ groups: x.groups, unread: x.groupsUnread === true })));
       const RedNoGroupTouched = MUT.load('src/server/channel-api.js', mutate(OSRC0, '      if (!groupDecides(s.cred)) return true;', '      if (!groupDecides(s.cred)) return false;'), 'a64a-prune-touches-no-group');
       out.redNoGroup = await pruneScene(RedNoGroupTouched, 'red-nogroup');

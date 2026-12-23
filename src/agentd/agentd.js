@@ -2708,17 +2708,19 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
       // started that terminal's program, by its own clock; nothing else. A walk not read answers unread, never none ──
       if (msg.op === 'codex-own-thread') {
         const reply = (a) => mux.control({ op: 'codex-own-thread-result', id: msg.id, ...a });
+        let rec = null, say = reply;   // `say`: when this machine opened that terminal stands beside EVERY state (row B-16eb): the hub may know the thread by another road
         (async () => {
           const DF = require('./../discovery-facts.js');
-          const rec = OWN_ROOTS.heldFor(msg.sid, linkHub);   // r14710 (7): only a terminal a link of THIS hub opened
-          if (!rec) { reply({ state: 'not-held' }); return; }
+          say = (a) => reply(DF.ownThreadAnswerOf({ ...a, openedAt: rec ? rec.openedAt : null }));
+          rec = OWN_ROOTS.heldFor(msg.sid, linkHub);   // r14710 (7): only a terminal a link of THIS hub opened
+          if (!rec) { reply({ state: 'not-held', openedAt: null }); return; }
           let birth = null; try { birth = await rec.birth; } catch { birth = null; }
-          if (!birth) { reply({ state: process.platform === 'linux' ? 'unread' : 'no-procfs' }); return; }
+          if (!birth) { say({ state: process.platform === 'linux' ? 'unread' : 'no-procfs' }); return; }
           const w = await ownHoldersWalk();
-          if (w.procfs === false) { reply({ state: 'no-procfs' }); return; }
-          if (!Array.isArray(w.holders)) { reply({ state: 'unread' }); return; }
-          reply(DF.ownThreadAnswerOf({ ...DF.ownCodexThread({ birth, listHolders: () => w.holders, procfs: true }), openedAt: rec.openedAt }));
-        })().catch(() => { try { reply({ state: 'unread' }); } catch { } });
+          if (w.procfs === false) { say({ state: 'no-procfs' }); return; }
+          if (!Array.isArray(w.holders)) { say({ state: 'unread' }); return; }
+          say(DF.ownCodexThread({ birth, listHolders: () => w.holders, procfs: true }));
+        })().catch(() => { try { say({ state: 'unread' }); } catch { } });
         return;
       }
       // ── M3: session discovery RAW FACTS (locks + jsonl inventory + tail

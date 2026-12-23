@@ -1074,6 +1074,7 @@ function setup(ctx) {
         sessionKey: getSessionKey(s),
         claudeSessionId: s.claudeSessionId || null,
         early: typeof ctx.earlyOf === 'function' ? ctx.earlyOf(s, id, { page }) : undefined,   // row B-34bd: as the live list's, by the one function both ask (task-groups-wiring earlyIn): a waiting fork shows its source's id
+        start: typeof ctx.startOf === 'function' ? ctx.startOf(s, id, { page }) : undefined,   // row B-16eb: …and of one that has its id: whether its window's start began it (task-groups-wiring startIn)
         letGo: s._letGoThreads || undefined,   // 主开发 r15104 (b): as the live list's (server.js activeSessionsPayload) — a page's restore matches its saved rows against THIS list
         sourceKind: s.sourceKind || null,
         agentKind: s.agentKind || 'primary',

@@ -22,10 +22,10 @@ const { list: harnessList, spawnOf } = require('../harnesses');
 const { capsOf } = require('../backend-caps.js'); // PURE: caps.streamProtocol (the apiKeySource field lives in a stream-json init record)
 const { spawnGroupIds } = require('../new-session-spec.js'); // PURE (lane new-session-form): meta `taskIds` (else an older meta's `taskId`) → the spawned-into list
 const { pickCodexThreadCandidate } = require('../ws-handler');
-const { lockCaptureWanted, captureLockId, armLockCapture, adoptCapturedId, restoredForkPending, restoredForkSource, ownsItsId, addressableId } = require('../claude-lock-capture'); // the ONE local lock capture (ws-create's create chain + this boot re-arm; the witness is the wrapper's pid)
+const { lockCaptureWanted, captureLockId, armLockCapture, adoptCapturedId, restoredForkPending, restoredForkSource, ownsItsId, addressableId, begunNotOf } = require('../claude-lock-capture'); // the ONE local lock capture (ws-create's create chain + this boot re-arm; the witness is the wrapper's pid)
 const { readPpid } = require('../cli-identity');
 const { restoreMarks } = require('../seen-marks.js'); // PURE (B-86d3, lane hook-seen-marks): the hook injection's seen marks come back with the session
-const { birthBindOwed } = require('../task-membership.js'); // PURE (主开发 r15104): the start's groups a session with no id of its own still owes
+const { birthBindOwed, startBack } = require('../task-membership.js'); // PURE (主开发 r15104): the start's groups a session with no id of its own still owes
 const BUILD_VERSION = (() => { try { return require('../../package.json').version; } catch { return ''; } })(); // the build an intro mark must name to count as seen
 
 const { mk } = require('./lazy.js');
@@ -519,7 +519,7 @@ function idRecapture() {
           if (s.mode !== 'chat' && s._agentdSession && hosts && typeof hosts.connectedDevice === 'function') {
             const CSd = require('../codex-session-store');
             CSd.armCodexWitness({ id, session: s, activeSessions, wrapperOf: () => null,
-              ownAsync: CSd.deviceOwnThreadAsk({ deviceOf: () => hosts.connectedDevice(s.host), sid: id }),
+              ownAsync: CSd.deviceOwnThreadAsk({ deviceOf: () => hosts.connectedDevice(s.host), sid: id, opened: (at) => require('./conversation-ops.js').openedThere(id, s, at) }),
               onAdopt: (tid) => { const ok = adoptRestoredThread(id, s, tid, CSd.keptThreadEntryOf(tid)); if (ok) broadcastActiveSessions(); return ok; },
               onNoBirth: () => { if (!s.backendSessionId) s._codexCaptureEnded = true; }, announce: broadcastActiveSessions });
             continue;
@@ -579,11 +579,12 @@ function letGoThreadsOf(list) {
   const l = (Array.isArray(list) ? list : []).filter((x) => typeof x === 'string' && x), out = l.filter((x, i) => l.lastIndexOf(x) === i).slice(-LET_GO_KEPT);
   return out.length ? out : null;
 }
-const letGoPatchOf = (s) => ({ backendSessionId: null, claudeSessionId: null, letGoThreads: s._letGoThreads, letGoAt: s._letGoAt });
+const letGoPatchOf = (s) => ({ backendSessionId: null, claudeSessionId: null, letGoThreads: s._letGoThreads, letGoAt: s._letGoAt, letGoOlder: s._letGoOlder, startOwes: s._birthBind || null, begunNot: null, openedThere: null });   // row B-16eb: what its start owes stands in the record with the rest
 function letGoThread(id, s, program) {
   const threadId = s && s.mode !== 'chat' ? s.backendSessionId || s.claudeSessionId : null;
   if (!threadId || !program || typeof spawnOf(s.backend || 'claude').threadBaseline !== 'function') return false;
   if ([program.cmd, ...(Array.isArray(program.args) ? program.args : [])].some((w) => String(w).includes(threadId))) return false;
+  const not = begunNotOf(s); s._letGoOlder = !!not && not.is === 'older'; s._begunNot = null; s._openedThere = null;   // row B-16eb: a thread that was there before this window was taken by no group of its start: none is asked whether it still takes the next
   s.backendSessionId = null; s.claudeSessionId = null; delete s._codexCaptureEnded; s._codexWitness = 'waiting';
   require('./sent-record.js').letGo(s);
   s._letGoThreads = letGoThreadsOf([...(s._letGoThreads || []), threadId]); s._letGoAt = Date.now();
@@ -2348,7 +2349,8 @@ function restoreSessionsBody() {
       _resumeLoad: wrapperLoading || null,   // r12958's named cure: the line and its Cancel stand again after a restart mid-load
     });
     session._stampOnRecord = stampOnRecordOf(meta);   // r11389: the stamp on the record, as this restore read it
-    session._birthBind = birthBindOwed(session);   // 主开发 r15104 (a): the mark is in no record — one with no id of its own yet still owes its start's groups
+    Object.assign(session, startBack(session, meta));   // 主开发 r15104 (a), row B-16eb: what its start still owes its groups is in its record; one of an older release owes while it has no id of its own, and that is written now
+    if (session._birthBind && !('startOwes' in meta)) { if (inHand) inHand.patch.startOwes = session._birthBind; patchSessionMeta?.(sockFile, { startOwes: session._birthBind }, { durable: true })?.catch?.(() => { }); }
     applyWrapperRead(session, id, meta, R);   // B-5a4d: the kept pictures, the normalizer, the read's end — the same on the pipe re-open
     if (!session._apiKeySource && savedBuffer) { const src = lastApiKeySource(savedBuffer); if (src) billingRead.set(session, src); }   // r1487: read here, written by the backfill
     activeSessions.set(id, session);
@@ -2646,6 +2648,7 @@ function reopenPipeSession(sockFile, meta) {
       _msgReachability: meta.msgReachability || null,
     });
     session._stampOnRecord = stampOnRecordOf(meta);   // r11389: the stamp on the record, as this restore read it
+    Object.assign(session, startBack(session, meta));   // row B-16eb: what its start still owes its groups outlives a restart on this road too (a fork that waits for its first message)
     hosts.device(null).then(async (dm) => {
       // B-5a4d (lane bl-keys-misc): A DAEMON THAT ATTACHES AT ITS FILE's END re-opens the session through the dtach road's OWN read —
       // the wrapper's history file (its held copies: they never go to stdout), the turn's state, the normalizer — and its catch-up and
@@ -2816,7 +2819,7 @@ async function readoptOrphanKeeperSessions() {
       sockName, socketPath, buffer: '',
     });
     session._stampOnRecord = stampOnRecordOf(meta);   // r11389: the stamp on the record, as this restore read it
-    session._birthBind = birthBindOwed(session);   // r15104 (a), as the local road's
+    Object.assign(session, startBack(session, meta));   // r15104 (a), as the local road's
     session._normalizer = createMessageManager('claude', id);
     session._normEpoch = Date.now();
     session._convFacts = require('../conversation-facts.js').factsAdopted(); // lane conversation-facts: adopted with no sidecar read — unknown, never guessed

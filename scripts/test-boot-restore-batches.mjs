@@ -509,13 +509,15 @@ try {
     };
     // the restore's own long timers (its ladder, its passes) are HELD; its 4 s recapture is handed back, run by the scene
     const heldPasses = (run) => { const st = globalThis.setTimeout, held = []; globalThis.setTimeout = (fn, ms, ...a) => (ms >= 2000 ? (held.push({ fn, ms }), { unref() { }, ref() { } }) : st(fn, ms, ...a)); try { run(); } finally { globalThis.setTimeout = st; } return held.filter((h) => h.ms === 4000).map((h) => h.fn); };
+    /** what is known of a session's start (row B-16eb): what it owes its groups, whose conversation it shows */
+    const startOf = (s) => ({ owes: s._birthBind || null, not: s._begunNot || null, begun: s._begunId || null });
     // THE SCENE: a hub that started with NO survivor opens the terminal; its CLI's thread A is adopted (record and all); then `how` —
     //   live: the attach's loopback to the bridge dies, the hub lives (its attach ends with a code of its own, so its wrapper comes back) ·
     //   restart: a new hub over the same data registers the survivor, then the attach comes ·
     //   late: the attach comes BEFORE the survivor is registered · between: as live, and the hub ends after the id was let go and before its
     //   device was asked. The second program is asked twice before a prompt is typed; the prompt makes B. `slow`: the record's write that
     //   loses the id is held by the scene while the clock moves on
-    const scene = async (tag, how, cfg, { lib = bridgeLib, BRm = BR, DM = DeviceManager, kept = false, refused = false, slow = false, holder = null } = {}) => {   // holder: the id its program is held under on its machine (an earlier window's)
+    const scene = async (tag, how, cfg, { lib = bridgeLib, BRm = BR, DM = DeviceManager, kept = false, refused = false, slow = false, holder = null, record = {} } = {}) => {   // holder: the id its program is held under on its machine (an earlier window's) · record: what its record holds besides
       const alive = how === 'live' || how === 'between'; let gate = null;
       const d = dataDir(tag), dev = device(DM), recF = path.join(d, 'meta', SOCKF + '.json'), rec = () => JSON.parse(fs.readFileSync(recF, 'utf8')), patches = [], socks = [];
       const clk = { t: 0, q: [] }, arm0 = CS.armCodexWitness, ask0 = CS.deviceOwnThreadAsk;
@@ -540,19 +542,19 @@ try {
           const first = idNow();   // the first open lets nothing go: a new terminal has no id, a resumed one's command names it
           if (dev.opens[0]) dev.opens[0].thread = A;
           T.backendSessionId = A;   // as its create adopts it (src/ws-create.js adoptCodexThread), its record with it
-          fs.writeFileSync(recF, JSON.stringify({ webuiSessionId: ID, name: 'paired', cwd: T.cwd, backend: 'codex', mode: 'terminal', host: 'h1', agentdSession: true, dialDeviceId: 'd1', bridgePort: port, createdAt: T.createdAt, backendSessionId: A, claudeSessionId: null, taskId: GROUPS[0], taskIds: GROUPS, ...(holder ? { keeperSid: holder } : {}) }));
-          let passes = [];
+          fs.writeFileSync(recF, JSON.stringify({ webuiSessionId: ID, name: 'paired', cwd: T.cwd, backend: 'codex', mode: 'terminal', host: 'h1', agentdSession: true, dialDeviceId: 'd1', bridgePort: port, createdAt: T.createdAt, backendSessionId: A, claudeSessionId: null, taskId: GROUPS[0], taskIds: GROUPS, ...(holder ? { keeperSid: holder } : {}), ...record }));
+          let passes = [], asRead = null;
           let ended = true;
           if (alive) { a1.sock.destroy(); ended = await until(() => dev.kills >= 1); }   // the bridge heard its loopback die and ended the program on the device
           else { bridge.close(ID); dev.drop(); a1.sock.destroy(); hub(); }   // a new hub: nothing in memory, the record on disk
-          if (how === 'restart') passes = heldPasses(() => X.api.restoreSessions());
+          if (how === 'restart') { passes = heldPasses(() => X.api.restoreSessions()); asRead = startOf(S()); }
           if (how === 'late') await bridge.ensure({ sid: ID, deviceId: 'd1', port });
           dev.refuse = refused; dev.holder = kept !== 'gone'; told = 0;
           // `kept` (B-fb3d, 主开发 r15109): the terminal's program is held on its machine — the attach that comes back sends the way back's own
           // words (src/spawn/dial-hold.js, src/agentd/attach-cli.js), and the REAL client's answer says `existing` at the holder's word; 'gone': the
           // program ended meanwhile (r15117)
           const a2 = kept ? await attach(port, WAYBACK, { sid: ID, resumable: true, again: true }) : await attach(port, cfg); socks.push(a2.sock);
-          const out = { first, ended, answered: a2.answered, open: a2.open, over: a2.over, opens: dev.opens.length };
+          const out = { first, ended, answered: a2.answered, open: a2.open, over: a2.over, opens: dev.opens.length, asRead };
           if (how === 'late') passes = heldPasses(() => X.api.restoreSessions());
           Object.assign(out, { registered: X.activeSessions.has(ID), ids: [S().keeperSid || null, S()._dialDeviceId || null], afterOpen: idNow(), recAfterOpen: rec().backendSessionId, told });
           if (how === 'between') {   // the record lost the id; this hub ends before its device was asked, and the next one starts from the record
@@ -611,15 +613,28 @@ try {
     ok(formed(slow) && slow.held.formed && slow.afterOpen === null && slow.held.asks === 0 && slow.held.rec === A && slow.held.why && slow.asksBeforePrompt >= 1 && slow.end === B && slow.recEnd === B, 'THE ORDER: while the record\'s write is out the device is not asked (its record still names A) and the refusal says «not matched yet»; once it answered the device is asked, B adopted', slow);
     ok(formed(slowR) && slowR.held.formed && slowR.held.rec === A && slowR.held.asks >= 1, `RED (the ask not waiting for the write): the device asked ${slowR.held.asks} time(s) while the record still names A`, slowR);
     const btw = await scene('reopen-between', 'between', NEW);
-    ok(btw.open && btw.registered && btw.afterOpen === null && btw.back.asked === 0 && btw.back.registered && btw.back.id === null && btw.back.open && btw.opens === 2 && btw.asksBeforePrompt >= 1 && btw.end === B && btw.recEnd === B && btw.said === 1 && owed(btw), 'A HUB THAT ENDS BETWEEN THE TWO comes back with NO id — never the old one — and asks: B adopted; the start\'s groups are owed B again (the mark is in no record) and the thread let go is still named', btw);
+    ok(btw.open && btw.registered && btw.afterOpen === null && btw.back.asked === 0 && btw.back.registered && btw.back.id === null && btw.back.open && btw.opens === 2 && btw.asksBeforePrompt >= 1 && btw.end === B && btw.recEnd === B && btw.said === 1 && owed(btw), 'A HUB THAT ENDS BETWEEN THE TWO comes back with NO id — never the old one — and asks: B adopted; the start\'s groups are owed B again (its record says so) and the thread let go is still named', btw);
     // 主开发 r15104: what is left after the let-go, each half's red — the mark at the let-go, the mark after a restart, the record's word
     const cutBR = (a, b, tag) => require(M.write('src/server/boot-restore.js', anchored(brSrc, a, b, tag), tag));
     const noMark = await scene('reopen-no-mark', 'live', NEW, { BRm: cutBR("  s._birthBind = birthBindOwed(s);   // its start's groups took the thread that ended: they are owed the next one\n", '', 'r15104-no-mark') });
-    const noBack = await scene('reopen-no-mark-back', 'between', NEW, { BRm: cutBR('    session._birthBind = birthBindOwed(session);   // 主开发 r15104 (a): the mark is in no record', '    // 主开发 r15104 (a): the mark is in no record', 'r15104-no-mark-back') });
+    const noBack = await scene('reopen-no-mark-back', 'between', NEW, { BRm: cutBR('    Object.assign(session, startBack(session, meta));   // 主开发 r15104 (a), row B-16eb', '    // 主开发 r15104 (a), row B-16eb', 'r15104-no-mark-back') });
     const noWordKept = await scene('reopen-no-letgo-word', 'between', NEW, { BRm: cutBR('      _letGoThreads: letGoThreadsOf(meta.letGoThreads),', '      _letGoThreads: null,', 'r15104-no-letgo-word') });
     ok(noMark.end === B && noMark.owes === null && JSON.stringify(noMark.letGo) === JSON.stringify([A]), 'RED (a let-go that arms no mark — the train): B is adopted and no group of the start is owed it', noMark);
-    ok(noBack.end === B && noBack.owes === null && JSON.stringify(noBack.letGo) === JSON.stringify([A]), 'RED (a restore that does not arm it again): the hub that ended between comes back and owes nothing', noBack);
-    ok(noWordKept.end === B && noWordKept.letGo === null && !!noWordKept.owes && noWordKept.owes.follows === undefined, 'RED (the record\'s word not read back): the thread let go is forgotten, the mark follows nothing', noWordKept);
+    ok(noBack.end === B && noBack.owes === null && JSON.stringify(noBack.letGo) === JSON.stringify([A]), 'RED (a restore that does not read it back): the hub that ended between comes back and owes nothing', noBack);
+    ok(noWordKept.end === B && noWordKept.letGo === null && JSON.stringify(noWordKept.owes) === OWED, 'RED (the record\'s word not read back): the thread let go is forgotten, so a saved window of it is one of the new conversation again (row B-16eb: the mark is in the record by itself and still names it)', noWordKept);
+    // row B-16eb: WHAT A RECORD HOLDS OF A START COMES BACK BY THE REAL RESTORE — terminals of this computer, and one of a paired machine (the scene, over its restart). (The two other roads, a pipe of this
+    // computer opened again and an ssh keeper's, read it by the same line: test-older-conversation-start ⑤ counts the three)
+    const DEBT = { groupId: GROUPS[0], groupIds: GROUPS, by: null }, OLDER = { id: A, is: 'older', why: 'before', groups: GROUPS }, TYPED = { id: null, is: 'older', why: 'typed', groups: [] }, HALF = { startOwes: { groupId: GROUPS[1], groupIds: [GROUPS[1]], by: null }, begunNot: { ...OLDER, groups: [GROUPS[0]] } };
+    const KEPT = [{ backendSessionId: 't-owes', startOwes: DEBT }, { backendSessionId: A, startOwes: null, begunNot: OLDER }, { startOwes: DEBT, begunNot: TYPED }, { backendSessionId: 't-own', startOwes: null, begunId: 't-own' }], LEFT = [{ owes: DEBT, not: null, begun: null }, { owes: null, not: OLDER, begun: null }, { owes: DEBT, not: TYPED, begun: null }, { owes: null, not: null, begun: 't-own' }];
+    const startsBack = async (tag, BRm) => {
+      const d = dataDir(tag), X = instance(BRm, d), ids = KEPT.map((more, i) => { const { sock, id } = X.add(i + 1), f = path.join(d, 'meta', sock + '.json'); fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), taskId: GROUPS[0], taskIds: GROUPS, ...more })); return id; });
+      return (await logged(async () => { X.api.restoreSessions(); return ids.map((id) => startOf(X.activeSessions.get(id) || {})); })).r;
+    };
+    const unread = (tag) => cutBR('    Object.assign(session, startBack(session, meta));   // 主开发 r15104 (a), row B-16eb', '    // 主开发 r15104 (a), row B-16eb', tag), text = JSON.stringify;
+    const here = await startsBack('starts-back', BR), hereR = await startsBack('starts-back-red', unread('b16eb-not-read-back'));
+    ok(text(here) === text(LEFT) && hereR[0].owes === null && hereR[1].not === null, 'WHAT A START STILL OWES ITS GROUPS, and whose conversation its window shows, are read back from the record by the restore itself: owed, older, known older before it has an id, its own (RED: the line that reads them is not there: nothing is owed, and the older one is a member again)', { here, hereR });
+    const far = await scene('starts-back-far', 'restart', RESUMED, { record: HALF }), farR = await scene('starts-back-far-red', 'restart', RESUMED, { record: HALF, BRm: unread('b16eb-not-read-back-far') });
+    ok(text([far.asRead.owes, far.asRead.not]) === text([HALF.startOwes, HALF.begunNot]) && farR.asRead.owes === null && farR.asRead.not === null, '…and of a terminal of a paired machine, half settled: the one group it still owes, the other that its older conversation did not join (RED as above)', { far: far.asRead, farR: farR.asRead });
     const keepCut = require(M.write(BRG, anchored(bgSrc, 'if (ready.existing !== true) this._programOpened(', 'this._programOpened(', 'r15077-kept-as-new'), 'r15077-kept-as-new'));
     const CLP = 'src/agentd/client.js', noKept = require(M.write(CLP, anchored(fs.readFileSync(path.join(REPO, CLP), 'utf8'), 'resolveReady({ pid: handle.pid, existing: true });', 'resolveReady({ pid: handle.pid });', 'r15109-client-no-word'), 'r15109-client-no-word')).DeviceManager;
     const keep = await scene('reopen-kept', 'live', NEW, { kept: true }), keepR = await scene('reopen-kept-red', 'live', NEW, { kept: true, lib: keepCut }), keepC = await scene('reopen-kept-client-red', 'live', NEW, { kept: true, DM: noKept }), over = await scene('reopen-kept-gone', 'live', NEW, { kept: 'gone' }), ref = await scene('reopen-refused', 'live', NEW, { refused: true });

@@ -17,10 +17,10 @@
  *                              the raw `_forkRequested` for life, 主开发 r15201; not handed, the raw flag is read and waits)
  *                              · {bind, groupId, groupIds} — the birth group is a MEMBERSHIP, written through the one bind
  *                              writer; `groupIds` = every group the create named (`taskIds`, the order picked; int346).
- *   birthBindOwed(s)           主开发 r15104 (a): the mark a RUNNING session with no id of its own still owes its start's groups
- *                              (`_initialGroupIds`), or null: the one it carries; else a new one — after its machine opened a new
- *                              program and its thread was let go (the first mark was spent on that thread), and after a hub restart
- *                              (the mark is in no record). `follows` = the thread let go last: only a group that still holds THAT
+ *   birthBindOwed(s)           主开发 r15104 (a): the mark a RUNNING session with no id of its own still owes its start's groups,
+ *                              or null: the one it carries (row B-16eb: it is in the session's record, `startOwes`, birthBindKept);
+ *                              else a new one — after its machine opened a new program and its thread was let go (the first mark was
+ *                              spent on that thread). `follows` = the thread let go last: only a group that still holds THAT
  *                              one takes the new (a person who took it out is not overruled) — conversation-ops settleBirthGroups.
  *   onOtherMachine(host)       B-df5f: a conversation's host / hostId names ANOTHER machine than the hub (none, '', false and
  *                              'local' are the hub) — task-groups _realHere and the /api/sessions row builder (routes/sessions).
@@ -44,6 +44,8 @@
  *                              nobody could name] } (the one-shot repair and every write of a list).
  *   WHO WAS TAKEN OUT (row B-34bd) — a group's `left` list, [{ k, by, at, was? }], and the ONE verdict that reads it (below).
  *   isMemberOf(g, ask)         «is this conversation of this group?» — the store's index, its walk, the page and any other list ask this one.
+ *   startAnswer(word)          row B-16eb: DOES A START COUNT for the conversation its window shows (begun there, older, being asked, not to be known) — the hub's and the page's one answer;
+ *                              startFact = what a page is told of it, begunNotKept = what a record keeps of it.
  *   earlyFact(s, fork)         what the hub tells a page of a live conversation that has no id of its own yet: is it a fork that still shows its
  *                              source's, and the groups it was started in (no list can hold it by its name) — so the page can ask the same.
  */
@@ -101,14 +103,51 @@ function birthBindVerdict(s, { forkPending = !!(s && s._forkRequested) } = {}) {
 /** the groups a live conversation was started in, in the order picked */
 const startGroupsOf = (s) => [...new Set([...(Array.isArray(s._initialGroupIds) ? s._initialGroupIds : []), s._initialGroupId].filter((g) => typeof g === 'string' && g))];
 
+/** WHAT THE START STILL OWES IS IN THE SESSION'S RECORD (row B-16eb, 主开发 r16470 S1): `_birthBind`, written there as `startOwes` and never worked out again from the start's
+ *  list. A record without one (a release that kept none) owes only where the session shows no id yet: one that has its id was bound, or taken out, long ago.
+ *  `follows`: the thread its terminal ran before (B-7e2d), so that a group it was taken out of does not take the next; never one that was older than the window: no group took it */
 function birthBindOwed(s) {
   if (!s) return null;
   if (s._birthBind) return s._birthBind;
   const groupIds = startGroupsOf(s);
   if (!groupIds.length) return null;
-  const gone = Array.isArray(s._letGoThreads) ? s._letGoThreads[s._letGoThreads.length - 1] : null;
+  const gone = Array.isArray(s._letGoThreads) && !s._letGoOlder ? s._letGoThreads[s._letGoThreads.length - 1] : null;
   const mark = { groupId: groupIds[0], groupIds, by: null, ...(gone ? { follows: `${s.backend || 'claude'}:${gone}` } : {}) };
   return birthBindVerdict({ _birthBind: mark, _forkRequested: s._forkRequested, backendSessionId: s.backendSessionId, claudeSessionId: s.claudeSessionId }).wait ? mark : null;
+}
+/** …as a record holds it → `_birthBind`'s own shape, or null */
+function birthBindKept(raw) {
+  const ids = [...new Set((raw && typeof raw === 'object' && Array.isArray(raw.groupIds) ? raw.groupIds : []).filter((g) => typeof g === 'string' && g))];
+  return ids.length ? { groupId: ids[0], groupIds: ids, by: raw.by && typeof raw.by === 'object' ? raw.by : null, ...(typeof raw.follows === 'string' && raw.follows ? { follows: raw.follows } : {}) } : null;
+}
+/** …without the groups `gone` (a person put it in one, or took it out: that add is owed no more) → the mark that is left, or null: nothing is owed */
+const birthBindWithout = (mark, gone) => (mark ? birthBindKept({ ...mark, groupIds: (mark.groupIds || [mark.groupId]).filter((g) => !gone.includes(g)) }) : null);
+
+// DID THE START BEGIN WHAT THE WINDOW SHOWS (row B-16eb, 主开发 r16470 S2 / S3)? A window opened INTO a group brings into it the conversation it begins, never an older one a person
+// brings back in it: whoever a grant lets reach that group would reach that conversation too. What is known of it is one word (claude-lock-capture startWord):
+//   none     no id of its own yet, or nothing is owed any more · own     begun here · asking   not known now: a fact is on its way
+//   older    begun before this window · cannot   nothing can tell (named by its kind): the release's rule stands
+/** THE ONE ANSWER, the hub's and the page's: does the start count (`counts`), and is that still being read (`reading`)? Not read is never «not a member» */
+const startAnswer = (word) => ({ counts: word !== 'older', reading: word === 'asking' });
+/** what is kept of an answer that is not «its own», as a record holds it → { id, is, why, groups, put? } or null: `id` = the conversation it is about, `groups` = where it was started, `put` = where a person had put the window before it had an id */
+function begunNotKept(raw) {
+  if (!raw || typeof raw !== 'object' || !['older', 'cannot'].includes(raw.is) || !(typeof raw.id === 'string' && raw.id || raw.id === null && raw.why === 'typed')) return null;
+  const list = (l) => [...new Set((Array.isArray(l) ? l : []).filter((g) => typeof g === 'string' && g))];
+  return { id: raw.id, is: raw.is, why: typeof raw.why === 'string' ? raw.why.slice(0, 40) : '', groups: list(raw.groups), ...(list(raw.put).length ? { put: list(raw.put) } : {}) };
+}
+/** A RESTORED SESSION'S START, from its record (boot-restore, both roads): what it still owes its groups, what is known of whose conversation it shows, and when a paired machine started its program (`openedThere`, by that machine's clock). A record of an older release says nothing of
+ *  either: such a start owes while the session has no id of its own (birthBindOwed); one that has its id was bound, or taken out, long ago */
+function startBack(s, meta) {
+  const m = meta || {}, older = m.letGoOlder === true;
+  return { _letGoOlder: older, _begunNot: begunNotKept(m.begunNot), _openedThere: Number(m.openedThere) > 0 ? Number(m.openedThere) : null, _birthBind: 'startOwes' in m ? birthBindKept(m.startOwes) : birthBindOwed({ ...s, _letGoOlder: older }) };
+}
+/** WHAT A PAGE IS TOLD of a live conversation that has its id, or is known to be older before it shows one (a flag of its start) → { is, groups, put?, why?, late? }, or null: nothing to say. `groups`: the ones it was started in that this is about, `put`: the ones somebody
+ *  had put its window in before it had an id (`early`: whose lists hold it so still); `keep(g)`: is there something to say of that one. `late`: the asking takes long enough to be said */
+function startFact(s, word, { early = [], keep = () => true, late = false } = {}) {
+  if (!s || !['asking', 'older', 'cannot'].includes(word)) return null;
+  const not = (word !== 'asking' && s._begunNot) || {}, groups = (word === 'asking' || not.id === null ? startGroupsOf(s) : not.groups || []).filter(keep), put = [...new Set([...early, ...(not.put || [])])].filter((g) => !groups.includes(g) && keep(g));
+  if (!groups.length && !put.length) return null;
+  return { is: word, groups, ...(put.length ? { put } : {}), ...(word === 'cannot' && not.why ? { why: not.why } : {}), ...(word === 'asking' && late ? { late: true } : {}) };
 }
 
 /** row B-34bd: a live conversation that has NO ID OF ITS OWN yet, for the page → { fork, started: [group id] }, null once it has one. `fork`: it still shows its
@@ -492,6 +531,6 @@ function folderOnHost(f, host) {
 const ROOT_ROW = /^(?:[^:/\s]+::)?(?:\/\.?)+$/;
 function isRootRow(p) { return ROOT_ROW.test(String(p == null ? '' : p).trim()); }
 
-module.exports = { folderOf, insideFolder, onOtherMachine, membershipCwds, birthBindVerdict, birthBindOwed, earlyFact, membersWithout, memberFolders, folderOnHost, isRootRow,
+module.exports = { folderOf, insideFolder, onOtherMachine, membershipCwds, birthBindVerdict, birthBindOwed, birthBindKept, birthBindWithout, startAnswer, begunNotKept, startBack, startFact, startGroupsOf, earlyFact, membersWithout, memberFolders, folderOnHost, isRootRow,
   LEFT_MAX, LEFT_ARCHIVED_MAX, LEFT_NAMES_MAX, LATER_MAX, leftKey, leftMarks, laterMove, laterBound, laterName, laterSince, laterDoubt, laterSeed, ownerSince, ownerIds, ownerUntil, ownerBorn, jobNames, jobRenamed, noticeNames, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, memberVerdict,
   conversationOf, sameConversation, memberNames, startStands, startAskedAt, leftUnarchived, askedAs, liveIdOf, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts };

@@ -652,7 +652,7 @@ if (!process.env.VIBESPACE_SKIP_AGENT_HOOKS) rootFactsNow().then(() => toolsLand
 setTimeout(() => rootFactsNow().then(checkAgentHookHealth).catch((e) => console.warn('[integration] hook health probe failed:', e && e.message)), 60000).unref();   // B-1425: the probe awaits the facts
 setInterval(() => rootFactsNow().then(checkAgentHookHealth).catch((e) => console.warn('[integration] hook health probe failed:', e && e.message)), 6 * 3600 * 1000).unref();
 
-const { tasks, taskFanout, earlyOf, readopted } = require('./src/server/task-groups-wiring.js').createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRouter, serverSetting, sessionStatusKey, dataDir: path.join(__dirname, 'data'), exitProxy: () => exitProxy, channelsWiring: () => channelsWiring, sessionStatus: () => sessionStatus, mounts: () => mounts, userTodos: () => userTodos, hosts: () => hosts }); // ── Task Groups (岗位; docs/design-task-system.md): the store, its fan-out, its routes and the remote context sync live in src/server/task-groups-wiring.js, called at their three old places ──
+const { tasks, taskFanout, earlyOf, startOf, readopted } = require('./src/server/task-groups-wiring.js').createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRouter, serverSetting, sessionStatusKey, dataDir: path.join(__dirname, 'data'), exitProxy: () => exitProxy, channelsWiring: () => channelsWiring, sessionStatus: () => sessionStatus, mounts: () => mounts, userTodos: () => userTodos, hosts: () => hosts }); // ── Task Groups (岗位; docs/design-task-system.md): the store, its fan-out, its routes and the remote context sync live in src/server/task-groups-wiring.js, called at their three old places ──
 // System info + memory-pressure watch (2.216.0, userL's 32Gi OOM kill —
 // the pod-level kill takes every dtach session; warn BEFORE the kernel acts)
 // ── Sysinfo wiring (src/server/sysinfo-wiring.js): remote snapshot ladder ──
@@ -1326,7 +1326,7 @@ const { resumeRoad, resumeLine, settingHolds, decisionEngine, mounts, plugins, d
 { const peerLinks = require('./src/server/browser-peer-client.js').create({ dataDir: path.join(__dirname, 'data'), wss, vault: () => fillVault, allowPrivate: () => serverSetting('peerLinks.privateAddresses') === true }); syncStores['peer-link-copies'] = peerLinks.sync; require('./src/routes/browser.js').setPeerClient(peerLinks); require('./src/routes/browser-peer-links.js').register(app, { client: peerLinks }); }   // row B-98ea unit 1, lane B (lane bl-tests-chrome): the asking side of a linked VibeSpace — its copies' store, its agent door, the person's doors
 // ── Session API (extracted to src/routes/sessions.js) ──
 const { router: sessionsRouter, setup: setupSessions } = require('./src/routes/sessions');
-setupSessions({ activeSessions, webuiPids, refreshWebuiPids, createSessionMessages, BUFFERS_DIR, PERMISSION_MODES, hosts, accounts, sessionAuth, serverSetting, cacheFactsOf: shownCacheFactsOf, paused: (kind) => mountHealth.paused(kind), stoppedSessions, sessionWordOf, earlyOf, waitingAll: () => (stashView ? stashView.waitingAll() : {}) });
+setupSessions({ activeSessions, webuiPids, refreshWebuiPids, createSessionMessages, BUFFERS_DIR, PERMISSION_MODES, hosts, accounts, sessionAuth, serverSetting, cacheFactsOf: shownCacheFactsOf, paused: (kind) => mountHealth.paused(kind), stoppedSessions, sessionWordOf, earlyOf, startOf, waitingAll: () => (stashView ? stashView.waitingAll() : {}) });
 // ── Channels / communication panel (src/server/channels-wiring.js) ──
 const channelsWiring = require('./src/server/channels-wiring.js').create({
   app, dataDir: path.join(__dirname, 'data'), bcastAll: (...a) => bcastAll(...a), integrations: integrationsWiring.store, getMounts: () => mounts, decisionEngine, // lanes decision-attention + decision-rule: the judged rows and the decision rule's pre-judge ask THE decisions caller // 2.369.195: a storage mount's own OAuth client, borrowed by an account (server-side copy)
@@ -1386,7 +1386,7 @@ const wsApi = registerWsHandler(wss, {
   agentdRemote: { ensureAgentdOnHost, agentdHostToken, lockedWhy: (id) => hostTokens.lockedWhy(id), agentdDir: AGENTD_DIR, attachBundle: path.join(__dirname, 'data', 'bin', 'vibespace-agentd-attach.js') },
   dialBridge, roadOf,   // r11153 F6: the layout's shrink on the roads
   activeSessions, WS_OPEN, broadcastActiveSessions, broadcastToSession, resizeSessionToMin,
-  setupSessionPty, reattachLocalPty, ptyQuietSince, refreshWebuiPids, deleteSessionMeta, writeSessionMeta, readSessionMeta, autoResume,
+  setupSessionPty, reattachLocalPty, ptyQuietSince, refreshWebuiPids, deleteSessionMeta, writeSessionMeta, readSessionMeta, patchSessionMeta, autoResume,
   readLayouts, writeLayouts, getSyncStore, serverSetting, integrationEnabled,
   harnessSetting, harnessDeclares, harnessSpawnSettings, cliConfigPlanB64, cliConfigGate: () => harnessConfig.startGate(), ownerWriteRefusal: refuseOwnerWrite, rootFactsNow, // (B-ddf3 u2 line 1: the spawn gate) harness settings (design-harness-settings §5/§6)
   sessionCounterRef, createSessionMessages,
@@ -1451,7 +1451,7 @@ function activeSessionsPayload() {
       backend: s.backend || 'claude',
       backendSessionId: s.backendSessionId || s.claudeSessionId || null,
       sessionKey: getSessionKey(s),
-      claudeSessionId: s.claudeSessionId || null, early: earlyOf(s, id), /* row B-34bd: no id of its own yet — a fork that still shows its source's, the groups it was started in */ letGo: s._letGoThreads || undefined, // 主开发 r15104 (b): the threads its ended programs ran — a saved window of it that still names one is no window of that conversation
+      claudeSessionId: s.claudeSessionId || null, early: earlyOf(s, id), start: startOf(s, id), /* row B-34bd: no id of its own yet — a fork that still shows its source's, the groups it was started in */ letGo: s._letGoThreads || undefined, // 主开发 r15104 (b): the threads its ended programs ran — a saved window of it that still names one is no window of that conversation
       sourceKind: s.sourceKind || null,
       agentKind: s.agentKind || 'primary',
       agentRole: s.agentRole || '',

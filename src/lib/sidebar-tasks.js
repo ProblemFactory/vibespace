@@ -3,10 +3,9 @@ import { UI_ICONS } from './icons.js';
 import { track } from './telemetry-client.js';
 import { t as tr } from './i18n.js';
 import { valueWord } from './value-words.js'; // lane ui-language: the board's state / urgency words live in the ONE door
-import { mergePendingBind, pendingBindVerdict, sweepPendingBinds } from './fork-groups.js';
 import { deleteAsker, deleteRefusedText } from './task-delete-words.js'; // row B-96a4: what a delete says
 import { openMachinesTab } from './agent-update-door.js'; // B-06de: Manage agents › Machines (its tab key's one writer)
-import { folderOf, insideFolder, membershipCwds, memberFolders, folderOnHost, onOtherMachine, isRootRow, leftOutOf, askedAs, liveIdOf, isMemberOf } from '../task-membership.js'; // PURE (lane open-task-binds): THE folder rule, the server's groupsForSession asks the same one
+import { folderOf, insideFolder, membershipCwds, memberFolders, folderOnHost, onOtherMachine, isRootRow, leftOutOf, askedAs, liveIdOf, isMemberOf, startAnswer } from '../task-membership.js'; // PURE (lane open-task-binds): THE folder rule, the server's groupsForSession asks the same one
 import { applyTasksDelta, applyStatusDelta, frameStep, fetchVerdict, metaChanged, listVerdict } from '../task-delta.js'; // PURE (lane task-group-fanout): a broadcast is a DELTA in the hub's order
 import { pressResumeGroup } from './resume-pacer.js'; // lane resume-all-paced (L1): the group's button paces its resumes
 
@@ -45,6 +44,16 @@ export const SESSION_URGENCY_META = {
   urgent: { label: valueWord('urgency', 'urgent', tr), mark: '!!', color: 'var(--red, #e55)' },
 };
 
+// row B-16eb: why nothing can tell whether a conversation began in its window, and what ends that (conversation-ops settleBegun's kinds)
+const START_CANNOT = {
+  'agent-older': () => tr("That machine's agent is older; for windows opened after its update this is known."),
+  'not-its-terminal': () => tr("That machine's agent was restarted or updated while this window was open; for windows opened since then this is known."),
+  'no-agent': () => tr('That machine is reached without a VibeSpace agent; with one this is known.'),
+  'no-birth': () => tr('The disk that keeps this conversation does not say when a file was made.'),
+  'other-config': () => tr('VibeSpace was started with another Claude folder than the one in your home folder.'),
+  'no-time': () => tr("This conversation's id does not say when it began."),
+};
+
 export function installSidebarTasks(SidebarClass) {
   const proto = SidebarClass.prototype;
 
@@ -64,7 +73,6 @@ export function installSidebarTasks(SidebarClass) {
     this._taskViewSortMode = ls('vibespace.taskViewSort', 'urgency'); // urgency|status|recent|name
     try { this._taskViewStatusFilter = JSON.parse(localStorage.getItem('vibespace.taskViewFilter') || 'null'); } catch { this._taskViewStatusFilter = null; }
     this._sessionStatuses = {}; // sessionKey → {state, urgency, reason, setBy, at}
-    this._pendingTaskBinds = new Map(); // webuiId → {taskIds[], notId} (new-session-in-task + a fork's inherited groups, bound once the session's OWN backend id appears — fork-groups.js)
     this._fetchTasks();
     this._fetchStatuses();
     this.app.ws.onGlobal((msg) => {
@@ -278,37 +286,6 @@ export function installSidebarTasks(SidebarClass) {
     pop.appendChild(btnRow);
   };
 
-  // ── New-session-in-task binding (backend id unknown at creation) ──
-
-  // A LIST per webuiId (a fork inherits EVERY group its source is tagged with,
-  // 2026-09-25) and the id it must NOT bind (`notId` = a fork's source: until
-  // the harness announces the fork's own id the live row carries the PARENT's,
-  // and binding then would tag the parent and consume the entry). The verdict
-  // and the sweep are PURE (src/lib/fork-groups.js); this only applies them.
-  proto._registerPendingTaskBind = function(webuiId, taskIds, { notId = null } = {}) {
-    if (!webuiId) return;
-    const entry = mergePendingBind(this._pendingTaskBinds.get(webuiId), taskIds, notId);
-    if (entry) this._pendingTaskBinds.set(webuiId, entry);
-  };
-
-  proto._processPendingTaskBinds = function() {
-    if (!this._pendingTaskBinds?.size) return;
-    for (const [webuiId, entry] of [...this._pendingTaskBinds]) {
-      const live = (this._webuiSessions || []).find(s => s.id === webuiId);
-      const v = pendingBindVerdict(entry, live);
-      if (v.drop) { this._pendingTaskBinds.delete(webuiId); continue; } // listed once, now gone (died before its own id appeared)
-      if (live && !entry.seen) entry.seen = true;
-      if (v.wait) continue; // not listed yet / id not adopted yet / still the fork source's id
-      this._pendingTaskBinds.delete(webuiId);
-      for (const taskId of v.taskIds) this._taskBind(taskId, v.sessionKey, webuiId);   // the START's own add, landing late (row B-34bd): nobody taken out since that start comes back by it
-    }
-    // sweep entries whose session vanished without ever being LISTED (a
-    // listed-then-gone one was dropped above by the verdict)
-    for (const webuiId of sweepPendingBinds(this._pendingTaskBinds.keys(), (this._webuiSessions || []).map(s => s.id))) {
-      this._pendingTaskBinds.delete(webuiId);
-    }
-  };
-
   proto._fetchTasks = async function() {
     // A failed boot fetch used to be swallowed AND leave _tasksLoaded false
     // forever: the Tasks board then rendered as "no groups" (indistinguishable
@@ -488,12 +465,12 @@ export function installSidebarTasks(SidebarClass) {
   // row B-34bd: a press says WHICH LIVE SESSION it was made on (`webuiId`) beside the row's key — a fork's row carries its source's key until its
   // first input, and one that has no id yet has no key a list could keep: the hub names the member (task-groups-wiring memberPress).
   // `fork`: the row is a fork that still shows its source's key — where that session has ended meanwhile the hub refuses (row_ended): the key would name the source.
-  // `start` (a live session's id): the add this page owes a conversation it started in the group (_processPendingTaskBinds)
+  // `press` (row B-16eb): SOMEBODY PRESSED IT. The groups a conversation was started in are the hub's to add; a post that does not say so is taken for a late add of an older page's.
   const rowOf = (s) => { const webuiId = liveIdOf(s); return webuiId ? { webuiId, ...(s.early && s.early.fork ? { fork: true } : {}) } : {}; };
-  proto._taskBind = function(id, sessionOrKey, start = null) {
+  proto._taskBind = function(id, sessionOrKey) {
     const sessionKey = this._getSessionStateKey(sessionOrKey);
     if (!sessionKey) return;
-    return this._taskApi('POST', `/api/tasks/${encodeURIComponent(id)}/bind`, { sessionKey, ...(start ? { webuiId: start, start } : rowOf(sessionOrKey)) });
+    return this._taskApi('POST', `/api/tasks/${encodeURIComponent(id)}/bind`, { sessionKey, press: true, ...rowOf(sessionOrKey) });
   };
   proto._taskUnbind = function(id, sessionOrKey) {
     const sessionKey = this._getSessionStateKey(sessionOrKey);
@@ -579,10 +556,12 @@ export function installSidebarTasks(SidebarClass) {
     let set = leftSets.get(left); if (!set) leftSets.set(left, set = new Map(leftOutOf(left).map((k) => [k, 'person'])));
     return set;
   };
-  /** whom an ask about `s` (a row, a raw live session, or a name) speaks of → { keys: the names it is known by, own: a waiting fork's own, `webui:<id>`, started } */
+  /** whom an ask about `s` (a row, a raw live session, or a name) speaks of → { keys: the names it is known by, own: a waiting fork's own, `webui:<id>`, started: the groups its start counts for }.
+   *  row B-16eb: once it has its id, its start counts as the hub says (`start`, task-membership startAnswer: while that is asked, and where nothing can tell); an older one's counts for none */
   proto._askOf = function(s) {
     const id = liveIdOf(s), early = (id && s.early) || null, live = id ? `webui:${id}` : null, own = early && early.fork ? live : null;
-    return { own, keys: [own ? null : live, this._getSessionStateKey(s), this._getLegacySessionId(s)].filter(Boolean), started: early && early.started && early.started.length ? new Set(early.started) : null };
+    const f = !early && id && s.start, started = early ? early.started || [] : f && startAnswer(f.is).counts ? [...(f.groups || []), ...(f.put || [])] : [];
+    return { own, keys: [own ? null : live, this._getSessionStateKey(s), this._getLegacySessionId(s)].filter(Boolean), started: started.length ? new Set(started) : null };
   };
   /** A ROW'S NAME AMONG THE MEMBERS: its live session's while it has no id of its own (a fork's row shows its source's key, so by the key two rows are one), else its key */
   proto._memberKey = function(s) { const id = liveIdOf(s); return id && s.early ? `webui:${id}` : this._getSessionStateKey(s); };
@@ -603,6 +582,22 @@ export function installSidebarTasks(SidebarClass) {
   };
   proto._takenOutOf = function(task, s) { const g = this._groupFacts(task), a = this._askOf(s); return g.left.size > 0 && askedAs(g, a.keys, a.own).marks.some((k) => g.left.has(k)); };
   proto._listedIn = function(task, s) { return this._membership(task, s) === 'listed'; };
+  /** row B-16eb: WHAT THE HUB SAYS OF THIS LIVE CONVERSATION'S START IN `task` (task-membership startFact), as the one line its row carries under that group → { kind, text, tip?, add? } or null.
+   *  older: it was there before its window, so it was not added (`add`: the press that adds it, as it reads); asking: said only once it takes long; cannot: the start counts, and the tip says why nobody can tell */
+  proto._startLineOf = function(task, s) {
+    const f = task && s && liveIdOf(s) ? s.start : null, here = (l) => Array.isArray(l) && l.includes(task.id);
+    if (!f || !(here(f.groups) || here(f.put))) return null;
+    if (f.is === 'older') {
+      if (this._membership(task, s) || this._takenOutOf(task, s)) return null;   // somebody added it since that list came, or took it out after
+      return { kind: 'older', add: tr('Add to {group}', { group: task.title }), text: here(f.groups) ? tr('Started here, not added: this conversation is older than the window') : tr('Put here before the window showed it, not added: this conversation is older than the window') };
+    }
+    if (f.is === 'asking') return f.late ? { kind: 'asking', text: here(f.groups) ? tr('Started here. Checking that this conversation began in this window.') : tr('Checking that this conversation began in this window.') } : null;
+    if (f.is !== 'cannot') return null;
+    const why = START_CANNOT[f.why];
+    return { kind: 'cannot', text: tr('Counted as begun here'), tip: tr('Nothing can tell whether this conversation began in this window, so the Task Group counts it as begun here.') + (why ? ' ' + why() : '') };
+  };
+  /** …the live rows that were started (or put) in `task` and are not in it: drawn last under it, never counted with its members */
+  proto._startedOlder = function(task, sessions) { return (sessions || []).filter((s) => s && s.start && s.start.is === 'older' && !!this._startLineOf(task, s)); };
   /** THE MEMBERS OF `task` among `sessions` → Map (a member's name → { s: its row, or null, via: 'listed' | 'folder' }), the list's own order first. Every reader
    *  that draws or counts members asks this: two rows of one key (a fork and its source) are two members. A name of the list that no row bears stays (`s` null) */
   proto._membersOf = function(task, sessions) {
@@ -1166,13 +1161,14 @@ export function installSidebarTasks(SidebarClass) {
       const sessionsDiv = document.createElement('div');
       sessionsDiv.className = 'folder-sessions';
       this._sortSessions(taskSessions);
+      const rows = [...taskSessions, ...this._startedOlder(task, sessions)];   // row B-16eb: …and who was started here and is not in it, last
 
-      if (taskSessions.length === 0) {
+      if (rows.length === 0) {
         const empty = document.createElement('div'); empty.className = 'empty-hint';
         empty.textContent = tr('No sessions in this task');
         sessionsDiv.appendChild(empty);
       } else {
-        this._observeFolder(groupEl, sessionsDiv, taskSessions, { showCwd: true });
+        this._observeFolder(groupEl, sessionsDiv, rows, { showCwd: true, group: task.id });
       }
 
       groupEl.append(header, sessionsDiv);
@@ -1222,7 +1218,7 @@ export function installSidebarTasks(SidebarClass) {
         + `<span class="mobile-folder-meta">${task.archived ? tr('archived') + ' · ' : ''}${tr('{n} sessions', { n: taskSessions.length })}${liveCount ? ' · ' + tr('{n} live', { n: liveCount }) : ''}</span>`
         + `<span class="mobile-folder-arrow">›</span>`;
       if (liveCount) card.classList.add('has-live');
-      card.onclick = () => { this._mobileDrilldown = { type: 'group', key: task.id, label: task.title }; this._renderMobileTaskDetail(task.title, taskSessions, sessions); };
+      card.onclick = () => { this._mobileDrilldown = { type: 'group', key: task.id, label: task.title }; this._renderMobileTaskDetail(task.title, taskSessions, sessions, task.id); };
       // Long-press — same task menu as desktop's header right-click
       card.addEventListener('contextmenu', (e) => {
         e.preventDefault(); e.stopPropagation();
@@ -1247,7 +1243,7 @@ export function installSidebarTasks(SidebarClass) {
     }
   };
 
-  proto._renderMobileTaskDetail = function(title, taskSessions, allSessions) {
+  proto._renderMobileTaskDetail = function(title, taskSessions, allSessions, group = null) {
     this.listEl.innerHTML = '';
     this._appendStaleHint?.(); // a frozen list says so here too (the sweep's -cure r4: the phone's task-group view wiped it)
     const back = document.createElement('div'); back.className = 'mobile-folder-back';
@@ -1258,6 +1254,7 @@ export function installSidebarTasks(SidebarClass) {
     titleRow.innerHTML = `<span>${escHtml(title)}</span>`;
     this.listEl.appendChild(titleRow);
     this._sortSessions(taskSessions);
-    for (const s of taskSessions) this.listEl.appendChild(this._buildSessionCard(s, { showCwd: true }));
+    const older = group ? this._startedOlder(this._taskById(group), allSessions) : [];   // row B-16eb: who was started here and is not in it, last
+    for (const s of [...taskSessions, ...older]) this.listEl.appendChild(this._buildSessionCard(s, { showCwd: true, group }));
   };
 }

@@ -215,6 +215,8 @@ export function installSidebarRender(SidebarClass) {
       onExpandToggle: (id) => { this._expandedCardId = id; this._render(); },
       onRename: (session, originalName) => this.renameSession(session, originalName),
       showCwd: !!opts.showCwd, // task board: show each session's cwd on row 2
+      startLine: opts.group ? this._startLineOf(this._taskById(opts.group), s) : null, // row B-16eb: how its start in this group stands, where there is something to say
+      onStartAdd: () => this._taskBind(opts.group, s),
     });
     // lane foryou-honest (P2-4 — the owner's B): «needs you · N · <the newest question>» when the conversation holds open
     // For-you items (user-todos-panel.js app.sessionAsks — the row marks, the For-you window answers)

@@ -954,7 +954,7 @@ for (const c of CONTROLS) {
   const ix = verdicts(await ask(R4, CID, initOwner, []), 'T-init');
   const AR = fs.readFileSync(path.join(REPO, 'src/agent-routes.js'), 'utf8');
   ok(ii.ids.includes('T-init') && ii.grant === 'admitted' && ii.leaveOut === 'excepted' && !ix.ids.includes('T-init') && ix.leaveOut === 'admitted'
-    && AR.includes("a.session._initialGroupIds) ? a.session._initialGroupIds : []), a.session._initialGroupId].filter((x) => typeof x === 'string' && x))]; return { initialGroupIds: g }; })()),   // ALWAYS recorded"),
+    && AR.includes("      initialGroupIds: startGroupsCounted(a.session),   // ALWAYS recorded"),
     'UNIT B (B3): the group the conversation was STARTED INTO, recorded at the job\'s making, is handed to the stopped road\'s membership as the live road hands it — its grant admits, its leave-out keeps out; RED (not handed): «everyone except it» lets the job in', { ii, ix });
   // B4 THE WORDS: the second cause ONLY on its own road, with a TRUE remedy; the store unread keeps the release's words
   const wGen = BP.groupsUnreadableRefusal({ label: 'Made-up' }), wCause = BP.groupsUnreadableRefusal({ label: 'Made-up', cause: 'job_folder_unknown' });

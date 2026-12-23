@@ -19,9 +19,10 @@
 
 /** row B-34bd, what the store asks of the live sessions: `liveNames()` — the ONE name a list holds a live conversation by, whatever a page or an agent
  *  called it (by its live session's id, by its own); `borrowedNameOf(startGroups)` — whose start list an ask brought, where that is a fork that has
- *  no id of its own yet (it is asked for by its source's name); `startsOwed()` — the ids of those whose start's own add into its groups is still to come */
+ *  no id of its own yet (it is asked for by its source's name); `startsOwed()` — the ids of those whose start's own add into its groups is still to come;
+ *  row B-16eb: `startOf(startGroups)` — what is known of whether that session's start began the conversation it shows (claude-lock-capture's words), `startAsk` — the promise of the answer */
 function memberNames(activeSessions, sessionStatusKey) {
-  const { liveForkPending, memberNameOf } = require('../claude-lock-capture.js'), whose = new WeakMap();   // a start list → its session's id: asked at every question about a live conversation
+  const { liveForkPending, memberNameOf, startWord, begunWord } = require('../claude-lock-capture.js'), whose = new WeakMap();   // a start list → its session's id: asked at every question about a live conversation
   const sessionOf = (into) => {
     const was = activeSessions.get(whose.get(into)); if (was && was._initialGroupIds === into) return whose.get(into);
     for (const [id, s] of activeSessions) if (s && s._initialGroupIds === into) { whose.set(into, id); return id; }
@@ -31,6 +32,8 @@ function memberNames(activeSessions, sessionStatusKey) {
     liveNames: () => { const m = new Map(); for (const [id, s] of activeSessions) { const own = liveForkPending(s) ? null : s.backendSessionId || s.claudeSessionId; if (own && !m.has(own)) m.set(own, sessionStatusKey(s, id)); m.set(id, memberNameOf(s, id, sessionStatusKey)); } return m; },
     startsOwed: () => { const owed = new Set(); for (const s of activeSessions.values()) if (s && s._birthBind && !liveForkPending(s) && (s.backendSessionId || s.claudeSessionId)) owed.add(s.backendSessionId || s.claudeSessionId); return owed; },
     borrowedNameOf: (into) => { const id = sessionOf(into); return id !== null && liveForkPending(activeSessions.get(id)) ? `webui:${id}` : null; },
+    startOf: (into) => { const id = sessionOf(into), s = id === null ? null : activeSessions.get(id); return s ? { name: `webui:${id}`, is: startWord(s), begun: () => begunWord(s) } : null; },
+    startAsk: (into) => { const id = sessionOf(into); return id === null ? null : require('./conversation-ops.js').startAsked(id, activeSessions.get(id)); },
   };
 }
 
@@ -39,8 +42,22 @@ function memberNames(activeSessions, sessionStatusKey) {
  *  there a stopped source's window took its waiting fork, and what was typed as a reply to the source began a turn in the fork). `page` false: the caller
  *  is no person's page (a credential): it is told that a fork waits, never the groups a start named. → earlyFact's answer, undefined where there is none */
 function earlyIn(tasks) {
-  const { liveForkPending } = require('../claude-lock-capture.js'), { earlyFact } = require('../task-membership.js');
-  return (s, id, { page = true } = {}) => { const e = earlyFact(s, liveForkPending(s), (g) => tasks.outOfStart(g, `webui:${id}`)); return !e ? undefined : page ? e : e.fork ? { fork: true } : undefined; };
+  const { liveForkPending, startWord } = require('../claude-lock-capture.js'), { earlyFact } = require('../task-membership.js');
+  return (s, id, { page = true } = {}) => { const e = earlyFact(s, liveForkPending(s), (g) => startWord(s) === 'older' || tasks.outOfStart(g, `webui:${id}`)); return !e ? undefined : page ? e : e.fork ? { fork: true } : undefined; };
+}
+
+/** row B-16eb, THE ONE WORD ON A CONVERSATION THAT HAS ITS ID (or is known older before it shows one), WHERE ITS WINDOW'S START WAS NOT PLAINLY ITS OWN (task-membership startFact), asked by both lists as earlyIn is: it is still being asked (the
+ *  page counts the start as the hub does), it is older than the window (the board says where it was started, and that it was not added), or nothing can tell. A credential is told none of it. */
+function startIn(tasks, sessionStatusKey) {
+  const { begunWord, startWord, addressableId, begunNotOf } = require('../claude-lock-capture.js'), { startFact } = require('../task-membership.js');
+  return (s, id, { page = true } = {}) => {
+    if (!page || !s || !(addressableId(s) || begunNotOf(s))) return undefined;   // (no id yet: nothing to say, but for one known older by a flag of its start)
+    const name = `webui:${id}`, early = tasks.earlyGroups(name), word = early.length && startWord(s) === 'none' ? begunWord(s) : startWord(s); if (word === 'none' || word === 'own') return undefined;
+    const key = sessionStatusKey(s, id);
+    let into = null; const inIt = (g) => { if (!into) into = new Set((tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null }) || []).map((t) => t.id)); return into.has(g); };   // …by its list or a folder: asked without its start
+    return startFact(s, word, { early, late: require('./conversation-ops.js').startLate(s),
+      keep: (g) => !tasks.startSilent(g, key) && (word === 'cannot' || !inIt(g)) }) || undefined;
+  };
 }
 
 /** row B-34bd: a session of another machine is back under a new live name (boot-restore onReadopted): what was done to it before it had an id of its own follows
@@ -59,7 +76,7 @@ function ownerIn(tasks, activeSessions) {
   };
 }
 
-/** → { tasks, taskFanout, earlyOf } — `exitProxy`, `channelsWiring`, `sessionStatus`, `mounts` are getters (server.js defines them later) */
+/** → { tasks, taskFanout, earlyOf, startOf } — `exitProxy`, `channelsWiring`, `sessionStatus`, `mounts` are getters (server.js defines them later) */
 function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRouter, serverSetting, sessionStatusKey, dataDir, exitProxy, channelsWiring, sessionStatus, mounts, userTodos = () => null, hosts = () => null }) {
   // ── Task Groups (岗位; task system — docs/design-task-system.md + refactor) ──
   // data/task-groups.json is AUTHORITATIVE for everything the board renders (the
@@ -108,7 +125,7 @@ function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRou
   require('../copied-from.js').onIdChange((ev) => followIdChange(ev, { activeSessions, grants: grants || require('./grants-store.js').store(), tasks,
     sessionStatus: live(sessionStatus), userTodos: live(userTodos), opened: (from, to) => require('./conversation-ops.js').callOp('openedMoved', from, to), jobs: (late) => require('./conversation-ops.js').callOp('jobsFollow', late),
     keyOf: typeof sessionStatusKey === 'function' ? (s, id) => sessionStatusKey({ backend: s && s.backend, backendSessionId: id }, '') : null }));
-  return { tasks, taskFanout, earlyOf: earlyIn(tasks), readopted: readoptedIn(tasks) };
+  return { tasks, taskFanout, earlyOf: earlyIn(tasks), startOf: startIn(tasks, sessionStatusKey), readopted: readoptedIn(tasks) };
 }
 
 /** each conversation a group change took off a kept browser hears it at its next message (layer ②, zero billed turns) — the PATCH's own
@@ -268,27 +285,39 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
   // conversation it is on. `webuiId` = the live session of the row that was pressed: a fork that has no id of its own yet shows its source's
   // name, so by the name alone «Remove» on the fork took the source out. Without it (a stopped row, an agent) the name decides; the store reads
   // any spelling of it. `fork`: that row was a fork still showing its source's name — once its session is gone nothing here can name it, and the
-  // name would mean the source: refused (`row_ended`), nothing written. `start` (a live session's id): the page's own late add of a conversation it started in the group — it lands where
-  // no person took it out, and no agent since that start was asked, and is no failure where somebody did (`takenOut`).
-  const { memberNameOf } = require('../claude-lock-capture.js'), { startAskedAt } = require('../task-membership.js');
+  // name would mean the source: refused (`row_ended`), nothing written.
+  // row B-16eb (主开发 r16470 M4): AN ADD IS A PRESS ONLY WHERE THE POST SAYS SO (`press`). The hub adds a conversation it started in a group by itself (conversation-ops settleBirthGroups), once it is known
+  // that the start began it; the pages of an older release post that add too, by the same road and with no word that it is theirs. So a post without the word is judged by what the hub holds of that window. (A bearer's is an agent's own: no page of any release sends one.)
+  const { memberNameOf, begunNotOf } = require('../claude-lock-capture.js'), { startGroupsOf } = require('../task-membership.js');
   const memberPress = (req) => {
     const b = req.body || {}, bearer = !!require('../write-origin.js').pressBearer(req.headers), live = (id) => (typeof id === 'string' && id && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(id) : null) || null;
     if (b.fork === true && !live(b.webuiId)) throw Object.assign(new Error('that fork has ended before it had a name of its own'), { code: 'row_ended' });
     const bare = typeof b.sessionKey === 'string' ? b.sessionKey.slice(b.sessionKey.indexOf(':') + 1) : '', id = live(b.webuiId) ? b.webuiId : bare, s = live(id), key = s ? memberNameOf(s, id, sessionStatusKey) : b.sessionKey;
-    const st = b.start === undefined ? null : live(b.start);
-    return { key, bearer, ...(b.start === undefined ? {} : { start: (st && memberNameOf(st, b.start, sessionStatusKey) === key && startAskedAt(st)) || null }) };
+    if (s || !activeSessions || typeof activeSessions.entries !== 'function') return { key, bearer, press: b.press === true || bearer, s, id: s ? id : null };
+    const by = typeof key === 'string' && key ? [...activeSessions.entries()].find(([i, x]) => x && memberNameOf(x, i, sessionStatusKey) === key) : null;
+    return { key, bearer, press: b.press === true || bearer, s: by ? by[1] : null, id: by ? by[0] : null };
   };
-  const pressStatus = (e) => (e.message === 'task not found' ? 404 : e.code === 'taken_out' || e.code === 'row_ended' ? 409 : 400), pressRefused = (res, e) => res.status(pressStatus(e)).json({ error: e.message, ...(pressStatus(e) === 409 ? { code: e.code } : {}) });
+  /** …such a post for group `g`, where the window's start stands (it still owes its groups an add, or ended as «older»): → 'pending' (the hub adds it, or says on the row why not) · 'older' (no add: whoever
+   *  pressed it needs the page of today) · null: nothing stands, it is taken as it always was. An older page posts a fork's OTHER groups this way, those its create could not carry: they join what is owed */
+  const startAdd = ({ s, id, key }, g) => {
+    if (!s) return null;
+    const owed = s._birthBind ? s._birthBind.groupIds || [s._birthBind.groupId] : [], not = begunNotOf(s), older = !!not && not.is === 'older' && (not.groups.length > 0 || (not.put || []).length > 0);
+    if (owed.includes(g)) return 'pending';
+    if (owed.length && s._forkSourceId) { tasks.get(g); convOps.startGains(s, id, g); return 'pending'; }
+    return owed.length || older || (startGroupsOf(s).includes(g) && tasks.outOfStart(g, key)) ? 'older' : null;   // …or it was started there and somebody took it out since: a late add never brings it back
+  };
+  const pressStatus = (e) => (e.message === 'task not found' ? 404 : ['taken_out', 'row_ended', 'page_older'].includes(e.code) ? 409 : 400), pressRefused = (res, e) => res.status(pressStatus(e)).json({ error: e.message, ...(pressStatus(e) === 409 ? { code: e.code } : {}) });
   app.post('/api/tasks/:id/bind', (req, res) => {
-    let p = {};
-    try { p = memberPress(req); onDisk(res, { success: true, task: convOps.bindConversation({ sessionKey: p.key }, req.params.id, { kind: p.bearer ? 'agent' : 'human', actBy: require('../device-audit.js').byOfReq(req) }, 'start' in p ? { start: p.start } : {}) }); }
-    catch (e) {
-      if (e.code === 'taken_out' && 'start' in p) return res.json({ success: true, takenOut: true });
-      pressRefused(res, e);
-    }
+    try {
+      const p = memberPress(req), said = p.press ? null : startAdd(p, req.params.id);
+      if (said === 'pending') return res.json({ success: true, pending: true });
+      if (said) throw Object.assign(new Error('nothing was added: this page was opened before the last update, and it does not say whether a person asked for this. Reload this page, then add the conversation again'), { code: 'page_older' });
+      const task = convOps.bindConversation({ sessionKey: p.key }, req.params.id, { kind: p.bearer ? 'agent' : 'human', actBy: require('../device-audit.js').byOfReq(req) });
+      onDisk(res, { success: true, task });
+    } catch (e) { pressRefused(res, e); }
   });
   app.post('/api/tasks/:id/unbind', (req, res) => {
-    try { const p = memberPress(req); onDisk(res, { success: true, task: tasks.unbind(req.params.id, p.key, { by: p.bearer ? 'agent' : 'person' }) }); }
+    try { const p = memberPress(req), task = tasks.unbind(req.params.id, p.key, { by: p.bearer ? 'agent' : 'person' }); if (p.s) convOps.startEnds(p.s, p.id, req.params.id); onDisk(res, { success: true, task }); }
     catch (e) { pressRefused(res, e); }
   });
   app.post('/api/tasks/:id/progress', (req, res) => {
@@ -459,4 +488,4 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
   return { syncRemoteGroupCtx, ctxGroupsOf, scheduleCtxSync, remoteCtxBaseFor };
 }
 
-module.exports = { tellBrowserEnded, followGroupDeletes, GROUP_DELETE_SIGNALS, createStore, mountRoutes, ctxSync, followIdChange, memberNames, earlyIn, ownerIn, readoptedIn };
+module.exports = { tellBrowserEnded, followGroupDeletes, GROUP_DELETE_SIGNALS, createStore, mountRoutes, ctxSync, followIdChange, memberNames, earlyIn, startIn, ownerIn, readoptedIn };

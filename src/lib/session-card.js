@@ -275,6 +275,7 @@ function renderDetailGroups(container, sessionRef, clickToCopy, state) {
  * @param {string|null} opts.expandedCardId - currently expanded card ID
  * @param {function} opts.onExpandToggle - callback(sessionId) when expand toggled
  * @param {function} opts.onRename - callback(session, originalName) for rename
+ * @param {object|null} opts.startLine - row B-16eb: { kind, text, tip?, add? }, how the conversation's start stands in the group it is drawn under; opts.onStartAdd: that press
  * @returns {HTMLElement}
  */
 /** r11177 K1: the conversation's row as the list holds it NOW (a card's `s` is the row of its last render) */
@@ -288,7 +289,7 @@ function heldAccountOfRow(app, s) {
   return accountBound(be) && !s.host ? keptAccountOf(app?.sidebar?._allSessions, be, s.backendSessionId || s.sessionId) : undefined;
 }
 
-export function renderSessionCard(s, { state, app, settings, expandedCardId, onExpandToggle, onRename, showCwd }) {
+export function renderSessionCard(s, { state, app, settings, expandedCardId, onExpandToggle, onRename, showCwd, startLine = null, onStartAdd = null }) {
   const card = document.createElement('div'); card.className = 'session-item-card';
   card._sessionId = s.sessionId; // Store for highlight lookup
   card._forkName = s.early?.fork ? `webui:${s.webuiId}` : null;   // row B-34bd: what Locate looks for on a waiting fork's card
@@ -390,6 +391,21 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     </div>
   </div>`;
   const row = card.querySelector('.session-card-row');
+  // row B-16eb: HOW ITS START IN THE GROUP IT IS DRAWN UNDER STANDS (sidebar-tasks _startLineOf) — one line; where it was not added, the one press that adds it
+  if (startLine) {
+    const line = document.createElement('div'), words = document.createElement('span');
+    line.className = 'session-card-sub session-card-start'; line.dataset.start = startLine.kind;
+    words.className = 'session-card-start-words'; words.textContent = startLine.text; if (startLine.tip) words.dataset.tip = startLine.tip;
+    line.appendChild(words);
+    if (startLine.add) {
+      const add = document.createElement('button');
+      add.type = 'button'; add.className = 'session-card-start-add'; add.textContent = startLine.add;
+      add.onclick = (e) => { e.stopPropagation(); onStartAdd?.(); };
+      add.ondblclick = (e) => e.stopPropagation();   // two quick presses never open the card's window
+      line.appendChild(add);
+    }
+    card.querySelector('.session-card-lines')?.appendChild(line);
+  }
   // Session status chip (agent-set via vibespace-status / user-set) — state
   // color + urgency marks; click to adjust (overrides are relayed to the agent)
   const stateChip = row.querySelector('.sess-state-chip');

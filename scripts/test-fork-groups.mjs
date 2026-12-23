@@ -3,32 +3,33 @@
 // 自动分配到和fork之前的会话相同的group里"). Fast, DOM-free, zero network.
 //
 //   ① the PURE plan (src/lib/fork-groups.js): two groups ⇒ spawned into the
-//      first + pending-bound to the second; none ⇒ no taskId; archived /
+//      first, the second named beside it; none ⇒ no taskId; archived /
 //      duplicate / malformed ids dropped.
-//   ② the PURE pending-bind verdict: a fork waits PAST its source's id (the
-//      live row carries the parent's id until the harness announces the
-//      fork's own) — then binds EVERY group; a plain entry binds on the first
-//      id; merge adds; the cap sweep keeps a live fork that is still waiting.
+//   ② the PURE verdict of what a page keeps for a conversation by its id (the
+//      New Session form's ticks): a fork waits PAST its source's id (the live
+//      row carries the parent's id until the harness announces the fork's
+//      own); a new conversation's is written on the first id.
 //   ③ DRIVEN: the REAL `_doForkSession` body (extracted from
 //      src/lib/session-lifecycle.js, its imports injected) run for the card
 //      fork, the terminal-mode fork (forkSession's non-chat branch) and a
-//      fork-at-message handle; the REAL `_registerPendingTaskBind` /
-//      `_processPendingTaskBinds` (from src/lib/sidebar-tasks.js) run against
-//      a stub sidebar across the source-id → fork-id transition.
+//      fork-at-message handle; then THE HUB'S HALF (row B-16eb): what that
+//      create's start owes (src/ws-create.js, its own two lines) and the REAL
+//      pass that adds it (src/server/conversation-ops.js settleBirthGroups),
+//      across the source-id → fork-id transition.
 //   ④ WIRING pins + a census: every fork entry point funnels into
 //      `_doForkSession`, it is the ONLY `fork: true` create in the client,
-//      and the `created` handler registers taskId + extraTaskBinds with the
-//      fork's notId.
+//      and the create carries every group.
 //   ⑤ NEGATIVE CONTROLS (scripts/mutant-copy.mjs): a copy of
-//      session-lifecycle.js without the plan, and a copy of fork-groups.js
-//      without the fork-source guard, each turn ③ RED.
+//      session-lifecycle.js without the plan, one of conversation-ops.js
+//      without the fork's wait, and a create that does not hear of the other
+//      groups, each turn ③ RED.
 //   ⑥ THE TERMINAL-MODE FORK, END TO END over the real modules (verifier
 //      2026-09-25: terminal mode has no stream parser, and the lock capture
 //      was gated on an EMPTY id, so the fork's row kept its parent's id for
-//      life and the queue waited for ever): the real plan → a real
+//      life and what it was owed waited for ever): the real plan → a real
 //      TaskGroupManager in a scratch data dir → the real lock capture
 //      (src/claude-lock-capture.js) over real lock files in a scratch dir →
-//      the real client queue → `groupsForSession` for the FORK's own key names
+//      the hub's real pass → `groupsForSession` for the FORK's own key names
 //      BOTH groups with no spawn group to lean on. The parent-side race with
 //      the locks fed in BOTH orders (pure) and file-backed with the fork's
 //      lock named to sort first. THE PID WITNESS (round 2): two sessions
@@ -100,7 +101,7 @@ const ok = (cond, name, detail = '') => { if (typeof cond !== 'boolean') throw n
 
 const FG_PATH = path.join(REPO, 'src/lib/fork-groups.js');
 const FG = await import(pathToFileURL(FG_PATH).href);
-const { forkGroupPlan, pendingBindVerdict, mergePendingBind, sweepPendingBinds, PENDING_BIND_CAP } = FG;
+const { forkGroupPlan, pendingBindVerdict } = FG;
 
 const PARENT = fixtureSid('f0a1');
 const FORK = fixtureSid('f0a2');
@@ -109,40 +110,30 @@ const G = (id, extra = {}) => ({ id, name: `Group ${id}`, sessions: [`claude:${P
 console.log('① forkGroupPlan');
 {
   const p = forkGroupPlan([G('T-alice'), G('T-bob')]);
-  ok(p.taskId === 'T-alice' && JSON.stringify(p.pendingBinds) === '["T-bob"]', 'source in two groups ⇒ spawned into the first, pending-bound to the second', JSON.stringify(p));
+  ok(p.taskId === 'T-alice' && JSON.stringify(p.joinIds) === '["T-bob"]', 'source in two groups ⇒ spawned into the first, the second named with the same create', JSON.stringify(p));
   const n = forkGroupPlan([]);
-  ok(n.taskId === null && n.pendingBinds.length === 0, 'source in no group ⇒ no taskId, nothing pending', JSON.stringify(n));
+  ok(n.taskId === null && n.joinIds.length === 0, 'source in no group ⇒ no taskId, none to join', JSON.stringify(n));
   ok(forkGroupPlan(undefined).taskId === null, 'no store (sidebar not loaded) ⇒ no taskId, never a throw');
   const a = forkGroupPlan([G('T-old', { archived: true }), G('T-live')]);
-  ok(a.taskId === 'T-live' && a.pendingBinds.length === 0, 'an ARCHIVED group is not inherited (the next live one is the spawn group)', JSON.stringify(a));
+  ok(a.taskId === 'T-live' && a.joinIds.length === 0, 'an ARCHIVED group is not inherited (the next live one is the spawn group)', JSON.stringify(a));
   const d = forkGroupPlan([G('T-x'), G('T-x'), { id: 'not a task id' }, null, 'T-y']);
-  ok(d.taskId === 'T-x' && JSON.stringify(d.pendingBinds) === '["T-y"]', 'duplicates / malformed / null dropped; bare ids accepted', JSON.stringify(d));
+  ok(d.taskId === 'T-x' && JSON.stringify(d.joinIds) === '["T-y"]', 'duplicates / malformed / null dropped; bare ids accepted', JSON.stringify(d));
 }
 
-console.log('② pendingBindVerdict / merge / sweep');
+console.log('② pendingBindVerdict (what a page keeps for a conversation by its id: the New Session form\'s ticks)');
 {
-  const e = mergePendingBind(undefined, ['T-alice', 'T-bob'], PARENT);
-  ok(gateOf(e) && e.notId === PARENT && e.taskIds.length === 2, 'a fork entry carries its source id', JSON.stringify(e));
+  const e = { notId: PARENT };
   const w = pendingBindVerdict(e, { id: 'w1', backend: 'claude', backendSessionId: PARENT });
-  ok(gateOf(w.wait) && w.why === 'fork-source-id', 'the live row still carries the PARENT id ⇒ wait (binding now would tag the parent and consume the entry)', JSON.stringify(w));
+  ok(gateOf(w.wait) && w.why === 'fork-source-id', 'the live row still carries the PARENT id ⇒ wait (written now, it would be the parent\'s)', JSON.stringify(w));
   ok(gateOf(pendingBindVerdict(e, undefined).wait) && verdictOf(pendingBindVerdict(e, { id: 'w1' }).wait), 'not listed / no id yet ⇒ wait');
   const b = pendingBindVerdict(e, { id: 'w1', backend: 'claude', backendSessionId: FORK });
-  ok(!b.wait && b.sessionKey === `claude:${FORK}` && b.taskIds.join() === 'T-alice,T-bob', 'the fork\'s own id appears ⇒ bind EVERY group to the fork\'s key', JSON.stringify(b));
-  const cx = pendingBindVerdict(mergePendingBind(null, ['T-a'], PARENT), { id: 'w2', backend: 'codex', backendSessionId: FORK });
+  ok(!b.wait && b.sessionKey === `claude:${FORK}`, 'the fork\'s own id appears ⇒ its key', JSON.stringify(b));
+  const cx = pendingBindVerdict(e, { id: 'w2', backend: 'codex', backendSessionId: FORK });
   ok(!cx.wait && cx.sessionKey === `codex:${FORK}`, 'the key names the live row\'s backend (codex fork)');
-  const plain = mergePendingBind(null, 'T-new');
-  ok(plain.notId === null && !pendingBindVerdict(plain, { id: 'w3', backend: 'claude', claudeSessionId: FORK }).wait, 'a plain new-session-in-group entry binds on the FIRST id (unchanged behaviour; a bare string is accepted)');
-  const m = mergePendingBind(mergePendingBind(null, ['T-a'], PARENT), ['T-a', 'T-b']);
-  ok(m.taskIds.join() === 'T-a,T-b' && m.notId === PARENT, 'a second registration ADDS (the old one-slot Map replaced) and keeps the guard', JSON.stringify(m));
-  ok(mergePendingBind(null, []) === null, 'nothing to bind ⇒ no entry');
-  const ids = Array.from({ length: PENDING_BIND_CAP + 1 }, (_, i) => `w${i}`);
-  const drop = sweepPendingBinds(ids, ['w0']);
-  ok(drop.length === PENDING_BIND_CAP && !drop.includes('w0'), `past the cap (${PENDING_BIND_CAP}) only GONE sessions are swept — a live fork still waiting for its first input keeps its entry`);
-  ok(sweepPendingBinds(ids.slice(0, PENDING_BIND_CAP), []).length === 0, 'at or under the cap nothing is swept');
+  ok(!pendingBindVerdict({ notId: null }, { id: 'w3', backend: 'claude', claudeSessionId: FORK }).wait, 'a new conversation\'s entry is written on the FIRST id');
   const gone = pendingBindVerdict({ ...e, seen: true }, undefined);
-  ok(gone.drop === true && gone.why === 'gone', 'an entry LISTED once and now gone from the live list (the fork died before its own id) ⇒ dropped at once, not at the cap', JSON.stringify(gone));
+  ok(gone.drop === true && gone.why === 'gone', 'an entry LISTED once and now gone from the live list (it died before its own id) ⇒ dropped at once', JSON.stringify(gone));
   ok(pendingBindVerdict(e, undefined).why === 'not-listed' && !pendingBindVerdict(e, undefined).drop, 'never listed yet (created ⇢ first broadcast) ⇒ still waits');
-  ok(mergePendingBind({ ...e, seen: true }, ['T-c']).seen === true, 'a later registration keeps the seen mark');
 }
 
 // ── source extraction: a method body by brace depth (strings in these bodies
@@ -184,20 +175,25 @@ async function driveFork(lifeSrc, fg) {
   return { run };
 }
 
-function driveSidebar(tasksSrc, fg, taskBind = null) {
-  const reg = extractMethod(tasksSrc, 'proto._registerPendingTaskBind = function(');
-  const proc = extractMethod(tasksSrc, 'proto._processPendingTaskBinds = function(');
-  if (!reg || !proc) return null;
-  const mk = (t) => new Function('mergePendingBind', 'pendingBindVerdict', 'sweepPendingBinds',
-    `return ${t.replace(/^proto\.\w+ = /, '')};`)(fg.mergePendingBind, fg.pendingBindVerdict, fg.sweepPendingBinds);
-  const bound = [];
-  const sb = { _pendingTaskBinds: new Map(), _webuiSessions: [], _taskBind: (id, key) => { bound.push(`${id}@${key}`); if (taskBind) taskBind(id, key); } };
-  sb._registerPendingTaskBind = mk(reg); sb._processPendingTaskBinds = mk(proc);
-  return { sb, bound };
+// THE HUB'S HALF (row B-16eb: until then a page kept the other groups in a list of its own, and a page closed before the fork's first message lost
+// them). What a fork's start owes, by ws-create's own two lines for it, cut from its source …
+const require = createRequire(import.meta.url);
+const OPS_PATH = path.join(REPO, 'src/server/conversation-ops.js');
+const OPS = require(OPS_PATH);
+const { spawnGroupIds } = require(path.join(REPO, 'src/new-session-spec.js'));
+const wsSrc = rd('src/ws-create.js');
+const FIRST_OWED = /^\s*_birthBind: (.*),$/m, OTHERS_OWED = /^\s*(if \(data\.fork && Array\.isArray\(data\.joinIds\)\) \{.*\})$/m;
+function owedBy(ws, msg) {
+  const data = { fork: msg.fork, taskId: msg.taskId, joinIds: msg.joinIds }, spawnGroups = spawnGroupIds(data), others = OTHERS_OWED.exec(ws);
+  const session = { _initialGroupId: spawnGroups[0] || null, _initialGroupIds: spawnGroups, _birthBind: new Function('spawnGroups', `return ${FIRST_OWED.exec(ws)[1]};`)(spawnGroups) };
+  if (others) new Function('data', 'spawnGroups', 'spawnGroupIds', 'session', others[1])(data, spawnGroups, spawnGroupIds, session);
+  return session;
 }
+// … and the one writer that adds it (conversation-ops settleBirthGroups), over the live sessions
+const hubOver = (ops, activeSessions, tasks) => ops.forDeps({ tasks, activeSessions, getSessionKey: (s) => `${s.backend}:${s.backendSessionId || s.claudeSessionId}` });
 
 // The owner's shape: a card in two groups, forked three ways.
-async function forkLegs(lifeSrc, tasksSrc, fg, label) {
+async function forkLegs(lifeSrc, hub, fg, label) {
   const res = {};
   const d = await driveFork(lifeSrc, fg);
   if (d.error) return { error: d.error };
@@ -212,41 +208,40 @@ async function forkLegs(lifeSrc, tasksSrc, fg, label) {
   res.atMessage = c3;
   const c4 = await d.run({ ...card, backendSessionId: FORK, sessionId: FORK }, tasksOf, 'x');
   res.none = c4;
-  // then the created handler's registration + the active-sessions transition
-  const s = driveSidebar(tasksSrc, fg);
-  if (s && c1) {
-    s.sb._registerPendingTaskBind('w-fork', [c1.taskId, ...(c1.extraTaskBinds || [])].filter(Boolean), { notId: c1.backendSessionId });
-    s.sb._webuiSessions = [{ id: 'w-fork', backend: 'claude', backendSessionId: PARENT }];
-    s.sb._processPendingTaskBinds();
-    res.beforeAdopt = [...s.bound];
-    s.sb._webuiSessions = [{ id: 'w-fork', backend: 'claude', backendSessionId: FORK }];
-    s.sb._processPendingTaskBinds();
-    res.afterAdopt = [...s.bound];
-    res.leftover = s.sb._pendingTaskBinds.size;
+  // then the hub: the session that create makes, before and after the fork has its own id
+  if (c1) {
+    const bound = [], fork = { mode: 'chat', backend: 'claude', host: null, createdAt: Date.now(), claudeSessionId: PARENT, backendSessionId: PARENT, _forkRequested: true, _forkSourceId: PARENT, ...owedBy(hub.ws, c1) };
+    const ops = hubOver(hub.ops, new Map([['w-fork', fork]]), { bind: (id, key) => { bound.push(`${id}@${key}`); return { id }; } });
+    ops.settleBirthGroups();
+    res.beforeAdopt = [...bound];
+    Object.assign(fork, { claudeSessionId: FORK, backendSessionId: FORK, forkedFrom: [PARENT] });
+    ops.settleBirthGroups();
+    res.afterAdopt = [...bound];
+    res.leftover = fork._birthBind ? 1 : 0;
   }
   return res;
 }
 const forkJudged = (r) => ({
-  card: !!r.card && r.card.taskId === 'T-alice' && JSON.stringify(r.card.extraTaskBinds) === '["T-bob"]' && r.card.fork === true,
-  terminal: !!r.terminal && r.terminal.taskId === 'T-alice' && JSON.stringify(r.terminal.extraTaskBinds) === '["T-bob"]',
+  card: !!r.card && r.card.taskId === 'T-alice' && JSON.stringify(r.card.joinIds) === '["T-bob"]' && r.card.fork === true,
+  terminal: !!r.terminal && r.terminal.taskId === 'T-alice' && JSON.stringify(r.terminal.joinIds) === '["T-bob"]',
   atMessage: !!r.atMessage && r.atMessage.taskId === 'T-alice' && r.atMessage.forkAtUuid === 'uuid-1',
-  none: !!r.none && !r.none.taskId && (r.none.extraTaskBinds || []).length === 0,
+  none: !!r.none && !r.none.taskId && (r.none.joinIds || []).length === 0,
   wait: Array.isArray(r.beforeAdopt) && r.beforeAdopt.length === 0,
   bind: Array.isArray(r.afterAdopt) && r.afterAdopt.join() === `T-alice@claude:${FORK},T-bob@claude:${FORK}` && r.leftover === 0,
 });
 
-console.log('③ DRIVEN — the real _doForkSession + the real pending-bind queue');
+console.log('③ DRIVEN — the real _doForkSession, then what the hub owes that fork and the pass that adds it');
 const lifeSrc = rd('src/lib/session-lifecycle.js');
-const tasksSrc = rd('src/lib/sidebar-tasks.js');
+const HUB = { ws: wsSrc, ops: OPS };
 {
-  const r = await forkLegs(lifeSrc, tasksSrc, FG, 'real');
+  const r = await forkLegs(lifeSrc, HUB, FG, 'real');
   const j = forkJudged(r);
-  ok(verdictOf(j.card), 'card Fork… ⇒ createSession({fork:true, taskId: first group, extraTaskBinds: [the rest]})', JSON.stringify(r.card && { taskId: r.card.taskId, extra: r.card.extraTaskBinds }));
+  ok(verdictOf(j.card), 'card Fork… ⇒ createSession({fork:true, taskId: first group, joinIds: [the rest]})', JSON.stringify(r.card && { taskId: r.card.taskId, joins: r.card.joinIds }));
   ok(verdictOf(j.terminal), 'terminal-mode fork (forkSession\'s non-chat branch calls the same method) ⇒ the same plan');
   ok(verdictOf(j.atMessage), 'fork-at-message (the chat view\'s hand-built handle, no webuiId) ⇒ the same plan');
   ok(verdictOf(j.none), 'a source in no group ⇒ no taskId, nothing extra');
-  ok(verdictOf(j.wait), 'while the fork\'s live row still carries the PARENT id nothing is bound (the entry is kept)', JSON.stringify(r.beforeAdopt));
-  ok(verdictOf(j.bind), 'the fork\'s own id appears ⇒ bound to BOTH groups under the fork\'s key, entry consumed', JSON.stringify(r.afterAdopt));
+  ok(verdictOf(j.wait), 'while the fork\'s live row still carries the PARENT id the hub adds nothing (it still owes both)', JSON.stringify(r.beforeAdopt));
+  ok(verdictOf(j.bind), 'the fork\'s own id appears ⇒ added to BOTH groups under the fork\'s key, nothing owed any more', JSON.stringify(r.afterAdopt));
 }
 
 // (④ the wiring + the census over src/lib — MOVED to the fast scripts/test-fork-groups-pins.mjs — lane lg-text-legs-3, B-94d3: a leg that reads only source text runs in every lane's gate)
@@ -256,26 +251,28 @@ console.log('⑤ NEGATIVE CONTROLS (mutant copies outside the tree)');
   const M = mutantCopies('fork-groups', REPO);
   // (a) session-lifecycle.js without the plan: the pre-fix create
   const noPlan = lifeSrc
-    .replace(/      taskId: forkGroups\.taskId \|\| undefined,\n      extraTaskBinds: forkGroups\.pendingBinds,\n/, '');
+    .replace(/      taskId: forkGroups\.taskId \|\| undefined,\n      joinIds: forkGroups\.joinIds,\n/, '');
   ok(noPlan !== lifeSrc, 'control (a) edit applied');
   const pa = M.write('src/lib/session-lifecycle.js', noPlan, 'noplan');
-  const ra = await forkLegs(fs.readFileSync(pa, 'utf8'), tasksSrc, FG, 'noplan');
+  const ra = await forkLegs(fs.readFileSync(pa, 'utf8'), HUB, FG, 'noplan');
   const ja = forkJudged(ra);
   ok(!ja.card && !ja.terminal && !ja.atMessage, 'control (a): a fork without the plan is spawned into NO group ⇒ ③ RED (the owner\'s bug, reproduced)');
-  // (b) fork-groups.js without the fork-source guard
-  const fgSrc = fs.readFileSync(FG_PATH, 'utf8');
-  const noGuard = fgSrc.replace("  if (entry?.notId && bsid === entry.notId) return { wait: true, why: 'fork-source-id' };\n", '');
-  ok(noGuard !== fgSrc, 'control (b) edit applied');
-  const pb = M.write('src/lib/fork-groups.js', noGuard, 'noguard');
-  const FGb = await import(pathToFileURL(pb).href);
-  const rb = await forkLegs(lifeSrc, tasksSrc, FGb, 'noguard');
+  // (b) conversation-ops.js without the fork's wait
+  const opsSrc = fs.readFileSync(OPS_PATH, 'utf8');
+  const noGuard = opsSrc.replace("birthBindVerdict(s, { forkPending: require('../claude-lock-capture.js').liveForkPending(s) })", 'birthBindVerdict(s, { forkPending: false })');
+  ok(noGuard !== opsSrc, 'control (b) edit applied');
+  const rb = await forkLegs(lifeSrc, { ...HUB, ops: M.load('src/server/conversation-ops.js', noGuard, 'noguard') }, FG, 'noguard');
   const jb = forkJudged(rb);
-  ok(!jb.wait && !jb.bind, 'control (b): without the guard the PARENT is bound and the entry consumed — the fork is never tagged ⇒ ③ RED', JSON.stringify({ before: rb.beforeAdopt, after: rb.afterAdopt }));
+  ok(jb.wait && !jb.bind && rb.leftover === 0, 'control (b): without the wait the add is spent while the fork still shows its source — the bind refuses that one, and the fork is never added ⇒ ③ RED', JSON.stringify({ before: rb.beforeAdopt, after: rb.afterAdopt, owed: rb.leftover }));
+  // (b2) ws-create.js without the other groups
+  const firstOnly = wsSrc.replace(OTHERS_OWED, '');
+  ok(firstOnly !== wsSrc, 'control (b2) edit applied');
+  const rb2 = await forkLegs(lifeSrc, { ...HUB, ws: firstOnly }, FG, 'firstonly');
+  ok(!forkJudged(rb2).bind && rb2.afterAdopt.join() === `T-alice@claude:${FORK}`, 'control (b2): a create that does not hear of the other groups ⇒ the fork is in the first alone ⇒ ③ RED', JSON.stringify(rb2.afterAdopt));
   globalThis.__forkMutants = M;
 }
 
 // ── ⑥ the terminal-mode fork, end to end over the real modules ──
-const require = createRequire(import.meta.url);
 const LC_PATH = path.join(REPO, 'src/claude-lock-capture.js');
 const LC = require(LC_PATH);
 const { readPpid } = require(path.join(REPO, 'src/cli-identity.js'));
@@ -301,21 +298,19 @@ async function terminalForkChain(lc) {
   const d = await driveFork(lifeSrc, FG);
   const card = { backend: 'claude', backendSessionId: PARENT, sessionId: PARENT, cwd: CWD, webuiName: 'Alice', webuiMode: 'terminal' };
   const msg = await d.run(card, (s) => ((s.backendSessionId || s.sessionId) === PARENT ? tgm.list().filter((g) => g.sessions.includes(`claude:${PARENT}`)) : []), '');
-  out.msg = msg && { taskId: msg.taskId, extra: msg.extraTaskBinds, fork: msg.fork };
-  // the server: ws-create's rows (a fork is SEEDED with its source's id)
+  out.msg = msg && { taskId: msg.taskId, joins: msg.joinIds, fork: msg.fork };
+  // the server: ws-create's rows (a fork is SEEDED with its source's id), and what the fork's start owes
   const T0 = Date.now() - 60_000, T1 = T0 + 30_000;
   const parent = { mode: 'terminal', backend: 'claude', host: null, cwd: CWD, createdAt: T0, claudeSessionId: PARENT, backendSessionId: PARENT };
-  const fork = { mode: 'terminal', backend: 'claude', host: null, cwd: CWD, createdAt: T1, claudeSessionId: PARENT, backendSessionId: PARENT, _forkRequested: true, _initialGroupId: msg?.taskId || null };
+  const fork = { mode: 'terminal', backend: 'claude', host: null, cwd: CWD, createdAt: T1, claudeSessionId: PARENT, backendSessionId: PARENT, _forkRequested: true, _forkSourceId: PARENT, ...owedBy(wsSrc, msg || {}) };
   const active = new Map([['w-parent', parent], ['w-fork', fork]]);
   // the CLI's lock files (the fork's lock names the id it minted)
   fs.writeFileSync(path.join(lockDir, '41001.json'), JSON.stringify({ pid: 41001, sessionId: FORK, cwd: CWD, startedAt: T1 + 400 }));
   fs.writeFileSync(path.join(lockDir, '41000.json'), JSON.stringify({ pid: 41000, sessionId: PARENT, cwd: CWD, startedAt: T0 + 300 }));
-  // the client queue, bound to the real store
-  const q = driveSidebar(tasksSrc, FG, (id, key) => tgm.bind(id, key));
-  q.sb._registerPendingTaskBind('w-fork', [msg?.taskId, ...(msg?.extraTaskBinds || [])].filter(Boolean), { notId: msg?.backendSessionId || null });
-  const tick = () => { q.sb._webuiSessions = [...active].map(([id, s]) => ({ id, backend: s.backend, backendSessionId: s.backendSessionId, claudeSessionId: s.claudeSessionId })); q.sb._processPendingTaskBinds(); };
-  tick();
-  out.boundBeforeCapture = [...q.bound];
+  // the hub's pass over the real store; whom it added: everyone on the two lists but the parent
+  const pass = hubOver(OPS, active, tgm), added = () => tgm.list().flatMap((g) => g.sessions.filter((k) => k !== `claude:${PARENT}`).map((k) => `${g.id}@${k}`));
+  pass.settleBirthGroups();
+  out.boundBeforeCapture = added();
   // ws-create's chain: the attempt guard + the pick (the fork's wrapper owns 41001) + the adoption
   out.wanted = lc.lockCaptureWanted(fork);
   for (let attempt = 0; attempt < 3 && lc.lockCaptureWanted(fork); attempt++) {
@@ -324,8 +319,10 @@ async function terminalForkChain(lc) {
   }
   out.forkId = fork.claudeSessionId; out.forkedFrom = fork.forkedFrom; out.stillWanted = lc.lockCaptureWanted(fork);
   out.parentWanted = lc.lockCaptureWanted(parent); out.parentId = parent.claudeSessionId;
-  tick();
-  out.bound = [...q.bound]; out.leftover = q.sb._pendingTaskBinds.size;
+  // …and the pass again: a terminal's conversation is asked for its beginning first (its transcript is not written yet: it begins here), off the loop
+  pass.settleBirthGroups();
+  for (let i = 0; i < 500 && fork._birthBind && fork.claudeSessionId !== PARENT; i++) await new Promise((r) => setTimeout(r, 10));
+  out.bound = added(); out.leftover = fork._birthBind ? 1 : 0;
   // persisted membership of the FORK's own conversation, no spawn group to lean on
   // (keyed by the conversation's REAL id — the lock names it — never by the
   // row's id: a row that kept the parent's id "has" both groups through the
@@ -335,7 +332,7 @@ async function terminalForkChain(lc) {
   return out;
 }
 const chainJudged = (r) => ({
-  plan: !!r.msg && r.msg.fork === true && r.msg.taskId === r.ids[0] && JSON.stringify(r.msg.extra) === JSON.stringify([r.ids[1]]),
+  plan: !!r.msg && r.msg.fork === true && r.msg.taskId === r.ids[0] && JSON.stringify(r.msg.joins) === JSON.stringify([r.ids[1]]),
   waited: Array.isArray(r.boundBeforeCapture) && r.boundBeforeCapture.length === 0,
   captured: r.wanted === true && r.forkId === FORK && JSON.stringify(r.forkedFrom) === JSON.stringify([PARENT]) && r.stillWanted === false && r.adopted?.forkRequested === false,
   parentKept: r.parentWanted === false && r.parentId === PARENT,
@@ -769,11 +766,11 @@ console.log('⑥ END TO END — the terminal-mode fork learns its own id and lan
 {
   const r = await terminalForkChain(LC);
   const j = chainJudged(r);
-  ok(verdictOf(j.plan), 'terminal card Fork… ⇒ the plan rides the create (first group taskId, the other pending)', JSON.stringify(r.msg));
+  ok(verdictOf(j.plan), 'terminal card Fork… ⇒ the plan rides the create (first group taskId, the other beside it)', JSON.stringify(r.msg));
   ok(verdictOf(j.waited), 'while the fork\'s row carries the PARENT id (seeded), nothing is bound', JSON.stringify(r.boundBeforeCapture));
   ok(verdictOf(j.captured), 'the lock capture runs for a pending TERMINAL fork, adopts the lock its OWN wrapper\'s CLI wrote, records forkedFrom, disarms', JSON.stringify({ wanted: r.wanted, forkId: r.forkId, forkedFrom: r.forkedFrom, still: r.stillWanted }));
   ok(verdictOf(j.parentKept), 'the parent (its own id) is not re-captured and keeps its id');
-  ok(verdictOf(j.bound), 'the queue binds BOTH groups under the fork\'s OWN key and empties', JSON.stringify(r.bound));
+  ok(verdictOf(j.bound), 'the hub adds it to BOTH groups under the fork\'s OWN key and owes nothing more', JSON.stringify(r.bound));
   ok(verdictOf(j.groups), 'groupsForSession(claude:<fork own id>) with NO spawn group names both groups — the persisted membership the owner asked for', JSON.stringify(r.forkGroups));
   ok(JSON.stringify([...r.agentView].sort()) === JSON.stringify([...r.ids].sort()), 'the agent\'s task context (groupsForSession with the session\'s _initialGroupId) names both groups');
   const chat = { mode: 'chat', backend: 'claude', claudeSessionId: PARENT, _forkRequested: true };
