@@ -194,20 +194,20 @@ console.log('\n— ⑦ an end that waits carries the mark: its own terminal\'s e
 
   // A PAIRED MACHINE's HELD TERMINAL (B-fb3d) is marked BEFORE its machine is asked, by the very press that ends it: that press goes on past its own
   // mark, who joined at the ask is answered by the same promise, and its pages hear «ending» though the promise is older than the word
-  const kept = async (tag, ws, more = {}, ms = 5000) => {
+  const kept = async (tag, ws, more = {}, { ms = 5000, till = (d, c) => d.all(c.id, 'killed').length >= 2 } = {}) => {
     const h = hub(tag, 0), d = doorOf(h, ws), c = conv(h, { heldThere: true, ...more }), back = quietly(h);
     try {
       for (let i = 0; i < 2; i++) d.press(c.id, { press: 'abcd1234' });
-      await until(() => d.all(c.id, 'killed').length >= 2, ms); await sleep(100);
+      await until(() => till(d, c), ms); await sleep(100);
       return { answers: d.all(c.id, 'killed').map((k) => k.m.ok), exited: d.all(c.id, 'exited').length, ending: d.all(c.id, 'session-ending').length, asks: d.far.asks, row: activeSessions.has(c.id), record: there(c.record) };
     } finally { activeSessions.delete(c.id); back(); }
   };
   const whole = (k) => k.answers.length === 2 && k.answers.every((a) => a === true) && k.exited === 1 && k.ending === 1 && k.asks === 1 && !k.row && !k.record;
   const k1 = await kept('kept'), k2 = await kept('kept-own', undefined, { own: true });
   ok(whole(k1) && whole(k2), '⑦ a paired machine\'s held terminal, with its local half\'s socket and with none: its machine asked once, one «ending», one «exited», both frames answered, its row and its record gone', [k1, k2]);
-  const kx = await kept('kept-red-self', wsCopy([['        if (!heldSid && pre._ending && ', '        if (pre._ending && ']], 'joins-itself'), {}, 800);
+  const kx = await kept('kept-red-self', wsCopy([['        if (!heldSid && pre._ending && ', '        if (pre._ending && ']], 'joins-itself'), {}, { ms: 500 });
   ok(kx.answers.length === 0 && kx.row && kx.record, '⑦ RED (a held terminal\'s press joins the mark it made itself): nobody is ever answered and the row stays', kx);
-  const ky = await kept('kept-red-anew', wsCopy([['        if (!endSettle) {   // a held', '        if (true) {   // a held']], 'promise-anew'), {}, 800);
+  const ky = await kept('kept-red-anew', wsCopy([['        if (!endSettle) {   // a held', '        if (true) {   // a held']], 'promise-anew'), {}, { till: (d, c) => !activeSessions.has(c.id) });   // until the end is through, however slow the machine
   ok(ky.answers.length < 2 && !ky.row, '⑦ RED (its promise made anew at the mark): the frame that joined at the ask is never answered', ky);
   const kz = await kept('kept-red-word', wsCopy([['        if (session._endState !== \'ending\') markEnding();', '        if (!session._ending) markEnding();']], 'by-the-promise'), { own: true });
   ok(kz.ending === 0 && kz.answers.length === 2, '⑦ RED (the word said by the promise): the pages of one with no socket never hear «ending»', kz);
