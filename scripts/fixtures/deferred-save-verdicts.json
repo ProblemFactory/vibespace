@@ -39,19 +39,14 @@
   "why": "whose kill it is, joined"
  },
  {
-  "key": "jobs · src/jobs.js · JobManager._killAnswered · _save()",
+  "key": "jobs · src/jobs.js · JobManager._killKept · _save()",
   "verdict": "none",
-  "why": "the kill's answer, already given"
+  "why": "a kill's answer, already given"
  },
  {
   "key": "jobs · src/jobs.js · JobManager._killOver · _save()",
   "verdict": "none",
   "why": "a finished kill's record goes"
- },
- {
-  "key": "jobs · src/jobs.js · JobManager._killTreeAct > finish · _save()",
-  "verdict": "none",
-  "why": "what a kill left, numbers alone"
  },
  {
   "key": "jobs · src/jobs.js · JobManager._killStands · _save()",

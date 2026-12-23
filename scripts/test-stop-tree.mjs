@@ -363,7 +363,7 @@ console.log('§7 B-c134 cure MUST B — A STOP THAT COULD NOT END EVERYTHING TEL
     PI.hubShapedIn = () => false;   // r9010 (e): no member is a hub by its shape here (never a read of the machine)
     PI.treeOf = () => Object.assign([{ pid: 9101, starttime: 1, pgid: 9101, comm: 'make' }, { pid: 9102, starttime: 1, pgid: 9102, comm: 'sleep' }, { pid: 9103, starttime: 1, pgid: 9103, comm: 'cc1' }], { cut: true, pruned: 0, keptOut: [] });   // cc1: its pid recycled (it had ended)
     PI.signalIdentity = (m) => (m.comm === 'make' ? { ok: false, why: 'not-ours' } : m.comm === 'cc1' ? { ok: false, why: 'pid-recycled' } : { ok: true });
-    try { fn.call({ d: { log: (l) => said.push(l) }, _runLogFile: () => '/the/run/current.log', _runLogLine: (f, l) => into.push(l), _hubTest: () => () => false, _hubShapeRoot: () => () => false, _askBy: (at) => at + 3000, _killLeft: () => { }, _save: () => { } }, { id: 'jb-t' }, { pid: 9100, starttime: 1 }); } finally { PI.signalIdentity = sig0; PI.treeOf = tree0; PI.hubShapedIn = shape0; }
+    try { fn.call({ d: { log: (l) => said.push(l) }, _runLogFile: () => '/the/run/current.log', _runLogLine: (f, l) => into.push(l), _hubTest: () => () => false, _hubShapeRoot: () => () => false, _askBy: (at) => at + 3000, _killLeft: () => { }, _killKept: () => { } }, { id: 'jb-t' }, { pid: 9100, starttime: 1 }); } finally { PI.signalIdentity = sig0; PI.treeOf = tree0; PI.hubShapedIn = shape0; }
     return { said: said.join(' | '), into: into.join(' | ') };
   };
   const kt = drive(JobManager.prototype._killTreeAct);   // B-6eab: the tree's act (its judge by kept shapes: none unread here, so all of it runs in this turn)
@@ -760,7 +760,7 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
   let seq10 = 0;
   const scene = async (Mod, tag, act) => {
     const dd = path.join(D, 'main-door-' + tag); fs.mkdirSync(dd, { recursive: true });
-    const J = new Mod.JobManager({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: () => { }, apiBase: 'http://127.0.0.1:9', memoryRungs: [], hubParentPid: wid.pid });
+    const J = new Mod.JobManager({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: () => { }, apiBase: 'http://127.0.0.1:9', memoryRungs: [], killRecordMs: 0 /* B-dc30: its kill in the press's own turn, never on its record's landing */, hubParentPid: wid.pid });
     J.init();
     const T = Date.now() - 60000, kind = act === 'timeout' ? 'task' : 'service';
     const job = { id: 'jb-2c5c' + String(++seq10).padStart(4, '0'), kind, name: 'vibespace-restart', state: 'up', desiredUp: kind === 'service', createdAt: T, cmd: { argv: ['node', 'server.js'] },
