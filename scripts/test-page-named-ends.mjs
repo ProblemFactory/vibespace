@@ -237,15 +237,16 @@ await section('§ 4 the lists hand the page the start', async () => {
   const byNumber = await hmn.discoverSessions('h2', { ttlMs: 0 });
   ok(of(byNumber, 'conv-d').status === 'remote-running' && of(byNumber, 'conv-d').pid === D.pid && of(byNumber, 'conv-b').pidStart === B.start, 'RED (a copy whose listing reads that start only where the lock states none): the dead conversation is listed as running under the other program\'s number', of(byNumber, 'conv-d'));
   // the login shell of that machine reads the script: in every shell here a living one keeps its row and its start, a dead one has none —
-  // with a process folder, and without one
+  // with a process folder, and without one. There the start is what ps says, and a shell may bring its own (busybox's takes its built-in one,
+  // which states no start of a number): nothing is proven then, so every lock stands and the row whose lock states none has none
   const noFolder = (script, os = 'Darwin') => script.split('/proc/').join(`${ROOT}/no-proc/`).split('$(uname -s 2>/dev/null)').join(os);
-  const byShell = [];
+  const byShell = [], silent = shells.filter((sh) => runHere(sh, 'ps -p $$ -o lstart= 2>/dev/null').trim() === '');
   for (const sh of shells) for (const gone of [false, true]) {
     hm._ssh = async (h, script) => runHere(sh, gone ? noFolder(script) : script);
-    const rows = await hm.discoverSessions('h2', { ttlMs: 0 }), b = of(rows, 'conv-b');
-    byShell.push([`${sh.join(' ')}${gone ? ', no process folder' : ''}`, of(rows, 'conv-a').pid === A.pid && of(rows, 'conv-a').pidStart === A.start && b.pid === B.pid && (gone ? /^u[A-Z]/.test(String(b.pidStart)) : b.pidStart === B.start) && !runs(rows, 'conv-d') && !runs(rows, 'conv-e')]);
+    const rows = await hm.discoverSessions('h2', { ttlMs: 0 }), b = of(rows, 'conv-b'), none = gone && silent.includes(sh), dead = ['conv-d', 'conv-e'].map((s) => runs(rows, s));
+    byShell.push([`${sh.join(' ')}${gone ? ', no process folder' : ''}${none ? ', a ps that states no start' : ''}`, of(rows, 'conv-a').pid === A.pid && of(rows, 'conv-a').pidStart === A.start && b.pid === B.pid && (none ? b.pidStart === undefined : gone ? /^u[A-Z]/.test(String(b.pidStart)) : b.pidStart === B.start) && dead.every((r) => r === none)]);
   }
-  ok(byShell.length >= 4 && byShell.every(([, right]) => right), `the listing's script in every shell here (${shells.length}), with a process folder and without one`, byShell);
+  ok(byShell.length >= 4 && !silent.includes(shells[0]) && byShell.every(([, right]) => right), `the listing's script in every shell here (${shells.length}), with a process folder and without one (${silent.length} of them with a ps that states no start: every lock stands there)`, byShell);
   hm._ssh = async (h, script) => runHere(['sh'], noFolder(script));   // …and a machine with no process folder that says it is a Mac
   const mac = await hm.discoverSessions('h2', { ttlMs: 0 });
   ok(/^u[A-Z]/.test(String(of(mac, 'conv-b').pidStart)) && PI.shownStart(of(mac, 'conv-b').pidStart) !== null, 'the ssh list of a machine with no process folder: ps\'s start, in the one form', of(mac, 'conv-b'));
