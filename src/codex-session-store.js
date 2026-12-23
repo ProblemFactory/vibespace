@@ -1072,7 +1072,20 @@ function noteNotLoadedOnce(threadId, why) {
   _notLoadedSaid.add(threadId);
   console.warn(`[codex] ${threadId}: its history is not loaded yet — the transcript reader could not read it (${why}); nothing is read on the main loop (row B-422c)`);
 }
-async function parseCodexSessionJsonlAsync(threadId, { fp: known, cut = null } = {}) {   // cut: an EARLIER file of the history (its entry: B-437e unit 1 B1) — read to where the history left it
+const _partSaid = new Set();
+/** …and a part of a history that is refused for good: said once a file (the conversation itself is loaded, without it) */
+function notePartOnce(threadId, { fp, readerCause }) {
+  const key = `${threadId}|${fp}`;
+  if (_partSaid.has(key)) return;
+  if (_partSaid.size > 256) _partSaid.clear();
+  _partSaid.add(key);
+  console.warn(`[codex] ${threadId}: a part of its history is not shown — the file ${codexFileIdOf(fp) || 'of a parent'} (${readerCause || 'not readable'}); the rest is`);
+}
+/** a file of a history that was not read, as this module's reads answer it: an empty list that names the file and its refusal */
+const notReadOf = (r, fp, retryAt = null) => Object.assign([], { notLoaded: NOT_LOADED, fp, why: r.message, storageHung: !!r.storageHung, retryAt: r.final ? null : retryAt, readerGone: !!r.readerGone, readerCause: r.readerCause || null, ...(r.readerDetail ? { readerDetail: r.readerDetail } : {}), ...(r.stays ? { stays: true } : {}) });
+/** `went` (r15844): this read stands in the read line — a compressed record with no copy yet is NAMED (`needs`), never waited for; what the
+ *  door answered for a file already is its answer here */
+async function parseCodexSessionJsonlAsync(threadId, { fp: known, cut = null, went = null } = {}) {   // cut: an EARLIER file of the history (its entry: B-437e unit 1 B1) — read to where the history left it
   let fp = null;
   if (known !== undefined) fp = known || null;   // B-f3f9: a path this read already looked up (null = not on disk) — never a second walk
   else { try { fp = await findCodexSessionJsonlPathAsync(threadId); } catch { fp = null; } }   // B-a60e remainder: awaited in the rollout index
@@ -1095,9 +1108,12 @@ async function parseCodexSessionJsonlAsync(threadId, { fp: known, cut = null } =
         }
       } }
     try {
+      const no = went && went.get(fp), C = require('./adapters/codex');
+      if (no) return notReadOf(no, fp, C.nextReadAt(fp));
       const { readJsonlBoundedParsedPagedAsync } = require('./adapters/codex');
-      const r = await readJsonlBoundedParsedPagedAsync(fp, { tailOnly: true, cut, onFail: (w, refused) => { why = w; refusal = refused || null; } });   // in pages: the loop free between them
+      const r = await readJsonlBoundedParsedPagedAsync(fp, { tailOnly: true, cut, door: !went, onFail: (w, refused) => { why = w; refusal = refused || null; } });   // in pages: the loop free between them
       if (Array.isArray(r)) return r;
+      if (r && r.needs) return Object.assign([], { needs: r.needs });
     } catch (e) { why = 'the off-loop read threw: ' + ((e && e.message) || e); }
     // ROW B-422c (主开发 r1006 — A for every road): the POOL refused (closed, no worker, a deadline, a hung path, the lane's bound or
     // wait): NOTHING is parsed on the loop — «not loaded yet» (an empty list tagged; the reader says it, the page shows it). The op's
@@ -1111,7 +1127,7 @@ async function parseCodexSessionJsonlAsync(threadId, { fp: known, cut = null } =
         try { return await C.readCodexRolloutSliced(fp, { cut }); } catch (e) { why = `${why}; the main process's read failed too (${(e && e.message) || e})`; }
       }
       noteNotLoadedOnce(threadId, why);
-      return Object.assign([], { notLoaded: NOT_LOADED, why, storageHung: !!refusal.storageHung || C.fileStorageHung(fp), retryAt: C.nextReadAt(fp), readerGone: C.poolGone(), readerCause: refusal.readerCause || C.readerCauseFor(fp) });   // r1243 items 1 + 2: which door refused (r3077: and its cause), when the page asks again
+      return Object.assign([], { notLoaded: NOT_LOADED, why, storageHung: !!refusal.storageHung || C.fileStorageHung(fp), retryAt: refusal.final ? null : C.nextReadAt(fp), readerGone: C.poolGone(), readerCause: refusal.readerCause || C.readerCauseFor(fp), ...(refusal.readerDetail ? { readerDetail: refusal.readerDetail } : {}), ...(refusal.stays ? { stays: true, fp } : {}) });   // r1243 items 1 + 2: which door refused (r3077: and its cause), when the page asks again
     }
   }
   return parseCodexSessionJsonl(threadId, { why, fp, cut });   // no rollout on disk: the thread/read copy (no file read), never a second walk; an op's own failure: the old road, said
@@ -1164,6 +1180,25 @@ function _nextRead() {
   if (!job) return;
   _reading = true;
   Promise.resolve().then(job.fn).then(job.resolve, job.reject).finally(() => { _reading = false; _nextRead(); });
+}
+/** ONE READ's TURNS OF THE LINE (B-574d, 主开发 r15844): a compressed record is unpacked for up to 90 s, and that wait, held inside the line,
+ *  held the read of every other conversation. So a turn that meets a record with no copy yet ENDS and names it (`needs`, and the read's
+ *  `files`: their copies are held in hand from then on); the door is asked out here, and the read takes a turn again, behind the reads
+ *  that waited meanwhile. `went`: what the door answered — a file in it is refused, passed over from then on. A conversation with no such
+ *  record takes its one turn, as before; one file is asked for at most three times (src/adapters/codex.js unpackForRead) */
+async function throughTheDoor(went, turn) {
+  const C = require('./adapters/codex'), asked = new Map(), held = [];
+  try {
+    for (;;) {
+      const got = await turn();
+      if (!got || !got.needs) return got;
+      const fp = got.needs;
+      held.push(require('./zst-plain.js').hold(got.files));
+      asked.set(fp, (asked.get(fp) || 0) + 1);
+      const no = await C.unpackForRead(fp, asked.get(fp));
+      if (no) went.set(fp, no);
+    }
+  } finally { for (const letGo of held) letGo(); }
 }
 /** the reads waiting their turn now (the attach's acks say it; tests read it) */
 function readsWaiting() { return { person: _readLine.person.length, bulk: _readLine.bulk.length, reading: _reading }; }
@@ -1231,32 +1266,73 @@ class CodexSessionMessages {
     // Referenced fork off a parent larger than that reads the parent's TAIL,
     // which the boundary then (correctly) rejects: bounded, never wrong records.
     const ancestry = resolveCodexForkAncestry(threadId, this._session?.forkedFrom || [], { partial });
+    const reads = [], holes = [];
+    const syncRead = ({ threadId: id, fp }, cut, before) => {   // `_passed`: unpackHere's · `before`: what was read so far — one refused for good, among others, is a hole after it
+      const no = this._passed && this._passed.get(fp), r = no ? notReadOf(no, fp) : parseCodexSessionJsonl(id, { why: SYNC_ROAD, fp, cut });
+      if (r && r.notLoaded) { reads.push(r); if (r.stays) holes.push({ fp, after: lastTimeOf(before) }); }
+      return r;
+    };
     let history = [];
     // Every file's records are tagged with THAT file's thread id (tagRecordThread)
     // — the normalizer keys each response's ledger meta by the record's own
     // file, exactly as the walker does; the reader's id is only the default
     // for provenance-less records (the live buffer below).
-    const files = [...ancestry.map((a) => ({ ...a, fp: fpOf(a.fileId || a.id, true), threadId: a.id })), ...(threadId ? [{ fp: fpOf(threadId), threadId }] : [])], holes = [];
+    const files = [...ancestry.map((a) => ({ ...a, fp: fpOf(a.fileId || a.id, true), threadId: a.id })), ...(threadId ? [{ fp: fpOf(threadId), threadId }] : [])];
     const held = files.length > 1 || partial.gap ? codexHeld(files, (f) => { if (!f.fp || fileStorageHung(f.fp)) return 0; try { return codexBytesOf(f); } catch (e) { if (!e.code) throw e; return 0; } }) : { gives: [{}], whole: true };   // a file the disk does not give: its own read below says so
     for (const [i, a] of ancestry.entries()) {
       const { id: forkId, untilOrdinal } = a, give = held.gives[i];
       if (!give) continue;
-      if (give.hole) { holes.push({ fp: files[i].fp, after: lastTimeOf(history) }); continue; }
-      const forkRead = parseCodexSessionJsonl(forkId, { why: SYNC_ROAD, fp: files[i].fp, cut: { ...a, ...give } });
-      if (forkRead && forkRead.notLoaded) partial.notRead = forkRead.why || 'not read';   // r8661 (1): a file not read whole is «not loaded», never an empty part
+      const forkRead = syncRead(files[i], { ...a, ...give }, history);
       const forkHistory = tagRecordThread(cutRecordsAtOrdinal(forkRead, untilOrdinal), forkId);
       if (forkHistory.length) history = mergeCodexRecords(history, forkHistory);
     }
-    const last = threadId ? files[files.length - 1] : null, unread = !!last && files.length > 1 && !!held.gives[files.length - 1].hole;
-    if (unread) holes.push({ fp: last.fp, after: lastTimeOf(history) });
-    const currentRead = last && !unread ? parseCodexSessionJsonl(threadId, { why: SYNC_ROAD, fp: last.fp }) : [];
-    if (currentRead && currentRead.notLoaded) partial.notRead = currentRead.why || 'not read';
+    const currentRead = threadId ? syncRead(files[files.length - 1], null, history) : [];
     const currentHistory = threadId ? tagRecordThread(currentRead, threadId) : [];
     if (currentHistory.length) history = mergeCodexRecords(history, currentHistory);
+    partial.notRead = this._sayNotRead(reads, history.length);   // r8661 (1): a file not read whole is «not loaded», never an empty part
+    if (!history.length) holes.length = 0;   // a hole is one among others that were read
     if (partial.later) holes.push({ fp: partial.later, after: lastTimeOf(history) });
     const live = parseBufferRecords(this._session?.buffer || '');
     this._all = withGap(withHoles(mergeCodexRecords(history, live), holes), gapSaid(partial, held));
     this._markRead(partial, threadId);
+  }
+
+  /** A READER ON A THREAD OF ITS OWN (the search index's, src/search-index-worker.js): the copies of the compressed records its raw() will
+   *  read are made there first — raw() only looks (B-574d, src/zst-plain.js) — each of its files by that file's own id (B-437e unit 1 B1),
+   *  the newest first, and only those the held part reaches (codexHeld, as raw() asks it): one behind it is not opened. They are held in
+   *  hand together (主开发 r16138): the copy of one is never tidied away for the next one's; raw() reads them in the step that comes back from
+   *  here, before any other landing of this thread.
+   *  A fork parent that does not come, whatever the cause, is passed over (r15844: `_passed`): the conversation's own text is searched, as on
+   *  the release. A file of the conversation's own refused for good is a hole, and its others are read; where none of its own is, or one is
+   *  refused for a cause that passes, it throws by name */
+  async unpackHere() {
+    const ZP = require('./zst-plain.js'), threadId = getCodexHistorySessionId(this._session), partial = {}, files = [];
+    for (const a of resolveCodexForkAncestry(threadId, this._session?.forkedFrom || [], { partial })) files.push({ ...a, threadId: a.id, fp: codexFileLookup(a.fileId || a.id).fp });
+    files.push({ threadId, fp: partial.present || (threadId ? codexRolloutLookup(threadId).fp : null) });
+    const own = (f) => String(f.threadId) === String(threadId), asked = new Map(), letGo = ZP.hold(files.map((f) => f.fp));
+    this._passed = new Map();
+    let last = null;
+    try {
+      for (;;) {
+        let need = null;   // the next one this read opens that has no copy yet
+        const { gives } = codexHeld(files, (f) => {
+          if (need || !f.fp || fileStorageHung(f.fp)) return 0;
+          if (this._passed.has(f.fp)) return null;
+          try { return codexBytesOf(f); } catch (e) { if (!e.code) throw e; if (String(e.code).startsWith('EZST')) need = { f, e }; return 0; }
+        });
+        if (!need) {
+          if (last && !files.some((f, i) => own(f) && f.fp && gives[i] && !this._passed.has(f.fp))) throw last;
+          return;
+        }
+        const { f: { fp }, e } = need, mine = own(need.f), n = (asked.get(fp) || 0) + 1;
+        asked.set(fp, n);
+        const no = n > 3 ? e : await ZP.unpackedHere(fp).then(() => null, (x) => x);   // written to again and again: busy
+        if (!no) continue;
+        if (mine && !ZP.STAYS.includes(no.code)) throw no;
+        this._passed.set(fp, { message: no.message, readerCause: ZP.zstCauseOf(no), stays: true });
+        if (mine) last = no;
+      }
+    } finally { letGo(); }
   }
 
   /** B-a60e remainder, FOLDED INTO LINE 411's DOOR (主开发 r2439): a rollout «not known yet» at this read is one more CAUSE of
@@ -1274,7 +1350,37 @@ class CodexSessionMessages {
 
   /** r2743 (2): THE LOADED MARK's PAIRS — a re-read starts from nothing, so ONE reader never says loaded while line 411's storage still
    *  refuses (its cause set by this read, ours cleared), nor «not loaded» over a history that came in (an earlier read's cause kept) */
-  _resetNotLoaded() { this.notLoaded = null; this.notLoadedStorage = false; this.notLoadedRetryAt = null; this.notLoadedReaderGone = false; this.notLoadedNotKnown = false; this.notFound = false; }
+  _resetNotLoaded() { this._causeRank = 0; this.notLoaded = null; this.notLoadedStorage = false; this.notLoadedRetryAt = null; this.notLoadedReaderGone = false; this.notLoadedReaderCause = null; this.notLoadedDetail = null; this.notLoadedNotKnown = false; this.notFound = false; this.refusedParts = []; }
+
+  /** THE FILES OF A READ THAT DID NOT COME (主开发 r15844) — each as parseCodexSessionJsonl answers it; `gave`: how many records the others
+   *  gave. One refused FOR GOOD (`stays`: too large, a Node that cannot unpack, no text in it) beside others that were read is A PART THAT
+   *  IS MISSING: the conversation is loaded — it pages, it is searched, nothing is asked again — and the part is kept by name in
+   *  `refusedParts` and said once in the journal; in its place stands the read's own hole (withHoles). Marking the whole history for it would have
+   *  the page throw away every older message it is handed. Any other is «not loaded»: its cause, the earliest next try of them all.
+   *  → why the history is not loaded, or null */
+  _sayNotRead(reads, gave) {
+    const parts = gave > 0 ? reads.filter((r) => r.stays) : [];
+    this.refusedParts = parts.map((r) => ({ fp: r.fp, readerCause: r.readerCause, readerDetail: r.readerDetail || null }));
+    for (const p of this.refusedParts) notePartOnce(getCodexHistorySessionId(this._session), p);
+    let why = null;
+    for (const r of reads) {
+      if (parts.includes(r)) continue;
+      why = why || r.why || 'not read'; this.notLoaded = NOT_LOADED; this._sayCause(r);
+      if (r.storageHung) this.notLoadedStorage = true;
+      if (r.readerGone) this.notLoadedReaderGone = true;
+      if (r.retryAt && (!this.notLoadedRetryAt || r.retryAt < this.notLoadedRetryAt)) this.notLoadedRetryAt = r.retryAt;
+    }
+    return why;
+  }
+
+  /** THE ONE CAUSE THE PAGE NAMES, of a history's several files (B-574d, r15547): the first one named — but a cause that PASSES (busy,
+   *  restarting, one not known) stands before one that does not (a compressed record too large, a node that cannot unpack): the page
+   *  asks again while any file of it may still come */
+  _sayCause(read) {
+    const c = (read && read.readerCause) || null, rank = !c ? 2 : require('./zst-plain.js').FINAL_CAUSES.includes(c) ? 1 : 3;
+    if (rank <= (this._causeRank || 0)) return;
+    this._causeRank = rank; this.notLoadedReaderCause = c; this.notLoadedDetail = (read && read.readerDetail) || null;
+  }
 
   /** The attach's records off the loop — kb-file-structure «src/codex-session-store.js» (lane resume-all-paced L2). */
   rawAsync({ bulk = false, wanted = null } = {}) {
@@ -1287,7 +1393,10 @@ class CodexSessionMessages {
     if (this._all && !this._partial) return Promise.resolve(this._all);
     if (this._ringOnly) return (this._rawAsync = this._rawAsync || RING.inLine(() => this._ringReadWithTail()).then((all) => (this._all = this._all || all)));   // B-54e3 (r14378, r14394 S3): the ring alone, one read at a time in a turn of its own, its parse and its merge in slices — no read line, no lookup, no worker read
     if (this._rawAsync) return this._rawAsync;
-    const job = oneReadAtATime(async () => {
+    // `went`: what the door answered for the compressed records of this read, asked between its turns of the line (throughTheDoor)
+    const went = new Map(), notRead = (fp) => notReadOf(went.get(fp), fp, require('./adapters/codex').nextReadAt(fp));
+    const marked = (f) => (went.get(f.fp) ? { ...f, refused: went.get(f.fp).why || 'refused' } : f);
+    const job = throughTheDoor(went, () => oneReadAtATime(async () => {
       if (this._all && !this._partial) return this._all;   // the sync road filled it while this one waited its turn
       // A READ NOBODY WILL USE IS DROPPED BEFORE IT STARTS (主开发 02:22Z, the restack's follow-up): `wanted` is asked when this read's
       // turn comes — a socket closed while it waited (a reload storm queues reads nobody will use) frees the line at once, unread
@@ -1301,8 +1410,9 @@ class CodexSessionMessages {
       if (this._all && this._partial && partial.unknown && this._partialEpoch === rolloutIndexEpoch()) return this._all;   // nothing moved since the last «not known yet» read: the same answer, no second read
       // r2743 (2): a read that runs starts from nothing — every cause below is THIS read's; r2873 (b): a read that THROWS leaves the
       // reader's marks as they were (a reused reader never reads as loaded over a partial history)
-      const kept = { notLoaded: this.notLoaded, notLoadedStorage: this.notLoadedStorage, notLoadedRetryAt: this.notLoadedRetryAt, notLoadedReaderGone: this.notLoadedReaderGone, notLoadedNotKnown: this.notLoadedNotKnown, notFound: this.notFound };
+      const kept = { notLoaded: this.notLoaded, notLoadedStorage: this.notLoadedStorage, notLoadedRetryAt: this.notLoadedRetryAt, notLoadedReaderGone: this.notLoadedReaderGone, notLoadedReaderCause: this.notLoadedReaderCause, notLoadedDetail: this.notLoadedDetail, notLoadedNotKnown: this.notLoadedNotKnown, notFound: this.notFound, refusedParts: this.refusedParts };
       this._resetNotLoaded();
+      const leave = (fp, files) => { Object.assign(this, kept); return { needs: fp, files: [fp, ...(files || []).map((f) => f.fp)] }; };   // the turn ends at a record with no copy: the marks as they were
       try {
       // B-f3f9: THE WHOLE READ IN THE WORKER — every file of the ancestry and the thread's own read, parsed, cut, tagged and merged,
       // then the live buffer merged, in the transcript worker's history lane; only the FINAL records cross (in pages), each re-tagged
@@ -1310,10 +1420,13 @@ class CodexSessionMessages {
       // (the heap bound, a snapshot gone twice, the lane busy) ⇒ the steps below, as before (each file paged, the merges in slices).
       const { files, fps } = codexHistoryFiles(threadId, ancestry, partial.present);
       if (files) {
-        const got = await require('./adapters/codex').codexHistoryMergedPagedAsync({ files, liveBuffer: () => this._session?.buffer || '', gap: partial.gap || partial.later ? { gap: partial.gap, gapOwn: partial.gapOwn, later: partial.later } : null }, { onFail: noteMergedFallback });
+        const asked = files.map(marked);   // a file the door refused is passed over there
+        const got = await require('./adapters/codex').codexHistoryMergedPagedAsync({ files: asked, liveBuffer: () => this._session?.buffer || '', gap: partial.gap || partial.later ? { gap: partial.gap, gapOwn: partial.gapOwn, later: partial.later } : null }, { onFail: noteMergedFallback, door: false });
+        if (got && got.needs) return leave(got.needs, files);
         if (got && Array.isArray(got.records)) {
           if (this._all && !this._partial) return this._all;   // the sync road filled it meanwhile
           for (let i = 0; i < got.records.length; i++) if (got.threads[i]) tagOne(got.records[i], got.threads[i]);
+          this._sayNotRead((got.refused || []).map((r) => (went.get(r.fp) ? notRead(r.fp) : notReadOf(r, r.fp))), got.historyCount);   // B-574d: the compressed records of it that are not shown — those the read came to, never one behind the held part
           this._all = got.records; this._markRead(partial, threadId);   // r1461 (2): loaded — a window waiting on it is told (B-a60e, r2439: unless a rollout is «not known yet»: then it waits)
           return this._all;
         }
@@ -1323,33 +1436,34 @@ class CodexSessionMessages {
       }
       for (const a of ancestry) if (!fps.get(a)) fps.set(a, (await codexFileLookupAsync(a.fileId || a.id)).fp);   // B-437e unit 1 B1: by the FILE's own id — an earlier file of a conversation is never answered by its present one
       if (partial.present && !fps.get(threadId)) fps.set(threadId, (await codexFileLookupAsync(codexFileIdOf(partial.present) || threadId)).fp || partial.present);   // …and the present one stays the one this read's earlier files belong to
-      const asked = [...ancestry.map((a) => ({ ...a, fp: fps.get(a), threadId: a.id })), ...(threadId ? [{ fp: fps.get(threadId), threadId }] : [])], held = await codexHeldAsync(asked), holes = [];
-      let history = [], notLoaded = null, notLoadedStorage = false, notLoadedRetryAt = null, notLoadedReaderGone = false, notLoadedReaderCause = null;
-      const said = (read) => { if (!read.notLoaded) return; notLoaded = read.notLoaded; if (read.storageHung) notLoadedStorage = true; if (read.readerGone) notLoadedReaderGone = true; if (read.readerCause && !notLoadedReaderCause) notLoadedReaderCause = read.readerCause; if (read.retryAt && (!notLoadedRetryAt || read.retryAt < notLoadedRetryAt)) notLoadedRetryAt = read.retryAt; };   // the earliest next try of its files
+      const asked = [...ancestry.map((a) => ({ ...a, fp: fps.get(a), threadId: a.id })), ...(threadId ? [{ fp: fps.get(threadId), threadId }] : [])], held = await codexHeldAsync(asked.map(marked), { door: false });
+      if (held.needs) return leave(held.needs, asked);
+      let history = []; const reads = [], holes = [];
+      const met = (r, fp) => { if (!r.notLoaded) return; reads.push(r); if (r.stays) holes.push({ fp, after: lastTimeOf(history) }); };   // a compressed one refused for good, among others: a hole, as the merged read has it
       for (const [i, a] of ancestry.entries()) {
         const { id: forkId, untilOrdinal } = a, give = held.gives[i];
         if (!give) continue;
-        if (give.hole) { holes.push({ fp: fps.get(a), after: lastTimeOf(history) }); continue; }
-        const forkRead = await parseCodexSessionJsonlAsync(forkId, { fp: fps.get(a), cut: { ...a, ...give } });
-        said(forkRead);
+        const forkRead = await parseCodexSessionJsonlAsync(forkId, { fp: fps.get(a), cut: { ...a, ...give }, went });
+        if (forkRead.needs) return leave(forkRead.needs, asked);
+        met(forkRead, fps.get(a));
         const forkHistory = tagRecordThread(cutRecordsAtOrdinal(forkRead, untilOrdinal), forkId);
         if (forkHistory.length) history = await mergeCodexRecordsAsync(history, forkHistory);
       }
-      const unread = !!threadId && asked.length > 1 && !!held.gives[asked.length - 1].hole;
-      if (unread) holes.push({ fp: fps.get(threadId), after: lastTimeOf(history) });
-      const currentRead = threadId && !unread ? await parseCodexSessionJsonlAsync(threadId, { fp: fps.get(threadId) }) : [];
-      said(currentRead);
-      if (notLoaded) { this.notLoaded = notLoaded; this.notLoadedStorage = notLoadedStorage; this.notLoadedRetryAt = notLoadedRetryAt; this.notLoadedReaderGone = notLoadedReaderGone; this.notLoadedReaderCause = notLoadedReaderCause; }
-      if (notLoaded || partial.unknown) noteHistoryMark('noteAwaiting', threadId); else noteHistoryMark('noteReadable', threadId);   // r1461 (2): the waiting mark by THIS conversation's id (the one its windows wait under) — a later read that loads it tells them   // row B-422c: the page says the history waits on the reader (the live buffer still shown) — which door, when again
+      const currentRead = threadId ? await parseCodexSessionJsonlAsync(threadId, { fp: fps.get(threadId), went }) : [];
+      if (currentRead.needs) return leave(currentRead.needs, asked);
+      met(currentRead, fps.get(threadId));
       const currentHistory = threadId ? tagRecordThread(currentRead, threadId) : [];
       if (currentHistory.length) history = await mergeCodexRecordsAsync(history, currentHistory);
+      this._sayNotRead(reads, history.length);   // row B-422c: the page says the history waits on the reader (the live buffer still shown) — which door, when again
+      if (this.notLoaded || partial.unknown) noteHistoryMark('noteAwaiting', threadId); else noteHistoryMark('noteReadable', threadId);   // r1461 (2): the waiting mark by THIS conversation's id (the one its windows wait under) — a later read that loads it tells them
+      if (!history.length) holes.length = 0;   // a hole is one among others that were read
       if (partial.later) holes.push({ fp: partial.later, after: lastTimeOf(history) });
       const live = parseBufferRecords(this._session?.buffer || '');
       const all = withGap(withHoles(await mergeCodexRecordsAsync(history, live), holes), gapSaid(partial, held));
       if (!this._all || this._partial) { this._all = all; this._markRead(partial, threadId); }
       return this._all;
       } catch (e) { Object.assign(this, kept); throw e; }   // r2873 (b)
-    }, { bulk });
+    }, { bulk }));
     // A READ THAT MAY BE DROPPED IS NEVER THE READER'S SHARED MEMO (主开发 03:16Z, the follow-up's third item): a job carrying `wanted` can
     // end as nothing — a second caller joining it would get that nothing though it wanted the records. Such a job is its caller's
     // alone; a later caller starts its own (queued behind it, and answered at once from `_all` if the first one read)

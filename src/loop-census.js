@@ -142,6 +142,7 @@ const OWNERS = Object.freeze([
       name('chat-ring'),   // B-5a4d remainder: THE one trim of a claude chat's ring (PURE; its five writers: the stream parser, three appenders, the automatic resume's send)
       name('history-seam'),   // E1 (主开发 r7068): THE SEAM's RUN RULE — every cut of the history seam lands on a run start (PURE; the session store, the transcript service)
       name('tail-facts'),   // B-54e3 unit 7 (主开发 r15241): the thin twin of a loaded conversation's parsed tail — the fields its status readers look at (PURE; the session store in slices, the transcript worker)
+      name('zst-plain'),   // B-574d (主开发 r15547, lane bl-accounts): a compressed Codex conversation's plain copy — made in the transcript pool's lane 'unpack'; its door (one unpacking a file) and its look stand here
       name('history-pass'),   // E4 stage 1 (主开发 r8154): THE CONVERTER's OWN PASS and its ranges — run in the transcript pool's lane 'convert' (src/adapters/codex.js transcriptConvert)
       name('history-rows'),   // E8 cut (ii), unit 13's pure half (主开发 r15606, lane lg-vault-file): THE ROWS OF THE CARDS THAT LEFT — typed columns, the walk over rows, owed cards and list, the cut over them (PURE; nothing calls it yet)
       name('card-lines'),   // E7 step three (主开发 r10702, lane bl-chat-a): a live card learns its file line — the turn's end and the at-need ask; the key read runs in a transcript worker (ORCH)

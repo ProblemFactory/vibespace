@@ -2868,7 +2868,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
               else if (m === 'searchIndexed') result = await svc.searchIndexed(ref, String(msg.params?.q || ''));
               else if (m === 'status') result = await svc.status(ref);
               else if (m === 'taskState') result = await svc.taskState(ref);
-              else if (m === 'gapInfo') { const g = await svc.gapInfo(ref); result = { gap: g.gap, hasFile: !!g.fp }; }
+              else if (m === 'gapInfo') { const g = await svc.gapInfo(ref); result = { gap: g.gap, hasFile: !!g.fp, ...(g.refused ? require('../transcript-service').namedRefusal(g.refused) : {}) }; }   // B-574d: a compressed record this machine does not show, by name (an older hub reads past it)
               // E1 (主开发 r8097) and THE SLAB's RESULTS ON A PAIRED MACHINE (主开发 r10681): the machine's answer to a slab ask, by the
               // shared module (src/transcript-service.js gapSlabHere): the run-snapped slab (`snap`), its open calls' results when the hub
               // asks `results`, every cause by name; an older hub's ask gets the release's slab

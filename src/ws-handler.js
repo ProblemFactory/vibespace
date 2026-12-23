@@ -392,6 +392,12 @@ function registerWsHandler(wss, ctx) {
   // C3 OF STAGE C (主开发 r8894): THE RELEASE of loaded histories over their budget (src/server/history-release.js — its act is stage B's
   // hidden-attach road): it needs this hub's sessions, the ring reader, the harness registry and the rebuild — handed once, here
   require('./server/history-release.js').wire({ activeSessions, createSessionMessages, harnessOf, rebuildHistory, serverSetting, hosts });   // r8975: the Settings row read live (serverSetting), a paired machine's link (hosts.linkState)
+  // B-574d (主开发 r15562 line 7): a view of a paired machine's conversation whose copy did not come and that shows nothing — the machine's
+  // own reason is asked once and said on the reader (src/transcript-service.js sayThere); no reason: the view answers as before
+  let _there = null;
+  const compressedSaid = (sm, data, failed) => (_there ||= require('./transcript-service').createTranscriptService({ activeSessions, createSessionMessages, hosts }))
+    .sayThere(sm, { backend: data.backend || 'claude', sessionId: data.backendSessionId || data.claudeSessionId, host: data.host }, failed)
+    .catch((e) => { console.warn(`[view] why ${data.host} shows nothing of it was not learned (${(e && (e.code || e.name)) || 'error'})`); return false; });
   require('./server/card-lines.js').wire({ serverSetting });   // 主开发 r10970 B1: the re-key's switch (history.rangeCards) read live while a census row is not moved
   require('./adapters/codex.js').wireFirstLoad({ serverSetting });   // E8 (b) (主开发 r12261): the first load's bound (history.smallFirstLoad, held), read live — the worker is handed it per op
 
@@ -1956,7 +1962,7 @@ function registerWsHandler(wss, ctx) {
           const askNo = (seqs.get(data.sessionId) || 0) + 1; seqs.set(data.sessionId, askNo);
           const current = () => ws.readyState === WS_OPEN && seqs.get(data.sessionId) === askNo;   // the page's newer ask of the same window supersedes this one (it re-asks when an answer is late)
           let viewHid = null;
-          let sm = null;
+          let sm = null, copyFailed = null;   // copyFailed: why a paired machine's copy did not come (B-574d)
           if (live) {
             if (!(live.clients instanceof Map && live.clients.has(ws))) break;
             if (live._historyLoaded) { reply({ type: 'history-ready' }); break; }
@@ -1965,7 +1971,7 @@ function registerWsHandler(wss, ctx) {
             sm = createSessionMessages(live, data.sessionId);
           } else if (data.viewOnly && (data.backendSessionId || data.claudeSessionId)) {
             const bsid = data.backendSessionId || data.claudeSessionId;
-            if (data.host && hosts) { try { await hosts.fetchTranscript(data.host, data.backend || 'claude', bsid); } catch { } }   // 主开发 r7942: a view of a conversation on another machine asks that machine again (its note follows the answer: never «ready» while it does not answer)
+            if (data.host && hosts) { try { await hosts.fetchTranscript(data.host, data.backend || 'claude', bsid); } catch (e) { copyFailed = (e && e.message) || 'failed'; } }   // 主开发 r7942: a view of a conversation on another machine asks that machine again (its note follows the answer: never «ready» while it does not answer)
             try { const warm = harnessOf(data.backend || 'claude').store?.warmTranscript; if (warm) await warm(bsid, data.cwd || '', { remote: !!data.host }); } catch { }
             sm = createSessionMessages({ backend: data.backend || 'claude', backendSessionId: bsid, claudeSessionId: data.claudeSessionId || bsid, cwd: data.cwd || '', host: data.host || '', buffer: '' });
             viewHid = SSH.getHistorySessionId({ backendSessionId: bsid, claudeSessionId: data.claudeSessionId || bsid });
@@ -1975,9 +1981,10 @@ function registerWsHandler(wss, ctx) {
           let parsed = true;
           try { sm.raw(); } catch (e) { parsed = false; console.warn(`[ws] history-ask ${data.sessionId}: its read failed — ${(e && e.message) || e}`); }   // a reader with no off-loop read (claude's): its parse — the warm's copy, or the refusal from memory
           if (!parsed) { reply({ type: 'history-not-loaded', historyNotLoaded: 'transcript_reader_restarting', historyNotLoadedInfo: null }); break; }   // never «ready» for a read that failed
+          if (viewHid && copyFailed) await compressedSaid(sm, data, copyFailed);   // B-574d: as the view's own answer says it (below)
           if (!sm.notLoaded) { reply({ type: 'history-ready' }); break; }
           if (viewHid) _viewWaiters.note(viewHid, ws, data.sessionId);   // a VIEW waiting on it: told at its readable (r1461 (2))
-          reply({ type: 'history-not-loaded', historyNotLoaded: sm.notLoaded, historyNotLoadedInfo: withRetryIn({ storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false }) });   // B-a60e (r2439): «not known yet» one more cause
+          reply({ type: 'history-not-loaded', historyNotLoaded: sm.notLoaded, historyNotLoadedInfo: withRetryIn({ storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false }) });   // B-a60e (r2439): «not known yet» one more cause
           break;
         }
 
@@ -2292,7 +2299,7 @@ function registerWsHandler(wss, ctx) {
                     if (ws.readyState !== WS_OPEN || activeSessions.get(data.sessionId) !== session) { if (ws.readyState === WS_OPEN) ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
                     if (session._rebuildPromise) settleSaid = settleSpent(data.sessionId, 'the shown load');   // r8028: rounds spent — never the rebuild in flight as its own reply
                   }
-                  if (!session._historyLoaded && !settleSaid) await rebuildHistory(session, data.sessionId, sm.raw(), { helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, fromStart: sm.fromStart === true && !session.host, notLoaded: sm.notLoaded || null, notLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false } : null, ...(attachSeedAsk && attachSeedAsk.seed ? { seed: attachSeedAsk.seed } : {}) }); // B-437e: a paired machine's copy may be a stale fetch: never whole on a rebuild // verify r3: the helpers' tool_results (skipped from the record list) settle an asked ask the table's result rows
+                  if (!session._historyLoaded && !settleSaid) await rebuildHistory(session, data.sessionId, sm.raw(), { helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, fromStart: sm.fromStart === true && !session.host, notLoaded: sm.notLoaded || null, notLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false } : null, ...(attachSeedAsk && attachSeedAsk.seed ? { seed: attachSeedAsk.seed } : {}) }); // B-437e: a paired machine's copy may be a stale fetch: never whole on a rebuild // verify r3: the helpers' tool_results (skipped from the record list) settle an asked ask the table's result rows
                 }
                 finally { clearInterval(progressTimer); if (loadTicket) loadTicket.leave(); }   // r6974: the slot leaves at «rebuild settled» (or at a throw in it)
                 // A kill / CLI exit can land during the (now non-blocking)
@@ -2600,11 +2607,12 @@ function registerWsHandler(wss, ctx) {
             // Remote session: pull the transcript over ssh into the local
             // cache first (findSessionJsonlPath scans it) — history then
             // loads through the normal path. Stale cache beats no history.
+            let copyFailed = null;
             if (data.host && hosts) {
               try {
                 await hosts.fetchTranscript(data.host, data.backend || 'claude', backendSessionId); // the harness's store.remoteFind names where it lives
               }
-              catch (e) { console.error('remote jsonl fetch failed:', e.message); }
+              catch (e) { copyFailed = (e && e.message) || 'failed'; console.error('remote jsonl fetch failed:', e.message); }
             }
             // The harness's pre-read hook (S3 store.warmTranscript): claude warms
             // its worker parse cache, codex reads a MISSING rollout through
@@ -2634,6 +2642,7 @@ function registerWsHandler(wss, ctx) {
             await readOffLoop(sm, { label: `view ${backendSessionId}`, wanted: () => ws.readyState === WS_OPEN, prefix: require('./history-seam').VIEW_PREFIX, seen: data.seen === true });   // lane resume-all-paced (L2/L3): codex's records off the loop — in the hub's line, a person's read; a closed socket's read is dropped before it starts
             if (ws.readyState !== WS_OPEN) break;   // …and its view goes no further: nothing to send, and no read of the reader on the loop for it
             if (typeof sm.prepare === 'function') { try { await sm.prepare(); } catch (e) { console.warn(`[view] ${data.backend || 'claude'} reader prepare failed for ${backendSessionId}: ${e.message}`); } }
+            if (copyFailed) await compressedSaid(sm, data, copyFailed);   // B-574d (主开发 r15562 line 7): a paired machine's compressed record that neither machine shows is SAID, never an empty view
             // E4 line 7 for a VIEW (主开发 r9600; line 8: a view's resident not seeded takes E1 for every older page, so a view is seeded as a
             // shown live attach is): its seed asked of the walk within the bound, only where the walk can reach the stamp; taken only for
             // ITS stamp's byte and file, before the conversion's first record; its stamp then says «seeded»
@@ -2654,7 +2663,7 @@ function registerWsHandler(wss, ctx) {
             // of another read is refused by name (src/transcript-service.js page). Setting off, or a paired machine's copy: no mark, today's ask
             const viewMark = !data.host && require('./adapters/codex.js').smallFirstLoadOn() ? require('./transcript-service').residentMarkOf(require('./session-store').residentStartOf(sm.raw())) : null;
             ws.send(JSON.stringify({ type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), name: data.name || '', cwd: data.cwd || '', mode: 'chat',
-              messages: mm.tailWindow(attachWindowOpts(data.slab)), totalCount: mm.total, chatStatus: sm.chatStatus(), isStreaming: false, viewOnly: true, ...(sm.notFound ? { historyNotFound: true } : {}), historyNotLoaded: sm.notLoaded || null, historyNotLoadedInfo: sm.notLoaded ? withRetryIn({ storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false }) : null, ...(viewMark ? { residentMark: viewMark } : {}) }));   // row B-422c // the slab asked for, as the live attach (perf r1)
+              messages: mm.tailWindow(attachWindowOpts(data.slab)), totalCount: mm.total, chatStatus: sm.chatStatus(), isStreaming: false, viewOnly: true, ...(sm.notFound ? { historyNotFound: true } : {}), historyNotLoaded: sm.notLoaded || null, historyNotLoadedInfo: sm.notLoaded ? withRetryIn({ storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false }) : null, ...(viewMark ? { residentMark: viewMark } : {}) }));   // row B-422c // the slab asked for, as the live attach (perf r1)
             if (ws.readyState === WS_OPEN && !sm.notLoaded) for (const [, s] of activeSessions) if (addressableId(s) === backendSessionId && (s.host || null) === (data.host || null)) BULK.replied(s);   // B-cd4b r1093, THE DOOR: View History replied the history of the live conversation it names (its own address: a pending fork carrying the id is not it)
             lateCardsTo(ws, data.sessionId, mm, backendSessionId, cardsOwed);
           } else {

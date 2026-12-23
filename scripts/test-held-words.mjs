@@ -108,6 +108,8 @@ const NOT_HELD = {
   'still-reading': 'a summary still being read past its bound — a wait',
   pin_not_saved: 'a pin whose save the storage refused — its own words',
   passkeys_not_saved: 'B-574d (lane nl-journals, 主开发 r5834 — the sign-in stores): a person\'s passkey choice (the agents\' switch, a policy, a removal) whose save the storage refused (a write, a sync) — not a held list: refused in its own words, the memory put back; the panel\'s toast words it (src/lib/browser-passkeys-view.js, en / zh / ja)',
+  unpack_busy: 'B-574d (lane bl-accounts, 主开发 r15547): a compressed conversation still being unpacked when its waiter\'s own bound ended (src/zst-plain.js) — a wait, not a list VibeSpace keeps: the page words it as the reader being busy (src/lib/reader-words.js), the next ask meets the copy',
+  'no-worker': 'B-574d (lane bl-accounts): the hub\'s belt — a compressed record is never unpacked on its own thread (src/transcript-worker.js); no road of the hub meets it, for its reader sends the work to the worker; the page would word it as the reader restarting',
   parse_busy: 'the parser pool busy — a wait',
   offline: 'a machine or desktop offline',
   no_window_engine: 'no window engine on this machine',

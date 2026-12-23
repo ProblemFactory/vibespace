@@ -30,7 +30,7 @@ const AT_NEED_WAIT_MS = 3000;
 const pressKeyOf = (row) => (!row ? null : row.dataset?.key ? 'k:' + row.dataset.key : 'm:' + (row.closest?.('[data-msg-id]')?.dataset?.msgId || '') + '|' + (row.textContent || ''));
 import { stampAt as when, num, span, stampSpan, clockOf, dateOf } from './page-time.js';
 import { reaskNext, retryAtOf, endsNotFound } from './history-reask.js';
-import { readerKindOf, readerAskWords, readerLineWords } from './reader-words.js'; // row B-422c (r3077): the reader's refusal in the words of the cause it has // row B-422c (r1461): the page's re-ask of a history «not loaded» — PURE // lane ui-language: the ONE formatter of a time / number a person reads
+import { readerKindOf, readerFinal, readerAskWords, readerLineWords } from './reader-words.js'; // row B-422c (r3077): the reader's refusal in the words of the cause it has // row B-422c (r1461): the page's re-ask of a history «not loaded» — PURE // lane ui-language: the ONE formatter of a time / number a person reads
 import { valueWord } from './value-words.js'; // lane ui-language: the message details' stored values in words (the walk's chat-core-4)
 import { SignInCard } from './signin-card.js'; // lane door-signin-card: the humane sign-in card (chat / tour / Manage agents)
 import { waitingTurnOf, signinWallOf } from '../signin-model.js'; // PURE (lane door-signin-fixes): the turn waiting at the wall; which wall a death gets
@@ -3428,7 +3428,7 @@ class ChatView {
     // row B-422c: a history the transcript reader refused (its kept copy, or nothing) is a FAILED fetch — the view that stands is never
     // replaced by a short one; the person is told «try again» (a toast, at most one each few seconds; the 2 s poll stays quiet)
     if (data && data.notLoaded) {
-      const info = { storageHung: !!data.storageHung, readerGone: !!data.readerGone, readerCause: data.readerCause || null, notKnownYet: data.notKnownYet || false, retryAt: data.retryAt || null, retryIn: data.retryIn ?? null };
+      const info = { storageHung: !!data.storageHung, readerGone: !!data.readerGone, readerCause: data.readerCause || null, readerDetail: data.readerDetail || null, notKnownYet: data.notKnownYet || false, retryAt: data.retryAt || null, retryIn: data.retryIn ?? null };
       if (!quietRefusal) this._sayReaderRestarting(info);
       throw Object.assign(new Error(this._readerAskWords(info)), { code: data.notLoaded });
     }
@@ -4262,7 +4262,7 @@ class ChatView {
       if (!res.ok) {
         // row B-422c (主开发 r1006 item 3): a read the transcript reader REFUSED asks the person to try again — a toast, never silence
         let body = null; try { body = await res.json(); } catch { }
-        if (body && body.code === 'transcript_reader_restarting') this._sayReaderRestarting({ storageHung: !!body.storageHung, readerGone: !!body.readerGone, readerCause: body.readerCause || null, retryAt: body.retryAt || null, retryIn: body.retryIn ?? null });
+        if (body && body.code === 'transcript_reader_restarting') this._sayReaderRestarting({ storageHung: !!body.storageHung, readerGone: !!body.readerGone, readerCause: body.readerCause || null, readerDetail: body.readerDetail || null, retryAt: body.retryAt || null, retryIn: body.retryIn ?? null });
         return { ok: false, error: (body && body.error) || `HTTP ${res.status}`, code: (body && body.code) || null };
       }
       return { ok: true, data: await res.json() };
@@ -4528,6 +4528,11 @@ class ChatView {
     }
     this._historyLastInfo = info;   // r8031: a failed ask comes back in this cause's words with its new time
     if (this._readOnly) this._listenHistoryReady();   // a view: the hub tells it too (its view waits on that history — r1461 (2))
+    if (readerFinal(info)) {   // B-574d (主开发 r15547 (3)): a compressed record this machine will not show — said once: no time, no press, no re-ask (another read of it that loads still tells the page)
+      this._reaskEvent({ type: 'final', code });
+      this._historyTryOut = false; this._historyLineSay(readerLineWords(info));
+      return;
+    }
     const at = this._reaskEvent({ type: 'not-loaded', code, info }).due;   // the time the page REALLY asks again (the back-off, an earlier ask kept)
     let words;
     if (info && info.notKnownYet) this._notKnownYetSaid = true;   // r2873: armed whenever the cause holds, whichever words are shown (the storage's come first)

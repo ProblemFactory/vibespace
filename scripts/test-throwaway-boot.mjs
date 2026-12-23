@@ -197,7 +197,7 @@ console.log('— ② THE NAMED EXCEPTIONS: every passwd read in the product is a
 const PASSWD_ROWS = Object.freeze([
   { file: 'src/claude-oat-probe.js', n: 1, why: 'homedir — REAL_HOME, a DENY root (law E): compared against, never opened' },
   { file: 'src/usage-routes.js', n: 1, why: 'username — a label' },
-  { file: 'src/adapters/codex.js', n: 1, why: 'uid — a per-user name' },
+  { file: 'src/zst-plain.js', n: 1, why: 'uid — a per-user name (the unpacked copies\' folder)' },
   { file: 'src/server/cli-cmd.js', n: 1, why: "shell — loginShellOf's account shell, never its home" },
   { file: 'src/server/tls.js', n: 1, why: 'username — the tailnet certificate user' },
   { file: 'src/hosts.js', n: 1, why: "username — ssh's default user, compared with a host entry's (a name, never a home)" },

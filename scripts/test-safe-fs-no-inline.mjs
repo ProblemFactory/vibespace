@@ -96,7 +96,7 @@ console.log('③ the census: no pool keeps an inline road; a missing pool refuse
   // inline runner did there; the hub's checkout always has the script, so the hub never runs one in-main
   const workers = srcFiles.filter((f) => /-worker\.js$/.test(f)).map((f) => path.basename(f, '.js'));
   const ROWS = {
-    'src/adapters/codex.js': 'if (!_workerScript) return (_inPlace ||= { inPlace: true,',   // the device's codex / claude readers (B-299b A2's MUST-2: its task scan)
+    'src/adapters/codex.js': 'if (!_workerScript) return (_inPlace ||= ZP.withDoor({ inPlace: true,',   // the device's codex / claude readers (B-299b A2's MUST-2: its task scan)
     'src/transcript-service.js': 'if (!fs.existsSync(PICTURE_WORKER)) return (_picturePool = { inPlace: true,',   // the device's picture op (answers «unavailable» there)
     'src/store-writer.js': "const W = () => require('./store-writer-worker.js');",   // no SafeFs: the store writer's own main-thread road (B-48a4)
   };

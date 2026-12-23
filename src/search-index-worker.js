@@ -438,17 +438,29 @@ async function indexConversation({ sid, host = '', backend, cwd = '', live = fal
   if (live && cur && cur.state === 'done') return { skipped: 'live', file }; // a live conversation's new cards arrive through appendMessages
   if (cur && cur.state === 'trying') { S.putCursor.run(file, sid, host, st.size, mtime, 0, 'failed'); return { skipped: 'failed-before', file }; }
   if (st.size > maxBytes) { S.putCursor.run(file, sid, host, st.size, mtime, 0, 'too-large'); return { skipped: 'too-large', file }; }
-  S.putCursor.run(file, sid, host, st.size, mtime, cur ? cur.lines : 0, 'trying'); // committed (autocommit): a death on this file is remembered
   const shape = { backend, backendSessionId: sid, cwd, host: host || null, buffer: '' };
   const reader = store.createReader(shape, sid, { buffersDir });
+  // B-574d (主开发 r15547): a compressed record is unpacked HERE first (this thread is its own), then read; before the «trying» mark: it
+  // holds no more than its pieces. One this machine shows to nobody is not searched either: too large, or with no text in it, for good
+  // (until the file changes); a Node that cannot unpack, until it is newer (no mark: looked at again)
+  if (typeof reader.unpackHere === 'function') {
+    try { await reader.unpackHere(); } catch (e) {
+      if (e && e.code === 'EZSTUNSUPPORTED') return { skipped: 'cannot-unpack', file };
+      if (e && e.code === 'EZSTBIG') { S.putCursor.run(file, sid, host, st.size, mtime, 0, 'too-large'); return { skipped: 'too-large', file }; }
+      if (e && e.code === 'EZSTBAD') { S.putCursor.run(file, sid, host, st.size, mtime, 0, 'failed'); return { skipped: 'failed-before', file }; }
+      throw e;
+    }
+  }
+  S.putCursor.run(file, sid, host, st.size, mtime, cur ? cur.lines : 0, 'trying'); // committed (autocommit): a death on this file is remembered
   if (typeof reader.prepare === 'function') { S.putCursor.run(file, sid, host, st.size, mtime, 0, 'serve-backed'); return { skipped: 'serve-backed', file }; }
   const mm = require('./normalizers').createMessageManager(backend, 'ix', { threadId: sid });
   await SP.withRows(Array.isArray(sent) ? sent : [], () => mm.convertHistoryAsync(reader.raw() || []));   // B-9a2e: VibeSpace's own record of this conversation, handed as data
   const msgs = mm.messages || [];
   let healed = 0;
-  const spans = !cur && typeof store.wentBack === 'function' && store.wentBack(file) ? store.takenBackSpans(sid) : [];   // B-437e unit 1 B2: the first read of a file a take-back began
-  const rows = tx(() => { if (reread) dropRowsOf(sid, host); else if (spans.length) dropTakenBack(sid, host, msgs, keepTyped, spans); const n = insertMessages(sid, host, backend, msgs); healed = healTyped(sid, host, keepTyped); S.putCursor.run(file, sid, host, st.size, mtime, msgs.length, 'done'); return n; });   // B-8685: the record rows written, the hash rows they double go (at this read)
-  return { rows, parsed: true, cards: msgs.length, file, bytes: st.size, ...(healed ? { healed } : {}) };
+  const whole = !reader.notLoaded;   // r15844: a file of it that did not come (its copy tidied away between the unpacking and this read, its storage refusing): what was read is searched, and it is read again at the next walk (size -1: no file has it) — «done» is said of a whole read alone
+  const spans = (!cur || cur.state !== 'done') && typeof store.wentBack === 'function' && store.wentBack(file) ? store.takenBackSpans(sid) : [];   // B-437e unit 1 B2: the first whole read of a file a take-back began (one that was cut off, refused, or lacked a file of it dropped nothing)
+  const rows = tx(() => { if (reread && whole) dropRowsOf(sid, host); else if (spans.length) dropTakenBack(sid, host, msgs, keepTyped, spans); const n = insertMessages(sid, host, backend, msgs); healed = healTyped(sid, host, keepTyped); S.putCursor.run(file, sid, host, whole ? st.size : -1, mtime, msgs.length, whole ? 'done' : reread ? 'migrated' : 'not-read'); return n; });   // B-8685: the record rows written, the hash rows they double go (at this read)
+  return { rows, parsed: true, cards: msgs.length, file, bytes: st.size, ...(whole ? {} : { notRead: reader.notLoadedWhy || reader.notLoaded }), ...(healed ? { healed } : {}) };
 }
 
 function removeArtifactRow(host, p) {

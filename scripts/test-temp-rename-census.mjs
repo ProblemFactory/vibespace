@@ -180,7 +180,7 @@ const ROWS = [
   ["src/account-material.js", "move", "move", "", "repointPoolSymlink", "moveAside", "swapSync", "archiveCredentialFile", "moveCredentialArchives"],   // r2697 (lane bl-loop-b): − linkInto — its no-hard-link fallback is an exclusive copy now, never a check-then-rename
   ["src/account-material.js", "synced", "self-synced", "", "writePrivateFile", "writePrivateFileAsync"],
   ["src/accounts.js", "move", "move", "", "AccountManager._moveLogin", "AccountManager.mergeSubscription"],   // r2822 (lane bl-loop-b): the folded row's file set aside as an archive when the survivor's file stood   // B-87fd identity unit 3: the relogin's moves (out, held, back) through ONE method
-  ["src/adapters/codex.js", "unsynced", "derived", "a decompressed copy of a .zst transcript (made again from it)", "plainJsonlPath"],
+  ["src/zst-plain.js", "unsynced", "derived", "a decompressed copy of a .zst transcript (made again from it) — B-574d (主开发 r15547): moved here out of src/adapters/codex.js plainJsonlPath, its calls awaited", "landPlain"],
   ["src/agentd/agentd.js", "move", "move", "", "rename", "move", "noteAct", "log"],
   ["src/agentd/agentd.js", "synced", "self-synced", "", "part-commit", "deviceIdentity", "writeDropped", "dropReportHead"],   // lg-remote-hardening (r1669): the pool report's dropped count and its head's drop, synced before the rename (a sync that fails fails the write)
   ["src/agentd/agentd.js", "synced", "device-door", "its signed bundle landed: the verdict FIRST, then ONE sync of the temp, its name, then `current` — a sync that FAILS refuses the landing (主开发 r4387: a bundle is not a record)", "landBundle"],

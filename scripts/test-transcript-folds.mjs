@@ -629,7 +629,8 @@ console.log('F16 the cure round (r7410)');
   ok(words.nolist === 'agent-older' && nolistRed === 'unreachable', `F16 r7846 (b) a hello read with no list of capabilities says «${words.nolist}» (never asked); RED CONTROL — the e7c57640b form: «${nolistRed}»`);
   // (7) A FILE's LANE FROM ITS PLAIN IDENTITY: a .zst rollout and its plain copy in the cache (the reader's own name rule, pinned) are one
   // lane; two spellings of one path are one lane
-  const cacheRule = CX_SRC.includes("const key = crypto.createHash('sha1').update(fp).digest('hex').slice(0, 16);") && CX_SRC.includes('const out = path.join(dir, `${key}-${Math.round(st.mtimeMs)}-${st.size}.jsonl`);') && CX_SRC.includes('const dir = path.join(os.tmpdir(), `vibespace-zst-${uid}`);');
+  const ZP_SRC = fs.readFileSync(path.join(REPO, 'src/zst-plain.js'), 'utf8');   // B-574d: the folder and the copy's name live there
+  const cacheRule = ZP_SRC.includes("const copyKey = (fp) => crypto.createHash('sha1').update(fp).digest('hex').slice(0, 16);") && ZP_SRC.includes('const copyName = (fp, st) => `${copyKey(fp)}-${Math.round(st.mtimeMs)}-${st.size}.jsonl`;') && ZP_SRC.includes('const dir = path.join(os.tmpdir(), `vibespace-zst-${uid}`);');
   const crypto = require('crypto');
   const pairs = Array.from({ length: 24 }, (_, i) => { const z = path.join(DIR, `rollout-2026-12-01T00-00-${String(i).padStart(2, '0')}-made-up.jsonl.zst`); return { z, plain: path.join(DIR, 'vibespace-zst-1000', `${crypto.createHash('sha1').update(z).digest('hex').slice(0, 16)}-1796180000000-${1000 + i}.jsonl`) }; });
   const laneSame = (Mod) => pairs.filter((x) => Mod.laneOf(x.z) === Mod.laneOf(x.plain)).length;

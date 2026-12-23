@@ -186,6 +186,10 @@ const LANES = {
   // pool's callers name it: src/adapters/codex.js backgroundRead). One worker of its own, so the look that runs out its short bound ends no
   // worker a person's read is in; its deadline is nobody's mark (it asks the hung memory, never adds to it)
   look: { poolSize: 1, noteHung: false, busy: { message: "another conversation's transcript is being looked at — try again in a moment", code: 'look_busy' }, deadline: { message: 'the look at the transcript did not answer in {s} s' } },
+  // B-574d (主开发 r15547): A COMPRESSED RECORD's UNPACKING in a lane of its own — one worker, one record at a time, so a big one never holds
+  // a read of another conversation (the transcript pool's door names the lane: src/zst-plain.js withDoor); it asks the hung memory, never
+  // adds to it: its deadline is a big file's
+  unpack: { poolSize: 1, noteHung: false, busy: { message: "another conversation's compressed record is being unpacked — try again in a moment", code: 'unpack_busy' }, deadline: { message: 'the unpacking of the compressed record did not answer in {s} s' } },
 };
 const OP_LANE = { xlsxSheets: 'parse', boundedParsedPage: 'history', codexHistoryMergedPage: 'history' };   // the ops that always run in a lane (a caller may name one: call(op, p, { lane }))
 const gone = () => Object.assign(new Error('the request was closed before its turn'), { status: 499, code: 'request_gone' });

@@ -480,7 +480,8 @@ const READING_EMPTY_AT_BIRTH = Object.freeze([
 const RBIRTH_SIGNATURE = '5c9b32cab017';
 // every file with a file deletion call, its exact count (server.js and src/, the device agent's own side out)
 const DELETION_CALLS = Object.freeze({
-  'server.js': 3, 'src/account-material.js': 8, 'src/accounts.js': 18, 'src/adapters/codex.js': 2,
+  'server.js': 3, 'src/account-material.js': 8, 'src/accounts.js': 18,
+  'src/zst-plain.js': 2,   /* B-574d (主开发 r15547, lane bl-accounts): out of src/adapters/codex.js (2 → 0) — the unpacked copy's own unfinished temp, and the folder's tidying (an older copy of the same record, a dead temp, the oldest past the bound): copies made again from the record, no keep list */
   'src/agent-routes.js': 1, 'src/agentd/client.js': 3, 'src/app-kinds/deb.js': 3, 'src/app-secrets-seal.js': 1,
   'src/app-secrets.js': 1, 'src/app-serve.js': 8, 'src/app-system-serve.js': 1, 'src/browser-facts.js': 1,
   // B-3774 (b)'s full round (主开发 r9037, fold (d)): channel-files 8 → 12 — an api call's own folder after a refusal or a sweep (one rm), then its month's, its conversation's and the account's api folders when nothing else stands in them (three rmdir)

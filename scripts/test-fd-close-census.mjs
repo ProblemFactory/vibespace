@@ -247,7 +247,7 @@ const EMPTY_CATCH_DEBT = Object.freeze({
   "data/bin/vibespace-remote-keeper": 1,
   "data/bin/vibespace-usage-scan": 2,
   "src/account-material.js": 3,
-  "src/adapters/codex.js": 2,
+  "src/adapters/codex.js": 1,
   "src/agent-routes.js": 1,
   "src/agentd/agentd.js": 5,   // (the fifth landed on the .414 train before this census: B-147f's start-that-never-happened, open(), its three pipe descriptors handed to the child — held as ruled)
   "src/agentd/attach-roads.js": 1,

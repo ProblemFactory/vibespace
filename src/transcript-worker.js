@@ -207,9 +207,11 @@ function runOp(op, payload = {}) {
       // limit). Three kinds of call on ONE snapshot (_mergedSnap, dropped at the last page or 30 s after the last ask):
       //  · THE HISTORY (no token): codex-session-store's _ensureParsed steps HERE — each file of the fork ancestry, then the thread's
       //    own (every one: no cap), read (the bounded tail), parsed (parseTailLine), cut at its fork ordinal, tagged with its thread and
-      //    merged in order. A file a compressed read refuses for good (EZSTBIG / EZSTUNSUPPORTED) reads as nothing, as both old roads
-      //    end it — one of several (B-437e unit 1 B2) is a hole, said in its place; what each of one conversation's files gives is decided
-      //    here, by their real bytes (codexHeld; `plan`: that answer alone), and `gap` = the notice this history owes (`later`: a present file that is not here, B3); any other failure throws (the caller reads the old road). → { token, historyCount }
+      //    merged in order. A compressed file the door refused (marked `refused`, src/zst-plain.js markRefused) is passed over and NAMED in the
+      //    answer; one refused for good among others that were read (too large, a node that cannot unpack, no text in it) is ONE HOLE, said in
+      //    its place (B-437e unit 1 B2). `historyCount`: how many records the others gave. What each of one conversation's files gives is decided
+      //    here, by their real bytes (codexHeld; `plan`: that answer alone), and `gap` = the notice this history owes (`later`: a present file
+      //    that is not here, B3); any other failure throws (the caller reads the old road). → { token, historyCount, refused: [{ fp, code }] }
       //  · THE LIVE BUFFER (token + `liveBuffer`, the first page): merged LAST, the buffer the caller read AFTER the history was
       //    merged (as late as the old road read it); then pages.
       //  · A PAGE (token, start, count): a slice of the FINAL records — ≤ `count` records and ≤ `maxBytes` of their JSON (at least
@@ -228,11 +230,11 @@ function runOp(op, payload = {}) {
       if (!payload.token) {
         if (_mergedSnap) { clearTimeout(_mergedSnap.timer); _mergedSnap = null; }   // one conversation at a time: an older read's pages are gone
         let history = [];
-        const files = Array.isArray(payload.files) ? payload.files : [], held = _codex().codexHeld(files), holes = [];
+        const files = Array.isArray(payload.files) ? payload.files : [], held = _codex().codexHeld(files), holes = [], refused = [], { STAYS } = require('./zst-plain.js');
         for (const [i, f] of files.entries()) {
           const give = held.gives[i];
           if (!give) continue;
-          if (give.hole) { if (files.length > 1) holes.push({ fp: f.fp, after: S.lastTimeOf(history) }); continue; }
+          if (give.hole) { const code = f.refused || 'EZSTUNSUPPORTED'; refused.push({ fp: f.fp, code }); if (STAYS.includes(code)) holes.push({ fp: f.fp, after: S.lastTimeOf(history) }); continue; }
           let content = _codex().readJsonlBounded(f.fp, { tailOnly: true, cut: { ...f, ...give } });   // B-437e unit 1 B1: an earlier file's end is found FIRST, then its bounded tail is read before it
           const recs = [];
           for (const line of content.split('\n')) { const msg = parseTailLine(line, false); if (msg !== undefined) recs.push(msg); }
@@ -241,11 +243,12 @@ function runOp(op, payload = {}) {
           if (one.length) history = S.mergeCodexRecords(history, one);
           overCap('after a file');
         }
+        if (!history.length) holes.length = 0;   // a hole is one among others that were read
         if (payload.gap && payload.gap.later) holes.push({ fp: payload.gap.later, after: S.lastTimeOf(history) });
         const snap = _mergedSnap = { token: `${process.pid}:${Date.now()}:${Math.random().toString(36).slice(2)}`, history, holes, gap: S.gapSaid(payload.gap, held), records: null, timer: null };
         _dropMergedSnapLater(snap);
         overCap('after the history');
-        return { result: { token: snap.token, historyCount: history.length } };
+        return { result: { token: snap.token, historyCount: history.length, refused } };
       }
       const snap = _mergedSnap;
       if (!snap || snap.token !== payload.token) return { result: { gone: true } };
@@ -308,6 +311,12 @@ function runOp(op, payload = {}) {
     case 'probe': { // 主开发 r2344 (1): the storage retry's short look at a file whose record says «the storage» — its first bytes read
       // (fileIsZst: an open, 4 bytes, a close); that it answers is all it says (the caller's short bound is the verdict)
       return { result: { answered: true, zst: _codex().fileIsZst(payload.fp) } };
+    }
+    case 'unpack': { // B-574d (主开发 r15547): a compressed record's plain copy, made HERE and nowhere else on the hub (src/zst-plain.js
+      // landPlain; asked by the transcript pool's door alone, in the lane 'unpack'). ASYNC: node's own threads unpack, piece by piece. On
+      // the MAIN thread only where no such worker ships (a paired machine's agent) — `taskLines`' rule: never on the hub's loop
+      if (isMainThread && SHIPPED()) throw Object.assign(new Error('a compressed record is unpacked in the transcript reader\'s worker only'), { status: 503, code: 'no-worker' });
+      return require('./zst-plain.js').landPlain(payload.fp, { known: payload.known || null, keep: payload.keep || null }).then((result) => ({ result }));
     }
     case 'jsonlTail': {
       // perf chunk C: the async warm's cold read — readJsonlTail's FULL path
@@ -438,7 +447,7 @@ if (!isMainThread && parentPort) {
   parentPort.on('message', (msg) => {
     if (answerMemory(msg, parentPort)) return; // the memory census (src/worker-memory.js)
     const { id, op, payload } = msg || {};
-    const fail = (e) => parentPort.postMessage({ id, ok: false, error: { message: e.message, code: e.code } });
+    const fail = (e) => parentPort.postMessage({ id, ok: false, error: { message: e.message, code: e.code, ...(e.params ? { params: e.params } : {}) } });   // params: which record is not unpacked yet (src/zst-plain.js plainJsonlPath)
     try {
       const out = runOp(op, payload);
       if (out && typeof out.then === 'function') out.then(({ result }) => parentPort.postMessage({ id, ok: true, result }), fail);   // an async op (picture)

@@ -190,7 +190,7 @@ console.log('— ⑥ a file that is not here is said, where the history starts')
   const heldPart = await walked(S), silent = await walked(copyOf(STORE, 'if (!m.threadId && codexTakenBack(fp)) {', 'if (false) {', 'the same, in the walk of the held part'));
   ok(heldPart === 'unread true 0' && silent === 'null false 1', `the held part says it too, and the search drops no turn for it: ${heldPart}; RED (nothing said, every earlier turn taken for taken back): ${silent}`, { heldPart, silent });
   const tookOver = async (Store) => { await lay([A1, A3, A4]); fresh(A4); return refusing(A4, 'EIO', () => { const p = {}; Store.resolveCodexForkAncestry('01a2b000-0000-7000-8000-0000000000aa', [ONE], { partial: p }); return `${p.gap} ${p.gapOwn}`; }); };
-  const over = await tookOver(S), unsaid = await tookOver(copyOf(STORE, "ends('unread', !within && !forks && codexTakenBack(present)); return; }", "if (!within) ends('unread', !forks && codexTakenBack(present)); return; }", 'the same, unsaid of a conversation it took over'));
+  const over = await tookOver(S), unsaid = await tookOver(copyOf(STORE, "{ ends('unread', !within && !forks && codexTakenBack(present)); ", "{ if (!within) ends('unread', !forks && codexTakenBack(present)); ", 'the same, unsaid of a conversation it took over'));
   ok(over === 'unread false' && unsaid === 'null false', `and of a conversation this one took over: ${over}; RED: ${unsaid}`, { over, unsaid });
   // the walk ends on its own: a head that names its own file, and one that names a later one of the conversation
   const naming = (n, id) => { const r = JSON.parse(FIX[n][0]); r.payload.history_base.thread_id = id; return [n, DAY, [JSON.stringify(r), ...FIX[n].slice(1)].join('\n') + '\n']; };
@@ -363,6 +363,17 @@ console.log('— ⑪ the search over every conversation: a taken-back turn is fo
   await lay([A1]); await Keeps.read(); fs.writeFileSync(at(A3), textOf(A3)); await Keeps.read();
   const still = await Keeps.found(11, 12, 13, 15, 16); await Keeps.close();
   ok(still === '1 1 1 1 1', `RED (nothing is dropped from the index): the two taken back are still found, ${still}`, still);
+  // the first read of the new file is cut off (its worker ended): what was taken back is dropped by the read that comes through, later
+  const died = path.join(HOME, 'ended-once'), ends = path.join(REPO, 'src', 'search-index-worker-ends.js'), TRYING = " 'trying'); // committed (autocommit): a death on this file is remembered\n";
+  const cutOff = async (edits = []) => {
+    fs.writeFileSync(ends, [[TRYING, `${TRYING}  if (fs.existsSync(${JSON.stringify(died)})) { fs.unlinkSync(${JSON.stringify(died)}); throw new Error('a stand-in: its worker ended'); }\n`], ...edits].reduce((text, [a, b]) => anchored(text, a, b, 'a first read that is cut off'), read(WORK)));
+    const ix = await indexOf(ONE, { workerFile: ends }), grow = async () => { fs.appendFileSync(at(A3), JSON.stringify({ timestamp: '2026-12-22T23:59:00.000Z', type: 'event_msg', payload: { type: 'token_count' } }) + '\n'); await ix.read(); };
+    await lay([A1]); await ix.read(); fs.writeFileSync(at(A3), textOf(A3)); fs.writeFileSync(died, '1'); await ix.read();
+    const cut = await ix.found(11, 12, 13, 15); await grow(); await grow();
+    const got = await ix.found(11, 12, 13, 15); await ix.close(); return `${cut} · ${got}`;
+  };
+  const late = await cutOff(), lateR = await cutOff([["(!cur || cur.state !== 'done')", "(!cur || cur.state === 'not-read')"]]);
+  ok(late === '1 1 1 0 · 1 0 0 1' && lateR === '1 1 1 0 · 1 1 1 1', `the first read of the new file cut off, then a whole one: ${late} of 11 12 13 15; RED (a first look alone drops them): ${lateR}`, { late, lateR });
   const two = await indexOf(TWO);
   await lay([B1]); await two.read();
   const both = await two.found(41, 42);
@@ -406,7 +417,7 @@ console.log('— ⑫ a long one: its files share one bound, and the older pages 
     const asked = [...(await S.codexEarlierFiles(X, g.fp)).files, { fp: g.fp }].map((f) => ({ ...f, threadId: X })), pool = C.transcriptPool(), plan = async (Codex) => JSON.stringify((await Codex.codexHeldAsync(asked)).gives);
     const byWorker = await plan(C), refusing = { call: () => Promise.reject(Object.assign(new Error('a stand-in refusal'), { status: 503, code: 'no-worker' })) };
     C._setTranscriptPoolForTest(refusing); let bySize; try { bySize = await plan(C); } finally { C._setTranscriptPoolForTest(pool); }
-    const Loose = copyOf(ADAPTER, '  return codexHeld(files, (f) => (Number.isInteger(f.endOffset) ? f.endOffset : codexHeadSize(f.fp)));\n', '  return { gives: files.map(() => ({})), whole: true };\n', 'no bound without a worker'); Loose._setTranscriptPoolForTest(refusing);
+    const Loose = copyOf(ADAPTER, '  return codexHeld(files, (f) => (f.refused ? null : Number.isInteger(f.endOffset) ? f.endOffset : codexHeadSize(f.fp)));\n', '  return { gives: files.map(() => ({})), whole: true };\n', 'no bound without a worker'); Loose._setTranscriptPoolForTest(refusing);
     const loose = await plan(Loose);
     ok(/"max":\d+/.test(byWorker) && bySize === byWorker && !loose.includes('max'), `the worker refusing that question: the same shares by the sizes, ${bySize}; RED (every file whole): ${loose}`, { byWorker, bySize, loose });
     const older = await svc.gapSlabAt(ref, g.fp, 0, g.gap.tailStartLine, { totalLines: g.gap.totalLines }), below = textIn(older.messages);
@@ -470,45 +481,120 @@ console.log('— ⑫ a long one: its files share one bound, and the older pages 
 
 console.log('— ⑬ a file of it that cannot be unpacked: said in its place, and the rest is read');
 if (F.ZSTD_SUPPORTED) {
-  const small = [['const ZST_MAX_PLAIN = 256 * 1024 * 1024;', 'const ZST_MAX_PLAIN = 1000;']], Small = copyOf(ADAPTER, small, null, 'a small bound of what is unpacked');
-  const bounded = (head, tail) => copyOf(ADAPTER, [...small, ['const JSONL_HEAD_BYTES = 2 * 1024 * 1024;', `const JSONL_HEAD_BYTES = ${head};`], ['const JSONL_TAIL_BYTES = 32 * 1024 * 1024;', `const JSONL_TAIL_BYTES = ${tail};`]], null, 'small bounds'), Tight = bounded(100, 2000);
+  // THE DOOR OF THE COMPRESSED RECORDS (B-574d, src/zst-plain.js) stands before every read, as on the hub: a copy that is not made yet is made, here with
+  // a bound of 1000 bytes, and a record past it is marked in the ask
+  const DOOR = 'src/zst-plain.js', ZP = require(path.join(REPO, DOOR)), Small = C, copies = new Set();
+  const bounded = (head, tail) => copyOf(ADAPTER, [['const JSONL_HEAD_BYTES = 2 * 1024 * 1024;', `const JSONL_HEAD_BYTES = ${head};`], ['const JSONL_TAIL_BYTES = 32 * 1024 * 1024;', `const JSONL_TAIL_BYTES = ${tail};`]], null, 'small bounds'), Tight = bounded(100, 2000);
   const zst = (n) => [n + '.zst', DAY, zlib.zstdCompressSync(Buffer.from(textOf(n)))], WORKER = 'src/transcript-worker.js';
-  // the worker's merged read, in this process, over a given copy of the adapter; and the older pages' answer over the same copy
-  const merged = (Codex, id = ONE) => {
-    globalThis.__standInCodex = Codex;
-    try {
-      const W = copyOf(WORKER, "function _codex() { return require('./adapters/codex'); }", 'function _codex() { return globalThis.__standInCodex; }', 'that bound in the worker\'s body'), partial = {};
-      const { files } = S.codexHistoryFiles(id, S.resolveCodexForkAncestry(id, [], { partial })), { token } = W.runOp('codexHistoryMergedPage', { files, gap: partial }).result;
-      return W.runOp('codexHistoryMergedPage', { token, start: 0, count: 1e6, liveBuffer: '' }).result.records;
-    } finally { delete globalThis.__standInCodex; }
+  // the worker's body, in this process, over a given copy of the adapter; its merged read, and the older pages' answer over the same copy
+  const OVER = ["function _codex() { return require('./adapters/codex'); }", 'function _codex() { return globalThis.__standInCodex; }'], Over = copyOf(WORKER, ...OVER, 'a given adapter in the worker\'s body');
+  const road = (Codex, { Door = ZP, Body = Over, max = 1000, slow = false, plan = true, then = null } = {}) => Door.withDoor({ call: async (op, q) => {
+    if (q.plan && !plan) throw Object.assign(new Error('a stand-in: no turn free'), { code: 'history_busy' });
+    if (op === 'unpack') { Codex = then || Codex; if (slow) throw Object.assign(new Error('not unpacked within its time'), { code: 'EZSTSLOW' }); const r = await Door.landPlain(q.fp, { known: q.known, keep: q.keep, limits: { max } }); if (r.plain) copies.add(r.plain); return r; }
+    globalThis.__standInCodex = Codex; let out; try { out = Body.runOp(op, q); } finally { delete globalThis.__standInCodex; }
+    return (await out).result;
+  } });
+  const bare = () => { for (const f of copies) fs.rmSync(f, { force: true }); copies.clear(); };   // no copy of this section's stands
+  const merged = async (Codex, id = ONE, by = {}) => {
+    const partial = {}, { files } = S.codexHistoryFiles(id, S.resolveCodexForkAncestry(id, [], { partial })), pool = road(Codex, by), { token } = await pool.call('codexHistoryMergedPage', { files, gap: partial });
+    return (await pool.call('codexHistoryMergedPage', { token, start: 0, count: 1e6, liveBuffer: '' })).records;
   };
-  const pagesOf = async (Codex, n = A4, id = ONE) => Codex.jsonlGapInfo(at(n), null, { always: true, pieces: await S.codexEarlierFiles(id, at(n)) });
+  const pagesOf = async (Codex, n = A4, id = ONE, by = {}) => road(Codex, by).call('gapInfo', { fp: at(n), always: true, pieces: await S.codexEarlierFiles(id, at(n)) });
+  const refusedBy = async (ask) => { try { return shown(await ask); } catch (e) { return e.code; } };
   const whys = (g) => g.parts.map((p) => (p.holes || []).map((h) => h.why).join('+')).join('|');
   const shown = (recs) => recs.map((r) => (r.subtype === 'vs_earlier_not_here' ? `[${r.why}]` : said([r]))).filter(Boolean).join(' '), quiet = (g) => !g.parts.some((p) => p.holes);
   await lay([A1, zst(A3), A4]);
-  const MIDDLE = '11 (11) [unread] 17 (17) 101 (101)', recs = merged(Small), mm = new CodexMessageManager('w-hole'); mm.convertHistory(recs);
+  const MIDDLE = '11 (11) [unread] 17 (17) 101 (101)', recs = await merged(Small), mm = new CodexMessageManager('w-hole'); mm.convertHistory(recs);
   const card = mm.messages.find((m) => m.content[0] && m.content[0].say === 'earlier-not-here');
   ok(shown(recs) === MIDDLE && card.content[0].params.why === 'unread' && /could not be read/.test(card.content[0].text), `the file in the middle: what came before it and after it is shown, and the notice stands between them: ${shown(recs)}`, card);
-  globalThis.__standInHeld = (files) => Small.codexHeld(files);
+  // the hub's own roads with that door: the merged read; a file at a time by the worker's plan; the same where the worker gives none; the
+  // search index's thread, which makes the copies first (unpackHere) and then only looks
+  const real = C.transcriptPool(), warned = console.warn; C._setTranscriptPoolForTest(road(C)); console.warn = () => { };
   try {
-    const Other = copyOf(STORE, [['const held = files.length > 1 || partial.gap ? codexHeld(files, ', 'const held = files.length > 1 || partial.gap ? globalThis.__standInHeld(files, '], ['held = await codexHeldAsync(asked)', 'held = globalThis.__standInHeld(asked)'], ["const got = await require('./adapters/codex').codexHistoryMergedPagedAsync(", 'const got = await (async () => null)(']], null, 'that bound on the two other roads');
-    const two = [shown(syncRead(ONE, Other)), shown(await hubRead(ONE, Other))];
-    ok(two.every((x) => x === MIDDLE), 'the synchronous road and the one that reads a file at a time (the worker\'s merge gave no answer) say it in the same place', two);
-  } finally { delete globalThis.__standInHeld; }
+    const noMerge = ["const got = await require('./adapters/codex').codexHistoryMergedPagedAsync(", 'const got = await (async () => null)('];
+    const Paged = copyOf(STORE, [noMerge], null, 'no merged read'), REST = '11 (11) 17 (17) 101 (101)';
+    const via = async (Store) => { const r = reader(ONE, Store), got = await r.rawAsync(); return `${shown(got)} ${r.notLoaded ? 'not loaded: ' + r.notLoadedReaderCause : 'loaded'}`; };
+    const all = async (by = {}) => { const out = []; for (const [Store, more] of [[S], [Paged], [Paged, { plan: false }]]) { C._setTranscriptPoolForTest(road(C, { ...by, ...more })); out.push(await via(Store)); } C._setTranscriptPoolForTest(road(C, by)); return out; };
+    const roads = await all();
+    ok(roads.every((x) => x === `${MIDDLE} loaded`), 'the hub\'s three roads say it in the same place, and the conversation is loaded: it scrolls', roads);
+    globalThis.__standInZst = { ...ZP, unpackedHere: async (fp) => { const r = fp.endsWith('.zst') ? await ZP.landPlain(fp, { limits: { max: 1000 } }) : {}; if (r.refused) throw Object.assign(new Error('a record past the bound'), { code: r.refused }); return true; } };
+    const Index = (more = []) => copyOf(STORE, [["= require('./zst-plain.js'), threadId = getCodexHistorySessionId(this._session), partial = {}, files = [];", '= globalThis.__standInZst, threadId = getCodexHistorySessionId(this._session), partial = {}, files = [];'], ...more], null, 'that bound on the search index\'s thread');
+    const thread = async (Store) => { const r = reader(ONE, Store); await r.unpackHere(); return `${shown(r.raw())} ${r.notLoaded ? 'not loaded' : 'loaded'}`; };
+    const ix = await thread(Index()), blind = await thread(Index([['no = this._passed && this._passed.get(fp), r = no', 'no = null, r = no']]));
+    ok(ix === `${MIDDLE} loaded` && blind === `${REST} not loaded`, `the search index's thread reads the others of it too: ${ix}; RED (what the door said of it not kept): ${blind}`, { ix, blind });
+    // every file of it refused: no hole among others, the cause by name
+    await lay([zst(A1), zst(A3), zst(A4)]);
+    const none = await all(); let word = null; try { await reader(ONE, Index()).unpackHere(); } catch (e) { word = e.code; }
+    ok(none.every((x) => x === ' not loaded: too-large') && word === 'EZSTBIG', `every file of it past the bound, on the three roads:${none.join(' |')}; the search index is refused by name`, { none, word });
+    await lay([A1, zst(A3), A4]);
+    // refused for a cause that passes (its time ran out): it may still come, so nothing is said in its place and the page asks again
+    const HOLE = 'if (STAYS.includes(code)) holes.push({ fp: f.fp, after: S.lastTimeOf(history) });', body = (to, why) => copyOf(WORKER, [OVER, [HOLE, to]], null, why);
+    bare();
+    const late = await all({ slow: true }); C._setTranscriptPoolForTest(road(C, { slow: true, Body: body(HOLE.slice(HOLE.indexOf('holes')), 'a hole whatever the cause') }));
+    const lateR = await via(S); C._setTranscriptPoolForTest(road(C, { Body: body(';', 'no word in its place') }));
+    const mute = await via(S);
+    ok(late.every((x) => x === `${REST} not loaded: busy`) && lateR === `${MIDDLE} not loaded: busy`, `one whose unpacking ran out of its time, on the three roads: ${late.join(' | ')}; RED (a hole whatever the cause): ${lateR}`, { late, lateR });
+    ok(mute === `${REST} loaded`, `RED (no word in its place): turns are gone and nothing says so — ${mute}`, mute);
+    // the door was asked for a file, and by the read's next turn the held part ends before it: it is no part of what is read
+    await lay([zst(A1), A3, A4]);
+    const EACH = 'this._sayNotRead((got.refused || []).map((r) => (went.get(r.fp) ? notRead(r.fp) : notReadOf(r, r.fp))), got.historyCount);', Counts = copyOf(STORE, EACH, 'this._sayNotRead(files.filter((f) => went.get(f.fp)).map((f) => notRead(f.fp)), got.historyCount);', 'every file the door refused');
+    const past = []; for (const Store of [S, Counts]) { C._setTranscriptPoolForTest(road(C, { slow: true, then: Tight })); past.push(await via(Store)); }
+    const HELD = shown(await merged(Tight));
+    ok(!HELD.includes('[') && past[0] === `${HELD} loaded` && past[1] === `${HELD} not loaded: busy`, `a file the held part no longer reaches: ${past[0]}; RED (every file the door refused): ${past[1]}`, past);
+    // the older pages come in pages of work: a file refused for good is asked of the door once, not at every one
+    const paged = async (Door) => {
+      let asked = 0, n = 0; const file = { fp: at(A3) + '.zst' };
+      C._setTranscriptPoolForTest(Door.withDoor({ call: async (op, q) => {
+        if (op === 'unpack') { asked++; return { refused: 'EZSTBIG', state: 'as it is' }; }
+        if (!q.pieces.files[0].refused) throw Object.assign(new Error('no copy yet'), { code: 'EZSTNOTREADY', params: { fp: file.fp } });
+        return ++n < 4 ? { __foldMore: { pos: n, size: 4, long: null } } : { parts: [] };
+      } }));
+      await C.jsonlGapInfoAsync(at(A4), null, { always: true, pieces: { files: [file], before: null } }); return asked;
+    };
+    const once = await paged(ZP), every = await paged(copyOf(DOOR, 'opts.onMarked(p);', ';', 'the marks not handed on'));
+    ok(once === 1 && every === 4, `an answer in four pages: the door is asked for the refused file ${once} time; RED (the marks not handed on): ${every}`, { once, every });
+    await lay([A1, zst(A3), A4]);
+  } finally { C._setTranscriptPoolForTest(real); console.warn = warned; delete globalThis.__standInZst; }
+  // the mark itself: the merged read passes over a marked file without a look at its copy, and the older pages' ask carries the mark too
+  const Looks = copyOf(ADAPTER, '  if (f.refused) return null;\n', '', 'the mark not read'), Files = copyOf(DOOR, '  if (!othersOf(p).length) return null;\n', '  return null;\n', 'the mark for a list of files alone');
+  const m1 = await refusedBy(merged(Looks)), m2 = await refusedBy(pagesOf(Small, A4, ONE, { Door: Files }).then(() => []));
+  ok(m1 === 'EZSTNOTREADY' && m2 === 'EZSTBIG', `RED (the mark not read): the merged read asks for that copy until its tries are gone, ${m1}; RED (the older pages' files not marked): no older page at all, ${m2}`, { m1, m2 });
+  // what each of its files gives, where the worker has no turn for it: a refused one is a hole there too, never bytes that push out the ones before it
+  {
+    const HEAD = Buffer.byteLength(textOf(A4)) + 100, small = (more = [], name = 'a bound just past the present file') => copyOf(ADAPTER, [['const JSONL_HEAD_BYTES = 2 * 1024 * 1024;', 'const JSONL_HEAD_BYTES = 100;'], ['const JSONL_TAIL_BYTES = 32 * 1024 * 1024;', `const JSONL_TAIL_BYTES = ${HEAD};`], ...more], null, name);
+    const chain = () => S.codexHistoryFiles(ONE, S.resolveCodexForkAncestry(ONE, [], { partial: {} })).files, tell = (r) => JSON.stringify(r.gives);
+    const ask = async (Codex, files, by) => { for (const f of files) if (f.fp) Codex.extractCodexThreadMeta(f.fp); Codex._setTranscriptPoolForTest(road(Codex, by)); try { return tell(await Codex.codexHeldAsync(files)); } finally { Codex._setTranscriptPoolForTest(null); } };
+    const files = chain().map((f) => (f.fp.endsWith('.zst') ? { ...f, refused: 'EZSTBIG' } : f)), P = small(), Blind = small([['(f.refused ? null : Number.isInteger(f.endOffset)', '(Number.isInteger(f.endOffset)']], 'the mark not read there');
+    const byWorker = tell(P.codexHeld(files)), byHand = await ask(P, files, { plan: false }), byBlind = await ask(Blind, files, { plan: false });
+    ok(byWorker === '[{"max":100},{"hole":true},{}]' && byHand === byWorker && byBlind === '[null,{"max":100},{}]', `with no turn of the worker's: ${byHand}, as the worker says it; RED (the mark not read there): ${byBlind}, the first file shown nowhere`, { byWorker, byHand, byBlind });
+    // a superseded id of the conversation whose file is not here gives nothing, and the others are still asked of the worker (by their real bytes)
+    await lay([A1, A3, zst(A4)]);
+    const four = [{ fp: null, threadId: 'superseded' }, ...chain()], wide = { max: 1e6 }, Lone = small([['const here = files.filter((f) => f.fp), pool', 'const here = files.some((f) => !f.fp) ? [] : files, pool']], 'none asked where one is not here');
+    const asked = await ask(P, four, wide), alone = await ask(Lone, four, wide); bare();
+    ok(asked === '[{},null,{"max":100},{}]' && alone !== asked, `one of its files is not here: ${asked}; RED (none asked then): the present file by its packed size, ${alone}`, { asked, alone });
+    await lay([A1, zst(A3), A4]);
+  }
   const g = await pagesOf(Small);
   ok(g.parts.length === 2 && g.whole && quiet(g) && g.totalLines === g.parts[0].lines + FIX[A4].length, 'the older pages, the turn map and the search count the files that can be read (a throw here left the conversation with none of them)', g);
   await lay([zst(A1), A3, A4]);
   const t = await pagesOf(Tight);
-  ok(!shown(merged(Tight)).includes('[') && t.parts.length === 2 && t.tailStartLine > t.parts[1].from && whys(t) === 'unread|' && t.parts[0].holes[0].uuid.endsWith(own(A1)), 'and where the held part does not reach it, the older page that does says it, and the held part does not', t.parts);
+  ok(!shown(await merged(Tight)).includes('[') && t.parts.length === 2 && t.tailStartLine > t.parts[1].from && whys(t) === 'unread|' && t.parts[0].holes[0].uuid.endsWith(own(A1)), 'and where the held part does not reach it, the older page that does says it, and the held part does not', t.parts);
   await lay([zst(A1), zst(A3), A4]);
   const Edge = bounded(100, Buffer.byteLength(textOf(A4)) - 50), e = await pagesOf(Edge);
-  ok(shown(merged(Edge)) === '[unread] [unread] 17 (17) 101 (101)' && e.whole && e.parts.length === 1 && quiet(e), 'none of its earlier files can be, and the present one fills the bound: both are said, though no older page is offered', { merged: shown(merged(Edge)), e });
+  const edge = shown(await merged(Edge));
+  ok(edge === '[unread] [unread] 17 (17) 101 (101)' && e.whole && e.parts.length === 1 && quiet(e), 'none of its earlier files can be, and the present one fills the bound: both are said, though no older page is offered', { edge, e });
+  // …and one with no text in it at all: it has no head either, so what came before it is not known
+  await lay([A1, [A3 + '.zst', DAY, Buffer.from('no compressed record')], A4]);
+  const Throws = copyOf(DOOR, "(x && x.code === 'EZSTBAD' && othersOf(p).length)", '(false)', 'no mark for one with no text'), none = await pagesOf(Small), noneR = await refusedBy(pagesOf(Small, A4, ONE, { Door: Throws }).then(() => []));
+  ok(none.whole && none.parts.length === 1 && noneR === 'EZSTBAD' && shown(await merged(Small)) === '[unread] [unread] 17 (17) 101 (101)', `one with no text in it is a hole as well, and the older pages answer; RED (no mark for it): no older page at all, ${noneR}`, { none, noneR });
   await lay([A1, A3, zst(A4)]);
-  const p = await pagesOf(Small, A4 + '.zst'), last = shown(merged(Small));
+  const p = await pagesOf(Small, A4 + '.zst'), last = shown(await merged(Small));
   ok(last === '11 (11) 15 (15) [unread]' && p.whole && p.parts.length === 2 && p.totalLines === p.parts[0].lines + p.parts[1].lines, `its present file is the one: the earlier ones are shown and the notice stands last: ${last}`, p);
+  const Own = copyOf(DOOR, '...(fp === p.fp ? { refused: code } : {})', '', 'the present file not marked'), m3 = await refusedBy(pagesOf(Small, A4 + '.zst', ONE, { Door: Own }).then(() => []));
+  ok(m3 === 'EZSTNOTREADY', `RED (the present file not marked): no older page at all, ${m3}`);
   // a file before is not here at all: one place says it, and it is where the history begins
   await lay([A4]);
-  const far = await pagesOf(Tight), near = await pagesOf(Small), held = shown(merged(Tight)), whole = shown(merged(Small));
+  const far = await pagesOf(Tight), near = await pagesOf(Small), held = shown(await merged(Tight)), whole = shown(await merged(Small));
   ok(whole === '[missing] 17 (17) 101 (101)' && quiet(near) && !held.includes('[') && far.tailStartLine > 0 && whys(far) === 'missing', 'the file before is not here: the held part says so where it begins there; where the present file is too long to be held whole, its oldest page does', { whole, held, far: far.parts, near: near.parts });
   const alone = (gate) => copyOf(STORE, 'const held = files.length > 1 || partial.gap ? codexHeld(files, ', `const held = ${gate} ? globalThis.__standInHeld(files, `, 'that bound on the synchronous road');
   globalThis.__standInHeld = (files) => Tight.codexHeld(files);
@@ -518,8 +604,8 @@ if (F.ZSTD_SUPPORTED) {
   } finally { delete globalThis.__standInHeld; }
   // …and the one before it cannot be unpacked: two things to say in one place
   await lay([zst(A3), A4]);
-  const both = await pagesOf(Tight), Last = copyOf(ADAPTER, [...small, ['const JSONL_HEAD_BYTES = 2 * 1024 * 1024;', 'const JSONL_HEAD_BYTES = 100;'], ['const JSONL_TAIL_BYTES = 32 * 1024 * 1024;', 'const JSONL_TAIL_BYTES = 2000;'], ["holes.push(notHereRecord('unread', p.fp))", "holes = [notHereRecord('unread', p.fp)]"]], null, 'the last of them alone');
-  ok(whys(both) === 'missing+unread' && !shown(merged(Tight)).includes('['), 'one file before it cannot be unpacked and the one before that is not here: both are said, the older first', both.parts);
+  const both = await pagesOf(Tight), Last = copyOf(ADAPTER, [['const JSONL_HEAD_BYTES = 2 * 1024 * 1024;', 'const JSONL_HEAD_BYTES = 100;'], ['const JSONL_TAIL_BYTES = 32 * 1024 * 1024;', 'const JSONL_TAIL_BYTES = 2000;'], ["holes.push(notHereRecord('unread', p.fp))", "holes = [notHereRecord('unread', p.fp)]"]], null, 'the last of them alone');
+  ok(whys(both) === 'missing+unread' && !shown(await merged(Tight)).includes('['), 'one file before it cannot be unpacked and the one before that is not here: both are said, the older first', both.parts);
   ok(whys(await pagesOf(Last)) === 'unread', 'RED (the last of them alone): nothing says that the beginning is not here');
   // a fork whose parent is not here, taken back after its first turn: the walk over its own files ends at its first one
   const X = '01a2d000-0000-7000-8000-000000000000', Y = '01a2d100-0000-7000-8000-000000000000', y1 = '01a2d100-0001-7000-8000-000000000000';
@@ -528,12 +614,46 @@ if (F.ZSTD_SUPPORTED) {
   const after = line(8, 'session_meta', { id: Y, cwd: '/srv/stand-in', forked_from_id: X, history_base: { thread_id: Y, end_ordinal_exclusive: 8, end_byte_offset: Buffer.byteLength(forked) } }) + turn(9, 503) + turn(10, 504);
   const y = [`rollout-2026-12-22T13-00-00-${Y}.jsonl`, `rollout-2026-12-22T13-00-08-${Y}_${y1}.jsonl`];
   await lay([[y[0], DAY, forked], [y[1], DAY, after]]);
-  const twice = async (Codex) => { const pages = whys(await pagesOf(Codex, y[1], Y)); return [shown(merged(Codex, Y)), pages].join(' · '); };   // the older pages first: they wait for the walk that knows what is not here
+  const twice = async (Codex) => { const pages = whys(await pagesOf(Codex, y[1], Y)); return [shown(await merged(Codex, Y)), pages].join(' · '); };   // the older pages first: they wait for the walk that knows what is not here
   const big = await twice(Tight), little = await twice(Small);
   ok(little === '[missing] 501 502 503 504 · |' && big === '504 · missing|', `a fork of a conversation that is not here, taken back: said once, where its own first file begins — held: ${little}; too long to be held: ${big}`, { big, little });
   await lay([[y[0], DAY, forked], [y[1], DAY, after], A4]);
   const partial = {}; await S.resolveCodexForkAncestryAsync(Y, [ONE], { partial });
   ok(partial.gap === 'missing' && partial.gapOwn === false && (await S.codexEarlierFiles(Y, at(y[1]))).before === 'missing', 'and where a conversation it took over lacks a file too, the held part says that one: its oldest page speaks of its own files alone', partial);
+  // taken back five times, every earlier file compressed and none unpacked yet: one ask waits for them all
+  const V = '01a2d200-0000-7000-8000-000000000000', idOf = (i) => (i ? `01a2d200-000${i}-7000-8000-000000000000` : V), chain = [];
+  for (let i = 0, base = null, o = 0; i < 6; i++) {
+    const text = line(o, 'session_meta', { id: V, cwd: '/srv/stand-in', ...(base ? { history_base: base } : {}) }) + turn(o + 1, 601 + i);
+    base = { thread_id: idOf(i), end_ordinal_exclusive: o + 2, end_byte_offset: Buffer.byteLength(text) }; o += 2;
+    const all = text + (i < 5 ? turn(o, 701 + i) : ''), name = `rollout-2026-12-22T14-00-0${i}-${V}${i ? '_' + idOf(i) : ''}.jsonl`;
+    chain.push(i < 5 ? [name + '.zst', DAY, zlib.zstdCompressSync(Buffer.from(all))] : [name, DAY, all]);
+  }
+  await lay(chain); bare();
+  const last5 = chain[5][0], wide = { max: 1e6 }, five = await pagesOf(Small, last5, V, wide), made = copies.size; bare();
+  const read5 = shown(await merged(Small, V, wide)), KEPT = '601 602 603 604 605 606';
+  ok(five.parts.length === 6 && five.totalLines === 12 && quiet(five) && made === 5 && read5 === KEPT, `taken back five times, every earlier file compressed: one ask makes the ${made} copies and answers over all six files; the merged read: ${read5}`, { five, made, read5 });
+  const Few = copyOf(DOOR, 'most = DOOR_TRIES + othersOf(p).length;', 'most = DOOR_TRIES;', 'three tries, however many files'), few = [];
+  for (const ask of [() => pagesOf(Small, last5, V, { ...wide, Door: Few }).then(() => []), () => merged(Small, V, { ...wide, Door: Few })]) { bare(); few.push(await refusedBy(ask())); }
+  bare();
+  // …and where the present file alone fills the held part, none of those before it is unpacked for that read
+  const SHORT = '    if (share && !share.whole()) { gives.unshift(null); continue; }', full = Buffer.byteLength(chain[5][2]) - 10, All = copyOf(ADAPTER, [['const JSONL_HEAD_BYTES = 2 * 1024 * 1024;', 'const JSONL_HEAD_BYTES = 1;'], ['const JSONL_TAIL_BYTES = 32 * 1024 * 1024;', `const JSONL_TAIL_BYTES = ${full};`], [SHORT, '    ;']], null, 'every size asked for');
+  const made1 = [];
+  for (const Codex of [bounded(1, full), All]) { bare(); await merged(Codex, V, wide); made1.push(copies.size); }
+  bare();
+  ok(made1.join() === '0,5', `a present file that fills the held part: ${made1[0]} of the five before it unpacked for the merged read; RED (every size asked for): ${made1[1]}`, made1);
+  // the search index's thread makes them in one go: all are held in hand together, and one behind the held part is not made
+  const keeps = [], ixRead = async ({ hold = ZP.hold, held = null } = {}) => {
+    bare(); keeps.length = 0; globalThis.__standInHeld = held;
+    globalThis.__standInZst = { ...ZP, hold, unpackedHere: (fp) => ZP.plainReady(fp, async (f, known, keep) => { keeps.push(keep.length); const r = await ZP.landPlain(f, { known, keep, limits: wide }); copies.add(r.plain); return r; }).then(() => true) };
+    try {
+      const Ix = copyOf(STORE, [["= require('./zst-plain.js'), threadId = getCodexHistorySessionId(this._session), partial = {}, files = [];", '= globalThis.__standInZst, threadId = getCodexHistorySessionId(this._session), partial = {}, files = [];'], ...(held ? [['const { gives } = codexHeld(files, ', 'const { gives } = globalThis.__standInHeld(files, ']] : [])], null, 'the index\'s thread'), r = reader(V, Ix);
+      await r.unpackHere(); return held ? String(copies.size) : `${shown(r.raw())} · ${keeps.join()}`;
+    } finally { delete globalThis.__standInZst; delete globalThis.__standInHeld; bare(); }
+  };
+  const inHand = await ixRead(), loose = await ixRead({ hold: () => () => { } }), few1 = await ixRead({ held: bounded(1, full).codexHeld }), all1 = await ixRead({ held: All.codexHeld });
+  ok(inHand === `${KEPT} · 6,6,6,6,6` && loose === `${KEPT} · 0,0,0,0,0`, `on the search index's thread: ${inHand} — the six files' copies are in hand while each is made; RED (not held): ${loose}, so the folder's bound may take one before it is read`, { inHand, loose });
+  ok(few1 === '0' && all1 === '5', `and ${few1} are made where the present file fills the held part; RED (every size asked for): ${all1}`, { few1, all1 });
+  ok(few.join() === 'EZSTNOTREADY,EZSTNOTREADY', `RED (three tries, however many files it names): the older pages and the merged read are refused, ${few.join(' and ')}`, few);
 }
 
 console.log('— ⑭ on a paired machine: each of its files is fetched under its own name, and it reads as it does here');

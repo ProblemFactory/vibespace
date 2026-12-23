@@ -489,7 +489,7 @@ console.log('§11 a conversation whose machine did not answer (主开发 r7942):
   const ZH = dict('src/lib/i18n-zh.js'), JA = dict('src/lib/i18n-ja.js');
   ok([LINE, ASK].every((w) => ZH.has(w) && JA.has(w)) && [ZH, JA].every((d) => d.get(LINE).includes('{time}')), 'both sentences whole in zh and ja (the line keeps its time)');
   const ws = read('src/ws-handler.js'), askCase = ws.slice(ws.indexOf("case 'history-ask': {"), ws.indexOf("case 'attach': {"));
-  ok(/const bsid = data\.backendSessionId \|\| data\.claudeSessionId;\n\s*if \(data\.host && hosts\) \{ try \{ await hosts\.fetchTranscript\(data\.host, data\.backend \|\| 'claude', bsid\); \} catch \{ \} \}/.test(askCase), 'a view\'s re-ask asks its machine again before it reads (its note follows the answer: never «ready» while the machine does not answer)');
+  ok(/const bsid = data\.backendSessionId \|\| data\.claudeSessionId;\n\s*if \(data\.host && hosts\) \{ try \{ await hosts\.fetchTranscript\(data\.host, data\.backend \|\| 'claude', bsid\); \} catch \(e\) \{ copyFailed = \(e && e\.message\) \|\| 'failed'; \} \}/.test(askCase), 'a view\'s re-ask asks its machine again before it reads (its note follows the answer: never «ready» while the machine does not answer)');
   const CL = require(path.join(REPO, 'src/harnesses/claude.js'));
   const st = (CL.store || (CL.default && CL.default.store) || {});
   ok(st.noteUnanswered === SS.noteHostUnanswered && st.hostUnanswered === SS.hostUnansweredOf && st.forgetUnanswered === SS.forgetHostUnanswered, 'the claude harness hands the fetch its note, the gap family its read and the removal its forgetting (the descriptor\'s three hooks)');

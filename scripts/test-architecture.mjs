@@ -9136,7 +9136,7 @@ await section(async () => {
     ["src/claude-oat-probe.js", "`/tmp/vs-hotsw-${process.pid}`", "unique", "a probe's default root, per process"],
     ["src/exit-proxy.js", "allow: [os.tmpdir(),", "read", "an allow list"],
     ["src/fixture-guard.js", "const TMP_ROOTS = ['/tmp', '/var/tmp'];", "read", "THE ONE declaration of what a fixture looks like"],
-    ["src/adapters/codex.js", "`vibespace-zst-${uid}`", "per-user", "the zst cache is keyed by uid and judged before use (sock-path ensureSocketDir; a planted name is refused by name, B-3767 unit 2)"],
+    ["src/zst-plain.js", "`vibespace-zst-${uid}`", "per-user", "the zst cache is keyed by uid and judged before use (sock-path ensureSocketDir; a planted name is refused by name, B-3767 unit 2)"],
     ["src/hosts.js", "`vs-cm-${process.getuid", "per-user", "the ssh ControlMaster dir is keyed by uid and judged before use (ensureSocketDir; a planted name turns connection sharing off, said once, B-3767 unit 2)"],
     ["src/hosts.js", "'vs-agentd-stage-'", "unique", "mkdtemp"],
     ["src/hosts.js", "fsp.mkdtemp(path.join(os.tmpdir(), 'vs-hostkey-'))", "unique", "the host-key scan's scratch known_hosts (lane lg-remote-hardening D6) and the jump host's scan's (r3431): mkdtemp, removed when the scan ends", 2],

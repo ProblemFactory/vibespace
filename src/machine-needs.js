@@ -60,6 +60,9 @@ const NEEDS = Object.freeze([
   // B-bd27 X2: a Node the machine already had, on a machine with no pairing sheet (an ssh host, the hub's own agent)
   { id: 'node-runtime-system', need: 'the machine\'s own Node at or above the advisory floor (an agent with no pairing sheet runs on it)', platforms: ['win32', 'darwin', 'linux'], kind: 'b',
     match: /runs this machine’s own Node/, door: { none: 'that Node is the machine\'s own program (its package manager, its administrator): its upgrade line is shown to type there, and VibeSpace never upgrades a program it did not install; the agent runs on the new Node from its next connection' } },
+  // B-574d (主开发 r15547 (3), r15562 (8)): a compressed Codex conversation on a Node whose zlib has no zstd — the sentence stands where the history would be
+  { id: 'node-zstd', need: 'Node 22.15 or newer, to show a conversation Codex keeps compressed', platforms: ['win32', 'darwin', 'linux'], kind: 'b',
+    match: /record is compressed, and Node /, door: { none: 'said once in the history\'s place, with no press (ruled): a paired machine\'s Node is brought up from its card in Remote (the next row\'s door), the hub\'s own by the person who runs it; the conversation itself goes on' } },
   { id: 'node-runtime', need: 'Node at or above the advisory floor (the agent\'s runtime)', platforms: ['win32', 'darwin', 'linux'], kind: 'b',
     match: /Node .*(floor|or newer)|upgrade it to \{floor\}/, door: { present: { marker: /onReinstall\(\)/, surfaces: ['src/lib/machine-runtime-line.js'] } } }, // the open card's «Install again…» (the pairing sheet) beside the system Node's upgrade line
   // B-69ec: a paired machine's own login shell has no agent CLI — the cli-missing dialog's remote words; the dialog draws two

@@ -14,10 +14,9 @@ const SP = require('../sent-provenance.js'); // B-9a2e (PURE): a scan's own conv
 const os = require('os');
 const crypto = require('crypto');
 const { isMainThread } = require('worker_threads');   // B-a60e: the finder walks only off the hub's thread (a worker's own)
-const SOCK = require('../sock-path.js');   // B-3767 unit 2: THE folder verdict (ensureSocketDir) for the zst cache
 // S3: the codex naming rule + zstd rollout readers live in discovery-facts
 // (the tiny module the daemon bundle and every discovery collector share)
-const { deriveCodexSessionName, classifyCodexThread, deriveCodexAgentName, ZSTD_SUPPORTED, isZstPath, isZstBuffer, zstdDecompressFrames, readHeadText, CODEX_ROLLOUT_RE, codexThreadIdOf, codexTakenBack, codexFileIdOf, isCodexId, codexLaterFile } = require('../discovery-facts');
+const { deriveCodexSessionName, classifyCodexThread, deriveCodexAgentName, isZstPath, readHeadText, CODEX_ROLLOUT_RE, codexThreadIdOf, codexTakenBack, codexFileIdOf, isCodexId, codexLaterFile } = require('../discovery-facts');
 const { turnPreviewOf } = require('../assistant-note.js'); // PURE (B-40f8): THE preview of a user turn — the huge-session minimap too
 const { userRecordOf, applyPeerOrigin } = require('../message-manager.js'); // lane minimap-person-rows r2 (LAW A′): THE message a claude user record makes — the scan never keeps a ladder of its own
 const { userItemOf } = require('../codex-message-manager.js'); // …and THE message a codex user item makes
@@ -28,65 +27,13 @@ const CODEX_SESSIONS_DIR = path.join(os.homedir(), '.codex', 'sessions');
 const CODEX_REMOTE_ROOT = path.join(__dirname, '..', '..', 'data', 'remote-jsonl');   // the remote-jsonl cache (hosts.fetchCodexJsonl)
 
 // ── zstd rollouts (codex ≥0.153 may write rollout-*.jsonl.zst; S3) ──
-// The seek family (line index / slab / search / turn scan) needs a SEEKABLE
-// plain file, so a compressed rollout is MATERIALIZED once into a per-user
-// temp cache keyed by (path, mtime, size) and every reader runs unchanged on
-// the plain copy. Detection is by extension OR magic bytes — a remote .zst
-// pulled into data/remote-jsonl/<host>/codex/<tid>.jsonl keeps its bytes.
-// Bounded: the whole decompression is capped (ZST_MAX_PLAIN) — past that the
-// reader fails with a NAMED error instead of a >512MB string.
-const ZST_MAX_PLAIN = 256 * 1024 * 1024;
-const ZST_CACHE_MAX = 24;
-// B-3767 unit 2 (主开发 11:40Z): the cache folder is judged before use — sock-path's ensureSocketDir (made 0700; a folder, not a link,
-// this uid's, no group/other bits). A folder another user planted is refused BY NAME with the way out (a coded error, as the
-// reader's other refusals are), never written through; a refusal is not kept, so a removed folder is used at the next read
-let _zstCacheDir = null;
-function zstCacheDir() {
-  if (_zstCacheDir) return _zstCacheDir;
-  let uid = '';
-  try { uid = String(os.userInfo().uid); } catch { uid = 'u'; }
-  const dir = path.join(os.tmpdir(), `vibespace-zst-${uid}`);
-  const v = SOCK.ensureSocketDir(dir);
-  if (!v.ok) throw Object.assign(new Error(`the compressed-transcript cache ${dir} is refused: ${String(v.why).split(' — a socket')[0]} (the way out: start the hub again with TMPDIR set to a private folder — or have the folder's owner remove it (in a shared, sticky temp folder only its owner or root can))`), { code: 'EZSTCACHE' });
-  return (_zstCacheDir = dir);
-}
-function fileIsZst(fp) {
-  if (isZstPath(fp)) return true;
-  let fd;
-  try {
-    fd = fs.openSync(fp, 'r');
-    const b = Buffer.alloc(4);
-    const n = readExactSync(fd, b, 0, 4, 0);   // r7700: the hub's one counted reader — four bytes or the file's end
-    return n === 4 && isZstBuffer(b);
-  } catch { return false; } finally { if (fd !== undefined) { try { fs.closeSync(fd); } catch { } } }
-}
-/** Plain-text twin of a (possibly zstd) transcript path. Plain files return
- *  themselves; zstd files return their materialized copy (decompressed ONCE
- *  per (mtime,size), cache pruned to ZST_CACHE_MAX entries). Throws coded
- *  errors: EZSTUNSUPPORTED (old node), EZSTBIG (over the cap). */
-function plainJsonlPath(fp) {
-  if (!fp || !fileIsZst(fp)) return fp;
-  if (!ZSTD_SUPPORTED) throw Object.assign(new Error(`compressed rollout needs node ≥22.15 (zstd): ${path.basename(fp)}`), { code: 'EZSTUNSUPPORTED' });
-  const st = fs.statSync(fp);
-  const key = crypto.createHash('sha1').update(fp).digest('hex').slice(0, 16);
-  const dir = zstCacheDir();
-  const out = path.join(dir, `${key}-${Math.round(st.mtimeMs)}-${st.size}.jsonl`);
-  try { if (fs.statSync(out).isFile()) return out; } catch { }
-  const plain = zstdDecompressFrames(fs.readFileSync(fp), { maxOutputLength: ZST_MAX_PLAIN });
-  const tmp = out + '.tmp-' + process.pid;
-  fs.writeFileSync(tmp, plain, { mode: 0o600 });
-  fs.renameSync(tmp, out);
-  // prune: stale copies of THIS file first, then the oldest overall
-  try {
-    const entries = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl'));
-    for (const f of entries) if (f.startsWith(key + '-') && f !== path.basename(out)) { try { fs.unlinkSync(path.join(dir, f)); } catch { } }
-    if (entries.length > ZST_CACHE_MAX) {
-      const aged = entries.map((f) => { try { return { f, at: fs.statSync(path.join(dir, f)).mtimeMs }; } catch { return null; } }).filter(Boolean).sort((a, b) => a.at - b.at);
-      for (const e of aged.slice(0, Math.max(0, aged.length - ZST_CACHE_MAX))) { try { fs.unlinkSync(path.join(dir, e.f)); } catch { } }
-    }
-  } catch { }
-  return out;
-}
+// The seek family (line index / slab / search / turn scan) needs a SEEKABLE plain file, so a compressed rollout is unpacked ONCE into a
+// per-user temp folder and every reader runs unchanged on the plain copy. THE ONE PLACE is src/zst-plain.js (B-574d, 主开发 r15547):
+// `plainJsonlPath` below only LOOKS (a copy that does not stand is refused by name, EZSTNOTREADY), and the transcript pool's door
+// (`withDoor`, _transcriptPoolGet) has it made — in the reader's worker, or on a paired machine in the agent's own process — and asks
+// the op again. Nothing of the unpacking runs on the hub's loop
+const ZP = require('../zst-plain.js');
+const { ZST_MAX_PLAIN, plainJsonlPath, fileIsZst } = ZP;
 
 function pushCodexConfigOverride(args, key, value) {
   if (!Array.isArray(args) || !key || value === undefined || value === null || value === '') return;
@@ -185,10 +132,13 @@ function _walkJsonlFiles(rootDir) {
  *  only where no turn stands: a turn's own words come first, as ever. No earlier file is opened for it. */
 const _turnCtxMemo = new Map();
 const TURN_CTX_CHUNK = 256 * 1024;
+const RESUME_UNPACK_MS = 20000;   // how long a resume waits for a compressed record's plain copy; the unpacking goes on for whoever reads it next
 async function lastCodexTurnContextAsync(threadId, { fsp = fs.promises } = {}) {
   const found = await findCodexSessionJsonlPathAsync(threadId);   // B-a60e remainder: awaited in the rollout index (a resume's road)
   if (!found) return null;
-  let fp; try { fp = plainJsonlPath(found); } catch { return null; }
+  // B-574d (主开发 r15547 (2)): a compressed one is looked at with awaited calls and unpacked by the transcript reader's worker, never here (the
+  // release did it in this step: 654 ms of the loop for 255 MB). Refused, or not there within its time: not known (null), as before
+  let fp; try { fp = await ZP.plainPathAsync(found, (f) => { const pool = _transcriptPoolGet(); if (!pool) throw readerRefusal(null); return pool.unpack(f); }, RESUME_UNPACK_MS); } catch { return null; }
   let fh = null;
   try {
     const st = await fsp.stat(fp);
@@ -675,8 +625,8 @@ function codexConversationFiles(threadId) {
 /** B-437e unit 1 B3: the copies here of one conversation's files on a paired machine, `now` among them (its name, or its first file's copy,
  *  bears the conversation's id). The hub's thread reads no folder: what the last walk read and what a fetch has written since. */
 function copiesOf(now, id) {
-  const dir = path.dirname(now), known = isMainThread ? namedFiles(id) : fs.readdirSync(dir).map((n) => path.join(dir, n));
-  return known.filter((f) => f && path.dirname(f) === dir && path.basename(f).includes(id) && /\.jsonl(?:\.zst)?$/.test(f));
+  const folder = path.dirname(now), known = isMainThread ? namedFiles(id) : fs.readdirSync(folder).map((n) => path.join(folder, n));
+  return known.filter((f) => f && path.dirname(f) === folder && path.basename(f).includes(id) && /\.jsonl(?:\.zst)?$/.test(f));
 }
 function findCodexSessionJsonlPathWalking(threadId) {
   const kept = keptCodexPath(threadId, { walking: true });
@@ -846,8 +796,10 @@ function codexShares(first) {
   return next;
 }
 const cannotUnpack = (e) => !!e && (e.code === 'EZSTBIG' || e.code === 'EZSTUNSUPPORTED');
-/** how many bytes of this file the history takes, read from the file as it stands — unpacked where it is compressed: a worker's road; null: it cannot be */
+/** how many bytes of this file the history takes, read from the file as it stands — unpacked where it is compressed: a worker's road; null: it cannot be
+ *  (`refused`: the door's mark on a compressed one, src/zst-plain.js markRefused — its copy is not looked for again) */
 function codexBytesOf(f) {
+  if (f.refused) return null;
   let plain; try { plain = plainJsonlPath(f.fp); } catch (e) { if (cannotUnpack(e)) return null; throw e; }
   const { size } = fs.statSync(plain), cut = cutOf(f);
   if (!cut) return size;
@@ -860,18 +812,24 @@ function codexBytesOf(f) {
 function codexHeld(files, bytesOf = codexBytesOf) {
   const of = new Map(), gives = [];
   for (const f of files.slice().reverse()) {
-    const n = bytesOf(f), share = of.get(f.threadId);
+    const share = of.get(f.threadId);
+    if (share && !share.whole()) { gives.unshift(null); continue; }   // the held part ends behind it: a compressed one is not unpacked for this read
+    const n = bytesOf(f);
     if (!share) of.set(f.threadId, codexShares(n));
     gives.unshift(share ? share(n) : n === null ? { hole: true } : {});
   }
   return { gives, whole: !files.length || of.get(files[files.length - 1].threadId).whole() };
 }
 /** the same, asked of the worker (a road that reads a file at a time on the main thread); where it cannot answer: by the places the history names
- *  and the sizes the heads' reads saw, with nothing opened here — a compressed file is not read on that road at all */
-async function codexHeldAsync(files) {
-  const pool = files.length > 1 && !files.some((f) => !f.fp || fileStorageHung(f.fp)) ? _transcriptPoolGet() : null;
-  try { const r = pool && await pool.call('codexHistoryMergedPage', { files, plan: true }, { waitMs: 5000 }); if (r && Array.isArray(r.gives)) return r; } catch { }
-  return codexHeld(files, (f) => (Number.isInteger(f.endOffset) ? f.endOffset : codexHeadSize(f.fp)));
+ *  and the sizes the heads' reads saw, with nothing opened here (a compressed present file by its packed size). A file refused is a hole on both,
+ *  and one that is not here gives nothing: the others are asked for all the same */
+async function codexHeldAsync(files, { door = true } = {}) {   // door: false — a caller in the read line: one with no copy yet is answered { needs: fp }
+  const here = files.filter((f) => f.fp), pool = here.length > 1 && !here.some((f) => fileStorageHung(f.fp)) ? _transcriptPoolGet() : null;
+  try {
+    const r = pool && await pool.call('codexHistoryMergedPage', { files: here, plan: true }, { waitMs: 5000, ...(door ? {} : { door: false }) });
+    if (r && Array.isArray(r.gives)) return { gives: files.map((f) => (f.fp ? r.gives[here.indexOf(f)] : {})), whole: r.whole };
+  } catch (e) { if (!door && e && e.needs) return { needs: e.needs }; }
+  return codexHeld(files, (f) => (f.refused ? null : Number.isInteger(f.endOffset) ? f.endOffset : codexHeadSize(f.fp)));
 }
 /** B-437e unit 1: A PART OF THE HISTORY THAT IS NOT HERE, said in its place — the hub's own record (no file has it), drawn as the notice line a
  *  record too large to read already is: 'missing' (the file before was not found), 'depth' (a bound ended the walk), 'unread' (this
@@ -1138,7 +1096,7 @@ const PAGE_LINES = 8192, PAGE_BYTES = 4 * 1048576;
  *  check at each page; `soft: false` sends no soft check (the red control: the hard limit alone, under a parent heap flag) */
 function _setHistoryHeapMbForTest(mb, { soft = true } = {}) { HISTORY_HEAP_MB = mb; HISTORY_SOFT_CHECK = soft; }
 /** row B-422c's legs: a stand-in transcript pool (`{call, inPlace?}`) in the real one's place; null = build the real one again */
-function _setTranscriptPoolForTest(p) { _workerScript = true; _transcriptPool = p === false ? false : (p || null); _poolFails = p === false ? POOL_RETRY_MAX : 0; _poolRetryAt = 0; }   // false: no pool on this process, its build's tries spent (poolGone)
+function _setTranscriptPoolForTest(p) { _workerScript = true; _transcriptPool = p === false ? false : ZP.withDoor(p || null); _poolFails = p === false ? POOL_RETRY_MAX : 0; _poolRetryAt = 0; }   // false: no pool on this process, its build's tries spent (poolGone)
 // what the paged reads did (the legs assert the paged road was taken; a field hub's numbers): pages served, reads done in pages,
 // snapshots found gone, one-shot reads, reads that gave up (each with its reason, onFail)
 const _pagedStats = { pages: 0, reads: 0, gone: 0, oneShot: 0, failed: 0 };
@@ -1177,7 +1135,7 @@ function _transcriptPoolGet() {
   // exactly what the release's inline runner did there (the device's task scan reads its own transcript: transcript-worker's
   // taskLines, B-299b A2's MUST-2); never on the hub, whose checkout always has the script (the hub's pool refuses instead)
   if (_workerScript === null) _workerScript = fs.existsSync(path.join(__dirname, '..', 'transcript-worker.js'));   // once a process
-  if (!_workerScript) return (_inPlace ||= { inPlace: true, call: async (op, payload) => (await require('../transcript-worker').runOp(op, payload)).result });
+  if (!_workerScript) return (_inPlace ||= ZP.withDoor({ inPlace: true, call: async (op, payload) => (await require('../transcript-worker').runOp(op, payload)).result }));
   if (_transcriptPool === null || (_transcriptPool === false && _poolFails < POOL_RETRY_MAX && Date.now() >= _poolRetryAt)) {
     try {
       const { SafeFs } = require('../hub-pool').hubPool(path.join(__dirname, '..', 'transcript-worker.js'));   // r2660 (B): never in the device bundle
@@ -1200,8 +1158,9 @@ function _transcriptPoolGet() {
         // never the whole read's 60. Run out in its own file ⇒ the file is the storage's (its retry, its gaps), the facts answer as they stood.
         // NOT SHORTER: the clock starts at the send, and a reconnect sends one for each conversation it shows to these two workers at once. One
         // that runs out behind another call (as `locate`'s can) ends that call's worker, the pool remembers THAT call's file, and this ask falls to the warm
-        timeouts: { tailFacts: 20000, default: 60000, convert: 60000, search: 30000, gapInfo: 120000, lineRange: 60000, userTurns: 120000, folds: 60000, foldLine: 60000, taskLines: 120000, boundedParsed: 60000, boundedParsedPage: 60000, codexHistoryMergedPage: 120000, jsonlTail: 60000, codexThreadMetas: 30000, codexOpenThreads: 15000, locate: 20000, earlierFiles: 20000, goesOnFrom: 20000 },
+        timeouts: { tailFacts: 20000, default: 60000, convert: 60000, search: 30000, gapInfo: 120000, lineRange: 60000, userTurns: 120000, folds: 60000, foldLine: 60000, taskLines: 120000, boundedParsed: 60000, boundedParsedPage: 60000, codexHistoryMergedPage: 120000, jsonlTail: 60000, codexThreadMetas: 30000, codexOpenThreads: 15000, locate: 20000, earlierFiles: 20000, goesOnFrom: 20000, unpack: ZP.UNPACK_MS },
       });
+      ZP.withDoor(_transcriptPool);   // B-574d (主开发 r15547): an op over a compressed record whose plain copy does not stand waits for its unpacking (the lane «unpack») and is asked again — for every road below, here alone
       if (_poolFails) console.log(`[transcript-worker] the pool is up (try ${_poolFails + 1})`);
     } catch (e) {
       _transcriptPool = false; _poolFails++; _poolRetryAt = Date.now() + POOL_RETRY_MS;
@@ -1582,6 +1541,7 @@ async function searchAsk(fp, backend, query, opts, signal) {
 async function foldedCall(pool, op, payload, opts) {
   const page = _pageForTest || (pool.inPlace ? FOLDS.DEVICE_PAGE : FOLDS.PAGE), call = ++_foldCalls;
   let put = null, shortOnce = false;
+  if (payload.pieces) opts = { ...(opts || {}), onMarked: (p) => { payload = { ...payload, pieces: p.pieces }; } };   // a file of them the door refused stays marked: it is not asked again at every page
   for (let n = 0; ; n++) {
     if (n >= FOLD_ASKS_MAX) throw readerRefusedAs(`the transcript could not be read to its end within ${FOLD_ASKS_MAX} pages — try again in a moment`, 'busy', 'fold-pages-bound');
     let r;
@@ -1710,19 +1670,47 @@ const isStorageHung = (e, fp, { ownCall = false } = {}) => !!e && (e.code === 'p
 function readerCauseOf(e) {
   if (!e) return 'restarting';   // no pool object: its build is tried again (POOL_RETRY_MS) — given up for good is readerGone
   if (e.code === 'no-worker' || e.noWorker === true) return 'restarting';
-  if (e.code === 'no-idle-worker' || e.code === 'history_busy' || e.code === 'warm_busy' || e.code === 'heap_bound' || e.code === 'fold_busy' || e.safeFsTimeout === true) return 'busy';
+  if (e.code === 'no-idle-worker' || e.code === 'history_busy' || e.code === 'warm_busy' || e.code === 'heap_bound' || e.code === 'fold_busy' || e.code === 'unpack_busy' || e.safeFsTimeout === true) return 'busy';
   return null;
 }
 function readerRefusal(e, fp = null, opts = {}) {
   return Object.assign(new Error(READER_RESTARTING), { code: 'transcript_reader_restarting', status: 503, why: (e && (e.code || e.message)) || 'no transcript pool on this process', storageHung: isStorageHung(e, fp, opts), readerCause: readerCauseOf(e) });
 }
+/** B-574d (主开发 r15547 / r15562): A COMPRESSED RECORD THAT IS NOT SHOWN, as the reader's refusal with its cause by name (src/zst-plain.js
+ *  zstCauseOf) — null: `e` is none of these. `final` (too large, a node that cannot unpack): asking again says nothing new, so no next try;
+ *  `readerDetail`: the figure or the node version its sentence names. THE FILE's answer, never the pool's: no status, no refusal record, no retry clock (readerRefusedAs) */
+function zstRefusal(e) {
+  const cause = ZP.zstCauseOf(e);
+  if (!cause) return null;
+  const r = readerRefusedAs(e.message, cause, e.code || 'unpacking');
+  if (ZP.FINAL_CAUSES.includes(cause)) { r.final = true; r.retryAt = null; }
+  if (ZP.STAYS.includes(e.code)) r.stays = true;   // r15844: it is this file that is refused, for good — in a history of several files, a part that is missing
+  r.readerDetail = cause === 'too-large' ? { maxMb: Math.round(ZST_MAX_PLAIN / 1048576) } : cause === 'cannot-unpack' ? { node: process.version } : null;
+  return r;
+}
+/** a merged history's files that were refused (the worker's `refused`: which file, its code) → their refusals, as zstRefusal says them */
+const zstRefusedOf = (list) => (Array.isArray(list) ? list : []).map((r) => { const z = zstRefusal({ code: r && r.code, message: `the compressed record is not shown: ${path.basename(String((r && r.fp) || ''))}` }); return z && Object.assign(z, { fp: r.fp }); }).filter(Boolean);
 /** row B-422c (r1243 / r1461): the transcript reader's refusal by name as the HTTP answer — PURE → { status, retryAfter, body }: which
  *  door refused (storageHung: the storage's own words; readerGone: the pool gone — no «moment»), its next try as the hub's instant
  *  (retryAt) and as a delay (retryIn: a page's clock is not the hub's); Retry-After in whole seconds, never under 2 */
 function readerRefusedAnswer(e, now = Date.now()) {
   const at = Number(e && e.retryAt) || 0;
   return { status: 503, retryAfter: String(Math.max(2, Math.ceil((at - now) / 1000))),
-    body: { error: e && e.message, code: e && e.code, storageHung: !!(e && e.storageHung), readerGone: !!(e && e.readerGone), readerCause: (e && e.readerCause) || null, retryAt: at || null, retryIn: at ? Math.max(0, at - now) : null } };
+    body: { error: e && e.message, code: e && e.code, storageHung: !!(e && e.storageHung), readerGone: !!(e && e.readerGone), readerCause: (e && e.readerCause) || null, ...(e && e.readerDetail ? { readerDetail: e.readerDetail } : {}), retryAt: at || null, retryIn: at ? Math.max(0, at - now) : null } };
+}
+/** B-574d (r15844): THE DOOR ASKED OUTSIDE A LINE OF READS (src/codex-session-store.js throughTheDoor): `fp`'s copy is made → null (the read
+ *  is asked again; a record written to meanwhile, or gone, is that read's own answer), or its refusal by name — the pool's failure noted as
+ *  every read notes one. `asks`: how often this read asked for this file — a copy that is gone again after three is «busy» */
+async function unpackForRead(fp, asks = 1) {
+  const pool = _transcriptPoolGet(), gone = (e) => poolRefusalNoted(e, fp, 'codexHistoryMergedPage');
+  if (!pool || typeof pool.unpack !== 'function') return gone(null);
+  if (asks > 3) return zstRefusal(Object.assign(new Error(`the unpacked copy did not stay long enough to be read: ${path.basename(fp)}`), { code: 'EZSTNOTREADY' }));
+  try { const r = await pool.unpack(fp); return r.refused ? zstRefusal(ZP.refusedFor(r.refused, fp)) : null; } catch (e) {
+    if (e && (e.code === 'EZSTMOVED' || e.code === 'ENOENT')) return null;
+    if (!pool.inPlace && isPoolFailure(e)) return gone(e);
+    if (e && typeof e === 'object') e.unpacking = true;
+    return zstRefusal(e) || readerRefusal(e, fp);
+  }
 }
 /** one op through the transcript pool → its answer; a pool failure ⇒ the refusal by name, never a read on this loop */
 const POOL_BUSY = Symbol('the pool had no idle worker: the call was not sent');   // r2506: an idleOnly call's own answer, never a failure
@@ -1781,7 +1769,7 @@ async function poolRead(op, payload, opts) {
     if (opts && opts.idleOnly && e && (e.code === 'no-idle-worker' || e.code === 'no-worker')) return POOL_BUSY;   // NOT sent (no worker idle, or none alive at the send — r2715): nothing noted, the pool not marked refusing
     if (!pool.inPlace && isPoolFailure(e)) throw poolRefusalNoted(e, fp, op);   // its next try, after the record took the refusal
     poolAnswered(fp, op, e);   // the op's own error: a worker ran it — the pool answered
-    throw e;
+    throw zstRefusal(e) || e;
   }
   poolAnswered(fp, op);
   return out;
@@ -1913,12 +1901,14 @@ async function wholePagedAsync(pool, fp, { slot = '', dropSubagent = false, seen
  *  first (wholePagedAsync below), never one string and never a one-shot; a read that ends early answers THE NEWEST PART and tells
  *  `onPart({ shownBytes, totalBytes, why, skipped })` — `why` 'too-large' (WHOLE_MAX_BYTES) or 'bound' (the worker's soft heap
  *  check after its first page), `skipped` { n, bytes } the lines longer than the worker reads alone (never decoded).
+ *  `door: false` (r15844: a caller in the read line): a compressed record with no copy yet is answered { needs: fp }, never waited for.
  *  → the records (or, with `entry`, { entry, mode, bytes }), or null */
-async function readJsonlBoundedParsedPagedAsync(fp, { tailOnly = true, page = PAGE_LINES, onFail = null, slot = '', entry = false, dropSubagent = false, note = true, whole = false, lane = null, onPart = null, cut = null } = {}) {   // cut: an earlier file's end (cutPlace) · note: false — a caller whose refusals say nothing of the file's history (the artifact pass's whole-file read) · B-80cb cure: `lane` — the claude warm's own (src/session-store.js pumpWarm: 'warm' / 'warm2'); unset = the history lane
+async function readJsonlBoundedParsedPagedAsync(fp, { tailOnly = true, page = PAGE_LINES, onFail = null, slot = '', entry = false, dropSubagent = false, note = true, whole = false, lane = null, onPart = null, cut = null, door = true } = {}) {   // cut: an earlier file's end (cutPlace) · note: false — a caller whose refusals say nothing of the file's history (the artifact pass's whole-file read) · B-80cb cure: `lane` — the claude warm's own (src/session-store.js pumpWarm: 'warm' / 'warm2'); unset = the history lane
+  const sent = lane || !door ? { ...(lane ? { lane } : {}), ...(door ? {} : { door: false }) } : undefined;
   let refusal = null;   // the LAST pool failure on this road (a later op error clears it: then the op's failure is the answer)
   // ownCall: page 0 (it reads the FILE — later pages parse its snapshot in memory) is the history lane's own call; the one-shot runs in
   // the main pool. A pool refusal STAYS the road's answer through a later op error (never a sync parse of a refused file after it)
-  const seen = (e, ownCall) => { if (pool && !pool.inPlace && isPoolFailure(e)) { refusal = readerRefusal(e, fp, { ownCall }); notePoolRefusing(e); if (note) noteFileRefusal(fp, refusal, { history: true }); } };
+  const seen = (e, ownCall) => { const z = zstRefusal(e); if (z) refusal = z; else if (pool && !pool.inPlace && isPoolFailure(e)) { refusal = readerRefusal(e, fp, { ownCall }); notePoolRefusing(e); if (note) noteFileRefusal(fp, refusal, { history: true }); } };
   const said = (why) => { _pagedStats.failed++; try { onFail?.(why, refusal); } catch { } return null; };
   const pool = _transcriptPoolGet();
   if (!pool) {
@@ -1936,7 +1926,7 @@ async function readJsonlBoundedParsedPagedAsync(fp, { tailOnly = true, page = PA
       const out = [], startsOut = [];
       let total = Infinity, start = 0, gone = false, head = null;
       while (start < total) {
-        const r = await pool.call('boundedParsedPage', { fp, tailOnly, ...(whole ? { whole: true } : {}), ...(token || whole || !tailOnly ? {} : tailWord(fp)), ...(!token && cutOf(cut) ? { cut: cutOf(cut) } : {}), start, count: page, maxBytes: PAGE_BYTES, capMb: HISTORY_SOFT_CHECK && !pool.inPlace ? HISTORY_HEAP_MB : 0, ...(token ? { token } : {}), ...(slot ? { slot } : {}), ...(entry ? { entry: true } : {}), ...(dropSubagent ? { dropSubagent: true } : {}) }, lane ? { lane } : undefined);   // B-80cb cure: every page in the lane that read page 0
+        const r = await pool.call('boundedParsedPage', { fp, tailOnly, ...(whole ? { whole: true } : {}), ...(token || whole || !tailOnly ? {} : tailWord(fp)), ...(!token && cutOf(cut) ? { cut: cutOf(cut) } : {}), start, count: page, maxBytes: PAGE_BYTES, capMb: HISTORY_SOFT_CHECK && !pool.inPlace ? HISTORY_HEAP_MB : 0, ...(token ? { token } : {}), ...(slot ? { slot } : {}), ...(entry ? { entry: true } : {}), ...(dropSubagent ? { dropSubagent: true } : {}) }, sent);   // B-80cb cure: every page in the lane that read page 0
         if (!r || r.gone) { gone = true; _pagedStats.gone++; why = 'its snapshot was gone twice (another read replaced it)'; break; }
         _pagedStats.pages++;
         token = r.token; total = r.total;
@@ -1948,7 +1938,9 @@ async function readJsonlBoundedParsedPagedAsync(fp, { tailOnly = true, page = PA
       if (!gone && entry) { _pagedStats.reads++; poolAnswered(fp, 'boundedParsedPage'); return head ? { entry: { ...head.facts, messages: out, starts: startsOut }, mode: head.mode, bytes: head.bytes } : said('the paged entry came without its facts'); }
       if (!gone) { _pagedStats.reads++; poolAnswered(fp, 'boundedParsedPage'); return out; }
     } catch (e) {
-      const code = e && e.code;
+      if (!door && e && e.needs) return { needs: e.needs };
+      const code = e && e.code, z = zstRefusal(e);
+      if (z) { refusal = z; if (entry) throw z; return said(`its compressed record is not shown: ${e.message}`); }   // B-574d: the file's own answer — a one-shot read would say the same
       // the warm's road: the history LANE's own bound or wait says nothing of the file — its one-shot read follows by design
       if (!(entry && (code === 'heap_bound' || code === 'history_busy' || code === 'warm_busy'))) seen(e, !token);   // warm_busy: a warm lane's own wait (round wf_32f917e5-722)
       if (code === 'heap_bound' && !entry) return said(`the history worker's heap bound (${HISTORY_HEAP_MB} MB): ${e.message}`);
@@ -1963,7 +1955,7 @@ async function readJsonlBoundedParsedPagedAsync(fp, { tailOnly = true, page = PA
   // refuses BY NAME, thrown: the warm notes it), the records through the pool's own op (its failure seen: the refusal by name)
   if (entry) { const e1 = await readJsonlTailAsync(fp, { dropSubagent }); return e1 == null ? said(`${why}; then the one-shot read answered nothing`) : e1; }
   let r = null;
-  try { r = await pool.call('boundedParsed', { fp, tailOnly, dropSubagent: !!dropSubagent, ...(whole ? { whole: true } : {}), ...(tailOnly && !whole ? tailWord(fp) : {}), ...(cutOf(cut) ? { cut: cutOf(cut) } : {}) }); } catch (e) { seen(e, false); why = `${why}; then the one-shot read failed too (${(e && e.message) || e})`; return said(why); }
+  try { r = await pool.call('boundedParsed', { fp, tailOnly, dropSubagent: !!dropSubagent, ...(whole ? { whole: true } : {}), ...(tailOnly && !whole ? tailWord(fp) : {}), ...(cutOf(cut) ? { cut: cutOf(cut) } : {}) }, door ? undefined : { door: false }); } catch (e) { if (!door && e && e.needs) return { needs: e.needs }; seen(e, false); why = `${why}; then the one-shot read failed too (${(e && e.message) || e})`; return said(why); }
   if (r == null) return said(`${why}; then the one-shot read answered nothing`);
   poolAnswered(fp, 'boundedParsed');
   return r;
@@ -1974,13 +1966,15 @@ async function readJsonlBoundedParsedPagedAsync(fp, { tailOnly = true, page = PA
  *  at a time (≤ PAGE_LINES records and ≤ PAGE_BYTES of their JSON), each with the thread its file names (`threads`, '' = the live
  *  buffer's). The history call's deadline grows with the files (60 s each, as the old road's per-file reads had). A snapshot gone
  *  (another read replaced it) ⇒ asked once more; a refusal (the heap bound, the lane busy, the worker down, no pool) ⇒ null and
- *  `onFail(why)` — the caller reads the old road. → { records, threads } | null */
-async function codexHistoryMergedPagedAsync({ files = [], liveBuffer = () => '', gap = null } = {}, { page = PAGE_LINES, onFail = null } = {}) {
+ *  `onFail(why)` — the caller reads the old road. A file given with `refused` (its code) is passed over and named in the answer's
+ *  `refused`; `door: false` (r15844): one with no copy yet is answered { needs: fp }, never waited for.
+ *  → { records, threads, refused, historyCount } | { needs } | null */
+async function codexHistoryMergedPagedAsync({ files = [], liveBuffer = () => '', gap = null } = {}, { page = PAGE_LINES, onFail = null, door = true } = {}) {
   const said = (why) => { _mergedStats.failed++; try { onFail?.(why); } catch { } return null; };
   const pool = _transcriptPoolGet();
   if (!pool) return said('no transcript pool on this process');
   // row B-422c unit 2: a file of it the memory calls the STORAGE's ⇒ the merged call is never sent into it (nothing tried there)
-  const hungFile = (files || []).find((f) => f && fileStorageHung(f.fp));
+  const read = (files || []).filter((f) => f && !f.refused), hungFile = read.find((f) => fileStorageHung(f.fp));
   if (hungFile) return said(`its file ${path.basename(hungFile.fp)} is the storage's (a deadline, a hung path, a blocked mount) — not asked`);
   const capMb = HISTORY_SOFT_CHECK ? HISTORY_HEAP_MB : 0;
   const bufferNow = () => { try { return String((typeof liveBuffer === 'function' ? liveBuffer() : liveBuffer) || ''); } catch { return ''; } };
@@ -1988,10 +1982,10 @@ async function codexHistoryMergedPagedAsync({ files = [], liveBuffer = () => '',
   for (let tries = 0; tries < 2; tries++) {
     let reading = true;   // the first call reads the FILES; its pages parse the snapshot in memory
     try {
-      const h = await pool.call('codexHistoryMergedPage', { files, capMb, ...(gap ? { gap } : {}) }, { timeoutMs: Math.min(600000, 60000 * Math.max(2, files.length)) });
+      const h = await pool.call('codexHistoryMergedPage', { files, capMb, ...(gap ? { gap } : {}) }, { timeoutMs: Math.min(600000, 60000 * Math.max(2, files.length)), ...(door ? {} : { door: false }) });
       reading = false;
       if (!h || !h.token) { why = 'the history call answered nothing'; continue; }
-      const records = [], threads = [];
+      const records = [], threads = [], refused = zstRefusedOf(h.refused);
       let total = Infinity, start = 0, gone = false, first = true;
       while (start < total) {
         const r = await pool.call('codexHistoryMergedPage', { token: h.token, start, count: page, maxBytes: PAGE_BYTES, capMb, ...(first ? { liveBuffer: bufferNow() } : {}) });
@@ -2002,12 +1996,13 @@ async function codexHistoryMergedPagedAsync({ files = [], liveBuffer = () => '',
         for (let i = 0; i < r.records.length; i++) { records.push(r.records[i]); threads.push(r.tix[i] >= 0 ? r.tids[r.tix[i]] : ''); }
         start = Number.isInteger(r.next) && r.next > start ? r.next : start + page;
       }
-      if (!gone) { _mergedStats.reads++; for (const f of files || []) poolAnswered(f && f.fp, 'codexHistoryMergedPage'); return { records, threads }; }   // unit 2: its answer forgives every file it named
+      if (!gone) { _mergedStats.reads++; for (const f of read) poolAnswered(f.fp, 'codexHistoryMergedPage'); return { records, threads, refused, historyCount: h.historyCount }; }   // unit 2: its answer forgives every file it named
     } catch (e) {
+      if (!door && e && e.needs) return { needs: e.needs };
       const code = e && e.code;
       // row B-422c unit 2: the merged call names its files in `files`, never `fp` — a POOL failure of it (a deadline above all: one of
       // them hung) is noted for EVERY file it names, so no file of it is read on the main process after a deadline
-      if (!pool.inPlace && isPoolFailure(e)) { notePoolRefusing(e); for (const f of files || []) noteFileRefusal(f && f.fp, readerRefusal(e, f && f.fp, { ownCall: reading }), { history: true }); }   // the history lane's own call: its deadline names every file
+      if (!pool.inPlace && isPoolFailure(e)) { notePoolRefusing(e); for (const f of read) noteFileRefusal(f.fp, readerRefusal(e, f.fp, { ownCall: reading }), { history: true }); }   // the history lane's own call: its deadline names every file
       if (code === 'heap_bound') return said(`the history worker's heap bound (${HISTORY_HEAP_MB} MB): ${e.message}`);
       return said(code === 'history_busy' ? 'the history lane was busy past its wait' : `the history worker failed (${(e && e.message) || e})`);
     }
@@ -2321,9 +2316,9 @@ function _snapUnstamped(fp, stat, offsets, totalLines, line) {
  *  A compressed file that cannot be unpacked here has no lines; `holes` on the part after it (and on the first one, where more came before
  *  than is here) are the records that say so, oldest first, drawn in that place by the older pages — only where the held part does not say
  *  it itself. */
-function piecedGapInfo(fp, { files = [], before = null }, opts) {
+function piecedGapInfo(fp, { files = [], before = null, refused = null }, opts) {   // refused: the present file is a compressed one refused for good (src/zst-plain.js markRefused)
   let own = null;
-  try { own = jsonlGapInfo(fp, null, { ...opts, pieces: null, always: true }); } catch (e) { if (!files.length || !cannotUnpack(e)) throw e; }   // the present file is the one that cannot be: the others are read
+  if (!refused) try { own = jsonlGapInfo(fp, null, { ...opts, pieces: null, always: true }); } catch (e) { if (!files.length || !cannotUnpack(e)) throw e; }   // the present file is the one that cannot be: the others are read
   const share = codexShares(own ? fs.statSync(plainJsonlPath(fp)).size : null), ends = files.map(codexBytesOf), gives = ends.slice().reverse().map(share).reverse(), whole = share.whole(), parts = [];
   let from = 0, holes = before ? [notHereRecord(before)] : [];
   for (const [i, p] of files.entries()) {
@@ -2586,7 +2581,8 @@ function parseCodexSessionJsonl(threadId, { why = null, fp: known, cut = null } 
     // history; a file gone meanwhile stays the release's answer (no rollout: nothing to show)
     try { content = readJsonlBounded(fp, { tailOnly: true, cut }); } catch (e) {
       if (e && e.code === 'ENOENT') return messages;
-      return Object.assign([], { notLoaded: 'transcript_reader_restarting', why: `the conversation file could not be read whole (${(e && e.message) || e}) — it is read again` });
+      const z = zstRefusal(e);   // B-574d: a compressed record not unpacked (yet, or for good) — this road only looks, the async one asks the door
+      return Object.assign([], { notLoaded: 'transcript_reader_restarting', why: z ? `its compressed record is not shown: ${e.message}` : `the conversation file could not be read whole (${(e && e.message) || e}) — it is read again` }, z && { readerCause: z.readerCause, readerDetail: z.readerDetail, ...(z.stays ? { stays: true, fp } : {}) });
     }
     for (const line of content.split('\n')) {
       const trimmed = line.trim();
@@ -3098,7 +3094,7 @@ class CodexAdapter extends BackendAdapter {
 
 // transcriptPool: the pool itself (test-codex-attach-off-loop ⑤ reads its routing)
 module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet, knownCodexRolloutPath,
-  pagedReadStats, codexParsesOnLoop, _setHistoryHeapMbForTest, _setWholePagesForTest, WHOLE_MAX_BYTES, WHOLE_MAX_RECORDS, codexHistoryMergedPagedAsync, mergedReadStats, // B-f3f9
+  pagedReadStats, codexParsesOnLoop, _setHistoryHeapMbForTest, _setWholePagesForTest, WHOLE_MAX_BYTES, WHOLE_MAX_RECORDS, codexHistoryMergedPagedAsync, mergedReadStats, unpackForRead, // B-f3f9
   _setTranscriptPoolForTest, // row B-422c's legs
   _lookForTest: ({ ms } = {}) => { if (ms !== undefined) lookMs = ms || LOOK_MS; return { held: _lookHeld, bound: lookMs }; },   // B-54e3 unit 4: the look's bound handed small (null restores), the files held
   transcriptConvert, transcriptConvertAsync, convertCounted, transcriptSearch, transcriptSearchAsync, // E5 unit 1 (lane bl-chat-c): the search op, inert

@@ -103,7 +103,7 @@ const SYNC_CALLERS = {
   'src/session-store.js|_ensureParsed': 'the claude reader\'s own parse — after the door a cache hit (the worker parsed the tail)',
   'src/session-store.js|parseSessionJsonlAt': 'the claude parse\'s own tail read (an append folded in, or the cold read when the pool is down) — r10924 (b): the body under parseSessionJsonl, which only tags a copy that no longer mirrors its file',
   'src/session-store.js|warmOnce': 'the warm\'s inline fold of an append (≤ WARM_INLINE_APPEND_MAX) — the bytes the file grew by (the train moved it into warmOnce)',
-  'src/codex-session-store.js|_ensureParsed': 'the codex reader\'s sync road — every product read takes the door first; said in the hub\'s log by name',
+  'src/codex-session-store.js|syncRead': 'the codex reader\'s sync road (_ensureParsed\'s own step, one file of the conversation at a time) — every product read takes the door first; said in the hub\'s log by name',
   'src/codex-session-store.js|parseCodexSessionJsonlAsync': 'the off-loop read\'s fallback when the worker failed (counted and said)',
   'src/adapters/codex.js|parseCodexSessionJsonl': 'the codex parse\'s own bounded tail read',
 };
@@ -147,8 +147,8 @@ function census(files, fnOf = fnOfDefault) {   // {rel: text} → { sync, unname
 }
 const files = Object.fromEntries(srcFiles.map((rel) => [rel, fs.readFileSync(path.join(REPO, rel), 'utf8')]));
 const c = census(files);
-ok(c.unnamedSync.length === 0 && c.sync.length === 8 && c.doorless.length === 0 && c.sites.length === 9,   // C3 (主开发 r8894): src/server/history-release.js's ring read, through the door (rawAsync) — the ninth site
-     // on 2.369.417 the train's code adds one caller of the sync parse (the parse's own inline fold, parseSessionJsonl) and two read sites; every site goes through the door (none doorless)
+ok(c.unnamedSync.length === 0 && c.sync.length === 7 && c.doorless.length === 0 && c.sites.length === 9,   // C3 (主开发 r8894): src/server/history-release.js's ring read, through the door (rawAsync) — the ninth site
+     // on 2.369.417 the train's code adds one caller of the sync parse (the parse's own inline fold, parseSessionJsonl) and two read sites; every site goes through the door (none doorless); seven since the codex reader's sync road has ONE call for the files before, a fork's parents and the conversation itself (its syncRead, B-574d row 12 and B-437e), it had two
   `every product read of a transcript reader goes through the door (${c.sites.length} sites: ${c.sites.join(', ')}); the synchronous parse has exactly its named callers (${[...new Set(c.sync)].join(', ')})`, c);
 const planted = { ...files,
   'src/transcript-service.js': files['src/transcript-service.js'] + '\nfunction plantedRead(r) { const sm = readerFor(r, null); return sm.chatStatus(); }\n',

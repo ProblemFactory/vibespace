@@ -332,7 +332,7 @@ const NAMED_CAUSES = new Set(['range-not-ready', 'transcript-unreadable', 'trans
 function namedRefusal(e, why = null) {
   const code = e && NAMED_CAUSES.has(e.code) ? e.code : 'transcript-unreadable';
   if (!(e && NAMED_CAUSES.has(e.code))) console.warn(`[transcript] a slab on this machine could not be read: ${(e && (e.code || e.message)) || e}`);
-  return { refused: code, ...(why ? { why } : {}), ...(code === 'transcript_reader_restarting' ? { readerCause: e.readerCause || null, why: e.why || why || null, retryAt: Number(e.retryAt) || null } : {}) };
+  return { refused: code, ...(why ? { why } : {}), ...(code === 'transcript_reader_restarting' ? { readerCause: e.readerCause || null, ...(e.readerDetail ? { readerDetail: e.readerDetail } : {}), why: e.why || why || null, retryAt: Number(e.retryAt) || null } : {}) };
 }
 /** r10710 (i): THE MACHINE's «why» IS ITS OWN FREE TEXT — bounded here before it enters a cause's words: plain text (control and line-
  *  separator characters as spaces), at most WHY_MAX characters. Where it reaches: the error's own words; for the reader's restart the
@@ -346,7 +346,7 @@ const causeWord = (w) => (typeof w === 'string' && /^[a-z][a-z-]{0,23}$/.test(w)
 function deviceCause(a) {
   const code = NAMED_CAUSES.has(a && a.refused) ? a.refused : 'transcript-unreadable', why = plainWhy(a && a.why);
   return Object.assign(new Error(`the paired machine could not answer this read (${code}${why ? `: ${why}` : ''})`), { code },
-    code === 'transcript_reader_restarting' ? { readerCause: causeWord(a && a.readerCause), why, storageHung: false, readerGone: false, retryAt: Date.now() + 2000 } : {});
+    code === 'transcript_reader_restarting' ? { readerCause: causeWord(a && a.readerCause), ...(a && a.readerDetail ? { readerDetail: detailWord(a.readerDetail) } : {}), why, storageHung: false, readerGone: false, retryAt: a && a.readerCause === 'too-large' ? null : Date.now() + 2000 } : {});   // B-574d: a record too large is final — no next try
 }
 /** E1: a local read of the transcript that failed is a cause too (a slab is never answered empty in its place); its words → the journal. */
 /** E7 STEP TWO (主开发 r9479 (1), law 1 — A POSITION NAMES ITS FILE): THE MARK of the file a gap answer read — ONE opaque value the page
@@ -601,6 +601,48 @@ function seedView(mm, seed, start) {
   if (!(seed && start && mm && typeof mm.applySeed === 'function' && Number(seed.byte) === start.byte && String(seed.ino) === String(start.ino))) return start || null;
   mm.applySeed(seed); return { ...start, seeded: true, ...(seed.kept ? { kept: seed.kept } : {}) };
 }
+// ── A COMPRESSED CODEX RECORD ON A PAIRED MACHINE (B-574d; 主开发 r15547 (1), r15562 lines 4–7) ──
+// The machine's agent unpacks it in its own process (src/zst-plain.js, the one implementation). A machine that CANNOT (its Node is older)
+// says so by name, and an older agent says nothing: it answers an empty page. Either way the hub reads its own copy of the record and
+// unpacks that; only when no copy comes (the machine off, a record past the copy's 64 MB) does the page say the machine's word, with its
+// Node's version and its name. Which conversations: remembered for a while, bounded — so the reads of one conversation take ONE road
+const CANNOT_THERE_MS = 10 * 60000, CANNOT_THERE_MAX = 256;
+const _cannotThere = new Map();   // «machine\nconversation» → { node, at }
+const thereKey = (r) => `${r.host}\n${r.sessionId}`;
+function cannotThereOf(r, now = Date.now()) {
+  const k = thereKey(r), c = r.host ? _cannotThere.get(k) : null;
+  if (c && now - c.at > CANNOT_THERE_MS) { _cannotThere.delete(k); return null; }
+  return c || null;
+}
+function noteCannotThere(r, node) {
+  const k = thereKey(r);
+  _cannotThere.delete(k); _cannotThere.set(k, { node, at: Date.now() });
+  if (_cannotThere.size > CANNOT_THERE_MAX) _cannotThere.delete(_cannotThere.keys().next().value);
+}
+const NODE_WORD = /^v?\d{1,3}\.\d{1,3}\.\d{1,4}$/;
+/** what a refusal's sentence names, from a machine's answer: a version, a figure — shaped here, a machine's free text goes nowhere */
+function detailWord(d, machine = null) {
+  if (d && typeof d.node === 'string' && NODE_WORD.test(d.node)) return { node: d.node, ...(machine ? { machine } : {}) };
+  const mb = Math.round(Number(d && d.maxMb));
+  return mb > 0 && mb < 1e6 ? { maxMb: mb } : null;
+}
+/** one answer of the machine's agent, judged: it cannot unpack this record (said by name; or an OLDER agent's empty answer, believed only
+ *  of a Node that can unpack) → undefined: the hub's own copy is read. REMEMBERED ONLY OF A RECORD KNOWN TO BE COMPRESSED (主开发 r15844;
+ *  `kept`: the hub's own copy says it by its bytes, or the copy was refused for its size): «the file is there, no gap» is the ordinary answer
+ *  for every small plain conversation, and it passes. Any other answer passes, its detail shaped */
+async function deviceAnswer(r, method, answer, node, kept) {
+  if (!answer || typeof answer !== 'object') return answer;
+  if (answer.readerCause === 'cannot-unpack') { const d = detailWord(answer.readerDetail); noteCannotThere(r, (d && d.node) || node || null); return undefined; }
+  if (kept && !answer.notLoaded && !answer.refused && typeof node === 'string' && NODE_WORD.test(node) && !require('./zst-plain.js').nodeUnpacks(node)) {
+    const nothing = ['page', 'turnmap', 'searchIndexed'].includes(method) && Number(answer.total) === 0;
+    if (nothing || (method === 'gapInfo' && answer.hasFile === true && !answer.gap)) {
+      const packed = await kept();
+      if (packed) noteCannotThere(r, node);
+      if (packed || nothing) return undefined;
+    }
+  }
+  return answer.readerDetail ? { ...answer, readerDetail: detailWord(answer.readerDetail) } : answer;
+}
 function createTranscriptService({ activeSessions, createSessionMessages, hosts, loadLine = null }) {
   // STAGE B (主开发 r7043, its ten lines 4 — memo 1 law 6): THE PER-REQUEST ROAD PASSES THE LOAD LINE. A view of a conversation whose
   // history is not loaded reads its whole tail into the main heap: it enters the hub's ONE line (`loadLine`, src/server/load-line.js —
@@ -630,14 +672,24 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   // conversation of another machine), ONE more ask hands them (first: never cut by the cap) and they are remembered for that
   // conversation's next reads (per machine: 4 ids, 256 conversations); a failed second ask leaves the first answer
   const sentMore = new Map();
-  async function tryDevice(r, method, params, capParams = null) {   // capParams { cap, params }: added only for an agent that names `cap`
+  /** …and its answer JUDGED (B-574d: deviceAnswer above): a conversation whose record that machine cannot unpack is read from the hub's copy */
+  async function tryDevice(r, method, params, capParams = null, tooBig = false) {   // `tooBig`: its copy was refused for its size — a plain record that long has a gap, so one with none is compressed
+    if (cannotThereOf(r)) return undefined;
+    const met = {}, answer = await askDevice(r, method, params, capParams, met);
+    return deviceAnswer(r, method, answer, met.node, compressedOf(r) ? async () => tooBig || await copyPacked(r) : null);
+  }
+  const compressedOf = (r) => { try { return harnessOf(r.backend || 'claude').store?.compressedRecords === true; } catch { return false; } };   // the harness's own word: its records may be kept compressed
+  /** is the hub's own copy of the record compressed (its first bytes)? no copy here, or one that cannot be opened: not known to be */
+  const copyPacked = async (r) => { try { const fp = await localTranscriptPathAsync(r); return !!fp && await require('./zst-plain.js').isZstFile(fp); } catch { return false; } };
+  async function askDevice(r, method, params, capParams, met) {   // capParams { cap, params }: added only for an agent that names `cap` · met.node: the Node its agent runs on
     if (!r.host || !hosts?.deviceBounded) return undefined;
     if (liveWithHistory(r)) return undefined; // server-owned overlay wins
     let named = false;
     try {
       const dm = await hosts.deviceBounded(r.host, 6000);
       if (!dm?.transcriptOp) return undefined;
-      const caps = (await dm.connect?.())?.info?.capabilities;
+      const hello = (await dm.connect?.())?.info, caps = hello?.capabilities;
+      met.node = hello?.nodeVersion || null;
       if (!caps?.includes?.('transcript-op')) return undefined;
       // E1 (主开发 r8119): the gap's info and slabs are asked ONLY of an agent that names 'gap-snap' (its ceiling and slabs keep the one
       // cut rule) — an older agent is never asked what its capabilities say it cannot do: the hub takes its own road on its own copy
@@ -796,7 +848,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   }
   async function view(ref) {
     const r = norm(ref);
-    await refreshRemote(r);
+    const copyFailed = await refreshRemote(r);
     // through the harness descriptor (S3): claude = worker parse-cache warm,
     // codex = the 0.153 thread/read fallback for a MISSING rollout (B-21e4
     // item 5, local only); a harness without the hook skips
@@ -831,27 +883,50 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       try {
         if (session && session._historyLoaded && session._normalizer && session._normalizer.total > 0) return { mm: session._normalizer, session };   // r7927: the joined attach loaded it — read nothing
         try { const warm = harnessOf(r.backend || 'claude').store?.warmTranscript; if (warm) await warm(r.sessionId, r.cwd, { remote: !!r.host, ...(live ? { session: live } : {}), bulk: bulkOf(r) }); } catch { }   // r1035: in its slot now (the warm IS the whole-tail read)
-        return await readView(r, session);
+        return await readView(r, session, copyFailed);
       } finally { if (ticket && typeof ticket.leave === 'function') ticket.leave(); }   // STAGE B: the slot leaves when the conversion ends (or at a throw)
     })();
     flights.set(fk, run);
     try { const v = await run; if (r.memo) r.memo[memoKey] = v; return v; } finally { if (flights.get(fk) === run) flights.delete(fk); }
   }
+  /** B-574d (主开发 r15562 line 7): NOTHING IS SHOWN of a paired machine's conversation, its copy did not come (`failed`: why): does that
+   *  machine say its record is compressed and cannot be shown? Asked only when the copy failed for its size, or known already. No final
+   *  word of it, and the copy failed for its size (r15844: that machine can unpack a record whose packed copy is past the 64 MB): it could
+   *  not be read, asked again in a minute — an empty page is never the word for that
+   *  → { readerCause, readerDetail, retryAt? } | null */
+  async function compressedThere(ref, failed) {
+    const r = norm(ref);
+    if (!r.host || !failed || !compressedOf(r)) return null;
+    const size = /^remote transcript too large/.test(String(failed)); let c = cannotThereOf(r), a = null;
+    if (!c && size) { a = await tryDevice(r, 'gapInfo', {}, null, true); c = cannotThereOf(r); }
+    if (c && c.node) return { readerCause: 'cannot-unpack', readerDetail: { node: c.node, machine: (typeof hosts?.nameOf === 'function' && hosts.nameOf(r.host)) || String(r.host) } };
+    if (a && a.readerCause === 'too-large' && a.readerDetail) return { readerCause: 'too-large', readerDetail: a.readerDetail };
+    return size ? { readerCause: 'unreadable', readerDetail: null, retryAt: Date.now() + 60000 } : null;
+  }
+  /** …said on the reader `sm` as every refused history is (its notLoaded marks): the page then says it, never an empty page */
+  async function sayThere(sm, ref, failed) {
+    if (!failed || !sm || sm.notLoaded || (sm.raw() || []).length) return false;
+    const why = await compressedThere(ref, failed);
+    if (!why) return false;
+    Object.assign(sm, { notLoaded: 'transcript_reader_restarting', notLoadedStorage: false, notLoadedRetryAt: why.retryAt || null, notLoadedReaderGone: false, notLoadedNotKnown: false, notFound: false, notLoadedReaderCause: why.readerCause, notLoadedDetail: why.readerDetail });
+    return true;
+  }
   /** The read and the conversion of a view not loaded — inside its flight (STAGE B), the line's slot held around it */
-  async function readView(r, session) {
+  async function readView(r, session, copyFailed = null) {
     const sm = readerFor(r, session);
     if (typeof sm.rawAsync === 'function') await sm.rawAsync({ bulk: bulkOf(r) }); // lane resume-all-paced (L2): a store that reads its records off the loop does so first (codex) — r1035: in the bulk line while the conversation is a bulk resume's
     if (typeof sm.prepare === 'function') await sm.prepare(); // S9: a serve-backed reader (opencode stopped conversation) loads here — LOUD on failure, a user opened it
+    if (copyFailed) await sayThere(sm, r, copyFailed);   // B-574d
     const mm = createMessageManager(r.backend, 'api', { threadId: r.sessionId }); // the rendered conversation's id (codex ledger key)
     await gateRun(r, () => mm.convertHistoryAsync(sm.raw()));   // a paired machine's transcript read here: the device road's gate
     // row B-422c: a history the transcript reader refused (its kept copy, or the live buffer alone) is SAID in every answer built on
     // it — `notLoaded`, the page's «not loaded yet» — never a short history passed off as the whole one
     const notLoaded = sm.notLoaded || null;
-    const notLoadedInfo = notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false } : null;   // r1243: which door, when again; B-a60e (r2439): «not known yet» one more cause
+    const notLoadedInfo = notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false } : null;   // r1243: which door, when again; B-a60e (r2439): «not known yet» one more cause
     // E8 (b) (主开发 r12487 (b)): the resident this read converted — a page asked with its window's mark is compared with it (`page`)
     return { mm, session, notLoaded, notLoadedInfo, read: true, resident: require('./session-store').residentStartOf(sm.raw()) };
   }
-  const saidOf = (v) => (v && v.notLoaded ? { notLoaded: v.notLoaded, ...(v.notLoadedInfo ? { storageHung: v.notLoadedInfo.storageHung, readerGone: !!v.notLoadedInfo.readerGone, readerCause: v.notLoadedInfo.readerCause || null, ...(v.notLoadedInfo.notKnownYet ? { notKnownYet: v.notLoadedInfo.notKnownYet } : {}), retryAt: v.notLoadedInfo.retryAt, retryIn: Number(v.notLoadedInfo.retryAt) ? Math.max(0, v.notLoadedInfo.retryAt - Date.now()) : null } : {}) } : {});   // retryIn: the delay from the hub's now (a page's clock is not the hub's)
+  const saidOf = (v) => (v && v.notLoaded ? { notLoaded: v.notLoaded, ...(v.notLoadedInfo ? { storageHung: v.notLoadedInfo.storageHung, readerGone: !!v.notLoadedInfo.readerGone, readerCause: v.notLoadedInfo.readerCause || null, ...(v.notLoadedInfo.readerDetail ? { readerDetail: v.notLoadedInfo.readerDetail } : {}), ...(v.notLoadedInfo.notKnownYet ? { notKnownYet: v.notLoadedInfo.notKnownYet } : {}), retryAt: v.notLoadedInfo.retryAt, retryIn: Number(v.notLoadedInfo.retryAt) ? Math.max(0, v.notLoadedInfo.retryAt - Date.now()) : null } : {}) } : {});   // retryIn: the delay from the hub's now (a page's clock is not the hub's)
 
   async function page(ref, { offset, limit, untilUuid, rs } = {}) {
     const r0 = norm(ref);
@@ -1066,6 +1141,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   async function gapInfo(ref, { ceil = null, press = false, always = false, mark = false } = {}) {   // E7 step two: `mark` — the answer names its file (fileMark)   // E1: `ceil` = the load's stamp {ino, byte} (local files only; a device has no resident list)
     const r = norm(ref);
     const viaDev = await tryDevice(r, 'gapInfo', {});
+    if (viaDev && viaDev.refused) return { gap: null, fp: DEVICE_HANDLE + r.host, hostFetchError: null, refused: deviceCause(viaDev) };   // B-574d: the machine's reader refused by name (a compressed record too large, one still being unpacked) — never «no gap»
     if (viaDev && viaDev.hasFile) return { gap: withMark(viaDev.gap, null, false), fp: DEVICE_HANDLE + r.host, hostFetchError: null };   // a paired machine's numbers never pass on (its road is closed: no mark)
     if (viaDev && viaDev.hasFile === false) return { gap: null, fp: null, hostFetchError: null };
     const hostFetchError = await refreshRemote(r, { throttled: !press });   // r8097 (1): the throttle is for what the page asks by itself — a person's press asks the machine
@@ -1413,7 +1489,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const ms = Array.isArray(res && res.matches) ? res.matches : [];
     const hits = ms.slice().reverse().map((m) => ({ id: m && m.id, index: m && m.index, role: (m && m.type) || null, preview: String((m && m.preview) || '') }));
     const said = {};
-    if (res && res.notLoaded) for (const k of ['notLoaded', 'storageHung', 'readerGone', 'readerCause', 'notKnownYet', 'retryAt', 'retryIn']) if (res[k] !== undefined) said[k] = res[k];
+    if (res && res.notLoaded) for (const k of ['notLoaded', 'storageHung', 'readerGone', 'readerCause', 'readerDetail', 'notKnownYet', 'retryAt', 'retryIn']) if (res[k] !== undefined) said[k] = res[k];
     return { hits, covered: null, notSearched: [], more: false, before: null, oldWay: true, oldRoad: 'list', ...said };
   }
   /** E7 STEP ONE (主开发 r9141 / r9254): AN OLDER PAGE BY ID, THEN BY LINE («history-at»; the route asks it while the road is open) —
@@ -1700,6 +1776,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     foldsHere: 'the folds read on this machine (the same)',
     personAsk: 'a person\'s own act (bulk-read personAct) — it reads nothing',
     bulkOf: 'the verdict\'s reader',
+    sayThere: 'why a paired machine shows nothing of a compressed record — a cause said on the reader, never the history',
   };
   const door = (fn) => (ref, ...rest) => {
     const r = norm(ref || {});
@@ -1710,7 +1787,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const out = fn(ref, ...rest);
     return out && typeof out.then === 'function' ? out.then(reply) : reply(out);
   };
-  const api = { view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, gapSlabHere, olderAt, searchFull, searchPage, fullTurnmap, refreshRemote, rescue, rescues: () => rescuesView(), picture, pictureHere, folds, foldsHere, personAsk, bulkOf };
+  const api = { view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, gapSlabHere, olderAt, searchFull, searchPage, fullTurnmap, refreshRemote, rescue, rescues: () => rescuesView(), picture, pictureHere, folds, foldsHere, personAsk, bulkOf, sayThere };
   for (const k of Object.keys(api)) if (!Object.prototype.hasOwnProperty.call(NOT_DOORS, k)) api[k] = door(api[k]);
   return api;
 }
@@ -1719,5 +1796,5 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
 createTranscriptService.rangeCardsOn = rangeCardsOn;
 createTranscriptService.rangeRoad = rangeRoad;
 createTranscriptService.firstTurnWalk = firstTurnWalk;
-module.exports = { seedAtHand, answerSmallOpen, residentMarkOf, createTranscriptService, gatedRead, rescuesView, copyBoundOf, RESCUE_BOUNDS, fileMark, withMark, deviceWaitOf, agentWaitOf, DEVICE_STALL_MS, DEVICE_WAIT_MAX, NAMED_CAUSES, WHY_MAX, _resAsksForTest: () => RES_ASKS, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, rangeRoad, seedView, STATUS_MS, attachPlace, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
+module.exports = { seedAtHand, answerSmallOpen, residentMarkOf, createTranscriptService, namedRefusal, gatedRead, rescuesView, copyBoundOf, RESCUE_BOUNDS, fileMark, withMark, deviceWaitOf, agentWaitOf, DEVICE_STALL_MS, DEVICE_WAIT_MAX, NAMED_CAUSES, WHY_MAX, _resAsksForTest: () => RES_ASKS, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, rangeRoad, seedView, STATUS_MS, attachPlace, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
   _walksForTest: { WALKING, WALK_COUNT, walkKey, walkTurn, reachOf, keepOpt, reset: () => { WALKING.clear(); INFLIGHT.clear(); Object.assign(WALK_COUNT, { drives: 0, joined: 0, twoAtOnce: 0, why: {}, seed: { asked: 0, beyond: 0, seeded: 0, late: 0 } }); } } };

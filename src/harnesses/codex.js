@@ -249,6 +249,7 @@ module.exports = {
     },
     resumeIdOf: (meta) => (meta && typeof meta.backendSessionId === 'string' && meta.backendSessionId) || null, // THE RESUMABLE ID (boot-restore): the thread id
     createReader: (session, sessionId, opts) => new codexStore.CodexSessionMessages(session, sessionId, opts || {}),
+    compressedRecords: true,                       // B-574d (r15547): codex ≥ 0.153 may keep a record compressed (.jsonl.zst) — an older paired machine that cannot unpack one answers it as empty (src/transcript-service.js deviceAnswer)
     ringReader: true,                              // B-54e3 (主开发 r14378): its reader with { ringOnly: true } reads NO rollout — the output ring alone answers a window not on screen (stage B) and C3's release act lets a codex history go by it
     // B-437e unit 1: a file a take-back began carries no such list (measured at 0.177.3: no file of the program does), so its FIRST file is asked too
     forkChain: (id) => { const p = findCodexSessionJsonlPath(id); return chainOf(p && codexTakenBack(p) && codexFileLookup(id).fp, p); },

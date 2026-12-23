@@ -199,9 +199,15 @@ const TID3 = '77777777-6666-4555-8444-333333333333';
 // B-a60e remainder: this thread's finder answers from the rollout index — refreshed once the rollouts above are written (a hub's walk)
 await CX.refreshCodexRolloutIndex();
 ok(CX.findCodexSessionJsonlPath(TID2) === zstPath && CX.findCodexSessionJsonlPath(TID) === plainPath, 'findCodexSessionJsonlPath locates a .jsonl.zst rollout (plain wins when both exist)');
+// B-574d (r15547): the look never unpacks. The copy is made by the ONE maker (src/zst-plain.js landPlain, off every loop); the look then finds it
+const ZP = require(path.join(REPO, 'src/zst-plain.js'));
+let notReady = null; try { CX.plainJsonlPath(zstPath); } catch (e) { notReady = e; }
+ok(verdictOf(!!notReady && notReady.code === 'EZSTNOTREADY' && notReady.params.fp === zstPath), `with no copy made yet the look refuses by name and unpacks nothing (${notReady ? notReady.code : 'no refusal'})`);
+const landed = await ZP.landPlain(zstPath);
 const twin = CX.plainJsonlPath(zstPath);
-ok(twin !== zstPath && fs.readFileSync(twin, 'utf8') === zstText && CX.plainJsonlPath(plainPath) === plainPath, 'plainJsonlPath materializes a compressed rollout ONCE into the per-user temp cache; plain files return themselves');
-ok(CX.plainJsonlPath(zstPath) === twin, '…and reuses the cached twin for the same (mtime,size)');
+ok(landed.plain === twin && twin !== zstPath && fs.readFileSync(twin, 'utf8') === zstText && CX.plainJsonlPath(plainPath) === plainPath, 'landPlain unpacks a compressed rollout into the per-user temp cache and the look answers that copy; plain files return themselves');
+const twinIno = fs.statSync(twin).ino;
+ok((await ZP.landPlain(zstPath)).plain === twin && fs.statSync(twin).ino === twinIno, '…and a second landing finds the copy standing for the same (mtime,size): the same file, not made again');
 const meta = CX.extractCodexThreadMeta(zstPath);
 ok(meta.threadId === TID2 && meta.cwd === '/work/zst' && meta.name === 'compressed rollout question about zstd', 'extractCodexThreadMeta reads a .zst head (cwd + name via the shared naming rule, injected <recommended_plugins> block skipped)', meta);
   const parsed = CX.parseCodexSessionJsonl(TID2);
@@ -2058,15 +2064,16 @@ console.log('⑧ the zst cache and the ssh control folder are judged before use 
   try {
     process.env.TMPDIR = T;
     // the zst cache
-    const cxSrc = read('src/adapters/codex.js');
+    const zpSrc = read('src/zst-plain.js');   // B-574d: the folder and the one maker live there
     const CXA = '  const v = SOCK.ensureSocketDir(dir);\n';
-    const NEW = M.load('src/adapters/codex.js', cxSrc, 'own', { same: true }); // a fresh real module under this TMPDIR, on purpose (B-0d3e)
-    let err = null; try { NEW.plainJsonlPath(zstPath); } catch (e) { err = e; }
+    const NEW = M.load('src/zst-plain.js', zpSrc, 'own', { same: true }); // a fresh real module under this TMPDIR, on purpose (B-0d3e)
+    let err = null, lookErr = null; try { await NEW.landPlain(zstPath); } catch (e) { err = e; }
+    try { NEW.plainJsonlPath(zstPath); } catch (e) { lookErr = e; }
     const awayAfterNew = fs.readdirSync(away).length;
-    ok(gateOfGuard(cxSrc.includes(CXA)) && !!err && err.code === 'EZSTCACHE' && gateOfGuard(err.message.includes(path.join(T, `vibespace-zst-${uid}`))) && gateOfGuard(/SYMLINK/.test(err.message)) && gateOfGuard(/the way out/.test(err.message)) && awayAfterNew === 0,
+    ok(gateOfGuard(zpSrc.includes(CXA)) && !!err && err.code === 'EZSTCACHE' && lookErr?.code === 'EZSTCACHE' && gateOfGuard(err.message.includes(path.join(T, `vibespace-zst-${uid}`))) && gateOfGuard(/SYMLINK/.test(err.message)) && gateOfGuard(/the way out/.test(err.message)) && awayAfterNew === 0,
       `B-3767 unit 2: a link at the zst cache's per-user name is refused by name with the way out, and no twin is written through it (${err ? err.code + ': ' + err.message.slice(0, 160) : 'no error'}; ${awayAfterNew} file(s) behind the link)`);
-    const OLD = M.load('src/adapters/codex.js', editAnchor(cxSrc, CXA, '  const v = { ok: true }; try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch { }\n', "src/adapters/codex.js"), 'old');
-    let oldTwin = null; try { oldTwin = OLD.plainJsonlPath(zstPath); } catch { }
+    const OLD = M.load('src/zst-plain.js', editAnchor(zpSrc, CXA, '  const v = { ok: true }; try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch { }\n', "src/zst-plain.js"), 'old');
+    let oldTwin = null; try { oldTwin = (await OLD.landPlain(zstPath)).plain; } catch { }
     ok(!!oldTwin && verdictOf(fs.realpathSync(oldTwin).startsWith(fs.realpathSync(away) + '/')), `CONTROL B-3767 unit 2: the release's mkdir-in-a-catch wrote the twin through the planted link (red): ${oldTwin}`);
     for (const f of fs.readdirSync(away)) fs.rmSync(path.join(away, f), { force: true });
     // the ssh control folder
