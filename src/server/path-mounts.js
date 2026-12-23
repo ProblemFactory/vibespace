@@ -14,6 +14,7 @@
 // ORCH tier. create(deps) factory (拆分 discipline).
 const http = require('http');
 const net = require('net');
+const { headOf, headFits } = require('./proxy-pass.js');
 
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,40}$/;
 
@@ -104,18 +105,25 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
     headers['x-forwarded-prefix'] = `/svc/${p.name}`;
     headers['x-forwarded-proto'] = req.protocol || 'http';
     headers['x-forwarded-host'] = req.headers.host || '';
+    // ANOTHER'S HEAD NEVER ENDS THE HUB: Node throws at a line or a status it refuses to write, and thrown inside a request's or an answer's own event it is heard
+    // by nobody (server.js then ends the process). A caller's promise of trailers goes no further (`pipe` hands none on); a service's head is written as a
+    // site's is (proxy-pass.js headOf / headFits), and one that cannot be written, or no answer at all (a 101 nobody asked for), is this door's own 502
+    delete headers.trailer;
+    const failed = (why) => { if (!res.headersSent) res.status(502).json({ error: `service at /svc/${p.name} unreachable: ${why}` }); else try { res.destroy(); } catch { } };
     const up = http.request({ host: '127.0.0.1', port: t.localPort, method: req.method, path: p.rest, headers }, (ur) => {
-      const h = { ...ur.headers };
+      const h = headOf(ur.headers);
       // absolute-path redirects come back under the mount (fixes the classic
       // login → "/login" bounce off the prefix)
       if (h.location && /^\//.test(h.location) && !h.location.startsWith('/svc/')) h.location = `/svc/${p.name}${h.location}`;
       // B-9d93 U2 (主开发 r11743): NOTHING FROM ELSEWHERE LANDS AS THE HUB's — a service's cookie bearing a sign-in name is dropped; every
       // other one is kept under ITS OWN mount (its Path under /svc/<name>, its Domain removed), never the whole site
       if (h['set-cookie'] != null) h['set-cookie'] = mountCookies(h['set-cookie'], p.name);
-      res.writeHead(ur.statusCode || 502, h);
+      if (!headFits(ur.statusCode, h)) { ur.destroy(); return failed('its answer cannot be handed on'); }
+      res.writeHead(ur.statusCode, h);
       ur.pipe(res);
     });
-    up.on('error', (e) => { if (!res.headersSent) res.status(502).json({ error: `service at /svc/${p.name} unreachable: ${e.message}` }); else try { res.destroy(); } catch { } });
+    up.on('error', (e) => failed(e.message));
+    up.on('close', () => { if (!res.headersSent) failed('it ended without an answer'); });
     req.pipe(up);
   }
 

@@ -33,6 +33,7 @@ const http = require('http');
 const net = require('net');
 const tls = require('tls');
 const B = require('../browser-profiles.js');
+const { headOf, headFits } = require('./proxy-pass.js');
 
 const MAX_HEADER_BYTES = 16 * 1024;
 
@@ -206,17 +207,21 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
       if (v.error) return upFailed(v.error);
       const headers = { ...req.headers };
       delete headers['proxy-connection']; delete headers['proxy-authorization'];
-      headers.connection = 'close';
+      headers.connection = 'close'; delete headers.trailer;   // `pipe` hands no trailers on, and Node throws at the promise of them where nobody hears it
       const send = (opts, via = null) => {
         const up = http.request({ ...opts, method: req.method, headers, timeout: connectTimeoutMs }, (ur) => {
           // B-8b87 cure: an http(s) upstream's 407 is never passed to the browser (it would raise its own login prompt for the PROXY) —
           // the forwarder's page names it
           if (via && ur.statusCode === 407) { ur.resume(); return upFailed(proxyErr('proxy_auth_refused', via.auth ? 'the profile\'s proxy refused its user name and password (407)' : 'the profile\'s proxy asks for a user name and password (407), and the profile names none')); }
-          res.writeHead(ur.statusCode || 502, { ...ur.headers, connection: 'close' });
+          // A SITE'S HEAD NEVER ENDS THE HUB (as the Web view's, proxy-pass.js): Node throws at a head it refuses to write, inside this answer's own event
+          const h = headOf({ ...ur.headers, connection: 'close' });
+          if (!headFits(ur.statusCode, h)) { ur.destroy(); return upFailed(new Error('its answer cannot be handed on')); }
+          res.writeHead(ur.statusCode, h);
           ur.pipe(res);
         });
         up.on('timeout', () => { up.destroy(new Error('upstream timeout')); });
         up.on('error', upFailed);
+        up.on('close', () => { if (!res.headersSent) upFailed(new Error('it ended without an answer')); });   // a 101 nobody asked for: Node says nothing of it
         res.on('close', () => { if (!res.writableFinished) { left = true; try { up.destroy(); } catch { /* gone */ } } }); // r4: the client gone ⇒ the upstream too
         req.pipe(up);
       };
