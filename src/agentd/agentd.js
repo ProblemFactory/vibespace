@@ -2107,9 +2107,13 @@ function serveFolder(mux, msg) {
       const h = { 'Content-Type': 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, 'Last-Modified': new Date(st.mtimeMs).toUTCString() };
       if (code === 206) h['Content-Range'] = `bytes ${start}-${end}/${size}`;
       res.writeHead(code, h);
-      if (req.method === 'HEAD') { res.end(); return; }
+      if (req.method === 'HEAD' || size === 0) { res.end(); return; }   // an EMPTY file has no byte to read: a reader asked for bytes 0 to -1 throws, and a throw here ended this agent
       const rs = fs.createReadStream(abs, { start, end });
       rs.on('error', () => { try { res.destroy(); } catch { } });
+      // 主开发 r15957: the one who asked left before the end — the file is closed with the reply (`pipe` only pauses its source: each request a
+      // mount ended in the middle left one open until this agent ended). The socket is heard too: Node 22 says nothing to a reply that still waits its turn on it
+      const left = () => rs.destroy();
+      res.once('close', left); req.socket.once('close', left); rs.once('close', () => req.socket.removeListener('close', left));
       rs.pipe(res); return;
     }
     res.writeHead(405, { Allow: 'OPTIONS, PROPFIND, HEAD, GET' }); res.end();
