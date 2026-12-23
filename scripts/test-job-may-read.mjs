@@ -377,6 +377,21 @@ const T2 = { cronWatch: tok(cronWatch) };
   const pOld = await call('GET /api/agent/jobs/:ref', { token: tok(archWatch), params: { ref: oldApi.id } });
   ok(pOld.code === 200 && pOld.body.job?.id === oldApi.id && pOld.body.job?.readByGrant === true, 'an ids grant whose job was archived LATER: still read, through the archive (round item 7)', pOld.body);
   jm.jobs.set(oldApi.id, oldRec); jm._loadArchive = () => [];
+  // 主开发 r16091 (2): AFTER A READ OF THE ARCHIVE THAT FAILED (the engine holds an empty list that stands for nothing) an agent's list --archived, a
+  // poll and an act by an archived id, and a job token's poll of one it was given, each say the archive could not be read — never an empty
+  // list, never «no job … visible», never «is none of them». RED: a copy whose routes know only «not read yet»
+  const wasHeld = jm._unread.archive, wasArchive = jm.archive;
+  jm._unread.archive = { code: 'EIO', why: 'i/o error (made up)', at: 1 }; jm.archive = [];
+  const askArchived = async (c) => ({ list: await c('GET /api/agent/jobs', { token: 'vsst_A', query: { archived: '1' } }), show: await c('GET /api/agent/jobs/:ref', { token: 'vsst_A', params: { ref: 'jb-0ld0a001' } }),
+    granted: await c('GET /api/agent/jobs/:ref', { token: T.reporter, params: { ref: 'jb-0ld0a001' } }), act: await c('POST /api/agent/jobs/:ref/:act', { token: 'vsst_A', params: { ref: 'jb-0ld0a001', act: 'rm' } }) });
+  try {
+    const held = await askArchived(call), notRead = (r) => r.code === 503 && r.body.code === 'records-unread' && /could not be read \(EIO\); VibeSpace reads it again every few minutes/.test(String(r.body.error));
+    ok(notRead(held.list) && notRead(held.show) && notRead(held.act), 'after a read of the archive that FAILED: list --archived, a poll and an act by an archived id answer 503 with the hold\'s own sentence — never «none»', held);
+    ok(notRead(held.granted), '…and a job token\'s poll of an archived job says the same — never «is none of them»', held.granted);
+    const ONLY_UNREAD = mount(MJ.load('src/agent-routes.js', anchored(read('src/agent-routes.js'), "const archiveNotKnownA = (jm) => typeof jm.archiveHeld === 'function' && jm.archiveHeld();", "const archiveNotKnownA = (jm) => typeof jm.archiveUnknown === 'function' && jm.archiveUnknown(); /* MUTANT: a failed read told as «none» */", 'the agent routes\' «not known»'), 'failed-read-as-none'));
+    const red = await askArchived(ONLY_UNREAD);
+    ok(red.list.code === 200 && same(listIds(red.list), []) && red.show.code === 404 && red.granted.code === 404 && red.granted.body.code === 'job-reads-itself' && red.act.code === 404, 'RED (routes that know only «not read yet», a copy): an empty list, «no job», «none of them» — the law above bites', red);
+  } finally { jm._unread.archive = wasHeld; jm.archive = wasArchive; }
 }
 {
   const p1 = await call('GET /api/agent/jobs/:ref', { token: T.watcher, params: { ref: 'api-server' }, query: { tail: '20' } });

@@ -353,8 +353,13 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
   const unreadAnswer = () => ({ error: jm.unreadWords(), code: 'records-unread', why: (jm._unread.store && jm._unread.store.code) || 'unknown' });
   // row B-1ec1 slice C (主开发 r14702): THE ARCHIVE NOT READ YET — a read-through awaits its first read inside the line's bound (archiveRead),
   // then answers what it holds; still not read: the archive hold's own words, never an empty list and never «no such job»
-  const archiveUnknown = () => typeof jm.archiveUnknown === 'function' && jm.archiveUnknown();
-  const archiveAnswer = () => ({ error: jm.unreadWords(undefined, 'archive'), code: 'records-unread', why: (typeof jm._archiveCode === 'function' && jm._archiveCode()) || 'not read yet', first: true, file: String(jm.archiveFile || '').split('/').pop() });   // 主开发 r14721 points 4, 5: the hold's own code; `first` — the first read's hold (the panel says its sentence without what is not true of it)
+  // 主开发 r16091: …and the same after a read that FAILED (held as an empty list): one question (jm.archiveHeld) for the archived list, a read by
+  // id, an act on an archived id and the live list's count
+  const archiveHeld = () => typeof jm.archiveHeld === 'function' && jm.archiveHeld();
+  const archiveAnswer = () => ({ error: jm.unreadWords(undefined, 'archive'), code: 'records-unread', why: (typeof jm._archiveCode === 'function' && jm._archiveCode()) || 'not read yet', ...(jm.archiveUnknown() ? { first: true } : {}), file: String(jm.archiveFile || '').split('/').pop() });   // 主开发 r14721 points 4, 5: the hold's own code; `first` — the first read's hold, or an owed write's (the panel says its sentence without what is not true of it); a FAILED read's hold has both, the read again and the For-you item (r16091)
+  // 主开发 r16091 (hosted run 51228988017: 0 said for 3 while the first read was out): THE LIVE LIST'S COUNT IS A NUMBER OR null — null: not known,
+  // the archive not read yet or held. The live list never waits for it; the count is still ASKED (a held first read is asked again by it)
+  const archivedCount = () => { const n = jm.archivedCount(); return archiveHeld() ? null : n; };
   // 主开发 r14721 point 6: an answer that throws is answered 500 by name — never a request left unanswered
   const archiveFirst = (res, go) => { const run = () => { try { go(); } catch (e) { if (!res.headersSent) res.status(500).json({ error: `the job could not be read: ${(e && e.message) || e}` }); } }; const w = typeof jm.archiveRead === 'function' ? jm.archiveRead() : null; return w ? void w.then(run, run) : run(); };
   app.get('/api/jobs', (req, res) => {
@@ -364,12 +369,12 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
     // (triage §13 rule 5) — fetched by the panel only when the user asks
     if (req.query.archived) return archiveFirst(res, archivedNow);
     function archivedNow() {
-      if (archiveUnknown()) return res.status(503).json(archiveAnswer());
+      if (archiveHeld()) return res.status(503).json(archiveAnswer());
       return res.json({ archived: true, jobs: jm.archivedList().map((r) => ({ ...jm.snapshotArchived(r), access: r.access, ownerSession: ownerOf(r), runs: runsOf(r), vaultUses: vaultUsesOf(r) })) });   // vaultUses: B-a08e (主开发 r1665) — the archived card names the entries it used, as the live one does
     }
     res.json({
       jobs: [...jm.jobs.values()].map((j) => ({ ...enrichPublished(jm.snapshot(j), j), access: j.access, envKeys: Object.keys(j.cmd?.env || {}), envFrom: j.envFrom || [], ownerSession: ownerOf(j), runs: runsOf(j), vaultUses: vaultUsesOf(j) })),   // vaultUses: lane vault-job-approval — the card's «Uses from the vault» (the entries' Vault names: the person's view only)
-      archivedCount: jm.archivedCount(),
+      archivedCount: archivedCount(),   // a number, or null: not known (never 0 for it)
       held: jm.heldDigest(),
     });
   });
@@ -416,7 +421,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
     if (!job) return archiveFirst(res, readThrough);   // row B-1ec1 slice C: its first read awaited inside the bound
     function readThrough() {
       const rec = jm.archivedById(req.params.id);
-      if (!rec && archiveUnknown() && !(jm._unread && jm._unread.store)) return res.status(503).json(archiveAnswer());   // row B-1ec1 slice C: an archive not read is never «no such job»
+      if (!rec && archiveHeld() && !(jm._unread && jm._unread.store)) return res.status(503).json(archiveAnswer());   // row B-1ec1 slice C: an archive not read is never «no such job»
       if (rec) return void tailOf(rec).then((lt0) => { if (lt0 && lt0.left) return; const { rec: now, logRead: lt } = jm.archivedAfterRead(rec, lt0); res.json({ job: { ...jm.snapshotArchived(now, { tail, logRead: lt }), access: now.access, interaction: now.interaction, runs: runsWhole(now), vaultUses: vaultUsesOf(now) } }); }).catch(failed);   // r11226 S4: built from what stands after the read
       return res.status(jm._unread && jm._unread.store ? 503 : 404).json(jm._unread && jm._unread.store ? unreadAnswer() : { error: 'no such job' });   // B-f276 cure r1: never «no such job» while the records are unread
     }
@@ -453,7 +458,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
       // the panel's expand ping (already acknowledged — a no-op that says so)
       if (!archiveWaited) { const w = typeof jm.archiveRead === 'function' ? jm.archiveRead() : null; if (w) { archiveWaited = true; const again = () => { try { pressAct(); } catch (e) { if (!res.headersSent) res.status(500).json({ error: `the job could not be read: ${(e && e.message) || e}` }); } }; return void w.then(again, again); } }   // row B-1ec1 slice C: the archive's first read awaited inside the bound, then the press again — once
       const rec = jm.archivedById(req.params.id);
-      if (!rec && archiveUnknown() && !(jm._unread && jm._unread.store)) return res.status(503).json(archiveAnswer());   // row B-1ec1 slice C: never «no such job» over an archive not read
+      if (!rec && archiveHeld() && !(jm._unread && jm._unread.store)) return res.status(503).json(archiveAnswer());   // row B-1ec1 slice C: never «no such job» over an archive not read
       if (!rec) return res.status(jm._unread && jm._unread.store ? 503 : 404).json(jm._unread && jm._unread.store ? unreadAnswer() : { error: 'no such job' });
       // lane job-logs-sweep: «gone for good» is said once its log dir is gone (removed off the main thread; ≤ 10 s, then `logsPending`)
       if (act === 'rm') { const r = jm.rmArchived(rec.id, (x) => { if (x.error) return res.status(x.notDurable ? 503 : 400).json({ error: x.error, ...(x.notDurable ? { code: 'not-durable' } : {}) }); if (jm.exiting && jm.exiting()) return res.json({ success: true, ok: true, logsPending: true }); return jm.logsGone(rec.id).then((v) => res.json({ success: true, ok: true, ...(v.gone ? {} : v.kept && v.kept !== 'pending' ? { logsKept: v.kept } : { logsPending: true }) })); }); if (r.error) return res.status(r.code === 'being-removed' || r.code === 'live' ? 409 : 400).json({ error: r.error, ...(r.code ? { code: r.code } : {}), ...(r.stopped ? { stopped: true } : {}) }); return; }   // B-0248 step 3: answered at the removal's LANDING   // round 2: what stays and why

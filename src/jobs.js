@@ -1433,6 +1433,9 @@ class JobManager {
    *  or held: a read that did not answer inside the line's bound). Every road that would judge «not in the archive» asks this first:
    *  unknown keeps (a view, the owner lookup, the Ports' «is its job gone»), a writer refuses by name, the job-logs clean removes nothing */
   archiveUnknown() { return !this.archive && !!this._turned; }
+  /** 主开发 r16091: THE ARCHIVE CANNOT BE ANSWERED FROM — not read yet, or HELD (a read that failed, a write still owed: `this.archive` is then
+   *  an empty list that stands for nothing). A door asks this before it says «none», «no such job» or a count: «not known» is never «none» */
+  archiveHeld() { return this.archiveUnknown() || !!(this._unread && this._unread.archive); }
   /** the hold's code as its words say it: «not read yet» (and the line's own codes) worded by recWaitWords, any other code as it is */
   _archiveCode() { const u = this._unread.archive, code = u ? u.code : 'not read yet'; if (u && u.owed) return 'its last write has not landed yet'; return REC_UNANSWERED.has(code) ? recWaitWords(code) : String(code || 'unknown'); }   // 主开发 r14731 (b): an owed write's hold worded, never the raw code to a person
   /** row B-1ec1 slice C (主开发 r14702 (1), (2)): THE ARCHIVE's FIRST READ, OFF THE LOOP — ONE ask in flight for the whole engine (a second
@@ -1823,7 +1826,7 @@ class JobManager {
   heldDigest() { return M.heldDigest(this.pendingNotifs); }
   // B-0248 step 3: a record still LIVE is listed once — as live (a copy that landed before its release, or one a follow-up takes out)
   archivedList() { const a = this._loadArchive(), out = (r) => this.jobs.has(r.id) || this._archiveTakingOut.has(r.id); return a.some(out) ? a.filter((r) => !out(r)) : a; }   // (and a copy a follow-up is taking out)
-  archivedCount() { return this.archivedList().length; }
+  archivedCount() { return this.archivedList().length; }   // of what is IN MEMORY: a door asks archiveHeld() before it says this number
   archivedById(id) { if (this.jobs.has(id) || this._archiveTakingOut.has(id)) return null; return this._loadArchive().find((r) => r.id === id) || null; }
   /** the SAME snapshot shape as a live record + archivedAt/archivedWhy/archived:true —
    *  an agent holding an old id must never see a different shape. */

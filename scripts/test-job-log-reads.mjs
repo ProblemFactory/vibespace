@@ -1589,7 +1589,8 @@ console.log('⑮ row B-1ec1 slice C (主开发 r14702) — after the boot\'s fir
   // (z5) 主开发 r14721 point 7: THE ROUTES WHILE THE ARCHIVE IS HELD (the real wiring, its fake app): the archived list, a read by id and a
   // ✕ on an archived id each answer 503 records-unread with the first hold's own words and code — never an empty list, never «no such
   // job». RED: an engine that never says «not read» (a copy): the list answers EMPTY
-  const NEVER_UNKNOWN = copy([['  archiveUnknown() { return !this.archive && !!this._turned; }', '  archiveUnknown() { return false; }   /* MUTANT: an archive never «not read» */']]);
+  const HELD_LAW = '  archiveHeld() { return this.archiveUnknown() || !!(this._unread && this._unread.archive); }';
+  const NEVER_UNKNOWN = copy([[HELD_LAW, '  archiveHeld() { return false; }   /* MUTANT: an archive never «not known» */']]);
   const { UserTodoManager } = require(path.join(ROOT, 'src/user-todos.js'));
   const JOBS_PATH = path.join(ROOT, 'src/jobs.js'), WIRING_PATH = path.join(ROOT, 'src/server/jobs-wiring.js');
   const wiringOver = (Mod) => {   // the REAL wiring file over an engine (a copy, for a red)
@@ -1598,24 +1599,74 @@ console.log('⑮ row B-1ec1 slice C (主开发 r14702) — after the boot\'s fir
     try { delete require.cache[WIRING_PATH]; require.cache[JOBS_PATH] = { id: JOBS_PATH, filename: JOBS_PATH, loaded: true, exports: Mod, children: [], paths: [] }; return require(WIRING_PATH); }
     finally { if (keepW) require.cache[WIRING_PATH] = keepW; else delete require.cache[WIRING_PATH]; if (keepJ) require.cache[JOBS_PATH] = keepJ; else delete require.cache[JOBS_PATH]; }
   };
-  const sceneZ5 = async (Mod, tag) => {
-    const dir = mkDir('slicec-routes-' + tag); fs.writeFileSync(path.join(dir, 'jobs-archive.json'), JSON.stringify([archRec('jb-1ec1e0f1')]));
+  const RID = 'jb-1ec1e0f1';
+  /** the real wiring's routes over a data folder whose archive holds ONE record, its first read through `archiveFs` → {W, call, said (every page broadcast), close} */
+  const routesWorld = (Mod, tag, { archiveFs, bound, WM = null, retry = null }) => {
+    const dir = mkDir('slicec-routes-' + tag); fs.writeFileSync(path.join(dir, 'jobs-archive.json'), JSON.stringify([archRec(RID)]));
     const routes = new Map(), reg = (m) => (p, h) => routes.set(m + ' ' + p, h), todos = new UserTodoManager({ dataDir: dir, expirySweepMs: 0 });
-    const W = wiringOver(Mod).create({ app: { get: reg('GET'), post: reg('POST'), patch: reg('PATCH'), put: reg('PUT'), delete: reg('DELETE'), use() { } }, dataDir: dir, broadcastAll: () => { }, userTodos: todos, log: () => { }, serverSetting: () => undefined, taskGroups: null, activeSessions: new Map(),
+    const said = [], W = (WM || wiringOver(Mod)).create({ app: { get: reg('GET'), post: reg('POST'), patch: reg('PATCH'), put: reg('PUT'), delete: reg('DELETE'), use() { } }, dataDir: dir, broadcastAll: (m) => { said.push(m); }, userTodos: todos, log: () => { }, serverSetting: () => undefined, taskGroups: null, activeSessions: new Map(),
       deliver: { peerReachable: () => false, liveForWake: () => false, deliverToConversation: async () => ({ ok: false }), parkEndedWake: () => ({ parked: true }) } });
+    W.jm.d.archiveFs = archiveFs; W.jm.d.recReadBoundMs = bound; if (retry) W.jm.d.unreadRetry = retry;
+    const call = (key, req = {}) => new Promise((resolve) => { const res = { statusCode: 200, headersSent: false, status(c) { this.statusCode = c; return this; }, json(b) { this.headersSent = true; resolve({ status: this.statusCode, body: b }); return this; }, on() { } }; const t = setTimeout(() => resolve({ status: 'unanswered' }), 3000); t.unref?.(); routes.get(key)({ query: {}, params: {}, headers: {}, body: {}, ...req }, res); });
+    return { W, call, said, close: () => { try { W.shutdown?.(); } catch { } try { todos.stop(); } catch { } } };
+  };
+  const askedAll = async (call) => ({ live: await call('GET /api/jobs'), list: await call('GET /api/jobs', { query: { archived: '1' } }), byId: await call('GET /api/jobs/:id', { params: { id: RID } }), rm: await call('POST /api/jobs/:id/:act', { params: { id: RID, act: 'rm' } }) });
+  const sceneZ5 = async (Mod, tag) => {
+    const X = routesWorld(Mod, tag, { archiveFs: never(() => true), bound: 150 });   // the archive's read never answers
     try {
-      W.jm.d.archiveFs = never(() => true); W.jm.d.recReadBoundMs = 150;   // the archive's read never answers
-      W.initAfterListen();
-      if (Mod === MOD) await waitFact(() => !!(W.jm._unread.archive && W.jm._unread.archive.first), 3000); else await waitFact(() => !!W.jm._turned, 3000);
-      const call = (key, req) => new Promise((resolve) => { const res = { statusCode: 200, headersSent: false, status(c) { this.statusCode = c; return this; }, json(b) { this.headersSent = true; resolve({ status: this.statusCode, body: b }); return this; }, on() { } }; const t = setTimeout(() => resolve({ status: 'unanswered' }), 3000); t.unref?.(); routes.get(key)({ query: {}, params: {}, headers: {}, body: {}, ...req }, res); });
-      return { list: await call('GET /api/jobs', { query: { archived: '1' } }), byId: await call('GET /api/jobs/:id', { params: { id: 'jb-1ec1e0f1' } }), rm: await call('POST /api/jobs/:id/:act', { params: { id: 'jb-1ec1e0f1', act: 'rm' } }) };
-    } finally { try { W.shutdown?.(); } catch { } try { todos.stop(); } catch { } }
+      X.W.initAfterListen();
+      await waitFact(() => !!(X.W.jm._unread.archive && X.W.jm._unread.archive.first), 3000);
+      return await askedAll(X.call);
+    } finally { X.close(); }
   };
   const FIRST_WORDS = /could not be read \(this machine's data folder has not answered\)\. No record is lost: nothing is written over it\.$/;
   const heldAnswer = (x) => !!x && x.status === 503 && !!x.body && x.body.code === 'records-unread' && x.body.first === true && x.body.why === "this machine's data folder has not answered" && FIRST_WORDS.test(x.body.error || '') && !/every few minutes|For you says/.test(x.body.error || '');
   const z5 = await sceneZ5(MOD, 'real'), z5R = await sceneZ5(NEVER_UNKNOWN, 'red');
   ok(heldAnswer(z5.list) && heldAnswer(z5.byId) && heldAnswer(z5.rm), '(z5) 主开发 r14721 points 5, 7: WHILE THE ARCHIVE IS HELD the archived list, a read by id and a ✕ on an archived id each answer 503 records-unread with the first hold\'s own code and words (without «every few minutes» and «For you») — never an empty list, never «no such job»', z5);
+  ok(z5.live.status === 200 && Array.isArray(z5.live.body.jobs) && z5.live.body.archivedCount === null, '(z5) 主开发 r16091: …and the LIVE list still answers, its archived count null — not known, never 0', z5.live);
   ok(z5R.list.status === 200 && Array.isArray(z5R.list.body && z5R.list.body.jobs) && z5R.list.body.jobs.length === 0, 'RED (an engine that never says «not read», a copy): the archived list answers EMPTY over an archive not read — the law above bites', z5R);
+
+  // (z5b) 主开发 r16091 (hosted run 51228988017: «archivedCount 0» said for an archive that holds records, its first read out): THE LIVE LIST'S COUNT WHILE
+  // THE FIRST READ IS OUT (held by the leg's hand, inside its bound — no hold yet) is null and the list never waits for it; the read's
+  // answer brings the figure and tells the pages ONCE. RED: the release's wiring (the count of what is in memory) says 0
+  const COUNT_IN_MEMORY = MJ.load('src/server/jobs-wiring.js', editAnchor(fs.readFileSync(WIRING_PATH, 'utf8'), 'archivedCount: archivedCount(),', 'archivedCount: jm.archivedCount(), /* MUTANT: the count of what is in memory */', 'src/server/jobs-wiring.js'), 'count-in-memory');
+  const sceneCount = async (tag, WM) => {
+    const A = layer(() => true), X = routesWorld(MOD, 'count-' + tag, { archiveFs: A, bound: 60000, WM }), jm = X.W.jm;
+    try {
+      X.W.initAfterListen();
+      await waitFact(() => !!jm._turned && !!jm._archiveAskP && A.reads === 1, 3000);
+      const live = await X.call('GET /api/jobs'), out = !jm.archive && !!jm._archiveAskP && !jm._unread.archive, n0 = X.said.length;   // answered with the read still out
+      A.open(); await waitFact(() => !!jm.archive && !jm._archiveAskP, 3000);
+      const told = X.said.slice(n0).filter((m) => m && m.type === 'jobs-updated');
+      return { live, out, told, after: await X.call('GET /api/jobs'), reads: A.reads };
+    } finally { A.open(); X.close(); }
+  };
+  const c5 = await sceneCount('real', null), c5R = await sceneCount('red', COUNT_IN_MEMORY);
+  ok(c5.out && c5.live.status === 200 && Array.isArray(c5.live.body.jobs) && c5.live.body.archivedCount === null, '(z5b) 主开发 r16091: WHILE THE ARCHIVE\'S FIRST READ IS OUT the live list answers at once and its archived count is null — not known', c5);
+  ok(c5.told.length === 1 && Array.isArray(c5.told[0].archived) && c5.after.body.archivedCount === 1 && c5.reads === 1, '(z5b) …the read\'s answer tells the pages ONCE, and the list asked then says the figure (1) — one read of the file', c5);
+  ok(c5R.out && c5R.live.status === 200 && c5R.live.body.archivedCount === 0 && c5R.after.body.archivedCount === 1, 'RED (the wiring handing the count of what is in memory, a copy): 0 archived is said for an archive that holds one — the law above bites', c5R);
+
+  // (z5c) 主开发 r16091 (2): AFTER A READ THAT FAILED (an I/O error: the engine holds an empty list that stands for nothing) the count is null, and the
+  // archived list, a read by id and a ✕ answer 503 with the failed hold's OWN sentence (its code, the pace of its read again, For you) and
+  // without `first`; the read again brings the record back. RED: an engine whose hold is only «not read yet»
+  const ONLY_NOT_READ = copy([[HELD_LAW, '  archiveHeld() { return this.archiveUnknown(); }   /* MUTANT: a failed read told as «none» */']]);
+  const FAILED_WORDS = /could not be read \(EIO\); VibeSpace reads it again every few minutes, and For you says what to check\. No record is lost: nothing is written over it\.$/;
+  const failedAnswer = (x) => !!x && x.status === 503 && !!x.body && x.body.code === 'records-unread' && x.body.why === 'EIO' && !('first' in x.body) && FAILED_WORDS.test(x.body.error || '');
+  const sceneFailed = async (Mod, tag) => {
+    const X = routesWorld(Mod, 'failed-' + tag, { archiveFs: { readFile: async () => { throw Object.assign(new Error('EIO: i/o error, read'), { code: 'EIO' }); } }, bound: 3000, retry: { firstMs: 3600e3, maxMs: 3600e3 } }), jm = X.W.jm;
+    try {
+      X.W.initAfterListen();
+      await waitFact(() => !!jm._unread.archive && !jm._unread.archive.first && !jm._archiveAskP, 3000);
+      const held = await askedAll(X.call);
+      await jm._unreadRetry('archive');   // the read again, off its timer: the real file answers
+      return { held, after: await X.call('GET /api/jobs'), byId: await X.call('GET /api/jobs/:id', { params: { id: RID } }) };
+    } finally { X.close(); }
+  };
+  const f5 = await sceneFailed(MOD, 'real'), f5R = await sceneFailed(ONLY_NOT_READ, 'red');
+  ok(f5.held.live.status === 200 && f5.held.live.body.archivedCount === null, '(z5c) 主开发 r16091 (2): AFTER A READ THAT FAILED the live list answers, its archived count null — not known', f5.held.live);
+  ok(failedAnswer(f5.held.list) && failedAnswer(f5.held.byId) && failedAnswer(f5.held.rm), '(z5c) …the archived list, a read by id and a ✕ each answer 503 records-unread with the failed hold\'s own sentence — never «none», never «no such job»', f5.held);
+  ok(f5.after.body.archivedCount === 1 && f5.byId.status === 200 && f5.byId.body.job && f5.byId.body.job.id === RID, '(z5c) …and the read again brings the figure and the record back', { after: f5.after, byId: f5.byId.status });
+  ok(f5R.held.live.body.archivedCount === 0 && f5R.held.list.status === 200 && f5R.held.list.body.jobs.length === 0 && f5R.held.byId.status === 404 && f5R.held.byId.body.error === 'no such job' && f5R.held.rm.status === 404, 'RED (an engine whose hold is only «not read yet», a copy): 0 archived, an empty list and «no such job» for a record that is there — the law above bites', f5R.held);
 
   // (z6) 主开发 r14721 point 7: THE SWEEP's OWN ARCHIVE TURN ASKS THE ARCHIVE and awaits its first read inside the bound (its read out):
   // the pass waits for it. RED: a copy whose archive turn asks nothing

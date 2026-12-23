@@ -99,8 +99,9 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { clean
 const waitServer = async () => { for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${PORT}/api/home`); return true; } catch { await sleep(250); } } return false; };
 check('worktree server boots over the seeded fixture', verdictOf(await waitServer()));
 // the engine boots ASYNCHRONOUSLY after /api/home answers (adopt-first boot + the single-engine lock):
-// GET /api/jobs is 503 {error:'jobs engine starting'} until then — wait for the engine, not the http server
-const api = await (async () => { let last = null; for (let i = 0; i < 120; i++) { const r = await fetch(`http://127.0.0.1:${PORT}/api/jobs`); last = await r.json(); if (r.status === 200 && last.jobs) return last; await sleep(250); } return markTimedOut(last, 120 * 250, 'GET /api/jobs'); })();
+// GET /api/jobs is 503 {error:'jobs engine starting'} until then — wait for the engine, not the http server. Its archived count is
+// null (not known) until the archive's first read has landed (主开发 r16091; hosted run 51228988017 read 0 there): wait for a known one
+const api = await (async () => { let last = null; for (let i = 0; i < 120; i++) { const r = await fetch(`http://127.0.0.1:${PORT}/api/jobs`); last = await r.json(); if (r.status === 200 && last.jobs && last.archivedCount !== null) return last; await sleep(250); } return markTimedOut(last, 120 * 250, 'GET /api/jobs'); })();
 check('the jobs engine reports ready (GET /api/jobs answers 200 with jobs)', !!(api && api.jobs), api);
 check(`the server serves every fixture record live (${api.jobs && api.jobs.length} = ${fx.jobs.length}; the boot sweep archived nothing)`, gateOf(api.jobs) && api.jobs.length === fx.jobs.length, api.jobs && api.jobs.length);
 check(`…with ${archived.length} archived + ${heldTotal} held in the same answer`, api.archivedCount === archived.length && gateOf(api.held) && api.held.total === heldTotal, { archivedCount: api.archivedCount, held: api.held && api.held.total });
@@ -199,6 +200,19 @@ try {
   check('…a service has NO such row (nothing tells at its end), even one stored with the flag', fySvc.fu === null, fySvc);
   check('…and each kind says only what reaches you for THAT kind: a task its asks, a service its asks and a park, a scheduled run each run\'s asks and a caught-up missed time, a notify cron a caught-up missed time — an --at one with catch-up off a missed-time notice',
     fyTask.aw === 'Its asks reach you in For you' && fySvc.aw === 'Its asks and a park reach you in For you' && fyCron.aw === "Each run's asks reach you in For you · " + CAUGHT && fyNote.aw === CAUGHT && fyAt.aw === 'A missed time reaches you in For you', { fyCron, fyNote, fyTask, fySvc, fyAt });
+
+  // 主开发 r16091: A COUNT THE HUB DOES NOT KNOW (null: its archive not read yet, or held after a read that failed) — the page's own fetch hands the
+  // panel the hub's answer with the count (and, for the second scene, the jobs) this leg says, from the page's first moment
+  const railHanded = async (count, noJobs) => {
+    const { identifier } = await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const f = window.fetch; window.fetch = async function (u, ...a) { const r = await f.call(this, u, ...a); if (String(u) !== '/api/jobs' || r.status !== 200) return r; const b = await r.json(); b.archivedCount = ${JSON.stringify(count)}; if (${!!noJobs}) b.jobs = []; return new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } }); }; })()` });
+    try { await openPage(); } finally { await p.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier }); }
+    await p.evalJs('app.openJobs(); true');
+    return until(() => p.evalJs(`(() => { const r = document.querySelector('.rail-panel-jobs .jobs-rail-list'); if (!r || !r.children.length) return null; const a = r.querySelector('.jobs-archived-toggle .jobs-group-name'); return { archived: a ? a.textContent : null, groups: r.querySelectorAll('.jobs-group:not(.jobs-archived-toggle)').length, none: [...r.querySelectorAll('.jobs-empty')].some((e) => /No background jobs yet/.test(e.textContent)) }; })()`), 15000, 250);
+  };
+  const unkn = await railHanded(null, false), unknNone = await railHanded(null, true), nought = await railHanded(0, true);
+  check('r16091: a count NOT KNOWN — the Archived row stands under the jobs, without a figure', gateOf(unkn) && unkn.archived === 'Archived' && unkn.groups === layout.groups.length, unkn);
+  check('…and with no live job the panel does not say «No background jobs yet»: the Archived row is what it draws', gateOf(unknNone) && unknNone.archived === 'Archived' && unknNone.groups === 0 && unknNone.none === false, unknNone);
+  check('CONTROL: handed a known 0 (what a page that took «not known» for nought would draw) the same page says «No background jobs yet», no Archived row — the two above bite', gateOf(nought) && nought.none === true && nought.archived === null, nought);
 
   // ── 375×667: the window fallback (no rail on mobile) ──
   await p.cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 667, deviceScaleFactor: 2, mobile: true });

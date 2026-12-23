@@ -220,11 +220,15 @@ function actionButtons(app, j, refresh, { compact } = {}) {
 /** shared list renderer — the window (rich) and the rail panel (compact).
  *  TRIAGE (design §13): the Tasks section folds by owner session → name
  *  family (renderTaskSection); Services and Cron keep their flat rows. */
+/** 主开发 r16091: how many archived one-shots the hub says — a number, or null: NOT KNOWN (its archive not read yet, or held). null is never
+ *  taken for nought: the Archived row stands without a figure, and the list is not called empty */
+const archivedOf = (r) => (r && r.archivedCount === null ? null : r?.archivedCount || 0);
+
 function renderList(app, root, jobs, { compact, refresh, archivedCount = 0 }) {
   const sections = [['service', t('Services'), KIND_ICON.service], ['task', t('Tasks'), KIND_ICON.task], ['cron', t('Cron'), KIND_ICON.cron]];
   for (const [kind, label, icon] of sections) {
     const list = jobs.filter((j) => j.kind === kind);
-    const hasArchive = kind === 'task' && archivedCount > 0;
+    const hasArchive = kind === 'task' && archivedCount !== 0;   // null: not known — its row stands
     if (compact && !list.length && !hasArchive) continue;
     const h = document.createElement('div');
     h.className = 'jobs-sec-head';
@@ -297,10 +301,10 @@ function renderTaskSection(app, root, list, { compact, refresh, archivedCount })
       if (g.expanded) for (const j of g.jobs) renderCard(app, root, j, { compact, refresh });
     }
   }
-  if (archivedCount > 0) renderArchivedRow(app, root, archivedCount, { compact, refresh });
+  if (archivedCount !== 0) renderArchivedRow(app, root, archivedCount, { compact, refresh });
 }
 
-/** "Archived · N" at the foot of Tasks (rule 5): NO fetch until clicked; an
+/** "Archived · N" at the foot of Tasks (rule 5; "Archived" alone while N is null, not known — r16091): NO fetch until clicked; an
  *  archived row keeps ✕ only, which deletes it for good behind the usual
  *  confirm dialog. */
 function renderArchivedRow(app, root, n, { compact, refresh }) {
@@ -309,7 +313,7 @@ function renderArchivedRow(app, root, n, { compact, refresh }) {
   btn.className = 'jobs-group jobs-archived-toggle' + (ARCHIVE_OPEN ? ' jobs-group-open' : '');
   btn.setAttribute('aria-expanded', ARCHIVE_OPEN ? 'true' : 'false');
   const chev = document.createElement('span'); chev.className = 'jobs-group-chev'; chev.textContent = ARCHIVE_OPEN ? '▾' : '▸';
-  const lab = document.createElement('span'); lab.className = 'jobs-group-name'; lab.textContent = `${t('Archived')} · ${n}`;
+  const lab = document.createElement('span'); lab.className = 'jobs-group-name'; lab.textContent = n === null ? t('Archived') : `${t('Archived')} · ${n}`;
   btn.append(chev, lab);
   btn.onclick = () => { ARCHIVE_OPEN = !ARCHIVE_OPEN; refresh?.(); };
   root.appendChild(btn);
@@ -681,7 +685,7 @@ export function openJobsWindow(app, opts = {}) {
     seenSlot.textContent = '';
     const seenAll = seenAllButton(ackableIds(jobs), render);
     if (seenAll) seenSlot.appendChild(seenAll);
-    renderList(app, root, jobs, { compact: false, refresh: render, archivedCount: r?.archivedCount || 0 });
+    renderList(app, root, jobs, { compact: false, refresh: render, archivedCount: archivedOf(r) });
     const esc = await fetchJson('/api/jobs-escapes' + (fresh === true ? '?fresh=1' : ''));
     if (seq !== renderSeq) return;
     if (esc && (esc.systemd?.length || esc.crontab?.length)) {
@@ -723,8 +727,8 @@ openJobsWindow.renderRail = (app, c) => {
     summary.textContent = summaryText(counts, r?.held);
     summary.title = r?.held && r.held.total ? heldText(r.held, { t }) : '';
     summary.classList.toggle('jobs-summary-held', !!(r?.held && r.held.total));
-    if (!jobs.length && !(r?.archivedCount > 0)) { const e = document.createElement('div'); e.className = 'jobs-empty'; e.textContent = t('No background jobs yet — agents register them with vibespace-job'); root.appendChild(e); return; }
-    renderList(app, root, jobs, { compact: true, refresh: render, archivedCount: r?.archivedCount || 0 });
+    if (!jobs.length && archivedOf(r) === 0) { const e = document.createElement('div'); e.className = 'jobs-empty'; e.textContent = t('No background jobs yet — agents register them with vibespace-job'); root.appendChild(e); return; }
+    renderList(app, root, jobs, { compact: true, refresh: render, archivedCount: archivedOf(r) });
     const esc = await fetchJson('/api/jobs-escapes' + (fresh === true ? '?fresh=1' : ''));
     if (!c.isConnected) return;
     if (esc && (esc.systemd?.length || esc.crontab?.length)) {
