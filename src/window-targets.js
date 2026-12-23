@@ -632,7 +632,11 @@ const TEXT_WITHIN_MS = 50000, TEXT_SLACK_MS = 5000;
 /**
  * B-7baf (主开发 r16076): ONE text → key presses, whatever the display's keyboard map lacks. A plain ASCII text is ONE xdotool
  * run, as before. Any other text is typed AFTER the characters the map lacks were bound to empty keys (src/window-typist.js:
- * xdotool's own way binds and blanks one key per character within 3 ms, and a window that is later loses it).
+ * xdotool's own way binds and blanks one key per character within 3 ms, and a window that is later loses it). A vault value (`secret`)
+ * asks the helper whatever it holds: `t.bare` (nothing can be bound on this machine) is then the same for every value.
+ * `aim()` = the caller's last look and the focus of the field, run ONCE, when the text's turn has come and its first characters are
+ * bound, right before the first key (r16355 (2)): a text may stand up to TEXT_WITHIN_MS behind another one on that display, and a
+ * focus set before that wait is anybody's when it ends. What it throws is thrown here, nothing typed, the keys given back.
  * `run(part, first, most)` = one xdotool run over a part of the text, `most` ms at the longest. `done(t)` answers the verb, and
  * this gives THE BORROWED KEYS BACK ONLY AFTER IT: a killed run's release pass is in it, and that finds a held key by its
  * character. `t` = `r` (the last run's result; `idle` = a cancel while nothing ran) · `keys` = null (plain, or nothing bound) |
@@ -642,11 +646,14 @@ const TEXT_WITHIN_MS = 50000, TEXT_SLACK_MS = 5000;
  * not land as typed though its runs ended well: the helper's own answer (`moved`: the map was changed meanwhile; `gone`: the
  * helper died; else no empty key for a later batch), or the text would pass TEXT_WITHIN_MS.
  */
-async function typeOut({ s, xenv, python, delay, secret = false, signal = null, run }, done) {
-  if (!firstNonAscii(s)) return done({ r: await run(s, true), at: 0, keys: null });
+async function typeOut({ s, xenv, python, delay, secret = false, signal = null, aim = null, run }, done) {
+  const CANCELLED = { err: new Error('cancelled'), cancelled: true, killed: true, idle: true };
+  if (!secret && !firstNonAscii(s)) {
+    if (aim) await aim();
+    return done({ r: signal && signal.aborted ? CANCELLED : await run(s, true), at: 0, keys: null });
+  }
   const t0 = performance.now(), left = () => TEXT_WITHIN_MS - (performance.now() - t0);
   const chars = [...s], out = { r: {}, at: 0, sure: 0, of: chars.length, keys: null, broke: null };
-  const CANCELLED = { err: new Error('cancelled'), cancelled: true, killed: true, idle: true };
   const LATE = { ok: false, why: `it would take more than the ${TEXT_WITHIN_MS / 1000} s one text may take, its wait for its turn included` };
   const job = await typist.open({ text: s, xenv, python, secret, signal, within: left() });
   if (job.cancelled) return done({ ...out, r: CANCELLED });
@@ -654,7 +661,9 @@ async function typeOut({ s, xenv, python, delay, secret = false, signal = null, 
   try {
     out.keys = job.ok ? 'bound-first' : 'one-by-one';
     if (!job.ok) out.why = job.why;
+    out.bare = job.bare;
     for (let b = job.ok ? job : { ok: true, upto: chars.length }; b.ok;) {
+      if (aim && !out.at) await aim();
       if (signal && signal.aborted) { out.r = CANCELLED; break; }
       const part = chars.slice(out.at, b.upto).join('');
       if (left() < (b.upto - out.at) * delay) { out.broke = LATE; break; }
@@ -697,7 +706,7 @@ function xdoStderr(stderr) {
  *  connection, before the keys — measured on xpra: with a viewer the main window holds X focus and a modal dialog's keys
  *  went to it; with none, focus is PointerRoot. */
 const focusArgs = (window) => (Number.isInteger(window) && window > 0 ? ['windowfocus', String(window)] : []);
-async function injectType({ bins, xenv, text, replace = false, focus = null, window = null, timeout = null, signal = null, python = 'python3', delay = TYPE_DELAY_MS } = {}) {
+async function injectType({ bins, xenv, text, replace = false, focus = null, window = null, timeout = null, signal = null, aim = null, python = 'python3', delay = TYPE_DELAY_MS } = {}) {
   if (!bins || !bins.xdotool) return refuse('no_injection_backend', 'xdotool not on PATH');
   const s = String(text ?? '');
   if (!s) return refuse('bad-request', 'type needs some text');
@@ -719,7 +728,7 @@ async function injectType({ bins, xenv, text, replace = false, focus = null, win
   const lead = [...move, ...focusArgs(window), ...(replace ? ['key', '--clearmodifiers', 'ctrl+a'] : [])];
   let bound = tmo;
   const run = (part, first, most = tmo) => runInject(bins.xdotool, [...(first ? lead : []), 'type', '--clearmodifiers', '--delay', String(d), '--', part], { env: loc.env, timeout: (bound = Math.min(tmo, Math.ceil(most))), signal });
-  return typeOut({ s, xenv, python, delay: d, signal, run }, async (t) => {
+  return typeOut({ s, xenv, python, delay: d, signal, aim, run }, async (t) => {
     const r = t.r;
     // a cancel while nothing ran: nothing is held, and a release pass could let go of a key another text presses on that display
     if (r.idle) return refuse('inject_failed', t.at ? `the typing was cancelled${cutWords(t)}` : 'the typing was cancelled before it began — nothing was typed', { cancelled: true, partial: t.at > 0 });
@@ -752,10 +761,10 @@ async function injectTypeStdin({ bins, xenv, text, focus = null, window = null, 
   if (!loc.ok) return refuse('no_utf8_locale', 'the value holds a character xdotool can type only through a UTF-8 locale, and none loads on this machine — nothing was typed');
   let bound = tmo;
   const run = (part, first, most = tmo) => runInject(bins.xdotool, [...(first ? [...move, ...focusArgs(window)] : []), 'type', '--clearmodifiers', '--delay', String(d), '--file', '-'], { env: loc.env, timeout: (bound = Math.min(tmo, Math.ceil(most))), signal, stdinText: part });
-  return typeOut({ s, xenv, python, delay: d, secret: true, signal, run }, async (t) => {
+  const answer = async (t) => {
     const r = t.r;
     // a cancel while nothing ran: no release pass (it could let go of a key another text presses), and the same words all the same:
-    // «before it began» would say that the value waited for a turn, so that it holds a character off the map
+    // where it stood (before it began, between two batches) can say how many batches the value takes, so how much of it is off the map
     if (r.idle || (t.broke && signal && signal.aborted)) return { ...refuse('inject_failed', 'the typing was cancelled part-way — whatever it had pressed was released'), partial: true, cancelled: true };
     if (r.killed) {
       await afterKill(r, { what: 'typing a value', timeout: bound, bins, xenv, keysyms: keysymsOfText(s, { replace: false }), python, argvModsOnly: true });   // the release pass SETTLES before the answer
@@ -769,7 +778,10 @@ async function injectTypeStdin({ bins, xenv, text, focus = null, window = null, 
     if (t.broke || (r.err && t.at)) return { ...refuse('inject_failed', 'the typing was stopped part-way — whatever it had pressed was released'), partial: true };
     if (r.err) return { ...refuse('inject_failed', `xdotool type failed${r.spawnFailed ? ' to start' : ` (exit ${r.err.code}): ${xdoStderr(r.stderr).slice(0, 200)}`}`), partial: !r.spawnFailed };
     return { ok: true, did: { verb: 'type', by: 'inject', backend: 'xtest', road: 'stdin' } };
-  });
+  };
+  // r16355 (3): what this MACHINE cannot do is told, the same words for every value (each one asks, a plain one too); by which road
+  // this value went is not
+  return typeOut({ s, xenv, python, delay: d, secret: true, signal, run }, async (t) => ({ ...(await answer(t)), ...(t.bare ? { unprepared: true } : {}) }));
 }
 /** The display's size as X states it (`xdotool getdisplaygeometry`) — `{ok, w, h}`; a point beyond it cannot be clicked. */
 async function displayGeometry({ bins, xenv, timeout = 3000 } = {}) {

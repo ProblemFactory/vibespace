@@ -45,7 +45,11 @@ const OPTIONS = JSON.stringify({ pool: SPARE_KEYCODES, gap: GAP_MS, hold: HOLD_M
 
 /** On one display (display + cookie file + interpreter →): its helper, the sweep running there, and the end of its line of texts. */
 const HELPERS = new Map(), SWEEPS = new Map(), LINES = new Map();
-const keyOf = (xenv, python) => [(xenv && xenv.DISPLAY) || '', (xenv && xenv.XAUTHORITY) || '', python].join('\u0001');
+/** A keyboard map is its X server's, so «:5» and «:5.0» are one display here (every caller of today takes its env from one keeper). */
+const keyOf = (xenv, python) => [String((xenv && xenv.DISPLAY) || '').replace(/(:\d+)\.\d+$/, '$1'), (xenv && xenv.XAUTHORITY) || '', python].join('\u0001');
+
+/** Why it did not start, for an agent's answer: the code alone (the error's own words can name a path of this machine). */
+const spawnCode = (e) => (e && typeof e.code === 'string' && e.code) || 'did not start';
 
 /** Start one helper. It never holds this process open, and it is ended by its own handle alone. */
 function start({ xenv, python, key }) {
@@ -61,10 +65,10 @@ function start({ xenv, python, key }) {
     if (h.settle) h.settle({ ok: false, gone: true, why });
   };
   try { h.child = spawn(python, [HELPER_PATH, OPTIONS], { env: xenv, stdio: ['pipe', 'pipe', 'ignore'] }); }
-  catch (e) { end(`${python} could not be spawned: ${e.message}`); return h; }
+  catch (e) { end(`${python}: ${spawnCode(e)}`); return h; }
   if (!h.child.stdin || !h.child.stdout) { h.child.on('error', () => { /* no pipe could be made */ }); end(`${python} could not be started`); return h; }
   let out = '';
-  h.child.on('error', (e) => end(`${python}: ${(e && (e.code || e.message)) || 'did not start'}`));
+  h.child.on('error', (e) => end(`${python}: ${spawnCode(e)}`));
   h.child.on('close', () => end(h.up ? 'the keyboard helper ended' : 'the keyboard helper did not start'));
   h.child.stdin.on('error', () => { /* it exited first: 'close' answers */ });
   h.tell = (q) => h.child.stdin.write(JSON.stringify(q) + '\n');
@@ -115,6 +119,9 @@ function sweep({ xenv, python }) {
  * by the road it had. `end()` is owed after BOTH, on every path (after a cancel's release pass too).
  * `{ok: false, cancelled: true}` / `{ok: false, late: true}` = `signal` fired, or `within` ms went by, while it waited: nothing
  * was bound, nothing is owed.
+ * `bare: true` = NOTHING CAN BE BOUND THERE, WHATEVER THE TEXT (the helper never came up, or the display has no empty key): a fact of
+ * the machine, the same for every text, so it may be told of a vault value too (r16355 (3)). A helper that failed over a text is
+ * not `bare`: a value with nothing to bind would have gone well there.
  * ONE TEXT AT A TIME ON A DISPLAY, in the order asked. The line is the display's, not the helper's: when a helper dies, the text
  * that was typed on its keys ends first, and the next one in the line gets a helper of its own.
  */
@@ -142,12 +149,12 @@ async function open({ text, xenv, python = 'python3', secret = false, signal = n
       if (r.ok) {
         h.typing = true;
         let ended = null;
-        return { ok: true, upto: r.upto, next: () => ask(h, { next: true }), end: () => (ended = ended || ask(h, { end: true }).then((v) => { h.typing = false; h.sweepOwed(); free(); return v; })) };
+        return { ok: true, bare: r.room === 0, upto: r.upto, next: () => ask(h, { next: true }), end: () => (ended = ended || ask(h, { end: true }).then((v) => { h.typing = false; h.sweepOwed(); free(); return v; })) };
       }
       if (r.gone && (h.bye || old) && i < 2) continue;   // it had just given its keys back and ended, or was killed in its hold: ask a fresh one
       w = await waited(SWEEPS.get(key));
       if (w) return no(w);
-      return { ok: false, why: r.why || 'the keyboard helper did not answer', end: async () => { free(); } };
+      return { ok: false, bare: !h.up || r.room === 0, why: r.why || 'the keyboard helper did not answer', end: async () => { free(); } };
     }
   } catch (e) { free(); throw e; } finally { clearTimeout(timer); if (signal) signal.removeEventListener('abort', cancel); }
 }

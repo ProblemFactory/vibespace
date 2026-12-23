@@ -149,8 +149,9 @@ console.log('② THE STDIN ROAD — the value on xdotool\'s stdin, never its arg
   // r6256 (3): THE KILLED ANSWER — a typing cancelled while it runs (the person's end), its release pass through a stand-in helper
   // that answers as the XTEST one does (how many keys it released: the value's own distinct keys)
   const PY = path.join(DIR, 'release-helper');
-  // (a sh script: it reads the keysyms the release hands it on stdin — {"keysyms":[…],"buttons":[]} — and answers their count)
-  fs.writeFileSync(PY, `#!/bin/sh\nn=$(tr -d '\\n' | sed -n 's/.*"keysyms":\\[\\([^]]*\\)\\].*/\\1/p' | tr ',' '\\n' | grep -c '"')\nprintf '{"ok":true,"keycodes":%s,"buttons":[]}\\n' "$n"\n`, { mode: 0o755 });
+  // (a sh script: it reads the keysyms the release hands it on stdin — {"keysyms":[…],"buttons":[]} — and answers their count; asked as
+  // the keyboard helper it ends at once: a machine that cannot prepare keys, the same for both values)
+  fs.writeFileSync(PY, `#!/bin/sh\ncase "$1" in *window-typist-helper.py) exit 0 ;; esac\nn=$(tr -d '\\n' | sed -n 's/.*"keysyms":\\[\\([^]]*\\)\\].*/\\1/p' | tr ',' '\\n' | grep -c '"')\nprintf '{"ok":true,"keycodes":%s,"buttons":[]}\\n' "$n"\n`, { mode: 0o755 });
   const killedAnswer = async (WTX, text) => {
     clear(); fs.writeFileSync(path.join(XD, 'hold'), '');
     const ac = new AbortController();
@@ -247,6 +248,15 @@ console.log('③ THE USE LAW AND THE LEAK CENSUS — a purpose, then one sentenc
   ok(leaks.length === 0 && Object.keys(census).length === 7, `THE LEAK CENSUS — the journal, the broadcasts, the For-you item, the sentence, the status answers, the uses' purposes, the ask's answer: no value and no length in any (${leaks.join(', ') || 'none'})`, leaks);
   ok(places.broadcast.every((m) => Object.keys(m).sort().join(',') === 'handle,type' && m.type === 'window-fill-updated'), 'a broadcast carries the window\'s handle only (the pane reads its rows through the person\'s door)', places.broadcast.slice(0, 2));
   ok(!/account|secret word|two-step|Server|imap|me@example/i.test(census.sentence) && /typed 5 rows/.test(census.sentence), `the sentence names how many rows, never which: «${census.sentence}»`);
+  // r16355 (3): A MACHINE THAT CANNOT PREPARE KEYS — a fact of the machine, never of the value: one fixed sentence, whatever row was
+  // typed there and however it ended, on the person's panel and in the agent's one sentence; a machine that can says nothing
+  const told = async (EM, row, result) => { const X = rig(EM, { typeResults: [result] }); X.e.ask(f1, { handle: 'da-one', rows: [row] }); await press(X.e, 'da-one', 'r1'); const v = X.e.state('da-one'); await X.e.end('da-one', 'done'); return { panel: v.unprepared, said: X.places.announce.map((a) => a.text).join('\n') }; };
+  const bare = { unprepared: true }, on = [await told(FE, `${LOGIN}/secret`, { ok: true, ...bare }), await told(FE, 'secret:lic/value', { ok: true, ...bare }), await told(FE, `${LOGIN}/secret`, { ok: false, partial: true, code: 'inject_failed', ...bare })], off = await told(FE, `${LOGIN}/secret`, { ok: true });
+  const FIXED = '; this machine cannot prepare keys: a value with characters outside the keyboard map may not arrive whole (purpose ';
+  ok(on.every((x) => x.panel === true && x.said.split(FIXED).length === 2) && on[0].said === on[1].said && /^the user typed 1 row .* by their own presses; this machine/.test(on[0].said) && off.panel === false && !/prepare keys/.test(off.said),
+    'r16355 (3): a fill on a machine that cannot prepare keys carries ONE fixed sentence, the same for every value and also when the typing\'s end is not known (the person\'s panel, the agent\'s sentence); elsewhere nothing is said', { on, off });
+  const MUTE = await told(mutFE('      const bare = r && r.unprepared ? { unprepared: true } : {};\n', '      const bare = {};\n', '③ the machine not told'), `${LOGIN}/secret`, { ok: true, ...bare });
+  ok(MUTE.panel === false && !/prepare keys/.test(MUTE.said), 'RED CONTROL: a copy that drops that fact says nothing, on the panel or to the agent', MUTE);
   // RED CONTROL: a copy that journals the typed value — the census sees it
   const LEAK = mutFE('    const cv = F.valueVerdict(text);\n', '    say(`[window-fill] typed ${text}`); const cv = F.valueVerdict(text);\n', '③ the journal leak');
   const bad = rig(LEAK);

@@ -168,12 +168,13 @@ function valueVerdict(text) {
 /** The person's FIRST press opens the fill — set BEFORE its typing runs (r6256 M1: every end lifts the span from here). */
 const openRecord = (rec, { at = 0 } = {}) => (rec && rec.state === 'asked' ? { ...rec, state: 'open', openedAt: at } : rec);
 /** ONE press's outcome → the record. `result`: `{ok:true}` typed · `{ok:false, partial:true}` or `{unknown:true}` NOT KNOWN
- *  (keys may have landed) · `{ok:false, code}` refused BEFORE anything was typed. Never a retry: the person presses again. */
+ *  (keys may have landed) · `{ok:false, code}` refused BEFORE anything was typed. Never a retry: the person presses again.
+ *  `unprepared` = the machine cannot prepare keys (a fact of it, never of the value): kept on the fill, told once. */
 function afterPress(rec, rowId, result = {}, { at = 0, shown = null } = {}) {
   const state = result.ok ? 'typed' : (result.partial || result.unknown) ? 'unknown' : 'failed';
   const why = state === 'typed' ? null : state === 'unknown' ? 'not_known' : str(result.code || 'failed');
   // `shown`: the account name the vault typed (never a secret's) — what was typed is shown whole after the press
-  return { ...rec, openedAt: rec.openedAt || (rec.state === 'open' ? at : 0), rows: rec.rows.map((r) => (r.id === rowId ? { ...r, state, why, ...(!r.secret && typeof shown === 'string' && state !== 'failed' ? { shown } : {}) } : r)) };
+  return { ...rec, ...(result.unprepared ? { unprepared: true } : {}), openedAt: rec.openedAt || (rec.state === 'open' ? at : 0), rows: rec.rows.map((r) => (r.id === rowId ? { ...r, state, why, ...(!r.secret && typeof shown === 'string' && state !== 'failed' ? { shown } : {}) } : r)) };
 }
 const typedCount = (rec) => (rec && Array.isArray(rec.rows) ? rec.rows.filter((r) => r.state === 'typed').length : 0);
 const unknownCount = (rec) => (rec && Array.isArray(rec.rows) ? rec.rows.filter((r) => r.state === 'unknown').length : 0);
@@ -181,6 +182,10 @@ function endRecord(rec, how, { at = 0 } = {}) {
   if (!isOpen(rec)) return rec;
   return { ...rec, state: 'done', how: HOWS.includes(how) ? how : 'done', doneAt: at };
 }
+
+/** r16355 (3): the fixed words of a machine that cannot prepare keys — asked at every typing there, whatever the value holds, so they say
+ *  nothing of one. The person's panel says the same (window-fill-panel.js). */
+const UNPREPARED = 'this machine cannot prepare keys: a value with characters outside the keyboard map may not arrive whole';
 
 /** THE AGENT's ONE SENTENCE at the end — how many rows, never which, never a value, never a length. */
 function sentenceOf(rec) {
@@ -190,7 +195,8 @@ function sentenceOf(rec) {
   const how = rec.how === 'closed' ? 'closed the fill panel' : rec.how === 'window-gone' ? 'the window ended' : rec.how === 'withdrawn' ? 'you withdrew the ask' : rec.how === 'cleared' ? 'the user cleared the ask in For you' : rec.how === 'asker-ended' ? 'your conversation ended' : 'pressed Done';
   const typed = n ? `the user typed ${rows(n)} in ${where} by their own presses` : `the user typed no row in ${where}`;
   const unk = u ? `; for ${rows(u)} it is not known whether it was typed` : '';
-  return `${typed}${unk} (purpose ${rec.id}; ${how}) — your verbs on that window run again; snapshot it before you go on`;
+  const bare = rec.unprepared ? `; ${UNPREPARED}` : '';
+  return `${typed}${unk}${bare} (purpose ${rec.id}; ${how}) — your verbs on that window run again; snapshot it before you go on`;
 }
 /** The agent's answer to its ask. */
 function askAnswer(rec) {
@@ -200,13 +206,13 @@ function askAnswer(rec) {
 function personView(rec) {
   if (!rec) return null;
   return {
-    id: rec.id, handle: rec.handle, label: rec.label, app: rec.app, why: rec.why, state: rec.state, askedAt: rec.askedAt, openedAt: rec.openedAt,
+    id: rec.id, handle: rec.handle, label: rec.label, app: rec.app, why: rec.why, state: rec.state, askedAt: rec.askedAt, openedAt: rec.openedAt, unprepared: !!rec.unprepared,
     rows: rec.rows.map((r) => ({ id: r.id, kind: r.kind, entry: r.entry, field: r.field, label: r.label, secret: !!r.secret, shown: r.secret ? null : r.shown, by: r.by, state: r.state, why: r.why })),
   };
 }
 
 module.exports = {
-  STATES, ROW_STATES, HOWS, LIMITS, ID_RE, ROW_ID_RE, ACTION_TYPE, LOGIN_FIELDS,
+  STATES, ROW_STATES, HOWS, LIMITS, UNPREPARED, ID_RE, ROW_ID_RE, ACTION_TYPE, LOGIN_FIELDS,
   cleanLine, plainValueVerdict, rowOf, askRecord, isOpen, rowById, editRows, pressVerdict, displayVerdict, valueVerdict, openRecord, afterPress, typedCount, unknownCount,
   endRecord, sentenceOf, askAnswer, personView,
 };

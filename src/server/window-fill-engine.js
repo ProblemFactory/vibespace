@@ -180,8 +180,10 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
       text = pre.value.toString('utf8');
       let r;
       try { r = await windows.typeValue(rec.handle, text, { signal }); } catch (e) { r = { ok: false, partial: true, code: (e && e.code) || 'inject_failed' }; }
-      // r6256 (3): nothing of the keys road's own answer goes on (its words, its bound, its release) — typed, not known, or a code
-      const result = r && r.ok ? { ok: true } : { ok: false, partial: !!(r && (r.partial || r.cancelled)), code: String((r && r.code) || 'inject_failed') };
+      // r6256 (3): nothing of the keys road's own answer goes on (its words, its bound, its release) — typed, not known, or a code; and
+      // the one fact of the MACHINE (r16355 (3)): it cannot prepare keys, the same for every value
+      const bare = r && r.unprepared ? { unprepared: true } : {};
+      const result = r && r.ok ? { ok: true, ...bare } : { ok: false, partial: !!(r && (r.partial || r.cancelled)), code: String((r && r.code) || 'inject_failed'), ...bare };
       // the use, noted ONCE: a two-step code's is the owner's totp.view line (r6256 (7)); a person's use moves only the person's
       // own Vault window's «last used» (no agent road reads it: vault-use writes a line for a bearer's use alone)
       if (row.entry && row.kind !== 'code' && !(row.kind === 'login' && row.field === 'code')) {

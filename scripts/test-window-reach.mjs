@@ -601,7 +601,7 @@ console.log('lane e2c: launchModeVerdict beside the mode set');
     probeA11y: async () => ({ ok: true, apps: 1 }),
     runHelper: async () => ({ ok: true, apps: [{ pid: 4343, name: 'Sign-in', children: 1 }] }),
     focusNode: async () => { acts.push('focus'); return { ok: true, did: {} }; },
-    injectType: async () => { acts.push('type-keys'); if (cancel) return { ok: false, code: 'inject_failed', why: 'a stand-in cancel', cancelled: true, partial: cancel === 'part-way' }; return { ok: true, did: { verb: 'type', backend: 'xtest', ...(road ? { keys: road } : {}) }, ...(road === 'one-by-one' ? { note: 'one key at a time (a stand-in reason)' } : {}) }; },
+    injectType: async (o) => { if (o.aim) await o.aim(); acts.push('type-keys'); if (cancel) return { ok: false, code: 'inject_failed', why: 'a stand-in cancel', cancelled: true, partial: cancel === 'part-way' }; return { ok: true, did: { verb: 'type', backend: 'xtest', ...(road ? { keys: road } : {}) }, ...(road === 'one-by-one' ? { note: 'one key at a time (a stand-in reason)' } : {}) }; },
     injectKey: async () => { acts.push('key'); return { ok: true, did: { verb: 'key', backend: 'xtest' } }; },
     injectScroll: async () => { acts.push('scroll'); return { ok: true, did: { verb: 'scroll', direction: 'down', by: 3, backend: 'xtest' } }; },
   };

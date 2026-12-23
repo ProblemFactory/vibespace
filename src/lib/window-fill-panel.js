@@ -86,6 +86,8 @@ export function mountFillPanel(host, id, live = null) {
   takeBtn.onclick = async () => { tookHere = true; try { await live.takeOver(); } catch { /* the live view says why */ } render(); };
   take.appendChild(takeBtn);
   const list = el('div', 'window-fill-rows');
+  // r16355 (3): a fact of the machine, asked at every typing there: the same words whatever the value held
+  const bare = el('div', 'window-fill-warn window-fill-bare', t('This machine cannot prepare keys: a value with characters outside the keyboard map may not arrive whole.')); bare.style.display = 'none';
   const warn1 = el('div', 'window-fill-warn', t('Click the box in the window first and look where the cursor is: each press types ONE row as keys into whatever holds the cursor — only your eyes check where it goes. You press the app\'s own Sign in.'));
   const warn2 = el('div', 'window-fill-warn', t('A secret typed into a box that shows its text stays readable in the window after Done — clear it or sign in first.'));
   // the add form: its fold and its inputs live as long as the panel
@@ -107,7 +109,7 @@ export function mountFillPanel(host, id, live = null) {
   const done = el('button', 'window-fill-done', t('Done — hand back'));
   done.type = 'button'; done.onclick = () => end('done');
   bar.appendChild(done);
-  root.append(head, readLine, notice, claimWhy, claimTitle, take, list, warn1, warn2, fold, bar);
+  root.append(head, readLine, notice, claimWhy, claimTitle, take, list, bare, warn1, warn2, fold, bar);
   host.appendChild(root);
 
   // ── THE PANEL's OWN ROOM (r6436 (2)): the window's content keeps a margin the panel's size, so the live view fits beside it ──
@@ -262,6 +264,7 @@ export function mountFillPanel(host, id, live = null) {
     // r6321: the live view only WATCHES while an agent holds the window — the panel carries the existing Take over as its own button
     const lm = modeNow();
     show(take, !!(lm && lm.leased && !lm.mine && live && typeof live.takeOver === 'function'));
+    show(bare, !!view.unprepared);
     const ids = new Set(view.rows.map((r) => r.id));
     for (const [rid, x] of rows) if (!ids.has(rid)) { x.li.remove(); rows.delete(rid); }
     view.rows.forEach((r, i) => {

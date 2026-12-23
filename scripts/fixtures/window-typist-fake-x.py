@@ -6,9 +6,11 @@ the one rule of the X protocol it depends on: a LONE alphabetic keysym puts its 
 libX11 on a real display is read by scripts/test-window-targets.mjs.
 
 The file: {"map": {"<keycode>": [keysym, ...]}, "prop": [n, ...] | null, "log": [[monotonic seconds, keycode, keysym, the key was
-named on the root window at that moment, the change was made under a server grab], ...]}"""
+named on the root window at that moment, the change was made under a server grab], ...], "stop": where a stop signal comes to the
+process: "change" = right after the first change of the map, "note" = in the middle of reading the root window's note}"""
 import json
 import os
+import signal
 import time
 
 PATH = os.environ["DISPLAY"]
@@ -59,6 +61,19 @@ def _save(s):
     os.replace(tmp, PATH)
 
 
+def _stop():
+    os.kill(os.getpid(), signal.SIGTERM)
+
+
+class _Note(list):
+    """The note as the helper reads it, number by number: a stop signal comes when the second pair is begun."""
+
+    def __getitem__(self, i):
+        if i == 2:
+            _stop()
+        return list.__getitem__(self, i)
+
+
 def _case(k):
     """A keysym's (lower, upper) pair, or None when it is no letter with a case."""
     cp = k - 0x1000000 if k >= 0x1000000 else k
@@ -100,7 +115,10 @@ def XChangeKeyboardMapping(_d, kc, n, syms, _count):
     s = _load()
     s["map"][str(kc)] = row if any(row) else []
     s["log"].append([time.monotonic(), kc, row[0], kc in (s["prop"] or [])[::2], GRAB["on"]])
+    first = len(s["log"]) == 1
     _save(s)
+    if first and s.get("stop") == "change":
+        _stop()
 
 
 def XChangeProperty(_d, _w, _p, _type, _format, _mode, data, n):
@@ -116,8 +134,9 @@ def XDeleteProperty(_d, _w, _p):
 
 
 def XGetWindowProperty(_d, _w, _p, _off, _len, _del, _req, _type, fmt, n, _left, out):
-    v = _load().get("prop")
-    fmt.value, n.value, out.value = (32, len(v), list(v)) if v else (0, 0, None)
+    s = _load()
+    v = s.get("prop")
+    fmt.value, n.value, out.value = (32, len(v), _Note(v) if s.get("stop") == "note" else list(v)) if v else (0, 0, None)
 
 
 def XFree(_p):

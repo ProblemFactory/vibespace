@@ -378,6 +378,14 @@ included). `inject_failed` says which characters went in before that, which may 
 missing or wrong, and which were not sent, for a text that went in several parts
 also when a part was cut off: read the field before you type any of it again.
 
+The field you name by its `@ref` is focused right before the first key, after that
+wait. If something else takes the keyboard while a text is being typed (a click of the
+user's, a dialog that opens, another act on the same display), the rest goes there, and
+`ok` is said all the same.
+With `--json`, `did.keys` says which way such characters went: `bound-first` (put on
+spare keys before the typing) or `one-by-one` (the way of the note above); a text of
+plain ASCII has no such field.
+
 ### `key` and `click --at` — injection, and the honest rule
 
 A chord (`ctrl+s`) has **no road on the tree**: AT-SPI's action vocabulary
@@ -496,7 +504,9 @@ vibespace-window fill-ask <handle> --row "web-login:https://mail.example.test#me
 * At the end you get **ONE sentence** in your next turn: how many rows were typed, never which. `vibespace-window
   fill-status <purpose>` reads it too (waiting / typing — from the first press on / ended). Then `snapshot` again: what you
   knew of the window is stale. The ask also ends when your conversation ends (a row being typed then finishes first), and when the user clears its card in
-  For you.
+  For you. The sentence can hold one more part: «this machine cannot prepare keys: a value with characters outside the
+  keyboard map may not arrive whole». That is a fact of the MACHINE, the same for every value: it does not say that a
+  value held such a character, nor that one was lost. The user's panel says it too.
 * `fill-withdraw <purpose>` takes your ask back — only before the user's first press.
 * Refused by name: `not_exposed` (not shared with you), `fill_ask_remote` (a paired machine's window, or its app shown here
   as a local window — RemoteApp), `fill_ask_shared_desktop` (an app on the shared Desktop: a display it does not own),

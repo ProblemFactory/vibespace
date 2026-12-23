@@ -1775,11 +1775,19 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
       const injected = async (e, line) => {
         const px = await pixelsFor(rec, who, 'type', { sub, ...(door.plan ? { plan: door.plan } : {}) });
         await displayHolds(rec, px, subjectWin(px) ? visiblePoint(subjectWin(px)) : keysPointOf(px, lease), who, 'type', 'keys are');   // fb-bc200800e0: keys on a display that cannot take them are refused, never «typed»
-        if (e) { aimOut.aim = { kind: 'tree' }; held(); const f = await wt.focusNode({ entry: e, env: base, ...helperOpts() }); fromHelper(f, { verb: 'focus', by: 'node', node: nodeLine(e) }); await sleep(120); }
-        const kb = !e && sub == null && !dialogWindow(px, lease) ? await keyboardNoteFor(rec, facts, px) : null; // r1879: the look — before the act's last re-check
-        held();
+        let kb = null;
+        /** Asked by the keys road when the text's turn has come, right before its first key (r16355 (2)): a text off the keyboard map waits
+         *  while another one is typed on that display (50 s at most), and by then the focus is wherever a click moved it. So the field is
+         *  focused here, never before that wait, and the lease is asked again. The window list is the one read above: a dialog that closed
+         *  meanwhile is still the window the keys are for (they fail there, by name, never go to the one under it). */
+        const aim = async () => {
+          if (e) { aimOut.aim = { kind: 'tree' }; held(); const f = await wt.focusNode({ entry: e, env: base, ...helperOpts() }); fromHelper(f, { verb: 'focus', by: 'node', node: nodeLine(e) }); await sleep(120); }
+          else if (sub == null && !dialogWindow(px, lease)) kb = await keyboardNoteFor(rec, facts, px); // r1879: the look — before the act's last re-check
+          held();
+        };
+        held(); // a lease lost from here on ends the wait too: the act is registered in this same tick
         const dw = e ? null : (subjectWin(px) || dialogWindow(px, lease)); // B-dbb4 M3: a chosen window's text goes to ITS X window
-        const r = await injecting((signal) => wt.injectType({ bins: px.bins, xenv: px.xenv, text, replace: !!body.replace, focus: subjectWin(px) ? centreOf(subjectWin(px)) : mainFocus(px, lease), window: dw ? dw.id : null, signal, python }));
+        const r = await injecting((signal) => wt.injectType({ bins: px.bins, xenv: px.xenv, text, replace: !!body.replace, focus: subjectWin(px) ? centreOf(subjectWin(px)) : mainFocus(px, lease), window: dw ? dw.id : null, signal, aim, python }));
         const keys = r.did && r.did.keys;   // B-7baf: a text the keyboard map does not hold whole: by which road its characters went (a machine that cannot bind first says so in the note)
         fromHelper(r, { verb: 'type', by: 'inject', chars: text.length, ...(e ? { node: nodeLine(e), focusedBy: 'tree' } : dw ? { focusedBy: subjectWin(px) ? 'subject' : 'window' } : {}), ...(kb ? { keyboardIn: kb.handle } : {}), ...(keys ? { keys } : {}), ...line, backend: px.backends.injection.backend });
         const note = [kb && kb.note, r.note].filter(Boolean).join(' · ');

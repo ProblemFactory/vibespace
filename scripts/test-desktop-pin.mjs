@@ -584,7 +584,7 @@ console.log('CONTROLS (patched copies)');
     // ── THE CURE (round wudero5nj): a call on a window's own handle acts on THAT window or is refused by name ──
     const keysP = [], typedP = [];
     wtP.injectKey = async (o) => { keysP.push({ window: o.window, focus: o.focus }); return { ok: true, did: { verb: 'key' } }; };
-    wtP.injectType = async (o) => { typedP.push({ window: o.window, focus: o.focus, text: o.text }); return { ok: true, did: { verb: 'type' } }; };
+    wtP.injectType = async (o) => { if (o.aim) await o.aim(); typedP.push({ window: o.window, focus: o.focus, text: o.text }); return { ok: true, did: { verb: 'type' } }; };
     // M3: keys and text on a chosen window go to ITS X window and focus inside it (the popup at 0,0: its centre-ish 20,20)
     await EP.act('da-pop.w2', fP, { verb: 'key', chord: 'Return' });
     await EP.act('da-pop.w2', fP, { verb: 'type', text: 'hi' });

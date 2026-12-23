@@ -10,7 +10,8 @@ One JSON line in, one out:
   {"end": true}                    the text is over         -> {"ok": bool, "moved": bool}
   {"sweep": true}                  give back what a killed helper left, and end
 `moved` = a key the batch needed no longer holds its character (somebody changed the map), so what was typed may be wrong.
-{"ok": false, "why": ...} = nothing was bound. {"bye": true} = every key is given back and this process ends.
+{"ok": false, "why": ...} = nothing was bound. {"bye": true} = every key is given back and this process ends. The answer to a text
+says `room` too: how many keys of this display can be lent at all, the same whatever the text holds (0 = none).
 
 A key moves to another character only GAP after its last use. After a text the keys stand HOLD more (HOLD_SECRET after a
 vault value): a window reads the map only when it handles a press, and a slow one must still find the character. Then they are
@@ -187,15 +188,15 @@ def plan(text, at):
         n = at  # not one key to be had: nothing of the text is typed by this road
     need = sorted(want - set(h.values()))  # in code order: a value's own order is not told
     stale = [kc for kc, k in sorted(h.items()) if k not in want]
-    return h, empty[:room - len(h)], want, need, stale, n
+    return h, empty[:room - len(h)], room, need, stale, n
 
 
 def bind(text, at, secret):
     global batch, dirty
-    wipe = secret or dirty  # a key a vault value no longer needs is blanked, never kept for later
+    wipe = dirty  # a key a vault value no longer needs is blanked, never kept for later (an agent's keys stay under a value that needs none)
 
     def go():
-        h, empty, _, need, stale, n = plan(text, at)
+        h, empty, room, need, stale, n = plan(text, at)
         if stale and (wipe or len(need) > len(empty)) and time.monotonic() < last + GAP:
             return None  # a key has to move, and its last press is too young: once more after the gap
         new = dict(zip(empty + stale, need))
@@ -213,15 +214,15 @@ def bind(text, at, secret):
         mine.update({kc: (k, r[kc][:2]) for kc, k in ours.items()})
         mark(ours.items())  # the old holders are blank now: a key of somebody else is not named any longer
         wide = {keysym(ch) for ch in text[at:n] if ord(ch) > 0x9F}
-        return {(kc, j, k) for kc, row in r.items() for j, k in enumerate(row) if k in wide}, n
+        return {(kc, j, k) for kc, row in r.items() for j, k in enumerate(row) if k in wide}, n, room
 
     done = grabbed(go)
     while done is None:
         time.sleep(max(0.0, last + GAP - time.monotonic()))
         done = grabbed(go)
-    batch, n = done
-    dirty = secret and bool(mine)
-    return n
+    batch, n, room = done
+    dirty = secret and any(kc in mine for kc, _, _ in batch)
+    return n, room
 
 
 def leave(*_):
@@ -263,13 +264,13 @@ while True:
         say({"ok": still, "moved": not still})
         until = time.monotonic() + (HOLD_SECRET if dirty else HOLD)
         continue
-    n = bind(text, at, secret)
+    n, room = bind(text, at, secret)
     if n > at:
         until = time.monotonic() + GUARD
-        say({"ok": True, "upto": n})
+        say({"ok": True, "upto": n, "room": room})
     else:
         until = time.monotonic() + (HOLD_SECRET if dirty else HOLD)
-        say({"ok": False, "why": "this display's keyboard map has no empty key to borrow"})
+        say({"ok": False, "why": "this display's keyboard map has no empty key to borrow", "room": room})
     at = n
 blank()
 say({"bye": True})
