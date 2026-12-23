@@ -1819,7 +1819,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       }
       // New Session dialog open on this host → rebuild its account row with
       // the fresh verdicts (same rebuild-on-arrival pattern as the menu)
-      try { this._updateAcctRow?.(); } catch { }
+      try { this._updateAcctRow?.(); this._nsFollowAccounts?.(); } catch { }   // …and the models of whom it names now
     };
     api(`/api/hosts/${encodeURIComponent(hostId)}/accounts-status`).then((r) => {
       this._hostAcctWarmState[hostId] = 'done';

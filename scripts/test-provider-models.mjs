@@ -158,7 +158,7 @@ const orAcct = am.add({ name: 'OpenRouter key', key: 'sk-ant-api03-' + 'o'.repea
 // the third-party link the account record carries (`providerId` — Train 2's wizard writes it; the pool's member lookup reads it)
 const accFile = path.join(DATA, 'accounts.json');
 const accs = JSON.parse(fs.readFileSync(accFile, 'utf-8'));
-for (const a of accs.accounts) a.providerId = { [ds]: 'pv-ds', [em]: 'pv-empty', [orAcct]: 'pv-or' }[a.id] || a.providerId;
+for (const a of accs.accounts) a.providerId = { [ds]: 'pv-ds', [em]: 'pv-empty', [orAcct]: 'pv-or', [key]: 'pv-anthropic-api', [sub]: '../evil' }[a.id] || a.providerId;   // …a built-in's name, and one that is no provider's id: neither is a third party's
 fs.writeFileSync(accFile, JSON.stringify(accs));
 const am2 = new AccountManager({ dataDir: DATA });
 const pool = { id: 'pool-1', type: 'pooled', backend: 'claude', name: 'Pool' };
@@ -190,6 +190,9 @@ try {
   const [, n7] = await get('?backend=claude&account=pv-ds');
   const [s8] = await get('?backend=claude&account=acct-nobody');
   ok(n6.refreshable === true && n6.provider.fetchedAt > 0 && gateOf(eq(ids(n6), ['gpt-5.5-mini'])) && n7.provider.id === 'pv-ds' && n7.account.type === 'provider' && s8 === 404, 'a provider-listed account ⇒ its CACHED rows (refreshable, fetchedAt); a projected pv- row ⇒ its record; an unknown account ⇒ 404');
+  // THE ROW SAYS WHOSE LOGIN IT IS (lane bl-ci): the list and its push publish `providerId` for a third party's alone — New Session judges by it before that account's menu is here
+  const rowsPv = Object.fromEntries(am2.list().accounts.map((a) => [a.id, a.providerId === undefined ? '(none)' : a.providerId]));
+  ok(verdictOf(eq([ds, em, orAcct, key, sub].map((id) => rowsPv[id]), ['pv-ds', 'pv-empty', 'pv-or', '(none)', '(none)'])) && am2.rowOf(ds).providerId === 'pv-ds', 'the published account rows name a third party\'s provider; a record that names a built-in one, or nothing that is a provider\'s id: no such field', rowsPv);
   const leak = JSON.stringify([n1, n2, n3, n4, n5, n6, n7]);
   ok(!/keyRef|baseUrl|sk-or-v1|sk-ant-api03|integrations:/.test(leak), 'no menu answer names where a key lives, its value, or the provider\'s address');
   const [, r1m] = await get('?session=s-machine');

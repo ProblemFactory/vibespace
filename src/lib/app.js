@@ -424,6 +424,7 @@ class App {
         // (esp. one never logged in) left the page unchanged (inc-msl890ua).
         try { this._agentsRefreshHook?.(); } catch {}
         try { this._usageNow?.(); } catch {} // lane account-reset-door: a reset claim / a settled one moved the readings — every device redraws them now
+        this._nsFollowAccounts?.();   // an open New Session form: «Default» may name another login now
       }
       // agent browser P1: the profile registry digest (every commit broadcasts it — the multi-client law)
       if (msg.type === 'browser-profiles-updated') this._onBrowserProfilesUpdated(msg);
@@ -1774,10 +1775,11 @@ class App {
       const hostId = document.getElementById('input-host')?.value || undefined;
       // lane new-session-form: THE PATH FIELD COMMITS FIRST (the contract: Create awaits pf.commit() — a value that does not
       // take is said under the field and in the footer, «Cannot create yet: …», and nothing spawns)
-      createBtn.dataset.busy = turn;
+      createBtn.dataset.busy = this._nsPress = turn;
       const idle = () => { if (createBtn.dataset.busy === turn) delete createBtn.dataset.busy; };
-      // the form this press was made in is over: closed by the person (Cancel, ✕, Escape) or begun anew = nothing to say; closed and KEPT (a click beside it, a door) = said
-      const over = () => { if (turn === 'form ' + (this._nsTurn || 0)) return false; if (this._nsKept) showToast(t('Nothing was started — the form was closed while its folder was being prepared'), { type: 'error' }); return true; };
+      // the form this press was made in is over: closed by the person (Cancel, ✕, Escape) or begun anew = nothing to say; closed and KEPT (a click beside it, a door) = said,
+      // unless Create was pressed again in the form reopened since (`_nsPress`): that press starts the conversation, or says itself why not
+      const over = () => { if (turn === 'form ' + (this._nsTurn || 0)) return false; if (this._nsKept && this._nsPress === turn) showToast(t('Nothing was started — the form was closed while its folder was being prepared'), { type: 'error' }); return true; };
       const picked = await Promise.resolve(this._cwdField?.commit()).catch(() => null);
       if (over()) return idle();
       if (!picked) { idle(); this._nsPaintFoot?.(); this._nsReveal?.('cwd'); return; }
@@ -1790,7 +1792,8 @@ class App {
         const ok = await Promise.resolve(this._cwdField.ensure()).catch(() => false).finally(idle);
         if (!ok) return void over();
         // a folder made on another machine takes its time: a form closed meanwhile starts nothing, and one turned to another harness or machine is not
-        // the one this press was for — the rows below are read now, the folder and the machine were read then
+        // the one this press was for — the folder and the machine were read then. The other rows (account, model, effort, name, …) are read below, now: what the
+        // field shows when the start leaves is what goes, a change made while the folder was being prepared with it — so only these two are compared
         if (over()) return;
         if (formNow() !== pressed) { showToast(t('The agent or the machine was changed while the folder was being prepared — press Create again'), { type: 'error' }); return; }
       }
@@ -2046,22 +2049,38 @@ class App {
     const picked = rowShown ? acctSel.value : '';
     const id = picked === 'subscription' ? '' : (picked || (rowShown ? this._accounts?.[billingRow(be).defaultIdField] || '' : ''));
     const hostId = document.getElementById('input-host')?.value || ''; // another machine ⇒ its menu is the plain shipped rows (lane cli-update-needs-nothing)
-    return { id, hostId, key: JSON.stringify([be, id, hostId]) };
+    return { id, hostId, picked, key: JSON.stringify([be, id, hostId]) };
   }
 
   /** May Create send the model the field holds? (new-session-model modelsState: 'ok' | 'reading' | 'unread') — read off the form as it stands. */
   _modelsState() {
     const be = document.getElementById('input-backend')?.value || 'claude';
     if (terminalOnly(be)) return 'ok';
-    const { id, key } = this._modelAskOf(be), last = this._modelAsk, ask = last && last.key === key ? last : null;   // this very choice's own ask
+    const { id, key, picked } = this._modelAskOf(be), last = this._modelAsk, ask = last && last.key === key ? last : null;   // this very choice's own ask
+    const acc = this._accounts || {}, row = (acc.accounts || []).find((a) => a.id === id);   // `providerId`: the hub's word that this login is a third party's
     return modelsState({ ofThis: this._modelDrawnFor === key, ofProvider: String(document.getElementById('input-model')?.dataset.list || '').startsWith('provider '),
-      own: !id || !['provider', undefined].includes((this._accounts?.accounts || []).find((a) => a.id === id)?.type), gone: !!ask?.gone, failed: !!ask?.failed });
+      own: !id || (!!row?.type && row.type !== 'provider' && !row.providerId), gone: !!ask?.gone, failed: !!ask?.failed,
+      accounts: picked || !backendFeatureCaps(be).accounts || acc.answered === true ? 'ok' : acc.answered === false ? 'unread' : 'reading' });
   }
 
-  /** Create pressed without this account's list: an ask on its way is left alone, one that got no answer or was for another choice is asked anew. */
+  /** Create pressed without this account's list: an ask on its way is left alone, one that got no answer or was for another choice is asked anew — the
+   *  accounts' own read too (its landing moves the form on: _nsFollowAccounts). */
   _askModelsNow() {
+    if (this._accounts?.answered === false) this.refreshAccounts();
     const ask = this._modelAsk, { key } = this._modelAskOf(document.getElementById('input-backend')?.value || 'claude');
     if (!ask || ask.key !== key || ask.failed) this._refreshModelMenu();
+  }
+
+  /** The page's accounts landed or changed — its own read, an act on another page, a machine's answer about them, a kept form shown again — with the form
+   *  open: its account row, the models of whom «Default» names now, and its footer follow. A pick the new list no longer has, and a list the hub holds unread,
+   *  redraw no row: the pick stands and the hub answers for it by name, never «Default» in its place without a word. */
+  _nsFollowAccounts() {
+    const dlg = document.getElementById('dialog-new-session'), sel = document.getElementById('input-account'), acc = this._accounts || {};
+    if (!dlg || !sel || dlg.classList.contains('hidden')) return;
+    const was = sel._drawn;
+    if (acc.answered === true && !acc.held && (['', 'subscription'].includes(sel.value) || acc.accounts.some((a) => a.id === sel.value))) this._updateAcctRow?.();
+    if (sel._drawn !== was) this._nsRender?.();   // the row came, went or says something else: the fold and the chips too
+    if (this._modelAsk?.key !== this._modelAskOf(document.getElementById('input-backend')?.value || 'claude').key) this._refreshModelMenu(); else this._nsPaintFoot?.();
   }
 
   /** A model no row is — a saved default, a person's pick — as a row of its own, right under «Default», with the word that the list lacks it. */
@@ -2301,8 +2320,9 @@ class App {
 
   showNewSessionDialog({ cwd, backend, hostId, taskId, taskIds } = {}) {
     if (this.isMobile) this.sidebar.toggle(false); // close sidebar so dialog is visible
+    if (this._accounts?.answered === false) this.refreshAccounts();   // the accounts could not be read: opening the form asks again
     // r5746: a form a road KEPT comes back as it was — nothing reset; one line says so and offers «Start empty» (this open's own values)
-    if (this._nsKept) { this._nsKept.args = { cwd, backend, hostId, taskId, taskIds }; this._showDialog('dialog-new-session'); this._nsKeptShow?.(this._nsKept); if (this._modelsState() !== 'ok') this._refreshModelMenu(); return; }
+    if (this._nsKept) { this._nsKept.args = { cwd, backend, hostId, taskId, taskIds }; this._showDialog('dialog-new-session'); this._nsKeptShow?.(this._nsKept); this._nsFollowAccounts?.(); if (this._modelsState() !== 'ok') this._refreshModelMenu(); return; }
     this._nsKeptShow?.(null);
     this._nsTurn = (this._nsTurn || 0) + 1;   // begun anew («Start empty» in the open form too): a press still under way was the form's before
     this._showDialog('dialog-new-session');
@@ -2339,13 +2359,12 @@ class App {
       const onHost = !!document.getElementById('input-host')?.value;
       const show = backendFeatureCaps(be).accounts && list.length > 0;
       acctRow.style.display = show ? '' : 'none';
-      if (!show) { acctSel.value = ''; return; }
+      if (!show) { acctSel.value = ''; acctSel._drawn = ''; return; }
       const bill = billingRow(be); // the declared billing row: words + fields, never an id
       const defId = this._accounts?.[bill.defaultIdField];
       const globalLabel = t(bill.globalLogin);
       const defName = defId ? (list.find(a => a.id === defId)?.name || t('API key')) : globalLabel;
       const prev = acctSel.value;
-      acctSel.innerHTML = '';
       const hostId = document.getElementById('input-host')?.value || '';
       const hostRec = hostId ? (this._nsHosts || this.sidebar?._hostsData?.hosts || []).find(h => h.id === hostId) : null;
       const hostName = hostRec?.name || hostId;
@@ -2434,6 +2453,8 @@ class App {
           }
         } else opts.push([a.id, a.tail ? t('{name} — API key …{tail}', { name: a.name, tail: a.tail }) : a.name]);   // B-ba7d: no tail known yet (the person's read not answered) ⇒ the name alone
       }
+      const drawn = JSON.stringify(opts); if (acctSel._drawn === drawn) return;   // the same rows: the person may be holding the field open
+      acctSel._drawn = drawn; acctSel.innerHTML = '';
       for (const [v, label, disabled] of opts) {
         const o = document.createElement('option');
         o.value = v; o.textContent = label;
@@ -2450,11 +2471,11 @@ class App {
       if (keep || (prev && uncertainIds.has(prev))) acctSel.value = prev;
       else {
         acctSel.value = '';
-        // Reset for a CONFIRMED reason — say it (only when the option is still
-        // listed but disabled; a backend switch drops it entirely and needs no
-        // alarm).
-        if (prevOpt?.disabled) {
-          const lost = all.find(a => a.id === prev);
+        // Reset for a CONFIRMED reason — say it (the option is still listed but
+        // disabled, or this harness's account is offered no more: signed out while
+        // the form was open; a backend switch drops it entirely and needs no alarm).
+        const lost = all.find(a => a.id === prev);
+        if (prevOpt?.disabled || list.includes(lost)) {
           showToast(t('“{name}” isn’t available for this session — the account reset to Default', { name: lost?.name || prev }), { type: 'error' });
         }
       }
@@ -2819,17 +2840,28 @@ class App {
 
   openSessionProps(sessionRef, opts) { return openSessionPropsFn(this, sessionRef, opts); }
 
+  /** The accounts were asked for and not answered, or not within 15 s: said as such (New Session: «could not be read», and Create asks again) — a list read before stands. */
+  _accountsUnread() {
+    if (this._accounts?.answered === true) return;
+    this._accounts = { ...this._accounts, answered: false };
+    this._nsFollowAccounts?.();
+  }
+
   // Anthropic accounts (billing identity). Full snapshot incl. subscription
   // login state + importable CLI key; the accounts-updated broadcast keeps the
   // list fresh between refreshes.
   refreshAccounts() {
+    const none = () => this._accountsUnread?.(), late = setTimeout(none, 15000);
+    if (this._accounts?.answered === false) this._accounts = { ...this._accounts, answered: null };   // asked again
     return fetchJson('/api/accounts').then((d0) => askTails(d0 && d0.tailsGen).then((tl) => [d0, tl])).then(([d0, tl]) => {   // B-ee0a: the list's word decides whether the last read holds
+      clearTimeout(late);
       const d = withTails(d0, tl);   // B-ba7d: the list carries no key tail; the person's own read (POST /api/accounts/tails) lays it on
       if (d) this._accounts = { accounts: accountRowsOf(d), ...accountDefaultsOf(d), subscription: d.subscription || {}, keptSignIns: Array.isArray(d.keptSignIns) ? d.keptSignIns : [], homeStorage: d.homeStorage || {}, cliKey: d.cliKey || {}, held: d.held || null, answered: true };   // answered: the list was asked and said (B-8703 r4586: its door's «gone» waits for it) // every harness's default field (agent-meta); `held`: the B-f276 family (r2947)
       if (d && (d.error || !Array.isArray(d.accounts))) this._accounts = { ...this._accounts, answered: false };   // r11214 P1: an answer with an error and no list is no answer (oat-door's «answered», r4586)
+      if (!d) none(); else this._nsFollowAccounts?.();
       if (d?.hostNames) this._hostNamesKnown = d.hostNames; // id→name for chips (2.244.1)
       return this._accounts;
-    }).catch(() => this._accounts);
+    }).catch(() => { clearTimeout(late); none(); return this._accounts; });
   }
 
   openWorkflowDetail(runId, opts) { return openWorkflowDetailFn(this, runId, opts); }

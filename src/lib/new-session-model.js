@@ -86,9 +86,11 @@ export function createRefusal({ cwd = null, modelsNone = false, models = 'ok', n
 /** WHOSE MODELS STAND IN THE FIELD (lane bl-ci) — it keeps the rows of the account before until the picked account's list is drawn, and for good when
  *  none came: Create then sent one provider's model to another's login. `ofThis` = the rows were drawn for this very account and machine;
  *  `ofProvider` = they are a third party's list; `own` = the account signs in to the harness's own service (an account the page does not know: no); `gone` = the hub answered that
- *  it holds no such account (removed elsewhere with the form open): the press goes, the hub refuses it by name; `failed` = this account's ask got no answer. → 'ok' (these rows, or a list of the harness's own on its own service, as before: a slow or failing menu stops no such start) |
+ *  it holds no such account (removed elsewhere with the form open): the press goes, the hub refuses it by name; `failed` = this account's ask got no answer;
+ *  `accounts` = 'reading' | 'unread' where nothing is picked and the page has no accounts list yet: «Default» may name anybody's login, so no rows are its own. → 'ok' (these rows, or a list of the harness's own on its own service, as before: a slow or failing menu stops no such start) |
  *  'reading' | 'unread': Create says so and starts nothing (createRefusal `models`). Nothing waits: what stands in the form is what is sent. */
-export function modelsState({ ofThis = false, ofProvider = false, own = true, gone = false, failed = false } = {}) {
+export function modelsState({ ofThis = false, ofProvider = false, own = true, gone = false, failed = false, accounts = 'ok' } = {}) {
+  if (accounts !== 'ok') return accounts;
   if (ofThis || gone || (own && !ofProvider)) return 'ok';
   return failed ? 'unread' : 'reading';
 }

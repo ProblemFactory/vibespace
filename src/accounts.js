@@ -660,7 +660,7 @@ class AccountManager {
     return accs.map((a) => {
         const type = this._acctType(a);
         const backend = this._acctBackend(a);
-        const base = { id: a.id, name: publicNameOf(a), type, backend, source: a.source, originHost: a.originHost || null, note: a.note || null, hostLogins: a.hostLogins || null, createdAt: a.createdAt, localOnly: this._localOnlyClaudeSub(a), ...(a.serve ? { serve: { ...a.serve }, inPools: this.poolsWithMember(a.id).length > 0 } : {}) }; // inPools: a lapse's words differ for an account no pool lists (verify r2 ③)
+        const base = { id: a.id, name: publicNameOf(a), type, backend, source: a.source, originHost: a.originHost || null, note: a.note || null, hostLogins: a.hostLogins || null, createdAt: a.createdAt, localOnly: this._localOnlyClaudeSub(a), ...(/^pv-[a-z0-9][a-z0-9-]{0,63}$/.test(String(a.providerId || '')) && !builtInProviderOf(a.providerId) ? { providerId: a.providerId } : {}) /* this login is a third party's (model-providers accountProviderId): New Session never sends it the harness's own model */, ...(a.serve ? { serve: { ...a.serve }, inPools: this.poolsWithMember(a.id).length > 0 } : {}) }; // inPools: a lapse's words differ for an account no pool lists (verify r2 ③)
         // POOLED FIRST, for every backend (2.369.18): the codex branch used to
         // run before this one, so a codex pool listed as a bare ChatGPT login
         // — no `pooled`/`current`/`memberOptions`/`auto` — and every client
