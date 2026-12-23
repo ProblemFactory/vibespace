@@ -109,7 +109,7 @@ def mark():
 
 
 def grabbed(fn):
-    """Read and change in one step: no other program's change of the map falls between, and no stop signal of ours."""
+    """Read and change in one step: no other X client's change of the map falls between, and no stop signal of ours."""
     signal.pthread_sigmask(signal.SIG_BLOCK, STOPS)
     x.XGrabServer(dpy)
     try:
@@ -138,6 +138,8 @@ def adopt():
                 dirty = True
     if p.value:
         x.XFree(p)
+        if not mine:
+            grabbed(mark)  # what it names is ours no more (a viewer's table replaced the map): the note goes too
 
 
 def blank():
@@ -167,7 +169,7 @@ def plan(text, at):
     h = held(r)
     there = {s for kc, row in r.items() if kc not in h for s in row}
     empty = [kc for kc in POOL if LO <= kc <= HI and not any(r[kc])]
-    empty += [kc for kc in sorted(r) if kc not in POOL and not any(r[kc])]
+    empty += [kc for kc in sorted(r) if kc not in POOL and not any(r[kc])]  # where a map has filled those of the pool
     room = min(len(POOL), len(h) + len(empty))
     want, n = set(), at
     for ch in text[at:]:
@@ -188,12 +190,11 @@ def plan(text, at):
 def bind(text, at, secret):
     global batch, dirty
     wipe = secret or dirty  # a key a vault value no longer needs is blanked, never kept for later
-    _, empty, _, need, stale, _ = plan(text, at)
-    if stale and (wipe or len(need) > len(empty)):
-        time.sleep(max(0.0, last + GAP - time.monotonic()))
 
     def go():
         h, empty, _, need, stale, n = plan(text, at)
+        if stale and (wipe or len(need) > len(empty)) and time.monotonic() < last + GAP:
+            return None  # a key has to move, and its last press is too young: once more after the gap
         new = dict(zip(empty + stale, need))
         keep = {kc: k for kc, k in h.items() if kc not in new and not (wipe and kc in stale)}
         ours = {**keep, **new}
@@ -211,7 +212,11 @@ def bind(text, at, secret):
         wide = {keysym(ch) for ch in text[at:n] if ord(ch) > 0x9F}
         return {(kc, j, k) for kc, row in r.items() for j, k in enumerate(row) if k in wide}, n
 
-    batch, n = grabbed(go)
+    done = grabbed(go)
+    while done is None:
+        time.sleep(max(0.0, last + GAP - time.monotonic()))
+        done = grabbed(go)
+    batch, n = done
     dirty = secret and bool(mine)
     return n
 
@@ -260,7 +265,7 @@ while True:
         until = time.monotonic() + GUARD
         say({"ok": True, "upto": n})
     else:
-        until = time.monotonic() + HOLD
+        until = time.monotonic() + (HOLD_SECRET if dirty else HOLD)
         say({"ok": False, "why": "this display's keyboard map has no empty key to borrow"})
     at = n
 blank()

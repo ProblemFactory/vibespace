@@ -4,15 +4,19 @@
 // stand-in keyboard map (scripts/fixtures/window-typist-fake-x.py). No display, no real vault: made-up values.
 //   ① THE ORDER (src/window-targets.js typeOut): the characters are bound BEFORE the typing program starts; a text past the
 //      empty keys goes in batches cut at whole characters; the pointer, the focus and ctrl+a go with the first alone; an ASCII
-//      text starts no helper; the keys are given back at the end, after an error and after a cancel's release pass, never before it
-//   ② THE ANSWERS: a map changed meanwhile, or a helper that died, is refused by name as partial; a machine that cannot bind
+//      text starts no helper; the keys are given back at the end, after an error and after a cancel's release pass, never before it;
+//      a cancel that comes before the first batch, in the line, or between two batches types nothing more
+//   ② THE ANSWERS: a map changed meanwhile, or a helper that died, is refused by name as partial and says which characters went
+//      in, which are in doubt and which were not sent; a machine that cannot bind
 //      first types by xdotool's own way and SAYS so
-//   ③ A VAULT VALUE: it goes to the helper and to xdotool on their STDIN; no argument, no environment and no answer holds it
-//   ④ ONE HELPER A DISPLAY (src/window-typist.js): the next text uses it again, one text at a time; a killed one is swept after
-//   ⑤ THE HELPER ITSELF: only empty keys, at most the pool's number, moved only after the gap; every key given back at the end
-//      of the hold, at the hub's death, at a SIGTERM, at a silent hub, by the next helper after a SIGKILL; a capital lands as one
+//   ③ A VAULT VALUE: it goes to the helper and to xdotool on their STDIN; no argument, no environment and no answer holds it, and
+//      the answer never tells by which road it was typed
+//   ④ ONE HELPER A DISPLAY (src/window-typist.js): the next text uses it again, one text at a time; a killed one is swept after,
+//      and a sweep that hangs is ended
+//   ⑤ THE HELPER ITSELF: only empty keys, at most the pool's number, moved only after the gap since their last use; every key given back at the end
+//      of the hold, at the hub's death, at a stop signal, at a silent hub, by the next helper after a SIGKILL; a capital lands as one
 //   ⑥ BOTH TOGETHER: at each start of the typing program the map holds every character of its part
-// Each law has a RED: a copy of the product with that one line cut.
+// RED CONTROL = a copy of the product with that one line cut. The real X server, xdotool and GTK are read by test-window-targets §3.
 import { scratchDir, anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,6 +38,7 @@ const WT_SRC = SRC('src/window-targets.js'), PY_SRC = SRC('src/window-typist-hel
 
 /** wait for a judged fact (the ceiling names a miss, never stands in for the fact) */
 const until = async (pred, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (pred()) return true; await new Promise((r) => setTimeout(r, 10)); } return !!pred(); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const text = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
 const lines = (f) => text(f).split('\n').filter(Boolean);
 const CJK = (n, from = 0x4e00) => Array.from({ length: n }, (_, i) => String.fromCodePoint(from + i)).join('');
@@ -85,7 +90,7 @@ echo '{"hello":true}'
 while IFS= read -r q; do
   printf '%s\\n' "$q" >> "$D/h-in"
   case "$q" in
-    *'"sweep"'*) echo sweep >> "$D/order"; break ;;
+    *'"sweep"'*) [ -f "$D/slow-sweep" ] && sleep 0.3; echo sweep >> "$D/order"; [ -f "$D/dead-sweep" ] && exec sleep 30; break ;;
     *'"end"'*) echo end >> "$D/order"; cat "$D/ended"; continue ;;
     *'"next"'*) echo next >> "$D/order" ;;
     *) echo text >> "$D/order" ;;
@@ -93,6 +98,7 @@ while IFS= read -r q; do
   n=$(cat "$D/n" 2> /dev/null || echo 0); n=$((n + 1)); echo "$n" > "$D/n"
   a=$(sed -n "\${n}p" "$D/answers")
   [ "$a" = die ] && exit 9
+  [ "$a" = bye ] && { echo '{"bye":true}'; exit 0; }
   printf '%s\\n' "$a"
 done
 echo '{"bye":true}'
@@ -110,6 +116,8 @@ const up = (n) => ({ ok: true, upto: n });
 
 console.log('① THE ORDER — bound before the typing program starts, given back after it');
 const T1 = 'ab中文é z';
+const BIND = '  const job = await typist.open({ text: s, xenv, python, secret, signal });\n';
+const GIVE = '  } finally { await job.end(); }\n';
 {
   const s = scene('order', { answers: [up(7)] });
   const r = await WT.injectType({ ...s.ask(), text: T1, replace: true, focus: { x: 10, y: 20 } });
@@ -120,26 +128,35 @@ const T1 = 'ab中文é z';
   ok(ra.ok && ra.did.keys === undefined && !ra.note && a.order() === 'type' && a.parts().join() === 'plain ~text', 'a plain ASCII text is one typing as before: no helper is started', { ra, order: a.order() });
 
   // a text past the empty keys: the cut is at whole characters (a character outside the BMP is two units of a JS string)
-  const T2 = '𠮷野家é𠮷';
-  const b = scene('batches', { answers: [up(2), up(3), up(5)] });
-  const rb = await WT.injectType({ ...b.ask(), text: T2, replace: true, focus: { x: 10, y: 20 }, window: '0x2a' });
-  const lead = b.runs().map((x) => [x.includes('mousemove'), x.includes('ctrl+a'), x.slice(0, x.indexOf('type')).length].join());
-  ok(rb.ok && b.order() === 'born text type next type next type end' && b.parts().join('|') === '𠮷野|家|é𠮷' && rb.did.chars === T2.length,
-    'more characters than empty keys: batches, cut at whole characters, none twice and none missing', { order: b.order(), parts: b.parts() });
-  ok(lead.length === 3 && lead[0].startsWith('true,true,') && lead[1] === 'false,false,0' && lead[2] === 'false,false,0',
-    'the pointer, the focus and ctrl+a go with the FIRST batch alone (a second ctrl+a would wipe what was typed)', lead);
+  const T2 = '𠮷野家é𠮷', LEAD = 'mousemove 10 20 windowfocus 42';
+  const batches = async (name, WTX, verb) => {
+    const s = scene(name, { answers: [up(2), up(3), up(5)] });
+    const r = await WTX[verb]({ ...s.ask(), text: T2, replace: true, focus: { x: 10, y: 20 }, window: 42 });
+    return { r, order: s.order(), parts: s.parts().join('|'), lead: s.runs().map((x) => x.slice(0, x.indexOf('type')).join(' ')) };
+  };
+  const b = await batches('batches', WT, 'injectType'), bv = await batches('batches-value', WT, 'injectTypeStdin');
+  ok([b, bv].every((x) => x.r.ok && x.order === 'born text type next type next type end' && x.parts === '𠮷野|家|é𠮷') && b.r.did.chars === T2.length,
+    'more characters than empty keys: batches, cut at whole characters, none twice and none missing (an agent\'s text and a vault value)', { b, bv });
+  ok(b.lead.join('|') === `${LEAD} key --clearmodifiers ctrl+a||` && bv.lead.join('|') === `${LEAD}||`,
+    'the pointer, the focus and ctrl+a go with the FIRST batch alone (a second ctrl+a would wipe what was typed)', { lead: b.lead, value: bv.lead });
+  const AGAIN = anchored(WT_SRC, '[...(first ? lead : []), \'type\',', '[...lead, \'type\',', 'test-window-typist ① the lead on every batch');
+  const br = await batches('red-batches', MUT.load('src/window-targets.js', AGAIN, 'lead-again'), 'injectType');
+  ok(br.lead.length === 3 && br.lead.every((l) => l.endsWith('ctrl+a')), 'RED CONTROL: a copy that gives it to every batch selects and overwrites its own text twice', br.lead);
 
   // RED: the binding cut — the release's road: the typing program alone, the helper never asked
-  const CUT = anchored(WT_SRC, '  const job = await typist.open({ text: s, xenv, python, secret });\n', "  const job = { ok: false, why: 'cut' };\n", 'test-window-typist ① the binding cut');
+  const CUT = anchored(WT_SRC, BIND, "  const job = { ok: false, why: 'cut' };\n", 'test-window-typist ① the binding cut');
   const c = scene('red-order', { answers: [up(7)] });
   await MUT.load('src/window-targets.js', CUT, 'no-bind').injectType({ ...c.ask(), text: T1 });
   ok(c.order() === 'type' && c.order() !== s.order(), 'RED CONTROL: with the binding cut the typing program starts with nothing bound', c.order());
 }
 {
   // an error, and a cancel: the keys are given back on both, after a cancel only once the release pass is over
-  const e = scene('error', { answers: [up(7)] }); fs.writeFileSync(e.at('fail'), '');
-  const re = await WT.injectType({ ...e.ask(), text: T1 });
-  ok(!re.ok && re.code === 'inject_failed' && re.partial === true && e.order() === 'born text type end', 'a typing that failed: refused as partial, the keys given back', { re, order: e.order() });
+  const failed = async (name, WTX, verb) => { const e = scene(name, { answers: [up(7)] }); fs.writeFileSync(e.at('fail'), ''); const r = await WTX[verb]({ ...e.ask(), text: T1 }); return { r, order: e.order() }; };
+  const e = await failed('error', WT, 'injectType'), ev = await failed('error-value', WT, 'injectTypeStdin');
+  ok([e, ev].every((x) => !x.r.ok && x.r.code === 'inject_failed' && x.r.partial === true && x.order === 'born text type end'), 'a typing that failed: refused as partial, the keys given back (an agent\'s text and a vault value)', { e, ev });
+  const KEPT = MUT.load('src/window-targets.js', anchored(WT_SRC, GIVE, '  } finally { /* kept */ }\n', 'test-window-typist ① never given back'), 'kept');
+  const er = await failed('red-error', KEPT, 'injectTypeStdin');
+  ok(er.order === 'born text type', 'RED CONTROL: with the give-back cut the keys of a failed typing stay bound', er);
 
   const stopped = async (WTX, s, verb) => {
     fs.writeFileSync(s.at('hold'), '');
@@ -154,47 +171,87 @@ const T1 = 'ab中文é z';
   ok(rk.started && rk.r.cancelled === true && rk.r.partial === true && k.order() === 'born text type held release end',
     'a cancel in the middle: what it held is released FIRST (a held key is found by its character), then the keys are given back', { r: rk.r, order: k.order() });
   ok(rv.started && rv.r.cancelled === true && rv.r.partial === true && kv.order() === 'born text type held release end', 'the same for a vault value', { r: rv.r, order: kv.order() });
-  const EARLY = anchored(WT_SRC, "    await afterKill(r, { what: 'typing a value',", "    await t.end();\n    await afterKill(r, { what: 'typing a value',", 'test-window-typist ① given back before the release');
+  const EARLY = anchored(WT_SRC, '    return await done(out);\n', '    await job.end(); return await done(out);\n', 'test-window-typist ① given back before the release');
   const kr = scene('red-cancel', { answers: [up(7)] });
   await stopped(MUT.load('src/window-targets.js', EARLY, 'early-end'), kr, 'injectTypeStdin');
   ok(kr.order() === 'born text type held end release', 'RED CONTROL: keys given back before the release pass — the held key can no longer be found by its character', kr.order());
 
-  // a cancel BETWEEN two batches: nothing runs that could be killed, and nothing more is typed
-  const m = scene('cancel-between', { answers: [up(3), up(7)] });
-  const ac = new AbortController();
-  const src = anchored(WT_SRC, '    out.at = b.upto;\n', '    out.at = b.upto; globalThis.__betweenBatches();\n', 'test-window-typist ① a cancel between two batches');
-  globalThis.__betweenBatches = () => ac.abort('the lease went');
-  const rm = await MUT.load('src/window-targets.js', src, 'between').injectType({ ...m.ask(), text: T1, signal: ac.signal });
-  delete globalThis.__betweenBatches;
-  ok(!rm.ok && rm.cancelled === true && m.parts().join('|') === 'ab中' && / end$/.test(m.order()) && (m.order().match(/type/g) || []).length === 1,
-    'a cancel between two batches: the rest is not typed, the answer says cancelled, the keys are given back', { rm, order: m.order(), parts: m.parts() });
+  // a cancel BETWEEN two batches: nothing runs that could be killed, and the typing program is not started again
+  const between = async (name, from = '', to = '') => {
+    const m = scene(name, { answers: [up(3), up(7)] }), ac = new AbortController();
+    globalThis.__between = { runs: 0, typed: () => ac.abort('the lease went') };
+    let src = anchored(WT_SRC, '      out.at = b.upto;\n', '      out.at = b.upto; globalThis.__between.typed();\n', 'test-window-typist ① a cancel between two batches');
+    src = anchored(src, '      out.r = await run(', '      globalThis.__between.runs++; out.r = await run(', 'test-window-typist ① the runs counted');
+    if (from) src = anchored(src, from, to, 'test-window-typist ① the cancel not looked at');
+    const r = await MUT.load('src/window-targets.js', src, name).injectType({ ...m.ask(), text: T1, signal: ac.signal });
+    const runs = globalThis.__between.runs; delete globalThis.__between;
+    return { r, runs, order: m.order(), parts: m.parts().join('|') };
+  };
+  const m = await between('cancel-between'), mr = await between('red-cancel-between', '      if (signal && signal.aborted) { out.r = CANCELLED; break; }\n');
+  ok(!m.r.ok && m.r.cancelled === true && m.parts === 'ab中' && / end$/.test(m.order) && m.runs === 1, 'a cancel between two batches: the rest is not typed, the answer says cancelled, the keys are given back', m);
+  ok(mr.runs === 2, 'RED CONTROL: a copy that does not look at the cancel there starts the typing program once more', mr);
+
+  // a cancel BEFORE the first batch, and one that comes while another text is typed on that display: nothing is bound for it
+  const g = scene('cancel-before', { answers: [up(7)] });
+  const rg = await WT.injectType({ ...g.ask(), text: T1, signal: AbortSignal.abort('the lease went') });
+  ok(!rg.ok && rg.cancelled === true && g.order() === 'release' && g.parts().length === 0, 'a cancel before anything was bound: no helper is started and nothing is typed', { rg, order: g.order() });
+  const q = scene('cancel-waiting', { answers: [up(1), up(1)] }), on = { xenv: q.xenv, python: q.python }, ac = new AbortController();
+  const first = await TY.open({ ...on, text: '中' });
+  const wait = WT.injectType({ ...q.ask(), text: T1, signal: ac.signal });
+  await sleep(60); ac.abort('the lease went');
+  const rq = await wait, third = TY.open({ ...on, text: '文' });
+  await first.end(); const j = await third; await j.end();
+  ok(!rq.ok && rq.cancelled === true && j.ok && q.parts().length === 0 && q.order() === 'born text release end text end', 'a cancel while it waits for its turn: answered at once, nothing bound for it, and the next text has its turn', { rq, order: q.order() });
 }
 
 console.log('② THE ANSWERS — a changed map, a dead helper, a machine that cannot bind first');
 {
+  const says = (r, words) => !r.ok && r.code === 'inject_failed' && r.partial === true && r.why.endsWith(` — ${words}. Read the field before you type any of it again`);
+  const MOVED = /^the display's keyboard map was changed while the text was typed /;
   const mv = scene('moved', { answers: [up(7)], ended: { ok: false, moved: true } });
   const r = await WT.injectType({ ...mv.ask(), text: T1 });
-  ok(!r.ok && r.code === 'inject_failed' && r.partial === true && /keyboard map was changed while the text was typed/.test(r.why), 'the map was changed while it was typed: refused by name as partial, never «ok»', r);
+  ok(says(r, 'characters 1 to 7 may be missing or wrong') && MOVED.test(r.why), 'the map was changed while it was typed: refused by name as partial, never «ok», and it says which characters may be wrong', r);
   const mb = scene('moved-between', { answers: [up(3), { ok: false, moved: true }] });
   const rb = await WT.injectType({ ...mb.ask(), text: T1 });
-  ok(!rb.ok && rb.partial === true && mb.parts().join('|') === 'ab中', 'the same between two batches: the rest is not typed onto a map that is not ours', { rb, parts: mb.parts() });
-  const DEAF = anchored(WT_SRC, '  out.broke = !(await job.end()).ok;\n', '  await job.end();\n', 'test-window-typist ② the helper\'s word at the end not read');
+  ok(says(rb, 'characters 1 to 3 may be missing or wrong; characters 4 to 7 not sent') && mb.parts().join('|') === 'ab中', 'the same between two batches: the rest is not typed onto a map that is not ours', { rb, parts: mb.parts() });
+  const m3 = scene('moved-third', { answers: [up(2), up(6), { ok: false, moved: true }] });
+  const r3 = await WT.injectType({ ...m3.ask(), text: T1 });
+  ok(says(r3, 'characters 1 to 2 went in before that; characters 3 to 6 may be missing or wrong; character 7 not sent') && MOVED.test(r3.why), 'the answer tells the three parts of a text apart: in before that, in doubt, not sent (an agent never types all of it again blind)', r3);
+  const DEAF = anchored(WT_SRC, '      if (!b.ok) out.broke = b;\n      else if (last)', '      if (last)', 'test-window-typist ② the helper\'s word at the end not read');
   const md = scene('red-moved', { answers: [up(7)], ended: { ok: false, moved: true } });
   const rd = await MUT.load('src/window-targets.js', DEAF, 'deaf').injectType({ ...md.ask(), text: T1 });
   ok(rd.ok === true, 'RED CONTROL: a copy that does not read the helper\'s last word answers ok over a changed map', rd);
 
+  const NOKEY = { ok: false, why: 'this display\'s keyboard map has no empty key to borrow' };
+  const late = scene('no-key-later', { answers: [up(3), NOKEY] });
+  const rl = await WT.injectType({ ...late.ask(), text: T1 });
+  ok(says(rl, 'characters 1 to 3 went in before that; characters 4 to 7 not sent') && /no empty key to borrow/.test(rl.why) && !MOVED.test(rl.why) && late.order() === 'born text type next end', 'no empty key for a LATER batch: that reason, what went in before it is in no doubt, the keys given back', { rl, order: late.order() });
+  // a text that would go past the time the caller waits stops BETWEEN two batches (here the clock is the scene's: none left after the first)
+  const CLOCK = anchored(WT_SRC, ' left = () => TEXT_WITHIN_MS - (performance.now() - t0);\n', ' left = () => globalThis.__left.shift();\n', 'test-window-typist ② the clock of the scene');
+  const slow = scene('too-long', { answers: [up(3), up(7)] }); globalThis.__left = [50000, 50000, 11];
+  const rs = await MUT.load('src/window-targets.js', CLOCK, 'clock').injectType({ ...slow.ask(), text: T1 }); delete globalThis.__left;
+  ok(says(rs, 'characters 1 to 3 went in before that; characters 4 to 7 not sent') && /more than the 50 s one text may take/.test(rs.why) && slow.parts().join('|') === 'ab中' && / end$/.test(slow.order()), 'a text that would take longer than its caller waits: stopped between two batches, and the answer says how far it came', { rs, order: slow.order() });
+  const { BUDGETS } = require('../src/cli-call.js');
+  ok(WT.TEXT_WITHIN_MS + WT.TEXT_SLACK_MS < BUDGETS.wake, `one text may take ${WT.TEXT_WITHIN_MS / 1000} s, its last run ${WT.TEXT_SLACK_MS / 1000} more: less than the ${BUDGETS.wake / 1000} s the tool waits`, BUDGETS);
   const dead = scene('dead', { answers: [up(3), 'die'] });
   const rx = await WT.injectType({ ...dead.ask(), text: T1 });
-  ok(!rx.ok && rx.partial === true && dead.parts().join('|') === 'ab中', 'a helper that dies between two batches: refused as partial, the rest not typed', { rx, parts: dead.parts() });
+  ok(says(rx, 'characters 1 to 3 may be missing or wrong; characters 4 to 7 not sent') && /the keyboard helper ended/.test(rx.why) && dead.parts().join('|') === 'ab中', 'a helper that dies between two batches: refused as partial, the rest not typed', { rx, parts: dead.parts() });
   ok(await until(() => / born sweep$/.test(dead.order())), 'and a second helper is started to give back what the dead one left', dead.order());
 
   const no = scene('no-python');
   const rn = await WT.injectType({ ...no.ask(), python: no.at('there-is-none'), text: T1 });
   ok(rn.ok && rn.did.keys === 'one-by-one' && /one key at a time/.test(rn.note || '') && /ENOENT/.test(rn.note) && no.order() === 'type' && no.parts().join() === T1,
     'a machine with no python3 keeps xdotool\'s own way, and the answer SAYS so (did.keys and the note)', { rn, order: no.order() });
-  const full = scene('no-key', { answers: [{ ok: false, why: 'this display\'s keyboard map has no empty key to borrow' }] });
+  const full = scene('no-key', { answers: [NOKEY] });
   const rf = await WT.injectType({ ...full.ask(), text: T1 });
   ok(rf.ok && rf.did.keys === 'one-by-one' && /no empty key to borrow/.test(rf.note) && full.order() === 'born text type', 'a display with no empty key: the same, with that reason', { rf, order: full.order() });
+  const d1 = scene('dead-first', { answers: ['die'] }); fs.writeFileSync(d1.at('slow-sweep'), '');
+  const r1 = await WT.injectType({ ...d1.ask(), text: T1 });
+  ok(r1.ok && r1.did.keys === 'one-by-one' && /the keyboard helper ended/.test(r1.note) && d1.order() === 'born text born sweep type', 'a helper that dies while it binds: what it left is given back BEFORE the text is typed the other way', { r1, order: d1.order() });
+  const RACE = anchored(SRC('src/window-typist.js'), '    if (await waited(SWEEPS.get(key))) return NO;\n    return { ok: false, why:', '    return { ok: false, why:', 'test-window-typist ② the sweep not waited for');
+  const d2 = scene('red-dead-first', { answers: ['die'] }); fs.writeFileSync(d2.at('slow-sweep'), '');
+  const j2 = await MUT.load('src/window-typist.js', RACE, 'race').open({ xenv: d2.xenv, python: d2.python, text: '中' }), then = d2.order();
+  ok(!j2.ok && !/sweep/.test(then), 'RED CONTROL: without that wait the other way starts on keys that are about to be blanked', then);
 }
 
 console.log('③ A VAULT VALUE — on the stdin of both programs, nowhere else');
@@ -210,7 +267,10 @@ console.log('③ A VAULT VALUE — on the stdin of both programs, nowhere else')
   ok(held.length === 0, `no argument, no environment and no answer holds any part of it (${Object.keys(told).length} places read, none empty)`, held);
   const w = scene('value-moved', { answers: [up(n)], ended: { ok: false, moved: true } });
   const rw = await WT.injectTypeStdin({ ...w.ask(), text: VALUE });
-  ok(!rw.ok && rw.partial === true && rw.why === 'the typing was stopped part-way — whatever it had pressed was released', 'a map changed under a value: the one fixed sentence (it never says that the value holds such a character)', rw);
+  ok(!rw.ok && rw.partial === true && rw.why === 'the typing was stopped part-way — whatever it had pressed was released', 'a map changed under a value: one fixed sentence, the same for every value (no count, no reason)', rw);
+  const o = scene('value-one-by-one'), as = scene('value-ascii');
+  const ro = await WT.injectTypeStdin({ ...o.ask(), python: o.at('there-is-none'), text: VALUE }), ra = await WT.injectTypeStdin({ ...as.ask(), text: 'plain' });
+  ok(ro.ok && JSON.stringify(ro) === JSON.stringify(ra) && JSON.stringify(ro) === JSON.stringify(r), 'which road a value was typed by is NOT told: the answer is the same with a helper, without one and for a plain value (it would say what the value holds)', { ro, ra, r });
   const p = scene('text-asked', { answers: [up(7)] });
   await WT.injectType({ ...p.ask(), text: T1 });
   ok(JSON.parse(lines(p.at('h-in'))[0]).secret === false, 'an agent\'s own text is not marked secret (its keys stand the longer hold)');
@@ -222,7 +282,7 @@ console.log('④ ONE HELPER A DISPLAY — used again, one text at a time, swept 
   const o = { xenv: s.xenv, python: s.python };
   const a = await TY.open({ ...o, text: '中' });
   let second = null; const wait = TY.open({ ...o, text: '文' }).then((j) => { second = j; return j; });
-  await new Promise((r) => setTimeout(r, 60));
+  await sleep(60);
   const early = second !== null;
   const ends = [await a.end(), await a.end()];
   const b = await wait; await b.end();
@@ -233,10 +293,20 @@ console.log('④ ONE HELPER A DISPLAY — used again, one text at a time, swept 
   const j = await TY.open({ xenv: d.xenv, python: d.python, text: '中' });
   const j2 = await TY.open({ xenv: d.xenv, python: d.python, text: '中' }); if (j2.ok) await j2.end();
   ok(!j.ok && j2.ok && d.order() === 'born text born sweep born text end', 'a helper that died: the next text waits for the sweep, then has a helper of its own', { j, order: d.order() });
+  const h = scene('sweep-hangs', { answers: ['die', up(1)] }); fs.writeFileSync(h.at('dead-sweep'), '');
+  const SHORT = MUT.load('src/window-typist.js', anchored(SRC('src/window-typist.js'), 'const ASK_MS = 5000;\n', 'const ASK_MS = 400;\n', 'test-window-typist ④ a shorter patience'), 'short-ask');
+  await SHORT.open({ xenv: h.xenv, python: h.python, text: '中' });
+  let j3 = null; SHORT.open({ xenv: h.xenv, python: h.python, text: '中' }).then((v) => { j3 = v; });
+  const came = await until(() => j3); if (came && j3.ok) await j3.end();
+  ok(came && j3.ok && h.order() === 'born text born sweep born text end', 'a sweep that never answers is ended: it does not hold every later text of that display', { j3, order: h.order() });
+  const y = scene('just-ended', { answers: ['bye', up(1)] });
+  const j4 = await TY.open({ xenv: y.xenv, python: y.python, text: '中' }); if (j4.ok) await j4.end();
+  ok(j4.ok && y.order() === 'born text born text end', 'a helper whose hold ran out just then: the text is asked of a fresh one', { j4, order: y.order() });
 
   const P = await import('../src/lib/xpra-proto.js');
+  const viewerGap = Number((/^const IME_GAP_MS = (\d+);/m.exec(SRC('src/lib/xpra-client.js')) || [])[1]);
   const same = [...TY.SPARE_KEYCODES].sort((x, y) => x - y).join() === [...P.IME_KEYCODES].sort((x, y) => x - y).join();
-  ok(same && TY.GAP_MS === P.IME_GAP_MS && TY.SPARE_KEYCODES.every((k) => EMPTY.includes(k)), `the keys that may be borrowed are the viewer's own ${P.IME_KEYCODES.length}, each empty on the stock map, with the viewer's own gap (${P.IME_GAP_MS} ms)`, { ours: TY.SPARE_KEYCODES, theirs: P.IME_KEYCODES, gap: [TY.GAP_MS, P.IME_GAP_MS] });
+  ok(same && TY.GAP_MS === viewerGap && TY.SPARE_KEYCODES.every((k) => EMPTY.includes(k)), `the keys borrowed first are the viewer's own ${P.IME_KEYCODES.length}, each empty on the stock map, with the viewer's own gap (${viewerGap} ms)`, { ours: TY.SPARE_KEYCODES, theirs: P.IME_KEYCODES, gap: [TY.GAP_MS, viewerGap] });
   ok(TY.HOLD_SECRET_MS < TY.HOLD_MS && TY.GUARD_MS > WT.typeTimeoutMs(1500), 'a value\'s keys stand the shorter hold, and a silent hub is given up only after the longest typing', { hold: TY.HOLD_MS, secret: TY.HOLD_SECRET_MS, guard: TY.GUARD_MS, longest: WT.typeTimeoutMs(1500) });
 }
 
@@ -259,78 +329,108 @@ let seq = 0;
 const freshX = (over) => newX(path.join(DIR, `x${++seq}.json`), over);
 const mutPy = (src, tag) => { const f = path.join(MUT.dir, `helper-${tag}.py`); fs.writeFileSync(f, src); return f; };
 const now = () => Number(process.hrtime.bigint()) / 1e9;   // the clock of python's time.monotonic
+const at = (i, k) => `${POOL[i]}=${k},${k}`;
 {
   const X = freshX(), h = drive(X);
   const hello = await h.next(), a = await h.ask({ text: 'a中Éz' }), stood = changed(X), noted = readX(X).prop;
   const t0 = now(), e = await h.ask({ end: true }), bye = await h.next(), out = await h.ended;
-  const given = readX(X).log.filter(([, , k]) => k === 0).map(([t]) => t - t0);
-  ok(hello.hello === true && a.ok && a.upto === 4 && stood === `${POOL[0]}=c9,c9 ${POOL[1]}=1004e2d,1004e2d`, 'the missing characters stand on empty keys, in code order, a CAPITAL on both levels', { hello, a, stood });
-  ok(noted.join() === [POOL[0], 0xc9, POOL[1], 0x1004e2d].join(), 'what is borrowed is written on the root window', noted);
+  const log = readX(X).log, given = log.filter(([, , k]) => k === 0).map(([t]) => t - t0);
+  ok(hello.hello === true && a.ok && a.upto === 4 && stood === `${at(0, 'c9')} ${at(1, '1004e2d')}`, 'the missing characters stand on empty keys, in code order, a CAPITAL on both levels', { hello, a, stood });
+  ok(noted.join() === [POOL[0], 0xc9, POOL[1], 0x1004e2d].join() && log.length === 4 && log.every(([, , k, named, grab]) => grab && (k === 0 || named)), 'what is borrowed is written on the root window BEFORE a key is bound, and every change is made under one grab of the server', { noted, log });
   ok(e.ok && !e.moved && given.length === 2 && given.every((t) => t >= OPT.hold / 1000) && bye.bye === true && out.code === 0 && changed(X) === '' && readX(X).prop === null, 'after the text they stand the hold, then every key is given back and the helper ends', { e, given, bye, out, left: changed(X) });
   const X2 = freshX(), l = drive(X2, { file: mutPy(anchored(PY_SRC, 'dpy, kc, 2 if k else 1, (L * 2)(k, k), 1)', 'dpy, kc, 1, (L * 2)(k, k), 1)', 'test-window-typist ⑤ one level'), 'one-level') });
   await l.next(); await l.ask({ text: 'É' }); const low = changed(X2); l.closed(); await l.ended;
   ok(low === `${POOL[0]}=e9,c9`, 'RED CONTROL: bound on one level alone, É lies as é on the first level (the X protocol\'s rule)', low);
 }
 {
-  // more characters than keys: batches of the pool's size, a key moved only after the gap, never one that was not empty
-  const X = freshX(), h = drive(X), T = 'x' + CJK(30) + 'y'; await h.next();
-  const a1 = await h.ask({ text: T }), n1 = changed(X).split(' ').length, t1 = now(), a2 = await h.ask({ next: true }), n2 = changed(X).split(' ').length;
-  const moved = readX(X).log.filter(([t]) => t > t1), a3 = await h.ask({ next: true }), n3 = changed(X).split(' ').length;
-  const e = await h.ask({ end: true }); await h.ended;
-  const p = POOL.length;
-  ok(a1.upto === 1 + p && a2.upto === 1 + 2 * p && a3.upto === T.length && [n1, n2, n3].every((n) => n === p) && e.ok, `30 different characters go in three batches; never more than ${p} keys at a time`, { a1, a2, a3, n: [n1, n2, n3] });
-  ok(moved.length === p && moved.every(([t]) => t - t1 >= OPT.gap / 1000), 'a key moves to another character only after the gap since its last use', moved.map(([t, kc]) => [kc, Math.round((t - t1) * 1000)]));
-  const touched = [...new Set(readX(X).log.map(([, kc]) => kc))];
-  ok(touched.length === p && touched.every((k) => EMPTY.includes(k)) && changed(X) === '', 'no key that held something was touched, and the map is what it was', touched);
+  // more characters than keys: batches of the pool's size, a key moved only after the gap since its LAST USE (the typing takes
+  // longer than the gap here, so a gap counted from the binding would be over already), never one that was not empty
+  const T = 'x' + CJK(30) + 'y', p = POOL.length;
+  const three = async (file) => {
+    const X = freshX(), h = drive(X, file ? { file } : {}); await h.next();
+    const a1 = await h.ask({ text: T }), n1 = changed(X).split(' ').length; await sleep(OPT.gap + 40);
+    const t1 = now(), a2 = await h.ask({ next: true }), n2 = changed(X).split(' ').length;
+    const moved = readX(X).log.filter(([t]) => t > t1), a3 = await h.ask({ next: true }), n3 = changed(X).split(' ').length;
+    const e = await h.ask({ end: true }); await h.ended;
+    return { X, upto: [a1.upto, a2.upto, a3.upto].join(), n: [n1, n2, n3], e, waits: moved.map(([t]) => Math.round((t - t1) * 1000)) };
+  };
+  const s = await three();
+  ok(s.upto === [1 + p, 1 + 2 * p, T.length].join() && s.n.every((n) => n === p) && s.e.ok, `30 different characters go in three batches; never more than ${p} keys at a time`, s);
+  ok(s.waits.length === p && s.waits.every((ms) => ms >= OPT.gap), 'a key moves to another character only after the gap since its last use', s.waits);
+  const soon = await three(mutPy(anchored(PY_SRC, '        last = time.monotonic()\n', '', 'test-window-typist ⑤ the last use not noted'), 'no-last-use'));
+  ok(soon.waits.length === p && Math.min(...soon.waits) < OPT.gap, 'RED CONTROL: a helper that does not note the last use moves a key at once', soon.waits);
+  const touched = [...new Set(readX(s.X).log.map(([, kc]) => kc))];
+  ok(touched.join() === POOL.join() && changed(s.X) === '', 'only the pool\'s keys were touched, in its order, and the map is what it was', touched);
 
-  const X2 = freshX(), few = Object.fromEntries(EMPTY.slice(3).map((k) => [k, [0xf9ff]])), s = readX(X2); Object.assign(s.map, few); writeX(X2, s);
-  const f = drive(X2); await f.next();
-  const b1 = await f.ask({ text: CJK(5) }), b2 = await f.ask({ next: true }); await f.ask({ end: true }); await f.ended;
-  ok(b1.upto === 3 && b2.upto === 5 && changed(X2, { ...STOCK, ...few }) === '', 'a display with three empty keys: batches of three, on those three', { b1, b2 });
+  // where a display's map has filled the pool's keys, any other empty key serves
+  const others = EMPTY.filter((k) => !POOL.includes(k)), few = [POOL[3], ...others.slice(0, 2)];
+  const over = Object.fromEntries(EMPTY.filter((k) => !few.includes(k)).map((k) => [k, [0xf9ff]]));
+  const X2 = freshX(over), f = drive(X2); await f.next();
+  const b1 = await f.ask({ text: CJK(5) }), on = changed(X2, { ...STOCK, ...over }).split(' ').map((w) => Number(w.split('=')[0])), b2 = await f.ask({ next: true }); await f.ask({ end: true }); await f.ended;
+  ok(others.length >= 2 && b1.upto === 3 && b2.upto === 5 && on.join() === [...few].sort((x, y) => x - y).join() && changed(X2, { ...STOCK, ...over }) === '', 'a display with three empty keys, two of them outside the pool: batches of three, on those three', { b1, b2, on, few });
   const X3 = freshX(Object.fromEntries(EMPTY.map((k) => [k, [0xf9ff]]))), z = drive(X3); await z.next();
   const none = await z.ask({ text: 'ab中' }); z.closed(); await z.ended;
   ok(none.ok === false && /no empty key/.test(none.why) && readX(X3).log.length === 0, 'a display with none: said, and no key is touched', none);
 
-  // the same keys again for the next text: the count does not grow
+  // text after text: a key still empty is taken first (what a slow window has yet to read stands longer), and the pool is the ceiling
   const X4 = freshX(), g = drive(X4, { opt: LONG }); await g.next();
   const counts = [];
   for (let i = 0; i < 4; i++) { await g.ask({ text: CJK(4, 0x5000 + 16 * i) }); counts.push(changed(X4).split(' ').length); await g.ask({ end: true }); }
   g.end('SIGTERM'); await g.ended;
-  ok(counts.every((n) => n <= p) && changed(X4) === '', `four texts in a row: at most ${p} keys (${counts.join(', ')}), all given back`, counts);
+  ok(counts.join() === `4,8,12,${p}` && changed(X4) === '', `four texts in a row: ${counts.join(', ')} keys, all given back`, counts);
 }
 {
-  // a vault value: the short hold, no order told, and never kept for the next text
+  // a vault value: the short hold, no order told, and never kept for the next text or the next batch
   const X = freshX(), h = drive(X, { opt: LONG }); await h.next();
   await h.ask({ text: 'ü中é', secret: true }); const set = changed(X);
   await h.ask({ end: true }); await h.ask({ text: '文' }); const next = changed(X);
   h.end('SIGTERM'); await h.ended;
-  ok(set === `${POOL[0]}=e9,e9 ${POOL[1]}=fc,fc ${POOL[2]}=1004e2d,1004e2d`, 'a value\'s characters stand in code order, never in the value\'s', set);
+  ok(set === `${at(0, 'e9')} ${at(1, 'fc')} ${at(2, '1004e2d')}`, 'a value\'s characters stand in code order, never in the value\'s', set);
   ok(/^\d+=1006587,1006587$/.test(next), 'the next text\'s map holds nothing of the value any more', next);
+  const X1 = freshX(), b = drive(X1, { opt: LONG }), W = CJK(POOL.length + 2); await b.next();
+  await b.ask({ text: W, secret: true }); await b.ask({ next: true }); const rest = changed(X1); b.end('SIGTERM'); await b.ended;
+  ok(rest.split(' ').length === 2 && [...W].slice(-2).every((ch) => rest.includes(symOf(ch).toString(16))), 'nor does the map of its own next batch hold what the first one needed', rest);
   const kept = anchored(PY_SRC, '    wipe = secret or dirty  #', '    wipe = False  #', 'test-window-typist ⑤ a value kept');
   const X2 = freshX(), k = drive(X2, { opt: LONG, file: mutPy(kept, 'kept') }); await k.next();
   await k.ask({ text: 'ü中é', secret: true }); await k.ask({ end: true }); await k.ask({ text: '文' }); const left = changed(X2); k.end('SIGTERM'); await k.ended;
   ok(left.includes('1004e2d'), 'RED CONTROL: without that rule the value\'s characters are still on the map under the next text', left);
+  /** how long the keys of a value stand after it, in ms (lengths far apart, so a slow machine changes neither verdict) */
+  const stand = async (opt, file) => { const X = freshX(), h = drive(X, { opt, ...(file ? { file } : {}) }); await h.next(); await h.ask({ text: 'é', secret: true }); const t = now(); await h.ask({ end: true }); await h.ended; const [back] = readX(X).log.filter(([, , k]) => k === 0); return Math.round((back[0] - t) * 1000); };
+  const short = await stand({ ...OPT, hold: 7000 });
+  const long = await stand({ ...OPT, hold: 400 }, mutPy(anchored(PY_SRC, '        say({"ok": still, "moved": not still})\n        until = time.monotonic() + (HOLD_SECRET if dirty else HOLD)\n', '        say({"ok": still, "moved": not still})\n        until = time.monotonic() + HOLD\n', 'test-window-typist ⑤ one hold for both'), 'one-hold'));
+  ok(short >= OPT.holdSecret && short < 7000, `after a value its keys stand the SHORTER hold (${short} ms; an agent's text would have had 7000)`, short);
+  ok(long >= 400, 'RED CONTROL: with one hold for both they stand the longer one', long);
 }
 {
-  // every other end: the hub gone, a SIGTERM, a hub that says nothing, a SIGKILL
+  // every other end: the hub gone, a stop signal, a hub that says nothing, a SIGKILL
   const ends = {};
-  for (const [name, opt, stop] of [['the hub gone', OPT, (h) => h.closed()], ['SIGTERM', OPT, (h) => h.end('SIGTERM')], ['a silent hub', { ...OPT, guard: 700 }, () => { }]]) {
-    const X = freshX(), h = drive(X, { opt }); await h.next(); await h.ask({ text: '中é', secret: true }); const stood = changed(X) !== '';
-    stop(h); const out = await h.ended; ends[name] = { stood, out, left: changed(X), prop: readX(X).prop };
+  const sig = (name) => [name, LONG, (h) => h.end(name)];   // LONG: a signal does not wait for the hold
+  for (const [name, opt, stop] of [['the hub gone', OPT, (h) => h.closed()], sig('SIGTERM'), sig('SIGINT'), sig('SIGHUP'), ['a silent hub', { ...OPT, guard: 1000 }, () => { }]]) {
+    const X = freshX(), h = drive(X, { opt }); await h.next(); await h.ask({ text: '中é', secret: true }); const stood = changed(X) !== '', t = now();
+    stop(h); const out = await h.ended; ends[name] = { stood, out, s: now() - t, left: changed(X), prop: readX(X).prop };
   }
-  ok(Object.values(ends).every((e) => e.stood && e.out.code === 0 && e.left === '' && e.prop === null), 'the hub gone, a SIGTERM, a hub that says nothing: each time every key is given back', ends);
+  ok(Object.values(ends).every((e) => e.stood && e.out.code === 0 && e.left === '' && e.prop === null && e.s < LONG.hold / 1000), 'the hub gone, SIGTERM, SIGINT, SIGHUP (none of them waits for a hold), a hub that says nothing: each time every key is given back', ends);
 
+  const sweepOver = async (X) => { const s = drive(X); await s.next(); const bye = await s.ask({ sweep: true }); await s.ended; return bye; };
   const killed = async (file) => {
     const X = freshX(), h = drive(X, file ? { file } : {}); await h.next(); await h.ask({ text: '中é', secret: true });
     h.end('SIGKILL'); await h.ended; const stood = changed(X);
-    const s = drive(X); await s.next(); const bye = await s.ask({ sweep: true }); await s.ended;
-    return { stood, bye, left: changed(X) };
+    const bye = await sweepOver(X);
+    return { stood, bye, left: changed(X), prop: readX(X).prop };
   };
   const k = await killed();
-  ok(k.stood !== '' && k.bye.bye === true && k.left === '', 'a helper killed outright leaves its keys bound; the next one reads the root window and gives them back', k);
+  ok(k.stood !== '' && k.bye.bye === true && k.left === '' && k.prop === null, 'a helper killed outright leaves its keys bound; the next one reads the root window and gives them back', k);
   const UNMARKED = anchored(PY_SRC, '        mark()  # before the first change:', '        pass  # before the first change:', 'test-window-typist ⑤ nothing written on the root window');
   const u = await killed(mutPy(UNMARKED, 'unmarked'));
   ok(u.left === u.stood && u.left !== '', 'RED CONTROL: with nothing written on the root window they stay bound', u);
+  // the next helper need not be a sweep: a text asked of it finds the map clean too
+  const X = freshX(), h = drive(X); await h.next(); await h.ask({ text: '中é', secret: true }); h.end('SIGKILL'); await h.ended;
+  const n = drive(X, { opt: LONG }); await n.next(); await n.ask({ text: '文' }); const now1 = changed(X); n.end('SIGTERM'); await n.ended;
+  ok(/^\d+=1006587,1006587$/.test(now1) && changed(X) === '', 'the same when the next helper is asked for a text: what the killed one left is blanked before it types', now1);
+  // a note that names a key which holds something else by now (a viewer's): the key stays, the note goes
+  const X5 = freshX({ [POOL[0]]: [0x1009999, 0x1009999] }), s5 = readX(X5); writeX(X5, { ...s5, prop: [POOL[0], 0x1004e2d] });
+  await sweepOver(X5);
+  ok(readX(X5).log.length === 0 && readX(X5).prop === null, 'a key the note names that holds something else by now is never blanked, and the old note is removed', readX(X5).prop);
 }
 {
   // both typing at once: a viewer's keyboard table takes our keys away, or moves a key a character of the text was found on
@@ -343,6 +443,15 @@ const now = () => Number(process.hrtime.bigint()) / 1e9;   // the clock of pytho
   const s2 = readX(X2); s2.map['8'] = [0x1006587, 0x1006587]; writeX(X2, s2);
   const e2 = await g.ask({ end: true }); g.closed(); await g.ended;
   ok(a.ok && a.upto === 1 && touched === 0 && e2.moved === true, 'a character found on a key a viewer had bound: no second key is taken, and «moved» when the viewer moves it', { a, touched, e2 });
+  // the same between two batches: nothing more is bound over a map that is no longer the one it left
+  const between = async (file) => {
+    const X = freshX(), h = drive(X, file ? { file } : {}); await h.next(); await h.ask({ text: CJK(20) });
+    const s = readX(X); s.map = { ...STOCK }; s.log = []; writeX(X, s);
+    const r = await h.ask({ next: true }), log = readX(X).log.length; h.closed(); await h.ended; return { r, log };
+  };
+  const b = await between(), br = await between(mutPy(anchored(PY_SRC, '    if "end" in q or not still:', '    if "end" in q:', 'test-window-typist ⑤ the map not looked at between two batches'), 'blind-between'));
+  ok(b.r.ok === false && b.r.moved === true && b.log === 0, 'the map replaced between two batches: «moved», and not one key is bound for the next', b);
+  ok(br.r.ok === true && br.log > 0, 'RED CONTROL: a helper that looks only at the end binds the next batch and the typing goes on', br);
 }
 
 console.log('⑥ BOTH TOGETHER — at each start of the typing program the map holds its characters');
@@ -354,10 +463,10 @@ console.log('⑥ BOTH TOGETHER — at each start of the typing program the map h
   ok(r.ok && s.parts().join('') === T && s.parts().length === 2 && missing(s).join() === '0,0', 'a typing with the real helper: two runs, and no character of either missing on the map at its start', { r, parts: s.parts().length, missing: missing(s) });
   ok(await until(() => changed(s.at('X.json')) === '' && readX(s.at('X.json')).prop === null), 'and the display\'s map is what it was once the hold is over', changed(s.at('X.json')));
   const c = scene('red-together');
-  const CUT = anchored(WT_SRC, '  const job = await typist.open({ text: s, xenv, python, secret });\n', "  const job = { ok: false, why: 'cut again' };\n", 'test-window-typist ⑥ the binding cut');
+  const CUT = anchored(WT_SRC, BIND, "  const job = { ok: false, why: 'cut again' };\n", 'test-window-typist ⑥ the binding cut');
   const rc = await MUT.load('src/window-targets.js', CUT, 'no-bind-again').injectTypeStdin({ ...c.ask(), python: 'python3', text: T });
   ok(rc.ok && missing(c).join() === '23', 'RED CONTROL: with the binding cut the program starts with every one of them missing (it binds and blanks one at a time)', missing(c));
 }
 
-for (const r of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 5, label: 'test-window-typist: ' })) ok(r.pass, r.name, r.detail);
+for (const r of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 11, label: 'test-window-typist: ' })) ok(r.pass, r.name, r.detail);
 report();

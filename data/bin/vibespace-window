@@ -101,6 +101,8 @@ const USAGE = `vibespace-window — act on a native window through its accessibi
                                                  insert text into an editable node (@ref, else the focused one); typed as KEYS
                                                  (pixel mode / a field with no text interface): at most 1500 characters a call;
                                                  ok = sent, not read back: snapshot or screenshot to see what landed
+                                                 (a window that stands still more than 3 s loses characters that are
+                                                 not on a US keyboard)
   vibespace-window key <handle> <chord>          a chord (ctrl+s, alt+F4, Return) — injection, same rule as --at
   vibespace-window scroll <handle> up|down|left|right [--by N] [--at <x>,<y>]
                                                  the wheel (N notches, 1..20, default 3) at a pixel of the screenshot (default: the window's centre)

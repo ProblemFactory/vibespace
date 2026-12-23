@@ -5,12 +5,14 @@ src/window-typist-helper.py, so the helper's laws are read with no X server. It 
 the one rule of the X protocol it depends on: a LONE alphabetic keysym puts its lower case on the first level. The real
 libX11 on a real display is read by scripts/test-window-targets.mjs.
 
-The file: {"map": {"<keycode>": [keysym, ...]}, "prop": [n, ...] | null, "log": [[monotonic seconds, keycode, keysym], ...]}"""
+The file: {"map": {"<keycode>": [keysym, ...]}, "prop": [n, ...] | null, "log": [[monotonic seconds, keycode, keysym, the key was
+named on the root window at that moment, the change was made under a server grab], ...]}"""
 import json
 import os
 import time
 
 PATH = os.environ["DISPLAY"]
+GRAB = {"on": False}
 
 
 class _Cell:
@@ -97,7 +99,7 @@ def XChangeKeyboardMapping(_d, kc, n, syms, _count):
         row = _case(row[0]) or row
     s = _load()
     s["map"][str(kc)] = row if any(row) else []
-    s["log"].append([time.monotonic(), kc, row[0]])
+    s["log"].append([time.monotonic(), kc, row[0], kc in (s["prop"] or [])[::2], GRAB["on"]])
     _save(s)
 
 
@@ -127,11 +129,11 @@ def XSync(_d, _discard):
 
 
 def XGrabServer(_d):
-    pass
+    GRAB["on"] = True
 
 
 def XUngrabServer(_d):
-    pass
+    GRAB["on"] = False
 
 
 class CDLL:

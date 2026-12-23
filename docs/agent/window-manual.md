@@ -361,15 +361,20 @@ use `type @ref` on a field with a text interface (the tree takes any text).
 
 Text typed as keys is **sent, not read back**: `ok` says every key was pressed
 on the display, not that the window took it. Read the field afterwards (a
-snapshot, or a screenshot in pixel mode) before you go on, above all when the text
-holds characters that are not on a US keyboard (Chinese, accents, typographic
-quotes). Those are put on spare keys of the display before the typing starts, so
-a window that is a moment late still gets them. Two answers name what can go
-wrong: a **note** that they «were typed one key at a time» (this machine cannot
-prepare them first: a slow window can lose one), and **`inject_failed`** with
-«the display's keyboard map was changed while the text was typed» (somebody
-opened a viewer or composed text there): part of it may be missing or wrong —
-read the field, and clear it before you type it again.
+snapshot, or a screenshot in pixel mode) before you go on, above all when the
+text holds characters that are not on a US keyboard (Chinese, accents,
+typographic quotes). Those are put on spare keys of the display before the
+typing starts, so a window that is a moment late still gets them. The limit, with
+`ok` said all the same: a window that stands still for **more than 3 s** after the
+typing loses them; and with more than 13 different such characters, in one text or
+in several within a few seconds, a window that is more than 0.15 s late can lose or
+swap some. Two answers name what else can go wrong: a **note** that they «were
+typed one key at a time» (this machine cannot prepare them first: a slow window can
+lose one), and **`inject_failed`** with «the display's keyboard map was changed
+while the text was typed» (somebody opened a viewer or composed text there) or
+«the text could not be typed to its end». Both say which characters went in before
+that, which may be missing or wrong, and which were not sent: read the field before
+you type any of it again.
 
 ### `key` and `click --at` — injection, and the honest rule
 
