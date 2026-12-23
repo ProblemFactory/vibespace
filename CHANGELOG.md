@@ -2,6 +2,18 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.456 — 2026-12-23
+
+### Fixed
+- A download with a file name beyond Latin letters, such as Chinese, could stop VibeSpace when an agent's browser went out through a proxy.
+- After such a stop VibeSpace restarted with the vault locked; this can no longer happen.
+- Services mounted under /svc/: such file names now arrive as sent, and a JSON upload to a mounted service is no longer empty.
+
+### Security
+- A site or a mounted service can no longer stop VibeSpace with a malformed reply.
+- A page can no longer slip a second request past a browser profile's list of allowed sites.
+- A mounted service can no longer set a cookie for VibeSpace's own address through a download's file name.
+
 ## 2.369.455 — 2026-12-23
 
 ### Fixed
