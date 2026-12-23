@@ -10,6 +10,8 @@
  * cannot require this module) — and the two MUST stay behavior-identical:
  * scripts/test-usage-walk-parity.mjs runs both over one fixture and demands
  * identical events. Any one-sided change fails it.
+ * ONE DIFFERENCE, known (B-41bc): where a refused read leaves an agent's project not known, the agent WAITS here (`unsure`) and is said; that
+ * script books it at once, under its own folder or the older path, and says nothing.
  *
  * DELIBERATELY NEVER PERSISTS THE CURSOR. The shipped script persists after
  * its own stdout flush — which on the relayed device path meant "accepted by
@@ -151,12 +153,15 @@ const CWD_WINDOW_BYTES = 128 * 1024;
 // bytes — a walk over unchanged transcripts read no byte, so it statted every file ever written in ONE turn (11.8 s held)
 const WALK_OPS = 256;
 const encodeCwd = (c) => String(c).replace(/[/._]/g, '-');
+/** Does the folder's name prove this path? By claude's own rule (src/harnesses/claude-home.js projDirOf: every character but a letter or a digit), and a name past 200
+ *  characters by its first 200 (B-41bc). The ladder below knows three of those characters, so a path with a space never wins by its name there: it holds no agent back either */
+const nameProves = (c, pdName) => { const n = String(c).replace(/[^a-zA-Z0-9]/g, '-'); return n === pdName || (pdName.length > 200 && n.startsWith(pdName.slice(0, 200))); };
 const LEFT = Object.freeze({ left: true });   // thrown by the reader below when its walk leaves the folder: no answer, never «no cwd»
 function makeProjectCwdReader(leave = null, missed = () => { }) {
   const winMemo = new Map();   // fp|tail → [cwd…]
   const dirMemo = new Map();   // pdAbs → cwd|null  (the sibling fallback)
   const sidMemo = new Map();   // pdAbs|sid → cwd|null
-  const unsure = new Map();    // pdAbs|sid → { code, place } of a read that was not answered, where no transcript of the folder told the project
+  const unsure = new Map();    // pdAbs|sid → { code, place } of a read that was not answered, where what was read does not tell the project for sure
   /** Ordered distinct cwds stated inside one bounded window of a transcript. */
   function* readCwds(fp, tail) {
     const key = fp + (tail ? '|t' : '|h');
@@ -178,7 +183,7 @@ function makeProjectCwdReader(leave = null, missed = () => { }) {
         let r; try { r = JSON.parse(line); } catch { continue; } // a cut line never parses
         if (r && typeof r.cwd === 'string' && r.cwd && !out.includes(r.cwd)) out.push(r.cwd);
       }
-    } catch (e) { missed(e, fp); out.dark = (fd == null || (e && e.code === 'ESHORTREAD') ? unansweredOf : systemOf)(e); } finally { if (fd != null) { try { yield* disk('close', fd); } catch { } } }
+    } catch (e) { missed(e, fp); out.dark = (fd == null ? unansweredOf : systemOf)(e); } finally { if (fd != null) { try { yield* disk('close', fd); } catch { } } }
     winMemo.set(key, out);
     return out;
   }
@@ -202,15 +207,17 @@ function makeProjectCwdReader(leave = null, missed = () => { }) {
       }
       out = dirMemo.get(pdAbs);
     }
-    // B-41bc: «no transcript tells it» is for a folder whose transcripts were READ (all of them were asked by now): one the storage refused leaves it not known
-    if (!out) for (const fp of [own, ...mains]) for (const end of ['|h', '|t']) { const w = winMemo.get(fp + end); if (w && w.dark && !unsure.has(sk)) unsure.set(sk, { code: w.dark, place: fp }); }
+    // B-41bc: «no transcript tells it» is for a folder whose transcripts were READ (all of them were asked by now): one the storage refused, or that came back short, leaves it
+    // not known. So does a path the folder's name does not prove, told while a window of the conversation's OWN file was not read (主开发 r16562): that window may say the newer one
+    const asked = !out ? [own, ...mains] : nameProves(out, pdName) ? [] : [own];
+    for (const fp of asked) for (const end of ['|h', '|t']) { const w = winMemo.get(fp + end); if (w && w.dark && !unsure.has(sk)) unsure.set(sk, { code: w.dark, place: fp }); }
     sidMemo.set(sk, out);
     return out;
   }
   /** the synchronous form (the origin backfill, a migration's step); the walk drives `.steps`, whose reads its own driver answers */
   const projectCwdFor = (pdAbs, pdName, sid, mains) => driveSync(cwdSteps(pdAbs, pdName, sid, mains));
   projectCwdFor.steps = cwdSteps;
-  /** after either: the refused read its answer hangs on ({ code, place: the transcript }), or null */
+  /** asked by the WALK, after `.steps`: the read its answer hangs on ({ code, place: the transcript }), or null. The backfill does not ask it: a parent it could not read stays null */
   projectCwdFor.unsure = (pdAbs, sid) => unsure.get(pdAbs + '|' + sid) || null;
   return projectCwdFor;
 }

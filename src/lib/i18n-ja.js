@@ -18276,6 +18276,8 @@ export default {
   "Could not be read: {place}": "読み込めません：{place}",   // B-41bc (主开发 r16491): the folder or file, on the owner's page alone
   "Could not be read: {place}, and {n} more": "読み込めません：{place}、ほか {n} か所",
   "Export CSV (partial)": "CSV をエクスポート（一部のみ）",
+  "A range that starts after {time} can be exported now": "{time} より後に始まる期間なら、今すぐエクスポートできます",
+  "A shorter range, of newer days alone, can be exported now": "新しい日だけの短い期間なら、今すぐエクスポートできます",
   "The file is made without the newest usage, and every row of it says so": "ファイルに最新の使用量は含まれず、各行にその旨が入ります",
   "without the newest usage": "最新の使用量を含みません",   // a cell of that file
   "not in the ledger yet — a disk the usage is read from does not answer": "まだ台帳に未記帳 — 使用量の読み込み元のディスクが応答していません",   // B-54e3 (主开发 r16052): a usage walk that stands on a disk, said

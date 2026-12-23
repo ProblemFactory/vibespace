@@ -18277,6 +18277,8 @@ export default {
   "Could not be read: {place}": "读不出来：{place}",   // B-41bc (主开发 r16491): the folder or file, on the owner's page alone
   "Could not be read: {place}, and {n} more": "读不出来：{place}，另有 {n} 处",
   "Export CSV (partial)": "导出 CSV（不全）",
+  "A range that starts after {time} can be exported now": "从 {time} 之后开始的时间段，现在就可以导出",
+  "A shorter range, of newer days alone, can be exported now": "更短、只含较新日期的时间段，现在就可以导出",
   "The file is made without the newest usage, and every row of it says so": "导出的文件不含最新的用量，每一行都会注明",
   "without the newest usage": "不含最新的用量",   // a cell of that file
   "not in the ledger yet — a disk the usage is read from does not answer": "尚未入账——读取用量所需的磁盘没有回应",   // B-54e3 (主开发 r16052): a usage walk that stands on a disk, said

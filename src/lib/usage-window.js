@@ -9,7 +9,7 @@ import { showContextMenu } from './utils.js';
 import { escHtml, fetchJson, showToast, copyText, heldWordsOf } from './utils.js';
 import { createBackendIconHtml, getBackendMeta } from './agent-meta.js';
 import { registerWindowType } from './window-types.js';
-import { ledgerNoteEl, ledgerNote, ledgerLoadingOf, isEarlyPartial, exportOf, ownAsks } from './usage-ledger-note.js'; // B-9428 r4: a partial / as-of answer says so under the totals; ledger-boot-load follow-up: LOADING is a state
+import { ledgerNoteEl, ledgerNote, ledgerLoadingOf, isEarlyPartial, exportOf, soonerOf, ownAsks } from './usage-ledger-note.js'; // B-9428 r4: a partial / as-of answer says so under the totals; ledger-boot-load follow-up: LOADING is a state
 import { tailOf } from './account-tails.js'; // B-ba7d: a usage row carries no key tail — the person's read does
 import { costWords, unpricedOf, unpricedModels, priceKeyOf, keepUnpriced, alsoPrices, rateProblem, pricesTornWords, pricesHeldOf, usageCsvLines, pricesHeldInLists } from './usage-cost-words.js'; // PURE (B-d578 P1-b): a cost with an unknown part says so
 import { onHeldLists } from './held-lists.js'; // r3837 (1): the family's own signal — the window follows the prices' hold
@@ -602,7 +602,7 @@ function renderControls(app, state, load, rerender) {
   const csv = document.createElement('button'); csv.className = 'usage-btn usage-export'; csv.textContent = t('Export CSV');
   csv.onclick = () => exportCsv(state.data);
   // B-cdad: an early answer's partial totals are never written to a file as the whole — the export waits for the rest
-  if (exportOf(state.data) === 'wait') { csv.disabled = true; csv.title = t('The export waits until the rest is read'); }
+  if (exportOf(state.data) === 'wait') { csv.disabled = true; const s = soonerOf(state.data, (ms) => stampAt(ms, { words: true })); csv.title = s ? t(s.words, s.vars) : t('The export waits until the rest is read'); }
   // B-41bc: …unless the rest does not come (a disk that does not answer, or refuses): the file is made, and says so on every row
   else if (exportOf(state.data) === 'partial') { csv.textContent = t('Export CSV (partial)'); csv.title = t('The file is made without the newest usage, and every row of it says so'); }
   const refresh = document.createElement('button'); refresh.className = 'usage-btn'; refresh.textContent = t('Refresh');
