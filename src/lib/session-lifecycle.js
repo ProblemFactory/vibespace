@@ -2270,6 +2270,9 @@ export function installSessionLifecycle(App, ctx = {}) {
         : linked ? ' ' + t('· is {host}’s machine login (same account)', { host: rHostName })
         : held ? ' ' + t('· own login held on {host}', { host: rHostName }) : '';
       let block = subBlock(a);
+      // an account that runs on this machine only: certain from its row (no «unconfirmed» while the machine is asked), and nothing in Manage agents changes it —
+      // no door on this line; what runs there, that machine's own login, is a row of this menu
+      if (block && a.hereOnly && !cur) { items.push({ label: a.name + suffix, off: block }); continue; }
       // A reason derived from the LEGACY fallback (no verdict for this host
       // yet) is a guess — say so in the tooltip rather than let a cold cache
       // speak with the server's authority.

@@ -2517,6 +2517,10 @@ class App {
         const lost = all.find(a => a.id === prev);
         if (prevOpt?.disabled || list.includes(lost) || (own && prev && !lost)) fell(lost?.name || names[prev] || prev);
       }
+      // «Default» names an account that runs on this machine only, and another one is picked: no row is picked for the person (who pays never moves in silence) —
+      // the form's foot says it before the press (_nsRefusal), and so does the note that a pick went back to Default
+      const defHere = awayOnly(list.find(a => a.id === defId)) ? t('“{name}” runs on this machine only. On another machine, pick that machine’s own login.', { name: defName }) : '';
+      if (defHere) { acctSel.options[0].dataset.here = defHere; if (prevOpt?.disabled && !acctSel.value) showToast(defHere, { type: 'error' }); }
     };
     this._updateAcctRow = updateAcctRow; // freshest closure wins
     if (acctSel) acctSel._drawnFor = '';   // this opening draws its row for itself

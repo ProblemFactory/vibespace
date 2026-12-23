@@ -629,13 +629,17 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
       }
       return [t('blocked on this host'), t('Subscription logins don’t ship to this machine — log in there, or use an API-key account')];
     };
-    for (const [v, label, blocked, acctRec] of [['', t('Default')], ['subscription', globalLabel], ...accts.map(x => [x.id, x.type === 'subscription' ? `${x.name} (${t('subscription')})` : (x.tail ? `${x.name} — API …${x.tail}` : x.name), subBlocked(x), x])]) {   // B-ba7d: no tail known ⇒ the name alone
+    // «Default» names an account that runs on this machine only: marked, still a choice (the create refuses it by name). The machine's own login is named as that
+    // machine's, the row the sentence points at
+    const defHere = rHost ? accts.find((x) => x.hereOnly && x.id === app._accounts?.[bill.defaultIdField]) : null;
+    for (const [v, label, blocked, acctRec] of [['', t('Default')], ['subscription', (rHost && bill.pickLoginHost) ? t(bill.pickLoginHost) : globalLabel], ...accts.map(x => [x.id, x.type === 'subscription' ? `${x.name} (${t('subscription')})` : (x.tail ? `${x.name} — API …${x.tail}` : x.name), subBlocked(x), x])]) {   // B-ba7d: no tail known ⇒ the name alone
       const o = document.createElement('option'); o.value = v;
       if (blocked) {
         const [why, tip] = blockedNote(acctRec || {});
         o.textContent = label + ' · ' + why;
         o.disabled = true; o.title = tip;
       } else o.textContent = label;
+      if (!v && defHere) { const [why, tip] = blockedNote(defHere); o.textContent = label + ' · ' + why; o.title = tip; }
       acctSel.appendChild(o);
     }
     acctSel.value = [...acctSel.options].some(o => o.value === (savedCfg.account || '')) ? (savedCfg.account || '') : '';

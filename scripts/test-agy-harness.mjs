@@ -277,9 +277,9 @@ console.log('— ⑨ NAMED ACCOUNTS: «Add Google account (Antigravity)» = a HO
     ok('…and the verdict the pages read says so, «Ship subscription logins» on or off, an ssh machine or a paired one: this-machine-only; on this machine it starts', JSON.stringify(seen) === JSON.stringify(['false,,this-machine-only', 'false,,this-machine-only', 'false,,this-machine-only', 'true,local-env']), seen);
     const rel = (() => { const was = am._credsOf; am._credsOf = (b) => ({ ...was.call(am, b), localOnly: false }); try { return onHost({ allowShip: true }); } finally { delete am._credsOf; } })();
     ok('…CONTROL: the verdict without the harness\'s declaration is the release\'s — «ship», for a start the create refuses', rel === 'true,ship,', rel);
-    const claudeRow = am.add({ name: 'A key', key: 'sk-ant-api03-' + 'k'.repeat(80) }).id, rowsNow = am.list().accounts;
-    ok('…its row tells the page before any machine answers (hereOnly), from the harness\'s own creds.localOnly; a Claude row carries no such field', rowsNow.find((a) => a.id === c.id).hereOnly === true && !('hereOnly' in rowsNow.find((a) => a.id === claudeRow)), rowsNow.map((a) => [a.backend, a.hereOnly]));
-    am.remove(claudeRow);
+    const claudeRow = am.add({ name: 'A key', key: 'sk-ant-api03-' + 'k'.repeat(80) }).id, team = am.createPool({ name: 'Team', backend: 'antigravity' }).id, rowsNow = am.list().accounts;
+    ok('…its row tells the page before any machine answers (hereOnly), from the harness\'s own creds.localOnly, a pool of its accounts too; a Claude row carries no such field', rowsNow.find((a) => a.id === c.id).hereOnly === true && rowsNow.find((a) => a.id === team).hereOnly === true && !('hereOnly' in rowsNow.find((a) => a.id === claudeRow)), rowsNow.map((a) => [a.backend, a.hereOnly]));
+    am.remove(claudeRow); am.remove(team);
     am.setDefault(c.id, 'antigravity');
     ok('the default is the descriptor\'s field (defaultAntigravityAccountId), a no-pick spawn takes it, "subscription" = the machine login', am.list().defaultAntigravityAccountId === c.id && am.resolveForSpawn(undefined, 'antigravity')?.id === c.id && am.resolveForSpawn('subscription', 'antigravity') === null);
     ok('…the claude / codex defaults are untouched', am.list().defaultAccountId === null && am.list().defaultCodexAccountId === null);

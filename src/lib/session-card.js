@@ -1104,7 +1104,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
         const awayOnly = (a) => !!s.host && (a.type === 'provider' || !!a.hereOnly);   // …and an account whose sign-in never leaves this machine (the row's `hereOnly`)
         const savedPv = acctList.find((a) => awayOnly(a) && a.id === overrides.account) || null;
         const acctOpts = [
-          { value: 'subscription', label: tr(billingRow(backend).switchLogin) },
+          { value: 'subscription', label: tr((s.host && billingRow(backend).pickLoginHost) || billingRow(backend).switchLogin) },   // a card that carries another machine: that machine's own
           // Pooled pseudo-account (either backend): names its CURRENT target —
           // the old else-branch labeled it "— API …undefined" (2.369.18, same
           // class as the New Session dialog's fix)
@@ -1140,6 +1140,9 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
           pop.appendChild(note);
         } else pop.appendChild(makeRow(tr('Account'), acctOpts, 'account'));
         if (savedPv) { const note = document.createElement('div'); note.className = 'session-config-note chat-status-dim'; note.textContent = savedPv.type === 'provider' ? tr('A third-party model runs on this machine only for now — start the conversation here') : tr('“{name}” runs on this machine only. On another machine, pick that machine’s own login.', { name: savedPv.name }); pop.appendChild(note); }
+        // nothing picked for it, and «Default» names such an account: said under the row (the unticked row shows no name of its own)
+        const defHere = overrides.account ? null : acctList.find((a) => a.hereOnly && awayOnly(a) && a.id === app._accounts?.[billingRow(backend).defaultIdField]);
+        if (defHere) { const note = document.createElement('div'); note.className = 'session-config-note chat-status-dim'; note.textContent = tr('Default ({name})', { name: defHere.name }) + ' — ' + tr('“{name}” runs on this machine only. On another machine, pick that machine’s own login.', { name: defHere.name }); pop.appendChild(note); }
       }
     };
 

@@ -1047,7 +1047,7 @@ const fn = (m, k) => !!(CL && CL[m] && typeof CL[m][k] === 'function');
     && now.filter((r) => !r.dead).every((r) => r.resume === 'serves'),
     'B-8703 follow: ONE verdict for both lists AND the resume\'s (src/resume-account.js) — over the same seven accounts (local and remote) the billing menu and Session Properties offer and refuse the same ones; a dead long-lived token (local and not signed in, the host\'s «oat-expired», a usable-oat verdict whose days ran out) is refused by all three, with the menu\'s sentence and Properties\' mark; a token on its LAST day (0 days left) serves in all three, as on the server', { now, apart: apart(now) });
   ok(pre.length === 7 && apart(pre).join() === 'dead,r-stale', 'CONTROL: Session Properties\' rule before the follow (its oatDeadFor line out) — the two lists apart on the local dead token and the stale usable verdict, by name', apart(pre));
-  // AN ACCOUNT WHOSE SIGN-IN NEVER LEAVES THIS MACHINE (an Antigravity one: its row's `hereOnly`, scripts/test-agy-harness.mjs ⑧ — the create refuses it on
+  // AN ACCOUNT WHOSE SIGN-IN NEVER LEAVES THIS MACHINE (an Antigravity one: its row's `hereOnly`, scripts/test-agy-harness.mjs ⑨ — the create refuses it on
   // another machine whatever «Ship subscription logins» says). With that setting on, New Session, the billing menu and Session Properties offered it there;
   // with it off they told of the setting, which would not help. Every list says «this machine only», with no answer of the machine needed; here it is offered
   const APS = fs.readFileSync(path.join(REPO, 'src/lib/app.js'), 'utf8');
@@ -1080,6 +1080,35 @@ const fn = (m, k) => !!(CL && CL[m] && typeof CL[m][k] === 'function');
   const pops = awM && flM && whM ? [popRows(null, 'agy-w'), popRows('host-b', ''), popRows('host-b', 'agy-w'), popRows('host-b', 'pv-1')] : null;
   ok(JSON.stringify(pops) === JSON.stringify([{ rows: ['agy-w', 'agy-x', 'pv-1'], said: null }, { rows: ['agy-x'], said: null }, { rows: ['agy-w', 'agy-x'], said: HERE }, { rows: ['agy-x', 'pv-1'], said: 'A third-party model runs on this machine only for now — start the conversation here' }]),
     'a stopped conversation\'s settings: on another machine the account is left out of the list; saved there already, it stays with the sentence; on this machine it is a choice as before', pops);
+  // round 645's smalls, each from the drawing lines themselves. THE BILLING MENU'S ROW: what is certain from the row carries no «unconfirmed» while the machine is asked, and no door that changes nothing
+  const AGB = require(path.join(REPO, 'src/harnesses/antigravity.js')).ui.billing, COLD = ' (unconfirmed — host-b hasn’t answered the availability check yet)';
+  const rowM = /\n( {6}let block = subBlock\(a\);\n[\s\S]*?\n {6}if \(block && !cur\) \{[^\n]*continue; \})\n/.exec(SLS);
+  const drawn = (x, why, body = rowM && rowM[1]) => { if (!body) return null; const items = []; new Function('rows', 'subBlock', 'verdictsCold', 't', 'rHostName', 'cur', 'items', 'suffix', `for (const a of rows) { ${body}\n items.push({ off: null }); }`).call(app, [x], () => why, true, tt, 'host-b', false, items, ''); return items.map((i) => [i.off, i.offDoor ? i.offDoor.label : null]); };
+  const HERE_LINE = 'if (block && a.hereOnly && !cur)', rows = { here: drawn(work, HERE), other: drawn({ id: 'c', name: 'C' }, 'why'), red: rowM && rowM[1].includes(HERE_LINE) ? drawn(work, HERE, rowM[1].replace(HERE_LINE, 'if (false)')) : null };
+  ok(JSON.stringify(rows) === JSON.stringify({ here: [[HERE, null]], other: [['why' + COLD, 'Manage agents…']], red: [[HERE + COLD, 'Manage agents…']] }),
+    'the billing menu while the machine has not answered: such an account\'s line is its one sentence, with no «unconfirmed» and no «Manage agents…»; every other blocked line keeps both; RED without its branch', rows);
+  // SESSION PROPERTIES › On resume: «Default» naming such an account is marked and stays a choice; the machine's own login is named as that machine's
+  const opM = /\n( {4}const defHere = rHost \?[\s\S]*?\n {6}acctSel\.appendChild\(o\);\n {4}\})\n/.exec(SPS);
+  const resumeOn = (host, defId, row = work) => { if (!opM) return null; const sel = new Nd('select'); new Function('rHost', 'accts', 'app', 'bill', 't', 'globalLabel', 'subBlocked', 'blockedNote', 'document', 'acctSel', opM[1])(host, [row], { _accounts: { [AGB.defaultIdField]: defId } }, AGB, tt, tt(AGB.globalLogin), (x) => !!host && !!x.hereOnly, (x) => note(x, host, {}), DOC, sel); return sel.children.map((o) => [o.value, o.textContent, !!o.disabled, o.title || ''].join(' | ')); };
+  const resumes = [resumeOn('host-b', 'agy-w'), resumeOn('host-b', null), resumeOn(null, 'agy-w')];
+  ok(JSON.stringify(resumes) === JSON.stringify([[' | Default · this machine only | false | ' + HERE, 'subscription | Google login (on the host) | false | ', 'agy-w | Work (subscription) · this machine only | true | ' + HERE],
+    [' | Default | false | ', 'subscription | Google login (on the host) | false | ', 'agy-w | Work (subscription) · this machine only | true | ' + HERE], [' | Default | false | ', 'subscription | Google login | false | ', 'agy-w | Work (subscription) | false | ']]),
+    'Session Properties for a conversation on another machine: a Default that names such an account says «this machine only» and can still be picked, and that machine\'s own login says whose it is; another default, and this machine, as before', resumes);
+  // A STOPPED CONVERSATION'S SETTINGS: the same login named so, and a line under the row where nothing is picked and «Default» is such an account
+  const mlM = /value: 'subscription', label: (tr\([^\n]+?\)) \},   \/\//.exec(SCS), dhM = /\n {8}const defHere = ([^;]+);\n {8}if \(defHere\) \{[^\n]*note\.textContent = ([^;]+); pop\.appendChild\(note\)/.exec(SCS);
+  const stopped = (host, saved, defId) => (awM && mlM && dhM ? new Function('s', 'acctList', 'overrides', 'tr', 'app', 'backend', 'billingRow', `const awayOnly = ${awM[1]}; const defHere = ${dhM[1]}; return [${mlM[1]}, defHere ? ${dhM[2]} : null].join(' | ');`)({ host }, [work, { id: 'agy-x', name: 'X', type: 'subscription' }], { account: saved }, tt, { _accounts: { [AGB.defaultIdField]: defId } }, 'antigravity', () => AGB) : null);
+  const stops = [stopped('host-b', '', 'agy-w'), stopped('host-b', 'agy-x', 'agy-w'), stopped('host-b', '', 'agy-x'), stopped(null, '', 'agy-w')];
+  ok(JSON.stringify(stops) === JSON.stringify(['Google login (on the host) | Default (Work) — ' + HERE, 'Google login (on the host) | ', 'Google login (on the host) | ', 'Google login | ']),
+    'a stopped conversation\'s settings on another machine: that machine\'s own login says whose it is; nothing picked and a Default that is such an account: one line says so, gone where an account is picked, for another default, and on this machine', stops);
+  // NEW SESSION: the form stands on that Default, no row picked for the person; its foot says it before the press, and so does the note that a pick went back to Default
+  const NFS = fs.readFileSync(path.join(REPO, 'src/lib/new-session-form.js'), 'utf8');
+  const nhM = /\n( {6}const defHere = awayOnly\([\s\S]*?\n {6}if \(defHere\) \{[^\n]*\})\n/.exec(APS), rfM = /\n  App\.prototype\._nsRefusal = function \(\) \{\n([\s\S]*?)\n  \};\n/.exec(NFS);
+  const form = (away, lost, hidden = false) => { if (!nhM || !rfM) return null; const said = [], sel = { value: '', options: [{ dataset: {} }] }; new Function('awayOnly', 'list', 'defId', 'defName', 't', 'acctSel', 'prevOpt', 'showToast', nhM[1])((a) => away && !!a?.hereOnly, [work], 'agy-w', 'Work', tt, sel, lost ? { disabled: true } : null, (w) => said.push(w));
+    const els = { 'row-account': { style: { display: hidden ? 'none' : '' } }, 'input-account': { selectedOptions: [sel.options[0]] }, 'input-backend': { value: 'antigravity' } };
+    const no = new Function('$', 'createRefusal', 'terminalOnly', 'document', rfM[1]).call({ _ns: {} }, (id) => els[id] || null, () => null, () => false, { querySelector: () => null }); return [sel.value, no && no.row, no && no.text, ...said].join(' | '); };
+  const forms = [form(true, false), form(true, true), form(false, true), form(true, false, true)];
+  ok(JSON.stringify(forms) === JSON.stringify([' | account | ' + HERE, ' | account | ' + HERE + ' | ' + HERE, ' |  | ', ' |  | ']),
+    'New Session on another machine with such a Default: it stays picked, the foot says the sentence before the press, and a pick that went back to it is told so too; on this machine, and where the harness has no account row, nothing is said', forms);
   // r919 item 4: the «On resume» row WRAPS when doors join it (two accounts, a phone) — the row the door loop draws carries sp-doors, the
   // sheet wraps that row. The tooltip names the button by its own words (the round's catch: one source of the label)
   const loopM = /\n(    for \(const x of accts\) if \(oatDeadFor\(x, vOf\(x\)\)\) \{[^\n]*\}\n)/.exec(SPS);

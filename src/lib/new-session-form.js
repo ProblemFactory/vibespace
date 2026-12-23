@@ -430,6 +430,8 @@ export function installNewSessionForm(App) {
 
   // ── FOOTER ──────────────────────────────────────────────────────────────────
   App.prototype._nsRefusal = function () {
+    const here = $('row-account')?.style.display === 'none' ? '' : $('input-account')?.selectedOptions?.[0]?.dataset.here || '';   // «Default» stands and its account cannot run on the machine picked
+    if (here) return { row: 'account', text: here, key: null };
     const be = $('input-backend')?.value || 'claude';
     return createRefusal({ cwd: this._ns?.cwd || this._cwdField?.verdict?.() || null, modelsNone: !!document.querySelector('#row-model .ns-models-none:not(.hidden)'), models: this._modelsState?.() || 'ok', account: this._acctRefused?.() || '', noAgent: terminalOnly(be) });
   };
