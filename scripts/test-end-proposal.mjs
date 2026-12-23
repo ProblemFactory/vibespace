@@ -78,7 +78,7 @@ const world = (opts = {}, mutate = null) => {
   // a wake of any shape is COUNTED (the ladder's deliverToConversation, an ended addressee's parkEndedWake, a stash that asks to wake)
   const deliver = { stashed: [], wakes: 0, failStash: false, stashFor(cid, env) { if (this.failStash) return { stored: false }; if (env && (env.wake || /wake/i.test(String(env.kind || '')))) this.wakes++; this.stashed.push({ cid, ...env }); return { stored: true }; }, deliverToConversation() { this.wakes++; return { ok: true }; }, parkEndedWake() { this.wakes++; } };
   const ended = [];
-  const endConversation = async (target, by) => { ended.push({ target, by }); if (opts.onEnd) await opts.onEnd(target, by); return opts.endResult ? opts.endResult(target) : { ok: true }; };
+  const endConversation = async (target, by) => { ended.push({ target, by }); if (opts.onEnd) await opts.onEnd(target, by); return opts.endResult ? opts.endResult(target, by) : { ok: true }; };
   const wrote = [];
   const owners = new Map(Object.entries(opts.owners || {}));   // jobId → the conversation key it wakes
   // THE ONE DOOR's shape (src/jobs.js changeWakeGrants through jobs-wiring setWakeGrants — lane lg-store-writes): ONE act for a list of
@@ -218,6 +218,26 @@ console.log('③ THE STORE — one card per proposer (a second proposal ADDS); a
   const t2r = await ticked({ endResult: () => ({ ok: false, code: 'subject_busy' }) }, (src) => src.replace("        if (mine.length) { try { await storeWakeTicks(mine.map((x) => ({ id: x.id, grant: !x.grant })), personBy(by)); } catch { /* said below: the end failed */ } }   // not ended ⇒ its ticks go back\n", ''));
   ok(t2r.w.wrote.length === 1 && t2r.w.wrote[0].yes === true, 'RED CONTROL: without the give-back a row that was NOT ended keeps a grant its press wrote', t2r.w.wrote);
   for (const x of [t1.w, t1r.w, t2.w, t2r.w]) x.stop();
+  // 主开发 r16690 — AN END ITS MACHINE REFUSED IS NO END: the REAL end verb (src/server/conversation-ops.js) over an end body that answers as
+  // ws-handler's does (its own suite, scripts/test-conversation-end.mjs ⑦, drives that body into these three answers)
+  const OPS = 'src/server/conversation-ops.js', REFUSED = [['no-birth', 'no_birth'], ['not-read', 'not_read'], ['not-confirmed', 'not_confirmed']];
+  const refusedPresses = async (ops) => {
+    const out = [];
+    for (const [reason] of REFUSED) {
+      const door = ops.forDeps({ activeSessions: new Map([['sess-aaaa', { backend: 'claude', backendSessionId: 'aaaa' }]]),
+        endSession: async (d, o) => { o.reply({ type: 'killed', sessionId: d.sessionId, resolvedId: d.sessionId, ok: false, reason }); } });
+      const { w, r } = await ticked({ endResult: (target, by) => door.endConversation(target, by) });
+      const card = openProps(w).map((i) => w.todos.get(i).card)[0], said = w.deliver.stashed.at(-1).text;
+      out.push([r.failed.map((x) => x.failed).join(), r.terminated.length, r.open, card ? card.rows.map((x) => `${x.key} ${x.failed}`).join() : null, w.wrote.map((x) => `${x.id}:${x.yes}`).join(), r.granted.length, /not ended — the end failed: Conv aaaa \(claude:aaaa; (\w+): /.exec(said)?.[1] || null, /— terminated: /.test(said)]);
+      w.stop();
+    }
+    return out;
+  };
+  const f1 = await refusedPresses(require(path.join(REPO, OPS))), fx = await refusedPresses(loadMutated(OPS, (src) => anchored(src, '    return refused || r;', '    return r;', OPS)));
+  ok(JSON.stringify(f1) === JSON.stringify(REFUSED.map(([, code]) => [code, 0, true, `claude:aaaa ${code}`, 'job-a:true,job-a:false', 0, code, false])),
+    'AN END THE CONVERSATION\'S MACHINE REFUSED (no birth on record, not read, not confirmed): the card stays open with that name on its row, nothing counts as terminated, its job ticks go back, and the proposer reads the name', f1);
+  ok(JSON.stringify(fx) === JSON.stringify(REFUSED.map(() => ['', 1, false, null, 'job-a:true', 1, null, true])),
+    'RED CONTROL: without that reading the press counts it as terminated: the card closes, the grant stays and the proposer is told it ended, of a conversation that runs on', fx);
 }
 {
   const w = world();

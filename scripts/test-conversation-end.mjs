@@ -244,6 +244,10 @@ console.log('\n— ⑦ an end that waits carries the mark: its own terminal\'s e
   const KEY = { kind: 'automation', key: 'k-made-up' }, a1 = await refusedTo('key', KEY), ax = await refusedTo('key-red', KEY, opsRed([' : endRefusedOf(a, hit.id) || refusal(', ' : refusal('], 'unnamed'));
   ok(same(a1, named), '⑦ an end the machine refuses (no birth on record, not read, not confirmed and not to be written as owed) is told to an automation key by that name; the row stands', a1);
   ok(same(ax, REFUSES.map(() => ['not_found', false, true])), '⑦ RED (not named): «no live conversation by that id» of one that is there', ax);
+  // …and to a person's press on a For-you proposal (主开发 r16690): its card reads the answer (scripts/test-end-proposal.mjs), and no answer reads as ended
+  const PRESS = { kind: 'human', proposedBy: { key: 'claude:p0p0', name: 'Manager' } }, p1 = await refusedTo('press', PRESS), px = await refusedTo('press-red', PRESS, opsRed(['    return refused || r;', '    return r;'], 'unread'));
+  ok(same(p1, named), '⑦ …and to the press of a For-you proposal, by the same name', p1);
+  ok(same(px, REFUSES.map(() => [null, false, true])), '⑦ RED (the refusal not read): the press hears nothing of it, which its card counts as ended', px);
 }
 
 console.log('\n— ⑨ a removal the disk refuses: the conversation is ended and the person is told what may come back');

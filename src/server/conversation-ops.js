@@ -588,7 +588,9 @@ function opsOver(getDeps) {
     // ended (its card says why), never as «terminated»; as the automation branch above says it
     const a = said[said.length - 1] || null;
     if (a && a.type === 'killed' && a.reason === 'end-broke') return { ...refusal('end_broke', 'the end broke partway — some of its processes may still run; end it again'), sessionId: a.resolvedId || eid || null };
-    return r;
+    // 主开发 r16690: …and so is an end its machine REFUSED (END_REFUSED above): the conversation stands, so its proposal stays open with that name
+    const refused = endRefusedOf(a, eid);
+    return refused || r;
   }
   /** (r6039 (1), r6083) did a person's end reach this conversation at or after `since` — found by EITHER name, the conversation's backend
    *  id or its server id `id` (the page's frame names that alone)? Then the note is used up ONCE, under every name; `keep` (the default)
