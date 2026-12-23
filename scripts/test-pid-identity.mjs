@@ -703,6 +703,65 @@ console.log('— r12296: the group end (holdGroup / endGroup) and the GROUP clas
     } finally { for (const c of kids) E.endChild(c); if (left) endKnown(left, 'the sleep the red left'); }
     ok(unsentR.length === 0, 'the sleep the red left is ended by the birth it wrote');
   }
+  // REAL (主开发 r16406): A STAND-IN'S OWN LOG IS READ LINE BY LINE. One that cannot be read is a birth with no number: nobody is signalled for it and the
+  // row that closes the suite is red by it. RED: a copy that passes it over says that nothing runs on
+  {
+    const HEF = path.join(REPO, 'scripts', 'lib', 'held-ends.mjs'), HE = await import('./lib/held-ends.mjs'), dropF = path.join(tmp, 'held-ends-drop.mjs'), odd = path.join(tmp, 'log-odd'), torn = path.join(tmp, 'log-torn'), P = noProcessPid(6);
+    const line = (o) => JSON.stringify({ ns: 'x', ...o });
+    fs.writeFileSync(dropF, editAnchor(editAnchor(fs.readFileSync(HEF, 'utf8'), 'return { pid: null, starttime: null, line: l.slice(0, 160) };\n  });', 'return null;\n  }).filter(Boolean);', 'scripts/lib/held-ends.mjs'), "from './ends-by-identity.mjs'", `from ${JSON.stringify(pathToFileURL(path.join(REPO, 'scripts', 'lib', 'ends-by-identity.mjs')).href)}`, 'scripts/lib/held-ends.mjs'));
+    fs.writeFileSync(odd, `${line({ pid: P, start: '12' })}\n${line({ pid: P, starttime: 13 })}\n\n7\nnull\n${line({ pid: P })}\n${line({ start: '14' })}\n${line({ pid: P, start: '15' })}`);   // the last one has no line end: it is not whole yet
+    fs.writeFileSync(torn, `${line({ pid: P, start: '12' })}\n{"ns":"x","pid":${P},"sta\n`);
+    const got = HE.loggedBirths(odd).map((b) => [b.pid === P, b.starttime, b.line || null]);
+    ok(JSON.stringify(got) === JSON.stringify([[true, '12', null], [true, 13, null], [false, null, '7'], [false, null, 'null'], [true, null, null], [false, null, '{"ns":"x","start":"14"}']]) && HE.loggedBirths(path.join(tmp, 'no-such-log')).length === 0, `loggedBirths over odd lines (r16406): a number and a start, in either spelling; a line that is no object, or names no number, is a birth with none and carries its text; no start is no start; a line with no end is not read; no such file, none`);
+    const close = async (M) => { const reds = [], h = M.heldEnds((n) => reds.push(n)), rows = M.loggedBirths(torn).map((b) => [b, 'a browser of the stand-in']), rest = await h.endRest(rows, { ms: 50 }); for (const [b, what] of rows) h.endKnown(b, what); return { ok: rest.ok, held: rest.held, left: rest.left, reds }; };
+    const ours = await close(HE), drops = await close(await import(pathToFileURL(dropF).href)), named = (s) => /^(END NOT SENT: SIGKILL to )?a browser of the stand-in,? \(?a line of its log that cannot be read: «\{"ns":"x","pid":/.test(s || '');
+    ok(ours.ok === false && ours.held === 2 && ours.left.length === 1 && named(ours.left[0]) && ours.reds.length === 1 && named(ours.reds[0]) && drops.ok === true && drops.held === 1 && drops.reds.length === 0, `a line cut short (r16406): the suite's close and its end are red by that line, and the one before it is still read — RED (a copy that passes it over): «nothing runs on», ${drops.held} held`);
+  }
+  // REAL (主开发 r16406): THE STAND-IN BROWSER TWELVE SUITES SHARE ends what its state names by number AND start. A state with no start may name another's process.
+  // RED: the stand-in as it was, «no start» read as «the same»
+  {
+    const FA = await import('./fixtures/fake-agent-browser.mjs'), kids = [], redsF = [], { endKnown } = (await import('./lib/held-ends.mjs')).heldEnds((name) => redsF.push(name)), made = [];
+    const make = (tag, was) => {
+      const st = path.join(tmp, `ab-${tag}`), f = FA.writeFakeAgentBrowser(path.join(tmp, `ab-${tag}-bin`), st); made.push(st);
+      if (was) fs.writeFileSync(f.bin, editAnchor(fs.readFileSync(f.bin, 'utf8'), 'const still = (s) => s.start != null && startOf', 'const still = (s) => s.start == null || startOf', 'scripts/fixtures/fake-agent-browser.mjs'));
+      return { st, f };
+    };
+    /** one call of the stand-in over a state that names a sleep of this suite → does the sleep live, was it told to end */
+    const ask = async ({ st, f }, words, { start = false, v = '0.38.1' } = {}) => {
+      const c = spawn('sleep', ['30'], { stdio: 'ignore' }); kids.push(c); const id = E.idOf(c.pid), n0 = f.restarts().length, c0 = f.closes().length;
+      fs.writeFileSync(path.join(st, 'x.json'), JSON.stringify({ pid: c.pid, version: '0.38.1', ...(start ? { start: String(id.starttime) } : {}) }));
+      const r = spawnSync(process.execPath, [f.bin, ...words], { encoding: 'utf8', env: { PATH: process.env.PATH || '/usr/bin:/bin', FAKE_AB_STATE: st, AGENT_BROWSER_NAMESPACE: 'x', FAKE_AB_VERSION: v } });
+      const ends = f.restarts().length - n0 + f.closes().slice(c0).reduce((n, x) => n + x.closed, 0), over = () => E.PI.judge(id).verdict !== 'same';
+      return { code: r.status, ends, lives: ends ? !(await until(over, 3000)) : !over() };
+    };
+    try {
+      const now = make('now', false), was = make('was', true), say2 = (x) => JSON.stringify(x);
+      const [a, b, c] = [await ask(now, ['close', '--all']), await ask(now, ['get', 'cdp-url'], { v: '0.39.9' }), await ask(now, ['close', '--all'], { start: true })];
+      ok(a.code === 0 && a.ends === 0 && a.lives && b.code === 0 && b.ends === 0 && b.lives && c.code === 0 && c.ends === 1 && !c.lives, `REAL (r16406): the shared stand-in browser, asked to close and asked by another version, signals nobody where its state names no start; with the start it ends that process — ${say2([a, b, c])}`);
+      const [ra, rb] = [await ask(was, ['close', '--all']), await ask(was, ['get', 'cdp-url'], { v: '0.39.9' })];
+      ok(ra.ends === 1 && !ra.lives && rb.ends === 1 && !rb.lives, `RED (r16406; «no start» read as «the same», as it was): both calls end a process by its number alone — ${say2([ra, rb])}`);
+    } finally { for (const c of kids) E.endChild(c); for (const st of made) for (const id of FA.startedIn(st)) endKnown(id, 'the browser the red started again'); }
+    ok(redsF.length === 0, 'the browser the red started again is ended by the birth its log carries');
+    // a suite that writes a stand-in, points it at a second folder too and arms nothing itself, stopped by a hang-up. RED: the stand-in's file with its
+    // arming cut, and with its walk of the one folder alone
+    const FAF = path.join(REPO, 'scripts', 'fixtures', 'fake-agent-browser.mjs'), hupF = path.join(tmp, 'hung-up.mjs'), runs = [], places = [];
+    const copyOf = (name, from, to) => { const f = path.join(tmp, name); fs.writeFileSync(f, editAnchor(editAnchor(fs.readFileSync(FAF, 'utf8'), from, to, 'scripts/fixtures/fake-agent-browser.mjs'), "from '../lib/held-ends.mjs'", `from ${JSON.stringify(pathToFileURL(path.join(REPO, 'scripts', 'lib', 'held-ends.mjs')).href)}`, 'scripts/fixtures/fake-agent-browser.mjs')); return f; };
+    const bareF = copyOf('fake-unarmed.mjs', 'armEnds(() => { for (const own of WRITTEN)', '(() => { for (const own of WRITTEN)'), oneF = copyOf('fake-one-folder.mjs', 'return [own, ...new Set(', 'return [own]; void [...new Set(');
+    fs.writeFileSync(hupF, "import fs from 'node:fs';\nimport { spawnSync } from 'node:child_process';\nconst { writeFakeAgentBrowser } = await import(process.argv[2]);\nconst own = process.argv[3], f = writeFakeAgentBrowser(own + '-bin', own);\nfs.mkdirSync(own + '-2');\nfor (const st of [own, own + '-2']) spawnSync(process.execPath, [f.bin, 'open', 'about:blank'], { env: { PATH: process.env.PATH, FAKE_AB_STATE: st } });\nconsole.log('UP');\nsetTimeout(() => { }, 60000);\n");
+    /** → how it ended, and which of its two browsers (its own folder's, the second one's) is over; `want` of them are waited for */
+    const hungUp = async (file, own, want) => {
+      const c = spawn(process.execPath, [hupF, pathToFileURL(file).href, own], { stdio: ['ignore', 'pipe', 'inherit'] }), at = [own, `${own}-2`]; let out = ''; runs.push(c); places.push(...at); c.stdout.on('data', (d) => { out += d; });
+      const gone = new Promise((r) => c.on('close', (code, signal) => r({ code, signal }))), up = await until(() => out.includes('UP') || c.exitCode !== null, 30000), ids = at.map((d) => FA.startedIn(d)[0]);
+      c.kill('SIGHUP'); const end = await gone, over = (id) => !!id && E.PI.judge(id).verdict !== 'same';
+      await until(() => ids.filter(over).length >= want, 3000);
+      return { by: end.code ?? end.signal, up, born: ids.filter(Boolean).length, over: ids.map(over) };
+    };
+    try {
+      const [armed, bare, one] = await Promise.all([hungUp(FAF, path.join(tmp, 'ab-hup'), 2), hungUp(bareF, path.join(tmp, 'ab-hup-bare'), 0), hungUp(oneF, path.join(tmp, 'ab-hup-one'), 1)]), is = (r, by, over) => JSON.stringify(r) === JSON.stringify({ by, up: true, born: 2, over });
+      ok(is(armed, 130, [true, true]) && is(bare, 'SIGHUP', [false, false]) && is(one, 130, [true, false]), `REAL (r16406): a hang-up ends what the shared stand-in started, in its own folder and in the one a caller pointed it at — RED (the arming cut): both live on; RED (its own folder walked alone): the other lives on — ${JSON.stringify({ armed, bare, one })}`);
+    } finally { for (const c of runs) E.endChild(c); for (const d of places) for (const id of FA.startedIn(d)) endKnown(id, 'a browser the hang-up left'); }
+    ok(redsF.length === 0, 'the browsers the red copies left are ended by the births their logs carry');
+  }
   // r12366 (5): a REAL leg with NO record: a shell that leads no session of its own (not spawned detached) gets no record, said; it is
   // ended by its own handle and is gone
   {

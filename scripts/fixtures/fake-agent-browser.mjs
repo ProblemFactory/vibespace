@@ -5,14 +5,27 @@
 // shebang is THIS node; it touches nothing outside `state`. NOT a test-*.mjs (the tier census would demand a tier).
 import fs from 'node:fs';
 import path from 'node:path';
-import { endId } from '../lib/ends-by-identity.mjs';
+import { heldEnds, loggedBirths, armEnds } from '../lib/held-ends.mjs';
+
+/** an end that was not sent is said, and reddens a suite that is leaving; one that is over already needs none (主开发 r16406) */
+const { endKnown } = heldEnds((name) => console.error(`  ✗ ${name}`));
 
 /** B-a2fc (主开发 r15612): the daemons a fake over `stateDir` started — each logged with its start, so that an end is by identity, never by a
  *  number alone (a daemon it started AGAIN for another client version stands in launches.log too) */
-export const startedIn = (stateDir) => { try { return fs.readFileSync(path.join(stateDir, 'launches.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.pid).map((l) => ({ pid: l.pid, starttime: l.start })); } catch { return []; } };
+export const startedIn = (stateDir) => loggedBirths(path.join(stateDir, 'launches.log'));
 
 /** B-a2fc: the probes that hang or wait, each by the pid AND start it wrote itself */
-export const hungIn = (stateDir) => { try { return fs.readFileSync(path.join(stateDir, 'hung-pids'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((l) => ({ pid: l.pid, starttime: l.start })); } catch { return []; } };
+export const hungIn = (stateDir) => loggedBirths(path.join(stateDir, 'hung-pids'));
+
+/** 主开发 r16406: what a stand-in started or left hanging is ended when the suite that wrote it leaves: at its end, by a throw, by a stop from outside, by
+ *  a hang-up (twelve suites share this file, and none of them heard one). A caller may point the stand-in at another state folder: it names that one in
+ *  elsewhere.log of its own. A suite's own `reap` finds them over and says nothing. LIMITS: a SIGKILL runs nothing; a call of the stand-in still under
+ *  way then may start one after it, or have started one it has not logged yet: that one ends by itself after its ten minutes */
+const WRITTEN = new Set(), endIn = (st) => { for (const id of [...startedIn(st), ...hungIn(st)]) endKnown(id, 'a browser of the stand-in'); };
+const foldersOf = (own) => { let t = ''; try { t = fs.readFileSync(path.join(own, 'elsewhere.log'), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; } return [own, ...new Set(t.split('\n').slice(0, -1))]; };
+/** a log that cannot be read is said and reddens; it keeps no other folder, and no exit listener of the suite, from its turn */
+const tried = (what, run, or) => { try { return run(); } catch (e) { console.error(`  ✗ ${what}: ${e.message}`); if (!process.exitCode) process.exitCode = 1; return or; } };
+armEnds(() => { for (const own of WRITTEN) for (const st of tried('where the stand-in was pointed is not known', () => foldersOf(own), [own])) tried(`what the stand-in left in ${path.basename(st)} is not ended`, () => endIn(st)); });
 
 /** Write the fake into `binDir` (as `agent-browser`) and a fake CloakBrowser `chrome` beside it; returns readers over
  *  the logs the fake writes into `stateDir` (launches / opens / closes).
@@ -20,16 +33,17 @@ export const hungIn = (stateDir) => { try { return fs.readFileSync(path.join(sta
  *  it was): a command whose WebMCP value differs from its browser's launch starts that browser again, and `stream status` answers. */
 export function writeFakeAgentBrowser(binDir, stateDir, { launchIdentity = false } = {}) {
   fs.mkdirSync(binDir, { recursive: true });
-  fs.mkdirSync(stateDir, { recursive: true });
+  fs.mkdirSync(stateDir, { recursive: true }); WRITTEN.add(stateDir);
   fs.writeFileSync(path.join(binDir, 'agent-browser'), `#!${process.execPath}
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
 const st = process.env.FAKE_AB_STATE; const ns = process.env.AGENT_BROWSER_NAMESPACE || 'default';
+const OWN = ${JSON.stringify(stateDir)}; if (st !== OWN) fs.appendFileSync(path.join(OWN, 'elsewhere.log'), st + '\\n');   // its caller points it at another folder: the end at the suite's leaving walks that one too (r16406)
 const f = path.join(st, ns + '.json');
 const writeState = (s) => { const t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(s)); fs.renameSync(t, f); };   // the fake's state by a temp file of its own process and a rename: no verb's read meets a torn file when two of its processes run at once (lane bl-loop-b, 主开发 r5152)
 const read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const startOf = (pid) => { try { const t = fs.readFileSync('/proc/' + pid + '/stat', 'utf8'); return t.slice(t.lastIndexOf(')') + 2).split(' ')[19]; } catch { return null; } };   // B-a2fc (r15612): each daemon is logged with its start
-const still = (s) => s.start == null || startOf(s.pid) === s.start;   // a number that came back is another's process: never signalled
+const still = (s) => s.start != null && startOf(s.pid) === s.start;   // a number that came back is another's process, and one with no start may be: neither is signalled (r16406)
 const out = (o) => { process.stdout.write(JSON.stringify(o) + '\\n'); };
 const raw = process.argv.slice(2);
 const prefix = { exe: process.env.AGENT_BROWSER_EXECUTABLE_PATH || null, args: process.env.AGENT_BROWSER_ARGS || null, pinTab: raw.includes('--pin-tab') };
@@ -114,6 +128,6 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + raw.join(' ')
     /** row B-4112 (with `launchIdentity`): the browsers a differing launch view closed and started again ({ns, verb, from, to, asks}); and a namespace's state */
     relaunches: () => readLog('relaunches.log'), stateOf: (ns) => { try { return JSON.parse(fs.readFileSync(path.join(stateDir, ns + '.json'), 'utf8')); } catch { return null; } },
     /** SIGKILL every daemon the fake started that is still that process (the suite's exit hook). */
-    reap: () => { for (const id of startedIn(stateDir)) endId(id); },
+    reap: () => tried(`what the stand-in left in ${path.basename(stateDir)} is not ended`, () => { for (const id of startedIn(stateDir)) endKnown(id, 'a browser of the stand-in'); }),
   };
 }

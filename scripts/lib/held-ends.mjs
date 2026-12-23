@@ -24,6 +24,8 @@
 //   (a NODE stand-in: scripts/lib/suite-births.mjs, `born(process.pid, what)`)
 //   birthsIn(file)                        → [{ pid, starttime }], one a line (none: no such file). Where the machine gave no start the
 //                                           line says «-», the start is null, and endKnown signals nothing and is red
+//   loggedBirths(file)                    → the same from a stand-in's own log, one JSON object a line with its `pid` and `start`. A line that cannot
+//                                           be read is a birth with no number: nobody is signalled for it, and the end that meets it is red
 // Test: scripts/test-pid-identity.mjs (every unsent end red by name; the control: a copy that keeps the answer to itself).
 import fs from 'node:fs';
 import { PI, endGroup, endChild, endId } from './ends-by-identity.mjs';
@@ -33,6 +35,15 @@ export const shBirth = (into) => `{ read -r vsb < /proc/$$/stat && ( set -- \${v
 export function birthsIn(file) {
   let t = ''; try { t = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   return t.split('\n').slice(0, -1).map((l) => l.split(' ')).filter(([p]) => Number(p) > 1).map(([p, s]) => ({ pid: Number(p), starttime: Number(s) > 0 ? Number(s) : null }));   // what follows the last line end is not whole yet
+}
+
+/** 主开发 r16406: line by line. One line that did not parse used to empty the whole list, and a suite's last row then read green over what it left */
+export function loggedBirths(file) {
+  let t = ''; try { t = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  return t.split('\n').slice(0, -1).filter(Boolean).map((l) => {   // what follows the last line end is not whole yet
+    try { const b = JSON.parse(l); if (b && Number.isInteger(b.pid)) return { pid: b.pid, starttime: b.starttime ?? b.start ?? null }; } catch { }
+    return { pid: null, starttime: null, line: l.slice(0, 160) };
+  });
 }
 
 /** An exit listener alone never runs when a signal ends the process, and the runner stops a suite by one: here a signal exits, and the exit
@@ -46,12 +57,13 @@ process.prependListener('exit', () => { leaving = true; });
 
 /** a child this process holds (its handle), or an identity (a birth): is it over, by what each can prove */
 const isChild = (x) => typeof x.kill === 'function';
+const unread = (x) => `a line of its log that cannot be read: «${x.line}»`;
 const overOf = (x) => (isChild(x) ? !Number.isInteger(x.pid) || x.exitCode !== null || x.signalCode !== null : ['gone', 'pid-recycled', 'zombie'].includes(PI.judge(x).verdict));
 
 export function heldEnds(red) {
   if (typeof red !== 'function') throw new TypeError(`heldEnds(red): the suite's own check is a ${typeof red}, not a function (name, answer) — an unsent end would have nowhere to be said`);
   const unsent = (signal, whom, r) => { if (leaving && !process.exitCode) process.exitCode = 1; red(`END NOT SENT: ${signal} to ${whom} — ${r.why}`, r); return r; };
-  const endKnown = (id, what, signal = 'SIGKILL') => { const r = endId(id, signal); return r.ok || r.why === 'gone' || r.why === 'pid-recycled' ? r : unsent(signal, `${what} (${id && id.pid})`, r); };
+  const endKnown = (id, what, signal = 'SIGKILL') => { const r = endId(id, signal); return r.ok || r.why === 'gone' || r.why === 'pid-recycled' ? r : unsent(signal, `${what} (${id && (id.line ? unread(id) : id.pid)})`, r); };
   return {
     endHeld(rec, what, signal = 'SIGKILL') { const r = endGroup(rec, signal); return r.ok ? r : unsent(signal, `the group of ${what}`, r); },
     endOwn(child, what, signal = 'SIGKILL') {
@@ -61,7 +73,7 @@ export function heldEnds(red) {
     },
     endKnown,
     async endRest(held, { ms = 3000 } = {}) {
-      const all = held.filter(([x]) => x), stood = all.filter(([x]) => !overOf(x)), nameOf = ([x, what]) => `${what}, pid ${x.pid}${!isChild(x) && x.starttime == null ? ' (born with no start: not signalled)' : ''}`;
+      const all = held.filter(([x]) => x), stood = all.filter(([x]) => !overOf(x)), nameOf = ([x, what]) => x.line ? `${what}, ${unread(x)}` : `${what}, pid ${x.pid}${!isChild(x) && x.starttime == null ? ' (born with no start: not signalled)' : ''}`;
       if (stood.length) console.log(`  · still running at the end, ended there: ${stood.map(nameOf).join(' · ')}`);
       for (const [x] of stood) { if (isChild(x)) endChild(x); else endId(x); }
       let left = stood; const end = Date.now() + ms;

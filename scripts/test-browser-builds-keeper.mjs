@@ -36,7 +36,7 @@ import { scratch, deadPort, anchored } from './scratch.mjs';   // r3834 (THE ORD
 import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { mutantCopies, keeperWithInstalls } from './mutant-copy.mjs';
 import { writeFakeAgentBrowser, startedIn } from './fixtures/fake-agent-browser.mjs';
-import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16016): each stand-in browser is ended by the number AND the start its log carries
+import { heldEnds, armEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16016): each stand-in browser is ended by the number AND the start its log carries
 import { verdictOf, gateOf } from './lib/check.mjs';
 const DEAD_CDP = await deadPort(); // the stub's cdp-url: a port the kernel just released, never a fixed one (§81)
 const require = createRequire(import.meta.url);
@@ -68,8 +68,7 @@ const STATES = [path.join(ROOT, 'ab-state')];   // every state folder a stand-in
 const endIn = (st) => { for (const id of startedIn(st)) endKnown(id, 'a stand-in browser'); };
 const fake = writeFakeAgentBrowser(path.join(ROOT, 'bin'), STATES[0]);
 const servers = new Set();
-process.on('exit', () => { STATES.forEach(endIn); for (const s of servers) { try { s.close(); } catch { } } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130));
+armEnds(() => { STATES.forEach(endIn); for (const s of servers) { try { s.close(); } catch { } } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });   // on every road out, a hang-up too (r16406)
 
 // ═══ the machine's builds — what ① of test-browser-builds lays down before ② (its two setup lines, verbatim; its checks stay there) ═══
 {

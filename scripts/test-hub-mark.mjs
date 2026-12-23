@@ -37,7 +37,7 @@ const { ok, report } = checker();
 // still ends the process, and its exit line names every block not reached. The close says what did not run
 const hmAhead = new Set(['D4 conversation scan (r10631 S6)', 'THE UPDATE SCENE, the driver road (r10448 (b))', 'THE WALK, the proof table as data (r10631 (2))']), hmNotRun = [];
 let hmClosed = false;
-process.on('exit', () => { if (!hmClosed) console.log(`✗ test-hub-mark ENDED BY A THROW (the error above): every leg after the last line printed did not run — of its named blocks: ${[...hmAhead].join(' · ') || 'none ahead'}`); });
+process.on('exit', (code) => { if (!hmClosed) console.log(`✗ test-hub-mark ${code === 130 ? 'STOPPED FROM OUTSIDE' : 'ENDED BY A THROW (the error above)'}: every leg after the last line printed did not run — of its named blocks: ${[...hmAhead].join(' · ') || 'none ahead'}`); });
 const hmBlock = async (name, fn, fin = null) => {
   hmAhead.delete(name);
   try { await fn(); }
@@ -1320,7 +1320,7 @@ async function walkSetup(cell, Kmod) {
       if (st === 'no-folder') cfg = path.join(ROOT, `wk-nofolder-${n}`, `machine-${P.id}.json`);   // row (i): a config under no data folder
       if (st === 'unanswered' || st === 'read-late' || st === 'read-lost') { fs.mkdirSync(walkStore, { recursive: true }); const l = path.join(walkStore, `wk-lnk-${n}`); fs.symlinkSync(path.join(fs.realpathSync(D), 'browser-env'), l); cfg = path.join(l, `machine-${P.id}.json`); }   // row (ii): this folder's config by a path under a storage root (never read)
       const dm = await walkDaemon(cfg); W.daemon = dm; W.proc = dm; pid = dm.pid; start = dm.start;
-      fs.writeFileSync(path.join(AB, `vs-${P.id}.json`), JSON.stringify({ pid, version: '0.38.1' }));   // the stand-in driver answers `session info` for it as for its own daemon
+      fs.writeFileSync(path.join(AB, `vs-${P.id}.json`), JSON.stringify({ pid, start: String(start), version: '0.38.1' }));   // the stand-in driver answers `session info` for it as for its own daemon, and ends it by its number and start (r16406)
       if (st === 'release' && cell.kind === 'new') { await sleep(1100); fs.mkdirSync(path.dirname(cfg), { recursive: true }); fs.writeFileSync(cfg, '{}\n'); }   // r10448 M2's fact: the config rewritten after the daemon started
     } else {
       const sw = st === 'earlier-id' ? (cell.kind === 'mine' ? I : null) : st === 'another' ? stamp : null;   // a hub writes its switch only while its id is its own alone (never in the doubt or the away)
@@ -2179,7 +2179,7 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
     const cfg = path.join(fs.realpathSync(D), 'browser-env', `machine-${P.id}.json`); fs.writeFileSync(cfg, '{}\n');
     const dm = await walkDaemon(cfg);
     envCfg = { pid: dm.pid, cfg };
-    fs.writeFileSync(path.join(AB, `vs-${P.id}.json`), JSON.stringify({ pid: dm.pid, version: '0.38.1' }));   // the stand-in driver answers session info for it
+    fs.writeFileSync(path.join(AB, `vs-${P.id}.json`), JSON.stringify({ pid: dm.pid, start: String(dm.start), version: '0.38.1' }));   // the stand-in driver answers session info for it
     walkPlant(D, { profileId: P.id, ns: `vs-${P.id}`, state: 'ready', pid: dm.pid, starttime: dm.start, socketDir: null, startedAt: Date.now() - 60e3, mark: P.id, launch: 'driver', cdpUrl: null });   // unstamped: a release's
     const t0 = Date.now(), kB = mk(Kmod, D, { ...walkOpts('driver', [], { daemon: dm }), ...kopts }); await kB.boot();
     const rec = kB._reg().browsers[P.id] || {};
@@ -2265,7 +2265,7 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
     const hA = await holderOf(PA.dir, PA.id, outA, [], { cwd: PA.dir, launcher: true });
     const cfg = path.join(fs.realpathSync(D), 'browser-env', `machine-${PD.id}.json`); fs.writeFileSync(cfg, '{}\n');
     const dm = await walkDaemon(cfg);
-    fs.writeFileSync(path.join(AB, `vs-${PD.id}.json`), JSON.stringify({ pid: dm.pid, version: '0.38.1' }));
+    fs.writeFileSync(path.join(AB, `vs-${PD.id}.json`), JSON.stringify({ pid: dm.pid, start: String(dm.start), version: '0.38.1' }));
     k._reg().browsers[PA.id] = { profileId: PA.id, state: 'ready', launch: 'attach', pid: hA.pid, starttime: hA.start, browser: { pid: hA.pid, starttime: hA.start, dir: PA.dir }, cdpUrl: CDP_STAND_IN, startedAt: Date.now() };   // unstamped: a release's
     k._reg().browsers[PD.id] = { profileId: PD.id, ns: `vs-${PD.id}`, state: 'ready', pid: dm.pid, starttime: dm.start, socketDir: null, startedAt: Date.now() - 60e3, mark: PD.id, launch: 'driver', cdpUrl: null };   // unstamped: a release's
     k.createProfile({ label: `beside commit ${tag}` }, { owner: { kind: 'instance', id: null } }); flush(); k.shutdown(); flush();

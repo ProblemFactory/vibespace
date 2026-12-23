@@ -56,6 +56,7 @@ import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
 import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
+import { heldEnds, loggedBirths } from './lib/held-ends.mjs';
 import { suiteBirths } from './lib/suite-births.mjs';   // B-a2fc (主开发 r16016): what the stand-in below starts is held by its own birth, pid AND start, and ended by it
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -95,6 +96,7 @@ fs.rmSync(ROOT, { recursive: true, force: true });
 const HOME = path.join(ROOT, 'home'); fs.mkdirSync(path.join(HOME, '.agent-browser'), { recursive: true });
 const BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN, { recursive: true });
 const AB_STATE = path.join(ROOT, 'ab-state'); fs.mkdirSync(AB_STATE, { recursive: true });
+const { endKnown } = heldEnds((name, r) => ok(false, name, r));   // one that is over already needs no end and is no red
 const BORN = suiteBirths(ROOT, ok);   // the stand-in writes the birth of what it starts there; the suite's end reads them all
 const NODE_DIR = path.dirname(process.execPath);
 const PATH_ENV = `${BIN}:${NODE_DIR}:${process.env.PATH || '/usr/bin:/bin'}`;
@@ -1281,7 +1283,7 @@ console.log('— ⑭ lane profile-lock-roll L2: the first command after a replac
   const live14 = new Set([KEY_A, KEY_B]);
   const mk14 = (Kmod, dataDir, readTargetsFn = readT, wrapRuntime = (r) => r) => { const kk = Kmod.create({ ...socketPlaces(), dataDir, homeDir: HOME, env: () => rtE, liveKeys: () => live14, runtime: wrapRuntime(F.createBrowserRuntime({ env: rtE })), facts: F.createBrowserFacts({ env: rtE }), limits: { ...LIMITS }, log: klog14, tickMs: 3600e3, install: false, readTargets: readTargetsFn }); keepers.push(kk); return kk; };
   const sleep14 = (ms) => new Promise((r) => setTimeout(r, ms));
-  const killDaemon = async (kk, id) => { const rec = kk._reg().browsers[id]; if (rec && F.pidAlive(rec.pid)) BORN.end(rec.pid, 'the browser of the life before'); for (let i = 0; i < 30; i++) { try { process.kill(rec.pid, 0); await sleep14(50); } catch { break; } } };
+  const killDaemon = async (kk, id) => { const rec = kk._reg().browsers[id]; if (rec && F.pidAlive(rec.pid)) endKnown(loggedBirths(BORN.file).filter((b) => b.pid === rec.pid).pop() || { pid: rec.pid }, 'the browser of the life before'); for (let i = 0; i < 30; i++) { try { process.kill(rec.pid, 0); await sleep14(50); } catch { break; } } };
   // r4839 (the second hosted proof of .420, line 962's road — B-0e4a): a lease's NEW tab is born at its OWN marked blank. EXACTLY one
   // new-tab command, `tab new about:blank#vs-own-<its 24-hex mark>`, and the tab it made is the lease's ONLY root, at that address
   const ownNew14b = (kk, pid, key, after, ns) => {

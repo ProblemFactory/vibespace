@@ -46,7 +46,7 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { withUse } from './grant-fixtures.mjs';   // lane grants-unify: a hand-built record's list mirrored as the keeper mirrors the store's row
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r15612): every keeper of mkKeeper on the run's own short socket folder
-import { heldEnds } from './lib/held-ends.mjs';
+import { heldEnds, loggedBirths } from './lib/held-ends.mjs';
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const require = createRequire(import.meta.url);
 const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { } };   // lane lg-store-writes U5b: browser-profiles.json is the store writer's — a read or a fixture write of the FILE lands what the writer owes first (the release's order)
@@ -134,7 +134,7 @@ const closes = () => { try { return fs.readFileSync(path.join(AB_STATE, 'closes.
 const { endOwn, endKnown } = heldEnds((name, r) => ok(false, name, r));   // an end that was not sent is a red of this suite, by name
 const own = new Set();   // the children this suite spawned, by their handles
 function reapAll() {
-  for (const l of launches()) endKnown({ pid: l.pid, starttime: l.start }, 'a browser of the stand-in');
+  for (const id of loggedBirths(path.join(AB_STATE, 'launches.log'))) endKnown(id, 'a browser of the stand-in');
   for (const c of own) endOwn(c, 'a child of this suite');
 }
 let srv = null;

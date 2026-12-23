@@ -39,7 +39,7 @@ import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, deadPort, freePort, anchored } from './scratch.mjs';
 import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
-import { heldEnds } from './lib/held-ends.mjs';
+import { heldEnds, loggedBirths } from './lib/held-ends.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -79,8 +79,7 @@ let ended = false;
 function cleanup() {
   if (ended) return; ended = true;
   for (const s of servers) { try { s.close(); } catch { } }
-  let daemons = []; try { daemons = fs.readFileSync(path.join(ROOT, 'ab', 'daemons.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { /* none was started */ }
-  for (const l of daemons) endKnown({ pid: l.pid, starttime: l.start }, 'a browser of the stand-in');
+  for (const id of loggedBirths(path.join(ROOT, 'ab', 'daemons.log'))) endKnown(id, 'a browser of the stand-in');
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* next run */ }
 }
 process.on('exit', cleanup);

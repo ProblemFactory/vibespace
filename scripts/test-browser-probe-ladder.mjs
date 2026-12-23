@@ -28,7 +28,8 @@ import { scratch } from './scratch.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { writeFakeAgentBrowser, startedIn, hungIn } from './fixtures/fake-agent-browser.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { endId, PI } from './lib/ends-by-identity.mjs';
+import { PI } from './lib/ends-by-identity.mjs';
+import { heldEnds, armEnds } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -150,19 +151,17 @@ function ladderWorld(script, { retryMs = F.PROBE_RETRY_MS } = {}) {
 // ═══ ③ the REAL keeper over the fake binary ═══════════════════════════════════
 console.log('— ③ the real keeper over the fake binary (real child processes, a short ladder)');
 // a hung fake (Atomics.wait) outlives a probe its caller abandoned at exit (the keeper's other `--version` reader waits 8 s):
-// every one is named in <state>/hung-pids, its start beside its pid (B-a2fc), and ended by both — registered BEFORE scratch(), whose own exit handler removes the dir
-let reapHung = () => { };
-process.on('exit', () => reapHung());
+// every one is named in <state>/hung-pids, its start beside its pid (B-a2fc), and ended by both on every road out (r16406: a hang-up too); scratch() removes the folder after it
 const ROOT = scratch('bprobe');
 fs.rmSync(ROOT, { recursive: true, force: true });
 fs.mkdirSync(ROOT, { recursive: true });
 const HOME = path.join(ROOT, 'home'); fs.mkdirSync(path.join(HOME, '.agent-browser'), { recursive: true });
 const AB = path.join(ROOT, 'ab-state');
 const fake = writeFakeAgentBrowser(path.join(ROOT, 'bin'), AB);
-reapHung = () => { for (const id of hungIn(AB)) endId(id); };
+const { endKnown } = heldEnds((name, r) => ok(false, name, r));   // an end that was not sent is a red of this suite, by name
+const endFakes = () => { for (const id of hungIn(AB)) endKnown(id, 'a probe that hangs'); for (const id of startedIn(AB)) endKnown(id, 'a browser of the stand-in'); };
 const standing = () => [...hungIn(AB), ...startedIn(AB)].filter((id) => PI.judge(id).verdict === 'same');
-process.on('exit', () => { try { fake.reap(); } catch { } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130));
+armEnds(() => { endFakes(); try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
 const PATH_ENV = `${path.join(ROOT, 'bin')}:${path.dirname(process.execPath)}:/usr/bin:/bin`;
 const mode = (name) => (v) => { const p = path.join(AB, name); if (v === null) fs.rmSync(p, { force: true }); else fs.writeFileSync(p, String(v)); };
 const hang = mode('version-hang'), failing = mode('version-fail'), hold = mode('version-hold'), release = mode('version-release');
@@ -384,7 +383,8 @@ console.log('— ⑤ wiring: the pane\'s Check again, the model\'s verb, the wor
 
 for (const k of keepers) { try { k.shutdown(); } catch { } }
 { const stood = standing(); if (stood.length) console.log(`  · still running at the end, ended there by its identity: ${stood.map((x) => 'pid ' + x.pid).join(' · ')}`);   // a probe its keeper let go, or the fake's daemon
-  fake.reap(); reapHung(); await waitFor(() => !standing().length, 3000);
-  ok(standing().length === 0 && [...hungIn(AB), ...startedIn(AB)].every((x) => x.starttime != null), 'the end: nothing this suite started runs on, and each wrote its start', standing()); }
+  endFakes(); await waitFor(() => !standing().length, 3000);
+  const bare = [...hungIn(AB), ...startedIn(AB)].filter((x) => x.starttime == null);
+  ok(standing().length === 0 && bare.length === 0, 'the end: nothing this suite started runs on, and each wrote its start', { standing: standing(), bare }); }
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? ` passed, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);

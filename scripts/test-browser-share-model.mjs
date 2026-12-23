@@ -35,7 +35,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, deadPort } from './scratch.mjs';
 import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
-import { heldEnds } from './lib/held-ends.mjs';
+import { heldEnds, loggedBirths } from './lib/held-ends.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
@@ -75,7 +75,7 @@ const spawned = new Set();   // r6936 (a) THE KILL LAW: the suite's children as 
 const procStart = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return s.slice(s.lastIndexOf(')') + 2).split(' ')[19]; } catch { return null; } };
 const { endOwn, endKnown, endRest } = heldEnds((name, r) => ok(false, name, r));   // an end that was not sent is a red of this suite, by name
 /** every process the fake browser logged under `names`, by the number AND the start it logged (B-a2fc, r15612): never a number alone */
-const loggedIn = (...names) => names.flatMap((n) => { let ls = []; try { ls = fs.readFileSync(path.join(ROOT, 'ab', n), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } return ls.map((l) => ({ pid: l.pid, starttime: l.start })); });
+const loggedIn = (...names) => names.flatMap((n) => loggedBirths(path.join(ROOT, 'ab', n)));
 const endLogged = (...names) => { for (const id of loggedIn(...names)) endKnown(id, 'a browser of the stand-in'); };
 let ended = false;
 function cleanup() {
