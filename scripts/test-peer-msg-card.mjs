@@ -241,6 +241,8 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
   };
   const NEXT = { 'a tool\'s call': tool, 'more text': more, 'a person\'s message': { type: 'user', uuid: 'b4fba000-0000-4000-8000-000000000008', promptSource: 'sdk', timestamp: stamp(5), message: { role: 'user', content: [{ type: 'text', text: 'thank you' }] } },
     'the turn\'s end': { ...RESULT, origin: undefined, uuid: 'b4fba000-0000-4000-8000-000000000009' } };
+  const same = (rec) => ({ ...rec, message: { ...rec.message, id: answer.message.id } }), again = same(agent(5, { type: 'text', text: 'There is no other.' }));   // records of the answer's own message
+  const BETWEEN = { 'a thought': same(agent(3, { type: 'thinking', thinking: 'is there a second one?' })), 'a call': same(tool) };
   const closes = async (M) => {
     const bad = [];
     for (const [card, lay] of Object.entries(LAID)) for (const [then, rec] of Object.entries(NEXT)) {
@@ -248,6 +250,14 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
       const text = mm.messages.at(-1), laid = lay(mm), was = text.status; mm.processLive(rec);
       const said = ops.filter((o) => o.op === 'edit' && o.id === text.id && o.fields.status === 'complete').length;
       if (!laid || was !== 'streaming' || text.status !== 'complete' || said !== 1) bad.push(`${card}, then ${then}: ${was} → ${text.status}, said ${said} times`);
+    }
+    // one message in three records, the card laid behind the first: text, then a thought or a call, then text again
+    for (const [card, lay] of Object.entries(LAID)) for (const [then, rec] of Object.entries(BETWEEN)) {
+      const mm = new M('pic'), ops = []; mm.convertHistory([ask]); mm.onOp((op) => ops.push(op)); mm.processLive(answer);
+      const first = mm.messages.at(-1), laid = lay(mm); mm.processLive(rec); const open = first.status; mm.processLive(again); const second = mm.messages.find((m) => m.content[0] && m.content[0].text === again.message.content[0].text) || { content: [{}] }; mm.processLive(NEXT['the turn\'s end']);
+      const said = [first, second].map((m) => ops.filter((o) => o.op === 'edit' && o.id === m.id && o.fields.status === 'complete').length);
+      const as = [open, first.status, second.status, ...said, first.content[0].text, second.content[0].text];
+      if (!laid || J(as) !== J([then === 'a call' ? 'complete' : 'streaming', 'complete', 'complete', 1, 1, answer.message.content[0].text, again.message.content[0].text])) bad.push(`${card}, between a text and ${then} and text: ${as.join(', ')}`);
     }
     // in a history made anew, a notice laid by its time between the two records
     const table = NZ.NORMALIZERS, was = table.claude; table.claude = M;
@@ -260,7 +270,12 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
     return bad;
   };
   const bad = await closes(MessageManager);
-  check(`an answer's text closes at the next record, once, whatever card was laid behind it: ${Object.keys(LAID).length} kinds, each before ${Object.keys(NEXT).length} kinds of record, and a history made anew (${bad.length} open)`, bad.length === 0, bad.join(' | '));
+  const kinds = Object.keys(LAID), all = kinds.length * (Object.keys(NEXT).length + Object.keys(BETWEEN).length) + 1;
+  check(`an answer's text closes at the next record, once, whatever card was laid behind it: ${kinds.length} kinds, each before ${Object.keys(NEXT).length} kinds of record and between two texts of one message, and a history made anew (${bad.length} of ${all} not so)`, bad.length === 0, bad.join(' | '));
+  // RED: the manager that does not close by name what it opened. Each kind of card leaves the text open, in each scene
+  const { mutantCopies } = await import('./mutant-copy.mjs'), MUT = mutantCopies('text-by-name', new URL('..', import.meta.url).pathname), MMF = 'src/message-manager.js';
+  const red = await closes(require(MUT.write(MMF, editAnchor(fs.readFileSync(new URL(`../${MMF}`, import.meta.url), 'utf8'), '    if (open && this.messageIndex.get(open.id) === open) close(open);\n', '', MMF), 'no-name')).MessageManager);
+  check(`RED CONTROL: a manager that only walks up from the end leaves it open behind every kind of laid card, live and in a history made anew (${red.length} of ${all})`, verdictOf(red.length === all), red.slice(0, 3).join(' | '));
 }
 
 // ── 15. REBUILD parity from a rollout fixture: the wrapper copy (marker) and codex's rollout copy (text only) of one peer message, merged in BOTH timestamp orders — idle path (rollout first: codex writes at turn/start, the wrapper records after) and queued path (wrapper first: rollout copy appears when the queued turn runs) ──
