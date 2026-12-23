@@ -9,6 +9,9 @@
 //      THE REAL PATH THE FENCE JUDGED IS WHAT IS OPENED: a link turned between the two changes nothing of what is read (RED: looked up by its name
 //      again); a file that has become a link by then is not there (RED: opened as any path)
 //      A link to a folder above itself ends where the system's own bound does (its RED: ⑦'s)
+//      WHERE THE SYSTEM SAYS AN OPEN FILE'S OWN PATH, A LOOK THAT FAILS IS A REFUSAL (404, the file closed again; RED: it is handed out).
+//      A pipe that stands in the share's own place holds nobody (RED: the agent stands there until somebody writes into it)
+//      A path of odd words (a byte no name has, a dot pair encoded twice, an escape that is none) comes to nothing outside
 //   ③ the folder is found ONCE, at the serve: its link turned to another folder afterwards changes nothing of what is served; RED: a copy
 //      that looks for it at every request serves the other
 //   ④ A REPLY NEVER PROMISES MORE THAN IT SENDS on a connection that stays open: of a file shorter by its read, or whose read fails on the way,
@@ -18,10 +21,13 @@
 //      one that is closed to the agent; RED: the connection ends without a word
 //   ⑥ a link that leads out of the share is not in its list (it told the kind, the size and the date of what it leads to); RED: as it was.
 //      One entry that cannot be looked at is left out, and the others are listed; RED: their kinds asked for in one go, the list is empty
+//      Only files and folders are there: a pipe in the share is 404 and in no list, by its own name and by a link; RED: 200 with no byte, and listed
 //   ⑦ WHERE A LINK LEADS IS THE SYSTEM'S WORD: links that stay inside are read and listed as the file they lead to, and a share is served at the folder its
 //      own way leads to, each with its RED. A share that is itself a link goes by the name it was asked by
-//   ⑧ a serve that fails says the code and the path as it was asked, never where that leads; RED: as it was. A folder whose real name is no UTF-8 is
-//      not served (RED: another one of what is left of its name is). A write is refused: 405, nothing changed
+//   ⑧ a serve that fails says the code and the path as it was asked, never where that leads; RED: as it was. A folder closed to the agent is one
+//      (RED: served, with nothing in it). A folder whose real name is no UTF-8 is
+//      not served (RED: another one of what is left of its name is). A server that cannot listen says it the same way (RED: with the address it asked for).
+//      A write is refused: 405, nothing changed
 // Every wait is bounded on what happened. The agents are this suite's own.
 // Run: node scripts/test-folder-server-fence.mjs
 import fs from 'node:fs';
@@ -29,7 +35,7 @@ import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratchDir, endDaemonsAndWait } from './scratch.mjs';
@@ -63,9 +69,16 @@ const edit = (name, src, from, to) => { const n = [...src.matchAll(from)].length
 const DISK = path.join(T, 'disk'), SHARE = path.join(DISK, 'share'), AWAY = path.join(DISK, 'away'), ELSE = path.join(DISK, 'elsewhere'), HIDDEN = path.join(AWAY, 'hidden.txt'), LINK = JSON.stringify(path.join(SHARE, 'turned-'));
 const MEETS = /([\w$]+)\.createReadStream\((file\d*), \{ flags: \w+, start, end \}\)/g;
 const unlooked = edit('unlooked', bsrc, /(let cst\d* = )([\w$]+\.lstatSync\((one\d*)\));/g, '$1/unlooked/.test($3) ? (() => { throw new Error("no look"); })() : $2;');
-// …and the system says the name of what stands in «cased» as it was looked up first, by another case, as a disk that ignores case does
-const cased = edit('cased', unlooked, /(named\d* = \(fd\d*\) => )([\w$]+\.readlinkSync\([^;]*?, "buffer"\));/g, '$1Buffer.from(String($2).replace("/cased", "/CASED"));');
-const meets = edit('meets', cased, MEETS,
+// …and the system says the name of what stands in «cased» as it was looked up first, by another case, as a disk that ignores case does; of a file «blind-» it says none; and at
+// the look at a file of «piped-» a pipe stands in that folder's own place
+const cased = edit('cased', unlooked, /(named\d* = \(fd\d*\) => )([\w$]+\.readlinkSync\([^;]*?, "buffer"\));/g, (_all, head, link) => `${head}((f) => {
+    const at = String(${link}), up = (/^(.*\\/piped-\\d)\\//.exec(at) || [])[1]; if (/\\/blind-/.test(at)) throw new Error("no word");
+    if (up) { f.renameSync(up, up + "-was"); f.renameSync(up + "-pipe", up); }
+    return Buffer.from(String(${link}).replace("/cased", "/CASED")); })(require("fs"));`);
+// …and the server of a folder «unheard» asks for an address that is not this machine's
+const ASKED = (/\.realpathSync\.native\((asked\d*), /.exec(bsrc) || [])[1], LISTENS = /\.listen\(0, "127\.0\.0\.1"(?=, \(\) => \{\s*const (port\d*) = \w+\.address\(\)\.port;\s*folderServers\d*\.set\(\1, )/g;
+const unheard = (name, src) => edit(`${name}/unheard`, src, LISTENS, `.listen(0, /unheard$/.test(${ASKED}) ? "192.0.2.1" : "127.0.0.1"`);
+const meets = edit('meets', unheard('meets', cased), MEETS,
   (all, f, v) => `((w) => { const n = (/turned-(\\d)/.exec(w) || [])[1], dir = w.replace(/\\/[^/]*$/, "");
     if (/leaves/.test(w)) ${f}.rmSync(w); if (/shrinks/.test(w)) ${f}.truncateSync(w, 1000);
     if (n) { ${f}.unlinkSync(${LINK} + n); ${f}.symlinkSync(${JSON.stringify(HIDDEN)}, ${LINK} + n); }
@@ -78,21 +91,24 @@ const meets = edit('meets', cased, MEETS,
 const twice = (name, src, ...rows) => rows.reduce((s, [what, from, to]) => edit(`${name}/${what}`, s, from, to), src);
 const UNHELD = ['held', /if \(!stillIn\d*\(fd\d*\)\) \{/g, 'if (false) {'], ABS = (/ inside\d*\((abs\d*)\);/.exec(bsrc) || [])[1];
 const copies = {
-  asAsked: edit('asAsked', bsrc, /[\w$]+\.realpathSync\.native\((asked\d*), REAL\d*\)/g, '$1'),
+  // one agent, two edits: the folder held as it was asked; one the agent may not open is served
+  asAsked: twice('asAsked', bsrc, ['held', /[\w$]+\.realpathSync\.native\((asked\d*), REAL\d*\)/g, '$1'], ['opens', /[\w$]+\.opendirSync\(root\)\.closeSync\(\);/g, '']),
   open: edit('open', bsrc, /return b\d*\.equals\(d\d*\) \|\| /g, 'return true || '),
-  // one agent, two edits that do not meet: the folder looked for at every request; its list tells of every link
-  anew: twice('anew', bsrc, ['folder', /\.join\(root, (rel\d*) \|\| "\/"\)/g, '.join(root = require("fs").realpathSync(asked), $1 || "/")'], ['tells', /const (to\d*) = inside\d*\((one\d*)\);/g, 'const $1 = { st: require("fs").statSync($2) };']),
+  // one agent, three edits that do not meet: the folder looked for at every request; its list tells of every link; whatever stands there is served
+  anew: twice('anew', bsrc, ['kinds', /(servable\d* = \((st\d*)\) => )\2\.isFile\(\) \|\| \2\.isDirectory\(\);/g, '$1true;'], ['folder', /\.join\(root, (rel\d*) \|\| "\/"\)/g, '.join(root = require("fs").realpathSync(asked), $1 || "/")'], ['tells', /const (to\d*) = inside\d*\((one\d*)\);/g, 'const $1 = { st: require("fs").statSync($2) };']),
   // three again: the way of the folder and of a file, and a failed serve's words, as they were
-  words: twice('words', bsrc, ['folder', /\.realpathSync\.native\((asked\d*), (REAL\d*)\)/g, '.realpathSync($1, $2)'], ['file', /\.realpathSync\.native\((p\d*), (REAL\d*)\)/g, '.realpathSync($1, $2)'], ['says', /error: `\$\{\(?(e\d*) && e\d*\.code\)? \|\| "ENOTDIR"\}: \$\{asked\d*\}`/g, 'error: $1 ? $1.message : "not a directory"']),
+  words: twice('words', unheard('words', bsrc), ['folder', /\.realpathSync\.native\((asked\d*), (REAL\d*)\)/g, '.realpathSync($1, $2)'], ['file', /\.realpathSync\.native\((p\d*), (REAL\d*)\)/g, '.realpathSync($1, $2)'], ['says', /error: `\$\{\(?(e\d*) && e\d*\.code\)? \|\| "ENOTDIR"\}: \$\{asked\d*\}`/g, 'error: $1 ? $1.message : "not a directory"']),
   unheld: twice('unheld', meets, UNHELD),   // what was opened is not held against the folder again
   byName: twice('byName', meets, UNHELD, ['links', /(JUDGED\d* = [\w$]+\.constants\.O_RDONLY) \| \([\w$]+\.constants\.O_NOFOLLOW \|\| 0\)/g, '$1'], ['asked', /\.createReadStream\(file\d*, (?=\{ flags)/g, `.createReadStream(${ABS}, `]),   // …nor opened as a path free of links, and it is looked up by its name again
-  // three again: a short answer goes on; so does one whose read fails on the way; the folder's name is not asked for the way the file's is
-  short: twice('short', meets, ['end', /rs\.once\("end", \(\) => \{\s*if \(rs\.bytesRead !== end - start \+ 1\)\s*cut\d*\(\);\s*\}\);/g, ''], ['error', /if \(res\.headersSent\) \{\s*cut\d*\(\);\s*return;\s*\}(?=\s*refuse)/g, 'if (res.headersSent) { res.end(); return; }'], ['named', /return caseless\d*\((own\d*)\) === caseless\d*\(root\d*\) && standsIn\d*\(at\d*, \1\);/g, 'return false;']),
-  early: edit('early', meets, /rs\.once\("open", \((fd\d*)\) => \{/g, 'process.nextTick(($1) => {'),   // the head before the file is open
-  // three again: a short answer that waits its turn ends itself alone; the kinds of a folder's entries asked for in one go; any folder at the share's place counts
-  alone: twice('alone', meets, ['cut', /const (cut\d*) = \(\) => \{\s*\((res\d*)\.socket \|\| req\d*\.socket\)\.destroy\(\);\s*\};/g, 'const $1 = () => { $2.destroy(); };'], ['one go', /(names\d* = [\w$]+\.readdirSync\(file\d*\));/g, '$1.map((n) => { if (/unlooked/.test(n)) throw new Error("no look"); return n; });'], ['any', /caseless\d*\(own\d*\) === caseless\d*\(root\d*\) && /g, '']),
+  // four: a short answer goes on; so does one whose read fails on the way; the folder's name is not asked for the way the file's is; a look that fails says yes
+  short: twice('short', meets, ['blind', /catch(?: \(\w+\))? \{\s*return false;\s*\}(?=\s*\};\s*const cut\d* = )/g, 'catch { return true; }'], ['end', /rs\.once\("end", \(\) => \{\s*if \(rs\.bytesRead !== end - start \+ 1\)\s*cut\d*\(\);\s*\}\);/g, ''], ['error', /if \(res\.headersSent\) \{\s*cut\d*\(\);\s*return;\s*\}(?=\s*refuse)/g, 'if (res.headersSent) { res.end(); return; }'], ['named', /return caseless\d*\((own\d*)\) === caseless\d*\(root\d*\) && standsIn\d*\(at\d*, \1\);/g, 'return false;']),
+  early: twice('early', meets, UNHELD, ['open', /rs\.once\("open", \((fd\d*)\) => \{/g, 'process.nextTick(($1) => {']),   // the head before the file is open: nothing is open yet that could be held against the folder
+  // four again: a short answer that waits its turn ends itself alone; the kinds of a folder's entries asked for in one go; any folder at the share's place counts, and
+  // it is opened as anything may be
+  alone: twice('alone', meets, ['cut', /const (cut\d*) = \(\) => \{\s*\((res\d*)\.socket \|\| req\d*\.socket\)\.destroy\(\);\s*\};/g, 'const $1 = () => { $2.destroy(); };'], ['one go', /(names\d* = [\w$]+\.readdirSync\(file\d*\));/g, '$1.map((n) => { if (/unlooked/.test(n)) throw new Error("no look"); return n; });'], ['any', /caseless\d*\(own\d*\) === caseless\d*\(root\d*\) && /g, ''], ['folder', /(FOLDER\d* = JUDGED\d*) \| \([\w$]+\.constants\.O_DIRECTORY \|\| 0\)/g, '$1']),
+  untold: edit('untold', meets, /(OPEN_FILES\d* = )"\/proc\/self\/fd"/g, '$1"/not/on/this/system"'),   // a system that says no open file's path
 };
-ok(!!ABS && edits.length === 21 && edits.every((e) => / applied$/.test(e)), `(the base: the built agent ${VERSION} and ${Object.keys(copies).length + 1} copies of it: ${edits.join(', ')})`);
+ok(!!ABS && !!ASKED && edits.length === 29 && edits.every((e) => / applied$/.test(e)), `(the base: the built agent ${VERSION} and ${Object.keys(copies).length + 1} copies of it: ${edits.join(', ')})`);
 
 const HOMEN = path.join(T, 'home'); fs.mkdirSync(HOMEN, { recursive: true });
 const install = (name, src) => {
@@ -103,9 +119,10 @@ const install = (name, src) => {
   fs.writeFileSync(path.join(state, 'token'), token, { mode: 0o600 });
   const c = spawn(process.execPath, [path.join(root, 'current', 'agentd.js')], { detached: true, stdio: 'ignore', env: { ...process.env, HOME: HOMEN, VIBESPACE_AGENTD_ROOT: root, VIBESPACE_DEVICE_ROOT: root } });
   c.unref(); kids.push(c);
-  return { name, root, state, token };
+  return { name, root, state, token, pid: c.pid };
 };
 const { DeviceManager } = require('../src/agentd/client.js');
+const pids = new Map();   // each agent of this suite by its process
 const linkTo = async (d) => {
   const at = await until(() => { try { const p = fs.readFileSync(path.join(d.state, 'socket-path'), 'utf8').trim(); return fs.existsSync(p) ? p : null; } catch { return null; } });
   if (!at) throw new Error(`the agent ${d.name} opened no socket in ${WAIT_MS / 1000} s`);
@@ -113,7 +130,7 @@ const linkTo = async (d) => {
   const dataDir = path.join(T, 'hub', d.name); fs.mkdirSync(dataDir, { recursive: true });
   const dm = new DeviceManager({ dataDir, bundlePath: bundle, version: VERSION, log: () => { }, transport: { kind: 'stream', hostToken: d.token, getStream: () => sock } });
   links.push({ dm, sock }); await dm.connect();
-  return dm;
+  pids.set(dm, d.pid); return dm;
 };
 const serve = async (dm, folder) => { const { port } = await dm.serveFolder(folder, { by: 'system:test' }); return { dm, port }; };
 
@@ -158,7 +175,7 @@ const fence = async (s) => {
 const refusedAll = (f) => f.no.every((x) => x === '404');
 
 try {
-  const [now, meet, asAsked, open, anew, words, unheld, byName, short, early, alone] = await Promise.all([['now', bsrc], ['meets', meets], ...Object.entries(copies)].map(([n, src]) => linkTo(install(n, src))));
+  const [now, meet, asAsked, open, anew, words, unheld, byName, short, early, alone, untold] = await Promise.all([['now', bsrc], ['meets', meets], ...Object.entries(copies)].map(([n, src]) => linkTo(install(n, src))));
   const plain = await serve(now, share), behind = await serve(now, path.join(linked, 'share'));
 
   console.log('① A SHARE BEHIND A LINK');
@@ -190,7 +207,7 @@ try {
     const s1 = await becomes(meet, 'swaps-1'), s2 = await becomes(unheld, 'swaps-2'), sR = await becomes(byName, 'swaps-3');
     ok(gone(s1, HIDDEN) && gone(s2, HIDDEN), 'a file that has become a link by its read is not there: a judged path is opened as one that is free of links (alone too: a copy that asks nothing more)', { s1, s2 });
     ok(sR.status === 200 && sR.body === OUTSIDE && sR.leads === HIDDEN, 'RED (opened as any path): what it leads to is handed out', sR);
-    if (!fs.existsSync('/proc/self/fd')) console.log('  · SKIP three legs of ②: not on this system');
+    if (!fs.existsSync('/proc/self/fd')) console.log('  · SKIP the legs of ② on an open file\'s own path: this system says none');
     else {
       const m = await becomes(meet, 'moves-1', 'hidden.txt'), mR = await becomes(unheld, 'moves-2', 'hidden.txt');
       ok(gone(m, AWAY), 'the open file\'s own path is held against the share before its head goes out, and the connection goes on', m);
@@ -203,7 +220,26 @@ try {
       const c = await one(await serve(meet, cs), 'GET', '/hello.txt'), cR = await one(await serve(short, cs), 'GET', '/hello.txt');
       ok(c.status === 200 && c.body === CONTENT, 'a folder whose name the system says by another case than it was asked for: its files are read', c);
       ok(cR.status === 404, 'RED (held against the asked spelling alone): none is there', cR);
+      /** a file whose own path the system does not say, though it says others' → its reply, the next one of the connection, and whether the agent still holds it open */
+      const holds = (dm, name) => { const at = `/proc/${pids.get(dm)}/fd`; return fs.readdirSync(at).some((n) => { try { return fs.readlinkSync(path.join(at, n)).endsWith(`/${name}`); } catch { return false; } }); };
+      const blind = async (dm, name) => { fs.writeFileSync(path.join(share, name), CONTENT); const x = await talk(await serve(dm, share), ['GET', `/${name}`], ['GET', '/hello.txt']); return { status: x.replies[0]?.status, body: x.replies[0]?.body, next: x.replies[1]?.body, closed: !!(await until(() => !holds(dm, name))) }; };
+      const n = await blind(meet, 'blind-1.txt'), nR = await blind(short, 'blind-2.txt'), o = await blind(untold, 'blind-3.txt');
+      const own = fs.openSync(path.join(share, 'hello.txt'), 'r'), sees = (() => { try { return fs.readlinkSync(`/proc/self/fd/${own}`).endsWith('/hello.txt'); } finally { fs.closeSync(own); } })();
+      ok(sees && n.status === 404 && n.body === '' && n.next === CONTENT && n.closed, 'the system says open files\' paths, and this one\'s look fails: the file is not there, the agent holds it no more, and the connection goes on', n);
+      ok(nR.status === 200 && nR.body === CONTENT, 'RED (a look that fails says yes): it is handed out', nR);
+      ok(o.status === 200 && o.body === CONTENT && o.next === CONTENT, 'a system that says no open file\'s path (a copy): it is not asked for one, and files are read', o);
+      // the share's own place taken by a pipe at the look: a writer finds a reader there only while the agent stands in its open
+      const piped = async (dm, n) => { const at = path.join(real, `piped-${n}`); fs.mkdirSync(at); fs.writeFileSync(path.join(at, 'hello.txt'), CONTENT); execFileSync('mkfifo', [`${at}-pipe`], { timeout: 10000 });
+        const asked = one(await serve(dm, at), 'GET', '/hello.txt'); let over = false, held = false; asked.then(() => { over = true; }, () => { over = true; });
+        await until(() => { if (over) return true; try { if (!fs.lstatSync(at).isFIFO()) return false; fs.closeSync(fs.openSync(at, fs.constants.O_WRONLY | fs.constants.O_NONBLOCK)); held = true; return true; } catch { return false; } }); const r = await asked; return { status: r.status, body: r.body, held, pipe: fs.lstatSync(at).isFIFO() }; };
+      const f = await piped(meet, 1), fR = await piped(alone, 2);
+      ok(f.pipe && f.status === 404 && f.body === '' && !f.held, 'a pipe stands in the share\'s own place by then: the file is not there, and the agent waits for nobody', f);
+      ok(fR.pipe && fR.held, 'RED (opened as anything may be): the agent stands in it until somebody opens it to write', fR);
     }
+    const odds = [await one(plain, 'GET', '/hello.txt%00'), await one(plain, 'GET', '/%252e%252e/away/hidden.txt'), await one(plain, 'GET', '/%252e%252e%252faway%252fhidden.txt')], bad = await one(plain, 'GET', '/%zz'), badList = await list(plain, '/..%zz/away'), top = await list(plain);
+    const bare = (x) => x.body.replace(/^0\r\n\r\n$/, '') === '';   // (a reply in pieces ends with that one)
+    ok(odds.every((x) => x.status === 404 && bare(x)), 'a path with a byte no name has, and a dot pair encoded twice: 404 with no byte', odds);
+    ok(bad.status === 403 && bare(bad) && badList.status === 207 && badList.names.join() === top.names.join(), 'an escape that is none is answered as the shared folder itself is', { bad, badList });
     const loops = (n) => `/${'loop/'.repeat(n)}hello.txt`, few = await one(plain, 'GET', loops(3)), many = await one(plain, 'GET', loops(60)), on = await one(await serve(words, share), 'GET', loops(60));
     ok(few.status === 200 && few.body === CONTENT && many.status === 404, 'a link to its own folder is followed, and ends where the system\'s own bound on links does (60 of them: 404)', [few.status, many.status]);
     ok(on.status === 200, 'RED (the way worked out without the system): it leads on', on.status);
@@ -256,6 +292,11 @@ try {
     const m = await list(await serve(meet, share), '/many'), mR = await list(await serve(alone, share), '/many');
     ok(m.status === 207 && m.names.join() === '/many/,/many/a.txt,/many/z.txt', 'an entry that cannot be looked at is left out, and the others are listed', m);
     ok(mR.status === 207 && mR.names.join() === '/many/', 'RED (their kinds asked for in one go): the whole list is gone', mR);
+    const kinds = path.join(real, 'kinds'); fs.mkdirSync(kinds); fs.writeFileSync(path.join(kinds, 'a.txt'), CONTENT); execFileSync('mkfifo', [path.join(kinds, 'pipe')], { timeout: 10000 }); fs.symlinkSync('pipe', path.join(kinds, 'topipe'));
+    const askAll = async (s) => { const r = []; for (const p of ['/pipe', '/topipe']) for (const m of ['GET', 'HEAD', 'PROPFIND']) r.push((await one(s, m, p, m === 'PROPFIND' ? 'Depth: 0\r\n' : '')).status); return { r: r.join(), names: (await list(s)).names.join() }; };
+    const k = await askAll(await serve(now, kinds)), kR = await askAll(await serve(anew, kinds));
+    ok(k.r === '404,404,404,404,404,404' && k.names === '/,/a.txt', 'a pipe in the share is not there, by its own name and by a link, and in no list', k);
+    ok(kR.r === '200,200,207,200,200,207' && kR.names === '/,/a.txt,/pipe,/topipe', 'RED (whatever stands there is served): a reply with no byte, and it is listed', kR);
   }
 
   console.log('⑦ WHERE A LINK LEADS');
@@ -285,12 +326,22 @@ try {
     const none = path.join(outdir, 'none'), g = [await says(now, none), await says(now, isfile)], r = await says(words, none);
     ok(g[0] === `ENOENT: ${none}` && g[1] === `ENOTDIR: ${isfile}`, 'a folder that is not there, and one that is a file: the code and the path as it was asked', g);
     ok(r.includes(path.join(AWAY, 'none')), 'RED (the error\'s own words, as it was): they say where that path leads', r);
+    if (process.getuid?.() === 0) console.log('  · SKIP a folder closed to the agent: this suite runs as root, for whom none is');
+    else {
+      const shut = path.join(T, 'shut'); fs.mkdirSync(shut); fs.writeFileSync(path.join(shut, 'a.txt'), CONTENT); fs.chmodSync(shut, 0o000);
+      const c = await says(now, shut), cR = await list(await serve(asAsked, shut)); fs.chmodSync(shut, 0o700);
+      ok(c === `EACCES: ${shut}`, 'a folder closed to the agent is not served, and it is said by a code', c);
+      ok(cR.status === 207 && cR.names.join() === '/', 'RED (it is served): a folder with nothing in it', cR);
+    }
     if (odd) {
       const oddway = path.join(T, 'oddway'); fs.symlinkSync(Buffer.concat([Buffer.from(path.join(real, 'away-')), Buffer.from([0xff])]), oddway); fs.mkdirSync(path.join(real, 'away-\ufffd'));
       const o = await says(now, oddway), oR = await says(words, oddway);
       ok(o === `EILSEQ: ${oddway}`, 'a folder whose real name is no UTF-8 is not served, and it is said by a code', o);
       ok(oR === 'served', 'RED (found by its name in words): another folder is served in its place', oR);
     }
+    const deaf = path.join(T, 'unheard'); fs.mkdirSync(deaf); const d = await says(meet, deaf), dR = await says(words, deaf);
+    ok(d === `EADDRNOTAVAIL: ${deaf}`, 'a server that cannot listen: the code and the path as it was asked', d);
+    ok(/EADDRNOTAVAIL/.test(dR) && dR.includes('192.0.2.1'), 'RED (the error\'s own words): with the address it asked for', dR);
     const w = []; for (const [m, p] of [['PUT', '/hello.txt'], ['DELETE', '/hello.txt'], ['MKCOL', '/made'], ['MOVE', '/hello.txt'], ['PUT', '/outfile'], ['DELETE', '/outfile']]) w.push((await one(plain, m, p)).status);
     ok(w.every((x) => x === 405) && fs.readFileSync(path.join(share, 'hello.txt'), 'utf8') === CONTENT && fs.readFileSync(HIDDEN, 'utf8') === OUTSIDE && !fs.existsSync(path.join(share, 'made')) && fs.lstatSync(path.join(share, 'outfile')).isSymbolicLink(), 'a write is refused, whatever it names: 405, and nothing is changed', w);
   }

@@ -2098,10 +2098,13 @@ function folderRefusal(req, secret) {
 }
 const NO_READ = { ENOENT: 404, ENOTDIR: 404, ELOOP: 404, EACCES: 403, EPERM: 403 };   // a file that was there when it was looked at, and does not open
 const JUDGED = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);   // a judged path is free of links: it is opened as one
+const FOLDER = JUDGED | (fs.constants.O_DIRECTORY || 0);   // …and a folder as a folder: a pipe that stands in its place would hold this agent until somebody writes into it
 const REAL = process.platform === 'win32' ? 'utf8' : 'buffer';   // a real path is taken in bytes, for a name need not be UTF-8; in words on Windows, whose long paths are opened by words alone
 const under = (dir, name) => (typeof dir === 'string' ? path.join(dir, name) : Buffer.concat([dir, Buffer.from(path.sep + name)]));
 const standsIn = (at, dir) => { const b = Buffer.from(at), d = Buffer.from(dir), sep = Buffer.from(path.sep), pfx = d.subarray(-1).equals(sep) ? d : Buffer.concat([d, sep]); return b.equals(d) || b.subarray(0, pfx.length).equals(pfx); };
-const named = (fd) => fs.readlinkSync(`/proc/self/fd/${fd}`, 'buffer');   // an open file's own path, where the system says it
+const OPEN_FILES = '/proc/self/fd';
+const named = (fd) => fs.readlinkSync(`${OPEN_FILES}/${fd}`, 'buffer');   // an open file's own path, where the system says it
+const servable = (st) => st.isFile() || st.isDirectory();   // 主开发 r16721: a pipe, a socket or a device has no file's bytes to hand out: in a share it is not there
 const caseless = (p) => String(p).toLowerCase().normalize('NFC');
 const _xmlEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 function _davHref(rel, isDir) {
@@ -2132,9 +2135,11 @@ function serveFolder(mux, msg) {
     const real = path.isAbsolute(asked) ? fs.realpathSync.native(asked, REAL) : ''; root = String(real);
     if (!Buffer.from(root).equals(Buffer.from(real))) { failed({ code: 'EILSEQ' }); return; }   // its name is no UTF-8: what is left of it in words may be another folder's
     if (!root || !fs.statSync(root).isDirectory()) { failed(null); return; }
+    fs.opendirSync(root).closeSync();   // 主开发 r16721: a folder this agent's account may not open is a serve that fails: served, it was a mount with nothing in it
   } catch (e) { failed(e); return; }
   const secret = msg.secret === undefined || msg.secret === null ? null : msg.secret;
   if (secret !== null && !(typeof secret === 'string' && FOLDER_SECRET_RE.test(secret))) { mux.control({ op: 'serve-folder-result', id: msg.id, error: 'its secret is not one' }); return; }   // never served open instead
+  const tells = process.platform !== 'win32' && fs.existsSync(OPEN_FILES);   // does this system say an open file's own path: decided here, once. Where it does, a look that fails is a refusal
   const http = require('http');
   const srv = http.createServer((req, res) => {
     const no = folderRefusal(req, secret);
@@ -2148,7 +2153,7 @@ function serveFolder(mux, msg) {
     if (abs !== root && !abs.startsWith(rootPfx)) { res.writeHead(403); res.end(); return; }
     // → { at: its real path, st: what stands there } for what stands in the share, else null: 404 for all of that, wherever it leads and whether something
     // stands there or not. The real path is the system's own answer, and that answer is what is looked at, listed and opened: never the path as it was asked
-    const inside = (p) => { try { const at = fs.realpathSync.native(p, REAL), st = standsIn(at, root) && fs.lstatSync(at); return st && !st.isSymbolicLink() ? { at, st } : null; } catch { return null; } };
+    const inside = (p) => { try { const at = fs.realpathSync.native(p, REAL), st = standsIn(at, root) && fs.lstatSync(at); return st && servable(st) ? { at, st } : null; } catch { return null; } };
     const found = inside(abs);
     const relFromRoot = path.relative(root, abs);
     if (req.method === 'OPTIONS') {
@@ -2166,6 +2171,7 @@ function serveFolder(mux, msg) {
           try {
             const one = under(file, name); let cst = fs.lstatSync(one);
             if (cst.isSymbolicLink()) { const to = inside(one); if (!to) continue; cst = to.st; }   // a link that leads out of the share is not there when it is asked for: its target's kind, size and date are not told here either
+            else if (!servable(cst)) continue;
             out.push(_davEntry(_davHref(path.join(relFromRoot, name), cst.isDirectory()), name, cst));
           } catch { }
         }
@@ -2193,9 +2199,11 @@ function serveFolder(mux, msg) {
       // the open file's own path is held against the folder once more. A disk that ignores case says a name as it was looked up first: the folder's own path is
       // asked for the same way then, and counts where it is the served one but for its case
       const stillIn = (fd) => {
-        let at; try { at = named(fd); } catch { return true; }
-        if (standsIn(at, root)) return true;
-        try { const dir = fs.openSync(root, JUDGED); try { const own = named(dir); return caseless(own) === caseless(root) && standsIn(at, own); } finally { fs.closeSync(dir); } } catch { return false; }
+        if (!tells) return true;
+        try {
+          const at = named(fd); if (standsIn(at, root)) return true;
+          const dir = fs.openSync(root, FOLDER); try { const own = named(dir); return caseless(own) === caseless(root) && standsIn(at, own); } finally { fs.closeSync(dir); }
+        } catch { return false; }
       };
       const cut = () => { (res.socket || req.socket).destroy(); };   // a reply that still waits its turn on the connection holds no socket yet, and `res.destroy()` would end nothing: what waited before it ends with it
       let rs; try { rs = fs.createReadStream(file, { flags: JUDGED, start, end }); } catch { cut(); return; }   // …and so would any other end it refuses (a stated size past what a number holds exactly): the asker's connection ends, never this agent

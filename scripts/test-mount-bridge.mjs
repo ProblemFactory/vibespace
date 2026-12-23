@@ -8,6 +8,8 @@
 //   ③ A REFUSED FORWARD SAYS WHY: the machine's reason stands in the words of the mount that failed, behind the program's own, which tell
 //      only that the connection ended; and once in the hub's journal, by the machine's id and a code of a closed set, never a word of the reason's text;
 //      once a machine, served port and code (RED: another folder of that machine has it said again), again after one that stood; RED: nobody is told
+//   ④ WHAT A FAILED PULL SAYS: a serve the machine could not make is told in words, by its code, in the reader's language (RED: the code and a path);
+//      and what leaves the hub as an event is a code of a closed set, never a word of the failure's text (RED: a machine's name is in it)
 //   (How much the bridge holds for a caller that rests: test-browser-slow-reader ③, «a mounted folder».)
 // The real deviceFolderMount; the machine's end, the mount program and the wait's listing are stand-ins of this process. Bounded on what happened.
 // Run: node scripts/test-mount-bridge.mjs
@@ -18,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { scratchDir } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { dictEntries } from './i18n-extract.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -132,6 +135,35 @@ try {
     if (r2) ok(r2.join() === '1,2,3,3', 'RED (once a machine): it is said again', r2);
     const red = copyOf('refusedBy(e);', 'mute'), logR = [], r = red && await fails(red, 'dev-7', logR), textR = String(r?.e?.message || '');
     if (r) ok(textR.includes('list the folder: ') && !textR.includes(WHY) && said(logR).length === 0, 'RED: the program\'s own words alone, and nobody is told why', { textR, logR });
+
+    console.log('④ WHAT A FAILED PULL SAYS');
+    const MW = require('../src/mount-error-words.js'), AT = '/srv/made up', dict = (l) => { const d = new Map(dictEntries(fs.readFileSync(path.join(REPO, `src/lib/i18n-${l}.js`), 'utf8')).map((x) => [x.key, x.value])); return (k, p) => MW.fill(d.get(k) || k, p); };
+    /** the real module over a machine whose folder server answers `err` → what a person is told: by the hub, and by a page in each language */
+    const serves = async (mod, err) => { const e = await mod.deviceFolderMount({ device: { serveFolder: async () => { throw err; } }, remotePath: AT, mountpoint: path.join(T, 'mp-none'), rcloneBin: STAYS }).then(() => null, (x) => x), b = MW.errorBody(e); return { e, code: b.code, words: ['en', 'zh', 'ja'].map((l) => (l === 'en' ? b.error : b.code ? MW.wordsFor(b.code, b.params, { t: dict(l), lang: l }) : b.error)) }; };
+    const CODES = { ENOENT: 'serve_folder_missing', ENOTDIR: 'serve_folder_not_dir', EACCES: 'serve_folder_denied', EPERM: 'serve_folder_denied', ELOOP: 'serve_folder_loops', EILSEQ: 'serve_folder_name' }, told = {};
+    for (const c of Object.keys(CODES)) told[c] = await serves(NOW, new Error(`${c}: ${AT}`));
+    const old = await serves(NOW, new Error(`ENOENT: no such file or directory, stat '${AT}'`)), oldFile = await serves(NOW, new Error('not a directory'));
+    ok(Object.entries(told).every(([c, x]) => x.code === CODES[c] && x.words.every((w) => w.includes(AT) && !w.includes(c)) && new Set(x.words).size === 3) && old.code === CODES.ENOENT && oldFile.code === CODES.ENOTDIR && oldFile.words[0].includes(AT), `a folder that is not there, that is none, that is closed to the agent, and the like: said in words with the path as it was asked, in three languages (${Object.keys(CODES).length} codes, and an older agent's own words)`, { told: Object.values(told).map((x) => x.words), old: old.words, oldFile: oldFile.words });
+    const else_ = await serves(NOW, new Error(`EMFILE: ${AT}`)), lost = await serves(NOW, Object.assign(new Error('the link is gone'), { code: 'link-gone' }));
+    ok(else_.code === 'serve_folder_failed' && else_.words[0].includes(`EMFILE: ${AT}`) && lost.e?.code === 'link-gone' && lost.words[0] === 'the link is gone', 'any other code keeps the machine\'s answer; an error that is no such answer stays itself', { else_: else_.words, lost: lost.words });
+    const raw = copyOf("catch (e) { throw require('./mount-error-words.js').serveRefusal(e, remotePath); }", 'raw', 'catch (e) { throw e; }'), rawT = raw && await serves(raw, new Error(`ENOENT: ${AT}`));
+    if (rawT) ok(rawT.code === undefined && rawT.words.every((w) => w === `ENOENT: ${AT}`), 'RED (the machine\'s answer as it came): a code and a path, in every language', rawT.words);
+
+    // the event of a failed pull, by the real road of a person's press; what fails is handed in
+    const REL2 = 'src/machine-mounts.js', msrc = fs.readFileSync(path.join(REPO, REL2), 'utf8'), LINE = '{ detail: DM.failureCode(e) }', n2 = msrc.split(LINE).length - 1;
+    const press = async ({ MachineMounts }, errs) => {
+      const dataDir = path.join(T, `mm-${++seq}`), evs = [], was = global.__vsEvent, w = console.warn, l = console.log; fs.mkdirSync(dataDir);
+      const mm = new MachineMounts({ dataDir, hosts: { get: (id) => ({ id, name: 'made-up.example', transport: 'dial' }), dialOnline: () => true }, rcloneBin: () => STAYS, broadcast: () => { }, log: () => { } }); clearInterval(mm._sweep);
+      global.__vsEvent = (name, d) => { evs.push(`${name} ${d && d.detail}`); }; console.warn = () => { }; console.log = () => { };
+      try { for (const e of errs) { mm._mountPullInner = async () => { throw e; }; await mm.mountPull('h1', { remotePath: AT }).catch(() => { }); } } finally { global.__vsEvent = was; console.warn = w; console.log = l; }
+      return evs;
+    };
+    const nospace = Object.assign(new Error('ENOSPC: no space left on device, mkdir /made-up/mp'), { code: 'ENOSPC' }), FAILS = [a.e, b.e, told.ENOENT.e, lost.e, nospace, Object.assign(new Error('device link lost'), { code: 'link_lost' }), new Error(MW.wordsFor('device_link_slow', { s: 10 })), ...NAMED()], NAMES = /made-up|192\.0\.2|EDGE|srv/;
+    const evs = await press(require(path.join(REPO, REL2)), FAILS), WANT = ['webdav_mount_exited (link-gone)', 'webdav_mount_exited (ECONNREFUSED)', 'serve_folder_missing', 'link-gone', 'ENOSPC', 'link_lost', 'device_link_slow', 'no code', 'no code'];
+    ok(a.e.message.includes('made-up.example') && b.e.message.includes('192.0.2.7') && evs.join() === WANT.map((x) => `machine-mount-pull-failed ${x}`).join() && !evs.some((x) => NAMES.test(x)), 'the event of a failed pull says a code of a closed set, and the refused forward\'s behind it: no name, no address, no path', evs);
+    ok(n2 === 1, '(its line stands once)', n2);
+    const evR = await press(MUT.load(REL2, msrc.replace(LINE, () => "{ detail: require('./account-pool-auto.js').journalTextOf(String(e && e.message), 160) }"), 'event-words'), [a.e, b.e]);
+    ok(evR.some((x) => /made-up\.example/.test(x)) && evR.some((x) => /192\.0\.2\.7/.test(x)), 'RED (the failure\'s words, as it was): a machine\'s name and an address are in it', evR);
   }
 } catch (e) {
   ok(false, `the suite threw: ${String((e && e.stack) || e).slice(0, 1200)}`);

@@ -353,8 +353,15 @@ const sayUnfenced = (machineId, log) => {
 /** 主开发 r15990 B, r16629: a REFUSED FORWARD is said once a machine, served port and code, and again once a forward to that port has stood. The code is one
  *  of these (its own; else the one an agent's failed connect begins with, for it says no code), or «no code»: never a word out of the reason's text, which
  *  may be a name or an address. The text is for the words of the mount that failed */
-const REFUSED_CODES = ['link-gone', 'link-lost', 'request-timeout', 'request-not-sent', 'op-not-allowed', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'EADDRNOTAVAIL', 'EACCES', 'EPERM', 'EMFILE', 'ENFILE', 'ENOBUFS', 'ENOMEM'];
+const REFUSED_CODES = ['link-gone', 'link-lost', 'link_lost', 'request-timeout', 'request-not-sent', 'op-not-allowed', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'EADDRNOTAVAIL', 'EACCES', 'EPERM', 'EMFILE', 'ENFILE', 'ENOBUFS', 'ENOMEM'];
 const refusedCode = (e) => REFUSED_CODES.find((c) => c === (e && e.code)) || REFUSED_CODES.find((c) => String((e && e.message) || '').startsWith(`connect ${c} `)) || 'no code';
+/** 主开发 r16721: WHAT A FAILED PULL SAYS OF ITSELF OUTSIDE THIS HUB (its telemetry event): a code of a closed set (the words' table, the system's errors, the refusals
+ *  above; the refused forward's behind the mount's own), else «no code». Never a word of its text, which may hold a machine's name, an address or a path */
+const failureCode = (e) => {
+  const MW = require('./mount-error-words.js'), code = String((e && e.code) || ''), own = MW.known(code) || Object.prototype.hasOwnProperty.call(require('os').constants.errno, code) ? code : refusedCode(e);
+  const one = own !== 'no code' ? own : (MW.codeOfWords(e && e.message) || { code: own }).code;   // a sentence of the table thrown with no code (the slow link)
+  return e && e.refusedCode ? `${one} (${refusedCode({ code: e.refusedCode })})` : one;
+};
 const refusedSaid = new Map();   // machine id and served port → the codes said since a forward to it stood
 const refusedKey = (id, port) => `${id} ${port}`;
 const sayRefused = (id, port, e, log) => {
@@ -385,7 +392,7 @@ async function deviceFolderMount({ device, machineId = null, remotePath, mountpo
   // link's serve-folder, the mount program's ENVIRONMENT (never its argv), and the header of each request to the bridge below. A caller of
   // the bridge without it gets the agent's own 401: the bridge only carries what it is handed
   const secret = crypto.randomBytes(32).toString('base64url');
-  const sf = await device.serveFolder(remotePath, { by: 'system:device-mount', secret }); // lane device-act-audit: a pull mount's folder server
+  let sf; try { sf = await device.serveFolder(remotePath, { by: 'system:device-mount', secret }); } catch (e) { throw require('./mount-error-words.js').serveRefusal(e, remotePath); } // lane device-act-audit: a pull mount's folder server
   if (!sf || !sf.port) throw require('./mount-error-words.js').refusal('serve_folder_failed', { detail: String((sf && sf.error) || 'no port') });
   const devicePort = sf.port, fenced = sf.fenced === true;
   if (fenced) unfencedSaid.delete(String(machineId || 'not named')); else sayUnfenced(machineId, log);
@@ -400,8 +407,8 @@ async function deviceFolderMount({ device, machineId = null, remotePath, mountpo
   // response, which the folder server writes a tick later, has nowhere to go
   // and the client times out with 0 bytes. Node's own http client keeps the
   // socket fully open (keep-alive), which is why it worked and curl didn't.
-  const servedBy = String(machineId || 'not named'); let refusal = '';   // why the machine refused the last connection, for the words of a mount that fails
-  const refusedBy = (e) => { refusal = String((e && e.message) || e).slice(0, 200); sayRefused(servedBy, devicePort, e, log); };
+  const servedBy = String(machineId || 'not named'); let refusal = '', refusalCode = '';   // why the machine refused the last connection, for the words of a mount that fails; and its code, for what leaves this hub
+  const refusedBy = (e) => { refusal = String((e && e.message) || e).slice(0, 200); refusalCode = refusedCode(e); sayRefused(servedBy, devicePort, e, log); };
   const bridge = net.createServer({ allowHalfOpen: true }, async (sock) => {
     // 主开发 r15990 B: the caller's leaving is heard FROM THE START: a forward takes a while, and one that stood for a caller already gone was
     // asked for its whole read, for nobody, and nothing closed it. Gone is one whose connection is broken off. One that closes in good order looks
@@ -508,7 +515,7 @@ async function deviceFolderMount({ device, machineId = null, remotePath, mountpo
     const releasedF = releaseOwn(); // r1 #1: a mount that came up BROKEN (its listing failed) is a FUSE entry too — released (B-fcc7: its promise rides the error)
     try { bridge.close(); } catch {}
     try { await device.unserveFolder(devicePort); } catch {}
-    throw Object.assign(require('./mount-error-words.js').refusal(rcGone ? 'webdav_mount_exited' : 'webdav_mount_not_up', { detail: `${stderr.split(secret).join('…').slice(-300) || (rcGone ? 'no message' : 'timeout')}${refusal ? ` (${refusal})` : ''}` }), { released: releasedF });   // B-af94: worded by code
+    throw Object.assign(require('./mount-error-words.js').refusal(rcGone ? 'webdav_mount_exited' : 'webdav_mount_not_up', { detail: `${stderr.split(secret).join('…').slice(-300) || (rcGone ? 'no message' : 'timeout')}${refusal ? ` (${refusal})` : ''}` }), { released: releasedF, ...(refusal ? { refusedCode: refusalCode } : {}) });   // B-af94: worded by code
   }
   log(`the device's folder is mounted (device:${devicePort} ↔ bridge:${bridgePort})`);
   refresher = heldRefresher({
@@ -553,3 +560,4 @@ function waitMounted(mp, timeoutMs) {
 }
 
 module.exports = { deviceFolderMount, heldRefresher, pullMountArgs, PULL_ROW, isMountDaemonOf, mountDaemonsOf, killMountDaemons, releaseStale, lazyUnmount, UNMOUNT_MS, unmountStuckOf: (mp) => stuckAt(mp), openHeld, waitMounted, bridgeStat };
+module.exports.failureCode = failureCode;

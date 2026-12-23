@@ -78,6 +78,12 @@ const WORDS = Object.freeze({
   // ── the device side of a pull (src/device-mount.js) ──
   unmount_hung: i18nKey('could not release the folder {mountpoint} — its unmount did not answer in {s} s'),
   serve_folder_failed: i18nKey('device serve-folder failed: {detail}'),
+  // …and the few of its codes a person can act on (主开发 r16721), each with the path as it was asked
+  serve_folder_missing: i18nKey('there is no folder {path} on that machine'),
+  serve_folder_not_dir: i18nKey('{path} on that machine is not a folder'),
+  serve_folder_denied: i18nKey('the account the device agent runs under may not open {path} on that machine'),
+  serve_folder_loops: i18nKey('the links on the way to {path} on that machine lead round in a circle'),
+  serve_folder_name: i18nKey('{path} on that machine leads to a folder whose full path holds a name that is no valid text (UTF-8), so it cannot be mounted — rename it there'),
   webdav_mount_exited: i18nKey('rclone webdav mount exited: {detail}'),
   webdav_mount_not_up: i18nKey('rclone webdav mount did not come up: {detail}'),
   // ── cloud storage rows (src/mounts.js) ──
@@ -265,6 +271,16 @@ function refusal(code, params = {}) {
   return Object.assign(new Error(wordsFor(code, params) || code), { code, params });
 }
 
+/** 主开发 r16721: a device whose folder server failed answers a code and the path as it was asked («ENOENT: /srv/x»), and an older agent the system's own words behind the
+ *  code, or «not a directory» alone. Worded by the code where it is one a person can act on; any other keeps the answer's words; an error that says no such code (a link that is gone) stays itself */
+const SERVE_CODES = Object.freeze({ ENOENT: 'serve_folder_missing', ENOTDIR: 'serve_folder_not_dir', EACCES: 'serve_folder_denied', EPERM: 'serve_folder_denied', ELOOP: 'serve_folder_loops', EILSEQ: 'serve_folder_name' });
+function serveRefusal(e, path) {
+  const words = String((e && e.message) || ''), said = !e || e.code ? null : words === 'not a directory' ? 'ENOTDIR' : (/^(E[A-Z0-9]{2,15}): /.exec(words) || [])[1];
+  if (!said) return e;
+  const code = Object.prototype.hasOwnProperty.call(SERVE_CODES, said) ? SERVE_CODES[said] : null;
+  return code ? refusal(code, { path: String(path) }) : refusal('serve_folder_failed', { detail: words.slice(0, 300) });
+}
+
 /** A route's answer for a thrown error: its words, and the code + params when the code is a worded one (never a system
  *  code like ENOENT — the page would show the English anyway, and an unknown code is no promise). */
 function errorBody(e) {
@@ -279,4 +295,4 @@ function errorBody(e) {
  *  must not name a button that is not on the row */
 const offersReauth = (cell, m) => !!cell && (cell === true || (!!m && m.rcloneType === cell.rcloneType));
 
-module.exports = { WORDS, PARTS, COMPOSED, LIVE, CODE_RE, known, wordsFor, codeOfWords, refusal, errorBody, fill, offersReauth };
+module.exports = { WORDS, PARTS, COMPOSED, LIVE, CODE_RE, known, wordsFor, codeOfWords, refusal, serveRefusal, errorBody, fill, offersReauth };

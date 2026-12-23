@@ -3487,6 +3487,11 @@ export default {
   "Disconnected, but could not confirm its process ended — {why}": "已断开连接，但无法确认它的进程已经结束——{why}",   // B-323e follow (lane bl-machines-b)
   "Connects once the disconnect has finished": "断开完成后就会连接",   // B-323e follow (lane bl-machines-b)
   "device serve-folder failed: {detail}": "设备的 serve-folder 失败：{detail}",
+  "there is no folder {path} on that machine": "那台机器上没有文件夹 {path}",
+  "{path} on that machine is not a folder": "那台机器上的 {path} 不是文件夹",
+  "the account the device agent runs under may not open {path} on that machine": "那台机器上运行设备代理的账户无权打开 {path}",
+  "the links on the way to {path} on that machine lead round in a circle": "那台机器上通往 {path} 的链接绕成了一个圈",
+  "{path} on that machine leads to a folder whose full path holds a name that is no valid text (UTF-8), so it cannot be mounted — rename it there": "那台机器上的 {path} 指向的文件夹，完整路径里有个名字不是有效的文字（UTF-8），所以无法挂载——请在那台机器上改掉那个名字",
   "rclone webdav mount exited: {detail}": "rclone webdav 挂载已退出：{detail}",
   "rclone webdav mount did not come up: {detail}": "rclone webdav 挂载没有起来：{detail}",
   "could not tell whether this storage’s previous connection still runs (a process did not answer) — it is tried again by itself": "无法判断这个存储之前的连接是否仍在运行（有个进程没有回应）——会自动再试",
