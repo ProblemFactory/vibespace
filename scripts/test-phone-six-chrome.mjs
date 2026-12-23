@@ -10,8 +10,10 @@
 //   ① EVERY FIELD AT 16 PX (「在任意 session 的地方点击输入框，就会让整个屏幕放大一点」): 390 × 844 — the window on show,
 //     then every phone door's surface (src/phone-doors.js PHONE_TWINS — a door with no opener here is red) + the For-you
 //     tray, the vault, a rename prompt and the channel composer: every focusable field's computed font-size ≥ 16 px (iOS
-//     zooms to a smaller one and never zooms back); ①b the composer focused, the page zoomed ×1.6 (iOS's own zoom), the
-//     keyboard up and down (a visual-viewport shrink and grow): the send button whole inside the visual viewport after
+//     zooms to a smaller one and never zooms back). Each door waits for ITS OWN surface by name with its fields (主开发 r14972: a door
+//     whose surface is late was judged on nothing and read green) — not there inside the door's old time = a red «NOT DRAWN»; a field
+//     read before while hidden is read again there, a door with no field of its own is named as such; ①b the composer focused, the page
+//     zoomed ×1.6 (iOS's own zoom), the keyboard up and down (a visual-viewport shrink and grow): the send button whole inside the visual viewport after
 //   ② THE TITLE AFTER A DESKTOP SWITCH (「每次切完桌面就会变成空白」): 669 × 867 (the regular class beside its list column)
 //     and 390 × 844 — the Desktops door (on the compact class it may stand in «⋯» — the fold), a row: in the FIRST frame on the new desktop the title names its window (its
 //     name, drawn ≥ 40 px wide — the base drew 4 px) or «No window» on an empty one; a switch queued behind another
@@ -23,9 +25,13 @@
 //     same screen) → back, with the list closed (stays closed) and open (stays open)
 //   ⑤ THE TABS IN LANDSCAPE (「横屏之后 tab 就不见了」): 844 × 390 and 390 × 844 — the two-tab group's strip is drawn, each
 //     tab ≥ 44 px tall, a press on the other tab shows it
-//     ⑤b six tabs at 390 and 669 (the recovery's reader): every name keeps ≥ 4 em and the strip scrolls (four clones of the real tab)
+//     ⑤b six tabs at 390 and 669 (the recovery's reader): every name keeps ≥ 4 em and the strip scrolls (four clones of the real tab);
+//     the strip is read with the app's own billing chip on its tabs
 //   ⑥d THE ROW YIELDS (主开发 2026-11-17, ruling B on the row): both chips, a long name, zh / en, 320–430 + the column beside the
 //     list at 700 × 390 — the centre is the NAME, the ⋯ and ✕ whole inside the screen; at 320 the ⋯ menu holds what yielded
+//     ⑥c and ⑥d load ONE page a language and take each further width live (主开发 r14972 / r16743), and read only once the app's OWN
+//     billing chip stands on every conversation the hub gives a billing identity (it lands with the session list, seconds after a
+//     window is made: a read before it judged a row no person looks at for longer) — one that does not come is a red «NOT DRAWN»
 //   ⑥ SIDE BY SIDE: 390 × 844 — the switcher's «Split» door SAYS why («Rotate to split») and its press says it again;
 //     844 × 390 — «Split» opens two panes (left | right, each ≥ MIN_PANE, both transcripts drawn, each composer 16 px,
 //     each head naming its window with a 44 px ✕), a pane's tap makes it the one on show, the back closes a layer opened
@@ -51,6 +57,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, runnerFontEnv, realClicker, stillPresser, CHROME_QUIET } from './scratch.mjs';
 import { loadPage } from './cdp-page-load.mjs';
+import { chainStep } from './joint-step.mjs';   // the restore's chain step, read as the app's own promise (the ONE copy)
 import { mintRoot, startHub, DAEMON_ROOT_ENV } from './hub-boot.mjs';   // THE SUITES' ONE HUB BOOT (test-architecture §57c)
 import { armWatchdog } from './suite-watchdog.mjs';
 import { navTitleMinText } from '../src/lib/title-chips.js'; // the release's readable minimum (lane phone-titlebar-title) — the ladder's since 主开发 09:33Z
@@ -171,6 +178,17 @@ const waitFor = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date
 /** 主开发 r16649: a wait whose answer is READ. What has not come by its bound is a red by its name; of one that came nothing is said, so the count is the same. The bound is long,
  *  for a wait ends when its fact comes */
 const came = async (what, expr, ms = 20000) => { const yes = await waitFor(expr, ms); if (!yes) check(`the scene did not come: ${what}, in ${ms / 1000} s`, false); return yes; };
+/** 主开发 r14972: a fixed sleep's place taken by the FACT it stood for, the old sleep its ceiling — so no wait is longer than it was. One that did not come inside it is one line, and the
+ *  read goes on as it did after the sleep: the check judges what stands. */
+const fact = async (what, expr, old) => { const yes = await waitFor(expr, old); if (!yes) console.log(`  · ${what}: not inside ${old} ms — read as it stands`); return yes; };
+/** …and for a value that settles: `expr`'s value once `ready` (over its `v`) holds and four looks 100 ms apart read the same, the old sleep the ceiling as above. */
+const still = async (what, expr, old, ready = 'true') => {
+  const r = await evalJs(`(async () => { const look = () => { const v = ${expr}; return { v, k: JSON.stringify(v), ok: !!v && !!(${ready}) }; }, t0 = performance.now(); let a = look(), same = 0;
+    while (performance.now() - t0 < ${old}) { await new Promise((r) => setTimeout(r, 100)); const b = look(); same = b.ok && b.k === a.k ? same + 1 : 0; a = b; if (same >= 3) return { v: a.v, still: true }; }
+    return { v: a.v, still: false }; })()`);
+  if (!r.still) console.log(`  · ${what}: not the same four times inside ${old} ms — read as it stands`);
+  return r.v;
+};
 const shot = async (name, clip = null) => { try { const r = await cdp('Page.captureScreenshot', { format: 'png', ...(clip ? { clip: { ...clip, scale: 1 } } : {}) }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.data, 'base64')); } catch { } };
 const realClick = realClicker({ evalJs, cdp });
 const stillPress = stillPresser({ evalJs, cdp }); // THE still door (B-8b8c, test-still-press ⑤): a finger's press only on a target that holds still
@@ -190,13 +208,28 @@ const desktopPage = async () => {
   await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'hover' }, { name: 'pointer', value: 'fine' }] });
 };
 const load = async () => {
-  await loadPage(cdp, ORIGIN + '/', { bootMs: 60000 });   // B-1217 (13): the wait is tied to THIS navigation's document; a timeout is a named red (scripts/cdp-page-load.mjs)
-  await came('the page behind its loading screen', `!document.getElementById('loading-screen')`, 30000); await sleep(1000);
+  // B-1217 (13): the wait is tied to THIS navigation's document; a timeout is a named red (scripts/cdp-page-load.mjs). `settled` (主开发 r14973 / r16743): the boot's own facts stand for the
+  // fixed second after the loading screen — the ceiling is what the two took together (the screen leaves 300 ms after app.ready); facts that did not settle inside it get the old second whole
+  const booted = await loadPage(cdp, ORIGIN + '/', { bootMs: 60000, settled: { ceilingMs: 1300, where: 'a load of this suite' } });
+  await came('the page behind its loading screen', `!document.getElementById('loading-screen')`, 30000); if (!booted.settled) await sleep(1000);
+  // the restore's last act lands inside that second too: the record's tab groups are formed again 1 s after the windows stand
+  const chains = await evalJs(chainStep(5000)); if (!chains || chains.refused || chains.late) check('the scene did not come: the restored tab groups, in 5 s', false, chains);
 };
 /** The phone's window area on show (the For-you page put away when it covers it). */
 const windowArea = async () => { if (await evalJs('!!app.phoneHome?.shown?.()')) { await evalJs('app.phoneHome.hide(); true'); await sleep(400); } };
 /** Settle a rotation: the class switch (120 ms) and the views' re-measure. */
 const settled = async (vc) => { await came(`the screen class «${vc}»`, `document.documentElement.dataset.vc === ${JSON.stringify(vc)}`); await sleep(1200); };
+/** THE APP'S OWN BILLING CHIP on every conversation the hub's own list gives a billing identity (主开发 r16743): it lands with the page's session list, seconds after a window is made, and it takes room
+ *  from the name beside it. A tab or a row read before it is one no person looks at for longer. The app's mark on the window says it is set (window.js setAuthBadge, which draws the tab's chip in the
+ *  same act). The list is asked every 5 s: two turns of it, then a red by name. */
+const chipsOn = async (where) => {
+  const billed = ((await (await fetch(`${ORIGIN}/api/active`)).json()).sessions || []).filter((s) => s.auth && sessions.includes(s.id)).map((s) => s.id);
+  if (!billed.length) { check(`the scene did not come: a conversation with a billing identity in the hub's own list (${where})`, false); return; }
+  const bare = `${JSON.stringify(billed)}.filter((id) => { const w = [...app.wm.windows.values()].find((x) => app.sessions.get(x.id)?.sessionId === id); return !(w && w._authBadge && w._authBadgeKey); })`;
+  if (!(await waitFor(`${bare}.length === 0`, 10000))) check(`${where} NOT DRAWN: the billing chip of ${(await evalJs(bare)).length} of ${billed.length} conversations, inside 10 s`, false);
+};
+/** The hub's layout record names every one of `words` (30 s): the next page load draws THAT. */
+const recorded = async (...words) => { for (let i = 0; i < 120; i++) { try { const j = JSON.stringify(await (await fetch(`${ORIGIN}/api/layouts`)).json()); if (words.every((w) => j.includes(w))) return true; } catch { } await sleep(250); } return false; };
 const browserBack = async (wait = 900) => { for (const type of ['rawKeyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, modifiers: 1, key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37, nativeVirtualKeyCode: 37 }); await sleep(wait); };
 
 // ── the conversations, then the arrangement a DESKTOP makes ──
@@ -232,7 +265,7 @@ try {
     return { one, b, c, files: [...wm.windows.values()].find((w) => w.type === 'files')?.id || null }; })()`);
   FILES = DESK.files;
   // the hub holds it (its layout record names every window and the empty desktop) — the phone legs load THAT
-  const saved = await (async () => { for (let i = 0; i < 120; i++) { try { const j = JSON.stringify(await (await fetch(`${ORIGIN}/api/layouts`)).json()); if (j.includes(FILES) && j.includes(D) && j.includes('Desk C')) return true; } catch { } await sleep(250); } return false; })();
+  const saved = await recorded(String(FILES), String(D), 'Desk C');
   check('setup: a desktop made the arrangement (Desktop 1 = two chats + a two-tab group, Desk B = a file explorer, Desk C = empty) and saved it', !!(A && B && C && D && FILES && DESK.c) && saved, { A, B, C, D, DESK, saved });
 
   // ═══ ① EVERY FIELD AT 16 PX ═══
@@ -256,9 +289,11 @@ try {
     await take('the chat window on show');
     // the doors census (src/phone-doors.js): every desktop door's surface, opened the way its phone twin opens it
     const { PHONE_TWINS } = require(path.join(TREE, 'src/phone-doors.js'));
-    const gear = (labels) => `(async () => { app._pressGlobalSettings(document.getElementById('mobile-nav-gear')); await new Promise((r) => setTimeout(r, 900));
-      for (const l of ${JSON.stringify(labels)}) { const it = [...document.querySelectorAll('.gs-menu-item')].find((e) => e.offsetParent && e.textContent.trim().startsWith(l)); if (!it) return 'no row ' + l; it.click(); await new Promise((r) => setTimeout(r, 900)); } return true; })()`;
-    const tab = (name) => `(async () => { app.sidebar.toggle(true); await new Promise((r) => setTimeout(r, 600)); const t = document.querySelector('.sidebar-tab[data-tab="${name}"]'); if (!t) return 'no tab'; t.click(); await new Promise((r) => setTimeout(r, 900)); return true; })()`;
+    // each row of the ⚙ menu is pressed once it is drawn (inside the 900 ms that stood there), its door's surface is waited for below
+    const gear = (labels) => `(async () => { app._pressGlobalSettings(document.getElementById('mobile-nav-gear'));
+      for (const l of ${JSON.stringify(labels)}) { const t0 = performance.now(), row = () => [...document.querySelectorAll('.gs-menu-item')].find((e) => e.offsetParent && e.textContent.trim().startsWith(l)); let it = row();
+        while (!it && performance.now() - t0 < 900) { await new Promise((r) => setTimeout(r, 50)); it = row(); } if (!it) return 'no row ' + l; it.click(); } return true; })()`;
+    const tab = (name) => `(() => { app.sidebar.toggle(true); const t = document.querySelector('.sidebar-tab[data-tab="${name}"]'); if (!t) return 'no tab'; t.click(); return true; })()`;
     const OPENERS = {
       'btn-new-session': ['the New Session dialog', 'app.showNewSessionDialog(); true'],
       'btn-terminal': ['a terminal', 'app.openShellTerminal(); true'],
@@ -266,7 +301,7 @@ try {
       'btn-browser': ['a web view', 'app.openBrowser(); true'],
       'btn-desktop-apps': ['the Apps window', `app._desktopAppsAvailable ? (document.getElementById('btn-desktop-apps').click(), true) : 'not offered on this box (no desktop apps)'`],
       'btn-desktop': ['the desktop picker', `app._vncAvailable ? (document.getElementById('btn-desktop').click(), true) : 'not offered on this box (no VNC)'`],
-      'btn-global-settings': ['the ⚙ menu', `(async () => { app._pressGlobalSettings(document.getElementById('mobile-nav-gear')); await new Promise((r) => setTimeout(r, 900)); return true; })()`],
+      'btn-global-settings': ['the ⚙ menu', `app._pressGlobalSettings(document.getElementById('mobile-nav-gear')); true`],
       'rail:folders': ['☰ Folders', tab('folders')], 'rail:tasks': ['☰ Task Groups', tab('tasks')], 'rail:mounts': ['☰ Remote', tab('mounts')],
       'rail:ports': ['⚙ System ▸ Ports…', gear(['System', 'Ports…'])], 'rail:agents': ['⚙ Manage agents…', gear(['Manage agents…'])],
       'rail:plugins': ['⚙ Tools ▸ Plugins…', gear(['Tools', 'Plugins…'])], 'rail:jobs': ['⚙ Tools ▸ Background Work…', gear(['Tools', 'Background Work…'])],
@@ -275,18 +310,54 @@ try {
       'rail:settings': ['⚙ All Settings...', gear(['All Settings'])],
       'win:split': ['the window switcher', 'app._mobileNav._showWindowSwitcher(); true'], // lane phone-six: its «Split» (no field)
     };
+    // EACH DOOR'S OWN SURFACE BY NAME (主开发 r14972 / r16743): [the element in the page, the least fields it holds of its own, the time the door had — 1600 ms after its opener, and the
+    // 900 ms its opener ended with where it did]. A window: ANOTHER one than before the press, on show, of its type (two are web views: the title tells them). The list: open, its
+    // slide ended, the tab's own part in it. Field counts read on a machine (run 12efa9b02-20261223162916-box); 0 = no field of its own, which its line says.
+    // Fourth, for the five whose shell stands before the hub has answered («Checking…», «Loading…»): what the answer draws — such a shell judged alone is judged on nothing too
+    const win = (type, title = '') => `(() => { const w = app.wm.windows.get(app.wm.activeWindowId); return w && w.type === ${JSON.stringify(type)} && w.id !== window.__p6was && String(w.title || '').includes(${JSON.stringify(title)}) ? box(w.element) : null; })()`;
+    const one = (sel) => `([...document.querySelectorAll(${JSON.stringify(sel)})].map(box).find(Boolean) || null)`;
+    const list = (tab, sel, whole) => `(() => { const s = app.sidebar, p = s.listEl.querySelector(${JSON.stringify(sel)}); return s.isOpen && s._activeTab === ${JSON.stringify(tab)} && !s.el.getAnimations().length && s.el.getBoundingClientRect().left > -1 && box(p) ? ${whole ? 's.el' : 'p'} : null; })()`;
+    const SURFACES = {
+      'btn-new-session': [one('#dialog-new-session:not(.hidden)'), 1, 1600], 'btn-terminal': [win('terminal'), 1, 1600], 'btn-file-explorer': [win('files'), 1, 1600], 'btn-browser': [win('browser'), 1, 1600],
+      'btn-desktop-apps': [one('#desktop-launch-dialog'), 1, 1600], 'btn-desktop': [one('.desktop-picker'), 0, 1600, `!document.querySelector('.desktop-picker').textContent.includes('Checking machines…')`], 'btn-global-settings': [one('.global-settings-popover'), 1, 2500],
+      'rail:folders': [list('folders', '.wb-zone-head', true), 1, 2500], 'rail:tasks': [list('tasks', '.sidebar-subtabs', true), 1, 2500], 'rail:mounts': [list('mounts', '.mounts-panel', false), 0, 2500],
+      'rail:ports': [win('ports'), 1, 2500], 'rail:agents': [one('.agents-dialog'), 0, 2500, `!!document.querySelector('.agents-dialog .agents-foot') && await over(app._agentsFill)`],
+      'rail:plugins': [one('#plugins-dialog'), 0, 2500, `!!document.querySelector('#plugins-dialog .plugin-list')`], 'rail:jobs': [win('jobs'), 0, 2500, `s.querySelector('.jobs-body').childElementCount > 0`],
+      'rail:channels': [win('channels'), 1, 2500], 'rail:system': [win('system'), 1, 2500], 'rail:browser': [win('browser-profiles'), 0, 1600, `s.querySelector('.bprof-summary').textContent !== 'Loading…'`], 'rail:diagnostics': [win('browser', 'diagnostics'), 1, 2500],
+      'rail:settings': [win('settings'), 20, 2500], 'win:split': [one('.mobile-win-switcher .mobile-win-row'), 0, 1600],
+    };
+    // the surface drawn with its fields inside the door's old time, what the hub's answer draws in it inside 20 s, and the count of its fields the same four times 100 ms apart → its own fields,
+    // `before` = one the census had read already, hidden; `toast` = what the page said instead (a report the hub refused opens no window)
+    const DOOR = ([surface, least, old, loaded = 'true']) => `(async () => { const box = (e) => { if (!e || getComputedStyle(e).visibility === 'hidden') return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? e : null; };
+      const own = (s) => [...s.querySelectorAll('input, textarea, select, [contenteditable]:not([contenteditable="false"])')].filter((e) => !(e.tagName === 'INPUT' && /^(checkbox|radio|range|color|file|hidden|button|submit|reset|image)$/.test(e.type)));
+      const over = (p) => Promise.race([Promise.resolve(p).then(() => true, () => true), new Promise((r) => setTimeout(() => r(false), 0))]);
+      const t0 = performance.now(); let was = -2, same = 0;
+      for (;;) { const s = ${surface}, f = s ? own(s) : [], k = s ? f.length : -1, at = Math.round(performance.now() - t0), drawn = !!s && f.length >= ${least}, come = drawn && (${loaded}); same = come && k === was ? same + 1 : 0; was = k;
+        if ((come && same >= 3) || at >= (drawn ? 20000 : ${old})) return { drawn, come: !!come, surface: !!s, at, toast: drawn ? '' : [...document.querySelectorAll('.toast, .gt-toast')].filter(box).map((e) => e.textContent.trim().slice(0, 120)).join(' | '), fields: f.map((e) => ({ f: e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.getAttribute('type') ? '[' + e.type + ']' : ''), px: parseFloat(getComputedStyle(e).fontSize), before: !!e.dataset.p6seen })) };
+        await new Promise((r) => setTimeout(r, 100)); } })()`;
     const doors = PHONE_TWINS.filter((r) => r.twins);
-    const noOpener = doors.filter((r) => !OPENERS[r.door]).map((r) => r.door);
+    const noOpener = doors.filter((r) => !OPENERS[r.door] || !SURFACES[r.door]).map((r) => r.door);
     check(`① the census covers every phone door (${doors.length} with a twin, src/phone-doors.js) — each has its opener here`, !noOpener.length, noOpener);
-    const notOn = [];
+    // two doors stand only where the hub says they can (openers above): read once the page's own two asks are answered, never before (an unanswered one read as «not on this box»)
+    await came('the page\'s answer whether desktop apps run here', 'app._desktopAppsKnown === true'); await came('the page\'s answer whether a desktop runs here', 'app._vncAvailable !== undefined');
+    const notOn = [], drew = [], bare = [];
     for (const r of doors) {
-      const o = OPENERS[r.door]; if (!o) continue;
+      const o = OPENERS[r.door], sf = SURFACES[r.door]; if (!o || !sf) continue;
+      await evalJs('window.__p6was = app.wm.activeWindowId; true');
       let res; try { res = await evalJs(o[1]); } catch (e) { res = String(e.message || e); }
-      if (typeof res === 'string') { notOn.push(`${r.door}: ${res}`); continue; }
-      await sleep(1600);
+      if (typeof res === 'string' && res.startsWith('not offered on this box')) { notOn.push(`${r.door}: ${res}`); continue; }
+      const d = typeof res === 'string' ? { drawn: false, why: res, fields: [] } : await evalJs(DOOR(sf));
+      if (!d.drawn) check(`① NOT DRAWN: ${o[0]} (${r.door}) — ${d.why || (d.surface ? `its surface stands with ${d.fields.length} of the ${sf[1]} field(s) it holds` : 'its own surface is not there')}, inside the ${sf[2]} ms it had${d.toast ? ` (the page says «${d.toast}»)` : ''}`, false);
+      else if (!d.come) check(`① NOT DRAWN: ${o[0]} (${r.door}) — its surface stands, what the hub's answer draws in it does not, in 20 s`, false);
+      else if (d.fields.length) drew.push(`${o[0]} ${d.fields.length} at ${d.at} ms${d.fields.some((x) => x.before) ? ` (${d.fields.filter((x) => x.before).length} read before, hidden)` : ''}`); else bare.push(`${o[0]} at ${d.at} ms`);
+      for (const x of d.fields) if (x.before) seen.push({ surface: o[0], f: x.f, px: x.px });   // read again where it is drawn; the rest is the census's own read
       await take(o[0]);
+      // a terminal writes its window into the hub's record by itself, once the page's boot gate is past, and that record takes every window that stands by then: waited for here, so that
+      // the later legs load the scene and this one window, never as many of the next doors' windows as a machine opened in the meantime
+      if (r.door === 'btn-terminal' && d.drawn && !(await recorded(await evalJs('String(app.wm.activeWindowId)')))) check('the scene did not come: the terminal\'s window in the hub\'s record, in 30 s', false);
       await evalJs(DISMISS); await sleep(400);
     }
+    console.log(`  (the doors' own fields, each read once its surface was drawn: ${drew.join(' · ')})\n  (drawn, NO FIELD OF ITS OWN — only its drawing is judged: ${bare.join(' · ') || 'none'})`);
     // the surfaces no door row names: the For-you tray (a reply box), the vault, a rename prompt, the chat's search, the
     // channel composer (no account here — its stylesheet rule, on its own markup)
     await evalJs(`(async () => { document.getElementById('mobile-nav-todos').click(); await new Promise((r) => setTimeout(r, 1200)); const rb = [...document.querySelectorAll('#phone-home .ut-reply-btn, #phone-home [data-act="reply"], #user-todos-popup [data-act="reply"]')].find((b) => b.offsetParent); rb?.click(); await new Promise((r) => setTimeout(r, 600)); return true; })()`);
@@ -343,7 +414,8 @@ try {
         await evalJs(`(() => { [...document.querySelectorAll('.mdesk-menu .context-menu-item')].forEach((r, i) => { r.dataset.p6row = (r.querySelector('.mdesk-name')?.textContent || '').trim(); }); return true; })()`);
         await evalJs(SAMPLER);
         const pressed = await realClick(`.mdesk-menu .context-menu-item[data-p6row="${label}"]`);
-        await came(`«${label}» as the desktop on show`, `app.desktopManager.activeDesktopId === ${JSON.stringify(to)}`); await sleep(2500);
+        await came(`«${label}» as the desktop on show`, `app.desktopManager.activeDesktopId === ${JSON.stringify(to)}`);
+        await fact(`the switch to «${label}» at its end, its window on show`, `(() => { const dm = app.desktopManager; return !dm._restoring && !dm._pendingSwitch && window.__tt.some((s) => s.desk === ${JSON.stringify(to)}) && ${to === DESK.c ? 'true' : `!!(${SHOWN})`}; })()`, 2500);
         const tt = await evalJs('window.__tt');
         const shownId = await evalJs(SHOWN);
         const first = tt.find((s) => s.desk === to) || null;
@@ -354,8 +426,8 @@ try {
     }
     // a switch queued behind another (the second within the first's second): the new desktop's window is shown and named
     await evalJs(`(async () => { app._mobileNav.switchDesktop(${JSON.stringify(DESK.b)}); await new Promise((r) => setTimeout(r, 300)); app._mobileNav.switchDesktop(${JSON.stringify(DESK.one)}); return true; })()`);
-    await sleep(3200);
-    const q = await evalJs(`(() => { const a = app.wm.windows.get(app.wm.activeWindowId); return { desk: app.desktopManager.activeDesktopId, activeDesk: a?._desktopId || null, hidden: !!a?._hiddenByDesktop, shown: !!document.querySelector('.window.window-active') && getComputedStyle(document.querySelector('.window.window-active')).visibility !== 'hidden', title: document.getElementById('mobile-nav-title').textContent, name: a ? String(a.title || '').split(' — ')[0] : null }; })()`);
+    const q = await still('the queued switch at its end, its window on show and named', `(() => { const a = app.wm.windows.get(app.wm.activeWindowId), dm = app.desktopManager; return { desk: dm.activeDesktopId, activeDesk: a?._desktopId || null, hidden: !!a?._hiddenByDesktop, shown: !!document.querySelector('.window.window-active') && getComputedStyle(document.querySelector('.window.window-active')).visibility !== 'hidden', title: document.getElementById('mobile-nav-title').textContent, name: a ? String(a.title || '').split(' — ')[0] : null }; })()`,
+      3200, `v.desk === ${JSON.stringify(DESK.one)} && !app.desktopManager._restoring && !app.desktopManager._pendingSwitch`);
     check('② a switch queued behind another lands with its own window on show and named (the title never names the hidden one)', q.desk === DESK.one && q.activeDesk === DESK.one && !q.hidden && q.shown && !!q.name && q.title.startsWith(q.name), q);
   }
 
@@ -527,7 +599,7 @@ try {
     const TABS = `(() => { const win = document.querySelector('.window.window-active'); const vis = (e) => !!e && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().width > 0;
       const tabs = [...(win?.querySelectorAll(':scope > .window-titlebar .tab-item') || [])]; return { tabs: tabs.map((t) => ({ id: t.dataset.winId, vis: vis(t), h: Math.round(t.getBoundingClientRect().height), active: t.classList.contains('active') })), shownWin: app.wm.activeWindowId }; })()`;
     for (const [w, h, vc] of [[844, 390, 'regular'], [390, 844, 'compact']]) {
-      await phone(w, h); await load(); await windowArea(); await settled(vc);
+      await phone(w, h); await load(); await windowArea(); await settled(vc); await chipsOn('⑤');
       await evalJs(`app.wm.revealWindow(${JSON.stringify(C)}); true`); await sleep(1200);
       const t0 = await evalJs(TABS);
       await shot(`tabs-${w}.png`);
@@ -541,7 +613,7 @@ try {
     // with four clones of its own tab (the real stylesheet; names in zh) — every name keeps 4 em (four CJK / six Latin glyphs) and the
     // strip SCROLLS instead; RED on the release copy: no strip at all, and on 6f4f858c-shaped CSS a 0-px name
     for (const [w, h, vc] of [[390, 844, 'compact'], [669, 867, 'regular']]) {
-      await phone(w, h); await load(); await windowArea(); await settled(vc);
+      await phone(w, h); await load(); await windowArea(); await settled(vc); await chipsOn('⑤b');
       await evalJs(`app.wm.revealWindow(${JSON.stringify(C)}); true`); await sleep(1200);
       const six = await evalJs(`(() => { const strip = document.querySelector('.window.window-active > .window-titlebar .tab-bar-tabs'); if (!strip) return { strip: false };
         const t = strip.querySelector('.tab-item'); const names = ['第三个窗口 export', '第四个窗口 deploy', '第五个窗口 review', '第六个窗口 lark'];
@@ -563,7 +635,8 @@ try {
       const ps = [...document.querySelectorAll('.window.phone-pane')].filter(vis).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
       return { on: document.documentElement.classList.contains('vs-split'), drawn: [...document.querySelectorAll('.window')].filter(vis).length, panes: ps.map((p) => { const r = p.getBoundingClientRect(), ta = p.querySelector('.chat-input'), x = p.querySelector('.phone-pane-close'), head = p.querySelector(':scope > .window-titlebar > .window-title');
         return { id: p.dataset.winId || p.id, side: p.dataset.pane, l: Math.round(r.left), w: Math.round(r.width), active: p.classList.contains('window-active'), fs: ta ? parseFloat(getComputedStyle(ta).fontSize) : 0, rows: [...p.querySelectorAll('.chat-message-list > .chat-msg')].filter(vis).length, head: head ? getComputedStyle(head, '::before').content.replace(/^"|"$/g, '') : '', xh: x && vis(x) ? Math.round(x.getBoundingClientRect().height) : 0 }; }) }; })()`;
-    const openSwitcher = async () => { await evalJs(`document.querySelector('.mobile-win-switcher') || app._mobileNav._showWindowSwitcher(); true`); await came('the window switcher with a row', `!!document.querySelector('.mobile-win-row')`); await sleep(300); };
+    // `dress` (⑥c, ⑥d): the scene's names and chips, laid in the SAME act that opens the switcher — the list's 5 s poll writes the app's own back
+    const openSwitcher = async (dress = '') => { await evalJs(`(() => { if (document.querySelector('.mobile-win-switcher')) return true; ${dress} app._mobileNav._showWindowSwitcher(); return true; })()`); await came('the window switcher with a row', `!!document.querySelector('.mobile-win-row')`); await fact('every row of the switcher fitted (its own mark)', `[...document.querySelectorAll('.mobile-win-row')].every((r) => r.dataset.yield !== undefined)`, 300); };
     await phone(390, 844); await load(); await windowArea();
     await evalJs(`app.wm.revealWindow(${JSON.stringify(A)}); true`); await sleep(800);
     await openSwitcher();
@@ -579,17 +652,31 @@ try {
     // the billing chip under the row's centre, so a thumb on a row opened the chip, not the window): every row of the switcher,
     // a long name, zh and en, 320 / 360 / 390 / 430 — the point at its centre is its NAME
     const LONG = { zh: '一个名字很长的对话：季度报告的数据核对与图表重画', en: 'A conversation with a long name: the quarterly report check' };
-    const centres = [];
+    // ONE PAGE A LANGUAGE, each further width a live change (主开发 r14972 / r16743: at every width of ⑥c, zh and en, the fresh page's rows and the live page's read equal), and THE ROW READ
+    // WHOLE, with the app's own billing chip on it (chipsOn)
+    const pageAt = async (where, lang, w, h, first) => {
+      if (first) {
+        await evalJs(`(() => { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); return true; })()`);
+        await phone(w, h); await load();
+        await chipsOn(`${where} (${lang})`);
+      } else {
+        const vc = w > 600 ? 'regular' : 'compact'; await phone(w, h);
+        await came(`the live page at ${w} × ${h}, ${vc}`, `innerWidth === ${w} && innerHeight === ${h} && document.documentElement.dataset.vc === '${vc}'`);
+        await still(`the bar of the live page at ${w} × ${h}`, `['mobile-nav', 'mobile-nav-title', 'workspace'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); })`, 1200);
+      }
+      await windowArea();
+    };
+    const chipped = () => evalJs(`[...document.querySelectorAll('.mobile-win-row')].filter((r) => r.querySelector('.mobile-win-billing')).length`);
+    const centres = [], withChip = [];
     for (const lang of ['zh', 'en']) for (const w of [320, 360, 390, 430]) {
-      await evalJs(`(() => { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); return true; })()`);
-      await phone(w, 844); await load(); await windowArea();
-      await evalJs(`(() => { for (const x of app.wm.windows.values()) x.title = ${JSON.stringify(LONG[lang])}; return true; })()`);
-      await openSwitcher();
+      await pageAt('⑥c', lang, w, 844, w === 320);
+      await openSwitcher(`for (const x of app.wm.windows.values()) x.title = ${JSON.stringify(LONG[lang])};`);
       const rows = await evalJs(`[...document.querySelectorAll('.mobile-win-row')].map((r) => { const b = r.getBoundingClientRect(), h = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2), part = h && h.closest('.mobile-win-row > *'); return { name: !!part && !part.matches('button, .mobile-win-billing, .mobile-win-split') && part.textContent.includes(${JSON.stringify(LONG[lang].slice(0, 6))}), hit: part ? (part.className || part.tagName).toString().slice(0, 24) : null }; })`);
       if (w === 360) await shot(`switcher-row-${lang}-${w}.png`);
-      centres.push({ lang, w, rows });
+      centres.push({ lang, w, rows }); withChip.push(await chipped());
       await evalJs(`document.querySelector('.mobile-win-switcher')?.remove(); true`);
     }
+    console.log(`  (⑥c the rows carry the app's OWN billing chip — ${centres.map((c, i) => `${c.lang}${c.w} ${withChip[i]} of ${c.rows.length}`).join(' · ')})`);
     await evalJs(`(() => { localStorage.removeItem('vibespace.lang'); return true; })()`);
     const offName = centres.filter((c) => !c.rows.length || c.rows.some((r) => !r.name));
     check(`⑥c the row's centre is its NAME — every row, a long name, zh and en, at 320 / 360 / 390 / 430 (${centres.map((c) => c.lang + c.w + ':' + c.rows.length).join(' ')})`, centres.length === 8 && offName.length === 0, offName.slice(0, 3));
@@ -602,10 +689,8 @@ try {
     const CHIPS = [{ source: 'pooled', name: 'Team pool', poolTarget: 'Work Max' }, { source: 'subscription', name: 'Work Max' }];
     const yields = []; let menu = null, menuYield = '', menuBox = null;
     for (const lang of ['zh', 'en']) for (const [w, h] of [[320, 844], [360, 844], [390, 844], [430, 932], [700, 390]]) {
-      await evalJs(`(() => { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); return true; })()`);
-      await phone(w, h); await load(); await windowArea();
-      await evalJs(`(() => { const ws = [...app.wm.windows.values()], chips = ${JSON.stringify(CHIPS)}; ws.forEach((x, i) => { x.title = ${JSON.stringify(LONG[lang])}; if (chips[i]) x._authBadge = chips[i]; }); return ws.length; })()`);
-      await openSwitcher(); await sleep(300);
+      await pageAt('⑥d', lang, w, h, w === 320);
+      await openSwitcher(`{ const ws = [...app.wm.windows.values()], chips = ${JSON.stringify(CHIPS)}; ws.forEach((x, i) => { x.title = ${JSON.stringify(LONG[lang])}; if (chips[i]) x._authBadge = chips[i]; }); }`);
       // each row is brought on screen first (the 700 × 390 column shows three of the five rows; a point below the screen hits nothing)
       const rows = await evalJs(`[...document.querySelectorAll('.mobile-win-row')].map((r) => { r.scrollIntoView({ block: 'nearest' }); const b = r.getBoundingClientRect(), h = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2), part = h && h.closest('.mobile-win-row > *');
         const label = [...r.children].find((k) => k.tagName === 'SPAN' && k.style.flex.startsWith('1')), more = r.querySelector('.mobile-win-more'), close = r.lastElementChild;
@@ -629,6 +714,7 @@ try {
       await evalJs(`document.querySelector('.mobile-win-switcher')?.remove(); true`);
     }
     await evalJs(`(() => { localStorage.removeItem('vibespace.lang'); return true; })()`);
+    console.log(`  (⑥d the rows with a billing chip, the two of the scene and the app's own — ${yields.map((y) => `${y.lang}${y.w} ${y.rows.filter((r) => r.chip).length} of ${y.rows.length}`).join(' · ')})`);
     const badRows = yields.filter((y) => !y.rows.length || y.rows.some((r) => !r.name || !r.more || !r.close));
     check(`⑥d with BOTH chips the row yields (ruling B on the row): every row's centre is its NAME, its ⋯ and ✕ whole inside the screen — zh and en, 320 / 360 / 390 / 430 and the column beside the list at 700 × 390 (${yields.map((y) => y.lang + y.w + ':' + y.rows.map((r) => r.yield || '·').join('')).join(' ')})`,
       yields.length === 10 && badRows.length === 0 && yields.some((y) => y.rows.some((r) => r.yield)), badRows.slice(0, 2));
@@ -768,14 +854,16 @@ try {
       const btns = [...nav.children].filter((k) => k !== e && getComputedStyle(k).display !== 'none' && k.getBoundingClientRect().width > 0 && k.tagName === 'BUTTON').map((k) => (k.id || k.className) + ':' + Math.round(k.getBoundingClientRect().width));
       const ncs = getComputedStyle(nav), sp = document.getElementById('mobile-nav-state');
       return { pad: ncs.paddingLeft + '/' + ncs.paddingRight + ' gap ' + ncs.columnGap, state: sp ? Math.round(sp.getBoundingClientRect().width) : null, navW: Math.round(nav.getBoundingClientRect().width), text: e.textContent, attr: e.title, w: Math.round(r.width), em, textW: Math.round(textW), full, last: full.split(/[\\\\/]+/).filter(Boolean).pop() || full, yield: nav.dataset.yield || '', listShown: !document.documentElement.classList.contains('vs-list-hidden'), col: Math.round(document.getElementById('workspace').getBoundingClientRect().width), btns }; })()`;
-    await evalJs(`app._mobileNav.switchDesktop(${JSON.stringify(DESK.b)}); true`); await came('Desk B with its files window', `app.desktopManager.activeDesktopId === ${JSON.stringify(DESK.b)} && app.wm.windows.has(${JSON.stringify(FILES)})`);
+    // a switch's own end, never the claim the checks judge: the manager's second is over and its two late redraws (400 and 1300 ms after it — desktop-manager.js) have run
+    const SWITCHED = 'performance.now() - window.__p6sw > 1400 && !app.desktopManager._restoring && !app.desktopManager._pendingSwitch';
+    await evalJs(`window.__p6sw = performance.now(); app._mobileNav.switchDesktop(${JSON.stringify(DESK.b)}); true`); await came('Desk B with its files window', `app.desktopManager.activeDesktopId === ${JSON.stringify(DESK.b)} && app.wm.windows.has(${JSON.stringify(FILES)})`);
     await evalJs(`app.wm.revealWindow(${JSON.stringify(FILES)}); true`); await came('the files window on show', `app.wm.activeWindowId === ${JSON.stringify(FILES)}`);
     // the files window holds a row as a conversation's menu does (a stand-in Download row — a viewer's own): its ⋯ stands, the
     // room the fold below is measured in (主开发 2026-11-18 23:09Z: ⋯ stands only when it holds a row; a files window's OWN
     // menu holds none in this class — the check after the fold)
     await evalJs(`(() => { app.wm.windows.get(${JSON.stringify(FILES)})._fileDownload = { path: ${JSON.stringify(FILES_DIR)} }; app._updateMobileNavTitle(); return true; })()`);
-    const standIn = await waitFor(`!!document.getElementById('mobile-nav-more')?.classList.contains('on') && getComputedStyle(document.getElementById('mobile-nav-more')).display !== 'none'`, 4000); await sleep(2500);
-    const e0 = await evalJs(HEAD);
+    const standIn = await waitFor(`!!document.getElementById('mobile-nav-more')?.classList.contains('on') && getComputedStyle(document.getElementById('mobile-nav-more')).display !== 'none'`, 4000);
+    const e0 = await still('the bar after the switch to Desk B', HEAD, 2500, SWITCHED);
     await shot('r2-title-669-files.png', { x: 0, y: 0, width: 669, height: 48 });
     await shot('r2-title-669-files-full.png');
     check('⑦e 669 × 867 beside the list column: a files window titled by a long path shows its folder\'s OWN name (the last segment), the whole path in the title attribute (round 1: «/tm…»)',
@@ -808,12 +896,12 @@ try {
     // beside the list column — yield '', ⚙ on the bar): the same window shows the home folder
     const HN = path.basename(fakeHome);
     await evalJs(`app.wm.windows.get(${JSON.stringify(FILES)})?._explorer?.navigate(${JSON.stringify(fakeHome)}); true`);
-    await came('the home folder\'s name on the bar', `document.getElementById('mobile-nav-title')?.textContent === ${JSON.stringify(HN)}`); await sleep(1200);
-    const e2 = await evalJs(HEAD), g2 = await evalJs(BAR);
+    await came('the home folder\'s name on the bar', `document.getElementById('mobile-nav-title')?.textContent === ${JSON.stringify(HN)}`);
+    const e2 = await still('the bar at the home folder', HEAD, 1200), g2 = await evalJs(BAR);
     check(`⑦e …a short name («${HN}») needs no room: nothing yields — ⚙ and the Desktops door stay on the bar (⋯, holding no row, is not on it)`, e2.text === HN && e2.yield === '' && g2.gear !== 'none' && g2.desks !== 'none' && g2.more === 'none', { e2, g2 });
-    await evalJs(`app._mobileNav.switchDesktop(${JSON.stringify(DESK.one)}); true`); await came('Desktop 1 with its conversation', `app.desktopManager.activeDesktopId === ${JSON.stringify(DESK.one)} && app.wm.windows.has(${JSON.stringify(A)})`);
-    await evalJs(`app.wm.revealWindow(${JSON.stringify(A)}); true`); await came('the conversation on show', `app.wm.activeWindowId === ${JSON.stringify(A)}`); await sleep(2500);
-    const e1 = await evalJs(HEAD);
+    await evalJs(`window.__p6sw = performance.now(); app._mobileNav.switchDesktop(${JSON.stringify(DESK.one)}); true`); await came('Desktop 1 with its conversation', `app.desktopManager.activeDesktopId === ${JSON.stringify(DESK.one)} && app.wm.windows.has(${JSON.stringify(A)})`);
+    await evalJs(`app.wm.revealWindow(${JSON.stringify(A)}); true`); await came('the conversation on show', `app.wm.activeWindowId === ${JSON.stringify(A)}`);
+    const e1 = await still('the bar after the switch to Desktop 1', HEAD, 2500, SWITCHED);
     await shot('r2-title-669-chat.png', { x: 0, y: 0, width: 669, height: 48 });
     const mn1 = await minW(e1.text);
     check(`⑦e …a conversation there: its name drawn whole or ≥ the release's readable minimum (${Math.round(mn1)} px)`, e1.listShown && e1.text === e1.full && e1.w + 0.5 >= Math.min(e1.textW, mn1), { e1, mn1 });
@@ -837,7 +925,8 @@ try {
     await AT(short0);
     await phone(1000, 1300); await load(); await windowArea(); await settled('regular');
     await evalJs(`app._mobileNav.switchDesktop(${JSON.stringify(DESK.one)}); true`); await came('Desktop 1 with its conversation', `app.desktopManager.activeDesktopId === ${JSON.stringify(DESK.one)} && app.wm.windows.has(${JSON.stringify(A)})`);
-    await evalJs(`app.wm.revealWindow(${JSON.stringify(A)}); true`); await came('the conversation on show with its state word', `app.wm.activeWindowId === ${JSON.stringify(A)} && !!(document.getElementById('mobile-nav-state')?.textContent || '').trim()`); await sleep(800);
+    await evalJs(`app.wm.revealWindow(${JSON.stringify(A)}); true`); await came('the conversation on show with its state word', `app.wm.activeWindowId === ${JSON.stringify(A)} && !!(document.getElementById('mobile-nav-state')?.textContent || '').trim()`);
+    await still('the bar of the conversation at 1000 px', `[document.getElementById('mobile-nav-state').textContent, document.getElementById('mobile-nav-title').textContent, Math.round(document.getElementById('mobile-nav').getBoundingClientRect().width)]`, 800);
     const s2 = await AT(short0);
     await shot('r1344-state-1000-short.png', { x: 0, y: 0, width: 1000, height: 48 });
     check(`⑦f 1000, a short name («${short0}»): the word WHOLE (${s2 && s2.room} px of room for its ${s2 && s2.need}), no dot`, !!(s2 && s2.word && !s2.form && !s2.label && s2.need > 0 && s2.room + 0.01 >= s2.need), s2);
