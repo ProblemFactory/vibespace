@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import './scratch.mjs';   // §113's order (主开发 r1845): the first import after node's own
 import { mutantCopies } from './mutant-copy.mjs';
-import { stampsHanded, unformedTail } from './lib/park-landing.mjs';   // r10947: a landing NOT FORMED is counted in the closing line
+import { unformedTail } from './lib/park-landing.mjs';   // r10947: a landing NOT FORMED is counted in the closing line
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { require, REPO, pass, fail, ok, editAnchor, sleep, G, DELIVER0, AR, ROOT, T0, A, B, C, D, E, F, H, I, J, K, NAMES, rig, leg,
   longInstruction, twoLongReports, receiptMidPost, restRidesTheTurn, twinLeg, refusing } from './lib/paced-wake-world.mjs';   // 主开发 r11130: the ONE world of the two suites
@@ -573,10 +573,7 @@ const mayLandedFold = async (name, from) => {
   const say = (t) => (from === G.OWNER ? R1.eng.post({ group: g, from, text: t, mayWake: R1.eng.pacerFor(from) }) : R1.say(g, from, t));
   await R1.at(100); await say('@beta @gamma one');
   await R1.at(5100); await say('@beta @gamma two');
-  R1.answers.push(() => new Promise(() => { }));
-  c.timers.sort((x, y) => x.at - y.at); c.now = T0 + 30100; const t = c.timers.shift(); if (t) t.fn();
-  await sleep(5); await stampsHanded(R1.deliver, path.join(R1.dataDir, 'msg-retry.json'));   // B-574d (主开发 r15177): the mark is waited for off the loop, as test-paced-wake-retry (p) does
-  c.timers.length = 0;
+  await R1.diesPosting(30100);
   const R2 = rig(name + '-2', { shared: c, dir: R1.dataDir, peerOf: (cid) => (cid === B ? { name: cid, socketPath: '/dev/null' } : null) });
   R2.sessions.delete('w-gamma');
   await R2.advanceTo(T0 + 200000);

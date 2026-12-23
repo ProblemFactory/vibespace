@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { pacedRig } from './lib/paced-wake-rig.mjs';
-import { closingLog, stampsHanded } from './lib/park-landing.mjs';   // r10947: a landing NOT FORMED is counted in the closing line
+import { closingLog, heldParkWriter } from './lib/park-landing.mjs';   // r10947: a landing NOT FORMED is counted in the closing line
 import { checker, verdictOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -109,22 +109,31 @@ const receiptRoad = async (name, { state = null, setup = null, DELIVER = DELIVER
   return R;
 };
 await leg(120, async () => { // P21: the single fall
-  const c = { now: T0, timers: [] };
-  const R1 = rig('p21', { shared: c });
-  const g = await R1.group('lane', A, [B]);
-  await R1.at(100); await R1.say(g, A, '@beta one');
-  await R1.at(5100); await R1.say(g, A, '@beta two');
-  R1.answers.push(() => new Promise(() => { }));
-  c.timers.sort((x, y) => x.at - y.at); c.now = T0 + 30100; const t = c.timers.shift(); if (t) t.fn();
-  await sleep(5); await stampsHanded(R1.deliver, path.join(R1.dataDir, 'msg-retry.json'));   // B-574d (主开发 r15177): the mark is waited for off the loop, as test-paced-wake-retry (p) does
-  c.timers.length = 0;
-  const R2 = rig('p21-2', { shared: c, dir: R1.dataDir });
-  await R2.advanceTo(T0 + 200000);
-  const lines = R2.deliver.stashEntries(A).filter((x) => /wake/.test(x.text)).map((x) => x.text);
+  /** beta's paced wake is on the wire when the process dies; `holdMs`: the disk takes that long for its stamp; `dies`: how the scene comes to that moment */
+  const fallAfterRestart = async (name, { holdMs = 0, dies = (R1) => R1.diesPosting(30100) } = {}) => {
+    const c = { now: T0, timers: [] }, dir = path.join(ROOT, name), H = holdMs ? heldParkWriter(path.join(dir, 'msg-retry.json'), holdMs) : null;
+    const R1 = rig(name, { shared: c, dir, writer: H && H.W });
+    const g = await R1.group('lane', A, [B]);
+    await R1.at(100); await R1.say(g, A, '@beta one');
+    await R1.at(5100); await R1.say(g, A, '@beta two');
+    if (H) { await R1.settle(); H.stall(); }   // the parked wake is on the disk first; the NEXT write, its stamp, is the held one
+    await dies(R1, c);
+    const R2 = rig(name + '-2', { shared: c, dir });
+    await R2.advanceTo(T0 + 200000);
+    const out = { lines: R2.deliver.stashEntries(A).filter((x) => /wake/.test(x.text)).map((x) => x.text), posts: R2.posts.length, held: H ? H.st.held : 0 };
+    R2.close();
+    return out;
+  };
+  const { lines } = await fallAfterRestart('p21');
   ok(lines.length === 1 && /^Your wake of beta in group "lane" may have been woken already \(may-have-landed\)/.test(lines[0]) && /Waking them again may start a second turn/.test(lines[0]), 'THE LAW P21: a lone may-have-landed fall carries the warning, the words the fold has', lines);
   ok(lines.length === 1 && !/send again/.test(lines[0]) && /before you wake anyone again/.test(lines[0]), 'THE LAW P21: …and no «send again»: an unattended sender would bill a second turn', lines);
   ok(lines.length === 1 && !/NOT sent/.test(lines[0]) && !/may not have been sent/.test(lines[0]), 'P21: …never «not sent» about a frame that may have landed', lines);
-  R2.close();
+  // 主开发 r15976: the scene itself, on a disk that is slow at the wrong moment. CONTROL: the wait it had (one timer fired, a few turns of the loop) meets a
+  // stamp that is not on the disk: the next process finds an unstamped wake, sends it, and the lines above are red
+  const slow = await fallAfterRestart('p21-slow', { holdMs: 60 });
+  const early = await fallAfterRestart('p21-early', { holdMs: 3600e3, dies: async (R1, c) => { c.timers.sort((x, y) => x.at - y.at); c.now = T0 + 30100; c.timers.shift().fn(); await sleep(5); c.timers.length = 0; } });
+  ok(slow.held === 1 && slow.lines.length === 1 && /^Your wake of beta in group "lane" may have been woken already \(may-have-landed\)/.test(slow.lines[0]) && slow.posts === 0, 'P21: a disk that is slow at the stamp: the process dies with the post on the wire all the same, and the fall says the same', slow);
+  ok(early.held === 1 && early.lines.length === 0 && early.posts === 1, 'P21: CONTROL: 5 ms after the timer the stamp is not on such a disk: the next process sends the wake, and no line is said', early);
   const o = await fallAt('p21c', 'not-running');
   ok(/^Your wake of beta in group "lane" was NOT sent \(not-running\)/.test(o.line) && /check on it\.$/.test(o.line) && !/second turn/.test(o.line) && !/send again/.test(o.line), 'P21: CONTROL: a sure miss, alone: no second-turn warning (and, r8\'s nit, no futile «send again» to a stopped target)', o.line);
   o.R.close();
