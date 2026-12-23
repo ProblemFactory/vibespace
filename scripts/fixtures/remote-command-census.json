@@ -759,6 +759,12 @@
   },
   {
    "file": "src/spawn/ssh.js",
+   "at": "const said = await execFileAsync('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', RC.remoteCommand(`${RC.decodeArg('d', 1)}; d=\"$HOME/.vibespace/$d\"; ${rc.look.script}`, [rc.dirName])], { env: ",
+   "n": 1,
+   "cls": "built"
+  },
+  {
+   "file": "src/spawn/ssh.js",
    "at": "if (!dry) await execFileAsync('ssh', [...hosts.sshArgs(h), '--', `umask 077; mkdir -p \"$HOME/.vibespace\"; cat > \"${kf}\"`],",
    "n": 1,
    "cls": "debt"

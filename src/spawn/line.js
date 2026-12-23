@@ -108,4 +108,17 @@ const sshChatRoad = (agentdRemote, data) => {
   return !agentdRemote || (ks && data.keeperKind !== 'agentd') ? 'keeper' : 'device';
 };
 
-module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad };
+const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
+/** THE REFUSAL OF A START WHOSE ACCOUNT'S FOLDER ON THAT MACHINE HOLDS ANOTHER ACCOUNT's SIGN-IN (row B-9f45, 主开发 r16537): one set of
+ *  words for the ship's own look (src/spawn/ssh.js) and for the create's look with shipping off (src/ws-create.js). It names whose sign-in is there
+ *  and the ONE act that ends it, by its name on the page; `heldLogin` carries that act's facts, so the page draws it as a button. Its
+ *  message keeps the «Account error: » head the page's resume reads. `sameAddress`: one address, another organisation. */
+const HELD_OTHER = i18nKey('Nothing was started: the sign-in kept on {machine} for “{name}” belongs to {other}. In Manage agents, use “Log in on {machine} as “{name}”…” and sign in with “{name}”, then start again.');
+const HELD_OTHER_ORG = i18nKey('Nothing was started: the sign-in kept on {machine} for “{name}” is {other} in another organization. In Manage agents, use “Log in on {machine} as “{name}”…” and sign in with “{name}”, then start again.');
+function heldLoginCard({ reqId, h, account, backend, other }) {
+  const key = other.sameAddress ? HELD_OTHER_ORG : HELD_OTHER, params = { machine: String((h && h.name) || ''), name: String((account && account.name) || ''), other: String(other.email || '') };
+  return { type: 'error', reqId, code: 'held_login_other', message: 'Account error: ' + key.replace(/\{(\w+)\}/g, (m, k) => (params[k] !== undefined ? params[k] : m)), i18n: { key, params },
+    heldLogin: { hostId: (h && h.id) || null, hostName: params.machine, accountId: (account && account.id) || null, name: params.name, backend } };
+}
+
+module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard };

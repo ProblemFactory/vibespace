@@ -888,6 +888,13 @@ export function oatTagHtml(a, { local = true } = {}) {
     : ` <span class="acct-linked-hint" title="${t('Has a long-lived token: usable on any machine (incl. paired devices) without shipping the login. Renews in {n} days.', { n: a.oatDaysLeft })}">${t('· long-lived token')}</span>`;
 }
 
+/** a ChatGPT account's own sign-in ON another machine, into the folder a start there reads (row B-9f45): --device-auth — a plain
+ *  `codex login` opens a localhost page on that machine; the machine's own login (~/.codex) is untouched */
+function remoteCodexLoginCommand(id) {
+  if (!/^[a-z]+-[\w-]{1,60}$/.test(id)) throw new Error('invalid account id');
+  const dir = `$HOME/.vibespace/codex-subs/${id}`;
+  return { attempt: null, command: `umask 077; mkdir -p "${dir}" && CODEX_HOME="${dir}" codex login --device-auth` };
+}
 function remoteClaudeSubscriptionLoginCommand(id) {
   if (!/^sub-[a-f0-9]+$/.test(id)) throw new Error('invalid subscription id');
   const dir = `$HOME/.vibespace/subs/${id}`;
@@ -2254,6 +2261,14 @@ export function installManageAgents(App, ctx = {}) {
     draw();
   },
 
+  /** SIGN IN ON {host} AS ONE NAMED ACCOUNT, into its own folder there — the machine's «+ Add account…» item, a ChatGPT row's ⋯ on that
+   *  machine, and the button on a start refused because that folder holds another account's sign-in (row B-9f45): one act for all three */
+  _loginOnHostAs({ hostId, hostLabel, id, name, backend = 'claude' }) {
+    const login = backend === 'codex' ? remoteCodexLoginCommand(id) : remoteClaudeSubscriptionLoginCommand(id);
+    if (login.attempt) this._watchHostLogin(hostId, hostLabel, id, login.attempt);   // the Claude helper's own completion mark; codex's sign-in leaves none
+    this.openSignInTerminal(undefined, { hostId, initialCommand: login.command });
+    showToast(t('Sign in as “{name}” in the terminal — this login lives ON {host} only; the machine’s own login is untouched.', { name, host: hostLabel }), { duration: 7000 });
+  },
   _watchHostLogin(hostId, hostLabel, accountId = null, loginAttempt = null) {
     if (!hostId) return;
     if (this._hostLoginWatch) { clearInterval(this._hostLoginWatch); this._hostLoginWatch = null; }
@@ -2886,6 +2901,7 @@ export function installManageAgents(App, ctx = {}) {
         if (!a?.pooled && a?.loggedIn && (!a.email || a.emailDeclared)) items.push({ label: a.email ? t('edit email') : t('set email…'), action: doEmail });
         items.push({ label: t('Models…'), title: t('The model provider of this account and the models it may use'), action: () => openAccountModelsDialog({ accountId: id, name: a?.name || '', onTest: (model) => doTest(model) }) });
         if (!selectedHost) items.push(...this._excludeFromPoolItems(a, codexAccts, refresh)); // one click off a pool (B-ad05)
+        if (selectedHost && !a?.pooled) items.push({ label: t('Log in on {host} as “{name}”…', { host: hostLabel, name: a?.name || '' }), action: () => { done(); this._loginOnHostAs({ hostId: selectedHost, hostLabel, id, name: a?.name || '', backend: 'codex' }); } });   // B-9f45: its own folder there, whoever it is signed in as now
         items.push(...this._rulesAndChecksItems('codex', { accountId: id, accountName: a?.name || '', selectedHost }));
         items.push({ separator: true }, { label: t('Remove account'), action: doDelete });
         showContextMenu(r.left, r.bottom + 4, items);
@@ -4331,14 +4347,12 @@ export function installManageAgents(App, ctx = {}) {
         // record — real report: the always-new flow duplicated an account
         // the user already had), then the genuinely-new option.
         for (const sa of claudeAccts.filter((x) => x.type === 'subscription')) {
-          if (hostSubIds.includes(sa.id)) continue; // already on this host
-          if (hostOwnEmail && acctEmailOf(sa) === hostOwnEmail) continue; // IS the host's own login
+          const other = racct?.verdicts?.[sa.id]?.reason === 'held-identity-mismatch';   // B-9f45: its folder there holds ANOTHER account's sign-in — this item is the act that ends it
+          if (!other && hostSubIds.includes(sa.id)) continue; // already on this host
+          if (!other && hostOwnEmail && acctEmailOf(sa) === hostOwnEmail) continue; // IS the host's own login
           items.push({ label: t('Log in on {host} as “{name}”…', { host: hostLabel, name: sa.name }), action: () => {
             done();
-            const login = remoteClaudeSubscriptionLoginCommand(sa.id);
-            this._watchHostLogin(selectedHost, hostLabel, sa.id, login.attempt);
-            this.openSignInTerminal(undefined, { hostId: selectedHost, initialCommand: login.command });
-            showToast(t('Sign in as “{name}” in the terminal — this login lives ON {host} only; the machine’s own login is untouched.', { name: sa.name, host: hostLabel }), { duration: 7000 });
+            this._loginOnHostAs({ hostId: selectedHost, hostLabel, id: sa.id, name: sa.name });
           } });
         }
         items.push({ label: t('New subscription — log in on {host}…', { host: hostLabel }), action: () => { done(); this._addSubscription(selectedHost, hostLabel); } });

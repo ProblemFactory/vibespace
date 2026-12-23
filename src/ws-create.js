@@ -26,6 +26,7 @@ const { execFile } = require('child_process');
 const { spawnFor } = require('./spawn'); // decoupling wave 2b: the per-transport spawn ladders (local / ssh / dial)
 const { remoteCmdFor, remoteRefusal } = require('./server/remote-cli'); // B-69ec: a paired machine's OWN login shell says where its CLI is
 const { sessionSpawnLine, splitExtraArgs, sshChatRoad } = require('./spawn/line'); // PURE (lane antigravity-spawn-argv): THE local session line — node <wrapper> <buf> <meta> <ONE executable> …args + the env; the ssh chat's ONE road verdict (B-3972 r12036 (S1))
+const { heldLoginCard } = require('./spawn/line'); // PURE (row B-9f45): the refusal of a start whose account's folder on that machine holds another account's sign-in
 const { clientCaps } = require('./server/session-broadcast.js');   // C3 (r8894): the creator's client entry keeps its page's caps words
 const SPRI = require('./server/spawn-priority.js'); // B-460d: the start's CPU priority — a local conversation starts below the hub (nice +5 on the line itself)
 const { pipePtyShim } = require('./pty-duck'); // B-ae4b: the R6 pipe duck holds a listener SET (the liveness stamp + the consumer)
@@ -1089,7 +1090,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   const facts = { ...rs, hostId: data.hostId, transport: spawnFor(hosts.get(data.hostId) || {}).id };
                   const v = accounts.evaluateOnHost(accounts.get(data.accountId), facts, {});
                   if (v.reason === 'held-identity-mismatch') {
-                    ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: `Account error: the login held on the host for this account actually belongs to ${v.dirEmail} — re-run "Log in on host as this account" to fix it` }));
+                    ws.send(JSON.stringify(heldLoginCard({ reqId: data.reqId, h: hosts.get(data.hostId), account: accounts.get(data.accountId), backend, other: { email: v.dirEmail } })));   // B-9f45: one refusal, one act
                     return;
                   }
                   if (v.usable && v.how === 'host-held') {
@@ -1204,7 +1205,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   const facts = { ...rs, hostId: data.hostId, transport: spawnFor(hosts.get(data.hostId) || {}).id };
                   const v = accounts.evaluateOnHost(accounts.get(spawnAccount.id), facts, {});
                   if (v.reason === 'held-identity-mismatch') {
-                    ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: `Account error: the login held on the host for this account actually belongs to ${v.dirEmail} — re-run "Log in on host as this account" to fix it` }));
+                    ws.send(JSON.stringify(heldLoginCard({ reqId: data.reqId, h: hosts.get(data.hostId), account: spawnAccount, backend, other: { email: v.dirEmail } })));   // B-9f45: one refusal, one act
                     return;
                   }
                   if (v.usable && v.how === 'host-held') {

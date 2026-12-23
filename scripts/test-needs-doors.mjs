@@ -993,7 +993,7 @@ const fn = (m, k) => !!(CL && CL[m] && typeof CL[m][k] === 'function');
   const offDoor = (block) => (deadM && doorM ? new Function('block', 't', 'a', `${deadM[1]}\nreturn (${doorM[1]});`).call(app, block, tt, A) : null);
   const dead = tt(deadKeys[0] || '?', { name: A.name });
   const dD = offDoor(dead), dU = offDoor(dead + ' ' + tt('(unconfirmed — {host} hasn’t answered the availability check yet)', { host: 'the-host' }));
-  const dM = offDoor(tt('The login held on {host} for “{name}” actually belongs to {email} — re-run “Log in on host as this account”.', { host: 'the-host', name: A.name, email: 'x@example.invalid' }));
+  const dM = offDoor(tt('The login held on {host} for “{name}” actually belongs to {email} — in Manage agents, use “Log in on {host} as “{name}”…”.', { host: 'the-host', name: A.name, email: 'x@example.invalid' }));
   if (dD) dD.action(); if (dM) dM.action();
   const row = new Nd('div');
   const lineOf = (accts, reason) => { const r = new Nd('div'); if (loopM) new Function('accts', 'vOf', 'document', 't', 'acctRow', 'app', 'oatDeadFor', loopM[1])(accts, (x) => ({ reason: reason(x) }), DOC, tt, r, app, oatDeadFor); return r; };

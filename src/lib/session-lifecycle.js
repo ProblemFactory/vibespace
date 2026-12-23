@@ -509,6 +509,9 @@ export function installSessionLifecycle(App, ctx = {}) {
         }
         // lane cli-shell-truth: a CLI the person's login shell cannot find is said in a DIALOG (what was asked, where it
         // looked, the two doors) — never a toast alone; the failed-RESUME rescue below stays exactly as it is
+        // B-9f45: another account's sign-in is kept there for this account — the ONE act that ends it, on the refusal itself
+        const held = msg.code === 'held_login_other' && msg.heldLogin && msg.heldLogin.hostId && msg.heldLogin.accountId ? msg.heldLogin : null;
+        const heldDoor = held ? { label: t('Log in on {host} as “{name}”…', { host: held.hostName, name: held.name }), run: () => this._loginOnHostAs({ hostId: held.hostId, hostLabel: held.hostName, id: held.accountId, name: held.name, backend: held.backend }) } : null;
         // r11208 S3: the agent tools' landing refused a start — ONE toast for a burst of refused starts (a resume-all after a restart), not one each.
         // 主开发 r16145 (a): A REFUSAL OF A PERSON'S PRESS ALWAYS REACHES THAT PERSON. The burst's clock is one per code (one refusal never hides
         // another kind). It holds a toast back for a start that is no chat resume (new, fork, terminal: its window keeps the sentence), for one of many that one act started
@@ -519,6 +522,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           const now = Date.now(), at = (this._burstToastAt ??= {}), last = at[msg.code], pressed = sessionMode === 'chat' && !!resumeId && !fork && (!!winInfo?._joinedByPress || !(quiet || amongMany));
           if (pressed || last === undefined || now - last > 30000) { at[msg.code] = now; showToast(text, { type: 'error' }); }
         }
+        else if (heldDoor) showToast(text, { type: 'error', duration: 12000, action: heldDoor });
         else if (msg.code === 'cli-missing') { try { openCliMissingDialog(this, msg); } catch { showToast(text, { type: 'error' }); } }
         // B-ce65 (its read, 4): a refusal names its DOOR — the sidebar opens on its Remote tab at the row of the mount that is down
         else if (msg.code === 'mount_down' && msg.waitsFor && !msg.held) showToast(text, { type: 'error', action: { label: t('Show in Remote'), run: () => this._openMountsAt(msg.waitsFor) } });
@@ -547,6 +551,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // B-edbe's start doors (主开发 r8163, the look at ⑦): the door a sentence names stays in view where the sentence stays — the toast
         // goes in seconds, the window keeps the sentence, so its body carries the same «Show in Remote» in its own slot (never in the words)
         if (msg.code === 'mount_down' && msg.waitsFor && !msg.held) { const d = document.createElement('div'); d.className = 'empty-hint empty-hint-door'; d.style.cssText = 'padding:0 24px 24px'; const b = document.createElement('button'); b.type = 'button'; b.className = 'btn-cancel mount-door-open'; b.textContent = t('Show in Remote'); b.onclick = () => this._openMountsAt(msg.waitsFor); d.append(b); winInfo.content.appendChild(d); }
+        if (heldDoor) { const d = document.createElement('div'); d.className = 'empty-hint empty-hint-door'; d.style.cssText = 'padding:0 24px 24px'; const b = document.createElement('button'); b.type = 'button'; b.className = 'btn-cancel held-login-door'; b.textContent = heldDoor.label; b.onclick = heldDoor.run; d.append(b); winInfo.content.appendChild(d); }   // B-9f45: …and it stays where the sentence stays
         const label = sessionName || (resumeId ? resumeId.slice(0, 8) : '');
         this.wm.setTitle(winInfo.id, label ? `${t('Create failed')} — ${label}` : t('Create failed'));
         return true;
@@ -2046,7 +2051,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // B-8703 follow: the ONE verdict Session Properties reads too
         if (oatDeadFor(a, v)) return t('“{name}”’s long-lived token has expired — re-mint it', { name: a.name });
         if (v.usable) return null;
-        if (v.reason === 'held-identity-mismatch') return t('The login held on {host} for “{name}” actually belongs to {email} — re-run “Log in on host as this account”.', { host: rHostName, name: a.name, email: v.dirEmail || '?' });
+        if (v.reason === 'held-identity-mismatch') return t('The login held on {host} for “{name}” actually belongs to {email} — in Manage agents, use “Log in on {host} as “{name}”…”.', { host: rHostName, name: a.name, email: v.dirEmail || '?' });
         if (v.reason === 'not-on-this-host') {
           // signed in SOMEWHERE — just not on the machine this session runs on
           // (2.244.3, userN: ClaudeLu held on Novita read "never finished

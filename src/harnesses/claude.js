@@ -367,7 +367,23 @@ module.exports = {
     longLivedToken: true,                      // `claude setup-token` oat accounts exist (accounts._oatMeta)
     supportsApiKeys: true,                     // account records may be API keys (type 'api'); subscription otherwise
     remoteSymlinks: {}, ensureTargets: [],     // nothing shared on the host — securestorage relocates the secret store only
-    probe: { file: '.credentials.json', marker: 'accessToken' }, // remote poison-heal marker (a wiped {} file must not win newest-wins)
+    probe: { file: '.credentials.json', marker: '"accessToken": *"[^"]' }, // remote poison-heal marker: a login HOLDS a token (a wiped {} file, or one a sign-out blanked, must not win newest-wins)
+    // WHOSE SIGN-IN AN ACCOUNT'S FOLDER ON ANOTHER MACHINE HOLDS (row B-9f45) — asked by the one road that sends a login there
+    // (src/spawn/ssh.js), before a byte of it is sent. `script` runs THERE by sh over "$d" (the folder) and prints only the names a
+    // sign-in is known by, never a token; no login in the folder prints nothing. `who` reads them by claudeFolderIdentity's order: the
+    // login's own address where it names one, else the settings file's; an organisation only from a settings file of that same address
+    heldLook: {
+      script: 'o=$(tr -d "\\n\\r" 2>/dev/null < "$d/.credentials.json" | grep -o "\\"claudeAiOauth\\": *{[^{}]*" | head -n 1); printf %s "$o" | grep -q "\\"accessToken\\": *\\"[^\\"]" || exit 0; '
+        + 's=$(tr -d "\\n\\r" 2>/dev/null < "$d/.claude.json" | grep -o "\\"oauthAccount\\": *{[^{}]*" | head -n 1); '
+        + 'printf "own %s\\n" "$(printf %s "$o" | grep -o "\\"email\\(Address\\)*\\": *\\"[^\\"]*" | head -n 1)"; '
+        + 'printf "cfg %s\\n" "$(printf %s "$s" | grep -o "\\"emailAddress\\": *\\"[^\\"]*" | head -n 1)"; '
+        + 'printf "org %s\\n" "$(printf %s "$s" | grep -o "\\"organizationUuid\\": *\\"[^\\"]*" | head -n 1)"',
+      who(out) {
+        const said = (k) => { const m = new RegExp(`^${k} "[A-Za-z]+": *"([^"]+)$`, 'm').exec(String(out || '')); return m ? m[1].trim() || null : null; };
+        const own = said('own'), cfg = said('cfg');
+        return { email: own || cfg, orgId: cfg && (!own || own.toLowerCase() === cfg.toLowerCase()) ? said('org') : null };
+      },
+    },
     // Pre-seed an isolated login dir's .claude.json with the onboarding-complete
     // flags so `claude auth login` under CLAUDE_CONFIG_DIR=dir skips first-run
     // onboarding; the identity lands IN the dir — the global ~/.claude.json is

@@ -617,7 +617,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     const blockedNote = (x) => {
       const v = vOf(x);
       if (rHost && x.hereOnly) return [t('this machine only'), t('“{name}” runs on this machine only. On another machine, pick that machine’s own login.', { name: x.name || '?' })];
-      if (v?.reason === 'held-identity-mismatch') return [t('host login belongs to {email}', { email: v.dirEmail || '?' }), t('The login held on this machine for this account belongs to someone else — re-run “Log in on host as this account”.')];
+      if (v?.reason === 'held-identity-mismatch') return [t('host login belongs to {email}', { email: v.dirEmail || '?' }), t('The login held on this machine for this account belongs to someone else — in Manage agents, use “Log in on {host} as “{name}”…”.', { host: s.hostName || (sidebar._hostsData?.hosts || []).find((h) => h && h.id === rHost)?.name || t('this machine'), name: x.name || '?' })];
       if (v?.reason === 'not-on-this-host') return [t('not logged in on this machine'), t('This account is signed in elsewhere — log it in on this machine, or run the session where it is signed in.')];
       if (v?.reason === 'never-signed-in') return [t('never finished signing in'), t('Complete this account’s login in Manage agents first.')];
       if (oatDeadFor(x, v)) return [t('long-lived token expired'), t('Re-mint it with «Re-mint “{name}”’s long-lived token…» on this line.', { name: x.name || '?' })];

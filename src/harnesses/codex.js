@@ -315,6 +315,16 @@ module.exports = {
     remoteSymlinks: { sessions: '$HOME/.codex/sessions', 'config.toml': '$HOME/.codex/config.toml' },
     ensureTargets: ['mkdir -p "$HOME/.codex/sessions"', 'touch "$HOME/.codex/config.toml"'],
     probe: { file: 'auth.json', marker: 'auth_mode|tokens|OPENAI_API_KEY' },
+    // WHOSE SIGN-IN AN ACCOUNT'S FOLDER ON ANOTHER MACHINE HOLDS (row B-9f45; the claude descriptor says the contract): the id_token's
+    // CLAIMS alone leave that machine (its middle part, no signature, no other token) — the login names its own account here
+    heldLook: {
+      script: 'printf "jwt %s\\n" "$(tr -d "\\n\\r" 2>/dev/null < "$d/auth.json" | grep -o "\\"id_token\\": *\\"[^\\"]*" | head -n 1 | cut -s -d. -f2)"',
+      who(out) {
+        const m = /^jwt ([A-Za-z0-9_-]+)=*$/m.exec(String(out || '')), c = m ? jwtPayload(`.${m[1]}`) : null, s = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+        const auth = c && typeof c === 'object' ? c['https://api.openai.com/auth'] : null;
+        return { email: s(c && c.email), orgId: s(auth && auth.chatgpt_account_id) };
+      },
+    },
     sharedHome() { return process.env.CODEX_HOME || path.join(os.homedir(), '.codex'); },
     // An isolated CODEX_HOME whose sessions/ + config.toml SYMLINK the shared
     // home: threads land in one place (unified discovery), model/approval

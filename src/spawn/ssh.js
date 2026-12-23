@@ -16,7 +16,7 @@
 const { REMOTE_PRELUDE, nodeFinder, buildRemoteExec, buildRemoteShellPrelude, acctFolderAssign, keeperRunTail } = require('../remote-shell');
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder (its ssh half): the ONE start verdict, fed by the machine's own answer
-const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
+const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
 
 // B-3972 unit (ii-c) (主开发 r11806 (B), r11876): THE THREE STARTS RIDE THE ONE BUILDER (src/remote-command.js). The terminal's line and
 // the chat keeper road's line are each a FIXED script run by sh, holding only the hub's own session id and its own priority prefix (from
@@ -26,6 +26,7 @@ const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad } = require('./l
 // piece a person typed — and nothing is sent first (the line is composed with the pieces a landed ship makes BEFORE anything ships),
 // so a refused start leaves nothing on either machine.
 const RC = require('../remote-command');
+const IDENT = require('../account-identity.js');   // PURE (row B-87fd unit 2): the ONE «same account?» comparison
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 const TERMINAL_SCRIPT = (id, pri) => `${RC.decodeArg('i', 1)}; exec dtach -A /tmp/vs-${id} -r winch ${priorityArgv(pri).map((x) => x + ' ').join('')}sh -lc "$i"`;
 const KEEPER_SCRIPT = `${RC.decodeArg('i', 1)}; exec sh -c "$i"`;   // non-login, as sshd's own run of the login shell is today
@@ -235,6 +236,22 @@ function sshLadder(c) {
               tokenAssign, reverse: `${rport}:127.0.0.1:${require('../server/agent-listener.js').tunnelPort(PORT, id)}`, // lane lg-remote-hardening (D8b): the tunnel ends at the agent door, never the whole hub
             };
           };
+          // B-9f45 (主开发 r16537), WHOSE SIGN-IN THAT FOLDER HOLDS NOW — one short read of the ONE folder about to be written, by the
+          // program's own description (creds.heldLook), before a byte of ours is sent, for a picked account and the default alike:
+          // newest-wins per FILE kept another person's newer login there and billed it under this account's name. The one comparison
+          // (src/account-identity.js): the address, and the organization only where both sides name one. A machine that did not answer,
+          // or an answer that names nobody, is NO READING: null, the start goes on. It reads files on that machine alone.
+          const otherLoginThere = async (h, rc) => {
+            if (!rc.look || typeof rc.who !== 'function') return null;
+            let there = null, mine = null;
+            try {
+              const said = await execFileAsync('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', RC.remoteCommand(`${RC.decodeArg('d', 1)}; d="$HOME/.vibespace/$d"; ${rc.look.script}`, [rc.dirName])], { env: hosts.sshEnv(), timeout: 15000 });
+              there = rc.look.who(String(said)); mine = rc.who();
+            } catch { return null; }
+            const rec = (auth) => IDENT.identityRecordOf({ harness: backend, auth });
+            if (!there || !mine || IDENT.sameAccount(rec(mine), rec(there)) !== 'different') return null;
+            return { email: there.email, sameAddress: rec(mine).address === rec(there).address };
+          };
           // Remote account key distribution: the env-pair channel is OUT for
           // secrets (the inner command is argv on BOTH sides — local ssh proc +
           // remote sh -lc — and /proc/cmdline is world-readable). Instead ship
@@ -293,6 +310,8 @@ function sshLadder(c) {
             const files = credFilesOnce || (credFilesOnce = (rc.files || []).filter(f => { try { return fs.statSync(path.join(rc.srcDir, f)).isFile(); } catch { return false; } }));   // r11890 S1: once a start
             if (!files.length) throw new Error('account creds unreadable');
             if (dry) return acctFolderAssign(rc.envVar, `$HOME/.vibespace/${rc.dirName}`);   // (ii-c) the same text, nothing shipped
+            const other = await otherLoginThere(h, rc);
+            if (other) throw Object.assign(new Error('another account’s sign-in is kept there'), { code: 'held_login_other', other });
             const tar = await execFileAsync('tar', ['-c', '-C', rc.srcDir, ...files], { timeout: 15000 });
             const rdir = `$HOME/.vibespace/${rc.dirName}`; // dirName = subs/<id> | codex-subs/<id>, metachar-free
             const links = Object.entries(rc.symlinks || {}).map(([n, tgt]) => `ln -sfn ${tgt} "${rdir}/${n}"`);
@@ -302,8 +321,11 @@ function sshLadder(c) {
             // first so the valid local copy restores it. Known residual risk:
             // clock skew between machines can misorder newest-wins when both
             // sides refreshed within the skew window (NTP makes this ~ms).
+            // B-9f45: with no login there EVERY file of the account goes first, not the login's alone — a settings file left from an
+            // earlier sign-in, newer than ours, stayed beside our login and named another account over it (the look above would then
+            // refuse a folder this very ship had filled)
             const heal = rc.probe
-              ? [`if [ -f "${rdir}/${rc.probe.file}" ] && ! grep -qE '${rc.probe.marker}' "${rdir}/${rc.probe.file}"; then rm -f "${rdir}/${rc.probe.file}"; fi`]
+              ? [`if ! grep -qE '${rc.probe.marker}' "${rdir}/${rc.probe.file}" 2>/dev/null; then rm -f ${(rc.files || []).map((f) => `"${rdir}/${f}"`).join(' ')}; fi`]
               : [];
             // GNU-tar-only flag; no `|| tar -x` fallback — the first tar already
             // consumed the ssh stdin stream, a fallback would extract nothing
@@ -328,6 +350,7 @@ function sshLadder(c) {
     if (!ra0 || !ra0.tokName) return;
     try { await execFileAsync('ssh', [...hosts.sshArgs(h), '--', RC.remoteCommand(`${RC.decodeArg('t', 1)}; rm -f "$HOME/.vibespace/bin/$t"`, [ra0.tokName])], { env: hosts.sshEnv(), timeout: 15000 }); } catch { }
   };
+  const refuseHeld = async (e, ra0) => { ws.send(JSON.stringify(heldLoginCard({ reqId: data.reqId, h, account: spawnAccount, backend, other: e.other }))); await dropShipped(ra0); };   // B-9f45
   // 主开发 r15710 (3): the create is refused AFTER this ladder (its record did not land, or the spawn failed) — what was laid for this start goes:
   // its token file there, the attach's own file here
   const takeBack = async (ra0) => { if (session._agentdCfgFile) fs.promises.unlink(session._agentdCfgFile).catch(() => { }); await dropShipped(ra0); };
@@ -347,7 +370,7 @@ function sshLadder(c) {
             const ra = await remoteAgentSetup();
             let acctEnv = '';
             try { acctEnv = await remoteAccountEnv(h); }
-            catch (e) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: 'Failed to place the account key on ' + h.name + ': ' + e.message })); return; }
+            catch (e) { if (e && e.code === 'held_login_other') { await refuseHeld(e, ra); return; } ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: 'Failed to place the account key on ' + h.name + ': ' + e.message })); return; }
             // acctEnv rides as a SHELL PREFIX ASSIGNMENT before exec — the shell
             // setenvs it internally, so the VALUE never appears in any argv
             // (an `env KEY=$(cat …)` argument would expand into env's argv).
@@ -381,9 +404,9 @@ function sshLadder(c) {
               if (await refusedFirst((ra0, acct0, o) => kInner(ra0, acct0, tail0, o), KEEPER_SCRIPT, kBase)) return;
             }
             const ra = await remoteAgentSetup();
-            let acctEnv = '';
+            let acctEnv = '', heldBy = null;   // B-9f45: another account's sign-in is kept there — judged once it is known whether this START is an attach
             try { acctEnv = await remoteAccountEnv(h); }
-            catch (e) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: 'Failed to place the account key on ' + h.name + ': ' + e.message })); return; }
+            catch (e) { if (e && e.code === 'held_login_other') heldBy = e; else { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: 'Failed to place the account key on ' + h.name + ': ' + e.message })); return; } }
             // acctEnv = shell prefix assignment (see the terminal branch note)
             // 2.124.0: claude no longer hangs directly off the ssh pipe — it
             // runs DETACHED on the host under vibespace-remote-keeper (buffer
@@ -418,6 +441,9 @@ function sshLadder(c) {
                 if (k?.sid) { data.keeperSid = k.sid; data.keeperKind = k.kind; console.log(`[remote] live ${k.kind} session ${k.sid} holds ${data.resumeId.slice(0, 8)} — adopting instead of sweep+respawn`); }
               } catch { }
             }
+            // B-9f45: refused BEFORE the sweep below (it ends other writers); a conversation still RUNNING there is attached to as it runs —
+            // nothing starts, and no login of ours was put beside the one it holds
+            if (heldBy && !(data.keeperSid && /^[\w-]+$/.test(data.keeperSid))) { await refuseHeld(heldBy, ra); return; }
             // !data.fork: a fork's resume target is the LIVE parent's own
             // conversation — sweeping it kills the parent (2.284.4).
             let sweepRefused = null;   // B-0bd4 U1 (r6722 (i)): an unproven writer there ⇒ the resume is refused by name (a later Resume sweeps again)
