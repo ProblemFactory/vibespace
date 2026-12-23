@@ -480,7 +480,15 @@ console.log('— ⑫ B-346d\'s RECORDER (r1228, r1311): ONE journal record at «
   const GRm = require('../src/browser-gone-record.js');
   const CLK0 = 1795100000000, IDLE = 900000;
   const kids = [];
-  const pause = (ms) => new Promise((r) => setTimeout(r, ms)); // the counter's own flight comes back in it (r1311: never awaited by the tick)
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  // the counter's own flight (r1311: never awaited by the tick) is waited for by ITS READ, never by a time (r4363): at a load of 50 one outlived two ticks, and the scene wrote the next value under it
+  // · and the read of the tick that finds the daemon gone is HELD until its record is said (`heldReads`): home sooner, it would be the record's own last value
+  const readOf = fs.promises.readFile, homeReads = new Map(), heldReads = new Map();
+  fs.promises.readFile = function (p, ...a) {
+    const r = readOf.call(this, p, ...a); if (path.basename(String(p)) !== 'memory.events') return r;
+    const out = Promise.all([r, heldReads.get(p)]).then(([v]) => v), home = () => { homeReads.set(p, (homeReads.get(p) || 0) + 1); };
+    out.then(home, home); return out;
+  };
   const standIn = async (args = []) => { const c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)', '--', ...args], { stdio: 'ignore' }); kids.push(c); for (let i = 0; i < 100 && F.procStart(c.pid) == null; i++) await pause(10); return c; };
   const ended = (c) => new Promise((r) => { if (c.exitCode !== null || c.signalCode !== null) return r(); c.once('exit', () => r()); try { c.kill('SIGKILL'); } catch { r(); } });
   const isEnded = async (c) => { const t0i = Date.now(); while (c.exitCode === null && c.signalCode === null && Date.now() - t0i < 5000) await pause(10); return c.exitCode !== null || c.signalCode !== null; };   // r4363: a 5 s bound; a scene names its expiry
@@ -515,33 +523,35 @@ console.log('— ⑫ B-346d\'s RECORDER (r1228, r1311): ONE journal record at «
     const log = { log: (l) => lines.push(String(l)), warn: (l) => lines.push(String(l)), error() { }, info() { } };
     const k = Km.create({ dataDir, homeDir: ROOT, hubFacts: PLANTED, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv }), liveKeys: () => new Set(second ? [key, key2] : [key]), now: () => clk, install: false, log, tickMs: 3600e3, oomEventsPath: events });
     let threw = null;
+    // r4363 (B-7e49; r4340 law 1): each wait is on its FACT and its bound's expiry is NAMED (the scene's `expired`, judged below), never a silent read of whatever is there
+    const expired = [], waitFor = async (what, fact, ms) => { const t0f = Date.now(); while (!fact() && Date.now() - t0f < ms) await pause(10); if (!fact()) expired.push(what); };
+    const tickRead = async (n) => { const was = homeReads.get(events) || 0; await k.tick(); await waitFor(`the counter's read of tick ${n}`, () => (homeReads.get(events) || 0) > was, 5000); await pause(0); };   // (a turn more: the keeper keeps the value a few steps behind the read)
+    let letGo = () => { };
     try {
       const dStart = F.procStart(daemon.pid);
       if (signal === 'during') SLm.noteSignal(daemon.pid, 'the keeper: its stop', 'SIGTERM', CLK0 - 5e3, dStart);
       if (signal === 'before') SLm.noteSignal(daemon.pid, 'the keeper: its stop', 'SIGTERM', CLK0 - 120e3, dStart);   // a row from before the run (a reused pid)
       if (signal === 'other') SLm.noteSignal(daemon.pid, 'the keeper: its stop', 'SIGTERM', CLK0 - 5e3, 'another-start'); // a row whose process is not this run's
       if (tickAlive) {
-        await k.tick(); await pause(40);                                     // alive at CLK0 (the counter's flight reads 3)
-        clk = CLK0 + 5e3; await k.tick(); await pause(40);                   // alive (the run's first value: 3)
-        fs.writeFileSync(events, evText(oomEnd)); clk = CLK0 + 10e3; await k.tick(); await pause(40); // alive (the flight reads oomEnd)
+        await tickRead(1);                                     // alive at CLK0 (the counter's flight reads 3)
+        clk = CLK0 + 5e3; await tickRead(2);                   // alive (the run's first value: 3)
+        fs.writeFileSync(events, evText(oomEnd)); clk = CLK0 + 10e3; await tickRead(3); // alive (the flight reads oomEnd)
       } else fs.writeFileSync(events, evText(oomEnd));
       // B-346d U1: a door of ours acts on this run (at the scene's clock, or at `doorAt` — before the run's start) before the daemon ends
       let doorOk = null;
       if (door) { const c0 = clk; if (doorAt != null) clk = doorAt; try { doorOk = !!(door(k, id, key, key2) || {}).ok; } catch { doorOk = false; } clk = c0; }
       await ended(daemon); if (chrome && chromeCase === 'gone') await ended(chrome);   // the daemon ENDS (who or what is the record's question)
-      clk = CLK0 + 22e3;
+      clk = CLK0 + 22e3; heldReads.set(events, new Promise((r) => { letGo = r; }));
       try { await k.tick(); } catch (e) { threw = String(e && e.message); }  // the next tick finds it gone
-      // r4363 (B-7e49; r4340 law 1): each wait is on its FACT and its bound's expiry is NAMED (the scene's `expired`, judged below), never a
-      // silent read of whatever is there. A tick that THREW ran neither the record nor the reap (both are its own steps, and no other tick
+      // A tick that THREW ran neither the record nor the reap (both are its own steps, and no other tick
       // comes: tickMs is an hour), so nothing more is waited for (the unfenced control paid 2 s + 2 s here for what could never come)
-      const expired = [], waitFor = async (what, fact, ms) => { const t0f = Date.now(); while (!fact() && Date.now() - t0f < ms) await pause(10); if (!fact()) expired.push(what); };
       if (!threw) await waitFor('its gone record (or why none)', () => lines.some((l) => l.includes('gone record') || l.includes('could not be written')), 5000);
       const chromeEnded = chrome && chromeCase === 'alive' ? (threw ? (chrome.exitCode !== null || chrome.signalCode !== null) : await isEnded(chrome)) : null;
       if (chrome && chromeCase === 'alive' && !threw && !chromeEnded) expired.push('its Chrome ended by the reap');
       if (chromeEnded) await waitFor('the reap\'s own line', () => lines.some((l) => l.includes('ended its own orphaned browser pid')), 5000);
       const rec = k.browserOf(id) || {};
       return { expired, line: lines.find((l) => l.includes('gone record')) || '', goneLine: lines.find((l) => l.includes(') daemon gone (pid ')) || '', note: rec.note || '', lines, daemon: daemon.pid, chrome: chrome ? chrome.pid : null, state: rec.state, chromeEnded, threw, runs: k.recorderRuns(), doorOk };
-    } finally { try { k.shutdown(); } catch { /* none */ } for (const c of [daemon, chrome]) if (c) await ended(c); }
+    } finally { letGo(); try { k.shutdown(); } catch { /* none */ } for (const c of [daemon, chrome]) if (c) await ended(c); }
   };
   const iso = (ms) => new Date(ms).toISOString();
   const all = await recordOf(K);
