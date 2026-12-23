@@ -132,6 +132,7 @@ console.log('— a transport whose input is gone while it still runs: the failed
 const fs = require('fs');
 const D = ${JSON.stringify(d)};
 const run = (() => { let n = 0; try { n = fs.readFileSync(D + '/runs', 'utf8').length; } catch {} fs.appendFileSync(D + '/runs', 'x'); return n; })();
+process.stderr.write('[keeper] attached offset=0\\n');   // it says that it attached, as the keeper does (B-a134: a line is written to a transport that stands)
 let b = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (x) => {

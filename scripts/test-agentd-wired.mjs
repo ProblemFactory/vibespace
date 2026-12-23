@@ -6,6 +6,7 @@
 // Proves the wrapper's reconnect machinery works UNCHANGED over the new
 // transport: bytes flow, a killed bridge auto-reconnects with the consumed
 // offset (no loss/dup), and the child's real exit finalizes the wrapper.
+// B-a134: what is typed at the moment the link drops arrives once over the next one, and the attach client says of a session that has ended that it has.
 // Run: node scripts/test-agentd-wired.mjs
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -99,7 +100,11 @@ const meta0 = JSON.parse(fs.readFileSync(metaF, 'utf8'));
 // the attach bridge = the "ssh" — by the record the wrapper itself wrote at the bridge's start (its number, its birth, the boot), read again at the signal
 const cut = endId(PI.identityFromToken(Number(meta0.childPid), String(meta0.childStart || ''), String(meta0.childBoot || '')), 'SIGKILL');
 check('the bridge is cut by its own record (the wrapper\'s side file: its number and its birth)', verdictOf(cut.ok), JSON.stringify({ cut, childStart: meta0.childStart || null }));
+for (let i = 0; i < 100 && !w.outText.includes('"reconnecting"'); i++) await sleep(20);   // the wrapper knows that it ended: no transport stands, the next one starts in a second
+w.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'typed-while-down' }] } }) + '\n');
 await sleep(3500); // wrapper backoff #1 = 1s, respawn, reattach
+const downEchoes = [...w.outText.matchAll(/"type":"echo","line":[^\n]*typed-while-down/g)].length;
+check('what was typed while the link was down reached the program over the next one, once', downEchoes === 1, `${downEchoes} echoes`);
 const daemonSessMeta = JSON.parse(fs.readFileSync(path.join(stateDir, 'sessions', 'wired-1.json'), 'utf8'));
 let stubAlive = true; try { process.kill(daemonSessMeta.childPid, 0); } catch { stubAlive = false; }
 check('stub claude SURVIVED the bridge kill (daemon-owned)', verdictOf(stubAlive), '');
@@ -117,6 +122,15 @@ console.log('— child real exit → sentinel → wrapper finalizes —');
 w.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'quit' }] } }) + '\n');
 const wrapperExit = await new Promise((r) => { w.on('exit', r); setTimeout(() => r('timeout'), 6000); });
 check('wrapper finalized with the child exit code (7)', wrapperExit === 7, String(wrapperExit));
+// attached once more, by the attach client alone: its word says that this session has ended, and what it is given goes nowhere
+{
+  const a = spawn(process.execPath, [attachBundle, '--config', cfgFile, '--offset', '0'], { env: { ...process.env, VIBESPACE_SESSION_TOKEN: SESSION }, stdio: ['pipe', 'pipe', 'pipe'] }), ended = new Promise((r) => a.on('exit', r));
+  let out = '', err = ''; a.stdout.on('data', (d) => { out += d; }); a.stderr.on('data', (d) => { err += d; }); a.stdin.on('error', () => { });
+  a.stdin.write('given-to-an-ended-one\n');
+  await Promise.race([ended, sleep(10000)]); a.kill('SIGKILL'); await ended;
+  const word = (/attached sid=[^\n]*/.exec(err) || [''])[0];
+  check('a session that has ended: the attach\'s word says so, with its code, and nothing is given to it', / exited=7$/.test(word) && !out.includes('given-to-an-ended-one'), JSON.stringify({ word, err: err.slice(-300) }));
+}
 
 hub.close();
 endDaemonsAndWait(path.dirname(stateDir));

@@ -247,7 +247,7 @@ if (cfg.pty) {
           : { op: 'attach-pipe-session', chan: CHAN, sid: cfg.sid, offset }));
         return;
       }
-      if (msg.op === 'pipe-session-open') { opened = true; log(`attached sid=${cfg.sid} pid=${msg.pid} existing=${!!msg.existing} offset=${offset}`); if (msg.exited === undefined) takeInput(); return; }   // B-4f35: an ended conversation's last output is read; there is nobody to give anything to
+      if (msg.op === 'pipe-session-open') { opened = true; const ended = msg.exited === undefined ? '' : ' exited=' + msg.exited; log(`attached sid=${cfg.sid} pid=${msg.pid} existing=${!!msg.existing} offset=${offset}${ended}`); if (msg.exited === undefined) takeInput(); return; }   // B-4f35: an ended conversation's last output is read; there is nobody to give anything to
       if (msg.op === 'auth-fail') { log(msg.code ? `refused by the device (${msg.code}): ${String(msg.error || '').slice(0, 200)}` : 'auth failed — host token mismatch'); process.exit(4); }
       if (msg.op === 'proto-mismatch') { log('protocol mismatch'); process.exit(4); }
       if (msg.op === 'session-error') { log('session error: ' + msg.error); process.exit(6); }

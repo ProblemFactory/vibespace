@@ -576,7 +576,7 @@ function scheduleMeta() {
 
 function send(payload) {
   const line = JSON.stringify(payload);
-  if (!child?.stdin?.writable) {
+  if (!child?.stdin?.writable || !linkTakes) {
     // remote: the ssh pipe is down — queue and flush after reconnect (the old
     // silent drop lost approvals/turn starts). Local: preserve old behavior.
     if (REMOTE_SID && !shuttingDown && outQueue.length < 200) outQueue.push(line);
@@ -589,8 +589,11 @@ function send(payload) {
  *  child's exit, which follows, says it as before. (The transport's input carries an error listener from its spawn, startChild: an
  *  input stream's error with no listener ended the whole wrapper with 1, before its reconnect.) */
 function writeLine(line) {
+  const given = { line, back: false };
+  if (REMOTE_SID && !linkHeard) unheard.push(given);   // B-a134: it goes back if this try ends before it answered (scheduleReconnect)
   child.stdin.write(`${line}\n`, (err) => {
-    if (!err) return;
+    if (!err || given.back) return;
+    given.back = true;
     const requeue = REMOTE_SID && !shuttingDown && outQueue.length < 200;
     log(`transport input: ${(err && (err.code || err.message)) || err} — ${requeue ? 'the line is queued for the reconnect' : 'left to the child\'s exit'}`);
     if (requeue) outQueue.push(line);
@@ -628,11 +631,15 @@ function takeThreadAtReply(result) {
   if (changed) updateMetaFromThread(result);
 }
 function request(method, params, timeoutMs = 30000) {
-  const id = nextId++;
-  send({ id, method, params });
+  const id = nextId++, ask = { id, method, params };
+  if (method !== 'turn/interrupt' || linkTakes) send(ask);   // B-a134: a Stop's ask waits for no link: once it is read the turn it names is asked anew, where it still runs (linkReadOn, stopAgain)
   const asked = new Promise((resolve, reject) => {
     const timeout = timeoutMs == null ? null : setTimeout(() => {
       pendingRequests.delete(id);
+      if (outQueue.length || unheard.length) {   // B-a134: it waited for the link the whole time; what is said to have failed is never done later
+        const line = JSON.stringify(ask), at = outQueue.indexOf(line); if (at >= 0) outQueue.splice(at, 1);
+        for (const g of unheard) if (g.line === line) g.back = true;
+      }
       reject(new Error(`${method} timed out after ${timeoutMs}ms`));
     }, timeoutMs);
     pendingRequests.set(id, {
@@ -1886,14 +1893,88 @@ function nextTurnDue() {
   return commands.length > 0;
 }
 function startTurn(text, attachments = [], msgId = '') { return starting(() => beginTurn(text, attachments, msgId)); }
+/** …AND WHAT IS SENT WHILE THE LINK IS DOWN (row B-a134) waits in the same way until the transport stands (linkOpens) and until what the other
+ *  machine said meanwhile is read (`linkRead`): that is still on its way then, behind the word that opens the link, and what is typed at that moment
+ *  waits as well. The program answers in order, so once it has answered a list of ours all of it was read, and «does a turn run» is answered by what
+ *  is true now. ONE AT A TIME, IN THE ORDER SENT (`linkLast`: the last one's end, said by the input loop once its frame is done): the second of two
+ *  messages is judged by the turn the first began — a command's too, which the program may begin a moment after its answer (beginDue). A Stop ends
+ *  this wait at once. IN_PLACE: a goal, a review and what a turn runs under wait in the same line, for a message that waits before them runs as it was
+ *  typed; no Stop drops them. (A permission mode picked behind such a message is SAID at once all the same, sayPermissionMode: the hub takes it for
+ *  the person's pick by that record, and within two minutes.) A STOP's OWN WAIT is the same (FOR_STOP; no Stop ends it), for STOP MEANS STOP: asked
+ *  now it would name a turn that may be over, and the one that runs once the link is back would go on. The messages before it have gone back; a goal
+ *  or a review before it has not, and the turn it begins is one this Stop is for. What is typed after a Stop that waits here waits for it, so the
+ *  turn it stops is never that one. Never a dead button either: on a link that stands `quietMs` without a byte end its wait, and so do `quietMs`
+ *  after all was read, whatever stands before it: it goes out by what is known here */
+const LINK_READ_MS = 120000;   // as long as a turn's own start is waited for
+const IN_PLACE = new Set(['set-goal', 'review-start', 'set-model', 'set-effort', 'set-permission-mode', 'set-response-style']);
+let linkSpokeAt = 0, linkReadAt = 0;
+async function linkOver(frame, { stop = stopGate.promise, before = linkLast, quietMs = 0 } = {}) {
+  const quiet = gate(), began = Date.now();
+  let due = false;
+  if (frame.linkTurn) before = null; else frame.linkTurn = linkLast = gate();   // a Stop the link went under has its place already (linkShuts)
+  const watch = quietMs ? setInterval(() => { const over = (at) => Date.now() - Math.max(began, at) >= quietMs; if (linkTakes && (over(linkSpokeAt) || (!linkRead && over(linkReadAt)))) quiet.open(); }, 200) : null;
+  if (quietMs) log('interrupt: it waits for the link to its machine and what was said meanwhile, or for what was sent before it');
+  try {
+    for (;;) {
+      const w = linkRead || before || (due && !meta.activeTurnId && Date.now() < beginDueBy ? { promise: new Promise((r) => setTimeout(r, 50)) } : null);
+      if (!w) return;
+      const by = await Promise.race([w.promise.then(() => ''), quiet.promise.then(() => 'quiet'), ...(stop ? [stop.then(() => 'stop')] : [])]);
+      if (by === 'stop') throw Object.assign(new Error('stopped while it waited for the link'), { stopped: true });
+      if (by === 'quiet') { log(`interrupt: ${quietMs}ms on a link that stands ${linkRead ? 'without a byte' : 'and is read'} — it goes out now`); return; }
+      if (w === before) { before = null; due = true; }
+    }
+  } finally { clearInterval(watch); }
+}
+function linkTurnOver(frame) {
+  const g = frame && frame.linkTurn;
+  if (!g) return;
+  if (linkLast === g) linkLast = null;
+  g.open();
+}
+/** A STOP THE LINK WENT UNDER (`stopsOut`: those at work; `linkCuts`: how often a link that stood went): its ask may never have arrived, and where it
+ *  was still at its sweep, what that read is not what is there now. So a sweep cut short is done again as a whole on the next link; behind a whole
+ *  one the interrupt alone is asked again (linkReadOn), and all of it only where its time was over before that. A turn that began meanwhile is
+ *  another message's, typed behind it, and runs on (`meant`: the turn a sweep named that had read what waits; without that, it may be a row's that waited). It keeps its place in the line: linkShuts gives it one,
+ *  so what is typed from then on waits behind it.
+ *  Where nobody answered it on a link that STANDS it is over, and owed (`stopOwed`): that link may be dead and not say so for a minute, and the
+ *  next one is asked for that very turn. What waits behind it goes on once the end of its turn is read too, for a while: the program may answer first */
+const stopsOut = new Set();
+// {q, known}: the row a sweep's delete is out for (_clearQueueForStop); the one whose delete the link went under, until it is known what became of it.
+// And the person's rows a sweep took out, until their words are given back at its end; and the rows the program had begun by the time of their delete,
+// until it is judged whether this Stop cut their turn off (where the link went meanwhile: by the next sweep). `sweepMeant`: the turn the Stop at work named (`meant`)
+let deleting = null, cutRow = null, takenOut = [], sweepMeant = null;
+const drainedRows = [];
+let linkCuts = 0, stopOwed = '', unheardStop = '';   // unheardStop: the turn whose interrupt nobody answered in time
+const turnEnds = async (turnId) => { for (const until = Date.now() + STOP_SWEEP_RPC_MS; turnId && meta.activeTurnId === turnId && Date.now() < until;) await new Promise((r) => setTimeout(r, 50)); };
+async function stopAgain(frame, cuts, turnId) {   // `turnId`: the turn it stopped, '' where none ran; null: the link went under the sweep
+  const cut = cuts !== linkCuts, unheard = !!turnId && unheardStop === turnId;
+  if (cut && (turnId === null || unheard)) return true;
+  if (unheard && !cut && REMOTE_SID) stopOwed = turnId;
+  if (frame.linkTurn && !unheard) await turnEnds(turnId);
+  stopsOut.delete(frame);
+  return false;
+}
+/** that list, asked once a link, whether something waits or not: what is typed an hour later finds it answered. An interrupt the link cut, or one
+ *  that is owed, is asked anew behind it where its turn still runs, before anything that waits goes on; its answer is the first one's too, where that is still
+ *  waited for. It is owed until somebody answers: the link may go, or say nothing, under this one as well */
+function linkReadOn(from) {
+  const here = () => linkTakes && from === child;   // …else the link went again: its next one is read on
+  listQueueAll({ timeoutMs: LINK_READ_MS }).catch((e) => log(`what was said while the link was down: ${e.message}`)).then(() => {
+    const cut = interruptInFlight, owed = cut ? cut.turnId : stopOwed;
+    if (!here() || !owed) return;
+    interruptInFlight = null;
+    return Promise.resolve(owed === meta.activeTurnId ? interruptTurn(owed) : true).then((answered) => { stopOwed = answered || unheardStop !== owed ? '' : owed; if (cut) cut.over(answered); if (answered) return turnEnds(owed); });
+  }).then(() => { if (here()) linkIsRead(); });
+}
+function linkIsRead() { const g = linkRead; linkRead = null; linkReadAt = Date.now(); if (g) g.open(); }
 /** A PERSON'S MESSAGE MET A TAKE-BACK (unit 3b; the hub refuses one by name before it comes here — this is for what it let through): its bubble says
  *  that it waits (publishQueue says it again with each list, which holds the program's rows alone) → false: it went back, it goes nowhere. `from`:
  *  who sent it where that is no person (another conversation's dispatch types /compact) */
-const heldRows = [];
-async function heldByTakeBack(text, attachments, msgId, from) {
-  const row = { id: '', msgId: asString(msgId), from: asString(from), ts: Date.now(), text, attachments: attachmentDescriptors(encodeUserInput(text, attachments)) };
+const heldRows = [], waitWord = (link) => (link ? 'the link to its machine' : 'a rewind');
+async function heldByTakeBack(text, attachments, msgId, from, link = null) {   // `link`: the frame that waits for the link (linkOver); none: for a take-back
+  const row = { id: '', wait: waitWord(link), msgId: asString(msgId), from: asString(from), ts: Date.now(), text, attachments: attachmentDescriptors(encodeUserInput(text, attachments)) };
   heldRows.push(row); publishQueue(meta.queue || [], { force: true });
-  try { await takeBackOver(); } catch (e) { log(`chat-input: ${e.message}`); }
+  try { await (link ? linkOver(link) : takeBackOver()); } catch (e) { log(`chat-input: ${e.message}`); }
   const at = heldRows.indexOf(row);
   if (at < 0) return false;
   heldRows.splice(at, 1); publishQueue(meta.queue || [], { force: true });   // it waits no more
@@ -1901,19 +1982,28 @@ async function heldByTakeBack(text, attachments, msgId, from) {
 }
 /** another conversation's message waits as well: a Stop hands it back by the throw, the program's end by `heldBack` */
 const heldPeers = new Set();
-async function peerHeldByTakeBack(frame) { heldPeers.add(frame); try { await takeBackOver(); } finally { heldPeers.delete(frame); } }
+async function peerHeldByTakeBack(frame, link = null) { frame.wait = waitWord(link); heldPeers.add(frame); try { await (link ? linkOver(link) : takeBackOver()); } finally { heldPeers.delete(frame); } }
 /** …THE PERSON'S WORDS THAT WAIT GO BACK INTO THE BOX, in one record, the oldest first: at a Stop — no turn began for them, and the hub counts one from
  *  each send on, so its end is said too — and as the program ends (`exit`), where nothing else holds them. What nobody typed here is never put into
  *  the person's box: it is dropped, and that is said in a line, which is also what its sender waits for (src/server/worker-dispatch.js) */
 function heldBack(exit = false) {
-  if (exit) for (const c of heldPeers) emitTaskEvent('peer_message_result', { ok: false, reason: 'the agent ended while it waited for a rewind', text: c.text, fromName: c.fromName, kind: c.peerKind });
+  if (exit) for (const c of heldPeers) emitTaskEvent('peer_message_result', { ok: false, reason: 'the agent ended while it waited for ' + c.wait, text: c.text, fromName: c.fromName, kind: c.peerKind });
+  // …and the words of what a Stop had taken out and not given back yet, and of a row whose turn it was to end, unless that turn is over
+  if (exit) for (const d of drainedRows.splice(0).reverse()) if (d.row && !completedTurns.has(cidTurns.get(d.cid))) takenOut.splice(d.at, 0, { ...d.row, started: true });
+  if (exit) heldRows.unshift(...takenOut);
+  const asked = cutRow || deleting, begun = cidTurns.get(asString(asked?.q?.clientUserMessageId));   // B-a134: taken out or not, nobody can be asked any more
+  if (exit && asked && !(begun && completedTurns.has(begun))) {
+    const { q, known } = asked, cid = asString(q?.clientUserMessageId);
+    if (known ? known.kind !== 'peer' : !AGENT_ROW_CID.test(cid)) heldRows.splice(takenOut.length, 0, { id: asString(q?.id), msgId: known?.msgId || cid, ts: known?.ts || null, text: queuedFullText(q?.input), attachments: attachmentDescriptors(q?.input), ...(begun ? { started: true } : {}) });
+    else if (known?.text && !begun) emitTaskEvent('peer_message_result', { ok: false, reason: 'the agent ended while a Stop took it back', text: known.text, fromName: known.from || null, kind: known.via || null });
+  }
   const rows = heldRows.splice(0), own = rows.filter((r) => !r.from), others = rows.filter((r) => r.from);
   if (!rows.length) return;
-  for (const r of rows) retractUserRecord(r.msgId, `given back by ${exit ? 'the end' : 'Stop'} before it ran`);
+  for (const r of rows) if (!r.started) retractUserRecord(r.msgId, `given back by ${exit ? 'the end' : 'Stop'} before it ran`);
   if (others.length) publishQueue(meta.queue || [], { force: true });   // their bubbles wait no more
   if (own.length) emitTaskEvent('queue_dropped', { ...droppedRecordFor(own, { dropId: `${process.pid}-${++dropSeq}`, turnId: null }), ...(exit ? { by: 'exit' } : {}) });
   // …in fixed words: the hub reads this record for a usage limit and a sign-in fault, and somebody's text could look like either
-  for (const r of others) emitTaskEvent('task_failed', { error: `${r.from === 'dispatch' ? 'a command from another conversation' : 'an automatic message'} was not run: ${exit ? 'the agent ended' : 'the conversation was stopped'} while it waited for a rewind` });
+  for (const r of others) emitTaskEvent('task_failed', { error: `${r.from === 'dispatch' ? 'a command from another conversation' : 'an automatic message'} was not run: ${exit ? 'the agent ended' : 'the conversation was stopped'} while it waited for ${r.wait}` });
   if (!exit && !meta.activeTurnId) emitTaskEvent('turn_aborted', { turn_id: null });
 }
 /** a turn begun with another conversation's message → the id its record bears: the turn it went into is said of it as of a person's */
@@ -2048,6 +2138,7 @@ let queueResyncOwed = false;
 // interrupt (round-2 review: 15s per RPC × N items before the user's Stop).
 const STOP_SWEEP_RPC_MS = 2500;
 const STOP_SWEEP_TOTAL_MS = 6000;
+const FOR_STOP = { stop: null, quietMs: STOP_SWEEP_TOTAL_MS };   // B-a134: …and as long it waits on a link that stands (linkOver)
 // …and inside that cap, how long the sweep waits for the app-server to NAME the turn a drained row entered (its
 // `userMessage` item) before judging that row (lane codex-interrupted-putback). No name in time ⇒ `gone`, as before.
 const STOP_DRAIN_WITNESS_MS = 1000;
@@ -2482,7 +2573,7 @@ function publishQueue(items, { force = false, fresh = false } = {}) {
 function resyncQueue() {
   // The Stop sweep owns the publish while it runs (a re-statement mid-sweep
   // lists items the user has already been told were removed). Owe it instead.
-  if (queueSweepActive) { queueResyncOwed = true; log('queue resync deferred: a Stop sweep owns the publish'); return; }
+  if (sweepOwns()) { queueResyncOwed = true; log('queue resync deferred: a Stop sweep owns the publish'); return; }
   queueResyncOwed = false;
   publishQueue(meta.queue || [], { force: true });
   log(`queue resync: re-stated ${(meta.queue || []).length} queued item(s)`);
@@ -2519,6 +2610,9 @@ async function listQueueAll({ timeoutMs = 15000, budgetMs = null, deadline = nul
   return { rows, complete };
 }
 
+/** Who owns the publish: a Stop's sweep, and one the link went under goes on owning it until it is done again, never past its Stop (B-a134): a list without the row it
+ *  was at, or one whose turn is not judged yet, would say that it ran */
+const sweepOwns = () => queueSweepActive || (stopsOut.size > 0 && (!!cutRow || drainedRows.length > 0));
 /** Re-read the authoritative queue. Single-flight + coalescing: the app-server
  *  fires thread/queue/changed per mutation and a steer-all makes several.
  *  Pages to the end: a queue longer than one page used to publish (and mirror
@@ -2529,7 +2623,7 @@ async function refreshQueue({ timeoutMs = 15000 } = {}) {
   // mid-sweep is pure waste (publishQueue is latched anyway) and on a wedged
   // app-server it piles hanging RPCs behind the user's Stop. The sweep always
   // ends with its own refresh, so nothing is lost by dropping these.
-  if (queueSweepActive) return;
+  if (sweepOwns()) return;
   if (queueRefreshInFlight) { queueRefreshAgain = true; return; }
   queueRefreshInFlight = true;
   try {
@@ -2539,7 +2633,7 @@ async function refreshQueue({ timeoutMs = 15000 } = {}) {
       const listed = await listQueueAll({ timeoutMs });
       // A sweep OWNS the publish while it runs — drop this answer, prune
       // nothing (the sweep ends with its own refresh).
-      if (queueSweepActive) return;
+      if (sweepOwns()) return;
       // A sweep that STARTED and FINISHED while this list was in flight makes
       // the answer stale: it enumerates rows Stop has since dropped. Re-list
       // instead of returning — the sweep's own closing refresh coalesced into
@@ -2683,6 +2777,9 @@ async function steerOne(item) {
  *  `false` is a refusal. */
 async function deleteQueuedItem(id, timeoutMs = 15000) {
   const resp = await request('thread/queue/delete', { threadId: meta.threadId, queuedSubmissionId: id }, timeoutMs);
+  // B-a134: it is known now what became of that row, whoever asked, also while a Stop's own delete of it is out yet: no Stop gives it back a second time
+  if (cutRow && asString(cutRow.q?.id) === id) cutRow = null;
+  if (deleting && asString(deleting.q?.id) === id) deleting = null;
   return resp?.deleted !== false;
 }
 
@@ -2724,6 +2821,7 @@ async function deleteQueuedItem(id, timeoutMs = 15000) {
  *  that sweep LISTED; anything queued after that list is not silently
  *  swallowed — the sweep's closing publish still lists it, truthfully.
  *  @returns {Promise<number>} how many items left the queue. */
+let sweepSaw = false;   // B-a134: did the last sweep read what waits
 let stopSweepInFlight = null;
 async function clearQueueForStop() {
   if (stopSweepInFlight) return stopSweepInFlight;
@@ -2737,43 +2835,57 @@ async function _clearQueueForStop() {
   // short-fused and the whole sweep is capped, so a wedged app-server costs
   // the user seconds, not 15s per item, before `turn/interrupt` goes out.
   const deadline = Date.now() + STOP_SWEEP_TOTAL_MS;
+  // B-a134: did the link go under it (stopAgain) · the row under whose delete it went, the last time · what this one took out · the turn the Stop named before · the rows whose turn is still to be judged, the last sweep's first
+  const cuts = linkCuts, left = cutRow, out = new Set(), meant = sweepMeant, drained = drainedRows;
+  for (const d of drained) d.at = 0;
   const rpcBudget = () => Math.min(STOP_SWEEP_RPC_MS, Math.max(250, deadline - Date.now()));
+  // B-a134: …and where nobody can say what became of that row, that is said of it, by its message
+  const unknown = () => { const untold = cutRow && cutRow === left; cutRow = null; if (untold) emitTaskEvent('queue_op_result', { op: 'remove', id: asString(left.q?.id), ok: false, reason: 'error', detail: 'the link went as it was being removed, and the queue could not be read again: it was removed, or it is still queued and will run', msg_id: left.known?.msgId || '' }); };
   let data = [], listComplete = true;
+  sweepSaw = false;
   try {
     // Paged like every other reader, inside the SAME budget: a queue longer
     // than one page used to leave its tail untouched by Stop, silently.
     const listed = await listQueueAll({ budgetMs: rpcBudget, deadline });
+    sweepSaw = true;
     data = listed.rows; listComplete = listed.complete;
   } catch (e) {
+    if (cuts !== linkCuts) { log('interrupt: the link went under the queue sweep — done again on the next one'); return 0; }   // B-a134 (stopAgain)
     // The degrade path logs the message VERBATIM (2.284.2) and SPEAKS: an
     // unreadable queue means Stop could not clear it, which the user must know.
     log('interrupt: thread/queue/list failed: ' + e.message + ' — the queue was NOT cleared');
     emitTaskEvent('queue_op_result', { op: 'remove', id: '', ok: false, reason: 'error', detail: e.message });
+    unknown();
+    for (const d of drained.splice(0)) emitTaskEvent('queue_op_result', { op: 'remove', id: d.id, ok: false, reason: 'error', detail: 'its turn had begun as the link went, and nothing could be read since: whether it was stopped is not known', msg_id: d.msgId });
     return 0;
   }
+  const there = left && data.some((r) => asString(r?.id) === asString(left.q?.id));
   if (!listComplete) {
     // Whatever we DID read is still deleted below — but the user must not be
     // told the queue was cleared when part of it was never even enumerated.
     log(`interrupt: the queue could not be read to the end (${data.length} item(s) enumerated) — anything beyond that stays queued and will run`);
     emitTaskEvent('queue_op_result', { op: 'remove', id: '', ok: false, reason: 'incomplete', detail: 'the queue could not be read to the end — anything Stop did not enumerate is still queued and will run' });
+    if (!there) unknown();
   }
-  if (!data.length) return 0;
+  // B-a134: that delete's answer is lost, and its act may not be. No longer listed, the row was taken out by it, or it began a turn meanwhile, which its message then names
+  const gone = left && cutRow === left && listComplete && !there ? left.q : null;   // (null: another road took it out meanwhile, deleteQueuedItem)
+  if (gone) data = [gone, ...data]; else cutRow = null;
+  if (!data.length && !drained.length) return 0;
   queueSweepSeq++;
   queueSweepActive = true;
   let removed = 0;
-  const putBack = [];   // lane stop-refills-composer: the person's rows this sweep REALLY deleted (deleted:true) — they come back into the composer
-  const drained = [];   // lane codex-interrupted-putback: rows the app-server drained under the sweep ({deleted:false}) — judged after the loop
+  const putBack = takenOut = [];   // lane stop-refills-composer: the person's rows this sweep REALLY deleted (deleted:true) — they come back into the composer
   let stopTurn = null;  // the turn this Stop interrupts, as the record names it
   try {
     for (let i = 0; i < data.length; i++) {
       const q = data[i];
       const id = asString(q?.id);
       const cid = asString(q?.clientUserMessageId);
-      const known = queueMeta.get(cid) || null;
+      const known = (q === gone ? left.known : queueMeta.get(cid)) || null;
       // OUT OF BUDGET: report everything still queued (it WILL run) and let the
       // interrupt go out NOW. A Stop that waits on a dead app-server is a dead
       // button — the one failure mode this control may never have.
-      if (Date.now() >= deadline) {
+      if (q !== gone && Date.now() >= deadline) {   // (that one asks nobody: B-a134)
         const left = data.slice(i);
         log(`interrupt: queue sweep out of budget (${STOP_SWEEP_TOTAL_MS}ms) with ${left.length} item(s) still queued — they stay queued and will run`);
         for (const r of left) {
@@ -2784,12 +2896,18 @@ async function _clearQueueForStop() {
       }
       let ours = false;
       try {
-        ours = await deleteQueuedItem(id, rpcBudget());
+        if (q === gone) {   // …a turn that has named no message yet may be its own
+          if (meta.activeTurnId && ![...cidTurns.values()].includes(meta.activeTurnId)) await awaitCidTurns([cid], Math.min(deadline, Date.now() + 1500));   // (the real program named one 1.4 s after its begin: r14406)
+          if (cuts !== linkCuts && !cidTurns.has(cid)) break;   // the link went meanwhile: the next one says whether it began a turn
+          ours = !cidTurns.has(cid); cutRow = null;
+        } else { deleting = { q, known }; ours = await deleteQueuedItem(id, rpcBudget()); }   // (it may be answered on the next link)
       } catch (e) {
-        log(`interrupt: thread/queue/delete failed for ${id} (${e.message}) — it stays queued and will run`);
+        if (cuts !== linkCuts) { cutRow = deleting; log(`interrupt: the link went under the delete of ${id} — the sweep is done again on the next one`); break; }   // B-a134: also where it went before this delete was asked
+        log(`interrupt: thread/queue/delete failed for ${id} (${e.message}) — ${e.rpcCode === undefined ? 'it was removed, or it' : 'it'} stays queued and will run`);
+        if (e.rpcCode === undefined) e.message = 'nobody answered: it was removed, or it is still queued and will run';   // B-a134: the link may be dead and not say so yet
         emitTaskEvent('queue_op_result', { op: 'remove', id, ok: false, reason: 'error', detail: e.message, msg_id: known?.msgId || '' });
         continue;
-      }
+      } finally { deleting = null; }
       queueMeta.delete(cid);
       if (!ours) {
         // {deleted:false}: the app-server drained it between our list and this
@@ -2803,7 +2921,7 @@ async function _clearQueueForStop() {
           row: (known ? known.kind !== 'peer' : !AGENT_ROW_CID.test(cid)) ? { id, msgId: known?.msgId || cid, ts: known?.ts || null, text: queuedFullText(q?.input), attachments: attachmentDescriptors(q?.input) } : null });
         continue;
       }
-      removed++;
+      removed++; out.add(id);
       retractUserRecord(cid, 'dropped by Stop before it ran');   // same rule as the explicit remove above
       emitTaskEvent('queue_op_result', { op: 'remove', id, ok: true, msg_id: known?.msgId || '', reason: 'stopped' });
       // The PERSON's row only: a peer / job row goes back through its own ladder (below). An INHERITED row (queued by the
@@ -2824,12 +2942,15 @@ async function _clearQueueForStop() {
     // it answered — it comes back into the composer like a deleted row (`started: true`; a duplicate send is cheaper than
     // a lost message). If its turn already ENDED it ran, and stays `gone`. The TURN decides (the app-server's
     // `userMessage` witness, waited for inside the budget, latch still held), never a clock; no witness ⇒ `gone`.
-    if (drained.length) {
-      const mine = drained.filter((d) => d.row).map((d) => d.cid);
-      if (mine.some((c) => !cidTurns.has(c))) await awaitCidTurns(mine, Math.min(deadline, Date.now() + STOP_DRAIN_WITNESS_MS));
-      stopTurn = meta.activeTurnId || null;
+    // B-a134: where the link went meanwhile nothing is said of them yet: that turn may have ended by the time the Stop is done again, or have named no
+    // message before it went. And a turn this Stop leaves alone (`meant`) cuts nobody off.
+    const mine = drained.filter((d) => d.row).map((d) => d.cid);
+    if (mine.some((c) => !cidTurns.has(c))) await awaitCidTurns(mine, Math.min(deadline, Date.now() + STOP_DRAIN_WITNESS_MS));
+    if (drained.length && cuts === linkCuts) {
+      stopTurn = meant && meta.activeTurnId !== meant ? null : meta.activeTurnId || null;
       const stopped = drained.map((d) => !!d.row && drainedWasStopped({ turnId: cidTurns.get(d.cid) || null, stopTurnId: stopTurn, ended: completedTurns.has(cidTurns.get(d.cid)) }));
       drained.forEach((d, k) => {
+        out.add(d.id);
         if (stopped[k]) {
           log(`interrupt: ${d.id} had started turn ${stopTurn}, which this Stop interrupts — its words go back into the composer`);
           emitTaskEvent('queue_op_result', { op: 'remove', id: d.id, ok: false, reason: 'gone', started: true, detail: 'it had started and was stopped — put back', msg_id: d.msgId });
@@ -2839,14 +2960,18 @@ async function _clearQueueForStop() {
         }
       });
       for (let k = drained.length - 1; k >= 0; k--) if (stopped[k]) putBack.splice(drained[k].at, 0, { ...drained[k].row, started: true });   // queue order, oldest first
+      drained.length = 0;
     }
   } finally { queueSweepActive = false; }
+  if (cuts === linkCuts) cutRow = null;
+  if (out.size) meta.queue = (meta.queue || []).filter((r) => !out.has(r.id));   // B-a134: where the link goes before the list is read again, this one is what the page is told meanwhile
   // STOP PUTS THE DROPPED QUEUE BACK (owner 2026-10-24, amends 2026-09-07 — lane stop-refills-composer): ONE record of
   // what the sweep deleted for the person, after every result and BEFORE the republish (the order law). Built locally
   // (no RPC — the budget is untouched); emitTaskEvent is not publishQueue, so the latch never swallows it. A `timeout` /
   // `error` row is STILL queued and a `gone` row whose turn ended RAN — never put back; a drained row whose turn this Stop
   // interrupts is (above, `started: true`).
   if (putBack.length) emitTaskEvent('queue_dropped', droppedRecordFor(putBack, { dropId: `${process.pid}-${++dropSeq}`, turnId: stopTurn || meta.activeTurnId || null }));
+  takenOut = [];
   // The republish comes AFTER every result above — the truth, not an assumed
   // empty: an item whose delete failed is still there and must still be listed.
   // Budgeted like the rest of the sweep: `turn/interrupt` is the caller's very
@@ -2874,8 +2999,10 @@ function interruptTurn(turnId) {
   }
   const entry = { turnId, promise: null };
   entry.promise = request('turn/interrupt', { threadId: meta.threadId, turnId }, 30000)
-    .then(() => true, (e) => { log(`turn/interrupt failed for ${turnId}: ${e.message}`); return false; })   // B-60a0 U4 (r14080 M1): → whether it was answered (a jump's act reads it; a Stop does not)
+    .then(() => true, (e) => { log(`turn/interrupt failed for ${turnId}: ${e.message}`); if (e.rpcCode === undefined && interruptInFlight === entry) unheardStop = turnId; return false; })   // B-60a0 U4 (r14080 M1): → whether it was answered (a jump's act reads it; a Stop does not)
     .then((answered) => { if (interruptInFlight === entry) interruptInFlight = null; return answered; });
+  entry.promise = Promise.race([entry.promise, new Promise((r) => { entry.over = r; })]);   // B-a134: …or the same ask on the next link is answered (linkReadOn)
+  if (unheardStop === turnId) unheardStop = '';
   interruptInFlight = entry;
   return entry.promise;
 }
@@ -3878,13 +4005,15 @@ async function respondToServerRequest(msg) {
   scheduleMeta();
 }
 
-async function setPermissionMode(mode) {
+async function setPermissionMode(mode) { currentPermission = sayPermissionMode(mode); }
+/** the pick, said to the hub → what a turn begun under it runs with; `currentPermission` is what the next turn does run with */
+function sayPermissionMode(mode) {
   permissionMode = mode || 'default';
   asItRuns = false;   // a person's own word for this window, from the next turn on
-  currentPermission = resolvePermissionMode(permissionMode);
+  const picked = resolvePermissionMode(permissionMode);
   meta.permissionMode = permissionMode;
-  meta.approvalPolicy = currentPermission.approvalPolicy;
-  meta.sandbox = currentPermission.sandbox;
+  meta.approvalPolicy = picked.approvalPolicy;
+  meta.sandbox = picked.sandbox;
   record('wrapper_meta', {
     threadId: meta.threadId,
     model: meta.model,
@@ -3896,9 +4025,18 @@ async function setPermissionMode(mode) {
     ...(meta.threadId ? { historyMode: historyWord() } : {}),
   });
   scheduleMeta();
+  return picked;
 }
 
-async function handleInput(msg) {
+/** a goal set or cleared that was never sent (a Stop met it, B-437e unit 3b) or that nobody answered (B-a134): the hub has said it done, so the one that
+ *  stands is said again, and that nothing changed (`unchanged`: the hub's line; no failure's record, for that ends the turn that runs). Where the
+ *  program took it after all and says so later, that is right */
+function goalStays(e) {
+  const unchanged = 'The goal was not changed: ' + e.message;
+  if (meta.goal) record('event_msg', { type: 'goal_updated', goal: { objective: meta.goal, status: meta.goalStatus || null, timeUsedSeconds: Math.round((meta.goalElapsed || 0) / 1000) }, unchanged }); else record('event_msg', { type: 'goal_cleared', threadId: meta.threadId, unchanged });
+}
+
+async function handleInput(msg, own = false) {   // `own`: a frame of its own, from the input loop — not one a command makes inside its own frame
   if (!msg || typeof msg !== 'object') return;
   if (msg.type !== 'set-permission-mode') {
     // r12958 (5): a message held at the gate while a resume loads is COUNTED — if the load ends, its end says how many were not sent
@@ -3911,6 +4049,8 @@ async function handleInput(msg) {
   const metHold = jumpRestartHold ? jumpRestartHold.entry : null;
   if (jumpRestartHold) log(`frame ${String(msg.type).slice(0, 40)} held until the kill's new process holds the conversation`);   // r14198 F4: the hold says itself
   while (jumpRestartHold) await jumpRestartHold.promise;   // B-60a0 U4: a jump's kill is replacing the process — every frame waits for the new one
+  const isMode = msg.type === 'set-permission-mode';   // B-a134: …these stand behind the message typed before them (IN_PLACE); a mode with none before it is taken at once
+  if (own && readySettled && (isMode ? linkLast : linkRead || linkLast) && IN_PLACE.has(msg.type)) { if (isMode) msg.picked = sayPermissionMode(msg.mode); await linkOver(msg, { stop: null }); }
   if (jumpNoProcess && msg.type === 'chat-input') jumpDeadCheck();   // r14198 F3: a person's message refused by name (its own failure line), never sent to a child that cannot take it
   if (msg.type === 'chat-input') {
     const normalized = normalizeChatInput(msg.text || '');
@@ -3936,6 +4076,7 @@ async function handleInput(msg) {
     // the same submission (its own item/completed `userMessage`, or a steer we
     // run over it) must not write a second one.
     noteRecordedUserCid(msg.msgId);
+    if ((linkRead || linkLast) && !(await heldByTakeBack(text, attachments, msg.msgId, msg.origin, msg))) return;   // B-a134: the link to its machine is down, or what it said meanwhile is not read yet, or one sent before this waits
     if (revertOut && !(await heldByTakeBack(text, attachments, msg.msgId, msg.origin))) return;   // B-437e unit 3b: before anything is asked of it — «does a turn run» too, one may have begun by the time it is over
     // SLASH COMMANDS (P2, design-harness-plugins §1): codex's init carries no
     // command list, so the wrapper serves the ones it can actually honour —
@@ -4009,7 +4150,7 @@ async function handleInput(msg) {
   }
   if (msg.type === 'interrupt') {
     stopPressed();   // B-437e unit 3b: what waits for a take-back does not begin
-    if (meta.threadId) {
+    if (meta.threadId) do {
       // STOP MEANS STOP — on every harness (owner decision 2026-09-07; the ACP
       // wrapper, whose queue is its own, always did this). The app-server
       // DRAINS its queue when the turn ends, so clearing it AFTER the interrupt
@@ -4022,18 +4163,22 @@ async function handleInput(msg) {
       // jump-marked end). Where the sweep handed the jump's row back (jumpLeft → actOff), its notice and its «did not run» line stay, both
       // true. A row it could not take back keeps its act: a turn that ends while the act stands is the jump's by the act itself
       // (jumpMeantEnded). (Said here, above the sweep: two suites hold the interrupt within 600 characters of it.)
+      stopsOut.add(msg);   // B-a134: over a link that goes meanwhile all of this is done again (stopAgain)
+      if (linkRead || linkLast) await linkOver(msg, FOR_STOP);
+      msg.cuts = linkCuts; sweepMeant = msg.meant || null;
       try { await clearQueueForStop(); } catch (e) { log(`interrupt: the queue sweep threw: ${e.message} — interrupting anyway`); }
       // The turn to interrupt is the one running AFTER the sweep (an item the
       // app-server drained mid-sweep opened its own turn, and Stop means that
-      // one stops too), captured ONCE so the coalescing key and the RPC name
-      // the same turn.
-      const stopTurnId = meta.activeTurnId;
+      // one stops too), captured ONCE for the coalescing key and the RPC.
+      const runs = msg.cuts === linkCuts ? meta.activeTurnId || '' : null, stopTurnId = msg.stops = runs && msg.meant && runs !== msg.meant ? '' : runs;
       if (stopTurnId) jumpStops.delete(stopTurnId);
+      if (sweepSaw && !msg.meant) msg.meant = stopTurnId;
       if (stopTurnId) await interruptTurn(stopTurnId);
       // Re-read once more: the interrupt itself is a queue-mutating event on
       // the server side, and an unreadable/undeletable item must still be shown.
       refreshQueue();
-    }
+      if (queueResyncOwed) resyncQueue();   // …one owed since the link went
+    } while (await stopAgain(msg, msg.cuts, msg.stops));
     return;
   }
   if (msg.type === 'queue-op') {
@@ -4050,7 +4195,7 @@ async function handleInput(msg) {
     return;
   }
   if (msg.type === 'set-permission-mode') {
-    await setPermissionMode(msg.mode);
+    if (msg.picked) currentPermission = msg.picked; else await setPermissionMode(msg.mode);
     return;
   }
   if (msg.type === 'peer-message') {
@@ -4132,6 +4277,7 @@ async function handleInput(msg) {
       // it must not lose the message: fall through to the queue/turn lane and
       // SAY SO in the result, so the delivery journal shows what happened.
       let steerFailed = null;
+      if (linkRead || linkLast) await peerHeldByTakeBack({ text, fromName, peerKind }, msg);   // B-a134
       if (revertOut) await peerHeldByTakeBack({ text, fromName, peerKind });   // B-437e unit 3a: as a person's message
       if (peerKind === 'notification' && meta.activeTurnId) {
         const notifCid = `notif-${process.pid}-${nextId++}`;
@@ -4402,17 +4548,14 @@ async function handleInput(msg) {
         log('Goal set via thread/goal/set: ' + msg.goal.substring(0, 80));
       } catch (e) {
         log('thread/goal/set failed: ' + e.message);
-        if (e.stopped) {   // B-437e unit 3b: never sent — the one that stands is said again
-          if (meta.goal) record('event_msg', { type: 'goal_updated', goal: { objective: meta.goal, status: meta.goalStatus || null, timeUsedSeconds: Math.round((meta.goalElapsed || 0) / 1000) } }); else record('event_msg', { type: 'goal_cleared', threadId: meta.threadId });
-          record('event_msg', { type: 'task_failed', error: 'The goal was not changed: ' + e.message });
-        } else meta.goal = msg.goal;
+        if (e.rpcCode === undefined) goalStays(e); else meta.goal = msg.goal;
       }
     } else if (!msg.goal && meta.threadId) {
       try {
         await request('thread/goal/clear', { threadId: meta.threadId }, 30000);
         log('Goal cleared via thread/goal/clear');
-      } catch (e) { log('thread/goal/clear failed: ' + e.message); }
-      meta.goal = null;
+        meta.goal = null;
+      } catch (e) { log('thread/goal/clear failed: ' + e.message); if (e.rpcCode === undefined) goalStays(e); else meta.goal = null; }
     } else {
       meta.goal = msg.goal || null;
     }
@@ -4708,6 +4851,7 @@ const LINK_AGAIN_MS = 60000, LINK_AGAIN_MAX = 15;
 let attachSaid = false, linkAgain = null;
 function linkStands(from) {
   if (from !== child || childExit) return false;
+  linkHeard = true; unheard = [];
   if (meta.remote?.state !== 'connected') {
     meta.remote = { state: 'connected', at: Date.now() };
     scheduleMeta();
@@ -4724,8 +4868,39 @@ function sayLinkDown(again = LINK_AGAIN_MAX) {
   if (again > 0) linkAgain = setTimeout(() => { if (attachSaid && meta.remote?.state === 'reconnecting' && !shuttingDown) sayLinkDown(again - 1); }, LINK_AGAIN_MS);
 }
 
+/** A LINE GOES INTO A TRANSPORT THAT STANDS (row B-a134): each try is a process that takes what is written to it at once, long before the other machine is reached, and one that fails
+ *  takes it along. So what is sent while the link is down waits in outQueue until the try says that it attached, and goes then, in order, into that one alone (data/bin/chat-wrapper.js
+ *  holdFeed says the same of Claude's lines). The agent's attach client always says it (told by its name in the call). A transport that may not (a keeper of an older VibeSpace put back on
+ *  the host) gets it as well: its first try at once; a later one at its first byte, while no transport here has ever said its word, or once it has lived in silence for SILENT_MS: ssh ends
+ *  a dead link by itself before that (its alive word unanswered as often as this command's own options say), one word more is the margin. What such a try was given and ended without a word
+ *  or a byte goes into the next one. A session that has ended over there is attached too, and its word says `exited=`: nothing is written to it, what waits comes back with that end.
+ *  `linkRead`: the link was down and what was said meanwhile is not read yet; its gate opens once it is. A person's message waits for that as a whole
+ *  (linkOver), not only its lines, so its bubble says so and a Stop gives it back. `unheard`: the lines given to a try that has said nothing yet */
+const sshNumber = (name, usual) => { const a = args.find((x) => String(x).startsWith(name + '=')); return (a && Number(a.slice(name.length + 1))) || usual; };
+const SILENT_MS = sshNumber('ServerAliveInterval', 15) * (sshNumber('ServerAliveCountMax', 4) + 2) * 1000;
+const LINK_SPEAKS = args.some((a) => /vibespace-agentd-attach/.test(String(a)));
+const ATTACHED_ENDED = /^\[(?:agentd-attach|keeper)\] attached\b.* exited=/m;
+let linkTakes = true, linkRead = null, linkLast = null, linkSilent = null, linkHeard = false, unheard = [];
+function linkShuts() { clearTimeout(linkSilent); if (linkTakes) { linkCuts++; if (deleting) cutRow = deleting; } linkTakes = false; if (!linkRead) linkRead = gate(); for (const f of stopsOut) if (!f.linkTurn) f.linkTurn = linkLast = gate(); }
+function linkOpens(from) {
+  if (linkTakes || from !== child || childExit || remoteExited !== null || remoteMayRun) return;
+  clearTimeout(linkSilent);
+  linkTakes = true; linkSpokeAt = Date.now();
+  flushWaiting();
+  if (!readySettled || !meta.threadId) linkIsRead();   // it was never up before, or no conversation stands: nothing was missed
+  else linkReadOn(from);
+}
+// JSON-RPC lines queued while the pipe was down
+function flushWaiting() {
+  if (!outQueue.length || !child.stdin.writable) return;
+  log(`flushing ${outQueue.length} queued outbound line(s)`);
+  for (const l of outQueue.splice(0, outQueue.length)) writeLine(l);
+}
+
 function startChild() {
   reconnectTimer = null;
+  linkHeard = false;
+  if (REMOTE_SID && (LINK_SPEAKS || attachSaid || reconnectAttempts > 0)) linkShuts();
   // Remote reconnect: substitute the consumed-bytes offset so the keeper
   // replays exactly what we missed (__VS_OFFSET__ rides inside the ssh
   // inner-command string).
@@ -4746,6 +4921,7 @@ function startChild() {
   // the write's own callback (writeLine) and takes the reconnect road; with no listener that stream error ended the wrapper with 1
   child.stdin.on('error', () => { });
   const me = child;   // B-60a0 U4: this process — a jump's kill takes ITS exit, never a later one's
+  if (!linkTakes && !LINK_SPEAKS) linkSilent = setTimeout(() => linkOpens(me), SILENT_MS);
 
   meta.childPid = child.pid;
   { const b = birthOf(child.pid); meta.childStart = b ? b.start : ''; meta.childBoot = b ? b.boot : ''; if (b && b.unread) meta.childBirth = 'unread'; else delete meta.childBirth; }   // its child's birth, with the pid
@@ -4761,13 +4937,15 @@ function startChild() {
       remoteOffset += chunk.length;
       if (linkStands(me)) reconnectAttempts = 0;
     }
+    linkSpokeAt = Date.now();
     takeChildBytes(chunk);
+    if (REMOTE_SID && !LINK_SPEAKS && !attachSaid) linkOpens(me);   // it answers, and no transport here says that it attached: read whole first, an end stands in it
   });
 
   child.stderr.setEncoding('utf8');
   child.stderr.on('data', (chunk) => {
     const text = chunk.trim();
-    if (REMOTE_SID && ATTACH_STANDS.test(chunk)) { attachSaid = true; linkStands(me); }
+    if (REMOTE_SID && ATTACH_STANDS.test(chunk)) { attachSaid = true; linkStands(me); if (!ATTACHED_ENDED.test(chunk)) linkOpens(me); }
     if (text) log(`[stderr] ${text}`);
   });
 
@@ -4781,6 +4959,7 @@ function startChild() {
     // remote + no sentinel + not told to die = TRANSPORT death → reconnect
     if (REMOTE_SID && remoteExited === null && !shuttingDown) {
       meta.remote = { state: 'reconnecting', attempts: reconnectAttempts + 1, at: Date.now() };
+      linkShuts();
       scheduleMeta();
       scheduleReconnect();
       return;
@@ -4794,19 +4973,20 @@ function startChild() {
 
   child.on('error', (err) => {
     log(`child error: ${err.message}`);
-    if (REMOTE_SID && remoteExited === null && !shuttingDown) { scheduleReconnect(); return; }
+    if (REMOTE_SID && remoteExited === null && !shuttingDown) { linkShuts(); scheduleReconnect(); return; }
     record('event_msg', { type: 'task_failed', error: err.message });
   });
 
-  // Flush JSON-RPC lines queued while the pipe was down
-  if (outQueue.length && child.stdin.writable) {
-    log(`flushing ${outQueue.length} queued outbound line(s)`);
-    for (const l of outQueue.splice(0, outQueue.length)) writeLine(l);
-  }
+  if (linkTakes) flushWaiting();   // …else at its word (linkOpens)
 }
 
 function scheduleReconnect() {
   if (reconnectTimer || shuttingDown) return;
+  // a try that ended before it said anything, no word and no byte, is taken for one that never came to it: what it was given goes first into the next
+  // one (B-a134; what that can mean behind a keeper that never says its word: docs/kb-bugfix-invariants.md «TAKEN AND LOST», «Not covered»)
+  const back = unheard.splice(0).filter((g) => !g.back);
+  for (const g of back) g.back = true;
+  if (back.length) { log(`${back.length} line(s) given to a try that never answered wait for the next one`); outQueue.unshift(...back.map((g) => g.line)); }
   reconnectAttempts++;
   const delay = [1000, 2000, 5000, 10000, 30000][Math.min(4, reconnectAttempts - 1)];
   log(`reconnect #${reconnectAttempts} in ${delay}ms (offset=${remoteOffset})`);
@@ -4857,12 +5037,12 @@ async function boot() {
       // carries the pointer. Resolved HERE (not inside handleInput) so the file
       // is consumed + unlinked immediately, before the ready gate.
       if (msg.type === '_frame_file') { msg = loadFrameFile(msg); if (!msg) continue; }
-      handleInput(msg).catch((err) => {
+      handleInput(msg, true).catch((err) => {
         log(`stdin handler error: ${err.message}`);
         // a frame held while a resume loaded: its end is said once, by its own record (r12881); a boot that failed for another reason is
         // ONE notice (boot's own), never one error card a held frame (r12958 (5))
         if (!err.resumeEnded && !err.bootFailed) record('event_msg', { type: 'task_failed', error: err.message });
-      });
+      }).finally(() => linkTurnOver(msg));   // B-a134: what waited for the link behind it goes
     }
   });
 

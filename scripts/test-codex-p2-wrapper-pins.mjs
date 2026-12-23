@@ -33,7 +33,7 @@ ok(/emitTaskEvent\('queue_op_result', \{ op: 'remove', id, ok: true, msg_id: kno
 // (2026-09-09): the closing refresh above dedups on our own fingerprint, so it
 // is not a re-statement — the asker would wait forever for an answer the sweep
 // silently swallowed.
-ok(/if \(queueResyncOwed\) resyncQueue\(\);\s*\n\s*return removed;/.test(wsrc) && /if \(queueSweepActive\) \{ queueResyncOwed = true;/.test(wsrc),
+ok(/if \(queueResyncOwed\) resyncQueue\(\);\s*\n\s*return removed;/.test(wsrc) && /if \(sweepOwns\(\)\) \{ queueResyncOwed = true;/.test(wsrc) && /const sweepOwns = \(\) => queueSweepActive \|\| \(stopsOut\.size > 0 && \(!!cutRow \|\| drainedRows\.length > 0\)\);/.test(wsrc),
   'wrapper pin: a resync asked DURING a Stop sweep is deferred, not dropped — the sweep pays it after its own closing refresh');
 // round-2 pins: the three defects, in the source
 ok(/if \(queueSweepActive\) return;\n\s*const fp = JSON\.stringify/.test(wsrc), 'wrapper pin: the sweep latch sits on publishQueue — the ONE choke point (turn/started republishes the CACHED list with no RPC at all)');

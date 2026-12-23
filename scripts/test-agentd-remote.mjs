@@ -160,10 +160,11 @@ const dm3 = new DeviceManager({ dataDir, bundlePath: bundle, version, transport,
 let out3 = Buffer.alloc(0);
 const h3 = await dm3.openPipeSession({ sid: 'm2sess-1', cmd: process.execPath, args: ['-e', STUB] });
 h3.onData = (buf) => { out3 = Buffer.concat([out3, buf]); };
-await h3.ready;
+const r3 = await h3.ready;
 await sleep(500);
 const meta3 = JSON.parse(fs.readFileSync(path.join(stateDir, 'sessions', 'm2sess-1.json'), 'utf8'));
 check('exited session NOT respawned (same pid recorded, exited kept)', meta3.childPid === meta1.childPid && meta3.exited === 7, JSON.stringify(meta3));
+check('…and the open says that it has ended, so nothing is written to it (B-a134)', r3.existing === true && r3.exited === 7, JSON.stringify(r3));
 check('drain includes the sentinel', verdictOf(out3.toString().includes('"_remote_exit"')), '');
 
 dm2.stop(); dm3.stop();
