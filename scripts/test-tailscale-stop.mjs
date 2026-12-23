@@ -19,6 +19,7 @@ import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import './scratch.mjs';   // §113's order: the first import after node's own
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { endId, idOf, PI } from './lib/ends-by-identity.mjs';
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -54,7 +55,7 @@ if (a[1] === 'true') process.exit(0);
 if (on('sudo-refuses')) { console.error('sudo: a password is required'); process.exit(1); }
 const act = !/tailscale/.test(a[1]);
 if (act && on('handed-on')) a[a.length - 1] = 'l1';
-if (!act) born('sudo');
+if (/tailscaled$/.test(a[1])) born('sudo');
 const c = require('child_process').spawn(a[1], a.slice(2), { stdio: 'inherit' });
 process.on('SIGTERM', () => c.kill('SIGTERM')); c.on('exit', (code) => process.exit(code === null ? 1 : code));\n`);
 process.env.PATH = FAKEBIN + ':' + process.env.PATH;

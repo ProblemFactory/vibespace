@@ -23,6 +23,10 @@
 // «stale but known» — a restarted hub's first browser knows the names; reachFresh(ms) waits for ONE bounded status read when
 // the table is stale (≤ 2 s), and a stopped plugin's miss can still say «a Tailscale name — the plugin is off». r3: the WHOLE
 // table (no cap — a 250-device tailnet routes its 250th); a read pending a whole wait is known hung (no second wait).
+// STOP ENDS THIS FOLDER'S OWN PROGRAM, AND SAYS «STOPPED» ONLY WHEN IT ENDED (B-55ac, 主开发 r16035 / r16088). «Ours» is read from
+// the process: its start first, then its arguments (the program is tailscaled, its socket exactly this folder's). The record's `run`
+// holds number, start and boot, and whether THIS plugin's start went through sudo. Stop sends ONE soft signal by that identity, waits
+// for the end, and only then forgets the program; the highest rights are asked only where the record says the start had them.
 // The plugin contract (create(h) → verbs, the host handle h) is described in src/plugins.js.
 const fs = require('fs');
 const path = require('path');
@@ -45,11 +49,22 @@ const run = (prog, args, ms, signal) => new Promise((resolve) => {
   Promise.resolve().then(() => require('../server/child-starter').childStarter().run(prog, args, { timeoutMs: ms, capture: true, maxBuffer: 4 << 20, envAdd: { PATH: process.env.PATH || '' } }))
     .then((r) => end({ code: r && r.started !== false && !r.unknown && !r.timedOut && !r.overflow && typeof r.code === 'number' ? r.code : null, out: String((r && r.stdout) || '') }), () => end({ code: null, out: '' }));
 });
-const { pidCmdline, pidAlive } = require('./proc.js');
+const { pidCmdline, pidArgv } = require('./proc.js');
+const PI = require('../proc-identity.js');
 const DNS = require('../tailscale-dns.js');
 const { serviceEnv } = require('../agent-env.js');
 
 const SOCKS_PORT = Number(process.env.VIBESPACE_TAILSCALE_SOCKS_PORT || 1055);
+
+/** 主开发 r16088 (a): WHAT RUNS WITH THE HIGHEST RIGHTS, whole: the start read again, then one soft signal on the next line. Its two
+ *  arguments are a number and a start, each checked for its form before it is handed; no word a person or another program chose */
+const ROOT_END = `${PI.procIdentityShellFns()}\nif vs_same_proc "$1" "$2"; then kill -TERM "$1"; fi`;
+const END_WAIT_MS = 10000;
+/** Stop's two refusals (src/lib/plugins-ui.js words them by their code, in the page's language) */
+const NOT_ENDED = {
+  tunnel_not_allowed: (pid) => `Tailscale still runs (pid ${pid}): this machine did not let VibeSpace end it, and nothing else was tried`,
+  tunnel_still_running: (pid) => `Tailscale was asked to end and still runs (pid ${pid}); nothing harder was tried`,
+};
 
 module.exports = {
   id: 'tailscale',
@@ -65,13 +80,51 @@ module.exports = {
     const tsBinNow = async (name, signal) => { const local = path.join(tsDir(), 'bin', name); return fs.existsSync(local) ? local : whichNow(name, { signal }); };
     const tsSock = () => path.join(tsDir(), 'tailscaled.sock');
     const tsPidFile = () => path.join(tsDir(), 'tailscaled.pid');
+    /** is this argument list THIS FOLDER'S tailscaled: the word before the first option is the program (itself, or handed to sudo), and its
+     *  socket is exactly ours — a pager on its log, the command line on the same socket, a tailscaled of another folder are not */
+    const isOurArgv = (argv) => { const i = argv.findIndex((a) => a.startsWith('--')); return i > 0 && path.basename(argv[i - 1]) === 'tailscaled' && argv.includes(`--socket=${tsSock()}`); };
+    // the number in our file, while the process it names is ours by its arguments. No signal 0 is asked: through sudo the program is
+    // root's, the system refuses that question, and the refusal used to read as «not running»
     const tsOurDaemonPid = () => {
       try {
         const pid = Number(fs.readFileSync(tsPidFile(), 'utf-8').trim());
-        if (pid && pidAlive(pid) && pidCmdline(pid).includes('tailscaled')) return pid;
+        if (Number.isInteger(pid) && pid > 1 && isOurArgv(pidArgv(pid))) return pid;
       } catch { }
       return null;
     };
+    /** WHICH process that is: its start read first, then its arguments — a number handed on between the two pairs the old start with the
+     *  new words, and no signal goes by that pair → { pid, start, bootId } | null (not ours, over, or its start not read) */
+    const oursAt = (pid) => { const b = PI.hasProc() ? PI.startTokenOf(pid) : { token: '' }; return b.token && isOurArgv(pidArgv(pid)) ? { pid, start: b.token, bootId: PI.bootToken() } : null; };
+    const writePid = (pid) => fs.writeFileSync(tsPidFile(), String(pid));
+    /** a program of ours that runs with no record of its run (an older build started it), or with its file lost: into the record ONCE */
+    const take = (id) => {
+      if (tsOurDaemonPid() !== id.pid) writePid(id.pid);
+      const had = h.peek().run; if (had && had.pid === id.pid && had.start === id.start) return had;
+      const rec = h.rec();
+      rec.run = { ...id, sudo: rec.mode === 'kernel' && process.getuid?.() !== 0, at: Date.now() };   // `mode` = this plugin's own last start: kernel mode of a hub that is not root went through sudo
+      h.save();
+      console.log(`[plugins] tailscale: tailscaled (pid ${id.pid}) already runs on this folder's own socket — taken into the record`);
+      return rec.run;
+    };
+    let notEnded = null; // the last Stop that did not end it → {code, pid}: said on the row while that program runs
+    const refuseEnd = (code, pid) => { notEnded = { code, pid }; return Object.assign(new Error(NOT_ENDED[code](pid)), notEnded); };
+    /** ends it: ONE soft signal by its identity, then waits until it is over — throws by name, and the caller forgets nothing */
+    const endOurs = async (id, rec) => {
+      const who = PI.identityFromToken(id.pid, id.start, id.bootId);
+      const over = () => ['gone', 'zombie', 'pid-recycled'].includes(PI.judge(who).verdict);
+      let sent = PI.signalIdentity(who, 'SIGTERM', { what: 'tailscaled' });
+      if (!sent.ok && sent.why === 'not-ours' && rec.sudo && Number.isInteger(id.pid) && /^l\d+$/.test(id.start)) {
+        const r = await run('sudo', ['-n', '/bin/sh', '-c', ROOT_END, 'vibespace-stop', String(id.pid), id.start], 5000);
+        sent = { ok: r.code === 0 };
+      }
+      if (!sent.ok && !over()) throw refuseEnd('tunnel_not_allowed', id.pid);
+      const until = Date.now() + (Number(h.opts.tunnelEndMs) > 0 ? Number(h.opts.tunnelEndMs) : END_WAIT_MS);
+      while (!over()) {
+        if (Date.now() >= until) throw refuseEnd('tunnel_still_running', id.pid);
+        await new Promise((res) => setTimeout(res, 100));
+      }
+    };
+    let stopRun = null; // the one Stop in flight: a second press waits for its answer, never a second signal
     const systemTailscaled = async (signal) => {
       // a root/system tailscaled on the DEFAULT socket — report, never manage.
       // OURS is identified by its cmdline referencing our socket/dir (in kernel
@@ -81,11 +134,13 @@ module.exports = {
       const r = await run('pgrep', ['-x', 'tailscaled'], 5000, signal);
       const ours = tsSock();
       const ourDir = tsDir();
+      let mine = null;
       for (const pid of r.out.trim().split('\n').filter(Boolean)) {
         const cmd = pidCmdline(Number(pid));
-        if (cmd.includes(ours) || cmd.includes(ourDir)) continue; // our parent/child
+        if (cmd.includes(ours) || cmd.includes(ourDir)) { mine = mine || oursAt(Number(pid)); continue; } // our parent/child
         return Number(pid); // genuinely foreign (default socket, dev machine)
       }
+      if (mine && !tsOurDaemonPid() && !(signal && signal.aborted)) take(mine);   // ours, and our file names it no more: found again, never a second one beside it
       return null;
     };
     const sudoAvailable = async (signal) => (await run('sudo', ['-n', 'true'], 3000, signal)).code === 0;
@@ -255,7 +310,7 @@ module.exports = {
       },
       applySettings() {
         // if running, restart into the new mode (login persists in the statedir)
-        if (tsOurDaemonPid()) { Promise.resolve().then(() => verbs.stop()).catch(() => { }).then(() => new Promise((r) => setTimeout(r, 1500))).then(() => verbs.start()).catch(() => { }); } // async now (rank 13): the stop, then the start
+        if (tsOurDaemonPid()) { Promise.resolve().then(() => verbs.stop()).then(() => verbs.start()).catch((e) => { console.warn(`[plugins] tailscale: the changed networking settings are not in force yet: ${(e && e.message) || e}`); h.notify(); }); } // async now (rank 13): the stop (it waits for the program's end), then the start; one that did not end runs on as it was, said on its row
         h.notify();
       },
 
@@ -270,7 +325,7 @@ module.exports = {
 
       async start() {
         if (await systemTailscaled()) throw new Error('a system tailscaled is already running — this machine is managed outside VibeSpace');
-        if (tsOurDaemonPid()) { applyDns('start'); return { running: true }; }
+        if (tsOurDaemonPid()) { const rec0 = h.rec(); if (!rec0.desiredUp) { rec0.desiredUp = true; h.save(); } applyDns('start'); return { running: true }; }
         const daemon = await tsBinNow('tailscaled');
         if (!daemon) throw new Error('tailscaled not installed — run install first');
         // the socket-path census (src/sock-path.js, lane-pairing ④): tailscaled's socket lives under the plugin root —
@@ -301,8 +356,10 @@ module.exports = {
         child.on('error', (e) => console.warn(`[plugins] tailscale: tailscaled could not be started: ${(e && e.code) || e}`));   // ckpt61 cure 2: the hub survives a start that fails (the road's own failure words owed: the next unit)
         try { fs.closeSync(logFd); } catch { }   // ALSO CURED (ckpt61 cure 3): the child holds its own copy — the hub's leaked one handle a start
         child.unref();
-        fs.writeFileSync(tsPidFile(), String(child.pid));
+        const born = child.pid ? PI.startTokenOf(child.pid) : null;   // its birth, read while the hub holds its handle: Stop goes by it, never by the number alone
+        if (child.pid) writePid(child.pid);
         const rec = h.rec();
+        if (born) rec.run = { pid: child.pid, start: born.token || null, bootId: PI.bootToken(), sudo: useSudo, at: Date.now() }; else delete rec.run;
         rec.desiredUp = true;
         rec.mode = kernel ? 'kernel' : 'userspace';
         h.save();
@@ -319,8 +376,9 @@ module.exports = {
         const pid = tsOurDaemonPid();
         if (!pid && !(rec.enabled && rec.desiredUp)) return;
         try {
-          if (pid) { applyDns('boot'); return; }
+          if (pid) { const id = oursAt(pid); if (id) take(id); applyDns('boot'); return; }
           if (await systemTailscaled() || !(await tsBinNow('tailscaled'))) return;
+          if (tsOurDaemonPid()) { applyDns('boot'); return; }   // its file was lost: the listing above found it
           console.log('[plugins] boot replay: starting tailscale');
           await verbs.start();
         } catch (e) { console.warn('[plugins] boot replay tailscale failed:', e.message); }
@@ -358,19 +416,23 @@ module.exports = {
         return verbs.reach();
       },
 
-      async stop() {
-        const pid = tsOurDaemonPid();
-        if (pid) {
-          // kernel-mode daemon may run as root — try plain kill, then sudo (an async child with its timeout)
-          try { process.kill(pid, 'SIGTERM'); }
-          catch { await run('sudo', ['-n', 'kill', String(pid)], 5000); }
-        }
-        try { fs.unlinkSync(tsPidFile()); } catch { }
-        const rec = h.rec();
-        rec.desiredUp = false;
-        h.save();
-        h.notify();
-        return { stopped: true };
+      /** «stopped» only when it ended: a refusal (NOT_ENDED) leaves the file, the record and the wish to have it on as they are */
+      stop() {
+        if (!stopRun) stopRun = (async () => {
+          if (!tsOurDaemonPid()) await systemTailscaled();   // its file lost: the listing finds it
+          const pid = tsOurDaemonPid(), id = pid && oursAt(pid);
+          if (id) await endOurs(id, take(id));
+          else if (tsOurDaemonPid()) throw refuseEnd('tunnel_still_running', pid);   // ours, and its start could not be read now: no signal goes by a number alone
+          notEnded = null;
+          try { fs.unlinkSync(tsPidFile()); } catch { }
+          const rec = h.rec();
+          delete rec.run;
+          rec.desiredUp = false;
+          h.save();
+          h.notify();
+          return { stopped: true };
+        })().finally(() => { stopRun = null; });
+        return stopRun;
       },
 
       /** THE KEPT ANSWER (lane hub-sync-holds, rank 13 — the owner's hub held 4.7–4.9 s in this verb when it ran pgrep, sudo and
@@ -378,7 +440,7 @@ module.exports = {
        *  read fresh; before the first one, what the files say, `checking: true` */
       status() {
         const rec = h.peek();
-        const rows = { desiredUp: !!rec.desiredUp, modePref: h.setting('mode') || 'auto', upFlags: h.setting('upFlags') || '', socksPort: SOCKS_PORT, ...(inst.refusal() ? { installRefused: inst.refusal() } : {}) };   // 主开发 r15540: why the last install was refused — a code, the page words it
+        const rows = { desiredUp: !!rec.desiredUp, modePref: h.setting('mode') || 'auto', upFlags: h.setting('upFlags') || '', socksPort: SOCKS_PORT, ...(notEnded && notEnded.pid === tsOurDaemonPid() ? { notEnded } : {}), ...(inst.refusal() ? { installRefused: inst.refusal() } : {}) };   // 主开发 r15540: why the last install was refused — a code, the page words it
         if (kept) return { ...kept, ...rows };
         const pid = tsOurDaemonPid();
         return { installed: !!tsBin('tailscaled'), tunAvailable: fs.existsSync('/dev/net/tun'), ...rows, running: !!pid, mode: pid ? (rec.mode || 'userspace') : (rec.mode || null), checking: true };

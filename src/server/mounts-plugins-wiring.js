@@ -1056,7 +1056,7 @@ app.post('/api/plugins/:id/start', async (req, res) => {
   try { res.json(await plugins.start(req.params.id)); } catch (e) { if (e && e.code && e.code !== 'plugins_unread') res.status(400).json({ error: e.message, code: e.code }); else pluginRefusal(res, e); }   // B-1217: a refusal's code (the page words it); a held plugins.json through pluginRefusal
 });
 app.post('/api/plugins/:id/stop', async (req, res) => {
-  try { res.json(await plugins.stop(req.params.id)); } catch (e) { if (e && e.code && e.code !== 'plugins_unread') res.status(400).json({ error: e.message, code: e.code }); else pluginRefusal(res, e); }   // B-1217: a refusal's code (the page words it); a held plugins.json through pluginRefusal
+  try { res.json(await plugins.stop(req.params.id)); } catch (e) { if (e && e.code && e.code !== 'plugins_unread') res.status(400).json({ error: e.message, code: e.code, ...(Number.isInteger(e.pid) ? { pid: e.pid } : {}) }); else pluginRefusal(res, e); }   // B-1217: a refusal's code (the page words it); a held plugins.json through pluginRefusal
 });
 app.post('/api/plugins/:id/takeover', async (req, res) => {   // B-1217 its round (主开发 r2175 (1)): the person's own press (the page's door: its cookie) — the one road that ends a relay client this instance did not start
   const why = require('../write-origin.js').ownerPageWhy(req);   // its read (MUST): the person's own PAGE — every bearer, and a request no page of this instance made (a header-less curl with sign-in off)

@@ -25,6 +25,8 @@ export function relayRefusalWords(x) {
     : c === 'relay_takeover_stuck' ? t('The other relay client was not seen to end — nothing was started')
     : c === 'relay_owner_unknown' ? t('This home’s relay client is not yet known as this instance’s or another’s — its data folder is still being read; try again in a minute, or take it over from its card')   // r2638
     : c === 'relay_takeover_not_relay' ? t('The process the relay’s pid file names is not this home’s relay client — nothing was ended')   // r2329 (2): its own words
+    : c === 'tunnel_not_allowed' ? t('Tailscale still runs (pid {pid}): this machine did not let VibeSpace end it, and nothing else was tried. On this machine, «ps -p {pid} -o args» shows what it is and «sudo kill {pid}» ends it.', { pid: x.pid })   // B-55ac (主开发 r16088): Stop's two refusals, never «stopped» while it runs
+    : c === 'tunnel_still_running' ? t('Tailscale was asked to end and still runs (pid {pid}); nothing harder was tried. Turn it off again in a minute; if it stays, end it on this machine: «ps -p {pid} -o args» shows what it is.', { pid: x.pid })
     : c === 'relay_revoked' ? t('This instance’s relay token was revoked — mint a new one in Plugins › Public URLs and send its registration line to the relay admin')
     : programRefusalWords(x) || String((x && (heldWordsOf(x) || x.error)) || '');   // a held plugins.json: worded by its code (2.369.417)
 }
@@ -350,6 +352,11 @@ export function installPluginsUI(App) {
           if (p.statusError) {
             const stale = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: t('Not read again just now ({why}) — this is the last answer; it is read again when you open the panel.', { why: p.statusError.why || '' }) });
             if (fact) { const both = document.createElement('div'); both.append(fact, stale); fact = both; } else fact = stale;
+          }
+          if (isTunnel && p.notEnded) {   // B-55ac: a Stop that did not end it (a press, or a settings change that restarts it) — said on the row while that program runs
+            tone = 'warn';
+            const on = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: relayRefusalWords(p.notEnded) }); on.dataset.notEnded = p.notEnded.code;
+            if (fact) { const both = document.createElement('div'); both.append(fact, on); fact = both; } else fact = on;
           }
           // 主开发 r15540: the last install was refused (a press, or the hub's own start with nobody at the page): why, on the row, while it is not installed
           if (p.installRefused && !p.installed && programRefusalWords(p.installRefused)) {

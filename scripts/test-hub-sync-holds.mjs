@@ -119,7 +119,7 @@ console.log('§13 rank 13 — a plugin snapshot runs no synchronous child; its s
   { // 1. OUR daemon running and NO tailscale command resolvable: the probe answers what it knows — never a rejection left «Checking…»
     const NOCLI = path.join(tmp, 'nocli-path'); fs.mkdirSync(NOCLI);
     fs.symlinkSync('/usr/bin/which', path.join(NOCLI, 'which')); for (const n of ['pgrep', 'sudo']) fs.symlinkSync(path.join(BIN, n), path.join(NOCLI, n));
-    const daemon = spawnChild(process.execPath, ['-e', 'setInterval(() => {}, 1e6)', 'tailscaled'], { stdio: 'ignore' }); // its cmdline names tailscaled
+    const daemon = spawnChild(process.execPath, ['-e', 'setInterval(() => {}, 1e6)', 'tailscaled', `--socket=${path.join(TSD, 'tailscaled.sock')}`], { stdio: 'ignore' }); // its arguments are our tailscaled's: the program, and this folder's own socket (B-55ac)
     fs.writeFileSync(path.join(TSD, 'tailscaled.pid'), String(daemon.pid));
     const pathWas = process.env.PATH; process.env.PATH = NOCLI; pgrepSleep(0);
     let row = null, rejected = null;
