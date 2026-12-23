@@ -130,6 +130,8 @@ console.log('— ① the words');
   const refused = W.putBackOutcomeWords({ ok: false, reason: 'pending' });
   const longW = W.putBackOutcomeWords({ ok: false, reason: 'pending-long' });
   ok(longW === t('The last rewind has had no answer for over a minute — wait for it, or terminate this conversation and resume it, then put the files back.'), '① THE PUT-BACK behind a rewind that has had no answer for over a minute: the act that works is named', longW);
+  const plainW = W.putBackOutcomeWords({ ok: false, reason: 'pending-rewind' });
+  ok(plainW === t('A rewind is on its way — wait for its answer, then put the files back.') && plainW !== refused, '① THE PUT-BACK behind a plain rewind on its way: said so, never as another window\'s put-back', plainW);
   ok(plan.length === K.PUT_BACK_ACTS.length && plan.every((p) => !/not known/.test(p)) && /already being put back/.test(refused) && W.putBackOutcomeWords({ ok: true, rows: [{ done: true }, { done: false, act: 'overwrite' }] }) === t('Put back as they were: {n} file(s); {m} not put back — the kept copy still holds them.', { n: 1, m: 1 }),
     '① THE PUT-BACK: each act named before it acts; a second client\'s press of one put-back said in a person\'s words (pending); what was not put back counted', { plan, refused });
   const lostW = W.putBackOutcomeWords({ ok: true, rows: [{ done: true, act: 'overwrite' }, { done: false, act: 'overwrite', why: 'kept-changed' }, { done: false, act: 'overwrite', why: 'EACCES' }] });

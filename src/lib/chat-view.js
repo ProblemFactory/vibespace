@@ -2986,16 +2986,16 @@ class ChatView {
   }
 
   /** A send refused while a rewind is out (B-437e): what happened to the words and the door (the answer, at most `left` s — then
-   *  the send goes through — or Stop), one whole sentence each. */
+   *  the send goes through), one whole sentence each. (No «or stop»: a Stop ends no wait, and this one ends by itself.) */
   _sayRefusedSend(put, left) {
     const s = Math.max(1, Math.ceil(Number(left) || 60));   // the seconds the fence has left (the hub says them)
-    showToast(put === 'restored' ? t('A rewind is on its way — your message was not sent; it is back in the box. Send it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s })
-      : put === 'prefixed' ? t('A rewind is on its way — your message was not sent; it is back in the box, in front of what you typed since. Send it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s })
-      : put === 'stashed' ? t('A rewind is on its way — your message was not sent; it is in your draft, not in the queued message you are editing. Send it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s })
-      : put === 'action' ? t('A rewind is on its way — nothing was done. Press it again after the rewind answers (in {s} s at the latest), or stop the conversation.', { s })   // 主开发 r11325 G3: a press is no «message»
-      : put === 'pictures' ? t('A rewind is on its way — your message was not sent; its pictures are back in the tray. Send it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s })
-      : put === 'pictures-waiting' ? t('A rewind is on its way — your message was not sent; its pictures come back to the tray when the edit closes. Send it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s })
-        : t('A rewind is on its way — your message was not sent. Send it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s }), { type: 'error' });
+    showToast(put === 'restored' ? t('A rewind is on its way — your message was not sent; it is back in the box. Send it after the rewind answers (in {s} s at the latest).', { s })
+      : put === 'prefixed' ? t('A rewind is on its way — your message was not sent; it is back in the box, in front of what you typed since. Send it after the rewind answers (in {s} s at the latest).', { s })
+      : put === 'stashed' ? t('A rewind is on its way — your message was not sent; it is in your draft, not in the queued message you are editing. Send it after the rewind answers (in {s} s at the latest).', { s })
+      : put === 'action' ? t('A rewind is on its way — nothing was done. Press it again after the rewind answers (in {s} s at the latest).', { s })   // 主开发 r11325 G3: a press is no «message»
+      : put === 'pictures' ? t('A rewind is on its way — your message was not sent; its pictures are back in the tray. Send it after the rewind answers (in {s} s at the latest).', { s })
+      : put === 'pictures-waiting' ? t('A rewind is on its way — your message was not sent; its pictures come back to the tray when the edit closes. Send it after the rewind answers (in {s} s at the latest).', { s })
+        : t('A rewind is on its way — your message was not sent. Send it after the rewind answers (in {s} s at the latest).', { s }), { type: 'error' });
   }
 
   /** A SEND THE HUB REFUSED BY NAME GIVES ITS WORDS BACK, WHATEVER ARRIVED IN BETWEEN (row B-437e, 主开发 r6527): THAT send's words
@@ -3019,9 +3019,9 @@ class ChatView {
    *  (or the box already had text), said with the seconds the fence has left; a press from the status bar has no box text */
   _sayRefusedGoal(put, left) {
     const s = Math.max(1, Math.ceil(Number(left) || 60));
-    showToast(put === 'restored' ? t('A rewind is on its way — the goal was not changed; your /goal is back in the box. Change it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s })
-      : put === 'kept' ? t('A rewind is on its way — the goal was not changed (the box already had text, so your /goal was left out). Change it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s })
-        : t('A rewind is on its way — the goal was not changed. Change it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s }), { type: 'error' });
+    showToast(put === 'restored' ? t('A rewind is on its way — the goal was not changed; your /goal is back in the box. Change it after the rewind answers (in {s} s at the latest).', { s })
+      : put === 'kept' ? t('A rewind is on its way — the goal was not changed (the box already had text, so your /goal was left out). Change it after the rewind answers (in {s} s at the latest).', { s })
+        : t('A rewind is on its way — the goal was not changed. Change it after the rewind answers (in {s} s at the latest).', { s }), { type: 'error' });
   }
 
   /** A refused ACTION (Compact now) gives its button back: it disabled itself for a send the hub did not take (B-437e). */

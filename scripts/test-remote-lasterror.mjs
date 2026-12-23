@@ -122,22 +122,26 @@ const said = (file, re, head) => { const m = re.exec(fs.readFileSync(path.join(R
 const AGENT = said('src/agentd/attach-cli.js', /log\(`(attached sid=[^`]*)`\)/, '[agentd-attach]'), KEEPER = said('data/bin/vibespace-remote-keeper', /log\('(attached offset=)' \+ offset\)/, '[keeper]');
 const fails = () => 'exit 255';
 // the first transport says a byte and dies, and what it still had in its pipe comes after its end; the next ones attach, say so, and carry no byte
-const idle = (line) => (runs) => `if [ "$(wc -l < '${runs}')" -eq 1 ]; then printf '%s\\n' '${BYTES}'; sleep 1; (sleep 0.4; printf '%s\\n' '${BYTES}') & exit 255; fi; echo '${line}' >&2; sleep 3; exit 255`;
+const idle = (line, stands = 3, late = 0.4) => (runs) => `if [ "$(wc -l < '${runs}')" -eq 1 ]; then printf '%s\\n' '${BYTES}'; sleep 1; (sleep ${late}; printf '%s\\n' '${BYTES}') & exit 255; fi; echo '${line}' >&2; sleep ${stands}; exit 255`;
 // the first one attaches and says so (or says a byte alone) and dies; the next one hangs for four seconds and dies too
 const hangs = (first) => (line) => (runs) => `if [ "$(wc -l < '${runs}')" -eq 1 ]; then ${first(line)}; sleep 1; exit 255; fi; sleep 4; exit 255`;
 const saysIt = (line) => `echo '${line}' >&2`, aByte = () => `printf '%s\\n' '${BYTES}'`;
 const CW = 'data/bin/chat-wrapper.js', XW = 'data/bin/codex-chat-wrapper.js';
 const deafTo = (rel, src, from) => M.write(rel, anchored(src, from, '', `${rel} without the attach's word`), 'no-attach-word');
-const [cwTries, xwTries, cwIdle, xwIdle, cwDeaf, xwDeaf, cwLate] = await Promise.all([linkWords(CW, 'cw-t', fails, 3), linkWords(XW, 'xw-t', fails, 3), linkWords(CW, 'cw-i', idle(AGENT), 4), linkWords(XW, 'xw-i', idle(KEEPER), 4),
+// a copy that believes a dead transport, its first wait four seconds long, and the late bytes in the middle of it: behind the end that the wrapper heard and before the next transport starts, on a slow machine too
+const credulous = (rel, src, guard) => M.write(rel, anchored(anchored(src, guard, '', `${rel} that believes a dead transport`), 'const delay = [1000,', 'const delay = [4000,', `${rel} with a longer wait`), 'late-bytes');
+const [cwTries, xwTries, cwIdle, xwIdle, cwDeaf, xwDeaf, cwLate, xwLate] = await Promise.all([linkWords(CW, 'cw-t', fails, 3), linkWords(XW, 'xw-t', fails, 3), linkWords(CW, 'cw-i', idle(AGENT), 4), linkWords(XW, 'xw-i', idle(KEEPER), 4),
   linkWords(deafTo(CW, cwSrc, '    if (OFFSET_MODE && ATTACH_STANDS.test(chunk)) { attachSaid = true; lastChildError = null; linkStands(me); }   // what the last try said is over\n'), 'cw-d', idle(AGENT), 3),
   linkWords(deafTo(XW, xwSrc, '    if (REMOTE_SID && ATTACH_STANDS.test(chunk)) { attachSaid = true; linkStands(me); }\n'), 'xw-d', idle(KEEPER), 3),
-  linkWords(M.write(CW, anchored(cwSrc, '  if (from !== child || childDead) return false;\n', '', 'chat-wrapper that believes a dead transport'), 'late-bytes'), 'cw-l', idle(AGENT), 3)]);
-// …the word said again, at a minute of a second or two: both wrappers, each over its own road's line
+  linkWords(credulous(CW, cwSrc, '  if (from !== child || childDead) return false;\n'), 'cw-l', idle(AGENT, 3, 2), 3), linkWords(credulous(XW, xwSrc, '  if (from !== child || childExit) return false;\n'), 'xw-l', idle(KEEPER, 3, 2), 3)]);
+// …the word said again, at a minute of a second: both wrappers, each over its own road's line. Where the next transport stands before it is due, four
+// seconds, and that transport stands for six: three seconds on either side, for a slow machine
+const settled = (line) => idle(line, 6);
 const pair = (tag, { ms = 1000, max = 15, also = null }, transport, end) => Promise.all([[CW, cwSrc, AGENT], [XW, xwSrc, KEEPER]].map(([w, src, line]) => linkWords(
   M.write(w, anchored(also ? anchored(src, also, '', `${w}: ${tag}`) : src, 'const LINK_AGAIN_MS = 60000, LINK_AGAIN_MAX = 15;', `const LINK_AGAIN_MS = ${ms}, LINK_AGAIN_MAX = ${max};`, `${w} with a short minute`), tag), `${tag}-${w === CW ? 'c' : 'x'}`, transport(line), end)));
 const AGAIN = "  if (again > 0) linkAgain = setTimeout(() => { if (attachSaid && meta.remote?.state === 'reconnecting' && !shuttingDown) sayLinkDown(again - 1); }, LINK_AGAIN_MS);\n", GUARD = "meta.remote?.state === 'reconnecting' && ", LAST = 'reconnecting 2';
 const [again, bounded, once, silent, stands, unguarded] = await Promise.all([pair('link-again', {}, hangs(saysIt), LAST), pair('link-bounded', { max: 2 }, hangs(saysIt), LAST), pair('link-once', { also: AGAIN }, hangs(saysIt), LAST),
-  pair('link-silent', {}, hangs(aByte), LAST), pair('link-stands', { ms: 2000 }, idle, 4), pair('link-unguarded', { ms: 2000, also: GUARD }, idle, 4)]);
+  pair('link-silent', {}, hangs(aByte), LAST), pair('link-stands', { ms: 4000 }, settled, 4), pair('link-unguarded', { ms: 4000, also: GUARD }, settled, 4)]);
 const EACH = 'reconnecting 1, reconnecting 2, reconnecting 3', STANDS = 'connected@1, reconnecting 1, connected@2, reconnecting 2', ONCE = 'connected@1, reconnecting 1, reconnecting 2';
 check('a transport that fails every time: both wrappers try again and say the word anew at each try', cwTries === EACH && xwTries === EACH, JSON.stringify({ cwTries, xwTries }));
 check('attached again with no byte: «connected» at the attach\'s own word (the agent\'s, the keeper\'s), and the count of tries goes on until a byte comes', cwIdle === STANDS && xwIdle === STANDS, JSON.stringify({ cwIdle, xwIdle }));
@@ -149,7 +153,7 @@ check('RED: said once at the try alone', all(once, ONCE), JSON.stringify(once));
 check('…and a wrapper no transport of which ever said that it attached says it once too: with them «connected» may never come', all(silent, ONCE), JSON.stringify(silent));
 check('attached again, nothing is said any more until the link drops', all(stands, STANDS), JSON.stringify(stands));
 check('RED: the state not asked before the word is said again: a link that stands is said to be down', all(unguarded, 'connected@1, reconnecting 1, connected@2, reconnecting 1'), JSON.stringify(unguarded));
-check('RED: bytes that come after the transport\'s end are taken for a link that stands', cwLate === 'connected@1, reconnecting 1, connected@1', cwLate);
+check('RED: bytes that come after the transport\'s end are taken for a link that stands', [cwLate, xwLate].every((x) => x === 'connected@1, reconnecting 1, connected@1'), JSON.stringify({ cwLate, xwLate }));
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(failed === 0 ? 'ALL PASS' : `${failed} FAILED`);

@@ -239,6 +239,8 @@ async function manifestAt(conv, press, opts = {}) {
   return e && e.mark && e.mark.kind === K.MARK_KIND && e.mark.press === press && e.manifest ? e.manifest : null;
 }
 
+/** why a put-back waits, by name: only a put-back that is out (`back`) is one; a rewind of the conversation or of files is «a rewind on its way» → null: go on */
+function outBefore(session) { const why = RQ.outWhy(session, Date.now()), mark = RQ.filesOutOf(session); return why === 'pending' && !(mark && mark.back) ? 'pending-rewind' : why; }
 /** «PUT MY FILES BACK AS THEY WERE»: the plan (`dryRun`) or the act → {ok, rows: [{path, act, why, done?}], kept?} | a refusal.
  *  FENCED like a press (no running turn, no rewind out — it holds the files mark while it acts); the act re-plans and refuses
  *  `changed-since` when the plan is not the one the person read (`expect`); keeps what stands at the paths it will change FIRST
@@ -253,7 +255,7 @@ async function putBack({ session, conv, press, by, hosts = null, dryRun = false,
   if (!manifest) return { ok: false, reason: 'not-kept', cls: 'cannot' };
   if ((manifest.machine || null) !== ((session && session.host) || null)) return { ok: false, reason: 'stopped', cls: 'cannot' };   // its machine's conversation, live there
   if (session && RQ.rewindStateOf(session).turnRunning) return { ok: false, reason: 'turn-running', cls: 'cannot' };
-  const out = RQ.outWhy(session, Date.now()); if (out) return { ok: false, reason: out, cls: 'cannot' };   // past its minute by the name whose words say the way out, as at the two other doors
+  const out = outBefore(session); if (out) return { ok: false, reason: out, cls: 'cannot' };   // past its minute by the name whose words say the way out, as at the two other doors
   const road = await roadOf(session, conv, { hosts, by, ...opts });
   if (road.ok === false) return { ok: false, reason: road.why, cls: 'cannot' };
   const dir = road.join(road.root, press);
@@ -264,8 +266,8 @@ async function putBack({ session, conv, press, by, hosts = null, dryRun = false,
   if (key(plan) !== key(expect)) return { ok: false, reason: 'changed-since', cls: 'moved', rows: plan };
   // asked AGAIN right before the mark is set (no await between: nothing slips in) — two clients pressing one press at once: the
   // second is refused by name, never two put-backs of one press side by side (one's stale-temp removal would undo the other's row)
-  const late = RQ.outWhy(session, Date.now()) || (PUTTING.has(press) ? 'pending' : null); if (late) return { ok: false, reason: late, cls: 'cannot' };
-  const mark = { id: `put-${press}`, at: Date.now(), files: true, put: true };
+  const late = outBefore(session) || (PUTTING.has(press) ? 'pending' : null); if (late) return { ok: false, reason: late, cls: 'cannot' };
+  const mark = { id: `put-${press}`, at: Date.now(), files: true, put: true, back: true };
   if (session) RQ.setFilesOut(session, mark);   // ONE AT A TIME: a press, a confirm and the person's send wait on the put-back
   PUTTING.add(press);
   try {

@@ -213,7 +213,7 @@ async function pressFiles({ session, msgId, by, choice, drawn = null, lastSeenUu
     if (!c.ok) return { ...c, step: 'conversation' };   // r2245 (10): the CONVERSATION's refusal — the page says it in tier one's words
     if (moved(c)) return { ok: false, reason: 'changed-since', cls: REWIND_REFUSALS['changed-since'] || F.FILES_REFUSALS['changed-since'], step: 'conversation' };
   }
-  const mark = { id: null, at: Date.now(), files: true };
+  const mark = { id: null, at: Date.now(), files: true, put: true };   // `put` until its line is written: the judge and the copies are this hub's own work (outWhy)
   setFilesOut(session, mark);   // ONE REWIND AT A TIME: from here to the press's answer, every other rewind and the person's send wait
   let held = false;
   const release = () => { if (filesOutOf(session) === mark) setFilesOut(session, null); };
@@ -252,7 +252,7 @@ async function pressFiles({ session, msgId, by, choice, drawn = null, lastSeenUu
       let hold = null;
       // the copies are made: did the conversation go on meanwhile? A turn runs or is due, or one began and ended: no press, the files are not as they were judged. A link that went is `askCli`'s to name
       const still = verdict(), went = rewindClosed(session) ? null : !still.ok ? still.reason : (Number(session._turnOpenedAt) || 0) !== turn ? 'changed-since' : null;
-      mark.at = Date.now();   // from the line itself: what is typed waits for the CLI, not for the copies
+      mark.at = Date.now(); mark.put = false;   // from the line itself: what is typed waits for the CLI, not for the copies
       const ask = went ? { sent: false, answer: null, why: went } : await askCli(session, F.filesRequestOf(f.msg.uuid), { timeoutMs: pressMs, onLate });
       mark.id = ask.requestId || null;
       if (ask.sent && !ask.answered) {   // not answered in its bound: the CLI may still be writing — the mark HOLDS (bounded)

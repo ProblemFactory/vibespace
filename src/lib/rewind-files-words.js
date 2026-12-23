@@ -199,6 +199,7 @@ export function putBackPlanWords(rows) {
 }
 const PUT_REFUSALS = () => ({
   pending: t('These files are already being put back (another window pressed it) — wait for its answer.'),
+  'pending-rewind': t('A rewind is on its way — wait for its answer, then put the files back.'),
   'pending-long': t('The last rewind has had no answer for over a minute — wait for it, or terminate this conversation and resume it, then put the files back.'),
   'turn-running': t('A turn is running — put the files back once it ends.'),
   'changed-since': t('The files changed since this was opened — nothing was put back. Press again to see them as they are now.'),

@@ -364,6 +364,13 @@ const userTextOf = (line) => { const f = JSON.parse(line); return f.message.cont
   const it3 = H.userTodos.add('claude:sid-rem-1', { origin: 'agent', text: 'remote ask' });
   const r3 = await H.call(it3.id, { text: 'hello' });
   cases.push(['host unreachable ⇒ 409 host_unreachable', r3.status === 409 && r3.json.code === 'host_unreachable' && u.wrote.length === 0]);
+  // the link's word at its age (B-437e, round 614): a program that is idle says nothing when its link stands again, so an old «reconnecting» is a link that stands
+  const LINK = require(path.join(REPO, 'src/server/input-road.js')), RTE = 'src/routes/user-todos-reply.js';
+  const linkSaid = async (K, id, age, state = 'reconnecting') => { const c = K.addSession(id, { _remoteState: { state, attempts: 2, at: Date.now() - age } }), q = K.userTodos.add('claude:sid-' + id, { origin: 'agent', text: 'remote ask' }), a = await K.call(q.id, { text: 'hello' }); return `${a.status} ${a.json.code || 'ok'} ${c.wrote.length}`; };
+  const OLD = LINK.LINK_WORD_MS + 1000, gone = '409 host_unreachable 0', said = [await linkSaid(H, 'rem-2', 0), await linkSaid(H, 'rem-3', OLD), await linkSaid(H, 'rem-4', OLD, 'may-run')].join(' | ');
+  const anyAge = await linkSaid(harness(mutantCopies('inbox-reply-link', REPO).write(RTE, anchored(read(RTE), 'remoteState: linkDownWord(s) }', 'remoteState: s._remoteState ? s._remoteState.state : null }', 'the link\'s word at any age'), 'link-any-age')), 'rem-5', OLD);
+  cases.push([`the link's word: a young «reconnecting» refuses, an old one is a link that stands, a wrapper's last word stands at any age (${said})`, said === `${gone} | 200 ok 1 | ${gone}`]);
+  cases.push([`RED (the word at any age): an idle conversation whose link dropped once takes no reply (${anyAge})`, anyAge === gone]);
   // agent tokens
   const live = H.addSession('live-1');
   const it4 = H.userTodos.add('claude:sid-live-1', { origin: 'agent', text: 'live ask' });
@@ -430,6 +437,11 @@ console.log('§5 turn facts + wiring');
   ok(turnDigest(m) === 'a:waiting,b:running', 'turnDigest = sorted non-idle `${id}:${turn}` (idle and tmux views excluded)', turnDigest(m));
   ok(turnDigest(new Map([['c', {}]])) === turnDigest(new Map()), 'an idle session appearing does not move the digest (the list\'s own broadcast announces it)');
 
+  // the link's word, which grows old without a sound: the list is sent anew then too, or a box drawn for a link that is down stays shut on a quiet hub
+  const { linkDigest, LINK_WORD_MS } = require(path.join(REPO, 'src/server/input-road.js')), linkOf = (state, age) => ({ _remoteState: { state, at: 1e12 - age } });
+  const links = (age) => linkDigest(new Map([['q', linkOf('reconnecting', age)], ['e', linkOf('may-run', 1e9)], ['f', {}], ['g', { ...linkOf('reconnecting', 0), isTmuxView: true }]]), 1e12);
+  ok(links(0) === 'e:may-run,q:reconnecting' && links(LINK_WORD_MS) === 'e:may-run', 'linkDigest: the links that are down, and it moves when a word grows old', { young: links(0), old: links(LINK_WORD_MS) });
+
   const ws = read('src/ws-handler.js');
   const cm = ws.match(/case 'chat-input': \{([\s\S]*?)\n {8}\}\n/);
   ok(!!cm && !/formatChatInput\s*\(/.test(cm[1]) && verdictOf(/sendUserInput\(data\.sessionId, data\.text/.test(cm[1])), "ws-handler's chat-input case spells no formatChatInput( and calls sendUserInput(", cm && cm[1].slice(0, 200));
@@ -442,7 +454,8 @@ console.log('§5 turn facts + wiring');
   const srv = read('server.js');
   ok(gateOf(/createUserInputSender\(\{[^}]*\}\)\.send;/.test(srv)) && verdictOf(/registerUserTodoReplyRoutes\(app, \{ userTodos, activeSessions, sendUserInput, sessionStatusKey, reopen: \(item, o\) => inboxReopen\.reopen\(item, o\) \}\)/.test(srv)), 'server.js constructs the ONE sender and hands it to the reply route');
   ok(verdictOf(/registerWsHandler\(wss, \{[\s\S]*?\bsendUserInput,[\s\S]*?\n\}\);/.test(srv)), '…and to the ws handler through ctx');
-  ok(gateOf(/turn: require\('\.\/src\/server\/turn-facts\.js'\)\.turnOf\(s\)/.test(srv)) && gateOf(/turnDigest\(activeSessions\)/.test(srv)) && verdictOf(/\}, 1000\)\.unref\(\)/.test(srv)), 'the payload carries `turn`, re-broadcast by ONE unref\'d 1 s digest');
+  ok(verdictOf(/remoteState: s\._vaultWait \? 'vault-locked' : require\('\.\/src\/server\/input-road\.js'\)\.linkDownWord\(s\),/.test(srv)), 'the list its box is drawn from says the link by the same answer as the route');
+  ok(gateOf(/turn: require\('\.\/src\/server\/turn-facts\.js'\)\.turnOf\(s\)/.test(srv)) && gateOf(/turnDigest\(activeSessions\)/.test(srv)) && gateOf(/linkDigest\(activeSessions\)\}`; if \(d !== lastTurns\)/.test(srv)) && verdictOf(/\}, 1000\)\.unref\(\)/.test(srv)), 'the payload carries `turn`, re-broadcast by ONE unref\'d 1 s digest');
   const { SPEND_REASONS } = require(path.join(REPO, 'src/spend-authorizer.js'));
   ok(Array.isArray(SPEND_REASONS) ? !SPEND_REASONS.some((x) => /reply|inbox/.test(String(x))) : !Object.keys(SPEND_REASONS || {}).some((x) => /reply|inbox/.test(x)), 'no spend reason for a reply (a per-occurrence owner action is not an unattended turn)');
   const ag = read('src/agent-routes.js') + read('src/agent-routes/status.js'); // + the status / todos family (lane dc-seams-server)

@@ -469,8 +469,8 @@ console.log('— ⑦ the road: now or not at all, and once');
   const kinds = (c) => c.sent().map((q) => (q.request && q.request.subtype === 'rewind_files' ? (q.request.dry_run ? 'dry' : 'press') : 'conversation')).join();
   const copies = (root) => { try { return fs.readdirSync(root, { recursive: true }).filter((x) => String(x).endsWith('.vibespace-rewind-kept')).length; } catch { return 0; } };
   const on = async (c, f) => { PR.install({ road: { activeSessions: new Map([['rf-road', c.session]]), reattachLocalPty: () => false, ptyQuietSince: () => false } }); try { return await f(); } finally { PR.install(null); } };
-  const run = async (door, { when = null, what = deaf, choice = 'files', more = {} } = {}) => {
-    const root = fs.mkdtempSync(path.join(KEEP_ROOT, 'road-')), c = conv({ answers: [DRY(), PRESS] }), w0 = c.session.pty.write;
+  const run = async (door, { when = null, what = deaf, choice = 'files', more = {}, answers = [DRY(), PRESS] } = {}) => {
+    const root = fs.mkdtempSync(path.join(KEEP_ROOT, 'road-')), c = conv({ answers }), w0 = c.session.pty.write;
     let copied = 0, fence = null;   // the last copy's end; is the press's own mark, as its line goes, no older than that
     c.session.pty.write = (l) => { if (/"rewind_files"/.test(l) && !/"dry_run"/.test(l)) fence = RQ.filesOutOf(c.session).at >= copied; return w0(l); };
     if (when === 'before') what(c);
@@ -482,7 +482,7 @@ console.log('— ⑦ the road: now or not at all, and once');
   const line = (x) => `${x.said}|${x.wrote}|${x.copies}|${x.free}`;
   const heard = await run(D);
   ok(line(heard) === 'files:ok|dry,press|1|true', '⑦ a bridge that takes the lines: the dry run, one copy, the press, once', line(heard));
-  const byKeep = await run(M.load(DOOR_AT, anchored(SRC, '      mark.at = Date.now();   // from the line itself: what is typed waits for the CLI, not for the copies\n', '', 'the fence from the keep'), 'fence-from-the-keep'));
+  const byKeep = await run(M.load(DOOR_AT, anchored(SRC, 'mark.at = Date.now(); mark.put = false;   // from the line itself', 'mark.put = false;   // from the line itself', 'the fence from the keep'), 'fence-from-the-keep'));
   ok(heard.fence === true, '⑦ what is typed waits from the line itself on, not from before the copies', heard.fence);
   ok(byKeep.fence === false, 'RED (the fence counted from before the copies): long copies leave the press without one', byKeep.fence);
   const c0 = conv({ answers: [DRY()] }); deaf(c0);
@@ -532,6 +532,17 @@ console.log('— ⑦ the road: now or not at all, and once');
   const young = await waits(D, 0), old = await waits(D, REWIND_LIFE_MS + 1000), unnamed = await waits(M.load(DOOR_AT, anchored(SRC, 'const out = outWhy(session); if (out)', "const out = outWhy(session) && 'pending'; if (out)", 'its age not named'), 'age-not-named'), REWIND_LIFE_MS + 1000);
   ok(young === 'pending,pending,0' && old === 'pending-long,pending-long,0', '⑦ a files press that stays without an answer: another waits, and past the minute it is told by the name whose words say the way out', { young, old });
   ok(unnamed === 'pending,pending-long,0', 'RED (its age not named at the press): «try again once it answers», for minutes', unnamed);
+
+  // copies that take over a minute are this hub's own work: another press waits by the plain name until the line is written, and past ITS minute by the other
+  const slowly = async (door) => {
+    const older = (c) => { const m = RQ.filesOutOf(c.session); if (m) m.at -= REWIND_LIFE_MS + 1000; return RQ.outWhy(c.session); };
+    let during = null; const x = await run(door, { when: 'keeping', answers: [DRY()], what: (c) => { during ||= older(c); } }), after = older(x.c); RQ.setFilesOut(x.c.session, null);
+    return `${during},${after}|${x.wrote}`;
+  };
+  const own = await slowly(D), asked = await slowly(M.load(DOOR_AT, anchored(SRC, 'files: true, put: true };   // `put` until', 'files: true };   // `put` until', 'the copies not named as the hub\'s own'), 'copies-unnamed'));
+  const never = await slowly(M.load(DOOR_AT, anchored(SRC, ' mark.put = false;   // from the line itself', '   // from the line itself', 'the hub\'s own work without an end'), 'copies-without-end'));
+  ok(own === 'pending,pending-long|dry,press', '⑦ copies that take over a minute: another press waits by the plain name; a press without an answer for as long names the way out', own);
+  ok(asked === 'pending-long,pending-long|dry,press' && never === 'pending,pending|dry,press', 'RED (the copies not the hub\'s own; or the hub\'s own without an end): «terminate this conversation» while the copies are made; or never, for a program that answers nothing', { asked, never });
 
   // the numbers the confirm said: the turns too
   const n = (() => { const c = conv(); return RQ.requestRewind({ session: c.session, msgId: c.pid, lastSeenUuid: U(1), by: HUMAN, dryRun: true }); })();

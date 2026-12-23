@@ -94,16 +94,28 @@ function unreachable(session, road) {
 const replaying = (session, pty) => { const held = session._bridgeHeldInputs; return !!(held && held.pty === pty && held.replaying); };   // typed lines still to go through this bridge: half a second after a heal (session-stdout replayHeldInputs)
 const connected = (session, { ptyQuietSince }) => !!session.pty && !session._ladder && (!session.socketPath || !ptyQuietSince(session, Number(session._ptyOpenedAt) || 0));
 /** Is the link to its machine down, by the wrapper's own word (`_remoteState`)? Both chat wrappers (data/bin/chat-wrapper.js,
- *  data/bin/codex-chat-wrapper.js `scheduleReconnect`) try without end and say «reconnecting» anew at every failed try; one whose transport says when
- *  its attach stands says it again each minute while a try hangs (a quarter of an hour), and «connected» at the attach. THAT ONE WORD CAN BE LOST: said
- *  into a bridge that is gone, a Claude conversation's also while this hub starts. A wrapper that started before this, or over a transport that says nothing, says it only with the
- *  program's next byte, and an idle program sends none. So «reconnecting» counts while it is YOUNG, and an old one means that the link stands. Five
- *  minutes, for the ones that say nothing while they try: 30 s is the longest wait between two tries; then the usual longest try: over ssh its
- *  connect and the time in which ssh gives up a silent link (15 s, five times), over a device's own link all that device's hello waits for, the push
- *  of an update among it (src/agentd/client.js: 14 s and 120 s, and the dial after it). Every other word stands until it is taken back (`may-run`,
- *  which is a wrapper's last one, and what a restart could not read). */
+ *  data/bin/codex-chat-wrapper.js `scheduleReconnect`) try without end and say «reconnecting» anew at every failed try. THE WORD THAT TAKES IT
+ *  BACK CAN BE LOST (said into a bridge that is gone, or while this hub starts), and a wrapper whose transport says nothing at its attach says it
+ *  only with the program's next byte, which an idle program never sends. So «reconnecting» counts while it is YOUNG, and an old one means that
+ *  the link stands; so does one dated as far ahead of this hub's clock (it was set back since), which would stay young nobody knows how long; it is young once
+ *  more while the clock passes its date, for ten minutes at most. FIVE MINUTES: 30 s is the longest
+ *  wait between two tries, and behind it the usual longest try: over ssh its connect and the time in which ssh gives up a silent link (15 s, five
+ *  times), over a device's own link all that its hello waits for, the push of an update among it (src/agentd/client.js: 14 s and 120 s, and the
+ *  dial after it). A wrapper that heard its transport attach says the word again each minute while one try hangs, for a quarter of an hour: behind
+ *  such a try the refusal ends after about twenty minutes. Every other word stands until it is taken back (`may-run`, which is a wrapper's last
+ *  one, and what a restart could not read). A reply from the For you tray goes by the same answer (`linkDownWord`: src/inbox-reply.js
+ *  replyVerdict, at its route and in the list of live conversations its box is drawn from). */
 const LINK_WORD_MS = 300000;
-const linkDown = (session, now = Date.now()) => { const r = session._remoteState; return !!r && (r.state !== 'reconnecting' || !(now - Number(r.at) >= LINK_WORD_MS)); };
+const linkDown = (session, now = Date.now()) => { const r = session._remoteState, age = r ? now - Number(r.at) : 0; return !!r && (r.state !== 'reconnecting' || !(Math.abs(age) >= LINK_WORD_MS)); };
+/** …as the word itself, for whoever says it → its state, or null: the link stands, as far as is known */
+const linkDownWord = (session, now = Date.now()) => (linkDown(session, now) ? session._remoteState.state : null);
+/** …and of all conversations: the word that grows old says nothing by itself, so the one timer that sends the list anew (server.js, beside the
+ *  turns' digest) reads this too. A box that was drawn for a link that is down is open again within a second of the bound */
+function linkDigest(map, now = Date.now()) {
+  const out = [];
+  for (const [id, s] of map || []) { const word = s && s._remoteState && !s.isTmuxView ? linkDownWord(s, now) : null; if (word) out.push(`${id}:${word}`); }
+  return out.sort().join(',');
+}
 /** May a line that is written NOW OR NOT AT ALL be written (a rewind, row B-437e)? null: yes. 'stopped': nothing will take it. 'not-connected': no
  *  bridge that spoke stands this moment, or typed lines given before it still go through one. Nothing waits for the next one here: a rewind is
  *  judged by the conversation the person saw at the press, and a waiting one would cut another. So too while the wrapper says that its link to
@@ -297,4 +309,4 @@ function giveUp(session, why) {
   for (const a of l) tell(a.lost, why);
 }
 
-module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, LINK_WORD_MS, watchStdin, ending, unreachable, closedNow, sendAnswer, takesNow, takeBack, sendPress, dropPress, acked, heard, giveUp };
+module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, LINK_WORD_MS, linkDownWord, linkDigest, watchStdin, ending, unreachable, closedNow, sendAnswer, takesNow, takeBack, sendPress, dropPress, acked, heard, giveUp };

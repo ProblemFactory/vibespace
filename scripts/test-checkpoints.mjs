@@ -664,8 +664,8 @@ function roadLaws(MM = createMessageManager, D = DOOR) {
   const s3 = typeIt('/compact', { origin: 'dispatch' });
   if (s0.code !== 'send_failed') bad.push(`send:free-before-a-rewind (${s0.code})`);
   if (!ps.ok || typed.length !== 1) bad.push(`send:the-press-wrote-one-request (${ps.reason}, ${typed.length})`);
-  if (s1.code !== 'rewind_out' || !(s1.left > 0 && s1.left <= LIFE / 1000) || !/at the latest\), or stop the conversation\.$/.test(s1.error || '')
-    || !s1.i18n || s1.i18n.key !== 'A rewind is on its way — your message was not sent. Send it after the rewind answers (in {s} s at the latest), or stop the conversation.' || s1.i18n.params.s !== s1.left) bad.push(`send:the-window-before-the-record (${s1.code}, ${s1.left})`);
+  if (s1.code !== 'rewind_out' || !(s1.left > 0 && s1.left <= LIFE / 1000) || !/at the latest\)\.$/.test(s1.error || '')
+    || !s1.i18n || s1.i18n.key !== 'A rewind is on its way — your message was not sent. Send it after the rewind answers (in {s} s at the latest).' || s1.i18n.params.s !== s1.left) bad.push(`send:the-window-before-the-record (${s1.code}, ${s1.left})`);
   if (s2.code !== 'rewind_out' || typed.length !== 1) bad.push(`send:refused-inside-the-minute (${s2.code}, ${typed.length})`);
   if (s3.code === 'rewind_out') bad.push('send:an-agent-dispatch-is-not-fenced');
   // the stated expiry has passed (the press and its record a minute ago): the person's send goes through, the hub's mark holds
@@ -863,7 +863,7 @@ say('— §8 red controls (U2)');
     ['the fence says more than the minute (a clock stepped back)', "  return o ? Math.min(REWIND_LIFE_MS, Math.max(0, outAt(session, o) + REWIND_LIFE_MS - now)) : 0;", "  return o ? Math.max(0, outAt(session, o) + REWIND_LIFE_MS - now) : 0;", 'send:the-fence-never-says-more-than-the-minute', 'src/server/rewind-requests.js'],
     ['the fence is never up — judged ONLY through the typing path (proves the typing copy sees the mutated door)', "  return o ? Math.min(REWIND_LIFE_MS, Math.max(0, outAt(session, o) + REWIND_LIFE_MS - now)) : 0;", "  return 0;", 'send:refused-inside-the-minute', 'src/server/rewind-requests.js'],
     ['the press notes no bound for a late answer', "  try { session._normalizer.noteRewindPressed?.({ id: out.requestId, at: now, lastId: (messages[messages.length - 1] || {}).id || null }); } catch { } // the late answer's bound, and the moment", '', 'answer:a-late-answer-never-strikes-a-later-send (press', 'src/server/rewind-requests.js'],
-    ['the person\'s send is not fenced', "    if (fence > 0) { const left = Math.ceil(fence / 1000); return { ok: false, code: 'rewind_out', left, i18n: { key: 'A rewind is on its way — your message was not sent. Send it after the rewind answers (in {s} s at the latest), or stop the conversation.', params: { s: left } }, error: `A rewind is on its way — this message was not sent. Send it after the rewind answers (in ${left} s at the latest), or stop the conversation.` }; }", '', 'send:refused-inside-the-minute', 'src/server/user-input.js'],
+    ['the person\'s send is not fenced', "    if (fence > 0) { const left = Math.ceil(fence / 1000); return { ok: false, code: 'rewind_out', left, i18n: { key: 'A rewind is on its way — your message was not sent. Send it after the rewind answers (in {s} s at the latest).', params: { s: left } }, error: `A rewind is on its way — this message was not sent. Send it after the rewind answers (in ${left} s at the latest).` }; }", '', 'send:refused-inside-the-minute', 'src/server/user-input.js'],
     ['the person\'s fence outlives the expiry', "  return o ? Math.min(REWIND_LIFE_MS, Math.max(0, outAt(session, o) + REWIND_LIFE_MS - now)) : 0;", "  return o ? 1 : 0;", 'send:goes-through-after-the-expiry', 'src/server/rewind-requests.js'],
     ['an earlier rewind\'s struck run reads as a twin', "  if (targetUuid == null && from < end && !take.some(startsATurn)) return { ids: take.map((m) => m.id), placed: true, already: true };",
       "  if (targetUuid == null && list.slice(from).some((m) => m && m.rewound)) return { ids: [], placed: true, already: true };", 'reload:a-second-rewind-to-the-same-leaf', 'src/rewind-cut.js'], // stale-pins: kept — the mutant PLANTS the old rule
@@ -1304,7 +1304,7 @@ say('— §9 the page\'s door');
   box._sentAwaiting = new Map([['m42', { text: 'my next ask', attachments: [] }], ['m-other', { text: 'x', attachments: [] }]]); box._pendingSend = { text: 'my next ask', msgId: 'm42' }; said.length = 0;
   box.sentLanded('m-other');                         // ANOTHER message's op landed between the send and the refusal: m42 is still kept
   view._sayRefusedSend(box.refusedSend('m42'), 42);
-  if (box._textarea.value !== 'my next ask' || box._pendingSend || box._sentAwaiting.has('m42') || !said.some((x) => /^A rewind is on its way — your message was not sent; it is back in the box\. Send it after the rewind answers \(in 42 s at the latest\), or stop the conversation\.$/.test(x[0]))) bad.push(`view:a-refused-send-comes-back-with-its-door (${said.map((x) => x[0])})`);
+  if (box._textarea.value !== 'my next ask' || box._pendingSend || box._sentAwaiting.has('m42') || !said.some((x) => /^A rewind is on its way — your message was not sent; it is back in the box\. Send it after the rewind answers \(in 42 s at the latest\)\.$/.test(x[0]))) bad.push(`view:a-refused-send-comes-back-with-its-door (${said.map((x) => x[0])})`);
   // r6527: a box holding words typed SINCE takes the refused words IN FRONT, a blank line between (the Stop put-back's landing):
   // every typed character kept, the caret on the person's own text, one save
   box._textarea = { value: 'typing', selectionStart: 3, selectionEnd: 6, dispatchEvent() { }, setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; } };
@@ -1563,7 +1563,7 @@ say('— §9 the page\'s door');
     ok(HW.every((h) => h.reason === h.want) && ps3.length === 11 && ps3.every(([, w, dis]) => !readsAsMessage(w) && /[Nn]othing was done\./.test(w) && dis === false),
       '§9 r11325 G3: a refused PRESS (Compact now) never reads as a «message» nor asks to «send it» — for each reason the typing door can answer it with (the hub\'s own words, the real sender run into each state), a code not yet named and a rewind on its way: said ONCE, «nothing was done», its button back', J(ps3));
     const tipPress = liftText(anchored(anchored(CVT, "showToast(pressRefusedWords(msg) + ' ' + t('Nothing was done.')", "showToast(sendRefusedWords(msg) + ' ' + t('Nothing was done.')", "this tip's press words"),
-      "      : put === 'action' ? t('A rewind is on its way — nothing was done. Press it again after the rewind answers (in {s} s at the latest), or stop the conversation.', { s })   // 主开发 r11325 G3: a press is no «message»\n", '', "this tip's rewind words"),
+      "      : put === 'action' ? t('A rewind is on its way — nothing was done. Press it again after the rewind answers (in {s} s at the latest).', { s })   // 主开发 r11325 G3: a press is no «message»\n", '', "this tip's rewind words"),
       '  _rewindFromMessage(msg) {', '  // Fork a new session from a specific assistant message (the chat fork button).', vDeps);
     const tp = [...new Set(pressSaid(tipPress, PRESSES).filter(([, w]) => readsAsMessage(w)).map((x) => x[0]))];
     ok(J(tp) === J(['not_chat', 'reconnecting', 'send_failed', 'brand_new', 'rewind-out']), `RED (this tip's page words): a press read as a «message» or asked to «send it» — ${J(tp)}`);

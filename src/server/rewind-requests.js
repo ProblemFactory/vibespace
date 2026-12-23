@@ -72,8 +72,9 @@ function setFilesOut(session, mark) { if (!session) return; if (mark) FILES_OUT.
 // same wrapper (a jump that ends the old one): there the mark ends by its own bound
 function filesOutOf(session) { return (session && FILES_OUT.get(session)) || null; }
 function rewindOut(session, now = Date.now()) { return filesOutOf(session) || conversationOut(session, now); }
-/** why another rewind waits for the one that is out, by name: past its minute the words name the way out → null: none is out. Files being put back
- *  (`put`) are this hub's own work, each step of it bounded, and its end takes the mark: it is waited for, never «terminate this conversation» */
+/** why another rewind waits for the one that is out, by name: past its minute the words name the way out → null: none is out. What is this hub's
+ *  own work (`put`: files being put back, and a files press until its line is written) is bounded step by step, and its end takes the mark: it is waited
+ *  for, never «terminate this conversation» */
 function outWhy(session, now = Date.now()) { const o = rewindOut(session, now); return !o ? null : !o.put && now - outAt(session, o) >= REWIND_LIFE_MS ? 'pending-long' : 'pending'; }
 
 /** WHEN THE REQUEST WENT OUT, by the hub's clock: the press's own mark when it is this request; else the wrapper's stamp,
@@ -100,7 +101,7 @@ function goalFenceOf(session, action, now = Date.now()) {
   const fence = rewindFenceLeft(session, now);
   if (!(fence > 0)) return null;
   const left = Math.ceil(fence / 1000);
-  return { ok: false, code: 'rewind_out', left, error: `A rewind is on its way — the goal was not changed. Change it after the rewind answers (in ${left} s at the latest), or stop the conversation.` };
+  return { ok: false, code: 'rewind_out', left, error: `A rewind is on its way — the goal was not changed. Change it after the rewind answers (in ${left} s at the latest).` };
 }
 
 /** WHY THIS ONE CONVERSATION CANNOT, though its harness can (B-437e unit 3) — its message manager says it from the

@@ -178,7 +178,7 @@ try {
   const late1 = await create(SLOW, 'cr-slow'), far = !!late1 && await open(late1, 'Slow one', SLOW); for (const words of [ONE, TWO]) { await type(words); await answered(words); }
   const rewind = async (words) => { const n = asked(SLOW, 'thread/revert').length, d1 = await door(words); await until(() => ev(`!!${DLG()}`), 10000); const d2 = await press(`(${DLG()} && ${DLG()}.querySelector('.btn-create'))`); return d1 === true && d2 === true && !!await until(() => asked(SLOW, 'thread/revert').length === n + 1, 8000); };
   const out = await rewind(TWO); await type(FOUR);
-  const HELD = t('A rewind is on its way — your message was not sent; it is back in the box. Send it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s: '~' }).split('~')[0];
+  const HELD = t('A rewind is on its way — your message was not sent; it is back in the box. Send it after the rewind answers (in {s} s at the latest).', { s: '~' }).split('~')[0];
   const held = await until(async () => { const s = await toasts(); return s.includes(HELD) ? s : null; }, 4500), kept = await ev(`${BOX}.value`), starts = asked(SLOW, 'turn/start').length; await shot('held-en-1280.png');
   ok(far && out && !!held && kept === FOUR && starts === 2, 'a message sent while the rewind is out is not sent: that is said, and its words are back in the box', { far, out, miss: press.lastMiss, toasts: await toasts(), kept, starts });
   const slowBack = [ONE, 'A: ' + ONE, `~${TWO}~`, `~A: ${TWO}~`, `[${t('↶ Rewound to before your message — {n} messages taken back. Files were not rewound.', { n: 2 })}]`], came = await same(slowBack), still = await ev(`${BOX}.value`);

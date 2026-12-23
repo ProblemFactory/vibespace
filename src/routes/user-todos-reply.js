@@ -63,6 +63,7 @@ const { checkReplyText, composeReply, replyVerdict } = require('../inbox-reply.j
 const { judgeImageBase64, refusalVars, REFUSAL_WORDS, REPLY_WORDS } = require('../image-attach-rule.js'); // B-51dd: THE picture rule — the page's door asked it, the route asks it again
 const { imageLimitsOf, harnessOfRecord } = require('../backend-caps.js');   // batch 20 cure: judged with the HARNESS of the conversation the reply goes to
 const { conversationOfKey } = require('../inbox-reopen.js');   // …a reopened one's harness is its key's
+const { linkDownWord } = require('../server/input-road.js');   // the link's word at its age, as the rewind's doors read it
 const { askPageView, shownHolds, rowShownDigest, shownMapOf } = require('../ask-shown.js');
 /** 主开发 r11067 T5: the store's one judge (src/user-todos.js holdsShown — a refusal forgets the item's remembered digest); a store
  *  without it (a suite's stand-in) is judged by the pure verdict. */
@@ -203,7 +204,7 @@ function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserI
       if (!t.ok) return fail(res, t.code, t.why);
       const quoted = composeReply(item, t.text, { now: now() });
       const frame = pics.blocks.length ? JSON.stringify({ type: 'user', message: { role: 'user', content: [...pics.blocks, { type: 'text', text: quoted }] } }) : quoted;
-      const v = replyVerdict({ item, session: s ? { live: true, mode: s.mode || 'terminal', remoteState: (s._remoteState && s._remoteState.state !== 'connected') ? s._remoteState.state : null } : null });
+      const v = replyVerdict({ item, session: s ? { live: true, mode: s.mode || 'terminal', remoteState: linkDownWord(s) } : null });
       if (!v.ok && v.code === 'no_live_session' && typeof reopen === 'function') { later = true; return Promise.resolve(reopenAndSend(req, res, item, t.text, frame, pics.blocks.length, sent)).finally(() => replying.delete(item.id)); }
       if (!v.ok) return fail(res, v.code, v.why);
       sent.done = true;   // r6481: a throw from here on may come after the frame was typed in — answered with no code (a returned refusal stays named)

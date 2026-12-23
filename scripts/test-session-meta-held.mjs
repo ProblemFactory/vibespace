@@ -294,7 +294,8 @@ console.log('⑫ r3245 (1) — a live conversation whose record is unread at a s
   ok(today.size === 0, 'RED control: without the listing the restore leaves the live conversation out of the list (it runs on, unseen)');
   // the list's row: the card's state words
   const rs = (SV.match(/remoteState: ([^\n]*?),\s+\/\/ r2/) || [])[1] || '';
-  const stateOf = (expr, s) => { try { return new Function('s', `return ${expr};`)(s); } catch (e) { return 'threw: ' + e.message; } };
+  const ofServer = createRequire(path.join(REPO, 'server.js'));   // the expression asks the link's word at its age (src/server/input-road.js), by server.js's own require
+  const stateOf = (expr, s) => { try { return new Function('s', 'require', `return ${expr};`)(s, ofServer); } catch (e) { return 'threw: ' + e.message; } };
   const Ltoday = { ...L, _remoteState: null };   // the listing without its state (RED below)
   ok(!!(rs && stateOf(rs, L) === 'record-unread' && stateOf(rs, {}) === null && stateOf(rs, Ltoday) === null && /s\.remoteState === 'record-unread'/.test(CARD) && CARD.includes("tr('its record could not be read')")),
     `its row in the conversation list (the payload's own state expression) says its record could not be read (state ${stateOf(rs, L)}; the card's chip words and tip) and an ordinary conversation's row is unchanged — RED: without its state the row names nothing (${stateOf(rs, Ltoday)})`);
