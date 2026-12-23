@@ -310,16 +310,17 @@ async function row() {
     return (most) => { const l = left(s), now = `${l} ${its?.bytesRead}`; same = l > most && its?.isPaused() && now === was ? same + 1 : 0; was = now; return same >= 15; };
   }
   /** THE FAR SIDE CLOSES WHILE ITS READER RESTS: it says `first`, the reader takes it and rests, it says `last` and closes. → per shape: what
-   *  had come when the reader was told «closed», and whether that was while it still rested */
+   *  had come when the reader was told «closed», and whether that was while it still rested. Told to go on, it takes all that still comes, in however many
+   *  pieces: one that rested again would be told no end, rightly */
   async function tails(Link, tag) {
     const WINDOW = require('../src/agentd/mux.js').INITIAL_WINDOW, link = await deviceLink(D, tag, Link), out = {}; closers.push(() => link.stop?.());
-    await Promise.all([['a short answer', 1000, 0], ['one window', WINDOW, 0], ['one window and a last part', WINDOW, 30000], ['many windows and a last part', 5 * WINDOW, 30000]].map(async ([name, first, last]) => {
+    await Promise.all([['a short answer', 1000, 0], ['one window', WINDOW, 0], ['one window and a last part', WINDOW, 30000], ['many windows and a last part', 5 * WINDOW, 30000], ['many windows, and as it goes on more than one', 5 * WINDOW, 2 * WINDOW + 30000]].map(async ([name, first, last]) => {
       let far = null; const srv = net.createServer((s) => { far = s; s.on('error', () => { }); s.write(BLOB.subarray(0, first)); }), port = await listen(srv); closers.push(() => { far?.destroy(); srv.close(); });
-      const h = await link.tcpForward(port), sha = crypto.createHash('sha1'), r = out[name] = { want: first + last, n: 0, closedAt: null, early: false }; let rests = first <= WINDOW;
-      h.onClose = () => { r.closedAt = r.n; }; h.onData = (b) => { r.n += b.length; sha.update(b); if (r.n > first - WINDOW) rests = rests !== null; return rests ? false : true; };
-      let same = 0, was = -1; await until(() => { same = r.n && r.n === was ? same + 1 : 0; was = r.n; return same >= 4; }, 4000);
+      const h = await link.tcpForward(port), sha = crypto.createHash('sha1'), r = out[name] = { want: first + last, n: 0, closedAt: null, early: false }; let rests = first <= WINDOW, goesOn = false;
+      h.onClose = () => { r.closedAt = r.n; }; h.onData = (b) => { r.n += b.length; sha.update(b); if (r.n > first - WINDOW) rests = true; return goesOn || !rests; };
+      let same = 0, was = -1; r.rested = !!(await until(() => { same = rests && r.n && r.n === was ? same + 1 : 0; was = r.n; return same >= 4; }));
       if (last) far.end(BLOB.subarray(first, first + last)); else far.end(); await until(() => far.destroyed, 250); await sleep(30);
-      r.early = r.closedAt !== null; rests = null; h.drained(); await until(() => r.closedAt !== null, 4000);
+      r.early = r.closedAt !== null; goesOn = true; h.drained(); await until(() => r.closedAt !== null);
       r.same = sha.digest('hex') === sum(BLOB.subarray(0, r.want)); h.close();
     }));
     return out;
@@ -497,7 +498,7 @@ async function row() {
   }
   console.log('③b a far side that closes');
   const kinds = Object.keys(tail);
-  ok(kinds.length === 4 && kinds.every((k) => tail[k].same && tail[k].n === tail[k].want && tail[k].closedAt === tail[k].want && !tail[k].early), `while its reader rests: what it said last is there before the end is (${kinds.join(', ')})`, tail);
+  ok(kinds.length === 5 && kinds.every((k) => tail[k].rested && tail[k].same && tail[k].n === tail[k].want && tail[k].closedAt === tail[k].want && !tail[k].early), `while its reader rests: what it said last is there before the end is (${kinds.join(', ')})`, tail);
   const cutTail = tailWas['one window and a last part'];
   ok(cutTail.early && cutTail.n < cutTail.want && !cutTail.same, `RED (the close taken as it is said): ${cutTail.want - cutTail.n} bytes of the answer never came, and the reader saw a clean end`, tailWas);
   const cuts = Object.keys(send);
