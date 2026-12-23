@@ -620,8 +620,8 @@ const endDaemon = (B) => { E.endId(PI.identityFromToken(Number(B.born.childPid),
 // processes a real stand-in program starts and leaves, the shape test-browser-ephemeral's fake agent-browser has
 {
   const SB = await import('./lib/suite-births.mjs');
-  const { scratch } = await import('./scratch.mjs');
-  const BR = scratch('suite-births'), LIB = path.join(REPO, 'scripts', 'lib');
+  const { scratchDir } = await import('./scratch.mjs');
+  const BR = scratchDir('suite-births'), LIB = path.join(REPO, 'scripts', 'lib');
   const rows = [], chk = (c, n, d) => { rows.push({ c, n, d }); return c; }, take = () => rows.splice(0);
   const B = SB.suiteBirths(BR, chk);
   /** a stand-in that starts one long sleep for each word it is given («tree»: a shell with a sleep of its own, whose number the shell writes), writes each birth and exits */
