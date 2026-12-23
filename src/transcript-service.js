@@ -1100,11 +1100,26 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     return mm.tail(mm.total);
   }
 
+  /** did the message `key`, one of whose records stands at `line`, begin ABOVE that line? The nearest record above that is a part of a message (a call's
+   *  result may stand between two of them; a helper's is none of ours) says so; none within the second look: not known, so «yes», the
+   *  rule as it was. Asked of a downward read alone (gapSlabAt) */
+  async function beganAbove(fp, line, key) {
+    for (const back of [16, 1024]) {
+      const from = Math.max(0, line - back), parts = (await readJsonlLineRangeAsync(fp, from, line)).filter((rec) => !isSubagentMessage(rec) && SEAM.runKeyOf(rec));
+      if (parts.length) return SEAM.runKeyOf(parts[parts.length - 1]) === key;
+      if (!from) return false;
+    }
+    return true;
+  }
+
   /** E1 «THE SEAM TELLS THE TRUTH» (主开发 r7068 / r7081 / r7092): the slab the ROUTE answers — {messages, fromLine, toLine, runCut}.
    *  - IDS: minted with `prefix` (the conversation's own hub session id, once the route has judged it; else the release's 'gap').
    *  - RUN STARTS: a slab starting past line 0 skips its leading records of one message (they may continue a run that began above);
    *    the answered fromLine is the first kept line, so the next older slab ends exactly at a run start. A downward read (`snapEnd`)
-   *    drops its trailing records of one message the same way, unless it reached the file's end.
+   *    drops its trailing records of one message the same way, unless it reached the file's end; the next one BEGINS at that message, and
+   *    keeps it (beganAbove): skipped there as well, the message stood on neither of the two pages. `follows` = the page above is drawn down
+   *    to this very line, so records of a message begun above it come with no other page either (a page trimmed inside a message, a file
+   *    that grew inside one): they are kept, under the exit's ids. A jump's page does not say it: the older page above it brings them.
    *  - THE EXIT: a slab that lies whole inside ONE message skips nothing; that key's cards take its first line in the discriminator
    *    (history-seam exitId) and `runCut` says it; `cutKey` (the stamp's own exit: the resident began inside a message) does the same
    *    to this slab's cards of that key.
@@ -1146,12 +1161,12 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (!g.fp) return named ? { refused: 'transcript-unreadable', why: 'not on this machine' } : { messages: [] };   // r10681 law 3: never an empty page in a cause's place
     if (!p.snap) return { messages: await gapSlab(ref, g.fp, Number(p.fromLine) || 0, Number(p.toLine) || 0, partsIn(g.gap)) };
     try {
-      const sl = await gapSlabAt(ref, g.fp, Number(p.fromLine) || 0, Number(p.toLine) || 0, { prefix: 'gap', snapEnd: !!p.snapEnd, totalLines: Number(p.totalLines) || Infinity, cutKey: typeof p.cutKey === 'string' ? p.cutKey : null, parts: partsIn(g.gap),
+      const sl = await gapSlabAt(ref, g.fp, Number(p.fromLine) || 0, Number(p.toLine) || 0, { prefix: 'gap', snapEnd: !!p.snapEnd, follows: !!p.follows, totalLines: Number(p.totalLines) || Infinity, cutKey: typeof p.cutKey === 'string' ? p.cutKey : null, parts: partsIn(g.gap),
         ...(named ? { results: true, rangeWaitMs: deviceWaitOf(p.waitMs), resultsSince: t0 } : {}) });   // r10772 R6: the wait counted when the results are asked
       return { messages: sl.messages, fromLine: sl.fromLine, toLine: sl.toLine, runCut: sl.runCut };
     } catch (e) { if (!named) throw e; return namedRefusal(e); }
   }
-  async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, totalLines = Infinity, cutKey = null, ranges = false, seeded = false, keptFrom = null, rangeWaitMs = RANGE_WAIT_MS, ceilLine = null, results = false, resultsSince = null, parts } = {}) {
+  async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, follows = false, totalLines = Infinity, cutKey = null, ranges = false, seeded = false, keptFrom = null, rangeWaitMs = RANGE_WAIT_MS, ceilLine = null, results = false, resultsSince = null, parts } = {}) {
     // E4 stage 1 (主开发 r8154): `ranges` (the route's, behind history.rangeCards) asks THE RANGE's CARDS first; any other answer is E1's
     // slab below, said by `cards` (its reason). Without `ranges` this door answers E1's slab byte for byte
     let cards = null;
@@ -1166,7 +1181,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       // THE SLAB's RESULTS ON A PAIRED MACHINE (主开发 r10681): `results` asked only of an agent that names 'gap-results', with the page's
       // own wait handed down (one wait); its refusal comes back BY NAME and is thrown as that cause — «device unreachable» only where
       // the machine was not reached (no answer at all). An agent without the word: the old slab, the older agent's road
-      const viaDev = await tryDevice(norm(ref), 'gapSlab', { fromLine, toLine, snap: 1, ...(snapEnd ? { snapEnd: 1 } : {}), ...(Number.isFinite(totalLines) ? { totalLines } : {}), ...(cutKey ? { cutKey } : {}) },
+      const viaDev = await tryDevice(norm(ref), 'gapSlab', { fromLine, toLine, snap: 1, ...(snapEnd ? { snapEnd: 1 } : {}), ...(follows ? { follows: 1 } : {}), ...(Number.isFinite(totalLines) ? { totalLines } : {}), ...(cutKey ? { cutKey } : {}) },
         results ? { cap: 'gap-results', params: { results: 1, waitMs: deviceWaitOf(rangeWaitMs) }, late: 'range-not-ready' } : null);
       if (!viaDev) throw deviceRefusal();
       if (viaDev.refused) throw deviceCause(viaDev);
@@ -1175,10 +1190,15 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     let records = [];
     try { records = await linesOf(ref, fp, fromLine, toLine, parts); } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }
     records = records.filter((rec) => !isSubagentMessage(rec));
-    let from = fromLine, to = toLine, runCut = null;
+    let from = fromLine, to = toLine, runCut = null, going = null;
     const lineOf = (rec, dflt) => (rec && Number.isFinite(rec.__line) ? rec.__line : dflt);
     if (fromLine > 0 && records.length) {
       const lead = SEAM.leadingRun(records);
+      if (snapEnd && lead.n && (!lead.whole || toLine >= totalLines)) {
+        let above; try { above = await beganAbove(fp, fromLine, lead.key); } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }
+        if (!above) Object.assign(lead, { n: 0, whole: false });
+        else if (follows && !lead.whole) { going = { key: lead.key, line: fromLine }; lead.n = 0; }
+      }
       if (lead.whole) runCut = { key: lead.key, line: fromLine };
       else if (lead.n) { records = records.slice(lead.n); from = lineOf(records[0], fromLine); }
     }
@@ -1199,7 +1219,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const mm = createMessageManager(r.backend, prefix, { threadId: r.sessionId }); // a slab carries no session_meta — only the reader knows the file
     gateRun(r, () => mm.convertHistory(records));   // a paired machine's slab read here: the device road's gate
     let messages = mm.tail(mm.total);
-    const exits = [runCut, cutKey ? { key: cutKey, line: from } : null].filter(Boolean);
+    const exits = [runCut, going, cutKey ? { key: cutKey, line: from } : null].filter(Boolean);
     if (exits.length) messages = messages.map((m) => { let id = m.id; for (const x of exits) id = SEAM.exitId(id, prefix, x.key, x.line); return id === m.id ? m : { ...m, id }; });
     return { messages, fromLine: from, toLine: to, runCut: runCut ? 'inside-one-message' : null, ...(cards ? { cards } : {}) };
   }

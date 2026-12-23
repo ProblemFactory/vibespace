@@ -8,7 +8,8 @@
 //   §2 THE RESIDENT's RUN START (src/session-store.js _seamCut): a tail cut inside a message hands the rebuild the records after that
 //      message, stamped at the first kept one; a tail from byte 0 skips nothing; a tail inside ONE message skips nothing, `runCut` said
 //   §3 PARITY: the resident + every older slab = the whole conversion, by id and in order, with a message cut at the tail's bound AND at
-//      slab bounds (red: no run snap — an id drawn twice / out of order); a downward read ends at a run start
+//      slab bounds (red: no run snap — an id drawn twice / out of order); a downward read ends at a run start, and the next one, read from
+//      there, begins with that very message: pages read downward = the whole conversion (red: the message on neither of the two)
 //   §4 ONE ID FORM: a slab mints the conversation's own ids (red: the release's `gap:`)
 //   §5 THE PLACEHOLDER: a prompt the hub keyed by hash live (its stdout copy carried the placeholder uuid) is never re-read by a slab
 //      (red: the release's ceiling offers its file twin — the prompt twice)
@@ -200,6 +201,39 @@ console.log('§3 parity: the resident + every older slab = the whole conversion'
   const down = await svc.gapSlabAt(REF, fp, 10, L, { prefix: 'S', snapEnd: true, totalLines: g.totalLines });
   const k1 = SEAM.runKeyOf(recs[down.toLine - 1]), k2 = SEAM.runKeyOf(recs[down.toLine]);
   ok(L > 20 && down.toLine < L && down.toLine > 10 && (!k1 || k1 !== k2), `r7092 (e): a downward read asked to end inside a message (line ${L}) answers the line it REALLY ended at (${down.toLine}), a run start — the next one begins there`, JSON.stringify({ L, from: down.fromLine, to: down.toLine }));
+  // …AND THE NEXT ONE BEGINS WITH IT: a reader going down after a jump, page by page to the file's end, each asked from the line the last one said
+  const slabsUp = async (S, file, start, count) => {
+    const total = fileRecs(file).length, out = []; let at = start;
+    while (at < total && out.length < 10000) { const r = await S.gapSlabAt(REF, file, at, Math.min(total, at + count), { prefix: 'S', snapEnd: true, follows: at !== start, totalLines: total }); out.push(r); if (!(r.toLine > at)) break; at = r.toLine; }
+    return out;
+  };
+  const last = writeT([...conversation(12), userRec('and last'), ...message('msg_last', 3, { tools: false })]);   // the file ends with one message, a page of its own
+  const joined = async (S) => {
+    const out = {};
+    for (const [name, file, starts, counts] of [['inside a message', fp, [10, L], [37, 50, 113]], ['the last message alone', last, [0], [fileRecs(last).length - 1]]]) for (const s of starts) for (const count of counts) {
+      const pages = await slabsUp(S, file, s, count), ids = pages.flatMap((p) => idsOf(p.messages)), all = idsOf(convert('S', fileRecs(file))), from = all.indexOf(ids[0]);
+      out[`${name}, from ${s} by ${count}`] = { pages: pages.length, twice: ids.length - new Set(ids).size, gone: all.slice(from).filter((id) => !ids.includes(id)).length, same: JSON.stringify(ids) === JSON.stringify(all.slice(from)) };
+    }
+    return out;
+  };
+  const kept = await joined(svc), SKIPS = require(MB.write('src/transcript-service.js', anchored(TS, 'Object.assign(lead, { n: 0, whole: false });', '{ }', 'a page keeps the message it begins with'), 'skips'));
+  const skipped = await joined(SKIPS.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null }));
+  ok(Object.values(kept).every((x) => x.pages > 1 && x.same && !x.gone && !x.twice), `pages read downward, each from the line the last one ended at, hold the whole conversion's cards from the first on: none missing, none twice (${Object.values(kept).map((x) => x.pages).join(', ')} pages)`, JSON.stringify(kept));
+  ok(Object.values(skipped).every((x) => !x.same) && Object.values(skipped).some((x) => x.gone > 0), 'RED (a page that begins at a message skips it as if it had begun above): the message is on neither page, or the last one is drawn under an id of its own', JSON.stringify(skipped));
+  // ASKED FROM INSIDE A MESSAGE: a page that goes on from one drawn down to this very line (trimmed there, or the file grew there) keeps the rest of
+  // it under the exit's ids; a jump's page leaves it to the older page above. A call's result between two parts of a message hides neither from the other
+  const [w0, w1, w2, w3] = message('msg_woven', 3), rows = [userRec('before'), ...message('msg_before', 2, { tools: false }), userRec('woven'), w0, w1, w3, w2, userRec('after'), ...message('msg_after', 2, { tools: false })];
+  const woven = writeT(rows), n = rows.length, all = idsOf(convert('S', fileRecs(woven))), rest = all.slice(all.findIndex((id) => id.includes(rows[8].uuid)));
+  const from = async (S, at, follows) => { const r = await S.gapSlabAt(REF, woven, at, n, { prefix: 'S', snapEnd: true, follows, totalLines: n }); return { line: r.fromLine, ids: idsOf(r.messages) }; };
+  const copyOf = (a, b, tag) => require(MB.write('src/transcript-service.js', anchored(TS, a, b, tag), tag)).createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
+  const on7 = await from(svc, 7, true), on5 = await from(svc, 5, true), jump7 = await from(svc, 7, false), jump5 = await from(svc, 5, false);
+  ok(rest.length >= 2 && on7.line === 7 && JSON.stringify(on7.ids) === JSON.stringify(['S:m:msg_woven@L7', ...rest]) && on5.line === 5 && on5.ids.some((id) => id.startsWith('S:t:')) && on5.ids.some((id) => id.startsWith('S:m:msg_woven@L5')) && JSON.stringify(on5.ids.slice(-rest.length)) === JSON.stringify(rest),
+    'a page that goes on from inside a message holds the rest of it, by ids no other part of it wears', JSON.stringify({ on7, on5 }));
+  ok(jump7.line === 8 && JSON.stringify(jump7.ids) === JSON.stringify(rest) && jump5.line === 6, 'a jump set down inside a message says the line behind the part it stands in: the older page above ends there and brings it', JSON.stringify({ jump7, jump5 }));
+  const deaf = await from(copyOf('else if (follows && !lead.whole)', 'else if (false)', 'no-follows'), 7, true), near = await from(copyOf('!isSubagentMessage(rec) && SEAM.runKeyOf(rec));', '!isSubagentMessage(rec));', 'nearest'), 7, false);
+  ok(deaf.line === 8 && near.line === 7 && near.ids[0] === 'S:m:msg_woven' && all.includes(near.ids[0]), 'RED (the page\'s word not read): the rest of the message is on no page; RED (the nearest record asked, whatever it is): a jump keeps it under the id of the message\'s first part, which the older page then drops', JSON.stringify({ deaf, near }));
+  const said = [[read('src/lib/chat-view-seek.js'), '&startLine=${this._gapCursorDown}&count=2000&whole=1${this._gapSidQ()}${this._atQ()}&follows=1'], [read('src/routes/sessions.js'), "follows: req.query.follows === '1'"], [TS, '...(follows ? { follows: 1 } : {})'], [TS, 'follows: !!p.follows']].map(([s, x]) => s.split(x).length - 1);
+  ok(said.every((x) => x === 1), 'the word goes from the page that reads on downward, by the route, to the hub\'s own read and to a paired machine\'s', said.join());
 }
 
 console.log('§4 one id form');
