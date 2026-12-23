@@ -86,7 +86,7 @@ const UNREAD_WORD = '\u001b]7727;vibespace-client-unread\u001b\\';
 // WHAT A PERSON READS in the window (English, as the wrapper's own lines are)
 const WORDS = Object.freeze({
   ended: 'the program in this window ended while its machine was not connected; nothing was started again. A conversation can be resumed from the sidebar.',
-  endedBare: 'the program in this window ended when the connection to its machine was lost: that machine has no dtach, which would have kept it running. Nothing was started again. A conversation can be resumed from the sidebar.',
+  endedBare: 'the program in this window ended when the connection to its machine was lost: that machine has no dtach. Nothing was started again. Once dtach is installed there, new terminals keep running when the connection drops. A conversation can be resumed from the sidebar.',
   gone: 'no program of this window was found on the machine: it ended, or never started, while the connection was lost; nothing was started again. A conversation can be resumed from the sidebar.',
   unstarted: 'the connection to the machine was lost before the program in this window had started; nothing was started again.',
   stopped: 'this window was ended before its program had started; nothing was started.',

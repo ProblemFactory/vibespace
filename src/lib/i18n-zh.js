@@ -19311,7 +19311,7 @@ export default {
   "Terminals on this machine end when its connection drops. Once dtach is installed there, new terminals keep running.": "这台机器的连接一断，上面的终端就会结束。在那里装上 dtach 之后，新开的终端就能继续运行。",   // row B-fb3d (主开发 r15465): a machine without dtach says so on its row
   "Terminals on a Windows machine end when its connection drops.": "Windows 机器的连接一断，上面的终端就会结束。",   // row B-fb3d (主开发 r15465)
   "The program in this window ended while its machine was not connected; nothing was started again.": "机器断开连接期间，这个窗口里的程序已经结束；没有重新启动任何程序。",   // 主开发 r16484: why a paired machine's terminal is over (src/lib/stopped-why.js heldOverText)
-  "The program in this window ended when the connection to its machine was lost: that machine has no dtach, which would have kept it running. Nothing was started again.": "与机器的连接中断时，这个窗口里的程序也随之结束：那台机器没有 dtach，有了它程序才能继续运行。没有重新启动任何程序。",
+  "The program in this window ended when the connection to its machine was lost: that machine has no dtach. Nothing was started again. Once dtach is installed there, new terminals keep running when the connection drops.": "与机器的连接中断时，这个窗口里的程序也随之结束：那台机器没有 dtach。没有重新启动任何程序。在那里装上 dtach 之后，新开的终端在连接中断时也能继续运行。",
   "No program of this window was found on the machine: it ended, or never started, while the connection was lost; nothing was started again.": "机器上没有找到这个窗口的程序：它在连接中断期间已经结束，或者从未启动；没有重新启动任何程序。",
   "The connection to the machine was lost before the program in this window had started; nothing was started again.": "这个窗口里的程序还没有启动，与机器的连接就中断了；没有重新启动任何程序。",
   "This window was ended before its program had started; nothing was started.": "这个窗口在程序启动之前就被结束了；没有启动任何程序。",

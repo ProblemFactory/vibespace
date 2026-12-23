@@ -542,8 +542,8 @@ async function attach(how, { attempt = null, status = 200, port = HUB, cfg = {},
   let out = ''; ch.stdout.on('data', (d) => { out += d; }); ch.stderr.on('data', () => { });
   let late = false; const t = setTimeout(() => { late = true; endChild(ch); }, 15000);
   const code = await new Promise((r) => ch.on('close', (c) => r(c))); clearTimeout(t);
-  bridge.close(sid);
-  return { code: late ? 'never ended' : code, opens, out: out.trim(), asked: hubSeen.includes(who) };
+  const why = bridge.whyOver(sid); bridge.close(sid);
+  return { code: late ? 'never ended' : code, opens, out: out.trim(), asked: hubSeen.includes(who), why };
 }
 {
   const LINK = err(null, 'device link lost before session opened'), OLD = { again: undefined, hold: undefined }, CHAT = { pty: undefined, again: undefined, spawn: { cmd: 'x', args: [], cwd: '/' } };
@@ -558,11 +558,13 @@ async function attach(how, { attempt = null, status = 200, port = HUB, cfg = {},
   const allAway = M.write('src/agentd/attach-cli.js', anchored(anchored(ATTS, 'cfg.pty ? PTY_EXIT.NO_ROAD : PTY_EXIT.HUB_AWAY', 'PTY_EXIT.HUB_AWAY', 'a loopback refused read as the hub away'), 'ptySent ? PTY_EXIT.LINK_LOST : PTY_EXIT.NO_ROAD); }', 'ptySent ? PTY_EXIT.LINK_LOST : PTY_EXIT.HUB_AWAY); }', 'one closed at once too'), 'allaway');
   const other = net.createServer((c) => { c.on('error', () => { }); c.destroy(); }); await new Promise((r) => other.listen(0, '127.0.0.1', r)); const OTHERS = { tcp: { port: other.address().port } };   // another process on the window's port: it takes the call and hangs up
   const helloEnds = M.load('src/dial-session-bridge.js', anchored(BRD, "const locked = !e || !e.code || e.code === 'vault_locked';", 'const locked = true;', 'a link token unread told as an end'), 'helloends').DialSessionBridge, noToken = (code) => () => { throw err(code, 'THE LINK TOKEN IS NOT READ'); };
+  const handsOn = M.load('src/dial-session-bridge.js', anchored(BRD, 'return o ? (o.ended ? EXIT_ENDED : EXIT_NO_ROAD) : code; };', 'return code; };', 'the holder\'s number handed on to the attach'), 'handson').DialSessionBridge;
   const refusals = [...REFUSALS], SHUT = { tcp: { port: DEAD } };
   const R = Object.fromEntries(await Promise.all(Object.entries({
     first: attach({ exit: OVER }), zero: attach({ exit: OVER }, { attempt: 0 }), back: attach({ exit: OVER }, { attempt: 2 }), client: attach({ exit: HOLD.EXIT_CLIENT_LOST }, { attempt: 1 }), noroad: attach({ exit: HOLD.EXIT_NO_ROAD }, { attempt: 1 }),
     signal: attach({ exit: 0 }, { attempt: 1 }), odd: attach({ exit: 3 }), signalRed: attach({ exit: 0 }, { attempt: 1, script: anyEnd }),
     alwaysRed: attach({ exit: OVER }, { attempt: 2, script: always }),
+    worded: attach({ exit: HOLD.OVER.gone }, { attempt: 1 }), mayLive: attach({ exit: HOLD.OVER.unchecked }, { attempt: 1 }), wordedRed: attach({ exit: HOLD.OVER.gone }, { attempt: 1, Bridge: handsOn }),
     old: attach({ exit: 0 }, { attempt: 2, cfg: OLD }), oldFirst: attach({ exit: 3 }, { cfg: OLD }),
     hubDown: attach({}, { port: DEAD }), hub500: attach({}, { status: 500 }), hub503: attach({}, { status: 503 }), hub500Red: attach({}, { status: 500, script: byWord }), hub401: attach({}, { status: 401 }), hub423: attach({}, { status: 423 }), chat401: attach({}, { status: 401, cfg: CHAT }),
     away: attach({ dial: err('device-offline') }), awayNoCode: attach({ dial: err(null) }, { attempt: 3 }), vault: attach({ dial: err('vault_locked') }), awayRed: attach({ dial: err('device-offline') }, { Bridge: noWait }),
@@ -581,6 +583,7 @@ async function attach(how, { attempt = null, status = 200, port = HUB, cfg = {},
   ok(is(R.first, 0, ['THE-START']) && is(R.zero, 0, ['THE-START']) && is(R.back, 0, ['THE-WAY-BACK']), 'the first attach, and one told that nothing was sent yet, send the start; any other sends the way back alone; the program\'s own end ends the window', [R.first, R.zero, R.back]);
   ok(is(R.alwaysRed, 0, ['THE-START']), 'RED (a copy that sends the start at every attach): the reconnect sends the start line a second time', R.alwaysRed);
   ok(is(R.client, 1, ['THE-WAY-BACK']) && is(R.noroad, 0, ['THE-WAY-BACK']) && is(R.signal, 1, ['THE-WAY-BACK']) && is(R.odd, 1, ['THE-START']) && is(R.signalRed, 0, ['THE-WAY-BACK']), 'only the holder\'s own word ends a window: 75 the program is over, 77 no road to it any more. Its client gone (76), a shell a signal ended (the agent says 0) or any other code comes back and asks; RED (any end taken for the window\'s, a copy): the window closes over a living program', [R.client, R.noroad, R.signal, R.odd, R.signalRed]);
+  ok(is(R.worded, 0, ['THE-WAY-BACK']) && R.worded.why === 'gone' && is(R.mayLive, 0, ['THE-WAY-BACK']) && R.mayLive.why === 'unchecked' && R.back.why === null && is(R.wordedRed, 1, ['THE-WAY-BACK']) && R.wordedRed.why === 'gone', 'WHY A WINDOW IS OVER, through the real bridge and the real attach at once: a sentence\'s own number ends the window as 75 and 77 do, and its word stays with the bridge; RED (the number handed on as it is, a copy): the attach does not know it, and the window comes back to a program that is over', [R.worded, R.mayLive, R.wordedRed]);
   ok(is(R.old, 0) && R.old.out.split(HOLD.WORDS.ended).length === 2 && !R.old.asked && is(R.oldFirst, 0, ['THE-START']), 'A WINDOW OPENED BEFORE THIS UPDATE (no way back in its config): its reconnect says once that the program ended, asks nobody and starts nothing; its first attach starts as before', [R.old, R.oldFirst]);
   ok(is(R.hubDown, 5) && is(R.hub500, 5) && is(R.hub503, 5) && is(R.hub500Red, 6) && is(R.hub401, 6) && is(R.hub423, 7) && is(R.chat401, 5), 'the hub: not answering, or in trouble itself, 5 (a wait); refusing this session\'s sign-in 6 (counted), the vault locked 7; a chat\'s code for the refusal stays 5; RED (read by the word in its answer, a copy): a hub\'s own fault counted as a refusal', [R.hubDown, R.hub500, R.hub503, R.hub500Red, R.hub401, R.hub423, R.chat401].map((x) => x.code));
   ok(is(R.away, 9) && is(R.awayNoCode, 9) && is(R.vault, 7) && R.away.out === '' && is(R.awayRed, 0) && R.awayRed.out !== '', 'A MACHINE NOT CONNECTED IS A WAIT (9), with or without a code, the vault\'s its own (7); RED (a copy that names no wait): the window ends', { away: R.away, red: R.awayRed });

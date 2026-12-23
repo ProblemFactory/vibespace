@@ -276,6 +276,7 @@ class DialSessionBridge {
           isPty = true;
           const held = msg.hold && typeof msg.hold === 'object' ? msg.hold : null, back = !!held && held.again === true;   // back: an attach to what the machine still holds, no start in it
           let nth = 0;   // this open's place among this window's: what an earlier attach's open answers late is no word about the program a later one is on
+                         // (its own true end is dropped too: an end may then stay owed for a program that is over, and its STOP finds nobody)
           if (bridge) {
             bridge.ptys = (bridge.ptys || 0) + 1; nth = bridge.opens = (bridge.opens || 0) + 1; bridge.ended = false; bridge.over = null; bridge.back = back;
             if (held) bridge.hold = { sid: String(held.sid || ''), resumable: held.resumable === false || held.resumable === 'ask' ? held.resumable : true };

@@ -43,7 +43,7 @@ export function byItselfSentence(b, fallbackAt = null) {
 export function heldOverText(word) {
   switch (word) {
     case 'ended': return t('The program in this window ended while its machine was not connected; nothing was started again.');
-    case 'endedBare': return t('The program in this window ended when the connection to its machine was lost: that machine has no dtach, which would have kept it running. Nothing was started again.');
+    case 'endedBare': return t('The program in this window ended when the connection to its machine was lost: that machine has no dtach. Nothing was started again. Once dtach is installed there, new terminals keep running when the connection drops.');
     case 'gone': return t('No program of this window was found on the machine: it ended, or never started, while the connection was lost; nothing was started again.');
     case 'unstarted': return t('The connection to the machine was lost before the program in this window had started; nothing was started again.');
     case 'stopped': return t('This window was ended before its program had started; nothing was started.');
