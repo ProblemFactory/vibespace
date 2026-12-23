@@ -524,7 +524,8 @@ const SETTINGS_SCHEMA = {
   'history.rangeCards': {
     type: 'boolean', default: false,   // OFF in the release .436 (主开发 r9345): the candidate's hosted run read two regressions with it on; both have their cure (E8 unit 8), and the default waits for the owner's word (主开发 r16750)
     label: t('Draw older messages as the whole conversation does'),
-    description: t('The older messages of a long Claude conversation on this machine are drawn from one read of the whole conversation, where that read was ready when it opened: a subagent or workflow started there shows how it ended. Otherwise, and with this off, each older page is drawn by itself: a background subagent or a workflow whose end is on a later page keeps saying it is running. A tool\'s result shows either way.'),
+    description: t('The older messages of a long Claude conversation on this machine are drawn from one read of the whole conversation, where that read was ready when it opened: a subagent or workflow started there shows how it ended.'),
+    details: [t('Otherwise, and with this off, each older page is drawn by itself: a background subagent or a workflow whose end is on a later page keeps saying it is running. A tool\'s result shows either way.')],   // test-plain-words ②: a description past 240 characters folds its rest
     category: t('Chat'), tier: 'advanced',
   },
   'history.smallFirstLoad': {   // E8 (b) (主开发 r12233 / r12261): the first load's bound — read by src/adapters/codex.js firstLoadTailOf alone
