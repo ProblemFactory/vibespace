@@ -161,6 +161,14 @@ git checkout HEAD -- src/agentd/version.js 2>/dev/null || true
 echo "== runtime"
 node scripts/runtime-check.mjs --provision --root data || echo "  (the runtime check did not finish — the server keeps the node it has)"
 echo "== now at $(git rev-parse --short HEAD) (v$(node -p "require('./package.json').version"))"
+# B-55ac: DID THIS RUN BRING ANYTHING? The commit it stands on did not move ⇒ the files were the newest already: an ending that
+# stopped nothing says that, never «it still runs the version before», which this script cannot know then (the page compares the
+# running version with the one above). After the hand-over the commit HAS moved: PRE_PULL is the new script's own look
+NEW=1; if [ -z "$AFTER_PULL" ] && [ "$(git rev-parse HEAD)" = "$PRE_PULL" ]; then NEW=; fi
+same() {
+  echo "✓ Already up to date: this run brought nothing new, and the server was not restarted."
+  echo "  If it has run since before an earlier update, restart it yourself to run the new files (agent sessions survive; a container's own restart ends them)."
+}
 if systemctl --user is-enabled vibespace >/dev/null 2>&1; then
   echo "== restarting vibespace.service"
   systemctl --user restart vibespace
@@ -177,14 +185,22 @@ elif [ "${VIBESPACE_SUPERVISED:-}" = "1" ]; then
   case "$STOP" in
     0) echo "✓ Updated and restarted. The supervisor respawns the server in ~2s; the UI reconnects momentarily." ;;
     5) echo "✓ Updated. The server is still stopping: it comes back on the new version as soon as it has ended." ;;
-    4) echo "✓ Updated. The files here name no server that runs now. If one does, it still runs the version before:"
-       echo "  stop that server process yourself and its supervisor starts it again (agent sessions survive; a container's own restart ends them)." ;;
-    *) echo "✓ Updated. Which process is the running server could not be told for certain, so none was stopped: it still runs the version before."
-       echo "  Stop that server process yourself and its supervisor starts it again (agent sessions survive; a container's own restart ends them)." ;;
+    4) if [ -z "$NEW" ]; then same; else
+       echo "✓ Updated. The files here name no server that runs now. If one does, it still runs the version before:"
+       echo "  stop that server process yourself and its supervisor starts it again (agent sessions survive; a container's own restart ends them)."
+       fi ;;
+    *) if [ -z "$NEW" ]; then same; else
+       echo "✓ Updated. Which process is the running server could not be told for certain, so none was stopped: it still runs the version before."
+       echo "  Stop that server process yourself and its supervisor starts it again (agent sessions survive; a container's own restart ends them)."
+       fi ;;
   esac
+elif [ -z "$NEW" ]; then
+  same
 else
-  # B-55ac: no service of the system's, and no launcher that says it starts the server again: it is NOT stopped here (nobody
-  # would bring it back). The page reads «still runs the version before»: keep those words.
-  echo "✓ Updated. Nothing here is known to start the server again once it ends, so it was not stopped: it still runs the version before."
-  echo "  Restart your server process yourself (agent sessions survive), or install the service: ./scripts/install-service.sh"
+  # B-55ac: no service of the system's, and nothing said that a launcher starts the server again: it is NOT stopped here (nobody
+  # may bring it back). A shell beside ./run.sh or in a container has no mark either, so the words say what this run was TOLD,
+  # never what is there. The page reads «still runs the version before»: keep those words.
+  echo "✓ Updated. This run was not told that anything starts the server again once it ends, so it was not stopped: it still runs the version before."
+  echo "  Restart your server process yourself (agent sessions survive; a container's own restart ends them), or install the service: ./scripts/install-service.sh"
+  echo "  Does a launcher of your own start it again when it ends? Start the server with VIBESPACE_SUPERVISED=1 in its environment, and the next update from the page restarts it."
 fi

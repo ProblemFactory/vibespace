@@ -6,14 +6,17 @@
 // (they end by themselves when this suite does: their channel to it closes).
 //   ① THE RED LEG: the number in data/server.pid is a stranger's, the file older or newer than it: the stranger gets no signal
 //   ② this folder's server, named by its own mark (data/hub-run.json), is asked once and ends; its supervisor starts it again;
-//     what runs beside it in its group gets nothing; a version before the mark: the number, the file's time and the shape together
+//     what runs beside it in its group gets nothing; a version before the mark: the number, the file's time and the shape together;
+//     started by flags and its whole path (what a hub's own re-exec at its start leaves); a torn mark beside a good number
 //   ③ what is NOT told for certain stays: a server started after the file; another folder's server under a copied data folder;
-//     a mark of another boot or of another start; files that cannot be read; a process that cannot be read; another user's
-//   ④ a server that does not end gets that ONE signal and is said to be still stopping
+//     a mark of another boot or of another start; files that cannot be read; a process that cannot be read; another user's; numbers of
+//     0, 1 and below; a command line that merely holds the name (a reader of the file, another folder's server)
+//   ④ a server that does not end gets that ONE signal and is said to be still stopping; no node, no stop script: never «restarted»
 //   ⑤ no process file system (a Mac): the same by ps and the folder it runs in
 //   ⑥ an installation under the system's service: the unit is restarted as before, scripts/hub-stop.mjs is never asked
 //   ⑥b the page's own update (the real POST /api/self-update): the server is stopped only where its own start says that something
 //     starts it again; where nothing says so the update lands, the server gets no signal, and the log says it runs the version before
+//   ⑥c a run that brought nothing new and stopped nothing says «already up to date», never «it still runs the version before»
 //   ⑦ what the page reads: the words of every ending that stopped nothing, and never «restarting» beside them
 // Run: node scripts/test-hub-own-stop.mjs
 import fs from 'node:fs';
@@ -32,9 +35,13 @@ const { ok, report } = checker();
 const { endOwn } = heldEnds((name, answer) => ok(false, name, answer));
 const ROOT = fs.realpathSync(scratchDir('hub-own-stop'));
 process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
-const MODULE = path.join(REPO, 'scripts', 'hub-stop.mjs');
-const UPDATE = fs.readFileSync(path.join(REPO, 'scripts', 'update.sh'), 'utf8');
-const BRANCH = UPDATE.slice(UPDATE.indexOf('if systemctl --user is-enabled vibespace'));
+const MODULE = path.join(REPO, 'scripts/hub-stop.mjs');   // whole paths: the gate's chooser of suites reads them
+const UPDATE = fs.readFileSync(path.join(REPO, 'scripts/update.sh'), 'utf8');
+const BRANCH = UPDATE.slice(UPDATE.indexOf('NEW=1; if [ -z "$AFTER_PULL" ]'));
+const BASH = ['/bin/bash', '/usr/bin/bash'].find((f) => fs.existsSync(f)) || 'bash';   // whole: one leg runs it where no other program is found
+const HEAD = 'abc1234';                                                                // what the stand-in git answers
+/** the script's end, as it stands after the hand-over to the script a pull brought (the commit moved), or `moved: false`: nothing new */
+const ending = (moved = true) => `set -euo pipefail\nAFTER_PULL=${moved ? 1 : ''}\nPRE_PULL=${HEAD}\n${BRANCH}`;
 
 // ── the programs ──
 // one text for the server and for a stranger: it counts the stop signals it gets, answers how many, and ends at the first one unless
@@ -59,6 +66,7 @@ async function got(c) {
   await once(); return once();
 }
 const untouched = (g) => g.terms === 0;
+const FLAG = '--max-old-space-size=256';   // a hub started again by itself carries flags before its whole path (src/node-runtime.js)
 const endAll = async () => { const all = [...held]; for (const c of all) endOwn(c, 'a stand-in'); await Promise.all(all.map((c) => c.over)); };
 
 // ── a scratch checkout ──
@@ -70,6 +78,7 @@ function world(name) {
   if (fs.existsSync(MODULE)) fs.copyFileSync(MODULE, path.join(w, 'scripts', 'hub-stop.mjs'));
   fs.copyFileSync(path.join(REPO, 'src', 'proc-identity.js'), path.join(w, 'src', 'proc-identity.js'));
   fs.writeFileSync(path.join(w, 'stub', 'systemctl'), `#!/bin/sh\necho "$*" >> "${w}/systemctl.log"\n[ -e "${w}/unit" ]\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(w, 'stub', 'git'), `#!/bin/sh\n[ "$1" = rev-parse ] && echo ${HEAD}\n`, { mode: 0o755 });   // any other ask fails, as in a folder that is no checkout
   return w;
 }
 const HOUR = 3600;
@@ -78,13 +87,13 @@ const number = (w, pid, at = 0) => { const f = path.join(w, 'data', 'server.pid'
 /** data/hub-run.json, in the form src/server/hub-memory.js writes */
 const mark = (w, id, over = {}) => fs.writeFileSync(path.join(w, 'data', 'hub-run.json'), JSON.stringify({ v: 1, runId: 'r', pid: id.pid, starttime: id.starttime, bootId: id.bootId, startedAt: Date.now(), ...over }) + '\n');
 /** the end of scripts/update.sh, as shipped, in that folder → { rc, out, unit: what systemctl was asked } */
-function update(w) {
-  const c = spawn('bash', ['-c', 'set -euo pipefail\n' + BRANCH], { cwd: w, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: `${path.join(w, 'stub')}:${path.dirname(process.execPath)}:/usr/bin:/bin`, LANG: 'C.UTF-8', VIBESPACE_SUPERVISED: '1' } });
+function update(w, { moved = true, told = '1', programs = `:${path.dirname(process.execPath)}:/usr/bin:/bin` } = {}) {
+  const c = spawn(BASH, ['-c', ending(moved)], { cwd: w, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: path.join(w, 'stub') + programs, LANG: 'C.UTF-8', ...(told ? { VIBESPACE_SUPERVISED: told } : {}) } });
   let out = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
   return new Promise((r) => c.once('close', (rc) => { let unit = []; try { unit = fs.readFileSync(path.join(w, 'systemctl.log'), 'utf8').trim().split('\n'); } catch { } r({ rc, out, unit }); }));
 }
 const LEFT = /still runs the version before/;
-const leftOut = [], restartOut = [];   // ⑦: what the page is given to read
+const leftOut = [], restartOut = [], stillOut = [], sameOut = [];   // ⑦: what the page is given to read
 const H = fs.existsSync(MODULE) ? await import(pathToFileURL(MODULE).href) : null;
 /** hubStop in this process → { code, said, sent }; `sent` holds each signal when the leg hands its own sender */
 async function stop(w, { opts = {}, look, waitMs = 5000, sender = null, from = H } = {}) {
@@ -106,7 +115,7 @@ async function section(name, run) {
 }
 
 await section('① the red leg: the number in data/server.pid is a stranger\'s', async () => {
-  ok(UPDATE.includes('if systemctl --user is-enabled vibespace') && /\nfi\n$/.test(BRANCH), 'the end of scripts/update.sh is found, from its first question to its last line');
+  ok(BRANCH.startsWith('NEW=1; if ') && BRANCH.includes('\nif systemctl --user is-enabled vibespace') && /\nfi\n$/.test(BRANCH), 'the end of scripts/update.sh is found, from its first question to its last line');
   for (const [name, at] of [['the file is an hour older than it (the number was handed out again)', -HOUR], ['the file is newer than it (a data folder copied or restored)', 5]]) {
     const w = world('stranger'), b = await start(ROOT, path.join(w, 'other.js')); number(w, b.pid, at);
     const u = await update(w), g = await got(b);
@@ -129,9 +138,11 @@ await section('② this folder\'s own server: asked once, ended, started again b
     ['a version before the mark: the number alone, the file written after its start', (x, h) => number(x, h.pid)],
     ['a start that has not written its mark yet: the mark is an older run\'s', (x, h) => { number(x, h.pid); mark(x, { pid: noProcessPid(), starttime: 1, bootId: idOf(h.pid).bootId }); }],
     ['the number file is gone, the mark stands', (x, h) => mark(x, idOf(h.pid))],
+    ['a torn mark beside a good number', (x, h) => { number(x, h.pid); fs.writeFileSync(path.join(x, 'data', 'hub-run.json'), '{"v":1,"pid":'); }],
+    ['started by flags and its whole path, from another folder (what a hub\'s own re-exec leaves)', (x, h) => { number(x, h.pid); mark(x, idOf(h.pid)); }, (x) => start(ROOT, FLAG, [path.join(x, 'server.js')])],
   ];
-  await Promise.all(roads.map(async ([name, put]) => {
-    const x = world('own-road'), h = await start(x, 'server.js'); put(x, h);
+  await Promise.all(roads.map(async ([name, put, run = (x) => start(x, 'server.js')]) => {
+    const x = world('own-road'), h = await run(x); put(x, h);
     const r = await update(x); restartOut.push(r.out);
     ok((await got(h)).ended === true && r.out.includes('✓ Updated and restarted.'), `② ${name}: ended`, r.out);
   }));
@@ -172,6 +183,23 @@ await section('③ what is not told for certain stays, and is said by name', asy
     await stays('no file at all', w, h, 'no server of this folder runs'); number(w, noProcessPid());
     await stays('a number no process carries', w, h, 'no server of this folder runs'); number(w, 'words');
     await stays('a number file that holds no number', w, h, 'no server of this folder runs');
+    // 0 and below name a GROUP to a signal, 1 is every process's first: in the mark and in the number file alike
+    const asked = []; for (const n of [0, 1, -1, -h.pid]) { mark(w, { ...idOf(h.pid), pid: n }); number(w, n); asked.push({ n, ...(await stop(w, { sender: () => true, waitMs: 0 })) }); }
+    ok(asked.every((r) => r.code === H.NOTHING && r.sent.length === 0) && untouched(await got(h)), '③ a number of 0, 1 or below, in the mark and in the number file: nothing signalled', asked);
+  };
+  const names = async () => {
+    const w = world('names'), near = `${w}-2`; fs.mkdirSync(near); fs.writeFileSync(path.join(near, 'server.js'), PROGRAM);
+    const reader = spawn('tail', [`--pid=${process.pid}`, '-f', 'server.js'], { cwd: w, stdio: 'ignore', env: { PATH: process.env.PATH } });
+    held.add(reader); reader.on('error', () => { }); reader.over = new Promise((r) => reader.once('exit', () => { held.delete(reader); r(); }));
+    const ask = async (pid) => { mark(w, idOf(pid)); number(w, pid); return stop(w, { sender: () => true, waitMs: 0 }); };
+    for (const [name, c] of [['a reader of the file in this folder (tail -f server.js)', reader],
+      ['the server of a folder whose path begins with this one\'s, by its whole path', await start(w, FLAG, [path.join(near, 'server.js')])],
+      ['a node program of this folder that was handed another folder\'s server.js', await start(w, 'other.js', [path.join(near, 'server.js')])]]) {
+      const r = await ask(c.pid);
+      ok(r.code === H.NOT_TOLD && r.sent.length === 0 && r.said.includes(`process ${c.pid}, which data/hub-run.json names, is not a server of this folder`), `③ ${name}: nothing signalled, said by name`, r);
+    }
+    const own = await start(ROOT, FLAG, [path.join(w, 'server.js')]), r = await ask(own.pid);
+    ok(r.sent.length === 1 && r.sent[0].join() === `${own.pid},SIGTERM`, '③ CONTROL: the same start with this folder\'s whole path is asked', r);
   };
   const unread = async () => {
     const w = world('unread'), h = await start(w, 'server.js'), id = idOf(h.pid), proc = path.join(w, 'proc'), mine = path.join(proc, String(h.pid));
@@ -189,7 +217,7 @@ await section('③ what is not told for certain stays, and is said by name', asy
     const theirs = await stop(w, { sender: () => { throw Object.assign(new Error('not permitted'), { code: 'EPERM' }); } });
     ok(theirs.code === H.NOT_TOLD && theirs.said === `Nothing was stopped: this folder's server (process ${h.pid}) runs as another user.` && untouched(await got(h)), '③ this folder\'s server of another user: said, and left', theirs);
   };
-  await Promise.all([later(), copied(), others(), none(), unread()]);
+  await Promise.all([later(), copied(), others(), none(), unread(), names()]);
 });
 
 await section('④ a server that does not end gets one signal, never a second or a harder one', async () => {
@@ -197,7 +225,13 @@ await section('④ a server that does not end gets one signal, never a second or
   const r = await stop(w, { waitMs: 300 }), g = await got(h);
   ok(r.code === H.STOPPING && g.terms === 1 && r.said.includes(`(process ${h.pid}) was asked to stop and still runs after`), '④ it got exactly one signal, runs on, and is said to be still stopping', { r, g });
   const words = async (name, program) => { const x = world(name); fs.writeFileSync(path.join(x, 'scripts', 'hub-stop.mjs'), program); return update(x); };
-  const [slow, broken] = await Promise.all([words('slow', 'process.exit(5);\n'), words('broken', 'throw new Error("planted");\n')]);
+  const bare = async (name, over, less) => { const x = world(name); if (less) fs.rmSync(path.join(x, 'scripts', less)); return update(x, over); };
+  const [slow, broken, noNode, noTool] = await Promise.all([words('slow', 'process.exit(5);\n'), words('broken', 'throw new Error("planted");\n'), bare('no-node', { programs: '' }), bare('no-tool', {}, 'hub-stop.mjs')]);
+  for (const [name, r, why] of [['node is not found', noNode, /node: .*not found/], ['the stop script is not there', noTool, /hub-stop\.mjs/]]) {
+    leftOut.push(r.out);
+    ok(r.rc === 0 && why.test(r.out) && LEFT.test(r.out) && !/restarted|restarting/.test(r.out), `④ ${name}: the update ends well and says that nothing was stopped, never a restart`, r);
+  }
+  stillOut.push(slow.out);
   ok(slow.rc === 0 && slow.out.includes('✓ Updated. The server is still stopping: it comes back on the new version as soon as it has ended.') && !LEFT.test(slow.out), '④ …the update\'s words for it', slow);
   ok(broken.rc === 0 && LEFT.test(broken.out) && !/✓ Updated and restarted/.test(broken.out), '④ a stop that fails by itself never reads as a restart, and does not fail the update', broken);
 });
@@ -234,7 +268,7 @@ const call = (k) => new Promise((r) => { const res = { statusCode: 200, status(c
 })();
 `);
   const press = (w, env) => new Promise((r) => {
-    fs.writeFileSync(path.join(w, 'scripts', 'update.sh'), 'set -euo pipefail\n' + BRANCH);
+    fs.writeFileSync(path.join(w, 'scripts', 'update.sh'), ending());
     const c = spawn(process.execPath, [HUB, path.join(REPO, 'src/server/ops-routes.js')], { cwd: w, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: `${path.join(w, 'stub')}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: w, LANG: 'C.UTF-8', ...env } });
     let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
     c.once('close', () => { let j = null; try { j = JSON.parse(out); } catch { } r(j ? { started: !!(j.post.body && j.post.body.success), log: j.log } : { started: false, log: '', err: err.slice(-400) }); });
@@ -250,13 +284,37 @@ const call = (k) => new Promise((r) => { const res = { statusCode: 200, status(c
   ok(held1.g.ended === true && /__UPDATE_EXIT:0/.test(held1.u.log) && held1.u.log.includes('✓ Updated and restarted.'), '⑥b CONTROL: a server whose start says so (run.sh, the container\'s entrypoint) is asked to stop, as before', held1.u);
 });
 
+await section('⑥c a run that brought nothing new', async () => {
+  const SAME = '✓ Already up to date: this run brought nothing new, and the server was not restarted.';
+  const run = async (name, told, whose, moved = false) => { const w = world(name), h = await start(w, whose); mark(w, idOf(h.pid)); number(w, h.pid); return { u: await update(w, { moved, told }), g: await got(h) }; };
+  const [alone, stranger, own, moved] = await Promise.all([run('same-alone', '', 'server.js'), run('same-stranger', '1', 'other.js'), run('same-own', '1', 'server.js'), run('moved-alone', '', 'server.js', true)]);
+  for (const [name, r] of [['a server started by hand', alone], ['under a supervisor, the number a stranger\'s', stranger]]) {
+    sameOut.push(r.u.out);
+    ok(r.u.rc === 0 && untouched(r.g) && r.u.out.includes(SAME) && !LEFT.test(r.u.out), `⑥c ${name}: nothing signalled, «already up to date», and what to do if the server is older than the files`, r);
+  }
+  restartOut.push(own.u.out); leftOut.push(moved.u.out);
+  ok(own.g.ended === true && own.u.out.includes('✓ Updated and restarted.'), '⑥c this folder\'s own server under a supervisor is restarted all the same (the update pressed again)', own);
+  ok(untouched(moved.g) && LEFT.test(moved.u.out) && !moved.u.out.includes(SAME) && moved.u.out.includes('This run was not told that anything starts the server again') && moved.u.out.includes('VIBESPACE_SUPERVISED=1'), '⑥c CONTROL: the commit moved, the same server: it still runs the version before; the words say what the run was told, and how a launcher is named to it', moved);
+});
+
 await section('⑦ what the page reads of it', async () => {
-  const page = fs.readFileSync(path.join(REPO, 'src/lib/app.js'), 'utf8'), m = /&& \/(still runs [^/]+)\/\.test\(st\.log\)\) \{\s*done = true; setPhase\(t\('([^']+)'\), 'ob-warn'\); return;/.exec(page);
+  const page = fs.readFileSync(path.join(REPO, 'src/lib/app.js'), 'utf8'), m = /\(old \|\| \/(still runs [^/]+)\/\.test\(log\)\)\) \{\s*done = true; setPhase\(t\('([^']+)'\), 'ob-warn'\); return;/.exec(page);
   ok(!!m && m.index < page.indexOf("t('Already up to date (v{v})'"), '⑦ the update dialog asks for those words before it would say «Already up to date»');
   const re = new RegExp(m ? m[1] : '$^');
   ok(leftOut.length >= 12 && leftOut.every((o) => re.test(o) && !/restarting/i.test(o)), `⑦ every ending above that stopped nothing (${leftOut.length}) carries them, and none says «restarting», which the dialog takes for a restart`, leftOut.filter((o) => !re.test(o) || /restarting/i.test(o)));
-  ok(restartOut.length === 5 && restartOut.every((o) => /restarting/i.test(o) && !re.test(o)), '⑦ …and every ending that stopped the server is the other way round', restartOut);
-  for (const l of ['zh', 'ja']) ok(!!m && fs.readFileSync(path.join(REPO, `src/lib/i18n-${l}.js`), 'utf8').includes(`"${m[2]}": "`), `⑦ the dialog's sentence has its ${l} words`);
+  ok(restartOut.length === 8 && restartOut.every((o) => /restarting/i.test(o) && !re.test(o)), '⑦ …and every ending that stopped the server is the other way round', restartOut);
+  // THE COUNT: each line of the script that says it was met above, and the slow suite that shows one on a real page counts the same
+  const lines = [...UPDATE.matchAll(/echo "(✓ Updated\.[^"]*still runs the version before[^"]*)"/g)].map((x) => x[1]);
+  ok(lines.length === 3 && lines.every((l) => leftOut.some((o) => o.includes(l))) && fs.readFileSync(path.join(REPO, 'scripts/test-boot-reload-ready.mjs'), 'utf8').includes(`LEFT_LINES.length === ${lines.length},`), `⑦ the script has ${lines.length} such lines, each met above, and test-boot-reload-ready counts as many`, lines);
+  // STILL STOPPING: the dialog waits, whatever «restarting» says; asked before the reload
+  const still = /else if \(ended && \(old \|\| !wasDown\) && \/(The server is still stopping)\/\.test\(log\)\) setPhase\(t\('([^']+)'\)\);\s*else if \(!old && \(wasDown/.exec(page);
+  ok(!!still && stillOut.length === 1 && stillOut.every((o) => o.includes(still[1])) && ![...leftOut, ...restartOut, ...sameOut].some((o) => o.includes(still[1])), '⑦ a server still stopping: the dialog knows that ending by its words, no other ending has them, and it asks before it would reload', still && still[1]);
+  // THE VERSION ON THE DISK: the script's own line, run as shipped, read by the page's own expression
+  const w = world('version'), line = /^echo "== now at .*$/m.exec(UPDATE), read = /const onDisk = \/(.+?)\/\.exec\(log\)/.exec(page); fs.writeFileSync(path.join(w, 'package.json'), '{"version":"9.8.7"}');
+  const c = spawn(BASH, ['-c', line ? line[0] : 'false'], { cwd: w, stdio: ['ignore', 'pipe', 'inherit'], env: { PATH: `${path.join(w, 'stub')}:${path.dirname(process.execPath)}:/usr/bin:/bin` } }); let said = ''; c.stdout.on('data', (d) => { said += d; }); await new Promise((r) => c.once('close', r));
+  const disk = read && new RegExp(read[1]).exec(said);
+  ok(!!disk && disk[1] === '9.8.7' && sameOut.length === 2 && sameOut.every((o) => !re.test(o) && !/restarting/i.test(o)), '⑦ a run that brought nothing new leaves the dialog the version on the disk to compare with the running one: older ⇒ said, the same ⇒ «Already up to date»', { said, read: read && read[1] });
+  for (const l of ['zh', 'ja']) ok([m, still].every((x) => !!x && fs.readFileSync(path.join(REPO, `src/lib/i18n-${l}.js`), 'utf8').includes(`"${x[2]}": "`)), `⑦ the dialog's two sentences have their ${l} words`);
 });
 
 await endAll();

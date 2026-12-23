@@ -2985,6 +2985,7 @@ export default {
   "Updating VibeSpace": "正在更新 VibeSpace",
   "Reload now": "立即刷新",
   "Update complete — reloading…": "更新完成——正在刷新…",
+  "Updated. The server is still stopping: the page reloads by itself once the new version is up.": "已更新。服务器还在停止中：新版本启动后，页面会自动刷新。",
   "Updated, but the server was not restarted: it still runs the version before. The log below says why and what to do.": "已更新，但服务器没有重启，仍在运行之前的版本。原因和处理办法见下方日志。",
   "ignored — this instance uses SSO login": "将被忽略 —— 本实例使用 SSO 登录",
   "Stage": "动态桌面",

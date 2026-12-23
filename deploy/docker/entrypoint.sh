@@ -128,8 +128,8 @@ fi
 # 4. SUPERVISED run (not exec): node exiting must NOT kill the container —
 #    dtach agent sessions live in this PID namespace and a pod restart kills
 #    them all. The respawn loop is what makes in-place self-update work:
-#    scripts/update.sh (⚙ → Update VibeSpace…) kills the server pid, the loop
-#    respawns it on the new code, sessions survive. VIBESPACE_SUPERVISED=1
+#    scripts/update.sh (⚙ → Update VibeSpace…) asks this folder's own server to
+#    stop (scripts/hub-stop.mjs), the loop starts it again on the new code, sessions survive. VIBESPACE_SUPERVISED=1
 #    advertises this restart path to update.sh. SIGTERM (pod shutdown)
 #    forwards to node and exits the loop.
 export VIBESPACE_SUPERVISED=1

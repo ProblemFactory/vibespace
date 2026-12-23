@@ -80,6 +80,13 @@ journalctl --user -u vibespace -f
 The unit intentionally does not build; build at deploy time and restart. Running
 agent sessions survive restarts (dtach owns them, not the server process).
 
+**A launcher of your own** (a system-wide unit, a process manager): an update from
+the page (**⚙ → Update VibeSpace…**) restarts the server only where it was told that
+something starts it again. The user unit above, `./run.sh` and the Kubernetes pod need
+nothing. For any other launcher, give the server `VIBESPACE_SUPERVISED=1` in its
+environment; without it the update lands, the server keeps running the version before,
+the dialog says so, and you restart it yourself.
+
 ## Docker
 
 ```bash

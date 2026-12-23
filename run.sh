@@ -14,9 +14,9 @@ set -u
 cd "$(dirname "$0")"
 # B-3767: the log is THIS user's (a second user's run.sh met the first one's /tmp/vs-server.log and could not open it)
 LOG="${VIBESPACE_LOG:-${TMPDIR:-/tmp}/vs-server-$(id -u).log}"
-# scripts/update.sh restarts a supervised server by killing its pid — the
-# loop below respawns it on the new code (same contract as the container
-# entrypoint's supervisor).
+# The mark «something starts this server again»: scripts/update.sh then asks this
+# folder's own server to stop (scripts/hub-stop.mjs), and the loop below starts it
+# again on the new code (same contract as the container entrypoint's supervisor).
 export VIBESPACE_SUPERVISED=1
 
 if [ -z "${VIBESPACE_NO_BUILD:-}" ]; then

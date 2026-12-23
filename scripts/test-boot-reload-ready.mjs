@@ -11,7 +11,8 @@
 //     restart onto a slow-booting server: the dialog says the server is
 //     starting and the page reloads only after the server is ready;
 //   ②b an update that landed and stopped nothing (scripts/update.sh's own line, its exit 0): the dialog says that the server still
-//     runs the version before — it used to say «Already up to date» (B-55ac);
+//     runs the version before — it used to say «Already up to date» (B-55ac); a server still stopping when the update ends: the dialog
+//     waits, the page never reloads onto the old one; a run that brought nothing new: the running version against the one on the disk;
 //   ③ GET /api/layouts never answers (CDP Fetch holds it): the splash climbs
 //     the retry ladder (a short one via window.__vsBootLadderTest), then shows
 //     the reason in words + Reload; one boot-stuck telemetry event lands on
@@ -152,18 +153,28 @@ const judgeUpdate = (o, pfx) => [
 ];
 
 // ── ②b an update that stopped nothing (B-55ac) ──
-// the update's own words, read off scripts/update.sh: every line it can end with when scripts/hub-stop.mjs signalled no process
+// the update's own words, read off scripts/update.sh: every line it can end with that says the server was not stopped — the files name
+// no server, not told for certain (scripts/hub-stop.mjs signalled no process), and not told that anything starts the server again
+// (the stop script is never asked). test-hub-own-stop ⑦ (quick) reads the same lines and this count
 const LEFT_LINES = [...fs.readFileSync(path.join(repo, 'scripts/update.sh'), 'utf8').matchAll(/echo "(✓ Updated\.[^"]*still runs the version before[^"]*)"/g)].map((m) => m[1]);
-async function legLeftRunning(line) {
-  const out = { line, navs: navs.length };
+const UPDATE_SAYS = fs.readFileSync(path.join(repo, 'scripts/update.sh'), 'utf8');
+const lineOf = (words) => (new RegExp(`echo "(${words}[^"]*)"`).exec(UPDATE_SAYS) || [])[1] || null;
+/** one update that ends with `line`, the version on the disk `disk` (null: the running one) → what the dialog says; `later`: the page's
+ *  clock moved on 9 s once the dialog stands (its «Already up to date» waits 8 s); `wait`: no last word is due, look again after that long */
+async function legEnding(line, { disk = null, later = false, wait = 0, tag = '2b' } = {}) {
+  const out = { line, navs: navs.length, version: await evalJs(`fetch('/api/version').then((r) => r.json()).then((v) => v.version)`) };
   await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/api/self-update*' }] });
-  onPaused = (p) => fulfillJson(p.requestId, /\/status/.test(p.request.url) ? { log: `== now at abc1234\n${line}\n__UPDATE_EXIT:0\n`, running: false } : { success: true });
+  onPaused = (p) => fulfillJson(p.requestId, /\/status/.test(p.request.url) ? { log: `== now at abc1234 (v${disk || out.version})\n${wait ? '== restarting supervised server (pid 4242)\n' : ''}${line}\n__UPDATE_EXIT:0\n`, running: false } : { success: true });
   await evalJs('void app._runSelfUpdate()');
-  out.said = await until(`(() => { const m = document.querySelector('.su-msg.ob-warn, .su-msg.ob-ok, .su-msg.ob-bad'); return m && { text: m.textContent, cls: m.className, log: document.querySelector('.selfupd-log')?.textContent || '' }; })()`, { timeout: 15000 });
-  await shot('2b-left-running.png');
+  if (later) { await until(`document.querySelector('.selfupd-log')?.textContent`, { timeout: 15000 }); await evalJs('void (() => { const now = Date.now.bind(Date); Date.now = () => now() + 9000; })()'); }
+  const look = (sel) => `(() => { const m = document.querySelector('${sel}'); return m && { text: m.textContent, cls: m.className, log: document.querySelector('.selfupd-log')?.textContent || '' }; })()`;
+  if (wait) { await until(`/still stopping/.test(document.querySelector('.su-msg')?.textContent || '')`, { timeout: 15000 }); await sleep(wait); out.said = await evalJs(look('.su-msg')); }
+  else out.said = await until(look('.su-msg.ob-warn, .su-msg.ob-ok, .su-msg.ob-bad'), { timeout: 15000 });
+  await shot(`${tag}-ending.png`);
+  await evalJs(`(() => { const w = document.getElementById('self-update-dialog')?.closest('.window'); for (const x of app.wm.windows.values()) if (x.element === w) app.wm.closeWindow(x.id); document.getElementById('self-update-dialog')?.remove(); return true; })()`);
   await cdp('Fetch.disable'); onPaused = null;
   out.navs = navs.length - out.navs;
-  return out;   // the next leg opens the page anew: the dialog goes with it
+  return out;
 }
 
 // ── ③ a request that never answers ──
@@ -203,10 +214,19 @@ try {
   for (const [n, c, e] of judgeMidBoot(m, '')) check(n, verdictOf(c), e);
   const u = await legUpdate('fix');
   for (const [n, c, e] of judgeUpdate(u, '')) check(n, verdictOf(c), e);
-  check(`②b the update script has a line for each way it stops nothing, and each says so (${LEFT_LINES.length})`, LEFT_LINES.length === 2, LEFT_LINES);
-  const left = await legLeftRunning(LEFT_LINES[LEFT_LINES.length - 1]);
+  check(`②b the update script has a line for each way it stops nothing, and each says so (${LEFT_LINES.length})`, LEFT_LINES.length === 3, LEFT_LINES);
+  const left = await legEnding(LEFT_LINES[LEFT_LINES.length - 1]);
   check(`②b an update that stopped nothing: the dialog says the server still runs the version before, never «Already up to date», and shows the update's own line; the page is not reloaded («${left.said?.text}»)`,
     left.said?.text === 'Updated, but the server was not restarted: it still runs the version before. The log below says why and what to do.' && left.said.cls === 'su-msg ob-warn' && left.said.log.includes(left.line) && left.navs === 0, left);
+  const SAME = lineOf('✓ Already up to date'), STILL = lineOf('✓ Updated\\. The server is still stopping');
+  const still = await legEnding(STILL, { disk: '99.0.0', wait: 3000, tag: '2b-still' });
+  check(`②b a server still stopping when the update ends: the dialog waits and says so, no reload onto the old version («${still.said?.text}»)`,
+    gateOf(STILL) && still.said?.text === 'Updated. The server is still stopping: the page reloads by itself once the new version is up.' && still.said.cls === 'su-msg' && still.navs === 0, still);
+  const older = await legEnding(SAME, { disk: '99.0.0', tag: '2b-older' });
+  check(`②b a run that brought nothing new, the server older than the files: said, never «Already up to date» («${older.said?.text}»)`,
+    gateOf(SAME) && older.said?.text === left.said?.text && older.said.cls === 'su-msg ob-warn' && older.navs === 0, older);
+  const same = await legEnding(SAME, { later: true, tag: '2b-same' });
+  check(`②b a run that brought nothing new, the server at the files' version: «${same.said?.text}»`, gateOf(SAME) && same.said?.text === `Already up to date (v${same.version})` && same.navs === 0, same);
   const h = await legHang();
   check(`③ the splash climbed the ladder in words (${h.lines.slice(0, 2).join(' | ').slice(0, 160)})`, verdictOf(h.lines.some((l) => /^Waiting for the server \(\/api\/layouts: no answer within 1 s\) — trying again in 1 s$/.test(l))), h.lines);
   check(`③ …then the reason in words + Reload after ${(h.ms / 1000).toFixed(1)} s: "${h.lines[h.lines.length - 1]}"`, h.btn === 'Reload now' && gateOf(/^The server did not answer \/api\/layouts \(no answer within 1 s\) after 5 tries\.$/.test(h.lines[h.lines.length - 1] || '')) && h.held >= 5, h); // five boot tries (+ the custom-grid buttons' own ask, off the splash path)

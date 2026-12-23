@@ -1482,7 +1482,10 @@ class App {
         logEl.scrollTop = logEl.scrollHeight;
         if (/restarting/i.test(st.log)) restartSeen = true;
       }
-      const exitM = /__UPDATE_EXIT:(\d+)/.exec(st?.log || '');
+      const log = st?.log || '', exitM = /__UPDATE_EXIT:(\d+)/.exec(log), ended = !!exitM && exitM[1] === '0';
+      // B-55ac: the version this update left on the disk (scripts/update.sh says it before it restarts anything). A server that
+      // answers with another one is the old one: it is never reloaded onto as if it were the new
+      const onDisk = /== now at \S+ \(v([^)\s]+)\)/.exec(log)?.[1], old = !!(v && onDisk && v.version !== onDisk);
       // Failure first — a non-zero exit means the build/pull broke; stop.
       if (exitM && exitM[1] !== '0') {
         done = true; setPhase(t('Update failed (exit {code}) — see the log below', { code: exitM[1] }), 'ob-bad');
@@ -1493,15 +1496,18 @@ class App {
       // version number is unchanged, e.g. re-running update on the latest).
       if (!v) { wasDown = true; setPhase(t('Restarting the service…')); }
       else if (startVersion && v.version !== startVersion) { reload(t('Updated to v{v} — reloading…', { v: v.version })); return; }
-      else if (v && (wasDown || (restartSeen && exitM && exitM[1] === '0'))) { reload(t('Update complete — reloading…')); return; }
+      // asked to stop, and still at it when the update ended: this dialog waits for the new server (the time limit below stands)
+      else if (ended && (old || !wasDown) && /The server is still stopping/.test(log)) setPhase(t('Updated. The server is still stopping: the page reloads by itself once the new version is up.'));
+      else if (!old && (wasDown || (restartSeen && ended))) { reload(t('Update complete — reloading…')); return; }
       // B-55ac: the new version is here and NOTHING was stopped (scripts/update.sh could not tell for certain which process is
-      // this server, found none, or knows of nothing that would start it again): never «already up to date» — the log's own lines say why and what to do
-      else if (exitM && exitM[1] === '0' && /still runs the version before/.test(st.log)) {
+      // this server, found none, or was not told of anything that starts it again), or this run brought nothing new and the server is
+      // older than the files: never «already up to date» — the log's own lines say why and what to do
+      else if (ended && (old || /still runs the version before/.test(log))) {
         done = true; setPhase(t('Updated, but the server was not restarted: it still runs the version before. The log below says why and what to do.'), 'ob-warn'); return;
       }
       // Finished, exit 0, but no restart happened at all (no service manager
       // branch of update.sh) — nothing to reload onto; just confirm.
-      else if (exitM && exitM[1] === '0' && !restartSeen && Date.now() - t0 > 8000) {
+      else if (ended && !restartSeen && Date.now() - t0 > 8000) {
         done = true; setPhase(t('Already up to date (v{v})', { v: v?.version || startVersion }), 'ob-ok'); return;
       }
       if (Date.now() - t0 > 10 * 60 * 1000) {

@@ -1672,9 +1672,9 @@ require('./src/server/old-page.js');
 probeSockets().finally(() => hubForm.then((d) => { hubPort = require('./src/server/hub-port.js').wire(d, { hub, server }); }).then(() => hub.listen(PORT, HOST, () => { bootTrace.listening(); // B2b (the separation, M1 lane B): THE START DECIDES — piped (a start pipe named by VIBESPACE_START_FD) joins the interface's link and never listens; plain listens as before (src/server/hub-port.js). The same boot callback in both · B-1319: after the restore's probes (boot-restore probeSockets) — the one-port demux (src/server/tls.js) — listen errors / EADDRINUSE as before
   const ver = require('./package.json').version;
   console.log(`\n  VibeSpace v${ver} running at http://localhost:${PORT}${hub.bootSuffix()}`); hub.start(); // lane human-cli: the person's CLI index on the machine's own disk is configured in the listen step's LAST turn (below, B-cd4b: its boot write lists the restored survivors, as when the step was one turn) · + " and https://<domain>:PORT" while a certificate is live; start = the boot pass + hourly
-  // PID file for the supervised-restart path (scripts/update.sh in a container:
-  // no systemd — the entrypoint respawn loop restarts us when update.sh kills
-  // this pid; dtach sessions live in the same PID namespace and survive).
+  // PID file for the supervised-restart path (scripts/update.sh under run.sh or in a container: scripts/hub-stop.mjs asks THIS folder's
+  // server to stop, proven by data/hub-run.json or by this number with the file's time and the server's shape, never by the number
+  // alone (B-55ac); the respawn loop starts us again; dtach sessions live in the same PID namespace and survive).
   try { fs.writeFileSync(path.join(__dirname, 'data', 'server.pid'), String(process.pid)); } catch {}
   dataFolder.arm(); // B-8797: the data folder's look, 30 s on (an unref'd timer: the mount table only — never the start's path)
   memSampler.start(); try { hubMemory.boot(); } catch {} // r12252: the previous run's mark read OFF this turn (a setImmediate), then this run's own written · the jobs (1.5 s), the apps (2.5 s) and the engine distribution (4 s) are armed in the listen step's LAST turn (below, B-cd4b: they never run before the step has ended, however many conversations) · lane engine-distribution: the fleet's engine plugin (fleet.json browserEngine) — ONE async job, never on the boot path // Background Work engine: adopt-first, never blocks boot; Layer 0 apps: a rebuilt machine's apps put back (the replay marker hit = nothing)

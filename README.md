@@ -165,7 +165,7 @@ All of this is about Linux. macOS was not measured; no such failure is known the
 
 ### Updating
 
-In VibeSpace, press **⚙ → Update VibeSpace…**: it pulls, installs, builds and restarts the server for you. Agent sessions survive the restart (dtach), and the page reconnects. A restart on its own never updates VibeSpace (since 2.369.397).
+In VibeSpace, press **⚙ → Update VibeSpace…**: it pulls, installs and builds the new version, and restarts the server where something starts it again: the systemd user unit, `./run.sh`, the Kubernetes pod. A server you started by hand (`npm start`) is left running, and you restart it yourself. Agent sessions survive the restart (dtach), and the page reconnects. A restart on its own never updates VibeSpace (since 2.369.397).
 
 Or re-run the install command, or update by hand:
 ```bash
@@ -176,8 +176,9 @@ npm run build
 ```
 Then restart the server the way it runs:
 - the systemd user unit (`./scripts/install-service.sh`): `systemctl --user restart vibespace`
-- the `./run.sh` loop: stop the server process (its pid is in `data/server.pid`) and the loop starts it again on the new code
+- the `./run.sh` loop: `node scripts/hub-stop.mjs` stops this folder's own server and no other process, and the loop starts it again on the new code
 - a plain `npm start`: stop it (Ctrl-C) and run `npm start` again
+- a launcher of your own that starts the server again when it ends (a system-wide unit, a process manager): restart it there. Give the server `VIBESPACE_SUPERVISED=1` in its environment, and **⚙ → Update VibeSpace…** restarts it too
 
 ## How It Works
 
