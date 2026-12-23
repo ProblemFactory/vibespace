@@ -17,11 +17,12 @@
  * THE KEYS ARE BORROWED, NEVER KEPT. ONE helper process per display (src/window-typist-helper.py: python3 + libX11) owns them:
  * at most SPARE_KEYCODES.length, only keys that are EMPTY at that moment (never a key of the person's keyboard, nor one a
  * viewer bound). They are not left bound: a display's VNC server binds a person's composed characters to the same empty keys.
- * The helper gives them back HOLD_MS after a text (HOLD_SECRET_MS after a vault value), so a slow window still reads them, and
- * on every other end: a cancel, a failure; its own stop signals (at once); the hub's death (its stdin closes); a hub that says
- * nothing for GUARD_MS after they were last bound. When the helper itself is killed, a second one sweeps (once the text that is
- * being typed on those keys is over): what is borrowed is
- * written on the display's root window, and every new helper reads that first. Where nobody can sweep (the hub hangs or ends
+ * The helper gives them back HOLD_MS after a text, HOLD_SECRET_MS after a vault value that borrows a key (the keys an agent's text
+ * before it still has go with them then, sooner than their own hold), so a slow window still reads them, and on every other end:
+ * a cancel, a failure; its own stop signals (at once); the hub's death (its stdin closes); a hub that says nothing for GUARD_MS
+ * after they were last bound. When the helper itself is killed, a second one sweeps (once the text that is being typed on those
+ * keys is over): what is borrowed is written on the root window of the display's screen 0, and every new helper reads that
+ * first. Where nobody can sweep (the hub hangs or ends
  * too, the sweep fails) they stay until the next such typing on that display, a viewer's own keyboard table (it replaces the
  * whole map), or the display's end. All the cases: kb-file-structure «THE KEYS A TYPED TEXT BORROWS».
  *

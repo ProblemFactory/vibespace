@@ -56,7 +56,7 @@ except OSError:
         fail("libX11 is not on this machine")
 D, L, I, P = C.c_void_p, C.c_ulong, C.c_int, C.POINTER
 x.XOpenDisplay.restype, x.XOpenDisplay.argtypes = D, [C.c_char_p]
-x.XDefaultRootWindow.restype, x.XDefaultRootWindow.argtypes = L, [D]
+x.XRootWindow.restype, x.XRootWindow.argtypes = L, [D, I]
 x.XInternAtom.restype, x.XInternAtom.argtypes = L, [D, C.c_char_p, I]
 x.XDisplayKeycodes.argtypes = [D, P(I), P(I)]
 x.XGetKeyboardMapping.restype, x.XGetKeyboardMapping.argtypes = P(L), [D, C.c_ubyte, I, P(I)]
@@ -74,7 +74,7 @@ STOPS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
 dpy = x.XOpenDisplay(None)
 if not dpy:
     fail("no X display reachable")
-root = x.XDefaultRootWindow(dpy)
+root = x.XRootWindow(dpy, 0)  # of screen 0, whichever screen DISPLAY names: the map is the server's, and the next helper reads there
 PROP = x.XInternAtom(dpy, b"_VIBESPACE_BORROWED_KEYS", 0)
 _lo, _hi = I(), I()
 x.XDisplayKeycodes(dpy, C.byref(_lo), C.byref(_hi))

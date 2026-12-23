@@ -15,6 +15,7 @@ import time
 
 PATH = os.environ["DISPLAY"]
 GRAB = {"on": False}
+ROOT = 2  # the root window of screen 0, where the note stands
 
 
 class _Cell:
@@ -89,8 +90,8 @@ def XOpenDisplay(_name):
     return 1 if os.path.exists(PATH) else None
 
 
-def XDefaultRootWindow(_d):
-    return 2
+def XRootWindow(_d, screen):
+    return ROOT + screen
 
 
 def XInternAtom(_d, _name, _only):
@@ -121,7 +122,9 @@ def XChangeKeyboardMapping(_d, kc, n, syms, _count):
         _stop()
 
 
-def XChangeProperty(_d, _w, _p, _type, _format, _mode, data, n):
+def XChangeProperty(_d, w, _p, _type, _format, _mode, data, n):
+    if w != ROOT:
+        return  # on another screen's root: no helper reads there
     s = _load()
     s["prop"] = list(data)[:n]
     _save(s)
@@ -133,9 +136,9 @@ def XDeleteProperty(_d, _w, _p):
     _save(s)
 
 
-def XGetWindowProperty(_d, _w, _p, _off, _len, _del, _req, _type, fmt, n, _left, out):
+def XGetWindowProperty(_d, w, _p, _off, _len, _del, _req, _type, fmt, n, _left, out):
     s = _load()
-    v = s.get("prop")
+    v = s.get("prop") if w == ROOT else None
     fmt.value, n.value, out.value = (32, len(v), _Note(v) if s.get("stop") == "note" else list(v)) if v else (0, 0, None)
 
 

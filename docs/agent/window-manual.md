@@ -381,7 +381,9 @@ also when a part was cut off: read the field before you type any of it again.
 The field you name by its `@ref` is focused right before the first key, after that
 wait. If something else takes the keyboard while a text is being typed (a click of the
 user's, a dialog that opens, another act on the same display), the rest goes there, and
-`ok` is said all the same.
+`ok` is said all the same. A dialog that closes during that wait stays the window the
+keys were meant for: they fail there by name (`inject_failed`) and never go to the
+window under it.
 With `--json`, `did.keys` says which way such characters went: `bound-first` (put on
 spare keys before the typing) or `one-by-one` (the way of the note above); a text of
 plain ASCII has no such field.

@@ -622,7 +622,9 @@ side.push((async () => {
   // ① THE TURN FIRST, THEN THE FOCUS (r16355 (2)), through the engine: two texts at once into two fields of one display, while a third text
   // is typed there. What the engine does before that wait is anybody's when it ends: a click, or the other text's own focus, has moved it
   const ENGINE = 'src/server/window-targets-engine.js', NAMES = ['One', 'Two'];
-  const fields = async (name, { WTX = WT, EN = require('../src/server/window-targets-engine.js'), red = false } = {}) => {
+  // how many texts have asked for their turn on a display: `open` takes the place in the line before it answers anything
+  const asked = {}, openTy = TY.open; TY.open = (o) => { const p = openTy(o); asked[o.xenv.DISPLAY] = (asked[o.xenv.DISPLAY] || 0) + 1; return p; };
+  const fields = async (name, { WTX = WT, EN = require('../src/server/window-targets-engine.js') } = {}) => {
     const s = scene(name, { answers: [up(1), up(2), up(1)] }), say = (w) => fs.appendFileSync(s.at('order'), w + '\n');
     const rec = { id: 'da-two', label: 'Two fields', exec: 'x', state: 'ready', display: ':78', pids: { app: 4343, x: null, server: null, wm: null }, starts: {}, backend: 'xpra', startedAt: 1 };
     const node = (n, i) => ({ ref: `@e${i + 1}`, pid: 4343, path: [i], role: 'entry', name: n, actions: [], editable: false, states: ['editable', 'focusable'], bounds: { x: 1, y: 1 + 9 * i, w: 8, h: 4 } });   // editable by STATE alone: focused through the tree, then keys
@@ -635,18 +637,18 @@ side.push((async () => {
       wt, bins: { ...s.bins, gdbus: null }, python: s.python, log: { warn() { }, log() { } }, procExe: () => null });
     const f = E.factsForToken('vsst_T'); E.grantReach(rec.id, { kind: 'session', id: 'w-T', name: 'typer' }); E.setShareMode(rec.id, 'tree'); E.attach(rec.id, f); await E.snapshot(rec.id, f);
     const ahead = await TY.open({ xenv: s.xenv, python: s.python, text: '字' });
-    const both = [['@e1', 'é中'], ['@e2', '文']].map(([ref, t]) => E.act(rec.id, f, { verb: 'type', ref, text: t }).then((r) => r.ok, (e) => e.code || String(e)));
-    await (red ? until(() => /focus:Two/.test(s.order())) : sleep(400));   // both stand in the line now (the red one has focused both)
-    await ahead.end(); const ok2 = await Promise.all(both);
+    const type = (ref, t) => E.act(rec.id, f, { verb: 'type', ref, text: t }).then((r) => r.ok, (e) => e.code || String(e)), stands = (n) => until(() => asked[s.xenv.DISPLAY] === n, 20000);
+    const one = type('@e1', 'é中'), inLine = [await stands(2)], other = type('@e2', '文'); inLine.push(await stands(3));   // each waits in the line now, in this order (the red ones have focused their fields)
+    await ahead.end(); const ok2 = await Promise.all([one, other]);
     E.shutdown();
-    return { said: ok2.join(), order: s.order(), into: text(s.at('into')).split('\x1e').filter(Boolean).join(' | ') };
+    return { said: ok2.join(), waited: inLine.join(), order: s.order(), into: text(s.at('into')).split('\x1e').filter(Boolean).join(' | ') };
   };
   const E_SRC = SRC(ENGINE), LOOP = '      if (aim && !out.at) await aim();\n';
   const early = anchored(anchored(E_SRC, ' signal, aim, python }));\n', ' signal, python }));\n', 'test-window-typist ① the engine\'s aim not handed on'), '        held(); // a lease lost from here on', '        await aim(); held(); // a lease lost from here on', 'test-window-typist ① the engine\'s aim before the wait');
   const soon = anchored(anchored(WT_SRC, LOOP, '', 'test-window-typist ① no aim at the turn'), BIND, '  if (aim) await aim();\n' + BIND, 'test-window-typist ① the aim before the line');
-  const [c, re, rw] = await Promise.all([fields('fields'), fields('red-fields-engine', { EN: MUT.load(ENGINE, early, 'aim-early'), red: true }), fields('red-fields-road', { WTX: MUT.load('src/window-targets.js', soon, 'aim-before-line'), red: true })]);
-  ok(c.said === 'true,true' && c.order === 'born text end text focus:One type end text focus:Two type end' && c.into === 'One é中 | Two 文', 'two texts at once into two fields, behind a third: each has its turn first, then its field is focused, then its keys: each lands in its own', c);
-  ok([re, rw].every((x) => x.said === 'true,true' && /^born text focus:One focus:Two end text type end text type end$/.test(x.order) && x.into === 'Two é中 | Two 文'), 'RED CONTROL: focused before the wait (in the engine, or in the keys road), both texts land in one field and each answers ok', { re, rw });
+  const [c, re, rw] = await Promise.all([fields('fields'), fields('red-fields-engine', { EN: MUT.load(ENGINE, early, 'aim-early') }), fields('red-fields-road', { WTX: MUT.load('src/window-targets.js', soon, 'aim-before-line') })]);
+  ok(c.said === 'true,true' && c.waited === 'true,true' && c.order === 'born text end text focus:One type end text focus:Two type end' && c.into === 'One é中 | Two 文', 'two texts at once into two fields, behind a third: each has its turn first, then its field is focused, then its keys: each lands in its own', c);
+  ok([re, rw].every((x) => x.said === 'true,true' && x.waited === 'true,true' && /^born text focus:One focus:Two end text type end text type end$/.test(x.order) && x.into === 'Two é中 | Two 文'), 'RED CONTROL: focused before the wait (in the engine, or in the keys road), both texts land in one field and each answers ok', { re, rw });
 
   // the keys road alone: asked once, before the first of several batches; what it throws goes to the caller with nothing typed and the
   // keys given back; a lease lost while it looks; a plain ASCII text is asked too
