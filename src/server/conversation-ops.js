@@ -418,19 +418,20 @@ function opsOver(getDeps) {
     const active = D().activeSessions, save = D().savePicks;
     if (!active || typeof active.entries !== 'function' || typeof save !== 'function') return 0;
     const rows = [], due = [], ended = endedOwing(active);
-    const take = (s, whose) => { const v = PICKS.landingOf(s, PICKS.paysOf(s, whose)), key = v ? ownKeyOf(s) : null; if (key) { due.push(s); rows.push({ key, ...v }); } };
-    for (const s of ended.values()) take(s, s.whose);
+    const lost = [], take = (id, s, whose) => { const pays = PICKS.paysOf(s, whose), v = PICKS.landingOf(s, pays), key = v ? ownKeyOf(s) : null; if (key) { due.push(s); lost.push([id, PICKS.droppedOf(s, pays)]); rows.push({ key, ...v }); } };
+    for (const s of ended.values()) take(s.endedRun, s, s.whose);
     for (const [id, s] of active.entries()) {
       if (!s || s._metaUnread || !PICKS.owes(s)) continue;   // (a record the hub could not read yet says nothing: its own read brings it)
       const whose = begunWord(s);
-      if (PICKS.paysOf(s, whose) === 'nothing') { keepPicks(s, { ...PICKS.SAVED }); continue; }
+      if (PICKS.paysOf(s, whose) === 'nothing') { saidDropped(id, 'older', PICKS.droppedOf(s, 'nothing')); keepPicks(s, { ...PICKS.SAVED }); continue; }
       if (whose === 'asking' && PICKS.asksWhose(s)) settleBegun(id, s).catch(() => { });
-      take(s, whose);
+      take(id, s, whose);
     }
     if (!due.length) { askLanded(); return 0; }
     let n = null; try { n = save(rows); } catch (e) { const cause = errWord(e); console.warn(`[picks] ${rows.map((r) => r.key).slice(0, 5).join(', ')}: not saved — ${cause}`); }
     if (n === null) return 0;   // still owed: the next notify asks again
     due.forEach((s, i) => {
+      saidDropped(lost[i][0], s.endedRun ? 'ended' : 'cannot-tell', lost[i][1]);
       if (!s.endedRun) { noteSaved(s, rows[i]); keepLanded(s); return; }
       ended.delete(s.endedRun); for (const l of active.values()) if (l && ownIdOf(l) === ownIdOf(s)) noteSaved(l, rows[i]);   // (the run that came after it: no pick made since it began)
     });
@@ -768,7 +769,10 @@ function opsOver(getDeps) {
       const waits = groupWaits(id, s);
       if (own === null && kind === null) {
         ask.tries++; ask.again = ask.at + BEGUN_AGAIN_MS;
-        if (!ask.said) { ask.said = true; console.warn(`[conversations] ${id}: whether its conversation began in it is not known now; ${waits ? 'the Task Groups it was started in count it meanwhile, and ' : ''}a key that opened it does not reach it until it is`); }
+        if (!ask.said) {   // (each clause where it is so: a window may wait for its name alone, and no key opened it; 主开发 r16791)
+          const picks = PICKS.droppedOf(s, 'nothing'), till = [waits && 'the Task Groups it was started in, or put in before it showed its id, count it meanwhile', picks.length > 0 && `what was stated for this window (${picks.join(', ')}) is not saved until it is`, s._startedByKey !== false && 'a key that opened it, if one did, does not reach it until it is'].filter(Boolean);
+          ask.said = true; console.warn(`[conversations] ${id}: whether its conversation began in it is not known now${till.length ? `; ${till.join(', and ')}` : ''}`);
+        }
         if (waited(id, s)) later(id, s, ask);
         if (waits && ask.tries === BEGUN_SAID_TRIES) startHeard();   // …long enough to be said on its row
         return null;
@@ -778,7 +782,7 @@ function opsOver(getDeps) {
         try { if (typeof D().keepBegun === 'function') D().keepBegun(s); } catch (err) { console.warn(`[conversations] ${id}: that its conversation began here is not in its record (${(err && err.code) || 'an error'}); a restart asks again`); }
       } else {
         s._begunNot = { id: cid, is: own === false ? 'older' : 'cannot', why: own === false ? 'before' : kind, groups: [] };
-        if (own !== false) console.warn(`[conversations] ${id}: whether its conversation began in it cannot be known (${kind})${waits ? ': the Task Groups it was started in count it, as before' : ''}; it is not asked again`);
+        if (own !== false) console.warn(`[conversations] ${id}: whether its conversation began in it cannot be known (${kind})${waits ? ': the Task Groups it was started in, or put in before it showed its id, count it, as before' : ''}; it is not asked again`);
         keepStart(s, id);
       }
       if (waited(id, s)) startHeard();
@@ -1235,6 +1239,8 @@ const endedRuns = new WeakMap();   // activeSessions → Map(webui id → runVal
 // is not to be known). The same list, the same bound
 const endedPicks = new WeakMap();   // activeSessions → Map(webui id → the few facts settlePicks reads)
 const endedOwing = (activeSessions) => (activeSessions && endedPicks.get(activeSessions)) || new Map();
+/** a start's pick that is let go is said (主开发 r16791): one journal line a window, by its code, the kinds of pick alone and never a value */
+function saidDropped(id, code, kinds) { if (kinds.length) console.warn(PICKS.droppedLine(id, code, kinds)); }
 function noteRun(activeSessions, id, session) {
   const v = runValuesOf(session);
   if (!v || !activeSessions || typeof id !== 'string' || !id) return;
@@ -1244,7 +1250,7 @@ function noteRun(activeSessions, id, session) {
   if (runs.size > RUNS_KEPT) runs.delete(runs.keys().next().value);
   if (!PICKS.owes(session) || !v.ids.length || require('../claude-lock-capture.js').liveForkPending(session)) return;
   const word = begunWord(session), whose = word === 'asking' ? 'cannot' : word;
-  if (PICKS.paysOf(session, whose) === 'nothing') { session._picks = { ...PICKS.SAVED }; return; }
+  if (PICKS.paysOf(session, whose) === 'nothing') { saidDropped(id, 'older', PICKS.droppedOf(session, 'nothing')); session._picks = { ...PICKS.SAVED }; return; }
   let owing = endedPicks.get(activeSessions);
   if (!owing) endedPicks.set(activeSessions, owing = new Map());
   owing.delete(id); owing.set(id, { endedRun: id, whose, mode: session.mode, backend: session.backend, claudeSessionId: session.claudeSessionId || null, backendSessionId: session.backendSessionId || null, _effort: session._effort, _picks: session._picks });

@@ -49,10 +49,9 @@ function statedOf({ origins = {}, hint = {}, values = {}, defaults = {} } = {}) 
 /** WHAT A CREATE OWES ITS CONVERSATION. `stated` = statedOf's answer; `reads` = the harness reads the knob back
  *  from the conversation itself (⑤); `askFirst` = the harness's ask-first mode, what a stated «Default» is saved as. The name is bounded as
  *  the rename verb bounds it. → the owed picks (`{}`: nothing stated yet — a press before the id still joins them); a start that CONTINUES a
- *  conversation owes none, nor does one with a flag of the program's own that brings one back (`broughtBack`): what a person changes in that window by hand, before it shows its id, is owed as such (`over`). */
-function birthPicks({ continues = false, broughtBack = false, mode = 'chat', model = '', effort = '', permission = '', askFirst = '', name = '', nameGiven = false, stated = {}, reads = {} } = {}) {
+ *  conversation owes none, nor does one with a flag of the program's own that brings one back (`broughtBack`; `dropped` hears the kinds it stated, for the journal): what a person changes in that window by hand, before it shows its id, is owed as such (`over`). */
+function birthPicks({ continues = false, broughtBack = false, dropped = null, mode = 'chat', model = '', effort = '', permission = '', askFirst = '', name = '', nameGiven = false, stated = {}, reads = {} } = {}) {
   if (continues) return { ...SAVED };
-  if (broughtBack) return { over: [] };
   const st = stated || {}, r = reads || {}, out = {};
   if (mode === 'chat') {
     if (st.model === true && word(model) && !r.model) out.model = word(model);
@@ -62,9 +61,13 @@ function birthPicks({ continues = false, broughtBack = false, mode = 'chat', mod
   }
   const n = nameGiven && st.name !== false ? boundName(name) : '';
   if (n) out.name = n;
-  return out;
+  if (!broughtBack) return out;
+  if (dropped && kindsOf(out).length) dropped(kindsOf(out));
+  return { over: [] };
 }
 
+/** the kinds of pick somebody owes, never a value */
+const kindsOf = (p) => [...KNOBS, 'name'].filter((k) => word(p && p[k]));
 const owes = (s) => !!(s && s._picks && typeof s._picks === 'object' && s._picks.saved !== true);
 
 /** A HAND CHANGE THE STORE COULD NOT TAKE (③), a rename too: owed as it was made — over the pick before, an empty one (it was taken away) as
@@ -103,6 +106,9 @@ function paysOf(s, word) {
 /** …and is that worth asking: a pick of the start itself is owed */
 const asksWhose = (s) => owes(s) && !Array.isArray(s._picks.over) && Object.keys(s._picks).length > 0;
 
+/** …AND WHAT OF A START'S PICKS THAT LETS GO, SAID (主开发 r16791): the kinds alone, for the journal's one line a window (`droppedLine`; `code`: older · brought-back · cannot-tell · ended) */
+const droppedOf = (s, pays) => (!asksWhose(s) ? [] : pays === 'nothing' ? kindsOf(s._picks) : pays === 'name' ? kindsOf(s._picks).filter((k) => k !== 'name') : []);
+const droppedLine = (id, code, kinds) => `[picks] ${id}: what was stated for this window is not saved with the conversation it shows (${code}): ${kinds.join(', ')}`;
 /** WHAT LANDS for a session that owes, its own id known → {config, name, over, leaving}, or null (none of it, or not now: `pays`, paysOf's answer). An effort the start (or a model change) dropped —
  *  the model takes none, or carries its own — is not one a resume should ask for again: the run's own word decides (`_effort`). */
 function landingOf(s, pays) {
@@ -174,4 +180,4 @@ function refusedPress(s, mode, now = Date.now()) {
 /** SAID after a resume whose saved model the provider it runs on does not serve (src/ws-create.js pvModelHere): it started, and on what */
 const NOT_SERVED = '{name}: {provider} does not serve {picked}, the model picked for this conversation — it started on {model}. The pick is kept.';
 
-module.exports = { statedOf, birthPicks, lateChange, handChange, paysOf, asksWhose, landingOf, picksInto, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, SAVED };
+module.exports = { statedOf, birthPicks, lateChange, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, SAVED };

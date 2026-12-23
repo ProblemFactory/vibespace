@@ -1512,7 +1512,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             _bornHere: !(data.resume && data.resumeId) && !data.fork && !data.keeperSid,
             // 主开发 r15027 / r15029 (src/stated-picks.js): what this create STATED, owed to the conversation's own settings until it has its own id
             // (conversation-ops settlePicks) — an instance default, a form's untouched prefill, is none of it
-            _picks: STATED.birthPicks({ continues: !!(data.resume && data.resumeId && !data.fork) || !!data.keeperSid, broughtBack: !data.fork && typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs), mode: sessionMode, model: data._pickedAs, effort: data.effort, permission: data._modeAsked, askFirst: SP.strictestPermission || '', name: data.sessionName, nameGiven: data.purpose !== 'sign-in',
+            _picks: STATED.birthPicks({ continues: !!(data.resume && data.resumeId && !data.fork) || !!data.keeperSid, broughtBack: !data.fork && typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs), dropped: (kinds) => { held.letGo = kinds; }, mode: sessionMode, model: data._pickedAs, effort: data.effort, permission: data._modeAsked, askFirst: SP.strictestPermission || '', name: data.sessionName, nameGiven: data.purpose !== 'sign-in',
               stated: data._stated, reads: { model: typeof harness?.store?.lastTurnModel === 'function', effort: typeof harness?.store?.lastTurnEffort === 'function' } }),
             sockName, socketPath, buffer: '',
           };
@@ -2159,6 +2159,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
 
           activeSessions.set(id, session);
           held.unstarted = null;
+          if (held.letGo) console.warn(STATED.droppedLine(id, 'brought-back', held.letGo));   // (主开发 r16791: said once the window stands; a start refused above opened none)
           if (sessionMode === 'chat') require('./shown-clock.js').noteCreator(session, ws, Date.now());   // C2 (stage C): the creating page shows the window it opened
           // the B-f276 remainder, its read r3 (M4): a pin this create OWED may have been judged while it was still spawning (the read
           // landed in its awaits: the keeper's hook found no session holding the key) — the session takes the keeper's answer now and
