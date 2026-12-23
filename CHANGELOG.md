@@ -2,6 +2,12 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.455 — 2026-12-23
+
+### Fixed
+- Lark and Slack: showing their conversations no longer unseals the account's sign-in for every message; that froze every page and paired machine for seconds.
+- This fix works once the vault is unlocked after a start; until you unlock it, showing Lark or Slack conversations may still freeze VibeSpace.
+
 ## 2.369.454 — 2026-12-22
 
 ### Added
