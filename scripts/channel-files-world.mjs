@@ -139,7 +139,7 @@ function engineOver(E, dir, w, { limits = null, settings = {}, caps = {}, verbs 
     }),
   });
   const deliver = { deliverToConversation: async (cid, text) => { w.woke.push({ cid, text }); return { ok: true, lane: 'message' }; }, stashFor: (cid, e) => { w.woke.push({ cid, text: e.text, stash: true }); return { stored: true, why: null }; }, stashPeek: () => [] };
-  return E.create({ dataDir: dir, env: {}, registry, broadcast: (m) => w.told.push(m), deliver, log: quiet, serverSetting: (k) => settings[k], liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: [] }], now: () => w.now || NOW, placesLimits: limits });
+  return E.create({ dataDir: dir, env: {}, registry, broadcast: (m) => w.told.push(m), deliver, log: { ...quiet, warn: (...a) => { if (w.warned) w.warned.push(a.join(' ')); } }, serverSetting: (k) => settings[k], liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: [] }], now: () => w.now || NOW, placesLimits: limits });
 }
 const rowKey = (c) => `${A}/${c}`;
 const UNREAD = 3;   // what a row says before the scene: read up to its third newest message
@@ -161,12 +161,15 @@ async function folder(name, convs) {
   }
   return folders.get(name);
 }
-/** one engine over its own copy of that folder: nothing of a conversation stands in its memory */
+/** one engine over its own copy of that folder: nothing a READER keeps stands in its memory. What a WRITER judges by (the ids of the log, the
+ *  keys of the side log: made off the loop at a conversation's first write, an open of the file each) is made before the scene, so that what
+ *  opens a file in it is a reader; `cold` = not even that, as after a start. A write told as failed lets the ids go: the next one reads them again */
 async function world(E, tag, made, opts = {}) {
   const from = await folder(...made), dir = path.join(ROOT, tag);
   fs.cpSync(from, dir, { recursive: true });
-  const w = { sent: [], told: [], woke: [], onEvent: null, on: false, calls: [] };
+  const w = { sent: [], told: [], woke: [], warned: [], onEvent: null, on: false, calls: [] };
   w.eng = engineOver(E, dir, w, opts);
+  if (!opts.cold) for (const [c, recs] of made[1]) { await w.eng.store.appendRecords(A, c, [recs.at(-1)]); await w.eng.store.appendSide(A, c, []); }
   w.file = {};
   for (const [c] of made[1]) {
     const side = w.eng.store.sidePath(A, c), log = path.join(path.dirname(path.dirname(side)), path.basename(side));
@@ -180,6 +183,7 @@ async function world(E, tag, made, opts = {}) {
   w.push = (c, r) => w.onEvent({ kind: 'record', eventId: r.vendorId, convId: c, record: r });
   w.send = (c, more = {}) => w.eng.propose({ kind: 'user' }, A, c, { text: 'made-up words', direct: true, ...more });
   w.opens = (c) => (seam.opens.get(w.file[c].log) || 0) + (seam.opens.get(w.file[c].side) || 0);
+  w.lines = (c) => fs.readFileSync(w.file[c].log, 'utf8').split('\n').filter(Boolean).length;
   w.words = (c) => w.told.map((m) => m && m.places && m.places[rowKey(c)]).filter(Boolean);
   w.end = async () => { for (const f of Object.values(w.file)) for (const p of Object.values(f)) { seam.gates.delete(p); landing.delete(p); } await sleep(0); w.eng.stop(); };
   return w;

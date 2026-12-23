@@ -29,6 +29,12 @@
 //      REFUSED: the words are off their way, their sender takes them back; the line, waited for by nobody, stands once and is no loose
 //      rejection (red: let go only when the mark stood). A TAKE-BACK's OWN LINE: once, with its counts, before the sender hears, and only
 //      when something was taken back (red: a line for every ask, waited for by nobody).
+//   ⑩ THE IDS A WRITER JUDGES BY ARE READ OFF THE LOOP, INSIDE THE LOG's LINE (B-54e3, 主开发 r16194): a first message into a log of 8,000, and a
+//      first reaction, read no byte of either file on the loop (reds: the release's reads); a burst into a log nobody has read yet stands in
+//      the order it came, a doubled copy once (red: no line); the read has its bound in bytes, and a copy older than what was read is
+//      stored a second time (control: no bound met); a log that cannot be read refuses the message, writes nothing and is said once (red:
+//      taken for an empty one — a stored message stands twice); so does one that changes under every read (red: refused, and not a word); an
+//      account removed meanwhile is told so, a message's writer and a place's (reds: told its log changed).
 // Run: node scripts/test-channel-store-lines.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -232,7 +238,8 @@ console.log('④ an account removed: a write that still waits when the removal h
       if (remove) { const p = await o.st.purgeAccount(A); out.done = p.done; out.at = under(o); }
       if (again) await o.st.adapters.update((ad) => { ad.adapters.push({ id: A, kind: 'made-up' }); });
       app.go();
-      const [x, y, z] = await Promise.all([a, b, c]);
+      const told = (p) => p.catch((e) => ({ appended: 0, code: e && e.code }));   // a copy that asks nobody may still be refused by its read of the log
+      const [x, y, z] = await Promise.all([a, b, c].map(told));
       Object.assign(out, { appended: x.appended + y.appended, side: z.appended, gone: x.gone === true && y.gone === true && z.gone === true, left: under(o) });
       if (remove) { const l = await o.st.appendRecords(A, C, [rec(3, T)]); out.later = { appended: l.appended, gone: l.gone === true, stand: linesOf(o).map(idOf).join(), left: under(o).length }; }
     } finally { fs.promises.mkdir = M0; app.go(); }
@@ -249,7 +256,8 @@ console.log('④ an account removed: a write that still waits when the removal h
   // one still waited: they make nothing in the new one's log, and its own first message stands there alone
   ok(g.later.gone && g.later.appended === 0 && g.later.left === 0 && g.later.stand === '', '④ a message that comes after the removal is told the account is gone, and makes nothing', g.later);
   const EPOCH = 'return () => goneAccounts.has(adapterId) || (purgeSeq.get(adapterId) || 0) !== ep; }', LATE = '    if (goneAccounts.has(adapterId)) return { appended: 0, duplicates: 0, lastAt: null, lastText: null, healed: false,';
-  const late = await scene([[LATE, LATE.replace('goneAccounts.has(adapterId)', 'false'), 'a message after the removal is let in'], [EPOCH, 'return () => false; }', 'and nothing down the road asks either']], 'late');
+  const late = await scene([[LATE, LATE.replace('goneAccounts.has(adapterId)', 'false'), 'a message after the removal is let in'], [EPOCH, 'return () => false; }', 'and nothing down the road asks either'],
+    ['    if (goneAccounts.has(adapterId)) throw logChanged();   // r7787 (c)', '    // r7787 (c)', 'nor the maker of its ids'], ['          if (goneAccounts.has(adapterId) || (purgeSeq.get(adapterId) || 0) !== ep) throw logChanged();', '          ', 'nor when it has read']], 'late');
   ok(late.later.appended === 1, 'RED CONTROL (nobody asks whether the account is gone): the late message is written under the removed account\'s name', late.later);
   const re = await scene([], 'added-again', { again: true });
   ok(re.held && re.done === true && re.gone && re.appended === 0 && re.side === 0 && re.later.appended === 1 && re.later.stand === 'm000003', '④ the account removed and added again while two messages and a reaction of the removed one waited: they make nothing in the new one\'s log, its own message stands there alone', re);
@@ -546,6 +554,83 @@ console.log('⑧ a group\'s line is counted once while it is being written; «en
   ok(tb.came && tb.early === false && tb.n === 2 && tb.again === 0 && tb.lines === 1 && tb.row === '2 2 0 true', '⑨ two messages taken back, and asked for once more: one line with their two ids, two taken, none asked, written before the sender hears; nothing left to take writes none', tb);
   const TOLD = 'const told = taken.length ? store.audit({ kind: \'take-back\',', tbr = await taking(MB.load('src/server/groups-engine.js', anchored(anchored(GSRC, TOLD, TOLD.replace('taken.length', 'true'), 'a line for every ask'), '    const g = getGroup(gid) || g0;\n    await told;\n', '    const g = getGroup(gid) || g0;\n', 'answered before it'), 'a-line-for-every-ask'), UNTIL);
   ok(tbr.early === true && tbr.lines === 2, `RED CONTROL (a line for every ask, waited for by nobody): answered before it is written, and ${tbr.lines} lines of one take-back`, tbr);
+}
+console.log('⑩ the ids a writer judges by are read off the loop, inside the log\'s line; a log that cannot be read is no empty one');
+{
+  const rx = (i) => ({ k: 'rx', msg: rec(i, T).vendorId, at: T + i, form: 'delta', op: 'add', key: 'ok', actor: { id: 'p1', name: '' }, src: 'event', rid: `r${i}` });
+  /** a store that has read nothing yet, over a log of `n` messages and a side log of as many reactions, 2,000 at most (no compaction is due) */
+  const cold = (n, opts = {}, Smod = S) => {
+    const o = open(opts, Smod), all = (f, one, n) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Array.from({ length: n }, (_, i) => `${JSON.stringify(one(i))}\n`).join('')); };
+    all(logOf(o), (i) => rec(i, T - (n - i) * 60e3), n); all(o.st.sidePath(A, C), rx, Math.min(n, 2000)); return o;
+  };
+  /** what is read of the two files while `run` runs: `sync` = the bytes of synchronous calls, `awaited` = the bytes of handles, `opens` = those handles; `held`: they wait for it (`held.only`: that file's alone), `refuse`: they fail with it */
+  const readsOf = async (o, run, { held = null, refuse = null } = {}) => {
+    const mine = new Set([logOf(o), o.st.sidePath(A, C)]), fds = new Set(), was = { openSync: fs.openSync, readSync: fs.readSync, readFileSync: fs.readFileSync }, O0 = fs.promises.open, out = { sync: 0, awaited: 0, opens: 0 };
+    fs.openSync = function (f, ...a) { const fd = was.openSync.call(this, f, ...a); if (mine.has(String(f))) fds.add(fd); return fd; };
+    fs.readSync = function (fd, ...a) { const n = was.readSync.call(this, fd, ...a); if (fds.has(fd)) out.sync += n; return n; };
+    fs.readFileSync = function (f, ...a) { const b = was.readFileSync.call(this, f, ...a); if (mine.has(String(f))) out.sync += b.length; return b; };
+    fs.promises.open = async function (f, flags, ...a) {
+      if (!mine.has(String(f)) || flags !== 'r') return O0.call(this, f, flags, ...a);
+      out.opens++; if (held && (!held.only || held.only === String(f))) { held.came = true; await held.p; } if (refuse) throw Object.assign(new Error('a placed refusal of the disk'), { code: refuse });
+      const h = await O0.call(this, f, flags, ...a), r0 = h.read.bind(h); h.read = async (...x) => { const r = await r0(...x); out.awaited += r.bytesRead; return r; }; return h;
+    };
+    try { out.v = await run(); } finally { Object.assign(fs, was); fs.promises.open = O0; }
+    return out;
+  };
+  const READ = "          const r = await readTailSettled(adapterId, convId, { limit: DEDUP_MAX, raw: true, pick: asKnown, maxBytes: dedupReadBytes, windowBytes: DEDUP_WINDOW_BYTES });\n";
+  // the first message, and the first reaction, since the start
+  const first = async (Smod) => {
+    const o = cold(8000, {}, Smod), m = await readsOf(o, () => o.st.appendRecords(A, C, [rec(8000, T), rec(7990, T)])), r = await readsOf(o, () => o.st.appendSide(A, C, [rx(8000), rx(1990)]));
+    const out = { log: [m.sync, m.opens, m.v.appended, m.v.duplicates], side: [r.sync, r.opens, r.v.appended, r.v.duplicates] }; shut(o); return out;
+  };
+  const f = await first(S), fr = await first(copy([[READ, "          const r = { records: readTail(adapterId, convId, { limit: DEDUP_MAX, strict: true }) };\n", 'the log read on the loop'],
+    ['new Set(await sideWalk(adapterId, convId, (line) => { try { return sideKey(JSON.parse(line)); } catch { return null; } }))', 'new Set(sideLines(adapterId, convId, { strict: true }).map(sideKey))', 'the side log too']], 'ids-on-loop'));
+  ok(f.log.join() === '0,1,1,1' && f.side.join() === '0,1,1,1', '⑩ a first message into a log of 8,000, and a first reaction: not a byte of either file read on the loop, one read off it each; the stored copies beside them are duplicates', f);
+  ok(fr.log[0] > 0 && fr.log[1] === 0 && fr.log[2] === 1 && fr.log[3] === 1 && fr.side[0] > 0 && fr.side[1] === 0, `RED CONTROL (the release's reads): ${fr.log[0]} and ${fr.side[0]} bytes on the loop`, fr);
+  // four messages in one burst, the ids not read yet
+  const burst = async (Smod) => {
+    const o = cold(300, {}, Smod), X = rec(301, T), Y = rec(302, T - 1), r = await readsOf(o, () => Promise.all([X, Y, { ...X, text: 'a doubled copy' }, rec(299, T)].map((x) => o.st.appendRecords(A, C, [x]))));
+    const out = { opens: r.opens, appended: r.v.map((w) => w.appended).join(), log: linesOf(o).slice(300).map(idOf).join() }; shut(o); return out;
+  };
+  const b = await burst(S), br = await burst(copy([['    return inLine(logLine, `${adapterId}/${convId}`, () => appendInLine(adapterId, convId, records, list, { poll, gone }));', '    return appendInLine(adapterId, convId, records, list, { poll, gone });', 'an append in no line']], 'no-line-cold'));
+  ok(b.opens === 1 && b.appended === '1,1,0,0' && b.log === 'm000301,m000302', '⑩ two messages, a doubled copy of the first and a stored one in one burst: one read, the two in the order they came, once each', b);
+  ok(br.log.split('m000301').length === 3, `RED CONTROL (appends in no line): each judged before the first was learned — «${br.log}»`, br);
+  // the bound in bytes: past it the ids of the older messages are not known
+  const bounded = async (opts) => {
+    const o = cold(400, opts), r = await readsOf(o, () => o.st.appendRecords(A, C, [rec(399, T), rec(0, T)]));
+    const out = { awaited: r.awaited, dup: r.v.duplicates, newest: count(o, 'm000399'), oldest: count(o, 'm000000') }; shut(o); return out;
+  };
+  const w = await bounded({ dedupReadBytes: 16 * 1024 }), all = await bounded({});
+  ok(w.awaited === 16 * 1024 && w.dup === 1 && w.newest === 1 && w.oldest === 2, '⑩ a log larger than the read\'s bound: no byte more is read, a copy of a new message is a duplicate, one older than what was read is stored a second time', w);
+  ok(all.awaited > 16 * 1024 && all.dup === 2 && all.oldest === 1, 'CONTROL: the bound not met, both are duplicates', all);
+  // a log that cannot be read: twice, then it can
+  const unread = async (Smod, code = 'EIO') => {
+    const said = [], o = cold(50, { log: { ...quiet, warn: (...a) => said.push(a.join(' ')) } }, Smod), offer = () => o.st.appendRecords(A, C, [rec(49, T), rec(50, T)]).then((x) => `${x.appended} new`, (e) => `refused ${e.code}`), told = [];
+    for (let i = 0; i < 2; i++) told.push((await readsOf(o, offer, { refuse: code })).v);
+    const after = linesOf(o).length; told.push(await offer());
+    const out = { told: told.join(', '), after, said: said.filter((l) => l.includes('could not be read')).length, stored: count(o, 'm000049'), fresh: count(o, 'm000050') }; shut(o); return out;
+  };
+  const u = await unread(S), ur = await unread(copy([[READ, READ.replace('const r = ', 'let r; try { r = ').replace('\n', ' } catch { r = { records: [] }; }\n'), 'an unread log taken for an empty one']], 'unread-is-empty'));
+  ok(u.told === 'refused EIO, refused EIO, 1 new' && u.after === 50 && u.said === 1 && u.stored === 1 && u.fresh === 1, '⑩ a log that cannot be read refuses the message by the error\'s name and nothing is written; two refusals are said once; offered again when it can be read, it stands once', u);
+  ok(ur.told.startsWith('2 new') && ur.stored === 2, `RED CONTROL (taken for an empty log): a stored message is written a second time (${ur.stored})`, ur);
+  const cg = await unread(S, 'ECHANGED'), cgr = await unread(copy([['if (e && !noSetSaid.has(key) &&', "if (e && e.code !== 'ECHANGED' && !noSetSaid.has(key) &&", 'a changing log not said']], 'changing-unsaid'), 'ECHANGED');
+  ok(cg.told === 'refused ECHANGED, refused ECHANGED, 1 new' && cg.after === 50 && cg.said === 1 && cg.stored === 1 && cg.fresh === 1, '⑩ a log that changes under every read of it: refused, nothing written, said once; then it stands once', cg);
+  ok(cgr.told === cg.told && cgr.said === 0, 'RED CONTROL (not said): refused twice, and the journal holds no word of it', cgr);
+  // the account removed while its log is read
+  const removed = async (Smod, place = false) => {
+    const o = cold(50, {}, Smod), held = Object.assign(gate(), { only: logOf(o) }), out = {}, write = () => (place ? o.st.widenPlaces(A, C, [{ vendorId: rec(49, T).vendorId, threadKey: 't1' }]) : o.st.appendRecords(A, C, [rec(50, T)]));
+    const r = await readsOf(o, async () => {
+      const p = write().then((x) => (x.gone ? 'gone' : 'written'), (e) => `threw ${e.code}`); out.came = await turns(() => held.came);
+      const q = o.st.purgeAccount(A); held.go(); const said = await p; out.done = (await q).done; return said;
+    }, { held });
+    out.said = r.v; out.left = fs.existsSync(logOf(o)); shut(o); return out;
+  };
+  const g = await removed(S), gr = await removed(copy([['catch (e) { if (gone()) return removed(); throw e; }', 'catch (e) { throw e; }', 'the removal not looked at']], 'removed-unseen'));
+  ok(g.came && g.said === 'gone' && g.done === true && !g.left, '⑩ an account removed while the ids of a message\'s log are read: the message is told the account is gone, no file stands', g);
+  ok(gr.came && gr.said === 'threw ECHANGED', 'RED CONTROL (the removal not looked at): it is told its log changed, and would be offered again', gr);
+  const pg = await removed(S, true), pr = await removed(copy([['catch (e) { if (gone()) return removed; throw e; }', 'catch (e) { throw e; }', 'the removal not looked at by a place']], 'removed-unseen-place'), true);
+  ok(pg.came && pg.said === 'gone' && pg.done === true && !pg.left, '⑩ …and so is the writer of a place', pg);
+  ok(pr.came && pr.said === 'threw ECHANGED', 'RED CONTROL (not looked at there): a place that «could not be written», of an account that is gone', pr);
 }
 for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 18, label: 'B-574d the channel store\'s lines ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
 report();

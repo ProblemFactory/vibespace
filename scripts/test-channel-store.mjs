@@ -453,25 +453,25 @@ async function boundaryRetry(PS, name, land, { restart = false } = {}) {
 // was CACHED, the next append wrote the whole re-offered batch as fresh, and a
 // replayed boundary record landed twice for ever. The rebuild runs on every
 // conversation's FIRST append after a boot, so this is the post-restart shape.
-// Driven through the REAL module with `fs.openSync` failing ONCE on the log
-// at the rebuild (a fresh store over an existing log = a restart), the batch
+// Driven through the REAL module with the log's open failing ONCE (the
+// awaited one: since B-54e3 the rebuild reads off the loop) at the rebuild (a fresh store over an existing log = a restart), the batch
 // being the boundary replay Lark's anchor semantics guarantee ([v5, v6] after
 // v1..v5 are on disk). The fixed module THROWS the errno out of
 // `appendRecords` (the pass fails, the anchor stays), lands nothing, caches
 // nothing, and the retry appends only v6; the pre-fix bytes land v5 again.
-const realOpenSync = fs.openSync;
+const realOpenSync = fs.openSync, realOpen = fs.promises.open;
 function faultNextOpen(fpWanted, code) {
   let armed = true;
-  fs.openSync = function (fp, ...rest) {
-    if (armed && String(fp) === fpWanted) {
-      armed = false;
-      const e = new Error(`${code}: injected open failure, open '${fp}'`); e.code = code; e.syscall = 'open'; e.path = fp;
-      throw e;
-    }
-    return realOpenSync.call(fs, fp, ...rest);
+  const refuse = (fp) => {
+    if (!armed || String(fp) !== fpWanted) return;
+    armed = false;
+    const e = new Error(`${code}: injected open failure, open '${fp}'`); e.code = code; e.syscall = 'open'; e.path = fp;
+    throw e;
   };
+  fs.openSync = function (fp, ...rest) { refuse(fp); return realOpenSync.call(fs, fp, ...rest); };
+  fs.promises.open = async function (fp, ...rest) { refuse(fp); return realOpen.call(fs.promises, fp, ...rest); };
 }
-const unfaultOpen = () => { fs.openSync = realOpenSync; };
+const unfaultOpen = () => { fs.openSync = realOpenSync; fs.promises.open = realOpen; };
 /** Five records on disk, a RESTART, then the boundary replay [v5, v6] with
  *  the log's open failing once at the rebuild. */
 async function rebuildUnderFault(PS, name, code) {
@@ -522,15 +522,15 @@ async function rebuildUnderFault(PS, name, code) {
     ok(!threw && gateOf(Array.isArray(got)) && got.length === 0, 'a plain (non-strict) reader still answers an unreadable log with an empty read — the refusal is scoped to the one caller whose answer writes bytes', JSON.stringify({ threw: threw && threw.code, got }));
     st.close();
   }
-  ok(fs.openSync === realOpenSync, 'the open-fault harness restored fs.openSync');
+  ok(fs.openSync === realOpenSync && fs.promises.open === realOpen, 'the open-fault harness restored both opens');
 }
 
-// ⑤j NEGATIVE CONTROL — the r4 bytes (both catches swallow every error) must
+// ⑤j NEGATIVE CONTROL — the r4 rule (every error of the rebuild's read is an empty log) must
 // return {appended:2} on the faulted first call and serve v5 TWICE for ever.
 {
   const src = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf-8');
-  const PRE = editAnchor(editAnchor(src, "if (strict && e.code !== 'ENOENT') throw e; ", '', "src/channel-store.js", 'first'), "if (strict) throw e; ", '', "src/channel-store.js", 'first');
-  ok(PRE !== src && (PRE.match(/throw e/g) || []).length === (src.match(/throw e/g) || []).length - 2, 'NEGATIVE CONTROL setup: the r4 spelling (every read error is an empty read) was reconstructed from the shipped bytes');
+  const PRE = editAnchor(src, "catch (e) { if (e && e.code === 'ENOENT') return { records: [], whole: true }; throw e; }", 'catch { return { records: [], whole: true }; }', "src/channel-store.js");
+  ok(PRE !== src && (PRE.match(/throw e/g) || []).length === (src.match(/throw e/g) || []).length - 1, 'NEGATIVE CONTROL setup: the r4 rule (every read error is an empty read) was put back into the shipped bytes');
   const pf = MUTCS.write('src/channel-store.js', PRE, 'prefix');
   try {
     const PS = require(pf);
@@ -540,7 +540,7 @@ async function rebuildUnderFault(PS, name, code) {
     ok(r.served === 'v1,v2,v3,v4,v5,v5,v6' && r.dup === 1 && r.unread === 7,
       'NEGATIVE CONTROL: …and the log serves seven rows for six records, for ever', `${r.served} unread=${r.unread}`);
   } finally { /* MUTCS's scratch dir is removed at exit */ }
-  ok(fs.openSync === realOpenSync, 'the open-fault harness restored fs.openSync after the control too');
+  ok(fs.openSync === realOpenSync && fs.promises.open === realOpen, 'the open-fault harness restored both opens after the control too');
 }
 
 // ── ⑤h HISTORY BEYOND ONE WINDOW IS REACHABLE (r3) ──
@@ -1051,7 +1051,7 @@ console.log('\n⑫ the side-log cost census — bounded reads, append-only write
     sideWindow: 'the lines of the read window — sideTail(…, SIDE_READ_BYTES)',
     sideLines: 'sideWindow',
     sideWalk: 'B-54e3: the same window OFF THE LOOP — at most SIDE_READ_BYTES from the end, SIDE_WINDOW_BYTES at a time through a FileHandle (readExact)',
-    sideDedupSet: 'the dedup rebuild — sideLines (the window)',
+    sideDedupSet: 'the keys a side line is judged by — sideWalk (the window, off the loop: B-54e3)',
     sideInLine: 'the work of appendSide, one at a time a log (its line of work, B-574d) — appendLines (append-only) + the growth compaction past SIDE_COMPACT_BYTES, backed off SIDE_KEEP_BYTES after a failure',
     readSide: 'sideTail (the window, ≥ 64 KiB, default SIDE_READ_BYTES)',
     trimSide: 'sideWindow + a temp write ≤ SIDE_KEEP_BYTES + rename',

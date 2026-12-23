@@ -2703,9 +2703,11 @@ function create(deps = {}) {
         continue;
       }
       if (outlived(rec, e)) return;
-      if (r && r.kind === 'reply' && r.record) { await landById(rec, e, h.convId, r); f.counters.missingFetched++; }
-      else if (r && r.kind === 'root' && r.rootPatch) { await store.widenPlaces(rec.id, h.convId, [r.rootPatch], { src: 'byid' }).catch((err) => placeUnwritten(`${rec.id}/${h.convId}`, err)); f.counters.missingFetched++; }
-      else f.counters.missingOther++;
+      try {
+        if (r && r.kind === 'reply' && r.record) { await landById(rec, e, h.convId, r); f.counters.missingFetched++; }
+        else if (r && r.kind === 'root' && r.rootPatch) { await store.widenPlaces(rec.id, h.convId, [r.rootPatch], { src: 'byid' }).catch((err) => placeUnwritten(`${rec.id}/${h.convId}`, err)); f.counters.missingFetched++; }
+        else f.counters.missingOther++;
+      } catch (err) { if (!outlived(rec, e)) e.feedMissing.set(vid, h); throw err; }   // B-54e3 (主开发 r16194 (4)): not stored (its log could not be read, or written) — the hit waits, and the pass fails: the account's ladder paces the next ask
       rememberById(e, vid, (r && r.kind) || 'absent');
     }
     if (e.byIdMem.size > FEED_MISSING_MAX) for (const k of [...e.byIdMem.keys()].slice(0, e.byIdMem.size - FEED_MISSING_MAX)) e.byIdMem.delete(k);

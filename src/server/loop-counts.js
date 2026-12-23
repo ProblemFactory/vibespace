@@ -8,7 +8,8 @@
  * `work()` = a piece of work the loop did, by its cause and by who asked, with its milliseconds (B-54e3, 主开发 r16155 B: a channel's thread
  * entries and indexes, src/server/channel-places.js). The words are the line's own lists; one that is not on its list counts as «other» —
  * never dropped in silence as inc() drops a name it does not know.
- * `read()` = a read of a channel conversation's files that held the loop (B-54e3, 主开发 r16194: src/channel-store.js), with its milliseconds.
+ * `read()` = a read of a channel conversation's files that held the loop (B-54e3, 主开发 r16194: src/channel-store.js), with its milliseconds;
+ * `logSet` alone is made off the loop: its milliseconds are what the first message waited.
  */
 const { THREAD_WORDS, LOG_READS } = require('../loop-day-report.js');
 const NAMES = Object.freeze(['wsIn', 'wsOut', 'parsedChars', 'creates', 'resumes', 'writes', 'threadLate', ...LOG_READS.flatMap((r) => [`${r}Reads`, `${r}Ms`])]);

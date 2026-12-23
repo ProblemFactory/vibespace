@@ -21,7 +21,7 @@
 //      driven once and counted once; who asked; the loop's time (a record whose view stands 40 ms is in it); what stands. RED in copies: the cause
 //      of an entry's going not kept (every build «first»), a write that does not name itself («entry»), a mistyped word («other», never silence).
 //   ⑦ THE READS OF A CONVERSATION's FILES THAT HOLD THE LOOP, COUNTED (主开发 r16194): the set a writer judges by, made at a conversation's
-//      first message; every other read of the log, a call one; the side log's window; the side log for a page. A set that stands is not read again; a
+//      first message (off the loop since the appends' cure: its time is what that message waited); every other read of the log, a call one; the side log's window; the side log for a page. A set that stands is not read again; a
 //      set over no record and a side log that is not there are no read; a window's page reads neither file there (B-54e3). RED in copies: a set made
 //      and not told, a page that asks the side log on the loop.
 import path from 'node:path';
@@ -295,7 +295,7 @@ console.log('⑦ THE READS OF A CONVERSATION\'s FILES THAT HOLD THE LOOP, COUNTE
   const w = await world(ENG, 'counts-reads'), E = w.eng, st = E.store, o = {};
   const rec = (conv, id) => ({ ...w.m, convId: conv, vendorId: id, at: w.clock(), threadKey: null, root: null, replyTo: null });
   // a log whose every open stands 40 ms, while f runs
-  const slow = async (f) => { const real = fs.openSync; fs.openSync = (p, ...a) => { if (String(p).includes(ANN)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40); return real(p, ...a); }; try { return await f(); } finally { fs.openSync = real; } };
+  const slow = async (f) => { const real = fs.promises.open; fs.promises.open = async (p, ...a) => { if (String(p).includes(ANN)) await new Promise((r) => setTimeout(r, 40)); return real(p, ...a); }; try { return await f(); } finally { fs.promises.open = real; } };
   o.known = await did(async () => (await st.appendRecords(A, ANN, [{ ...rec(ANN, 'read-0'), at: w.clock() - 2 * 86400e3 }])).appended);
   const cut = st.trim(A, ANN, { days: 1, maxRecords: 1e6, floorDays: 0 }).removed;   // that one is past the day: the log is written anew, its set goes with it
   o.first = await did(() => slow(async () => (await st.appendRecords(A, ANN, [rec(ANN, 'read-1')])).appended)); o.next = await did(async () => (await st.appendRecords(A, ANN, [rec(ANN, 'read-2')])).appended);
@@ -318,14 +318,15 @@ console.log('⑦ THE READS OF A CONVERSATION\'s FILES THAT HOLD THE LOOP, COUNTE
     r.copy = await did(async () => (await s.appendRecords(A, OPS, [{ ...rec(OPS, 'read-3'), threadKey: 'omt_copy' }])).widened.length); r.copy2 = await did(async () => (await s.appendRecords(A, OPS, [{ ...rec(OPS, 'read-4'), threadKey: 'omt_copy' }])).widened.length);
     r.side = await did(() => s.readSide(A, OPS, { msgs: new Set(['read-3']) }).length);
     r.unread = await did(() => (s.countSince(A, OPS, 0) > 0 ? 1 : 0));
+    const s2 = S.createChannelStore({ dir, log: quiet, onLoopRead: LC.read }); r.cold = await did(() => (s2.findRecord(A, OPS, 'read-4') || {}).threadKey);   // and once more over the same files, a message asked first
     r.none = await did(async () => (await s.appendRecords(A, 'made-up-room', [rec('made-up-room', 'read-5')])).appended + s.readSide(A, 'made-up-room', {}).length);
     return r;
   };
   const g = await again(require(path.join(REPO, ST_REL)), 'again');
-  ok(g.first.n === '1/0/0/0' && g.next.n === '0/0/0/0' && g.copy.v === 1 && g.copy.n === '0/0/1/0' && g.copy2.v === 1 && g.copy2.n === '0/0/0/0' && g.side.v === 1 && g.side.n === '0/0/0/1' && g.unread.v === 1 && g.unread.n === '0/1/0/0' && g.none.v === 1 && g.none.n === '0/0/0/0',
-    `after a start: the first message makes the set (${g.first.n}), the next nothing (${g.next.n}); the first copy that names a thread reads the side log once, its own set — the places are read off the loop (${g.copy.n}), the next one never (${g.copy2.n}); one message's side lines (${g.side.n}); the unread counted anew (${g.unread.n}); a conversation with no file yet: ${g.none.n}`, g);
-  const r1 = await again(MC.load(ST_REL, anchored(ST_SRC, "    if (s.size) loopRead('logSet', t0);\n", '', 'a set made and not told'), 'counts-set-untold'), 'red');
-  ok(r1.first.v === 1 && r1.first.n === '0/0/0/0' && r1.copy.n === '0/0/1/0', `RED (a set made and not told): the first message reads ${r1.first.n}`, r1);
+  ok(g.first.n === '1/0/0/0' && g.next.n === '0/0/0/0' && g.copy.v === 1 && g.copy.n === '0/0/0/0' && g.copy2.v === 1 && g.copy2.n === '0/0/0/0' && g.cold.v === 'omt_copy' && g.cold.n === '0/1/1/0' && g.side.v === 1 && g.side.n === '0/0/0/1' && g.unread.v === 1 && g.unread.n === '0/1/0/0' && g.none.v === 1 && g.none.n === '0/0/0/0',
+    `after a start: the first message makes the set (${g.first.n}), the next nothing (${g.next.n}); a copy that names a thread, the first (${g.copy.n}) and the next (${g.copy2.n}): the side log's keys and the places are read off the loop; one message asked for before anything else: the log, and the side log for its place (${g.cold.n}); one message's side lines (${g.side.n}); the unread counted anew (${g.unread.n}); a conversation with no file yet: ${g.none.n}`, g);
+  const r1 = await again(MC.load(ST_REL, anchored(ST_SRC, "          if (set.size) loopRead('logSet', t0);\n", '', 'a set made and not told'), 'counts-set-untold'), 'red');
+  ok(r1.first.v === 1 && r1.first.n === '0/0/0/0' && r1.unread.n === '0/1/0/0', `RED (a set made and not told): the first message reads ${r1.first.n}`, r1);
   const r2 = await again(MC.load(ST_REL, anchored(ST_SRC, 'countSince: toldRead(countSince),', 'countSince,', 'the unread counted anew and not told'), 'counts-unread-untold'), 'red-unread');
   ok(r2.unread.v === 1 && r2.unread.n === '0/0/0/0' && r2.first.n === '1/0/0/0', `RED (the unread counted anew and not told): ${r2.unread.n}`, r2);
   const told = [...ST_SRC.matchAll(/\bloopRead\('(\w+)'/g)].map((m) => m[1]).sort();

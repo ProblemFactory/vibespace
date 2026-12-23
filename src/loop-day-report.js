@@ -27,9 +27,10 @@
  * without; thread-standing = the entries that stand and the records they hold, at the cut
  * log-set-… log-read-… side-set-… side-page-… = THE READS OF A CHANNEL CONVERSATION'S FILES THAT HELD THE LOOP (主开发 r16194; LOG_READS), read and
  * parse together: log-set = the set a writer judges by, made from the log's newest 8,000 records (a conversation's first message since the
- * start, or since its set was let go); log-read = every other synchronous read of a message log (the count of the unread after a mark-read, a
+ * start, or since its set was let go) — the one that is read OFF the loop since the appends' cure: its time is what that message waited,
+ * never a hold; log-read = every other synchronous read of a message log (the count of the unread after a mark-read, a
  * push or one's own message; one message by its id); side-set = the side log's newest
- * 2 MiB (its own set, the place patches' first ask, a trim's or a compaction's fold without its rewrite; one that a log-read asks is in its
+ * 2 MiB (the place patches' first ask, a trim's or a compaction's fold without its rewrite; one that a log-read asks is in its
  * time too); side-page = the same window for the messages asked (a reaction told, a recheck, one message's facts)
  * WHO RULES FROM THESE FIELDS (主开发 r16205): a log-read is 64 KiB, one window or 8,000 records, and a log that is not there is one too — so
  * go by the sum and the longest, never by a mean. Never add the fields together: a side window asked inside a log-read is in side-set-ms and

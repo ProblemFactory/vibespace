@@ -6522,6 +6522,33 @@ console.log('\n㉓ lane lark-threads: a thread born after its root was stored');
     ok(br.ok === false && br.refused >= 1 && br.fails >= 1, '(G″) CONTROL: thrown — the account\'s failure (RED under the fix)', JSON.stringify(br));
   }
 
+  // ── (G′) B-54e3 (主开发 r16194 (4)): the by-id answer cannot be stored (its log could not be read, or written) — the pass fails, and the hit
+  //        waits; nothing is lost
+  {
+    const run = async (EM, tag, at) => {
+      const W = mk(); say(W, 'oc_u', 'om_ancient', T0 - 5 * 86400e3);
+      for (let i = 0; i < 60; i++) say(W, 'oc_u', `om_u${String(i).padStart(2, '0')}`, T0 - 4 * 86400e3 + i * 1000);
+      const d = path.join(ROOT, `lkt-${tag}`); writeRecL(d, T0 - 6 * 86400e3); clock = at;
+      const { eng } = mkL(d, W, { EM }), has = () => eng.store.readTail('larky', 'oc_u', { limit: 500 }).some((r) => r.vendorId === 'om_ulate');
+      await eng.pass('larky');
+      W.topicOf.set('om_ancient', 'omt_u'); W.hitThreadIds = false;
+      clock += 31e3; reply(W, 'oc_u', 'om_ancient', 'om_ulate', clock - 3e3); say(W, 'oc_u', 'om_uplain', clock - 2e3);
+      await eng.pass('larky'); await eng.settleWakes();   // the owed read runs and cannot find the reply
+      const real = eng.store.appendRecords; let refused = 0;
+      eng.store.appendRecords = async (a, c, list, o) => { if (!refused && list.some((r) => r && r.vendorId === 'om_ulate')) { refused++; throw Object.assign(new Error('EIO: made up'), { code: 'EIO' }); } return real(a, c, list, o); };
+      clock += 31e3; const r = await eng.pass('larky'); await eng.settleWakes();
+      const out = { refused, ok: r.ok, asked: W.calls.byId.length, there: has() };
+      clock += 61e3; await eng.pass('larky'); await eng.settleWakes();
+      out.asked2 = W.calls.byId.length; out.landed = has(); eng.stop(); return out;
+    };
+    const WAITS = 'if (!outlived(rec, e)) e.feedMissing.set(vid, h); throw err; }';
+    ok(esrc.split(WAITS).length === 2, '(G′) CONTROL setup: the hit that waits is present once');
+    const copy = patchPath('src/server', 'channels-engine'); writeCopy(copy, esrc.replace(WAITS, 'throw err; }'));
+    const g = await run(ENG, 'u', T0 + 100 * 3600e3), n = await run(require(copy), 'u2', T0 + 110 * 3600e3);
+    ok(g.refused === 1 && g.ok === false && g.asked === 1 && !g.there && g.asked2 === 2 && verdictOf(g.landed), '(G′) a by-id answer that could not be stored: the pass fails, the hit waits, and the reply is read again and lands', JSON.stringify(g));
+    ok(n.refused === 1 && n.ok === false && n.asked2 === 1 && !n.landed, '(G′) CONTROL: the hit let go at the read — the reply never lands (RED under the fix)', JSON.stringify(n));
+  }
+
   // ── (H) verify r1 F2 (the event loop): a feed hit waiting for its chat read is NOT asked of the log until that read ran —
   //        `msgHeld` is a synchronous whole-file scan for a message the log lacks, and the page's own pass used to pay one per
   //        waiting hit (30 hits ⇒ 30 scans of the log before any read could have landed them)
