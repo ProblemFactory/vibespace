@@ -952,6 +952,7 @@ const I_RECV = {
   'src/server/spend-guard.js|e': ['error', 'B-ae8c unit 6 (主开发 r12575 (c)): the Error the For-you store threw at an add or a close — its code, else its class name in the journal (that no line prints its message is test-host-key-pin\'s whole-file check, not this row)'],
   'src/server/live-socket.js|e': ['error', 'B-ae8c (主开发 r15436 (3)): the Error a live socket or a raw upgrade socket emitted — its code, else its class name ((e && (e.code || e.name)) || «error») in the holder\'s one bounded journal line; never its message (that no line prints it is test-journal-names\' run of the seam, not this row)'],
   'src/channel-store.js|e': ['error', 'B-c756 (lane lg-providers, 主开发 r14669 (1)): the Error the store writer threw AT ONCE at peopleDrop\'s removal — its code, else its class name ((e.code || e.name) || «error») in the journal (that no line prints its message is test-journal-names\' run of the seam, not this row)'],
+  'src/jobs.js|e': ['error', 'B-54fd (主开发 r16626 (a), lane bl-jobs): the Error a forced stop\'s further asking threw, or the count made anew after it — its code, else its class name in the hub\'s journal, never its message (that no line prints it is not this row\'s to judge)'],
   'src/jobs.js|err': ['error', 'r15520 (b) (lane bl-jobs): the Error the pass\'s step for removed jobs\' stops threw — its code, else its class name in the journal (that this line never prints its message is test-job-stop-sent\'s guard leg, not this row)'],
 };
 // the per-site class of every record / carrier read: `file|sink|read` → [class, why]

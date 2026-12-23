@@ -3711,7 +3711,7 @@ class JobManager {
   _actCount(job, act, left) {
     const was = act.r;
     act.left = left;
-    if (!act.done || !was || ['asking', 'unjudged', 'execd', 'under'].every((k) => (was[k] || 0) === (left[k] || 0))) return;   // not done: the act's own answer takes it
+    if (!act.done || !was || ['asking', 'unjudged', 'execd', 'under', 'later'].every((k) => (was[k] || 0) === (left[k] || 0))) return;   // not done: the act's own answer takes it
     act.r = { ...was, ...left };
     if (!was.ok) return;   // no word of this act stands on the row
     this._actSay(act, true);
@@ -3735,11 +3735,11 @@ class JobManager {
   }
   /** B-6eab: the words of a group's act — what the run's end says (`job._forced`): never «killed» for what it held back (主开发 r11363 (b)) */
   _actWords(r) { return `${r && r.leaderAlone ? 'its wrapper was killed (its process group held a process the group\'s signal may not reach)' : 'its process group was killed'}${this._actLeft(r)}`; }
-  _actLeft(r) {   // B-54fd (4): each by its own reason — `execd`: another program since its judge; `under`: itself read, one above it not (or begun since the last ask); `asking`: not the act's last word on them
-    const u = (r && r.unjudged) || 0, x = Math.min(u, (r && r.execd) || 0), one = u === 1, its = one ? 'its' : 'their';
+  _actLeft(r) {   // B-54fd (4): each by its own reason — `execd`: another program since its judge; `under`: itself read, one above it not; `later`: first seen since the last ask, as the log says it; `asking`: not the act's last word on them
+    const u = (r && r.unjudged) || 0, x = Math.min(u, (r && r.execd) || 0), b = Math.min(u - x, (r && r.later) || 0), one = u === 1, its = one ? 'its' : 'their';
     if (!u) return '';
-    const unread = `${its} shape ${r.under ? `or the shape of one above ${one ? 'it' : 'them'} was not read` : 'could not be read'}${x ? `, ${x} by a program changed after it was judged` : ''}`;
-    return `; ${u} process${one ? '' : 'es'} it could not judge ${one ? 'is' : 'are'} left running${r.asking ? ' for now' : ''} (${x === u ? `${its} program changed after ${one ? 'it was' : 'they were'} judged` : unread}: never killed blind)${r.asking ? ' — asked about again' : ''}`;
+    const why = [...(x + b < u ? [`${its} shape ${r.under ? `or the shape of one above ${one ? 'it' : 'them'} was not read` : 'could not be read'}`] : []), ...(x ? [x === u ? `${its} program changed after ${one ? 'it was' : 'they were'} judged` : `the program of ${x} changed after it was judged`] : []), ...(b ? [`${b === u ? '' : `${b} `}first seen since the last ask`] : [])].join(', ');
+    return `; ${u} process${one ? '' : 'es'} it could not judge ${one ? 'is' : 'are'} left running${r.asking ? ' for now' : ''} (${why}: never killed blind)${r.asking ? ' — asked about again' : ''}`;
   }
   /** B-c134 A STOP ENDS THE WHOLE TREE IT STARTED — where the wrapper cannot: a FORCE stop and the ladder's kill step SIGKILL it (its
    *  own stop step, which ends its tree through its one table, never runs). The tree under the wrapper read FIRST (PI.treeOf — the
@@ -3787,7 +3787,7 @@ class JobManager {
     // B-54fd (主开发 r16510): WHAT THIS PASS COULD NOT JUDGE IS ASKED ABOUT AGAIN, inside the act's one bound — never by holding this pass: what is
     // judged is signalled now, as before; each one left (unread, under one that is unread, or another program since its judge) is kept by number
     // and start, and `_askLeft` ends it once it is judged. No time for a further ask: left, said, as before
-    const root = Number(stamp.pid), since = Number(stamp.starttime) || 0, gone = new Set(execd.map((m) => m.pid)), count = (l) => ({ asking: 0, unjudged: l.length, execd: l.filter((m) => m.why === 'name').length, under: l.filter((m) => m.why === 'under' || m.why === 'new').length });
+    const root = Number(stamp.pid), since = Number(stamp.starttime) || 0, gone = new Set(execd.map((m) => m.pid)), count = (l) => ({ asking: 0, unjudged: l.length, execd: l.filter((m) => m.why === 'name').length, under: l.filter((m) => m.why === 'under').length, later: l.filter((m) => m.why === 'new').length });
     const first = [...t.filter((m) => held.has(m.pid) && !sure.held.has(m.pid) && !gone.has(m.pid)).map((m) => ({ ...m, why: this._whyLeft(m, safe.unknown) })), ...execd.map((m) => ({ ...m, why: 'name' }))].filter((m) => m.pid !== root);
     const bornInGroup = born.filter((m) => m.pgid === Number(stamp.pid)).length;
     const secondCut = !!fresh.cut && !t.cut;   // r11921 (R3): a second listing cut by its bound where the first was whole — a member not judged
@@ -3808,7 +3808,7 @@ class JobManager {
     const kin = first.length || marks ? this._kin([root]) : null;
     if (kin) { kin.note(t); kin.note(fresh); for (const m of t) if (!held.has(m.pid)) kin.settle(`${m.pid}:${m.starttime}`, m.comm, same(m)); }
     const more = first.length && this._shapePause(0, room()) ? this._askLeft({ job, left: first, until, asked, kin, since, wrapper: root, act, deep: true }) : null;
-    if (act && more) { act.asking = first.length; more.then((x) => { act.asking = 0; this._actCount(job, act, count(x.left)); }).catch((e) => this.d.log(`[jobs] ${job.id}: what its forced end left could not be counted anew (${(e && e.message) || e})`)); }   // its tree's count, before the mark walk's answer
+    if (act && more) { act.asking = first.length; more.then((x) => { act.asking = 0; this._actCount(job, act, count(x.left)); }).catch((e) => this.d.log(`[jobs] ${job.id}: what its forced end left could not be counted anew (${(e && (e.code || e.name)) || 'error'})`)); }   // its tree's count, before the mark walk's answer
     // B-d8f4 (9), 主开发 r1745: the walk for what carries the run's mark runs OFF the hub's main thread (a child through the starter —
     // _walkMarked); what it finds ends when it answers. The press, the grace's timer and the tick that asked never wait on it: the
     // tree above is ended NOW, and nothing but this stop waits for the walk
@@ -3839,7 +3839,7 @@ class JobManager {
     const [tr, mr] = more || (leftE.length && this._shapePause(0, room())) ? await Promise.all([more || { ...none, left: first }, leftE.length ? this._askLeft({ job, left: leftE, until, asked: askedE, kin, since, wrapper: w0 }) : none]) : [{ ...none, left: first }, { ...none, left: leftE }];
     const acted = new Set([tr, mr].flatMap((x) => [...x.ended, ...x.refused].map((e) => e.key)).concat([...byMark]));   // ended by the asking or by the walk, or refused to the asking: neither left nor spared
     const asHub = [...tr.left, ...mr.left].filter((m) => !acted.has(keyOf(m)) && this._standing(m) && [keyOf(m), ...kin.above(keyOf(m))].some(kin.hub)).map(keyOf);   // left by the asking, and read as a hub's since (the walk's answer came after it)
-    const over = new Set([...acted, ...[tr, mr].flatMap((x) => [...x.hubs, ...x.odd]), ...hubsM, ...asHub]), still = (m) => !over.has(keyOf(m)) && !!this._standing(m), leftT = tr.left.filter(still), inT = new Set(leftT.map(keyOf)), leftM = mr.left.filter((m) => still(m) && !inT.has(keyOf(m)));   // what is said left stands now: the one answer may be seconds older than the other
+    const over = new Set([...acted, ...[tr, mr].flatMap((x) => [...x.hubs, ...x.odd]), ...hubsM, ...asHub]), still = (m) => !over.has(keyOf(m)) && !!this._standing(m), leftT = tr.left.filter(still).map((m) => (m.why === 'new' && mr.left.find((x) => keyOf(x) === keyOf(m))) || m), inT = new Set(leftT.map(keyOf)), leftM = mr.left.filter((m) => still(m) && !inT.has(keyOf(m)));   // what is said left stands now: the one answer may be seconds older than the other; one the tree's asking saw after its last ask, and the mark's walk or asking asked about, is said by what that one read
     const later = [...new Map([...tr.ended, ...mr.ended].filter((e) => !byMark.has(e.key)).map((e) => [e.key, e.comm])).values()], hubsL = new Set([...sure.held, ...[...tr.hubs, ...mr.hubs, ...hubsM, ...asHub].filter((k) => !acted.has(k)).map((k) => Number(k.split(':')[0]))]).size;
     refused.push(...new Map([...tr.refused, ...mr.refused].map((e) => [e.key, e.comm])).values()); unjudged += new Set([...tr.odd, ...mr.odd]).size;
     // B-c134 cure (MUST B): said where the person reads — the job's OWN log (a force stop's wrapper is dead: nobody else writes it),
@@ -3850,7 +3850,7 @@ class JobManager {
       + (ww.unread ? ` — its mark could not be read in ${ww.unread}: what carries its mark there may be left` : '')   // B-d8f4 (主开发 r2215): a still-unread member SAID here too, in the clear's words
       + (ww.stillEnding ? ` — ${ww.stillEnding}` : '')   // r4302: an ENDING process by its true word — never «could not be read», never silently
       + (hubsL ? `; left alone ${hubsL} process${es(hubsL)}: a VibeSpace hub started inside the job and what it runs` : '')   // r9010 (e)
-      + (leftT.length ? this._leftWords(leftT, asked) : '') + (leftM.length ? this._leftWords(leftM, askedE, ' carrying its run\'s mark') : '')   // B-6eab (主开发 r11363 (b)), 主开发 r11636 · B-54fd (4): how many, by how many asks in how long, which, and each by its own reason
+      + (leftT.length ? this._leftWords(leftT, asked) : '') + (leftM.length ? this._leftWords(leftM, askedE, ' carrying its run\'s mark') : '') + (leftT.length || leftM.length ? ' — what is left can be ended by hand, by its number, if it is yours and no VibeSpace hub' : '')   // B-6eab (主开发 r11363 (b)), 主开发 r11636 · B-54fd (4): how many, by how many asks in how long, which, and each by its own reason
       + (marked.ended ? ` — ${require('./server/marked-walk.js').endedWords(marked.ended)}: what left its group may be left` : '');   // B-d8f4 (9): an ended walk SAID, the stop going on with what it found
     if (n || escaped || hubsL || later.length || leftT.length || leftM.length || refused.length || unjudged || t.cut || tr.cut || mr.cut || mscan.cut || mscan.unread || ww.ours > 0 || ww.ending > 0 || marked.ended) { this.d.log(`[jobs] ${job.id}: ${line}`); this._runLogLine(this._runLogFile(job, run0), `[jobs] stop: ${line}`); }
     if (act) act.marked(count([...leftT, ...leftM]));   // the follow's K4: what it could not judge reaches the run's row and the reply, not the log alone
@@ -4172,7 +4172,7 @@ class JobManager {
    *  same program ⇒ ended BY IDENTITY, everything else stays left. One ask out at a time (_askShapes' own chain).
    *  NOTHING UNREAD IS EVER SIGNALLED. Never rejects. → { left, ended, refused, hubs, odd, cut } — keys `number:start` (`ended`, `refused` with a
    *  name, `odd`: an identity that could not be read at the signal); `left`, still there at the end, with `why`: 'unread' · 'under' (one above it
-   *  unread) · 'name' (another program since) · 'new' (begun since the last ask) */
+   *  unread) · 'name' (another program since) · 'new' (first seen since the last ask) */
   async _askLeft({ job, left, until, asked, kin, since = 0, wrapper = 0, act = null, deep = false }) {
     const r = { left, ended: [], refused: [], hubs: new Set(), odd: new Set(), cut: false }, apart = [], keyOf = (m) => `${m.pid}:${m.starttime}`, room = () => until - monoNow();
     const stat = (m) => this._standing(m), same = (m) => !!stat(m);
@@ -4226,7 +4226,7 @@ class JobManager {
         }
         r.left = next;
       }
-    } catch (e) { this.d.log(`[jobs] ${job.id}: what its forced end could not judge was not asked about again (${(e && e.message) || e})`); }
+    } catch (e) { this.d.log(`[jobs] ${job.id}: what its forced end could not judge was not asked about again (${(e && (e.code || e.name)) || 'error'})`); }
     const over = new Set([...r.ended.map((e) => e.key), ...r.refused.map((e) => e.key), ...r.hubs, ...r.odd]);
     r.left = [...r.left, ...apart].filter((m) => !over.has(keyOf(m)) && same(m));   // what is left is there still: one set apart, or met before the last pause, may have ended since
     return r;
@@ -4234,7 +4234,7 @@ class JobManager {
   /** B-54fd (4): THE WORDS OF WHAT AN ACT LEFT, TRUE IN EVERY CASE — how many, for how long and by how many asks, and which (at most eight by
    *  name and number), each by its own reason. The one before it named the act's bound, whether it was spent or not */
   _leftWords(left, asked, what = '') {
-    const names = (l) => `${l.slice(0, 8).map((m) => `${m.comm || 'process'} ${m.pid}${m.why === 'under' ? ' (under one not read)' : m.why === 'new' ? ' (begun since the last ask)' : ''}`).join(', ')}${l.length > 8 ? ` and ${l.length - 8} more` : ''}`;
+    const names = (l) => `${l.slice(0, 8).map((m) => `${m.comm || 'process'} ${m.pid}${m.why === 'under' ? ' (under one not read)' : m.why === 'new' ? ' (first seen since the last ask)' : ''}`).join(', ')}${l.length > 8 ? ` and ${l.length - 8} more` : ''}`;
     const un = left.filter((m) => m.why !== 'name'), nm = left.filter((m) => m.why === 'name'), ms = Math.max(0, asked.end - asked.from), head = (l) => `; ${l.length} process${l.length === 1 ? '' : 'es'}${what} not stopped: `, its = (l) => (l.length === 1 ? 'its' : 'their');
     return (un.length ? `${head(un)}${un.every((m) => m.why === 'unread') ? `${its(un)} shape could not be read` : `${un.length === 1 ? 'it' : 'they'} could not be judged`} in ${(ms / 1000).toFixed(ms < 100 ? 2 : 1)} s (${asked.n ? `${asked.n} ask${asked.n === 1 ? '' : 's'}` : 'no ask: its bound left no time for one'}; never killed blind) — left running: ${names(un)}` : '')
       + (nm.length ? `${head(nm)}${its(nm)} program changed after ${nm.length === 1 ? 'it was' : 'they were'} judged (never killed unjudged) — left running: ${names(nm)}` : '');
