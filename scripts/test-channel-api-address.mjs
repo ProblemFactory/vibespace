@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
-import { READ_AT, SETTINGS, FLAGS_OF_NO_KIND, unread } from './lib/rclone-settings.mjs';
+import { READ_AT, SETTINGS, FLAGS_OF_NO_KIND, HIDDEN_FLAGS, unread } from './lib/rclone-settings.mjs';
 import { flagsOfHelp } from './lib/rclone-help.mjs';
 const { ok, report } = checker({ whole: true });
 const require = createRequire(import.meta.url);
@@ -40,7 +40,7 @@ const PLACE = {
 const PROGRAM = { s3: words('shared_credentials_file sdk_log_mode'), sftp: words('ssh'), webdav: words('bearer_token_command') };
 /** let through as a flag and refused in a word: a word does not say its kind */
 const AS_A_FLAG = { s3: words('provider region download_url use_accelerate_endpoint'), onedrive: words('region') };
-/** read twice, because the name or its help speaks of a place, a server or a program, and let through → why */
+/** read twice, because the name or its help speaks of a place, a server or a program, or because the vendor's lists hide it, and let through → why */
 const LET_THROUGH = {
   's3.profile': 'a section of the AWS files, read only where the storage has no saved keys', 's3.env_auth': 'the same: with saved keys it changes nothing',
   's3.location_constraint': 'a word in the request that makes a bucket', 's3.use_dual_stack': 'the vendor\'s own address', 's3.use_arn_region': 'the vendor\'s own address', 's3.directory_bucket': 'the vendor\'s own address',
@@ -51,6 +51,7 @@ const LET_THROUGH = {
   'sftp.known_hosts_file': 'whom rclone believes, not where it goes', 'sftp.pin_host_key': 'the same', 'sftp.host_keys': 'the same', 'sftp.host_key_algorithms': 'the same', 'sftp.key_use_agent': 'keys of the user VibeSpace runs as, to the storage\'s address',
   'smb.domain': 'a word inside the answer', 'smb.spn': 'the same', 'smb.workstation': 'the same', 'smb.use_kerberos': 'the realm\'s address comes from the machine\'s own file', 'smb.kerberos_ccache': 'a file of tickets',
   'webdav.headers': 'go to the storage\'s own address, and are dropped at a redirect elsewhere',
+  'dropbox.batch_commit_timeout': 'a time (ten minutes as it ships), hidden, and read by nothing any more: the vendor says «no longer used», and no field of the kind takes it',
 };
 /** flags of no kind that are refused: for the place, those refused before this rule, and those by which the program keeps files of its own on this machine
  *  (row B-b9e9); every rc… and metrics… by its head */
@@ -76,7 +77,7 @@ function read(Mod) {
     want('words', ['lsf', `VS,${n}=x:`], no || (AS_A_FLAG[kind] || []).includes(n) ? n : 'ok');
     want('options', ['backend', 'set', 'VS:', '-o', `${n}=x`], no || (AS_A_FLAG[kind] || []).includes(n) ? n : 'ok');
   }
-  for (const f of FLAGS_OF_NO_KIND) { const no = [...OWN_PLACE, ...OWN_BEFORE, ...OWN_FILES].includes(f) || /^(?:rc|metrics)(?:-|$)/.test(f); want('own', ['lsf', 'VS:', `--${f}=x`], no ? `--${f}` : 'ok'); }
+  for (const f of [...FLAGS_OF_NO_KIND, ...HIDDEN_FLAGS]) { const no = [...OWN_PLACE, ...OWN_BEFORE, ...OWN_FILES].includes(f) || /^(?:rc|metrics)(?:-|$)/.test(f); want('own', ['lsf', 'VS:', `--${f}=x`], no ? `--${f}` : 'ok'); }
   for (const f of OTHERS) want('others', ['lsf', 'VS:', `--${f}=x`], `--${f}`);
   for (const [k, v] of OTHER_WORDS) { want('otherWords', ['lsf', `VS,${k}=${v}:`], k); want('otherWords', ['backend', 'set', 'VS:', '-o', `${k}=${v.replace(/"/g, '')}`], k); }
   // the forms

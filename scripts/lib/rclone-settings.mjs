@@ -2,6 +2,9 @@
 // is no kind's, READ ONE BY ONE in the vendor's source and in its own list of flags (docs/content/flags.md) at the version below: does it say WHERE the saved
 // sign-in goes, start a program, or yield a sign-in? The answers stand in scripts/test-channel-api-address.mjs. scripts/test-channel-api-rclone.mjs asks the
 // real program for its own names: one that does not stand here is RED by its name, however it ends, until somebody has read it and written it down here.
+// HIDDEN ONES (r16752): the vendor can hide a setting or a flag from its lists; it is taken all the same. A kind's hidden SETTING is named by the program's
+// `config providers`, so the row on the real program is red for it (dropbox.batch_commit_timeout, missed in the list of flags, was found so). A hidden FLAG
+// of no kind is named by no list that row reads: those below were read in the source, and a new one is NOT seen by it.
 export const READ_AT = 'v1.76.1';
 export const SETTINGS = Object.freeze({
   box: ('client_id client_secret token auth_url token_url client_credentials root_folder_id box_config_file config_credentials access_token box_sub_type '
@@ -14,7 +17,7 @@ export const SETTINGS = Object.freeze({
     + 'metadata_permissions metadata_labels metadata_enforce_expansive_access encoding env_auth description').split(' '),
   dropbox: ('client_id client_secret token auth_url token_url client_credentials chunk_size impersonate impersonate_admin shared_files shared_folders '
     + 'skip_shared_folders skip_unowned_folders pacer_min_sleep encoding root_namespace export_formats skip_exports show_all_exports batch_mode batch_size '
-    + 'batch_timeout description').split(' '),
+    + 'batch_timeout batch_commit_timeout description').split(' '),
   onedrive: ('client_id client_secret token auth_url token_url client_credentials region upload_cutoff tenant_url tenant_api_version chunk_size drive_id drive_type '
     + 'root_folder_id access_scopes tenant disable_site_permission expose_onenote_files server_side_across_configs list_chunk no_versions hard_delete '
     + 'link_scope link_type link_password hash_type av_override delta metadata_permissions encoding description').split(' '),
@@ -57,6 +60,8 @@ export const FLAGS_OF_NO_KIND = Object.freeze(('check-first checksum compare-des
     + 'rc-server-write-timeout rc-template rc-user rc-user-from-header metrics-addr metrics-allow-origin metrics-baseurl metrics-cert metrics-client-ca '
     + 'metrics-htpasswd metrics-key metrics-max-header-bytes metrics-min-tls-version metrics-pass metrics-realm metrics-response-header metrics-salt '
     + 'metrics-server-read-timeout metrics-server-write-timeout metrics-template metrics-user metrics-user-from-header').split(' '));
+/** hidden from the program's own list of flags on this system, as read in the vendor's tables of options (fs/config.go, fs/filter, fs/log, fs/rc) */
+export const HIDDEN_FLAGS = Object.freeze('windows-event-log-level rc-web-gui rc-web-gui-update rc-web-gui-force-update rc-web-gui-no-open-browser rc-web-fetch-url'.split(' '));
 /** PURE — what the program lists and this file does not. `providers` = the parsed answer of `rclone config providers`, `flags` = the global names in `rclone help flags`.
  *  A flag is a kind's when it is one of that kind's settings by name; `gone` (here, and no longer in the program) is said, never a red. */
 export function unread(providers, flags, { settings = SETTINGS, own = FLAGS_OF_NO_KIND } = {}) {
