@@ -68,6 +68,7 @@ import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r981
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { endId, idOf as identityNow } from './lib/ends-by-identity.mjs';
+import { suiteBirths } from './lib/suite-births.mjs';   // B-a2fc (主开发 r16016): what the stand-ins below start is held by its own birth, pid AND start, and ended by it
 const [DEAD_CDP1, DEAD_CDP2, DEAD_CDP3] = await deadPorts(3); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const require = createRequire(import.meta.url);
 const B = require('../src/browser-profiles.js');
@@ -101,6 +102,7 @@ const BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN, { recursive: true });
 const AB_STATE = path.join(ROOT, 'ab-state'); fs.mkdirSync(AB_STATE, { recursive: true });
 const SOCK = path.join(ROOT, 'sock'); fs.mkdirSync(SOCK, { recursive: true });
 const PATH_ENV = `${BIN}:${path.dirname(process.execPath)}:${process.env.PATH || '/usr/bin:/bin'}`;
+const BORN = suiteBirths(ROOT, ok);   // every stand-in writes the birth of what it starts there; each leg's and each section's end reads them all
 
 // THE FAKE agent-browser: state per NAMESPACE, its daemon a real `sleep`; every
 // launch logs the env it ran under (so the suite can see WHICH pairs a launch
@@ -116,11 +118,12 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
 const out = (o) => { process.stdout.write(JSON.stringify(o) + '\\n'); };
 const argv = process.argv.slice(2).filter((x) => x !== '--pin-tab' && x !== '--json');
 const [a, b] = argv;
-const launch = (by) => { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid }; writeState(s); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, pid: c.pid, by, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: process.env.AGENT_BROWSER_SOCKET_DIR || null, idle: process.env.AGENT_BROWSER_IDLE_TIMEOUT_MS || null, config: process.env.AGENT_BROWSER_CONFIG || null }) + '\\n'); } return s; };
+${BORN.src}
+const launch = (by) => { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); born(c.pid, 'the browser of ' + ns); s = { pid: c.pid }; writeState(s); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, pid: c.pid, by, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: process.env.AGENT_BROWSER_SOCKET_DIR || null, idle: process.env.AGENT_BROWSER_IDLE_TIMEOUT_MS || null, config: process.env.AGENT_BROWSER_CONFIG || null }) + '\\n'); } return s; };
 if (a === '--version') { console.log('agent-browser 0.38.0'); process.exit(0); }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); fs.appendFileSync(path.join(st, 'info.log'), JSON.stringify({ ns, socketDir: process.env.AGENT_BROWSER_SOCKET_DIR || null }) + '\\n'); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: path.join(st, ns, 'run') } }); process.exit(0); }
 if (a === 'open' && b === 'about:blank') { launch('open'); out({ success: true, data: { url: b } }); process.exit(0); }
-if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); closed = 1; } catch { } } try { fs.unlinkSync(f); } catch { } fs.appendFileSync(path.join(st, 'closes.log'), JSON.stringify({ ns, socketDir: process.env.AGENT_BROWSER_SOCKET_DIR || null }) + '\\n'); out({ success: true, data: { closed } }); process.exit(0); }
+if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (s && alive(s.pid) && signalBorn(s.pid, 'SIGKILL')) closed = 1; try { fs.unlinkSync(f); } catch { } fs.appendFileSync(path.join(st, 'closes.log'), JSON.stringify({ ns, socketDir: process.env.AGENT_BROWSER_SOCKET_DIR || null }) + '\\n'); out({ success: true, data: { closed } }); process.exit(0); }
 if (a === 'stream' && b === 'status') { fs.appendFileSync(path.join(st, 'stream.log'), JSON.stringify({ ns }) + '\\n'); let h = 0; for (const ch of ns) h = (h * 31 + ch.charCodeAt(0)) % 9000; let fixed = 0; try { fixed = Number(fs.readFileSync(path.join(st, 'stream-port-' + ns), 'utf8')) || 0; } catch { } out({ success: true, data: { enabled: true, connected: false, port: fixed || 20000 + h, screencasting: false } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP1}/devtools/browser/fake-' + ns } }); process.exit(0); }
 if (['open', 'snapshot', 'click', 'fill'].includes(a)) { launch(a); fs.appendFileSync(path.join(st, 'cmds.log'), JSON.stringify({ verb: a, ns, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: process.env.AGENT_BROWSER_SOCKET_DIR || null, config: process.env.AGENT_BROWSER_CONFIG || null, cwd: process.cwd() }) + '\\n'); out({ success: true, data: { ok: true } }); process.exit(0); }
@@ -132,10 +135,8 @@ const cmds = () => logOf('cmds.log');
 const stateOf = (ns) => { try { return JSON.parse(fs.readFileSync(path.join(AB_STATE, ns + '.json'), 'utf8')); } catch { return null; } };
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 let srv = null;
-function reapAll() { for (const l of launches()) if (l.pid) { try { process.kill(l.pid, 'SIGKILL'); } catch { /* gone */ } } }
-function cleanup() { reapAll(); try { srv?.close(); } catch { /* */ } for (const d of [ROOT, fakeHome]) fs.rmSync(d, { recursive: true, force: true }); }
-process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(130); });
+function cleanup() { try { srv?.close(); } catch { /* */ } for (const d of [ROOT, fakeHome]) fs.rmSync(d, { recursive: true, force: true }); }
+BORN.arm(cleanup);   // on every road out (an exit, a throw, a signal: 130): what still runs is ended by its birth first, then the folders go
 
 const KEY_A = 'bk-0000000a', KEY_F = 'bk-0000000f', KEY_P = 'bk-00000011';
 const pairsFor = (key) => [...B.browserEnvFor({ browserKey: key, variant: B.VARIANTS.N, idleMs: 600000 }), `AGENT_BROWSER_SOCKET_DIR=${SOCK}`];
@@ -280,7 +281,7 @@ const auditLines = async () => { await k.auditWritten(); /* B-574d family (2) (�
   // ─ a daemon gone (killed seconds after a verb): stopped (not an error), the next verb relaunches — B-346d law 2: gone long
   //   before its idle timeout, its words say it was FOUND GONE within a bound of a command it served (why not known), never «idled out»
   const pid0 = k.browserOf(p.id).pid;
-  process.kill(pid0, 'SIGKILL');
+  BORN.end(pid0, 'the conversation\'s browser');
   for (let i = 0; i < 40 && alive(pid0); i++) await new Promise((res) => setTimeout(res, 25));
   await k.tick();
   const r0 = k.browserOf(p.id);
@@ -526,6 +527,7 @@ const auditLines = async () => { await k.auditWritten(); /* B-574d family (2) (�
   await k.stop(n1.id).catch(() => { }); await k.stop(named.id).catch(() => { });
   for (const e of k.ephemerals()) await k.stop(e.profileId).catch(() => { });
   k.shutdown(); fresh.shutdown();
+  BORN.sceneEnd('② the keeper, the routes and the CLI');
 }
 
 // ═══ ③ runaway + restart adoption ═════════════════════════════════════════
@@ -553,7 +555,7 @@ console.log('— ③ an over-threshold sample is reported (never a stop); a rest
   const e3 = await k3.ensureEphemeral({ browserKey: 'bk-000000e3', sessionId: 's3', envPairs: pairsFor('bk-000000e3') });
   const pid3 = k3.browserOf(e3.profile.id).pid;
   k3.shutdown();
-  process.kill(pid3, 'SIGKILL');
+  BORN.end(pid3, 'the third conversation\'s browser');
   for (let i = 0; i < 40 && alive(pid3); i++) await new Promise((res) => setTimeout(res, 25));
   const infoBefore = logOf('info.log').length;
   const k4 = mk3();
@@ -566,6 +568,7 @@ console.log('— ③ an over-threshold sample is reported (never a stop); a rest
   ok(!again.created && again.profile.id === e2.profile.id && again.browser.pid === a2.pid, 'the resumed conversation\'s next verb lands on the adopted daemon (no relaunch)');
   for (const e of k4.ephemerals()) await k4.stop(e.profileId).catch(() => { });
   k4.shutdown();
+  BORN.sceneEnd('③ the sample and the restart');
 }
 
 // ═══ ④ lane H: the ephemeral browser is a first-class holder ═════════════════
@@ -602,7 +605,7 @@ console.log('— ④ lane H: the managed ephemeral browser is a holder row, its 
   ok(c.status === 0 && evs.filter((e) => e.kind === 'browser-ready').length === 1 && verdictOf(evs.some((e) => e.kind === 'verb' && e.ephemeral && e.sessionId === 'sess-h')), '④ a verb on the already-live browser is a `verb` event (no second browser-ready) — a listener that lost its tap re-arms before the command runs');
   // an idle-out: the row LEAVES, the stop is said, a view is refused by name without asking the CLI
   const pid0 = k.browserOf(eph().id).pid;
-  process.kill(pid0, 'SIGKILL');
+  BORN.end(pid0, 'the conversation\'s browser');
   for (let i = 0; i < 40 && alive(pid0); i++) await sleep(25);
   // VERIFY r1 H2: a view reconnecting INSIDE the tick window (the client's 1 s reconnect after `upstream-closed`)
   // — the record still says `ready` until the 5 s tick — must be judged by the PROCESS, never by the record:
@@ -639,7 +642,7 @@ console.log('— ④ lane H: the managed ephemeral browser is a holder row, its 
     const connected = tp.ok && upW.clients.size === 1;
     const pidB = k.browserOf(eph().id).pid;
     const stopsBefore = evs.length;
-    process.kill(pidB, 'SIGKILL');
+    BORN.end(pidB, 'the viewed browser');
     for (let i = 0; i < 40 && alive(pidB); i++) await sleep(25);
     const rowBefore = k.list().leases.some((l) => l.profileId === eph().id);
     const streamAt = logOf('stream.log').filter((x) => x.ns === nsH).length;
@@ -670,7 +673,7 @@ console.log('— ④ lane H: the managed ephemeral browser is a holder row, its 
     const kq = KH.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-h2'), homeDir: fakeHome, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { }, error() { } }, install: false });
     await kq.ensureEphemeral({ browserKey: KEY_Q, sessionId: 'sess-q', envPairs: pairsFor(KEY_Q), sessionName: 'q' });
     const pq = kq.browserOf(kq.ephemeralFor(KEY_Q).profileId).pid;
-    process.kill(pq, 'SIGKILL'); for (let i = 0; i < 40 && alive(pq); i++) await sleep(25);
+    BORN.end(pq, 'the browser of the record-only copy'); for (let i = 0; i < 40 && alive(pq); i++) await sleep(25);
     const nq = 'vs-' + KEY_Q, before = logOf('stream.log').filter((x) => x.ns === nq).length;
     const spq = await kq.streamPortFor(S.streamTargetFor({ browserKey: KEY_Q, set: kq.setFor(KEY_Q), profileRef: S.EPHEMERAL_REF, envPairs: pairsFor(KEY_Q), profiles: kq.list().profiles }));
     const askedQ = logOf('stream.log').filter((x) => x.ns === nq).length - before;
@@ -707,7 +710,7 @@ console.log('— ④ lane H: the managed ephemeral browser is a holder row, its 
   const trc = armedBy(k);
   // restart the browser so a ready event reaches the installed recorder
   const pid1 = k.browserOf(eph().id).pid;
-  process.kill(pid1, 'SIGKILL');
+  BORN.end(pid1, 'the browser the recorder follows');
   for (let i = 0; i < 40 && alive(pid1); i++) await sleep(25);
   await k.tick();
   const tBefore = tapped.length;
@@ -779,7 +782,7 @@ console.log('— ④ lane H: the managed ephemeral browser is a holder row, its 
       const trcC = TC.create({ dataDir: path.join(ROOT, 'data4c'), keeper: k, bridge: fakeBridge, serverSetting: () => undefined, broadcast: () => { }, log: { log() { }, warn() { } }, sweepEveryMs: 0 });
       trcC.install();
       const kPid = k.browserOf(k.ephemeralFor(childKey).profileId).pid;
-      try { process.kill(kPid, 'SIGKILL'); } catch { }
+      BORN.end(kPid, 'the helper\'s browser');
       for (let i = 0; i < 40 && alive(kPid); i++) await sleep(25);
       await k.tick();
       const tC = tapped.length;
@@ -947,6 +950,7 @@ console.log('— ④ lane H: the managed ephemeral browser is a holder row, its 
   for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 1, label: '④ ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
   for (const [MX, lbl] of [[MB, '④ H2 bridge '], [MK2, '④ H2 keeper '], [ML, '④ L1 '], [MD, '④ L2 ']]) for (const r of copiesCensus(MX.files, MX.dir, REPO, { minCopies: 1, label: lbl })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
   for (const e of k.ephemerals()) await k.stop(e.profileId).catch(() => { });
+  BORN.sceneEnd('④ the ephemeral browser as a holder');
 }
 
 // ═══ ⑤ NAIVE STUDY 2 (2026-09-25): THE KEEPER IS THE ONLY LAUNCHER OF A PROFILE BROWSER; A VIEW NEVER STARTS ONE ═══
@@ -974,17 +978,18 @@ const out = (o) => { process.stdout.write(JSON.stringify(o) + '\\n'); };
 const log = (n, o) => fs.appendFileSync(path.join(st, n), JSON.stringify(o) + '\\n');
 const argv = process.argv.slice(2).filter((x) => x !== '--pin-tab' && x !== '--json');
 const [a, b] = argv;
+${BORN.src}
 // a session's daemon: connect over CDP (no launch), else launch a browser on PROFILE — refused while ANOTHER live daemon holds its lock
 const view = process.env.AGENT_BROWSER_IDLE_TIMEOUT_MS || '';
 // MEASURED on 0.38.1: a call whose LAUNCH VIEW (here: the idle timeout) differs from the daemon's RESTARTS it (and relaunches its browser)
-const restartIfViewDiffers = () => { const s = read(); if (!(s && alive(s.pid)) || s.view === view) return; try { process.kill(s.pid, 'SIGKILL'); } catch { } if (s.profile) { try { fs.unlinkSync(path.join(s.profile, 'SingletonLock.fake')); } catch { } } try { fs.unlinkSync(f); } catch { } log('restarts.log', { ns, sess, from: s.view, to: view }); };
+const restartIfViewDiffers = () => { const s = read(); if (!(s && alive(s.pid)) || s.view === view) return; signalBorn(s.pid, 'SIGKILL'); if (s.profile) { try { fs.unlinkSync(path.join(s.profile, 'SingletonLock.fake')); } catch { } } try { fs.unlinkSync(f); } catch { } log('restarts.log', { ns, sess, from: s.view, to: view }); };
 const daemon = (by) => {
   restartIfViewDiffers();
   let s = read(); if (s && alive(s.pid)) return s;
-  if (cdp) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, cdp, view }; writeState(s); log('connects.log', { ns, sess, cdp, by, pid: c.pid }); return s; }
+  if (cdp) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); born(c.pid, 'the connected daemon of ' + sess); s = { pid: c.pid, cdp, view }; writeState(s); log('connects.log', { ns, sess, cdp, by, pid: c.pid }); return s; }
   const lock = prof ? path.join(prof, 'SingletonLock.fake') : null;
   if (lock) { let h = null; try { h = Number(fs.readFileSync(lock, 'utf8')); } catch { } if (h && alive(h)) { log('refused.log', { ns, sess, by, prof }); return { refused: 'Chrome exited early (exit code: 21) ... Failed to create ' + prof + '/SingletonLock: File exists (17)' }; } }
-  const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, profile: prof, view }; writeState(s);
+  const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); born(c.pid, 'the daemon of ' + sess); s = { pid: c.pid, profile: prof, view }; writeState(s);
   if (lock) fs.writeFileSync(lock, String(c.pid));
   log('launches.log', { ns, sess, by, profile: prof, pid: c.pid });
   return s;
@@ -992,7 +997,7 @@ const daemon = (by) => {
 if (a === '--version') { console.log('agent-browser 0.38.1'); process.exit(0); }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: sess, socketDir: path.join(st, ns, 'run') } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { const s0 = read(); if (!(s0 && alive(s0.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } const s = daemon('get cdp-url'); if (s.refused) { out({ success: false, error: s.refused }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP2}/devtools/browser/fake-' + ns } }); process.exit(0); }
-if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); } catch { } } try { fs.unlinkSync(f); } catch { } if (s && s.profile) { try { fs.unlinkSync(path.join(s.profile, 'SingletonLock.fake')); } catch { } } out({ success: true, data: { closed: 1 } }); process.exit(0); }
+if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid)) signalBorn(s.pid, 'SIGKILL'); try { fs.unlinkSync(f); } catch { } if (s && s.profile) { try { fs.unlinkSync(path.join(s.profile, 'SingletonLock.fake')); } catch { } } out({ success: true, data: { closed: 1 } }); process.exit(0); }
 if (a === 'stream' && b === 'status') { log('stream.log', { ns, sess, cdp, profile: prof }); const s = daemon('stream status'); if (s.refused) { out({ success: false, error: s.refused }); process.exit(1); } out({ success: true, data: { enabled: true, connected: true, port: 21000 + (sess.length * 7) % 900, screencasting: false } }); process.exit(0); }
 if (['open', 'snapshot', 'get', 'click'].includes(a)) { const s = daemon(a); if (s.refused) { out({ success: false, error: s.refused }); process.exit(1); } log('cmds.log', { verb: a, ns, sess, cdp, profile: prof }); out({ success: true, data: { ok: true } }); process.exit(0); }
 out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(' ') }); process.exit(1);
@@ -1000,8 +1005,6 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   const PATH5 = `${BIN5}:${path.dirname(process.execPath)}:${process.env.PATH || '/usr/bin:/bin'}`;
   const env5 = { PATH: PATH5, HOME: HOME5, FAKE_AB_STATE: ST5 };
   const log5 = (n) => { try { return fs.readFileSync(path.join(ST5, n), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
-  const killAll5 = () => { for (const n of ['launches.log', 'connects.log']) for (const l of log5(n)) { try { process.kill(l.pid, 'SIGKILL'); } catch { } } };
-  process.on('exit', killAll5);
   const runAs = (pairs, args) => new Promise((resolve) => execFile(path.join(BIN5, 'agent-browser'), args, { env: { ...env5, ...S.pairsToEnv(pairs) }, encoding: 'utf8', timeout: 15000 }, (err, stdout) => resolve({ status: err ? (typeof err.code === 'number' ? err.code : 1) : 0, out: String(stdout || '') })));
   const KX = 'bk-00005a01', KY = 'bk-00005a02';
   const live5 = new Set([KX, KY]);
@@ -1029,8 +1032,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       r.stateAfterView = kk.browserOf(bank.id).state;
     } catch (e) { r.threw = String(e && (e.code || '') + ' ' + e.message); }
     try { await kk.stop(bank.id).catch(() => { }); } catch { }
-    kk.shutdown();
-    killAll5();
+    kk.shutdown(); BORN.legEnd('⑤ ' + tag);
     return r;
   };
   const r5 = await legOf(K, 'real');
@@ -1060,6 +1062,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
     ok(gateOf(c7.restarts) && c7.restarts.length >= 1 && c7.recPidAlive === false, `⑤ CONTROL: a keeper copy whose own \`get cdp-url\` drops the launch's idle value restarts its daemon (${(c7.restarts || []).length} restart(s)) and records a pid that is already dead — the launch-view leg can go red`, { restarts: c7.restarts, recPidAlive: c7.recPidAlive });
   } else ok(false, '⑤ CONTROL (launch view): the anchor was not found in src/server/browser-keeper.js');
   for (const r of copiesCensus(M5.files, M5.dir, REPO, { minCopies: 3, label: '⑤ ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
+  BORN.sceneEnd('⑤ one launcher');
 }
 
 // ═══ ⑥ LANE H VERIFY r2 + r3 (2026-09-25): THE KEEPER ENDS THE CHROME ITS DEAD DAEMON LEFT BEHIND ═══════════════
@@ -1094,9 +1097,9 @@ console.log('— ⑥ r2/r3: the keeper ends the Chrome its dead daemon left behi
   // r4: the chrome is launched the way the real 0.38.1 launches it — `--remote-debugging-port=0` plus the `args` of the
   // config the launching call named (so a keeper launch carries its MARK, measured on the real binary); FAKE_SHAPE=helper
   // puts a NON-EXEC wrapper between the daemon and the chrome (its argv carries the chrome's flags — verify r4 LOW 4)
-  const DAEMON_SRC = `const {spawn}=require('child_process'),fs=require('fs'),path=require('path');const temp=process.env.FAKE_TEMP==='1';let cur=null,dir=process.env.FAKE_UDD;let cfgArgs=[];try{const cf=JSON.parse(fs.readFileSync(process.env.AGENT_BROWSER_CONFIG,'utf8'));const a=cf&&cf.args;cfgArgs=Array.isArray(a)?a.map(String):(typeof a==='string'?a.split(/[,\\n]/).map((x)=>x.trim()).filter(Boolean):[]);}catch{}const go=()=>{if(temp&&cur)dir=fs.mkdtempSync(path.join(process.env.FAKE_AB_STATE,'agent-browser-chrome-'));const d0=dir;const args=['--',${UDD}+d0,'--headless=new','--remote-debugging-port=0',...cfgArgs];let c;if(process.env.FAKE_SHAPE==='helper'){c=spawn(process.execPath,['-e',process.env.FAKE_HELPER_SRC,...args],{stdio:'ignore',env:{PATH:process.env.PATH,FAKE_CHROME_SRC:process.env.FAKE_CHROME_SRC,FAKE_CHROME_PIDFILE:process.env.FAKE_CHROME_PIDFILE}});fs.writeFileSync(process.env.FAKE_CHROME_PIDFILE+'.helper',String(c.pid));}else{c=spawn(process.execPath,['-e',process.env.FAKE_CHROME_SRC,...args],{stdio:'ignore',env:{PATH:process.env.PATH,...(process.env.FAKE_CHROME_TTL?{FAKE_CHROME_TTL:process.env.FAKE_CHROME_TTL}:{})}});fs.writeFileSync(process.env.FAKE_CHROME_PIDFILE,String(c.pid));}cur=c;c.on('exit',()=>{if(temp){try{fs.rmSync(d0,{recursive:true,force:true})}catch{}}});};process.on('SIGUSR2',()=>{if(!cur||cur.exitCode!==null||cur.signalCode!==null)go();});go();setInterval(()=>{},1e9);`;
+  const DAEMON_SRC = `${BORN.src}const {spawn}=require('child_process'),fs=require('fs'),path=require('path');const temp=process.env.FAKE_TEMP==='1';let cur=null,dir=process.env.FAKE_UDD;let cfgArgs=[];try{const cf=JSON.parse(fs.readFileSync(process.env.AGENT_BROWSER_CONFIG,'utf8'));const a=cf&&cf.args;cfgArgs=Array.isArray(a)?a.map(String):(typeof a==='string'?a.split(/[,\\n]/).map((x)=>x.trim()).filter(Boolean):[]);}catch{}const go=()=>{if(temp&&cur)dir=fs.mkdtempSync(path.join(process.env.FAKE_AB_STATE,'agent-browser-chrome-'));const d0=dir;const args=['--',${UDD}+d0,'--headless=new','--remote-debugging-port=0',...cfgArgs];let c;if(process.env.FAKE_SHAPE==='helper'){c=spawn(process.execPath,['-e',process.env.FAKE_HELPER_SRC,...args],{stdio:'ignore',env:{PATH:process.env.PATH,FAKE_CHROME_SRC:process.env.FAKE_CHROME_SRC,FAKE_CHROME_PIDFILE:process.env.FAKE_CHROME_PIDFILE}});born(c.pid,'the wrapper of a stand-in chrome');fs.writeFileSync(process.env.FAKE_CHROME_PIDFILE+'.helper',String(c.pid));}else{c=spawn(process.execPath,['-e',process.env.FAKE_CHROME_SRC,...args],{stdio:'ignore',env:{PATH:process.env.PATH,...(process.env.FAKE_CHROME_TTL?{FAKE_CHROME_TTL:process.env.FAKE_CHROME_TTL}:{})}});born(c.pid,'a stand-in chrome');fs.writeFileSync(process.env.FAKE_CHROME_PIDFILE,String(c.pid));}cur=c;c.on('exit',()=>{if(temp){try{fs.rmSync(d0,{recursive:true,force:true})}catch{}}});};process.on('SIGUSR2',()=>{if(!cur||cur.exitCode!==null||cur.signalCode!==null)go();});go();setInterval(()=>{},1e9);`;
   // the NON-EXEC wrapper (r4 LOW 4, the verifier's p4-H shape): its own argv names the dir; the chrome is its child
-  const HELPER_SRC = `const {spawn}=require('child_process');const c=spawn(process.execPath,['-e',process.env.FAKE_CHROME_SRC,'--',...process.argv.slice(1)],{stdio:'ignore',env:{PATH:process.env.PATH}});require('fs').writeFileSync(process.env.FAKE_CHROME_PIDFILE,String(c.pid));setInterval(()=>{},1e9);`;
+  const HELPER_SRC = `${BORN.src}const {spawn}=require('child_process');const c=spawn(process.execPath,['-e',process.env.FAKE_CHROME_SRC,'--',...process.argv.slice(1)],{stdio:'ignore',env:{PATH:process.env.PATH}});born(c.pid,'a stand-in chrome under its wrapper');require('fs').writeFileSync(process.env.FAKE_CHROME_PIDFILE,String(c.pid));setInterval(()=>{},1e9);`;
   fs.writeFileSync(path.join(BIN6, 'agent-browser'), `#!${process.execPath}
 const fs = require('fs'), path = require('path'), os = require('os'), { spawn } = require('child_process');
 const st = process.env.FAKE_AB_STATE; const ns = process.env.AGENT_BROWSER_NAMESPACE || 'default'; const sess = process.env.AGENT_BROWSER_SESSION || ns;
@@ -1110,6 +1113,7 @@ const log = (n, o) => fs.appendFileSync(path.join(st, n), JSON.stringify(o) + '\
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const argv = process.argv.slice(2).filter((x) => x !== '--pin-tab' && x !== '--json');
 const [a, b] = argv;
+${BORN.src}
 const lockOf = (d) => { try { const t = fs.readlinkSync(path.join(d, 'SingletonLock')); const m = /^(.*)-(\\d+)$/.exec(t); return m ? { host: m[1], pid: Number(m[2]) } : null; } catch { return null; } };
 const chromeNow = () => { try { return Number(fs.readFileSync(f + '.chrome', 'utf8')) || null; } catch { return null; } };
 const helperNow = () => { try { return Number(fs.readFileSync(f + '.chrome.helper', 'utf8')) || null; } catch { return null; } };
@@ -1118,7 +1122,7 @@ const uddOf = (pid) => { const k = '--user-' + 'data-dir='; try { const e = fs.r
 const respawn = (s, by) => {
   const c0 = chromeNow();
   if (c0 && alive(c0)) return;
-  process.kill(s.pid, 'SIGUSR2');
+  if (!signalBorn(s.pid, 'SIGUSR2')) throw new Error('fake: the daemon ' + s.pid + ' is not the one this stand-in started');
   let c1 = null;
   for (let i = 0; i < 300; i++) { pause(10); const n = chromeNow(); const d = n && n !== c0 && alive(n) ? uddOf(n) : null; const l = d ? lockOf(d) : null; if (l && l.pid === n) { c1 = n; break; } }
   log('relaunches.log', { ns, sess, by, daemon: s.pid, from: c0, chrome: c1, chromeStart: c1 ? startOf(c1) : null, dir: c1 ? uddOf(c1) : null });
@@ -1135,7 +1139,7 @@ const daemon = (by) => {
   const pidfile = f + '.chrome';
   try { fs.unlinkSync(pidfile); } catch { }
   const c = spawn(process.execPath, ['-e', ${JSON.stringify(DAEMON_SRC)}], { detached: true, stdio: 'ignore', env: { ...process.env, AGENT_BROWSER_DAEMON: '1', FAKE_UDD: dir, FAKE_TEMP: prof ? '0' : '1', FAKE_CHROME_SRC: ${JSON.stringify(CHROME_SRC)}, FAKE_HELPER_SRC: ${JSON.stringify(HELPER_SRC)}, FAKE_CHROME_PIDFILE: pidfile } });
-  c.unref();
+  c.unref(); born(c.pid, 'the daemon of ' + sess);
   for (let i = 0; i < 200 && !lockOf(dir); i++) pause(15);   // the real binary returns once its Chrome is up
   let chrome = chromeNow();
   s = { pid: c.pid, dir, chrome }; writeState(s);
@@ -1144,13 +1148,13 @@ const daemon = (by) => {
   return s;
 };
 if (a === '--version') { console.log('agent-browser 0.38.1'); process.exit(0); }
-if (a === 'session' && b === 'info') { if (process.env.FAKE_KILL_ON_INFO === '1' && fs.existsSync(path.join(st, 'info-kill-armed'))) { const k0 = chromeNow(); if (k0 && alive(k0)) { try { process.kill(k0, 'SIGKILL'); } catch { } for (let i = 0; i < 200 && alive(k0); i++) pause(5); log('killed.log', { ns, by: 'session info', chrome: k0 }); } } const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: sess, socketDir: path.join(st, ns, 'run') } }); process.exit(0); }
+if (a === 'session' && b === 'info') { if (process.env.FAKE_KILL_ON_INFO === '1' && fs.existsSync(path.join(st, 'info-kill-armed'))) { const k0 = chromeNow(); if (k0 && alive(k0)) { signalBorn(k0, 'SIGKILL'); for (let i = 0; i < 200 && alive(k0); i++) pause(5); log('killed.log', { ns, by: 'session info', chrome: k0 }); } } const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: sess, socketDir: path.join(st, ns, 'run') } }); process.exit(0); }
 // r4 (measured on 0.38.1): \`get cdp-url\` on a live daemon whose Chrome is dead RELAUNCHES it in that daemon (161 ms) — the heal
 // r5: every ask is logged (cdp.log — a heal's relaunch ATTEMPT is one); FAKE_CDP_FAIL (armed by <state>/cdp-fail-armed) =
 // the binary's own failure ("Chrome exited early") with no relaunch; FAKE_DIE_AFTER_ANSWER (armed by <state>/die-armed) =
 // the relaunched chrome dies right AFTER the url is answered (the heal's recapture then finds no process — the wipe)
-if (a === 'get' && b === 'cdp-url') { const s = read(); log('cdp.log', { ns, sess }); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } if (process.env.FAKE_CDP_FAIL === '1' && fs.existsSync(path.join(st, 'cdp-fail-armed'))) { log('cdpfail.log', { ns, sess }); out({ success: false, error: 'fake: Chrome exited early (exit code: 1) without writing DevToolsActivePort' }); process.exit(1); } if (process.env.FAKE_NO_RESPAWN !== '1') respawn(s, 'get cdp-url'); const cn = chromeNow(); if (!(cn && alive(cn))) { out({ success: false, error: 'fake: the browser did not start' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP3}/devtools/browser/fake-' + ns + '-' + cn } }); if (process.env.FAKE_DIE_AFTER_ANSWER === '1' && fs.existsSync(path.join(st, 'die-armed'))) { try { process.kill(cn, 'SIGKILL'); } catch { } for (let i = 0; i < 200 && alive(cn); i++) pause(5); log('killed.log', { ns, by: 'get cdp-url', chrome: cn }); } process.exit(0); }
-if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); } catch { } } const cn = chromeNow() || (s && s.chrome); if (cn) { try { process.kill(cn, 'SIGTERM'); } catch { } } try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1 } }); process.exit(0); }
+if (a === 'get' && b === 'cdp-url') { const s = read(); log('cdp.log', { ns, sess }); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } if (process.env.FAKE_CDP_FAIL === '1' && fs.existsSync(path.join(st, 'cdp-fail-armed'))) { log('cdpfail.log', { ns, sess }); out({ success: false, error: 'fake: Chrome exited early (exit code: 1) without writing DevToolsActivePort' }); process.exit(1); } if (process.env.FAKE_NO_RESPAWN !== '1') respawn(s, 'get cdp-url'); const cn = chromeNow(); if (!(cn && alive(cn))) { out({ success: false, error: 'fake: the browser did not start' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP3}/devtools/browser/fake-' + ns + '-' + cn } }); if (process.env.FAKE_DIE_AFTER_ANSWER === '1' && fs.existsSync(path.join(st, 'die-armed'))) { signalBorn(cn, 'SIGKILL'); for (let i = 0; i < 200 && alive(cn); i++) pause(5); log('killed.log', { ns, by: 'get cdp-url', chrome: cn }); } process.exit(0); }
+if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid)) signalBorn(s.pid, 'SIGKILL'); const cn = chromeNow() || (s && s.chrome); if (cn && alive(cn)) signalBorn(cn, 'SIGTERM'); try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1 } }); process.exit(0); }
 if (a === 'stream' && b === 'status') { log('stream.log', { ns, sess }); const s = daemon('stream status'); if (s.refused) { out({ success: false, error: s.refused }); process.exit(1); } out({ success: true, data: { enabled: true, connected: false, port: 22000 + (sess.length * 7) % 900, screencasting: false } }); process.exit(0); }
 if (['open', 'snapshot', 'click'].includes(a)) { const s = daemon(a); if (s.refused) { out({ success: false, error: s.refused }); process.exit(1); } log('cmds.log', { verb: a, ns, sess }); out({ success: true, data: { ok: true } }); process.exit(0); }
 out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(' ') }); process.exit(1);
@@ -1160,16 +1164,9 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   const log6 = (n) => { try { return fs.readFileSync(path.join(ST6, n), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
   const clear6 = () => { for (const n of ['launches.log', 'refused.log', 'stream.log', 'cmds.log', 'relaunches.log', 'cdp.log', 'cdpfail.log', 'killed.log', 'die-armed', 'cdp-fail-armed', 'info-kill-armed']) { try { fs.unlinkSync(path.join(ST6, n)); } catch { } } };
   const arm6 = (n, on = true) => { const f = path.join(ST6, n); if (on) fs.writeFileSync(f, '1'); else { try { fs.unlinkSync(f); } catch { } } };
-  // B-1279 (主开发 r8052): every process this section starts is ended by the identity its own fake RECORDED when it started it
-  // (launches.log / relaunches.log: the daemon's pid and start — its process group holds its chrome and the helper — and each chrome's
-  // and helper's own), never by a listing of the machine's processes that opens their environments. Asked first at exit (prepended:
-  // before the scratch folder that holds the records is removed)
-  const ids6 = () => [...log6('launches.log'), ...log6('relaunches.log')].flatMap((r) => [
-    r.pid && r.start ? [{ pid: r.pid, starttime: r.start }, true] : null,
-    r.chrome && r.chromeStart ? [{ pid: r.chrome, starttime: r.chromeStart }, false] : null,
-    r.helper && r.helperStart ? [{ pid: r.helper, starttime: r.helperStart }, false] : null].filter(Boolean));
-  const killAll6 = () => { for (const [id, group] of ids6()) { try { endId(id, 'SIGKILL', { group }); } catch { } } };
-  process.prependListener('exit', killAll6);
+  // B-1279 (主开发 r8052) and B-a2fc (r16016): every process this section starts is ended by the birth its own stand-in wrote when it
+  // started it (the daemon by the program, the wrapper and each chrome by whoever started that one), never by a listing of the machine's
+  // processes that opens their environments, and never by a log a leg empties (clear6): each leg ends all it left before the next begins
   const waitGone = async (pid, ms = 4000) => { const t0 = Date.now(); while (Date.now() - t0 < ms && alive(pid)) await sleep(25); return !alive(pid); };
   const logs6 = [];
   const mk6 = (Kmod, tag, live6, home = HOME6, extra = {}, opts = {}) => { const e = { ...env6, HOME: home, ...extra }; return Kmod.create({ ...socketPlaces(), dataDir: path.join(R6, 'data-' + tag), homeDir: home, env: () => e, serverSetting: (x) => settings[x], liveKeys: () => live6, runtime: F.createBrowserRuntime({ env: e }), facts: F.createBrowserFacts({ env: e }), log: { log: (m) => logs6.push(String(m)), warn: (m) => logs6.push(String(m)), error() { } }, install: false, hubSwitchOf: () => null /* row B-456e U3: section ⑥ runs a hub BEFORE the update (no switch written or believed); a U3 leg passes { hubSwitchOf: undefined } */, ...opts }); };
@@ -1190,7 +1187,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   const argvOf6 = (pid) => { try { return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0'); } catch { return []; } };
   /** "The human": a chrome started BY HAND on a directory — no daemon, no --remote-debugging-port, no launch mark
    *  (`extra` adds argv: the pre-mark CLI shape / another record's mark). Its parent is this suite (a shell's stand-in). */
-  const human6 = async (dir, extra = []) => { const h = spawn(process.execPath, ['-e', CHROME_SRC, '--', '--user-data-dir=' + dir, '--headless=new', ...extra], { stdio: 'ignore', env: { PATH: PATH6, HOME: HOME6, FAKE_MARK: ST6 } }); for (let i = 0; i < 150 && readLock(dir) !== h.pid; i++) await sleep(20); return h; };
+  const human6 = async (dir, extra = []) => { const h = spawn(process.execPath, ['-e', CHROME_SRC, '--', '--user-data-dir=' + dir, '--headless=new', ...extra], { stdio: 'ignore', env: { PATH: PATH6, HOME: HOME6, FAKE_MARK: ST6 } }); BORN.add(h.pid, 'a chrome started by hand', '⑥'); for (let i = 0; i < 150 && readLock(dir) !== h.pid; i++) await sleep(20); return h; };
   const cdpOf6 = (env) => (Array.isArray(env) ? (env.find((kv) => kv.startsWith('AGENT_BROWSER_CDP=')) || '') : '').slice('AGENT_BROWSER_CDP='.length);
 
   // (a) a NAMED profile: the daemon dies (SIGKILL), its Chrome stays holding the lock — the tick ends it; the relaunch runs.
@@ -1207,7 +1204,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       r.chrome = (log6('launches.log')[0] || {}).chrome || null;
       r.chromeEnv = envKeysOf(r.chrome);
       r.dt0 = devtools(bank.dir);
-      process.kill(rec.pid, 'SIGKILL'); await waitGone(rec.pid);
+      BORN.end(rec.pid, 'its daemon'); await waitGone(rec.pid);
       r.orphanAliveAfterKill = alive(r.chrome) && readLock(bank.dir) === r.chrome;
       logs6.length = 0;
       await kk.tick();
@@ -1218,7 +1215,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       r.launches = log6('launches.log').length; r.refused = log6('refused.log').length; r.dt1 = devtools(bank.dir);
     } catch (e) { r.threw = String((e && (e.code || '')) + ' ' + (e && e.stack)); }
     try { await kk.stop(bank.id).catch(() => { }); } catch { }
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ ' + tag);
     return r;
   };
   const a6 = await namedLeg(K, 'real');
@@ -1242,7 +1239,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       const rec = kk.browserOf(bank.id);
       r.chrome = (log6('launches.log')[0] || {}).chrome;
       delete kk._reg().browsers[bank.id].browser;               // no browser identity recorded
-      process.kill(rec.pid, 'SIGKILL'); await waitGone(rec.pid);
+      BORN.end(rec.pid, 'its daemon'); await waitGone(rec.pid);
       rec.state = 'stopped';                                       // …and already recorded stopped
       logs6.length = 0;
       try { await kk.start(bank.id, { why: 'after an unrecorded orphan' }); r.restarted = kk.browserOf(bank.id).state; } catch (e) { r.restartErr = (e.code || '') + ' ' + e.message; r.refusal = { endable: e.endable === true, mine: e.mine === true }; }
@@ -1256,7 +1253,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       }
     } catch (e) { r.threw = String(e && e.stack); }
     try { await kk.stop(bank.id).catch(() => { }); } catch { }
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ ' + tag);
     return r;
   };
   const b6 = await noRecLeg(K, 'norec');
@@ -1276,13 +1273,13 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       await kk.start(bank.id, { why: 'test' });
       const rec = kk.browserOf(bank.id);
       r.c1 = (rec.browser || {}).pid; r.daemon = rec.pid;
-      process.kill(r.c1, 'SIGTERM'); await waitGone(r.c1);
+      BORN.end(r.c1, 'its browser', 'SIGTERM'); await waitGone(r.c1);
       const v = await verb6({ AGENT_BROWSER_NAMESPACE: rec.ns, AGENT_BROWSER_SESSION: rec.ns, AGENT_BROWSER_PROFILE: bank.dir, AGENT_BROWSER_IDLE_TIMEOUT_MS: '0' });
       const rl = log6('relaunches.log').pop() || {};
       r.c2 = rl.chrome; r.sameDaemon = rl.daemon === r.daemon && alive(r.daemon); r.verbOk = v.ok; r.c2Env = envKeysOf(r.c2);
       r.dt2 = devtools(bank.dir);
       if (judge === 'tick') { r.cdpBefore = kk.browserOf(bank.id).cdpUrl; await kk.tick(); r.recordAfterJudge = (kk.browserOf(bank.id).browser || {}).pid || null; r.cdpAfterJudge = kk.browserOf(bank.id).cdpUrl; }
-      process.kill(r.daemon, 'SIGKILL'); await waitGone(r.daemon);
+      BORN.end(r.daemon, 'its daemon'); await waitGone(r.daemon);
       r.c2AliveAfterKill = alive(r.c2);
       logs6.length = 0;
       await kk.tick();
@@ -1295,7 +1292,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       if (r.restartErr && !r.c2GoneAfterTick) { r.endAnswer = await kk.endHeld(bank.id).then((x) => (x && x.ended ? x.ended.map((y) => y.result).join() : String(x && x.code)), (e) => 'threw ' + e.message); r.c2GoneAfterEnd = await waitGone(r.c2, 2500); }
     } catch (e) { r.threw = String(e && e.stack); }
     try { await kk.stop(bank.id).catch(() => { }); } catch { }
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ ' + tag);
     return r;
   };
   const f6 = await respawnLeg(K, 'relaunch');
@@ -1320,7 +1317,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       try {
         await kk.attach({ profileId: bank.id, browserKey: KEYD, sessionId: 'sess-d' });
         const rec = kk.browserOf(bank.id); r.daemon = rec.pid; r.c1 = (rec.browser || {}).pid;
-        { const id1 = identityNow(r.c1); if (id1) endId(id1, 'SIGTERM'); } await waitGone(r.c1);   // ended by its identity (test-pid-identity's ratchet)
+        BORN.end(r.c1, 'its browser', 'SIGTERM'); await waitGone(r.c1);
         other = await human6(bank.dir, [B.keeperMarkArg(bank.id), ...(withSwitch && kk.hubSwitch() ? [B.hubMarkArg(kk.hubSwitch())] : [])]); r.other = other.pid; otherId = identityNow(other.pid);   // its identity, read while it is surely this process
         await kk.tick();
         const b = kk.browserOf(bank.id) || {}; r.closed = b.closed ? b.closed.code : null; r.closedFacts = b.closed ? { endable: b.closed.endable === true, mine: b.closed.mine === true } : null;
@@ -1331,7 +1328,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       } catch (e) { r.threw = String(e && e.stack); }
       try { if (otherId) endId(otherId, 'SIGKILL'); } catch { }   // ended by its identity (test-pid-identity's ratchet), never by the number
       try { await kk.stop(bank.id).catch(() => { }); } catch { }
-      kk.shutdown(); killAll6();
+      kk.shutdown(); BORN.legEnd('⑥ ' + tag);
       return r;
     };
     healKeptOf = healKept;
@@ -1353,6 +1350,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
     const adopted = kk.adoptDirectory({ label: 'Human', dir: own, owner: { kind: 'instance', id: null } });
     const bank = adopted.profile;
     const human = spawn(process.execPath, ['-e', CHROME_SRC, '--', '--user-data-dir=' + bank.dir, '--headless=new'], { stdio: 'ignore', env: { PATH: PATH6, HOME: HOME6, FAKE_MARK: ST6 } });
+    BORN.add(human.pid, 'a chrome started by hand', '⑥ foreign');
     for (let i = 0; i < 100 && readLock(bank.dir) !== human.pid; i++) await sleep(20);
     let err = null; try { await kk.start(bank.id, { why: 'test' }); } catch (e) { err = e; }
     ok(gateOf(err) && err.code === 'profile_locked' && gateOf(err.message.includes(String(human.pid))) && gateOf(/may be the user's|it may be theirs/.test(err.message)) && !/exit code: 21/.test(err.message) && gateOf(alive(human.pid)) && log6('refused.log').filter((x) => x.dir === bank.dir).length === 0, `⑥ M1: a lock held on a directory VibeSpace never minted (an adopted one: a human's Chrome) is refused \`profile_locked\` naming pid ${human.pid} and saying it may be the user's — never signalled, never the raw exit 21, nothing launched`, err ? err.code + ' ' + err.message : 'no refusal');
@@ -1363,7 +1361,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
     let err2 = null; try { await kk.start(bank2.id, { why: 'test' }); } catch (e) { err2 = e; }
     ok(gateOf(held.ok) && gateOf(heldBy) && gateOf(err2) && err2.code === 'profile_locked' && gateOf(err2.message.includes(String(heldBy))) && gateOf(/live browser daemon/.test(err2.message)) && !/may be the user's|it may be theirs/.test(err2.message) && verdictOf(alive(heldBy)), `⑥ r3: a minted directory held by a Chrome whose LIVE daemon parents it (pid ${heldBy}) is refused profile_locked naming what holds it — "may be the user's" is said ONLY for a directory VibeSpace never minted`, err2 ? err2.message : 'no refusal');
     try { human.kill('SIGKILL'); } catch { }
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ foreign');
   }
   // (c2) VERIFY r4 MAJOR 2 — a Chrome THE HUMAN opened on the directory the keeper MINTED (~/.agent-browser/vs-<id>) was
   //      ended on three paths (r3's rule: "the directory is minted" alone). Ownership is proven by the keeper's LAUNCH MARK
@@ -1397,13 +1395,13 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       // B
       await kk.attach({ profileId: bank.id, browserKey: KEYM, sessionId: 'sess-m' });
       const recB = kk.browserOf(bank.id); const cB = (recB.browser || {}).pid;
-      process.kill(cB, 'SIGTERM'); await waitGone(cB);
+      BORN.end(cB, 'its browser (B)', 'SIGTERM'); await waitGone(cB);
       const hB = await human6(bank.dir); humans.push(hB);
       const rl0 = log6('relaunches.log').length;
       await kk.tick();
       r.relaunchedB = log6('relaunches.log').length - rl0; r.humanAliveB1 = alive(hB.pid);
       try { await kk.attach({ profileId: bank.id, browserKey: KEYM, sessionId: 'sess-m' }); r.attachB = 'ok'; } catch (e) { r.attachB = (e.code || '') + ' ' + e.message; }
-      process.kill(recB.pid, 'SIGKILL'); await waitGone(recB.pid);
+      BORN.end(recB.pid, 'its daemon (B)'); await waitGone(recB.pid);
       logs6.length = 0;
       await kk.tick(); await sleep(150);
       r.stateB = kk.browserOf(bank.id).state; r.humanAliveB2 = alive(hB.pid); r.saidB = logs6.filter((l) => l.includes(String(hB.pid)));
@@ -1411,14 +1409,14 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       // C
       await kk.start(bank.id, { why: 'c' });
       const recC = kk.browserOf(bank.id); const cC = (recC.browser || {}).pid;
-      process.kill(cC, 'SIGTERM'); await waitGone(cC);
+      BORN.end(cC, 'its browser (C)', 'SIGTERM'); await waitGone(cC);
       const hC = await human6(bank.dir); humans.push(hC);
       await kk.stop(bank.id, { why: 'idle' }); await sleep(150);
       r.stateC = kk.browserOf(bank.id).state; r.humanAliveC = alive(hC.pid);
     } catch (e) { r.threw = String(e && e.stack); }
     for (const h of humans) { try { h.kill('SIGKILL'); } catch { } }
     try { await kk.stop(bank.id).catch(() => { }); } catch { }
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ ' + tag);
     return r;
   };
   const m6 = await mintedHumanLeg(K, 'major2');
@@ -1461,7 +1459,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
     let e2 = null; try { await kk.start(bank.id, { why: 'another record\'s chrome' }); } catch (e) { e2 = e; }
     ok(gateOf(e2) && e2.code === 'profile_locked' && gateOf(e2.message.includes(String(other.pid))) && gateOf(/another VibeSpace browser/.test(e2.message)) && !/may be your own/.test(e2.message) && verdictOf(alive(other.pid)), `⑥ r4 MAJOR 2: a chrome carrying ANOTHER record's mark is refused naming it ("another VibeSpace browser") — never ended, never called the user's`, e2 ? e2.message : 'no refusal');
     try { pre.kill('SIGKILL'); other.kill('SIGKILL'); } catch { }
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ premark');
   }
   /** a verdict WRAPPED to re-add the pre-mark shape as the keeper's own (the form before 主开发 r10136) — the reds' and the controls' door */
   const shapeDoor = (realV) => (a) => { const v = realV(a); const h = a && a.holder; return v.kind === 'foreign' && a.minted && h && h.cmdline && !h.parentIsDaemon && !B.keeperMarksOf(h.cmdline).length && B.launchedByCli(h.cmdline) ? { ...v, kind: 'own-orphan', why: 'RED: the pre-mark shape read as ours' } : v; };
@@ -1478,7 +1476,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       ok(!eR && goneR, `RED (the release's lock door: the pre-mark shape read as ours) — the pre-mark chrome with no record of this hub is ENDED as the keeper's own; the leg above is red on it (pid ${preR.pid})`, eR ? eR.message : 'ended');
       try { preR.kill('SIGKILL'); } catch { }
       try { await kr.stop(bankR.id).catch(() => { }); } catch { }
-      kr.shutdown(); killAll6();
+      kr.shutdown(); BORN.legEnd('⑥ premark-red');
     } finally { B.profileLockVerdict = realVR; }
   }
   // ITS RED (主开发 r10005): an End by the number ALONE — a keeper copy whose End takes the number's CURRENT start ends a process the person
@@ -1500,7 +1498,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       ok(!!kE && goneE, `RED (an End by the number alone): the process whose start no longer matches is ENDED — the start-changed leg above is red on it (pid ${preE.pid})`, rE);
       try { preE.kill('SIGKILL'); } catch { }
       try { await ke.stop(bankE.id).catch(() => { }); } catch { }
-      ke.shutdown(); killAll6();
+      ke.shutdown(); BORN.legEnd('⑥ premark-end-red');
       for (const r of copiesCensus(MUe.files, MUe.dir, REPO, { minCopies: 1, label: '⑥ r10002 End ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
     }
   }
@@ -1522,7 +1520,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       else a1 = await kk.attach({ profileId: bank.id, browserKey: KEYH, sessionId: 'sess-h' });
       const rec = kk.browserOf(bank.id);
       r.daemon = rec.pid; r.c1 = (rec.browser || {}).pid; r.cdp1 = a1 ? cdpOf6(a1.env) : rec.cdpUrl; r.dt1 = devtools(bank.dir);
-      process.kill(r.c1, 'SIGTERM'); await waitGone(r.c1);
+      BORN.end(r.c1, 'its browser', 'SIGTERM'); await waitGone(r.c1);
       logs6.length = 0;
       if (via === 'tick' || via === 'unleased') await kk.tick();
       else if (via === 'attach') r.a2 = await kk.attach({ profileId: bank.id, browserKey: KEYH, sessionId: 'sess-h' });
@@ -1540,7 +1538,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       r.state = kk.browserOf(bank.id).state;
     } catch (e) { r.threw = String((e && (e.code || '')) + ' ' + (e && e.stack)); }
     try { await kk.stop(bank.id).catch(() => { }); } catch { }
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ ' + tag);
     return r;
   };
   const healed = {};
@@ -1588,7 +1586,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       r.afterStop = { state: y.state, closed: y.closed ? y.closed.code : null, attempts: y.heals && Array.isArray(y.heals.attempts) ? y.heals.attempts.length : 0, browser: !!y.browser };
     } catch (e) { r.threw = String((e && (e.code || '')) + ' ' + (e && e.stack)); }
     try { await kk.stop(bank.id).catch(() => { }); } catch { }
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ ' + tag);
     return r;
   };
   const k1 = await stormLeg(K, 'storm');
@@ -1629,7 +1627,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       r.unstableLine = (logs6.find((l) => /NOT started again \(browser_unstable\)/.test(l)) || '').replace(/^.*(after \d+ restarts in [^—]+).*$/, '$1').trim();
     } catch (e) { r.threw = String((e && (e.code || '')) + ' ' + (e && e.stack)); }
     try { await kk.stop(bank.id).catch(() => { }); } catch { }
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ ' + tag);
     return r;
   };
   const k1s = await slowLeg(K, 'slow');
@@ -1646,7 +1644,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       await kk.attach({ profileId: bank.id, browserKey: KEYW, sessionId: 'sess-w' });
       r.c1 = (kk.browserOf(bank.id).browser || {}).pid;
       arm6('die-armed');
-      process.kill(r.c1, 'SIGTERM'); await waitGone(r.c1);
+      BORN.end(r.c1, 'its browser', 'SIGTERM'); await waitGone(r.c1);
       const n0 = cdpN();
       await kk.tick();
       r.t1 = recOf6(kk, bank.id); r.cdpT1 = cdpN() - n0; r.killed = log6('killed.log').length;
@@ -1659,7 +1657,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       r.cdpAttach2 = cdpN() - n0; r.after = recOf6(kk, bank.id); r.chromes = chromesOn6(bank.dir);
     } catch (e) { r.threw = String((e && (e.code || '')) + ' ' + (e && e.stack)); }
     try { await kk.stop(bank.id).catch(() => { }); } catch { }
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ ' + tag);
     return r;
   };
   const k2 = await wipeLeg(K, 'wipe');
@@ -1683,7 +1681,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       r.cdpAttach2 = cdpN() - n0; r.rec2 = recOf6(kk, bank.id); r.chromes = chromesOn6(bank.dir);
     } catch (e) { r.threw = String((e && (e.code || '')) + ' ' + (e && e.stack)); }
     try { await kk.stop(bank.id).catch(() => { }); } catch { }
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ ' + tag);
     return r;
   };
   const k3 = await birthLeg(K, 'birth');
@@ -1703,7 +1701,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       await kk.attach({ profileId: bank.id, browserKey: KEYG, sessionId: 'sess-g' });
       r.c1 = (kk.browserOf(bank.id).browser || {}).pid;
       arm6('cdp-fail-armed');
-      process.kill(r.c1, 'SIGTERM'); await waitGone(r.c1);
+      BORN.end(r.c1, 'its browser', 'SIGTERM'); await waitGone(r.c1);
       await kk.tick(); r.a1 = fails(); r.t1 = recOf6(kk, bank.id);
       for (let i = 0; i < 3; i++) await kk.tick();
       r.a2 = fails();
@@ -1726,7 +1724,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       r.ledger6 = { attempts: Array.isArray(L6.attempts) ? L6.attempts.length : -1, failed: L6.failed || null };
     } catch (e) { r.threw = String((e && (e.code || '')) + ' ' + (e && e.stack)); }
     try { await kk.stop(bank.id).catch(() => { }); } catch { }
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ ' + tag);
     return r;
   };
   const k4 = await gateLeg(K, 'gate');
@@ -1754,7 +1752,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       await kk.attach({ profileId: bank.id, browserKey: KEYF, sessionId: 'sess-f' });
       r.c1 = (kk.browserOf(bank.id).browser || {}).pid;
       arm6('cdp-fail-armed');
-      process.kill(r.c1, 'SIGTERM'); await waitGone(r.c1);
+      BORN.end(r.c1, 'its browser', 'SIGTERM'); await waitGone(r.c1);
       for (let i = 0; i < 12; i++) {
         if (i) skew.v += B.HEAL_RETRY_MS + 1000;
         await kk.tick();
@@ -1779,7 +1777,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       r.chromes = chromesOn6(bank.dir).length;
     } catch (e) { r.threw = String((e && (e.code || '')) + ' ' + (e && e.stack)); }
     try { await kk.stop(bank.id).catch(() => { }); } catch { }
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ ' + tag);
     return r;
   };
   const kfc = await failCapLeg(K, 'failcap');
@@ -1797,14 +1795,14 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       await kk.attach({ profileId: bank.id, browserKey: KEYC, sessionId: 'sess-c' });
       r.c1 = (kk.browserOf(bank.id).browser || {}).pid;
       kk._reg().browsers[bank.id].launchFlags = true;          // launched with a provider's own flags (cloak's executable + seed)
-      process.kill(r.c1, 'SIGTERM'); await waitGone(r.c1);
+      BORN.end(r.c1, 'its browser', 'SIGTERM'); await waitGone(r.c1);
       const n0 = cdpN();
       await kk.tick(); r.t1 = recOf6(kk, bank.id); r.cdp = cdpN() - n0;
       try { await kk.attach({ profileId: bank.id, browserKey: KEYC, sessionId: 'sess-c' }); r.attach = 'ok'; } catch (e) { r.attach = (e.code || '') + ' ' + e.message; }
       r.cdp2 = cdpN() - n0; r.chromes = chromesOn6(bank.dir).length;
     } catch (e) { r.threw = String((e && (e.code || '')) + ' ' + (e && e.stack)); }
     try { await kk.stop(bank.id).catch(() => { }); } catch { }
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ ' + tag);
     return r;
   };
   const k5 = await cloakLeg(K, 'cloak');
@@ -1820,7 +1818,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
     try {
       await kk.start(bank.id, { why: 'no lease' });
       r.c1 = (kk.browserOf(bank.id).browser || {}).pid;
-      process.kill(r.c1, 'SIGTERM'); await waitGone(r.c1);
+      BORN.end(r.c1, 'its browser', 'SIGTERM'); await waitGone(r.c1);
       await kk.tick(); r.afterTick = chromesOn6(bank.dir).length;
       const n0 = cdpN();
       r.view = await kk.streamPortFor({ ok: true, kind: 'attachment', profileId: bank.id, browserKey: KEYV, sessionName: 'vs-' + KEYV });
@@ -1831,7 +1829,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       r.running2 = S.viewTargetRunning({ target: { kind: 'attachment', profileId: bank.id }, digest: kk.list() });
     } catch (e) { r.threw = String((e && (e.code || '')) + ' ' + (e && e.stack)); }
     try { await kk.stop(bank.id).catch(() => { }); } catch { }
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ ' + tag);
     return r;
   };
   const k6 = await viewLeg(K, 'view');
@@ -1849,7 +1847,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
     try {
       await kk.attach({ profileId: bank.id, browserKey: KEYL, sessionId: 'sess-l' });
       r.c1 = (kk.browserOf(bank.id).browser || {}).pid;
-      process.kill(r.c1, 'SIGTERM'); await waitGone(r.c1);
+      BORN.end(r.c1, 'its browser', 'SIGTERM'); await waitGone(r.c1);
       h = await human6(bank.dir); r.human = h.pid;
       logs6.length = 0;
       await kk.tick(); r.t1 = recOf6(kk, bank.id); r.at1 = (kk.browserOf(bank.id).closed || {}).at;
@@ -1862,7 +1860,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
     } catch (e) { r.threw = String((e && (e.code || '')) + ' ' + (e && e.stack)); }
     try { if (h) h.kill('SIGKILL'); } catch { }
     try { await kk.stop(bank.id).catch(() => { }); } catch { }
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ ' + tag);
     return r;
   };
   const k7 = await lockGateLeg(K, 'lockgate');
@@ -1893,7 +1891,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
     } catch (e) { r.threw = String((e && (e.code || '')) + ' ' + (e && e.stack)); }
     try { if (pre) pre.kill('SIGKILL'); } catch { }
     try { await kk.stop(bank.id).catch(() => { }); } catch { }
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ ' + tag);
     return r;
   };
   const k8 = await premarkLeg('premark-marked');
@@ -1956,7 +1954,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       const pidf = path.join(ST6, rec.ns + '__' + rec.ns + '.json.chrome');
       r.chrome = Number(fs.readFileSync(pidf, 'utf8')); r.helper = Number(fs.readFileSync(pidf + '.helper', 'utf8'));
       r.lockHolder = readLock(bank.dir); r.recorded = (rec.browser || {}).pid; r.daemon = st.pid;
-      process.kill(rec.pid, 'SIGKILL'); await waitGone(rec.pid);
+      BORN.end(rec.pid, 'its daemon'); await waitGone(rec.pid);
       logs6.length = 0;
       await kk.tick();
       r.chromeGone = await waitGone(r.chrome, 2500);
@@ -1964,7 +1962,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       try { await kk.start(bank.id, { why: 'again' }); r.restarted = kk.browserOf(bank.id).state; } catch (e) { r.restartErr = (e.code || '') + ' ' + e.message; }
     } catch (e) { r.threw = String(e && e.stack); }
     try { await kk.stop(bank.id).catch(() => { }); } catch { }
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ ' + tag);
     return r;
   };
   const w6 = await wrapLeg(K, 'wrap');
@@ -1984,7 +1982,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       r.launchIdle = (log6('launches.log').filter((x) => x.ns === 'vs-' + KEYI).pop() || {}).idle;
     } catch (e) { r.threw = String(e && e.stack); } finally { settings['browser.idleTimeoutMs'] = was; }
     for (const e of kk.ephemerals()) await kk.stop(e.profileId).catch(() => { });
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ ' + tag);
     return r;
   };
   const i6 = await idleLeg(K, 'idle');
@@ -2001,14 +1999,14 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       const e = kk.ephemeralFor(KEY6); const rec = kk.browserOf(e.profileId);
       r.recorded = rec.browser || null;
       r.chrome = (log6('launches.log').filter((x) => x.ns === 'vs-' + KEY6).pop() || {}).chrome;
-      process.kill(rec.pid, 'SIGKILL'); await waitGone(rec.pid);
+      BORN.end(rec.pid, 'its daemon'); await waitGone(rec.pid);
       r.orphanAlive = alive(r.chrome);
       await kk.tick();
       r.state = kk.browserOf(e.profileId).state;
       r.orphanGone = await waitGone(r.chrome, 2500);
     } catch (err) { r.threw = String(err && err.stack); }
     for (const e of kk.ephemerals()) await kk.stop(e.profileId).catch(() => { });
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ ' + tag);
     return r;
   };
   const d6 = await ephLeg(K, 'real');
@@ -2026,7 +2024,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       await kk.ensureEphemeral({ browserKey: KEYR, sessionId: 'sess-r' + judge, envPairs: pairsR, sessionName: 'r' + judge });
       const e = kk.ephemeralFor(KEYR); const rec = kk.browserOf(e.profileId);
       r.c1 = (rec.browser || {}).pid; r.d1 = (rec.browser || {}).dir; r.daemon = rec.pid;
-      process.kill(r.c1, 'SIGTERM'); await waitGone(r.c1);
+      BORN.end(r.c1, 'its browser', 'SIGTERM'); await waitGone(r.c1);
       await verb6(S.pairsToEnv(pairsR));
       const rl = log6('relaunches.log').pop() || {};
       r.c2 = rl.chrome; r.d2 = rl.dir; r.sameDaemon = rl.daemon === r.daemon;
@@ -2035,7 +2033,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       else if (judge === 'view') await kk.streamPortFor(S.streamTargetFor({ browserKey: KEYR, set: kk.setFor(KEYR), profileRef: S.EPHEMERAL_REF, envPairs: pairsR, profiles: kk.list().profiles }));
       r.recorded = kk.browserOf(e.profileId).browser || null;
       r.c2Marked = argvOf6(r.c2).includes(B.keeperMarkArg(KEYR));
-      process.kill(r.daemon, 'SIGKILL'); await waitGone(r.daemon);
+      BORN.end(r.daemon, 'its daemon'); await waitGone(r.daemon);
       r.c2AliveAfterKill = alive(r.c2);
       logs6.length = 0;
       await kk.tick();
@@ -2044,7 +2042,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       r.said = logs6.filter((l) => l.includes(String(r.c2)));
     } catch (err) { r.threw = String(err && err.stack); }
     for (const e of kk.ephemerals()) await kk.stop(e.profileId).catch(() => { });
-    kk.shutdown(); killAll6();
+    kk.shutdown(); const end = BORN.legEnd('⑥ ' + tag); r.end = { stood: end.stood.map((x) => x.pid), c2Gone: !alive(r.c2) };
     return r;
   };
   for (const judge of ['tick', 'start', 'view']) {
@@ -2113,7 +2111,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
     r.askedUnrec = log6('stream.log').length - s0;
     rec7.starttime = st0;
     for (const e of kk.ephemerals()) await kk.stop(e.profileId).catch(() => { });
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ ' + tag);
     return r;
   };
   {
@@ -2133,7 +2131,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
     try { await kk.start(bank.id, { why: 'test' }); } catch (e) { r.err = (e.code || '') + ' ' + e.message; } finally { F.procStart = realStart; }
     r.state = (kk.browserOf(bank.id) || {}).state; r.lastError = (kk.browserOf(bank.id) || {}).lastError;
     try { await kk.stop(bank.id).catch(() => { }); } catch { }
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ ' + tag);
     return r;
   };
   {
@@ -2154,7 +2152,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
     const asked7 = log6('stream.log').length - s1;
     ok(gateOf(v7) && !v7.ok && v7.code === 'browser_stopped' && asked7 === 0 && kk.browserOf(e7.profileId).state === 'stopped', `⑥ L4: a RECYCLED pid (alive, another starttime) is not the daemon — the view is refused browser_stopped with ${asked7} stream.log lines and the record is stopped`, { v7, asked7, state: kk.browserOf(e7.profileId).state });
     for (const e of kk.ephemerals()) await kk.stop(e.profileId).catch(() => { });
-    kk.shutdown(); killAll6();
+    kk.shutdown(); BORN.legEnd('⑥ recycled');
   }
   // THE PURE VERDICTS (src/browser-profiles.js), one row each
   {
@@ -2236,7 +2234,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       let v8; try { v8 = await kk.streamPortFor(tgt8); } finally { F.sameProcess = realSame; }
       ok(gateOf(v8) && gateOf(v8.ok) && log6('stream.log').length - s8 === 1, `⑥ L4 CONTROL: a keeper copy whose liveness is 'gone' only answers the recycled pid's view and asks the CLI (${log6('stream.log').length - s8} line) — the L4 leg can go red`, v8);
       for (const e of kk.ephemerals()) await kk.stop(e.profileId).catch(() => { });
-      kk.shutdown(); killAll6();
+      kk.shutdown(); BORN.legEnd('⑥ ctl-recycled');
     } else ok(false, '⑥ L4 CONTROL: the daemonGone anchor was not found in src/server/browser-keeper.js');
     // (3) r3 MAJOR 1 (b): the r2 keeper — no re-capture, and the minted-directory witness absent (r2's namespace witness
     //     is dead on a scrubbed chrome): the relaunched chrome outlives the tick and the profile is profile_locked
@@ -2265,7 +2263,6 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
         const realMB = F.markedBrowsers; F.markedBrowsers = async () => [];
         let ch; try { ch = await ephRespawnLeg(KD, 'ctl-eph-' + judge, judge); } finally { F.markedBrowsers = realMB; }
         ok(gateOf(ch.c2AliveAfterKill) && !ch.c2Gone && !(ch.recorded && ch.recorded.pid === ch.c2), `⑥ r3 M1 (a) CONTROL via ${judge}: …and an ephemeral's relaunched chrome ${ch.c2} LEAKS after its daemon's SIGKILL — the (d2) leg can go red`, ch);
-        killAll6();
       }
     } else ok(false, '⑥ r3 M1 (a) CONTROL: the recaptureBrowser anchor was not found in src/server/browser-keeper.js');
     // (5) r3 LOW 3 (launch half) pre-fix: the named start's unread-starttime check neutered — the record is `ready` with no identity
@@ -2298,7 +2295,6 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       F.browserOfDaemon = (daemonPid, { dir = null, depth = 2 } = {}) => { let fr = [daemonPid]; const seen = new Set(fr); for (let d = 0; d < depth && fr.length; d++) { const nx = []; for (const p0 of fr) for (const k of (readKids(p0) || []).map(Number)) { if (seen.has(k)) continue; seen.add(k); nx.push(k); const c = F.procCmdline(k); if (!c || /(?:^|[\s\0])--type=/.test(c)) continue; const ds = B.userDataDirsOf(c, dir ? [dir] : []); const pick = dir ? ds.find((x) => B.sameDir(x, dir)) : ds[0]; if (pick) return { pid: k, starttime: F.procStart(k), dir: pick }; } fr = nx; } return null; };
       let cw; try { cw = await wrapLeg(M6.load('src/server/browser-keeper.js', editAnchor(k6src, LH, LH + '    return null;\n', "src/server/browser-keeper.js"), 'no-lock-pref'), 'ctl-wrap'); } finally { F.browserOfDaemon = realBOD; }
       ok(!cw.threw && cw.recorded === cw.helper && !cw.chromeGone, `⑥ r4 LOW 4 CONTROL: with the r3 capture (shallowest argv match) the record names the wrapper ${cw.helper} and the chrome ${cw.chrome} outlives the tick — the LOW 4 leg can go red`, cw);
-      killAll6();
     } else ok(false, '⑥ r4 LOW 4 CONTROL: the lockHeldUnder anchor was not found in src/server/browser-keeper.js');
     // (8) r4 LOW 5: the launch back on the setting NOW — the ephemeral launches with 300000 while its pairs say 600000
     // 2.369.183: lane P's launchIdle (the same pairs' idle) — the one launch line; the .197 integration: lane headless-fallback added the display fact's env to it
@@ -2401,9 +2397,9 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
     F.markedBrowsers = async () => [];
     let cn; try { cn = await ephRespawnLeg(K, 'ctl-eph-none', 'none'); } finally { F.markedBrowsers = realMB; }
     ok(!cn.threw && gateOf(cn.c2AliveAfterKill) && !cn.c2Gone && !cn.said.some((x) => /kept for the person's End/.test(x)), `⑥ r4 LOW 3 CONTROL: without the scan by the mark the relaunched chrome ${cn.c2} stands UNSEEN (nothing said, nothing kept for an End) — the LOW 3 leg can go red`, cn);
-    killAll6();
+    ok(!cn.threw && cn.end.stood.includes(cn.c2) && cn.end.c2Gone === true, `⑥ B-a2fc CONTROL: that chrome ${cn.c2}, which the keeper never saw, still ran at its leg's end, and the end met it by its own birth and ended it (${cn.end.stood.length} process(es) stood there)`, cn.end);
   }
-  killAll6();
+  BORN.sceneEnd('⑥ the chrome a dead daemon left');
 }
 
 // ═══ ⑦ MULTIVIEW PURE: the per-conversation cap + the release after the turn ═══
@@ -2601,6 +2597,7 @@ console.log('— ⑧ MULTIVIEW: the real keeper — the per-conversation cap (he
   for (const e of k5.ephemerals()) await k5.stop(e.profileId).catch(() => { });
   k5.shutdown(); k5b.shutdown(); k5c.shutdown();
   live.delete(KEY_R);
+  BORN.sceneEnd('⑧ the cap and the release after the turn');
 }
 
 // ═══ ⑧ r2 (lane P verify r2, 2026-09-26): a TERMINAL session's browser is never released on a turn it cannot read (F1);
@@ -2849,7 +2846,9 @@ process.exit(code);
     }
     for (const r of copiesCensus(MK2.files, MK2.dir, REPO, { label: 'multiview r2 controls: ' })) ok(verdictOf(r.pass), r.name, r.detail);
   }
+  BORN.sceneEnd('⑧ r2 the known turn and the slow launch');
 }
 
+BORN.sceneEnd('the whole suite', { last: true });
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
