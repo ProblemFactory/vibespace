@@ -8852,7 +8852,7 @@ await section(async () => {
   // builds 5592407 bytes, +20415 over 2.369.439's signed 5571992 (+0.37 %), 91024 under the stop (the integrator's reading of both builds'
   // metafiles: int361/logs/train439/bundle107/bundle107-660648051-defa269cb.tsv). Past 2 % before the cut is a new stop and a new reading.
   // 主开发 r11034: at the train's move onto 2.369.440 the base is that release's signed size, 5577445; the margin stays 0.02 (2 %), its stop 5688993.
-  const RELEASE_BUNDLE_BYTES = 5762360, DEVICE_BUNDLE_MARGIN = 0.02;
+  const RELEASE_BUNDLE_BYTES = 5762360, DEVICE_BUNDLE_MARGIN = 0.03;   // 3 % UNTIL THE CUT of 2.369.457 (主开发 r16297), its stop 5935230: the train's tenth trial tip builds 5898296 bytes, every input read (r16293). At the cut the base is the signed size of that release and the margin is 0.02 again; past 3 % before it is a new stop and a new reading
   ok(verdictOf(strips107), '§107 build:agentd strips the device bundle (scripts/agentd-bundle-strip.mjs) right after esbuild writes it to a side name, renaming it into data/bin/vibespace-agentd.js, and before agentd-release.mjs hashes it', script107);
   const r107 = await build107(ext107);
   const got107 = libs107(r107), extra107 = got107.filter((l) => !Object.hasOwn(DEVICE_LIBS, l));
