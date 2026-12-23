@@ -1298,13 +1298,13 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
     const SP = quietly(() => sw0.am.createPool({ name: 'Team', backend: MBID })).id;
     const CV = '00000000-0000-4000-8000-0000000000cc';
     const homeOf = (id, w2 = sw0) => path.join(w2.dataDir, 'mbx-subs', id);
-    const run = async (frame, WSmod = WS, sw = sw0) => {
+    const run = async (frame, WSmod = WS, sw = sw0, counted = { value: 0 }) => {
       const registry = createAdapterRegistry({ claudeCmd: '/opt/bin/claude', codexCmd: '/opt/bin/codex', chatWrapper: '/w/chat-wrapper.js', codexChatWrapper: '/w/codex-chat-wrapper.js', acpWrapper: '/w/acp-wrapper.js', acpCommands: {}, ptyWrapper: '/w/pty-wrapper.js', buffersDir: '/b' });
       const sent = [], spawned = [], active = new Map(), noop = () => undefined;
       const base = fsx.mkdtempSync(path.join(scr, 'ws-')), SOCK = path.join(base, 'sock'), BUF = path.join(base, 'buf'), CWD = path.join(base, 'cwd');
       for (const d of [SOCK, BUF, CWD]) fsx.mkdirSync(d, { recursive: true });
       const ctx = new Proxy({
-        activeSessions: active, WS_OPEN: 1, sessionCounterRef: { value: 0 }, adapterRegistry: registry, hosts: null, accounts: sw.am, fs: fsx, path,
+        activeSessions: active, WS_OPEN: 1, sessionCounterRef: counted, adapterRegistry: registry, hosts: null, accounts: sw.am, fs: fsx, path,
         execFileSync: require('child_process').execFileSync, ensureDir: (d) => fsx.mkdirSync(d, { recursive: true }), SOCKETS_DIR: SOCK, BUFFERS_DIR: BUF, PTY_WRAPPER: '/w/pty-wrapper.js', CHAT_WRAPPER: '/w/chat-wrapper.js',
         NODE_CMD: '/n/node', DTACH_CMD: '/stub/dtach', ENV_CMD: '/usr/bin/env', CLAUDE_CMD: '/opt/bin/claude', EDITOR_CMD: '/stub/editor/code', AGENT_BIN_DIR: '/stub/bin', PORT: 1, X_ENV: {},
         cliCmds: { forSpawn: async (b, c) => c }, USAGE_STATUSLINE_CMD: '/stub/vibespace-usage', userStatuslineCmd: () => '', serverSetting: () => undefined, harnessSetting: noop, harnessDeclares: () => false, harnessSpawnSettings: () => ({}),
@@ -1315,7 +1315,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' && /^[a-z]/.test(k) ? noop : undefined)) });
       const handler = WSmod.createWsCreateHandler({ ctx, agentEnv: () => ({ PATH: '/usr/bin:/bin', HOME: process.env.HOME }), crashLoopRef: { map: new Map() }, noConvoRef: { map: new Map() }, execFileAsync: async () => ({ stdout: '', stderr: '' }), pickCodexThreadCandidate: () => null, getSessionKey: (s2) => `${s2.backend}:${s2.backendSessionId}`, normalizeComparablePath: (q) => q });
       await quietlyA(() => handler({ readyState: 1, send: (t) => sent.push(JSON.parse(t)) }, { type: 'create', mode: 'terminal', backend: MBID, cwd: CWD, reqId: 'r1', ...frame }, new Set()));
-      return { err: sent.find((f) => f && f.type === 'error') || null, created: sent.find((f) => f && f.type === 'created') || null, spawned, live: [...active.values()] };
+      return { err: sent.find((f) => f && f.type === 'error') || null, created: sent.find((f) => f && f.type === 'created') || null, spawned, live: [...active.values()], keys: [...active.keys()] };
     };
     const homes = (dir, text = null) => { fsx.rmSync(dir, { recursive: true, force: true }); fsx.mkdirSync(dir, { recursive: true }); if (text != null) fsx.writeFileSync(path.join(dir, 'pool-marks.json'), text); try { PMk.shared()?.stop(); } catch { } return PMk.configure({ dataDir: dir, writer: null, log: { log() { }, warn() { } } }); };   // r7105 (should): the last home's hold stopped first (no re-read ladder left running)
     // (c) a NEW start on the pool: the real account its pick names, the pool a mark, its HOME that account's own folder
@@ -1331,6 +1331,17 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
     const c2 = await run({ resume: true, resumeId: CV, accountId: SP });
     ck('unit B ⑨ a resume that states the pool lands on the account that HOLDS it (Work — never a pick: Home has more room), its mark read from the home by the conversation\'s id',
       !c2.err && c2.live.length === 1 && c2.live[0]._accountId === sW && c2.live[0]._poolMark && c2.live[0]._poolMark.pool === SP && c2.spawned.length === 1 && c2.spawned[0].env.HOME === homeOf(sW), { err: c2.err, acct: c2.live[0] && c2.live[0]._accountId });
+    // (b2) THE KEY A WINDOW IS KEPT BY IS MINTED ONCE: the same conversation resumed again is a window of a new key, so a link of its own in a pool would have a
+    // new name — what the end of the last window takes away, and is told of when it has landed (src/accounts.js dropSessionPoolLink), is never the next one's.
+    // The names are asked of the accounts here: this pool's conversations sit in an account's home and hold no link
+    {
+      const { mutantCopies: mc } = await import('./mutant-copy.mjs');
+      const { anchored: an } = await import('./scratch.mjs');
+      const twice = async (WSmod) => { const n = { value: 0 }, ks = []; for (let i = 0; i < 2; i++) ks.push(...(await run({ resume: true, resumeId: CV, accountId: SP }, WSmod, sw0, n)).keys); return { ks, files: new Set(ks.map((k) => sw0.am.sessionPoolLinkPath(SP, k))).size }; };
+      const t2 = await twice(WS), byConv = await twice(mc('ws-key-kept', path.resolve('.')).load('src/ws-create.js', an(fsx.readFileSync(path.resolve('src/ws-create.js'), 'utf8'), "const id = 'sess-' + seq + '-' + Date.now();", "const id = 'sess-' + (data.resumeId || seq);", 'a window kept by its conversation'), 'ws-key-kept'));
+      ck('unit B ⑨b a conversation resumed twice: two keys, and two names a link of its own would have', t2.ks.length === 2 && t2.files === 2 && /^sess-1-\d+$/.test(t2.ks[0]) && /^sess-2-\d+$/.test(t2.ks[1]), t2);
+      ck('unit B RED ⑨b: a copy that keeps a window by its conversation has one name for both', byConv.ks.length === 2 && byConv.files === 1, byConv);
+    }
     // (a) law 4: a home that cannot be read — the resume is refused BY NAME, nothing spawns (never a default)
     homes(path.join(scr, 'marks-torn'), '{"v":1,"marks":{"x');
     const c3 = await run({ resume: true, resumeId: CV, accountId: sW });

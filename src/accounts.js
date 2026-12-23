@@ -3505,8 +3505,11 @@ class AccountManager {
   dropSessionPoolLink(poolId, sessKey, takeAway) {   // a conversation's END; `takeAway(file)` = its caller's removal: the hub hands the store writer's door, never its loop (主开发 r15881)
     const asked = takeAway(this.sessionPoolLinkPath(poolId, sessKey));
     this._keepLink(poolId, sessKey, null);   // B-54e3 U1c: the lists show it gone from here on
-    // …and once more when the removal has LANDED: whoever read the link in between found it, and showed it again. One that stays goes on being shown as it is
-    if (asked && typeof asked.then === 'function') asked.then((r) => { if (r && (r.removed || r.why === 'absent')) this._seenLink(poolId, sessKey, null); }, () => {});
+    // …and once more when the removal has LANDED: whoever read the link in between found it, and showed it again. The key is minted once, for one window
+    // (src/ws-create.js: the hub's count and the instant, at a resume too), so this path is this conversation's alone: no other one's link is taken for
+    // it. (A reset mark's unsent try that ends after its conversation may write it again: no list holds that conversation, the next start sweeps the file.)
+    // One whose removal failed is shown as gone until something that decides reads it; a throw where the landing is told is nobody's rejection
+    if (asked && typeof asked.then === 'function') asked.then((r) => { if (r && (r.removed || r.why === 'absent')) this._seenLink(poolId, sessKey, null); }).catch(() => {});
     if (this._clearUnplaced(poolId, sessKey)) this._save();
   }
   /** Boot reconciliation: unlink per-session links whose session no longer
