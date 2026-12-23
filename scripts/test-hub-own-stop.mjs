@@ -12,6 +12,8 @@
 //   ④ a server that does not end gets that ONE signal and is said to be still stopping
 //   ⑤ no process file system (a Mac): the same by ps and the folder it runs in
 //   ⑥ an installation under the system's service: the unit is restarted as before, scripts/hub-stop.mjs is never asked
+//   ⑥b the page's own update (the real POST /api/self-update): the server is stopped only where its own start says that something
+//     starts it again; where nothing says so the update lands, the server gets no signal, and the log says it runs the version before
 //   ⑦ what the page reads: the words of every ending that stopped nothing, and never «restarting» beside them
 // Run: node scripts/test-hub-own-stop.mjs
 import fs from 'node:fs';
@@ -219,12 +221,41 @@ await section('⑥ an installation under the system\'s service stays the service
   ok(!fs.existsSync(path.join(w, 'asked')) && untouched(await got(h)), '⑥ …the stop script is never asked, and nothing is signalled by a number');
 });
 
+await section('⑥b the page\'s own update, where nothing is known to start the server again', async () => {
+  // the hub's part: the real route in a program of its own, over a scratch checkout whose scripts/update.sh is the shipped script's end
+  const HUB = path.join(ROOT, 'route.cjs');
+  fs.writeFileSync(HUB, `const routes = {}, app = new Proxy({}, { get: (t, k) => (p, ...h) => { if (typeof p === 'string' && h.length) routes[String(k).toUpperCase() + ' ' + p] = h[h.length - 1]; } });
+require(process.argv[2]).create({ app, rootDir: process.cwd(), wss: { clients: new Set() }, WS_OPEN: 1 });
+const call = (k) => new Promise((r) => { const res = { statusCode: 200, status(c) { this.statusCode = c; return this; }, json(o) { r({ code: this.statusCode, body: o }); return this; }, end() { r({ code: this.statusCode }); }, set() { return this; }, setHeader() { } }; routes[k]({ body: {}, query: {}, headers: {} }, res); });
+(async () => {
+  const post = await call('POST /api/self-update'); let log = '';
+  for (const until = Date.now() + 40000; Date.now() < until && !/__UPDATE_EXIT:/.test(log); await new Promise((r) => setTimeout(r, 50))) log = (await call('GET /api/self-update/status')).body.log;
+  process.stdout.write(JSON.stringify({ post, log })); process.exit(0);
+})();
+`);
+  const press = (w, env) => new Promise((r) => {
+    fs.writeFileSync(path.join(w, 'scripts', 'update.sh'), 'set -euo pipefail\n' + BRANCH);
+    const c = spawn(process.execPath, [HUB, path.join(REPO, 'src/server/ops-routes.js')], { cwd: w, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: `${path.join(w, 'stub')}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: w, LANG: 'C.UTF-8', ...env } });
+    let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
+    c.once('close', () => { let j = null; try { j = JSON.parse(out); } catch { } r(j ? { started: !!(j.post.body && j.post.body.success), log: j.log } : { started: false, log: '', err: err.slice(-400) }); });
+  });
+  const scene = async (name, env) => { const w = world(name), h = await start(w, 'server.js'); mark(w, idOf(h.pid)); number(w, h.pid); const u = await press(w, env); return { h, u, g: await got(h) }; };
+  const [alone, zero, held1] = await Promise.all([scene('page-alone', {}), scene('page-zero', { VIBESPACE_SUPERVISED: '0' }), scene('page-held', { VIBESPACE_SUPERVISED: '1' })]);
+  for (const [name, s] of [['a server whose start names nothing that starts it again', alone], ['a server whose start says «0»', zero]]) {
+    leftOut.push(s.u.log);
+    ok(s.u.started && untouched(s.g), `⑥b ${name}: the update runs and the server gets no signal`, s.u.err || s.u.log);
+    ok(/__UPDATE_EXIT:0/.test(s.u.log) && LEFT.test(s.u.log) && /start (?:it|that server process) again|install the service/.test(s.u.log), '…it ends well, says that the version before still runs, and what to do', s.u);
+  }
+  restartOut.push(held1.u.log);
+  ok(held1.g.ended === true && /__UPDATE_EXIT:0/.test(held1.u.log) && held1.u.log.includes('✓ Updated and restarted.'), '⑥b CONTROL: a server whose start says so (run.sh, the container\'s entrypoint) is asked to stop, as before', held1.u);
+});
+
 await section('⑦ what the page reads of it', async () => {
   const page = fs.readFileSync(path.join(REPO, 'src/lib/app.js'), 'utf8'), m = /&& \/(still runs [^/]+)\/\.test\(st\.log\)\) \{\s*done = true; setPhase\(t\('([^']+)'\), 'ob-warn'\); return;/.exec(page);
   ok(!!m && m.index < page.indexOf("t('Already up to date (v{v})'"), '⑦ the update dialog asks for those words before it would say «Already up to date»');
   const re = new RegExp(m ? m[1] : '$^');
   ok(leftOut.length >= 12 && leftOut.every((o) => re.test(o) && !/restarting/i.test(o)), `⑦ every ending above that stopped nothing (${leftOut.length}) carries them, and none says «restarting», which the dialog takes for a restart`, leftOut.filter((o) => !re.test(o) || /restarting/i.test(o)));
-  ok(restartOut.length === 4 && restartOut.every((o) => /restarting/i.test(o) && !re.test(o)), '⑦ …and every ending that stopped the server is the other way round', restartOut);
+  ok(restartOut.length === 5 && restartOut.every((o) => /restarting/i.test(o) && !re.test(o)), '⑦ …and every ending that stopped the server is the other way round', restartOut);
   for (const l of ['zh', 'ja']) ok(!!m && fs.readFileSync(path.join(REPO, `src/lib/i18n-${l}.js`), 'utf8').includes(`"${m[2]}": "`), `⑦ the dialog's sentence has its ${l} words`);
 });
 
