@@ -422,6 +422,7 @@ const { setupSessionPty, attachToDtach, readSessionMeta, writeSessionMeta, patch
   getTelemetry: () => { try { return telemetry; } catch { return null; } },
   getNoConvoRef: () => { try { return noConvoRef; } catch { return null; } }, getDeliver: () => { try { return deliver; } catch { return null; } }, getPages: () => { try { return publishedPages; } catch { return null; } }, getPermissionRules: () => { try { return permissionRules; } catch { return null; } }, // lazy getters; getPages = SendUserFile hands the user a private link (published-pages is created further down)
   getExitProxy: () => { try { return exitProxy; } catch { return null; } }, // verify-r2 A3-r2 / ask-a: the exit path ends a dead conversation's pairs + asks
+  getDialBridge: () => { try { return dialBridge; } catch { return null; } }, // why a paired machine's terminal is over (主开发 r16484)
   getBrain: () => { try { return sessionBrain; } catch { return null; } }, getSyncStore: (name) => { try { return getSyncStore(name); } catch { return null; } }, // design-unknown-records: the four record→side-effect consumers the parse shares with the device feed (session-brain is created further down); lane stop-refills-composer: Stop's put-back writes the drafts store (built further down — read at record time)
 });
 // ── Boot restore (src/server/boot-restore.js, decomposition #7) ──

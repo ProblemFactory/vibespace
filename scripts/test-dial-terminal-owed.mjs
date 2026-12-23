@@ -22,6 +22,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // a stand-in's process number no process can hold
 import { require, REPO, read, sleep, waitFor, HOLD, DialSessionBridge, M, ROOT, J, TOKEN, OVER, err, machine, knockOn } from './dial-terminal-hold-world.mjs';
 
 const { ok, report } = checker();
@@ -39,7 +40,7 @@ console.log('④ a held program nobody can reach is ended, or owed on disk');
     const b = new Bridge({ deviceForDial: machine(how, []), hostTokenFor: () => TOKEN, log() { }, holdOf: () => { s.looks++; return typeof s.is === 'function' ? s.is() : s.is; }, lookMs, soonMs: 5 });
     b.onWindowGone = (w) => gone.push(w); b.onHoldOver = (held) => over.push(held);
     const port = await b.ensure({ sid, deviceId: 'd9' }), rec = b._bridges.get(sid);
-    return { b, s, sid, gone, over, rec, looked: async (n) => { const to = s.looks + n; await waitFor(() => s.looks >= to || !rec.look, 60); return s.looks >= to; }, client: (again = false) => knockOn(port, { ...HOLDER, again }), here: () => b._bridges.has(sid), off: () => waitFor(() => !rec.ptys, 300) };
+    return { b, s, sid, gone, over, rec, looked: async (n) => { const to = s.looks + n; await waitFor(() => s.looks >= to || !rec.look, 60); return s.looks >= to; }, client: (again = false) => knockOn(port, { ...HOLDER, again }), unheld: () => knockOn(port, undefined), here: () => b._bridges.has(sid), off: () => waitFor(() => !rec.ptys, 300) };
   };
   const RED = (a, to, tag) => M.load('src/dial-session-bridge.js', anchored(BRD, a, to, tag), tag).DialSessionBridge;
   // no attach ever came to this hub (it started again, and the window's local half is gone since)
@@ -75,12 +76,63 @@ console.log('④ a held program nobody can reach is ended, or owed on disk');
     c.end(); await x.off(); if (code === null) await waitFor(() => how.handle.told, 300);   // the machine's answer to the hub's own kill is in
     x.s.is = undefined; await waitFor(() => !x.here(), 300); overs.push(x.over.join()); return x.gone.length;
   };
-  const LOOSE = RED('if (bridge) bridge.ended = code === EXIT_ENDED;', 'if (bridge) bridge.ended = code !== 76 && code !== 77;', 'loose');
+  const LOOSE = RED('bridge.ended = !!o && o.ended;', 'bridge.ended = code !== 76 && code !== 77;', 'loose');
   const [e75, e76, eKill, eRed] = [await ends(DialSessionBridge, OVER), await ends(DialSessionBridge, 76), await ends(DialSessionBridge, null), await ends(LOOSE, null)];
   ok(e75 === 0 && e76 === 1 && eKill === 1 && eRed === 0 && J(overs.slice(0, 3)) === '["h-1","",""]', 'THE PROGRAM\'S END IS THE HOLDER\'S OWN WORD: told, nothing more is asked, and what this hub kept of that holder may go; a client that ended, or one this hub ended itself when its window went, leaves a program to end; RED (any other code read as the program\'s end, a copy): forgotten in silence', { e75, e76, eKill, eRed, overs });
+  // WHY a window is over (主开发 r16484): the number its holder ended with is one word here, and the attach is told one of the two numbers it knows
+  const whyOf = async (Bridge, exit, { held = true, next = false } = {}) => {
+    const how = { exit }, x = await scene(Bridge, { how }), c = await (held ? x.client() : x.unheld()); await waitFor(() => c.has('session-exit'), 300);
+    const r = [c.got.find((m) => m.op === 'session-exit')?.code ?? null, x.b.whyOver(x.sid)]; c.end(); await x.off();
+    if (next) { delete how.exit; const d = await x.client(true); r.push(d.has('session-open'), x.b.whyOver(x.sid)); d.end(); await x.off(); }
+    x.b.close(x.sid); r.push(x.b.whyOver(x.sid)); return r;
+  };
+  const NUM = HOLD.OVER, LIVES = ['unchecked', 'noRoad'], kinds = Object.keys(NUM), whys = await Promise.all(kinds.map((k) => whyOf(DialSessionBridge, NUM[k])));
+  const plain = await Promise.all([HOLD.EXIT_ENDED, HOLD.EXIT_NO_ROAD, HOLD.EXIT_CLIENT_LOST, 0].map((n) => whyOf(DialSessionBridge, n)));
+  ok(J(whys) === J(kinds.map((k) => [LIVES.includes(k) ? 77 : 75, k, null])) && J(plain) === '[[75,null,null],[77,null,null],[76,null,null],[0,null,null]]', 'WHY A WINDOW IS OVER is kept in one word, the holder\'s own: seven of them; the attach is told 75 or 77, the numbers it knows, and a window opened by an earlier hub (75 or 77 alone), a lost client and an end that is nobody\'s word keep none; it goes with the bridge', { whys, plain });
+  const [alone, aloneR, nextOne, nextR] = await Promise.all([whyOf(DialSessionBridge, NUM.gone, { held: false }), whyOf(RED('const o = held ? overOf(code) : null;', 'const o = overOf(code);', 'anycode'), NUM.gone, { held: false }), whyOf(DialSessionBridge, NUM.ended, { next: true }), whyOf(RED(' bridge.over = null; bridge.back = back;', ' bridge.back = back;', 'oldwhy'), NUM.ended, { next: true })]);
+  ok(J(alone) === J([NUM.gone, null, null]) && J(aloneR) === '[75,"gone",null]' && J(nextOne) === '[75,"ended",true,null,null]' && J(nextR) === '[75,"ended",true,"ended",null]', 'a program that no holder keeps may end with any number of its own: it is no word; and the next open of a window takes the last word away; RED (a copy each): a shell\'s own exit read as «no program was found», a word that outlives what it was said of', { alone, aloneR, nextOne, nextR });
+  // …and an attach that is gone may be answered late, after the next one opened: its client's end (`end`), or its machine refusing by name what never left (`no`)
+  const lateOf = async (Bridge, what) => {
+    const how = {}, x = await scene(Bridge, { how }), say = () => [x.b.whyOver(x.sid), !!x.rec.ended];
+    if (what === 'no') {
+      const real = x.b.deviceForDial; let refuse = null; x.b.deviceForDial = () => new Promise((_, no) => { refuse = no; });
+      const first = x.client(); await waitFor(() => !!refuse, 300); x.b.deviceForDial = real; const d = await x.client(), on = d.has('session-open'); refuse?.(err('op-not-allowed'));
+      const c = await first, r = [on && c.has('session-error'), ...say()]; c.end(); d.end(); await x.off(); x.b.close(x.sid); return r;
+    }
+    const c = await x.client(), h = how.handle; h.kill = () => { }; c.end(); await x.off();   // its client there does not end yet
+    if (what === 'alone') { h.onExit(NUM.gone); const r = say(); x.b.close(x.sid); return r; }
+    how.exit = NUM.gone; const d = await x.client(true); await waitFor(() => d.has('session-exit'), 300); const was = say(); h.onExit(0); const r = [...was, ...say()]; d.end(); await x.off(); x.b.close(x.sid); return r;
+  };
+  const LATE = RED('if (bridge && bridge.opens === nth) { bridge.ended = !!o', 'if (bridge) { bridge.ended = !!o', 'late'), LATENO = RED('&& !back && bridge && bridge.opens === nth) bridge.ended', '&& !back && bridge) bridge.ended', 'lateno');
+  const late = await Promise.all([lateOf(DialSessionBridge, 'end'), lateOf(DialSessionBridge, 'no'), lateOf(DialSessionBridge, 'alone'), lateOf(LATE, 'end'), lateOf(LATENO, 'no')]);
+  ok(J(late) === J([['gone', true, 'gone', true], [true, null, false], ['gone', true], ['gone', true, null, false], [true, null, true]]), 'WHAT AN EARLIER ATTACH IS ANSWERED LATE says nothing of the program a later one is on: the later one\'s word stays, and a refusal of what never left does not let that program be forgotten; with no later one it is heard as ever; RED (a copy each): the word is lost and an end that was told is asked for again, or a program that runs is owed no end', late);
+  // …and it rides the end of that window's session: the REAL teardown (src/server/session-stdout.js) over a stand-in attach process, asking a real bridge
+  {
+    const SSRC = read('src/server/session-stdout.js'), SS = require(path.join(REPO, 'src/server/session-stdout.js')), NOFIELD = M.load('src/server/session-stdout.js', anchored(SSRC, '...(over ? { over } : {}), ', '', 'the frame without the word'), 'nowhy');
+    const ANYROAD = M.load('src/server/session-stdout.js', anchored(SSRC, "if (session._dialDeviceId && session.mode !== 'chat') { try { over", "if (session.mode !== 'chat') { try { over", 'any machine\'s terminal'), 'anyroad'), CHATTOO = M.load('src/server/session-stdout.js', anchored(SSRC, "if (session._dialDeviceId && session.mode !== 'chat') { try { over", 'if (session._dialDeviceId) { try { over', 'a chat too'), 'chattoo');
+    const x = await scene(DialSessionBridge, { how: { exit: NUM.gone } }), c = await x.client(); await waitFor(() => c.has('session-exit'), 300); c.end(); await x.off();
+    let fn = 0;
+    const frameOf = async (lib, bridge, extra = {}) => {
+      const root = path.join(ROOT, 'end-' + (++fn)), frames = [], active = new Map(), id = x.sid; for (const d of ['buffers', 'meta']) fs.mkdirSync(path.join(root, d), { recursive: true });
+      const eng = lib.create({ rootDir: root, BUFFERS_DIR: path.join(root, 'buffers'), META_DIR: path.join(root, 'meta'), DTACH_CMD: 'dtach', USAGE_SCANNER_PATH: '', CLAUDE_STREAM_TYPES: new Set(), _seenStreamTypes: new Set(), activeSessions: active, engine: {}, checkClaudeGoalStatus() { },
+        broadcastToSession: (s, i, m) => { frames.push(m); }, broadcastActiveSessions() { }, noteModelSeen() { }, noteHarnessModels() { }, recordUsageAttribution() { }, daemonPtyShim: (p) => p, agentEnv: () => ({}), sbSeenFirst() { }, getDeviceMgr: () => null, getHosts: () => null, getUsageHistory: () => null, getTelemetry: () => null,
+        getNoConvoRef: () => null, getDeliver: () => null, getPages: () => null, getPermissionRules: () => null, ...(bridge ? { getDialBridge: () => bridge } : {}) });
+      let exit = null; const duck = { pid: noProcessPid(1), onData() { }, onExit(f) { exit = f; }, write() { }, resize() { }, kill() { } };
+      const session = { mode: 'terminal', backend: 'claude', host: 'dial-m1', hostName: 'm1', _dialDeviceId: 'd9', keeperSid: 'h-1', cwd: '/w', name: 'T', sockName: `cw-end-${fn}`, clients: new Map(), buffer: HOLD.WORDS.gone, socketPath: null, ...extra };
+      active.set(id, session); eng.setupSessionPty(session, id, duck, { cleanupOnExit: true }); exit({ exitCode: 0 });
+      await waitFor(() => frames.some((m) => m && m.type === 'exited'), 200); return frames.find((m) => m && m.type === 'exited') || null;
+    };
+    const quiet = [console.log, console.warn]; console.log = (...a) => (/^\[session\]/.test(String(a[0])) ? undefined : quiet[0](...a)); console.warn = () => { };
+    const CHAT = { mode: 'chat', backend: 'antigravity' }, HERE = { _dialDeviceId: null, host: null, hostName: null, sockName: null };
+    const [fr, chat, here, older, red, hereR, chatR] = await Promise.all([frameOf(SS, x.b), frameOf(SS, x.b, CHAT), frameOf(SS, x.b, HERE), frameOf(SS, null), frameOf(NOFIELD, x.b), frameOf(ANYROAD, x.b, HERE), frameOf(CHATTOO, x.b, CHAT)]);
+    [console.log, console.warn] = quiet;
+    const less = (f) => { const o = { ...f }; delete o.over; return J(o); };
+    ok(!!fr && fr.over === 'gone' && [chat, here, older, red].every((f) => !!f && !('over' in f)) && less(fr) === J(older) && !J(fr).includes('no program of this window') && hereR?.over === 'gone' && chatR?.over === 'gone', 'ITS SESSION\'S END CARRIES THAT ONE WORD to the pages (`over`), nothing of the machine\'s text and no number; a chat\'s end, a local terminal\'s, and one with no word are what they were; RED (a copy each): the page cannot say more than «the process exited»; a local terminal\'s end, or a chat\'s, would carry it', { fr, chat, here, older, red, hereR, chatR });
+    x.b.close(x.sid);
+  }
   // refused by name before the open left for the machine: a start ran nothing there; a way back leaves the program that runs there
   const unsent = async (Bridge, again) => { const x = await scene(Bridge, { how: { dial: err('op-not-allowed') } }), c = await x.client(again), told = c.has('session-error'); c.end(); await x.off(); x.s.is = undefined; await waitFor(() => !x.here(), 300); return told ? x.gone.length : 'not refused'; };
-  const [un, unB, unR] = [await unsent(DialSessionBridge, false), await unsent(DialSessionBridge, true), await unsent(RED('if (!wait && !sent && !back && bridge) bridge.ended = true;', '', 'unsent'), false)];
+  const [un, unB, unR] = [await unsent(DialSessionBridge, false), await unsent(DialSessionBridge, true), await unsent(RED('if (!wait && !sent && !back && bridge && bridge.opens === nth) bridge.ended = true;', '', 'unsent'), false)];
   ok(un === 0 && unB === 1 && unR === 1, 'A START REFUSED BY NAME BEFORE IT LEFT THIS HUB owes nothing: nothing of that window runs there; a way back refused the same way leaves a program to end; RED (a copy): an end owed for a program that never was', { un, unB, unR });
   const soon = async (Bridge, looks = 300) => { const x = await scene(Bridge, { lookMs: 1e6 }), c = await x.client(); x.s.is = undefined; c.end(); await x.off(); await waitFor(() => !x.here(), looks); const n = x.gone.length; x.b.close(x.sid); return n; };
   const [so, soR] = await Promise.all([soon(DialSessionBridge), soon(RED('this._look(sid, Math.min(this.lookMs, this.soonMs));', 'this._look(sid);', 'notsoon'), 20)]);

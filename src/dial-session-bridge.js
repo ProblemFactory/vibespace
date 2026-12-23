@@ -38,8 +38,9 @@
 //   · What the machine's own agent answers to the START (no node-pty there) is said once and ends; to a way BACK it is a wait
 //     (`not-attached`): the program was running there, and a machine short of ptys for a moment ends no window. So is a way back whose
 //     holder says nothing for WORD_MS (a home folder or a process list that does not answer there): never a blank window for good.
-//   · THE PROGRAM IS OVER only when the holder says so (dial-hold.js EXIT_ENDED): a client's own end, a signal's (the agent reads it as
-//     0) and this hub's own kill are not that word.
+//   · THE PROGRAM IS OVER only when the holder says so (dial-hold.js EXIT_ENDED, OVER but its MAY_LIVE): a client's own end, a signal's (the agent reads it as
+//     0) and this hub's own kill are not that word. WHY the window is over stays here, one word (`whyOver`, for the session's end: src/server/
+//     session-stdout.js); the attach reads one of the two numbers it knows.
 // THE WINDOW CLOSED FOR GOOD (`_look`): while no attach is on a bridge the live list is asked, every LOOK_MS and from the bridge's own start
 // (a hub that starts again may never see that attach), and SOON_MS after an attach's end, whether the window is there. Gone: the bridge closes,
 // and unless the program's end was told `onWindowGone` decides about the program (src/server/dial-holds.js). A window
@@ -52,7 +53,7 @@ const net = require('net');
 const path = require('path');
 const { Mux, PROTO_VERSION } = require('./agentd/mux.js');
 const { TERMINAL_REFUSALS } = require('./agentd/client.js');
-const { EXIT_ENDED, EXIT_NO_ROAD, HELD_WORD, UNREAD_WORD } = require('./spawn/dial-hold.js');
+const { EXIT_ENDED, EXIT_NO_ROAD, overOf, HELD_WORD, UNREAD_WORD } = require('./spawn/dial-hold.js');
 
 // the refusals a wait cannot cure, by name: the handshake's own (but a locked vault and this hub's key unread just now), the machine's allow
 // list, no shell there
@@ -108,6 +109,8 @@ class DialSessionBridge {
   /** Is the attach that opened this window's program still on? A program with no holder ends with that attach's terminal; a way back never has
    *  such a program on its own: it looks for what was left, and says it */
   holdsTerminal(sid) { const b = this._bridges.get(sid); return !!b && b.ptys > 0 && !b.back; }
+  /** Why this window is over, by its holder's own answer: one word of dial-hold.js OVER, or null (it said none, or the window is not over) */
+  whyOver(sid) { const b = this._bridges.get(sid); return (b && b.over) || null; }
   /** The command the bridge last opened for this conversation in this hub's life ({ cmd, args }), or null. */
   openedProgram(sid) { const b = this._bridges.get(sid); return (b && b.program) || null; }
 
@@ -272,12 +275,15 @@ class DialSessionBridge {
           const chan = msg.chan;
           isPty = true;
           const held = msg.hold && typeof msg.hold === 'object' ? msg.hold : null, back = !!held && held.again === true;   // back: an attach to what the machine still holds, no start in it
+          let nth = 0;   // this open's place among this window's: what an earlier attach's open answers late is no word about the program a later one is on
           if (bridge) {
-            bridge.ptys = (bridge.ptys || 0) + 1; bridge.ended = false; bridge.back = back;
+            bridge.ptys = (bridge.ptys || 0) + 1; nth = bridge.opens = (bridge.opens || 0) + 1; bridge.ended = false; bridge.over = null; bridge.back = back;
             if (held) bridge.hold = { sid: String(held.sid || ''), resumable: held.resumable === false || held.resumable === 'ask' ? held.resumable : true };
             if (typeof this.holdOf === 'function') this._windowOf(sid, bridge);   // seen now, so its going is known even when it goes before the first look
           }
           let sent = false;   // whether the open left for the machine
+          /** what ended on the machine: a holder's own word is kept (its program over or not, and why) → the number the attach is told */
+          const endOf = (code) => { const o = held ? overOf(code) : null; if (bridge && bridge.opens === nth) { bridge.ended = !!o && o.ended; bridge.over = o && o.word; } return o ? (o.ended ? EXIT_ENDED : EXIT_NO_ROAD) : code; };
           try {
             // a machine removed from this hub is not waited for: no dial of it will ever be accepted
             if (this.paired && this.paired(deviceId) === false) { mux.control({ op: 'session-error', chan, code: 'machine-removed', error: 'this machine was removed from VibeSpace — this window cannot reach it any more.' }); return; }
@@ -296,7 +302,7 @@ class DialSessionBridge {
             if (back) this._clientUnread(sid, deviceId, early);
             // a dead link reaches every open handle as -1 (DeviceManager's mux.onDead); a process's own end is never below 0. The first
             // closes the loopback — the attach waits and comes back to the holder; only the second is the window's end
-            handle.onExit = (code) => { if (code === -1) { try { mux.destroy?.(); } catch { } try { sock.destroy(); } catch { } return; } if (bridge) bridge.ended = code === EXIT_ENDED; try { mux.control({ op: 'session-exit', chan, code }); } catch { } };
+            handle.onExit = (code) => { if (code === -1) { try { mux.destroy?.(); } catch { } try { sock.destroy(); } catch { } return; } const told = endOf(code); try { mux.control({ op: 'session-exit', chan, code: told }); } catch { } };
             mux.control({ op: 'session-open', chan, pid: ready.pid, ...(ready.existing === true ? { existing: true } : {}) });
             wire(chan);   // after the open: the kept bytes follow it, in order
             if (ready.existing !== true) this._programOpened(sid, { cmd: msg.cmd, args: msg.args });
@@ -308,10 +314,10 @@ class DialSessionBridge {
             const code = (e && e.code) || null, words = (e && e.message) || 'session error';
             // THE HOLDER IS GONE (主开发 r15117): the way back met no program and opened none — no `session-open`, no word of a new program. What it
             // wrote (the holder's own sentence) goes to the window, then its end
-            if (code === 'holder-gone' && (e.word === EXIT_ENDED || e.word === EXIT_NO_ROAD)) { if (bridge) bridge.ended = e.word === EXIT_ENDED; this._clientUnread(sid, deviceId, early); wire(chan); mux.control({ op: 'session-exit', chan, code: e.word }); return; }
+            if (code === 'holder-gone' && overOf(e.word)) { const told = endOf(e.word); this._clientUnread(sid, deviceId, early); wire(chan); mux.control({ op: 'session-exit', chan, code: told }); return; }
             if (code === 'holder-silent') { try { handle.kill(); } catch { } }   // its client there, never the program
             const wait = sent && words === LINK_LOST_OPENING ? 'link-lost' : code === 'vault_locked' ? code : code === KEY_UNREAD ? 'not-linked' : REFUSALS.has(code) ? null : !sent ? 'machine-away' : back ? 'not-attached' : null;
-            if (!wait && !sent && !back && bridge) bridge.ended = true;   // refused by name before the start was sent: nothing of this window runs there, nothing is owed
+            if (!wait && !sent && !back && bridge && bridge.opens === nth) bridge.ended = true;   // refused by name before the start was sent: nothing of this window runs there, nothing is owed
             if (wait === 'not-attached') this.log(`bridge ${sid}: the machine could not attach to its program (${code || 'no code'}) — tried again`);
             mux.control({ op: 'session-error', chan, error: words, code: wait || code, ...(wait ? { wait: true } : {}) });
           }

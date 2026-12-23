@@ -19309,4 +19309,11 @@ export default {
   "It had already ended": "すでに終了していました",
   "Terminals on this machine end when its connection drops. Once dtach is installed there, new terminals keep running.": "このマシンの接続が切れると、そこのターミナルは終了します。そのマシンに dtach をインストールすると、その後に開いたターミナルは接続が切れても動き続けます。",   // row B-fb3d (主开发 r15465): a machine without dtach says so on its row
   "Terminals on a Windows machine end when its connection drops.": "Windows マシンのターミナルは、接続が切れると終了します。",   // row B-fb3d (主开发 r15465)
+  "The program in this window ended while its machine was not connected; nothing was started again.": "マシンが接続されていない間に、このウィンドウのプログラムは終了しました。何も再起動していません。",   // 主开发 r16484: why a paired machine's terminal is over (src/lib/stopped-why.js heldOverText)
+  "The program in this window ended when the connection to its machine was lost: that machine has no dtach, which would have kept it running. Nothing was started again.": "マシンとの接続が切れたため、このウィンドウのプログラムも終了しました。そのマシンには、プログラムを動かし続けるための dtach がありません。何も再起動していません。",
+  "No program of this window was found on the machine: it ended, or never started, while the connection was lost; nothing was started again.": "このウィンドウのプログラムはマシン上に見つかりませんでした。接続が切れている間に終了したか、起動していませんでした。何も再起動していません。",
+  "The connection to the machine was lost before the program in this window had started; nothing was started again.": "このウィンドウのプログラムが起動する前に、マシンとの接続が切れました。何も再起動していません。",
+  "This window was ended before its program had started; nothing was started.": "このウィンドウは、プログラムが起動する前に終了されました。何も起動していません。",
+  "The connection to the machine was lost, and VibeSpace could not make sure that the program in this window ended: it may still run there. Nothing was started again. A conversation still running there is listed in the sidebar: end it there, then resume it.": "マシンとの接続が切れ、このウィンドウのプログラムが終了したかどうかを VibeSpace は確認できませんでした。そのマシンでまだ動いている可能性があります。何も再起動していません。まだ動いている会話はサイドバーに表示されます。サイドバーで終了してから再開してください。",
+  "This window cannot reach its program on the machine any more. A conversation still running there is listed in the sidebar: end it there, then resume it. Anything else left there is ended.": "このウィンドウは、マシン上のプログラムに接続できなくなりました。まだ動いている会話はサイドバーに表示されます。サイドバーで終了してから再開してください。そこに残っているその他のプログラムは終了されます。",
 };

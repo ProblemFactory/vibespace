@@ -35,6 +35,8 @@
 //     reopened, the record left as it is — CONTROL: the same record WITH its dead socket ⇒ a restart's record, the REAL start reopens it
 //  ⑫ THE TERMINAL (r9208 (4) / (6)): its 'exited' handler DRIVEN (the real terminal.js, bundled, its imports stubbed) — exit 0's sentence on
 //     the screen and the overlay, the CLI's line ONCE — REDS: the unit's copy (the line twice), an overlay that does not read the sentence
+//     And WHY A PAIRED MACHINE'S TERMINAL IS OVER (主开发 r16484; ⑤ its words, ⑫ its overlay): one word of the frame, the sentence of the machine's own line in the
+//     reader's language; a word this page does not know draws what it drew — REDS: a page without one word, a sentence that drifted, an overlay that does not read it
 //  ⑬ THE RESUME-ALL OFFER BY BEHAVIOUR (r9208 (6)): layout.js _offerResumeAll DRIVEN over stand-in rows — an end by itself not offered, the
 //     restart's rows still offered — RED: its filter line cut
 //  ⑭ A HOST, A DIAL AND A PIPE conversation through the REAL teardown (r9208 (6)): no `ended`, no record — RED: the three exclusions cut
@@ -381,6 +383,17 @@ console.log('⑤ THE WORDS, en / zh / ja BY TEXT (主开发 r9147 (4); r9208 (5)
   const NORUN = await import(pathToFileURL(MUT.write(SW_REL, anchored(SW_SRC, "        : x.notKnown === 'running' ? t(", '        : false ? t(', 'no form of its own for a wrapper still running'), 'stopped-why-norunning', { esm: true })).href);
   const noRun = NORUN.byItselfSentence({ at: T0, notKnown: 'running' });
   ok(noRun === en.none, `RED (a stopped-why copy without that form): «${noRun}» — an end stated as fact, and «no record» for a wrapper that was still writing one`, noRun);
+  // 主开发 r16484: WHY A PAIRED MACHINE'S TERMINAL IS OVER — the closed table's words (src/spawn/dial-hold.js OVER), each the machine's own line in that window
+  // (WORDS there, in English), less the part the overlay's own Resume says
+  {
+    const HOLD = require(path.join(REPO, 'src/spawn/dial-hold.js')), KINDS = Object.keys(HOLD.OVER), J = JSON.stringify;
+    const own = KINDS.map((w) => (HOLD.WORDS[w][0].toUpperCase() + HOLD.WORDS[w].slice(1)).split(' A conversation can be resumed from the sidebar.').join(''));
+    const of = (page) => KINDS.map((w) => page.heldOverText(w)), right = (lang, got) => got.every((g, i) => g.length > 0 && g === (dicts[lang] ? dicts[lang][own[i]] : own[i]) && (lang === 'en' || g !== own[i])) && new Set(got).size === KINDS.length;
+    const got = { en: of(pages.en), zh: of(pages.zh), ja: of(pages.ja) }, none = [undefined, null, '', 'else', 'noDtach', 'windows', 'toString', '__proto__', 81, ['ended'], {}].filter((w) => pages.en.heldOverText(w) !== '');
+    ok(KINDS.length === 7 && ['en', 'zh', 'ja'].every((l) => right(l, got[l])) && none.length === 0, `why a paired machine's terminal is over: the seven words in three languages, each what the machine's own line says («${got.zh[1]}»); any other word says nothing`, { got, none });
+    const GAP = await pageIn('en', (x) => anchored(x, "    case 'unchecked': return t(", "    case 'unchecked-not': return t(", 'one word left out'), '-gap'), DRIFT = await pageIn('zh', (x) => anchored(x, "t('No program of this window was found on the machine:", "t('No program of this window was found:", 'one sentence that drifted'), '-drift');
+    ok(!right('en', of(GAP)) && GAP.heldOverText('unchecked') === '' && !right('zh', of(DRIFT)) && /^No program/.test(DRIFT.heldOverText('gone')), `RED (two copies): a page without one of the words says «the process exited» of a program that may still run; a sentence that drifted is English on a Chinese page (${J(DRIFT.heldOverText('gone')).slice(0, 60)}…)`, { gap: of(GAP), drift: of(DRIFT) });
+  }
   // r9208 (7): the read-only window's note — the stop's sentence, then «Session is read-only.»: NO space after the full stop «。» (zh; ja ends
   // its sentences with the same stop), en keeps its space
   const RO = { en: 'Session is read-only.', zh: ZH['Session is read-only.'], ja: JA['Session is read-only.'] };
@@ -574,6 +587,12 @@ console.log('⑫ THE TERMINAL (主开发 r9208 (4) / (6)): its \'exited\' handle
   const BARE = await termOf(anchored(TM_SRC, "msg.textContent = this._exitedWords || t('Session ended — the process exited.');", "msg.textContent = t('Session ended — the process exited.');", 'an overlay that does not read the sentence'), 'terminal-bare');
   const r2 = drive(BARE, ZERO);
   ok(r2.overlay === 'Session ended — the process exited.' && r2.screen.includes(zero), `RED (a copy whose overlay does not read the sentence): exit 0's overlay says the bare «${r2.overlay}»`, r2);
+  // 主开发 r16484: a paired machine's terminal — the frame's `over`, one word: its sentence on the overlay; the screen has the machine's own line already
+  const OVERS = ['ended', 'endedBare', 'gone', 'unstarted', 'stopped', 'unchecked', 'noRoad'], over = (w) => ({ type: 'exited', sessionId: 't-1', over: w });
+  const drawn = OVERS.map((w) => drive(TS, over(w))), other = ['a-later-word', 81, { ended: 1 }].map((w) => drive(TS, over(w)));
+  const NOWHY = await termOf(anchored(TM_SRC, 'this._exitedWords = endedWords || heldOverText(msg.over);', 'this._exitedWords = endedWords;', 'an overlay that does not read the word'), 'terminal-nowhy'), r3 = drive(NOWHY, over('unchecked'));
+  ok(drawn.every((d, i) => d.overlay === SW.heldOverText(OVERS[i]) && d.overlay.length > 0 && d.screen === o.screen && d.exited === true) && other.every((d) => JSON.stringify(d) === JSON.stringify(o)) && r3.overlay === o.overlay,
+    `a paired machine's terminal says WHY it is over on its overlay, once («${drawn[2].overlay}»); a word this page does not know draws what it drew before; RED (a copy that does not read it): «${r3.overlay}» of a program that may still run`, { drawn, other, r3 });
 }
 
 SECT.push(['⑬', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)

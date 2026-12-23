@@ -37,6 +37,21 @@ export function byItselfSentence(b, fallbackAt = null) {
   const detail = typeof x.detail === 'string' ? x.detail.replace(/[\x00-\x1f\x7f]+/g, ' ').trim().slice(0, 300) : '';
   return detail ? `${head} — ${detail}` : head;
 }
+/** WHY A PAIRED MACHINE'S TERMINAL IS OVER (主开发 r16484), the overlay's sentence for the 'exited' frame's `over`: one word of src/spawn/dial-hold.js
+ *  OVER. Each says what the machine's own line in that window says (WORDS there; the overlay has its own Resume, so «from the sidebar» is left
+ *  out). '' for no word and for one this page does not know: it draws «the process exited», as before. */
+export function heldOverText(word) {
+  switch (word) {
+    case 'ended': return t('The program in this window ended while its machine was not connected; nothing was started again.');
+    case 'endedBare': return t('The program in this window ended when the connection to its machine was lost: that machine has no dtach, which would have kept it running. Nothing was started again.');
+    case 'gone': return t('No program of this window was found on the machine: it ended, or never started, while the connection was lost; nothing was started again.');
+    case 'unstarted': return t('The connection to the machine was lost before the program in this window had started; nothing was started again.');
+    case 'stopped': return t('This window was ended before its program had started; nothing was started.');
+    case 'unchecked': return t('The connection to the machine was lost, and VibeSpace could not make sure that the program in this window ended: it may still run there. Nothing was started again. A conversation still running there is listed in the sidebar: end it there, then resume it.');
+    case 'noRoad': return t('This window cannot reach its program on the machine any more. A conversation still running there is listed in the sidebar: end it there, then resume it. Anything else left there is ended.');
+    default: return '';
+  }
+}
 /** THE READ-ONLY WINDOW's NOTE (chat-view's resume bar): the stop's sentence, then «Session is read-only.» — a space between them, but none
  *  after a sentence that ends in the ideographic full stop «。» (主开发 r9208 (7): zh's «…。会话为只读。»; ja's sentences end in the same
  *  stop); an en sentence keeps its space. No sentence: the read-only words alone. */

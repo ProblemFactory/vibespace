@@ -9,7 +9,7 @@ import { attachPopoverClose, showToast, uiScale, COUNTER_ZOOM, copyText } from '
 import { openTerminalLink, TERMINAL_LINK_HANDLER } from './terminal-links.js'; // lane signin-card-real-screen: ONE opener for both link roads (plain text + OSC-8)
 import { UI_ICONS } from './icons.js';
 import { t } from './i18n.js';
-import { byItselfSentence } from './stopped-why.js'; // B-882d's wider gap: HOW a process that ended by itself ended — the row's own sentence
+import { byItselfSentence, heldOverText } from './stopped-why.js'; // B-882d's wider gap: HOW a process that ended by itself ended — the row's own sentence
 import { themeWord } from './value-words.js'; // a theme's name in the reader's words (lane ui-language)
 import { lateFocus, openClock } from './late-focus.js'; // B-c87d: a focus after an await goes through THE door (the keyboard stays where the person last put it)
 import { keyboardOwned } from './keyboard-owner.js'; // lane J r2: a driven live view owns the keyboard — focus() stands down
@@ -1058,7 +1058,8 @@ class TerminalSession {
     const endedWords = msg.ended && typeof msg.ended === 'object' ? byItselfSentence({ ...msg.ended, detail: null }) : '';
     if (endedWords) this.terminal.write('\r\n\x1b[33m' + endedWords.replace(/[\x00-\x1f\x7f]+/g, ' ') + '\x1b[0m');
     this.terminal.write('\r\n\x1b[90m[Process exited]\x1b[0m\r\n');
-    this._exitedWords = endedWords;
+    // 主开发 r16484: why a paired machine's terminal is over (the frame's `over`), on the overlay alone: the screen has the machine's own line of it
+    this._exitedWords = endedWords || heldOverText(msg.over);
     this.winInfo.exited = true; if (this.winInfo._notifyChanged) this.winInfo._notifyChanged();
     // A TUI that exits from its ALTERNATE screen clears it on the way
     // out — the window is then PURE BLACK with one dim line (real

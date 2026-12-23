@@ -21,6 +21,7 @@
 //          process of that number left, believed); unreachable (its socket gone, or its holder: RED), unread and unnamed ones are said as that
 //        · an agent started again with another PATH finds the holder program where the mark says it is. RED: that not read
 //        · the mark holds no command
+//        · WHY A WINDOW IS OVER (主开发 r16484): each sentence that ends one has its own exit number, over every run of ①. RED: one under another's
 //        · A CLIENT LEFT BEHIND (主开发 r15737): the window's client writes its own pid and birth, its shell's and its agent's into the mark; the next
 //          way back ends one whose agent, or whose shell, is proven gone, each signal behind its birth. RED: the look cut. One a living agent still
 //          holds is left (RED: ended), a number that is another process's now is never signalled, one that cannot be judged is left and said by a
@@ -109,6 +110,9 @@ const own = (text, name) => [['K="/tmp/vs-$S"', `K="${SOCKS}/$S"`, 'the socket f
   ...(name === 'START' ? [[/ \/opt\/homebrew\/bin\/brew [^;]*;/, ' "$HOME/homebrew/bin/brew";', 'Homebrew\'s own folders']] : [])].reduce((t, [a, b, what]) => anchored(t, a, b, `${name}: ${what}`), text);
 const T = Object.fromEntries(['START', 'AGAIN', 'STOP', 'FIND'].map((k) => [k, own(HOLD._texts[k], k)]));
 const INNER = HOLD._texts.INNER, LAUNCH = HOLD._texts.LAUNCH;
+// how every run ended and what it said (`n`: its own number). A leg's `code` is the class of that number, what the bridge tells an attach: over (75), over with
+// the program living or not proven gone (77), else the number itself; that a number stands with its own sentence is one leg over all of them
+const ENDS = [], classOf = (n) => { const o = HOLD.overOf(n); return o ? (o.ended ? OVER : HOLD.EXIT_NO_ROAD) : n; };
 
 /** one person's home on the stand-in machine */
 const home = (name) => {
@@ -124,7 +128,7 @@ const home = (name) => {
       const ch = spawn('sh', ['-c', text, 'sh', ...args], { cwd: H, env: { HOME: H, VS_HOLD_DIR: H, PATH: bare ? TOOLS : `${BIN}:${process.env.PATH}`, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
       let out = ''; ch.stdout.on('data', (d) => { out += d; }); ch.stderr.on('data', (d) => { out += d; });
       const r = { ch, get out() { return out; } };
-      r.end = new Promise((res) => ch.on('close', (code) => { r.code = code; res({ code, out }); }));
+      r.end = new Promise((res) => ch.on('close', (n) => { r.code = classOf(n); const e = { code: r.code, n, out }; ENDS.push(e); res(e); }));
       return r;
     },
     start: (sid, conv = '', o = {}) => w.run(LAUNCH, [(o.texts || T).START, sid, conv, o.inner || INNER, o.line || w.line(sid)], o),   // = startSpec's own arguments (pinned below)
@@ -383,7 +387,7 @@ leg('no holder, said', async () => {
   const cmd = (r, c) => shown(r, HOLD.WORDS.noDtach + (c ? `: ${c}` : '.')) && said(r.out, 'windows') === 0;
   const NOTSAID = { ...T, START: anchored(T.START, /  if \[ \$vs_ok = windows \][^\n]*\n/, '', 'the window\'s words cut') };
   const ROOTBREW = { ...T, START: anchored(T.START, '    if [ "$vs_pm" = brew ] && [ $vs_who = root ]; then continue; fi\n', '', 'Homebrew not passed over for root') };
-  const LOOK = `  if vs_hold_given_up; then vs_hold_say "$W_STOPPED"; exit ${OVER}; fi\n`, FIRST = { ...T, START: anchored(T.START, `  vs_dtach_how\n${LOOK}`, `${LOOK}  vs_dtach_how\n`, 'the last look before the machine is looked over') };
+  const LOOK = `  if vs_hold_given_up; then vs_hold_say "$W_STOPPED"; exit ${HOLD.OVER.stopped}; fi\n`, FIRST = { ...T, START: anchored(T.START, `  vs_dtach_how\n${LOOK}`, `${LOOK}  vs_dtach_how\n`, 'the last look before the machine is looked over') };
   const [none, apt, aptRoot, dnf, yum, brew, brewFolder, brewRoot, win, cut, rootRed, pacman, ends, endsRed] = await Promise.all([at('none'), at('apt', { managers: ['apt-get'] }), at('apt-root', { uid: 0, managers: ['apt-get'] }), at('dnf', { managers: ['dnf', 'yum'] }), at('yum', { managers: ['yum'] }),
     at('brew', { managers: ['brew', 'apt-get'] }), at('brew-folder', { folder: true, managers: ['apt-get'] }), at('brew-root', { uid: 0, managers: ['brew', 'dnf'] }), at('windows', { system: 'MINGW64_NT-10.0-22631', managers: ['apt-get'] }), at('cut', { managers: ['apt-get'], texts: NOTSAID }), at('root-red', { uid: 0, managers: ['brew', 'dnf'], texts: ROOTBREW }),
     at('pacman', { managers: ['pacman'] }), at('ends', { managers: ['apt-get'], ends: true }), at('ends-red', { managers: ['apt-get'], ends: true, texts: FIRST })]);
@@ -500,6 +504,14 @@ leg('found', async () => {
   ];
 });
 for (const { rows } of await Promise.all(partOne)) for (const r of rows) ok(...r);
+{
+  const TOLD = Object.keys(HOLD.OVER), agrees = ({ n, out }) => { const o = HOLD.overOf(n), word = o && o.word, says = TOLD.filter((k) => said(out, k) > 0); return word ? says.join() === word && said(out, word) === 1 : says.length === 0; };
+  const met = ENDS.map((e) => HOLD.overOf(e.n)?.word || null), missed = TOLD.filter((k) => !met.includes(k)), odd = ENDS.filter((e) => !agrees(e)).map((e) => [e.n, e.out.slice(-160)]), numbers = Object.values(HOLD.OVER);
+  const w = home('number'), SWAP = { ...T, AGAIN: anchored(T.AGAIN, `vs_hold_say "$W_GONE"; vs_hold_rm; exit ${HOLD.OVER.gone}`, `vs_hold_say "$W_GONE"; vs_hold_rm; exit ${HOLD.OVER.ended}`, 'one sentence under another\'s number') };
+  const [own1, red] = await Promise.all([w.again('n-1').end, w.again('n-2', { texts: SWAP }).end]);
+  ok(J(HOLD.OVER) === '{"ended":81,"endedBare":82,"gone":83,"unstarted":84,"stopped":85,"unchecked":86,"noRoad":87}' && TOLD.filter((k) => !HOLD.overOf(HOLD.OVER[k]).ended).join() === 'unchecked,noRoad' && !numbers.some((n) => [0, 1, HOLD.EXIT_ENDED, HOLD.EXIT_CLIENT_LOST, HOLD.EXIT_NO_ROAD].includes(n)) && missed.length === 0 && odd.length === 0 && agrees(own1) && own1.n === HOLD.OVER.gone && !agrees(red) && said(red.out, 'gone') === 1,
+    'WHY A WINDOW IS OVER: each of the seven sentences that end one is said with a number of its own, and none with another\'s, in every run above, and the numbers are the ones a window\'s config on disk already holds: never another; a program that ended in front of its window, or a client lost, says none; RED (one sentence under another\'s number, a copy): the window\'s page would name another cause', { runs: ENDS.length, missed, odd: odd.slice(0, 3), own1, red });
+}
 {
   const s = HOLD.startSpec({ sid: 'x-1', conversationId: 'conv', command: 'THE-LINE $(cat f)' }), a = HOLD.againSpec({ sid: 'x-1' }), f = HOLD.findSpec({ conversationId: 'conv', locks: '.x' }), u = HOLD.stopSpec({ sid: 'x-1', unfound: true });
   let bad = 0; for (const sid of ['', '../x', 'a b', "a'b", 'x'.repeat(65)]) { try { HOLD.againSpec({ sid }); } catch { bad++; } }
@@ -634,13 +646,13 @@ async function attach(how, { attempt = null, status = 200, port = HUB, cfg = {},
   // ONE TERMINAL'S LIFE: the product's own texts run by that agent, the real client, the real bridge, the attach's own words. Started; its
   // client lost, met again; its program over while no window looked, met no more
   const w = home('word'), sid = 'word-1', runs = [], mine = (x) => (x === HOLD._texts.START ? T.START : x === HOLD._texts.AGAIN ? T.AGAIN : x);
-  const onPty = (m, D) => { const r = w.run(mine(m.args[1]), m.args.slice(3).map(mine)); runs.push(r); r.ch.stdout.on('data', (d) => D.data(m.chan, d)); r.end.then(({ code }) => D.control({ op: 'session-exit', chan: m.chan, code })); };
+  const onPty = (m, D) => { const r = w.run(mine(m.args[1]), m.args.slice(3).map(mine)); runs.push(r); r.ch.stdout.on('data', (d) => D.data(m.chan, d)); r.end.then(({ n }) => D.control({ op: 'session-exit', chan: m.chan, code: n })); };
   let life = 0;
   const window = async (Client, spec, again, during = async () => { }, Bridge = DialSessionBridge) => {
     const told = [], opens = [], logs = [], dm = agentOf(Client, onPty, opens), id = 'life-' + (++life), b = new Bridge({ deviceForDial: async () => dm, hostTokenFor: () => TOKEN, log: (l) => logs.push(l), onProgram: (s) => told.push(s) });
     const k = await knockOn(await b.ensure({ sid: id, deviceId: 'dw' }), { sid, resumable: true, again }, spec), at = (op) => k.got.find((x) => x.op === op) || null;
     await during(); if (!at('session-open')) await waitFor(() => at('session-exit'));
-    const r = { open: !!at('session-open'), existing: at('session-open')?.existing, exit: at('session-exit')?.code ?? null, text: k.text(), told: told.length, opens: opens.length, unread: logs.filter((l) => l.includes(': dw: client_unread')).length };
+    const r = { open: !!at('session-open'), existing: at('session-open')?.existing, exit: at('session-exit')?.code ?? null, text: k.text(), told: told.length, opens: opens.length, unread: logs.filter((l) => l.includes(': dw: client_unread')).length, over: b.whyOver(id) };
     k.end(); b.close(id); if (r.exit === null) { w.put('drop-' + sid); await runs[runs.length - 1].end; w.gone('drop-' + sid); } try { dm.stop(); } catch { }
     return r;
   };
@@ -655,12 +667,12 @@ async function attach(how, { attempt = null, status = 200, port = HUB, cfg = {},
   const atPid = C('if (!kept) resolveReady({ pid: m.pid });', 'resolveReady({ pid: m.pid, ...(kept ? { existing: true } : {}) });', 'atpid'), goneR = await window(atPid, back, true);
   ok(born.open && born.existing === undefined && born.told === 1 && met.open && met.existing === true && met.told === 0 && met.exit === null, 'A TERMINAL OPENED ANEW tells its new program (its thread is let go); A HELD PROGRAM ATTACHED AGAIN is answered `existing` and tells none', { born, met });
   ok(born.unread === 0 && met.unread === 0 && dark.open && dark.existing === true && dark.unread === 1 && said1.join() === '2,3', 'WHETHER A CLIENT WAS LEFT BEHIND COULD NOT BE JUDGED (no record of it on the machine): the window opens, and the hub\'s journal says so by its code, once a machine (RED, a copy: each time); where it could be, nothing is said', { dark, said1 });
-  ok(over && !gone.open && gone.exit === OVER && gone.told === 0 && gone.opens === 1 && said(gone.text, 'ended') === 1 && !never.open && never.exit === OVER && never.told === 0 && said(never.text, 'gone') === 1 && w.ran(sid).length === 1, 'A WAY BACK WHOSE HOLDER IS GONE ENDS BY NAME: never answered as open, never `existing`, no new program told or started — the window reads the holder\'s own sentence and is over', { gone, never, ran: w.ran(sid) });
+  ok(over && !gone.open && gone.exit === OVER && gone.told === 0 && gone.opens === 1 && said(gone.text, 'ended') === 1 && !never.open && never.exit === OVER && never.told === 0 && said(never.text, 'gone') === 1 && w.ran(sid).length === 1 && gone.over === 'ended' && never.over === 'gone' && born.over === null && met.over === null, 'A WAY BACK WHOSE HOLDER IS GONE ENDS BY NAME: never answered as open, never `existing`, no new program told or started — the window reads the holder\'s own sentence and is over, and this hub keeps why, in one word; of a window that lives it keeps none', { gone, never, ran: w.ran(sid) });
   ok(goneR.open && goneR.existing === true, 'RED (the client that answers at the pid, a copy): a program that is not there is answered `existing`', goneR);
   // …and no holder program there, nor a record of the client: the way back opens nothing, and says both to the window and to the hub
   const unsure = async (Bridge) => { w.plant(sid, { bare: '' }); return window(REALC, back, true, undefined, Bridge); }, MUTE = M.load('src/dial-session-bridge.js', anchored(read('src/dial-session-bridge.js'), 'this._clientUnread(sid, deviceId, early); wire(chan);', 'wire(chan);', 'not said where nothing opens'), 'unread-mute').DialSessionBridge;
   const dim = await unsure(), dimR = await unsure(MUTE);
-  ok(!dim.open && dim.exit === HOLD.EXIT_NO_ROAD && said(dim.text, 'unchecked') === 1 && dim.unread === 1 && dim.told === 0 && dimR.exit === HOLD.EXIT_NO_ROAD && dimR.unread === 0, 'A WAY BACK THAT OPENS NOTHING AND COULD NOT JUDGE either says so in the hub\'s journal too, with the machine\'s id; RED (a copy): not on that road', { dim, dimR });
+  ok(!dim.open && dim.exit === HOLD.EXIT_NO_ROAD && said(dim.text, 'unchecked') === 1 && dim.unread === 1 && dim.told === 0 && dim.over === 'unchecked' && dimR.exit === HOLD.EXIT_NO_ROAD && dimR.unread === 0, 'A WAY BACK THAT OPENS NOTHING AND COULD NOT JUDGE either says so in the hub\'s journal too, with the machine\'s id; RED (a copy): not on that road', { dim, dimR });
 }
 
 // ── ③ THE WRAPPER ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

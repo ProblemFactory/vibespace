@@ -1346,7 +1346,7 @@ body.wm-dragging .window iframe, body.wm-dragging .window canvas, body.wm-draggi
   padding: 18px 26px; background: var(--bg-dialog); border: 1px solid var(--border);
   border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0,0,0,0.35);
 }
-.term-exit-msg { font-size: 12px; color: var(--text-secondary); }
+.term-exit-msg { font-size: 12px; color: var(--text-secondary); max-width: 560px; text-align: center; }
 .term-exit-dismiss { opacity: 0.7; }
 /* Full takeover overlay on the smaller client while a larger one owns the size */
 .term-blocked-overlay {

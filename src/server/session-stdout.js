@@ -39,7 +39,7 @@ function create({ rootDir, BUFFERS_DIR, META_DIR, SOCKETS_DIR = null, DTACH_CMD,
   noteModelSeen, noteHarnessModels, recordUsageAttribution, daemonPtyShim, sbSeenFirst, getDeviceMgr,
   agentEnv, // the SANITIZED spawn env (spawn-hygiene law) — the ONE local re-attach uses it, as ws-handler's detector always did
   onLocalReattach = null, // lane-dead-bridge: told after EVERY local re-attach (the watch, the broken-stdin detector, the probe) — ends the socket's orphans, counts the catch-up
-  getHosts, getUsageHistory, getTelemetry, getNoConvoRef, getDeliver, getPages, getPermissionRules, getBrain = () => null, getExitProxy = () => null,
+  getHosts, getUsageHistory, getTelemetry, getNoConvoRef, getDeliver, getPages, getPermissionRules, getBrain = () => null, getExitProxy = () => null, getDialBridge = () => null,
   serverNotice = null, // r3749: the person's one notice when an owed change's own tries end without a landing (server.js hands its serverNotice)
   patchClock = null, // r3302: a suite's clock for the patch chain ({ linkMs, againMs }); the hub's own: the 10 s bound and the tries below
   firstSyncWindowMs = null,   // 主开发 r6682: a suite's window for the hub's own burst rule (the hub's: FIRST_SYNC_WINDOW_MS, 5 s)
@@ -52,6 +52,7 @@ function create({ rootDir, BUFFERS_DIR, META_DIR, SOCKETS_DIR = null, DTACH_CMD,
   let firstSyncWindow = Number.isFinite(firstSyncWindowMs) && firstSyncWindowMs >= 0 ? firstSyncWindowMs : FIRST_SYNC_WINDOW_MS, firstSyncedAt = -Infinity;
   const startingHere = new Set();   // r15710 (3): the starts this process is making (landFirstRecord; takeAwayUnstarted judges none of them) — here for the same reason
   const exitProxyRef = mk(getExitProxy);                // verify-r2 A3-r2 / ask-a: a dead conversation's exit pairs + waiting asks end with it
+  const dialBridgeRef = mk(getDialBridge);              // why a paired machine's terminal is over, its holder's own word (src/dial-session-bridge.js whyOver)
   const usageHistory = mk(getUsageHistory);
   const telemetry = mk(getTelemetry);
   const noConvoRef = mk(getNoConvoRef);
@@ -665,10 +666,13 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // teardown does not clean up. PURE: nothing synchronous is added to this turn but the object
     const byItself = cleanupOnExit && session.sockName && !session.host && !session._dialDeviceId && !session.agentdPipe && !mayRunMark
       ? endedByItselfOf({ facts, metaState: wrapperMeta && typeof wrapperMeta === 'object' ? null : (settle.torn || wrapperMeta != null ? 'torn' : 'missing'), reason: exitReason || null, detail: death?.detail || null, at: Date.now() }) : null;
+    // 主开发 r16484: WHY a paired machine's terminal is over, where its holder said: one word of src/spawn/dial-hold.js OVER, never a text of the
+    // machine. Its page says it in the reader's language (src/lib/stopped-why.js heldOverText); an older page does not read the field
+    let over = null; if (session._dialDeviceId && session.mode !== 'chat') { try { over = dialBridgeRef.whyOver?.(id) || null; } catch { } }
     session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)
     try { deliverRef?.noteLoadGone?.(session); } catch { }   // r13238 (2): the frames that load held are given back now, once
     noteRun(activeSessions, id, session);   // 主开发 r15027: what this run had, for the respawn (or the restart) that names it
-    broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: exitReason, detail: death?.detail, ...(facts.signal ? { signal: facts.signal } : {}), ...(byItself ? { ended: byItself } : {}), ...(mayRunMark ? { mayRun: { pid: Number.isSafeInteger(mayRunMark.pid) && mayRunMark.pid > 0 ? mayRunMark.pid : null, why: mayRunMark.why === 'unread' ? 'unread' : 'no-birth', machine: session.hostName || session.host || null } } : {}) });
+    broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: exitReason, detail: death?.detail, ...(facts.signal ? { signal: facts.signal } : {}), ...(byItself ? { ended: byItself } : {}), ...(over ? { over } : {}), ...(mayRunMark ? { mayRun: { pid: Number.isSafeInteger(mayRunMark.pid) && mayRunMark.pid > 0 ? mayRunMark.pid : null, why: mayRunMark.why === 'unread' ? 'unread' : 'no-birth', machine: session.hostName || session.host || null } } : {}) });
     try { require('./helper-asks').forget(session); } catch { } // lane S1 verify r1: a dead parent's helper asks wait for nobody — timers cleared, For-you items resolved
     try { require('./main-asks').forget(session); } catch { } // lane parked-ask-inbox: a dead conversation's own asks wait for nobody
     try { require('./journal-head.js').endLife(session); } catch { }   // B-54e3 round 395 R7: its kept head's life ends with it

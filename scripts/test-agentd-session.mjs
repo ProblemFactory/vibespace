@@ -222,7 +222,7 @@ console.log('— B-fb3d: a held terminal outlives the link and the agent; its st
     const ended = await until(() => !!id0 && PI.aliveIdentity(id0) !== true && b.code !== null && c.code !== null);
     check('the end asked for by its record: ENDED, the program gone, both windows over by the holder\'s own word (75), its mark and its socket gone', !!ans && ans.answer === 'ENDED' && ended && b.code === HOLD.EXIT_ENDED && c.code === HOLD.EXIT_ENDED && !fs.existsSync(mark) && !fs.existsSync(S), JSON.stringify({ ans, stdout: String(r && r.stdout).slice(-200), b: b.code, c: c.code }));
     const gone = await dmB.openSession({ ...HOLD.againSpec({ sid }), kept: HOLD.HELD_WORD, sid: conv, cols: 80, rows: 24, cwd: HOME, env: { HOME } }), why = await gone.ready.then((r) => ({ answered: r }), (e) => ({ code: e.code, word: e.word }));
-    check('a way back whose holder is gone is never answered `existing`: it ends by name, with the holder\'s own word (75), and starts nothing', why.code === 'holder-gone' && why.word === HOLD.EXIT_ENDED && ranOf().length === 1, JSON.stringify(why));
+    check('a way back whose holder is gone is never answered `existing`: it ends by name, with the number of the holder\'s own sentence («no program of this window was found»), and starts nothing', why.code === 'holder-gone' && why.word === HOLD.OVER.gone && ranOf().length === 1, JSON.stringify(why));
     dmB.stop();
 
     // THE AGENT'S REAL UPDATE ON THE LOCAL ROAD, no kill in it: an OLDER agent on a root of its own holds the window; this hub's client meets another version,

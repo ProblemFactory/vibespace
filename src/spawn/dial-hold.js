@@ -28,7 +28,8 @@
  * CLI and no conversation (a writer sweep reads arguments: src/harnesses/codex.js would have ended them for another conversation's
  * Resume); the program itself is started without that variable.
  *
- * THE PROGRAM'S END IS SAID, never guessed: START and AGAIN exit EXIT_ENDED for it and for nothing else. Any other code — the agent's word
+ * THE PROGRAM'S END IS SAID, never guessed: START and AGAIN exit EXIT_ENDED for it, or the number of the sentence that says it (OVER, but MAY_LIVE's two), and
+ * neither for anything else. EXIT_NO_ROAD and those two end the window and leave its program's end unsaid. Any other code — the agent's word
  * for a shell a signal ended is 0 — is a client that is gone, and the program's own fate is asked. AND THAT IT IS THERE is said too
  * (HELD_WORD, 主开发 r15117): written by the way back once the program is judged alive and before a client goes to it, never otherwise.
  * A signal is sent only to a pid whose recorded birth is proven the moment before (vs_same_proc, src/proc-identity.js: the sh twin, not
@@ -59,9 +60,22 @@ const SID_RE = /^[A-Za-z0-9_-]{1,64}$/;   // so short that the holder's socket s
 const sidOk = (sid) => SID_RE.test(String(sid == null ? '' : sid));
 
 /** the exit codes START and AGAIN answer the bridge with */
-const EXIT_ENDED = 75;         // the program is over, or none was started: this window is over, and nothing of it runs there
+const EXIT_ENDED = 75;         // the program ended in front of its window: this window is over, and nothing of it runs there
 const EXIT_CLIENT_LOST = 76;   // the dtach client ended while the program lives: attach again
 const EXIT_NO_ROAD = 77;       // no client can reach the program, and it lives or may: this window is over, and that its program is over is not said
+// WHY A WINDOW IS OVER, IN ONE WORD (主开发 r16484): each sentence below that ends a window (WORDS) has an exit number of its own, said right
+// beside it, and this is the one table of them. The number goes no further than the hub's bridge (overOf): the word rides the session's end to
+// its page, which says it in the reader's language (src/lib/stopped-why.js heldOverText); no text of the machine travels. The two numbers above
+// carry no word, and either is what a window opened by an earlier hub answers with, whatever it was told. A WINDOW'S CONFIG ON DISK HOLDS THE
+// TEXT WITH THESE NUMBERS IN IT and a later hub reads its answer: a number is never changed and never given to another sentence (the suite pins
+// the table), and a new sentence that does not prove its program over is written into MAY_LIVE with it
+const OVER = Object.freeze({ ended: 81, endedBare: 82, gone: 83, unstarted: 84, stopped: 85, unchecked: 86, noRoad: 87 });
+const MAY_LIVE = Object.freeze(['unchecked', 'noRoad']);   // as EXIT_NO_ROAD: that the program is over is not said
+/** an exit number of START or AGAIN → { word: one of OVER's, or null: none was said, ended: its program is over } · null: this window is not over by it */
+function overOf(code) {
+  const word = Object.keys(OVER).find((w) => OVER[w] === code) || null;
+  return word ? { word, ended: !MAY_LIVE.includes(word) } : code === EXIT_ENDED || code === EXIT_NO_ROAD ? { word, ended: code === EXIT_ENDED } : null;
+}
 // THE HOLDER'S WORD that the program is there (above): the one thing that lets the hub answer a way back `existing` (src/agentd/client.js
 // openSession). A private control string (OSC … ST), a terminal shows nothing for it. A window's config on disk holds the text that writes it
 // and a later hub reads it: this spelling never changes
@@ -77,7 +91,7 @@ const WORDS = Object.freeze({
   unstarted: 'the connection to the machine was lost before the program in this window had started; nothing was started again.',
   stopped: 'this window was ended before its program had started; nothing was started.',
   unchecked: 'the connection to the machine was lost, and VibeSpace could not make sure that the program in this window ended: it may still run there. Nothing was started again. A conversation still running there is listed in the sidebar: end it there, then resume it.',
-  noRoad: 'this window cannot reach its program on the machine any more (its connection point there is gone). A conversation still running there is listed in the sidebar: end it there, then resume it. Anything else left there is ended.',
+  noRoad: 'this window cannot reach its program on the machine any more. A conversation still running there is listed in the sidebar: end it there, then resume it. Anything else left there is ended.',
   noDtach: DTACH.SAY.no('the program in this window'),   // + «: <the command>», nothing behind it (a person copies it), or «.»
   windows: DTACH.SAY.windows('the program in this window'),
 });
@@ -197,23 +211,24 @@ vs_hold_settled() {
 }
 vs_hold_again() {
   vs_hold_state; vs_ha=0
-  if [ -e "$M/stop" ]; then case "$ST" in alive|unread|nobirth) ;; *) vs_hold_say "$W_STOPPED"; exit ${EXIT_ENDED};; esac; fi
+  if [ -e "$M/stop" ]; then case "$ST" in alive|unread|nobirth) ;; *) vs_hold_say "$W_STOPPED"; exit ${OVER.stopped};; esac; fi
   while [ "$ST" = none ] && [ -d "$M" ] && [ $vs_ha -lt 10 ]; do vs_hold_nap; vs_ha=$((vs_ha+1)); vs_hold_state; done
   if [ "$ST" = none ] && [ -d "$M" ]; then
     ( umask 077; : > "$M/left" ) 2>/dev/null; vs_hold_state
     [ "$ST" = none ] || { vs_hold_nap; vs_hold_state; }
-    case "$ST" in none|dead|recycled) vs_hold_say "$W_UNSTARTED"; vs_hold_rm; exit ${EXIT_ENDED};; esac
+    case "$ST" in none|dead|recycled) vs_hold_say "$W_UNSTARTED"; vs_hold_rm; exit ${OVER.unstarted};; esac
     rm -f "$M/left"
   fi
   vs_hold_left; vs_hold_state; vs_hold_unread && printf '\\033]7727;vibespace-client-unread\\033\\\\'
   case "$ST" in
-    none) vs_hold_say "$W_GONE"; vs_hold_rm; exit ${EXIT_ENDED};;
+    none) vs_hold_say "$W_GONE"; vs_hold_rm; exit ${OVER.gone};;
     bare) if [ "$LU" = 1 ]; then ( umask 077; : > "$M/left" ) 2>/dev/null; fi
-      if [ -n "$LU$vs_hl_p" ]; then vs_hold_say "$W_UNCHECKED"; exit ${EXIT_NO_ROAD}; fi
-      if [ -s "$M/bare" ] || [ -n "$vs_hl_rb" ]; then vs_hold_say "$W_ENDED"; else vs_hold_say "$W_BARE"; fi; vs_hold_rm; exit ${EXIT_ENDED};;
-    dead|recycled) vs_hold_say "$W_ENDED"; vs_hold_rm; exit ${EXIT_ENDED};;
+      if [ -n "$LU$vs_hl_p" ]; then vs_hold_say "$W_UNCHECKED"; exit ${OVER.unchecked}; fi
+      if [ -s "$M/bare" ] || [ -n "$vs_hl_rb" ]; then vs_hold_say "$W_ENDED"; vs_hold_rm; exit ${OVER.ended}; fi
+      vs_hold_say "$W_BARE"; vs_hold_rm; exit ${OVER.endedBare};;
+    dead|recycled) vs_hold_say "$W_ENDED"; vs_hold_rm; exit ${OVER.ended};;
   esac
-  if ! vs_hold_sock || ! vs_hold_dtach; then vs_hold_say "$W_NOROAD"; exit ${EXIT_NO_ROAD}; fi
+  if ! vs_hold_sock || ! vs_hold_dtach; then vs_hold_say "$W_NOROAD"; exit ${OVER.noRoad}; fi
   printf '\\033]7727;vibespace-held\\033\\\\'
   vs_hold_run "$DT" -a "$K" -E -z -r winch
   vs_hold_over
@@ -285,7 +300,7 @@ fi
 if ! vs_hold_dtach; then
   ( umask 077; : > "$M/bare" ) 2>/dev/null
   vs_dtach_how
-  if vs_hold_given_up; then vs_hold_say "$W_STOPPED"; exit ${EXIT_ENDED}; fi
+  if vs_hold_given_up; then vs_hold_say "$W_STOPPED"; exit ${OVER.stopped}; fi
   if [ $vs_ok = windows ]; then ( umask 077; echo windows > "$M/bare" ) 2>/dev/null; vs_hold_say "$W_WINDOWS"; elif [ -n "$vs_cmd" ]; then vs_hold_say "$W_NODTACH: $vs_cmd"; else vs_hold_say "$W_NODTACH."; fi
   vs_hold_plain
 fi
@@ -381,4 +396,4 @@ function parseFind(stdout) {
   return new RegExp(`^${FIND_MARK} END\\s*$`, 'm').test(s) ? { live: of('LIVE'), lost: of('LOST'), unread: of('UNREAD'), noid: of('NOID'), pids } : null;
 }
 
-module.exports = { startSpec, againSpec, stopSpec, stopOf, findSpec, parseStop, parseFind, stopped, sidOk, WORDS, HELD_WORD, UNREAD_WORD, EXIT_ENDED, EXIT_CLIENT_LOST, EXIT_NO_ROAD, _texts: { LAUNCH, START, AGAIN, STOP, FIND, INNER } };
+module.exports = { startSpec, againSpec, stopSpec, stopOf, findSpec, parseStop, parseFind, stopped, sidOk, WORDS, HELD_WORD, UNREAD_WORD, EXIT_ENDED, EXIT_CLIENT_LOST, EXIT_NO_ROAD, OVER, overOf, _texts: { LAUNCH, START, AGAIN, STOP, FIND, INNER } };
