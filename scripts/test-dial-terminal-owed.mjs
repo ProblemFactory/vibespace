@@ -13,7 +13,7 @@
 //      that may still write it, this hub's own record not read, no shell on that machine, no answer ⇒ nothing started, each by its own words; a start that fails owes the end
 //      again. RED: no look; the live window not answered; the refusal not read; the end forgotten
 //   ⑥ TERMINATE (the real ws kill): the machine first; away ⇒ the chat's words and act, and owed. RED: the window ended first; a window
-//      that ended during the ask left as a row with nothing behind it
+//      that ended during the ask left as a row with nothing behind it; a press's second frame that nobody answers
 // FAST, in-process: every file in this suite's own folder; no child is started, nothing is signalled.
 // Run: node scripts/test-dial-terminal-owed.mjs
 import './scratch.mjs';   // FIRST (§113): the re-home before any of this suite's code
@@ -689,9 +689,10 @@ console.log('⑥ Terminate ends the held program: the machine is asked first, by
   const WSH = read('src/ws-handler.js');
   const NOASK = M.load('src/ws-handler.js', anchored(WSH, "const holds = pre && pre.mode !== 'chat' && pre.keeperSid && pre._dialDeviceId ? dialBridge?.holds : null,", 'const holds = null,', 'the window ended first'), 'noask');
   const NOROW = M.load('src/ws-handler.js', anchored(WSH, "if (heldSid && ans && ans.ok === false && ans.why !== 'owed' && hadPty && !pre.pty && await", 'if (false && await', 'a window that ended under the ask'), 'norow');
+  const NOJOIN = M.load('src/ws-handler.js', anchored(WSH, '{ const js = activeSessions.get(data.sessionId); if (js && js._ending) {', '{ const js = activeSessions.get(data.sessionId); if (js && js._ending) return; if (js && js._ending) {', 'a frame that meets the end under way answered by nobody'), 'nojoin');
   let kn = 0;
-  const kill = async (answer, { lib = require(path.join(REPO, 'src/ws-handler.js')), oweOk = true, mode = 'terminal', hostsHeld = false, ptyGone = false, removed = false } = {}) => {
-    const id = `end-${++kn}`, ord = [], notices = [], frames = [], owed = [], late = [], owedBy = [];
+  const kill = async (answer, { lib = require(path.join(REPO, 'src/ws-handler.js')), oweOk = true, mode = 'terminal', hostsHeld = false, ptyGone = false, removed = false, looks = 300 } = {}) => {
+    const id = `end-${++kn}`, ord = [], notices = [], frames = [[], []], owed = [], late = [], owedBy = [];
     const H = { id: 'dial-k', name: 'desk', transport: 'dial', deviceId: 'dk' };
     const session = { mode, backend: 'claude', name: 'the scene', host: H.id, hostName: 'desk', keeperSid: 'h-' + id, _dialDeviceId: 'dk', _bridgePort: 41, sockName: 'cw-' + id, buffer: '', clients: new Map(), pty: { kill: () => ord.push('window'), write() { }, resize() { } } };
     const sessions = new Map([[id, session]]);
@@ -701,19 +702,19 @@ console.log('⑥ Terminate ends the held program: the machine is asked first, by
       serverNotice: (k, t) => { notices.push([k, t]); return 1; }, activeSessionsPayload: () => [], broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { }, deleteSessionMeta() { }, readSessionMeta: () => ({}), writeSessionMeta: () => Promise.resolve(true), readLayouts: () => ({}), writeLayouts() { } },
       { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
     const on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } }; lib.registerWsHandler(wss, ctx);
-    const h = {}, sock = { readyState: 1, bufferedAmount: 0, send: (t) => frames.push(JSON.parse(t)), on: (ev, fn) => { h[ev] = fn; }, ping() { }, terminate() { }, close() { } };
-    wss.clients.add(sock); on.connection(sock, { headers: {}, url: '/ws' });
-    const killed = () => frames.filter((f) => f.type === 'killed');
-    h.message(JSON.stringify({ type: 'kill', sessionId: id, press: 'press1' })); h.message(JSON.stringify({ type: 'kill', sessionId: id, press: 'press1' }));   // the page's two frames of one press
-    await waitFor(() => killed().length >= 2, 300); await sleep(20);
-    return { ord, notices, owed, owedBy, late: late.length, row: sessions.has(id), killed: killed().map(({ ok: k, reason }) => ({ ok: k, ...(reason ? { reason } : {}) })), ending: !!session._ending };
+    // the page's two frames of one press, each on a link of its own (the page sends the second again over a new one after a drop): one answered twice never stands for both
+    const press = frames.map((got) => { const h = {}, sock = { readyState: 1, bufferedAmount: 0, send: (t) => got.push(JSON.parse(t)), on: (ev, fn) => { h[ev] = fn; }, ping() { }, terminate() { }, close() { } }; wss.clients.add(sock); on.connection(sock, { headers: {}, url: '/ws' }); return h; });
+    const heard = () => frames.map((got) => got.filter((f) => f.type === 'killed')), killed = () => heard().flat();
+    for (const h of press) h.message(JSON.stringify({ type: 'kill', sessionId: id, press: 'press1' }));
+    await waitFor(() => killed().length >= 2, looks); await sleep(20);
+    return { ord, notices, owed, owedBy, late: late.length, row: sessions.has(id), killed: killed().map(({ ok: k, reason }) => ({ ok: k, ...(reason ? { reason } : {}) })), heard: heard().map((l) => l.length), named: killed().every((f) => f.sessionId === id), ending: !!session._ending };
   };
   const NOGONE = M.load('src/ws-handler.js', anchored(WSH, 'machineGone = !!heldSid && !hostsHeld && !h0;', 'machineGone = false;', 'a removed machine not seen'), 'nogone');
   const quietLog = [console.log, console.warn]; console.log = (...x) => (/^\[(session|dial|remote)\]/.test(String(x[0])) ? undefined : quietLog[0](...x)); console.warn = () => { };
   const [done, away, chat, noRecord, unread, still, listHeld, listFail, ended, endedRed, redK] = await Promise.all([kill({ answer: 'ENDED', pid: null }), kill(null), kill(null, { mode: 'chat' }), kill(null, { oweOk: false }), kill({ answer: 'NOBIRTH', pid: 77 }), kill({ answer: 'ALIVE', pid: 78 }), kill(null, { hostsHeld: true }), kill(null, { hostsHeld: true, oweOk: false }), kill({ answer: 'NOBIRTH', pid: 79 }, { ptyGone: true }), kill({ answer: 'NOBIRTH', pid: 79 }, { ptyGone: true, lib: NOROW }), kill({ answer: 'ENDED', pid: null }, { lib: NOASK })]);   // planted-pid: 77, 78, 79 are numbers in the stand-in machine's ANSWER; `kill` is this scene's Terminate, no process is signalled
   const NOLEFT = M.load('src/ws-handler.js', anchored(WSH, " && !a.left) return {", ') return {', 'a program left standing refused as one held'), 'noleft');
   const [left, leftRed, heldUn] = await Promise.all([kill({ answer: 'UNREAD', pid: 78, left: true }), kill({ answer: 'UNREAD', pid: 78, left: true }, { lib: NOLEFT }), kill({ answer: 'UNREAD', pid: 78 })]);   // planted-pid: 78 is a number in the stand-in machine's ANSWER; `kill` is this scene's Terminate, no process is signalled
-  const [rem, remFail, remRed] = await Promise.all([kill(null, { removed: true }), kill(null, { removed: true, oweOk: false }), kill(null, { removed: true, lib: NOGONE })]);
+  const [rem, remFail, remRed, joinRed] = await Promise.all([kill(null, { removed: true }), kill(null, { removed: true, oweOk: false }), kill(null, { removed: true, lib: NOGONE }), kill({ answer: 'ENDED', pid: null }, { lib: NOJOIN, looks: 40 })]);
   [console.log, console.warn] = quietLog;
   const asks = (x) => x.ord.filter((o) => o.startsWith('asked')).length, at = (x, w) => x.ord.findIndex((o) => o.startsWith(w));
   ok(asks(done) === 1 && at(done, 'asked') === 0 && !done.ord.some((o) => /UNNAMED|ROW GONE/.test(o)) && at(done, 'window') > 0 && !done.row && done.killed.every((k) => k.ok) && done.notices.length === 0 && done.owed.length === 0, 'THE MACHINE FIRST: asked once a press, by its record, before the window is touched and with the row still listed; its word ends the row, nothing is said, nothing owed', done);
@@ -726,5 +727,8 @@ console.log('⑥ Terminate ends the held program: the machine is asked first, by
   ok(!rem.row && rem.killed.every((k) => k.ok) && rem.owed.length === 1 && rem.owedBy[0] === 'human:local' && asks(rem) === 0 && rem.notices.length === 1 && /Couldn’t confirm/.test(rem.notices[0][1]) && remFail.row && remFail.killed.every((k) => k.ok === false && k.reason === 'not-confirmed') && !remFail.ord.includes('window') && remFail.notices.length === 1 && !remFail.ending && remRed.owed.length === 0 && remRed.notices.length === 0 && !remRed.row, 'ITS MACHINE WAS REMOVED FROM THIS HUB A MOMENT AGO: nobody can be asked — the end is owed on disk as the person\'s act (paid if it is paired again) and «could not be confirmed» is said once; not recorded ⇒ the row stays. RED (a copy): «ended», no word, and a program that runs on', { rem, remFail, remRed });
   ok(!left.row && left.killed.every((k) => k.ok) && left.owed.length === 1 && left.owedBy[0] === 'human:local' && left.notices.length === 1 && /Couldn’t confirm/.test(left.notices[0][1]) && [leftRed, heldUn].every((x) => x.row && x.owed.length === 0 && x.killed.every((k) => k.ok === false && k.reason === 'not-read')), 'A PROGRAM LEFT STANDING THERE THAT CANNOT BE JUDGED (its link lost, no dtach): the person\'s Terminate is owed as that person\'s act, its row goes, «could not be confirmed» is said; a held one whose birth is not read is refused by name as before, its window comes back to it. RED (told apart no more, a copy): refused with a reason that is not true, and nobody owes that end', { left, leftRed, heldUn });
   ok(!ended.row && ended.owed.length === 1 && ended.killed.every((k) => k.ok) && endedRed.row, 'A WINDOW THAT ENDED WHILE ITS MACHINE WAS ASKED, and the machine refused: the end is owed and the row goes; RED (a copy): a row with nothing behind it is kept', { ended, endedRed });
+  const yes = { ok: true }, not = (reason) => ({ ok: false, reason }), wanted = [['done', done, yes], ['away', away, yes], ['still', still, yes], ['listHeld', listHeld, yes], ['left', left, yes], ['ended', ended, yes], ['rem', rem, yes], ['noRecord', noRecord, not('not-confirmed')], ['listFail', listFail, not('not-confirmed')], ['remFail', remFail, not('not-confirmed')], ['unread', unread, not('no-birth')], ['heldUn', heldUn, not('not-read')]];
+  const short = wanted.filter(([, x, w]) => !(J(x.heard) === '[1,1]' && J(x.killed) === J([w, w]) && x.named)).map(([n, x]) => [n, x.heard, x.killed, x.named]);
+  ok(short.length === 0 && J(joinRed.heard) === '[1,0]' && !joinRed.row, 'BOTH FRAMES OF ONE PRESS ARE ANSWERED, each once, the same, under the id it sent, in every scene of a held terminal above (`every` over the answers alone is true of an empty list too): the second meets the end the first began. RED (that meeting answered by nobody, a copy): the first alone is answered, the row gone', { short, red: [joinRed.heard, joinRed.killed, joinRed.row] });
 }
 report();
