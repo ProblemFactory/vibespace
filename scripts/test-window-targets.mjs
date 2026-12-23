@@ -663,6 +663,51 @@ else {
           await sleep(300);
           const after3 = await WT.snapshotTarget({ pids: [pid], env: base });
           ok(u8r.r.code === 'no_utf8_locale' && gateOf(u8r.r.why.includes('"中"')) && gateOf(after3.ok) && labelText(after3, 'entry ') === "entry ''", `r3 F3: when no UTF-8 locale loads the type is refused BY NAME and NOTHING lands — not even "ab" (${u8r.r.code}; the entry reads ${JSON.stringify(after3.ok && labelText(after3, 'entry '))})`);
+          // B-7baf (主开发 r16071 / r16076): A CHARACTER THE KEYBOARD MAP LACKS IS NOT LOST ON A WINDOW THAT IS LATE. xdotool gives each
+          // such character ONE spare key for a quarter of its delay (3 ms at 12) and blanks it; a window asks the X server for the map
+          // only when it HANDLES the press, so one that comes later reads a blank key (the character is gone) or the next one's (a wrong
+          // character), and the typing answers ok. Seen as a first-try red of the leg above (ab中é). HERE the lateness is made, never
+          // waited for: this suite STOPS its own fixture by its handle, types, lets it go on. `z` ends every text: a plain key, so
+          // reading it says the window has handled every press before it.
+          const stateOf = () => { try { const t = fs.readFileSync(`/proc/${app.pid}/stat`, 'latin1'); return t.slice(t.lastIndexOf(')') + 2, t.lastIndexOf(')') + 3); } catch { return '?'; } };
+          const standStill = async () => { app.kill('SIGSTOP'); for (let i = 0; i < 100 && stateOf() !== 'T'; i++) await sleep(10); return stateOf(); };
+          const goOn = () => app.kill('SIGCONT');
+          /** `how`: 'still' = stopped for the whole typing · 'late' = stopped 60 ms of every 100 while it is typed into · null = running. */
+          const typeLate = async (send, text, how) => {
+            await WT.actOnNode({ entry, verb: 'set_text', text: '', env: base });
+            await WT.focusNode({ entry, env: base });
+            await sleep(150);
+            let r = null, stopped = null, on = true, pulses = 0;
+            const pulse = how === 'late' ? (async () => { while (on) { app.kill('SIGSTOP'); pulses++; await sleep(60); goOn(); await sleep(40); } })() : null;
+            try { if (how === 'still') stopped = await standStill(); r = await send(text); } finally { on = false; await pulse; goOn(); }
+            let echo = null;
+            for (let i = 0; i < 24; i++) { const a = await WT.snapshotTarget({ pids: [pid], env: base }); echo = a.ok ? labelText(a, 'entry ') : null; if (/z'$/.test(String(echo))) break; await sleep(150); }
+            return { r, echo, stopped, pulses, whole: echo === `entry '${text}'` };
+          };
+          const asAgent = (W) => (text) => W.injectType({ bins: { xdotool: probe.injection.bin }, xenv: bareX, text, focus: centre });
+          const asFill = (W) => (text) => W.injectTypeStdin({ bins: { xdotool: probe.injection.bin }, xenv: bareX, text, focus: centre });
+          /** The display's keyboard map as a third program reads it: keycode → its keysyms, the empty keys left out. */
+          const KEYMAP_PY = 'import ctypes as c,ctypes.util as u,json\nx=c.CDLL(u.find_library("X11") or "libX11.so.6")\nx.XOpenDisplay.restype=c.c_void_p\nx.XGetKeyboardMapping.argtypes=[c.c_void_p,c.c_ubyte,c.c_int,c.POINTER(c.c_int)]\nx.XGetKeyboardMapping.restype=c.POINTER(c.c_ulong)\nd=x.XOpenDisplay(None)\nn=c.c_int(0)\nm=x.XGetKeyboardMapping(d,8,248,c.byref(n))\nw=n.value\nprint(json.dumps({str(8+i):[int(m[i*w+j]) for j in range(w)] for i in range(248) if any(m[i*w+j] for j in range(w))}))';
+          const keymap = async () => { const k = await run('python3', ['-c', KEYMAP_PY], xenv); try { return JSON.parse(k.stdout); } catch { return null; } };
+          const five = 'ab中文éz', TRIES = 3;
+          const map0 = await keymap();
+          ok(gateOf(map0) && app.pid === pid && Object.keys(map0).length > 200, `B-7baf: the scene — the fixture is this suite's own child (pid ${pid}), and a third program reads the display's keyboard map (${map0 ? Object.keys(map0).length : 0} keys named)`);
+          const stills = [];
+          for (let i = 0; i < TRIES; i++) stills.push(await typeLate(asAgent(WT), five, 'still'));
+          ok(stills.every((t) => t.stopped === 'T' && t.r.ok) && verdictOf(stills.every((t) => t.whole)), `B-7baf: a window that STANDS STILL while an agent types into it gets every character once it goes on, ${TRIES} of ${TRIES} (${stills.map((t) => t.echo).join(' · ')})`, stills.map((t) => ({ stopped: t.stopped, r: t.r })));
+          // more characters off the map than the display has empty keys (18 on the stock map): every one its own
+          const many = String.fromCodePoint(...Array.from({ length: 30 }, (_, i) => 0x4e00 + i * 7)) + 'z';
+          const lateRun = await typeLate(asAgent(WT), many, 'late');
+          ok(gateOf(lateRun.r.ok) && lateRun.pulses >= 3 && verdictOf(lateRun.whole), `B-7baf: 30 different characters off the map, more than the empty keys, into a window that is up to 60 ms late (${lateRun.pulses} stops): whole and in order (${lateRun.echo})`, lateRun.r);
+          // a vault value's own road (the person's fill): the same law, and the display's keys are as they were
+          const fillRun = await typeLate(asFill(WT), five, 'still');
+          ok(gateOf(fillRun.r.ok) && fillRun.stopped === 'T' && verdictOf(fillRun.whole), `B-7baf: the vault fill's road into a window that stands still: every character lands (${fillRun.echo})`, fillRun.r);
+          // the X rule for a key that names ONE alphabetic keysym: its first level is the LOWER case
+          const caps = await typeLate(asAgent(WT), 'ÉŽЖz', null);
+          ok(gateOf(caps.r.ok) && verdictOf(caps.whole), `B-7baf: capitals off the map land as CAPITALS (${caps.echo})`, caps.r);
+          const mapAfter = async (ms) => { const t0 = Date.now(); let m = null; do { m = await keymap(); if (JSON.stringify(m) === JSON.stringify(map0)) break; await sleep(200); } while (Date.now() - t0 < ms); return m; };
+          const map1 = await mapAfter(8000);
+          ok(gateOf(map1) && verdictOf(JSON.stringify(map1) === JSON.stringify(map0)), 'B-7baf: after them all the display\'s keyboard map is what it was: no key left bound', map1 && Object.keys(map1).filter((k) => JSON.stringify(map1[k]) !== JSON.stringify(map0[k])));
           await WT.actOnNode({ entry, verb: 'set_text', text: '', env: base });
           }   // gb.back — the F3 legs' guard
         }
