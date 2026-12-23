@@ -1050,6 +1050,7 @@ console.log('\n⑫ the side-log cost census — bounded reads, append-only write
     sideTail: 'THE READ PRIMITIVE: one counted read (readExactSync) of at most `maxBytes` from the end (a partial first line dropped; a short count never parsed)',
     sideWindow: 'the lines of the read window — sideTail(…, SIDE_READ_BYTES)',
     sideLines: 'sideWindow',
+    sideWalk: 'B-54e3: the same window OFF THE LOOP — at most SIDE_READ_BYTES from the end, SIDE_WINDOW_BYTES at a time through a FileHandle (readExact)',
     sideDedupSet: 'the dedup rebuild — sideLines (the window)',
     sideInLine: 'the work of appendSide, one at a time a log (its line of work, B-574d) — appendLines (append-only) + the growth compaction past SIDE_COMPACT_BYTES, backed off SIDE_KEEP_BYTES after a failure',
     readSide: 'sideTail (the window, ≥ 64 KiB, default SIDE_READ_BYTES)',

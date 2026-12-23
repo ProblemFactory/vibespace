@@ -168,6 +168,7 @@ export function routeErrorText(r, { fallback = null, ruleLabel = (k) => k } = {}
     case 'thread-not-loaded': return chanCaps.threadWhyText('thread-not-loaded', { t });
     // quote-vs-topic (owner 2026-09-28): a quoted reply is a quote — it has no thread to open or load
     case 'not-a-thread': return t('That message is not in a thread — a quoted reply is shown in the conversation itself');
+    case 'places-unread': return t('The saved messages of this conversation could not be read just now, so its threads cannot be told — try again in a moment');   // B-54e3
     case 'thread-floor': return t('This thread was loaded a moment ago — try again in {s} s', { s: Number(r.retryAfterSec) || 1 });
     case 'reactions-floor': return t('These reactions were checked a moment ago');
     case 'policy-off': return chanCaps.reactWhyText('policy-off', { t });
@@ -175,6 +176,7 @@ export function routeErrorText(r, { fallback = null, ruleLabel = (k) => k } = {}
     // row B-5ab4's chain follow (主开发 r6836 (2)(3)): a page this computer could not read is said — never an end that is not the end;
     // a full disk is this computer's, by name
     case 'page-unreadable': return t('Older messages could not be read just now — scroll up again to try once more');
+    case 'mark-unreadable': return t('This conversation could not be marked as read — its saved messages could not be read just now');   // B-54e3
     case 'disk-full': return t('This computer\'s disk is full — no message was deleted; fetching waits until there is room');
     case 'older-not-saved': if (r.why === 'log-rewritten') return t('Older messages came from the platform, but this conversation\'s saved copy was rewritten here while they were being saved (cleared or tidied) — nothing was kept; try again');
       if (r.why === 'log-short') return t('Older messages came from the platform, but this conversation\'s saved copy could not be read whole just now — nothing was kept; try again');   // r7390 (2): a read that came back short, its own words   // r7092 (b): the abandoned prepend's why, said
@@ -542,6 +544,7 @@ export function wakeWhyText(why) {
     case 'quoted your message': return t('quoted your message');
     case 'a reply to a message of yours': return t('a reply to a message of yours');
     case 'in a thread you are in': return t('in a thread you are in');
+    case 'where this message stands (in the chat or in a thread) could not be read': return t('where this message stands (in the chat or in a thread) could not be read');   // B-54e3: F.WHY_UNPLACED
     // lane reply-to-sent: the rule's three shapes (src/channel-filter.js SENT_WHYS — {when} / {subject} filled by the matcher)
     case 'a reply to a message this agent sent': return t('a reply to a message this agent sent');
     default: {

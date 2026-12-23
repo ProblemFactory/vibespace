@@ -570,6 +570,7 @@ function renderRecalled(rec, opts) {
   tog.addEventListener('click', (ev) => { ev.stopPropagation(); set(kept.hidden); });
   line.appendChild(tog);
   row.append(line, kept);
+  row._kept = kept;   // B-54e3: a place that comes later is the kept message's (gainPlace)
   return row;
 }
 /** An EDITED message: the newest body is the row's; "Edited · {time} ▸ See {n} versions" lists every version with its
@@ -595,6 +596,58 @@ function versionsLine(vs) {
   box.append(tog, list);
   return box;
 }
+/** A row's head: the author as the owner reads them, a bot's mark, the time, a thread root's chip. */
+function headOf(rec, ctx) {
+  const head = el('div', 'chanmsg-head');
+  // lane lark-threads (B3–B5): the head is the author as the owner reads them (`display`: the owner's own name › the
+  // vendor's way), the vendor name the title; a click offers "Set a name…" (the VibeSpace 备注)
+  const au = rec.author || {};
+  const who = el('b', 'chanmsg-who', au.display || au.name || au.id || t('(no sender)'));
+  who.dataset.authorId = au.id || '';
+  who.dataset.vendorDisplay = au.vendorDisplay || au.name || au.id || '';
+  who._author = au;
+  { const tt = authorTitle(au); if (tt) who.title = tt; }
+  if (ctx && typeof ctx.onAuthor === 'function' && au.id && !au.isSelf) {
+    who.classList.add('chanmsg-who-btn');
+    who.tabIndex = 0;
+    who.setAttribute('role', 'button');
+    who.addEventListener('click', (ev) => { ev.stopPropagation(); ctx.onAuthor(who._author || au, who); });
+    who.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ctx.onAuthor(who._author || au, who); } });
+  }
+  const when = el('span', 'chanmsg-at', stamp(rec.at));
+  when.title = fullStamp(rec.at);
+  // D3 (lane channel-rich): a bot's name wears a small bot mark (the icon library's glyph — never an emoji)
+  if (rec.author && rec.author.isBot) {
+    const mark = icon('robot', 11, 'chanmsg-bot');
+    mark.title = t('Bot');
+    mark.setAttribute('role', 'img');
+    mark.setAttribute('aria-label', t('Bot'));
+    head.append(who, mark, when);
+  } else head.append(who, when);
+  // W2 (lane channel-threads): a ROOT's thread chip — "N replies · last 5m", a click opens the pane (never inside the pane itself)
+  if (ctx && !ctx.inPane && rec.place) { const chip = threadChip(rec.place, { onOpen: (th) => ctx.onOpenThread && ctx.onOpenThread(th, chip) }); if (chip) head.appendChild(chip); }
+  if (rec.raw && rec.raw.synthetic) {
+    // A scraped source mints its own key. Saying so on the row is the same
+    // honesty the freshness chip owes: the reader should know which evidence
+    // this line came from.
+    const s = el('span', 'chanmsg-syn', t('scanned'));
+    s.title = t('This message has no vendor id — the adapter minted a stable key from its content.');
+    head.appendChild(s);
+  }
+  return head;
+}
+/** W1 (lane channel-threads): the QUOTE LINE of what a reply answers (a click jumps to it) and, for a reply the main list shows inside a
+ *  thread, the dim "in thread" tag (a click opens the pane on its root) — null when the place draws neither. In the pane a reply to the
+ *  ROOT carries no quote (the root is right above it); a nested reply does. */
+function placeLineOf(rec, ctx) {
+  const q = rec.place.quote && !(ctx.inPane && rec.place.quote.of === ctx.rootVid) ? quoteLine(rec.place, { onJump: (vid, place) => ctx.onJump && ctx.onJump(vid, place) }) : null;
+  const tag = !ctx.inPane ? inThreadTag(rec.place, { onOpen: (th) => ctx.onOpenThread && ctx.onOpenThread(th, tag) }) : null;
+  if (!q && !tag) return null;
+  const line = el('div', 'chanmsg-placeline');
+  if (q) line.appendChild(q);
+  if (tag) line.appendChild(tag);
+  return line;
+}
 function renderRecord(rec, { cont = false, base = null, folds = null, mail = null, ctx = null, unsaved = false } = {}) {
   const sys = isSysRow(rec);
   if (rec.recalledAt && !sys) return renderRecalled(rec, { cont, base, folds, mail, ctx, unsaved });
@@ -613,44 +666,7 @@ function renderRecord(rec, { cont = false, base = null, folds = null, mail = nul
     return row;
   }
   if (!cont) {
-    row.appendChild(authorAvatar(rec));
-    const head = el('div', 'chanmsg-head');
-    // lane lark-threads (B3–B5): the head is the author as the owner reads them (`display`: the owner's own name › the
-    // vendor's way), the vendor name the title; a click offers "Set a name…" (the VibeSpace 备注)
-    const au = rec.author || {};
-    const who = el('b', 'chanmsg-who', au.display || au.name || au.id || t('(no sender)'));
-    who.dataset.authorId = au.id || '';
-    who.dataset.vendorDisplay = au.vendorDisplay || au.name || au.id || '';
-    who._author = au;
-    { const tt = authorTitle(au); if (tt) who.title = tt; }
-    if (ctx && typeof ctx.onAuthor === 'function' && au.id && !au.isSelf) {
-      who.classList.add('chanmsg-who-btn');
-      who.tabIndex = 0;
-      who.setAttribute('role', 'button');
-      who.addEventListener('click', (ev) => { ev.stopPropagation(); ctx.onAuthor(who._author || au, who); });
-      who.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ctx.onAuthor(who._author || au, who); } });
-    }
-    const when = el('span', 'chanmsg-at', stamp(rec.at));
-    when.title = full;
-    // D3 (lane channel-rich): a bot's name wears a small bot mark (the icon library's glyph — never an emoji)
-    if (rec.author && rec.author.isBot) {
-      const mark = icon('robot', 11, 'chanmsg-bot');
-      mark.title = t('Bot');
-      mark.setAttribute('role', 'img');
-      mark.setAttribute('aria-label', t('Bot'));
-      head.append(who, mark, when);
-    } else head.append(who, when);
-    // W2 (lane channel-threads): a ROOT's thread chip — "N replies · last 5m", a click opens the pane (never inside the pane itself)
-    if (ctx && !ctx.inPane && rec.place) { const chip = threadChip(rec.place, { onOpen: (th) => ctx.onOpenThread && ctx.onOpenThread(th, chip) }); if (chip) head.appendChild(chip); }
-    if (rec.raw && rec.raw.synthetic) {
-      // A scraped source mints its own key. Saying so on the row is the same
-      // honesty the freshness chip owes: the reader should know which evidence
-      // this line came from.
-      const s = el('span', 'chanmsg-syn', t('scanned'));
-      s.title = t('This message has no vendor id — the adapter minted a stable key from its content.');
-      head.appendChild(s);
-    }
-    row.appendChild(head);
+    row.append(authorAvatar(rec), headOf(rec, ctx));
   } else {
     // a continuation line's own time, shown on hover (the run's head says the first)
     const when = el('span', 'chanmsg-at chanmsg-at-hover', stamp(rec.at));
@@ -666,14 +682,8 @@ function renderRecord(rec, { cont = false, base = null, folds = null, mail = nul
   }
   // verify r1 #14 (int248 r2): a webhook call whose body was over 8 KiB says so on its card (design §5: the raw keeps the first 8 KiB)
   { const cut = rawCutText(rec.raw, { t }); if (cut) row.appendChild(el('div', 'chanmsg-rawcut', cut)); }
-  // W1 (lane channel-threads): the QUOTE LINE of what this reply answers (a click jumps to it) and, for a reply the
-  // main list shows inside a thread, the dim "in thread" tag (a click opens the pane on its root). In the pane a
-  // reply to the ROOT carries no quote (the root is right above it); a nested reply does.
-  if (ctx && rec.place) {
-    const q = rec.place.quote && !(ctx.inPane && rec.place.quote.of === ctx.rootVid) ? quoteLine(rec.place, { onJump: (vid, place) => ctx.onJump && ctx.onJump(vid, place) }) : null;
-    const tag = !ctx.inPane ? inThreadTag(rec.place, { onOpen: (th) => ctx.onOpenThread && ctx.onOpenThread(th, tag) }) : null;
-    if (q || tag) { const line = el('div', 'chanmsg-placeline'); if (q) line.appendChild(q); if (tag) line.appendChild(tag); row.appendChild(line); }
-  }
+  // W1 (lane channel-threads): the quote line, the "in thread" tag
+  { const line = ctx && rec.place ? placeLineOf(rec, ctx) : null; if (line) row.appendChild(line); }
   // THE BODY: the record's typed tree (else the generic rung over its text)
   // through the ONE renderer — a picture the tree places is drawn in place
   const blocks = blocksOfRecord(rec);
@@ -696,6 +706,7 @@ function renderRecord(rec, { cont = false, base = null, folds = null, mail = nul
   // above the frame but UNDER the text once Plain text was pressed — the control jumped away from the pointer)
   const slot = mail ? mail.slotFor(rec, row) : null;
   if (slot) row.insertBefore(slot, body);
+  row._body = slot || body;   // B-54e3: a place that comes later is drawn right above it (gainPlace)
   // what the tree did not place (a mail's attachments, a fixture's files) goes in the strip below
   for (const id of placedAttachments(blocks)) if (atts.some((a) => a.id === id)) placed.add(id);
   const rest = renderAttachments(rec, base, { skip: placed, unsaved });
@@ -1358,6 +1369,7 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
         getConv: () => lastConv,
         renderRecord: (rec, o) => renderRecord(rec, { cont: false, base, folds, ctx: { ...rowCtx, inPane: true, rootVid: o.rootVid } }),
         observe: (container) => observeRows(container),
+        whileRead,
         onClose: () => {},
       });
     }
@@ -1475,8 +1487,10 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
   function applyRevised(map) {
     for (const [vid, r] of Object.entries(map || {})) {
       const row = list.querySelector(`.chanmsg[data-vid="${CSS.escape(vid)}"]`);
-      if (!row || !r) continue;
-      const fresh = renderRecord(r, { cont: row.classList.contains('chanmsg-cont'), base, folds, mail, ctx: rowCtx });
+      if (!row || !r || row._revised === r) continue;   // drawn from this very word already (tellAgain)
+      // B-54e3: a revised row whose place could not be told keeps the one it is drawn with
+      const place = (row._kept || row)._place, fresh = renderRecord(r.place || !place ? r : { ...r, place }, { cont: row.classList.contains('chanmsg-cont'), base, folds, mail, ctx: rowCtx });
+      fresh._revised = r;
       // 主开发 r15490: a row redrawn may be much taller (an older mail's full text came): its height is read from the row it replaces, so
       // the ONE anchor above keeps the reader's line where it is
       if (rowH.has(row)) rowH.set(fresh, rowH.get(row));
@@ -1533,6 +1547,66 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
       if (words) words.textContent = threadChipText(row._place.thread);
     }
   }
+  /** A PAGE WHOSE PLACES COME LATER (B-54e3, 主开发 r16185): the server gave its rows at its bound, before it knew which of them are quotes or
+   *  stand in threads (`places: 'later'`), and tells every window of the conversation when it does, or that it gave up. Each such page is
+   *  asked again THEN, by its own boundary, and only the rows that gain a place are changed, in place: no row is rebuilt, so the reader's
+   *  place (the row anchor), a reply box in use and a selection stand. ONE line says it meanwhile, over the list — its coming and going
+   *  moves nothing. */
+  const pagesOwed = new Map(), rowsOwed = new Set();   // the pages (their query → how often it was asked again) · the rows drawn from them (vendor ids)
+  const PLACES_TRIES = 3;   // …a page still without its places after so many: given up, and said
+  let placesHeard = 0, placesSaid = false;
+  const placesLine = el('div', 'chanwin-places', t('Replies and threads are still loading'));
+  placesLine.setAttribute('role', 'status');
+  placesLine.hidden = true;
+  split.appendChild(placesLine);
+  function placesOver() { pagesOwed.clear(); rowsOwed.clear(); placesLine.hidden = true; }
+  function placesUnread() { placesOver(); if (!placesSaid) { placesSaid = true; showToast(t('The replies and threads of this conversation could not be read just now — open it again to try once more'), { type: 'warn' }); } }
+  /** One page's answer: `q` = its query, `heard` = the count of the words when it was asked (one that came meanwhile is this page's too). */
+  function notePlaces(r, q, heard, tries = 0) {
+    if (r.places === 'unread' || (r.places && tries >= PLACES_TRIES)) { placesUnread(); return; }
+    if (r.places !== 'later') { placesSaid = false; return; }
+    // the newest page is owed by a boundary too: what lands meanwhile would push its oldest rows out of «the newest»
+    const own = new URLSearchParams(String(q)), newest = Math.max(0, ...(r.records || []).map((x) => Number(x && x.at) || 0));
+    if (!own.has('before') && newest) own.set('before', String(newest + 1));
+    pagesOwed.set(String(own), tries);
+    for (const x of r.records || []) if (x && x.vendorId) rowsOwed.add(String(x.vendorId));
+    placesLine.hidden = false;
+    if (heard !== placesHeard) healPlaces().catch(() => {});
+  }
+  function healPlaces() {
+    return serial(async () => {
+      for (const [q, tries] of [...pagesOwed]) {
+        const heard = placesHeard, r = await fetchJson(`${base}/messages?${q}`);
+        if (winInfo._listenerCtl?.signal.aborted) return;   // the window closed meanwhile
+        pagesOwed.delete(q);
+        if (!r || r.error) { placesUnread(); return; }
+        if (r.places) { notePlaces(r, q, heard, tries + 1); continue; }
+        const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 40;   // at its newest message it stays there: the rows grow
+        for (const x of r.records || []) if (x && x.vendorId && rowsOwed.delete(String(x.vendorId)) && x.place) gainPlace(x);
+        if (stick) list.scrollTop = list.scrollHeight;
+      }
+      if (!pagesOwed.size) placesOver();
+    });
+  }
+  /** A drawn row gains its place: its thread chip (a row that continued a run gets the head a thread's root wears), its quote line, its tag.
+   *  Each part on its own: a broadcast or a page read beside this one may have brought the row its thread already, and no more than that. */
+  function gainPlace(rec0) {
+    const drawnRow = list.querySelector(`.chanmsg[data-vid="${CSS.escape(String(rec0.vendorId))}"]`);
+    const row = drawnRow && (drawnRow._kept || drawnRow);   // a recalled row: the message kept in its fold
+    if (!row || !row._body || row._body.parentNode !== row) return;
+    const th0 = rec0.place.thread, was = row._place && row._place.thread;
+    const newer = th0 && was && was.key === th0.key && (Number(was.lastAt) > Number(th0.lastAt) || Number(was.count) > Number(th0.count));   // told since this page was read (an older reply that came moves the count alone)
+    const rec = newer ? { ...rec0, place: { ...rec0.place, thread: { ...th0, count: was.count, lastAt: was.lastAt } } } : rec0, th = rec.place.thread;
+    if (th && th.isRoot && row.classList.contains('chanmsg-cont')) {
+      row.querySelector(':scope > .chanmsg-at-hover')?.remove();
+      row.classList.remove('chanmsg-cont');
+      row.prepend(authorAvatar(rec), headOf(rec, rowCtx));
+    } else if (th && th.isRoot && !row.querySelector(':scope > .chanmsg-head .chanmsg-thread-chip')) becomeTopicRoot(row, th);
+    row._place = rec.place;
+    const line = row.querySelector(':scope > .chanmsg-placeline') ? null : placeLineOf(rec, rowCtx);
+    if (line) row.insertBefore(line, row._body);
+    if (row._acts) syncMsgBar(row, row._acts());
+  }
   /** Past the local log's start: nothing older here AND the vendor said so. */
   let historyExhausted = false;
   let olderInFlight = false;
@@ -1545,13 +1619,15 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
   // patch, an upward page — runs one after another, so no two ever interleave). The queue is the one writer by
   // construction; mirror-193's other rule — the clear's own scroll event never asks for the page above the boundary
   // the clear reset — is `listReady` (false from the clear to the last row), read by PURE `pageUpVerdict`.
-  async function loadPage({ prepend = false } = {}) {
+  const loadPage = (o) => whileRead(() => loadPageNow(o));
+  async function loadPageNow({ prepend = false } = {}) {
     const q = new URLSearchParams({ limit: String(PAGE) });
     if (prepend && oldest !== null) {
       q.set('before', String(oldest));
       // BOTH halves of the boundary — the store orders by (at, vendorId).
       if (oldestId) q.set('beforeId', String(oldestId));
     }
+    const heard = placesHeard;
     let r = await fetchJson(`${base}/messages?${q}`);
     if (!r || r.error) {
       // row B-5ab4's chain follow (主开发 r6836 (2)): a page this computer could not read is SAID (once until a page lands) — never an
@@ -1559,7 +1635,7 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
       if (pageFailSay({ code: r && r.code, said: unreadSaid })) { unreadSaid = true; showToast(prepend ? routeErrorText(r) : t('The messages of this conversation could not be read just now — open it again to try once more'), { type: 'warn' }); }   // r7024: the first page's own words
       return 0;
     }
-    let recs = r.records || [];
+    let recs = r.records || [], from = r;
     // HISTORY ON DEMAND (2026-09-26): the local log ran out while scrolling up
     // ⇒ ask the vendor for the page before it (prepended to the log server-side)
     if (prepend && !recs.length && !historyExhausted && !olderInFlight) {
@@ -1567,7 +1643,7 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
       const o = await fetchJson(`${base}/older`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ before: oldest, beforeId: oldestId, limit: PAGE }) });
       olderInFlight = false;
       if (o && !o.error) {
-        recs = o.records || [];
+        recs = o.records || []; from = o;
         if (o.exhausted && !recs.length) { historyExhausted = true; markStart(o.vendorHasNoOlder); }
         // verify round 6: a REFUSAL (the server's per-conversation floor, the minute's budget) or a page that landed
         // NOTHING holds the window (PURE `holdUntilAfter`) — the reader is still at the top and every further event
@@ -1586,6 +1662,7 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
     list.insertBefore(rowsOf(recs, null), prepend ? list.firstChild : tailSlot());
     dedupeDays();
     observeRows(list);
+    notePlaces(from, q, heard);
     return recs.length;
   }
   /** Rows for records oldest-first; `prev` = the record the first one follows
@@ -1623,7 +1700,28 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
    *  first render is still loading). */
   let queue = Promise.resolve();
   const serial = (fn) => { const run = queue.then(fn, fn); queue = run.catch(() => {}); return run; };
-  function patch() { return serial(patchNow); }
+  /** B-54e3 (主开发 r16209 F4): A PAGE IS READ WHILE THE CONVERSATION GOES ON. What a message became (a reaction, a revision, a thread's
+   *  count) may be told before the page that brings its row, or before a page read a moment earlier is drawn over it: what is told while a
+   *  page is out is kept, and applied again once the page stands. Each word carries the whole result, so twice is once. */
+  let readsOut = 0;
+  const toldMeanwhile = [];
+  async function whileRead(fn) {
+    readsOut++;
+    try { return await fn(); } finally { readsOut--; for (const msg of readsOut ? toldMeanwhile : toldMeanwhile.splice(0)) applySide(msg); }
+  }
+  /** A side change of this conversation, applied to the rows that stand, in place → was there one? */
+  function applySide(msg) {
+    const key = `${adapterId}/${convId}`;
+    let sideOnly = false;
+    if (msg.patches && msg.patches[key]) { for (const [vid, p] of Object.entries(msg.patches[key])) applyReactions(vid, (p && p.reactions) || []); sideOnly = true; }
+    if (Array.isArray(msg.rereadReactions) && msg.rereadReactions.includes(key)) { rereadReactions().catch(() => {}); sideOnly = true; }
+    if (msg.threads && msg.threads[key]) { applyThreads(msg.threads[key]); sideOnly = true; }
+    // lane channel-record-revisions: a recheck learned a recall / an edit — the drawn row is redrawn IN PLACE from the
+    // server's read shape (the same row at the same spot: a recall folds, an edit shows its newest body + its versions)
+    if (msg.revised && msg.revised[key]) { applyRevised(msg.revised[key]); sideOnly = true; }
+    return sideOnly;
+  }
+  function patch() { return serial(() => whileRead(patchNow)); }
   /** A REBUILD THAT IS ONLY WAITING IN THE QUEUE IS ONE REBUILD (verify round 2, 2026-09-27): a rebuild asked
    *  while another still waits joins it — three reconnects behind a page in flight emptied and redrew the list
    *  three times. One that already STARTED is not joined (what it read may be older than the asker's reason). */
@@ -1653,7 +1751,8 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
     const c = await renderBar();
     if (!c) return;
     if (!drawn.size) return renderNow();
-    const r = await fetchJson(`${base}/messages?${new URLSearchParams({ limit: String(PAGE) })}`);
+    const q = new URLSearchParams({ limit: String(PAGE) }), heard = placesHeard;
+    const r = await fetchJson(`${base}/messages?${q}`);
     if (!r || r.error) return;
     // lane channel-threads (attack 16): the re-read page carries each drawn row's FOLDED reactions — a window that
     // missed a `patches` broadcast (a dropped socket, a reconnect) reconciles its strips here, by key, in place
@@ -1673,6 +1772,7 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
     list.insertBefore(rowsOf(fresh, seam), tailSlot());
     dedupeDays();
     observeRows(list);
+    notePlaces({ places: r.places, records: fresh }, q, heard);
     if (stick) list.scrollTop = list.scrollHeight;
   }
 
@@ -1687,12 +1787,16 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
    * It is called when the window OPENS and when it is FOCUSED, both of which
    * are things the user did.
    */
-  let readInFlight = false;
+  let readInFlight = false, markSaid = false;
   function markRead() {
     if (readInFlight) return;
     readInFlight = true;
     fetchJson(`/api/channels/${encodeURIComponent(adapterId)}/${encodeURIComponent(convId)}/read`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
-      .then((d) => { if (d && (d.code === 'not-durable' || d.code === 'store-appeared' || d.code === 'store-blocked')) showToast(routeErrorText(d), { type: 'error' }); })   // round 3: a failed mark is SAID (law F), never dropped — B-f276 1b: a paused or appeared store's refusal too (r566 word 2: at the press)
+      .then((d) => {
+        if (d && d.code === 'mark-unreadable') { if (!markSaid) showToast(routeErrorText(d), { type: 'warn' }); markSaid = true; return; }   // B-54e3: once, until a mark lands
+        if (d && d.ok) markSaid = false;
+        if (d && (d.code === 'not-durable' || d.code === 'store-appeared' || d.code === 'store-blocked')) showToast(routeErrorText(d), { type: 'error' });
+      })   // round 3: a failed mark is SAID (law F), never dropped — B-f276 1b: a paused or appeared store's refusal too (r566 word 2: at the press)
       .catch(() => {}).finally(() => { readInFlight = false; });
   }
 
@@ -1729,6 +1833,7 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
       draftsSeen.clear(); sentSeen.length = 0; draftSec.textContent = '';
       oldest = null; oldestId = null;
       historyExhausted = false;
+      placesOver();
       const n = await loadPage({});
       if (!n) list.appendChild(el('div', 'chanwin-empty', t('No messages yet.')));
       list.appendChild(draftSec);
@@ -1867,15 +1972,18 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
     // lane channel-threads (§4.4): a SIDE change (reactions) and a thread's stats ride the broadcast as the RESULT —
     // applied to the drawn rows IN PLACE by key; no /messages fetch, no row rebuilt (another client's reaction lands
     // on the chip under the reader's pointer as a re-spelled count)
-    let sideOnly = false;
     // lane lark-threads (B3): the owner named an author — that author's heads re-spelled in place (no fetch, no rebuild)
     if (msg.authors && msg.authors[adapterId]) { applyAuthors(msg.authors[adapterId]); if (!(msg.changedKeys && msg.changedKeys.includes(key))) return; }
-    if (msg.patches && msg.patches[key]) { for (const [vid, p] of Object.entries(msg.patches[key])) applyReactions(vid, (p && p.reactions) || []); sideOnly = true; }
-    if (Array.isArray(msg.rereadReactions) && msg.rereadReactions.includes(key)) { rereadReactions().catch(() => {}); sideOnly = true; }
-    if (msg.threads && msg.threads[key]) { applyThreads(msg.threads[key]); sideOnly = true; }
-    // lane channel-record-revisions: a recheck learned a recall / an edit — the drawn row is redrawn IN PLACE from the
-    // server's read shape (the same row at the same spot: a recall folds, an edit shows its newest body + its versions)
-    if (msg.revised && msg.revised[key]) { applyRevised(msg.revised[key]); sideOnly = true; }
+    let sideOnly = applySide(msg);
+    if (sideOnly && readsOut) toldMeanwhile.push(msg);
+    // B-54e3: where the messages of a page drawn without its places stand is known now — or was given up
+    if (msg.places && msg.places[key]) {
+      placesHeard++;
+      const landed = msg.places[key] === 'landed';
+      if (pagesOwed.size) { if (landed) healPlaces().catch(() => {}); else placesUnread(); }
+      if (landed && pane && pane.isOpen()) pane.onPlaces();
+      sideOnly = true;
+    }
     if (sideOnly) return;
     if (pane && pane.isOpen() && (!msg.partial || (Array.isArray(msg.changedKeys) && msg.changedKeys.includes(key)))) pane.onConversation();
     if (msg.partial) { if (!Array.isArray(msg.changedKeys) || !msg.changedKeys.includes(key)) return; }

@@ -592,7 +592,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
   };
   // lane channel-threads: a thread walk (the only door by which an agent loads a thread): the per-thread floor,
   // the agents' share of the budget and the vendor back-off refuse BY NAME (exit 4, like a refresh)
-  const THREAD_REFUSED = ['thread-floor', 'vendor-budget', 'backoff', 'account-changed', 'stopped', 'not-supported'];
+  const THREAD_REFUSED = ['thread-floor', 'vendor-budget', 'backoff', 'account-changed', 'stopped', 'not-supported', 'places-unread'];
   if (verb === 'refresh' && flag('--thread')) {
     const conv = word(1);
     const i = conv ? conv.indexOf('/') : -1;
@@ -642,6 +642,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     // verify r1 #13 (int248 r2): the path's wake budget (the server's words) — and a held message says so under it
     if (r.budget && r.budget.text) console.log(r.budget.text);
     if (r.note) console.log(r.note);
+    if (r.placesNote) console.log(r.placesNote);   // B-54e3: these messages came without their places, or without their side lines — no reply here is to be read as a plain message
     if (r.signinNote) console.log(r.signinNote);   // lane channel-reauth-visible: nothing new arrives from a dead sign-in
     if (r.draftsTrashed) console.log(`(${r.draftsTrashed} deleted draft(s) not shown)`);
     for (const m of recs) {

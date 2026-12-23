@@ -362,8 +362,6 @@ try {
   const opened15 = vCalls(old, c15), c15b = old.calls.length;
   const a15 = await agentText(old);
   const calls15 = vCalls(old, c15b);
-  const sync15 = old.e2.readFor(AG, 'gmail', CQ, { limit: 50 });
-  const syncText = sync15 && sync15.ok ? (sync15.records.find((x) => x.vendorId === MQ) || {}).text || '' : '';
   // ⑭ a derived picture from the kept body first; a NEW record's body gone: exactly one message read; RED: no kept-body decode
   const c14 = old.calls.length;
   const p14 = await old.e2.attachment('gmail', CQ, 'inline:1', { msg: MQ, by: 'agent', principal: AG });
@@ -373,8 +371,8 @@ try {
   const newR = await qrRig(gmail, 'new-nodecode', ENG_noDecode); const c14r = newR.calls.length; await newR.e2.attachment('gmail', CQ, 'inline:1', { msg: MQ, by: 'agent', principal: AG }); const calls14r = vCalls(newR, c14r);
   ok(gateOf(got14) && Buffer.compare(got14, PNG) === 0 && calls14.length === 0 && gone14 && p14n && p14n.ok === true && J(calls14n) === J([`GET /messages/${MQ}?format=full`]) && J(calls14r) === J([`GET /messages/${MQ}?format=full`]),
     `⑭ an OLD record's derived picture decoded from its kept body: ${got14 ? got14.length : 0} bytes, ZERO calls; a NEW record's, its body gone: exactly one message read (${J(calls14n)}) — RED (no kept-body decode): one read with the body kept (${J(calls14r)})`);
-  ok(open15 && open15.ok === true && opened15.length >= 1 && a15.text.includes(MARK_QR) && calls15.length === 0 && syncText.startsWith(OLD_TEXT) && syncText.endsWith('(this mail was stored before its link addresses and pictures were kept in its text: a read of its conversation gives them where its formatted part is still kept on this hub)') && !syncText.includes('is not kept on this hub;'),
-    `⑮ the person's open of the formatted view fetched and kept the body (${J(opened15)}); the agent's next read derives it with no call of its own (${J(calls15)}); the synchronous read says where they are given, never «not kept»`, J({ syncTail: syncText.slice(-200) }));
+  ok(open15 && open15.ok === true && opened15.length >= 1 && a15.text.includes(MARK_QR) && calls15.length === 0,
+    `⑮ the person's open of the formatted view fetched and kept the body (${J(opened15)}); the agent's next read derives it with no call of its own (${J(calls15)})`);
   // ⑮ 50 a read, then the line; a kept file's head read is bounded
   const many52 = Array.from({ length: 52 }, (_, i) => ({ ...QMSG, id: `m-k${String(i).padStart(2, '0')}`, internalDate: String(T0 - 3600e3 + i * 1000) }));
   const manyRig = await qrRig(gOld, 'old-many', ENG, { msgs: many52 });

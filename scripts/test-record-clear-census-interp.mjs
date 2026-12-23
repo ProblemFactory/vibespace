@@ -614,6 +614,7 @@ const I_RECV = {
   'src/server/channels-engine.js|e': ['channel', 'a SecretBoxError\'s `reason` — a refusal CODE (key-unreadable:vault_locked), compared, never worded (lane vault-e2e-password-fix-r2)'],
   'src/server/channels-engine.js|ctx': ['session', 'an agent session\'s name'], 'src/server/channels-engine.js|err': ['channel', 'a vendor error\'s detail'], 'src/server/channels-engine.js|fresh': ['outbox proposal', 'a decision reason'],
   'src/server/channels-engine.js|h': ['host', 'a machine name'], 'src/server/channels-engine.js|mod': ['channel', 'an adapter label'],
+  'src/server/channels-engine.js|g0.rec': ['channel', 'an account / adapter label (B-54e3: the thread walk\'s row as it stood before its wait)'],
   'src/server/channels-engine.js|p.choice.fromMount': ['mount', 'a storage mount\'s name'], 'src/server/channels-engine.js|p': ['outbox proposal', 'a proposal\'s reason'], 'src/server/channels-engine.js|rec': ['channel', 'an account / adapter label'],
   'src/server/channels-engine.js|row': ['integration', 'an integration row label'], 'src/server/channels-engine.js|r': ['outbox proposal', 'a decision reason'], 'src/server/channels-engine.js|src': ['mount', 'a storage label'],
   'src/server/ledger-shape-notice.js|w': ['words', 'the growth alarm\'s For-you notice — its own words (PURE noticeOf: a machine name, the shard\'s file name, its size / ratio, fixed sentences) — the source of a new For-you record, never a copy of one (lane ledger-dedup-law F4)'],

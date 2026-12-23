@@ -906,7 +906,10 @@ question about another machine is the failure the rule exists to stop.
   `caps.render: 'blocks'` a record stored BEFORE its tree existed is served
   WITH one (the module's `blocksOf`, read time — the log is never rewritten);
   `POST …/older` answers the same way. The AGENT read (`/api/agent/channels/…`
-  via `readFor`) strips `blocks` — agents read `text`.
+  via `readForAsync`) strips `blocks` — agents read `text`.
+  **`places` (B-54e3, 2026-12-23)** on `messages`, `older` and `around`: `'later'` = the records come WITHOUT their `place` (where they
+  stand is still being read, 5 s waited) and a `channels-updated` will say when; `'unread'` = it could not be read and nothing more
+  comes; absent = every record has its place. A page whose log does not answer within 20 s: 503 `page-unreadable`.
 - **lane channel-threads (2026-09-28) — THREADS + REACTIONS (owner routes, cookie; every refusal `{error, code, retryAfterSec?, why?}`):**
   every record served by `messages` / `older` / the thread route carries its derived `place` (`{kind, quote:{of, author,
   text ≤ 120, loaded, external}, thread:{key, kind, isRoot, count, lastAt, separate, walked, walkedAt}}` — `kind` =
@@ -916,7 +919,8 @@ question about another machine is the failure the rule exists to stop.
   ids never served). `GET …/:adapterId/:convId/thread/:msg?limit&before&beforeId` → `{ok, thread:{key, kind, root,
   count, lastAt, participants, walked, walkedAt, separate}, records:[root, …replies], exhausted}` — the LOCAL fold,
   never a vendor call (a message the log does not hold: `code:'thread-not-loaded'`, `records:[]`, `walked:false`; a
-  QUOTE — a message in a reply chain, or the message quotes answer: `code:'not-a-thread'`, `records:[]`) ·
+  QUOTE — a message in a reply chain, or the message quotes answer: `code:'not-a-thread'`, `records:[]`; 503 `places-unread` where the
+  conversation's saved messages could not be read just now — this route, its `/refresh` and its `/older`, before any vendor call) ·
   `POST …/thread/:msg/refresh` → `{ok, appended, walked:true, key}` — the thread WALK (drain rule 20a: one flight,
   `thread-floor` 429 + Retry-After, `vendor-budget` / `backoff` 429, `not-supported` 501 where replies ride the
   listing, `disabled`, 409 `not-a-thread` for a quote — refused before any vendor call) · `POST …/thread/:msg/older {before, beforeId, limit}` — the rule-19 shape over the thread
@@ -954,7 +958,8 @@ question about another machine is the failure the rule exists to stop.
   `reactionsGrant {scopes, missing, console}`, `reactionPolicy`, `reactions {read, add, perMinute, listedThisMinute,
   calls60s}`. **The `channels-updated` broadcast** may carry `patches: {[convKey]: {[vendorId]: {reactions}}}` (≤ 50
   per conversation, the FOLDED result), `rereadReactions: [convKey]` past that bound, and `threads: {[convKey]:
-  {[threadKey]: {count, lastAt, root}}}` — the window applies them in place and fetches nothing. Settings:
+  {[threadKey]: {count, lastAt, root}}}` — the window applies them in place and fetches nothing — and `places: {[convKey]: 'landed' |
+  'unread'}` once a page went out as `places: 'later'`: on `landed` the window asks that page again and gives its rows their place. Settings:
   `channels.reactionsPerMin` (20), `channels.reactionsTtlMin` (10), `channels.threadFloorSec` (60).
 - `POST /api/channels/:adapterId/:convId/read` `{at?}` — mark read; the engine
   re-derives `unread` from the log rather than trusting a counter, and with no
@@ -963,7 +968,8 @@ question about another machine is the failure the rule exists to stop.
   for past-stamped ones (r3: the r2 spelling was `max(now(), newest.at)`, so
   for every real adapter a message stamped before the mark but fetched after
   it was silently marked read). With no record at all the mark is left where
-  it was. **404 on an id this instance does not hold** — a route may not mint
+  it was. The log is read off the loop (B-54e3): what lands meanwhile stays unread; a log that cannot be read marks nothing — 503
+  `mark-unreadable`, press again. **404 on an id this instance does not hold** — a route may not mint
   an index row — and a mark that changed nothing broadcasts nothing.
 - ~~`POST /api/channels/:adapterId/:convId/track` `{tracked}`~~ — REMOVED
   2026-09-26 (the aggregated IM; see the block above). Historically: the opt-in that

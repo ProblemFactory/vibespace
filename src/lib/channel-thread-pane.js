@@ -111,7 +111,7 @@ const PANE_PAGE = 50;
  * THE THREAD PANE (§4.5). `host` = the window's split container; `ctx` = { app, base, adapterId, convId,
  * renderRecord(rec, {cont, inPane, rootVid}), getConv() (the conversation view the window last drew — offers,
  * policy), observe(rowsRoot) (the reaction trickle's second viewport), onClose(key) }. Returns the pane handle:
- * `{open(th), close(), refresh(), applyPatches(map), applyThreads(map), onConversation(), key(), el, mode()}`.
+ * `{open(th), close(), refresh(), applyPatches(map), applyThreads(map), onConversation(), onPlaces(), key(), el, mode()}`.
  */
 export function createThreadPane(host, ctx) {
   const pane = el('div', 'chanthread');
@@ -133,6 +133,13 @@ export function createThreadPane(host, ctx) {
   const serial = (fn) => { const run = queue.then(fn, fn); queue = run.catch(() => {}); return run; };
   let oldest = null;
   let beat = null;
+  let footOf = null;          // the thread the composer's box was drawn for: its words are that thread's, whatever is open by now
+  // B-54e3: «the threads could not be read» stands as a marked line of the list — the mark IS the state: said once, and asked again while it stands
+  const lateLines = () => [...list.children].filter((n) => n.dataset.placesLate);
+  const dropEmpty = () => { for (const n of [...list.children]) if (n.classList.contains('chanwin-empty')) n.remove(); };
+  const keepDraft = () => { const ta = foot.querySelector('textarea'); if (footOf && ta) drafts.set(footOf.key, ta.value); };
+  /** The thread is left (another opened, the pane closed): where it was read to — once it was drawn — and the words of its box. */
+  const keepPlace = () => { if (footOf === cur) scrolls.set(cur.key, list.scrollTop); keepDraft(); };
 
   const mode = () => paneMode(host.clientWidth || 0);
   const applyMode = () => { pane.classList.toggle('chanthread-stacked', mode() === 'stacked'); pane.classList.toggle('chanthread-side', mode() === 'side'); host.classList.toggle('chanwin-split-open', !pane.hidden && mode() === 'side'); drawBar(); };
@@ -182,14 +189,28 @@ export function createThreadPane(host, ctx) {
     return frag;
   }
 
-  async function load({ prepend = false } = {}) {
-    if (!cur) return 0;
+  const load = (o) => (typeof ctx.whileRead === 'function' ? ctx.whileRead(() => loadNow(o)) : loadNow(o));   // B-54e3: what is told while the page is out is told again once it stands
+  async function loadNow({ prepend = false } = {}) {
+    const at = cur;   // the thread this answer is for: another may be open when it comes, or none
+    if (!at) return 0;
     const q = new URLSearchParams({ limit: String(PANE_PAGE) });
     if (prepend && oldest) { q.set('before', String(oldest.at)); q.set('beforeId', oldest.vendorId); }
     const r = prepend
       ? await fetchJson(`${ctx.base}/thread/${encodeURIComponent(cur.root || cur.key)}/older`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ before: oldest ? oldest.at : null, beforeId: oldest ? oldest.vendorId : null, limit: PANE_PAGE }) })
       : await fetchJson(`${ctx.base}/thread/${encodeURIComponent(cur.root || cur.key)}?${q}`);
-    if (!r || r.error) { if (r && r.error && !prepend) { const note = el('div', 'chanwin-empty', routeErrorText(r)); const d = accountEnableDoor(r, { after: () => { note.remove(); load(); } }); if (d) note.appendChild(needDoorButton(d)); list.appendChild(note); } return 0; }
+    if (cur !== at) return 0;
+    if (!r || r.error) {
+      const late = !!r && r.code === 'places-unread';
+      if (r && r.error && !prepend && !(late && lateLines().length)) {
+        dropEmpty();
+        const note = el('div', 'chanwin-empty', routeErrorText(r));
+        if (late) note.dataset.placesLate = '1';
+        const d = accountEnableDoor(r, { after: () => { note.remove(); load(); } });
+        if (d) note.appendChild(needDoorButton(d));
+        list.appendChild(note);
+      }
+      return 0;
+    }
     // verify r3: a REFUSED older page (the per-thread floor, the budget) is not the thread's start — it is asked again
     // on the next input; a walk that stopped at the channel's own bound says so at the top of the replies
     if (prepend && (r.exhausted || r.vendorHasNoOlder) && !(r.records || []).length && !r.refused) {
@@ -204,8 +225,9 @@ export function createThreadPane(host, ctx) {
     if (!prepend && recs[0] && recs[0].vendorId === cur.root) cur.rootRec = recs[0];
     const replies = recs.filter((x) => x.vendorId !== cur.root);
     if (replies.length) oldest = { at: replies[0].at, vendorId: replies[0].vendorId };
-    // a reply that arrived under a "No replies yet." line (a new thread's first reply) takes the line's place
-    if (!prepend && recs.some((x) => x && x.vendorId && !drawn.has(x.vendorId))) for (const e of list.querySelectorAll(':scope > .chanwin-empty')) e.remove();
+    // the list says ONE thing of itself, its newest: a reply that arrived under a "No replies yet." line (a new thread's first reply)
+    // takes the line's place, a read that answered takes the place of «could not be read», and the same line is never said twice
+    if (!prepend) dropEmpty();
     if (prepend) { const rule = list.querySelector('.chanthread-rule'); list.insertBefore(rowsOf(recs, cur.root), rule ? rule.nextSibling : list.firstChild); }
     else list.appendChild(rowsOf(recs, cur.root));
     // lane reaction-hover: a NEW thread (Reply in thread on a message that heads none yet) — the message it answers is
@@ -222,11 +244,13 @@ export function createThreadPane(host, ctx) {
   }
 
   async function renderNow() {
+    const at = cur;
     list.textContent = '';
     drawn.clear();
     oldest = null;
     exhausted = false;
     await load({});
+    if (!at || cur !== at) return;   // closed, or another thread's render waits behind this one
     drawFoot();
     const s = scrolls.get(cur.key);
     list.scrollTop = s === undefined ? list.scrollHeight : s;
@@ -234,11 +258,17 @@ export function createThreadPane(host, ctx) {
 
   /** The walk (spec §3.1 a): the pane's open asks the vendor for a separately-listed thread (floored server-side). */
   async function walk() {
-    if (!cur || !cur.separate) return;
+    const at = cur;
+    if (!at || !at.separate) return;
     const r = await fetchJson(`${ctx.base}/thread/${encodeURIComponent(cur.root || cur.key)}/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    if (r && r.error && r.code !== 'thread-floor') {
+    if (cur !== at) return;
+    if (r && r.code !== 'thread-floor') for (const n of [...list.children]) if (n.dataset.walk) n.remove();   // one line of the walk's: its newest answer's
+    const late = !!r && r.code === 'places-unread', saidAlready = late && lateLines().length > 0;   // the pane's own read drew this sentence
+    if (r && r.error && r.code !== 'thread-floor' && !saidAlready) {
       // the refusal's sentence, never a spinner forever (§6.5): the local replies stay drawn
       const note = el('div', 'chanthread-note', routeErrorText(r));
+      note.dataset.walk = '1';
+      if (late) note.dataset.placesLate = '1';
       const d = accountEnableDoor(r, { after: () => { note.remove(); walk().catch(() => {}); } });   // B-7aef: a disabled account's Enable door beside the words; enabled, the stale note goes and the walk asks again
       if (d) note.appendChild(needDoorButton(d));
       list.appendChild(note);
@@ -248,10 +278,10 @@ export function createThreadPane(host, ctx) {
 
   function drawFoot(keepFocus = false) {
     const conv = ctx.getConv ? ctx.getConv() : null;
-    const typed = (foot.querySelector('textarea') || {}).value;
-    if (cur && typed !== undefined) drafts.set(cur.key, typed);
+    keepDraft();
+    const at = footOf = cur;
     foot.textContent = '';
-    if (!cur) return;
+    if (!at) return;
     const offer = conv && conv.offers && conv.offers.threadReply;
     // naive-user pass (2026-09-28): the per-reply ↩ "reply to this message in the thread" is a composer control — where
     // the composer is the read-only line (a read-only / disabled account, a group without topic replies) it did
@@ -267,24 +297,24 @@ export function createThreadPane(host, ctx) {
     const cm = composerMode({ conv });
     const direct = cm.mode === 'direct';
     const comp = el('div', 'chanwin-composer chanthread-composer');
-    const target = targets.get(cur.key);
+    const target = targets.get(at.key);
     if (target) {
       const tl = el('div', 'chanthread-target');
       tl.appendChild(icon('reply', 10));
       tl.appendChild(el('span', '', t('Replying to {who}', { who: target.who || t('unknown') })));
       const x = document.createElement('button'); x.type = 'button'; x.className = 'icon-btn'; x.appendChild(icon('close', 10));
       x.title = t('Reply to the thread instead'); x.setAttribute('aria-label', t('Reply to the thread instead'));
-      x.onclick = () => { targets.delete(cur.key); drawFoot(true); };
+      x.onclick = () => { targets.delete(at.key); drawFoot(true); };
       tl.appendChild(x);
       comp.appendChild(tl);
     }
     const ta = document.createElement('textarea');
     ta.placeholder = t('Reply in thread…');
     ta.rows = 2;
-    ta.value = drafts.get(cur.key) || '';
+    ta.value = drafts.get(at.key) || '';
     if (ta.value) markTyped(ta);   // the person's own words, carried into the rebuilt box: they still hold a stale page's reload
     autosizeEditor(ta, { minRows: 2 });
-    ta.addEventListener('input', () => drafts.set(cur.key, ta.value));
+    ta.addEventListener('input', () => drafts.set(at.key, ta.value));
     const row = el('div', 'chanwin-composer-row');
     const note = el('div', 'chanwin-note');
     note.appendChild(el('span', 'chanwin-note-text', `${t('Lands inside this thread')} · ${direct ? t('Sent at once, as you') : t('Proposed — sending as you is not offered here')}`));
@@ -293,9 +323,9 @@ export function createThreadPane(host, ctx) {
     if (direct) send.prepend(icon('send', 11));
     send.onclick = async () => {
       const text = ta.value.trim();
-      if (!text || !cur) return;
+      if (!text) return;
       send.disabled = true;
-      const replyTo = (targets.get(cur.key) || {}).vid || cur.root || cur.key;
+      const replyTo = (targets.get(at.key) || {}).vid || at.root || at.key;   // the box's own thread, whatever is open when the answer comes
       const r = await fetchJson(`${ctx.base}/${direct ? 'send' : 'propose'}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, replyTo, placement: 'thread', expectWakes: 0 }) });   // 2026-09-28: the PLACEMENT (the old `inThread` is its alias)
       send.disabled = false;
       // a refusal keeps the draft (the heldDraft rule — attack 19)
@@ -304,8 +334,8 @@ export function createThreadPane(host, ctx) {
       if (st === 'failed') { showToast(t('The channel refused the send: {error}', { error: (r.proposal && r.proposal.reason) || '' }), { type: 'error' }); return; }
       // the SENT text leaves every box of this thread — a broadcast that redrew the foot while the send was in flight
       // made a new box from the draft (the text would come back after a successful send)
-      drafts.delete(cur.key); targets.delete(cur.key);
-      for (const x of foot.querySelectorAll('textarea')) if (x.value === ta.value || x.value.trim() === text) x.value = '';
+      drafts.delete(at.key); targets.delete(at.key);
+      if (footOf && footOf.key === at.key) for (const x of foot.querySelectorAll('textarea')) if (x.value === ta.value || x.value.trim() === text) x.value = '';
       ta.value = '';
       ta._autosize.fit();
       showToast(st === 'sent' ? t('Sent') : st === 'awaiting-approval' ? t('Held in the outbox for your approval ({why})', { why: '' }) : t('Proposal {state}', { state: st || '?' }));
@@ -333,7 +363,7 @@ export function createThreadPane(host, ctx) {
   function open(th, { from = null, target = undefined, focus = false } = {}) {
     if (!th) return;
     const openAt = startNow();   // B-c87d: the pane's open began NOW (the person's «Reply in thread» — r871: inside that press, its start handed); its render answers later
-    if (cur) { scrolls.set(cur.key, list.scrollTop); const ta = foot.querySelector('textarea'); if (ta) drafts.set(cur.key, ta.value); }
+    if (cur) keepPlace();
     returnFocus = from || null;
     cur = { key: th.key, root: th.root || null, count: th.count || 0, separate: !!th.separate, walked: !!th.walked, rootRec: th.rootRec || null, fresh: !!th.fresh };
     if (target && target.vendorId && target.vendorId !== cur.root) targets.set(cur.key, { vid: target.vendorId, who: whoOf(target) });
@@ -349,8 +379,7 @@ export function createThreadPane(host, ctx) {
   }
   function close() {
     if (!cur) return;
-    scrolls.set(cur.key, list.scrollTop);
-    const ta = foot.querySelector('textarea'); if (ta) drafts.set(cur.key, ta.value);
+    keepPlace();
     const key = cur.key;
     pane.hidden = true;
     host.classList.remove('chanwin-split-open');
@@ -386,12 +415,20 @@ export function createThreadPane(host, ctx) {
   list.addEventListener('touchmove', () => noteInput(), { passive: true });
   list.addEventListener('keydown', (e) => { if (isUpKey(e.key) && !isTypingTarget({ tagName: e.target && e.target.tagName, type: e.target && e.target.type, editable: !!(e.target && e.target.isContentEditable) })) { noteInput(); pageUp('key'); } });
 
+  function gainNew() {
+    if (!cur) return;
+    serial(async () => { const before = drawn.size; await load({}); if (drawn.size !== before && list.scrollHeight - list.scrollTop - list.clientHeight < 60) list.scrollTop = list.scrollHeight; });
+    drawFoot();
+  }
+
   return {
     el: pane, mode, open, close, pick,
     key: () => (cur ? cur.key : null),
     isOpen: () => !pane.hidden,
     /** A conversation broadcast: new replies are appended (drawn rows untouched); the composer follows the offers. */
-    onConversation: () => { if (!cur) return; serial(async () => { const before = drawn.size; await load({}); if (drawn.size !== before && list.scrollHeight - list.scrollTop - list.clientHeight < 60) list.scrollTop = list.scrollHeight; }); drawFoot(); },
+    onConversation: () => gainNew(),
+    /** B-54e3: the conversation's replies and threads are read now — a pane that could not be told them asks again, whole; any other gains what is new. */
+    onPlaces: () => { if (!cur) return; if (!lateLines().length) { gainNew(); return; } serial(renderNow).then(() => walk()).catch(() => {}); },
     /** The window's reaction patches reach the pane's drawn rows too (the same record may be drawn in both). */
     rows: () => list,
     applyThreads: (map) => { if (!cur || !map || !map[cur.key]) return; cur.count = map[cur.key].count; const n = bar.querySelector('[data-thread-count]'); if (n) n.textContent = t('{n} replies', { n: cur.count }); },

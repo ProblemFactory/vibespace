@@ -2465,6 +2465,9 @@ app.get('/api/agent/channels/read', async (req, res) => {
   const [s, id] = hit;
   const key = splitConvKey(req.query.conv);
   if (!key) return res.status(400).json({ error: 'conv is required (<adapter>/<conversation id>, as vibespace-channels list prints it)', code: 'bad-request' });
+  // row B-5ab4 unit 2b (主开发 r6700): a page whose asker left before its turn is not walked (the store's walk queue); one whose asker left
+  // while it waited is handed to nobody and marks nothing read (B-54e3) — heard from the first wait on: a closed answer closes once
+  const gone = new AbortController(); res.on('close', () => { if (!res.writableEnded) gone.abort(); });
   if (!(await coldGate(eng, s, id, key, res))) return;
   const since = req.query.since !== undefined && req.query.since !== '' ? Number(req.query.since) : null;
   // design 010: `around=<msg>` = the vendor's history around a found message (two requests, the agents' share) — printed,
@@ -2472,18 +2475,14 @@ app.get('/api/agent/channels/read', async (req, res) => {
   const around = req.query.around !== undefined && req.query.around !== '' ? String(req.query.around).slice(0, 512) : null;
   // lane channel-threads (spec §5.1): `thread=<msg>` = that thread's local fold — never a vendor call (walked:false says so)
   const thread = req.query.thread !== undefined && req.query.thread !== '' ? String(req.query.thread).slice(0, 512) : null;
-  // row B-5ab4 unit 2b (主开发 r6700): a page whose asker left before its turn is not walked (the store's walk queue)
-  const gone = new AbortController(); res.on('close', () => { if (!res.writableEnded) gone.abort(); });
   let r;
   try {
-    r = around && typeof eng.readAroundFor === 'function' ? await eng.readAroundFor(channelPrincipal(s, id), key.adapterId, key.convId, around)
+    r = around && typeof eng.readAroundFor === 'function' ? await eng.readAroundFor(channelPrincipal(s, id), key.adapterId, key.convId, around, { signal: gone.signal })
     : thread && typeof eng.readThreadFor === 'function'
-    ? eng.readThreadFor(channelPrincipal(s, id), key.adapterId, key.convId, thread, { limit: Number(req.query.limit) || 50 })
+    ? await eng.readThreadFor(channelPrincipal(s, id), key.adapterId, key.convId, thread, { limit: Number(req.query.limit) || 50, signal: gone.signal })
     // row B-5ab4 unit one (主开发 r6561): the read pages BACKWARDS through everything stored — `before=<msg id>` / `beforeAt=<ms>`,
     // still at most 200 a call; read off the loop, and the answer says how many older records stand (`older`, `nextBefore`)
-    : typeof eng.readForAsync === 'function'
-    ? await eng.readForAsync(channelPrincipal(s, id), key.adapterId, key.convId, { limit: Number(req.query.limit) || 50, since: Number.isFinite(since) ? since : null, before: req.query.before !== undefined && req.query.before !== '' ? String(req.query.before).slice(0, 512) : null, beforeAt: req.query.beforeAt !== undefined && req.query.beforeAt !== '' ? String(req.query.beforeAt).slice(0, 32) : null, signal: gone.signal })
-    : eng.readFor(channelPrincipal(s, id), key.adapterId, key.convId, { limit: Number(req.query.limit) || 50, since: Number.isFinite(since) ? since : null });
+    : await eng.readForAsync(channelPrincipal(s, id), key.adapterId, key.convId, { limit: Number(req.query.limit) || 50, since: Number.isFinite(since) ? since : null, before: req.query.before !== undefined && req.query.before !== '' ? String(req.query.before).slice(0, 512) : null, beforeAt: req.query.beforeAt !== undefined && req.query.beforeAt !== '' ? String(req.query.beforeAt).slice(0, 32) : null, signal: gone.signal });
   } catch (e) { return chanFail(res, e); }
   if (r && r.ok) touchChannel(id, [{ op: 'read', adapterId: key.adapterId, convId: key.convId, title: r.conversation && r.conversation.title, count: (r.records || []).length }]);
   chanAnswer(res, r);
@@ -2638,7 +2637,7 @@ app.post('/api/agent/channels/reply', async (req, res) => {
 });
 // lane channel-threads (spec §9): the reaction + thread verbs' OWN status table (chanAnswer's is the refresh
 // census's — test-channels-agent-cli derives the CLI's refused set from it and it stays unchanged)
-const RX_AGENT_STATUS = { 'not-found': 404, 'thread-not-loaded': 404, 'react-not-available': 409, 'already-reacted': 409, 'reaction-not-mine': 409, 'topic-forbidden': 409, 'placement-not-offered': 409, 'not-a-thread': 409, 'bad-member': 409, 'account-changed': 409, 'bad-emoji': 400, 'bad-proposal': 400, 'bad-request': 400, 'thread-floor': 429, 'vendor-budget': 429, 'backoff': 429, 'not-supported': 501, 'stopped': 503 };
+const RX_AGENT_STATUS = { 'not-found': 404, 'thread-not-loaded': 404, 'react-not-available': 409, 'already-reacted': 409, 'reaction-not-mine': 409, 'topic-forbidden': 409, 'placement-not-offered': 409, 'not-a-thread': 409, 'bad-member': 409, 'account-changed': 409, 'bad-emoji': 400, 'bad-proposal': 400, 'bad-request': 400, 'thread-floor': 429, 'vendor-budget': 429, 'backoff': 429, 'not-supported': 501, 'stopped': 503, 'places-unread': 503 };
 const rxAnswer = (res, r) => {
   if (r && r.ok) return res.json(r);
   const code = (r && r.code) || 'error';

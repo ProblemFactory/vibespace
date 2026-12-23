@@ -986,7 +986,7 @@ const RX_STATUS = Object.freeze({
   'react-not-available': 409, 'already-reacted': 409, 'reaction-cap': 409, 'not-reactable': 409, 'reaction-not-mine': 409,
   'reactions-scope-not-granted': 409, 'topic-forbidden': 409, 'account-changed': 409, disabled: 409, 'not-a-thread': 409,
   'thread-floor': 429, 'reactions-floor': 429, 'older-floor': 429, 'vendor-budget': 429, backoff: 429, 'rate-limited': 429,
-  'not-supported': 501, stopped: 503,
+  'not-supported': 501, stopped: 503, 'places-unread': 503,
 });
 function answerRx(res, r) {
   if (r && r.ok) return res.json(r);
@@ -1124,7 +1124,7 @@ router.get('/api/channels/:adapterId/:convId/messages', async (req, res) => {   
     if (!records) return bad(res, 404, 'No such conversation'); // a conversation the engine does not know (an agent group's log is read by its OWN route, folded)
     // B-5ab4 unit 1: each attachment with its kept file's finds (the tile's «no longer served»), read off the loop
     const withKept = typeof engine().keptStates === 'function' ? await engine().keptStates(req.params.adapterId, req.params.convId, records) : records;
-    res.json({ records: withKept, limit, before: before || null, beforeId });
+    res.json({ records: withKept, limit, before: before || null, beforeId, ...(records.places ? { places: records.places } : {}) });   // B-54e3: a page whose rows came without their places says so
   } catch (e) { fail(res, e); }
 });
 
@@ -1218,11 +1218,11 @@ router.get('/api/channels/:adapterId/:convId/around', async (req, res) => {
 });
 /** ONE THREAD (spec §9): the root + its replies from the LOCAL log — never a vendor call. `msg` = the root's
  *  vendorId (a reply's id answers its thread); a message the log does not hold answers `thread-not-loaded`. */
-router.get('/api/channels/:adapterId/:convId/thread/:msg', (req, res) => {
+router.get('/api/channels/:adapterId/:convId/thread/:msg', async (req, res) => {
   try {
     forHost(req);
     const before = req.query.before ? Number(req.query.before) : null;
-    answerRx(res, engine().threadRead(req.params.adapterId, req.params.convId, req.params.msg, { limit: Number(req.query.limit) || 50, before: Number.isFinite(before) ? before : null, beforeId: req.query.beforeId ? String(req.query.beforeId) : null }));
+    answerRx(res, await engine().threadRead(req.params.adapterId, req.params.convId, req.params.msg, { limit: Number(req.query.limit) || 50, before: Number.isFinite(before) ? before : null, beforeId: req.query.beforeId ? String(req.query.beforeId) : null }));
   } catch (e) { fail(res, e); }
 });
 /** THE THREAD WALK (drain rule 20a): the pane's open / its beat — paced, metered, a per-thread floor. */

@@ -739,7 +739,8 @@ function exitCensus(src) {
   const blocks = {};
   for (const [fn, re] of Object.entries(EXITS)) { const b = block(fn); blocks[fn] = b; if (!b) problems.push(`no function ${fn}()`); else if (!re.test(b.text)) problems.push(`${fn}() does not take the exit (${re.source.slice(0, 48)})`); }
   lines.forEach((l, i) => { if (isComment(l) || !/\bdropLive\(/.test(code(l)) || /function dropLive\(/.test(l)) return; if (!Object.values(blocks).some((b) => b && i >= b.from && i <= b.to)) problems.push(`line ${i + 1}: a dropLive( call outside every listed verb (a new lifecycle end must be listed)`); });
-  for (const fn of ['ingest', 'discover', 'olderFlight', 'attachment']) { const b = block(fn); if (!b || !/outlived\(rec, e\)/.test(b.text)) problems.push(`${fn}() has no outlived(rec, e) guard after its vendor call`); }
+  // ingest looks twice: this is the look between its vendor call and the write, the one that leaves (B-574d's second one, after the write, only asks no further page)
+  for (const [fn, look] of [['ingest', /if \(outlived\(rec, e\)\) [^\n]*\breturn /], ...['discover', 'olderFlight', 'attachment'].map((x) => [x, /outlived\(rec, e\)/])]) { const b = block(fn); if (!b || !look.test(b.text)) problems.push(`${fn}() has no outlived(rec, e) guard after its vendor call`); }
   if (!/const outlived = \(rec, e\) => stopped \|\| live\.get\(rec\.id\) !== e;/.test(src)) problems.push('outlived is not the one rule (stopped || the entry changed)');
   if (!/live\.get\(rec\.id\) \|\| paceCarry\.get\(rec\.id\)/.test(src)) problems.push('the meter dep does not charge the ghost of a dropped entry');
   return problems;
@@ -753,7 +754,7 @@ function exitCensus(src) {
   const selfDelete = ENGINE_SRC.replace("    dropLive(rec.id, 'removed');\n    paceCarry.delete(rec.id);", "    { const e = live.get(rec.id); if (e) { disarmPush(e, 'removed'); live.delete(rec.id); } }");
   const cs = exitCensus(selfDelete);
   ok(selfDelete !== ENGINE_SRC && gateOf(cs.some((x) => /live\.delete\( has 2 sites/.test(x))) && verdictOf(cs.some((x) => /removeRecord\(\) does not take the exit/.test(x))), 'CONTROL (text): a removeRecord that deletes the entry itself is RED twice (a second live.delete site, the verb without its exit)');
-  const noGuard = ENGINE_SRC.replace("      if (outlived(rec, e)) return { appended, duplicates, anchorMoved: false, complete: false, why: 'account-changed' };\n", '');
+  const noGuard = ENGINE_SRC.replace("      if (outlived(rec, e)) { if (stored) countOwed(rec, convId); return { appended, duplicates, anchorMoved: false, complete: false, why: 'account-changed' }; }\n", '');
   ok(noGuard !== ENGINE_SRC && verdictOf(exitCensus(noGuard).some((x) => /ingest\(\) has no outlived/.test(x))), 'CONTROL (text): an ingest that writes whatever came back is RED');
   const strayDrop = ENGINE_SRC.replace("  async function setLabel(adapterId, label) {\n", "  async function setLabel(adapterId, label) {\n    dropLive(adapterId, 'renamed');\n");
   ok(strayDrop !== ENGINE_SRC && verdictOf(exitCensus(strayDrop).some((x) => /dropLive\( call outside every listed verb/.test(x))), 'CONTROL (text): a new verb that drops without being listed is RED (the list is the census)');
@@ -839,7 +840,7 @@ async function underQueue(ENGmod, label, event, { n = 12, atMs = 150, delay = nu
   ea.stop();
   // CONTROL (driven): the r3 ingest writes the page that came back after the remove
   const Mw = mutantCopies('chan-agg-outlive', REPO);
-  const cww = closedWorld(Mw, 'pre-r4-write', { engine: [["      if (outlived(rec, e)) return { appended, duplicates, anchorMoved: false, complete: false, why: 'account-changed' };\n", '']] });
+  const cww = closedWorld(Mw, 'pre-r4-write', { engine: [["      if (outlived(rec, e)) { if (stored) countOwed(rec, convId); return { appended, duplicates, anchorMoved: false, complete: false, why: 'account-changed' }; }\n", '']] });
   ok(verdictOf(cww.setup), 'CONTROL setup: the r3 build\'s ingest (no outlived guard) is reconstructed', cww.missing);
   const Wc = makeWorld(Date.now(), { n: 3, hot: 0, warm: 0 }); Wc.sends = []; Wc.delay = { history: 600 };
   const kc = pacedOutsideModule('px', Wc);

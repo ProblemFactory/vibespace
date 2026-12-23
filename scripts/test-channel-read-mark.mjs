@@ -2,7 +2,7 @@
 // test-channel-read-mark — B-574d's read mark (lane bl-accounts, 主开发 r15483 (3)): EVERY DOOR THAT HANDS A CONVERSATION'S CONTENT TO AN AGENT
 // LEAVES THE MARK a person reads «this agent read this» from; a door that hands none leaves none. FAST, in-process: the REAL channels engine
 // over two stand-in accounts and the REAL waiting list of src/server/conversation-deliver.js; no vendor, no server.
-//   ① ONE WALK THROUGH THE DOORS, each asked alone (the marks taken off between two): the newest page (both roads), an older page, a thread,
+//   ① ONE WALK THROUGH THE DOORS, each asked alone (the marks taken off between two): the newest page, an older page, a thread,
 //      a search of the stored messages, a search at the vendor, the messages around one, an attachment (when its file is open, not before),
 //      a wake, a digest of one conversation, a digest of a rule, a watch's words TAKEN out of the waiting list (not when they are put
 //      there), a refused wake's words taken. Each marks the conversations whose content it handed, by the agent's name, and no other.
@@ -144,13 +144,13 @@ const wipe = (W) => W.eng.store.index.update(() => { for (const k of rowsOf(W).m
 // ── the doors: [name, the marks it leaves, the act → was the content really handed (or really not)] ──
 const READ = 'read Worker', PART = 'part Worker';
 const DOORS = [
-  ['the newest page', { 'im/page': READ }, (W) => { const r = W.eng.readFor(AG, 'im', 'page', {}); return r.ok && r.records.length === 6; }],
-  ['the newest page, read off the loop', { 'im/page': READ }, async (W) => { const r = await W.eng.readForAsync(AG, 'im', 'page', {}); return r.ok && r.records.length === 6; }],
+  ['the newest page', { 'im/page': READ }, async (W) => { const r = await W.eng.readForAsync(AG, 'im', 'page', {}); return r.ok && r.records.length === 6; }],
   ['an older page', { 'im/page': PART }, async (W) => { const r = await W.eng.readForAsync(AG, 'im', 'page', { before: 'page-m3' }); return r.ok && r.records.length === 3; }],
-  ['a thread', { 'im/topic': PART }, (W) => { const r = W.eng.readThreadFor(AG, 'im', 'topic', 'topic-m0'); return r.ok && r.records.length === 3; }],
+  ['a thread', { 'im/topic': PART }, async (W) => { const r = await W.eng.readThreadFor(AG, 'im', 'topic', 'topic-m0'); return r.ok && r.records.length === 3; }],
   ['a search of the stored messages', { 'im/find-a': PART, 'im/find-b': PART }, async (W) => { const r = await W.eng.searchFor(AG, 'falcon', { adapterId: 'im' }); return r.ok && r.results.length === 2; }],
   ['a search at the vendor', { 'srch/srch-ops': PART }, async (W) => { const r = await W.eng.searchFor(AG, 'Q3-plan', { full: true, adapterId: 'srch' }); return r.ok && r.results.some((x) => x.vendorId === FILE_MSG); }],
   ['the messages around one', { 'srch/srch-ops': PART }, async (W) => { const r = await W.eng.readAroundFor(AG, 'srch', 'srch-ops', FILE_MSG); return r.ok && r.records.some((x) => x.vendorId === FILE_MSG); }],
+  ['the messages around one, the command that asked ended meanwhile', {}, async (W) => { const end = new AbortController(), p = W.eng.readAroundFor(AG, 'srch', 'srch-ops', FILE_MSG, { signal: end.signal }); end.abort(); const r = await p; return r.code === 'gone' && !r.records; }],
   ['an attachment, its file not open yet', {}, async (W) => { W.att = await W.eng.attachment('srch', 'srch-ops', FILE_ID, { msg: FILE_MSG, by: 'agent', principal: AG }); return W.att.ok && fs.existsSync(W.att.file); }],
   ['an attachment', { 'srch/srch-ops': PART }, (W) => { W.att.handed(); return true; }],
   ['a wake', { 'im/wake': PART }, async (W) => { const n = W.delivered.length; await W.news('wake'); return W.delivered.length === n + 1; }],
@@ -163,7 +163,7 @@ const DOORS = [
   ['a refused wake\'s words taken', { 'im/refused': PART }, (W) => W.take() === 1],
   ['a watch\'s words withheld (the access went away while they waited)', {}, async (W) => { await W.news('gone'); const n = W.waiting(); await W.eng.setGrain('im', { kind: 'conversation', convId: 'gone' }, { access: [], watchers: [] }); return n === 1 && W.take() === 0; }],
   ['another agent, at every door it can ask', {}, async (W) => {
-    const e = W.eng, all = [e.readFor(ST, 'im', 'page', {}), await e.readForAsync(ST, 'im', 'page', {}), await e.readForAsync(ST, 'im', 'page', { before: 'page-m3' }), e.readThreadFor(ST, 'im', 'topic', 'topic-m0'), await e.readAroundFor(ST, 'srch', 'srch-ops', FILE_MSG), await e.attachment('srch', 'srch-ops', FILE_ID, { msg: FILE_MSG, by: 'agent', principal: ST })];
+    const e = W.eng, all = [await e.readForAsync(ST, 'im', 'page', {}), await e.readForAsync(ST, 'im', 'page', { before: 'page-m3' }), await e.readThreadFor(ST, 'im', 'topic', 'topic-m0'), await e.readAroundFor(ST, 'srch', 'srch-ops', FILE_MSG), await e.attachment('srch', 'srch-ops', FILE_ID, { msg: FILE_MSG, by: 'agent', principal: ST })];
     const s = await e.searchFor(ST, 'falcon', { adapterId: 'im' });
     return all.every((r) => r.code === 'not-found' && !r.handed) && !(s.results || []).length;
   }],
@@ -194,7 +194,7 @@ console.log('② a red copy a door: the same walk, that door red and no other');
   const HERE = '[`${rec.id}/${convId}`]', WATCHED = `handed: fresh.length ? ${HERE} : [], cid: target.cid }) }); }\n`, REFUSED = `handed: hits.length ? ${HERE} : [], cid: target.cid, wake: true })`;
   const eng = (tag, from, to) => ({ ENGM: MUT.load(ENGF, anchored(ESRC, from, to, tag), tag) });
   const COPIES = [
-    ['no mark for the newest page', () => eng('no-newest', TAIL, '    if (!stamp && records.length) stampAgentRead([en.key], ctx);\n'), ['the newest page', 'the newest page, read off the loop']],
+    ['no mark for the newest page', () => eng('no-newest', TAIL, '    if (!stamp && records.length) stampAgentRead([en.key], ctx);\n'), ['the newest page']],
     ['no mark for an older page', () => eng('no-older', TAIL, '    if (stamp) stampAgentRead([en.key], ctx, upTo);\n'), ['an older page']],
     ['no mark for a thread', () => eng('no-thread', '    if (recs.length) stampAgentRead([en.key], ctx);', ''), ['a thread']],
     ['no mark for a search', () => eng('no-search', SEARCH, ''), ['a search of the stored messages']],
@@ -223,7 +223,7 @@ async function twoFacts(mods) {
   const row = () => W.eng.digest({ keys: [K] }).conversations.find((c) => c.key === K);
   const tag = () => FO.statusTag({ ...row(), assignment: null }, W.clock) || {};   // the access this scene gave is a tag of its own: put aside
   try {
-    at.read = W.clock; W.eng.readFor(AG, 'im', 'find-a', {}); await written(W);
+    at.read = W.clock; await W.eng.readForAsync(AG, 'im', 'find-a', {}); await written(W);
     const line = row().touch.read;
     await W.news('find-a');
     W.clock += 600e3; at.part = W.clock;
@@ -237,7 +237,7 @@ async function twoFacts(mods) {
     // the page read again up to the SAME message as before would be no news inside a minute — but a part's time is no read of the page
     await W.eng.store.index.update(() => { const en = W.eng.store.index.entry('im', 'find-a', { create: false }); en.agentReads[0].upTo = W.eng.store.readTail('im', 'find-a', { limit: 1 })[0].at; });
     W.clock += 1000; at.again = W.clock;
-    W.eng.readFor(AG, 'im', 'find-a', {}); await written(W);
+    await W.eng.readForAsync(AG, 'im', 'find-a', {}); await written(W);
     const t3 = row().touch;
     return { found: s.results.length, at, line, t1, tag1, said: said.map((m) => [...m.changedKeys].sort()), again, t2, t3 };
   } finally { await W.stop(); }
@@ -258,10 +258,10 @@ async function twoFacts(mods) {
 console.log('④ the census: every function of the access family that copies a message toward an agent marks');
 {
   const fns = (src) => { const at = [...src.matchAll(/^ {2}(?:async )?function (\w+)\(/gm)]; return at.map((m, i) => ({ name: m[1], text: src.slice(m.index, i + 1 < at.length ? at[i + 1].index : src.length) })); };
-  const doors = (src) => fns(src.replace(/^\s*(\/\/|\*|\/\*).*$/gm, '')).filter((f) => /agent: true \}|agentCopy\(|agentText\(h\.snippet/.test(f.text)).map((f) => ({ name: f.name, marks: /stampAgentRead\(/.test(f.text) }));
+  const doors = (src) => fns(src.replace(/^\s*(\/\/|\*|\/\*).*$/gm, '')).filter((f) => /agent: true[ ,]|agentCopy\(|agentText\(h\.snippet/.test(f.text)).map((f) => ({ name: f.name, marks: /stampAgentRead\(/.test(f.text) }));
   const ACC = fs.readFileSync(path.join(REPO, ACCF), 'utf8'), got = doors(ACC);
   ok(J(got.map((d) => d.name).sort()) === J(['readAroundFor', 'readReply', 'readThreadFor', 'searchFor', 'searchFullFor']) && got.every((d) => d.marks), `the doors: ${got.map((d) => d.name).join(', ')} — each marks (a new one joins this list and the walk above)`, got);
-  const red = doors(anchored(ACC, '  function readThreadFor(', '  function peekFor(ctx, en) {\n    return withView(null, [], { convId: en.id, agent: true });\n  }\n  function readThreadFor(', 'a door with no mark'));
+  const red = doors(anchored(ACC, '  async function readThreadFor(', '  function peekFor(ctx, en) {\n    return withView(null, [], { convId: en.id, agent: true });\n  }\n  async function readThreadFor(', 'a door with no mark'));
   ok(red.some((d) => d.name === 'peekFor' && !d.marks), 'RED: a new door that hands messages and marks nothing is named', red);
   // …and THE PLACES that put a channel's words before an agent unasked (filed for its next turn, or delivered), in the engine and the
   // outbound family: a closed list, each «marks» or «no message», why. A new place joins it by a row, or this is red. ITS LIMIT: it reads the
@@ -337,7 +337,7 @@ async function counted(mods) {
       fact('a wake with no message in it', r.ok && text.includes('(3 older elided)') && !/^> /m.test(text), marked(), !marked().length);
     }
     {
-      W.clock += 61e3; await wipe(W); W.eng.readFor(AG, 'im', 'find-a', {}); await written(W);
+      W.clock += 61e3; await wipe(W); await W.eng.readForAsync(AG, 'im', 'find-a', {}); await written(W);
       await W.news('find-a');
       let found = 0;
       for (const p of FIVE) { W.clock += 1000; found += (await W.eng.searchFor(asked(p), 'falcon', { adapterId: 'im' })).results.length; await written(W); }
@@ -353,7 +353,7 @@ async function counted(mods) {
     }
     {
       W.clock += 61e3; await wipe(W);
-      const page = await failing('write', () => W.eng.readFor(AG, 'im', 'page', {})), l1 = said();
+      const page = await failing('write', () => W.eng.readForAsync(AG, 'im', 'page', {})), l1 = said();
       W.clock += 61e3; await W.news('digest'); const n = W.delivered.length;
       const wake = await failing('first step', () => W.eng.flushPending('im', 'digest', { kind: 'digest' })), l2 = said();
       fact('a mark that cannot be written, and one whose first step throws after a wake went', W.delivered.length === n + 1, { page: page.threw || page.ok, l1, wake: wake.threw || wake.ok, l2 },

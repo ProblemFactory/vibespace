@@ -480,7 +480,7 @@ console.log('⑩ A SAVE RELEASES ONLY WHEN IT LANDED — every release site read
   ok(APP1 !== null && !dictation(APP1, VI), 'RED CONTROL — a listener that reads only trusted events (864e71dc1) is refused');
   const CARRIES = [
     ['the channel composer', 'src/lib/channel-window.js', /ta\.value = typed;\n\s*if \(typed\) markTyped\(ta\);/, 'if (typed) markTyped(ta);'],
-    ['the thread reply', 'src/lib/channel-thread-pane.js', /ta\.value = drafts\.get\(cur\.key\) \|\| '';\n\s*if \(ta\.value\) markTyped\(ta\);/, 'if (ta.value) markTyped(ta);'],
+    ['the thread reply', 'src/lib/channel-thread-pane.js', /ta\.value = drafts\.get\(at\.key\) \|\| '';\n\s*if \(ta\.value\) markTyped\(ta\);/, 'if (ta.value) markTyped(ta);'],
     ['the Inbox reply', 'src/lib/inbox-window.js', /ta\.value = model\.drafts\.get\(id\) \|\| '';\n\s*if \(ta\.value\) markTyped\(ta\);/, 'if (ta.value) markTyped(ta);'],
     ['the For-you reply', 'src/lib/user-todos-panel.js', /ta\.value = drafts\.get\(i\.id\) \|\| '';\n\s*if \(ta\.value\) markTyped\(ta\);/, 'if (ta.value) markTyped(ta);'],
   ].map(([n, f, re, line]) => [n, rd(f), re, line]);

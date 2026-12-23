@@ -195,6 +195,7 @@ const SIDE_READ_MAX = 2000;
  *  append COMPACTS the log in place (each message's lines folded into one snapshot + its newest thread stat — the
  *  same `compactSide` the trim uses), so the newest window holds every message's whole state. */
 const SIDE_READ_BYTES = 2 * 1024 * 1024;
+const SIDE_WINDOW_BYTES = 256 * 1024;   // B-54e3: one window of the side log read off the loop (its parse is one stretch of the loop)
 const SIDE_COMPACT_BYTES = 1024 * 1024;
 /** verify r1 (continued, MONEY / the event loop): a compaction's OUTPUT is bounded too — at most SIDE_KEEP_BYTES, the
  *  most recently changed messages kept (last in the file, inside the read window), the least recently changed
@@ -280,24 +281,24 @@ const WALK_SLICE_MS = 25;
 /** Walk `items` (the caller's STATED SNAPSHOT — an array) in slices, the first one a turn after the call: `fn(item, i)` for
  *  each; `alive()` is asked after each yield — false stops the walk (the caller knows why: closed, replaced, stale). `stats` (optional) counts the slices and
  *  keeps the longest (what a leg prints); `onSlice(i, what)` (a suite's) runs between two slices, awaited (`what` names the walk).
- *  → Promise<{ done, rows, slices, maxSliceMs, walkMs }>. */
+ *  → Promise<{ done, rows, slices, maxSliceMs, walkMs, busyMs }> (`walkMs` = from the call to its end, `busyMs` = its slices alone). */
 async function walkSliced(items, fn, { sliceMs = WALK_SLICE_MS, alive = () => true, stats = null, onSlice = null, what = 'walk' } = {}) {
   const t0 = Date.now();
-  let i = 0, slices = 0, maxSliceMs = 0;
-  if (items.length) { await new Promise((r) => setImmediate(r)); if (!alive()) return { done: false, rows: 0, slices, maxSliceMs, walkMs: Date.now() - t0 }; }   // nothing of it in the caller's turn (a tick starting several)
+  let i = 0, slices = 0, maxSliceMs = 0, busyMs = 0;
+  if (items.length) { await new Promise((r) => setImmediate(r)); if (!alive()) return { done: false, rows: 0, slices, maxSliceMs, walkMs: Date.now() - t0, busyMs }; }   // nothing of it in the caller's turn (a tick starting several)
   while (i < items.length) {
     const s0 = Date.now();
     do { fn(items[i], i); i++; } while (i < items.length && Date.now() - s0 < sliceMs);
     const ms = Date.now() - s0;
-    slices++; if (ms > maxSliceMs) maxSliceMs = ms;
+    slices++; busyMs += ms; if (ms > maxSliceMs) maxSliceMs = ms;
     if (stats) { stats.slices = (stats.slices || 0) + 1; if (ms > (stats.maxSliceMs || 0)) stats.maxSliceMs = ms; }
     if (i < items.length) {
       await new Promise((r) => setImmediate(r));
       if (onSlice) await onSlice(i, what);   // a suite's seam: what happens between two slices (a write placed there, awaited)
-      if (!alive()) return { done: false, rows: i, slices, maxSliceMs, walkMs: Date.now() - t0 };
+      if (!alive()) return { done: false, rows: i, slices, maxSliceMs, walkMs: Date.now() - t0, busyMs };
     }
   }
-  return { done: true, rows: i, slices, maxSliceMs, walkMs: Date.now() - t0 };
+  return { done: true, rows: i, slices, maxSliceMs, walkMs: Date.now() - t0, busyMs };
 }
 /** `_`-prefixed keys are runtime-only — never on disk (both index writers use this replacer). */
 const RUNTIME_KEYS = (k, v) => (k.startsWith('_') ? undefined : v);
@@ -2426,22 +2427,26 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  主开发 r7780 THE COLD READ (`cold: true`, lane bl-vault's account-wide keep pass — a reader that touches EVERY conversation of an
    *  account): the same walk, and the page handed with its kinds re-judged as every reader does (asSystemRecord, asDraftRecord) and NO
    *  place patch — placesOf is never asked, so the place cache (the poll's hot places) is neither filled nor let go and no side file is
-   *  read on the loop at a miss; this walk keeps no count and builds no set: the store's caches stay as it found them. */
+   *  read on the loop at a miss; this walk keeps no count and builds no set: the store's caches stay as it found them.
+   *  B-54e3 (主开发 r16155): the PLACES are read off the loop too, before the walk (placesFirst) — `sidesUnread` names the error when
+   *  they could not be (the records come as written); `bytes` = what the walk read of the log. */
   const coldRecords = (recs) => recs.map(asSystemRecord).map(asDraftRecord);
-  async function readTailAsync(adapterId, convId, { limit = 50, maxBytes = Infinity, windowBytes = TAIL_BYTES, before = null, beforeId = null, cold = false, raw = false } = {}) {
+  async function readTailAsync(adapterId, convId, { limit = 50, maxBytes = Infinity, windowBytes = TAIL_BYTES, before = null, beforeId = null, cold = false, raw = false, placed = false } = {}) {
     const fp = logPath(adapterId, convId);
     const want = Math.max(1, limit);
     const out = [];
+    const pl = raw || cold ? null : await placesFirst(adapterId, convId);
+    if (placed && pl && pl.unread) return { records: [], sidesUnread: pl.unread };   // no use without its places: the log is not read for it (B-54e3)
     let fh;
     try { fh = await fs.promises.open(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return { records: [], whole: true }; throw e; }
-    let end = 0;
+    let end = 0, bytes = 0;
     let stale = false;   // the chain's follow (主开发 r6836 (1)): a clear or a fold renamed a new file in during the walk
     try {
       end = (await fh.stat()).size;
       let carry = Buffer.alloc(0), read = 0;
       while (end > 0 && out.length < want && read < maxBytes) {
         const start = Math.max(0, end - Math.max(1, Math.min(windowBytes, maxBytes - read)));
-        read += end - start;
+        read += end - start; bytes = read;
         const buf = Buffer.allocUnsafe(end - start);
         const bytesRead = await readExact(fh, buf, 0, buf.length, start);   // r7700: the hub's one counted reader
         if (bytesRead !== buf.length) throw logChanged();   // row B-5ab4 unit one follow (主开发 r6617 R4) + unit 2c (r6700): a log cut short under the handle — never parsed, and said as its doc says (it throws, as the page reader)
@@ -2464,7 +2469,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     out.sort(cmpRecord);
     // r7288: `raw` — the dedup build reads the bytes as written (readTail's strict reader does the same: the door judges an offer
     // against the stored copy AND the patches apart)
-    return { records: raw ? out.slice(-want) : cold ? coldRecords(out.slice(-want)) : patched(adapterId, convId, out.slice(-want)), whole: end <= 0, ...(stale ? { stale: true } : {}) };
+    return { records: raw ? out.slice(-want) : cold ? coldRecords(out.slice(-want)) : patchedAfter(adapterId, convId, out.slice(-want), pl), whole: end <= 0, bytes, ...(pl && pl.unread ? { sidesUnread: pl.unread } : {}), ...(stale ? { stale: true } : {}) };
   }
   /** the chain's follow (主开发 r6836 (1)): THE FILE A PAGE READ IS THE FILE THAT STANDS — compared after the walk through its own
    *  handle (the old inode still open, so its number cannot be reused): a clear or a fold that renamed its new file in meanwhile is
@@ -2690,6 +2695,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const fp = logPath(adapterId, convId);
     const want = Math.max(1, limit);
     const win = Math.max(1, Number(windowBytes) || TAIL_BYTES);
+    const pl = await placesFirst(adapterId, convId);
     let fh;
     try { fh = await fs.promises.open(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return { records: [], older: 0, found: beforeMsg === null, firstAt: -1 }; throw e; }
     const settled = async (v) => ((await sameFile(fh, fp)) ? v : { ...v, stale: true });   // the chain's follow (r6836 (1)): the agents' road too
@@ -2756,12 +2762,12 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         // one when that window did not begin at the first byte), and every line ended before that window — the kept count less the
         // newlines the walk read
         const older = (timeHits.length - tp.length) + (lastStart > 0 ? 1 : 0) + (nlTotal - nlWalked);
-        return await settled({ records: patched(adapterId, convId, tp.map((x) => x.r)), older, found: true, firstAt: tp.length ? tp[0].so : -1 });
+        return await settled({ records: patchedAfter(adapterId, convId, tp.map((x) => x.r), pl), older, found: true, firstAt: tp.length ? tp[0].so : -1 });
       }
       page.reverse();   // the log's own order
       // the newlines from the page's first line to the end = the segments counted to it, less one (k newlines bound k + 1 segments)
       const older = page.length ? Math.max(0, nlTotal - (pageFirstSegs - 1)) : 0;
-      return await settled({ records: patched(adapterId, convId, page), older, found: true, firstAt });
+      return await settled({ records: patchedAfter(adapterId, convId, page, pl), older, found: true, firstAt });
     } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
   }
 
@@ -2885,9 +2891,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
 
   /**
    * Retention (invariant 5). Streams the survivors to a temp file and renames.
-   * Returns `{ removed, kept }`; a log that does not exist is `{0,0}`.
+   * Returns `{ removed, kept }`; a log that does not exist is `{0,0}`. `places` = the patches an awaited caller has in hand (placesWith); none: read here.
    */
-  function trim(adapterId, convId, { days = RETENTION_DAYS, maxRecords = RETENTION_MAX_RECORDS, floorDays = RETENTION_FLOOR_DAYS } = {}) {
+  function trim(adapterId, convId, { days = RETENTION_DAYS, maxRecords = RETENTION_MAX_RECORDS, floorDays = RETENTION_FLOOR_DAYS, places = null } = {}) {
     if (goneAccounts.has(adapterId)) return { removed: 0, kept: 0, side: null, gone: true };   // r2878
     const fp = logPath(adapterId, convId);
     let lines;
@@ -2904,7 +2910,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // lane lark-threads (A1): THE PLACE PATCHES ARE FOLDED INTO THE LINES the trim keeps (the rewrite this trim may do
     // anyway) — the message line then carries the place itself and its side line goes (after the rename, never before:
     // a crash between the two leaves the patch applied twice, which is a no-op)
-    const pm = placesOf(adapterId, convId);
+    const pm = placesWith(adapterId, convId, places);
     const folded = new Set();
     let refolded = 0;
     const keep = pm.size ? kept.map((l) => {
@@ -3089,7 +3095,13 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // row B-5ab4 unit 2b (主开发 r6567 (1)): UNDER «keep» (channels.retention — the engine's default) nothing is judged by age or count,
     // so NOTHING IS READ TO DECIDE: only a place patch to fold rewrites the log (off the loop, every line kept); else only the side
     // log's own compaction runs
-    if (keep && !placesOf(adapterId, convId).size) {
+    const pl = await placesFirst(adapterId, convId);   // B-54e3 (主开发 r16209 A): off the loop, as every awaited reader asks them
+    if (closed) return { removed: 0, kept: 0, side: null };
+    if (pl.unread) {
+      warn(`[channels] ${adapterId}/${convId}: its side log could not be read off the loop (${pl.unread}) — not trimmed now`);
+      return { removed: 0, kept: 0, side: null, unread: true };
+    }
+    if (keep && !pl.size) {
       let side = null;
       try { side = await inLine(sideLine, `${adapterId}/${convId}`, () => trimSide(adapterId, convId, { liveIds: null })); } catch (e) { warn('[channels] side-log trim failed:', (e && e.message) || e); }
       if (side && side.removed) wrote(adapterId, convId, { kind: 'trim' });
@@ -3101,7 +3113,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       let fh;
       try { fh = await fs.promises.open(fp, 'r'); } catch (e) {
         // in both lines: a first message being written now has its log by then, and is read there (never «its message is gone»)
-        if (e && e.code === 'ENOENT') return closed ? { removed: 0, kept: 0, side: null } : inLine(logLine, `${adapterId}/${convId}`, () => inLine(sideLine, `${adapterId}/${convId}`, () => trim(adapterId, convId, { days, maxRecords, floorDays })));
+        if (e && e.code === 'ENOENT') return closed ? { removed: 0, kept: 0, side: null } : inLine(logLine, `${adapterId}/${convId}`, () => inLine(sideLine, `${adapterId}/${convId}`, async () => trim(adapterId, convId, { days, maxRecords, floorDays, places: await placesFirst(adapterId, convId) })));
         warn(`[channels] ${adapterId}/${convId}: its message log could not be read off the loop (${(e && e.code) || (e && e.message)}) — not trimmed now, its side log kept`);
         return { removed: 0, kept: 0, side: null, unread: true };
       }
@@ -3116,7 +3128,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       cutoff = retentionCutoffAts(ats, { days, maxRecords, floorDays });
     }
     if (closed) return { removed: 0, kept: 0, side: null };
-    const pm = placesOf(adapterId, convId);
+    const pm = placeCache.get(`${adapterId}/${convId}`) || pl;   // the map that stands holds what landed during the walk above; a place it lacks keeps its side line (`folded`)
     if (!pm.size && !ats.some((a) => a < cutoff)) {   // a torn line asks no trim (kept by it)
       let side = null;
       try { side = await inLine(sideLine, `${adapterId}/${convId}`, () => trimSide(adapterId, convId, { liveIds: null })); } catch (e) { warn('[channels] side-log trim failed:', (e && e.message) || e); }
@@ -3344,6 +3356,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const id = String(vendorId || '');
     if (!id) return null;
     const needle = Buffer.from(`"vendorId":${JSON.stringify(id)}`, 'utf-8');
+    const pl = await placesFirst(adapterId, convId);
     let fh;
     const fp = logPath(adapterId, convId);
     try { fh = await fs.promises.open(fp, 'r'); } catch { return null; }
@@ -3360,7 +3373,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           const ls = chunk.lastIndexOf(0x0a, at) + 1;
           let le = chunk.indexOf(0x0a, at); if (le < 0) le = chunk.length;
           let r = null; try { r = JSON.parse(chunk.subarray(ls, le).toString('utf-8')); } catch { r = null; }
-          if (r && String(r.vendorId) === id) { if (!(await sameFile(fh, fp))) { out.again = true; return null; } return patchedOne(adapterId, convId, r); }   // r7024: the file it read is the file that stands
+          if (r && String(r.vendorId) === id) { if (!(await sameFile(fh, fp))) { out.again = true; return null; } return patchedAfter(adapterId, convId, [r], pl)[0]; }   // r7024: the file it read is the file that stands
           at = ls > 0 ? chunk.lastIndexOf(needle, ls - 1) : -1;
         }
         end = start;
@@ -3385,14 +3398,14 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     return out;
   }
   /** one window's whole lines, newest first: every line naming an id still wanted is parsed and taken (the id then leaves `want`) */
-  function takeIdsFrom(chunk, want, out, adapterId, convId) {
+  function takeIdsFrom(chunk, want, out, patch) {
     const lines = chunk.toString('utf-8').split('\n');
     for (let k = lines.length - 1; k >= 0 && want.size; k--) {
       const l = lines[k];
       if (!l || l.indexOf('"vendorId":"') < 0 || !vendorIdsIn(l).some((v) => want.has(v))) continue;
       let r = null; try { r = JSON.parse(l); } catch { continue; }
       const v = r && r.vendorId != null ? String(r.vendorId) : '';
-      if (v && want.has(v)) { out.set(v, patchedOne(adapterId, convId, r)); want.delete(v); }
+      if (v && want.has(v)) { out.set(v, patch(r)); want.delete(v); }
     }
   }
   /** row B-5ab4 unit 2c (主开发 r6567 (6)): SEVERAL STORED RECORDS BY vendorId IN ONE WALK, AWAITING — the groups' clear and the search
@@ -3404,6 +3417,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const want = new Set((Array.isArray(ids) ? ids : [ids]).map((x) => String(x == null ? '' : x)).filter(Boolean));
     const out = new Map([...want].map((id) => [id, null]));
     if (!want.size) return out;
+    const pl = await placesFirst(adapterId, convId);
+    if (pl.unread) throw notReadOf({ code: pl.unread });
     let fh;
     try { fh = await fs.promises.open(logPath(adapterId, convId), 'r'); } catch (e) { if (e && e.code === 'ENOENT') return out; throw e; }
     try {
@@ -3414,7 +3429,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         { if (await readExact(fh, buf, 0, buf.length, start) !== buf.length) throw logChanged(); }   // r6700: a short read is never parsed — the walk says the log changed
         let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
         if (start > 0) { const nl = chunk.indexOf(0x0a); carry = nl < 0 ? chunk : chunk.subarray(0, nl); chunk = nl < 0 ? Buffer.alloc(0) : chunk.subarray(nl + 1); } else carry = Buffer.alloc(0);
-        takeIdsFrom(chunk, want, out, adapterId, convId);
+        takeIdsFrom(chunk, want, out, (r) => patchedAfter(adapterId, convId, [r], pl)[0]);
         end = start;
         if (end > 0 && want.size) await nextTurn();
       }
@@ -3441,7 +3456,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         if (readExactSync(fd, buf, 0, buf.length, start) !== buf.length) throw logChanged();   // r7700: the counted reader; r6700: a short read is never parsed — the read failed (partial)
         let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
         if (start > 0) { const nl = chunk.indexOf(0x0a); carry = nl < 0 ? chunk : chunk.subarray(0, nl); chunk = nl < 0 ? Buffer.alloc(0) : chunk.subarray(nl + 1); } else carry = Buffer.alloc(0);
-        takeIdsFrom(chunk, want, records, adapterId, convId);
+        takeIdsFrom(chunk, want, records, (r) => patchedOne(adapterId, convId, r));
         end = start;
       }
     } catch { return { records, past: false, failed: true }; } finally { try { fs.closeSync(fd); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
@@ -3474,6 +3489,38 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     return { lines: out, cut: !!tail.cut };
   }
   function sideLines(adapterId, convId, opts = {}) { return sideWindow(adapterId, convId, opts).lines; }
+  /** THE SIDE LOG OFF THE LOOP (B-54e3, 主开发 r16155): the same read window (the newest SIDE_READ_BYTES), a window of SIDE_WINDOW_BYTES at
+   *  a time through a FileHandle, an await between two; `pick(line)` → what is kept of a line, or nothing. In FILE order. A compaction that
+   *  renamed its new file in meanwhile is seen and read once more (after two, what stood is answered: a compaction folds, it forgets no
+   *  place); a log cut short under the handle throws, as every reader's; no log is no line. */
+  async function sideWalk(adapterId, convId, pick) {
+    const fp = sidePath(adapterId, convId);
+    for (let turn = 0; ; turn++) {
+      const out = [];
+      let fh;
+      try { fh = await fs.promises.open(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return out; throw e; }
+      try {
+        const size = (await fh.stat()).size;
+        let pos = Math.max(0, size - SIDE_READ_BYTES), carry = Buffer.alloc(0), headless = pos > 0;   // a partial first line is dropped, as sideTail does
+        while (pos < size) {
+          const buf = Buffer.allocUnsafe(Math.min(SIDE_WINDOW_BYTES, size - pos));
+          if (await readExact(fh, buf, 0, buf.length, pos) !== buf.length) throw logChanged();
+          pos += buf.length;
+          let chunk = carry.length ? Buffer.concat([carry, buf]) : buf;
+          if (pos < size) {
+            const nl = chunk.lastIndexOf(0x0a);
+            carry = nl < 0 ? chunk : chunk.subarray(nl + 1);
+            if (nl < 0) continue;
+            chunk = chunk.subarray(0, nl);
+          }
+          const lines = chunk.toString('utf-8').split('\n');
+          if (headless) { headless = false; lines.shift(); }
+          for (const line of lines) { if (!line) continue; const x = pick(line); if (x) out.push(x); }
+        }
+        if (turn > 0 || await sameFile(fh, fp)) return out;
+      } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId} (its side log)`, e); } }
+    }
+  }
   function sideDedupSet(adapterId, convId) {
     const k = `${adapterId}/${convId}`;
     let s = sideDedup.get(k);
@@ -3497,6 +3544,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   async function sideInLine(adapterId, convId, sides, gone) {
     if (gone()) return { appended: 0, duplicates: 0, msgs: [], gone: true };
     const list = Array.isArray(sides) ? sides : [];
+    if (list.some((x) => x && x.k === 'pl')) sideMoves(`${adapterId}/${convId}`);
     const set = sideDedupSet(adapterId, convId);
     const inBatch = new Set();
     const fresh = [];
@@ -3516,6 +3564,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     try { healed = await appendLines(adapterId, fp, fresh.map((x) => JSON.stringify(x)).join('\n') + '\n', gone); }
     catch (e) { sideDedup.delete(`${adapterId}/${convId}`); throw e; }
     if (healed === null || gone()) return removed;
+    if (list.some((x) => x && x.k === 'pl')) sideMoves(`${adapterId}/${convId}`);   // …and once its bytes stand: a read begun during the write may have missed them
     for (const x of fresh) { set.add(sideKey(x)); if (set.size > SIDE_DEDUP_MAX) { const it = set.values(); for (let i = set.size - SIDE_DEDUP_MAX; i > 0; i--) set.delete(it.next().value); } }
     const msgs = [...new Set(fresh.map((x) => String(x.msg)))];
     // GROWTH IS BOUNDED WHERE IT HAPPENS (verify r1): past SIDE_COMPACT_BYTES the log is compacted in place — every
@@ -3530,7 +3579,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       try { compacted = trimSide(adapterId, convId, { liveIds: null }); sideCompactFailedAt.delete(ck); if (compacted && !Number.isFinite(compacted.bytes)) sideCompactedAt.set(ck, size); }   // a compaction that changed nothing kept what is there
       catch (e) { sideCompactFailedAt.set(ck, size); warn(`[channels] side-log compaction of ${ck} failed at ${Math.round(size / 1024)} KiB (retried after ${Math.round(SIDE_KEEP_BYTES / 1024)} KiB more): ${(e && e.message) || e}`); }
     }
-    wrote(adapterId, convId, { kind: 'side', msgs });
+    wrote(adapterId, convId, { kind: 'side', msgs, lines: fresh });
     return { appended: fresh.length, duplicates, msgs, ...(compacted ? { compacted } : {}) };
   }
   // ── THE PLACE DOOR (lane lark-threads A1, 2026-10-01) ──────────────────────────────────────────────────────
@@ -3551,18 +3600,59 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const k = `${adapterId}/${convId}`;
     let m = placeCache.get(k);
     if (m) { placeCache.delete(k); placeCache.set(k, m); return m; }
-    let lines = [];
-    try { lines = sideLines(adapterId, convId).filter((x) => x && x.k === 'pl'); } catch { lines = []; }
+    let lines;
+    try { lines = sideLines(adapterId, convId, { strict: true }).filter((x) => x && x.k === 'pl'); } catch (e) { return noPlaces(e); }
     m = Thr.foldPlaces(lines);
+    keepPlaces(k, m);
+    return m;
+  }
+  /** The side log could not be read: no place, `unread` = why — told by who asks (`sidesUnread`), never kept as «it has none». */
+  const noPlaces = (e) => Object.assign(new Map(), { unread: (e && e.code) || 'error' });
+  /** THE SAME PATCHES, READ OFF THE LOOP (B-54e3, 主开发 r16155): every awaited reader of the log asks them BEFORE it reads the log — a trim
+   *  folds a place into the log's line and drops its side line, so what is read of the log afterwards holds it already. One read a
+   *  conversation at a time; kept as placesOf keeps them, unless a side line landed or was folded under the read (`moved`: used once).
+   *  Not to be read: `{ unread: <code> }` with no place in it, never kept — the reader says so (`sidesUnread`). */
+  const placeReads = new Map();   // key → { moved, p }
+  const sideMoves = (k) => { const f = placeReads.get(k); if (f) f.moved = true; };
+  function placesFirst(adapterId, convId) {
+    const k = `${adapterId}/${convId}`;
+    if (placeCache.has(k)) return Promise.resolve(placesOf(adapterId, convId));
+    const on = placeReads.get(k);
+    if (on && !on.moved) return on.p;   // one a side line landed under is not joined: what it read may be from before
+    const f = { moved: false, p: null };
+    f.p = (async () => {
+      try {
+        const m = Thr.foldPlaces(await sideWalk(adapterId, convId, (line) => { if (!line.includes('"pl"')) return null; try { const x = JSON.parse(line); return x && x.k === 'pl' ? x : null; } catch { return null; } }));
+        if (!f.moved && !placeCache.has(k) && !goneAccounts.has(adapterId)) keepPlaces(k, m);
+        return m;
+      } catch (e) { return noPlaces(e); } finally { if (placeReads.get(k) === f) placeReads.delete(k); }
+    })();
+    placeReads.set(k, f);
+    return f.p;
+  }
+  function keepPlaces(k, m) {
     placeCache.set(k, m);
     while (placeCache.size > PLACE_CACHE_MAX) placeCache.delete(placeCache.keys().next().value);
-    return m;
   }
   /** A page of records as their patches make them (a new object only where a patch widens one). */
   function patched(adapterId, convId, recs) {
-    if (!recs.length) return recs;
+    return recs.length ? patchedBy(recs, placesOf(adapterId, convId)) : recs;
+  }
+  /** The patches an awaited caller has in hand (B-54e3, 主开发 r16209 A), or the map that stands: it holds what landed since. None in hand: read here. */
+  const placesWith = (adapterId, convId, places) => (places && !placeCache.has(`${adapterId}/${convId}`) ? places : placesOf(adapterId, convId));
+  /** …by the places read before the page; a place written since stands in the cache (the door fills it first) and is the newer one. */
+  function patchedAfter(adapterId, convId, recs, pl) {
+    return recs.length ? patchedBy(recs, placeCache.get(`${adapterId}/${convId}`) || pl) : recs;
+  }
+  /** One window's rows of a search as their patches make them: the places of the conversations they name read off the loop first (one that
+   *  cannot be read gives its rows as written). */
+  async function patchedRows(adapterId, rows) {
+    const pl = new Map();
+    for (const c of new Set(rows.map((r) => r.convId).filter(Boolean).map(String))) pl.set(c, await placesFirst(adapterId, c));
+    return rows.map((r) => (r.convId ? patchedAfter(adapterId, String(r.convId), [r], pl.get(String(r.convId)))[0] : r));
+  }
+  function patchedBy(recs, m) {
     recs = recs.map(asSystemRecord).map(asDraftRecord);   // lane lark-system-records: a notice stored before `kind` existed, re-judged at read (no migration); a Gmail draft likewise (lane gmail-draft-not-a-message)
-    const m = placesOf(adapterId, convId);
     if (!m.size) return recs;
     return recs.map((r) => (r && r.vendorId && m.has(String(r.vendorId)) ? Thr.applyPlace(r, m.get(String(r.vendorId))) : r));
   }
@@ -3576,18 +3666,20 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    * conflicts: [{vendorId, stored, offered}]}` (`unknown` = not a stored message — the caller ingests it normally;
    * `conflicts` = a copy naming another thread than the stored one, refused and said once). Throws only when the side write fails (the
    * offer is then made again by the next copy the vendor answers). B-574d: judged and written in the side log's line —
-   * two offers of one place at one moment are one line.
+   * two offers of one place at one moment are one line. B-54e3 (主开发 r16209 A): in that line too the patches are read off the loop
+   * (placesFirst), so nothing lands between what an offer is judged by and its own line.
    */
   async function widenPlaces(adapterId, convId, offers, { src = 'history' } = {}) {
     const gone = goneSince(adapterId);
     return inLine(sideLine, `${adapterId}/${convId}`, () => widenInLine(adapterId, convId, offers, src, gone));
   }
   async function widenInLine(adapterId, convId, offers, src, gone) {
+    const pm = gone() ? null : await placesFirst(adapterId, convId);
     if (gone()) return { widened: [], unknown: [], conflicts: [], gone: true };
+    if (pm.unread) throw Object.assign(new Error(`its side log could not be read (${pm.unread})`), { code: pm.unread });
     const set = dedupSet(adapterId, convId);
     const k = `${adapterId}/${convId}`;
     const bp = basePlaces.get(k) || new Map();
-    const pm = placesOf(adapterId, convId);
     const sides = [], widened = [], unknown = [], conflicts = [];
     const inCall = new Map();   // a message offered twice in one call: the second judged against the first's widening
     const at = now();
@@ -3618,8 +3710,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     if (!sides.length) return { widened: [], unknown, conflicts };
     const w = await sideInLine(adapterId, convId, sides, gone);   // durable first (it throws on a failed write — nothing below runs)
     if (w.gone) return { widened: [], unknown, conflicts, gone: true };
-    const m = placesOf(adapterId, convId);  // re-read after a compaction the append may have run; then folded in place
-    for (const x of widened) { const c = m.get(x.vendorId) || { threadKey: null, root: null }; m.set(x.vendorId, { threadKey: c.threadKey || x.threadKey, root: c.root || x.root }); }
+    const m = placeCache.get(k);   // folded into the map that stands; none kept (a compaction the append ran let it go): the next reader reads the line
+    if (m) for (const x of widened) { const c = m.get(x.vendorId) || { threadKey: null, root: null }; m.set(x.vendorId, { threadKey: c.threadKey || x.threadKey, root: c.root || x.root }); }
     wrote(adapterId, convId, { kind: 'place', patched: widened.map((x) => ({ ...x })) });
     return { widened, unknown, conflicts };
   }
@@ -3660,19 +3752,28 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const tail = sideTail(sidePath(adapterId, convId), Math.max(64 * 1024, Number(maxBytes) || SIDE_READ_BYTES));
     if (!tail) return [];
     const text = tail.text;
+    const pick = sidePick(msgs), out = [];
+    for (const line of text.split('\n')) { const x = line ? pick(line) : null; if (x) out.push(x); }
+    loopRead('sidePage', t0);
+    return out.length > limit ? out.slice(out.length - limit) : out;
+  }
+  /** One line of the side log for these messages (a Set, a list, or null = any): its record, or null. */
+  function sidePick(msgs) {
     const want = msgs instanceof Set ? msgs : (Array.isArray(msgs) ? new Set(msgs.map(String)) : null);
-    const out = [];
-    for (const line of text.split('\n')) {
-      if (!line) continue;
+    return (line) => {
       if (want) {
         const m = SIDE_HEAD_RE.exec(line);
-        if (!m) continue;
-        let id; try { id = JSON.parse(m[1]); } catch { continue; }
-        if (!want.has(id)) continue;
+        if (!m) return null;
+        let id; try { id = JSON.parse(m[1]); } catch { return null; }
+        if (!want.has(id)) return null;
       }
-      try { out.push(JSON.parse(line)); } catch { }
-    }
-    loopRead('sidePage', t0);
+      try { return JSON.parse(line); } catch { return null; }
+    };
+  }
+  /** readSide OFF THE LOOP (B-54e3, 主开发 r16155): the same lines by the same rule, for a page's own rows. It throws when the side log cannot
+   *  be read (readSide answers no line: its caller cannot tell). */
+  async function readSideSettled(adapterId, convId, { msgs = null, limit = SIDE_READ_MAX } = {}) {
+    const out = await sideWalk(adapterId, convId, sidePick(msgs));
     return out.length > limit ? out.slice(out.length - limit) : out;
   }
   /**
@@ -3734,6 +3835,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     sideCompactedAt.set(`${adapterId}/${convId}`, Buffer.byteLength(text));   // r5834 (3): the bytes it KEPT, whichever road rewrote it (the six-hour trim resets them too)
     sideDedup.delete(`${adapterId}/${convId}`);
     placeCache.delete(`${adapterId}/${convId}`);
+    sideMoves(`${adapterId}/${convId}`);
     if (from > 0) log.log && log.log(`[channels] ${adapterId}/${convId}: the side log keeps the ${groups.length - from} most recently changed messages' reactions (${Math.round(bytes / 1024)} KiB); ${from} older folds forgotten — a window that shows them reads them again`);
     return { removed: lines.length - keep.length, kept: keep.length, forgotten: from, bytes: Buffer.byteLength(text) };
   }
@@ -3975,9 +4077,14 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         if (!line) return;
         if (pred ? needle && !line.toLowerCase().includes(needle) : rest.length && !((low) => rest.every((w) => low.includes(w)))(line.toLowerCase())) return;
         let r; try { r = JSON.parse(line); } catch { return; }
-        if (pred) { const rr = r.convId ? patchedOne(adapterId, String(r.convId), r) : r; let ok = false; try { ok = !!pred(rr); } catch { ok = false; } if (ok) { matched++; hits.push(rr); } return; }
+        if (pred) { held.push(r); return; }
         const hay = `${r.text || ''}\n${(r.author && (r.author.name || '')) || ''}\n${(r.attachments || []).map((a) => (isFileRow(a) ? a.name : '')).join(' ')}`.toLowerCase();
-        if (rest.every((w) => hay.includes(w))) { matched++; hits.push(r.convId ? patchedOne(adapterId, String(r.convId), r) : r); }
+        if (rest.every((w) => hay.includes(w))) held.push(r);
+      };
+      let held = [];   // one window's rows, given their places off the loop before a rule judges them (the text of a hit was judged above)
+      const judged = async () => {
+        const rows = held; held = [];
+        for (const r of await patchedRows(adapterId, rows)) { let ok = !pred; if (pred) try { ok = !!pred(r); } catch { ok = false; } if (ok) { matched++; hits.push(r); } }
       };
       try {
         let end = st.size, carry = Buffer.alloc(0);
@@ -3990,6 +4097,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           const text = chunk.toString('utf-8');
           if (start === 0) { const nl = text.indexOf('\n'); try { const r0 = JSON.parse(nl < 0 ? text : text.slice(0, nl)); const a0 = Number(r0 && r0.at); if (a0 > 0 && (oldestAt === null || a0 < oldestAt)) oldestAt = a0; } catch { } }
           for (const line of text.split('\n')) lineOf(line);
+          if (held.length) await judged();
           end = start;
           if (end > 0) await nextTurn();
         }
@@ -4103,8 +4211,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         if (wanted.length && !((lower) => wanted.every((w) => lower.includes(w)))(ln.toLowerCase())) return;
         let row; try { row = JSON.parse(ln); } catch { return; }
         const haystack = `${row.text || ''}\n${(row.author && (row.author.name || '')) || ''}\n${(row.attachments || []).map((a) => (isFileRow(a) ? a.name : '')).join(' ')}`.toLowerCase();
-        if (wanted.every((w) => haystack.includes(w))) { matched++; found.push(row.convId ? patchedOne(adapterId, String(row.convId), row) : row); }
+        if (wanted.every((w) => haystack.includes(w))) { matched++; hitRows.push(row); }
       };
+      let hitRows = [];   // one window's hits, given their places off the loop
       let paused = 0, changed = false, pausedGen = '';
       try {
         let wEnd = resumeAt > 0 ? resumeAt : stat0.size, wCarry = Buffer.alloc(0);
@@ -4118,6 +4227,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           const wText = wChunk.toString('utf-8');
           if (wStart === 0) { const cut = wText.indexOf('\n'); try { const row0 = JSON.parse(cut < 0 ? wText : wText.slice(0, cut)); const at0 = Number(row0 && row0.at); if (at0 > 0 && (oldestAt === null || at0 < oldestAt)) oldestAt = at0; } catch {} }
           for (const ln of wText.split('\n')) judgeLine(ln);
+          if (hitRows.length) { const rows = hitRows; hitRows = []; found.push(...await patchedRows(adapterId, rows)); }
           wEnd = wStart;
           if (wEnd > 0) {
             // between two windows: Stop, or the budget spent — the lines before `wEnd + wCarry` are not read yet (they end before a
@@ -5911,7 +6021,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // lane channel-threads: the side log (invariant 8) + which conversation holds a message
     logBytes,    // B-5ab4 step 3A U2: one account's message logs' size on disk, off the loop (the card's line)
     rewriteTake,   // r5834 (1): the one pace of the unasked synced rewrites (the engine's retention trim takes it)
-    appendSide, readSide, trimSide, sidePath, locateMessage,
+    appendSide, readSide, readSideSettled, trimSide, sidePath, locateMessage,
     // lane lark-threads (A1): THE PLACE DOOR (widen-only) + the folded patches a reader applies
     widenPlaces, placesOf,
   };

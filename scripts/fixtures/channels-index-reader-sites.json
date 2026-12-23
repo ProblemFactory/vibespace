@@ -3,7 +3,7 @@
  "files": {
   "src/server/channels-engine.js": {
    "adapterFor": {
-    "n": 3,
+    "n": 2,
     "kind": "paused-road"
    },
    "admitListed": {
@@ -60,6 +60,10 @@
    },
    "censusSnapshot": {
     "n": 2,
+    "kind": "paused-road"
+   },
+   "chipsOf": {
+    "n": 1,
     "kind": "paused-road"
    },
    "clockIndexed": {
@@ -166,10 +170,6 @@
    },
    "flushPending": {
     "n": 2,
-    "kind": "paused-road"
-   },
-   "flushPushBatch": {
-    "n": 1,
     "kind": "paused-road"
    },
    "flushScopeNow": {
@@ -285,10 +285,6 @@
     "kind": "reading-guarded",
     "why": "asks indexReading() first: while the index reads no key is named — the broadcast is the whole digest with its paused facts (the store's stall event redraws the pages through here)"
    },
-   "notifyThreads": {
-    "n": 1,
-    "kind": "paused-road"
-   },
    "offerNow": {
     "n": 2,
     "kind": "paused-road"
@@ -338,6 +334,10 @@
     "kind": "paused-road"
    },
    "recheckOne": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "recount": {
     "n": 1,
     "kind": "paused-road"
    },
@@ -445,6 +445,10 @@
     "n": 1,
     "kind": "paused-road"
    },
+   "standing": {
+    "n": 1,
+    "kind": "paused-road"
+   },
    "stashHits": {
     "n": 3,
     "kind": "paused-road"
@@ -470,7 +474,7 @@
     "kind": "paused-road"
    },
    "take": {
-    "n": 1,
+    "n": 2,
     "kind": "paused-road"
    },
    "tap": {
@@ -478,14 +482,6 @@
     "kind": "paused-road"
    },
    "threadFeedFetch": {
-    "n": 1,
-    "kind": "paused-road"
-   },
-   "threadIxOf": {
-    "n": 1,
-    "kind": "paused-road"
-   },
-   "threadIxWarm": {
     "n": 1,
     "kind": "paused-road"
    },

@@ -7727,6 +7727,9 @@ a.chanmsg-file:hover .chanmsg-att-dl { color: var(--accent); }
 .chanwin-start { padding: 6px; text-align: center; color: var(--text-dim); font-size: 10px; }
 /* ── lane channel-threads (2026-09-28): the place line, the thread chip, reactions, the thread pane ── */
 .chanwin-split { flex: 1; min-height: 0; display: flex; position: relative; }
+/* B-54e3: a page whose replies and threads come a moment later says so OVER the list — its coming and going moves no row */
+.chanwin-places { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 2px 8px; border-radius: var(--radius-sm); background: var(--bg-window); border: 1px solid var(--border); color: var(--text-dim); font-size: 11px; line-height: 1.45; pointer-events: none; z-index: 2; }
+.chanwin-places[hidden] { display: none; }
 .chanwin-main { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .chanwin-rx-note { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 12px; font-size: 11px; color: var(--text-dim); border-top: 1px solid var(--border); flex-shrink: 0; }
 .chanwin-rx-note[hidden] { display: none; }

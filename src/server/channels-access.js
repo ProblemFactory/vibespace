@@ -43,7 +43,7 @@ function create(engineCtx) {
   const {
     agentTitle, agentId, INBOX_KEY, i18nKey, INBOX_SOURCE, RESOLVED_BY, RECONCILE_SECONDS, ESTIMATE_CAP, registry, liveSessions, log, now, userTodos,
     store, adapterRecords, adapterFor, tiers, agentShareRefusal, isWatched, laneOf, effectiveConvCaps, rawFactsOf, viewOf, agentCopy, humanNameOf,
-    vendorNameOf, notify, known, withView, NOT_A_THREAD, threadRead, vendorSearch, aroundFor, wakeTimers, clearWakeTimer, coalesceSeconds, ownRecordOf,
+    vendorNameOf, notify, known, withView, pageFacts, NOT_A_THREAD, threadRead, vendorSearch, aroundFor, wakeTimers, clearWakeTimer, coalesceSeconds, ownRecordOf,
     pathBudgetVerdict,
     flushScope, flushPending,   // lane wake-approve-card r6: a held digest the owner releases goes out through the same flush
     judgedRoadFor,   // lane judged-watch-state: a judged rule's road, as its doors word it (the watch answer, --show, watches)
@@ -1097,7 +1097,7 @@ function create(engineCtx) {
   /** THE AGENT'S `read <conv> --around <msg>` (design 010): reach first (the uniform not-found), the message's instant
    *  from the log (a stored one) or from this agent's own `--full` answer, the agents' share, ONE `around` read (two
    *  requests), reach again after the await — the agent's copy, printed, never stored. */
-  async function readAroundFor(ctx, adapterId, convId, msg) {
+  async function readAroundFor(ctx, adapterId, convId, msg, { signal = null } = {}) {
     const { en, rec } = convFor(adapterId, convId);
     if (!en || !rec || rec.enabled === false) return ACL.notFound();
     if (!ACL.canSee(reachFor(ctx, rec, en).level)) return ACL.notFound();
@@ -1118,10 +1118,12 @@ function create(engineCtx) {
     if (e.searchAgentAt.size > 500) e.searchAgentAt.delete(e.searchAgentAt.keys().next().value);
     const r = await aroundFor(adapterId, convId, { vendorId: vid, at, by: 'agent' });
     if (!r.ok) return r.code === 'not-found' ? ACL.notFound() : { ok: false, code: r.code, error: r.error, ...(r.retryAfterSec ? { retryAfterSec: r.retryAfterSec } : {}) };
+    const facts = await pageFacts(rec, convId, r.records, { by: 'agent' });   // B-54e3: waited for before the reach is asked again
     if (!stillSees(ctx, adapterId, convId)) return ACL.notFound();
-    const dv = draftsOf(r.records);   // lane gmail-draft-not-a-message: the vendor's drafts too — after the messages, the binned ones counted
+    if (askerLeft(signal)) return askerLeft(signal);
+    const dv = draftsOf(facts.records);   // lane gmail-draft-not-a-message: the vendor's drafts too — after the messages, the binned ones counted
     if (dv.messages.length || dv.drafts.length) stampAgentRead([en.key], ctx);   // r15483 (3): the messages around one handed = a part of the conversation read
-    return { ok: true, conversation: { key: agentId(en.key), adapterId, id: agentId(convId), title: agentTitle(en, convId), polledAt: laneOf(en).lastPollAt || null }, ...(dv.trashed ? { draftsTrashed: dv.trashed } : {}), records: withView(rec, [...dv.messages, ...dv.drafts], { convId, agent: true }), note: '(the messages around it on the vendor — not saved here)' };
+    return { ok: true, conversation: { key: agentId(en.key), adapterId, id: agentId(convId), title: agentTitle(en, convId), polledAt: laneOf(en).lastPollAt || null }, ...(dv.trashed ? { draftsTrashed: dv.trashed } : {}), records: withView(rec, [...dv.messages, ...dv.drafts], { convId, agent: true, ...facts }), ...unplaced(facts), note: '(the messages around it on the vendor — not saved here)' };
   }
 
   // ── policy + reach (§8) ───────────────────────────────────────────────────
@@ -2808,20 +2810,12 @@ function create(engineCtx) {
     }
     return out;
   }
-  function readFor(ctx, adapterId, convId, { limit = 50, since = null } = {}) {
-    const { en, rec } = convFor(adapterId, convId);
-    if (!en || !rec || rec.enabled === false) return ACL.notFound();
-    if (!ACL.canSee(reachFor(ctx, rec, en).level)) return ACL.notFound();
-    const n = Math.min(200, Math.max(1, Number(limit) || 50));
-    let records = store.readTail(adapterId, convId, { limit: n });
-    return readReply(ctx, en, rec, adapterId, convId, records, since, true);
-  }
-  /** row B-5ab4 unit one (主开发 r6561): AN AGENT PAGES BACKWARDS THROUGH EVERYTHING STORED — readFor's answer, read OFF THE LOOP
+  /** row B-5ab4 unit one (主开发 r6561): AN AGENT PAGES BACKWARDS THROUGH EVERYTHING STORED — read OFF THE LOOP
    *  (store.readPageAsync), with a boundary: `before` = a stored message's id (as the read prints it), or `beforeAt` = a time in
    *  ms; still at most 200 records a call (50 by default). The answer adds `older` (how many records are stored before this page)
    *  and `nextBefore` (the id to ask the next page with, while older ones stand). The grants are asked before the read and again
    *  after its await; a page of older records never moves the «read up to» stamp (only the read of the tail does). Every
-   *  record's text toward the agent takes the one belt as readFor's (withView). */
+   *  record's text toward the agent takes the one belt (withView). */
   async function readForAsync(ctx, adapterId, convId, { limit = 50, since = null, before = null, beforeAt = null, signal = null } = {}) {
     const c0 = convFor(adapterId, convId);
     if (!c0.en || !c0.rec || c0.rec.enabled === false) return ACL.notFound();
@@ -2836,22 +2830,36 @@ function create(engineCtx) {
     // call); the grants are asked again below, after this await too
     // r9135 (3) (4): only the mails this read gives (its `since`, as the reply filters below), the newest first; the read's end ends it
     if (pg && Array.isArray(pg.records) && typeof keptRecordsFor === 'function') pg.records = await keptRecordsFor(adapterId, convId, pg.records, { since, signal });
+    // B-54e3: where the page's messages stand and their side lines, waited for BEFORE the grants are asked again
+    const facts = pg && Array.isArray(pg.records) ? await pageFacts(c0.rec, convId, pg.records, { by: 'agent' }) : null;
     const c = convFor(adapterId, convId);   // the grants again, after the await — before EVERY reply, «unreadable» too (follow r6617 R5)
     if (!c.en || !c.rec || c.rec.enabled === false) return ACL.notFound();
     if (!ACL.canSee(reachFor(ctx, c.rec, c.en).level)) return ACL.notFound();
+    if (askerLeft(signal)) return askerLeft(signal);
     if (unread) return { ok: false, code: 'unreadable', error: 'the stored messages of this conversation could not be read right now' };
     if (busy) return { ok: false, code: busy.code === 'EGONE' ? 'gone' : 'pages-busy', error: busy.message };   // row B-5ab4 unit 2b: the walk queue's bound, by name
     if (!pg.found) return { ok: false, code: 'before-not-found', error: 'no stored message with that id in this conversation (--before takes a message id as the read printed it, --before-at a time in ms)' };
-    const r = readReply(ctx, c.en, c.rec, adapterId, convId, pg.records, since, msg === null && at === null);
+    const r = readReply(ctx, c.en, c.rec, adapterId, convId, facts.records, facts, since, msg === null && at === null);
     const oldest = pg.records.length ? pg.records[0] : null;
     // row B-5ab4 unit 2b (主开发 r6700): the next page's boundary is a PLACE — the page's first line's byte offset beside its id — so a
     // walk by the printed lines cannot repeat on an id stored twice (src/channel-store.js idBoundaryOf)
     const place = oldest && oldest.vendorId && pg.firstAt >= 0 && pg.records.length && pg.records[0] === oldest ? `${String(oldest.vendorId)}#p${pg.firstAt.toString(36)}` : (oldest && oldest.vendorId ? String(oldest.vendorId) : '');
     return { ...r, older: pg.older, ...(pg.older > 0 && place ? { nextBefore: agentId(place, 512) } : {}) };
   }
-  /** the ONE answer of a read (readFor, readForAsync): the records through the belt, the drafts apart, the conversation's facts;
-   *  `stamp` = a read of the tail (the agent has now seen up to the newest record) */
-  function readReply(ctx, en, rec, adapterId, convId, records, since, stamp) {
+  /** THE ASKER LEFT WHILE ITS ANSWER WAITED (a command ends at its own bound, B-54e3): nothing is handed, so nothing is marked as read by it. */
+  const askerLeft = (signal) => (signal && signal.aborted ? { ok: false, code: 'gone', error: 'the page\'s caller is gone' } : null);
+  /** An agent's page whose places or side lines could not be told says so, a line each (B-54e3) — never a thread reply that looks like a plain
+   *  message, nor the first words of one that was edited since. */
+  const unplaced = (facts) => {
+    const said = facts ? [
+      facts.unknown ? '(where these messages stand — plain, a quoted reply, in a thread — could not be read just now; read again in a moment)' : '',
+      facts.unsided ? '(the reactions, edits and recalls of these messages could not be read just now: a text may be older than its last edit; read again in a moment)' : '',
+    ].filter(Boolean) : [];
+    return said.length ? { placesNote: said.join('\n') } : {};
+  };
+  /** the ONE answer of a read (readForAsync): the records through the belt, the drafts apart, the conversation's facts; `facts` = what
+   *  they are drawn with (the engine's pageFacts); `stamp` = a read of the tail (the agent has now seen up to the newest record) */
+  function readReply(ctx, en, rec, adapterId, convId, records, facts, since, stamp) {
     // the read is of the TAIL: whatever `since` filters out, the agent has now seen up to the newest record
     const upTo = records.reduce((m, x) => Math.max(m, Number(x && x.at) || 0), 0);   // the newest time the page holds (row B-5ab4 unit one follow, r6617 R1: a page in stored order may end on an older-dated line; readFor's sorted page: its last record, as before)
     if (since !== null && Number.isFinite(Number(since))) records = records.filter((r) => Number(r.at) > Number(since));
@@ -2875,7 +2883,7 @@ function create(engineCtx) {
     const heldIds = new Set((Array.isArray(en.pending) ? en.pending : []).map((p) => p && p.record && (typeof p.record === 'string' ? p.record : p.record.id)).filter((x) => typeof x === 'string'));
     const budget = bv.lim ? { used: bv.used, lim: bv.lim, held: heldIds.size, spent: !bv.ok, text: agentId(`path ${convId}: ${bv.used} / ${bv.lim} wakes this hour (${heldIds.size} held)`, 300) } : null;
     const heldText = agentId(bv.ok ? 'held — it rides the next wake' : `held — ${bv.why}; it rides the next wake`, 300);
-    return { ok: true, conversation: { key: agentId(en.key), adapterId, id: agentId(convId), title: agentTitle(en, convId), polledAt: laneOf(en).lastPollAt || null }, ...(Array.isArray(callers) ? { callers: callers.map((c) => ({ id: agentId(c.id, 40), name: agentId(c.name, 80), kind: c.kind, delivery: c.delivery, lastCallAt: c.lastCallAt, generation: c.generation })) } : {}), ...(budget ? { budget } : {}), ...(dv.trashed ? { draftsTrashed: dv.trashed } : {}), ...signinNoteOf(signinDead(rec) ? [rec.label || rec.id] : []), records: withView(rec, records, { convId, agent: true }).map((r) => (r && heldIds.has(String(r.id)) ? { ...r, heldText } : r)) };   // verify r1 F2: the title through the belt; r3 F6: the key + id
+    return { ok: true, conversation: { key: agentId(en.key), adapterId, id: agentId(convId), title: agentTitle(en, convId), polledAt: laneOf(en).lastPollAt || null }, ...(Array.isArray(callers) ? { callers: callers.map((c) => ({ id: agentId(c.id, 40), name: agentId(c.name, 80), kind: c.kind, delivery: c.delivery, lastCallAt: c.lastCallAt, generation: c.generation })) } : {}), ...(budget ? { budget } : {}), ...unplaced(facts), ...(dv.trashed ? { draftsTrashed: dv.trashed } : {}), ...signinNoteOf(signinDead(rec) ? [rec.label || rec.id] : []), records: withView(rec, records, { convId, agent: true, ...facts }).map((r) => (r && heldIds.has(String(r.id)) ? { ...r, heldText } : r)) };   // verify r1 F2: the title through the belt; r3 F6: the key + id
   }
   /**
    * STAMP AN AGENT'S READ (R3 §23 — the owner: "某个agent刚刚读取了的"): `en.
@@ -2934,12 +2942,14 @@ function create(engineCtx) {
    * read: a `separate` listing never walked answers `walked:false` and says so; `refresh --thread` is the only door
    * (its floor + the agent's share + the budget). The agent's copy: no tree, the place as words, no `by`.
    */
-  function readThreadFor(ctx, adapterId, convId, msg, { limit = 50 } = {}) {
+  async function readThreadFor(ctx, adapterId, convId, msg, { limit = 50, signal = null } = {}) {
     const { en, rec } = convFor(adapterId, convId);
     if (!en || !rec || rec.enabled === false) return ACL.notFound();
     if (!ACL.canSee(reachFor(ctx, rec, en).level)) return ACL.notFound();
-    const r = threadRead(adapterId, convId, msg, { limit, agent: true });
-    if (!r || !r.ok) return r && r.code === 'not-supported' ? r : ACL.notFound();
+    const r = await threadRead(adapterId, convId, msg, { limit, agent: true });
+    if (!stillSees(ctx, adapterId, convId)) return ACL.notFound();   // the reach again, after its waits (B-54e3)
+    if (askerLeft(signal)) return askerLeft(signal);
+    if (!r || !r.ok) return r && (r.code === 'not-supported' || r.code === 'places-unread') ? r : ACL.notFound();
     const th = r.thread || {};
     const recs = r.records || [];
     if (recs.length) stampAgentRead([en.key], ctx);   // r15483 (3): a thread's messages handed = a part of the conversation read
@@ -2947,7 +2957,7 @@ function create(engineCtx) {
       ok: true,
       conversation: { key: agentId(en.key), adapterId, id: agentId(convId), title: agentTitle(en, convId), polledAt: laneOf(en).lastPollAt || null },   // verify r2 F4: the thread READ's title (printed by `read --thread`) through the belt — r1 F2 took the thread REFRESH's; r3 F6: the key + id
       thread: { key: agentId(th.key || null), count: Number(th.count) || 0, lastAt: th.lastAt || null, walked: !!th.walked },   // verify r3 F6: the thread key (printed on the head line) as a line piece
-      records: recs,
+      records: recs, ...unplaced(r),
       ...(r.code === 'not-a-thread' ? { note: `(${NOT_A_THREAD})` } : th.walked ? {} : { note: '(thread not loaded here — the user\'s window loads it; ask again after)' }),
     };
   }
@@ -4395,7 +4405,7 @@ function create(engineCtx) {
     statsView, wakeLatencyFor, accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, accountFactsOf, fanTargets,
     wakeEffOf, storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherView, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf,
     convFor, stillSees, effectiveForAccount, accountScopeGrants, searchFor, readAroundFor, setPolicy, setReach, reachView, request, requestView, decideRequest,
-    directoryLists, setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readFor, readForAsync, readThreadFor, stampAgentRead, statusFor, proposalsListFor, setGrain, setAccess, setWatchers,
+    directoryLists, setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readForAsync, readThreadFor, stampAgentRead, statusFor, proposalsListFor, setGrain, setAccess, setWatchers,
     removePattern, setAssignment, setScopeAssignment, accessFor, accessForStats, estimateScope, migrateAggregated, migrateGrants, setFilter, estimateFilter,
     previewRule, membersNow, wakeAdmitOf, expireWatchRequests, withdrawWatchRequest, reconcileAsks, completeGrainActs, groupDeleted, healGrainRows, grainActsOwedNow, agentWatchCount, wakeHeldAt, grainReadAt, grainReadLive, heldRead, resurfacePointers, openAccessPointers, holdAside,
   };

@@ -781,6 +781,7 @@ console.log('⑤ the channels index in two columns: a person\'s act / a decision
     [E, 'create > settleSelf', 0, 1, 'B-f276 family r3188: the rows indexed while the account\'s own id was unknown, settled at its people memo\'s lift — re-derived (the own stamp, the read mark, the count)'],
     [E, 'create > walkStep', 0, 1, 'B-5ab4 step 3A: the walk\'s read-mark belt (an unset readAt below the oldest held record) — re-set before the next walked page'], [E, 'create > walkEnd', 0, 1, 'B-5ab4 step 3A: a conversation\'s walk ended (the vendor has nothing older / its limit) — a lost mark asks one page again and learns it again'],
     [E, 'create > setRefresh', 1, 0, 'a conversation\'s refresh cadence'], [E, 'create > markRead', 1, 0, 'the person\'s read mark'],
+    [E, 'create > recount', 0, 1, 'B-54e3: the unread count of a row whose read mark a push moved, counted again off the loop — re-derived from the log'],
     [E, 'create > keepPending', 1, 0, 'held hits — a message that must still be delivered'], [E, 'create > reserveWake', 1, 0, 'MONEY: the wake cap\'s reservation before the billed wake'],
     [E, 'create > wakeNow', 3, 0, 'MONEY: the wake\'s final row; the carried hits it took; the carried rows a watcher was already handed (B-43bc third cure, L1: the mark at the wake site — no wake, the rows done)'], [E, 'create > flushScopeNow', 2, 1, 'the digest\'s delivery (durable) · its refusal stamp (paced) · the rows whose every record this watcher was already handed (durable; B-43bc third cure, L1)'],
     [E, 'create > stashHits', 3, 0, 'the carried hits handed over — a lost clear hands them again · the woken-for ledger of the next-turn road (round 2: a later recall must reach the agent — as in wakeNow)'], [E, 'create > stashPending', 1, 0, 'the carried hits handed over'], [E, 'create > doorAtLanding', 1, 0, 'B-574d (主开发 r15177): a hand-over\'s door, written once the list is on disk — a lost one starts the same message again for the same receiver'],
@@ -838,7 +839,7 @@ console.log('⑤ the channels index in two columns: a person\'s act / a decision
   function sumOf(g) { let n = 0; for (const [d] of g.values()) n += d; return n; }
   ok(!unawaitedNow.length, `every durable index update is AWAITED (the answer waits for the disk) — ${sumOf(got)} durable sites`, unawaitedNow);
   {   // CONTROL (round 2, law F): markRead's await removed — the flag still says durable, the AWAIT pin is red by name
-    const esrc0 = fs.readFileSync(path.join(REPO, E), 'utf8'), AW = 'if (!known(adapterId, convId)) return false;\n    let changed = false, found = false;\n    await store.index.update(';
+    const esrc0 = fs.readFileSync(path.join(REPO, E), 'utf8'), AW = 'newest = records[records.length - 1];\n      await store.index.update(';
     const n0 = unawaited.length; if (esrc0.split(AW).length === 2) ixSites({ [E]: esrc0.split(AW).join(AW.replace('await store.index.update(', 'store.index.update(')) });
     const added = unawaited.slice(n0); unawaited.length = n0;
     ok(esrc0.split(AW).length === 2 && verdictOfGuard(added.some((x) => /«create > markRead»/.test(x))), `CONTROL: markRead's update without its await (the flag kept) is red by name (${added.join(', ') || 'nothing flagged'})`);

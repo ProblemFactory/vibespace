@@ -229,16 +229,16 @@ console.log('§2-log an audit log that takes no line (B-574d, 主开发 r15483 (
   const dataDir = path.join(ROOT, 'e-log'), said = [], W = { kind: 'agent', id: 'agent-1', name: 'Worker' };
   const eng = ENG.create({ dataDir, grants: require(path.join(REPO, 'src/server/grants-store.js')).create({ dataDir }), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, log: { log() {}, warn: (...a) => said.push(a.join(' ')), error() {} }, liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: ['g1'] }] });
   await eng.pass(A, { force: true });
-  const sees = () => eng.readFor(AG, A, C, {}).ok === true, file = eng.store.auditFile;
+  const sees = async () => (await eng.readForAsync(AG, A, C, {})).ok === true, file = eng.store.auditFile;
   const ops = () => fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.kind === 'acl').map((l) => l.op).join();
-  const g0 = await eng.setReach(A, C, { principal: W, level: 'visible' }), had = sees(), first = ops();
+  const g0 = await eng.setReach(A, C, { principal: W, level: 'visible' }), had = await sees(), first = ops();
   fs.rmSync(file); fs.mkdirSync(file);   // a folder stands where the log goes: every line of it is refused
-  const rv = await eng.setReach(A, C, { principal: W, level: null }), after = sees();
+  const rv = await eng.setReach(A, C, { principal: W, level: null }), after = await sees();
   ok(g0.ok && had && first === 'grant' && rv.ok === true && after === false, 'the log refuses its line: the revoke goes on and is answered — the agent sees the conversation no more', { g0: g0.ok, had, first, rv, after });
   const grants = path.join(dataDir, 'grants.json');
   fs.rmSync(grants); fs.mkdirSync(path.join(grants, 'x'), { recursive: true });
   const no = await eng.setReach(A, C, { principal: W, level: 'visible' });
-  ok(no.ok === false && no.code === 'not_written' && sees() === false, 'a grant whose own record cannot be written is refused by name: nothing handed out, nothing in memory', no);
+  ok(no.ok === false && no.code === 'not_written' && (await sees()) === false, 'a grant whose own record cannot be written is refused by name: nothing handed out, nothing in memory', no);
   ok(said.filter((l) => l.includes('audit.ndjson not written')).length === 1, '…and the log\'s refusal is said once', { said: said.filter((l) => l.includes('audit')) });
   fs.rmdirSync(file); eng.stop();
   ok(ops() === 'revoke', 'the revoke\'s owed line is written when the disk takes it (here at the stop) — and none of the refused grant', { ops: ops() });
@@ -317,8 +317,7 @@ console.log('§2c agents never receive HTML: the agent route census + every agen
   const JUDGED = {
     listFor: 'conversation rows (titles, counts, reach) — no record; driven below',
     listColdFor: 'B-f37d C4d: listFor\'s rows and the older threads the agent may see or request, by the one row maker (agentRowOf) — no record; driven in test-channel-cold-agents',
-    readFor: 'records through withoutBlocks (no tree, no role:body attachment); driven below',
-    readForAsync: 'row B-5ab4 unit one: readFor\'s ONE answer (readReply: withView, withoutBlocks) over a page of the stored log read off the loop; driven in §U',
+    readForAsync: 'the ONE read (readReply: withView\'s agent copy — withoutBlocks: no tree, no role:body attachment; driven below) over a page of the stored log read off the loop; driven in §U',
     searchFor: 'hits = {key, title, text ≤ 400, ids}; driven below',
     statusFor: 'proposals — the agent\'s / the owner\'s own words; driven below',
     accessFor: 'grains (ids, modes, authority); driven below',
@@ -604,7 +603,7 @@ const MU = mutantU('chan-acl-u5', REPO);
     '§U a boundary the log does not hold is refused by name (before-not-found); --before-at reads the records stored before that time', { nf: nf.code, bt: bt.records && bt.records.map((r) => r.vendorId), older: bt.older });
   const uCtx = uCtxs[uCtxs.length - 1];
   // R6's red: a copy whose every page stamps — after the walk the stamp is the OLDEST page's
-  const STAMPALL = MU.load('src/server/channels-access.js', editAnchor(ASRC_U, '    const r = readReply(ctx, c.en, c.rec, adapterId, convId, pg.records, since, msg === null && at === null);', '    const r = readReply(ctx, c.en, c.rec, adapterId, convId, pg.records, since, true);', 'src/server/channels-access.js'), 'every-page-stamps').create(uCtx);
+  const STAMPALL = MU.load('src/server/channels-access.js', editAnchor(ASRC_U, '    const r = readReply(ctx, c.en, c.rec, adapterId, convId, facts.records, facts, since, msg === null && at === null);', '    const r = readReply(ctx, c.en, c.rec, adapterId, convId, facts.records, facts, since, true);', 'src/server/channels-access.js'), 'every-page-stamps').create(uCtx);
   { let q = await STAMPALL.readForAsync(AG, A, C, { limit: 200 }); let lastMax = 0; for (let g = 0; q && q.ok && g < 50; g++) { lastMax = q.records.reduce((m, r) => Math.max(m, Number(r.at) || 0), 0); if (!q.nextBefore) break; q = await STAMPALL.readForAsync(AG, A, C, { limit: 200, before: q.nextBefore }); }
     await eng.store.index.update(() => { });
     const sr = stampOf();
@@ -909,9 +908,7 @@ console.log('§W row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): the person\'s
   const intrudersSay = (xs) => xs.map((r) => `${r.vendorId} at ${new Date(Number(r.at)).toISOString()}`).join(', ');
   const endsOf = (recs) => (Array.isArray(recs) && recs.length ? [recs.length, recs[0].vendorId, recs[recs.length - 1].vendorId] : [Array.isArray(recs) ? 0 : String(recs)]);
   const head = W.eng.store.readTail(A, C, { limit: 100000 })[0];   // the fixture's own look at the log's head (before any meter)
-  // the conversation's VIEW warmed first: its thread index reads the newest THREAD_IX_RECORDS (5 000) records once — a COUNT, the
-  // release's bound (a log under the bounds held no more), cached for the conversation; judged on its own below
-  const lines5 = fs.readFileSync(W.file, 'utf8').split('\n').filter(Boolean), newest5k = lines5.slice(-5000).reduce((n, l) => n + Buffer.byteLength(l) + 1, 0);
+  // the conversation's VIEW warmed first: where its messages stand is read once, the newest 5 000 records — off the loop (B-54e3)
   // 主开发 r7855: the declared name field's reads counted over the same view (the engine asks src/channel-settings.js's declaredKey)
   const CSET = require(path.join(REPO, 'src/channel-settings.js'));
   const nameReads = () => { const d0 = CSET.declaredKey; let n = 0; CSET.declaredKey = (kind, role, ...a) => { if (role === 'nameField') n += 1; return d0(kind, role, ...a); }; return { done: () => { CSET.declaredKey = d0; return n; } }; };
@@ -926,12 +923,12 @@ console.log('§W row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): the person\'s
   if (inW.length) console.log('  · §W a page 60 records from the head of the log: judged nothing — its scene did NOT FORM (the leg above)');
   else ok(size > 3 * 2 * 1048576 && ids(page) === want && ids(rel) === want && local.ok && local.source === 'local' && ids(local.records) === want && syncBytes === 0,
     `§W a page 60 records from the head of a ${(size / 1048576).toFixed(1)} MiB log: the route's messagesAsync and loadOlder's local page answer the release's 50 records, and NOT ONE byte of the log is read synchronously (${syncBytes})`, JSON.stringify({ size, syncBytes, want: endsOf(W.stand.slice(10, 60)), page: endsOf(page), rel: endsOf(rel), local: { ok: local.ok, source: local.source, code: local.code || null, records: endsOf(local.records) } }));
-  ok(Array.isArray(newest) && newest.length === 50 && warm > 0 && warm <= newest5k + 2 * 1048576 && warm < size - 2 * 1048576,
-    `§W the view's one synchronous read is its thread index — the newest 5 000 records, once a conversation (a count, the release's bound): ${warm} bytes of ${size}, never a walk to a boundary`, { warm, newest5k, size });
+  ok(Array.isArray(newest) && newest.length === 50 && !newest.places && warm === 0,
+    `§W the first page of a conversation nobody read yet, with where its messages stand (5 000 records read for it): NOT ONE byte of the log read synchronously (${warm} of ${size}; B-54e3)`, { warm, size, places: newest && newest.places });
   // 主开发 r7855: THE NAME FIELD ONCE A BATCH — that view builds the thread index over 5 000 records; the vendor's declared name row (and
-  // its setting) is read ONCE for the build and once for the page's own records, never once a record (a hub's loop was held 1.3–1.5 s
-  // with its sample in declaredKey under nameFieldOf: every record of every index built again read it)
-  ok(nameN >= 1 && nameN <= 3, `§W the view's thread index (5 000 records) and its page read the declared name field ${nameN} time(s): once a batch, never once a record`, { nameN });
+  // its setting) is read a few times for the build (before it, after it, by who takes it) and once for the page's own records, never
+  // once a record (a hub's loop was held 1.3–1.5 s with its sample in declaredKey under nameFieldOf: every record of every index built again read it)
+  ok(nameN >= 1 && nameN <= 6, `§W the view's thread index (5 000 records) and its page read the declared name field ${nameN} time(s): once a batch, never once a record`, { nameN });
   { const NAMEPER = MU.load('src/server/channels-engine.js', editAnchor(ESRC_W, 'field: field == null ? nameFieldOf(rec.kind) : field,', 'field: nameFieldOf(rec.kind),', 'src/server/channels-engine.js'), 'name-per-record');
     const Wn = await world(NAMEPER, 'name-red', 600);
     try { const nr2 = nameReads(); await Wn.eng.messagesAsync(A, C, { limit: 50 }); const nameRed = nr2.done();
@@ -947,12 +944,11 @@ console.log('§W row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): the person\'s
   const top = await W.eng.loadOlder(A, C, { before: head.at, beforeId: head.vendorId, limit: 50 });
   syncBytes = c.done();
   ok(top.ok === true && top.source === 'vendor' && syncBytes === 0, `§W loadOlder at the log's head (the stored copy ends: a vendor page asked, landed in front, the page read again): NOT ONE byte of the log read synchronously (${syncBytes}; source ${top.source}, ${top.fetched || 0} fetched)`, { top: { ok: top.ok, source: top.source, code: top.code, fetched: top.fetched }, syncBytes });
-  let threw = null; try { W.eng.messages(A, C, { before: edge.at, beforeId: edge.vendorId, limit: 50 }); } catch (e) { threw = e; }
-  ok(!!threw && threw.code === 'EPAGEASYNC' && Array.isArray(W.eng.messages(A, C, { limit: 5 })), 'the synchronous messages() serves the newest page only — a page before a boundary is refused by name (EPAGEASYNC: read it off the loop)');
+  ok(W.eng.messages === undefined && W.eng.readFor === undefined, 'the synchronous doors of a page are gone (messages(), an agent\'s readFor()): every reader waits off the loop (B-54e3)');
   const routeSrc = fs.readFileSync(path.join(REPO, 'src/routes/channels.js'), 'utf8');
   ok(/router\.get\('\/api\/channels\/:adapterId\/:convId\/messages', async \(req, res\) =>/.test(routeSrc) && routeSrc.includes('const records = await engine().messagesAsync(req.params.adapterId, req.params.convId, { before, beforeId, limit });'), 'the window\'s route awaits messagesAsync (the page off the loop)');
   // RED: an engine whose page reader is the synchronous walk (the release's readTail) reads the log on the loop at the same pages
-  const SYNCPAGE = MU.load('src/server/channels-engine.js', editAnchor(ESRC_W, "    try { const r = await store.readTailSettled(adapterId, convId, opts); if (!r.stale) return { records: r.records }; err = Object.assign(new Error('the log was rewritten under both reads of the page'), { code: 'ECHANGED' }); } catch (e) { err = e; }", '    return { records: store.readTail(adapterId, convId, opts) };   // RED: the synchronous walk', 'src/server/channels-engine.js'), 'sync-page');
+  const SYNCPAGE = MU.load('src/server/channels-engine.js', editAnchor(ESRC_W, "    try { const r = await readWithin(`page ${adapterId}/${convId}`, () => store.readTailSettled(adapterId, convId, opts)); if (!r.stale) return { records: r.records }; err = Object.assign(new Error('the log was rewritten under both reads of the page'), { code: 'ECHANGED' }); } catch (e) { err = e; }", '    return { records: store.readTail(adapterId, convId, opts) };   // RED: the synchronous walk', 'src/server/channels-engine.js'), 'sync-page');
   const Wr = await world(SYNCPAGE, 'red');
   const cr = countSync(Wr.file);
   const edgeR = Wr.stand[60];   // its own world's boundary (the same id; its instant never borrowed from the kept world's)

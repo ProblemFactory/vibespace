@@ -33,12 +33,16 @@
 //      "…あなたとしてす…" (the "sent at once, as you" half gone — the main composer's nowrap + ellipsis rule). It wraps
 //      in the pane. Here: the rule over the pane's REAL composer (the fake DOM of ②) — the layout itself is measured
 //      in chrome (test-channel-threads-ui (h), ja + zh at 360 px, with the pre-fix rule injected as its control).
+//   ⑦ WHAT THE PANE SHOWS IS THE OPEN THREAD's (B-54e3; the pane reads its thread again whenever its conversation moves, so an answer meets
+//      a switch far more often): thread A's answer came after B was opened — B's pane took A's root, count and key, and asked for A again; the
+//      words typed for A stood in B's box, and a send that ended after the switch gave A's box its sent words back; «No replies yet.» said
+//      once more at every read. The REAL pane over the fake DOM of ②, each answer given by hand; a RED copy each.
 // Zero vendor calls (the fake adapters in-process); per-pid scratch dirs. Run: node scripts/test-channel-threads-naive.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -232,6 +236,79 @@ console.log('⑥ the pane\'s composer line — where and how a reply goes — is
   const pre = css.replace(RULE, '.chanthread-composer .x-removed {');
   ok(pre !== css && !judge(pre), 'CONTROL: the stylesheet without the rule is judged red (the chrome leg shows the same copy cutting "…あなたとしてす…")');
   ok(verdictOf(read('scripts/test-channel-threads-ui.mjs').includes("whole(pane.querySelector('.chanthread-foot .chanwin-note-text'), 'pane composer line')")), 'WIRING: the chrome leg (h) measures the pane composer line whole in zh and ja at 360 px');
+}
+// ═══ ⑦ what the pane shows is the open thread's ══════════════════════════════════════════════════════
+console.log('⑦ the pane: an answer, the words of a box, a line it says of itself — each the open thread\'s, and once');
+{
+  // its toast's door is a list here (the page's needs a page); the rest is the shipped pane
+  const SRC = anchored(fs.readFileSync(PANE_PATH, 'utf-8'), "import { fetchJson, showToast, markTyped } from './utils.js';", "import { fetchJson, markTyped } from './utils.js';\nconst showToast = () => {};", 'the toast');
+  const paneOf = async (tag, ...cut) => import(pathToFileURL(M.write(PANE_PATH, cut.length ? anchored(SRC, cut[0], cut[1], tag) : SRC, tag)).href);
+  const PANE = await paneOf('pane-real');
+  const TWO = { a: [REC('a0', 'the root of A'), REC('a1', 'a reply in A', { replyTo: 'a0' })], b: [REC('b0', 'the root of B'), REC('b1', 'a reply in B', { replyTo: 'b0' })] };
+  const of = (k, more = {}) => ({ ok: true, records: TWO[k], thread: { key: `${k}0`, root: `${k}0`, count: 1, separate: false, walked: true }, ...more });
+  const LATE = { ok: false, code: 'places-unread', error: 'could not be read just now' };
+  /** the pane of one module; every ask of it is answered by hand */
+  const world = (mod) => {
+    const asks = [], host = new El('div'); host.clientWidth = 1000;
+    globalThis.fetch = (url, o = {}) => new Promise((go) => { asks.push({ url: String(url), body: o.body ? JSON.parse(o.body) : null, answer: (x) => go({ json: async () => x }) }); });
+    const conv = { offers: { threadReply: { offered: true, why: null } }, policy: { mode: 'direct' }, authority: 'send' };
+    const p = mod.createThreadPane(host, { base: '/c', renderRecord: (rec) => { const r = new El('div'); r.className = 'chanmsg'; r.dataset.vid = rec.vendorId; r.textContent = rec.text; return r; }, getConv: () => conv, observe: () => { } });
+    const foot = () => p.el.querySelector('.chanthread-foot'), list = () => p.el.querySelector('.chanthread-list').children;
+    return {
+      p, box: () => foot().querySelector('textarea'), rows: () => list().filter((n) => n.classList.contains('chanmsg')).map((n) => n.dataset.vid).join(),
+      lines: () => list().filter((n) => n.classList.contains('chanwin-empty') || n.classList.contains('chanthread-note')).length,
+      type: (v) => { const ta = foot().querySelector('textarea'); ta.value = v; for (const f of ta.listeners.input || []) f({ target: ta }); },
+      press: () => foot().querySelector('[data-thread-send]').click(),
+      ask: async () => { for (let i = 0; i < 40 && !asks.length; i++) await tick(); const x = asks.shift() || { url: 'nothing asked', answer: () => { } }; return x; },
+      quiet: async () => { for (let i = 0; i < 8; i++) await tick(); return asks.length; },
+    };
+  };
+  const open = async (w, k, more = {}) => { w.p.open({ key: `${k}0`, root: `${k}0`, count: 1, ...more }); const x = await w.ask(); x.answer(of(k)); await w.quiet(); return x.url; };
+
+  const race = async (mod) => {
+    const w = world(mod);
+    w.p.open({ key: 'a0', root: 'a0', count: 1 }); const first = await w.ask();
+    w.p.open({ key: 'b0', root: 'b0', count: 1 }); first.answer(of('a'));
+    const second = await w.ask(), key = w.p.key(); second.answer(of('b')); await w.quiet();
+    const o = { asked: second.url.split('?')[0], key, rows: w.rows() }; w.p.close(); return o;
+  };
+  const g = await race(PANE), r = await race(await paneOf('pane-any-answer', '    if (cur !== at) return 0;\n', ''));
+  ok(g.asked === '/c/thread/b0' && g.key === 'b0' && g.rows === 'b0,b1', 'A opened, then B before A is answered: B is asked for, and B\'s replies are drawn', J(g));
+  ok(r.key === 'a0' && r.asked === '/c/thread/a0', `RED, any answer taken: the pane of B becomes ${r.key}'s and asks for it again`, J(r));
+
+  const words = async (mod) => {
+    const w = world(mod), o = {};
+    await open(w, 'a'); w.type('words for A'); await open(w, 'b'); o.inB = w.box().value; w.type('words for B');
+    await open(w, 'a'); o.inA = w.box().value;
+    w.press(); const sent = await w.ask(); o.to = sent.body.replyTo; await open(w, 'b');
+    sent.answer({ ok: true, proposal: { state: 'sent' } }); await w.quiet(); o.stillB = w.box().value;
+    await open(w, 'a'); o.after = w.box().value;
+    w.type('one more'); w.press(); const last = await w.ask(); w.p.close(); last.answer({ ok: true, proposal: { state: 'sent' } }); await w.quiet();
+    await open(w, 'a'); o.closed = w.box().value; w.p.close(); return o;
+  };
+  const wg = await words(PANE), wr = await words(await paneOf('pane-box-of-any', 'if (footOf && ta) drafts.set(footOf.key, ta.value);', 'if (cur && ta) drafts.set(cur.key, ta.value);'));
+  const sr = await words(await paneOf('pane-sent-stays', '      drafts.delete(at.key); targets.delete(at.key);\n', '      if (cur) { drafts.delete(cur.key); targets.delete(cur.key); }\n'));
+  ok(wg.inB === '' && wg.inA === 'words for A' && wg.to === 'a0' && wg.stillB === 'words for B' && wg.after === '' && wg.closed === '', 'the words typed in a thread wait for that thread; sent, they leave its box, whatever is open when the answer comes — B, or no pane at all', J(wg));
+  ok(wr.inB === 'words for A', `RED, a box kept under the thread that is open: B's holds «${wr.inB}»`, J(wr));
+  ok(sr.after === 'words for A', `RED, the open thread's words dropped at a send's end: A's box holds «${sr.after}» once more`, J(sr));
+
+  const NONE = { ok: true, code: 'thread-not-loaded', records: [], thread: { key: null, root: 'a0', count: 0, separate: false, walked: false } };
+  const said = async (mod) => {
+    const w = world(mod), o = {};
+    w.p.open({ key: 'a0', root: 'a0', count: 0 }); (await w.ask()).answer(NONE); await w.quiet(); o.first = w.lines();
+    for (let i = 0; i < 3; i++) { w.p.onConversation(); (await w.ask()).answer(NONE); await w.quiet(); } o.again = w.lines();
+    for (let i = 0; i < 2; i++) { w.p.onConversation(); (await w.ask()).answer(LATE); await w.quiet(); } o.late = w.lines();
+    w.p.onPlaces(); (await w.ask()).answer(of('a')); await w.quiet(); o.then = [w.lines(), w.rows()].join(' ');
+    // a thread listed apart: the walk's own refusal, the same line, and the walk asked again when they are read
+    w.p.open({ key: 'b0', root: 'b0', count: 1, separate: true }); (await w.ask()).answer(of('b', { thread: { ...of('b').thread, separate: true } }));
+    const walk = await w.ask(); o.walk = walk.url; walk.answer(LATE); await w.quiet(); o.walkSaid = w.lines();
+    w.p.onPlaces(); (await w.ask()).answer(of('b', { thread: { ...of('b').thread, separate: true } })); const more = await w.ask(); o.walkAgain = more.url; more.answer({ ok: true, appended: 0 }); await w.quiet(); o.walkThen = w.lines();
+    w.p.close(); return o;
+  };
+  const s = await said(PANE), sd = await said(await paneOf('pane-says-again', '    if (!prepend) dropEmpty();\n', ''));
+  ok(s.first === 1 && s.again === 1 && s.late === 1 && s.then === '0 a0,a1', 'a thread that is not loaded says so in one line, however often it is read; «could not be read» takes that line\'s place; read, neither stands', J(s));
+  ok(s.walk === '/c/thread/b0/refresh' && s.walkSaid === 1 && s.walkAgain === s.walk && s.walkThen === 0, 'a walk that could not be told says so once, is asked again when the replies are read, and its line goes', J(s));
+  ok(sd.again === 4, `RED, nothing swept: the same line stands ${sd.again} times`, J(sd));
 }
 globalThis.fetch = realFetch;
 delete globalThis.document;

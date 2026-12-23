@@ -205,10 +205,12 @@ console.log('④ other shapes');
 }
 await W.stop();
 
-console.log('⑥ the rows can fail: two copies of the engine, each with one line out');
+console.log('⑥ the rows can fail: an engine over a copy of its places, and a copy of the engine, each with one line out');
 {
+  const PL_REL = 'src/server/channel-places.js', PL_SRC = fs.readFileSync(path.join(REPO, PL_REL), 'utf8');
   const count = async (from, to, why, tag, drive) => { const E = await hub(M.load(ENG_REL, anchored(ENG_SRC, from, to, why), tag), tag, [[A, ROOM, room()]]); const got = await drive(E); await E.stop(); return got; };
-  const r1 = await count("c.recs.set(String(r.vendorId), r); c.ix = null; c.why = 'append';", "{ } c.ix = null; c.why = 'append';", 'an appended message left out of the index', 'no-fold', async (E) => { await page(E, ROOM); await E.store.appendRecords(A, ROOM, [msg(ROOM, 'a1', 12, 'dan', 'I shall be late', { threadKey: 'top-a', root: 't0', replyTo: 't2' })]); return page(E, ROOM, { before: T0 + 3 * MIN, beforeId: 'p', limit: 3 }); });
+  const unfolded = M.write(PL_REL, anchored(PL_SRC, 'if (e) { fold(e, w, viewer(adapterId).view); fit(e); }', 'if (e) fit(e);', 'an appended message left out of the index'), 'no-fold', { esm: false });
+  const r1 = await count("require('./channel-places.js')", `require(${JSON.stringify(unfolded)})`, 'the engine over that copy', 'no-fold', async (E) => { await page(E, ROOM); await E.store.appendRecords(A, ROOM, [msg(ROOM, 'a1', 12, 'dan', 'I shall be late', { threadKey: 'top-a', root: 't0', replyTo: 't2' })]); return page(E, ROOM, { before: T0 + 3 * MIN, beforeId: 'p', limit: 3 }); });
   ok(r1[0] === ROOM_ROWS[0], `RED (an appended message left out of the index): the root still counts two («${r1[0]}»)`, r1);
   const r2 = await count("const separate = th.listing === 'separate';\n    const t = now();", "const separate = th.listing === 'separate'; ix = null;\n    const t = now();", 'a page drawn without its index', 'no-index', (E) => page(E, ROOM));
   ok(r2.length === 12 && r2.every((x) => x.endsWith(' —')), 'RED (a page drawn without its index): no message says where it stands', r2);

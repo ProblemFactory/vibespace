@@ -661,6 +661,9 @@ const WHY_THREAD = 'in a thread you are in';
 const WHY_QUOTED = 'quoted your message';
 const WHY_SENT = 'a reply to a message this agent sent';
 const PLACE_WHYS = Object.freeze([WHY_REPLY, WHY_THREAD, WHY_QUOTED]);
+/** B-54e3 (主开发 r16155 / r16185): the why of a place rule that could not be decided — where the conversation's messages stand was not to be
+ *  had in time (`ctx.placesUnknown`). It counts as a hit and says so: a turn too many before a wake lost without a word. */
+const WHY_UNPLACED = 'where this message stands (in the chat or in a thread) could not be read';
 /** lane reply-to-sent: the `reply-to-sent` whys — ONE per shape, a fixed template the client words (channel-words
  *  wakeWhyText): {when} = the answered message's clock (UTC), {subject} = the sent mail's subject. */
 const SENT_WHYS = Object.freeze({ quote: 'quotes your message of {when}', thread: 'replies in the thread of your message of {when}', mail: 'in the thread of your mail "{subject}"' });
@@ -729,6 +732,15 @@ function threadOnlyCaps(caps) {
 function placeHit(rule, record, ctx) {
   const rec = record || {};
   if (isSystemRecord(rec) || isDraftRecord(rec)) return null;   // lane lark-system-records; lane gmail-draft-not-a-message
+  return placeTold(rule, rec, ctx) || (ctx && ctx.placesUnknown === true && placeOpen(rule, rec, ctx) ? WHY_UNPLACED : null);
+}
+/** Can the places that are not known still make this rule hit? Never for a message that names no other (no reply id, no root, no thread:
+ *  it stands plain in the chat, or heads a thread), nor for the sent rule where this principal sent nothing here. */
+function placeOpen(rule, rec, ctx) {
+  if (!str(rec.replyTo) && !str(rec.root) && !str(rec.threadKey)) return false;
+  return rule.kind !== 'reply-to-sent' || (ctx.sentByMe instanceof Map && ctx.sentByMe.size > 0 && !ctx.sentByMe.has(str(rec.vendorId)));
+}
+function placeTold(rule, rec, ctx) {
   if (rule && rule.kind === 'reply-to-sent') { const s = sentHit(rec, ctx) || (rule.infer === true ? inferHit(rec, ctx) : null); return s ? s.why : null; }   // + the judged road (lane dm-reply-infers)
   const mine = ctx ? mineOf(ctx) : null;
   if (!mine || !mine.size || !ctx || typeof ctx.kindOf !== 'function') return null;
@@ -2033,7 +2045,7 @@ function whyText(why) {
 }
 
 module.exports = {
-  RULE_KINDS, PLACE_RULE_KINDS, SENT_WINDOW_MS, SENT_MAX, SENT_WHYS, WHY_SENT, sentHit, INFER, INFER_WHY, INFER_WHY_BETWEEN, TURN_KINDS, turnKindOf, inferBetween, inferBetweenLine, inferKeyOf, inferRuleOf, inferCandidate, inferHit, inferWorth, threadOnlyCaps, hasSentRule, splitFilter, MATCH_MODES, PRINCIPAL_KINDS, ASSIGN_MODES, NOTIFY_MODES, AUTHORITIES,
+  RULE_KINDS, PLACE_RULE_KINDS, WHY_UNPLACED, SENT_WINDOW_MS, SENT_MAX, SENT_WHYS, WHY_SENT, sentHit, INFER, INFER_WHY, INFER_WHY_BETWEEN, TURN_KINDS, turnKindOf, inferBetween, inferBetweenLine, inferKeyOf, inferRuleOf, inferCandidate, inferHit, inferWorth, threadOnlyCaps, hasSentRule, splitFilter, MATCH_MODES, PRINCIPAL_KINDS, ASSIGN_MODES, NOTIFY_MODES, AUTHORITIES,
   DEFAULT_DIGEST_MINUTES, MIN_DIGEST_MINUTES, MAX_DIGEST_MINUTES, DEFAULT_DAILY_WAKE_CAP, MAX_DAILY_WAKE_CAP,
   BLOCK_MAX_RECORDS, BLOCK_MAX_CHARS, BLOCK_MAX_BYTES,
   validateRule, validateFilter, filterProblemText, MAX_RULES, ruleWhy, windowWords, placeHit, PLACE_WHYS, matchRecord, estimate,

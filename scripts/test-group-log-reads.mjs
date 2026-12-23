@@ -176,8 +176,8 @@ console.log('④ C3: the walk compares the line\'s OWN id — a record quoting t
   const a = await st.findRecordsAsync('groups', W.gid, ['gm-5', 'gm-none']), b = st.findRecordsBounded('groups', W.gid, ['gm-5', 'gm-none']);
   ok(!!a.get('gm-5') && a.get('gm-5').vendorId === 'gm-5' && a.get('gm-5').text === textOf(5) && a.get('gm-none') === null && !!b.records.get('gm-5') && b.records.get('gm-5').vendorId === 'gm-5' && b.records.get('gm-none') === null,
     '④ C3: a NEWER record whose bytes name «gm-5» (a quoted record inside it, the id in its words) is not taken for it — the walk parses the line, compares its own id and finds the real gm-5; an id only quoted finds nothing');
-  const TAKE = '      if (v && want.has(v)) { out.set(v, patchedOne(adapterId, convId, r)); want.delete(v); }\n';
-  const BYBYTES = '      { const hit = vendorIdsIn(l).find((x) => want.has(x)); if (hit) { out.set(hit, patchedOne(adapterId, convId, r)); want.delete(hit); } }\n';
+  const TAKE = '      if (v && want.has(v)) { out.set(v, patch(r)); want.delete(v); }\n';
+  const BYBYTES = '      { const hit = vendorIdsIn(l).find((x) => want.has(x)); if (hit) { out.set(hit, patch(r)); want.delete(hit); } }\n';
   const RB = MB.load('src/channel-store.js', anchored(SSRC, TAKE, BYBYTES, 'a walk that takes a line by its bytes'), 'by-bytes');
   const sr = RB.createChannelStore({ dir: path.join(ROOT, 'by-bytes', 'channels'), log: quiet });
   await sr.appendRecords('groups', 'g-q', [makeRecord({ adapterId: 'groups', convId: 'g-q', vendorId: 'gm-5', at: T0, author: { id: ME, name: 'me', isSelf: false, isBot: false }, text: textOf(5), mentions: [], raw: { kind: 'message' } }), { ...quoting, convId: 'g-q' }]);

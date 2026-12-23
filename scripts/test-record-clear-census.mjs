@@ -160,7 +160,7 @@ const GROUPS_RAW_OK = new Set(['readFolded', 'readFoldedAsync', 'originalsOf', '
 const CHANNELS_GATES = {
   adapterFor: 'store.index.entry(rec.id',                // lane webhook-l1-server: the adapter's `findRecord` dep reads ITS OWN account's indexed conversation
   flushPushBatch: 'store.index.entry(rec.id',           // the adapter record's own conversation
-  loadOlder: 'known(',
+  olderPage: 'known(',                                  // the older page's one road (loadOlder draws what it answers)
   walkEffect: 'store.index.live()',                     // B-5ab4 step 3A (lane lg-providers; its one writer, r7394 / r7395): the walk's effects — the head read's effect reads the conversation's index row first, then its log's oldest record
   walkHeadRead: { callers: ['walkEffect'] },            // U1's cure (主开发 r7267 (E)): a helper — the log's oldest record with a deadline, one read in flight a log; its one call site sits in walkEffect, after the index row
   storedHit: 'store.index.has(',                        // design 010: a vendor hit's "already stored?" — an index row first, then the conversation's oldest record / the id
@@ -176,9 +176,7 @@ const CHANNELS_GATES = {
   messageFacts: 'known(',                               // lane message-facts (B-f066): the owner's Details on a message stored before its facts
   search: 'adapterRecords().adapters.find',
   markRead: 'known(',
-  messages: 'known(',                                   // verify r1: the raw generic reader, gated since
   searchFor: 'adapterRecords().adapters',
-  readFor: 'convFor(',
   estimateScope: 'adapterRecords().adapters.find',
   estimateFilter: 'known(',
   previewRule: 'adapterRecords().adapters.find',        // lane notify-rules-r2 (int229): the Notify… dialog's OWNER-ONLY preview — the account's record
@@ -187,7 +185,6 @@ const CHANNELS_GATES = {
   // the .197 integration: the other lanes' readers (channel-threads' reactions / thread index, lane-pairing r6's reply
   // anchor), each with the gate that stands before its read
   onPushEvent: 'const p = pushRow(rec);',               // a push lane's own adapter record (the groups adapter has no push lane); the read only checks a message's membership
-  threadIxOf: 'store.index',                            // the log of a conversation with an index row — else the caller's records alone
   decisionTail: 'store.index.peek(',                    // lane decision-rule: the decision rule's thread digest (3 turns before a fresh record) — a KNOWN conversation's own log
   react: 'convOr404(',
   unreact: 'convOr404(',
@@ -217,7 +214,11 @@ const CHANNELS_GATES = {
   // lane channel-self-unread (int228): the unread RE-DERIVATION — a count past readAt (never a served record), the owner's own skipped;
   // flushPushBatch and markRead call it after their gates, countFresh (a helper of the three append sites) when the owner's own
   // message moves readAt — and each append site holds the conversation's index row before it counts
-  unreadSince: { callers: ['flushPushBatch', 'markRead', 'countFresh', 'settleSelf'] },
+  unreadSince: { callers: ['countFresh', 'settleSelf'] },
+  // B-54e3 (主开发 r16209 B): the same count read OFF THE LOOP — a helper; a person's mark-read after its known( gate, and a pushed batch
+  // that moved the read mark, after the flush held the conversation's index row
+  withCountedTail: { callers: ['markRead', 'recount'] },
+  recount: { callers: ['flushPushBatch'] },
   // B-f276 family r3188: the rows a pass indexed while the account's own id was unknown, settled at its people memo's lift — the row
   // held (store.index.entry) before its count is re-derived
   settleSelf: 'store.index.entry(',
@@ -1278,6 +1279,7 @@ const CACHES = {
   'src/lib/channel-window.js|rxAskedAt': 'lane channel-threads: when each message\'s reactions were last asked (vendor id → an instant)',
   'src/lib/channel-window.js|drawn': 'THE GROUP WINDOW: vendorId → the record behind a drawn row (its menu) — re-set from the broadcast\'s cleared records; an adapter window: vendor ids (Set)',
   'src/lib/channel-window.js|seen': 'vendor ids already drawn',
+  'src/lib/channel-window.js|pagesOwed': 'B-54e3: the queries of the pages drawn without their places (limit, a time, a vendor id) — asked again when the places come',
   'src/lib/channel-window.js|draftsSeen': 'lane gmail-draft-not-a-message: an ADAPTER window\'s unsent drafts (vendor id → the record its drafts section draws) — emptied by every rebuild (renderNow) and re-read from the page; a group message is never a draft',
   'src/lib/channel-window.js|known': 'B-ff04: a member\'s conversation id → the last NAME the log knew it by (author / mention / raw.name) — names, never words',
   'src/lib/channel-window.js|clearedSeen': 'vendorId → a record a broadcast said was CLEARED (the sentence) — r5 ⑧',

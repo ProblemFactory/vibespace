@@ -441,10 +441,10 @@ function dayStartClock() {
 {
   const esrc = engineSource(REPO);
   const PRE = esrc
-    .replace("      const newest = store.readTail(adapterId, convId, { limit: 1 })[0];\n      const stamp = Number.isFinite(at) ? at : (newest ? (Number(newest.at) || 0) : (en.readAt || 0));",
-             "      const stamp = Number.isFinite(at) ? at : now();")
+    .replace("Math.max(newest ? (Number(newest.at) || 0) : 0, Number(en.readAt) || 0, selfAtOf(heard, self));\n        const unread = unreadPast(upTo === null ? heard : [...records, ...heard], stamp, self);",
+             "now();\n        const unread = unreadPast(store.readTail(adapterId, convId, { limit: COUNT_RECORDS }), stamp, self);")
     .replace("    if (changed) notify([`${adapterId}/${convId}`]);", "    notify([`${adapterId}/${convId}`]);");   // B-f32b: the broadcast names the key
-  ok(PRE !== esrc && !/const newest = store.readTail/.test(PRE) && verdictOf(/\n    notify\(\[`\$\{adapterId\}\/\$\{convId\}`\]\);/.test(PRE)),
+  ok(PRE !== esrc && gateOf(/: now\(\);\n\s+const unread = unreadPast\(store\.readTail/.test(PRE)) && verdictOf(/\n    notify\(\[`\$\{adapterId\}\/\$\{convId\}`\]\);/.test(PRE)),
     'NEGATIVE CONTROL setup: the pre-fix markRead (now() + an unconditional notify) was reconstructed from the shipped bytes');
   const engCopy = patchPath('src/server', 'channels-engine');
   writeCopy(engCopy, PRE);
@@ -719,8 +719,7 @@ function dayStartClock() {
 
   // ⑦b NEGATIVE CONTROL — the r2 spelling `Math.max(now(), newest.at)`.
   const esrc = engineSource(REPO);
-  const PRE = esrc.replace("      const stamp = Number.isFinite(at) ? at : (newest ? (Number(newest.at) || 0) : (en.readAt || 0));",
-                           "      const stamp = Number.isFinite(at) ? at : Math.max(now(), Number(newest && newest.at) || 0);");
+  const PRE = esrc.replace("Math.max(newest ? (Number(newest.at) || 0) : 0, Number(en.readAt) || 0, selfAtOf(heard, self));", "Math.max(now(), Number(newest && newest.at) || 0);");
   ok(PRE !== esrc, 'NEGATIVE CONTROL setup: the r2 stamp was reconstructed from the shipped bytes');
   const engCopy = patchPath('src/server', 'channels-engine');
   writeCopy(engCopy, PRE);
@@ -2952,12 +2951,13 @@ console.log('⑰ the generic messages reader answers only a KNOWN conversation (
   ok(rk.status === 200 && gateOf(Array.isArray(rk.body.records)) && rk.body.records.length > 0, '…and the known conversation\'s route still pages', JSON.stringify(rk.status));
   // NEGATIVE CONTROL: the reader without the gate serves the group log's ORIGINAL line by path
   const esrc = engineSource(REPO);
-  const GATE = '    if (!known(adapterId, convId)) return null;\n';
-  // row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): the route reads through messagesAsync (off the loop) — its own gate line, removed with it
-  const GATE_ASYNC = "    if (!known(adapterId, convId)) return null;   // messagesAsync's gate — the same as messages' (row B-5ab4 unit 2b cure)\n";
-  ok(esrc.split(GATE).length === 2 && esrc.split(GATE_ASYNC).length === 2, 'the gate lines are present once each (the control removes exactly them: messages\' and the route\'s messagesAsync)');
+  // B-54e3: one reader is left (messagesAsync, the route's). It asks before the read, and after its waits it answers only for an account
+  // whose row still stands — the control takes both out
+  const GATE = '    if (!known(adapterId, convId)) return null;   // the gate, before the read and after what it waits for\n';
+  const GATE_AFTER = ": { there: false };\n    return there ? (said";
+  ok(esrc.split(GATE).length === 2 && esrc.split(GATE_AFTER).length === 2, 'the two gates of messagesAsync are present once each (the control removes exactly them)');
   const engCopy = patchPath('src/server', 'channels-engine');
-  writeCopy(engCopy, esrc.replace(GATE, '').replace(GATE_ASYNC, ''));
+  writeCopy(engCopy, esrc.replace(GATE, '').replace(GATE_AFTER, ": { there: true, records: pg.records };\n    return there ? (said"));
   const PE = require(engCopy);
   const pre = PE.create({ dataDir: path.join(ROOT, 'messages-gate-pre'), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {} });
   engines.push(pre);
@@ -3440,7 +3440,9 @@ console.log('\n⑰ lane channel-threads: the read shape (place + reactions), the
   const bogus = await eng.emojiImage(A, 'thumbsup');
   ok(gateOf(img.ok) && gateOf(fs.existsSync(img.file)) && trav.code === 'not-found' && bogus.code === 'not-found', 'a CUSTOM emoji\'s picture is fetched into the account\'s cache; a traversal key and a non-custom key are not-found (attack 22) before any path');
   // the agent's copy: no `by`, the words
-  const agentPage = await eng.withView(A, C, eng.store.readTail(A, C, { limit: 50 }), { agent: true });
+  const RXP = { kind: 'agent', id: 'agent-rx', name: 'Reader' };
+  await eng.setReach(A, C, { principal: RXP, level: 'visible' });
+  const agentPage = (await eng.readForAsync({ ...RXP, groups: [], msgLevelFor: () => 'none' }, A, C, { limit: 50 })).records || [];
   const ar = agentPage.find((r) => r.reactions);
   ok(gateOf(ar) && gateOf(ar.reactions.every((x) => !('by' in x) && !('byTruncated' in x))) && typeof ar.reactionsText === 'string' && !JSON.stringify(agentPage).includes('"by"') && verdictOf(agentPage.every((r) => !r.blocks)), 'the AGENT\'s copy (attack 12): reactions WITHOUT by / byTruncated, the words line, no render tree — "by" appears nowhere in its JSON');
   ok(verdictOf(agentPage.some((r) => r.placeText && (r.placeText.line || r.placeText.tag))), 'the agent\'s copy words the place (↳ replying to … / [thread …])');
@@ -7060,7 +7062,7 @@ console.log('\n㉖ lane lark-system-records: a vendor SYSTEM notice is never unr
   ok(r.read === 'a1:msg,n1:system,n2:system,old:system', "the read path serves the owner's stored shape (empty author, msg_type system) as kind system", r.read);
   // CONTROL: the unread re-derivation without the system rule counts the notices
   const src = engineSource(REPO);
-  const cut = src.replace('(r) => !FO.selfRead(r, self) && !FO.systemRead(r));', '(r) => !FO.selfRead(r, self));');
+  const cut = src.replace('Number(r.at) > sinceAt && !FO.selfRead(r, self) && !FO.systemRead(r));', 'Number(r.at) > sinceAt && !FO.selfRead(r, self));');
   const cp = patchPath('src/server', 'channels-engine-sys'); writeCopy(cp, cut);
   const c = await driveSys(require(cp), 'sys-notice-ctl');
   ok(cut !== src && c.marked === 2, 'CONTROL: a re-derivation without the system rule counts both notices after the read line (2) — RED', JSON.stringify(c.marked));

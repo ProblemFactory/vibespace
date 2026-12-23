@@ -36,7 +36,7 @@ function create(engineCtx) {
   const {
     agentTitle, agentId, agentEnvelope, INBOX_KEY, i18nKey, INBOX_SOURCE, RESOLVED_BY, serverSetting, registry, now, log, liveSessions, broadcast,
     userTodos, deliver, store, agentsWanted, live, BOOT_ID, adapterRecords, adapterFor, affordable, vendor, effectiveConvCaps, humanNameOf,
-    accountsBrief, conversationName, notify, kick, budgetRefusal, outlived, reactionsPerMin, threadIxOf, vocabularyOf, reactionsFor, offerNow,
+    accountsBrief, conversationName, notify, kick, budgetRefusal, outlived, reactionsPerMin, places, vocabularyOf, reactionsFor, offerNow,
     threadRefresh, rxBackedOff, rxBackoffRefusal, notePages, noteRxRateLimit, appendSides, react, unreact, refreshConvCaps, track, policyFor,
     policyRequiresReview, authorityCapsFor, healP2, effectiveFor, billedWake, reachFor, groupsOfSession, inheritedOfSession, ownNow = null, convFor, stillSees, effectiveForAccount,
     accountScopeGrants, recallMessage, collectWindowMs, CG,
@@ -525,9 +525,9 @@ function create(engineCtx) {
     if (vendorId === null || vendorId === undefined || vendorId === '') return null;
     try { return typeof store.findRecordAsync === 'function' ? await store.findRecordAsync(adapterId, convId, String(vendorId)) : (typeof store.findRecord === 'function' ? store.findRecord(adapterId, convId, String(vendorId)) : null); } catch { return null; }   // the chain follow (r6748 (4)): awaited — at any depth
   }
-  function newestStored(adapterId, convId) {
+  async function newestStored(adapterId, convId) {
     if (!store.index.live()[`${adapterId}/${convId}`]) return null;   // the .197 integration: a KNOWN conversation's log only (the clear census)
-    try { const tail = store.readTail(adapterId, convId, { limit: 1 }); return tail.length ? tail[tail.length - 1] : null; } catch { return null; }
+    try { const { records } = await store.readTailSettled(adapterId, convId, { limit: 1 }); return (records || []).at(-1) || null; } catch { return null; }   // B-54e3 (主开发 r16209 A): off the loop
   }
   /** `{ok:true, anchor, envelope}` (both null for a plain message) or `{ok:false, answer}` — the refusal as propose returns it. */
   async function replyTargetFor(rec, adapterId, convId, replyTo, { all = false, cc = null } = {}) {
@@ -542,7 +542,7 @@ function create(engineCtx) {
       const av = P.replyAnchorVerdict({ replyTo, convId, record });
       if (!av.ok) return { ok: false, answer: { ok: false, code: 'bad-proposal', why: av.code, error: av.why } };
     } else if (wantsEnvelope) {
-      record = newestStored(adapterId, convId);
+      record = await newestStored(adapterId, convId);
       if (!record) return { ok: false, answer: { ok: false, code: 'bad-proposal', why: 'reply-anchor', error: 'this conversation holds no stored message to reply to yet — refresh it, then propose again' } };
     }
     if (!record) return { ok: true, anchor: null, envelope: null };
@@ -717,7 +717,8 @@ function create(engineCtx) {
     let parentKey = null, parentFacts = null;
     if (v.proposal.replyTo) {
       try {
-        const ix = threadIxOf(adapterId, convId, null, 'send');
+        const { ix } = await places.placesFor(adapterId, convId, { by: 'send' });
+        if (!ix) throw new Error('where the answered message stands is not known');
         // quote-vs-topic (2026-09-28): "is the parent inside a thread" is THE classifier's answer (a reply chain — a
         // quote — is not a thread) — the window's tag reads the same one, so the card's placement and the list's tag
         // can never disagree; a thread reply to a message outside any topic records no key (the vendor mints it)
@@ -745,7 +746,7 @@ function create(engineCtx) {
     // WILL SEE it (`convCaps.audience`, D20), as the card's line
     let prepared = null;
     if (c0.prepareSend === true) {
-      try { prepared = await adapterFor(rec).adapter.prepareSend(convId, { text: v.proposal.text, known: knownPeopleOf(adapterId, convId) }); }   // B-82c2: the conversation's own people first
+      try { prepared = await adapterFor(rec).adapter.prepareSend(convId, { text: v.proposal.text, known: await knownPeopleOf(adapterId, convId) }); }   // B-82c2: the conversation's own people first
       catch (err) { return { ok: false, code: 'send-not-available', why: 'prepare-send', error: `who this message would notify could not be resolved (${(err && err.code) || 'unknown'}) — nothing was created; propose it again` }; }
       if (prepared.tooLong) return { ok: false, code: 'bad-proposal', why: 'too-long', error: `this message is longer than ${prepared.sendMax || 4000} characters — nothing was created; split it` };
       if (prepared.unresolved.length) return { ok: false, code: 'bad-proposal', why: 'mention-ambiguous', ambiguous: prepared.unresolved.slice(0, 10), error: `${sharedNameWords(prepared.unresolved)} — nothing was created` };
@@ -1178,9 +1179,9 @@ function create(engineCtx) {
     // (rule B: said on the card, with the read's reason), the at-words past the bounds (said), the proposal's member read's key
     ...(Array.isArray(d.places) && d.places.length ? { places: d.places.slice() } : {}), ...(Array.isArray(d.unchecked) && d.unchecked.length ? { unchecked: d.unchecked.slice(), ...(d.uncheckedWhy ? { uncheckedWhy: d.uncheckedWhy } : {}) } : {}),
     ...(Number.isInteger(d.unread) && d.unread > 0 ? { unread: d.unread } : {}), ...(typeof d.readKey === 'string' ? { readKey: d.readKey } : {}), at: d.at });
-  function knownPeopleOf(adapterId, convId) {
+  async function knownPeopleOf(adapterId, convId) {
     let recs = [];
-    try { recs = store.readTail(adapterId, convId, { limit: LOOK_BACK_PEOPLE }); } catch { recs = []; }
+    try { recs = (await store.readTailSettled(adapterId, convId, { limit: LOOK_BACK_PEOPLE, cold: true })).records; } catch { recs = []; }   // B-54e3 (主开发 r16209 A): off the loop; no place is asked
     const byId = new Map();
     for (const r of Array.isArray(recs) ? recs : []) {
       const a = r && r.author;
@@ -1198,7 +1199,7 @@ function create(engineCtx) {
     const rec = adapterRecords().adapters.find((r) => r.id === p0.adapterId) || null;
     if (!rec) return { ok: true, prepared: null };   // the approval's recheck refuses it by name
     let fresh;
-    try { fresh = await adapterFor(rec).adapter.prepareSend(p0.convId, { text, known: [...pairsOf(p0.prepared), ...knownPeopleOf(p0.adapterId, p0.convId)], ...(p0.prepared && typeof p0.prepared.readKey === 'string' ? { readKey: p0.prepared.readKey } : {}) }); }   // B-82c2: the edit decides as the proposal did (its one member read kept)
+    try { fresh = await adapterFor(rec).adapter.prepareSend(p0.convId, { text, known: [...pairsOf(p0.prepared), ...await knownPeopleOf(p0.adapterId, p0.convId)], ...(p0.prepared && typeof p0.prepared.readKey === 'string' ? { readKey: p0.prepared.readKey } : {}) }); }   // B-82c2: the edit decides as the proposal did (its one member read kept)
     catch (err) { return { ok: false, code: 'send-not-available', why: 'prepare-send', error: `who the edited message would notify could not be resolved (${(err && err.code) || 'unknown'}) — nothing was sent; approve it again` }; }
     if (fresh.tooLong) return { ok: false, code: 'bad-proposal', why: 'too-long', error: 'the edited message is longer than one message may be here — nothing was sent; shorten it' };
     if (fresh.unresolved.length) return { ok: false, code: 'bad-proposal', why: 'mention-ambiguous', ambiguous: fresh.unresolved.slice(0, 10), error: `${sharedNameWords(fresh.unresolved)} — nothing was sent` };

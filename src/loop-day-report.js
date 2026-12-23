@@ -13,27 +13,28 @@
  *     idle-under-1h=<n> idle-1-2h=<n> idle-2-4h=<n> idle-over-4h=<n> turn-unknown=<n> ages-read=<n>/<n> browsers-ready=<n> browsers-idle-1h=<n>
  *     page-sockets=<n> device-links=<n> ws-in=<n> ws-out=<n> parsed=<M chars> creates=<n> resumes=<n> writes=<n> write-max=<s>
  *     thread-entry-builds="<cause> <n>; …" thread-entry-askers="<asker> <n>; …" thread-entry-ms=<sum>/<longest>
- *     thread-index-makes="<cause> <n>; …" thread-index-askers="<asker> <n>; …" thread-index-ms=<sum>/<longest> thread-warms=<n> thread-standing=<n>/<n>
+ *     thread-index-makes="<cause> <n>; …" thread-index-askers="<asker> <n>; …" thread-index-ms=<sum>/<longest> thread-warms=<n> thread-line=<n> thread-late=<n> thread-slice=<ms> thread-standing=<n>/<n>
  *     log-set-reads=<n> log-set-ms=<sum>/<longest> log-reads=<n> log-read-ms=<sum>/<longest> side-set-reads=<n> side-set-ms=<sum>/<longest> side-page-reads=<n> side-page-ms=<sum>/<longest>
  *     vault-direct-starts=<n> program-starts=<starter|direct-since-<minute>Z|?>
  * vault-direct-starts = the hour's job starts the jobs engine made ITSELF by design (B-91aa's remainder, 主开发 r4591 (A)): a VAULT job's
  * wrapper (its values ride the hub's own pipe on fd 3), counted by the starter's `directJobs`; every other job starts through the starter
  * thread-… = WHAT A CHANNEL'S THREADS COST THE LOOP (B-54e3, 主开发 r16155 B: read for a day before the index's own cut is ruled). An ENTRY =
- * the newest records of one conversation, read and viewed (channels-engine.js threadIxOf / threadIxWarm); an INDEX = made whole over them. Each
- * is counted by its cause and by who asked, fixed words alone (THREAD_WORDS; anything else is «other», so a mistyped word shows), «none» when
- * the hour had none; ms = how long each held the loop in its one stretch, whole milliseconds, their sum and the longest one. An entry a REDRAW
- * made is timed for its view only: its read comes off the loop in windows, whose parse runs on the loop between two reads and is in no count. thread-warms = the most builds read off the loop at once; thread-standing = the entries that
- * stand and the records they hold, at the cut
+ * the newest records of one conversation, read off the loop and viewed (src/server/channel-places.js); an INDEX = made over them. Each is
+ * counted by its cause and by who asked, fixed words alone (THREAD_WORDS; anything else is «other», so a mistyped word shows), «none» when the
+ * hour had none; ms = the loop's time of its slices together, whole milliseconds, their sum over the hour and the largest one's (never one
+ * hold: thread-slice is the longest of those; the parse of the read's windows runs between two reads and is in no count). thread-warms = the
+ * most logs read for it at once; thread-line = the most builds waiting and in work; thread-late = who waited past the bound and was answered
+ * without; thread-standing = the entries that stand and the records they hold, at the cut
  * log-set-… log-read-… side-set-… side-page-… = THE READS OF A CHANNEL CONVERSATION'S FILES THAT HELD THE LOOP (主开发 r16194; LOG_READS), read and
  * parse together: log-set = the set a writer judges by, made from the log's newest 8,000 records (a conversation's first message since the
  * start, or since its set was let go); log-read = every other synchronous read of a message log (the count of the unread after a mark-read, a
- * push or one's own message; one message by its id; a thread entry's, which is in thread-entry-ms too); side-set = the side log's newest
+ * push or one's own message; one message by its id); side-set = the side log's newest
  * 2 MiB (its own set, the place patches' first ask, a trim's or a compaction's fold without its rewrite; one that a log-read asks is in its
- * time too); side-page = the same window for the messages asked (a page drawn, a reaction told, a recheck, one message's facts)
+ * time too); side-page = the same window for the messages asked (a reaction told, a recheck, one message's facts)
  * WHO RULES FROM THESE FIELDS (主开发 r16205): a log-read is 64 KiB, one window or 8,000 records, and a log that is not there is one too — so
- * go by the sum and the longest, never by a mean. Never add the fields together: a thread entry's read is in log-read-ms and in
- * thread-entry-ms, a side window asked inside a log-read in side-set-ms and in log-read-ms. And log-read-ms is not all a page's log costs: the
- * parse of a tail read off the loop (a window's page, an older page), on the loop between two reads, is in no count
+ * go by the sum and the longest, never by a mean. Never add the fields together: a side window asked inside a log-read is in side-set-ms and
+ * in log-read-ms. And log-read-ms is not all a page's log costs: the parse of a tail read off the loop (a window's page, an older page, a
+ * thread entry), on the loop between two reads, is in no count
  * EACH FIELD COUNTS WHAT ITS NAME SAYS: held / holds / longest / top = the hour's holds of a second or more AFTER the boot (an hour
  * no watchdog watched prints «?» — never a clean hour); boot-held / boot-holds = the boot's own, apart; lost-holds = holds the
  * watchdog's ring dropped before the hour's book read them; no-ours-holds / no-ours-held = the hour's holds whose
@@ -84,8 +85,8 @@ const AGES = Object.freeze(['turn-running', 'turn-waiting', 'idle-under-1h', 'id
 
 /** B-54e3 (主开发 r16155 B): the words of the thread fields, each list in the line's order — an entry's causes, an index's, and who asks */
 const THREAD_WORDS = Object.freeze({
-  entry: Object.freeze(['first', 'pushed-out', 'older-page', 'trim', 'name-given', 'other']),
-  index: Object.freeze(['entry', 'append', 'place', 'page', 'thread-read', 'other']),   // over a new entry · after an append · after a widened place · a page with records outside the entry · a thread's own page (a second maker)
+  entry: Object.freeze(['first', 'pushed-out', 'trim', 'cleared', 'name-given', 'account-changed', 'other']),
+  index: Object.freeze(['entry', 'append', 'place', 'older-page', 'page', 'other']),   // over a new entry · after an append · after a widened place · after an older page landed · for one page with records outside the entry (thrown away)
   by: Object.freeze(['page', 'older', 'around', 'agent', 'thread', 'walk', 'chips', 'place-rules', 'send', 'redraw', 'other']),
 });
 
@@ -157,7 +158,7 @@ function censusWords(c) {
  * turns: { 'turn-running', 'turn-waiting', 'idle-under-1h', 'idle-1-2h', 'idle-2-4h', 'idle-over-4h', 'turn-unknown' } | null,
  * agesRead: { read, total } | null (the age pass: how many conversations it read of how many),
  * browsers: { ready, idle1h } | null, threads: { entries, records } | null (what stands at the cut), sizes: { conversations, pageSockets, deviceLinks, wsIn, wsOut, parsedChars, creates, resumes,
- * writes, writeMaxMs, threadEntries, threadIndexes ({ why, by, ms, maxMs }: src/server/loop-counts.js), threadWarmsMax,
+ * writes, writeMaxMs, threadEntries, threadIndexes ({ why, by, ms, maxMs }: src/server/loop-counts.js), threadWarmsMax, threadLineMax, threadLate, threadSliceMaxMs,
  * logSetReads, logSetMs, logSetMaxMs, logRead…, sideSet…, sidePage… } }
  */
 /** B-91aa: the starter's state for the line — `starter` (the timer sites' programs start in the small process), `direct-since-<minute>Z`
@@ -187,7 +188,8 @@ function line(rep = {}) {
     `ws-in=${int(z.wsIn)}`, `ws-out=${int(z.wsOut)}`, `parsed=${Number.isFinite(z.parsedChars) ? `${(z.parsedChars / 1e6).toFixed(1)}M` : '?'}`,
     `creates=${int(z.creates)}`, `resumes=${int(z.resumes)}`, `writes=${int(z.writes)}`, `write-max=${s1(z.writeMaxMs)}`,
     ...threadFields('entry-builds', 'entry', z.threadEntries), ...threadFields('index-makes', 'index', z.threadIndexes),   // B-54e3 (主开发 r16155 B)
-    `thread-warms=${int(z.threadWarmsMax === null ? 0 : z.threadWarmsMax)}`, `thread-standing=${int(rep.threads ? rep.threads.entries : null)}/${int(rep.threads ? rep.threads.records : null)}`,
+    `thread-warms=${int(z.threadWarmsMax === null ? 0 : z.threadWarmsMax)}`, `thread-line=${int(z.threadLineMax === null ? 0 : z.threadLineMax)}`, `thread-late=${int(z.threadLate)}`, `thread-slice=${ms0(z.threadSliceMaxMs === null ? 0 : z.threadSliceMaxMs)}`,
+    `thread-standing=${int(rep.threads ? rep.threads.entries : null)}/${int(rep.threads ? rep.threads.records : null)}`,
     ...LOG_READS.map((r) => `${READ_FIELD[r][0]}=${int(z[`${r}Reads`])} ${READ_FIELD[r][1]}=${ms0(z[`${r}Ms`])}/${ms0(z[`${r}MaxMs`] === null ? 0 : z[`${r}MaxMs`])}`),   // 主开发 r16194
     `vault-direct-starts=${int(rep.vaultDirect)}`, `program-starts=${startsOf(rep.starter)}`].join(' ');   // B-91aa: the timer sites' programs — «starter», or the old road in force since when
 }
@@ -202,7 +204,7 @@ const LINE_RE = new RegExp('^\\[loop-(hour|exit)\\] hour=(\\d{4}-\\d\\d-\\d\\dT\
   + ' hub-heap=(\\d+MB|\\?)\\/(\\d+MB|\\?) hub-rss=(\\d+MB|\\?)' + KIDS.map((n) => ` ${n}=${N}\\/(\\d+MB|\\?)`).join('') + ' procs-by=(service|container|tree|\\?)'
   + ` conversations=${N}` + AGES.map((a) => ` ${a}=${N}`).join('') + ` ages-read=${N}\\/${N} browsers-ready=${N} browsers-idle-1h=${N}`
   + ` page-sockets=${N} device-links=${N} ws-in=${N} ws-out=${N} parsed=(\\d+\\.\\dM|\\?) creates=${N} resumes=${N} writes=${N} write-max=${S}`
-  + ` ${THREAD_RE('entry-builds', 'entry')} ${THREAD_RE('index-makes', 'index')} thread-warms=${N} thread-standing=${N}\\/${N}`
+  + ` ${THREAD_RE('entry-builds', 'entry')} ${THREAD_RE('index-makes', 'index')} thread-warms=${N} thread-line=${N} thread-late=${N} thread-slice=(\\d+ms|\\?) thread-standing=${N}\\/${N}`
   + LOG_READS.map((r) => ` ${READ_FIELD[r][0]}=${N} ${READ_FIELD[r][1]}=(\\d+ms|\\?)\\/(\\d+ms|\\?)`).join('')
   + ` vault-direct-starts=${N}` + ' program-starts=(starter|direct-since-\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\dZ|\\?)$');
 /** the causes a line may name: a code location of the hub's own, a verdict's fixed words, the three markers */

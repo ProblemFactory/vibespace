@@ -7,7 +7,8 @@
 // ids by the sealed text they were read from and the vault's epoch.
 //   ① LOCKED, FIRST: a locked vault answers no kept id, opens nothing, and refuses by its name exactly as the release does.
 //   ② ONE OPEN for a page of a 5,000-message chat and for forty chats after it, twice over; the rows equal the release's.
-//      CONTROL (the release's road: the token store hands no `ownIds`, both adapters read the sign-in): two opens a message — red.
+//      CONTROLS: the token store hands no `ownIds` (both adapters read the sign-in: a few opens at every page, for a page's messages are viewed
+//      with the two ids asked once, B-54e3) — red; and each message asks for itself, as the release did: two opens a message — red.
 //   ③ WHEN THEY GO: a renewal, another sign-in, a lock (then an unlock), a disconnect, an account removed and added again. CONTROLS: the sealed text not compared (another
 //      sign-in is answered with the ids of the one before) — red; the lock not asked (a kept id answers while locked) — red.
 //   ④ THE VAULT's «last used» of the channels' key moves when a sign-in itself is opened, never when a page is drawn.
@@ -117,7 +118,9 @@ const refusal = async (h, id) => { try { await h.handed.get(id).adapter.apiBeare
 // ── the copies ──
 const M = mutantCopies('channel-own-ids', REPO);
 const SRC = engineSource(REPO), FILE = 'src/server/channels-engine.js';
-const release = M.load(FILE, anchored(SRC, '      read,\n      ownIds,\n', '      read,\n', 'the release\'s road: the token store hands no kept ids'), 'release');
+const noKept = anchored(SRC, '      read,\n      ownIds,\n', '      read,\n', 'the release\'s road: the token store hands no kept ids');
+const release = M.load(FILE, noKept, 'release');
+const each = M.load(FILE, anchored(noKept, 'function viewOf(rec, r, field = null, own = null) {', 'function viewOf(rec, r, field = null, own = null) { own = null;', 'each message asks for itself'), 'each');
 const noSealed = M.load(FILE, anchored(SRC, 'ids.sealed !== sealed || ids.vault', 'ids.vault', 'the sealed text is not compared'), 'no-sealed');
 const noLock = M.load(FILE, anchored(anchored(SRC, ' || ids.epoch !== epoch)) ids = null;', ')) ids = null;', 'the vault\'s epoch is not compared'),
   "if (!sealed || (v && v.state() === 'locked')) {", 'if (!sealed) {', 'the lock is not asked'), 'no-lock');
@@ -144,7 +147,9 @@ let openedAt = null;
   openedAt = clk.t;
   const a = await W.page(L, 'oc_big'), b = await X.page(L, 'oc_big');
   ok(a.opens === 1, `a page of a ${BIG}-message chat, its thread index built from every one: ONE open of the sign-in (the longest single page ${a.ms.toFixed(0)} ms here; the release's road ${b.ms.toFixed(0)} ms)`, { opens: a.opens });
-  ok(b.opens >= 2 * BIG, `CONTROL, the release's road: ${b.opens} opens for the same page — red`, { opens: b.opens });
+  const Y = await hub(each, 'each', { chats: 0 }); await Y.unlock();
+  const y = await Y.page(L, 'oc_big'), ys = await Y.page(S, 'C0ROOM'), b2 = await X.page(L, 'oc_big');
+  ok(b.opens > 1 && b2.opens > 1 && y.opens >= 2 * BIG && ys.opens >= 2 * SLACK_MSGS && same(y.value, a.value), `CONTROLS: with no kept ids ${b.opens} opens for the same page, then ${b2.opens} each time again; asked by each message, ${y.opens} (Slack's page: ${ys.opens}) — red`, { opens: b.opens, again: b2.opens, each: y.opens, slack: ys.opens });
   ok(same(a.value, b.value) && mine(a.value) === 10 && abroad(a.value) > 0, `the page equals the release's, row for row (${mine(a.value)} of 50 the owner's own, ${abroad(a.value)} from another organization)`, { mine: mine(a.value), abroad: abroad(a.value) });
   clk.t += 60e3;
   let n = 0, longest = 0;
@@ -152,7 +157,7 @@ let openedAt = null;
   const again = await W.page(L, 'oc_big');
   ok(n + again.opens === 0, `${CHATS} chats of ${CHAT_MSGS} messages, twice over (more than the kept thread indexes), then the first page again: no open (the longest ${longest.toFixed(0)} ms, the first page again ${again.ms.toFixed(0)} ms)`, { opens: n + again.opens });
   const sa = await W.page(S, 'C0ROOM'), sb = await X.page(S, 'C0ROOM');
-  ok(sa.opens === 1 && sb.opens >= 2 * 50 && (await W.page(S, 'C0ROOM')).opens === 0, `Slack the same: one open, then none (the release's road: ${sb.opens})`, { cure: sa.opens, release: sb.opens });
+  ok(sa.opens === 1 && sb.opens > 1 && (await W.page(S, 'C0ROOM')).opens === 0, `Slack the same: one open, then none (with no kept ids: ${sb.opens})`, { cure: sa.opens, release: sb.opens });
   ok(same(sa.value, sb.value) && mine(sa.value) === 10, 'Slack\'s page equals the release\'s, row for row', { mine: mine(sa.value) });
   const list = counted(W.eng, () => W.eng.digest());
   ok(list.opens === 0, 'the channels\' list: no open', { opens: list.opens });

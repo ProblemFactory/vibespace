@@ -117,28 +117,35 @@ function keyOfRecord(rec, byId, memo) {
  * participants}>` + `byRecord` (vendorId → the key it sits under). `convId`
  * names the conversation (a thread keyed by it IS the conversation — a mail
  * thread — and is kind `conversation`, which the window draws nothing for).
+ * ONE MAKER, TWO WAYS TO RUN IT (B-54e3, 主开发 r16155): the work is three passes over lists — each record's key, each
+ * thread, the topics' roots — so a caller on the hub's loop walks them in slices (src/server/channel-places.js) and
+ * `threadIndex` runs the same steps in one go. `items()` is asked when its pass begins (it reads what the pass before
+ * left); `done()` after the last one. What stays one stretch: the lists themselves, and the sort of ONE thread's messages.
  */
-function threadIndex(records, { convId = null } = {}) {
+function indexPasses(records, { convId = null } = {}) {
   const list = (Array.isArray(records) ? records : []).filter((r) => r && vid(r));
   const byId = new Map();
   for (const r of list) if (!byId.has(vid(r))) byId.set(vid(r), r);
   const memo = new Map();
   const members = new Map();   // key -> Map<vendorId, record>
   const byRecord = new Map();
-  for (const r of byId.values()) {
+  const out = new Map();
+  const keyed = (r) => {
     const k = keyOfRecord(r, byId, memo);
-    if (!k) continue;
+    if (!k) return;
     byRecord.set(vid(r), k);
     if (!members.has(k)) members.set(k, new Map());
     members.get(k).set(vid(r), r);
-  }
-  // a record whose vendorId IS a key is that thread's root by identity (T2) — it joins its own thread
-  for (const k of members.keys()) {
-    const self = byId.get(k);
-    if (self && !members.get(k).has(k)) { members.get(k).set(k, self); if (!byRecord.has(k)) byRecord.set(k, k); }
-  }
-  const out = new Map();
-  for (const [k, m] of members) {
+  };
+  // a record whose vendorId IS a key is that thread's root by identity (T2) — it joins its own thread, every one before the first is made
+  const joined = () => {
+    for (const k of members.keys()) {
+      const self = byId.get(k);
+      if (self && !members.get(k).has(k)) { members.get(k).set(k, self); if (!byRecord.has(k)) byRecord.set(k, k); }
+    }
+    return [...members];
+  };
+  const made = ([k, m]) => {
     const recs = [...m.values()].sort(cmpRecord);
     const kind = kindOf(k, recs, byId, convId);
     const root = rootOf(k, recs, byId, kind);
@@ -167,18 +174,26 @@ function threadIndex(records, { convId = null } = {}) {
     Object.defineProperty(entry, 'all', { value: all, enumerable: false });
     out.set(k, entry);
     if (root && !byRecord.has(root)) byRecord.set(root, k);
-  }
+  };
   // A TOPIC WINS ITS ROOT (quote-vs-topic, 2026-09-28): a message a topic's members name as their root sits under that
   // topic even when it also sits in a reply chain — a quote later answered with `reply_in_thread` heads a topic now
   // (the vendor mints the thread ON it; its own stored line, written before, carries no thread id). Chain counts are
   // unchanged (the chain's members are its members); only where the root's OWN place is read from moves.
-  for (const e of out.values()) {
-    if (e.kind !== 'vendor' || !e.root) continue;
+  const heads = (e) => {
+    if (e.kind !== 'vendor' || !e.root) return;
     const prev = byRecord.get(e.root);
     const pe = prev ? out.get(prev) : null;
     if (!pe || pe.kind === 'chain') byRecord.set(e.root, e.key);
-  }
-  return { threads: out, byRecord, byId };
+  };
+  return {
+    passes: [{ items: () => [...byId.values()], step: keyed }, { items: joined, step: made }, { items: () => [...out.values()], step: heads }],
+    done: () => ({ threads: out, byRecord, byId }),
+  };
+}
+function threadIndex(records, opts = {}) {
+  const m = indexPasses(records, opts);
+  for (const p of m.passes) for (const x of p.items()) p.step(x);
+  return m.done();
 }
 
 /** vendor | chain | conversation (never stored — derived per read). */
@@ -302,10 +317,10 @@ function placeOf(rec, ix) {
 /**
  * ONE THREAD'S VIEW (the pane's list): the root (when loaded) + its replies
  * oldest-first, the replies paged strictly BEFORE `before` ({at, vendorId})
- * by the store's order; `exhausted` = nothing older in this set.
+ * by the store's order; `exhausted` = nothing older in this set. `ix` = the index that stands over these records (the
+ * hub's own readers hand it: nobody makes a second one); without it one is made here.
  */
-function threadView(records, key, { limit = 50, before = null, convId = null } = {}) {
-  const ix = threadIndex(records, { convId });
+function threadView(records, key, { limit = 50, before = null, convId = null, ix = threadIndex(records, { convId }) } = {}) {
   const e = ix.threads.get(String(key)) || null;
   if (!e) return { thread: null, records: [], exhausted: true };
   const n = Math.max(1, Math.min(500, Number(limit) || 50));
@@ -422,7 +437,7 @@ function compactPlaces(lines, max = 3000) {
 
 module.exports = {
   THREAD_REPLIES_MAX, THREAD_HOPS_MAX, THREAD_PARTICIPANTS_MAX, QUOTE_MAX, AGENT_QUOTE_MAX, PANE_NARROW_PX, THREAD_KINDS, PLACE_KINDS,
-  cmpRecord, chainKeyOf, keyOfRecord, threadIndex, mergeThreadStats, topicOf, placeKindOf, placeOf, threadView, paneMode, firstLine, agentPlaceLine, agoText,
+  cmpRecord, chainKeyOf, keyOfRecord, threadIndex, indexPasses, mergeThreadStats, topicOf, placeKindOf, placeOf, threadView, paneMode, firstLine, agentPlaceLine, agoText,
   // lane lark-threads (A1): the place patch — widen-only
   PLACE_ID_MAX, placeIdOk, widenPlace, foldPlaces, applyPlace, compactPlaces,
 };

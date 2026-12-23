@@ -47,6 +47,9 @@
 //       (the row grows by its strip) → a tap takes it back (the row closes up exactly)
 //   (k) A LATE STRIP NEVER MOVES THE READER'S ROW (B-59ff): a reaction landing on a row above the view after a real scroll —
 //       the first row wholly in view holds ±1 px at 1280 and 390 px; the browser's own anchoring measured as the control
+//   (l) A PAGE BEFORE ITS PLACES (B-54e3): a page whose replies and threads are not known yet (the server's late answer, made in the
+//       page over its real one) draws every message and says so in one line; at the word «landed» each row gains its quote, tag or chip IN
+//       PLACE — the same nodes, the reader's row ±1 px, a recalled message inside its fold, a count told meanwhile not taken back
 //   (u) A FILE BY ITSELF + A FILE ON A PROPOSAL (lane composer-file-only-send, B-dce6; the fake's files seam
 //       `VIBESPACE_CHANNELS_FAKE_FILES`): a real file input, no words ⇒ one ready chip, the Send live, sent (text '' + the
 //       file in the outbox); the bot-only room PROPOSES with the clip, the card shows the file row and no empty text
@@ -1223,6 +1226,60 @@ for (const geo of [{ tag: 'desk', opt: { lang: 'zh' } }, { tag: 'phone', opt: { 
   ok(Math.abs(ctl.moved - 260) <= 1, `(k ${geo.tag}) CONTROL: the same growth in a node the row anchor does not observe (a planted unrouted writer) moves the reader's row ${ctl.moved} px`, J(ctl));
   await pk.shot(`k-${geo.tag}-mailframe.png`);
   pk.close();
+}
+
+// ── (l) A PAGE BEFORE ITS PLACES (B-54e3): drawn whole, said once, and mended in place at the word ──
+console.log('(l) a page drawn before its replies and threads are known: they come in place');
+{
+  const pl = await newPage({ lang: 'zh' }), KEY = 'fake-poll/fake-poll-big';
+  await pl.evaljs(`(() => {
+    const f0 = window.fetch; window.__late = true;
+    window.fetch = async function (u, ...a) {
+      const r = await f0.call(this, u, ...a);
+      if (!/\\/fake-poll-big\\/messages(\\?|$)/.test(String((u && u.url) || u))) return r;
+      const j = await r.json(), of = (k) => (j.records || []).filter((x) => x.place && x.place.kind === k);
+      if (!window.__told) {
+        const q = of('quote').pop(), top = of('topic-root').pop();
+        window.__told = { recalled: q && q.vendorId, root: top && top.vendorId, thread: top && top.place.thread, quotes: (j.records || []).filter((x) => x.place && x.place.quote).length, chips: of('topic-root').length };
+      }
+      for (const x of j.records || []) { if (x.vendorId === window.__told.recalled) x.recalledAt = x.at + 1000; if (window.__late) delete x.place; }
+      if (window.__late) j.places = 'later';
+      return new Response(JSON.stringify(j), { status: r.status, headers: { 'Content-Type': 'application/json' } });
+    };
+    return 1;
+  })()`);
+  const o = await pl.evaljs(OPEN('fake-poll', 'fake-poll-big', 'late', { min: 30, maximize: true }));
+  await sleep(1500);   // the first trickle
+  const v = await pl.evaljs(`(async () => {
+    const w = window.__w.late, l = ${LIST('late')}, line = w.content.querySelector('.chanwin-places'), told = window.__told;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)), raf = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const say = (more) => window.app.ws._dispatch({ type: 'channels-updated', partial: true, changed: ['fake-poll-big'], changedKeys: [${J(KEY)}], ...more });
+    const marks = () => ({ quotes: l.querySelectorAll('.chanmsg-replyq').length, tags: l.querySelectorAll('.chanmsg-in-thread').length, chips: l.querySelectorAll('.chanmsg-thread-chip').length });
+    const rows = [...l.querySelectorAll(':scope > .chanmsg[data-vid]')], row = (vid) => l.querySelector('.chanmsg[data-vid="' + CSS.escape(String(vid)) + '"]');
+    for (const r of rows) r.dataset.lateProbe = '1';
+    const out = { told, rows: rows.length, before: marks(), said: line && !line.hidden ? line.textContent : null };
+    l.scrollTop = Math.round((l.scrollHeight - l.clientHeight) / 2); await raf(); await wait(1500); await raf();
+    // a reply came meanwhile: the root's count is told
+    say({ threads: { [${J(KEY)}]: { [told.thread.key]: { root: told.root, count: told.thread.count + 1, lastAt: told.thread.lastAt, walked: true } } } });
+    await wait(600); out.waiting = marks(); out.stillSaid = !line.hidden;
+    const mid = l.getBoundingClientRect().top + l.clientHeight / 2, reader = rows.find((r) => r.getBoundingClientRect().bottom > mid), y0 = reader.getBoundingClientRect().top;
+    window.__late = false; say({ places: { [${J(KEY)}]: 'landed' } });
+    for (let i = 0; i < 100 && !line.hidden; i++) await wait(50);
+    await raf();
+    const chip = row(told.root).querySelector('.chanmsg-thread-chip');
+    Object.assign(out, { after: marks(), gone: line.hidden, same: rows.filter((r) => r.isConnected && r.dataset.lateProbe).length, moved: Math.round((reader.getBoundingClientRect().top - y0) * 10) / 10, scrolled: l.scrollTop > 0,
+      kept: !!(row(told.recalled).classList.contains('chanmsg-recalled') && row(told.recalled).querySelector('.chanmsg-kept .chanmsg-replyq')), chip: chip ? chip.textContent : null });
+    return out;
+  })()`);
+  await pl.shot('l-places-landed.png');
+  ok(o.rows >= 30 && v.before.quotes === 0 && v.before.tags === 0 && v.before.chips === 0 && v.said === '回复和话题还在加载', `(l) the page is drawn whole (${v.rows} rows) without a quote, a tag or a chip, and says "${v.said}"`, J(v));
+  ok(v.waiting.quotes === 0 && v.waiting.tags === 0 && v.waiting.chips <= 1 && verdictOf(v.stillSaid), '(l) CONTROL: without the word nothing more comes than the one count that was told', J(v.waiting));
+  ok(v.after.quotes === v.told.quotes && v.after.quotes >= 3 && v.after.chips === v.told.chips && v.after.chips >= 1 && v.after.tags >= 1 && gateOf(v.gone), `(l) at the word each row gains what the server says of it: ${v.after.quotes} quotes, ${v.after.tags} tags, ${v.after.chips} chips; the line goes`, J(v));
+  ok(v.same === v.rows && Math.abs(v.moved) <= 1 && verdictOf(v.scrolled), `(l) in place: ${v.same}/${v.rows} rows are the same nodes, the reader's row moved ${v.moved} px (±1)`, J(v));
+  ok(verdictOf(v.kept), '(l) a recalled message gains its quote inside its fold', J(v));
+  ok(verdictOf(String(v.chip || '').includes(String(v.told.thread.count + 1))), `(l) a count told while the page was asked again stands ("${v.chip}", the page said ${v.told.thread.count})`, J(v));
+  ok(pl.errors.length === 0, '(l) no page threw', J(pl.errors));
+  pl.close();
 }
 
 // ── (u) lane composer-file-only-send (B-dce6): A FILE BY ITSELF, AND A FILE ON A PROPOSAL — the fake's NAMED files seam

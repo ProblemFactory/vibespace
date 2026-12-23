@@ -380,7 +380,7 @@ console.log('⑩ the lookup by id reads from the file that stands (the chain\'s 
   };
   const l = await look(S);
   ok(l.fired && l.text === 'CLEARED', `⑩ a clear renamed in between two windows of one lookup by id (the walk held the old file): the record comes back as the file that stands has it (${l.text}) — never the words from before the clear`, l);
-  const NOASKF = MB.load('src/channel-store.js', anchored(SRC, "if (r && String(r.vendorId) === id) { if (!(await sameFile(fh, fp))) { out.again = true; return null; } return patchedOne(adapterId, convId, r); }", "if (r && String(r.vendorId) === id) { return patchedOne(adapterId, convId, r); }", 'a lookup that asks nothing after its walk'), 'lookup-asks-nothing');
+  const NOASKF = MB.load('src/channel-store.js', anchored(SRC, "if (r && String(r.vendorId) === id) { if (!(await sameFile(fh, fp))) { out.again = true; return null; } return patchedAfter(adapterId, convId, [r], pl)[0]; }", "if (r && String(r.vendorId) === id) { return patchedAfter(adapterId, convId, [r], pl)[0]; }", 'a lookup that asks nothing after its walk'), 'lookup-asks-nothing');
   const lr = await look(NOASKF);
   ok(lr.fired && /tok60z/.test(lr.text || ''), `RED CONTROL: a lookup that asks nothing after its walk answers the words from before the clear (${lr.text}) — the leg above is red on it`, lr);
   // ⑩b r7092 (c): A MISS ASKS TOO — the walk finds nothing in the file it holds while a file that holds the id is renamed in (a PLANT: the log's copy with the id at its head):
