@@ -1,5 +1,5 @@
 // scripts/lib/bridge-world.mjs — ONE CONVERSATION OF THE REAL PRODUCT BEHIND BRIDGES A SUITE DRIVES (rows B-54e3 and its follow, 主开发 r15349 /
-// r15374): test-answer-road, test-press-road, test-wish-road and test-continue-road stand on it. The product's half is its own files: the bridge wiring, the healer and the ladder of
+// r15374): test-answer-road, test-press-road, test-press-mode, test-wish-road and test-continue-road stand on it. The product's half is its own files: the bridge wiring, the healer and the ladder of
 // src/server/session-stdout.js, the stream readers, the normalizer, the asks' door, the presses' road, the typed message's sender. The suite's half:
 // node-pty's spawn (a bridge it connects, silences and ends) and the program behind it, which reads what a bridge forwards.
 // ON IMPORT, for the whole process: node-pty's spawn is the suite's; a wait of 500 ms or more runs FIFTY TIMES faster (`HEAL_MS` = more than one look
@@ -129,7 +129,7 @@ export const askOf = (rid, tuid, extra = {}) => ({ type: 'control_request', requ
 export const cancelOf = (rid) => ({ type: 'control_cancel_request', request_id: rid });
 /** the question is asked, then its bridge is replaced by one that has not connected → that bridge */
 export const deafAfterAsk = (w, rid = 'R1', tuid = 'T1', b = bridge({ prog: w.prog })) => { w.ask(w.first, rid, tuid); return w.on(b); };
-const NAMED = { pid: noProcessPid(900), streaming: true, caps: { receipts: true } };
+export const NAMED = { pid: noProcessPid(900), streaming: true, caps: { receipts: true } };
 /** test-wish-road and test-continue-road: a conversation whose wrapper names the lines it reads; `pick` = the ws case's own calls */
 export const conv = (K = REAL, { acks = 'named', sidecar = NAMED, ...more } = {}) => {
   const w = world(K, { acks, sidecar, ...more }), A = K.adapter;
@@ -137,6 +137,18 @@ export const conv = (K = REAL, { acks = 'named', sidecar = NAMED, ...more } = {}
   w.deaf = () => w.on(bridge({ prog: w.prog }));
   w.codes = () => w.told().map((t) => t[0]).join();
   w.lines = () => w.prog.lines.map((l) => l.replace('set_model ', '').replace('apply_flag_settings', 'effort')).join();
+  return w;
+};
+/** test-press-road and test-press-mode: a conversation in a turn; `stop` = the press of a person's page */
+export const inTurn = (K = REAL, { acks = 'named', sidecar = NAMED, ...more } = {}) => {
+  const w = world(K, { acks, sidecar, ...more }), said = [];
+  Object.assign(w.s, { _isStreaming: true, _turnOpenedAt: 1000, _childPid: noProcessPid(901) });
+  w.stop = (o = { person: true }) => K.PR.pressStop(w.s, w.id, K.adapter, { say: (x) => said.push(x), ...o });
+  w.second = () => said.length;   // the second step was reached
+  w.codes = () => w.told().map((t) => t[0]).join();
+  w.marks = () => [w.s._turnPersonStop === true, (w.s._stopAskedAt || 0) > 0].join();   // «stopped by the person», «a Stop is settling»
+  w.lines = () => w.prog.lines.join();
+  w.deaf = () => w.on(bridge({ prog: w.prog }));
   return w;
 };
 /** every line the program reads, as it is (`prog.lines` keeps the kinds alone) */

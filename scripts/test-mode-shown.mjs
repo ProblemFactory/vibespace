@@ -12,7 +12,7 @@
 //      hub's own copy says the mode in force (every init and every confirmed press moves it), a view with none takes the NEWEST init
 // The bar's status door, its way back and the menu's own press, the view's class with its roads for an op, a jump to the tail, a rebuild and a resume, and
 // the store are the product's; the drawing of a bar or a card is not looked at, a page of history is handed in, and the hub's half of a word (the
-// window's name said back) is test-answer-road's section 10, for a press with no id test-press-road's section 9. NOT HERE: the program's own word that its
+// window's name said back) is test-answer-road's section 10, for a press with no id test-press-mode. NOT HERE: the program's own word that its
 // mode changed (after an approved plan) moves the hub's copy and is told to no open page at this tree: its badge says «plan» to the next turn's start.
 // RED CONTROLS: copies of the product, each with one thing undone.
 import { anchored, scratchHome } from './scratch.mjs';
