@@ -362,7 +362,8 @@ function readJsonlTailIds(fp, bytes = 65536) {
 
 /** PROOF ONLY (claimJsonls' last pass): the file was last written before this lock's program began, so that program does not write it. The
  *  margin is for a clock of whole seconds and a file server's own. Nothing is proved for a lock that states no id (it can be listed by a
- *  file's name alone) or no time in ms, nor by a file whose time nobody read (0). */
+ *  file's name alone) or no time in ms (none, one in seconds, a date in words: matched by time as before), nor by a file whose time nobody
+ *  read (0). */
 const writtenBefore = (j, lock) => !!lock.sessionId && Number(lock.startedAt) >= 1e12 && Number(j.mtime) > 0 && Number(j.mtime) + 60000 < Number(lock.startedAt);
 
 /**
@@ -372,7 +373,8 @@ const writtenBefore = (j, lock) => !!lock.sessionId && Number(lock.startedAt) >=
  *
  * @param locks  [{ sessionId: string|null, exactOnly: bool, startedAt: ms, ...caller fields }]
  *               exactOnly (webui-tracked ids) never fall through to tail/mtime.
- *               startedAt = the lock's own: when the program that wrote it began.
+ *               startedAt = the lock's own, as the program states it: when it began;
+ *               a program that writes its lock again later is taken to keep it.
  * @param jsonls [{ id: filename-id, mtime, ...caller fields }] any order
  * @param tailIdsFor (jsonl) => [sessionIds in tail, occurrence order] | null
  * @returns Map<jsonlId, lock> — each JSONL claimed by at most one lock.
