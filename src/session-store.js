@@ -360,13 +360,19 @@ function readJsonlTailIds(fp, bytes = 65536) {
   }
 }
 
+/** PROOF ONLY (claimJsonls' last pass): the file was last written before this lock's program began, so that program does not write it. The
+ *  margin is for a clock of whole seconds and a file server's own. Nothing is proved for a lock that states no id (it can be listed by a
+ *  file's name alone) or no time in ms, nor by a file whose time nobody read (0). */
+const writtenBefore = (j, lock) => !!lock.sessionId && Number(lock.startedAt) >= 1e12 && Number(j.mtime) > 0 && Number(j.mtime) + 60000 < Number(lock.startedAt);
+
 /**
  * Match alive locks to JSONL files within ONE project dir. Pure — testable
  * without live processes; shared by local (/api/sessions) and remote
  * (hosts.discoverSessions) discovery.
  *
- * @param locks  [{ sessionId: string|null, exactOnly: bool, ...caller fields }]
+ * @param locks  [{ sessionId: string|null, exactOnly: bool, startedAt: ms, ...caller fields }]
  *               exactOnly (webui-tracked ids) never fall through to tail/mtime.
+ *               startedAt = the lock's own: when the program that wrote it began.
  * @param jsonls [{ id: filename-id, mtime, ...caller fields }] any order
  * @param tailIdsFor (jsonl) => [sessionIds in tail, occurrence order] | null
  * @returns Map<jsonlId, lock> — each JSONL claimed by at most one lock.
@@ -383,8 +389,16 @@ function readJsonlTailIds(fp, bytes = 65536) {
  *             some OTHER (dead) session are NEVER fallback-claimed — they are a
  *             stopped session's transcript, and stealing one is the bug above
  *             (the unmatched lock is instead listed by its own sessionId).
- * Tail reads only happen when the dir is ambiguous — single-lock-single-jsonl
- * short-circuits without touching the file (the overwhelmingly common case).
+ *             Nor is one that says nothing (unreadable, past the newest
+ *             TAIL_CANDIDATES_MAX, one very large record at its end) given to
+ *             a lock whose program began after it was last written: that
+ *             program does not write it (writtenBefore).
+ * One lock and one file are no proof of each other (B-55ac, 主开发 r16379): after
+ * a clean exit the lock may be a NEW conversation's that has written nothing
+ * yet; given the ended one's transcript it stood under that name, and a
+ * Terminate there ended the new one. So the tail is read there as everywhere.
+ * No tail is read for a lock whose id is its file's name (the overwhelmingly
+ * common case), nor for one that states no id beside the one file there.
  */
 function claimJsonls(locks, jsonls, tailIdsFor) {
   const claims = new Map(); // jsonl id -> lock
@@ -407,8 +421,8 @@ function claimJsonls(locks, jsonls, tailIdsFor) {
 
   const unclaimed = () => sorted.filter(j => !claimedIds.has(j.id));
 
-  // Short-circuit — unambiguous dir: one lock, one JSONL, no tail read.
-  if (locks.length === 1 && jsonls.length === 1) {
+  // Short-circuit — one lock that states no id, one JSONL: no tail read.
+  if (locks.length === 1 && jsonls.length === 1 && !unmatched[0].sessionId) {
     const j = unclaimed()[0];
     if (j) claims.set(j.id, unmatched[0]);
     return claims;
@@ -445,8 +459,9 @@ function claimJsonls(locks, jsonls, tailIdsFor) {
   if (stillUnmatched.length) {
     const order = unclaimed().filter(j => !(tails.get(j.id) || []).length); // mtime-desc
     for (const lock of stillUnmatched) {
-      const j = order.shift();
-      if (!j) break;
+      const at = order.findIndex(j => !writtenBefore(j, lock));
+      if (at < 0) continue;
+      const [j] = order.splice(at, 1);
       claims.set(j.id, lock);
       claimedIds.add(j.id);
     }
@@ -2494,12 +2509,13 @@ async function discoverClaudeSessions({ activeSessions, webuiPids = new Set(), d
       //    sessionId equals a JSONL filename (non-resumed sessions)
       // 2. tail — resumed sessions write their CURRENT id into the
       //    ORIGINAL-named file; scan the last 64KB for the lock's id
-      // 3. mtime fallback — brand-new session with nothing flushed yet.
+      // 3. mtime fallback — brand-new session with nothing flushed yet;
+      //    never a file last written before that session's program began.
       // With N parallel sessions in ONE cwd, the old "newest unclaimed
       // JSONL takes the next lock" attributed files arbitrarily (kill one
       // → the WRONG id showed stopped → resume collided with a live one).
       const claims = runningEntries.length ? claimJsonls(
-        runningEntries.map(e => ({ sessionId: e.claudeSessionId || e.lock.sessionId || null, exactOnly: !!e.claudeSessionId, entry: e })),
+        runningEntries.map(e => ({ sessionId: e.claudeSessionId || e.lock.sessionId || null, exactOnly: !!e.claudeSessionId, startedAt: e.lock.startedAt, entry: e })),
         jsonls.map(f => ({ id: f.replace(/\.jsonl$/, ''), mtime: statMap.get(f) || 0 })),
         (j) => {
           // device facts carry tail ids for the newest 60 files; older

@@ -1051,9 +1051,9 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
   };
   for (const j of jsonls) dirGroup(path.basename(path.dirname(j.path))).jsonls.push(j);
   // B-55ac: a lock a dead CLI left names no running conversation. It COUNTS in the match below and takes nothing: left out, a folder with
-  // its transcript and one new conversation would be «one lock, one transcript», and the new one would be given the old one's unread. Tails
-  // are read of the 60 newest transcripts of the 200 listed: a dead one's past them is its own by its NAME, or the match by time would
-  // hand it to that new conversation (主开发 r16381)
+  // its transcript and one new lock that states no id would be «one lock, one transcript», and that one would be given it unread. Tails
+  // are read of the 60 newest transcripts of the 200 listed: a dead one's past them is its own by its NAME, or the match by time could
+  // hand it to a lock that lives (主开发 r16381)
   const dead = new Set(locks.filter((l) => lockOutlived(l, lockNowStart(l, startOf), mac))), deadIds = new Set([...dead].map((l) => l.sessionId));
   for (const lock of locks) dirGroup(encode(lock.cwd)).locks.push(lock);
   const claimed = new Set(); // jsonl paths
@@ -1063,7 +1063,7 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
     if (!g.locks.length) continue;
     const jmetas = g.jsonls.map(j => ({ id: path.basename(j.path, '.jsonl'), mtime: j.mtime, path: j.path }));
     const claims = claimJsonls(
-      g.locks.map(l => ({ sessionId: dead.has(l) ? null : l.sessionId || null, exactOnly: dead.has(l), lock: l })),
+      g.locks.map(l => ({ sessionId: dead.has(l) ? null : l.sessionId || null, exactOnly: dead.has(l), startedAt: l.startedAt, lock: l })),
       jmetas,
       (j) => tailIds.get(j.path) || (deadIds.has(j.id) && !tailRead.has(j.path) ? [j.id] : null),
     );

@@ -7,11 +7,17 @@
  *
  * Run: node scripts/test-claim-jsonls.mjs
  */
-import './scratch.mjs';
+import { anchored } from './scratch.mjs';
+import fs from 'fs';
+import path from 'path';
 import { createRequire } from 'module';
+import { fileURLToPath } from 'url';
+import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const { claimJsonls } = require('../src/session-store.js');
+const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), STORE = 'src/session-store.js', STORE_TEXT = fs.readFileSync(path.join(REPO, STORE), 'utf8');
+const M = mutantCopies('claim-jsonls', REPO);
 
 let passed = 0, failed = 0;
 function check(name, cond, detail = '') { if (typeof cond !== 'boolean') throw new TypeError(`check: its condition is a ${typeof cond}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`);
@@ -124,7 +130,7 @@ console.log('4c. a file last written before a program began is not its own');
   const T0 = 1766500000000, at = (sid, startedAt = T0) => lock(sid, { startedAt }), l = at('brand-new'), l2 = at('also-new');
   const old = Array.from({ length: 35 }, (_, i) => ({ id: `dead-${i}`, mtime: T0 - 3600e3 - i })), since = Array.from({ length: 30 }, (_, i) => ({ id: `beside-${i}`, mtime: T0 + 9000 + i }));
   let read = []; const tailOf = (j) => { read.push(j.id); return /^(dead|beside)/.test(j.id) ? [j.id] : j.id === 'unreadable' ? null : []; };
-  const took = (locks, files) => { read = []; return [...claimJsonls(locks, files, tailOf)].map(([id, w]) => `${id} by ${w.sessionId}`).join(', ') || 'none'; };
+  const took = (locks, files, claim = claimJsonls) => { read = []; return [...claim(locks, files, tailOf)].map(([id, w]) => `${id} by ${w.sessionId}`).join(', ') || 'none'; };
   const many = took([l, l2], old);
   check('more than thirty transcripts: a new conversation takes none of those nobody read', many === 'none', many);
   check('…and the reads stay bounded: the thirty newest', read.length === 30 && read.includes('dead-0') && !read.includes('dead-30'), `${read.length} reads`);
@@ -136,13 +142,17 @@ console.log('4c. a file last written before a program began is not its own');
   check('one written since and read by nobody may be its own (an older CLI\'s, resumed under a new id): by time, as before', own === 'its-file by resumed-new', own);
   const told = [took([at(null)], old), took([lock('no-time')], old), took([at('in-seconds', T0 / 1000)], old)];
   check('nothing is proved for a lock that states no id, or no time, or one in seconds: by time, as before', told.join() === 'dead-30 by null,dead-30 by no-time,dead-30 by in-seconds', told.join());
+  const timeless = took([l], [{ id: 'unreadable', mtime: 0 }, { id: 'dead-0', mtime: 0 }]);
+  check('…nor by a file whose own time nobody read', timeless === 'unreadable by brand-new', timeless);
+  const byTime = M.load(STORE, anchored(STORE_TEXT, 'findIndex(j => !writtenBefore(j, lock))', 'findIndex(() => true)', 'by time alone'), 'by-time-alone').claimJsonls;
+  check('RED (a copy that goes by time alone): both new conversations stand under the names of ended ones', took([l, l2], old, byTime) === 'dead-30 by brand-new, dead-31 by also-new', took([l, l2], old, byTime));
 }
 
 // ── 5. One lock, one transcript (row B-55ac, 主开发 r16379): its tail is read as in every other folder. Taken unread, the transcript of a
 //       conversation that had ended went to a new one that had written nothing yet, and a Terminate on the old name ended the new one.
 console.log('5. one lock, one transcript: the tail says whose it is');
 {
-  const one = (sid, tail) => { let reads = 0; const l = lock(sid), claims = claimJsonls([l], [{ id: 'only-file', mtime: 1 }], () => { reads++; return tail; }); return `${claims.get('only-file') === l ? 'takes it' : 'takes nothing'}, reads ${reads}`; };
+  const one = (sid, tail, claim = claimJsonls) => { let reads = 0; const l = lock(sid), claims = claim([l], [{ id: 'only-file', mtime: 1 }], () => { reads++; return tail; }); return `${claims.get('only-file') === l ? 'takes it' : 'takes nothing'}, reads ${reads}`; };
   for (const [what, sid, tail, said] of [
     ['a new conversation leaves another one\'s transcript alone', 'brand-new', ['only-file'], 'takes nothing, reads 1'],
     ['one resumed under a new id (an older CLI) takes the file it writes', 'resumed-new', ['only-file', 'resumed-new'], 'takes it, reads 1'],
@@ -151,6 +161,8 @@ console.log('5. one lock, one transcript: the tail says whose it is');
     ['a file of the lock\'s own name is taken with no read (the common case)', 'only-file', ['only-file'], 'takes it, reads 0'],
     ['a lock that states no id has nothing to look for: the file is taken with no read', null, ['only-file'], 'takes it, reads 0'],
   ]) { const is = one(sid, tail); check(what, is === said, is); }
+  const pair = M.load(STORE, anchored(STORE_TEXT, 'jsonls.length === 1 && !unmatched[0].sessionId) {', 'jsonls.length === 1) {', 'one lock, one file'), 'one-lock-one-file').claimJsonls, taken = one('brand-new', ['only-file'], pair);
+  check('RED (a copy that takes one lock and one file for a pair): the new conversation is given the ended one\'s transcript, unread', taken === 'takes it, reads 0', taken);
 }
 
 // ── 6. exactOnly (webui-tracked) locks never fall through to tail/mtime.

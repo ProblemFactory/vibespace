@@ -232,7 +232,8 @@ await section('§ 4 a lock whose number another process has now', async () => {
   const nameless = M.load(FACTS, anchored(read(FACTS), '(deadIds.has(j.id) && !tailRead.has(j.path) ? [j.id] : null)', 'null', 'its name unasked'), 'its-name-unasked');
   ok(folder(nameless, null, ...left, fresh) === 'dead remote-running 43 l79', 'RED (a copy that does not ask its name): the match by time hands that transcript to the new conversation, and a Terminate on the old name would end the new one', folder(nameless, null, ...left, fresh));
   const forgets = M.load(FACTS, anchored(read(FACTS), 'for (const lock of locks) dirGroup', 'for (const lock of locks.filter((l) => !dead.has(l))) dirGroup', 'left out'), 'left-out');
-  ok(folder(forgets, '', ...left, fresh) === 'dead remote-running 43 l79', 'RED (a copy that leaves the dead lock out of the match): the new process stands under the dead conversation\'s name, and its Terminate would end the new one', folder(forgets, '', ...left, fresh));
+  const nobody = lock({ pid: 43, procStart: '79' });   // an old CLI's lock, which states no id: beside one transcript alone it is given that one unread
+  ok(folder(DF, '', ...left, nobody) === 'dead remote-stopped - -' && folder(forgets, '', ...left, nobody) === 'dead remote-running 43 l79', 'beside a lock that states no id the dead one counts: the tail is read, and the ended conversation stays stopped; RED (a copy that leaves the dead lock out of the match): the other process stands under its name', { is: folder(DF, '', ...left, nobody), forgets: folder(forgets, '', ...left, nobody) });
   const takes = M.load(FACTS, anchored(read(FACTS), 'dead.has(l) ? null : l.sessionId || null', 'l.sessionId || null', 'takes its own'), 'takes-its-own');
   ok(folder(takes, 'next,', ...left, next) === 'dead remote-running 41 l77 and next remote-running 43 l79', 'RED (a copy whose dead lock takes its own transcript): the dead number runs again, and the file\'s writer stands beside it under another name', folder(takes, 'next,', ...left, next));
   // and the ssh road asks: the listing's script reads the start of EVERY live lock's process, one that states its own included
@@ -261,10 +262,14 @@ await section('§ 5 a new conversation beside an ended one', async () => {
   ok(empty === `was ${R}`, 'a transcript that names nobody yet goes to the one lock there, as before', empty);
   // a paired machine lists its 200 newest transcripts and reads the tail of 60: one past them was read by nobody (it has no T line). What
   // was last written before the lock's program began is not the file it writes
-  const P = '/home/u/.claude/projects', J = (dir, sid, at) => `J ${at / 1000} 900 ${P}/${dir}/${sid}.jsonl`, far = (at, ...tails) => said(DF.interpretDiscoveryLines([`LOCK ${JSON.stringify(lock('next'))}`, `LT ${process.pid} ${own}`, J('-w-next', 'was', at), J('-w-next', 'older', at - 1000), J('-w-other', 'newer', Date.now()), ...tails, ''].join('\n'), { hostId: 'h1', hostName: 'far-one', claimJsonls: S.claimJsonls }), 'remote-stopped');
-  const other = `T ${P}/-w-other/newer.jsonl\tnewer,`, hour = Date.now() - 3600e3, past = far(hour, other), none = far(hour), since = far(Date.now() + 2000, other);
+  const P = '/home/u/.claude/projects', J = (dir, sid, at) => `J ${at / 1000} 900 ${P}/${dir}/${sid}.jsonl`, far = (at, tails = [], Store = S) => said(DF.interpretDiscoveryLines([`LOCK ${JSON.stringify(lock('next'))}`, `LT ${process.pid} ${own}`, J('-w-next', 'was', at), J('-w-next', 'older', at - 1000), J('-w-other', 'newer', Date.now()), ...tails, ''].join('\n'), { hostId: 'h1', hostName: 'far-one', claimJsonls: Store.claimJsonls }), 'remote-stopped');
+  const other = [`T ${P}/-w-other/newer.jsonl\tnewer,`], hour = Date.now() - 3600e3, past = far(hour, other), none = far(hour), since = far(Date.now() + 2000, other);
   ok(past === `next ${R} and was stopped - -` && none === past, 'a paired machine\'s transcript nobody read, older than the new conversation\'s program: that one is listed as itself (so by an older agent, which reads no tail at all)', { past, none });
   ok(since === `was ${R}`, '…one written since that program began may be its own: by time, as before', since);
+  const pair = store(anchored(read(STORE), 'jsonls.length === 1 && !unmatched[0].sessionId) {', 'jsonls.length === 1) {', 'one lock, one file'), 'one-lock-one-file'), taken = await lists(pair, 'next', ['was']);
+  ok(taken === `was ${R}`, 'RED (a copy that takes one lock and one file for a pair): both lists show the ended conversation running, with the number of the new one\'s process', taken);
+  const byTime = far(hour, other, store(anchored(read(STORE), 'findIndex(j => !writtenBefore(j, lock))', 'findIndex(() => true)', 'by time alone'), 'by-time-alone'));
+  ok(byTime === `was ${R}`, 'RED (a copy that goes by time alone): the same on a paired machine, past its sixty newest', byTime);
 });
 
 report();

@@ -255,7 +255,7 @@ await section('§ 4 the lists hand the page the start', async () => {
   ok(!runs(mac, 'conv-c') && ends(mac, 'remote-stopped') && !over(C), '…and a lock older than the process that holds its number now: that process did not write it, so no conversation runs there', { c: of(mac, 'conv-c'), ended: both(mac) });
   hm._ssh = async (h, script) => runHere(['sh'], noFolder(script, 'FreeBSD'));
   const bsd = await hm.discoverSessions('h2', { ttlMs: 0 });
-  ok(of(bsd, 'conv-c').pid === C.pid && of(bsd, 'conv-c').pidStart === undefined && of(bsd, 'conv-b').pid === B.pid && runs(bsd, 'conv-d') && runs(bsd, 'conv-e'), '…where it says it is another system, ps\'s text proves nothing: every lock stands, and the row whose start does not fit its lock has none, so its Terminate ends nobody', [of(bsd, 'conv-c'), ...both(bsd)]);
+  ok(of(bsd, 'conv-c').pid === C.pid && of(bsd, 'conv-c').pidStart === undefined && of(bsd, 'conv-b').pid === B.pid && runs(bsd, 'conv-d') && runs(bsd, 'conv-e'), '…where it says it is another system, ps\'s text proves nothing: every lock stands, and the row whose lock states no start has none, so its Terminate ends nobody', [of(bsd, 'conv-c'), ...both(bsd)]);
   const snap = spawnSync(process.execPath, [path.join(REPO, 'src/agentd/agentd.js'), '--discovery-snapshot-child'], { encoding: 'utf8', timeout: 60000, env: { PATH: process.env.PATH, HOME } });
   let facts = null; try { facts = JSON.parse(snap.stdout); } catch { }
   const DF = require('../src/discovery-facts.js'), dev = facts ? DF.interpretDiscoveryLines(DF.synthesizeDiscoveryLines(facts), { hostId: 'h1', hostName: 'far-one', claimJsonls: SS.claimJsonls }) : [];
