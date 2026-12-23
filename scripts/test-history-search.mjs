@@ -67,7 +67,7 @@
 //      older press's place); the newest press still out: nothing made again, it lands once by itself — RED: a copy that makes it again
 //      whatever the newest press
 //      — TWO PLACES OF THE FILE ARE TWO CARDS (主开发 r16180): a stretch written twice is found twice, kept twice, and a press lands on the
-//      card of its hit's own place — REDS: the walk, the bar and the landing by the name alone
+//      card of its hit's own place, the other's drawn or not; a card two steps of one search meet is told once — REDS: the walk, the steps, the bar, each look of the press and the landing by the name alone
 //   ⑲ ENTER TRIES AGAIN — in the failed state, and stopped past AGAIN_MAX, the box's Enter asks the first page again — RED: today's Enter
 //   ⑳ ONE ASK AN ASKER AND A FILE — two askers of one file both answer; the same asker's newer ask supersedes; the route hands the
 //      checked token down (another shape ignored); the page sends one token a bar — RED: the file-only key
@@ -1172,6 +1172,11 @@ SECT.push(['⑱', Date.now()]);
     const { fp } = written('twice.jsonl', TWICE.recs), BYNAME = MUT.load(TS_REL, anchored(TS_SRC, 'const placeKey = (h) => `${h.id}@${h.line}`;', 'const placeKey = (h) => String(h.id);', 'a hit by its name alone'), 'place-by-name');
     const found = askWith(TS, fp, 'claude', 'lantern on'), foundRed = askWith(BYNAME, fp, 'claude', 'lantern on');
     ok(J(found.at) === J([`5 ${idAt(PREFIX)}`, `1 ${idAt(PREFIX)}`]) && J(foundRed.at) === J([`5 ${idAt(PREFIX)}`]), 'a stretch written twice: the words are found at both places, each with its line; RED (once by its name): the first place is not found', { found: found.at, red: foundRed.at });
+    // …and a card that two steps of one ask meet (a call whose words its result says again) is answered once: the hub tells each step what it has, by name and line
+    const MET = maker(); MET.person('raise it'); MET.said('msg_e5t0000003', call('toolu_e5t0000001', 'turn the winch')); for (let k = 0; k < 4; k++) MET.person(`a long note ${k} ${'n'.repeat(6000)}`); MET.result('toolu_e5t0000001', 'the winch turns');
+    const met = written('met-twice.jsonl', MET.recs).fp, stepped = async (CXm) => { const P = standIn(); CXm._setTranscriptPoolForTest(P); try { const r = await ask(CXm, met, 'claude', 'winch', { chunk: 4096, step: { bytes: 4096, ms: 600000 } }); return { steps: P.calls.length, at: r.hits.map((h) => `${h.line} ${h.id}`) }; } finally { CXm._setTranscriptPoolForTest(standIn()); } };
+    const metOnce = await stepped(CX), metTwice = await stepped(MUT.load(CX_REL, anchored(CX_SRC, 'seen: out.hits.map(TS.placeKey)', 'seen: out.hits.map((h) => h.id)', 'what was found, by its name alone'), 'seen-by-name')), WINCH = `1 ${PREFIX}:t:toolu_e5t0000001`;
+    ok(metOnce.steps > 1 && J(metOnce.at) === J([WINCH]) && J(metTwice.at) === J([WINCH, WINCH]), `a card two steps of one search meet is told once (${metOnce.steps} steps); RED (the hub hands the steps the plain names): twice`, { metOnce, metTwice });
     const two = [5, 1].map((line) => ({ id: idAt('gap'), line, ts: T0 + line, role: 'assistant', preview: 'A lantern on the quay.' }));
     const kept = async (CSm) => { const b = pageOf(CSm); await withFetch(async () => answer({ hits: two, covered: [0, 8], notSearched: [], more: false, before: null, windowFrom: 4 }), () => b._executeSearch('lantern')); return b._serverSearchResults.map((h) => [h.line, h.from]); };
     const bar = await kept(CS), barRed = await kept(await bundleSearch(anchored(CS_SRC, 'k = name && !data.oldWay && !Number.isFinite(h.index) && Number.isFinite(h.line) ? `${name}@${h.line}` : name;', 'k = name;', 'the bar by the name alone')));
@@ -1197,6 +1202,23 @@ SECT.push(['⑱', Date.now()]);
     const ALLEL = await bundleSearch(anchored(CS_SRC, 'known && el.dataset.msgId == null && (', 'known && (', 'the window\'s own card asked its line'));
     ok(J(placed(CS)) === J([says(numbered), says(first), says(moved), null, says(learned)]) && J(placed(NOFILE)) === J([says(numbered), says(first), null, null, says(learned)]), 'before a jump: the card of the hit\'s own place or none; a hit the list holds, whose line may be its match\'s, goes by its name; a card read from another file by its name (RED: its line read as this file\'s, and it is not found)', [placed(CS), placed(NOFILE)]);
     ok(J(placed(ALLEL)) === J([says(numbered), says(first), says(moved), null, null]), 'the window\'s own card is known by the hit\'s place in the list, whatever line it learned; RED (asked its line): the card in view is not found', placed(ALLEL));
+    // THE PRESS ITSELF (the real _jumpToSearchResult), the other place's card standing in the pane: before it, for a hit past the window and for one the list
+    // holds whose road by line is closed; and on the page that road brings
+    const inList = hit(5, { index: 1, lineOwn: true }), PRESSES = [[hit(1), false, [second], [first, second]], [inList, true, [], [first, second]], [inList, false, [first], [first, win]]];
+    const presses = async (CSm) => {
+      const out = [];
+      for (const [h, open, before, after] of PRESSES) {
+        const did = []; let now = before;
+        const cs = pageOf(CSm, { real: true, _messageList: { querySelectorAll: () => now }, _serverSearchResults: [{ ...h }], _searchResultIdx: 0, _expandEl() { }, _onNav: () => { }, _historyAtOpen: () => open, _getWindowBounds: () => ({ windowStart: 100, windowEnd: 150 }),
+          _revealInEl: (e) => did.push(says(e)), _revealNearest: (e) => did.push(`near ${says(e)}`), _jumpToIndex: async () => { did.push('by place'); now = after; }, _jumpToFileMatch: async (m) => { did.push(m.held ? 'by line, held' : 'by line'); now = after; return after[0]; } });
+        await cs._jumpToSearchResult(0); out.push(did.join(' → '));
+      }
+      return out;
+    };
+    const LANDED = [`by line → ${says(first)}`, `by line, held → ${says(second)}`, `by place → ${says(win)}`], pressed = await presses(CS), ASKS = [['before the press', 'const drawn = hit.id ? placeCardOf(this._messageList, hit) : null;'], ['on the page the line brought', 'const own = atEl && hit.id ? placeCardOf(this._messageList, hit) : null;'], ['in the window', 'const targetEl = (hit.id ? placeCardOf(this._messageList, hit) : null)']], plain = [];
+    for (const [where, line] of ASKS) plain.push(await presses(await bundleSearch(anchored(CS_SRC, line, line.replace('placeCardOf(this._messageList, hit)', 'cardElOf(this._messageList, hit.id)'), `${where}: by the name alone`))));
+    ok(J(pressed) === J(LANDED), 'a press while the other place\'s card stands in the pane lands on its hit\'s own: past the window, by the line of a hit the list holds, by its place in the list', { pressed, LANDED });
+    ok(J(plain) === J([[says(second), LANDED[1], says(first)], [LANDED[0], `by line, held → ${says(first)}`, LANDED[2]], [LANDED[0], LANDED[1], `by place → ${says(first)}`]]), 'REDS (each of the three looks by the name alone): the press shows the other place, twice without asking for its own', plain);
     // the global search's landing (search-window.js: seek with the record's name): a live conversation's hits come named by the hub, the first place under the name with its line
     const sought = async (CSm) => { const b = pageOf(CSm); await withFetch(async () => answer({ hits: [hitP(5, 50), { ...hitP(4, 45), id: `${hitP(4, 45).id}@L45` }], covered: [0, 60], notSearched: [], more: false, before: null }), () => b.seek('lantern', { mid: 'msg_e5p0000004' })); return b.landed; };
     const s1 = await sought(CS), s2 = await sought(await bundleSearch(anchored(CS_SRC, "cardKeyOf(m && m.id).replace(/@L\\d+/, '');", 'cardKeyOf(m && m.id);', 'the wanted card by the name as it stands')));

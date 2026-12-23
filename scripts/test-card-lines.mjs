@@ -317,8 +317,8 @@ try {
     R.setup({ activeSessions: new Map(), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (sh) => new SS.SessionMessages(sh, undefined, {}), BUFFERS_DIR: path.join(ROOT, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: () => undefined });
     const paths = R.router.stack.filter((x) => x.route).map((x) => x.route.path);
     // 主开发 r11411 R2: THE CENSUS NOT LOOSENED — no line of a route file names placeNamed or card-lines, but for the ONE exact line that takes the
-    // module for the two helpers that write nothing (r15902: asHeld, takenBack), allowed by name (a comment line calls nothing), and that name
-    // is used for those two alone; a route line that called the writing functions is caught, by either name (the controls: planted lines)
+    // module for its six helpers that change no card of the list (r15902, r16001, r16180), allowed by name (a comment line calls nothing), and that name
+    // is used for those six alone; a route line that called the writing functions is caught, by either name (the controls: planted lines)
     const ASHELD_LINE = "    const HELD = require('../server/card-lines.js');";
     const heldUses = (text) => {   // «<times the bare name stands> <what is taken of it>», comment lines left out
       const hits = [...text.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n').matchAll(/\bHELD\b(?:\.(\w+))?/g)].map((x) => x[1] || '');

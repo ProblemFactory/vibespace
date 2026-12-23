@@ -655,18 +655,38 @@ try {
     // lines 0-3 a talk, 4 a person's words, 5-7 part 1 with its call, 8-10 part 2 with its call, 11-13 part 3, a call that waits, part 4; the loaded part begins at line 11
     const K = `msg_held_${nS}`, C1 = `toolu_k1_${nS}`, C2 = `toolu_k2_${nS}`, C3 = `toolu_k3_${nS}`;
     const recs = [...older(2, 'kept'), typed('lower the boat'), said(K, 'Part 1.'), call(K, C1, 'Bash', { command: 'lower fore' }), result(C1, 'lowered'), said(K, 'Part 2.'), call(K, C2, 'Bash', { command: 'lower aft' }), result(C2, 'lowered'), said(K, 'Part 3.'), call(K, C3, 'Bash', { command: 'cast off' }), said(K, 'Part 4.')];
-    const w = world(recs, { from: 11 }); Object.assign(w.session._residentStart, { runCut: `m:${K}`, held: true, seeded: false });
-    for (const r of recs.slice(11)) feed(w, r);
-    const list = w.mm.messages, own = new Set(list.map((m) => m.id)), wordsOf = (cards) => cards.filter((m) => m.role === 'assistant').map((m) => m.content[0].text), FOUR = J(['Part 1.', 'Part 2.', 'Part 3.', 'Part 4.']);
+    const begun = (x = {}) => { const w = world(recs, { from: 11 }); Object.assign(w.session._residentStart, { runCut: `m:${K}`, held: true, seeded: false, ...x }); for (const r of recs.slice(11)) feed(w, r); return w; };
+    const w = begun(), list = w.mm.messages, own = new Set(list.map((m) => m.id)), wordsOf = (cards) => cards.filter((m) => m.role === 'assistant').map((m) => m.content[0].text), FOUR = J(['Part 1.', 'Part 2.', 'Part 3.', 'Part 4.']);
     ok(own.has(`${w.sid}:m:${K}`) && own.has(`${w.sid}:m:${K}.1`) && J(wordsOf(list)) === J(['Part 3.', 'Part 4.']), 'a premise: the list numbers the message from the part it begins at', [...own]);
     /** the older pages of three lines, from the loaded part up, each laid as the window lays it */
-    const climb = async (at, door) => { let cards = list.slice(), n = 0; for (let end = 11; end > 0 && n < 12; n++) { const r = await ask(w, { ...(at ? { at: '1' } : {}), endLine: String(end), count: '3' }, { on: at, ...(door ? { door } : {}) }); if (!Array.isArray(r.messages)) return { n, refused: r }; cards = [...HC.slabCardsToDraw(r.messages, new Set(cards.map((m) => m.id))), ...cards]; end = r.fromLine < end ? r.fromLine : 0; } return { n, words: wordsOf(cards.filter((m) => m.id.includes(K))), twice: cards.length - new Set(cards.map((m) => m.id)).size }; };
+    const climb = async (at, door, w1 = w) => { let cards = w1.mm.messages.slice(), n = 0; for (let end = 11; end > 0 && n < 12; n++) { const r = await ask(w1, { ...(at ? { at: '1' } : {}), endLine: String(end), count: '3' }, { on: at, ...(door ? { door } : {}) }); if (!Array.isArray(r.messages)) return { n, refused: r }; cards = [...HC.slabCardsToDraw(r.messages, new Set(cards.map((m) => m.id))), ...cards]; end = r.fromLine < end ? r.fromLine : 0; } return { n, words: wordsOf(cards.filter((m) => m.id.includes(K))), twice: cards.length - new Set(cards.map((m) => m.id)).size }; };
     const slab = await climb(false), byId = await climb(true);
     const BYNAME = ['if (c && Number.isFinite(from) && Number.isFinite(c.srcLine) && c.srcLine < from) {', 'if (false) {'];   // …and its place not told by its line either (§8)
-    const FIRST = copyOf('first-page-alone', { route: [['const cutKey = toLine > gap.tailStartLine ? null :', 'const cutKey = toLine !== gap.tailStartLine ? null :'], ["require('../transcript-service')", `require(${J(MUT.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), 'cutKey: toLine <= ceilLine ? cutKey : null', 'cutKey: toLine === ceilLine ? cutKey : null', 'told to the first page alone'), 'first-page-alone', { esm: false }))})`]], lines: [BYNAME] });
-    const slab1 = await climb(false, FIRST.door), byId1 = await climb(true, FIRST.door);
+    const only = (tag, lines) => copyOf(tag, { route: [['const cutKey = toLine > gap.tailStartLine ? null :', 'const cutKey = toLine !== gap.tailStartLine ? null :'], ["require('../transcript-service')", `require(${J(MUT.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), 'cutKey: toLine <= ceilLine ? cutKey : null', 'cutKey: toLine === ceilLine ? cutKey : null', 'told to the first page alone'), tag, { esm: false }))})`]], lines });
+    const FIRST = only('first-page-alone', [BYNAME]), slab1 = await climb(false, FIRST.door), byId1 = await climb(true, FIRST.door);
     ok([slab, byId].every((x) => x.n > 1 && J(x.words) === FOUR && x.twice === 0), 'every page above it draws its parts under names the list does not hold, by the old slab and by the at road: each part stands once, in order', { slab, byId });
     ok([slab1, byId1].every((x) => x.n > 1 && x.words && !x.words.includes('Part 1.')), 'RED (its name told to the page right above alone): the next page mints the first part under the name the list\'s third part wears, and it is left out', { slab1, byId1 });
+    // THE TWO CURES COVER EACH OTHER WHERE THE STAMP SAYS A LINE: a part of another place is named by its line (§8) although its page was not told the message's name. A stamp
+    // that says no line (its list holds cards from above it: `ahead`) leaves the older cure alone, and there it has its own red
+    const TOLD = only('told-once', []), covered = [await climb(false, TOLD.door), await climb(true, TOLD.door)], bare = begun({ ahead: true }), alone = [await climb(false, undefined, bare), await climb(true, undefined, bare)], aloneR = [await climb(false, TOLD.door, bare), await climb(true, TOLD.door, bare)];
+    ok([...covered, ...alone].every((x) => x.n > 1 && J(x.words) === FOUR && x.twice === 0), 'told to the page right above alone, the parts still stand where the list\'s first line is known: by their lines; and where it is not known they stand by the name told to every page', { covered, alone });
+    ok(aloneR.every((x) => x.n > 1 && x.words && !x.words.includes('Part 1.')), 'RED (no line known, the name told to the page right above alone): the first part is left out', aloneR);
+  }
+  {
+    // …BEGUN IN THE FILE BEFORE THIS ONE (a conversation may go on in another file, its lines counted over both; today's harness that does so writes no message as
+    // several records, so the store is a stand-in here): the look above a page's first line reads the line in the file it lies in
+    const store = require(path.join(REPO, 'src/harnesses')).harnessOf('claude').store, TREL = 'src/transcript-service.js', K = `msg_over_${nS}`, C = `toolu_over_${nS}`, sid = sess(), was = CX.transcriptWorkerCall, had = Object.fromEntries(['earlierFiles', 'wentBack', 'knownFiles'].map((k) => [k, Object.getOwnPropertyDescriptor(store, k)]));
+    const before = [typed('haul the net'), said(K, 'Part 1.'), call(K, C, 'Bash', { command: 'haul' }), result(C, 'hauled')], present = [said(K, 'Part 2.'), typed('and the crab pots'), said(`msg_pots_${nS}`, 'The pots too.')];
+    const fps = [before, present].map((recs, k) => { const w = { fp: SS.transcriptPathOf(k ? sid : sess(), CWD) }; write(w, recs); return w.fp; });
+    const down = async (T) => { const g = await T.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (x) => reader(x), hosts: null }).gapSlabAt({ backend: 'claude', sessionId: sid, cwd: CWD }, fps[1], 4, 7, { snapEnd: true, totalLines: 7 }); return [g.fromLine, ...g.messages.map((m) => m.content[0].text)]; };
+    let over, overR;
+    try {
+      Object.assign(store, { earlierFiles: async () => null, wentBack: () => true, knownFiles: () => [] });
+      CX.transcriptWorkerCall = async (op, ...x) => (op === 'earlierFiles' ? { files: [{ fp: fps[0] }], before: null } : was(op, ...x));
+      over = await down(require(path.join(REPO, TREL)));
+      overR = await down(MUT.load(TREL, anchored(read(TREL), 'parts = (await linesOf(ref, fp, from, line)).filter(', 'parts = (await readJsonlLineRangeAsync(fp, from, line)).filter(', 'the look above in this file alone'), 'above-in-one-file'));
+    } finally { CX.transcriptWorkerCall = was; for (const [k, d] of Object.entries(had)) if (d) Object.defineProperty(store, k, d); else delete store[k]; }
+    ok(J(over) === J([5, 'and the crab pots', 'The pots too.']) && J(overR) === J([4, 'Part 2.', 'and the crab pots', 'The pots too.']), 'a page that begins with the rest of a message begun in the file before leaves that part to the page above; RED (the look reads this file\'s own lines): the part is drawn here as the message\'s first', { over, overR });
   }
   console.log('§8 TWO PLACES OF THE FILE ARE TWO CARDS: a stretch written a second time, a record that comes back with other words');
   {
@@ -747,7 +767,7 @@ try {
     ok(view.from === fromA && J(view.hits.map((h) => [h.line, h.held])) === J([[at2, true], [at1, false]]), `a view's search says the line its loaded part begins at (${view.from}), and its older hit names no place in the list`, view);
     ok(J(viewR.hits.map((h) => [h.line, h.held])) === J([[at2, true], [at1, true]]), 'RED (the line not asked): the older hit goes out as the loaded part\'s card', viewR);
     // THE LIST HOLDS BOTH PLACES ITSELF (a conversation loaded whole, its cards without a line): it numbers the second one itself, while the search names each hit by its own record
-    const hitsIn = async (w, q, door) => { const r = await ask(w, { search: q, page: '1', asker: `a${++nS}` }, { on: false, ...(door ? { door } : {}) }); return (r.hits || []).map((h) => [h.line, h.index ?? null, h.id === (w.mm.messages[h.index] || {}).id]); };
+    const hitsIn = async (w, q, door, x = {}) => { const r = await ask(w, { search: q, page: '1', asker: `a${++nS}`, ...x }, { on: false, ...(door ? { door } : {}) }); return (r.hits || []).map((h) => [h.line, h.index ?? null, h.id === (w.mm.messages[h.index] || {}).id]); };
     const loaded = (recs) => { const w = world(recs, { from: 2 }); w.mm.convertHistory(recs.slice(2)); return w; }, placesOf = (w, t) => w.mm.messages.flatMap((m, i) => (String(wordOf(m)).includes(t) ? [i] : []));
     const SAME = loaded(recsA), recsC = FILES[2][1], OTHERW = loaded(recsC), back1 = recsC.findIndex((x) => x.message.content[0].text === 'back: ringing.'), back2 = recsC.findIndex((x) => x.message.content[0].text === 'back: ringing, said again.');
     const [s1, s2] = placesOf(SAME, text), [o1, o2] = placesOf(OTHERW, 'back: ringing'), inA = await hitsIn(SAME, text), inC = await hitsIn(OTHERW, 'back: ringing'), inC2 = await hitsIn(OTHERW, 'said again');
@@ -756,9 +776,14 @@ try {
     const nameA = await hitsIn(SAME, text, JOIN.door), nameC = await hitsIn(OTHERW, 'said again', JOIN.door);
     ok(J(nameA).includes(J([at2, s1, true])) && J(nameC).includes(J([back2, o1, true])), 'RED (by the name alone): the second place\'s hit goes out as the first one\'s card, and words of the second alone as a card that does not hold them', { nameA, nameC });
     // …AND ON A FIRST PAGE THAT ENDS BETWEEN THE TWO PLACES: its one hit is the second place's; the first one's card is the list's own word on that page, at no line of the second
-    const cutPage = async (w, q, door) => { const real = CX.transcriptSearchAsync; CX.transcriptSearchAsync = async (...x) => { const r = await real(...x); return { ...r, hits: r.hits.slice(0, 1) }; }; try { return await hitsIn(w, q, door); } finally { CX.transcriptSearchAsync = real; } };
+    // (made of a whole one: its hits, the lines it covered and what is left to ask, cut at the newest hit's line)
+    const cutPage = async (w, q, door, more) => { const real = CX.transcriptSearchAsync; CX.transcriptSearchAsync = async (...x) => { const r = await real(...x), l = r.hits[0].line; return { ...r, hits: r.hits.slice(0, 1), covered: [l, r.covered[1]], more: true, before: l }; }; try { return await hitsIn(w, q, door, more); } finally { CX.transcriptSearchAsync = real; } };
     const FIRSTOF = copyOf('the-first-of-its-record', { route: [service('the-first-of-its-record', 'theirs = first ? held.filter(', 'theirs = false ? held.filter(')] }), part = await cutPage(SAME, text), partR = await cutPage(SAME, text, FIRSTOF.door);
     ok(J(part) === J([[at2, s2, true], [2, s1, true]]) && J(partR) === J([[at2, s2, true], [at2, s1, true]]), 'a first page that ends between the two places: its hit goes out as the second place\'s card; RED (the first card of the record that holds the words): the first place\'s card goes out with the second one\'s line', { part, partR });
+    // …AND WHERE THE CARDS KNOW THEIR LINES (a turn's end placed them) a later page that ends between the two is told by them
+    const LINED = loaded(recsA); LINED.mm.messages[s1].srcLine = at1; LINED.mm.messages[s2].srcLine = at2;
+    const UNLINED = copyOf('the-lines-not-asked', { route: [service('the-lines-not-asked', 'if (once(byLine)) return byLine;', '')] }), NEXT = { before: String(at2 + 1) }, byLine = await cutPage(LINED, text, undefined, NEXT), byLineR = await cutPage(LINED, text, UNLINED.door, NEXT);
+    ok(J(byLine) === J([[at2, s2, true]]) && J(byLineR) === J([[at2, s1, true]]), 'a later page that ends between the two places of a list whose cards know their lines: its hit is the card of its line; RED (the lines not asked): the first place\'s card, at the second one\'s line', { byLine, byLineR });
     // …AND A CALL WRITTEN TWICE, WHICH SUCH A LIST DRAWS ONCE, at its first place: both hits are that card's, and a peer's card right behind it stands at its line
     const CALLED = loaded(recsA), held = CALLED.mm.messages, callAt = held.findIndex((m) => m.role === 'tool' && m.content[0].input.command === 'whole winch'), peer = CALLED.mm.injectPeerCard({ fromName: 'a peer', text: 'is it raised?', kind: 'peer' });
     held.splice(held.indexOf(peer), 1); held.splice(callAt + 1, 0, peer);

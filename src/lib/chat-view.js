@@ -7251,6 +7251,9 @@ class ChatView {
     // A gap-loaded element is deliberately NOT part of the window: carry the
     // class or the swap promotes it into both trims' accounting.
     if (oldEl.classList?.contains('chat-gap-msg')) newEl.classList.add('chat-gap-msg');
+    // …and what its page said of it: the file its line counts in, the names it is found by, the mark a newer copy of it is held against (_renderGapMsg)
+    if (oldEl._lineFile) newEl._lineFile = oldEl._lineFile;
+    if (oldEl.dataset?.gapId) { newEl.dataset.gapId = oldEl.dataset.gapId; newEl.dataset.cardId = oldEl.dataset.cardId || oldEl.dataset.gapId; newEl._gapMark = oldEl._gapMark; newEl._gapUuid = oldEl._gapUuid; }
     // Run open/closed memory is keyed by ELEMENT — transfer it across the swap
     // or a run whose every member gets replaced within one debounce window
     // re-collapses on the user (review-confirmed: a single-Bash fold opened to

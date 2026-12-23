@@ -1432,12 +1432,12 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // 主开发 r16180: TWO PLACES OF THE FILE ARE TWO CARDS. A hit above the line the list begins at (`listFrom`, the route's word on it) is none of the list's
     const begins = typeof listFrom === 'function' ? listFrom() : gap && gap.ceiling === 'stamp' ? lo : null, partOf = (id) => { const k = cardKeyOf(id); return /[@.]/.test(k) ? k.replace(/@L\d+/, '').replace(/\.\d+$/, '') : k; };
     const holds = (i) => { try { return String(CT.cardSearchText(list[i], CT.formOf(mm)) || '').toLowerCase().includes(N); } catch { return true; } };
-    const said = new Map(); let mine = null;   // a message → its hits on this page; → its cards in the list, read at the first need
-    for (const h of page.hits) if (begins === null || !(h.line < begins)) { const p = partOf(h.id); said.set(p, [...(said.get(p) || []), h]); }
-    const cardsOf = (p) => { if (!mine) { mine = new Map(); list.forEach((m, i) => { const x = partOf(m && m.id); if (x) mine.set(x, [...(mine.get(x) || []), i]); }); } return mine.get(p) || []; };
+    const push = (map, k, x) => { const l = map.get(k); if (l) l.push(x); else map.set(k, [x]); }, said = new Map(); let mine = null;   // a message → its hits on this page; → its cards in the list, read at the first need
+    for (const h of page.hits) if (begins === null || !(h.line < begins)) push(said, partOf(h.id), h);
+    const cardsOf = (p) => { if (!mine) { mine = new Map(); list.forEach((m, i) => { const x = partOf(m && m.id); if (x) push(mine, x, i); }); } return mine.get(p) || []; };
     /** the cards of the list one message's hits stand for, hit by hit (undefined: not held). By the name, as ever. WHERE THE LIST HOLDS BOTH PLACES ITSELF it numbered
      *  them itself (`X`, then `X.1`) while a search names each hit by its own record: two hits of one name, a card of another line, or one without the
-     *  words. Then by the lines the cards know; else in the file's order, where as many cards hold the words; else the one card left that holds them.
+     *  words. Then by the lines the cards know; else in the file's order, where as many cards hold the words (a guess by their count: nothing there says that each is a hit's); else the one card left that holds them.
      *  A page may end between the two places. The FIRST page has the newest hits, so of the cards drawn from the hits' own records the last ones are theirs */
     const recordOf = (i) => { const c = i === undefined ? null : list[i], u = c && c.uuid; return typeof u === 'string' && !/-0{11,}1?$/.test(u) ? u : c && /^h:/.test(cardKeyOf(c.id)) ? partOf(c.id) : null; };   // by its id (the output's stand-in names none), else by the hash of its words
     const cardsFor = (p, hits) => {
