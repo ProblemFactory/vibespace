@@ -136,16 +136,17 @@ function newestSeenOf(checkpoints, messages) {
 /** THE NEWEST MESSAGE THAT GOES, in one short line: the confirm names it to a reader who is not at the end of the conversation. The last of `ids` that
  *  is the person's own message or has words of the agent's; the pressed one is not told again. `personWords(m)` is the caller's reading of a user row: its
  *  words, or null for one that no person wrote (another sender's, a notice, a stop's mark). null: nothing else goes, or the newest of them is the
- *  person's and has no words (a picture alone): an older one is never called the newest */
+ *  person's and has no words (a picture alone): an older one is never called the newest. `shown(text)` is the caller's way to spell what is
+ *  not drawn as what it does, before the line is cut */
 const NEWEST_CHARS = 120;
-function newestGoingOf(messages, ids, targetMsgId, personWords) {
+function newestGoingOf(messages, ids, targetMsgId, personWords, shown = String) {
   const list = Array.isArray(messages) ? messages : [], goes = new Set(ids);
   for (let i = list.length - 1; i >= 0; i--) {
     const m = list[i];
     if (!m || m.id === targetMsgId || !goes.has(m.id)) continue;
     const yours = m.role === 'user', words = yours ? personWords(m) : m.role === 'assistant' ? textOf(m) : null;
     if (words === null) continue;
-    const all = [...words.slice(0, 16 * NEWEST_CHARS).replace(/\s+/g, ' ').trim()];
+    const all = [...shown(words.slice(0, 16 * NEWEST_CHARS).replace(/\s+/g, ' ').trim())];
     if (all.length) return { yours, text: all.length > NEWEST_CHARS ? all.slice(0, NEWEST_CHARS - 1).join('') + '…' : all.join('') };
     if (yours) return null;
   }

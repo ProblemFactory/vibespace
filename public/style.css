@@ -2055,7 +2055,7 @@ html.vs-kb-open .dialog-overlay:not(#dialog-overlay) > .dialog { max-height: cal
 }
 .dialog-body textarea { resize: vertical; min-height: 56px; line-height: 1.4; }
 .dialog-body input:focus, .dialog-body select:focus, .dialog-body textarea:focus, .bwho-peers input:focus { outline: none; border-color: var(--accent); }
-.dialog-hint { font-size: 11px; color: var(--text-dim); line-height: 1.45; margin: 0; overflow-wrap: anywhere; }
+.dialog-hint { font-size: 11px; color: var(--text-dim); line-height: 1.45; margin: 0; overflow-wrap: break-word; }
 .dialog-hint.hidden { display: none; } /* no global .hidden in this project */
 .dialog-hint.dialog-error { color: var(--red); margin-top: 6px; } /* lane launch-picture-size: showInputDialog's inline refusal (validate) */
 .dialog-list { margin: 0; padding-left: 18px; max-height: 40vh; overflow-y: auto; font-size: 12px; line-height: 1.5; color: var(--text); } /* B-a67c: what a confirm ends (a group close's tab names) */

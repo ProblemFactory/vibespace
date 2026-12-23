@@ -10,6 +10,7 @@
 
 const { capsOf } = require('../backend-caps.js');
 const { rewindPlanOf, newestGoingOf, REWIND_REFUSALS, REWIND_LIFE_MS } = require('../rewind-door.js');
+const { revealHidden } = require('../hidden-chars.js');              // PURE: a character that is not drawn as what it does
 const { personRow, turnPreviewOf } = require('../assistant-note.js');   // PURE: who wrote a user row, and what of it a person reads
 const { conversationInTurn } = require('../account-pool-auto.js'); // PURE: a turn paused on the person is still a turn
 const { rewindRoad } = require('../harnesses/index.js');            // the descriptor's road (B-437e entry condition 3)
@@ -27,15 +28,19 @@ function rewindStateOf(session) {
 }
 
 /** The words of a user row that a person wrote, as they read it (a card's answer as the answer, a command as typed). null: it is passed over — no person
- *  wrote it (the tree's one verdict, personRow), or it never reached the agent (src/queue-chips.js says which). '': nothing can be quoted — a picture
- *  alone; one that may not have arrived; one that joined a turn and bears no send of ours, which Codex may have written itself */
-const NEVER_REACHED = new Set(['removed', 'undelivered', 'dismissed', 'resent']);
+ *  wrote it (the tree's one verdict, personRow), or it never reached the agent (src/queue-chips.js says which; while the queue holds one, no plan is
+ *  drawn at all: `queued`). '': nothing can be quoted — a picture alone; one that may not have arrived; one that joined a turn and bears no send of
+ *  ours, which Codex may have written itself */
+const NEVER_REACHED = new Set(['queued', 'removed', 'undelivered', 'dismissed', 'resent']);
 function personWords(m) {
-  if (m.noticeKind || m.afloat || NEVER_REACHED.has(m.queueState) || !personRow(m).person) return null;
+  if (m.noticeKind || NEVER_REACHED.has(m.queueState) || !personRow(m).person) return null;
   if (m.queueState === 'unconfirmed' || (m.startsTurn === false && !m.webuiMsgId)) return '';
   const p = turnPreviewOf(m, 4000);
   return (p && p.preview) || '';
 }
+/** …and the line that quotes them, the agent's too: a character that turns the line round or is not drawn stands as its code, so a pasted text cannot
+ *  reorder the confirm's own sentence (joiners stay: joined emoji and several scripts need them) */
+const quoted = (text) => revealHidden(text, { allowJoiners: true });
 
 /** Is the socket behind this upgrade a PERSON on this instance's own page? No bearer of any kind (an agent's vsst_, a job's
  *  jbt_, an automation key) AND the strict page verdict (src/write-origin.js — the rule `pressOf` uses): with sign-in off
@@ -132,7 +137,7 @@ function requestRewind({ session, msgId, lastSeenUuid, shownTo = null, by, dryRu
   if (!road) return no('not-offered');
   // what the page says BEFORE the press comes from THIS plan (the dry run writes nothing)
   const said = { taken: plan.count, turns: plan.turns, files: plan.files };
-  if (dryRun) return { ok: true, dryRun: true, ...said, newest: newestGoingOf(messages, plan.ids, plan.targetMsgId, personWords) };   // the page that asks may not hold it
+  if (dryRun) return { ok: true, dryRun: true, ...said, newest: newestGoingOf(messages, plan.ids, plan.targetMsgId, personWords, quoted) };   // the page that asks may not hold it
   // the press carries the numbers its confirm said: a conversation that changed between the two is refused, never cut. The turns beside the cards: a
   // turn may have drawn none, and theirs is the number the person read
   if ((Number.isFinite(expectTaken) && expectTaken !== plan.count) || (Number.isFinite(expectTurns) && expectTurns !== plan.turns)) return no('changed-since');

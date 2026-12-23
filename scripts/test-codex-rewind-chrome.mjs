@@ -103,7 +103,7 @@ const door = (words) => press(`(${MSG(words)} && ${MSG(words)}.querySelector(':s
 const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); await new Promise((r) => ws.on('open', r));
 const frames = []; ws.on('message', (d) => { try { frames.push(JSON.parse(String(d))); } catch { } });
 const create = async (cwd, reqId) => { ws.send(JSON.stringify({ type: 'create', backend: 'codex', mode: 'chat', cwd, reqId })); const f = await until(() => frames.find((m) => m?.type === 'created' && m.reqId === reqId) || frames.find((m) => m?.type === 'created' && m.cwd === cwd), 20000); return f && f.sessionId; };
-const ONE = 'Set up the shop page', TWO = 'Add a basket with a total', THREE = 'Now write tests for it', FOUR = 'Add only the basket icon', LONG = 'See ' + 'a_long_file_name_'.repeat(5);
+const ONE = 'Set up the shop page', TWO = 'Add a basket with a total', THREE = 'Now write tests for it', FOUR = 'Add only the basket icon', WORD = 'See ' + 'a_long_file_name_'.repeat(5), LONG = WORD + ' <i>x</i>';
 /** how far below the reader's place the conversation goes on, in px: under 50 the reader is at its end */
 const DOWN = `Math.round(${VIEW}._messageList.scrollHeight - ${VIEW}._messageList.scrollTop - ${VIEW}._messageList.clientHeight)`;
 
@@ -195,8 +195,8 @@ try {
   const upper = await hintNow(TWO), went2 = await ends8(true), whole = await until(async () => { const d = await drawn(); return d.includes(`~${TWO}~`) ? d : null; }, 10000), second8 = asked(TOLD, 'thread/revert');
   ok(upper.p === true && upper.h === one8 && went2 && !!whole && whole.slice(0, 2).join('|') === `${ONE}|A: ${ONE}` && whole.slice(2).every((x) => /^[~[]/.test(x)) && whole.some((x) => x.startsWith('~') && /VibeSpace bookkeeping/.test(x)) && second8.length === 2 && second8[1].beforeTurnId !== second8[0].beforeTurnId, 'then above it: 1 turn, and the reminder\'s answer goes with the message it followed', { upper, went2, whole: whole || await drawn(), second8 });
   await shot('reminder-taken-back-en-1280.png');
-  // for the phone below: an answer with one long word stands at this conversation's end
-  await ev(`(() => { const b = ${BOX}; b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`); await type(LONG); const long8 = await answered(LONG);
+  // for the phone below: an answer with one long word, and markup behind it, stands at this conversation's end
+  await ev(`(() => { const b = ${BOX}; b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`); await type(LONG); const long8 = await answered(WORD);
 
   console.log('⑤ ⑥ on a phone, in Chinese');
   const menuOf = async (words) => { const p = await press(`(${MSG(words)} && ${MSG(words)}.querySelector('.chat-msg-more'))`, { scroll: 'center' });
@@ -211,7 +211,7 @@ try {
   await page(390, 560, true, 'zh'); await open(told, 'Reminded one', TOLD); const upFar = await menuOf(ONE);
   const pf = !!upFar.row && await press(`([...document.querySelectorAll('.chat-msg-menu > *')].find((x) => x.textContent.includes(${JSON.stringify(t('Rewind to here'))})))`), farDlg = await until(() => ev(`(() => { const d = ${DLG()}; if (!d) return null; const h = [...d.querySelectorAll('.dialog-hint')], b = d.querySelector('.dialog-body'), wide = () => !b || b.scrollWidth > b.clientWidth + 1, is = wide();
     h.at(-1).style.overflowWrap = 'normal'; const unbroken = wide(); h.at(-1).style.overflowWrap = ''; return { hints: h.map((p) => p.textContent), wide: is, unbroken, down: ${DOWN} }; })()`), 10000), newestFar = await NEWEST();
-  ok(pf === true && !!long8 && !!farDlg && farDlg.down >= 50 && farDlg.hints.length === 2 && farDlg.hints[1] === newestFar && newestFar.includes(LONG), 'far up: the confirm names the newest message that goes, in Chinese', { upFar, pf, long8, miss: press.lastMiss, farDlg, newestFar });
+  ok(pf === true && !!long8 && !!farDlg && farDlg.down >= 50 && farDlg.hints.length === 2 && farDlg.hints[1] === newestFar && newestFar.includes(LONG), 'far up: the confirm names the newest message that goes, in Chinese, and the markup in it stands there as text', { upFar, pf, long8, miss: press.lastMiss, farDlg, newestFar });
   ok(!!farDlg && farDlg.wide === false && farDlg.unbroken === true, 'its long word is broken inside the dialog (left whole, it would run out of it)', farDlg);
   await shot('confirm-far-up-zh-390.png'); await ends8(false);
   await page(390, 844, true, 'zh'); await open(sid, 'Shop page', MAIN);

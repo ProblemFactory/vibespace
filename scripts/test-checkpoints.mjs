@@ -465,8 +465,16 @@ function roadLaws(MM = createMessageManager, D = DOOR) {
   const whose = [late(['[Request interrupted by user]'], ['<vibespace-reminder>keep the board</vibespace-reminder>']), late(['[For you reply #ut-0123456789]\n> Which one?\n\nthe blue one'])].join(' | ');
   if (whose !== 'agent:reply two | yours:the blue one') bad.push(`door:whose-the-newest-is (${whose})`);
   // …one that never reached the agent is passed over; one that had started when Stop came did reach it; of one that may not have arrived nothing is said
-  const reached = [...['removed', 'undelivered', 'dismissed', 'resent'].map((queueState) => late(['not read', { queueState }])), late(['waits', { afloat: true }]), late(['had started', { queueState: 'stopped' }]), late(['perhaps', { queueState: 'unconfirmed' }])].join(' | ');
+  const reached = [...['removed', 'undelivered', 'dismissed', 'resent', 'queued'].map((queueState) => late(['not read', { queueState }])), late(['had started', { queueState: 'stopped' }]), late(['perhaps', { queueState: 'unconfirmed' }])].join(' | ');
   if (reached !== `${'agent:reply two | '.repeat(5)}yours:had started | `) bad.push(`door:only-what-reached-the-agent-is-the-newest (${reached})`);
+  // …a character that turns the line round or is not drawn stands as its code, whoever wrote it; a joiner stays
+  const turned = [{}, { role: 'assistant' }].map((over) => late(['pay \u202e000,1\u202c now\u200b \u{1F468}\u200d\u{1F4BB}', over])).join(' | '), spelled = 'pay \u27e6U+202E\u27e7000,1\u27e6U+202C\u27e7 now\u27e6U+200B\u27e7 \u{1F468}\u200d\u{1F4BB}';
+  if (turned !== `yours:${spelled} | agent:${spelled}`) bad.push(`door:the-newest-shows-what-turns-its-line (${JSON.stringify(turned)})`);
+  // …and one that waits keeps the confirm itself shut: no plan is drawn while the queue holds it
+  mm._queue = [{ id: 'q1', msgId: 'm-9' }];
+  const shut = requestRewind({ by: HUMAN, session, msgId: p2 && p2.id, lastSeenUuid: U(3), dryRun: true });
+  mm._queue = [];
+  if (shut.ok || shut.reason !== 'queued' || 'newest' in shut) bad.push(`door:no-confirm-while-a-message-waits (${shut.reason})`);
   // …and nothing where whose words they are cannot be said: Codex's own note stands in a user's record, in a turn it did not begin, as a message steered in by another program does; one this instance sent is known
   const unsure = [late(['<turn_aborted> the note of a stop', { startsTurn: false }]), late(['into the running turn', { startsTurn: false, webuiMsgId: 'w-1' }])].join(' | ');
   if (unsure !== ' | yours:into the running turn') bad.push(`door:the-programs-own-note-is-nobodys-words (${unsure})`);
@@ -845,7 +853,8 @@ say('— §8 red controls (U2)');
     ['one that never reached the agent is the newest', " || NEVER_REACHED.has(m.queueState)", '', 'door:only-what-reached-the-agent-is-the-newest', 'src/server/rewind-requests.js'],
     ['the program\'s own note is the person\'s words', " || (m.startsTurn === false && !m.webuiMsgId)", '', 'door:the-programs-own-note-is-nobodys-words', 'src/server/rewind-requests.js'],
     ['a card\'s own words are the answer', "  if (who.why === 'tray-answer' && !said) return null;", '', 'door:a-picture-alone-answers-a-card', 'src/assistant-note.js'],
-    ['the dry run names nothing', "newest: newestGoingOf(messages, plan.ids, plan.targetMsgId, personWords) };", "newest: null };", 'door:dry-run-names-the-newest-that-goes', 'src/server/rewind-requests.js'],
+    ['the newest that goes with its hidden characters drawn', "plan.targetMsgId, personWords, quoted) };", "plan.targetMsgId, personWords) };", 'door:the-newest-shows-what-turns-its-line', 'src/server/rewind-requests.js'],
+    ['the dry run names nothing', "newest: newestGoingOf(messages, plan.ids, plan.targetMsgId, personWords, quoted) };", "newest: null };", 'door:dry-run-names-the-newest-that-goes', 'src/server/rewind-requests.js'],
     ['the hub\'s mark lapses at the minute', "  if (said) return said;", "  if (said && now - said.at < REWIND_LIFE_MS) return said;", 'door:held-while-the-request-lives', 'src/server/rewind-requests.js'],
     ['the press marks nothing before its record', "  session._rewindOut = { id: out.requestId, at: now }; // one rewind at a time (rewindOut)", '', 'send:the-window-before-the-record', 'src/server/rewind-requests.js'],
     ['a late answer strikes what was sent after the request', "    const cut = echo && this.messages.some((m) => m && m.uuid === echo) ? this._processRewindCut({ targetUuid: echo, untilId: asked && asked.lastId }, emit) : null;",
