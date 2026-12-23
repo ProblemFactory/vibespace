@@ -568,7 +568,8 @@ if (F.ZSTD_SUPPORTED) {
     const once = await paged(ZP), every = await paged(copyOf(DOOR, 'opts.onMarked(p);', ';', 'the marks not handed on'));
     ok(once === 1 && every === 4, `an answer in four pages: the door is asked for the refused file ${once} time; RED (the marks not handed on): ${every}`, { once, every });
     await lay([A1, zst(A3), A4]);
-    // WHAT LIES BEHIND IT KEEPS ITS PLACE: every turn of the whole map opens on that turn, the ones behind the hole too (a jump, 主开发 r16162)
+    // WHAT LIES BEHIND IT KEEPS ITS PLACE: every turn of the whole map opens on that turn, the ones behind the hole too (a jump, 主开发 r16162). The map's
+    // first entry is the program's own message, the environment it runs in: it names no turn of these
     C._setTranscriptPoolForTest(road(C));
     const TS = 'src/transcript-service.js', jumps = async (T) => {
       const svc = T.createTranscriptService({ activeSessions: new Map(), createSessionMessages: null, hosts: null }), ref = { backend: 'codex', sessionId: ONE, cwd: '/srv/stand-in' }, { gap, fp } = await svc.gapInfo(ref, { always: true }), on = [];
@@ -576,8 +577,8 @@ if (F.ZSTD_SUPPORTED) {
       for (const [i, t] of map.entries()) on.push((/VS-U(\d+)/.exec(JSON.stringify((await svc.gapSlabAt(ref, fp, t.line, map[i + 1] ? map[i + 1].line : gap.totalLines, { totalLines: gap.totalLines })).messages)) || [])[1] || 'none');
       return on.join(' ');
     };
-    const jump = await jumps(require(path.join(REPO, TS))), jumpR = await jumps(copyOf(TS, 'line: x.line + p.from });', `line: x.line + p.from + (p.holes ? ${FIX[A3].length} : 0) });`, 'the refused file counted in the map'));
-    ok(jump === '11 17 101' && jumpR.startsWith('11 ') && jumpR !== jump, `a jump to each turn, the refused file between them: ${jump}; RED (the refused file counted in the map): ${jumpR}`, { jump, jumpR });
+    const jump = await jumps(require(path.join(REPO, TS))), jumpR = await jumps(copyOf(TS, 'line: x.line + p.from });', `line: x.line + p.from + (p.from ? ${FIX[A3].length} : 0) });`, 'the refused file counted in the map'));
+    ok(jump === 'none 11 17 101' && jumpR.startsWith('none 11 ') && jumpR !== jump, `a jump to each turn, the refused file between them: ${jump}; RED (the refused file counted in the map): ${jumpR}`, { jump, jumpR });
   } finally { C._setTranscriptPoolForTest(real); console.warn = warned; delete globalThis.__standInZst; }
   // the mark itself: the merged read passes over a marked file without a look at its copy, and the older pages' ask carries the mark too
   const Looks = copyOf(ADAPTER, '  if (f.refused) return null;\n', '', 'the mark not read'), Files = copyOf(DOOR, '  if (!othersOf(p).length) return null;\n', '  return null;\n', 'the mark for a list of files alone');

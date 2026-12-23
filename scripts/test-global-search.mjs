@@ -744,7 +744,7 @@ console.log('§8 the routes: cookie-only, scope, operators, status, rebuild');
     const said = await answer; await s.close({ final: true }); return said;
   };
   const cut = (from, to, tag) => MUT.load(SIX, editAnchor(read(SIX), from, to, SIX), tag), KNOWS = "reading = calls.values().next().value.op === 'indexConversation';";
-  const why = [await waited(SI, 'words', { ahead: true }), await waited(SI, 'slow', { behind: true }), await waited(SI, 'words', { before: 'slow', ahead: true }), await waited(SI, 'words', { ms: 20000 })], whyR = [await waited(cut(KNOWS, 'reading = false;', 'nowhy'), 'words', { ahead: true }), await waited(cut('if (!calls.has(id)) return;', 'if (!calls.delete(id)) return;', 'forgotten'), 'words', { before: 'slow', ahead: true })];
+  const why = [await waited(SI, 'words', { ahead: true }), await waited(SI, 'slow', { behind: true }), await waited(SI, 'words', { before: 'slow', ahead: true }), await waited(SI, 'words', { ms: 20000 })], whyR = [await waited(cut(KNOWS, 'reading = false;', 'nowhy'), 'words', { ahead: true }), await waited(cut(KNOWS, KNOWS + ' calls.delete(id);', 'forgotten'), 'words', { before: 'slow', ahead: true })];
   ok(why.join(' · ') === '503 reading, 0 hits · 503 unresponsive, 0 hits · 503 unresponsive, 0 hits · 200 found, 0 hits', `a search behind the reading of a conversation says so when its time is out; one the index itself is slow at does not, whatever is asked for behind it, nor does the next search (${why.join(' · ')})`, why);
   ok(whyR.join(' · ') === '503 unresponsive, 0 hits · 503 reading, 0 hits', `RED (no reason): ${whyR[0]}; RED (a search whose time is out forgotten, though the index is still at it): ${whyR[1]}`, whyR);
   fs.rmSync(d8, { recursive: true, force: true });
