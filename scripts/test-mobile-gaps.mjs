@@ -344,10 +344,10 @@ const connectPage = async (wsUrl) => {
   const bring = () => cdp('Page.bringToFront');
   const front = async () => { await bring(); becameFront(FS, wsUrl, bring); };
   becameFront(FS, wsUrl, bring);
-  return { cdp, evalJs, waitFor, userInput: async () => { await front(); await userInput(); }, front, bring, key: wsUrl, waitApp, pageErrors, sock };
+  return { cdp, evalJs, waitFor, came, userInput: async () => { await front(); await userInput(); }, front, bring, key: wsUrl, waitApp, pageErrors, sock };
 };
 const phone = await connectPage(target.webSocketDebuggerUrl);
-const { cdp, evalJs, waitFor, pageErrors } = phone;
+const { cdp, evalJs, waitFor, came, pageErrors } = phone;
 const shot = async (name) => { try { const r = await frontShot(FS, phone.key, phone.bring, () => cdp('Page.captureScreenshot', { format: 'png' }), { name: `the picture ${name}` }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.data, 'base64')); } catch {} };
 // Let a RECEIVER settle before it acts as a sender: _applyRemoteState holds
 // `_restoring` for 1 s and _doAutoSave inside that window returns WITHOUT
