@@ -221,12 +221,14 @@ const windowArea = async () => { if (await evalJs('!!app.phoneHome?.shown?.()'))
 const settled = async (vc) => { await came(`the screen class «${vc}»`, `document.documentElement.dataset.vc === ${JSON.stringify(vc)}`); await sleep(1200); };
 /** THE APP'S OWN BILLING CHIP on every conversation the hub's own list gives a billing identity (主开发 r16743): it lands with the page's session list, seconds after a window is made, and it takes room
  *  from the name beside it. A tab or a row read before it is one no person looks at for longer. The app's mark on the window says it is set (window.js setAuthBadge, which draws the tab's chip in the
- *  same act). The list is asked every 5 s: two turns of it, then a red by name. */
+ *  same act). The list is asked every 5 s: two turns of it, then a red by name. The mark is not the drawing: ⑤b and ⑥c judge the chip drawn on the tabs and the rows they read.
+ *  → how many conversations have one */
 const chipsOn = async (where) => {
-  const billed = ((await (await fetch(`${ORIGIN}/api/active`)).json()).sessions || []).filter((s) => s.auth && sessions.includes(s.id)).map((s) => s.id);
-  if (!billed.length) { check(`the scene did not come: a conversation with a billing identity in the hub's own list (${where})`, false); return; }
+  const mine = ((await (await fetch(`${ORIGIN}/api/active`)).json()).sessions || []).filter((s) => sessions.includes(s.id)), billed = mine.filter((s) => s.auth).map((s) => s.id);
+  if (!billed.length || billed.length < sessions.length) { check(`the scene did not come: a billing identity on each of the ${sessions.length} conversations in the hub's own list — ${billed.length} of ${mine.length} there have one (${where})`, false); if (!billed.length) return 0; }
   const bare = `${JSON.stringify(billed)}.filter((id) => { const w = [...app.wm.windows.values()].find((x) => app.sessions.get(x.id)?.sessionId === id); return !(w && w._authBadge && w._authBadgeKey); })`;
   if (!(await waitFor(`${bare}.length === 0`, 10000))) check(`${where} NOT DRAWN: the billing chip of ${(await evalJs(bare)).length} of ${billed.length} conversations, inside 10 s`, false);
+  return billed.length;
 };
 /** The hub's layout record names every one of `words` (30 s): the next page load draws THAT. */
 const recorded = async (...words) => { for (let i = 0; i < 120; i++) { try { const j = JSON.stringify(await (await fetch(`${ORIGIN}/api/layouts`)).json()); if (words.every((w) => j.includes(w))) return true; } catch { } await sleep(250); } return false; };
@@ -313,17 +315,19 @@ try {
     // EACH DOOR'S OWN SURFACE BY NAME (主开发 r14972 / r16743): [the element in the page, the least fields it holds of its own, the time the door had — 1600 ms after its opener, and the
     // 900 ms its opener ended with where it did]. A window: ANOTHER one than before the press, on show, of its type (two are web views: the title tells them). The list: open, its
     // slide ended, the tab's own part in it. Field counts read on a machine (run 12efa9b02-20261223162916-box); 0 = no field of its own, which its line says.
-    // Fourth, for the five whose shell stands before the hub has answered («Checking…», «Loading…»): what the answer draws — such a shell judged alone is judged on nothing too
+    // Fourth, for the five whose shell stands before the hub has answered («Checking…», «Loading…»): what the answer draws — such a shell judged alone is judged on nothing too.
+    // ASKED: the five whose surface, or its only field, is itself drawn from the hub's answers — a machine that answers late is no missing door, so they have that same bound
+    const ASKED = 20000;
     const win = (type, title = '') => `(() => { const w = app.wm.windows.get(app.wm.activeWindowId); return w && w.type === ${JSON.stringify(type)} && w.id !== window.__p6was && String(w.title || '').includes(${JSON.stringify(title)}) ? box(w.element) : null; })()`;
     const one = (sel) => `([...document.querySelectorAll(${JSON.stringify(sel)})].map(box).find(Boolean) || null)`;
     const list = (tab, sel, whole) => `(() => { const s = app.sidebar, p = s.listEl.querySelector(${JSON.stringify(sel)}); return s.isOpen && s._activeTab === ${JSON.stringify(tab)} && !s.el.getAnimations().length && s.el.getBoundingClientRect().left > -1 && box(p) ? ${whole ? 's.el' : 'p'} : null; })()`;
     const SURFACES = {
-      'btn-new-session': [one('#dialog-new-session:not(.hidden)'), 1, 1600], 'btn-terminal': [win('terminal'), 1, 1600], 'btn-file-explorer': [win('files'), 1, 1600], 'btn-browser': [win('browser'), 1, 1600],
+      'btn-new-session': [one('#dialog-new-session:not(.hidden)'), 1, 1600], 'btn-terminal': [win('terminal'), 1, ASKED], 'btn-file-explorer': [win('files'), 1, 1600], 'btn-browser': [win('browser'), 1, 1600],
       'btn-desktop-apps': [one('#desktop-launch-dialog'), 1, 1600], 'btn-desktop': [one('.desktop-picker'), 0, 1600, `!document.querySelector('.desktop-picker').textContent.includes('Checking machines…')`], 'btn-global-settings': [one('.global-settings-popover'), 1, 2500],
-      'rail:folders': [list('folders', '.wb-zone-head', true), 1, 2500], 'rail:tasks': [list('tasks', '.sidebar-subtabs', true), 1, 2500], 'rail:mounts': [list('mounts', '.mounts-panel', false), 0, 2500],
-      'rail:ports': [win('ports'), 1, 2500], 'rail:agents': [one('.agents-dialog'), 0, 2500, `!!document.querySelector('.agents-dialog .agents-foot') && await over(app._agentsFill)`],
-      'rail:plugins': [one('#plugins-dialog'), 0, 2500, `!!document.querySelector('#plugins-dialog .plugin-list')`], 'rail:jobs': [win('jobs'), 0, 2500, `s.querySelector('.jobs-body').childElementCount > 0`],
-      'rail:channels': [win('channels'), 1, 2500], 'rail:system': [win('system'), 1, 2500], 'rail:browser': [win('browser-profiles'), 0, 1600, `s.querySelector('.bprof-summary').textContent !== 'Loading…'`], 'rail:diagnostics': [win('browser', 'diagnostics'), 1, 2500],
+      'rail:folders': [list('folders', '.wb-zone-head', true), 1, 2500], 'rail:tasks': [list('tasks', '.sidebar-subtabs', true), 1, 2500], 'rail:mounts': [list('mounts', '.mounts-panel', false), 0, ASKED],
+      'rail:ports': [win('ports'), 1, ASKED], 'rail:agents': [one('.agents-dialog'), 0, 2500, `!!document.querySelector('.agents-dialog .agents-foot') && await over(app._agentsFill)`],
+      'rail:plugins': [one('#plugins-dialog'), 0, 2500, `!!document.querySelector('#plugins-dialog .plugin-list')`], 'rail:jobs': [win('jobs'), 0, 2500, `s.querySelector('.jobs-body').childElementCount > 0 && !s.querySelector('.jobs-not-known')`],
+      'rail:channels': [win('channels'), 1, 2500], 'rail:system': [win('system'), 1, ASKED], 'rail:browser': [win('browser-profiles'), 0, 1600, `s.querySelector('.bprof-summary').textContent !== 'Loading…'`], 'rail:diagnostics': [win('browser', 'diagnostics'), 1, ASKED],
       'rail:settings': [win('settings'), 20, 2500], 'win:split': [one('.mobile-win-switcher .mobile-win-row'), 0, 1600],
     };
     // the surface drawn with its fields inside the door's old time, what the hub's answer draws in it inside 20 s, and the count of its fields the same four times 100 ms apart → its own fields,
@@ -331,9 +335,10 @@ try {
     const DOOR = ([surface, least, old, loaded = 'true']) => `(async () => { const box = (e) => { if (!e || getComputedStyle(e).visibility === 'hidden') return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? e : null; };
       const own = (s) => [...s.querySelectorAll('input, textarea, select, [contenteditable]:not([contenteditable="false"])')].filter((e) => !(e.tagName === 'INPUT' && /^(checkbox|radio|range|color|file|hidden|button|submit|reset|image)$/.test(e.type)));
       const over = (p) => Promise.race([Promise.resolve(p).then(() => true, () => true), new Promise((r) => setTimeout(() => r(false), 0))]);
-      const t0 = performance.now(); let was = -2, same = 0;
-      for (;;) { const s = ${surface}, f = s ? own(s) : [], k = s ? f.length : -1, at = Math.round(performance.now() - t0), drawn = !!s && f.length >= ${least}, come = drawn && (${loaded}); same = come && k === was ? same + 1 : 0; was = k;
-        if ((come && same >= 3) || at >= (drawn ? 20000 : ${old})) return { drawn, come: !!come, surface: !!s, at, toast: drawn ? '' : [...document.querySelectorAll('.toast, .gt-toast')].filter(box).map((e) => e.textContent.trim().slice(0, 120)).join(' | '), fields: f.map((e) => ({ f: e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.getAttribute('type') ? '[' + e.type + ']' : ''), px: parseFloat(getComputedStyle(e).fontSize), before: !!e.dataset.p6seen })) };
+      const t0 = performance.now(); let was = -2, same = 0, said = '';
+      for (;;) { said = [...document.querySelectorAll('.toast, .gt-toast')].filter(box).map((e) => e.textContent.trim().slice(0, 120)).join(' | ') || said;
+        const s = ${surface}, f = s ? own(s) : [], k = s ? f.length : -1, at = Math.round(performance.now() - t0), drawn = !!s && f.length >= ${least}, come = drawn && (${loaded}); same = come && k === was ? same + 1 : 0; was = k;
+        if ((come && same >= 3) || at >= (drawn ? 20000 : ${old})) return { drawn, come: !!come, surface: !!s, at, toast: drawn ? '' : said, fields: f.map((e) => ({ f: e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.getAttribute('type') ? '[' + e.type + ']' : ''), px: parseFloat(getComputedStyle(e).fontSize), before: !!e.dataset.p6seen })) };
         await new Promise((r) => setTimeout(r, 100)); } })()`;
     const doors = PHONE_TWINS.filter((r) => r.twins);
     const noOpener = doors.filter((r) => !OPENERS[r.door] || !SURFACES[r.door]).map((r) => r.door);
@@ -350,7 +355,7 @@ try {
       if (!d.drawn) check(`① NOT DRAWN: ${o[0]} (${r.door}) — ${d.why || (d.surface ? `its surface stands with ${d.fields.length} of the ${sf[1]} field(s) it holds` : 'its own surface is not there')}, inside the ${sf[2]} ms it had${d.toast ? ` (the page says «${d.toast}»)` : ''}`, false);
       else if (!d.come) check(`① NOT DRAWN: ${o[0]} (${r.door}) — its surface stands, what the hub's answer draws in it does not, in 20 s`, false);
       else if (d.fields.length) drew.push(`${o[0]} ${d.fields.length} at ${d.at} ms${d.fields.some((x) => x.before) ? ` (${d.fields.filter((x) => x.before).length} read before, hidden)` : ''}`); else bare.push(`${o[0]} at ${d.at} ms`);
-      for (const x of d.fields) if (x.before) seen.push({ surface: o[0], f: x.f, px: x.px });   // read again where it is drawn; the rest is the census's own read
+      for (const x of d.fields) if (x.before) seen.push({ surface: o[0], f: x.f, px: x.px, again: true });   // read again where it is drawn; the rest is the census's own read
       await take(o[0]);
       // a terminal writes its window into the hub's record by itself, once the page's boot gate is past, and that record takes every window that stands by then: waited for here, so that
       // the later legs load the scene and this one window, never as many of the next doors' windows as a machine opened in the meantime
@@ -371,7 +376,8 @@ try {
     const under = seen.filter((s) => !(s.px >= 16));
     const bySurface = {}; for (const s of seen) bySurface[s.surface] = (bySurface[s.surface] || 0) + 1;
     console.log(`  (measured ${seen.length} fields on ${Object.keys(bySurface).length} surfaces${notOn.length ? '; not on this box: ' + notOn.join(' · ') : ''})`);
-    check(`① the census saw the fields (≥ 20 across ≥ 10 surfaces, the composer among them): ${seen.length} on ${Object.keys(bySurface).length}`, seen.length >= 20 && Object.keys(bySurface).length >= 10 && seen.some((s) => /textarea\.chat-input/.test(s.f)), bySurface);
+    const once = seen.filter((s) => !s.again), onceOn = new Set(once.map((s) => s.surface)).size;   // the floor counts a field once, however often it is read
+    check(`① the census saw the fields (≥ 20 across ≥ 10 surfaces, the composer among them): ${seen.length} on ${Object.keys(bySurface).length}`, once.length >= 20 && onceOn >= 10 && seen.some((s) => /textarea\.chat-input/.test(s.f)), bySurface);
     check(`① every focusable field renders ≥ 16 px on a touch screen (iOS zooms to a smaller one and never zooms back) — ${under.length} under`, under.length === 0, under.map((s) => `${s.surface}: ${s.f} ${s.px}px`).slice(0, 30));
     // ①b the keyboard folds over a zoomed page: the send button comes back
     await load(); await windowArea();
@@ -398,6 +404,9 @@ try {
       const names = {}; for (const w of app.wm.windows.values()) if (w._desktopId === desk) names[w.id] = String(w.title || '').split(' — ')[0].trim();
       window.__tt.push({ ms: Math.round(performance.now() - t0), desk, text: e.textContent, w: Math.round(getComputedStyle(e).display === 'none' ? 0 : r.width), names }); if (performance.now() - t0 < 5000) requestAnimationFrame(tick); }; requestAnimationFrame(tick); return true; })()`;
     const SHOWN = `(() => { const a = app.wm.windows.get(app.wm.activeWindowId); return a && !a._hiddenByDesktop && a._desktopId === app.desktopManager.activeDesktopId ? a.id : null; })()`;
+    // THE END OF A SWITCH: the manager's own guard down, no switch queued, and every window of the desktop's record built. The bar looks for the window to show every 250 ms until it stands (mobile-nav.js
+    // _showOnDesk) and may show another one then: read once the same window has stood through one more such look (still: four reads 100 ms apart)
+    const ENDED = (to) => `(() => { const dm = app.desktopManager; return !dm._restoring && !dm._pendingSwitch && !((dm._savedStates.get(${JSON.stringify(to)})?.windows) || []).some((ws) => ws.openSpec && !app.wm.windows.has(ws.winId || ws.id)); })()`;
     // the Desktops door: on the bar, or — on the compact class, whose fold yields the chips to the title by measure (lane
     // phone-titlebar-title, .38x) — the «⋯» row that stands for it
     const openDesktops = async () => {
@@ -415,9 +424,8 @@ try {
         await evalJs(SAMPLER);
         const pressed = await realClick(`.mdesk-menu .context-menu-item[data-p6row="${label}"]`);
         await came(`«${label}» as the desktop on show`, `app.desktopManager.activeDesktopId === ${JSON.stringify(to)}`);
-        await fact(`the switch to «${label}» at its end, its window on show`, `(() => { const dm = app.desktopManager; return !dm._restoring && !dm._pendingSwitch && window.__tt.some((s) => s.desk === ${JSON.stringify(to)}) && ${to === DESK.c ? 'true' : `!!(${SHOWN})`}; })()`, 2500);
+        const { id: shownId } = await still(`the switch to «${label}» at its end, its window on show`, `({ id: ${SHOWN} })`, 2500, `${ENDED(to)} && window.__tt.some((s) => s.desk === ${JSON.stringify(to)}) && ${to === DESK.c ? 'true' : '!!v.id'}`);
         const tt = await evalJs('window.__tt');
-        const shownId = await evalJs(SHOWN);
         const first = tt.find((s) => s.desk === to) || null;
         const want = to === DESK.c ? 'No window' : (first && shownId ? first.names[shownId] : null); // the window on show, named as it was in that frame
         await shot(`title-${w}-${label.replace(/\s+/g, '')}.png`, { x: 0, y: 0, width: w, height: 48 });
@@ -427,7 +435,7 @@ try {
     // a switch queued behind another (the second within the first's second): the new desktop's window is shown and named
     await evalJs(`(async () => { app._mobileNav.switchDesktop(${JSON.stringify(DESK.b)}); await new Promise((r) => setTimeout(r, 300)); app._mobileNav.switchDesktop(${JSON.stringify(DESK.one)}); return true; })()`);
     const q = await still('the queued switch at its end, its window on show and named', `(() => { const a = app.wm.windows.get(app.wm.activeWindowId), dm = app.desktopManager; return { desk: dm.activeDesktopId, activeDesk: a?._desktopId || null, hidden: !!a?._hiddenByDesktop, shown: !!document.querySelector('.window.window-active') && getComputedStyle(document.querySelector('.window.window-active')).visibility !== 'hidden', title: document.getElementById('mobile-nav-title').textContent, name: a ? String(a.title || '').split(' — ')[0] : null }; })()`,
-      3200, `v.desk === ${JSON.stringify(DESK.one)} && !app.desktopManager._restoring && !app.desktopManager._pendingSwitch`);
+      3200, `v.desk === ${JSON.stringify(DESK.one)} && ${ENDED(DESK.one)}`);
     check('② a switch queued behind another lands with its own window on show and named (the title never names the hidden one)', q.desk === DESK.one && q.activeDesk === DESK.one && !q.hidden && q.shown && !!q.name && q.title.startsWith(q.name), q);
   }
 
@@ -472,9 +480,23 @@ try {
         const last = Math.max(0, ...[...nav.children].filter(shown).map((b) => b.getBoundingClientRect().right)), navR = nav.getBoundingClientRect().right;
         return { rung: nav.dataset.yield || 'first', name, got: r1(got), full: r1(full), need: r1(need), free: r1(navR - last), door: shown(sb), more: shown(document.getElementById('mobile-nav-more')), state: (mn.bar && mn.bar.state && (mn.bar.state.textContent || '').trim()) || '', form: (mn.bar && mn.bar.state && mn.bar.state.dataset.form) || '', last: r1(last), navR: r1(navR), nameOk: got + 0.5 >= need, barOk: last <= navR + 1 };
       };
-      const off = async (title) => { chat._search = null; app.wm.setTitle(win.id, title); mn.updateTitle(); await frames(2); for (let i = 0; i < 30 && mn._fitRaf; i++) await frames(1); return head(); };   // r6376: read once the bar's own fit pass has run
+      // THE SET NAME IS READ ONLY WHILE IT STANDS (a first-try red read at 7fc488fd7: 669's shortfall 107.6 px where every other run reads
+      // 77.3): the product's title sync (every 5 s) had written «Session 1» back between the set and the read, so the one glyph was
+      // measured in that name's 79.3 px box; the width came out 30 px too wide and the state word stood whole there. Such a read is
+      // taken again, the name set first (at most 5); meets = the control's own sync, forced once in the first read's window
+      const off = async (title, meets = null) => {
+        for (let n = 1; ; n++) {
+          chat._search = null; app.wm.setTitle(win.id, title); mn.updateTitle(); if (meets && n === 1) meets();
+          await frames(2); for (let i = 0; i < 30 && mn._fitRaf; i++) await frames(1);   // r6376: read once the bar's own fit pass has run
+          const h = head(); if (n > 1) h.reads = n;
+          if (h.name === title || n >= 5) return h;
+        }
+      };
+      const sync = () => app.syncSessionIdentity((app.sidebar && app.sidebar._allSessions) || []);
+      const rewritten = (h, title) => ({ W: ${W}, vc, column, scene: false, missing: 'the name set for the scene, «' + title + '» was rewritten in each of ' + h.reads + ' reads (last by «' + h.name.slice(0, 60) + '»)' });
       try {
         const one = await off('N');
+        if (one.name !== 'N') return rewritten(one, 'N');
         if (one.rung !== 'first' || !one.nameOk || !one.barOk) {
           // even one glyph yields here: the room the title would have at the first rung is read with the rung forced, and the shortfall said
           delete nav.dataset.yield;   // r6376: read in the SAME task (the ladder's own way) — a frame between lets the bar's own refit yield again
@@ -490,6 +512,7 @@ try {
         const wN = width('N'), wn = width('n'), k = Math.max(0, Math.floor((target - wN) / wn));
         const name = 'N' + 'n'.repeat(k);
         const pick = await off(name);
+        if (pick.name !== name) return rewritten(pick, name);
         pick.R = r1(R); pick.spare = r1(R - (pick.full + pad)); pick.W = ${W};
         pick.items = [...nav.children].filter(shown).map((b) => (b.id || String(b.className).split(' ')[0] || b.tagName) + ' ' + r1(b.getBoundingClientRect().width));   // r6849: the bar at the pick, each item with its width
         // r6376 (read on the kit at b3c4868b7, 777 × 867): a state word drawn WHOLE gives the door its own box's room (the bar stood
@@ -516,9 +539,9 @@ try {
         }
         // RED CONTROL (the placement, kept): the product's own title sync forced once in a round's read window — that round is caught as
         // NOT held (never judged)
-        await off(name); chat._search = search; mn.updateTitle(); app.syncSessionIdentity((app.sidebar && app.sidebar._allSessions) || []); await frames(2);
-        const forced = head(); await off(name);
-        return { W: ${W}, vc, column, scene: true, pick, today, todayLater, cure, tries, lost, held: holds(today, todayLater, cure), forcedHeld: holds(forced), forcedTitle: forced.name.slice(0, 60) };
+        await off(name); chat._search = search; mn.updateTitle(); sync(); await frames(2);
+        const forced = head(), again = await off(name, sync);   // again: the same sync forced in the MEASURE's read window (off) is read again, never measured
+        return { W: ${W}, vc, column, scene: true, pick, today, todayLater, cure, tries, lost, held: holds(today, todayLater, cure), forcedHeld: holds(forced), forcedTitle: forced.name.slice(0, 60), again: { name: again.name.slice(0, 60), reads: again.reads || 1 } };
       } finally { chat._search = search; app.wm.setTitle(win.id, title0); mn.updateTitle(); }
     })()`;
     // 主开发 r6376 (the release's hosted run 46376211779, ③b red on a first try: the walk widened once, 669 → 735, and ended with no
@@ -546,12 +569,14 @@ try {
       : 'none (one glyph stood at the first rung at 669)');
     const pickWords = (p) => (p ? `R ${p.R} px, the name «${p.name}» ${p.full} px, spare ${p.spare} px, rung ${p.rung}, the state word «${p.state}» ${p.form || 'whole'}; the bar: ${(p.items || []).join(', ')}` : '—');
     console.log(`    ③b THE MEASURE at 669: ${measureWords(FIRST3B)} · the width chosen ${W3B}${FIRST3B ? ` (669 + ${FIRST3B.noRoom} + ${MARGIN3B}${W3B === UPRIGHT_MAX3B ? `, held at the portrait's ${UPRIGHT_MAX3B}` : ''})` : ''} · at the pick: ${pickWords(P3B)}`);
+    for (const [at, h] of [['669\'s measure', FIRST3B && FIRST3B.one], [`the pick at ${W3B}`, P3B]]) if (h && h.reads > 1) console.log(`    ③b ${at}: the name was rewritten by the product's title sync and read again (${h.reads} reads, the last one judged)`);
     console.log(`    ③b SCENE: viewport ${DOOR && DOOR.W} × 867 (${DOOR && DOOR.vc}${DOOR && DOOR.column ? ', a column' : ''}) · R ${P3B ? P3B.R : '—'} px · the name «${P3B ? P3B.name : '—'}» ${P3B ? P3B.full : '—'} px · spare ${P3B ? P3B.spare : '—'} px · rung ${P3B ? P3B.rung : '—'} · door ${P3B ? (P3B.door ? 'shown' : 'off') : '—'} · scene ${DOOR && DOOR.scene ? 'BUILT' : 'NOT BUILT'} — ${JSON.stringify(DOOR)}`);
     if (DOOR && DOOR.scene && !DOOR.held) {
       // the premise lost in every round: the suite's own red BY NAME, never a judgment of the cure (placement 3, r7321)
       check(`③b PREMISE REPLACED: the window's title was rewritten from the scene's «${P3B.name}» in each of ${DOOR.tries} rounds (by «${DOOR.lost.join('», «')}») — the product's title sync landed in the read's window every time`, false, DOOR);
     } else if (DOOR && DOOR.scene) {
       check(`③b RED CONTROL (placement 3): the product's title sync forced in a round's read window is CAUGHT — that round carries «${DOOR.forcedTitle}», not the scene's «${P3B.name}», and is not judged`, DOOR.forcedHeld === false && DOOR.forcedTitle !== P3B.name, { forcedHeld: DOOR.forcedHeld, forcedTitle: DOOR.forcedTitle });
+      check(`③b RED CONTROL (the measure): the same sync forced between the name's set and its read is never measured — the name is set and read again until it stands («${DOOR.again.name}», read more than once)`, DOOR.again.reads > 1 && DOOR.again.name === P3B.name, DOOR.again);
       if (DOOR.tries > 1) console.log(`    ③b the scene's title held in round ${DOOR.tries} — ${DOOR.tries - 1} round(s) before it NOT judged: the window's title was rewritten (by «${DOOR.lost.join('», «')}»)`);
       const same = (a, b) => a.more === b.more && a.state === b.state;
       // r3887 (2): what a person sees in TODAY's order — the name's width against its need once the door appears, and still so later
@@ -616,13 +641,15 @@ try {
       await phone(w, h); await load(); await windowArea(); await settled(vc); await chipsOn('⑤b');
       await evalJs(`app.wm.revealWindow(${JSON.stringify(C)}); true`); await sleep(1200);
       const six = await evalJs(`(() => { const strip = document.querySelector('.window.window-active > .window-titlebar .tab-bar-tabs'); if (!strip) return { strip: false };
+        const own = [...strip.querySelectorAll('.tab-item')], chips = own.filter((x) => (x.querySelector('.win-auth-badge')?.getBoundingClientRect().width || 0) > 0).length;
         const t = strip.querySelector('.tab-item'); const names = ['第三个窗口 export', '第四个窗口 deploy', '第五个窗口 review', '第六个窗口 lark'];
         for (const n of names) { const c = t.cloneNode(true); c.classList.remove('active'); c.dataset.winId = 'p6-clone'; c.querySelector('.tab-label').textContent = n; strip.appendChild(c); }
         const labs = [...strip.querySelectorAll('.tab-item > .tab-label')].map((l) => { const fs = parseFloat(getComputedStyle(l).fontSize) || 14; return { w: Math.round(l.getBoundingClientRect().width), floor: Math.round(4 * fs), text: l.textContent.slice(0, 8) }; });
-        const out = { strip: true, n: labs.length, labs, scrolls: strip.scrollWidth > strip.clientWidth + 1 };
+        const out = { strip: true, n: labs.length, labs, scrolls: strip.scrollWidth > strip.clientWidth + 1, own: own.length, chips };
         return out; })()`);
       await shot(`tabs-six-${w}.png`, { x: 0, y: 0, width: w, height: 160 });
       await evalJs(`document.querySelectorAll('.tab-item[data-win-id="p6-clone"]').forEach((c) => c.remove()); true`);
+      if (six.strip && six.chips < six.own) check(`⑤b ${w} × ${h} NOT DRAWN: the billing chip stands on ${six.chips} of the strip's own ${six.own} tabs`, false, six);
       check(`⑤b ${w} × ${h}: six tabs — every name keeps ≥ 4 em (${six.labs ? six.labs.map((l) => l.w).join(' / ') : '?'} px) and the strip scrolls`, six.strip && six.n === 6 && six.labs.every((l) => l.w + 0.5 >= l.floor) && six.scrolls, six);
     }
   }
@@ -636,7 +663,7 @@ try {
       return { on: document.documentElement.classList.contains('vs-split'), drawn: [...document.querySelectorAll('.window')].filter(vis).length, panes: ps.map((p) => { const r = p.getBoundingClientRect(), ta = p.querySelector('.chat-input'), x = p.querySelector('.phone-pane-close'), head = p.querySelector(':scope > .window-titlebar > .window-title');
         return { id: p.dataset.winId || p.id, side: p.dataset.pane, l: Math.round(r.left), w: Math.round(r.width), active: p.classList.contains('window-active'), fs: ta ? parseFloat(getComputedStyle(ta).fontSize) : 0, rows: [...p.querySelectorAll('.chat-message-list > .chat-msg')].filter(vis).length, head: head ? getComputedStyle(head, '::before').content.replace(/^"|"$/g, '') : '', xh: x && vis(x) ? Math.round(x.getBoundingClientRect().height) : 0 }; }) }; })()`;
     // `dress` (⑥c, ⑥d): the scene's names and chips, laid in the SAME act that opens the switcher — the list's 5 s poll writes the app's own back
-    const openSwitcher = async (dress = '') => { await evalJs(`(() => { if (document.querySelector('.mobile-win-switcher')) return true; ${dress} app._mobileNav._showWindowSwitcher(); return true; })()`); await came('the window switcher with a row', `!!document.querySelector('.mobile-win-row')`); await fact('every row of the switcher fitted (its own mark)', `[...document.querySelectorAll('.mobile-win-row')].every((r) => r.dataset.yield !== undefined)`, 300); };
+    const openSwitcher = async (dress = '') => { await evalJs(`(() => { if (document.querySelector('.mobile-win-switcher')) return true; ${dress} app._mobileNav._showWindowSwitcher(); return true; })()`); await came('the window switcher with a row', `!!document.querySelector('.mobile-win-row')`); await fact('every row of the switcher fitted (its own mark)', `[...document.querySelectorAll('.mobile-win-row')].every((r) => r.dataset.yield !== undefined)`, 600); };
     await phone(390, 844); await load(); await windowArea();
     await evalJs(`app.wm.revealWindow(${JSON.stringify(A)}); true`); await sleep(800);
     await openSwitcher();
@@ -652,13 +679,14 @@ try {
     // the billing chip under the row's centre, so a thumb on a row opened the chip, not the window): every row of the switcher,
     // a long name, zh and en, 320 / 360 / 390 / 430 — the point at its centre is its NAME
     const LONG = { zh: '一个名字很长的对话：季度报告的数据核对与图表重画', en: 'A conversation with a long name: the quarterly report check' };
-    // ONE PAGE A LANGUAGE, each further width a live change (主开发 r14972 / r16743: at every width of ⑥c, zh and en, the fresh page's rows and the live page's read equal), and THE ROW READ
+    // ONE PAGE A LANGUAGE, each further width a live change (主开发 r14972 / r16743: at every size of ⑥c and of ⑥d, zh and en, the fresh page's rows and the live page's read equal), and THE ROW READ
     // WHOLE, with the app's own billing chip on it (chipsOn)
+    let billedOn = 0;
     const pageAt = async (where, lang, w, h, first) => {
       if (first) {
         await evalJs(`(() => { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); return true; })()`);
         await phone(w, h); await load();
-        await chipsOn(`${where} (${lang})`);
+        billedOn = await chipsOn(`${where} (${lang})`) || 0;
       } else {
         const vc = w > 600 ? 'regular' : 'compact'; await phone(w, h);
         await came(`the live page at ${w} × ${h}, ${vc}`, `innerWidth === ${w} && innerHeight === ${h} && document.documentElement.dataset.vc === '${vc}'`);
@@ -673,11 +701,13 @@ try {
       await openSwitcher(`for (const x of app.wm.windows.values()) x.title = ${JSON.stringify(LONG[lang])};`);
       const rows = await evalJs(`[...document.querySelectorAll('.mobile-win-row')].map((r) => { const b = r.getBoundingClientRect(), h = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2), part = h && h.closest('.mobile-win-row > *'); return { name: !!part && !part.matches('button, .mobile-win-billing, .mobile-win-split') && part.textContent.includes(${JSON.stringify(LONG[lang].slice(0, 6))}), hit: part ? (part.className || part.tagName).toString().slice(0, 24) : null }; })`);
       if (w === 360) await shot(`switcher-row-${lang}-${w}.png`);
-      centres.push({ lang, w, rows }); withChip.push(await chipped());
+      centres.push({ lang, w, rows, billed: billedOn }); withChip.push(await chipped());
       await evalJs(`document.querySelector('.mobile-win-switcher')?.remove(); true`);
     }
     console.log(`  (⑥c the rows carry the app's OWN billing chip — ${centres.map((c, i) => `${c.lang}${c.w} ${withChip[i]} of ${c.rows.length}`).join(' · ')})`);
     await evalJs(`(() => { localStorage.removeItem('vibespace.lang'); return true; })()`);
+    const bareRows = centres.map((c, i) => ({ at: c.lang + c.w, chips: withChip[i], of: c.billed })).filter((c) => c.chips < c.of);
+    if (bareRows.length) check(`⑥c NOT DRAWN: the app's own billing chip on a row of the switcher — ${bareRows.map((c) => `${c.at} ${c.chips} of ${c.of}`).join(' · ')}`, false);
     const offName = centres.filter((c) => !c.rows.length || c.rows.some((r) => !r.name));
     check(`⑥c the row's centre is its NAME — every row, a long name, zh and en, at 320 / 360 / 390 / 430 (${centres.map((c) => c.lang + c.w + ':' + c.rows.length).join(' ')})`, centres.length === 8 && offName.length === 0, offName.slice(0, 3));
     // ⑥d THE ROW YIELDS (主开发 2026-11-17 — the .407 move's meeting: a bill chip, the Split door, the window's ⋯ and the ✕ left a
@@ -698,6 +728,10 @@ try {
         const chip = r.querySelector('.mobile-win-billing');
         return { split: !!r.querySelector('.mobile-win-split'), name: !!part && part === label, nameW: label ? Math.round(label.getBoundingClientRect().width) : 0, more: inside(more), close: inside(close) && close !== more, yield: r.dataset.yield || '', chip: chip ? (getComputedStyle(chip).display === 'none' ? 'menu' : chip.dataset.mode || 'full') : '' }; })`);
       yields.push({ lang, w, h, rows });
+      if (w === 700) {   // «beside the list» is the case this size exists for, and here it comes from a live turn: the list shown, the switcher over the column to its right alone
+        const beside = await evalJs(`(() => { const l = app.sidebar.el.getBoundingClientRect(), p = document.querySelector('.mobile-win-switcher')?.getBoundingClientRect(); return { list: [l.left, l.right].map(Math.round), switcher: p ? [p.left, p.right].map(Math.round) : null, ok: l.width > 100 && l.left > -1 && !!p && p.left >= l.right - 1 }; })()`);
+        if (!beside.ok) check(`the scene did not come: the list beside the switcher's column at 700 × 390 (${lang}) — the list ${beside.list.join(' to ')}, the switcher ${beside.switcher ? beside.switcher.join(' to ') : 'not there'}`, false);
+      }
       if (w === 320 && lang === 'zh') {
         await shot('switcher-row-chips-zh-320.png');
         // a row that HAD a Split door and yielded it (the window on show has none — its menu has no Split row to hold)
