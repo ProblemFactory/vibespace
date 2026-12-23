@@ -310,12 +310,13 @@ function lastResumeStateOf(buffer) {
   try { const r = JSON.parse(text.subarray(a, b < 0 ? text.length : b).toString('utf8')); return (r && r.payload && typeof r.payload.state === 'string') ? r.payload.state : null; } catch { return null; }
 }
 
+let ownDoor = null;   // the file door of a create that was handed none (a suite): one worker for all of them, started at the first look
 function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   NODE_CMD, CHAT_WRAPPER, activeSessions, sessionCounterRef,
   attachToDtach, setupSessionPty, readSessionMeta, writeSessionMeta,
   readSessionMetaOff = null, owedMeta = null, metaSeqOf = null, patchSessionMeta = null, pipeScanReads = 8, onPipeScanTurn = null,   // r10140: the pipe scan's bound (a seam) and its turns · r10118: the boot's reads off the loop (absent: the one synchronous read, as before)
   deleteSessionMeta, broadcastToSession, broadcastActiveSessions,
-  refreshWebuiPids, seedWebuiPids = null, getHosts, getDialBridge, getExitProxy = () => null, getDeliver = () => null, note = () => { }, step = (name, fn) => fn(), agentEnv, onReadopted = null, retireWaitMs = 5000, backfillMs = 3000, onBackfilled = () => { }, deadFactsBoundMs = 2000, roadsListingMs = 30000 }) {   // retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam) · deadFactsBoundMs: the re-probe's bound on a dead run's facts (r7934 (1); a suite's seam)
+  refreshWebuiPids, seedWebuiPids = null, getHosts, getDialBridge, getExitProxy = () => null, getDeliver = () => null, note = () => { }, step = (name, fn) => fn(), agentEnv, onReadopted = null, retireWaitMs = 5000, backfillMs = 3000, onBackfilled = () => { }, deadFactsBoundMs = 2000, roadsListingMs = 30000, safeFs = null, rootLookMs = 20000 }) {   // safeFs: the file door (server.js's pool; none handed: one worker of its own), rootLookMs: the look at the transcripts' folder, the locate's own bound (r16668) · retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam) · deadFactsBoundMs: the re-probe's bound on a dead run's facts (r7934 (1); a suite's seam)
   const hosts = mk(getHosts);
   const dialBridge = mk(getDialBridge);
   const exitProxyRef = mk(getExitProxy); // B-92a4: a session the re-probe un-adopts ends its exit pairs + waiting asks like any ended one
@@ -1019,7 +1020,7 @@ function retireDeadSocket(sockFile, socketPath, facts = undefined, runKept = und
       if (dropped && deadTally.kept.includes(dropped)) { deadTally.kept.splice(deadTally.kept.indexOf(dropped), 1); deadTally.superseded.push(dropped); }
       deadTally.kept.push(sockFile);
       console.log(`    ↳ local session meta kept as stopped (${dm.backend || 'claude'} ${cid.slice(0, 8)}…: its transcript is looked for off the loop)`);
-      settleStopped(sockFile, stopped, dm, cid);
+      settleStopped(sockFile, stopped, kept, cid);   // the record KEPT, not the live meta: a fork word it dropped (r13787) would name another row
       return;
     }
   } catch { } finally { if (!socketRides) dropSocket(socketPath); }   // every road but the kept copy's: the dead socket goes at once, as before
@@ -1271,7 +1272,7 @@ function keepStopped(sockFile, meta, id) {
 }
 function loadKept() {
   if (!keptLoaded) keptLoaded = (async () => {
-    let names = [];
+    let names = []; const asks = [];   // the transcripts asked for once every record is in memory: the first list is whole
     try { names = await fs.promises.readdir(META_DIR); } catch { return; }
     for (const f of names) {
       if (!f.endsWith('.json.stopped')) continue;
@@ -1286,17 +1287,48 @@ function loadKept() {
       if (!id) continue;
       keepStopped(sockFile, m, id);
       // ITS AGE (the contract): an ENDED record nothing resumed leaves the way a restart's copy does — superseded by a newer stop
-      // of the same conversation, consumed when it is live again, deleted when its harness answers that no transcript exists. A
-      // restart's copy is asked at its retire; an ended one is asked here, once per boot, ONE AT A TIME (a chain, off the loop)
+      // of the same conversation, consumed when it is live again, deleted when its harness answers that no transcript exists. An
+      // ended one is asked here, once per boot, ONE AT A TIME (a chain, off the loop). 主开发 r16662: SO IS A RESTART'S COPY. Its retire asks
+      // too, but that boot can end before the answer, get none in its bound, or find no folder to answer from (r16668): the copy stood then for
+      // good, a stopped row of a conversation that never spoke (ASKED_AGAIN: a copy with no reason is a restart's, 2.369.365's)
       // a record of ANOTHER machine's conversation is never asked here (this machine's locate cannot see its transcript): a consume or a
       // newer stop retires it
-      if (m.stopReason === STOP_ENDED && !m.host) { const file = path.join(META_DIR, f); endedSettle = endedSettle.then(() => locateOrDrop(sockFile, file, m, id)).catch(() => null); }
+      if (ASKED_AGAIN.has(m.stopReason || STOP_DEAD_SOCKET) && !m.host) { const file = path.join(META_DIR, f); asks.push(() => locateOrDrop(sockFile, file, m, id)); }
     }
     keptWhole = true; try { broadcastActiveSessions(); } catch { }   // 主开发 r13622 H3: once — the event a held window waits for · 主开发 r13614 (A): the earlier boots' records are in memory now beside this boot's own (a failed folder read returned above: never whole)
+    for (const ask of asks) endedSettle = endedSettle.then(ask).catch(() => null);
   })().catch(() => { });
   return keptLoaded;
 }
 let endedSettle = Promise.resolve();
+/** the kept records a later boot asks of their transcript: an end on purpose, a restart's, and the two the hub writes while it runs (its
+ *  process gone, ended by itself). Never a may-run mark, never a record that counts the exits after the vendor's error: a start is decided by those */
+const ASKED_AGAIN = new Set([STOP_ENDED, STOP_DEAD_SOCKET, ...RUN_TIME_REASONS]);
+/** «NO TRANSCRIPT» RESTS ON THE TRANSCRIPTS' FOLDER HAVING BEEN READ (主开发 r16668), on every road that asks: a start asks for all its dead
+ *  conversations at once, so a home that is not mounted yet took every copy with it, the ones that have a transcript too. → true = the folder
+ *  was read and holds a folder; not there, not readable, holding none, no answer in its bound, or not where this hub's agents write
+ *  (their own variable names another home) = not known. Read through the file door (a worker, a deadline: never the loop); who asks while a
+ *  look is out takes that one's answer, who asks later looks anew. The folder is the descriptor's own word (its incident scene's first listing); a harness whose
+ *  «not found» is no proof is never looked for: it never answers no */
+const rootLooks = new Map(), rootSaid = new Set();   // folder → the look that is out; the folders said not read (once a run)
+const fileDoor = () => (typeof safeFs === 'function' ? safeFs() : safeFs) || ownDoor || (ownDoor = new (require('../safe-fs.js').SafeFs)({ poolSize: 1, name: 'boot-look' }));
+function transcriptRootRead(backend, { behind = false } = {}) {   // behind = asked behind a «no»: a look that was out by then may have read the folder before that «no» was made
+  const id = backend || 'claude', h = harnessList().find((x) => x && x.id === id), st = h && h.store;
+  if (!st || st.locateIsProof !== true) return Promise.resolve(true);
+  const at = ((st.scene && st.scene.listings) || [])[0], dir = at ? path.join(os.homedir(), at[1]) : '';
+  const unread = (why) => { if (!rootSaid.has(id)) { rootSaid.add(id); console.warn(`[boot-restore] the folder of ${id}'s transcripts was not read (${why}): none of its stopped conversations leaves the list for want of one, each is asked again at the next start`); } return false; };
+  const own = h.creds && h.creds.homeEnvVar, other = own && process.env[own];
+  if (!dir) return Promise.resolve(unread('its descriptor names none'));
+  if (other && path.resolve(other) !== path.join(os.homedir(), at[1].split('/')[0])) return Promise.resolve(unread(`${own} names another home`));
+  let look = rootLooks.get(dir);
+  if (look && behind) return look.then(() => transcriptRootRead(backend));
+  if (!look) {
+    look = Promise.resolve().then(() => fileDoor().call('readdirNames', { path: dir }, { timeoutMs: rootLookMs }))
+      .then((r) => r.entries.some((e) => e.isDirectory) || unread('it holds no folder')).catch((e) => unread((e && (e.code || e.message)) || e)).finally(() => rootLooks.delete(dir));
+    rootLooks.set(dir, look);
+  }
+  return look;
+}
 /** The kept metas as /api/sessions rows (routes/sessions merges them over its harnesses' discover): STOPPED, why and when,
  *  and the name / cwd / mode / account the meta kept — the doors resume with them. */
 /**
@@ -1614,15 +1646,21 @@ function settleStopped(sockFile, file, meta, id) {
   settling.add(p); p.finally(() => settling.delete(p));
   deadTally.settles.push(p.then((r) => (r === false ? sockFile : null), () => null)); // the facts line's answer for this copy
 }
-/** The kept copy's transcript question itself (settleStopped's, and an ended record's at a later boot): → found (true / null) or
- *  false (no transcript: the copy and its file are gone). */
+/** The kept copy's transcript question itself (settleStopped's, the re-attach ladder's, and a later boot's): → found (true / null) or false
+ *  (no transcript: the copy and its file are gone). The folder is looked at BEFORE the question and again behind a «no»: a home that comes up
+ *  in between answers for itself, and one that goes away in between is no proof. */
 function locateOrDrop(sockFile, file, meta, id) {
   return (async () => {
+    const k = keptKey(sockFile, meta, id), was = keptStopped.get(k);
+    if (!(await transcriptRootRead(meta.backend))) return null;
     let found = null;
     try { found = await require('../adapters/codex.js').transcriptWorkerCall('locate', { backend: meta.backend || 'claude', id, cwd: meta.cwd || '' }, () => null); } catch { found = null; }
     if (found !== false) return found;
-    const k = keptKey(sockFile, meta, id);
-    if (keptStopped.get(k)?.sockFile === sockFile) keptStopped.delete(k);
+    if (!(await transcriptRootRead(meta.backend, { behind: true }))) return null;
+    if (keepsUnsettled.get(sockFile) === 'pending') return null;   // that socket's session ends just now: its record is on its way to the disk
+    const now = keptStopped.get(k);
+    if (now && now !== was && now.sockFile === sockFile) return null;   // that socket's record was kept anew meanwhile: this «no» is not about it
+    if (now?.sockFile === sockFile) keptStopped.delete(k);
     await new Promise((r) => unlinkKept(sockFile, file, r));
     console.log(`    ↳ ${sockFile}: no transcript — its stopped meta deleted`);
     return false;
@@ -1658,7 +1696,7 @@ function keepGoneStopped({ id, session } = {}) {
   try { keepCopy(file, { whole: kept, memoryFirst: true }, (why) => console.warn(`[boot-restore] ${sockFile}: its stopped copy is not written yet (${why}) — the store writer retries it`)); }
   catch (e) { console.warn(`[boot-restore] ${sockFile}: its stopped copy could not be written (${keptWhy(e)})`); return { kept: false, why: 'write' }; }
   keepStopped(sockFile, kept, cid);
-  const p = locateOrDrop(sockFile, file, dm, cid); settling.add(p); p.finally(() => settling.delete(p));   // never the boot's tally (deadTally): no pass of the boot
+  const p = locateOrDrop(sockFile, file, kept, cid); settling.add(p); p.finally(() => settling.delete(p));   // never the boot's tally (deadTally): no pass of the boot
   console.log(`[boot-restore] ${sockFile}: its process is gone (the re-attach ladder's end) — recorded as stopped (${dm.backend || 'claude'} ${cid.slice(0, 8)}…); its socket file and its record are left as they are, nothing is started`);
   return { kept: true };
 }
@@ -2857,7 +2895,7 @@ async function readoptOrphanKeeperSessions() {
   return { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions, reopenPipeSession,
     roadOf, openRoads, onRoadClosed, whenRoadsKnown, dialProgramOpened,   // 主开发 r10918: the roads into the live set (each remover's fact) · r15077: the dial bridge's word of a new program
     readoptOrphanKeeperSessions, probeSockets, probeFacts, reprobePending, probePending: () => new Map([...pendingProbes].map(([f, p]) => [f, [...p.q]])),
-    stoppedSettled: () => Promise.all([...settling]), // the kept metas' transcript answers (settleStopped) — a test's wait
+    stoppedSettled: () => Promise.all([...settling, endedSettle]), // the kept metas' transcript answers (settleStopped, a later start's) — a test's wait
     keepEnded, endFactsBefore, // lane end-obeys-verdict: the ONE end record — its one read before the kill, its writer (it leaves with the kept copy: consumeKeptOf below, or the stopped list's live check — 主开发 2026-11-19 03:17Z)
     stoppedSessions, keptRecordOf, sessionWordOf, keepBegins, keepSettles, // THE READ-BACK: the kept metas as /api/sessions' stopped rows (routes/sessions, server.js); one conversation's record (the resume verb — piece 4 reads it)
     keepMayRun, // B-0bd4 U2 (r7574 (b)): the may-run end's kept record

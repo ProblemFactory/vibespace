@@ -197,10 +197,13 @@ console.log('② force — only for a conversation this key opened');
 // ③ + ④ the REAL boot-restore's kept record over scratch dirs, and the real ops' end road around a stub kill body
 const META = path.join(ROOT, 'meta'), BUF = path.join(ROOT, 'buf'), SOCK = path.join(ROOT, 'sock');
 for (const d of [META, BUF, SOCK]) fs.mkdirSync(d, { recursive: true });
+// THE PREMISE of every kept copy here (r16668): none of these conversations has a transcript, and a later start asks for one now. What is read
+// below is the record, never that question, so each hub is told its transcripts' folder is not there: «not known», the copy stays
+const NO_FOLDER = { call: async () => { throw Object.assign(new Error('not there'), { code: 'ENOENT' }); } };
 const active = new Map();
 const api = BR.create({ rootDir: ROOT, PORT: 0, BUFFERS_DIR: BUF, META_DIR: META, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
   activeSessions: active, sessionCounterRef: { value: 0 }, attachToDtach: () => { }, setupSessionPty: () => { }, readSessionMeta: () => ({}), writeSessionMeta: () => { }, deleteSessionMeta: () => { },
-  broadcastToSession: () => { }, broadcastActiveSessions: () => { }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => { } });
+  broadcastToSession: () => { }, broadcastActiveSessions: () => { }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => { }, safeFs: NO_FOLDER });
 let duringKill = null;
 /** the kill body as the ws handler's: it answers `killed` and THEN leaves the live map (the same order) */
 const endSession = async (data, { reply = () => { } } = {}) => {
@@ -295,7 +298,7 @@ console.log('⑥ THE ONE END RECORD\'s contract (主开发 14:51Z): the one boun
   fs.writeFileSync(path.join(M2, 'cw-9-1794880000009.json.stopped'), JSON.stringify({ backend: 'claude', backendSessionId: CIDR, name: 'Ranked', status: 'stopped', stoppedAt: 9000, stopReason: 'dead-socket-at-boot' }));
   const mk = (Mx, meta, live = new Map()) => Mx.create({ rootDir: ROOT, PORT: 0, BUFFERS_DIR: BUF, META_DIR: meta, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
     activeSessions: live, sessionCounterRef: { value: 0 }, attachToDtach: () => { }, setupSessionPty: () => { }, readSessionMeta: () => ({}), writeSessionMeta: () => { }, deleteSessionMeta: () => { },
-    broadcastToSession: () => { }, broadcastActiveSessions: () => { }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => { } });
+    broadcastToSession: () => { }, broadcastActiveSessions: () => { }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => { }, safeFs: NO_FOLDER });
   const M3 = path.join(ROOT, 'meta3'); fs.cpSync(M2, M3, { recursive: true });   // the RED's world, copied BEFORE the real run (a losing copy's file is deleted)
   const ranked = ((await mk(BR, M2).stoppedSessions()).find((r) => r.backendSessionId === CIDR) || {});
   ok(ranked.stopReason === 'ended', 'AN END OUTRANKS A RESTART: a newer restart\'s copy of the same conversation never turns «ended» back into «a restart ended it»', ranked);
@@ -362,7 +365,7 @@ console.log('⑥ THE ONE END RECORD\'s contract (主开发 14:51Z): the one boun
   const rh = (await rowOf('e2e00000-0000-4000-8000-0000000000eb')) || {};
   const SR = require(path.join(REPO, 'src/routes/sessions.js'));
   const merged = typeof SR.mergeKeptStopped === 'function' ? SR.mergeKeptStopped([], [rh]) : null;
-  ok(rh.host === 'box-9' && rh.cwd === '/home/far' && (!merged || (!!(merged[0]) && merged[0].host === 'box-9')) && src.includes("if (m.stopReason === STOP_ENDED && !m.host) {"),
+  ok(rh.host === 'box-9' && rh.cwd === '/home/far' && (!merged || (!!(merged[0]) && merged[0].host === 'box-9')) && src.includes("if (ASKED_AGAIN.has(m.stopReason || STOP_DEAD_SOCKET) && !m.host) {"),
     'a paired machine\'s Terminate: the stopped row carries its machine (never a local row; a resume goes there) and the ageing never asks this machine for its transcript', { host: rh.host, merged: merged && merged[0] && merged[0].host });
   // a Terminate sent with a STALE page id writes its record (the end's read uses the kill body's own fallback)
   active.set('sess-live', session({ backendSessionId: 'e2e00000-0000-4000-8000-0000000000ec', sockName: 'cw-14-1794880000014', name: 'Stale page' }));
@@ -380,7 +383,7 @@ console.log('⑥ THE ONE END RECORD\'s contract (主开发 14:51Z): the one boun
   ok(cwp.includes("      if (listed.complete !== true && meta.queueReadAt !== undefined) { delete meta.queueReadAt; scheduleMeta(); }   // THE ONE END RECORD: a PARTIAL read is no read") && cwp.indexOf('delete meta.queueReadAt') < cwp.indexOf('publishQueue(items, { fresh: listed.complete === true });'),
     '主开发 15:31Z must 3 — the codex wrapper: a PARTIAL list read drops the read mark before the queue is published, so «read» always means a complete read');
   // ITS AGE: an ended record a later boot finds is asked the transcript question, one at a time (a chain, off the loop)
-  ok(/if \(m\.stopReason === STOP_ENDED && !m\.host\) \{ const file = path\.join\(META_DIR, f\); endedSettle = endedSettle\.then\(\(\) => locateOrDrop\(sockFile, file, m, id\)\)\.catch\(\(\) => null\); \}/.test(src),
+  ok(/if \(ASKED_AGAIN\.has\(m\.stopReason \|\| STOP_DEAD_SOCKET\) && !m\.host\) \{ const file = path\.join\(META_DIR, f\); asks\.push\(\(\) => locateOrDrop\(sockFile, file, m, id\)\); \}/.test(src) && src.includes('for (const ask of asks) endedSettle = endedSettle.then(ask).catch(() => null);') && src.includes('const ASKED_AGAIN = new Set([STOP_ENDED, '),
     'ITS AGE: an ended record nothing resumed leaves like a restart\'s copy — superseded, consumed, or (asked once per boot, one at a time) gone with its transcript (source pin)');
 }
 
@@ -466,11 +469,11 @@ console.log('⑧b the pool\'s restart and a person\'s end (B-87fd, 主开发 r60
   const brSrc = fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8');
   const mk2 = (Mx, meta) => Mx.create({ rootDir: ROOT, PORT: 0, BUFFERS_DIR: BUF, META_DIR: meta, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
     activeSessions: new Map(), sessionCounterRef: { value: 0 }, attachToDtach: () => { }, setupSessionPty: () => { }, readSessionMeta: () => ({}), writeSessionMeta: () => { }, deleteSessionMeta: () => { },
-    broadcastToSession: () => { }, broadcastActiveSessions: () => { }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => { } });
+    broadcastToSession: () => { }, broadcastActiveSessions: () => { }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => { }, safeFs: NO_FOLDER });
   const CIDP = 'e2e00000-0000-4000-8000-0000000000fa', CIDN = 'e2e00000-0000-4000-8000-0000000000fb';   // the kept copies are boot-restore's MODULE state: each scene its own conversation and sockets
   const seed = (dir, recs, cid = CIDP) => { fs.mkdirSync(dir, { recursive: true }); for (const [sock, rec] of recs) fs.writeFileSync(path.join(dir, `${sock}.json.stopped`), JSON.stringify({ backend: 'claude', backendSessionId: cid, name: 'Pool after a person', status: 'stopped', ...rec })); };
-  // the person's records name ANOTHER machine (`host`): this machine's load never asks its locate of them (ITS AGE drops an ended record
-  // whose transcript it cannot find, off the loop and during the load) — so the rank alone decides, never that drop's timing
+  // the person's records name ANOTHER machine (`host`): this machine never asks its locate of them (ITS AGE drops an ended record
+  // whose transcript it cannot find, off the loop, behind the load) — so the rank alone decides, never that drop's timing
   const PERSON = { stoppedAt: 1000, stopReason: 'ended', endedBy: { kind: 'person', actorId: null, name: null }, host: 'h-paired-1' };
   const POOL = { stoppedAt: 9000, stopReason: 'dead-socket-at-boot', endedBy: { kind: 'restart', actorId: 'pool-restart', name: null } };
   const M6 = path.join(ROOT, 'meta6'), M7 = path.join(ROOT, 'meta7'), M8 = path.join(ROOT, 'meta8');
@@ -719,7 +722,7 @@ console.log('⑨ 主开发 r13614 / r13616 (A), record 4332\'s follow (lane lg-p
     const act = new Map(); const casts = { n: 0 };
     const api9 = Mod.create({ rootDir: R9, PORT: 0, BUFFERS_DIR: B9, META_DIR: M9, SOCKETS_DIR: S9, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
       activeSessions: act, sessionCounterRef: { value: 0 }, attachToDtach: () => { }, setupSessionPty: () => { }, readSessionMeta: () => ({}), writeSessionMeta: () => { }, deleteSessionMeta: () => { },
-      broadcastToSession: () => { }, broadcastActiveSessions: () => { casts.n++; }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => { } });
+      broadcastToSession: () => { }, broadcastActiveSessions: () => { casts.n++; }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => { }, safeFs: NO_FOLDER });
     return { act, api9, casts };
   };
   const words = async (Mod) => {
@@ -783,7 +786,7 @@ console.log('⑩ 主开发 r13622 H3: THE ASK STARTS THE LOAD, AND ITS LANDING I
     let casts = 0;
     const h = Mod.create({ rootDir: R10, PORT: 0, BUFFERS_DIR: B10, META_DIR: M10, SOCKETS_DIR: S10, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
       activeSessions: new Map(), sessionCounterRef: { value: 0 }, attachToDtach: () => { }, setupSessionPty: () => { }, readSessionMeta: () => ({}), writeSessionMeta: () => { }, deleteSessionMeta: () => { },
-      broadcastToSession: () => { }, broadcastActiveSessions: () => { casts++; }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => { } });
+      broadcastToSession: () => { }, broadcastActiveSessions: () => { casts++; }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => { }, safeFs: NO_FOLDER });
     const first = h.sessionWordOf('sess-81-1794880000081').is;
     for (let i = 0; i < 100 && h.sessionWordOf('sess-81-1794880000081').is === 'not-read'; i++) await new Promise((r) => setTimeout(r, 10));   // bounded: the folder's read lands
     return { first, after: h.sessionWordOf('sess-81-1794880000081').is, casts };

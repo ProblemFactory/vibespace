@@ -480,6 +480,7 @@ await section('§3 A DEAD LOCAL SESSION IS A STOPPED SESSION — the real boot-r
   for (const x of [SOCK, META, BUF]) fs.mkdirSync(x, { recursive: true });
   const env0 = { PATH: process.env.PATH, HOME: process.env.HOME };
   process.env.PATH = bin + ':' + process.env.PATH; process.env.HOME = home;
+  for (const k of ['CODEX_HOME', 'CLAUDE_CONFIG_DIR']) delete process.env[k];   // the agents' files are under that home, whoever runs this suite (r16668)
   try {
     const cwd = '/srv/u/ledger';
     const add = (n, meta) => { const sock = `cw-${n}-${1793300000000 + n}`; fs.writeFileSync(path.join(SOCK, sock), ''); fs.writeFileSync(path.join(META, sock + '.json'), J({ webuiSessionId: 'sess-' + sock.slice(3), createdAt: 1793300000000, ...meta })); return sock; };
@@ -545,7 +546,8 @@ await section('§3 A DEAD LOCAL SESSION IS A STOPPED SESSION — the real boot-r
         };
         fs.unlink = (f, cb) => (flew && f === file ? setImmediate(cb, Object.assign(new Error('no such file yet'), { code: 'ENOENT' })) : unlink0(f, cb));
         console.log = (...a) => said.push(a.join(' ')); console.warn = (...a) => said.push(a.join(' '));
-        try { const b = BR.create(deps); await b.probeSockets(); await b.restoreSessions(); await b.stoppedSettled(); } finally { console.log = REAL.log; console.warn = REAL.warn; CX.transcriptWorkerCall = ask0; fs.unlink = unlink0; }
+        try { const b = BR.create({ ...deps, safeFs: { call: async () => ({ entries: [{ name: 'p', isDirectory: true }] }) } }); await b.probeSockets();   // r16668: the look at the transcripts' folder answers at once here (a worker's answer would come after the write)
+          await b.restoreSessions(); await b.stoppedSettled(); } finally { console.log = REAL.log; console.warn = REAL.warn; CX.transcriptWorkerCall = ask0; fs.unlink = unlink0; }
         for (const t0 = Date.now(); held() && Date.now() - t0 < 10000;) await tick(5);   // the writer has let go of it, whatever it left
         t = { flew, went: await wentAway(file, ms, SW), stands: fs.existsSync(file), said: said.filter((l) => /↳/.test(l)) };
       }

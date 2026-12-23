@@ -351,7 +351,7 @@ console.log('— ⑦ THE RECORD OF THE LAST END, READ (a real boot-restore; the 
     // THE RECORD'S CONTRACT (主开发 14:51Z): an end's record — reason «ended», endedBy, the time, endFacts {goalStated, goalStatus,
     // queueRead, queueCount}, the mode, the folder, the machine — kept where a restart keeps its own (<sock>.json.stopped)
     // r6075 (lane lg-remote-hardening): AND ITS TRANSCRIPT, as a person's conversation has one — the boot's own chain (loadKept →
-    // locateOrDrop, one ENDED record at a time, off the loop) DELETES an ended record whose harness proves no transcript is here (nothing
+    // locateOrDrop, one record at a time, off the loop) DELETES a record whose harness proves no transcript is here (nothing
     // to resume), so a record with none was read only if the read beat that delete: 5edd5b665's gate read thr-a's record null in its
     // UTC zone (the drop landed first — placed at will below). `transcript: false` = the release's scene (a sentinel, a red control)
     const ended = (backend, cid, endFacts, { mode = 'chat', transcript = true } = {}) => {
@@ -364,6 +364,7 @@ console.log('— ⑦ THE RECORD OF THE LAST END, READ (a real boot-restore; the 
     // a restart's record: its wrapper's sidecar beside it (the boot's own road)
     const restarted = (backend, cid, sidecar) => {
       const sock = `cw-${++n}-1793500000000`, id = `sess-${n}-1793500000000`;
+      plantTranscript(backend, cid);   // 主开发 r16662: the boot's chain asks for a restart's copy too
       fs.writeFileSync(path.join(META, sock + '.json.stopped'), JSON.stringify({ backend, backendSessionId: cid, mode: 'chat', cwd: '/w/proj', webuiSessionId: id, status: 'stopped', stoppedAt: 1793500000000 + n, stopReason: 'dead-socket-at-boot' }));
       fs.writeFileSync(path.join(BUF, id + '.json'), JSON.stringify(sidecar));
     };

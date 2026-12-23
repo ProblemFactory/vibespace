@@ -37,6 +37,11 @@
 //      (both must answer; RED: ownedP's answer alone reads a silent fuser as nobody), and the STOPPED record kept with its own reason
 //      «process-gone», NOTHING removed (the socket inode for inode, the live record) and nothing started; no delivery resumes it
 //      (RED: the boot's reason would); a shell keeps nothing; the NEXT hub start takes the boot's own dead-socket road as before
+//   §14 (主开发 r16662, r16668) «NO TRANSCRIPT» COUNTS ONLY WHERE THE TRANSCRIPTS' FOLDER WAS READ — not there (a home not mounted yet), empty,
+//      past the look's bound, gone or come between the look and the question, or not where this hub's agents write: every copy stays (RED:
+//      the folder not asked — a start takes them all, the ones that have a transcript too; each of the two looks left out); a later start
+//      asks again, once, one at a time, and a conversation that never spoke leaves the list then (RED: ended records alone asked — its row
+//      stood for good); the re-attach ladder's end by the same road, and a record kept anew meanwhile is not that answer's to take
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -105,6 +110,7 @@ const UUID = (n) => `a9e10000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const CID = (n) => `c0ffee0${n}-0000-4000-8000-000000000000`;
 const HOME = scratchHome('dsk-home', fs);
 process.env.HOME = HOME; // before the transcript worker exists: it inherits the env it is born with
+for (const k of ['CODEX_HOME', 'CLAUDE_CONFIG_DIR']) delete process.env[k];   // whoever runs this suite may keep an agent's files elsewhere: here they are under HOME (r16668)
 const BRm = require(path.join(REPO, 'src/server/boot-restore.js'));
 const HARN = require(path.join(REPO, 'src/harnesses'));
 const SS = require(path.join(REPO, 'src/session-store.js'));
@@ -120,15 +126,20 @@ function world(tag, body = NONE_BODY) {
   W.json = (f) => { try { return JSON.parse(fs.readFileSync(path.join(W.META, f), 'utf8')); } catch { return null; } };
   return W;
 }
-function api(W, { notes = [], active = new Map(), BRx = BRm } = {}) {   // BRx: a boot-restore copy (a section's red)
+function api(W, { notes = [], active = new Map(), BRx = BRm, more = {} } = {}) {   // BRx: a boot-restore copy (a section's red); more: what a section hands create besides
   const meta = (s) => { try { return JSON.parse(fs.readFileSync(path.join(W.META, s + '.json'), 'utf8')); } catch { return {}; } };
   return BRx.create({ rootDir: W.d, PORT: 0, BUFFERS_DIR: W.BUF, META_DIR: W.META, SOCKETS_DIR: W.SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
     activeSessions: active, sessionCounterRef: { value: 0 }, attachToDtach: () => {}, setupSessionPty: () => {},
     readSessionMeta: meta, writeSessionMeta: (s, m) => fs.writeFileSync(path.join(W.META, s + '.json'), J(m)), deleteSessionMeta: (s) => { try { fs.unlinkSync(path.join(W.META, s + '.json')); } catch {} },
-    broadcastToSession: () => {}, broadcastActiveSessions: () => {}, refreshWebuiPids: () => {}, sbNoteServerOp: () => {}, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: (l) => notes.push(l) });
+    broadcastToSession: () => {}, broadcastActiveSessions: () => {}, refreshWebuiPids: () => {}, sbNoteServerOp: () => {}, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: (l) => notes.push(l), ...more });
 }
 const quiet = async (fn) => { const lines = []; console.log = (...a) => lines.push(a.join(' ')); console.warn = (...a) => lines.push(a.join(' ')); try { await fn(); } finally { console.log = REAL.log; console.warn = REAL.warn; } return lines; };
 const withPath = async (W, fn) => { const p0 = process.env.PATH; process.env.PATH = W.bin + ':' + p0; try { return await fn(); } finally { process.env.PATH = p0; } };
+/** the store writer holds nothing more of this world's records: a copy whose «no» came while it was being written is taken away again by then (r16653) */
+const landed = async (W, ms = 10000) => { const SW = require(path.join(REPO, 'src/store-writer.js')).storeWriter(), owes = () => SW.stats().some((r) => String(r.file).startsWith(W.META + path.sep)); for (const t0 = Date.now(); owes() && Date.now() - t0 < ms;) await tick(5); return !owes(); };
+/** a conversation that SPOKE has its transcript: a later start asks for it (§14), and takes the copy of one that never did */
+const spokeToCodex = (id, cwd) => { const d = path.join(HOME, '.codex', 'sessions', '2026', '12', '19'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, `rollout-2026-12-19T00-00-00-${id}.jsonl`), J({ timestamp: '2026-12-19T00:00:00.000Z', type: 'session_meta', payload: { id, cwd } }) + '\n'); };
+const spoke = (id, cwd) => { const d = path.join(HOME, '.claude', 'projects', SS.cwdToProjectDir(cwd)); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, id + '.jsonl'), J({ type: 'user', sessionId: id, cwd, timestamp: '2026-10-30T09:00:00.000Z', message: { role: 'user', content: 'hello' } }) + '\n'); };
 const AGY_META = { name: 'Kiln notes', cwd: '/srv/u/kiln-study', backend: 'antigravity', mode: 'chat', backendSessionId: UUID(1), accountId: 'agy-e0e0e0e0e0e0', taskIds: ['T-9'], effort: 'high' };
 
 await section('§1 THE HOOK — the resumable id is each harness\'s own answer (store.resumeIdOf), never one generic rule', async () => {
@@ -149,6 +160,7 @@ let W2 = null, socks = {};
 await section('§2 THE DEAD SOCKET — a local session that names a conversation is kept STOPPED, with everything it had', async () => {
   const W = W2 = world('boot');
   const pdir = path.join(HOME, '.claude', 'projects', SS.cwdToProjectDir('/srv/u/ledger')); fs.mkdirSync(pdir, { recursive: true });
+  fs.mkdirSync(path.join(HOME, '.codex', 'sessions', '2026'), { recursive: true });   // r16668: «no rollout» counts only where Codex's folder was read
   fs.writeFileSync(path.join(pdir, CID(1) + '.jsonl'), J({ type: 'user', sessionId: CID(1), cwd: '/srv/u/ledger', timestamp: '2026-10-30T09:00:00.000Z', message: { role: 'user', content: 'hello' } }) + '\n');
   socks = {
     labChat: W.add(1, { ...AGY_META, permissionMode: 'plan', startedByKey: true, savedAtStart: { id: UUID(1), permission: 'plan', effort: '', account: '' } }),
@@ -161,7 +173,7 @@ await section('§2 THE DEAD SOCKET — a local session that names a conversation
   };
   const notes = [];
   const A = api(W, { notes });
-  const lines = await withPath(W, () => quiet(async () => { await A.probeSockets(); A.restoreSessions(); await A.stoppedSettled(); }));
+  const lines = await withPath(W, () => quiet(async () => { await A.probeSockets(); A.restoreSessions(); await A.stoppedSettled(); await landed(W); }));
   W2.api = A; W2.notes = notes;
   const k = W.json(socks.labChat + '.json.stopped');
   ok(gateOf(k) && k.status === 'stopped' && k.stopReason === 'dead-socket-at-boot' && typeof k.stoppedAt === 'number' && !fs.existsSync(path.join(W.META, socks.labChat + '.json')),
@@ -204,7 +216,7 @@ await section('§3 THE READ-BACK — the kept metas are /api/sessions rows, and 
   const F = RLs.keptFacts(kb, null);
   ok(gateOf(kb) && kb.sockFile === socks.ledgerChat && F.kept === true && F.mode === 'chat' && F.goal === 'unknown' && F.cwd === '/srv/u/ledger' && RLs.sidecarNameOf(kb) !== null,
     '§3 piece 4: the NEXT boot reads it back (its kept copies loaded first); its facts — kept, chat, its folder, the goal UNKNOWN with no wrapper sidecar here (never «none»)', { kb: kb && kb.sockFile, F });
-  const old = 'cw-7-1793000000007';
+  const old = 'cw-7-1793000000007'; spoke(CID(7), '/srv/u/old'); spokeToCodex('thr-8', '/srv/u/x');
   fs.writeFileSync(path.join(W.META, old + '.json.stopped'), J({ backend: 'claude', claudeSessionId: CID(7), name: 'Kept by .365', cwd: '/srv/u/old', mode: 'chat', stoppedAt: 1793000000000 }));
   const rows3 = await api(W).stoppedSessions();
   const o = rows3.find((x) => x.backendSessionId === CID(7));
@@ -578,7 +590,7 @@ await section('§10 B-a5a4 — the r2 reviewer\'s follow-ups: a deleted account 
   }
   // (4) r1: the KEPT row of an agy meta that named no account says 'subscription' (one account for the seam AND the page's verdict)
   {
-    const W4 = world('acct4');
+    const W4 = world('acct4'); spoke(CID(6), '/srv/u/own');
     fs.writeFileSync(path.join(W4.META, 'cw-4-1.json.stopped'), J({ webuiSessionId: 'sess-4-1', backend: 'antigravity', mode: 'chat', name: 'Own login', cwd: '/srv/u/own', backendSessionId: UUID(6), accountId: null, status: 'stopped', stoppedAt: 1793300000600, stopReason: 'dead-socket-at-boot' }));
     fs.writeFileSync(path.join(W4.META, 'cw-4-2.json.stopped'), J({ webuiSessionId: 'sess-4-2', backend: 'claude', mode: 'chat', name: 'Claude own', cwd: '/srv/u/own', claudeSessionId: CID(6), status: 'stopped', stoppedAt: 1793300000600, stopReason: 'dead-socket-at-boot' }));
     let rows4 = [];
@@ -598,6 +610,7 @@ await section('§10 B-a5a4 — the r2 reviewer\'s follow-ups: a deleted account 
     const WC = world('consume2');
     const k2 = (n, o) => ({ webuiSessionId: 'sess-2-' + n, backend: 'claude', mode: 'chat', name: 'Resumed ' + n, cwd: '/srv/u/two', status: 'stopped', stoppedAt: 1793300000700, stopReason: 'dead-socket-at-boot', accountId: 'sub-old-' + n, ...o });
     const put = (n, o) => fs.writeFileSync(path.join(WC.META, `cw-2-${n}.json.stopped`), J(k2(n, o)));
+    for (const n of [3, 5, 6, 8, 9]) spoke(CID(n), '/srv/u/two'); spokeToCodex('thr-25', '/srv/u/two');
     put(1, { claudeSessionId: CID(8) }); put(2, { claudeSessionId: CID(9) });
     put(4, { backend: 'antigravity', claudeSessionId: undefined, backendSessionId: UUID(8), accountId: 'agy-0a0a0a0a0a0a' });
     put(5, { backend: 'codex', backendSessionId: 'thr-25', accountId: 'acct-c25' });
@@ -745,6 +758,7 @@ await section('§10 B-a5a4 — the r2 reviewer\'s follow-ups: a deleted account 
   const W = world('fork9');
   const pf = { webuiSessionId: 'sess-9-1', backend: 'claude', mode: 'chat', name: 'Fork never named', cwd: '/srv/u/fork', claudeSessionId: CID(4), forkRequested: true, forkSourceId: CID(4), status: 'stopped', stoppedAt: 1793300000500, stopReason: 'dead-socket-at-boot' };
   const pp = { webuiSessionId: 'sess-9-2', backend: 'claude', mode: 'chat', name: 'Its parent', cwd: '/srv/u/fork', claudeSessionId: CID(4), status: 'stopped', stoppedAt: 1793300000400, stopReason: 'dead-socket-at-boot' };
+  spoke(CID(4), '/srv/u/fork');
   fs.writeFileSync(path.join(W.META, 'cw-9-1.json.stopped'), J(pf)); fs.writeFileSync(path.join(W.META, 'cw-9-2.json.stopped'), J(pp));
   const notes = [];
   let rows9 = [];
@@ -1021,6 +1035,165 @@ await section('§13 THE FORK FACTS OF A DEAD SOCKET (主开发 r13787 (1)) — t
     '§13 …and a Codex CHAT fork whose own id never came keeps its facts: its own socket\'s record, pending (the builder\'s answer: the adapter mints there)', a);
   ok(!!(r.kept && r.termFacts && r.termFacts.req && r.termFacts.src === THR_T && !r.byId && r.termPending),
     '§13 RED (the release\'s copy, the live meta spread whoever mints): the terminal session\'s record filed under its socket and pending — never its conversation\'s', r);
+});
+
+await section('§14 (主开发 r16662, r16668) «NO TRANSCRIPT» COUNTS ONLY WHERE THE TRANSCRIPTS\' FOLDER WAS READ — on every road that asks; and a later start asks again, once, one at a time', async () => {
+  const CX = require(path.join(REPO, 'src/adapters/codex.js')), ask0 = CX.transcriptWorkerCall, { SafeFs } = require(path.join(REPO, 'src/safe-fs.js')), OPS = require(path.join(REPO, 'src/server/conversation-ops.js'));
+  const NEVER = (n) => `c0ffee1${n}-0000-4000-8000-000000000000`, projects = path.join(HOME, '.claude', 'projects'), rollouts = path.join(HOME, '.codex', 'sessions');
+  // every transcript asked for, and every look at a folder of them: whose, how many at once; `mute` = no answer comes, `held` = each waits for its turn, `goes` / `comes` = the home leaves before that answer, or comes behind it, `told` = what happens between a look and its answer
+  const A = { ids: [], now: 0, most: 0, looks: [], out: new Map(), together: 0, mute: false, hangs: false, held: null, goes: false, comes: false, told: null };
+  const away = () => { for (const d of [projects, rollouts]) fs.renameSync(d, d + '.away'); }, home = () => { for (const d of [projects, rollouts]) if (fs.existsSync(d + '.away')) { fs.rmSync(d, { recursive: true, force: true }); fs.renameSync(d + '.away', d); } };
+  CX.transcriptWorkerCall = async (op, p, ...a) => {
+    if (op !== 'locate') return ask0(op, p, ...a);
+    A.ids.push(p.id); A.most = Math.max(A.most, ++A.now);
+    try {
+      if (A.mute) await new Promise(() => { });
+      if (A.held) await new Promise((r) => A.held.push(r));
+      if (A.goes) away();
+      const r = await ask0(op, p, ...a); if (A.comes) home(); return r;
+    } finally { A.now--; }
+  };
+  // THE FILE DOOR as server.js hands it, a real pool; `hangs`: the look holds its worker past the deadline the product gave it
+  const T0 = process.env.VIBESPACE_SAFEFS_TEST; process.env.VIBESPACE_SAFEFS_TEST = '1';
+  const pool = new SafeFs({ poolSize: 1, name: 'dsk-door' }), stuck = new SafeFs({ poolSize: 1, name: 'dsk-stuck' });
+  const door = { call: async (op, p, o) => { A.looks.push([op, p.path, o.timeoutMs]); const n = (A.out.get(p.path) || 0) + 1; A.out.set(p.path, n); A.together = Math.max(A.together, n); try { return await (A.hangs ? stuck.call('__sleep', { ms: 60000 }, o) : pool.call(op, p, o)); } finally { if (A.told) await A.told(); A.out.set(p.path, A.out.get(p.path) - 1); } } };
+  const looking = () => [...A.out.values()].some((n) => n > 0), fresh = () => { A.ids = []; A.now = 0; A.most = 0; A.looks = []; A.out = new Map(); A.together = 0; };
+  const until = async (is, ms = 10000) => { for (const t0 = Date.now(); !is() && Date.now() - t0 < ms;) await tick(5); return is(); };
+  const copies = (W) => fs.readdirSync(W.META).filter((f) => f.endsWith('.json.stopped')).map((f) => f.split('-')[1]).sort().join();
+  const ids = (rows) => rows.map((r) => r.backendSessionId.slice(0, 8)).sort().join(), asked = () => A.ids.map((x) => x.slice(0, 8)).sort().join();
+  const M14 = mutantCopies('dsk-asked-again', REPO), BR = 'src/server/boot-restore.js', BS = read(BR), FIRST = '    if (!(await transcriptRootRead(meta.backend))) return null;\n', BEHIND = '    if (!(await transcriptRootRead(meta.backend, { behind: true }))) return null;\n';
+  const noFirst = anchored(BS, FIRST, '', 'no look before'), noBehind = anchored(BS, BEHIND, '', 'no look behind');
+  const unasked = M14.load(BR, anchored(noFirst, BEHIND, '', 'no look at all'), 'folder-unasked');
+  const ALL = 'c0ffee11,c0ffee12,c0ffee13,c0ffee14,c0ffee15,c0ffee16', FOUR = 'c0ffee11,c0ffee12,c0ffee13,c0ffee16', LEFT = 'c0ffee13,c0ffee14,c0ffee15,c0ffee16', worlds = [];
+  const DEAD = {
+    1: { name: 'Never spoke', cwd: '/srv/u/n', backend: 'claude', mode: 'chat', claudeSessionId: NEVER(1), accountId: 'acct-x' }, 2: { name: 'Never spoke either', cwd: '/srv/u/n', backend: 'claude', mode: 'chat', claudeSessionId: NEVER(2) },
+    3: { name: 'Spoke', cwd: '/srv/u/s', backend: 'claude', mode: 'chat', claudeSessionId: NEVER(3), accountId: 'acct-y' }, 6: { name: 'Spoke to Codex', cwd: '/srv/u/s', backend: 'codex', mode: 'chat', backendSessionId: NEVER(6) }, 7: { name: 'Never spoke to Codex', cwd: '/srv/u/n', backend: 'codex', mode: 'chat', backendSessionId: NEVER(7) },
+  };
+  /** dead chats: 1 and 2 of conversations that never spoke, 3 and 6 that have their transcript */
+  const dead = (tag, ns = [1, 2, 3, 6]) => { const W = world('asked-' + tag); worlds.push(W); for (const n of ns) W.add(n, DEAD[n]); return W; };
+  /** a start over it: every socket dead, each conversation retired and asked for, to the writer's last word on its copies; `ends`: that start ends when this is so */
+  const start = async (W, { BRx = BRm, more = {}, ends = null } = {}) => {
+    fresh();
+    const said = await withPath(W, () => quiet(async () => { const b = api(W, { BRx, more: { safeFs: () => door, ...more } }); await b.probeSockets(); b.restoreSessions(); if (ends) await until(ends); else { await b.stoppedSettled(); await landed(W); } }));
+    return { copies: copies(W), asked: asked(), looks: A.looks.length, together: A.together, said: said.filter((l) => / was not read \(/.test(l)).map((l) => l.replace(/^\[boot-restore\] the folder of |: none of its .*$/g, '')).sort() };
+  };
+  const twin = (W, tag) => { const T = world('asked-' + tag); worlds.push(T); fs.cpSync(W.META, T.META, { recursive: true }); return T; };
+  /** a later start over the kept copies: its first list; every question it asks over, the unlinks too (stoppedSettled); its list again */
+  const later = async (T, { BRx = BRm } = {}) => {
+    fresh(); let first = [], again = [];
+    await quiet(async () => {
+      const b = api(T, { BRx, more: { safeFs: () => door } }); first = await b.stoppedSessions(); await tick(0);
+      await b.stoppedSettled(); await landed(T);
+      again = await b.stoppedSessions(); await tick(0);
+    });
+    return { first: ids(first), again: ids(again), copies: copies(T), asked: asked(), looks: A.looks.length, most: A.most };
+  };
+  try {
+    spoke(NEVER(3), '/srv/u/s'); spokeToCodex(NEVER(6), '/srv/u/s');
+    // (a) THE START'S OWN LOOK, before the home is mounted
+    const red1 = dead('away-red'), redCx = dead('away-codex'), W1 = dead('away'), Wb = dead('bare'), Wh = dead('hung'), W4 = dead('there');
+    away();
+    let r1 = null, rCx = null, k1 = null, bare = null;
+    try {
+      r1 = await start(red1, { BRx: unasked });
+      rCx = await start(redCx, { BRx: M14.load(BR, anchored(BS, 'if (!st || st.locateIsProof !== true) return', "if (id === 'codex' || !st || st.locateIsProof !== true) return", 'Codex believed'), 'codex-believed') });
+      k1 = await start(W1);
+      fs.mkdirSync(projects); fs.mkdirSync(rollouts); bare = await start(Wb);
+    } finally { home(); }
+    ok(r1.copies === '' && r1.asked === FOUR, '§14 (a) RED (the folder not asked, as before): a start before the home is mounted takes every dead conversation\'s copy, the ones that have a transcript too', r1);
+    ok(rCx.copies === '1,2,3', '§14 (a) RED: a copy that looks for Claude\'s folder alone keeps those, and takes the Codex one that has its rollout', rCx);
+    ok(k1.copies === '1,2,3,6' && k1.asked === '' && k1.looks >= 2 && k1.together === 1 && J(k1.said) === J(["claude's transcripts was not read (ENOENT)", "codex's transcripts was not read (ENOENT)"]),
+      '§14 (a) the transcripts\' folders are not there: every copy stays, no transcript is asked for, one look at a time a folder, said once each', k1);
+    ok(bare.copies === '1,2,3,6' && bare.asked === '' && J(bare.said) === J(["claude's transcripts was not read (it holds no folder)", "codex's transcripts was not read (it holds no folder)"]), '§14 (a) …they are there and hold nothing: the same', bare);
+    A.hangs = true; const hung = await start(Wh, { more: { rootLookMs: 60 } }); A.hangs = false;
+    ok(hung.copies === '1,2,3,6' && hung.asked === '' && hung.looks >= 2 && hung.said.length === 2 && hung.said.some((l) => l.includes('(Storage not responding (operation timed out).)')), '§14 (a) …they do not answer within the look\'s bound (a worker held past its deadline): not known, every copy stays', hung);
+    const there = await start(W4);
+    ok(there.copies === '3,6' && there.asked === FOUR && !there.said.length && A.looks.every(([op, d, ms]) => op === 'readdirNames' && [projects, rollouts].includes(d) && ms === 20000), '§14 (a) the folders read: the two that never spoke go, the two that spoke stay; each look is the file door\'s, with its bound', { ...there, looks: A.looks });
+    // the home that leaves, or comes, BETWEEN the look and the question
+    const go = async (tag, src, moves) => { const W = dead(tag, [3]); if (moves.comes) away(); Object.assign(A, moves); try { return await start(W, src ? { BRx: M14.load(BR, src, tag) } : {}); } finally { Object.assign(A, { goes: false, comes: false }); home(); } };
+    const gone = await go('goes', null, { goes: true }), goneRed = await go('goes-red', noBehind, { goes: true }), come = await go('comes', null, { comes: true }), comeRed = await go('comes-red', noFirst, { comes: true });
+    ok(gone.copies === '3' && gone.asked === 'c0ffee13' && come.copies === '3' && come.asked === '', '§14 (a) a home that leaves between the look and the question, and one that comes: the «no» is not believed, the copy stays', { gone, come });
+    ok(goneRed.copies === '' && comeRed.copies === '' && goneRed.asked === 'c0ffee13' && comeRed.asked === 'c0ffee13', '§14 (a) RED: with no look behind the «no», and with none before the question, that copy goes', { goneRed, comeRed });
+    // …and the look behind a «no» is one begun after it: another conversation's, out since before the home left, is no proof (its answer is held here)
+    const older = async (tag, BRx) => {
+      const Wl = dead(tag, [1, 3]), sock = (n) => fs.readdirSync(Wl.SOCK).find((f) => f.split('-')[1] === String(n)), keep = (n) => OPS.provide({}).keepGoneStopped({ id: 'sess-' + n, session: { sockName: sock(n) } }), late = []; fresh(); A.held = [];
+      try {
+        await quiet(async () => {
+          const b = api(Wl, { BRx, more: { safeFs: () => door } }); keep(3); await until(() => A.held.length === 1);
+          A.told = () => new Promise((r) => late.push(r)); keep(1); await until(() => late.length === 1); A.told = null;
+          away(); A.held[0](); await until(() => !A.now); await tick(20); late[0](); await until(() => A.held.length === 2); A.held[1]();
+          await b.stoppedSettled(); await landed(Wl);
+        });
+      } finally { A.held = null; A.told = null; home(); }
+      return { copies: copies(Wl), asked: asked(), looks: A.looks.length };
+    };
+    const old = await older('older-look', BRm), oldRed = await older('older-look-red', M14.load(BR, anchored(BS, '  if (look && behind) return look.then(() => transcriptRootRead(backend));\n', '', 'any look will do'), 'older-look-red'));
+    ok(old.copies === '1,3' && old.asked === 'c0ffee11,c0ffee13', '§14 (a) a look that was out before the «no» was made is no proof of it: that copy waits for a look of its own, and stays', old);
+    ok(oldRed.copies === '1' && oldRed.asked === 'c0ffee11,c0ffee13', '§14 (a) RED: a copy that takes the look already out loses the conversation that spoke', oldRed);
+    // a terminal Codex session under the old fork word (its copy drops the word, §13), which never spoke: its row goes with its copy
+    const fork = async (tag, BRx) => { const Wf = world('asked-' + tag); worlds.push(Wf); Wf.add(8, { name: 'A terminal «fork» that never spoke', cwd: '/srv/u/n', backend: 'codex', mode: 'terminal', backendSessionId: NEVER(8), forkRequested: true, forkSourceId: NEVER(8) }); fresh(); let rows = null; await withPath(Wf, () => quiet(async () => { const b = api(Wf, { BRx, more: { safeFs: () => door } }); await b.probeSockets(); b.restoreSessions(); await b.stoppedSettled(); await landed(Wf); rows = ids(await b.stoppedSessions()); })); return { copies: copies(Wf), asked: asked(), rows }; };
+    const fk = await fork('fork-word', BRm), fkRed = await fork('fork-word-red', M14.load(BR, anchored(BS, 'settleStopped(sockFile, stopped, kept, cid);', 'settleStopped(sockFile, stopped, dm, cid);', 'asked by the live meta'), 'fork-word-red'));
+    ok(fk.copies === '' && fk.rows === '' && fkRed.copies === '' && fkRed.rows === 'c0ffee18' && fk.asked === 'c0ffee18', '§14 (a) a copy that dropped a fork word takes its row along when it goes (RED: asked by the live meta, the row stays without its copy)', { fk, fkRed });
+    // agents of this hub that write under another home (their own variable): the folder looked in is not theirs
+    const CH = process.env.CODEX_HOME, Wo = dead('other-home', [7]); process.env.CODEX_HOME = path.join(Wo.d, 'cx'); let other = null; try { other = await start(Wo); } finally { if (CH === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = CH; }
+    ok(other.copies === '7' && other.asked === '' && J(other.said) === J(["codex's transcripts was not read (CODEX_HOME names another home)"]), '§14 (a) Codex told to write under another home (CODEX_HOME): what is not in the usual folder is not «none»', other);
+    const handed = read('server.js').split("require('./src/server/boot-restore.js').create({")[1].split("}); bootTrace.span('restore-probes'");
+    ok(handed.length === 2 && handed[0].includes(' safeFs: () => app.locals.safeFs,'), '§14 (a) WIRING: server.js hands boot-restore the hub\'s own file door');
+    // (b) THE LATER START asks again: what (a) kept, and the copies of a start that ended before an answer came
+    A.mute = true; const W = dead('ended-first'), cut = await start(W, { ends: () => A.ids.length === 4 && copies(W) === '1,2,3,6' && !fs.readdirSync(W.SOCK).length }); A.mute = false; await landed(W);
+    ok(cut.asked === FOUR && cut.copies === '1,2,3,6', '§14 (b) PREMISE: the start that kept the four copies asked for each transcript and ended before an answer came', cut);
+    // …and two records that decide a start (never asked for), as an earlier start left them
+    for (const [n, m] of [[4, { stopReason: 'may-run', mayRun: { pid: 4242, why: 'no-birth', at: 1 } }], [5, { stopReason: 'exited-after-error', afterError: { count: 1, error: 'x' } }]])
+      fs.writeFileSync(path.join(W.META, `cw-${n}-1793300000010.json.stopped`), J({ webuiSessionId: 'sess-' + n, backend: 'claude', mode: 'chat', name: 'Decides ' + n, cwd: '/srv/u/n', claudeSessionId: NEVER(n), status: 'stopped', stoppedAt: 1793300000500, ...m }));
+    const alone = twin(W, 'red'), shut = twin(W, 'shut'), shutRed = twin(W, 'shut-red');
+    const r = await later(alone, { BRx: M14.load(BR, anchored(BS, 'new Set([STOP_ENDED, STOP_DEAD_SOCKET, ...RUN_TIME_REASONS])', 'new Set([STOP_ENDED])', 'ended records alone'), 'ended-alone') });
+    ok(r.first === ALL && r.again === ALL && r.copies === '1,2,3,4,5,6' && r.asked === '', '§14 (b) RED (ended records alone asked, as before): no later start asks, and the two that never spoke stand in the list for good', r);
+    const t = await later(W);
+    ok(t.first === ALL && t.asked === FOUR && t.most === 1 && t.copies === '3,4,5,6' && t.again === LEFT,
+      '§14 (b) the next start lists them all, asks for each transcript once, one at a time, and the two that never spoke go, copy and row; those that spoke stay, and so do a may-run mark and an exit after the vendor\'s error (never asked)', t);
+    const back = await later(W1);
+    ok(back.first === FOUR && back.asked === FOUR && back.copies === '3,6' && back.again === 'c0ffee13,c0ffee16', '§14 (b) …the copies the start in (a) kept without its folder are asked the same way once the home is there', back);
+    let none = null, noneRed = null;
+    away(); try { none = await later(shut); noneRed = await later(shutRed, { BRx: unasked }); } finally { home(); }
+    ok(none.looks === 4 && none.asked === '' && none.copies === '1,2,3,4,5,6' && none.again === ALL, '§14 (b) the folder is not there at the later start either: every copy stays for the next one', none);
+    ok(noneRed.copies === '4,5' && noneRed.asked === FOUR, '§14 (b) RED: with the folder not asked, one start before the home is mounted takes every copy an earlier one kept', noneRed);
+    // (c) THE RE-ATTACH LADDER'S END (a process gone while the hub runs) asks by the same road
+    const ends = async (tag, BRx) => { const W5 = dead(tag, [3]), k5 = fs.readdirSync(W5.SOCK)[0]; fresh(); await quiet(async () => { const b = api(W5, { BRx, more: { safeFs: () => door } }); OPS.provide({}).keepGoneStopped({ id: 'sess-3', session: { sockName: k5 } }); await b.stoppedSettled(); await landed(W5); }); return { copies: copies(W5), asked: asked() }; };
+    let end = null, endRed = null;
+    away(); try { endRed = await ends('ladder-red', unasked); end = await ends('ladder', BRm); } finally { home(); }
+    ok(end.copies === '3' && end.asked === '' && endRed.copies === '' && endRed.asked === 'c0ffee13', '§14 (c) the re-attach ladder\'s end without the folder keeps its record too (RED: the folder not asked, it goes)', { end, endRed });
+    // …and a record that socket is given ANEW while its question is out is not that answer's to take
+    const twice = async (tag, BRx, taken = false) => {
+      const W6 = dead(tag, [1]), k6 = fs.readdirSync(W6.SOCK)[0], keep = () => OPS.provide({}).keepGoneStopped({ id: 'sess-1', session: { sockName: k6 } }); fresh(); A.held = []; let mid = null;
+      await quiet(async () => {
+        const b = api(W6, { BRx, more: { safeFs: () => door } }); keep(); await until(() => A.held.length === 1); keep(); await until(() => A.held.length === 2); await landed(W6);
+        const n = A.looks.length; A.held[0](); await until(() => A.looks.length > n && !looking() && A.now === 1 && (!taken || !copies(W6))); await tick(20); await landed(W6); mid = { copies: copies(W6), rows: ids(await b.stoppedSessions()) };
+        A.held[1](); await b.stoppedSettled(); await landed(W6);
+      });
+      A.held = null; return { mid, copies: copies(W6) };
+    };
+    const anew = await twice('anew', BRm), anewRed = await twice('anew-red', M14.load(BR, anchored(BS, '    if (now && now !== was && now.sockFile === sockFile) return null;', '    ', 'whichever record stands'), 'anew-red'), true);
+    ok(anew.mid.copies === '1' && anew.mid.rows === 'c0ffee11' && anew.copies === '', '§14 (c) a record kept anew while the first one\'s question is out stays at that answer, and goes at its own', anew);
+    ok(anewRed.mid.copies === '', '§14 (c) RED: a copy that takes whichever record stands there takes the newer one at the older one\'s answer', anewRed);
+    // …nor one that is on its way to the disk at that very answer: its session is ended on purpose between the look and what it says
+    const during = async (tag, BRx) => {
+      const W7 = dead(tag, [1]), k7 = fs.readdirSync(W7.SOCK)[0]; fresh(); A.held = []; let said = null, rows = null, last = null;
+      try {
+        await quiet(async () => {
+          const b = api(W7, { BRx, more: { safeFs: () => door } }); OPS.provide({}).keepGoneStopped({ id: 'sess-1', session: { sockName: k7 } }); await until(() => A.held.length === 1); await landed(W7);
+          A.told = () => { A.told = null; said = b.keepEnded(k7, DEAD[1], { kind: 'person', actorId: null, name: null }); };
+          A.held[0](); await b.stoppedSettled(); last = await said; await landed(W7); rows = (await b.stoppedSessions()).map((r) => r.stopReason).join();
+        });
+      } finally { A.held = null; A.told = null; }
+      return { begun: !!said, last: !!last, copies: copies(W7), rows };
+    };
+    const onWay = await during('on-its-way', BRm), onWayRed = await during('on-its-way-red', M14.load(BR, anchored(BS, "    if (keepsUnsettled.get(sockFile) === 'pending') return null;", '    ', 'the record on its way not seen'), 'on-its-way-red'));
+    ok(onWay.begun && onWay.last && onWay.copies === '1' && onWay.rows === 'ended', '§14 (c) a record of an end on purpose, on its way to the disk at that answer, is not that answer\'s to take', onWay);
+    ok(onWayRed.begun && onWayRed.copies === '', '§14 (c) RED: a copy that does not see it takes the record of that end from the disk', onWayRed);
+  } finally {
+    CX.transcriptWorkerCall = ask0; home(); pool.close(); stuck.close(); if (T0 === undefined) delete process.env.VIBESPACE_SAFEFS_TEST; else process.env.VIBESPACE_SAFEFS_TEST = T0;
+    for (const T of worlds) fs.rmSync(T.d, { recursive: true, force: true });
+  }
 });
 
 for (const p of [W2 && W2.d]) if (p) try { fs.rmSync(p, { recursive: true, force: true }); } catch {}
