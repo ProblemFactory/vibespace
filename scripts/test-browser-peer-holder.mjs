@@ -69,7 +69,7 @@ const argv = process.argv.slice(2).filter((x) => x !== '--pin-tab');
 const [a, b] = argv;
 if (a === '--version') { console.log('agent-browser 0.38.0'); process.exit(0); }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: path.join(st, ns, 'run'), version: act ? '0.38.0' : null } }); process.exit(0); }
-if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, id: PI.identityOf(c.pid), profile: process.env.AGENT_BROWSER_PROFILE || null }; writeState(s); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, ...s }) + '\\n'); } out({ success: true, data: { url: b } }); process.exit(0); }
+if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, id: PI.identityOf(c.pid), profile: process.env.AGENT_BROWSER_PROFILE || null }; writeState(s); fs.appendFileSync(path.join(path.dirname(st), 'launches.log'), JSON.stringify({ ns, ...s }) + '\\n'); } out({ success: true, data: { url: b } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-' + ns } }); process.exit(0); }
 if (a === 'tab' && b === 'list' && process.env.FAKE_AB_TABS) { out({ success: true, data: { tabs: JSON.parse(process.env.FAKE_AB_TABS) } }); process.exit(0); }   // row B-98ea 2d C3: a world that plants its tabs
 if (a === 'get' && b === 'box') { out({ success: true, data: { x: 10, y: 20, width: 100, height: 30 } }); process.exit(0); }
@@ -78,6 +78,8 @@ if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (s &&
 out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.slice(2).join(' ') }); process.exit(1);
 `, { mode: 0o755 });
 const launches = () => { try { return fs.readFileSync(path.join(AB_STATE, 'launches.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+/** the stand-in's drivers of ONE data folder: two keepers of this suite are two VibeSpaces, and a driver the other one's folder started is refused by name (`driver_not_ours`, row B-5a6d) */
+const driversOf = (tag) => { const d = path.join(AB_STATE, tag); fs.mkdirSync(d, { recursive: true }); return d; };
 function reapAll() { for (const l of launches()) endId(l.id, 'SIGKILL'); }   // each daemon by the identity its birth recorded (a pid alone is never signalled)
 const servers = [];
 let realKeeper = null;
@@ -99,7 +101,7 @@ function rowAsRead(tag, id, to) {
 /** ONE keeper (the tree's, or a copy) over its own data folder: three profiles, their lists planted as the store reads them */
 function keeperOf(Kmod, tag, { witness = null, settings = null } = {}) {
   const D = path.join(ROOT, 'data-' + tag); fs.mkdirSync(D, { recursive: true });
-  const rtEnv = { FAKE_AB_STATE: AB_STATE, PATH: PATH_ENV, HOME };
+  const rtEnv = { FAKE_AB_STATE: driversOf(tag), PATH: PATH_ENV, HOME };
   const peerHolders = { held: (bk) => bk === HOLDER, live: (bk, f) => !!(witness && witness.on && bk === HOLDER && f && f.link === LINK) };
   const k = Kmod.create({ dataDir: D, homeDir: HOME, env: () => rtEnv, broadcast: () => { }, serverSetting: (key) => (settings && Object.prototype.hasOwnProperty.call(settings, key) ? settings[key] : undefined), serverNotice: null, getTelemetry: () => null,
     liveKeys: () => new Set([LOCAL]), runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: quiet, now, install: false, peerHolders,
@@ -190,7 +192,7 @@ const mediatorStandIn = () => new Proxy({ available: () => true, port: 0, list: 
   grantFor: async () => ({ token: 'G'.repeat(32), url: GRANT, httpBase: '', view: {} }), urlFor: () => GRANT }, { get: (t, k) => (k in t ? t[k] : typeof k === 'string' ? () => undefined : undefined) });
 async function mediatedTab(Kmod, tag) {
   const D = path.join(ROOT, 'data-' + tag); fs.mkdirSync(D, { recursive: true });
-  const rtEnv = { FAKE_AB_STATE: AB_STATE, PATH: PATH_ENV, HOME };
+  const rtEnv = { FAKE_AB_STATE: driversOf(tag), PATH: PATH_ENV, HOME };
   const rt0 = F.createBrowserRuntime({ env: rtEnv }), calls = [];
   const rt = { ...rt0, exec: async (ns, argv, opts) => { calls.push({ ns, argv: [...argv], env: (opts && opts.extraEnv) || {} }); return rt0.exec(ns, argv, opts); } };
   const k = Kmod.create({ dataDir: D, homeDir: HOME, env: () => rtEnv, broadcast: () => { }, serverSetting: () => undefined, serverNotice: null, getTelemetry: () => null,
@@ -216,7 +218,7 @@ console.log('⑦ the scope road in the REAL keeper (主开发 r7319 M6): a linke
 /** ONE keeper with a mediating proxy stand-in and three profiles a link's row admits: on this computer, instance-shared, paired */
 async function scopeWorld(Kmod, tag, { grantsSeen = null, tabs = null, pictureTaker = null } = {}) {
   const D = path.join(ROOT, 'data-' + tag); fs.mkdirSync(D, { recursive: true });
-  const rtEnv = { FAKE_AB_STATE: AB_STATE, PATH: PATH_ENV, HOME, ...(tabs ? { FAKE_AB_TABS: JSON.stringify(tabs) } : {}) };
+  const rtEnv = { FAKE_AB_STATE: driversOf(tag), PATH: PATH_ENV, HOME, ...(tabs ? { FAKE_AB_TABS: JSON.stringify(tabs) } : {}) };
   const rt0 = F.createBrowserRuntime({ env: rtEnv }), calls = [];
   const rt = { ...rt0, exec: async (ns, argv, opts) => { calls.push({ ns, argv: [...argv], env: (opts && opts.extraEnv) || {}, timeout: opts && opts.timeout }); return rt0.exec(ns, argv, opts); } };
   const peerHolders = { held: (bk) => bk === HOLDER, live: (bk, f) => bk === HOLDER && !!f && f.link === LINK };

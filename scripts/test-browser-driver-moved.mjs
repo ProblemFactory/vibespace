@@ -758,7 +758,7 @@ const PAIRS = ['AGENT_BROWSER_SESSION=vs-' + KA], KPAIRS = ['AGENT_BROWSER_SESSI
 }
 /** THE DRIVER IS SILENT and the view asks: with the real keeper and the stand-in CLI — `started` = a driver begun beside the one that stands */
 async function silentDriver(mod, tag) {
-  const O = await oldDriver(), N = await newDriver({ late: 'new' }), c = cli(info({ runtime: null }), N.port), k = keeperOver(require('../' + KEEPER), tag, { runtime: c.rt });
+  const O = await oldDriver(), N = await newDriver({ late: 'new' }), c = cli(info({ runtime: null }), N.port), k = keeperOver(require('../' + KEEPER), tag, { runtime: c.rt, daemonTable: async () => [] });   // the process table, read, holds no driver (never the machine's own): what the silent number is, the opening's road asks there first (row B-5a6d)
   let opened = false;
   const w = await world({ mod, env: PAIRS, set: { attachments: [], handles: [], children: [] }, keeper: { streamPortFor: (t) => (opened ? k.streamPortFor(t) : ((opened = true), { ok: true, port: O.port })), servingPortFor: (t) => k.servingPortFor(t) } });
   const v1 = await w.view(); await until(() => v1.got.some(isPic('old')));
