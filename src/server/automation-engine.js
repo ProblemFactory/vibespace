@@ -517,12 +517,24 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     openedLive(openedSeen);
   }
   /** A CONVERSATION'S ID CHANGED (`from` → `to`, a copy: the id-change hook's one verdict, task-groups-wiring followIdChange — a fork never comes here): the
-   *  rows that name it, opened or asking, name what it is called now. → how many; null = later, at the next pass */
+   *  rows that name it, opened or asking, name what it is called now. → how many; null = later, at the next pass. EVERY id change of any conversation comes here: where no
+   *  row names `from` (what is owed counted in) nothing is owed, and that is said at once. While the file cannot be read, or its migrations have not landed, the rows are not in hand and nobody can
+   *  tell: then the change is kept, and all that come one behind the other are ONE act (each id and what it is called by now): a long hold costs a row one look-up, and the disk one write.
+   *  An opening between two of them stays in its place: what is behind it is an act of its own */
+  let openedMoves = null;   // that act, while it is the last of what is owed: { to: id → the id it has by now, n, act }
   function openedMoved(from, to) {
     if (!from || !to || from === to) return 0;
-    let n = 0;
-    openedOwed.push((rows) => { n = 0; const next = rows.map((o) => { const opened = o.conversationId === from, asked = o.asker === from; if (!opened && !asked) return o; n++; return follows(o, { ...(opened ? { conversationId: to } : {}), ...(asked ? { asker: to } : {}) }); }); return n ? next : rows; });
-    return openedReady() ? n : null;
+    const rows = rowsStand() && !db.bad ? openedOwed.reduce((was, act) => act(was), db.opened) : null;
+    if (rows && !rows.some((o) => o.conversationId === from || o.asker === from)) return 0;
+    if (!openedMoves || openedOwed[openedOwed.length - 1] !== openedMoves.act) {
+      const m = openedMoves = { to: new Map(), n: 0, act: null }, nameOf = (id) => (id && m.to.get(id)) || id;
+      m.act = (list) => { m.n = 0; const next = list.map((o) => { const conversationId = nameOf(o.conversationId), asker = nameOf(o.asker); if (conversationId === o.conversationId && asker === o.asker) return o; m.n++; return follows(o, { conversationId, asker }); }); return m.n ? next : list; };
+      openedOwed.push(m.act);
+    }
+    const m = openedMoves, known = m.to.has(from);   // (an id that went on already names nothing here any more: a later change of it is of what came to have it, the loop's)
+    for (const [id, by] of m.to) if (by === from) m.to.set(id, to);
+    if (!known) m.to.set(from, to);
+    return openedReady() ? m.n : null;
   }
   /** THE PASS OVER THE LIVE SESSIONS (each change of the session list): a row that knows its live session alone takes the id of the conversation THAT WINDOW'S OWN START BEGAN
    *  (claude-lock-capture begunIdOf; an older one a person brought back in it is none of the key's, and one nobody can tell is not taken: asked, and the pass comes again at a yes), and a row whose
@@ -984,7 +996,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
    *  (`ranIn`), else its folder's own setting, read anew. → { ok: true, mode } (null: another harness's own) | a named refusal: a mode outside the list
    *  (`missing`: that mode; ticking it cures the refusal), or one nobody can tell (no record, a folder on another machine). The start names it, so what is judged is what runs.
    *  `ranIn`: '' = the record says it ran with none named; null = the record says nothing of it. `openedIn`: its program's own word for «none named» at its opening, where nobody
-   *  moved it since: it is judged as that opening was, so a key that may open one may bring it back. `builtIn`: the harness's word for its own mode, null = it has none;
+   *  moved it since: it is judged as that opening was, so a key that may open one may bring it back, and a saved pick that is this same word is judged so too. `builtIn`: the harness's word for its own mode, null = it has none;
    *  `builtInAlso`: its program's other word for it. `offered(mode)`: does the limits form offer it (one it does not is named, and no tick is promised). `folderLate`: the conversation list did not answer, so the folder is not known YET */
   async function reopenMode(k, { backend = 'claude', ranIn = null, saved = null, builtIn = null, builtInAlso = null, offered = () => true, openedIn = '', cwd = null, hostId = null, folderLate = false } = {}) {
     const L = A.limitsOf(k.limits) || A.limitsOf(A.DEFAULT_LIMITS), allows = `this key allows ${L.permissionModes.join(', ') || 'none'}`;
