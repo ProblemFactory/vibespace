@@ -728,6 +728,26 @@ console.log('§8 the routes: cookie-only, scope, operators, status, rebuild');
   const rb = await call('POST /api/search/rebuild');
   await new Promise((rr) => setTimeout(rr, 100));
   ok(rb.body.rebuilding && (await ix.call('status', {})).rows === 0, 'rebuild drops every row (the walk then re-reads the conversations)');
+  // A SEARCH THAT WAITED ITS TIME OUT SAYS WHY (主开发 r16186): the worker does what it is asked in the order it was asked. A stand-in worker that is at one
+  // conversation without end, or at a search (`slow`) without end, with a conversation asked for behind it, and
+  // with one more search behind both, whose time runs out after the slow one's
+  const d8 = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-data8-')), stuck = path.join(d8, 'stuck.cjs'), SIX = 'src/server/search-index.js';
+  fs.writeFileSync(stuck, "const { parentPort } = require('worker_threads'); let at = false;\nparentPort.on('message', ({ id, op, payload }) => { at = at || op === 'indexConversation' || (payload || {}).q === 'slow'; if (!at) parentPort.postMessage({ id, ok: true, result: { hits: [], groups: [], total: 0 } }); });\n");
+  const waited = async (Mod, words, { before = null, ahead = false, behind = false, ms = 60 } = {}) => {
+    const doors = {}, s = Mod.create({ dataDir: d8, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, searchWaitMs: ms, closeBoundMs: 1, workerFile: stuck }), reads = () => s.call('indexConversation', {}).catch(() => { });
+    Mod.mount({ get: (p, h) => { doors[p] = h; }, post() { } }, s); s.start(); await s.call('up', {});   // it runs, and what its start asked is answered
+    const ask = (q) => new Promise((resolve) => { const res = { code: 200, status(c) { this.code = c; return this; }, json(b) { resolve(`${this.code} ${b.reason || 'found'}, ${b.hits.length} hits`); } }; doors['/api/search']({ query: { q }, headers: {} }, res); });
+    if (before) await ask(before);
+    if (ahead) reads();
+    const answer = ask(words);
+    if (behind) setTimeout(reads, 5);
+    const said = await answer; await s.close({ final: true }); return said;
+  };
+  const cut = (from, to, tag) => MUT.load(SIX, editAnchor(read(SIX), from, to, SIX), tag), KNOWS = "reading = calls.values().next().value.op === 'indexConversation';";
+  const why = [await waited(SI, 'words', { ahead: true }), await waited(SI, 'slow', { behind: true }), await waited(SI, 'words', { before: 'slow', ahead: true }), await waited(SI, 'words', { ms: 20000 })], whyR = [await waited(cut(KNOWS, 'reading = false;', 'nowhy'), 'words', { ahead: true }), await waited(cut('if (!calls.has(id)) return;', 'if (!calls.delete(id)) return;', 'forgotten'), 'words', { before: 'slow', ahead: true })];
+  ok(why.join(' · ') === '503 reading, 0 hits · 503 unresponsive, 0 hits · 503 unresponsive, 0 hits · 200 found, 0 hits', `a search behind the reading of a conversation says so when its time is out; one the index itself is slow at does not, whatever is asked for behind it, nor does the next search (${why.join(' · ')})`, why);
+  ok(whyR.join(' · ') === '503 unresponsive, 0 hits · 503 reading, 0 hits', `RED (no reason): ${whyR[0]}; RED (a search whose time is out forgotten, though the index is still at it): ${whyR[1]}`, whyR);
+  fs.rmSync(d8, { recursive: true, force: true });
 }
 
 console.log('§9 the controls: trigram, the index under data/, a raw-shape branch; the store census');
@@ -1309,6 +1329,7 @@ console.log('§10 a cleared group message is not found (B-b291): judged at every
         await h.ask('quartz');
         return { said, act: h.act(), more: h.list.querySelectorAll('.search-more').length };
       }],
+      reading: [(n, q) => (n === 2 ? { ok: false, reason: 'reading', error: 'the raw words (stand-in)' } : ans(msgs('sw-conv', [`${q}-0`]))), 'quartz', async (h) => { await h.ask('quartz'); return { said: h.status.textContent, rows: h.hits().length }; }],
       gone: [(n) => ans((n === 1 ? ['g0', 'g1', 'g2', 'g3', 'g4', 'g5'] : ['g0', 'g1', 'g2', 'g4', 'g5']).map((sid) => msgs(sid, [sid + '-u'])[0])), 'quartz', async (h) => {
         for (let i = 0; i < 4; i++) h.key('ArrowDown');            // the fourth hit (g3) chosen
         await h.ask('quartz');                                       // the re-ask: g3 is no longer in the answer
@@ -1337,6 +1358,8 @@ console.log('§10 a cleared group message is not found (B-b291): judged at every
     ok(fi.groups === 2 && fi.a === 5 && fi.b === 3 && fi.bMore === 1, `every «Files» group is its own: the opened one stays open, the other stays folded and drawn (${fi.groups} groups, ${fi.a} + ${fi.b} hits)`, fi);
     const er = await run5(SWm, 'error');
     ok(er.said === 'the index did not answer (stand-in)' && er.act === -1 && er.more === 1, 'an error answer forgets the place: the next answer to the same query starts afresh (no old hit for Enter)', er);
+    const rd = await run5(SWm, 'reading'), BUSY = "t('The search index is reading a long conversation. Try again in a moment.')";
+    ok(rd.said === 'The search index is reading a long conversation. Try again in a moment.' && rd.rows === 0, 'a search that waited its time out behind a long conversation says so in the window, in the person\'s own language, never «nothing found»', rd);
     const th = await run5(SWm, 'thrown');
     ok(th.said === 'Search failed' && th.act === -1 && th.more === 1, 'an answer that is not JSON (a proxy\'s page) forgets the place too', th);
     // the RED controls: each piece put back as it was (the copy's registrations cut — the real module holds them)
@@ -1353,6 +1376,8 @@ console.log('§10 a cleared group message is not found (B-b291): judged at every
     ok(!(fic.groups === 2 && fic.a === 5 && fic.b === 3), `CONTROL (one key for every «Files» group): the repaint draws them as one node — the leg goes RED (${fic.groups} groups, ${fic.a} + ${fic.b})`, fic);
     const erc = await run5(await copy("if (!res.ok) { list.textContent = ''; rows = []; sel = -1; painted = ''; status.textContent", "if (!res.ok) { list.textContent = ''; status.textContent", 'errkeeps'), 'error');   // stale-pins: kept (the RED control puts the release's text back)
     ok(erc.act !== -1, `CONTROL (the error keeps the old place): the old selection comes back after the error — the leg goes RED (${erc.act})`, erc);
+    const rdc = await run5(await copy(`r.reason === 'reading' ? ${BUSY} : `, '', 'nowhysaid'), 'reading');
+    ok(rdc.said === 'the raw words (stand-in)', `CONTROL (the reason not read): the hub's raw words stand there — the leg goes RED (${rdc.said})`, rdc);
     const go = await run5(SWm, 'gone');
     ok(go.act === -1 && go.afterLost.length === 0 && go.said === 'The selected hit is no longer in the results — pick another' && go.afterArrow.join() === 'g0' && go.fresh.join() === 'g0,g0',
       `cure 3 (the coordinator's (1)): the selected hit gone from the re-ask leaves the place LOST — Enter opens nothing and says so; an arrow key picks again; a person who never chose keeps Enter on the top hit (${JSON.stringify(go)})`, go);

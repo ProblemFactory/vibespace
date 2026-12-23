@@ -10768,6 +10768,7 @@ export default {
   "Search everything…": "全局搜索…",
   "{n} matches · {ms} ms": "{n} 条匹配 · {ms} 毫秒",
   "Search failed": "搜索失败",
+  "The search index is reading a long conversation. Try again in a moment.": "搜索索引正在读取一个很长的对话，请稍后再试。",
   "Search conversations and files for '{q}'": "在对话和文件中搜索“{q}”",
   // lane parked-ask-stall: the bounded delivery-stall watchdog's one note
   "no output for {n} min — the agent may be waiting on something not shown; Stop or check the session": "{n} 分钟没有任何输出——agent 可能在等一个这里没显示的东西；可以停止，或去看看这个会话",

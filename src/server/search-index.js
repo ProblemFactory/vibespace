@@ -60,7 +60,7 @@ function localDiskVerdict(dir, dataReal, { statfs = fs.statfsSync } = {}) {
 
 function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirname, '..', 'search-index-worker.js'), buffersDir = null,
   listConversations = async () => [], activeSessions = () => new Map(), log = console, heapMb = 1536, idleExitMs = 10 * 60 * 1000,
-  bootDelayMs = 60 * 1000, backfillEveryMs = 30 * 60 * 1000, clearedRetryMs = 60 * 1000, liveDebounceMs = 1500, closeBoundMs = 2000, exitHook = true, statfs, now = () => Date.now(),
+  bootDelayMs = 60 * 1000, backfillEveryMs = 30 * 60 * 1000, clearedRetryMs = 60 * 1000, liveDebounceMs = 1500, closeBoundMs = 2000, searchWaitMs = 15000, exitHook = true, statfs, now = () => Date.now(),
   clearedCopies = (gid, o) => (clearedSource ? clearedSource(gid, o) : {}), clearedCopiesAll = () => (clearedSourceAll ? clearedSourceAll() : null),
   retryTimer = (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; } } = {}) {
   let worker = null, dir = null, dataReal = null, st = 'off', reason = REASON.OFF, code = null, ready = null;
@@ -178,8 +178,15 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     return new Promise((resolve, reject) => {
       if (!worker) return reject(Object.assign(new Error(`search index unavailable: ${reason}`), { status: 503, reason }));
       const id = seq++;
-      const c = { resolve, reject };
-      if (timeoutMs > 0) { const t = setTimeout(() => { if (calls.delete(id)) reject(Object.assign(new Error('the search index did not answer in time'), { status: 503, reason: 'unresponsive' })); }, timeoutMs); t.unref?.(); }
+      const c = { op, resolve, reject };
+      // the worker does what it is asked in the order it was asked: the oldest call it has not answered is what it is at. Where that is the reading of a
+      // conversation (a long one, or one whose compressed files are unpacked first), the one who searched is told so, by its reason (主开发 r16186). A call
+      // whose time is out stays in the list until the worker answers it: the worker is still at it, or still will be
+      if (timeoutMs > 0) { const t = setTimeout(() => {
+        if (!calls.has(id)) return;
+        const reading = calls.values().next().value.op === 'indexConversation';
+        reject(Object.assign(new Error(reading ? 'the search index is reading a long conversation: try again in a moment' : 'the search index did not answer in time'), { status: 503, reason: reading ? 'reading' : 'unresponsive' }));
+      }, timeoutMs); t.unref?.(); }
       calls.set(id, c);
       armIdle();
       worker.postMessage({ id, op, payload });
@@ -478,7 +485,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     const sc = ['all', 'chats', 'artifacts'].includes(scope) ? scope : 'all';
     if (!worker) start();
     if (clearedReady) { let t; await Promise.race([clearedReady, new Promise((r) => { t = setTimeout(r, CLEARED_WAIT_MS); t.unref?.(); })]); clearTimeout(t); } // B-b291: no answer before the worker holds the whole cleared set
-    const r = await call('search', { q: String(q || '').slice(0, 500), scope: sc, limit, offset }, { timeoutMs: 15000 });
+    const r = await call('search', { q: String(q || '').slice(0, 500), scope: sc, limit, offset }, { timeoutMs: searchWaitMs });
     for (const h of r.hits) { const n = names.get((h.host || '') + '|' + (h.kind === 'artifact' ? h.sessionId : h.sid)); h.name = (n && n.name) || null; if (h.kind === 'message' && n) h.cwd = n.cwd; }
     return r;
   }

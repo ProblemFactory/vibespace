@@ -180,7 +180,7 @@ export function openSearchWindow(app, opts = {}) {
       const res = await fetch(`/api/search?q=${encodeURIComponent(v)}&scope=${scope}&limit=30`, { signal: my.signal });
       const r = await res.json();
       if (my !== ac || !root.isConnected) return;
-      if (!res.ok) { list.textContent = ''; rows = []; sel = -1; painted = ''; status.textContent = r.error || t('Search failed'); return; }
+      if (!res.ok) { list.textContent = ''; rows = []; sel = -1; painted = ''; status.textContent = r.reason === 'reading' ? t('The search index is reading a long conversation. Try again in a moment.') : r.error || t('Search failed'); return; }
       paint(r, scope + '\n' + v);
     } catch (e) { if (e.name !== 'AbortError') { rows = []; sel = -1; painted = ''; status.textContent = t('Search failed'); } } // a failed answer forgets the place too
   }

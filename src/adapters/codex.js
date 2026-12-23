@@ -2658,7 +2658,7 @@ function extractCodexThreadMeta(filePath) {
   try {
     cachedStat = fs.statSync(filePath);
     const hit = _threadMetaCache.get(filePath);
-    if (hit && hit.mtimeMs === cachedStat.mtimeMs) { hit.size = cachedStat.size; return hit.meta; }
+    if (hit && hit.mtimeMs === cachedStat.mtimeMs && !(hit.meta.begun && hit.size !== cachedStat.size)) { hit.size = cachedStat.size; return hit.meta; }   // begun: the rest of its first record may come within the same tick of the file's clock
   } catch {}
   let threadId = '';
   let cwd = '';

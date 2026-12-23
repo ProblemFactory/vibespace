@@ -233,6 +233,17 @@ console.log('\n— ③ turns taken back in Codex\'s own terminal, over files com
   const alone = await indexOf('spans-7', async (ask) => `${word(await ask(lone))},${word(await ask(lone))}`, workerWith('spans-7', { [STR]: [[NEED, 'return n; }', 'a file it cannot unpack asked of nobody']] }, { old: true }));
   ok(alone === 'owed,owed', `RED (a file it cannot unpack asked of nobody): the one compressed whole is tried and read again at every walk, ${alone}`, alone);
 
+  // THE TWO OTHER ROADS THAT KNOW THE STATE 'part' (主开发 r16186), on the Node that cannot unpack: a conversation that is live is left alone though its file
+  // has grown, and the step to the index's next shape has it read again, as «done» is on both
+  const roads = async (dir, edits = []) => {
+    const old = (tag, more = []) => workerWith(dir + tag, { [IX]: [...edits, ...more] }, { old: true });
+    const out = await indexOf(on(dir), async (ask, ix) => { const r = [await ask(kid), await ask(mid.tid)]; fs.appendFileSync(mid.files[2].name, said('one word more')); r.push(await ix.call('indexConversation', { sid: mid.tid, backend: 'codex', cwd: '/work/made-up', live: true })); return r.map(word); }, old('-old'));
+    return [...out, await indexOf(dir, async (ask) => word(await ask(kid)), old('-next', [['const SCHEMA_VERSION = 3;', 'const SCHEMA_VERSION = 4;', 'the next shape of the index']]))].join();
+  };
+  const p = await roads('spans-12'), pL = await roads('spans-13', [["(cur.state === 'done' || cur.state === 'part')", "cur.state === 'done'", 'a live one read again']]), pS = await roads('spans-14', [["SET state = 'migrated' WHERE state IN ('done', 'part')", "SET state = 'migrated' WHERE state = 'done'", 'left out of the step']]);
+  ok(p === 'part,part,live,part', `a live conversation in the state «part» is left alone, and the step to the index's next shape has one read again: ${p}`, p);
+  ok(pL === 'part,part,part,part' && pS === 'part,part,live,same', `RED (a live one read again): ${pL}; RED («part» left out of the step): ${pS}, never read again there`, { pL, pS });
+
   sect('③ in hand');
   // THE INDEX's THREAD, ITS OWN EARLIER FILE NOT COMING (this thread, the real reader): a cause that passes is thrown by name, a copy that never stands is asked for
   // three times, and however it ends nothing stays in hand (a record in hand is never tidied away)

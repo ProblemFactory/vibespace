@@ -10767,6 +10767,7 @@ export default {
   "Search everything…": "すべてを検索…",
   "{n} matches · {ms} ms": "{n} 件一致 · {ms} ms",
   "Search failed": "検索に失敗しました",
+  "The search index is reading a long conversation. Try again in a moment.": "検索インデックスが長い会話を読み込んでいます。少し待ってからもう一度お試しください。",
   "Search conversations and files for '{q}'": "会話とファイルから「{q}」を検索",
   // lane parked-ask-stall: the bounded delivery-stall watchdog's one note
   "no output for {n} min — the agent may be waiting on something not shown; Stop or check the session": "{n} 分間出力がありません——エージェントはここに表示されていない何かを待っている可能性があります。停止するか、セッションを確認してください",
