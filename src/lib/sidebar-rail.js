@@ -373,6 +373,7 @@ export function installSidebarRail(Sidebar) {
       if (this._railBadgesWired) { this._railRefreshBadges(); this._railTakeoverBadge(); return; }
       this._railBadgesWired = true;
       if (typeof this.app?.onBrowserTakeovers === 'function') this.app.onBrowserTakeovers((list) => { if (this._railEl) this._railTakeoverBadge(list); }); // lane browser-takeover-queue
+      this.app.ws.onStateChange?.((connected) => { const p = connected && this._activeTab === 'jobs' ? this.listEl?.querySelector('.rail-panel-jobs') : null; if (p && p.querySelector('.jobs-not-known')) { p.remove(); this._renderRailPanel(); } });   // 主开发 r16110: Background Work that said «did not answer» asks once when the connection is back
       this.app.ws.onGlobal((msg) => {
         if (!this._railEl) return;
         if (msg.type === 'port-forwards-updated' || msg.type === 'hosts-updated') this._railRefreshBadges();

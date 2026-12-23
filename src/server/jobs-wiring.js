@@ -369,8 +369,9 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
     // (triage §13 rule 5) — fetched by the panel only when the user asks
     if (req.query.archived) return archiveFirst(res, archivedNow);
     function archivedNow() {
+      const all = jm.archivedList();   // 主开发 r16110: THE LIST FIRST, then the hold — in the turn between «ready» and the engine's first turn the list is what asks the first read
       if (archiveHeld()) return res.status(503).json(archiveAnswer());
-      return res.json({ archived: true, jobs: jm.archivedList().map((r) => ({ ...jm.snapshotArchived(r), access: r.access, ownerSession: ownerOf(r), runs: runsOf(r), vaultUses: vaultUsesOf(r) })) });   // vaultUses: B-a08e (主开发 r1665) — the archived card names the entries it used, as the live one does
+      return res.json({ archived: true, jobs: all.map((r) => ({ ...jm.snapshotArchived(r), access: r.access, ownerSession: ownerOf(r), runs: runsOf(r), vaultUses: vaultUsesOf(r) })) });   // vaultUses: B-a08e (主开发 r1665) — the archived card names the entries it used, as the live one does
     }
     res.json({
       jobs: [...jm.jobs.values()].map((j) => ({ ...enrichPublished(jm.snapshot(j), j), access: j.access, envKeys: Object.keys(j.cmd?.env || {}), envFrom: j.envFrom || [], ownerSession: ownerOf(j), runs: runsOf(j), vaultUses: vaultUsesOf(j) })),   // vaultUses: lane vault-job-approval — the card's «Uses from the vault» (the entries' Vault names: the person's view only)

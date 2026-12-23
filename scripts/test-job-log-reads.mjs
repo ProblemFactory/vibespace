@@ -1601,14 +1601,15 @@ console.log('⑮ row B-1ec1 slice C (主开发 r14702) — after the boot\'s fir
   };
   const RID = 'jb-1ec1e0f1';
   /** the real wiring's routes over a data folder whose archive holds ONE record, its first read through `archiveFs` → {W, call, said (every page broadcast), close} */
-  const routesWorld = (Mod, tag, { archiveFs, bound, WM = null, retry = null }) => {
-    const dir = mkDir('slicec-routes-' + tag); fs.writeFileSync(path.join(dir, 'jobs-archive.json'), JSON.stringify([archRec(RID)]));
+  const WHOLE = JSON.stringify([archRec(RID)]);
+  const routesWorld = (Mod, tag, { archiveFs = null, bound, WM = null, retry = null, text = WHOLE }) => {
+    const dir = mkDir('slicec-routes-' + tag); fs.writeFileSync(path.join(dir, 'jobs-archive.json'), text);
     const routes = new Map(), reg = (m) => (p, h) => routes.set(m + ' ' + p, h), todos = new UserTodoManager({ dataDir: dir, expirySweepMs: 0 });
     const said = [], W = (WM || wiringOver(Mod)).create({ app: { get: reg('GET'), post: reg('POST'), patch: reg('PATCH'), put: reg('PUT'), delete: reg('DELETE'), use() { } }, dataDir: dir, broadcastAll: (m) => { said.push(m); }, userTodos: todos, log: () => { }, serverSetting: () => undefined, taskGroups: null, activeSessions: new Map(),
       deliver: { peerReachable: () => false, liveForWake: () => false, deliverToConversation: async () => ({ ok: false }), parkEndedWake: () => ({ parked: true }) } });
     W.jm.d.archiveFs = archiveFs; W.jm.d.recReadBoundMs = bound; if (retry) W.jm.d.unreadRetry = retry;
     const call = (key, req = {}) => new Promise((resolve) => { const res = { statusCode: 200, headersSent: false, status(c) { this.statusCode = c; return this; }, json(b) { this.headersSent = true; resolve({ status: this.statusCode, body: b }); return this; }, on() { } }; const t = setTimeout(() => resolve({ status: 'unanswered' }), 3000); t.unref?.(); routes.get(key)({ query: {}, params: {}, headers: {}, body: {}, ...req }, res); });
-    return { W, call, said, close: () => { try { W.shutdown?.(); } catch { } try { todos.stop(); } catch { } } };
+    return { W, dir, call, said, close: () => { try { W.shutdown?.(); } catch { } try { todos.stop(); } catch { } } };
   };
   const askedAll = async (call) => ({ live: await call('GET /api/jobs'), list: await call('GET /api/jobs', { query: { archived: '1' } }), byId: await call('GET /api/jobs/:id', { params: { id: RID } }), rm: await call('POST /api/jobs/:id/:act', { params: { id: RID, act: 'rm' } }) });
   const sceneZ5 = async (Mod, tag) => {
@@ -1667,6 +1668,45 @@ console.log('⑮ row B-1ec1 slice C (主开发 r14702) — after the boot\'s fir
   ok(failedAnswer(f5.held.list) && failedAnswer(f5.held.byId) && failedAnswer(f5.held.rm), '(z5c) …the archived list, a read by id and a ✕ each answer 503 records-unread with the failed hold\'s own sentence — never «none», never «no such job»', f5.held);
   ok(f5.after.body.archivedCount === 1 && f5.byId.status === 200 && f5.byId.body.job && f5.byId.body.job.id === RID, '(z5c) …and the read again brings the figure and the record back', { after: f5.after, byId: f5.byId.status });
   ok(f5R.held.live.body.archivedCount === 0 && f5R.held.list.status === 200 && f5R.held.list.body.jobs.length === 0 && f5R.held.byId.status === 404 && f5R.held.byId.body.error === 'no such job' && f5R.held.rm.status === 404, 'RED (an engine whose hold is only «not read yet», a copy): 0 archived, an empty list and «no such job» for a record that is there — the law above bites', f5R.held);
+
+  // (z5d) 主开发 r16110 (a) (round 544, both readers): THE ONE TURN BETWEEN «READY» AND THE ENGINE'S FIRST TURN — nothing has asked the archive yet, so
+  // the hold says no, and the LIST is what asks the first read: asked before the hold it is «not known» (503), never 200 with nothing. The
+  // turn is the real one (what the start's promise resumes runs before the first turn's setImmediate). RED: the wiring asking the hold first
+  const LIST_FIRST = '      if (archiveHeld()) return res.status(503).json(archiveAnswer());\n      return res.json({ archived: true, jobs: all.map(';
+  const HOLD_FIRST = MJ.load('src/server/jobs-wiring.js', editAnchor(fs.readFileSync(WIRING_PATH, 'utf8'), LIST_FIRST, '      return res.json({ archived: true, jobs: all.map( /* MUTANT: the list is not judged after it asked */', 'src/server/jobs-wiring.js').replace('      const all = jm.archivedList();', '      if (archiveHeld()) return res.status(503).json(archiveAnswer());\n      const all = jm.archivedList();'), 'hold-first');
+  const sceneTurn = async (tag, WM) => {
+    const A = layer(() => true), X = routesWorld(MOD, 'turn-' + tag, { archiveFs: A, bound: 60000, WM }), jm = X.W.jm;
+    try {
+      await X.W.initAfterListen();
+      const between = !!jm.ready && !jm._turned && !jm.archive && !jm._archiveAskP;
+      return { between, list: await X.call('GET /api/jobs', { query: { archived: '1' } }), reads: A.reads };
+    } finally { A.open(); X.close(); }
+  };
+  const t5 = await sceneTurn('real', null), t5R = await sceneTurn('red', HOLD_FIRST);
+  ok(t5.between && t5.reads === 1 && t5.list.status === 503 && t5.list.body.code === 'records-unread' && t5.list.body.first === true, '(z5d) 主开发 r16110: IN THE TURN BETWEEN «READY» AND THE FIRST TURN the archived list asks the first read and answers «not known» — never an empty list', t5);
+  ok(t5R.between && t5R.list.status === 200 && t5R.list.body.jobs.length === 0, 'RED (the wiring asking the hold before the list, a copy): 200 with nothing for an archive that holds one — the law above bites', t5R);
+
+  // (z5e) 主开发 r16110 (c): A READ-ONLY ENGINE (a second VibeSpace on one data folder: the lock is a live engine's) OVER A TORN ARCHIVE holds it too, in
+  // memory: count null, the list 503 — and writes nothing: the torn bytes stand, nothing beside them. The live engine's repair, read again,
+  // lifts it. RED: an engine that holds a torn archive only where it may write
+  const TORN = '[{"id":"jb-1ec1e0f1","ki';
+  const WRITERS_ONLY = copy([["        } else this._unreadHold('archive', SR.afterSetAside(a, null));", "        } else if (!this.readOnly) this._unreadHold('archive', SR.afterSetAside(a, null));   /* MUTANT: a read-only engine holds nothing */"]]);
+  const sceneReadOnly = async (Mod, tag) => {
+    const X = routesWorld(Mod, 'readonly-' + tag, { bound: 3000, retry: { firstMs: 3600e3, maxMs: 3600e3 }, text: TORN }), jm = X.W.jm, file = path.join(X.dir, 'jobs-archive.json');
+    try {
+      jm._takeLockOff = async () => false;   // the lock: another process's live engine holds it
+      X.W.initAfterListen();
+      const began = await waitFact(() => !!jm._turned && !jm._archiveAskP && !!jm.archive, 3000);
+      const held = { began, readOnly: jm.readOnly, live: await X.call('GET /api/jobs'), list: await X.call('GET /api/jobs', { query: { archived: '1' } }) };
+      const kept = fs.readFileSync(file, 'utf8') === TORN && fs.readdirSync(X.dir).filter((n) => /^jobs-archive/.test(n)).join() === 'jobs-archive.json';
+      fs.writeFileSync(file, WHOLE); await jm._unreadRetry('archive');
+      return { held, kept, after: await X.call('GET /api/jobs') };
+    } finally { X.close(); }
+  };
+  const o5 = await sceneReadOnly(MOD, 'real'), o5R = await sceneReadOnly(WRITERS_ONLY, 'red');
+  ok(o5.held.readOnly === true && o5.held.live.status === 200 && o5.held.live.body.archivedCount === null && o5.held.list.status === 503 && o5.held.list.body.code === 'records-unread', '(z5e) 主开发 r16110 (c): A READ-ONLY ENGINE OVER A TORN ARCHIVE says «not known» — its count null, its archived list 503', o5.held);
+  ok(o5.kept && o5.after.body.archivedCount === 1, '(z5e) …it wrote nothing (the torn bytes stand, nothing beside them), and the file made whole by the live engine is read again: the figure is back', { kept: o5.kept, after: o5.after });
+  ok(o5R.held.readOnly === true && o5R.held.live.body.archivedCount === 0 && o5R.held.list.status === 200 && o5R.held.list.body.jobs.length === 0, 'RED (an engine that holds a torn archive only where it may write, a copy): 0 archived and an empty list — the law above bites', o5R.held);
 
   // (z6) 主开发 r14721 point 7: THE SWEEP's OWN ARCHIVE TURN ASKS THE ARCHIVE and awaits its first read inside the bound (its read out):
   // the pass waits for it. RED: a copy whose archive turn asks nothing

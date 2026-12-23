@@ -35,7 +35,7 @@ const KIND_ICON = {
 const listErrorText = (r) => (!r ? t('VibeSpace did not answer') : r.code === 'records-unread' ? (r.first ? t('The job records cannot be read right now — {file} in VibeSpace\'s data folder could not be read ({why}). No record is lost: nothing is written over it.', { why: r.why || '', file: r.file || 'jobs-archive.json' }) : r.file ? t('The archived jobs cannot be read right now — {file} in VibeSpace\'s data folder could not be read ({why}). VibeSpace reads it again every few minutes; For you says what to check.', { why: r.why || '', file: r.file }) : t('The job records cannot be read right now ({why}). VibeSpace reads them again every few minutes; For you says what to check.', { why: r.why || '' })) : r.error);
 // 主开发 r16091: an answer that is NOT what was asked for — a refusal, a hold, or none at all (fetchJson's null) — is said as what it is, never drawn as «none»
 const answered = (r) => !!r && !r.error;
-function sayRed(box, text) { const e = document.createElement('div'); e.className = 'jobs-empty'; e.style.color = 'var(--red)'; e.textContent = text; box.appendChild(e); }
+function sayRed(box, text) { const e = document.createElement('div'); e.className = 'jobs-empty jobs-not-known'; e.style.color = 'var(--red)'; e.textContent = text; box.appendChild(e); }
 /** ONE job's answer that holds no job, said in the box — unless it is the hub's own «no such job» → was it «not known» */
 function saidJobNotKnown(box, a) {
   if (a && (!a.error || a.error === 'no such job')) return false;
@@ -469,7 +469,7 @@ async function expandDetail(app, el, j, refresh) {
   d.onclick = (e) => e.stopPropagation();
   el.appendChild(d);
   const r = await fetchJson(`/api/jobs/${j.id}?tail=60`);
-  const job = r?.job; if (!job) { saidJobNotKnown(d, r); return; }   // r16091: a held archive says so in the open card
+  const job = r?.job; if (!job) { if (!saidJobNotKnown(d, r)) sayRed(d, t('Job not found')); return; }   // r16091, r16110: a held archive, or a job that is gone, says so in the open card
   // pending interaction answers INLINE (2.357.0 — no more hunting for a
   // separate window); a jobs-updated broadcast rebuilds the panel, so a
   // one-shot form render here is always fresh

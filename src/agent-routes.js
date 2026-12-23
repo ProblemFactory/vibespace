@@ -3242,8 +3242,9 @@ app.get('/api/agent/jobs', (req, res) => {
   // ?archived=1 → the caller's VISIBLE archived one-shots (triage §13 rule 5;
   // `vibespace-job list --archived`) — same snapshot shape + archived:true
   if (req.query.archived) return archiveFirstA(a.jm, () => {
+    const all = a.jm.archivedList();   // 主开发 r16110: the list first, then the hold (it may be what asks the first read)
     if (archiveNotKnownA(a)) return archiveHeldA(res, a.jm);
-    const arch = a.selfJob ? jobModel.jobsReadableBy(a.jm.archivedList(), a.selfJob).slice(1) : jobModel.visibleJobs(a.jm.archivedList(), a.caller);   // B-3992: a job token's archived = what its grant reads
+    const arch = a.selfJob ? jobModel.jobsReadableBy(all, a.selfJob).slice(1) : jobModel.visibleJobs(all, a.caller);   // B-3992: a job token's archived = what its grant reads
     return res.json({ success: true, archived: true, jobs: arch.map((r) => { const mine = a.selfJob ? false : jobModel.isOwner(r, a.caller); return jobWhen({ ...tokenView(a, r, jobModel.agentJobView(a.jm.snapshotArchived(r, { author: mine }), { mine })), ...grantMark(a, r, mine), mySubscription: null }); }) });   // verify r5 F1 (lane peer-census): another lineage's record through the belt
   }, res);
   // B-3992: a job token lists ITSELF and the jobs its grant reads (jobModel.jobsReadableBy — the job's own verdict); none: itself, as before

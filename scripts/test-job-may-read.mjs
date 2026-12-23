@@ -391,6 +391,14 @@ const T2 = { cronWatch: tok(cronWatch) };
     const own = { poll: await call('GET /api/agent/jobs/:ref', { token: T.loner, params: { ref: 'jb-0ld0a001' } }), act: await call('POST /api/agent/jobs/:ref/:act', { token: T.loner, params: { ref: 'jb-0ld0a001', act: 'stop' } }) };
     ok(own.poll.code === 404 && own.poll.body.code === 'job-reads-itself' && own.act.code === 404 && own.act.body.code === 'job-reads-itself', '…a job token WITHOUT a grant reads itself alone whatever the archive holds: its recipe at once, never «ask again in some minutes»', own);
     const ONLY_UNREAD = mount(MJ.load('src/agent-routes.js', anchored(read('src/agent-routes.js'), "typeof a.jm.archiveHeld === 'function' && a.jm.archiveHeld() &&", "typeof a.jm.archiveUnknown === 'function' && a.jm.archiveUnknown() /* MUTANT: a failed read told as «none» */ &&", 'the agent routes\' «not known»'), 'failed-read-as-none'));
+    // 主开发 r16110 (a): the list is what asks the first read (the turn between «ready» and the engine's first turn): the hold is judged AFTER it
+    jm._unread.archive = null; let asked = false; const loadWas = jm._loadArchive; jm._loadArchive = () => { asked = true; return []; }; jm.archiveHeld = () => asked;
+    const HOLD_FIRST = mount(MJ.load('src/agent-routes.js', anchored(read('src/agent-routes.js'), "    if (archiveNotKnownA(a)) return archiveHeldA(res, a.jm);\n    const arch = ", "    /* MUTANT: the list is not judged after it asked */\n    const arch = ", 'the archived list\'s own order'), 'hold-before-list'));
+    const turn = await call('GET /api/agent/jobs', { token: 'vsst_A', query: { archived: '1' } }); asked = false;
+    const turnRed = await HOLD_FIRST('GET /api/agent/jobs', { token: 'vsst_A', query: { archived: '1' } });
+    delete jm.archiveHeld; jm._loadArchive = loadWas; jm._unread.archive = { code: 'EIO', why: 'i/o error (made up)', at: 1 };
+    ok(turn.code === 503 && turn.body.code === 'records-unread', 'a list --archived that is itself the first ask of the archive answers «not known» — the hold is judged after the list', turn);
+    ok(turnRed.code === 200 && same(listIds(turnRed), []), 'RED (the list not judged after it asked, a copy): 200 with nothing', turnRed);
     const red = await askArchived(ONLY_UNREAD);
     ok(red.list.code === 200 && same(listIds(red.list), []) && red.show.code === 404 && red.granted.code === 404 && red.granted.body.code === 'job-reads-itself' && red.act.code === 404, 'RED (routes that know only «not read yet», a copy): an empty list, «no job», «none of them» — the law above bites', red);
   } finally { jm._unread.archive = wasHeld; jm.archive = wasArchive; }

@@ -1546,7 +1546,7 @@ class JobManager {
           this.d.log('[jobs] archive corrupt → preserved at', bad, '—', e.message);
           // lane job-logs-sweep r2: the FIRST time the owner hears of it (the release said it in the console only) — the records first, the clean-up second
           this._logsSay(path.basename(bad), 'records-held', { file: path.basename(bad) });
-        } else if (!this.readOnly) this._unreadHold('archive', SR.afterSetAside(a, null));   // B-f276: the torn bytes' only copy
+        } else this._unreadHold('archive', SR.afterSetAside(a, null));   // B-f276: the torn bytes' only copy (主开发 r16110: a READ-ONLY engine holds too, in memory — it writes nothing, and its empty list stands for nothing)
       }
       this.archive = [];
     }
