@@ -57,7 +57,7 @@ const CHAT = { goal: 'none', queue: 0, timerMark: null, mode: 'chat', cwd: '/w/p
 const ledger = (W) => { const b = W.guard.snapshot().budget; return { instance: b.instance.length, identities: Object.values(b.identities).reduce((n, a) => n + a.length, 0), attended: (b.attended || []).length, reasons: b.instance.map((s) => s.reason) }; };
 const rows = (L) => L.instance + L.identities + L.attended;
 
-/** The key's judge of the mode a resume comes back in (the engine's reopenMode; its laws and reds: test-automation-keys ⑫g): this key allows the built-in one. */
+/** The key's judge of the mode a resume comes back in (the engine's reopenMode; its laws and reds: test-automation-key-resume): this key allows the built-in one. */
 const judgeMode = async () => ({ ok: true, mode: 'default' });
 
 let nW = 0;

@@ -1,5 +1,5 @@
 // scripts/automation-keys-world.mjs — THE ENGINE OF THE AUTOMATION KEYS over a real vault and a real For-you store, for the suites of it
-// (test-automation-keys and its half test-automation-opened-rows; lane bl-design). `keysWorld({ dir, now })`: every world in a folder of
+// (test-automation-keys and its parts test-automation-opened-rows and test-automation-key-resume; lane bl-design). `keysWorld({ dir, now })`: every world in a folder of
 // its own under `dir`, its clock begins at `now`. A helper, no suite: it asserts nothing and is in no tier.
 import fs from 'node:fs';
 import path from 'node:path';

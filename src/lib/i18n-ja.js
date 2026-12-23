@@ -14059,6 +14059,8 @@ export default {
   "Approval": "承認",
   "the permission mode’s default": "権限モードの既定値",
   "·default": "·既定",
+  "Codex’s sandbox does not work on this machine: in a terminal it runs without one, and most commands and file changes are made without asking you.": "このマシンでは Codex のサンドボックスが使えません。ターミナルではサンドボックスなしで動き、ほとんどのコマンドとファイル変更は確認なしで行われます。",
+  "Codex’s sandbox does not work on this machine: “{picked}” starts as “{real}” here, which may change files.": "このマシンでは Codex のサンドボックスが使えません。「{picked}」はここでは「{real}」として開始され、ファイルを変更できます。",
   "Codex’s own sandbox and approval — the default follows the permission mode": "Codex 自身のサンドボックスと承認 — 既定は権限モードに従います",
   "Command line:": "コマンドライン：",
   "(the permission mode’s default)": "（権限モードの既定のまま）",

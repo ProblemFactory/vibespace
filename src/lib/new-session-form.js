@@ -44,7 +44,7 @@ import { archivedNamed } from './task-delete-words.js'; // row B-96a4: an archiv
 import * as GM from '../grant-model.js'; // THE grant model (admits) — the key ticks never judge membership by themselves
 import { openVaultWindow } from './vault-window.js';
 import { withCreateAccess } from '../new-session-spec.js';
-import { codexPermissionOf } from '../codex-permission-table.js'; // PURE: what each Codex mode is, as the adapter and the chat wrapper read it
+import { codexPermissionOf, codexFenceSays } from '../codex-permission-table.js'; // PURE: what each Codex mode is, as the adapter and the chat wrapper read it
 import { pendingBindVerdict } from './fork-groups.js'; // PURE: the task binds' rule — the session's OWN id, once announced
 import { FOLD_ROWS, unfoldReasons, foldPlan, footerChips, createRefusal, toolCycle, toolPickOf, toolChipText, accountRows, unknownSplit, chanCardShape, keyRows, keyTicksToWrite, lineageOf, liveGroupIds, vanishedTicks, toggleGroup, groupReach, resourceSummary, nameHint, folderOnOpen, folderOnGroups, folderOnEdit, folderOnCommit, folderOnLeave, folderShows } from './new-session-model.js';
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
@@ -92,7 +92,7 @@ export function installNewSessionForm(App) {
       document.addEventListener('pointerup', settle, true); document.addEventListener('pointercancel', settle, true); right?.addEventListener('focusout', settle);
     }
 
-    this._ns = { taskIds: [], ticks: {}, keyTicks: {}, keys: null, tools: {}, adapters: null, grains: {}, excepts: {}, open: {}, harness: null, isGit: false, gitFor: '', cwd: null, folder: null };
+    this._ns = { taskIds: [], ticks: {}, keyTicks: {}, keys: null, tools: {}, fence: null, adapters: null, grains: {}, excepts: {}, open: {}, harness: null, isGit: false, gitFor: '', cwd: null, folder: null };
     for (const k of FOLD_ROWS) { const row = $(FOLD_IDS[k]); if (row && !row.__nsHome) { const a = document.createComment('ns-home:' + k); row.before(a); row.__nsHome = a; } }
     $('ns-more-toggle')?.addEventListener('click', () => {
       const b = $('ns-more-toggle'); const open = b.getAttribute('aria-expanded') !== 'true';
@@ -148,7 +148,7 @@ export function installNewSessionForm(App) {
   App.prototype._nsOpen = function ({ taskIds = [] } = {}) {
     this._nsSetup();
     const known = new Set((this.sidebar?._tasks || []).map((g) => g.id));
-    this._ns = { ...this._ns, taskIds: (Array.isArray(taskIds) ? taskIds : []).filter((id) => known.has(id)), ticks: {}, keyTicks: {}, keys: null, tools: {}, adapters: null, grains: {}, excepts: {}, open: {}, harness: null, isGit: false, gitFor: '', cwd: null, folder: null };
+    this._ns = { ...this._ns, taskIds: (Array.isArray(taskIds) ? taskIds : []).filter((id) => known.has(id)), ticks: {}, keyTicks: {}, keys: null, tools: {}, fence: null, adapters: null, grains: {}, excepts: {}, open: {}, harness: null, isGit: false, gitFor: '', cwd: null, folder: null };
     this._nsAdmits = null; this._nsAdmitsAsk = null; // the profiles' admission is asked again on every open (their lists may have changed since)
     this._nsLiveOwed = false; this._nsPressing = false; // B-a858: nothing owed or held from an earlier open
     const more = $('ns-more-toggle');
@@ -309,9 +309,30 @@ export function installNewSessionForm(App) {
     $('row-model')?.closest('.ns-pair')?.classList.toggle('hidden', shell);
     this._nsPaintGroups();
     this._nsPaintTools();
+    this._nsPaintFence();
     this._nsPlaceFold();
     this._nsPaintRight();
     this._nsPaintFoot();
+  };
+
+  /** UNDER THE PERMISSION MODE (row B-73e4): what this machine makes of it where Codex's own sandbox does not work. The hub's check is read when such a harness is
+   *  drawn, and again at each change of the mode (or chat / terminal) until it said no: a form opened in a hub's first seconds hears it too. Until it is read, and wherever it
+   *  cannot be, nothing is said. A person's pick is never changed by it */
+  App.prototype._nsPaintFence = function () {
+    const row = $('row-permission'), sel = $('input-permission'); if (!row || !sel) return;
+    const be = $('input-backend')?.value || 'claude', ns = this._ns, own = !terminalOnly(be) && (toolAllowlistFor(be) || {}).kind === 'sandbox';
+    const pick = `${$('input-mode')?.value}|${sel.value}`;
+    if (own && !(ns.fence && (ns.fence.noSandbox === true || ns.fence.pick === pick))) {
+      const fence = ns.fence = { pick };
+      fetchJson('/api/backend-status?only=noSandbox').then((r) => { fence.noSandbox = !!(r && r[be] && r[be].noSandbox === true); if (this._ns && this._ns.fence === fence) this._nsPaintFence(); });
+    }
+    const says = own ? codexFenceSays(sel.value, { noSandbox: ns.fence.noSandbox === true, elsewhere: !!$('input-host')?.value, terminal: $('input-mode')?.value === 'terminal', approval: ns.tools.approval || null, sandbox: ns.tools.sandbox || null }) : null;
+    let note = row.querySelector('.ns-fence-note'); if (!note && !says) return;
+    if (!note) { note = document.createElement('small'); note.className = 'ns-fence-note'; row.appendChild(note); }
+    const label = (mode) => [...sel.options].find((o) => (o.value || 'default') === mode)?.textContent || mode;
+    note.classList.toggle('hidden', !says);
+    note.textContent = !says ? '' : says.terminal ? t('Codex’s sandbox does not work on this machine: in a terminal it runs without one, and most commands and file changes are made without asking you.')
+      : t('Codex’s sandbox does not work on this machine: “{picked}” starts as “{real}” here, which may change files.', { picked: says.dropped || label(sel.value || 'default'), real: label(says.as) });
   };
 
   // ── LEFT: 可用工具 ──────────────────────────────────────────────────────────

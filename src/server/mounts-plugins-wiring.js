@@ -574,6 +574,8 @@ const automation = require('./automation-engine.js').create({ dataDir: path.join
   openFacts: { defaults: (backend) => require('./conversation-ops.js').openDefaults(backend, { accounts: getAccounts(), ...automationSettings }),
     // lane automation-open-permission-resolve (q-049 M2): the CLI's own permission mode for the judged folder (its project layer follows it)
     permissionDefault: (cwd, backend) => require('./permission-rules.js').resolveDefaultMode({ backend, cwd }),
+    // row B-73e4: what a mode really runs as on this machine, by its harness's own adapter (null: as it is named)
+    permissionReally: (backend, mode, o) => { const ad = adapterRegistry && adapterRegistry.get(backend); return ad && typeof ad.permissionReally === 'function' ? ad.permissionReally(mode, o) : null; },
     // 2.369.359 (userW): the folder judge's real paths come from the SafeFs worker, bounded — the loop never waits on a storage mount
     realpathAsync: async (p) => { const sf = app.locals && app.locals.safeFs; if (!sf) throw Object.assign(new Error('the SafeFs pool is not up'), { code: 'safefs_down' }); const r = await sf.call('realpath', { path: p }, { timeoutMs: 8000 }); return r && typeof r.path === 'string' ? r.path : null; } } });
 openedNamesNow.first(() => automation.openedLive(activeSessions));   // the pass that hears it, also where no session list changes after that

@@ -12,6 +12,7 @@ const { execFile, execFileSync } = require('child_process');
 const { createAdapterRegistry } = require('../adapters');
 const { createCliCmds } = require('./cli-cmd.js');
 const { capsOf, setVerifiedCap } = require('../backend-caps');
+const { codexFenceAnswer } = require('../codex-permission-table.js');   // PURE: what the check of codex's sandbox said
 const { realCliRefusal } = require('../machine-probes'); // B-ec25: no self-found agent CLI is started under VS_NO_REAL_CLI=1
 const SR = require('../store-read.js');   // B-f276 (s1126): the learned models list's read answers through the law
 const HOLD = require('../store-read-hold.js');   // …and its hold: a failed or torn read held, read again off the loop
@@ -72,19 +73,31 @@ const CODEX_LINUX_SANDBOX_CMD = resolveCmd('codex-linux-sandbox');
 // npm install (the vendor dir ships only `codex`; the sandbox is the main
 // binary re-exec'd), so TERMINAL codex at 'default' silently ran
 // danger-full-access while CHAT was sandboxed. Assume supported until the
-// async `codex sandbox -- true` answers; a failing probe flips the adapter
-// to the degraded (unsandboxed, notified) path exactly as before.
+// async `codex sandbox -- true` answers; only a check that ANSWERED no flips
+// the adapter to the degraded path (row B-73e4 (d): no answer is no «no»).
 const CODEX_SANDBOX_SUPPORTED = true;
 function probeCodexSandbox(registry) {
   if (process.platform !== 'linux' || !CODEX_CMD) return;
   const notRun = realCliRefusal('codex', { cmd: CODEX_CMD });   // B-ec25: assumed supported, as before any probe answers
   if (notRun) { console.log(`[cli-probe] codex sandbox -- true ${notRun} (the sandbox is assumed supported)`); return; }
-  execFile(CODEX_CMD, ['sandbox', '--', 'true'], { timeout: 20000, env: { ...process.env, CODEX_HOME: process.env.CODEX_HOME || path.join(os.homedir(), '.codex') } }, (err) => {
-    const ok = !err;
-    const ad = registry.get('codex');
-    if (ad?.config) ad.config.codexSandboxSupported = ok;
-    if (!ok) console.log(`[codex] sandbox probe failed (${err.code || err.message}); default/safe-yolo sessions will run unsandboxed.`);
+  const ad = registry.get('codex');
+  // (row B-73e4: kept while it runs, for the judge of a key's mode, which reads the same answer as the start behind it. IT ENDS, ONCE, WHATEVER COMES: a program that cannot be
+  // started is partly thrown at execFile's caller and never told to its callback, and one that does not end when its time runs out leaves the callback waiting; both are no answer)
+  const asked = new Promise((done) => {
+    let told = false, child = null;
+    const end = (err) => {
+      if (told) return;
+      told = true; clearTimeout(bound);
+      const { works, why } = codexFenceAnswer(err);
+      if (ad?.config && works !== null) ad.config.codexSandboxSupported = works;
+      if (works === false) console.log(`[codex] the sandbox does not work on this machine (its check answered: ${why}); a terminal runs without it, a read-only chat starts as default`);
+      else if (works === null) console.log(`[codex] the check of the sandbox gave no answer (${why}); the sandbox is assumed to work`);
+      done();
+    };
+    const bound = setTimeout(() => { try { if (child) child.kill('SIGKILL'); } catch { } end({ killed: true }); }, 21000); bound.unref();   // (the soft signal of its time limit was not heard: it is ended by its own handle)
+    try { child = execFile(CODEX_CMD, ['sandbox', '--', 'true'], { timeout: 20000, env: { ...process.env, CODEX_HOME: process.env.CODEX_HOME || path.join(os.homedir(), '.codex') } }, end); } catch (e) { end(e); }
   });
+  if (ad?.config) ad.config.codexSandboxAsked = asked;
 }
 // ACP harnesses (S8): each descriptor names its executable; resolve it ONCE
 // here (null = not installed → the New Session dialog hides the backend and a

@@ -1074,7 +1074,7 @@ console.log('⑨ round 2 — ONE CLI, ONE BINARY: every measurement reads the bi
     ['server.js', "const CODEX_CMD_RAW = process.env.CODEX_CMD || 'codex';", 'the env override\'s NAME, read once at boot'],
     ['server.js', 'CLAUDE_CMD, CODEX_CMD, CODEX_LINUX_SANDBOX_CMD, CODEX_SANDBOX_SUPPORTED,', 'the boot registration\'s exports (the destructure)'],
     ['server.js', 'app, rootDir: __dirname, HOST, CLAUDE_CMD, cliCmds, NODE_CMD,', 'account-usage-routes gets the accessor beside the boot constant (its fallback before the registry exists)'],
-    ['server.js', "claudeCmd: CLAUDE_CMD, codexCmd: CODEX_CMD, cliCmds });", 'backend-status-route reads the checked path / cliCmds.current first — these are its last fallback'],
+    ['server.js', "claudeCmd: CLAUDE_CMD, codexCmd: CODEX_CMD, cliCmds, adapters: adapterRegistry });", 'backend-status-route reads the checked path / cliCmds.current first — these are its last fallback'],
     ['server.js', 'onMemberReadingFresh, CLAUDE_CMD, cliCmds });', 'usage-routes gets the accessor beside the boot constant'],
     ['server.js', 'NODE_CMD, DTACH_CMD, CLAUDE_CMD, EDITOR_CMD, AGENT_BIN_DIR, PORT, X_ENV, cliCmds,', 'the ws ctx hands both (ws-create reads cliCmds first)'],
     ['server.js', 'claude: ${CLAUDE_CMD}, codex: ${CODEX_CMD}', 'the boot log line (what boot resolved)'],
@@ -1117,7 +1117,7 @@ console.log('⑨ round 2 — ONE CLI, ONE BINARY: every measurement reads the bi
   // E MUTANTS: the gate's base spelling put back BESIDE the allowed backend-status row (same line) / a process.env read
   const patched = (f, from, to) => new Map([...byFile].map(([k, rows]) => [k, k === f ? rows.map(([n, l]) => [n, l.includes(from) ? l.replace(from, to) : l]) : rows]));
   const gateFrom = "claudeCmd: () => cliCmds.current('claude') || CLAUDE_CMD, onCliVersion";
-  ok('E mutant: the gate\'s accessor exists on the line beside the allowed backend-status row', verdictOf((byFile.get('server.js') || []).some(([, l]) => l.includes(gateFrom) && l.includes("codexCmd: CODEX_CMD, cliCmds });"))));
+  ok('E mutant: the gate\'s accessor exists on the line beside the allowed backend-status row', verdictOf((byFile.get('server.js') || []).some(([, l]) => l.includes(gateFrom) && l.includes("codexCmd: CODEX_CMD, cliCmds, adapters: adapterRegistry });"))));
   const m1 = readersCensus(patched('server.js', gateFrom, 'claudeCmd: CLAUDE_CMD, onCliVersion'));
   ok(`E mutant «the gate reads the boot CLAUDE_CMD again, on the line an allowed row shares» ⇒ RED by name (${m1.stray.join(' | ').slice(0, 140)})`, verdictOf(m1.stray.some((x) => /^server\.js:\d+ .*claudeCmd: CLAUDE_CMD, onCliVersion/.test(x))), m1.stray.join(' | '));
   const binFrom = "const bin = (cliCmds && typeof cliCmds.current === 'function' && cliCmds.current('claude')) || CLAUDE_CMD || 'claude';";
@@ -1209,19 +1209,23 @@ console.log('⑫ B-ec25: the boot probes start no agent CLI the hub found by its
   const CHILD = path.join(BD, 'boot.cjs');
   fs.writeFileSync(CHILD, [
     "const fs = require('fs'), path = require('path');",
-    "const [repo, bin, root, rec] = process.argv.slice(2);",
+    "const [repo, bin, root, rec, mod] = process.argv.slice(2);",
     "const said = []; const log0 = console.log; console.log = (...a) => { said.push(a.join(' ')); };",
     "const resolveCmd = (n) => { const p = path.join(bin, n); try { fs.accessSync(p, fs.constants.X_OK); return p; } catch { return null; } };",
-    "const E = require(path.join(repo, 'src/server/cli-env.js')).create({ rootDir: root, CLAUDE_CMD_RAW: process.env.CLAUDE_CMD || 'claude', CODEX_CMD_RAW: process.env.CODEX_CMD || 'codex', resolveCmd, getOAuthToken: (cb) => cb(null), usagePollingEnabled: () => false, refreshHarnessModels: () => {} });",
+    // a check that is thrown at its caller, or one that never ends (CHECK, by this child alone; the bound of the second is cut short here, and only that one)
+    "const cp = require('child_process'), ef = cp.execFile, st = setTimeout, C = process.env.CHECK || '', ended0 = [];",
+    "if (C) cp.execFile = (cmd, args, ...r) => { if (!args || args[0] !== 'sandbox') return ef(cmd, args, ...r); if (C === 'thrown') throw Object.assign(new Error('a stand-in'), { code: 'ETXTBSY' }); return { kill: (s) => { ended0.push(s); return true; } }; };",
+    "if (C === 'endless') globalThis.setTimeout = (f, ms, ...a) => st(f, ms === 21000 ? 1 : ms, ...a);",
+    "const E = require(mod || path.join(repo, 'src/server/cli-env.js')).create({ rootDir: root, CLAUDE_CMD_RAW: process.env.CLAUDE_CMD || 'claude', CODEX_CMD_RAW: process.env.CODEX_CMD || 'codex', resolveCmd, getOAuthToken: (cb) => cb(null), usagePollingEnabled: () => false, refreshHarnessModels: () => {} });",
     "const runs = () => { try { return fs.readFileSync(rec, 'utf8'); } catch { return ''; } };",
     "const guarded = said.some((l) => l.startsWith('[cli-probe] codex sandbox -- true not run'));",
-    "const t0 = Date.now();",
-    "const done = () => { const cx = E.adapterRegistry.get('codex'); log0('RESULT ' + JSON.stringify({ said, supportsName: !!E.adapterRegistry.get('claude').config.supportsName, sandbox: cx && cx.config ? cx.config.codexSandboxSupported : null })); process.exit(0); };",
-    "(function wait() { if (process.platform !== 'linux' || /codex sandbox/.test(runs()) || (guarded && Date.now() - t0 > 300) || Date.now() - t0 > 15000) return setTimeout(done, 50); setTimeout(wait, 25); })();",
+    "const t0 = Date.now(); let ended = false; const cw = E.adapterRegistry.get('codex').config.codexSandboxAsked; if (cw) cw.then(() => { ended = true; }, (e) => { ended = String(e && e.code); });",
+    "const done = async () => { const cx = E.adapterRegistry.get('codex'); if (!C) await (cx && cx.config && cx.config.codexSandboxAsked); log0('RESULT ' + JSON.stringify({ said, ended, killed: ended0, supportsName: !!E.adapterRegistry.get('claude').config.supportsName, sandbox: cx && cx.config ? cx.config.codexSandboxSupported : null })); process.exit(0); };",
+    "(function wait() { if (process.platform !== 'linux' || C || /codex sandbox/.test(runs()) || (guarded && Date.now() - t0 > 300) || Date.now() - t0 > 15000) return setTimeout(done, 50); setTimeout(wait, 25); })();",
   ].join('\n') + '\n');
-  const boot = (extra) => {
+  const boot = (extra, mod = '') => {
     fs.rmSync(REC, { force: true });
-    const r = spawnSync(process.execPath, [CHILD, REPO, BIN, path.join(BD, 'root'), REC], { encoding: 'utf8', timeout: 30000, env: { PATH: `${BIN}:/usr/bin:/bin`, HOME: path.join(BD, 'home'), LANG: 'C.UTF-8', ...extra } });
+    const r = spawnSync(process.execPath, [CHILD, REPO, BIN, path.join(BD, 'root'), REC, ...(mod ? [mod] : [])], { encoding: 'utf8', timeout: 30000, env: { PATH: `${BIN}:/usr/bin:/bin`, HOME: path.join(BD, 'home'), LANG: 'C.UTF-8', ...extra } });
     const line = String(r.stdout || '').split('\n').find((l) => l.startsWith('RESULT '));
     let out = null; try { out = JSON.parse(line.slice(7)); } catch { }
     let runs = ''; try { runs = fs.readFileSync(REC, 'utf8'); } catch { }
@@ -1232,6 +1236,20 @@ console.log('⑫ B-ec25: the boot probes start no agent CLI the hub found by its
   const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
   const C = boot({});
   ok(`RED CONTROL (first): the flag unset, no stand-in named — the boot STARTS the self-found stubs (${C.runs.join(' · ') || 'none'}) and reads their answers (--name support; the failed sandbox)`, !!C.out && gateOf(same(C.runs, BOTH)) && C.out.supportsName === true && C.out.sandbox === !LINUX, C.err || JSON.stringify(C.out));
+  if (LINUX) {   // row B-73e4 (d): a check that ANSWERED no is one thing, a check without an answer is another (here one a signal ends; every end of a real one: test-codex-permission-table ⑥)
+    const saidOf = (r) => ((r.out && r.out.said) || []).filter((l) => l.startsWith('[codex] '));
+    stub('codex', 'kill -9 $$\n');
+    const N = boot({}), ONE = "const { works, why } = codexFenceAnswer(err);", OLD = boot({}, M.write('src/server/cli-env.js', editAnchor(read('src/server/cli-env.js'), ONE, "const { why } = codexFenceAnswer(err), works = !err;", 'src/server/cli-env.js'), 'any-failure-is-a-no'));
+    stub('codex', 'exit 1\n');
+    ok('B-73e4 (d): a sandbox check that answered no says so with its exit code, and the sandbox is off; one that a signal ended is no answer: the sandbox stays assumed, and the journal says which', gateOf(saidOf(C).length === 1 && saidOf(C)[0].includes('does not work on this machine (its check answered: exit code 1)')) && !!N.out && N.out.sandbox === true && gateOf(saidOf(N).length === 1 && saidOf(N)[0] === '[codex] the check of the sandbox gave no answer (ended by SIGKILL); the sandbox is assumed to work'), JSON.stringify({ C: saidOf(C), N: saidOf(N), err: N.err }));
+    ok('RED (any failure is a «no»): the check without an answer switches the sandbox off', !!OLD.out && OLD.out.sandbox === false, OLD.err || JSON.stringify(OLD.out));
+    // whoever judges a key's mode waits for this check: it ends whatever comes, or every key would be refused, or wait for ever, on a machine whose sandbox works
+    const RUN = "    try { child = execFile(CODEX_CMD, ['sandbox',", CATCH = ' catch (e) { end(e); }', HARD = "try { if (child) child.kill('SIGKILL'); } catch { } ", LATE = `    const bound = setTimeout(() => { ${HARD}end({ killed: true }); }, 21000); bound.unref();`, cut = (name, ...edits) => M.write('src/server/cli-env.js', edits.reduce((t, [a, b]) => editAnchor(t, a, b, 'src/server/cli-env.js'), read('src/server/cli-env.js')), name);
+    const TH = boot({ CHECK: 'thrown' }), EN = boot({ CHECK: 'endless' }), TH0 = boot({ CHECK: 'thrown' }, cut('a-throw-not-heard', [RUN, "    { child = execFile(CODEX_CMD, ['sandbox',"], [CATCH, ''])), EN0 = boot({ CHECK: 'endless' }, cut('no-bound', [LATE, '    const bound = null;'])), EN1 = boot({ CHECK: 'endless' }, cut('left-running', [HARD, '']));
+    ok('a check thrown at its caller, and one that never ends, are no answer either: said, the sandbox assumed, and whoever waits for the check goes on', [TH, EN].every((r) => !!r.out && r.out.ended === true && r.out.sandbox === true && saidOf(r).length === 1) && saidOf(TH)[0].includes('gave no answer (ETXTBSY)') && saidOf(EN)[0].includes('gave no answer (its time ran out)'), JSON.stringify([TH, EN]));
+    ok('the one that never ends is ended then, by its own handle and with the hard signal: the soft one of its time limit was not heard (RED: it is left running, one a start of the hub)', !!EN.out && EN.out.killed.join() === 'SIGKILL' && !!TH.out && TH.out.killed.length === 0 && !!EN1.out && EN1.out.ended === true && EN1.out.killed.length === 0, JSON.stringify([EN, EN1]));
+    ok('RED (the throw not heard; no bound of its own): the wait for the check ends in that error, and does not end; nothing is said', !!TH0.out && TH0.out.ended === 'ETXTBSY' && !!EN0.out && EN0.out.ended === false && [TH0, EN0].every((r) => saidOf(r).length === 0), JSON.stringify([TH0, EN0]));
+  }
   const A = boot({ VS_NO_REAL_CLI: '1' });
   ok(`under VS_NO_REAL_CLI=1 with no stand-in named, the boot starts NO agent CLI it found (argv record: ${A.runs.length} lines)`, !!A.out && A.runs.length === 0, A.err || A.runs.join(' | '));
   ok('…each probe says so by name in the journal', !!A.out && gateOf(A.out.said.includes('[cli-probe] claude --help not run: VS_NO_REAL_CLI=1 and no CLAUDE_CMD names a stand-in (permission modes, effort levels and --name support keep their defaults)')) && (!LINUX || verdictOf(A.out.said.includes('[cli-probe] codex sandbox -- true not run: VS_NO_REAL_CLI=1 and no CODEX_CMD names a stand-in (the sandbox is assumed supported)'))), JSON.stringify(A.out && A.out.said));

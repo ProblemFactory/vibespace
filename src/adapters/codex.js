@@ -21,7 +21,7 @@ const { turnPreviewOf } = require('../assistant-note.js'); // PURE (B-40f8): THE
 const { userRecordOf, applyPeerOrigin } = require('../message-manager.js'); // lane minimap-person-rows r2 (LAW A′): THE message a claude user record makes — the scan never keeps a ladder of its own
 const { userItemOf } = require('../codex-message-manager.js'); // …and THE message a codex user item makes
 const { capsOf, toolAllowlistArgs } = require('../backend-caps');   // responseStyle enum — the ONE list, never a second copy here; the 「可用工具」 pick's PURE rule
-const { codexModeOf, codexPermissionOf, codexNetworkOf, codexPolicyOf, codexBareModeOf } = require('../codex-permission-table.js');   // PURE: what each permission mode is — the chat wrapper and the page read the same
+const { codexModeOf, codexPermissionOf, codexNetworkOf, codexPolicyOf, codexHandedOver } = require('../codex-permission-table.js');   // PURE: what each permission mode is — the chat wrapper and the page read the same
 const { codexWindowTokens } = require('../harness-settings.js');   // B-e670: THE one reader of codex.contextWindow's stored string (a number of tokens, or null)
 
 const CODEX_SESSIONS_DIR = path.join(os.homedir(), '.codex', 'sessions');
@@ -42,8 +42,8 @@ function pushCodexConfigOverride(args, key, value) {
 }
 
 /** THE 「可用工具」 PICK OVER THE MODE (lane new-session-form): `pick` = toolAllowlistArgs' answer for codex — its sandbox
- *  and/or approval replace the mode's own (the rest of the resolved row stands). A DEGRADED row (no codex-linux-sandbox
- *  here) keeps its forced danger-full-access: a sandbox pick there would promise what the machine cannot enforce. */
+ *  and/or approval replace the mode's own (the rest of the resolved row stands). A DEGRADED row (Codex's sandbox
+ *  does not work on this machine) takes no sandbox pick: a terminal has none there, and a chat runs by the mode it is handed. */
 function withCodexToolPick(resolved, pick) {
   if (!pick || !pick.dirty) return resolved;
   const out = { ...resolved };
@@ -55,16 +55,16 @@ function withCodexToolPick(resolved, pick) {
 
 function resolveCodexPermissionMode(mode = 'default', { sandboxSupported = true } = {}) {
   const { approval, sandbox } = codexPermissionOf(mode);
-  if (!sandboxSupported && mode !== 'yolo') {   // this machine has no codex-linux-sandbox: a terminal runs without a fence, and asks (a read-only word cannot be kept)
-    const kept = codexBareModeOf(mode);
+  if (!sandboxSupported && mode !== 'yolo') {   // Codex's sandbox does not work on this machine: a terminal runs without it (row B-73e4: codexHandedOver says which mode that is taken for), and a read-only word cannot be kept
+    const bare = codexHandedOver(mode, { fence: false });
     return {
-      permissionMode: kept,
+      permissionMode: bare.mode,
       requestedPermissionMode: mode,
-      approvalPolicy: codexPermissionOf(kept).approval,
-      sandbox: 'danger-full-access',
-      sandboxPolicy: codexPolicyOf('danger-full-access'),
+      approvalPolicy: bare.approval,
+      sandbox: bare.sandbox,
+      sandboxPolicy: codexPolicyOf(bare.sandbox),
       degraded: true,
-      degradedReason: 'codex-linux-sandbox executable not found',
+      degradedReason: 'Codex\'s sandbox does not work on this machine',
     };
   }
   return { permissionMode: codexModeOf(mode), approvalPolicy: approval, sandbox, sandboxPolicy: codexPolicyOf(sandbox) };
@@ -2831,6 +2831,18 @@ class CodexAdapter extends BackendAdapter {
     this.config = config;
   }
 
+  /** Row B-73e4: did this machine's own check of Codex's sandbox fail (src/server/cli-env.js)? The page says it where a person picks the mode */
+  sandboxMissing() { return this.config.codexSandboxSupported === false; }
+  /** WHAT A START WITH THIS MODE REALLY RUNS AS HERE, for whoever judges a mode before it is started (an automation key's limits, src/server/automation-engine.js) → null (as it was
+   *  picked) | { mode, why }. The check is waited for while it runs (at a hub's start, twenty-one seconds at most), so the start that follows reads the same answer */
+  async permissionReally(mode, { terminal = false, elsewhere = false } = {}) {
+    if (elsewhere) return null;   // a paired machine: the check is not of it, and its start is handed what was picked
+    await this.config.codexSandboxAsked;
+    const asked = codexModeOf(mode), { as } = codexHandedOver(asked, { fence: !this.sandboxMissing(), terminal });
+    if (as === asked) return null;
+    return { mode: as, why: terminal ? `Codex's sandbox does not work on this machine, and a terminal runs there without it: most commands and file changes are not asked about, whatever mode is named, as under ${as}`
+      : `Codex's sandbox does not work on this machine, and a chat named ${asked} starts as ${as} there` };
+  }
 
   /**
    * Build session args for Codex terminal/chat modes.
@@ -2838,7 +2850,7 @@ class CodexAdapter extends BackendAdapter {
   buildSessionArgs(options) {
     const { cwd, model, effort, permissionMode, resumeId, fork = false, extraArgs = [], mode = 'terminal', initialPrompt = '' } = options;
     const resolvedPermission = withCodexToolPick(resolveCodexPermissionMode(permissionMode, {
-      sandboxSupported: this.config.codexSandboxSupported !== false,
+      sandboxSupported: options.remote === true || !this.sandboxMissing(),   // the check is of THIS machine: a paired one's sandbox is assumed to work (row B-73e4 (c), 主开发 r16492)
     }), toolAllowlistArgs({ backend: 'codex', pick: options.tools }));
     // B-e670 (主开发 r15151): the row codex.contextWindow — off by default, and a value that is unset, unread or refused passes
     // NOTHING. The number is a BARE TOML integer (pushCodexConfigOverride quotes: a string is not this key's type), and it stands

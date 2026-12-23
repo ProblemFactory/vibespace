@@ -131,7 +131,7 @@ vibespace-api conversations propose <target>[,<target>…] --why "…"   propose
 |---|---|
 | `cwd_outside_roots` | the folder is not inside one of the key's folders (a folder covers its subfolders; `folders all paths` = any folder here). It counts by its REAL path: `..` and a link out of a folder are outside; a folder that does not exist is refused too. Inside, the conversation opens in the real folder |
 | `account_not_allowed` | the account is not one of the key's. With no `--pool`, the account judged is the default one the open would bill (`subscription` = the CLI's own login) |
-| `permission_not_allowed` | the permission mode is not one of the key's. No `--permission` = the CLI's own setting for that folder (its `permissions.defaultMode` across the user / project / managed settings files, `disableBypassPermissionsMode` honoured): the hub resolves it and the RESOLVED mode must be in the key's list — the refusal names it and the layer: «the CLI's own setting (project, <file>) is bypassPermissions; this key allows default». Name a mode the key lists, or ask the user to change the key or that folder's settings. A settings file the hub could not read whole is refused the same way, with its name, however many modes the key allows: name a mode the key lists, and that file is not asked. The conversation starts in the judged mode, whatever the files say later. A resume: the mode the conversation ran in, judged the same way |
+| `permission_not_allowed` | the permission mode is not one of the key's. No `--permission` = the CLI's own setting for that folder (its `permissions.defaultMode` across the user / project / managed settings files, `disableBypassPermissionsMode` honoured): the hub resolves it and the RESOLVED mode must be in the key's list — the refusal names it and the layer: «the CLI's own setting (project, <file>) is bypassPermissions; this key allows default». Name a mode the key lists, or ask the user to change the key or that folder's settings. A settings file the hub could not read whole is refused the same way, with its name, however many modes the key allows: name a mode the key lists, and that file is not asked. The conversation starts in the judged mode, whatever the files say later. Codex, where its sandbox does not work on this machine: judged by what really runs there, after everything else in this table, a terminal as `yolo` whatever mode you name, a chat named `read-only` as `default`; the refusal says which. A resume: the mode the conversation ran in, judged the same way |
 | `model_not_allowed` | the model is not one of the key's; no `--model` = the instance's default model, else `default` |
 | `mode_not_allowed` | the mode is not one of the key's (a key opens chat unless the user ticked terminal) |
 
@@ -168,7 +168,8 @@ answer's `note` says so).
   - `queue_kept`, `queue_unknown`: messages still wait in its thread's queue (codex) — or its record does not say the queue was
     read — and a resume could run them.
   - `timer_marked`: reserved for a CLI timer mark; nothing writes that mark yet.
-  - `permission_not_allowed`: the mode it would start in is not one of the key's: the refusal names it, and says where the user
+  - `permission_not_allowed`: the mode it would start in is not one of the key's (Codex, where its sandbox does not work on this
+    machine: a `read-only` conversation comes back as `default`): the refusal names it, and says where the user
     adds it (Edit… on the key's row in the Vault window; a notice in For you tells the user the same). A mode that window does
     not offer is refused without that way. Or which mode it ran in is not
     known: its record does not say, and its folder's own setting cannot be read, or its harness has none that can be named. Or

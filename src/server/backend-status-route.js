@@ -24,10 +24,14 @@
  * Lane cli-shell-truth: the check asks the person's LOGIN SHELL (src/server/cli-cmd.js) and every row carries the
  * observed census (`provenance`, `shell`, `askedAt`, `answer`, `unanswered`, `hubPath`, `hint`).
  */
-function create({ app, machineProbes, accounts, claudeCmd, codexCmd, cliCmds = null, inImageLayer = require('../image-stamp.js').inImageLayer } = {}) {
+function create({ app, machineProbes, accounts, claudeCmd, codexCmd, cliCmds = null, adapters = null, inImageLayer = require('../image-stamp.js').inImageLayer } = {}) {
   if (!app) throw new Error('backend-status-route: app is required');
 
+  // WHERE A HARNESS'S OWN SANDBOX DOES NOT WORK (row B-73e4): `?only=noSandbox` answers that alone, { <harness>: { noSandbox: true } } for each whose check here answered no. The New
+  // Session form asks it at every open, so it is a reply of its own: the whole reply below asks the login shell and starts each CLI for its version
+  const noSandbox = (id) => { try { const ad = adapters ? adapters.get(id) : null; return !!(ad && typeof ad.sandboxMissing === 'function' && ad.sandboxMissing()); } catch { return false; } };
   app.get('/api/backend-status', async (req, res) => {
+    if (String(req.query?.only || '') === 'noSandbox') return res.json(Object.fromEntries(require('../harnesses').list().filter((h) => noSandbox(h.id)).map((h) => [h.id, { noSandbox: true }])));
     const force = String(req.query?.recheck || '') === '1';
     const live = {};
     if (cliCmds && typeof cliCmds.check === 'function') {

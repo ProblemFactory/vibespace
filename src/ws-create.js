@@ -1321,7 +1321,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // as `opts.settings.<key>` (test-harness-contract drives each row).
             settings: (() => { try { return harnessSpawnSettings(backend); } catch { return {}; } })(),
             initialPrompt: data.initialPrompt || '',
-            mode: sessionMode,
+            mode: sessionMode, remote: !!data.hostId,   // (remote: this machine's own checks say nothing of a paired one: codex's sandbox)
             // an explicit per-session pick only; the instance default rides `settings.tuiRenderer`
             tuiRenderer: data.tuiRenderer || '',
             // Shell helper terminals auto-type this — the adapter arms the

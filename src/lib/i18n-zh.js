@@ -14060,6 +14060,8 @@ export default {
   "Approval": "审批",
   "the permission mode’s default": "权限模式默认的就是这个",
   "·default": "·默认",
+  "Codex’s sandbox does not work on this machine: in a terminal it runs without one, and most commands and file changes are made without asking you.": "Codex 的沙盒在这台机器上用不了：在终端里它不带沙盒运行，多数命令和文件修改不会先问你。",
+  "Codex’s sandbox does not work on this machine: “{picked}” starts as “{real}” here, which may change files.": "Codex 的沙盒在这台机器上用不了：“{picked}”在这里会以“{real}”启动，可以修改文件。",
   "Codex’s own sandbox and approval — the default follows the permission mode": "Codex 自己的沙盒和审批 —— 默认跟着权限模式",
   "Command line:": "命令行",
   "(the permission mode’s default)": "（就是权限模式的默认）",

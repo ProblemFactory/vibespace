@@ -32,8 +32,35 @@ function codexPolicyOf(sandbox, network = null) {
   if (!own(CODEX_POLICY_TYPES, sandbox)) return null;
   return { type: CODEX_POLICY_TYPES[sandbox], ...(network === null || sandbox === 'danger-full-access' ? {} : { networkAccess: !!network }) };
 }
-/** the mode a chat is handed in this one's place on a machine without codex-linux-sandbox: a read-only one cannot be kept there (src/adapters/codex.js) */
+/** the mode a chat is handed in this one's place on a machine where Codex's sandbox does not work: a read-only one cannot be kept there (src/adapters/codex.js) */
 const codexBareModeOf = (mode) => (mode === 'read-only' ? 'default' : mode);
+/** WHAT THE HUB'S CHECK OF CODEX'S SANDBOX SAID (`codex sandbox -- true` by execFile, src/server/cli-env.js; 主开发 r16492 (d)) → { works: true | false | null, why }: only a check
+ *  that ENDED BY ITSELF with a code of its own answered no; one that ran out of its time, was ended by a signal or never started is «not known» (null), and not known is assumed
+ *  to work, as before the check has answered: the commands then fail inside a sandbox that does not work, where the other guess ran them unasked */
+function codexFenceAnswer(err) {
+  if (!err) return { works: true, why: '' };
+  if (Number.isInteger(err.code) && !err.killed && !err.signal) return { works: false, why: `exit code ${err.code}` };
+  return { works: null, why: typeof err.code === 'string' && err.code ? err.code : err.killed ? 'its time ran out' : err.signal ? `ended by ${err.signal}` : 'an error' };
+}
+/** WHAT A START REALLY HANDS OVER, AND WHAT THAT LETS RUN (row B-73e4, 主开发 r16461; read in Codex's own source, 0.177.3 ⇒ docs/kb-bugfix-invariants.md «ANOTHER
+ *  MODE THAN THE ONE NAMED») → { mode, approval, sandbox, as }: `mode` the word handed over, `as` the mode of this table that says what then runs with nobody asked. Where the sandbox works (`fence`)
+ *  both are the mode picked. Where it does not: a CHAT is handed the bare mode (its commands fail inside a sandbox that cannot be made; one runs outside it only where the agent asks for that and a person says yes), so
+ *  it runs as that one; a TERMINAL is handed no sandbox, and is taken for
+ *  `yolo`, whatever mode was named. A key's judge, the New Session form and the adapter read it here */
+function codexHandedOver(mode, { fence = true, terminal = false } = {}) {
+  const m = codexModeOf(mode), kept = fence ? m : codexBareModeOf(m), p = codexPermissionOf(kept);
+  if (fence || m === 'yolo') return { mode: m, ...p, as: m };
+  return { mode: kept, approval: p.approval, sandbox: 'danger-full-access', as: terminal ? 'yolo' : kept };
+}
+/** what the New Session form says under the mode a person picks → null (it starts as picked, or nobody knows better) | { as, terminal }. `noSandbox`: this machine's check failed;
+ *  `elsewhere`: the start is for a paired machine, whose sandbox nobody asked; `approval`: the one picked by hand over the mode's (`untrusted` asks before every command and change);
+ *  `sandbox`: the one picked by hand, which a chat there is not handed: it runs by its mode, and `dropped` says the read-only one that is lost with it */
+function codexFenceSays(mode, { noSandbox = false, elsewhere = false, terminal = false, approval = null, sandbox = null } = {}) {
+  if (noSandbox !== true || elsewhere || (terminal && approval === 'untrusted')) return null;
+  const m = codexModeOf(mode), { as } = codexHandedOver(m, { fence: false, terminal });
+  if (as !== m) return { as, terminal };
+  return !terminal && m !== 'yolo' && sandbox === 'read-only' ? { as, terminal, dropped: sandbox } : null;
+}
 /** A SANDBOX OR AN APPROVAL PICKED BY HAND LIES OVER THE MODE, EACH OVER ITS OWN HALF: does what then runs stay WITHIN that mode? (主开发 r16227 (3): a key's resume, src/server/inbox-reopen.js.)
  *  Each half by itself, by its list's order, the strictest first. `never` counts as the loosest approval beside any sandbox: with «read-only» it writes nothing, but it is not
  *  what `default` promises, which asks. (`on-request` and `untrusted` over «read-only» are within by asking more, and yet more can end up run there than under `never`: what a
@@ -44,4 +71,4 @@ function codexPickWithin(mode, { sandbox = null, approval = null } = {}) {
   return upTo(Object.keys(CODEX_POLICY_TYPES), sandbox, m.sandbox) && upTo(CODEX_APPROVALS, approval, m.approval) && upTo(CODEX_APPROVALS, approval, codexPermissionOf(codexBareModeOf(mode)).approval);
 }
 
-module.exports = { CODEX_MODES, CODEX_APPROVALS, CODEX_POLICY_TYPES, codexModeOf, codexPermissionOf, codexNetworkOf, codexPolicyOf, codexBareModeOf, codexPickWithin };
+module.exports = { CODEX_MODES, CODEX_APPROVALS, CODEX_POLICY_TYPES, codexModeOf, codexPermissionOf, codexNetworkOf, codexPolicyOf, codexBareModeOf, codexFenceAnswer, codexHandedOver, codexFenceSays, codexPickWithin };

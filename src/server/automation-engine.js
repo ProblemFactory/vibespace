@@ -1009,6 +1009,29 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     if (!builtIn && ranIn !== '') return no(`${unsaid}, and a start cannot name its harness's own mode`);
     return L.permissionModes.includes(A.HARNESS_DEFAULT) ? { ok: true, mode: builtIn } : no(ranIn === '' ? 'it runs in its harness\'s own permission mode' : `${unsaid}, and its harness's own is not one this key allows`, A.HARNESS_DEFAULT);
   }
+  /** WHAT THE MODE JUDGED REALLY RUNS AS (row B-73e4, 主开发 r16461 (2)): on a machine where Codex's sandbox does not work a start is handed another mode than the one named, so a key
+   *  for read-only alone got a chat that may write, and one for `default` with terminals a terminal without the sandbox. The harness's adapter says it (`openFacts.permissionReally`)
+   *  and the key's list decides on that → null (as named, or a harness that says nothing) | the named refusal. A read that throws is refused: what would run is not known */
+  async function notWhatRuns(k, backend, mode, { terminal = false, elsewhere = false, tail = () => '', ...extra } = {}) {
+    if (typeof openFacts.permissionReally !== 'function') return null;
+    const allows = (A.limitsOf(k.limits) || A.limitsOf(A.DEFAULT_LIMITS)).permissionModes, no = (why, missing) => named(A.LIMIT_CODES.permissionModes, `${why}; this key allows ${allows.join(', ') || 'none'}${tail(missing)}`, { field: 'permissionModes', ...extra, ...(missing ? { missing } : {}) });
+    let real; try { real = await openFacts.permissionReally(backend, mode || A.HARNESS_DEFAULT, { terminal, elsewhere }); } catch (e) { return no(`what the permission mode ${mode || A.HARNESS_DEFAULT} runs as on this machine could not be told (${(e && (e.code || e.name)) || 'an error'})`, null); }
+    return !real || allows.includes(real.mode) ? null : no(real.why, real.mode);
+  }
+  /** A KEY REVOKED WHILE ITS CALL WAITED (主开发 r16554 C3): the judges above wait for a folder's real path, a settings file, the check of a sandbox, and the key may be revoked meanwhile.
+   *  It is read once more behind them → null | the named refusal. An unread key list is asked again once, and refused while it stays unread */
+  function goneMeanwhile(id) {
+    if (db.bad) db = read();
+    if (db.bad) return named('failed', `${unreadWords()} — nothing ran`);
+    const k = keyById(id);
+    return taken.has(id) ? named('key_revoked', takenWhy(id)) : !k || k.revokedAt ? named('key_revoked') : null;
+  }
+  /** a key's resume: the mode it comes back in (reopenMode), then what that runs as. It comes back as a chat, whatever it was */
+  async function reopenRuns(k, facts = {}) {
+    const m = await reopenMode(k, facts), offered = typeof facts.offered === 'function' ? facts.offered : () => true; if (!m.ok) return m;
+    const other = await notWhatRuns(k, facts.backend || 'claude', m.mode, { elsewhere: !!facts.hostId, tail: (lacks) => `. ${lacks && offered(lacks) ? `The owner adds ${lacks} with Edit… on the key's row in the Vault window, or a` : 'A'} person can resume it from its window` });
+    return other || goneMeanwhile(k.id) || m;
+  }
   /** → { ok: true, args } (the open's args — its cwd the REAL folder judged, so the judged path is the opened one) | the
    *  named refusal, carrying the key's limits (names only: what the caller may ask for instead). */
   async function limitsJudge(k, args) {
@@ -1029,6 +1052,8 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       if (!own.ok) return { ...own, args };
       judged = own.mode;
     }
+    const other = await notWhatRuns(k, eff.backend, judged || eff.permissionMode, { terminal: eff.mode === 'terminal', limits: k.limits });
+    if (other) return { ...other, args };
     // WHAT WAS JUDGED IS WHAT RUNS (lane bl-design): the start names the judged mode (`--permission-mode`, which goes before every settings file). Left to the files, a
     // conversation ran under whatever they held a moment later, and wherever the CLI reads them otherwise than this hub does
     return { ok: true, args: { ...args, cwd: v.cwd, ...(judged ? { permission: judged } : {}) } };
@@ -1129,6 +1154,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // it), so no read is added on the loop (a use makes the release's reads); still unreadable ⇒ refused by name, nothing ran
     if (db.bad) db = read();
     if (db.bad) return done({ ...named('failed', `${unreadWords()} — nothing ran${held ? '; the once-grant this call reserved stays spent — grant it again' : ''}`), args: v0.args }, key.id, { ...(asked ? { ask: asked } : {}), ...(held ? { once: release() } : {}) });
+    { const no = goneMeanwhile(key.id); if (no) return done({ ...no, args: v0.args }, key.id, { ...(asked ? { ask: asked } : {}), ...(held ? { once: release() } : {}) }); }   // (the list was read well just above)
     try {
       const t = now();
       write({ keys: db.keys.map((k) => (k.id === key.id ? { ...k, lastUsedAt: t } : k)), grants: db.grants });
@@ -1143,7 +1169,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // + the GRANT'S REACH this use rides (lane key-instance-scope: the widest of the caller's always-grants, else the once-grant's — useVerdict)
     const reach = (target) => A.reachVerdict({ keyId: key.id, caller: caller.conversationId, target, opened: openedAtStamp, reach: verdict.reach, reachRows: verdict.reachRows, nameOf: groupNameOf });
     const opener = { keyId: key.id, asker: caller && caller.conversationId ? String(caller.conversationId) : null }, opened = (webuiId) => noteOpened({ ...opener, webuiId: String(webuiId) });   // an open says its live session the moment it stands: a restart while it waits for the id leaves the row
-    try { result = await impl(runArgs, { caller, keyId: key.id, scopes: Array.isArray(key.scopes) ? key.scopes.slice() : [], identity: A.identityOf(key.id), grant: verdict.grant, reach, opened, reopenMode: (facts) => reopenMode(keyById(key.id) || key, facts) }); }   // scopes: lane login-request-card (a refusal teaches only a verb the key holds)
+    try { result = await impl(runArgs, { caller, keyId: key.id, scopes: Array.isArray(key.scopes) ? key.scopes.slice() : [], identity: A.identityOf(key.id), grant: verdict.grant, reach, opened, reopenMode: (facts) => reopenRuns(keyById(key.id) || key, facts) }); }   // scopes: lane login-request-card (a refusal teaches only a verb the key holds)
     catch (e) { return done({ ...named('failed', String((e && e.message) || e).slice(0, 200)), args: v0.args }, key.id, asked ? { ask: asked } : {}); }
     // THE OPENER'S ROW: a successful open is remembered by the key that made it (the webui id now, the conversation id when known)
     // (the id is the session key's: `claudeSessionId` is one agent's field alone, and a Codex conversation's row stood without an id; the verb tells none but the one this opening began).
