@@ -228,9 +228,11 @@ function keptRunValues(meta, { id = '', at = 0 } = {}) {
   return { run: runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _permissionMode: meta.permissionMode, _effort: meta.effort, _effortOrigin: meta.effortOrigin,
     _accountId: meta.accountId, name: meta.name, _nameExplicit: meta.nameExplicit === true, _savedAtStart: meta.savedAtStart, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _openedMode: meta.openedMode }) };
 }
-/** …and what a kept record holds for it (boot-restore keptMetaOfSession): nothing where the hub could not read the run's own record */
+/** …and what a kept record holds for it (boot-restore keptMetaOfSession): nothing where the hub could not read the run's own record; of a run that went back
+ *  into a running program, that word alone (B-fb3d): with none, a restart after this hub's own would find nothing paid and take this hub's default */
 function keptRunFacts(s) {
-  const v = runValuesOf(s); if (!v || v.accountOnly) return {};
+  if (s && s._valuesNotKnown && !s._metaUnread) return { valuesNotKnown: s._valuesNotKnown };
+  const v = runValuesOf(s); if (!v) return {};
   return { permissionMode: v.permission, effort: v.effort, effortOrigin: v.effortOrigin, savedAtStart: v.saved, ...(v.savedAtFallback === null ? {} : { savedAtFallback: v.savedAtFallback }), ...(v.byKey === null ? {} : { startedByKey: v.byKey }) };
 }
 

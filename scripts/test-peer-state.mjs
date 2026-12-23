@@ -313,7 +313,7 @@ console.log('⑨b a wake whose conversation still runs in a terminal of its mach
   // row B-fb3d (主开发 r16737 (3)): the create refuses a chat beside that terminal (test-dial-terminal-back), and the reopen hands the refusal's code on. Here the REAL start (src/server/delivery-wake.js) over the
   // real park and the real line: the wake ends by that name, the words wait, the row can say why, and no clock asks again
   const WK = require(path.join(REPO, 'src/server/delivery-wake.js')), RL = require(path.join(REPO, 'src/server/resume-line.js')), HD = require(path.join(REPO, 'src/spawn/dial-hold.js')), AT = { id: 'h-1', name: 'box-p', deviceId: 'd-1' };
-  const run = async (tag, X, mod = WK, no = HD.heldRuns(AT)) => {
+  const run = async (tag, X, mod = WK, no = HD.heldRuns(AT, 'h-7')) => {
     const R = rig(tag); let reopens = 0;
     const orch = mod.create({ resumeLine: RL.createResumeLine({ start: (e) => e.payload.run(e), log: () => { } }), getStashHandover: () => R.view, now: () => R.c.now,
       seams: { keyOf: (cid) => ({ sessionKey: `claude:${cid}` }), factsOf: async () => ({ goal: 'none', timerMark: null, queue: 0, mode: 'chat', cwd: '/w', hostId: 'h-1', kept: true, stopReason: 'dead-socket-at-boot', stoppedAt: R.c.now - 60e3, endedBy: null, accountId: null }),

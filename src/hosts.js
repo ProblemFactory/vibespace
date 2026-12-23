@@ -3128,7 +3128,10 @@ class HostManager {
   // double-writer guard. ssh hosts scan the keeper's ~/.vibespace/run; DIAL
   // devices scan the daemon's pipe-session store (~/.vibespace/*/state/
   // sessions — the sid feeds attach-pipe-session, audit #11/#47).
-  async findKeeperFor(id, conversationId) {
+  // `press` = a person's press: its consent goes along past that machine's Hub automation list (src/hub-act-policy.js), as the press itself would. `by` = whose
+  // press or reply it is, a person's alone: a start nobody pressed asks as this hub, as ever, so an asking machine files its one standing notice and no card a
+  // resume (B-fb3d, 主开发 r16837)
+  async findKeeperFor(id, conversationId, { press = false, by = '' } = {}) {
     if (!/^[\w-]+$/.test(conversationId)) return null;
     const h = this.get(id);
     if (!h) return null;
@@ -3159,7 +3162,7 @@ class HostManager {
       // healthy claude the full ladder would have adopted. 15s per the
       // documented invariant (the ssh leg was 10s, below the bar the dial
       // leg already honored — 2.271.0 audit T1-1/T1-7).
-      const out = String(await this._hostShell(h, RC.remoteCommand(script, [conversationId]), { timeoutMs: 15000 }) || '');   // a refusal of the builder: a probe failure (the sentinel below)
+      const out = String(await this._hostShell(h, RC.remoteCommand(script, [conversationId]), { timeoutMs: 15000, by: /^human:/.test(by || '') ? by : undefined, consent: press === true }) || '');   // a refusal of the builder: a probe failure (the sentinel below)
       const hits = out.trim().split('\n').map((l) => l.trim()).filter((l) => /^(agentd|keeper)\|[\w][\w-]*$/.test(l))
         .map((l) => { const [kind, sid] = l.split('|'); return { kind, sid }; });
       // newest-transport first: an agentd hit wins over a legacy keeper one
@@ -3170,7 +3173,7 @@ class HostManager {
       // caller would sweep+respawn and SIGTERM the surviving claude it should
       // have adopted, corrupting the transcript with a second writer. Return a
       // distinct sentinel so every consumer can refuse-and-retry instead.
-      return { error: true, reason: String(e?.message || e) };
+      return { error: true, reason: String(e?.message || e), ...(e && e.code ? { code: e.code, params: e.params } : {}) };   // its code: one refused by name for good is said as that (src/server/dial-holds.js lookRefused)
     }
   }
   // Remote SUBAGENT transcript (2.191.0, remote workflow viewer's View Log):

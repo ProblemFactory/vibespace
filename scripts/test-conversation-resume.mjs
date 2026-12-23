@@ -123,7 +123,7 @@ console.log('— ① END, THEN RESUME: live again, nothing sent, nothing billed'
   const made = W.creates[creates0];
   ok(!!r.ok && !!s && s.backendSessionId === 'c-1' && W.creates.length === creates0 + 1, `① resumed: LIVE AGAIN as ${r.sessionId} on the same conversation (c-1), one create`, r);
   ok(!!made && made.data.resume === true && made.data.resumeId === 'c-1' && made.data.mode === 'chat' && made.data.cwd === '/w/proj' && !made.data.initialPrompt, '① the create is the page\'s own resume of c-1 (the resume road\'s message, no first message)', made && made.data);
-  ok(!!made && made.ws._headless === true && made.ws._actBy === 'automation:ak1' && !s.clients.has(made.ws), '① …from a HEADLESS creator naming the key, which left the session the moment it answered', made && { h: made.ws._headless, by: made.ws._actBy });
+  ok(!!made && made.ws._headless === true && made.ws._actBy === 'system:automation-ak1' && !s.clients.has(made.ws), '① …from a HEADLESS creator naming the key, which left the session the moment it answered', made && { h: made.ws._headless, by: made.ws._actBy });
   ok(!!made && made.ws._byKey === true, '① …which says that a KEY starts this run (主开发 r16359: its restart lays none of the instance\'s extra arguments)', made && made.ws._byKey);
   const after = ledger(W);
   ok(W.inputs() === inputs0 && W.cli.get(r.sessionId).inputs.length === 0, `① the fake CLI received ZERO input frames (${W.cli.get(r.sessionId).inputs.length})`);

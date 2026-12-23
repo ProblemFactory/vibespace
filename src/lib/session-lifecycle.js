@@ -429,6 +429,9 @@ export function installSessionLifecycle(App, ctx = {}) {
           this.layoutManager?.scheduleAutoSave?.();
           try { track('event', 'create-failed-rescued'); } catch { }
         };
+        // B-fb3d (主开发 r16837): the two dialogs below may stand for hours. A press that asked for the end of whichever program runs there asks, by their yes, for the end of the one
+        // the refusal named, and of none where it named none: somebody may have gone back into it, or into another one, meanwhile
+        const endNamed = endHeld === true ? msg.heldSid || undefined : endHeld;
         // No-transcript breaker (2.227.3, userN's 46MB "修轮子"): the CLI's
         // "no conversation found" only proves it looked in the WRONG PLACE —
         // the old dead-end told the user to close the card and start over,
@@ -462,7 +465,7 @@ export function installSessionLifecycle(App, ctx = {}) {
                 const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
                 this.createSession({
                   cwd, name: sessionName, resumeId, mode: sessionMode, model, permission, effort,
-                  backend, hostId, keeperSid, accountId, extraArgs, agentKind, agentRole, agentNickname, endHeld, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
+                  backend, hostId, keeperSid, accountId, extraArgs, agentKind, agentRole, agentNickname, endHeld: endNamed, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
                   sourceKind, parentThreadId, winBounds: winBounds || re?.place, syncId: re?.id, ignoreNoConvo: true,
                 });
                 return;
@@ -521,7 +524,7 @@ export function installSessionLifecycle(App, ctx = {}) {
             const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
             this.createSession({
               cwd, name: sessionName, resumeId, mode: sessionMode, model, permission, effort,
-              backend, hostId, keeperSid, accountId, extraArgs, agentKind, agentRole, agentNickname, endHeld, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
+              backend, hostId, keeperSid, accountId, extraArgs, agentKind, agentRole, agentNickname, endHeld: endNamed, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
               sourceKind, parentThreadId, winBounds: winBounds || re?.place, syncId: re?.id, recreateCwd: true,
             });
           });
@@ -535,13 +538,26 @@ export function installSessionLifecycle(App, ctx = {}) {
             title: t('End the program that still runs?'),
             message: t('This conversation’s program still runs on {machine}, but nobody can read or answer it. If it is in the middle of a turn, that turn is cut.', { machine: i18nParams(msg.i18n).machine || t('another machine') }),
             confirmText: t('End it and resume'),
-            danger: true,
+            danger: true, cancelDefault: true,   // it comes when that machine answered, maybe while the person types: a stray Enter keeps things as they are
           }).then((ok) => {
             if (!this._winIs(winInfo)) return; // the answer came after the window was re-made / closed (r3 N4)
             if (!ok) { rescueViewOnly(); return; }
             const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
             const { heldSid: _h, instead, onCreateEnd: _e, syncId: _s, winBounds: _w, ...asked } = createArgs;
-            this.createSession({ ...asked, ...(instead || {}), hostId: hostId || msg.hostId, endHeld: String(msg.heldSid), winBounds: winBounds || re?.place, syncId: re?.id });
+            this.createSession({ ...asked, ...(instead || {}), hostId: hostId || msg.hostId, endHeld: String(msg.heldSid), quiet: undefined, bulk: undefined, amongMany: undefined, winBounds: winBounds || re?.place, syncId: re?.id });   // the yes is a person's own press, whatever it joined
+          });
+          return true;
+        }
+        // …AND IT STILL RUNS IN ITS TERMINAL THERE (主开发 r16837): the person who pressed is offered the way back into it, by the holder the hub named, for its card may have none (an older
+        // agent there, a row under another id). Nothing is started or ended by that. Not offered to a resume that carries a message: a terminal takes none
+        if (msg.code === 'held-running' && msg.heldSid && resumeId && !fork && !createArgs.initialMessage && (winInfo._joinedByPress || !(quiet || amongMany || restartOf?.alone))) {
+          showConfirmDialog({ title: t('Go back into its terminal?'), message: text, confirmText: t('Go back into it'), cancelDefault: true }).then((ok) => {
+            if (!this._winIs(winInfo)) return; // the answer came after the window was re-made / closed (r3 N4)
+            if (!ok) { rescueViewOnly(); return; }
+            const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
+            const { endHeld: _n, onCreateEnd: _e, syncId: _s, winBounds: _w, ...asked } = createArgs;
+            this.createSession({ ...asked, hostId: hostId || msg.hostId, heldSid: String(msg.heldSid), mode: 'terminal', accountId: undefined, onCreateResult: undefined,   // as resumeSession's own way back: that program keeps its account
+              instead: { led: false, accountId, onCreateResult, mode: sessionMode }, quiet: undefined, bulk: undefined, amongMany: undefined, winBounds: winBounds || re?.place, syncId: re?.id });
           });
           return true;
         }
@@ -566,7 +582,8 @@ export function installSessionLifecycle(App, ctx = {}) {
         // B-ce65 (its read, 4): a refusal names its DOOR — the sidebar opens on its Remote tab at the row of the mount that is down
         else if (msg.code === 'mount_down' && msg.waitsFor && !msg.held) showToast(text, { type: 'error', action: { label: t('Show in Remote'), run: () => this._openMountsAt(msg.waitsFor) } });
         else showToast(text, { type: 'error' });
-        if (ledBack && resumeId) { rescueViewOnly(); return true; }
+        // …and so is any resume's window whose conversation's program still runs there, a terminal's too: the sentence names a way that starts from its window
+        if ((ledBack || ((msg.code === 'held-running' || msg.code === 'held-lost') && !fork)) && resumeId) { rescueViewOnly(); return true; }
         if (sessionMode === 'chat' && resumeId && !fork && !/^sess-\d/.test(resumeId)) {   // B-a5a4 (5): every chat harness (it was claude's alone — viewSession reads any backend)
           rescueViewOnly();
           if (heldDoor) this.sessions.get(winInfo.id)?._showActBar?.({ ...heldDoor, why: text });   // B-9f45: the sentence and its act, over the Resume bar (the history can be drawn after the failed start, and a burst has one toast: the bar says why by itself); the account check below keeps its own doors (another account)
@@ -2002,7 +2019,8 @@ export function installSessionLifecycle(App, ctx = {}) {
       }
       const ok = await showConfirmDialog({
         title: t('Switch billing to “{name}”?', { name: label }),
-        message: t('The account is fixed when the CLI starts, so the session restarts and the conversation continues via resume.'),
+        message: t('The account is fixed when the CLI starts, so the session restarts and the conversation continues via resume.')
+          + (hostOfSwitch && !live?.webuiId ? ' ' + t('If a terminal of this conversation still runs on its machine, it is ended.') : ''),   // B-fb3d (主开发 r16837): no window of it here, so nothing else says what the restart ends
         confirmText: t('Switch & restart'),
       });
       if (!ok || held()) return;

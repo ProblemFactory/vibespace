@@ -398,23 +398,30 @@ function parseFind(stdout) {
 
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 const HELD_GONE_KEY = i18nKey('No program on {machine} runs this conversation any more; nothing was started. Resume it again to start it.');
-const HELD_RUNS_KEY = i18nKey('This conversation still runs in a terminal on {machine}, so nothing was started. Go back into it with “Resume in Terminal” on its card, or terminate it there first.');
-const HELD_OTHER_KEY = i18nKey('This conversation still runs in a terminal on {machine}, on another account than the one chosen for it, so nothing was started. Go back into it as it runs with “Resume in Terminal” on its card, or terminate it there first.');
-const HELD_UNKNOWN_KEY = i18nKey('This conversation still runs in a terminal on {machine}, on an account VibeSpace does not know, so nothing was started. Go back into it as it runs with “Resume in Terminal” on its card, or terminate it there first.');
-const HELD_LOST_KEY = i18nKey('The program of this conversation still runs on {machine}, where nobody can read or answer it, so nothing was started. Resume it from its window and confirm to end it first, or terminate it on its card.');
+const HELD_RUNS_KEY = i18nKey('This conversation still runs in a terminal on {machine}, so nothing was started. You can go back into it from its window, and end it there.');
+const HELD_OTHER_KEY = i18nKey('This conversation still runs in a terminal on {machine}, on another account than the one chosen for it, so nothing was started. You can go back into it as it runs from its window, and end it there.');
+const HELD_UNKNOWN_KEY = i18nKey('This conversation still runs in a terminal on {machine}, on an account VibeSpace does not know, so nothing was started. You can go back into it as it runs from its window, and end it there.');
+const HELD_LOST_KEY = i18nKey('The program of this conversation still runs on {machine}, where nobody can read or answer it, so nothing was started. Resume it from its window and confirm to end it first.');
 const MUTE_KEY = i18nKey('{machine} isn’t responding — couldn’t verify whether this conversation is still running there. Retry in a moment.');
+const BARRED_KEY = i18nKey('{machine} does not allow VibeSpace to start sessions there, so nothing was started. Its own allow list leaves that off; only re-running its pairing command changes the list (Remote → its row → Pairing command).');
+const SHUT_KEY = i18nKey('{machine} and this VibeSpace do not accept each other, so it is not known whether this conversation still runs there. Nothing was started. Look at its row under Remote.');
+const UNASKED_KEY = i18nKey('{machine} does not let VibeSpace look there by itself, so it is not known whether this conversation still runs there. Nothing was started. Resume it from its window, or change its Hub automation (Remote → its row → Who can use it).');
 const ANOTHER = i18nKey('another machine'), ANOTHER_FIRST = i18nKey('Another machine');   // …in a sentence, and as its first word
 /** NO START ENDS A PROGRAM THAT LIVES AND WHOSE END NOBODY ASKED FOR (主开发 r16737, r16746): the terminal of the same conversation still runs there · …and no window can be opened on it */
 const HELD_RUNS = 'held-running', HELD_LOST = 'held-lost';
 /** where that is, for a sentence → { machine: the name a person gave it, else «another machine», words: that one is an interface word (src/lib/stopped-why.js i18nParams) } */
 const placeOf = (h, first = false) => { const n = givenName(h); return n ? { machine: n, words: null } : { machine: first ? ANOTHER_FIRST : ANOTHER, words: ['machine'] }; };
 const refusalAt = (h, code, key) => { const at = placeOf(h, key.startsWith('{machine}')); return { code, message: key.replace(/\{machine\}/g, () => at.machine), i18n: { key, params: { machine: at.machine }, ...(at.words ? { words: at.words } : {}) } }; };
-/** `why`: the account asked for is why it is not gone back into: 'other' = it runs on another one, 'unknown' = this hub does not know which */
-const heldRuns = (h, why = null) => refusalAt(h, HELD_RUNS, why === 'other' ? HELD_OTHER_KEY : why === 'unknown' ? HELD_UNKNOWN_KEY : HELD_RUNS_KEY);
-/** …`heldSid`: which one, so that the page can ask the person and name it in the yes; `hostId`: on which machine, for a page that named none (the create inferred it) */
+/** `why`: the account asked for is why it is not gone back into: 'other' = it runs on another one, 'unknown' = this hub does not know which. `heldSid`: which one, so that
+ *  the page can offer the person the way back into it, or ask, and name it in the yes; `hostId`: on which machine, for a page that named none (the create inferred it) */
+const heldRuns = (h, sid, why = null) => ({ ...refusalAt(h, HELD_RUNS, why === 'other' ? HELD_OTHER_KEY : why === 'unknown' ? HELD_UNKNOWN_KEY : HELD_RUNS_KEY), heldSid: String(sid), hostId: h.id });
 const heldLost = (h, sid) => ({ ...refusalAt(h, HELD_LOST, HELD_LOST_KEY), heldSid: String(sid), hostId: h.id });
 /** the look was not answered: never read as «nothing runs there» */
 const heldMute = (h) => refusalAt(h, 'keeper-probe-failed', MUTE_KEY);
+/** …and the look refused by name for good, by the machine's own allow list or by the link between the two: nobody is told to try again in a moment (主开发 r16837) */
+const heldBarred = (h, code) => refusalAt(h, code, code === 'op-not-allowed' ? BARRED_KEY : SHUT_KEY);
+/** …and the look its Hub automation list refuses, or asks a person about who does not answer (src/hub-act-policy.js): a start nobody pressed; a person's press passes that list */
+const heldUnasked = (h, code) => refusalAt(h, code, UNASKED_KEY);
 /** THE END A PERSON's PRESS ASKS FOR BEFORE ITS START (主开发 r16746): `endHeld` of a create: true = whichever terminal of this conversation runs there (a Restart, a move to another
  *  account), or the very holder a person was asked about → that, else null. Never a create nobody pressed (`press`: false) */
 const endAskedOf = (data, { press = true } = {}) => (press && data && (data.endHeld === true || (typeof data.endHeld === 'string' && sidOk(data.endHeld))) ? data.endHeld : null);
@@ -428,4 +435,4 @@ const wayBackOf = (data, { dial = false } = {}) => (!data || data.heldSid == nul
 /** …and its refusal where no program of that conversation is met there any more */
 const heldGone = (h) => refusalAt(h, 'held-gone', HELD_GONE_KEY);
 
-module.exports = { wayBackOf, heldGone, heldRuns, heldLost, heldMute, endAskedOf, placeOf, givenName, HELD_RUNS, HELD_LOST, startSpec, againSpec, stopSpec, stopOf, findSpec, parseStop, parseFind, stopped, sidOk, WORDS, HELD_WORD, UNREAD_WORD, EXIT_ENDED, EXIT_CLIENT_LOST, EXIT_NO_ROAD, OVER, overOf, _texts: { LAUNCH, START, AGAIN, STOP, FIND, INNER } };
+module.exports = { wayBackOf, heldGone, heldRuns, heldLost, heldMute, heldBarred, heldUnasked, endAskedOf, placeOf, givenName, HELD_RUNS, HELD_LOST, startSpec, againSpec, stopSpec, stopOf, findSpec, parseStop, parseFind, stopped, sidOk, WORDS, HELD_WORD, UNREAD_WORD, EXIT_ENDED, EXIT_CLIENT_LOST, EXIT_NO_ROAD, OVER, overOf, _texts: { LAUNCH, START, AGAIN, STOP, FIND, INNER } };

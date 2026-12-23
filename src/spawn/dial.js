@@ -20,6 +20,7 @@ const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder: a pa
 const { withPriority } = require('./line.js'); // …and the SAME words in front of the device's spec (PURE)
 const HOLD = require('./dial-hold.js'); // B-fb3d: dtach on the machine holds a terminal's program; its start line runs once
 const { attachRefusal } = require('../resume-line.js'); // an automation's resume goes on with no program that runs already
+const { lookRefused } = require('../server/dial-holds.js'); // …and a look at that machine refused by name for good
 const { hasWriterSweep } = require('../resume-store'); // B-fb3d: a terminal's harness may declare no sweep of its own
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 const HOLD_DARK_KEY = i18nKey('This server could not read or clear its own record of a terminal on {machine}. The cause is this server’s disk, not {machine}: nothing was opened or ended there. Retry in a moment.');
@@ -214,13 +215,14 @@ function dialLadder(c) {
               const endAsked = HOLD.endAskedOf(data, { press: !(ws && ws._headless) });   // a person's press that says so: a Restart, a move to another account, the yes of the question about one nobody can reach
               const heldSays = (k) => {
                 const no = (m) => { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...m })); return true; };
+                if (k && k.refused) return no(k.refused);   // refused by name for good (its allow list, no shell on that Windows machine): its own words, never «retry in a moment»
                 if (k && k.window) { return no({ code: 'resume-already-live', ...k.window, message: 'This conversation is already running in a live session — opening that instead of starting a second copy.' }); }
                 if (k && k.coming) { return no({ code: 'resume-in-flight', message: 'This conversation is already being resumed — its window opens when that finishes.' }); }
                 const at = HOLD.placeOf(h), there = (m) => (at.words ? { ...m, i18n: { ...m.i18n, words: at.words } } : m);   // a machine nobody named is no id in a sentence
                 if (k && k.mayWrite) { return no(there(sweepBlock({ unproven: [k.mayWrite] }, at.machine))); }
                 if (k && k.dark) { return no(there(holdDark(at.machine))); }   // the machine answered; what this hub owes there, or a record it kept, could not be read
                 // it lives there and nobody asked for its end (主开发 r16737, r16746): refused by name, nothing started, nothing ended
-                if (k && (k.held || k.lost)) { console.log(`[dial] the held terminal ${k.held || k.lost} runs ${String(data.resumeId).slice(0, 8)}${k.lost ? ' and no window can reach it' : ''} — nothing is started beside it`); return no(k.held ? HOLD.heldRuns(h, k.why) : HOLD.heldLost(h, k.lost)); }
+                if (k && (k.held || k.lost)) { console.log(`[dial] the held terminal ${k.held || k.lost} runs ${String(data.resumeId).slice(0, 8)}${k.lost ? ' and no window can reach it' : ''} — nothing is started beside it`); return no(k.held ? HOLD.heldRuns(h, k.held, k.why) : HOLD.heldLost(h, k.lost)); }
                 return k ? false : no(HOLD.heldMute(h));
               };
   async function terminal() {
@@ -267,7 +269,6 @@ function dialLadder(c) {
                 // an end of that program is still out (a Terminate whose window went by itself meanwhile): waited for, and the window that waits says so (row B-ce17)
                 const wait = (o) => { try { ws.send(JSON.stringify({ type: 'create-waiting', reqId: data.reqId, what: 'end', waitsFor: h.name, ...o })); } catch { } };
                 const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, account: data.accountId || null, back, end: endAsked, onWait: (ms) => wait(ms ? { ms } : { done: true }) });
-                if (k && k.refused) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...k.refused })); return; }   // refused by name for good (no shell on that Windows machine): its own words, never «retry in a moment»
                 if (heldSays(k)) return;
                 if (k.sid) { heldSid = k.sid; console.log(`[dial] the held terminal ${k.sid} runs ${data.resumeId.slice(0, 8)} — attaching, nothing started`); }
                 if (k.sid) {   // the program's own account, as this hub has it on record, or not known; what else it runs with nobody has read: never this start's
@@ -396,10 +397,9 @@ function dialLadder(c) {
               // …an automation's own start looks whatever account it names: the sweep below ENDS the program that still runs, and that is no automation's to do
               if (!dialKeeperSid && data.resume && data.resumeId && (!data.accountId || data._loginSaid === true || ws._byKey === true) && /^[\w-]+$/.test(data.resumeId)) {
                 try {
-                  const k = await hosts.findKeeperFor(h.id, data.resumeId);
+                  const k = await hosts.findKeeperFor(h.id, data.resumeId, { press: !(ws && ws._headless), by: ws && ws._actBy });
                   if (k?.error) {
-                    ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'keeper-probe-failed',
-                      message: `${h.name} isn’t responding — couldn’t verify whether this conversation is still running there. Retry in a moment.` }));
+                    ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...(lookRefused(h, k) || HOLD.heldMute(h)) }));   // refused by name for good, or not answered just now
                     return;
                   }
                   const no = k?.sid && attachRefusal(ws, h.name);   // an automation's own resume goes on with no program that runs already
@@ -411,7 +411,7 @@ function dialLadder(c) {
               // history window's Resume, a reply in For you, «Resume all», a wake) is refused by name. One whose end is owed, or that this very press asks to end, is ended first, by its record
               if (!dialKeeperSid && data.resume && data.resumeId && !data.fork && dialBridge?.holds && /^[\w-]+$/.test(data.resumeId)) {
                 const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, look: true, end: endAsked });
-                if (!(k && k.refused) && heldSays(k)) return;   // (no shell on that Windows machine: it holds no terminal either)
+                if (!(k && k.refused && k.refused.code === 'windows_no_shell') && heldSays(k)) return;   // (no shell on that Windows machine: it holds no terminal either)
               }
               if (!dialKeeperSid && (await sweepBeforeResume()) === null) return;   // never for a pipe-ATTACH (above, beside its text)
               try {

@@ -64,6 +64,14 @@ const NO_SHELL_KEY = i18nKey('this needs a POSIX shell ({shell}), and this Windo
 const UNJUDGED_KEY = i18nKey('“{name}” may still run on {machine}, and VibeSpace cannot end it'), UNJUDGED_PLAIN_KEY = i18nKey('The program of a closed terminal may still run on {machine}, and VibeSpace cannot end it');
 const UNJUDGED_WHY_KEY = i18nKey('VibeSpace cannot make sure which process it is, so it does not end it. Only you can end it there.');
 const UNJUDGED_PID_KEY = i18nKey('It was started as process {pid}; check that this is still that program before you end it.');
+/** A LOOK REFUSED BY NAME FOR GOOD (`e`: its error, or what hosts.findKeeperFor kept of one) → the refusal a person reads, else null: not answered just now. The machine's own allow
+ *  list, a link the two do not accept, no shell on that Windows machine (主开发 r16837: «retry in a moment» would be tried for ever) */
+function lookRefused(h, e) {
+  const code = (e && e.code) || '';
+  if (code === 'windows_no_shell') return { code, message: e.message || e.reason, i18n: { key: NO_SHELL_KEY, params: { shell: (e.params && e.params.shell) || 'sh' } } };
+  if (code !== 'act_without_by' && POLICY_REFUSALS.includes(code)) return HOLD.heldUnasked(h, code);   // (an asker spelled wrong is this hub's own fault, no list's) a start nobody pressed, on a machine whose Hub automation list lets nobody in, or asks first and nobody answered
+  return ROAD_REFUSALS.has(code) ? HOLD.heldBarred(h, code) : null;
+}
 const absent = (e) => !!e && e.code === 'ENOENT';
 const BY = /^(human|agent|job|system):[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,159}$/;   // hub-act-policy's spelling
 const UNFOUND = '+unfound';   // encodeURIComponent writes no «+»
@@ -489,14 +497,26 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
     if (hostId) { barred.delete(hostId); news(hostId); settle(hostId); }
   });
 
+  /** the look itself: one fixed text that only reads → what it said, null: it did not run to its end */
+  async function lookAt(hostId, conversationId, { by, backend }) {
+    const dm = await hosts.deviceBounded(hostId, 15000);
+    const spec = HOLD.findSpec({ conversationId, locks: locksOf(backend) });
+    return HOLD.parseFind((await dm.runCmd(spec.cmd, spec.args, { timeoutMs: 15000, by, consent: true }))?.stdout);   // the create is the consent (as src/server/remote-cli.js). Never the STOP below
+  }
+  /** WHICH HOLDER RUNS THAT CONVERSATION THERE NOW → its id, or null: none, or not known. For a question whose yes a person may give much later (a create that asked for the end of whichever
+   *  runs, refused for another cause: src/ws-create.js): that yes ends the one that ran when it was asked, never one that somebody went back into since (主开发 r16837) */
+  async function holderOf(hostId, conversationId, { by = 'system:spawn', backend = 'claude' } = {}) {
+    try { if (hosts.get(hostId).transport !== 'dial') return null; const r = await lookAt(hostId, conversationId, { by, backend }); return (r && [...r.live, ...r.lost].find((sid) => !windowOf(sid))) || null; } catch { return null; }
+  }
+
   /**
    * The living holder of a conversation there → { sid } attach to it (with `account`, the one this hub knows it runs on; the way back's may be null: not known) · {} none, a start may follow · or why neither: { window } a live window of
    * this hub holds it (the live guard's fields: a CLI whose conversation this hub never learned passes that guard) · { coming } its window may
    * still be on its way back at this start, or a start is under way there (its program not on record yet) · { mayWrite: pid } the machine
    * answered, and a program that may write this conversation could not be judged, or had to go first and was not confirmed gone, or is a listed
    * window's that comes back at the next start only, or this hub cannot read just now what is owed there · { dark } that last one, with no pid on
-   * the machine's record to name: this hub's own records (what is owed, a window's kept one) are the cause, the machine did answer · { refused } the ask refused by name for good (no
-   * shell there), in the refusal's own words · null no answer. A listed record that cannot be read at all (`unsure`), or roads «not known» for
+   * the machine's record to name: this hub's own records (what is owed, a window's kept one) are the cause, the machine did answer · { refused } the ask refused by name for good (`lookRefused`:
+   * its allow list, no shell there), in the refusal's own words · null no answer. A listed record that cannot be read at all (`unsure`), or roads «not known» for
    * this whole start: a living holder is still met, and nothing is ended.
    * A holder that is met says whose account it runs on, as far as this hub knows: `account` = that one's id, `own` = that machine's own login, neither = not known.
    * NO START ENDS A PROGRAM THAT LIVES AND WHOSE END NOBODY ASKED FOR (主开发 r16737, r16746): { held, why } it runs there, and not on the `account` that was
@@ -519,9 +539,7 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
     try {
       const h = hosts.get(hostId);
       for (const w of bridge?.goneNow?.(h.deviceId) || []) await oweGone(w);
-      const dm = await hosts.deviceBounded(hostId, 15000);
-      const spec = HOLD.findSpec({ conversationId, locks: locksOf(backend) });
-      const r = HOLD.parseFind((await dm.runCmd(spec.cmd, spec.args, { timeoutMs: 15000, by, consent: true }))?.stdout);   // the create is the consent (as src/server/remote-cli.js): one fixed text that only reads. Never the STOP below
+      const r = await lookAt(hostId, conversationId, { by, backend });
       if (!r) return null;
       const named = [...r.live, ...r.lost, ...r.unread];
       const mayWrite = (sid, pid = null) => { const p = pid || r.pids[sid]; return p ? { mayWrite: p } : { coming: true }; };   // no pid on record yet: a start under way there
@@ -572,10 +590,10 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
       return lost ? { lost } : {};
     } catch (e) {
       log(`the look for a holder of ${String(conversationId).slice(0, 8)} was not answered: ${(e && (e.code || e.name)) || 'error'}`);
-      return e && e.code === 'windows_no_shell' ? { refused: { code: e.code, message: e.message, i18n: { key: NO_SHELL_KEY, params: { shell: (e.params && e.params.shell) || 'sh' } } } } : null;
+      let h = null; try { h = hosts.get(hostId); } catch { } const refused = h && lookRefused(h, e); return refused ? { refused } : null;
     }
   }
-  return { stop, ending, owe, forget, take, settle, find, leave, windowGone, holdOf, resumableOf, _waiting: () => timers.size, _known: () => ranOn.size, _swept: () => swept, _owing: () => owing };
+  return { stop, ending, owe, forget, take, settle, find, holderOf, leave, windowGone, holdOf, resumableOf, _waiting: () => timers.size, _known: () => ranOn.size, _swept: () => swept, _owing: () => owing };
 }
 
-module.exports = { create };
+module.exports = { create, lookRefused };

@@ -946,8 +946,7 @@ function heldProgramsOf(home, { sockDir = '/tmp', uid = typeof process.getuid ==
       const m = path.join(root, sid); if (fs.existsSync(path.join(m, 'bare'))) continue;
       const [p, start, boot = '', hp, ht] = linesOf(path.join(m, 'p')), pid = Number(p);
       if (!(pid > 1) || !PI.shownStart(start)) continue;
-      process.kill(pid, 0);   // gone: no `ps` is run for it (a Mac's birth costs one)
-      const sock = fs.statSync(path.join(sockDir, `vs-${sid}`)); if (!sock.isSocket() || (uid !== null && sock.uid !== uid)) continue;
+      const sock = fs.statSync(path.join(sockDir, `vs-${sid}`)); if (!sock.isSocket() || (uid !== null && sock.uid !== uid)) continue;   // first: a program that ended took its socket along, and a birth costs a Mac one `ps`
       if (PI.tokenVerdict(pid, start, boot) !== 'same' || (hp && ht && ['gone', 'zombie', 'pid-recycled'].includes(PI.tokenVerdict(Number(hp), ht, boot)))) continue;
       const conv = String(linesOf(path.join(m, 'c'))[0] || '').trim();
       holds.push({ sid, pid, start, conv: /^[\w-]{1,200}$/.test(conv) ? conv : '' });

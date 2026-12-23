@@ -778,7 +778,7 @@ console.log('§8b the ROUTE with a reopen dep');
 {
   // row B-fb3d (主开发 r16737 (2)): A REPLY TO A CONVERSATION WHOSE TERMINAL STILL RUNS ON A PAIRED MACHINE. The hub's create refuses the chat by name (its own legs: test-dial-terminal-back); here that very
   // refusal through the REAL reopen, the REAL route, the REAL list and the page's REAL send: the item stays open and unanswered, the words stay in the box, the sentence stands where the person pressed
-  const no = require(path.join(REPO, 'src/spawn/dial-hold.js')).heldRuns({ id: 'dial-m1', name: 'desk', deviceId: 'dev-1' }), OPS = require(path.join(REPO, 'src/server/conversation-ops.js')), active = new Map(); let asked = 0;
+  const no = require(path.join(REPO, 'src/spawn/dial-hold.js')).heldRuns({ id: 'dial-m1', name: 'desk', deviceId: 'dev-1' }, 'h-7'), OPS = require(path.join(REPO, 'src/server/conversation-ops.js')), active = new Map(); let asked = 0;
   const ops = OPS.forDeps({ handleCreate: async (ws, data) => { asked++; ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...no })); }, activeSessions: active });
   const road = require(path.join(REPO, 'src/server/inbox-reopen.js')).create({ getOpenConversation: () => (spec, by, o) => ops.openConversation(spec, by, o), activeSessions: active, discover: async () => ({ cwd: '/srv/u', host: 'dial-m1', name: 'x' }), keptOf: async () => null, log() { } });
   const H = harness(undefined, { reopen: (item, o) => road.reopen(item, o) }), item = H.userTodos.add('claude:ended-12', { origin: 'agent', text: 'Ship it?' }), WORDS = 'yes — ship after the tests\nand tell me when';

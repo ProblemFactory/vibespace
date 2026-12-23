@@ -344,6 +344,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             data.keeperSid = way.sid; data.ignoreNoConvo = true;
             for (const k of ['accountId', 'poolPin', 'restartOf', 'endHeld']) delete data[k];
           }
+          // A PRESS THAT ASKED FOR THE END OF WHICHEVER PROGRAM RUNS THERE (`endHeld: true`) and is refused for another cause is asked again by a dialog that may stand for hours: the
+          // refusal names the one that runs now, and the yes ends that one alone (主开发 r16837; the page: src/lib/session-lifecycle.js)
+          const endNamed = async () => { const sid = data.hostId && data.resumeId && HOLD.endAskedOf(data, { press: !ws._headless }) === true && dialBridge?.holds?.holderOf ? await dialBridge.holds.holderOf(data.hostId, String(data.resumeId), { by: ws._actBy || 'system:spawn', backend }) : null; return sid ? { heldSid: sid } : {}; };
           // ...and the guard below waves a request through only for a fork that something MINTS, never for the word alone
           if (capsOf(backend).streamProtocol && data.resume && data.resumeId && !forkMinter) {
             // B-f698 verify r1: TWO resumes of one conversation in flight at once BOTH passed this guard — a create
@@ -408,7 +411,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               const known = (() => { try { return !!findSessionJsonlPath(data.resumeId, data.cwd || ''); } catch { return false; } })();
               global.__vsEvent?.('resume-refused-no-transcript', known ? 'transcript-exists' : 'transcript-absent');
               ws.send(JSON.stringify({
-                type: 'error', reqId: data.reqId, code: 'no-convo-breaker', resumeId: data.resumeId, transcriptKnown: known,
+                type: 'error', reqId: data.reqId, code: 'no-convo-breaker', resumeId: data.resumeId, transcriptKnown: known, ...(known ? await endNamed() : {}),
                 message: known
                   ? 'The last resume attempt failed: the CLI could not find this conversation in the folder it was started from — but a transcript for it DOES exist, so the conversation is NOT lost. Check the session\'s working directory / machine, then try again (further attempts are paused for a few minutes to avoid a crash loop).'
                   : 'The last resume attempt failed with "no conversation found", and no transcript for it turned up on this machine or in the cache. It may have ended before anything was written — or it lives on a machine this instance can\'t see right now. Further attempts are paused for a few minutes; nothing has been deleted.',
@@ -459,7 +462,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   console.log(`[session] resume host inferred: ${data.resumeId.slice(0, 8)} → ${owners[0]} (host-less resume of a cached remote conversation)`);
                   if (!data.keeperSid) {
                     try {
-                      const k = await hosts.findKeeperFor(owners[0], data.resumeId);
+                      const k = await hosts.findKeeperFor(owners[0], data.resumeId, { press: !(ws && ws._headless), by: ws && ws._actBy });
                       // findKeeperFor scans ~/.vibespace/<each>/state/sessions = AGENTD pipe
                       // sids — tag them (B-218d): the ssh branch must adopt via the
                       // attach-cli, NOT the legacy keeper binary (which only knows
@@ -467,8 +470,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                       // k.error = the probe FAILED (host lag) — refuse rather than
                       // sweep+respawn onto a possibly-live claude (2.271.0 T1-1).
                       if (k?.error) {
-                        ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'keeper-probe-failed',
-                          message: `${owners[0]} isn’t responding — couldn’t verify whether this conversation is still running there. Retry in a moment.` }));
+                        const at = hosts.get(owners[0]); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...(require('./server/dial-holds.js').lookRefused(at, k) || HOLD.heldMute(at)) }));   // refused by name for good, or not answered just now
                         return;
                       }
                       const no = k && require('./resume-line.js').attachRefusal(ws, machineNameOf(owners[0]));   // an automation's own resume goes on with no program that runs already
@@ -694,7 +696,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             if (missing && !SP.homeFallback) {
               global.__vsEvent?.('spawn-cwd-missing', `${data.hostId ? 'host' : 'local'}/${data.resume ? 'resume' : 'new'}`);
               ws.send(JSON.stringify({
-                type: 'error', reqId: data.reqId, code: 'cwd-missing', cwd, hostName: hostName || undefined,
+                type: 'error', reqId: data.reqId, code: 'cwd-missing', cwd, hostName: hostName || undefined, ...await endNamed(),
                 message: `Working directory does not exist${data.hostId ? " on the session's machine" : ''}: ${cwd}` +
                   (data.resume ? ' — the folder may have been moved or deleted; restore it or start a new session in a valid folder.' : ''),
               }));

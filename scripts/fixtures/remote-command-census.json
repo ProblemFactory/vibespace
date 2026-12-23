@@ -165,7 +165,7 @@
   },
   {
    "file": "src/hosts.js",
-   "at": "const out = String(await this._hostShell(h, RC.remoteCommand(script, [conversationId]), { timeoutMs: 15000 }) || '');   // a refusal of the builder: a probe failure (the sentinel below)",
+   "at": "const out = String(await this._hostShell(h, RC.remoteCommand(script, [conversationId]), { timeoutMs: 15000, by: /^human:/.test(by || '') ? by : undefined, consent: press === true }) || '');   // a ref",
    "n": 1,
    "cls": "built"
   },
