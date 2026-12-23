@@ -29,6 +29,7 @@
  * LAW 4, THE CARD KINDS: `kindOf` classes every card's key — FILE-BACKED (m:, u:, t:, a frame-stamped h:) or HUB-ONLY (s<seq>, an h:
  * with no record uuid, the fixed ids of the hub's own makers) — and test-card-lines holds every minting site to a row.
  */
+const { isDeepStrictEqual } = require('node:util');
 const { cutOf, isPersonPrompt, isSummary } = require('../rewind-cut.js');
 const HOMES = require('../card-homes.js');
 const { placeId } = require('../history-seam.js');
@@ -178,7 +179,7 @@ const REKEY_HOLDERS = [
   row('mm', '_settling', 'cannot', 'a settle window ({until, hook})'),
   row('mm', '_queueVerbs', 'cannot', 'the queue\'s verb list'),
   row('mm', '_lastServedModel', 'cannot', 'a model name'),
-  row('mm', '_listFacts', 'cannot', 'while a list is converted: what it says of the places it passed over (src/read-once.js listFacts), by record — null outside a conversion'),
+  row('mm', '_listFacts', 'cannot', 'while a list is converted: what it says of the places it passed over and of the answers to close (src/read-once.js listFacts), by record — null outside a conversion'),
   row('mm', 'listeners', 'cannot', 'functions'),
   row('mm', 'recordTable', 'cannot', 'the record table\'s functions'),
   row('mm', '_refusalOf', 'cannot', 'the reader its harness\'s descriptor handed in (B-e243, src/normalizers.js createMessageManager): a function, no card id'),
@@ -444,7 +445,7 @@ const SESSION_NO_CARD = [
   ["_resetCreditStale", "a yes or no"],
   ["_resetCreditUnwrittenFor", "an identity and reset time key"],
   ["_resetCreditsSeen", "a count, a time and an identity key"],
-  ["_residentStart", "a file inode, device and byte offsets"],
+  ["_residentStart", "a file inode, device and byte offsets, names of messages"],
   ["_restoreAgentTasks", "tool_use ids and agent ids"],
   ["_restoreBuf", "a file name, lengths and offsets"],
   ["_resumeLoad", "a loading state word, a byte count, a time and two yes or no"],
@@ -584,23 +585,25 @@ function rekeyMay(session) {
  *  knows the two names are one card (src/lib/history-causes.js cardNames). `mm`: the live conversation's normalizer; `cards`: the page's.
  *  TWO PLACES OF THE FILE ARE TWO CARDS (主开发 r16180): `from` = the line the list begins at (its stamp's; null: not known, by the name as before). A card read
  *  from a line above it is none of the list's, whatever name it wears: it stays what the file says, and where the list holds that name it goes
- *  out under one of its own (placeOf) */
-function asHeld(mm, cards, { from = null } = {}) {
+ *  out under one of its own (placeOf). BUT FOR ONE THE LIST HAS FROM THE OUTPUT RING ALONE (`ring`, the stamp's word: src/session-store.js _seamCut; a page of a jump is asked without it, for
+ *  no list stands beside it): no line of the list's own part is that record, so the one above is no second place of it but the held card itself, and stands once (ofRing) */
+function asHeld(mm, cards, { from = null, ring = null } = {}) {
   if (!mm || !Array.isArray(mm.messages) || !mm.messageIndex || !Array.isArray(cards) || !cards.length) return cards;
   const own = `${mm.sessionId}:`, sent = new Set(), out = [];
   const wornBy = wornIn(mm);
+  const put = (h, c) => {
+    if (sent.has(h.id)) return;
+    sent.add(h.id);
+    const { srcLine, ...rest } = c.rewound && !h.rewound ? { ...h, rewound: c.rewound } : h;
+    out.push(Number.isFinite(c.srcLine) ? { ...rest, srcLine: c.srcLine } : rest);
+  };
   for (const c of cards) {
-    if (c && Number.isFinite(from) && Number.isFinite(c.srcLine) && c.srcLine < from) { out.push(placeOf(mm, c, c.srcLine, wornBy)); continue; }
+    if (c && Number.isFinite(from) && Number.isFinite(c.srcLine) && c.srcLine < from) { const h = ring ? ofRing(mm, ring, c, sent) : null; if (h) put(h, c); else out.push(placeOf(mm, c, c.srcLine, wornBy)); continue; }
     const id = c && typeof c.id === 'string' ? c.id : '', rk = id.startsWith(own) ? id.slice(own.length) : '';
     const same = /^[mut]:/.test(rk) ? mm.messageIndex.get(id) : null;
     const held = (rk.startsWith('u:') ? wornBy(rk.slice(2)) : []).concat(same && (!rk.startsWith('m:') || sameBlock(same, c)) ? [same] : []);   // a batch: the members under their hash keys, then the last one, which its record names
     if (!held.length) { out.push(c); continue; }
-    for (const h of held) {
-      if (sent.has(h.id)) continue;
-      sent.add(h.id);
-      const { srcLine, ...rest } = c.rewound && !h.rewound ? { ...h, rewound: c.rewound } : h;
-      out.push(Number.isFinite(c.srcLine) ? { ...rest, srcLine: c.srcLine } : rest);
-    }
+    for (const h of held) put(h, c);
   }
   return out;
 }
@@ -614,6 +617,16 @@ function wornIn(mm) {
     }
     return worn.get(u) || [];
   };
+}
+/** the list's card that a page's card `c`, of a line above the list, is: `ring` has its record's name, and the two say the same (a call: it stands as far in both, its answer with it), none of them taken back where the
+ *  other is not. By the words, not by the block's number: a ring cut inside a message counts from there, and a page that begins inside one says its line (src/history-seam.js exitId); each of the list's is one card of
+ *  the page (`sent`). null: none does, and both stand */
+function ofRing(mm, ring, c, sent) {
+  const as = (m) => (Array.isArray(m.content) && m.content[0] && m.content[0].type) || null;
+  const own = `${mm.sessionId}:`, id = c.role === 'tool' ? String(c.id) : String(c.id).replace(/(?:@L\d+)?(?:\.\d+)?$/, '');
+  if (!id.startsWith(own) || !ring.has(id.slice(own.length))) return null;
+  for (let n = 0, h; (h = mm.messageIndex.get(n ? `${id}.${n}` : id)); n++) if (!sent.has(h.id) && h.role === c.role && !c.rewound === !h.rewound && (c.role === 'tool' ? h.status === c.status && as(h) === as(c) : isDeepStrictEqual(h.content, c.content))) return h;
+  return null;
 }
 /** a card, or a search's hit, of the file's line `line` above the list: itself, or a copy whose name says that line where the list holds the name */
 function placeOf(mm, x, line, wornBy) {

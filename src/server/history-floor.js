@@ -155,7 +155,7 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
   const border = mm.artifactSlab || {};   // of what the pages lay: a store's card that just left is below it, whatever its clock said, and it never moves down (a clock set back), or what the pages hold already would be drawn in the list too
   const slab = { slabFirstAt: Math.max(Number(border.slabFirstAt) || 0, Number(card.ts) || 0, ...[...dues.values()].map((d) => d.at)), slabLastAt: border.slabLastAt || 0 };
   const holders = LEAVES.filter((name) => mm[name] != null).map((name) => [name, without(mm[name], gone)]).filter(([name, v]) => v !== mm[name]).map(([name, v]) => [name, name === '_askIds' && v && !v.size ? null : v]);   // an empty set of asks reads «nothing waits» while a helper's may stand with no card
-  const start = { ...stamp, byte, skipped: 0, runCut: null, held: false, ...(stamp.byte === 0 ? { seeded: true } : {}) };   // the rest as it was: `kept`, `ahead` (nothing here proves it may go)
+  const start = { ...stamp, byte, skipped: 0, runCut: null, held: false, ...(stamp.byte === 0 ? { seeded: true } : {}) };   // the rest as it was: `kept`, `load` (which bytes the records were read from does not move with a floor), `ahead` (nothing here proves it may go), `ring` (names)
   const floor = Object.freeze({ at, line, file: require('../transcript-service.js').fileMark(conv, start.dev, start.ino) });
 
   mm.messages = stay;

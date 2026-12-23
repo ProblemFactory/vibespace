@@ -1165,11 +1165,13 @@ export function installChatSeek(ChatView) {
       if (this._disposed || over() || line == null) return null;
     }
     let el = this._gapElForLine(line);
+    if (el && Number(el.dataset?.line) !== line) el = null;   // row B-54e3: a loaded page may have left the line's record out, for it stands elsewhere in the file, and the card before it is another's: the jump finds it
     this._trace?.('jumpTime', { line, path: el ? 'loaded' : 'teleport' });
     if (!el) {
       this._teleAgainNext = again;   // r15270 (7)
       el = await this._seekTeleport(line);
       if (this._lastTeleportRefused) return null;   // r9822 (c): a jump refused on a moved file lands nowhere
+      if (Number.isInteger(this._teleLine)) line = this._teleLine;
       // r15242 (a): A JUMP THAT FAILED LEAVES THE PANE AS IT WAS — it scrolled to the drawn card nearest in time, a place nobody asked for.
       // Only a view that shows the whole conversation lands by time (r10462 (3)): that card is the turn's
       if (!el && !this._atShowsWhole?.()) {
@@ -1225,6 +1227,7 @@ export function installChatSeek(ChatView) {
   },
 
     async _seekTeleport(line) {
+    this._teleLine = null;   // the line this jump came to, where the hub said another than the one asked (below): written once no newer act crossed it
     this._jumpMiss = null;   // 主开发 r9484 MUST 2: why THIS jump drew no card, when it is known — the search's bar says it (chat-search.js landMissWords)
     this._lastTeleportRefused = false;
     // 主开发 r10970 B4: the mark a search hit handed (jumpToFileMatch) is taken — and cleared — BEFORE the early return below, so a jump
@@ -1246,6 +1249,7 @@ export function installChatSeek(ChatView) {
     // faster and — critically — settle their real heights almost instantly, so
     // the scroll lands in one shot. Scrolling up seek-loads more on demand.
     let start = Math.max(0, line - 300), r = null;
+    let landed = null;   // row B-54e3: the hub's word below
     let keep = '';   // 主开发 r16099: the word that keeps a message begun above the page (below)
     // E7 STEP FOUR UNIT C (主开发 r11663): a HELD card's line — the slab read never draws a line the hub holds (its range stops at the
     // resident's start), so this jump reads the AT road's older page ENDING PAST the line (at=1&endLine: the route's own parameter, no new
@@ -1264,7 +1268,9 @@ export function installChatSeek(ChatView) {
     const still = (o) => !this._askStill || this._askStill(rec, o);
     for (;;) {
       // unit C: a held card's read is the at road's ONE older page ending past its line (no short-page retry: it ends where it is asked)
-      r = await this._gapFetch(`/api/session-history-gap?${base}${atRead ? `&at=1&endLine=${line + 1}&count=600${this._gapSidQ()}` : `&startLine=${start}&count=600&whole=1${this._gapSidQ()}${this._atQ()}${keep}`}${rec.file ? `&file=${encodeURIComponent(rec.file)}` : ''}`);   // E7 (r9141 (9)): the stamp's sid rides it; step two: the map's file
+      r = await this._gapFetch(`/api/session-history-gap?${base}${atRead ? `&at=1&endLine=${line + 1}&count=600${this._gapSidQ()}` : `&startLine=${start}&count=600&whole=1${this._gapSidQ()}${this._atQ()}${keep}`}&want=${line}${rec.file ? `&file=${encodeURIComponent(rec.file)}` : ''}`);   // E7 (r9141 (9)): the stamp's sid rides it; step two: the map's file
+      // row B-54e3, unit B: a record its file holds twice stands on a jump's page at its first line; the hub answers round that one and says it, and the jump is for it from here on
+      if (r.ok && Number.isInteger(r.data?.landed)) { this._trace?.('teleport:landed', { line, at: r.data.landed }); start = Math.max(0, start - line + r.data.landed); line = landed = r.data.landed; }
       if (atRead) break;   // unit C: the held read is one page
       // 主开发 r16099: a message begun above the page and going on past the line was left to the older page, the line with it: asked once more, as a page
       // that keeps the rest of such a message (`follows`: its cards under ids no other page has)
@@ -1282,6 +1288,7 @@ export function installChatSeek(ChatView) {
     // 主开发 r11739 M1: a HELD read crossed by a newer act of the person since the search's press (the way back pressed in a live window,
     // a wheel, a minimap press that moved no slab) is stale too: that act stands — nothing drawn, and the search takes no fallback
     if (heldSince != null && this._readerActedSince?.(heldSince)) { this._trace?.('teleport:stale', { line, acted: 1 }); this._lastTeleportRefused = true; return null; }
+    this._teleLine = landed;
     if (!r.ok) {
       this._jumpMiss = 'read';
       this._trace?.('teleport:fail', { line, why: 'fetch' });
@@ -1411,7 +1418,7 @@ export function installChatSeek(ChatView) {
   },
 
     async jumpToFileMatch(match) {
-    const line = match.line;
+    let line = match.line;
     // E5 (主开发 r9267 (9)): A HIT LANDS BY LINE AND AN ID COMPARE — the card whose id equals the hit's (its record part), never the card
     // nearest in time; the release's ±2 s time neighbour stays only for a hit that names no card (the old way's, a paired machine's)
     const byId = () => (match.id ? this._searchCardEl(match.id, match) : null);   // …nor one of another place of the file that wears its name (主开发 r16180)
@@ -1436,10 +1443,12 @@ export function installChatSeek(ChatView) {
         return near;
       }
     }
+    // row B-54e3: a jump that came to another line of the hit's record (`_teleLine`) tells the hit too, for whoever looks for its card next (src/lib/chat-search.js)
     let el = byId() || (match.held === true ? null : this._gapElForLine(line));          // fast path: already in the loaded slab (a HELD card: by id only — unit C, r11663 (a))
+    if (el && match.id && Number(el.dataset?.line) !== line && el !== byId()) el = null;   // …nor the card before it, where a loaded page left the hit's record out (as _jumpToFileTime)
     this._trace?.('jumpMatch', { line, path: el ? 'loaded' : 'teleport' });
     const asked = !el;
-    if (!el) { this._teleFileNext = match.file || null; this._teleHeldNext = match.held === true ? { since: match.since } : null; this._teleAgainNext = () => this.jumpToFileMatch(match.held === true ? { ...match, since: Date.now() } : match); await this._seekTeleport(line); if (this._lastTeleportRefused) return null; await settle(); }   // 主开发 r10742 (1): a hit's line belongs to the file the bar searched — its jump carries that mark (a moved file: the road's own «moved» row)   // E4's jump read: `startLine` 300 above the hit's line, whole=1; 主开发 r10016 R1: a search jump refused (a moved file) or crossed lands nowhere — never on a neighbour by time
+    if (!el) { this._teleFileNext = match.file || null; this._teleHeldNext = match.held === true ? { since: match.since } : null; this._teleAgainNext = () => this.jumpToFileMatch(match.held === true ? { ...match, since: Date.now() } : match); await this._seekTeleport(line); if (this._lastTeleportRefused) return null; if (Number.isInteger(this._teleLine)) line = match.line = this._teleLine; await settle(); }   // 主开发 r10742 (1): a hit's line belongs to the file the bar searched — its jump carries that mark (a moved file: the road's own «moved» row)   // E4's jump read: `startLine` 300 above the hit's line, whole=1; 主开发 r10016 R1: a search jump refused (a moved file) or crossed lands nowhere — never on a neighbour by time
     // r15242 (a): a jump that drew nothing (its cause in _jumpMiss) leaves the pane as it was — a hit that names no card is never landed on
     // the drawn card nearest in time, unless the view shows the whole conversation
     if (asked && this._jumpMiss && !match.id && !this._atShowsWhole?.()) return null;

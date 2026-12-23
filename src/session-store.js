@@ -1805,6 +1805,8 @@ function inFileById(msg) {
   const c = msg.message?.content, all = (type) => Array.isArray(c) && c.length > 0 && c.every((b) => b && b.type === type);
   return !/-0{11,}1?$/.test(String(msg.uuid)) && !all('tool_result') && !(msg.isSynthetic === true && all('image'));
 }
+/** the names a card of this record of the ring may wear in the list (src/message-manager.js recordKey, less the number of the block; `t:` a call it makes) */
+const namesOf = (msg) => [...(msg.message?.id ? [`m:${msg.message.id}`] : []), ...(msg.uuid ? [`u:${msg.uuid}`] : []), ...SEAM.toolUseIdsOf(msg).map((id) => `t:${id}`)];
 const BUF_PROBE = 4096;   // the kept buffer's identity: its first BUF_PROBE chars and the BUF_PROBE chars before its kept end
 const flatCopy = (s) => (' ' + s).slice(1);   // a copy: a plain slice would keep the whole old ring alive after a trim
 /** The buffer's records — parsed once per session: a buffer that only GREW parses the complete lines it gained; a last line
@@ -1862,7 +1864,7 @@ class SessionMessages {
     this._permissionModes = permissionModes || [];
     this._all = null;
     this._again = false;   // does a record stand in this transcript's tail twice (then «the newest» is asked by the records' own times)
-    this._handed = null;   // `_all` less the second places, where there are any (_readOnce): what is shown; the facts' readers keep `_all`
+    this._handed = null;   // `_all` less the second places, where the list has something to say of itself (_readOnce): what is shown; the facts' readers keep `_all`
     this._display = null;
     this._pendingPerms = null;
     this._wrapperMeta = undefined;
@@ -1912,7 +1914,7 @@ class SessionMessages {
       this._seamCut(jsonl, historySessionId, lead);   // E1 (主开发 r7068): the resident starts at a run start, stamped
       this._drawStands(jsonl, session, historySessionId);   // …before the list handed on is made of `_all` (_readOnce): both carry the line
       this._again = memo.again;
-      this._readOnce(memo.other);
+      this._readOnce(memo.other, memo.apart);
       return;
     }
     // (B-299b A5: the two Sets of every record's uuid and message.id built here were read by nothing — gone. The dedup is the
@@ -1955,6 +1957,9 @@ class SessionMessages {
     let ahead = false;   // the ring holds a message from above the tail's first one it shares (_seamCut)
     let unplaced = false;   // …or one the program said before a message the file holds: not in this tail, so written above it (a stretch may begin the tail), never «not written yet»
     const above = !!(lead && lead.entry.spanStart > 0);   // …asked only where a part of the file lies above this tail
+    const ring = new Set();   // the names of the messages the ring alone holds, where the file may have them above this tail (`ring` on the stamp, _seamCut)
+    const apart = new Set();   // …and of each row of them behind one record its first answer: another message than the one it is laid behind, which that one's card must not take for its own (read-once.js listFacts)
+    let rowAt = null;
     let anyInsert = false;
     for (const msg of parsed) {
       if (msg.type === 'control_request' && msg.request?.tool_use_id) { this._pendingPerms[msg.request.tool_use_id] = msg; }
@@ -1971,6 +1976,10 @@ class SessionMessages {
         }
       }
       if ((msg.type === 'user' || msg.type === 'assistant') && (msg.uuid || msg.message?.id)) { if (anchor < firstHit) ahead = true; else if (above && inFileById(msg)) unplaced = true; }
+      if (above && (msg.type === 'user' || msg.type === 'assistant') && inFileById(msg)) {
+        for (const name of namesOf(msg)) ring.add(name);
+        if (msg.type === 'assistant' && rowAt !== anchor) { rowAt = anchor; apart.add(msg); }
+      }
       const list = inserts.get(anchor) || inserts.set(anchor, []).get(anchor);
       list.push(msg);
       anyInsert = true;
@@ -1985,12 +1994,12 @@ class SessionMessages {
       }
       this._all = all;
     }
-    _mergeMemo.set(jsonl, { buffer, kept, all: this._all, perms: { ...this._pendingPerms }, helperResults: this._helperResults, ahead, begin, every: this._everyPlace, other, again: this._again });
+    _mergeMemo.set(jsonl, { buffer, kept, all: this._all, perms: { ...this._pendingPerms }, helperResults: this._helperResults, ahead, begin, every: this._everyPlace, other, again: this._again, ring, apart });
     this._display = this._all.filter(isDisplayMessage);
     this._drawHanded(session, historySessionId);
     this._seamCut(jsonl, historySessionId, lead);   // E1 (主开发 r7068): the resident starts at a run start, stamped
     this._drawStands(jsonl, session, historySessionId);   // …before the list handed on is made of `_all` (_readOnce): both carry the line
-    this._readOnce(other);
+    this._readOnce(other, apart);
   }
 
   /** WHERE THIS LIST BEGINS in the tail it was read from: { entry, cut } — the entry these records came from and the lead cut's answer (k = its first record
@@ -2006,14 +2015,16 @@ class SessionMessages {
    *  of the tail's records; behind the lead cut, so a record that went to the page above and stands again below stays there. `_all` keeps them: a second
    *  place is a place for the ring's messages and evidence for the status readers (a result only it carries still settles its call). `other` = those records, or null.
    *  A list that passes none over is handed on as it is, but where it begins BETWEEN a stretch's two places: no record stands in it twice, and it holds what was said
-   *  above it behind what was written later; that it says too, where a compaction stands before the second place (read-once.js fromAbove). Of a loaded conversation's kept facts (thin) nothing is handed on */
-  _readOnce(other) {
+   *  above it behind what was written later; that it says too, where a compaction stands before the second place (read-once.js fromAbove). Of a loaded conversation's kept facts (thin) nothing is handed on. `apart` = the first answer of each
+   *  row the ring alone has, behind a record of the file: the list says those too, and is then a copy with nothing left out where no place is passed over */
+  _readOnce(other, ring = null) {
     this._handed = null;
     if (this._takenEntry && this._takenEntry.thin === true) return;
     const whole = !!this._residentStart && this._residentStart.byte === 0;
-    if (!other && (whole || this._everyPlace || !this._residentStart)) return;
-    const list = ONCE.listFacts(this._all, other || new Set(), { whole });
-    if (!other && !ONCE.factsOf(list).above) return;
+    const apart = ring && ring.size ? ring : null;
+    if (!other && !apart && (whole || this._everyPlace || !this._residentStart)) return;
+    const list = ONCE.listFacts(this._all, other || new Set(), { whole: whole || this._everyPlace, apart });
+    if (!other && !apart && !ONCE.factsOf(list).above) return;
     this._handed = list;
     this._display = this._handed.filter(isDisplayMessage);
   }
@@ -2037,15 +2048,19 @@ class SessionMessages {
    *  names its key (the slab below mints that key's cards apart). What stands between a message's parts (a call's result, a person's words) goes with it; nothing
    *  that waits for a person does: a message with a call no record answers is held (leadCut), and a permission, or a message not yet taken,
    *  is no record of the file. Shared arrays are never touched: `_all` / `_display` are filtered copies. `ahead` = the merge put messages of the output
-   *  ring in front of the tail's: that list holds cards from above its stamp, so no line says where it begins (src/routes/sessions.js listFrom). */
+   *  ring in front of the tail's: that list holds cards from above its stamp, so no line says where it begins (src/routes/sessions.js listFrom).
+   *  `ring` = the names of the messages it has from the output ring alone, no record of this tail being one of them: not in the file yet, or above the stamp (the ring kept from before, the
+   *  conversation since grown elsewhere). A page that meets one there meets this list's own card (src/server/card-lines.js asHeld).
+   *  `load` = the bytes the records were read from: of a record written twice the list holds the least line in them (src/read-once.js placesFor), whatever is cut off its
+   *  beginning later (src/server/history-floor.js: the stamp's byte moves with a floor, this does not; 主开发 r16307). */
   _seamCut(jsonl, historySessionId, lead = this._leadOf(jsonl, historySessionId)) {
     this._residentStart = null; this._listEnd = null;
     if (this._ownList) { this._residentStart = { ...this._ownList.start }; this._listEnd = listEndOf(this._takenEntry); return; }   // E8 unit 11: its byte is the place after this cut already
     if (!lead) return;
-    const { entry, cut } = lead, k = cut.k;
+    const { entry, cut } = lead, k = cut.k, merged = _mergeMemo.get(jsonl) || {};
     this._listEnd = listEndOf(entry);
     const byte = k && Number.isFinite(entry.starts[k]) ? entry.starts[k] : entry.spanStart;
-    this._residentStart = { ino: entry.ino, dev: entry.dev, byte, skipped: k, runCut: cut.runCut, held: !!cut.held, ...((_mergeMemo.get(jsonl) || {}).ahead ? { ahead: true } : {}) };
+    this._residentStart = { ino: entry.ino, dev: entry.dev, byte, skipped: k, runCut: cut.runCut, held: !!cut.held, ...(merged.ahead ? { ahead: true } : {}), ...(merged.ring && merged.ring.size ? { ring: merged.ring } : {}), ...(Number.isFinite(entry.spanEnd) ? { load: { from: byte, to: entry.spanEnd } } : {}) };
     if (!k) return;
     const gone = new Set(jsonl.slice(0, k));
     this._all = this._all.filter((x) => !gone.has(x));

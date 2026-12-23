@@ -111,4 +111,12 @@ function seamOfAsk({ sid = '', host = '', conv = '', active = null, view = null 
   return { prefix: 'gap', stamp: null, by: 'none' };
 }
 
-module.exports = { VIEW_PREFIX, runKeyOf, leadingRun, trailingRun, exitId, placeId, toolUseIdsOf, toolResultIdsOf, leadCut, seamOfAsk };
+/** THE BYTES A WINDOW's LIST WAS READ FROM → { from, to } | null (row B-54e3, unit B): its load's own word (`load`, src/session-store.js _seamCut); a View History's list says itself
+ *  how far it has gone on since. None: which record stands in the list is not known, and none is taken to */
+function loadOf(stamp, list = null) {
+  const said = stamp && stamp.load && Number.isFinite(stamp.load.from) && Number.isFinite(stamp.load.to) ? stamp.load : null;
+  if (stamp && list && list.end && Number.isFinite(list.end.at)) return { from: said ? said.from : stamp.byte, to: list.end.at };
+  return said;
+}
+
+module.exports = { loadOf, VIEW_PREFIX, runKeyOf, leadingRun, trailingRun, exitId, placeId, toolUseIdsOf, toolResultIdsOf, leadCut, seamOfAsk };

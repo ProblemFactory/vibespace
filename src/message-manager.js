@@ -1051,11 +1051,12 @@ class MessageManager extends MessageWindow {
   }
 
   /** A RECORD IS READ ONCE (主开发 r16307): WHAT WAS PASSED OVER HERE (src/read-once.js listFacts) STILL STOOD IN THE FILE. It ended a rewind's row that waited for the record after it;
-   *  it closed the answer above it (without that the next answer's words would be written into that one's card: _processAssistant asks no id); and it was the newest record, which a
-   *  heal row may name */
+   *  it closed the answer above it (without that the next answer's words would be written into that one's card: _processAssistant asks no id) and a card of pictures likewise (`shut`); and it
+   *  was the newest record, which a heal row may name */
   _passedOver(over, emit = false) {
     if (this._pendingRowCut) this._flushRowCut(emit);
     this._finalizeStreaming(emit);
+    if (this._listFacts) this._listFacts.shut = this._lastPlaced() || null;
     this._tipUuid = over.tip; if (over.turn) this._tipTurnUuid = over.turn;
   }
 
@@ -1116,6 +1117,7 @@ class MessageManager extends MessageWindow {
     // (about 100 bytes a record: the uuid's 36-character string and the set's slot; dropped at the conversion's end, _finishHistory)
     if (!emit && this.recordsFromStart === false && raw && typeof raw.uuid === 'string') (this._fedUuids || (this._fedUuids = new Set())).add(raw.uuid);
     { const over = this._listFacts ? this._listFacts.behind.get(raw) : null; if (over) this._passedOver(over, emit); }
+    if (this._listFacts && this._listFacts.apart && this._listFacts.apart.has(raw)) this._finalizeStreaming(emit);   // the output ring's, behind a record it did not follow (listFacts `apart`): that answer is whole
     this._currentUuid = raw.uuid || null; // JSONL record uuid — needed for fork-from-here (--resume-session-at)
     // the newest record of the conversation itself, a card or none, and the newest one of its turns: the uncut tip a heal row names (_namesThePendingCut)
     if (typeof raw.uuid === 'string' && !raw.isSidechain && !raw.parent_tool_use_id) { this._tipUuid = raw.uuid; if (raw.type === 'user' || raw.type === 'assistant') this._tipTurnUuid = raw.uuid; }
@@ -2636,7 +2638,7 @@ class MessageManager extends MessageWindow {
         && normalizedContent.every(b => b.type === 'image');
       if (isPageImages) {
         const last = this._lastPlaced(); // lane midturn-order: never an afloat message
-        if (last && last.imageAttachment) {
+        if (last && last.imageAttachment && !(this._listFacts && this._listFacts.shut === last)) {
           last.content = last.content.concat(normalizedContent);
           if (emit) this._emit({ op: 'edit', id: last.id, fields: { content: last.content, status: 'complete' } });
           return;

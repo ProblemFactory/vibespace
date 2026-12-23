@@ -313,6 +313,7 @@ const NOT_THERE = new Set(['ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'ELOOP']), SEARC
 /** chat.hideEmptyHooks as the hub's own conversion reads it (server.js sets MessageManager.getSetting) — handed to the convert lane */
 const hideEmptyHooksNow = () => { try { const MM = require('./message-manager').MessageManager; return !MM.getSetting || MM.getSetting('chat.hideEmptyHooks') !== false; } catch { return true; } };
 const SEAM = require('./history-seam.js');   // PURE (E1, 主开发 r7068): the run rule every cut of the seam lands on
+const ONCE = require('./read-once.js');   // PURE (row B-54e3): the lines a page of a window reads, where the file's repeats are told
 const HAT = require('./history-at.js');   // PURE (E7 step one, 主开发 r9141): «history-at» — an older page by id, then by line
 /** E1 (主开发 r7081 hold (b)): a paired machine that did not answer is a CAUSE, never an empty answer — a CODE WORD the page words
  *  in its own sentence; the machine's raw words went to the journal (tryDevice's warn), never to the page. */
@@ -356,7 +357,7 @@ function deviceCause(a) {
  *  inode) changes it. */
 const fileMark = (conv, dev, ino) => require('crypto').createHash('sha256').update(`${conv}\u0000${dev}\u0000${ino}`).digest('base64url').slice(0, 16);
 /** the gap answer as the page may see it: the worker's `fid` taken out; the mark put in when asked (`mark`) */
-const withMark = (gap, conv, mark) => { if (!gap || typeof gap !== 'object' || !gap.fid) return gap; const { fid, ...rest } = gap; return mark && fid && conv ? { ...rest, file: fileMark(conv, fid.dev, fid.ino) } : rest; };
+const withMark = (gap, conv, mark) => { if (!gap || typeof gap !== 'object' || !gap.fid) return gap; const { fid, held, still, ...rest } = gap; return mark && fid && conv ? { ...rest, file: fileMark(conv, fid.dev, fid.ino) } : rest; };
 const readRefusal = (e) => { console.warn(`[transcript] an older range could not be read: ${(e && (e.code || e.message)) || e}`); return Object.assign(new Error('the transcript could not be read'), { code: 'transcript-unreadable' }); };
 
 const BULK = require('./bulk-read');   // B-cd4b r1062: the bulk mark's ONE place
@@ -1250,9 +1251,9 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  ONE, so only a later file that is not there may hand on: one that stood a moment ago (earlierOf's first call is its stat) and is then
    *  not found by its reader (compressed, the folder of its unpacked copy cleaned) is a cause by name, as atPlace's own search has it — the
    *  earlier file read in its place would show the turns taken back and none of the later ones */
-  async function factsAt(r, fp, ceil, always) {
+  async function factsAt(r, fp, ceil, always, told = null) {
     const pieces = await earlierOf(r, fp);
-    try { return await jsonlGapInfoAsync(fp, ceil, { always, runs: runsIn(r), ...(pieces ? { pieces } : {}) }); }
+    try { return await jsonlGapInfoAsync(fp, ceil, { always, runs: runsIn(r), ...(pieces ? { pieces } : told ? { told } : {}) }); }
     catch (e) { throw NOT_THERE.has(e && e.code) && wentBack(r, fp) ? Object.assign(new Error('the later file of the conversation stood and is not there for its reader'), { code: 'found-not-there' }) : e; }
   }
   async function linePartsOf(ref, fp) {
@@ -1287,7 +1288,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  truthiness and passes it back), so the whole family switches atomically
    *  or not at all. E5 unit 1 (主开发 r9267): the search is the PAGE ASK (searchPage below) — the hub's own file through the
    *  transcript pool's search op; a paired machine's through its agent's one-batch `searchFull`, said as the old way. */
-  async function gapInfo(ref, { ceil = null, press = false, always = false, mark = false } = {}) {   // E7 step two: `mark` — the answer names its file (fileMark)   // E1: `ceil` = the load's stamp {ino, byte} (local files only; a device has no resident list)
+  async function gapInfo(ref, { ceil = null, press = false, always = false, mark = false, told = null } = {}) {   // `told(fp)` = what is known of that file's second places, to be judged with its facts (row B-54e3: `gap.read`)   // E7 step two: `mark` — the answer names its file (fileMark)   // E1: `ceil` = the load's stamp {ino, byte} (local files only; a device has no resident list)
     const r = norm(ref);
     const viaDev = await tryDevice(r, 'gapInfo', {});
     if (viaDev && viaDev.refused) return { gap: null, fp: DEVICE_HANDLE + r.host, hostFetchError: null, refused: deviceCause(viaDev) };   // B-574d: the machine's reader refused by name (a compressed record too large, one still being unpacked) — never «no gap»
@@ -1296,12 +1297,13 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const hostFetchError = await refreshRemote(r, { throttled: !press });   // r8097 (1): the throttle is for what the page asks by itself — a person's press asks the machine
     if (r.byAgent && cannotThereWhy(r) && await notItsCopy(r)) return { gap: null, fp: null, hostFetchError: null, refused: Object.assign(new Error('the machine cannot unpack this record, and the copy here is of another file than its window'), { code: 'transcript_reader_restarting', ...cannotThereWhy(r), storageHung: false, readerGone: false, retryAt: null }) };   // B-574d with B-1309 step A: that machine's own word, as `view` says it
     if (await notItsCopy(r)) { const old = tooOld(r); return { gap: null, fp: null, hostFetchError: hostFetchError || `its agent ${old ? 'is too old to give its older lines' : 'gave no answer'}, and the copy here is of another file than its window`, hostFetchCause: old ? 'agent-old' : 'unreachable' }; }   // B-1309 step A: as `view` refuses it
-    const at = await atPlace(r, (p) => factsAt(r, p, ceil, always)), fp = at.fp;   // r15241: the place from memory, the file's facts and first line from the worker
+    let known = null;
+    const at = await atPlace(r, (p) => factsAt(r, p, ceil, always, known = told && !r.host ? told(p) : null)), fp = at.fp;   // r15241: the place from memory, the file's facts and first line from the worker
     // 主开发 r7942: a fetch THROTTLED here (one a 10 s per conversation) asks nothing — the machine's last answer is read from the
     // harness's note, so a Retry soon after a failed probe is the same cause, never «no gap» read as the conversation's start
     const unanswered = r.host ? uncopied(r) : null;   // r8097 (2)(3): its cause, that machine's
     let gap = null, refused = null, unreadable = null;
-    try { if (at.error) throw at.error; if (fp) gap = withMark(at.out, r.sessionId, mark); if (gap && gap.parts) { const { parts } = gap; delete gap.parts; Object.defineProperty(gap, 'parts', { value: parts }); } }   // B-437e unit 1 B2: the files stay the hub's — never in an answer
+    try { if (at.error) throw at.error; if (fp) gap = withMark(at.out, r.sessionId, mark); if (gap && gap.parts) { const { parts } = gap; delete gap.parts; Object.defineProperty(gap, 'parts', { value: parts }); } if (gap && at.out.fid) Object.defineProperty(gap, 'read', { value: { fid: at.out.fid, held: at.out.held || null, told: at.out.still ? known : null } }); }   // B-437e unit 1 B2: the files stay the hub's — never in an answer
     catch (e) { if (e && e.code === 'transcript_reader_restarting') refused = e; else unreadable = readRefusal(e); }   // row B-422c: the reader's refusal carried to the route, never «no gap»; E1: an unreadable transcript is a cause too, never «no gap»
     const causes = { ...(refused ? { refused } : {}), ...(unreadable ? { unreadable } : {}) };
     if (!fp) return { ...causes, gap: null, fp: null, hostFetchError: hostFetchError || (unanswered ? `its machine did not answer its last fetch (${unanswered})` : null), hostFetchCause: unanswered || (hostFetchError ? 'unreachable' : null) };
@@ -1394,13 +1396,39 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       return { messages: sl.messages, fromLine: sl.fromLine, toLine: sl.toLine, runCut: sl.runCut };
     } catch (e) { if (!named) throw e; return namedRefusal(e); }
   }
-  async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, follows = false, totalLines = Infinity, cutKey = null, ranges = false, seeded = false, keptFrom = null, rangeWaitMs = RANGE_WAIT_MS, ceilLine = null, results = false, resultsSince = null, parts } = {}) {
+  async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, follows = false, totalLines = Infinity, cutKey = null, ranges = false, seeded = false, keptFrom = null, rangeWaitMs = RANGE_WAIT_MS, ceilLine = null, results = false, resultsSince = null, parts, once = null } = {}) {
+    // A RECORD IS READ ONCE (row B-54e3, unit B): `once` = the places of the asking window (src/read-once.js placesFor). The page is drawn whole all the same, for what a rewind took back is
+    // told by the cards it was said behind; with it goes `apart`, what its own records say by themselves, by which the caller lays each at its one place (src/read-once.js onePlace). Never in an answer
+    const cardsOf = async (list) => { const r = norm(ref); await new Promise((res) => setImmediate(res)); const mm = createMessageManager(r.backend, prefix, { threadId: r.sessionId }); gateRun(r, () => mm.convertHistory(list)); return mm.tail(mm.total); };   // the loop turns between two conversions
+    /** `all` = the cards of every one of `records` (null: converted here); `tail` = those past the page's end are answers alone, of its calls (slabResults) */
+    const withApart = async (page, records, all = null, tail = false) => {
+      if (!once) return page;
+      const held = Number.isFinite(ceilLine) ? ceilLine : Infinity, isOwn = (rec) => once.own(rec.__line), put = (value) => Object.defineProperty(page, 'apart', { value });
+      if (records.every(isOwn)) return put({ calls: new Set() });
+      // the answers read past the page's end go with the calls they answer
+      const made = new Set(records.filter(isOwn).flatMap(SEAM.toolUseIdsOf)), other = new Set(records.filter((rec) => (tail && rec.__line >= page.toLine ? !SEAM.toolResultIdsOf(rec).some((id) => made.has(id)) : !isOwn(rec))));
+      return put({ calls: ONCE.callsKept(records, once), ...ONCE.readApart(all || await cardsOf(records), await cardsOf(ONCE.listFacts(records, other, { whole: true })), once), held });
+    };
     // E4 stage 1 (主开发 r8154): `ranges` (the route's, behind history.rangeCards) asks THE RANGE's CARDS first; any other answer is E1's
     // slab below, said by `cards` (its reason). Without `ranges` this door answers E1's slab byte for byte
     let cards = null;
     if (ranges) {
       const rc = await rangeCardsOf(ref, fp, fromLine, toLine, { prefix, down: snapEnd, cutKey, seeded, keptFrom, waitMs: rangeWaitMs, ceil: Number.isFinite(ceilLine) ? ceilLine : null });
-      if (rc && Array.isArray(rc.messages)) return { messages: rc.messages, fromLine: rc.fromLine, toLine: rc.toLine, runCut: null, cards: 'range' };
+      if (rc && Array.isArray(rc.messages)) {
+        const page = { messages: rc.messages, fromLine: rc.fromLine, toLine: rc.toLine, runCut: null, cards: 'range' };
+        // the pass hands on cards, not their records: they are read here, with the EDGE lines before the page and behind it, for a card may begin above it and its last one has the words of what follows;
+        // and farther, FAR lines at most either way, where those do not tell it (intoAbove, sameWords)
+        const top = Math.max(0, rc.fromLine - ONCE.FAR), end = Math.min(totalLines, rc.toLine + ONCE.FAR); let lo = Math.max(0, rc.fromLine - ONCE.EDGE), hi = Math.min(end, rc.toLine + ONCE.EDGE), l = once ? top : end;
+        while (l < end && once.own(l)) l++;
+        if (l >= end) return withApart(page, []);
+        const lines = async (a, b) => { try { return (await linesOf(ref, fp, a, b)).filter((rec) => !isSubagentMessage(rec)); } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); } };
+        let near = await lines(lo, hi), all = await cardsOf(near);
+        while (lo > top && ONCE.intoAbove(rc.messages, all, once, rc)) { const up = Math.max(top, lo - 512); near = (await lines(up, lo)).concat(near); lo = up; all = await cardsOf(near); }
+        while (hi < end && !ONCE.sameWords(rc.messages, all, once)) { const down = Math.min(end, hi + 512); near = near.concat(await lines(hi, down)); hi = down; all = await cardsOf(near); }
+        await withApart(page, near, all);
+        for (const k of ['words', 'extra']) for (const [at, c] of page.apart[k] || []) if (c.srcLine < rc.fromLine || c.srcLine >= rc.toLine) page.apart[k].delete(at);
+        return page;
+      }
       cards = rc && rc.notHere === 'unconfirmed' ? 'unseeded' : (rc && rc.notHere) || 'slab';   // r10160 (h): no new word — a kept seed not yet confirmed reads as today's «unseeded»
     }
     if (isDeviceHandle(fp)) {
@@ -1451,7 +1479,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     let messages = mm.tail(mm.total);
     const exits = [runCut, going, cutKey ? { key: cutKey, line: from } : null].filter(Boolean);
     if (exits.length) messages = messages.map((m) => { let id = m.id; for (const x of exits) id = SEAM.exitId(id, prefix, x.key, x.line); return id === m.id ? m : { ...m, id }; });
-    return { messages, fromLine: from, toLine: to, runCut: runCut ? 'inside-one-message' : null, ...(cards ? { cards } : {}) };
+    return withApart({ messages, fromLine: from, toLine: to, runCut: runCut ? 'inside-one-message' : null, ...(cards ? { cards } : {}) }, records, messages, true);
   }
 
   /** E4 STAGE 1 (主开发 r8146 / r8154; the ten lines §1 / §5 / §7): THE RANGE's CARDS — the lines [fromLine, toLine) of a LOCAL claude
@@ -1535,7 +1563,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   const HUB_ONLY = /^s\d+(?:\.\d+)?$/;   // a card minted outside any record (src/message-window.js _nextId's s-fallback): no transcript record
   /** a card id's record part — `<prefix>:<recordKey>[.n]` without its prefix (a live card's is the hub session's, a jump read's «gap») */
   const cardKeyOf = (id) => { const s = String(id == null ? '' : id), i = s.indexOf(':'); return i < 0 ? '' : s.slice(i + 1); };
-  async function searchPage(ref, fp, q, { before = null, prefix = 'gap', gap = null, signal = null, asker = null, lineOwn = false, listFrom = null, rs = null, sid = null } = {}) {
+  async function searchPage(ref, fp, q, { before = null, prefix = 'gap', gap = null, signal = null, asker = null, lineOwn = false, listFrom = null, rs = null, sid = null, once = null } = {}) {
     const r = norm(ref), query = String(q == null ? '' : q);
     if (r.host || !fp) return oldWayPage(ref, fp, query, gap);
     // B-437e unit 1 B2: a page of a conversation in several files reads ONE of them, the newest below `before`; the next page goes on in the one before it
@@ -1545,8 +1573,27 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (x && x.superseded) return { superseded: true };   // a newer ask of this conversation took its place: dropped, never queued
     if (!x || x.stopped) return { stopped: true };        // the asker hung up
     const page = { hits: Array.isArray(x.hits) ? x.hits : [], covered: Array.isArray(x.covered) ? x.covered : null, notSearched: Array.isArray(x.notSearched) ? x.notSearched : [], more: !!x.more, before: x.more && Number.isFinite(x.before) ? x.before : null };
+    if (once) await hitsOnce(ref, page, query, once, { rs, sid });   // before the list's own cards are looked for
     await joinResident(ref, page, query, { gap, first: !Number.isFinite(before), lineOwn, listFrom, rs, sid });
     return page;
+  }
+  /** A RECORD WRITTEN TWICE IS FOUND ONCE (row B-54e3): the search reads every line, so it finds each place. One whose record has its place above the list is told there (what only the second
+   *  place's card holds, an answer written once, is in the card there too); one the list holds goes where the list's card has the words, for that card is found by itself; else it stays,
+   *  as the card of such a call does on the page (src/read-once.js callsKept). A list that cannot be had: it stays */
+  async function hitsOnce(ref, page, q, once, { rs = null, sid = null } = {}) {
+    const twice = page.hits.filter((h) => Number.isFinite(h.line) && !once.own(h.line)), gone = new Set();
+    if (!twice.length) return;
+    let mm = null;
+    if (twice.some((h) => !once.above(h.line))) try { mm = (await (ownsItsList(ref, { rs, sid }) ? ownView(ref, rs, sid) : view(ref))).mm || null; } catch { mm = null; }
+    const N = q.toLowerCase(), CT = require('./card-search-text.js'), partOf = (id) => cardKeyOf(id).replace(/@L\d+/, '').replace(/\.\d+$/, ''), listed = (h) => (mm && Array.isArray(mm.messages) ? mm.messages.filter((m) => m && (partOf(m.id) === partOf(h.id) || (!!m.uuid && partOf(h.id) === `u:${m.uuid}`))) : []);
+    const hasWords = (m) => { try { return String(CT.cardSearchText(m, CT.formOf(mm)) || '').toLowerCase().includes(N); } catch { return false; } };   // by the name: a list's card knows no line, as a rule
+    for (const h of twice) {
+      const at = once.at(h.line);
+      if (!once.above(h.line)) { if (listed(h).some(hasWords)) gone.add(h); }
+      else if (page.hits.some((x) => x !== h && x.line === at && partOf(x.id) === partOf(h.id))) gone.add(h);   // by the message: a copy that begins inside one numbers its cards from there
+      else h.line = at;
+    }
+    page.hits = page.hits.filter((h) => !gone.has(h)).sort((a, b) => b.line - a.line);
   }
   /** THE WINDOW THE HUB HOLDS, joined to one page (above). Read only when the page reaches it (its span past the resident's first line),
    *  through the hub's own list — a live conversation's loaded normalizer as it stands, else the request's view (the list the page's
@@ -1683,7 +1730,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  full load's), reaching into the resident when they must — the page drops what it holds by id. Never E1's slab INSIDE the resident
    *  (its ids are not the resident's: a card would be drawn twice): refused by name, and that ask goes by index.
    *  → { messages, fromLine, toLine, cards, anchorLine? } | { anchor: 'unplaced', cause } | { refused: 'range-not-ready', why } */
-  async function olderAt(ref, fp, gap, { before = null, endLine = null, count = 2000, prefix = 'gap', seeded = false, keptFrom = null, cutKey = null, rangeWaitMs = RANGE_WAIT_MS } = {}) {
+  async function olderAt(ref, fp, gap, { before = null, endLine = null, count = 2000, prefix = 'gap', seeded = false, keptFrom = null, cutKey = null, rangeWaitMs = RANGE_WAIT_MS, once = null, anchorOnce = null } = {}) {   // `once` = the page's places, `anchorOnce` = the asking list's, for its own oldest card (row B-54e3)
     let anchorLine = null;
     if (before != null) {
       if (!HAT.anchorable(before)) return { anchor: 'unplaced', cause: 'none' };
@@ -1692,19 +1739,21 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       let ans;
       try { ans = await require('./adapters/codex.js').transcriptFoldsAsync(fp, norm(ref).backend, { kind: 'idLines', uuid: before }, null); }
       catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }
-      const placed = HAT.placeOf(ans);   // r9141 (7): never a guessed line — the route's own file, its fold worker
+      const placed = HAT.placeOf(ans, anchorOnce && anchorOnce.own);   // r9141 (7): never a guessed line — the route's own file, its fold worker
       if (placed.unplaced) return { anchor: 'unplaced', cause: placed.unplaced };
       anchorLine = placed.line;
     }
     const total = gap && Number.isFinite(gap.totalLines) ? gap.totalLines : Infinity, ceilLine = gap && Number.isFinite(gap.tailStartLine) ? gap.tailStartLine : 0;
     const want = HAT.olderLines({ anchorLine, endLine, count }), toLine = Math.min(want.toLine, total), fromLine = Math.min(want.fromLine, toLine);
+    const lines = once ? ONCE.pageLines(once, toLine, want.toLine - want.fromLine) : { from: fromLine, to: toLine };   // row B-54e3: a stretch of second places passed over; the page covers those lines too
     const at = anchorLine != null ? { anchorLine } : {};
-    if (fromLine >= toLine) return { messages: [], fromLine: 0, toLine: 0, cards: 'range', ...at };
+    if (lines.from >= lines.to) return { messages: [], fromLine: 0, toLine: once ? toLine : 0, cards: 'range', ...at };
     // THE SLAB's RESULTS (主开发 r10571): the column is asked only for a page this road DRAWS by E1's slab (below the resident) — inside
     // it E1's answer is refused below, and a results' wait there would turn that named refusal into the page's plain one
-    const slab = await gapSlabAt(ref, fp, fromLine, toLine, { prefix, snapEnd: false, totalLines: total, parts: partsIn(gap), cutKey: toLine <= ceilLine ? cutKey : null, ranges: true, seeded, keptFrom, rangeWaitMs, ceilLine, results: toLine <= ceilLine });   // r10299 (1): the resident's own kept marks, on this road too
+    const slab = await gapSlabAt(ref, fp, lines.from, lines.to, { once, prefix, snapEnd: false, totalLines: total, parts: partsIn(gap), cutKey: toLine <= ceilLine ? cutKey : null, ranges: true, seeded, keptFrom, rangeWaitMs, ceilLine, results: toLine <= ceilLine });   // r10299 (1): the resident's own kept marks, on this road too
     if (slab.cards !== 'range' && toLine > ceilLine) return { refused: 'range-not-ready', why: slab.cards || 'slab', ...at };
-    return { messages: slab.messages, fromLine: slab.fromLine, toLine: slab.toLine, cards: slab.cards || 'range', ...at };
+    const page = { messages: slab.messages, fromLine: slab.fromLine, toLine: once ? toLine : slab.toLine, cards: slab.cards || 'range', ...at };
+    return once ? Object.defineProperty(page, 'apart', { value: slab.apart }) : page;
   }
 
   async function fullTurnmap(ref, fp, gap = null) {

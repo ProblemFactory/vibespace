@@ -325,6 +325,52 @@ await leg('§3', async () => {
   const R = await seekWithout('look', NO_LOOK), rf = await teleport(R, pageOf(200, 800)), rb = await teleport(R, pageOf(4020, 4620), NO_CARDS);
   ok(rf.list.wiped === 3 && !!rf.r && rf.r.dataset.line < 800 && rb.list.wiped === 3 && rb.list.cards.length === 0, 'RED (the target not looked for): the page of another part replaces the pane and the jump lands on a card nobody asked for; the page with no card leaves it blank', { far: [rf.list.wiped, rf.r && rf.r.dataset.line], bare: [rb.list.wiped, rb.list.cards.length] });
 });
+/** the hub's answer round line 1200, the first line of the record whose second place is line 4320 (row B-54e3, unit B) */
+const roundFirst = (from, to) => { const p = pageOf(from, to); return { ...p, data: { ...p.data, landed: 1200 } }; };
+await leg('§3 a line that is a record\'s second place: the jump goes on with the line the hub names', async () => {
+  const g = await teleport(ChatView, roundFirst(900, 1500)), want = (x) => x.seen.asks.map((u) => [+(/[?&]startLine=(\d+)/.exec(u) || [])[1], +(/[?&]want=(\d+)/.exec(u) || [])[1]].join('/')).join(' ');
+  ok(want(g) === '4020/4320' && !!g.r && g.r.dataset.line === 1200 && g.v._teleLine === 1200 && g.v._jumpMiss === null && g.v._teleported === true, 'the ask says the line it wants; the answer stands round the record\'s first line, and that line\'s card is the landing', { asks: want(g), line: g.r && g.r.dataset.line, tele: g.v._teleLine });
+  const cut = await teleport(ChatView, (url) => (/[?&]startLine=1200&/.test(url) ? pageOf(1200, 1500) : roundFirst(900, 1100)));
+  ok(want(cut) === '4020/4320 1200/1200' && !!cut.r && cut.r.dataset.line === 1200, 'a page that ended before it is asked once more from THAT line', want(cut));
+  const plain = await teleport(ChatView, pageOf(4020, 4620));
+  ok(plain.v._teleLine === null && !!plain.r && plain.r.dataset.line === 4320, 'a line with one place: nothing is said, nothing moves', plain.v._teleLine);
+  // a search's hit told before the hub knew which lines are second places: it learns the line, for whoever looks for its card next (chat-search.js)
+  const hit = async (Of) => { const row = { line: 4320, ts: T0 - 5000000, id: 's:u:none' }, x = viewOf(Of, { async _gapFetch(url) { x.seen.asks.push(url); return roundFirst(900, 1500); } }), r = await x.v.jumpToFileMatch(row); clearTimeout(x.v._jumpGuardTimer); clearTimeout(x.v._cvRestoreTimer); return { line: row.line, at: r && r.dataset.line }; };
+  const h = await hit(ChatView), H = await hit(await seekWithout('hitline', [['if (Number.isInteger(this._teleLine)) line = match.line = this._teleLine; ', '']]));
+  ok(h.line === 1200 && h.at === 1200 && H.line === 4320 && H.at !== 1200, 'a hit goes there too and holds the line from then on; RED (not told): its card is looked for at the line it no longer stands on', { h, H });
+  // the minimap's press on such a line: the line's own card is the landing, never the card nearest in time
+  const time = async (Of) => { const x = viewOf(Of, { async _gapFetch(url) { x.seen.asks.push(url); return roundFirst(900, 1500); } }), r = await x.v._jumpToFileTime(T0 - 9000000 + 1300 * 1000, 4320); clearTimeout(x.v._jumpGuardTimer); clearTimeout(x.v._cvRestoreTimer); return r && r.dataset.line; };
+  const m = await time(ChatView), M = await time(await seekWithout('timeline', [['if (Number.isInteger(this._teleLine)) line = this._teleLine;', '']]));
+  ok(m === 1200 && M === 1300, 'a press on the minimap lands on it too; RED (the press not told): the card nearest in time', { m, M });
+  const D = await teleport(await seekWithout('landed', [["if (r.ok && Number.isInteger(r.data?.landed)) {", 'if (false) {']]), roundFirst(900, 1500));
+  ok(D.r === null && D.kept && D.v._jumpMiss === 'empty', 'RED (the hub\'s word not read): the page round the first line is taken for another part of the file, and the jump lands nowhere', { r: D.r && D.r.dataset.line, miss: D.v._jumpMiss, kept: D.kept });
+});
+await leg('§3 …on the road of a held card, where two jumps cross, and inside a part that is loaded', async () => {
+  // the read of a card the hub holds (at=1&endLine) says what it wants too, and goes by the hub's word: its page ends behind the record's first line
+  const HELD = { _historyAt: true, _teleHeldNext: {} }, held = (Of) => teleport(Of, roundFirst(604, 1201), HELD), a = await held(ChatView), A = await held(await seekWithout('held-landed', [['if (r.ok && Number.isInteger(r.data?.landed)) {', 'if (!atRead && r.ok && Number.isInteger(r.data?.landed)) {']]));
+  ok(a.seen.asks.length === 1 && /[?&]at=1&endLine=4321&/.test(a.seen.asks[0]) && /[?&]want=4320(&|$)/.test(a.seen.asks[0]) && !!a.r && a.r.dataset.line === 1200 && a.v._teleLine === 1200 && A.r === null && A.kept, 'a held card\'s read: the ask says its line, the landing is the line the hub names; RED (that road deaf to it): nothing is landed on', { asks: a.seen.asks, at: a.r && a.r.dataset.line, red: A.r && A.r.dataset.line });
+  // two hits pressed one right behind the other: the older one's answer comes first and names another line — of ITS record, never of the newer hit
+  const cross = async (Of) => {
+    const send = {}, x = viewOf(Of, { _historyAt: true, _gapFetch(url) { x.seen.asks.push(url); return new Promise((r) => { send[(/[?&]want=(\d+)/.exec(url) || [])[1]] = r; }); } }), hit = (line) => ({ line, ts: T0 - 5000000, id: `s:u:L${line}` });
+    const one = hit(4320), two = hit(6000), p = x.v.jumpToFileMatch(one), q = x.v.jumpToFileMatch(two);
+    await new Promise((r) => setTimeout(r, 0)); send[4320](roundFirst(900, 1500)); const first = await p; send[6000](pageOf(5700, 6300)); const last = await q;
+    clearTimeout(x.v._jumpGuardTimer); clearTimeout(x.v._cvRestoreTimer);
+    return { first: first && first.dataset.line, last: last && last.dataset.line, lines: [one.line, two.line] };
+  };
+  const c = await cross(ChatView), C = await cross(await seekWithout('early', [['line = landed = r.data.landed; }', 'line = landed = this._teleLine = r.data.landed; }'], ['    this._teleLine = landed;\n', '']]));
+  ok(c.first === null && c.last === 6000 && c.lines.join() === '4320,6000' && C.lines[1] === 1200, 'of two jumps the newer one lands on its own card, its hit keeps its own line; RED (the line written as the answer comes): the newer hit is told the older one\'s', { c, C });
+  // the loaded part [4200, 4500) holds no card at 4320: that record stands at line 1200. The card before it is another message's
+  const inside = async (Of, press, bare = 4320) => {
+    const x = viewOf(Of, { _teleported: true, async _gapFetch(url) { x.seen.asks.push(url); return roundFirst(900, 1500); } });
+    x.list.cards = []; for (let l = 4200; l < 4500; l += 4) if (l !== bare) x.list.appendChild(new Card({ line: l, cardId: `s:u:L${l}`, ts: T0 - 9000000 + l * 1000 }, { gap: true }));
+    x.list.wiped = 0; const r = await press(x.v); clearTimeout(x.v._jumpGuardTimer); clearTimeout(x.v._cvRestoreTimer); return { at: r && Number(r.dataset.line), asks: x.seen.asks.length };
+  };
+  const byMap = (v) => v._jumpToFileTime(T0 - 9000000 + 4320 * 1000, 4320), byHit = (v) => v.jumpToFileMatch({ line: 4320, ts: T0 - 5000000, id: 's:u:once' });
+  const m = await inside(ChatView, byMap), h = await inside(ChatView, byHit), own = await inside(ChatView, byMap, null);
+  const M = await inside(await seekWithout('loaded-map', [['if (el && Number(el.dataset?.line) !== line) el = null;', '']]), byMap), H = await inside(await seekWithout('loaded-hit', [['if (el && match.id && Number(el.dataset?.line) !== line && el !== byId()) el = null;', '']]), byHit);
+  ok(m.at === 1200 && m.asks === 1 && h.at === 1200 && h.asks === 1 && own.at === 4320 && own.asks === 0, 'a line the loaded part passed over: the hub is asked, and the jump lands at the record\'s own place; a line whose card is loaded asks nothing', { m, h, own });
+  ok(M.asks === 0 && M.at !== 1200 && H.asks === 0 && H.at !== 1200, 'REDS (the card before it taken for it): the press lands on another message, by either road', { M, H });
+});
 /** cards that put themselves into the list as they are built (chat-renderers: an error, a full context, a refused model): every tenth of a page's; `boom` = the line whose card cannot be drawn */
 const selfAdding = (boom) => ({ _renderGapMsg(m) { const el = new Card({ line: m.srcLine }, { gap: true, raw: m }); if (m.srcLine % 40 === 20) this._messageList.appendChild(el); if (m.srcLine === boom) throw new Error('this card cannot be drawn'); return el; } });
 await leg('§3 cards that add themselves to the list', async () => {

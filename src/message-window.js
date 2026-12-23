@@ -45,7 +45,7 @@ class MessageWindow {
     this._floatSeq = new Map();     // id → the order it first went afloat (the order sent): the block is kept in it (r3 m12)
     this._floatSeqN = 0;
     this._live = true;            // moves are said as ops (a history conversion: false)
-    this._listFacts = null;       // while a list is converted: what it says of the places it passed over (src/read-once.js listFacts), else null
+    this._listFacts = null;       // while a list is converted: what it says of the places it passed over and of the answers to close (src/read-once.js listFacts), else null
     // THE WEIGHT OF WHAT THIS MANAGER WAS FED (主开发 r7044, src/history-weight.js): the characters of every record handed to
     // the two feed sites below, ONE number a manager. A rebuild swaps in a fresh manager, so the count is recomputed there by
     // construction; the memory census sums it over the live conversations (characters fed, never heap bytes).

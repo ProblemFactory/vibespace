@@ -23,6 +23,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { MIN, T0, when, uid, sess, WHO, mint, again, who, typed, agent, said, call, result, note, bare, isSum, compaction, timed, stretch, near, file, line, FILES, APART, SHORTER } from './lib/twice-written.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -34,79 +35,9 @@ const N = require(path.join(REPO, 'src/normalizers.js')), { createMessageManager
 const PASS = require(path.join(REPO, 'src/history-pass.js')), { createTranscriptService } = require(path.join(REPO, 'src/transcript-service.js')), CX = require(path.join(REPO, 'src/adapters/codex.js'));
 const MUT = mutantCopies('read-once', REPO), read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 
-// ── made-up records: line i is said at minute i; a copy keeps its record's time ──
-let uN = 100, sN = 0;   // uN: past …-000000000001, the stream's stand-in for a record not written yet
-const MIN = 60000, T0 = Date.UTC(2026, 11, 22, 6), when = (i) => new Date(T0 + i * MIN).toISOString();
-// two ids differ in their FIRST part: the program knows the message a rewind names by the first 24 characters of its id (measured, 主开发 r16555)
-const uid = () => `f2${(++uN).toString(16).padStart(6, '0')}-0000-4000-8000-${String(uN).padStart(12, '0')}`, sess = () => `f2000000-0000-4000-9000-${String(++sN).padStart(12, '0')}`;
-/** WHO a record is: the judge's own knowledge, by the object; a copy is its record, other words are another */
-const WHO = new WeakMap();
-const mint = (rec) => { WHO.set(rec, `r${++uN}`); return rec; };
-const again = (recs, change = (x) => x) => recs.map((r) => { const c = change(JSON.parse(J(r))); WHO.set(c, WHO.get(r)); return c; });
-const who = (recs) => recs.map((r) => WHO.get(r) || `? ${J(r).slice(0, 80)}`);
-const typed = (text) => mint({ type: 'user', uuid: uid(), message: { role: 'user', content: text } });
-const agent = (mid, content, x = {}) => mint({ type: 'assistant', uuid: uid(), message: { id: mid, role: 'assistant', model: x.model || 'claude-one', content, ...(x.used ? { usage: { input_tokens: x.used, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 5 } } : {}) } });
-const said = (mid, text, x) => agent(mid, [{ type: 'text', text }], x);
-const call = (mid, id, name = 'Bash', input = { command: `count ${id}` }, x = {}) => agent(mid, [{ type: 'tool_use', id, name, input }], x);
-const result = (id, words = 'four') => mint({ type: 'user', uuid: uid(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: words }] } });
-const note = (words) => mint({ type: 'system', subtype: 'informational', uuid: uid(), content: words });
-const bare = (words) => mint({ type: 'last-prompt', lastPrompt: words });   // a row with no id
-/** A COMPACTION's own two lines, its boundary and its summary: the one writer of a stretch that was seen. Each with the fields the program writes around a record of the file: a boundary
- *  without one of them is read as the stream's, whose shape names neither its words nor its time, and draws a card «unknown fields» (round 649) */
-const SUMS = new Set(), isSum = (m) => SUMS.has(m.uuid);
-const around = (parentUuid) => ({ parentUuid, isSidechain: false, userType: 'external', cwd: CWD, sessionId: 'f2000000-0000-4000-9000-00000000c0de', version: '2.1.354' });
-const compaction = () => { const b = mint({ ...around(null), type: 'system', subtype: 'compact_boundary', uuid: uid(), content: 'Conversation compacted', isMeta: false, level: 'info', compactMetadata: { trigger: 'auto', preTokens: 1000 } }), s = mint({ ...around(b.uuid), type: 'user', uuid: uid(), isCompactSummary: true, isVisibleInTranscriptOnly: true, message: { role: 'user', content: 'This session is being continued from a previous conversation that ran out of context.' } }); SUMS.add(s.uuid); return [b, s]; };
-/** the file's times, laid where a line has none yet: a copy came with its record's */
-const timed = (recs) => { recs.forEach((r, i) => { if (r.uuid && !r.timestamp) r.timestamp = when(i); }); return recs; };
-/** ten records: a question, one message of words, a call, its result and more words, a question, the same again */
-const stretch = (w) => {
-  const M = `msg_${w}${++sN}`, C = `toolu_${w}${sN}`;
-  return [typed(`${w}: raise the lamp`), said(`${M}a`, `${w}: raising.`), call(`${M}a`, C), result(C), said(`${M}a`, `${w}: it hangs.`), typed(`${w}: and the bell`), said(`${M}b`, `${w}: ringing.`), call(`${M}b`, `${C}b`), result(`${C}b`), said(`${M}b`, `${w}: it rang.`)];
-};
-const near = (w) => [typed(`${w}: what next?`), said(`msg_n${++sN}`, `${w}: this next.`)];
-/** build(piece) with every copy made AFTER the times of what it copies are laid: pieces are laid in turn */
-const file = (...pieces) => { const recs = []; for (const p of pieces) { recs.push(...(typeof p === 'function' ? p() : p)); timed(recs); } return recs; };
-const FILES = {};
-{
-  const S = stretch('whole'); FILES['a stretch copied whole'] = file(near('a'), S, near('b'), () => again(S), near('c'));
-  const S2 = stretch('part'); FILES['a copy that ends inside a message'] = file(near('d'), S2, near('e'), () => again(S2.slice(0, 7)), near('f'));
-  const S3 = stretch('end'); FILES['a file that ends with the copy'] = file(near('g'), S3, near('h'), () => again(S3));
-  const S4 = stretch('three'); FILES['three places'] = file(near('i'), S4, near('j'), () => again(S4), near('k'), () => again(S4.slice(5)), near('l'));
-  // what was seen to differ between the two places of real records: the parent, the usage block, the envelope, an attachment's body
-  const shell = (x) => { x.parentUuid = uid(); x.requestId = `req_${++sN}`; x.isSidechain = false; if (x.message && x.message.usage) x.message.usage = { input_tokens: 7 }; if (x.attachment) x.attachment = { type: 'hook_success', content: 'written anew' }; return x; };
-  const S5 = stretch('dress'); S5.splice(4, 0, mint({ type: 'attachment', uuid: uid(), attachment: { type: 'hook_success', content: 'as it was' } }), note('a note of the program')); FILES['a copy in another envelope'] = file(near('m'), S5, near('n'), () => again(S5, shell), near('o'));
-  // an id that comes back with other words is another record: both are shown
-  const S6 = stretch('other'), swap = (at, words) => () => again(S6).map((c, i) => { if (i !== at) return c; c.message.content = typeof c.message.content === 'string' ? words : [{ type: 'text', text: words }]; return mint(c); });
-  FILES['a copy with other words in it'] = file(near('p'), S6, near('q'), swap(6, 'other: ringing, said again.'), near('r'), swap(0, 'other: raise both lamps'));
-  // rows with no id: one that stands in the stretch and is copied with it, one that is new inside the copy, one right before the copy, two alike side by side
-  const S7 = stretch('rows'), inner = bare('raise the lamp'), pair = [bare('twice'), bare('twice')]; WHO.set(pair[1], WHO.get(pair[0]) + '′');
-  const first = [...S7.slice(0, 3), inner, ...S7.slice(3, 6), ...pair, ...S7.slice(6)];
-  FILES['rows with no id'] = file(near('s'), first, near('t'), [bare('before the copy')], () => { const c = again(first); c.splice(4, 0, bare('new inside the copy')); return c; }, near('u'));
-  const S8 = stretch('mixed'); FILES['parts of a stretch, out of their order'] = file(near('v'), S8, near('w'), () => again(S8.slice(5)), near('x'), () => again(S8.slice(0, 5)));
-  // messages whose last part is a call: a tail that begins in one begins, behind the cut, at that call's answer. Two calls in one message, answered one after the other
-  const S9 = [typed('ends: raise the lamp'), said('msg_e1', 'ends: raising.'), call('msg_e1', 'toolu_e1'), result('toolu_e1'), said('msg_e2', 'ends: and the bell.'), call('msg_e2', 'toolu_e2'), call('msg_e2', 'toolu_e3'), result('toolu_e2'), result('toolu_e3'), said('msg_e4', 'ends: both hang.')];
-  FILES['a message that ends with its call'] = file(near('A'), S9, near('B'), () => again(S9), near('C'));
-  // a compaction that keeps its last turns: they stand again behind its own two lines, so the file ends with a question older than the words it goes on with
-  const S10 = stretch('kept');
-  FILES['a compaction that keeps its last turns'] = file(near('L'), S10, compaction(), () => again(S10.slice(5)));
-}
-/** …and each with a compaction before every stretch that is written again, said a second after all that stands above it */
-const compacted = (recs) => {
-  const out = [], met = new Set(); let top = '', inCopy = false;
-  for (const r of recs) {
-    if (r.uuid) {
-      const old = met.has(WHO.get(r));
-      if (old && !inCopy && !(out.at(-1).isCompactSummary)) { const pair = compaction(), at = new Date(Date.parse(top) + 1000).toISOString(); for (const c of pair) c.timestamp = at; out.push(...pair); }
-      inCopy = old; met.add(WHO.get(r)); if (r.timestamp > top) top = r.timestamp;
-    }
-    out.push(r);
-  }
-  return out;
-};
-const APART = 'a copy with other words in it', SHORTER = Object.fromEntries(Object.entries(FILES).filter(([n]) => n !== APART).map(([n, recs]) => [`${n}; compacted`, compacted(recs)]));
-
 // ── ONE READER over a tail of the file, as the product's rebuild hands it an entry ──
 const BUF = path.join(HOME, 'buffers');
+let sN = 0;   // the readers' own names
 const sessionOf = (sid, buffer = '', x = {}) => ({ backend: 'claude', mode: 'chat', claudeSessionId: sid, backendSessionId: sid, cwd: CWD, buffer, clients: new Map(), ...x });
 const startsOf = (recs) => { let b = 0; return recs.map((r) => { const s = b; b += Buffer.byteLength(J(r)) + 1; return s; }); };
 const readerOf = (recs, { from = 0, buffer = '', by = SS, thinBy = TF, opts = {}, session = {}, thin = false, starts = startsOf(recs), end = null, handed = null } = {}) => {
@@ -145,7 +76,6 @@ const leftOpen = (By, recs) => {
   }
   return { bad, calls, late };
 };
-const line = (r) => J(r) + '\n';
 
 try {
   fs.mkdirSync(BUF, { recursive: true });
@@ -613,15 +543,15 @@ try {
     ok(endsApart(parts).bad.length > 0, 'RED (a ring\'s answer placed at its least line): the turn\'s end falls between a call and its answer', endsApart(parts).bad.slice(0, 2));
     const paged = store('pages-by-id', [[" && !(msg.isSynthetic === true && all('image'));", ';']]), leaf = { type: 'user', isSynthetic: true, uuid: uid(), message: { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'aGk=' } }] } };
     ok(readerOf(W5, { by: paged, from: 14, buffer: ringOf(...W5.slice(2, 12), leaf, W5[24]) })._residentStart.ahead === true, 'RED (a document\'s page asked of the file by its id): the list says it holds cards from above it');
-    const mute = store('says-nothing', [['const list = ONCE.listFacts(this._all, other || new Set(), { whole });\n    if (!other && !ONCE.factsOf(list).above) return;', 'if (!other) return;\n    const list = this._all.filter((x) => !other.has(x));']]), lost = await unsaid(mute), order = inside(mute);
+    const mute = store('says-nothing', [['const list = ONCE.listFacts(this._all, other || new Set(), { whole: whole || this._everyPlace, apart });\n    if (!other && !apart && !ONCE.factsOf(list).above) return;', 'if (!other) return;\n    const list = this._all.filter((x) => !other.has(x));']]), lost = await unsaid(mute), order = inside(mute);
     ok(lost.length > 0 && order.bad.some((x) => x[2] === 'the press') && order.bad.some((x) => x[2] === 'the record'), 'RED (the list does not say where it passed a place over): an answer\'s words are written over by the next one\'s, and a rewind takes back what was said before it', { lost: lost.slice(0, 1), rewinds: order.bad.length });
-    const between = inside(store('between-unsaid', [['if (!other && (whole || this._everyPlace || !this._residentStart)) return;', 'if (!other) return;']])).bad;
+    const between = inside(store('between-unsaid', [['if (!other && !apart && (whole || this._everyPlace || !this._residentStart)) return;', 'if (!other) return;']])).bad;
     ok(between.length > 0 && between.every((x) => x[2] === 'the press' || x[2] === 'the record'), 'RED (a list that passes none over asks no times): begun between a stretch\'s two places, a rewind takes back what was said before it', between.slice(0, 2));
     // the cures of the third reading: the manager with one line changed, then the three that lay by a time
     const mgr = (tag, a, b) => MUT.load('src/message-manager.js', anchored(read('src/message-manager.js'), a, b, `${tag}: src/message-manager.js`), tag);
     const open = wentBack(mgr('tip-not-moved', 'this._tipUuid = over.tip; if (over.turn) this._tipTurnUuid = over.turn;', ''));
     ok(open > 0, 'RED (a passed place is not the newest record): a rewind the program took back strikes the cards out', open);
-    const notWhole = store('whole-unsaid', [['other || new Set(), { whole });', 'other || new Set(), {});']]);
+    const notWhole = store('whole-unsaid', [['other || new Set(), { whole: whole || this._everyPlace, apart });', 'other || new Set(), { apart });']]);
     ok(fromAbove(notWhole, 0) > 0, 'RED (a list from the first byte asks the times too): after a clock set back its cards say they came from above', fromAbove(notWhole, 0));
     const waits = stood(mgr('row-still-waits', '_passedOver(over, emit = false) {\n    if (this._pendingRowCut) this._flushRowCut(emit);', '_passedOver(over, emit = false) {'));
     ok(waits === 0, 'RED (a passed place does not end the wait of a rewind\'s row): a later row takes the rewind back', waits);

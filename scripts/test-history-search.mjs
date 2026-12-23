@@ -1242,7 +1242,7 @@ SECT.push(['⑱', Date.now()]);
       _revealInEl: (e) => seen.push(['in', e && e.dataset ? e.dataset.msgId || e.dataset.cardId : e]), _revealNearest: (e) => seen.push(['near', e && e.dataset ? e.dataset.cardId : e]),
       _historyAtOpen: () => open, _askCardLines: async (ids) => { asks.push(ids); return answer; }, _getWindowBounds: () => ({ windowStart: 100, windowEnd: 150 }),
       _jumpToIndex: async (i) => { indexJumps.push(i); drawnNow = [heldEl]; },
-      _jumpToFileMatch: async (m) => { jumps.push([m.line, m.held === true]); if (jump === 'own') { drawnNow = [heldEl]; return heldEl; } if (jump === 'near') { drawnNow = [nearEl]; return nearEl; } return null; } });
+      _jumpToFileMatch: async (m) => { jumps.push([m.line, m.held === true]); if (jump === 'moved') m.line = 90; if (jump === 'own' || jump === 'moved') { drawnNow = [heldEl]; return heldEl; } if (jump === 'near') { drawnNow = [nearEl]; return nearEl; } return null; } });
     await cs._jumpToSearchResult(0);
     return { seen, jumps, indexJumps, asks, status: cs._searchStatus.textContent, hit };
   };
@@ -1253,6 +1253,9 @@ SECT.push(['⑱', Date.now()]);
      && J(u3.jumps) === J([[140, true]]) && J(u3.indexJumps) === '[7]' && J(u3.seen) === OWN && saysNone(u3)
      && J(u4.jumps) === '[]' && J(u4.indexJumps) === '[7]' && J(u4.seen) === OWN && saysNone(u4),
     `unit C: a held hit by its own line takes the at road (${J(u1.jumps)}: the line, held) and lands on its own card, no index jump; its read drew no card by id, or only a neighbour: the index road (${J(u2.indexJumps)}, ${J(u3.indexJumps)}) lands on its own card, nothing said; the road closed: the index road alone`, { u1, u2, u3, u4 });
+  // …AND THE HIT LEARNS WHERE ITS RECORD WAS READ (row B-54e3): a jump that came to another line than the one asked for says so, and the row goes by that line from there on
+  const DEAF = await bundleSearch(anchored(CS_SRC, 'hit.line = asked.line;', '', 'the line a jump came to not taken')), m1 = await heldScene(CS, { jump: 'moved' }), m2 = await heldScene(DEAF, { jump: 'moved' });
+  ok(m1.hit.line === 90 && J(m1.seen) === OWN && m2.hit.line === 140 && J(m2.seen) === OWN, 'a held hit whose jump came to its record\'s first line: the row holds that line; RED (not taken): the old one, asked for again at the next press', { m1, m2 });
   const NOFALL = await bundleSearch(anchored(CS_SRC, "        road = 'index';\n      }\n", "        if (results === this._serverSearchResults) this._sayLandMiss('none'); return;\n      }\n", 'the at road with no fallback to the index road'));
   const u2r = await heldScene(NOFALL, { jump: 'none' }), u3r = await heldScene(NOFALL, { jump: 'near' });
   ok(J(u2r.indexJumps) === '[]' && J(u2r.seen) === '[]' && String(u2r.status).includes(W1) && J(u3r.indexJumps) === '[]' && J(u3r.seen) === '[]' && String(u3r.status).includes(W1),

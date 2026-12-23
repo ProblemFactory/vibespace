@@ -105,10 +105,12 @@ const turnEnd = { type: 'result', subtype: 'success', is_error: false, duration_
 const bytesTo = (recs, k) => recs.slice(0, k).reduce((n, r) => n + Buffer.byteLength(J(r)) + 1, 0);
 const write = (w, recs) => { fs.mkdirSync(path.dirname(w.fp), { recursive: true }); fs.writeFileSync(w.fp, recs.map((r) => J(r)).join('\n') + '\n'); w.recs = recs; };
 /** `from`: the line the resident begins at (its stamp, seeded as a loaded conversation's is); null = born here, no stamp */
+const UNTOLD = require(path.join(REPO, 'src/server/read-once-file.js'))._keptForTest;
 const world = (recs, { from = null, session = {}, live = true } = {}) => {
   const w = { sid: sess(), conv: sess() };
   w.fp = SS.transcriptPathOf(w.conv, CWD);
   write(w, recs);
+  UNTOLD.set(w.fp, { mark: null, runs: [], at: Infinity, out: true, told: true });   // no look is sent, so each record stands at each place it has (§8)
   const mm = createMessageManager('claude', w.sid, { threadId: w.conv });
   w.mm = mm; w.n = 0;
   const st = fs.statSync(w.fp);
@@ -688,6 +690,7 @@ try {
     } finally { CX.transcriptWorkerCall = was; for (const [k, d] of Object.entries(had)) if (d) Object.defineProperty(store, k, d); else delete store[k]; }
     ok(J(over) === J([5, 'and the crab pots', 'The pots too.']) && J(overR) === J([4, 'Part 2.', 'and the crab pots', 'The pots too.']), 'a page that begins with the rest of a message begun in the file before leaves that part to the page above; RED (the look reads this file\'s own lines): the part is drawn here as the message\'s first', { over, overR });
   }
+  // (which lines of a file are a second place is not told here, as for who has none: a paired machine's file, another harness's, a hub that has not looked yet; the pages where it is told: scripts/test-read-once-pages.mjs)
   console.log('§8 TWO PLACES OF THE FILE ARE TWO CARDS: a stretch written a second time, a record that comes back with other words');
   {
     const HC = await import(pathToFileURL(path.join(REPO, 'src/lib/history-causes.js')).href);

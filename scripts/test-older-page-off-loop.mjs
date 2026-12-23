@@ -108,7 +108,7 @@ const textOf = (m) => (m && Array.isArray(m.content) ? m.content.map((b) => (b &
 // existsSync here), and one whose search is the release's finder on this thread
 const TSRC = read('src/transcript-service.js');
 const RELEASE = MC.load('src/transcript-service.js', anchored(TSRC,
-  '    const at = await atPlace(r, (p) => factsAt(r, p, ceil, always)), fp = at.fp;   // r15241',
+  '    const at = await atPlace(r, (p) => factsAt(r, p, ceil, always, known = told && !r.host ? told(p) : null)), fp = at.fp;   // r15241',
   '    const fp0 = await localTranscriptPathAsync(r), at = fp0 && fs.existsSync(fp0) ? { fp: fp0, out: await jsonlGapInfoAsync(fp0, ceil, { always }) } : { fp: null }, fp = at.fp;   // the release', 'the release\'s gap road'), 'release-road');
 const LISTS = MC.load('src/transcript-service.js', anchored(TSRC,
   "    if (typeof S.placesOf !== 'function' || CX.transcriptReadsInPlace()) return localTranscriptPathAsync(r);\n", '    return localTranscriptPathAsync(r);\n', 'the search on this thread'), 'search-here');

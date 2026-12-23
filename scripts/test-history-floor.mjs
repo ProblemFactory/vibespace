@@ -275,9 +275,9 @@ try {
   console.log('§2 WHAT A CUT WRITES');
   await section(async () => {
     const recs = chat(LONG), w = await loaded(recs, { from: 20, stores: fill }), mm = w.mm(), pos = new Map(w.list().map((m, i) => [m.id, mm.posOf(i)])), total = mm.total, n = w.ops.length;
-    w.session._residentStart = { ...w.session._residentStart, kept: { marks: 3 }, ahead: true, skipped: 2, held: true };   // the reader's other words: two of them speak of the first record, two of the load
+    w.session._residentStart = { ...w.session._residentStart, kept: { marks: 3 }, load: { from: bytesTo(recs, 20), to: w.st.size }, ahead: true, skipped: 2, held: true };   // the reader's other words: two of them speak of the first record, three of the load
     const was = w.session._residentStart, r = cut(w, AT), ops = w.ops.slice(n), floor = w.session._historyFloor;
-    ok(J(w.session._residentStart) === J({ ...was, byte: bytesTo(recs, AT), skipped: 0, runCut: null, held: false }), 'the stamp: the floor\'s byte, nothing skipped and nothing held over at a record\'s own start; the rest as the load said it', { was, now: w.session._residentStart });
+    ok(J(w.session._residentStart) === J({ ...was, byte: bytesTo(recs, AT), skipped: 0, runCut: null, held: false }), 'the stamp: the floor\'s byte, nothing skipped and nothing held over at a record\'s own start; the rest as the load said it, the bytes it was read from too (row B-54e3: src/read-once.js placesFor asks them)', { was, now: w.session._residentStart });
     ok(J(floor) === J({ at: r.at, line: AT, file: mod('src/transcript-service.js').fileMark(w.conv, w.st.dev, w.st.ino) }) && Object.isFrozen(floor), 'the floor: its position, its line, its file\'s mark', floor);
     ok(ops.length === 1 && J(ops[0]) === J({ op: 'historyFloor', historyFloor: floor }), 'one op to every page that holds it, and nothing about the questions that wait', ops.map((o) => [o.op, o.subtype || null]));
     ok(mm.total === total && mm._headCut === r.at && w.list().every((m, i) => mm.posOf(i) === pos.get(m.id)) && mm.idxOf(r.at) === 0, 'every position is as it was, and the count', { total: [total, mm.total], headCut: mm._headCut });

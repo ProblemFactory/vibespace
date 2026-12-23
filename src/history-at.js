@@ -51,10 +51,11 @@ function anchorOf(cards) {
 /** The id column's answer (transcript-folds idLines through the folds op: {lines, long?, unjudged?}) → { line } | { unplaced: cause },
  *  cause 'none' (no line holds that record) · 'twice' (two lines or more) · 'unjudged' (a candidate it could not judge: past the long
  *  bound, or a line no string holds — kept so even beside one verified line: the long one may be the record's own) · 'unread' (the
- *  column was not read at all: no file, a paired machine) — never a guessed line */
-function placeOf(ans) {
+ *  column was not read at all: no file, a paired machine) — never a guessed line. `own(line)` (row B-54e3: src/server/read-once-file.js, where the file's repeats are
+ *  known): a record written twice has one place in the asking window's history, and that line is no guess */
+function placeOf(ans, own = null) {
   if (!ans || typeof ans !== 'object' || ans.unavailable) return { unplaced: 'unread' };   // r9361: a read that did not happen is not «no line holds it»
-  const lines = ans && Array.isArray(ans.lines) ? ans.lines.filter((n) => Number.isInteger(n) && n >= 0) : [];
+  const all = ans && Array.isArray(ans.lines) ? ans.lines.filter((n) => Number.isInteger(n) && n >= 0) : [], mine = own && all.length > 1 ? all.filter((n) => own(n)) : [], lines = mine.length ? mine : all;
   const doubt = !!(ans && ((Array.isArray(ans.long) && ans.long.length) || (ans.unjudged && Array.isArray(ans.unjudged.lines) && ans.unjudged.lines.length)));
   if (lines.length > 1) return { unplaced: 'twice' };
   if (doubt) return { unplaced: 'unjudged' };

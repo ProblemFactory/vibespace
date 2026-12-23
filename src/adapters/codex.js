@@ -1607,7 +1607,7 @@ const _turnScanOf = (backend) => (backend === 'codex' ? { backend: 'codex', cand
 /** E3's op `folds` (inert: its reader is E4) — q.kind 'turnsIn' {from, to} (a range's seed: the turns before it, its base, and the
  *  turns in it), 'cutsIn' {from} (every cut row at or after a line), 'status' (what this worker holds of the file), 'idLines' {uuid}
  *  (E4: the lines whose record's own uuid it is, verified; `long` lines past the long bound handed to foldLineJudged kind 'id';
- *  `unjudged` lines no string holds) */
+ *  `unjudged` lines no string holds), 'repeats' (the second places of the file's records: `runs` up to the line `to`) */
 function transcriptFolds(fp, backend, q = {}, sent = null) {
   const kind = q && q.kind;
   if (kind === 'turnsIn') return FOLDS.turnsIn(scanJsonlUserTurns(fp, backend, sent), Number(q.from) || 0, q.to == null ? Infinity : Number(q.to));
@@ -1634,6 +1634,7 @@ function transcriptFolds(fp, backend, q = {}, sent = null) {
     return { found, open: r.open, unread: r.unread, short: r.short, scannedTo: r.scannedTo };
   }
   if (kind === 'idLines') { const lines = _folds.idLines(plainJsonlPath(fp), String(q.uuid || '')); return { lines: lines.slice(), ...(lines.long ? { long: lines.long } : {}), ...(lines.unjudged ? { unjudged: lines.unjudged } : {}) }; }   // E4: the id column — a uuid's own lines, verified
+  if (kind === 'repeats') return _folds.repeats(plainJsonlPath(fp));   // row B-54e3: the lines whose record stands further up already
   if (kind === 'keysAt') return _folds.keysAt(plainJsonlPath(fp), { from: Number(q.from) || 0, fromByte: Number.isFinite(q.fromByte) ? q.fromByte : null, ino: q.ino != null ? q.ino : null, keys: Array.isArray(q.keys) ? q.keys : [] });   // E7 step three: the keys of the appended lines, read back
   if (kind === 'momentsAt') return _folds.momentsAt(plainJsonlPath(fp), { moments: Array.isArray(q.moments) ? q.moments.map(Number) : [], end: Number.isInteger(q.end) ? q.end : null });   // E8 unit 10: the lines the cards of no record stand before
   throw Object.assign(new Error('unknown folds ask: ' + String(kind)), { code: 'EBADQ' });
@@ -1767,7 +1768,7 @@ async function poolRead(op, payload, opts) {
   poolAnswered(fp, op);
   return out;
 }
-async function jsonlGapInfoAsync(fp, ceil = null, { always = false, pieces = null, runs = true } = {}) { return poolRead('gapInfo', { fp, ...(runs ? {} : { runs: false }), ...(ceil ? { ceil } : {}), ...(always ? { always: true } : {}), ...(pieces ? { pieces } : {}), ...tailWord(fp) }); }   // E1: the stamp rides the op; E8 (b): the bound too (the worker has no settings)
+async function jsonlGapInfoAsync(fp, ceil = null, { always = false, pieces = null, runs = true, told = null } = {}) { return poolRead('gapInfo', { fp, ...(told ? { told } : {}), ...(runs ? {} : { runs: false }), ...(ceil ? { ceil } : {}), ...(always ? { always: true } : {}), ...(pieces ? { pieces } : {}), ...tailWord(fp) }); }   // E1: the stamp rides the op; E8 (b): the bound too (the worker has no settings)
 async function readJsonlLineRangeAsync(fp, startLine, endLine) { return poolRead('lineRange', { fp, startLine, endLine }); }
 async function scanJsonlUserTurnsAsync(fp, backend, sent = null) { return poolRead('userTurns', { fp, backend, sent }); }
 /** readJsonlTail's FULL read in the worker (the async warm's cold path, chunk
@@ -2355,7 +2356,7 @@ function piecedGapInfo(fp, { files = [], before = null, refused = null }, opts) 
   return { headEndLine: 0, tailStartLine: start, totalLines, gapRecords: start, ceiling: 'current', ...(start === 0 ? { whole: true } : {}), fid, parts: said };
 }
 
-function jsonlGapInfo(fp, ceil = null, { always = false, tail, tailIno, pieces = null, runs = true } = {}) {   // E7 step one (主开发 r9141): `always` — a history-at ask: an answer for EVERY file
+function jsonlGapInfo(fp, ceil = null, { always = false, tail, tailIno, pieces = null, runs = true, told = null } = {}) {   // E7 step one (主开发 r9141): `always` — a history-at ask: an answer for EVERY file
   if (pieces) return piecedGapInfo(fp, pieces, { always, tail, tailIno, runs });
   const fp0 = fp;
   fp = plainJsonlPath(fp);
@@ -2367,9 +2368,13 @@ function jsonlGapInfo(fp, ceil = null, { always = false, tail, tailIno, pieces =
   const stamped = !!(ceil && Number.isFinite(ceil.byte) && ceil.byte >= 0 && ceil.ino === stat.ino && ceil.byte <= stat.size);
   const whole = stat.size <= JSONL_HEAD_BYTES + T && !(stamped && ceil.byte > 0);   // the file is wholly resident: no gap
   if (whole && !always) return null;
-  const { offsets, totalLines } = getJsonlLineIndex(fp);
+  const { offsets, totalLines, size } = getJsonlLineIndex(fp);
   const fid = { dev: stat.dev, ino: stat.ino };   // E7 step two (主开发 r9479 (1)): the file read — the hub's service makes its MARK of it and never passes these on
-  if (whole) return { headEndLine: 0, tailStartLine: 0, totalLines, gapRecords: 0, ceiling: stamped ? 'stamp' : 'current', whole: true, fid };   // E7: the resident is the whole file — its first line is line 0
+  const lineAt = (byte) => { let lo = 0, hi = totalLines; while (lo < hi) { const mid = (lo + hi) >> 1; if (offsets[mid] < byte) lo = mid + 1; else hi = mid; } return lo; };
+  // row B-54e3: the lines the asking window's list was read from (src/history-seam.js loadOf) · `told` = { line, byte } of what is known of this file (src/server/read-once-file.js): does that line begin there
+  // `still`? A file only grows; one written anew under its own number does not begin its lines where they were. The service keeps both to itself
+  const linesOf = ({ from, to }) => [lineAt(from), lineAt(to)], held = { ...(stamped && ceil.load ? { held: linesOf(ceil.load) } : {}), ...(told ? { still: (told.line < totalLines ? offsets[told.line] : told.line === totalLines ? size : -1) === told.byte } : {}) };
+  if (whole) return { headEndLine: 0, tailStartLine: 0, totalLines, gapRecords: 0, ceiling: stamped ? 'stamp' : 'current', whole: true, fid, ...held };   // E7: the resident is the whole file — its first line is line 0
   const tailStartByte = stat.size - T;
   // first line whose start is within the head budget is excluded once offset > head
   let headEndLine = 0;
@@ -2381,7 +2386,7 @@ function jsonlGapInfo(fp, ceil = null, { always = false, tail, tailIno, pieces =
   else while (tailStartLine < totalLines && offsets[tailStartLine] <= tailStartByte) tailStartLine++;
   let runCut = null;
   if (!stamped) { const snap = _snapUnstamped(fp, stat, offsets, totalLines, tailStartLine, runs); tailStartLine = snap.line; runCut = snap.runCut; }   // r8097: the resident's run rule, on the file
-  return { headEndLine: Math.min(headEndLine, tailStartLine), tailStartLine, totalLines, gapRecords: Math.max(0, tailStartLine - Math.min(headEndLine, tailStartLine)), ceiling: stamped ? 'stamp' : 'current', ...(runCut ? { runCut } : {}), fid };
+  return { headEndLine: Math.min(headEndLine, tailStartLine), tailStartLine, totalLines, gapRecords: Math.max(0, tailStartLine - Math.min(headEndLine, tailStartLine)), ceiling: stamped ? 'stamp' : 'current', ...(runCut ? { runCut } : {}), fid, ...held };
 }
 
 // Full-file user-turn scan for a whole-conversation minimap. Streams the file

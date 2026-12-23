@@ -11,6 +11,8 @@
 //    found by raw needles, their own facts by line (what a cut strikes stays the normalizer's rule, cutOf / applyRewound: E4's)
 //  · THE ID COLUMN (E4, 主开发 r8146 / r8154; its first reader E4's ranges, then E6's find): every `"uuid":"<36>"` a line's bytes
 //    carry, as (u32 hash, line), by a raw byte scan — no decode, no parse; a lookup VERIFIES each candidate by its line's TOP-LEVEL uuid
+//  · THE SECOND PLACES (row B-54e3, 主开发 r16307; repeats): the lines whose record stands further up already, each with its first line — told from the id
+//    column, both lines read and compared; it only grows
 //  · THE LINES A MOMENT STANDS BEFORE (E8 cut (ii), momentsAt: the older pages' own cards) — found by halving, a few lines read a moment
 // EVERY PASS IS PAGES (law 1): under a page (`paged`: 64 MiB of bytes or 1 s of work in a fold lane's worker; 4 MiB or 50 ms in place
 // on a device agent) a fold that needs more advances, keeps its cursor and throws FOLD_MORE; the op answers the internal marker
@@ -25,6 +27,7 @@
 // file whose folds alone pass the budget is kept ALONE and said (`over`), never refused.
 const fs = require('fs');
 const { isMainThread } = require('worker_threads');
+const { sameRecord, runsOf } = require('./read-once.js');   // PURE: when two lines are one record, for the loaded list and for a file alike
 
 const MiB = 1048576;
 const PAGE = Object.freeze({ bytes: 64 * MiB, ms: 1000 });        // a fold op in a fold lane's worker
@@ -142,7 +145,8 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     + (s.turns ? s.turns.list.length * 200 + s.turns.cands.byteLength + s.turns.longs.size * 48 + (s.turns.pend.length + s.turns.unjudged.size + s.turns.later.size) * 64 : 0)
     + (s.cuts ? s.cuts.rows.length * 160 + (s.cuts.pend.length + s.cuts.unjudged.size + s.cuts.later.size) * 64 : 0)
     + (s.ids ? s.ids.hash.byteLength + s.ids.line.byteLength + 64 : 0)   // E4: the id column's two arrays, exactly
-    + (s.res ? s.res.hash.byteLength + s.res.line.byteLength + 64 + (s.res.pre ? s.res.pre.hash.byteLength + s.res.pre.line.byteLength + 64 : 0) : 0);   // the result column's two arrays, exactly (主开发 r10571), and the stretch before it while scanned (r10747)
+    + (s.res ? s.res.hash.byteLength + s.res.line.byteLength + 64 + (s.res.pre ? s.res.pre.hash.byteLength + s.res.pre.line.byteLength + 64 : 0) : 0)   // the result column's two arrays, exactly (主开发 r10571), and the stretch before it while scanned (r10747)
+    + (s.rep ? s.rep.pairs.byteLength + (s.rep.todo ? s.rep.todo.length * 160 : 0) + 64 : 0);   // the second places: two numbers each
   function account(s) { if (s.dead) return; const b = countOf(s); bytes += b - s.counted; s.counted = b; }
   function touch(s) { sets.delete(s.fp); sets.set(s.fp, s); s.at = clock(); }
   // a fold whose pass is not done (its index, its walk, a long line out on its road) — never evicted while it was asked in the last
@@ -150,7 +154,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
   // 主开发 r10682 (THE MUST): at the ceiling the least recently used file goes and no op throws, WHATEVER folds it holds (test-slab-results
   // §8 walks every combination). The result column keeps no pending list and is no pass of its file: it holds the file only while a
   // scan of it is IN FLIGHT between its pages (`busy`) — a column at rest (its ask answered, or at the file's end) never does
-  const inPass = (s) => !s.done || [s.turns, s.cuts, s.ids].some((f) => !!f && (f.to < (s.entry ? s.entry.totalLines : Infinity) || f.pend.length > 0 || f.ri >= 0)) || (!!s.res && s.res.busy === true);
+  const inPass = (s) => !s.done || [s.turns, s.cuts, s.ids].some((f) => !!f && (f.to < (s.entry ? s.entry.totalLines : Infinity) || f.pend.length > 0 || f.ri >= 0)) || (!!s.res && s.res.busy === true) || (!!s.rep && s.rep.todo !== null);
   const held = (s) => inPass(s) && clock() - (s.at || 0) < 60000;
   function drop(s) { if (s.dead) return; sets.delete(s.fp); bytes -= s.counted; s.counted = 0; s.dead = true; }
   /** LAW 2: least recently used first, while the counted bytes pass the budget — never the most recently used */
@@ -488,6 +492,49 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     return out;
   }
 
+  /** THE SECOND PLACES (row B-54e3, 主开发 r16307: a record is read once). A program that goes on with a conversation writes a stretch of its file again, record ids and all.
+   *  → { to, byte, runs, fid, size }: `runs` = [the later line, its record's first line, how many so in a row, …] by the later line; `to` = the line up to which it is told, never one
+   *  still being written, `byte` = where that line begins (a reader's check that the file is this one still). HOW: an id that stands on two lines or more (the id column), each of those lines read and compared by the list's own rule (sameRecord), never by the id
+   *  alone; and behind such a line the rows with no id, where the same bytes stand behind the first one, before the next record with an id. A line past the long bound is
+   *  judged by nobody, as in the loaded list. IT ONLY GROWS: the lines behind `to` are judged against all above them, and what was told to a line is what the whole file tells,
+   *  cut there. FOLD_MORE under a page: its ids' groups are kept, and gone on with */
+  function repeats(fp) {
+    fp = keyOf(fp);
+    const ent = index(fp), s = sets.get(fp), c = idScan(s, ent), offs = ent.offsets, end = s.tail === 0x0a ? ent.totalLines : ent.totalLines - 1;
+    const R = s.rep || (s.rep = { to: 0, pairs: new Uint32Array(0), found: [], todo: null, gi: 0, end: 0 });
+    const laterAt = (k) => { let lo = 0, hi = R.pairs.length >> 1; while (lo < hi) { const m = (lo + hi) >>> 1; if (R.pairs[2 * m] < k) lo = m + 1; else hi = m; } return 2 * lo < R.pairs.length && R.pairs[2 * lo] === k ? R.pairs[2 * lo + 1] : -1; };   // a line told already → its first one, or -1
+    if (!R.todo && R.to < end) { R.todo = twiceIn(c, R.to, end); R.gi = 0; R.end = end; R.found = []; account(s); }
+    if (R.todo) {
+      const fd = fs.openSync(s.fp, 'r');
+      const words = (k) => { const len = (k + 1 < ent.totalLines ? offs[k + 1] : ent.size) - offs[k]; return len > longBound() || len > _seam.line ? null : lineText(fd, ent, k, null, 0); };   // the bound of a line holds with a page and without: one answer
+      const hasId = (k) => { const i = upper(c.line, k, 0, c.n); return i > 0 && c.line[i - 1] === k; };
+      /** the rows with no id right behind a line, those of a line `from` on: [their line, their words] */
+      const rowsBehind = (k, from = 0) => { const out = []; for (let j = k + 1; j < R.end && !hasId(j); j++) { if (j < from) continue; const t = words(j); if (t && t.trim()) out.push([j, t.trim()]); } return out; };
+      const tell = (later, first, from = 0) => { if (from === 0) R.found.push([later, first]); const rows = rowsBehind(later, from); if (rows.length) { const there = rowsBehind(first); for (const [j, t] of rows) { const x = there.find((y) => y[1] === t); if (x) R.found.push([j, x[0]]); } } };
+      try {
+        for (; R.gi < R.todo.length; R.gi++) {
+          if (pageSpent()) throw more(offs[R.to], ent.size);
+          const lines = R.todo[R.gi], one = new Map();   // an id → its lines that are a first place, each with its record
+          for (const k of lines) {
+            if (k < R.to && laterAt(k) >= 0) continue;
+            const t = words(k); let rec = null; if (t !== null) try { rec = JSON.parse(t.trim()); } catch { }
+            if (!rec || typeof rec !== 'object' || typeof rec.uuid !== 'string') continue;   // the id column holds the nested ones too
+            const firsts = one.get(rec.uuid) || [], at = k < R.to ? undefined : firsts.find((x) => sameRecord(x.rec, rec));
+            if (at) tell(k, at.k); else { firsts.push({ k, rec }); one.set(rec.uuid, firsts); }
+          }
+        }
+        // rows with no id written since behind the last line that was told: they go with it
+        const i = upper(c.line, R.to - 1, 0, c.n), edge = R.to > 0 && i > 0 ? c.line[i - 1] : -1, first = edge >= 0 ? laterAt(edge) : -1;
+        if (first >= 0) tell(edge, first, R.to);
+      } finally { fs.closeSync(fd); }
+      const found = R.found.sort((a, b) => a[0] - b[0]).filter((x, i, l) => !i || x[0] !== l[i - 1][0]);   // two lines that share two ids (one of them nested) are found once for each
+      const all = new Uint32Array(R.pairs.length + 2 * found.length); all.set(R.pairs); found.forEach((x, i) => { all[R.pairs.length + 2 * i] = x[0]; all[R.pairs.length + 2 * i + 1] = x[1]; });
+      R.pairs = all; R.to = R.end; R.todo = null; R.found = [];
+      account(s);
+    }
+    return { to: R.to, byte: R.to < ent.totalLines ? offs[R.to] : ent.size, runs: runsOf(R.pairs), fid: { dev: s.dev, ino: s.ino }, size: ent.size };
+  }
+
   /** THE RESULT COLUMN (主开发 r10436 / r10571 / r10682, lane lg-rewind): E1's slab draws a call whose result lies past its last line with
    *  that result, as the whole conversion draws it. Every `"tool_use_id":"<id>"` a line's bytes carry is kept as (u32 hash of the id,
    *  line) in two typed arrays — 8 bytes an entry, NO TEXT: the column is no resident history — line-ascending, grown by doubling and
@@ -725,15 +772,30 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     return { known: true, indexed: { to: s.scanTo, size: s.size, lines: s.done ? s.n : null, done: s.done },
       turns: s.turns ? { to: s.turns.to, count: s.turns.list.length, pending: s.turns.pend.length, unjudged: s.turns.unjudged.size } : null,
       cuts: s.cuts ? { to: s.cuts.to, count: s.cuts.rows.length, pending: s.cuts.pend.length, unjudged: s.cuts.unjudged.size } : null,
-      ids: s.ids ? { to: s.ids.to, count: s.ids.n } : null, res: s.res ? { from: s.res.from, to: s.res.to, count: s.res.n, ...(s.res.pre ? { pre: { from: s.res.pre.from, to: s.res.pre.to, count: s.res.pre.n } } : {}), bytes: s.res.hash.byteLength + s.res.line.byteLength + 64 + (s.res.pre ? s.res.pre.hash.byteLength + s.res.pre.line.byteLength + 64 : 0) } : null, counted: s.counted, over: s.over, bytes, budget: theBudget(), heap, stats: { ...stats } };
+      ids: s.ids ? { to: s.ids.to, count: s.ids.n } : null, rep: s.rep ? { to: s.rep.to, count: s.rep.pairs.length >> 1, bytes: s.rep.pairs.byteLength } : null, res: s.res ? { from: s.res.from, to: s.res.to, count: s.res.n, ...(s.res.pre ? { pre: { from: s.res.pre.from, to: s.res.pre.to, count: s.res.pre.n } } : {}), bytes: s.res.hash.byteLength + s.res.line.byteLength + 64 + (s.res.pre ? s.res.pre.hash.byteLength + s.res.pre.line.byteLength + 64 : 0) } : null, counted: s.counted, over: s.over, bytes, budget: theBudget(), heap, stats: { ...stats } };
   }
 
-  return { index, turns, cuts, idLines, resLines, keysAt, momentsAt, put, status, atOpEnd, stats, has: (fp) => sets.has(keyOf(fp)), bytes: () => bytes, files: () => [...sets.keys()], clear: () => { for (const s of [...sets.values()]) drop(s); } };
+  return { index, turns, cuts, idLines, repeats, resLines, keysAt, momentsAt, put, status, atOpEnd, stats, has: (fp) => sets.has(keyOf(fp)), bytes: () => bytes, files: () => [...sets.keys()], clear: () => { for (const s of [...sets.values()]) drop(s); } };
 }
 
-/** ONE PAGE of a fold op (transcript-worker.js runOp's head, via codex.js pagedOp): `run()` under the payload's page; FOLD_MORE ⇒
- *  the internal marker `__foldMore` (the driver asks again); a turn list carrying UNJUDGED crosses as `__turns` (a structured clone
- *  drops an array's own field). Never an error: «fold_more» reaches no page, no agent and no older caller (r7106 (1)). */
+/** The ids of an id column that stand on two lines or more, one of them in [from, to): each id's lines, ascending (PURE). The new ones are sorted by their hash, and those above
+ *  asked for the hashes met: no table of every id the file holds */
+function twiceIn(c, from, to) {
+  const lo = upper(c.line, from - 1, 0, c.n), hi = upper(c.line, to - 1, 0, c.n), keys = new BigUint64Array(hi - lo), HASH = 32n;
+  for (let i = lo; i < hi; i++) keys[i - lo] = (BigInt(c.hash[i]) << HASH) | BigInt(c.line[i]);
+  keys.sort();
+  const hashes = new Uint32Array(keys.length), lines = new Uint32Array(keys.length); for (let i = 0; i < keys.length; i++) { hashes[i] = Number(keys[i] >> HASH); lines[i] = Number(keys[i] & 0xffffffffn); }
+  const above = new Map();   // a hash of the new ones → the lines above that carry it
+  for (let i = 0; i < lo; i++) { const h = c.hash[i], at = upper(hashes, h, 0, hashes.length) - 1; if (at >= 0 && hashes[at] === h) { const l = above.get(h); if (l) l.push(c.line[i]); else above.set(h, [c.line[i]]); } }
+  const out = [];
+  for (let i = 0; i < hashes.length;) {
+    let j = i; while (j < hashes.length && hashes[j] === hashes[i]) j++;
+    const all = [...new Set([...(above.get(hashes[i]) || []), ...lines.subarray(i, j)])];   // a line that carries its id twice (a nested one) is one line
+    if (all.length > 1) out.push(all);
+    i = j;
+  }
+  return out;
+}
 /** E7 step three (keysAt's read-back, PURE): does this RECORD carry the card's own key — u: its top-level uuid; t: a tool_use block of its
  *  message with that id; m: its message's id and a content block of the card's type with the same text length and head (`b`) */
 const KEYS_MAX = 256;
@@ -751,6 +813,9 @@ function carriesKey(rec, x) {
   return content.some((bl) => { const t = blockText(bl); return !!bl && bl.type === b.type && t !== null && t.length === b.len && t.slice(0, String(b.head || '').length) === String(b.head || ''); });
 }
 
+/** ONE PAGE of a fold op (transcript-worker.js runOp's head, via codex.js pagedOp): `run()` under the payload's page; FOLD_MORE ⇒
+ *  the internal marker `__foldMore` (the driver asks again); a turn list carrying UNJUDGED crosses as `__turns` (a structured clone
+ *  drops an array's own field). Never an error: «fold_more» reaches no page, no agent and no older caller (r7106 (1)). */
 function paged(store, payload, run) {
   const p = payload.page || PAGE, prev = _page, before = store.bytes();
   _page = { bytes: Math.max(1, Number(p.bytes) || PAGE.bytes), ms: Math.max(1, Number(p.ms) || PAGE.ms), t0: clock(), used: 0,
@@ -773,4 +838,4 @@ function turnsIn(list, from = 0, to = Infinity) {
   return { base: lo, turns: list.slice(lo, hi), ...(list.unjudged ? { unjudged: list.unjudged } : {}) };
 }
 
-module.exports = { create, paged, turnsIn, cutFacts, laneOf, laneKeyOf, hash32, PAGE, DEVICE_PAGE, CHUNK, LONG_LINE, LINE_BOUND, DEVICE_LONG, BUDGET, DEVICE_BUDGET, BOUND, FOLD_OPS, MORE, SHORT, UNJUDGED, CUT_NEEDLES, more, _setForTest };   // `more`: E4's convert op ends its page with the same word
+module.exports = { create, paged, turnsIn, twiceIn, cutFacts, laneOf, laneKeyOf, hash32, PAGE, DEVICE_PAGE, CHUNK, LONG_LINE, LINE_BOUND, DEVICE_LONG, BUDGET, DEVICE_BUDGET, BOUND, FOLD_OPS, MORE, SHORT, UNJUDGED, CUT_NEEDLES, more, _setForTest };   // `more`: E4's convert op ends its page with the same word

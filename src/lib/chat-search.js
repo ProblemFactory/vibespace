@@ -678,8 +678,9 @@ class ChatSearch {
       // file moved, a re-key between the ask and the draw): THE INDEX ROAD below, exact for a held card — never a neighbour said as the hit
       if (road === 'at') {
         out.add(press);   // r9914 (ii): this press's jump is out until it comes back
-        let atEl = null;
-        try { atEl = this._jumpToFileMatch ? await this._jumpToFileMatch({ ...hit, held: true, since: pressAt }) : null; } finally { out.delete(press); }
+        let atEl = null; const asked = { ...hit, held: true, since: pressAt };
+        try { atEl = this._jumpToFileMatch ? await this._jumpToFileMatch(asked) : null; } finally { out.delete(press); }
+        hit.line = asked.line;   // row B-54e3: its record's own place, where the jump came to another line than the one asked for
         await again();
         if (press !== this._landPress) return;   // r9687 (a): a newer press has landed while this jump was out
         const own = atEl && hit.id ? placeCardOf(this._messageList, hit) : null;

@@ -265,7 +265,7 @@ await leg('§4', async () => {
   const devFar = cardOf(dev.messages.map((m) => ({ ...m, id: m.id.replace(/^gap:/, `${PREFIX}:`) })), FAR);
   ok(asksOf(pool, n1) === 0 && !!devFar && devFar.status === 'pending' && agentSlab
     && AG.includes("t.mm = createMessageManager('claude', sid, { farResults: false });")
-    && /cutKey, results: true, \.\.\.road\.opts \}\); \}/.test(RT) && TS_SRC.includes('ranges: true, seeded, keptFrom, rangeWaitMs, ceilLine, results: toLine <= ceilLine });'),
+    && /cutKey, results: true, \.\.\.road\.opts \}\);/.test(RT) && TS_SRC.includes('ranges: true, seeded, keptFrom, rangeWaitMs, ceilLine, results: toLine <= ceilLine });'),
     'the device\'s road: a slab asked without `results` asks no column (and on the machine its agent asks one only when the hub asks results — road (B)), and its live tail says no far result; the hub\'s gap route asks with it, and E7\'s olderAt for a page it draws by E1');
   // E7's OLDER PAGE (olderAt): the column is asked only for a page E7 DRAWS by E1's slab (below the resident); inside it E1's answer is
   // refused by name (the page takes the road that can read) — a results' wait there would turn that refusal into the plain one
@@ -380,7 +380,7 @@ await leg('§7', () => {
   ok(/require\('\.\/adapters\/codex\.js'\)\.transcriptFoldsAsync\(fp, norm\(ref\)\.backend \|\| 'claude', \{ kind: 'resultLines', ids, from \}\)/.test(ask) && inHub.length === 0
     && CX_SRC.includes("FOLDS.FOLD_OPS.has(op) ? FOLDS.laneOf(p && p.fp)") && FOLDS_SRC.includes("const FOLD_OPS = new Set(['gapInfo', 'lineRange', 'userTurns', 'folds']);"),
     'the hub asks the column through its fold op (src/adapters/codex.js transcriptFoldsAsync → the file\'s fold lane, a worker of the transcript pool); no hub source builds or reads it');
-  ok(resScan.includes(RES_NEW) && !/toString\('(latin1|utf8)', a, e\)\)(?!, k\))/.test(resScan.replace("add(hash32(v.toString('latin1', a, e)), k)", '')) && FOLDS_SRC.includes('+ (s.res ? s.res.hash.byteLength + s.res.line.byteLength + 64 + (s.res.pre ? s.res.pre.hash.byteLength + s.res.pre.line.byteLength + 64 : 0) : 0);'),
+  ok(resScan.includes(RES_NEW) && !/toString\('(latin1|utf8)', a, e\)\)(?!, k\))/.test(resScan.replace("add(hash32(v.toString('latin1', a, e)), k)", '')) && FOLDS_SRC.includes('+ (s.res ? s.res.hash.byteLength + s.res.line.byteLength + 64 + (s.res.pre ? s.res.pre.hash.byteLength + s.res.pre.line.byteLength + 64 : 0) : 0)'),
     'what it keeps for each result: the id\'s 32-bit mark and its line (two typed arrays, 8 bytes an entry — no words, no record), counted in the worker\'s budget with the file\'s other folds (evicted least recently used first)');
 });
 
@@ -393,14 +393,14 @@ const withReader = async (X, fn) => {
   try { return await fn(P); } finally { C.transcriptFoldsAsync = realAsk; X._setTranscriptPoolForTest(null); }
 };
 // the eviction's in-pass test: now, this tip's (e3d534d18: a pending list read of every fold), and a column held by its cursor alone
-const INPASS_NOW = '  const inPass = (s) => !s.done || [s.turns, s.cuts, s.ids].some((f) => !!f && (f.to < (s.entry ? s.entry.totalLines : Infinity) || f.pend.length > 0 || f.ri >= 0)) || (!!s.res && s.res.busy === true);';
+const INPASS_NOW = '  const inPass = (s) => !s.done || [s.turns, s.cuts, s.ids].some((f) => !!f && (f.to < (s.entry ? s.entry.totalLines : Infinity) || f.pend.length > 0 || f.ri >= 0)) || (!!s.res && s.res.busy === true) || (!!s.rep && s.rep.todo !== null);';
 const INPASS_TIP = '  const inPass = (s) => !s.done || [s.turns, s.cuts, s.ids, s.res].some((f) => !!f && (f.to < (s.entry ? s.entry.totalLines : Infinity) || f.pend.length > 0 || f.ri >= 0));';
 const INPASS_CURSOR = '  const inPass = (s) => !s.done || [s.turns, s.cuts, s.ids, s.res].some((f) => !!f && (f.to < (s.entry ? s.entry.totalLines : Infinity) || (Array.isArray(f.pend) && f.pend.length > 0) || f.ri >= 0));';
 const NOBODY = 'toolu_01E5f00000000000000000';   // a call no line of any scene answers: its ask follows the column to the file's end
 
 console.log('§8 THE WALK (主开发 r10682, THE MUST): at the worker\'s ceiling the least recently used file goes and no op throws, whatever folds it holds');
 await leg('§8', () => {
-  const ROWS = ['turns', 'cuts', 'ids', 'res'], STATES = ['absent', 'pass', 'finished'];
+  const ROWS = ['turns', 'cuts', 'ids', 'res', 'rep'], STATES = ['absent', 'pass', 'finished'];
   // A FOLD ADDED LATER ENTERS THE WALK BY ITS ROW: every fold the store counts (countOf) and every fold the in-pass test reads is a row
   const between = (a, b) => { const i = FOLDS_SRC.indexOf(a), j = i < 0 ? -1 : FOLDS_SRC.indexOf(b, i); return j < 0 ? '' : FOLDS_SRC.slice(i, j); };
   const namesIn = (text, re, not) => [...new Set([...text.matchAll(re)].map((m) => m[1]))].filter((x) => !not.includes(x)).sort();
@@ -408,7 +408,7 @@ await leg('§8', () => {
   const passRead = namesIn(between('  const inPass = (s) =>', '  const held = (s) =>'), /\bs\.(\w+)/g, ['done', 'entry']);
   ok(J(counted) === J([...ROWS].sort()) && J(passRead) === J([...ROWS].sort()) && FOLDS_SRC.includes(INPASS_NOW),
     `the walk's rows are every fold a file holds — the folds the store counts (${counted.join(', ')}) and the folds the in-pass test reads (${passRead.join(', ')}): a fold added later enters the walk by its row, or this leg is red`, { counted, passRead });
-  const OLD = write('h-walk-old', sceneA({ fillers: 30 }).recs), OTHERS = [write('h-walk-o1', sceneA({ fillers: 6 }).recs), write('h-walk-o2', sceneA({ fillers: 6 }).recs)];
+  const LONG = sceneA({ fillers: 30 }).recs, OLD = write('h-walk-old', [...LONG, LONG[0], LONG[4], LONG[7]]), OTHERS = [write('h-walk-o1', sceneA({ fillers: 6 }).recs), write('h-walk-o2', sceneA({ fillers: 6 }).recs)];
   const THIRD = write('h-walk-third', sceneA({ fillers: 4 }).recs), want3 = refLine(linesOf(THIRD), FAR);
   const TINY = { bytes: 1, ms: 3600000, chunk: KiB };   // a page spent by its first window: the fold stays IN A PASS
   const fold = {
@@ -416,9 +416,11 @@ await leg('§8', () => {
     cuts: (F, fp) => F.cuts(fp),
     ids: (F, fp) => F.idLines(fp, U(1)),
     res: (F, fp) => F.resLines(fp, [NOBODY]),   // finished: followed to the file's end
+    rep: (F, fp) => F.repeats(fp),   // three lines of the file stand in it twice
   };
   const combos = [];
-  for (let i = 0; i < 81; i++) combos.push(Object.fromEntries(ROWS.map((r, k) => [r, STATES[Math.floor(i / 3 ** k) % 3]])));
+  for (let i = 0; i < 243; i++) combos.push(Object.fromEntries(ROWS.map((r, k) => [r, STATES[Math.floor(i / 3 ** k) % 3]])));
+  for (let i = combos.length - 1; i >= 0; i--) if (combos[i].rep !== 'absent' && combos[i].ids !== 'finished') combos.splice(i, 1);   // the second places are told from the whole id column
   // one combination: the old file's folds made first (least recently used), two other files indexed, then an op on a third under a
   // budget of the old file's and the third's own counted bytes (a dry store measures them) — the other files push the store over it
   const walkOne = (X, combo, shift) => {
@@ -447,7 +449,7 @@ await leg('§8', () => {
   };
   const good = (g) => g.formed && !g.threw && g.answered && g.oldGone && g.bytes <= g.budget;
   const green = combos.map((cb) => walkOne(FOLDS, cb, 61000)), bad = green.filter((g) => !good(g));
-  ok(bad.length === 0, `all ${green.length} combinations of the four folds (absent, in a pass, finished) on the least recently used file, the store pushed over its budget by two other files: an op on a third file answers, the old file is dropped and the bytes fall under the budget (e.g. ${green[80].combo}: ${green[80].before} → ${green[80].bytes} bytes, budget ${green[80].budget})`, bad.slice(0, 4));
+  ok(bad.length === 0, `all ${green.length} combinations of the five folds (absent, in a pass, finished) on the least recently used file, the store pushed over its budget by two other files: an op on a third file answers, the old file is dropped and the bytes fall under the budget (e.g. ${green[80].combo}: ${green[80].before} → ${green[80].bytes} bytes, budget ${green[80].budget})`, bad.slice(0, 4));
   const RED = loadAt(FOLDS_PATH, anchored(FOLDS_SRC, INPASS_NOW, INPASS_TIP, 'this tip\'s in-pass test'));
   const red = combos.map((cb) => walkOne(RED, cb, 61000)), threw = red.filter((g) => g.threw);
   ok(threw.length > 0 && threw.every((g) => g.res === 'finished' && !g.oldGone && !g.answered),

@@ -71,7 +71,7 @@ console.log('— …of a file that holds a stretch twice, read by a conversation
   claude(c, text + text.split('\n').slice(2).join('\n')); await m.look(c); claude(c, turns(c, 7, 12)); m.cap = 1000; await m.look(c);
   // by the merge, then by what that one kept: the file did not change
   const twice = async (SS) => { const p = server({ ...hub, SS }, m).page(), out = []; for (const sid of ['view-1', 'view-2']) { const w = await p.open(sid, c, { host: '' }); out.push(`${drawn(w.messages)} ${w.copyStands === true}`); } return out; };
-  const DRAW = '    this._drawStands(jsonl, session, historySessionId);   // …before the list handed on is made of `_all` (_readOnce): both carry the line\n', LAST = '    this._readOnce(other);\n', AGAIN = '      this._again = memo.again;\n      this._readOnce(memo.other);\n';
+  const DRAW = '    this._drawStands(jsonl, session, historySessionId);   // …before the list handed on is made of `_all` (_readOnce): both carry the line\n', LAST = '    this._readOnce(other, apart);\n', AGAIN = '      this._again = memo.again;\n      this._readOnce(memo.other, memo.apart);\n';
   const both = await twice(hub.SS), full = await twice(copyOf(STORE, DRAW + LAST, LAST + DRAW, 'laid behind it, by the merge')), kept = await twice(copyOf(STORE, '  ' + DRAW + AGAIN, AGAIN + '  ' + DRAW, 'laid behind it, by what was kept'));
   const [WITH, WITHOUT] = [`${run(1, 3)} |large true`, `${run(1, 3)} false`];
   ok(both.every((x) => x === WITH), `the file ends in records that stand in it twice: each is drawn once, the line is laid before they are passed over and stands: «${both[0]}», read again: the same`, both);
