@@ -119,7 +119,7 @@ const has = (a, name) => a.lines.filter((l) => l.toLowerCase().startsWith(name +
 const PM = 'src/server/path-mounts.js', EG = 'src/server/egress-proxy.js', PP = 'src/server/proxy-pass.js', MUT = mutantCopies('door-heads', REPO), read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 const copy = (f, pairs, tag = 'release') => MUT.write(f, pairs.reduce((t, [from, to, name]) => anchored(t, from, to, name), read(f)), tag);
 const RULE = (/OWN_BODY_RE = \/(\^.*?)\/;/.exec(read('server.js')) || [])[1] || '$^', RULE_WAS = RULE.replace('svc\\/|', '');
-const HANDED = 'if (!whole || (came && !body)) return cut();', LEAVES = '    req.socket.once(\'close\', left); up.once(\'close\', () => req.socket.removeListener(\'close\', left));\n', ASKS = 'const headers = headOf(req.headers);';
+const HANDED = 'if (!whole || (came && !body)) return cut();', LEAVES = '    req.socket.prependOnceListener(\'close\', left); up.once(\'close\', () => req.socket.removeListener(\'close\', left));\n', ASKS = 'const headers = headOf(req.headers);';
 const TREE = [...[PM, EG, PP].map((f) => path.join(REPO, f)), RULE], WAS = !read(PM).includes('headOf(') ? TREE : [copy(PM, [   // the release's lines (a tree that has none of the cure is the release's own copy)
   [ASKS, 'const headers = { ...req.headers }; delete headers[\'content-length\'];', 'the caller\'s head as it came but for its length, at the mount'],
   [LEAVES, '', 'the caller that is gone, at the mount'],

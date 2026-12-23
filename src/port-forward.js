@@ -739,7 +739,7 @@ class PortForwardManager {
         const atOnce = () => { if (whole()) sock.destroy(); };
         if (!stands) { sock.once('end', atOnce); atOnce(); }   // closed by now: its request was answered or cut. Heard also of one that was told of while it stood
         if (look || sock.destroyed) return;
-        seen = taken(); look = setInterval(() => { const n = taken(); if (n !== seen) { seen = n; still = 0; return; } still += this._leftMs; if (whole() || still >= this._stillMs) sock.destroy(); }, this._leftMs); if (look.unref) look.unref();
+        seen = taken(); look = setInterval(() => { const n = taken(); if (n !== seen) { seen = n; still = 0; return; } still += this._leftMs; if (!whole() && still < this._stillMs) return; if (!whole()) this.log(`[ports] what a page that is gone had sent over the forward ${forwardWord(rec)} was given up: the service took nothing of it for ten minutes, and its end is lost`); sock.destroy(); }, this._leftMs); if (look.unref) look.unref();
       };
       sock.on('close', () => { sockets.delete(sock); clearInterval(look); });
       sock.on('error', () => { try { sock.destroy(); } catch {} });

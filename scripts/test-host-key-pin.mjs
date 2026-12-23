@@ -377,7 +377,7 @@ console.log('— the page: the door, the dialog, the words in zh + ja —');
     ok(!wl.includes('printer') && wl.includes('host-1a2b3c4d') && wl.includes('8080') && wl.includes('a LAN target') && wo === own.id, 'B-ae8c (r12053): a LAN forward is journaled by its machine\'s id, its port and «a LAN target», never the target a person typed; any other forward by its id', { wl, wo });
     const pf = read('src/port-forward.js');
     const addr = ['`port-forward ${rec.id}:', '${lanTarget || rec.hostId}', '→ ${r.url}`', '`[ports] reprobe ${id}:', '`[ports] unpublish ${id}:', '`[ports] publish ${id}:'].filter((x) => pf.includes(x));
-    ok(addr.length === 0 && (pf.match(/\$\{forwardWord\(rec\)\}/g) || []).length === 5, 'B-ae8c (r12053): port-forward\'s five forward lines say the forward by forwardWord — no typed target, no public address', addr);
+    ok(addr.length === 0 && (pf.match(/\$\{forwardWord\(rec\)\}/g) || []).length === 6, 'B-ae8c (r12053): port-forward\'s six forward lines say the forward by forwardWord — no typed target, no public address', addr);
     const badWord = (rec) => String(rec.id);   // RED CONTROL: the id as it is stored — it carries the typed target
     ok(badWord(lan).includes('printer'), 'RED CONTROL (r12053): a word that prints the stored id of a LAN forward carries the target a person typed — the leg above refuses it');
     // r12089 (row B-ae8c unit 2a): src/usage-hold-road.js journals a machine by its id (hostId, rec.host, h.host) — never its hostName;
