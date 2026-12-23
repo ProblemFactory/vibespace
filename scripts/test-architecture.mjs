@@ -250,6 +250,7 @@ const PURE = new Set(['src/tail-facts.js' /* row B-54e3 unit 7 (主开发 r15241
   // per-session url/env composition — imports only the sibling PURE census (the proxy does the I/O)
   'src/browser-mediation.js',
   'src/cdp-census.js', // verify S2 r4: ONE row per method of the installed Chrome's protocol, classed — the paused fence reads the class; imports nothing
+  'src/cdp-large-reply.js', // row B-54e3: a browser's large reply by its envelope alone, and the closed table of the methods whose body the hub reads; imports the census alone
   'src/browser-windows.js', // lane browser-windows (2026-10-01): a window per holder — the measured placement (WINDOWS_PROOF), the window mates, the watch mode, the cap setting; imports nothing
   'src/browser-interrupt.js', // the owner's ruling (2026-09-27): the takeover's words (browser_interrupted), what was in flight off the trace, the takeover→handback cycle; imports nothing
   'src/browser-takeover-request.js', // lane browser-takeover-queue: a request for a person is a RECORD — its state machine (one per lease, a re-ask re-asserts), who may see it, the agent's answers, the For-you item, the rail badge; the keeper, the routes, the announcer and the bundle share it; imports nothing

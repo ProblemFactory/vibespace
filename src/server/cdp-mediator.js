@@ -607,8 +607,8 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
             }
           }
           // lane chrome-157 (round 32, Q3): a fenced tab's frame tree, title and location are answered with the fill's, never the document's
-          if (lfNow && (LARGE.rowOf(pend.method) || {}).when === 'fenced' && !msg.error && msg.result) {   // (its two methods alone: a large reply of another is not opened)
-            const fr = M.fencedReadResult(pend.method, pend.params || null, msg.result, lfNow.urlAtFill || '');
+          if (lfNow && !msg.error) {   // (asked for every method, whatever the table of large replies says: it looks at the body of the methods it rewrites alone)
+            const fr = M.fencedReadResult(pend.method, pend.params || null, msg, lfNow.urlAtFill || '');
             if (fr && out.reply && typeof out.reply === 'object') out.reply = { ...out.reply, result: fr };
           }
           if (pend.method === 'Network.getRequestPostData' || pend.method === 'Fetch.getRequestPostData') {

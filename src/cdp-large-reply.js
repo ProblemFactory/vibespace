@@ -7,7 +7,8 @@
  *   envelopeOf(text)          the browser's own form of a reply, `{"id":N,"result":{…}}` with `,"sessionId":"S"` before the last brace, or
  *                             a refusal by name; a text it refuses takes the whole road (JSON.parse), as every reply did
  *   BODY_READ                 THE CLOSED TABLE: the methods whose reply's body the hub reads. 'always' = the whole road; 'fenced' = read
- *                             only on a tab under a sign-in fence. A method the census does not know takes the whole road
+ *                             only on a tab under a sign-in fence (such a row says who reads and decides nothing: the fence's rewriting is
+ *                             asked for every method). A method the census does not know takes the whole road
  *   openLarge(text, pendOf)   the reply as the proxy's judges know it. ITS BODY OPENS WHEN IT IS READ: `result` parses the text at the
  *                             first look, so a reader the table does not name costs time and is never wrong
  * A page cannot write an envelope: what it says stands inside strings, where a quote is escaped. NOT TOLD without reading the whole: a

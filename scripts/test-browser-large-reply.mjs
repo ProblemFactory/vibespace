@@ -6,9 +6,11 @@
 //   ① THE ENVELOPE, pure: the browser's form, each refusal by its name, and 400 made bodies against JSON.parse
 //   ② THE CLOSED TABLE over EVERY method of the census, on the real proxy: the client gets what it got before; the body is read for the
 //      table's methods alone, with no sign-in fence, with one that holds nothing, and on a tab with a login filled. RED: a reader of a
-//      page's tree the table does not name, and the leg names it
+//      page's tree the table does not name, and the leg names it. IT CANNOT SEE a reader inside a branch it does not walk: each method is
+//      called once, with one set of params, and answered with one made body, by a success; such a reader costs time and is never wrong
 //   ③ EACH ROW: the listings and attaches, a posted form under a credential fence, a fenced tab's address, title and frames. RED: a body
-//      that never opens lets another tab, the credential and the title through
+//      that never opens lets another tab, the credential and the title through. A third method the fence's rewriting may gain is rewritten
+//      with no row, large or small; RED: the rewriting asked for the table's rows alone, and it goes through
 //   ④ THE VAULT: a reply past 64 KiB of a profile with a value, spelled the browser's way: the same bytes as before, the value nowhere
 //   ⑤ what is no reply of the client's: a stray number, the proxy's own, a call cut by a takeover, a method the census does not know
 //   ⑥ THE COST: a tree of 4 MB is parsed by the hub not at all (before: once), the text untouched
@@ -143,6 +145,7 @@ console.log('② every method of the census, on the real proxy');
   ok(idle.silent.length === 0 && filled.silent.length === 0 && openedIn(idle) === '' && same([...(idle.tally['as it came'] || [])].sort(), [...came].sort()) && openedIn(filled) === 'Page.getFrameTree,Runtime.evaluate' && (filled.tally['as it came'] || new Set()).size > 5, `the same under a sign-in fence: nothing filled opens none; a tab with a login filled opens its two alone (${(filled.tally['as it came'] || new Set()).size} others go on by their envelope)`, { idle: openedIn(idle), filled: openedIn(filled) });
 }
 LARGE.openLarge = openLarge;
+const [THIRD] = [...((roads.get('fence-filled') || []).filter((x) => roadOf(x) === 'as it came').map((x) => x.method))].filter((m) => !bodies[m] && !/^(?:Target|Browser)\./.test(m)).sort();   // one of those that pass on a tab with a login filled, and no row names
 
 // ═══ ③ ═══
 console.log('③ each row of the table');
@@ -169,6 +172,13 @@ console.log('③ each row of the table');
   ok(!!now.title && now.title.result.result.value === '' && now.at.result.result.value === 'https://a.example/sign-in' && now.frames.result.frameTree.frame.url === 'https://a.example/sign-in' && now.frames.result.frameTree.childFrames === undefined && !JSON.stringify([now.title, now.at, now.frames]).includes(MARK), 'a fenced tab: its title is empty, its address and its one frame are the fill\'s', { title: now.title, at: now.at, frames: now.frames });
   const through = (x) => JSON.stringify(x).includes(MARK), gone = { listing: redAll.listing, contexts: redAll.contexts, posted: redAll.posted.map(through), fenced: [red.title, red.at, red.frames].map(through) };
   ok(gone.listing && gone.contexts && gone.posted[0] && gone.fenced.join() === 'true,true,true', 'RED (a body that never opens): with no row the other tab, its context and the credential go through; a fenced tab\'s title, address and frames do even with the rows', gone);
+  // the fence's own rewriting, with a third method in it that no row names
+  const BY_ROW = COPY.load(F_MED, anchored(src(F_MED), 'if (lfNow && !msg.error) {', "if (lfNow && (LARGE.rowOf(pend.method) || {}).when === 'fenced' && !msg.error) {", 'RED by the table'), 'fence-by-table'), rewrites = M.fencedReadResult;
+  const asked = async (Mod, largePast) => { const L = await lease(Mod, { largePast, loginFence: fenced }), said = (await L.call(THIRD, {}, await L.attach())).said; L.end(); return said && said.result ? said.result.postData : said; };
+  M.fencedReadResult = (method, params, reply, at) => (method === THIRD ? { ...reply.result, postData: 'closed' } : rewrites(method, params, reply, at));
+  let third; try { third = { large: await asked(MED, 200), small: await asked(MED, Infinity), red: [await asked(BY_ROW, 200), await asked(BY_ROW, Infinity)] }; } finally { M.fencedReadResult = rewrites; }
+  ok(typeof THIRD === 'string' && LARGE.rowOf(THIRD) === null && third.large === 'closed' && third.small === 'closed', `a method the fence's rewriting gains (${THIRD}) and no row of the table names is rewritten, a large reply and a small one`, third);
+  ok(third.red.every((x) => typeof x === 'string' && x.includes(MARK)), 'RED (the rewriting asked for the table\'s rows alone): it goes through as the page wrote it, large and small', third);
   ok(!CENSUS.hasRow('Fetch.getRequestPostData') && gone.posted[1] === false, '…the second of the two calls is one no census row has: it takes the whole road, and is refused with no row of the table too', gone);
 }
 

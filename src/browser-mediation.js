@@ -317,16 +317,18 @@ const CALL_FN_VERBS = new Set(['click', 'dblclick', 'hover', 'focus', 'fill', 't
  *  page can copy what was typed into its title and its address. So on a FENCED tab those answers are the fill's, never the
  *  document's: the top frame's url and `location.href` are the address at the fill, `document.title` is empty, the child frames are
  *  left out (a page names its iframes). PURE: → the result to send, or null when the call is not one of these. */
-function fencedReadResult(method, params, result, urlAtFill) {
-  if (!result || typeof result !== 'object') return null;
-  const at = String(urlAtFill || '');
-  if (method === 'Page.getFrameTree' && result.frameTree && result.frameTree.frame) {
+function fencedReadResult(method, params, reply, urlAtFill) {   // `reply` = the browser's message; its body is looked at behind the method alone, so a large one opens for a method rewritten here and no other (src/cdp-large-reply.js)
+  const at = String(urlAtFill || ''), body = () => (reply && reply.result && typeof reply.result === 'object' ? reply.result : {});
+  if (method === 'Page.getFrameTree') {
+    const result = body();
+    if (!result.frameTree || !result.frameTree.frame) return null;
     const frame = { ...result.frameTree.frame, url: at };
     delete frame.urlFragment;
     return { ...result, frameTree: { frame } };
   }
-  if (method === 'Runtime.evaluate' && params && typeof params.expression === 'string' && result.result && typeof result.result === 'object') {
-    const expr = params.expression.trim();
+  if (method === 'Runtime.evaluate' && params && typeof params.expression === 'string') {
+    const expr = params.expression.trim(), result = body();
+    if (!result.result || typeof result.result !== 'object') return null;
     if (expr === 'document.title') return { ...result, result: { ...result.result, type: 'string', value: '' } };
     if (expr === 'location.href') return { ...result, result: { ...result.result, type: 'string', value: at } };
   }
