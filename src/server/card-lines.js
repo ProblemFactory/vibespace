@@ -761,23 +761,31 @@ function strikeBy({ rows, lines, bare }, from, to, cards) {
  *    momentsAt over the lines above the load, `end`), so the page above and the page below judge a card by ONE number and exactly one takes it;
  *  · `ownCards` (inside the reply's own expression, nothing awaited): the page's cards with them among its own. A page of the lines [from, to) has
  *    the cards that stand before a line past `from` and up to `to`; the file's first page also those above its first line.
- *  A line not known in time, or a look that failed → `ownCards: 'unread'`, which the page shows a person in words */
+ *  A line not known in time, or a look that failed → `ownCards: 'unread'`, which the page shows a person in words. So does a page asked by a window
+ *  whose session ended (`gone`: the id it names, held no more) when that load kept cards aside: they went with it; and a page asked while the
+ *  conversation is being loaded, or could not be (`loading`): which cards are whose is not known yet. An agent whose cards carry no
+ *  record's id gets nothing here: its list's cards could not be told apart from the page's */
+const loading = (s) => !!s && (!!s._rebuildQueue || !!s._historyNotLoaded || !s._normalizer);
 async function dueLines(mm, { fp, backend = 'claude', end } = {}, { waitMs = CUTS_WAIT_MS } = {}) {
   const dues = mm && mm.olderDues ? [...mm.olderDues.values()].filter((d) => d.end !== end) : [];
   if (!fp || !dues.length) return;
   let timer = null, over = false;
   const late = new Promise((res) => { timer = setTimeout(() => { over = true; res('late'); }, waitMs); });
   const look = async () => {
-    const ans = await require('../adapters/codex.js').transcriptFoldsAsync(fp, backend, { kind: 'momentsAt', moments: dues.map((d) => d.at), end }, null);
-    dues.forEach((d, i) => { d.pos = ans.lines[i]; d.end = end; });   // a look that was late still says them to the next page
+    const left = dues.filter((d) => d.end !== end);   // a page that waited for another's look finds them said
+    if (!left.length) return;
+    const ans = await require('../adapters/codex.js').transcriptFoldsAsync(fp, backend, { kind: 'momentsAt', moments: left.map((d) => d.at), end }, null);
+    left.forEach((d, i) => { d.pos = ans.lines[i]; d.end = end; });   // a look that was late still says them to the next page
   };
   try { const why = await Promise.race([oneLook(`${fp} moments`, () => over, look), late]); if (why === 'late') throw new Error(why); }
   catch (e) { console.warn(`[transcript] an older page's own cards were not placed (${(e && (e.code || e.message)) || 'failed'}) — said on the page`); } finally { clearTimeout(timer); }
 }
 const duesAt = (mm, end, on) => (mm && mm.olderDues ? [...mm.olderDues.values()].filter((d) => d.end === end && on(d.pos)) : []);
 const duesUnread = (mm, end) => !!(mm && mm.olderDues) && [...mm.olderDues.values()].some((d) => d.end !== end);
-function ownCards(mm, cards, { from = 0, to = 0, end = 0, backend = 'claude' } = {}) {
-  if (!mm || !Array.isArray(cards)) return { messages: cards };
+function ownCards(mm, cards, { from = 0, to = 0, end = 0, backend = 'claude', gone = '', session = null } = {}) {
+  if (loading(session) && Array.isArray(cards) && cardUuidOf(backend)) return { messages: cards, ownCards: 'unread' };
+  if (!mm) return { messages: cards, ...(gone && require('../normalizers.js').keptAside(gone) ? { ownCards: 'unread' } : {}) };   // whatever the page's lines: the load's own start went with it
+  if (!Array.isArray(cards) || !mm.constructor.CARD_UUID) return { messages: cards };
   const due = require('../normalizers.js').drawDues(mm, duesAt(mm, end, (pos) => pos <= to && (pos > from || (pos === 0 && from === 0))), backend);
   const pairs = [...HOMES.layIn(cards, due, { presses: mm._rewindPresses || [], person: isPersonPrompt }), ...(to > end ? HOMES.layHeld(cards, mm.messages, { head: from <= end }) : [])];
   return { messages: HOMES.putIn(cards, pairs), ...(duesUnread(mm, end) && from < end ? { ownCards: 'unread' } : {}) };

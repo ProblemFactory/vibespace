@@ -212,7 +212,7 @@ function setup(ctx) {
     const checked = async (page) => (page.cards === 'range' || ref.host ? { cards: page.messages, said: null } : HELD.takenBack({ fp, backend: ref.backend, from: page.fromLine, to: page.toLine, cards: page.messages }));
     // …AND WHAT NO FILE GIVES BACK STANDS IN ITS PLACE AMONG THEM (主开发 r16001): `dueLines` learns the lines off the loop, `withOwn` lays the cards in the reply
     const OWN = { fp, backend: ref.backend, end: gap.tailStartLine }, dueLines = () => HELD.dueLines(listOf(), OWN);
-    const withOwn = (cards, page) => HELD.ownCards(listOf(), cards, { ...OWN, from: page.fromLine, to: page.toLine });
+    const withOwn = (cards, page) => HELD.ownCards(listOf(), cards, { ...OWN, from: page.fromLine, to: page.toLine, session: seamOf().by === 'live' ? activeSessions.get(req.query.sid) : null, gone: activeSessions.has(req.query.sid) ? '' : req.query.sid });
 
     // E7 (r9141): THE OLDER PAGE BY ID, THEN BY LINE — E4's range cards, the anchor's line included; an id the hub cannot place and a
     // range not ready inside the resident are said by name (the page takes the road that can read, or says why: r9361)

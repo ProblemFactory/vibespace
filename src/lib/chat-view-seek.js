@@ -120,8 +120,9 @@ export function installChatSeek(ChatView) {
       if (Number.isFinite(data?.totalLines) && this._gapBounds) this._gapBounds.totalLines = data.totalLines;
       if (!msgs.length && this._atRoadEnded && data && data.gap === null) { this._gapDownIdleUntil = Infinity; this._trace?.('gapDown:ended', {}); this._atEndedRow(); return; }   // 主开发 r10462 (1)
       if (!msgs.length) { this._gapDownIdleUntil = Date.now() + 3000; this._trace?.('gapDown:end', { cursor: this._gapCursorDown }); return; } // reached file end (for now)
-      const appended = [];
+      const appended = [], held = new Set([...this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')].map((g) => g.dataset.gapId));
       for (const msg of msgs) {
+        if (msg.aside && held.has(String(msg.id))) continue;   // 主开发 r16001: two pages that meet beside a card of no record both bring it (src/card-homes.js layHeld)
         const el = this._renderGapMsg(msg);
         if (el) { this._messageList.appendChild(el); appended.push(el); } // below viewport — no compensation
       }
@@ -895,14 +896,21 @@ export function installChatSeek(ChatView) {
       return true;
     },
 
-    /** 主开发 r16001: a card born in the list that an OLDER page had drawn too (a deliverable written again): one card, the list's */
-    _dropGapCard(id) { for (const el of this._messageList ? [...this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')] : []) if (el.dataset.gapId === String(id)) el.remove(); },
+    /** 主开发 r16001: a card an OLDER page had drawn is the list's now (a deliverable written again): the hub's edit says so (`movedOn`, before the card
+     *  is born at the list's end), and the page's copy goes; the reader stays where they are. A page still on its way hears it as any edit: it may have
+     *  been answered after the card's birth, and what it brings then is the list's card, which stays (`aside` says whose a copy is) */
+    _dropGapCard(id) {
+      const els = [...this._messageList.querySelectorAll('.chat-gap-msg')].filter((el) => el.dataset.gapId === String(id) && el._rawMsg?.aside === 'pages'), drop = () => { for (const el of els) el.remove(); };
+      if (els.length && !this._pinned && this._withViewportAnchor) this._withViewportAnchor(drop); else drop();
+      return els.length;
+    },
 
     /** 主开发 r10571 (d) (lane lg-rewind): an edit for a card drawn on an OLDER page — never in this window's array. A result appended
      *  later reaches it IN PLACE: a range's card by its own id (the whole's ids), E1's slab card by its CALL's id (fields.farResult: the
      *  converter's word for a result whose call has no card in the window) — a still-running card only; a part opened stays open */
     _editGapCard(id, fields) {
       if (!this._messageList || !fields) return 0;
+      if (fields.movedOn) { const gone = this._dropGapCard(id), { movedOn, ...since } = fields; if (!Object.keys(since).length) return gone; fields = since; }   // what the card said after its move is of the copy that stays
       let n = 0;
       try {
       const far = fields.farResult && typeof fields.farResult.toolCallId === 'string' ? fields.farResult : null;
@@ -941,7 +949,7 @@ export function installChatSeek(ChatView) {
       const kept = new Map(), keys = [], out = this._gapOut || (this._gapOut = new Set());
       const met = (id, fields, to = null) => {
         const key = fields && fields.farResult ? `far:${fields.farResult.toolCallId}` : String(id), was = kept.get(key);
-        if (to) { keys.push([id, to]); if (was) { kept.delete(key); kept.set(String(to), [to, was[1]]); } } else kept.set(key, [id, { ...(was && was[1]), ...fields }]);
+        if (to) { keys.push([id, to]); if (was) { kept.delete(key); kept.set(String(to), [to, was[1]]); } } else kept.set(key, [id, { ...(fields && fields.movedOn ? null : was && was[1]), ...fields }]);   // what was said before a move is of the copy that goes
       };
       out.add(met);
       return () => setTimeout(() => {

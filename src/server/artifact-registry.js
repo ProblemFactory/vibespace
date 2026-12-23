@@ -642,7 +642,7 @@ function noteForwards(msg) {
     const rows = s && byCid.get(conversationOf(s));
     for (const row of rows || []) { // patch only (a card is born at the first listen — noteService — or by a rebuild); a running rebuild queues it
       const b = AF.cardBlock(row);
-      try { if (s._rebuildQueue ? normalizers().feedArtifactCard(s, b) : normalizers().patchArtifactCard(s._normalizer, b)) n++; } catch (e) { deps.log.warn?.(`[artifacts] service card not re-fed: ${e.message}`); }
+      try { if (s._rebuildQueue ? normalizers().feedArtifactCard(s, b) : normalizers().patchArtifactCard(s._normalizer, b, { pages: true })) n++; } catch (e) { deps.log.warn?.(`[artifacts] service card not re-fed: ${e.message}`); }
     }
   }
   return n;

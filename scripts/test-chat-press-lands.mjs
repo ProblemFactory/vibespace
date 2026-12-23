@@ -424,15 +424,15 @@ await leg('§3 what changes while a page is on its way', async () => {
   y.v._onEditMessage('s:u:7', { delivery: 'read' }); y.v._onEditMessage('s:u:elsewhere', { delivery: 'read' }); y.v._editGapCard('s:u:laid', { delivery: 'read' });
   ok(told.join() === 's:u:7,s:u:elsewhere', 'a page on its way is told each edit once, of a card in the window or not; laying another page\'s edits tells it nothing', told);
   // THE TWO OTHER ROADS lay them after their draw as the jump does
-  const road = async (Of, which) => withDoc(async () => {
+  const road = async (Of, which, edit = { permission: { ...Q, resolved: 'allowed' } }, card = {}) => withDoc(async () => {
     const x = await teleport(Of, pageWith(4020, 4620, [lineCard(4316), lineCard(4320), lineCard(4324)]), QUIET), f0 = globalThis.fetch; let answer = null;
     delete x.v._gapFetch;   // the view's own door
-    const page = which === 'older' ? pageWith(3420, 4020, [lineCard(4000), callOf('A', { permission: Q })]) : pageWith(4620, 5220, [lineCard(4700), callOf('A', { permission: Q })]);
+    const page = which === 'older' ? pageWith(3420, 4020, [lineCard(4000), callOf('A', { permission: Q, ...card })]) : pageWith(4620, 5220, [lineCard(4700), callOf('A', { permission: Q, ...card })]);
     globalThis.fetch = () => new Promise((r) => { answer = () => r({ ok: true, json: async () => JSON.parse(J(page.data)) }); });
     try {
       const going = which === 'older' ? x.v._loadEarlierGap(x.v._seekSentinel, null, { auto: false }) : x.v._loadLaterGap();
       for (let i = 0; !answer && i < 50; i++) await tick();
-      x.v._onEditMessage('s:t:toolu_A', { permission: { ...Q, resolved: 'allowed' } });
+      for (const e of [].concat(edit)) x.v._onEditMessage('s:t:toolu_A', e);
       answer(); await going; await tick(20);
     } finally { globalThis.fetch = f0; }
     const m = (x.list.cards.find((c) => c.dataset.gapId === 's:t:toolu_A') || {})._rawMsg;
@@ -443,6 +443,33 @@ await leg('§3 what changes while a page is on its way', async () => {
   const both = [await road(ChatView, 'older'), await road(ChatView, 'newer')], lost = [await road(LATER, 'older'), await road(LATER, 'newer')];
   ok(both.join() === 'allowed,allowed', 'an older page and a newer one: a question answered while the page is on its way is drawn answered', both);
   ok(lost.join() === 'open,open', 'RED (a wait between the answer and the draw): the edits are laid before the cards stand, and are lost', lost);
+  // 主开发 r16001: a card an older page drew MOVED ON to the end of the list (a file written again): the hub says so before the list's card is born
+  const movedOf = (aside) => withDoc(async () => {
+    const x = await teleport(ChatView, pageWith(4020, 4620, [lineCard(4316), callOf('A', { permission: Q, aside }), lineCard(4324)]), QUIET); let anchored = 0;
+    x.v._withViewportAnchor = (fn) => { anchored++; fn(); return true; }; x.v._pinned = false;
+    x.v._onEditMessage('s:t:toolu_A', { movedOn: true });
+    return { left: x.list.cards.map((c) => c.dataset.gapId), anchored };
+  });
+  const moved = await movedOf('pages'), stays = await movedOf('list');
+  ok(moved.left.join() === 's:u:L4316,s:u:L4324' && moved.anchored === 1, 'a card that moved on leaves the older page alone, the reader held where they are', moved);
+  const onWay = [await road(ChatView, 'older', { movedOn: true }, { aside: 'pages' }), await road(ChatView, 'newer', { movedOn: true }, { aside: 'pages' })];
+  ok(onWay.join() === 'not drawn,not drawn', '…and the page that brings it from before it moved', onWay);
+  // the page answered AFTER the card was born in the list brings the list's own: it stays
+  const born = [await road(ChatView, 'older', { movedOn: true }, { aside: 'list' }), await road(ChatView, 'newer', { movedOn: true }, { aside: 'list' })];
+  ok(stays.left.join() === 's:u:L4316,s:t:toolu_A,s:u:L4324' && born.join() === 'open,open', '…while the list\'s own card on a page stays: it is where the card moved to', { stays, born });
+  // …and what it said after the move is of that copy: kept in one with the move while the page was on its way
+  const since = [await road(ChatView, 'older', { movedOn: true, permission: { ...Q, resolved: 'allowed' } }, { aside: 'list' }), await road(ChatView, 'older', { movedOn: true, permission: { ...Q, resolved: 'allowed' } }, { aside: 'pages' })];
+  ok(since.join() === 'allowed,not drawn', 'an edit that followed the move reaches the list\'s own card on the page, and draws no copy that went', since);
+  const before = await road(ChatView, 'older', [{ permission: { ...Q, resolved: 'denied' } }, { movedOn: true }], { aside: 'list' });
+  ok(before === 'open', 'an edit from before the move is of the copy that went: the list\'s newer card on the page keeps its own', before);
+  // two pages read downward that meet beside a card of no record both bring it: drawn once. An agent may use one call's id twice: both are drawn
+  const meet = async (Of) => withDoc(async () => {
+    const own = { id: 's:n:7', role: 'user', ts: T0, content: [], aside: 'list' }, x = await teleport(Of, pageWith(4020, 4620, [lineCard(4320), callOf('A', { status: 'complete' }), own]), QUIET);
+    x.v._gapFetch = async () => pageWith(4620, 5220, [own, lineCard(4700), callOf('A', { status: 'complete' })]);
+    await x.v._loadLaterGap(); return names(x.list);
+  });
+  const TWICE = await seekWithout('repeats', [['if (msg.aside && held.has(String(msg.id))) continue;', '']]), m1 = await meet(ChatView), m2 = await meet(TWICE), times = (s, id) => s.split(' ').filter((n) => n === id).length;
+  ok(times(m1, '7') === 1 && times(m1, 'A') === 2 && times(m2, '7') === 2, 'two pages that meet beside a card of no record: it is drawn once, and a call\'s id used twice is two cards; RED (repeats drawn): twice', { m1, m2 });
 });
 await leg('§3 a search hit that names no card', async () => {
   const hit = async (Of) => { const x = viewOf(Of), r = await x.v.jumpToFileMatch({ line: 4320, ts: T0 - 5000000 }); clearTimeout(x.v._jumpGuardTimer); return { r: r && r.dataset.msgId, landed: x.seen.landed.map((c) => c.dataset.msgId) }; };

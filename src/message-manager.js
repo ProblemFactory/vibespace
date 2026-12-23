@@ -2876,7 +2876,7 @@ class MessageManager extends MessageWindow {
       && (po.msg_id ? !this._peerMsgIds.has(po.msg_id) : !this._recentUserTextIncludes(po.body))) {
       this._notePeerMsgId(po.msg_id);
       const pm = this._create({ role: 'user', status: 'complete', content: [{ type: 'text', text: po.body }], turnIndex: this.turnIndex });
-      pm.originKind = 'peer-message';
+      pm.originKind = 'peer-message'; pm.uuid = null;   // drawn from the turn's result: no line of the file holds that uuid, the message's own record has another
       const pv = peerOriginOf(po, po.body);
       pm.peerFrom = pv.name;
       if (pv.via) pm.peerVia = pv.via; // S3 verify F3: the rung that named it, never the words

@@ -261,7 +261,11 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
         cur.sent.add(m.id);
       }
       cur.from = posOf(walk.from);
-      if (healNow && mm.olderDues) for (const { card } of require('../normalizers.js').drawDues(mm, [...mm.olderDues.values()], session.backend || 'claude')) { const body = M.textOf(card); if (body) { outCards.push(card); out.push(rowOf(card, body)); } }   // 主开发 r16001: what the older pages lay is no card of the list, and still this conversation's words (once a load)
+      // 主开发 r16001: what the older pages lay is no card of the list, and still this conversation's words: sent once the load is whole, and again when their number moved
+      if (mm.olderDues && !session._rebuildQueue && cur.aside !== mm.olderDues.size) {
+        cur.aside = mm.olderDues.size;
+        for (const { card } of require('../normalizers.js').drawDues(mm, [...mm.olderDues.values()], session.backend || 'claude')) { const body = M.textOf(card); if (body) { outCards.push(card); out.push(rowOf(card, body)); } }
+      }
       if (!out.length) { heal(); return; }
       if (liveQueued + out.length > LIVE_QUEUE_MAX) {
         counts.dropped += out.length;
@@ -338,6 +342,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
    *  it) is met by no walk — kept for the backfill too. Said in ONE journal line at most a minute (counts only) */
   function oweLive(session, cur, out, outCards) {
     for (const m of out) cur.sent.delete(m.mid);
+    cur.aside = -1;   // the older pages' own cards may have been among them
     for (const c of outCards) cur.sent.delete(c.id);   // S1: the card's id AS IT IS NOW (a re-key may have moved `sent` since the capture)
     againIfRekeyed(session, cur, out, outCards);
     const key = (session.host || '') + '|' + sidOf(session);

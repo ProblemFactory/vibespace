@@ -153,11 +153,18 @@ const struck = (c) => !!c && c.rewound === 'rollback';
  *  the rest, unless a press known to be this notice's says that the card came after it. A card that stands among what a rewind took back
  *  wears its mark: `person(card)` = is it a person's message, which is where a cut begins */
 function layIn(cards, dues, { presses = [], person = () => false } = {}) {
-  const pairs = [], ts = (c) => (c && Number(c.ts)) || 0, says = (c) => c.noticeKind === 'rewound';
-  /** the press of the notice at `k`: the one whose message stands among what it took back here, else the one of the time between its neighbours */
+  const pairs = [], ts = (c) => (c && Number(c.ts)) || 0, says = (c) => !!c && c.noticeKind === 'rewound';
+  const asked = presses.slice().sort((x, y) => x.at - y.at).filter((p, n, all) => !p.target || all.findIndex((q) => q.target === p.target) === n);   // a message taken back twice draws one notice
+  /** the press of the notice at `k`: the one whose message stands among what it took back here, else the one of its place among the presses of the
+   *  time between the cards around it and the notices next to it (counted from the side whose time is known; neither: not known) */
   const pressOf = (k) => {
-    const run = cards.slice(cards.slice(0, k).findLastIndex(says) + 1, k), above = ts(cards[k - 1]), below = ts(cards[k + 1]) || Infinity;
-    return presses.find((p) => run.some((c) => struck(c) && c.uuid === p.target)) || presses.find((p) => p.at >= above && p.at <= below);
+    const run = cards.slice(cards.slice(0, k).findLastIndex(says) + 1, k), named = asked.find((p) => run.some((c) => struck(c) && c.uuid === p.target));
+    if (named) return named;
+    let a = k, z = k;
+    while (says(cards[a - 1])) a--;
+    while (says(cards[z + 1])) z++;
+    const above = ts(cards[a - 1]), below = ts(cards[z + 1]), between = asked.filter((p) => p.at >= above && p.at <= (below || Infinity));
+    return below ? between[between.length - 1 - (z - k)] : above ? between[k - a] : undefined;
   };
   let from = 0;
   for (const d of dues.slice().sort((a, b) => a.pos - b.pos || a.at - b.at)) {
@@ -174,19 +181,44 @@ function layIn(cards, dues, { presses = [], person = () => false } = {}) {
 /** the turn a card laid between these two stands in (src/normalizers.js placeBrowserCard's rule) */
 const turnAt = (prev, next) => (prev ? prev.turnIndex || 0 : next ? Math.max(0, (next.turnIndex || 0) - (next.role === 'user' ? 1 : 0)) : 0);
 /** THE LIST's OWN CARDS OF NO RECORD on a page that reaches into the list: each behind the record card it follows there, on the page that holds
- *  that card (`head`: on this page stands the list's first record, and what stands above it in the list). A record of the list that is not
- *  on the page ends the run: what follows it is another page's. One whose page card may go by another id says nothing either way */
+ *  that card, and above the one it stands before, on the page that holds THAT one. So where two pages meet between those two both answers have
+ *  it, under one id, and the page draws an id once: a card born after a page was read, at what was the file's end then, comes with the next one.
+ *  A record of the list that is not on the page ends the run: what stands behind it is another page's. SOME RECORDS GO BY ANOTHER ID ON A PAGE
+ *  (a message from another conversation, a rewind's notice or a code change drawn live: the table's `other`, but for a typed message, whose page card
+ *  is brought to the list's id, and a peer's message the load itself drew, whose id is its record's), so not finding one proves nothing: the next of
+ *  the page's cards the list does not know, of the same row, is taken for it (not where fewer of that row stand there, up to a card the list knows,
+ *  than the list still has: one of them is drawn as another kind), and where the page ends without one the card behind it waits for the page of the next record the list can name. With none to come it is laid all the same: a card is
+ *  never on no page. `head`: the list's lines begin on this page: a list that holds no record's card at all is laid at its end. The copies say
+ *  whose they are (`aside: 'list'`): by it, and by nothing else, a page read downward leaves out one it has already (an agent may use a call's id twice) */
 function layHeld(cards, list, { head = false } = {}) {
-  const at = new Map(cards.map((c, i) => [c.id, i])), held = new Set(list.map((m) => m.id)), pairs = [], first = cards.findIndex((c) => held.has(c.id));
-  let i = !head ? null : first < 0 ? cards.length : first;
-  for (const m of list) {
-    if (at.has(m.id)) { i = at.get(m.id) + 1; continue; }
-    const row = rowOf(m);
-    if (row.home === 'file') { if (row.id === 'own' || m.uuid) i = null; continue; }
-    if (i === null || row.laid === false || m.queueState === 'unconfirmed') continue;
-    while (i < cards.length && !held.has(cards[i].id) && (Number(cards[i].ts) || 0) <= (Number(m.ts) || 0)) i++;
-    pairs.push([i, { ...m }]);
-  }
+  const at = new Map(cards.map((c, i) => [c.id, i])), held = new Set(list.map((m) => m.id)), rows = list.map((m) => rowOf(m)), pairs = [];
+  const copy = (m) => ({ ...m, aside: 'list' }), strange = (c) => !!c && !held.has(c.id), ts = (c) => Number(c.ts) || 0;
+  const recorded = (m) => typeof m.uuid === 'string' && !/^$|-0{11,}1?$/.test(m.uuid);   // the CLI's stand-in uuid names no record (MessageManager.recordKey)
+  const named = (m, n) => at.has(m.id) || (rows[n].home === 'file' && (rows[n].id === 'own' || (recorded(m) && (rows[n].kind === 'message' || (rows[n].kind === 'peer' && keyOf(m) === 'u:' + m.uuid)))));
+  const last = list.findLastIndex(named);
+  const seek = (i, step, row) => { let q = i; while (strange(cards[q]) && rowOf(cards[q]) !== row) q += step; return q; };   // from `i` over the page's cards the list does not know, to one of that row
+  const room = (i, row) => { let q = i, c = 0; for (; strange(cards[q]); q++) if (rowOf(cards[q]) === row) c++; return q < cards.length ? c : Infinity; };   // how many of that row stand there, up to a card the list knows (the page ends first: the rest are the next page's)
+  const more = (n, row) => { let c = 0; for (let q = n + 1; q < list.length && !named(list[q], q); q++) if (rows[q] === row) c++; return c; };   // the list's own of that row that still come, below this one
+  let i = null, wait = [];
+  list.forEach((m, n) => {
+    const row = rows[n], k = at.get(m.id);
+    if (k !== undefined) {
+      if (i === null) { let up = k; pairs.push(...wait.reverse().flatMap((w) => { if (w.m) return [[up, copy(w.m)]]; const q = seek(up - 1, -1, w.row); if (strange(cards[q])) up = q; return []; }).reverse()); }
+      wait = []; i = k + 1;
+    } else if (named(m, n)) { i = null; wait = []; }
+    else if (row.home === 'file') {
+      const q = i === null ? 0 : seek(i, 1, row);
+      if (i === null) wait.push({ row });
+      else if (strange(cards[q])) { if (room(i, row) > more(n, row)) i = q + 1; }
+      else if (q === cards.length && n < last) i = null;
+    } else if (row.laid === false || m.queueState === 'unconfirmed') return;
+    else if (i === null) wait.push({ m });
+    else {
+      while (strange(cards[i]) && ts(cards[i]) <= ts(m) && !more(n, rowOf(cards[i]))) i++;
+      pairs.push([i, copy(m)]);
+    }
+  });
+  if (head && last < 0) for (const w of wait) if (w.m) pairs.push([cards.length, copy(w.m)]);
   return pairs;
 }
 /** …and the page with them in it: cards of one place in the order they are handed */
