@@ -11,146 +11,45 @@
 //   ⑤ its file lost: found by the listing, no second one started beside it
 //   ⑥ one that does not end: one soft signal, said, nothing forgotten; the next press ends it
 //   ⑦ the number handed on between the hub's proof and the act with the highest rights: nothing is signalled
-//   ⑧ a machine that hides root's processes: not found is no «ended» — this folder's own socket is asked; a copy that does not ask says stopped
-// THE REAL sudo, tailscale, tailscaled AND pgrep ARE NEVER RUN: stand-ins stand first on the suite's own PATH, and ⓪ shows it.
+//   ⑧ a machine that hides root's processes: not found is no «ended» — this folder's own socket is asked; a copy that does not ask says stopped.
+//     A restart of the hub there starts no second one beside it, and a changed setting says on the row that it is not in force
+//   ⑨ its start could not be read just then: nothing is signalled, said by its own word
+//   ⑩ ours behind another's in the listing; what is ours by its arguments, and what is not; a damaged number file
+//   ⑪ the route's answer; ⑫ the page's words
+// Two orders at once, what this folder's socket may answer, a changed setting: test-tailscale-orders.
+// THE REAL sudo, tailscale, tailscaled AND pgrep ARE NEVER RUN: stand-ins stand first on the suite's own PATH (scripts/lib/tailscale-box.mjs), and ⓪ shows it.
 // Run: node scripts/test-tailscale-stop.mjs   (in-process: a scratch HOME, stand-in programs, no network)
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { spawn, execFileSync } from 'node:child_process';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 import './scratch.mjs';   // §113's order: the first import after node's own
-import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { endId, idOf, PI } from './lib/ends-by-identity.mjs';
-const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const require = createRequire(import.meta.url);
+import { tailscaleBox, sleep, until } from './lib/tailscale-box.mjs';
 let pass = 0, fail = 0;
 const ok = (name, cond, detail) => {
   if (typeof cond !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof cond}, not a boolean`);
   if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}${detail !== undefined ? ' — ' + JSON.stringify(detail) : ''}`); }
 };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const until = async (fn, ms = 5000) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await sleep(20); } return !!fn(); };
-
-// ── the scratch box: a HOME (the plugin's folder is under it) and the stand-ins, first on PATH ──
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-tsstop-'));
-process.env.HOME = path.join(tmp, 'home');
-delete process.env.VIBESPACE_INSTANCE_NAME;
-const LOG = path.join(tmp, 'log'), FAKEBIN = path.join(tmp, 'fakebin'), TSDIR = path.join(process.env.HOME, '.vibespace', 'plugins', 'tailscale');
-for (const d of [LOG, FAKEBIN, path.join(TSDIR, 'bin')]) fs.mkdirSync(d, { recursive: true });
-const PIDFILE = path.join(TSDIR, 'tailscaled.pid'), SOCK = path.join(TSDIR, 'tailscaled.sock'), BIRTHS = path.join(LOG, 'births.log');
-const exe = (f, body) => { fs.writeFileSync(f, body); fs.chmodSync(f, 0o755); };
-// each stand-in writes its own birth, number AND start, before anything else: the suite ends them by it and by nothing else
-const HEAD = `#!${process.execPath}\nconst fs = require('fs'), L = ${JSON.stringify(LOG)}, PI = require(${JSON.stringify(path.join(REPO, 'src/proc-identity.js'))});\nconst born = (what) => fs.appendFileSync(L + '/births.log', JSON.stringify({ what, ...PI.identityOf(process.pid) }) + '\\n'), on = (f) => fs.existsSync(L + '/' + f);\n`;
-exe(path.join(TSDIR, 'bin', 'tailscaled'), `${HEAD}process.on('SIGTERM', () => { fs.appendFileSync(L + '/terms.log', process.pid + '\\n'); if (!on('deaf')) process.exit(0); });
-fs.appendFileSync(L + '/daemon.log', process.argv.slice(2).join(' ') + '\\n'); born('tailscaled'); setInterval(() => {}, 1e6);
-if (on('serves')) { const at = process.argv.find((a) => a.startsWith('--socket=')).slice(9); fs.rmSync(at, { force: true }); require('net').createServer((c) => c.end()).listen(at); }\n`);
-exe(path.join(TSDIR, 'bin', 'tailscale'), `#!/bin/sh\ncase "$*" in *status*) echo '{"BackendState":"Running","Self":{"DNSName":"pod-a.tail1a2b.ts.net.","TailscaleIPs":["100.64.0.2"]}}';; esac\nexit 0\n`);
-exe(path.join(FAKEBIN, 'pgrep'), `#!/bin/sh\n[ -f "${LOG}/pgrep.out" ] && cat "${LOG}/pgrep.out" && exit 0\nexit 1\n`);
-// sudo: it stays the parent of what it starts and hands a TERM on (as the real one does); -n or it says no; a flag file makes it refuse;
-// `handed-on` = the number was given to another process between the hub's proof and this call: the start it is handed names nobody now
-exe(path.join(FAKEBIN, 'sudo'), `${HEAD}const a = process.argv.slice(2);
-fs.appendFileSync(L + '/sudo.log', JSON.stringify(a) + '\\n');
-if (a[0] !== '-n') { console.error('the stand-in sudo: it would ask a person'); process.exit(9); }
-if (a[1] === 'true') process.exit(0);
-if (on('sudo-refuses')) { console.error('sudo: a password is required'); process.exit(1); }
-const act = !/tailscale/.test(a[1]);
-if (act && on('handed-on')) a[a.length - 1] = 'l1';
-if (/tailscaled$/.test(a[1])) born('sudo');
-const c = require('child_process').spawn(a[1], a.slice(2), { stdio: 'inherit' });
-process.on('SIGTERM', () => c.kill('SIGTERM')); c.on('exit', (code) => process.exit(code === null ? 1 : code));\n`);
-process.env.PATH = FAKEBIN + ':' + process.env.PATH;
-
-const linesOf = (f) => { try { return fs.readFileSync(path.join(LOG, f), 'utf8').split('\n').filter(Boolean); } catch { return []; } };
-const births = () => linesOf('births.log').map((l) => JSON.parse(l));
-const runs = (id) => PI.judge(id).verdict === 'same';
-const acts = () => linesOf('sudo.log').map((l) => JSON.parse(l)).filter((a) => a[1] !== 'true' && !/tailscale/.test(a[1]));   // what was run with the highest rights to end something
-const flag = (f, on) => (on ? fs.writeFileSync(path.join(LOG, f), '') : fs.rmSync(path.join(LOG, f), { force: true }));
-const pidNow = () => { try { return Number(fs.readFileSync(PIDFILE, 'utf8')); } catch { return 0; } };
-
-// a process the system does not let this hub signal (root's): the refusal the kernel gives, for the numbers a leg names
-const NOT_OURS = new Set(), asked = [], plainKill = process.kill;
-process.kill = (pid, sig) => {
-  if (!NOT_OURS.has(Math.abs(pid))) return plainKill.call(process, pid, sig);
-  if (sig !== 0) asked.push([pid, sig]);
-  throw Object.assign(new Error('kill EPERM'), { code: 'EPERM', errno: -1, syscall: 'kill' });
-};
-// a machine that hides other users' processes (`hidepid`): the entries of the numbers a leg names are not there for this process
-const HIDDEN = new Set(), readWas = fs.readFileSync;
-fs.readFileSync = (f, ...r) => {
-  const m = /^\/proc\/(\d+)\//.exec(String(f));
-  if (m && HIDDEN.has(Number(m[1]))) throw Object.assign(new Error(`ENOENT: no such file or directory, open '${f}'`), { code: 'ENOENT' });
-  return readWas(f, ...r);
-};
-const seen = () => { NOT_OURS.clear(); HIDDEN.clear(); };   // every process is itself again: the suite's own reads and ends
-const uidWas = process.getuid, accessWas = fs.accessSync;
-/** a machine whose person may use sudo without a word and that has the kernel's tunnel device: the plugin's start goes through sudo */
-const sudoBox = (on) => { process.getuid = on ? () => 1000 : uidWas; fs.accessSync = on ? (f, ...r) => (f === '/dev/net/tun' ? undefined : accessWas(f, ...r)) : accessWas; };
-
-const strangers = [];
-/** every stand-in still running is ended by its birth, read again; what stays is named */
-async function endAll() {
-  seen();
-  const all = [...births().filter((b) => b.starttime != null), ...strangers];
-  for (const id of all) endId(id, 'SIGKILL');
-  await until(() => !all.some(runs), 3000);
-  return all.filter(runs).map((id) => `${id.what || 'a stranger'} ${id.pid}`);
-}
-process.on('exit', () => { seen(); for (const id of [...births().filter((b) => b.starttime != null), ...strangers]) endId(id, 'SIGKILL'); fs.rmSync(tmp, { recursive: true, force: true }); });
-for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => process.exit(130));
-
-const { PluginManager } = require(path.join(REPO, 'src/plugins.js'));
-const PS = require(path.join(REPO, 'src/plugin-settings.js'));
-const REL = 'src/plugins/tailscale.js', REAL = require(path.join(REPO, REL));
-const modeKey = PS.rowPath('tailscale', PS.PLUGIN_SETTINGS.tailscale.rows.find((r) => r.key === 'mode'));
-const manager = (def, { mode = 'userspace', dataDir = fs.mkdtempSync(path.join(tmp, 'data-')), rec = null } = {}) => {
-  if (rec) fs.writeFileSync(path.join(dataDir, 'plugins.json'), JSON.stringify({ plugins: { tailscale: rec } }));
-  const S = { [modeKey]: mode };
-  return new PluginManager({ dataDir, plugins: [def], tunnelEndMs: 350, resolvConf: path.join(tmp, 'none.conf'), resolvBackup: path.join(tmp, 'none.backup'), settings: { read: () => S, patch: (p) => Object.assign(S, p) } });
-};
-const recOf = (pm) => JSON.parse(JSON.stringify(pm._rec('tailscale') || {}));
-/** what a call answered, or how it refused */
-const said = async (fn) => { try { return { out: await fn() }; } catch (e) { return { code: e.code || '(no code)', words: String(e.message) }; } };
-const journal = [], logWas = console.log, warnWas = console.warn;
-const quiet = async (fn) => { console.log = console.warn = (...a) => { journal.push(a.join(' ')); }; try { return await fn(); } finally { console.log = logWas; console.warn = warnWas; } };
-/** one leg on an empty box: its own facts, then everything it started is over (what stays reddens, by name) */
-async function leg(name, fn) {
-  for (const f of ['serves', 'deaf', 'sudo-refuses', 'handed-on', 'pgrep.out', 'terms.log', 'sudo.log', 'daemon.log', 'births.log']) flag(f, false);
-  fs.rmSync(PIDFILE, { force: true }); fs.rmSync(SOCK, { force: true }); asked.length = 0; strangers.length = 0; journal.length = 0;
-  let r; try { r = await quiet(fn); } catch (e) { r = { threw: String((e && e.stack) || e).slice(0, 600) }; }
-  sudoBox(false); const left = await endAll();
-  if (left.length) ok(`${name}: what the leg started is over`, false, left);
-  return r;
-}
-/** start by the plugin; → the births it made, once the program itself is up */
-async function started(pm) {
-  const n = births().length; const out = await pm.start('tailscale');
-  await until(() => births().slice(n).some((b) => b.what === 'tailscaled'));
-  const mine = births().slice(n);
-  return { out, daemon: mine.find((b) => b.what === 'tailscaled') || {}, sudo: mine.find((b) => b.what === 'sudo') || null };
-}
-const running = async (pm) => { const st = await pm.refreshStatus('tailscale').catch((e) => ({ threw: e.message })); return st.running === true; };
+const { REPO, REAL, tmp, TSDIR, PIDFILE, SOCK, LOG, FAKEBIN, LONG, SHORT, linesOf, daemons, runs, acts, flag, pidNow, NOT_OURS, HIDDEN, PLANTED, asked, seen, box, copy, manager, waits, change, recOf, said, journal, notInForce, leg, started, stranger, running, signalWas, startWas } = tailscaleBox({ name: 'tailscale-stop', ok });
 
 // ── the legs, each over the plugin it is handed (a control hands a copy) ──
 const strangerLeg = (def) => leg('①', async () => {
   const pm = manager(def), s = await started(pm);
   endId(s.daemon, 'SIGKILL'); await until(() => !runs(s.daemon));   // the program ended by itself; its file and its record stay
-  const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1e6)', path.join(TSDIR, 'tailscaled.log')], { stdio: 'ignore' });   // a pager on its log, say
-  const id = idOf(c.pid); strangers.push(id);
-  fs.writeFileSync(PIDFILE, String(c.pid)); { const r = pm._rec('tailscale'); if (r.run) r.run.pid = c.pid; }   // its number was handed on
+  const id = stranger(path.join(TSDIR, 'tailscaled.log'));   // a pager on its log, say
+  fs.writeFileSync(PIDFILE, String(id.pid)); { const r = pm._rec('tailscale'); if (r.run) r.run.pid = id.pid; }   // its number was handed on
   const reads = pm.tunnelReach().up, card = await running(pm), stop = await said(() => pm.stop('tailscale'));
   await sleep(120);
   return { untouched: runs(id), reads, card, stop, acts: acts().length };
 });
 const sudoLeg = (def, { refuses = false, handedOn = false } = {}) => leg('②', async () => {
-  sudoBox(true); const pm = manager(def, { mode: 'kernel' }), s = await started(pm);
+  box(1000); const pm = manager(def, { mode: 'kernel', endMs: handedOn ? SHORT : LONG }), s = await started(pm);
   if (s.sudo) NOT_OURS.add(s.sudo.pid); NOT_OURS.add(s.daemon.pid);
-  const card = await running(pm); flag('sudo-refuses', refuses); flag('handed-on', handedOn);
-  const stop = await said(() => pm.stop('tailscale'));
-  if (!refuses && !handedOn) await until(() => !runs(s.daemon), 600);
-  const r = { mode: s.out && s.out.mode, wrapper: !!s.sudo, card, stop, over: !runs(s.daemon) && !(s.sudo && runs(s.sudo)), acts: acts(), plain: asked.slice(), terms: linesOf('terms.log').length, number: s.sudo && s.sudo.pid, start: s.sudo && 'l' + s.sudo.starttime,
+  const card = await running(pm); flag('sudo-refuses', refuses); flag('handed-on', handedOn); flag('planted', true);
+  const stop = await said(() => pm.stop('tailscale')); flag('planted', false);
+  if (!refuses && !handedOn) await until(() => !runs(s.daemon));
+  const r = { mode: s.out && s.out.mode, wrapper: !!s.sudo, card, stop, over: !runs(s.daemon) && !(s.sudo && runs(s.sudo)), acts: acts(), plain: asked.slice(), planted: linesOf('foreign.log').length, terms: linesOf('terms.log').length, number: s.sudo && s.sudo.pid, start: s.sudo && 'l' + s.sudo.starttime,
     file: pidNow(), wanted: recOf(pm).desiredUp, cardAfter: await running(pm) };
   if (refuses) { flag('sudo-refuses', false); r.again = await said(() => pm.stop('tailscale')); r.overThen = !runs(s.daemon); }
   return r;
@@ -163,15 +62,40 @@ const notSudoLeg = (def) => leg('③', async () => {
 });
 
 const hiddenLeg = (def) => leg('⑧', async () => {
-  flag('serves', true); sudoBox(true); const pm = manager(def, { mode: 'kernel' }), s = await started(pm);
+  flag('serves', true); box(1000); const pm = manager(def, { mode: 'kernel' }), s = await started(pm);
   const serves = await until(() => fs.existsSync(SOCK)), ids = [s.sudo, s.daemon].filter((x) => x && x.pid);
   for (const id of ids) { NOT_OURS.add(id.pid); HIDDEN.add(id.pid); }
   const card = await running(pm), stop = await said(() => pm.stop('tailscale')), after = await running(pm), file = pidNow(), wanted = recOf(pm).desiredUp;
-  const row = (pm._verbs.get('tailscale').status() || {}).notEnded || null, signals = asked.length + acts().length;
+  const row = (pm.status('tailscale') || {}).notEnded || null;
+  // the hub starts again there: its boot's replay, then a person's Start, then a changed setting
+  let boot = null;
+  if (wanted) {
+    const pm2 = manager(def, { mode: 'kernel', rec: { ...recOf(pm), enabled: true } });
+    pm2.bootReplay(); await until(() => journal.some((l) => l.includes('tailscale already runs')) || daemons().length > 1);
+    const start = await said(() => pm2.start('tailscale')), up = recOf(pm2).desiredUp, n = notInForce().length;
+    if (daemons().length === 1) { change(pm2, 'userspace'); await until(() => notInForce().length > n); await running(pm2); }
+    boot = { start, up, starts: daemons().length, file: pidNow() === (s.sudo && s.sudo.pid), record: JSON.stringify(recOf(pm2).run) === JSON.stringify(recOf(pm).run), told: notInForce().slice(n), row: (pm2.status('tailscale') || {}).notEnded || null };
+  }
+  const signals = asked.length + acts().length;
   seen(); const lived = runs(s.daemon);
   for (const id of ids) endId(id, 'SIGKILL');   // the person ended it on the machine; its socket's file stays
   const over = await until(() => !ids.some(runs)), stale = fs.existsSync(SOCK), then = await said(() => pm.stop('tailscale'));
-  return { serves, two: ids.length, card, stop, after, kept: !!s.sudo && file === s.sudo.pid && wanted === true, row, signals, lived, over, stale, then, thenOff: !(await running(pm)) };
+  return { serves, two: ids.length, card, stop, after, kept: !!s.sudo && file === s.sudo.pid && wanted === true, row, boot, signals, lived, over, stale, then, thenOff: !(await running(pm)) };
+});
+
+/** its start is not readable just then: before the signal is asked for, or at the signal itself */
+const unreadLeg = (def, atSignal) => leg('⑨', async () => {
+  box(1000); const pm = manager(def, { mode: 'kernel' }), s = await started(pm); if (s.sudo) NOT_OURS.add(s.sudo.pid);
+  if (atSignal) PI.signalIdentity = () => ({ ok: false, why: 'unknown' }); else PI.startTokenOf = () => ({ token: '', unread: true });
+  const stop = await said(() => pm.stop('tailscale')); PI.signalIdentity = signalWas; PI.startTokenOf = startWas;
+  const r = { stop, pid: s.sudo && s.sudo.pid, lives: runs(s.daemon), quiet: linesOf('terms.log').length + asked.length + acts().length === 0, file: pidNow(), wanted: recOf(pm).desiredUp, row: (pm.status('tailscale') || {}).notEnded || null };
+  return { ...r, then: await said(() => pm.stop('tailscale')), over: !runs(s.daemon) };
+});
+const behindLeg = (def) => leg('⑩', async () => {
+  const pm = manager(def), s = await started(pm), other = stranger('/var/lib/another'); fs.rmSync(PIDFILE);
+  fs.writeFileSync(path.join(LOG, 'pgrep.out'), `${other.pid}\n${s.daemon.pid}\n`);
+  const stop = await said(() => pm.stop('tailscale'));
+  return { stop, over: !runs(s.daemon), other: runs(other) };
 });
 
 console.log('⓪ the stand-ins stand first');
@@ -186,6 +110,8 @@ console.log('① another process under the old number');
   ok('the program ended and its number now names another process whose words hold the name: Stop leaves that process alone', r.untouched === true, r);
   ok('… and it is never «running»: not to a browser\'s question, not on the card', r.reads === false && r.card === false, r);
   ok('… Stop answers stopped (nothing of this folder runs), sudo not asked', !!r.stop && !!r.stop.out && r.stop.out.stopped === true && r.acts === 0, r);
+  const c = await strangerLeg(copy('by-its-words', ["argv.includes(`--socket=${tsSock()}`); };", "true; };"], ["i > 0 && path.basename(argv[i - 1]) === 'tailscaled'", "argv.join(' ').includes('tailscaled')"]));
+  ok('RED CONTROL: a copy that knows it by a word among its arguments ends that process', c.untouched === false, c);
 }
 
 console.log('② started through sudo: the hub may not signal it');
@@ -197,6 +123,9 @@ console.log('② started through sudo: the hub may not signal it');
   ok('… the plain soft signal first, refused; then ONE act with the highest rights, asking nobody (-n)', r.plain.length === 1 && r.plain[0][0] === r.number && r.plain[0][1] === 'SIGTERM' && r.acts.length === 1 && r.acts[0][0] === '-n', r);
   const a = (r.acts && r.acts[0]) || [];
   ok('… whose only two changing words are a number and its start', a.length >= 4 && a[a.length - 2] === String(r.number) && a[a.length - 1] === r.start && !a.slice(1).some((w) => w.includes(tmp)), a.slice(-2));
+  ok('… and which takes none of its programs from the hub\'s own PATH: one planted there is not run', r.planted === 0, r.planted);
+  const c = await sudoLeg(copy('hub-path', ['PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH\\n', '']));
+  ok('RED CONTROL: a copy whose act names no path of its own runs the planted one with the highest rights', c.planted > 0 && c.acts.length === 1, c);
 }
 
 console.log('③ the highest rights refused, or never this start\'s');
@@ -208,6 +137,8 @@ console.log('③ the highest rights refused, or never this start\'s');
   const n = await notSudoLeg(REAL);
   ok('a program this plugin did NOT start through sudo: sudo is never asked, whatever the system refused', n.acts === 0 && n.lives === true, n);
   ok('… said by name, nothing forgotten', !n.stop.out && n.stop.code === 'tunnel_not_allowed' && n.file === true && n.wanted === true, n);
+  const c = await notSudoLeg(copy('sudo-for-all', [" && rec.sudo && Number", " && Number"]));
+  ok('RED CONTROL: a copy that does not look at how it was started asks sudo for it', c.acts === 1, c);
 }
 
 console.log('④ a program an older build started: a number alone');
@@ -224,6 +155,14 @@ console.log('④ a program an older build started: a number alone');
   ok('it is taken into the record at the hub\'s start, number and start, by its own socket; not started again', !!r.took && r.took.start === r.start && r.starts === 1, r);
   ok('… said ONCE in the journal, by its number and no path', r.told.length === 1 && !r.told[0].includes(tmp), r.told);
   ok('… and Stop ends it', !!r.stop.out && r.over === true, r.stop);
+  const k = await leg('④', async () => {
+    box(1000); const s = await started(manager(REAL, { mode: 'kernel' })), ids = [s.sudo, s.daemon].filter(Boolean); for (const id of ids) NOT_OURS.add(id.pid);
+    const pm = manager(REAL, { mode: 'kernel', rec: { enabled: true, desiredUp: true, mode: 'kernel' } });
+    pm.bootReplay(); await until(() => !!recOf(pm).run);
+    const took = recOf(pm).run || {}, stop = await said(() => pm.stop('tailscale')); await until(() => !ids.some(runs));
+    return { two: ids.length, sudo: took.sudo, number: took.pid === (s.sudo && s.sudo.pid), stop, acts: acts().length, over: !ids.some(runs), starts: daemons().length };
+  });
+  ok('one an older build started in kernel mode, through sudo: known as such by the mode of the last start; Stop is one act, and both are over', k.two === 2 && k.sudo === true && k.number === true && !!k.stop.out && k.acts === 1 && k.over === true && k.starts === 1, k);
 }
 
 console.log('⑤ its file was lost while it ran');
@@ -237,15 +176,22 @@ console.log('⑤ its file was lost while it ran');
   });
   ok('Start finds it by the listing and starts NO second one beside it', r.starts === 1 && r.found === true && !!r.again.out && r.again.out.running === true, r);
   ok('… and Stop ends it', !!r.stop.out && r.over === true, r);
+  const k = await leg('⑤', async () => {
+    box(1000); const s = await started(manager(REAL, { mode: 'kernel' })), ids = [s.sudo, s.daemon].filter(Boolean); for (const id of ids) NOT_OURS.add(id.pid);
+    fs.rmSync(PIDFILE); fs.writeFileSync(path.join(LOG, 'pgrep.out'), s.daemon.pid + '\n');   // the listing names the program, never the sudo above it
+    const pm = manager(REAL, { mode: 'kernel', rec: { enabled: true, desiredUp: true, mode: 'kernel' } }), stop = await said(() => pm.stop('tailscale')); await until(() => !ids.some(runs));
+    return { two: ids.length, stop, acts: acts().map((a) => a[a.length - 2]), daemon: String(s.daemon.pid), over: !ids.some(runs) };
+  });
+  ok('… one started through sudo too: found by the listing, ended by one act on the program itself, and the sudo above it is over', k.two === 2 && !!k.stop.out && k.acts.length === 1 && k.acts[0] === k.daemon && k.over === true, k);
 }
 
 console.log('⑥ one that does not end');
 {
   const r = await leg('⑥', async () => {
-    const pm = manager(REAL), s = await started(pm); flag('deaf', true);
+    const pm = manager(REAL, { endMs: SHORT }), s = await started(pm); flag('deaf', true);
     const [a, b] = await Promise.all([said(() => pm.stop('tailscale')), said(() => pm.stop('tailscale'))]);
     const first = { a, b, terms: linesOf('terms.log').length, lives: runs(s.daemon), file: pidNow() === s.daemon.pid, wanted: recOf(pm).desiredUp, card: await running(pm) };
-    flag('deaf', false); const stop = await said(() => pm.stop('tailscale'));
+    flag('deaf', false); waits(pm, LONG); const stop = await said(() => pm.stop('tailscale'));
     return { ...first, stop, over: !runs(s.daemon) };
   });
   ok('not «stopped»: refused by name after its bound, the card still running, nothing forgotten', !r.a.out && r.a.code === 'tunnel_still_running' && r.lives === true && r.file === true && r.wanted === true && r.card === true, r);
@@ -257,6 +203,9 @@ console.log('⑦ the number handed on between the hub\'s proof and the act with 
 {
   const r = await sudoLeg(REAL, { handedOn: true });
   ok('the act reads the start again on the line of its signal: another start, nothing signalled', r.acts.length === 1 && r.terms === 0 && r.over === false, r);
+  ok('… and Stop does not say stopped: asked, and it still runs', !r.stop.out && r.stop.code === 'tunnel_still_running' && r.file === r.number && r.wanted === true, r.stop);
+  const c = await sudoLeg(copy('start-unread', ['if vs_same_proc "$1" "$2"; then kill -TERM "$1"; fi', 'kill -TERM "$1"']), { handedOn: true });
+  ok('RED CONTROL: a copy whose act does not read the start again ends whatever holds the number', c.terms > 0, c);
 }
 
 console.log('⑧ a machine that hides root\'s processes');
@@ -266,19 +215,76 @@ console.log('⑧ a machine that hides root\'s processes');
   ok('the card reads as RUNNING by the socket', r.card === true && r.after === true, r);
   ok('Stop does not say stopped: refused by name, nothing signalled, nothing forgotten, the refusal on the row', !r.stop.out && r.stop.code === 'tunnel_hidden' && r.signals === 0 && r.kept === true && !!r.row && r.row.code === 'tunnel_hidden', r);
   ok('… and once it ended on the machine its left socket file answers nobody: Stop says stopped, the card off', r.over === true && r.stale === true && !!r.then.out && r.then.out.stopped === true && r.thenOff === true, r);
-  const src = readWas(path.join(REPO, REL), 'utf8'), ASK = 'await stillAnswers()';
-  ok('the anchor of the red control stands twice (Stop, the card\'s reading)', src.split(ASK).length === 3, src.split(ASK).length - 1);
-  const c = await hiddenLeg(mutantCopies('tailscale-stop', REPO).load(REL, src.replaceAll(ASK, 'false'), 'unasked'));
+  const b = r.boot || {};
+  ok('the hub starts again there: its boot\'s replay and a person\'s Start put NO second one beside it, «running» is the answer, the wish to have it on is kept', b.starts === 1 && !!b.start && !!b.start.out && b.start.out.running === true && b.up === true, b);
+  ok('… the file and the record name the same process as before', b.file === true && b.record === true, b);
+  ok('… and a changed networking setting is not in force there: said on the row, and once in the journal by its code', !!b.row && b.row.code === 'tunnel_hidden' && !!b.told && b.told.length === 1 && b.told[0].includes('tunnel_hidden') && !b.told[0].includes(tmp), b);
+  const c = await hiddenLeg(copy('unasked', ['await stillAnswers()', 'false', 5]));   // Start, a changed setting, Stop, the card's reading, the sign-in
   ok('RED CONTROL: a copy that does not ask the socket shows it off and says stopped while it runs', c.card === false && !!c.stop.out && c.stop.out.stopped === true && c.lived === true, c);
+  const d = (await hiddenLeg(copy('start-unasked', ['if (tsOurDaemonPid() || await stillAnswers()) {', 'if (tsOurDaemonPid()) {']))).boot || {};
+  ok('RED CONTROL: a copy whose Start does not ask puts a second one beside it at the hub\'s start, over the kept number', d.starts > 1 && d.file === false, d);
 }
 
-console.log('⑨ the page\'s words');
+console.log('⑨ its start could not be read just then');
+{
+  for (const [atSignal, when] of [[false, 'before the signal'], [true, 'at the signal']]) {
+    const r = await unreadLeg(REAL, atSignal);
+    ok(`${when}: nothing signalled, no act, its own word (never «this machine did not let VibeSpace end it»), nothing forgotten`, !r.stop.out && r.stop.code === 'tunnel_start_unknown' && r.quiet === true && r.lives === true && r.file === r.pid && r.wanted === true && !!r.row && r.row.code === 'tunnel_start_unknown' && r.row.pid === r.pid, r);
+    ok('… and the next press, once it reads, ends it', !!r.then.out && r.over === true, r.then);
+  }
+  const c = await unreadLeg(copy('old-word', ["? 'tunnel_not_allowed' : 'tunnel_start_unknown'", "? 'tunnel_not_allowed' : 'tunnel_not_allowed'"]), true);
+  ok('RED CONTROL: a copy with the old word blames the machine\'s rights', c.stop.code === 'tunnel_not_allowed', c.stop);
+}
+
+console.log('⑩ which program is ours');
+{
+  const r = await behindLeg(REAL);
+  ok('its file lost, ours standing behind another\'s in the listing: Stop finds and ends ours, the other runs on', !!r.stop.out && r.over === true && r.other === true, r);
+  const c = await behindLeg(copy('first-foreign', ['foreign = foreign || Number(pid);', 'return Number(pid);']));
+  ok('RED CONTROL: a copy that leaves the listing at the first one that is not ours says stopped while ours runs', !!c.stop.out && c.over === false, c);
+
+  const D = '/opt/x/tailscaled', ROWS = [
+    ['the program with this folder\'s socket', [D, '--statedir=/s', `--socket=${SOCK}`], true],
+    ['… handed to sudo', ['sudo', '-n', D, '--statedir=/s', `--socket=${SOCK}`], true],
+    ['another folder\'s socket', [D, '--statedir=/s', '--socket=/another/plugins/tailscale/tailscaled.sock'], false],
+    ['the command line on ours', ['/opt/x/tailscale', `--socket=${SOCK}`, 'status', '--json'], false],
+    ['a socket that only begins like ours', [D, `--socket=${SOCK}.old`], false],
+    ['no arguments at all', [], false],
+  ];
+  const NUMBERS = [['nought', '0'], ['one', '1'], ['a negative', (p) => `-${p}`], ['a fraction', (p) => `${p}.5`], ['text', 'tailscaled'], ['nothing', '']];
+  const t = await leg('⑩', async () => {
+    const id = stranger(), pm = manager(REAL), rows = []; for (const n of [0, 1, id.pid]) NOT_OURS.add(n);   // a signal to any of them is written down, never sent
+    for (const [name, argv, ours] of ROWS) {
+      PLANTED.set(id.pid, argv); fs.writeFileSync(PIDFILE, String(id.pid));
+      rows.push([name, pm.tunnelReach().up === ours && (ours || !!(await said(() => pm.stop('tailscale'))).out)]);
+    }
+    PLANTED.set(id.pid, ROWS[0][1]);   // the process itself would be ours: only the file is damaged
+    for (const [name, v] of NUMBERS) { fs.writeFileSync(PIDFILE, typeof v === 'function' ? v(id.pid) : v); rows.push([`a number file that holds ${name}`, pm.tunnelReach().up === false && !!(await said(() => pm.stop('tailscale'))).out]); }
+    return { rows, signals: asked.slice(), acts: acts().length, lives: runs(id) };
+  });
+  ok(`what is ours is read from its arguments, and a damaged number file names nobody (${ROWS.length + NUMBERS.length} rows)`, verdictOf(Array.isArray(t.rows) && t.rows.length === ROWS.length + NUMBERS.length && t.rows.every((x) => x[1] === true)), t.rows ? t.rows.filter((x) => x[1] !== true) : t);
+  ok('… and none of them brought a signal or an act', !!t.signals && t.signals.length === 0 && t.acts === 0 && t.lives === true, t);
+}
+
+console.log('⑪ the route');
+{
+  const W = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8'), HEAD_ = "app.post('/api/plugins/:id/stop', ", at = W.indexOf(HEAD_), end = W.indexOf('\n});', at);
+  const door = (stop) => new Function('plugins', 'pluginRefusal', `return ${W.slice(at + HEAD_.length, end + 2)};`)({ stop }, () => { throw new Error('another door'); });
+  const press = async (e) => { const res = { code: 200, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } }; await door(async () => { throw e; })({ params: { id: 'tailscale' } }, res); return { code: res.code, body: res.body }; };
+  const refusal = (code, pid) => Object.assign(new Error('it runs'), { code, pid });
+  const a = at > 0 && end > at ? await press(refusal('tunnel_not_allowed', 4242)) : {}, b = at > 0 && end > at ? await press(refusal('tunnel_hidden', null)) : {};
+  ok('a refused Stop answers 400 with its code and the number the words name; where no number is known, none', a.code === 400 && JSON.stringify(a.body) === JSON.stringify({ error: 'it runs', code: 'tunnel_not_allowed', pid: 4242 }) && b.code === 400 && JSON.stringify(b.body) === JSON.stringify({ error: 'it runs', code: 'tunnel_hidden' }), { a, b });
+}
+
+console.log('⑫ the page\'s words');
 {
   const ui = fs.readFileSync(path.join(REPO, 'src/lib/plugins-ui.js'), 'utf8');
   const dict = (lang) => fs.readFileSync(path.join(REPO, `src/lib/i18n-${lang}.js`), 'utf8');
-  const keys = ['tunnel_not_allowed', 'tunnel_still_running', 'tunnel_hidden'].map((c) => { const m = new RegExp(`c === '${c}' \\? t\\('((?:[^'\\\\]|\\\\.)*)'`).exec(ui); return m ? m[1].replace(/\\'/g, "'") : null; });
-  ok('the three refusals are worded by their code on the page', verdictOf(keys.every(Boolean)), keys);
+  const keys = ['tunnel_not_allowed', 'tunnel_still_running', 'tunnel_start_unknown', 'tunnel_hidden'].map((c) => { const m = new RegExp(`c === '${c}' \\? t\\('((?:[^'\\\\]|\\\\.)*)'`).exec(ui); return m ? m[1].replace(/\\'/g, "'") : null; });
+  ok('the four refusals are worded by their code on the page', verdictOf(keys.every(Boolean)), keys);
   ok('… in Chinese and in Japanese', verdictOf(['zh', 'ja'].every((l) => { const d = dict(l); return keys.every((k) => !!k && d.includes(JSON.stringify(k) + ':')); })));
+  const said3 = [keys[3] || '', ...['zh', 'ja'].map((l) => (dict(l).split('\n').find((x) => x.includes(JSON.stringify(keys[3]) + ':')) || '').split('": "')[1] || '')], tail = 'plugins/tailscale/tailscaled.sock';
+  ok('a hidden one\'s words name the listing that prints the arguments on Linux and on a Mac, and the socket that tells ours from the system\'s own', SOCK.endsWith(tail) && verdictOf(said3.every((w) => w.includes('ps axww -o pid,args') && w.includes(tail) && w.includes('sudo kill') && !w.includes('pgrep'))), said3);
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
