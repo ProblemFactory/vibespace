@@ -175,15 +175,16 @@ console.log("— ④ no login there, another's settings file left behind");
 }
 
 console.log('— ⑤ the act the refusal names ends it');
+const { getBackendMeta } = await import('../src/lib/agent-meta.js');
 const MA_SRC = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8'), SLC_SRC = fs.readFileSync(path.join(REPO, 'src/lib/session-lifecycle.js'), 'utf8');
 const between = (src, a, b, what) => { const i = src.indexOf(a), j = i < 0 ? -1 : src.indexOf(b, i + a.length); if (i < 0 || j < 0 || src.indexOf(a, i + 1) >= 0) throw new Error(`the page's own text is not found once: ${what}`); return src.slice(i, j); };
 const tt = (s, p = {}) => s.replace(/\{(\w+)\}/g, (m, k) => (p[k] !== undefined ? p[k] : m));
 /** the REAL page act (src/lib/manage-agents.js _loginOnHostAs) over a stand-in terminal → what it opened, watched and said */
 const act = (args) => {
   const got = { opened: [], watched: [], said: [] };
-  const commands = between(MA_SRC, 'function remoteCodexLoginCommand(id) {', '\n// ── THE PER-ACCOUNT', 'the two sign-in commands');
+  const commands = between(MA_SRC, 'function remoteHomeLoginCommand(row, id) {', '\n// ── THE PER-ACCOUNT', 'the two sign-in commands');
   const body = between(MA_SRC, '  _loginOnHostAs({', '  _watchHostLogin(', 'the act');
-  const page = new Function('t', 'showToast', `${commands}\nreturn {${body}};`)(tt, (m) => got.said.push(m));
+  const page = new Function('t', 'showToast', 'getBackendMeta', `${commands}\nreturn {${body}};`)(tt, (m) => got.said.push(m), getBackendMeta);
   page._watchHostLogin = (...a) => got.watched.push(a); page.openSignInTerminal = (_, o) => got.opened.push(o);
   page._loginOnHostAs(args);
   return got;

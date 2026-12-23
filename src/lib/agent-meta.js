@@ -118,6 +118,9 @@ export const BACKEND_META = {
       friendly: 'warmer, more conversational',
       pragmatic: 'terse and task-focused',
     },
+    // an account's own sign-in on another machine: its folder there (~/.vibespace/<folder>/<id>), the variable that names it, and the
+    // command — --device-auth, always: a plain `codex login` opens a localhost page on that machine (row B-9f45)
+    hostSignIn: { folder: 'codex-subs', envVar: 'CODEX_HOME', command: 'codex login --device-auth' },
     settingsPrefix: 'codex',
     permissionModes: ['default', 'read-only', 'safe-yolo', 'yolo'],
     // the strip's FACE per mode (lane mask-value-shape — page §4's «全部放行»): a word of strip-faces.js PERM_FACES, read by the
