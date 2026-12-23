@@ -649,8 +649,8 @@ console.log('⑦ the chat\'s model menu (the real bar, a fake DOM): no request f
     get className() { return this.getAttribute('class') || ''; } set className(v) { this.setAttribute('class', v); }
     get classList() { const el = this; return { add: (c) => { if (!el.className.split(' ').includes(c)) el.className = (el.className + ' ' + c).trim(); }, remove: (c) => { el.className = el.className.split(' ').filter((x) => x !== c).join(' '); }, contains: (c) => el.className.split(' ').includes(c), toggle: () => { } }; }
     get title() { return this.getAttribute('title') || ''; } set title(v) { this.setAttribute('title', v); }
-    get innerHTML() { return this._t; } set innerHTML(h) { this._t = String(h); this.childNodes = []; }
-    get textContent() { return this._t.replace(/<[^>]*>/g, '') + this.children.map((c) => c.textContent).join(''); } set textContent(v) { this._t = String(v); this.childNodes = []; }
+    get innerHTML() { return this._t; } set innerHTML(h) { this._t = String(h); this._markup = true; this.childNodes = []; }
+    get textContent() { return (this._markup ? this._t.replace(/<[^>]*>/g, '') : this._t) + this.children.map((c) => c.textContent).join(''); } set textContent(v) { this._t = String(v); this._markup = false; this.childNodes = []; }   // text laid as text reads back whole, its «<» too
     appendChild(n) { return this.insertBefore(n, null); }
     insertBefore(n, ref) { if (n.parentNode) n.parentNode.removeChild(n); const i = ref ? this.childNodes.indexOf(ref) : -1; if (i < 0) this.childNodes.push(n); else this.childNodes.splice(i, 0, n); n.parentNode = this; return n; }
     removeChild(n) { const i = this.childNodes.indexOf(n); if (i >= 0) this.childNodes.splice(i, 1); n.parentNode = null; return n; }
@@ -671,9 +671,9 @@ console.log('⑦ the chat\'s model menu (the real bar, a fake DOM): no request f
   const mod = await import(pathToFileURL(path.join(REPO, 'src/lib/chat-status-bar.js')).href);
   const rows = ROWS_155.slice(0, 4).map(([id, label]) => ({ id, label }));
   const menuOf = (report, models = rows) => ({ session: 'sid-g', backend: 'antigravity', account: null, provider: null, models: [{ id: '', label: 'Default' }, ...models], empty: false, open: true, defaultId: '', refreshable: false, report });
-  const openMenu = async (ans, status = { model: 'gemini-4-carbon-medium' }, sent = [], opts = {}) => {
+  const openMenu = async (ans, status = { model: 'gemini-4-carbon-medium' }, sent = [], opts = {}, Bar = mod.ChatStatusBar) => {
     answer = ans; reqs.length = 0;
-    const bar = new mod.ChatStatusBar({ send(m) { sent.push(m); } }, 'sid-g', { backend: 'antigravity', getToolMsg: () => null, openSubagentViewer() { }, openInTempEditor() { }, ...opts });
+    const bar = new Bar({ send(m) { sent.push(m); } }, 'sid-g', { backend: 'antigravity', getToolMsg: () => null, openSubagentViewer() { }, openInTempEditor() { }, ...opts });
     bar.applyStatus(status);
     ROOTBOX = new El('div');
     bar._popupContainer = ROOTBOX;
@@ -734,12 +734,25 @@ console.log('⑦ the chat\'s model menu (the real bar, a fake DOM): no request f
   const q8 = await openMenu(kept6, { model: 'opus[1m]' }), q9 = [await openMenu(own6, { model: 'opus[1m]' }), await openMenu({ antigravity: [LINED[0]] }, { model: 'opus[1m]' })], q10 = await openMenu(own6, { model: 'opus[1m]' }, [], FAR6);
   ok('…where nothing is answered it says of which version the list is; where the installed program’s own list stands, or an older hub says nothing, no line — and for another machine that nobody asked there', eq(q8.items(), ['As listed by Claude Code 2.1.900 — the model list of the installed 2.1.958 cannot be read', 'opus long', 'Fable 6', 'Custom…']) && q9.every((q) => eq(q.items(), ['opus long', 'Custom…'])) && eq(q10.items(), [NOTASKED, 'opus long', 'Custom…']), { q8: q8.items(), q9: q9.map((q) => q.items()), q10: q10.items() });
   ok('a stopped conversation’s menu: whose report it is, its model with its mark, the program’s rows above the heading; one of another machine: that its program was not asked, and nothing this machine’s says of itself — a model it names stays, with whose word it is', /^As reported by Claude Code 2\.1\.954 /.test(q6.items()[0]) && eq(q6.items().slice(1), ['my-own-model — not in Claude Code’s report', 'opus · Opus 5.6 · For complex work · claude-opus-5-6', 'quartz · made up', 'Made 7 — named by Claude Code 2.1.954', HEAD, 'opus long', 'Fable 6', 'Custom…']) && eq(q7.items(), [NOTASKED, 'opus long', 'opus', 'Fable 6', 'Made 7 — named by Claude Code 2.1.954', 'Custom…']), { q6: q6.items(), q7: q7.items() });
-  // the selects (New Session, ⚙ Settings, a conversation's own properties) stand their options under the same heading
+  // the program's words are another program's: a name or a description that is markup stands as text, never as an element
+  const TAGS = '<img src=x onerror=alert(1)>', HOSTILE = [{ ...stated('opus', 0, `${TAGS} for all`, 'claude-opus-5-6'), stated: { ...stated('opus', 0).stated, name: '<b>Opus</b>', about: `${TAGS} for all` } }, { id: 'claude-made-7', label: '<i>Made</i>', named: { by: 'Claude Code', cli: '2.1.954' } }, LINED[0]];
+  const WHOLE = [`opus · <b>Opus</b> · ${TAGS} for all · claude-opus-5-6`, '<i>Made</i> — named by Claude Code 2.1.954'], q11 = await openMenu(menuOf(answered, HOSTILE), { model: 'opus[1m]' });
+  const BAR = read('src/lib/chat-status-bar.js'), asMarkup = await import(pathToFileURL(mutantCopies('models-door-markup', REPO).write('src/lib/chat-status-bar.js', editAnchor(BAR, 'item.textContent = modelLabelWords(m, t) || m.id;', 'item.innerHTML = modelLabelWords(m, t) || m.id;', 'src/lib/chat-status-bar.js'), 'markup', { esm: true })).href);
+  const q12 = await openMenu(menuOf(answered, HOSTILE), { model: 'opus[1m]' }, [], {}, asMarkup.ChatStatusBar);
+  ok('a name and a description of the program that are markup: the rows show them as they were written', WHOLE.every((w) => q11.items().includes(w)), q11.items());
+  ok('RED (the row laid as markup): its tags are gone from the text — they became elements', q12.items().length === q11.items().length && WHOLE.every((w) => !q12.items().includes(w)) && q12.items().includes('opus · Opus ·  for all · claude-opus-5-6'), q12.items());
+  // the selects (New Session, ⚙ Settings, a conversation's own properties) stand their options under the SHORT heading: a list the browser draws gives its group one line
+  const SHORT = 'VibeSpace’s list · Claude Code 2.1.900';
   const VW = await import(pathToFileURL(path.join(REPO, 'src/lib/value-words.js')).href), UT = await import(pathToFileURL(path.join(REPO, 'src/lib/utils.js')).href), box = new El('select'), en = (k, p = {}) => k.replace(/\{(\w+)\}/g, (_, n) => p[n]);
   for (const o of VW.modelOptions([{ id: '', label: 'Default' }, ...LINED], en)) { const n = new El('option'); n.textContent = o.label; UT.optionHome(box, o).appendChild(n); }
-  ok('a select: «Default» and the stated rows in it, then ONE group under the heading with VibeSpace’s own rows', eq(box.children.map((c) => (c.tagName === 'OPTGROUP' ? [c.label, c.children.map((x) => x.textContent)] : c.textContent)), ['Default', 'opus · Opus 5.6 · For complex work · claude-opus-5-6', 'quartz · made up', [HEAD, ['opus long', 'Fable 6']]]), box.children.map((c) => c.tagName));
+  ok('a select: «Default» and the stated rows in it, then ONE group under the short heading with VibeSpace’s own rows', eq(box.children.map((c) => (c.tagName === 'OPTGROUP' ? [c.label, c.children.map((x) => x.textContent)] : c.textContent)), ['Default', 'opus · Opus 5.6 · For complex work · claude-opus-5-6', 'quartz · made up', [SHORT, ['opus long', 'Fable 6']]]), box.children.map((c) => (c.tagName === 'OPTGROUP' ? c.label : c.textContent)));
   const HOMES = [['src/lib/app.js', 1], ['src/lib/settings-ui.js', 2], ['src/lib/session-card.js', 1]].map(([f, n]) => [f, n, (read(f).match(/optionHome\([a-z]+, opt\)\.appendChild\(o\);/g) || []).length]);
   ok('…and all three draw through it', HOMES.every(([, n, got]) => n === got) && gateOf(/modelOptions\(s\.host \? rowsElsewhere\(opts\.models\) : opts\.models, tr\)/.test(read('src/lib/session-card.js'))) && gateOf(/wholeReport\(opts\.reports, backend, s\.host \|\| ''\), line = reportLine\(rep, /.test(read('src/lib/session-card.js'))), HOMES);
+  // «5min ago» has ONE helper (src/lib/user-todos-row.js agoText): every surface that says the line hands it that one, never utils.js's, which words an age otherwise
+  const LINERS = { 'src/lib/app.js': 'agoWords', 'src/lib/chat-status-bar.js': 'agoWords', 'src/lib/session-card.js': 'agoWords', 'src/lib/settings-ui.js': 'agoText' }, FROM = /^import \{([^}]*)\} from '\.\/user-todos-row\.js';/m;
+  const ages = Object.entries(LINERS).map(([f, name]) => { const src = read(f), got = (FROM.exec(src) || ['', ''])[1].split(',').map((x) => x.trim()), calls = src.match(/reportLine\([^\n]*/g) || []; return [f, got.includes(name === 'agoText' ? 'agoText' : `agoText as ${name}`), calls.length, calls.every((c) => new RegExp(`ago: \\((ts)\\) => ${name}\\(\\1, tr?\\)`).test(c))]; });
+  const others = fs.readdirSync(path.join(REPO, 'src/lib')).filter((f) => f.endsWith('.js') && f !== 'cli-models-words.js' && !(`src/lib/${f}` in LINERS) && /\breportLine\(/.test(read(`src/lib/${f}`)));
+  ok('the age in that line has one helper, the same on all four surfaces, and no other file says the line', ages.every(([, imported, n, handed]) => imported && n >= 1 && handed) && others.length === 0, { ages, others });
 }
 
 // ── ⑤ E2 + the callers' census ────────────────────────────────────────────────────────────────────────────────

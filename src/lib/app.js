@@ -1916,7 +1916,7 @@ class App {
     if (applyDefaults) for (const el of [modelSel, permissionSel, effortSel]) { if (el?.dataset) delete el.dataset.stated; }   // 主开发 r15027: a form just opened — no row is the person's yet (dataset.stated = the value the person's own change left)
     const modelIds = [];
     const seed = cfg.models.map((x) => (typeof x === 'string' ? { id: x, label: x } : x));
-    for (const m of modelOptions(document.getElementById('input-host')?.value ? rowsElsewhere(seed).filter((r) => !r.named) : seed, t)) {   // the answer's own words and line (主开发 r15580): it may be slow, or never come — another machine is told nothing of this one's program
+    for (const m of modelOptions(document.getElementById('input-host')?.value ? rowsElsewhere(seed, { named: false }) : seed, t)) {   // the answer's own words and line (主开发 r15580): it may be slow, or never come — another machine is told nothing of this one's program
       const opt = document.createElement('option');
       opt.value = m.value;
       opt.textContent = m.label;
@@ -2853,8 +2853,8 @@ class App {
       let read = false;
       try { const d = await fetchJson('/api/hosts'); for (const h of d?.hosts || []) this._hostNames[h.id] = h.name; read = Array.isArray(d?.hosts); } catch {}
       this._hostNamesAsk = null;
-      if (!read) this._hostNames = null;   // no answer: the next reader asks again
-      return this._hostNames;
+      if (!read) this._hostNames = null;   // no answer: the next reader asks again; this one gets a table with no name in it
+      return this._hostNames || {};
     })();
     // keep it fresh when hosts change
     if (!this._hostNamesWired) { this._hostNamesWired = true; this.ws.onGlobal((m) => { if (m.type === 'hosts-updated' || m.type === 'user-state-updated') this._hostNames = null; }); }

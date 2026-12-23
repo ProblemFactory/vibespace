@@ -215,7 +215,7 @@ fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
     { id: 'acct-lane-ds', name: 'DeepSeek key', type: 'api', backend: 'claude', keyEnc: seal(k1), tail: k1.slice(-8), providerId: 'pv-lane-ds' },
     { id: 'acct-lane-empty', name: 'Empty provider', type: 'api', backend: 'claude', keyEnc: seal(k2), tail: k2.slice(-8), providerId: 'pv-lane-empty' },
     { id: 'acct-lane-twin', name: 'DeepSeek twin', type: 'api', backend: 'claude', keyEnc: seal(k3), tail: k3.slice(-8), providerId: 'pv-lane-twin' },   // D6: the very same rows, another default
-    { id: 'acct-lane-own', name: 'Own words', type: 'api', backend: 'claude', keyEnc: seal(k4), tail: k4.slice(-8), providerId: 'pv-lane-own' },   // D6: its list has «opus» too, and its own default
+    { id: 'acct-lane-own', name: 'Own words', type: 'api', backend: 'claude', keyEnc: seal(k4), tail: k4.slice(-8), providerId: 'pv-lane-own' },   // D6: its list has «opus» too, beside its own default
     // lane new-session-account-follows-backend (F): an Antigravity account signed in (its root holds agy's token file —
     // a stat, never read) and a codex one that is not (no usage probe can run on it)
     { id: 'agy-lane-follow', name: 'Agy work', type: 'subscription', backend: 'antigravity' },
@@ -711,7 +711,21 @@ try {
     const seed6 = await evalJs(`(() => { app.settings.set('claude.defaultModel', 'opus'); app.applyBackend('claude'); const s = document.getElementById('input-model'), a = document.getElementById('input-account'), seed = s.value, list = s.dataset.list || ''; a.value = 'acct-lane-own'; a.dispatchEvent(new Event('change')); return { seed, list, acct: a.value }; })()`);
     await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-lane-own' && m.ids.length === 2; })()`, 8000);
     const own6 = await evalJs(menu);
-    check('D6 an account picked before any list was drawn: its own default, never the harness\'s saved one', seed6.seed === 'opus' && seed6.list === '' && seed6.acct === 'acct-lane-own' && JSON.stringify(own6.ids) === JSON.stringify(['opus', 'own-large']) && own6.value === 'own-large', { seed6, own6 });
+    // …and THE SAVED DEFAULT IS ASKED FIRST THERE TOO (主开发 r15971): a closed list that has the very model starts on it, in the field, in the footer and in what Create sends
+    const at6 = await waitFor(`${foot6} === 'opus'`, 5000);
+    await evalJs(`(() => { window.__sent6 = []; app.createSession = (o) => { window.__sent6.push([o.accountId || '', o.model || '']); }; return true; })()`);
+    const press6 = await realClick('#dialog-new-session .btn-create');
+    await waitFor(`window.__sent6.length > 0`, 8000);
+    const sent6 = await evalJs('window.__sent6.slice()');
+    await evalJs('delete app.createSession; true');
+    check('D6 a saved default that a closed provider lists, its account picked before any list was drawn: the field and the footer stand on it, and Create sends it', seed6.seed === 'opus' && seed6.list === '' && seed6.acct === 'acct-lane-own' && JSON.stringify(own6.ids) === JSON.stringify(['opus', 'own-large']) && own6.value === 'opus' && !!at6 && !!press6 && JSON.stringify(sent6) === JSON.stringify([['acct-lane-own', 'opus']]), { seed6, own6, at6, press6, sent6 });
+    // …one it does not list is none there: its own default stands
+    await evalJs(`app.hideDialogs(); app.settings.set('claude.defaultModel', 'fable'); app.showNewSessionDialog(); document.getElementById('input-backend').value = 'claude'; document.getElementById('input-backend').dispatchEvent(new Event('change')); true`);
+    await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-anthropic-subscription' && m.value === 'fable'; })()`, 8000);
+    await pickAcct('acct-lane-own');
+    await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-lane-own' && m.value === 'own-large'; })()`, 8000);
+    const not6 = await evalJs(menu);
+    check('D6 …a saved default it does not list: its own default, never a word of another list', not6.provider === 'pv-lane-own' && not6.value === 'own-large' && JSON.stringify(not6.ids) === JSON.stringify(['opus', 'own-large']), not6);
     await evalJs(`app.settings.reset('claude.defaultModel'); true`);
     await pickAcct('');
     await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-anthropic-subscription' && m.value === ''; })()`, 8000);

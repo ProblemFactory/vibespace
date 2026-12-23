@@ -382,6 +382,10 @@ console.log('— ⑥ its SECOND follow (主开发 r11573 H2–H8): the pairing d
   const nm = { two: await twoOpen(AP), again: await failed1(AP), twoRed: await twoOpen(waitsRed), againRed: await failed1(keepsRed) };
   ok(nm.two === 'waits,Box,1' && nm.again === 'Box,2', 'the machines\' names: one read for two openings, both answered by it; a read with no answer is asked again', nm);
   ok(nm.twoRed === 'the raw id,the raw id,1' && nm.againRed === 'the raw id,1', 'RED (two copies): the second opening takes the empty map; a failed read stands for good', nm);
+  // …and that read hands its reader a table all the same, one with no name in it: whoever indexes it finds nothing, never a null
+  const none1 = async (src) => { const x = namesOf(src, [Promise.resolve({ error: 'no answer' })]); return JSON.stringify(await x.app._ensureHostNames()); };
+  const got1 = [await none1(AP), await none1(anchored(AP, 'return this._hostNames || {};', 'return this._hostNames;', 'no table after a failed read'))];
+  ok(got1[0] === '{}' && got1[1] === 'null', 'a read that got no answer answers an empty table; RED (a copy without it): null, for every reader to trip over', got1);
   // 主开发 r11586 (1): a refused character is NAMED in the person's language — the page's table holds every name of the rule's (src/machine-name.js
   // CHAR_NAMES) through t(), each with its zh and ja row (above), and its words keep the code beside the name
   const SMc = read('src/lib/sidebar-mounts.js');

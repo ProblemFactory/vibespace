@@ -684,6 +684,27 @@ console.log('§4b the models of a build with no source text: one question, once 
   ok(await dumb('nought', { ok: true, models: [] }) === 0 && await dumb('mute', { ok: false, why: 'no-answer' }) === 0, '«not read» and «could not» hand the menu nothing: it never shows them as «has none»');
   const Th = asks('menu-throws', { noteAnswers: () => { throw Object.assign(new Error('x'), { code: 'EMENU' }); } }); await Th.o.tick(); await Th.forked(1); Th.answer(YES);
   ok(Th.kept()['2.1.410'][SHA.a].state === 'read' && Th.lines.some((l) => l.endsWith('the model menu could not be told: EMENU')), 'a menu that cannot be told: the answer is kept all the same, the journal says it', Th.lines.slice(-3)); Th.o.stop();
+  // THE WIRE AS THE HUB MAKES IT: `create()` handed neither which build is asked nor whom to tell — both are the model catalog's own, by its defaults
+  const CAT = require(path.join(REPO, 'src/server/cli-model-catalog.js')), CREADER = require(path.join(REPO, 'src/claude-model-catalog.js')).READER_VERSION;
+  const wire = async (tag, Mod) => {
+    const dir = path.join(tmp, 'ask-wire-' + tag), key = '2.1.410|1:2:3:4'; fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, CAT.LEDGER), JSON.stringify({ schema: 1, reader: CREADER, current: key, binaries: { [key]: { cli: '2.1.410', state: 'unreadable', reader: CREADER, reason: { code: 'no-source-text' }, models: [], refused: [] } }, said: [] }));
+    CAT._reset(); CAT.boot({ dataDir: dir, event: () => { }, log: () => { } });
+    const seen = [], off = CAT.onView((view) => { seen.push(!!(view && view.stated)); }), w = asks('wire-' + tag, { Mod, dir, noTextBuild: undefined, noteAnswers: undefined });
+    try {
+      await w.o.tick(); await w.forked(1); const kinds = w.kinds(), before = CAT.keptLists.claude(); w.answer(YES);
+      return { kinds, before, after: CAT.keptLists.claude(), seen: seen.join(), told: w.told.length };
+    } finally { w.o.stop(); off(); CAT._reset(); }
+  };
+  const Wt = await wire('tip', ORCH), Wr = await wire('red', copies.load('src/server/cli-self-measure.js', anchored(SRC, "noteAnswers = (list) => require('./cli-model-catalog.js').noteAnswers(list) } = {}) {", 'noteAnswers = () => false } = {}) {', 'the default wire'), 'ask-wire'));
+  ok(Wt.kinds === 'models' && Wt.before.source === 'kept' && !('answered' in Wt.before) && Number(Wt.after.answered) > 0 && Wt.seen === 'false,true' && Wt.told === 0, 'the hub\'s own wire: the catalog says which build is asked, and its answer reaches the menus with no hand between — told once', Wt);
+  ok(Wr.kinds === 'models' && !('answered' in Wr.after) && Wr.seen === 'false', 'RED (that default gone): the program is asked and answers, and no menu ever shows it', Wr);
+  // a file's name too long for a record is not written into one: a record that held it would be no record at the next start (its rows, read once, lost)
+  const long = async (tag, Mod) => { const w = asks('long-' + tag, { Mod }); w.s.stat = `1:2:3:${'4'.repeat(200)}`; w.s.noText = w.s.stat; await w.o.tick(); await w.forked(1); w.answer(YES); w.o.stop();
+    const kept = w.kept()['2.1.410'][SHA.a], n = asks('long-then-' + tag, { Mod, dir: w.dir }); n.s.sha = null; await until(() => n.told.length > 0, 1500); n.o.stop(); return { file: 'file' in kept, state: kept.state, then: n.told.flat().length }; };
+  const Lt = await long('tip', ORCH), Lr = await long('red', copies.load('src/server/cli-self-measure.js', anchored(SRC, 'me.file && me.file.length <= 200', 'me.file', 'the bound'), 'ask-long'));
+  ok(JSON.stringify(Lt) === JSON.stringify({ file: false, state: 'read', then: 1 }), 'a file whose name is longer than a record may hold: the answer is kept without it, and the next start still has it', Lt);
+  ok(Lr.file === true && Lr.then === 0, 'RED (the bound only where it is read): written whole, and the next start drops the record', Lr);
   ok((SRC.match(/models: askedKept\(/g) || []).length === 2 && (SRC.match(/ckpt: \{\}, models: \{\} \}/g) || []).length === 2 && (SRC.match(/ledger = \{ schema: 1,/g) || []).length === 4, 'the ledger is built at four places and each carries the models\' rows (a hold\'s lift and a restart lose none)');
   delete global.__vsCliModelsAsked;
 }

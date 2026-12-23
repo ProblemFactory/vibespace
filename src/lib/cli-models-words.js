@@ -41,14 +41,15 @@ export const modelListOf = (ans) => (ans && ans.open ? 'harness' : `provider ${(
  *  `want` = the saved default, `ids` = the rows drawn, `same` = the rows before were of the same list (an account of another provider brings another
  *  one). A REPORT NEVER DROPS A PERSON'S CHOICE (round 2 law E): under a list that holds it, a model that is no row is added (`add`; heldChoice words
  *  it) — but A MODEL OF ANOTHER PROVIDER'S LIST IS NO CHOICE FOR THIS ONE (r15580's reader: it would be sent to this login): `keep` false, and the
- *  field stands on the saved default, or on this list's own. */
+ *  field stands on the saved default, or on this list's own. A CLOSED LIST TOO (主开发 r15971): a provider that lists the saved default starts on it, as
+ *  before this rule stood; its own default stands where it does not. */
 export function fieldChoice({ report = null, ids = [], open = false, defaultId = '', prev = '', want = '', touched = false, same = true }) {
   const custom = prev === '__custom__' && open, model = (v) => (v && v !== '__custom__' && v !== '__refresh__' ? v : '');
   const keep = same || custom || (touched && !!prev && ids.includes(prev));   // what the other list put there by itself was nobody's pick
   const held = !holdsChoice(report) ? '' : touched && keep ? model(prev) : (keep && model(prev)) || model(want);
   if (held) return { value: held, add: !ids.includes(held), keep };
   if (custom || (keep && ids.includes(prev))) return { value: prev, add: false, keep };
-  return { value: open ? (ids.includes(want) ? want : '') : (defaultId && ids.includes(defaultId) ? defaultId : ids[0]), add: false, keep };
+  return { value: want && ids.includes(want) ? want : open ? '' : (defaultId && ids.includes(defaultId) ? defaultId : ids[0]), add: false, keep };
 }
 
 /** THE REPORT OF A SURFACE THAT HOLDS A HARNESS'S WHOLE LIST, not one menu's answer (⚙ default model, a conversation's own properties, a stopped
@@ -105,4 +106,4 @@ export function refusalText(r, t, harness = 'the CLI') {
 }
 /** A menu's rows as drawn — a redraw is skipped when the answer changed nothing (an open native menu is never rebuilt for nothing). A
  *  row's words say which program names it (value-words.js modelLabelWords), so that program is signed too (round 422). */
-export const rowsSig = (ans) => JSON.stringify([!!(ans && ans.open), !!(ans && ans.empty), ((ans && ans.models) || []).map((m) => [m.id, m.label || '', ...(m.named ? [m.named.cli || ''] : []), ...(m.stated ? [m.stated, m.resolves || ''] : [])])]);
+export const rowsSig = (ans) => JSON.stringify([!!(ans && ans.open), !!(ans && ans.empty), ((ans && ans.models) || []).map((m) => [m.id, m.label || '', ...(m.named ? [m.named.cli || '', ...(m.named.asked ? ['asked'] : [])] : []), ...(m.stated ? [m.stated, m.resolves || ''] : [])])]);

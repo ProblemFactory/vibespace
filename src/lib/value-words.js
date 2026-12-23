@@ -105,7 +105,10 @@ export function modelLabelWords(m, t) {
     const said = [name && low(name) !== low(m.id) && !low(about).startsWith(low(name)) ? name : '', about.length > ABOUT_SHOWN ? about.slice(0, ABOUT_SHOWN - 1).trimEnd() + '…' : about];
     return [m.id, ...said, m.resolves && m.resolves !== m.id ? m.resolves : ''].filter(Boolean).join(' · ');
   }
-  if (m.named && m.named.cli) return t('{name} — named by {harness} {cli}', { name: String(m.label || m.id), harness: m.named.by, cli: m.named.cli });
+  if (m.named && m.named.cli) {   // `asked`: no file names it, an earlier build's program ANSWERED with it (主开发 r15971: its own word for each)
+    const p = { name: String(m.label || m.id), harness: m.named.by, cli: m.named.cli };
+    return m.named.asked ? t('{name} — reported by {harness} {cli}', p) : t('{name} — named by {harness} {cli}', p);
+  }
   if (m.id === '' || m.id == null) return t('Default');
   const label = String(m.label || m.id);
   const x = /^(.*\S) \(([^()]+)\)$/.exec(label);
@@ -118,13 +121,15 @@ export function modelLabelWords(m, t) {
  *  «Default», those rows in the program's order, and a model that same build only names (its own word too, and the row says so); then every
  *  other row under ONE heading: whose list it is, by version, and that these are not among the CHOICES this program reported (not «did not report
  *  these»: «fable» may mean the very model a pinned row below names). The rows come in their list's own
- *  order and are put above here alone, so each surface draws the same line. */
-export function menuGroups(models, t) {
+ *  order and are put above here alone, so each surface draws the same line. `short`: the heading of a list the BROWSER draws (a select's group is one
+ *  line, its end cut where the list is narrow): whose list it is and of which version, no more (主开发 r15971). */
+export function menuGroups(models, t, { short = false } = {}) {
   const rows = (Array.isArray(models) ? models : []).filter(Boolean), said = rows.filter((m) => m.stated).sort((a, b) => a.stated.n - b.stated.n), s = said.length ? said[0].stated : null;
   if (!s) return [{ head: '', rows }];
   const above = [...rows.filter((m) => m.id === '' || m.id == null), ...said, ...rows.filter((m) => m.named && m.named.cli === s.cli)], below = rows.filter((m) => !above.includes(m));
   if (!below.length) return [{ head: '', rows: above }];
   const p = { harness: s.by, listed: s.listed || '', installed: s.cli || '?' };
+  if (short) return [{ head: '', rows: above }, { head: s.listed ? t('VibeSpace’s list · {harness} {listed}', p) : t('VibeSpace’s own list'), rows: below }];
   return [{ head: '', rows: above }, { head: s.listed ? t('VibeSpace’s list, from {harness} {listed} — not among the choices {installed} reported', p) : t('VibeSpace’s list — not among the choices {harness} {installed} reported', p), rows: below }];
 }
 
@@ -132,14 +137,18 @@ export function menuGroups(models, t) {
  *  properties; the server's remoteRows is the other menus' own rule): what this machine's program stated of itself is not said of that one's — a
  *  word it alone stated is no row there, and an alias stands by its name alone, which model it means there nobody asked. A model a program
  *  file here only NAMES stays, with whose word it is: it could be picked there before (主开发 r15580: nothing a person can pick leaves); a word this
- *  machine's programs only ANSWERED with is none there, after an update either (`named.asked`). */
-export const rowsElsewhere = (models) => (Array.isArray(models) ? models : []).filter((m) => m && !m.unlisted && !(m.named && m.named.asked)).map(({ stated, resolves, ...m }) => (resolves ? { ...m, label: m.id, context: null } : m));
+ *  machine's programs only ANSWERED with is none there, after an update either (`named.asked`) — unless a list from elsewhere has it too (`also`: a
+ *  listing by key): then it is that list's row. `named` false = what a file here names is left out the same way (the New Session field, whose answer
+ *  for another machine leaves it out: remoteRows). */
+export const rowsElsewhere = (models, { named = true } = {}) => (Array.isArray(models) ? models : [])
+  .map((m) => (m && (m.unlisted || (m.named && (m.named.asked || !named))) ? (m.also ? { id: m.id, label: m.also.label } : null) : m)).filter(Boolean)
+  .map(({ stated, resolves, also, ...m }) => (resolves ? { ...m, label: m.id, context: null } : m));
 
 /** A served model list as a settings select's options: every row through modelLabelWords — the default row (id '') is the
  *  page's «Default», never the server's English label (the reader's round: the ⚙ default-model select read «Default»). A row under the
- *  dividing line carries its heading (`group`). */
+ *  dividing line carries its heading, the short one (`group`). */
 export function modelOptions(models, t) {
-  return menuGroups(models, t).flatMap((g) => g.rows.map((m) => ({ value: m.id, label: modelLabelWords(m, t) || m.id, ...(g.head ? { group: g.head } : {}) })));
+  return menuGroups(models, t, { short: true }).flatMap((g) => g.rows.map((m) => ({ value: m.id, label: modelLabelWords(m, t) || m.id, ...(g.head ? { group: g.head } : {}) })));
 }
 
 /** B-e670: the line under the Codex «Context window size» setting — what the STORED value makes the next start ask for (the

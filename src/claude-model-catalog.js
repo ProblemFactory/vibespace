@@ -321,11 +321,15 @@ function withStated(rows, a) {
 /** A row NO LIST has: one a build's bytes name, or one its program alone stated. It is offered, and it is no listed row of the provider's
  *  (src/model-providers.js listedRows, by the same two marks) */
 const inNoList = (r) => !!(r && (r.named || r.unlisted));
+/** A ROW ANOTHER MACHINE IS NOT OFFERED (no list has it, or an earlier build's kept list alone: `seed` false) whose id a list from elsewhere has too — a
+ *  listing by key, a model this hub served: it remembers that row's words (`also`), and the other machine is offered the model by those (remoteRows;
+ *  the page's rowsElsewhere): whose program names it here says nothing there, and that a key lists it was never that program's word (主开发 r15971) */
+const withAlso = (rows, from) => rows.map((r) => { const m = r && (inNoList(r) || r.seed === false) ? from.find((x) => x.id === r.id) : null; return m ? { ...r, also: { label: m.label || m.id } } : r; });
 /** the rows with what a listing by key added (src/server/cli-env.js fetchModels): the key's own row for an id a list has too — but a row the program
  *  stated keeps its words, and a row NO LIST has stands, as it does over every change of the view (rejoined): each id once */
 function withKeyRows(rows, models) {
   const stand = rows.filter((k) => k.stated || inNoList(k) || !models.some((m) => m.id === k.id)), ids = new Set(stand.map((k) => k.id));
-  return [...stand, ...models.filter((m) => !ids.has(m.id))];
+  return [...withAlso(stand, models), ...models.filter((m) => !ids.has(m.id))];
 }
 /** the list again after a view changed: `base` = the rows it gives now, `prev` = the list that stood, `was` = the ids its base had, `behind` = the rows
  *  from elsewhere (that listing, the models this hub served) that wait behind a base row of the same id. A catalog read never drops a row from
@@ -334,7 +338,7 @@ function withKeyRows(rows, models) {
 const behindOf = (base, from) => from.filter((r) => base.some((b) => b.id === r.id));
 function rejoined(base, { prev = [], was = new Set(), behind = [] } = {}) {
   const from = [...(Array.isArray(prev) ? prev : []).filter((r) => r && !was.has(r.id)), ...behind];
-  return { rows: [...base, ...from.filter((r) => !base.some((b) => b.id === r.id))], behind: behindOf(base, from) };
+  return { rows: [...withAlso(base, from), ...from.filter((r) => !base.some((b) => b.id === r.id))], behind: behindOf(base, from) };
 }
 /** the list without the answer: no mark of it, and nothing only the program stated (another machine's menu: this hub's program said nothing of that
  *  one's) */
@@ -390,7 +394,8 @@ function listRows(view, seedAliases, seedKnown) {
   for (const fam of Object.keys(view.latestPerFamily || {})) { const m = byId.get(view.latestPerFamily[fam]); if (m) full(m, m.id); }
   rows.splice(after, 0, ...named.filter((r) => !seen.has(r.id)));
   const seedIds = new Set([...seedA, ...seedK].map((r) => r && r.id));
-  return rows.map((r) => (r && seedIds.has(r.id) ? { ...r, seed: true } : r)); // `seed`: a row the shipped lists name (remoteRows keeps only those)
+  // `seed`: a row the shipped lists name (remoteRows keeps only those). Of a KEPT list 'kept', and false on a row that list alone knows — a named one says so itself
+  return rows.map((r) => (r && seedIds.has(r.id) ? { ...r, seed: view.kept ? 'kept' : true } : r && view.kept && !r.named ? { ...r, seed: false } : r));
 }
 
 /** The catalog's family PER MODEL (acceptance r2, law C final): an exact map, the id's core (no `claude-`, no `[1m]`) and its
@@ -404,11 +409,13 @@ function familiesOf(view) {
 /** small r2 (6): EVERY door that lists models for ANOTHER machine (the New Session menu, a running conversation's menu)
  *  answers through ONE parameter: the rows the shipped lists name, aliases plain (label = the alias), no size claimed —
  *  nothing this hub's catalog alone knows, nor a model only THIS hub's build names (`named`, round 422: with no list ever read no row
- *  is marked `seed`). Reading that machine's own catalog is a later lane. */
-function remoteRows(rows) {
+ *  is marked `seed`). Where the build in use states no list, a row from elsewhere (a listing by key, a model this hub served) is offered there, as it
+ *  was while no earlier list was kept in its place (主开发 r15971: such a row bears no `seed` at all). Reading that machine's own catalog is a later lane. */
+function remoteRows(all) {
+  const rows = (Array.isArray(all) ? all : []).map((r) => (r && r.also ? { id: r.id, label: r.also.label } : r));
   const list = asListed(rows).filter((r) => !r.named);
-  const anySeed = list.some((r) => r && r.seed);
-  return list.filter((r) => r && (r.id === '' || r.seed || !anySeed)).map((r) => (r.id === '' ? { id: '', label: r.label } : /^claude-/.test(r.id) ? { id: r.id, label: r.label } : { id: r.id, label: r.id }));
+  const anySeed = list.some((r) => r.seed), kept = list.some((r) => r.seed === 'kept');
+  return list.filter((r) => r.id === '' || r.seed || !anySeed || (kept && r.seed === undefined)).map((r) => (r.id === '' ? { id: '', label: r.label } : /^claude-/.test(r.id) ? { id: r.id, label: r.label } : { id: r.id, label: r.id }));
 }
 
 /** THE ALIAS GUARD (census rows M10/M11): the lock's modelsMatch and the chip's sameModel hold an alias family-wide by its WORD

@@ -652,7 +652,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
     // how the later one ended stands in it (`again`) — askDue paces by that one
     const when = { reader: CMC.ANSWER_READER, probe: PROBE.PROBE_VERSION, startedAt: me.startedAt, endedAt: now() }, had = rec.state === 'read' ? null : askedRecOf(me.cli, me.sha);
     keepAsked(me.cli, me.sha, had && had.state === 'read' ? { ...had, again: { ...when, state: rec.state, reason: rec.reason } }
-      : { cli: me.cli, sha256: me.sha, ...(me.file ? { file: me.file } : {}), ...when, ...rec });
+      : { cli: me.cli, sha256: me.sha, ...(me.file && me.file.length <= 200 ? { file: me.file } : {}), ...when, ...rec });
     tellMenus();
     const said = rec.state === 'read' ? `${rec.models.length} models` : `${rec.state} ${rec.reason.code}`;
     try { event(rec.state === 'read' ? 'cli-models-asked' : 'cli-models-ask-fail', `claude ${me.cli} · sha256 ${me.sha} · ${said}`); } catch { }

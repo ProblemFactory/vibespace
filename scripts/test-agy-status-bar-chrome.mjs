@@ -32,7 +32,8 @@
 //   ⑨ THE DIVIDING LINE OF CLAUDE's MODEL MENU (主开发 r15580; run between ⑥ and ⑦): the stub claude's bytes carry no source text (the shape of 2.1.354),
 //     an earlier build's list and this build's own answer stand in the hub's two records, planted before it started ⇒ a chat's menu and the
 //     New Session field draw the answered rows first, then ONE heading and VibeSpace's own rows under it; a press on the heading picks nothing;
-//     a saved alias is chosen as the alias, a saved id an alias means as itself, one no row is with its mark. Nobody is asked. Its pictures, dark
+//     a saved alias is chosen as the alias, a saved id an alias means as itself, one no row is with its mark. Nobody is asked. A list the browser draws
+//     has the SHORT heading (one line); another machine's stopped conversation; a name that is markup; the menu at 390 px. Its pictures, dark
 //     and light: the kit's shots folder ⇒ agy-status-bar-chrome/claude-models-{chat,new-session}-{dark,light}.png.
 //   ⑦ B-882d (主开发 r7697 / r7701): an Antigravity conversation STOPPED AFTER THE VENDOR's ERROR, en then zh — REAL: the fake agy's
 //     NOT_FOUND then its own exit 3 behind the real wrapper ⇒ ONE notice worded by the page (no promise of a start), the hub's kept record
@@ -452,7 +453,7 @@ try {
   console.log('⑨ the dividing line of Claude\'s model menu: what the program in use answered above, VibeSpace\'s own list below');
   {
     const starts9 = () => (fs.existsSync(STARTS9) ? fs.readFileSync(STARTS9, 'utf8').split('\n').filter(Boolean) : []), from9 = starts9();   // what the program was started with till now
-    const HEAD9 = 'VibeSpace’s list, from Claude Code 2.1.270 — not among the choices 2.1.274 reported', WORDS9 = [...SAID9.slice(1).map(([v, id, , about]) => `${v} · ${about} · ${id}`), 'Sonnet 5.6 — named by Claude Code 2.1.274'], IDS9 = [...SAID9.slice(1).map(([v]) => v), 'claude-sonnet-5-6'], LINE9 = /^As reported by Claude Code 2\.1\.274 \d+min ago$/;
+    const HEAD9 = 'VibeSpace’s list, from Claude Code 2.1.270 — not among the choices 2.1.274 reported', SHORT9 = 'VibeSpace’s list · Claude Code 2.1.270', WORDS9 = [...SAID9.slice(1).map(([v, id, , about]) => `${v} · ${about} · ${id}`), 'Sonnet 5.6 — named by Claude Code 2.1.274'], IDS9 = [...SAID9.slice(1).map(([v]) => v), 'claude-sonnet-5-6'], LINE9 = /^As reported by Claude Code 2\.1\.274 \d+min ago$/;
     const DIR9 = process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'agy-status-bar-chrome') : null, was9 = await evalJs(`document.documentElement.getAttribute('data-theme')`);
     // the switch back from 390 px settles after the resize and then closes every open panel by design (src/lib/viewport-switch.js): the menu is opened after it
     const desk9 = await waitFor(`app._vc === 'desktop' && !app._viewportSwitch.pending()`, 8000);
@@ -485,7 +486,7 @@ try {
     const field9 = async (want) => { await waitFor(`(() => { const s = document.getElementById('input-model'), l = document.querySelector('#row-model .ns-models-src'); return !!s && !!s.querySelector('optgroup') && s.value === ${JSON.stringify(want)} && !!l && !l.classList.contains('hidden') && new RegExp(${JSON.stringify(LINE9.source)}).test(l.textContent); })()`, 15000);
       return evalJs(`(() => { const s = document.getElementById('input-model'), src = document.querySelector('#row-model .ns-models-src'); return { top: [...s.children].map((c) => (c.tagName === 'OPTGROUP' ? ['GROUP', c.label] : [c.value, c.textContent])), under: [...s.querySelectorAll('optgroup option')].map((o) => o.value), value: s.value, picked: s.selectedOptions[0] && s.selectedOptions[0].textContent, line: src && !src.classList.contains('hidden') ? src.textContent : null }; })()`); };
     const n9 = await field9('');
-    check('the New Session field: Default, the answered rows, then ONE group under the same heading with every other row, then Custom… — under the same line; no «Refresh from …»', JSON.stringify(n9.top) === JSON.stringify([['', 'Default'], ...IDS9.map((v, i) => [v, WORDS9[i]]), ['GROUP', HEAD9], ['__custom__', 'Custom…']]) && JSON.stringify(n9.under) === JSON.stringify((c9 ? c9.ids.slice(h9 + 1) : []).filter(Boolean)) && LINE9.test(n9.line || ''), n9);
+    check('the New Session field: Default, the answered rows, then ONE group with every other row under the short heading (a list the browser draws has one line for it), then Custom… — under the same line; no «Refresh from …»', JSON.stringify(n9.top) === JSON.stringify([['', 'Default'], ...IDS9.map((v, i) => [v, WORDS9[i]]), ['GROUP', SHORT9], ['__custom__', 'Custom…']]) && JSON.stringify(n9.under) === JSON.stringify((c9 ? c9.ids.slice(h9 + 1) : []).filter(Boolean)) && LINE9.test(n9.line || ''), n9);
     // BEFORE THE ANSWER, another machine chosen: VibeSpace's list by its words alone — nothing this machine's program stated or names (all in one step of
     // the page: no answer comes between; then this machine again, whose answer is waited for below)
     const seed9 = await evalJs(`(() => { const h = document.getElementById('input-host'), rows = () => { app.applyBackend('claude'); return [...document.querySelectorAll('#input-model option')].map((o) => [o.value, o.textContent]); }; const o = new Option('box-9', 'h-9'); h.add(o); const was = h.value, here = rows(); h.value = 'h-9'; const there = rows(), set = h.value; h.value = was; o.remove(); app.applyBackend('claude'); return { here, there, set, heads: document.querySelectorAll('#input-model optgroup').length }; })()`);
@@ -513,15 +514,15 @@ try {
     await evalJs(`delete app.createSession; app.hideDialogs(); true`);
     await waitFor(`document.getElementById('dialog-overlay').classList.contains('hidden')`, 3000);
     // THE TWO PLACES THAT HOLD THE WHOLE LIST (r15579 (3)): ⚙'s default model, a stopped conversation's «Session parameters» — the same rows, the same
-    // heading, and the menus' own line under them
-    const all9 = (sel) => evalJs(`(() => { const s = document.querySelector(${JSON.stringify(sel)}); return s && { top: [...s.children].map((c) => (c.tagName === 'OPTGROUP' ? ['GROUP', c.label] : [c.value, c.textContent])), under: [...s.querySelectorAll('optgroup option')].map((o) => o.value), value: s.value }; })()`), TOP9 = [['', 'Default'], ...IDS9.map((v, i) => [v, WORDS9[i]]), ['GROUP', HEAD9], ['__custom__', 'Custom…']], UNDER9 = (c9 ? c9.ids.slice(h9 + 1) : []).filter(Boolean);
+    // short heading, and the menus' own line under them
+    const all9 = (sel) => evalJs(`(() => { const s = document.querySelector(${JSON.stringify(sel)}); return s && { top: [...s.children].map((c) => (c.tagName === 'OPTGROUP' ? ['GROUP', c.label] : [c.value, c.textContent])), under: [...s.querySelectorAll('optgroup option')].map((o) => o.value), value: s.value }; })()`), TOP9 = [['', 'Default'], ...IDS9.map((v, i) => [v, WORDS9[i]]), ['GROUP', SHORT9], ['__custom__', 'Custom…']], UNDER9 = (c9 ? c9.ids.slice(h9 + 1) : []).filter(Boolean);
     const whole9 = (x) => !!x && JSON.stringify(x.top) === JSON.stringify(TOP9) && JSON.stringify(x.under) === JSON.stringify(UNDER9);
     const lineOf9 = (sel) => evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return e && e.getClientRects().length ? e.textContent : null; })()`);
     await evalJs(`app._settingsUI.open({ focusKey: 'claude.defaultModel' }); true`);
     const ROW9 = '.settings-row[data-path="claude.defaultModel"]';
     await waitFor(`!!document.querySelector(${JSON.stringify(ROW9 + ' select optgroup')})`, 10000);
     const g9 = await all9(ROW9 + ' select'), gl9 = await lineOf9(ROW9 + ' .settings-row-models');
-    check('⚙ the default model: the same rows under the same heading, Default chosen, and the same line of whose list it is', whole9(g9) && g9.value === '' && LINE9.test(gl9 || ''), { gl9, g9 });
+    check('⚙ the default model: the same rows under the same short heading, Default chosen, and the same line of whose list it is', whole9(g9) && g9.value === '' && LINE9.test(gl9 || ''), { gl9, g9 });
     await evalJs(`(() => { for (const w of [...app.wm.windows.values()]) if (w.type === 'settings') app.wm.closeWindow(w.id); app.sidebar.toggle(true); return true; })()`);
     const CARD9 = `[...document.querySelectorAll('.session-item-card')].find((c) => c._sessionId === ${JSON.stringify(KEPT9)})`;
     // its folder opened as «Locate in sidebar» opens it (a folded or not yet drawn one holds no card)
@@ -529,8 +530,40 @@ try {
     await evalJs(`(() => { const c = ${CARD9}, b = c && c.querySelector('.session-expand-btn'); if (b && !c.classList.contains('expanded')) b.click(); return !!b; })()`);
     const gear9 = await waitFor(`(() => { const c = ${CARD9}, g = c && [...c.querySelectorAll('button')].find((b) => b.title === 'Session parameters'); if (!g) return false; if (!document.querySelector('.session-config-popover')) g.click(); return !!document.querySelector('.session-config-popover select optgroup'); })()`, 10000);
     const POP9 = '.session-config-popover .session-config-row', s9p = await all9(POP9 + ' select'), sl9 = await lineOf9(POP9 + ' .session-config-note');
-    check('a stopped conversation\'s «Session parameters»: the same rows under the same heading, and the same line of whose list it is', card9 === true && gear9 === true && whole9(s9p) && LINE9.test(sl9 || ''), { card9, gear9, sl9, s9p, list: card9 ? null : await evalJs(`({ tab: app.sidebar._activeTab, open: app.sidebar.isOpen, vc: app._vc, groups: [...document.querySelectorAll('.folder-group')].map((g) => [g.textContent.trim().slice(0, 60), g.className]) })`) });
+    check('a stopped conversation\'s «Session parameters»: the same rows under the same short heading, and the same line of whose list it is', card9 === true && gear9 === true && whole9(s9p) && LINE9.test(sl9 || ''), { card9, gear9, sl9, s9p, list: card9 ? null : await evalJs(`({ tab: app.sidebar._activeTab, open: app.sidebar.isOpen, vc: app._vc, groups: [...document.querySelectorAll('.folder-group')].map((g) => [g.textContent.trim().slice(0, 60), g.className]) })`) });
     await evalJs(`document.querySelectorAll('.session-config-popover').forEach((p) => p.remove()); true`);
+    // THE SAME WINDOW OF A CONVERSATION THAT RAN ON ANOTHER MACHINE: the card's own row said to be that machine's for the one press (one step of the page: no
+    // list comes between), then as it was
+    const far9 = await evalJs(`(() => { const c = ${CARD9}, box = c && c.closest('.folder-sessions'), row = box && (box._lazyItems || []).find((x) => x.sessionId === ${JSON.stringify(KEPT9)}), g = c && [...c.querySelectorAll('button')].find((b) => b.title === 'Session parameters'); if (!row || !g) return { row: !!row, gear: !!g };
+      const was = [row.host, row.hostName]; row.host = 'h-9'; row.hostName = 'box-9'; try { g.click(); } finally { [row.host, row.hostName] = was; }
+      const p = document.querySelector('.session-config-popover'), s = p && p.querySelector('.session-config-row select'), n = p && p.querySelector('.session-config-row .session-config-note'), out = s && { rows: [...s.options].map((o) => [o.value, o.textContent]), heads: s.querySelectorAll('optgroup').length, line: n && n.textContent }; if (p) p.remove(); return out; })()`);
+    const all9ids = [...IDS9, ...UNDER9], named9 = WORDS9.at(-1);
+    check('…of a conversation on another machine: every row, no heading, an alias by its name alone, no word this machine\'s program stated — a model its file names stays, with whose word it is — and the line says that nobody asked there', !!far9 && !!far9.rows && far9.heads === 0 && far9.line === 'On box-9: VibeSpace’s list — that machine’s Claude Code was not asked for its models' && JSON.stringify(far9.rows.map(([v]) => v).sort()) === JSON.stringify(['', '__custom__', ...all9ids].sort()) && SAID9.slice(1).every(([v]) => far9.rows.some(([i, w]) => i === v && w === v)) && far9.rows.filter(([, w]) => /2\.1\.274/.test(w)).map(([, w]) => w).join() === named9, far9);
+    // THE PROGRAM'S WORDS ARE ANOTHER PROGRAM'S: a name and a description that are markup, in the hub's answer to this page — text in the chat's menu and in the field
+    const TAGS9 = '<img src="x9" onerror="window.__markup9 = 1">', MARK9 = [`haiku · <b>Haiku</b> · ${TAGS9} · claude-haiku-5-5`, '<i>Sonnet</i> — named by Claude Code 2.1.274'];
+    await evalJs(`(() => { window.__markup9 = 0; const f = window.__f9 = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (!/\\/api\\/available-models\\?/.test(String((u && u.url) || u))) return r; const j = await r.clone().json().catch(() => null); if (!j || !Array.isArray(j.models)) return r;
+      for (const m of j.models) { if (m.id === 'haiku' && m.stated) Object.assign(m.stated, { name: '<b>Haiku</b>', about: ${JSON.stringify(TAGS9)} }); if (m.named) m.label = '<i>Sonnet</i>'; } return new Response(JSON.stringify(j), { status: r.status, headers: { 'Content-Type': 'application/json' } }); }; return true; })()`);
+    // the claude chat's menu, opened by its own chip (the press by hand is judged above)
+    const open9 = async () => { await evalJs(`(() => { document.querySelectorAll('.chat-status-dropdown').forEach((d) => d.remove()); const v = ${viewOf('__cl')}, c0 = v._statusBar.element.querySelector('[data-chip="model"]'); for (const [id, w] of app.wm.windows) if (w.element && w.element.contains(v._messageList)) { app.wm.focusWindow(id); break; } (c0.querySelector('.chat-status-model-label') || c0).click(); return true; })()`);
+      return await waitFor(`!!document.querySelector('.chat-status-dropdown .chat-status-models-head')`, 8000) === true; };
+    const m9 = await open9() ? await read9() : null;
+    await evalJs(`document.querySelectorAll('.chat-status-dropdown').forEach((d) => d.remove()); app.showNewSessionDialog({ backend: 'claude' }); true`);
+    await waitFor(`[...document.querySelectorAll('#input-model option')].some((o) => /<img/.test(o.textContent))`, 8000);
+    const w9 = await evalJs(`[...document.querySelectorAll('#input-model option')].map((o) => o.textContent)`);
+    await sleep(300);   // an element made of it would have asked for its picture by now
+    const made9 = await evalJs(`(() => { window.fetch = window.__f9; app.hideDialogs(); return { ran: window.__markup9, elements: document.querySelectorAll('img[src="x9"]').length }; })()`);
+    check('a name and a description of the program that are markup: the chat\'s menu and the New Session field show them as written, no element is made of them and nothing in them runs', !!m9 && MARK9.every((x) => m9.rows.includes(x) && w9.includes(x)) && made9.ran === 0 && made9.elements === 0, { menu: m9 && m9.rows, field: w9, made9 });
+    await waitFor(`document.getElementById('dialog-overlay').classList.contains('hidden')`, 3000);
+    // AT A PHONE'S WIDTH: the full sentence stands in the chat's own menu, whole; a list the browser draws has one line, and the short heading fits it there
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    const phone9 = await waitFor(`app._vc !== 'desktop' && !app._viewportSwitch.pending()`, 8000), opened9 = await open9(), p390 = opened9 ? await read9() : null;
+    const box9 = await evalJs(`(() => { const d = document.querySelector('.chat-status-dropdown'), h = d && d.querySelector('.chat-status-models-head'); if (!h) return null; const r = h.getBoundingClientRect(), c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(document.getElementById('input-model')).font; const w = (x) => Math.ceil(c.measureText(x).width);
+      return { left: Math.round(r.left), right: Math.round(r.right), text: h.textContent, cut: h.scrollWidth - h.clientWidth, lines: Math.round(h.clientHeight / (parseFloat(getComputedStyle(h).lineHeight) || 16)), page: document.documentElement.scrollWidth, short: w(${JSON.stringify(SHORT9)}), full: w(${JSON.stringify(HEAD9)}) }; })()`);
+    check('at 390 px: the chat\'s menu shows the whole heading, wrapped inside the menu, nothing sideways; the short one of the browser\'s own list fits the screen, where the full sentence did not', phone9 === true && !!p390 && !!box9 && box9.text === HEAD9 && p390.head.inside === true && p390.over <= 1 && box9.cut <= 1 && box9.left >= 0 && box9.right <= 390 && box9.page <= 390 && box9.short <= 390 && box9.full > 390, { phone9, opened9, box9, head: p390 && [p390.head, p390.over] });
+    await evalJs(`document.querySelectorAll('.chat-status-dropdown').forEach((d) => d.remove()); true`);
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
+    const back9 = await waitFor(`app._vc === 'desktop' && !app._viewportSwitch.pending()`, 8000);
+    check('…and the page is back at its desktop width for what follows', back9 === true, await evalJs(`({ vc: app._vc, pending: app._viewportSwitch.pending() })`));
     check('through all of it the program was started for this suite\'s own claude conversation alone: no menu, field or settings row starts it', from9.length > 0 && JSON.stringify(starts9()) === JSON.stringify(from9), { from9, now: starts9() });
   }
   // ⑦ B-882d (主开发 r7697 / r7701 (6)): AN ANTIGRAVITY CONVERSATION THAT STOPPED AFTER THE VENDOR's ERROR — en, then zh (a reload into the
