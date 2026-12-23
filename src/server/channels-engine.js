@@ -2863,7 +2863,7 @@ function create(deps = {}) {
   /** Is this message in the conversation's log? (the message → conversation cache first, else the store's own lookup) */
   function msgHeld(adapterId, convId, vid) {
     if (msgConv.get(`${adapterId}\u0000${vid}`) === convId) return true;
-    try { return !!store.findRecord(adapterId, convId, vid); } catch (e) { return e && e.code === 'ECHANGED' ? null : false; }   // r7290 (3)(a): null = «not read» (never «not held»)
+    try { return !!store.findRecord(adapterId, convId, vid); } catch (e) { return e && e.code === 'ECHANGED' ? null : false; }   // r7290 (3)(a): null = «not read» (never «not held»), one that does not open too (r16411)
   }
   /** Rule 22's clocks: `threadRecheckAt` (any recheck — the timer's cadence reads it) and `threadRecheckPressAt` (the
    *  owner's press — its own 60 s floor reads it). */
@@ -3574,8 +3574,8 @@ function create(deps = {}) {
       readAt = Number(en.readAt) || 0;
     }).catch((err) => { tell(); return orOwed(rec, freshRecs.length ? [convId] : [])((cut && cut.err) || err); });   // B-54e3: a row the index refused is news all the same — the next fetch meets a copy
     if (rowGone) { if (cut && cut.err) throw cut.err; return { appended, duplicates, anchorMoved: false, complete, judged, missed, readAt: 0, why: 'the row left the index during its walk' }; }
+    tell();   // P2: the funnel (B-54e3, 主开发 r16411: before the demotion's write, which a disk may refuse — that costs no wake)
     if (judged) await checkDemotion(rec);
-    tell();   // P2: the funnel
     // the change feed's COVERAGE MEASUREMENT: what this fetch appended, judged against what the feed saw (§2.8)
     if (freshRecs.length) { try { feedSample(rec, e, freshRecs); } catch (err) { log.warn(`[channels] ${rec.id}: the change feed's measurement failed: ${(err && err.message) || err}`); } }
     if (cut) {   // B-54e3: what it stored is told; from here a cut fetch asks the vendor nothing and ends as it was ended
@@ -6305,7 +6305,7 @@ function create(deps = {}) {
     try {
       handle = e.adapter.live.start({
         onState: (st) => { if (e.liveToken !== token) return; onPushState(rec, e, st || {}); },
-        onEvent: (ev) => { if (e.liveToken !== token) return { ok: false, why: 'stopped' }; return pushedOnce(rec, e, ev || {}); },
+        onEvent: (ev) => { if (e.liveToken !== token) return { ok: false, why: 'stopped' }; return pushed(rec, e, ev || {}); },
       });
     } catch (err) {
       e.liveToken = null;
@@ -6371,6 +6371,15 @@ function create(deps = {}) {
       }
     }
   }
+  // B-54e3 (主开发 r16411): the pushed messages that do not stand in their log yet, from the event's arrival (a conversation nobody knew has its row born first, and only then
+  // is the message handed to the log) to its append's end; with the store's own appends (`appending`) = a message that may be found in a moment
+  const landing = new Set();
+  const beingSaved = (adapterId, convId = null) => store.appending(adapterId, convId) || [...landing].some((x) => x.adapterId === adapterId && (convId === null || x.convId === convId));
+  async function pushed(rec, e, ev) {
+    if (ev.kind !== 'record' || ev.convId == null) return pushedOnce(rec, e, ev);
+    const here = { adapterId: rec.id, convId: String(ev.convId) }; landing.add(here);
+    try { return await pushedOnce(rec, e, ev); } finally { landing.delete(here); }
+  }
   /** THE VENDOR's REPLAY (fence 11): one event id is stored once. B-574d (主开发 r15481 (b)): the mark is made for an event being WRITTEN too
    *  — a replay that comes meanwhile hears what became of the first; one whose write failed leaves no mark, so the vendor's next copy of it
    *  is stored (until B-574d the mark stood before the write: a refused write was answered «duplicate» at its replay, the message lost). */
@@ -6416,13 +6425,15 @@ function create(deps = {}) {
       // a conversation the event NAMES still holds only messages it stored: an unknown message's side line would be
       // a line about nothing (folded onto nothing, compacted onto nothing — a storm of them is unbounded growth)
       if (located.convId && ev.convId != null && msgConv.get(`${rec.id}\u0000${v.side.msg}`) !== located.convId) {
+        const saving = beingSaved(rec.id, located.convId);   // asked BEFORE the look and after it: pushed right beside its own message, which may be in its write, or enter it under the look
         const there = await findStored(rec.id, located.convId, v.side.msg);
-        if (!there.record && there.unread) throw notTaken(rec, there.unread);
+        const landed = msgConv.get(`${rec.id}\u0000${v.side.msg}`) === located.convId;   // …or have landed under it
+        if (!there.record && !landed && (there.unread || saving || beingSaved(rec.id, located.convId))) throw notTaken(rec, there.unread || BEING_SAVED);
         if (there.record) noteMsgConv(rec.id, located.convId, v.side.msg);
-        else located.convId = null, located.why = 'not-in-conversation';
+        else if (!landed) located.convId = null, located.why = 'not-in-conversation';
       }
       const sideConv = located.convId;
-      if (!sideConv) { if (located.why !== 'remembered') log.log(`[channels] ${rec.id}: a reaction on a message this account never stored — dropped (it is folded onto nothing${located.why === 'locate-budget' ? '; the store search budget of this minute is spent' : ''})`); return { ok: true, persisted: false, dropped: 'message-unknown', why: located.why }; }
+      if (!sideConv) { if (located.why !== 'remembered') log.log(`[channels] ${rec.id}: a reaction on a message ${located.why === 'capped' ? 'that was not found' : 'this account never stored'} — dropped (it is folded onto nothing${located.why === 'locate-budget' ? '; the store search budget of this minute is spent' : located.why === 'capped' ? '; its logs are larger than one search reads, so not each was looked into' : ''})`); return { ok: true, persisted: false, dropped: 'message-unknown', why: located.why }; }
       if (!store.index.live()[`${rec.id}/${sideConv}`]) {
         await store.index.update(() => { const en = store.index.entry(rec.id, sideConv); if (!(Number(en.readAt) > 0)) en.readAt = Number(rec.linkedAt) || 0; if (en.title === undefined) en.title = null; });   // lane lark-search-poll: never the raw id — the client words an untitled row
         kick(rec, e, sideConv);
@@ -8117,6 +8128,9 @@ function create(deps = {}) {
     // the vendor's «slow down», its back-off, the share or the minute's budget: obeyed for its stated time, the file back at the head of the
     // LIVE queue object
     if (['rate-limited', 'backoff', 'vendor-budget', 'background-share', 'budget'].includes(code)) { st.waitCode = code; st.slowUntil = now() + Math.max(1, Number(r.retryAfterSec) || 60) * 1000; autoQOf(rec.id).unshift(it); return; }
+    // B-54e3 (主开发 r16411): THIS COMPUTER could not read the message's log just now — no failure of the file, and three of them never stop it. It waits the
+    // refusal's own time and goes to the END of the queue: one log that stays unreadable holds none of the account's other files for good (each of its files costs one wait a round)
+    if (code === 'saved-messages-unread') { const q = autoQOf(rec.id); st.waitCode = code; st.slowUntil = now() + Math.max(1, Number(r.retryAfterSec) || 5) * 1000; if (!q.some((x) => AA.keyOf(x) === AA.keyOf(it))) q.push(it); return; }
     // r7334 N2: a file that left the queue unfetched for a reason that is NOT a find (a transport cut, a vendor's or a store's error, a
     // remembered refusal) is COUNTED on its record — at FAIL_MAX (3) by itself it is a find, its tile says so, and only a person's open
     // or a raise asks again; below it a RETRY, folded at the next fresh arrival only
@@ -8308,7 +8322,8 @@ function create(deps = {}) {
   const findStored = (adapterId, convId, vid) => store.lookUpRecord(adapterId, convId, String(vid));
   const logUnread = (why, nothing) => ({ ...savedUnread(why, nothing), read: true });   // `read`: asked by one who reads, who had nothing to send
   /** A pushed reaction whose message could not be looked for (主开发 r16351): not acknowledged, so its service sends the event again; acknowledged and dropped it was gone. */
-  const notTaken = (rec, why) => Object.assign(new Error(`the saved messages of ${rec.id} could not be read (${why}) — a reaction pushed for one is not taken`), { code: logUnread(why).code });
+  const BEING_SAVED = 'a message is being saved';
+  const notTaken = (rec, why) => Object.assign(new Error(`the message a reaction on ${rec.id} was pushed for could not be looked up (${why}): the reaction is not taken`), { code: logUnread(why).code });
   /** The two not-founds an attachment road can end on, each naming where it looked. */
   const NOT_IN_EITHER = 'that message is not in the saved copy, and no read --around showed it in this conversation — find it first: vibespace-channels search "words" --full, then vibespace-channels read <conv> --around <msg id>';
   const VENDOR_HAS_NONE = 'that message is not in the saved copy, and the vendor has no such message (or no such file on it) any more — nothing fetched';
@@ -9197,7 +9212,9 @@ function create(deps = {}) {
    *  not, and a member can toggle one in a loop. A MISS is remembered (bounded, with a TTL — a message stored later
    *  is placed by the write hook's positive memo first) and the store search itself has a per-account budget per
    *  minute; past it an unplaceable event is dropped `message-unknown` (acked) with `why: 'locate-budget'` — the
-   *  next list snapshot of that message is the truth for its counts anyway. */
+   *  next list snapshot of that message is the truth for its counts anyway. A look that came back NOT KNOWN (a log could not be read, or a message
+   *  is being saved) is no look of that minute (B-54e3, 主开发 r16411): its event is refused, so it comes again; past as many of those in a minute
+   *  the next is refused without one. A look that passed a log by (`capped`) is dropped as `capped`, and no miss is remembered. */
   const MSG_MISS_MAX = 20000;
   const MSG_MISS_TTL_MS = 10 * 60e3;
   const LOCATE_PER_MIN = 30;
@@ -9232,6 +9249,9 @@ function create(deps = {}) {
   const msgConv = new Map();
   const msgMiss = new Map();   // `${adapterId}\0${vendorId}` → the instant the store search found nothing (verify r1)
   const locateMinute = new Map();   // adapterId → [instants of store searches in the last 60 s]
+  const locateUnread = new Map();   // …and of those that came back not known
+  const locateOut = new Map();   // …and how many are out now
+  const msgCapped = new Map();   // `${adapterId}\0${vendorId}` → the instant a search found nothing and had passed a log by: no miss, but the next event of it is no reason to go through them all again
   const noteMsgConv = (adapterId, convId, vendorId) => {
     const k = `${adapterId}\u0000${vendorId}`;
     if (msgConv.has(k)) msgConv.delete(k);
@@ -10275,7 +10295,7 @@ function create(deps = {}) {
       return { appended, fresh, foreign, complete: complete && !older, bounded, reachedStart: older && complete && !bounded, cut };
     })();
     thFlights.set(fk, flight);
-    const refused = (err) => ({ ok: false, code: err instanceof ChannelError ? err.code : diskFullOf(err) ? 'disk-full' : 'vendor-error', error: String((err && err.message) || err), ...(err && /^E[A-Z]/.test(String(err.code)) ? { errno: err.code } : {}) });   // `errno`: this computer's own fault, never an answer of the vendor
+    const refused = (err) => ({ ok: false, code: err instanceof ChannelError ? err.code : diskFullOf(err) ? 'disk-full' : 'vendor-error', error: String((err && err.message) || err), ...(err && /^E(?!RR_)[A-Z]/.test(String(err.code)) ? { errno: err.code } : {}) });   // `errno`: the system's own word (a disk, a line that broke), never an answer of the vendor, nor a fault of the program (`ERR_…`)
     let landed;
     try { landed = await flight; }
     catch (err) { return refused(err); }
@@ -10318,13 +10338,13 @@ function create(deps = {}) {
     if (landed.appended) olderChanged(e, convId);
     if (landed.fresh.length) { try { feedSample(rec, e, landed.fresh); } catch (err) { log.warn(`[channels] ${rec.id}: the change feed's measurement failed: ${(err && err.message) || err}`); } }
     // A THREAD REPLY IS A MESSAGE: what the walk found goes through the SAME funnel as a pass (onFresh — the
-    // watcher rules, the ONE billed-wake door). A reply first seen by a walk while push claims content is a MISS.
+    // watcher rules, the ONE billed-wake door), before the demotion's write below. A reply first seen by a walk while push claims content is a MISS.
+    tell();
     if (landed.fresh.length && lane.via === 'push' && lane.carryContent) {
       const since = Number((rec.push && rec.push.contentSince) || 0);
       const judged = landed.fresh.filter((r) => Number(r.at) >= since).length;
       if (judged) { const p = pushRow(rec); p.samples = caps.pushSamplesAdd(p.samples, { at: now(), n: judged, p: judged }); p.missRate = caps.pushMissRate(p.samples, now()).rate; await checkDemotion(rec); }
     }
-    tell();
     notify([`${adapterId}/${convId}`]);
     notifyThreads(adapterId, convId, [key]);
     if (landed.cut) return refused(landed.cut);
@@ -11131,12 +11151,29 @@ function create(deps = {}) {
     const t = now();
     const missAt = msgMiss.get(k);
     if (missAt && t - missAt < MSG_MISS_TTL_MS) return { convId: null, why: 'remembered' };
+    const blind = (locateUnread.get(rec.id) || []).filter((x) => t - x < 60e3);
+    if (blind.length >= LOCATE_PER_MIN) return { convId: null, why: 'unread', unread: 'asked too often' };
+    const cappedAt = msgCapped.get(k);
+    if (cappedAt && t - cappedAt < MSG_MISS_TTL_MS) return { convId: null, why: 'capped' };
     const calls = (locateMinute.get(rec.id) || []).filter((x) => t - x < 60e3);
+    if (calls.length >= LOCATE_PER_MIN && locateOut.get(rec.id) > 0) return { convId: null, why: 'unread', unread: 'asked too often' };   // some are out, and may come back not known: they are no looks of the minute then
     if (calls.length >= LOCATE_PER_MIN) { locateMinute.set(rec.id, calls); return { convId: null, why: 'locate-budget' }; }
     calls.push(t); locateMinute.set(rec.id, calls);
-    let c = null;
-    try { c = await store.locateMessage(rec.id, messageId); } catch (err) { return { convId: null, why: 'unread', unread: (err && err.code) || 'error' }; }   // B-54e3: a log could not be read — no miss, so none is remembered
+    // B-54e3: a log could not be read, or a message is being saved — no miss, so none is remembered, and no look of this minute
+    const notKnown = (why) => {
+      const l = locateMinute.get(rec.id) || [], i = l.indexOf(t); if (i >= 0) l.splice(i, 1);
+      locateUnread.set(rec.id, [...(locateUnread.get(rec.id) || []).filter((x) => t - x < 60e3), t]);
+      return { convId: null, why: 'unread', unread: why };
+    };
+    const saving = beingSaved(rec.id);   // asked BEFORE the look (onPushEvent's reason)
+    locateOut.set(rec.id, (locateOut.get(rec.id) || 0) + 1);
+    let c = null, capped = false;
+    try { ({ convId: c, capped } = await store.locateMessage(rec.id, messageId)); } catch (err) { return notKnown((err && err.code) || 'error'); }
+    finally { locateOut.set(rec.id, locateOut.get(rec.id) - 1); }
+    if (!c && msgConv.has(k)) return { convId: msgConv.get(k), why: null };   // it landed under the look
     if (c) { noteMsgConv(rec.id, c, messageId); msgMiss.delete(k); return { convId: c, why: null }; }
+    if (saving || beingSaved(rec.id)) return notKnown(BEING_SAVED);
+    if (capped) { msgCapped.delete(k); msgCapped.set(k, t); if (msgCapped.size > MSG_MISS_MAX) msgCapped.delete(msgCapped.keys().next().value); return { convId: null, why: 'capped' }; }
     if (msgMiss.has(k)) msgMiss.delete(k);
     msgMiss.set(k, t);
     if (msgMiss.size > MSG_MISS_MAX) { const it = msgMiss.keys(); for (let i = msgMiss.size - MSG_MISS_MAX; i > 0; i--) msgMiss.delete(it.next().value); }

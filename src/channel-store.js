@@ -230,7 +230,8 @@ const RETENTION_FLOOR_DAYS = 7;
 const DEDUP_MAX = 8000;
 /** …and the most bytes of a log read for one set (B-54e3, 主开发 r16194 (3)); one window of it is parsed in one stretch of the loop. Where the
  *  newest DEDUP_MAX messages are larger than this, a vendor's copy of one OLDER than what was read is stored a second time (the trim keeps
- *  5,000 or seven days; a poll's overlap is its newest page). */
+ *  5,000 or seven days; a poll's overlap is its newest page), and a PLACE offered for such a one is not written: `widenPlaces` answers it
+ *  `unknown`, as one past the newest DEDUP_MAX. */
 const DEDUP_READ_BYTES = 64 * 1024 * 1024, DEDUP_WINDOW_BYTES = 256 * 1024;
 /** Bytes per WINDOW of a backward read (`readTail` seeks one window at a time
  *  until it has enough — r3; it used to read exactly one and stop). */
@@ -1052,6 +1053,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   const holdLine = (line, key) => new Promise((go) => { inLine(line, key, () => new Promise((end) => go(end))); });
   /** is a write of this account waiting or in flight (its removal waits for them, purgeOne's settle) */
   const lineOf = (adapterId) => { const pre = `${adapterId}/`; for (const l of [logLine, sideLine]) for (const k of l.keys()) if (k.startsWith(pre)) return true; return false; };
+  /** is an append of this conversation (none named = of any of this account's) waiting or in flight: a message that is not found meanwhile may be
+   *  one of its (the engine's `onPushEvent`: a reaction pushed right beside its message) */
+  const appending = (adapterId, convId = null) => { if (convId !== null) return logLine.has(`${adapterId}/${convId}`); const pre = `${adapterId}/`; for (const k of logLine.keys()) if (k.startsWith(pre)) return true; return false; };
   // AT MOST TWO of these writes sit on the process's four file threads at once: a data folder that stopped answering never takes them all
   // (every other file call, and the name look-ups, share them)
   const LOG_WRITES_MAX = 2;
@@ -2082,7 +2086,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       } catch (e) {
         if (e && !noSetSaid.has(key) && !goneAccounts.has(adapterId) && (purgeSeq.get(adapterId) || 0) === ep) {   // never of an account that went
           noSetSaid.add(key); if (noSetSaid.size > 2000) noSetSaid.delete(noSetSaid.values().next().value);
-          warn(`[channels] ${key}: its message log could not be read (${e.code || 'error'}) — nothing new is stored in it until it can be; its feed offers the messages again (said once until then)`);
+          if (e.code === 'ECHANGED') warn(`[channels] ${key}: its message log changed while it was read, twice — nothing new is stored in it until it is read whole; its feed offers the messages again (said once until then)`);
+          else warn(`[channels] ${key}: its message log could not be read (${e.code || 'error'}) — nothing new is stored in it until it can be; its feed offers the messages again (said once until then)`);
         }
         throw e;
       } finally { dedupBuilds.delete(key); }
@@ -2845,7 +2850,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const needle = Buffer.from(`"vendorId":${JSON.stringify(id)}`, 'utf-8');
     const fp = logPath(adapterId, convId);
     let fd;
-    try { fd = fs.openSync(fp, 'r'); } catch { return null; }
+    try { fd = fs.openSync(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return null; throw notReadOf(e); }   // B-54e3 (主开发 r16411): nor a log that does not open
     try {
       const size = fs.fstatSync(fd).size;
       let end = size;
@@ -3345,7 +3350,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  between windows. ITS COST: the bytes between the log's end and the message, read in 2 MiB windows off the loop — one window for a
    *  message in the newest 2 MiB, the whole log for its first. → { record, unread }: THREE ANSWERS (B-54e3, 主开发 r16209 D) — the record
    *  (patched); `record: null`, not there after a whole walk of the file that stands; `unread` = why it could not be read (a record found
-   *  while its patches could not be read comes as it was written, with `unread` beside it). `findRecordAsync` = its record alone. */
+   *  while its patches could not be read comes as it was written, with `unread` beside it). */
   /** the chain's last commit (主开发 r7024, the follow's round's should): THE RECORD FROM THE FILE THAT STANDS — a walk whose log a clear
    *  or a fold renamed in under it (sameFile, asked while its handle is open), or that came back short (ECHANGED), is walked ONCE more;
    *  after two such walks no whole walk was made: `unread` — the moved callers never get the words from before a clear */
@@ -3353,7 +3358,6 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     for (let i = 0; i < 2; i++) { const r = await lookUpOnce(adapterId, convId, vendorId); if (!r.again) return r; }
     return { record: null, unread: 'ECHANGED' };
   }
-  async function findRecordAsync(adapterId, convId, vendorId) { return (await lookUpRecord(adapterId, convId, vendorId)).record; }
   async function lookUpOnce(adapterId, convId, vendorId) {
     const id = String(vendorId || ''), none = (unread = null) => ({ record: null, unread }), again = { record: null, again: true };
     if (!id) return none();
@@ -3848,34 +3852,35 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   }
   /**
    * WHICH CONVERSATION HOLDS A MESSAGE (lane channel-threads: Lark's reaction event names the message, never the
-   * chat — vendor fact L10). Reads the account's logs off the event loop with a byte cap, like `search`; parses
-   * only a line whose bytes name the id. → convId | null; throws, by its code, where one of the logs could not be read and
-   * none of the others holds it (B-54e3: «not read» is never «none»; a log gone meanwhile holds nothing).
+   * chat — vendor fact L10). Reads the account's logs off the event loop, `maxBytes` of them in all; parses
+   * only a line whose bytes name the id. → { convId } | { convId: null, capped }: `capped` = a log that did not fit in what was left of the
+   * bound was passed by (the smaller ones after it are read), so «none» is not known; throws, by its code, where one of the logs could not be
+   * read and none of the others holds it (B-54e3: «not read» is never «none»; a log gone meanwhile holds nothing).
    */
   async function locateMessage(adapterId, vendorId, { maxBytes = 64 * 1024 * 1024 } = {}) {
     const id = String(vendorId || '');
-    if (!id) return null;
+    if (!id) return { convId: null, capped: false };
     const needle = `"vendorId":${JSON.stringify(id)}`;
     const dirA = path.join(msgsDir, safeSeg(adapterId));
     let names = [];
-    let scanned = 0, unread = null;
+    let scanned = 0, unread = null, capped = false;
     const missed = (e) => { if (!(e && e.code === 'ENOENT') && !unread) unread = (e && e.code) || 'error'; };
     try { names = await fs.promises.readdir(dirA); } catch (e) { missed(e); }
     for (const n of names) {
       if (!n.endsWith('.ndjson')) continue;
       const fp = path.join(dirA, n);
       let st; try { st = await fs.promises.stat(fp); } catch (e) { missed(e); continue; }
-      if (scanned + st.size > maxBytes) break;
+      if (scanned + st.size > maxBytes) { capped = true; continue; }
       let text; try { text = await fs.promises.readFile(fp, 'utf-8'); } catch (e) { missed(e); continue; }
       scanned += st.size;
       const at = text.indexOf(needle);
       if (at < 0) continue;
       const ls = text.lastIndexOf('\n', at) + 1;
       let le = text.indexOf('\n', at); if (le < 0) le = text.length;
-      try { const r = JSON.parse(text.slice(ls, le)); if (r && String(r.vendorId) === id && r.convId) return String(r.convId); } catch { }
+      try { const r = JSON.parse(text.slice(ls, le)); if (r && String(r.vendorId) === id && r.convId) return { convId: String(r.convId), capped }; } catch { }
     }
     if (unread) throw Object.assign(new Error(`a log of ${adapterId} could not be read (${unread})`), { code: unread });
-    return null;
+    return { convId: null, capped };
   }
   /** B-5ab4 step 3A U1's cure (主开发 r7111 (3)): the oldest stored record of a conversation read OFF THE LOOP — the walk asks it at every
    *  step, through a FileHandle. r7267 (A): «NOT READ» IS NEVER «NONE» — the answer is `{record}` (`record: null` = ABSENT: no log,
@@ -6015,7 +6020,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // B-f276: fn({ file, state: 'loaded' | 'reads-again', q }) after a held family read again (the engine's words + start passes)
     onHeldRead: (fn) => { if (typeof fn === 'function') heldHooks.push(fn); },
     startDamagedEmpty,   // B-f276 1b: the damaged family's one door (a person's choice — the engine's route asks it)
-    appendRecords, readTail: toldRead(readTail), readTailAsync, readPageAsync, countSince: toldRead(countSince), prependRecordsAsync, findRecordAsync, lookUpRecord, findRecordsAsync, findRecordsBounded: toldRead(findRecordsBounded), trim, audit, auditLater, auditTail, close,
+    appendRecords, readTail: toldRead(readTail), readTailAsync, readPageAsync, countSince: toldRead(countSince), prependRecordsAsync, lookUpRecord, findRecordsAsync, findRecordsBounded: toldRead(findRecordsBounded), trim, audit, auditLater, auditTail, close,
     dedupCensus,   // row B-5ab4 (主开发 r7288 (1)): the dedup sets' census row (server.js's owners' line)
     keptTextGet, keptTextSet, keptTextCensus, readHeadAsync,   // B-dbe2 r9003: the kept-body texts' memo, its census row (server.js's owners' line), a kept file's head
     // 2026-09-26 (the aggregated IM): backfill, search, attachments
@@ -6032,7 +6037,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // lane channel-threads: the side log (invariant 8) + which conversation holds a message
     logBytes,    // B-5ab4 step 3A U2: one account's message logs' size on disk, off the loop (the card's line)
     rewriteTake,   // r5834 (1): the one pace of the unasked synced rewrites (the engine's retention trim takes it)
-    appendSide, readSide, readSideSettled, trimSide, sidePath, locateMessage,
+    appendSide, readSide, readSideSettled, trimSide, sidePath, locateMessage, appending,
     // lane lark-threads (A1): THE PLACE DOOR (widen-only) + the folded patches a reader applies
     widenPlaces, placesOf,
   };

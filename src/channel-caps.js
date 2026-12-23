@@ -1934,7 +1934,8 @@ function consentChainText(chain, { t = defaultT } = {}) {
 }
 /** B-5ab4 part B unit 2 (lane bl-vault; r6592 F1 / A8): THE ACCOUNT CARD's LINE on attachments fetched BY THEMSELVES — said only
  *  while they are HELD: paused under the disk's floor (F1's two numbers when the read gave them), paused with the disk unread (A2),
- *  or waiting on the vendor (its «slow down», its refusal's back-off, the background share of its minute) with the seconds left.
+ *  or waiting on the vendor (its «slow down», its refusal's back-off, the background share of its minute) or on this computer's disk (the
+ *  saved messages could not be read) with the seconds left.
  *  '' while it runs, while it is off (the size 0), or with no view. `auto` = the engine's autoView(account). */
 function autoFetchText(auto, { t = defaultT, vendor = '' } = {}) {
   const a = auto && typeof auto === 'object' ? auto : null;
@@ -1951,6 +1952,7 @@ function autoFetchText(auto, { t = defaultT, vendor = '' } = {}) {
   if (!w || !(n > 0) || w.code === 'pace') return '';   // the pace's idle time (the account's own reads go first): no words — the card says those reads
   if (w.code === 'rate-limited') return t('Automatic attachment download: waiting — {vendor} asked to slow down ({n} s)', { vendor, n });
   if (w.code === 'backoff') return t('Automatic attachment download: waiting — {vendor} refused the last fetch; it tries again ({n} s)', { vendor, n });
+  if (w.code === 'saved-messages-unread') return t('Automatic attachment download: waiting — the saved messages could not be read just now; it tries again ({n} s)', { n });
   return t('Automatic attachment download: waiting — the background share of {vendor}\'s minute is spent ({n} s)', { vendor, n });
 }
 /** B-5ab4 part B unit 2 (lane bl-vault; r6592's picture): the ACCOUNT CARD's kept line — «Attachments kept: 1,234 files · 3.2 GB» — from

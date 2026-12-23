@@ -233,11 +233,14 @@ const rec = (conv, i, at) => ({ id: `a:${conv}:v${i}`, adapterId: 'a', convId: c
 // the rebuild's open/read fail, so with r5 standing the set is never built,
 // nothing can be polluted, and neither arm below could reproduce anything).
 // Both arms therefore run on bytes with r5 stripped as well, so they still
-// isolate r2 and r4; r5 owes and has its OWN control (⑤j).
+// isolate r2 and r4; r5 owes and has its OWN control (⑤j). It is stripped where
+// the set is made (dedupSetAsync, 主开发 r16411): a failure of its read, the open's
+// (ENOTDIR) or the read's own (EISDIR), is an empty log there.
 {
   const shipped = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf-8');
-  const src = editAnchor(editAnchor(shipped, "if (strict && e.code !== 'ENOENT') throw e; ", '', "src/channel-store.js", 'first'), "if (strict) throw e; ", '', "src/channel-store.js", 'first');
-  ok(src !== shipped && (src.match(/throw e/g) || []).length === (shipped.match(/throw e/g) || []).length - 2,
+  const MADE = 'const r = await readTailSettled(adapterId, convId, { limit: DEDUP_MAX, raw: true, pick: asKnown, maxBytes: dedupReadBytes, windowBytes: DEDUP_WINDOW_BYTES });';
+  const src = editAnchor(shipped, MADE, `let r; try { ${MADE.replace('const r', 'r')} } catch { r = { records: [] }; }`, "src/channel-store.js");
+  ok(src !== shipped && src.split('catch { r = { records: [] }; }').length === 2 && (src.match(/throw e/g) || []).length === (shipped.match(/throw e/g) || []).length,
     'NEGATIVE CONTROL setup: r5 (the strict rebuild) is stripped from both arms — it would otherwise refuse both fixtures before the set exists');
   const R2_ONLY = src
     .replace("      inBatch.add(r.vendorId);\n      fresh.push(r);",

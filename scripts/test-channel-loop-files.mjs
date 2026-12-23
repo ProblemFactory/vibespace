@@ -678,5 +678,31 @@ console.log('⑨ a fetch or a thread\'s walk that does not come to its end');
   ok(g.every((x, i) => x.set && !x.first && x.then && x.asks >= CASES[i][2] && (CASES[i][1] !== 'row' || x.no === 1)) && g.every((x) => x.woke === 1 && x.after === 1), `what it stored wakes its watcher, and the same message again as a copy does not: ${says(g)}`, g);
   ok(g.every((x) => x.place === null), 'its place in the conversation stays where it was: the next one asks from there', g);
   ok(r.every((x, i) => x.set && !x.first && x.then && x.asks >= CASES[i][2] && x.woke === 0 && x.after === 0), `RED, thrown as it came: nobody is ever told of it: ${says(r)}`, r);
+
+  // …and one that came whole, on an account whose push misses messages: the note of that (checkDemotion) is written once the message is told, and a disk that refuses the note costs no wake
+  const missed = async (E, tag, road) => {
+    const rec = msg(ROOM, 'missed', 6000, 'brook', 'a word about the outage', road === 'walk' ? { threadKey: `${ROOM}-top`, root: `${ROOM}-m1`, replyTo: `${ROOM}-m1` } : {});
+    let asks = 0; const page = async () => (road === 'fetch' && !asks++ ? { records: [], anchor: 'a0', reachedAnchor: true, complete: true } : { records: [rec], anchor: 'a1', reachedAnchor: true, complete: true });
+    const w = await world(E, tag, ONE, { settings: { 'channels.pushCoalesceSeconds': 0 }, verbs: () => (road === 'walk' ? { threadHistory: page } : { history: page }) });
+    const out = { set: await watch(w, { kind: 'keyword', value: 'outage' }) };
+    if (road === 'fetch') { await w.eng.refresh(A, ROOM); w.now = NOW + 10 * MIN; }   // its place first: only a fetch from a place says what the push missed
+    out.told = await (road === 'walk' ? w.eng.threadRefresh(A, ROOM, `${ROOM}-m1`) : w.eng.refresh(A, ROOM)).then((r) => (r.ok ? 'whole' : r.code), (e) => e.code);
+    await w.eng.settleWakes(); out.woke = w.woke.length; await w.end(); return out;
+  };
+  const NOTE = ['  async function checkDemotion(rec) {\n', "  async function checkDemotion(rec) {\n    throw Object.assign(new Error('made up'), { code: 'EIO' });\n"];   // the note's write refused, whatever it would say
+  const TOLD_AT = '    tell();   // P2: the funnel (B-54e3, 主开发 r16411: before the demotion\'s write, which a disk may refuse — that costs no wake)\n', THEN = '    if (judged) await checkDemotion(rec);\n';
+  const AT_WALK = "    tell();\n    if (landed.fresh.length && lane.via === 'push' && lane.carryContent) {\n", END_WALK = '    notify([`${adapterId}/${convId}`]);\n    notifyThreads(adapterId, convId, [key]);\n';
+  const noted = (more, tag) => M.load(ENG_REL, [NOTE, ...more].reduce((src, [was, is]) => anchored(src, was, is, 'the note of a push that misses, refused'), ENG_SRC), tag);
+  const NOTED = noted([], 'note-refused'), NOTED_FIRST = noted([[TOLD_AT + THEN, THEN + TOLD_AT], [AT_WALK, AT_WALK.replace('    tell();\n', '')], [END_WALK, `    tell();\n${END_WALK}`]], 'note-before-the-telling');
+  const [n, nr] = await Promise.all([[NOTED, 'noted'], [NOTED_FIRST, 'noted-red']].map(([E, tag]) => Promise.all(['fetch', 'walk'].map((road) => missed(E, `${tag}-${road}`, road)))));
+  ok(n.every((x) => x.set && x.told !== 'whole' && x.woke === 1), 'a disk that refuses the note of a push that misses: the message wakes its watcher, by a fetch and by a walk', n);
+  ok(nr.every((x) => x.set && x.told !== 'whole' && x.woke === 0), 'RED, the note first (the release): the message stands in the log and nobody is told', nr);
+
+  // the walk's refusal names the SYSTEM's own word (`errno`: the timer owes that walk and the pass fails), never a fault of the program
+  const named = async (E, tag, code) => { const w = await world(E, tag, ONE, { verbs: () => ({ threadHistory: async () => { throw Object.assign(new TypeError('made up'), { code }); } }) }), r = await w.eng.threadRefresh(A, ROOM, `${ROOM}-m1`); await w.end(); return `${r.ok} ${r.errno || 'none'}`; };
+  const ANY_E = engineWith('a-program-fault-is-a-disk', '/^E(?!RR_)[A-Z]/.test(String(err.code))', '/^E[A-Z]/.test(String(err.code))');
+  const [disk, fault, faultRed] = await Promise.all([named(ENG, 'errno-disk', 'EIO'), named(ENG, 'errno-fault', 'ERR_INVALID_ARG_TYPE'), named(ANY_E, 'errno-red', 'ERR_INVALID_ARG_TYPE')]);
+  ok(disk === 'false EIO' && fault === 'false none', 'a walk ended by the disk names it; one ended by a fault of the program names none', { disk, fault });
+  ok(faultRed === 'false ERR_INVALID_ARG_TYPE', 'RED, any code that begins with E: the program\'s fault is taken for the disk\'s', faultRed);
 }
 report();

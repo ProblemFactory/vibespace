@@ -3,7 +3,7 @@
 // synchronous findRecord is bounded to a log's newest 64 MiB (unit 2a), and a log can pass that even at the release's bounds (a record
 // may hold 64 Ki characters of text, its blocks, 8 KiB of raw); so every caller whose miss is a loss a person meets — a picture that
 // «does not exist», a reply's parent not found, a reaction or a recall refused, a message's details not found — AWAITS the store's
-// lookUpRecord, whose answer for a log that could not be read is its own (findRecordAsync, the same walk that hands on the record alone: no caller of the product left). FAST, a source census over the engine and its family (no hub, no vendor): each moved caller awaits the awaiting
+// lookUpRecord, whose answer for a log that could not be read is its own. FAST, a source census over the engine and its family (no hub, no vendor): each moved caller awaits the awaiting
 // lookup and reads no synchronous one; the synchronous lookups LEFT are named, each with why its miss is not such a loss; a planted
 // revert of one caller is red by name.
 // Run: node scripts/test-channel-old-lookups.mjs

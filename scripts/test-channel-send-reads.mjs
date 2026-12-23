@@ -18,7 +18,8 @@
 //      to the service, and the card still waits, with nothing of the refused press kept. The red is cut in the STORE: its release form, which
 //      answers a failed read as a message that is not there. A send held again while a release runs still goes. RED: its timer lost in that run.
 //      AND WHO READS IS TOLD THE SAME (r16351): an agent's read around a message, a file of it (a person's, an agent's), its details, a reaction the
-//      service pushes: that one is not acknowledged, so it comes again, and is kept then. RED each: «not there», and the reaction gone.
+//      service pushes: that one is not acknowledged, so it comes again, and is kept then. RED each: «not there», and the reaction gone. The same for one
+//      pushed right beside its own message, which is not written yet. Where the account's logs are larger than one search reads, «not found» is no miss.
 //   ⑤ THE WORDS STAY IN THE BOX, refused before the row stood or after it. RED the box emptied.
 // In process: made-up messages; no vendor is asked; no clock is judged.
 import { anchored } from './scratch.mjs';
@@ -27,7 +28,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
 import {
-  REPO, require, ENG, ENG_SRC, ST_SRC, ENG_REL, read, CH, M, A, ROOM, NOW, sleep, until, gate, land, counted, msg, talk, byLine, AGP, AG, world, look, overStore, engineWith,
+  REPO, require, ENG, ENG_SRC, ST_SRC, ENG_REL, read, CH, M, A, ROOM, NOW, sleep, until, seam, gate, land, counted, msg, talk, byLine, AGP, AG, world, look, overStore, engineWith,
 } from './channel-files-world.mjs';   // the one world of this suite and test-channel-loop-files
 
 const { ok, report } = checker();
@@ -326,6 +327,66 @@ console.log('④ «could not be read» is not «not there»');
   ok(un.first === UNREAD && un.again === 'kept' && un.next === 'not kept', 'a reaction whose event names no conversation, a log of the account not to be read: not acknowledged; sent again, it is kept, once', un);
   ok(unr.first === 'missed' && unr.again !== 'kept' && unr.next === 'remembered', 'RED, that log passed over: acknowledged as a message nobody stored, and remembered so', unr);
 
+  // …one pushed right beside its own message (主开发 r16411), whose write waits for the first read of the log since the start: named and unnamed
+  const rx = (id, m, conv = null) => ({ kind: 'side', eventId: id, ...(conv ? { convId: conv } : {}), side: { k: 'rx', msg: m, at: NOW - 1000, form: 'delta', op: 'add', key: 'THUMBSUP', actor: { id: 'u-z', name: '' }, src: 'event' } });
+  const hand = (w, ev) => w.onEvent(ev).then((r) => (r.persisted ? 'kept' : r.why || r.refused || 'not kept'), (e) => e.code);
+  const beside = async (E, tag, conv) => {
+    const w = await world(E, tag, MADE[ROOM], { ...LARK, cold: true }), log = w.file[ROOM].log, h = gate(log, { only: true }), put = look(w.push(ROOM, msg(ROOM, 'new', 40, 'ada', 'a new line')));
+    const out = { reads: await until(() => (seam.opens.get(log) || 0) >= 1), first: await hand(w, rx('rx-5', `${ROOM}-new`, conv)), waits: !put.ended };
+    h.go(); out.stored = await until(() => put.ended) && !put.code; out.again = await hand(w, rx('rx-5', `${ROOM}-new`, conv)); await w.end(); return out;
+  };
+  const ALONE = M.load(ENG_REL, anchored(ENG_SRC, 'const beingSaved = (adapterId, convId = null) => store.appending(', 'const beingSaved = (adapterId, convId = null) => false && store.appending(', 'no look at who writes'), 'nobody-writes');
+  const [bs, bsr] = await Promise.all([[ENG, 'beside'], [ALONE, 'beside-red']].map(([E, tag]) => Promise.all([ROOM, null].map((conv, i) => beside(E, `${tag}-${i}`, conv)))));
+  ok(bs.every((x) => x.reads && x.waits && x.first === UNREAD && x.stored && x.again === 'kept'), 'a reaction pushed while its own message is being saved is not acknowledged; sent again, it is kept (its event names the conversation, or none)', bs);
+  ok(bsr.every((x) => x.reads && x.waits && x.first !== UNREAD && x.stored && x.again !== 'kept'), 'RED, nobody asks who writes: acknowledged as one on a message nobody stored, and gone', bsr);
+
+  // …one whose message is the FIRST of a conversation: its row is born first, nothing is in the log's line of work yet; and one that lands while the look is out
+  const born = async (E, tag, conv) => {
+    const NEW = 'oc_born', w = await world(E, tag, MADE[ROOM], LARK), index = w.eng.store.index, update = index.update; let go; const row = new Promise((r) => { go = r; }), upd = (...a) => row.then(() => update.apply(index, a));
+    index.update = upd; const put = look(w.push(NEW, msg(NEW, 'new', 40, 'ada', 'the first line'))), out = { first: await hand(w, rx('rx-9', `${NEW}-new`, conv)), waits: !put.ended };
+    index.update = update; go(); out.stored = await until(() => put.ended) && !put.code; out.again = await hand(w, rx('rx-9', `${NEW}-new`, conv)); await w.end(); return out;
+  };
+  const under = async (E, tag, conv) => {
+    const w = await world(E, tag, MADE[ROOM], LARK), st = w.eng.store, door = conv ? 'lookUpRecord' : 'locateMessage', real = st[door]; let go, out = false; const landed = new Promise((r) => { go = r; });
+    st[door] = async (...a) => { const r = await real(...a); out = true; await landed; return r; };   // it looked before the message stood
+    const reaction = hand(w, rx('rx-10', `${ROOM}-new`, conv)); await until(() => out); st[door] = real; await w.push(ROOM, msg(ROOM, 'new', 40, 'ada', 'a new line')); go(); const said = await reaction; await w.end(); return said;
+  };
+  const LINE_ALONE = M.load(ENG_REL, anchored(ENG_SRC, 'store.appending(adapterId, convId) || [...landing].some(', 'store.appending(adapterId, convId) || [].some(', 'only the line of work is asked'), 'line-alone');
+  const ONCE = M.load(ENG_REL, anchored(anchored(ENG_SRC, '    if (!c && msgConv.has(k)) return { convId: msgConv.get(k), why: null };', '', 'not asked again after the look'), 'const landed = msgConv.get(`${rec.id}\\u0000${v.side.msg}`) === located.convId;', 'const landed = false;', 'not asked again after the look'), 'asked-once');
+  const [bn, bnr, ur, urr] = await Promise.all([[born, ENG, 'born'], [born, LINE_ALONE, 'born-red'], [under, ENG, 'under'], [under, ONCE, 'under-red']].map(([f, E, tag]) => Promise.all(['named', null].map((x, i) => f(E, `${tag}-${i}`, x && (f === born ? 'oc_born' : ROOM))))));
+  ok(bn.every((x) => x.waits && x.first === UNREAD && x.stored && x.again === 'kept'), 'a reaction on the first message of a conversation nobody knew, pushed while its row is born: not acknowledged; sent again, it is kept', bn);
+  ok(bnr.every((x) => x.waits && x.first !== UNREAD), 'RED, only the log\'s line of work is asked: acknowledged and gone', bnr);
+  ok(ur.every((x) => x === 'kept'), 'a message that lands while its reaction is looked up: the reaction is kept', ur); ok(urr.every((x) => x !== 'kept' && x !== UNREAD), 'RED, asked only before the look: acknowledged as one on a message nobody stored', urr);
+
+  // …and an account whose logs are larger than one search reads: the smaller log behind the large one is read, and what was not looked into is no miss
+  const TWO = ['two', [[ROOM, talk(ROOM), byLine(ROOM)], [FILED, filed(FILED), byLine(FILED)]]], BOUND = ['vendorId, { maxBytes = 64 * 1024 * 1024 } = {}) {\n    const id = String(vendorId || \'\');\n    if (!id) return { convId: null', 'vendorId, { maxBytes = 32 * 1024 } = {}) {\n    const id = String(vendorId || \'\');\n    if (!id) return { convId: null'];
+  const large = async (E, tag) => {
+    const w = await world(E, tag, TWO, LARK), log = w.file[ROOM].log; fs.appendFileSync(log, `${JSON.stringify({ pad: 'x'.repeat(64 * 1024) })}\n`);
+    const list = fs.promises.readdir, big = path.basename(log), at = path.dirname(log);
+    fs.promises.readdir = async (d, ...a) => { const l = await list.call(fs.promises, d, ...a), i = String(d) === at ? l.indexOf(big) : -1; if (i > 0) l.unshift(...l.splice(i, 1)); return l; };   // the large one first
+    let looks = 0; const find = w.eng.store.locateMessage; w.eng.store.locateMessage = (...a) => { looks++; return find(...a); };
+    try { return { behind: await hand(w, rx('rx-6', `${FILED}-m2`)), inside: await hand(w, rx('rx-7', `${ROOM}-m2`)), again: await hand(w, rx('rx-8', `${ROOM}-m2`)), looks }; } finally { fs.promises.readdir = list; await w.end(); }
+  };
+  const SMALL = anchored(ST_SRC, ...BOUND, 'a small bound');
+  const lg = await large(overStore(SMALL, 'small-bound'), 'large'), lgr = await large(overStore(anchored(SMALL, '{ capped = true; continue; }', 'break;', 'the walk ends there'), 'small-bound-ends'), 'large-red');
+  ok(lg.behind === 'kept' && lg.inside === 'capped' && lg.again === 'capped' && lg.looks === 2, 'a log past what one search reads is passed by: the one behind it is read; a message of the large one is told as not looked for, no miss is remembered, and its next event goes through no log', lg);
+  ok(lgr.behind === 'missed' && lgr.inside === 'missed' && lgr.again === 'remembered', 'RED, the walk ends there and says «none»: the reaction in the small log is lost too, and the miss is remembered', lgr);
+
+  // a look that came back not read is no look of the minute: twenty of those, then fifteen for messages nobody stored, then fifteen not read
+  const often = async (E, tag) => {
+    const w = await world(E, tag, MADE[ROOM], LARK), log = w.file[ROOM].log, out = { looks: 0 }, find = w.eng.store.locateMessage; w.eng.store.locateMessage = (...a) => { out.looks++; return find(...a); };
+    const shut = (yes) => { if (yes) { fs.renameSync(log, `${log}.aside`); fs.mkdirSync(log); } else { fs.rmdirSync(log); fs.renameSync(`${log}.aside`, log); } };
+    const many = async (k, n) => { const said = {}; for (let i = 0; i < n; i++) { const x = await hand(w, rx(`rx-${k}${i}`, `no-${k}${i}`)); said[x] = (said[x] || 0) + 1; } return Object.entries(said).map(([x, c]) => `${x} ${c}`).join(', '); };
+    shut(true); out.unread = await many('a', 20); shut(false); out.known = await many('b', 15); shut(true); out.more = await many('c', 15); out.last = await hand(w, rx('rx-z', `${ROOM}-m2`)); shut(false); out.asked = out.looks;
+    // many at once: thirty looks out, all of them to come back not read — what comes on top of them is not dropped
+    w.now = NOW + 61e3; shut(true); const all = await Promise.all(Array.from({ length: 40 }, (_, i) => hand(w, rx(`rx-d${i}`, `no-d${i}`)))); out.burst = `${all.filter((x) => x === UNREAD).length} of ${all.length}`; shut(false);
+    w.now = NOW + 122e3; out.then = await hand(w, rx('rx-z', `${ROOM}-m2`)); await w.end(); return out;
+  };
+  const CHARGED = M.load(ENG_REL, [['if (i >= 0) l.splice(i, 1);', ''], ["    if (blind.length >= LOCATE_PER_MIN) return { convId: null, why: 'unread', unread: 'asked too often' };\n", '']].reduce((src, [was, is]) => anchored(src, was, is, 'charged as a look'), ENG_SRC), 'unread-is-charged');
+  const [of, ofr] = await Promise.all([often(ENG, 'often'), often(CHARGED, 'often-red')]);
+  ok(of.unread === `${UNREAD} 20` && of.known === 'missed 15' && of.more === `${UNREAD} 15` && of.last === UNREAD && of.asked === 45 && of.burst === '40 of 40' && of.then === 'kept', 'searches that came back not read take none of the minute\'s thirty; past thirty of their own the next is refused without one; none is dropped, and the one refused last is kept a minute later', of);
+  ok(ofr.known === 'missed 10, locate-budget 5' && ofr.more === 'locate-budget 15' && ofr.last === 'locate-budget' && ofr.then !== 'kept', 'RED, charged as the others: the minute is spent by them, and what comes then is acknowledged and dropped', ofr);
+
   // Approve: the card waits; the disk well again, the same press sends it
   const approve = async (E, tag) => {
     const w = await world(E, tag, MADE[ROOM], LARK); await seen(w);
@@ -403,6 +464,12 @@ console.log('④ «could not be read» is not «not there»');
   ok(lor.checks === 1 && lor.bare, 'RED: the service is asked without it', lor);
   const readSays = routeErrorText({ code: UNREAD, read: true, error: 'the hub\'s words' });
   ok(/could not be read just now/.test(readSays) && !/sent/.test(readSays), 'and to one who only reads it says nothing of a send', readSays);
+  // a picture's chip hands the words' maker an object of its own: made here as the chip makes it, from the answer it keeps
+  const made = /const why = answer && !answer\.ok \? routeErrorText\((\{[^\n]*?\})\) : attachmentReasonText\(code\);/.exec(read('src/lib/channel-window.js')), body = { code: UNREAD, read: true, retryAfterSec: 5, error: 'the hub\'s words' };
+  const chipSays = (lit) => routeErrorText(new Function('code', 'answer', `return (${lit});`)(UNREAD, { ok: false, code: UNREAD, retryAfterSec: 5, error: body.error, raw: body }));
+  const without = made && made[1].replace(', read: !!(answer.raw && answer.raw.read) }', ' }');
+  ok(!!made && /could not be read just now/.test(chipSays(made[1])) && !/sent/.test(chipSays(made[1])), 'nor does the hover sentence of a picture that waits for its message', made && chipSays(made[1]));
+  ok(!!made && without !== made[1] && /nothing was sent/.test(chipSays(without)), 'RED, the chip drops the mark: «nothing was sent»', made && chipSays(without));
 }
 
 {

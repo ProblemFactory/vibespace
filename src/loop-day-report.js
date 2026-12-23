@@ -14,7 +14,7 @@
  *     page-sockets=<n> device-links=<n> ws-in=<n> ws-out=<n> parsed=<M chars> creates=<n> resumes=<n> writes=<n> write-max=<s>
  *     thread-entry-builds="<cause> <n>; …" thread-entry-askers="<asker> <n>; …" thread-entry-ms=<sum>/<longest>
  *     thread-index-makes="<cause> <n>; …" thread-index-askers="<asker> <n>; …" thread-index-ms=<sum>/<longest> thread-warms=<n> thread-line=<n> thread-late=<n> thread-slice=<ms> thread-standing=<n>/<n>
- *     log-set-reads=<n> log-set-ms=<sum>/<longest> log-reads=<n> log-read-ms=<sum>/<longest> side-set-reads=<n> side-set-ms=<sum>/<longest> side-page-reads=<n> side-page-ms=<sum>/<longest>
+ *     log-set-reads=<n> log-set-wait-ms=<sum>/<longest> log-reads=<n> log-read-ms=<sum>/<longest> side-set-reads=<n> side-set-ms=<sum>/<longest> side-page-reads=<n> side-page-ms=<sum>/<longest>
  *     vault-direct-starts=<n> program-starts=<starter|direct-since-<minute>Z|?>
  * vault-direct-starts = the hour's job starts the jobs engine made ITSELF by design (B-91aa's remainder, 主开发 r4591 (A)): a VAULT job's
  * wrapper (its values ride the hub's own pipe on fd 3), counted by the starter's `directJobs`; every other job starts through the starter
@@ -25,10 +25,10 @@
  * hold: thread-slice is the longest of those; the parse of the read's windows runs between two reads and is in no count). thread-warms = the
  * most logs read for it at once; thread-line = the most builds waiting and in work; thread-late = who waited past the bound and was answered
  * without; thread-standing = the entries that stand and the records they hold, at the cut
- * log-set-… log-read-… side-set-… side-page-… = THE READS OF A CHANNEL CONVERSATION'S FILES THAT HELD THE LOOP (主开发 r16194; LOG_READS), read and
+ * log-set-… log-read-… side-set-… side-page-… = THE READS OF A CHANNEL CONVERSATION'S FILES (主开发 r16194; LOG_READS): the last three HELD THE LOOP, read and
  * parse together: log-set = the set a writer judges by, made from the log's newest 8,000 records (a conversation's first message since the
- * start, or since its set was let go) — the one that is read OFF the loop since the appends' cure: its time is what that message waited,
- * never a hold; log-read = every other synchronous read of a message log (the count of the unread after a mark-read, a
+ * start, or since its set was let go) — the one that is read OFF the loop since the appends' cure: its field says «wait»: what that message
+ * waited, never a hold, and no part of a sum of the others; log-read = every other synchronous read of a message log (the count of the unread after a mark-read, a
  * push or one's own message; one message by its id); side-set = the side log's newest
  * 2 MiB (the place patches' first ask, a trim's or a compaction's fold without its rewrite; one that a log-read asks is in its
  * time too); side-page = the same window for the messages asked (a reaction told, a recheck, one message's facts)
@@ -121,9 +121,9 @@ const s1 = (ms) => (Number.isFinite(ms) ? `${(ms / 1000).toFixed(1)}s` : '?');
 const pct = (x) => (Number.isFinite(x) ? `${(x * 100).toFixed(1)}%` : '?');
 const mb = (b) => (Number.isFinite(b) ? `${Math.round(b / 1048576)}MB` : '?');
 const int = (n) => (Number.isFinite(n) ? String(Math.round(n)) : '?');
-/** THE READS OF A CONVERSATION'S FILES THAT HELD THE LOOP (主开发 r16194): each counter's name; READ_FIELD = the two fields it is printed under */
+/** THE READS OF A CONVERSATION'S FILES (主开发 r16194): each counter's name; READ_FIELD = the two fields it is printed under. All HELD THE LOOP but `logSet`: a wait (r16411) */
 const LOG_READS = Object.freeze(['logSet', 'logRead', 'sideSet', 'sidePage']);
-const READ_FIELD = { logSet: ['log-set-reads', 'log-set-ms'], logRead: ['log-reads', 'log-read-ms'], sideSet: ['side-set-reads', 'side-set-ms'], sidePage: ['side-page-reads', 'side-page-ms'] };
+const READ_FIELD = { logSet: ['log-set-reads', 'log-set-wait-ms'], logRead: ['log-reads', 'log-read-ms'], sideSet: ['side-set-reads', 'side-set-ms'], sidePage: ['side-page-reads', 'side-page-ms'] };
 
 const ms0 = (ms) => (Number.isFinite(ms) ? `${Math.round(ms)}ms` : '?');
 /** a tally of fixed words → «first 2; trim 1» (the list's order, nought left out), «none», or «?» when it was never told */

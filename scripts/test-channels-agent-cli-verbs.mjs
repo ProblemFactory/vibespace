@@ -219,6 +219,7 @@ const server = http.createServer((req, res) => {
       const id = url.searchParams.get('id');
       if (url.searchParams.get('conv') !== VISIBLE.key) return send(404, notFound());
       if (id === 'img_share') return send(429, { ok: false, code: 'vendor-budget', error: "agents' refreshes and fetches may use at most 25 % of this account's vendor budget per minute (15 of 60 requests) and have used it — read what is there now, or try again in 23 s", retryAfterSec: 23, share: { pct: 25, limit: 15, spent: 15, of: 60, unit: 'request' } });
+      if (id === 'img_unread') return send(503, { ok: false, code: 'saved-messages-unread', read: true, error: 'the saved messages of this conversation could not be read just now (EIO) — nothing was fetched; try again in a moment', retryAfterSec: 5 });
       if (id === 'img_gone') return send(502, { ok: false, code: 'gone', error: 'the vendor no longer has that file (gone)' });
       const f = ATT_FIXTURES[id];
       if (!f) return send(404, { ok: false, code: 'not-found', error: 'no message in this conversation carries that attachment' });
@@ -557,6 +558,8 @@ ok(tr1.code === 0 && calls[0].path === '/api/agent/channels/fake-poll/ops/thread
   // refusals
   const r1 = await run(['attachment', 'fake-poll/ops', 'm1', 'img_share'], env);
   ok(r1.code === 4 && /^not fetched: agents' refreshes and fetches may use at most 25 % .* \(retry in 23 s\) \[vendor-budget\]$/m.test(r1.out), 'the agents\' share spent ⇒ exit 4, the sentence and the wait (a refusal, like a refresh\'s)', r1.out);
+  const r1b = await run(['attachment', 'fake-poll/ops', 'm1', 'img_unread'], env);
+  ok(r1b.code === 4 && /^not fetched: the saved messages of this conversation could not be read just now .* \(retry in 5 s\) \[saved-messages-unread\]$/m.test(r1b.out), 'a log that could not be read just now ⇒ exit 4 with its wait, as every refusal that passes (主开发 r16411)', r1b.out);
   const r2 = await run(['attachment', 'fake-poll/hidden', 'm1', 'img_1'], env);
   ok(r2.code === 1 && r2.err.includes(NOT_FOUND_TEXT), 'a hidden conversation is the uniform not-found (exit 1)', r2.err);
   const r3 = await run(['attachment', 'fake-poll/ops', 'm1', 'img_gone'], env);

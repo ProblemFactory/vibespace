@@ -482,7 +482,7 @@ function refusedChip(a, url, code, answer, ctx) {
   c.appendChild(icon('image', 11));
   c.appendChild(el('span', 'chanmsg-att-name', a.name || t('image')));
   c.appendChild(el('span', 'chanmsg-att-why', attachmentReasonText(code)));
-  const why = answer && !answer.ok ? routeErrorText({ code, error: answer.error, retryAfterSec: answer.retryAfterSec }) : attachmentReasonText(code);
+  const why = answer && !answer.ok ? routeErrorText({ code, error: answer.error, retryAfterSec: answer.retryAfterSec, read: !!(answer.raw && answer.raw.read) }) : attachmentReasonText(code);
   c.title = t('The image could not be loaded: {why}', { why });
   const again = el('button', 'chanmsg-att-retry', t('Retry'));
   again.type = 'button';

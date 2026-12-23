@@ -677,7 +677,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
   // answers the bytes with their Content-Length; they are written to a `.part` file beside the target and renamed only
   // when exactly that many arrived (a short or a long body keeps NOTHING); an existing --out is refused without --force.
   // Refusals with a wait (the agents' share / the budget, a vendor back-off) exit 4, like a refresh.
-  const ATTACH_REFUSED = ['vendor-budget', 'backoff', 'rate-limited', 'account-changed', 'stopped'];
+  const ATTACH_REFUSED = ['vendor-budget', 'backoff', 'rate-limited', 'account-changed', 'stopped', 'saved-messages-unread'];
   if (verb === 'attachment') {
     const ATT_USAGE = 'usage: vibespace-channels attachment <conv> <msg id> <attachment id> [--out <path>] [--force]';
     const [conv, msgId, attId] = [word(1), word(2), word(3)];

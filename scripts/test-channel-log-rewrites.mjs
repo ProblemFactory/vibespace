@@ -12,7 +12,7 @@
 //      duplicate counted, stored once (red: the release's prepend stores it twice); no synchronous read of the log.
 //   ④ THE SEARCH by windows from the end answers the release's hits on the same logs (a record lying across two windows found once)
 //      — its red: the reference copy is the release's own loop, so a window that dropped its carried line would differ.
-//   ⑤ findRecordAsync: the lookup by id for ANY stored message (the log's first record of a long log), the sync one's answer where
+//   ⑤ lookUpRecord: the lookup by id for ANY stored message (the log's first record of a long log), the sync one's answer where
 //      both reach; the sync one BOUNDED (a copy with a small bound answers null past it, the awaiting one still finds it).
 //   ⑥ THE TEMP: every rewrite goes through the shared synced door to its OWN temp `<log>.tmp-<pid>.r<seq><random>`, made exclusively;
 //      a leftover temp of an earlier crash (another pid) is never read as the log and is left as it is.
@@ -31,7 +31,7 @@
 //      (readPageAsync) are read once more from the file that stands: the answer carries no cleared word (red: the page read once,
 //      the tip before the follow — the words from before the clear; a store whose agents' page asks nothing).
 //   ⑩ THE LOOKUP BY ID READS FROM THE FILE THAT STANDS (the chain's last commit, 主开发 r7024): a clear placed between two windows of
-//      one findRecordAsync walk — the record comes back cleared, never with the words from before the clear (red: a lookup that asks
+//      one lookUpRecord walk — the record comes back cleared, never with the words from before the clear (red: a lookup that asks
 //      nothing after its walk).
 //   ⑲ ONE MESSAGE IS ONE LINE WHATEVER ROAD BROUGHT IT (r12547 F3, 主开发 r12550): an older page judged fresh, the same id stored
 //      meanwhile by another road — before the rewrite's start, after it, or by a second page in flight — stands on one line (reds: the
@@ -218,16 +218,17 @@ console.log('④ the search by windows from the end: the release\'s hits on the 
   shut(o);
 }
 
-console.log('⑤ findRecordAsync: the lookup by id for ANY stored message; the synchronous one bounded');
+console.log('⑤ lookUpRecord: the lookup by id for ANY stored message; the synchronous one bounded');
 {
   const o = open(); const recs = await fill(o, 6200, T);   // ≈ 2.9 MB: the first record is a window away from the end
-  const first = await o.st.findRecordAsync(A, C, recs[0].vendorId), sync = o.st.findRecord(A, C, recs[0].vendorId);
-  ok(!!first && first.vendorId === recs[0].vendorId && !!sync && sync.vendorId === first.vendorId && (await o.st.findRecordAsync(A, C, 'no-such-id')) === null,
-    '⑤ findRecordAsync finds the log\'s FIRST record of a long log (the sync one\'s answer where both reach); an id the log does not hold is null');
+  const byId = async (st, id) => (await st.lookUpRecord(A, C, id)).record;
+  const first = await byId(o.st, recs[0].vendorId), sync = o.st.findRecord(A, C, recs[0].vendorId);
+  ok(!!first && first.vendorId === recs[0].vendorId && !!sync && sync.vendorId === first.vendorId && (await byId(o.st, 'no-such-id')) === null,
+    '⑤ lookUpRecord finds the log\'s FIRST record of a long log (the sync one\'s answer where both reach); an id the log does not hold is null');
   const SMALL = MB.load('src/channel-store.js', anchored(SRC, 'const FIND_SYNC_BYTES = 64 * 1024 * 1024;', 'const FIND_SYNC_BYTES = 2 * 1024 * 1024;', 'a small bound'), 'small-bound');
   const sbDir = path.join(ROOT, `copy${++seq}`); fs.cpSync(o.dir, sbDir, { recursive: true });
   const sb = SMALL.createChannelStore({ dir: sbDir, log: quiet, now: () => T, writer: SW.create({ log: quiet }) });
-  const past = sb.findRecord(A, C, recs[0].vendorId), still = await sb.findRecordAsync(A, C, recs[0].vendorId), near = sb.findRecord(A, C, recs[recs.length - 1].vendorId);
+  const past = sb.findRecord(A, C, recs[0].vendorId), still = await byId(sb, recs[0].vendorId), near = sb.findRecord(A, C, recs[recs.length - 1].vendorId);
   ok(past === null && !!still && !!near, '⑤ the synchronous lookup is BOUNDED (here a copy bound to 2 MiB: the first record past it answers null, the newest still found) — the awaiting one still finds it', { past, still: !!still, near: !!near });
   try { sb.close(); } catch { }
   shut(o);
@@ -360,7 +361,7 @@ console.log('⑨ WHAT WAS CLEARED STAYS CLEARED ON THE PAGE TOO (the chain\'s fo
   const pr = await pageOf(NOASKP, (o) => o.st.readPageAsync(A, C, { limit: 50, beforeMsg: 'm000100' }));
   ok(pr.fired && wordsOf(pr.r.records).some((x) => /tok6[0-4]z/.test(x)), 'RED CONTROL: an agents\' page that does not ask which file it read answers the words from before the clear — the leg above is red on it');
 }
-console.log('⑩ the lookup by id reads from the file that stands (the chain\'s last commit, r7024): a clear placed inside one findRecordAsync walk');
+console.log('⑩ the lookup by id reads from the file that stands (the chain\'s last commit, r7024): a clear placed inside one lookUpRecord walk');
 {
   const look = async (Smod) => {
     const o = open({}, Smod); await fill(o, 6200, T);
@@ -374,7 +375,7 @@ console.log('⑩ the lookup by id reads from the file that stands (the chain\'s 
         const v = t[k]; return typeof v === 'function' ? v.bind(t) : v;
       } });
     };
-    let r; try { r = await o.st.findRecordAsync(A, C, 'm000060'); } finally { fs.promises.open = O0; }
+    let r; try { r = (await o.st.lookUpRecord(A, C, 'm000060')).record; } finally { fs.promises.open = O0; }
     shut(o);
     return { fired, text: r && String(r.text).slice(0, 20) };
   };
@@ -397,7 +398,7 @@ console.log('⑩ the lookup by id reads from the file that stands (the chain\'s 
         const v = t[k]; return typeof v === 'function' ? v.bind(t) : v;
       } });
     };
-    let r; try { r = await o.st.findRecordAsync(A, C, 'm999999'); } finally { fs.promises.open = O0; }
+    let r; try { r = (await o.st.lookUpRecord(A, C, 'm999999')).record; } finally { fs.promises.open = O0; }
     shut(o);
     return { fired, found: !!r && r.vendorId === 'm999999' };
   };
@@ -588,6 +589,18 @@ console.log('⑰ r7290 (3)(a) / r7390 (8) (1): the readers that only read count 
   const PREV = "    } catch (e) { if (e && e.code === 'ECHANGED') throw e; return null; } finally { try { fs.closeSync(fd); } catch {} }\n";
   const rer = await readersEIO(MB.load('src/channel-store.js', anchored(anchored(SRC, FCATCH, PREV, 'the short read only (find)'), OCATCH, PREV, 'the short read only (oldest)'), 'readers-eio-null'));
   ok(rer.planted && rer.find.threw === null && rer.find.got === null && rer.oldest.threw === null && rer.oldest.got === null, `RED CONTROL (only a SHORT read named): the i/o error answers «no such record» (${rer.find.got}) and «none» (${rer.oldest.got})`, rer);
+  // …and one that does not OPEN (B-54e3, 主开发 r16411): not read; only a log that is not there holds nothing
+  const shutLog = async (Smod) => {
+    const o = open({}, Smod); await fill(o, 50, T);
+    const o0 = fs.openSync, file = path.resolve(logOf(o)); let refused = 0;
+    const said = (fn) => { try { const r = fn(); return r ? r.vendorId : 'none'; } catch (e) { return e.code || e.message; } };
+    fs.openSync = function (p, ...a) { if (path.resolve(String(p)) === file) { refused++; throw Object.assign(new Error('a planted refusal'), { code: 'EACCES' }); } return o0.call(this, p, ...a); };
+    let shutSays; try { shutSays = said(() => o.st.findRecord(A, C, 'm000010')); } finally { fs.openSync = o0; }
+    const out = { refused, shut: shutSays, open: said(() => o.st.findRecord(A, C, 'm000010')), absent: said(() => o.st.findRecord(A, 'nobody-wrote-here', 'm000010')) }; shut(o); return out;
+  };
+  const so = await shutLog(S), sor = await shutLog(MB.load('src/channel-store.js', anchored(SRC, "catch (e) { if (e && e.code === 'ENOENT') return null; throw notReadOf(e); }   // B-54e3 (主开发 r16411): nor a log that does not open\n", 'catch { return null; }\n', 'a log that does not open holds nothing'), 'find-shut-is-none'));
+  ok(so.refused >= 1 && so.shut === 'ECHANGED' && so.open === 'm000010' && so.absent === 'none', `⑰ (a) r16411: a log that does not open is «not read» by name (${so.shut}); one that is not there holds nothing (${so.absent})`, so);
+  ok(sor.refused >= 1 && sor.shut === 'none', `RED CONTROL (the release): a log that does not open answers «no such record» (${sor.shut})`, sor);
 
   // (b) THE 64-BYTE PROBE (r7390 (8)): a log CUT AND GROWN BACK ON ITS INODE between two windows of a trim's walk — the walk reaches
   // the size it set out with, the inode and the size pass; only the probe sees that the bytes it set out to carry are gone

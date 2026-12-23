@@ -220,16 +220,17 @@ function dayStartClock() {
 // SINCE r5 a THIRD layer stands one step earlier — the strict dedup REBUILD
 // refuses an unreadable log, and a directory where the log must be is one —
 // so the r1 bytes must have r5 stripped as well (r5's own control is
-// test-channel-store ⑤j).
+// test-channel-store ⑤j), where the set is made (dedupSetAsync, 主开发 r16411).
 {
   const src = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf-8');
+  const MADE = 'const r = await readTailSettled(adapterId, convId, { limit: DEDUP_MAX, raw: true, pick: asKnown, maxBytes: dedupReadBytes, windowBytes: DEDUP_WINDOW_BYTES });';
   const PRE = src
     .replace("      inBatch.add(r.vendorId);\n      fresh.push(r);",
              "      rememberVendorId(set, r.vendorId);\n      fresh.push(r);")
     .replace("    // DURABLE NOW — and only now may the set claim to hold them.\n    for (const r of fresh) rememberVendorId(set, r.vendorId);\n", "")
     .replace("      dedup.delete(`${adapterId}/${convId}`);   // r4: the log is the only witness now\n", "")
-    .replace("if (strict && e.code !== 'ENOENT') throw e; ", "").replace("if (strict) throw e; ", "");
-  ok(PRE !== src && !/DURABLE NOW/.test(PRE) && !/only witness now/.test(PRE) && (PRE.match(/throw e/g) || []).length === (src.match(/throw e/g) || []).length - 2,
+    .replace(MADE, `let r; try { ${MADE.replace('const r', 'r')} } catch { r = { records: [] }; }`);
+  ok(PRE !== src && !/DURABLE NOW/.test(PRE) && !/only witness now/.test(PRE) && src.split(MADE).length === 2 && !PRE.includes(MADE) && PRE.split('catch { r = { records: [] }; }').length === 2,
     'NEGATIVE CONTROL setup: the pre-fix store (the r2 order, the r4 invalidation AND the r5 strict rebuild reverted) was reconstructed from the shipped bytes (a control that cannot be built proves nothing)');
   const storeCopy = patchPath('src', 'channel-store');
   const engCopy = patchPath('src/server', 'channels-engine');
@@ -6548,6 +6549,28 @@ console.log('\n㉓ lane lark-threads: a thread born after its root was stored');
     const g = await run(ENG, 'u', T0 + 100 * 3600e3), n = await run(require(copy), 'u2', T0 + 110 * 3600e3);
     ok(g.refused === 1 && g.ok === false && g.asked === 1 && !g.there && g.asked2 === 2 && verdictOf(g.landed), '(G′) a by-id answer that could not be stored: the pass fails, the hit waits, and the reply is read again and lands', JSON.stringify(g));
     ok(n.refused === 1 && n.ok === false && n.asked2 === 1 && !n.landed, '(G′) CONTROL: the hit let go at the read — the reply never lands (RED under the fix)', JSON.stringify(n));
+    // …and one whose log does not OPEN when it is asked whether the reply is held already (主开发 r16411): not known, so the hit waits and the service is asked nothing
+    const shut = async (tag, at, release) => {
+      const W = mk(); say(W, 'oc_u', 'om_ancient', T0 - 5 * 86400e3);
+      for (let i = 0; i < 60; i++) say(W, 'oc_u', `om_u${String(i).padStart(2, '0')}`, T0 - 4 * 86400e3 + i * 1000);
+      const d = path.join(ROOT, `lkt-${tag}`); writeRecL(d, T0 - 6 * 86400e3); clock = at;
+      const { eng } = mkL(d, W, { EM: ENG }), has = () => eng.store.readTail('larky', 'oc_u', { limit: 500 }).some((r) => r.vendorId === 'om_ulate'), lp = eng.store.logPath('larky', 'oc_u');
+      if (release) { const find = eng.store.findRecord; eng.store.findRecord = (...a) => { try { return find(...a); } catch { return null; } }; }   // the release: a log that does not open holds nothing
+      await eng.pass('larky');
+      W.topicOf.set('om_ancient', 'omt_u'); W.hitThreadIds = false;
+      clock += 31e3; reply(W, 'oc_u', 'om_ancient', 'om_ulate', clock - 3e3); say(W, 'oc_u', 'om_uplain', clock - 2e3);
+      await eng.pass('larky'); await eng.settleWakes();   // the owed read runs and cannot find the reply
+      const open0 = fs.openSync; let looked = 0;
+      fs.openSync = function (p, ...a) { if (String(p) === lp && a[0] === 'r') { looked++; throw Object.assign(new Error('EIO: made up'), { code: 'EIO' }); } return open0.call(this, p, ...a); };
+      const out = {};
+      try { clock += 31e3; await eng.pass('larky'); await eng.settleWakes(); } finally { fs.openSync = open0; }
+      out.looked = looked; out.asked = W.calls.byId.length;
+      clock += 61e3; await eng.pass('larky'); await eng.settleWakes();
+      out.asked2 = W.calls.byId.length; out.landed = has(); eng.stop(); return out;
+    };
+    const s1 = await shut('u3', T0 + 120 * 3600e3, false), s2 = await shut('u4', T0 + 130 * 3600e3, true);
+    ok(s1.looked >= 1 && s1.asked === 0 && s1.asked2 === 1 && verdictOf(s1.landed), '(G′) a hit whose log does not open: it waits, the service is asked nothing; the log well again, the reply is read by its id and lands', JSON.stringify(s1));
+    ok(s2.looked >= 1 && s2.asked === 1, '(G′) CONTROL: taken for «not held» — the service is asked on a guess (RED under the fix)', JSON.stringify(s2));
   }
 
   // ── (H) verify r1 F2 (the event loop): a feed hit waiting for its chat read is NOT asked of the log until that read ran —

@@ -422,6 +422,27 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const v = f4.v;
     ok(f4.ok && R.W.calls.length === 1 && v.queued === 1, `the vendor's «slow down» (429) is obeyed for its stated time — the file stays queued, the card says waiting${f4.ok ? '' : ` — NOT SAID within ${FACT_LOOKS} looks`}`, { view: v, looks: f4.looks });
   }
+  { // B-54e3 (主开发 r16411): THE MESSAGE'S LOG COULD NOT BE READ just now — this computer's disk, no failure of the file: it waits its time at the END of the
+    // queue, the account's other file goes on meanwhile, and once the log reads it is fetched by itself
+    const src = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8'), LINE = /\n    if \(code === 'saved-messages-unread'\) \{ const q = [^\n]*q\.push\(it\); return; \}\n/.exec(src)[0];
+    const copy = (to, tag) => MUT.load('src/server/channels-engine.js', anchored(src, LINE, to, tag), tag);
+    const blindLog = async (E0, tag) => {
+      const clock = { skew: 0 }, R = await rig(`log-unread-${tag}`, [{ name: 'a.pdf', stated: 1 * MB, real: 16 }, { name: 'b.pdf', stated: 1 * MB, real: 16 }], { E0, seams: OPEN, pass: false, clock }), st = R.eng.store;
+      const find = st.lookUpRecord; let bad = null, looks = 0, shut = true;   // the first message asked for is the one whose lines are not to be read
+      st.lookUpRecord = async (a, c, m) => { bad = bad || String(m); if (shut && String(m) === bad) { looks++; return { record: null, unread: 'EIO' }; } return find(a, c, m); };
+      await R.eng.pass('pics', { force: true });
+      const spec = (m) => ({ account: 'pics', kind: 'pics', conv: 'room', msg: m, msgAt: Date.UTC(2026, 10, 30, 12, 0, Number(m.slice(1))), att: `f${m.slice(1)}` }), own = tag === 'own', out = { waited: await settle(() => looks >= 1 && (tag === 'failure' || R.eng.autoView('pics').waiting !== null)), says: (R.eng.autoView('pics').waiting || {}).code || null };
+      const other = bad === 'm0' ? 'f1' : 'f0', turn = async (done) => { clock.skew += 6000; R.eng.attachmentsAuto('pics', 'room', st.readTail('pics', 'room', { limit: 10 }), { by: 'keep' }); return settle(done, own ? FACT_MS : 150); };   // a red's turn is a look: what must not come
+      for (let k = 0; k < 6; k++) { const n = looks; await turn(() => looks > n); }
+      const rec = await st.files.recordOf(spec(bad)); out.other = R.W.calls.includes(other); out.counted = !!(rec && rec.over); out.looks = looks; out.early = R.W.calls.length;
+      shut = false; for (let k = 0; k < 3 && !R.W.calls.includes(`f${bad.slice(1)}`); k++) await turn(() => R.W.calls.includes(`f${bad.slice(1)}`));
+      out.then = R.W.calls.includes(`f${bad.slice(1)}`); try { R.eng.stop(); } catch { /* stopped */ } return out;
+    };
+    const u = await blindLog(ENG, 'own'), uf = await blindLog(copy('\n', 'log-unread-is-a-failure'), 'failure'), uh = await blindLog(copy(LINE.replace('q.push(it)', 'q.unshift(it)'), 'log-unread-at-the-head'), 'head');
+    ok(u.waited && u.says === 'saved-messages-unread' && u.other && !u.counted && u.looks >= 4 && u.early === 1 && u.then, 'a file whose message\'s log cannot be read just now: not counted against it however often, the other file fetched meanwhile, and it is fetched once the log reads', u);
+    ok(uf.counted && !uf.then, 'RED (counted as the file\'s failure): its record says so and no turn asks for it again', uf);
+    ok(!uh.counted && !uh.other, 'RED (put back at the head): the other file waits for as long as that log cannot be read', uh);
+  }
   {
     let asked = 0; const R = await rig('door', files, { seams: { ...OPEN, floorHold: () => { asked++; return new Promise(() => {}); } } });   // a floor read that never answers
     const before = asked, a = R.eng.attachmentsAuto('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 10 }), { by: 'walk' }), during = asked;
@@ -1598,6 +1619,8 @@ console.log('⑦ THE ACCOUNT CARD\'s LINE (r6592 F1 / A8): said only while the f
     'waiting on the back-off after a refusal, and on the background share of the minute (A8: never ahead of a person\'s open) — each its own words, under «no limit» too', en.slice(4));
   ok([null, undefined, {}, { mb: 200, paused: null, waiting: null, queued: 0 }, { mb: 0, paused: { why: 'low', free: GB, floor: 5 * GB } }, { mb: 200, waiting: { code: 'rate-limited', sec: 0 } }].every((v) => say(v) === ''),
     'said ONLY while held: running, OFF (the size 0), no view, a wait already over — no line');
+  { const v = { mb: 200, paused: null, waiting: { code: 'saved-messages-unread', sec: 5 } }, three = [say(v), say(v, mkT(ZH)), say(v, mkT(JA))];   // B-54e3 (r16411)
+    ok(three[0] === 'Automatic attachment download: waiting — the saved messages could not be read just now; it tries again (5 s)' && new Set(three).size === 3 && three.every((x) => /5/.test(x) && !/Lark/.test(x)), 'waiting on this computer\'s own disk (the message\'s log could not be read): said as that in three languages, never as the vendor\'s', three); }
   ok(say({ mb: 200, paused: null, waiting: { code: 'pace', sec: 1 } }) === '' && say({ mb: 200, waiting: { code: 'pace', sec: 1 } }, mkT(ZH)) === '' && say({ mb: 200, waiting: { code: 'pace', sec: 1 } }, mkT(JA)) === '',
     'the form (r8000): waiting on the pace\'s idle time — NO line (a wait of milliseconds; the card says the account\'s own reads), in en / zh / ja');
   for (const [d, name] of [[ZH, 'zh'], [JA, 'ja']]) {

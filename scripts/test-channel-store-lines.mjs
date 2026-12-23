@@ -608,13 +608,13 @@ console.log('⑩ the ids a writer judges by are read off the loop, inside the lo
     const said = [], o = cold(50, { log: { ...quiet, warn: (...a) => said.push(a.join(' ')) } }, Smod), offer = () => o.st.appendRecords(A, C, [rec(49, T), rec(50, T)]).then((x) => `${x.appended} new`, (e) => `refused ${e.code}`), told = [];
     for (let i = 0; i < 2; i++) told.push((await readsOf(o, offer, { refuse: code })).v);
     const after = linesOf(o).length; told.push(await offer());
-    const out = { told: told.join(', '), after, said: said.filter((l) => l.includes('could not be read')).length, stored: count(o, 'm000049'), fresh: count(o, 'm000050') }; shut(o); return out;
+    const out = { told: told.join(', '), after, said: said.filter((l) => l.includes(code === 'ECHANGED' ? 'changed while it was read' : `could not be read (${code})`)).length, stored: count(o, 'm000049'), fresh: count(o, 'm000050') }; shut(o); return out;
   };
   const u = await unread(S), ur = await unread(copy([[READ, READ.replace('const r = ', 'let r; try { r = ').replace('\n', ' } catch { r = { records: [] }; }\n'), 'an unread log taken for an empty one']], 'unread-is-empty'));
   ok(u.told === 'refused EIO, refused EIO, 1 new' && u.after === 50 && u.said === 1 && u.stored === 1 && u.fresh === 1, '⑩ a log that cannot be read refuses the message by the error\'s name and nothing is written; two refusals are said once; offered again when it can be read, it stands once', u);
   ok(ur.told.startsWith('2 new') && ur.stored === 2, `RED CONTROL (taken for an empty log): a stored message is written a second time (${ur.stored})`, ur);
   const cg = await unread(S, 'ECHANGED'), cgr = await unread(copy([['if (e && !noSetSaid.has(key) &&', "if (e && e.code !== 'ECHANGED' && !noSetSaid.has(key) &&", 'a changing log not said']], 'changing-unsaid'), 'ECHANGED');
-  ok(cg.told === 'refused ECHANGED, refused ECHANGED, 1 new' && cg.after === 50 && cg.said === 1 && cg.stored === 1 && cg.fresh === 1, '⑩ a log that changes under every read of it: refused, nothing written, said once; then it stands once', cg);
+  ok(cg.told === 'refused ECHANGED, refused ECHANGED, 1 new' && cg.after === 50 && cg.said === 1 && cg.stored === 1 && cg.fresh === 1, '⑩ a log that changes under every read of it: refused, nothing written, said once and as that, not as a disk that failed; then it stands once', cg);
   ok(cgr.told === cg.told && cgr.said === 0, 'RED CONTROL (not said): refused twice, and the journal holds no word of it', cgr);
   // the account removed while its log is read
   const removed = async (Smod, place = false) => {
