@@ -100,8 +100,8 @@ let seq = 0;
 /** one conversation of a hub as a running one leaves it: its socket's file, its live record, its wrapper's two files, its row. `own`: no socket,
  *  its terminal wired as the hub wires it (it exits by itself, a turn after the hub ends it) · `pooled`: on a pool, with its own link ·
  *  `cfg`: an attach config of its own · `far`: a chat on another machine (doorOf's), its socket the local half's · `pipe`: a chat this machine's own
- *  agent holds (no socket at all) */
-export function conv(h, { own = false, pooled = false, cfg = false, far = false, pipe = false } = {}) {
+ *  agent holds (no socket at all) · `heldThere`: a terminal on that machine whose program its holder keeps (B-fb3d) — with a socket (the local half's), or with `own` none */
+export function conv(h, { own = false, pooled = false, cfg = false, far = false, pipe = false, heldThere = false } = {}) {
   const n = 7300 + seq++, id = `sess-${n}-1800000000000`, sock = `cw-${n}-1800000000000`, name = `Made up ${n}`;
   const c = { id, sock, name, sockFile: path.join(h.root, 'sockets', sock), record: path.join(h.root, 'meta', `${sock}.json`), link: path.join(h.root, 'data', 'pool-links', POOL, id), cfg: path.join(h.root, 'agentd', `session-${id}.json`), exits: 0 };
   if (!own && !pipe) fs.writeFileSync(c.sockFile, '');
@@ -112,7 +112,8 @@ export function conv(h, { own = false, pooled = false, cfg = false, far = false,
   let exit = null;
   const pty = { pid: noProcessPid(4), onData: () => ({ dispose() { } }), onExit(cb) { exit = cb; return { dispose() { } }; }, write() { }, resize() { }, kill() { if (own) setImmediate(() => { c.exits++; exit?.({ exitCode: 0 }); }); } };
   c.session = { name, mode: far || pipe ? 'chat' : 'terminal', backend: 'shell', clients: new Map(), buffer: '', cwd: h.root, createdAt: Date.now(), sockName: sock, socketPath: own || pipe ? null : c.sockFile, pty,
-    ...(pooled ? { _accountId: POOL } : {}), ...(cfg ? { _agentdCfgFile: c.cfg } : {}), ...(far ? { host: 'h-far', hostName: 'Far machine' } : {}), ...(pipe ? { agentdSession: true, keeperSid: id } : {}) };
+    ...(pooled ? { _accountId: POOL } : {}), ...(cfg ? { _agentdCfgFile: c.cfg } : {}), ...(far ? { host: 'h-far', hostName: 'Far machine' } : {}), ...(pipe ? { agentdSession: true, keeperSid: id } : {}),
+    ...(heldThere ? { host: 'h-far', hostName: 'Far machine', keeperSid: `h-${id}`, _dialDeviceId: 'd-far' } : {}) };
   activeSessions.set(id, c.session); h.convs.set(id, c);
   if (own) h.eng.setupSessionPty(c.session, id, pty, { cleanupOnExit: true });
   return c;
@@ -124,9 +125,10 @@ export function doorOf(h, mod = path.join(REPO, WS_REL), { far = {} } = {}) {
   h.say = (id, m) => { const c = h.convs.get(id); h.heard.push({ id, type: m && m.type, m, at: performance.now(), sock: !!c && there(c.sockFile), record: !!c && there(c.record) }); };
   Object.assign(far, { asks: 0, clears: 0 });
   const agent = { killPipeSession: async () => { far.asks++; if (far.gate) await far.gate; return far.answer || null; }, runCmd: async () => { far.clears++; return {}; } };
+  const dialBridge = { close() { }, holds: { stop: async () => { far.asks++; await sleep(20); return far.answer || { answer: 'ENDED', pid: null }; }, owe: async () => true } };   // `heldThere`: the machine's word on the program it kept
   const hosts = { get: () => ({ name: 'Far machine', transport: far.ssh ? 'ssh' : 'dial' }), sshArgs: () => { far.asks++; return ['far-machine']; }, sshEnv: () => ({ PATH: far.ssh }), held: () => false, deviceBounded: async () => agent, device: async () => agent, invalidateDiscovery() { } };
   const accounts = Object.assign(Object.create(AccountManager.prototype), { dataDir: path.join(h.root, 'data'), _state: { accounts: [{ id: POOL, type: 'pooled' }] }, _save() { } });
-  const ctx = new Proxy({ activeSessions, WS_OPEN: 1, BUFFERS_DIR: path.join(h.root, 'buffers'), SOCKETS_DIR: path.join(h.root, 'sockets'), DTACH_CMD: 'dtach', NODE_CMD: process.execPath, fs, path, os, telemetry: { record() { } }, hosts, accounts,
+  const ctx = new Proxy({ activeSessions, WS_OPEN: 1, BUFFERS_DIR: path.join(h.root, 'buffers'), SOCKETS_DIR: path.join(h.root, 'sockets'), DTACH_CMD: 'dtach', NODE_CMD: process.execPath, fs, path, os, telemetry: { record() { } }, hosts, dialBridge, accounts,
     serverNotice: (key, text, o) => { h.notices.push({ key, text, o }); return 1; }, activeSessionsPayload: () => [], broadcastActiveSessions() { h.lists++; }, refreshWebuiPids() { }, broadcastToSession: (s, id, m) => h.say(id, m), readLayouts: () => ({}), writeLayouts() { },
     deleteSessionMeta: h.eng.deleteSessionMeta, readSessionMeta: h.eng.readSessionMeta, writeSessionMeta: h.eng.writeSessionMeta }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
   const on = {}, hears = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } };
