@@ -193,10 +193,12 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
     const pick = new Set((Array.isArray(terminate) ? terminate : []).map(String));
     const listNow = async () => { const snap = await listFacts.list(); return Array.isArray(snap && snap.conversations) ? snap.conversations : []; };
     let now = await listNow();
-    /** THE RUN A ROW NAMES (round 690): the window this first list shows it in. A live one in another window by now was STARTED AGAIN while an earlier
-     *  row's end was out: another run, which nobody saw on the card — never ended by this press, idle or a terminal (whose reasons never change) as it may be */
+    /** THE RUN A ROW NAMES (round 690, r16864): the window its card drew it in (`run`). A live one in another window by now was STARTED AGAIN since, before the
+     *  press or while an earlier row's end was out: another run, which nobody saw on the card — never ended by this press, idle or a terminal (whose reasons
+     *  never change) as it may be. A card drawn before the update names no window: its press goes by this first list (nothing tells whether that run is the one it
+     *  showed, and «something started in it» would be said of every row) */
     const first = now, rowIn = (list, key) => list.find((x) => x && x.key && x.key === key) || null;
-    const again = (key, id) => { const f = rowIn(first, key); return !(f && f.state !== 'ended' && f.id === id); };
+    const again = (key, id) => { const d = rowIn(rows, key), f = rowIn(first, key); return d && d.run ? d.run !== id : !(f && f.state !== 'ended' && f.id === id); };
     /** The row as it is NOW (row B-ce17): the list is read once and an earlier row's end may take half a minute, so a live one is read again from
      *  memory (no pass; what only the pass measures stays as listed) — what began in it since is met. Where its window is gone or holds another
      *  conversation by now, the list is asked anew: it runs in another window (`again`), or it has ended — never the end of what that window holds now.
@@ -239,7 +241,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
       const pv = EP.pressVerdict(d, nowRow);
       if (pv.verdict === 'ended' || pv.verdict === 'gone') { out.ended.push(d); await ticksOfEnded(d.key); continue; }
       if (pv.verdict === 'changed') { out.changed.push({ ...d, added: pv.added }); still.push({ ...pv.row, changed: pv.added }); continue; }
-      if (pv.verdict === 'unplaced') { out.failed.push({ ...d, failed: UNPLACED.code, why: UNPLACED.why }); still.push({ ...pv.row, failed: UNPLACED.code }); continue; }
+      if (pv.verdict === 'unplaced') { out.failed.push({ ...d, failed: UNPLACED.code, why: UNPLACED.why }); still.push({ ...pv.row, run: d.run || pv.row.run, failed: UNPLACED.code }); continue; }   // …its run stays the one the card drew: nobody was told of another
       // law 4: the ticks THIS row's jobs carry — only jobs that wake this very conversation, and only when it is really ended
       // B-f276 (主开发 r5074 (2)): the jobs engine HELD — whose ticks these are cannot be read: the press is NOT done for this row, the hold named
       { const h = jobsHeld();
@@ -267,7 +269,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
       const went = !!(r && r.ok === false && r.code === 'not_found');
       if (r && r.ok === false && !went) {
         out.notBack.push(...await ticksBack(stored, by));   // not ended ⇒ its jobs' ticks go back to what stood before this press
-        out.failed.push({ ...d, failed: r.code || 'failed', ...(r.why ? { why: String(r.why) } : {}) }); still.push({ ...EP.drawnRow(at), failed: r.code || 'failed' }); continue;   // 主开发 r9058 (3): the end's own words (end_broke) ride the answer
+        out.failed.push({ ...d, failed: r.code || 'failed', ...(r.why ? { why: String(r.why) } : {}) }); still.push({ ...EP.drawnRow(at), run: d.run || at.id || null, failed: r.code || 'failed' }); continue;   // 主开发 r9058 (3): the end's own words (end_broke) ride the answer
       }
       (went ? out.ended : out.terminated).push({ ...d, ...(r && r.unconfirmed ? { why: String(r.why) } : {}) });
       for (const x of mine) (x.grant ? out.granted : out.withdrawn).push({ id: x.id });

@@ -33,7 +33,8 @@ function targetsOf(raw) {
 }
 
 /** THE ROW the card draws, from a conversations.list row (the one builder): its key, name, idle stamp, memory, and the verdict's
- *  busy CODES with the counts a person's words need. `n` = the count a reason names (background tasks, held prompts, asks, jobs). */
+ *  busy CODES with the counts a person's words need. `n` = the count a reason names (background tasks, held prompts, asks, jobs). `run` = the
+ *  window it runs in as it is drawn: the press ends THAT run and no later one of the same conversation (row B-ce17, 主开发 r16864). */
 function drawnRow(row) {
   const r = row && typeof row === 'object' ? row : {};
   const v = Array.isArray(r.busy) ? { busy: r.busy } : { busy: [{ code: 'facts_unknown' }] };   // the list builder's own verdict (shapeRow carries `busy`); a row without one is unknown — never ticked (this module requires nothing: the client bundle draws the card)
@@ -47,7 +48,7 @@ function drawnRow(row) {
   const busy = (v.busy || []).map((b) => { const c = String(b.code), k = n(c); return k !== null ? `${c}:${k}` : c; });   // FLAT strings «code» / «code:n» (a For-you card nests 4 deep at most)
   return { key: String(r.key || ''), name: typeof r.name === 'string' ? r.name.slice(0, 120) : '', ended: r.state === 'ended',
     idleSince: typeof r.idleSince === 'number' || typeof r.idleSince === 'string' ? r.idleSince : null,
-    memBytes: Number.isFinite(r.memBytes) ? r.memBytes : null, busy, pick: !busy.length && r.state !== 'ended' };
+    memBytes: Number.isFinite(r.memBytes) ? r.memBytes : null, busy, pick: !busy.length && r.state !== 'ended', run: typeof r.id === 'string' && r.id ? r.id : null };
 }
 
 /** One busy entry → { code, n } — a flat «code» / «code:n» string, or an object { code, n }. */
@@ -57,7 +58,7 @@ const codesOf = (d) => (d && Array.isArray(d.busy) ? d.busy.map((b) => busyOf(b)
 /** THE PRESS'S JUDGEMENT of one row: what the card DREW against the row NOW (the same builder, read at the press). →
  *  { verdict: 'end' } — nothing runs now that the card did not show (the person saw what is cut off);
  *  { verdict: 'changed', added:[codes], row } — something runs now that the card did not show: NOT ended, drawn again. So is a conversation STARTED
- *  AGAIN under the press (`now.again`: it stands in another window than the press's first list showed): another run, whatever runs in it;
+ *  AGAIN since (`now.again`: it stands in another window than the one its card drew): another run, whatever runs in it;
  *  { verdict: 'unplaced', row } — which window it runs in cannot be told (`now.unplaced`): nothing is ended for it, at any press;
  *  { verdict: 'ended' } — it ended meanwhile (said, not an error); { verdict: 'gone' } — no row by that key any more. */
 function pressVerdict(drawn, now) {
