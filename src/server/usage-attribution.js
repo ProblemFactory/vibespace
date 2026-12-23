@@ -15,7 +15,7 @@ const { capsOf } = require('../backend-caps.js');
  *  with NO member (an unplaced one: the line in force stays — what a process running before the unplacing still bills), and for a
  *  pool whose harness holds its login while the conversation's own held row is not in the record yet (its next write writes it).
  *  → { write: true, id } or { write: false, why } */
-function oneAnswerFor(pool, sessKey) {
+function oneAnswerFor(pool, sessKey, { shown = false } = {}) {
   if (!sessKey) return { write: false, why: 'no-key' };
   const st = accounts.slotTransitions;
   let one = null;
@@ -28,6 +28,7 @@ function oneAnswerFor(pool, sessKey) {
   if (!one) {
     // r6570 2.: A DEFAULT FOLLOWER IN A POOL WHOSE DEFAULT HAS NO ROW (a pool older than the record, never moved): the default member's
     // answer, as the release wrote it — never «no line», which the usage history reads as the machine's own login. An unplaced one has none
+    if (shown) { const d = accounts.linkShown(pool, sessKey).id; return d ? { write: true, id: d, why: 'no-row-default' } : { write: false, why: 'no-row' }; }   // B-54e3 U1c: a list's ask — the same member from memory, no link of the disk
     let unplaced = false; try { unplaced = !!(accounts.unplacedOf(pool, sessKey) || accounts.unplacedOf(pool, null)); } catch { unplaced = true; }
     if (unplaced) return { write: false, why: 'no-member' };
     let d = null; try { d = accounts.poolCurrentFor(pool, sessKey) || null; } catch { d = null; }
@@ -92,13 +93,13 @@ function holdGoneSaid(sid, stamp) {
  *  conversation's last request went to (noteModelRequest's stamp) and the member its next one goes to (cacheFactsOf's «lost» side),
  *  handed by the hub's wiring (server.js). → a member id, or null where the record cannot say (no key, a held or unread ledger, a
  *  lagging write, no member) and for a hold that names a member that no longer exists */
-function memberAnswerFor(session) {
+function memberAnswerFor(session, { shown = false } = {}) {   // `shown`: a list's ask (B-54e3 U1c)
   try {
     const pool = session && session._accountId;
     if (!pool || accounts.get(pool)?.type !== 'pooled') return null;
     const hold = holdOf(pool, session._heldPoolMember || null);
     if (hold) return hold.gone ? null : hold.id;
-    const one = oneAnswerFor(pool, session._webuiId || null);
+    const one = oneAnswerFor(pool, session._webuiId || null, { shown });
     return one.write ? one.id : null;
   } catch { return null; }
 }

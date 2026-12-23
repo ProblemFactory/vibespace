@@ -75,7 +75,7 @@ const settledOf = async (am, what) => {
   return quiet;
 };
 console.log('§1 ensureSessionPoolLink notifies, once per burst');
-const { AccountManager } = require('../src/accounts.js');
+const { AccountManager } = require('../src/accounts.js'), REPOINT = require('../src/account-material.js').repointPoolSymlink;
 {
   const { am, A, B, pool, seen } = mk(AccountManager);
   await settledOf(am, '§1');   // r4434: the set-up settled — never one tick
@@ -126,12 +126,14 @@ console.log('§2 noteDeviceRepoint (the daemon\'s re-point, recorded after the f
   await settledOf(am, '§2');   // r4434: the set-up settled — never one tick
   seen.links = 0; seen.changes = 0;
   const at = Date.now();
+  REPOINT(am.sessionPoolLinkPath(pool, 'sess-1'), am.subDir(B), null);   // the daemon moved the link itself; its word of it follows
   const row = am.noteDeviceRepoint({ link: am.sessionPoolLinkPath(pool, 'sess-1'), poolId: pool, from: am.subDir(A), to: B, at, why: 'sealed-orders' });
   await tick();
   ok(gateOf(row) && row.sessionId === 'sess-1' && seen.links === 1 && seen.changes === 0, 'a per-session row ⇒ onSessionLinks (the payload\'s auth.poolTarget moved)', { row, seen });
   const dup = am.noteDeviceRepoint({ link: am.sessionPoolLinkPath(pool, 'sess-1'), poolId: pool, from: am.subDir(A), to: B, at, why: 'sealed-orders' });
   await tick();
   ok(dup === null && seen.links === 1, 'a replayed duplicate (the daemon re-delivers until acked) records nothing and says nothing', seen);
+  REPOINT(path.join(am.dataDir, 'subs', pool), am.subDir(B), null);
   const drow = am.noteDeviceRepoint({ link: path.join(am.dataDir, 'subs', pool), poolId: pool, from: am.subDir(A), to: B, at: at + 1, why: 'sealed-orders' });
   await tick();
   ok(gateOf(drow) && drow.sessionId === null && seen.changes === 1, 'a default row ⇒ onChange (the list\'s `current` moved as well as every linkless conversation)', { drow, seen });
@@ -142,7 +144,7 @@ const MUT = mutantCopies('badge-link', REPO);
 {
   const src = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
   const NOTIFY = /\n[ \t]*this\._notifyLinks\(\);[^\n]*(\n[ \t]*return link;)/;
-  ok(gateOf(NOTIFY.test(src)) && src.match(/this\._notifyLinks\(\);/g).length === 3, 'the notify is spelled once in ensureSessionPoolLink (+ once in noteDeviceRepoint, + once in noteCkptMeasured — B-437e U1: the files check\'s state rides the session list) — the control patches exactly it');
+  ok(gateOf(NOTIFY.test(src)) && src.match(/this\._notifyLinks\(\);/g).length === 5, 'the notify is spelled once in ensureSessionPoolLink (+ once in noteDeviceRepoint, + once in noteCkptMeasured — B-437e U1: the files check\'s state rides the session list, + once in _keepLinksRead and once in _seenLink — B-54e3 U1c: the start\'s links, read; a link another hand moved, met by a reader that decides) — the control patches exactly it');
   const { AccountManager: Pre } = MUT.load('src/accounts.js', editAnchor(src, NOTIFY, '$1', "src/accounts.js"), 'pre-fix');
   const { am, B, pool, seen } = mk(Pre);
   await settledOf(am, '§3');   // r4434: the set-up settled — never one tick

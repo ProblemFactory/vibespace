@@ -81,7 +81,7 @@ function world({ backend = 'claude', hot = true, AMC = AccountManager, answerThr
       getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
       getAutoResume: () => autoResume, getQuotaProbe: () => null, getSessionMetaStore: () => null,
       // B-87fd (3) the readings stage (主开发 r9206): THE HUB's WIRING, as server.js hands it — the cost writer's one answer over this world's stores
-      memberAnswerFor: answerThrows ? () => { throw new Error('a stand-in for a wire that throws'); } : (s0) => require(path.join(REPO, 'src/server/usage-attribution.js')).create({ activeSessions: sessions, accounts: am, usageHistory: { recordAttribution() { } } }).memberAnswerFor(s0),
+      memberAnswerFor: answerThrows ? () => { throw new Error('a stand-in for a wire that throws'); } : (s0, o0) => require(path.join(REPO, 'src/server/usage-attribution.js')).create({ activeSessions: sessions, accounts: am, usageHistory: { recordAttribution() { } } }).memberAnswerFor(s0, o0),
     });
     const name = (x) => (x === P ? 'the pool P' : x === id.A ? 'A' : x === id.B ? 'B' : x == null ? 'nobody' : String(x));
     return { am, eng, P, id, backend, sessions, name, root, dataDir, app };   // app: the engine's own slot record (app.locals.slotTransitions), for r12966 (2)
@@ -870,7 +870,7 @@ ck('COST (the cure): the line, found or not found, names what the process really
 console.log('THE READINGS STAGE (r6623): the 47 rows against the one answer, scene by scene');
 const READ_ROWS = [];
 for (const m of parityText.matchAll(/^ {2}\['([^']+)', '([^']+)', '([^']+)', '([a-z]+)', (\d+)\]/gm)) if (m[4] === 'readings') READ_ROWS.push({ resolver: m[1], file: m[2], fn: m[3], n: Number(m[5]) });
-ck(`the readings stage's rows are read from test-billing-slot-parity's ROWS (${READ_ROWS.length})`, READ_ROWS.length === 48, READ_ROWS.length);   // r9206: linkMemberOf's two rows are servedMemberOf's, and servedMemberOf's own test-world row   // + the turn wall's two (wallSlotFor@guardReadingTarget, heldPoolMemberFor@rejectionStampFor)
+ck(`the readings stage's rows are read from test-billing-slot-parity's ROWS (${READ_ROWS.length})`, READ_ROWS.length === 49, READ_ROWS.length);   // + U1c's one (a row's cache time: poolMemberOfSession as a list asks it, from memory)   // r9206: linkMemberOf's two rows are servedMemberOf's, and servedMemberOf's own test-world row   // + the turn wall's two (wallSlotFor@guardReadingTarget, heldPoolMemberFor@rejectionStampFor)
 const RS = (s) => ({ ...s });   // each probe asks its own copy (readingSlotFor stamps the turn's reading slot on the session it is handed)
 const RUN_R = {
   sessionBillingMember: RUN.sessionBillingMember, creditIdentityFor: RUN.creditIdentityFor, liveQuotaKeyFor: RUN.liveQuotaKeyFor, _wallScope: RUN._wallScope,
@@ -885,6 +885,7 @@ const RUN_R = {
   linkMemberOf: (w, s) => w.eng.linkMemberOf(RS(s)) ?? null,
   projectionBillingIndex: (w, s) => { w.sessions.set(s._webuiId, s); try { const m = w.eng.projectionBillingIndex(); for (const [k, list] of (m || new Map())) if ((list || []).some((x) => x === s || x === s._webuiId || (x && x._webuiId === s._webuiId))) return k; return ABSTAIN; } finally { w.sessions.delete(s._webuiId); } },
   servedMemberOf: (w, s) => w.eng.servedMemberOf(RS(s)) ?? null,   // B-87fd (3) r9206: the one answer as the engine asks it (asked last: the held memo has run)
+  poolMemberOfSession: (w, s) => (w.am.poolMemberOfSession(w.P, RS(s), null, { shown: true }) || {}).id ?? null,   // B-54e3 U1c (shownCacheFactsOf): the member as a list asks it, from memory
 };
 const DERIVED_R = {   // the row's answer IS that resolver's, by its own text
   'poolCurrentFor|liveQuotaKeyFor': { from: 'liveQuotaKeyFor', pin: [engText, 'accounts.poolCurrentFor(key, session._webuiId) || accounts.poolCurrent(key) || key', 'liveQuotaKeyFor answers the link, the default or the pool\'s own id'] },
@@ -1049,7 +1050,7 @@ console.log('THE READINGS STAGE\'s CURE (r9206): the served-by stamp and the cac
     ck(`READINGS CURE (r9244 (5)): a wire that throws says nobody (${w.name(a1 ?? null)}, ${w.name(a2 ?? null)}) and is said ONCE in the journal (${said})`, a1 == null && a2 == null && said === 1, { a1, a2, said }); }
   // (4) THE HUB's WIRING IS PINNED: server.js hands the engine the one answer from the writer's own create(); a hub without the wire is RED
   const SV = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), UAT = fs.readFileSync(path.join(REPO, 'src/server/usage-attribution.js'), 'utf8');
-  const WIRE = '  memberAnswerFor: (s) => memberAnswerFor(s),', MADE = "const { recordUsageAttribution, memberAnswerFor } = require('./src/server/usage-attribution.js').create(";
+  const WIRE = '  memberAnswerFor: (s, o) => memberAnswerFor(s, o),', MADE = "const { recordUsageAttribution, memberAnswerFor } = require('./src/server/usage-attribution.js').create(";
   const wired = (sv) => { const i = sv.indexOf("require('./src/server/usage-pool-engine.js').create({"); const j = i >= 0 ? sv.indexOf('\n});', i) : -1; return i >= 0 && j > i && sv.slice(i, j).includes(WIRE) && sv.includes(MADE) && UAT.includes('  return { recordUsageAttribution, memberAnswerFor };'); };
   ck('READINGS CURE (4): the hub\'s wiring hands the engine the cost writer\'s one answer (server.js: usage-attribution\'s create() gives memberAnswerFor, the engine\'s create() takes it)', wired(SV));
   ck('READINGS CURE RED (4): a server.js that forgot the wire is red here, never quietly the link\'s reading', !wired(SV.replace(WIRE, '')));
@@ -1064,7 +1065,7 @@ console.log('THE POOL STAGE (r9161 (2)): the rows against the one answer, scene 
 {
   const POOL_ROWS = [];
   for (const m of parityText.matchAll(/^ {2}\['([^']+)', '([^']+)', '([^']+)', '([a-z]+)', (\d+)\]/gm)) if (m[4] === 'pool') POOL_ROWS.push({ resolver: m[1], file: m[2], fn: m[3], n: Number(m[5]) });
-  ck(`the pool stage's rows are read from test-billing-slot-parity's ROWS (${POOL_ROWS.length})`, POOL_ROWS.length === 84, POOL_ROWS.length);   // the cure (r9268): 80 − the five reads it replace; B-ca30 unit 2: + the press plan's two asks and the warned mark's oned + its three asks of the one answer; + B-ca30 unit 1's two asks; + B-0444's one ask of the pool's default (accounts.cliHomes: the home a NEW conversation of a pool would run under, never a bill — a DEFAULT row; 主开发 r12020 A2)
+  ck(`the pool stage's rows are read from test-billing-slot-parity's ROWS (${POOL_ROWS.length})`, POOL_ROWS.length === 85, POOL_ROWS.length);   // + U1c's one (the conversation's strip in a list: poolMemberOfSession from memory)   // the cure (r9268): 80 − the five reads it replace; B-ca30 unit 2: + the press plan's two asks and the warned mark's oned + its three asks of the one answer; + B-ca30 unit 1's two asks; + B-0444's one ask of the pool's default (accounts.cliHomes: the home a NEW conversation of a pool would run under, never a bill — a DEFAULT row; 主开发 r12020 A2)
   const accText = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
   const CHOOSER_P = {   // the row picks a target (a member to move to, a default to set, a way back): it reads no conversation's payer
     fallbackBackVerdict: 'the way back from a fallback: its verdict on the member to return to', fallbackBackTarget: 'the way back\'s target', fallbackDefaultTarget: 'the fallback\'s target for the default',
@@ -1240,7 +1241,7 @@ console.log('THE POOL STAGE\'s CURE (r9268): the eviction, the alternative and t
     ck(`POOL CURE RED (the release) NOBODY, a follower: the default's member B is marked and the default moved off it (${J(r)})`, J(r.marked) === J(['B']) && r.dflt === 'B→A', r); }
   ck('POOL CURE (r9268 (i)) the nobody road IS the eviction\'s own and starts no turn: the eviction calls no continue (the pass\'s paced continue is the pass\'s own), its restart goes through the one door only where the pool is not hot, and the default moves only off the member that failed (none at nobody)',
     (() => { const i0 = engText.indexOf('function notePoolAuthFailure('), i1 = engText.indexOf('\n}\n', i0); const body = i0 > 0 ? engText.slice(i0, i1) : ''; return !!body && !engText.includes('function authFailureNobody(') && !body.includes('paceContinue') && !body.includes('offerNext') && body.includes('    if (!a.hot) {\n') && body.includes('      sendColdRestart(poolId, affected, now);\n') && body.includes('    const defaultMoved = !nobody && accounts.poolCurrent(poolId) === memberId;\n'); })());
-  ck('POOL CURE (r9377) the chip asks the press\'s own-link predicate (server.js sessionAuth: poolOwnLink is hasOwnPoolLink, the one setConversationPin re-points by)', serverText.includes('poolOwnLink: hasOwnPoolLink(a.id, s._webuiId || null), placement:') && engText.includes('  const own = hasOwnPoolLink(poolId, sid);\n') && !fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8').includes('sessionHasOwnLink('));
+  ck('POOL CURE (r9377) the chip asks the press\'s own-link predicate (server.js sessionAuth: poolOwnLink is hasOwnPoolLink, the one setConversationPin re-points by)', serverText.includes('poolOwnLink: hasOwnPoolLink(a.id, s._webuiId || null, { shown: true }), placement:') && engText.includes('  const own = hasOwnPoolLink(poolId, sid);\n') && !fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8').includes('sessionHasOwnLink('));
   { const sc6 = COST_SCENES.find((x) => x.key === 'H6'); const { w, s } = await sc6.make(() => sc6.W(AccountManager)(engX)); let own = null; await quiet(async () => { own = w.eng.hasOwnPoolLink(w.P, s._webuiId); });
     ck(`POOL CURE (r9377) the predicate counts an UNPLACED conversation as its own (H6: ${own}) — the chip now says what the press does there`, own === true, own); }
   ck('POOL CURE (r9360) the nobody road\'s said-once line and throttle are swept LAZILY, at the next such line, for conversations no longer live (its own text)', engText.includes("for (const k of _authNobodySaid.keys()) if (!activeSessions.has(k)) _authNobodySaid.delete(k);") && engText.includes("if (k.startsWith('nobody:') && !activeSessions.has(k.slice(7))) _authNoteAt.delete(k);"));
@@ -1331,7 +1332,7 @@ console.log('THE ROUTES STAGE (r9161 (2)): the rows against the one answer, scen
   const PM = TX('src/routes/provider-models.js'), AUR = TX('src/server/account-usage-routes.js'), CHE = TX('src/server/channels-engine.js'), CHW = TX('src/server/channels-wiring.js'),
     RCR = TX('src/routes/reset-credit.js'), SES = TX('src/routes/sessions.js'), BRR = TX('src/server/bulk-resume-routes.js');
   const RUN_T = {   // resolver|fn → [its file's text, the route's own line, what a person sees from it]
-    'poolMemberOfSession|poolAuth': [serverText, 'curId = accounts.poolMemberOfSession(a.id, s, s._webuiId || null).id || null;', 'the card\'s pool chip: the member it bills (poolTarget)'],
+    'poolMemberOfSession|poolAuth': [serverText, 'curId = accounts.poolMemberOfSession(a.id, s, s._webuiId || null, { shown: true }).id || null;', 'the card\'s pool chip: the member it bills (poolTarget)'],
     'poolMemberOfSession|accountOfSession': [PM, 'try { m = acctGet(accounts.poolMemberOfSession(a.id, s, s._webuiId || null).id); } catch { }', 'the model menu\'s account: the member it bills, else the pool itself'],
   };
   const FLAG_T = {
@@ -1348,7 +1349,7 @@ console.log('THE ROUTES STAGE (r9161 (2)): the rows against the one answer, scen
     'stoppedPlan|stopped': [BRR, 'const plan = ar.stoppedPlan(now);', 'stoppedPlan'],
   };
   const DEFAULT_T = {
-    'poolCurrent|poolDefault': [serverText, 'poolDefault: (() => { try { const d = accounts.poolCurrent(a.id);', 'the chip\'s tooltip: the pool\'s default'],
+    'poolCurrent|poolDefault': [serverText, 'poolDefault: (() => { try { const d = accounts.poolCurrent(a.id, { shown: true });', 'the chip\'s tooltip: the pool\'s default'],
     'poolCurrent|(module)': [AUR, 'const after = accounts.poolCurrent(id);', 'a pool\'s default before and after its own change (the answer\'s «retargeted»)'],
   };
   const CHOOSER_T = {
@@ -1370,8 +1371,11 @@ console.log('THE ROUTES STAGE (r9161 (2)): the rows against the one answer, scen
     await quiet(async () => {
       try { const r = w.am.poolMemberOfSession(w.P, s, s._webuiId || null) || {}; a.id = r.id ?? null; a.held = !!r.held; } catch (e) { a.id = 'THREW ' + (e && e.message); a.held = null; }
       try { a.link = w.am.poolCurrentFor(w.P, s._webuiId) ?? null; } catch (e) { a.link = 'THREW ' + (e && e.message); }
+      try { const v = w.am.poolMemberOfSession(w.P, s, s._webuiId || null, { shown: true }) || {}; a.shown = v.id ?? null; a.shownHeld = !!v.held; a.own = [w.eng.hasOwnPoolLink(w.P, s._webuiId), w.eng.hasOwnPoolLink(w.P, s._webuiId, { shown: true })]; a.dflt = [w.am.poolCurrent(w.P), w.am.poolCurrent(w.P, { shown: true })]; a.one = [w.eng.servedMemberOf(s), w.eng.servedMemberOf(s, { shown: true })]; } catch (e) { a.shown = 'THREW ' + (e && e.message); }
     });
     RA[sc.key] = a;
+    // B-54e3 U1c: a list asks the same rule from memory — in every scene the member, the hold, the own link and the default it shows are the links'
+    ck(`ROUTES ${sc.key}: what a list shows from memory is what the links say (${w.name(a.shown)}, held ${a.shownHeld}, own ${a.own}, the default ${(a.dflt || []).map((x) => w.name(x))}, the next request ${(a.one || []).map((x) => w.name(x))})`, a.shown === a.id && a.shownHeld === a.held && !!a.own && a.own[0] === a.own[1] && a.dflt[0] === a.dflt[1] && a.one[0] === a.one[1], a);
   }
   const OUT = ROUTE_ROWS.map((r) => {
     const k = kindT(r), per = {};

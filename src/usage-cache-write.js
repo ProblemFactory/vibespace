@@ -798,7 +798,7 @@ function setAsideReading({ cacheDir, key, backend = null, now = Date.now() }) {
 function readingsWait(key) { return (_owed.get(String(key)) || []).length; }
 function readingUnread(key) { const u = _unread.get(String(key)); return u ? { ...u, owed: (_owed.get(String(key)) || []).length } : null; }
 
-function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, source = null, familyOf = null, backend = null, onRefuse = null, replace = false, overageStated = null, guessMarks = null, ownAfter = null, phaseOf = null, wholeStatement = false, authoritativeScopes = null, absentWindows = null, passiveAnswer = null, stated = null, refused = null, refusalMarks = null }) {
+function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, source = null, familyOf = null, backend = null, onRefuse = null, replace = false, overageStated = null, guessMarks = null, ownAfter = null, phaseOf = null, wholeStatement = false, authoritativeScopes = null, absentWindows = null, passiveAnswer = null, stated = null, refused = null, refusalMarks = null, onlyNewer = false }) {
   if (!cacheDir || !key) return { ok: false, why: 'no cacheDir/key', noTarget: true };   // r13216 (1): the kind by its name (refusalWords)
   const file = cacheFileFor(cacheDir, key);
   const at = Number(measuredAt) || Number(obj && obj.fetchedAt) || Date.now();
@@ -834,6 +834,9 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
   // still listed: the mark lifts at the caller, once every waiting reading landed)
   if (!_owed.has(String(key))) clearUnread(key);
   storedObj = stored.state === 'data' ? (stored.value || null) : null;
+  // B-54e3 (round 553): a caller that judged «mine is newer» by what is SHOWN — a reply kept since its last look — is judged here, by the file
+  // as it stands: a reading no newer than the stored one writes nothing over it
+  if (onlyNewer && storedObj && at <= (Number(storedObj.fetchedAt) || 0)) return { ok: true, kept: true };
   if (!replace) prevObj = storedObj;
   let prevSet = quotaModel.makeLimitSet({ identity: key });
   if (prevObj) {

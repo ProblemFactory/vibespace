@@ -1059,7 +1059,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     const s3 = w.mk(3); s3._heldPoolMember = w.B; w.wam.noteHeldStart(w.P, s3._webuiId, w.B);   // spawned after the switch: its start's row names B
     rec({ backendSessionId: 'thread-3', accountId: w.P });
     ok('R16 …a conversation spawned after the switch (stamped B) bills B', rows.length === 2 && rows[1].acct === w.B, JSON.stringify(rows));
-    ok('R16 the billing badge reads the same rule (sessionAuth poolAuth → accounts.poolMemberOfSession) and it answers A for the held process', gateOf(/const poolAuth = \(a\) => \{[^\n]*accounts\.poolMemberOfSession\(a\.id, s, s\._webuiId \|\| null\)\.id/.test(read('server.js'))) && w.wam.poolMemberOfSession(w.P, w.ss[0]).id === w.A);
+    ok('R16 the billing badge reads the same rule (sessionAuth poolAuth → accounts.poolMemberOfSession) and it answers A for the held process', gateOf(/const poolAuth = \(a\) => \{[^\n]*accounts\.poolMemberOfSession\(a\.id, s, s\._webuiId \|\| null, \{ shown: true \}\)\.id/.test(read('server.js'))) && w.wam.poolMemberOfSession(w.P, w.ss[0]).id === w.A && w.wam.poolMemberOfSession(w.P, w.ss[0], null, { shown: true }).id === w.A);
     const oldTxt = body.replace('      acct = one.id;\n', '      acct = accounts.poolCurrentFor(acct, sessKey) || null;\n');
     ok('R16 NEGATIVE CONTROL: the patch hit the production text', oldTxt !== body);
     const rowsN = []; resolver(oldTxt, w, rowsN)({ backendSessionId: 'thread-1', accountId: w.P });

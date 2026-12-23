@@ -250,6 +250,8 @@ export const ROWS = Object.freeze([
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'executeFallbackBack', 'pool', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'fallbackMoveBack', 'pool', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'fallbackStatus', 'pool', 1],
+  ['poolMemberOfSession', 'src/server/usage-pool-engine.js', 'fallbackFactOf', 'pool', 1],   // B-54e3 U1c: the same, for a list (from memory)
+  ['poolMemberOfSession', 'src/server/usage-pool-engine.js', 'shownCacheFactsOf', 'readings', 1],   // B-54e3 U1c: whose billing state a row's cache time is inferred from (from memory)
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'fallbackFactOf', 'pool', 1],   // B-d578 r3918: the conversation's own strip — is it held by a fallback provider
   ['fallbackBackVerdict', 'src/server/usage-pool-engine.js', 'fallbackFactOf', 'pool', 1],   // B-d578 r3918: the member that can take it back NOW (the pool row's verdict)
   ['fireIdentity@src/server/auto-resume.js', 'src/server/auto-resume.js', 'identityFor', 'pile', 1],
@@ -641,6 +643,7 @@ export const CONSUMERS = Object.freeze({
   "pressSpend": {"file": "src/server/auto-resume.js", "fields": [], "why": "B-9a24 U1: the press's one test asks the bulk resume's attended door (authorizeSpendBatch) for one conversation; it returns only a boolean and the door's refusal code for the reply."},
   "beforeAutoResumeFire": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Pre-fire gate: sessionBillingMember and _wallScope pick the probe target and the verdict scope; it returns only a boolean go/no-go."},
   "gateOnFiled": {"file": "src/server/usage-pool-engine.js", "fields": ["why"], "why": "r5798: the pre-fire gate's judgement on the FILED reading for the offer road (no read, no schedule); _wallScope names the verdict scope; it returns ok and the verdict's reason words (`why`), which may name a member as the verdict does."},
+  "shownCacheFactsOf": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-54e3 U1c: cacheFactsOf for a list: the pooled conversation's member as its row shows it only reads overage state; returns prompt-cache facts, no account."},
   "cacheFactsOf": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns prompt-cache facts (TTL, lost, inFlight); usageCacheKeyFor only reads overage state and servedMemberOf (the one answer) only yields the lost boolean."},
   "claudeSideEffects": {"file": "src/server/session-brain.js", "fields": [], "why": "Device-feed twin of the stream parser: prices each usage record under liveCostKeyFor (the record's one answer at the request's instant, r12929 (a)) and notes it live — a key of nothing notes nothing; returns nothing."},
   "cliHomes": {"file": "src/accounts.js", "fields": ["key", "dir"], "why": "B-0444: returns a harness's CLI homes [{key, dir}]; poolCurrent names the home a NEW conversation of a pool would run under (its current member's) — the path a model menu reads, never a billing answer"},

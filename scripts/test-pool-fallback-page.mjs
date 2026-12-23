@@ -389,7 +389,7 @@ console.log('— ⑨ the conversation\'s own press in its status strip (r3918)')
   const tracked = (await import(pathToFileURL(path.join(REPO, 'scripts/tracked-files.mjs')).href)).trackedFiles(REPO, 'src', 'server.js').filter((f) => /\.(c|m)?js$/.test(f));
   const callers = tracked.filter((f) => read(f).split('\n').some((l) => !/^\s*(\/\/|\*|\/\*)/.test(l) && /activeSessionsPayload\(\)/.test(l)));
   const factUsers = tracked.filter((f) => read(f).split('\n').some((l) => !/^\s*(\/\/|\*|\/\*)/.test(l) && /\bfallbackFactOf\s*\(/.test(l)));   // a CALL (or its definition) on a code line — a comment naming it is no reader
-  ok(SRV.includes("poolPin: poolPinFactOf(s), poolFallback: (() => { try { return fallbackFactOf(id); } catch { return null; } })(),")
+  ok(SRV.includes("poolPin: poolPinFactOf(s), poolFallback: (() => { try { return fallbackFactOf(id, Date.now(), { shown: true }); } catch { return null; } })(),")
     && eqA(callers.sort(), ['server.js', 'src/ws-handler.js']) && SRV.includes("const msg = JSON.stringify({ type: 'active-sessions', sessions: activeSessionsPayload() });") && WSH.includes("ws.send(JSON.stringify({ type: 'active-sessions', sessions: activeSessionsPayload() }));")
     && SRV.includes("if (pathname === '/ws') {\n    if (!auth.requestAuthed(req)) return deny();") && read('src/auth.js').includes('return this.checkToken(Auth.cookieToken(req));')
     && eqA(factUsers.sort(), ['server.js', 'src/server/account-usage-routes.js', 'src/server/usage-pool-engine.js']),

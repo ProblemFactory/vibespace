@@ -1736,12 +1736,12 @@ function summarizeCodexRateLimits() {
   for (const [key, snap] of Object.entries(byAccount)) {
     if (!/^(cxs-[\w-]+|__global_codex__)$/.test(key)) continue;
     if ((seededAt[key] || 0) >= (Number(snap.fetchedAt) || 0)) continue;
-    const cur = shownOf(key, { orUnread: true });   // B-54e3 U1b: only «is mine newer»; the write reads its own base
+    const cur = shownOf(key, { orUnread: true });   // B-54e3 U1b: as shown; the writer judges by the file (`onlyNewer`)
     if (usageWrite.readingsWait(key)) continue;
     if (cur && (Number(cur.fetchedAt) || 0) >= (Number(snap.fetchedAt) || 0)) continue;
     usageWrite.writeCacheObject({
       cacheDir: USAGE_CACHE_DIR, key, obj: snap, set: setOf[key] || null,
-      source: snap.source || 'codex-rate-limits', backend: 'codex',
+      source: snap.source || 'codex-rate-limits', backend: 'codex', onlyNewer: true,
     });
   }
   _codexRateLimitCache = { overall, byAccount };

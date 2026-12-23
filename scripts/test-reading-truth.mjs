@@ -284,6 +284,7 @@ console.log('THE CLOSURE LOOK (two verifiers, bounded by the owner\'s four musts
   W.out(); await sleep(3);                                                    // the request leaves on MA
   // a row MA → MA: the ledger keeps a same-member row a minute after the one before it (DEDUP_MS) — written here as it stores one
   fs.appendFileSync(landedFile(W.am.slotTransitions.file), J({ sessionId: W.session._webuiId, poolId: W.P, from: W.MA, to: W.MA, at: Date.now(), why: 'session-link' }) + '\n'); await sleep(3);
+  W.am.slotTransitions._cache = null;                                         // a hand wrote the file: the ledger's kept rows are dropped, so the next read sees it (a new conversation's first link reads them since B-54e3 U1c)
   W.move(W.MB); await sleep(3);                                               // the real move, after the request
   const r = W.eng.requestSlotFor(W.session);
   ok('M1 (a same-member row): a re-link to the same member after the request is no move — the request is still MA\'s, not the member the link names now (6d5e94692: MB)', !!r && r.key === W.MA, J({ got: r && r.key, MA: W.MA, MB: W.MB }));
@@ -388,7 +389,7 @@ console.log('THE BOUNDED CHECK (主开发 13:21Z) — a conversation\'s creation
   const W = mkWorld(); W.move(W.MC); await sleep(3); W.move(W.MA); await sleep(3);
   const f = landedFile(W.am.slotTransitions.file);   // (B-574d: its lines are queued for the store writer)
   const rows = fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((r) => ({ ...r, at: r.at - readingLag.SHADOW_MS - 1000 }));
-  fs.writeFileSync(f, rows.map((r) => J(r)).join('\n') + '\n');
+  fs.writeFileSync(f, rows.map((r) => J(r)).join('\n') + '\n'); W.am.slotTransitions._cache = null;   // a hand wrote the file: the kept rows are dropped (as above)
   W.out(); await sleep(3); W.reading(0.13);
   const o = W.outcomesOf(W.MA).find((x) => x.lane === 'plan:7d');
   ok('…the moved conversation\'s reading past its ten minutes is taken (91 → 13 %, a reset a reading shows), never held', W.u7(W.MA) === 0.13 && !!o && o.state === 'reset-seen', J({ u7: W.u7(W.MA), o }));

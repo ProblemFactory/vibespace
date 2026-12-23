@@ -7573,7 +7573,8 @@ function linkMemberOf(session) {
  *  «lost» — the warm hold then ends one cache TTL after the last request, and the next request stamps again. THE LINK's READING BELOW IS
  *  FOR A TEST WORLD ONLY (an engine made without the hub's wire); the hub's wiring (server.js) is pinned, red without it */
 let _servedWireSaid = false;   // 主开发 r9244 (5): a wire that throws is said ONCE — seen at run time, not only by its pin
-function servedMemberOf(session) {
+function servedMemberOf(session, { shown = false } = {}) {
+  if (shown && typeof memberAnswerFor === 'function') { try { return memberAnswerFor(session, { shown: true }) || null; } catch { /* asked again and said below */ } }   // B-54e3 U1c: a list's ask, the link from memory
   if (typeof memberAnswerFor === 'function') { try { return memberAnswerFor(session) || null; } catch (e) { if (!_servedWireSaid) { _servedWireSaid = true; console.warn(`[pool] the cost writer's one answer did not answer (${String((e && e.message) || e).slice(0, 160)}) — the served-by stamp and the cache's «lost» say nobody while it does not (said once)`); } return null; } }
   return linkMemberOf(session);   // a test world only: no hub wiring handed the one answer
 }
@@ -7687,7 +7688,7 @@ function flushRequestStamps() {
  *    restored, resumed or forked with no stamp it is `'unseen'` (the time of its last request is not known). A
  *    terminal-mode session is unchanged: no stream, no record, no compaction it could tell — the pty stamp and the
  *    inferred TTL. */
-function cacheFactsOf(session, now = Date.now(), { read = readRawUsageCache } = {}) {
+function cacheFactsOf(session, now = Date.now(), { read = readRawUsageCache, payer, shown = false } = {}) {
   const s = session || {};
   const harness = s.backend || 'claude';
   let acct = null; try { acct = s._accountId ? accounts.get(s._accountId) : null; } catch { acct = null; }
@@ -7695,7 +7696,7 @@ function cacheFactsOf(session, now = Date.now(), { read = readRawUsageCache } = 
   const fact = Number(s._lastRequestAt) && s._cacheFact && typeof s._cacheFact === 'object' ? s._cacheFact : null;
   const recordTtl = fact && Number(fact.ttlSec) > 0 ? Number(fact.ttlSec) : null;
   // the billing state's inference — asked only while no record has stated a TTL (B-54e3 U1b: a stated one decides alone, its file is not read)
-  let onCredits = false; if (!recordTtl) { try { const k0 = usageCacheKeyFor(s); onCredits = !!k0 && overageState(read(k0)).inUse === 'yes'; } catch { onCredits = false; } }   // B-87fd (3) (A): no member reads no cache (never a file named for nobody)
+  let onCredits = false; if (!recordTtl) { try { const k0 = payer !== undefined ? payer : usageCacheKeyFor(s); onCredits = !!k0 && overageState(read(k0)).inUse === 'yes'; } catch { onCredits = false; } }   // B-87fd (3) (A): no member reads no cache (never a file named for nobody)
   const inferredTtl = recordTtl ? null : cacheTtlSecFor({ harness, apiKey, onCredits });
   const cacheTtlSec = recordTtl || inferredTtl;
   const ttlSource = recordTtl ? 'record' : inferredTtl ? 'inferred' : null;
@@ -7714,15 +7715,19 @@ function cacheFactsOf(session, now = Date.now(), { read = readRawUsageCache } = 
   const lastRequestAt = Number(s._lastRequestAt) || (streamed ? null : Number(s._lastPtyDataAt) || null);
   // the cache lives on the member that served the last request; the link names where the next one goes
   const servedBy = (Number(s._lastRequestAt) && s._lastRequestMember) || null;
-  const linkNow = servedBy ? servedMemberOf(s) : null;   // where the next request goes: the one answer (B-87fd (3) r9206), never the link alone
+  const linkNow = servedBy ? servedMemberOf(s, { shown }) : null;   // where the next request goes: the one answer (B-87fd (3) r9206), never the link alone
   const lost = !!(servedBy && linkNow && linkNow !== servedBy);
   const tokens = (n) => (Number.isFinite(Number(n)) && Number(n) >= 0 ? Number(n) : null);
   return { lastRequestAt, cacheTtlSec, ttlSource, lost, inFlight, turnStartedAt,
     cacheObserved: (fact && fact.observed) || null, cacheReadTokens: fact ? tokens(fact.read) : null, cacheCreatedTokens: fact ? tokens(fact.created) : null,
     unknownWhy: streamed && !lastRequestAt && !(inFlight && turnStartedAt) ? (s._bornHere === true ? 'no-request' : 'unseen') : null };
 }
-/** B-54e3 U1b: the same facts as the session list shows them — the account's reading from the folder's kept reply, never the disk */
-function shownCacheFactsOf(session, now = Date.now()) { return cacheFactsOf(session, now, { read: shownUsageCache }); }
+/** B-54e3 U1b: the same facts as the session list shows them — the account's reading from the folder's kept reply, and (U1c) the member
+ *  its next request goes to by the link as kept, never the disk */
+function shownCacheFactsOf(session, now = Date.now()) {
+  let payer; try { const poolId = session && session._accountId; if (poolId && accounts.get(poolId)?.type === 'pooled') payer = accounts.poolMemberOfSession(poolId, session, null, { shown: true }).id || null; } catch { payer = undefined; }   // U1c: a pooled conversation's member as its row shows it
+  return cacheFactsOf(session, now, { read: shownUsageCache, payer, shown: true });
+}
 /** Warm = a request is in flight OR its prompt cache has not gone cold (warmCache over
  *  cacheFactsOf — the SAME facts the pool's warm-cache hold reads); `inTurn` beside it. */
 function conversationWarmth(session, now = Date.now()) {
@@ -10510,7 +10515,8 @@ const _authNobodySaid = new Map();   // B-87fd (3) r9268 (3): server id → the 
 // Does this conversation carry its OWN pool link (plan C)? The pool DEFAULT
 // moves exactly the ones that do not — the warm-cache hold and the default
 // switch's `affected` list ask the SAME question through this one predicate.
-function hasOwnPoolLink(poolId, sid) {
+function hasOwnPoolLink(poolId, sid, { shown = false } = {}) {
+  if (shown) { try { return accounts.linkShown(poolId, sid).own; } catch { return false; } }   // B-54e3 U1c: a list's ask — the same answer from memory
   try { if (RR.entryExists(accounts.sessionPoolLinkPath(poolId, sid))) return true; } catch { }
   // (lane pool-provider-latents, q-055 M2) an UNPLACED conversation (its member deleted, nobody of its provider left) has
   // its own placement — none: it is never a follower the default's moves restart or carry onto another provider
@@ -11166,8 +11172,11 @@ function tellFallbackStatus(poolId) {
  *  list's ONE notify point (onSessionListChange ⇒ the /ws broadcast of the live payload) is asked once, debounced; a pool's FIRST signature with
  *  no fact pushes nothing. Its cost: the facts of the pool's conversations at each fallback pass (one back verdict for each on a fallback). */
 const _fbFactSig = new Map();   // poolId → the signature last told
+const _fbBackSeen = new Map();   // conversation → { rec, v, at }: its way back as last judged for its strip (a list shows it, fallbackFactOf)
+const FB_BACK_SEEN_MS = 5 * 60e3;   // a pool no pass judges: the list takes the verdict anew once in this long
 function tellFallbackFacts(poolId, now = Date.now()) {
   let sig = '';
+  for (const sid of _fbBackSeen.keys()) if (!activeSessions.has(sid)) _fbBackSeen.delete(sid);
   try { const rows = []; for (const [sid, s2] of activeSessions) { if (s2._accountId !== poolId || s2.host) continue; const f = fallbackFactOf(sid, now); if (f) rows.push([sid, f]); } sig = JSON.stringify(rows); } catch { return false; }
   const prev = _fbFactSig.get(poolId);
   if (prev === sig) return false;
@@ -11182,19 +11191,23 @@ function tellFallbackFacts(poolId, now = Date.now()) {
  *   { can: { poolId, provider, label, askId } } — it waits at every member's wall while the pool ASKS (never «Move without asking»)
  *     to move it to that fallback (the open For-you ask names it);
  *   null — nothing to say or press. Names by labelOf (a name, never an e-mail address). */
-function fallbackFactOf(sid, now = Date.now()) {
+function fallbackFactOf(sid, now = Date.now(), { shown = false } = {}) {
   const s2 = activeSessions.get(sid);
   if (!s2 || s2.host) return null;
   const poolId = s2._accountId, a = poolId ? accounts.get(poolId) : null;
   if (!a || a.type !== 'pooled') return null;
-  let held = null; try { held = heldPoolMemberFor(s2, poolId); } catch { }
+  let held = null; try { if (shown) { const m = accounts.poolMemberOfSession(poolId, s2, null, { shown: true }); held = m && m.held ? m.id : null; } else held = heldPoolMemberFor(s2, poolId); } catch { }
   const fb = poolFallbackSet(a);
   if (held && /^pv-/.test(String(held))) {
     if (!fb || !fb.has(held)) return null;
     const rec = s2._poolFallback && s2._poolFallback.provider === held ? s2._poolFallback : null;
     const going = fallbackMoveOf(sid, now, { made: false });   // (r4199 (6)) its move back already queued or under way: no second press, the strip says where it is going
     if (going && !/^pv-/.test(String(going))) return { on: { sid, poolId, provider: held, label: labelOf(held), back: { id: going, name: labelOf(going) }, why: null, queued: true } };
-    let v = { to: null, why: 'no-first-model' }; try { if (rec) v = fallbackBackVerdict(poolId, rec, now, s2, sid); } catch { }
+    // a list's ask (`shown`, B-54e3 U1c) shows the verdict the pool's last pass took of this record (tellFallbackFacts asks it anew at each
+    // pass, and a press is judged again): taken here only where no pass took one in FB_BACK_SEEN_MS. It never outlives its record
+    const last = _fbBackSeen.get(sid);
+    let v = shown && rec && last && last.rec === rec && now - last.at < FB_BACK_SEEN_MS ? last.v : null;
+    if (!v) { v = { to: null, why: 'no-first-model' }; try { if (rec) { v = fallbackBackVerdict(poolId, rec, now, s2, sid); _fbBackSeen.set(sid, { rec, v, at: now }); } } catch { } }
     return { on: { sid, poolId, provider: held, label: labelOf(held), back: v.to ? { id: v.to, name: labelOf(v.to) } : null, why: v.to ? null : (v.why || null) } };
   }
   if (a.crossProvider === 'allow') return null;   // the pool moves by itself: no «Move to» press is drawn (r3918 (2))

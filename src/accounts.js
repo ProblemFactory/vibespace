@@ -161,6 +161,7 @@ class AccountManager {
     this._onChange = onChange || (() => {});
     this._onSessionLinks = onSessionLinks || (() => {}); // a per-session link moved (see _notifyLinks)
     this.slotTransitions = new SlotTransitions({ dataDir });
+    this._linkNow = new Map(); this._linksRead = false;   // B-54e3 U1c: every link's target as this process last wrote it, or as the start's sweep read it (linkShown)
     // THE MATERIALIZED LONG-LIVED TOKEN (lane pool-oat-materialize): the hub's CLI
     // version (src/server/oat-file-sync.js learns it the way backend-status does —
     // `claude --version`) and the measurement that grants that version (the
@@ -591,8 +592,8 @@ class AccountManager {
   /** A PER-SESSION credential link moved (lane badge-stale, 2026-09-30 — the owner's window said
    *  "全部 → Mat Max" 30+ minutes after the pool engine had moved the conversation to UCI Max).
    *  The link's target IS a fact every client caches: the `active-sessions` payload's
-   *  `auth.poolTarget` reads it (server.js poolAuth → poolMemberOfSession → poolCurrentFor →
-   *  readlink), and that frame is the page's ONLY source of `auth` (/api/sessions carries none).
+   *  `auth.poolTarget` shows it (server.js poolAuth → poolMemberOfSession {shown} → linkShown, what
+   *  is kept of the link — never a readlink), and that frame is the page's ONLY source of `auth` (/api/sessions carries none).
    *  `setPoolTarget` notifies through `_notify`; the per-session writer said nothing, so the page
    *  kept the member of the last frame until some unrelated broadcast happened to go out (a
    *  running turn publishes none). THE entry point notifies — never a call site (the engine's
@@ -1990,6 +1991,7 @@ class AccountManager {
       const failed = this._healPoolsAfterRemoval(id, { ...opts, removedProvider: goneProvider });
       if (failed.length) { kept = { pools: failed.length, codes: [...new Set(failed.map((f) => f.code))] }; owedRow.pools = failed.length; }
     }
+    if (this._acctType(a) === 'pooled') for (const k of [...this._linkNow.keys()]) if (k.startsWith(this._linkKey(id, null))) this._linkNow.delete(k);   // B-54e3 U1c: what was kept of its links goes with the pool
     // Isolated-login accounts own a creds dir — wipe it (best-effort).
     if (this._acctType(a) === 'pooled') { try { fs.unlinkSync(this._acctDir(this._acctBackend(a), id)); } catch { } try { fs.rmSync(this.poolLinksDir(id), { recursive: true, force: true }); } catch { } } // unlink ONLY — the target is a real account's dir; the links dir holds only symlinks (rm never follows)
     else if (this._acctType(a) === 'subscription') {
@@ -2127,6 +2129,7 @@ class AccountManager {
           } else {
             try { fs.unlinkSync(this._poolLinkDir(pool)); } catch { } // a dangling link reads as a phantom login path; absent = honestly signed-out (B-e381: the pool's own link)
             this._displayForget(pool);   // B-360d: the pool's folder is gone — never a minute of the removed member's identity on its row
+            this._keepLink(pool.id, null, null);
             if (alive.length) {
               this._unplace(pool, null, removedId, removedProvider);   // B-87fd (3) (A): the mark and the ledger's row, one writer
               console.warn(`[pool] ${pool.id}: its target was the deleted account and no other ${provWord} member is left — the default is UNPLACED (never moved to another provider)`);
@@ -2150,6 +2153,7 @@ class AccountManager {
           }
           else {
             try { fs.unlinkSync(l.path); } catch { }
+            this._keepLink(pool.id, l.sessKey, null);
             if (alive.length) {
               this._unplace(pool, l.sessKey, removedId, removedProvider);   // B-87fd (3) (A): the mark and the ledger's row, one writer
               console.warn(`[pool] ${pool.id}: conversation ${l.sessKey} was on the deleted account and no ${provWord} member can take it — UNPLACED (never moved to another provider; the owner is asked)`);
@@ -2920,6 +2924,7 @@ class AccountManager {
    *  record. A row that cannot be written changes no judgement (the mark answers) and is said once in the journal by its code. */
   _unplace(pool, sessKey, removedId, provider) {
     this._markUnplaced(pool, sessKey, removedId, provider);
+    this._keepLink(pool.id, sessKey, null);
     const st = this.slotTransitions;
     try {
       if (st) st.lastWriteFail = null;
@@ -3183,14 +3188,17 @@ class AccountManager {
    *  (backend-caps deriveMemberBound, derived, never hand-set). It has NO link and NO default member: nothing writes a link for it, its
    *  «current» answers nobody, and a conversation started on it is bound to the REAL account its pick names (the pool rides as a mark). */
   memberBoundPool(a) { try { return !!(a && this._acctType(a) === 'pooled' && capsOf(this._acctBackend(a) || 'claude').memberBound === true); } catch { return false; } }
-  poolCurrent(id) {
+  poolCurrent(id, { shown = false } = {}) {
+    if (shown) return this.linkShown(id).id;   // B-54e3 U1c: a list's ask
     try {
       const a = this.get(id);
       if (this.memberBoundPool(a)) return null;   // B-4373: a member-bound pool has no current member — it answers nobody
       const t = RR.readlink(this._poolLinkDir(a || { id }));
       const sub = path.basename(t);
-      return this.get(sub) ? sub : null;
-    } catch { return null; }
+      if (!this.get(sub)) { this._seenLink(id, null, null); return null; }
+      this._seenLink(id, null, sub);
+      return sub;
+    } catch (e) { if (e && e.code === 'ENOENT') this._seenLink(id, null, null); return null; }   // not there: the lists show nobody, as for a conversation's own link
   }
 
   // ── Per-SESSION pool links (B-a612 plan C, 2.315.0) ─────────────────────
@@ -3256,6 +3264,7 @@ class AccountManager {
    *  fail the re-point itself (routing around a dead account is the pool's
    *  whole job). */
   _noteSlot({ sessionId = null, poolId = null, from = null, to = null, why = null } = {}) {
+    this._keepLink(poolId, sessionId, to);
     try { this.slotTransitions.record({ sessionId, poolId, from, to, at: Date.now(), why }); } catch { }
   }
   /** B-87fd (3) (B), 主开发 r6417 / r6418: THE RECORD CARRIES THE HOLD. A local process of a pool whose harness cannot switch a login
@@ -3334,6 +3343,7 @@ class AccountManager {
       const fromBase = from ? path.basename(String(from)) : null;
       const fromId = fromBase && this.get(fromBase) ? fromBase : null; // unresolvable ⇒ say nothing, never guess
       const ts = Number(at) || Date.now();
+      this._keepLink(poolId, sessionId, to, ts);   // a move older than what this process wrote or read since changes nothing
       let seen = false;
       try { seen = this.slotTransitions.all().some((r) => r.at === ts && r.to === to && (r.sessionId || null) === sessionId); } catch (e) { if (!isLedgerHeld(e)) throw e; }   // HELD: the dedup cannot look — the row appends (an identical row is one fact to every reader)
       if (seen) return null;
@@ -3353,10 +3363,71 @@ class AccountManager {
     if (sessKey) {
       try {
         const sub = path.basename(RR.readlink(this.sessionPoolLinkPath(poolId, sessKey)));
-        if (this.get(sub)) return answer(sub);
-      } catch { if (this.unplacedOf(poolId, sessKey)) return answer(null); } // (q-055 M2) UNPLACED: it bills nobody — never "the default"
+        if (this.get(sub)) { this._seenLink(poolId, sessKey, sub); return answer(sub); }
+        this._seenLink(poolId, sessKey, null);   // it names no account: the default answers, here and in the lists
+      } catch (e) { if (e && e.code === 'ENOENT') this._seenLink(poolId, sessKey, null); if (this.unplacedOf(poolId, sessKey)) return answer(null); } // (q-055 M2) UNPLACED: it bills nobody — never "the default"
     }
     return answer(this.poolCurrent(poolId));
+  }
+  /** B-54e3 U1c (主开发 r15710) — THE LINK AS A LIST SHOWS IT, from memory: the list of conversations goes out at every change and every
+   *  poll, a row a conversation, and each row asked its link and its pool's link of the disk on the loop. Every writer of a link keeps
+   *  its target in the step that writes it (_keepLink: _noteSlot after each re-point, _unplace, a drop, a device's report), and the
+   *  start's sweep keeps every link it leaves (_keepLinksRead). Until that sweep has read them all, the slot record answers for a
+   *  conversation (each writer's row). A pool's default: what was kept (kept as gone: nobody), else its folder's kept facts (B-360d),
+   *  else the record.
+   *  IT ONLY SHOWS: who pays a turn, a switch and a start ask the link itself (poolCurrentFor), and what they read corrects it (_seenLink).
+   *  → { id: the member, or null (unplaced, or not known yet), own: the conversation has a link, or an unplaced mark, of its own } */
+  linkShown(poolId, sessKey = null) {
+    const a = this.get(poolId);
+    if (!a || this._acctType(a) !== 'pooled' || this.memberBoundPool(a)) return { id: null, own: false };
+    const kept = (key) => { const k = this._linkNow.get(this._linkKey(poolId, key)); return k && k.to && this.get(k.to) ? k.to : null; };
+    const row = (key, since = 0) => { let r = null; try { r = this.slotTransitions.latestAt(key, { poolId }); } catch { r = null; } return r && r.id && r.at >= since && r.scope === (key ? 'session' : 'default') && this.get(r.id) ? r.id : null; };   // a held ledger names nobody
+    if (sessKey && capsOf(this._acctBackend(a)).planC) {   // a harness without per-session links holds or follows the default: its own rows name no link
+      const mine = kept(sessKey);
+      if (mine) return { id: mine, own: true };
+      const mark = a.unplaced && a.unplaced.links && a.unplaced.links[String(sessKey)];
+      const was = this._linksRead || this._linkNow.has(this._linkKey(poolId, sessKey)) ? null : row(sessKey, mark ? Number(mark.at) || 0 : 0);   // kept as gone, or not among the links the sweep read: it follows the default
+      if (was) return { id: was, own: true };   // …placed again since its mark, too: a mark is taken down where it is next asked for (unplacedOf), and a hub may stop before that
+      if (mark) return { id: null, own: true };
+    }
+    return { id: this._linkNow.has(this._linkKey(poolId, null)) ? kept(null) : this._poolCurrentShown(poolId) || row(null), own: false };
+  }
+  _linkKey(poolId, sessKey) { return `${poolId}|${sessKey == null ? '' : String(sessKey).replace(/[^\w.-]/g, '')}`; }   // the link's own name (sessionPoolLinkPath)
+  /** what a link names from now on (`to` null: it is gone — a conversation's is kept as such until the sweep has read them all, a
+   *  pool's default for good). `at` is a DEVICE's word only: when it made the move, never over a later one. This process's own write,
+   *  and what a reader has just read of the link, always hold — whatever the clock says: stepped back, it kept the member before */
+  _keepLink(poolId, sessKey, to, at = null) {
+    if (!poolId) return;
+    const k = this._linkKey(poolId, sessKey), was = this._linkNow.get(k);
+    if (at != null && was && was.at > at) return;
+    if (to || !this._linksRead || sessKey == null) this._linkNow.set(k, { to: to || null, at: at ?? Math.max(Date.now(), was ? was.at : 0) }); else this._linkNow.delete(k);
+  }
+  /** A READER THAT DECIDES HAS READ THE LINK ITSELF (`to` null: it is not there, or names no account): where the lists show another
+   *  answer, a hand that is not this process's moved it, and they are corrected and told. So a list is wrong at most until the pools'
+   *  next round reads the link, or that conversation's next turn's end — BUT a pool whose automatic switch is off has no round: an idle
+   *  conversation there is wrong until its next turn, a person's press, or another asker of its member. While the sweep has not read
+   *  every link, one that is not kept is answered by the record: found gone, it is kept as gone */
+  _seenLink(poolId, sessKey, to) {
+    const pool = this.get(poolId); if (!pool || this._acctType(pool) !== 'pooled') return;   // no such pool, or an accounts list that could not be read: nothing is corrected
+    const was = this._linkNow.get(this._linkKey(poolId, sessKey));
+    if (was ? was.to === to : !to && this._linksRead && sessKey != null) return;   // as it is shown
+    const before = this.linkShown(poolId, sessKey);
+    this._keepLink(poolId, sessKey, to);
+    const now = this.linkShown(poolId, sessKey);
+    if (now.id !== before.id || now.own !== before.own) this._notifyLinks();
+  }
+  /** the start's sweep: every per-session link it left, kept — read whole only when every folder and every link could be read (else the
+   *  record goes on answering for what was not) */
+  _keepLinksRead() {
+    let whole = true; const found = new Set();
+    for (const p of this._state.accounts) {
+      if (!p || this._acctType(p) !== 'pooled') continue;
+      let names = []; try { names = RR.readdir(this.poolLinksDir(p.id)); } catch (e) { if (!(e && e.code === 'ENOENT')) whole = false; }
+      for (const k of names) { try { this._keepLink(p.id, k, path.basename(RR.readlink(this.sessionPoolLinkPath(p.id, k)))); found.add(this._linkKey(p.id, k)); } catch { whole = false; } }
+    }
+    this._linksRead = whole;
+    if (whole) for (const k of [...this._linkNow.keys()]) if (!found.has(k) && !k.endsWith('|')) this._linkNow.delete(k);   // gone, or taken by the sweep just now (a default's name ends with the bar)
+    this._notifyLinks();
   }
   /** THE member a pool SESSION's process speaks as (design-reset-credits r3 —
    *  ONE rule for the engine's credit/reading/wall/fire resolution, the ledger's
@@ -3380,9 +3451,10 @@ class AccountManager {
    *  Every other pool session (a hot pool, a remote one) bills its own link / the
    *  default (origin 'link', held false). `session` may be null (no live process).
    *  → {id, held, origin} */
-  poolMemberOfSession(poolId, session, sessKey = null) {
+  poolMemberOfSession(poolId, session, sessKey = null, { shown = false } = {}) {
+    // `shown` (B-54e3 U1c): a list's ask — the same rule, its link from memory (linkShown)
     const key = sessKey || (session && session._webuiId) || null;
-    const link = () => this.poolCurrentFor(poolId, key) || null;
+    const link = () => (shown ? this.linkShown(poolId, key).id : this.poolCurrentFor(poolId, key)) || null;
     const a = this.get(poolId);
     if (!a || a.type !== 'pooled' || !session || session._accountId !== poolId || session.host) return { id: a && a.type === 'pooled' ? link() : null, held: false, origin: 'link' };
     const stamp = typeof session._heldPoolMember === 'string' ? session._heldPoolMember : null;
@@ -3424,13 +3496,19 @@ class AccountManager {
         const recording = rows[0].at <= at; // the ledger's oldest retained row predates the start (a trim drops only the oldest)
         let id = null;
         if (before) id = before.unplaced ? null : (after && after.from && after.from !== before.to ? null : before.to);   // B-87fd (3) (A): an unplaced default row names no member
-        else if (recording) id = after ? (after.from || null) : this.poolCurrent(poolId);
+        else if (recording) id = after ? (after.from || null) : this.poolCurrent(poolId, { shown });
         if (id && this.get(id)) return { id, held: true, origin: 'ledger' };
       }
     }
     return { id: link(), held: false, origin: 'unknown' };
   }
-  dropSessionPoolLink(poolId, sessKey, takeAway) { takeAway(this.sessionPoolLinkPath(poolId, sessKey)); if (this._clearUnplaced(poolId, sessKey)) this._save(); }   // a conversation's END; `takeAway(file)` = its caller's removal: the hub hands the store writer's door, never its loop (主开发 r15881)
+  dropSessionPoolLink(poolId, sessKey, takeAway) {   // a conversation's END; `takeAway(file)` = its caller's removal: the hub hands the store writer's door, never its loop (主开发 r15881)
+    const asked = takeAway(this.sessionPoolLinkPath(poolId, sessKey));
+    this._keepLink(poolId, sessKey, null);   // B-54e3 U1c: the lists show it gone from here on
+    // …and once more when the removal has LANDED: whoever read the link in between found it, and showed it again. One that stays goes on being shown as it is
+    if (asked && typeof asked.then === 'function') asked.then((r) => { if (r && (r.removed || r.why === 'absent')) this._seenLink(poolId, sessKey, null); }, () => {});
+    if (this._clearUnplaced(poolId, sessKey)) this._save();
+  }
   /** Boot reconciliation: unlink per-session links whose session no longer
    *  exists — a leaked link is a billing pointer nobody can see or move. */
   sweepSessionPoolLinks(liveKeys, { open = null } = {}) {   // open(key): 主开发 r10918 — that conversation's road into the live set is still open: judged by nobody yet, kept
@@ -3440,7 +3518,7 @@ class AccountManager {
     // r3137 (2): while any conversation's record is UNREAD (src/server/session-meta-verdict.js) the sweep cannot tell which link that
     // record names — it removes NOTHING (the next start sweeps again)
     const SMV = require('./server/session-meta-verdict.js');
-    if (SMV.anyUnreadable()) { console.warn('[pool] the per-session link sweep removed nothing: a conversation\'s record could not be read, and a link it names is kept'); return 0; }
+    if (SMV.anyUnreadable()) { console.warn('[pool] the per-session link sweep removed nothing: a conversation\'s record could not be read, and a link it names is kept'); this._keepLinksRead(); return 0; }
     try {
       for (const poolId of fs.readdirSync(root)) {
         const dir = path.join(root, poolId);
@@ -3458,6 +3536,7 @@ class AccountManager {
     let cleared = false;
     for (const p of this._state.accounts) for (const k of Object.keys((p && p.unplaced && p.unplaced.links) || {})) if (!liveKeys.has(k) && !comes(k)) cleared = this._clearUnplaced(p.id, k) || cleared;
     if (cleared) this._save();
+    this._keepLinksRead();   // B-54e3 U1c: what the lists show of the links that remain
     this._linksAgainstRecord();   // B-87fd (3), r6642 (2): the check at a start
     return dropped;
   }

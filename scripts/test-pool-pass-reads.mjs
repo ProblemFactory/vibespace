@@ -39,6 +39,9 @@
 //      nor that a round left out keeps no text (nothing outside the helper sees either).
 //   ㉕ WHAT A PAGE SHOWS (B-54e3 U1b): an account's reading from the folder's kept reply — nothing asked on the loop, the hub's own write at once, an unread
 //      account looked at anew off it; what decides asks the file.   ㉖ the two window files of an account: read once, then held.
+//   ㉗ THE LIST ASKS NO LINK (B-54e3 U1c): whom a conversation bills is shown from memory, the same answer as its link's after every
+//      writer and at a start (before and after its sweep); a link moved by another hand is shown right once a decision has read it;
+//      red copies: a writer that keeps nothing, no sweep, a harness without links, a decision that corrects nothing.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -123,7 +126,7 @@ function countRun(root, fn) {
 const kindsSaid = (r) => Object.entries(r.kindTotals).map(([k, v]) => `${k} ${v}`).join(' · ') || 'none';
 
 // ── THE STAND-IN POOL: S conversations with their own links over M members (invented names, fake tokens built here) ──
-function world({ S, M, mods = { AccountManager, engMod }, ledger = null, todos = null, triesHeld = false }) {
+function world({ S, M, mods = { AccountManager, engMod }, ledger = null, todos = null, triesHeld = false, answer = null }) {   // answer: usage-attribution, wired as the hub wires it (server.js memberAnswerFor)
   const root = tmpdir('vs-pool-reads-');
   const dataDir = path.join(root, 'data');
   const am = new mods.AccountManager({ dataDir });
@@ -149,6 +152,7 @@ function world({ S, M, mods = { AccountManager, engMod }, ledger = null, todos =
     serverSetting: () => undefined, getAccounts: () => am, getHosts: () => null, getUsageHistory: () => ledger,
     recordUsageAttribution() { }, adapterRegistry: { get() { return null; } },
     getAutoResume: () => null, getQuotaProbe: () => null, getUserTodos: todos || (() => null),
+    memberAnswerFor: answer ? answer.create({ activeSessions: sessions, accounts: am, usageHistory: { recordAttribution() { } } }).memberAnswerFor : null,
   });
   for (let k = 0; k < S; k++) {
     const sid = 'conv-' + k;
@@ -1192,13 +1196,18 @@ console.log('㉕ WHAT A PAGE SHOWS OF AN ACCOUNT\'S READING COMES FROM THE FOLDE
       const own = { codexGlobalStatus: () => ({ loggedIn: false, email: null }), subscriptionStatus: () => ({ loggedIn: false, email: null }), subCredsPath: () => path.join(x.root, 'none', '.credentials.json'), usageToken: () => null };   // never the machine's own logins
       const accounts = new Proxy(x.am, { get: (t, k) => (k in own ? own[k] : (typeof t[k] === 'function' ? t[k].bind(t) : t[k])) });
       globalThis.setInterval = () => ({ unref() { }, ref() { } });   // no pass of its own: each is asked here
-      try { await quietly(() => routesMod.setupUsage({ app, accounts, hosts: { list: () => [] }, usageHistory: null, activeSessions: live, serverSetting: () => undefined, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }), shownUsageCache: X.shownUsageCache, USAGE_CACHE_FILE: path.join(x.dataDir, 'usage-cache.json'), USAGE_CACHE_DIR: x.cacheDir, CODEX_SESSIONS_DIR: path.join(x.root, 'codex'), META_DIR: path.join(x.dataDir, 'session-meta'), AVAILABLE_MODELS: { claude: [] }, BUFFERS_DIR: path.join(x.dataDir, 'buffers'), probeUsageForAccountKey: null, CLAUDE_CMD: '/bin/false' })); } finally { globalThis.setInterval = SI; }
+      // a Codex account whose file another hand writes right after its reading was shown: newer than what was shown, and than the live conversation's own
+      const cxOld = 'cxs-' + '00112233aabb', inode = () => fs.statSync(fileIn(cxOld), { bigint: true }).ino, overtaken = () => { fs.writeFileSync(fileIn(cxOld), newer); return inode(); }; let moved = null, newer = null;   // (past this process: its own writes say so to the kept reply)
+      try { await quietly(() => routesMod.setupUsage({ app, accounts, hosts: { list: () => [] }, usageHistory: null, activeSessions: live, serverSetting: () => undefined, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }), shownUsageCache: (k, o) => { const r = X.shownUsageCache(k, o); if (k === cxOld && !moved) moved = overtaken(); return r; }, USAGE_CACHE_FILE: path.join(x.dataDir, 'usage-cache.json'), USAGE_CACHE_DIR: x.cacheDir, CODEX_SESSIONS_DIR: path.join(x.root, 'codex'), META_DIR: path.join(x.dataDir, 'session-meta'), AVAILABLE_MODELS: { claude: [] }, BUFFERS_DIR: path.join(x.dataDir, 'buffers'), probeUsageForAccountKey: null, CLAUDE_CMD: '/bin/false' })); } finally { globalThis.setInterval = SI; }
       const call = (name, req = {}) => quietly(() => new Promise((res) => { const a = { code: 200 }, r = { status(c) { a.code = c; return r; }, set() { return r; }, setHeader() { }, json(b) { a.body = b; res(a); return r; } }; routes[name]({ headers: {}, params: {}, query: {}, body: {}, ...req }, r); }));
       const claim = async (id) => { const a = await call('POST /api/accounts/:id/reset-claim', { params: { id }, body: { lanes: 'all' } }); return a.body.ok ? 'marked' : `${a.code} ${a.body.code}`; };
       // a Codex account whose file does not parse and has nothing waiting, its live conversation's side file holding a reading
       const cxTorn = 'cxs-' + 'ba9876543210', side = path.join(x.dataDir, 'buffers', 'leg-codex.json'); fs.mkdirSync(path.dirname(side), { recursive: true });
       fs.writeFileSync(side, JSON.stringify({ rateLimits: { limitId: 'codex', primary: { usedPercent: 30, windowDurationMins: 300, resetsAt: Math.floor(T / 1000) + 3600 } }, rateLimitsFetchedAt: T })); fs.writeFileSync(fileIn(cxTorn), '{torn');
       live.set('leg-codex', { backend: 'codex', mode: 'chat', _accountId: cxTorn, createdAt: T - 1000 }); await require(path.join(REPO, 'src/server/side-facts.js')).loadSideFile(side);
+      const side3 = path.join(x.dataDir, 'buffers', 'leg-codex-3.json'); write(cxOld, 0.9, T + 5000, 'codex'); newer = fs.readFileSync(fileIn(cxOld), 'utf8'); fs.rmSync(fileIn(cxOld)); write(cxOld, 0.1, T - 9000, 'codex');
+      fs.writeFileSync(side3, JSON.stringify({ rateLimits: { limitId: 'codex', primary: { usedPercent: 20, windowDurationMins: 300, resetsAt: Math.floor(T / 1000) + 3600 } }, rateLimitsFetchedAt: T - 1000 }));
+      live.set('leg-codex-3', { backend: 'codex', mode: 'chat', _accountId: cxOld, createdAt: T - 1000 }); await require(path.join(REPO, 'src/server/side-facts.js')).loadSideFile(side3);
       const [none, torn, waits] = ['none', 'torn', 'waits'].map((n) => x.am.createSubscription({ name: 'Late ' + n }).id);
       fs.writeFileSync(fileIn(torn), '{torn'); await quietly(() => fx.fresh());
       write(waits, 0.5, T); fs.rmSync(fileIn(waits)); fs.mkdirSync(fileIn(waits)); write(waits, 0.6, T + 1);   // a reading the reply holds, and a newer one that waits
@@ -1213,7 +1222,8 @@ console.log('㉕ WHAT A PAGE SHOWS OF AN ACCOUNT\'S READING COMES FROM THE FOLDE
       try { for (let i = 1; i <= 3; i++) { Date.now = () => now0() + i * 31000; await call('GET /api/usage'); await quietly(() => X._shownReadsSettled()); owed.push(count()); } } finally { fs.renameSync = mv; Date.now = now0; }
       await quietly(() => fx.fresh()); X.shownUsageCache(cx); await quietly(() => X._shownReadsSettled()); const end = X.shownUsageCache(cx);
       const mended = (() => { try { return JSON.parse(fs.readFileSync(fileIn(cxTorn), 'utf8')).fetchedAt === T; } catch { return false; } })();
-      return { claims, owed, landed: count() === 0 && !!end && end.fetchedAt === T + 2, mended };
+      const stood = (() => { const j = JSON.parse(fs.readFileSync(fileIn(cxOld), 'utf8')); return !!moved && j.fetchedAt === T + 5000 && j.fiveHour.utilization === 0.9 && inode() === moved; })();
+      return { claims, owed, landed: count() === 0 && !!end && end.fetchedAt === T + 2, mended, moved: !!moved, stood };
     };
     const red = (from, to, tag) => answers(require(copyOf(RT, RTS, from, to, tag)));
     const a1 = await answers(require(path.join(REPO, RT)));
@@ -1221,6 +1231,8 @@ console.log('㉕ WHAT A PAGE SHOWS OF AN ACCOUNT\'S READING COMES FROM THE FOLDE
     ok(a1.owed.join() === '1,1,1,1' && a1.landed, `an account whose file cannot be written, one reading of it waiting: three usage answers later ${a1.owed[3]} waits (nothing is laid behind it), and it is written once the file takes writes`, a1);
     const OWED = '    if (usageWrite.readingsWait(key)) continue;', r4 = await red(OWED, '    if (cur === usageWrite.UNREAD_READING) continue;', 'torn-stays');
     ok(a1.mended && !r4.mended && r4.owed.join() === '1,1,1,1', 'a Codex reading file that does not parse, nothing waiting for it: the usage answer writes the live conversation\'s reading, which starts the file again; RED CONTROL: a copy that passes over every account not read leaves it torn', { mended: a1.mended, red: r4 });
+    const r5 = await red(", backend: 'codex', onlyNewer: true,", ", backend: 'codex',", 'shown-decides');
+    ok(a1.moved && a1.stood && r5.moved && !r5.stood, 'a Codex reading written by another hand right after the kept one was shown: the live conversation\'s older reading writes nothing over it; RED CONTROL: a copy that goes by what was shown writes the file again', { real: [a1.moved, a1.stood], red: [r5.moved, r5.stood] });
     const r1 = await red(OWED, '', 'writes-through'), r2 = await red('  if (raw === usageWrite.UNREAD_READING) raw = usageWrite.shownReading(usageFolder.kept(usageWrite.cacheFileName(key)), null);', '', 'claim-waits'), r3 = await red("  if (raw === usageWrite.UNREAD_READING) return res.status(409)", "  if (raw === 'never') return res.status(409)", 'claim-unsaid');
     ok(r1.owed.join() === '1,2,3,4', `RED CONTROL: a copy that writes through all the same lays the conversation's reading behind the waiting one at each answer (${r1.owed.join(' → ')}; at eight the oldest goes)`, r1.owed);
     ok(r2.claims[2] === '409 reading-not-read' && r3.claims[1] === '409 no-reading', 'RED CONTROL: a copy that does not look at what the reply holds refuses the third; one without the refusal by name tells the second it has no reading yet', { r2: r2.claims, r3: r3.claims });
@@ -1317,6 +1329,179 @@ console.log('㉖ AN ACCOUNT\'S TWO WINDOW FILES ARE READ ONCE AND THEN HELD — 
   UW.readSidecar = F.readSidecar;
   try { for (const id of wf.ids) WS.readWindowStamp(wf.cacheDir, id); const n = countRun(wf.root, () => { for (const id of wf.ids) WS.readWindowStamp(wf.cacheDir, id); }); ok(n.asks === wf.ids.length, `RED CONTROL: a copy that holds nothing reads every account's file at every ask (${n.asks})`); }
   finally { UW.readSidecar = saved; }
+}
+
+console.log('㉗ THE LIST OF CONVERSATIONS ASKS NO LINK OF THE DISK — whom a conversation bills is shown from memory, the same answer as its link\'s after every writer');
+{
+  // one list: what each conversation's row asks (server.js sessionAuth, the payload's fallback fact, the poll's cache facts)
+  const list = (w, shown, eng = w.eng) => { for (const [sid, s] of w.sessions) { w.am.poolMemberOfSession(w.P, s, sid, { shown }); eng.hasOwnPoolLink(w.P, sid, { shown }); w.am.poolCurrent(w.P, { shown }); eng.fallbackFactOf(sid, Date.now(), { shown }); (shown ? eng.shownCacheFactsOf : eng.cacheFactsOf)(s); } };
+  const w = world({ S: 12, M: 4 }); await w.am.displaySettled(); await turn();
+  quiet(() => list(w, true)); await w.eng._shownReadsSettled(); await turn();   // an account not looked at yet is looked at off the loop (㉕)
+  const mem = countRun(w.root, () => list(w, true)); await turn();
+  const disk = countRun(w.root, () => list(w, false));
+  ok(mem.asks === 0 && disk.asks >= 12, `a list over 12 conversations asks the disk nothing on the loop (${mem.asks}); the same rows by their links ask it ${disk.asks} times, a link a conversation at least`, mem.worst);
+
+  // THE SAME ANSWER: the member, the hold and its origin, the own link, the default — by the links on the disk, and as a list shows them
+  const ownOf = (am, P, sid) => { try { fs.lstatSync(am.sessionPoolLinkPath(P, sid)); return true; } catch { return !!am.unplacedOf(P, sid); } };
+  // (every row as a list shows it FIRST: a reader of the link itself corrects what the lists show)
+  const rowsOf = (am, P, ss) => { const [m, d] = [true, false].map((shown) => ss.map((s) => { const r = am.poolMemberOfSession(P, s, null, { shown }); return JSON.stringify([r.id, r.held, r.origin, shown ? am.linkShown(P, s._webuiId).own : ownOf(am, P, s._webuiId), am.poolCurrent(P, { shown })]); })); return ss.map((s, i) => ({ sid: s._webuiId, d: d[i], m: m[i], same: d[i] === m[i] })); };
+  const S = (P, sid, more = {}) => ({ backend: 'claude', mode: 'chat', _webuiId: sid, _accountId: P, createdAt: Date.now(), ...more });
+  const AMf = path.join(REPO, 'src/accounts.js'), AM_SRC = fs.readFileSync(AMf, 'utf8'), MAT = require(path.join(REPO, 'src/account-material.js'));
+  const OTHER = { id: 'pv-link-other', kind: 'openai-chat', label: 'Other', models: [{ id: 'o-1' }], modelsSource: 'manual' };
+  /** every writer of a link in turn → { step: the rows that part } (a step whose rows all agree is no entry) */
+  const writers = async (AMC) => {
+    const v = world({ S: 0, M: 3, mods: { AccountManager: AMC, engMod } }), am = v.am, P = v.P, [A, B, C] = v.ids, out = {}, said = {};
+    const ss = ['own', 'moved', 'follows', 'device', 'gone', 'last'].map((k) => S(P, 'sess-' + k));
+    const step = async (name, fn) => { await turn(); await quiet(fn); const r = rowsOf(am, P, ss); said[name] = r.map((x) => x.d); const bad = r.filter((x) => !x.same); if (bad.length) out[name] = bad; };
+    await step('a start', () => { am.ensureSessionPoolLink(P, 'sess-own', A); am.ensureSessionPoolLink(P, 'sess-moved', A); am.ensureSessionPoolLink(P, 'sess-device', A); });
+    await step('a switch', () => { am.ensureSessionPoolLink(P, 'sess-moved', B, { why: 'auto-switch' }); });
+    await step('the default moves', () => { am.setPoolTarget(P, B); });
+    await step('the default and every link', () => { am.setPoolTarget(P, A, { sweepSessionLinks: true, skipSessKeys: new Set(['sess-own']) }); });
+    await step('a device moved a link and says so', () => { const lp = am.sessionPoolLinkPath(P, 'sess-device'); MAT.repointPoolSymlink(lp, am.subDir(C), null); am.noteDeviceRepoint({ link: lp, poolId: P, from: am.subDir(A), to: C, at: Date.now() }); });
+    await step('a device\'s older word comes late', () => { am.noteDeviceRepoint({ link: am.sessionPoolLinkPath(P, 'sess-own'), poolId: P, from: am.subDir(A), to: C, at: Date.now() - 3600e3 }); });
+    await step('the slot record cannot be written', () => { const st = am.slotTransitions, f = st.file, d = path.join(v.dataDir, 'not-a-file'); fs.mkdirSync(d); st.file = d; try { am.ensureSessionPoolLink(P, 'sess-moved', C, { why: 'auto-switch' }); } finally { st.file = f; } });
+    await step('a conversation ends', () => { am.ensureSessionPoolLink(P, 'sess-gone', B); am.dropSessionPoolLink(P, 'sess-gone', fs.unlinkSync); });
+    await step('its member is removed and nobody of its provider is left', () => { am.setProviderLookup((x) => (x && x.id === B ? OTHER : null)); am.ensureSessionPoolLink(P, 'sess-last', B); am.remove(B); });
+    const mark = JSON.parse(JSON.stringify(am.get(P).unplaced || null));
+    await step('it is placed again', () => { am.ensureSessionPoolLink(P, 'sess-last', A, { why: 'pin' }); });
+    // A START: a new store over the same folders. Before its link sweep the record answers; the sweep then keeps the links themselves
+    await am.persisted();
+    // …and before anybody asked whether that conversation is placed again: its mark, taken down by whoever asks, stands in the accounts file
+    { const kept = JSON.parse(fs.readFileSync(am._file, 'utf8')); kept.accounts.find((x) => x.id === P).unplaced = mark; fs.writeFileSync(am._file, JSON.stringify(kept)); said.mark = !!(mark && mark.links && mark.links['sess-last']); }
+    const lp = am.sessionPoolLinkPath(P, 'sess-own'), am2 = quiet(() => new AMC({ dataDir: v.dataDir }));
+    await am2.displaySettled(); await turn();
+    // (not asked: the one whose row could not be written, and the one that ENDED: its link went with it and the record keeps its last row, but no list holds it)
+    { const r = rowsOf(am2, P, ss.filter((s) => !['sess-moved', 'sess-gone'].includes(s._webuiId))).filter((x) => !x.same); if (r.length) out['a start, before the sweep'] = r; }
+    MAT.repointPoolSymlink(lp, am2.subDir(C), null);   // a device moved it while the hub was down, and has not said so yet
+    quiet(() => am2.slotTransitions.record({ sessionId: 'sess-follows', poolId: P, from: A, to: C, why: 'auto-switch' }));   // …and the record has a row of a link that is gone
+    let told = 0; am2._onSessionLinks = () => { told++; };
+    quiet(() => am2.sweepSessionPoolLinks(new Set(ss.map((s) => s._webuiId)))); await turn();
+    { const r = rowsOf(am2, P, ss).filter((x) => !x.same); if (r.length) out['a start, after the sweep'] = r; }
+    // a link that could not be read at the sweep: the record goes on answering for the conversations not read
+    const am3 = quiet(() => new AMC({ dataDir: v.dataDir })), rl = RR.readlink; await am3.displaySettled(); await turn();
+    RR.readlink = (p, ...a) => { if (path.resolve(p) === path.resolve(lp)) throw Object.assign(new Error('EIO'), { code: 'EIO' }); return rl(p, ...a); };
+    try { quiet(() => am3._keepLinksRead()); } finally { RR.readlink = rl; }
+    said.unread = am3.linkShown(P, 'sess-own'); said.told = told; said.C = C; said.A = A;
+    return { out, said };
+  };
+  const g = await writers(AccountManager);
+  ok(Object.keys(g.out).length === 0, 'after every writer — a start, a switch, the default\'s move with and without the links, a device\'s word and its late one, a record that cannot be written, an end, a removal that leaves nobody, a new placement, a hub\'s start before and after its sweep — a list shows what the links say', g.out);
+  ok(new Set(Object.values(g.said).filter(Array.isArray).map((x) => x.join())).size === 7, 'CONTROL: the steps are real — the links\' own answers move from step to step', g.said);
+  ok(g.said.mark, 'CONTROL: the start read the mark of the conversation that was placed again');
+  ok(g.said.told === 1 && g.said.unread.own === true && g.said.unread.id === g.said.C, 'the start\'s sweep tells the pages once; a link it could not read is still answered by the record, never as a follower of the default', { told: g.said.told, unread: g.said.unread });
+  const deaf = require(MU.write('src/accounts.js', editAnchor(AM_SRC, '    this._keepLink(poolId, sessionId, to);\n', '', 'src/accounts.js'), 'link-deaf')).AccountManager;
+  const r1 = await writers(deaf);
+  ok(!!r1.out['the slot record cannot be written'], 'RED CONTROL: a copy whose writers keep nothing shows the member before, where the record could not be written', Object.keys(r1.out));
+  const markFirst = require(MU.write('src/accounts.js', editAnchor(AM_SRC, "row(sessKey, mark ? Number(mark.at) || 0 : 0);", "mark ? null : row(sessKey);", 'src/accounts.js'), 'link-mark-first')).AccountManager;
+  const r3 = await writers(markFirst);
+  ok((r3.out['a start, before the sweep'] || []).map((x) => x.sid).join() === 'sess-last', 'RED CONTROL: a copy that believes the mark over the record\'s later row shows a conversation placed again as one nobody holds, until the sweep', r3.out);
+  const noSweep = require(MU.write('src/accounts.js', editAnchor(AM_SRC, '    this._keepLinksRead();   // B-54e3 U1c: what the lists show of the links that remain\n', '', 'src/accounts.js'), 'link-no-sweep')).AccountManager;
+  const r2 = await writers(noSweep);
+  ok(!!r2.out['a start, after the sweep'], 'RED CONTROL: a copy that keeps nothing at the start shows a conversation whose link is gone on the member the record last named', Object.keys(r2.out));
+
+  const SEEN = '    if (was ? was.to === to : !to && this._linksRead && sessKey != null) return;   // as it is shown\n';   // _seenLink's own question
+  // ANOTHER HAND ON THE FOLDER: a link moved, a link taken away and the default moved, with no word to this process. The lists show what was kept until
+  // something that decides reads the link itself (the pools' round, a turn's end); from then on they show the link, and the pages are told once
+  const byHand = async (AMC) => {
+    const v = world({ S: 0, M: 3, mods: { AccountManager: AMC, engMod } }), am = v.am, P = v.P, [A, B, C] = v.ids, moved = S(P, 'sess-hand'), away = S(P, 'sess-away'), f = S(P, 'sess-f');
+    quiet(() => { am.ensureSessionPoolLink(P, 'sess-hand', A); am.ensureSessionPoolLink(P, 'sess-away', B); am.setPoolTarget(P, A); am.sweepSessionPoolLinks(new Set(['sess-hand', 'sess-away'])); }); await turn(); await turn();
+    let told = 0; am._onSessionLinks = () => { told++; };
+    const shown = () => [am.linkShown(P, 'sess-hand').id, am.linkShown(P, 'sess-away').id, am.linkShown(P, 'sess-away').own, am.poolCurrent(P, { shown: true })].join();
+    MAT.repointPoolSymlink(am.sessionPoolLinkPath(P, 'sess-hand'), am.subDir(C), null); fs.unlinkSync(am.sessionPoolLinkPath(P, 'sess-away')); MAT.repointPoolSymlink(am._poolLinkDir(am.get(P)), am.subDir(B), null); await turn();
+    const before = shown(), toldBefore = told, r = rowsOf(am, P, [moved, away, f]); await turn(); await turn();
+    const again = rowsOf(am, P, [moved, away, f]).filter((x) => !x.same).map((x) => x.sid); await turn(); await turn();
+    return { before, kept: [A, B, true, A].join(), after: shown(), links: [C, B, false, B].join(), parted: r.filter((x) => !x.same).length, again, told: told - toldBefore };
+  };
+  const h = await byHand(AccountManager);
+  ok(h.before === h.kept && h.parted === 3 && h.after === h.links && h.again.length === 0 && h.told === 1, 'a link moved, one taken away and the default moved by another hand: shown as kept until a decision reads the links, then as they are, the pages told once', h);
+  const never = require(MU.write('src/accounts.js', editAnchor(AM_SRC, SEEN, '    return;\n', 'src/accounts.js'), 'link-never-corrected')).AccountManager;
+  const hn = await byHand(never);
+  ok(hn.after === hn.kept && hn.again.length === 3 && hn.told === 0, 'RED CONTROL: a copy whose decisions correct nothing goes on showing what was kept', hn);
+
+  // THE KEEPER'S ROADS (主开发 r16514), each with a copy that takes it wrong. clock: the hub's clock steps back an hour — a switch made then
+  // and what a decision reads of a link then hold; only a DEVICE's late word is judged by its instant. away: a link taken away while the hub was
+  // down, before the sweep has read them all — found gone, it is shown as gone. default: a pool's own link taken away, or naming no account.
+  // removed: a removed pool leaves nothing kept. And the start asks each link of the disk once, for the keeper and for the check against the record.
+  // ended: an ended conversation's link is removed OFF the loop (r15881). Shown gone at the end; a decision that reads it before the removal has
+  // landed finds it and shows it again; from the landing on it is shown gone, the pages told — and one whose removal failed stays as it is
+  const roads = async (AMC) => {
+    const v = world({ S: 0, M: 3, mods: { AccountManager: AMC, engMod } }), am = v.am, P = v.P, [A, B, C] = v.ids, all = ['sess-clock', 'sess-seen', 'sess-away'], out = {};
+    quiet(() => { for (const k of all) am.ensureSessionPoolLink(P, k, B); am.setPoolTarget(P, A); });
+    { const real = Date.now; Date.now = () => real() - 3600e3;
+      try { quiet(() => am.ensureSessionPoolLink(P, 'sess-clock', C)); MAT.repointPoolSymlink(am.sessionPoolLinkPath(P, 'sess-seen'), am.subDir(C), null); quiet(() => am.poolCurrentFor(P, 'sess-seen')); } finally { Date.now = real; }
+      quiet(() => am.noteDeviceRepoint({ link: am.sessionPoolLinkPath(P, 'sess-clock'), poolId: P, from: am.subDir(B), to: A, at: real() - 1800e3 }));
+      out.clock = [am.linkShown(P, 'sess-clock').id, am.linkShown(P, 'sess-seen').id].join() === [C, C].join(); }
+    await turn(); await am.persisted();
+    fs.unlinkSync(am.sessionPoolLinkPath(P, 'sess-away'));
+    const am2 = quiet(() => new AMC({ dataDir: v.dataDir })); await am2.displaySettled(); await turn(); await turn();
+    let told = 0; am2._onSessionLinks = () => { told++; };
+    const see = (k) => { const x = am2.linkShown(P, k); return [x.id, x.own].join(); };
+    const before = see('sess-away'); quiet(() => { am2.poolCurrentFor(P, 'sess-away'); am2.poolCurrentFor(P, 'sess-away'); }); await turn(); await turn();
+    out.away = before === [B, true].join() && see('sess-away') === [A, false].join() && told === 1;
+    // the start's step: the record is asked for every link that remains, and has no row of it (so a row is written between two links)
+    am2.slotTransitions.latestAt = () => null;
+    const start = countRun(v.root, () => am2.sweepSessionPoolLinks(new Set(all))); delete am2.slotTransitions.latestAt; await turn(); await turn();
+    const perLink = {}; for (const r of start.rows) if (r.p.includes(`${path.sep}pool-links${path.sep}`) && r.m.get('readlinkSync')) perLink[path.basename(r.p)] = (perLink[path.basename(r.p)] || 0) + r.m.get('readlinkSync');
+    out.once = Object.keys(perLink).sort().join() === 'sess-clock,sess-seen' && Object.values(perLink).every((n) => n === 1);
+    const lp = am2._poolLinkDir(am2.get(P)), dflt = () => am2.poolCurrent(P, { shown: true }), seen = []; told = 0;
+    const by = async (fn) => { fn(); seen.push(dflt()); quiet(() => { am2.poolCurrent(P); am2.poolCurrent(P); }); await turn(); await turn(); seen.push(dflt()); };
+    await by(() => fs.unlinkSync(lp)); await by(() => MAT.repointPoolSymlink(lp, am2.subDir(B), null)); await by(() => MAT.repointPoolSymlink(lp, am2.subDir('sub-of-nobody'), null));
+    out.default = seen.map(String).join() === [A, null, null, B, B, null].map(String).join() && told === 3;
+    const keptOf = () => [...am2._linkNow.keys()].filter((k) => k.startsWith(P + '|')).length, had = keptOf(); quiet(() => am2.remove(P));
+    out.removed = had >= 3 && keptOf() === 0;
+    const went = [];
+    { const w = world({ S: 0, M: 2, mods: { AccountManager: AMC, engMod } }), [A2, B2] = w.ids, ks = ['sess-ends', 'sess-stays'], lands = {};
+      quiet(() => { w.am.setPoolTarget(w.P, A2); for (const k of ks) w.am.ensureSessionPoolLink(w.P, k, B2); w.am.sweepSessionPoolLinks(new Set(ks)); }); await turn(); await turn();
+      let told2 = 0; w.am._onSessionLinks = () => { told2++; };
+      const all = () => ks.map((k) => { const x = w.am.linkShown(w.P, k); return [x.id === B2 ? 'B' : x.id === A2 ? 'A' : x.id, x.own].join(); }).join(' ');
+      for (const k of ks) w.am.dropSessionPoolLink(w.P, k, (f) => new Promise((res) => { lands[k] = () => { if (k === 'sess-stays') return res({ removed: false, why: 'EACCES' }); fs.unlinkSync(f); res({ removed: true, why: null }); }; }));
+      went.push(all()); quiet(() => ks.forEach((k) => w.am.poolCurrentFor(w.P, k))); await turn(); await turn(); went.push(all()); const toldAt = told2;
+      ks.forEach((k) => lands[k]()); await turn(); await turn(); went.push(all(), told2 - toldAt); }
+    out.ended = went.join('; ') === 'A,false A,false; B,true B,true; A,false B,true; 1';
+    return { bad: Object.keys(out).filter((k) => !out[k]).join(), before, seen, told, perLink, had, went };
+  };
+  const rd = await roads(AccountManager);
+  ok(rd.bad === '', 'the hub\'s clock stepped back, a link gone before the sweep, a pool\'s own link gone or naming no account, a pool removed, an ended conversation\'s link removed off the loop: the lists show what the links say, told once each; the start asks each link once', rd);
+  for (const [road, from, to, words] of [
+    ['clock', '    if (at != null && was && was.at > at) return;\n', '    if (was && was.at > (at ?? Date.now())) return;\n', 'judges its own writes by their instant shows the member before while the clock is behind'],
+    ['away', SEEN, '    if (((was && was.to) || null) === to) return;\n', 'compares with what is kept, not with what is shown, goes on showing the member the record last named'],
+    ['once', '    this._linksAgainstRecord();   // B-87fd (3), r6642 (2): the check at a start\n', '    RR.dropRun(); this._linksAgainstRecord();\n', 'reads for the keeper and again for the check asks each link twice'],
+    ['default', "    } catch (e) { if (e && e.code === 'ENOENT') this._seenLink(id, null, null); return null; }", '    } catch { return null; }', 'corrects no default that is gone goes on showing its member'],
+    ['removed', "    if (this._acctType(a) === 'pooled') for (const k of [...this._linkNow.keys()]) if (k.startsWith(this._linkKey(id, null))) this._linkNow.delete(k);", '', 'forgets nothing keeps a removed pool\'s links'],
+    ['ended', "    if (asked && typeof asked.then === 'function') asked.then((r) => { if (r && (r.removed || r.why === 'absent')) this._seenLink(poolId, sessKey, null); }, () => {});\n", '', 'says the end once, at the ask, goes on showing a link that is gone'],
+  ]) { const r = await roads(require(MU.write('src/accounts.js', editAnchor(AM_SRC, from, to, 'src/accounts.js'), 'link-road-' + road)).AccountManager); ok(r.bad === road, `RED CONTROL (${road}): a copy that ${words}`, r); }
+
+  // WHERE THE NEXT REQUEST GOES, IN A POOL THE RECORD HAS NO ROW OF (older than the record): the cost writer's one answer falls to the link —
+  // a list's cache facts take it from memory, the same facts as a decision's
+  const UAf = 'src/server/usage-attribution.js', UA_SRC = fs.readFileSync(path.join(REPO, UAf), 'utf8');
+  const noRow = async (UA) => {
+    const x = world({ S: 3, M: 2, answer: UA }); x.am.slotTransitions.latestAt = () => null; await x.am.displaySettled(); await turn();
+    for (const s of x.sessions.values()) { s._lastRequestAt = Date.now(); s._lastRequestMember = x.ids[1]; }
+    const facts = (f) => [...x.sessions.values()].map((s) => f(s).lost).join();
+    quiet(() => facts(x.eng.shownCacheFactsOf)); await x.eng._shownReadsSettled(); await turn();
+    let shown, asked; const mem = countRun(x.root, () => { shown = facts(x.eng.shownCacheFactsOf); }).asks; await turn();
+    const disk = countRun(x.root, () => { asked = facts(x.eng.cacheFactsOf); }).asks;
+    return { shown, asked, mem, disk };
+  };
+  const nr = await noRow(require(path.join(REPO, UAf)));
+  ok(nr.shown === 'true,false,true' && nr.asked === nr.shown && nr.mem === 0 && nr.disk >= 3, `in a pool with no row in the record a list says which prompt caches are lost without asking the disk (${nr.mem}); a decision asks the links (${nr.disk}) and says the same`, nr);
+  const nl = await noRow(require(MU.write(UAf, editAnchor(UA_SRC, "    if (shown) { const d = accounts.linkShown(pool, sessKey).id;", "    if (false) { const d = null;", UAf), 'one-answer-by-link')));
+  ok(nl.mem >= 3 && nl.shown === nr.shown, `RED CONTROL: a copy whose one answer knows no list asks the links at every list (${nl.mem})`, nl);
+
+  // A HARNESS WITHOUT LINKS OF ITS OWN (codex): its conversations' rows in the record name what a process HOLDS, never a link
+  { const am = v2(), P = am.P; const s = S(P, 'sess-cx', { backend: 'codex', _heldPoolMember: am.A, _heldPoolOrigin: 'stamp' }), f = S(P, 'sess-cx2', { backend: 'codex', _heldPoolOrigin: 'no-start' });
+    quiet(() => { am.am.noteHeldStart(P, 'sess-cx', am.A); }); await turn(); quiet(() => am.am.setPoolTarget(P, am.B)); await turn();
+    const r = rowsOf(am.am, P, [s, f]);
+    ok(r.every((x) => x.same) && am.am.poolMemberOfSession(P, s, null, { shown: true }).id === am.A && am.am.linkShown(P, 'sess-cx').own === false && am.am.linkShown(P, 'sess-cx').id === am.B, 'a Codex conversation: shown on the member its process holds, with no link of its own, the pool\'s default beside it', r);
+    const any = require(MU.write('src/accounts.js', editAnchor(AM_SRC, "    if (sessKey && capsOf(this._acctBackend(a)).planC) {   // a harness", "    if (sessKey) {   // a harness", 'src/accounts.js'), 'link-any-harness')).AccountManager;
+    const q = v2(any); quiet(() => { q.am.noteHeldStart(q.P, 'sess-cx', q.A); });
+    ok(q.am.linkShown(q.P, 'sess-cx').own === true, 'RED CONTROL: a copy that asks the record whatever the harness calls the held row a link of its own'); }
+  function v2(AMC = AccountManager) {
+    process.env.CODEX_HOME = path.join(tmpdir('vs-link-cxh-'), 'shared-codex');   // a Codex row's folder is seeded from the shared home: this suite's own, never the machine's
+    const am = new AMC({ dataDir: path.join(tmpdir('vs-link-cx-'), 'data') }), mk = (k) => { const id = am.createCodexSubscription({ name: 'Codex ' + k }).id; fs.writeFileSync(path.join(am.codexSubDir(id), 'auth.json'), JSON.stringify({ auth_mode: 'chatgpt', tokens: { access_token: tok('c' + k) } })); return id; };
+    const [A, B] = ['a', 'b'].map(mk), P = am.createPool({ name: 'stand-in codex', backend: 'codex', members: [A, B] }).id; quiet(() => am.setPoolTarget(P, A));
+    return { am, A, B, P };
+  }
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
