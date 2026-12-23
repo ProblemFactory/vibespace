@@ -412,6 +412,7 @@ function sessionFromMeta(meta, transportFacts) {
     _permissionMode: meta.permissionMode || null,
     // what it was opened with (src/resume-line.js openedAs); a question still open is closed here: what its program said while the hub was down was heard by nobody
     _openedMode: meta.openedMode && typeof meta.openedMode === 'object' ? (meta.openedMode.named === '' && typeof meta.openedMode.is !== 'string' ? { ...meta.openedMode, is: '' } : meta.openedMode) : null,
+    _modeSaid: meta.modeSaid && typeof meta.modeSaid === 'object' && !Array.isArray(meta.modeSaid) ? meta.modeSaid : null, // what its program stated of the permission it runs under (src/mode-reach.js): nothing says it again after a restart
     _effort: meta.effort || null,
     _modelOrigin: meta.modelOrigin || null, _effortOrigin: meta.effortOrigin || null, // B-6b6d: the spawn's model/effort ORIGIN survives a restart (else the panel's honest row degrades to a guess)
     _savedAtStart: meta.savedAtStart && typeof meta.savedAtStart === 'object' ? meta.savedAtStart : null, // 主开发 r15096: what was saved with the conversation as this run began (its restart compares; a record from before: not known)

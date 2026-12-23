@@ -58,17 +58,19 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
     // init card says it) — the resumed window's chip said «default» while agy ran «Never ask». (That record is the stream's
     // FIRST line, behind dtach's clear preamble — stripped above.)
     // B-2063 A: the mode the agent program NAMED at its start goes to the open windows by a word of its own (never the ack: that one settles a
-    // person's pick). Nothing is kept here — the sidecar and the journal hold it (AcpSessionMessages.chatStatus: `permissionModeNamed`)
+    // person's pick). The page reads it from the sidecar and the journal (AcpSessionMessages.chatStatus: `permissionModeNamed`); the hub's own doors from the record (`_modeSaid`, src/mode-reach.js)
     const noteMode = (rec) => {
+      const said = 'modeNamed' in rec ? String(rec.modeNamed || '').slice(0, 80) : null, saidNew = said !== null && said !== String((session._modeSaid && session._modeSaid.mode) || '');
+      if (saidNew) session._modeSaid = said ? { mode: said } : null;
       if ('modeNamed' in rec) broadcastToSession(session, id, { type: 'permission-mode-named', sessionId: id, mode: typeof rec.modeNamed === 'string' ? rec.modeNamed : '' });
       if (typeof rec.mode !== 'string') return;
       const m = rec.mode || null, was = session._openedMode || null, opened = openedSaid(was, rec.mode, rec.kind === 'session');   // the word its program has for «none named»: its START's own record says it, a `config` is a change (r16227 (4))
       // 主开发 r15027: the mode a person asked for on this running conversation, confirmed — saved as its own; the wrapper's own word is nobody's pick
       if (require('../../stated-picks.js').confirmsMode(session, m)) { try { require('../conversation-ops.js').handPick(session, { permission: m }); } catch { } }
-      const moved = (session._permissionMode || null) !== m; if (!moved && opened === was) return;
+      const moved = (session._permissionMode || null) !== m; if (!moved && opened === was && !saidNew) return;
       session._permissionMode = m; session._openedMode = opened;
       // round 2 (law B): the person's permission mode — the writer's NEXT write, the ack after it
-      let w = Promise.resolve(true); if (session.sockName) { try { w = Promise.resolve(writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: m, openedMode: session._openedMode || null }, { durable: true })); } catch { } }
+      let w = Promise.resolve(true); if (session.sockName) { try { w = Promise.resolve(writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: m, openedMode: session._openedMode || null, modeSaid: session._modeSaid || undefined }, { durable: true })); } catch { } }
       w.then((ok) => moved && broadcastToSession(session, id, { type: 'permission-mode-ack', sessionId: id, ok: true, mode: m || '', ...notSaved(ok) }), () => { });
     };
     // …AND A MODE THE AGENT REFUSED (主开发 r15891): the wrapper's notice names it (`modeRefused`) and is a card of the conversation. That press is over
@@ -184,7 +186,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
                 backendSessionId: session.backendSessionId, claudeSessionId: null,
                 forkedFrom: session.forkedFrom || null,
                 copiedFrom: session.copiedFrom || null,   // row B-98ea unit 3 M3 (src/copied-from.js)
-                permissionMode: session._permissionMode || null, openedMode: session._openedMode || null, effort: session._effort || null,
+                permissionMode: session._permissionMode || null, openedMode: session._openedMode || null, modeSaid: session._modeSaid || undefined, effort: session._effort || null,
                 createdAt: session.createdAt, webuiSessionId: id, mode: session.mode,
               }, { durable: true, whole: true });   // r3141: a whole record from the live conversation (restates a torn one)
               broadcastActiveSessions();

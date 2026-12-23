@@ -87,7 +87,14 @@ function exitCallerOr401(req, res) {
   }
   return [id, s, { job: { id: String(job.id) } }];
 }
-const STATUS = { 'hosts-unread': 503, not_granted: 403, excepted: 403, ask_denied: 403, ask_changed: 409, ask_expired: 403, ask_unfiled: 409, groups_unreadable: 409, fork_pending: 409, ask_pending: 409, no_machine: 404, no_exits: 404, ambiguous: 400, offline: 503, run_failed: 502, spawn_failed: 502, bad_command: 400, unknown_shape: 409, conversation_gone: 410, remote_session: 409,
+/** The conversation's permission mode at this door (src/mode-reach.js): one that changes nothing runs nothing on another machine and hands no file over, either way. A running job's own call is the job's */
+const { modeRefusal } = require('../mode-reach.js');
+const EXIT_DID = { run: 'The command was not run.', pull: 'The file was not brought here.', push: 'The file was not sent.' };
+function modeAsked([, s, as], verb) {
+  const no = as ? null : modeRefusal(s, { command: `vibespace-exit ${verb}`, did: EXIT_DID[verb], goOn: 'go on with what needs no other machine' });
+  if (no) throw Object.assign(new Error(no.error), { code: no.code });
+}
+const STATUS = { 'hosts-unread': 503, mode_changes_nothing: 403, not_granted: 403, excepted: 403, ask_denied: 403, ask_changed: 409, ask_expired: 403, ask_unfiled: 409, groups_unreadable: 409, fork_pending: 409, ask_pending: 409, no_machine: 404, no_exits: 404, ambiguous: 400, offline: 503, run_failed: 502, spawn_failed: 502, bad_command: 400, unknown_shape: 409, conversation_gone: 410, remote_session: 409,
   // lane exit-transfer: pull / push refusals
   too_big: 413, not_a_file: 409, local_path_refused: 403, exists: 409, hash_mismatch: 502, transfer_failed: 502, bad_path: 400, target_busy: 409,
   // lane device-allow-flags: the machine's OWN allow list refused it (the sentence names the flag + the re-run)
@@ -121,7 +128,7 @@ app.post('/api/agent/exit/run', async (req, res) => {
   // waiting ask — the answer would reach nobody and the command must not run for nobody
   const ac = new AbortController();
   res.on('close', () => { if (!res.writableFinished) ac.abort(); });
-  try { res.json(await exitProxy.run(e[1], e[0], machine, Array.isArray(argv) ? { argv } : cmd, { signal: ac.signal, as: e[2] })); } // B-f169: the words, word for word
+  try { modeAsked(e, 'run'); res.json(await exitProxy.run(e[1], e[0], machine, Array.isArray(argv) ? { argv } : cmd, { signal: ac.signal, as: e[2] })); } // B-f169: the words, word for word
   catch (err) { agentFail(res, err); }
 });
 // lane exit-transfer (design 013 B): ONE file between this machine and a paired one, under the `run` grant, through the
@@ -133,7 +140,7 @@ app.post('/api/agent/exit/pull', async (req, res) => {
   const { machine, remote, local, overwrite } = req.body || {};
   const ac = new AbortController();
   res.on('close', () => { if (!res.writableFinished) ac.abort(); });
-  try { res.json(await exitProxy.pull(e[1], e[0], machine, { remote, local, overwrite: overwrite === true, signal: ac.signal, as: e[2] })); }
+  try { modeAsked(e, 'pull'); res.json(await exitProxy.pull(e[1], e[0], machine, { remote, local, overwrite: overwrite === true, signal: ac.signal, as: e[2] })); }
   catch (err) { agentFail(res, err); }
 });
 // PUSH: the request BODY is the file (application/octet-stream — the agent's own process reads it; the hub never opens a
@@ -145,6 +152,7 @@ app.post('/api/agent/exit/push', async (req, res) => {
   const ac = new AbortController();
   res.on('close', () => { if (!res.writableFinished) ac.abort(); });
   try {
+    modeAsked(e, 'push');
     res.json(await exitProxy.push(e[1], e[0], q.machine ? String(q.machine) : undefined, { remote: String(q.remote || ''), local: String(q.local || ''), size: Number(q.size), overwrite: q.overwrite === '1', source: req, signal: ac.signal, as: e[2] }));
   } catch (err) { agentFail(res, err); try { if (!req.readableEnded) req.resume(); } catch { } } // the unread rest is drained; the CLI stops on the answer
 });

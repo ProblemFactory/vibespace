@@ -297,6 +297,44 @@ const CODEX_CHECKPOINTS = Object.freeze({ conversation: true, files: false, gran
 const CLAUDE_TOOL_ALLOWLIST = Object.freeze({ kind: 'tools', allow: '--allowedTools', deny: '--disallowedTools', tools: Object.freeze(['Read', 'Edit', 'Write', 'Bash', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'NotebookEdit']), keep: Object.freeze(['Bash']) });
 const CODEX_TOOL_ALLOWLIST = Object.freeze({ kind: 'sandbox', sandboxFlag: '--sandbox', approvalFlag: '--ask-for-approval', sandbox: Object.freeze(['read-only', 'workspace-write', 'danger-full-access']), approval: Object.freeze(['untrusted', 'on-request', 'on-failure', 'never']) });
 
+// modeReach (主开发 r16807, lane bl-storage) says WHAT EACH PERMISSION MODE PROMISES WHERE NOBODY WAS ASKED, for what the hub itself does for a
+// conversation of this harness (its one reader: src/mode-reach.js, the essay too). null = the harness has no permission mode.
+//   kind 'modes'   — `rows`: mode → { reach, asks }. reach: 'folder' (it writes in its folder) · 'nothing' (it changes nothing) · 'own' (its person
+//                    chose never to be asked). asks = what the program answers for by itself: 'held' a command VibeSpace's rules did not hand it as
+//                    allowed (it asks, or refuses it) · 'seen' the same, by a check that reads the command line, so only where the line shows the
+//                    whole of what runs · 'every' each command · null none. A mode with no row is «not known»
+//   kind 'sandbox' — the sandbox it runs under answers, by the one table of its modes (src/codex-permission-table.js)
+//   named          — where no mode was picked, the one its start NAMED counts (stdout consumer → session._modeSaid)
+//   terminal false — a terminal is handed no mode, whatever the start named
+//   nothing        — mode → [its badge's word (src/lib/agent-meta.js permissionModeFaces), what its person can do]: each mode that changes nothing
+const reachRow = (reach, asks = null) => Object.freeze({ reach, asks });
+const ANOTHER_MODE = 'pick another mode in this chat';
+const CLAUDE_MODE_REACH = Object.freeze({
+  kind: 'modes',
+  rows: Object.freeze({
+    '': reachRow('folder', 'held'),   // none named: its settings file decides, and every mode but one answers for a command that is held back
+    default: reachRow('folder', 'held'), manual: reachRow('folder', 'held'), acceptEdits: reachRow('folder', 'held'), dontAsk: reachRow('folder', 'held'),
+    auto: reachRow('folder', 'seen'), plan: reachRow('nothing', 'held'), bypassPermissions: reachRow('own'),
+  }),
+  nothing: Object.freeze({ plan: Object.freeze(['Plan only', `approve your plan, or ${ANOTHER_MODE}`]) }),
+});
+const CODEX_MODE_REACH = Object.freeze({ kind: 'sandbox', nothing: Object.freeze({ 'read-only': Object.freeze(['Read only', ANOTHER_MODE]) }) });
+// no rule that asks is handed to OpenCode, and by its vendor's words its Build asks for next to nothing by itself (opencode.ai/docs/agents, read 2026-12-23)
+const OPENCODE_MODE_REACH = Object.freeze({
+  kind: 'modes', terminal: false,
+  rows: Object.freeze({ build: reachRow('folder'), plan: reachRow('nothing') }),
+  nothing: Object.freeze({ plan: Object.freeze(['Plan only', ANOTHER_MODE]) }),
+});
+// its stream never asks: a command that needs a yes is skipped, and runs once a person allowed it. That its Auto keeps a command in the folder is the vendor's word, NOT MEASURED
+const AGY_MODE_REACH = Object.freeze({
+  kind: 'modes', named: true,
+  rows: Object.freeze({
+    'accept-edits': reachRow('folder', 'every'), 'request-review': reachRow('folder', 'every'),
+    auto: reachRow('folder'), plan: reachRow('nothing'), bypassPermissions: reachRow('own'), 'always-proceed': reachRow('own'),
+  }),
+  nothing: Object.freeze({ plan: Object.freeze(['Plan only', ANOTHER_MODE]) }),
+});
+
 // permissionRules names WHERE this harness's permission rules can be READ from
 // and at which SCOPE — the read-only "where does this rule come from" view
 // (owner ruling 10 of design-harness-features §5.1) gates on THIS row, never
@@ -495,6 +533,7 @@ const BACKEND_CAPS = {
     // draft; codex/opencode have no per-session worktree flag).
     worktree: CLAUDE_WORKTREE,
     toolAllowlist: CLAUDE_TOOL_ALLOWLIST, // --allowedTools / --disallowedTools (essay at CLAUDE_TOOL_ALLOWLIST)
+    modeReach: CLAUDE_MODE_REACH,
     // The documented settings hierarchy read straight off disk (managed /
     // user / project / local settings.json + permissions.allow|deny|ask).
     // No session needed and no live verb: the files ARE the answer.
@@ -578,6 +617,7 @@ const BACKEND_CAPS = {
     // so re-enabling it without re-measuring fails the build.
     permissionRules: { source: 'config-read', session: true, instance: false, liveVerb: true },
     toolAllowlist: CODEX_TOOL_ALLOWLIST, // --sandbox + --ask-for-approval over the permission mode's default
+    modeReach: CODEX_MODE_REACH,
     terminalOnly: false, oauthUsage: false, globalUsageKey: '__global_codex__',
     subagents: 'threads', // lane agy-subagent-cards: a collab card opens the child's own thread
     autoResume: NO_AUTO_RESUME, // placeholder — the registry derives it
@@ -600,6 +640,7 @@ const BACKEND_CAPS = {
     worktree: NO_WORKTREE,
     permissionRules: { source: null, session: false, instance: false, liveVerb: false }, // no agent ⇒ no rules
     toolAllowlist: null, // no agent ⇒ no tools to switch
+    modeReach: null, // …and no permission mode
     terminalOnly: true, oauthUsage: false, globalUsageKey: null, // no agent: no chat, no window reach, no browser pin, no name prompt
     subagents: 'none', // lane agy-subagent-cards: no agent, no subagent
     autoResume: NO_AUTO_RESUME, // placeholder — the registry derives it (shell has neither half)
@@ -653,6 +694,7 @@ const BACKEND_CAPS = {
     // (it answers 'unsupported-by-protocol'; the serve is).
     permissionRules: { source: 'serve-config', session: false, instance: true, liveVerb: false },
     toolAllowlist: null, // the serve holds one config for every session — no per-session tool flag
+    modeReach: OPENCODE_MODE_REACH,
     terminalOnly: false, oauthUsage: false, globalUsageKey: null,
     subagents: 'none', // lane agy-subagent-cards: opencode's ACP stream shows no subagent's own steps — its row says so
     autoResume: NO_AUTO_RESUME, // placeholder — the registry derives it
@@ -698,6 +740,7 @@ const BACKEND_CAPS = {
     worktree: NO_WORKTREE,
     permissionRules: { source: null, session: false, instance: false, liveVerb: false },
     toolAllowlist: null, // agy has no per-session tool flag
+    modeReach: AGY_MODE_REACH,
     terminalOnly: false, oauthUsage: false, globalUsageKey: null,
     subagents: 'cards', // lane agy-subagent-cards: the wrapper reads agy's store — a card per sub + its timeline
     accountBound: true, // B-a5a4 follow-up: a conversation lives in ITS account root's store (the descriptor's store.accountBound — the page reads it here)
@@ -717,7 +760,7 @@ const BACKEND_CAPS = {
 function deriveMemberBound(row) { return !!(row && row.pool === true && row.accountBound === true); }
 for (const row of Object.values(BACKEND_CAPS)) { row.inputModes = deriveInputModes(row.inputModes); row.memberBound = deriveMemberBound(row); }
 
-const NO_CAPS = Object.freeze({ memberBound: false, resumeContinues: 'unread', sidecarFacts: NO_SIDECAR_FACTS, modelFacts: false, terminalOnly: false, oauthUsage: false, globalUsageKey: null, subagents: 'none', pool: false, hotSwitch: 'unverified', hotSwitchEvidence: null, promptCache: null, imageLimits: null, planC: false, sealedOrders: false, resetCredit: false, quotaProbe: null, scopedCapsOnDemand: false, fork: false, forkAtMessage: false, checkpoints: NO_CHECKPOINTS, review: false, renameWriteback: false, titleRecord: null, streamProtocol: null, worktree: NO_WORKTREE, peerDelivery: 'stash-only', compactEnd: null, inputModes: deriveInputModes({ queue: false, queueVerbs: [] }), turnState: null, inProgressTools: false, permissionRules: Object.freeze({ source: null, session: false, instance: false, liveVerb: false }), responseStyle: Object.freeze({ live: false, closed: true, values: Object.freeze([]) }), autoResume: NO_AUTO_RESUME, toolAllowlist: null });
+const NO_CAPS = Object.freeze({ memberBound: false, resumeContinues: 'unread', sidecarFacts: NO_SIDECAR_FACTS, modelFacts: false, terminalOnly: false, oauthUsage: false, globalUsageKey: null, subagents: 'none', pool: false, hotSwitch: 'unverified', hotSwitchEvidence: null, promptCache: null, imageLimits: null, planC: false, sealedOrders: false, resetCredit: false, quotaProbe: null, scopedCapsOnDemand: false, fork: false, forkAtMessage: false, checkpoints: NO_CHECKPOINTS, review: false, renameWriteback: false, titleRecord: null, streamProtocol: null, worktree: NO_WORKTREE, peerDelivery: 'stash-only', compactEnd: null, inputModes: deriveInputModes({ queue: false, queueVerbs: [] }), turnState: null, inProgressTools: false, permissionRules: Object.freeze({ source: null, session: false, instance: false, liveVerb: false }), responseStyle: Object.freeze({ live: false, closed: true, values: Object.freeze([]) }), autoResume: NO_AUTO_RESUME, toolAllowlist: null, modeReach: null });
 
 // A CONTRIBUTED harness's row (src/harnesses/index.js register(), lane
 // dc-ws-create): the shipped table above stays the built-in truth; a register()ed

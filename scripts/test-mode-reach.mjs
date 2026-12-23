@@ -1,0 +1,132 @@
+#!/usr/bin/env node
+// test-mode-reach — HOW FAR A TOOL OF VIBESPACE MAY GO BY THE CONVERSATION'S PERMISSION MODE, THE ONE FUNCTION (src/mode-reach.js; the owner 2026-12-23, 主开发 r16807, lane
+// bl-storage). PURE: nothing is started, nothing is written. The doors that ask it: scripts/test-mode-doors.mjs.
+//   ① the table for the four programs, written out here in words, with the door's own fact beside each mode: was the program handed this command as allowed
+//   ② Codex: its one table (src/codex-permission-table.js) is read, not typed; what its wrapper states goes before what was picked; a machine where its sandbox does not work
+//   ③ the census: every mode the product lists or shows ANYWHERE ELSE has an answer; a mode nobody knows is not known
+//   ④ of a live conversation's record: what the door hands over, and which command the program was handed
+//   ⑤ the refusal's words
+//   Each rule beside a copy without it (RED)
+// Run: node scripts/test-mode-reach.mjs
+import { anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { checker } from './lib/check.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(new URL('..', import.meta.url).pathname), text = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+const { ok, report } = checker();
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const REL = 'src/mode-reach.js', R = require(path.join(REPO, REL)), RULES = require(path.join(REPO, 'src/agent-tool-rules.js')), CP = require(path.join(REPO, 'src/codex-permission-table.js')), CAPS = 'src/backend-caps.js', { capsOf, BACKEND_CAPS } = require(path.join(REPO, CAPS));
+const MUT = mutantCopies('mode-reach', REPO), copy = (a, b, tag) => MUT.load(REL, anchored(text(REL), a, b, tag), tag);
+const MODES_OF = (M, backend, rows, o = {}) => rows.map(([mode]) => M.modeReach({ backend, mode, ...o }).reach);
+
+// ── ① ── [mode, handed as allowed, held back and its line shows the whole, held back and its line shows an id only]
+const CLAUDE = [
+  ['', 'folder', 'own', 'own'], ['default', 'folder', 'own', 'own'], ['manual', 'folder', 'own', 'own'], ['acceptEdits', 'folder', 'own', 'own'], ['dontAsk', 'folder', 'own', 'own'],
+  ['auto', 'folder', 'own', 'folder'], ['plan', 'nothing', 'own', 'own'], ['bypassPermissions', 'own', 'own', 'own'],
+];
+const OPENCODE = [['build', 'folder'], ['plan', 'nothing']];
+const AGY = [['accept-edits', 'own'], ['request-review', 'own'], ['auto', 'folder'], ['plan', 'nothing'], ['bypassPermissions', 'own'], ['always-proceed', 'own']];
+const CLAUDE_AT = [{ held: false }, { held: true, seen: true }, { held: true, seen: false }];
+const claudeOff = (M) => CLAUDE.flatMap(([mode, ...want]) => CLAUDE_AT.map((at, i) => [mode, JSON.stringify(at), M.modeReach({ backend: 'claude', mode, ...at }).reach, want[i]]).filter((x) => x[2] !== x[3]).map((x) => x.slice(0, 3).join(' ')));
+
+console.log('① the table, by the program and by what it was handed');
+{
+  ok(same(claudeOff(R), []) && CLAUDE.length === 8, 'Claude: handed a command as allowed it asks nobody, so the mode\'s promise is the door\'s to keep (the folder; Plan: nothing); held back, it asks or refuses by itself and the door adds nothing; Auto\'s check answers only where it sees the whole command', claudeOff(R));
+  ok(CLAUDE_AT.every((at) => CLAUDE.every(([mode]) => R.modeReach({ backend: 'claude', mode, terminal: true, ...at }).reach === R.modeReach({ backend: 'claude', mode, ...at }).reach)), 'a Claude terminal is answered by the same row: its mode is the flag it was started with');
+  const blind = copy("(r.asks === 'held' || (r.asks === 'seen' && seen))", 'true', 'auto-sees-all'), byMode = copy('(held && (', '((', 'by-the-mode-alone'), never = copy("r.asks === 'every' || (held && (r.asks === 'held' || (r.asks === 'seen' && seen)))", 'false', 'asks-nobody');
+  ok(claudeOff(blind).includes('auto {"held":true,"seen":false} own'), 'RED (what Auto\'s check sees is not asked, in a copy): a stored command goes as its own', claudeOff(blind));
+  ok(claudeOff(byMode).includes('plan {"held":false} own'), 'RED (the mode alone, the door\'s fact not asked, in a copy): in Plan a command nobody asked about goes as the program\'s own', claudeOff(byMode));
+  ok(claudeOff(never).includes('plan {"held":true,"seen":true} nothing'), 'RED (that the program asks is not asked, in a copy): a person who said yes to the program is refused by us behind it', claudeOff(never));
+  ok(same(MODES_OF(R, 'opencode', OPENCODE), OPENCODE.map((x) => x[1])), 'OpenCode: no rule that asks is handed to it: Build is its folder, Plan is nothing', MODES_OF(R, 'opencode', OPENCODE));
+  ok(OPENCODE.every(([mode]) => R.modeReach({ backend: 'opencode', mode, terminal: true }).reach === 'unknown') && R.modeReach({ backend: 'opencode', mode: '' }).reach === 'unknown' && R.modeReach({ backend: 'opencode', mode: '', said: { mode: 'plan' } }).reach === 'unknown', '…and in a terminal, which is handed no mode, it is not known; nor before its agent named one');
+  ok(same(MODES_OF(R, 'antigravity', AGY), AGY.map((x) => x[1])) && same(MODES_OF(R, 'antigravity', AGY, { held: true }), AGY.map((x) => x[1])), 'Antigravity: a mode that skips a command until a person allows it answers for each of them; its Auto is the folder', MODES_OF(R, 'antigravity', AGY));
+  const agy = (mode, named, M = R) => M.modeReach({ backend: 'antigravity', mode, said: { mode: named } });
+  ok(agy('', 'plan').reach === 'nothing' && agy('', 'auto').reach === 'folder' && agy('', 'always-proceed').reach === 'own' && ['accept-edits', 'always-proceed', 'bypassPermissions'].every((named) => agy('plan', named).reach === 'nothing' && agy('plan', named).mode === 'plan'), 'Antigravity\'s own word counts where no mode was picked; a picked one stands before it, for that word may be the setting saved there', [agy('', 'plan'), agy('', 'always-proceed'), agy('plan', 'always-proceed')]);
+  const deaf = copy("m || (caps && caps.named ? word(said && said.mode) : '')", 'm', 'its-word-unread'), first = copy("m || (caps && caps.named ? word(said && said.mode) : '')", "(caps && caps.named ? word(said && said.mode) : '') || m", 'its-word-first');
+  ok(agy('', 'plan', deaf).reach === 'unknown' && agy('plan', 'always-proceed', first).reach === 'own', 'RED (its own word not read; read before the picked mode, in copies): a conversation in Plan passes', [agy('', 'plan', deaf), agy('plan', 'always-proceed', first)]);
+}
+
+console.log('② Codex, by its one table and by what its wrapper states');
+{
+  // the approval and the sandbox of each mode are src/codex-permission-table.js's; what each sandbox means stands here in words
+  const MEANS = { 'read-only': 'nothing', 'workspace-write': 'folder', 'danger-full-access': 'own' };
+  ok(same(Object.keys(CP.CODEX_POLICY_TYPES), Object.keys(MEANS)) && same({ ...R.SANDBOX_REACH }, MEANS), 'each sandbox the table knows has its answer, and no other word has one', R.SANDBOX_REACH);
+  const wrong = (M) => Object.keys(CP.CODEX_MODES).filter((m) => M.modeReach({ backend: 'codex', mode: m }).reach !== MEANS[CP.codexPermissionOf(m).sandbox]);
+  ok(same(wrong(R), []) && R.modeReach({ backend: 'codex', mode: '' }).reach === 'folder' && ['default', 'read-only', 'safe-yolo', 'yolo'].map((m) => R.modeReach({ backend: 'codex', mode: m }).reach).join() === 'folder,nothing,folder,own', 'the four modes, by the sandbox their row in that table names', wrong(R));
+  // the table changed: the function answers by it. A copy that types the row does not
+  const moved = MUT.write('src/codex-permission-table.js', anchored(text('src/codex-permission-table.js'), "'safe-yolo': row('on-failure', 'workspace-write')", "'safe-yolo': row('on-failure', 'read-only')", 'the row moved'), 'the-row-moved');
+  const reads = MUT.load(REL, anchored(text(REL), "require('./codex-permission-table.js')", `require(${JSON.stringify(moved)})`, 'over the moved row'), 'over-the-moved-row');
+  const typed = MUT.load(REL, anchored(anchored(text(REL), "require('./codex-permission-table.js')", `require(${JSON.stringify(moved)})`, 'typed over the moved row'), 'p = codexPermissionOf(m)', "p = { default: { approval: 'on-request', sandbox: 'workspace-write' }, 'read-only': { approval: 'never', sandbox: 'read-only' }, 'safe-yolo': { approval: 'on-failure', sandbox: 'workspace-write' } }[m] || {}", 'the row typed'), 'typed-over-the-moved-row');
+  ok(reads.modeReach({ backend: 'codex', mode: 'safe-yolo' }).reach === 'nothing' && typed.modeReach({ backend: 'codex', mode: 'safe-yolo' }).reach === 'folder', 'a row changed in that table changes the answer; RED (the row typed here again, in a copy): it does not');
+  const at = (o, M = R) => M.modeReach({ backend: 'codex', mode: 'default', ...o }), said = (sandbox, approval = 'on-request') => ({ sandbox, approval });
+  ok(at({ said: said('read-only'), pick: { sandbox: 'danger-full-access' } }).reach === 'nothing' && at({ mode: 'read-only', said: said('workspace-write') }).reach === 'folder' && at({ mode: 'yolo', said: said('read-only') }).reach === 'nothing', 'what the wrapper states it runs under goes before the sandbox picked by hand, and before the mode\'s row');
+  ok(at({ pick: { sandbox: 'read-only' } }).reach === 'nothing' && at({ pick: { sandbox: 'read-only' } }).byHand === true && !('byHand' in at({ mode: 'read-only' })) && at({ mode: 'read-only', pick: { approval: 'on-request' } }).reach === 'nothing', 'until its first word the hand\'s pick stands, half by half; an answer that is not the mode\'s own row says so (byHand)');
+  ok(at({ mode: 'read-only', said: said('read-only', 'untrusted') }).reach === 'own' && at({ mode: 'read-only', pick: { approval: 'untrusted' } }).reach === 'own', 'the approval «untrusted» asks a person before every command: the program asks');
+  ok(at({ mode: 'read-only', fence: false }).reach === 'own' && at({ fence: false }).reach === 'own' && at({ mode: 'read-only', fence: false, terminal: true }).reach === 'nothing' && at({ mode: 'yolo', fence: false, terminal: true }).reach === 'own', 'where its sandbox does not work: a chat\'s command leaves it only once a person said yes; a terminal keeps what the mode named promised');
+  ok(['plan', 'toString', '__proto__', 'constructor'].every((mode) => at({ mode }).reach === 'unknown') && at({ mode: 'plan', said: said('read-only') }).reach === 'nothing' && at({ mode: 'plan', said: { sandbox: 'off' } }).reach === 'unknown', 'a mode that table does not know is not known, unless the wrapper states its sandbox');
+  const unread = copy('word(at.sandbox) || word(by.sandbox)', 'word(by.sandbox)', 'the-word-unread');
+  ok(at({ said: said('read-only') }, unread).reach === 'folder', 'RED (the stated sandbox not read, in a copy): a conversation that runs read-only goes as one that writes in its folder');
+  ok(same(R.codexSaid({ sandbox: 'read-only', approvalPolicy: 'never', threadId: 'x' }), { sandbox: 'read-only', approval: 'never' }) && [null, {}, { sandbox: 'off' }, { sandbox: { type: 'readOnly' } }, { sandbox: 'toString' }, { approvalPolicy: 'never' }].every((p) => R.codexSaid(p) === null) && R.codexSaid({ sandbox: 'read-only', approvalPolicy: { granular: {} } }).approval === '', 'of a wrapper\'s record only the two words are kept, and only with a sandbox the table knows');
+}
+
+console.log('③ the census: every mode listed or shown elsewhere has an answer');
+{
+  // the lists are the PRODUCT's others, none of them this function's own table: the settings' rows, the badges' lists and faces, the words, Claude's flag, Antigravity's wrapper, Codex's table
+  const { HARNESS_SETTINGS } = require(path.join(REPO, 'src/harness-settings.js')), { BACKEND_META } = await import(path.join(REPO, 'src/lib/agent-meta.js')), W = await import(path.join(REPO, 'src/lib/permission-mode-labels.js'));
+  const lists = {}, add = (b, where, words) => { for (const m of words) ((lists[b] ||= new Map()).get(m) || lists[b].set(m, []).get(m)).push(where); };
+  for (const [b, t] of Object.entries(HARNESS_SETTINGS)) for (const row of t.rows) if (row.apply.via === 'permissionMode') add(b, 'settings', [...row.options.map((o) => o.value), row.apply.builtIn, row.apply.builtInAlso].filter((v) => typeof v === 'string'));
+  for (const [b, m] of Object.entries(BACKEND_META)) { if (Array.isArray(m.permissionModes)) add(b, 'badge', m.permissionModes); if (m.permissionModeFaces) add(b, 'face', Object.keys(m.permissionModeFaces)); }
+  const quoted = (src, re) => { const m = re.exec(src); return m ? [...m[1].matchAll(/'([^']*)'/g)].map((x) => x[1]) : []; };
+  const flag = quoted(text('src/server/cli-env.js'), /let PERMISSION_MODES = \[([^\]]+)\]/), agy = quoted(text('data/bin/agy-wrapper.js'), /const MODES = Object\.freeze\(\[([^\]]+)\]\)/);
+  add('claude', 'flag', flag); add('antigravity', 'wrapper', agy); add('codex', 'table', Object.keys(CP.CODEX_MODES));
+  const words = text('src/lib/permission-mode-labels.js');
+  for (const b of Object.keys(lists)) { const at = words.indexOf(b === 'claude' ? 'switch (v) { // claude' : `backend === '${b}'`), cut = words.slice(at, words.indexOf('default: return null', at)); add(b, 'words', [...cut.matchAll(/case '([^']*)'/g)].map((x) => x[1])); }
+  const seen = Object.fromEntries(Object.entries(lists).map(([b, m]) => [b, m.size])), from = Object.fromEntries(Object.entries(lists).map(([b, m]) => [b, [...new Set([...m.values()].flat())].length]));
+  const stated = Object.keys(BACKEND_CAPS).filter((b) => capsOf(b).modeReach).sort(), byRows = stated.filter((b) => capsOf(b).modeReach.kind === 'modes');
+  ok(same(Object.keys(lists).sort(), stated) && flag.length >= 6 && agy.length >= 5 && from.claude === 5 && from.codex === 5 && from.antigravity === 5 && from.opencode === 4, 'the lists were read, each of them, and the programs they name are the ones whose row states what their modes promise', { seen, from, stated });
+  // «none named» and the bar's word for it, where the program says its mode itself (the ACP ones): until then not known, and nothing is refused by it
+  const NONE = { opencode: [''], antigravity: ['', 'default'] };
+  const missing = (M) => Object.entries(lists).flatMap(([b, m]) => [...m.keys()].filter((mode) => (M.modeReach({ backend: b, mode }).reach === 'unknown') !== (NONE[b] || []).includes(mode)).map((mode) => `${b} «${mode}» (${m.get(mode).join(', ')})`));
+  ok(same(missing(R), []), 'every mode the product lists or shows has a row; «none named» is not known where the program says its mode itself', missing(R));
+  const fewer = MUT.write(CAPS, anchored(text(CAPS), "auto: reachRow('folder', 'seen'), plan: reachRow('nothing', 'held'), ", "auto: reachRow('folder', 'seen'), ", 'a row gone'), 'a-row-gone'), gone = copy("require('./backend-caps.js')", `require(${JSON.stringify(fewer)})`, 'over-fewer-rows');
+  ok(same(missing(gone).map((x) => x.split(' (')[0]), ['claude «plan»']), 'RED (a mode without its row, in a copy): named, with the lists that hold it', missing(gone));
+  // and the face a refusal calls a mode by is the badge's
+  const NOTHING = Object.fromEntries(Object.keys(lists).map((b) => [b, capsOf(b).modeReach.nothing]));
+  const faces = Object.entries(NOTHING).flatMap(([b, rows]) => Object.entries(rows).filter(([mode, [face]]) => BACKEND_META[b].permissionModeFaces[mode] !== face).map(([mode]) => `${b} ${mode}`));
+  const named = Object.entries(lists).flatMap(([b, l]) => [...l.keys()].filter((m) => R.modeReach({ backend: b, mode: m }).reach === 'nothing').map((m) => `${b} ${m}`)).sort();
+  ok(same(faces, []) && same(named, Object.entries(NOTHING).flatMap(([b, rows]) => Object.keys(rows).map((m) => `${b} ${m}`)).sort()) && named.length === 4 && !!W.permissionModeWords('claude', 'plan', (s) => s), 'each mode that changes nothing is called as its badge calls it, and has its way on', { faces, named });
+  ok([undefined, null, 7, {}, 'someNewMode', 'toString', '__proto__'].every((mode) => byRows.length >= 3 && byRows.every((b) => { const r = R.modeReach({ backend: b, mode }).reach; return r === 'unknown' || (b === 'claude' && typeof mode !== 'string' && r === 'folder'); })) && ['shell', 'toString', '__proto__', 'nobody'].every((b) => R.modeReach({ backend: b, mode: 'plan' }).reach === 'unknown') && [undefined, null, ''].every((b) => R.modeReach({ backend: b, mode: 'plan' }).reach === 'nothing'), 'a mode nobody has a row for, and a program nobody has rows for, is not known; Claude with none named goes by its settings, and a record that names no program is Claude\'s');
+}
+
+console.log('④ of a live conversation\'s record');
+{
+  const chat = (o = {}) => ({ backend: 'claude', mode: 'chat', _permissionMode: 'plan', ...o }), at = (s, command, o = {}) => R.reachOfSession(s, { command, ...o }).reach;
+  // which commands Claude is handed as allowed is src/agent-tool-rules.js's to say: asked here for each door's command, never listed again
+  const DOORS = ['vibespace-job run', 'vibespace-job start', 'vibespace-job restart', 'vibespace-job stop', 'vibespace-job rm', 'vibespace-channels api', 'vibespace-exit run', 'vibespace-exit pull', 'vibespace-exit push'];
+  const off = DOORS.filter((c) => at(chat(), c) !== (RULES.coveredByAgentToolRules(c) ? 'nothing' : 'own'));
+  ok(same(off, []) && DOORS.filter((c) => RULES.coveredByAgentToolRules(c)).join() === 'vibespace-job stop,vibespace-job rm,vibespace-channels api', 'Claude in Plan: a command its rules hand over goes by the mode, one they hold back is the program\'s own to ask', off);
+  ok(at(chat({ _modeSaid: { oursAsked: true } }), 'vibespace-job stop') === 'own' && at(chat({ _modeSaid: { oursAsked: false } }), 'vibespace-job stop') === 'nothing', 'a start that was not handed those rules (the setting off, a settings file of the person\'s own): the program asks for each itself');
+  const typed = copy('!coveredByAgentToolRules(command)', "!/^vibespace-job (?:stop|rm)$/.test(command)", 'the-rules-typed');
+  ok(typed.reachOfSession(chat(), { command: 'vibespace-channels api' }).reach === 'own', 'RED (the held commands typed here, in a copy): the storage command goes as one the program asks about');
+  ok(at(chat({ _permissionMode: 'auto' }), 'vibespace-job start', { seen: true }) === 'own' && at(chat({ _permissionMode: 'auto' }), 'vibespace-job start', { seen: false }) === 'folder', 'Auto: a start of a job this conversation wrote is its own; of one it did not write, the folder');
+  const cx = (o) => ({ backend: 'codex', mode: 'chat', _permissionMode: 'default', _toolPick: { sandbox: 'read-only' }, ...o });
+  ok(at(cx(), 'vibespace-job run') === 'nothing' && at(cx({ _modeSaid: { sandbox: 'workspace-write', approval: 'on-request' } }), 'vibespace-job run') === 'folder' && at({ ...cx(), backend: 'claude' }, 'vibespace-job stop') === 'folder', 'Codex: the wrapper\'s word kept on the record goes before the pick; no other program is judged by a pick');
+  ok(at({ backend: 'codex', mode: 'terminal', _permissionMode: 'read-only' }, 'vibespace-job run') === 'nothing' && at(null, 'vibespace-job run') === 'own' && R.modeRefusal({ backend: 'opencode', mode: 'terminal', _permissionMode: 'plan' }) === null, 'a terminal goes by the mode it was started with; a mode that is not known refuses nothing here');
+  ok(R.isReminder({ kind: 'cron', action: { type: 'notify', text: 'x' } }) && [{ kind: 'cron', action: { type: 'spawn-task' } }, { kind: 'cron', cmd: { argv: ['x'] }, action: { type: 'notify' } }, { kind: 'task', action: { type: 'notify' } }, {}, null].every((j) => !R.isReminder(j)), 'a reminder is a schedule that only sends its words: no command, no task');
+}
+
+console.log('⑤ the refusal\'s words');
+{
+  const S = (o) => ({ backend: 'claude', mode: 'chat', _permissionMode: 'plan', ...o }), says = (s, o = {}) => (R.modeRefusal(s, { command: 'vibespace-job stop', did: 'jb-1 was not stopped; it is as it was.', person: 'stop it in Background Work', goOn: 'go on with what needs no job', ...o }) || {});
+  const claude = says(S()), codex = says(S({ backend: 'codex', _permissionMode: 'read-only' })), hand = says(S({ backend: 'codex', _permissionMode: 'default', _toolPick: { sandbox: 'read-only' } })), term = says(S({ mode: 'terminal' })), termHand = says(S({ backend: 'codex', mode: 'terminal', _permissionMode: 'default', _toolPick: { sandbox: 'read-only' } }));
+  ok(claude.code === 'mode_changes_nothing' && claude.error === 'jb-1 was not stopped; it is as it was. This conversation is in «Plan only», a mode that changes nothing, and this command follows it. Running it again, or doing the same another way, is not the way on: tell the user, who can stop it in Background Work; or approve your plan, or pick another mode in this chat. Until then go on with what needs no job.', 'what was not done, why, that another way is no way, what the person can do, and what goes on', claude);
+  ok(/in «Read only», a mode that changes nothing/.test(codex.error) && /or pick another mode in this chat\. Until/.test(codex.error) && !/plan/i.test(codex.error) && /is in a read-only sandbox, which changes nothing/.test(hand.error) && !/«/.test(hand.error), 'Codex by its own badge\'s word; a sandbox picked by hand over another mode is called what it is', { codex: codex.error, hand: hand.error });
+  ok(/^jb-1 was not stopped; it is as it was\. This terminal was started in «Plan only», a mode that changes nothing, and VibeSpace does not hear a mode changed inside a terminal\./.test(term.error) && /; or end this terminal and resume the conversation in another mode\./.test(term.error) && !/pick another mode/.test(term.error) && /This terminal was started with a read-only sandbox picked for it, which changes nothing, and VibeSpace does not hear/.test(termHand.error), 'in a terminal: what the hub does not hear, and the way on a terminal has', { term: term.error, hand: termHand.error });
+  ok(['default', 'acceptEdits', 'auto', 'bypassPermissions', '', 'someNewMode'].every((m) => R.modeRefusal(S({ _permissionMode: m }), { command: 'vibespace-job stop' }) === null) && R.modeRefusal(S(), { command: 'vibespace-job run' }) === null, 'every other mode, and a command the program asks about itself: no word from here');
+  const all = copy("r.reach === 'nothing' ?", "r.reach !== 'own' ?", 'more-refused');
+  ok(all.modeRefusal(S({ _permissionMode: 'acceptEdits' }), { command: 'vibespace-job stop' }) !== null, 'RED (the folder answer refused as well, in a copy): a mode that does write is refused');
+}
+report();

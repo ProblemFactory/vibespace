@@ -356,6 +356,7 @@ class ClaudeCodeAdapter extends BackendAdapter {
     // user's own flag or --dangerously-skip-permissions in extraArgs
     // included). A mid-session set_permission_mode rewrites no settings, so
     // the rule follows the SPAWN mode. A user's own inline ask is never touched.
+    let oursHanded = false;   // …and the start says where it was not handed them (`oursAsked`): the program then asks for each itself (src/mode-reach.js)
     if (S.allowAgentTools !== false) {
       const si = args.indexOf('--settings');
       let userObj = null;
@@ -370,7 +371,7 @@ class ClaudeCodeAdapter extends BackendAdapter {
           const hadAsk = Array.isArray(prev.ask) ? prev.ask.filter((r) => typeof r === 'string') : [];
           next.ask = [...hadAsk, ...askRules.filter((r) => !hadAsk.includes(r))];
         }
-        mergeSettings({ permissions: next });
+        mergeSettings({ permissions: next }); oursHanded = true;
       }
     }
     // AUTHORITATIVE TURN STATE (design-harness-features §2.5/§3.5, owner
@@ -462,7 +463,7 @@ class ClaudeCodeAdapter extends BackendAdapter {
       wrapper: mode === 'chat' ? this.config.chatWrapper : this.config.ptyWrapper,
       cwd: cwd || os.homedir(),
       mode,
-      ...(notes.length ? { notes } : {}),
+      ...(notes.length ? { notes } : {}), ...(oursHanded ? {} : { oursAsked: true }),
       ...(settingsNotes.length ? { settingsNotes } : {}),   // B-8dcf item two: the kinds the create SAYS to the person (src/settings-file-words.js)
       ...(fileGoverns ? { settingsFileGoverns: true } : {}),   // batch 21's cure: the file governs EVERY kind it covers (the create records them all)
       ...(ownFileMerged ? { ownFileMerged: true, setAside: { merged: args[args.indexOf('--settings') + 1], settings: aside.args[aside.args.indexOf('--settings') + 1], settingsNotes: aside.settingsNotes || [] } } : {}),   // B-e7c0 (the create writes <id>.settings)

@@ -1922,6 +1922,7 @@ function jobAuth(req, res) {
   return { jm, caller: jobsCaller(hit[0], hit[1]), session: hit[0], sessionId: hit[1] };
 }
 const jobModel = require('./job-model.js');
+const { modeRefusal, isReminder } = require('./mode-reach.js');
 const { has: hasHarness, get: getHarness } = require('./harnesses');
 /** S6: does this session's harness honour SessionStart hook output? (claude
  *  yes; codex runs the hook but ignores it — its teaching rides the wrapper's
@@ -2971,7 +2972,7 @@ app.get('/api/agent/channels/watches', (req, res) => {
 const rawApi = () => { const c = channelsEngine(); return c && c.rawApi ? c.rawApi : null; };
 // lane inline-receipts-compose-api: the API proposals' cards (src/server/channel-api-cards.js) — `collect` = the CLI waiting on one
 const apiCardsOf = () => { const c = channelsEngine(); return c && c.apiCards && typeof c.apiCards.collect === 'function' ? c.apiCards : null; };
-const API_STATUS = Object.freeze({ api_unread: 503, api_rclone_refused: 400, 'spawn-failed': 503, 'mount-unreadable': 409, api_rclone_failed: 502, cwd_refused: 400, hidden_chars: 400, storage_blocked: 503, storage_busy: 429, storage_limited: 503, place_busy: 503, device_road_later: 403, 'mount-gone': 404, vault_locked: 423, groups_unreadable: 503, api_groups_unread_bound: 503, api_stream_head: 400, api_stream_empty: 502, api_stream_slow: 504, api_stream_stopped: 409, api_stream_write: 400, api_stream_mount: 400, api_stream_off: 409, api_stream_needs_approval: 409, api_stream_too_large: 413, api_stream_disk: 507, api_stream_broken: 502, api_stream_gone: 410, api_file_removed_with_account: 410, api_file_gone: 410, api_not_granted: 403, api_tier_read: 403, api_pending: 202, api_host_refused: 400, api_header_refused: 400, api_bad_request: 400, api_body_too_large: 413, api_budget: 429, api_redirect_unjudged: 502, api_redirect_loop: 502, api_cred_expired: 409, api_cred_unsupported: 409, api_vendor_unreachable: 502, 'not-found': 404, 'store-blocked': 503 });   // B-f276 (r3230's table): a held store's refusal by name, never a 500
+const API_STATUS = Object.freeze({ api_unread: 503, api_rclone_refused: 400, 'spawn-failed': 503, 'mount-unreadable': 409, api_rclone_failed: 502, cwd_refused: 400, hidden_chars: 400, storage_blocked: 503, storage_busy: 429, storage_limited: 503, place_busy: 503, mode_changes_nothing: 403, device_road_later: 403, 'mount-gone': 404, vault_locked: 423, groups_unreadable: 503, api_groups_unread_bound: 503, api_stream_head: 400, api_stream_empty: 502, api_stream_slow: 504, api_stream_stopped: 409, api_stream_write: 400, api_stream_mount: 400, api_stream_off: 409, api_stream_needs_approval: 409, api_stream_too_large: 413, api_stream_disk: 507, api_stream_broken: 502, api_stream_gone: 410, api_file_removed_with_account: 410, api_file_gone: 410, api_not_granted: 403, api_tier_read: 403, api_pending: 202, api_host_refused: 400, api_header_refused: 400, api_bad_request: 400, api_body_too_large: 413, api_budget: 429, api_redirect_unjudged: 502, api_redirect_loop: 502, api_cred_expired: 409, api_cred_unsupported: 409, api_vendor_unreachable: 502, 'not-found': 404, 'store-blocked': 503 });   // B-f276 (r3230's table): a held store's refusal by name, never a 500
 const apiAnswer = (res, r) => {
   const { touch, ...out } = r || {};
   if (out.ok) return res.json(out);
@@ -2979,6 +2980,9 @@ const apiAnswer = (res, r) => {
   if (out.retryAfterSec) res.setHeader('Retry-After', String(out.retryAfterSec));
   return res.status(API_STATUS[out.code] || 500).json({ ...out, error: out.error || 'refused', code: out.code || 'error' });
 };
+/** a storage command that changes something on this machine (`at`: src/channel-api.js rcloneChangesHere), asked by a conversation whose mode changes nothing → its refusal, or null */
+const storageModeRefusal = (s, at) => modeRefusal(s, { command: 'vibespace-channels api', did: at.here === 'writes' ? `Nothing ran: this command ${at.why}.` : `Nothing ran: this command ${at.why}, so whether it changes anything on the VibeSpace machine cannot be told.`,
+  goOn: 'go on with what changes nothing there: lsf, lsjson, cat and size read the storage' });
 app.post('/api/agent/channels/api', async (req, res) => {
   const hit = agentSession(req, res);
   if (!hit) return;
@@ -2995,7 +2999,7 @@ app.post('/api/agent/channels/api', async (req, res) => {
   // before its answer (the agent's turn interrupted): nothing is kept for a caller who is gone
   const stop = b.stream === true || Array.isArray(b.rclone) ? new AbortController() : null;   // B-1e09: a direct rclone run ends with a caller who is gone too
   if (stop) res.on('close', () => { if (!res.writableFinished) stop.abort(); });
-  try { r = await api.call(channelPrincipal(s, id), { cred: b.cred, method: b.method, host: b.host, path: b.path, query: b.query, headers: b.headers, body, why: typeof b.why === 'string' ? b.why : null, stream: b.stream === true, ...(Array.isArray(b.rclone) ? { rclone: b.rclone.map((x) => String(x)), cwd: typeof b.cwd === 'string' ? b.cwd : (s && typeof s.cwd === 'string' ? s.cwd : null), folder: s && typeof s.cwd === 'string' ? s.cwd : null /* B-b9e9: the conversation's own folder by the hub's record */, remote: require('./session-schema.js').onAnotherMachine(s), signal: stop.signal } : {}), ...(stop ? { sess: id, signal: stop.signal } : {}) }); }   // B-3774 (b): `stream` — a read kept as a file
+  try { r = await api.call(channelPrincipal(s, id), { cred: b.cred, method: b.method, host: b.host, path: b.path, query: b.query, headers: b.headers, body, why: typeof b.why === 'string' ? b.why : null, stream: b.stream === true, ...(Array.isArray(b.rclone) ? { rclone: b.rclone.map((x) => String(x)), cwd: typeof b.cwd === 'string' ? b.cwd : (s && typeof s.cwd === 'string' ? s.cwd : null), folder: s && typeof s.cwd === 'string' ? s.cwd : null /* B-b9e9: the conversation's own folder by the hub's record */, remote: require('./session-schema.js').onAnotherMachine(s), modeSays: (at) => storageModeRefusal(s, at), signal: stop.signal } : {}), ...(stop ? { sess: id, signal: stop.signal } : {}) }); }   // B-3774 (b): `stream` — a read kept as a file
   catch (e) { return chanFail(res, e); }
   if (r && r.touch) touchChannel(id, [r.touch]);
   // lane inline-receipts-compose-api: `collect` (`api … --wait`) on a call that filed a proposal = the CLI waits on it now —
@@ -3243,6 +3247,8 @@ app.post('/api/agent/jobs', answersEveryThrow(async function jobsCreateRoute(req
   if (!spec.cmd && b.action && b.action.type === 'spawn-task') { /* notify-cron / cron shapes carry cmd inside action */ }
   else if (!spec.cmd && b.action && b.action.type === 'notify') { /* pure notify cron */ }
   else if (!spec.cmd) return res.status(400).json({ error: 'cmd required' });
+  // the conversation's permission mode at this door (src/mode-reach.js), asked once the shape is read: a reminder runs no command
+  { const no = isReminder(spec) ? null : modeRefusal(a.session, { command: 'vibespace-job run', did: spec.kind === 'cron' ? 'The schedule was not made.' : 'The job was not started.', goOn: 'go on with what needs no job' }); if (no) return res.status(403).json(no); }
   // B-70f9: A JOB RUNS ON THE HUB'S MACHINE. A conversation on ANOTHER machine (its session's host) asking for a folder the hub's
   // machine does not have is refused NOW, by name — src/server/job-where.js (a task's folder or a schedule's task's; the blocked-path
   // door first, one bounded stat off the loop; a relative folder refused). A check that throws is said — never a request left open
@@ -3347,6 +3353,14 @@ app.get('/api/agent/jobs/:ref', async (req, res) => {
     }),
   });
 });
+/** THE MODE's ANSWER TO A PRESS OF THE CONVERSATION's OWN AGENT (src/mode-reach.js) → null, or the refusal by name. Asked for what starts a job's command, and for what ends a job that lives, which a conversation whose mode
+ *  changes nothing could not bring back: its person stops it. A stop or a removal that would end nothing (the engine's own answer), a reminder's four and every other act pass. `seen`: a stored command shows its job's id only, and this conversation wrote it where the job is its own */
+const JOB_DID = { start: ['started', 'start it in Background Work'], restart: ['restarted', 'stop and start it in Background Work'], stop: ['stopped', 'stop it in Background Work'], rm: ['removed', 'remove it in Background Work'] };
+function jobModeRefusal(a, act, job) {
+  if (!Object.hasOwn(JOB_DID, act) || isReminder(job)) return null;
+  const [did, person] = JOB_DID[act], no = modeRefusal(a.session, { command: `vibespace-job ${act}`, seen: jobModel.isOwner(job, a.caller), did: `${job.id} was not ${did}; it is as it was.`, person, goOn: 'go on with what needs no job' });
+  return no && (act === 'stop' || act === 'rm') && a.jm.endsNothing(job) ? null : no;
+}
 app.post('/api/agent/jobs/:ref/:act', function jobsAct(req, res, _next, waited = false) {
   const a = jobAuth(req, res); if (!a) return;
   const { ref, act } = req.params;
@@ -3386,6 +3400,7 @@ app.post('/api/agent/jobs/:ref/:act', function jobsAct(req, res, _next, waited =
     if (!jobModel.canEdit(job, a.caller)) return res.status(404).json({ error: NOT_VISIBLE(ref) });
     if (act === 'access' && job.access && job.access.lockedBy === 'user') return res.status(403).json({ error: "the user pinned this job's access — ask in chat instead of changing it" });
   }
+  { const no = a.selfJob ? null : jobModeRefusal(a, act, job); if (no) return res.status(403).json(no); }   // before the act: a restart refused here has ended no program
   try {
     let r;
     const pressedAt = Date.now();   // B-91aa's remainder (r4591 (2)): a start or restart press is answered by ITS start's answer

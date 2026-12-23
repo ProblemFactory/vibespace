@@ -5593,6 +5593,19 @@ class JobManager {
     const exit = this._readExit(job, run);
     return !((exit && exit.scopeEmpty === true) || this._hubMainOf(run, exit));   // B-2c5c unit 1 + r1263: what a hub-main run left is the hub's — nothing to wait for
   }
+  /** WOULD A STOP OR A REMOVAL OF IT END NOTHING AND CANCEL NOTHING? (主开发 r16807, the rule of lane bl-jobs; the agent's routes ask it) Nothing of it runs: no run; or its last one never had a process; or that one ended, with
+   *  nothing pending over it (a doubt, what it kept, its scope) and its wrapper read as gone (not known is not gone; where a read is a listing, a proven end is asked nothing more, as at the removal). No run of its schedule waits, and no start
+   *  of its own (`_starting`: a person's press waits for what the last run left, its state still the old one). And nothing starts it: it ended for good, was stopped (a service or a schedule wanted down), or is a service that failed (the boot and the restart policy start one that is «down» alone). A failed start leaves a
+   *  service its public address, with nothing behind it: that goes with the removal */
+  endsNothing(job) {
+    const last = (j) => j.runs && j.runs[j.runs.length - 1], run = last(job), proven = this._endProven(run);
+    const gone = !run || (proven && !!run.notSpawned) || (!!run.endedAt && !this._pending(job, run) && ((proven && this._listingRoad()) || this._verifyAlive(this._readStamp(job)) === false));
+    if (!gone || job._starting || this._rerunOwed(job)) return false;
+    if (job.kind === 'cron' && [...this.jobs.values()].some((k) => k.cronParent === job.id && (this._waitLive(k) || this._waitsForDisk(last(k))))) return false;
+    return M.isTerminal(job) || (job.state === 'down' && !job.desiredUp) || (job.kind === 'service' && job.state === 'failed');
+  }
+  /** lane job-wrapper-update-window: a one-shot task an update's window interrupted NEVER RAN — the hub's next start runs it once; a cron child waits for its next fire (its schedule owns when it runs) */
+  _rerunOwed(job) { return job.kind === 'task' && !job.cronParent && job.state === 'interrupted' && (job.runs || []).length > 0 && job.runs[job.runs.length - 1].cause === 'update_window'; }
   /** true: the start may go; false: it may not (round 8 — a run that may still run, what it kept not proven ended), said */
   async _clearBefore(job, run, trigger) {
     // round 9: ONE /proc WALK PER DECISION — what it kept is cleared ONCE, before the wait (round 8 cleared inside it: a cut walk
@@ -7014,9 +7027,7 @@ class JobManager {
     const replays = () => job.kind === 'service' && job.desiredUp && job.state === 'down' && !(job.supervise && job.supervise.parkedAt);
     if (replays()) this._startAfter(job, 'boot', replays); // round 5: never beside what its last run left (its reap awaited)
     else if (job.state === 'waiting') { if (this._waitLive(job)) this._startAfter(job, 'boot', () => this._waitLive(job)); else this._settleWait(job, 'its schedule was stopped or removed while it waited'); } // lane vault-job-road: judged again (locked at every boot ⇒ it waits on)
-    // lane job-wrapper-update-window: a one-shot task an update's window interrupted NEVER RAN — the restarted server
-    // runs it once; a cron child waits for its next fire (its schedule owns when it runs)
-    else if (job.kind === 'task' && !job.cronParent && job.state === 'interrupted' && (job.runs || []).length && job.runs[job.runs.length - 1].cause === 'update_window') this._spawn(job, 'update-rerun');
+    else if (this._rerunOwed(job)) this._spawn(job, 'update-rerun');
   }
   _readExit(job, run, o) { return this._ctlJson(job, run, 'exit.json', o); }
   /** THE ONE ROAD of the park law (lane jobs-memory-bound, acceptance round 2): every end of a run — the sweep's and the boot's

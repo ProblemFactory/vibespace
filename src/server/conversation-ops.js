@@ -130,6 +130,7 @@ function renameSession(deps, data) {
       parentThreadId: session.parentThreadId || null,
       permissionMode: session._permissionMode || null,
       openedMode: session._openedMode || null,
+      modeSaid: session._modeSaid || undefined,
       effort: session._effort || null,
       ...(PICKS.owes(session) ? { picks: session._picks } : {}),   // 主开发 r15027: the name the conversation owes itself is in its record too (one that landed is marked there by its own writer, below)
       createdAt: session.createdAt,

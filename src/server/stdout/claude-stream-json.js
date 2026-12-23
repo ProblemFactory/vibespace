@@ -969,6 +969,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
                 // OWN id then claimed nothing (src/claude-lock-capture.js)
                 forkRequested: false,
                 permissionMode: session._permissionMode || null,
+                modeSaid: session._modeSaid || undefined,
                 effort: session._effort || null,
                 createdAt: session.createdAt,
                 webuiSessionId: id,

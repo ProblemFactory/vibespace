@@ -133,6 +133,9 @@ does it).
   the machine's own DNS, tools or files.
 - A command carrying Unicode direction controls or invisible characters is refused before it is shown
   (the user must read exactly what runs).
+- In a permission mode that changes nothing (Plan only, Read only), where your program did not ask the
+  user about the command itself, `run`, `pull` and `push` are refused by name (`mode_changes_nothing`):
+  nothing ran. Tell the user, and go on with what needs no other machine.
 
 ## The full teaching behind the session intro's pointer line
 

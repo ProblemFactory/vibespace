@@ -180,6 +180,11 @@ function create({ engine, deliverRef, permissionRulesRef }) {
             try { require('../conversation-ops.js').handPick(session, { permission: payload.permissionMode }); } catch { }   // …and it is the conversation's own from here on (src/stated-picks.js)
             if (session._permissionMode !== payload.permissionMode) { session._permissionMode = payload.permissionMode; changed = true; }
           }
+          // …and THE SANDBOX AND THE APPROVAL IT RUNS UNDER, in the wrapper's own words, whoever changed them (src/mode-reach.js): kept with the conversation, for a restart hears no record again
+          if (msg.type === 'wrapper_meta') {
+            const said = require('../../mode-reach.js').codexSaid(payload), was = session._modeSaid || {};
+            if (said && (said.sandbox !== was.sandbox || said.approval !== was.approval)) { session._modeSaid = said; changed = true; }
+          }
           if (sourceMeta) {
             const nextFields = {
               sourceKind: sourceMeta.sourceKind || null,
@@ -210,7 +215,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
               parentThreadId: session.parentThreadId || null,
               forkedFrom: session.forkedFrom || null,
               copiedFrom: session.copiedFrom || null,   // row B-98ea unit 3 M3 (src/copied-from.js)
-              permissionMode: session._permissionMode || null,
+              permissionMode: session._permissionMode || null, modeSaid: session._modeSaid || undefined,
               effort: session._effort || null,
               // …AND WHICH FACT IT IS (B-6b6d round 3). This consumer AUTHORS
               // `_effortOrigin` a few lines up, so it must write it with the

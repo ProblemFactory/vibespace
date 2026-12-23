@@ -807,6 +807,42 @@ function rcloneClassOf(cmd, args, remoteName) {
   if (cmd === 'move' || cmd === 'moveto') return readable && onStorage(dst, remoteName) ? { cls: 'write', sensitive: null } : { cls: 'write', sensitive: 'leaves' };
   return { cls: 'write', sensitive: null };
 }
+// ── DOES A COMMAND CHANGE ANYTHING ON THIS MACHINE? ── for a conversation whose mode changes nothing (src/mode-reach.js): its reads go on, what the hub would write here for it does not
+/** which of a command's paths it CHANGES, counted from 1: each has to stand plainly on the storage. [] = none · 'last' = the only path, behind an optional mode word · 'here' = it keeps files
+ *  of its own on this machine whatever its paths are (rclone.org/bisync: its listings, read 2026-12-23) · 'unread' = its first word does not say (`backend`'s commands are each storage's own, `archive` creates and extracts).
+ *  A command with no row is 'unread' (scripts/test-mode-doors.mjs walks the lists above) */
+const RCLONE_CHANGES = Object.freeze({
+  ...Object.fromEntries([...RCLONE_READ, 'link'].map((c) => [c, []])),
+  copy: [2], copyto: [2], copyurl: [2], move: [1, 2], moveto: [1, 2], sync: [2],
+  mkdir: [1], touch: [1], cleanup: [1], convmv: [1], delete: [1], deletefile: [1], index: [1], purge: [1], rmdir: [1], rmdirs: [1], settier: [2], dedupe: 'last',
+  bisync: 'here', backend: 'unread', archive: 'unread',
+});
+/** two kinds a remote's own word can open keep a store in rclone's cache folder on this machine, whatever the command does (rclone.org/cache and rclone.org/hasher, read 2026-12-23) */
+const RCLONE_STORES_HERE = /(?:^|[^A-Za-z0-9_-]):(?:cache|hasher)[,:]/i;
+/** → { here: 'nothing' | 'writes' | 'unread', why } : `why` ends the sentence «this command …». Only what stands plainly is «nothing»: the paths right behind the command, the flags behind them */
+function rcloneChangesHere(args, remoteName) {
+  const cmd = args[0], how = Object.hasOwn(RCLONE_CHANGES, cmd) ? RCLONE_CHANGES[cmd] : 'unread', said = (here, why) => ({ here, why });
+  if (how === 'unread') return said('unread', 'does more than its first word says');
+  if (how === 'here') return said('writes', 'keeps its own lists on the VibeSpace machine');
+  const paths = [];
+  for (const a of args.slice(1)) { if (a[0] === '-') break; paths.push(a); }
+  for (const n of how === 'last' ? [Math.max(1, Math.min(2, paths.length))] : how) {
+    const p = paths[n - 1];
+    if (p === undefined) return said('unread', 'does not name its paths right behind the command, with the flags after them');
+    if (onStorage(p, remoteName)) continue;
+    return !p.includes(':') || /^[./~]/.test(p) ? said('writes', `changes ${plainPath(p)} on the VibeSpace machine`) : said('unread', `changes ${plainPath(p)}, which is not plainly this storage (its paths begin with ${remoteName}:)`);
+  }
+  for (const [i, a] of args.entries()) {
+    if (!i) continue;
+    const file = rcloneFileRefusal(cmd, a, args[i + 1]);
+    if (file) return said('writes', `writes a file on the VibeSpace machine by its flag ${file.flag}`);
+    if (RCLONE_STORES_HERE.test(a)) return said('writes', 'opens a remote that keeps a store on the VibeSpace machine');
+  }
+  const kept = backupsOf(args).find((b) => !onStorage(b, remoteName));
+  return kept === undefined ? said('nothing', '') : said('writes', `moves what it replaces into ${plainPath(kept)}`);
+}
+/** a path said back to the agent that wrote it, bounded, in one line */
+const plainPath = (p) => `«${String(p).replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, 120)}»`;
 /** ONE word as the command line writes it: bare when it is plain, else in single quotes (a quote inside as '\''). Reversible
  *  (`parseCommandLine`): the frozen record's path is the command, so the digest covers every word exactly. */
 const quoteWord = (a) => (a !== '' && /^[A-Za-z0-9_@%+=:,./-]+$/.test(a) ? a : `'${String(a).replace(/'/g, `'\\''`)}'`);
@@ -914,6 +950,7 @@ function rcloneDocs(cred, { paced = [], bound = { totalMs: STREAM_TOTAL_MS, outM
 module.exports = {
   RCLONE_VERSION, RCLONE_READ, RCLONE_CHANGE, RCLONE_SENSITIVE, RCLONE_REFUSED, RCLONE_COMMANDS, RCLONE_FLAG_REFUSED, RCLONE_RESULT_ON_STDOUT, RCLONE_DEEP_LISTINGS, RCLONE_DEPTH_FLAGS,   // B-1e09
   RCLONE_PLACE_ENDS, RCLONE_PLACE_FLAG, RCLONE_PLACE_SETTING, RCLONE_PLACE_KEPT, RCLONE_AS_A_FLAG, RCLONE_STANDS_ON, rcloneFlagPlace, rcloneSettingPlace, RCLONE_SETTING_REFUSED,   // r15567 / r16166
+  RCLONE_CHANGES, rcloneChangesHere,   // a conversation whose mode changes nothing
   RCLONE_FILE_FLAG, RCLONE_REPORT_FLAGS, rcloneFlagRefusal, rcloneRemoteRefusal, readRemote, rcloneClassOf, validateRclone, rcloneArgv, rcloneDocs, commandLine, parseCommandLine, quoteWord, joinRemote,   // B-1e09
   METHODS, READ_METHODS, BODY_MAX, RESPONSE_MAX, SENSITIVE_BODY, PATH_MAX, TIMEOUT_MS, REDIRECTS_MAX, REDIRECT_STATUSES, BUDGET_DEFAULT, SHOWN_BODY_MAX, PENDING_MAX,
   HEADER_ALLOW, HEADER_REFUSED, RESPONSE_HEADER_ALLOW, TIERS, EVERYONE_TIER, TIER_SAYS, POST_READS_SAY, readsSay, listJudged, REDIRECT_WHY,

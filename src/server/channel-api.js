@@ -926,6 +926,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (input.remote === true) { line(asked, { verdict: 'refused', code: 'device_road_later' }); return { ok: false, code: 'device_road_later', error: 'a direct run for a conversation on another machine is not here yet — a run starts for conversations on this machine only' }; }
     const v = F.validateRclone(c, input.rclone, { paced: c.paced || [] });
     if (!v.ok) { line(asked, { verdict: 'refused', code: v.code }); return v; }
+    // the asking conversation's mode (src/mode-reach.js, asked by the agent's route): where it changes nothing, a command that changes something ON THIS MACHINE is refused by name, before any place is looked at and before any card
+    { const at = F.rcloneChangesHere(input.rclone, (c.rclone && c.rclone.name) || 'VS'), no = at.here !== 'nothing' && typeof input.modeSays === 'function' ? input.modeSays(at) : null; if (no) { line(v.req, { verdict: 'refused', code: no.code }); return { ok: false, code: no.code, error: no.error }; } }
     // r14130 M4 (a): a run with NO absolute folder is refused by name — never the hub's own folder (the CLI always hands one; a card carries its own)
     const cwd = typeof input.cwd === 'string' && path.isAbsolute(input.cwd) && input.cwd.length <= 4096 ? input.cwd : null;
     if (!cwd) { line(asked, { verdict: 'refused', code: 'cwd_refused' }); return { ok: false, code: 'cwd_refused', error: 'the run\'s folder is not an absolute path here — run the command from your own folder (the CLI hands it); nothing ran' }; }
