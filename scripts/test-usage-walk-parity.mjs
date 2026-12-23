@@ -632,10 +632,12 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
     'a hooked re-walk from its own cursors emits nothing, never yields, and leaves the cursors exactly as a sync re-walk does', JSON.stringify({ ev: y2.events.length, yields2 }));
   // a REJECTED hook fails the walk and closes the file it was suspended in
   {
-    const fdsBefore = fs.readdirSync('/proc/self/fd').length;
-    let threw = null;
-    try { await walkB({ home: bHome, codexSessionsDir: cxRoot, cursors: {}, budgetBytes: MiB, onBudget: () => Promise.reject(new Error('hook down')) }); } catch (e) { threw = e; }
-    ok(gateOf(threw) && threw.message === 'hook down' && fs.readdirSync('/proc/self/fd').length === fdsBefore, 'a rejected hook rejects the walk and leaks no descriptor (the suspended file is closed)');
+    // judged by the files of THIS walk that are open, by name: the count of the whole process moved by a descriptor of another's that closed meanwhile
+    const openHere = () => fs.readdirSync('/proc/self/fd').filter((n) => { try { return fs.readlinkSync('/proc/self/fd/' + n).startsWith(fs.realpathSync(bHome) + path.sep); } catch { return false; } }).length;
+    let threw = null, atHook = null;
+    try { await walkB({ home: bHome, codexSessionsDir: cxRoot, cursors: {}, budgetBytes: MiB, onBudget: () => { atHook = openHere(); return Promise.reject(new Error('hook down')); } }); } catch (e) { threw = e; }
+    const left = openHere();
+    ok(gateOf(threw) && threw.message === 'hook down' && atHook === 1 && left === 0, 'a rejected hook rejects the walk and leaks no descriptor (the suspended file is closed)', JSON.stringify({ threw: threw && threw.message, atHook, left }));
   }
 
   // NEGATIVE CONTROL (a scratch-dir patched copy): the plausible one-sided bug

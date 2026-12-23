@@ -265,11 +265,13 @@ const OFF_THE_LOOP = Object.freeze({
   window: (fh, buf, len, pos) => readWhole(fh, buf, 0, len, pos),
   close: (fh) => fh.close(),
 });
+/** where a list has a hole (`missed`): the rest is listed (B-54e3); one writer for both forms of the list */
+const holeIn = (out, root) => (err, rel) => { (out.missed = out.missed || []).push({ err, place: path.join(root, rel) }); };
 /** `readdirSync(dir, { recursive: true })` off the loop, in ITS order (folder by folder, each folder's names before the next one's) and by
  *  its rule for a link (followed). Node's own async form tells another order and asks each name's kind by a synchronous stat */
 async function treeOff(root) {
   const out = [], dirs = [''], ask = () => { if (DOOR.blocked(root)) throw DOOR.refusal(root); };   // blocked meanwhile: no rollout this pass, as for a folder that cannot be listed
-  const hole = (err, rel) => { (out.missed = out.missed || []).push({ err, place: path.join(root, rel) }); };   // `missed`: where the list has a hole — the rest is listed (B-54e3)
+  const hole = holeIn(out, root);
   for (let i = 0; i < dirs.length; i++) {
     ask(); let names;
     try { names = await fs.promises.readdir(path.join(root, dirs[i]), { withFileTypes: true }); } catch (err) { if (!i) throw err; if (err && err.code !== 'ENOENT') hole(err, dirs[i]); continue; }   // one folder in it that does not list is passed by, as one of the projects' is: the others are read
@@ -286,7 +288,7 @@ async function treeOff(root) {
  *  so a device agent lost all of Codex's usage for one day's folder. The same names in the same order, the same holes said */
 function treeHere(root) {
   const out = [], dirs = ['']; let first = true;
-  const hole = (err, rel) => { (out.missed = out.missed || []).push({ err, place: path.join(root, rel) }); };
+  const hole = holeIn(out, root);
   while (dirs.length) {
     const dir = dirs.shift(); let names;
     try { names = fs.readdirSync(path.join(root, dir), { withFileTypes: true }); } catch (err) { if (first) throw err; if (err && err.code !== 'ENOENT') hole(err, dir); continue; } finally { first = false; }
@@ -400,7 +402,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
   let T0 = clock === 'read' ? null : now();
   const bounded = Number(maxOutBytes) > 0 && Number(maxOutBytes) < Infinity || Number(maxMs) > 0 && Number(maxMs) < Infinity;
   const run = { out: 0, events: 0, readAny: false, full: false, oversize: 0, pruned: 0, notRead: { records: 0, bytes: 0 } };
-  // B-54e3 (主开发 r16419): WHAT THE WALK LEFT UNREAD because its storage did not answer: a folder the mount door shuts, a call that failed. The walk goes on beside it, as
+  // B-54e3 (主开发 r16419): WHAT THE WALK LEFT UNREAD because its storage did not answer — a folder the mount door shuts, a call that failed — or refused its rights where an earlier walk had read. The walk goes on beside it, as
   // before, and its answer says so (`unread`: how many, the first one's code) — a walk that read nothing is never told as one that found nothing new
   // `places` (B-41bc unit 2): the folders and files it could not read, each once, for the owner's page alone; `more`: refusals past PLACES_MAX of them
   const unread = (code, place = null) => {
