@@ -28,7 +28,7 @@ function oneAnswerFor(pool, sessKey, { shown = false } = {}) {
   if (!one) {
     // r6570 2.: A DEFAULT FOLLOWER IN A POOL WHOSE DEFAULT HAS NO ROW (a pool older than the record, never moved): the default member's
     // answer, as the release wrote it — never «no line», which the usage history reads as the machine's own login. An unplaced one has none
-    if (shown) { const d = accounts.linkShown(pool, sessKey).id; return d ? { write: true, id: d, why: 'no-row-default' } : { write: false, why: 'no-row' }; }   // B-54e3 U1c: a list's ask — the same member from memory, no link of the disk
+    if (shown) { const d = accounts.linkShown(pool, sessKey).id; return d ? { write: true, id: d, why: 'no-row-default' } : { write: false, why: accounts.unplacedShown(pool, sessKey) ? 'no-member' : 'no-row' }; }   // B-54e3 U1c: a list's ask — the same member from memory, no link of the disk; nobody, beside a removal's mark: «no member», as below
     let unplaced = false; try { unplaced = !!(accounts.unplacedOf(pool, sessKey) || accounts.unplacedOf(pool, null)); } catch { unplaced = true; }
     if (unplaced) return { write: false, why: 'no-member' };
     let d = null; try { d = accounts.poolCurrentFor(pool, sessKey) || null; } catch { d = null; }

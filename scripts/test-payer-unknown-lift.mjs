@@ -16,7 +16,7 @@ const require = createRequire(import.meta.url);
 const { ok, report } = checker();
 const engText = read(ENG), accText = read('src/accounts.js');
 
-const markDeaf = M.load(ENG, withExports(anchored(engText, " || (told.why === 'absent' && !!accounts.unplacedOf(poolId, null));", ';', 'the default\'s own mark ends no wait')), 'mark-deaf');
+const markDeaf = M.load(ENG, withExports(anchored(engText, " || ((told.why === 'absent' || (told.why === 'nobody' && !told.own)) && !!accounts.unplacedOf(poolId, null));", ';', 'the default\'s own mark ends no wait')), 'mark-deaf');
 
 console.log('§4 THE LIFT: the link is asked off the loop; what is owed to it is asked again once, by place');
 {

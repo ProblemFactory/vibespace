@@ -13,19 +13,21 @@
 //      name and the others go
 //      …and the words of every declared reason say what becomes of its turn; a start that chose the account itself says so
 //   §6 readings and walls of such a conversation are filed on no account; the lists name nobody; a sign-in that fails marks nobody
+//   §7 a link that still names a REMOVED account (the disk refused to take it away), beside that removal's mark: «no member» on every road,
+//      the mark stands, and the pools' round places the conversation (B-54e3 U1c, 主开发 r16656)
 // THE CONTROLS are copies of this tree with the release's own lines put back (accounts.js's fall to the default, the engine's fall to the
 // pool's id). A link that fails is a PLACED refusal of that one path; every account, token and folder is made up; nothing is spawned.
 import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import { checker } from './lib/check.mjs';
 import { REPO, read, sleep, tick, until, ROOT, waitEverySave, SA, AR, ROUTES, PRESS, M, ENG, withExports, engNow, disk, quietly, world, scene, guardOf, timedRig,
-  wakeRig, words, diskBack } from './lib/payer-world.mjs';   // the ONE world of the two suites
+  wakeRig, words, realLink, CREDS, diskBack } from './lib/payer-world.mjs';   // the ONE world of the two suites
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { ok, report } = checker();
-const engText = read(ENG);
+const engText = read(ENG), accText = read('src/accounts.js');
 
 const pinDeaf = M.load(ENG, withExports(anchored(engText, "  if (d && d.reason === 'pin' && !d.to && payerUnknownNow(s)) d.to = memberId;", '', 'a pick of the account the record already names writes nothing')), 'pin-deaf');
 const coldDeaf = M.load(ENG, withExports(anchored(engText, '    out.placed = current === memberId && !payerUnknownNow(s);', '    out.placed = current === memberId;', 'a pick on a pool that moves nothing while it runs, answered by the record')), 'cold-deaf');
@@ -326,6 +328,69 @@ for (const E of [engNow, unreadDeaf]) { // the same failure where the link could
   const said = sc.notices.length; await sc.heal(); const got = { marked, said, now: sc.name(sc.am.poolCurrentFor(sc.P, sc.sid)) };
   if (E === engNow) ok(got.now === 'B' && said === 0 && marked.length === 0, '§6 …and behind a link that could not be read nobody is marked and nothing is moved: once it reads, it names what it named', got);
   else ok(said + marked.length > 0, '§6 RED: a copy that goes on marks the account the record names, or says a move', got);
+}
+
+console.log('§7 A LINK THAT STILL NAMES A REMOVED ACCOUNT, BESIDE THE REMOVAL\'S MARK: «no member» on every road, until it is placed');
+{
+  const DS = { id: 'pv-deepseek', kind: 'openai-chat', label: 'DeepSeek', models: [{ id: 'deepseek-chat' }] }, UAF = 'src/server/usage-attribution.js', uaText = read(UAF);
+  const uaOpen = (src, tag) => M.load(UAF, anchored(src, '  return { recordUsageAttribution, memberAnswerFor };', '  return { recordUsageAttribution, memberAnswerFor, oneAnswerFor };', 'the one answer, its word with it'), tag);
+  const UAN = uaOpen(uaText, 'answer-now'), nowS = () => Math.floor(Date.now() / 1000);
+  const reading = (W, id) => fs.writeFileSync(path.join(W.cacheDir, id + '.json'), JSON.stringify({ fetchedAt: Date.now() - 60e3, source: 'on-demand', fiveHour: { utilization: 0.1, resetsAt: nowS() + 7200 }, sevenDay: { utilization: 0.3, resetsAt: nowS() + 3 * 86400 } }));
+  /** B is the pool's only account of its provider and bills the conversation (`dflt`: the pool's default, and the conversation follows it). It is
+   *  removed, and the disk refuses to take the link away */
+  const left = async ({ AM = null, E = null, UAX = UAN, dflt = false } = {}) => {
+    const W = world({ Am: AM, E: E || engNow }), am = W.am, P = W.P, own = new Set([W.id.B]);
+    am.setProviderLookup((a) => (own.has(a.id) ? DS : null)); am.updatePool(P, { hot: true }); if (dflt) am.setPoolTarget(P, W.id.B);
+    const sc = await scene(dflt ? 'plain' : 'own', { w: W }), at = dflt ? sc.dflt : sc.own, s = Object.assign(sc.s, { cwd: W.root, _turnState: 'idle', _spawnModel: 'sonnet' }), names = () => { try { return W.name(path.basename(realLink(at))); } catch (e) { return e.code; } };
+    disk.stuck.add(at); quietly(() => am.remove(W.id.B)); disk.stuck.delete(at); await tick();
+    const told = {}, got = { link: names(), named: W.name(am.poolCurrentFor(P, sc.sid, { told })), why: told.why }; await tick();
+    const b = sc.eng.sessionBillingMember(s, P); await tick();
+    Object.assign(got, { bill: b.slotReason, id: b.id, noMember: !!sc.eng.noMemberOf(s), unknown: sc.eng.payerUnknownOf(s) }); await tick();
+    got.ends = await sc.eng.payerAnswers(P, sc.sid); await tick();
+    const u = am.get(P).unplaced || {}; got.mark = !!(dflt ? u.default : u.links && u.links[sc.sid]);
+    const k = am.linkKnown(P, dflt ? null : sc.sid), l = am.linkShown(P, sc.sid); Object.assign(got, { known: k.nobody || k.unknown, shown: l.id, own: l.own });
+    // the cost writer's one answer, and a list's ask of it, in a pool the record has no row of (a mark older than its rows)
+    const st = am.slotTransitions, latest = st.latestAt, ua = UAX.create({ activeSessions: W.sessions, accounts: am, usageHistory: { recordAttribution() { } } }); st.latestAt = () => null; await tick();
+    try { got.cost = ua.oneAnswerFor(P, sc.sid).why; got.list = ua.oneAnswerFor(P, sc.sid, { shown: true }).why; } finally { st.latestAt = latest; }
+    if (dflt) return got;
+    // an account of that provider is signed in later: the pools' round, as it runs by itself
+    const C = am.createSubscription({ name: 'acct-c' }).id; fs.writeFileSync(path.join(am.subDir(C), '.credentials.json'), CREDS(C), { mode: 0o600 }); own.add(C); reading(W, W.id.A); reading(W, C);
+    am.updatePool(P, { members: [W.id.A, C] }); await tick(); quietly(() => { sc.eng._poolAutoLast.clear(); sc.eng._poolSwitchAt.clear(); sc.eng.maybePoolAutoSwitchForPool(P, { force: true }); }); await tick();
+    const now = path.basename(realLink(sc.own)); got.placed = now === C ? 'C' : W.name(now); await tick();
+    got.over = am.poolCurrentFor(P, sc.sid) === C && !am.unplacedOf(P, sc.sid) && !(((am.get(P).unplaced || {}).links || {})[sc.sid]);
+    return got;
+  };
+  const amWith = (from, to, tag) => waitEverySave(M.load('src/accounts.js', anchored(accText, from, to, tag), tag).AccountManager), engWith = (from, to, tag) => M.load(ENG, withExports(anchored(engText, from, to, tag)), tag);
+  const g = await left();
+  ok(g.link === 'B' && g.named === 'nobody' && g.why === 'unplaced' && g.bill === 'unplaced' && g.id === null && g.noMember && g.unknown === null, '§7 the link still names the removed account, and the look says «no member», never «not known»', g);
+  ok(g.mark && g.ends === true, '§7 asked by every road, the mark stands; whoever waited to know who pays is told: nobody', g);
+  ok(g.known === 'unplaced' && g.shown === null && g.own === true && g.cost === 'no-member' && g.list === 'no-member', '§7 the links\' keeper, a list, the cost line and a list\'s ask of it say the same', g);
+  ok(g.placed === 'C' && g.over, '§7 an account of its provider signed in: the pools\' round places it there, and the mark is taken down', g);
+  const OLD = "    else { try { placed = !!this.get(path.basename(RR.readlink(this.sessionPoolLinkPath(poolId, sessKey)))); } catch (e) { if (!(e && e.code === 'ENOENT')) told.why = 'unread'; } }";
+  const AMO = amWith(OLD, "    else { try { RR.readlink(this.sessionPoolLinkPath(poolId, sessKey)); placed = true; } catch (e) { if (e && e.code === 'EINVAL') placed = true; else if (!(e && e.code === 'ENOENT')) told.why = 'unread'; } }", 'mark-by-any-link');
+  const r1 = await left({ AM: AMO });
+  ok(!r1.mark && r1.bill === 'payer-unknown' && r1.placed !== 'C', '§7 RED, a mark taken down because a link is there: who pays is «not known», and nobody places it', r1);
+  const r2 = await left({ AM: amWith("this.unplacedOf(poolId, sessKey) ? 'unplaced' : 'nobody'", "'nobody'", 'link-without-its-mark') });
+  ok(r2.why === 'nobody' && r2.ends === false, '§7 RED, the link\'s own answer without its mark: whoever waits for it waits without end', r2);
+  const r3 = await left({ E: engWith('    let mark = sid ? accounts.unplacedOf(pid, sid) : null;\n', '    let mark = sid && !sessionHasOwnLink(pid, sid) ? accounts.unplacedOf(pid, sid) : null;\n', 'mark-behind-a-link') });
+  ok(r3.bill === 'payer-unknown' && !r3.noMember, '§7 RED, a link that names nobody hides the mark: «not known» again', r3);
+  const r4 = await left({ UAX: uaOpen(anchored(uaText, "why: accounts.unplacedShown(pool, sessKey) ? 'no-member' : 'no-row' }", "why: 'no-row' }", 'a list that asks no mark'), 'list-without-mark') });
+  ok(r4.cost === 'no-member' && r4.list === 'no-row', '§7 RED, a list that asks no mark: it says «no row» where the cost line says «no member»', r4);
+  const r5 = await left({ AM: amWith("noMember({ nobody: mark ? 'unplaced' : 'no-account', own, mark, raw, age })", "noMember({ nobody: 'no-account', own, mark: null, raw, age })", 'keeper-without-mark') });
+  ok(r5.known === 'no-account' && r5.bill === 'unplaced', '§7 RED, the keeper without the mark: its word is another than the look\'s', r5);
+  // the pool's default the same: its link still names the removed account
+  const d = await left({ dflt: true }), dr = await left({ dflt: true, E: engWith("(told.why === 'absent' || (told.why === 'nobody' && !told.own))", "told.why === 'absent'", 'default-gone-alone') });
+  ok(d.bill === 'unplaced' && d.mark && d.ends === true && d.known === 'unplaced' && d.cost === 'no-member' && d.list === 'no-member', '§7 a pool\'s default whose link still names the removed account: its followers have no member, by the same word on each road', d);
+  ok(dr.bill === 'unplaced' && dr.ends === false, '§7 RED, a default judged gone only where its link is: whoever waits for it waits without end', dr);
+  // what stands there is no link at all: not read, and it takes no mark down
+  const odd = async (AM) => {
+    const W = world({ Am: AM }), am = W.am; am.setProviderLookup((a) => (a.id === W.id.B ? DS : null)); const sc = await scene('own', { w: W }); quietly(() => am.remove(W.id.B)); await tick();
+    fs.mkdirSync(sc.own); await tick(); const b = sc.eng.sessionBillingMember(sc.s, W.P), cause = b.unknown && b.unknown.cause; await tick(); fs.rmdirSync(sc.own); await tick();
+    return { reason: b.slotReason, cause, then: sc.eng.sessionBillingMember(sc.s, W.P).slotReason };
+  };
+  const o = await odd(null), or = await odd(AMO);
+  ok(o.reason === 'payer-unknown' && o.cause === 'unread' && o.then === 'unplaced', '§7 a folder in the link\'s place is «not read»; once it is gone, the removal\'s mark still says «no member»', o);
+  ok(or.then !== 'unplaced', '§7 RED, the mark taken down by it: the conversation is taken for a follower of the default', or);
 }
 
 await stopRig.close();

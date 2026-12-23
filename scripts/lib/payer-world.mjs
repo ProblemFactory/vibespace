@@ -50,11 +50,12 @@ const engNow = M.load(ENG, withExports(engText), 'now');
 const engRelease = M.load(ENG, withExports(anchored(engText, "  if (!linkedId && told.why !== 'bound') return { id: null,", '  if (false) return { id: null,', 'the release: the pool\'s own id answers')), 'release');
 const AccountsRelease = waitEverySave(M.load('src/accounts.js', anchored(anchored(accText,
   "        if (!(e && e.code === 'ENOENT')) return answer(nobodyFor(told, 'unread', e, true));\n", '', 'the release: an error falls to the default'),
-"        return this.get(sub) ? answer(sub) : answer(nobodyFor(told, 'nobody', null, true));", '        if (this.get(sub)) return answer(sub);', 'the release: a link that names no account falls to the default'), 'release').AccountManager);
+"        return answer(nobodyFor(told, this.unplacedOf(poolId, sessKey) ? 'unplaced' : 'nobody', null, true));", '', 'the release: a link that names no account falls to the default'), 'release').AccountManager);
 
 // ── THE DISK: only the links a scene places fail or hang; every other read is the real one ──
-const disk = { bad: new Map(), hung: new Map(), out: 0, peak: 0, asked: [] };
-const realLink = fs.readlinkSync, realLinkP = fs.promises.readlink;
+const disk = { bad: new Map(), hung: new Map(), stuck: new Set(), out: 0, peak: 0, asked: [] };   // stuck: a link the disk will not take away
+const realLink = fs.readlinkSync, realLinkP = fs.promises.readlink, realUnlink = fs.unlinkSync;
+fs.unlinkSync = function (p, ...a) { if (disk.stuck.has(String(p))) throw Object.assign(new Error('a placed refusal'), { code: 'EACCES' }); return realUnlink.call(this, p, ...a); };
 const refusal = (p) => Object.assign(new Error('a placed refusal'), { code: disk.bad.get(p) });
 fs.readlinkSync = function (p, ...a) { const k = String(p); if (disk.bad.has(k)) throw refusal(k); return realLink.call(this, p, ...a); };
 fs.promises.readlink = function (p, ...a) {
@@ -194,6 +195,6 @@ function wakeRig(sc, G, { live = false, jobs = false, Sh = SH, Dw = DWO, Dl = DE
     result: () => { keep('nightly report finished'); return deliver.parkEndedWake(cid, { producer: 'jobs', spendReason: 'job-notification', kind: 'notification', fromName: 'Background Work · nightly', reason: 'done', meta: { jobId: 'jb-1', jobName: 'nightly', wake: 'result' } }); } };
 }
 const words = (x) => JSON.stringify(x);
-const diskBack = () => { fs.readlinkSync = realLink; fs.promises.readlink = realLinkP; };
+const diskBack = () => { fs.readlinkSync = realLink; fs.promises.readlink = realLinkP; fs.unlinkSync = realUnlink; };
 
-export { REPO, read, sleep, tick, until, ROOT, waitEverySave, HOLD, GUARD, SA, AR, DELIVER, DWO, SH, ROUTES, PRESS, M, ENG, withExports, engNow, disk, quietly, world, scene, guardOf, timedRig, wakeRig, words, diskBack };
+export { REPO, read, sleep, tick, until, ROOT, waitEverySave, HOLD, GUARD, SA, AR, DELIVER, DWO, SH, ROUTES, PRESS, M, ENG, withExports, engNow, disk, quietly, world, scene, guardOf, timedRig, wakeRig, words, realLink, CREDS, diskBack };

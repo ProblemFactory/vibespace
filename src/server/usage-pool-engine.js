@@ -2678,7 +2678,7 @@ async function payerAnswers(poolId, sid = null, { own = false, cid = null } = {}
   if (accountsHeld()) return false;
   const a = accounts.get(poolId); if (!a || a.type !== 'pooled') return true;   // no such pool any more: nothing waits for it
   const told = {}; let m = null; try { m = accounts.poolCurrentFor(poolId, sid, { told }); } catch { return false; }
-  return !!m || told.why === 'unplaced' || told.why === 'bound' || (told.why === 'absent' && !!accounts.unplacedOf(poolId, null));   // the default's own removal's mark
+  return !!m || told.why === 'unplaced' || told.why === 'bound' || ((told.why === 'absent' || (told.why === 'nobody' && !told.own)) && !!accounts.unplacedOf(poolId, null));   // the default's own removal's mark (its link gone, or still naming the removed account)
 }
 /** the journal's words for it (no name: B-ae8c) */
 function payerWords(u) {

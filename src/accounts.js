@@ -2917,8 +2917,9 @@ class AccountManager {
   /** THE UNPLACED MARK (q-055 M2): a conversation (`sessKey`) or a pool's DEFAULT (`sessKey` null) whose member was deleted
    *  with nobody of its provider left to take it — its link is gone and it bills nobody until the engine places it
    *  (onto its own provider, the owner's Allow, a pin) — never onto another provider by itself. Persisted on the pool
-   *  record: {default?, links: {sessKey: {member, name, provider: {id, kind, label}, at}}}. A mark holds only while the
-   *  link is ABSENT: once a placement writes the link (or the default) again, the mark is cleared HERE, where it is read —
+   *  record: {default?, links: {sessKey: {member, name, provider: {id, kind, label}, at}}}. A mark holds while the
+   *  link NAMES NO ACCOUNT (it is not there, or it still names the removed one: a removal the disk refused, 主开发 r16656):
+   *  once a placement writes the link (or the default) again, the mark is cleared HERE, where it is read —
    *  the slot writers (ensureSessionPoolLink / setPoolTarget) stay byte-identical (THE SLOT LAW, test-oat-materialize). */
   unplacedOf(poolId, sessKey = null) {
     const u = this.get(poolId)?.unplaced;
@@ -2927,10 +2928,16 @@ class AccountManager {
     if (!(row && typeof row === 'object' && row.member)) return null;
     let placed = false; const told = {};
     if (sessKey == null) placed = !!this.poolCurrent(poolId, { told });
-    else { try { RR.readlink(this.sessionPoolLinkPath(poolId, sessKey)); placed = true; } catch (e) { if (e && e.code === 'EINVAL') placed = true; else if (!(e && e.code === 'ENOENT')) told.why = 'unread'; } }
+    else { try { placed = !!this.get(path.basename(RR.readlink(this.sessionPoolLinkPath(poolId, sessKey)))); } catch (e) { if (!(e && e.code === 'ENOENT')) told.why = 'unread'; } }   // the default's own rule (poolCurrent); what is no link at all is «not read» there too
     if (told.why === 'unread') return null;   // B-b189: a link that could not be read says neither «placed» nor «unplaced» — the mark stays, and who pays is not known (poolCurrentFor)
     if (placed) { if (this._clearUnplaced(poolId, sessKey)) this._save(); return null; }
     return row;
+  }
+  /** THE SAME MARK FROM MEMORY, for a list's ask (a row a conversation): its own, else the pool default's. No link is read and nothing is
+   *  taken down; the asker has seen from memory that the link names nobody (linkShown). → the mark's row, or null */
+  unplacedShown(poolId, sessKey) {
+    const u = this.get(poolId)?.unplaced, own = (r) => (r && typeof r === 'object' && r.member ? r : null);
+    return u && typeof u === 'object' ? own(u.links && u.links[String(sessKey)]) || own(u.default) : null;
   }
   /** The pools holding an UNPLACED mark (the deletion route decides them at once). */
   unplacedPools() { return this._state.accounts.filter((p) => p && p.unplaced && typeof p.unplaced === 'object' && (this.unplacedOf(p.id, null) || Object.keys(p.unplaced.links || {}).some((k) => this.unplacedOf(p.id, k)))).map((p) => p.id); }
@@ -3401,7 +3408,8 @@ class AccountManager {
     if (sessKey) {
       try {
         const sub = path.basename(this._readLink(poolId, sessKey, this.sessionPoolLinkPath(poolId, sessKey)));
-        return this.get(sub) ? answer(sub) : answer(nobodyFor(told, 'nobody', null, true));   // the lists say it the same way: a link of its own, and nobody (linkShown)
+        if (this.get(sub)) return answer(sub);
+        return answer(nobodyFor(told, this.unplacedOf(poolId, sessKey) ? 'unplaced' : 'nobody', null, true));   // beside a removal's mark it is that removal's: «no member», and the pools' round places it. The lists say it the same way: a link of its own, and nobody (linkShown)
       } catch (e) {
         if (!(e && e.code === 'ENOENT')) return answer(nobodyFor(told, 'unread', e, true));
         if (this.unplacedOf(poolId, sessKey)) return answer(nobodyFor(told, 'unplaced', null, true));   // (q-055 M2) UNPLACED: it bills nobody — never "the default"
@@ -3461,20 +3469,20 @@ class AccountManager {
     if (!a || this._acctType(a) !== 'pooled') return noMember({ unknown: 'never', since: null, code: null, last: null, age: null });
     if (this.memberBoundPool(a)) return noMember({ nobody: 'bound', own: false, mark: null, raw: null, age: 0 });
     const marks = a.unplaced && typeof a.unplaced === 'object' ? a.unplaced : {}, marked = (m) => (m && typeof m === 'object' && m.member ? m : null);
-    const named = (raw, own, age) => (this.get(raw) ? Object.freeze({ member: raw, own, age }) : noMember({ nobody: 'no-account', own, mark: null, raw, age }));
+    const named = (raw, own, age, mark) => (this.get(raw) ? Object.freeze({ member: raw, own, age }) : noMember({ nobody: mark ? 'unplaced' : 'no-account', own, mark, raw, age }));   // a link that names no account, beside a removal's mark: that removal's (as unplacedOf answers)
     let listedAge = 0;
     if (sessKey && capsOf(this._acctBackend(a)).planC) {
       const k = this._links.known(poolId, this._linkName(sessKey));
       if (k.unknown) return noMember({ ...k });
-      if (!k.gone) return named(k.to, true, k.age);
       const mark = marked(marks.links && marks.links[String(sessKey)]);
+      if (!k.gone) return named(k.to, true, k.age, mark);
       if (mark) return noMember({ nobody: 'unplaced', own: true, mark, raw: null, age: k.age });
       listedAge = k.age;
     }
     const d = this._links.known(poolId, '');
     if (d.unknown) return noMember({ ...d });
     const age = AGE.oldest(listedAge, d.age), mark = marked(marks.default);
-    return d.gone ? noMember({ nobody: mark ? 'unplaced' : 'no-default', own: false, mark, raw: null, age }) : named(d.to, false, age);
+    return d.gone ? noMember({ nobody: mark ? 'unplaced' : 'no-default', own: false, mark, raw: null, age }) : named(d.to, false, age, mark);
   }
   _linkName(sessKey) { return sessKey == null ? '' : String(sessKey).replace(/[^\w.-]/g, ''); }   // the link's own name (sessionPoolLinkPath); a pool's default: ''
   _linksItsOwn(poolId) { return !!capsOf(this._acctBackend(this.get(poolId)) || 'claude').planC; }   // a conversation of this pool's harness has a link of its own
