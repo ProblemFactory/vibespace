@@ -6,6 +6,8 @@
 //   ① a person's Off has the last word: refused, then a setting is changed (the row says that it stands, until a Start takes it back); asked
 //      while the hub's own start still looks for its program
 //   ② a Start pressed while a changed setting ends ours beside a foreign one: ours comes back in the new setting, and the Start says so
+//   ③ an end that is no failed start (test-tailscale-first-seconds): one this hub ordered, one somebody asked for, one after the first seconds; and one
+//      that is, though a Stop was refused before it
 // Every «while» below is held open by a flag the leg itself takes away, never by a time.
 // What a Stop ends and what it says: test-tailscale-stop; two orders at once: test-tailscale-orders; a setting this machine cannot meet:
 // test-tailscale-lacks. The box, its stand-ins and its limit by name: scripts/lib/tailscale-box.mjs.
@@ -13,20 +15,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import './scratch.mjs';   // §113's order: the first import after node's own
+import { endId } from './lib/ends-by-identity.mjs';
 import { tailscaleBox, until } from './lib/tailscale-box.mjs';
 let pass = 0, fail = 0;
 const ok = (name, cond, detail) => {
   if (typeof cond !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof cond}, not a boolean`);
   if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}${detail !== undefined ? ' — ' + JSON.stringify(detail) : ''}`); }
 };
-const { REPO, REAL, tmp, LOG, LONG, SHORT, linesOf, runs, flag, box, onPath, copy, manager, waits, change, settled, recOf, said, journal, notInForce, leg, started, tally, born, stranger } = tailscaleBox({ name: 'tailscale-wish', ok });
+const { REPO, REAL, LOG, LONG, linesOf, daemons, runs, flag, NOT_OURS, box, onPath, copy, manager, waits, change, settled, exits, recOf, said, journal, notInForce, leg, times, started, tally, born, stranger, WORDS, rowOf, ended, after } = tailscaleBox({ name: 'tailscale-wish', ok });
 
 const terms = () => linesOf('terms.log').length;
+const BRIEF = 80;   // how long an Off waits here that is to be refused: the program is held for as long as its leg says, so the shortest bound judges the same
 
 /** Off meets its short bound while the program takes its time; then the networking setting is changed, and the program ends. `on` = a Start is
  *  pressed between the two; `again` = this one starts it anew */
 const refusedOffLeg = (def, { on = false, again = on } = {}) => leg('①', async () => {
-  flag('holds', true); box(0); const pm = manager(def, { endMs: SHORT }), s = await started(pm);
+  flag('holds', true); box(0); const pm = manager(def, { endMs: BRIEF }), s = await started(pm);
   const row = () => (pm.status('tailscale') || {}).notEnded || null, off = await said(() => pm.stop('tailscale')), kept = recOf(pm).desiredUp, rowOff = row(); await until(() => terms() > 0);
   if (on) await said(() => pm.start('tailscale'));   // … and the person changes their mind (the row's «Keep it on»): answered while it still runs
   const rowOn = row();
@@ -37,14 +41,14 @@ const refusedOffLeg = (def, { on = false, again = on } = {}) => leg('①', async
 });
 /** an Off met its bound, and so did the Stop of a setting changed after it (`first` = before it); the program runs on, and «Keep it on» is pressed */
 const keptOverSettingLeg = (def, first = false) => leg('①', async () => {
-  flag('holds', true); box(0); const pm = manager(def, { endMs: SHORT }), s = await started(pm), row = () => (pm.status('tailscale') || {}).notEnded || null;
+  flag('holds', true); box(0); const pm = manager(def, { endMs: BRIEF }), s = await started(pm), row = () => (pm.status('tailscale') || {}).notEnded || null;
   if (first) { change(pm, 'kernel'); await settled(pm); } const off = await said(() => pm.stop('tailscale')); if (!first) { change(pm, 'kernel'); await settled(pm); } const before = row(), press = await said(() => pm.start('tailscale'));
   return { off, before, press, after: row(), pid: s.daemon.pid, wanted: recOf(pm).desiredUp, told: notInForce().length, ...tally() };
 });
 /** the card's switch is turned off and its Stop meets the bound; the hub is started again over the same record, and a setting is changed there. Before
  *  that, `then`: 'start' = the person turns it on again; 'other' = the program ends after all, and another VibeSpace of this home starts one */
 const refusedBeforeLeg = (def, then = '') => leg('①', async () => {
-  flag('holds', true); box(0); const one = manager(REAL, { endMs: SHORT }), s = await started(one);
+  flag('holds', true); box(0); const one = manager(REAL, { endMs: BRIEF }), s = await started(one);
   one.setEnabled('tailscale', false); const off = await said(() => one.stop('tailscale')); await until(() => terms() > 0);
   if (then === 'start') { one.setEnabled('tailscale', true); await said(() => one.start('tailscale')); }
   const kept = recOf(one); if (then === 'other') { flag('holds', false); await until(() => !runs(s.daemon)); await started(manager(REAL)); }
@@ -77,7 +81,7 @@ const offAtLastLookLeg = (def, stop = false) => leg('①', async () => {
 /** a refused Off, carried out by a changed setting; another VibeSpace of this home then starts the program both share, and a setting is changed
  *  here. `stays` = that one starts nothing: a Stop stands behind it, and is answered */
 const offDoneLeg = (def, stays = false) => leg('①', async () => {
-  flag('holds', true); box(0); const pm = manager(def, { endMs: SHORT }); await started(pm); const off = await said(() => pm.stop('tailscale')); await until(() => terms() > 0);
+  flag('holds', true); box(0); const pm = manager(def, { endMs: BRIEF }); await started(pm); const off = await said(() => pm.stop('tailscale')); await until(() => terms() > 0);
   waits(pm, LONG); change(pm, 'kernel'); await until(() => terms() > 1); flag('holds', false); await until(() => !recOf(pm).run); const done = tally().run.length;
   const two = manager(REAL); await started(two); change(pm, 'userspace');
   if (stays) { await until(() => terms() > 2 && !recOf(pm).run); await said(() => pm.stop('tailscale')); } else await born(3);
@@ -95,6 +99,31 @@ const startBehindLeg = (def) => leg('②', async () => {
   change(pm, 'kernel'); await until(() => terms() > 0);
   const pressed = said(() => pm.start('tailscale')); flag('holds', false); const start = await pressed; if (start.out) await born(2);
   return { start, ...tally(), over: !runs(s.daemon), other: runs(other), wanted: recOf(pm).desiredUp, told: notInForce().length };
+});
+
+// ③ was the last part of test-tailscale-first-seconds: moved here word for word (B-7e49's ten seconds a suite)
+const early = (def, o) => manager(def, { firstMs: null, ...o });   // the plugin's own first seconds: each leg of ③ ends with a Stop, so that nothing comes back into the next one
+/** the full tunnel, chosen a moment ago, is ended by a soft signal that this hub did not send (`sudo kill`, as a refused Stop's own words name it) */
+const killedLeg = (def, back = false) => leg('③', async () => {
+  box(0); const pm = early(def); await started(pm); change(pm, 'kernel'); await settled(pm); await born(2); endId(daemons()[1], 'SIGTERM');
+  return after(pm, 2, { back, says: false });   // it wrote nothing: there is no last line to wait for
+});
+/** a Stop in the first seconds of a start: its end is that Stop's */
+const stoppedLeg = (def, line = 0) => leg('③', async () => {
+  box(0); const pm = early(def); await started(pm); const stop = await said(() => pm.stop('tailscale'));
+  await until(() => exits.length >= 1 && ended().length >= line); return { stop, ...tally(), ended: ended().length, row: rowOf(pm) };
+});
+/** sudo's rule names this program alone: the full tunnel is started by it, another row is changed, and the Stop for that is refused. The program then
+ *  ends by itself, still in its first seconds */
+const refusedStopLeg = (def, o) => leg('③', async () => {
+  box(1000); const pm = early(def); await started(pm); flag('sudo-narrow', true); flag('ends-full', true); flag('ends-later', true);
+  change(pm, 'kernel'); await settled(pm); await born(2); for (const b of tally().run) NOT_OURS.add(b); NOT_OURS.add(daemons()[1].pid);
+  change(pm, true, 'magicDns'); await settled(pm); const stop = (pm.status('tailscale') || {}).notEnded || null; flag('ends-later', false);
+  return { stop, ...await after(pm, 2, o) };
+});
+/** the first seconds are over (the leg gives them no length) when the start of a changed setting ends */
+const lateLeg = (def, o) => leg('③', async () => {
+  box(0); const pm = early(def, { firstMs: 0 }); await started(pm); flag('ends-full', true); change(pm, 'kernel'); await settled(pm); return after(pm, 2, o);
 });
 
 console.log('① a person\'s Off has the last word');
@@ -167,5 +196,22 @@ console.log('② a Start behind a changed setting, beside a foreign one');
   ok('RED CONTROL: a copy that leaves the start to any later press has it refused by the foreign one, and nothing runs', !!c.start && !c.start.out && c.starts === 1 && c.run.length === 0 && c.over === true, c);
 }
 
+console.log('③ an end that is no failed start');
+{
+  const k = await killedLeg(REAL), ck = await killedLeg(copy('any-end', ['if (form && failed) order(', 'if (form) order(']), true);
+  ok('somebody ends it by a soft signal in its first seconds: said, and nothing is brought back', k.starts === 2 && k.run.length === 0 && !!k.row && k.row.code === 'tunnel_start_ended' && !k.row.back && k.all === 2, k);
+  ok('RED CONTROL: a copy that takes every end for a failed start starts the form before over it', ck.all === 3 && !!ck.row && ck.row.back === true, ck);
+  const s = await stoppedLeg(REAL), cs = await stoppedLeg(copy('stop-unmarked', ['mine.asked = true;', '']), 1);
+  ok('a Stop in those seconds is no failed start: stopped, no word on the row or in the journal', !!s.stop.out && s.stop.out.stopped === true && s.run.length === 0 && s.ended === 0 && s.row === null, s);
+  ok('RED CONTROL: a copy that does not mark its own Stop calls it one', cs.ended === 1, cs);
+  const rs = await refusedStopLeg(REAL), crs = await refusedStopLeg(copy('mark-kept', ['if (!sent.ok && !over()) mine.asked = false;', '']), { back: false, says: false });
+  ok('a Stop that was refused asked nothing of it: the end that comes by itself after that is a failed start, said, and the proxy comes back', !!rs.stop && rs.stop.code === 'tunnel_not_allowed' && rs.starts === 3 && rs.run.length === 1 && rs.full === false && !!rs.row && rs.row.code === 'tunnel_start_ended' && rs.row.said === WORDS && rs.row.back === true, rs);
+  ok('RED CONTROL: a copy that leaves its mark there after the refusal says nothing, and nothing runs', !!crs.stop && crs.starts === 2 && crs.run.length === 0 && crs.row === null, crs);
+  const l = await lateLeg(REAL, { back: false, says: false }), cl = await lateLeg(copy('no-bound', [' || Date.now() >= mine.until) return;', ') return;']), { back: false });
+  ok('one that ends after its first seconds is no matter of this: nothing is said of a start, nothing is brought back', l.starts === 2 && l.run.length === 0 && l.row === null && l.ended.length === 0 && l.all === 2, l);
+  ok('RED CONTROL: a copy without that bound says it of any end', !!cl.row && cl.row.code === 'tunnel_start_ended', cl);
+}
+
+console.log(times());
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

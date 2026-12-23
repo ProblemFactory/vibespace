@@ -17,7 +17,7 @@ const ok = (name, cond, detail) => {
   if (typeof cond !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof cond}, not a boolean`);
   if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}${detail !== undefined ? ' — ' + JSON.stringify(detail) : ''}`); }
 };
-const { REAL, linesOf, flag, box, copy, manager, change, settled, recOf, said, notInForce, runs, leg, started, tally, born, running, NOT_OURS, noAnswer } = tailscaleBox({ name: 'tailscale-sudo', ok });
+const { REAL, linesOf, flag, box, copy, manager, change, settled, recOf, said, notInForce, runs, leg, times, started, tally, born, running, NOT_OURS, noAnswer } = tailscaleBox({ name: 'tailscale-sudo', ok });
 
 const terms = () => linesOf('terms.log').length;
 const rowOf = (pm) => (pm.status('tailscale') || {}).notInForce || null;
@@ -83,5 +83,6 @@ console.log('what sudo answers about a start with the full tunnel');
   ok('RED CONTROL: a copy that goes by its own last mode ends it, and starts a full tunnel that sudo refuses for the form before', cp.over === true && cp.starts === 3, cp);
 }
 
+console.log(times());
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

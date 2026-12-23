@@ -18,11 +18,12 @@
 //   ⑨ its start could not be read just then: nothing is signalled, said by its own word
 //   ⑩ ours behind another's in the listing; what is ours by its arguments, and what is not; a damaged number file
 //   ⑪ the route's answer; ⑫ the page's words
-// Two orders at once, what this folder's socket may answer, a changed setting: test-tailscale-orders; who wished it on: test-tailscale-wish;
-// what the machine lacks: test-tailscale-lacks and test-tailscale-sudo.
+// Two orders at once, what this folder's socket may answer: test-tailscale-orders; who wished it on: test-tailscale-wish; what the machine
+// lacks, a changed setting that a refusal meets: test-tailscale-lacks; what sudo answers: test-tailscale-sudo.
 // THE REAL sudo, tailscale, tailscaled AND pgrep ARE NEVER RUN: stand-ins stand first on the suite's own PATH (scripts/lib/tailscale-box.mjs), and ⓪ shows it.
 // Run: node scripts/test-tailscale-stop.mjs   (in-process: a scratch HOME, stand-in programs, no network)
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import './scratch.mjs';   // §113's order: the first import after node's own
@@ -34,7 +35,7 @@ const ok = (name, cond, detail) => {
   if (typeof cond !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof cond}, not a boolean`);
   if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}${detail !== undefined ? ' — ' + JSON.stringify(detail) : ''}`); }
 };
-const { REPO, REAL, tmp, TSDIR, PIDFILE, SOCK, LOG, FAKEBIN, LONG, SHORT, linesOf, daemons, runs, acts, flag, pidNow, NOT_OURS, HIDDEN, PLANTED, asked, seen, box, noAnswer, onPath, copy, manager, waits, change, recOf, said, journal, notInForce, leg, started, stranger, running, signalWas, startWas } = tailscaleBox({ name: 'tailscale-stop', ok });
+const { REPO, REAL, tmp, TSDIR, PIDFILE, SOCK, LOG, FAKEBIN, LONG, SHORT, linesOf, daemons, runs, acts, flag, pidNow, NOT_OURS, HIDDEN, PLANTED, asked, seen, box, noAnswer, onPath, copy, manager, waits, change, recOf, said, journal, notInForce, leg, times, started, stranger, running, signalWas, startWas } = tailscaleBox({ name: 'tailscale-stop', ok });
 
 // ── the legs, each over the plugin it is handed (a control hands a copy) ──
 const strangerLeg = (def) => leg('①', async () => {
@@ -64,6 +65,11 @@ const notSudoLeg = (def) => leg('③', async () => {
   return { stop, acts: acts().length, lives: runs(s.daemon), file: pidNow() === s.daemon.pid, wanted: recOf(pm).desiredUp };
 });
 
+/** what this folder's own socket says to whoever asks it: 'taken', or the refusal's code */
+const askSocket = () => new Promise((res) => { const s = net.connect(SOCK); s.once('connect', () => { s.destroy(); res('taken'); }); s.once('error', (e) => res(e.code)); });
+/** … asked until it is refused for want of a holder (a queue that is full is held). A program is over by its number once its FIRST thread is (a zombie): on a loaded machine its others may still hold what it
+ *  had opened, and a connect is taken until the last of them is gone (red once at load 41, r16706; Stop said the truth of that moment) */
+const unheld = async () => { let is = ''; for (const end = Date.now() + 5000; !['ECONNREFUSED', 'ENOENT'].includes(is = await askSocket()) && Date.now() < end;) await sleep(5); return is; };
 const hiddenLeg = (def) => leg('⑧', async () => {
   flag('serves', true); box(1000); const pm = manager(def, { mode: 'kernel' }), s = await started(pm);
   const serves = await until(() => fs.existsSync(SOCK)), ids = [s.sudo, s.daemon].filter((x) => x && x.pid);
@@ -80,10 +86,10 @@ const hiddenLeg = (def) => leg('⑧', async () => {
     boot = { start, up, said: journal.some((l) => l.includes('already runs') && l.includes('socket answers')), starts: daemons().length, file: pidNow() === (s.sudo && s.sudo.pid), record: JSON.stringify(recOf(pm2).run) === JSON.stringify(recOf(pm).run), told: notInForce().slice(n), row: (pm2.status('tailscale') || {}).notEnded || null };
   }
   const signals = asked.length + acts().length;
-  seen(); const lived = runs(s.daemon);
+  seen(); const lived = runs(s.daemon), held = [await askSocket()];
   for (const id of ids) endId(id, 'SIGKILL');   // the person ended it on the machine; its socket's file stays
-  const over = await until(() => !ids.some(runs)), stale = fs.existsSync(SOCK), then = await said(() => pm.stop('tailscale'));
-  return { serves, two: ids.length, card, stop, after, kept: !!s.sudo && file === s.sudo.pid && wanted === true, row, boot, signals, lived, over, stale, then, thenOff: !(await running(pm)) };
+  const over = await until(() => !ids.some(runs)); held.push(daemons().some(runs) ? 'another holds it' : await unheld()); const stale = fs.existsSync(SOCK), then = await said(() => pm.stop('tailscale'));
+  return { serves, two: ids.length, card, stop, after, kept: !!s.sudo && file === s.sudo.pid && wanted === true, row, boot, signals, lived, held, over, stale, then, thenOff: !(await running(pm)) };
 });
 
 /** its start is not readable just then: before the signal is asked for, or at the signal itself */
@@ -246,7 +252,7 @@ console.log('⑧ a machine that hides root\'s processes');
   ok('the program serves this folder\'s socket, started through sudo, and no process of it can be read (the leg\'s own footing)', r.serves === true && r.two === 2 && r.lived === true, r);
   ok('the card reads as RUNNING by the socket', r.card === true && r.after === true, r);
   ok('Stop does not say stopped: refused by name, nothing signalled, nothing forgotten, the refusal on the row', !r.stop.out && r.stop.code === 'tunnel_hidden' && r.signals === 0 && r.kept === true && !!r.row && r.row.code === 'tunnel_hidden', r);
-  ok('… and once it ended on the machine its left socket file answers nobody: Stop says stopped, the card off', r.over === true && r.stale === true && !!r.then.out && r.then.out.stopped === true && r.thenOff === true, r);
+  ok('… and once it ended on the machine its left socket file answers nobody: Stop says stopped, the card off', r.over === true && r.stale === true && r.held.join() === 'taken,ECONNREFUSED' && !!r.then.out && r.then.out.stopped === true && r.thenOff === true, r);
   const b = r.boot || {};
   ok('the hub starts again there: its boot\'s replay and a person\'s Start put NO second one beside it, «running» is the answer, the wish to have it on is kept', b.starts === 1 && !!b.start && !!b.start.out && b.start.out.running === true && b.up === true && b.said === true, b);
   ok('… the file and the record name the same process as before', b.file === true && b.record === true, b);
@@ -290,11 +296,13 @@ console.log('⑩ which program is ours');
       PLANTED.set(id.pid, argv); fs.writeFileSync(PIDFILE, String(id.pid));
       rows.push([name, pm.tunnelReach().up === ours && (ours || !!(await said(() => pm.stop('tailscale'))).out)]);
     }
-    PLANTED.set(id.pid, ROWS[0][1]);   // the process itself would be ours: only the file is damaged
+    for (const n of [0, 1, id.pid]) PLANTED.set(n, ROWS[0][1]);   // each would be ours by its arguments: only the file is damaged
     for (const [name, v] of NUMBERS) { fs.writeFileSync(PIDFILE, typeof v === 'function' ? v(id.pid) : v); rows.push([`a number file that holds ${name}`, pm.tunnelReach().up === false && !!(await said(() => pm.stop('tailscale'))).out]); }
     return { rows, signals: asked.slice(), acts: acts().length, lives: runs(id) };
   });
   ok(`what is ours is read from its arguments, and a damaged number file names nobody (${ROWS.length + NUMBERS.length} rows)`, verdictOf(Array.isArray(t.rows) && t.rows.length === ROWS.length + NUMBERS.length && t.rows.every((x) => x[1] === true)), t.rows ? t.rows.filter((x) => x[1] !== true) : t);
+  const cn = await leg('⑩', async () => { const pm = manager(copy('any-number', ['pid > 1 && isOurArgv(', 'isOurArgv('])); return ['1', '0', ''].map((v) => { for (const n of [0, 1]) { NOT_OURS.add(n); PLANTED.set(n, ROWS[0][1]); } fs.writeFileSync(PIDFILE, v); return pm.tunnelReach().up; }); });   // read, never stopped
+  ok('RED CONTROL: a copy that takes any whole number for a process reads number one as ours (nought, and nothing, is no yes to any reader: it is no number of a process)', JSON.stringify(cn) === '[true,false,false]', cn);
   ok('… and none of them brought a signal or an act', !!t.signals && t.signals.length === 0 && t.acts === 0 && t.lives === true, t);
 }
 
@@ -354,5 +362,6 @@ console.log('⑫ the page\'s words');
   ok('… and the way on only where the command ran and its list shows none (one that failed shows no list): the leftover file is to be deleted, in each language', verdictOf(said3.every((w, i) => w.split('tailscaled.sock').length === 3 && w.includes(['ran without an error and the list shows none', '没有报错、列表里也没有', 'エラーなく終わり、一覧に'][i]))), said3);
 }
 
+console.log(times());
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

@@ -1,8 +1,8 @@
 // THE TAILSCALE CARD'S SCRATCH BOX (B-55ac, 主开发 r16088 / r16251 / r16446 / r16499, lane bl-tests-a): the REAL plugin manager and the REAL plugin over a scratch
 // HOME and stand-ins of tailscaled, tailscale, sudo, pgrep, which and cut, first on the suite's own PATH — the real ones are never run.
 // Six suites share it: test-tailscale-stop (what a Stop ends, and what it says), test-tailscale-orders (two orders at once, what the
-// folder's socket answers, a changed setting), test-tailscale-wish (who wished it on), test-tailscale-lacks (a setting this machine cannot
-// meet), test-tailscale-sudo (what sudo answers about a start with the full tunnel) and test-tailscale-first-seconds (a start that ends at once).
+// folder's socket answers), test-tailscale-wish (who wished it on, an end that is no failed start), test-tailscale-lacks (a setting this machine
+// cannot meet, one that a refusal meets), test-tailscale-sudo (what sudo answers about a start with the full tunnel) and test-tailscale-first-seconds (a start that ends at once).
 // A LIMIT, BY NAME: the kept number of a start through sudo is sudo's own, and the stand-in sudo hands the soft signal on to what it
 // started and outlives it, as sudo's manual says of the real one. One that did not would have the end judged by the wrong number.
 import fs from 'node:fs';
@@ -17,7 +17,13 @@ import { endId, idOf, PI } from './ends-by-identity.mjs';
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const require = createRequire(import.meta.url);
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const until = async (fn, ms = 5000) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await sleep(20); } return !!fn(); };
+/** a wait on a fact; one that runs out is kept by the lines that asked for it: a leg can stay green over it and take its whole bound (`times`) */
+const ranOut = [];
+export const until = async (fn, ms = 5000) => {
+  const by = new Error().stack.split('\n').slice(2, 4).map((l) => (/([\w-]+)\.mjs:(\d+):\d+\)?$/.exec(l) || []).slice(1).join(':')).filter(Boolean).join(' < ');
+  const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await sleep(5); }
+  if (fn()) return true; ranOut.push(`${by} (${ms} ms)`); return false;
+};
 
 /** the box of one suite: `ok(name, condition, detail)` is the suite's own judge (a leg that leaves something running reddens by it) */
 export function tailscaleBox({ name, ok }) {
@@ -41,8 +47,8 @@ if (on('serves')) { const at = process.argv.find((a) => a.startsWith('--socket='
   exe(path.join(TSDIR, 'bin', 'tailscale'), `#!/bin/sh\ncase "$*" in *status*) echo '{"BackendState":"Running","Self":{"DNSName":"pod-a.tail1a2b.ts.net.","TailscaleIPs":["100.64.0.2"]}}';; esac\nexit 0\n`);
   exe(path.join(FAKEBIN, 'pgrep'), `#!/bin/sh\n[ -f "${LOG}/pgrep.out" ] && cat "${LOG}/pgrep.out" && exit 0\nexit 1\n`);
   // the lookup of a program on PATH: written down, slower where a leg asks (what two starts do meanwhile is then no matter of luck), held
-  // until the leg takes the flag away (five seconds at most), or `which-none`: it finds nothing, whatever this machine has
-  exe(path.join(FAKEBIN, 'which'), `#!/bin/sh\necho "$1" >> "${LOG}/which.log"\n[ -f "${LOG}/slow-which" ] && sleep 0.4\nn=0; while [ -f "${LOG}/which-holds" ] && [ $n -lt 100 ]; do sleep 0.05; n=$((n+1)); done\n[ -f "${LOG}/which-none" ] && exit 1\ncommand -v "$1"\n`);
+  // until the leg takes the flag away (300 short sleeps at most), or `which-none`: it finds nothing, whatever this machine has
+  exe(path.join(FAKEBIN, 'which'), `#!/bin/sh\necho "$1" >> "${LOG}/which.log"\n[ -f "${LOG}/slow-which" ] && sleep 0.4\nn=0; while [ -f "${LOG}/which-holds" ] && [ $n -lt 300 ]; do sleep 0.05; n=$((n+1)); done\n[ -f "${LOG}/which-none" ] && exit 1\ncommand -v "$1"\n`);
   // one of the small programs the act with the highest rights calls, planted first on the hub's PATH: it says that it was run
   exe(path.join(FAKEBIN, 'cut'), `#!/bin/sh\n[ -f "${LOG}/planted" ] && echo cut >> "${LOG}/foreign.log"\nPATH=/usr/bin:/bin; export PATH\nexec cut "$@"\n`);
   // sudo: it stays the parent of what it starts and hands a TERM on (as the real one does); -n or it says no; a flag file makes it refuse;
@@ -101,8 +107,9 @@ c.on('exit', (code) => process.exit(code === null ? 1 : code));\n`);
   /** THE ACT WITH THE HIGHEST RIGHTS GIVES NO ANSWER, as the hub's starter tells it, with no real five seconds: `done` = it did its work and
    *  its bound ran out before it said so, `not-done` = its bound ran out before it did any, `lost` = the starter itself was lost; null = it
    *  answers. `look` = it is the question whether a start may go through sudo that gets none */
-  const ST = require(path.join(REPO, 'src/server/child-starter.js')).childStarter(), startRunWas = ST.run; let unanswered = null;
+  const ST = require(path.join(REPO, 'src/server/child-starter.js')).childStarter(), startRunWas = ST.run, looks = new Set(); let unanswered = null;   // `looks` = the lookups of a program that are out; none of them is a silence either: a held or slow one ends by its flag, and no leg is about that bound
   ST.run = async (cmd, args, o) => {
+    if (cmd === 'which') { const p = startRunWas(cmd, args, { ...o, timeoutMs: 20000 }), over = () => { looks.delete(p); }; looks.add(p); p.then(over, over); return p; }
     const look = args[1] === 'true' || args[1] === '-l';
     if (cmd === 'sudo' && look && unanswered !== 'look') return startRunWas(cmd, args, { ...o, timeoutMs: 20000 });   // a stand-in that is only slow is no silence: that one is a leg's to ask for
     if (!unanswered || cmd !== 'sudo' || (unanswered === 'look' ? !look : args[1] !== '/bin/sh')) return startRunWas(cmd, args, o);
@@ -172,16 +179,23 @@ c.on('exit', (code) => process.exit(code === null ? 1 : code));\n`);
     const n = inLine.size; inLine.clear(); quiets(); return n;
   }
   /** one leg on an empty box: its own facts, then everything it started is over (what stays reddens, by name) */
+  const spent = [];
   async function leg(which, fn) {
+    const at = Date.now();
     for (const f of ['serves', 'deaf', 'holds', 'slower', 'slow-which', 'which-holds', 'which-none', 'which.log', 'planted', 'sudo-asks', 'sudo-narrow', 'sudo-fixed', 'sudo-refuses', 'ends-full', 'ends-proxy', 'ends-later', 'handed-on', 'pgrep.out', 'foreign.log', 'terms.log', 'sudo.log', 'daemon.log', 'births.log']) flag(f, false);
     onPath(false); noAnswer(null);
     fs.rmSync(PIDFILE, { force: true }); fs.rmSync(SOCK, { force: true }); asked.length = 0; strangers.length = 0; spawned.length = 0; exits.length = 0; journal.length = 0;
     let r; try { r = await quiet(fn); } catch (e) { r = { threw: String((e && e.stack) || e).slice(0, 600) }; }
     const open = await quiet(endOrders); if (open) ok(`${which}: what the leg asked for is answered`, false, open);
+    // a lookup still out is over too: the next leg's hold would catch that program, and its start would join that lookup and be held by it (two legs of
+    // the orders took ten seconds that way, or none, as it fell: the lookup's own bound of five seconds, then five more in which nothing is asked)
+    for (const f of ['slow-which', 'which-holds']) flag(f, false); while (looks.size) { await Promise.allSettled([...looks]); await sleep(0); }
     box(null); const left = await endAll();
     if (left.length) ok(`${which}: what the leg started is over`, false, left);
-    return r;
+    spent.push(`${which} ${Date.now() - at}`); return r;
   }
+  /** what each leg took and which waits ran out, in one line (the kit keeps a green suite's NOTE lines): the suite's last but one */
+  const times = () => `  NOTE ⏱ legs (ms): ${spent.join(' · ')} — waits that ran out: ${ranOut.length ? ranOut.join(', ') : 'none'}`;
   /** start by the plugin; → the births it made, once the program itself is up */
   async function started(pm) {
     const n = births().length; const out = await pm.start('tailscale');
@@ -196,6 +210,24 @@ c.on('exit', (code) => process.exit(code === null ? 1 : code));\n`);
   const born = (n, ms) => until(() => spawned.length >= n && daemons().length >= n, ms);
   const stranger = (...words) => { const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1e6)', ...words], { stdio: 'ignore' }); const id = idOf(c.pid); strangers.push(id); return id; };
   const notInForce = () => journal.filter((l) => l.includes('are not in force yet'));
-  const running = async (pm) => { const st = await pm.refreshStatus('tailscale').catch((e) => ({ threw: e.message })); return st.running === true; };
-  return { REPO, REAL, tmp, TSDIR, PIDFILE, SOCK, LOG, FAKEBIN, LONG, SHORT, modeKey, OPTS, linesOf, births, daemons, runs, acts, flag, pidNow, NOT_OURS, HIDDEN, PLANTED, asked, seen, box, noAnswer, onPath, copy, manager, waits, change, settled, exits, recOf, said, journal, notInForce, leg, started, tally, born, stranger, running, signalWas, startWas, connectWas, uidWas };
+  /** what the card says of what stands NOW: a question already on its way (each press asks one behind it) began before, and this one would only join it */
+  const running = async (pm) => { const before = pm._fresh.get('tailscale'); if (before) await before.catch(() => { }); const st = await pm.refreshStatus('tailscale').catch((e) => ({ threw: e.message })); return st.running === true; };
+  // a start watched in its first seconds (test-tailscale-first-seconds, and its third part in test-tailscale-wish)
+  const PROXY = '--tun=userspace-networking', WORDS = 'the tunnel could not be made: operation not permitted';   // the last line of a program that ends at once
+  const rowOf = (pm) => (pm.status('tailscale') || {}).notInForce || null;
+  const ended = () => journal.filter((l) => l.includes('ended again after'));
+  /** `n` programs were started, and the one that runs has written its birth (one that ended before that is waited for by nobody) */
+  const up = (n) => until(() => { const t = tally(); return t.starts >= n && daemons().some((b) => t.run.includes(b.pid)); });
+  /** a Stop behind the line of orders, answered: every start that was made is counted. Its press counts from the moment it is made, so a come-back that
+   *  still waits in the line is not made any more: a leg that says «nothing more is started» does not rest on this alone */
+  const closed = async (pm) => { await said(() => pm.stop('tailscale')); return tally().starts; };
+  /** what stands once the start has ended: `back` = the form before is to come back, and the leg waits for that; else for the row's words, or (a copy
+   *  that says nothing) for the end alone */
+  const after = async (pm, n, { back = true, says = true } = {}) => {
+    await until(() => exits.length >= n && (!says || !!(rowOf(pm) || {}).said));
+    if (back) { await until(() => (rowOf(pm) || {}).back === true); await up(n + 1); }
+    const met = { ...tally(), row: rowOf(pm), wanted: recOf(pm).desiredUp, setting: OPTS.get(pm).S[modeKey], told: notInForce().length, ended: ended(), terms: linesOf('terms.log').length, card: await running(pm) }, all = await closed(pm);
+    return { ...met, all, full: !tally().last.includes(PROXY) };
+  };
+  return { REPO, REAL, tmp, TSDIR, PIDFILE, SOCK, LOG, FAKEBIN, LONG, SHORT, modeKey, OPTS, linesOf, births, daemons, runs, acts, flag, pidNow, NOT_OURS, HIDDEN, PLANTED, asked, seen, box, noAnswer, onPath, copy, manager, waits, change, settled, exits, recOf, said, journal, notInForce, leg, times, started, tally, born, stranger, running, PROXY, WORDS, rowOf, ended, up, closed, after, signalWas, startWas, connectWas, uidWas };
 }

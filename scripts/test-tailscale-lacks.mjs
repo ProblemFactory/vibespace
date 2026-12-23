@@ -2,7 +2,8 @@
 // B-55ac (主开发 r16446, lane bl-tests-a): WHAT THIS MACHINE LACKS FOR A NETWORKING SETTING. A setting it cannot put in force ended the
 // program first and found out then.
 //   no tunnel device, no program: the program runs on as it was, the row says why, and the next setting that can be met clears it; a device
-//   that goes away after the look: off, still wished on, the row says why; nothing runs: a Start says the same
+//   that goes away after the look: what ran before is started again, and the row says why; nothing runs: a Start says the same
+//   and a changed setting that a refusal meets, and one that lands; a foreign Tailscale beside ours refuses only a new start
 // Every «while» below is held open by a flag the leg itself takes away, never by a time.
 // What a Stop ends and what it says: test-tailscale-stop; two orders at once: test-tailscale-orders; who wished it on: test-tailscale-wish;
 // what sudo answers about a start with the full tunnel: test-tailscale-sudo; a start that ends at once: test-tailscale-first-seconds. The box,
@@ -18,7 +19,7 @@ const ok = (name, cond, detail) => {
   if (typeof cond !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof cond}, not a boolean`);
   if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}${detail !== undefined ? ' — ' + JSON.stringify(detail) : ''}`); }
 };
-const { REAL, tmp, LOG, SHORT, linesOf, runs, flag, box, onPath, copy, manager, change, settled, recOf, said, notInForce, leg, started, tally, born, stranger, running } = tailscaleBox({ name: 'tailscale-lacks', ok });
+const { REAL, tmp, LOG, LONG, SHORT, linesOf, runs, flag, box, onPath, copy, manager, waits, change, settled, recOf, said, notInForce, leg, times, started, tally, born, stranger, running } = tailscaleBox({ name: 'tailscale-lacks', ok });
 
 const terms = () => linesOf('terms.log').length;
 const rowOf = (pm) => (pm.status('tailscale') || {}).notInForce || null;
@@ -48,21 +49,22 @@ const deviceGoneLeg = (def) => leg('a lack', async () => {
 });
 /** the program itself is not found any more between the look and the start, so that neither the setting nor the form before can start. Then a Start
  *  is pressed, the program is there again, and a mode is chosen. `off` = the switch was turned off before that; `foreign` = another Tailscale came up
- *  meanwhile; `stays` = nothing is started for it: a Stop stands behind the setting's order, and is answered */
-const goneLeg = (def, { off = false, foreign = false, stays = off || foreign } = {}) => leg('a lack', async () => {
+ *  meanwhile. That mode's own turn is waited for, and no press stands behind it: a Stop pressed there would keep every copy from starting anything */
+const goneLeg = (def, { off = false, foreign = false } = {}) => leg('a lack', async () => {
   onPath(true); flag('holds', true); box(0); const pm = manager(def), s = await started(pm);
   change(pm, 'kernel'); await until(() => terms() > 0); flag('which-none', true); flag('holds', false); await settled(pm);   // the look is over once the program is asked to end
   const met = { ...tally(), over: !runs(s.daemon), wanted: recOf(pm).desiredUp, row: rowOf(pm), told: notInForce(), card: await running(pm) };
-  const press = await said(() => pm.start('tailscale')); flag('which-none', false); if (off) pm.setEnabled('tailscale', false); if (foreign) fs.writeFileSync(path.join(LOG, 'pgrep.out'), `${stranger('/var/lib/another').pid}\n`);
-  change(pm, 'userspace'); if (stays) await said(() => pm.stop('tailscale')); else await born(2);
+  const press = await said(() => pm.start('tailscale')); await running(pm);   // the card's question behind that press looks for the program too: a mode chosen meanwhile would join that look
+  flag('which-none', false); if (off) pm.setEnabled('tailscale', false); if (foreign) fs.writeFileSync(path.join(LOG, 'pgrep.out'), `${stranger('/var/lib/another').pid}\n`);
+  change(pm, 'userspace'); await settled(pm); await born(tally().starts);
   return { met, press, ...tally(), row: rowOf(pm), told: notInForce().length };
 });
 /** nothing runs, the full tunnel is set and the machine has no device: a person's Start (or the hub's own, at its boot), then a mode that needs none */
-const firstStartLeg = (def, { boot = false, stays = false } = {}) => leg('a lack', async () => {
+const firstStartLeg = (def, { boot = false } = {}) => leg('a lack', async () => {
   box(0, () => false); const pm = manager(def, { mode: 'kernel', rec: { enabled: true, desiredUp: boot, mode: 'userspace' } });
   const start = boot ? await pm._verb('tailscale', 'bootReplay')() : await said(() => pm.start('tailscale'));
   const met = { row: rowOf(pm), wanted: recOf(pm).desiredUp, starts: tally().starts };
-  change(pm, 'userspace'); if (stays) await said(() => pm.stop('tailscale')); else await born(1);
+  change(pm, 'userspace'); await settled(pm); await born(tally().starts);
   return { start, met, ...tally(), row: rowOf(pm) };
 });
 /** the full tunnel cannot be met; a mode that can is then chosen, and the program does not end within the bound */
@@ -71,6 +73,16 @@ const staysLeg = (def) => leg('a lack', async () => {
   change(pm, 'kernel'); await until(() => notInForce().length > 0); const before = rowOf(pm); flag('deaf', true);
   change(pm, 'auto'); await until(() => notInForce().length > 1); await running(pm);
   return { before, row: rowOf(pm), notEnded: (pm.status('tailscale') || {}).notEnded || null, pid: s.daemon.pid, ...tally() };
+});
+
+// the second part was the last one of test-tailscale-orders: moved here word for word (B-7e49's ten seconds a suite)
+/** a foreign one listed before ours, both running: a person's Start, then a changed setting */
+const besideForeignLeg = (def) => leg('a refusal', async () => {
+  box(0); const pm = manager(def), s = await started(pm), other = stranger('/var/lib/another');
+  fs.writeFileSync(path.join(LOG, 'pgrep.out'), `${other.pid}\n${s.daemon.pid}\n`);
+  const start = await said(() => pm.start('tailscale'));
+  change(pm, 'kernel'); await until(() => tally().starts > 1 || notInForce().length > 0); if (tally().starts > 1) await born(2);
+  return { start, ...tally(), over: !runs(s.daemon), other: runs(other), wanted: recOf(pm).desiredUp, told: notInForce().length };
 });
 
 console.log('a setting the machine lacks something for');
@@ -99,7 +111,7 @@ console.log('a setting the machine lacks something for');
     ok(`${boot ? 'the hub\'s own start' : 'a person\'s Start'} with nothing running and no device: ${boot ? '' : 'refused by its code, '}the row says why, still wished on`, fm.starts === 0 && fm.wanted === true && !!fm.row && fm.row.code === 'tunnel_no_device' && (boot || (!!f.start && f.start.code === 'tunnel_no_device')), f);
     ok('… and the mode the row names, once chosen, starts it', f.starts === 1 && f.run.length === 1 && f.row === null && f.last.includes('--tun=userspace-networking'), f);
   }
-  const cf = await firstStartLeg(copy('wish-refused', ['h.rec().desiredUp = true; h.save(); h.notify(); } throw e;', '} throw e;']), { stays: true });
+  const cf = await firstStartLeg(copy('wish-refused', ['h.rec().desiredUp = true; h.save(); h.notify(); } throw e;', '} throw e;']));
   ok('RED CONTROL: a copy whose refused Start is no wish starts nothing for the mode its own words name', !!cf.met && cf.met.wanted === false && cf.starts === 0, cf);
   const dg = await deviceGoneLeg(REAL), dc = await deviceGoneLeg(copy('left-ended', ['if (newest === was && form && unmet) await act.back(', 'if (false) await act.back(']));
   ok('the device goes away after that look: the program was ended for a start that is not made, so the proxy that ran before is started again; the row says why, still wished on (r16499)', dg.starts === 2 && dg.over === true && dg.run.length === 1 && dg.beside === 0 && dg.last.includes('--tun=userspace-networking') && dg.card === true && dg.wanted === true && !!dg.row && dg.row.code === 'tunnel_no_device' && dg.row.back === true && dg.told.length === 1, dg);
@@ -107,15 +119,39 @@ console.log('a setting the machine lacks something for');
   const g = await goneLeg(REAL), m = g.met || { run: [], told: [] };
   ok('the program itself is not found any more after that look: none runs, still wished on, and the row says why', m.starts === 1 && m.run.length === 0 && m.over === true && m.card === false && m.wanted === true && !!m.row && m.row.code === 'tunnel_no_program' && !m.row.back && m.told.length === 1, g);
   ok('… a Start says the same by its code; the program is there again and a mode is chosen: Tailscale comes back in it, and the row is clear', !!g.press && !g.press.out && g.press.code === 'tunnel_no_program' && g.starts === 2 && g.run.length === 1 && g.last.includes('--tun=userspace-networking') && g.row === null, g);
-  const go = await goneLeg(REAL, { off: true }), cw = await goneLeg(copy('not-tried', ['if (!ran && !off && !waiting())', 'if (!ran)']), { stays: true });
+  const go = await goneLeg(REAL, { off: true }), cw = await goneLeg(copy('not-tried', ['if (!ran && !off && !waiting())', 'if (!ran)']));
+  const gs = await goneLeg(copy('switch-unread', ['unmet && !off && rec.desiredUp && rec.enabled !== false', 'unmet && !off && rec.desiredUp']), { off: true });
   ok('… never over the switch that was turned off meanwhile', go.starts === 1 && go.run.length === 0, go);
+  ok('RED CONTROL: a copy that does not read the switch starts it over that', gs.starts === 2, gs);
   ok('RED CONTROL: a copy that does nothing where none runs leaves it off', !!cw.met && cw.met.over === true && cw.starts === 1, cw);
   const gf = await goneLeg(REAL, { foreign: true }), cf2 = await goneLeg(copy('beside-any', ['act.start({ beside: ran, back: form })', 'act.start({ beside: true, back: form })']), { foreign: true });
   ok('… nor beside another Tailscale that came up meanwhile: ours did not run beside it, so that start is a new one', gf.starts === 1 && gf.run.length === 0 && gf.told === 2, gf);
   ok('RED CONTROL: a copy that takes every changed setting for one that ran beside it starts a second', cf2.starts === 2, cf2);
-  const cg = (await goneLeg(copy('wish-lost', ['await act.stop({ anew: true });', 'await act.stop();']), { stays: true })).met || {};
+  const cg = (await goneLeg(copy('wish-lost', ['await act.stop({ anew: true });', 'await act.stop();']))).met || {};
   ok('RED CONTROL: a copy whose setting ends it as a person\'s Off does forgets the wish', cg.wanted === false && cg.over === true, cg);
 }
 
+console.log('a changed setting that a refusal meets, and one that lands');
+{
+  const r = await leg('a refusal', async () => {
+    box(0); const pm = manager(REAL, { endMs: SHORT }), s = await started(pm); flag('deaf', true);
+    change(pm, 'kernel'); await until(() => notInForce().length > 0); await running(pm);
+    const met = { ...tally(), told: notInForce(), row: (pm.status('tailscale') || {}).notEnded || null, wanted: recOf(pm).desiredUp, pid: s.daemon.pid };
+    flag('deaf', false); flag('slower', true); waits(pm, LONG); change(pm, 'userspace'); await born(2); await running(pm);   // it ends later than the short bound: the long one reached the plugin
+    return { met, then: tally(), over: !runs(s.daemon), row: (pm.status('tailscale') || {}).notEnded || null, wanted: recOf(pm).desiredUp, told: notInForce().length };
+  });
+  const m = r.met || { told: [], run: [] };
+  ok('refused: the program runs on as it was, no second one, the refusal on the row', m.starts === 1 && m.run.length === 1 && m.number === m.pid && m.wanted === true && !!m.row && m.row.code === 'tunnel_still_running' && m.row.pid === m.pid, r);
+  ok('… and one line in the journal, by its code and no path', m.told.length === 1 && m.told[0].includes('tunnel_still_running') && !m.told[0].includes(tmp), m.told);
+  ok('the next one lands: exactly one new start, born after the first was over, nothing left on the row', !!r.then && r.then.starts === 2 && r.then.beside === 0 && r.then.run.length === 1 && r.over === true && r.row === null && r.wanted === true && r.told === 1, r);
+
+  const f = await besideForeignLeg(REAL);
+  ok('a foreign one listed beside ours: a Start answers that ours runs', !!f.start && !!f.start.out && f.start.out.running === true, f.start);
+  ok('… and a changed setting ends ours and starts it anew, in the new setting; the foreign one runs on', f.starts === 2 && f.over === true && f.beside === 0 && f.run.length === 1 && !f.last.includes('--tun=userspace-networking') && f.wanted === true && f.other === true && f.told === 0, f);
+  const cf = await besideForeignLeg(copy('foreign-first', ['const foreign = await systemTailscaled();   // it finds', "const foreign = await systemTailscaled(); if (foreign) throw new Error('a foreign one'); // it finds"]));
+  ok('RED CONTROL: a copy that meets the foreign one first refuses that Start, ends ours for the setting and starts nothing', !cf.start.out && cf.starts === 1 && cf.run.length === 0 && cf.over === true, cf);
+}
+
+console.log(times());
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

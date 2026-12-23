@@ -6,14 +6,12 @@
 //   ① ONE program whatever is asked at once: two changed settings, a Start during a Stop, a Stop during a Start, a setting changed under a Start
 //   ② the last press has the last word: a person's Off while a changed setting is stopping it; Stop, Start, Stop and Start, Stop, Start
 //   ③ what the socket answers: only «no such file» and «refused» mean nobody
-//   ④ a changed setting that a refusal meets, and one that lands; a foreign Tailscale beside ours refuses only a new start
 // Every «while» below is held open by a flag the leg itself takes away, never by a time.
-// What a Stop ends and what it says: test-tailscale-stop; who wished it on: test-tailscale-wish; what the machine lacks: test-tailscale-lacks
-// and test-tailscale-sudo. The box, its stand-ins and its limit by name: scripts/lib/tailscale-box.mjs.
+// What a Stop ends and what it says: test-tailscale-stop; who wished it on: test-tailscale-wish; what the machine lacks, and a changed
+// setting that a refusal meets: test-tailscale-lacks; what sudo answers: test-tailscale-sudo. The box, its stand-ins and its limit by name: scripts/lib/tailscale-box.mjs.
 // Run: node scripts/test-tailscale-orders.mjs   (in-process: a scratch HOME, stand-in programs, no network)
 import fs from 'node:fs';
 import net from 'node:net';
-import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import './scratch.mjs';   // §113's order: the first import after node's own
 import { verdictOf } from './lib/check.mjs';
@@ -23,12 +21,12 @@ const ok = (name, cond, detail) => {
   if (typeof cond !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof cond}, not a boolean`);
   if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}${detail !== undefined ? ' — ' + JSON.stringify(detail) : ''}`); }
 };
-const { REAL, tmp, SOCK, LOG, LONG, SHORT, modeKey, OPTS, linesOf, runs, flag, box, onPath, copy, manager, waits, change, recOf, said, notInForce, leg, started, tally, born, stranger, running, connectWas, uidWas } = tailscaleBox({ name: 'tailscale-orders', ok });
+const { REAL, SOCK, modeKey, OPTS, linesOf, runs, flag, box, onPath, copy, manager, waits, change, recOf, said, leg, times, started, tally, born, running, connectWas, uidWas } = tailscaleBox({ name: 'tailscale-orders', ok });
 
-const ending = () => until(() => linesOf('terms.log').length > 0), looking = () => until(() => linesOf('which.log').includes('tailscaled'));
+const ending = () => until(() => linesOf('terms.log').length > 0), looking = () => until(() => linesOf('which.log').includes('tailscaled'), 15000);
 /** a press while another is held open, then the hold taken away: → its answer, and how many programs had been started by then (`starts`). A copy
  *  that waits for nobody (`red`) answers before that; ours waits, whatever the moment */
-const pressIn = async (pm, verb, hold, red) => { let told = false; const p = said(() => pm[verb]('tailscale')).then((r) => { told = true; return { ...r, starts: tally().starts }; }); if (red) await until(() => told); else await sleep(50); flag(hold, false); return p; };
+const pressIn = async (pm, verb, hold, red) => { let told = false; const p = said(() => pm[verb]('tailscale')).then((r) => { told = true; return { ...r, starts: tally().starts }; }); if (red) await until(() => told, 12000); else await sleep(50); flag(hold, false); return p; };
 /** the program stands on PATH alone; a second setting is changed while the first one's Stop waits for the end. `n` = the starts this one makes;
  *  `both` = this one's second order waits for nobody: the hold is taken away once its own Stop waits for the same end */
 const twoChangesLeg = (def, n = 2, both = false) => leg('①', async () => {
@@ -47,9 +45,9 @@ const startInStopLeg = (def, red = false) => leg('①', async () => {
 /** a Stop pressed while a Start is still looking for its program */
 const stopInStartLeg = (def, red = false) => leg('①', async () => {
   onPath(true); flag('which-holds', true); const pm = manager(def);
-  const starting = said(() => pm.start('tailscale')); await looking();
+  const starting = said(() => pm.start('tailscale')), looks = await looking();
   const stop = await pressIn(pm, 'stop', 'which-holds', red), start = await starting;
-  return { start, stop, ...tally(), wanted: recOf(pm).desiredUp };
+  return { looks, start, stop, ...tally(), wanted: recOf(pm).desiredUp };
 });
 /** three presses while the first one is held open: the program ends late (a Stop first), or is looked for (a Start first) */
 const threeLeg = (def, kinds) => leg('②', async () => {
@@ -71,14 +69,6 @@ const offInChangeLeg = (def) => leg('②', async () => {
   change(pm, 'kernel'); await ending();
   const pressed = said(() => pm.stop('tailscale')); flag('holds', false); const stop = await pressed;
   return { stop, ...tally(), over: !runs(s.daemon), wanted: recOf(pm).desiredUp, card: await running(pm) };
-});
-/** a foreign one listed before ours, both running: a person's Start, then a changed setting */
-const besideForeignLeg = (def) => leg('④', async () => {
-  box(0); const pm = manager(def), s = await started(pm), other = stranger('/var/lib/another');
-  fs.writeFileSync(path.join(LOG, 'pgrep.out'), `${other.pid}\n${s.daemon.pid}\n`);
-  const start = await said(() => pm.start('tailscale'));
-  change(pm, 'kernel'); await until(() => tally().starts > 1 || notInForce().length > 0); if (tally().starts > 1) await born(2);
-  return { start, ...tally(), over: !runs(s.daemon), other: runs(other), wanted: recOf(pm).desiredUp, told: notInForce().length };
 });
 /** the socket answers `code` (null = it opens; 'silent' = nothing at all), no process of ours is found: what Stop says of it */
 const answersLeg = (def, codes) => leg('③', async () => {
@@ -120,11 +110,10 @@ console.log('① two orders at once');
   ok('RED CONTROL: a copy whose Start does not wait says «running» of one that is ending, and nothing runs', cs.run.length === 0, cs);
 
   const p = await stopInStartLeg(REAL);
-  ok('a Stop pressed while a Start is on its way: the start is ended, nothing runs, off', !!p.start.out && !!p.stop.out && p.stop.out.stopped === true && p.run.length === 0 && p.number === 0 && p.wanted === false, p);
-  // the scene is that copy's Stop answered while the Start still looks for its program. That look is the plugin's own and has its bound (five
-  // seconds): on a machine under load it can end first, the Stop then meets a running program and ends it. Such a scene is made again, twice at most
-  let cp; for (let i = 0; i < 3 && !(cp && cp.stop.starts === 0); i++) cp = await stopInStartLeg(NO_LINE, true);
-  ok('RED CONTROL: a copy whose Stop does not wait says stopped, and the program starts', cp.stop.starts === 0 && !!cp.stop.out && cp.run.length === 1, cp);
+  ok('a Stop pressed while a Start is on its way: the start is ended, nothing runs, off', p.looks === true && !!p.start.out && !!p.stop.out && p.stop.out.stopped === true && p.run.length === 0 && p.number === 0 && p.wanted === false, p);
+  // the scene is that copy's Stop answered while the Start still looks for its program: that look ends by the leg's flag alone (the box)
+  const cp = await stopInStartLeg(NO_LINE, true);
+  ok('RED CONTROL: a copy whose Stop does not wait says stopped, and the program starts', cp.looks === true && cp.stop.starts === 0 && !!cp.stop.out && cp.run.length === 1, cp);
 
   const n = await newestLeg(REAL);
   ok('the mode changed while a Start asks for the tunnel device: it goes out in the new one', n.asks > 0 && n.mode === 'userspace' && n.starts === 1 && n.last.includes('--tun=userspace-networking'), n);
@@ -162,26 +151,6 @@ console.log('③ what this folder\'s socket answers');
   else ok(`a real socket this user may not open (${s.code}): it reads as running, Start puts nothing beside it, Stop does not say stopped`, s.card === true && s.starts === 0 && !!s.start.out && s.start.out.running === true && s.stop.code === 'tunnel_hidden', s);
 }
 
-console.log('④ a changed setting that a refusal meets, and one that lands');
-{
-  const r = await leg('④', async () => {
-    box(0); const pm = manager(REAL, { endMs: SHORT }), s = await started(pm); flag('deaf', true);
-    change(pm, 'kernel'); await until(() => notInForce().length > 0); await running(pm);
-    const met = { ...tally(), told: notInForce(), row: (pm.status('tailscale') || {}).notEnded || null, wanted: recOf(pm).desiredUp, pid: s.daemon.pid };
-    flag('deaf', false); flag('slower', true); waits(pm, LONG); change(pm, 'userspace'); await born(2); await running(pm);   // it ends later than the short bound: the long one reached the plugin
-    return { met, then: tally(), over: !runs(s.daemon), row: (pm.status('tailscale') || {}).notEnded || null, wanted: recOf(pm).desiredUp, told: notInForce().length };
-  });
-  const m = r.met || { told: [], run: [] };
-  ok('refused: the program runs on as it was, no second one, the refusal on the row', m.starts === 1 && m.run.length === 1 && m.number === m.pid && m.wanted === true && !!m.row && m.row.code === 'tunnel_still_running' && m.row.pid === m.pid, r);
-  ok('… and one line in the journal, by its code and no path', m.told.length === 1 && m.told[0].includes('tunnel_still_running') && !m.told[0].includes(tmp), m.told);
-  ok('the next one lands: exactly one new start, born after the first was over, nothing left on the row', !!r.then && r.then.starts === 2 && r.then.beside === 0 && r.then.run.length === 1 && r.over === true && r.row === null && r.wanted === true && r.told === 1, r);
-
-  const f = await besideForeignLeg(REAL);
-  ok('a foreign one listed beside ours: a Start answers that ours runs', !!f.start && !!f.start.out && f.start.out.running === true, f.start);
-  ok('… and a changed setting ends ours and starts it anew, in the new setting; the foreign one runs on', f.starts === 2 && f.over === true && f.beside === 0 && f.run.length === 1 && !f.last.includes('--tun=userspace-networking') && f.wanted === true && f.other === true && f.told === 0, f);
-  const cf = await besideForeignLeg(copy('foreign-first', ['const foreign = await systemTailscaled();   // it finds', "const foreign = await systemTailscaled(); if (foreign) throw new Error('a foreign one'); // it finds"]));
-  ok('RED CONTROL: a copy that meets the foreign one first refuses that Start, ends ours for the setting and starts nothing', !cf.start.out && cf.starts === 1 && cf.run.length === 0 && cf.over === true, cf);
-}
-
+console.log(times());
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
