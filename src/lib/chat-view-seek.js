@@ -864,9 +864,10 @@ export function installChatSeek(ChatView) {
      *  the press «Open again», a full reset) forgets what the page knew of the resident: its start, the start's file, the map's file; the
      *  map's probe asks again (loadHistory → _initGapMinimap) and the road learns a start before a line is asked by it (the info ask) */
     _forgetResident() { this._gapForgets = (this._gapForgets || 0) + 1; this._gapMinimapActive = false; this._gapBounds = null; this._gapStartFile = null; this._gapMapFile = null; this._trace?.('gap:forget', {}); },   // r10016 (a): counted — a reply asked before it writes nothing
-    /** B-1309 step A: this history window is drawn again from ANOTHER file (its copy moved): the old one's lines, start, sentinel and map go,
-     *  and an ask still out answers nobody (_askStill) — the new file's own probe asks again (loadHistory) */
-    _forgetCopy() { this._copyRedraws = (this._copyRedraws || 0) + 1; this._forgetResident(); try { this._seekSentinel?.remove(); } catch { } this._seekSentinel = null; this._chatMinimap?.startOver?.(); },
+    /** B-1309 step A: this window is drawn again from ANOTHER file (a history window: its copy moved; a live one: its list was read anew): the old
+     *  one's lines, start, sentinel and map go, what a search found too, and an ask still out answers nobody (_askStill) — the new file's
+     *  own probe asks again (loadHistory) */
+    _forgetCopy() { this._copyRedraws = (this._copyRedraws || 0) + 1; this._forgetResident(); try { this._seekSentinel?.remove(); } catch { } this._seekSentinel = null; this._chatMinimap?.startOver?.(); this._search?.placesGone?.(); },
     /** r9479 (law 1): a line asked of a file that moved. On the road: the next older page goes BY ID — the topmost card the road drew that
      *  carries a record's id (else the window's anchor) — in the present file, from its present start; an id it does not hold is said with
      *  the press (the refused branch). A teleported view: the row with the press. */

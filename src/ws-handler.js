@@ -428,21 +428,22 @@ function registerWsHandler(wss, ctx) {
   // that was on its way. A copy that only BEGINS to stand still, or goes on standing under its other word, takes nothing from it: what ran since is in no copy
   const copyStandsNow = (s) => !!s.host && STANDS.conversation(s.host, s.backend, SSH.getHistorySessionId(s));
   const letCopyGo = (s, sid) => {
-    s._historyLoaded = false; s._loadedAt = 0; s._copyPaged = null; s._copyLet = copyStandsNow(s);
+    s._historyLoaded = false; s._loadedAt = 0; s._copyPaged = null; s._copyLet = copyStandsNow(s); s._copyMark = null;
     try { broadcastToSession(s, sid, { type: 'history-let-go', sessionId: sid }); } catch (e) { console.warn('[ws] history-let-go not sent:', (e && e.code) || 'error'); }
   };
-  const copyDrawn = (s, sid, records) => {   // the history was just made of these records
-    const now = copyStandsNow(s); s._copyStood = STANDS.lineIn(records);
+  const landedSince = (s) => !!s._copyMark && STANDS.movedSince(s.host, s.backend, SSH.getHistorySessionId(s), s._copyMark, { whole: true });   // step A3: a whole file landed over a copy it was drawn from (one that has begun may fail: its end tells)
+  const copyDrawn = (s, sid, records, at) => {   // the history was just made of these records, read of the copy from `at` on
+    const now = copyStandsNow(s); s._copyStood = STANDS.lineIn(records); s._copyMark = s._historyLoaded ? at : null;
     if (s._historyLoaded) s._copyPaged = null;   // a load speaks for every window of it from now on
-    if (s._copyStood === now) s._copyLet = null;
-    else if (s._historyLoaded && s._copyLet !== now) letCopyGo(s, sid);
+    const agrees = s._copyStood === now; if (agrees) s._copyLet = null;
+    if (s._historyLoaded && ((!agrees && s._copyLet !== now) || landedSince(s))) letCopyGo(s, sid);
   };
   const copyMovedMeanwhile = (s, sid, ws, drawn) => {
     if (drawn && typeof s._copyLet === 'boolean' && !s._historyLoaded && ws.readyState === WS_OPEN) { try { ws.send(JSON.stringify({ type: 'history-let-go', sessionId: sid })); } catch { } }
   };
   const takesBack = (s, stands, old) => {   // is that news a reason to draw it from its copy again?
     const had = s._historyLoaded ? s._copyStood : s._copyPaged;   // the line is drawn, is not, or nothing is drawn
-    return stands ? old && typeof had === 'boolean' && s._copyLet !== true : had === true && !copyStandsNow(s);
+    return stands ? old && typeof had === 'boolean' && s._copyLet !== true : (had === true || landedSince(s)) && !copyStandsNow(s);
   };
   try { _copyMovedOff?.(); } catch { }
   _copyMovedOff = STANDS.onChange(({ whose, stands, old }) => { for (const [sid, s] of activeSessions) if (s && whose.has(STANDS.keyOf(s.host, s.backend, SSH.getHistorySessionId(s))) && takesBack(s, stands, old)) letCopyGo(s, sid); });
@@ -2153,8 +2154,9 @@ function registerWsHandler(wss, ctx) {
           if (data.here === true) {
             const bsid = data.backendSessionId || data.claudeSessionId, hold = data.viewOnly && typeof data.copyStands === 'boolean' ? noteCopyView(ws, data.sessionId, data.host, data.backend, bsid, true) : null;
             if (!hold) break;
-            try { await hosts?.standsKnown?.(data.host, data.backend, bsid); } catch { }
-            if (STANDS.conversation(data.host, data.backend, bsid) !== data.copyStands) hold.since = -1;
+            try { await hosts?.standsKnown?.(data.host, data.backend, bsid); if (data.host) await STANDS.recordsHome(data.host, data.backend, bsid); } catch { }
+            const mark = data.host ? Number(data.residentMark) || 0 : 0;   // step A3: when its read of a machine's copy began (a window of this machine's own has a mark of another kind) — another file may have landed while its socket was gone
+            if (STANDS.conversation(data.host, data.backend, bsid) !== data.copyStands || (mark > 0 && STANDS.movedSince(data.host, data.backend, bsid, mark))) hold.since = -1;
             copyViewAnswered(ws, hold);
             break;
           }
@@ -2358,6 +2360,7 @@ function registerWsHandler(wss, ctx) {
           // back from it (src/server/session-broadcast.js), and the verdict taken after the waits replays it or ships the slab.
           // The kept copies' preload (a restore's) is waited for here too, never between the join and the verdict
           let waitedFor = null;   // the session whose kept copies were waited for before the join (r4)
+          let reAt = 0;             // B-1309 step A3: when that reader began
           let reSm = null;        // a RE-ATTACH's reader, read off the loop in this pending window (lane resume-all-paced L3 P1)
           let sidecarFacts = null;   // r6050 (c): the streaming backstop's sidecar facts, read off the loop in this pending window
           let copyView = null;       // B-1309 step A: this history window's note, held until its answer went (the finally below)
@@ -2367,6 +2370,7 @@ function registerWsHandler(wss, ctx) {
             const s0 = activeSessions.get(data.sessionId);
             if (s0 && s0.mode === 'chat') {
               waitedFor = s0;
+              if (s0._historyLoaded && landedSince(s0) && !copyStandsNow(s0)) letCopyGo(s0, data.sessionId);   // B-1309 step A3: a file landed over its copy and nobody was told: every ask of that history would be refused
               s0.clients.set(ws, { cols: 120, rows: 30, caps: clientCaps(data), pending: true }); attachedSessions.add(data.sessionId);
               if (s0._keptLoad) { try { await s0._keptLoad; } catch { } }
               // r6974 THE LOAD LINE (the heap incident of 2.369.425: a reconnect's storm of first loads piled read tails in the heap): a
@@ -2387,6 +2391,7 @@ function registerWsHandler(wss, ctx) {
               // lane resume-all-paced L3 P1 on THIS rule (every wait of an attach here, never between the join and the verdict): a
               // RE-ATTACH (the history loaded) reads its codex history off the loop now, acked while it waits; the attach below keeps
               // this reader. A first attach reads after its harness's warm (below — a missing rollout is written there first)
+              reAt = s0.host ? STANDS.tick() : 0;
               if (s0._historyLoaded) { reSm = createSessionMessages(s0, data.sessionId); await readOffLoop(reSm, { label: data.sessionId, wanted: () => ws.readyState === WS_OPEN && activeSessions.get(data.sessionId) === s0, ack: () => { try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: null, queued: true, ...(attachId != null ? { attachId } : {}) })); } catch { } }, today: true }); }   // r12356 (2): a re-attach whose history is loaded takes the reader's status facts — today's bound
               // r6050 (c) (lane hub-loop-stalls, 主开发 r6052 — a person's attach reads nothing of the data folder on the loop): the
               // streaming backstop's sidecar (its `streaming` flag and its age) read OFF the loop HERE, bounded, never between the join
@@ -2437,6 +2442,8 @@ function registerWsHandler(wss, ctx) {
                 catch (e) { console.error('remote jsonl fetch failed:', e.message); }
               }
               if (session._keptLoad && session !== waitedFor) { try { await session._keptLoad; } catch { } } // the copies' kept pictures, read off the loop at the restore (r6) — waited for before the join (B-299b A2 r4) unless the session was replaced meanwhile
+              // B-1309 step A3: its history was let go while this attach read (a file landed over its copy), and another page may have loaded it since: what this one read is the old file's
+              if (session.host && (!session._historyLoaded || STANDS.movedSince(session.host, session.backend, SSH.getHistorySessionId(session), reAt, { whole: true }))) reSm = null;
               const sm = !hidden && reSm && session === waitedFor ? reSm : createSessionMessages(session, data.sessionId, hidden ? { ringOnly: true } : {});   // a re-attach's reader read before the join; STAGE B: a hidden window's reader of the ring alone
               // Initialize normalizer from full JSONL + buffer history on first attach.
               // Can't use total===0: PTY output via processLive may have populated the
@@ -2454,6 +2461,7 @@ function registerWsHandler(wss, ctx) {
                 if (activeSessions.get(data.sessionId) !== session) { ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
               }
               if (session._normalizer && !session._historyLoaded && !hidden) {
+                const copyAt = session.host ? STANDS.tick() : null;   // B-1309 step A3: when this read of the copy began
                 // 2.235.0: warm the JSONL parse cache in the transcript worker
                 // FIRST — the sync rebuild below then reads a warm cache
                 // instead of blocking the loop ~0.5-1s per big-tail parse
@@ -2517,7 +2525,7 @@ function registerWsHandler(wss, ctx) {
                   if (look.held && !session._historyLoaded && !settleSaid) require('./transcript-service').markNotLooked(sm);   // row B-0577: what the kept copy holds is drawn, and the history is NOT loaded by it — the next look that a person asks for loads it
                   const draws = !session._historyLoaded && !settleSaid;   // B-1309 step A: this attach's own read is what the history is drawn from (another page's may have loaded it meanwhile, and said so)
                   if (!session._historyLoaded && !settleSaid) await rebuildHistory(session, data.sessionId, sm.raw(), { helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, fromStart: sm.fromStart === true && !session.host, notLoaded: sm.notLoaded || null, notLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false } : null, ...(attachSeedAsk && attachSeedAsk.seed ? { seed: attachSeedAsk.seed } : {}) }); // B-437e: a paired machine's copy may be a stale fetch: never whole on a rebuild // verify r3: the helpers' tool_results (skipped from the record list) settle an asked ask the table's result rows
-                  if (draws && session.host) copyDrawn(session, data.sessionId, sm.raw());
+                  if (draws && session.host) copyDrawn(session, data.sessionId, sm.raw(), copyAt);
                 }
                 finally { clearInterval(progressTimer); if (loadTicket) loadTicket.leave(); }   // r6974: the slot leaves at «rebuild settled» (or at a throw in it)
                 // A kill / CLI exit can land during the (now non-blocking)
@@ -2743,7 +2751,7 @@ function registerWsHandler(wss, ctx) {
                 remoteState: session._vaultWait ? { state: 'vault-locked', at: session._vaultWait } : session._remoteState || (session._bareRemote ? { state: 'unprotected' } : null),   // lane vault-e2e-password-fix-r2: waiting for the vault
                 resumeLoad: session._resumeLoad || null,   // r12881: a Codex resume still loading — a page opened meanwhile draws the same line
                 goal: session._goal || null, goalElapsed: session._goalElapsed || 0, goalStatus: session._goalStatus || null,
-                ...(session.host ? { copyStands: session._copyStood === true } : {}),   // B-1309 step A: what a window whose session ends has drawn
+                ...(session.host ? { copyStands: session._copyStood === true, ...(session._historyLoaded && session._copyMark ? { residentMark: String(session._copyMark) } : {}) } : {}),   // B-1309 step A: what a window whose session ends has drawn
                 leftBehind: (() => { try { return require('./server/left-behind-door.js').linesOf(session); } catch { return []; } })(),   // B-69a7 (d): a reload draws them again
                 rewindOff: require('./server/rewind-requests.js').rewindOffOf(session) || null,   // B-437e unit 3: why this one conversation cannot be rewound (null: it can, or it is not known yet)
                 fileCheckpoints: session._fileCheckpoints === true,   // B-437e U3: the conversation's own files fact (U1 sets it) — the page asks the files confirm only then
@@ -2837,6 +2845,7 @@ function registerWsHandler(wss, ctx) {
               }
               catch (e) { copyFailed = (e && e.message) || 'failed'; console.error('remote jsonl fetch failed:', e.message); }
             }
+            const copyAt = data.host ? STANDS.tick() : null;   // B-1309 step A3: this window's mark — when its read of the copy began
             copyView = noteCopyView(ws, data.sessionId, data.host, data.backend, backendSessionId, true);
             // The harness's pre-read hook (S3 store.warmTranscript): claude warms
             // its worker parse cache, codex reads a MISSING rollout through
@@ -2890,8 +2899,9 @@ function registerWsHandler(wss, ctx) {
             const still = own ? await require('./session-store').keptListOf(own) : null;   // …another window's of the same start, kept to an earlier end: is the file as that one counted it
             const viewMark = data.host || !data.sessionId ? null : require('./session-store').noteViewStamp(data.sessionId, backendSessionId, viewStamp, own, still);   // r8097: this window's own stamp — its older reads end at ITS resident's start; the mark names its list among the conversation's
             if (sm.notLoaded) _viewWaiters.note(SSH.getHistorySessionId({ backendSessionId, claudeSessionId: data.claudeSessionId || backendSessionId }), ws, data.sessionId);   // r1461 (2): this view waits on it — told at its readable
+            const copyMark = data.host && !sm.notLoaded ? String(copyAt) : null;   // B-1309 step A3: a paired machine's window is handed the time its read of the copy began, in the same field; it names no list of this hub's
             ws.send(JSON.stringify({ type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), ...(Number.isSafeInteger(data.askId) ? { askId: data.askId } : {}), name: data.name || '', cwd: data.cwd || '', mode: 'chat',
-              messages: mm.tailWindow(attachWindowOpts(data.slab)), totalCount: mm.total, chatStatus: sm.chatStatus(), isStreaming: false, viewOnly: true, ...(sm.notFound ? { historyNotFound: true } : {}), historyNotLoaded: sm.notLoaded || null, historyNotLoadedInfo: sm.notLoaded ? withRetryIn({ storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false }) : null, ...(viewMark ? { residentMark: viewMark } : {}), ...(STANDS.lineIn(sm.raw()) ? { copyStands: true } : {}) }));   // row B-422c // the slab asked for, as the live attach (perf r1)
+              messages: mm.tailWindow(attachWindowOpts(data.slab)), totalCount: mm.total, chatStatus: sm.chatStatus(), isStreaming: false, viewOnly: true, ...(sm.notFound ? { historyNotFound: true } : {}), historyNotLoaded: sm.notLoaded || null, historyNotLoadedInfo: sm.notLoaded ? withRetryIn({ storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false }) : null, ...(viewMark || copyMark ? { residentMark: viewMark || copyMark } : {}), ...(STANDS.lineIn(sm.raw()) ? { copyStands: true } : {}) }));   // row B-422c // the slab asked for, as the live attach (perf r1)
             if (ws.readyState === WS_OPEN && !sm.notLoaded) for (const [, s] of activeSessions) if (addressableId(s) === backendSessionId && (s.host || null) === (data.host || null)) BULK.replied(s);   // B-cd4b r1093, THE DOOR: View History replied the history of the live conversation it names (its own address: a pending fork carrying the id is not it)
             lateCardsTo(ws, data.sessionId, mm, backendSessionId, cardsOwed, viewMark ? intoList(backendSessionId, viewMark, drawn.out.n) : null, viewMark);   // …in the list its mark names too
           } else {

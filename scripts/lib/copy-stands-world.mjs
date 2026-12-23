@@ -1,6 +1,6 @@
 // scripts/lib/copy-stands-world.mjs — A PAIRED MACHINE, ITS HUB AND THAT HUB'S PAGES, for the suites of row B-1309: scripts/test-copy-stands.mjs
 // (what a copy that stands still is drawn as, and what is asked under its line),
-// scripts/test-copy-stands-windows.mjs (the windows that are open).
+// scripts/test-copy-stands-windows.mjs (the windows that are open) and scripts/test-copy-landing-windows.mjs (another file lands over the copy).
 // ON IMPORT, for the whole process: HOME is a folder of the run's own, the product is copied into it, and the journal of a refused look is not printed.
 import { scratch, anchored } from '../scratch.mjs';
 import fs from 'node:fs';
@@ -92,15 +92,16 @@ export async function cutLanding(m, conv) {
 }
 export const readersOf = ({ SS, CX }) => (shape, id) => (shape.backend === 'codex' ? new CX.CodexSessionMessages(shape, id || 'api', { buffersDir }) : new SS.SessionMessages(shape, id || 'api', { buffersDir, permissionModes: [] }));
 /** the hub's socket side over that machine: the real handler. `reads`: the readers it built; `during`: done once, while the next answer is being
- *  made (its history is read and converted); `gates`: set, each history window's read waits for its own; `held`: an array set, the next reader has read and waits behind it, once; `live`: a conversation of that machine that runs;
+ *  made (its history is read and converted); `gates`: set, each history window's read waits for its own; `live`: a conversation of that machine that runs;
+ *  `held`: the next reader hands its records out when that is done, once (they are read by then);
  *  `runs`: …says something, which is in no file yet; `madeBy`: …whose window that page made with it (it is no attach's); `made`: that window says what the page's answer it was drawn from bore */
 export function server(hub, m) {
   const readers = readersOf(hub), on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } }, srv = { reads: 0, during: null, gates: null, held: null };
   const has = { activeSessions: new Map(), WS_OPEN: 1, BUFFERS_DIR: buffersDir, SOCKETS_DIR: buffersDir, fs, path, os, hosts: m.hm, serverSetting: () => undefined, telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [], resizeSessionToMin() { },
     broadcastActiveSessions() { }, broadcastToSession: (s, id, frame) => { for (const ws of s.clients.keys()) ws.send(JSON.stringify(frame)); }, refreshWebuiPids() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { },
-    createSessionMessages: (s, id) => { srv.reads++; const r = readers(s, id), status = r.chatStatus.bind(r); r.chatStatus = () => { const then = srv.during; srv.during = null; if (then) then(); return status(); }; if (srv.gates) r.prepare = () => new Promise((go) => srv.gates.push(go)); if (srv.held) { const read1 = r.rawAsync.bind(r), held = srv.held; srv.held = null; r.rawAsync = async (...a) => { r.rawAsync = read1; const got = await read1(...a); await new Promise((go) => held.push(go)); return got; }; } return r; } };
+    createSessionMessages: (s, id) => { srv.reads++; const r = readers(s, id), status = r.chatStatus.bind(r); r.chatStatus = () => { const then = srv.during; srv.during = null; if (then) then(); return status(); }; if (srv.gates) r.prepare = () => new Promise((go) => srv.gates.push(go)); if (srv.held) { const wait = srv.held, records = r.rawAsync.bind(r); srv.held = null; r.rawAsync = async (...a) => { r.rawAsync = records; const all = await records(...a); await wait(); return all; }; } return r; } };
   hub.WSH.registerWsHandler(wss, new Proxy(has, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) }));
-  srv.live = (sid, conv, host = m.id) => { has.activeSessions.set(sid, { backend: 'claude', mode: 'chat', host, name: sid, claudeSessionId: conv, backendSessionId: conv, cwd: CWD, buffer: '', clients: new Map(), _normalizer: hub.NORM.createMessageManager('claude', sid), _historyLoaded: false, _normEpoch: 1 }); };
+  srv.live = (sid, conv, host = m.id, backend = 'claude') => { has.activeSessions.set(sid, { backend, mode: 'chat', host, name: sid, claudeSessionId: conv, backendSessionId: conv, cwd: CWD, buffer: '', clients: new Map(), _normalizer: hub.NORM.createMessageManager(backend, sid), _historyLoaded: false, _normEpoch: 1 }); };
   srv.runs = (sid, n) => has.activeSessions.get(sid)._normalizer.processLive({ type: 'assistant', uuid: newId(), message: { id: `msg_live_${n}`, role: 'assistant', model: 'stand-in', content: [{ type: 'text', text: `VS-A${n} said while it runs` }] } });
   srv.madeBy = (sid, page) => { has.activeSessions.get(sid).clients.set(page.sock, {}); return has.activeSessions; };
   srv.page = () => {
@@ -114,7 +115,7 @@ export function server(hub, m) {
       return found() || null;
     };
     let attaches = 0; const say = (frame) => h.message(JSON.stringify(frame)), order = (sid) => frames.filter((f) => f.sessionId === sid && ['attached', 'history-copy-moved', 'history-let-go'].includes(f.type)).map((f) => f.type.replace('history-', '')).join(' ');
-    return { frames, sock, order, view: (sid, conv, o) => say({ type: 'attach', ...of(sid, conv, o) }), here: (sid, conv, copyStands, o) => say({ type: 'history-ask', here: true, ...of(sid, conv, o), copyStands }), made: (sid, copyStands) => say({ type: 'history-ask', sessionId: sid, here: true, copyStands }), live: (sid) => answer({ type: 'attach', sessionId: sid, attachId: ++attaches, caps: ['op-seq', 'history-on-show', 'history-let-go'] }, ['attached', 'error']), open: (sid, conv, o) => answer({ type: 'attach', ...of(sid, conv, o) }, ['attached', 'error']), ask: (sid, conv, copyStands, o) => answer({ type: 'history-ask', ...of(sid, conv, o), ...(copyStands === undefined ? {} : { copyStands, byItself: true }) }, ['history-ready', 'history-not-loaded']),
+    return { frames, sock, order, view: (sid, conv, o) => say({ type: 'attach', ...of(sid, conv, o) }), here: (sid, conv, copyStands, o) => say({ type: 'history-ask', here: true, ...of(sid, conv, o), copyStands, ...(o && o.mark ? { residentMark: o.mark } : {}) }), made: (sid, copyStands) => say({ type: 'history-ask', sessionId: sid, here: true, copyStands }), live: (sid) => answer({ type: 'attach', sessionId: sid, attachId: ++attaches, caps: ['op-seq', 'history-on-show', 'history-let-go'] }, ['attached', 'error']), open: (sid, conv, o) => answer({ type: 'attach', ...of(sid, conv, o) }, ['attached', 'error']), ask: (sid, conv, copyStands, o) => answer({ type: 'history-ask', ...of(sid, conv, o), ...(copyStands === undefined ? {} : { copyStands, byItself: true }) }, ['history-ready', 'history-not-loaded']),
       close: (sid) => h.message(JSON.stringify({ type: 'view-close', sessionId: sid })), moved: () => frames.filter((f) => f.type === 'history-copy-moved').map((f) => f.sessionId + (f.host === m.id ? '' : f.host === m.also ? '@the other' : `@${f.host}`)).sort().join(' ') };
   };
   return srv;

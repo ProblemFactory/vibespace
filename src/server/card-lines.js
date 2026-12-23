@@ -288,6 +288,7 @@ const SESSION_NO_CARD = [
   ["_codexWitness", "a flag: 'waiting' while the codex witness capture is armed (B-7e2d F8)"],
   ["_compactedAt", "a time in ms"],
   ["_compactedBy", "a record uuid of the stream"],
+  ["_copyMark", "a time in ms"],
   ["_copyStood", "a yes or no"],
   ["_copyPaged", "a yes or no"],
   ["_copyLet", "a yes or no"],

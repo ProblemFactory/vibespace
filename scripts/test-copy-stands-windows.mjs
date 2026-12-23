@@ -93,12 +93,12 @@ console.log('— ④ the windows that are open: told when the copy begins to sta
   const live = async (WSH) => {
     const { c, m, srv } = await stood(WSH), [p, q] = [srv.page(), srv.page()]; srv.live('sess-1', c);
     const a = await p.live('sess-1'); m.cap = null; await q.open('q', c);
-    const b = await p.live('sess-1');
-    return `${drawn(a.messages)} ${a.copyStands} · ${p.order('sess-1')} · ${drawn(b.messages)} ${b.copyStands}`;
+    const told = p.order('sess-1'), b = await p.live('sess-1');
+    return `${drawn(a.messages)} ${a.copyStands} · ${told} · ${drawn(b.messages)} ${b.copyStands}`;
   };
   const goes = await live(hub.WSH), stays = await live(copyOf(SOCKET, 'if (s && whose.has(STANDS.keyOf(s.host,', 'if (false && whose.has(STANDS.keyOf(s.host,', 'a live one not told'));
-  ok(goes === `${run(1, 2)} |large true · attached let-go attached · ${run(7, 12)} false`, `a live conversation of it: ${goes}`, goes);
-  ok(stays === `${run(1, 2)} |large true · attached attached · ${run(1, 2)} |large true`, `RED (not let go): its page keeps the line of a copy that is the file's again: ${stays}`, stays);
+  ok(goes === `${run(1, 2)} |large true · attached let-go · ${run(7, 12)} false`, `a live conversation of it: ${goes}`, goes);
+  ok(stays === `${run(1, 2)} |large true · attached · ${run(7, 12)} false`, `RED (not let go): its page keeps the line of a copy that is the file's again until it attaches: ${stays}`, stays);
   const liveOnItsWay = async (WSH) => { const { c, m, srv } = await stood(WSH), p = srv.page(); srv.live('sess-1', c); srv.during = () => again(c, m); const a = await p.live('sess-1'); await new Promise((r) => setTimeout(r, 5)); return `${drawn(a.messages)}: ${p.order('sess-1')}`; };
   const twice = await liveOnItsWay(hub.WSH), once = await liveOnItsWay(copyOf(SOCKET, '              copyMovedMeanwhile(session, data.sessionId, ws, !hidden && !livePayload.historyNotLoaded);\n', '', 'not said again'));
   ok(twice === `${run(1, 2)} |large: let-go attached let-go` && once === `${run(1, 2)} |large: let-go attached`, `…and where that happens while its answer is being made, it is said again behind the answer: ${twice}; RED: ${once}`, { twice, once });
@@ -107,7 +107,7 @@ console.log('— ④ the windows that are open: told when the copy begins to sta
   const LINE = require(path.join(SRC, 'server', 'load-line.js')), together = async (WSH) => {
     LINE.setLoadLineBound(Infinity);
     try {
-      const c = newId(), m = machine(hub), srv = server({ ...hub, WSH }, m), [p, q] = [srv.page(), srv.page()], waits = srv.held = []; claude(c, turns(c, 1, 2)); srv.live('sess-1', c);
+      const c = newId(), m = machine(hub), srv = server({ ...hub, WSH }, m), [p, q] = [srv.page(), srv.page()], waits = []; srv.held = () => new Promise((go) => { waits.push(go); }); claude(c, turns(c, 1, 2)); srv.live('sess-1', c);
       const first = p.live('sess-1'); for (let k = 0; k < 4000 && !waits.length; k++) await new Promise((r) => setTimeout(r, 2));
       claude(c, turns(c, 7, 12)); m.cap = 1000; const go = () => waits[0]?.(), late = setTimeout(go, 10000), b = await q.live('sess-1'); clearTimeout(late); go(); const a = await first;   // (`late`: a second page that waits for the first one is a red, not a hang)
       return `${drawn(b.messages)} ${b.copyStands} · ${drawn(a.messages)} ${a.copyStands} · ${p.order('sess-1')} · ${q.order('sess-1')}`;
@@ -131,7 +131,7 @@ console.log('— ④ the windows that are open: told when the copy begins to sta
   const [HELD, GONE] = [`attached · ${run(1, 2)} |large (44)`, `attached let-go · ${run(1, 2)} |large`];
   const other1 = (note) => { note(null, 'waits'); note(null, 'large'); }, oneLands = (note) => { note('another-part', 'waits'); note('another-part', null); };
   const stays2 = await also(hub.WSH, other1), goes2 = await also(copyOf(SOCKET, 'return stands ? old && typeof had', 'if (stands && had === true) return true; return stands ? old && typeof had', 'for its other word too'), other1);
-  const stays3 = await also(hub.WSH, oneLands), goes3 = await also(copyOf(SOCKET, 'had === true && !copyStandsNow(s);', 'had === true;', 'for the first that lands'), oneLands);
+  const stays3 = await also(hub.WSH, oneLands), goes3 = await also(copyOf(SOCKET, '(had === true || landedSince(s)) && !copyStandsNow(s);', '(had === true || landedSince(s));', 'for the first that lands'), oneLands);
   ok(stays2 === HELD && goes2 === GONE, `one whose copy goes on standing under its other word keeps what it has: ${stays2}; RED: ${goes2}`, { stays2, goes2 });
   ok(stays3 === HELD && goes3 === GONE, `…and one of whose files one landed while another stands still: ${stays3}; RED: ${goes3}`, { stays3, goes3 });
   // a conversation RESUMED on a page draws its history from the page's own ask, not from an attach: that answer says how the copy stood, its window
@@ -147,7 +147,7 @@ console.log('— ④ the windows that are open: told when the copy begins to sta
   const paged = await resumed(hub.WSH), unsaid = await resumed(copyOf(SOCKET, ...LIVE_HERE, 'a made window\'s word not heard')), PAGED = `${run(1, 2)} |large true`, NEW = `${run(7, 12)} false`;
   ok(paged === `${PAGED} ·  · let-go attached · ${NEW}` && unsaid === `${PAGED} ·  · attached · ${NEW}`, `a conversation resumed under the line: its page's answer says so, and the landing takes it back: ${paged}; RED (its window's word not heard): ${unsaid}`, { paged, unsaid });
   const between = await resumed(hub.WSH, async ({ c, m }) => again(c, m)), missed = await resumed(copyOf(SOCKET, 'if (copyStandsNow(s) !== stood) letCopyGo(s, sid);', '', 'not compared'), async ({ c, m }) => again(c, m));
-  ok(between === `${PAGED} · let-go · let-go attached · ${NEW}` && missed === `${PAGED} ·  · attached · ${NEW}`, `…its file landed before its window said so: told at that word: ${between}; RED: ${missed}`, { between, missed });
+  ok(between === `${PAGED} · let-go · let-go attached · ${NEW}` && missed === `${PAGED} ·  · let-go attached · ${NEW}`, `…its file landed before its window said so: told at that word: ${between}; RED: ${missed}`, { between, missed });
   const byOther = async ({ c, m, q }) => { again(c, m); m.cap = null; await q.live('sess-1'); }, other = await resumed(hub.WSH, byOther), alone = await resumed(copyOf(SOCKET, 'if ((s._copyStood === true) !== stood) {', 'if (false) {', 'a word that differs, passed over'), byOther);
   ok(other === `${PAGED} · let-go · let-go attached · ${NEW} · attached` && alone === `${PAGED} ·  · attached · ${NEW} · attached`, `…and drawn anew by another page's load meanwhile: this page alone is told: ${other}; RED: ${alone}`, { other, alone });
 
@@ -164,7 +164,7 @@ console.log('— …of the hub\'s note itself: whose a copy is no more, and whic
   const moves = (S) => { S.readBy(a, of, { only: true }); S.note(a, { host: 'm1', backend: 'claude', id: 'c-0' }, 'large'); const was = S.conversation('m9', 'claude', 'c-1'); S.readBy(own, of, { only: true }); const here = S.conversation('m9', 'claude', 'c-1'); S.readBy(a, of, { only: true }); S.readBy(b, of, { only: true }); return `${was} ${here} ${S.conversation('m9', 'claude', 'c-1')}`; };
   const left = moves(copyOf(NOTE, 'const MAX = 512;', 'const MAX = 511;', 'a note of its own')), kept = moves(copyOf(NOTE, '  if (only) for (const [other, o] of _readers)', '  if (false) for (const [other, o] of _readers)', 'never let go')), late = moves(copyOf(NOTE, '  if (!id) return;\n', '  if (!id || !at) return;\n', 'its own file passed over'));
   ok(left === 'true false false' && kept === 'true true true' && late === 'true true false', `a conversation of one file read from this machine's own, or from another machine's copy, has nothing more to do with the copy before: ${left}; RED: ${kept} (never let go), ${late} (its own file passed over)`, { left, kept, late });
-  const slow = async (S) => { let go; S.recordsBy(() => new Promise((r) => { go = r; })); S.readBy(a, of, { only: true }); await new Promise((r) => setTimeout(r, 0)); S.note(a, { host: 'm1', backend: 'claude', id: 'c-1' }, null); go('waits'); await new Promise((r) => setTimeout(r, 0)); return S.conversation('m9', 'claude', 'c-1'); };
+  const slow = async (S) => { let go; S.recordsBy(() => new Promise((r) => { go = r; })); S.readBy(a, of, { only: true }); await new Promise((r) => setTimeout(r, 0)); S.note(a, { host: 'm1', backend: 'claude', id: 'c-1' }, null); go({ word: 'waits' }); await new Promise((r) => setTimeout(r, 0)); return S.conversation('m9', 'claude', 'c-1'); };
   const newer = await slow(copyOf(NOTE, 'const MAX = 512;', 'const MAX = 511;', 'a note of its own')), older = await slow(copyOf(NOTE, 'if (_known.get(at) === mine) note(fp,', 'note(fp,', 'the record\'s word last'));
   const asked = async (S) => { let n = 0; const read = async () => { if (++n < 2) throw new Error('the disk'); }; for (let k = 0; k < 3; k++) await S.readOnce('m1', 'claude', 'c-1', read); return n; };
   const reads = await asked(copyOf(NOTE, 'const MAX = 512;', 'const MAX = 511;', 'a note of its own')), taken = await asked(copyOf(NOTE, '.catch(() => { if (_read.get(k) === p) _read.delete(k); });', '.catch(() => { });', 'a failed read kept'));
@@ -177,6 +177,15 @@ console.log('— …of the hub\'s note itself: whose a copy is no more, and whic
   };
   const again = await listed(hub.HostManager), empty = await listed(copyOf(HOSTS, "if (e.code === 'ENOENT') return []; throw e;", 'return [];', 'any failure is none').HostManager);
   ok(again === 'not known true' && empty === 'false false', `a folder of copies that could not be listed is asked again: ${again}; RED (taken for an empty one): ${empty}`, { again, empty });
+  // two files that land at once are waited for once, not one behind the other
+  const waits = async (S) => {
+    const real = globalThis.setTimeout; let n = 0; S.readBy(a, of); S.readBy(b, of); S.landed(a); S.landed(b);
+    globalThis.setTimeout = (fn, ms, ...x) => { if (ms === 7) n++; return real(fn, ms, ...x); };
+    try { await S.recordsHome('m9', 'claude', 'c-1'); } finally { globalThis.setTimeout = real; }
+    return `${n} ${S.movedSince('m9', 'claude', 'c-1', 1)}`;
+  };
+  const SHORT = ['const LANDING_WAIT_MS = 10000;', 'const LANDING_WAIT_MS = 7;'], oneWait = await waits(copyOf(NOTE, [SHORT], null, 'a short wait')), inTurn = await waits(copyOf(NOTE, [SHORT, ['  if (begun.length) { let t;', '  for (const _ of begun) { let t;']], null, 'one wait each'));
+  ok(oneWait === '1 true' && inTurn === '2 true', `two files that land at once: one wait for both, and past it they count as landed (${oneWait}); RED (one wait each): ${inTurn}`, { oneWait, inTurn });
   ok(newer === false && older === true, 'a look that ends while the copy\'s record is being read has the newer word; RED: the record\'s, of before that look, stands', { newer, older });
 }
 

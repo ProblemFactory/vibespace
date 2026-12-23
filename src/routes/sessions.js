@@ -74,7 +74,7 @@ function setup(ctx) {
     const { backend, backendSessionId, claudeSessionId, cwd, offset, limit, search } = req.query;
     const resolvedSessionId = backendSessionId || claudeSessionId;
     if (!resolvedSessionId) return res.status(400).json({ error: 'backendSessionId or claudeSessionId required' });
-    const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, webuiId: req.query.webuiId, floorWord: req.query.historyFloor === '1', gone: () => !!(req.socket && req.socket.destroyed), byAgent: req.query.by === 'agent', host: req.query.host, by: pressOfReq(req), memo: {} };   // one request, one read of its history (lane resume-all-paced L3)
+    const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, webuiId: req.query.webuiId, floorWord: req.query.historyFloor === '1', gone: () => !!(req.socket && req.socket.destroyed), byAgent: req.query.by === 'agent', rs: req.query.rs, end: req.query.end === '1', host: req.query.host, by: pressOfReq(req), memo: {} };   // one read a request (L3)
     try {   // B-cd4b: `webuiId` = the window's own conversation (a fork sharing its parent's thread id; the service keeps a non-empty string only); `gone` = a hung-up asker keeps the mark
       if (req.query.person === '1') return res.json(transcripts.personAsk(ref));   // B-cd4b r1035: a person's own act on a conversation whose history still waits (never a read)
       // E8 unit 11 (主开发 r16307): `rs` = the mark of a View History's own list, `sid` = its window's id: its map, its search and its pages are
@@ -89,7 +89,9 @@ function setup(ctx) {
         const st = await transcripts.status(ref);
         payload.chatStatus = st.chatStatus;
         payload.taskState = st.taskState;
-        payload.turnMap = (await transcripts.turnmap(ref, own)).turns;
+        const map = await transcripts.turnmap(ref, own);
+        if (map.refused) return res.json({ messages: [], total: 0, refused: map.refused });
+        payload.turnMap = map.turns;
       }
       res.json(payload);
     } catch (e) {
@@ -119,7 +121,11 @@ function setup(ctx) {
     const { backend, backendSessionId, claudeSessionId, cwd } = req.query;
     const resolvedSessionId = backendSessionId || claudeSessionId;
     if (!resolvedSessionId) return res.status(400).json({ error: 'backendSessionId or claudeSessionId required' });
-    const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, byAgent: req.query.by === 'agent', host: req.query.host, by: pressOfReq(req), memo: {} };   // one request, one read of its history (lane resume-all-paced L3)
+    const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, byAgent: req.query.by === 'agent', rs: req.query.rs, host: req.query.host, by: pressOfReq(req), memo: {} };   // one request, one read of its history (lane resume-all-paced L3)
+    // B-1309 step A3: a window's mark of a paired machine's copy: lines of another file than it was drawn from are never answered — judged
+    // before anything is read, and at each answer below. Asked of a paired machine's alone: behind a wait a local ask would judge whose window it is a turn too late
+    if (ref.host && await transcripts.copyMoved(ref)) return res.json({ refused: 'resident-moved' });
+    { const json = res.json.bind(res); res.json = (body) => (res.statusCode !== 200 || !transcripts.copyMovedNow(ref) ? json(body) : transcripts.copyMoved(ref).then((moved) => json(moved ? { refused: 'resident-moved' } : body))); }
     // E5 unit 1 (lane bl-chat-c; 主开发 r9267): THE PAGE ASK — `search=<q>&page=1[&before=<line>]`. Asked of EVERY file of the hub's own
     // conversations: it passes the `{gap:null}` gate below (this ask only — the range asks keep it: lane bl-chat-a's E7 opens those).
     // The whole-file scan's asks (`search=` without `page=1`, `&stream=1`) are retired (ruling (2)): refused by name, nothing read
@@ -128,7 +134,7 @@ function setup(ctx) {
     // E1 (主开发 r7068 / r7081 (d)): `sid` = the page's hub session. Taken ONLY when it is an active session of THIS conversation —
     // anything else is never an error: the release's ids and ceiling are answered (no conversation's cards for another's sid; the
     // route's own sign-in check is unchanged). Its stamp (the load's resident start) is the ceiling of every older read.
-    const rs = typeof req.query.rs === 'string' && req.query.rs ? req.query.rs : null;   // E8 unit 11: a View History's mark: its own stamp, of the several its conversation may have
+    const rs = !req.query.host && typeof req.query.rs === 'string' && req.query.rs ? req.query.rs : null;   // (a paired machine's is judged above, and names no list) E8 unit 11: a View History's mark: its own stamp, of the several its conversation may have
     const viewOf = () => { const sid = typeof req.query.sid === 'string' ? req.query.sid : ''; return sid ? require('../session-store').viewStampOf(sid, resolvedSessionId, rs) : null; };
     const seamOf = () => { const sid = typeof req.query.sid === 'string' ? req.query.sid : '';   // r8097: the decision is src/history-seam.js seamOfAsk (a fast leg drives every arm)
       const active = sid && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(sid) || null : null;

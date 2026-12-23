@@ -1717,7 +1717,7 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
     const said = [];
     const ws = { request(spec, cb) { ws.cb = cb; return () => { }; } };
     const v = Object.assign(Object.create(CV.prototype), {
-      _readOnly: true, _residentMark: 'm-old', _residentGen: 0, _windowGen: 1, ws,
+      sessionId: 'view-f3', app: {}, _readOnly: true, _residentMark: 'm-old', _residentGen: 0, _windowGen: 1, ws,   // a conversation of this machine: the view asks whose copy it shows (row B-1309, step A3)
       _viewSpecNow() { return { type: 'attach', sessionId: 'view-f3', viewOnly: true }; },
       _showHistoryStatus(text, o) { said.push((o && o.kind) || 'info'); },
       _historyLoadedNow() { }, _sayHistoryNotLoaded() { said.push('not-loaded'); },

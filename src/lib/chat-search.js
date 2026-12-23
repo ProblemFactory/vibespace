@@ -121,7 +121,7 @@ export function oldWayWords(road) {
 /** 主开发 r10702 (c): the search was started again in the present file — what it had found were lines of the file before it moved;
  *  and, moved AGAIN while that search ran, it stops (a refusal its own: `file-moved`) and says so — never «No results» */
 const MOVED_WORDS = () => t('This conversation\'s saved history moved (forked or replaced) — searched again in it as it is now');
-const failedWords = (failed) => (failed === 'file-moved' ? t('This conversation\'s saved history moved again while it was searched — press Enter to search it as it is now') : searchFailedWords(failed));
+const failedWords = (failed) => (failed === 'drawn-anew' ? t('This conversation was read again, so what this search had found is out of date — press Enter to search it again') : failed === 'file-moved' ? t('This conversation\'s saved history moved again while it was searched — press Enter to search it as it is now') : searchFailedWords(failed));
 /** THE STATUS LINE of one search (PURE): the count says what it covered, and a part not read is said beside it — never «No results»
  *  alone for a part not read. `q` = the page's OWN copy of the words (never the hub's: the answer carries none) */
 export function searchStatusWords({ n = 0, idx = 0, q = '', going = false, notSearched = [], oldRoad = null, failed = null, stalled = false, miss = null, searched = true, moved = false } = {}) {
@@ -162,7 +162,7 @@ class ChatSearch {
     this._jumpToFileMatch = jumpToFileMatch || null;
     this._jumpMissOf = jumpMissOf || null;
     this._byAgent = byAgent || null;     // B-1309 step A: was the window drawn by its machine's agent, past a copy of another file
-    this._listMark = listMark || null;   // E8 unit 11 (主开发 r16307): a View History's mark of its own list, or null: its hits are placed in that list
+    this._listMark = listMark || null;   // E8 unit 11 (主开发 r16307): a View History's mark of its own list, or null: its hits are placed in that list. B-1309 step A3: or that of the paired machine's copy it was drawn from
     this._listSid = listSid || null; this._listMoved = listMoved || null;   // …the id that list is kept under; what is done where the hub cannot have it again
     this._fileMark = fileMark || null;   // 主开发 r10702 (c): the view's road's mark of the file its lines belong to (law 1), or null
     // A reveal SCROLLS the list from outside its own event listeners — the
@@ -287,8 +287,9 @@ class ChatSearch {
       } catch {}
     }
 
+    if (stale()) return;
     this._searching = false;
-    if (!backendSessionId) { if (!stale()) this._searchStatus.textContent = t('No results'); return; }
+    if (!backendSessionId) { this._searchStatus.textContent = t('No results'); return; }
     await this._pageSearch({ backend, backendSessionId, cwd, host, q, stale, want });
   }
 
@@ -337,6 +338,8 @@ class ChatSearch {
         }
         if (stale()) return;   // a newer search superseded this one (the hub dropped its ask too)
         if (this._bar?.classList?.contains('hidden')) return;   // the person closed the search: no older page is asked
+        // B-1309 step A3: another file landed over the copy this view was drawn from — the view is drawn again, and what was found is of the old one
+        if (data && data.refused === 'resident-moved') { this._serverSearchResults = []; this._searchResultIdx = -1; S.failed = 'file-moved'; this._listMoved?.(own); break; }
         // r10702 (c): THE FILE MOVED UNDER THE SEARCH — what it found are lines of a file it no longer is: dropped, and the search starts
         // again in the PRESENT file (the refusal's mark), ONCE, said beside the count; moved again meanwhile: the search stops, said
         if (data && data.refused === 'file-moved') {
@@ -817,6 +820,15 @@ class ChatSearch {
   /** a hit that could not be shown on its own card (r9484 MUST 2 / (d)): its sentence in the bar beside the count, until the next landing */
   _sayLandMiss(why) {
     this._landMiss = why || 'none';
+    this._updateSearchStatus();
+  }
+
+  /** B-1309 step A3: the view is drawn from another file's list — the places and the lines of what was found count the one that is gone. It is
+   *  dropped, with a page still on its way, and said; Enter searches again */
+  placesGone() {
+    if (!this._searchQuery) return;
+    this._searchAbort?.abort(); this._searchToken = (this._searchToken || 0) + 1;
+    Object.assign(this, { _searching: false, _serverSearchResults: [], _searchResultIdx: -1, _landMiss: null, _pages: { going: false, notSearched: [], failed: 'drawn-anew' } });
     this._updateSearchStatus();
   }
 

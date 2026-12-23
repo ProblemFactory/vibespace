@@ -13,7 +13,7 @@
  */
 
 const fs = require('fs');
-const { readWholeSync, readExactSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
+const { readWholeSync, readExactSync, readExact } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const COPY_STAT_MS = 3000;   // B-1309 step A: what a window's first page waits for the one look that says whose it is (copyIsOfAnother)
 const REMOVAL_RETRY_MS = 60 * 1000;   // 主开发 04:33Z (2b): a removal's own files wait for its record to land — asked again this far apart
 const os = require('os');
@@ -389,7 +389,7 @@ const holdsClaudeLogin = (file) => `tr -d "\\n\\r" 2>/dev/null < "${file}" | gre
 
 class HostManager {
   constructor({ dataDir }) {
-    STANDS.recordsBy((fp) => this._standsWord(fp));   // B-1309 step A: a copy's record, asked at its first reader where no look read it yet
+    STANDS.recordsBy((fp) => this._copyRecord(fp));   // B-1309 step A: a copy's record, asked at its first reader where no look read it yet
     this._seatFp = new Map(); // lane lg-remote-hardening (主开发 00:36Z small 2): `${id}|${road}|${code}` → the fingerprint that refusal was said with
     this._upgrades = new Map(); // lane lg-remote-hardening (unit 3's cure, at the restack): id → the open upgrade attempt's mark
     this.endOutMs = 30000;   // how long a Resume waits for the end of the run it meets (`endOut`)
@@ -3265,10 +3265,11 @@ class HostManager {
     const of = { host: id, backend: h.id, id: sessionId };
     await STANDS.readOnce(id, h.id, sessionId, () => this._standsOfRecords(of, rf));
     const fetchOf = (f, later = null) => {
-      const flight = this._fetchRemoteByFind(id, f.findExpr, path.join(id, f.cacheRel), { maxBytes: maxBytes || rf.maxBytes || 64 * 1024 * 1024, root: rf.root, later, by });
       const slot = path.join(this.dataDir, 'remote-jsonl', id, f.cacheRel);
+      const flight = this._fetchRemoteByFind(id, f.findExpr, path.join(id, f.cacheRel), { maxBytes: maxBytes || rf.maxBytes || 64 * 1024 * 1024, root: rf.root, later, by, over: (done, first) => (first ? STANDS.joined(slot, of) : STANDS.landed(slot, done)) });
       const ended = () => {
         if (flight.said && flight.said.replaced && flight.said.landed && rf.replaced) rf.replaced(slot);   // another file under that name: its head is another one
+        if (!(flight.said && flight.said.landed)) STANDS.notLanded(slot);   // step A3: its bytes were not written
         if (flight.said && flight.said.stands !== undefined) STANDS.note(slot, of, flight.said.stands);
       };
       flight.then(ended, ended);
@@ -3538,14 +3539,18 @@ class HostManager {
   /** the word of one copy by its own record, for the bytes that stand (a stop in the middle of a landing: `_resolveLanding`; the old ones
    *  under a record that knows another file was landing stand still too). null: none, or no copy, or no record. A record that is there and
    *  could not be READ (主开发 r16633 (C1)) says nothing of the copy: thrown, and whoever asks takes it for no word at all */
-  async _standsWord(fp) {
+  async _standsWord(fp) { return (await this._copyRecord(fp)).word; }
+  /** …and when a whole file last landed over it (step A3): one that was cut in the middle counts as landing now. `read`: it has a record */
+  async _copyRecord(fp) {
+    let landedAt = 0, read = false;
     try {
       let meta = JSON.parse(await fs.promises.readFile(fp + '.meta', 'utf8'));
-      if (!STANDS.wordOf(meta.stands) && !meta.landing) return null;
+      landedAt = meta.landing ? STANDS.tick() : Number(meta.landedAt) || 0; read = true;
+      if (!STANDS.wordOf(meta.stands) && !meta.landing) return { word: null, landedAt, read };
       const c = await fs.promises.stat(fp, { bigint: true });
       if (meta.landing) meta = this._resolveLanding(meta, { ino: String(c.ino), size: Number(c.size), born: String(c.birthtimeNs) });
-      return STANDS.wordOf(meta.stands) || (meta.landingSeen || (meta.landingOther && meta.ino) ? 'waits' : null);
-    } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; }
+      return { word: STANDS.wordOf(meta.stands) || (meta.landingSeen || (meta.landingOther && meta.ino) ? 'waits' : null), landedAt, read };
+    } catch (e) { if (e && e.code === 'ENOENT') return { word: null, landedAt, read }; throw e; }   // no record — or no copy any more: what its record says of a landing stands all the same
   }
   /** …asked by whoever must know before any look of this hub's life (an older page of a window that outlived a restart): the records of one
    *  conversation, read once */
@@ -3573,11 +3578,13 @@ class HostManager {
     }
     return all;
   }
-  /** the copies of a conversation's files whose records say they stand still; one whose record could not be read is noted by nothing, and the
-   *  next asker reads it again (copy-stands readOnce keeps no read that failed) */
+  /** the copies a conversation has of its files, by their records: which stand still, when a file landed over each, and that it is drawn from every
+   *  one of them (one written before landings were noted too: the next file that lands over it is told). Where there is no copy yet nothing is said:
+   *  the first file that lands is no other one. One whose record could not be read is noted by nothing, and the next asker reads it again
+   *  (copy-stands readOnce keeps no read that failed) */
   async _standsOfRecords(of, rf) {
     let failed = null;
-    for (const fp of await this._copiesOf(of, rf)) { try { STANDS.note(fp, of, await this._standsWord(fp), { old: true }); } catch (e) { failed = e; } }
+    for (const fp of await this._copiesOf(of, rf)) { try { const r = await this._copyRecord(fp); STANDS.landedAt(fp, r.landedAt); STANDS.note(fp, of, r.word, { old: true }); if (r.read) STANDS.readBy(fp, of); } catch (e) { failed = e; } }
     if (failed) throw failed;
   }
   /** B-1309 step A (主开发 r16633): THE AGENT DREW A WINDOW's FIRST PAGE, from the file that is there now. Is a copy here one of ANOTHER file —
@@ -3622,7 +3629,7 @@ class HostManager {
   // invariants live HERE: count-gated reads, never stamp meta for bytes not
   // received, cache-valid requires the FILE to hold meta.size bytes. Reached
   // ONLY through the single-flight wrapper above — one writer per slot.
-  async _fetchRemoteByFindOnce(id, findExpr, cacheRel, { maxBytes = 64 * 1024 * 1024, root = '"$HOME"/.claude/projects', said = {}, later = null, asker = {} } = {}) {
+  async _fetchRemoteByFindOnce(id, findExpr, cacheRel, { maxBytes = 64 * 1024 * 1024, root = '"$HOME"/.claude/projects', said = {}, later = null, asker = {}, over = null } = {}) {
     const h = this.get(id);
     // B-437e unit 1 B3: `later` = what marks the name of a file a take-back began. The find then hands back EVERY name of the conversation
     // (`said.names`: fetchTranscript's pick), and this slot takes the first that bears no such mark
@@ -3809,6 +3816,10 @@ class HostManager {
     // what this stat did not say
     const idAfter = (fid, whole) => { const k = whole ? {} : (meta || {}); const ino = (fid && fid.ino) || k.ino, born = (fid && fid.born) || k.born; return { ino: ino || undefined, born: born || undefined }; };
     const idNews = (fid) => !!(fid && meta && ((fid.ino && meta.ino !== fid.ino) || (fid.born && Number(meta.born) !== fid.born)));
+    // B-1309 step A3: the time a whole file landed, for the copy's own record: one that was no more than the copy grown is none. A record that
+    // named a landing when this fetch began says it anew, since its bytes may be the ones that landed as the hub stopped
+    let landsAnew = false;
+    const landedNow = () => (landsAnew || landingNamed ? { landedAt: STANDS.tick() } : {});
     const stampVerified = async (remotePath, size, mtime, fid = null) => {
       const adopt = !sameRemote(remotePath);
       if (!adopt && !legacyMeta() && exactMeta() && !idNews(fid)) return;                   // already ours, already current-schema, already an exact-size claim
@@ -3817,7 +3828,7 @@ class HostManager {
         // AND the file's own size, so stamping `sizeExact` is a verified fact,
         // not a promise — and it shrinks the marker-less population (the only
         // one the over-stamp heal can ever run on) by one slot per poll.
-        meta = { ...(meta || {}), landingOther: undefined, landingSeen: undefined, size, mtime, fetchedAt: Date.now(), remotePath, compressed: isZstPath(remotePath), v: META_V, sizeExact: true, ...(adopt ? { adopted: true } : {}), ...idAfter(fid, false) };
+        meta = { ...(meta || {}), landingOther: undefined, landingSeen: undefined, size, mtime, fetchedAt: Date.now(), remotePath, compressed: isZstPath(remotePath), v: META_V, sizeExact: true, ...(adopt ? { adopted: true } : {}), ...landedNow(), ...idAfter(fid, false) };
         // r10988 R1: through the store writer (whole or not at all, off the loop), the door the copy's other records take — this
         // unit gave the stamp a new reason to run once for every kept copy (bound (a)); a torn record would refuse a copy for good
         await this._landCacheMeta(metaPath, JSON.stringify(meta), id);
@@ -3839,7 +3850,7 @@ class HostManager {
       // `sizeExact` is stamped by BOTH rungs unconditionally because both of
       // them now pass the bytes the file actually holds (the slab rung's reads
       // are length-checked; the ssh rung stamps buf.length / localSize+delta).
-      return { ...m, ...fields, fetchedAt: Date.now(), compressed: isZstPath(fields.remotePath), v: META_V, sizeExact: true };
+      return { ...m, ...fields, ...landedNow(), fetchedAt: Date.now(), compressed: isZstPath(fields.remotePath), v: META_V, sizeExact: true };
     };
     // LAW D FOR A DELTA (r4006's, B-574d): the append takes more than one turn now, so the hub can stop in the middle of one — a true
     // prefix of it then stands past the record. Two records would read that wrong at the next start, so the record is written first as
@@ -3851,7 +3862,7 @@ class HostManager {
     // other file's. The next poll's heal, or its whole fetch, goes on from there
     let landingNamed = false;   // the record ON DISK named a landing when this fetch read it: a rung resolves it in memory alone, so a later rung still owes the mark (r15482)
     const resolveMeta = (copyNow) => { landingNamed = landingNamed || !!(meta && meta.landing); meta = this._resolveLanding(meta, copyNow); };
-    const deltaMark = (size, len) => (landingNamed || ((size > maxBytes / 2 || len > DELTA_STEP) && exactMeta()) ? async () => { meta = (await this._landCacheNotExact(metaPath, { ...meta, sizeExact: true }, id)) || meta; } : null);
+    const deltaMark = (size, len) => (landingNamed || ((size > maxBytes / 2 || len > DELTA_STEP) && exactMeta()) ? async () => { meta = (await this._landCacheNotExact(metaPath, { ...meta, sizeExact: true, ...landedNow() }, id)) || meta; } : null);
     // GROW ONLY WHAT WE STAMPED (B-7638 round 5). `_appendDeltaAt` catches a
     // slot that moves DURING the remote read; the same movement one poll
     // EARLIER is invisible to it — the foreign bytes are already in the file,
@@ -4101,8 +4112,11 @@ class HostManager {
           await unmovedAfter(whole);   // r7308
           // r11093 THE LAW: within one fetch, what a rung knows of the copy is what the disk says now — the record the mark just wrote
           meta = (await this._landCacheNotExact(metaPath, meta, id, { ...(fid || {}), size: whole.data.length, copy: copyNow, other: said.replaced === true })) || meta;   // r4006 law D + r11050: no exact claim; the landing named
+          const other = !copyNow || !(await this._grewOnly(cachePath, whole.data)); landsAnew = landsAnew || other;
+          if (copyNow && other) over?.();   // B-1309 step A3: another file lands over a copy that stood — its windows' mark goes up before its bytes are handed on, and again when they stand
           await this._landCacheWhole(cachePath, whole.data, id);   // B-0248 unit 4: the store writer's thread writes it (landed before its record)
           said.landed = true;   // r11050: the new file's bytes stand now — this fetch hands back no old copy
+          if (other) over?.(true, !copyNow);
           dropScanMemo();
         }
         await this._landCacheMeta(metaPath, JSON.stringify(nextMeta({ size, mtime, slab: true, remotePath, ...idAfter(fid, !grewSlab) }, { whole: !grewSlab })), id);
@@ -4249,8 +4263,11 @@ class HostManager {
     if (!grewSsh) {
       const buf = await this._ssh(h, RC.remoteCommand(`${RC.decodeArg('f', 1)}; cat "$f"`, [remotePath]), { timeoutMs: 120000, maxBuffer: maxBytes + 1024, encoding: 'buffer' });   // B-3972 (ii-a)
       meta = (await this._landCacheNotExact(metaPath, meta, id, { ...(fidSsh || {}), size: buf.length, copy: copyNowSsh, other: said.replaced === true })) || meta;   // r4006 law D + r11050 + r11093: the landing named, and what this rung knows of the copy
+      const other = !copyNowSsh || !(await this._grewOnly(cachePath, buf)); landsAnew = landsAnew || other;
+      if (copyNowSsh && other) over?.();   // B-1309 step A3: as on the rung above
       await this._landCacheWhole(cachePath, buf, id);   // B-0248 unit 4: the store writer's thread writes it (landed before its record)
       said.landed = true;   // r11050: the new file's bytes stand now
+      if (other) over?.(true, !copyNowSsh);
       dropScanMemo();
       // STAMP WHAT THE FILE ACTUALLY HOLDS (round 5) — the rule the tail branch
       // above already follows. `cat` runs after the probe stat, so a live
@@ -4266,6 +4283,23 @@ class HostManager {
     return cachePath;
   }
 
+  /** B-1309 step A3: does a file read whole begin with every byte of the copy that stands here? Then it is that file, grown (its end could not be
+   *  brought alone, or it was written anew with the same beginning), and what was drawn from the copy holds. Read a step at a time, off the loop */
+  async _grewOnly(cachePath, data) {
+    try {
+      const fh = await fs.promises.open(cachePath, 'r');
+      try {
+        const { size } = await fh.stat(), step = Buffer.allocUnsafe(Math.min(DELTA_STEP, size));
+        if (size > data.length) return false;
+        for (let at = 0; at < size;) {
+          const ask = Math.min(step.length, size - at), n = await readExact(fh, step, 0, ask, at);
+          if (n < ask || step.compare(data, at, at + n, 0, n) !== 0) return false;   // a copy not read whole is not judged the same
+          at += n;
+        }
+        return true;
+      } finally { await fh.close(); }
+    } catch { return false; }   // not read: taken for another file, and its windows are drawn once more
+  }
   /** B-0248 step 2, unit 4 (lane bl-loop-b, 主开发 r3320 / r3883): a remote transcript's WHOLE copy goes through THE STORE WRITER — its
    *  temp, write and rename on the writer's thread. The release wrote it (up to the 64 MB fetch cap) by writeFileSync + rename ON THE
    *  LOOP: 239 ms at local speed for 64 MB, and a rename's whole delay on slow storage (the page bl-loop-b/b0248-page.md, row 7). The

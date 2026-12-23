@@ -736,6 +736,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // one. And the mirror of it (主开发 r16633): a window the AGENT drew, from the new file, says so with every ask (`byAgent`: `page` below) and
     // stays with it: the copy that was noted since is not what it was drawn from, nor is a history another page's load made of that copy
     if (!r.byAgent && (liveWithHistory(r) || await standsStill(r))) return undefined; // server-owned overlay wins
+    if (r.since !== null && !r.end) return undefined;   // step A3: …the copy it was drawn from, whether that stands still or not; what is new at its end stays the agent's (every 2 s, no look of the hub's)
     let named = false;
     try {
       const dm = await hosts.deviceBounded(r.host, 6000);
@@ -804,6 +805,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     agentOld: ref.agentOld === true,   // …and that agent, asked a moment ago, is too old for what was asked (`listFor`)
     once: ref.once === true,   // on a machine's agent: the asking hub reads a record once (tryDevice)
     floorWord: ref.floorWord === true,   // E8 cut (ii) unit 11: the asking page reads that a list may begin at a floor (its window: webuiId)
+    since: ref.host && ref.byAgent !== true && /^\d{1,16}$/.test(String(ref.rs || '')) ? Number(ref.rs) : null,   // B-1309 step A3: when the asking window's read of a paired machine's copy began; none of a window its agent drew, whatever mark it says: it is drawn from no copy
+    end: ref.end === true,   // …and an ask at that window's END: what is newer than all it has
     gone: typeof ref.gone === 'function' ? ref.gone : null,   // B-cd4b r1093: the asker hung up — a door that replies to nobody consumes no mark
   });
   // B-952b: a LIVE conversation's reader gets the session's own id (its key in activeSessions — the webui id the hub spawned its
@@ -849,6 +852,17 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     return !!(s2?._normalizer && s2._normalizer.total > 0 && s2._historyLoaded);
   };
 
+  /** B-1309 step A3: a file landed over a copy this window was drawn from since its read began — its places and lines count another file, so its
+   *  ask is refused by name (`resident-moved`: the page draws it again). Judged before anything is read for it, and again before the answer
+   *  goes: the ask's own look may be what lands the file. Asked of a paired machine's alone: a local ask waits no turn for it. `copyMovedNow`: what is known this moment, for an answer already in hand */
+  const copyMovedNow = (r) => r.since !== null && STANDS.movedSince(r.host, r.backend, r.sessionId, r.since);
+  async function copyMoved(ref) {
+    const r = norm(ref);
+    if (r.since === null) return false;
+    try { await hosts?.standsKnown?.(r.host, r.backend, r.sessionId); await STANDS.recordsHome(r.host, r.backend, r.sessionId); } catch { }
+    return copyMovedNow(r);
+  }
+  const COPY_MOVED = 'resident-moved';   // said by the name a list's move has: the window does the same, it draws itself again
   /** ?host= transcript cache refresh. throttled=true is the gap-family mode.
    *  Returns an error MESSAGE (never throws): "no transcript" and "the
    *  machine holding it was unreachable" must stay distinguishable. */
@@ -922,7 +936,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   const tooOld = (r) => r.agentOld === true && !hosts.saidNothing?.(r.host);
   async function view(ref) {
     const r = norm(ref);
-    const copyFailed = await refreshRemote(r, { throttled: await standsStill(r) });   // B-1309 step A: its pages come from the copy now — each is no look of its own
+    const copyFailed = await refreshRemote(r, { throttled: (r.since !== null && !r.end) || await standsStill(r) });   // B-1309 step A: its pages come from the copy now (step A3: a marked window's always, but for what is new at its end where no agent answered that) — each is no look of its own
     if (await notItsCopy(r)) return { mm: createMessageManager(r.backend, 'api', { threadId: r.sessionId }), session: null, notLoaded: 'transcript_reader_restarting', notLoadedInfo: { storageHung: false, readerGone: false, readerCause: tooOld(r) ? 'agent-old' : 'unreachable', ...cannotThereWhy(r), retryAt: null } };   // …of a window its agent drew, and that agent gave no page: refused by that name — by its age, or by its machine's own word of a record it cannot unpack (B-574d) —, never a page of the copy
     // through the harness descriptor (S3): claude = worker parse-cache warm,
     // codex = the 0.153 thread/read fallback for a MISSING rollout (B-21e4
@@ -947,7 +961,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (session) for (const [id, s] of activeSessions) if (s === session) { liveId = id; break; }
     const fk = liveId || `view:${r.host || ''}:${r.backend || 'claude'}:${r.sessionId}${r.once ? ':once' : ''}`;   // an agent two hubs ask by two rules has two reads
     const flying = flights.get(fk);
-    if (flying) { const v = await flying; if (r.memo) r.memo.view = v; return asLooked(r, v); }   // STAGE B: one flight a conversation — this request joins it
+    if (flying && !(flying.at && STANDS.movedSince(r.host, r.backend, r.sessionId, flying.at))) { const v = await flying; if (r.memo) r.memo.view = v; return asLooked(r, v); }   // STAGE B: one flight a conversation — this request joins it
+    const at = r.host ? STANDS.tick() : null;   // B-1309 step A3: …unless a file landed since it began: what it reads may be the one before
     const run = (async () => {
       const ticket = loadLine && typeof loadLine.enter === 'function' ? await loadLine.enter(fk, { bulk: !!bulkOf(r), loaded: () => !!(session && session._historyLoaded) }) : null;   // STAGE B: its turn in the hub's line
       try {
@@ -956,7 +971,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
         return await readView(r, session, { copyFailed });
       } finally { if (ticket && typeof ticket.leave === 'function') ticket.leave(); }   // STAGE B: the slot leaves when the conversion ends (or at a throw)
     })();
-    flights.set(fk, run);
+    run.at = at; flights.set(fk, run);
     try { const v = await run; if (r.memo) r.memo.view = v; return asLooked(r, v); } finally { if (flights.get(fk) === run) flights.delete(fk); }
   }
   /** B-574d (主开发 r15562 line 7): NOTHING IS SHOWN of a paired machine's conversation, its copy did not come (`failed`: why): does that
@@ -1072,7 +1087,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   }
   /** the list an ask counts by, where the machine's agent gave none: its window's own, or the conversation's as `view` has it, told what was learned of that agent */
   function listFor(ref, r, { rs, sid }) {
-    if (typeof rs === 'string' && rs) return ownView(ref, rs, sid);
+    if (typeof rs === 'string' && rs && !r.host) return ownView(ref, rs, sid);   // (a paired machine's mark is the time its copy was read, of no list: `copyMoved` alone judges it. Taken for one, each page, the map and the search would be refused)
     return view({ ...ref, agentOld: r.agentOld });
   }
   const saidOf = (v) => (v && v.notLoaded ? { notLoaded: v.notLoaded, ...(v.notLoadedInfo ? { storageHung: v.notLoadedInfo.storageHung, readerGone: !!v.notLoadedInfo.readerGone, readerCause: v.notLoadedInfo.readerCause || null, ...(v.notLoadedInfo.readerDetail ? { readerDetail: v.notLoadedInfo.readerDetail } : {}), ...(v.notLoadedInfo.notKnownYet ? { notKnownYet: v.notLoadedInfo.notKnownYet } : {}), retryAt: v.notLoadedInfo.retryAt, retryIn: Number(v.notLoadedInfo.retryAt) ? Math.max(0, v.notLoadedInfo.retryAt - Date.now()) : null } : {}) } : {});   // retryIn: the delay from the hub's now (a page's clock is not the hub's)
@@ -1096,10 +1111,15 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
 
   async function page(ref, { offset, limit, untilUuid, rs, sid } = {}) {
     const r0 = norm(ref);
+    if (r0.host && await copyMoved(ref)) return { messages: [], total: 0, refused: COPY_MOVED };
     const viaDev = await tryDevice(r0, 'page', { offset, limit, untilUuid });
-    if (viaDev) return (await firstOfAnother(r0, viaDev, offset === undefined && limit === undefined)) ? { ...viaDev, byAgent: true } : viaDev;
+    if (viaDev) {
+      if (r0.end) refreshRemote(r0, { throttled: true });   // step A3: an ask at the end looks at the file at most every ten seconds, beside its answer
+      if (await copyMoved(ref)) return { messages: [], total: 0, refused: COPY_MOVED };
+      return (await firstOfAnother(r0, viaDev, offset === undefined && limit === undefined)) ? { ...viaDev, byAgent: true } : viaDev;
+    }
     const v = await listFor(ref, r0, { rs, sid }), { mm } = v;
-    if (v.moved) return { messages: [], total: 0, refused: 'resident-moved' };   // by name, never a page of another list (主开发 r12487 (b))
+    if (v.moved || (r0.host && await copyMoved(ref))) return { messages: [], total: 0, refused: 'resident-moved' };   // by name, never a page of another list (主开发 r12487 (b))
     if (untilUuid) {
       // E8 cut (i) (主开发 r14499): THE MISS IS ANSWERED ABSENT, BY NAME — a uuid this read does not hold (older than the part read, or no
       // card's) answers no card and says so; the release answered the NEWEST fifty as if they were the fork's place (a fork preview that
@@ -1127,10 +1147,11 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   }
 
   async function turnmap(ref, { rs, sid } = {}) {
+    if (ref.host && await copyMoved(ref)) return { turns: [], total: 0, refused: COPY_MOVED };
     const r = norm(ref), viaDev = await tryDevice(r, 'turnmap', {});
-    if (viaDev) return viaDev;
+    if (viaDev) return (await copyMoved(ref)) ? { turns: [], total: 0, refused: COPY_MOVED } : viaDev;
     const v = await listFor(ref, r, { rs, sid }), { mm } = v;
-    if (v.moved) return { turns: [], total: 0, refused: 'resident-moved' };   // …its minimap as its pages (主开发 r12646): never markers placed in another list
+    if (v.moved || (r.host && await copyMoved(ref))) return { turns: [], total: 0, refused: 'resident-moved' };   // …its minimap as its pages (主开发 r12646): never markers placed in another list
     return { turns: mm.turnMap(), total: mm.total, ...floorSaid(r, v), ...saidOf(v) };
   }
 
@@ -1261,13 +1282,14 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const st = wentBack(r, fp);
     if (!st) return null;
     let p = askingEarlier.get(fp);
-    if (p) return p;
+    if (p && !(p.since && STANDS.movedSince(r.host, r.backend, r.sessionId, p.since))) return p;   // B-1309 step A3: …unless a file landed since: the heads it reads may be those of the one before
     for (const [k, h] of earlierHeld) if (h.until <= Date.now()) earlierHeld.delete(k);
     if (earlierHeld.has(fp)) throw earlierHeld.get(fp).e;
+    const since = r.host ? STANDS.tick() : null;
     p = require('./adapters/codex.js').transcriptWorkerCall('earlierFiles', { backend: r.backend || 'claude', id: r.sessionId, fp, known: st.knownFiles(r.sessionId) }, (e) => { throw e; })
       .catch((e) => { if (e && e.deadline === true) earlierHeld.set(fp, storageHold(e)); throw e; })
-      .finally(() => { askingEarlier.delete(fp); });
-    askingEarlier.set(fp, p);
+      .finally(() => { if (askingEarlier.get(fp) === p) askingEarlier.delete(fp); });
+    p.since = since; askingEarlier.set(fp, p);
     return p;
   }
   /** atPlace's read for the gap facts: the file at one place, over the files before it too. THE PLACES GO ON PAST A LATER FILE TO AN EARLIER
@@ -1323,6 +1345,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (await notItsCopy(r)) { const old = tooOld(r); return { gap: null, fp: null, hostFetchError: hostFetchError || `its agent ${old ? 'is too old to give its older lines' : 'gave no answer'}, and the copy here is of another file than its window`, hostFetchCause: old ? 'agent-old' : r.held ? NOT_LOOKED : 'unreachable' }; }   // B-1309 step A: as `view` refuses it
     let known = null;
     const at = await atPlace(r, (p) => factsAt(r, p, ceil, always, known = told && !r.host ? told(p) : null)), fp = at.fp;   // r15241: the place from memory, the file's facts and first line from the worker
+    // B-1309 step A3: a window's mark is judged of the copies its conversation is drawn from, and this road may be the first of this hub's life to read them
+    if (r.since !== null && fp) { for (const p of (at.out && at.out.parts) || [{ fp }]) STANDS.readBy(p.fp, { host: r.host, backend: r.backend, id: r.sessionId }); await STANDS.recordsHome(r.host, r.backend, r.sessionId); }
     // 主开发 r7942: a fetch THROTTLED here (one a 10 s per conversation) asks nothing — the machine's last answer is read from the
     // harness's note, so a Retry soon after a failed probe is the same cause, never «no gap» read as the conversation's start
     const unanswered = r.host ? uncopied(r) : null;   // r8097 (2)(3): its cause, that machine's
@@ -1585,7 +1609,9 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   //   · A PAIRED MACHINE's conversation (ruling (1): no new device op): TODAY's search, said — its agent's whole-file scan when the
   //     machine serves the family AND the file has a gap (a device handle: oldRoad 'file', what passed its 500 named not searched;
   //     r9484 MUST 2: a file with no gap keeps the release's card list, whose hits carry their index), else the card list
-  //     (its agent's `searchIndexed`, or the hub's copy read here: oldRoad 'list') — `oldWay: true`, one batch, `more` false;
+  //     (its agent's `searchIndexed`, or the hub's copy read here: oldRoad 'list') — `oldWay: true`, one batch, `more` false. Where the
+  //     asking window reads this hub's copy (row B-1309: gapInfo handed that file, not a device handle) and the copy is longer than what the
+  //     hub holds of it, the copy is searched as any file of the hub's own;
   //   · a conversation of the hub's with NO file here (a harness that keeps none): its card list, the same old way.
   // THE QUERY IS NEVER IN THE ANSWER and never in a log line (ruling (5)): a preview is card text around the words.
   const HUB_ONLY = /^s\d+(?:\.\d+)?$/;   // a card minted outside any record (src/message-window.js _nextId's s-fallback): no transcript record
@@ -1593,7 +1619,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   const cardKeyOf = (id) => { const s = String(id == null ? '' : id), i = s.indexOf(':'); return i < 0 ? '' : s.slice(i + 1); };
   async function searchPage(ref, fp, q, { before = null, prefix = 'gap', gap = null, signal = null, asker = null, lineOwn = false, listFrom = null, rs = null, sid = null, once = null } = {}) {
     const r = norm(ref), query = String(q == null ? '' : q);
-    if (r.host || !fp) return oldWayPage(ref, fp, query, gap);
+    if (!fp || (r.host && (!gap || isDeviceHandle(fp)))) return oldWayPage(ref, fp, query, gap);
     // B-437e unit 1 B2: a page of a conversation in several files reads ONE of them, the newest below `before`; the next page goes on in the one before it
     const parts = gap && gap.parts, at = parts ? parts.filter((p) => !Number.isFinite(before) || p.from < before).pop() || parts[0] : null;
     const from = at ? (Number.isFinite(before) ? Math.min(before - at.from, at.lines ?? Infinity) : at.lines) : before;   // null: from the file's end
@@ -1829,6 +1855,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const fp = await localTranscriptPathAsync(r);
     const before = (m, code) => refused(m, code, { marked: false });   // r10792 R2: refused BEFORE any mark — the page keeps nothing of the press
     if (!fp || isDeviceHandle(fp)) throw before('transcript not found on this machine', 'transcript-not-found');
+    if (STANDS.isCopy(fp)) throw before('this conversation is on a paired machine; what is here is a copy of it — rescue it on that machine', 'transcript-is-a-copy');   // B-1309 step A3: rewritten here, the copy would be a file no machine has
     // r10041 line 7: the hub's own opens, the backup, the rewrite, the swap and every look and removal on the rescue's worker; `call` /
     // `ask` / `bounds` / `piece` / `paceMs` / `fault` / `holdSyncMs` are the suites' seams — no route passes one
     const b = { ...RESCUE_BOUNDS, ...(bounds || {}) };
@@ -2036,6 +2063,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   // reason. A door whose reply FAILS (it throws: a refusal, the pager's bound) or whose asker is gone (`gone`) consumes nothing: the
   // retry is still the first read. The request's verdict is taken at its first door (bulkOf, above).
   const NOT_DOORS = {
+    copyMoved: 'did a file land over the copy an asking window was drawn from (B-1309 step A3) — it reads the copies\' records, never the history',
+    copyMovedNow: 'the same, of what is known this moment',
     filePath: 'the file\'s place on this machine — it reads none of it',
     refreshRemote: 'pulls the paired machine\'s copy into the cache — it replies an error or nothing, never the history',
     rescue: 'a person\'s repair of the file (POST) — it replies what it rewrote; the page then reads the history through a door',
@@ -2057,7 +2086,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const out = fn(ref, ...rest);
     return out && typeof out.then === 'function' ? out.then(reply) : reply(out);
   };
-  const api = { view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, gapSlabHere, olderAt, searchFull, searchPage, fullTurnmap, refreshRemote, rescue, rescues: () => rescuesView(), picture, pictureHere, folds, foldsHere, personAsk, bulkOf, sayThere };
+  const api = { copyMoved, copyMovedNow: (ref) => copyMovedNow(norm(ref)), view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, gapSlabHere, olderAt, searchFull, searchPage, fullTurnmap, refreshRemote, rescue, rescues: () => rescuesView(), picture, pictureHere, folds, foldsHere, personAsk, bulkOf, sayThere };
   for (const k of Object.keys(api)) if (!Object.prototype.hasOwnProperty.call(NOT_DOORS, k)) api[k] = door(api[k]);
   return api;
 }

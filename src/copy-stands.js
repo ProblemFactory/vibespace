@@ -15,6 +15,10 @@
  *  · A WINDOW THAT IS OPEN hears a change (onChange — src/ws-handler.js `history-copy-moved`; a live conversation's history is let go).
  *  · A COPY WHOSE RECORD NOBODY READ YET in this life (a fork drawn from its parent's copy, before the parent was asked for) is asked for its
  *    word at its first reader (`recordsBy`): the answer is a note like any other, so whoever was drawn meanwhile hears it.
+ * STEP A3, THE LANDING. A whole file that lands over a copy is another file under the windows drawn from it. Each landing's time is kept by its copy
+ * (`landed`, told by the hub's fetch; in the copy's record, so a restart forgets none), and a window carries the time its read began (`tick`) as
+ * its MARK, with every ask: where any copy it was drawn from landed anew since (`movedSince`), the ask is refused by name and nothing is read
+ * for it. The windows are told as of a copy that begins or ends to stand still.
  */
 const MAX = 512;   // of the copies noted at once, and of the copies whose readers are kept. A note pushed out is not read again in this life (its record was read): until the next look at that copy its conversation is read as if it stood for the file, its older pages by the machine's agent
 const _copies = new Map();   // the copy (its place under remote-jsonl/) → { host, backend, id, word }
@@ -22,7 +26,13 @@ const _readers = new Map();  // the copy → the conversations drawn from it tha
 const _read = new Map();     // the conversations whose copies' records were read in this life (bounded) → that read: from then on this note is the truth
 const _known = new Map();    // the copies whose word this life knows: noted, or being read from the copy's record (bounded)
 const _heard = new Set();
-let _recordOf = null;        // a copy's own record → its word (src/hosts.js `_standsWord`)
+let _recordOf = null;        // a copy's own record → { word, landedAt, read } (src/hosts.js `_copyRecord`)
+const _landed = new Map();   // the copy → when a whole file last landed over it (bounded: one that fell out counts as the newest that did)
+const _begun = new Map();    // …and of one that is landing just now → { was: when the last one before it did, over: it came about, or did not }
+const LANDING_WAIT_MS = 10000;   // an ask waits for one that has begun: its bytes are written in moments. Past that it is judged as one that lands
+let _floor = 0, _tick = 0;
+/** this hub's time, never twice the same: a read's start and a landing are always one before the other */
+const tick = () => (_tick = Math.max(Date.now(), _tick + 1));
 const keyOf = (host, backend, id) => `${host || ''}\n${backend || 'claude'}\n${id || ''}`;
 const WORDS = Object.freeze(['large', 'waits']);
 const wordOf = (v) => (WORDS.includes(v) ? v : v ? 'waits' : null);
@@ -42,9 +52,10 @@ function note(fp, { host, backend = 'claude', id = null } = {}, stands = null, {
   _copies.delete(at);
   if (word) { _copies.set(at, { host, backend, id, word }); while (_copies.size > MAX) _copies.delete(_copies.keys().next().value); }
   const whose = new Set([...(id ? [keyOf(host, backend, id)] : []), ...(_readers.get(at) || [])]);
-  for (const fn of _heard) { try { fn({ host, whose, stands: !!word, old }); } catch (e) { console.warn('[copy-stands] a listener threw:', (e && (e.code || e.name)) || 'error'); } }
+  tell({ host, whose, stands: !!word, old });
   return true;
 }
+function tell(news) { for (const fn of _heard) { try { fn(news); } catch (e) { console.warn('[copy-stands] a listener threw:', (e && (e.code || e.name)) || 'error'); } } }
 /** this conversation (as its window names it) was drawn from that copy: whatever becomes of the copy is news to it. `only`: a program whose
  *  conversation is ONE file — a copy it was drawn from before is nothing to it any more */
 function readBy(fp, { host = '', backend = 'claude', id } = {}, { only = false } = {}) {
@@ -56,11 +67,53 @@ function readBy(fp, { host = '', backend = 'claude', id } = {}, { only = false }
   _readers.delete(at); _readers.set(at, s); s.add(k);
   if (_recordOf && !_known.has(at)) {   // a note made meanwhile is the newer word: this read's is dropped
     const mine = know(at, {});
-    Promise.resolve().then(() => _recordOf(fp)).then((word) => { if (_known.get(at) === mine) note(fp, { host: at.slice(0, at.indexOf('/')), backend }, word, { old: true }); }, () => { if (_known.get(at) === mine) _known.delete(at); });
+    mine.read = Promise.resolve().then(() => _recordOf(fp)).then((r) => { landedAt(fp, r && r.landedAt); if (_known.get(at) === mine) note(fp, { host: at.slice(0, at.indexOf('/')), backend }, r && r.word, { old: true }); }, () => { if (_known.get(at) === mine) _known.delete(at); });
   }
   while (s.size > 64) s.delete(s.values().next().value);
   while (_readers.size > MAX) _readers.delete(_readers.keys().next().value);
 }
+/** a whole file lands over this copy: told before its bytes are handed on, and once more when they stand (`done`; a window read in between was
+ *  read of one of the two, nobody knows which). Its windows are told then — those of a copy that stood still by the word that ends */
+function landed(fp, done = false) {
+  const at = placeOf(fp);
+  if (!at) return;
+  if (done) endBegun(at); else if (!_begun.has(at)) { const b = { was: _landed.get(at) }; b.over = new Promise((go) => { b.end = go; }); _begun.set(at, b); }
+  keepLanded(at, tick());
+  if (done && !_copies.has(at) && _readers.has(at)) tell({ host: at.slice(0, at.indexOf('/')), whose: new Set(_readers.get(at)), landed: true });
+}
+/** …one that was begun did not come about (the bytes were not written): the copy is what it was */
+function notLanded(fp) {
+  const at = placeOf(fp), b = endBegun(at);
+  if (b && b.was === undefined) _landed.delete(at); else if (b) keepLanded(at, b.was);
+}
+function endBegun(at) { const b = _begun.get(at) || null; if (b) { _begun.delete(at); b.end(); } return b; }
+function keepLanded(at, t) { _landed.delete(at); _landed.set(at, t); while (_landed.size > 4096) { const [old, n] = _landed.entries().next().value; _landed.delete(old); _floor = Math.max(_floor, n); } }
+/** a file came where no copy was: one of several of a conversation, or the first its own machine gives of one that was read from another machine's
+ *  copy. What was drawn from its others was drawn without it, and its lines are counted anew: a landing to them */
+function joined(fp, { host = '', backend = 'claude', id } = {}) {
+  const k = keyOf(host, backend, id);
+  if (![..._readers.values()].some((s) => s.has(k))) return;
+  readBy(fp, { host, backend, id }); landed(fp, true);
+}
+/** …as its record says it: what this life saw is the newer */
+function landedAt(fp, t) { const at = placeOf(fp); if (at && Number(t) > 0 && !_landed.has(at)) { _tick = Math.max(_tick, Number(t)); keepLanded(at, Number(t)); } }   // (a clock set back since: this life's times go on from there)
+/** did a whole file land over any copy this conversation is drawn from, after `t`? One that has begun counts (what is read just now is of one of
+ *  the two); `whole`: only one that came about — a live history is let go for no other: what ran since is in no copy, and one that ends tells it */
+function movedSince(host, backend, id, t, { whole = false } = {}) {
+  const k = keyOf(host, backend, id);
+  for (const [at, s] of _readers) if (s.has(k) && ((whole && _begun.has(at) ? _begun.get(at).was : _landed.get(at)) ?? _floor) > t) return true;
+  return false;
+}
+/** the records of the copies it was drawn from that are being read just now (readBy) are home, and a landing over one of them that has begun is
+ *  over (bounded): asked before a mark is judged */
+async function recordsHome(host, backend, id) {
+  const k = keyOf(host, backend, id), its = () => [..._readers].filter(([, s]) => s.has(k)).map(([at]) => at);
+  for (const at of its()) { const how = _known.get(at); if (how && how.read) await how.read; }
+  const begun = its().map((at) => _begun.get(at)).filter(Boolean);
+  if (begun.length) { let t; await Promise.race([Promise.all(begun.map((b) => b.over)), new Promise((go) => { t = setTimeout(go, LANDING_WAIT_MS); })]); clearTimeout(t); }   // one wait for them all
+}
+/** is this a paired machine's copy at all? */
+const isCopy = (fp) => placeOf(fp) !== null;
 /** does this very copy stand still? */
 const copy = (fp) => _copies.has(placeOf(fp));
 /** does any file this conversation is drawn from stand still — one of its own, or one it was read from? */
@@ -79,7 +132,7 @@ function readOnce(host, backend, id, read) {
 }
 const recordsBy = (fn) => { _recordOf = fn; };
 /** a removed machine's notes go with it */
-function forgetHost(host) { for (const at of [..._known.keys()]) if (at.startsWith(`${host}/`)) _known.delete(at); for (const [at, o] of [..._copies]) if (o.host === host) { _copies.delete(at); _readers.delete(at); } for (const k of [..._read.keys()]) if (k.startsWith(`${host}\n`)) _read.delete(k); }
+function forgetHost(host) { for (const at of [..._begun.keys()]) if (at.startsWith(`${host}/`)) endBegun(at); for (const m of [_known, _landed]) for (const at of [...m.keys()]) if (at.startsWith(`${host}/`)) m.delete(at); for (const [at, o] of [..._copies]) if (o.host === host) { _copies.delete(at); _readers.delete(at); } for (const k of [..._read.keys()]) if (k.startsWith(`${host}\n`)) _read.delete(k); }
 function onChange(fn) { _heard.add(fn); return () => _heard.delete(fn); }
 
 /** THE LINE, as the hub's own record (no file has it, and it carries no time): `part` — one file of several. Null where the copy does not stand still */
@@ -102,4 +155,4 @@ function withStands(records, of, fp) {
   return records;
 }
 
-module.exports = { WORDS, keyOf, wordOf, note, copy, readBy, recordsBy, conversation, readOnce, forgetHost, onChange, standsRecord, lineIn, withStands };
+module.exports = { WORDS, keyOf, wordOf, note, copy, isCopy, readBy, recordsBy, recordsHome, tick, landed, joined, notLanded, landedAt, movedSince, conversation, readOnce, forgetHost, onChange, standsRecord, lineIn, withStands };

@@ -1681,7 +1681,7 @@ SECT.push(['㉓', Date.now()]);
   // 6. A HUB CONVERSATION WITH NO FILE (a harness that keeps none here: an ACP or Antigravity session — its live list stands in): the card list
   const kref6 = () => ({ backend: 'claude', sessionId: CSID, cwd: CWD, memo: {} });
   const n6 = await svcWith(require(path.join(REPO, SVC_REL))).searchPage(kref6(), null, QK, { prefix: SIDKEY });
-  const TOOP = MUT.load(SVC_REL, anchored(SVC_SRC, '    if (r.host || !fp) return oldWayPage(ref, fp, query, gap);', '    if (r.host) return oldWayPage(ref, fp, query, gap);', 'the search op asked for a conversation with no file'), 'no-file-op');
+  const TOOP = MUT.load(SVC_REL, anchored(SVC_SRC, '    if (!fp || (r.host && (!gap || isDeviceHandle(fp)))) return', '    if (r.host && (!gap || isDeviceHandle(fp))) return', 'the search op asked for a conversation with no file'), 'no-file-op');
   let n6r; try { n6r = await svcWith(TOOP).searchPage(kref6(), null, QK, { prefix: SIDKEY }); } catch (e) { n6r = { threw: String((e && e.message) || e) }; }
   const want6 = KMM.search(QK).map((m) => m.index).reverse();
   ok(n6.oldWay === true && n6.oldRoad === 'list' && n6.more === false && want6.length >= 3 && J(n6.hits.map((h) => h.index)) === J(want6),
@@ -1767,6 +1767,28 @@ SECT.push(['㉕', Date.now()]);
   const red = await run(NORESTART, A, { _fileMark: () => 'MARK-A' });
   ok(J(red.ids) === J(['m:msg_e5p0000005', 'm:msg_e5p0000004']) && red.asked.length === 2,
     `RED (the bar without its restart): the moved file's hits are kept as the search's (${J(red.ids)}), nothing asked of the present file`, red);
+  // row B-1309 step A3: of a paired machine's conversation the asks carry the mark of the view's own read of the copy. Refused (another file landed
+  // over it) the search stops, what it found is dropped, and the VIEW is told: it is drawn again. RED: the bar that does not know the refusal
+  const PAIRED = [{ hits: [hitP(5, 50)], covered: null, notSearched: [], more: true, before: 40 }, { refused: 'resident-moved' }], ofCopy = async (CSm) => {
+    const told = [], urls = [], cs = pageOf(CSm, { _getSessionIds: () => ({ backend: 'claude', backendSessionId: CSID, cwd: CWD, host: 'h-1' }), _copyMark: () => '41', _copyMoved: (m) => told.push(m) });
+    await withFetch(async (u) => { urls.push(urlOf(u)); return answer(PAIRED[urls.length - 1] || { hits: [], covered: null, notSearched: [], more: false, before: null }); }, () => cs._executeSearch('Lantern '));
+    return { asked: urls.map((u) => u.searchParams.get('rs')), told, ids: cs._serverSearchResults.map((h) => keyOf(h.id)), said: cs._searchStatus.textContent };
+  };
+  const paired = await ofCopy(CS), unheard = await ofCopy(await bundleSearch(anchored(CS_SRC, "if (data && data.refused === 'resident-moved') {", 'if (false) {', 'the refusal not known')));
+  ok(J(paired.asked) === J(['41', '41']) && J(paired.told) === J(['41']) && paired.ids.length === 0 && paired.said === AGAIN && unheard.told.length === 0 && J(unheard.ids) === J(['m:msg_e5p0000005']),
+    `a paired machine's copy that another file landed over: each ask carries the view's mark, the refusal stops the search and tells the view (${J(paired)}); RED: the old file's hit is kept, the view not told (${J(unheard)})`, { paired, unheard });
+  // …and a search that has ended: the view is drawn from another file's list, what was found is dropped and said, and Enter searches again. RED: the hits kept without their places
+  const OUT = 'This conversation was read again, so what this search had found is out of date — press Enter to search it again', GONE = '    if (!this._searchQuery) return;\n    this._searchAbort?.abort();';
+  const redrawn = async (CSm) => {
+    let asks = 0; const cs = pageOf(CSm); cs._input.value = 'Lantern';
+    return withFetch(async () => { asks++; return answer({ hits: [hitP(5, 50)], covered: null, notSearched: [], more: false, before: null }); }, async () => {
+      await cs._executeSearch('Lantern'); cs.placesGone(); const left = cs._serverSearchResults.length, said = cs._searchStatus.textContent;
+      cs._enterPressed(1); for (let i = 0; i < 200 && (asks < 2 || cs._searching); i++) await new Promise((r) => setTimeout(r, 5));
+      return { left, said, asks, then: cs._serverSearchResults.length };
+    });
+  };
+  const anew = await redrawn(CS), keeps = await redrawn(await bundleSearch(anchored(CS_SRC, GONE, '    for (const h of this._serverSearchResults || []) h.index = null;\n    if (true) return;', 'the hits kept without their places')));
+  ok(anew.left === 0 && anew.said === OUT && anew.asks === 2 && anew.then === 1 && keeps.left === 1 && keeps.asks === 1, `the view drawn from another file's list drops what a search had found and says so, and Enter searches again (${J(anew)}); RED: ${J(keeps)}`, { anew, keeps });
 }
 
 console.log('§㉗ ONE FILE FROM THE FIRST PAGE ON, AND A PRESS ATTENDED (主开发 r10742): the page names its file; a hit\'s jump carries the bar\'s mark');

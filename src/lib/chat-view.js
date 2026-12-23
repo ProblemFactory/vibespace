@@ -1667,7 +1667,8 @@ class ChatView {
         // H3 (主开发 r7174): the log's HEAD LINE from every attach of this view — set when the hub says the earlier part is not shown or
         // answers only the newest part (B-12e0, headLineText), cleared when an attach answers the whole log (a later open read the disk)
         this.setHeadNote(headLineText(msg));
-        this._noteResidentMark(msg);   // E8 (b) (主开发 r12487 (b)): a view's resident mark from every attach of it (a live window's answer carries none)
+        if (this._readOnly || !msg.historyNotLoaded || msg.normEpoch !== this._normEpoch) this._noteResidentMark(msg);   // E8 (b) (主开发 r12487 (b)): a view's resident mark from every attach of it (a live window's answer carries one of a paired machine's copy alone; «not loaded» under the epoch it is drawn in replaces no card, so their mark stays)
+        if (!this._readOnly && !msg.historyNotLoaded) this._residentMovedFor = null;   // B-1309 step A3: its draw is in — the same mark refused again is said, never a window that does nothing in silence
         this._channelTouches?.onAttached(); // §26: the witness's ring is the server's (it survived a restart) — read it again
         this._refreshArtifacts({ open: true }); // lane artifacts-model: the Artifacts chip reads the server's registry (the whole conversation, not the loaded slab)
         this._paintOutboxChip(); // lane outbox-session-chip: the session's ids are known now — the chip re-asks the held Outbox rows
@@ -3569,10 +3570,12 @@ class ChatView {
   }
 
   /** THE VIEW's OWN LIST (主开发 r12487 (b); E8 unit 11, r16307): the mark of the list a View History drew, from the hub's answer (src/view-list.js) — every page, its minimap, its older
-   *  lines and its search carry it back with the id the list is kept under (`_residentSid`), so its positions are counted in that list alone; any other answer (a live window's, a paired
-   *  machine's) clears it. That id is the window's own; a window whose session ended before its history was read is drawn as a view under the view's id, and keeps its own */
+   *  lines and its search carry it back with the id the list is kept under (`_residentSid`), so its positions are counted in that list alone; any other answer clears it. Of a paired
+   *  machine's conversation, a live window's too, it is when the hub's read of its copy began (B-1309 step A3), judged by that alone: another one than its cards were drawn under is another list (`_listOther`, for the redraw). That id is the window's own; a window whose session ended before its history was read is drawn as a view under the view's id, and keeps its own */
   _noteResidentMark(msg) {
-    this._residentMark = msg && typeof msg.residentMark === 'string' && msg.residentMark ? msg.residentMark : null;
+    const mark = msg && typeof msg.residentMark === 'string' && msg.residentMark ? msg.residentMark : null;
+    if (mark !== (this._residentMark || null) && this._messages?.length && this._getSessionIds?.()?.host) this._listOther = true;
+    this._residentMark = mark;
     this._residentSid = this._residentMark && typeof msg.sessionId === 'string' ? msg.sessionId : null;
   }
   /** a page of the list this view drew came, or its minimap: a later move draws the view again (a hub started twice is two moves) */
@@ -3583,18 +3586,25 @@ class ChatView {
     if (askedWith !== (this._residentMark || null)) return;   // 主开发 r12649: A LATE ANSWER — asked under a mark the view no longer holds (a redraw since re-asked): it moves nothing, redraws nothing, says nothing
     this._windowGen = (this._windowGen || 0) + 1;
     this._residentGen = (this._residentGen || 0) + 1;   // r12651 b2: a jump out across this move drops its answer (the jumps compare THIS count, never the window's: another jump's redraw is their stale checks')
-    if (!this._readOnly || this._residentMovedFor === this._residentMark || this._copyStands === null) return;   // its reload is out: one a mark; null: the hub said its copy is another file now, and that redraw is owed (_onCopyMoved): this one would be taken for it, and the old file's start and map would stay
+    // B-1309 step A3: of a paired machine's conversation the mark says ANOTHER FILE landed over the copy this window was drawn from: every ask
+    // still out is of the old one, and the window is drawn again as one whose copy moved (a live one by the road its hub's let-go takes)
+    const paired = !!this._getSessionIds?.()?.host;
+    if (paired) this._copyRedraws = (this._copyRedraws || 0) + 1;
+    else if (!this._readOnly) return;
+    if (this._residentMovedFor === this._residentMark || this._copyStands === null) return;   // its reload is out: one a mark; null: the hub said its copy is another file now, and that redraw is owed (_onCopyMoved): this one would be taken for it, and the old file's start and map would stay
     this._residentMovedFor = this._residentMark;
     // r12651 b1: NO SILENT DEAD WINDOW — the reload drew the window again under the SAME mark and that mark is refused again: a plain line
     // with a way to try again, never an endless redraw and never a scroll that does nothing in silence. Under ANOTHER mark too, within a minute of the redraw and no page nor map of
     // the list answered between: a list refused once is given a new mark at the next attach, so the mark alone would never end it. Each later refusal says it again, or, that minute past, draws
-    const soon = !!this._residentRefused && Date.now() - (this._residentRefusedAt || 0) < MOVED_TWICE_MS;
+    // (a paired machine's: each new mark is another file that landed, and is drawn)
+    const soon = !paired && !!this._residentRefused && Date.now() - (this._residentRefusedAt || 0) < MOVED_TWICE_MS;
     if (soon || this._residentRefused === this._residentMark) {
       this._residentMovedFor = null;
       this._showHistoryStatus(t('This history could not be read as this window shows it.'), { kind: 'error', retry: () => { this._residentRefused = null; this._residentMovedFor = null; this._reopenForce = true; this._reloadHistory({ press: true }); } });
       return;
     }
     this._residentRefused = this._residentMark; this._residentRefusedAt = Date.now();
+    if (paired) { if (this._readOnly) this._onCopyMoved(); else this._onHistoryLetGo(); return; }
     this._showHistoryStatus(t('This window lost its place in the history, so it is drawn again from the newest messages.'), { kind: 'info', autoHideMs: 6000 });
     this._reopenForce = true;   // r10016 R5's road: the slab is replaced even where its ids look the same (they count another list)
     this._reloadHistory();
@@ -3606,7 +3616,7 @@ class ChatView {
     return data.messages || [];
   }
 
-  async _fetchMessagePage(offset, limit, { withStatus = false, applyTotal = true, quietRefusal = false, byItself = asksByItself(this.winInfo, this.app) } = {}) {
+  async _fetchMessagePage(offset, limit, { withStatus = false, applyTotal = true, end = false, quietRefusal = false, byItself = asksByItself(this.winInfo, this.app) } = {}) {
     const { backend, backendSessionId, cwd, host } = this._getSessionIds();
     if (!backendSessionId) return { messages: [], total: 0 };
     const query = new URLSearchParams({
@@ -3621,6 +3631,7 @@ class ChatView {
     if (withStatus) query.set('withStatus', '1');
     const totalAsked = this._total;
     const gen = this._windowGen, askedWith = this._residentMark || null;   // E8 (b) (主开发 r12649): the mark this page goes out with — a refusal acts only while the view still holds it
+    if (end) query.set('end', '1');   // B-1309 step A3: what is newer than all this window has — the machine's agent answers it, whatever copy the window was drawn from
     if (askedWith) { query.set('rs', askedWith); query.set('sid', String(this._residentSid || this.sessionId || '')); }   // E8 (b) (主开发 r12487 (b)): a view's pages are read from the list it drew — only a view the hub handed a mark sends one
     const res = await fetch(`/api/session-messages?${query.toString()}`, askInit({ byItself }));
     // An HTTP failure (500 on an unreadable transcript, a remote fetch that
@@ -4524,7 +4535,9 @@ class ChatView {
   async _gapFetchOnce(url) {
     const own = !/[?&]press=1(?=&|$)/.test(url) && asksByItself(this.winInfo, this.app);   // row B-0577: the window's own word; a Retry is a press
     const layEdits = /[?&]count=/.test(url) ? this._editsMeanwhile?.() : null;   // 主开发 r15902: a page of cards — what changes while it is on its way (src/lib/chat-view-seek.js)
+    const askedWith = /[?&]host=/.test(url) ? this._residentMark || null : null;   // B-1309 step A3: the older lines of a paired machine's conversation are asked with the mark its pages carry
     try {
+      if (askedWith && !/[?&]rs=/.test(url)) url = `${url}&rs=${encodeURIComponent(askedWith)}`;
       const res = await fetch(url, askInit({ byItself: own }));
       if (!res.ok) {
         // row B-422c (主开发 r1006 item 3): a read the transcript reader REFUSED asks the person to try again — a toast, never silence
@@ -4532,7 +4545,9 @@ class ChatView {
         if (body && body.code === 'transcript_reader_restarting') this._sayReaderRestarting({ storageHung: !!body.storageHung, readerGone: !!body.readerGone, readerCause: body.readerCause || null, readerDetail: body.readerDetail || null, retryAt: body.retryAt || null, retryIn: body.retryIn ?? null });
         return { ok: false, error: (body && body.error) || `HTTP ${res.status}`, code: (body && body.code) || null, ...(own ? { own } : {}) };
       }
-      return { ok: true, data: await res.json() };
+      const data = await res.json();
+      if (askedWith && data?.refused === 'resident-moved') { this._residentMoved(askedWith); return { ok: false, error: data.refused, code: data.refused }; }
+      return { ok: true, data };
     } catch (e) {
       return { ok: false, error: e?.message || String(e) };
     } finally { layEdits?.(); }
@@ -4925,7 +4940,7 @@ class ChatView {
    *  the hub keeps the windows to tell by socket. No answer comes: where the copy is another one by now it says so (`history-copy-moved`) */
   _copyHere() {
     const spec = !this._disposed && typeof this._copyStands === 'boolean' ? this._viewSpecNow() : null;
-    if (spec) this.ws.send({ ...viewAsk(spec, this), here: true, copyStands: this._copyStands });   // one that names no machine too: its history may be another machine's copy
+    if (spec) this.ws.send({ ...viewAsk(spec, this), here: true, copyStands: this._copyStands, residentMark: this._residentMark || undefined });   // one that names no machine too: its history may be another machine's copy
   }
   /** the hub names the window by the view it asks for NOW (one whose session ended goes on under its view's id) and its machine. A window drawn
    *  while its conversation ran holds what no copy does: a copy that begins to stand still, or goes on standing (`stands`), takes nothing from it */
@@ -4957,6 +4972,7 @@ class ChatView {
     if (this._readOnly || this._disposed) return;
     if (msg && msg.epoch != null && msg.epoch === this._normEpoch) return;   // r8975 (5): already attached under the new epoch — no news
     try { this._trace('history:let-go', { suspended: !!this._suspended }); } catch { }
+    if (!this._suspended && (!msg || msg.epoch == null) && this._getSessionIds?.()?.host) this._showHistoryStatus(t('This history was read again while this window was open, so the window is drawn again from it.'), { kind: 'info', autoHideMs: 6000 });   // B-1309 step A3: on screen, and for its copy (what the hub lets go for room names its epoch): the reader is put at the end, and hears why
     this._seqPoisoned = true;
     try { this._reattach(); } catch { }
   }
@@ -5029,6 +5045,8 @@ class ChatView {
       // or not (an answer holding no messages that is not «not loaded» replaces nothing) — a later refusal of the mark it left is SAID,
       // the plain line with a way to try again, never a silent dead window; a «not loaded» answer that kept the slab keeps it: its own
       // re-ask goes on, and that reload's answer lets it go
+      // B-1309 step A3: another file that draws no card is another file all the same — the old one's cards and mark go
+      if (this._copyMoved === true && !msg.messages?.length && !msg.historyNotLoaded && !msg.historyNotFound) { if (this._messages?.length) this._reloadViewSlab({ ...msg, messages: [] }); else this._noteResidentMark(msg); }
       const replaced = !!(msg.messages?.length && this._reloadViewSlab(msg));
       if (replaced || !msg.historyNotLoaded) this._residentMovedFor = null;
       this._reopenForce = false;   // r10016 R5: one press, one forced redraw
@@ -8412,7 +8430,7 @@ class ChatView {
       read = Date.now();
       try {
         const nextOffset = this._windowEnd || 0, gen = this._windowGen;
-        const page = await this._fetchMessagePage(nextOffset, 200, { withStatus: true, quietRefusal: true });   // row B-422c: a refused history throws — nothing applied
+        const page = await this._fetchMessagePage(nextOffset, 200, { withStatus: true, quietRefusal: true, end: true });   // row B-422c: a refused history throws — nothing applied
         const msgs = page.messages || [];
         if (this._windowGen === gen) {   // …else it was drawn anew meanwhile and its places are another list's: the reply is nobody's, the next tick asks by the new ones
           if (page.chatStatus) this.applyStatus(page.chatStatus);
@@ -9061,7 +9079,7 @@ class ChatView {
     if (this._ofAgent) this._residentGen = (this._residentGen || 0) + 1;   // B-1309 step A: a jump that is out was asked by the places of the slab before, another list's: it is dropped, and any other lands as ever
     this._ofAgent = false;   // …and this slab is the hub's
     this._resetGapAfterJump();
-    if (this._historyAt === true) this._forgetResident?.();   // E7 step two's follow (r9822 MUST TWO): a start belongs to the window it was learned for; r10016 R3: behind the switch (off, the release)
+    if (this._listOther) { this._listOther = false; this._forgetCopy?.(); } else if (this._historyAt === true) this._forgetResident?.();   // B-1309 step A3: a paired machine's list read anew. E7 step two's follow (r9822 MUST TWO): a start belongs to the window it was learned for; r10016 R3: behind the switch (off, the release)
     this._elements.clear();
     this._renderedMsgIds.clear();
     this._messages = [];

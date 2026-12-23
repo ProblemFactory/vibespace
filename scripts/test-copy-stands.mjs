@@ -7,6 +7,7 @@
 //   ① the line, in a Claude window   ② in a Codex one, of one file and of three   ③ the pages, the map, the search and the older lines, and
 //   the mirror of it: a window the machine's agent drew, also where that machine packed its record and cannot unpack it (B-574d)
 //   ④ the windows that are open: scripts/test-copy-stands-windows.mjs   ⑤ a hub started again, and a landing cut in the middle   ⑥ the sweep by age   ⑦ the words
+//   ⑧ another file lands over the copy while windows drawn from the old one stand (step A3): scripts/test-copy-landing-windows.mjs
 // A copy's windows are all that were drawn from it: a Codex fork (its parent's files are its own first ones), and a window whose own machine
 // holds no copy (Claude's finder answers with the other machine's).
 // No CLI, no machine, no network: a folder of this run's own is the machine, the real fetch, readers, service and socket handler run over it
@@ -168,6 +169,34 @@ console.log('— ② a Codex conversation: of one file, and of three whose first
   };
   const mid = await middle(hub, three), left = await middle(copyOf(HOSTS, ' && whole && !STANDS.copy(kept) ? kept', ' && whole ? kept', 'held as a finished file'), mid.m), WAS = '11 (11) 15 (15) 16 (16) |waits-part';
   ok(mid.first === WAS && mid.then === '11 (11) 85 (15) 17 (17) 101 (101)', `a file replaced while it was the present one («${mid.first}»), then another goes on from it: it is brought all the same: ${mid.then}`, { first: mid.first, then: mid.then });
+  // a file that joins a conversation a window was drawn from: its lines are counted anew, a landing to that window (step A3)
+  const joins = async ({ HostManager: HM }, before) => {
+    await leave(before); lay([A1]);
+    const m = machine(hub, HM), w = server(hub, m).page(), svc = hub.TS.createTranscriptService({ activeSessions: new Map(), createSessionMessages: readersOf(hub), hosts: m.hm }), a = await w.open('view-1', ONE, codex), rs = a.residentMark;
+    put(farCodex, A3, textOf(A3)); await m.look(ONE, 'codex'); const p = await svc.page({ backend: 'codex', sessionId: ONE, cwd: CWD, host: m.id, rs }, { offset: 0, limit: 50, rs });
+    return { m, said: `${drawn(a.messages)} · ${p.refused || drawn(p.messages)} · ${w.moved()}` };
+  };
+  const joined = await joins(hub, left.m), unjoined = await joins(copyOf(HOSTS, '(first ? STANDS.joined(slot, of) : STANDS.landed(slot, done))', '(first ? null : STANDS.landed(slot, done))', 'no landing to them'), joined.m);
+  ok(joined.said === `${run(11, 13)} · resident-moved · view-1` && unjoined.said === `${run(11, 13)} · 11 (11) 15 (15) 16 (16) · `, `another file goes on from the one a window was drawn from: ${joined.said}; RED: ${unjoined.said}`, { joined: joined.said, unjoined: unjoined.said });
+  // …and a LIVE one that is attached while another file is written over its copy: its history goes before that attach is through with reading, so
+  // what it read is the old file's, and it is made of what stands now
+  const meets = async (WSH, before, beside = false) => {
+    await leave(before); lay([A1]);
+    const gate = () => { let open; const on = new Promise((go) => { open = go; }); return { on, open }; }, [begins, bytes, read, out] = [gate(), gate(), gate(), gate()];
+    const m = machine(hub), srv = server({ ...hub, WSH }, m), p = srv.page(), land = m.hm._landCacheWhole; srv.live('sess-1', ONE, m.id, 'codex');
+    const a = await p.live('sess-1'); put(farCodex, A1, other);
+    m.hm._landCacheWhole = async function (...x) { begins.open(); await bytes.on; return land.apply(this, x); };
+    const look = m.look(ONE, 'codex'); await Promise.race([begins.on, look]);
+    srv.held = async () => { read.open(); await out.on; };
+    const second = p.live('sess-1'); await Promise.race([read.on, second]); bytes.open(); await look; const then = p.order('sess-1'); if (beside) await srv.page().live('sess-1'); const n = srv.reads; out.open();
+    const b = await second; return { m, reads: `${drawn(b.messages)} · ${srv.reads - n}`, said: `${then} · ${drawn(a.messages)} · ${drawn(b.messages)} ${Number(b.residentMark) > Number(a.residentMark)} · ${p.order('sess-1')}` };
+  };
+  const TAKEN = '              if (session.host && (!session._historyLoaded || STANDS.movedSince(session.host, session.backend, SSH.getHistorySessionId(session), reAt, { whole: true }))) reSm = null;';
+  const met = await meets(hub.WSH, unjoined.m), kept = await meets(copyOf(SOCKET, TAKEN, '              if (false) reSm = null;', 'what it read before taken'), met.m), NOW81 = run(11, 13).replace('11', '81');
+  ok(met.said === `attached let-go · ${run(11, 13)} · ${NOW81} true · attached let-go attached`, `a live conversation attached while another file is written over its copy is drawn from the new one: ${met.said}`, met.said);
+  ok(kept.said === `attached let-go · ${run(11, 13)} · ${run(11, 13)} true · attached let-go attached`, `RED (what that attach read before taken): the old file's turns under a mark that no landing is newer than: ${kept.said}`, kept.said);
+  const aside = await meets(hub.WSH, kept.m, true), stale = await meets(copyOf(SOCKET, TAKEN, '              if (session.host && !session._historyLoaded) reSm = null;', 'loaded again by another page'), aside.m, true);
+  ok(aside.reads === `${NOW81} · 1` && stale.reads === `${NOW81} · 0`, `…and where another page loaded it again meanwhile, that attach reads the new file for its status too: ${aside.reads} reader more; RED: ${stale.reads}`, { aside: aside.reads, stale: stale.reads });
   ok(left.first === WAS && left.then === '11 (11) 15 (15) |waits-part 17 (17) 101 (101)', `RED (its old copy held as a finished file's): the line stands for ever: ${left.then}`, { first: left.first, then: left.then });
   // …and the first of three stands still while the second one is packed and too large to unpack (B-574d): ONE list of holes, laid by one rule, each
   // with its own word: the copy's own record, or the missing part by its file
@@ -242,7 +271,7 @@ console.log('— ③ under the line the pages, the map and the search are the co
   const all = await pages(svc), cost = m.looks - looks, map = await svc.turnmap(ref), hits = await svc.searchIndexed(ref, 'VS-A77 '), none = await svc.searchIndexed(ref, 'VS-A502 '), handle = await svc.gapSlabAt(ref, `\u0000device:${m.id}`, 0, 5).then(() => 'answered', (e) => e.code);
   ok(win.totalCount === 261 && all === `${run(1, 130)} |large` && map.turns.length === 130 && map.total === 261 && hits.matches.length === 1 && none.matches.length === 0, 'the window is paged up to its first card, its map has all 130 turns, its search finds what the copy says and nothing of the new file', { total: win.totalCount, all: all.slice(0, 60) + ' … ' + all.slice(-40), map: map.turns.length, hits, none });
   ok(m.ops.join() === asked && cost === 1 && handle === 'device-unreachable', `the agent was asked nothing for them (${m.ops.length - 1}), six pages cost ${cost} look at the machine, and a page of lines begun on the agent's file is refused by name (${handle})`, { ops: m.ops, cost, handle });
-  const before = m.looks, each = await pages(service(copyOf(SERVICE, '{ throttled: await standsStill(r) }', '{ throttled: false }', 'a look a page'))), looked = m.looks - before;
+  const before = m.looks, each = await pages(service(copyOf(SERVICE, '{ throttled: (r.since !== null && !r.end) || await standsStill(r) }', '{ throttled: false }', 'a look a page'))), looked = m.looks - before;
   ok(each === all && looked === 6, `RED (each page a look of its own): ${looked}`, looked);
   const two = await pages(service(copyOf(SERVICE, 'if (!r.byAgent && (liveWithHistory(r) || await standsStill(r))) return undefined;', 'if (!r.byAgent && liveWithHistory(r)) return undefined;', 'two sources')));
   ok(/^999/.test(two), 'RED (the agent asked under the line): its pages are of the new file, beside a window of the old one', two);
@@ -254,6 +283,10 @@ console.log('— ③ under the line the pages, the map and the search are the co
   const held = readersOf(hub)({ backend: 'claude', claudeSessionId: long, backendSessionId: long, cwd: CWD, host: m.id, buffer: '' }).raw(), n = m.ops.length;
   const g = await svc.gapInfo(lref), below = drawn((await svc.gapSlabAt(lref, g.fp, 0, g.gap.tailStartLine, { totalLines: g.gap.totalLines })).messages), full = await svc.fullTurnmap(lref, g.fp);
   const above = held.map((x) => (x.subtype === 'vs_copy_stands' ? '|large' : numberOf(JSON.stringify(x.message && x.message.content).slice(0, 60)))).filter(Boolean).join(' ');
+  // …and its search: every line of the copy, not only what the hub holds of it
+  const found = async (S) => { const at = []; for (let k = 0, before = null; k < 40; k++) { const p = await S.searchPage(lref, g.fp, 'VS-A2 ', { gap: g.gap, before }); at.push(...p.hits.map((h) => h.line), ...(p.oldWay ? ['the old way'] : [])); if (!p.more) break; before = p.before; } return at; };
+  const hit = await found(svc), listed = await found(service(copyOf(SERVICE, '(r.host && (!gap || isDeviceHandle(fp)))', 'r.host', 'what the hub holds alone'))), there = hit.length === 1 ? drawn((await svc.gapSlabAt(lref, g.fp, hit[0], hit[0] + 1, { totalLines: g.gap.totalLines })).messages) : '';
+  ok(there === '(2)' && listed.join() === 'the old way' && m.ops.length === n, `its search finds an answer far above what the window holds, by its line (${hit}: ${there}); RED (what the hub holds alone): ${listed}`, { hit, there, listed });
   ok(code === 'ECOPYREPLACED' && below.length > 0 && `${below} ${above}` === `${run(1, 40)} |large` && g.gap.totalLines === 80 && full.length === 40 && m.ops.length === n, `a conversation of 40 MB: the lines below what the window holds are the copy's own (${below}), its map all 40 turns, the agent asked nothing`, { code, below, above, gap: g.gap, full: full.length, ops: m.ops.slice(n) });
 }
 
@@ -335,18 +368,21 @@ console.log('— …and the mirror of it: a window the machine\'s agent drew, pa
   const blind = await scene({ bare: true }), taken = await scene({ bare: true, Host: copyOf(HOSTS, 'const same = s ? ofIt(its) && ', 'const same = s ? (!its || ofIt(its)) && ', 'no number for the same one').HostManager });
   ok(blind.drew === own.drew && blind.asks === own.asks && taken.drew === '999' && taken.asks === OF_COPY, `a machine that numbers no file: its agent's window is the agent's (${blind.asks}); RED (taken for the same file): pages of the old one under cards of the new: ${taken.asks}`, { blind, taken });
   // …its file landed meanwhile (any window's look): the copy is what that window was drawn from, and answers where the agent does not
-  const landed = async ({ Host = hub.HostManager, Service, beside = false, ...how }) => {   // `beside`: another page attached while the machine was silent, and its live history is the old copy's
-    const c = newId(), x = machine(hub, Host), srv = server(hub, x), q = srv.page(), of = { backend: 'claude', backendSessionId: c, cwd: CWD, host: x.id };
+  const landed = async ({ Host = hub.HostManager, Service, WSH = hub.WSH, beside = false, mark, ...how }) => {   // `beside`: another page attached while the machine was silent, and its live history is the old copy's; `mark`: an attach before its page came gave it one
+    const c = newId(), x = machine(hub, Host), srv = server({ ...hub, WSH }, x), q = srv.page(), of = { backend: 'claude', backendSessionId: c, cwd: CWD, host: x.id };
     claude(c, turns(c, 1, 3)); await x.look(c); claude(c, turns(c, 7, 12)); srv.live('sess-1', c);
     const ask = routes(hub, srv.madeBy('sess-1', q), x.hm, Service), first = await ask('messages', { ...of, webuiId: 'sess-1' });
     if (beside) { x.away = true; await q.live('sess-1'); x.away = false; x.hm._hostDownUntil?.clear(); }
     const word = await x.look(c); Object.assign(x, how);
-    const a = await ask('messages', { ...of, by: 'agent', offset: '0', limit: '50' }); return `${first.byAgent} ${word} ${a.notLoaded ? a.readerCause : drawn(a.messages)}`;
+    const a = await ask('messages', { ...of, by: 'agent', offset: '0', limit: '50', rs: mark }); return `${first.byAgent} ${word} ${a.refused || (a.notLoaded ? a.readerCause : drawn(a.messages))}`;
   };
   const known = await landed({ away: true }), forgot = await landed({ away: true, Host: copyOf(HOSTS, KEPT, '', 'which file not kept').HostManager }), NEWER = `true null ${run(7, 12)}`;
   ok(known === NEWER && forgot === 'true null unreachable', `the file it was drawn from lands, and the machine goes away: its older page is that copy's (${known}); RED (what the agent read not kept): ${forgot}`, { known, forgot });
-  const alone = await landed({ beside: true, deaf: true }), with1 = await landed({ beside: true, deaf: true, Service: served('const own = r.byAgent, live', 'const own = false, live', 'by the live list') });
-  ok(alone === NEWER && with1 === `true null ${run(1, 3)}`, `…and never by a live history that another page drew from the copy before it: ${alone}; RED: ${with1}`, { alone, with1 });
+  const heldMark = await landed({ away: true, mark: '1' }), judged = await landed({ away: true, mark: '1', Service: served('ref.byAgent !== true && /^', '/^', 'its mark judged') });
+  ok(heldMark === NEWER && judged === 'true null resident-moved', `…nor is that landing another file to it, whatever mark of a copy it holds: ${heldMark}; RED (judged by that mark): ${judged}`, { heldMark, judged });
+  const KEEPS = copyOf(SOCKET, '(had === true || landedSince(s)) && !copyStandsNow(s);', 'had === true && !copyStandsNow(s);', 'kept past the landing');   // (step A3 lets that history go as the file lands: two guards for one thing)
+  const alone = await landed({ beside: true, deaf: true, WSH: KEEPS }), with1 = await landed({ beside: true, deaf: true, WSH: KEEPS, Service: served('const own = r.byAgent, live', 'const own = false, live', 'by the live list') });
+  ok(alone === NEWER && with1 === `true null ${run(1, 3)}`, `…and never by a live history that another page drew from the copy before it, were that one still there: ${alone}; RED: ${with1}`, { alone, with1 });
   const bare = await scene({ deaf: 'status' }), dressed = await scene({ deaf: 'status', Service: served('    if (await notItsCopy(r)) return { chatStatus: session', '    if (false) return { chatStatus: session', 'the numbers of the copy') });
   ok(bare.drew === own.drew && bare.status === '{"permissionMode":"plan"}' && /"stand-in"/.test(dressed.status), `its agent gives the page and not its numbers: none are said, and the mode, which this hub knows itself, is (${bare.status}); RED: the old copy's: ${dressed.status}`, { bare, dressed });
   const none = await scene({ copied: false }), SHORT = ['const COPY_STAT_MS = 3000;', 'const COPY_STAT_MS = 30;'], stuck = await scene({ stuck: 8000, Host: copyOf(HOSTS, ...SHORT, 'a short wait').HostManager }), waits = await scene({ stuck: 1000, Host: copyOf(HOSTS, [SHORT, ['s = await Promise.race([asked, silent]);', 's = await asked;']], null, 'a wait without end').HostManager });
@@ -475,16 +511,16 @@ console.log('— ⑤ a hub started again with the machine off; a landing cut in 
     const said = w.moved(), b = await w.open('view-1', early, twin);
     return `${drawn(a.messages)} · ${said} · ${drawn(b.messages)}`;
   };
-  const deaf = await first(() => copyOf(HOSTS, '    STANDS.recordsBy((fp) => this._standsWord(fp));', '    ', 'its record nobody\'s to ask').HostManager, 40), hears = await first(() => hub.HostManager, 4000);
+  const deaf = await first(() => copyOf(HOSTS, '    STANDS.recordsBy((fp) => this._copyRecord(fp));', '    ', 'its record nobody\'s to ask').HostManager, 40), hears = await first(() => hub.HostManager, 4000);
   ok(hears === `${run(1, 3)} · view-1@the other · ${run(1, 3)} |waits`, `started again, and first opened by the other machine's window: the copy's record is asked then, and that window told: ${hears}`, hears);
   ok(deaf === `${run(1, 3)} ·  · ${run(1, 3)}`, `RED (nobody asks its record): ${deaf}`, deaf);
   // …and a LIVE conversation of that machine: drawn before the record answered it bears no line, whatever is known by the time it is answered. Its
   // history goes once, and is read again with the line. `when`: the record's word comes while the history is being made, or behind the answer
   const lives = async (when, { WSH, SS } = {}) => {
     hub = start(); let word; const x = machine(hub, hub.HostManager, m.id), srv = server({ ...hub, ...(WSH ? { WSH: WSH() } : {}), ...(SS ? { SS: SS() } : {}) }, x), p = srv.page(); x.hm._state.hosts.push({ id: x.also = m.id + 'b', name: 'Q', transport: 'dial' });
-    hub.STANDS.recordsBy(() => (when === 'meanwhile' ? 'waits' : new Promise((r) => { word = r; })));
+    hub.STANDS.recordsBy(() => (when === 'meanwhile' ? { word: 'waits' } : new Promise((r) => { word = () => r({ word: 'waits' }); })));
     srv.live('sess-1', early, x.also);
-    const a = await p.live('sess-1'); if (word) word('waits'); await new Promise((r) => setTimeout(r, 5));
+    const a = await p.live('sess-1'); if (word) word(); await new Promise((r) => setTimeout(r, 5));
     const b = await p.live('sess-1'); await new Promise((r) => setTimeout(r, 5)); const c = await p.live('sess-1'); await new Promise((r) => setTimeout(r, 5));
     return `${[a, b, c].map((f) => `${drawn(f.messages)} ${f.copyStands}`).join(' · ')} · ${p.order('sess-1')}`;
   };
@@ -497,7 +533,7 @@ console.log('— ⑤ a hub started again with the machine off; a landing cut in 
   ok(unheard === `${BARE} · ${BARE} · ${BARE} · attached attached attached`, `RED (the record's word not heard by a live one): ${unheard}`, unheard);
   // a copy the line cannot be laid in is not read for ever
   const noLine = () => copyOf(STORE, '    this._all = STANDS.withStands(this._all, jsonl, fp);\n', '', 'no place for the line');
-  const onceOnly = await lives('behind', { SS: noLine }), ever = await lives('behind', { SS: noLine, WSH: () => copyOf(SOCKET, 'else if (s._historyLoaded && s._copyLet !== now) letCopyGo(s, sid);', 'else if (s._historyLoaded) letCopyGo(s, sid);', 'let go each time') });
+  const onceOnly = await lives('behind', { SS: noLine }), ever = await lives('behind', { SS: noLine, WSH: () => copyOf(SOCKET, '(!agrees && s._copyLet !== now)', '(!agrees)', 'let go each time') });
   ok(onceOnly === `${BARE} · ${BARE} · ${BARE} · attached let-go attached attached` && (ever.match(/let-go/g) || []).length > 3, `a copy the line finds no place in: let go once: ${onceOnly}; RED: ${ever}`, { onceOnly, ever });
 }
 
@@ -520,7 +556,7 @@ console.log('— ⑥ the sweep by age: the last copy of those records stays');
     claude(c, turns(c, 1, 3)); await m.look(c); fs.rmSync(path.join(at, `${c}.jsonl.meta`)); fs.mkdirSync(path.join(at, `${c}.jsonl.meta`)); fs.utimesSync(path.join(at, `${c}.jsonl`), old, old);
     await m.hm.sweepJsonlCache(); return fs.existsSync(path.join(at, `${c}.jsonl`));
   };
-  const kept = await unread(hub), lost = await unread(copyOf(HOSTS, "catch (e) { if (e && e.code === 'ENOENT') return null; throw e; }", 'catch { return null; }', 'a failed read is no word'));
+  const kept = await unread(hub), lost = await unread(copyOf(HOSTS, "catch (e) { if (e && e.code === 'ENOENT') return { word: null, landedAt, read }; throw e; }", 'catch { return { word: null, landedAt, read }; }', 'a failed read is no word'));
   ok(kept === true && lost === false, 'a copy whose record could not be read stays until a sweep can read it; RED (a failed read taken for «it does not stand»): gone', { kept, lost });
   // …the word keeps no copy of a machine that is no more: one that left the list by another road, and one removed here
   const parted = async ({ HostManager: HM }, how) => {
