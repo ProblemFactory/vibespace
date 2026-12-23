@@ -600,7 +600,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       const v = roads(fakeView(C, [A], 260, 310), C), nc = cardsFor(v); v._attnDock = strip(); v._fetchMessages = failing.bind(v);
       globalThis.__cnToasts = []; nc._pass();
       const res = await nc.land(A.id);
-      ok(res === 'end' && gateOf(v._attnDock.classList.contains('cad-mark')) && !globalThis.__cnToasts.length && verdictOf(v.log.includes('scrollToBottom')), 'RED-able (r11 — 7ec6c6dcf: «end», the strip unmarked, nothing said): an open card whose read came back UNKNOWN (a page that failed) ends at the live end and MARKS the strip where it waits (the ask flash, its count in the fill) — never silent', { res, mark: v._attnDock.className, toasts: globalThis.__cnToasts, log: v.log.slice(-5) });
+      ok(res === null && gateOf(v._attnDock.classList.contains('cad-mark')) && globalThis.__cnToasts.join() === 'Couldn\'t load that part of the conversation' && v._windowStart === 260 && !v.log.some((l) => /scrollToBottom|jumpTo/.test(l)), 'RED-able (r11 — 7ec6c6dcf: «end», the strip unmarked, nothing said; r16806 — taken to the live end, nothing said): an open card whose read came back UNKNOWN (a page that failed) moves nothing, is SAID, and MARKS the strip where it waits (the ask flash, its count in the fill)', { res, mark: v._attnDock.className, toasts: globalThis.__cnToasts, log: v.log.slice(-5) });
       clearTimeout(nc._dockMarkT);
       const v2 = roads(fakeView(C, [X], 260, 310), C), nc2 = cardsFor(v2); v2._attnDock = strip();
       globalThis.__cnToasts = []; nc2._pass();
@@ -610,7 +610,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       const v3 = roads(fakeView(C, [A], 260, 310), C), nc3 = cardsFor(v3); v3._attnDock = strip(); v3._attnDock.hidden = true; v3._fetchMessages = failing.bind(v3);
       nc3._pass();
       const r3 = await nc3.land(A.id);
-      ok(r3 === 'end' && !v3._attnDock.classList.contains('cad-mark'), '…the control: a strip that is not shown is never marked (nothing to point at)', { r3, mark: v3._attnDock.className });
+      ok(r3 === null && !v3._attnDock.classList.contains('cad-mark'), '…the control: a strip that is not shown is never marked (nothing to point at)', { r3, mark: v3._attnDock.className });
       globalThis.__cnToasts = []; }
     // THE INDEX ROAD, the REAL jumpToIndex: press 1's read is done and its jump's page is out when press 2 lands
     { const C = conv(310, [10, 290]), A10 = askOf(C, 10), A290 = askOf(C, 290);
@@ -795,9 +795,9 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
     // the last search reveal (or jump target) 1.6 s after a teleport; it wrote the reveal's stamps and a navigation, and r4's
     // default stale dropped a ↓ or a send pressed in that window — through the REAL _setStableHeights / _scrollElStable
     // (chat-view-seek.js), the REAL _scrollToRange (chat-search.js) and the REAL _noteUserNav / _navigatedSince / _readerActs /
-    // jumpToBottom (chat-view.js); A SEND IS THE PERSON'S ACT (B-172e — a touch on the list during its fetch dropped it); ④'s
-    // tail road puts back; the put-back re-opens the run the reader was reading inside
-    console.log('⑩e THE TAIL r5 — a replay is nobody\'s act (one list of reader-act stamps); a send lands whatever the scroll; the tail road puts back; the put-back re-opens the reader\'s run');
+    // jumpToBottom (chat-view.js); A SEND IS THE PERSON'S ACT (B-172e — a touch on the list during its fetch dropped it); a landing
+    // whose read failed moves nothing; the put-back re-opens the run the reader was reading inside
+    console.log('⑩e THE TAIL r5 — a replay is nobody\'s act (one list of reader-act stamps); a send lands whatever the scroll; a landing whose read failed moves nothing; the put-back re-opens the reader\'s run');
     const SEEKS = read('src/lib/chat-view-seek.js'), SRCH = read('src/lib/chat-search.js');
     const methodOf = (SRC, head, next) => {
       const a = SRC.indexOf(head), b = a < 0 ? -1 : SRC.indexOf(next, a);
@@ -900,8 +900,8 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
         else ok(o === 'card' && moved === false && v._windowStart === 100 && !v._pinned, '…while a newer PRESS during its fetch (a card landing at c120) answers for the view instead — the send\'s page dropped, the landing stays', r);
       } finally { globalThis.fetch = fetch0; }
     }
-    // ④'S TAIL ROAD PUTS BACK (r5 — the acceptance's (B): a mid-history reader, the read failed ⇒ unknown, the tail loaded, the
-    // show failed ⇒ the live end, pinned): the reader back at their record c120, 40 px down, said once
+    // A MID-HISTORY READER STAYS WHEN THE READ FAILS (r5 — the acceptance's (B): the read failed ⇒ unknown, the tail loaded, the show
+    // failed ⇒ the live end, pinned; it was put back since. r16806: nothing is loaded for what is not known — the reader never left)
     { const C = conv(310, [300]), A = askOf(C, 300);
       const v = roads(fakeView(C, [A], 100, 150), C), nc = cardsFor(v);
       const draw0 = v._onCreateMessage;
@@ -911,7 +911,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       v._pinned = false; nc._pass(); globalThis.__cnToasts = [];
       nc._readerLine = () => { const el = v._elements.get('c120'); return el && el.isConnected ? { el, top: 40 } : null; };
       const res = await nc.land(A.id);
-      ok(res === null && v._windowStart === 100 && !v._pinned && gateOf(v.log.includes('expect:needsPutBack')) && globalThis.__cnToasts.length === 1, 'RED-able (r5 minor — 497beb03: the reader left at the live end 260..310, pinned): ④\'s tail road, its show failed — the reader PUT BACK at the record they were reading (the window 100..150, unpinned, c120 where it stood) and the toast once', { res, window: `${v._windowStart}..${v._windowEnd}`, pinned: v._pinned, toasts: globalThis.__cnToasts.length, log: v.log.filter((l) => /jumpTo|expect|pinned/.test(l)) }); }
+      ok(res === null && v._windowStart === 100 && !v._pinned && !v.log.some((l) => /jumpTo|needsPutBack/.test(l)) && globalThis.__cnToasts.length === 1, 'RED-able (r5 minor — 497beb03: the reader left at the live end 260..310, pinned): the landing\'s read failed — nothing is loaded and nothing moves (the window 100..150, unpinned), and the toast once', { res, window: `${v._windowStart}..${v._windowEnd}`, pinned: v._pinned, toasts: globalThis.__cnToasts.length, log: v.log.filter((l) => /jumpTo|expect|pinned/.test(l)) }); }
     // THE PUT-BACK RE-OPENS THE READER'S RUN (r5 — the acceptance's (C): the reader's line c120 inside a run they had opened; the
     // rebuilt window folds every run — no box, nothing was put back): the REAL revealRecord over a run model; a record hidden
     // inside the opened run (a CSS rule) puts back its run's FOLD LINE

@@ -84,6 +84,8 @@
  *                                  screen, NOWHERE else (lane needs-card-tail r10: the flow is history) — every one waits
  *                                  in the window's attention dock (dockOf)
  *   filingIndex(item, readPage, o) → the index of the record that filed it ABOVE a loaded window (the landing's read upward)
+ *   filingLine(item, readLines, o) → …and above the LIST: the file's line of that record (a conversation longer than its loaded part)
+ *   turnSpan(item, turns)        → {from, next}: between which lines of the file it lies, by the file's turns
  *   dockWords(needs, t)          → {text, title, n} | null — «waiting for you · an approval» / «· 3 approvals» / «· 3»
  *   dockOf(waiting, t)           → {n, newest, words} | null — THE ATTENTION DOCK's model (lane needs-card-tail r10)
  *   newestFirst(a, b)            → the later filing first, a same-ms tie by the item's id (the dock's newest, the announce's
@@ -669,6 +671,73 @@ async function filingIndex(item, readPage, { start = 0, end = null, total = null
   }
   if (top > 0) return null;
   return past(win) && await fromFirst() === true ? -1 : null; // the window starts at the first record and lies after the filing
+}
+/** THE SAME BY THE FILE's LINES (E8 unit 12; 主开发 r16782 / r16806). What the list's records say (above) is said of the LIST, and the list of
+ *  a conversation longer than its loaded part begins in the middle of its file: an ask filed before that was told «asked before the record
+ *  was kept», and it stands there. `turns` = the file's turn rows ({ line, ts }, in the file's order: the map such a conversation has).
+ *  turnSpan → { from, next, since, stop }: the line of the newest turn begun FILED_WINDOW_MS before the filing (a call that long ago may be
+ *  its own, placementOf; none: 0), and that of the first turn begun after it (none: Infinity). A stretch the program wrote a second time
+ *  stands behind its first place: of its turns none is newer than the one it came behind, so it moves neither line. `since` = when the turn
+ *  at `from` began, `stop` = the line of the turn that follows it in the file, whenever that began: what stands between is one turn. */
+function turnSpan(item, turns) {
+  const at = tsOf(item && { ts: item.createdAt });
+  let from = 0, next = Infinity, since = 0, stop = Infinity;
+  for (const x of Array.isArray(turns) ? turns : []) {
+    if (!x || !Number.isInteger(x.line) || !tsOf(x)) continue; // a turn made while the page is open has no line yet, and is no old one
+    if (tsOf(x) > at + SKEW_MS) { next = x.line; break; }
+    if (tsOf(x) <= at - FILED_WINDOW_MS && tsOf(x) > since) { from = x.line; since = tsOf(x); stop = Infinity; } else if (stop === Infinity) stop = x.line;
+  }
+  return { from, next, since, stop: Math.min(stop, next) };
+}
+/** `readLines(line, count)` → { rows: lean records, each with its `line`, from, to (the line after the last), holes } | null, asked page by
+ *  page from the span's first line until a record past the filing was read: the turn that follows it, at the latest (its line alone is no
+ *  proof: a map drawn of a file that was rewritten since names lines of the old one). `until` = the newest time the page knows of this
+ *  conversation: a record saved without a time is given the clock's when it is read, later than all of them, and says nothing of where it
+ *  stands. Pages are converted one by one, so one name may stand on two of them: the record placed is found by its place, and named by
+ *  the first one of its name AND time. What was read is judged in the order of its TIME: a stretch written again behind the filing comes in
+ *  with the page that proves it, and its last card stood nearest from below. A TURN THAT WENT ON FOR HOURS is not read from its front: what is
+ *  older than FILED_WINDOW_MS is passed by halves, twenty lines an ask (`end` = the file's last line, for the newest turn; a map that has no
+ *  such turn: from the front). A page that holds no time, or one older than the turn itself (a stretch written again), proves nothing: the
+ *  nearer half. A stretch of the SAME turn written again below the filing does pass for its older half: so a record placed after halves that
+ *  is older than any call of the item's is not believed, and the turn is read from its front.
+ *  → { id, line, ts }, the record that filed it; −1 = NO RECORD: the file's FIRST line was read, nothing before it is missing here
+ *  (`holes`), and the filing lies before all of it; null = unknown (a read failed; what is above was not read, or more than `pages` asks:
+ *  `onCut()`) */
+async function filingLine(item, readLines, { turns = [], until = Infinity, end = Infinity, page = 600, pages = 40, onCut = null } = {}) {
+  const at = tsOf(item && { ts: item.createdAt });
+  if (!at || typeof readLines !== 'function' || !(until > at + SKEW_MS)) return null;
+  const { from, next, since, stop } = turnSpan(item, turns);
+  const read = async (l, n) => { let p; try { p = await readLines(l, n); } catch { return null; } return p && Array.isArray(p.rows) ? { ...p, rows: p.rows.filter((r) => r && r.id != null && Number.isInteger(r.line)) } : null; }; // (a card the hub laid among them stands on no line)
+  let line = from, n = 0;
+  for (let hi = since ? Math.min(stop, Number(end) || Infinity) : line; hi - line > 2 * page && hi < Infinity && n < pages; n++) {
+    const mid = line + Math.floor((hi - line) / 2), p = await read(mid, 20);
+    if (!p) return null;
+    const when = p.rows.map(tsOf).filter((x) => x && x <= until);
+    if (when.length && when.every((x) => x >= since && x <= at - FILED_WINDOW_MS)) line = mid; else hi = mid;
+  }
+  let first = null, holes = false;
+  const walk = async () => { // from `line` on, until all that stands between it and the filing is in `rows`; undefined = that was not reached
+    const rows = [];
+    first = null; holes = false;
+    for (let whole = false; !whole; n++) {
+      if (n >= pages) { onCut?.(); return undefined; }
+      const left = next - line, p = await read(line, left >= 0 && left <= page ? left + 1 : page);
+      if (!p || !(Number(p.to) > line)) return undefined;
+      if (first == null) first = Number.isFinite(p.from) ? p.from : line;
+      rows.push(...p.rows); line = Number(p.to); holes = holes || p.holes === true;
+      whole = p.rows.some((r) => tsOf(r) > at + SKEW_MS && tsOf(r) <= until);
+    }
+    const byTime = rows.map((r, k) => ({ ...r, id: k })).sort((a, b) => tsOf(a) - tsOf(b));
+    const p = placementOf(item, byTime, { resolved: true }), own = p.at == null ? null : rows[p.at];
+    const hit = own && rows.find((r) => r.id === own.id && tsOf(r) === tsOf(own));
+    return hit ? { id: hit.id, line: hit.line, ts: tsOf(hit) } : null;
+  };
+  const halved = line !== from;
+  let hit = await walk();
+  if (halved && hit !== undefined && !(hit && hit.ts >= at - FILED_WINDOW_MS)) { line = from; hit = await walk(); }
+  if (hit !== null) return hit || null;
+  if (first !== 0) onCut?.(); // the filing lies before the first line read (a map of the file as it was): what stands above was not looked at
+  return first === 0 && !holes ? -1 : null;
 }
 
 /** The default formatter (the suite and the hub pass none): English with `{param}` filled — the client passes its `t`. */
@@ -1578,5 +1647,5 @@ module.exports = {
   AGENT_UPDATE_PRESS_WORDS,   // device-update unit 3: «Try once more» refused, its sentence by code
   receiptWords,   // r5176 (4)
   arrivalWords,
-  PAGE_TYPES, PAGE_CARDS, pageCardOf, vaultCardOf, PARKED_ASK_TYPES, isParkedAsk, FORYOU_HEADS, headWordOf, buttonsOf, buttonsNoteOf, OPENS, opensOf, endWordsOf, plainWordsOf, ROWS, ROW_OF, CHECK_AGAIN_TYPES, ANSWERS, CARDS, ACTION_IDENTITY, WAIT_ACTIONS, CARD_ACTION_TYPES, ANSWER_ACTION_TYPES, KINDS, KIND_WORDS: ONE, SURFACES, BY_TYPE, BY_ORIGIN, IDENTITY_FIELDS, SKEW_MS, FILED_WINDOW_MS, needOf, needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, dockWords, dockOf, newestFirst, announceWords, settledWords, surfaceOf, FILED, filedLine, PERSON_DECIDES, DECISION_ROWS, DECISION_ENDS, endsOf, STAMPS, isDecisionRow, offersClosers, CLOSERS, HIDDEN_BY, POINTER_ROWS, isPointer, isHidden, PRODUCER_ROWS, isProducerClosed, producerRefusal, closersOf, expiryWords, VIEWERS, VIEWER_ROLE, canDecide, clockWords, clockWordsPattern, decidedStamp, decisionCard, grantLifeOf, grantWords, verbsOf, runCardOf, standingCardOf, runStripOf, RUN_STRIP_MAX, factsDroppedWords, FACTS_DROPPED_WORDS, RUN_ALWAYS_WHY, RUN_WHY_AGAIN, RUN_HOSTS_WHY, RUN_MASKING, RUN_SHAPE, RUN_CMD_BODY_MAX, RUN_CMD_MAX, deadlineOf, DEADLINE_WORDS, DEADLINE_LIVE_MS, DEADLINE_WARN_MS, OUTCOME_ENDS, endOf, ruledOf, doorOf, STORED_WORDS_LEGACY
+  PAGE_TYPES, PAGE_CARDS, pageCardOf, vaultCardOf, PARKED_ASK_TYPES, isParkedAsk, FORYOU_HEADS, headWordOf, buttonsOf, buttonsNoteOf, OPENS, opensOf, endWordsOf, plainWordsOf, ROWS, ROW_OF, CHECK_AGAIN_TYPES, ANSWERS, CARDS, ACTION_IDENTITY, WAIT_ACTIONS, CARD_ACTION_TYPES, ANSWER_ACTION_TYPES, KINDS, KIND_WORDS: ONE, SURFACES, BY_TYPE, BY_ORIGIN, IDENTITY_FIELDS, SKEW_MS, FILED_WINDOW_MS, needOf, needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, filingLine, turnSpan, dockWords, dockOf, newestFirst, announceWords, settledWords, surfaceOf, FILED, filedLine, PERSON_DECIDES, DECISION_ROWS, DECISION_ENDS, endsOf, STAMPS, isDecisionRow, offersClosers, CLOSERS, HIDDEN_BY, POINTER_ROWS, isPointer, isHidden, PRODUCER_ROWS, isProducerClosed, producerRefusal, closersOf, expiryWords, VIEWERS, VIEWER_ROLE, canDecide, clockWords, clockWordsPattern, decidedStamp, decisionCard, grantLifeOf, grantWords, verbsOf, runCardOf, standingCardOf, runStripOf, RUN_STRIP_MAX, factsDroppedWords, FACTS_DROPPED_WORDS, RUN_ALWAYS_WHY, RUN_WHY_AGAIN, RUN_HOSTS_WHY, RUN_MASKING, RUN_SHAPE, RUN_CMD_BODY_MAX, RUN_CMD_MAX, deadlineOf, DEADLINE_WORDS, DEADLINE_LIVE_MS, DEADLINE_WARN_MS, OUTCOME_ENDS, endOf, ruledOf, doorOf, STORED_WORDS_LEGACY
 };

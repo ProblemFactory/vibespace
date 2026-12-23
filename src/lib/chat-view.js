@@ -5084,7 +5084,7 @@ class ChatView {
       // those lines drawn «not known», never an absent map (an answer with neither returns as before)
       if (this._disposed || !(data?.fullTurns?.length || data?.unjudged?.lines?.length)) return;
       this._gapMinimapActive = true; this._gapMapDraws = (this._gapMapDraws || 0) + 1;   // counted: an ask made again reads by it whether the map was drawn (_lineByMap)
-      if (!mapOnly) { this._gapBounds = { tailStartLine: data.tailStartLine, totalLines: data.totalLines }; this._gapStartFile = data.file || null; }   // r9822 MUST ONE: the road's mark is seeded from the file its start came from
+      if (!mapOnly) { this._gapBounds = { tailStartLine: data.tailStartLine, totalLines: data.totalLines, stamped: data.ceiling === 'stamp' }; this._gapStartFile = data.file || null; }   // r9822 MUST ONE: the road's mark is seeded from the file its start came from
       this._gapMapFile = data.file || null;   // E7 step two (主开发 r9479 (4)): the map's lines are lines of THIS file — a jump carries its mark back
       this._convoLastTs = data.lastTs; // newest real turn ts — anything past it in a
                                        // seek-loaded slab is a Date.now() fallback

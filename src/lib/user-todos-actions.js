@@ -206,6 +206,7 @@ export function inboxModel(app) {
         if (!v || v._disposed || typeof v.landOnItem !== 'function') continue;
         const wk = app.foryouRows?.keysForWin?.(winId) || [];
         if (!wk.some((k) => keys.includes(k))) continue;
+        if (v._historyNotShown && n < 36) continue;   // a history kept back while its window was hidden is on its way: it draws the window anew, and would take the landing with it
         if (loaded && ((v._messages && v._messages.length) || v._total > 0)) { v.landOnItem(item, { since }).catch(() => {}); return; }
       }
       if (++n < 40) setTimeout(tryLand, 250);

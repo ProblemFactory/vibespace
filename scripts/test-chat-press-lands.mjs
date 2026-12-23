@@ -22,7 +22,8 @@
 //      keeps a mark (`_missed`), and a rewind pressed on it is refused; the mark goes when the window is drawn anew
 //   §8 THE LIST HAS TWO EDGES (主开发 r16782 / r16806): a window's edge moves by what came, never by what was asked (_extendTop, _extendBottom,
 //      jumpToIndex), and a page up or down that came short is said; a For-you item's landing (chat-needs-card land) says «asked before the record was kept»
-//      only where the hub says at that press that its list begins at the file's first line (_listFromFirst)
+//      only where the hub says at that press that its list begins at the file's first line (_listFromFirst); it LOOKS BEFORE IT MOVES: the list, then the
+//      file by its lines (foryou-actions filingLine), nothing drawn till the record is found; not found: nothing moved, and said
 // REDS: each cure taken out of a copy by a string-exact edit, judged on the witness its own legs name.
 import { anchored } from './scratch.mjs';   // FIRST (B-ba47, §113): the re-home before any of the tree's modules
 import fs from 'node:fs';
@@ -37,7 +38,7 @@ const leg = async (name, fn) => { try { await fn(); } catch (e) { ok(false, `${n
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const J = (x) => JSON.stringify(x);
 if (typeof globalThis.requestAnimationFrame !== 'function') globalThis.requestAnimationFrame = (f) => setTimeout(f, 0);   // a search jump waits two frames before it looks for its card
-const VIEW_JS = 'src/lib/chat-view.js', SEEK_JS = 'src/lib/chat-view-seek.js', MAP_JS = 'src/lib/chat-minimap.js', NEEDS_JS = 'src/lib/chat-needs-card.js';
+const VIEW_JS = 'src/lib/chat-view.js', SEEK_JS = 'src/lib/chat-view-seek.js', MAP_JS = 'src/lib/chat-minimap.js', NEEDS_JS = 'src/lib/chat-needs-card.js', FORYOU_JS = 'src/foryou-actions.js';
 const { ChatView } = await import(pathToFileURL(path.join(REPO, VIEW_JS)).href);
 const { ChatMinimap } = await import(pathToFileURL(path.join(REPO, MAP_JS)).href);
 const MU = mutantCopies('press-lands', REPO);
@@ -982,26 +983,255 @@ await leg('§8 «no record» is said only of the file\'s first line', async () =
       async _fetchMessages(o, n) { return list.slice(o, o + n); }, async _gapFetch(url) { if (/[?&]info=1&/.test(url)) asks++; return gap === undefined ? { ok: false, data: null, code: 'storage' } : { ok: true, data: { gap } }; }, ...over });
     const nc = Object.assign(new NC(x.v), { keys: () => ['claude:y'], render() { }, _cardOf: () => null, _onScreen: () => false, _dockMark() { return true; } });
     const r = await nc.land(item.id);
-    return `${r} ${landSaid.map((s) => (KEPT.test(s) ? 'kept' : s)).join('|') || 'silent'} ${asks}`;
+    return `${r} ${landSaid.map((s) => (KEPT.test(s) ? 'kept' : s === SAID.part ? 'unread' : s === 'The record that filed it is not drawn in this chat' ? 'unfound' : s)).join('|') || 'silent'} ${asks}`;
   };
   const NC = await needsWithout('said'), kept = { over: { _historyNotShown: true } }, unread = { over: { _historyNotLoadedEl: { isConnected: true } } };
   /** the conversation redrawn while the hub is asked (its history read again): the answer is of a list that is gone */
-  const crossed = { over: { _historyAt: true, async _gapFetch() { this._gapRedraws = (this._gapRedraws || 0) + 1; return { ok: true, data: { gap: null } }; } } };
+  const crossed = (times) => ({ over: { _historyAt: true, async _gapFetch() { if (times-- > 0) this._gapRedraws = (this._gapRedraws || 0) + 1; return { ok: true, data: { gap: null } }; } } });
   const told = [await end(NC, null), await end(NC, { tailStartLine: 0 }), await end(NC, null, { start: 0 })], dark = [await end(NC, { tailStartLine: 6000 }), await end(NC, { tailStartLine: 6000 }, { start: 0 }), await end(NC, undefined)], away = [await end(NC, null, kept), await end(NC, null, unread), await end(NC, null, { list: ofPart }), await end(NC, null, { list: ofPart, start: 0 })];
   ok(told.every((x) => x === 'end kept 1'), 'the hub says there is no older part, or one that begins at line 0: «asked before the record was kept»', told);
-  ok(dark.every((x) => x === 'end silent 1'), 'its list begins further down the file, or it could not say: not known, and the sentence is not said', dark);
-  ok(await end(NC, null, crossed) === 'end silent 0', 'the conversation drawn again while the hub was asked: the answer is of the list before it, and the sentence is not said', await end(NC, null, crossed));
-  ok(away.every((x) => x === 'end silent 0'), 'a history kept back or not loaded (the list is the program\'s own output till then), a conversation whose earlier part is not here, in the window or on the page read: the same, and the hub is not asked', away);
+  ok(J(dark) === J(['null unfound 1', 'null unfound 1', 'null unread 1']), 'its list begins further down the file, or it could not say: not known, and the sentence is not said', dark);
+  const over = [await end(NC, null, crossed(1)), await end(NC, null, crossed(9))];
+  ok(J(over) === J(['end kept 0', 'null unread 0']), 'the conversation drawn again while the hub was asked: the answer is of the list before it, so it is asked once more; drawn again under that one too, the sentence is not said: that part could not be loaded', over);
+  ok(away.every((x) => x === 'null unfound 0'), 'a history kept back or not loaded (the list is the program\'s own output till then), a conversation whose earlier part is not here, in the window or on the page read: the same, and the hub is not asked', away);
   const red = {
     released: await end(await needsWithout('released', [['const fromFirst = async () => !cut && await view._listFromFirst?.();', 'const fromFirst = async () => true;']]), { tailStartLine: 6000 }),
     failed: await end(NC, undefined, { Of: await seekWithout('failed', [['gap = this._askStill(rec) && r.ok && r.data ? r.data.gap : undefined;', 'gap = r.data ? r.data.gap : null;']]) }),
-    crossed: await end(NC, null, { ...crossed, Of: await seekWithout('crossed', [['gap = this._askStill(rec) && r.ok && r.data ?', 'gap = r.ok && r.data ?']]) }),
+    crossed: await end(NC, null, { ...crossed(9), Of: await seekWithout('crossed', [['gap = this._askStill(rec) && r.ok && r.data ?', 'gap = r.ok && r.data ?']]) }),
     kept: await end(NC, null, { ...kept, Of: await seekWithout('kept', [[' || this._historyNotShown || this._historyNotLoadedEl?.isConnected) return false;', ' || this._historyNotLoadedEl?.isConnected) return false;']]) }),
     unread: await end(NC, null, { ...unread, Of: await seekWithout('unread', [[' || this._historyNotLoadedEl?.isConnected) return false;', ') return false;']]) }),
     window: await end(await needsWithout('cutwindow', [['let cut = cutOff(view._messages);', 'let cut = false;']]), null, { list: ofPart, start: 0 }),
     page: await end(await needsWithout('cutpage', [['cut = cut || cutOff(msgs);', '']]), null, { list: ofPart }),
   };
   ok(Object.values(red).every((x) => /^end kept /.test(x)), 'RED (as released; a failed ask, an answer crossed by a redraw, a history kept back, one not loaded, a missing part in the window, on the page): the false sentence', red);
+});
+
+// ── §8, the landing ──
+const { filingLine, turnSpan } = (await import(pathToFileURL(path.join(REPO, FORYOU_JS)).href)).default, { leanRecord } = await import(pathToFileURL(path.join(REPO, NEEDS_JS)).href);
+const secondOf = (line) => T0 - 9000000 + line * 1000;
+/** A SAVED CONVERSATION of 9000 lines, a second a line, a record every fourth line: a person's turn every 400, the agent's cards between, its ask filed by the CLI at each line of `filed`.
+ *  `twice` = [from, to, at]: the program wrote those lines once more at `at`, ids and times and all */
+const savedOf = ({ filed = [], twice = null } = {}) => Array.from({ length: 2250 }, (_, k) => {
+  const line = k * 4, own = twice && line >= twice[2] && line < twice[2] + twice[1] - twice[0] ? line - twice[2] + twice[0] : line;
+  const m = { id: `s:u:L${own}`, uuid: `uuid-${own}`, srcLine: line, ts: secondOf(own), role: own % 400 ? 'assistant' : 'user', content: [{ type: 'text', text: 'x' }] };
+  return filed.includes(own) ? { ...m, role: 'tool', toolName: 'Bash', toolCallId: `t${own}`, content: [{ type: 'tool_use', input: { command: 'vibespace-ask "Ship it?"' }, output: '' }] } : m;
+});
+const askAt = (line, over = {}) => ({ id: 'ut-ask0000040', status: 'open', kind: 'action', urgency: 'normal', sessionKey: 'claude:y', origin: 'agent', by: 'agent', text: 'Ship it?', createdAt: line === null ? secondOf(0) - 3 * 3600e3 : secondOf(line) + 1200, ...over });
+const turnsOf = (saved) => saved.filter((m) => m.role === 'user').map((m) => ({ ts: m.ts, line: m.srcLine }));
+const CUT_CARD = { id: 's:h:cut', ts: secondOf(0) - 1000, role: 'system', content: [{ type: 'text', text: 'x', say: 'earlier-not-here' }] };
+await leg('§8 the record by the file\'s lines', async () => {
+  /** the landing's read over that file: where it says the record is, and the pages it asked for */
+  const find = async (fn, at, { saved = savedOf({ filed: [at] }), turns = turnsOf(saved), page = null, ...o } = {}) => {
+    const reads = [];
+    const readLines = async (line, count) => { reads.push(`${line}+${count}`); const to = Math.min(9000, line + count); const p = { from: line, to, rows: saved.filter((m) => m.srcLine >= line && m.srcLine < to).map((m) => ({ ...leanRecord(m), line: m.srcLine })) }; return page ? page(p, line) : p; };
+    const r = await fn(askAt(at), readLines, { turns, until: secondOf(8996), ...o });
+    return `${r && typeof r === 'object' ? `${r.id}@${r.line}` : r} ${reads.join(' ')}`;
+  };
+  const fromLine = (n) => (p) => ({ ...p, from: n, rows: p.rows.filter((r) => r.line >= n) });
+  const above = await find(filingLine, 2404), last = await find(filingLine, 5996), before = await find(filingLine, null), span = turnSpan(askAt(2404), turnsOf(savedOf()));
+  ok(above === 's:u:L2404@2404 1200+600 1800+600 2400+401' && last === 's:u:L5996@5996 4800+600 5400+601' && before === '-1 0+1' && span.from === 1200 && span.next === 2800, 'read from the last turn begun a quarter of an hour before the filing to the first turn after it, that one with it, and no line further: the asks filed at lines 2404 and 5996; one filed before the file\'s first line, which was read: no record', { above, last, before, span });
+  // what a page may be instead: cut short (the hub's bound), begun lower than asked, failed; more pages than the bound; a map with no lines; a file whose earlier part is not here
+  const cut = await find(filingLine, 2412, { turns: [{ ts: secondOf(1200), line: 2400 }], page: (p, line) => ({ ...p, to: line + 8, rows: p.rows.filter((r) => r.line < line + 8) }) });
+  const low = await find(filingLine, null, { page: fromLine(40) }), none = await find(filingLine, 2404, { page: () => null }), threw = await find(filingLine, 2404, { page: () => { throw new Error('gone'); } }), short = await find(filingLine, null, { page: (p) => ({ ...p, holes: true }) });
+  let ran = 0; const far = await find(filingLine, 5992, { turns: [{ ts: secondOf(0), line: 0 }], pages: 2, onCut: () => ran++ }), bare = await find(filingLine, 404, { turns: [{ ts: secondOf(404) }] }), newest = await find(filingLine, 8996);
+  ok(cut === 's:u:L2412@2412 2400+600 2408+600 2416+600', 'pages that end before they were asked to, in the last turn of the map: read on from where each ended, until a record past the filing', cut);
+  ok(low === 'null 0+1 1+600' && short === 'null 0+1' && [none, threw].every((x) => x === 'null 1200+600') && far === 'null 0+600 600+600' && ran === 1 && bare === 's:u:L404@404 0+600' && newest === 'null ',
+    'a page that did not reach the first line, a file whose earlier part is not here, a read that failed, one that would take more pages than the bound (told apart: that part was not read), a filing later than all the page knows: not known, never «no record»; turns with no line: read from the first', { low, short, none, threw, far, ran, bare, newest });
+  // a stretch the program wrote a second time, far below its first place and right behind it
+  const twice = await find(filingLine, 2404, { saved: savedOf({ filed: [2404], twice: [1200, 2800, 4800] }) }), near = await find(filingLine, 2404, { saved: savedOf({ filed: [2404], twice: [2400, 2600, 2600] }) });
+  const part = { saved: savedOf({ filed: [2404], twice: [800, 1200, 2800] }) }, tail = { saved: savedOf({ filed: [2404], twice: [800, 1200, 2408] }) }, ended = await find(filingLine, 2404, part), behind = await find(filingLine, 2404, tail), READ = '1200+600 1800+600 2400+600';
+  ok(twice === above && near === above && ended === `s:u:L2404@2404 ${READ}` && behind === ended, 'a stretch written a second time, whole, right behind its first place, or a part of it that ends long before the filing, at the next turn or right behind the filing: the place it was first written at', { twice, near, ended, behind });
+  // a map drawn of a file that was rewritten since: the line it names for the next turn stands above the filing now; a turn that went on for hours, and one whose older half is a stretch written again
+  const old = { turns: [{ ts: secondOf(1200), line: 1200 }, { ts: secondOf(2800), line: 2400 }] }, hours = { turns: [{ ts: secondOf(0), line: 0 }], end: 9000 }, mixed = { turns: [{ ts: secondOf(2000), line: 2000 }], end: 9000, saved: savedOf({ filed: [4004], twice: [600, 2000, 4800] }) };
+  // …a stretch of that very turn written again below the filing, which passes for the turn's older half; a map with no line at all; one whose turns stand below the filing now
+  const same = { ...mixed, saved: savedOf({ filed: [5004], twice: [2400, 3400, 5200] }) }, passed = '5500+20 7250+20 6375+20 5500+600 6100+600';
+  let above2 = 0; const fromFront = await find(filingLine, 5004, same), noTurn = await find(filingLine, 404, { turns: [{ ts: secondOf(404) }], end: 9000 }), below = await find(filingLine, 2404, { turns: [{ ts: secondOf(1200), line: 3000 }, { ts: secondOf(2800), line: 3400 }], onCut: () => above2++ });
+  ok(fromFront === `s:u:L5004@5004 ${passed} 2000+600 2600+600 3200+600 3800+600 4400+600 5000+600` && noTurn === 's:u:L404@404 0+600' && below === 'null 3000+401' && above2 === 1, 'what the halves led to is older than any call of the item\'s: the turn is read from its front; no turn with a line: nothing is halved; the first page read begins past the filing: what stands above was not read, and that is told apart', { fromFront, noTurn, below, above2 });
+  const long = [await find(filingLine, 2604, old), await find(filingLine, 5992, hours), await find(filingLine, 4004, mixed)];
+  ok(long[0] === 's:u:L2604@2604 1200+600 1800+601 2401+600' && long[1] === 's:u:L5992@5992 4500+20 6750+20 5625+20 4500+600 5100+600 5700+600' && long[2] === 's:u:L4004@4004 5500+20 3750+20 2875+20 2875+600 3475+600', 'read on past a line of an old map until a record past the filing; a turn of hours passed by halves; a stretch written again in it is no proof of the time before it', long);
+  // a record saved without a time (it is given the clock's at each reading); a call made before the turn its item was filed in; one name on two pages; a card the hub laid in, which stands on no line
+  const change = (saved, line, over) => saved.map((m) => (m.srcLine === line ? { ...m, ...over } : m)), untimed = change(savedOf({ filed: [2404] }), 2008, { ts: secondOf(99999) }), named = change(change(savedOf({ filed: [2404] }), 2404, { id: 's:u:same' }), 1240, { id: 's:u:same' });
+  const laidPage = (p) => ({ ...p, rows: p.rows.flatMap((r) => (r.line === 2404 ? [r, leanRecord({ id: 's:hub:1', ts: secondOf(2404) + 100, role: 'system', content: [] })] : [r])) });
+  const odd = { untimed: await find(filingLine, 2404, { saved: untimed }), early: await find(filingLine, 2508, { saved: savedOf({ filed: [2388] }) }), named: await find(filingLine, 2404, { saved: named }), laid: await find(filingLine, 2404, { saved: savedOf(), page: laidPage }) };
+  ok(odd.untimed === above && odd.early === 's:u:L2388@2388 1600+600 2200+601' && odd.named === 's:u:same@2404 1200+600 1800+600 2400+401' && odd.laid === above, 'a card with no time of its own ends no reading; a call two minutes before its item, above the next turn, is that item\'s; of two records of one name the one of the placed time; a card on no line is no place', odd);
+  const src = read(FORYOU_JS), without = (tag, from, to) => MU.load(FORYOU_JS, anchored(src, from, to, `${tag}: the rule in ${FORYOU_JS}`), tag).filingLine;
+  const reds = {
+    firstline: await find(without('firstline', 'return first === 0 && !holes ? -1 : null;', 'return !holes ? -1 : null;'), null, { page: fromLine(40) }),
+    holes: await find(without('holes', 'return first === 0 && !holes ? -1 : null;', 'return first === 0 ? -1 : null;'), null, { page: (p) => ({ ...p, holes: true }) }),
+    firstplace: await find(without('firstplace', ' && tsOf(x) > since) { from', ') { from'), 2404, part),
+    nearplace: await find(without('nearplace', 'const hit = own && rows.find((r) => r.id === own.id && tsOf(r) === tsOf(own));', 'const hit = own;'), 2404, { saved: savedOf({ filed: [2404], twice: [2400, 2600, 2600] }) }),
+    onepage: await find(without('onepage', 'whole = p.rows.some((r) => tsOf(r) > at + SKEW_MS && tsOf(r) <= until);', 'whole = true;'), 2404),
+    bound: await find(without('bound', 'whole = p.rows.some(', 'whole = line > next || p.rows.some('), 2604, old),
+    halves: await find(without('halves', 'hi - line > 2 * page && ', 'false && '), 5992, hours),
+    copied: await find(MU.load(FORYOU_JS, anchored(anchored(src, 'x >= since && ', '', 'copied: the turn\'s own time'), 'if (halved && hit !== undefined && ', 'if (false && ', 'copied: the second look'), 'copied').filingLine, 4004, mixed),
+    ended: await find(without('ended', '.sort((a, b) => tsOf(a) - tsOf(b))', ''), 2404, part),
+    behind: await find(without('behind', '.sort((a, b) => tsOf(a) - tsOf(b))', ''), 2404, tail),
+    same: await find(without('same', 'if (halved && hit !== undefined && ', 'if (false && '), 5004, same),
+    above: await (async () => { let n = 0; const r = await find(without('unreadabove', 'if (first !== 0) onCut?.();', ''), 2404, { turns: [{ ts: secondOf(1200), line: 3000 }, { ts: secondOf(2800), line: 3400 }], onCut: () => n++ }); return `${r} ${n}`; })(),
+    untimed: await find(without('untimed', 'tsOf(r) > at + SKEW_MS && tsOf(r) <= until);', 'tsOf(r) > at + SKEW_MS);'), 2404, { saved: untimed }),
+    early: await find(without('early', 'if (tsOf(x) <= at - FILED_WINDOW_MS && ', 'if (tsOf(x) <= at - SKEW_MS && '), 2508, { saved: savedOf({ filed: [2388] }) }),
+    named: await find(without('named', 'r.id === own.id && tsOf(r) === tsOf(own)', 'r.id === own.id'), 2404, { saved: named }),
+    laid: await find(without('laid', 'r.id != null && Number.isInteger(r.line)', 'r.id != null'), 2404, { saved: savedOf(), page: laidPage }),
+  };
+  ok(reds.firstline === '-1 0+1 1+600' && reds.holes === '-1 0+1', 'RED (the first line not asked for; the missing files not): «no record» though a part above was never read', [reds.firstline, reds.holes]);
+  ok(reds.firstplace === 's:u:L1196@3196 2800+401' && reds.nearplace === 's:u:L2404@2604 1200+600 1800+600 2400+401', 'RED (the last turn in the file taken for the newest): a card that has nothing to do with the item; (the last of two places taken): the second place', [reds.firstplace, reds.nearplace]);
+  ok(/^s:u:L(2396|2400)@/.test(reds.bound) && / 1800\+601$/.test(reds.bound) && reds.halves.split(' ').length === 11 && /^s:u:L5992@/.test(reds.halves) && /^s:u:L1996@6196 /.test(reds.copied), 'RED (the map\'s line believed): the last card above it; (a long turn read from its front): ten large pages for six asks; (any older time taken for a proof, and what it led to believed): a card of the stretch written again', [reds.bound, reds.halves, reds.copied]);
+  ok(reds.ended === `s:u:L996@2996 ${READ}` && reds.behind === `s:u:L1196@2804 ${READ}` && reds.same === `s:u:L3396@6196 ${passed}` && reds.above === 'null 3000+401 0', 'RED (judged in the order of the file\'s lines): the copy\'s last card, twenty minutes older than the ask; (the halves believed): a card of the copy; (the lines above not told apart): nobody learns that they were not read', [reds.ended, reds.behind, reds.same, reds.above]);
+  ok(reds.onepage === 's:u:L1796@1796 1200+600' && reds.untimed === 's:u:L2396@2396 1200+600 1800+600' && /^s:u:L2508@2508 /.test(reds.early) && /^s:u:same@1240 /.test(reds.named) && /^s:hub:1@undefined /.test(reds.laid), 'RED (one page taken for enough; a card with no time taken for a record past the filing; begun at the last turn; by the name alone; the laid card kept): another record than the one that filed it, and no word of doubt', reds);
+});
+/** THE LANDING of an item filed at line `at`, over the REAL view's own roads: the hub's list begins at line `from` of the file (0: it holds the file whole), its last fifty cards drawn, the reader at the end. `answer(what, n)` = the hub's
+ *  reply in place of the true one (undefined: the true one); `box` false: what is landed on has no box; `acted` = the reader wheels while that ask is out; `listFails` = a page of the list cannot be read; `mapped` = the page's map is drawn
+ *  before the press ('late': it is asked, and comes behind the first page of the list); `mapOf` = what it says otherwise; `crossed` = the asks under which the conversation is drawn anew, one each time (its page keeps a record of each ask then:
+ *  history-at), its map gone with it and asked for by that drawing unless `asks` is false (it drew what is no list of the hub's); `slow` = the ask of the map that takes its time (the first, the second); `item` = the item's own facts; `over` = the view's */
+const landOn = async (NC, at, { Of = ChatView, from = 6000, filed = [at], answer = null, box = true, acted = null, listFails = false, mapped = false, mapOf = {}, crossed = [], asks = true, slow = 0, item = {}, over = {} } = {}) => {
+  const saved = savedOf({ filed }), held = saved.filter((m) => m.srcLine >= from), out = { asks: [], shown: [], marks: 0, navs: [], ends: 0, back: 0, lists: 0 }, it = askAt(at, item), open = it.status === 'open';
+  landSaid.length = 0;
+  let comes, maps = 0; const came = new Promise((r) => { comes = r; }), cuts = [...crossed], tick = () => new Promise((r) => setTimeout(r, 3));
+  const x = viewOf(Of, { _gapMinimapActive: false, _gapMapFile: null, _historyAt: crossed.length > 0, _total: held.length, _windowStart: held.length - 50, _windowEnd: held.length, _messages: held.slice(-50), _elements: new Map(), _pinned: true, _chatMinimap: fileMap(), _lastNavAt: 0,
+    app: { _inboxModel: { todos: { open: open ? [it] : [], resolved: open ? [] : [it] } } }, _noteUserNav(via) { out.navs.push(via); this._lastNavAt = Date.now(); }, _noteTailPress() { }, _scrollToBottom() { out.ends++; }, async jumpToBottom() { out.back++; this._teleported = false; return true; }, _updateRuns() { },
+    _onCreateMessage(m) { const el = new Card({ msgId: m.id, ts: m.ts, line: m.srcLine }); this._messageList.appendChild(el); this._elements.set(m.id, el); this._messages.push(m); },
+    async _fetchMessages(o, n) { out.lists++; if (listFails) throw new Error('storage'); if (mapped === 'late') { comes(); await tick(); } if (acted === 'list') { await tick(); this._lastPositionAt = Date.now(); await tick(); } return held.slice(o, o + n); },
+    async _gapFetch(url) {
+      const q = new URLSearchParams(url.split('?')[1]), line = Number(q.get('startLine')), what = q.get('info') === '1' ? 'info' : q.get('fullturnmap') === '1' ? 'map' : line, to = Math.min(9000, line + Number(q.get('count')));
+      out.asks.push(what);
+      if (what === 'map' && ++maps === slow) await tick();
+      if (what === 'info' && mapped === 'later') setTimeout(comes, 3);
+      if (what === 'map' && (mapped === 'late' || mapped === 'later')) await came;
+      if (cuts[0] === what) { cuts.shift(); this._gapRedraws = (this._gapRedraws || 0) + 1; this._forgetResident(); if (asks) this._initGapMinimap(); }
+      if (acted === what) { await tick(); this._lastPositionAt = Date.now(); await tick(); }
+      const own = answer ? answer(what, out.asks.length, out) : undefined;
+      if (own !== undefined) return own;
+      if (!from) return { ok: true, data: { gap: null } };   // a file the hub holds whole has no older part, no map and no page by its lines
+      if (what === 'info') return { ok: true, data: { gap: { tailStartLine: from, totalLines: 9000 } } };
+      if (what === 'map') return { ok: true, data: { fullTurns: turnsOf(saved), firstTs: secondOf(0), lastTs: secondOf(8996), tailStartLine: from, totalLines: 9000, ceiling: 'stamp', file: 'the-file', ...mapOf } };
+      return { ok: true, data: { fromLine: line, toLine: to, tailStartLine: from, totalLines: 9000, file: 'the-file', messages: saved.filter((m) => m.srcLine >= line && m.srcLine < to) } };
+    }, ...over });
+  const nc = Object.assign(new NC(x.v), { keys: () => ['claude:y'], render() { }, _cardOf: () => null, _onScreen: (id) => x.v._elements.has(id), _dockMark() { out.marks++; return true; }, _show(el) { if (box) out.shown.push(Number(el.dataset.line)); return box; } });
+  const land = async (what = it) => { const r = await nc.land(what); clearTimeout(x.v._cvRestoreTimer); clearTimeout(x.v._jumpGuardTimer); return r; };
+  if (mapped) { const p = x.v._initGapMinimap({ press: true }); if (mapped === true) await p; }
+  const res = await land();
+  return { ...x, ...out, out, land, res, said: landSaid.join(' | '), kept: x.list.wiped === 0 };
+};
+const NO_BOX = 'The record that filed it is not drawn in this chat';
+await leg('§8 the landing looks before it moves', async () => {
+  const NC = await needsWithout('looks'), hit = await landOn(NC, 2404), by = await landOn(NC, 2404, { mapped: true }), inside = await landOn(NC, 7004), before = await landOn(NC, null), whole = await landOn(NC, null, { from: 0 });
+  ok(hit.res === 'record' && hit.shown.join() === '2404' && hit.said === '' && hit.v._teleported === true && hit.asks.join() === 'info,map,1200,1800,2400,2104' && hit.navs.join() === 'jumpToAsk' && hit.out.ends === 0 && hit.out.marks === 1, 'an ask filed above the list: read by the file\'s lines, then the page round its record is drawn and that record shown; the strip, where it is answered, is marked', { res: hit.res, shown: hit.shown, said: hit.said, asks: hit.asks, navs: hit.navs, marks: hit.out.marks });
+  ok(by.res === 'record' && by.asks.join() === 'map,1200,1800,2400,2104' && by.lists === 0, 'the page\'s map says the record lies above the list: no page of the list is read for it', { asks: by.asks, lists: by.lists });
+  ok(inside.res === 'record' && inside.shown.join() === '7004' && inside.asks.length === 0 && inside.v._teleported === false && inside.v._windowStart === 231, 'one that stands in the list: by its place there, as before', { res: inside.res, shown: inside.shown, asks: inside.asks, at: inside.v._windowStart });
+  ok(before.res === 'end' && KEPT.test(before.said) && before.asks.join() === 'info,map,0' && before.kept && whole.res === 'end' && KEPT.test(whole.said) && whole.asks.join() === 'info', 'filed before the file\'s first line, which was read; the same where the hub holds the file whole: said, at the end', [before, whole].map((x) => [x.res, x.said, x.asks]));
+  const failed = { ok: false, data: null, code: 'storage' }, noPage = { answer: (what) => (what === 2400 ? failed : undefined) }, unread = { answer: (what) => (what === 0 ? failed : undefined) }, fewer = { answer: (what) => (what === 0 ? { ok: true, data: { fromLine: 0, toLine: 1, tailStartLine: 6000, messages: [CUT_CARD, savedOf()[0]] } } : undefined) };
+  const stays = (x) => x.res === null && x.kept && x.v._windowStart === x.v._total - 50 && x.out.ends === 0 && x.out.back === 0;
+  const dark = [await landOn(NC, 2404, noPage), await landOn(NC, null, unread), await landOn(NC, 2404, { answer: (what) => (what === 'map' ? failed : undefined) }), await landOn(NC, 2404, { from: 0, listFails: true })];
+  ok(dark.every((x) => stays(x) && x.said === SAID.part && x.out.marks === 1), 'a page above that cannot be read, the file\'s first page, the map, a page of the list of a file the hub holds whole: nothing moves, the strip is marked, and it is said that the part could not be loaded', dark.map((x) => [x.res, x.said, x.out.marks, x.asks]));
+  const away = [await landOn(NC, null, fewer), await landOn(NC, 2404, { over: { _historyNotShown: true } })];
+  ok(away.every((x) => stays(x) && x.said === NO_BOX && x.out.marks === 1) && away[1].asks.length === 0, 'an earlier file of the conversation that is not here; a history kept back that is on its way (the file is not asked: that history draws the window anew): nothing moves, and it is said that the record is not drawn here', away.map((x) => [x.res, x.said, x.asks]));
+  const old = await landOn(NC, null, { item: { status: 'done', resolvedBy: 'replied', resolvedAt: T0 } }), noList = await landOn(NC, 2404, { listFails: true });
+  ok(stays(old) && old.said === NO_BOX && old.out.marks === 0 && noList.res === 'record' && noList.said === '' && noList.asks.join() === 'map,1200,1800,2400,2104', 'an ANSWERED item with no record: the reader stays, and it is said; a page of the list that cannot be read: the file says where the record stands', { old: [old.res, old.said, old.out.ends], noList: [noList.res, noList.said, noList.asks] });
+  const again = await hit.land();
+  ok(again === 'record' && hit.out.shown.join() === '2404,2404' && hit.out.back === 0 && hit.out.asks.length === 6 && hit.out.marks === 2, 'pressed again on that page: its record is shown again and the strip marked again, and nothing is read', { again, shown: hit.out.shown, back: hit.out.back, asks: hit.out.asks, marks: hit.out.marks });
+  // a reader on a page read by its lines presses another item: the list is read from its end while that page stays, and only a record that was found takes them off it
+  const other = { id: 'ut-ask0000041', createdAt: secondOf(8900) + 1200 }, far = async (N) => { const x = await landOn(N, 2404, { filed: [2404, 8900] }), wiped = x.list.wiped, none = await x.land(askAt(null, { id: 'ut-ask0000042', status: 'done' })), stood = x.v._teleported === true && x.list.wiped === wiped && x.out.back === 0; const r = await x.land({ ...askAt(8900), ...other }); return `${none} ${stood} ${landSaid.join(' | ')} ${r} ${x.out.shown.join()} ${x.v._teleported} ${x.out.back}`; };
+  const jumped = await far(NC), rows = await far(await needsWithout('slab', [['if (view._teleported) { // a page drawn by its lines', 'if (false) { // a page drawn by its lines']]));
+  ok(jumped === `null true ${NO_BOX} record 2404,8900 false 0` && rows === `null true ${NO_BOX} record 2404,8900 true 0`, 'from a page read by its lines: an item with no record leaves them on it; one of the list\'s last fifty opens the list at its place, with no way over the live end. RED (the window that page replaced taken for loaded): the list\'s own record is drawn as a page of old lines', { jumped, rows });
+  // a waiting question whose row names its line and no place in the list (none, or −1 as the hub writes it); one whose line's page comes with no card: the search goes on
+  const row = { requestId: 'r1', msgId: 's:u:L2404', msgIndex: null, line: 2404, at: secondOf(2404) }, own = await landOn(NC, 2404, { item: { action: { type: 'main-ask', requestId: 'r1' } }, over: { _pendingAsks: [row] } }), placed = await landOn(NC, 7004, { item: { action: { type: 'main-ask', requestId: 'r1' } }, over: { _pendingAsks: [{ ...row, msgId: 's:u:L7004', msgIndex: 251, line: 7004 }] } });
+  const minus = await landOn(NC, 2404, { item: { action: { type: 'main-ask', requestId: 'r1' } }, over: { _pendingAsks: [{ ...row, msgIndex: -1 }] } });
+  const lost = { answer: (what) => (what === 3304 ? { ok: true, data: { fromLine: 3304, toLine: 3904, tailStartLine: 6000, messages: [] } } : undefined), item: { action: { type: 'main-ask', requestId: 'r1' } }, over: { _pendingAsks: [{ ...row, msgId: 's:u:gone', line: 3604 }] } }, second = await landOn(NC, 2404, lost), first = await landOn(await needsWithout('firstrung', [['last ? unfound() : undefined', 'unfound()']]), 2404, lost);
+  ok(minus.res === 'record' && minus.asks.join() === '2104' && minus.lists === 0 && second.res === 'record' && second.shown.join() === '2404' && second.said === '' && second.asks.join() === '3304,info,map,1200,1800,2400,2104' && first.res === null && first.said === NO_BOX, 'its place written as −1: the same; a line whose page holds no card: the record is looked for; RED: given up at that line', { minus: [minus.res, minus.asks], second: [second.res, second.shown, second.asks], first: [first.res, first.said] });
+  const others = { ...lost, answer: null }, third = await landOn(NC, 2404, others), taken = await landOn(await needsWithout('anycard', [['got && !last && hit.id != null && !view._searchCardEl(hit.id) ? null : got;', 'got;']]), 2404, others);
+  ok(third.res === 'record' && third.shown.join() === '2404' && third.said === '' && third.out.back === 1 && taken.res === 'record' && taken.shown.join() === '3604', 'a line whose page holds other cards, none of the question\'s name: the reader is put back and the record is looked for; RED: the card that stands at that line is shown for it', { third: [third.res, third.shown, third.said, third.asks, third.out.back], taken: [taken.res, taken.shown] });
+  ok(own.res === 'record' && own.shown.join() === '2404' && own.asks.join() === '2104' && own.lists === 0 && placed.res === 'record' && placed.asks.length === 0, 'a waiting question whose row names its own line: that line, and nothing is searched; one with a place in the list: by its place', { own: [own.res, own.asks, own.lists], placed: [placed.res, placed.asks] });
+  const red = {
+    released: await landOn(await needsWithout('released2', [['const at = await this._anchorLine(item, gone, read);', 'const at = null;']]), 2404),
+    unknown: await landOn(await needsWithout('unknown', [['if (at === -1) {', 'if (!at || at === -1) {']]), 2404, noPage),
+    fewer: await landOn(await needsWithout('fewer', [["holes: p.messages.some((m) => m?.content?.[0]?.say === 'earlier-not-here')", 'holes: false']]), null, fewer),
+    silent: await landOn(await needsWithout('silent', [['if (idx !== -1 || !isCard) return unfound();', '']]), null, { item: { status: 'done', resolvedBy: 'replied', resolvedAt: T0 } }),
+    words: await landOn(await needsWithout('words', [["else read[p?.miss === 'crossed' ? 'crossed' : 'failed'] = true;", "else if (p?.miss === 'crossed') read.crossed = true;"]]), 2404, noPage),
+    walked: await landOn(await needsWithout('walked', [['&& !this._aboveList(item)) idx', ') idx'], ["if (this._aboveList(item)) throw new Error('above the list');", '']]), 2404, { mapped: true }),
+    kept: await landOn(await needsWithout('kept2', [[' || view._historyNotShown) return null;', ') return null;']]), 2404, { over: { _historyNotShown: true } }),
+    searched: await landOn(await needsWithout('searched', [['if (ask && Number.isInteger(ask.line)', 'if (false && Number.isInteger(ask.line)']]), 2404, { item: { action: { type: 'main-ask', requestId: 'r1' } }, over: { _pendingAsks: [row] } }),
+  };
+  ok(red.released.res === null && red.released.said === NO_BOX && red.unknown.res === 'end' && KEPT.test(red.unknown.said) && red.fewer.res === 'end' && KEPT.test(red.fewer.said), 'RED (the file not read; a failed read taken for «no record»; the missing file not looked at): not found, though it stands in the file; «asked before the record was kept», where that is not known', [red.released, red.unknown, red.fewer].map((x) => [x.res, x.said]));
+  ok(red.silent.res === 'end' && red.silent.said === '' && red.silent.out.ends === 1 && red.words.said === NO_BOX && red.walked.lists === 4 && red.kept.v._teleported === true && red.searched.asks.length === 6, 'RED (an answered item taken to the live end, as released: no word; a read that failed said as one that found nothing; the list walked for a record above it; a kept-back history not waited for: its coming takes the page away; the row\'s line not read: the file searched)', { silent: [red.silent.res, red.silent.said, red.silent.out.ends], words: red.words.said, walked: [red.walked.lists, red.walked.asks], kept: red.kept.res, searched: red.searched.asks });
+  const two = await landOn(await needsWithout('again', [['const drawn = view._teleported && this._lineHit?.filing === filing ?', 'const drawn = false ?']]), 2404); await two.land();
+  ok(two.out.asks.length > 6, 'RED (the landed record not looked for): the second press reads the file again', { asks: two.out.asks });
+});
+await leg('§8 what the landing waits for, and what crosses it', async () => {
+  const NC = await needsWithout('waits'), byMap = '1200,1800,2400,2104', on = (x) => [x.res, x.shown, x.said, x.asks, x.lists], right = (x, asks, lists, at = '2404') => x.res === 'record' && x.shown.join() === at && x.said === '' && x.asks.join() === asks && (lists === undefined || x.lists === lists);
+  // the page's map comes while the list is read; its ask had failed before the press; it fails again
+  const failed = { ok: false, data: null, code: 'storage' }, before = { over: { _gapProbeFailed: { code: 'storage' } } }, late = await landOn(NC, 2404, { mapped: 'late' }), retried = await landOn(NC, 2404, before), twice = await landOn(NC, 2404, { ...before, answer: (what) => (what === 'map' ? failed : undefined) });
+  const rl = await landOn(await needsWithout('lateread', [["if (this._aboveList(item)) throw new Error('above the list');", '']]), 2404, { mapped: 'late' }), rr = await landOn(await needsWithout('nomap', [['if (view._gapProbeFailed) read.probe = Promise.resolve(view._mapAsked?.()).catch(() => { });', '']]), 2404, before);
+  ok(right(late, `map,${byMap}`, 1) && right(retried, `map,${byMap}`, 1) && twice.res === null && twice.said === SAID.part && twice.asks.join() === 'map,info', 'the map that comes while the list is read ends that walk after its first page; one that failed before the press is asked again beside that page, once', { late: on(late), retried: on(retried), twice: on(twice) });
+  ok(rl.lists === 4 && rr.lists === 4, 'RED (the map looked at only at the start; a failed one left): the whole list is read for a record above it', [on(rl), on(rr)]);
+  // a machine that does not answer the map holds up no record the list has: how many pages of the list were read by the time it says no
+  const mute = async (N) => { let seen = null; const x = await landOn(N, 7004, { ...before, answer: (what, _, out) => (what === 'map' ? new Promise((r) => setTimeout(() => { seen = out.lists; r(failed); }, 20)) : undefined) }); await new Promise((r) => setTimeout(r, 30)); return `${x.res} ${x.shown.join()} ${seen > 0 ? 'meanwhile' : 'behind it'}`; };
+  const m1 = await mute(NC), rm1 = await mute(await needsWithout('mapfirst', [['if (view._gapProbeFailed) read.probe = Promise.resolve(view._mapAsked?.()).catch(() => { });', 'if (view._gapProbeFailed) await (read.probe = Promise.resolve(view._mapAsked?.()).catch(() => { }));']]));
+  ok(m1 === 'record 7004 meanwhile' && rm1 === 'record 7004 behind it', 'the map asked again and not answered yet: the list is read meanwhile, and its record shown; RED: nothing is read till the machine has answered', [m1, rm1]);
+  // the reader leaves while the list is read
+  const left = await landOn(NC, 2404, { acted: 'list' }), rleft = await landOn(await needsWithout('readon', [["if (stale()) throw new Error('the landing is over');", '']]), 2404, { acted: 'list' });
+  ok(left.res === null && left.said === '' && left.lists === 1 && left.asks.length === 0 && rleft.lists === 4, 'the reader moves while a page of the list is on its way: no further page is asked, and nothing is said; RED: the list is read to its first card for nobody', [on(left), on(rleft)]);
+  // the page's own probe is still out when the list has been read; the conversation is drawn anew while the map is on its way, with a map of its own on the way then, and with none
+  const slowly = await landOn(NC, 2404, { mapped: 'later' }), anew = await landOn(NC, 2404, { crossed: ['map'], slow: 2 }), nomap = await landOn(NC, 2404, { crossed: ['map'], asks: false });
+  const noWait = ['const out = async () => { while (this._gapMinimapLoading && this._gapMinimapWait) await this._gapMinimapWait; };', 'const out = async () => { };'], blind = ['else if ((view._gapRedraws || 0) !== read.redraws) read.crossed = true;', ''];
+  const rsl = await landOn(NC, 2404, { mapped: 'later', Of: await seekWithout('nowait', [noWait]) }), ra = await landOn(await needsWithout('blind', [blind]), 2404, { crossed: ['map'], slow: 2, Of: await seekWithout('nowait2', [noWait]) }), rn2 = await landOn(await needsWithout('blind2', [blind]), 2404, { crossed: ['map'], asks: false });
+  ok(right(slowly, `map,info,${byMap}`, 4) && right(anew, `info,map,map,${byMap}`, 4) && right(nomap, `info,map,info,map,${byMap}`, 8), 'a map still on its way is waited for, the one of a conversation drawn anew too; where that drawing asked for none, the landing looks once more over what stands now', { slowly: on(slowly), anew: on(anew), nomap: on(nomap) });
+  ok([rsl, ra, rn2].every((x) => x.res === null && x.said === NO_BOX), 'RED (not waited for; the drawing not looked at): «not drawn», where nobody looked', [on(rsl), on(ra), on(rn2)]);
+  // an old map whose turns stand below the filing now: the lines above them were not read
+  const lower = { mapped: true, mapOf: { fullTurns: [{ ts: secondOf(1200), line: 3000 }, { ts: secondOf(2800), line: 3400 }] } }, deep = await landOn(NC, 2404, lower), rd = await landOn(await needsWithout('nocut', [['onCut: () => { read.failed = true; } });', '});']]), 2404, lower);
+  ok(deep.res === null && deep.said === SAID.part && rd.said === NO_BOX, 'a map that says the filing lies above the first line it leads to: the part could not be loaded; RED: «not drawn»', [on(deep), on(rd)]);
+  // a list with no stamp of its first line: the map says where one read now would begin
+  const young = { mapped: true, mapOf: { tailStartLine: 7600, ceiling: 'current' } }, own = await landOn(NC, 7004, young), ro = await landOn(await needsWithout('stamped', [['view._gapBounds?.stamped ? view._gapBounds.tailStartLine : null', 'view._gapBounds?.tailStartLine']]), 7004, young);
+  ok(right(own, 'map', undefined, '7004') && own.v._teleported === false && ro.v._teleported === true, 'a list read long ago begins higher up than the map says: it is read, and the record stands in it, with its card; RED: a page of old lines, where no card can stand', { own: on(own), red: on(ro) });
+  // the conversation is drawn anew while the record's page, or a page of the reading, is on its way; time and again
+  const jump = await landOn(NC, 2404, { crossed: [2104] }), read = await landOn(NC, 2404, { crossed: [1800] }), ever = await landOn(NC, 2404, { crossed: [2104, 2104] });
+  const rj = await landOn(NC, 2404, { crossed: [2104], Of: await seekWithout('crossjump', [["if (!newer) this._jumpMiss = 'crossed';", '']]) }), rc = await landOn(await needsWithout('crossread', [['    if (read.crossed) return relook();\n', '']]), 2404, { crossed: [1800] });
+  ok(right(jump, `info,map,${byMap},map,${byMap}`) && right(read, `info,map,1200,1800,map,${byMap}`) && ever.res === null && ever.said === SAID.part, 'the conversation drawn anew under the landing: it looks once more over what stands now; again, and it is said', { jump: on(jump), read: on(read), ever: on(ever) });
+  ok(rj.res === null && rj.said === '' && rj.shown.length === 0 && rc.res === null && rc.said === NO_BOX, 'RED (the jump that does not name why; the crossed reading taken for one that found nothing): the press ends in silence; «not drawn», where nobody looked', { jump: on(rj), read: on(rc) });
+  // the file was replaced since the map was drawn: its lines are the old one's
+  const moves = (times) => { let n = 0; return (what) => (what === 1200 && ++n <= times ? { ok: true, data: { refused: 'file-moved' } } : undefined); };
+  const moved = await landOn(NC, 2404, { answer: moves(1) }), still = await landOn(NC, 2404, { answer: moves(9) }), rm = await landOn(await needsWithout('moved', [["if (p?.miss === 'moved' && !tries) moved = true; else ", '']]), 2404, { answer: moves(1) });
+  ok(right(moved, `info,map,1200,map,${byMap}`) && still.res === null && still.said === SAID.part && still.asks.join() === 'info,map,1200,map,1200' && rm.said === SAID.part, 'the file moved: the map is asked again, once, and the reading begins again; RED: the item cannot be reached, press after press', { moved: on(moved), still: on(still), red: on(rm) });
+  // no record, proved by the file, behind a page of the list that failed; the place in the list holds another record by the time of the jump
+  const done = { listFails: true, item: { status: 'done', resolvedBy: 'replied', resolvedAt: T0 } }, none = await landOn(NC, null, done), rn = await landOn(await needsWithout('proof', [['idx = -1; read.failed = false; }', 'idx = -1; }']]), null, done);
+  ok(none.res === null && none.said === NO_BOX && rn.said === SAID.part, 'the file\'s first line read, and no record: «not drawn», whatever a page of the list did; RED: «couldn\'t load», though everything was read', [on(none), on(rn)]);
+  const shifted = async (N) => { let n = 0; const list = savedOf({ filed: [7004] }).filter((m) => m.srcLine >= 6000); return landOn(N, 7004, { over: { async _fetchMessages(o, k) { return o === 231 && ++n === 1 ? list.slice(o + 60, o + 60 + k) : list.slice(o, o + k); } } }); };
+  const moves2 = await shifted(NC), rs = await shifted(await needsWithout('byplace', [[', id: rec ? rec.id : null }', ' }']]));
+  ok(moves2.res === 'record' && moves2.shown.join() === '7004' && moves2.said === '' && moves2.list.wiped === 3 && rs.res === null, 'the list\'s places moved between the look and the jump: looked for once more, and nothing is emptied for the first; RED: the window is rebuilt at another record, and «not drawn» is said', { moves: [...on(moves2), moves2.list.wiped], red: on(rs) });
+  // from a page read by its lines, an item filed in the newest turn, above the list: what the map knows of ends before it
+  const tail = async (N) => { const x = await landOn(N, 1204, { filed: [1204, 5004], mapOf: { fullTurns: [{ ts: secondOf(0), line: 0 }, { ts: secondOf(2000), line: 2000 }], lastTs: secondOf(2000) } }); const r = await x.land({ ...askAt(5004), id: 'ut-ask0000043' }); return `${x.res} ${r} ${x.out.shown.join()} ${landSaid.join('|')}`; };
+  const t = await tail(NC), rt = await tail(await needsWithout('newest', [['if (view._teleported && !stale() && ', 'if (false && ']]));
+  const lastGone = async (N) => { const list = savedOf({ filed: [1204, 5004] }).filter((m) => m.srcLine >= 6000), x = await landOn(N, 1204, { filed: [1204, 5004], mapOf: { fullTurns: [{ ts: secondOf(0), line: 0 }, { ts: secondOf(2000), line: 2000 }], lastTs: secondOf(2000) }, over: { async _fetchMessages(o, k) { if (k === 1) throw new Error('storage'); return list.slice(o, o + k); } } }); const r = await x.land({ ...askAt(5004), id: 'ut-ask0000043' }); return `${r} ${landSaid.join('|')}`; };
+  const lg = await lastGone(NC), rlg = await lastGone(await needsWithout('lastgone', [['catch { read.failed = true; }', 'catch { }']]));
+  ok(lg === `null ${SAID.part}` && rlg === `null ${NO_BOX}`, 'that card cannot be read: the part could not be loaded; RED: «not drawn»', [lg, rlg]);
+  ok(t === 'record record 1204,5004 ' && rt === `record null 1204 ${NO_BOX}`, 'pressed from a page read by its lines, an item of the newest turn: the list\'s last card says how far the conversation goes; RED: «not drawn», though the same press from the live end finds it', [t, rt]);
+});
+await leg('§8 the door waits for a kept-back history', async () => {
+  /** model.jump's own landing (user-todos-actions landOnFiling), read out of the page's text and run on a clock the leg turns: at which of its looks it hands the item to the view, whose history comes at look `comes` */
+  const src = read('src/lib/user-todos-actions.js'), a = src.indexOf('  let doorGen = 0;'), z = src.indexOf('\n  };\n', a);
+  const looks = (text, comes) => {
+    let at = null, next = null, n = 0;
+    const v = { _historyNotShown: comes > 0, _messages: [{ id: 1 }], async landOnItem() { at = n; } }, app = { sessions: new Map([['w1', v]]), foryouRows: { keysForWin: () => ['claude:y'] } };
+    new Function('app', 'loaded', 'setTimeout', `${text}\nreturn landOnFiling;`)(app, true, (f) => { next = f; })(askAt(2404));
+    while (next && at === null) { const f = next; next = null; if (++n > comes) v._historyNotShown = false; f(); }
+    return at;
+  };
+  const own = src.slice(a, z + 6), cut = anchored(own, 'if (v._historyNotShown && n < 36) continue;', '', 'the wait for a kept-back history');
+  ok(a > 0 && z > a && looks(own, 0) === 1 && looks(own, 5) === 6 && looks(own, 99) === 37 && looks(cut, 5) === 1, 'a window shown just now: the landing waits for its history, and lands without it when none comes in nine seconds; RED: it lands at once, and the history draws the window anew over it', [looks(own, 0), looks(own, 5), looks(own, 99), looks(cut, 5)]);
+});
+await leg('§8 the landing\'s jump', async () => {
+  const NC = await needsWithout('jump'), failed = { ok: false, data: null, code: 'storage' };
+  const acted = await landOn(NC, 2404, { acted: 2104 }), S = await seekWithout('landstale', [["if (stale && stale()) { this._trace?.('teleport:stale', { line, landing: 1 }); this._lastTeleportRefused = true; return null; }", '']]), rs = await landOn(NC, 2404, { Of: S, acted: 2104 });
+  ok(acted.res === null && acted.kept && acted.said === '' && acted.shown.length === 0 && rs.res === null && !rs.kept, 'the reader moves while the record\'s page is on its way: they stay where they are; RED (the landing\'s question not handed on): the pane is emptied under them', { acted: [acted.res, acted.kept, acted.said], red: [rs.res, rs.kept] });
+  // …and while the map, or a page of the file, is read: no further page is asked, nothing is jumped to
+  const early = [await landOn(NC, 2404, { acted: 'map' }), await landOn(NC, 2404, { acted: 2400 })], G = await needsWithout('gone', [['    if (gone()) return null;\n    if (read.crossed) return relook();\n', '    if (read.crossed) return relook();\n']]), L = await needsWithout('reads', [['const p = stale() ? null : await view._readLines', 'const p = await view._readLines']]);
+  const rg = await landOn(G, 2404, { acted: 2400 }), rl = await landOn(L, 2404, { acted: 'map' });
+  ok(early.every((x) => x.res === null && x.kept && x.said === '' && x.navs.length === 0) && early[0].asks.join() === 'info,map' && early[1].asks.join() === 'info,map,1200,1800,2400' && !rg.kept && rl.asks.length === 5, 'the reader moves while the file is read: they stay where they are; RED: the pane is emptied under them; the file read on for nobody', { early: early.map((x) => [x.res, x.kept, x.asks]), gone: [rg.res, rg.kept], reads: rl.asks });
+  // the page fails: the pane stays, the row says it, and its Retry is the whole press again
+  const twice = async (Of) => { let n = 0; const x = await landOn(NC, 2404, { Of, answer: (what) => (what === 2104 && ++n === 1 ? failed : undefined) }); const first = [x.res, x.kept, x.said, x.seen.rows.length, x.out.shown.length]; await x.seen.rows[0].retry(); clearTimeout(x.v._cvRestoreTimer); clearTimeout(x.v._jumpGuardTimer); return `${J(first)} ${x.out.shown.join()}`; };
+  const t2 = await twice(ChatView), ra = await twice(await seekWithout('landagain', [['if (match.again) this._teleAgainNext = match.again; ', '']]));
+  ok(t2 === '[null,true,"",1,0] 2404' && ra === '[null,true,"",1,0] ', 'the page round the record could not be read: the pane stays, one row says it, and its Retry lands on the record; RED (the row\'s own Retry, which carries the first press): it is taken for an older press than itself, and nothing happens', { t2, ra });
+  const bare = await landOn(NC, 2404, { box: false }), empty = await landOn(NC, 2404, { answer: (what) => (what === 2104 ? { ok: true, data: { fromLine: 2104, toLine: 2704, tailStartLine: 6000, messages: [] } } : undefined) });
+  ok(bare.res === null && bare.said === NO_BOX && bare.out.back === 1 && empty.res === null && empty.said === NO_BOX && empty.kept && empty.out.back === 0, 'the record is found and has nothing drawn: said, and the reader is put back at the end they were at; its page comes with no card at all: said, and nothing moved', { bare: [bare.res, bare.said, bare.out.back], empty: [empty.res, empty.said, empty.kept] });
 });
 
 report();

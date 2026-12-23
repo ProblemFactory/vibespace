@@ -270,7 +270,7 @@ console.log('§5b EVERY ASK CARRIES ITS OWN RECORD (主开发 r10016 (a); every 
   const unmarked = census(SKs, CVs, CSs.split(BAR_MARK).join(''));
   const raw = census(SKs, CVs.replace(WALK_GUARD, WALK_GUARD + '    fetch(`/api/session-history-gap?${base}&info=1`);\n'));
   const around = (x) => x.routes !== x.viewRoutes + x.bar || x.rawInView > 0;
-  ok(c.calls === 8 && c.walks === 1 && c.guards === 1 && c.asks === 7 && c.recs === c.asks && c.unnamed === 0 && onces === 2 && oncesInBody === 2
+  ok(c.calls === 9 && c.walks === 1 && c.guards === 1 && c.asks === 8 && c.recs === c.asks && c.unnamed === 0 && onces === 2 && oncesInBody === 2
       && c.viewRoutes === c.calls && c.bar === 1 && c.barMarked === c.bar && c.routes === c.viewRoutes + c.bar && c.rawInView === 0 && !around(c)
       && recsCut === c.asks - 1 && thenAsk.asks === c.asks + 1 && thenAsk.recs === c.recs && thenAsk.awaited === c.awaited
       && walkAwaited.walks === 0 && walkAwaited.asks === c.asks + 1 && alias.unnamed === 1 && unmarked.barMarked === 0 && around(raw)

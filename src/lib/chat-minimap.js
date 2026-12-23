@@ -352,6 +352,9 @@ export class ChatMinimap {
     return best ? best.line : null;
   }
 
+  /** the file's turns, each with its line, in the file's order (chat-needs-card _anchorLine); none: this map is not the whole file's */
+  fileTurns() { return (this._fullExtent?.fullTurns || []).filter((row) => Number.isInteger(row.line)).sort((a, b) => a.line - b.line); }
+
   /** Sync minimap position/height to match message list within the container */
   syncBounds() {
     if (!this._minimap || !this._messageList) return;

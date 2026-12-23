@@ -65,7 +65,7 @@ import { UI_ICONS } from './icons.js';
 import { inboxModel } from './user-todos-actions.js';
 import { agoText, boxInUse, endCodeOf, stripWithholds, tickDeadlines } from './user-todos-row.js';
 import { enterSubmits, imeOwnsKey } from './chat-enter-keys.js'; // the house Enter guard (an IME's own Enter answers nothing — test-enter-census)
-import { needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, dockOf, newestFirst, settledWords, KIND_WORDS, decidedStamp, decisionCard, VIEWER_ROLE, receiptWords } from '../foryou-actions.js'; // PURE: THE For-you action registry — which items, where, the words
+import { needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, filingLine, turnSpan, dockOf, newestFirst, settledWords, KIND_WORDS, decidedStamp, decisionCard, VIEWER_ROLE, receiptWords } from '../foryou-actions.js'; // PURE: THE For-you action registry — which items, where, the words
 
 /** B-16a9: a view shorter than this (a chat window under ~480 px) draws its strip as the phone's one row (_dockShort) */
 const SHORT_VIEW_PX = 450;
@@ -927,10 +927,14 @@ export class NeedsCards {
    *   ① its card where it stands now (at its record) → opened, the others folded;
    *   ② its record on screen with no card (a notice, an answered item out of the quiet tail) → that record;
    *   ③ its record ABOVE what is loaded → the history read upward to the filing (PURE placementOf over each page, `_anchorIndex`)
-   *     and the window loaded there (jumpToIndex — the road S1's waiting chip takes), then ① / ②;
-   *   ④ no record at all (filed before the conversation's first record — a fact of THIS read), unknown (a read cut short),
-   *     or anything else → the END (the live end loaded first); an open card with no record is SAID there (r10: the flow is
-   *     history — r1–r9 docked it at the end; it waits in the attention dock and in For you, never in the transcript).
+   *     and the window loaded there (jumpToIndex — the road S1's waiting chip takes), then ① / ②; above the LIST, where the file goes
+   *     on (r16806): by the file's lines (_anchorLine), its page drawn round the record's own line (the jump a search hit takes);
+   *   ④ no record at all (an OPEN card filed before the conversation's first record — a fact of THIS read) → the END (the live end
+   *     loaded first), and it is SAID there (r10: the flow is history — r1–r9 docked it at the end; it waits in the attention dock
+   *     and in For you, never in the transcript).
+   *  LOOKED FOR BEFORE ANYTHING MOVES (主开发 r16806): the reads of ③ draw nothing, a page drawn by its lines included, and the view jumps
+   *  only to a record that was found. Not found (unknown, a read that failed, an answered item with no record): the reader stays where
+   *  they are, and it is said — before it, every such press took them to the newest message with no word.
    *  A press is intent (the view's door, _noteUserNav): no resume re-tail or bottom-follow overrules it — and nothing but a
    *  press calls it (a broadcast never moves a reader).
    *  THE DISPLACEMENT LAW (r2 — a slow read upward finished after a newer press and dragged the view to the stale target):
@@ -947,14 +951,14 @@ export class NeedsCards {
    *  road): here() reads the record the read found directly, and the pass never prunes the newest landing's filing; the
    *  proof is the FILING's (id + createdAt — a re-filed ask was placed at its old filing's record). A road that fails moves
    *  nothing (r4): a page that could not be read is said by the jump and ends the landing (no tail road after it, no
-   *  scroll, no pick kept); a show that fails after a jump rebuilt the window puts back what the jump changed — on ③'s
-   *  index road and on ④'s tail road (r5: the tail road left a mid-history reader at the live end): a pinned reader at the
+   *  scroll, no pick kept); a show that fails after a jump rebuilt the window puts back what the jump changed, on both of ③'s
+   *  roads (④ is taken for a proven «no record» alone since r16806: there is nothing to show there): a pinned reader at the
    *  live tail again, any other at the record they were reading — a record inside a run they had opened, its run opened
    *  again (r5: the rebuilt window folds every run; the record had no box and nothing was put back), else its run's fold
    *  line, else the nearest drawn record. THE ONE ROAD THAT DOES NOT PUT BACK is a teleported reader's (a seek slab has no
-   *  index space to return to): the live end the jump loaded stays, and the toast says the record is not drawn. The
+   *  index space to return to): the window the jump loaded stays, and the toast says the record is not drawn. The
    *  accordion's slot moves only for a show that lands (_show). → 'card' | 'record' | 'end' | null */
-  async land(x, { since = null } = {}) {
+  async land(x, { since = null, again = false } = {}) {
     const view = this.view;
     if (view._disposed || !view._messageList) return null;
     const model = inboxModel(this.app), todos = model.todos || { open: [], resolved: [] };
@@ -1027,39 +1031,79 @@ export class NeedsCards {
     };
     const now = here();
     if (now) return now;
+    // pressed again on the page its record was read to: the record is on screen, though that page stands in no index (here() reads none)
+    const drawn = view._teleported && this._lineHit?.filing === filing ? view._searchCardEl?.(this._lineHit.id, this._lineHit) : null;
+    if (drawn && show(drawn)) { if (isCard) this._dockMark(); return 'record'; }
     if (missed) return said();
-    // a seek slab has no index space: the live end first
-    if (view._teleported && typeof view.jumpToBottom === 'function') {
-      let landed = null;
-      const moved = await ours(view.jumpToBottom({ land: () => !gone() && !!(landed = here()), stale: gone }));
-      if (landed) return landed;
-      if (gone() || moved === false) return null; // (a tail that could not be read: said by the jump, nothing moved — r4)
-      if (missed) return said();                  // (the jump positioned the tail it loaded — no put-back: the doc above)
+    // how ③'s reads ended: `failed` = a part was not read, and what is not known then is said as that; `crossed` = the conversation was drawn
+    // anew under them, and the press is made once more over what stands now
+    const read = { failed: false, crossed: false, probe: null, redraws: view._gapRedraws || 0 };
+    const unfound = () => { if (isCard) this._dockMark(); if (!read.failed) return said(); showToast(t('Couldn\'t load that part of the conversation'), { type: 'info' }); return null; };
+    const relook = () => { if (!again) return this.land(item, { again: true }); read.failed = true; return unfound(); };
+    /** → what the landing ends with; `last` false (the line the item's own row names): undefined where that line's page holds no card of it, and the search goes on */
+    const byLine = async (hit, last = true) => {
+      const back = view._teleported ? null : backOf(); // what the reader had before the jump that rebuilds the window (a page drawn by its lines has no index to go back to)
+      view._noteUserNav?.('jumpToAsk'); // stamped as the jump starts, as every press that jumps by a line
+      const got = await ours(view.jumpToFileMatch({ ...hit, stale: gone, again: () => this.land(item) }));
+      if (gone()) return null;
+      const el = got && !last && hit.id != null && !view._searchCardEl(hit.id) ? null : got; // (the jump takes the card nearest the line where its page holds none of that name)
+      if (!el) {
+        const miss = got ? null : view._jumpMiss;
+        if (miss === 'crossed') return relook();
+        if (!got && (view._lastTeleportRefused || miss === 'read')) return null; // a file that moved, a page that could not be read: said by the jump, nothing moved
+        if (!got) view._jumpMiss = null; // said here (the Retry of an earlier jump's row would say it once more)
+        if (back && !miss) await putBack(back); // its page was drawn, and no card of it is the record's
+        return gone() ? null : last ? unfound() : undefined;
+      }
+      this._lineHit = { ...hit, filing };
+      if (show(el)) { if (isCard) this._dockMark(); return 'record'; } // (no card stands on a page read by its lines: an open one is answered in the strip)
+      if (back) await putBack(back);
+      return gone() ? null : unfound();
+    };
+    // a waiting question whose row names its line and no place in the list (none, or −1): that line first, and nothing is searched where it holds the card
+    const ask = item.action?.requestId != null ? (view._pendingAsks || []).find((a) => a && String(a.requestId) === String(item.action.requestId)) : null;
+    if (ask && Number.isInteger(ask.line) && (ask.msgIndex == null || ask.msgIndex < 0) && typeof view.jumpToFileMatch === 'function') {
+      const there = await byLine({ id: ask.msgId || null, line: ask.line, ts: Number(ask.at) || Number(item.createdAt) || 0, file: view._gapMapFile || null }, false);
+      if (there !== undefined) return there;
     }
     // ③ its record outside what is loaded: the history read TOWARD it — up or down (r2: only upward, and an ask filed BELOW
     //   a window loaded mid-history was called «no record») — and the window loaded there (jumpToIndex, S1's road)
-    let idx = null, back = null; // (what the reader had before the first jump that rebuilt the window — ③'s or ④'s)
-    if (view._canPaginate !== false && typeof view.jumpToIndex === 'function') {
-      let rec = null;
-      idx = await this._anchorIndex(item, (r) => { rec = r; });
-      if (gone()) return null;
-      if (rec && idx >= 0) { proved = rec.id; (this._filed || (this._filed = new Map())).set(filing, rec.id); }
-      if (rec && this._records().some((r) => r.id === rec.id)) { // in the window: a hit, never «not drawn» (r3)
-        const t2 = here();
-        if (t2) return t2;
-        if (missed) return said();
-      } else if (idx != null && idx >= 0) {
-        let landed = null;
-        back = backOf();
-        const moved = await ours(view.jumpToIndex(idx, { land: () => { if (!gone()) landed = here(); }, stale: gone }));
-        if (landed) return landed;
-        if (gone() || moved === false) return null; // (a page that could not be read: said by the jump, nothing moved — r4)
-        if (missed) { await putBack(back); return gone() ? null : said(); } // the jump rebuilt the window, the show failed: put back (r4)
+    // WHAT THE LIST SAYS IS SAID OF THE LIST (主开发 r16782): a conversation longer than its loaded part begins above it, and what was asked there has its
+    // record there: looked for by the file's lines. −1 stands only where the file's own first line was read (_listFromFirst, PURE filingLine)
+    let idx = null, rec = null, hit = null;
+    const endLoad = view._beginHistoryLoad?.(t('Jumping to that point in the conversation…')); // one row for all that is read, till the jump
+    try {
+      // what lies above the list is not known: asked once more BESIDE the list's reading, which ends when the map comes and says so (a machine that does not answer holds up no record the list has)
+      if (view._gapProbeFailed) read.probe = Promise.resolve(view._mapAsked?.()).catch(() => { });
+      if (!gone() && view._canPaginate !== false && typeof view.jumpToIndex === 'function' && !this._aboveList(item)) idx = await this._anchorIndex(item, (r) => { rec = r; }, read, gone);
+      if (!gone() && idx == null && !read.crossed) {
+        const at = await this._anchorLine(item, gone, read);
+        if (at === -1) { idx = -1; read.failed = false; } else hit = at; // (−1 is a proof: a page of the list that failed before it takes nothing from it)
       }
+    } finally { endLoad?.(); }
+    if (gone()) return null;
+    if (read.crossed) return relook();
+    if (hit) return byLine(hit);
+    if (rec && idx >= 0) { proved = rec.id; (this._filed || (this._filed = new Map())).set(filing, rec.id); }
+    if (rec && !view._teleported && this._records().some((r) => r.id === rec.id)) { // in the window: a hit, never «not drawn» (r3)
+      const t2 = here();
+      if (t2) return t2;
+      if (missed) return said();
+    } else if (idx != null && idx >= 0) {
+      let landed = null;
+      const back = view._teleported ? null : backOf(), list = view._residentGen;
+      const moved = await ours(view.jumpToIndex(idx, { land: () => { if (!gone()) landed = here(); }, stale: gone, id: rec ? rec.id : null }));
+      if (landed) return landed;
+      if (gone()) return null;
+      if (moved === null || view._residentGen !== list) return relook(); // the list was read again since: that place holds another record now
+      if (moved === false) return null; // (a page that could not be read: said by the jump, nothing moved — r4)
+      if (back) await putBack(back); // the jump rebuilt the window, the show failed: put back (r4)
+      return gone() ? null : missed ? said() : unfound();
     }
-    // ④ no record (−1: filed before the conversation's first record — a fact of THIS read), unknown, or anything else: the END
-    //   (the live end loaded first); an open card with no record is SAID there (r10 — the flow is history: r1–r9 docked it at
-    //   the end; it waits in the attention dock and in For you, never in the transcript)
+    if (idx !== -1 || !isCard) return unfound();
+    // ④ an open card with no record (−1: filed before the conversation's first record — a fact of THIS read): the END (the live end
+    //   loaded first), and it is SAID there (r10 — the flow is history: r1–r9 docked it at the end; it waits in the attention dock
+    //   and in For you, never in the transcript)
     const tail = () => here();
     // r11 (the r10 acceptance — a read that came back unknown landed at the live end SILENTLY; r6 docked and flashed the card
     // there): an open card that ends at the live end with no card drawn MARKS THE DOCK, where it waits (_dockMark: the strip
@@ -1070,11 +1114,9 @@ export class NeedsCards {
     let tried = false;
     if (view._teleported || view._windowEnd < view._total) {
       let landed = null;
-      if (!back && !view._teleported) back = backOf(); // (a seek slab has no index space to put back — the doc above)
       const moved = await ours(view.jumpToBottom?.({ land: () => { if (gone()) return false; tried = true; landed = tail(); return !!landed; }, stale: gone }));
       if (landed) return landed;
       if (gone() || moved === false) return null; // a tail that could not be read: said ONCE by the jump — no scroll, no pick (r4)
-      if (missed && back) { await putBack(back); return gone() ? null : said(); } // the tail loaded, the show failed: put back (r5)
     }
     if (!tried) { const t4 = tail(); if (t4) return t4; }
     if (missed) return said();
@@ -1119,19 +1161,68 @@ export class NeedsCards {
    *  read (the road its paging takes) → the server index of the record that filed `item`, -1 = none (the conversation's
    *  first record is after it), null = unknown (PURE filingIndex); `onHit(row)` = the record it names (r3: a hit inside the
    *  window lands there by its id). The first record of the hub's LIST is the conversation's own only where the hub says so at
-   *  this press (chat-view-seek _listFromFirst), and no card of it says that an earlier part is not here (r16806). */
-  _anchorIndex(item, onHit = null) {
+   *  this press (chat-view-seek _listFromFirst), and no card of it says that an earlier part is not here (r16806). The page's map may come while
+   *  the list is read: the walk ends there where it says that the filing lies above the list (_aboveList). `read` = how it ended (land);
+   *  `stale` = the landing is over (the reader left, a newer press): no further page is asked. */
+  async _anchorIndex(item, onHit = null, read = {}, stale = () => false) {
     const view = this.view, cutOff = (msgs) => (msgs || []).some((m) => m?.content?.[0]?.say === 'earlier-not-here');
-    if (typeof view._fetchMessages !== 'function') return Promise.resolve(null);
+    if (typeof view._fetchMessages !== 'function') return null;
     let cut = cutOff(view._messages);
     const fromFirst = async () => !cut && await view._listFromFirst?.();
     const readPage = async (offset, limit) => {
-      const msgs = await view._fetchMessages(offset, limit);
+      let msgs;
+      if (stale()) throw new Error('the landing is over');
+      if (this._aboveList(item)) throw new Error('above the list');
+      try { msgs = await view._fetchMessages(offset, limit); } catch (e) { read[e?.code === 'resident-moved' ? 'crossed' : 'failed'] = true; throw e; }
       cut = cut || cutOff(msgs);
       if (view._disposed) throw new Error('the view is gone');
       return (msgs || []).map(leanRecord);
     };
-    const start = view._windowStart || 0;
-    return filingIndex(item, readPage, { start, end: Number.isFinite(view._windowEnd) ? view._windowEnd : null, total: Number.isFinite(view._total) ? view._total : null, rows: this._records(), onHit, fromFirst });
+    let start = view._windowStart || 0, end = Number.isFinite(view._windowEnd) ? view._windowEnd : null, rows = null;
+    if (view._teleported) { // a page drawn by its lines stands in no index: the list is read from its end, and the page stays on screen
+      const total = Number(view._total) || 0;
+      if (!(total > 0)) return null;
+      start = Math.max(0, total - 200);
+      try { rows = await readPage(start, total - start); } catch { return null; }
+      end = start + rows.length;
+    }
+    return filingIndex(item, readPage, { start, end, total: Number.isFinite(view._total) ? view._total : null, rows: rows || this._records(), onHit, fromFirst });
+  }
+
+  /** Does `item`'s record lie above the hub's LIST, by the file's own map: the first turn begun after it stands before the line that list
+   *  begins at? The list is not walked then (sixty pages of it name nothing). Nothing is read for it; not known = no: a program or a machine
+   *  whose list has no stamp of its first line is told where a list read NOW would begin (`stamped`), and the one the hub holds begins higher up. */
+  _aboveList(item) {
+    const view = this.view, from = view._gapBounds?.stamped ? view._gapBounds.tailStartLine : null;
+    return view._gapMinimapActive === true && !view._historyNotShown && Number.isInteger(from) && turnSpan(item, view._chatMinimap?.fileTurns?.()).next <= from;
+  }
+
+  /** …and by the file's lines (PURE filingLine), where the list does not hold it or could not be read so far: → { id, line, ts, file }, the
+   *  record's place in the file; −1 = the file's first line was read and the filing lies before it; null = unknown: a read that failed, a
+   *  file the hub holds whole (it has no lines beside its list), a history kept back that is on its way (the list is the program's own
+   *  output till then). Nothing is drawn; `stale` = the landing is over: no further page is asked. A file that was replaced since the map was
+   *  drawn (its lines are the old one's): the map is asked again over itself, once, and the reading begins again. `read` = how it ended (land):
+   *  no map, and the conversation was drawn anew since the press = `crossed` (nothing was looked at in what stands now). */
+  async _anchorLine(item, stale = () => false, read = {}) {
+    const view = this.view, newest = (rows) => (rows || []).reduce((m, r) => Math.max(m, Number(r && r.ts) || 0), 0);
+    if (typeof view._readLines !== 'function' || view._historyNotShown) return null;
+    await (read.probe || view._mapAsked?.());
+    for (let tries = 0; ; tries++) {
+      if (view._gapMinimapActive !== true) { if (view._gapProbeFailed) read.failed = true; else if ((view._gapRedraws || 0) !== read.redraws) read.crossed = true; return null; }
+      const file = view._gapMapFile || null, turns = view._chatMinimap?.fileTurns?.();
+      let moved = false, until = Math.max(newest(this._records()), Number(view._convoLastTs) || 0);
+      // a page drawn by its lines holds none of the list's cards, and an item filed in the newest turn is past all the map knows: the list's last card is asked for
+      if (view._teleported && !stale() && turnSpan(item, turns).next === Infinity) try { until = Math.max(until, newest(await view._fetchMessages(Math.max(0, (Number(view._total) || 0) - 1), 1))); } catch { read.failed = true; }
+      const readLines = async (line, count) => {
+        const p = stale() ? null : await view._readLines(line, count, file);
+        if (p && !p.miss) return { from: p.from, to: p.to, rows: p.messages.map((m) => ({ ...leanRecord(m), line: m.srcLine })), holes: p.messages.some((m) => m?.content?.[0]?.say === 'earlier-not-here') };
+        if (p?.miss === 'moved' && !tries) moved = true; else read[p?.miss === 'crossed' ? 'crossed' : 'failed'] = true;
+        return null;
+      };
+      const hit = await filingLine(item, readLines, { turns, until, end: view._gapBounds?.totalLines, onCut: () => { read.failed = true; } });
+      if (!moved) return hit && hit !== -1 ? { ...hit, file } : hit;
+      await view._initGapMinimap?.({ press: true, mapOnly: true, again: true });
+      await view._mapAsked?.(); // (another probe was out: that one is waited for)
+    }
   }
 }

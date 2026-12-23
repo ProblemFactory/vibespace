@@ -19,10 +19,13 @@
 //       two more edits ⇒ the very same box, the words in it, still focused; the question over ⇒ the card is drawn again without it
 //   (e) WHAT IS HIDDEN IS NOT DRAWN: at the newest message the position pill is off and has no box; its red in the page itself (its line of
 //       the stylesheet taken out for one read)
+//   (f) A FOR-YOU ITEM ASKED ABOVE THE LOADED PART (主开发 r16782, r16806): the hub's list of this conversation begins in the middle of its file. The
+//       landing of an item filed at a turn far up draws the page round that turn's record; one filed before the file's first line goes to the
+//       newest messages and says so; and one whose lines could not be read leaves the reader where they are, and says that
 // THE REDS: three more bundles, each with ONE scene's cure taken out of a copy of src/ by a string-exact marker (asserted once in its file,
-// asserted again in the served bundle) — ctl-row (b), ctl-target (a) and (d), ctl-id (c) — and each must fail its own scene.
+// asserted again in the served bundle) — ctl-row (b) and the last of (f), ctl-target (a) and (d), ctl-id (c) and the first of (f) — and each must fail its own scene.
 // Every leg is judged by the DOM: a bounded wait on a named condition. --shots <dir> (or VS_UI_SHOTS_DIR): press-lands-live-turn.png,
-// press-lands-failed-jump.png, press-lands-allowed-elsewhere.png, press-lands-half-typed.png (1280×900, en).
+// press-lands-failed-jump.png, press-lands-allowed-elsewhere.png, press-lands-half-typed.png, press-lands-old-ask.png (1280×900, en).
 // Requires google-chrome (SKIP without). Run: node scripts/test-chat-press-lands-chrome.mjs [--shots <dir>]
 import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, CHROME_STORE, fixtureSid, realClicker } from './scratch.mjs';
 import { buildClientBundle } from './client-bundle.mjs';   // 主开发 r1291: a changed client is built as the product builds its own
@@ -63,12 +66,13 @@ let failed = 0, passed = 0;
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check «${n}»: a boolean verdict, not ${typeof c}`); if (c) { passed++; console.log(`  ✓ ${n}`); } else { failed++; console.error(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : J(e)).slice(0, 1600) : ''}`); } return c; };
 
 // ── THE CURES, each taken out by string-exact edits (the red copies): [file, the cure's text, what stands without it] ──
-const SEEK = 'src/lib/chat-view-seek.js', VIEW_JS = 'src/lib/chat-view.js';
+const SEEK = 'src/lib/chat-view-seek.js', VIEW_JS = 'src/lib/chat-view.js', NEEDS = 'src/lib/chat-needs-card.js';
 const CURES = {
   row: [
     [SEEK, 'const press = (this._timePress = (this._timePress || 0) + 1);', "const press = (this._timePress = (this._timePress || 0) + 1); turn = null; window.__rowCtl = 'row reverted';"],
     [SEEK, 'if (!Number.isInteger(line)) {\n      line = await this._lineByMap(ts, over, again);', 'if (false) {\n      line = await this._lineByMap(ts, over, again);'],
     [SEEK, "if (!(line >= 0)) { this._jumpMiss = 'place';", "if (false) { this._jumpMiss = 'place';"],
+    [NEEDS, 'if (idx !== -1 || !isCard) return unfound();', ''],   // (f)'s third: what was not found goes to the newest messages (the two scenes never meet)
   ],
   target: [
     [SEEK, "(Number.isFinite(data.toLine) && data.toLine <= line - 50) ? 'not-reached' : null;", "(Number.isFinite(data.toLine) && data.toLine <= line - 50) ? ((window.__targetCtl = 'target reverted'), null) : null;"],
@@ -77,7 +81,8 @@ const CURES = {
     [VIEW_JS, 'const targetEl = this._elements.get(msgs[at].id) || allMsgs[at] || null;', 'const targetEl = allMsgs[at] || null;'],
     [SEEK, 'if (this._keepOpenAsk?.(old, next)) { n++; continue; }', ''],   // (d)'s: the two scenes never meet
   ],
-  id: [[SEEK, 'if (msg.id) { el.dataset.gapId = msg.id; el._gapMark = cardMark(msg); }', "window.__idCtl = 'id reverted';"]],
+  id: [[SEEK, 'if (msg.id) { el.dataset.gapId = msg.id; el._gapMark = cardMark(msg); }', "window.__idCtl = 'id reverted';"],
+    [NEEDS, 'const at = await this._anchorLine(item, gone, read);', 'const at = -1;']],   // (f)'s first: what the list does not hold is said to have no record
 };
 
 // ── the root, the hub's scratch HOME and the made-up conversation ──
@@ -359,6 +364,21 @@ try {
     const over = await evalJs(`!${box} && !window.__plBox.isConnected`);
     return { formed: asked && pressed && typed === TYPED, typed, after, over };
   };
+  // ── (f) A FOR-YOU ITEM ASKED ABOVE THE LOADED PART ── filed 1.5 s before a turn's own record (inside the landing's 2 s): a tenth down the map; `before` = an
+  // hour before the file's first record; `unread` = a sixth down the map (a fifth is the last that surely stands above the list of this file), the reader standing at the tenth, and the first page of its lines refused
+  const sceneAsk = async ({ before = false, unread = false } = {}) => {
+    const stands = unread ? (await goFar()).ok : await toTail();
+    const e = await evalJs(`(() => { const v = window.__pl.view(), L = window.__pl.listed(), i = Math.floor(L.length / ${unread ? 6 : 10}); return { line: L[i].line, ts: L[i].ts, first: L[0].ts, begins: v._gapBounds.tailStartLine }; })()`);
+    await evalJs("(document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove()), true)");
+    const was = await still(), n0 = asks.length;
+    if (unread) rule = { ...FAIL.refused };
+    const item = { id: 'ut-presslands0f', status: 'open', kind: 'action', urgency: 'normal', origin: 'agent', by: 'agent', sessionKey: 'claude:' + SID, text: 'May I go on?', createdAt: before ? e.first - 3600e3 : e.ts - 1500 };
+    const res = await evalJs(`Promise.resolve(window.__pl.view().landOnItem(${J(item)}))`);
+    const said = await evalJs("[...document.querySelectorAll('#global-toasts .global-toast-body')].map((x) => x.textContent).join(' | ')"), used = rule ? !!rule.used : null; rule = null;
+    const now = await still();
+    return { formed: stands && e.line < e.begins && !was.moving && used !== false, ...e, res, said, same: same(was, now), was, now, shown: await evalJs(`window.__pl.lineShown(${e.line})`), tele: await evalJs('!!window.__pl.view()._teleported'), atTail: await evalJs('window.__pl.atTail()'), wire: asks.slice(n0).map((u) => (/startLine=\d+/.exec(u) || [''])[0]).filter(Boolean) };
+  };
+  const NO_RECORD = "Asked before this conversation's record was kept", NOT_READ = "Couldn't load that part of the conversation";
 
   console.log('THE PAGE OF THIS TREE (en, 1280×900; history.rangeCards at its default)');
   const F = await openPage('fix');
@@ -392,21 +412,30 @@ try {
   const d1 = c1.formed ? await sceneTyped(c1.id, { pic: 'press-lands-half-typed.png' }) : { formed: false, after: {} };
   check(`(d) a question on that card, «${d1.typed}» typed into its box, two more edits of the card (its record says ${d1.after.uses} uses): the same box, «${d1.after.value}» in it, still focused; the question over, the card is drawn again without it`,
     d1.formed && d1.after.same && d1.after.value === TYPED && d1.after.focus && d1.after.uses === 4 && d1.over, d1);
+  const f1 = await sceneAsk();
+  await shot('press-lands-old-ask.png');
+  check(`(f) a For-you item asked at line ${f1.line} of the file, the hub's list beginning at line ${f1.begins}: the record that filed it is ON THE SCREEN (${f1.res}), and nothing is said of a record that was not kept («${f1.said}»)`, f1.formed && f1.res === 'record' && f1.shown && f1.tele && f1.said === '', f1);
+  const f2 = await sceneAsk({ before: true });
+  check(`(f) one asked before the file's first line: the newest messages, and «${f2.said.slice(0, 60)}» — said after that line was read (${f2.wire.join()})`, f2.formed && f2.res === 'end' && f2.atTail && f2.said.startsWith(NO_RECORD) && f2.wire.join() === 'startLine=0', f2);
+  const f3 = await sceneAsk({ unread: true });
+  check(`(f) one whose lines could not be read (503), the reader standing far up: the pane shows the very ${f3.now.on.length} card(s) it showed, at the same place (${f3.was.top} → ${f3.now.top}), and the page says «${f3.said}»`, f3.formed && f3.res === null && f3.same && f3.tele && f3.said === NOT_READ, f3);
 
   const ownErrors = pageErrors.slice();   // this tree's page alone: a red copy may throw where its cure stood
   console.log('THE REDS: each cure taken out of a copy of the page, its own scene');
   const R = await openPage('row');
-  check(`the page without (b)'s cure is served (${J(R.served)})`, R.up === true && J(R.served) === '["row"]', R);
+  check(`the page without the cures of (b) and of (f)'s third is served (${J(R.served)})`, R.up === true && J(R.served) === '["row"]', R);
   if (R.up) { const r = await sceneRow({ red: true }); check(`RED (b): the press asks the hub for line «NaN» (${r.empty} ask) and the message is NOT on the screen (drawn: ${r.shown.drawn})`, r.formed && r.empty >= 1 && !r.shown.onScreen, r); }
+  if (R.up) { const r = await sceneAsk({ unread: true }); check(`RED (f), as released: the same item, its lines not read, takes the reader to the newest messages (${r.res})`, r.formed && r.res === 'end' && r.atTail && !r.same, r); }
   const T = await openPage('target');
   check(`the page without (a)'s cure is served (${J(T.served)})`, T.up === true && J(T.served) === '["target"]', T);
   if (T.up) for (const how of Object.keys(FAIL)) { const r = await sceneFail(how, { red: true }); check(`RED (a), ${WORDS[how][1]}: the pane does NOT show what it showed (cards ${r.before.n} → ${r.after.n}, place ${r.before.top} → ${r.after.top})`, r.formed && !r.same, r); }
   if (T.up) { const c = await sceneEdit(), r = c.formed ? await sceneTyped(c.id) : { formed: false, after: {} }; check(`RED (d): the same two edits draw the card again — another box, «${r.after.value}» in it: the typed words are gone`, r.formed && !r.after.same && r.after.value === '', r); }
   const I = await openPage('id');
-  check(`the page without (c)'s cure is served (${J(I.served)})`, I.up === true && J(I.served) === '["id"]', I);
+  check(`the page without the cures of (c) and of (f)'s first is served (${J(I.served)})`, I.up === true && J(I.served) === '["id"]', I);
   if (I.up) { const r = await sceneEdit({ red: true }); check(`RED (c): the card a jump brought stays as it was drawn («${r.after.status}», the outcome not shown) though the call ran`, r.formed && !r.changed && !r.after.outcome, r); }
+  if (I.up) { const r = await sceneAsk(); check(`RED (f), its lines not looked at: the first item goes to the newest messages and is told «${r.said.slice(0, 60)}», of a record that stands at line ${r.line}`, r.formed && r.res === 'end' && r.atTail && !r.shown && r.said.startsWith(NO_RECORD), r); }
 
-  if (SHOTS) check(`the pictures are written: ${SHOTS}`, shots.length === 4 && shots.every((f) => fs.existsSync(f) && fs.statSync(f).size > 1000), shots);
+  if (SHOTS) check(`the pictures are written: ${SHOTS}`, shots.length === 5 && shots.every((f) => fs.existsSync(f) && fs.statSync(f).size > 1000), shots);
   check('no page exception on this tree\'s own page', ownErrors.length === 0, ownErrors.slice(0, 3));
 } catch (e) {
   failed++;
