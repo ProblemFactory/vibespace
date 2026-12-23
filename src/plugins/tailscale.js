@@ -173,9 +173,9 @@ module.exports = {
     // ONE ORDER AT A TIME, in the order they were asked, and the last press has the last word (r16251, r16272). A press takes the answer of the
     // one before it only where that one is of its own kind and nothing was asked in between: one signal, one program. Every other one waits
     // behind the last. `n` = its place; `off` = the place of a person's Off that is the last press and whose program no order has ended yet, one that
-    // was refused included (r16446), else 0; `spawnedAt` = the last place asked for when the newest program was spawned. A changed setting
+    // was refused included (r16446), else 0, and null while nobody pressed anything in this hub's life; `spawnedAt` = the last place asked for when the newest program was spawned. A changed setting
     // ('again'), the hub's own start ('boot') and the return to the form before ('back') are no press
-    let last = null, asks = 0, off = 0, spawnedAt = 0;
+    let last = null, asks = 0, off = null, spawnedAt = 0;
     const order = (kind, go) => {
       const n = ++asks, before = last && last.run;
       if (kind === 'start' || kind === 'stop') { if (last && last.kind === kind) return last.run; off = kind === 'stop' ? n : 0; }
@@ -237,11 +237,11 @@ module.exports = {
         return [...(Buffer.concat(got).toString('utf-8').split('\n').map(plain).filter(Boolean).pop() || '')].slice(0, 200).join('');
       } catch { return ''; }
     };
-    const notBack = (e) => { console.warn(`[plugins] tailscale: it is not started again as it ran before: ${(e && e.code) || 'no code'}`); h.notify(); };
+    const notBack = (e) => { console.warn(`[plugins] tailscale: it is not started again as it ran before: ${(e && e.code) || 'no code'}${e && e.why ? ' ' + e.why : ''}`); h.notify(); };
     /** THE FIRST SECONDS OF A START (r16499). One that ends within them, by no order of this hub, is said on the row with what it wrote last; where
      *  a changed setting had ended another one for it, that one's `form` is started again, once. An end that somebody asked for (it answers 0,
      *  or a soft signal took it) is said too, and brings nothing back → (failed, why) => what its end does; `why` = the system's own code where
-     *  there was no program to end */
+     *  there was no program to end. The watch is this hub's: a restart of the hub within those seconds forgets it, and an end after that has no reason on the row */
     const firstSeconds = (pid, from, form) => {
       const at = Date.now(), mine = newest = { pid, asked: false, form, until: at + (Number(h.opts.tunnelFirstMs) >= 0 ? Number(h.opts.tunnelFirstMs) : FIRST_MS) };
       return (failed, why) => {
@@ -458,17 +458,25 @@ module.exports = {
         return { starting: true, mode: rec.mode };
       },
       /** every start: where the system refused it before anything was spawned (its folder or its log cannot be written), the row says so with the
-       *  system's own word, whoever asked. A lack has said itself (`lacking`) */
+       *  system's own word, whoever asked, and the asker is answered the same (r16551). A lack has said itself (`lacking`) */
       async start(what) {
         const was = newest;
-        try { return await act.go(what); } catch (e) { if (newest === was && e.code && !LACKS[e.code]) unmet = { code: 'tunnel_not_started', why: String(e.code) }; throw e; }
+        try { return await act.go(what); } catch (e) {
+          if (newest !== was || !e.code || LACKS[e.code]) throw e;
+          unmet = { code: 'tunnel_not_started', why: String(e.code) };
+          throw Object.assign(new Error(`tailscaled could not be started (${e.code})`), unmet);
+        }
       },
       /** «stopped» only when it ended: a refusal (NOT_ENDED) leaves the file, the record and the wish to have it on as they are. `anew`: a changed
        *  setting ends it to start it again — the wish stays unless a person's last press is an Off */
       async stop({ anew = false } = {}) {
         if (!tsOurDaemonPid()) await systemTailscaled();   // its file lost: the listing finds it
         const pid = tsOurDaemonPid(), id = pid && oursAt(pid);
-        if (id) await endOurs(id, take(id));
+        if (id) {
+          const run = take(id);
+          if (off && !run.off) { run.off = true; h.save(); }   // a person's Off, in the record of the very program it means: gone with that record where the program ends; where it is refused, a restart of the hub still knows it
+          await endOurs(id, run);
+        }
         else if (tsOurDaemonPid()) throw refuseEnd('tunnel_birth_unknown', pid);   // ours, and its start could not be read now: no signal goes by a number alone
         else if (await stillAnswers()) throw refuseEnd('tunnel_hidden', null);
         notEnded = unmet = null; heldSetting = undefined;
@@ -491,6 +499,7 @@ module.exports = {
         const runsFull = () => { const pid = tsOurDaemonPid(); return pid ? !pidArgv(pid).includes('--tun=userspace-networking') : h.peek().mode === 'kernel'; };   // by its own words; hidden from this hub: by our last start
         if (spawnedAt >= n) return;
         const ran = !!tsOurDaemonPid() || await stillAnswers();
+        if (off === null && (h.peek().run || {}).off) { const pid = tsOurDaemonPid(), id = pid && oursAt(pid); if (id && take(id).off) off = n; }   // an Off of this very program was refused before this hub was started, and nobody pressed anything since (r16551)
         if (!ran && !off && !waiting()) { if (unmet) { unmet = null; h.notify(); } return; }   // off, and to stay so: what an older setting lacked is over
         if (!off) {
           const daemon = await tsBinNow('tailscaled'); if (!daemon) throw lacking('tunnel_no_program');
@@ -518,8 +527,8 @@ module.exports = {
         try { r = await act.start({ beside: form.beside, wished, form }); } finally { lack.back = !!r.starting; h.notify(); }
       },
       /** the hub's own start: its wish is read again in its turn, and just before the spawn — an Off asked while the hub was still looking has
-       *  the last word (r16446) */
-      async boot() { const wished = () => { const rec = h.peek(); return !!(rec.enabled && rec.desiredUp && !off); }; return wished() ? act.start({ wished }) : { off: true }; },
+       *  the last word (r16446), and so has one that was refused before this hub was started (`run.off`), its program over since */
+      async boot() { const wished = () => { const rec = h.peek(); return !!(rec.enabled && rec.desiredUp && !off && !(rec.run && rec.run.off)); }; return wished() ? act.start({ wished }) : { off: true }; },
     };
 
     const verbs = {
@@ -535,7 +544,7 @@ module.exports = {
         // if running, restart into the new mode (login persists in the statedir): the stop (it waits for the program's end), then the start.
         // One that did not end, that this machine hides, or that the new setting could not start again runs on as it was, said on its row; one a
         // person turned off stays off
-        const run = order('again', act.again).catch((e) => { console.warn(`[plugins] tailscale: the changed networking settings are not in force yet: ${(e && e.code) || 'no code'}`); h.notify(); });
+        const run = order('again', act.again).catch((e) => { console.warn(`[plugins] tailscale: the changed networking settings are not in force yet: ${(e && e.code) || 'no code'}${e && e.why ? ' ' + e.why : ''}`); h.notify(); });
         h.notify();
         return run;   // over once this change has had its turn
       },
@@ -552,7 +561,10 @@ module.exports = {
       /** a Start the machine lacks something for, or refuses, is a wish all the same (r16446): the row says what, and the next setting that can be met starts it.
        *  Pressed while a refused Off stands, it takes that Off back (the row's «Keep it on», r16499): what the Off was refused with is over. What a
        *  changed setting's Stop was refused with is not, whichever of the two came first: that setting is still not in force */
-      start() { const taken = !!off; return order('start', () => act.start().then((r) => { if (taken && r.running && notEnded) { if (notEnded.pid !== heldSetting) notEnded = null; h.notify(); } return r; }).catch((e) => { if (e && e.code && unmet) { h.rec().desiredUp = true; h.save(); h.notify(); } throw e; })); },
+      start() {
+        const taken = !!off, run = h.peek().run; if (run && run.off) { delete run.off; h.save(); }   // at the press: a restart of the hub before its turn finds the last press too
+        return order('start', () => act.start().then((r) => { if (taken && r.running && notEnded) { if (notEnded.pid !== heldSetting) notEnded = null; h.notify(); } return r; }).catch((e) => { if (e && e.code && unmet) { h.rec().desiredUp = true; h.save(); h.notify(); } throw e; }));
+      },
 
       // boot: enabled + desiredUp ⇒ start (the manager's default rule); a daemon of OURS that outlived the server (a
       // VibeSpace upgrade restarts only the server) gets the DNS verdict — an old install self-heals here

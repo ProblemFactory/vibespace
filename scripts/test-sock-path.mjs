@@ -150,6 +150,7 @@ const TABLE = {
   'src/server/browser-keeper.js': 'agent-browser — reads socketDir back (browser-profiles\' rule); B-346d: the Stop lists the record\'s OWN namespace folder (rec.socketDir) for its sessions\' sockets — a READER, it builds no socket path',
   'src/browser-orphans.js': 'B-346d namespaceVerdict (PURE) — a READER: compares the driver\'s answered socket folder (socketDir) with the record\'s own; builds no socket path',
   'src/plugins/tailscale.js': 'tailscaled plugin socket — socketPathFits asked at start: over ⇒ refused by name',
+  'src/lib/plugins-ui.js': 'words alone (row B-55ac) — the listing a person copies names the plugin\'s own socket; it builds and reads no socket path',
   'server.js': 'dtach session anchors data/sockets/cw-* — ONE boot line when cw- + 36 exceeds the bound',
   'src/incident.js': 'incident capture — a READER of data/sockets',
   'src/mount-argv.js': 'rclone mount rc sockets — its own rcSocketPath: $XDG_RUNTIME_DIR/vibespace-mounts or /tmp/vs-mounts-<uid>, the 107-byte bound, never the data dir / a network fs (mounts.js verifies the dir with ensureSocketDir)',

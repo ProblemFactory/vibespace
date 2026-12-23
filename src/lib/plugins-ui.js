@@ -14,8 +14,10 @@ import { pluginCategoryOf } from './settings-schema.js';
 import { decisionLineOf, paintDecisionLine, liveDecisionLine } from './decision-readout.js'; // lane decision-spend-readout: the judge's money as the row's second line
 import { pluginGitCredOf } from '../plugin-cred-state.js'; // hotfix 2.369.368: the ONE reader of /api/integrations/plugin-git's answer shape ({ integration: view })
 import { fleetPluginWords } from './browser-build-model.js'; // lane fleet-plugin-catalog: the cluster's plugin — its row fact + the panel's fleet line
+/** what ran before had been ended for a start that then failed, or was not made, and runs again (r16499, r16551) */
+const broughtBack = (x) => (x.back ? ' ' + t('Tailscale had been ended for this and was started again as it ran before: connections that were open dropped.') : '');
 /** a start of Tailscale that ended at once, or could not be made (r16499): what stands now and the way on, then what its log or this machine said last */
-const afterStart = (x) => ' ' + (x.back ? t('It was started again as it ran before. Its settings are tried again at its next start: to keep it as it runs now, choose there the networking that ran before.') : t('To try once more, turn it off and then on; another networking in its settings may stay up.')) + (x.said ? ' ' + t('The last line of its log: {said}', { said: x.said }) : '') + (x.why ? ' ' + t('This machine answered: {why}', { why: x.why }) : '');
+const afterStart = (x) => broughtBack(x) + ' ' + (x.back ? t('Its settings are tried again at its next start: to keep it as it runs now, choose there the networking that ran before.') : t('To try once more, turn it off and then on; another networking in its settings may stay up.')) + (x.said ? ' ' + t('The last line of its log: {said}', { said: x.said }) : '') + (x.why ? ' ' + t('This machine answered: {why}', { why: x.why }) : '');
 /** B-1217 (lane bl-machines-b; its round, 主开发 r2175): a relay refusal's words by its CODE on every door — the plugin card, a
  *  forward's publish, the instance's address — in the page's language (never the hub's English); a held list by its code (2.369.417's
  *  held words); another answer's own words otherwise */
@@ -31,8 +33,8 @@ export function relayRefusalWords(x) {
     : c === 'tunnel_still_running' ? t('Tailscale was asked to end and still runs (pid {pid}); nothing harder was tried. Turn it off again in a minute; if it stays, end it on this machine: «ps -p {pid} -o args» shows what it is.', { pid: x.pid })
     : c === 'tunnel_birth_unknown' ? t('Tailscale still runs (pid {pid}): this machine did not show when it started just then, so nothing was signalled. Turn it off again; if this stays, «ps -p {pid} -o args» on this machine shows what it is.', { pid: x.pid })
     : c === 'tunnel_end_unanswered' ? t('Tailscale still runs (pid {pid}): this machine gave no answer in time when VibeSpace asked, with administrator rights, to end it. Turn it off again; if this stays, «sudo kill {pid}» on this machine ends it.', { pid: x.pid })   // r16446: nobody refused
-    : c === 'tunnel_no_device' ? t('This machine gave Tailscale no tunnel device (/dev/net/tun), so the Kernel networking is not in force. Choose Auto or Userspace in its settings.')
-    : c === 'tunnel_no_rights' ? t('The Kernel networking is started with administrator rights, and this machine gave VibeSpace none without a typed password, so it is not in force. Choose Auto or Userspace in its settings.')   // r16499: the device is there; sudo is the cause
+    : c === 'tunnel_no_device' ? t('This machine gave Tailscale no tunnel device (/dev/net/tun), so the Kernel networking is not in force. Choose Auto or Userspace in its settings.') + broughtBack(x)
+    : c === 'tunnel_no_rights' ? t('The Kernel networking is started with administrator rights, and this machine gave VibeSpace none without a typed password, so it is not in force. Choose Auto or Userspace in its settings.') + broughtBack(x)   // r16499: the device is there; sudo is the cause
     : c === 'tunnel_start_ended' ? t('Tailscale was started and ended again within seconds.') + afterStart(x)
     : c === 'tunnel_not_started' ? t('Tailscale could not be started.') + afterStart(x)
     : c === 'tunnel_no_program' ? t('The Tailscale program was not found on this machine when it was to be started, so nothing new was started. If its row shows an Install button, press that first; then turn Tailscale off and on again.')

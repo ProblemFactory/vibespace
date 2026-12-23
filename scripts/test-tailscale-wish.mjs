@@ -41,6 +41,22 @@ const keptOverSettingLeg = (def, first = false) => leg('①', async () => {
   if (first) { change(pm, 'kernel'); await settled(pm); } const off = await said(() => pm.stop('tailscale')); if (!first) { change(pm, 'kernel'); await settled(pm); } const before = row(), press = await said(() => pm.start('tailscale'));
   return { off, before, press, after: row(), pid: s.daemon.pid, wanted: recOf(pm).desiredUp, told: notInForce().length, ...tally() };
 });
+/** the card's switch is turned off and its Stop meets the bound; the hub is started again over the same record, and a setting is changed there. Before
+ *  that, `then`: 'start' = the person turns it on again; 'other' = the program ends after all, and another VibeSpace of this home starts one */
+const refusedBeforeLeg = (def, then = '') => leg('①', async () => {
+  flag('holds', true); box(0); const one = manager(REAL, { endMs: SHORT }), s = await started(one);
+  one.setEnabled('tailscale', false); const off = await said(() => one.stop('tailscale')); await until(() => terms() > 0);
+  if (then === 'start') { one.setEnabled('tailscale', true); await said(() => one.start('tailscale')); }
+  const kept = recOf(one); if (then === 'other') { flag('holds', false); await until(() => !runs(s.daemon)); await started(manager(REAL)); }
+  const before = tally().starts, two = manager(def, { rec: kept }); change(two, 'kernel'); if (then !== 'other') { await until(() => terms() > 1); flag('holds', false); }
+  await settled(two); if (tally().starts > before) await born(before + 1);
+  return { off, kept, over: !runs(s.daemon), before, ...tally(), wanted: recOf(two).desiredUp, told: notInForce().length };
+});
+/** the program of a refused Off has ended since, the switch still on (a Stop asked by the API alone): the hub is started again */
+const refusedThenBootLeg = (def, off) => leg('①', async () => {
+  const pm = manager(def, { rec: { enabled: true, desiredUp: true, mode: 'userspace', run: { pid: 1, start: 'of one that is over', bootId: 'b', sudo: false, at: 1, ...(off ? { off: true } : {}) } } });
+  await pm._verb('tailscale', 'bootReplay')(); const n = tally().starts; if (n) await born(n); return tally();
+});
 /** the hub's own start still looks for its program when the person turns the card off: the switch alone, or the switch and the Stop behind it.
  *  Its own verb is run here and below: it is awaited, and no reading of the card asks for the program and the device beside it */
 const offInBootLeg = (def, stops) => leg('①', async () => {
@@ -95,6 +111,18 @@ console.log('① a person\'s Off has the last word');
     ok(`… a setting changed ${first ? 'before' : 'after'} that Off met the same refusal: that Start takes the Off back, and the row still says that Tailscale was not ended for the setting`, !!ks.before && ks.before.off === true && !!ks.press.out && ks.press.out.running === true && !!ks.after && ks.after.code === 'tunnel_still_running' && ks.after.pid === ks.pid && ks.after.off === undefined && ks.starts === 1 && ks.run.length === 1 && ks.wanted === true && ks.told === 1, ks);
     ok('RED CONTROL: a copy that clears it with any Start says nothing of a setting that is not in force', !!ck.before && ck.after === null && ck.starts === 1, ck);
   }
+  const BY_RECORD = 'if (id && take(id).off) off = n;', rb = await refusedBeforeLeg(REAL), crb = await refusedBeforeLeg(copy('record-unread', [BY_RECORD, '']));
+  ok('… the Off was refused and the hub is then started again: the record of that program holds it, a changed setting ends the program and starts nothing (r16551)', !!rb.off && rb.off.code === 'tunnel_still_running' && !!rb.kept.run && rb.kept.run.off === true && rb.kept.desiredUp === true && rb.over === true && rb.starts === 1 && rb.run.length === 0 && rb.wanted === false && rb.told === 0, rb);
+  ok('RED CONTROL: a copy that goes by its own memory alone starts it over that Off', crb.starts === 2 && crb.run.length === 1, crb);
+  const rs = await refusedBeforeLeg(REAL, 'start'), crs = await refusedBeforeLeg(copy('by-the-wish', ['if (off === null && (h.peek().run || {}).off) {', 'if (off === null) {'], [BY_RECORD, 'if (id && h.peek().desiredUp) off = n;']), 'start');
+  ok('… and where a Start took that Off back before the restart, it starts it anew', !!rs.kept.run && rs.kept.run.off === undefined && rs.over === true && rs.starts === 2 && rs.run.length === 1 && rs.wanted === true, rs);
+  ok('RED CONTROL: a copy that takes any program still wished on for one turned off ends it and starts nothing', crs.starts === 1 && crs.run.length === 0, crs);
+  const bo = await refusedThenBootLeg(REAL, true), bn = await refusedThenBootLeg(REAL, false), cbo = await refusedThenBootLeg(copy('boot-unread', [' && !(rec.run && rec.run.off)', '']), true);
+  ok('… and where that program ended before the restart, the hub\'s own start leaves it off; with no such Off in the record it starts one', bo.starts === 0 && bn.starts === 1 && bn.run.length === 1, { bo, bn });
+  ok('RED CONTROL: a copy whose own start does not read it starts one over that Off', cbo.starts === 1, cbo);
+  const rt = await refusedBeforeLeg(REAL, 'other'), crt = await refusedBeforeLeg(copy('by-the-switch', [BY_RECORD, 'const rec = h.peek(); if (rec.enabled === false && rec.desiredUp) off = n;']), 'other');
+  ok('… and where the program of that Off is over and another VibeSpace of this home has started one, that one is not taken for it: it is started anew in the setting', !!rt.kept.run && rt.kept.run.off === true && rt.over === true && rt.before === 2 && rt.starts === 3 && rt.run.length === 1 && rt.wanted === true, rt);
+  ok('RED CONTROL: a copy that goes by the switch and the wish ends the other one\'s and starts nothing', crt.starts === 2 && crt.run.length === 0, crt);
   ok('… and where the person pressed Start after that Off, the setting starts it anew: the last press, not the Off', on.starts === 2 && on.then === 1 && on.over === true && on.wanted === true && !on.last.includes('--tun=userspace-networking'), on);
   const c = await refusedOffLeg(copy('off-forgotten', ['if (off) off = 0; else await act.start(', 'await act.start(']), { again: true });
   const d = await offDoneLeg(REAL), cd = await offDoneLeg(copy('off-kept', ['if (off) off = 0; else await', 'if (!off) await']), true);
@@ -113,7 +141,7 @@ console.log('① a person\'s Off has the last word');
   ok('turned off during that start\'s last look: the wish is read once more just before the spawn, nothing is started', at.looks > 0 && at.starts === 0 && at.enabled === false && at.lines.length === 0, at);
   const ca = await offAtLastLookLeg(copy('boot-once', ['act.start({ wished })', 'act.start()']));
   ok('RED CONTROL: a copy that reads the wish in its turn alone starts it over that Off', ca.looks > 0 && ca.starts === 1 && ca.run.length === 1, ca);
-  const al = await offAtLastLookLeg(REAL, true), cl = await offAtLastLookLeg(copy('press-unread', ['rec.desiredUp && !off); }; return wished()', 'rec.desiredUp); }; return wished()']), true);
+  const al = await offAtLastLookLeg(REAL, true), cl = await offAtLastLookLeg(copy('press-unread', ['rec.desiredUp && !off && !(rec.run', 'rec.desiredUp && !(rec.run']), true);
   ok('… the Stop alone, pressed during that look: it stands behind the start, and the start is not made', al.looks > 0 && !!al.off && !!al.off.out && al.off.out.stopped === true && al.starts === 0 && al.enabled === true && al.wanted === false && al.lines.length === 0, al);
   ok('RED CONTROL: a copy whose start reads the written wish alone starts it, to be ended at once', !!cl.off && !!cl.off.out && cl.starts === 1 && cl.run.length === 0, cl);
 

@@ -5,7 +5,7 @@
 //      program ends at once (a container that has the device and may not use the network). The row says so by name with the last line of the
 //      log, and the form that ran before is started again, once; also where no start was made at all: sudo gives its answer only then, the
 //      program cannot be executed, the plugin's folder cannot be written
-//   ② nothing ran before: a person's Start, the hub's own; what was asked meanwhile (an Off, another setting) has the last word
+//   ② none before it: a person's Start, the hub's own; what was asked meanwhile (an Off, another setting) has the last word
 //   ③ an end that is no failed start: one this hub ordered, one somebody asked for, one after the first seconds; and one that is, though a Stop was
 //      refused before it
 // Every «while» below is held open by a flag the leg itself takes away, never by a time; where nothing is to happen, a Stop stands behind the line of
@@ -170,7 +170,7 @@ console.log('① a changed setting whose start ends at once');
   const LEFT = copy('left-ended', ['if (newest === was && form && unmet) await act.back(', 'if (false) await act.back(']), an = await answeredLeg(REAL), ca = await answeredLeg(LEFT);
   ok('Kernel, sudo gave no answer to the question and says no when the start asks again: no start is made, and the proxy ended for it is started again; the row says what is lacking', an.starts === 2 && an.run.length === 1 && an.last.includes(PROXY) && !!an.row && an.row.code === 'tunnel_no_rights' && an.row.back === true && an.wanted === true && an.card === true && an.told === 1 && an.all === 2, an);
   ok('RED CONTROL: a copy that brings the form before back only for a start that was made leaves nothing running', ca.starts === 1 && ca.run.length === 0 && ca.card === false && ca.all === 1, ca);
-  for (const [how, words, why, copied] of [['exec', 'the program may not be executed', 'EACCES', copy('unheard', ["if (!child.pid) ended(true, String((e && e.code) || ''));", ''])], ['log', 'its log cannot be written', 'EISDIR', copy('unsaid-setting', ['if (newest === was && e.code && !LACKS[e.code]) unmet =', 'if (false) unmet ='])]]) {
+  for (const [how, words, why, copied] of [['exec', 'the program may not be executed', 'EACCES', copy('unheard', ["if (!child.pid) ended(true, String((e && e.code) || ''));", ''])], ['log', 'its log cannot be written', 'EISDIR', copy('unsaid-setting', ["unmet = { code: 'tunnel_not_started', why: String(e.code) };", ''])]]) {
     const r = await notMadeLeg(REAL, how), c = await notMadeLeg(copied, how);
     ok(`${words}: the start for the setting is not made, nor the form before it; the row says so with the system's own word, never that it ended again`, r.met.starts === 1 && r.met.run.length === 0 && !!r.met.row && r.met.row.code === 'tunnel_not_started' && r.met.row.why === why && r.met.row.said === undefined && !r.met.row.back && r.met.wanted === true && r.met.ended === 0 && r.met.tried === (how === 'exec' ? 2 : 0), r);
     ok('… and a mode chosen once that is over starts it, and the row is clear', r.then.starts === 2 && r.then.run.length === 1 && r.then.row === null && r.all === 2, r);
@@ -187,18 +187,22 @@ console.log('① a changed setting whose start ends at once');
   ok('RED CONTROL: a copy that takes whatever runs for the form before ends with nothing', cy.starts === 4 && cy.run.length === 0 && cy.all === 4, cy);
 }
 
-console.log('② nothing ran before, and what is asked meanwhile');
+console.log('② none before it, and what is asked meanwhile');
 {
   for (const boot of [false, true]) {
     const r = await aloneLeg(REAL, { boot });
     ok(`${boot ? 'the hub\'s own start' : 'a person\'s Start'} ends at once: the row says why, nothing is started again, still wished on`, (boot || (!!r.start && !!r.start.out && r.start.out.starting === true)) && r.met.starts === 1 && r.met.run.length === 0 && !!r.met.row && r.met.row.code === 'tunnel_start_ended' && r.met.row.said === WORDS && !r.met.row.back && r.met.wanted === true, r);
     ok('… and a mode that stays up, once chosen, starts it and clears the row', r.then.starts === 2 && r.then.run.length === 1 && r.then.row === null && r.all === 2, r);
   }
-  const UNSAID = copy('unsaid', ['if (newest === was && e.code && !LACKS[e.code]) unmet =', 'if (false) unmet =']);
+  const UNSAID = copy('unsaid', ["unmet = { code: 'tunnel_not_started', why: String(e.code) };", '']);
   for (const boot of [false, true]) {
     const r = await shutLeg(REAL, boot), c = await shutLeg(UNSAID, boot);
-    ok(`${boot ? 'the hub\'s own start' : 'a person\'s Start'} where the log cannot be written: ${boot ? '' : 'refused, '}the row says why with the system's own word, still wished on, and a mode chosen once it can be written starts it`, (boot || (!!r.start && r.start.code === 'EISDIR')) && r.met.starts === 0 && !!r.met.row && r.met.row.code === 'tunnel_not_started' && r.met.row.why === 'EISDIR' && r.met.wanted === true && r.then.starts === 1 && r.then.run.length === 1 && r.then.row === null && r.all === 1, r);
+    ok(`${boot ? 'the hub\'s own start' : 'a person\'s Start'} where the log cannot be written: ${boot ? '' : 'refused, '}the row says why with the system's own word, still wished on, and a mode chosen once it can be written starts it`, (boot || (!!r.start && r.start.code === 'tunnel_not_started')) && r.met.starts === 0 && !!r.met.row && r.met.row.code === 'tunnel_not_started' && r.met.row.why === 'EISDIR' && r.met.wanted === true && r.then.starts === 1 && r.then.run.length === 1 && r.then.row === null && r.all === 1, r);
     ok('RED CONTROL: a copy that says a lack alone leaves the row silent, and that mode starts nothing', c.met.row === null && c.all === 0, c);
+    if (boot) continue;
+    const o = await shutLeg(copy('own-error', ['throw Object.assign(new Error(`tailscaled could not be started (${e.code})`), unmet);', 'throw e;']), boot);
+    ok('… that press is answered with the row\'s own code and the system\'s word, and no path of this machine (r16551)', r.start.words.includes('EISDIR') && !r.start.words.includes(tmp), r.start);
+    ok('RED CONTROL: a copy that hands on what the system said answers with its code and the path', o.start.code === 'EISDIR' && o.start.words.includes(tmp), o.start);
   }
   const ca = await aloneLeg(UNWATCHED, { says: false });
   ok('RED CONTROL: a copy that does not watch its start says nothing, and the mode chosen next starts nothing', ca.met.row === null && ca.then.starts === 1 && ca.all === 1, ca);

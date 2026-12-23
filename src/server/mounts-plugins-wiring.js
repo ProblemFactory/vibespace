@@ -1076,7 +1076,7 @@ app.post('/api/plugins/:id/install', async (req, res) => {
   try { res.json(await plugins.install(req.params.id)); } catch (e) { pluginRefusal(res, e); }
 });
 app.post('/api/plugins/:id/start', async (req, res) => {
-  try { res.json(await plugins.start(req.params.id)); } catch (e) { if (e && e.code && e.code !== 'plugins_unread') res.status(400).json({ error: e.message, code: e.code }); else pluginRefusal(res, e); }   // B-1217: a refusal's code (the page words it); a held plugins.json through pluginRefusal
+  try { res.json(await plugins.start(req.params.id)); } catch (e) { if (e && e.code && e.code !== 'plugins_unread') res.status(400).json({ error: e.message, code: e.code, ...(e.code === 'tunnel_not_started' ? { why: e.why } : {}) }); else pluginRefusal(res, e); }   // B-1217: a refusal's code (the page words it), and the system's own word of a Tailscale that could not be started (B-55ac); a held plugins.json through pluginRefusal
 });
 app.post('/api/plugins/:id/stop', async (req, res) => {
   try { res.json(await plugins.stop(req.params.id)); } catch (e) { if (e && e.code && e.code !== 'plugins_unread') res.status(400).json({ error: e.message, code: e.code, ...(Number.isInteger(e.pid) ? { pid: e.pid } : {}) }); else pluginRefusal(res, e); }   // B-1217: a refusal's code (the page words it); a held plugins.json through pluginRefusal

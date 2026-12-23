@@ -58,8 +58,10 @@ if (on('sudo-refuses')) { console.error('sudo: a password is required'); process
 const act = !/tailscale/.test(a[1]);
 if (act && on('handed-on')) a[a.length - 1] = 'l1';
 if (/tailscaled$/.test(a[1])) born('sudo');
+process.on('SIGTERM', () => c.kill('SIGTERM'));   // before the start: one that comes meanwhile is heard behind it, and handed on
 const c = require('child_process').spawn(a[1], a.slice(2), { stdio: 'inherit' });
-process.on('SIGTERM', () => c.kill('SIGTERM')); c.on('exit', (code) => process.exit(code === null ? 1 : code));\n`);
+if (/tailscaled$/.test(a[1])) born('what sudo started', PI.identityOf(c.pid));   // known before it wrote its own birth: a hard end of this one is not handed on
+c.on('exit', (code) => process.exit(code === null ? 1 : code));\n`);
   process.env.PATH = FAKEBIN + ':' + process.env.PATH;
 
   const linesOf = (f) => { try { return fs.readFileSync(path.join(LOG, f), 'utf8').split('\n').filter(Boolean); } catch { return []; } };
@@ -138,13 +140,14 @@ process.on('SIGTERM', () => c.kill('SIGTERM')); c.on('exit', (code) => process.e
   // how long Stop waits: long where it must succeed (a slow runner is no refusal), short only in the legs of one that does not end
   // `firstMs` = a start's first seconds: none, unless a leg asks for them (null = the plugin's own), for a program that a leg's own end takes away
   // would be a start that failed there, and the form before it would be started into the next leg
-  const LONG = 8000, SHORT = 350, OPTS = new WeakMap();
+  // `made` = the managers of the leg that runs, `inLine` = what was asked of them and is not answered yet
+  const LONG = 8000, SHORT = 350, OPTS = new WeakMap(), made = [], inLine = new Set();
   const manager = (def, { mode = 'userspace', dataDir = fs.mkdtempSync(path.join(tmp, 'data-')), rec = null, endMs = LONG, firstMs = 0 } = {}) => {
     if (rec) fs.writeFileSync(path.join(dataDir, 'plugins.json'), JSON.stringify({ plugins: { tailscale: rec } }));
     // the manager hands the plugin a copy of its options: the plugin's own handle is kept, so that `waits` reaches what Stop reads (r16272)
-    let own = null, turn = null; const held = { ...def, create: (h) => { own = h; const v = def.create(h), was = v.applySettings; v.applySettings = () => { turn = was(); return turn; }; return v; } };
+    let own = null, turn = null; const held = { ...def, create: (h) => { own = h; const v = def.create(h); for (const k of ['start', 'stop', 'applySettings', 'bootReplay']) { const was = v[k]; v[k] = (...a) => { const run = was(...a), over = () => { inLine.delete(run); }; inLine.add(run); if (k === 'start' || k === 'stop') run.then(over, over); else run.finally(over); if (k === 'applySettings') turn = run; return run; }; } return v; } };
     const S = { [modeKey]: mode }, opts = { dataDir, plugins: [held], tunnelEndMs: endMs, ...(firstMs === null ? {} : { tunnelFirstMs: firstMs }), resolvConf: path.join(tmp, 'none.conf'), resolvBackup: path.join(tmp, 'none.backup'), settings: { read: () => S, patch: (p) => Object.assign(S, p) } };
-    const pm = new PluginManager(opts); OPTS.set(pm, { S, own, turn: () => turn }); return pm;
+    const pm = new PluginManager(opts); OPTS.set(pm, { S, own, turn: () => turn }); made.push(pm); return pm;
   };
   const waits = (pm, ms) => { OPTS.get(pm).own.opts.tunnelEndMs = ms; };
   /** the networking mode (or the row `key` names) is changed as a person changes it: written, then the settings' own write hook */
@@ -156,12 +159,25 @@ process.on('SIGTERM', () => c.kill('SIGTERM')); c.on('exit', (code) => process.e
   const said = async (fn) => { try { return { out: await fn() }; } catch (e) { return { code: e.code || '(no code)', words: String(e.message) }; } };
   const journal = [], logWas = console.log, warnWas = console.warn;
   const quiet = async (fn) => { console.log = console.warn = (...a) => { journal.push(a.join(' ')); }; try { return await fn(); } finally { console.log = logWas; console.warn = warnWas; } };
+  const HOLDS = ['deaf', 'holds', 'slower', 'slow-which', 'which-holds'];
+  /** the leg is over: its managers ask nothing more of this machine (each start tells its page once more, 1.5 s behind it, and each press reads the state
+   *  anew), and an order still in line (a wait of the leg's own ran out), or a start still watched in its first seconds and not stopped, whose end here
+   *  would bring the form before it back, is let go, with a Stop behind it, and answered: its program would be started into the next leg */
+  async function endOrders() {
+    const pms = made.splice(0), quiets = () => { for (const pm of pms) pm._supersede('tailscale'); }; for (const pm of pms) OPTS.get(pm).own.notify = () => { };
+    quiets(); if (!inLine.size && !pms.some((pm) => OPTS.get(pm).own.opts.tunnelFirstMs !== 0 && recOf(pm).desiredUp === true)) return 0;
+    seen(); noAnswer(null); for (const f of HOLDS) flag(f, false);
+    for (const pm of pms) { waits(pm, LONG); pm._verb('tailscale', 'stop')().catch(() => { }); }
+    const end = Date.now() + 20000; while (inLine.size && Date.now() < end) await sleep(20);
+    const n = inLine.size; inLine.clear(); quiets(); return n;
+  }
   /** one leg on an empty box: its own facts, then everything it started is over (what stays reddens, by name) */
   async function leg(which, fn) {
     for (const f of ['serves', 'deaf', 'holds', 'slower', 'slow-which', 'which-holds', 'which-none', 'which.log', 'planted', 'sudo-asks', 'sudo-narrow', 'sudo-fixed', 'sudo-refuses', 'ends-full', 'ends-proxy', 'ends-later', 'handed-on', 'pgrep.out', 'foreign.log', 'terms.log', 'sudo.log', 'daemon.log', 'births.log']) flag(f, false);
     onPath(false); noAnswer(null);
     fs.rmSync(PIDFILE, { force: true }); fs.rmSync(SOCK, { force: true }); asked.length = 0; strangers.length = 0; spawned.length = 0; exits.length = 0; journal.length = 0;
     let r; try { r = await quiet(fn); } catch (e) { r = { threw: String((e && e.stack) || e).slice(0, 600) }; }
+    const open = await quiet(endOrders); if (open) ok(`${which}: what the leg asked for is answered`, false, open);
     box(null); const left = await endAll();
     if (left.length) ok(`${which}: what the leg started is over`, false, left);
     return r;
