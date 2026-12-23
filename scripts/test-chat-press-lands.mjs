@@ -380,6 +380,21 @@ await leg('§3 a trim of a long page', async () => withDoc(async () => {
   const R = await seekWithout('trim', [["if (side === 'bottom') while (n > 0 && !els[els.length - n].dataset.line) n--;", ''], ['marker._gapAnchor = els[top] || first;', 'marker._gapAnchor = first;']]), rb = await below(R), ra = await above(R);   // stale-pins: kept — the red copy's own text
   ok(rb.again === '4300 4304 A 4320 4324' && ra.again === 'A B 4300 4304 4320 4324', 'RED (as released): the second call is on no page any more, though it may hold a question that waits; the older cards stand below the calls', { rb, ra });
 }));
+// 主开发 r16099: a page that brings no card (a helper's records, written among an older file's own) was taken for the file's end, and nothing below it could be scrolled to
+await leg('§3 lines below that draw no card', async () => withDoc(async () => {
+  /** a jump's page down to line 4620, then the reader goes on down: `next` = the hub's page by its first line → the lines asked, what stands, the cursor, whether it rests */
+  const go = async (Of, next) => {
+    const x = await teleport(Of, (url) => next[(/startLine=(\d+)&/.exec(url) || [])[1]] || pageWith(4020, 4620, [lineCard(4316), lineCard(4320)]), ROAD);
+    await x.v._loadLaterGap(); for (let i = 0; i < 50 && x.v._gapDownLoading; i++) await new Promise((r) => setImmediate(r));
+    return { asked: x.seen.asks.filter((u) => u.includes('&follows=1')).map((u) => +/startLine=(\d+)&/.exec(u)[1]).join(' '), cards: names(x.list), cursor: x.v._gapCursorDown, rests: x.v._gapDownIdleUntil > Date.now() };
+  };
+  const BARE = { 4620: pageWith(4620, 6620, []), 6620: pageWith(6620, 8620, [lineCard(6700)]) };
+  const on = await go(ChatView, BARE), end = await go(ChatView, { 4620: pageWith(4620, 9000, []) }), stands = await go(ChatView, { 4620: pageWith(4620, 4620, []) });
+  ok(J(on) === J({ asked: '4620 6620', cards: '4316 4320 6700', cursor: 8620, rests: false }), 'a page with no card: the next one is asked from where it ended, by itself, and its card stands', on);
+  ok(J(end) === J({ asked: '4620', cards: '4316 4320', cursor: 9000, rests: true }) && J(stands) === J({ asked: '4620', cards: '4316 4320', cursor: 4620, rests: true }), 'the file\'s last line reached, or no line gained: one ask, and it rests', { end, stands });
+  const red = await go(await seekWithout('bare', [['past = data?.toLine > this._gapCursorDown;', 'past = false;']]), BARE);
+  ok(J(red) === J({ asked: '4620', cards: '4316 4320', cursor: 4620, rests: true }), 'RED (as released): the page is taken for the file\'s end, and the card below it is never reached', red);
+}));
 await leg('§3 the sentence goes with its cards', async () => withDoc(async () => {
   const UNREAD = { takenBack: 'unread' }, page = pageWith(4020, 4620, [lineCard(4316), lineCard(4320), lineCard(4324)]);
   const run = async (Of) => {
@@ -404,8 +419,8 @@ await leg('§3 a page of no new card, the hub\'s own cards not placed', async ()
   const LOST = { ownCards: 'unread' }, PAGE = pageWith(4020, 4620, [lineCard(4316), lineCard(4320), lineCard(4324)]), HELD = pageWith(3420, 4020, [lineCard(4316)], { ...LOST, takenBack: 'unread' });
   const NOCARD = pageWith(4620, 5220, [{ id: 's:s9', role: 'system', srcLine: 4700, content: [] }], LOST), BARE = pageWith(5220, 5820, [], LOST), END = pageWith(4620, 4620, [], LOST);
   const go = async (Of, pages, road) => {
-    const left = [...pages], x = await teleport(Of, (url) => (/endLine=|startLine=(4620|5220)&/.test(url) ? left.shift() : PAGE), ROAD);
-    for (let i = 0; left.length && i < 4; i++) { x.v._gapDownIdleUntil = 0; await (road === 'up' ? x.v._loadEarlierGap(x.v._seekSentinel, null, { auto: false }) : x.v._loadLaterGap()); }
+    const left = [...pages], x = await teleport(Of, (url) => { const from = +(/startLine=(\d+)&/.exec(url) || [])[1]; return /endLine=/.test(url) || from >= 4620 ? left.shift() || pageWith(from, from, []) : PAGE; }, ROAD);
+    for (let i = 0; left.length && i < 4; i++) { x.v._gapDownIdleUntil = 0; await (road === 'up' ? x.v._loadEarlierGap(x.v._seekSentinel, null, { auto: false }) : x.v._loadLaterGap()); for (let k = 0; k < 50 && x.v._gapDownLoading; k++) await new Promise((r) => setImmediate(r)); }   // past a page of no card the road asks on by itself (r16099)
     return { list: names(x.list), words: x.list.cards.filter((c) => c.dataset.rangeNote).map((c) => c.words) };
   };
   const older = pageWith(2820, 3420, [lineCard(3000), lineCard(3004)], LOST), whole = pageWith(2820, 3420, [lineCard(3000), lineCard(3004)]), newer = pageWith(5220, 5820, [lineCard(5300)], LOST);
@@ -415,12 +430,12 @@ await leg('§3 a page of no new card, the hub\'s own cards not placed', async ()
   ok(J(lists) === J({ up: `said ${OWN}`, upTwice: `said ${OWN}`, upThen: `3000 3004 said ${OWN}`, upBoth: `3000 3004 said ${OWN}`, down: `${OWN} said`, downBare: `${OWN} said`, downThen: `${OWN} said 5300`, empty: `${OWN} said`, end: OWN }),
     'an older page whose cards stand here already, a newer one that draws no card, one of no card at all: the sentence stands at that page\'s edge, once beside the next page\'s, the older cards above it; the file\'s end has no page to speak of', lists);
   ok(Object.values(g).every((x) => x.words.every((w) => /^VibeSpace's own cards could not be placed/.test(w))), 'such a page doubts no card: of two words it says the one that speaks of what is missing', g.up.words);
-  // …of two sentences the one that does not stand there yet is laid; and a page of no card at all is asked again, so what was said of it goes with the next answer
-  const both = pageWith(2820, 3420, [lineCard(3000), lineCard(3004)], { ...LOST, takenBack: 'unread' }), filled = pageWith(4620, 5220, [lineCard(4700)]), bare0 = pageWith(4620, 5220, [], LOST);
-  const mix = await go(ChatView, [HELD, both], 'up'), found = await go(ChatView, [bare0, filled], 'down'), late = await go(ChatView, [bare0, bare0], 'down');
+  // …of two sentences the one that does not stand there yet is laid; and a page of no card at all is passed by, so its sentence stands above the cards of the next one
+  const both = pageWith(2820, 3420, [lineCard(3000), lineCard(3004)], { ...LOST, takenBack: 'unread' }), below = pageWith(5220, 5820, [lineCard(5300)]), bare0 = pageWith(4620, 5220, [], LOST);
+  const mix = await go(ChatView, [HELD, both], 'up'), passed = await go(ChatView, [bare0, below], 'down'), two = await go(ChatView, [bare0, BARE], 'down');
   ok(mix.list === `3000 3004 said said ${OWN}` && /^This page could not be checked/.test(mix.words[0]) && !/VibeSpace's own/.test(mix.words[0]) && /^VibeSpace's own/.test(mix.words[1]), 'a page of cards above such a page, both words in its answer: its own row says the one that does not stand beside it', mix);
-  const LEFT = await seekWithout('said-stays', [['if (this._gapDownSaid) { this._gapDownSaid.remove(); this._gapDownSaid = null; }', '']]), stays = await go(LEFT, [bare0, filled], 'down');
-  ok(found.list === `${OWN} 4700` && late.list === `${OWN} said` && stays.list === `${OWN} said 4700`, 'a newer page of no card is asked again: found, the cards come and the sentence is gone; not found, it stands once; RED (left standing): it says of the cards below it that they are missing', { found, late, stays });
+  const mute = await go(await seekWithout('passed-silent', [["if (past) this._sayNotChecked?.(data, null, 'below', true);", '']]), [bare0, below], 'down');
+  ok(passed.list === `${OWN} said 5300` && two.list === `${OWN} said` && mute.list === `${OWN} 5300`, 'a newer page of no card at all: its sentence stands where its lines are, above the next page\'s cards, once for two such pages; RED (passed by in silence): nothing says it', { passed, two, mute });
   const SILENT = await seekWithout('bare-silent', [['      if (!words) return null;\n      const row', '      if (!words || bare) return null;\n      const row']]), UNDER = await seekWithout('under', [['if (firstInserted || said) markerEl._gapAnchor = firstInserted || said;', 'if (firstInserted) markerEl._gapAnchor = firstInserted;']]);   // stale-pins: kept — the red copy's own text
   const s = [await go(SILENT, [HELD], 'up'), await go(SILENT, [NOCARD], 'down')].map((x) => x.list), u = (await go(UNDER, [HELD, whole], 'up')).list;
   ok(J(s) === J([OWN, OWN]) && u === `said 3000 3004 ${OWN}`, 'REDS: such a page left silent (as in the first form): cards are missing and nothing says it; the older cards laid under its sentence', { s, u });

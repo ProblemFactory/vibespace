@@ -1836,9 +1836,9 @@ class SessionMessages {
    *  tail does not begin at the file's first byte, its leading records of ONE claude message (they may continue a run that began
    *  above the tail) are not handed on: the stamp is the first record after them, and the first older slab shows that message whole
    *  with the ids a full load gives (src/history-seam.js). THE EXIT: the whole tail is one message ⇒ nothing is dropped and `runCut`
-   *  names its key (the slab below mints that key's cards apart). Only claude assistant records form runs, so nothing that waits
-   *  for a person is dropped: an open ask holds its turn, so its run reaches the tail's END (the exit), never its top; a permission
-   *  or a queued message is not an assistant record. Shared arrays are never touched: `_all` / `_display` are filtered copies. */
+   *  names its key (the slab below mints that key's cards apart). What stands between a message's parts (a call's result) goes with it; nothing
+   *  that waits for a person does: a message with a call no record answers is held (leadCut), and a permission, or a message not yet taken,
+   *  is no record of the file. Shared arrays are never touched: `_all` / `_display` are filtered copies. */
   _seamCut(jsonl, historySessionId) {
     this._residentStart = null;
     const cached = historySessionId ? _jsonlCache.get(historySessionId) : null;   // the tail entry the rebuild converted: the cache's, else its handoff

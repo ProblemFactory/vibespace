@@ -1,6 +1,7 @@
 'use strict';
 // THE SEAM's RUN RULE (E1 «the seam tells the truth», 主开发 r7068 / r7081 / r7092; memo-3 §3). PURE: imports nothing.
-// One claude API message is written as SEVERAL transcript lines that share its `message.id` (thinking, tool_use, …, text): a RUN.
+// One claude API message is written as SEVERAL transcript lines that share its `message.id` (thinking, tool_use, …, text): a RUN. They need not touch:
+// the CLI runs a call while the message is still being written, so the call's result lands before the later parts (主开发 r16095).
 // The manager numbers a key's cards from the first line IT reads (src/message-window.js `_nextId`: `.1`, `.2`, …), so a reader that
 // starts inside a run mints that run's later blocks with the numbers of its first ones, and a page that drops a card it already holds
 // by id would then drop a REAL card. Every place the seam cuts therefore lands on a RUN START, moving FORWARD over lines already read
@@ -15,16 +16,23 @@ function runKeyOf(rec) {
   return typeof id === 'string' && id && id !== '<synthetic>' ? 'm:' + id : null;
 }
 
-/** How many LEADING records share the first record's run key: 0 when the first record has none. `whole` = every record is one run
- *  (the named exit: nothing can be skipped — the caller says it). */
+/** THE MESSAGE THE RECORDS BEGIN IN, or may: `n` = the records up to its LAST part among them. It goes on over records that are no part of any
+ *  message (a call's result, a hook's, a notice), up to a part of another one; records of that kind before its first part are inside it too,
+ *  unless a person's words are among them, which begin a turn (n 0). A line of another agent (`payload`) has no message to look for. `whole` =
+ *  every record up to the last is that message (the named exit: nothing can be skipped — the caller says it); `open` = no part of another
+ *  message was met: it may go on past the records read. */
 function leadingRun(records) {
   const list = Array.isArray(records) ? records : [];
-  const k0 = list.length ? runKeyOf(list[0]) : null;
-  if (!k0) return { n: 0, key: null, whole: false };
-  let n = 1;
-  while (n < list.length && runKeyOf(list[n]) === k0) n++;
-  return { n, key: k0, whole: n === list.length };
+  let n = 0, key = null, i = 0;
+  for (; i < list.length; i++) {
+    const k = runKeyOf(list[i]);
+    if (k ? key && k !== key : !key && (!list[i] || list[i].payload || isAsked(list[i]))) break;
+    if (k) { key = k; n = i + 1; }
+  }
+  return { n, key, whole: n > 0 && n === list.length, open: i === list.length };
 }
+/** a person's words (a user record that answers no call; the CLI's own are marked `isMeta`) */
+const isAsked = (rec) => rec.type === 'user' && !rec.isMeta && !toolResultIdsOf(rec).length;
 
 /** How many TRAILING records share the last record's run key (the downward read's end may cut a run that goes on below it). */
 function trailingRun(records) {
@@ -59,7 +67,7 @@ function toolResultIdsOf(rec) {
 /** THE RESIDENT's CUT, ONE RULE (主开发 r8097) — for the tail's records (src/session-store.js _seamCut) AND for the file read
  *  forward from the unstamped ceiling (src/adapters/codex.js jsonlGapInfo: a reader that carries no stamp), so a reader's resident
  *  and its first older slab always meet at the same line. The leading records of ONE message are handed to the slab below — unless
- *  (a) they are every record (THE EXIT), or (b) they make a tool call whose result is not among the records after them: something
+ *  (a) they are every record (THE EXIT), or (b) they make a tool call whose result is not among the records read: something
  *  that may wait for a person (an open ask, a permission, a call in flight — hold (d)) is never moved out of the resident. Then
  *  nothing is cut and `runCut` names the key (the slab below mints that key's cards apart). `complete` = the records reach the
  *  file's end; with false the answer may be `undecided` (the run, or a call's result, may lie past what was read).
@@ -67,11 +75,11 @@ function toolResultIdsOf(rec) {
 function leadCut(records, { complete = true } = {}) {
   const list = Array.isArray(records) ? records : [];
   const lead = leadingRun(list);
+  if (lead.open && !complete) return { undecided: true };
   if (!lead.n) return { k: 0, runCut: null, held: false };
-  if (lead.whole) return complete ? { k: 0, runCut: lead.key, held: false } : { undecided: true };
-  const calls = new Set();
-  for (let i = 0; i < lead.n; i++) for (const id of toolUseIdsOf(list[i])) calls.add(id);
-  for (let i = lead.n; i < list.length && calls.size; i++) for (const id of toolResultIdsOf(list[i])) calls.delete(id);
+  if (lead.whole) return { k: 0, runCut: lead.key, held: false };
+  const calls = new Set(list.slice(0, lead.n).flatMap(toolUseIdsOf));
+  for (let i = 0; i < list.length && calls.size; i++) for (const id of toolResultIdsOf(list[i])) calls.delete(id);
   if (!calls.size) return { k: lead.n, runCut: null, held: false };
   return complete ? { k: 0, runCut: lead.key, held: true } : { undecided: true };
 }

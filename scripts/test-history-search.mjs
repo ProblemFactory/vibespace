@@ -270,6 +270,9 @@ const gotC = await ask(CX, CF.fp, 'claude', 'lantern'), gotX = await ask(CX, XF.
   const want = windowOf(recordsOf(MF.L), 'claude', 'beacon').reverse(), got = await ask(CX, MF.fp, 'claude', 'beacon');
   ok(want.length === 4 && want.some((id) => id.endsWith(':m:msg_e5c0000011.1')) && want.some((id) => id.endsWith(':m:msg_e5c0000011.2')) && J(idsOf(got)) === J(want) && got.notSearched.length === 0,
     'a hit in a part behind a call\'s result names that part, never the message\'s first', { want, got: idsOf(got) });
+  const TOUCH = MUT.load(TS_REL, anchored(TS_SRC, `if (t === undefined || !(t.includes(idWord) || t.includes('"role":"assistant"'))) continue;`, `if (t === undefined || !(t.includes(idWord) || t.includes('"role":"assistant"'))) return true;`, 'a message is the records that touch'), 'touching');
+  const all = askWith(TS, MF.fp, 'claude', 'beacon').ids, red = askWith(TOUCH, MF.fp, 'claude', 'beacon').ids, first = (id) => id.endsWith(':m:msg_e5c0000011');
+  ok(J(all) === J(want) && !want.some(first) && red.some(first), 'RED (a message is the records that touch): the later part\'s hit wears the id of the message\'s first part, which holds none of the words', { all, red });
 }
 
 console.log('§② ESCAPED WORDS: a quote and a backslash in a tool\'s output and inside a tool\'s input, found on both roads');

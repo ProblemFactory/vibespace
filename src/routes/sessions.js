@@ -245,7 +245,7 @@ function setup(ctx) {
     if (fromLine >= toLine) return res.json({ messages: [], fromLine: 0, toLine: 0, tailStartLine: gap.tailStartLine, ...(gap.file ? { file: gap.file } : {}) });
     // E1: the slab begins (and a downward read ends) at a RUN START; the answer says the lines it REALLY covers, and its own exit
     let slab;
-    const cutKey = toLine !== gap.tailStartLine ? null : gap.ceiling === 'stamp' ? ((seam.stamp && seam.stamp.runCut) || null) : (gap.runCut || null);   // r8097: an unstamped ceiling's exit (or held call) names its key too
+    const cutKey = toLine > gap.tailStartLine ? null : gap.ceiling === 'stamp' ? ((seam.stamp && seam.stamp.runCut) || null) : (gap.runCut || null);   // r8097: an unstamped ceiling's exit (or held call) names its key too; r16099: to every page above the loaded part, for that message may reach past the first
     // E4 stage 1 (主开发 r8154): behind history.rangeCards (OFF by default in the release .436, 主开发 r9345 — a person turns it on) the lines are THE RANGE's CARDS, as the whole conversion draws
     // them; OFF — or a paired machine's file, another harness, a pass later than its wait — E1's slab BY NAME, as it stood. ON, the
     // answer says which (`cards`: 'range', or the slab's reason); OFF it names none

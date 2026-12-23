@@ -10,6 +10,8 @@
 //   §3 PARITY: the resident + every older slab = the whole conversion, by id and in order, with a message cut at the tail's bound AND at
 //      slab bounds (red: no run snap — an id drawn twice / out of order); a downward read ends at a run start, and the next one, read from
 //      there, begins with that very message: pages read downward = the whole conversion (red: the message on neither of the two)
+//   §3b A CALL's RESULT BETWEEN TWO PARTS OF ONE MESSAGE (主开发 r16095): every line of four files the first of a page read upward, of the loaded
+//      part and of a page read downward = the whole conversion (red: a message is the records that touch; its name told to one page alone)
 //   §4 ONE ID FORM: a slab mints the conversation's own ids (red: the release's `gap:`)
 //   §5 THE PLACEHOLDER: a prompt the hub keyed by hash live (its stdout copy carried the placeholder uuid) is never re-read by a slab
 //      (red: the release's ceiling offers its file twin — the prompt twice)
@@ -111,7 +113,7 @@ const slabsDown = async (S, fp, ceilLine, count, opts = {}) => {
   const out = []; let cursor = ceilLine, guard = 0;
   while (cursor > 0 && guard++ < 10000) {
     const from = Math.max(0, cursor - count);
-    const r = await S.gapSlabAt(REF, fp, from, cursor, { prefix: 'S', ...opts });
+    const r = await S.gapSlabAt(REF, fp, from, cursor, { prefix: 'S', ...(typeof opts === 'function' ? opts(guard - 1) : opts) });
     r.asked = from;
     out.unshift(r);
     if (!(r.fromLine < cursor)) break;
@@ -173,8 +175,8 @@ console.log('§2 the resident starts at a run start (src/session-store.js _seamC
   const first = R.records[0], before = R.entry.messages[R.stamp.skipped - 1];
   ok(R.stamp.skipped > 0 && SEAM.runKeyOf(first) !== SEAM.runKeyOf(before) && R.sm._display.length <= R.records.length, `a tail cut inside a message: its ${R.stamp.skipped} leading records of that message are not handed on — the resident begins at a run start`);
   ok(R.entry.messages.length === R.records.length + R.stamp.skipped && R.entry.messages.slice(R.stamp.skipped).every((r, i) => r === R.records[i]), 'the shared tail array is never touched (a filtered copy); the kept records are the tail\'s, in order');
-  const waits = R.entry.messages.slice(0, R.stamp.skipped).filter((r) => r.type !== 'assistant');
-  ok(waits.length === 0, `r7092 (d): only assistant records of one message were skipped (${waits.length} others) — the real hold is §12 (an open ask at the tail's top)`);
+  const others = R.entry.messages.slice(0, R.stamp.skipped).filter((r) => (SEAM.runKeyOf(r) || SEAM.runKeyOf(before)) !== SEAM.runKeyOf(before));
+  ok(others.length === 0, `r7092 (d), r16099: what was skipped is one message, with what stands between its parts, and no part of another (${others.length} others) — §3b cuts at every line; the real hold is §12 (an open ask at the tail's top)`);
 }
 
 console.log('§3 parity: the resident + every older slab = the whole conversion');
@@ -229,7 +231,7 @@ console.log('§3 parity: the resident + every older slab = the whole conversion'
   const on7 = await from(svc, 7, true), on5 = await from(svc, 5, true), jump7 = await from(svc, 7, false), jump5 = await from(svc, 5, false);
   ok(rest.length >= 2 && on7.line === 7 && JSON.stringify(on7.ids) === JSON.stringify(['S:m:msg_woven@L7', ...rest]) && on5.line === 5 && on5.ids.some((id) => id.startsWith('S:t:')) && on5.ids.some((id) => id.startsWith('S:m:msg_woven@L5')) && JSON.stringify(on5.ids.slice(-rest.length)) === JSON.stringify(rest),
     'a page that goes on from inside a message holds the rest of it, by ids no other part of it wears', JSON.stringify({ on7, on5 }));
-  ok(jump7.line === 8 && JSON.stringify(jump7.ids) === JSON.stringify(rest) && jump5.line === 6, 'a jump set down inside a message says the line behind the part it stands in: the older page above ends there and brings it', JSON.stringify({ jump7, jump5 }));
+  ok([jump7, jump5].every((j) => j.line === 8 && JSON.stringify(j.ids) === JSON.stringify(rest)), 'a jump set down inside a message, at its last part or above a call\'s result between two, says the line behind the message: the older page above ends there and brings it', JSON.stringify({ jump7, jump5 }));
   const deaf = await from(copyOf('else if (follows && !lead.whole)', 'else if (false)', 'no-follows'), 7, true), near = await from(copyOf('!isSubagentMessage(rec) && SEAM.runKeyOf(rec));', '!isSubagentMessage(rec));', 'nearest'), 7, false);
   ok(deaf.line === 8 && near.line === 7 && near.ids[0] === 'S:m:msg_woven' && all.includes(near.ids[0]), 'RED (the page\'s word not read): the rest of the message is on no page; RED (the nearest record asked, whatever it is): a jump keeps it under the id of the message\'s first part, which the older page then drops', JSON.stringify({ deaf, near }));
   const said = [[read('src/lib/chat-view-seek.js'), '&startLine=${this._gapCursorDown}&count=2000&whole=1${this._gapSidQ()}${this._atQ()}&follows=1'], [read('src/routes/sessions.js'), "follows: req.query.follows === '1'"], [TS, '...(follows ? { follows: 1 } : {})'], [TS, 'follows: !!p.follows']].map(([s, x]) => s.split(x).length - 1);
@@ -266,30 +268,51 @@ console.log('§3b a call\'s result between two parts of one message (主开发 r
   const fine = (v) => !v.lost.length && !v.twice && !v.names && v.order;
   /** the older pages laid above what the window holds, by the window's own rule */
   const above = (slabs, held) => { const have = new Set(idsOf(held)); return slabs.slice().reverse().reduce((out, s) => [...HC.slabCardsToDraw(s.messages, have), ...out], []); };
-  const RED = {};
-  for (const [name, recs] of FILES) {
-    const fp = writeT(recs), n = recs.length, w = convert('S', fileRecs(fp)), whole = w.map(says);
-    ok(new Set(whole).size === whole.length && new Set(idsOf(w)).size === whole.length && w.some((m) => /:m:msg_(mid|two|par|open)\.1$/.test(m.id)), `a premise (${name}): the whole file draws every part by its own words, the later part with a number`, idsOf(w).join(' '));
+  /** the cells of one file that do not hold the whole file's cards, by the pages of service `S` and the rule `M`; `named(k)`: does the k-th page above a
+   *  loaded part that begins inside a message hear that message's name */
+  const misses = async ({ fp, n, whole }, S = svc, M = SEAM, named = () => true) => {
     const up = [], down = [], load = [];
     for (let b = 1; b < n; b++) {
       // read upward: a page of the lines from b on, then the pages above it, of a few lines or of all
-      const low = await svc.gapSlabAt(REF, fp, b, n, { prefix: 'S' });
-      for (const count of [3, n]) { const v = judge([...above(await slabsDown(svc, fp, low.fromLine, count), low.messages), ...low.messages], whole); if (!fine(v)) up.push([b, count, v]); }
+      const low = await S.gapSlabAt(REF, fp, b, n, { prefix: 'S' });
+      for (const count of [3, n]) { const v = judge([...above(await slabsDown(S, fp, low.fromLine, count), low.messages), ...low.messages], whole); if (!fine(v)) up.push([b, count, v]); }
       // the loaded part begins at b: the one rule both readers of it keep, then the pages above
-      const cut = SEAM.leadCut(fileRecs(fp).slice(b)), held = convert('S', fileRecs(fp).slice(b + cut.k));
-      for (const count of [3, n]) { const v = judge([...above(await slabsDown(svc, fp, b + cut.k, count, cut.runCut ? { cutKey: cut.runCut } : {}), held), ...held], whole); if (!fine(v)) load.push([b, count, v]); }
+      const cut = M.leadCut(fileRecs(fp).slice(b)), held = convert('S', fileRecs(fp).slice(b + cut.k));
+      for (const count of [3, n]) { const v = judge([...above(await slabsDown(S, fp, b + cut.k, count, (k) => (cut.runCut && named(k) ? { cutKey: cut.runCut } : {})), held), ...held], whole); if (!fine(v)) load.push([b, count, v]); }
       // a jump set down at a, read on downward from b, then upward from the jump's first line
       for (let a = 0; a < b; a++) {
-        const jump = await svc.gapSlabAt(REF, fp, a, b, { prefix: 'S', snapEnd: true, totalLines: n });
-        const next = await svc.gapSlabAt(REF, fp, jump.toLine, n, { prefix: 'S', snapEnd: true, follows: true, totalLines: n }), window = [...jump.messages, ...next.messages];
-        const v = judge([...above(await slabsDown(svc, fp, jump.fromLine, n), window), ...window], whole); if (!fine(v)) down.push([a, b, v]);
+        const jump = await S.gapSlabAt(REF, fp, a, b, { prefix: 'S', snapEnd: true, totalLines: n });
+        const next = await S.gapSlabAt(REF, fp, jump.toLine, n, { prefix: 'S', snapEnd: true, follows: true, totalLines: n }), window = [...jump.messages, ...next.messages];
+        const v = judge([...above(await slabsDown(S, fp, jump.fromLine, n), window), ...window], whole); if (!fine(v)) down.push([a, b, v]);
       }
     }
-    RED[name] = [up.length, load.length, down.length];
+    return { up, load, down };
+  };
+  // RED: the rule as it was, a message is the records that touch
+  const TOUCH = MB.write('src/history-seam.js', anchored(read('src/history-seam.js'), ': !key && (!list[i] || list[i].payload || isAsked(list[i]))) break;', ': true) break;', 'a message is the records that touch'), 'touching');
+  const touching = require(MB.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), "require('./history-seam.js')", `require(${JSON.stringify(TOUCH)})`, 'the pages\' rule'), 'touching-pages')).createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
+  const was = {}; let once = [];
+  for (const [name, recs] of FILES) {
+    const fp = writeT(recs), n = recs.length, w = convert('S', fileRecs(fp)), whole = w.map(says), it = { fp, n, whole };
+    ok(new Set(whole).size === whole.length && new Set(idsOf(w)).size === whole.length && w.some((m) => /:m:msg_(mid|two|par|open)\.1$/.test(m.id)), `a premise (${name}): the whole file draws every part by its own words, the later part with a number`, idsOf(w).join(' '));
+    const { up, load, down } = await misses(it);
     ok(up.length === 0, `${name}: read upward from any line, every card once, in its order, each under a name of its own (${up.length} of ${2 * (n - 1)} not)`, JSON.stringify(up.slice(0, 3)));
     ok(load.length === 0, `${name}: a loaded part that begins at any line, with the pages above it (${load.length} of ${2 * (n - 1)} not)`, JSON.stringify(load.slice(0, 3)));
     ok(down.length === 0, `${name}: a jump to any line, read on downward from any other, then upward (${down.length} of ${n * (n - 1) / 2} not)`, JSON.stringify(down.slice(0, 3)));
+    was[name] = await misses(it, touching, require(TOUCH));
+    if (name === 'its last call not answered') once = (await misses(it, svc, SEAM, (k) => k === 0)).load;
   }
+  const cells = Object.entries(was).map(([name, v]) => `${name}: ${v.up.length}, ${v.load.length}, ${v.down.length}`).join(' · ');
+  ok(Object.values(was).every((v) => [v.up, v.load, v.down].every((x) => x.length && x.some(([, , j]) => j.lost.length))), `RED (a message is the records that touch): in each file a card is lost read upward, above a loaded part and downward (${cells})`, cells);
+  ok(once.some(([, , j]) => j.lost.length) && read('src/routes/sessions.js').split('const cutKey = toLine > gap.tailStartLine ? null :').length === 2 && read('src/transcript-service.js').split('cutKey: toLine <= ceilLine ? cutKey : null').length === 2,
+    'RED (the held message\'s name told to the first page above alone): the page above that one mints its first part under the name the loaded part wears, and it is lost; both roads tell it to every page above', JSON.stringify(once));
+  // what the rule says of the records themselves
+  const helper = { type: 'user', isMeta: true, message: { role: 'user', content: 'a note of the CLI\'s own' } }, hook = { type: 'attachment', attachment: { type: 'hook' } }, line = { type: 'response_item', payload: { type: 'message' } };
+  const cut = (records, o) => JSON.stringify(SEAM.leadCut(records, o));
+  ok(cut([r0, helper, hook, t0, userRec('next')]) === '{"k":4,"runCut":null,"held":false}' && cut([hook, userRec('next'), p0, t0, ...message('msg_other', 1)]) === '{"k":0,"runCut":null,"held":false}' && cut([line, t0, ...message('msg_other', 1)]) === '{"k":0,"runCut":null,"held":false}',
+    'records of no message before a message\'s first part go with it; a person\'s words before it begin a turn, and another agent\'s line has no message to look for: nothing is cut');
+  ok(cut([p0, c0, r0], { complete: false }) === '{"undecided":true}' && cut([hook, hook], { complete: false }) === '{"undecided":true}' && cut([hook, hook]) === '{"k":0,"runCut":null,"held":false}' && cut([x0, f1, x1, ...message('msg_other', 1)], { complete: false }) === '{"undecided":true}' && JSON.parse(cut([x0, f1, x1, ...message('msg_other', 1)])).held === true,
+    'no part of another message met, and more of the file to read: not decided yet; a call no record answers holds its message in the loaded part');
 }
 
 console.log('§4 one id form');

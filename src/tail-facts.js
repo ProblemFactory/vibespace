@@ -9,7 +9,7 @@
 // READERS LOOK AT, THE SAME ANSWER. A reader that starts to look at another field adds it here AND to the made-up conversation of
 // scripts/test-tail-facts.mjs, which compares every answer of the two at every length of it (a field no record there carries is not seen).
 // What the readers look at (session-store.js): chatStatus · activePendingPermissions · _scanTaskState · _drawHanded · the merge's index
-// (posIndex) · the seam's lead cut (src/history-seam.js: a message's id, its calls' ids, its results' ids).
+// (posIndex) · the seam's lead cut (src/history-seam.js: a message's id, its calls' ids, its results' ids, the CLI's mark on a user record of its own).
 const { workflowNameFromAck } = require('./workflow-name.js');
 
 const NONE = Object.freeze([]);                       // a message with no block a reader looks at
@@ -144,6 +144,7 @@ function thinner(records, { partial = false } = {}) {
     if (m.timestamp != null) t.timestamp = typeof m.timestamp === 'string' ? S(m.timestamp) : m.timestamp;
     if (Array.isArray(m.mergedSendUuids)) t.mergedSendUuids = W(m.mergedSendUuids);
     for (const k of ['msgId', '_fromWebui', 'webui_copy']) if (m[k] !== undefined) t[k] = m[k];   // the hub's own marks (_drawHanded asks them)
+    if (m.isMeta) t.isMeta = true;   // the CLI's own words, not a person's (the seam asks it)
     if (type === 'system') {
       if (m.subtype !== undefined) t.subtype = typeof m.subtype === 'string' ? N(m.subtype) : m.subtype;
       if (m.tool_use_id) { t.tool_use_id = m.tool_use_id; for (const k of ['task_id', 'task_type', 'description', 'last_tool_name']) if (m[k] !== undefined) t[k] = m[k]; W(t); }

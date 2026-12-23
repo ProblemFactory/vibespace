@@ -40,6 +40,7 @@ const SEARCH_MS = 10000;         // an ask's time (the driver's): past it the as
 const SEARCH_HELD = 64 * MiB;    // what an ask HOLDS, counted (the pool's 64 MiB a lane: the windows, a candidate's lines, the previews)
 const SEARCH_CHUNK = 4 * MiB;    // the walk's read window (one read, reused for the step)
 const CTX_CHUNK = 1 * MiB;       // the context's read window (a run's start, a call, a result)
+const RUN_GAP_BYTES = 4 * MiB;   // how much that is no part of any message may stand between two parts of one (a call's results): past it the message is taken to begin behind it
 const PAIR_BYTES = 8 * MiB;      // how far a candidate's context is looked for, in bytes of lines, back and forward
 const PER_BYTE = 4;              // a held line counted at four bytes a byte: its text (UTF-16, a code unit a byte at most) and its parse
 const PREVIEW_MAX = 160;         // a hit's preview: card text around the match, at most this many characters
@@ -133,20 +134,21 @@ function searchStep({ backend = 'claude', q = {}, ent, whole, lineBound, read, n
     if (!own || isSub(own)) return { hits: [] };   // a blank or broken line, a sub-agent's record: no card on either road
     const ctx = new Map([[L, own]]);
     const keep = (j, r) => { if (ctx.has(j)) return true; const n = lenOf(j); if (holdOf(held + n) > SEARCH_HELD) return false; held += n; ctx.set(j, r); return true; };
-    /** the run of `key` ending at line `at` (its record kept): its earlier records kept, back to the run's start → true, or a why */
+    /** the parts of the message `key` above line `at` (its record kept), kept, back to the message's start → true, or a why. They need not touch
+     *  (src/history-seam.js): what is no part of any message is passed over, up to a part of another one (主开发 r16099) */
     function runBack(at, key) {
       if (!key) return true;
       const idWord = JSON.stringify(key.slice(2));
-      for (let j = at - 1, scanned = 0; j >= 0; j--) {
+      for (let j = at - 1, scanned = 0, bare = 0; j >= 0; j--) {
         if (scanned > PAIR_BYTES) return 'context-far';
-        const t = ctxText(j); scanned += lenOf(j);
-        if (t === undefined) return true;   // a record past the line bound stands in its place (the pass's stand-in): the run ends there
-        if (!t.trim()) continue;            // a blank line: never fed (the walk's rule), never a run's end
-        if (!t.includes(idWord) && !t.includes('"isSidechain":true') && !t.includes('parent_tool_use_id')) return true;   // another record: the run's start is at j + 1
-        const r = recordOf(t);
-        if (!r || isSub(r)) continue;   // a blank or broken line, a sub-agent's record: never fed, never a run's end
-        if (SEAM.runKeyOf(r) !== key) return true;
-        if (!keep(j, r)) return 'held-bound';
+        scanned += lenOf(j); bare += lenOf(j);
+        if (bare > RUN_GAP_BYTES) return true;
+        const t = ctxText(j);
+        if (t === undefined || !(t.includes(idWord) || t.includes('"role":"assistant"'))) continue;   // no part of a message (one past the line bound is its stand-in)
+        const r = recordOf(t), k = r && !isSub(r) ? SEAM.runKeyOf(r) : null;
+        if (k && k !== key) return true;
+        if (k && !keep(j, r)) return 'held-bound';
+        if (k) bare = 0;
       }
       return true;
     }
