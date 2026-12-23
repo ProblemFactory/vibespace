@@ -5,14 +5,14 @@
 // final _remote_exit sentinel. The "claude" stand-in echoes stdin lines and
 // exits on "quit". Run: node scripts/test-remote-keeper.mjs
 import './scratch.mjs';
-import { spawn } from 'node:child_process';
+import { spawn as spawnChild } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { PI } from './lib/ends-by-identity.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
-import { heldEnds } from './lib/held-ends.mjs';
+import { heldEnds, armEnds, recordedBirths } from './lib/held-ends.mjs';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const KEEPER = path.join(dir, '..', 'data', 'bin', 'vibespace-remote-keeper');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-keeper-'));
@@ -26,10 +26,22 @@ const check = (name, cond, extra) => { if (typeof cond !== 'boolean') throw new 
   failed++; console.error(`  ✗ ${name}${extra ? `\n    ${extra}` : ''}`);
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const { endKnown, endRest } = heldEnds((name, answer) => check(name, false, JSON.stringify(answer)));
+const { endKnown, endOwn, endRest } = heldEnds((name, answer) => check(name, false, JSON.stringify(answer)));
+/** every child of this suite, by its handle: an attach whose input closes keeps tailing until it is ended */
+const kids = [], spawn = (...a) => { const c = spawnChild(...a); kids.push(c); return c; };
+/** the record of each conversation a keeper of this suite runs, once more on every road out (主开发 r16427); the planted ones are not among them.
+ *  LIMIT: a keeper that has not written its record yet is reached by nothing here */
+const RECORDS = [], recordAt = (sid, folder = tmp) => { const f = path.join(folder, sid + '.json'); if (!RECORDS.includes(f)) RECORDS.push(f); return f; };
+armEnds(() => { for (const c of kids) endOwn(c, 'a child of this suite'); for (const f of RECORDS) for (const [id, what] of recordedBirths(f, { keeper: 'a keeper', child: "a keeper's stand-in" })) endKnown(id, what); });
+/** a conversation's record, waited for: a slow machine writes it late. None in time is a red by its name, and the scenes after it still run */
+const recordOf = async (sid, ms = 15000) => {
+  const f = recordAt(sid), t0 = Date.now();
+  for (;;) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { } if (Date.now() - t0 > ms) { check(`NO RECORD: the keeper of ${sid} wrote none within ${ms / 1000} s; what its scene says after this rests on it`, false); return {}; } await sleep(100); }
+};
 // the keeper's own record (<sid>.json) names it and what it runs by number, start and boot; what this suite reads there is read again at its end
 const HELD = [];
-const heldOf = (m, who, what) => { const id = PI.identityFromToken(Number(m[`${who}Pid`]), String(m[`${who}Start`] || ''), String(m.bootId || '')); HELD.push([id, what]); return id; };
+const heldOf = (m, who, what) => { if (!(Number(m[`${who}Pid`]) > 1)) return null; const id = PI.identityFromToken(Number(m[`${who}Pid`]), String(m[`${who}Start`] || ''), String(m.bootId || '')); HELD.push([id, what]); return id; };
+const endHeldOf = (m, who, what) => { const id = heldOf(m, who, what); if (id) endKnown(id, what); };   // no number: its scene is red by NO RECORD already
 
 function attachSid(sidX, offset) {
   const p = spawn(process.execPath, [KEEPER, 'run', sidX, String(offset)], { env, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -51,12 +63,12 @@ function attach(offset) {
 const meta = () => { try { return JSON.parse(fs.readFileSync(path.join(tmp, SID + '.json'), 'utf8')); } catch { return null; } };
 
 console.log('— keeper: first contact starts the daemon —');
-const a1 = attach(0);
+recordAt(SID); const a1 = attach(0);
 await sleep(2500); // daemon start + socket wait
 a1.stdin.write('hello\n');
 await sleep(800);
 check('echoed through socket→stdin, buffer→stdout', verdictOf(a1.out.toString().includes('echo:hello')), JSON.stringify(a1.out.toString()));
-const m1 = meta();
+const m1 = await recordOf(SID);
 check('meta carries keeper+child pids', gateOf(m1) && m1.keeperPid > 0 && m1.childPid > 0, JSON.stringify(m1));
 
 console.log('— pipe death (ssh drop): daemon survives —');
@@ -94,10 +106,10 @@ check('run after exit only drains (never restarts the session)', gateOf(a3.out.t
 check('exit code 3 = ended', a3.exitCode === 3, String(a3.exitCode)); // already exited by now — read the property, the event has fired
 
 console.log('— stop mode kills a live daemon —');
-const SID2 = 'testsess-2';
+const SID2 = 'testsess-2'; recordAt(SID2);
 const b1 = spawn(process.execPath, [KEEPER, 'run', SID2, '0', '--', process.execPath, '-e', STUB], { env, stdio: ['pipe', 'pipe', 'pipe'] });
 await sleep(2500);
-const mb = JSON.parse(fs.readFileSync(path.join(tmp, SID2 + '.json'), 'utf8'));
+const mb = await recordOf(SID2);
 heldOf(mb, 'keeper', "the second conversation's keeper"); heldOf(mb, 'child', "the second conversation's stand-in");
 const stop = spawn(process.execPath, [KEEPER, 'stop', SID2], { env, stdio: ['ignore', 'pipe', 'pipe'] });
 await new Promise((r) => stop.on('exit', r));
@@ -108,17 +120,17 @@ check('stop kills the child', verdictOf(stopped), '');
 b1.kill('SIGKILL');
 
 console.log('— 2.138.0: daemon SIGKILL → claude survives (fifo mode) → takeover —');
-const SID3 = 'testsess-3';
+const SID3 = 'testsess-3'; recordAt(SID3);
 const c1 = spawn(process.execPath, [KEEPER, 'run', SID3, '0', '--', process.execPath, '-e', STUB], { env, stdio: ['pipe', 'pipe', 'pipe'] });
 c1.out = Buffer.alloc(0); c1.stdout.on('data', (d) => { c1.out = Buffer.concat([c1.out, d]); });
 await sleep(2500);
 c1.stdin.write('one\n');
 await sleep(800);
-const mc = JSON.parse(fs.readFileSync(path.join(tmp, SID3 + '.json'), 'utf8'));
+const mc = await recordOf(SID3);
 check('fifo mode active', mc.mode === 'fifo', JSON.stringify(mc));
 check('meta records FULL argv', gateOf(Array.isArray(mc.cmd)) && mc.cmd.length >= 3, JSON.stringify(mc.cmd));
 heldOf(mc, 'child', "the third conversation's stand-in");
-endKnown(heldOf(mc, 'keeper', "the third conversation's keeper"), "the third conversation's keeper"); // the B-0343 scenario
+endHeldOf(mc, 'keeper', "the third conversation's keeper"); // the B-0343 scenario
 c1.kill('SIGKILL');
 await sleep(600);
 let stubAlive3 = true; try { process.kill(mc.childPid, 0); } catch { stubAlive3 = false; }
@@ -128,7 +140,7 @@ await sleep(3000); // takeover daemon start
 c2.stdin.write('two\n');
 await sleep(1000);
 check('takeover: input flows to the adopted claude', verdictOf(c2.out.toString().includes('echo:two')), JSON.stringify(c2.out.toString()));
-const mc2 = JSON.parse(fs.readFileSync(path.join(tmp, SID3 + '.json'), 'utf8'));
+const mc2 = await recordOf(SID3);
 heldOf(mc2, 'keeper', 'the keeper that took over');
 check('takeover meta: new keeperPid + takenOverAt', mc2.keeperPid !== mc.keeperPid && mc2.takenOverAt > 0, JSON.stringify(mc2));
 c2.stdin.write('quit\n');
@@ -137,19 +149,18 @@ check('adopted claude exit → sentinel via liveness poll', verdictOf(c2.out.toS
 c2.kill('SIGKILL');
 
 console.log('— 2.138.0: both dead + no sentinel → synthetic crash (never a blank restart) —');
-const SID4 = 'testsess-4';
+const SID4 = 'testsess-4'; recordAt(SID4);
 const d1 = spawn(process.execPath, [KEEPER, 'run', SID4, '0', '--', process.execPath, '-e', STUB], { env, stdio: ['pipe', 'pipe', 'pipe'] });
-let md = null; // poll (fixed sleeps flake under load — a 7-suite sweep starved this once)
-for (let i = 0; i < 40 && !md; i++) { await sleep(250); try { md = JSON.parse(fs.readFileSync(path.join(tmp, SID4 + '.json'), 'utf8')); } catch { } }
-endKnown(heldOf(md, 'keeper', "the fourth conversation's keeper"), "the fourth conversation's keeper");
-endKnown(heldOf(md, 'child', "the fourth conversation's stand-in"), "the fourth conversation's stand-in");
+const md = await recordOf(SID4); // poll (fixed sleeps flake under load — a 7-suite sweep starved this once)
+endHeldOf(md, 'keeper', "the fourth conversation's keeper");
+endHeldOf(md, 'child', "the fourth conversation's stand-in");
 d1.kill('SIGKILL');
 await sleep(500);
 const d2 = spawn(process.execPath, [KEEPER, 'run', SID4, '0', '--', process.execPath, '-e', STUB], { env, stdio: ['pipe', 'pipe', 'pipe'] });
 d2.out = Buffer.alloc(0); d2.stdout.on('data', (x) => { d2.out = Buffer.concat([d2.out, x]); });
 await sleep(1500);
 check('synthetic crash sentinel drained (code 143 crashed)', verdictOf(d2.out.toString().includes('"crashed":true')), JSON.stringify(d2.out.toString()));
-const md2 = JSON.parse(fs.readFileSync(path.join(tmp, SID4 + '.json'), 'utf8'));
+const md2 = await recordOf(SID4);
 check('meta exited=143 — NO fresh claude spawned', md2.exited === 143 && md2.childPid === md.childPid, JSON.stringify(md2));
 
 console.log('— 2.138.0: attach-only with nothing → stdout sentinel, no retry loop —');
@@ -206,10 +217,10 @@ console.log('— B-a2b0: the age sweep keeps a conversation that may live —');
     const has = (f) => fs.existsSync(path.join(d, f));
     const res = { tag };
     // (1) a LIVE conversation, started by the real keeper; its attach then dropped (an ssh drop): the daemon and the agent live on
-    const live = run(KEEPER, ['age-live', '0', '--', process.execPath, '-e', STUB]);
+    recordAt('age-live', d); const live = run(KEEPER, ['age-live', '0', '--', process.execPath, '-e', STUB]);
     res.started = await until(() => has('age-live.sock') && !!(rec('age-live') || {}).childPid, 15000);
     if (res.started) { live.stdin.write('first\n'); res.started = await until(() => live.out.toString().includes('echo:first'), 5000); }
-    const before = rec('age-live');
+    const before = rec('age-live'); if (before) fs.writeFileSync(recordAt(`age-live-${tag}`), JSON.stringify(before));   // the red's sweep takes the record itself: its births stay where no sweep of this scene looks
     const offset = live.out.length;
     try { live.kill('SIGKILL'); } catch { }   // this suite's own attach, by its handle
     // (3) STRAY files no record owns: two nobody holds, a buffer a living process holds open, a socket a living process has bound
@@ -291,7 +302,7 @@ console.log('— B-a2b0: the age sweep keeps a conversation that may live —');
   check('the no-/proc branch (a stand-in copy whose holders cannot be read): a stray stays, whatever its age (the law\'s own scene above removes it)', NP.includes('np-free.out') && NP.includes('np-free.err'), JSON.stringify(NP));
 }
 
-{ const rest = await endRest(HELD); check(`B-a2fc: the ${rest.held} keepers and stand-ins this suite named are over, each read by its number and its start`, rest.ok, JSON.stringify(rest)); }
+{ const rest = await endRest([...HELD, ...kids.map((c) => [c, 'a child of this suite'])]); check(`B-a2fc: the ${rest.held} keepers, stand-ins and own children this suite named are over, each read by its number and its start or by its handle`, rest.ok, JSON.stringify(rest)); }
 fs.rmSync(tmp, { recursive: true, force: true });
 if (failed) { console.error(`\n${failed} FAILED`); process.exit(1); }
 console.log('\nall remote-keeper tests passed');

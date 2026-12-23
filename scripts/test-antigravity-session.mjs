@@ -40,7 +40,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { scratchDir } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { procIds } from './lib/ends-by-identity.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
+import { procIds, PI } from './lib/ends-by-identity.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 import { heldEnds } from './lib/held-ends.mjs';
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const require = createRequire(import.meta.url);
@@ -300,10 +300,12 @@ try {
     'the turn\'s write_file call is ONE Artifacts row (its absolute Path, the file on disk) through the descriptor\'s reader', rows);
 } finally {
   const named = (ids) => ids.map((id) => [id, 'a process on a session socket of this suite']), held = onSockets(masters);
+  // what runs under each (the wrapper, the stand-in agy), read while that one is the same before and after the read (主开发 r16427): no socket path stands in their words
+  const under = held.flatMap((h) => { const t = PI.treeOf([h.pid]); if (t.cut) console.log(`  · the listing of what runs under pid ${h.pid} was CUT (a crowded machine)`); return PI.judge(h).verdict === 'same' ? t.filter((m) => !held.some((x) => x.pid === m.pid)) : []; }).map((m) => [m, `what ran under one of them (${m.comm})`]);
   for (const [id, what] of named(held)) endKnown(id, what, 'SIGTERM');
   await sleep(400);
-  const rest = await endRest(named([...held, ...onSockets(masters)])), left = onSockets(masters);
-  ok(rest.ok && left.length === 0, `B-a2fc: what held this suite's ${masters.length} session sockets is over (${held.length} process(es), each read by its number and its start)`, { rest, left });
+  const rest = await endRest([...named([...held, ...onSockets(masters)]), ...under]), left = onSockets(masters);
+  ok(rest.ok && left.length === 0, `B-a2fc: what held this suite's ${masters.length} session sockets is over, and what ran under it (${held.length} and ${under.length} process(es), each read by its number and its start)`, { rest, left });
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

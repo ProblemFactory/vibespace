@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { scratch } from './scratch.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { writeFakeAgentBrowser, startedIn, hungIn } from './fixtures/fake-agent-browser.mjs';
@@ -159,7 +159,7 @@ const HOME = path.join(ROOT, 'home'); fs.mkdirSync(path.join(HOME, '.agent-brows
 const AB = path.join(ROOT, 'ab-state');
 const fake = writeFakeAgentBrowser(path.join(ROOT, 'bin'), AB);
 const { endKnown } = heldEnds((name, r) => ok(false, name, r));   // an end that was not sent is a red of this suite, by name
-const endFakes = () => { for (const id of hungIn(AB)) endKnown(id, 'a probe that hangs'); for (const id of startedIn(AB)) endKnown(id, 'a browser of the stand-in'); };
+const endFakes = (ab = AB, end = endKnown) => { for (const id of hungIn(ab)) end(id, 'a probe that hangs'); for (const id of startedIn(ab)) end(id, 'a browser of the stand-in'); };
 const standing = () => [...hungIn(AB), ...startedIn(AB)].filter((id) => PI.judge(id).verdict === 'same');
 armEnds(() => { endFakes(); try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
 const PATH_ENV = `${path.join(ROOT, 'bin')}:${path.dirname(process.execPath)}:/usr/bin:/bin`;
@@ -382,6 +382,10 @@ console.log('— ⑤ wiring: the pane\'s Check again, the model\'s verb, the wor
 }
 
 for (const k of keepers) { try { k.shutdown(); } catch { } }
+{ // 主开发 r16406 / r16430: an end that is not sent is said by name. The ladder's end dropped that answer
+  const odd = path.join(ROOT, 'ab-odd'), said = [], c = spawn('sleep', ['30'], { stdio: 'ignore' }); fs.mkdirSync(odd); fs.writeFileSync(path.join(odd, 'hung-pids'), JSON.stringify({ pid: c.pid }) + '\n');
+  endFakes(odd, heldEnds((name) => said.push(name)).endKnown); const lives = PI.judge(PI.identityOf(c.pid)).verdict === 'same'; c.kill('SIGKILL');
+  ok(said.length === 1 && gateOf(/^END NOT SENT: SIGKILL to a probe that hangs/.test(said[0])) && lives, 'a hanging probe whose line names no start: nobody is signalled, and the end that was not sent is said', { said, lives }); }
 { const stood = standing(); if (stood.length) console.log(`  · still running at the end, ended there by its identity: ${stood.map((x) => 'pid ' + x.pid).join(' · ')}`);   // a probe its keeper let go, or the fake's daemon
   endFakes(); await waitFor(() => !standing().length, 3000);
   const bare = [...hungIn(AB), ...startedIn(AB)].filter((x) => x.starttime == null);

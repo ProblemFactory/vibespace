@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { PI, endId } from './lib/ends-by-identity.mjs';   // 主开发 r9023: the epipe scene's transport ended by identity
-import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
+import { heldEnds, armEnds, recordedBirths } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const KEEPER = path.join(dir, '..', 'data', 'bin', 'vibespace-remote-keeper');
 const WRAPPER = path.join(dir, '..', 'data', 'bin', 'codex-chat-wrapper.js');
@@ -53,7 +53,10 @@ const check = (name, cond, extra) => { if (typeof cond !== 'boolean') throw new 
   failed++; console.error(`  ✗ ${name}${extra ? `\n    ${extra}` : ''}`);
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const { endKnown, endRest } = heldEnds((name, answer) => check(name, false, JSON.stringify(answer)));
+const { endKnown, endOwn, endRest } = heldEnds((name, answer) => check(name, false, JSON.stringify(answer)));
+/** each wrapper of this suite, by its handle, with its side file (what it runs) and its keeper's record where it has one: once more on every road out (主开发 r16427) */
+const WRAPPERS = [];
+armEnds(() => { for (const [c, side, record] of WRAPPERS) { endOwn(c, 'a wrapper of this suite'); for (const [id, what] of [...recordedBirths(side, { child: 'what a wrapper runs' }), ...(record ? recordedBirths(record, { keeper: 'the keeper', child: 'the stand-in app-server' }) : [])]) endKnown(id, what); } });
 const buf = path.join(tmp, 's.buf');
 const metaF = path.join(tmp, 's.meta');
 const readMeta = () => { try { return JSON.parse(fs.readFileSync(metaF, 'utf8')); } catch { return null; } };
@@ -72,6 +75,7 @@ const w = spawn(process.execPath, [
   },
   stdio: ['pipe', 'pipe', 'pipe'],
 });
+WRAPPERS.push([w, metaF, path.join(tmp, SID + '.json')]);
 w.outText = '';
 w.stdout.on('data', (d) => { w.outText += d; });
 w.stderr.on('data', () => {});
@@ -92,7 +96,7 @@ const farOf = (who) => PI.identityFromToken(Number(km[`${who}Pid`]), String(km[`
 const HELD = [[attachId, "the wrapper's first attach"], [farOf('keeper'), 'the keeper'], [farOf('child'), 'the stand-in app-server']];
 endKnown(attachId, "the wrapper's first attach");
 await sleep(3500); // backoff #1 = 1s, respawn, reattach
-const m2 = readMeta();
+const m2 = readMeta(); HELD.push(...recordedBirths(metaF, { child: "the wrapper's second attach" }));
 check('reconnected (fresh attach child)', m2.childPid !== wrapperChild && m2.childPid > 0, JSON.stringify({ was: wrapperChild, now: m2.childPid }));
 check('stub app-server untouched by the pipe death', verdictOf((() => { try { process.kill(km.childPid, 0); return true; } catch { return false; } })()), '');
 check('STILL exactly one initialize (handshake-once)', (fs.readFileSync(path.join(tmp, 'initcount'), 'utf8') || '').length === 1, '');
@@ -154,7 +158,7 @@ setInterval(() => {}, 1e3);
     const SH = '"$EP_NODE" -e "$EP_SRC"; exec 0<&-; : > "$EP_DIR/closed"; sleep 1.5; exit 4';
     const w = spawn(process.execPath, [wrapperFile, path.join(d, 'e.buf'), path.join(d, 'e.meta'), 'sh', '-c', SH],
       { env: { ...process.env, VIBESPACE_REMOTE_SID: 'cxtest-epipe-' + tag, CODEX_WEBUI_CWD: '/definitely/not/a/local/path', EP_NODE: process.execPath, EP_SRC: EP, EP_DIR: d }, stdio: ['pipe', 'pipe', 'pipe'] });
-    w.stdout.on('data', () => { }); w.stderr.on('data', () => { });
+    WRAPPERS.push([w, path.join(d, 'e.meta')]); w.stdout.on('data', () => { }); w.stderr.on('data', () => { });
     const ended = new Promise((r) => w.on('exit', (c) => r(c)));
     let closed = false;
     for (let i = 0; i < 150 && !closed; i++) { closed = fs.existsSync(path.join(d, 'closed')); if (!closed) await sleep(100); }   // the close, a FACT (15 s)
@@ -198,7 +202,7 @@ setInterval(() => {}, 1e3);
   if (ep.closed && epR.closed && failedWrite) check(`RED: the release's wrapper (no listener on the transport's input) ENDS ${epR.code} on that write, before any reconnect (${epR.runs} run)`, epR.code === 1 && !epR.delivered && epR.runs === 1, JSON.stringify(epR));
 }
 
-{ const rest = await endRest([...HELD, [w, 'the first wrapper']]); check(`B-a2fc: the ${rest.held} processes of the first conversation are over, each read by its number and its start`, rest.ok, JSON.stringify(rest)); }
+{ const rest = await endRest([...HELD, [w, 'the first wrapper']]); check(`B-a2fc: the ${rest.held} processes of the first conversation are over, each read by its number and its start, the wrapper by its handle`, rest.ok, JSON.stringify(rest)); }
 fs.rmSync(tmp, { recursive: true, force: true });
 if (failed) { console.error(`\n${failed} FAILED`); process.exit(1); }
 console.log('\nall codex-remote-wrapper tests passed');

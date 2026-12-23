@@ -57,6 +57,7 @@ import { scratch, anchored } from './scratch.mjs';
 import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { heldEnds, loggedBirths } from './lib/held-ends.mjs';
+import { noProcessPid } from './lib/no-process.mjs';
 import { suiteBirths } from './lib/suite-births.mjs';   // B-a2fc (主开发 r16016): what the stand-in below starts is held by its own birth, pid AND start, and ended by it
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -1283,7 +1284,15 @@ console.log('— ⑭ lane profile-lock-roll L2: the first command after a replac
   const live14 = new Set([KEY_A, KEY_B]);
   const mk14 = (Kmod, dataDir, readTargetsFn = readT, wrapRuntime = (r) => r) => { const kk = Kmod.create({ ...socketPlaces(), dataDir, homeDir: HOME, env: () => rtE, liveKeys: () => live14, runtime: wrapRuntime(F.createBrowserRuntime({ env: rtE })), facts: F.createBrowserFacts({ env: rtE }), limits: { ...LIMITS }, log: klog14, tickMs: 3600e3, install: false, readTargets: readTargetsFn }); keepers.push(kk); return kk; };
   const sleep14 = (ms) => new Promise((r) => setTimeout(r, ms));
-  const killDaemon = async (kk, id) => { const rec = kk._reg().browsers[id]; if (rec && F.pidAlive(rec.pid)) endKnown(loggedBirths(BORN.file).filter((b) => b.pid === rec.pid).pop() || { pid: rec.pid }, 'the browser of the life before'); for (let i = 0; i < 30; i++) { try { process.kill(rec.pid, 0); await sleep14(50); } catch { break; } } };
+  const endBorn = (file, pid, end = endKnown) => end(loggedBirths(file).filter((b) => b.pid === pid).pop() || { pid }, 'the browser of the life before');
+  { // 主开发 r16406 / r16430: one that left between the look and the end is over. RED: the end this suite went by before says «not sent» of it
+    const dir = path.join(ROOT, 'left-between'), now = [], before = [], P = noProcessPid(1); fs.mkdirSync(dir);
+    const was = suiteBirths(dir, (c, name) => { if (!c) before.push(name); }); fs.appendFileSync(was.file, `\n${JSON.stringify({ what: 'a browser that left', pid: P, starttime: 12 })}\n`);
+    const births = loggedBirths(was.file).filter((b) => b.pid === P).length;
+    endBorn(was.file, P, heldEnds((name) => now.push(name)).endKnown); was.end(P, 'the browser of the life before');
+    ok(births === 1 && now.length === 0 && before.length === 1 && gateOf(/^END NOT SENT: .*gone$/.test(before[0])), 'a browser that left between the look and the end is over, no red — RED (the end as it was): «END NOT SENT … gone»', { births, now, before });
+  }
+  const killDaemon = async (kk, id) => { const rec = kk._reg().browsers[id]; if (rec && F.pidAlive(rec.pid)) endBorn(BORN.file, rec.pid); for (let i = 0; i < 30; i++) { try { process.kill(rec.pid, 0); await sleep14(50); } catch { break; } } };
   // r4839 (the second hosted proof of .420, line 962's road — B-0e4a): a lease's NEW tab is born at its OWN marked blank. EXACTLY one
   // new-tab command, `tab new about:blank#vs-own-<its 24-hex mark>`, and the tab it made is the lease's ONLY root, at that address
   const ownNew14b = (kk, pid, key, after, ns) => {

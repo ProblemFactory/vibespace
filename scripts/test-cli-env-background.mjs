@@ -16,7 +16,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
-import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
+import { heldEnds, armEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -81,6 +81,12 @@ const diedWithin = async (pid, t0, bound = DEATH_MS) => {
   }
 };
 
+/** what a stand-in home's rc wrote of its program and of the second one of the bound's rc: [number, start, its own sleep length] */
+const HOMES = new Map(), num = (f) => { try { return Number(fs.readFileSync(f, 'utf8').trim()) || 0; } catch { return 0; } };
+const bornAt = (h, n) => [['bg', n], ['fg', n + 50]].map(([k, len]) => [num(path.join(h, k + '.pid')), num(path.join(h, k + '.start')), len]).filter(([pid]) => pid > 1);
+// every road out (主开发 r16427), for a home whose programs are not ended yet. LIMIT: a stop before the rc wrote a number leaves that shell and its sleep. A number with no start: the shell's group kill took it before its start was read; gone, or that kill pending, needs no end
+armEnds(() => { for (const [h, n] of HOMES) for (const [pid, start, len] of bornAt(h, n)) { const t = readTask(pid); if (start || !(t.gone || t.pending)) endKnown({ pid, starttime: start || null }, `the rc's own sleep ${len}`); } });
+
 const CLI = require(path.join(REPO, 'src/server/cli-cmd.js'));
 const REAL8 = (() => {   // test-cli-env.mjs's REAL8 holds ⑧'s shapes too; bgLegs reads only its SHELLS — that line, verbatim:
   const SHELLS = [['zsh', ['/usr/bin/zsh', '/bin/zsh'].find((p) => fs.existsSync(p))], ['bash', ['/bin/bash', '/usr/bin/bash'].find((p) => fs.existsSync(p))]].filter(([, p]) => p);
@@ -101,10 +107,9 @@ const sleepyTurn = (f) => (sleepyChain = sleepyChain.then(f, f));   // the sleep
 // «session not signalled» mutant, run on these legs too.
 async function bgLegs(mod, { deathMs = DEATH_MS } = {}) {
   const out = [], leg = (name, pass, detail) => out.push({ name, pass: !!pass, detail });
-  const num = (f) => { try { return Number(fs.readFileSync(f, 'utf8').trim()) || 0; } catch { return 0; } };
   const txt = (f) => { try { return fs.readFileSync(f, 'utf8').trim(); } catch { return '(none written)'; } };
-  // by the number AND the start its own rc wrote; a program the shell's group kill took before its start was read is over already
-  const reap = (pid, start, n) => { if (!(pid > 1)) return; const id = { pid, starttime: start || null }, what = `the rc's own sleep ${n}`; if (!start && readTask(pid).gone) return; BORN.push([id, what]); endKnown(id, what); };
+  // by the number AND the start its own rc wrote; a program the shell's group kill took before its start was read is over, or that kill is on its way: waited for
+  const reap = async (pid, start, n) => { const id = { pid, starttime: start || null }, what = `the rc's own sleep ${n}`; if (!start && (await diedWithin(pid, Date.now())) !== null) return; BORN.push([id, what]); endKnown(id, what); };
   let k = 0;
   for (const [sn, sp] of REAL8.SHELLS) {
     const F2 = {};
@@ -117,7 +122,7 @@ async function bgLegs(mod, { deathMs = DEATH_MS } = {}) {
         + (road === 'bound' ? `; sleep ${n + 50} & echo $! > "$HOME/fg.pid"; cut -d' ' -f22 /proc/$!/stat > "$HOME/fg.start"; wait` : '');
       fs.writeFileSync(path.join(h, '.zshenv'), 'skip_global_compinit=1\n');
       for (const f of ['.zshrc', '.bash_profile']) fs.writeFileSync(path.join(h, f), rc + '\n');
-      const env = { HOME: h, PATH: '/usr/bin:/bin', USER: process.env.USER || 'u', LOGNAME: process.env.LOGNAME || 'u', LANG: 'C.UTF-8' };
+      HOMES.set(h, n); const env = { HOME: h, PATH: '/usr/bin:/bin', USER: process.env.USER || 'u', LOGNAME: process.env.LOGNAME || 'u', LANG: 'C.UTF-8' };
       let a = null, at = 0;
       for (const bound of road === 'bound' ? [1500, 6000] : [8000]) {   // a slow start that wrote no program pid inside the first bound is asked again
         for (const f of ['sh.pid', 'bg.pid', 'bg.pgrp', 'bg.start', 'fg.pid', 'fg.start', 'jc']) fs.rmSync(path.join(h, f), { force: true });
@@ -127,7 +132,7 @@ async function bgLegs(mod, { deathMs = DEATH_MS } = {}) {
       const shp = num(path.join(h, 'sh.pid')), bgp = num(path.join(h, 'bg.pid')), pg = num(path.join(h, 'bg.pgrp')), jc = txt(path.join(h, 'jc'));
       const d = bgp > 1 ? await diedWithin(bgp, at, deathMs) : null;
       F2[road] = { a: `${a.kind}${a.why ? ':' + a.why : ''}`, jc, shp, bgp, pg, d, looks: bgp > 1 ? looksOf(bgp) : 'no program pid written' };
-      reap(bgp, num(path.join(h, 'bg.start')), n); reap(num(path.join(h, 'fg.pid')), num(path.join(h, 'fg.start')), n + 50);
+      for (const b of bornAt(h, n)) await reap(...b); HOMES.delete(h);
     }
     const A = F2.answer, B = F2.bound;
     const said = (x) => `answer ${x.a} · job control ${x.jc} · shell ${x.shp} · program ${x.bgp} in group ${x.pg} (${x.pg === x.shp ? "the shell's" : 'NOT the shell\'s'}) · ${x.d === null ? `ALIVE ${deathMs} ms after the answer` : `dead ${x.d} ms after the answer${KILLED_NOT_RUN.has(x.bgp) ? ' (its SIGKILL pending)' : ''}`} · looks ${x.looks}`;

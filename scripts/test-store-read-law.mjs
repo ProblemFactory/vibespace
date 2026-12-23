@@ -387,14 +387,13 @@ console.log('§1b a removal on disk before it is said or torn down: the graduate
     const heard = []; H.onRemoved((x) => heard.push(x));
     const state = () => ({ listed: H._state.hosts.some((x) => x.id === id), key: fs.existsSync(kf), cache: fs.existsSync(cache), heard: heard.length });
     H._removalRetryMs = 5;   // the suite's pace (the hub's: a minute)
-    let rel = null, asks = 0;
+    let rel = null, asks = 0, before = null, after = null, answer = null;
     // 'stall': the one landing waits (released below); 'refused': refused twice, then made; 'back': refused, and the record comes back
-    H._storeWriter.durable = landing === 'stall' ? () => { asks++; return new Promise((r) => { rel = r; }); } : () => { asks++; return Promise.resolve(landing === 'refused' && asks > 2); };
+    H._storeWriter.durable = landing === 'stall' ? () => { asks++; return new Promise((r) => { rel = r; }); } : () => { asks++; if (asks === 2) before = state(); return Promise.resolve(landing === 'refused' && asks > 2); };   // the look between is taken at the second ask at the latest: at a high load the third came before the look below (2026-12-23)
     const lines = [], warn = console.warn; console.warn = (m) => lines.push(String(m));
-    let before = null, after = null, answer = null;
     try {
       const p = H.remove(id); await tick();
-      before = state();
+      before = before || state();
       if (landing === 'back') { H._state.hosts.push(rec); }
       if (rel) rel(true);
       answer = await Promise.race([p, new Promise((r) => setTimeout(() => r('(still waiting)'), 2000))]);

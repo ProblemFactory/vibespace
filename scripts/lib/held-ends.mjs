@@ -26,8 +26,11 @@
 //                                           line says «-», the start is null, and endKnown signals nothing and is red
 //   loggedBirths(file)                    → the same from a stand-in's own log, one JSON object a line with its `pid` and `start`. A line that cannot
 //                                           be read is a birth with no number: nobody is signalled for it, and the end that meets it is red
+//   recordedBirths(file, { keeper: what, child: what })   → [[birth, what], …] from a record of the product's (r16427): the same law. A keeper writes
+//                                           its record in place: read in that instant it is cut short, a red, and nobody is ended by it
 // Test: scripts/test-pid-identity.mjs (every unsent end red by name; the control: a copy that keeps the answer to itself).
 import fs from 'node:fs';
+import path from 'node:path';
 import { PI, endGroup, endChild, endId } from './ends-by-identity.mjs';
 
 /** `into`: the file as a word of the shell text, quoted by the caller. No program is started, no argument of the text is touched */
@@ -46,6 +49,13 @@ export function loggedBirths(file) {
   });
 }
 
+/** 主开发 r16427: what a record of the product's names by number, start and boot (a keeper's own, a wrapper's side file). `who`: the prefix of its fields → what
+ *  it is, {keeper: 'the keeper', child: 'its agent'} → [[birth, what], …]. No record: none. One that cannot be read is a birth with no number */
+export function recordedBirths(file, who) {
+  let m; try { m = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return e.code === 'ENOENT' ? [] : [[{ pid: null, starttime: null, record: true, line: `${path.basename(file)}: ${e.message}` }, 'what a record names']]; }
+  return Object.entries(who).filter(([p]) => Number(m && m[`${p}Pid`]) > 1).map(([p, what]) => [PI.identityFromToken(Number(m[`${p}Pid`]), String(m[`${p}Start`] || ''), String(m[`${p}Boot`] || m.bootId || '')), what]);
+}
+
 /** An exit listener alone never runs when a signal ends the process, and the runner stops a suite by one: here a signal exits, and the exit
  *  runs `end` (B-a2fc, 主开发 r16241). `end` is synchronous; scratch.mjs removes its folders after every other exit listener */
 export function armEnds(end) {
@@ -57,7 +67,7 @@ process.prependListener('exit', () => { leaving = true; });
 
 /** a child this process holds (its handle), or an identity (a birth): is it over, by what each can prove */
 const isChild = (x) => typeof x.kill === 'function';
-const unread = (x) => `a line of its log that cannot be read: «${x.line}»`;
+const unread = (x) => `${x.record ? 'a record' : 'a line of its log'} that cannot be read: «${x.line}»`;
 const overOf = (x) => (isChild(x) ? !Number.isInteger(x.pid) || x.exitCode !== null || x.signalCode !== null : ['gone', 'pid-recycled', 'zombie'].includes(PI.judge(x).verdict));
 
 export function heldEnds(red) {

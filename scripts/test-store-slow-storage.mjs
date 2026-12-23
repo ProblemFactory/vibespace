@@ -90,7 +90,7 @@ const info = (s) => console.log('  · ' + s);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const { endKnown, endRest } = heldEnds((name, answer) => { ok(false, name, answer); process.exitCode = 1; });
 const HUBS = [], HUB_ROOTS = () => [WORK, HOME, BIN, path.join(MNT, 'trees')];   // each hub this suite booted, by its number and its start: read again at the end
-let strace = null, hubId = null, mounted = false;
+let strace = null, hubId = null, mounted = false, boots = 0;
 function endHub() { if (hubId) endKnown(hubId, 'the hub under strace'); try { if (strace) strace.kill('SIGKILL'); } catch { } hubId = null; strace = null; for (const r of HUB_ROOTS()) { try { endRootedProcesses(r); } catch { } } }
 function cleanup() {
   endHub();
@@ -189,7 +189,7 @@ async function boot(tag, tree, delayMs, extraEnv = {}, { reuseOf = null, patch =
   const sl = path.join(OUT, `strace-${tag}.log`), logf = path.join(OUT, `hub-${tag}.log`); logs[tag] = logf;
   const args = ['-f', '--seccomp-bpf', '-qq', '-ttt', '-o', sl, '-e', `trace=${CALLS}`, ...(delayMs > 0 ? ['-e', `inject=${CALLS}:delay_enter=${delayMs * 1000}`] : []), process.execPath, '-r', PRELOAD, 'server.js'];
   const fd = fs.openSync(logf, 'w'); const t0 = Date.now();
-  strace = spawn('strace', args, { cwd: wt, env: { ...process.env, ...VNC, PATH: BIN + ':' + (process.env.PATH || ''), CLAUDE_CMD: path.join(BIN, 'claude'), PORT: String(PORT), HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', VS_NO_REAL_CLI: '1', STORE_SLOW_OUT: OUT, STORE_SLOW_TAG: tag, STORE_SLOW_TREE: wt, ...extraEnv }, stdio: ['ignore', fd, fd] });
+  boots++; strace = spawn('strace', args, { cwd: wt, env: { ...process.env, ...VNC, PATH: BIN + ':' + (process.env.PATH || ''), CLAUDE_CMD: path.join(BIN, 'claude'), PORT: String(PORT), HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', VS_NO_REAL_CLI: '1', STORE_SLOW_OUT: OUT, STORE_SLOW_TAG: tag, STORE_SLOW_TREE: wt, ...extraEnv }, stdio: ['ignore', fd, fd] });
   fs.closeSync(fd);
   let readyAt = 0; while (Date.now() - t0 < 120000) { if (fs.readFileSync(logf, 'utf8').includes('Ready.')) { readyAt = Date.now(); break; } await sleep(100); }
   // the hub is strace's own child: each child's start first, then the listing again and the program it runs
@@ -782,7 +782,7 @@ if (CONTROL && leg('control')) {
 }
 { // B-a2fc (主开发 r16009): what this suite booted, read again at its end by number and start; then its conversations under the four roots
   const rest = await endRest(HUBS, { ms: 10000 }), first = HUB_ROOTS().flatMap((r) => endRootedProcesses(r)), left = HUB_ROOTS().flatMap((r) => endRootedProcesses(r));
-  ok(rest.ok && left.length === 0, `B-a2fc: the ${rest.held} hubs this suite booted are over, each read by its number and its start, and nothing they started runs on (${first.length} ended here)`, { rest, left });
+  ok(rest.ok && left.length === 0, `B-a2fc: the ${rest.held} hubs this suite identified, of ${boots} it booted, are over, each read by its number and its start, and nothing they started runs on (${first.length} ended here)`, { rest, left });
 }
 const secs = Math.round((Date.now() - T0) / 1000);
 console.log(`\n${fail ? `${fail} FAILED` : 'ALL PASS'} (${pass}${fail ? ` passed, ${fail} failed` : ''}) — ${secs} s; table ${path.join(OUT, 'table.json')}`);

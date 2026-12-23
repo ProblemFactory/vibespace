@@ -44,13 +44,14 @@ import { createRequire } from 'node:module';
 import { freePorts, ONBOARDED_SOURCE, withoutVendorKeys, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses, CSP_REPORTS_ENV, scratch } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
+import { PI } from './lib/ends-by-identity.mjs';
+import { heldEnds, recordedBirths } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? ' — ' + e : '')); } };
-const { endKnown } = heldEnds((name, answer) => ok(false, name, JSON.stringify(answer)));
+const { endRest } = heldEnds((name, answer) => ok(false, name, JSON.stringify(answer)));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 
@@ -217,19 +218,16 @@ const readMeta = () => { try { return JSON.parse(fs.readFileSync(metaFile, 'utf8
 const waitFor = async (pred, ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (pred()) return true; await sleep(80); } return pred(); };
 const sendLine = (o) => w.stdin.write(JSON.stringify(o) + '\n');
 // A SUITE ENDS WHAT IT STARTS (主开发 r1108 — the integrator's watcher found three of this suite's stubs alive after it ended): a wrapper
-// is stopped and WAITED for, it and its stub app-server, by identity (pid + its start time) — bounded; anything still alive is said by
-// name, ended, and red
-const procId = (pid) => { try { const f = fs.readFileSync(`/proc/${pid}/stat`, 'latin1'); const x = f.slice(f.lastIndexOf(')') + 2).split(' '); return x[0] === 'Z' ? null : x[19]; } catch { return null; } };
+// is stopped and WAITED for, it by its handle and its stub app-server by the birth the wrapper wrote of it (number, start, boot: B-a2fc,
+// 主开发 r16427) — bounded; anything still alive is said by name, ended, and red
+const over = (x) => (x === w ? w.exitCode !== null || w.signalCode !== null : PI.judge(x).verdict !== 'same');
 const endWrapper = async (label) => {
-  await waitFor(() => Number.isInteger(readMeta()?.childPid), 3000);   // the sidecar names the stub ≤ 200 ms after its spawn
-  const kids = [[w.pid, 'its codex-chat-wrapper'], [readMeta()?.childPid, 'its stub app-server (node -e STUB)']]
-    .filter(([p]) => Number.isInteger(p) && p > 0).map(([p, name]) => ({ p, name, id: procId(p) })).filter((k) => k.id);
+  await waitFor(() => !!readMeta()?.childStart, 15000);   // the sidecar names the stub ≤ 200 ms after its spawn; a stalled disk later: the row below wants both
+  const held = [[w, 'its codex-chat-wrapper'], ...recordedBirths(metaFile, { child: 'its stub app-server (node -e STUB)' })];
   try { w.kill('SIGTERM'); } catch { }
-  const alive = () => kids.filter((k) => procId(k.p) === k.id);
-  await waitFor(() => alive().length === 0, 5000);
-  const left = alive();
-  for (const k of left) endKnown({ pid: k.p, starttime: Number(k.id) }, k.name);
-  ok(left.length === 0, `${label}: it and its stub app-server ended within 5 s of its stop (${kids.length} process(es) held by identity)`, left.map((k) => `${k.name} pid ${k.p} still alive — ended by SIGKILL`).join('; '));
+  await waitFor(() => held.every(([x]) => over(x)), 5000);
+  const rest = await endRest(held);
+  ok(held.length === 2 && rest.ok && rest.stood.length === 0, `${label}: it and its stub app-server ended within 5 s of its stop (${rest.held} process(es) held by identity)`, JSON.stringify(rest));
 };
 
 ok(verdictOf(await waitFor(() => readMeta()?.threadId === 'th-h')), 'wrapper handshake against the stub app-server');

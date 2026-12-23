@@ -717,6 +717,18 @@ console.log('— r12296: the group end (holdGroup / endGroup) and the GROUP clas
     const ours = await close(HE), drops = await close(await import(pathToFileURL(dropF).href)), named = (s) => /^(END NOT SENT: SIGKILL to )?a browser of the stand-in,? \(?a line of its log that cannot be read: «\{"ns":"x","pid":/.test(s || '');
     ok(ours.ok === false && ours.held === 2 && ours.left.length === 1 && named(ours.left[0]) && ours.reds.length === 1 && named(ours.reds[0]) && drops.ok === true && drops.held === 1 && drops.reds.length === 0, `a line cut short (r16406): the suite's close and its end are red by that line, and the one before it is still read — RED (a copy that passes it over): «nothing runs on», ${drops.held} held`);
   }
+  // REAL (主开发 r16427): A RECORD OF THE PRODUCT'S (a keeper's own, a wrapper's side file) names what it runs by number, start and boot. One that cannot be read is
+  // a birth with no number, as a log's line is. RED: a copy that reads it as «nobody» says that nothing runs on
+  {
+    const HEF = path.join(REPO, 'scripts', 'lib', 'held-ends.mjs'), HE = await import('./lib/held-ends.mjs'), quietF = path.join(tmp, 'held-ends-quiet.mjs'), P = noProcessPid(7), Q = noProcessPid(8);
+    fs.writeFileSync(quietF, editAnchor(editAnchor(fs.readFileSync(HEF, 'utf8'), "return e.code === 'ENOENT' ? [] : [[{ pid: null", 'return true ? [] : [[{ pid: null', 'scripts/lib/held-ends.mjs'), "from './ends-by-identity.mjs'", `from ${JSON.stringify(pathToFileURL(path.join(REPO, 'scripts', 'lib', 'ends-by-identity.mjs')).href)}`, 'scripts/lib/held-ends.mjs'));
+    const both = { keeper: 'a keeper', child: 'its agent' }, rec = (name, text) => { const f = path.join(tmp, `rec-${name}.json`); fs.writeFileSync(f, text); return f; };
+    const got = [{ keeperPid: P, keeperStart: 'l12', childPid: Q, childStart: 'l13', bootId: 'b' }, { childPid: Q, childStart: 'l14', childBoot: 'c' }, { childPid: Q, childStart: '' }].flatMap((o, i) => HE.recordedBirths(rec(i, JSON.stringify(o)), both)).map(([id, what]) => [id.pid, id.starttime, id.bootId, what]);
+    const nobody = [path.join(tmp, 'no-such-record.json'), rec('empty', '{"keeperPid":null,"childPid":0}'), rec('null', 'null')].map((f) => HE.recordedBirths(f, both).length);
+    ok(JSON.stringify(got) === JSON.stringify([[P, 12, 'b', 'a keeper'], [Q, 13, 'b', 'its agent'], [Q, 14, 'c', 'its agent'], [Q, null, '', 'its agent']]) && nobody.every((n) => n === 0), `recordedBirths (r16427): a keeper's record names the two of it, a wrapper's side file the one, each with its start and its boot; a number with no start is a birth with none; no record, or none named in it: nobody — ${JSON.stringify({ got, nobody })}`);
+    const torn = rec('torn', '{"childPid":12,"chi'), close = async (M) => M.heldEnds(() => { }).endRest(M.recordedBirths(torn, both), { ms: 50 }), ours = await close(HE), quiet = await close(await import(pathToFileURL(quietF).href));
+    ok(ours.ok === false && ours.held === 1 && ours.left.length === 1 && gateOf(/^what a record names, a record that cannot be read: «rec-torn\.json: /.test(ours.left[0])) && quiet.ok === true && quiet.held === 0, `a record cut short (r16427): the suite's close is red by its name, nobody is signalled — RED (a copy that reads it as «nobody»): «nothing runs on» — ${JSON.stringify({ ours, quiet })}`);
+  }
   // REAL (主开发 r16406): THE STAND-IN BROWSER TWELVE SUITES SHARE ends what its state names by number AND start. A state with no start may name another's process.
   // RED: the stand-in as it was, «no start» read as «the same»
   {
@@ -732,12 +744,12 @@ console.log('— r12296: the group end (holdGroup / endGroup) and the GROUP clas
       fs.writeFileSync(path.join(st, 'x.json'), JSON.stringify({ pid: c.pid, version: '0.38.1', ...(start ? { start: String(id.starttime) } : {}) }));
       const r = spawnSync(process.execPath, [f.bin, ...words], { encoding: 'utf8', env: { PATH: process.env.PATH || '/usr/bin:/bin', FAKE_AB_STATE: st, AGENT_BROWSER_NAMESPACE: 'x', FAKE_AB_VERSION: v } });
       const ends = f.restarts().length - n0 + f.closes().slice(c0).reduce((n, x) => n + x.closed, 0), over = () => E.PI.judge(id).verdict !== 'same';
-      return { code: r.status, ends, lives: ends ? !(await until(over, 3000)) : !over() };
+      return { code: r.status, ends, lives: ends ? !(await until(over, 3000)) : !over(), said: String(r.stderr).includes(` ends nobody: pid ${c.pid} stands in its state with no start`) };
     };
     try {
       const now = make('now', false), was = make('was', true), say2 = (x) => JSON.stringify(x);
       const [a, b, c] = [await ask(now, ['close', '--all']), await ask(now, ['get', 'cdp-url'], { v: '0.39.9' }), await ask(now, ['close', '--all'], { start: true })];
-      ok(a.code === 0 && a.ends === 0 && a.lives && b.code === 0 && b.ends === 0 && b.lives && c.code === 0 && c.ends === 1 && !c.lives, `REAL (r16406): the shared stand-in browser, asked to close and asked by another version, signals nobody where its state names no start; with the start it ends that process — ${say2([a, b, c])}`);
+      ok(a.code === 0 && a.ends === 0 && a.lives && a.said && b.code === 0 && b.ends === 0 && b.lives && b.said && c.code === 0 && c.ends === 1 && !c.lives && !c.said, `REAL (r16406): the shared stand-in browser, asked to close and asked by another version, signals nobody where its state names no start, and says so; with the start it ends that process — ${say2([a, b, c])}`);
       const [ra, rb] = [await ask(was, ['close', '--all']), await ask(was, ['get', 'cdp-url'], { v: '0.39.9' })];
       ok(ra.ends === 1 && !ra.lives && rb.ends === 1 && !rb.lives, `RED (r16406; «no start» read as «the same», as it was): both calls end a process by its number alone — ${say2([ra, rb])}`);
     } finally { for (const c of kids) E.endChild(c); for (const st of made) for (const id of FA.startedIn(st)) endKnown(id, 'the browser the red started again'); }
@@ -746,19 +758,19 @@ console.log('— r12296: the group end (holdGroup / endGroup) and the GROUP clas
     // arming cut, and with its walk of the one folder alone
     const FAF = path.join(REPO, 'scripts', 'fixtures', 'fake-agent-browser.mjs'), hupF = path.join(tmp, 'hung-up.mjs'), runs = [], places = [];
     const copyOf = (name, from, to) => { const f = path.join(tmp, name); fs.writeFileSync(f, editAnchor(editAnchor(fs.readFileSync(FAF, 'utf8'), from, to, 'scripts/fixtures/fake-agent-browser.mjs'), "from '../lib/held-ends.mjs'", `from ${JSON.stringify(pathToFileURL(path.join(REPO, 'scripts', 'lib', 'held-ends.mjs')).href)}`, 'scripts/fixtures/fake-agent-browser.mjs')); return f; };
-    const bareF = copyOf('fake-unarmed.mjs', 'armEnds(() => { for (const own of WRITTEN)', '(() => { for (const own of WRITTEN)'), oneF = copyOf('fake-one-folder.mjs', 'return [own, ...new Set(', 'return [own]; void [...new Set(');
+    const bareF = copyOf('fake-unarmed.mjs', 'armEnds(() => {\n  const stood = [];', '(() => {\n  const stood = [];'), oneF = copyOf('fake-one-folder.mjs', 'return [own, ...new Set(', 'return [own]; void [...new Set(');
     fs.writeFileSync(hupF, "import fs from 'node:fs';\nimport { spawnSync } from 'node:child_process';\nconst { writeFakeAgentBrowser } = await import(process.argv[2]);\nconst own = process.argv[3], f = writeFakeAgentBrowser(own + '-bin', own);\nfs.mkdirSync(own + '-2');\nfor (const st of [own, own + '-2']) spawnSync(process.execPath, [f.bin, 'open', 'about:blank'], { env: { PATH: process.env.PATH, FAKE_AB_STATE: st } });\nconsole.log('UP');\nsetTimeout(() => { }, 60000);\n");
     /** → how it ended, and which of its two browsers (its own folder's, the second one's) is over; `want` of them are waited for */
     const hungUp = async (file, own, want) => {
-      const c = spawn(process.execPath, [hupF, pathToFileURL(file).href, own], { stdio: ['ignore', 'pipe', 'inherit'] }), at = [own, `${own}-2`]; let out = ''; runs.push(c); places.push(...at); c.stdout.on('data', (d) => { out += d; });
+      const c = spawn(process.execPath, [hupF, pathToFileURL(file).href, own], { stdio: ['ignore', 'pipe', 'pipe'] }), at = [own, `${own}-2`]; let out = '', err = ''; runs.push(c); places.push(...at); c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; process.stderr.write(d); });
       const gone = new Promise((r) => c.on('close', (code, signal) => r({ code, signal }))), up = await until(() => out.includes('UP') || c.exitCode !== null, 30000), ids = at.map((d) => FA.startedIn(d)[0]);
       c.kill('SIGHUP'); const end = await gone, over = (id) => !!id && E.PI.judge(id).verdict !== 'same';
       await until(() => ids.filter(over).length >= want, 3000);
-      return { by: end.code ?? end.signal, up, born: ids.filter(Boolean).length, over: ids.map(over) };
+      return { by: end.code ?? end.signal, up, born: ids.filter(Boolean).length, over: ids.map(over), named: ids.filter((id) => id && err.includes(`a browser of the stand-in, pid ${id.pid}`)).length };
     };
     try {
-      const [armed, bare, one] = await Promise.all([hungUp(FAF, path.join(tmp, 'ab-hup'), 2), hungUp(bareF, path.join(tmp, 'ab-hup-bare'), 0), hungUp(oneF, path.join(tmp, 'ab-hup-one'), 1)]), is = (r, by, over) => JSON.stringify(r) === JSON.stringify({ by, up: true, born: 2, over });
-      ok(is(armed, 130, [true, true]) && is(bare, 'SIGHUP', [false, false]) && is(one, 130, [true, false]), `REAL (r16406): a hang-up ends what the shared stand-in started, in its own folder and in the one a caller pointed it at — RED (the arming cut): both live on; RED (its own folder walked alone): the other lives on — ${JSON.stringify({ armed, bare, one })}`);
+      const [armed, bare, one] = await Promise.all([hungUp(FAF, path.join(tmp, 'ab-hup'), 2), hungUp(bareF, path.join(tmp, 'ab-hup-bare'), 0), hungUp(oneF, path.join(tmp, 'ab-hup-one'), 1)]), is = (r, by, over) => JSON.stringify(r) === JSON.stringify({ by, up: true, born: 2, over, named: over.filter(Boolean).length });
+      ok(is(armed, 130, [true, true]) && is(bare, 'SIGHUP', [false, false]) && is(one, 130, [true, false]), `REAL (r16406): a hang-up ends what the shared stand-in started, in its own folder and in the one a caller pointed it at, and each is named where it is ended (r16430) — RED (the arming cut): both live on; RED (its own folder walked alone): the other lives on — ${JSON.stringify({ armed, bare, one })}`);
     } finally { for (const c of runs) E.endChild(c); for (const d of places) for (const id of FA.startedIn(d)) endKnown(id, 'a browser the hang-up left'); }
     ok(redsF.length === 0, 'the browsers the red copies left are ended by the births their logs carry');
   }

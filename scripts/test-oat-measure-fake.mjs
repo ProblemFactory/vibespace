@@ -237,7 +237,8 @@ if (!haveStrace) {
   // C: nothing is left behind — a grandchild in its own session after a PASS; the child's SIGTERM; the run's own deadline
   const alive = (pid) => { try { const st = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return !/\) Z /.test(st); } catch { return false; } };
   const pidIn = (f) => { try { return Number(fs.readFileSync(f, 'utf8')) || 0; } catch { return 0; } };
-  const dpf = path.join(tmp, 'daemon.pid'); const wdm = path.join(tmp, 'claude-daemon'); fs.writeFileSync(wdm, `#!/bin/sh\nexec '${process.execPath}' '${FAKE}' 'daemon:${dpf}' "$@"\n`, { mode: 0o755 });
+  const NAP1 = `120.${process.pid}1`, NAP2 = `120.${process.pid}2`;   // the lengths of this run's two grandchildren: no other run's sleep has them (主开发 r16427)
+  const dpf = path.join(tmp, `daemon-${NAP1}.pid`); const wdm = path.join(tmp, 'claude-daemon'); fs.writeFileSync(wdm, `#!/bin/sh\nexec '${process.execPath}' '${FAKE}' 'daemon:${dpf}' "$@"\n`, { mode: 0o755 });
   const hubC = await hubRun(wdm, { variants: ['oat-file'] });
   const dpid = pidIn(dpf);
   const c0 = hubC.rec?.results?.[0];
@@ -247,7 +248,7 @@ if (!haveStrace) {
   // argv, born since this suite began), and the end goes by the number AND that start (B-a2fc, 主开发 r16009)
   const isOurs = (pid, comm, argWord) => { try { return fs.readFileSync(`/proc/${pid}/comm`, 'utf8').trim() === comm && fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').includes(argWord); } catch { return false; } };
   const endOurs = (pid, comm, argWord, what) => { const id = pid > 1 ? idOf(pid) : null; if (id && BORN_SINCE > 0 && Number(id.starttime) >= BORN_SINCE && isOurs(pid, comm, argWord)) endKnown(id, what); };
-  endOurs(dpid, 'sleep', '120', "the fake's program in a session of its own");
+  endOurs(dpid, 'sleep', NAP1, "the fake's program in a session of its own");
   // ── round 4 (acceptance r3) on the REAL tracer — one line per case: what the fake did, what the record held, the verdict ──
   const fakeWrap4 = (tag, mode) => { const d = path.join(tmp, 'w4-' + tag); fs.mkdirSync(d, { recursive: true }); const f = path.join(d, 'claude'); fs.writeFileSync(f, `#!/bin/sh\nexec '${process.execPath}' '${FAKE}' '${mode}' "$@"\n`, { mode: 0o755 }); return f; };
   // the measured BASELINE of a clean run (the good fake, all six variants, above): unfinished halves by name, io_uring setups
@@ -328,7 +329,7 @@ if (!haveStrace) {
   ok('ITEM 4: that unrelated process — its pid in the trace — is ALIVE after the run ended (the run kills only the tracer it spawned; the kernel ends the tracees)', stranger.exitCode === null && stranger.signalCode === null && verdictOf(alive(stranger.pid)), JSON.stringify({ exit: stranger.exitCode, sig: stranger.signalCode }));
   try { stranger.kill('SIGKILL'); } catch { } // ours, by its handle
   // ITEM 5: the measurement CHILD SIGKILLed mid-run (the seventh ending) — the kernel's chain ends the CLI and its setsid grandchild
-  const dh = path.join(tmp, 'daemon-hang.json'); const runDir5 = path.join(tmp, 'hub-crash', 'cli-self-measure', `run-${process.pid}-k`); fs.mkdirSync(runDir5, { recursive: true });
+  const dh = path.join(tmp, `daemon-hang-${NAP2}.json`); const runDir5 = path.join(tmp, 'hub-crash', 'cli-self-measure', `run-${process.pid}-k`); fs.mkdirSync(runDir5, { recursive: true });
   const w5 = fakeWrap('crash', `daemon-hang:${dh}`);
   const r5 = await new Promise((resolve) => {
     const c = fork(PROBE, [], { env: { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: path.join(runDir5, 'home0'), LANG: 'C.UTF-8' }, stdio: ['ignore', 'ignore', 'pipe', 'ipc'], execArgv: [] });
@@ -340,7 +341,7 @@ if (!haveStrace) {
   await new Promise((r) => setTimeout(r, 2000));
   let p5 = null; try { p5 = JSON.parse(fs.readFileSync(dh, 'utf8')); } catch { }
   ok('ITEM 5: the measurement child SIGKILLed mid-run ⇒ within 2 s the CLI and its setsid grandchild are GONE — the kernel ended them (pdeathsig took the tracer, EXITKILL its tracees); nothing in the hub had to', r5.sig === 'SIGKILL' && !!p5 && !alive(p5.cli) && !alive(p5.daemon), JSON.stringify({ r5, p5, cli: p5 && alive(p5.cli), daemon: p5 && alive(p5.daemon) }));
-  if (p5) for (const [pid, comm, word, what] of [[p5.daemon, 'sleep', '120', "the ended run's program in a session of its own"], [p5.cli, 'node', FAKE, "the ended run's fake CLI"]]) endOurs(pid, comm, word, what);
+  if (p5) for (const [pid, comm, word, what] of [[p5.daemon, 'sleep', NAP2, "the ended run's program in a session of its own"], [p5.cli, 'node', FAKE, "the ended run's fake CLI"]]) endOurs(pid, comm, word, what);
   for (const [how, extra] of [['SIGTERM', {}], ['deadline', { deadline: Date.now() + 6000 }]]) {
     const hpf = path.join(tmp, `hang-${how}.pid`); const wh = path.join(tmp, `claude-hang-${how}`); fs.writeFileSync(wh, `#!/bin/sh\nexec '${process.execPath}' '${FAKE}' 'hang:${hpf}' "$@"\n`, { mode: 0o755 });
     const runDir = path.join(tmp, `hub-${how}`, 'cli-self-measure', `run-${process.pid}-c`); fs.mkdirSync(runDir, { recursive: true });

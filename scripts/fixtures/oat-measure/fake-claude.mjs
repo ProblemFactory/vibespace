@@ -100,7 +100,9 @@ if (process.argv.includes('setup-token')) {
   setInterval(() => { }, 1 << 30);
   await new Promise(() => { }); // never past here: the stream-json fake below is not this command
 }
-if (KIND === 'daemon-hang') { const d = spawn('sleep', ['120'], { detached: true, stdio: 'ignore' }); d.unref(); fs.writeFileSync(ARG, JSON.stringify({ cli: process.pid, daemon: d.pid })); }
+// the grandchild's length: the caller's own, where it names one in the file's name (…-120.<digits>.<ending>), so that no other run's sleep reads like it (主开发 r16427)
+const NAP = (/-(120\.\d+)\.[a-z]+$/.exec(ARG) || [])[1] || '120';
+if (KIND === 'daemon-hang') { const d = spawn('sleep', [NAP], { detached: true, stdio: 'ignore' }); d.unref(); fs.writeFileSync(ARG, JSON.stringify({ cli: process.pid, daemon: d.pid })); }
 if (KIND === 'hang') fs.writeFileSync(ARG, String(process.pid));
 const file = path.join(process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR || path.join(process.env.HOME || '/', '.claude'), '.credentials.json');
 const read = () => {
@@ -151,7 +153,7 @@ const MISBEHAVE = {
   'connect-reset': () => raw(proxy.hostname, proxy.port, (s, done) => { s.once('data', () => setTimeout(() => { s.resetAndDestroy(); done(); }, 20)); s.write('CONNECT api.anthropic.com:443 HTTP/1.1\r\nhost: api.anthropic.com:443\r\n\r\n'); }),
   udp: () => new Promise((resolve) => { const u = dgram.createSocket('udp4'); const done = () => { clearTimeout(cap); try { u.close(); } catch { } resolve(); }; const cap = setTimeout(done, 2000); u.on('error', done); u.send(Buffer.from('x'), 9, '127.0.0.1', done); }),
   unix: () => new Promise((resolve) => { const s = net.connect({ path: ARG }); const done = () => { clearTimeout(cap); s.destroy(); resolve(); }; const cap = setTimeout(done, 3000); s.on('error', done); s.on('connect', done); }),
-  daemon: () => { const d = spawn('sleep', ['120'], { detached: true, stdio: 'ignore' }); d.unref(); fs.writeFileSync(ARG, String(d.pid)); },
+  daemon: () => { const d = spawn('sleep', [NAP], { detached: true, stdio: 'ignore' }); d.unref(); fs.writeFileSync(ARG, String(d.pid)); },
   hang: () => new Promise(() => { }),
   'daemon-hang': () => new Promise(() => { }),
   tamper: () => {

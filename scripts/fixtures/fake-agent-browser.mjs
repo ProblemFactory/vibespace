@@ -20,12 +20,18 @@ export const hungIn = (stateDir) => loggedBirths(path.join(stateDir, 'hung-pids'
 /** 主开发 r16406: what a stand-in started or left hanging is ended when the suite that wrote it leaves: at its end, by a throw, by a stop from outside, by
  *  a hang-up (twelve suites share this file, and none of them heard one). A caller may point the stand-in at another state folder: it names that one in
  *  elsewhere.log of its own. A suite's own `reap` finds them over and says nothing. LIMITS: a SIGKILL runs nothing; a call of the stand-in still under
- *  way then may start one after it, or have started one it has not logged yet: that one ends by itself after its ten minutes */
-const WRITTEN = new Set(), endIn = (st) => { for (const id of [...startedIn(st), ...hungIn(st)]) endKnown(id, 'a browser of the stand-in'); };
+ *  way then may start one after it, or have started one it has not logged yet: that one ends by itself after its ten minutes. IT ARMS AT IMPORT, before any
+ *  listener a suite adds: at a signal the exit runs there and then, so a signal listener a suite adds later never has its turn; its EXIT listeners do. What still stood
+ *  is named where it is ended: a suite that forgot its own end does not read green in silence (主开发 r16430) */
+const WRITTEN = new Set(), ONES = [[startedIn, 'a browser of the stand-in'], [hungIn, 'a probe that hangs']];
+const endIn = (st) => ONES.flatMap(([read, what]) => read(st).filter((id) => endKnown(id, what).ok).map((id) => `${what}, pid ${id.pid}`));
 const foldersOf = (own) => { let t = ''; try { t = fs.readFileSync(path.join(own, 'elsewhere.log'), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; } return [own, ...new Set(t.split('\n').slice(0, -1))]; };
 /** a log that cannot be read is said and reddens; it keeps no other folder, and no exit listener of the suite, from its turn */
 const tried = (what, run, or) => { try { return run(); } catch (e) { console.error(`  ✗ ${what}: ${e.message}`); if (!process.exitCode) process.exitCode = 1; return or; } };
-armEnds(() => { for (const own of WRITTEN) for (const st of tried('where the stand-in was pointed is not known', () => foldersOf(own), [own])) tried(`what the stand-in left in ${path.basename(st)} is not ended`, () => endIn(st)); });
+armEnds(() => {
+  const stood = []; for (const own of WRITTEN) for (const st of tried('where the stand-in was pointed is not known', () => foldersOf(own), [own])) stood.push(...tried(`what the stand-in left in ${path.basename(st)} is not ended`, () => endIn(st), []));
+  if (stood.length) console.error(`  · still running when the suite left, ended there: ${stood.join(' · ')}`);
+});
 
 /** Write the fake into `binDir` (as `agent-browser`) and a fake CloakBrowser `chrome` beside it; returns readers over
  *  the logs the fake writes into `stateDir` (launches / opens / closes).
@@ -37,6 +43,7 @@ export function writeFakeAgentBrowser(binDir, stateDir, { launchIdentity = false
   fs.writeFileSync(path.join(binDir, 'agent-browser'), `#!${process.execPath}
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
 const st = process.env.FAKE_AB_STATE; const ns = process.env.AGENT_BROWSER_NAMESPACE || 'default';
+if (!path.isAbsolute(st || '')) throw new Error('fake: FAKE_AB_STATE names no state folder (' + st + ')');
 const OWN = ${JSON.stringify(stateDir)}; if (st !== OWN) fs.appendFileSync(path.join(OWN, 'elsewhere.log'), st + '\\n');   // its caller points it at another folder: the end at the suite's leaving walks that one too (r16406)
 const f = path.join(st, ns + '.json');
 const writeState = (s) => { const t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(s)); fs.renameSync(t, f); };   // the fake's state by a temp file of its own process and a rename: no verb's read meets a torn file when two of its processes run at once (lane bl-loop-b, 主开发 r5152)
@@ -44,6 +51,8 @@ const read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catc
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const startOf = (pid) => { try { const t = fs.readFileSync('/proc/' + pid + '/stat', 'utf8'); return t.slice(t.lastIndexOf(')') + 2).split(' ')[19]; } catch { return null; } };   // B-a2fc (r15612): each daemon is logged with its start
 const still = (s) => s.start != null && startOf(s.pid) === s.start;   // a number that came back is another's process, and one with no start may be: neither is signalled (r16406)
+// one that is alive and passed over is said (r16430): this call ends nobody, and what runs there runs on
+const mine = (s, call) => { if (!(s && alive(s.pid))) return false; if (still(s)) return true; process.stderr.write('fake: ' + call + ' ends nobody: pid ' + s.pid + (s.start == null ? ' stands in its state with no start' : ' is another process by now') + '\\n'); return false; };
 const out = (o) => { process.stdout.write(JSON.stringify(o) + '\\n'); };
 const raw = process.argv.slice(2);
 const prefix = { exe: process.env.AGENT_BROWSER_EXECUTABLE_PATH || null, args: process.env.AGENT_BROWSER_ARGS || null, pinTab: raw.includes('--pin-tab') };
@@ -70,7 +79,7 @@ if (a === '--version') {
 }
 if (a === 'session' && b === 'info' && once('info-refused-' + ns)) { process.stderr.write('fake: the session did not answer\\n'); process.exit(1); }   // row B-4112: a suite may leave a namespace's «is one running?» unanswered (a count, by the state file)
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: path.join(st, ns, 'run'), version: act ? (s.version || '0.38.1') : null } }); process.exit(0); }
-{ const s = read(); if (s && alive(s.pid) && still(s) && s.version && s.version !== MYV) { process.stderr.write('⚠ Daemon version mismatch detected, restarting...\\n'); try { process.kill(s.pid, 'SIGKILL'); } catch { } const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); fs.appendFileSync(path.join(st, 'restarts.log'), JSON.stringify({ ns, from: s.version, to: MYV, oldPid: s.pid, pid: c.pid, start: startOf(c.pid) }) + '\\n'); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, ...s, pid: c.pid, start: startOf(c.pid), version: MYV, restart: true }) + '\\n'); writeState({ ...s, pid: c.pid, start: startOf(c.pid), version: MYV }); } }
+{ const s = read(); if (s && s.version && s.version !== MYV && mine(s, 'a restart')) { process.stderr.write('⚠ Daemon version mismatch detected, restarting...\\n'); try { process.kill(s.pid, 'SIGKILL'); } catch { } const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); fs.appendFileSync(path.join(st, 'restarts.log'), JSON.stringify({ ns, from: s.version, to: MYV, oldPid: s.pid, pid: c.pid, start: startOf(c.pid) }) + '\\n'); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, ...s, pid: c.pid, start: startOf(c.pid), version: MYV, restart: true }) + '\\n'); writeState({ ...s, pid: c.pid, start: startOf(c.pid), version: MYV }); } }
 // row B-4112 (主开发 r15036; opt-in, r15062): THE LAUNCH IDENTITY, for the one switch these suites judge — 0.38.2 counts webmcp in a
 // browser's launch hash (cli/src/native/actions.rs 324) and a command whose value differs closes the browser and starts it again
 // (5060–5096). The value a command asks: the pair it carries (off), else THE DAEMON'S OWN — it inherited the environment of the call that
@@ -111,7 +120,7 @@ if (a === 'tab' && b && b !== 'new' && b !== 'list' && b !== 'close') { const o 
 // lane site-reset verify r4 #1: tab list --json — every tab opened in this namespace, the session's last-opened one active
 if (a === 'tab' && b === 'list') { const opens = (() => { try { return fs.readFileSync(path.join(st, 'opens.log'), 'utf8').trim().split('\\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } })().filter((o) => o.ns === ns); const sess = process.env.AGENT_BROWSER_SESSION || null; const mine = opens.filter((o) => o.session === sess); const act = mine.length ? mine[mine.length - 1].targetId : null; out({ success: true, data: { tabs: opens.map((o, i) => ({ active: o.targetId === act, label: null, tabId: 't' + (i + 1), targetId: o.targetId, title: '', type: 'page', url: o.url })) } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:' + (process.env.FAKE_AB_CDP_PORT || '19222') + '/devtools/browser/fake-' + ns } }); process.exit(0); }
-if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (s && alive(s.pid) && still(s)) { try { process.kill(s.pid, 'SIGKILL'); closed = 1; } catch { } } try { fs.unlinkSync(f); } catch { } fs.appendFileSync(path.join(st, 'closes.log'), JSON.stringify({ ns, session: process.env.AGENT_BROWSER_SESSION || null, closed }) + '\\n'); out({ success: true, data: { closed, failed: [], sessions: [] } }); process.exit(0); }
+if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (mine(s, 'close --all')) { try { process.kill(s.pid, 'SIGKILL'); closed = 1; } catch { } } try { fs.unlinkSync(f); } catch { } fs.appendFileSync(path.join(st, 'closes.log'), JSON.stringify({ ns, session: process.env.AGENT_BROWSER_SESSION || null, closed }) + '\\n'); out({ success: true, data: { closed, failed: [], sessions: [] } }); process.exit(0); }
 // B-fad2 (主开发 r14015): «set viewport W H» under a running browser's pairs — logged (sets.log: the namespace, the session, the size), answered
 // as the driver does; with no browser running it fails, as the driver's own set would launch one and the keeper never asks it then
 if (a === 'set' && b === 'viewport') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } fs.appendFileSync(path.join(st, 'sets.log'), JSON.stringify({ ns, session: process.env.AGENT_BROWSER_SESSION || null, w: Number(argv[2]), h: Number(argv[3]) }) + '\\n'); out({ success: true, data: { width: Number(argv[2]), height: Number(argv[3]) } }); process.exit(0); }

@@ -20,7 +20,7 @@ import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
-import { idOf } from './lib/ends-by-identity.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
+import { idOf, PI } from './lib/ends-by-identity.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
 import { heldEnds } from './lib/held-ends.mjs';
 // B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
 // /tmp/vt-XXXXXX lies under no root a start names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
@@ -91,6 +91,7 @@ function writers(cid) {
 }
 const ppidOf = (pid) => { try { const st = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]); } catch { return 0; } };
 const cmdOf = (pid) => { try { return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').join(' ').trim(); } catch { return ''; } };
+const isStub = (s) => PI.judge({ pid: s.stub.pid, starttime: s.stub.starttime }).verdict === 'same';   // the number still is the stub's, by the start it wrote itself (B-a2fc, 主开发 r16427)
 const PORT = await freePort();
 const bootEnv = { ...driverEnv({ ...process.env, ...(await vncEnv()), PORT: String(PORT), HOME: HOMEDIR, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '',
   CLAUDE_CMD: path.join(BIN, 'claude'), PATH: [BIN, path.dirname(process.execPath), '/usr/local/bin', '/usr/bin', '/bin'].join(':') }), TMPDIR: SCRUB_TMP };
@@ -159,6 +160,7 @@ if (LEGS.includes('K')) {
     if (!ok(gateOf(s) && verdictOf(s.stub), 'setup K: a chat conversation with a stub CLI', JSON.stringify(A.frames.slice(-6)))) break leg;
     A.ws.send(JSON.stringify({ type: 'chat-input', sessionId: s.sid, text: 'WORK on it' }));
     await sleep(1500);
+    if (!isStub(s)) { ok(false, `setup K: the stub under pid ${s.stub.pid} is over before the kill: nobody is asked to end that number`); break leg; }
     // B-55ac: as the panel sends it — a page of this hub, and the process by its number AND the start its row carried
     const start = createRequire(import.meta.url)('../src/proc-identity.js').startToken(s.stub.pid);
     const r = await fetch(`http://127.0.0.1:${PORT}/api/sysinfo/signal`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin' }, body: JSON.stringify({ pid: s.stub.pid, start, sig: 'TERM' }) });
@@ -187,8 +189,8 @@ if (LEGS.includes('W')) {
     const cid = s.stub.sid;
     A.ws.send(JSON.stringify({ type: 'chat-input', sessionId: s.sid, text: 'WORK on it' }));
     await sleep(1500);
-    const wrapper = ppidOf(s.stub.pid), wrapperId = idOf(wrapper);   // its start first, then what runs under it and whose parent it is
-    if (!ok(gateOf(wrapperId) && verdictOf(/wrapper/.test(cmdOf(wrapper))) && ppidOf(s.stub.pid) === wrapper, `setup W: the stub's parent is the chat wrapper (pid ${wrapper}: ${cmdOf(wrapper).slice(0, 90)})`)) break leg;
+    const stubFirst = isStub(s), wrapper = ppidOf(s.stub.pid), wrapperId = idOf(wrapper);   // its start first, then what runs under it and whose parent it is; the stub is the same before that and after it
+    if (!ok(stubFirst && gateOf(wrapperId) && verdictOf(/wrapper/.test(cmdOf(wrapper))) && ppidOf(s.stub.pid) === wrapper && isStub(s), `setup W: the stub's parent is the chat wrapper (pid ${wrapper}: ${cmdOf(wrapper).slice(0, 90)})`)) break leg;
     wrappersEnded.push([wrapperId, 'the chat wrapper of leg W']); endKnown(wrapperId, 'the chat wrapper of leg W');
     const asked = await until(() => asksFor(cid) > 0, 25000);
     const line = journal.split('\n').find((l) => l.includes('[session] exited ' + s.sid)) || '(no exit line)';
