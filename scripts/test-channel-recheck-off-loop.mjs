@@ -280,11 +280,11 @@ console.log('⑥ THE THREAD INDEX\'s WORK, COUNTED (B-54e3, 主开发 r16155 B):
   const src = [ENG_SRC, ...['outbound', 'access'].map((x) => fs.readFileSync(path.join(REPO, `src/server/channels-${x}.js`), 'utf8'))].join('\n');
   const asked = src.split('\n').filter((l) => /\b(?:places\.placesFor|pageFacts|windowPage)\(/.test(l) && !/\bfunction (?:pageFacts|windowPage)\(/.test(l)).map((l) => l.trim());
   /** the words one call hands; ['by'] = it hands its own asker's on; none = nothing said */
-  const wordsOf = (l) => { const m = /\bwindowPage\(.*, (?:before === null \|\| before === undefined \? )?('[a-z-]+'(?: : '[a-z-]+')?)\)/.exec(l) || /\{ by: (?:agent \? )?('[a-z-]+'(?: : '[a-z-]+')?)[, ]/.exec(l); return m ? m[1].split(' : ').map((x) => x.slice(1, -1)) : /\{ by[, ]/.test(l) ? ['by'] : []; };
+  const wordsOf = (l) => { const m = /\bwindowPage\(.*, (?:before === null \|\| before === undefined \? )?('[a-z-]+'(?: : '[a-z-]+')?)\)/.exec(l) || /\{ by: (?:agent \? )?('[a-z-]+'(?: : '[a-z-]+')?)[, ]/.exec(l); if (!m) return /\{ by[, ]/.test(l) ? ['by'] : []; const two = /\} : \{ by: ('[a-z-]+')[, ]/.exec(l); return [...m[1].split(' : '), ...(two ? [two[1]] : [])].map((x) => x.slice(1, -1)); };   // «agent ? { by: 'agent', … } : { by: 'thread' }» hands two
   const judge = (list) => list.every((l) => { const ws = wordsOf(l); return ws.length > 0 && ws.every((x) => x === 'by' || WORDS.by.includes(x)); });
   const own = (/const wordOf = \(o\) => \(o\.page \? '([a-z-]+)' : '([a-z-]+)'\);/.exec(PL_SRC) || []).slice(1);   // told when it lands: the module's own two
   const handed = [...new Set([...asked.flatMap(wordsOf).filter((x) => x !== 'by'), ...own])].sort();
-  ok(asked.length === 13 && judge(asked) && J(handed) === J(WORDS.by.filter((x) => x !== 'other').sort()) && !judge([...asked, 'await places.placesFor(rec.id, convId);']), `who asks: ${asked.length} calls of the three doors, each with its word; every word of the list is handed (${handed.join(', ')})`, { asked: asked.map((l) => [wordsOf(l), l.slice(0, 120)]), handed });
+  ok(asked.length === 14 && judge(asked) && J(handed) === J(WORDS.by.filter((x) => x !== 'other').sort()) && !judge([...asked, 'await places.placesFor(rec.id, convId);']), `who asks: ${asked.length} calls of the three doors, each with its word; every word of the list is handed (${handed.join(', ')})`, { asked: asked.map((l) => [wordsOf(l), l.slice(0, 120)]), handed });
 }
 
 console.log('⑦ THE READS OF A CONVERSATION\'s FILES THAT HOLD THE LOOP, COUNTED (B-54e3, 主开发 r16194): a set made / the log read / the side log\'s window / the side log for a page');

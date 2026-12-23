@@ -377,7 +377,7 @@ console.log('⑦ B-574d (主开发 r15177) — HANDED BY THE NEXT-TURN LIST: whe
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT), ...(site === 'digest' ? [acc(GRP)] : [])], watchers: [digest(AGENT), ...(site === 'digest' ? [digest(GRP)] : [])] });
     if (site !== 'digest') await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP, ...(nextTurn ? { delivery: 'next-turn' } : {}) }] });
-    const m = w.tail(OPS).slice(-1)[0], rowsOf = (pk) => ((w.eng.store.index.live()[`${A}/${OPS}`] || {}).pending || []).filter((p) => p && p.record && p.record.id === m.id && p.for === pk).length, own = () => rowsOf('agent:agent-1');
+    const m = (await w.tail(OPS)).slice(-1)[0], rowsOf = (pk) => ((w.eng.store.index.live()[`${A}/${OPS}`] || {}).pending || []).filter((p) => p && p.record && p.record.id === m.id && p.for === pk).length, own = () => rowsOf('agent:agent-1');
     await w.eng.onFresh(w.recOf(), OPS, [m], { origin: 'test' });
     if (site === 'flush') { stored = rowsOf('group:G') === 1 && w.blocks().length === 0; here = true; reply = await w.eng.flushPending(A, OPS, { pk: 'group:G' }); }
     if (site === 'digest') await w.eng.flushScope(A, 'account', null, 'group:G');
@@ -411,7 +411,7 @@ console.log('⑦ B-574d (主开发 r15177) — HANDED BY THE NEXT-TURN LIST: whe
     idx = w.eng.store.index;
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT), acc(GRP)], watchers: [AGENT, GRP].map((p) => ({ principal: p, notify: 'digest', digestMinutes: 30 })) });
-    const m = w.tail(OPS).slice(-1)[0], rowsOf = (pk) => ((idx.live()[`${A}/${OPS}`] || {}).pending || []).filter((p) => p && p.record && p.record.id === m.id && p.for === pk).length;
+    const m = (await w.tail(OPS)).slice(-1)[0], rowsOf = (pk) => ((idx.live()[`${A}/${OPS}`] || {}).pending || []).filter((p) => p && p.record && p.record.id === m.id && p.for === pk).length;
     await w.eng.onFresh(w.recOf(), OPS, [m], { origin: 'test' });
     lines.length = 0;
     try { got = await w.eng.flushScope(A, 'account', null, 'group:G'); } catch (err) { threw = err.code || err.name; }
@@ -432,7 +432,7 @@ console.log('⑦ B-574d (主开发 r15177) — HANDED BY THE NEXT-TURN LIST: whe
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT)], watchers: [{ principal: AGENT, notify: 'digest', digestMinutes: 30 }] });
     await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP, delivery: 'next-turn' }] });
-    const m = w.tail(OPS).slice(-1)[0], copy = { ...m, id: `${m.id}~edited`, text: `${m.text} (edited)` }, mine = () => w.woke(OPS).filter((x) => x && x.cid === 'agent-1' && x.vid === Rev.wokeKeyOf(m.vendorId));
+    const m = (await w.tail(OPS)).slice(-1)[0], copy = { ...m, id: `${m.id}~edited`, text: `${m.text} (edited)` }, mine = () => w.woke(OPS).filter((x) => x && x.cid === 'agent-1' && x.vid === Rev.wokeKeyOf(m.vendorId));
     const flight = w.eng.onFresh(w.recOf(), OPS, [m, copy], { origin: 'test' });
     const waited = await waitFor(() => asked === 1 && mine().length === 2, 5000), bare = mine().every((x) => !x.door);
     w.recall(m.vendorId); const later = w.hourLater();   // the recall is learned while the list's landing is waited for: both rows are marked, one note
@@ -461,7 +461,7 @@ console.log('⑦ B-574d (主开发 r15177) — HANDED BY THE NEXT-TURN LIST: whe
       stashAnswer: () => ({ stored: false, kept: true, why: 'not on disk yet (planted)' }), stashLands: () => { asked++; return gate; } });
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(GRP)], watchers: [{ principal: GRP, notify: 'digest', digestMinutes: 30 }] });
-    const m = w.tail(OPS).slice(-1)[0], rows = (e) => ((e.eng.store.index.live()[`${A}/${OPS}`] || {}).pending || []).filter((p) => p && p.record && p.record.id === m.id && p.for === 'group:G').length;
+    const m = (await w.tail(OPS)).slice(-1)[0], rows = (e) => ((e.eng.store.index.live()[`${A}/${OPS}`] || {}).pending || []).filter((p) => p && p.record && p.record.id === m.id && p.for === 'group:G').length;
     await w.eng.onFresh(w.recOf(), OPS, [m], { origin: 'test' });
     const before = rows(w), flight = w.eng.flushScope(A, 'account', null, 'group:G');
     const waited = await waitFor(() => asked === 1, 5000);
